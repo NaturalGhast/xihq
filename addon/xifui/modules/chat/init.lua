@@ -42,6 +42,7 @@ local C = {
     openWith   = nil,         -- text to open the input line with, next frame
     setText    = nil,         -- text the input callback puts in the line
     names      = {},          -- recent senders, newest first (for Tab completion)
+    inputGen   = 0,           -- bumped to close the input line (a new id drops the active one)
     complete   = nil,         -- { matches, k } while Tab cycles through names
     lastLineAt = 0,
     hoverLine  = nil,
@@ -166,14 +167,49 @@ end
 
 -- ---------------------------------------------------------------- input
 
----True when it's safe to take a key press to open the input line.
+---True when it's safe to take a key press to open the input line (and, when not, why).
 local function canOpen()
-    if not S.enabled or C.typing then return false; end
-    if not gamestate.loggedIn() or gamestate.event() then return false; end
-    if gamestate.menu() ~= '' then return false; end
-    local cm = chatManager();
-    if cm and cm:IsInputOpen() then return false; end
+    if not S.enabled then return false, 'chat window off'; end
+    if C.typing then return false, 'already typing'; end
+    if not gamestate.loggedIn() then return false, 'not in the world'; end
+    if gamestate.event() then return false, 'event running'; end
+    local menu = gamestate.menu();
+    if menu ~= '' then return false, 'menu open: ' .. menu; end
+    if M.gameInputOpen() then return false, 'game chat line open'; end
     return true;
+end
+
+---True while the game's own chat line is open. (Ashita gives a number here: 0 when closed, so a plain
+---truth test would always say open.)
+function M.gameInputOpen()
+    local cm = chatManager();
+    if not cm then return false; end
+    local v = cm:IsInputOpen();
+    if type(v) == 'number' then return v ~= 0; end
+    return v == true;
+end
+
+-- /xifui debug: every key event and decision goes to Ashita\logs\xifui-debug.log.
+M.debug = false;
+local debugFile;
+local function dbg(fmt, ...)
+    if not M.debug then return; end
+    if not debugFile then
+        debugFile = io.open(AshitaCore:GetInstallPath() .. 'logs\\xifui-debug.log', 'a');
+        if not debugFile then return; end
+        debugFile:write(('---- %s\n'):format(os.date('%Y-%m-%d %H:%M:%S')));
+    end
+    debugFile:write(('%.3f '):format(os.clock()) .. fmt:format(...) .. '\n');
+    debugFile:flush();
+end
+M.dbg = dbg;
+
+local function dbgEvent(name, a, b, blocked)
+    if not M.debug then return; end
+    local cm = chatManager();
+    dbg('%s %s %s blocked=%s menu=%q gameInput=%s typing=%s open=%s', name, tostring(a), tostring(b),
+        tostring(blocked), gamestate.menu(), tostring(cm and cm:IsInputOpen()), tostring(C.typing),
+        tostring(C.openWith));
 end
 
 function M.open(text)
@@ -181,51 +217,139 @@ function M.open(text)
 end
 
 local VK_RETURN, VK_SPACE, VK_OEM_2, VK_DIVIDE = 0x0D, 0x20, 0xBF, 0x6F;
+-- The same keys as DirectInput codes (what the game reads).
+local DIK_RETURN, DIK_SPACE, DIK_SLASH, DIK_DIVIDE, DIK_NUMPADENTER = 0x1C, 0x39, 0x35, 0xB5, 0x9C;
 
 local ffi = require('ffi');
 pcall(ffi.cdef, 'short GetKeyState(int nVirtKey);');
-local function down(vk) return bit.band(ffi.C.GetKeyState(vk), 0x8000) ~= 0; end
+-- Whether a key is held right now (tests swap this for a stand-in keyboard).
+function M.keyDown(vk) return bit.band(ffi.C.GetKeyState(vk), 0x8000) ~= 0; end
+local function down(vk) return M.keyDown(vk); end
 
----key: window key messages. Opens the input line on Space, / or Enter.
+-- What a key opens the input line with ('' or '/'), or nil when it doesn't.
+local function opener(isSpace, isSlash, isEnter)
+    if isSpace and S.open_space then return ''; end
+    if isSlash and S.open_slash then return '/'; end
+    if isEnter and S.open_enter then return ''; end
+    return nil;
+end
+
+-- Tries to open the input line for a press. Returns true when it took the key.
+local function tryOpen(which, source)
+    if which == nil then return false; end
+    -- Only plain presses: Shift+/ is ?, Ctrl and Alt combos belong to macros.
+    if down(0x10) or down(0x11) or down(0x12) then
+        dbg('%s: modifier held, left to the game', source);
+        return false;
+    end
+    local ok, why = canOpen();
+    if not ok then
+        dbg('%s: not opened (%s)', source, why);
+        return false;
+    end
+    dbg('%s: opened', source);
+    M.open(which);
+    return true;
+end
+
+---key: window key messages. The game usually reads the press through DirectInput first (key_data below);
+---this catches it when it arrives here first, and keeps the press away from other handlers.
 function M.key(e)
     if not S.enabled then return; end
+    dbgEvent('key', ('vk=0x%X'):format(e.wparam or -1), ('lparam=0x%X'):format(e.lparam or 0), e.blocked);
     local lp = e.lparam or 0;
     local released = bit.band(lp, 0x80000000) ~= 0;
     local repeated = bit.band(lp, 0x40000000) ~= 0;
-    if released or repeated or C.typing or C.openWith then return; end
-
     local vk = e.wparam;
-    local which;
-    if vk == VK_SPACE and S.open_space then which = '';
-    elseif (vk == VK_OEM_2 or vk == VK_DIVIDE) and S.open_slash then which = '/';
-    elseif vk == VK_RETURN and S.open_enter then which = ''; end
-    if which == nil then return; end
-
-    -- Only plain presses: Shift+/ is ?, Ctrl and Alt combos belong to macros.
-    if down(0x10) or down(0x11) or down(0x12) then return; end
-    if canOpen() then
-        M.open(which);
-        e.blocked = true;
+    if vk and C.vkHeld[vk] then
+        C.vkHeld[vk] = nil;
+        if released then
+            e.blocked = true;
+            dbg('swallowed the late release of vk 0x%X', vk);
+            return;
+        end
     end
+    if released then return; end
+    local which = opener(vk == VK_SPACE, vk == VK_OEM_2 or vk == VK_DIVIDE, vk == VK_RETURN);
+    if which == nil then return; end
+    if C.openWith ~= nil then e.blocked = true; return; end      -- key_data took this press already
+    if repeated or C.typing then return; end
+    if tryOpen(which, 'window') then e.blocked = true; end
 end
 
----key_data / key_state: what the game reads. While the input line has the keyboard, the game gets none,
----and after it lets go the game still gets nothing until every key is up (so the Enter that sent a line
----isn't seen by the game as a fresh press).
-local function owned() return C.typing or C.openWith ~= nil or C.suppress; end
+---key_data / key_state: what the game reads. A press that opens the input line never reaches it; while the
+---input line has the keyboard the game gets no keys; and a key pressed while typing stays the game's to
+---never see, release included, even when it is let go after the line closed (the game acts on Enter's
+---release, so the Enter that sent a line would otherwise select a target).
+local function owned() return C.typing or C.openWith ~= nil or C.opening ~= nil or C.suppress; end
+C.held = {};   -- DirectInput keys whose next release the game must not see
+C.vkHeld = {}; -- the same, for window key messages
+
+-- The input line just closed. While it was open Ashita gave every key to it, so the press of the key that
+-- closed it (Enter or Esc) was never seen here; its release is still to come and the game would act on it
+-- (Enter's release selects a target). Mark those keys so their next release is swallowed; a fresh press
+-- clears the mark.
+local function inputClosed()
+    C.suppress = true;
+    for _, k in ipairs({ DIK_RETURN, DIK_NUMPADENTER, 0x01 }) do C.held[k] = true; end
+    for _, vk in ipairs({ VK_RETURN, 0x1B }) do C.vkHeld[vk] = true; end
+    dbg('input line closed');
+end
 
 function M.key_data(e)
-    if owned() then e.blocked = true; end
+    dbgEvent('key_data', ('dik=0x%X'):format(e.key or -1), 'down=' .. tostring(e.down), e.blocked);
+    local k = e.key;
+    if owned() then
+        e.blocked = true;
+        if k then C.held[k] = e.down and true or nil; end
+        return;
+    end
+    if k and not e.down and C.held[k] then
+        C.held[k] = nil;
+        e.blocked = true;
+        dbg('swallowed the late release of 0x%X', k);
+        return;
+    end
+    -- A fresh press the game sees: any old mark on this key is stale (so its release isn't swallowed).
+    if k and e.down then C.held[k] = nil; end
+    if not S.enabled or not e.down then return; end
+    local k = e.key;
+    local which = opener(k == DIK_SPACE, k == DIK_SLASH or k == DIK_DIVIDE, k == DIK_RETURN or k == DIK_NUMPADENTER);
+    if tryOpen(which, 'directinput') then e.blocked = true; end
 end
 
 function M.key_state(e)
-    if not owned() or not e.data_raw then return; end
+    if not e.data_raw then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
-    local any = false;
-    for k = 0, 255 do
-        if p[k] ~= 0 then any = true; p[k] = 0; end
+    if not owned() then
+        -- The game can also see a press in the key state; catch the opening keys there too.
+        if not S.enabled then return; end
+        local which = opener(p[DIK_SPACE] ~= 0, p[DIK_SLASH] ~= 0 or p[DIK_DIVIDE] ~= 0,
+            p[DIK_RETURN] ~= 0 or p[DIK_NUMPADENTER] ~= 0);
+        if which == nil or C.stateHeld then
+            C.stateHeld = which ~= nil;      -- a key held from before doesn't count as a new press
+            return;
+        end
+        C.stateHeld = true;
+        dbgEvent('key_state', 'opening key down', '', false);
+        if not tryOpen(which, 'keystate') then return; end
     end
-    if C.suppress and not any and not C.typing and C.openWith == nil then C.suppress = false; end
+    local any, downs = false, nil;
+    for k = 0, 255 do
+        if p[k] ~= 0 then
+            any = true;
+            p[k] = 0;
+            if M.debug then downs = (downs and downs .. ',' or '') .. ('0x%X'):format(k); end
+        end
+    end
+    if M.debug and downs ~= C.lastDowns then
+        dbg('key_state hid held keys [%s] typing=%s suppress=%s', downs or '', tostring(C.typing), tostring(C.suppress));
+        C.lastDowns = downs;
+    end
+    if C.suppress and not any and not C.typing and C.openWith == nil and C.opening == nil then
+        C.suppress = false;
+        dbg('keyboard back to the game');
+    end
 end
 
 local function send(text)
@@ -471,9 +595,13 @@ end
 
 local function drawInput(fontSize)
     local info = channels.info[C.state.channel] or channels.info.say;
+    -- The channel button is just its name in the channel's colour.
     imgui.PushStyleColor(ImGuiCol_Text, { info.color[1], info.color[2], info.color[3], 1 });
+    imgui.PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_ButtonHovered, { 1, 1, 1, 0.10 });
+    imgui.PushStyleColor(ImGuiCol_ButtonActive, { 1, 1, 1, 0.18 });
     if imgui.Button(channelLabel() .. '##xifui_ch') then imgui.OpenPopup('##xifui_chpick'); end
-    imgui.PopStyleColor();
+    imgui.PopStyleColor(4);
     if imgui.IsItemHovered() then imgui.SetTooltip('Channel. Type /p, /l, /t Name ... to switch.'); end
     if imgui.BeginPopup('##xifui_chpick') then
         for _, ch in ipairs(channels.speakable) do
@@ -508,20 +636,51 @@ local function drawInput(fontSize)
         C.setText = C.openWith;
         C.openWith = nil;
         C.histPos = 0;
+        C.opening = 5;     -- the line takes the keyboard a frame or two later; keep the game off it meanwhile
+        dbg('focusing the input line');
     end
     local flags = bit.bor(ImGuiInputTextFlags_EnterReturnsTrue, ImGuiInputTextFlags_CallbackHistory,
         ImGuiInputTextFlags_CallbackCompletion, ImGuiInputTextFlags_CallbackAlways);
-    local entered = imgui.InputTextWithHint('##xifui_input', 'Space to chat', C.input, 256, flags, inputCallback);
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0, 0, 0, 0.25 + C.alpha * 0.4 });
+    -- Enter keeps the line active (only for this widget): while it is active Ashita keeps every key from the
+    -- game, so the game never sees the Enter that sent a line. It is closed below once Enter is let go.
+    local io = imgui.GetIO();
+    local keep = io.ConfigInputTextEnterKeepActive;
+    pcall(function () io.ConfigInputTextEnterKeepActive = true; end);
+    local entered = imgui.InputTextWithHint('##xifui_input' .. C.inputGen, 'Space to chat', C.input, 256, flags,
+        inputCallback);
+    pcall(function () io.ConfigInputTextEnterKeepActive = keep; end);
+    imgui.PopStyleColor();
     local was = C.typing;
     C.typing = imgui.IsItemActive();
-    if was and not C.typing then C.suppress = true; end
+
+    -- Sent and waiting for Enter (and Esc) to be let go: then close the line by giving it a new id (ImGui
+    -- drops an active widget that wasn't drawn). Two seconds at most, in case a key state is missed.
+    if C.closeAt and C.typing then
+        if not (down(VK_RETURN) or down(0x1B)) or now() > C.closeAt then
+            C.closeAt = nil;
+            C.inputGen = C.inputGen + 1;
+            dbg('Enter let go: closing the input line');
+        end
+    elseif C.closeAt then
+        C.closeAt = nil;
+    end
+    if C.typing then
+        C.opening = nil;
+    elseif C.opening then
+        C.opening = C.opening - 1;
+        if C.opening <= 0 then C.opening = nil; inputClosed(); end
+    end
+    if was ~= C.typing then dbg('input line %s', C.typing and 'active' or 'inactive'); end
+    if was and not C.typing then inputClosed(); end
     if entered then
+        dbg('entered: sending');
         local text = C.input[1];
         C.input[1] = '';
         C.setText = '';
         C.complete = nil;
         send(text);
-        if S.stay_open then M.open(''); end
+        if not S.stay_open then C.closeAt = now() + 2; end
     end
 end
 
@@ -585,10 +744,13 @@ function M.draw(scale)
         active = active or tabs[1];
 
         local inputH = imgui.GetFrameHeightWithSpacing() + 2;
+        -- The log has no background of its own: the window's (fading) one shows through.
+        imgui.PushStyleColor(ImGuiCol_ChildBg, { 0, 0, 0, 0 });
         if imgui.BeginChild('##xifui_log', { 0, -inputH }, 0, 0) then
             if active then drawLog(active, fontSize); end
         end
         imgui.EndChild();
+        imgui.PopStyleColor();
 
         drawInput(fontSize);
 

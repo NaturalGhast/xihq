@@ -35,7 +35,7 @@ package.loaded['json'] = json;
 local sent = {};
 local chatManager = {
     ParseAutoTranslate = function (_, s) return s; end,
-    IsInputOpen = function () return false; end,
+    IsInputOpen = function () return 0; end,   -- Ashita returns a number
     QueueCommand = function (_, mode, cmd) sent[#sent + 1] = cmd; end,
 };
 local party = {
@@ -88,7 +88,7 @@ local imgui = setmetatable({
 package.loaded['imgui'] = imgui;
 for _, k in ipairs({ 'ImGuiInputTextFlags_EnterReturnsTrue', 'ImGuiInputTextFlags_CallbackHistory',
         'ImGuiInputTextFlags_CallbackCompletion', 'ImGuiInputTextFlags_CallbackAlways', 'ImGuiKey_UpArrow',
-        'ImGuiKey_DownArrow', 'ImGuiCol_Text', 'ImGuiCol_WindowBg', 'ImGuiCol_Border', 'ImGuiStyleVar_WindowRounding',
+        'ImGuiKey_DownArrow', 'ImGuiCol_Text', 'ImGuiCol_ChildBg', 'ImGuiCol_Button', 'ImGuiCol_ButtonHovered', 'ImGuiCol_ButtonActive', 'ImGuiCol_FrameBg', 'ImGuiCol_WindowBg', 'ImGuiCol_Border', 'ImGuiStyleVar_WindowRounding',
         'ImGuiStyleVar_WindowPadding', 'ImGuiWindowFlags_NoTitleBar', 'ImGuiWindowFlags_NoScrollbar',
         'ImGuiWindowFlags_NoCollapse', 'ImGuiWindowFlags_NoFocusOnAppearing', 'ImGuiWindowFlags_NoScrollWithMouse',
         'ImGuiHoveredFlags_ChildWindows', 'ImGuiTabBarFlags_FittingPolicyScroll', 'ImGuiTabItemFlags_SetSelected',
@@ -97,6 +97,7 @@ for _, k in ipairs({ 'ImGuiInputTextFlags_EnterReturnsTrue', 'ImGuiInputTextFlag
 end
 
 local chat = require('modules.chat.init');
+chat.keyDown = function () return false; end   -- a stand-in keyboard with nothing held
 local settings = {
     enabled = true, hide_native = true, native_npc = true, use_original = true, timestamps = true,
     ts_format = '%H:%M', font_file = '', font_size = 15, auto_scale = true, shadow = true, bg_alpha = 0.6,
@@ -150,13 +151,36 @@ end);
 
 test('space opens the input line and blocks the game', function ()
     local e = { wparam = 0x20, lparam = 0, blocked = false };
-    -- GetKeyState is real Windows; no modifiers are held in a test run.
     chat.key(e);
     eq(e.blocked, true);
     eq(chat.C.openWith, '');
     local kd = { key = 0x39, down = true, blocked = false };
     chat.key_data(kd);
     eq(kd.blocked, true);
+end);
+
+test('space through directinput opens the input line and is kept from the game', function ()
+    local saved = chat.C.openWith;
+    chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false;
+    local kd = { key = 0x39, down = true, blocked = false };
+    chat.key_data(kd);
+    eq(kd.blocked, true); eq(chat.C.openWith, '');
+    -- the window message for the same press is swallowed too
+    local e = { wparam = 0x20, lparam = 0, blocked = false };
+    chat.key(e);
+    eq(e.blocked, true);
+    chat.C.openWith = saved;
+end);
+
+test('slash in the key state opens with a slash', function ()
+    local ffi = require('ffi');
+    local saved = chat.C.openWith;
+    chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false; chat.C.stateHeld = false;
+    local buf = ffi.new('uint8_t[256]');
+    buf[0x35] = 0x80;
+    chat.key_state({ data_raw = buf });
+    eq(chat.C.openWith, '/'); eq(buf[0x35], 0);
+    chat.C.openWith = saved;
 end);
 
 test('typing then Enter sends on the channel', function ()
@@ -177,6 +201,58 @@ test('keys stay blocked until all are released', function ()
     eq(buf[0x1C], 0); eq(chat.C.suppress, true);
     chat.key_state({ data_raw = ffi.new('uint8_t[256]') });
     eq(chat.C.suppress, false);
+end);
+
+test('enter pressed while typing: its late release never reaches the game', function ()
+    frame.inputActive = true; chat.draw(2.0);
+    local down = { key = 0x1C, down = true, blocked = false };
+    chat.key_data(down);                                       -- Enter down while typing
+    eq(down.blocked, true);
+    frame.typed = 'x'; frame.inputEntered = true; frame.inputActive = false;
+    chat.draw(2.0);                                            -- sent, line closed
+    frame.typed = nil; frame.inputEntered = false;
+    chat.key_state({ data_raw = require('ffi').new('uint8_t[256]') });   -- state already shows all up
+    eq(chat.C.suppress, false);
+    local up = { key = 0x1C, down = false, blocked = false };
+    chat.key_data(up);                                         -- the release event arrives after
+    eq(up.blocked, true);
+    -- the next ordinary Enter goes to the game, press and release
+    local d2, u2 = { key = 0x1C, down = true, blocked = false }, { key = 0x1C, down = false, blocked = false };
+    chat.key_data(d2); chat.key_data(u2);
+    eq(d2.blocked, false); eq(u2.blocked, false);
+end);
+
+test('enter never seen going down (Ashita gave it to the input box): its release is still swallowed', function ()
+    frame.inputActive = true; chat.draw(2.0);
+    frame.typed = 'y'; frame.inputEntered = true; frame.inputActive = false;
+    chat.draw(2.0);
+    frame.typed = nil; frame.inputEntered = false;
+    chat.key_state({ data_raw = require('ffi').new('uint8_t[256]') });
+    eq(chat.C.suppress, false);
+    local wup = { wparam = 0x0D, lparam = 0xC01C0001, blocked = false };
+    chat.key(wup);
+    eq(wup.blocked, true, 'window release');
+    local up = { key = 0x1C, down = false, blocked = false };
+    chat.key_data(up);
+    eq(up.blocked, true, 'directinput release');
+    -- a later ordinary Enter reaches the game
+    local wd, wu = { wparam = 0x0D, lparam = 0x1C0001, blocked = false }, { wparam = 0x0D, lparam = 0xC01C0001, blocked = false };
+    chat.key(wd); chat.key(wu);
+    eq(wd.blocked, false); eq(wu.blocked, false);
+end);
+
+test('after Enter the line stays active until Enter is up, then closes', function ()
+    frame.inputActive = true; chat.draw(2.0);
+    frame.typed = 'z'; frame.inputEntered = true;               -- Enter: still active (keep-active)
+    chat.draw(2.0);
+    frame.typed = nil; frame.inputEntered = false;
+    eq(sent[#sent], '/party z');
+    local gen = chat.C.inputGen;
+    eq(chat.C.closeAt ~= nil, true, 'waiting for Enter to be let go');
+    chat.draw(2.0);                                             -- Enter is up in a test run: closes
+    eq(chat.C.inputGen, gen + 1);
+    frame.inputActive = false; chat.draw(2.0);
+    eq(chat.C.typing, false);
 end);
 
 test('reply command uses the last tell', function ()

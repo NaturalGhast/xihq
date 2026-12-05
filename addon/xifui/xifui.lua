@@ -100,6 +100,7 @@ local function help()
     say('/xifui chat on|off - turns the chat window on or off (off gives the game its log back).');
     say('/xifui native on|off - hides or shows the game\'s own chat log while the window is on.');
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
+    say('/xifui debug - logs key presses to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)
@@ -120,6 +121,10 @@ ashita.events.register('command', 'xifui_command', function (e)
         s.hide_native = args[3]:any('off', '0', 'false');
         save();
         say('The game\'s chat log is ' .. (s.hide_native and 'hidden.' or 'shown.'));
+    elseif args[2]:any('debug') then
+        chatmod.debug = not chatmod.debug;
+        say('Key debugging ' .. (chatmod.debug and 'on: writing Ashita\\logs\\xifui-debug.log.' or 'off.'));
+        chatmod.dbg('debug on');
     elseif args[2]:any('menu') then
         say(('Open menu: "%s"'):fmt(require('lib.gamestate').menu()));
     else
