@@ -137,6 +137,7 @@ local function help()
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
     say('/xifui camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
     say('/xifui debug - logs keys and camera to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
+    say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)
@@ -167,6 +168,10 @@ ashita.events.register('command', 'xifui_command', function (e)
         camera.settingsChanged(xui.settings.camera);
         save();
         say('Mouselook ' .. (xui.settings.camera.enabled and 'on.' or 'off: the game\'s own mouse camera is back.'));
+    elseif args[2]:any('camtrace') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
+        camera.startTrace(tonumber(args[3] or '') or 5);
+        say('Logging the camera every frame for ' .. (tonumber(args[3] or '') or 5) .. ' seconds.');
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         say(camera.faceTest());

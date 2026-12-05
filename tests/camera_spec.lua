@@ -549,6 +549,29 @@ test('walls: in a doorway the camera stays at the head the game pulls it to', fu
     eq(select(3, gameAngles()) < 0.2, true, 'drawn at the head, not through the building');
 end);
 
+test('walls: the game nudging the camera up, or the character moving, is not a wall', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    for _ = 1, 30 do
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        local c = getCam();
+        setCam({ x = c.x, y = c.y, z = c.z + 0.6 }, f);           -- up by 0.6, as the game does on a slope
+        camera.endScene(true);
+    end
+    eq(camera.O.near, nil, 'an upward nudge is not a wall');
+    for i = 1, 30 do
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        local c = getCam();
+        setCam(c, { x = f.x + 0.2 * i, y = f.y, z = f.z });      -- the character runs toward the camera
+        camera.endScene(true);
+    end
+    eq(camera.O.near, nil, 'the character moving is not a wall');
+end);
+
 test('walls: against a wall the camera holds still, then probes back out only by a hair', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
@@ -575,7 +598,7 @@ test('with /xifui debug on, a whole session of looking, free look, zoom and drif
     os.execute('mkdir "' .. dir .. 'logs" >nul 2>nul');
     dbg.on = true;
     local ok, err = pcall(function ()
-        camera.debugStarted();
+        camera.debugStarted(); camera.startTrace(5);
         fresh(0, 0.3);
         buttons[2] = true; mouse(0x204);
         for _ = 1, 5 do cursor.x = cursor.x + 30; cursor.y = cursor.y - 10; camera.update(); end

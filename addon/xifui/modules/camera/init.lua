@@ -341,10 +341,27 @@ local function apply(phase)
         end
     end
     if phase == 'end' and S.collide and O.wrote and O.wroteDist then
-        local _, _, gd = orbit.angles(cam, focal);
-        if gd < O.wroteDist - PUSH_SLACK then
-            if debug.on and not O.near then debug.log('collision: the game pulled the camera in to %.2f (held %.2f)', gd, O.dist); end
-            O.near, O.pulledAt, O.growSpeed = math.max(gd, NEAR_MIN), M.sys.now(), 0;
+        -- What the game did to the camera we wrote, measured from where the head is now (so the character
+        -- moving meanwhile is not taken for a pull). A wall brings the camera in along the line to the head;
+        -- the game also nudges it up or sideways (its own height over the ground), which is not a wall.
+        local wx, wy, wz = O.wrote.x - focal.x, O.wrote.y - focal.y, O.wrote.z - focal.z;
+        local wd = math.sqrt(wx * wx + wy * wy + wz * wz);
+        if wd > 1e-3 then
+            local ux, uy, uz = wx / wd, wy / wd, wz / wd;
+            local cx, cy, cz = cam.x - O.wrote.x, cam.y - O.wrote.y, cam.z - O.wrote.z;
+            local along = cx * ux + cy * uy + cz * uz;                       -- negative: in toward the head
+            local px, py, pz = cx - along * ux, cy - along * uy, cz - along * uz;
+            local across = math.sqrt(px * px + py * py + pz * pz);
+            local wall = along < -PUSH_SLACK and across <= math.max(0.1, -along * 0.5);
+            if M.trace and M.sys.now() < M.trace then
+                debug.log('trace: wrote %.2f (held %.2f near %s) game in %+.3f across %.3f%s',
+                    wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', along, across, wall and ' WALL' or '');
+            end
+            if wall then
+                local gd = math.max(wd + along, NEAR_MIN);
+                if debug.on and not O.near then debug.log('collision: the game pulled the camera in to %.2f (held %.2f)', gd, O.dist); end
+                O.near, O.pulledAt, O.growSpeed = gd, M.sys.now(), 0;
+            end
         end
     end
     local dist = O.dist;
@@ -355,6 +372,11 @@ local function apply(phase)
     local pos = orbit.position(focal, O.yaw, O.pitch, dist);
     writePosition(addr, pos);
     O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = O.yaw, pos, phase, dist;
+end
+
+---/xifui camtrace: logs what the game does to the camera every frame for a few seconds.
+function M.startTrace(seconds)
+    M.trace = M.sys.now() + (seconds or 5);
 end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); end end
