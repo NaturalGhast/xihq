@@ -298,8 +298,16 @@ local function groundDist(focal, pitch, dist)
     return math.max(math.min(dist, fits), math.min(dist, NEAREST));
 end
 
+-- Walls: the game runs its camera collision while a frame is drawn (between beginscene and endscene),
+-- pushing the camera out of whatever it is in, but the frame is drawn from where the camera was put at
+-- beginscene. So the pushed-in distance is read at endscene and the next frames are drawn there (O.near).
+-- It eases back out a little each frame; while the wall is still there, the game pushes it in again.
+local NEAR_GROW = 4;      -- yalms a second the camera moves back out once clear
+local PUSH_SLACK = 0.02;  -- smaller pulls are the game's own wobble, not a wall
+
 ---Writes the held camera.
----@param phase string 'present' (takes on turns made with the game's camera keys), 'begin' or 'end'.
+---@param phase string 'present' (takes on turns made with the game's camera keys), 'begin' or 'end'
+---(reads the game's collision first).
 local function apply(phase)
     if not O.active then return; end
     local addr = cameraAddr();
@@ -315,21 +323,33 @@ local function apply(phase)
         end
     end
     -- How far the game's camera code moved it since present (its collision push), for /xifui debug.
-    if phase == 'begin' and debug.on and O.wrote then
+    if debug.on and O.wrote then
         local dx, dy, dz = cam.x - O.wrote.x, cam.y - O.wrote.y, cam.z - O.wrote.z;
         local moved = math.sqrt(dx * dx + dy * dy + dz * dz);
         local t = M.sys.now();
-        if moved > 0.005 and (not O.pushLog or t - O.pushLog > 0.5) then
-            O.pushLog = t;
+        O.pushLog = O.pushLog or {};
+        if moved > 0.005 and (not O.pushLog[phase] or t - O.pushLog[phase] > 0.5) then
+            O.pushLog[phase] = t;
             local _, _, gd = orbit.angles(cam, focal);
-            debug.log('collision: by the drawn frame the game had moved the camera %.3f (%+.3f %+.3f %+.3f), dist %.2f of %.2f',
-                moved, dx, dy, dz, gd, O.dist);
+            debug.log('collision: at %s the game had moved the camera %.3f since we wrote it at %s (%+.3f %+.3f %+.3f), dist %.2f of %.2f',
+                phase, moved, O.wrotePhase or '?', dx, dy, dz, gd, O.dist);
         end
     end
-    local dist = S.collide and groundDist(focal, O.pitch, O.dist) or O.dist;
+    if phase == 'end' and S.collide and O.wrote and O.wroteDist then
+        local _, _, gd = orbit.angles(cam, focal);
+        if gd < O.wroteDist - PUSH_SLACK and gd > 0.3 then
+            if debug.on and not O.near then debug.log('collision: the game pulled the camera in to %.2f (held %.2f)', gd, O.dist); end
+            O.near = gd;
+        end
+    end
+    local dist = O.dist;
+    if S.collide then
+        if O.near then dist = math.min(dist, O.near); end
+        dist = groundDist(focal, O.pitch, dist);
+    end
     local pos = orbit.position(focal, O.yaw, O.pitch, dist);
     writePosition(addr, pos);
-    O.wroteYaw, O.wrote = O.yaw, pos;
+    O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = O.yaw, pos, phase, dist;
 end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); end end
@@ -354,6 +374,8 @@ local function playerIndex()
     if not idx or idx == 0 then return nil; end
     return idx;
 end
+
+local ACTOR_YAW = { 0x048, 0x0E8, 0x620, 0x68C, 0xA68, 0xA88, 0xB34 };
 
 -- Where the drawn model keeps its own yaw, if found.
 local actorYaw = { off = nil, searched = false };
@@ -387,9 +409,19 @@ local function turnCharacter(yaw, when)
             math.abs(wrapAngle(was - L.lastHeading)) < 0.01 and 'kept' or 'the game put it back');
     end
     ent:SetLocalPositionYaw(idx, h);
-    ent:SetLastPositionYaw(idx, h);     -- the game turns the model towards this one
+    ent:SetLastPositionYaw(idx, h);
     ent:SetHeading(idx, h);
-    if actorYaw.off and actor ~= 0 then ashita.memory.write_float(actor + actorYaw.off, h); end
+    -- The drawn model keeps its own copies of the facing (found with /xifui facetest: every one of these
+    -- held the yaw, and changed with it, when the game turned the character). Only those that hold the
+    -- yaw now are written, so a different client layout is left alone.
+    if actor ~= 0 then
+        for _, off in ipairs(ACTOR_YAW) do
+            if math.abs(wrapAngle(ashita.memory.read_float(actor + off) - was)) < 0.01
+                or math.abs(wrapAngle(ashita.memory.read_float(actor + off) - (L.lastHeading or 99))) < 0.01 then
+                ashita.memory.write_float(actor + off, h);
+            end
+        end
+    end
     L.lastHeading = h;
 end
 
@@ -611,6 +643,10 @@ function M.update()
         else
             O.yaw = wrapAngle(O.yaw + diff * (1 - math.exp(-dt / EASE_TIME)));
         end
+    end
+    if O.near then
+        O.near = O.near + NEAR_GROW * dt;
+        if O.near >= O.dist then O.near = nil; end
     end
     O.adopt = not L.looking and not L.easing;
     apply('present');

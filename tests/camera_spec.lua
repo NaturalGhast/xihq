@@ -85,6 +85,7 @@ local entity = {
     GetLastPositionYaw = function (_, i) return player.yaw; end,
     GetHeading = function (_, i) return player.heading; end,
     GetLocalPositionZ = function (_, i) return player.z; end,
+    GetActorPointer = function (_, i) return 0; end,
     SetLocalPositionYaw = function (_, i, v) player.yaw = v; end,
     SetLastPositionYaw = function (_, i, v) player.last = v; end,
     SetHeading = function (_, i, v) player.heading = v; end,
@@ -503,6 +504,61 @@ test('a button let go out of sight stops turning', function ()
     camera.update();
     eq(camera.L.looking, nil);
     eq(shown, 0);
+end);
+
+test('walls: the distance the game pushes the camera in to while drawing is used for the next frames', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.update();
+    camera.beginScene(true);
+    near(select(3, gameAngles()), 10, 'drawn from the held distance');
+    local _, f = getCam();
+    setCam(orbit.position(f, 0, 0.3, 6), f);                   -- the game pushes it out of a wall to 6
+    camera.endScene(true);
+    near(camera.O.near, 6, 'the pushed-in distance is kept');
+    camera.update();
+    local _, _, d = gameAngles();
+    eq(d < 6.2, true, 'next frame drawn in front of the wall');
+    camera.beginScene(true);
+    setCam(orbit.position(f, 0, 0.3, 6), f);                   -- still there: pushed in again
+    camera.endScene(true);
+    near(camera.O.near, 6, 'held at the wall');
+    for _ = 1, 60 do                                           -- the wall is gone: back out, bit by bit
+        clock = clock + 0.05;
+        camera.update(); camera.beginScene(true); camera.endScene(true);
+    end
+    eq(camera.O.near, nil, 'back out');
+    near(select(3, gameAngles()), 10, 'at the held distance');
+end);
+
+-- Every debug line runs (a bad format string there unloads the add-on in game).
+test('with /xifui debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
+    local dbg = require('lib.debug');
+    local install = AshitaCore.GetInstallPath;
+    local dir = (os.getenv('TEMP') or '.') .. '\\xifui-test-';
+    AshitaCore.GetInstallPath = function () return dir; end
+    os.execute('mkdir "' .. dir .. 'logs" >nul 2>nul');
+    dbg.on = true;
+    local ok, err = pcall(function ()
+        camera.debugStarted();
+        fresh(0, 0.3);
+        buttons[2] = true; mouse(0x204);
+        for _ = 1, 5 do cursor.x = cursor.x + 30; cursor.y = cursor.y - 10; camera.update(); end
+        local _, f = getCam();
+        setCam(orbit.position(f, 0.2, 0.5, 7), f);             -- the game moves it: logged at each phase
+        camera.beginScene(true); setCam(orbit.position(f, 0.2, 0.5, 7), f);
+        camera.endScene(true); setCam(orbit.position(f, 0.2, 0.5, 7), f);
+        clock = clock + 1; camera.update();
+        buttons[2] = nil; mouse(0x205);
+        leftDrag(100); keys({ 0x11 }); buttons[1] = nil; mouse(0x202);
+        for _ = 1, 5 do clock = clock + 0.05; camera.update(); end
+        mouse(0x20A, nil, nil, 120); camera.update();
+        camera.faceTest(); camera.faceTest();
+    end);
+    dbg.on = false;
+    AshitaCore.GetInstallPath = install;
+    if not ok then error(err, 0); end
 end);
 
 return results;
