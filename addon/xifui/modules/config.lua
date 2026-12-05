@@ -120,6 +120,40 @@ local function tabsTab()
     end
 end
 
+local function cameraTab(c)
+    check('Mouselook', 'enabled', c);
+    tip('Off gives the game its own mouse camera back.');
+    check('Hold the right button to turn the camera', 'rmb', c);
+    imgui.Indent();
+    check('Turn the character with it', 'turn_char', c);
+    tip('Your character faces where the camera looks, as in WoW and FFXIV.');
+    imgui.Unindent();
+    check('Drag with the left button to turn it', 'lmb', c);
+    tip('A plain left click still targets; it only turns the camera once the mouse moves.');
+    imgui.Indent();
+    check('Only look around (the character keeps its way)', 'lmb_free', c);
+    tip('You keep running the way you were while you look around (auto-run carries you meanwhile).');
+    check('Ease back behind the character when you move', 'ease_back', c);
+    tip('Let go while running, or start running after looking around: the camera comes back behind you. Off: it stays, and you run where it looks.');
+    imgui.Unindent();
+    check('Both buttons run forward', 'both_run', c);
+    check('The wheel zooms', 'wheel_zoom', c);
+    check('Camera collision', 'collide', c);
+    tip('The camera comes in front of walls and stays above the ground, as the game\'s own camera does.');
+    check('Keep the right button from the game', 'block_game', c);
+    tip('Stops the game\'s own drag-to-spin camera from fighting mouselook.');
+
+    imgui.Separator();
+    sliderF('Sensitivity', 'sensitivity', c, 0.02, 1.0, '%.2f deg/px');
+    check('Invert left/right', 'invert_x', c); imgui.SameLine();
+    check('Invert up/down', 'invert_y', c);
+    sliderI('Lowest angle', 'pitch_min', c, -85, 0);
+    sliderI('Highest angle', 'pitch_max', c, 10, 89);
+    sliderF('Closest zoom', 'zoom_min', c, 1, 10, '%.1f');
+    sliderF('Farthest zoom', 'zoom_max', c, 10, 40, '%.0f');
+    sliderI('Left drag starts after (px)', 'drag_px', c, 2, 30);
+end
+
 function M.draw(scale)
     if not M.open[1] then return; end
     local s = X.settings.chat;
@@ -130,6 +164,7 @@ function M.draw(scale)
             if imgui.BeginTabItem('Chat') then chatTab(s); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Colours') then colorsTab(s); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Tabs') then tabsTab(); imgui.EndTabItem(); end
+            if imgui.BeginTabItem('Camera') then cameraTab(X.settings.camera); imgui.EndTabItem(); end
             imgui.EndTabBar();
         end
     end

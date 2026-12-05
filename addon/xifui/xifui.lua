@@ -17,7 +17,9 @@ local chat     = require('chat');
 local settings = require('settings');
 local imgui    = require('imgui');
 local chatmod  = require('modules.chat.init');
+local camera   = require('modules.camera.init');
 local config   = require('modules.config');
+local debug    = require('lib.debug');
 
 local defaults = T{
     chat = T{
@@ -44,6 +46,27 @@ local defaults = T{
         tabs_json    = '',
         colors       = T{},
     },
+    camera = T{
+        enabled      = true,
+        sensitivity  = 0.10,    -- degrees the camera turns per pixel of mouse movement
+        invert_x     = false,
+        invert_y     = false,
+        rmb          = true,    -- hold the right button to turn the camera
+        turn_char    = true,    -- the right button turns the character with the camera
+        lmb          = true,    -- drag with the left button to turn it (a plain click still targets)
+        lmb_free     = true,    -- the left button only looks around: the character keeps its way
+        ease_back    = true,    -- letting go of the left button eases the view back behind the character
+        drag_px      = 6,       -- how far a left press moves before it becomes a drag
+        both_run     = true,    -- both buttons run forward
+        block_game   = true,    -- keep the right button from the game's own drag-to-spin camera
+        pitch_min    = -60,     -- lowest camera angle (degrees below level)
+        pitch_max    = 75,
+        wheel_zoom   = true,    -- the mouse wheel zooms the camera in and out
+        collide      = true,    -- keep the game's camera collision, and the camera above the ground
+        zoom_min     = 1.5,
+        zoom_max     = 30,
+        version      = 1,       -- settings layout (camera.init brings older ones up to date)
+    },
 };
 
 local xui = { settings = settings.load(defaults) };
@@ -54,6 +77,7 @@ settings.register('settings', 'xifui_settings_update', function (s)
     if s ~= nil then
         xui.settings = s;
         chatmod.settingsChanged(s.chat);
+        camera.settingsChanged(s.camera);
         chatmod.loadFont();
     end
     settings.save();
@@ -73,11 +97,13 @@ end
 ashita.events.register('load', 'xifui_load', function ()
     chatmod.init(xui.settings.chat, save);
     chatmod.loadFont();
+    if camera.init(xui.settings.camera) then save(); end
     config.init(xui, save, chatmod);
 end);
 
 ashita.events.register('unload', 'xifui_unload', function ()
     chatmod.unload();
+    camera.unload();
     settings.save();
 end);
 
@@ -87,10 +113,19 @@ end);
 
 ashita.events.register('key', 'xifui_key', function (e) chatmod.key(e); end);
 ashita.events.register('key_data', 'xifui_key_data', function (e) chatmod.key_data(e); end);
-ashita.events.register('key_state', 'xifui_key_state', function (e) chatmod.key_state(e); end);
+ashita.events.register('key_state', 'xifui_key_state', function (e)
+    chatmod.key_state(e);
+    camera.key_state(e);
+end);
+ashita.events.register('mouse', 'xifui_mouse', function (e) camera.mouse(e); end);
+ashita.events.register('packet_in', 'xifui_packet_in', function (e) camera.packet_in(e); end);
+
+ashita.events.register('d3d_beginscene', 'xifui_beginscene', function (backBuffer) camera.beginScene(backBuffer); end);
+ashita.events.register('d3d_endscene', 'xifui_endscene', function (backBuffer) camera.endScene(backBuffer); end);
 
 ashita.events.register('d3d_present', 'xifui_present', function ()
     local scale = uiScale();
+    camera.update();
     chatmod.draw(scale);
     config.draw(scale);
 end);
@@ -100,7 +135,8 @@ local function help()
     say('/xifui chat on|off - turns the chat window on or off (off gives the game its log back).');
     say('/xifui native on|off - hides or shows the game\'s own chat log while the window is on.');
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
-    say('/xifui debug - logs key presses to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
+    say('/xifui camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
+    say('/xifui debug - logs keys and camera to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)
@@ -122,9 +158,18 @@ ashita.events.register('command', 'xifui_command', function (e)
         save();
         say('The game\'s chat log is ' .. (s.hide_native and 'hidden.' or 'shown.'));
     elseif args[2]:any('debug') then
-        chatmod.debug = not chatmod.debug;
-        say('Key debugging ' .. (chatmod.debug and 'on: writing Ashita\\logs\\xifui-debug.log.' or 'off.'));
-        chatmod.dbg('debug on');
+        debug.on = not debug.on;
+        say('Debugging ' .. (debug.on and 'on: writing Ashita\\logs\\xifui-debug.log.' or 'off.'));
+        debug.log('debug on');
+        if debug.on then camera.debugStarted(); end
+    elseif args[2]:any('camera') and args[3] then
+        xui.settings.camera.enabled = args[3]:any('on', '1', 'true');
+        camera.settingsChanged(xui.settings.camera);
+        save();
+        say('Mouselook ' .. (xui.settings.camera.enabled and 'on.' or 'off: the game\'s own mouse camera is back.'));
+    elseif args[2]:any('facetest') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
+        say(camera.faceTest());
     elseif args[2]:any('menu') then
         say(('Open menu: "%s"'):fmt(require('lib.gamestate').menu()));
     else

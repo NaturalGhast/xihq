@@ -1,0 +1,747 @@
+--[[
+* xifui - mouselook camera.
+*
+* Hold the right mouse button (or drag with the left) over the game world: the cursor hides and the camera
+* turns by how far the mouse moves, a fixed amount per pixel, the way FFXIV and WoW do it. The right button
+* steers: the character goes where the camera looks. The left button only looks around: the character keeps
+* its way (run by the game's auto-run meanwhile), and the camera eases back behind it when let go. Both
+* buttons together run forward; the wheel zooms. Over xifui windows, during events and with a game menu
+* open the mouse is left alone.
+*
+* While looking, the hidden cursor is kept near the middle of the screen, so it never stops at an edge:
+* when it strays far it is sent back, and the next frame checks it got there. Three ways of moving it are
+* tried in turn, since the usual one (SetCursorPos) is blocked in game.
+*
+* The camera is found the way Rad Gamepad (moderncam) finds it: a pointer to the camera, whose position
+* is at +0x44 (X, Z, Y) and look-at point at +0x50 (X, Z, Y). The game's height axis grows downwards; it is
+* flipped on the way in and out, so everything here has Z up.
+--]]
+
+require('common');
+local ffi       = require('ffi');
+local imgui     = require('imgui');
+local orbit     = require('modules.camera.orbit');
+local gamestate = require('lib.gamestate');
+local debug     = require('lib.debug');
+local push      = require('modules.camera.push');
+
+pcall(ffi.cdef, [[
+typedef struct { long x; long y; } xifui_point;
+typedef struct { long left; long top; long right; long bottom; } xifui_rect;
+typedef struct { uint32_t cbSize; xifui_rect rcMonitor; xifui_rect rcWork; uint32_t dwFlags; } xifui_monitorinfo;
+typedef struct { uint32_t type; long dx; long dy; uint32_t mouseData; uint32_t dwFlags; uint32_t time; uintptr_t dwExtraInfo; } xifui_input;
+int GetCursorPos(xifui_point* p);
+int SetCursorPos(int x, int y);
+int SetPhysicalCursorPos(int x, int y);
+uint32_t SendInput(uint32_t count, xifui_input* inputs, int size);
+int GetSystemMetrics(int index);
+void* MonitorFromPoint(xifui_point pt, uint32_t flags);
+int GetMonitorInfoA(void* monitor, xifui_monitorinfo* info);
+int ShowCursor(int show);
+short GetAsyncKeyState(int vKey);
+uint32_t GetTickCount(void);
+uint32_t GetLastError(void);
+int PostMessageA(void* hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam);
+]]);
+
+local M = {};
+local S;
+
+local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEWHEEL =
+    0x200, 0x201, 0x202, 0x204, 0x205, 0x20A;
+local VK_LBUTTON, VK_RBUTTON = 0x01, 0x02;
+local DIK_W = 0x11;
+
+local L = {
+    looking  = nil,      -- 'rmb' | 'lmb' while the camera is being turned
+    pending  = nil,      -- { x, y } where the left button went down, until it drags far enough
+    click    = nil,      -- where the cursor was when looking began (it goes back there after)
+    centre   = nil,      -- where the hidden cursor is kept
+    reach    = 400,      -- how far it may stray before it is sent back
+    last     = nil,      -- the cursor last frame
+    warpFrom = nil,      -- where the cursor was when it was sent back (checked next frame)
+    hidden   = 0,        -- ShowCursor calls to undo
+    lastT    = nil,
+    lastHeading = nil,
+    free     = nil,      -- free look (left button): { runYaw }
+    easing   = nil,      -- the yaw the camera is easing back to
+    autoRun  = false,    -- auto-run started for free look
+    replay   = 0,        -- left-button messages of a held-back click still to let through
+    logged   = {},       -- one-off diagnostics per look
+    pSlot    = nil,
+    pConn    = nil,
+};
+M.L = L;
+
+-- ---------------------------------------------------------------- the camera in memory
+
+local function resolve()
+    local sig = ashita.memory.find('FFXiMain.dll', 0, '83C40485C974118B116A01FF5218C705', 0, 0);
+    if sig ~= 0 then L.pSlot = ashita.memory.read_uint32(sig + 0x10); end
+    local conn = ashita.memory.find('FFXiMain.dll', 0, '80A0B2000000FBC605????????00', 0x09, 0);
+    if conn ~= 0 then L.pConn = ashita.memory.read_uint32(conn); end
+    debug.log('camera: slot=0x%X connected-flag=0x%X', L.pSlot or 0, L.pConn or 0);
+end
+
+local function cameraAddr()
+    if not L.pSlot or L.pSlot == 0 then return nil; end
+    if L.pConn and L.pConn ~= 0 and ashita.memory.read_uint8(L.pConn) == 0 then return nil; end
+    local cam = ashita.memory.read_uint32(L.pSlot);
+    if cam == 0 then return nil; end
+    return cam;
+end
+
+local function readCamera(addr)
+    local rf = ashita.memory.read_float;
+    return { x = rf(addr + 0x44), z = -rf(addr + 0x48), y = rf(addr + 0x4C) },
+           { x = rf(addr + 0x50), z = -rf(addr + 0x54), y = rf(addr + 0x58) };
+end
+
+local function writePosition(addr, p)
+    local wf = ashita.memory.write_float;
+    wf(addr + 0x44, p.x);
+    wf(addr + 0x48, -p.z);
+    wf(addr + 0x4C, p.y);
+end
+
+M.available = function () return cameraAddr() ~= nil; end
+
+-- ---------------------------------------------------------------- Windows calls
+
+-- In a table tests replace (so a test run never moves the real cursor).
+M.sys = {
+    cursorPos = function ()
+        local p = ffi.new('xifui_point');
+        ffi.C.GetCursorPos(p);
+        return tonumber(p.x), tonumber(p.y);
+    end,
+    -- The ways of moving the cursor, tried in this order until one works.
+    move = {
+        { name = 'SetCursorPos', fn = function (x, y)
+            if ffi.C.SetCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
+        end },
+        { name = 'SetPhysicalCursorPos', fn = function (x, y)
+            if ffi.C.SetPhysicalCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
+        end },
+        { name = 'SendInput', fn = function (x, y)
+            -- An absolute move over the whole virtual desktop, in 0..65535.
+            local vx, vy = ffi.C.GetSystemMetrics(76), ffi.C.GetSystemMetrics(77);
+            local vw, vh = ffi.C.GetSystemMetrics(78), ffi.C.GetSystemMetrics(79);
+            local i = ffi.new('xifui_input');
+            i.type = 0;
+            i.dx = math.floor((x - vx) * 65535 / math.max(vw - 1, 1) + 0.5);
+            i.dy = math.floor((y - vy) * 65535 / math.max(vh - 1, 1) + 0.5);
+            i.dwFlags = 0x0001 + 0x8000 + 0x4000;   -- MOVE | ABSOLUTE | VIRTUALDESK
+            if ffi.C.SendInput(1, i, ffi.sizeof('xifui_input')) ~= 1 then return ffi.C.GetLastError(); end
+        end },
+    },
+    -- The middle of the monitor a point is on, and how far from it the cursor may stray.
+    centre = function (x, y)
+        local pt = ffi.new('xifui_point'); pt.x, pt.y = x, y;
+        local mon = ffi.C.MonitorFromPoint(pt, 2);   -- MONITOR_DEFAULTTONEAREST
+        local mi = ffi.new('xifui_monitorinfo'); mi.cbSize = ffi.sizeof('xifui_monitorinfo');
+        if mon == nil or ffi.C.GetMonitorInfoA(mon, mi) == 0 then return x, y, 200; end
+        local r = mi.rcMonitor;
+        local w, h = tonumber(r.right - r.left), tonumber(r.bottom - r.top);
+        return tonumber(r.left) + math.floor(w / 2), tonumber(r.top) + math.floor(h / 2), math.floor(math.min(w, h) / 4);
+    end,
+    showCursor = function (show) return ffi.C.ShowCursor(show and 1 or 0); end,
+    -- A left click sent to the game window at client point x, y (a press xifui held back, given back).
+    postClick = function (x, y)
+        local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
+        local lp = bit.bor(bit.lshift(bit.band(y, 0xFFFF), 16), bit.band(x, 0xFFFF));
+        ffi.C.PostMessageA(hwnd, 0x201, 1, lp);
+        ffi.C.PostMessageA(hwnd, 0x202, 0, lp);
+    end,
+    held = function (vk) return bit.band(ffi.C.GetAsyncKeyState(vk), 0x8000) ~= 0; end,
+    now = function () return ffi.C.GetTickCount() / 1000; end,
+};
+local function cursorPos() return M.sys.cursorPos(); end
+local function held(vk) return M.sys.held(vk); end
+
+local function hideCursor()
+    local n = 0;
+    while M.sys.showCursor(false) >= 0 and n < 10 do n = n + 1; end
+    L.hidden = n + 1;
+end
+
+local function showCursor()
+    for _ = 1, L.hidden do M.sys.showCursor(true); end
+    L.hidden = 0;
+end
+
+-- ---------------------------------------------------------------- moving the hidden cursor
+
+-- Which way of moving the cursor is in use (kept between looks); past the end: none works.
+local W = { method = 1, fails = 0, proven = false };
+M.W = W;
+
+local function warp(x, y)
+    local m = M.sys.move[W.method];
+    if not m then return false; end
+    local err = m.fn(x, y);
+    if err and debug.on then debug.log('cursor: %s failed (error %d)', m.name, err); end
+    return true;
+end
+
+local function dist2(x, y, p) local dx, dy = x - p[1], y - p[2]; return dx * dx + dy * dy; end
+
+---How far the mouse moved since last frame; keeps the cursor near the centre.
+local function motion()
+    local x, y = cursorPos();
+    local dx, dy;
+    if L.warpFrom then
+        -- The cursor was sent to the centre last frame: it is either near there now, or still near
+        -- where it was (the move was blocked). Measure from whichever it is.
+        if dist2(x, y, L.centre) <= dist2(x, y, L.warpFrom) then
+            dx, dy = x - L.centre[1], y - L.centre[2];
+            if not W.proven then
+                W.proven = true;
+                debug.log('cursor: %s works', M.sys.move[W.method].name);
+            end
+            W.fails = 0;
+        else
+            dx, dy = x - L.warpFrom[1], y - L.warpFrom[2];
+            W.fails = W.fails + 1;
+            if not W.proven and W.fails >= 2 then
+                debug.log('cursor: %s did not move it', M.sys.move[W.method].name);
+                W.method, W.fails = W.method + 1, 0;
+                if not M.sys.move[W.method] then debug.log('cursor: no way of moving it works; it may stop at the screen edge'); end
+            end
+        end
+        L.warpFrom = nil;
+    else
+        dx, dy = x - L.last[1], y - L.last[2];
+    end
+    L.last = { x, y };
+    if dist2(x, y, L.centre) > L.reach * L.reach and warp(L.centre[1], L.centre[2]) then
+        L.warpFrom = { x, y };
+    end
+    return dx, dy;
+end
+
+-- ---------------------------------------------------------------- look on / off
+
+-- Menus that leave the mouse to the camera (the chat line, the player and target menus).
+local FREE_MENUS = { [''] = true, inline = true, playermo = true, chatctrl = true };
+
+local function canLook()
+    if not S.enabled then return false, 'camera off'; end
+    if not gamestate.loggedIn() then return false, 'not in the world'; end
+    if gamestate.event() then return false, 'event running'; end
+    local menu = gamestate.menu();
+    if not FREE_MENUS[menu] then return false, 'menu open: ' .. menu; end
+    local io = imgui.GetIO();
+    if io and io.WantCaptureMouse then return false, 'over a window'; end
+    if not cameraAddr() then return false, 'camera not found'; end
+    return true;
+end
+
+-- ---------------------------------------------------------------- the camera xifui holds
+-- Once you turn it, xifui holds the camera: its angle, height and distance are written every frame (and
+-- around each drawn frame, as Rad Gamepad does), since the game otherwise drifts it back towards its own
+-- height. The look-at point stays the game's, so the camera follows the character. Events, first person,
+-- lock-on and the shift camera lock give it back to the game.
+
+local O = { active = false, yaw = 0, pitch = 0, dist = 0, wroteYaw = nil };
+M.O = O;
+
+local function autoFollow() return AshitaCore:GetMemoryManager():GetAutoFollow(); end
+
+local function gameNeedsCamera()
+    if not gamestate.loggedIn() then return 'not in the world'; end
+    if gamestate.event() then return 'event'; end
+    local af = autoFollow();
+    if af:GetIsFirstPersonCamera() ~= 0 then return 'first person'; end
+    if af:GetIsCameraLockedOn() ~= 0 then return 'locked on'; end
+    if af:GetIsCameraLocked() ~= 0 then return 'camera locked'; end
+    return nil;
+end
+
+local function clampPitch(p) return math.max(math.rad(S.pitch_min), math.min(math.rad(S.pitch_max), p)); end
+
+local function takeOver(addr)
+    local cam, focal = readCamera(addr);
+    O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
+    O.pitch = clampPitch(O.pitch);
+    O.active, O.wroteYaw = true, nil;
+    debug.log('camera held: yaw %.3f pitch %.3f dist %.2f', O.yaw, O.pitch, O.dist);
+end
+
+local function release(why)
+    if not O.active then return; end
+    O.active = false;
+    debug.log('camera back to the game (%s)', why);
+end
+M.release = release;
+
+-- The ground the character stands on (Z up), so the camera can be kept above it.
+local function floorZ()
+    local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
+    if not idx or idx == 0 then return nil; end
+    return -AshitaCore:GetMemoryManager():GetEntity():GetLocalPositionZ(idx);
+end
+
+local FLOOR_GAP = 0.3;   -- how far above the character's feet the camera stays
+local NEAREST = 0.6;     -- how close the ground may bring the camera
+
+---The distance to draw at: pulled in along the line of sight when the camera would go under the ground
+---the character stands on, so it slides along the ground up to behind the feet, looking up (as in WoW
+---and FFXIV), instead of stopping.
+local function groundDist(focal, pitch, dist)
+    if pitch >= 0 then return dist; end
+    local fz = floorZ();
+    if not fz then return dist; end
+    local room = focal.z - (fz + FLOOR_GAP);           -- how far the look-at point is above the lowest allowed
+    if room <= 0 then return math.min(dist, NEAREST); end
+    local fits = room / -math.sin(pitch);               -- the distance at which the camera touches it
+    return math.max(math.min(dist, fits), math.min(dist, NEAREST));
+end
+
+---Writes the held camera.
+---@param phase string 'present' (takes on turns made with the game's camera keys), 'begin' or 'end'.
+local function apply(phase)
+    if not O.active then return; end
+    local addr = cameraAddr();
+    if not addr then release('camera gone'); return; end
+    local why = gameNeedsCamera();
+    if why then release(why); return; end
+    local cam, focal = readCamera(addr);
+    if phase == 'present' then
+        if O.adopt and O.wroteYaw then
+            local yaw = orbit.angles(cam, focal);
+            local turned = orbit.angleDiff(yaw, O.wroteYaw);
+            if math.abs(turned) > 0.001 then O.yaw = O.yaw + turned; end
+        end
+    end
+    -- How far the game's camera code moved it since present (its collision push), for /xifui debug.
+    if phase == 'begin' and debug.on and O.wrote then
+        local dx, dy, dz = cam.x - O.wrote.x, cam.y - O.wrote.y, cam.z - O.wrote.z;
+        local moved = math.sqrt(dx * dx + dy * dy + dz * dz);
+        local t = M.sys.now();
+        if moved > 0.005 and (not O.pushLog or t - O.pushLog > 0.5) then
+            O.pushLog = t;
+            local _, _, gd = orbit.angles(cam, focal);
+            debug.log('collision: by the drawn frame the game had moved the camera %.3f (%+.3f %+.3f %+.3f), dist %.2f of %.2f',
+                moved, dx, dy, dz, gd, O.dist);
+        end
+    end
+    local dist = S.collide and groundDist(focal, O.pitch, O.dist) or O.dist;
+    local pos = orbit.position(focal, O.yaw, O.pitch, dist);
+    writePosition(addr, pos);
+    O.wroteYaw, O.wrote = O.yaw, pos;
+end
+
+function M.beginScene(backBuffer) if backBuffer then apply('begin'); end end
+
+function M.endScene(backBuffer) if backBuffer then apply('end'); end end
+
+-- ---------------------------------------------------------------- the character
+
+-- Statuses the character may be turned in: idle, engaged, and riding.
+local TURN_STATUS = { [0] = true, [1] = true, [5] = true, [85] = true };
+
+local function wrapAngle(a) return math.atan2(math.sin(a), math.cos(a)); end
+
+---The game's heading for a character facing away from a camera at this yaw. A heading h faces
+---(cos h, -sin h) in X/Y (as Rad Gamepad and Windower's turn() use it).
+function M.headingFor(yaw) return wrapAngle(-(yaw + math.pi)); end
+---The camera yaw behind a character with this heading.
+function M.yawBehind(heading) return wrapAngle(-heading - math.pi); end
+
+local function playerIndex()
+    local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
+    if not idx or idx == 0 then return nil; end
+    return idx;
+end
+
+-- Where the drawn model keeps its own yaw, if found.
+local actorYaw = { off = nil, searched = false };
+
+local function findActorYaw(actor, yaw)
+    actorYaw.searched = true;
+    if not actor or actor == 0 then return; end
+    local found = {};
+    for off = 0x684, 0x6B4, 4 do
+        if math.abs(wrapAngle(ashita.memory.read_float(actor + off) - yaw)) < 0.002 then found[#found + 1] = off; end
+    end
+    if #found == 1 then actorYaw.off = found[1]; end
+    debug.log('actor yaw for %.3f at: %s', yaw, #found > 0 and table.concat(found, ',') or 'none');
+end
+
+---Turns the character to face where the camera looks (standing still: the game may turn it back).
+local function turnCharacter(yaw, when)
+    local idx = playerIndex();
+    if not idx then return; end
+    local mm = AshitaCore:GetMemoryManager();
+    local ent = mm:GetEntity();
+    if not TURN_STATUS[ent:GetStatus(idx)] then return; end
+    if bit.band(mm:GetTarget():GetLockedOnFlags(), 1) == 1 then return; end
+    local h = M.headingFor(yaw);
+    local was = ent:GetLocalPositionYaw(idx);
+    local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+    if not actorYaw.searched then findActorYaw(actor, was); end
+    if debug.on and L.lastHeading and not L.logged['turn' .. when] then
+        L.logged['turn' .. when] = true;
+        debug.log('turn character (%s): yaw now %.3f, we wrote %.3f last; writing %.3f (%s)', when, was, L.lastHeading, h,
+            math.abs(wrapAngle(was - L.lastHeading)) < 0.01 and 'kept' or 'the game put it back');
+    end
+    ent:SetLocalPositionYaw(idx, h);
+    ent:SetLastPositionYaw(idx, h);     -- the game turns the model towards this one
+    ent:SetHeading(idx, h);
+    if actorYaw.off and actor ~= 0 then ashita.memory.write_float(actor + actorYaw.off, h); end
+    L.lastHeading = h;
+end
+
+local function characterHeading()
+    local idx = playerIndex();
+    if not idx then return nil; end
+    return AshitaCore:GetMemoryManager():GetEntity():GetLocalPositionYaw(idx);
+end
+
+---The camera yaw behind the character (or, if it can't be read, the one free look began from).
+function M.behindCharacter()
+    local h = characterHeading();
+    return h and M.yawBehind(h) or (L.free and L.free.runYaw) or O.yaw;
+end
+
+-- ---------------------------------------------------------------- free look (left button)
+-- The game runs the character the way its camera faces. While the left button looks around, the movement
+-- keys are kept from the game and the character is run with the game's auto-run instead, the way it was
+-- going (L.free.runYaw is the camera yaw behind that way). Letting go eases the camera back behind the
+-- character, then the keys go back to the game.
+
+local EASE_TIME = 0.12;   -- seconds for the camera to come about two thirds of the way back
+
+local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
+
+local function stopAutoRun()
+    if not L.autoRun then return; end
+    L.autoRun = false;
+    local af = autoFollow();
+    af:SetIsAutoRunning(0);
+    af:SetFollowDeltaX(0); af:SetFollowDeltaY(0); af:SetFollowDeltaZ(0);
+end
+
+local function endFree()
+    L.free, L.easing = nil, nil;
+    stopAutoRun();
+end
+M.endFree = endFree;
+
+local function autoRun(angle)
+    local af = autoFollow();
+    if not L.autoRun and af:GetIsAutoRunning() ~= 0 then return; end   -- the player's own auto-run: leave it
+    af:SetFollowDeltaX(math.cos(angle));
+    af:SetFollowDeltaY(math.sin(angle));
+    af:SetFollowDeltaZ(0);
+    af:SetFollowDeltaW(1);
+    af:SetIsAutoRunning(1);
+    L.autoRun = true;
+end
+
+-- ---------------------------------------------------------------- look on / off
+
+local function begin(which)
+    L.looking = which;
+    local x, y = cursorPos();
+    L.click = { x, y };
+    local cx, cy, reach = M.sys.centre(x, y);
+    L.centre, L.reach = { cx, cy }, reach;
+    L.last, L.warpFrom = { x, y }, nil;
+    L.logged = {};
+    hideCursor();
+    -- Start from the middle, so the cursor has room every way.
+    if dist2(x, y, L.centre) > 4 and warp(cx, cy) then L.warpFrom = { x, y }; end
+    local addr = cameraAddr();
+    if addr and not O.active then takeOver(addr); end
+    if which == 'lmb' and S.lmb_free and not L.free then
+        L.free = { runYaw = O.yaw };
+    end
+    if L.free then L.free.waiting = nil; end
+    L.easing = nil;
+    debug.log('look on (%s) at %d,%d; centre %d,%d reach %d; moving the cursor with %s', which, x, y, cx, cy, reach,
+        M.sys.move[W.method] and M.sys.move[W.method].name or 'nothing');
+end
+
+local function stop(why)
+    if not L.looking then return; end
+    debug.log('look off (%s)', why);
+    L.looking = nil;
+    showCursor();
+    if L.click then warp(L.click[1], L.click[2]); end
+    L.click, L.last, L.warpFrom = nil, nil, nil;
+    if L.free then
+        if not S.ease_back then
+            endFree();
+        elseif L.autoRun then
+            -- Let go while running: the camera comes back behind the character.
+            L.easing = M.behindCharacter();
+        else
+            -- Let go standing still: the camera stays, until the character moves.
+            L.free.waiting = true;
+        end
+    end
+end
+M.stop = stop;
+
+-- ---------------------------------------------------------------- events
+
+-- Each button's release goes where its press went: a press hidden from the game has its release hidden too.
+L.hiddenDown = {};
+
+local function buttonUp(e, which)
+    if L.hiddenDown[which] then
+        L.hiddenDown[which] = nil;
+        e.blocked = true;
+    end
+    if L.looking and not held(VK_LBUTTON) and not held(VK_RBUTTON) then stop(which .. ' button up'); end
+end
+
+---mouse: window mouse messages.
+function M.mouse(e)
+    if not S or not S.enabled then return; end
+    local msg = e.message;
+
+    -- A click xifui held back and has now sent: let it through to the game.
+    if L.replay > 0 and (msg == WM_LBUTTONDOWN or msg == WM_LBUTTONUP) then
+        L.replay = L.replay - 1;
+        return;
+    end
+
+    if msg == WM_RBUTTONDOWN then
+        if L.looking then                       -- already turning (left drag): this press is ours
+            L.hiddenDown.r = true; e.blocked = true;
+            return;
+        end
+        if not S.rmb then return; end
+        local ok, why = canLook();
+        if not ok then debug.log('right button: no look (%s)', why); return; end
+        L.pending = nil;
+        begin('rmb');
+        if S.block_game then L.hiddenDown.r = true; e.blocked = true; end
+    elseif msg == WM_RBUTTONUP then
+        buttonUp(e, 'r');
+    elseif msg == WM_LBUTTONDOWN then
+        if L.looking then                       -- already turning (right button): this press is ours
+            L.hiddenDown.l = true; e.blocked = true;
+            return;
+        end
+        -- A left press over the world is held back until it is clear whether it is a click (targeting)
+        -- or a drag (turning the camera): released without moving, it is given to the game then.
+        if S.lmb and canLook() then
+            L.pending = { e.x, e.y };
+            e.blocked = true;
+        end
+    elseif msg == WM_LBUTTONUP then
+        if L.pending then
+            local x, y = L.pending[1], L.pending[2];
+            L.pending = nil;
+            e.blocked = true;
+            L.replay = 2;
+            M.sys.postClick(x, y);
+            debug.log('left click at %d,%d given to the game', x, y);
+            return;
+        end
+        buttonUp(e, 'l');
+    elseif msg == WM_MOUSEMOVE then
+        if L.looking then
+            e.blocked = true;
+        elseif L.pending then
+            -- A left click becomes a camera drag once it moves a little; a plain click stays a click.
+            local dx, dy = e.x - L.pending[1], e.y - L.pending[2];
+            if dx * dx + dy * dy >= S.drag_px * S.drag_px then
+                L.pending = nil;
+                L.hiddenDown.l = true;   -- its press never reached the game; nor will its release
+                begin('lmb');
+                e.blocked = true;
+            end
+        end
+    elseif msg == WM_MOUSEWHEEL and S.wheel_zoom then
+        local delta = tonumber(e.delta) or 0;
+        if delta == 0 or not canLook() then return; end
+        local addr = cameraAddr();
+        if not O.active then takeOver(addr); end
+        local steps = delta / 120;
+        if math.abs(steps) < 0.01 then steps = delta > 0 and 1 or -1; end
+        O.dist = math.max(S.zoom_min, math.min(S.zoom_max, O.dist * (1 - 0.12 * steps)));
+        e.blocked = true;
+    end
+end
+
+local function now() return M.sys.now(); end
+
+---d3d_present: turns the camera by how far the mouse moved since last frame, and holds it.
+function M.update()
+    local t = now();
+    local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
+    L.lastT = t;
+
+    if L.looking then
+        -- A button let go where we didn't see it (another window, a blocked message): stop.
+        if not (held(VK_RBUTTON) or held(VK_LBUTTON)) then stop('no button held');
+        else
+            local dx, dy = motion();
+            local addr = cameraAddr();
+            if not addr then stop('camera gone'); release('camera gone'); return; end
+            if not O.active then takeOver(addr); end
+
+            if debug.on and (dx ~= 0 or dy ~= 0) then
+                local cam, focal = readCamera(addr);
+                local gy, gp, gd = orbit.angles(cam, focal);
+                debug.log('frame: mouse %+d,%+d held yaw %.3f pitch %.3f dist %.2f; game now %.3f %.3f %.2f%s',
+                    dx, dy, O.yaw, O.pitch, O.dist, gy, gp, gd, L.free and ' (free look)' or '');
+            end
+
+            local rad = S.sensitivity * math.pi / 180;   -- degrees per pixel
+            O.yaw = wrapAngle(O.yaw - dx * rad * (S.invert_x and -1 or 1));
+            O.pitch = clampPitch(O.pitch + dy * rad * (S.invert_y and -1 or 1));
+
+            -- The right button steers: the character goes where the camera looks.
+            if S.rmb and held(VK_RBUTTON) then
+                if L.free then endFree(); end
+                if S.turn_char then turnCharacter(O.yaw, 'present'); end
+            end
+        end
+    elseif L.easing then
+        local diff = orbit.angleDiff(L.easing, O.yaw);
+        if math.abs(diff) < 0.003 then
+            O.yaw = L.easing;
+            endFree();
+        else
+            O.yaw = wrapAngle(O.yaw + diff * (1 - math.exp(-dt / EASE_TIME)));
+        end
+    end
+    O.adopt = not L.looking and not L.easing;
+    apply('present');
+end
+
+---key_state: both buttons run forward; during free look the movement keys run with auto-run instead.
+function M.key_state(e)
+    if not e.data_raw or not S then return; end
+    local p = ffi.cast('uint8_t*', e.data_raw);
+    if L.looking and S.both_run and held(VK_LBUTTON) and held(VK_RBUTTON) then
+        p[DIK_W] = 0x80;
+    end
+    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input'); end
+
+    if L.free then
+        local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
+        local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
+        p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
+        if (fwd ~= 0 or side ~= 0) and L.free.waiting then
+            -- Moving after looking around: run the way the character faces, and bring the camera back behind.
+            L.free.waiting = nil;
+            L.free.runYaw = M.behindCharacter();
+            L.easing = L.free.runYaw;
+        end
+        if fwd == 0 and side == 0 then
+            stopAutoRun();
+        else
+            -- Forward is away from the camera the character was run from; right is a quarter turn clockwise.
+            local ahead = L.free.runYaw + math.pi;
+            autoRun(ahead + math.atan2(-side, fwd));
+        end
+    end
+end
+
+---packet_in: zoning hands the camera back.
+function M.packet_in(e)
+    if e.id == 0x00A or e.id == 0x00B then
+        stop('zone');
+        endFree();
+        release('zone');
+    end
+end
+
+-- Settings from older versions: the camera could not go below -20 degrees before the height axis was fixed.
+local function migrate(settings)
+    if (settings.version or 1) < 2 then
+        if settings.pitch_min == -20 then settings.pitch_min = -60; end
+        settings.version = 2;
+        return true;
+    end
+end
+
+local function syncPush()
+    if S.enabled and S.collide then push.install(); else push.remove(); end
+end
+
+function M.init(settings)
+    S = settings;
+    local changed = migrate(S);
+    resolve();
+    syncPush();
+    return changed;
+end
+
+function M.settingsChanged(settings)
+    S = settings;
+    migrate(S);
+    if not S.enabled then stop('turned off'); endFree(); release('turned off'); end
+    syncPush();
+end
+
+---For /xifui debug: logs the state worth knowing.
+function M.debugStarted()
+    for _, line in ipairs(push.status()) do debug.log('%s', line); end
+    debug.log('camera: held=%s yaw %.3f pitch %.3f dist %.2f', tostring(O.active), O.yaw, O.pitch, O.dist);
+end
+
+-- /xifui facetest: snapshots the character's data, then on the second call lists what changed, to find
+-- where the game keeps the facing it draws the model with.
+local faceSnap;
+local function snapRegion(base, size)
+    local t = {};
+    for off = 0, size - 4, 4 do t[off] = ashita.memory.read_float(base + off); end
+    return t;
+end
+local function entityBase(idx)
+    local ok, addr = pcall(function ()
+        local raw = AshitaCore:GetMemoryManager():GetEntity():GetRawEntity(idx);
+        return tonumber(ffi.cast('uint32_t', ffi.cast('void*', raw)));
+    end);
+    return ok and addr or nil;
+end
+function M.faceTest()
+    local idx = playerIndex();
+    if not idx then return 'no character'; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local actor = ent:GetActorPointer(idx);
+    local eb = entityBase(idx);
+    local yaw = ent:GetLocalPositionYaw(idx);
+    if not faceSnap then
+        faceSnap = { yaw = yaw, actor = actor, eb = eb,
+            a = actor ~= 0 and snapRegion(actor, 0xC00) or {}, e = eb and snapRegion(eb, 0x400) or {} };
+        debug.log('facetest: snapshot at yaw %.4f (actor 0x%X, entity %s)', yaw, actor, eb and ('0x%X'):format(eb) or '?');
+        return 'snapshot taken: now walk a step another way, stop, and run /xifui facetest again';
+    end
+    local s = faceSnap; faceSnap = nil;
+    debug.log('facetest: yaw %.4f -> %.4f (sin %.4f->%.4f cos %.4f->%.4f)', s.yaw, yaw,
+        math.sin(s.yaw), math.sin(yaw), math.cos(s.yaw), math.cos(yaw));
+    local function diff(name, base, before, size)
+        if not base or base == 0 then return; end
+        local n = 0;
+        for off = 0, size - 4, 4 do
+            local now = ashita.memory.read_float(base + off);
+            local was = before[off];
+            if was and now == now and was == was and math.abs(now - was) > 1e-4 and math.abs(now) < 1e6 then
+                debug.log('facetest: %s+0x%03X %.4f -> %.4f', name, off, was, now);
+                n = n + 1;
+            end
+        end
+        debug.log('facetest: %s: %d floats changed', name, n);
+    end
+    diff('actor', actor == s.actor and actor or 0, s.a, 0xC00);
+    diff('entity', eb == s.eb and eb or nil, s.e, 0x400);
+    return 'done: written to the debug log';
+end
+
+function M.unload()
+    stop('unload');
+    endFree();
+    release('unload');
+    push.remove();
+end
+
+return M;

@@ -1,0 +1,508 @@
+-- Tests for the camera: the orbit maths, and mouselook run against stand-ins for game memory, the cursor,
+-- the mouse buttons and the game's auto-run.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+local function near(a, b, what, tol)
+    if math.abs(a - b) > (tol or 1e-4) then
+        error(('%s: expected %.5f, got %.5f'):format(what or 'value', b, a), 2);
+    end
+end
+
+local ffi = require('ffi');
+local orbit = require('modules.camera.orbit');
+
+-- ---------------------------------------------------------------- orbit maths
+test('angles and position round-trip', function ()
+    local focal = { x = 10, y = -5, z = 2 };
+    local p = orbit.position(focal, 0.7, 0.3, 8);
+    local yaw, pitch, dist = orbit.angles(p, focal);
+    near(yaw, 0.7, 'yaw'); near(pitch, 0.3, 'pitch'); near(dist, 8, 'dist');
+end);
+
+test('turn keeps the distance and clamps pitch', function ()
+    local focal = { x = 0, y = 0, z = 0 };
+    local cam = orbit.position(focal, 0, 0.2, 10);
+    local p, yaw, pitch = orbit.turn(cam, focal, 0.5, 5, -0.3, 1.2);
+    near(yaw, 0.5, 'yaw'); near(pitch, 1.2, 'pitch clamped');
+    local _, _, dist = orbit.angles(p, focal);
+    near(dist, 10, 'dist');
+end);
+
+test('angle difference wraps', function ()
+    near(orbit.angleDiff(0.1, 2 * math.pi - 0.1), 0.2, 'across zero');
+    near(orbit.angleDiff(-3.1, 3.1), 2 * math.pi - 6.2, 'across pi');
+end);
+
+-- ---------------------------------------------------------------- stand-ins
+_G.T = function (t) return t; end
+package.loaded['common'] = true;
+
+-- Game memory: a camera struct at 0x5000, found through a slot at 0x4000; connected flag at 0x4100.
+local mem = { f = {}, u32 = { [0x4000] = 0x5000 }, u8 = { [0x4100] = 1 } };
+-- The game stores height growing downwards; these take and give Z up.
+local function setCam(p, f)
+    mem.f[0x5044], mem.f[0x5048], mem.f[0x504C] = p.x, -p.z, p.y;
+    mem.f[0x5050], mem.f[0x5054], mem.f[0x5058] = f.x, -f.z, f.y;
+end
+local function getCam()
+    return { x = mem.f[0x5044], z = -mem.f[0x5048], y = mem.f[0x504C] },
+           { x = mem.f[0x5050], z = -mem.f[0x5054], y = mem.f[0x5058] };
+end
+local function gameAngles() local c, f = getCam(); return orbit.angles(c, f); end
+
+_G.ashita = {
+    memory = {
+        find = function (_, _, sig)
+            if sig:find('^83C404') then return 0x3000; end
+            if sig:find('^80A0B2') then return 0x3100; end
+            return 0;
+        end,
+        read_uint32 = function (a)
+            if a == 0x3010 then return 0x4000; end
+            if a == 0x3100 then return 0x4100; end
+            return mem.u32[a] or 0;
+        end,
+        read_uint8 = function (a) return mem.u8[a] or 0; end,
+        read_float = function (a) return mem.f[a] or 0; end,
+        write_float = function (a, v) mem.f[a] = v; end,
+        read_uint16 = function (a) return mem.u16 and mem.u16[a] or 0; end,
+        write_uint32 = function (a, v) mem.u32[a] = v; end,
+        alloc = function () return 0x9000; end,
+        read_string = function () return ''; end,
+    },
+};
+local player = { yaw = 0, heading = 0, status = 0, locked = 0, z = 100 };   -- z: feet, game height (down)
+local entity = {
+    GetStatus = function (_, i) return player.status; end,
+    GetLocalPositionYaw = function (_, i) return player.yaw; end,
+    GetLastPositionYaw = function (_, i) return player.yaw; end,
+    GetHeading = function (_, i) return player.heading; end,
+    GetLocalPositionZ = function (_, i) return player.z; end,
+    SetLocalPositionYaw = function (_, i, v) player.yaw = v; end,
+    SetLastPositionYaw = function (_, i, v) player.last = v; end,
+    SetHeading = function (_, i, v) player.heading = v; end,
+};
+local af = { running = 0, dx = 0, dy = 0, dz = 0, dw = 0, firstPerson = 0, lockedOn = 0, locked = 0 };
+local autoFollow = {
+    GetIsFirstPersonCamera = function () return af.firstPerson; end,
+    GetIsCameraLockedOn = function () return af.lockedOn; end,
+    GetIsCameraLocked = function () return af.locked; end,
+    GetIsAutoRunning = function () return af.running; end,
+    SetIsAutoRunning = function (_, v) af.running = v; end,
+    SetFollowDeltaX = function (_, v) af.dx = v; end,
+    SetFollowDeltaY = function (_, v) af.dy = v; end,
+    SetFollowDeltaZ = function (_, v) af.dz = v; end,
+    SetFollowDeltaW = function (_, v) af.dw = v; end,
+};
+_G.AshitaCore = {
+    GetMemoryManager = function ()
+        return {
+            GetParty = function () return { GetMemberTargetIndex = function () return 1; end }; end,
+            GetEntity = function () return entity; end,
+            GetTarget = function () return { GetLockedOnFlags = function () return player.locked; end }; end,
+            GetAutoFollow = function () return autoFollow; end,
+        };
+    end,
+    GetInstallPath = function () return 'C:\\fake\\'; end,
+};
+local io = { WantCaptureMouse = false };
+package.loaded['imgui'] = { GetIO = function () return io; end };
+
+local camera = require('modules.camera.init');
+local cursor = { x = 1000, y = 600 };
+local moveWorks = { true, true, true };   -- which ways of moving the cursor work
+local function mover(i) return function (x, y) if moveWorks[i] then cursor.x, cursor.y = x, y; end end; end
+local buttons = {};
+local shown = 0;
+local clock = 100;
+local clicks = {};
+camera.sys = {
+    cursorPos = function () return cursor.x, cursor.y; end,
+    move = { { name = 'one', fn = mover(1) }, { name = 'two', fn = mover(2) }, { name = 'three', fn = mover(3) } },
+    centre = function () return 1000, 600, 300; end,
+    showCursor = function (show) shown = shown + (show and 1 or -1); return shown; end,
+    postClick = function (x, y) clicks[#clicks + 1] = { x, y }; end,
+    held = function (vk) return buttons[vk] == true; end,
+    now = function () return clock; end,
+};
+local S = {
+    enabled = true, sensitivity = 0.2, invert_x = false, invert_y = false, rmb = true, lmb = true,
+    drag_px = 6, both_run = true, block_game = true, pitch_min = -60, pitch_max = 75,
+    turn_char = true, lmb_free = true, ease_back = true, wheel_zoom = true, zoom_min = 1.5, zoom_max = 30,
+    collide = true,
+    version = 2,
+};
+camera.init(S);
+local per = 0.2 * math.pi / 180;   -- radians per pixel
+
+local function mouse(msg, x, y, delta)
+    local e = { message = msg, x = x or cursor.x, y = y or cursor.y, delta = delta, blocked = false };
+    camera.mouse(e);
+    return e;
+end
+local function keys(pressed)
+    local k = ffi.new('uint8_t[256]');
+    for _, dik in ipairs(pressed or {}) do k[dik] = 0x80; end
+    camera.key_state({ data_raw = k });
+    return k;
+end
+-- Starts a test from a clean state: nothing held, the game owns its camera, at the given angles.
+local function fresh(yaw, pitch)
+    buttons = {};
+    camera.stop('test'); camera.endFree(); camera.release('test');
+    camera.L.hiddenDown = {};
+    cursor.x, cursor.y = 1000, 600;
+    local focal = { x = 0, y = 0, z = 0 };
+    setCam(orbit.position(focal, yaw or 0, pitch or 0.3, 10), focal);
+end
+
+-- ---------------------------------------------------------------- right button
+test('the right button turns the camera by the mouse movement', function ()
+    fresh(0, 0.3);
+    buttons[2] = true;
+    local down = mouse(0x204);
+    eq(down.blocked, true, 'press hidden from the game');
+    eq(camera.L.looking, 'rmb');
+    eq(shown < 0, true, 'cursor hidden');
+    cursor.x = cursor.x + 50;
+    camera.update();
+    local yaw, pitch, dist = gameAngles();
+    near(yaw, -50 * per, 'yaw turned 10 degrees');
+    near(pitch, 0.3, 'pitch unchanged'); near(dist, 10, 'distance kept');
+    cursor.x = cursor.x + 50;
+    camera.update();
+    near((gameAngles()), -100 * per, 'linear');
+    eq(mouse(0x200).blocked, true, 'moves hidden from the game');
+end);
+
+test('letting go shows the cursor and its release stays hidden', function ()
+    buttons[2] = nil;
+    local up = mouse(0x205);
+    eq(up.blocked, true);
+    eq(camera.L.looking, nil);
+    eq(shown, 0, 'cursor shown again');
+end);
+
+test('the right button turns the character with the camera', function ()
+    fresh(2, 0.3);
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    near(player.yaw, camera.headingFor((gameAngles())), 'facing the camera way');
+    player.locked = 1;
+    local before = player.yaw;
+    cursor.x = cursor.x + 30;
+    camera.update();
+    near(player.yaw, before, 'left alone while locked on');
+    player.locked = 0;
+end);
+
+test('mouse down raises the camera, mouse up lowers it, within the limits', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    cursor.y = cursor.y + 20; camera.update();
+    local _, pitch = gameAngles();
+    eq(pitch > 0.3, true, 'higher');
+    for _ = 1, 20 do cursor.y = cursor.y - 250; camera.update(); end
+    _, pitch = gameAngles();
+    near(pitch, math.rad(-60), 'lowest');
+    for _ = 1, 20 do cursor.y = cursor.y + 250; camera.update(); end
+    _, pitch = gameAngles();
+    near(pitch, math.rad(75), 'highest');
+end);
+
+-- ---------------------------------------------------------------- holding the camera
+test('the camera is held where it was left, against the game drifting it', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    cursor.y = cursor.y - 100; camera.update();               -- lower it
+    local _, low = gameAngles();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();                                     -- the game pulls it up and out
+    setCam(orbit.position(f, 0, low + 0.05, 11), f);
+    camera.update();
+    local _, pitch, dist = gameAngles();
+    near(pitch, low, 'pitch held'); near(dist, 10, 'distance held');
+    camera.beginScene(true);                                   -- and around each drawn frame
+    setCam(orbit.position(f, 0, low + 0.05, 11), f);
+    camera.endScene(true);
+    _, pitch = gameAngles();
+    near(pitch, low, 'held at endscene');
+end);
+
+test('a turn the game makes itself (its camera keys) is kept', function ()
+    local yaw0 = camera.O.yaw;
+    local c, f = getCam();
+    local _, p, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw0 + 0.3, p, d), f);
+    camera.update();
+    near((gameAngles()), yaw0 + 0.3, 'adopted');
+    near(camera.O.yaw, yaw0 + 0.3, 'held there');
+end);
+
+test('first person, lock-on and zoning give the camera back to the game', function ()
+    eq(camera.O.active, true);
+    af.firstPerson = 1;
+    camera.update();
+    eq(camera.O.active, false, 'first person');
+    af.firstPerson = 0;
+    local _, f = getCam();
+    setCam(orbit.position(f, 1, 0.5, 4), f);                   -- the game's own camera now
+    camera.update();
+    near((gameAngles()), 1, 'left to the game');
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    af.lockedOn = 1; camera.update();
+    eq(camera.O.active, false, 'locked on');
+    af.lockedOn = 0;
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    camera.packet_in({ id = 0x00A });
+    eq(camera.O.active, false, 'zone');
+    eq(camera.L.looking, nil, 'look ended');
+end);
+
+test('the wheel zooms', function ()
+    fresh(0, 0.3);
+    eq(mouse(0x20A, nil, nil, 120).blocked, true, 'wheel taken');
+    camera.update();
+    local _, _, d = gameAngles();
+    near(d, 10 * 0.88, 'in a step');
+    for _ = 1, 100 do mouse(0x20A, nil, nil, 120); end
+    camera.update();
+    _, _, d = gameAngles();
+    near(d, 1.5, 'closest');
+    io.WantCaptureMouse = true;
+    eq(mouse(0x20A, nil, nil, -120).blocked, false, 'over a window: left alone');
+    io.WantCaptureMouse = false;
+end);
+
+test('the ground brings the camera in along the line of sight, up to behind the feet', function ()
+    fresh(0, 0.3);
+    player.z = -0;                                             -- feet at height 0; the look-at point is at 0 + 1.5
+    local _, f = getCam();
+    f.z = 1.5;
+    setCam(orbit.position(f, 0, 0.3, 10), f);
+    buttons[2] = true; mouse(0x204); camera.update();
+    cursor.y = cursor.y - 150; camera.update();                -- a little below level
+    local c = getCam();
+    local _, pitch, d = gameAngles();
+    near(c.z, 0.3, 'resting on the ground');
+    eq(d < 10, true, 'brought in');
+    near(pitch, camera.O.pitch, 'at the angle asked for');
+    for _ = 1, 20 do cursor.y = cursor.y - 250; camera.update(); end
+    c = getCam();
+    _, pitch, d = gameAngles();
+    near(pitch, math.rad(-60), 'lowest angle');
+    eq(d < 2, true, 'close behind the feet, looking up');
+    near(camera.O.dist, 10, 'the zoom is kept for when there is room');
+    player.z = 100;
+end);
+
+test('the push patch makes the game push the camera fully out of walls, and is undone', function ()
+    local push = require('modules.camera.push');
+    local real = ashita.memory.find;
+    mem.u16 = { [0x7000 + 0x0F - 2] = 0x0DD8, [0x7000 + 0x1F - 2] = 0x0DD8 };
+    mem.u32[0x7000 + 0x0F], mem.u32[0x7000 + 0x1F] = 0x8000, 0x8000;
+    mem.f[0x8000] = 0.125;
+    ashita.memory.find = function (_, _, sig) if sig == '8D54242C8D44242CD8C9525550' then return 0x7000; end return real(_, _, sig); end
+    push.remove();
+    eq(push.install(), true);
+    eq(mem.u32[0x700F], 0x9000, 'x reads the xifui factor');
+    eq(mem.u32[0x701F], 0x9000, 'z too');
+    eq(mem.f[0x9000], 1.0, 'which is 1');
+    push.remove();
+    eq(mem.u32[0x700F], 0x8000, 'put back');
+    mem.f[0x8000] = 1.0;                                       -- another tool already made it 1.0
+    push.install();
+    eq(mem.u32[0x700F], 0x8000, 'left alone');
+    push.remove();
+    mem.u16[0x700D] = 0x1234;                                  -- another tool replaced the instruction
+    mem.f[0x8000] = 0.125;
+    push.install();
+    eq(mem.u32[0x700F], 0x8000, 'left alone');
+    push.remove();
+    ashita.memory.find = real;
+end);
+
+-- ---------------------------------------------------------------- the cursor
+test('a cursor that strays far is sent back to the centre, and the turn stays smooth', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    camera.update();
+    local y0 = gameAngles();
+    for _ = 1, 10 do cursor.x = cursor.x + 50; camera.update(); end   -- 500 px right: past the reach once
+    near((gameAngles()), y0 - 500 * per, '500 px of turn, none lost or doubled at the jump back');
+    eq(math.abs(cursor.x - 1000) <= 300, true, 'kept near the centre');
+end);
+
+test('when a way of moving the cursor is blocked, the next one is tried, and nothing spins meanwhile', function ()
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, false;
+    moveWorks[1] = false;
+    fresh(0, 0.3);
+    cursor.x = 1500;                                           -- press away from the centre
+    buttons[2] = true; mouse(0x204);
+    local y0 = gameAngles();
+    camera.update();
+    near((gameAngles()), y0, 'still mouse, blocked move: no spin');
+    for _ = 1, 4 do camera.update(); end
+    eq(camera.W.method, 2, 'moved on to the second way');
+    cursor.x = cursor.x + 20; camera.update();
+    near((gameAngles()), y0 - 20 * per, 'turns by the real movement');
+    buttons[2] = nil; mouse(0x205);
+    eq(cursor.x, 1500, 'put back where it was pressed');
+    moveWorks[1] = true;
+end);
+
+-- ---------------------------------------------------------------- left button
+test('a left press is held back: a plain click is given to the game after, a drag never reaches it', function ()
+    fresh(0, 0.3);
+    clicks = {};
+    buttons[1] = true;
+    eq(mouse(0x201, 500, 500).blocked, true, 'press held back (no target picked on press)');
+    eq(mouse(0x200, 502, 501).blocked, false, 'small move: still a click');
+    buttons[1] = nil;
+    eq(mouse(0x202, 502, 501).blocked, true, 'release held back too');
+    eq(#clicks, 1, 'then the click is sent');
+    eq(clicks[1][1], 500); eq(clicks[1][2], 500);
+    eq(mouse(0x201, 500, 500).blocked, false, 'the sent press reaches the game');
+    eq(mouse(0x202, 500, 500).blocked, false, 'and its release');
+    eq(camera.L.looking, nil);
+    buttons[1] = true;
+    mouse(0x201, 500, 500);
+    eq(mouse(0x200, 520, 500).blocked, true, 'drag');
+    eq(camera.L.looking, 'lmb');
+    buttons[1] = nil;
+    eq(mouse(0x202).blocked, true, 'its release stays hidden');
+    eq(#clicks, 1, 'no click sent for a drag');
+    eq(camera.L.looking, nil);
+end);
+
+test('a left click over a menu or window is the game\'s straight away', function ()
+    fresh(0, 0.3);
+    io.WantCaptureMouse = true;
+    eq(mouse(0x201, 500, 500).blocked, false);
+    eq(mouse(0x202, 500, 500).blocked, false);
+    io.WantCaptureMouse = false;
+end);
+
+local function leftDrag(px)
+    buttons[1] = true;
+    mouse(0x201, 500, 500);
+    mouse(0x200, 520, 500);
+    cursor.x = cursor.x + px;
+    camera.update();
+end
+
+test('the left button looks around while the character keeps running its way', function ()
+    fresh(1, 0.3);
+    player.yaw = camera.headingFor(1);                         -- facing away from the camera
+    leftDrag(200);
+    near((gameAngles()), 1 - 200 * per, 'the camera turns');
+    near(player.yaw, camera.headingFor(1), 'the character does not');
+    local k = keys({ 0x11 });                                  -- W held
+    eq(k[0x11], 0, 'W kept from the game (it would run where the camera looks)');
+    eq(af.running, 1, 'auto-run instead');
+    near(af.dx, math.cos(1 + math.pi), 'the way it was going, x');
+    near(af.dy, math.sin(1 + math.pi), 'and y');
+    keys({ 0x11, 0x20 });                                      -- W and D: forward and right
+    near(orbit.angleDiff(math.atan2(af.dy, af.dx), 1 + math.pi - math.pi / 4), 0, 'forward-right');
+    keys({});
+    eq(af.running, 0, 'keys let go: auto-run stops');
+end);
+
+test('letting go of the left button while running eases the camera back behind the character', function ()
+    keys({ 0x11 });
+    buttons[1] = nil; mouse(0x202);
+    local start = math.abs(orbit.angleDiff(gameAngles(), 1));
+    clock = clock + 0.05; camera.update();
+    local mid = math.abs(orbit.angleDiff(gameAngles(), 1));
+    eq(mid < start and mid > 0.003, true, 'part of the way back');
+    eq(af.running, 1, 'still carried by auto-run meanwhile');
+    for _ = 1, 40 do clock = clock + 0.05; camera.update(); end
+    near((gameAngles()), 1, 'behind the character');
+    eq(af.running, 0, 'then the keys go back to the game');
+    eq(camera.L.free, nil);
+end);
+
+test('letting go standing still leaves the camera; moving later brings it back behind', function ()
+    fresh(1, 0.3);
+    player.yaw = camera.headingFor(1);
+    leftDrag(200);
+    buttons[1] = nil; mouse(0x202);
+    for _ = 1, 10 do clock = clock + 0.05; camera.update(); end
+    near((gameAngles()), 1 - 200 * per, 'stays while standing');
+    eq(af.running, 0);
+    local k = keys({ 0x11 });                                  -- now W
+    eq(k[0x11], 0, 'W carried by auto-run');
+    near(af.dx, math.cos(1 + math.pi), 'the way the character faces');
+    for _ = 1, 40 do clock = clock + 0.05; camera.update(); keys({ 0x11 }); end
+    near((gameAngles()), 1, 'camera back behind');
+    eq(camera.L.free, nil);
+    eq(keys({ 0x11 })[0x11], 0x80, 'W is the game\'s again');
+end);
+
+test('the right button during free look steers where the camera looks', function ()
+    fresh(1, 0.3);
+    leftDrag(100);
+    keys({ 0x11 });
+    eq(af.running, 1);
+    buttons[2] = true;
+    eq(mouse(0x204).blocked, true);
+    camera.update();
+    eq(camera.L.free, nil, 'free look over');
+    eq(af.running, 0, 'auto-run handed back to the keys');
+    eq(keys({ 0x11 })[0x11], 0x80, 'W reaches the game again');
+    near(player.yaw, camera.headingFor((gameAngles())), 'character turned to the camera');
+end);
+
+test('with easing off, the camera stays where the left button left it', function ()
+    S.ease_back = false;
+    fresh(1, 0.3);
+    leftDrag(100);
+    buttons[1] = nil; mouse(0x202);
+    for _ = 1, 10 do clock = clock + 0.05; camera.update(); end
+    near((gameAngles()), 1 - 100 * per, 'stays');
+    eq(camera.L.free, nil);
+    S.ease_back = true;
+end);
+
+test('both buttons run forward', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    buttons[1] = true;
+    eq(mouse(0x201).blocked, true, 'left press while turning is ours');
+    eq(keys({})[0x11], 0x80, 'W held');
+    buttons[2] = nil; mouse(0x205);
+    eq(camera.L.looking, 'rmb', 'still turning on the left button');
+    buttons[1] = nil;
+    eq(mouse(0x202).blocked, true, 'its release stays hidden too');
+    eq(camera.L.looking, nil);
+end);
+
+test('no mouselook over a window', function ()
+    fresh(0, 0.3);
+    io.WantCaptureMouse = true;
+    buttons[2] = true;
+    eq(mouse(0x204).blocked, false);
+    eq(camera.L.looking, nil);
+    io.WantCaptureMouse = false;
+end);
+
+test('a button let go out of sight stops turning', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    buttons[2] = nil;
+    camera.update();
+    eq(camera.L.looking, nil);
+    eq(shown, 0);
+end);
+
+return results;

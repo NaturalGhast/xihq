@@ -190,22 +190,12 @@ function M.gameInputOpen()
 end
 
 -- /xifui debug: every key event and decision goes to Ashita\logs\xifui-debug.log.
-M.debug = false;
-local debugFile;
-local function dbg(fmt, ...)
-    if not M.debug then return; end
-    if not debugFile then
-        debugFile = io.open(AshitaCore:GetInstallPath() .. 'logs\\xifui-debug.log', 'a');
-        if not debugFile then return; end
-        debugFile:write(('---- %s\n'):format(os.date('%Y-%m-%d %H:%M:%S')));
-    end
-    debugFile:write(('%.3f '):format(os.clock()) .. fmt:format(...) .. '\n');
-    debugFile:flush();
-end
+local debug = require('lib.debug');
+local function dbg(fmt, ...) debug.log(fmt, ...); end
 M.dbg = dbg;
 
 local function dbgEvent(name, a, b, blocked)
-    if not M.debug then return; end
+    if not debug.on then return; end
     local cm = chatManager();
     dbg('%s %s %s blocked=%s menu=%q gameInput=%s typing=%s open=%s', name, tostring(a), tostring(b),
         tostring(blocked), gamestate.menu(), tostring(cm and cm:IsInputOpen()), tostring(C.typing),
@@ -339,10 +329,10 @@ function M.key_state(e)
         if p[k] ~= 0 then
             any = true;
             p[k] = 0;
-            if M.debug then downs = (downs and downs .. ',' or '') .. ('0x%X'):format(k); end
+            if debug.on then downs = (downs and downs .. ',' or '') .. ('0x%X'):format(k); end
         end
     end
-    if M.debug and downs ~= C.lastDowns then
+    if debug.on and downs ~= C.lastDowns then
         dbg('key_state hid held keys [%s] typing=%s suppress=%s', downs or '', tostring(C.typing), tostring(C.suppress));
         C.lastDowns = downs;
     end
