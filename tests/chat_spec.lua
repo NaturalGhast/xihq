@@ -1,0 +1,202 @@
+-- Tests for the pure-Lua chat modules. Run with: .venv\Scripts\python.exe tests\run.py
+local parse    = require('modules.chat.parse');
+local channels = require('modules.chat.channels');
+local layout   = require('modules.chat.layout');
+local Store    = require('modules.chat.store');
+
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = pcall(fn);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+-- ---------------------------------------------------------------- parse
+test('plain ascii', function ()
+    local segs, plain = parse.parse('Hello there');
+    eq(#segs, 1, 'segments'); eq(plain, 'Hello there');
+end);
+
+test('colour table 1 and reset', function ()
+    local segs, plain = parse.parse('\30\06Name\30\01 says hi');
+    eq(#segs, 2); eq(segs[1].t, 'Name'); eq(segs[1].c1, 6); eq(segs[2].c1, nil);
+    eq(plain, 'Name says hi');
+end);
+
+test('colour table 2', function ()
+    local segs = parse.parse('\31\13(Bob) \30\01hi');
+    eq(segs[1].c2, 13); eq(segs[1].t, '(Bob) '); eq(segs[2].t, 'hi');
+end);
+
+test('auto-translate braces and elements', function ()
+    local _, plain = parse.parse('\239\39Hello!\239\40 \239\31');
+    eq(plain, '{Hello!} [Fire]');
+end);
+
+test('raw auto-translate phrase', function ()
+    local _, plain = parse.parse('a \253\2\2\1\5\253 b');
+    eq(plain, 'a {?} b');
+end);
+
+test('control codes dropped, breaks kept, trailing break trimmed', function ()
+    local _, plain = parse.parse('Line one\7Line two\127\49\n');
+    eq(plain, 'Line one\nLine two');
+end);
+
+test('crlf is one break', function ()
+    local _, plain = parse.parse('a\r\nb');
+    eq(plain, 'a\nb');
+end);
+
+test('shift-jis runs go through the converter', function ()
+    local seen = {};
+    local conv = function (s) seen[#seen + 1] = s; return (s:gsub('\130\160', 'あ')); end
+    local _, plain = parse.parse('x\130\160y', conv);
+    eq(plain, 'xあy'); eq(#seen, 1);
+end);
+
+test('shift-jis trail byte that looks like a code is not a code', function ()
+    -- 0x81 0x7E is a valid Shift-JIS pair; the 0x7E must not be read on its own.
+    local _, plain = parse.parse('\129\126Z');
+    eq(plain, '\129\126Z');
+end);
+
+test('only codes gives no segments', function ()
+    local segs, plain = parse.parse('\30\06\30\01');
+    eq(#segs, 0); eq(plain, '');
+end);
+
+-- ---------------------------------------------------------------- channels
+test('classify modes', function ()
+    local ch, me = channels.classify(9);   eq(ch, 'say'); eq(me, false);
+    ch, me = channels.classify(5);         eq(ch, 'party'); eq(me, true);
+    eq((channels.classify(214)), 'linkshell2');
+    eq((channels.classify(12)), 'tell');
+    eq((channels.classify(36)), 'battle');
+    eq((channels.classify(150)), 'npc');
+    eq((channels.classify(123)), 'system');
+end);
+
+test('sender patterns', function ()
+    eq(channels.sender('say', 'Bob : hello'), 'Bob');
+    eq(channels.sender('party', '(Alice) hi all'), 'Alice');
+    eq(channels.sender('linkshell1', '<Kara> yo'), 'Kara');
+    eq(channels.sender('linkshell2', '[2]<Kara> yo'), 'Kara');
+    eq(channels.sender('tell', 'Zed>> psst'), 'Zed');
+    eq(channels.sender('tell', '>>Zed : back'), 'Zed');
+    eq(channels.sender('yell', 'Rho[Jeuno]: wts'), 'Rho');
+    eq(channels.sender('battle', 'Bob hits the Bee.'), nil);
+end);
+
+test('segment colours', function ()
+    local c = channels.color({ t = 'x' }, 'party');
+    eq(c, channels.info.party.color);
+    eq(channels.color({ t = 'x', c2 = 13 }, 'say'), channels.info.party.color);
+    eq(channels.color({ t = 'x', c1 = 2 }, 'say'), channels.palette1[2]);
+    eq(channels.color({ t = 'x', c1 = 250 }, 'say'), channels.info.say.color);
+    local over = { say = { 1, 0, 0 } };
+    eq(channels.color({ t = 'x' }, 'say', over), over.say);
+end);
+
+-- ---------------------------------------------------------------- layout
+local function measure(s)
+    local n = 0;
+    for _ in s:gmatch('[%z\1-\127\194-\244][\128-\191]*') do n = n + 1; end
+    return n;
+end
+local function rowText(row)
+    local t = {};
+    for _, r in ipairs(row) do t[#t + 1] = r.t; end
+    return table.concat(t);
+end
+
+test('wraps on spaces', function ()
+    local rows = layout.wrap({ { t = 'hello world foo' } }, 11, measure);
+    eq(#rows, 2); eq(rowText(rows[1]), 'hello world'); eq(rowText(rows[2]), 'foo');
+end);
+
+test('drops spaces at the start of a wrapped row', function ()
+    local rows = layout.wrap({ { t = 'aaaa  bbbb' } }, 5, measure);
+    eq(#rows, 2); eq(rowText(rows[2]), 'bbbb');
+end);
+
+test('breaks a word wider than the row', function ()
+    local rows = layout.wrap({ { t = 'abcdefghij' } }, 4, measure);
+    eq(#rows, 3); eq(rowText(rows[1]), 'abcd'); eq(rowText(rows[3]), 'ij');
+end);
+
+test('line breaks force a row', function ()
+    local rows = layout.wrap({ { t = 'a\nb' } }, 50, measure);
+    eq(#rows, 2); eq(rowText(rows[2]), 'b');
+end);
+
+test('japanese wraps between characters', function ()
+    local rows = layout.wrap({ { t = 'あいうえお' } }, 3, measure);
+    eq(#rows, 2); eq(rowText(rows[1]), 'あいう');
+end);
+
+test('runs keep their source and x offsets', function ()
+    local a, b = { t = 'ab ' }, { t = 'cd' };
+    local rows = layout.wrap({ a, b }, 50, measure);
+    eq(#rows[1], 2); eq(rows[1][1].src, a); eq(rows[1][2].src, b); eq(rows[1][2].x, 3);
+end);
+
+test('indent for wrapped rows', function ()
+    local rows = layout.wrap({ { t = 'aaa bbb' } }, 5, measure, 2);
+    eq(#rows, 2); eq(rows[2][1].x, 2);
+end);
+
+-- ---------------------------------------------------------------- store
+local function line(mode, text)
+    local segs, plain = parse.parse(text);
+    return { time = 0, mode = mode, segs = segs, plain = plain };
+end
+
+test('tabs filter and count unread', function ()
+    local s = Store.new(100);
+    local all = s:addTab({ name = 'All', channels = channels.order });
+    local party = s:addTab({ name = 'Party', channels = { 'party' } });
+    s:setActive(all);
+    s:add(line(9, 'Bob : hi'));
+    s:add(line(13, '(Amy) hey'));
+    eq(#all.view, 2); eq(#party.view, 1); eq(all.unread, 0); eq(party.unread, 1);
+    eq(party.view[1].sender, 'Amy');
+    s:setActive(party);
+    eq(party.unread, 0);
+end);
+
+test('incoming tells flag the tab', function ()
+    local s = Store.new(100);
+    local a = s:addTab({ name = 'A', channels = { 'say' } });
+    local t = s:addTab({ name = 'T', channels = { 'tell' } });
+    s:setActive(a);
+    s:add(line(4, '>>Zed : out'));
+    eq(t.unreadTell, nil);
+    s:add(line(12, 'Zed>> in'));
+    eq(t.unreadTell, true);
+end);
+
+test('trims to the cap', function ()
+    local s = Store.new(10);
+    local all = s:addTab({ name = 'All', channels = { 'say' } });
+    -- Trimming waits until 200 past the cap, then keeps the newest 10.
+    for k = 1, 211 do s:add(line(9, 'A : ' .. k)); end
+    eq(#s.lines, 10); eq(#all.view, 10); eq(s.lines[10].plain, 'A : 211');
+end);
+
+test('rebuild after filter change and snapshot', function ()
+    local s = Store.new(100);
+    local tab = s:addTab({ name = 'X', channels = { 'say' } });
+    s:add(line(9, 'A : 1')); s:add(line(13, '(B) 2'));
+    eq(#tab.view, 1);
+    tab.filter.party = true; s:rebuild(tab);
+    eq(#tab.view, 2);
+    local snap = s:snapshot(1);
+    eq(#snap, 1); eq(snap[1].plain, '(B) 2'); eq(snap[1].segs[1].t, '(B) 2');
+    eq(s:tabDefs()[1].channels[2], 'party');
+end);
+
+return results;

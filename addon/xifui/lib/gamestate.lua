@@ -1,0 +1,51 @@
+--[[
+* xifui - what the game is doing: which menu is open, whether an event or cutscene runs,
+* whether the interface is hidden. Signatures are the ones XIUI uses (credited there to Velyn).
+--]]
+
+local M = {};
+
+local pGameMenu        = ashita.memory.find('FFXiMain.dll', 0, '8B480C85C974??8B510885D274??3B05', 16, 0);
+local pEventSystem     = ashita.memory.find('FFXiMain.dll', 0, 'A0????????84C0741AA1????????85C0741166A1????????663B05????????0F94C0C3', 0, 0);
+local pInterfaceHidden = ashita.memory.find('FFXiMain.dll', 0, '8B4424046A016A0050B9????????E8????????F6D81BC040C3', 0, 0);
+
+---The open menu's name, without the "menu" prefix and padding ('' when none).
+function M.menu()
+    if pGameMenu == 0 then return ''; end
+    local p = ashita.memory.read_uint32(pGameMenu);
+    if p == 0 then return ''; end
+    p = ashita.memory.read_uint32(p);
+    if p == 0 then return ''; end
+    local header = ashita.memory.read_uint32(p + 4);
+    if header == 0 then return ''; end
+    local name = ashita.memory.read_string(header + 0x46, 16):gsub('%z', ''):gsub('%s+$', '');
+    return name:match('^menu%s+(.+)') or name;
+end
+
+---True while an event (NPC talk, cutscene) runs.
+function M.event()
+    if pEventSystem == 0 then return false; end
+    local p = ashita.memory.read_uint32(pEventSystem + 1);
+    return p ~= 0 and ashita.memory.read_uint8(p) == 1;
+end
+
+---True while the game's interface is hidden (screenshot mode).
+function M.interfaceHidden()
+    if pInterfaceHidden == 0 then return false; end
+    local p = ashita.memory.read_uint32(pInterfaceHidden + 10);
+    return p ~= 0 and ashita.memory.read_uint8(p + 0xB4) == 1;
+end
+
+---True once a character is in the world.
+function M.loggedIn()
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    return party ~= nil and party:GetMemberTargetIndex(0) ~= 0;
+end
+
+---The current character's name ('' when none).
+function M.playerName()
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    return (party and party:GetMemberName(0)) or '';
+end
+
+return M;
