@@ -265,6 +265,7 @@ local function takeOver(addr)
     O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
     O.pitch = clampPitch(O.pitch);
     O.active, O.wroteYaw = true, nil;
+    O.near, O.pulledAt, O.growSpeed, O.wrote, O.wroteDist = nil, nil, 0, nil, nil;   -- walls seen before no longer apply
     debug.log('camera held: yaw %.3f pitch %.3f dist %.2f', O.yaw, O.pitch, O.dist);
 end
 
@@ -298,12 +299,16 @@ local function groundDist(focal, pitch, dist)
     return math.max(math.min(dist, fits), math.min(dist, NEAREST));
 end
 
--- Walls: the game runs its camera collision while a frame is drawn (between beginscene and endscene),
--- pushing the camera out of whatever it is in, but the frame is drawn from where the camera was put at
--- beginscene. So the pushed-in distance is read at endscene and the next frames are drawn there (O.near).
--- It eases back out a little each frame; while the wall is still there, the game pushes it in again.
-local NEAR_GROW = 4;      -- yalms a second the camera moves back out once clear
+-- Walls: the game runs its camera collision while a frame is drawn (between beginscene and endscene):
+-- it brings the camera in to the first thing on the line from the character's head, but the frame is drawn
+-- from where the camera was put at beginscene. So the pulled-in distance is read at endscene and the next
+-- frames are drawn there (O.near). After a short hold it eases back out, slowly at first, so a wall that is
+-- still there pulls it in again by a hair (no jitter) and a clear view brings it back quickly.
 local PUSH_SLACK = 0.02;  -- smaller pulls are the game's own wobble, not a wall
+local NEAR_MIN   = 0.05;  -- the game puts the camera at the head in a doorway: follow it there
+local NEAR_HOLD  = 0.25;  -- seconds the camera stays where the game pulled it before moving back out
+local NEAR_ACCEL = 20;    -- yalms a second, each second, it speeds up moving back out
+local NEAR_SPEED = 10;    -- and no faster than this
 
 ---Writes the held camera.
 ---@param phase string 'present' (takes on turns made with the game's camera keys), 'begin' or 'end'
@@ -337,9 +342,9 @@ local function apply(phase)
     end
     if phase == 'end' and S.collide and O.wrote and O.wroteDist then
         local _, _, gd = orbit.angles(cam, focal);
-        if gd < O.wroteDist - PUSH_SLACK and gd > 0.3 then
+        if gd < O.wroteDist - PUSH_SLACK then
             if debug.on and not O.near then debug.log('collision: the game pulled the camera in to %.2f (held %.2f)', gd, O.dist); end
-            O.near = gd;
+            O.near, O.pulledAt, O.growSpeed = math.max(gd, NEAR_MIN), M.sys.now(), 0;
         end
     end
     local dist = O.dist;
@@ -621,8 +626,9 @@ function M.update()
             if debug.on and (dx ~= 0 or dy ~= 0) then
                 local cam, focal = readCamera(addr);
                 local gy, gp, gd = orbit.angles(cam, focal);
-                debug.log('frame: mouse %+d,%+d held yaw %.3f pitch %.3f dist %.2f; game now %.3f %.3f %.2f%s',
-                    dx, dy, O.yaw, O.pitch, O.dist, gy, gp, gd, L.free and ' (free look)' or '');
+                debug.log('frame: mouse %+d,%+d held yaw %.3f pitch %.3f dist %.2f near %s; game now %.3f %.3f %.2f%s',
+                    dx, dy, O.yaw, O.pitch, O.dist, O.near and ('%.2f'):format(O.near) or '-', gy, gp, gd,
+                    L.free and ' (free look)' or '');
             end
 
             local rad = S.sensitivity * math.pi / 180;   -- degrees per pixel
@@ -644,9 +650,10 @@ function M.update()
             O.yaw = wrapAngle(O.yaw + diff * (1 - math.exp(-dt / EASE_TIME)));
         end
     end
-    if O.near then
-        O.near = O.near + NEAR_GROW * dt;
-        if O.near >= O.dist then O.near = nil; end
+    if O.near and t - (O.pulledAt or 0) >= NEAR_HOLD then
+        O.growSpeed = math.min((O.growSpeed or 0) + NEAR_ACCEL * dt, NEAR_SPEED);
+        O.near = O.near + O.growSpeed * dt;
+        if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
     end
     O.adopt = not L.looking and not L.easing;
     apply('present');

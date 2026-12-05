@@ -532,6 +532,40 @@ test('walls: the distance the game pushes the camera in to while drawing is used
     near(select(3, gameAngles()), 10, 'at the held distance');
 end);
 
+-- A doorway: the game puts the camera right at the head. It must stay there, not grow back out through
+-- the building while the game keeps pulling it in.
+test('walls: in a doorway the camera stays at the head the game pulls it to', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    for _ = 1, 120 do
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        setCam(orbit.position(f, 0, 0.3, 0.07), f);            -- the game: blocked right at the head
+        camera.endScene(true);
+    end
+    camera.update(); camera.beginScene(true);
+    eq(select(3, gameAngles()) < 0.2, true, 'drawn at the head, not through the building');
+end);
+
+test('walls: against a wall the camera holds still, then probes back out only by a hair', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    camera.update(); camera.beginScene(true);
+    setCam(orbit.position(f, 0, 0.3, 6), f); camera.endScene(true);
+    local widest = 0;
+    for _ = 1, 180 do                                          -- three seconds against the wall
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        widest = math.max(widest, select(3, gameAngles()) - 6);
+        setCam(orbit.position(f, 0, 0.3, 6), f); camera.endScene(true);
+    end
+    eq(widest < 0.05, true, ('never drawn more than a hair past the wall (%.3f)'):format(widest));
+end);
+
 -- Every debug line runs (a bad format string there unloads the add-on in game).
 test('with /xifui debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
     local dbg = require('lib.debug');
