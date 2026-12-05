@@ -74,7 +74,7 @@ _G.ashita = {
         write_float = function (a, v) mem.f[a] = v; end,
         read_uint16 = function (a) return mem.u16 and mem.u16[a] or 0; end,
         write_uint32 = function (a, v) mem.u32[a] = v; end,
-        alloc = function () return 0x9000; end,
+        alloc = function () mem.nextAlloc = (mem.nextAlloc or 0x9000 - 0x10) + 0x10; return mem.nextAlloc; end,
         read_string = function () return ''; end,
     },
 };
@@ -307,6 +307,45 @@ test('the ground brings the camera in along the line of sight, up to behind the 
     player.z = 100;
 end);
 
+test('the reach patch lets the game camera sit as far out as the zoom, and is undone', function ()
+    local reach = require('modules.camera.reach');
+    local real = ashita.memory.find;
+    local sigs = {
+        { 'D905????????D8F1D84C2410D95C2410DDD88B16', 0x02, 0x05D9 }, { 'D905????????D8F1D84C2410D95C2410DDD88B06', 0x02, 0x05D9 },
+        { '743CE8????????D95C2410E8????????D80D????????', 0x12, 0x0DD8 }, { '7440E8????????D95C2410E8????????D80D????????', 0x12, 0x0DD8 },
+        { '7E3FE8????????D95C2410E8????????D80D????????', 0x12, 0x0DD8 }, { '7D54E8????????D95C2410E8????????D80D????????', 0x12, 0x0DD8 },
+        { 'EB24D9442410D81D????????', 0x08, 0x1DD8 }, { 'D9442410D825????????51D80D', 0x06, 0x25D8 },
+    };
+    local at = {};
+    mem.u16 = mem.u16 or {};
+    mem.f[0x1B000] = 6.0;
+    for i, s in ipairs(sigs) do
+        local base = 0xA000 + i * 0x100;
+        at[s[1]] = base;
+        mem.u16[base + s[2] - 2] = s[3];
+        mem.u32[base + s[2]] = 0x1B000;
+    end
+    ashita.memory.find = function (_, _, sig) return at[sig] or real(_, _, sig); end
+    reach.remove();
+    eq(reach.install(31), true);
+    local slot = mem.u32[0xA100 + 0x02];
+    eq(slot ~= 0x1B000, true, 'orbit reads the xifui limit');
+    eq(mem.u32[0xA800 + 0x06], slot, 'every reader does');
+    eq(mem.f[slot], 31, 'which is past the zoom');
+    reach.set(21);
+    eq(mem.f[slot], 21, 'follows the setting');
+    reach.remove();
+    eq(mem.u32[0xA100 + 0x02], 0x1B000, 'put back');
+    mem.u32[0xA300 + 0x12] = 0x1C000; mem.f[0x1C000] = 15;     -- another tool holds one reader at 15
+    eq(reach.install(31), false, 'all or none');
+    eq(mem.u32[0xA100 + 0x02], 0x1B000, 'nothing changed');
+    mem.f[0x1C000] = 40;                                        -- far enough already
+    eq(reach.install(31), true);
+    eq(mem.u32[0xA300 + 0x12], 0x1C000, 'the other tool keeps its site');
+    reach.remove();
+    ashita.memory.find = real;
+end);
+
 test('the push patch makes the game push the camera fully out of walls, and is undone', function ()
     local push = require('modules.camera.push');
     local real = ashita.memory.find;
@@ -316,9 +355,10 @@ test('the push patch makes the game push the camera fully out of walls, and is u
     ashita.memory.find = function (_, _, sig) if sig == '8D54242C8D44242CD8C9525550' then return 0x7000; end return real(_, _, sig); end
     push.remove();
     eq(push.install(), true);
-    eq(mem.u32[0x700F], 0x9000, 'x reads the xifui factor');
-    eq(mem.u32[0x701F], 0x9000, 'z too');
-    eq(mem.f[0x9000], 1.0, 'which is 1');
+    local slot = push.slot;
+    eq(mem.u32[0x700F], slot, 'x reads the xifui factor');
+    eq(mem.u32[0x701F], slot, 'z too');
+    eq(mem.f[slot], 1.0, 'which is 1');
     push.remove();
     eq(mem.u32[0x700F], 0x8000, 'put back');
     mem.f[0x8000] = 1.0;                                       -- another tool already made it 1.0

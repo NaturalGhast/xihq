@@ -24,6 +24,7 @@ local orbit     = require('modules.camera.orbit');
 local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
 local push      = require('modules.camera.push');
+local reach     = require('modules.camera.reach');
 
 pcall(ffi.cdef, [[
 typedef struct { long x; long y; } xifui_point;
@@ -632,6 +633,7 @@ local function now() return M.sys.now(); end
 
 ---d3d_present: turns the camera by how far the mouse moved since last frame, and holds it.
 function M.update()
+    if S and S.enabled then reach.set(S.zoom_max + 1); end   -- follows the Farthest zoom slider
     local t = now();
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
     L.lastT = t;
@@ -730,6 +732,8 @@ end
 
 local function syncPush()
     if S.enabled and S.collide then push.install(); else push.remove(); end
+    -- The game's own pull toward its farthest zoom would read as a wall: let it reach xifui's.
+    if S.enabled then reach.install(S.zoom_max + 1); else reach.remove(); end
 end
 
 function M.init(settings)
@@ -750,6 +754,7 @@ end
 ---For /xifui debug: logs the state worth knowing.
 function M.debugStarted()
     for _, line in ipairs(push.status()) do debug.log('%s', line); end
+    for _, line in ipairs(reach.status()) do debug.log('%s', line); end
     debug.log('camera: held=%s yaw %.3f pitch %.3f dist %.2f', tostring(O.active), O.yaw, O.pitch, O.dist);
 end
 
@@ -807,6 +812,7 @@ function M.unload()
     endFree();
     release('unload');
     push.remove();
+    reach.remove();
 end
 
 return M;
