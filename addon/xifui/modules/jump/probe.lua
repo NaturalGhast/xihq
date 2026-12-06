@@ -184,9 +184,19 @@ function M.find()
     debug.log('jumptest: player %d at x %.3f height %.3f y %.3f', r.idx, r.x, r.h, r.y);
     debug.log('jumptest: entity 0x%X height at %s; model 0x%X heights at %s', r.entity or 0,
         r.entityOff and ('+0x%02X'):format(r.entityOff) or 'none', r.actor or 0, fmtOffs(r.actorOffs));
-    debug.log('jumptest: zone %d', M.zone());
-    return ('zone %d at x %.2f y %.2f height %.2f; entity copy %s, %d model copies'):format(M.zone(), r.x, r.y, r.h,
-        r.entityOff and ('+0x%02X'):format(r.entityOff) or 'none', #r.actorOffs);
+    -- the server's walking map here (what Jump goes by): every ground height under this spot
+    local map = 'no walking map for this zone';
+    local okN, nf = pcall(require, 'lib.navfloor');
+    local mesh = okN and nf.forZone(M.zone()) or nil;
+    if mesh then
+        local fl = nf.floors(mesh, r.x, r.y);
+        local s = {};
+        for _, f in ipairs(fl) do s[#s + 1] = ('%.2f'):format(f); end
+        map = #s > 0 and ('map ground here ' .. table.concat(s, ', ')) or 'not on the walking map here';
+    end
+    debug.log('jumptest: zone %d, %s', M.zone(), map);
+    return ('zone %d at x %.2f y %.2f height %.2f; %d model copies; %s'):format(M.zone(), r.x, r.y, r.h,
+        #r.actorOffs, map);
 end
 
 local saved;   -- the height before lift/hold, for drop
