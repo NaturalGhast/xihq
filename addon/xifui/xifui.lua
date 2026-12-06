@@ -25,6 +25,7 @@ local ffi      = require('ffi');
 local gamestate = require('lib.gamestate');
 local config   = require('modules.config');
 local debug    = require('lib.debug');
+local jumpprobe = require('modules.jump.probe');
 
 local defaults = T{
     chat = T{
@@ -179,6 +180,7 @@ end);
 ashita.events.register('unload', 'xifui_unload', function ()
     chatmod.unload();
     camera.unload();
+    pcall(jumpprobe.unload);
     pcall(require('modules.ui.windows.talk').unload);
     settings.save();
 end);
@@ -284,12 +286,20 @@ ashita.events.register('packet_in', 'xifui_packet_in', function (e)
     pcall(require('lib.eventdata').packet_in, e);
 end);
 
-ashita.events.register('d3d_beginscene', 'xifui_beginscene', function (backBuffer) camera.beginScene(backBuffer); end);
-ashita.events.register('d3d_endscene', 'xifui_endscene', function (backBuffer) camera.endScene(backBuffer); end);
+ashita.events.register('d3d_beginscene', 'xifui_beginscene', function (backBuffer)
+    camera.beginScene(backBuffer);
+    pcall(jumpprobe.event, 'begin');
+end);
+ashita.events.register('d3d_endscene', 'xifui_endscene', function (backBuffer)
+    camera.endScene(backBuffer);
+    pcall(jumpprobe.event, 'end');
+end);
+ashita.events.register('packet_out', 'xifui_packet_out', function (e) pcall(jumpprobe.packet_out, e); end);
 
 ashita.events.register('d3d_present', 'xifui_present', function ()
     local scale = uiScale();
     camera.update();
+    pcall(jumpprobe.event, 'present');
     chatmod.draw(scale);
     local okUi, errUi = pcall(ui.draw, scale);
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
@@ -310,6 +320,7 @@ local function help()
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
+    say('/xifui jumptest [find|lift y|hold y s|drop|watch s|stop] - research for a jump (logs to the debug log).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)
@@ -381,6 +392,10 @@ ashita.events.register('command', 'xifui_command', function (e)
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         say(camera.faceTest());
+    elseif args[2]:any('jumptest') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
+        local _, msg = pcall(jumpprobe.command, args);
+        say('Jump test: ' .. tostring(msg));
     elseif args[2]:any('dumpgame') then
         local ok, path, size, base = pcall(require('lib.dump').run);
         if ok and path then
