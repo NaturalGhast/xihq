@@ -3,7 +3,7 @@
 A modern interface for XI: Forever Offline, as an Ashita v4 add-on. It works next to XIUI, which already
 covers the party list, target bars, hotbars and inventory. xifui replaces the parts XIUI doesn't.
 
-**Phase 1: chat.** Phases 2 to 4 cover main menus, keyboard and mouse, and resolution scaling.
+**Done: chat and mouselook.** Still to come: main menus, keybinds, and resolution scaling.
 
 ## Chat
 
@@ -27,6 +27,26 @@ covers the party list, target bars, hotbars and inventory. xifui replaces the pa
   1080p and doubles on a 4K screen.
 
 Settings: `/xifui`. To give the game its log back: `/xifui chat off`. All commands: `/xifui help`.
+
+## Mouselook
+
+A camera that handles like WoW or FFXIV.
+
+- **Right button:** hold it and move the mouse to turn the camera. Your character turns with it, even
+  standing still.
+- **Left button:** drag to look around while your character keeps going its own way. When you let go
+  while moving (or start moving later), the camera eases back behind you. A plain left click still
+  targets.
+- **Both buttons** run forward. The **wheel** zooms, up to 30 yalms.
+- **Collision:** the camera comes in front of walls, follows you into doorways, and slides along the
+  ground up behind your feet instead of going under it.
+- The game's own camera takes over again for events, first person and lock-on.
+
+Settings are on the Camera tab of `/xifui`. To turn it off: `/xifui camera off`.
+
+The camera's distance limit and wall push use memory locations documented by XICamera (Hokuten85, BSD
+licence). xifui leaves them alone when another camera tool such as VanaCam already holds them, and puts
+them back when it unloads.
 
 ## Install
 
