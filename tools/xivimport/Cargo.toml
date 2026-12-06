@@ -1,0 +1,10 @@
+[package]
+name = "xifui-xivimport"
+description = "Copies FFXIV interface textures from your own installed FFXIV client into a local folder for xifui's FFXIV look. Nothing it writes is part of xifui or its releases."
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+physis = { git = "https://github.com/redstrate/physis", rev = "bf38d280816ab07b43084428c610c7c1ed3f073c", default-features = false }
+png = "0.17"

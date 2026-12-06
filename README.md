@@ -3,7 +3,8 @@
 A modern interface for XI: Forever Offline, as an Ashita v4 add-on. It works next to XIUI, which already
 covers the party list, target bars, hotbars and inventory. xifui replaces the parts XIUI doesn't.
 
-**Done: chat and mouselook.** Still to come: main menus, keybinds, and resolution scaling.
+**Done: chat, mouselook, key remapping, and xifui's own windows.** Still to come: the game's
+server-driven menus (shops, auction house, delivery box, Mog House, synthesis) and resolution scaling.
 
 ## Chat
 
@@ -48,6 +49,40 @@ The camera's distance limit and wall push use memory locations documented by XIC
 licence). xifui leaves them alone when another camera tool such as VanaCam already holds them, and puts
 them back when it unloads.
 
+## Windows
+
+xifui's own windows, in the look of FFXIV, take the place of the game's menus:
+
+| Key | Window |
+| --- | --- |
+| C | **Character**: your gear either side and your attributes between. Click a slot for gear that fits. |
+| B | **Inventory**: bags as tabs, items as icons. Double-click to use or equip; right-click for more; search every bag. |
+| P | **Actions & Traits**: abilities, weapon skills and magic. Click to use; drag onto a hotbar. |
+| - | **Main Menu**: every window, what's on screen, and the game's own main menu when you need it. |
+
+On screen: **hotbars** (bar 1 on 1-0; drag actions and items onto them, drag one off to remove it),
+your **HP/MP/TP** and cast bar, your **target**, your **party** (click someone to target them) and a
+**menu bar**. Shift-drag any of them to move it.
+
+- **Targeting:** click someone to target them at once. Click your target again to act on it (as the
+  game's second click does). **Tab** cycles enemies on screen, nearest first; **Shift+Tab** goes back.
+- **Esc** closes the window on top first. With none open, it goes to the game (to drop your target).
+
+Keys are on the Keys tab of `/xifui`, and the rest on its Windows tab. To get the game's own menus
+back: `/xifui ui off`. If XIUI is loaded too, turn off its party list, target bar and hotbars.
+
+### The FFXIV look
+
+xifui carries nothing from FFXIV. If FFXIV is installed on your PC, this copies its interface textures
+from your own client into `Ashita\config\addons\xifui\xiv` (it needs [Rust](https://rustup.rs) to build
+the copier the first time):
+
+```powershell
+tools\import-xiv.ps1
+```
+
+Then in game: `/addon reload xifui`. Without it the windows are drawn in FFXIV's colours.
+
 ## Install
 
 ```powershell
@@ -58,7 +93,7 @@ Then in game: `/addon load xifui`. Load it after other add-ons that change or fi
 
 ## Tests
 
-The chat code is tested under LuaJIT, the runtime Ashita uses, without the game:
+The code is tested under LuaJIT, the runtime Ashita uses, without the game:
 
 ```powershell
 python -m venv .venv

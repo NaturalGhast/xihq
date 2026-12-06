@@ -1,0 +1,99 @@
+--[[
+* xifui - its own windows, in FFXIV's look: Character, Inventory, Actions, a main menu, hotbars, your
+* HP/MP/TP, your target and your party. Keys open them (C, B, P, '-'), Esc closes the one on top, and the
+* game's own menus stay shut unless you ask for them (Main Menu, "The game's main menu").
+*
+* The look comes from your own FFXIV client when imported (tools\import-xiv.ps1); without it the same
+* windows are drawn in FFXIV's colours.
+--]]
+
+local theme     = require('modules.ui.theme');
+local wm        = require('modules.ui.wm');
+local W         = require('modules.ui.widgets');
+local gamestate = require('lib.gamestate');
+local debug     = require('lib.debug');
+local hud       = require('modules.ui.windows.hud');
+local hotbar    = require('modules.ui.windows.hotbar');
+local mainmenu  = require('modules.ui.windows.mainmenu');
+
+local M = { S = nil, wm = wm };
+
+local registered = false;
+local function registerAll()
+    if registered then return; end
+    registered = true;
+    wm.register(require('modules.ui.windows.character'));
+    wm.register(require('modules.ui.windows.inventory'));
+    wm.register(require('modules.ui.windows.actions'));
+    wm.register(mainmenu.def);
+    for _, d in ipairs(hud.defs()) do wm.register(d); end
+    for _, d in ipairs(hotbar.defs()) do wm.register(d); end
+end
+
+---opts: { keys, targeting, save, openSettings, gameMenu }
+function M.init(settings, opts)
+    M.S = settings;
+    theme.init();
+    registerAll();
+    hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
+    mainmenu.wm, mainmenu.hud, mainmenu.keys, mainmenu.gameMenu = wm, hud, opts.keys, opts.gameMenu;
+    hotbar.init(settings, opts.keys, opts.save);
+    wm.init(settings, opts.save);
+    debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
+end
+
+function M.settingsChanged(settings)
+    M.S = settings;
+    wm.S = settings;
+    hotbar.S = settings;
+    settings.windows = settings.windows or {};
+    settings.hotbar = settings.hotbar or {};
+end
+
+---True when xifui takes a game control over (keys.ownActive).
+function M.owns(id)
+    if not M.S or not M.S.enabled then return false; end
+    if id == 'menu' then return M.S.own_menu ~= false; end
+    if id == 'cycle' then return M.S.tab_target ~= false; end
+    return false;
+end
+
+---An own key was pressed.
+function M.onAction(id, shift, targeting)
+    if not M.S or not M.S.enabled then return; end
+    if id == 'win_character' then wm.toggle('character');
+    elseif id == 'win_inventory' then wm.toggle('inventory');
+    elseif id == 'win_actions' then wm.toggle('actions');
+    elseif id == 'win_party' then wm.toggle('party');
+    elseif id == 'menu' then wm.toggle('mainmenu');
+    elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);
+    else
+        local bar, n = id:match('^hb(%d)_(%d+)$');
+        if bar then hotbar.use(tonumber(bar), tonumber(n)); end
+    end
+end
+
+---Esc: closes xifui's top window or menu. True when it did (the game doesn't get this Esc).
+function M.escape()
+    if not M.S or not M.S.enabled then return false; end
+    return wm.escape();
+end
+
+---Whether xifui's windows are drawn now.
+function M.shown()
+    if not M.S or not M.S.enabled then return false; end
+    if not gamestate.loggedIn() then return false; end
+    if gamestate.interfaceHidden() then return false; end
+    if M.S.hide_in_events ~= false and gamestate.event() then return false; end
+    return true;
+end
+
+function M.draw(scale)
+    if not M.shown() then
+        W.menu, W.drag = nil, nil;
+        return;
+    end
+    wm.draw(scale);
+end
+
+return M;

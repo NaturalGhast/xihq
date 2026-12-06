@@ -1,0 +1,314 @@
+-- Tests for xifui's own windows, targeting and the keys that open them. ImGui and the game are stand-ins:
+-- every window is drawn for a few frames to catch runtime errors (nil calls, wrong fields) before the game.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+-- ---------------------------------------------------------------- stand-ins
+_G.T = function (t) return t; end
+string.fmt = string.format;
+package.loaded['common'] = true;
+-- ImGui's constants are globals in Ashita.
+setmetatable(_G, { __index = function (_, k) if type(k) == 'string' and k:match('^ImGui') then return 1; end end });
+
+local sent, targeted = {}, {};
+local errorsShown = {};
+local any = setmetatable({}, { __index = function () return function () end; end });
+
+local mouse = { x = 0, y = 0, down = false };
+local imgui = setmetatable({
+    GetIO = function () return { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false, WantTextInput = false }; end,
+    Begin = function () return true; end,
+    BeginChild = function () return true; end,
+    GetWindowPos = function () return 100, 100; end,
+    GetWindowSize = function () return 500, 500; end,
+    GetCursorScreenPos = function () return 110, 140; end,
+    GetMousePos = function () return mouse.x, mouse.y; end,
+    GetMouseDragDelta = function () return 0, 0; end,
+    CalcTextSize = function (t) return #tostring(t) * 7, 16; end,
+    GetColorU32 = function () return 0; end,
+    GetWindowDrawList = function () return any; end,
+    GetForegroundDrawList = function () return any; end,
+    AddFontFromFileTTF = function () return {}; end,
+    IsMouseDown = function () return mouse.down; end,
+    TextColored = function (_, text) errorsShown[#errorsShown + 1] = tostring(text); end,
+    InvisibleButton = function (id) _G.buttons = (_G.buttons or 0) + 1; _G.lastIds = _G.lastIds or {}; _G.lastIds[id] = true; end,
+}, { __index = function () return function () return false; end; end });
+package.loaded['imgui'] = imgui;
+
+local RES = {
+    items = {
+        [4112] = { Name = { 'Potion' }, Description = { 'Restores 50 HP.' }, Slots = 0, Jobs = 0, Level = 0, Targets = 0x01, Type = 7, Flags = 0x0400 },
+        [16465] = { Name = { 'Bronze Knife' }, Description = { 'DMG:3 Delay:183' }, Slots = 0x03, Jobs = 0xFFFFFE, Level = 1, Targets = 0, Type = 4, Flags = 0x0800 },
+    },
+};
+local resource = {
+    GetItemById = function (_, id) return RES.items[id]; end,
+    GetSpellById = function (_, id)
+        if id == 1 then return { Name = { 'Cure' }, Description = { 'Restores HP.' }, Type = 1, LevelRequired = { [4] = 1 }, ManaCost = 8, Targets = 0x1F, Element = 6, CastTime = 8, RecastDelay = 20 }; end
+        return nil;
+    end,
+    GetAbilityById = function (_, id)
+        if id == 0x210 then return { Id = 0x10, Name = { 'Provoke' }, Description = { 'Goads an enemy.' }, Type = 1, Targets = 0x20, RecastTimerId = 5 }; end
+        if id == 1 then return { Id = 1, Name = { 'Fast Blade' }, Description = { 'Two hits.' }, Type = 3, Targets = 0x20 }; end
+        return nil;
+    end,
+    GetStatusIconById = function () return { Description = { 'Protect' } }; end,
+};
+local party = setmetatable({
+    GetMemberTargetIndex = function (_, k) return k == 0 and 1 or 2; end,
+    GetMemberName = function (_, k) return k == 0 and 'Tester' or 'Pal'; end,
+    GetMemberIsActive = function (_, k) return k < 2 and 1 or 0; end,
+    GetMemberHP = function () return 80; end, GetMemberMP = function () return 30; end, GetMemberTP = function () return 1200; end,
+    GetMemberHPPercent = function () return 80; end, GetMemberMPPercent = function () return 60; end,
+    GetMemberMainJob = function () return 3; end, GetMemberMainJobLevel = function () return 10; end,
+    GetMemberSubJob = function () return 0; end, GetMemberSubJobLevel = function () return 0; end,
+    GetMemberZone = function () return 230; end, GetMemberServerId = function (_, k) return 1000 + k; end,
+}, { __index = function () return function () return 0; end; end });
+local player = setmetatable({
+    HasSpell = function (_, id) return id == 1; end,
+    HasAbility = function (_, id) return id == 0x10 or id == 1; end,
+    GetMainJob = function () return 3; end, GetMainJobLevel = function () return 10; end,
+    GetHPMax = function () return 100; end, GetMPMax = function () return 50; end,
+    GetStat = function () return 10; end, GetStatModifier = function () return 2; end,
+    GetExpCurrent = function () return 100; end, GetExpNeeded = function () return 1000; end,
+    GetBuffs = function () return { [0] = 40, [1] = 255 }; end,
+}, { __index = function () return function () return 0; end; end });
+local inventory = {
+    GetContainerCountMax = function (_, bag) return bag == 0 and 30 or 0; end,
+    GetContainerCount = function () return 2; end,
+    GetContainerItem = function (_, bag, i)
+        if bag ~= 0 then return { Id = 0 }; end
+        if i == 0 then return { Id = 65535, Count = 12345 }; end
+        if i == 1 then return { Id = 4112, Count = 3, Flags = 0 }; end
+        if i == 2 then return { Id = 16465, Count = 1, Flags = 0 }; end
+        return { Id = 0 };
+    end,
+    GetEquippedItem = function (_, slot) if slot == 0 then return { Slot = 0, Index = 2 }; end return { Slot = slot, Index = 0 }; end,
+};
+local target = {
+    GetTargetIndex = function () return 5; end,
+    GetIsSubTargetActive = function () return 0; end,
+    SetTarget = function (_, idx) targeted[#targeted + 1] = idx; end,
+};
+local entity = setmetatable({
+    GetName = function (_, i) return i == 5 and 'Goblin' or ((i == 1 or i == 2) and 'Someone' or nil); end,
+    GetSpawnFlags = function (_, i) return i == 5 and 0x10 or 0x01; end,
+    GetHPPercent = function () return 80; end,
+    GetDistance = function () return 25; end,
+    GetStatus = function () return 1; end,
+}, { __index = function () return function () return 0; end; end });
+local memory = {
+    GetParty = function () return party; end, GetPlayer = function () return player; end,
+    GetInventory = function () return inventory; end, GetTarget = function () return target; end,
+    GetEntity = function () return entity; end,
+    GetRecast = function () return setmetatable({}, { __index = function () return function () return 0; end; end }); end,
+    GetCastBar = function () return { GetPercent = function () return 0; end }; end,
+};
+_G.AshitaCore = {
+    GetMemoryManager = function () return memory; end,
+    GetResourceManager = function () return resource; end,
+    GetChatManager = function () return { QueueCommand = function (_, _, cmd) sent[#sent + 1] = cmd; end }; end,
+    GetInstallPath = function () return 'C:\\fake\\'; end,
+};
+_G.ashita = { memory = { find = function () return 0; end }, fs = { exists = function () return false; end } };
+
+-- ---------------------------------------------------------------- the pieces
+local ui        = require('modules.ui.init');
+local game      = require('modules.ui.game');
+local targeting = require('modules.targeting.init');
+local keys      = require('modules.keys.init');
+local W         = require('modules.ui.widgets');
+local hotbar    = require('modules.ui.windows.hotbar');
+
+local keySettings = { enabled = true, preset = 'game', turn_rate = 180, binds = {} };
+keys.init(keySettings, function () end);
+local S = { enabled = true, scale = 1, own_menu = true, tab_target = true, click_target = true, windows = {}, hotbar = {} };
+local gameMenuAsked = 0;
+ui.init(S, { keys = keys, targeting = targeting, save = function () end, openSettings = function () end,
+    gameMenu = function () gameMenuAsked = gameMenuAsked + 1; end });
+
+local function frames(n)
+    for _ = 1, n or 3 do ui.draw(1); end
+end
+local function noErrors()
+    for _, t in ipairs(errorsShown) do
+        if t:find('%.lua') then error('a window failed: ' .. t, 2); end
+    end
+    if ui.wm.errors then
+        for id in pairs(ui.wm.errors) do error('window ' .. id .. ' failed (see the print above)', 2); end
+    end
+end
+
+test('every window draws without errors', function ()
+    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu' }) do ui.wm.open(id); end
+    _G.buttons, _G.lastIds = 0, {};
+    frames(3);
+    noErrors();
+    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close' }) do
+        eq(_G.lastIds[id], true, 'drawn: ' .. id);
+    end
+    for _, t in ipairs(errorsShown) do eq(t:find('world') == nil, true, 'window says: ' .. t); end
+    -- the inventory's search, and every tab of the actions window
+    local inv = require('modules.ui.windows.inventory');
+    eq(type(inv.draw), 'function', 'inventory window');
+    frames(1);
+    noErrors();
+end);
+
+test('Esc closes the window on top first, then the next; bars stay', function ()
+    ui.wm.open('character');
+    ui.wm.open('inventory');
+    eq(ui.escape(), true, 'first Esc');
+    eq(ui.wm.isOpen('inventory'), false, 'inventory closed first');
+    eq(ui.wm.isOpen('character'), true, 'character still open');
+    while ui.escape() do end
+    eq(ui.wm.isOpen('character'), false, 'character closed');
+    eq(ui.wm.isOpen('hotbar1'), true, 'the hotbar stays');
+    eq(ui.escape(), false, 'nothing left: Esc goes to the game');
+end);
+
+test('Esc closes a right-click menu before any window', function ()
+    ui.wm.open('inventory');
+    W.openMenu('Potion', { { 'Use', function () end } });
+    eq(ui.escape(), true);
+    eq(W.menu, nil, 'menu closed');
+    eq(ui.wm.isOpen('inventory'), true, 'window still open');
+    ui.wm.close('inventory');
+end);
+
+test('commands: spells on your target, self-only on you, weapon skills on the enemy', function ()
+    eq(game.command({ kind = 'ma', name = 'Cure', targets = 0x1F }, 5), '/ma "Cure" <t>');
+    eq(game.command({ kind = 'ma', name = 'Cure', targets = 0x1F }, 0), '/ma "Cure" <me>');
+    eq(game.command({ kind = 'ja', name = 'Berserk', targets = 0x01 }, 5), '/ja "Berserk" <me>');
+    eq(game.command({ kind = 'ja', name = 'Provoke', targets = 0x20 }, 0), '/ja "Provoke" <t>');
+    eq(game.command({ kind = 'ws', name = 'Fast Blade', targets = 0x20 }, 0), '/ws "Fast Blade" <t>');
+    eq(game.command({ kind = 'item', name = 'Potion', targets = 0x01 }, 5), '/item "Potion" <me>');
+    eq(game.equipCommand(0, 'Bronze Knife'), '/equip main "Bronze Knife"');
+    eq(game.equipCommand(13, 'Bronze Ring'), '/equip ring1 "Bronze Ring"');
+end);
+
+test('what you know: spells, abilities and weapon skills come from the game', function ()
+    local sp = game.spells();
+    eq(#sp, 1, 'spells');
+    eq(sp[1].name, 'Cure');
+    eq(#game.abilities(), 1, 'abilities');
+    eq(game.abilities()[1].name, 'Provoke');
+    eq(#game.weaponSkills(), 1, 'weapon skills');
+    eq(game.equipped(0).name, 'Bronze Knife', 'the equipped weapon');
+    eq(#game.candidates(0), 1, 'gear that fits the main hand');
+    eq(game.gil(), 12345, 'gil');
+end);
+
+test('hotbar: a dropped action lands in the slot, its key uses it, dragging off removes it', function ()
+    hotbar.put(1, 1, { kind = 'ma', id = 1, name = 'Cure' });
+    sent = {};
+    eq(hotbar.use(1, 1), true);
+    eq(sent[1], '/ma "Cure" <t>');
+    -- the key: bar 1 slot 1 is on 1 (0x02)
+    sent = {};
+    local fired = {};
+    keys.onAction = function (id, shift) fired[#fired + 1] = id; ui.onAction(id, shift, targeting); end;
+    local ffi = require('ffi');
+    local buf = ffi.new('uint8_t[256]');
+    buf[0x02] = 0x80;
+    keys.key_state({ data_raw = buf });
+    eq(buf[0x02], 0, 'the game does not see 1');
+    eq(fired[1], 'hb1_1');
+    eq(sent[1], '/ma "Cure" <t>');
+    -- held: no repeat
+    buf[0x02] = 0x80;
+    keys.key_state({ data_raw = buf });
+    eq(#fired, 1, 'one press, one use');
+    buf[0x02] = 0;
+    keys.key_state({ data_raw = buf });
+    -- dragging it off onto nothing takes it away
+    W.lastDropped = { kind = 'ma', id = 1, name = 'Cure', from = { 1, 1 }, onMiss = function () hotbar.put(1, 1, nil); end };
+    W.beginFrame();
+    eq(hotbar.get(1, 1), nil, 'removed');
+    frames(2);
+    noErrors();
+end);
+
+test("keys: C/B/P open windows; '-' opens xifui's menu while it is on, the game's when off", function ()
+    local ffi = require('ffi');
+    local function press(k)
+        local buf = ffi.new('uint8_t[256]');
+        buf[k] = 0x80;
+        keys.key_state({ data_raw = buf });
+        local seen = buf[k];
+        buf[k] = 0;
+        keys.key_state({ data_raw = buf });
+        return seen;
+    end
+    keys.onAction = function (id, shift) ui.onAction(id, shift, targeting); end;
+    keys.ownActive = ui.owns;
+    keys.rebuild();
+    eq(press(0x2E), 0, 'C is not the game\'s');
+    eq(ui.wm.isOpen('character'), true, 'C opens Character');
+    press(0x2E);
+    eq(ui.wm.isOpen('character'), false, 'C again closes it');
+    eq(press(0x0C), 0, "'-' does not reach the game");
+    eq(ui.wm.isOpen('mainmenu'), true, "'-' opens xifui's menu");
+    ui.wm.close('mainmenu');
+    S.own_menu = false;
+    keys.rebuild();
+    eq(press(0x0C), 0x80, "'-' is the game's again");
+    S.own_menu = true;
+    keys.rebuild();
+    -- the game's menu on request: '-' held for it for a few polls
+    keys.tap(0x0C, 2);
+    local buf = ffi.new('uint8_t[256]');
+    keys.key_state({ data_raw = buf });
+    eq(buf[0x0C], 0x80, 'tapped for the game');
+end);
+
+test('targeting: the box under the cursor nearest the camera wins', function ()
+    local boxes = {
+        { index = 10, l = 0, r = 100, t = 0, b = 100, depth = 20 },
+        { index = 11, l = 50, r = 150, t = 0, b = 100, depth = 8 },
+    };
+    eq(targeting.choose(boxes, 75, 50), 11, 'overlap: nearer one');
+    eq(targeting.choose(boxes, 25, 50), 10, 'only the far one');
+    eq(targeting.choose(boxes, 300, 50), nil, 'nobody');
+end);
+
+test('targeting: Tab goes to the next nearest and wraps; Shift+Tab goes back', function ()
+    local list = { { index = 3 }, { index = 7 }, { index = 9 } };
+    eq(targeting.nextIn(list, 0, 1), 3, 'no target: the nearest');
+    eq(targeting.nextIn(list, 3, 1), 7);
+    eq(targeting.nextIn(list, 9, 1), 3, 'wraps');
+    eq(targeting.nextIn(list, 3, -1), 9, 'back wraps');
+    eq(targeting.nextIn({}, 3, 1), nil, 'none around');
+end);
+
+test('targeting: a point straight ahead projects to the middle of the screen', function ()
+    local I = { _11 = 1, _12 = 0, _13 = 0, _14 = 0, _21 = 0, _22 = 1, _23 = 0, _24 = 0, _31 = 0, _32 = 0, _33 = 1, _34 = 1,
+        _41 = 0, _42 = 0, _43 = 0, _44 = 0 };
+    local cam = { view = { _11 = 1, _12 = 0, _13 = 0, _21 = 0, _22 = 1, _23 = 0, _31 = 0, _32 = 0, _33 = 1, _41 = 0, _42 = 0, _43 = 0 },
+        proj = I, vx = 0, vy = 0, vw = 1920, vh = 1080, kx = 1, ky = 1 };
+    local x, y, depth = targeting.project(cam, 0, 0, 10);
+    eq(x, 960, 'x'); eq(y, 540, 'y'); eq(depth, 10, 'depth');
+    eq(targeting.project(cam, 0, 0, -5), nil, 'behind the camera');
+end);
+
+test('targeting: a click on someone else targets them; a click on your target goes to the game', function ()
+    targeted = {};
+    local at = targeting.at;
+    targeting.at = function () return 7; end
+    eq(targeting.onClick(10, 10), true, 'someone else');
+    eq(targeted[1], 7);
+    targeting.at = function () return 5; end    -- 5 is the current target
+    eq(targeting.onClick(10, 10), false, 'the current target');
+    targeting.at = function () return nil; end
+    eq(targeting.onClick(10, 10), false, 'nobody');
+    targeting.at = at;
+end);
+
+return results;

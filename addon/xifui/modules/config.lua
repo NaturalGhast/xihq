@@ -17,6 +17,7 @@ function M.init(xui, saveFn, chatModule)
 end
 
 function M.toggle() M.open[1] = not M.open[1]; end
+function M.show() M.open[1] = true; end
 
 local function check(label, key, s, after)
     local v = { s[key] == true };
@@ -183,13 +184,41 @@ local function keysTab(k)
                 imgui.SameLine();
                 imgui.Text(a.label);
                 local native = a.native and a.native[1];
-                if native and keys.keyFor(a.id) ~= native then
+                if a.own == 'dynamic' and keys.isOwn(a) then
+                    imgui.SameLine();
+                    imgui.TextDisabled(a.id == 'menu' and "(opens xifui's menu)" or '(xifui: next enemy, Shift: back)');
+                elseif native and keys.keyFor(a.id) ~= native then
                     imgui.SameLine();
                     imgui.TextDisabled(('(game: %s%s)'):format(a.shift and 'Shift+' or '', dik.name(native)));
                 end
             end
         end
     end
+end
+
+local function windowsTab(u)
+    local ui = M.ui;
+    local function changed() if M.uiChanged then M.uiChanged(); end end
+    check("xifui's windows", 'enabled', u, changed);
+    tip("Character, Inventory, Actions, the main menu, hotbars, HP/MP/TP, target and party. Off: the game's own menus.");
+    sliderF('Size', 'scale', u, 0.6, 1.6, '%.2f');
+    check("'-' opens xifui's menu", 'own_menu', u, changed);
+    tip("The game's own main menu is still there: Main Menu, \"The game's main menu\".");
+    check('Tab cycles enemies (Shift+Tab: back)', 'tab_target', u, changed);
+    tip('Nearest first, only those on screen and in reach. Off: Tab is the game\'s own.');
+    check('Click someone to target them', 'click_target', u, changed);
+    tip('At once, without waiting on the game. A click on your target acts on it (as the game does).');
+    check('Hide during events and cutscenes', 'hide_in_events', u);
+    check('Lock hotbars (no dragging off)', 'lock', u);
+    imgui.Separator();
+    local theme = require('modules.ui.theme');
+    if theme.ready then
+        imgui.TextColored({ 0.55, 0.85, 0.45, 1 }, 'FFXIV look: imported from your FFXIV client.');
+    else
+        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'FFXIV look: not imported (windows use its colours only).');
+        imgui.TextWrapped('If FFXIV is installed, run tools\\import-xiv.ps1 from the xifui folder, then reload xifui. It copies the interface textures from your own client into Ashita\\config\\addons\\xifui\\xiv; nothing from FFXIV is part of xifui.');
+    end
+    imgui.TextWrapped('Shift-drag the bars, target and party list to move them. If XIUI is loaded too, turn off its party list, target bar and hotbars (or /addon unload xiui).');
 end
 
 function M.draw(scale)
@@ -204,6 +233,7 @@ function M.draw(scale)
             if imgui.BeginTabItem('Tabs') then tabsTab(); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Camera') then cameraTab(X.settings.camera); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Keys') then keysTab(X.settings.keys); imgui.EndTabItem(); end
+            if imgui.BeginTabItem('Windows') then windowsTab(X.settings.ui); imgui.EndTabItem(); end
             imgui.EndTabBar();
         end
     end

@@ -1,0 +1,70 @@
+--[[
+* xifui - the main menu ('-'): every xifui window, the on-screen pieces you can show or hide, and the
+* game's own main menu for what xifui doesn't have yet (shops, synthesis, the Mog House, ...).
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local W     = require('modules.ui.widgets');
+local dik   = require('modules.keys.dik');
+
+local M = { wm = nil, hud = nil, keys = nil, gameMenu = nil };
+
+local SHOW = {
+    { id = 'parameters', label = 'HP / MP / TP' }, { id = 'target', label = 'Target' }, { id = 'party', label = 'Party list' },
+    { id = 'hotbar1', label = 'Hotbar 1' }, { id = 'hotbar2', label = 'Hotbar 2' }, { id = 'menubar', label = 'Menu bar' },
+};
+
+local function row(id, label, keyText, glyph, w, on)
+    local s = theme.s;
+    local h = 36 * s;
+    local x, y, hover = W.hit('##mm' .. id, w, h);
+    local dl = imgui.GetWindowDrawList();
+    if hover and not theme.piece(dl, theme.P.rowHover, x, y, x + w, y + h) then
+        dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 4 * s);
+    end
+    if glyph then glyph(dl, x + 20 * s, y + h / 2, 14 * s, theme.u32(hover and theme.C.accent or theme.C.text), s); end
+    if on ~= nil then
+        local bx = x + 10 * s;
+        dl:AddRect({ bx, y + 10 * s }, { bx + 16 * s, y + 26 * s }, theme.u32(theme.C.line), 3 * s, 0, 1.5 * s);
+        if on then dl:AddRectFilled({ bx + 4 * s, y + 14 * s }, { bx + 12 * s, y + 22 * s }, theme.u32(theme.C.accent), 2 * s); end
+    end
+    W.text(dl, x + 44 * s, y + h / 2 - 9 * s, label, hover and theme.C.title or theme.C.text, 15);
+    if keyText and keyText ~= '' then W.textRight(dl, x + w - 10 * s, y + h / 2 - 8 * s, keyText, theme.C.dim, 13); end
+    return imgui.IsItemClicked(0);
+end
+
+local function keyName(id)
+    local k = M.keys and M.keys.keyFor(id) or 0;
+    return (k and k ~= 0) and dik.name(k) or '';
+end
+
+local function draw(win)
+    local s = win.s;
+    local w = win.w - 6 * s;
+    for _, b in ipairs(M.hud.MENU) do
+        if b.id ~= 'menu' then
+            if row(b.id, b.label, b.key and keyName(b.key) or '', M.hud.GLYPH[b.id], w) then
+                b.act();
+                if b.id ~= 'settings' then M.wm.close('mainmenu'); end
+            end
+        end
+    end
+    imgui.Dummy({ 1, 6 * s });
+    W.heading('On screen', w);
+    for _, it in ipairs(SHOW) do
+        if row(it.id, it.label, nil, nil, w, M.wm.isOpen(it.id)) then M.wm.toggle(it.id); end
+    end
+    imgui.Dummy({ 1, 6 * s });
+    W.heading('The game', w);
+    if row('native', "The game's main menu", '', M.hud.GLYPH.menu, w) then
+        M.wm.close('mainmenu');
+        if M.gameMenu then M.gameMenu(); end
+    end
+    imgui.Dummy({ 1, 4 * s });
+    imgui.TextColored(theme.C.dim, 'Shift-drag anything on screen to move it.');
+end
+
+M.def = { id = 'mainmenu', title = 'Main Menu', w = 330, h = 600, x = 0.70, y = 0.22, draw = draw };
+
+return M;

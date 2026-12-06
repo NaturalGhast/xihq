@@ -11,6 +11,10 @@
 *
 * "Turn" is xifui's own control: it turns the character and the camera (as A/D do in WoW). While the
 * right button steers, it strafes instead.
+*
+* Some controls are xifui's alone (own): opening its windows, its hotbars. The game never sees their keys;
+* pressing one calls M.onAction. Two of the game's own controls (Switch target, Main menu) become xifui's
+* while its windows are on (M.ownActive says so): Tab cycles enemies and '-' opens xifui's menu.
 --]]
 
 local dik      = require('modules.keys.dik');
@@ -51,11 +55,24 @@ M.ACTIONS = {
     { id = 'confirm',      group = 'Targeting', label = 'Select / act',         native = { 0x1C } },
     { id = 'cancel',       group = 'Targeting', label = 'Cancel',               native = { 0x01 } },
 
-    { id = 'menu',         group = 'Menus',    label = 'Main menu',             native = { 0x0C } },
+    { id = 'menu',         group = 'Menus',    label = 'Main menu',             native = { 0x0C }, own = 'dynamic' },
+    { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C
+    { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x30 },   -- B
+    { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P
+    { id = 'win_party',    group = 'Menus',    label = 'Party list (show/hide)', own = true, key = 0 },
 };
+-- Switch target is xifui's (cycles enemies) while its targeting is on.
+for _, a in ipairs(M.ACTIONS) do if a.id == 'cycle' then a.own = 'dynamic'; end end
+-- Hotbar keys: bar 1 on 1-0, bar 2 on none until you pick keys.
+for bar = 1, 2 do
+    for n = 1, 10 do
+        M.ACTIONS[#M.ACTIONS + 1] = { id = ('hb%d_%d'):format(bar, n), group = 'Hotbars', own = true,
+            label = ('Hotbar %d, slot %d'):format(bar, n), key = bar == 1 and (n == 10 and 0x0B or n + 1) or 0 };
+    end
+end
 M.byId = {};
 for _, a in ipairs(M.ACTIONS) do M.byId[a.id] = a; end
-M.GROUPS = { 'Movement', 'Camera', 'Targeting', 'Menus' };
+M.GROUPS = { 'Movement', 'Camera', 'Targeting', 'Menus', 'Hotbars' };
 
 -- Presets: the key each control starts on (0 = none). Anything not listed is on its native key.
 M.PRESETS = {
@@ -77,7 +94,15 @@ function M.keyFor(id)
     local p = preset.keys[id];
     if p ~= nil then return p; end
     local a = M.byId[id];
+    if a.key ~= nil then return a.key; end
     return a.native and a.native[1] or 0;
+end
+
+M.ownActive = function () return false; end   -- set by xifui: true while its windows/targeting take a control
+
+---True when a control is xifui's own right now (its key goes to xifui, not the game).
+function M.isOwn(a)
+    return a.own == true or (a.own == 'dynamic' and M.ownActive(a.id) == true);
 end
 
 -- ---------------------------------------------------------------- the rewrite
@@ -91,7 +116,9 @@ local function outputs(pressed, steering)
     for _, m in ipairs(map) do
         if pressed[m.key] then
             local a = m.action;
-            if a.turn then
+            if m.own then
+                -- xifui's: the game sees nothing
+            elseif a.turn then
                 if steering then
                     for _, g in ipairs(a.steer) do out[g] = true; end
                     out[dik.LSHIFT] = true;
@@ -112,11 +139,11 @@ function M.rebuild()
     map, managed, M.changed = {}, {}, {};
     if not S then return; end
     for _, a in ipairs(M.ACTIONS) do
-        for _, g in ipairs(a.native or a.steer) do managed[g] = true; end
+        for _, g in ipairs(a.native or a.steer or {}) do managed[g] = true; end
         local k = M.keyFor(a.id);
         if k and k ~= 0 then
             managed[k] = true;
-            map[#map + 1] = { key = k, action = a };
+            map[#map + 1] = { key = k, action = a, own = M.isOwn(a) };
         end
     end
     -- A key whose output, pressed alone, is not itself has a new meaning.
@@ -138,6 +165,20 @@ local function modifierHeld(p)
 end
 
 local lastLog;
+local taps = {};       -- native key -> polls left to hold it (a press xifui makes for the game)
+local ownDown = {};    -- own keys held last poll (a press counts once)
+
+---Holds a native key for the game for a few polls (e.g. the game's main menu, from xifui's menu).
+function M.tap(k, polls) taps[k] = polls or 3; end
+
+local function applyTaps(p)
+    for k, n in pairs(taps) do
+        p[k] = 0x80;
+        if n <= 1 then taps[k] = nil; else taps[k] = n - 1; end
+    end
+end
+
+M.onAction = function () end   -- set by xifui: called with (id, shift) when an own key is pressed
 
 ---key_state: rewrites the key state the game reads.
 function M.key_state(e)
@@ -145,15 +186,35 @@ function M.key_state(e)
     if not e.data_raw or not S then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
     if M.capturing then M.capture(p); return; end
-    if not S.enabled or M.bypass() or modifierHeld(p) then return; end
+    if not S.enabled or M.bypass() or modifierHeld(p) then
+        for k in pairs(ownDown) do ownDown[k] = p[k] >= 0x80 or nil; end
+        applyTaps(p);
+        return;
+    end
+    local shift = p[dik.LSHIFT] >= 0x80 or p[0x36] >= 0x80;
     local pressed = {};
     for k in pairs(managed) do
         if p[k] >= 0x80 then pressed[k] = true; end
         p[k] = 0;
     end
+    local fire;
+    for _, m in ipairs(map) do
+        if m.own then
+            if pressed[m.key] and not ownDown[m.key] then fire = fire or {}; fire[#fire + 1] = m.action.id; end
+        end
+    end
+    for k in pairs(ownDown) do if not pressed[k] then ownDown[k] = nil; end end
+    for _, m in ipairs(map) do if m.own and pressed[m.key] then ownDown[m.key] = true; end end
     local out, turn = outputs(pressed, M.steering());
     for g in pairs(out) do p[g] = 0x80; end
     M.turnAxis = turn;
+    applyTaps(p);
+    if fire then
+        for _, id in ipairs(fire) do
+            local ok, err = pcall(M.onAction, id, shift);
+            if not ok then debug.log('keys: %s failed: %s', id, tostring(err)); end
+        end
+    end
     if debug.on then
         local s = {};
         for g in pairs(out) do s[#s + 1] = dik.name(g); end

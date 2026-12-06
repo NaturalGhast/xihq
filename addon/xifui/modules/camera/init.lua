@@ -563,6 +563,9 @@ local function buttonUp(e, which)
     if L.looking and not held(VK_LBUTTON) and not held(VK_RBUTTON) then stop(which .. ' button up'); end
 end
 
+-- A plain left click on the world, before it goes to the game: true when xifui used it (set by xifui).
+M.onClick = function () return false; end
+
 ---mouse: window mouse messages.
 function M.mouse(e)
     if not S or not S.enabled then return; end
@@ -603,6 +606,9 @@ function M.mouse(e)
             local x, y = L.pending[1], L.pending[2];
             L.pending = nil;
             e.blocked = true;
+            -- xifui's own targeting first: a click on someone targets them without waiting on the game.
+            local okClick, taken = pcall(M.onClick, x, y);
+            if okClick and taken then return; end
             L.replay = 2;
             M.sys.postClick(x, y);
             debug.log('left click at %d,%d given to the game', x, y);

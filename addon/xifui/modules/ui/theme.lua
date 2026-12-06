@@ -1,0 +1,249 @@
+--[[
+* xifui - the look: FFXIV's interface pieces, when they have been imported from your own FFXIV client
+* (tools\import-xiv.ps1 puts them in Ashita\config\addons\xifui\xiv), and a drawn look in the same colours
+* when they haven't. xifui itself carries no FFXIV files.
+*
+* A piece is a rectangle of a texture, as FFXIV's own interface files cut them (parts.lua lists them by
+* interface, part list and index). Coordinates there are for 100% size; the textures are the high
+* resolution ones, twice that.
+--]]
+
+local imgui = require('imgui');
+local gfx   = require('modules.ui.gfx');
+
+local M = { ready = false, s = 1 };
+
+-- FFXIV's dark theme colours.
+M.C = {
+    text     = { 0.93, 0.91, 0.86, 1 },
+    dim      = { 0.62, 0.60, 0.56, 1 },
+    title    = { 1.00, 0.97, 0.90, 1 },
+    gold     = { 0.80, 0.68, 0.46, 1 },
+    accent   = { 1.00, 0.84, 0.54, 1 },
+    good     = { 0.55, 0.85, 0.45, 1 },
+    bad      = { 0.95, 0.40, 0.35, 1 },
+    bg       = { 0.11, 0.11, 0.11, 0.94 },
+    bgDark   = { 0.06, 0.06, 0.06, 0.96 },
+    line     = { 0.55, 0.48, 0.36, 0.85 },
+    hover    = { 1.00, 1.00, 1.00, 0.07 },
+    select   = { 1.00, 0.82, 0.45, 0.16 },
+    hp       = { 0.47, 0.82, 0.39, 1 },
+    mp       = { 0.86, 0.43, 0.66, 1 },
+    tp       = { 0.36, 0.67, 0.93, 1 },
+    cast     = { 0.98, 0.75, 0.32, 1 },
+    enemy    = { 0.93, 0.36, 0.32, 1 },
+    npc      = { 0.55, 0.85, 0.55, 1 },
+    player   = { 0.62, 0.80, 1.00, 1 },
+};
+
+-- Where FFXIV keeps the pieces xifui draws with: { interface, part list, index }.
+local P = {
+    window      = { 'Inventory', 2 },          -- a window: 3x3 pieces (title bar on top)
+    windowFocus = { 'Inventory', 3 },
+    close       = { 'Inventory', 4, 1 },
+    button      = { 'Inventory', 6, 1 },
+    tab         = { 'Inventory', 1, 1 },
+    tabOn       = { 'Inventory', 1, 2 },
+    panel       = { 'ContextMenu', 1 },        -- tooltips and menus: 3x3
+    rowHover    = { 'ContextMenu', 4, 1 },
+    rowSelect   = { 'ContextMenu', 4, 2 },
+    gaugeFrame  = { 'Parameter', 1, 1 },
+    gaugeFill   = { 'Parameter', 1, 3 },       -- grey: tinted to the bar's colour
+    gaugeTrack  = { 'Parameter', 1, 6 },
+    slot        = { 'ActionBar', 3, 2 },       -- an empty action/item slot
+    slotFrame   = { 'ActionBar', 3, 1 },       -- the frame laid over an icon
+};
+M.P = P;
+
+local root;
+local parts, sizes;
+
+function M.init()
+    root = AshitaCore:GetInstallPath() .. 'config\\addons\\xifui\\xiv\\';
+    local okP, p = pcall(dofile, root .. 'parts.lua');
+    local okT, t = pcall(dofile, root .. 'textures.lua');
+    if okP and type(p) == 'table' and okT and type(t) == 'table' then
+        parts, sizes = p.addons, t;
+        M.ready = true;
+    else
+        parts, sizes, M.ready = nil, nil, false;
+    end
+    local function font(file)
+        if not ashita.fs.exists(file) then return nil; end
+        local ok, f = pcall(imgui.AddFontFromFileTTF, file, 32);
+        return ok and f or nil;
+    end
+    M.font = M.font or font('C:\\Windows\\Fonts\\segoeui.ttf');
+    M.fontBold = M.fontBold or font('C:\\Windows\\Fonts\\seguisb.ttf') or M.font;
+end
+
+function M.u32(c, a)
+    return imgui.GetColorU32({ c[1], c[2], c[3], (a or 1) * (c[4] or 1) });
+end
+
+---Runs fn with a font at a size (in 1080p pixels; grows with the screen).
+function M.withFont(size, bold, fn)
+    local f = bold and M.fontBold or M.font;
+    local pushed = pcall(imgui.PushFont, f, math.floor(size * M.s + 0.5));
+    local ok, err = pcall(fn);
+    if pushed then imgui.PopFont(); end
+    if not ok then error(err, 0); end
+end
+
+-- ---------------------------------------------------------------- pieces
+
+local function piece(ref, index)
+    if not M.ready then return nil; end
+    local a = parts[ref[1]];
+    if not a then return nil; end
+    local list = a.parts[ref[2]];
+    local p = list and list[index or ref[3] or 1];
+    if not p then return nil; end
+    local name = a.assets[p[1]];
+    local size = name and sizes[name];
+    if not size then return nil; end
+    local tex = gfx.file(root .. 'tex\\' .. name .. '.png');
+    if not tex then return nil; end
+    -- part coordinates are at 100%; the texture is the high-resolution one (twice that)
+    local pw, ph = size[3], size[4];
+    return tex, p[2] * 2 / pw, p[3] * 2 / ph, (p[2] + p[4]) * 2 / pw, (p[3] + p[5]) * 2 / ph, p[4], p[5];
+end
+
+---A piece's size at 100% (nil when not imported).
+function M.size(ref, index)
+    local _, _, _, _, _, w, h = piece(ref, index);
+    return w, h;
+end
+
+---Draws a piece stretched over a box. Returns false when the piece isn't there (draw something else).
+function M.piece(dl, ref, x0, y0, x1, y1, col, index)
+    local tex, u0, v0, u1, v1 = piece(ref, index);
+    if not tex then return false; end
+    dl:AddImage(tex.ptr, { x0, y0 }, { x1, y1 }, { u0, v0 }, { u1, v1 }, col or 0xFFFFFFFF);
+    return true;
+end
+
+---Draws a piece in three: its ends keep their shape and the middle stretches (buttons, gauges).
+function M.hpiece(dl, ref, x0, y0, x1, y1, col, index)
+    local tex, u0, v0, u1, v1, w, h = piece(ref, index);
+    if not tex then return false; end
+    local cap = math.min(h / 2, w / 3);                        -- the rounded end, at 100%
+    local capPx = cap * (y1 - y0) / h;
+    if capPx * 2 > x1 - x0 then capPx = (x1 - x0) / 2; end
+    local du = (u1 - u0) * cap / w;
+    col = col or 0xFFFFFFFF;
+    dl:AddImage(tex.ptr, { x0, y0 }, { x0 + capPx, y1 }, { u0, v0 }, { u0 + du, v1 }, col);
+    dl:AddImage(tex.ptr, { x0 + capPx, y0 }, { x1 - capPx, y1 }, { u0 + du, v0 }, { u1 - du, v1 }, col);
+    dl:AddImage(tex.ptr, { x1 - capPx, y0 }, { x1, y1 }, { u1 - du, v0 }, { u1, v1 }, col);
+    return true;
+end
+
+---Draws a 3x3 frame (corners keep their size, edges and middle stretch). s: the size factor.
+function M.nine(dl, ref, x0, y0, x1, y1, s, col)
+    if not M.ready then return false; end
+    local list = parts[ref[1]] and parts[ref[1]].parts[ref[2]];
+    if not list or #list < 9 then return false; end
+    local lw, rw = list[1][4] * s, list[3][4] * s;
+    local th, bh = list[1][5] * s, list[7][5] * s;
+    local k = math.min(1, (x1 - x0) / (lw + rw), (y1 - y0) / (th + bh));
+    lw, rw, th, bh = lw * k, rw * k, th * k, bh * k;
+    local xs = { x0, x0 + lw, x1 - rw, x1 };
+    local ys = { y0, y0 + th, y1 - bh, y1 };
+    for row = 0, 2 do
+        for c = 0, 2 do
+            if not M.piece(dl, ref, xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2], col, row * 3 + c + 1) then return false; end
+        end
+    end
+    return true;
+end
+
+-- ---------------------------------------------------------------- elements
+
+---A window's background and frame.
+function M.window(dl, x0, y0, x1, y1, focused)
+    local s = M.s;
+    if M.nine(dl, focused and P.windowFocus or P.window, x0, y0, x1, y1, s) then return; end
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(M.C.bg), 8 * s);
+    dl:AddRectFilledMultiColor({ x0 + 2 * s, y0 + 2 * s }, { x1 - 2 * s, y0 + 34 * s },
+        M.u32({ 0.30, 0.28, 0.25 }, 0.55), M.u32({ 0.30, 0.28, 0.25 }, 0.55), M.u32({ 0, 0, 0 }, 0), M.u32({ 0, 0, 0 }, 0));
+    dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(focused and M.C.gold or M.C.line, focused and 1 or 0.7), 8 * s, 0, 1.5 * s);
+end
+
+---A tooltip / menu panel.
+function M.panel(dl, x0, y0, x1, y1)
+    if M.nine(dl, P.panel, x0, y0, x1, y1, M.s) then return; end
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(M.C.bgDark), 6 * M.s);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line), 6 * M.s, 0, 1 * M.s);
+end
+
+---A button's face. state: nil, 'hover' or 'down'.
+function M.button(dl, x0, y0, x1, y1, state)
+    local col = state == 'down' and 0xFFB0B0B0 or (state == 'hover' and 0xFFFFFFFF or 0xFFD8D8D8);
+    if not M.hpiece(dl, P.button, x0, y0, x1, y1, col) then
+        local c = state and { 0.32, 0.30, 0.27 } or { 0.22, 0.21, 0.20 };
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(c, 0.95), (y1 - y0) / 2);
+        dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line), (y1 - y0) / 2, 0, 1 * M.s);
+    end
+    if state == 'hover' then dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 1, 1, 1 }, 0.05), (y1 - y0) / 2); end
+end
+
+---A tab's face.
+function M.tab(dl, x0, y0, x1, y1, on, hover)
+    if not M.hpiece(dl, on and P.tabOn or P.tab, x0, y0, x1, y1, hover and not on and 0xFFFFFFFF or 0xFFE0E0E0) then
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(on and { 0.30, 0.27, 0.22 } or { 0.17, 0.17, 0.17 }, 0.95), 4 * M.s);
+        if on then dl:AddLine({ x0 + 4 * M.s, y1 - 1 }, { x1 - 4 * M.s, y1 - 1 }, M.u32(M.C.accent), 2 * M.s); end
+    end
+end
+
+---A gauge (HP, MP, TP, cast): frac 0..1, in the colour given.
+function M.gauge(dl, x0, y0, x1, y1, frac, col)
+    frac = math.max(0, math.min(1, frac or 0));
+    local h = y1 - y0;
+    local fill = M.u32(col or M.C.hp);
+    if M.hpiece(dl, P.gaugeTrack, x0, y0, x1, y1) then
+        if frac > 0 then
+            local fx = x0 + (x1 - x0) * frac;
+            M.hpiece(dl, P.gaugeFill, x0, y0, math.max(fx, x0 + h), y1, fill);
+        end
+        M.hpiece(dl, P.gaugeFrame, x0 - h * 0.15, y0 - h * 0.25, x1 + h * 0.15, y1 + h * 0.25);
+        return;
+    end
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 0.05, 0.05, 0.05 }, 0.9), h / 2);
+    if frac > 0 then dl:AddRectFilled({ x0, y0 }, { x0 + (x1 - x0) * frac, y1 }, fill, h / 2); end
+    dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line), h / 2, 0, 1 * M.s);
+end
+
+---A square slot (actions, items, gear), with an icon texture in it if given.
+function M.slot(dl, x0, y0, x1, y1, icon, hover)
+    if not M.piece(dl, P.slot, x0, y0, x1, y1) then
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 0.08, 0.08, 0.08 }, 0.9), 5 * M.s);
+    end
+    if icon then
+        local inset = (x1 - x0) * 0.08;
+        dl:AddImage(icon.ptr, { x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        if not M.piece(dl, P.slotFrame, x0, y0, x1, y1, 0x66FFFFFF) then
+            dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line), 5 * M.s, 0, 1 * M.s);
+        end
+    else
+        dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line, 0.5), 5 * M.s, 0, 1 * M.s);
+    end
+    if hover then dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.accent), 5 * M.s, 0, 2 * M.s); end
+end
+
+---The close button's face.
+function M.closeButton(dl, x0, y0, x1, y1, hover)
+    if not M.piece(dl, P.close, x0, y0, x1, y1, hover and 0xFFFFFFFF or 0xFFCCCCCC) then
+        local c = M.u32(hover and M.C.accent or M.C.dim);
+        local p = (x1 - x0) * 0.3;
+        dl:AddLine({ x0 + p, y0 + p }, { x1 - p, y1 - p }, c, 2 * M.s);
+        dl:AddLine({ x1 - p, y0 + p }, { x0 + p, y1 - p }, c, 2 * M.s);
+    end
+end
+
+---A thin gold line under a heading.
+function M.rule(dl, x0, x1, y)
+    dl:AddRectFilledMultiColor({ x0, y }, { x1, y + math.max(1, M.s) },
+        M.u32(M.C.gold, 0.9), M.u32(M.C.gold, 0), M.u32(M.C.gold, 0), M.u32(M.C.gold, 0.9));
+end
+
+return M;

@@ -1,0 +1,222 @@
+--[[
+* xifui - what stays on screen: your HP/MP/TP and cast bar, your target, your party, and the menu bar.
+* Shift-drag any of them to move it.
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local gfx   = require('modules.ui.gfx');
+local W     = require('modules.ui.widgets');
+local game  = require('modules.ui.game');
+
+local M = { targeting = nil, wm = nil };
+
+local function clickTarget(index)
+    if index and index ~= 0 and M.targeting then M.targeting.set(index); end
+end
+
+-- ---------------------------------------------------------------- your bars
+
+local statusIcons = {};
+local function statusIcon(id)
+    local t = statusIcons[id];
+    if t ~= nil then return t; end
+    t = false;
+    local ok, icon = pcall(function () return AshitaCore:GetResourceManager():GetStatusIconById(id); end);
+    if ok and icon and icon.Bitmap and (icon.ImageSize or 0) > 0 then
+        t = gfx.fromMemory(icon.Bitmap, icon.ImageSize, 0xFF000000, 3) or false;
+    end
+    statusIcons[id] = t;
+    return t;
+end
+
+local function bar(dl, x, y, w, h, label, value, frac, col, s)
+    theme.gauge(dl, x, y + 18 * s, x + w, y + 18 * s + h, frac, col);
+    W.text(dl, x + 2 * s, y, label, theme.C.dim, 12, true);
+    W.textRight(dl, x + w - 2 * s, y - 2 * s, tostring(value), theme.C.title, 16, true);
+end
+
+local function drawParams(win)
+    local s, dl = win.s, win.dl;
+    local me = game.me();
+    if not me then return; end
+    local gap = 12 * s;
+    local bw = (win.w - gap * 2) / 3;
+    local h = 8 * s;
+    local y = win.y + 28 * s;
+    bar(dl, win.x, y, bw, h, 'HP', me.hp, me.hpp / 100, me.hpp <= 25 and theme.C.bad or theme.C.hp, s);
+    bar(dl, win.x + bw + gap, y, bw, h, 'MP', me.mp, me.mpp / 100, theme.C.mp, s);
+    bar(dl, win.x + (bw + gap) * 2, y, bw, h, 'TP', me.tp, math.min(me.tp, 3000) / 3000, me.tp >= 1000 and theme.C.accent or theme.C.tp, s);
+    for k = 1, 2 do   -- TP thresholds
+        local tx = win.x + (bw + gap) * 2 + bw * k / 3;
+        dl:AddLine({ tx, y + 18 * s }, { tx, y + 18 * s + h }, theme.u32({ 0, 0, 0 }, 0.7), 1.5 * s);
+    end
+    -- status effects above
+    local buffs = game.buffs();
+    local isz = 22 * s;
+    for i, id in ipairs(buffs) do
+        if i > 16 then break; end
+        local bx = win.x + (i - 1) * (isz + 3 * s);
+        local icon = statusIcon(id);
+        if icon then
+            dl:AddImage(icon.ptr, { bx, win.y }, { bx + isz, win.y + isz }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        else
+            dl:AddRectFilled({ bx, win.y }, { bx + isz, win.y + isz }, theme.u32({ 0.2, 0.2, 0.25 }, 0.9), 3 * s);
+        end
+        local mx, my = imgui.GetMousePos();
+        if mx >= bx and mx <= bx + isz and my >= win.y and my <= win.y + isz then
+            W.tip({ { game.buffName(id), theme.C.title, 14, true } });
+        end
+    end
+    -- your cast bar
+    local cast = game.castProgress();
+    if cast then
+        local cy = y + 18 * s + h + 14 * s;
+        local cx, cw = win.x + win.w * 0.2, win.w * 0.6;
+        W.textCentre(dl, win.x + win.w / 2, cy - 2 * s, 'Casting', theme.C.cast, 12, true);
+        theme.gauge(dl, cx, cy + 16 * s, cx + cw, cy + 22 * s, cast, theme.C.cast);
+    end
+end
+
+-- ---------------------------------------------------------------- target
+
+local function nameColour(e)
+    if e.isMob then
+        if e.claim ~= 0 then
+            for _, p in ipairs(game.party()) do if p.serverId == e.claim then return theme.C.enemy; end end
+            return { 0.85, 0.45, 0.85, 1 };      -- someone else's
+        end
+        return { 0.98, 0.88, 0.55, 1 };          -- not claimed
+    end
+    if e.isPC then return theme.C.player; end
+    return theme.C.npc;
+end
+
+local function drawTarget(win)
+    local s, dl = win.s, win.dl;
+    local e = game.entity(game.targetIndex());
+    if not e then return; end
+    local col = nameColour(e);
+    W.text(dl, win.x, win.y, e.name, col, 19, true);
+    W.textRight(dl, win.x + win.w, win.y + 4 * s, ('%.1f y'):format(e.dist), theme.C.dim, 13);
+    local gy = win.y + 30 * s;
+    theme.gauge(dl, win.x, gy, win.x + win.w, gy + 12 * s, e.hpp / 100, e.isMob and theme.C.enemy or theme.C.hp);
+    W.textRight(dl, win.x + win.w, gy + 16 * s, e.hpp .. '%', theme.C.title, 14, true);
+    -- who it is after
+    local tot = e.targets ~= 0 and game.entity(e.targets);
+    if tot and tot.index ~= e.index then
+        imgui.SetCursorScreenPos({ win.x, gy + 16 * s });
+        local x, y, hover = W.hit('##tot', 200 * s, 20 * s);
+        W.text(dl, x, y, '> ' .. tot.name, hover and theme.C.title or nameColour(tot), 14);
+        if imgui.IsItemClicked(0) then clickTarget(tot.index); end
+    end
+end
+
+-- ---------------------------------------------------------------- party
+
+local ROW = 50;
+
+local function drawParty(win)
+    local s, dl = win.s, win.dl;
+    local list = game.party();
+    local cur = game.targetIndex();
+    for i, p in ipairs(list) do
+        local y = win.y + (i - 1) * ROW * s;
+        imgui.SetCursorScreenPos({ win.x, y });
+        local x, _, hover = W.hit('##pm' .. i, win.w, (ROW - 4) * s);
+        if p.index == cur and cur ~= 0 then
+            if not theme.piece(dl, theme.P.rowSelect, x, y, x + win.w, y + (ROW - 4) * s) then
+                dl:AddRectFilled({ x, y }, { x + win.w, y + (ROW - 4) * s }, theme.u32(theme.C.select), 4 * s);
+            end
+        elseif hover then
+            dl:AddRectFilled({ x, y }, { x + win.w, y + (ROW - 4) * s }, theme.u32(theme.C.hover), 4 * s);
+        end
+        local a = p.here and 1 or 0.45;
+        -- job badge
+        local bx = x + 4 * s;
+        dl:AddRectFilled({ bx, y + 4 * s }, { bx + 34 * s, y + 22 * s }, theme.u32({ 0.15, 0.14, 0.12 }, 0.9 * a), 4 * s);
+        W.textCentre(dl, bx + 17 * s, y + 5 * s, game.job(p.job), theme.C.gold, 12, true);
+        W.text(dl, bx + 42 * s, y + 3 * s, p.name, { theme.C.text[1], theme.C.text[2], theme.C.text[3], a }, 15, true);
+        W.textRight(dl, x + win.w - 6 * s, y + 4 * s, tostring(p.tp), p.tp >= 1000 and theme.C.accent or theme.C.dim, 13);
+        local gx, gw = bx + 42 * s, win.w - 52 * s;
+        local half = (gw - 8 * s) * 0.62;
+        theme.gauge(dl, gx, y + 26 * s, gx + half, y + 33 * s, p.hpp / 100, p.hpp <= 25 and theme.C.bad or theme.C.hp);
+        theme.gauge(dl, gx + half + 8 * s, y + 26 * s, gx + gw, y + 33 * s, p.mpp / 100, theme.C.mp);
+        W.text(dl, gx, y + 34 * s, tostring(p.hp), theme.C.dim, 11);
+        if imgui.IsItemClicked(0) then clickTarget(p.index); end
+    end
+end
+
+-- ---------------------------------------------------------------- menu bar
+
+-- Glyphs drawn with lines (no game art needed).
+local GLYPH = {
+    character = function (dl, cx, cy, r, c, s)
+        dl:AddCircle({ cx, cy - r * 0.35 }, r * 0.32, c, 16, 2 * s);
+        dl:AddBezierCubic({ cx - r * 0.65, cy + r * 0.7 }, { cx - r * 0.6, cy - 0.05 * r }, { cx + r * 0.6, cy - 0.05 * r },
+            { cx + r * 0.65, cy + r * 0.7 }, c, 2 * s, 16);
+    end,
+    inventory = function (dl, cx, cy, r, c, s)
+        dl:AddRect({ cx - r * 0.6, cy - r * 0.3 }, { cx + r * 0.6, cy + r * 0.7 }, c, 4 * s, 0, 2 * s);
+        dl:AddBezierCubic({ cx - r * 0.3, cy - r * 0.3 }, { cx - r * 0.3, cy - r * 0.8 }, { cx + r * 0.3, cy - r * 0.8 },
+            { cx + r * 0.3, cy - r * 0.3 }, c, 2 * s, 12);
+    end,
+    actions = function (dl, cx, cy, r, c, s)
+        dl:AddLine({ cx - r * 0.6, cy + r * 0.6 }, { cx + r * 0.6, cy - r * 0.6 }, c, 2.5 * s);
+        dl:AddLine({ cx + r * 0.15, cy - r * 0.6 }, { cx + r * 0.6, cy - r * 0.6 }, c, 2.5 * s);
+        dl:AddLine({ cx + r * 0.6, cy - r * 0.6 }, { cx + r * 0.6, cy - r * 0.15 }, c, 2.5 * s);
+        dl:AddLine({ cx - r * 0.55, cy + r * 0.2 }, { cx - r * 0.2, cy + r * 0.55 }, c, 2.5 * s);
+    end,
+    menu = function (dl, cx, cy, r, c, s)
+        for k = -1, 1 do dl:AddLine({ cx - r * 0.55, cy + k * r * 0.4 }, { cx + r * 0.55, cy + k * r * 0.4 }, c, 2.5 * s); end
+    end,
+    settings = function (dl, cx, cy, r, c, s)
+        dl:AddCircle({ cx, cy }, r * 0.3, c, 16, 2 * s);
+        for k = 0, 7 do
+            local an = k * math.pi / 4;
+            dl:AddLine({ cx + math.cos(an) * r * 0.45, cy + math.sin(an) * r * 0.45 },
+                { cx + math.cos(an) * r * 0.7, cy + math.sin(an) * r * 0.7 }, c, 3 * s);
+        end
+    end,
+};
+M.GLYPH = GLYPH;
+
+M.MENU = {
+    { id = 'character', label = 'Character', act = function () M.wm.toggle('character'); end, key = 'win_character' },
+    { id = 'inventory', label = 'Inventory', act = function () M.wm.toggle('inventory'); end, key = 'win_inventory' },
+    { id = 'actions',   label = 'Actions & Traits', act = function () M.wm.toggle('actions'); end, key = 'win_actions' },
+    { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
+    { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },
+};
+
+local function drawMenuBar(win)
+    local s, dl = win.s, win.dl;
+    local size, gap = 40 * s, 6 * s;
+    for i, b in ipairs(M.MENU) do
+        local x = win.x + (i - 1) * (size + gap);
+        imgui.SetCursorScreenPos({ x, win.y });
+        local _, y, hover = W.hit('##mb' .. b.id, size, size);
+        local open = M.wm.isOpen(b.id == 'menu' and 'mainmenu' or b.id);
+        theme.slot(dl, x, y, x + size, y + size, nil, hover);
+        if open then dl:AddRect({ x, y }, { x + size, y + size }, theme.u32(theme.C.accent, 0.8), 5 * s, 0, 1.5 * s); end
+        GLYPH[b.id](dl, x + size / 2, y + size / 2, size / 2, theme.u32((hover or open) and theme.C.accent or theme.C.text), s);
+        if hover then
+            local k = b.key and M.keys and M.keys.keyFor(b.key) or 0;
+            W.tip({ { b.label, theme.C.title, 14, true }, k ~= 0 and { 'Key: ' .. require('modules.keys.dik').name(k), theme.C.dim, 12 } or '' });
+        end
+        if imgui.IsItemClicked(0) then b.act(); end
+    end
+end
+
+function M.defs()
+    return {
+        { id = 'parameters', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.74, draw = drawParams },
+        { id = 'target', hud = true, w = 440, h = 56, x = 0.5, anchorX = 0.5, y = 0.06, draw = drawTarget,
+          visible = function () return game.entity(game.targetIndex()) ~= nil; end },
+        { id = 'party', hud = true, w = 260, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
+          height = function () return ROW * math.max(1, #game.party()); end },
+        { id = 'menubar', hud = true, w = #M.MENU * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
+    };
+end
+
+return M;

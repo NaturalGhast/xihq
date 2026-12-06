@@ -19,6 +19,9 @@ local imgui    = require('imgui');
 local chatmod  = require('modules.chat.init');
 local camera   = require('modules.camera.init');
 local keys     = require('modules.keys.init');
+local ui       = require('modules.ui.init');
+local targeting = require('modules.targeting.init');
+local ffi      = require('ffi');
 local gamestate = require('lib.gamestate');
 local config   = require('modules.config');
 local debug    = require('lib.debug');
@@ -75,6 +78,17 @@ local defaults = T{
         turn_rate    = 180,     -- degrees a second for Turn left / Turn right
         binds        = T{},     -- keys you changed: control id -> DirectInput key (0: none)
     },
+    ui = T{
+        enabled        = true,  -- xifui's own windows (Character, Inventory, Actions, hotbars, ...)
+        scale          = 1.0,
+        own_menu       = true,  -- '-' opens xifui's menu instead of the game's
+        tab_target     = true,  -- Tab cycles enemies, nearest first
+        click_target   = true,  -- a click on someone targets them at once
+        hide_in_events = true,
+        lock           = false, -- hotbar slots can't be dragged off
+        windows        = T{},   -- which are open and where
+        hotbar         = T{},   -- what is on the hotbars
+    },
 };
 
 local xui = { settings = settings.load(defaults) };
@@ -87,6 +101,8 @@ settings.register('settings', 'xifui_settings_update', function (s)
         chatmod.settingsChanged(s.chat);
         camera.settingsChanged(s.camera);
         keys.settingsChanged(s.keys);
+        ui.settingsChanged(s.ui);
+        targeting.enabled = s.ui.enabled and s.ui.click_target;
         chatmod.loadFont();
     end
     settings.save();
@@ -124,6 +140,24 @@ ashita.events.register('load', 'xifui_load', function ()
         return why ~= nil;
     end
     config.init(xui, save, chatmod);
+
+    -- xifui's windows, its targeting, and the game controls they take over ('-' and Tab).
+    local u = xui.settings.ui;
+    ui.init(u, {
+        keys = keys, targeting = targeting, save = save, openSettings = config.show,
+        -- the game's own main menu: its key, held for the game for a moment
+        gameMenu = function () keys.tap(0x0C, 4); debug.log('ui: the game\'s main menu asked for'); end,
+    });
+    keys.ownActive = ui.owns;
+    keys.onAction = function (id, shift) ui.onAction(id, shift, targeting); end;
+    targeting.enabled = u.enabled and u.click_target;
+    camera.onClick = targeting.onClick;
+    config.ui = ui;
+    config.uiChanged = function ()
+        targeting.enabled = u.enabled and u.click_target;
+        keys.rebuild();
+    end;
+    keys.rebuild();
 end);
 
 ashita.events.register('unload', 'xifui_unload', function ()
@@ -137,16 +171,76 @@ ashita.events.register('text_in', 'xifui_text_in', function (e)
 end);
 
 ashita.events.register('key', 'xifui_key', function (e) chatmod.key(e); end);
+-- Esc: closes xifui's window on top first; only when none is open does the game get it (to untarget,
+-- close its menus). Decided once per press, by whichever of the two key events sees it first.
+local DIK_ESC = 0x01;
+local escFor;      -- nil (up), 'xifui' or 'game'
+local function escPressed()
+    if escFor == nil then
+        local mine = not keys.bypass() and ui.escape();
+        escFor = mine and 'xifui' or 'game';
+        debug.log('Esc: %s', mine and 'closed a xifui window' or 'to the game');
+    end
+    return escFor == 'xifui';
+end
+
+local function typingInWindow()
+    local io = imgui.GetIO();
+    return io ~= nil and io.WantTextInput == true;
+end
+
 ashita.events.register('key_data', 'xifui_key_data', function (e)
     chatmod.key_data(e);
-    if not e.blocked then keys.key_data(e); end
+    if e.blocked then return; end
+    if typingInWindow() then e.blocked = true; return; end
+    if e.key == DIK_ESC then
+        if e.down then
+            if escPressed() then e.blocked = true; end
+        elseif escFor == 'xifui' then
+            e.blocked = true;
+        end
+        return;
+    end
+    keys.key_data(e);
 end);
 ashita.events.register('key_state', 'xifui_key_state', function (e)
     chatmod.key_state(e);
+    if e.data_raw and typingInWindow() then
+        local p = ffi.cast('uint8_t*', e.data_raw);
+        for k = 0, 255 do p[k] = 0; end   -- typing in a window's text box: the character stays put
+    end
     keys.key_state(e);
+    if e.data_raw then
+        local p = ffi.cast('uint8_t*', e.data_raw);
+        if p[DIK_ESC] >= 0x80 then
+            if escPressed() then p[DIK_ESC] = 0; end
+        else
+            escFor = nil;
+        end
+    end
     camera.key_state(e);
 end);
-ashita.events.register('mouse', 'xifui_mouse', function (e) camera.mouse(e); end);
+
+local WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEWHEEL = 0x201, 0x202, 0x204, 0x205, 0x20A;
+ashita.events.register('mouse', 'xifui_mouse', function (e)
+    camera.mouse(e);
+    if e.blocked then return; end
+    local io = imgui.GetIO();
+    local overWindow = io ~= nil and io.WantCaptureMouse == true;
+    -- Over a window (xifui's or another add-on's), clicks and the wheel are the window's, not the game's.
+    if overWindow and xui.settings.ui.enabled then
+        local m = e.message;
+        if m == WM_LBUTTONDOWN or m == WM_LBUTTONUP or m == WM_RBUTTONDOWN or m == WM_RBUTTONUP or m == WM_MOUSEWHEEL then
+            e.blocked = true;
+            return;
+        end
+    end
+    -- Mouselook off: xifui's click targeting works on its own.
+    if not xui.settings.camera.enabled then
+        local free = not overWindow and gamestate.loggedIn() and not keys.bypass();
+        targeting.mouse(e, free);
+    end
+end);
 ashita.events.register('packet_in', 'xifui_packet_in', function (e) camera.packet_in(e); end);
 
 ashita.events.register('d3d_beginscene', 'xifui_beginscene', function (backBuffer) camera.beginScene(backBuffer); end);
@@ -156,6 +250,8 @@ ashita.events.register('d3d_present', 'xifui_present', function ()
     local scale = uiScale();
     camera.update();
     chatmod.draw(scale);
+    local okUi, errUi = pcall(ui.draw, scale);
+    if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
     config.draw(scale);
 end);
 
@@ -166,6 +262,8 @@ local function help()
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
     say('/xifui camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
     say('/xifui keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
+    say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - main menu).');
+    say('/xifui win character|inventory|actions|mainmenu|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys and camera to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
 end
@@ -201,6 +299,15 @@ ashita.events.register('command', 'xifui_command', function (e)
     elseif args[2]:any('keys') and args[3] and args[3]:any('wow', 'game') then
         keys.usePreset(args[3]:lower());
         say('Keys: ' .. keys.PRESETS[args[3]:lower()].label .. '. Change any of them in /xifui, Keys.');
+    elseif args[2]:any('ui') and args[3] then
+        xui.settings.ui.enabled = args[3]:any('on', '1', 'true');
+        targeting.enabled = xui.settings.ui.enabled and xui.settings.ui.click_target;
+        keys.rebuild();
+        save();
+        say('xifui windows ' .. (xui.settings.ui.enabled and 'on.' or 'off: the game\'s own menus are back.'));
+    elseif args[2]:any('win', 'window') and args[3] then
+        local id = args[3]:lower();
+        if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
     elseif args[2]:any('camtrace') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         camera.startTrace(tonumber(args[3] or '') or 5);

@@ -1,0 +1,448 @@
+--[[
+* xifui - what the windows show, read from the game: you, your party, your target, your bags and gear,
+* the spells and abilities you know and their recasts. And the commands the windows send to act.
+*
+* Everything is read through Ashita's memory and resource managers. Calls that can fail (zoning, not
+* logged in) are guarded so a window shows nothing rather than breaking.
+--]]
+
+local M = {};
+
+local function mm() return AshitaCore:GetMemoryManager(); end
+local function res() return AshitaCore:GetResourceManager(); end
+
+M.JOBS = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG',
+    'SMN', 'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' };
+M.JOB_NAMES = { 'Warrior', 'Monk', 'White Mage', 'Black Mage', 'Red Mage', 'Thief', 'Paladin', 'Dark Knight',
+    'Beastmaster', 'Bard', 'Ranger', 'Samurai', 'Ninja', 'Dragoon', 'Summoner', 'Blue Mage', 'Corsair',
+    'Puppetmaster', 'Dancer', 'Scholar', 'Geomancer', 'Rune Fencer' };
+function M.job(id) return M.JOBS[id or 0] or ''; end
+
+---Text from a resource's name/description table (the client's language first).
+function M.text(t)
+    if type(t) == 'string' then return t; end
+    if type(t) ~= 'table' then return ''; end
+    return t[1] or t[0] or t[2] or '';
+end
+
+-- ---------------------------------------------------------------- commands
+
+---Sends a command as if typed (e.g. '/ma "Cure" <t>').
+function M.run(cmd)
+    AshitaCore:GetChatManager():QueueCommand(1, cmd);
+end
+
+---Quotes a name for a command.
+function M.q(name) return '"' .. tostring(name):gsub('"', '') .. '"'; end
+
+-- Valid-target bits of spells, abilities and items.
+M.T_SELF, M.T_PLAYER, M.T_PARTY, M.T_ALLY, M.T_NPC, M.T_ENEMY = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20;
+
+---The target to name for an action, from what it may be used on and what you have targeted.
+function M.targetFor(targets, current)
+    targets = targets or 0;
+    local onlySelf = targets ~= 0 and bit.band(targets, bit.bnot(M.T_SELF)) == 0;
+    if onlySelf then return '<me>'; end
+    if bit.band(targets, M.T_ENEMY) ~= 0 then return '<t>'; end
+    if current and current ~= 0 then return '<t>'; end
+    if bit.band(targets, M.T_SELF) ~= 0 then return '<me>'; end
+    return '<t>';
+end
+
+---The command that uses an action. a: { kind = 'ma'|'ja'|'ws'|'pet'|'item'|'cmd', name, targets, text }
+function M.command(a, current)
+    if a.kind == 'cmd' then return a.text; end
+    local verb = ({ ma = '/ma', ja = '/ja', ws = '/ws', pet = '/pet', item = '/item' })[a.kind];
+    if not verb or not a.name or a.name == '' then return nil; end
+    local tgt = a.kind == 'ws' and '<t>' or M.targetFor(a.targets, current);
+    return ('%s %s %s'):format(verb, M.q(a.name), tgt);
+end
+
+function M.use(a)
+    local cur = 0;
+    pcall(function ()
+        local t = mm():GetTarget();
+        cur = t:GetTargetIndex(t:GetIsSubTargetActive()) or 0;
+    end);
+    local cmd = M.command(a, cur);
+    if cmd then M.run(cmd); end
+    return cmd;
+end
+
+-- ---------------------------------------------------------------- you
+
+function M.me()
+    local p, party = mm():GetPlayer(), mm():GetParty();
+    if not p or not party then return nil; end
+    local idx = party:GetMemberTargetIndex(0) or 0;
+    if idx == 0 then return nil; end
+    return {
+        index = idx,
+        name = party:GetMemberName(0) or '',
+        hp = party:GetMemberHP(0) or 0, hpMax = p:GetHPMax() or 0,
+        mp = party:GetMemberMP(0) or 0, mpMax = p:GetMPMax() or 0,
+        tp = party:GetMemberTP(0) or 0,
+        hpp = party:GetMemberHPPercent(0) or 0, mpp = party:GetMemberMPPercent(0) or 0,
+        job = p:GetMainJob() or 0, level = p:GetMainJobLevel() or 0,
+        sub = p:GetSubJob() or 0, subLevel = p:GetSubJobLevel() or 0,
+    };
+end
+
+M.STATS = { 'STR', 'DEX', 'VIT', 'AGI', 'INT', 'MND', 'CHR' };
+M.ELEMENTS = { 'Fire', 'Ice', 'Wind', 'Earth', 'Lightning', 'Water', 'Light', 'Dark' };
+
+function M.stats()
+    local p = mm():GetPlayer();
+    if not p then return nil; end
+    local out = { base = {}, bonus = {}, resist = {} };
+    for i = 1, 7 do
+        out.base[i] = p:GetStat(i - 1) or 0;
+        out.bonus[i] = p:GetStatModifier(i - 1) or 0;
+    end
+    for i = 1, 8 do out.resist[i] = p:GetResist(i - 1) or 0; end
+    out.attack, out.defense = p:GetAttack() or 0, p:GetDefense() or 0;
+    out.exp, out.expNeeded = p:GetExpCurrent() or 0, p:GetExpNeeded() or 0;
+    out.merits, out.limit = p:GetMeritPoints() or 0, p:GetLimitPoints() or 0;
+    return out;
+end
+
+---Your status effects: { id, ... } (255 and 0 are empty slots).
+function M.buffs()
+    local p = mm():GetPlayer();
+    local out = {};
+    if not p then return out; end
+    local ok, list = pcall(p.GetBuffs, p);
+    if not ok or type(list) ~= 'table' then return out; end
+    for i = 0, 31 do
+        local id = list[i] or list[i + 1];
+        if id and id ~= 255 and id > 0 then out[#out + 1] = id; end
+    end
+    return out;
+end
+
+function M.buffName(id)
+    local ok, icon = pcall(function () return res():GetStatusIconById(id); end);
+    if ok and icon then return M.text(icon.Description); end
+    return '';
+end
+
+---Your own cast bar: fraction done (nil when not casting).
+local lastCast = { pct = -1, at = 0 };
+function M.castProgress()
+    local cb = mm():GetCastBar();
+    if not cb then return nil; end
+    local pct = cb:GetPercent() or 0;
+    local now = os.clock();
+    if pct ~= lastCast.pct then lastCast.pct, lastCast.at = pct, now; end
+    if pct > 0 and pct < 1 and now - lastCast.at < 0.6 then return pct; end
+    return nil;
+end
+
+-- ---------------------------------------------------------------- party
+
+function M.party()
+    local party = mm():GetParty();
+    local out = {};
+    if not party then return out; end
+    local myZone = party:GetMemberZone(0);
+    for i = 0, 5 do
+        if (party:GetMemberIsActive(i) or 0) ~= 0 then
+            local name = party:GetMemberName(i) or '';
+            if name ~= '' then
+                out[#out + 1] = {
+                    slot = i, name = name, index = party:GetMemberTargetIndex(i) or 0,
+                    hp = party:GetMemberHP(i) or 0, mp = party:GetMemberMP(i) or 0, tp = party:GetMemberTP(i) or 0,
+                    hpp = party:GetMemberHPPercent(i) or 0, mpp = party:GetMemberMPPercent(i) or 0,
+                    job = party:GetMemberMainJob(i) or 0, level = party:GetMemberMainJobLevel(i) or 0,
+                    sub = party:GetMemberSubJob(i) or 0, subLevel = party:GetMemberSubJobLevel(i) or 0,
+                    here = party:GetMemberZone(i) == myZone,
+                    serverId = party:GetMemberServerId(i) or 0,
+                };
+            end
+        end
+    end
+    return out;
+end
+
+-- ---------------------------------------------------------------- target
+
+function M.targetIndex()
+    local t = mm():GetTarget();
+    if not t then return 0; end
+    return t:GetTargetIndex(t:GetIsSubTargetActive()) or 0;
+end
+
+function M.entity(idx)
+    if not idx or idx == 0 then return nil; end
+    local ent = mm():GetEntity();
+    local name = ent:GetName(idx);
+    if not name or name == '' then return nil; end
+    local spawn = ent:GetSpawnFlags(idx) or 0;
+    local d = ent:GetDistance(idx) or 0;
+    return {
+        index = idx, name = name, hpp = ent:GetHPPercent(idx) or 0, spawn = spawn,
+        dist = math.sqrt(math.max(0, d)), claim = ent:GetClaimStatus(idx) or 0,
+        serverId = ent:GetServerId(idx) or 0, status = ent:GetStatus(idx) or 0,
+        isMob = bit.band(spawn, 0x10) ~= 0, isPC = bit.band(spawn, 0x01) ~= 0,
+        targets = (ent.GetTargetedIndex and ent:GetTargetedIndex(idx)) or 0,
+    };
+end
+
+-- ---------------------------------------------------------------- items
+
+M.BAGS = {
+    { id = 0, name = 'Inventory' }, { id = 5, name = 'Satchel' }, { id = 6, name = 'Sack' }, { id = 7, name = 'Case' },
+    { id = 8, name = 'Wardrobe' }, { id = 10, name = 'Wardrobe 2' }, { id = 11, name = 'Wardrobe 3' },
+    { id = 12, name = 'Wardrobe 4' }, { id = 1, name = 'Mog Safe', home = true }, { id = 9, name = 'Mog Safe 2', home = true },
+    { id = 2, name = 'Storage', home = true }, { id = 4, name = 'Mog Locker', home = true },
+    { id = 3, name = 'Temporary' },
+};
+
+-- Equipment slots, as the game numbers them and as /equip names them.
+M.SLOTS = {
+    [0] = { key = 'main', label = 'Main' }, { key = 'sub', label = 'Sub' }, { key = 'ranged', label = 'Ranged' },
+    { key = 'ammo', label = 'Ammo' }, { key = 'head', label = 'Head' }, { key = 'body', label = 'Body' },
+    { key = 'hands', label = 'Hands' }, { key = 'legs', label = 'Legs' }, { key = 'feet', label = 'Feet' },
+    { key = 'neck', label = 'Neck' }, { key = 'waist', label = 'Waist' }, { key = 'ear1', label = 'Ear 1' },
+    { key = 'ear2', label = 'Ear 2' }, { key = 'ring1', label = 'Ring 1' }, { key = 'ring2', label = 'Ring 2' },
+    { key = 'back', label = 'Back' },
+};
+-- Bags gear can be put on from.
+M.EQUIP_BAGS = { [0] = true, [8] = true, [10] = true, [11] = true, [12] = true, [13] = true, [14] = true, [15] = true, [16] = true };
+
+function M.bagSize(bag)
+    local inv = mm():GetInventory();
+    if not inv then return 0, 0; end
+    local max = inv:GetContainerCountMax(bag) or 0;
+    return inv:GetContainerCount(bag) or 0, max;
+end
+
+function M.itemRes(id)
+    if not id or id == 0 or id == 65535 then return nil; end
+    return res():GetItemById(id);
+end
+
+---Items in a bag: { bag, index, id, count, name, res }.
+function M.bagItems(bag)
+    local inv = mm():GetInventory();
+    local out = {};
+    if not inv then return out; end
+    local max = inv:GetContainerCountMax(bag) or 0;
+    for i = 1, max do
+        local it = inv:GetContainerItem(bag, i);
+        if it and it.Id ~= 0 and it.Id ~= 65535 then
+            local r = M.itemRes(it.Id);
+            out[#out + 1] = { bag = bag, index = i, id = it.Id, count = it.Count or 1, flags = it.Flags or 0,
+                name = r and M.text(r.Name) or ('Item ' .. it.Id), res = r };
+        end
+    end
+    return out;
+end
+
+function M.gil()
+    local inv = mm():GetInventory();
+    local it = inv and inv:GetContainerItem(0, 0);
+    return it and it.Count or 0;
+end
+
+---What is in an equipment slot: { id, bag, index, name, res } or nil.
+function M.equipped(slot)
+    local inv = mm():GetInventory();
+    if not inv then return nil; end
+    local eq = inv:GetEquippedItem(slot);
+    if not eq or not eq.Index or eq.Index == 0 then return nil; end
+    local bag = bit.rshift(bit.band(eq.Index, 0xFF00), 8);
+    local index = bit.band(eq.Index, 0xFF);
+    local it = inv:GetContainerItem(bag, index);
+    if not it or it.Id == 0 or it.Id == 65535 then return nil; end
+    local r = M.itemRes(it.Id);
+    return { id = it.Id, bag = bag, index = index, name = r and M.text(r.Name) or '', res = r };
+end
+
+---True when an item can go in an equipment slot for your job and level.
+function M.fits(r, slot, job, level)
+    if not r or (r.Slots or 0) == 0 then return false; end
+    if bit.band(r.Slots, bit.lshift(1, slot)) == 0 then return false; end
+    if job and job > 0 and (r.Jobs or 0) ~= 0 and bit.band(r.Jobs, bit.lshift(1, job)) == 0 then return false; end
+    if level and (r.Level or 0) > level then return false; end
+    return true;
+end
+
+---Gear you could put in a slot now, from the bags you can equip from.
+function M.candidates(slot)
+    local me = M.me();
+    local out, seen = {}, {};
+    for bag in pairs(M.EQUIP_BAGS) do
+        local _, max = M.bagSize(bag);
+        if max > 0 then
+            for _, it in ipairs(M.bagItems(bag)) do
+                if M.fits(it.res, slot, me and me.job, me and me.level) and not seen[it.name] then
+                    seen[it.name] = true;
+                    out[#out + 1] = it;
+                end
+            end
+        end
+    end
+    table.sort(out, function (a, b)
+        local la, lb = a.res and a.res.Level or 0, b.res and b.res.Level or 0;
+        if la ~= lb then return la > lb; end
+        return a.name < b.name;
+    end);
+    return out;
+end
+
+---The first equipment slot an item goes in (nil: not gear).
+function M.slotFor(r)
+    if not r or (r.Slots or 0) == 0 then return nil; end
+    for s = 0, 15 do if bit.band(r.Slots, bit.lshift(1, s)) ~= 0 then return s; end end
+    return nil;
+end
+
+function M.equipCommand(slot, name)
+    local s = M.SLOTS[slot];
+    if not s then return nil; end
+    return ('/equip %s %s'):format(s.key, M.q(name));
+end
+
+-- Item types (resource Type) that /item uses.
+local USABLE = { [7] = true };   -- usable items; medicines, food and scrolls are type 7 in the resources
+function M.usable(r)
+    if not r then return false; end
+    if USABLE[r.Type or 0] then return true; end
+    return (r.Flags and bit.band(r.Flags, 0x0400) ~= 0) or false;   -- "usable" flag
+end
+
+-- ---------------------------------------------------------------- what you know
+
+local SPELL_TYPES = { [1] = 'White Magic', [2] = 'Black Magic', [3] = 'Summoning Magic', [4] = 'Ninjutsu',
+    [5] = 'Songs', [6] = 'Blue Magic', [7] = 'Geomancy' };
+M.SPELL_TYPES = SPELL_TYPES;
+local PET_TYPES = { [2] = true, [6] = true, [10] = true };
+
+---Spells you can cast now (main or support job), by type.
+function M.spells()
+    local p = mm():GetPlayer();
+    local out = {};
+    if not p then return out; end
+    local job, lvl, sub, slvl = p:GetMainJob() or 0, p:GetMainJobLevel() or 0, p:GetSubJob() or 0, p:GetSubJobLevel() or 0;
+    for id = 1, 0x400 do
+        if p:HasSpell(id) then
+            local s = res():GetSpellById(id);
+            local name = s and M.text(s.Name) or '';
+            if s and name ~= '' and SPELL_TYPES[s.Type or 0] then
+                local lv = s.LevelRequired;
+                local need;
+                if lv then
+                    local m = lv[job + 1];
+                    if m and m > 0 and m < 255 and lvl >= m then need = m; end
+                    local sm = sub > 0 and lv[sub + 1];
+                    if not need and sm and sm > 0 and sm < 255 and slvl >= sm then need = sm; end
+                else
+                    need = 0;
+                end
+                if need then
+                    out[#out + 1] = { kind = 'ma', id = id, name = name, level = need, type = s.Type, element = s.Element,
+                        mp = s.ManaCost or 0, targets = s.Targets or 0, cast = (s.CastTime or 0) / 4,
+                        recastDelay = (s.RecastDelay or 0) / 4, desc = M.text(s.Description) };
+                end
+            end
+        end
+    end
+    table.sort(out, function (a, b) if a.type ~= b.type then return a.type < b.type; end return a.level < b.level or (a.level == b.level and a.name < b.name); end);
+    return out;
+end
+
+---Job abilities and pet commands you have now.
+function M.abilities()
+    local p = mm():GetPlayer();
+    local out, seen = {}, {};
+    if not p then return out; end
+    for idx = 0x200, 0x600 do
+        local a = res():GetAbilityById(idx);
+        local name = a and M.text(a.Name) or '';
+        if a and name ~= '' and not seen[name] and a.Type ~= 3 and a.Type ~= 4 then
+            local known = p:HasAbility(a.Id) or (p.HasPetCommand and p:HasPetCommand(a.Id));
+            if known then
+                seen[name] = true;
+                out[#out + 1] = { kind = PET_TYPES[a.Type or 0] and 'pet' or 'ja', id = a.Id, name = name,
+                    targets = a.Targets or 0, timer = a.RecastTimerId, tp = a.TPCost or 0, mp = a.ManaCost or 0,
+                    element = a.Element, desc = M.text(a.Description) };
+            end
+        end
+    end
+    table.sort(out, function (a, b) if a.kind ~= b.kind then return a.kind < b.kind; end return a.name < b.name; end);
+    return out;
+end
+
+---Weapon skills you have now.
+function M.weaponSkills()
+    local p = mm():GetPlayer();
+    local out, seen = {}, {};
+    if not p then return out; end
+    for id = 1, 0x1FF do
+        if p:HasAbility(id) then
+            local a = res():GetAbilityById(id);
+            local name = a and M.text(a.Name) or '';
+            if a and a.Type == 3 and name ~= '' and not seen[name] then
+                seen[name] = true;
+                out[#out + 1] = { kind = 'ws', id = id, name = name, targets = a.Targets or 0x20, element = a.Element,
+                    desc = M.text(a.Description) };
+            end
+        end
+    end
+    table.sort(out, function (a, b) return a.name < b.name; end);
+    return out;
+end
+
+---Seconds until an action can be used again (0: ready).
+function M.recast(a)
+    local r = mm():GetRecast();
+    if not r or not a then return 0; end
+    if a.kind == 'ma' then
+        local t = r:GetSpellTimer(a.id) or 0;
+        return t > 0 and t / 60 or 0;
+    elseif (a.kind == 'ja' or a.kind == 'pet') and a.timer then
+        for slot = 0, 31 do
+            if r:GetAbilityTimerId(slot) == a.timer then
+                local t = r:GetAbilityTimer(slot) or 0;
+                if t > 0 then return t / 60; end
+            end
+        end
+    end
+    return 0;
+end
+
+---Looks up an action saved on a hotbar ({ kind, id, name }) with what it needs to be used and shown.
+function M.resolve(slot)
+    if not slot or not slot.kind then return nil; end
+    local out = { kind = slot.kind, id = slot.id, name = slot.name, text = slot.text };
+    if slot.kind == 'ma' then
+        local s = res():GetSpellById(slot.id);
+        if s then out.targets, out.element, out.mp, out.type = s.Targets, s.Element, s.ManaCost, s.Type; end
+    elseif slot.kind == 'ja' or slot.kind == 'pet' or slot.kind == 'ws' then
+        local a = res():GetAbilityById(slot.id);
+        if a then out.targets, out.element, out.timer, out.tp = a.Targets, a.Element, a.RecastTimerId, a.TPCost; end
+        if slot.kind == 'ws' then out.targets = 0x20; end
+    elseif slot.kind == 'item' then
+        local r = M.itemRes(slot.id);
+        if r then out.targets = r.Targets; end
+    end
+    return out;
+end
+
+---How many of an item you carry (in bags you can use items from).
+function M.itemCount(id)
+    local inv = mm():GetInventory();
+    local n = 0;
+    if not inv then return 0; end
+    for _, bag in ipairs({ 0, 3 }) do
+        local max = inv:GetContainerCountMax(bag) or 0;
+        for i = 1, max do
+            local it = inv:GetContainerItem(bag, i);
+            if it and it.Id == id then n = n + (it.Count or 0); end
+        end
+    end
+    return n;
+end
+
+return M;
