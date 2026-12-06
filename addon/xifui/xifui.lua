@@ -71,6 +71,9 @@ local defaults = T{
         pitch_max    = 75,
         wheel_zoom   = true,    -- the mouse wheel zooms the camera in and out
         collide      = true,    -- keep the game's camera collision, and the camera above the ground
+        pivot        = 'char',  -- the camera orbits the character ('char') or the game's own look-at ('game')
+        give         = true,    -- the camera falls back a little with a run, and eases at starts and stops
+        steer        = 'autorun', -- right-button runs: with auto-run straight where it looks, or 'keys' (the game's)
         zoom_min     = 1.5,
         zoom_max     = 30,
         version      = 1,       -- settings layout (camera.init brings older ones up to date)
@@ -347,6 +350,7 @@ local function help()
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
+    say('/xifui camfeel [pivot char|game] [give on|off] [steer autorun|keys] - how the camera follows and steers.');
     say('/xifui jump [height y | time s | land arc|game] - how Space jumps.');
     say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|stop] - research for a jump (logs to the debug log).');
 end
@@ -417,6 +421,16 @@ ashita.events.register('command', 'xifui_command', function (e)
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         camera.startTrace(tonumber(args[3] or '') or 5);
         say('Logging the camera every frame for ' .. (tonumber(args[3] or '') or 5) .. ' seconds.');
+    elseif args[2]:any('camfeel') then
+        local c = xui.settings.camera;
+        local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
+        if what == 'pivot' and (v == 'char' or v == 'game') then c.pivot = v;
+        elseif what == 'give' and (v == 'on' or v == 'off') then c.give = (v == 'on');
+        elseif what == 'steer' and (v == 'autorun' or v == 'keys') then c.steer = v;
+        elseif what ~= '' then say('Usage: /xifui camfeel [pivot char|game] [give on|off] [steer autorun|keys]'); return; end
+        if what ~= '' then save(); end
+        say(('Camera feel: pivot %s, give %s, steer %s.'):format(rawget(c, 'pivot') or 'char',
+            rawget(c, 'give') == false and 'off' or 'on', rawget(c, 'steer') or 'autorun'));
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         say(camera.faceTest());

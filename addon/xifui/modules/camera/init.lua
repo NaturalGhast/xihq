@@ -172,6 +172,7 @@ end
 ---true when that point is not the game's own.
 local function readView(addr)
     local cam, focal = readCamera(addr);
+    if S and S.pivot == 'game' then return cam, focal, false; end   -- /xifui camfeel pivot game: the game's own
     local x, y = playerXY();
     if x then
         local dx, dy = x - focal.x, y - focal.y;
@@ -492,7 +493,7 @@ local function apply(phase)
             end
         end
     end
-    local dist = ours and math.max(O.dist + F.lag, NEAR_MIN) or O.dist;   -- the give (see FOLLOW_LAG)
+    local dist = (ours and S.give ~= false) and math.max(O.dist + F.lag, NEAR_MIN) or O.dist;   -- the give (FOLLOW_LAG)
     if S.collide then
         if O.near then dist = math.min(dist, O.near); end
         dist = groundDist(focal, O.pitch, dist);
@@ -580,6 +581,10 @@ local function findActorYaw(actor, yaw)
     if #found == 1 then actorYaw.off = found[1]; end
     debug.log('actor yaw for %.3f at: %s', yaw, #found > 0 and table.concat(found, ',') or 'none');
 end
+
+---With /xifui camfeel steer keys, the movement keys go to the game, which bends their run by the camera's pitch
+---(M.runHeading): the character is faced along that bent run. With auto-run (the default) it runs straight.
+function M.steerPitch() return (S and S.steer == 'keys') and O.pitch or nil; end
 
 ---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
 ---right button steers, the keys run it that way too (with auto-run: see M.key_state).
@@ -942,7 +947,7 @@ function M.holdFacing()
                     L.lastHeading and ('%.3f'):format(L.lastHeading) or '-');
             end
         end
-        turnCharacter(O.yaw, 'begin');
+        turnCharacter(O.yaw, 'begin', M.steerPitch());
     end
 end
 
@@ -996,7 +1001,7 @@ function M.update()
             -- The right button steers: the character goes where the camera looks.
             if S.rmb and held(VK_RBUTTON) then
                 if L.free then endFree(); end
-                if S.turn_char then turnCharacter(O.yaw, 'present'); end
+                if S.turn_char then turnCharacter(O.yaw, 'present', M.steerPitch()); end
             end
         end
     elseif L.easing then
@@ -1041,7 +1046,7 @@ function M.key_state(e)
     if L.looking and S.both_run and held(VK_LBUTTON) and held(VK_RBUTTON) then
         p[DIK_W] = 0x80;
     end
-    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input'); end
+    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input', M.steerPitch()); end
 
     if L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
@@ -1068,7 +1073,7 @@ function M.key_state(e)
     if not L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
         local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
-        if M.steering() and S.turn_char and (fwd ~= 0 or side ~= 0)
+        if M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
             and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;

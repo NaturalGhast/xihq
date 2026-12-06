@@ -313,6 +313,28 @@ test('steering: the keys run with auto-run, exactly where the camera looks, and 
     af.running = 0;
 end);
 
+test('camfeel switches: the game look-at as pivot, no give, the keys left to the game', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    entity.GetLocalPositionX = function () return 0.6; end;
+    entity.GetLocalPositionY = function () return 0.2; end;
+    S.pivot, S.steer = 'game', 'keys';
+    fresh(2, 0.9);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    camera.beginScene(true);
+    local _, f = getCam();
+    near(f.x, 0, 'the game look-at kept'); near(f.y, 0);
+    local k = keys({ 0x11 });
+    eq(k[0x11], 0x80, 'W goes to the game');
+    eq(af.running, 0, 'no auto-run');
+    near(player.yaw, camera.runHeading(camera.O.yaw, camera.O.pitch), 'faced along the bent run');
+    buttons[2] = nil; mouse(0x205);
+    S.pivot, S.steer = nil, nil;
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 test('the right button turns the character with the camera', function ()
     fresh(2, 0.3);
     buttons[2] = true; mouse(0x204);
