@@ -24,13 +24,28 @@
 local debug = require('lib.debug');
 local okFfi, ffi = pcall(require, 'ffi');
 if okFfi then
-    pcall(ffi.cdef, [[
-        void* VirtualAlloc(void* addr, size_t size, uint32_t type, uint32_t protect);
-        int VirtualFree(void* addr, size_t size, uint32_t type);
-        void* GetModuleHandleA(const char* name);
-        void* AddVectoredExceptionHandler(uint32_t first, void* handler);
-        uint32_t RemoveVectoredExceptionHandler(void* handle);
-    ]]);
+    -- one at a time: another add-on may have declared some already
+    for _, d in ipairs({
+        'void* VirtualAlloc(void* addr, size_t size, uint32_t type, uint32_t protect);',
+        'int VirtualFree(void* addr, size_t size, uint32_t type);',
+        'void* GetModuleHandleA(const char* name);',
+        'void* GetProcAddress(void* module, const char* name);',
+        'void* AddVectoredExceptionHandler(uint32_t first, void* handler);',
+        'uint32_t RemoveVectoredExceptionHandler(void* handle);',
+        'uint32_t GetCurrentThreadId(void);',
+        'uint32_t GetCurrentProcessId(void);',
+        'void* OpenThread(uint32_t access, int inherit, uint32_t id);',
+        'uint32_t SuspendThread(void* thread);',
+        'uint32_t ResumeThread(void* thread);',
+        'int SetThreadContext(void* thread, void* context);',
+        'int CloseHandle(void* handle);',
+        'void* CreateThread(void* attrs, size_t stack, void* start, void* param, uint32_t flags, uint32_t* id);',
+        'uint32_t WaitForSingleObject(void* handle, uint32_t ms);',
+        'void* CreateToolhelp32Snapshot(uint32_t flags, uint32_t pid);',
+        'typedef struct { uint32_t dwSize, cntUsage, th32ThreadID, th32OwnerProcessID; int32_t tpBasePri, tpDeltaPri; uint32_t dwFlags; } THREADENTRY32;',
+        'int Thread32First(void* snap, THREADENTRY32* e);',
+        'int Thread32Next(void* snap, THREADENTRY32* e);',
+    }) do pcall(ffi.cdef, d); end
 end
 
 local M = {};
@@ -266,19 +281,28 @@ end
 
 -- ---------------------------------------------------------------- watch (debug registers)
 --[[
-A vectored exception handler of a few bytes, and a stub that runs "ud2". The stub's fault reaches the
-handler, which puts the four watch addresses and their switches (Dr0-3, Dr7) into the thread's context:
-the only way a thread can set its own debug registers. From then on each write to a watched address
-raises a single-step trap after the writing instruction; the handler notes where (Eip) and which (Dr6)
-in a ring of 1024 and carries on. Disarming runs the stub again with Dr7 = 0.
+The processor's four watch registers (Dr0-3, switched on in Dr7) are set on every thread of the game:
+SetThreadContext on each one, suspended. A thread can't do that to itself, so for the thread xifui runs
+on a few bytes of machine code run on a helper thread while this one waits (the documented way). From
+then on each write to a watched address raises a single-step trap after the writing instruction; a
+vectored exception handler of a few bytes notes where (Eip), which (Dr6) and on which thread, in a ring
+of 1024, and carries on. Disarming sets Dr7 = 0 the same way. Arming ends with a write of xifui's own to
+the first address: the log says at once whether the registers took.
 --]]
 local RING = 1024;
-local DATA, TRIGGER = 0x200, 0x100;   -- offsets in the block
+local ENTRY = 16;                            -- eip, dr6, thread id, spare
+local HELPER, DATA = 0x100, 0x200;           -- offsets in the block: helper code, data (Dr0-3, Dr7 +0x10, count +0x14)
+local RINGAT = DATA + 0x40;
+local PARAMS = RINGAT + RING * ENTRY + 0x40;  -- helper's: thread, context, Suspend, SetContext, Resume, results
+local CONTEXT = PARAMS + 0x40;               -- a CONTEXT (0x2CC bytes)
+local BLOCK = 0x5000;
 local function le(v) v = bit.tobit(v); return string.char(bit.band(v, 0xFF), bit.band(bit.rshift(v, 8), 0xFF),
     bit.band(bit.rshift(v, 16), 0xFF), bit.band(bit.rshift(v, 24), 0xFF)); end
 local function hex(s) return (s:gsub('%x%x', function (c) return string.char(tonumber(c, 16)); end)); end
+M.layout = { HELPER = HELPER, DATA = DATA, RINGAT = RINGAT, PARAMS = PARAMS, CONTEXT = CONTEXT, BLOCK = BLOCK };
 
----The handler's bytes for a block at p (data at p+DATA: Dr0-3, Dr7, count, ring at +0x40).
+---The handler's bytes for a block at p. Single-step traps only: from a watch register (Dr6 bits 0-3), or
+---any while armed. Noted when armed; carried on from either way (an unhandled one would end the game).
 function M.handlerCode(p)
     local D = p + DATA;
     local c, n, labels, fix = {}, 0, {}, {};
@@ -289,41 +313,33 @@ function M.handlerCode(p)
     emit(hex('8B08'));                          -- mov ecx, [eax]         ; record
     emit(hex('8B5004'));                        -- mov edx, [eax+4]       ; context
     emit(hex('8B01'));                          -- mov eax, [ecx]         ; code
-    emit(hex('3D1D0000C0'));                    -- cmp eax, C000001D      ; illegal instruction (ud2)
-    jcc('74', 'ill');                           -- je ILL
     emit(hex('3D04000080'));                    -- cmp eax, 80000004      ; single step
-    jcc('74', 'ss');                            -- je SS
+    jcc('75', 'pass');                          -- jne PASS
+    emit(hex('833D') .. le(D + 0x10) .. hex('00'));   -- cmp dword [armed Dr7], 0
+    label('armedTest');
+    jcc('75', 'ours');                          -- jne OURS               ; armed: note it
+    emit(hex('F642140F'));                      -- test byte [edx+14], 0F ; Dr6: a watch register?
+    jcc('75', 'done');                          -- jnz DONE               ; a late one: carry on
     label('pass');
     emit(hex('31C0'));                          -- xor eax, eax           ; continue search
     emit(hex('C20400'));                        -- ret 4
-    label('ill');
-    emit(hex('81790C') .. le(p + TRIGGER));     -- cmp [ecx+0C], trigger  ; ExceptionAddress
-    jcc('75', 'pass');                          -- jne PASS
-    for i, ctx in ipairs({ 0x04, 0x08, 0x0C, 0x10, 0x18 }) do
-        emit(hex('A1') .. le(D + (i - 1) * 4)); -- mov eax, [D+..]
-        emit(hex('8942') .. string.char(ctx));  -- mov [edx+ctx], eax     ; Dr0-3, Dr7
-    end
-    emit(hex('C7421400000000'));                -- mov dword [edx+14], 0  ; Dr6
-    emit(hex('810A10000100'));                  -- or dword [edx], 10010  ; CONTEXT_DEBUG_REGISTERS
-    emit(hex('8382B800000002'));                -- add dword [edx+B8], 2  ; Eip past ud2
-    emit(hex('B8FFFFFFFF'));                    -- mov eax, -1            ; continue execution
-    emit(hex('C20400'));                        -- ret 4
-    label('ss');
-    emit(hex('833D') .. le(D + 0x10) .. hex('00'));   -- cmp dword [Dr7 wanted], 0 ; armed?
-    jcc('74', 'pass');                          -- je PASS
-    emit(hex('8B4A14'));                        -- mov ecx, [edx+14]      ; Dr6
+    label('ours');
     emit(hex('56'));                            -- push esi
     emit(hex('8B35') .. le(D + 0x14));          -- mov esi, [count]
     emit(hex('81E6') .. le(RING - 1));          -- and esi, RING-1
-    emit(hex('C1E603'));                        -- shl esi, 3
-    emit(hex('81C6') .. le(D + 0x40));          -- add esi, ring
+    emit(hex('C1E604'));                        -- shl esi, 4             ; 16 bytes an entry
+    emit(hex('81C6') .. le(p + RINGAT));        -- add esi, ring
     emit(hex('8B82B8000000'));                  -- mov eax, [edx+B8]      ; Eip
     emit(hex('8906'));                          -- mov [esi], eax
-    emit(hex('894E04'));                        -- mov [esi+4], ecx
+    emit(hex('8B4214'));                        -- mov eax, [edx+14]      ; Dr6
+    emit(hex('894604'));                        -- mov [esi+4], eax
+    emit(hex('64A124000000'));                  -- mov eax, fs:[24]       ; thread id
+    emit(hex('894608'));                        -- mov [esi+8], eax
     emit(hex('5E'));                            -- pop esi
     emit(hex('FF05') .. le(D + 0x14));          -- inc dword [count]
-    emit(hex('C7421400000000'));                -- mov dword [edx+14], 0
-    emit(hex('B8FFFFFFFF'));                    -- mov eax, -1
+    label('done');
+    emit(hex('C7421400000000'));                -- mov dword [edx+14], 0  ; Dr6
+    emit(hex('B8FFFFFFFF'));                    -- mov eax, -1            ; continue execution
     emit(hex('C20400'));                        -- ret 4
     local code = table.concat(c);
     for _, f in ipairs(fix) do
@@ -331,57 +347,135 @@ function M.handlerCode(p)
         assert(d >= -128 and d <= 127, 'short jump out of range');
         code = code:sub(1, f.at) .. string.char(bit.band(d, 0xFF)) .. code:sub(f.at + 2);
     end
-    assert(#code < TRIGGER, 'handler too long');
+    assert(#code <= HELPER, 'handler too long');
     return code, labels;
 end
 
-local W;   -- { block, handle, trigger, untilT, base, labels, last, hits, order, phaseOf }
+---The helper thread's bytes: its parameter points at { thread, context, SuspendThread, SetThreadContext,
+---ResumeThread, set result (+0x14), suspend result (+0x18) }.
+function M.helperCode()
+    return hex(table.concat({
+        '56',            -- push esi
+        '8B742408',      -- mov esi, [esp+8]
+        'FF36',          -- push dword [esi]       ; thread
+        'FF5608',        -- call [esi+8]           ; SuspendThread
+        '894618',        -- mov [esi+18], eax
+        'FF7604',        -- push dword [esi+4]     ; context
+        'FF36',          -- push dword [esi]
+        'FF560C',        -- call [esi+C]           ; SetThreadContext
+        '894614',        -- mov [esi+14], eax
+        'FF36',          -- push dword [esi]
+        'FF5610',        -- call [esi+10]          ; ResumeThread
+        '5E',            -- pop esi
+        '31C0',          -- xor eax, eax
+        'C20400',        -- ret 4
+    }));
+end
 
 local function poke32(a, v) ffi.cast('uint32_t*', a)[0] = bit.tobit(v); end
 local function peek32(a) return tonumber(ffi.cast('uint32_t*', a)[0]) % 0x100000000; end
 
-function M.watching() return W ~= nil; end
-
----Watches up to four addresses: list of { addr, label }.
-function M.watchStart(list, seconds)
-    if W then return 'already watching'; end
-    if not okFfi then return 'no ffi'; end
-    local block = ffi.C.VirtualAlloc(nil, 0x3000, 0x3000, 0x40);
-    if block == nil then return 'VirtualAlloc failed'; end
-    local p = tonumber(ffi.cast('uint32_t', block));
+-- The block, once made, stays for good with its handler in place (a reload makes another): a thread the
+-- disarming missed would otherwise trap into nothing and end the game.
+local B;   -- { p, handle }
+local function block()
+    if B then return B; end
+    local mem = ffi.C.VirtualAlloc(nil, BLOCK, 0x3000, 0x40);
+    if mem == nil then return nil, 'VirtualAlloc failed'; end
+    local p = tonumber(ffi.cast('uint32_t', mem));
     local code = M.handlerCode(p);
     ffi.copy(ffi.cast('void*', p), code, #code);
-    ffi.copy(ffi.cast('void*', p + TRIGGER), hex('0F0BC3'), 3);   -- ud2 / ret
-    local dr7 = 0;
-    for i, w in ipairs(list) do
-        poke32(p + DATA + (i - 1) * 4, w.addr);
-        -- enable locally, break on write, 4 bytes
-        dr7 = bit.bor(dr7, bit.lshift(1, (i - 1) * 2), bit.lshift(0xD, 16 + (i - 1) * 4));
+    local helper = M.helperCode();
+    ffi.copy(ffi.cast('void*', p + HELPER), helper, #helper);
+    local k32 = ffi.C.GetModuleHandleA('kernel32.dll');
+    for i, name in ipairs({ 'SuspendThread', 'SetThreadContext', 'ResumeThread' }) do
+        local f = ffi.C.GetProcAddress(k32, name);
+        if f == nil then return nil, name .. ' not found'; end
+        poke32(p + PARAMS + 4 + 4 * i, tonumber(ffi.cast('uint32_t', f)));
     end
-    poke32(p + DATA + 0x10, dr7);
     local handle = ffi.C.AddVectoredExceptionHandler(1, ffi.cast('void*', p));
-    if handle == nil then ffi.C.VirtualFree(block, 0, 0x8000); return 'AddVectoredExceptionHandler failed'; end
-    W = { block = block, p = p, handle = handle, trigger = ffi.cast('void(*)(void)', p + TRIGGER),
-        untilT = M.now() + (seconds or 5), base = M.moduleBase(), labels = list, last = 0, hits = {}, order = {},
-        phase = 'logic', total = 0 };
-    W.trigger();   -- arms the debug registers of this thread
-    debug.log('jumptest watch: armed for %ds, module base 0x%X, dr7 0x%X', seconds or 5, W.base, dr7);
-    for i, w in ipairs(list) do debug.log('jumptest watch: DR%d = 0x%X %s', i - 1, w.addr, w.label); end
-    return nil;
+    if handle == nil then return nil, 'AddVectoredExceptionHandler failed'; end
+    B = { p = p, handle = handle };
+    return B;
 end
 
+---Puts addrs (up to four) and dr7 into the context in the block.
+local function fillContext(p, addrs, dr7)
+    ffi.fill(ffi.cast('void*', p + CONTEXT), 0x2CC);
+    poke32(p + CONTEXT, 0x10010);   -- CONTEXT_DEBUG_REGISTERS: only these are set
+    for i = 0, 3 do poke32(p + CONTEXT + 4 + 4 * i, addrs[i + 1] or 0); end
+    poke32(p + CONTEXT + 0x18, dr7);
+end
+
+---Sets the context in the block on every thread of the game; how many took, and the failures.
+local function setAll(p)
+    local me, pid = ffi.C.GetCurrentThreadId(), ffi.C.GetCurrentProcessId();
+    local ok, failed = 0, {};
+    local ctx = ffi.cast('void*', p + CONTEXT);
+    -- this thread: through the helper
+    local h = ffi.C.OpenThread(0x1A, 0, me);
+    if h == nil then failed[#failed + 1] = 'own thread: OpenThread';
+    else
+        poke32(p + PARAMS, tonumber(ffi.cast('uint32_t', h)));
+        poke32(p + PARAMS + 4, p + CONTEXT);
+        poke32(p + PARAMS + 0x14, 0); poke32(p + PARAMS + 0x18, 0xFFFFFFFF);
+        local t = ffi.C.CreateThread(nil, 0, ffi.cast('void*', p + HELPER), ffi.cast('void*', p + PARAMS), 0, nil);
+        if t == nil then failed[#failed + 1] = 'own thread: CreateThread';
+        else
+            local w = ffi.C.WaitForSingleObject(t, 3000);
+            ffi.C.CloseHandle(t);
+            if w ~= 0 then failed[#failed + 1] = 'own thread: helper did not finish';
+            elseif peek32(p + PARAMS + 0x14) == 0 then
+                failed[#failed + 1] = ('own thread: SetThreadContext failed (suspend %d)'):format(peek32(p + PARAMS + 0x18));
+            else ok = ok + 1; end
+        end
+        ffi.C.CloseHandle(h);
+    end
+    -- the others: directly
+    local snap = ffi.C.CreateToolhelp32Snapshot(4, 0);   -- TH32CS_SNAPTHREAD
+    if snap == nil or tonumber(ffi.cast('intptr_t', snap)) == -1 then
+        failed[#failed + 1] = 'no thread list';
+        return ok, failed;
+    end
+    local te = ffi.new('THREADENTRY32');
+    te.dwSize = ffi.sizeof(te);
+    local more = ffi.C.Thread32First(snap, te) ~= 0;
+    while more do
+        if te.th32OwnerProcessID == pid and te.th32ThreadID ~= me then
+            local th = ffi.C.OpenThread(0x1A, 0, te.th32ThreadID);
+            if th ~= nil then
+                if ffi.C.SuspendThread(th) ~= 0xFFFFFFFF then
+                    if ffi.C.SetThreadContext(th, ctx) ~= 0 then ok = ok + 1;
+                    else failed[#failed + 1] = ('thread %d: SetThreadContext'):format(te.th32ThreadID); end
+                    ffi.C.ResumeThread(th);
+                else failed[#failed + 1] = ('thread %d: SuspendThread'):format(te.th32ThreadID); end
+                ffi.C.CloseHandle(th);
+            else failed[#failed + 1] = ('thread %d: OpenThread'):format(te.th32ThreadID); end
+        end
+        more = ffi.C.Thread32Next(snap, te) ~= 0;
+    end
+    ffi.C.CloseHandle(snap);
+    return ok, failed;
+end
+
+local W;   -- { p, untilT, base, labels, last, hits, order, phase, total, me }
+
+function M.watching() return W ~= nil; end
+
 local function drain()
-    local count = peek32(W.p + DATA + 0x14);
+    local p = W.p;
+    local count = peek32(p + DATA + 0x14);
     local from = math.max(W.last, count - RING);
     if from > W.last then debug.log('jumptest watch: %d hits lost (ring full)', from - W.last); end
     for n = from, count - 1 do
-        local e = W.p + DATA + 0x40 + (n % RING) * 8;
-        local eip, dr6 = peek32(e), peek32(e + 4);
+        local e = p + RINGAT + (n % RING) * ENTRY;
+        local eip, dr6, tid = peek32(e), peek32(e + 4), peek32(e + 8);
         local which = {};
         for i = 0, 3 do if bit.band(dr6, bit.lshift(1, i)) ~= 0 then which[#which + 1] = 'DR' .. i; end end
         local rva = eip - W.base;
         local key = (rva >= 0 and rva < 0x1000000) and ('FFXiMain+%06X'):format(rva) or ('%08X'):format(eip);
-        key = key .. ' ' .. (#which > 0 and table.concat(which, ',') or ('dr6=%X'):format(dr6)) .. ' ' .. W.phase;
+        key = key .. ' ' .. (#which > 0 and table.concat(which, ',') or ('dr6=%X'):format(dr6)) .. ' ' .. W.phase
+            .. (tid == W.me and '' or (' thread %d'):format(tid));
         if not W.hits[key] then W.hits[key] = 0; W.order[#W.order + 1] = key; end
         W.hits[key] = W.hits[key] + 1;
     end
@@ -389,15 +483,50 @@ local function drain()
     W.last = count;
 end
 
+---Watches up to four addresses: list of { addr, label }.
+function M.watchStart(list, seconds)
+    if W then return 'already watching'; end
+    if not okFfi then return 'no ffi'; end
+    local b, why = block();
+    if not b then return why; end
+    local p = b.p;
+    local dr7, addrs = 0, {};
+    for i, w in ipairs(list) do
+        addrs[i] = w.addr;
+        -- enable locally, break on write, 4 bytes
+        dr7 = bit.bor(dr7, bit.lshift(1, (i - 1) * 2), bit.lshift(0xD, 16 + (i - 1) * 4));
+    end
+    W = { p = p, untilT = M.now() + (seconds or 5), base = M.moduleBase(), labels = list,
+        last = peek32(p + DATA + 0x14), hits = {}, order = {}, phase = 'arming', total = 0,
+        me = ffi.C.GetCurrentThreadId() };
+    poke32(p + DATA + 0x10, dr7);   -- armed: the handler notes hits
+    fillContext(p, addrs, dr7);
+    local ok, failed = setAll(p);
+    debug.log('jumptest watch: armed on %d threads for %ds, module base 0x%X, dr7 0x%X, xifui on thread %d',
+        ok, seconds or 5, W.base, dr7, W.me);
+    for _, f in ipairs(failed) do debug.log('jumptest watch: %s', f); end
+    for i, w in ipairs(list) do debug.log('jumptest watch: DR%d = 0x%X %s', i - 1, w.addr, w.label); end
+    -- the self-test: xifui writes the first address with what's there
+    local a = ffi.cast('float*', list[1].addr);
+    a[0] = a[0];
+    local before = W.last;
+    drain();
+    debug.log('jumptest watch: self-test %s', W.last > before and 'caught (the registers work)'
+        or 'NOT caught: the registers did not take on this thread');
+    W.hits, W.order, W.total = {}, {}, 0;
+    W.phase = 'logic';
+    return nil;
+end
+
 function M.watchStop(why)
     if not W then return; end
-    poke32(W.p + DATA + 0x10, 0);
-    for i = 0, 3 do poke32(W.p + DATA + i * 4, 0); end
-    W.trigger();   -- Dr7 = 0: nothing watched any more
+    local p = W.p;
+    poke32(p + DATA + 0x10, 0);
+    fillContext(p, {}, 0);
+    local ok, failed = setAll(p);
     drain();
-    ffi.C.RemoveVectoredExceptionHandler(W.handle);
-    -- The block is left allocated (a few KB): a trap already on its way could still come through it.
-    debug.log('jumptest watch: stopped (%s), %d writes', why or 'done', W.total);
+    debug.log('jumptest watch: stopped (%s), %d writes; cleared on %d threads', why or 'done', W.total, ok);
+    for _, f in ipairs(failed) do debug.log('jumptest watch: %s', f); end
     for _, k in ipairs(W.order) do debug.log('jumptest watch: %6d  %s', W.hits[k], k); end
     W = nil;
 end

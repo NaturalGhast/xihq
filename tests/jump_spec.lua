@@ -97,12 +97,21 @@ end);
 
 test('watch handler jumps resolve inside the code', function ()
     local code, labels = P.handlerCode(0x10000000);
-    eq(#code < 0x100, true, 'fits before the trigger');
+    eq(#code <= P.layout.HELPER, true, 'fits before the helper');
     eq(code:byte(labels.pass + 1), 0x31, 'pass: xor eax, eax');
-    eq(code:byte(labels.ill + 1), 0x81, 'ill: cmp');
-    eq(code:byte(labels.ss + 1), 0x83, 'ss: cmp');
-    -- the je to ILL sits right after the first compare
-    local d = code:byte(0x11 + 1); eq(0x12 + d, labels.ill, 'je ill');
+    eq(code:byte(labels.ours + 1), 0x56, 'ours: push esi');
+    eq(code:byte(labels.done + 1), 0xC7, 'done: clear Dr6');
+    -- the jne to OURS sits right after the armed test
+    local d = code:byte(labels.armedTest + 2); eq(labels.armedTest + 2 + d, labels.ours, 'jne ours');
+end);
+
+test('watch helper and block layout', function ()
+    local h = P.helperCode();
+    eq(h:byte(1), 0x56, 'push esi'); eq(h:sub(-3), '\194\4\0', 'ret 4');
+    local L = P.layout;
+    eq(L.RINGAT + 1024 * 16 <= L.PARAMS, true, 'ring before params');
+    eq(L.PARAMS + 0x1C <= L.CONTEXT, true, 'params before context');
+    eq(L.CONTEXT + 0x2CC <= L.BLOCK, true, 'context inside the block');
 end);
 
 test('goto moves every x, height, y copy and nothing else', function ()
