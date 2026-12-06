@@ -901,10 +901,18 @@ test('talk: the game draws no arrow, text box or choice menu while xifui shows t
     talk.hider = { slots = 4, menus = function () return open; end,
         hide = function (m) got.menus = m; end, arrow = function (off) got.arrow = off; end,
         mute = function (q, listed) got.quiet, got.listed = q, listed; end };
-    open = { { entry = 0x100, name = 'inline' }, { entry = 0xABC, name = 'query' }, { entry = 0xDEF, name = 'rem4li2' } };
+    open = { { entry = 0x100, name = 'inline' }, { entry = 0xABC, name = 'query' }, { entry = 0xDEF, name = 'rem4li2' },
+        { entry = 0x200, name = 'logwindo' } };
     talk.choice.leftToGame = nil;
+    local hidesLog = talk.chatHidesLog;
+    talk.chatHidesLog = function () return false; end
     talk.hideNative(true);
     eq(table.concat(got.menus, ','), tostring(0xABC) .. ',' .. tostring(0xDEF), 'choice and wait box hidden, chat line not');
+    eq(got.listed[0x200], true, 'the log listed');
+    talk.chatHidesLog = function () return true; end
+    talk.hideNative(true);
+    eq(got.menus[3], 0x200, 'the game log hidden too while xifui chat has its place');
+    talk.chatHidesLog = hidesLog;
     eq(got.quiet[1], 0xABC, 'the choice is kept quiet');
     eq(got.listed[0x100], true, 'every open menu listed');
     eq(got.arrow, true, 'arrow hidden');

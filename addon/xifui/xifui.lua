@@ -126,6 +126,11 @@ end
 ashita.events.register('load', 'xifui_load', function ()
     chatmod.init(xui.settings.chat, save);
     chatmod.loadFont();
+    -- the game's log is drawn at all only while xifui's chat isn't taking its place
+    require('modules.ui.windows.talk').chatHidesLog = function ()
+        local c = xui.settings.chat;
+        return c.enabled ~= false and c.hide_native ~= false;
+    end
     if camera.init(xui.settings.camera) then save(); end
     keys.init(xui.settings.keys, save);
     -- Keyboard turning goes through the camera; the right button makes Turn strafe instead. With mouselook
