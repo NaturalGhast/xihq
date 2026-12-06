@@ -497,10 +497,7 @@ local function apply(phase)
         if O.near then dist = math.min(dist, O.near); end
         dist = groundDist(focal, O.pitch, dist);
     end
-    -- While the right button steers, the camera the game reads to run the character (it does between present and
-    -- begin) is turned so its bent run (M.runHeading) goes exactly where the held camera looks; begin and end put
-    -- the held one back before anything is drawn.
-    local yaw = (phase == 'present' and M.steering()) and M.steerYaw(O.yaw, O.pitch) or O.yaw;
+    local yaw = O.yaw;
     local pos = orbit.position(focal, yaw, O.pitch, dist);
     writePosition(addr, pos);
     if ours then writeFocal(addr, focal); end
@@ -535,16 +532,11 @@ function M.yawBehind(heading) return wrapAngle(-heading - math.pi); end
 ---along the Y axis it runs only cos(pitch) as far as it should (measured with /xifui camtrace: at pitch 0.43
 ---a run 45 degrees off an axis went 2.6 degrees off the camera's way, at 0.78 ten, and looking steeply down,
 ---as at 1.13, over twenty). Facing the model that bent way left the run cutting across the view and the model
----turning unevenly with the camera; facing the camera's way left it crabbing along.
+---turning unevenly with the camera; facing the camera's way left it crabbing along. So while the right button
+---steers, the keys run with auto-run instead (see M.key_state), which goes exactly the way it is given.
 function M.runHeading(yaw, pitch)
     local h = M.headingFor(yaw);
     return math.atan2(math.max(math.cos(pitch or 0), 0.05) * math.sin(h), math.cos(h));
-end
-
----The camera yaw whose bent run (M.runHeading at this pitch) goes exactly where a camera at this yaw looks.
-function M.steerYaw(yaw, pitch)
-    local h = M.headingFor(yaw);
-    return M.yawBehind(math.atan2(math.sin(h) / math.max(math.cos(pitch or 0), 0.05), math.cos(h)));
 end
 
 local function playerIndex()
@@ -590,7 +582,7 @@ local function findActorYaw(actor, yaw)
 end
 
 ---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
----right button steers, the game runs it that way too (see M.steerYaw in apply).
+---right button steers, the keys run it that way too (with auto-run: see M.key_state).
 local function turnCharacter(yaw, when, pitch)
     local idx = playerIndex();
     if not idx then return; end
@@ -645,6 +637,7 @@ local EASE_TIME = 0.12;   -- seconds for the camera to come about two thirds of 
 local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
 
 local function stopAutoRun()
+    L.steerRun = nil;
     if not L.autoRun then return; end
     L.autoRun = false;
     local af = autoFollow();
@@ -660,13 +653,14 @@ M.endFree = endFree;
 
 local function autoRun(angle)
     local af = autoFollow();
-    if not L.autoRun and af:GetIsAutoRunning() ~= 0 then return; end   -- the player's own auto-run: leave it
+    if not L.autoRun and af:GetIsAutoRunning() ~= 0 then return false; end   -- the player's own auto-run: leave it
     af:SetFollowDeltaX(math.cos(angle));
     af:SetFollowDeltaY(math.sin(angle));
     af:SetFollowDeltaZ(0);
     af:SetFollowDeltaW(1);
     af:SetIsAutoRunning(1);
     L.autoRun = true;
+    return true;
 end
 
 -- ---------------------------------------------------------------- look on / off
@@ -1047,6 +1041,21 @@ function M.key_state(e)
             -- Forward is away from the camera the character was run from; right is a quarter turn clockwise.
             local ahead = L.free.runYaw + math.pi;
             autoRun(ahead + math.atan2(-side, fwd));
+        end
+    end
+    -- Steering with the right button: the keys run with auto-run too, exactly the way the camera looks (right is a
+    -- quarter turn clockwise). Left to the game they run its own camera-relative way, which it bends by the
+    -- camera's pitch (M.runHeading: over twenty degrees looking steeply down), and the camera it reads then is not
+    -- the one xifui holds (it lifts and moves it after begin), so no camera written beforehand straightens it.
+    if not L.free then
+        local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
+        local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
+        if M.steering() and S.turn_char and (fwd ~= 0 or side ~= 0)
+            and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
+            p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
+            L.steerRun = true;
+        elseif L.steerRun then
+            stopAutoRun();
         end
     end
 end

@@ -117,7 +117,7 @@ local io = { WantCaptureMouse = false };
 package.loaded['imgui'] = { GetIO = function () return io; end };
 
 local camera = require('modules.camera.init');
--- The camera as drawn: while the right button steers, the one the game reads at present is turned (M.steerYaw).
+-- The camera as drawn (after begin, as the game draws it).
 local function drawn() camera.beginScene(true); return gameAngles(); end
 local cursor = { x = 1000, y = 600 };
 local moveWorks = { true, true, true };   -- which ways of moving the cursor work
@@ -280,25 +280,37 @@ test('the camera gives a little with a run, in distance only, and turns right ab
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
-test('steering: the game reads a camera turned so its bent run goes where the held one looks', function ()
-    for _, yaw in ipairs({ 0.3, 1.2, 2.5, -0.7, -2.9 }) do
-        for _, pitch in ipairs({ 0, 0.5, 1.13 }) do
-            near(orbit.angleDiff(camera.runHeading(camera.steerYaw(yaw, pitch), pitch), camera.headingFor(yaw)), 0,
-                'the bend undone', 1e-6);
-        end
-    end
+test('steering: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()
     fresh(2, 1.1);
+    af.running = 0;
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 30;
-    camera.update();                                          -- present: the game runs the character next
-    local held = camera.O.yaw;
-    local gy, gp = gameAngles();
-    near(orbit.angleDiff(gy, camera.steerYaw(held, camera.O.pitch)), 0, 'the game reads the turned camera', 1e-5);
-    near(orbit.angleDiff(camera.runHeading(gy, gp), camera.headingFor(held)), 0, 'which runs it where we look', 1e-4);
-    near(player.yaw, camera.headingFor(held), 'the character faces where we look');
-    camera.beginScene(true);                                  -- drawn: the held camera
-    near(orbit.angleDiff((drawn()), held), 0, 'drawn from the held camera', 1e-5);
+    camera.update();
+    local ahead = camera.O.yaw + math.pi;
+    local k = keys({ 0x11 });
+    eq(k[0x11], 0, 'W kept from the game (it would run its bent way)');
+    eq(af.running, 1, 'auto-run instead');
+    near(af.dx, math.cos(ahead), 'straight where the camera looks'); near(af.dy, math.sin(ahead));
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'facing that way');
+    k = keys({ 0x11, 0x20 });                                -- W and D: forward and to the right
+    near(af.dx, math.cos(ahead - math.pi / 4), 'a diagonal'); near(af.dy, math.sin(ahead - math.pi / 4));
+    eq(k[0x20], 0, 'D kept from the game too');
+    keys({});
+    eq(af.running, 0, 'keys let go: stops');
+    keys({ 0x11 });
+    eq(af.running, 1);
     buttons[2] = nil; mouse(0x205);
+    k = keys({ 0x11 });
+    eq(af.running, 0, 'button let go: auto-run stops');
+    eq(k[0x11], 0x80, 'and W runs the way the game runs it again');
+    -- the player's own auto-run is left alone, keys and all
+    af.running = 1;
+    buttons[2] = true; mouse(0x204); camera.update();
+    k = keys({ 0x11 });
+    eq(k[0x11], 0x80, 'W left to the game');
+    eq(af.running, 1, 'their auto-run kept');
+    buttons[2] = nil; mouse(0x205);
+    af.running = 0;
 end);
 
 test('the right button turns the character with the camera', function ()
@@ -695,8 +707,10 @@ test('the right button during free look steers where the camera looks', function
     eq(mouse(0x204).blocked, true);
     camera.update();
     eq(camera.L.free, nil, 'free look over');
-    eq(af.running, 0, 'auto-run handed back to the keys');
-    eq(keys({ 0x11 })[0x11], 0x80, 'W reaches the game again');
+    eq(af.running, 0, 'the auto-run of free look is over');
+    eq(keys({ 0x11 })[0x11], 0, 'W runs with auto-run, as the right button steers');
+    eq(af.running, 1);
+    near(af.dx, math.cos(camera.O.yaw + math.pi), 'where the camera looks');
     near(player.yaw, camera.headingFor(camera.O.yaw), 'character turned to the camera');
 end);
 
@@ -716,7 +730,9 @@ test('both buttons run forward', function ()
     buttons[2] = true; mouse(0x204);
     buttons[1] = true;
     eq(mouse(0x201).blocked, true, 'left press while turning is ours');
-    eq(keys({})[0x11], 0x80, 'W held');
+    keys({});
+    eq(af.running, 1, 'running (auto-run, where the camera looks)');
+    near(af.dx, math.cos(camera.O.yaw + math.pi), 'forward');
     buttons[2] = nil; mouse(0x205);
     eq(camera.L.looking, 'rmb', 'still turning on the left button');
     buttons[1] = nil;
