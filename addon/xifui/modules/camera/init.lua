@@ -45,6 +45,22 @@ uint32_t GetLastError(void);
 int PostMessageA(void* hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam);
 ]]);
 
+-- A fine clock: GetTickCount moves in 15.6 ms steps, so at more than 64 frames a second every other frame
+-- saw no time pass and the next twice as much (keyboard turning and easing stuttered).
+pcall(ffi.cdef, [[
+int QueryPerformanceCounter(int64_t* count);
+int QueryPerformanceFrequency(int64_t* freq);
+]]);
+local qpc = (function ()
+    local ok, f = pcall(function ()
+        local freq = ffi.new('int64_t[1]');
+        if ffi.C.QueryPerformanceFrequency(freq) == 0 or freq[0] <= 0 then return nil; end
+        local hz, c = tonumber(freq[0]), ffi.new('int64_t[1]');
+        return function () ffi.C.QueryPerformanceCounter(c); return tonumber(c[0]) / hz; end;
+    end);
+    return ok and f or nil;
+end)();
+
 local M = {};
 local S;
 
@@ -167,7 +183,7 @@ M.sys = {
         ffi.C.PostMessageA(hwnd, 0x202, 0, lp);
     end,
     held = function (vk) return bit.band(ffi.C.GetAsyncKeyState(vk), 0x8000) ~= 0; end,
-    now = function () return ffi.C.GetTickCount() / 1000; end,
+    now = qpc or function () return ffi.C.GetTickCount() / 1000; end,
 };
 local function cursorPos() return M.sys.cursorPos(); end
 local function held(vk) return M.sys.held(vk); end
@@ -352,6 +368,15 @@ local function apply(phase)
             local turned = orbit.angleDiff(yaw, O.wroteYaw);
             if math.abs(turned) > 0.001 then O.yaw = O.yaw + turned; end
         end
+    end
+    -- camtrace while steering: which way the game's camera looks after its own code ran (its heading),
+    -- against ours, and how far it moved the camera sideways across the ground (+ left of the view).
+    if phase == 'end' and M.trace and M.sys.now() < M.trace and M.steering() and O.wrote then
+        local gy, gp = orbit.angles(cam, focal);
+        local fx, fy = math.cos(O.yaw), math.sin(O.yaw);
+        local side = (cam.x - O.wrote.x) * -fy + (cam.y - O.wrote.y) * fx;
+        debug.log('steer end: game camera yaw %.3f pitch %.3f (ours %.3f %.3f) heading %.3f (ours %.3f) side %+.3f up %+.3f',
+            gy, gp, O.yaw, O.pitch, M.headingFor(gy), M.headingFor(O.yaw), side, cam.z - O.wrote.z);
     end
     -- How far the game's camera code moved it since present (its collision push), for /xifui debug.
     if debug.on and O.wrote then
