@@ -296,16 +296,16 @@ test("standing still with the game's fall test, a jump comes back down onto the 
     noGameFloor();
 end);
 
-test('a jump plays the /jump emote, standing or running, with its own lower arc; lead holds it back', function ()
+test('the /jump emote, when on, plays with the same arc; lead holds it back; off by default', function ()
     local sent = {};
     local cmd = J.command;
     J.command = function (c) sent[#sent + 1] = c; end
-    J.configure({ emote = true, emote_height = 1.0, lead = 0 });
+    J.configure({ emote_anim = true, lead = 0 });
     reset(); clock = 130;
     J.press();
     eq(sent[1], '/jump motion', 'emote asked for');
     clock = 130 + J.RISE; J.frame();
-    near(entPos.h, H - 1.0, 'top at the emote height');
+    near(entPos.h, H - J.HEIGHT, 'top at HEIGHT, as without it');
     clock = 130 + 2 * J.RISE + 0.01; J.frame();
     eq(J.jumping(), false, 'landed');
     -- running
@@ -321,17 +321,27 @@ test('a jump plays the /jump emote, standing or running, with its own lower arc;
     clock = 134.1; J.frame();
     near(entPos.h, H, 'still on the ground during the wind-up');
     clock = 134.2 + J.RISE; J.frame();
-    near(entPos.h, H - 1.0, 'top RISE after the wind-up');
+    near(entPos.h, H - J.HEIGHT, 'top RISE after the wind-up');
     clock = 134.2 + 2 * J.RISE + 0.01; J.frame();
-    -- off: no emote, the full height
-    J.configure({ lead = 0, emote = false });
+    J.configure({ lead = 0, emote_anim = false });
     reset(); clock = 137;
     J.press();
     eq(#sent, 3, 'no emote when off');
-    clock = 137 + J.RISE; J.frame();
-    near(entPos.h, H - J.HEIGHT, 'top at HEIGHT');
     clock = 137 + 2 * J.RISE + 0.01; J.frame();
     J.command = cmd;
+end);
+
+test('a jump ended in the air by a push from the game is settled onto the floor below', function ()
+    reset(); clock = 140;
+    gameFloor(function () return H; end);
+    J.press();
+    clock = 140 + J.RISE * 0.5; J.frame();      -- going up
+    clock = 140 + J.RISE * 1.3; J.frame();      -- coming down, about a yalm up
+    entPos.h = entPos.h - 0.3;                  -- the game pushes it up, in the air
+    clock = clock + 0.01; J.frame();
+    eq(J.jumping(), false, 'ended');
+    near(entPos.h, H, "settled on the floor, not left floating");
+    noGameFloor();
 end);
 
 test('settings change the jump; T-style tables read raw', function ()

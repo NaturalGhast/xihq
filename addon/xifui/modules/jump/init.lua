@@ -28,11 +28,13 @@
 *     on the way up is ground rising underneath (running uphill, a step, a wall's foot): the jump rides
 *     it, up to RIDE in all. On the way down it means a floor above the arc (a box top): it lands there.
 *
-*   - A jump also has the game play its own /jump emote (motion only, so no line in the chat log): the
-*     character hops instead of rising in its standing pose, running or not (typed while moving it
-*     plays; in game, 2026-12-06). The hop lifts the body itself, so with it the arc is EMOTE_HEIGHT
-*     high instead. LEAD seconds hold the arc back for the emote's wind-up (in game it starts with the
-*     lift as it is).
+*   - Optionally (EMOTE, off by default) a jump also has the game play its own /jump emote (motion
+*     only). Its hop lifts the body on top of the arc, so jumps look higher; the arc stays the same
+*     (a lower arc with it lost the jump's feel, in game 2026-12-06). Holding the hop in place would
+*     need the model's root bone countered: not done. LEAD seconds hold the arc back for its wind-up.
+*   - A jump that ends anywhere but on a floor it found (the game pushing it, nothing below within
+*     FALL_MAX) is settled onto the floor the game's fall test finds below: idle, the game leaves a
+*     character in the air where it is.
 *
 * The game keeps height growing downwards: up is a smaller number.
 --]]
@@ -46,8 +48,7 @@ local M = {
     RISE   = 0.35,  -- seconds up; as long again down
     LAND   = 'arc', -- 'arc': come down along the arc to the starting height; 'game': moving at the top,
                     -- let go there so the game's own fall finds the floor below (a box top, a ledge)
-    EMOTE  = true,  -- jumps play the game's /jump emote
-    EMOTE_HEIGHT = 1.0, -- yalms at the top with the emote (its hop lifts the body as well)
+    EMOTE  = false, -- jumps play the game's /jump emote too (its hop adds to the height seen)
     LEAD   = 0,     -- seconds the arc waits after the emote is asked for (its wind-up)
 };
 
@@ -66,10 +67,9 @@ function M.configure(s)
     M.RISE = tonumber(rawget(s, 'rise')) or M.RISE;
     local land = rawget(s, 'land');
     if land == 'arc' or land == 'game' then M.LAND = land; end
-    local emote = rawget(s, 'emote');
+    local emote = rawget(s, 'emote_anim');
     if type(emote) == 'boolean' then M.EMOTE = emote; end
     M.LEAD = tonumber(rawget(s, 'lead')) or M.LEAD;
-    M.EMOTE_HEIGHT = tonumber(rawget(s, 'emote_height')) or M.EMOTE_HEIGHT;
 end
 
 -- Statuses a jump starts from: standing, fighting, on a chocobo.
@@ -136,16 +136,31 @@ function M.press()
     local emote = M.EMOTE and status == 0;   -- not fighting, not on a chocobo
     if emote then M.command(M.EMOTE_CMD); end
     J = { r = r, base = r.h, start = r.h, g0 = onMap and g0 or nil, t0 = M.now() + (emote and M.LEAD or 0),
-        last = r.h, x = r.x, y = r.y, pulls = 0, ride = 0, pushes = 0, traced = -1, emote = emote,
-        height = emote and M.EMOTE_HEIGHT or M.HEIGHT };
+        last = r.h, x = r.x, y = r.y, pulls = 0, ride = 0, pushes = 0, traced = -1, emote = emote };
     -- the game's fall test, if it answers here: from the feet to a little below, it finds the floor
     J.game = M.landTest(r.x, r.h - 0.05, r.y, r.x, r.h + 0.2, r.y) ~= false;
     if not J.game then debug.log("jump: the game's fall test can't be asked: landing by the walking map"); end
     return true;
 end
 
-local function stop(why)
-    if J then debug.log('jump: landed (%s) at height %.3f', why, probe.entity():GetLocalPositionZ(J.r.idx)); end
+M.SETTLE = 200      -- yalms below that a jump ending in the air looks for a floor to settle on
+
+local function stop(why, settle)
+    if not J then return; end
+    local ent = probe.entity();
+    local h = ent:GetLocalPositionZ(J.r.idx);
+    if settle then
+        -- not ended on a floor it found: idle, the game would leave it in the air; put it on the floor
+        -- the game's fall test finds below, if any
+        local x, y = ent:GetLocalPositionX(J.r.idx), ent:GetLocalPositionY(J.r.idx);
+        local hit = M.landTest(x, h - 0.05, y, x, h + M.SETTLE, y);
+        if hit and hit > h + 0.02 then
+            probe.setHeight(J.r, hit);
+            why = ('%s; settled %.3f down onto the floor'):format(why, hit - h);
+            h = hit;
+        end
+    end
+    debug.log('jump: landed (%s) at height %.3f', why, h);
     J = nil;
 end
 
@@ -165,7 +180,7 @@ function M.frame()
         else
             J.last = now;
             return stop(('the game put it higher: a floor (%d pulls down written over, %d pushes ridden)'):format(
-                J.pulls, J.pushes));
+                J.pulls, J.pushes), true);
         end
     end
     if now > J.last + 0.001 then J.pulls = J.pulls + 1; end
@@ -189,7 +204,7 @@ function M.frame()
         -- only ground the arc is above (up is smaller): what it hasn't cleared is the game's to deal with
         if risen < land and J.last <= risen + 0.001 then land = risen; end
     end
-    local h = J.base - M.arc(t, J.height);
+    local h = J.base - M.arc(t);
     if debug.on and t - J.traced >= 0.03 then
         J.traced = t;
         debug.log('jump: t %.3f game %.3f arc %.3f land %.3f ground %s xy %.2f,%.2f', t, now, h, land,
@@ -211,9 +226,9 @@ end
 ---A frame of a jump landing by the game's fall test: up along the arc; coming down, the line from the
 ---last frame's height to this one's is asked for the floor, and the jump lands where it meets it.
 function M.gameFrame(r, t, now, px, py, x, y)
-    local h = J.base - M.arc(t, J.height);
+    local h = J.base - M.arc(t);
     local hit;
-    if t >= M.RISE then
+    if t >= M.RISE and h > J.last then   -- coming down (up is smaller): a line from above
         hit = M.landTest(px, J.last, py, x, h, y);
         if hit == false then   -- stopped answering: come down where it began
             J.game = false;
@@ -230,7 +245,7 @@ function M.gameFrame(r, t, now, px, py, x, y)
             hit, t, hit - J.start, J.pulls, J.pushes));
     end
     if h > J.start + M.FALL_MAX then
-        return stop(("no floor within %d yalms below the start: the game's fall from here"):format(M.FALL_MAX));
+        return stop(("no floor within %d yalms below the start: the game's fall from here"):format(M.FALL_MAX), true);
     end
     probe.setHeight(r, h);
     J.last = h;
