@@ -22,8 +22,16 @@ function M.menu()
     return name:match('^menu%s+(.+)') or name;
 end
 
--- Menu names the game reports while no real menu is open (the chat line, the player bar).
+-- Menu names the game reports while you can still move and look about: the chat line (inline), its mode
+-- picker (chatctrl), and the command menu on a target (playermo: Chat / Magic / Abilities / Items).
 M.FREE_MENUS = { [''] = true, inline = true, playermo = true, chatctrl = true };
+-- Of those, the ones that are no menu at all: Esc is the game's for anything else (it closes them).
+M.NO_MENUS = { [''] = true, inline = true, chatctrl = true };
+
+---True while a game menu is up that Esc should close (the command menu included).
+function M.menuOpen(name)
+    return M.event() or not M.NO_MENUS[name or M.menu()];
+end
 
 ---True when no game menu has the keyboard and mouse.
 function M.noMenu(name)

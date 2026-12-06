@@ -39,6 +39,9 @@ function M.init(settings, opts)
     hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
     mainmenu.wm, mainmenu.hud, mainmenu.keys, mainmenu.gameMenu = wm, hud, opts.keys, opts.gameMenu;
     hotbar.init(settings, opts.keys, opts.save);
+    local game = require('modules.ui.game');
+    settings.macros = settings.macros or {};
+    game.S, game.saved = settings, opts.save;
     wm.init(settings, opts.save);
     debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
 end
@@ -49,6 +52,8 @@ function M.settingsChanged(settings)
     hotbar.S = settings;
     settings.windows = settings.windows or {};
     settings.hotbar = settings.hotbar or {};
+    settings.macros = settings.macros or {};
+    require('modules.ui.game').S = settings;
 end
 
 ---True when xifui takes a game control over (keys.ownActive).
@@ -96,6 +101,7 @@ function M.shown()
 end
 
 function M.draw(scale)
+    pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
     if not M.shown() then
         W.menu, W.drag = nil, nil;
         return;

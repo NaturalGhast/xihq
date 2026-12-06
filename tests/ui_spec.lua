@@ -385,6 +385,47 @@ test("'-' is xifui's while the game says 'inline' (its chat line), and its windo
     eq(ui.escMenu(), true, 'Esc may open the menu');
 end);
 
+test("Esc: the game's command menu (playermo) is a menu Esc closes; the chat line is not", function ()
+    local gamestate = require('lib.gamestate');
+    eq(gamestate.menuOpen('playermo'), true, 'command menu');
+    eq(gamestate.menuOpen('inline'), false, 'chat line');
+    eq(gamestate.menuOpen(''), false, 'nothing');
+    eq(gamestate.noMenu('playermo'), true, 'but you can still move with it up');
+end);
+
+test('Actions: every category draws, magic says whose it is, search finds across them', function ()
+    ui.wm.open('actions');
+    local actions = require('modules.ui.windows.actions');
+    for _, cat in ipairs({ 'ja', 'ws', 'ma1', 'general', 'macros' }) do
+        _G.lastIds = {};
+        frames(1);
+        noErrors();
+        eq(_G.lastIds['##cat' .. cat], true, 'category listed: ' .. cat);
+    end
+    eq(game.spells()[1].job, 3, 'Cure comes from WHM');
+    eq(game.GENERAL[1].text, '/attack <t>');
+    ui.wm.close('actions');
+end);
+
+test('macros: lines run in turn; /wait and <wait n> hold the rest', function ()
+    local steps = game.macroSteps('/ma "Cure" <me>\r\n/wait 2\n/p Done <wait 1>\n\n/ja "Provoke" <t>');
+    eq(#steps, 3);
+    eq(steps[1].cmd, '/ma "Cure" <me>'); eq(steps[1].delay, 0);
+    eq(steps[2].cmd, '/p Done'); eq(steps[2].delay, 2);
+    eq(steps[3].cmd, '/ja "Provoke" <t>'); eq(steps[3].delay, 3);
+    sent = {};
+    game.setMacro(1, { name = 'Pull', text = '/ja "Provoke" <t>\n/wait 0.01\n/p Pulling!' });
+    hotbar.put(2, 1, { kind = 'macro', id = 1, name = 'Pull' });
+    eq(hotbar.use(2, 1), true);
+    eq(sent[1], '/ja "Provoke" <t>', 'first line now');
+    eq(#sent, 1, 'the rest waits');
+    local t0 = os.clock(); while os.clock() - t0 < 0.03 do end
+    game.tick();
+    eq(sent[2], '/p Pulling!', 'then the rest');
+    eq(game.resolve({ kind = 'macro', id = 1 }).name, 'Pull');
+    eq(game.resolve({ kind = 'macro', id = 9 }), nil, 'an empty macro');
+end);
+
 test('targeting: the box under the cursor nearest the camera wins', function ()
     local boxes = {
         { index = 10, l = 0, r = 100, t = 0, b = 100, depth = 20 },
@@ -420,8 +461,14 @@ test('targeting: a click on someone else targets them; a click on your target go
     targeting.at = function () return 7; end
     eq(targeting.onClick(10, 10), true, 'someone else');
     eq(targeted[1], 7);
-    targeting.at = function () return 5; end    -- 5 is the current target
-    eq(targeting.onClick(10, 10), false, 'the current target');
+    targeting.at = function () return 5; end    -- 5 is the current target, an enemy
+    eq(targeting.onClick(10, 10), true, 'the enemy you have: kept from the game (no command menu)');
+    eq(#targeted, 1, 'and not targeted again');
+    local real = target.GetTargetIndex;
+    target.GetTargetIndex = function () return 2; end   -- a player
+    targeting.at = function () return 2; end
+    eq(targeting.onClick(10, 10), false, 'a player you have: the game gets it (trade, check)');
+    target.GetTargetIndex = real;
     targeting.at = function () return nil; end
     eq(targeting.onClick(10, 10), false, 'nobody');
     targeting.at = at;

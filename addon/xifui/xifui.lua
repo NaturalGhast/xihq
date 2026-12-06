@@ -90,6 +90,7 @@ local defaults = T{
         lock           = false, -- hotbar slots can't be dragged off
         windows        = T{},   -- which are open and where
         hotbar         = T{},   -- what is on the hotbars
+        macros         = T{},   -- your macros: m1..m40 = { name, text }
     },
 };
 
@@ -182,7 +183,8 @@ local DIK_ESC = 0x01;
 local escFor;      -- nil (up), 'xifui' or 'game'
 local function escPressed()
     if escFor == nil then
-        local free = not keys.bypass();
+        -- any game menu up (the command menu on a target too): Esc is the game's, to close it
+        local free = not keys.bypass() and not gamestate.menuOpen();
         local mine = free and ui.escape();
         local why = mine and 'closed a xifui window' or 'to the game';
         -- nothing to close and nothing targeted: Esc opens xifui's main menu (as in FFXIV)

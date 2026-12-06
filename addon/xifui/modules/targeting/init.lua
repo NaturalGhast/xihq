@@ -163,6 +163,13 @@ function M.onClick(px, py)
     if not ok then debug.log('target: click failed: %s', tostring(idx)); return false; end
     if not idx then debug.log('target: nobody at %d,%d', px, py); return false; end
     if idx == M.current() then
+        -- The game answers a click on your target with its command menu. On an enemy that's in the way
+        -- (attack and act from the hotbars); on an NPC or player it's how you talk or trade, so it stays.
+        local spawn = mm():GetEntity():GetSpawnFlags(idx) or 0;
+        if bit.band(spawn, SPAWN_MOB) ~= 0 then
+            debug.log('target: %d is the target already (an enemy): click kept from the game', idx);
+            return true;
+        end
         debug.log('target: %d is the target already: the click goes to the game', idx);
         return false;
     end

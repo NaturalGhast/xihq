@@ -65,6 +65,11 @@ function M.command(a, current)
 end
 
 function M.use(a)
+    if a.kind == 'macro' then
+        local m = M.macro(a.id);
+        if m then M.runMacro(m.text); return m.name or 'macro'; end
+        return nil;
+    end
     local cur = 0;
     pcall(function ()
         local t = mm():GetTarget();
@@ -395,17 +400,17 @@ function M.spells()
             local name = s and M.text(s.Name) or '';
             if s and name ~= '' and SPELL_TYPES[s.Type or 0] then
                 local lv = s.LevelRequired;
-                local need;
+                local need, from;
                 if lv then
                     local m = lv[job + 1];
-                    if m and m > 0 and m < 255 and lvl >= m then need = m; end
+                    if m and m > 0 and m < 255 and lvl >= m then need, from = m, job; end
                     local sm = sub > 0 and lv[sub + 1];
-                    if not need and sm and sm > 0 and sm < 255 and slvl >= sm then need = sm; end
+                    if not need and sm and sm > 0 and sm < 255 and slvl >= sm then need, from = sm, sub; end
                 else
-                    need = 0;
+                    need, from = 0, job;
                 end
                 if need then
-                    out[#out + 1] = { kind = 'ma', id = id, name = name, level = need, type = s.Type, element = s.Element,
+                    out[#out + 1] = { kind = 'ma', id = id, name = name, level = need, job = from, type = s.Type, element = s.Element,
                         mp = s.ManaCost or 0, targets = s.Targets or 0, cast = (s.CastTime or 0) / 4,
                         recastDelay = (s.RecastDelay or 0) / 4, desc = M.text(s.Description) };
                 end
@@ -458,6 +463,76 @@ function M.weaponSkills()
     return out;
 end
 
+-- ---------------------------------------------------------------- general actions and macros
+
+-- What everyone can do, as FFXIV's "General" actions: each is a command.
+M.GENERAL = {
+    { name = 'Attack', text = '/attack <t>', desc = 'Draw your weapon and attack your target.' },
+    { name = 'Ranged Attack', text = '/ra <t>', desc = 'Shoot or throw at your target with your ranged weapon.' },
+    { name = 'Rest', text = '/heal', desc = 'Sit and rest to recover HP and MP faster (again to stand).' },
+    { name = 'Check', text = '/check <t>', desc = 'How tough your target is, or what a player is wearing.' },
+    { name = 'Assist', text = '/assist <t>', desc = 'Target what your target is targeting.' },
+    { name = 'Follow', text = '/follow <t>', desc = 'Follow your target.' },
+    { name = 'Lock On', text = '/lockon <t>', desc = 'Keep facing your target.' },
+    { name = 'Trade', text = '/trade <t>', desc = 'Open a trade with your target.' },
+    { name = 'Sit', text = '/sit', desc = 'Sit down.' },
+    { name = 'Dismount', text = '/dismount', desc = 'Get off your chocobo or mount.' },
+};
+for k, g in ipairs(M.GENERAL) do g.kind, g.id = 'cmd', k; end
+
+M.MACRO_SLOTS = 40;
+M.S = nil;   -- xifui's ui settings (macros live in S.macros), set by ui.init
+
+function M.macro(n)
+    local t = M.S and M.S.macros;
+    return t and t['m' .. n] or nil;
+end
+
+function M.setMacro(n, m)
+    M.S.macros = M.S.macros or {};
+    M.S.macros['m' .. n] = m;
+end
+
+-- Commands waiting their turn: { at = os.clock() time, cmd }.
+M.pending = {};
+
+---Splits a macro into commands and waits: "/wait 2" (or "<wait 2>" at a line's end) holds the rest.
+function M.macroSteps(text)
+    local steps, delay = {}, 0;
+    for line in (tostring(text or '') .. '\n'):gmatch('(.-)\r?\n') do
+        line = line:gsub('^%s+', ''):gsub('%s+$', '');
+        local w = line:match('^/wait%s+([%d%.]+)$');
+        if w then
+            delay = delay + (tonumber(w) or 0);
+        elseif line ~= '' then
+            local inlineWait = line:match('<wait%s+([%d%.]+)>%s*$');
+            line = line:gsub('%s*<wait%s+[%d%.]+>%s*$', '');
+            steps[#steps + 1] = { delay = delay, cmd = line };
+            if inlineWait then delay = delay + (tonumber(inlineWait) or 0); end
+        end
+    end
+    return steps;
+end
+
+function M.runMacro(text)
+    local now = os.clock();
+    local steps = M.macroSteps(text);
+    for _, st in ipairs(steps) do
+        if st.delay <= 0 then M.run(st.cmd); else M.pending[#M.pending + 1] = { at = now + st.delay, cmd = st.cmd }; end
+    end
+    return #steps;
+end
+
+---Sends the commands whose wait is over (every frame).
+function M.tick()
+    if #M.pending == 0 then return; end
+    local now, keep = os.clock(), {};
+    for _, p in ipairs(M.pending) do
+        if now >= p.at then M.run(p.cmd); else keep[#keep + 1] = p; end
+    end
+    M.pending = keep;
+end
+
 ---Seconds until an action can be used again (0: ready).
 function M.recast(a)
     local r = mm():GetRecast();
@@ -480,7 +555,13 @@ end
 function M.resolve(slot)
     if not slot or not slot.kind then return nil; end
     local out = { kind = slot.kind, id = slot.id, name = slot.name, text = slot.text };
-    if slot.kind == 'ma' then
+    if slot.kind == 'macro' then
+        local m = M.macro(slot.id);
+        if not m then return nil; end
+        out.name = m.name ~= '' and m.name or ('Macro ' .. slot.id);
+    elseif slot.kind == 'cmd' and not slot.text and M.GENERAL[slot.id or 0] then
+        out.text = M.GENERAL[slot.id].text;
+    elseif slot.kind == 'ma' then
         local s = res():GetSpellById(slot.id);
         if s then out.targets, out.element, out.mp, out.type = s.Targets, s.Element, s.ManaCost, s.Type; end
     elseif slot.kind == 'ja' or slot.kind == 'pet' or slot.kind == 'ws' then

@@ -58,7 +58,7 @@ xifui's own windows, in the look of FFXIV, take the place of the game's menus:
 | C | **Character**: your gear either side and your attributes between. Click a slot for gear that fits. |
 | B | **Inventory**: bags as tabs, items as icons. Double-click to use or equip; right-click for more; search every bag. |
 | N | **Armoury Chest**: pick a slot (FFXI's equipment grid) and see everything in your inventory and wardrobes that goes there; double-click to wear it. Clicking a slot in Character opens it. |
-| P | **Actions & Traits**: abilities, weapon skills and magic. Click to use; drag onto a hotbar. |
+| P | **Actions & Traits**: categories down the side (job abilities, pet commands, weapon skills, each kind of magic, general actions, macros); magic for your main job, support job or both; search across all. Click to use; drag onto a hotbar. Write macros here (a name and lines of commands, with `/wait`). |
 | - or Esc | **Main Menu**: every window, what's on screen, the game's own main menu, Log out and Exit game. Esc opens it when nothing is open or targeted. |
 
 Gear you're wearing has an **E** in the inventory (or hide it with *Hide equipped*). Tooltips say what a
@@ -68,9 +68,11 @@ On screen: **hotbars** (bar 1 on 1-0; drag actions and items onto them, drag one
 your **HP/MP/TP** and cast bar, your **target**, your **party** (click someone to target them) and a
 **menu bar**. Shift-drag any of them to move it.
 
-- **Targeting:** click someone to target them at once. Click your target again to act on it (as the
-  game's second click does). **Tab** cycles enemies on screen, nearest first; **Shift+Tab** goes back.
-- **Esc** closes the window on top first. With none open, it goes to the game (to drop your target).
+- **Targeting:** click someone to target them at once. Clicking a player or NPC you have targeted acts
+  on them as the game's second click does; clicking an enemy you have targeted does nothing (the game
+  would open its command menu). **Tab** cycles enemies on screen, nearest first; **Shift+Tab** goes back.
+- **Esc** closes a game menu first (the command menu included), then xifui's window on top, then drops
+  your target. With nothing open or targeted it opens the main menu.
 
 Keys are on the Keys tab of `/xifui`, and the rest on its Windows tab. To get the game's own menus
 back: `/xifui ui off`. If XIUI is loaded too, turn off its party list, target bar and hotbars.
