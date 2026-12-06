@@ -204,12 +204,24 @@ test('letting go shows the cursor and its release stays hidden', function ()
     eq(shown, 0, 'cursor shown again');
 end);
 
+test('steering faces the way the game runs: its run bends with the camera pitch', function ()
+    near(camera.runHeading(1, 0), camera.headingFor(1), 'level: straight where the camera looks');
+    for _, yaw in ipairs({ 0, 0.5 * math.pi, math.pi, -0.5 * math.pi }) do
+        near(orbit.angleDiff(camera.runHeading(yaw, 0.8), camera.headingFor(yaw)), 0, 'along an axis: not bent');
+    end
+    -- measured in game: pitch 0.78, a heading of pi/4 ran at about 0.6
+    local h = camera.runHeading(camera.yawBehind(math.pi / 4), 0.78);
+    near(h, math.atan2(math.cos(0.78), 1), 'bent toward the X axis');
+    local h2 = camera.runHeading(camera.yawBehind(-3 * math.pi / 4), 0.78);
+    near(h2, math.atan2(-math.cos(0.78), -1), 'the same in every quadrant');
+end);
+
 test('the right button turns the character with the camera', function ()
     fresh(2, 0.3);
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 30;
     camera.update();
-    near(player.yaw, camera.headingFor((gameAngles())), 'facing the camera way');
+    near(player.yaw, camera.runHeading(gameAngles()), 'facing the camera way');
     player.locked = 1;
     local before = player.yaw;
     cursor.x = cursor.x + 30;
@@ -600,7 +612,7 @@ test('the right button during free look steers where the camera looks', function
     eq(camera.L.free, nil, 'free look over');
     eq(af.running, 0, 'auto-run handed back to the keys');
     eq(keys({ 0x11 })[0x11], 0x80, 'W reaches the game again');
-    near(player.yaw, camera.headingFor((gameAngles())), 'character turned to the camera');
+    near(player.yaw, camera.runHeading(gameAngles()), 'character turned to the camera');
 end);
 
 test('with easing off, the camera stays where the left button left it', function ()

@@ -448,6 +448,15 @@ function M.headingFor(yaw) return wrapAngle(-(yaw + math.pi)); end
 ---The camera yaw behind a character with this heading.
 function M.yawBehind(heading) return wrapAngle(-heading - math.pi); end
 
+---The way the game really runs the character forward from a camera at this yaw and pitch. The game bends it:
+---across the X axis it runs only cos(pitch) as far as it should (measured with /xifui camtrace: at pitch 0.43
+---a run 45 degrees off an axis went 2.6 degrees off the camera's way, at 0.78 ten). Its own turning faces the
+---model this way; facing it straight where the camera looks made the character crab along, sliding sideways.
+function M.runHeading(yaw, pitch)
+    local h = M.headingFor(yaw);
+    return math.atan2(math.max(math.cos(pitch or 0), 0.05) * math.sin(h), math.cos(h));
+end
+
 local function playerIndex()
     local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
     if not idx or idx == 0 then return nil; end
@@ -490,15 +499,16 @@ local function findActorYaw(actor, yaw)
     debug.log('actor yaw for %.3f at: %s', yaw, #found > 0 and table.concat(found, ',') or 'none');
 end
 
----Turns the character to face where the camera looks (standing still: the game may turn it back).
-local function turnCharacter(yaw, when)
+---Turns the character to face where the camera looks (standing still: the game may turn it back). Given the
+---pitch (steering), it faces the way the game will run it from there (M.runHeading).
+local function turnCharacter(yaw, when, pitch)
     local idx = playerIndex();
     if not idx then return; end
     local mm = AshitaCore:GetMemoryManager();
     local ent = mm:GetEntity();
     if not TURN_STATUS[ent:GetStatus(idx)] then return; end
     if bit.band(mm:GetTarget():GetLockedOnFlags(), 1) == 1 then return; end
-    local h = M.headingFor(yaw);
+    local h = pitch and M.runHeading(yaw, pitch) or M.headingFor(yaw);
     local was = ent:GetLocalPositionYaw(idx);
     local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
     if not actorYaw.searched then findActorYaw(actor, was); end
@@ -793,7 +803,7 @@ function M.holdFacing()
                     L.lastHeading and ('%.3f'):format(L.lastHeading) or '-');
             end
         end
-        turnCharacter(O.yaw, 'begin');
+        turnCharacter(O.yaw, 'begin', O.pitch);
     end
 end
 
@@ -846,7 +856,7 @@ function M.update()
             -- The right button steers: the character goes where the camera looks.
             if S.rmb and held(VK_RBUTTON) then
                 if L.free then endFree(); end
-                if S.turn_char then turnCharacter(O.yaw, 'present'); end
+                if S.turn_char then turnCharacter(O.yaw, 'present', O.pitch); end
             end
         end
     elseif L.easing then
@@ -891,7 +901,7 @@ function M.key_state(e)
     if L.looking and S.both_run and held(VK_LBUTTON) and held(VK_RBUTTON) then
         p[DIK_W] = 0x80;
     end
-    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input'); end
+    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input', O.pitch); end
 
     if L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
