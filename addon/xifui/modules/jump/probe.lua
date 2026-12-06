@@ -47,6 +47,7 @@ if okFfi then
         'int Thread32Next(void* snap, THREADENTRY32* e);',
         'int GetModuleHandleExA(uint32_t flags, const void* addr, void** module);',
         'uint32_t GetModuleFileNameA(void* module, char* name, uint32_t size);',
+        'typedef uint32_t (__thiscall *xifui_walk_t)(void* world, const float* from, const float* to, float* out);',
     }) do pcall(ffi.cdef, d); end
 end
 
@@ -279,6 +280,84 @@ function M.packet_out(e)
     if not d or #d < 0x10 then return; end
     local x, h, y = struct.unpack('fff', d, 0x05);
     debug.log('jumptest: sent position x %.3f height %.3f y %.3f', x, h, y);
+end
+
+-- ---------------------------------------------------------------- the game's walking test
+--[[
+Found with the watch (2026-12-06): the model's position is set each frame by the actor's movement step
+(FFXiMain+0A4ED0). It takes where the model was and where the character is going, and asks the world
+(the object at [FFXiMain+6330DC]) FFXiMain+182FE0(from, to, out): a thiscall that walks from one to the
+other in steps and answers whether it found ground, with the place it ends up in out (x, height, y).
+With no ground the movement step runs the fall instead (+0xF4 of the actor: 0.4 a step at first, up to
+1.0). Positions are 4 floats: x, height (up is smaller), y, and a spare.
+
+jumptest ground asks it, at the start of the next frame (the thread the game asks it on), from and to
+the character's place raised by several heights, and logs the answers: what it does with a place in the
+air, on a rock, beside one, tells whether a jump can ask it where to land.
+--]]
+M.WALK = { rva = 0x182FE0, world = 0x6330DC, sig = '8B44240C8B542408508B442408525081C178010000' };
+
+local walkBufs;
+---The walking test, if this is the game build it was found in: fn, world. nil and why if not.
+function M.walkTest()
+    if not okFfi then return nil, 'no ffi'; end
+    local base = M.moduleBase();
+    if base == 0 then return nil, 'no FFXiMain'; end
+    local want = M.WALK.sig;
+    local code = ffi.cast('const uint8_t*', base + M.WALK.rva);
+    for i = 0, #want / 2 - 1 do
+        if code[i] ~= tonumber(want:sub(2 * i + 1, 2 * i + 2), 16) then
+            return nil, ('FFXiMain+%06X is not the walking test in this game build'):format(M.WALK.rva);
+        end
+    end
+    local world = ffi.cast('void**', base + M.WALK.world)[0];
+    if world == nil then return nil, 'no world yet'; end
+    return ffi.cast('xifui_walk_t', base + M.WALK.rva), world;
+end
+
+---Asks the game's walking test from (fx, fh, fy) to (tx, th, ty): found ground?, and where it ends up.
+function M.walk(fx, fh, fy, tx, th, ty)
+    local fn, world = M.walkTest();
+    if not fn then return nil, world; end
+    walkBufs = walkBufs or { ffi.new('float[4]'), ffi.new('float[4]'), ffi.new('float[16]') };
+    local a, b, out = walkBufs[1], walkBufs[2], walkBufs[3];
+    a[0], a[1], a[2], a[3] = fx, fh, fy, 0;
+    b[0], b[1], b[2], b[3] = tx, th, ty, 0;
+    out[0], out[1], out[2], out[3] = tx, th, ty, 0;
+    local found = bit.band(fn(world, a, b, out), 0xFF) ~= 0;
+    return found, out[0], out[1], out[2];
+end
+
+local groundAsk;   -- set by jumptest ground, run at the next frame's start
+
+M.say = function (msg) debug.log('%s', msg); end   -- xifui puts it in the chat log
+
+local function runGround()
+    local r = M.locate();
+    if not r then M.say('ground: no character'); return; end
+    local lines = {};
+    for _, up in ipairs({ 0, 0.25, 0.5, 1, 1.5, 2, 3, 5 }) do
+        local h = r.h - up;
+        local ok, found, ox, oh, oy = pcall(M.walk, r.x, h, r.y, r.x, h, r.y);
+        local line;
+        if not ok then line = ('+%.2f: error %s'):format(up, tostring(found));
+        elseif found == nil then line = ('+%.2f: %s'):format(up, tostring(ox));
+        else
+            line = ('+%.2f: %s, out height %.3f (%+.3f from asked) x %+.3f y %+.3f'):format(up,
+                found and 'ground' or 'no ground', oh, oh - h, ox - r.x, oy - r.y);
+        end
+        debug.log('jumptest ground at x %.2f y %.2f height %.3f, asked %s', r.x, r.y, r.h, line);
+        lines[#lines + 1] = line;
+        if not ok or found == nil then break; end
+    end
+    M.say(('ground at height %.2f: %s'):format(r.h, table.concat(lines, ' | ')));
+end
+
+function M.ground()
+    local fn, why = M.walkTest();
+    if not fn then return why; end
+    groundAsk = true;
+    return 'asking the game at the next frame (answers in the chat log and the debug log)';
 end
 
 -- ---------------------------------------------------------------- watch (debug registers)
@@ -630,6 +709,11 @@ function M.watchFrame(phase)
 end
 
 function M.event(phase)
+    if phase == 'begin' and groundAsk then
+        groundAsk = nil;
+        local ok, err = pcall(runGround);
+        if not ok then M.say('ground: ' .. tostring(err)); end
+    end
     M.frame(phase);
     M.watchFrame(phase);
 end
@@ -648,8 +732,9 @@ function M.command(args)
     if sub == 'drop' then return M.drop(); end
     if sub == 'goto' then return M.moveTo(n1, n2, tonumber(args[6] or '')); end
     if sub == 'watch' then return M.watch(n1 or 5); end
+    if sub == 'ground' then return M.ground(); end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|stop]';
 end
 
 return M;

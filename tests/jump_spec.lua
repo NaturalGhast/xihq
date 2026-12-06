@@ -114,6 +114,14 @@ test('watch helper and block layout', function ()
     eq(L.CONTEXT + 0x2CC <= L.BLOCK, true, 'context inside the block');
 end);
 
+test("jumptest ground refuses without the game's walking test", function ()
+    local mb = P.moduleBase;
+    P.moduleBase = function () return 0; end
+    eq(P.command({ '/xifui', 'jumptest', 'ground' }), 'no FFXiMain', 'no module');
+    P.moduleBase = mb;
+    eq(#P.WALK.sig % 2, 0, 'whole bytes');
+end);
+
 test('watch never follows a copy from the stack', function ()
     eq(P.onStack(0x00D6DE6C, 0x00D6DE00), true, 'just above esp: a local');
     eq(P.onStack(0x00D5F000, 0x00D6DE00), true, 'just below esp: where the exception handling writes');

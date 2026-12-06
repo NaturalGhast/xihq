@@ -187,6 +187,7 @@ ashita.events.register('load', 'xifui_load', function ()
         ui.onAction(id, shift, targeting);
     end;
     jump.busy = keys.bypass;
+    jumpprobe.say = function (m) say('Jump test: ' .. m); end
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
     chatmod.enterForGame = function () return targeting.current() ~= 0; end
@@ -347,7 +348,7 @@ local function help()
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
     say('/xifui jump [height y | time s | land arc|game] - how Space jumps.');
-    say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|stop] - research for a jump (logs to the debug log).');
+    say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|stop] - research for a jump (logs to the debug log).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)
