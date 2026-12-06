@@ -293,7 +293,7 @@ of positions), in a ring of 1024, and carries on. Disarming sets Dr7 = 0 the sam
 the first address: the log says at once whether the registers took.
 --]]
 local RING = 1024;
-local ENTRY = 32;                            -- eip, dr6, thread id, [esp], [esp+4], [esp+8], [esp+C], spare
+local ENTRY = 32;                            -- eip, dr6, thread id, [esp], [esp+4], [esp+8], [esp+C], esp
 local HELPER, DATA = 0x100, 0x200;           -- offsets in the block: helper code, data (Dr0-3, Dr7 +0x10, count +0x14)
 local RINGAT = DATA + 0x40;
 local PARAMS = RINGAT + RING * ENTRY + 0x40;  -- helper's: thread, context, Suspend, SetContext, Resume, results
@@ -339,6 +339,7 @@ function M.handlerCode(p)
     emit(hex('64A124000000'));                  -- mov eax, fs:[24]       ; thread id
     emit(hex('894608'));                        -- mov [esi+8], eax
     emit(hex('8B82C4000000'));                  -- mov eax, [edx+C4]      ; Esp
+    emit(hex('89461C'));                        -- mov [esi+1C], eax
     for k = 0, 3 do                             -- the top four words of the stack
         emit(hex('8B48') .. string.char(k * 4));        -- mov ecx, [eax+4k]
         emit(hex('894E') .. string.char(0x0C + k * 4)); -- mov [esi+0C+4k], ecx
@@ -498,11 +499,21 @@ end
 local rearm;
 
 ---A write by a small copy (arguments: where to, where from) into watched slot i: watch where it came from.
-local function follow(i, eip, a1, a2)
+---Never a place on a stack (near the writer's esp): the exception handling itself writes there, so a
+---watch on it traps inside its own handling until the game falls over (in game, 2026-12-06). The
+---routine that wrote it there, the copy's caller, is the answer then.
+function M.onStack(src, esp) return src >= esp - 0x10000 and src < esp + 0x100000; end
+local function follow(i, eip, a1, a2, ret, esp)
     if W.followed[i] or #W.slots >= 4 then return; end
     local off = W.slots[i].addr - a1;
     if off < 0 or off >= 0x10 or a2 < 0x10000 or a2 >= 0x80000000 then return; end
     local src = a2 + off;
+    if M.onStack(src, esp) or (src >= W.p and src < W.p + BLOCK) then
+        W.followed[i] = true;
+        debug.log('jumptest watch: DR%d is copied from the stack (0x%X, esp 0x%X) by %s, called from %s: not followed',
+            i - 1, src, esp, where(eip), where(ret));
+        return;
+    end
     for _, w in ipairs(W.slots) do if w.addr == src then return; end end
     W.followed[i] = true;
     W.slots[#W.slots + 1] = { addr = src, label = ('%s, copied into DR%d by %s'):format(place(src), i - 1, where(eip)) };
@@ -518,7 +529,7 @@ local function drain()
     for n = from, count - 1 do
         local e = p + RINGAT + (n % RING) * ENTRY;
         local eip, dr6, tid = peek32(e), peek32(e + 4), peek32(e + 8);
-        local ret, a1, a2 = peek32(e + 0x0C), peek32(e + 0x10), peek32(e + 0x14);
+        local ret, a1, a2, esp = peek32(e + 0x0C), peek32(e + 0x10), peek32(e + 0x14), peek32(e + 0x1C);
         local which, first = {}, nil;
         for i = 0, 3 do
             if bit.band(dr6, bit.lshift(1, i)) ~= 0 then which[#which + 1] = 'DR' .. i; first = first or i + 1; end
@@ -530,7 +541,7 @@ local function drain()
             W.args[key] = ('stack %s %s %s'):format(place(ret), place(a1), place(a2));
         end
         W.hits[key] = W.hits[key] + 1;
-        if first and W.slots[first] and not W.phase:find('arming') then follow(first, eip, a1, a2); end
+        if first and W.slots[first] and not W.phase:find('arming') then follow(first, eip, a1, a2, ret, esp); end
     end
     W.total = W.total + (count - W.last);
     W.last = count;

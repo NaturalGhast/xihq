@@ -114,6 +114,12 @@ test('watch helper and block layout', function ()
     eq(L.CONTEXT + 0x2CC <= L.BLOCK, true, 'context inside the block');
 end);
 
+test('watch never follows a copy from the stack', function ()
+    eq(P.onStack(0x00D6DE6C, 0x00D6DE00), true, 'just above esp: a local');
+    eq(P.onStack(0x00D5F000, 0x00D6DE00), true, 'just below esp: where the exception handling writes');
+    eq(P.onStack(0x4084D5E8, 0x00D6DE00), false, 'the model');
+end);
+
 test('goto moves every x, height, y copy and nothing else', function ()
     reset();
     entPos.setX = nil;
