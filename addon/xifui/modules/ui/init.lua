@@ -27,6 +27,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.character').def);
     wm.register(require('modules.ui.windows.inventory'));
     wm.register(require('modules.ui.windows.actions'));
+    wm.register(require('modules.ui.windows.macroedit').def);
     wm.register(require('modules.ui.windows.armoury').def);
     wm.register(mainmenu.def);
     for _, d in ipairs(hud.defs()) do wm.register(d); end
@@ -45,6 +46,7 @@ function M.init(settings, opts)
     hotbar.init(settings, opts.keys, opts.save);
     local game = require('modules.ui.game');
     settings.macros = settings.macros or {};
+    settings.macro_folders = settings.macro_folders or {};
     game.S, game.saved = settings, opts.save;
     talk.S = settings;
     minimap.S, minimap.saved = settings, opts.save;
@@ -69,6 +71,7 @@ function M.settingsChanged(settings)
     settings.windows = settings.windows or {};
     settings.hotbar = settings.hotbar or {};
     settings.macros = settings.macros or {};
+    settings.macro_folders = settings.macro_folders or {};
     require('modules.ui.game').S = settings;
 end
 

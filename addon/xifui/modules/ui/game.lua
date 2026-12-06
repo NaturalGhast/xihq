@@ -560,17 +560,105 @@ M.GENERAL = {
 };
 for k, g in ipairs(M.GENERAL) do g.kind, g.id = 'cmd', k; end
 
-M.MACRO_SLOTS = 40;
 M.S = nil;   -- xifui's ui settings (macros live in S.macros), set by ui.init
+
+-- Macros: S.macros['m' .. id] = { name, text, folder }, as many as you make (ids only grow, so a hotbar slot
+-- keeps pointing at its macro). Folders are yours: S.macro_folders lists them in order; a macro in no folder
+-- (or one since deleted) is in M.NO_FOLDER, shown first.
+M.NO_FOLDER = 'General';
 
 function M.macro(n)
     local t = M.S and M.S.macros;
-    return t and t['m' .. n] or nil;
+    return t and rawget(t, 'm' .. tostring(n)) or nil;
 end
 
 function M.setMacro(n, m)
     M.S.macros = M.S.macros or {};
     M.S.macros['m' .. n] = m;
+end
+
+---Your folders, in order, M.NO_FOLDER first.
+function M.macroFolders()
+    local out, seen = { M.NO_FOLDER }, { [M.NO_FOLDER] = true };
+    for _, f in ipairs(M.S and M.S.macro_folders or {}) do
+        if type(f) == 'string' and f ~= '' and not seen[f] then seen[f] = true; out[#out + 1] = f; end
+    end
+    return out;
+end
+
+---Every macro: { id, name, text, folder }, by folder (in folder order), then by name.
+function M.macroList()
+    local order = {};
+    for i, f in ipairs(M.macroFolders()) do order[f] = i; end
+    local out = {};
+    for k, m in pairs(M.S and M.S.macros or {}) do
+        local id = type(k) == 'string' and tonumber(k:match('^m(%d+)$'));
+        if id and type(m) == 'table' then
+            local folder = order[m.folder] and m.folder or M.NO_FOLDER;
+            out[#out + 1] = { id = id, name = (m.name and m.name ~= '') and m.name or ('Macro ' .. id), text = m.text or '',
+                folder = folder };
+        end
+    end
+    table.sort(out, function (a, b)
+        if a.folder ~= b.folder then return order[a.folder] < order[b.folder]; end
+        if a.name:lower() ~= b.name:lower() then return a.name:lower() < b.name:lower(); end
+        return a.id < b.id;
+    end);
+    return out;
+end
+
+---A new, empty macro in a folder; returns its id.
+function M.newMacro(folder)
+    local top = 0;
+    for k in pairs(M.S.macros or {}) do
+        local id = type(k) == 'string' and tonumber(k:match('^m(%d+)$'));
+        if id and id > top then top = id; end
+    end
+    -- never an id used before: a hotbar slot left pointing at a deleted macro mustn't wake up as another
+    local id = math.max(top, tonumber(rawget(M.S, 'macro_next')) or 0) + 1;
+    M.S.macro_next = id;
+    M.setMacro(id, { name = '', text = '', folder = folder ~= M.NO_FOLDER and folder or nil });
+    return id;
+end
+
+function M.deleteMacro(id) M.setMacro(id, nil); end
+
+---Adds a folder; false when the name is empty or taken.
+function M.addFolder(name)
+    name = tostring(name or ''):gsub('^%s+', ''):gsub('%s+$', '');
+    for _, f in ipairs(M.macroFolders()) do if f:lower() == name:lower() then return false; end end
+    if name == '' then return false; end
+    M.S.macro_folders = M.S.macro_folders or {};
+    table.insert(M.S.macro_folders, name);
+    return true;
+end
+
+---Renames a folder (its macros go with it); false when the new name is empty or taken.
+function M.renameFolder(old, new)
+    new = tostring(new or ''):gsub('^%s+', ''):gsub('%s+$', '');
+    if old == M.NO_FOLDER or new == '' then return false; end
+    for _, f in ipairs(M.macroFolders()) do if f ~= old and f:lower() == new:lower() then return false; end end
+    for i, f in ipairs(M.S.macro_folders or {}) do if f == old then M.S.macro_folders[i] = new; end end
+    for _, m in pairs(M.S.macros or {}) do if type(m) == 'table' and m.folder == old then m.folder = new; end end
+    return true;
+end
+
+---Deletes a folder; its macros move to M.NO_FOLDER (none is lost).
+function M.deleteFolder(name)
+    if name == M.NO_FOLDER then return; end
+    local keep = {};
+    for _, f in ipairs(M.S.macro_folders or {}) do if f ~= name then keep[#keep + 1] = f; end end
+    M.S.macro_folders = keep;
+    for _, m in pairs(M.S.macros or {}) do if type(m) == 'table' and m.folder == name then m.folder = nil; end end
+end
+
+---Moves a folder up (-1) or down (1) the list.
+function M.moveFolder(name, dir)
+    local list = M.S.macro_folders or {};
+    for i, f in ipairs(list) do
+        local j = i + dir;
+        if f == name and j >= 1 and j <= #list then list[i], list[j] = list[j], list[i]; return; end
+    end
 end
 
 -- Commands waiting their turn: { at = os.clock() time, cmd }.

@@ -13,7 +13,7 @@ local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 
 local V = { cat = 'ja', jobFilter = 0, mode = 'grid', search = { '' }, cache = nil, at = 0, key = '',
-    macro = nil, mName = { '' }, mText = { '' } };
+    folderEdit = nil, lastFolder = nil };
 
 local fmtTime = W.fmtTime;
 
@@ -157,70 +157,154 @@ local ABOUT = {
 
 -- ---------------------------------------------------------------- macros
 
-local function openMacro(n)
-    V.macro = n;
-    local m = game.macro(n) or { name = '', text = '' };
-    V.mName[1], V.mText[1] = m.name or '', m.text or '';
+local macroedit = require('modules.ui.windows.macroedit');
+
+local function saved() if game.saved then game.saved(); end end
+
+local function newMacro(folder)
+    local id = game.newMacro(folder);
+    saved();
+    macroedit.edit(id);
 end
 
-local function saveMacro()
-    if not V.macro then return; end
-    local name, text = V.mName[1] or '', V.mText[1] or '';
-    if name == '' and text == '' then game.setMacro(V.macro, nil); else game.setMacro(V.macro, { name = name, text = text }); end
-    if game.saved then game.saved(); end
+-- A folder's name being typed: V.folderEdit = { old = name or nil (a new folder), buf = { text } }.
+local function folderInput(w)
+    local s = theme.s;
+    local fe = V.folderEdit;
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
+    imgui.PushItemWidth(math.max(120 * s, w - 200 * s));
+    if fe.focus then imgui.SetKeyboardFocusHere(0); fe.focus = nil; end
+    local enter = imgui.InputTextWithHint('##mfolder', 'Folder name', fe.buf, 32, ImGuiInputTextFlags_EnterReturnsTrue);
+    imgui.PopItemWidth();
+    imgui.PopStyleColor(1);
+    imgui.SameLine(0, 8 * s);
+    local ok = W.button('##mfok', fe.old and 'Rename' or 'Add', 90 * s, 26 * s) or enter;
+    imgui.SameLine(0, 6 * s);
+    if W.button('##mfno', 'Cancel', 90 * s, 26 * s) then V.folderEdit = nil; return; end
+    if ok then
+        local done;
+        if fe.old then done = game.renameFolder(fe.old, fe.buf[1]); else done = game.addFolder(fe.buf[1]); end
+        if done then V.folderEdit = nil; saved(); else fe.bad = true; end
+    end
+    if fe.bad then imgui.TextColored(theme.C.bad, 'That name is empty or already a folder.'); end
+end
+
+local function folderMenu(f, first, last)
+    local items = { { 'New macro here', function () newMacro(f); end } };
+    if f ~= game.NO_FOLDER then
+        items[#items + 1] = { 'Rename', function () V.folderEdit = { old = f, buf = { f }, focus = true }; end };
+        if not first then items[#items + 1] = { 'Move up', function () game.moveFolder(f, -1); saved(); end }; end
+        if not last then items[#items + 1] = { 'Move down', function () game.moveFolder(f, 1); saved(); end }; end
+        items[#items + 1] = { 'Delete folder (its macros go to ' .. game.NO_FOLDER .. ')', function () game.deleteFolder(f); saved(); end };
+    end
+    W.openMenu(f, items);
+end
+
+local function macroMenu(m)
+    local moves = {};
+    for _, f in ipairs(game.macroFolders()) do
+        if f ~= m.folder then
+            moves[#moves + 1] = { 'Move to ' .. f, function ()
+                local mm = game.macro(m.id);
+                if mm then mm.folder = f ~= game.NO_FOLDER and f or nil; saved(); end
+            end };
+        end
+    end
+    local items = {
+        { 'Edit', function () macroedit.edit(m.id); end },
+        { 'Run', function () game.runMacro(m.text); end },
+    };
+    for _, it in ipairs(moves) do items[#items + 1] = it; end
+    items[#items + 1] = { 'Delete', function ()
+        W.openMenu(('Delete "%s"?'):format(m.name), {
+            { 'Delete it', function () game.deleteMacro(m.id); saved(); end },
+            { 'Keep it', function () end },
+        });
+    end };
+    W.openMenu(m.name, items);
+end
+
+-- One macro: its icon, name and first command. Click: edit; drag: onto a hotbar (or another folder).
+local function macroTile(m, x, y, w, h)
+    local s = theme.s;
+    local dl = imgui.GetWindowDrawList();
+    imgui.SetCursorScreenPos({ x, y });
+    local _, _, hover = W.hit('##mc' .. m.id, w, h);
+    local a = { kind = 'macro', id = m.id, name = m.name };
+    W.dragSource(a);
+    dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(hover and { 0.42, 0.41, 0.39 } or { 0.30, 0.30, 0.29 }, 0.72), 3 * s);
+    dl:AddRect({ x, y }, { x + w, y + h }, theme.u32({ 1, 1, 1 }, hover and 0.20 or 0.07), 3 * s, 0, 1 * s);
+    local isz = h - 10 * s;
+    theme.slot(dl, x + 5 * s, y + 5 * s, x + 5 * s + isz, y + 5 * s + isz, nil, false);
+    W.actionGlyph(dl, x + 5 * s, y + 5 * s, x + 5 * s + isz, y + 5 * s + isz, a);
+    local tx = x + isz + 14 * s;
+    W.text(dl, tx, y + 6 * s, m.name, hover and theme.C.title or theme.C.text, 15);
+    local first = m.text:match('^%s*([^\r\n]+)') or '(no commands yet)';
+    local room = x + w - 8 * s - tx;
+    while #first > 3 and W.measure(first, 13) > room do first = first:sub(1, -5) .. '...'; end
+    W.text(dl, tx, y + 27 * s, first, theme.C.dim, 13);
+    if hover and not W.drag then
+        require('modules.ui.windows.actiontip').tip(game.resolve({ kind = 'macro', id = m.id, name = m.name }),
+            'Click: edit  ·  Drag: onto a hotbar or a folder  ·  Right-click: more');
+        if imgui.IsMouseClicked(1) then macroMenu(m); end
+    end
+    if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then macroedit.edit(m.id); end
 end
 
 local function macros(w, h)
     local s = theme.s;
-    local listW = math.min(220 * s, w * 0.42);
-    -- the list of macros
-    imgui.BeginChild('##mlist', { listW, h }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    local x0, y0 = imgui.GetCursorScreenPos();
+    -- the buttons: a new macro, a new folder
+    if W.button('##mnew', '+  New macro', 140 * s, 28 * s) then newMacro(V.lastFolder or game.NO_FOLDER); end
+    imgui.SameLine(0, 8 * s);
+    if W.button('##mnewf', '+  New folder', 140 * s, 28 * s) then V.folderEdit = { buf = { '' }, focus = true }; end
+    if V.folderEdit then folderInput(w); end
+    local _, ly = imgui.GetCursorScreenPos();
+    ly = ly + 4 * s;
+    imgui.SetCursorScreenPos({ x0, ly });
+    imgui.BeginChild('##mpage', { w, math.max(60 * s, h - (ly - y0)) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
-        for n = 1, game.MACRO_SLOTS do
-            local m = game.macro(n);
-            local a = { kind = 'macro', id = n, name = (m and m.name ~= '' and m.name) or (m and ('Macro ' .. n)) or ('(empty ' .. n .. ')') };
-            local x, y, hover = W.hit('##mc' .. n, listW - 12 * s, 32 * s);
-            local dl = imgui.GetWindowDrawList();
-            if V.macro == n then
-                dl:AddRectFilled({ x, y }, { x + listW - 12 * s, y + 32 * s }, theme.u32(theme.C.select), 4 * s);
-            elseif hover then
-                dl:AddRectFilled({ x, y }, { x + listW - 12 * s, y + 32 * s }, theme.u32(theme.C.hover), 4 * s);
+        local list = game.macroList();
+        local folders = game.macroFolders();
+        local by = {};
+        for _, m in ipairs(list) do by[m.folder] = by[m.folder] or {}; table.insert(by[m.folder], m); end
+        local cx, cy = imgui.GetCursorScreenPos();
+        local rw = w - 14 * s;
+        local cols = rw >= 520 * s and 2 or 1;
+        local gap = 8 * s;
+        local tw = (rw - gap * (cols - 1)) / cols;
+        local th = 50 * s;
+        local ldl = imgui.GetWindowDrawList();
+        for fi, f in ipairs(folders) do
+            local items = by[f] or {};
+            if fi > 1 then cy = cy + 10 * s; end
+            -- the folder's heading: right-click for more; drop a macro on it to move it here
+            imgui.SetCursorScreenPos({ cx, cy });
+            local _, _, hover = W.hit('##mf' .. fi, rw, 26 * s);
+            if hover then ldl:AddRectFilled({ cx, cy }, { cx + rw, cy + 26 * s }, theme.u32({ 1, 1, 1 }, 0.05), 3 * s); end
+            if hover and imgui.IsMouseClicked(1) then folderMenu(f, fi <= 2, fi == #folders); end
+            local d = W.dropTarget({ cx, cy, cx + rw, cy + 26 * s });
+            if d and d.kind == 'macro' then
+                local mm = game.macro(d.id);
+                if mm then mm.folder = f ~= game.NO_FOLDER and f or nil; saved(); end
             end
-            if m then W.actionGlyph(dl, x + 2 * s, y + 2 * s, x + 30 * s, y + 30 * s, a); end
-            W.text(dl, x + 36 * s, y + 7 * s, a.name, m and (hover and theme.C.title or theme.C.text) or theme.C.dim, 14);
-            if m then W.dragSource(a); end
-            if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then openMacro(n); end
+            W.textRight(ldl, cx + rw, cy + 2 * s, tostring(#items), theme.C.dim, 13, 'number');
+            cy = W.headingAt(ldl, cx, cy, rw, f);
+            if #items == 0 then
+                W.text(ldl, cx + 8 * s, cy, f == game.NO_FOLDER and #list == 0
+                    and 'No macros yet: + New macro makes one.' or 'Empty: drag a macro onto this heading, or right-click it.',
+                    theme.C.dim, 13);
+                cy = cy + 22 * s;
+            end
+            for i, m in ipairs(items) do
+                local col = (i - 1) % cols;
+                if i > 1 and col == 0 then cy = cy + th + gap; end
+                macroTile(m, cx + col * (tw + gap), cy, tw, th);
+                if i == #items then cy = cy + th + gap; end
+            end
         end
-    end);
-    imgui.EndChild();
-    if not ok then error(err, 0); end
-
-    -- the one open
-    imgui.SameLine(0, 10 * s);
-    imgui.BeginChild('##medit', { w - listW - 10 * s, h }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
-    ok, err = pcall(function ()
-        local ew = w - listW - 24 * s;
-        if not V.macro then
-            imgui.TextColored(theme.C.dim, 'Pick a macro to write or change it.');
-            imgui.Spacing();
-            imgui.TextWrapped('A macro is a list of commands, one a line, sent in turn: /ma "Cure" <t>, /ja "Provoke" <t>, /p Pulling!  Put /wait 2 on a line of its own (or <wait 2> at the end of a line) to hold the rest for 2 seconds. Drag a macro onto a hotbar to use it.');
-            return;
-        end
-        W.heading('Macro ' .. V.macro, ew);
-        imgui.PushItemWidth(ew);
-        imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
-        imgui.InputTextWithHint('##mname', 'Name', V.mName, 32);
-        if imgui.IsItemDeactivatedAfterEdit() then saveMacro(); end
-        imgui.InputTextMultiline('##mtext', V.mText, 2048, { ew, math.max(120 * s, h - 150 * s) });
-        if imgui.IsItemDeactivatedAfterEdit() then saveMacro(); end
-        imgui.PopStyleColor(1);
-        imgui.PopItemWidth();
-        imgui.Dummy({ 1, 4 * s });
-        if W.button('##mrun', 'Run', 90 * s) then saveMacro(); game.runMacro(V.mText[1]); end
-        imgui.SameLine(0, 8 * s);
-        if W.button('##msave', 'Save', 90 * s) then saveMacro(); end
-        imgui.SameLine(0, 8 * s);
-        if W.button('##mdel', 'Clear', 90 * s) then V.mName[1], V.mText[1] = '', ''; saveMacro(); end
+        imgui.SetCursorScreenPos({ cx, cy });
+        imgui.Dummy({ 1, 1 });
     end);
     imgui.EndChild();
     if not ok then error(err, 0); end
@@ -351,8 +435,12 @@ local function draw(win)
     -- the hint, as much of it as fits before DISPLAY MODE
     local hx = x0 + 16 * s + r * 2;
     local room = (x0 + win.w - bw - 18 * s) - W.measure('DISPLAY MODE', 15, 'number') - 16 * s - hx;
-    for _, hint in ipairs({ 'Click: use   ·   Drag: onto a hotbar   ·   Hover: what it does',
-        'Click: use   ·   Drag: onto a hotbar', 'Click: use' }) do
+    local hints = V.cat == 'macros'
+        and { 'Click: edit   ·   Drag: onto a hotbar or folder   ·   Right-click: more',
+            'Click: edit   ·   Drag: onto a hotbar', 'Click: edit' }
+        or { 'Click: use   ·   Drag: onto a hotbar   ·   Hover: what it does',
+            'Click: use   ·   Drag: onto a hotbar', 'Click: use' };
+    for _, hint in ipairs(hints) do
         if W.measure(hint, 14) <= room then W.text(dl, hx, fy + 11 * s, hint, theme.C.dim, 14); break; end
     end
     imgui.SetCursorScreenPos({ x0 + win.w - bw - 8 * s, fy + 8 * s });
@@ -378,4 +466,4 @@ local function levelRight(dl, xr, y)
 end
 
 return { id = 'actions', title = 'Actions & Traits', w = 860, h = 640, x = 0.30, y = 0.12, resizable = true,
-    minW = 620, minH = 400, draw = draw, titleRight = levelRight };
+    minW = 620, minH = 400, draw = draw, titleRight = levelRight, view = V };

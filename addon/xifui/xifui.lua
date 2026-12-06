@@ -95,7 +95,8 @@ local defaults = T{
         lock           = false, -- hotbar slots can't be dragged off
         windows        = T{},   -- which are open and where
         hotbar         = T{},   -- what is on the hotbars
-        macros         = T{},   -- your macros: m1..m40 = { name, text }
+        macros         = T{},   -- your macros: m1, m2, ... = { name, text, folder }
+        macro_folders  = T{},   -- your macro folders, in order (General, always first, is not listed)
     },
 };
 

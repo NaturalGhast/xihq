@@ -1352,6 +1352,73 @@ test('a hotbar slot shows the same tooltip as Actions & Traits', function ()
     noErrors();
 end);
 
+test('macros: as many as you make, in folders you name', function ()
+    local savedM, savedF, savedN = S.macros, S.macro_folders, S.macro_next;
+    S.macros, S.macro_folders, S.macro_next = { m2 = { name = 'Old', text = '/p hi' } }, {}, nil;
+    local a = game.newMacro(game.NO_FOLDER);
+    local b = game.newMacro(game.NO_FOLDER);
+    eq(a, 3, 'a new macro gets the next id');
+    eq(b, 4, 'and the next');
+    game.deleteMacro(b);
+    eq(game.newMacro(game.NO_FOLDER), 5, 'a deleted id is never handed out again (a hotbar may point at it)');
+    eq(game.addFolder('Pulls'), true, 'a folder');
+    eq(game.addFolder('  pulls '), false, 'not the same name twice');
+    eq(game.addFolder(''), false, 'not an empty name');
+    eq(game.addFolder('Heals'), true);
+    local c = game.newMacro('Heals');
+    game.macro(c).name = 'Big heal';
+    game.macro(a).name = 'Zed';
+    game.macro(2).folder = 'Pulls';
+    local list = game.macroList();
+    local order = {};
+    for _, m in ipairs(list) do order[#order + 1] = m.folder .. ':' .. m.name; end
+    eq(table.concat(order, ','), 'General:Macro 5,General:Zed,Pulls:Old,Heals:Big heal', 'by folder, then name');
+    eq(game.renameFolder('Pulls', 'Heals'), false, 'not onto another folder');
+    eq(game.renameFolder('Pulls', 'Openers'), true, 'renamed');
+    eq(game.macro(2).folder, 'Openers', 'its macro went with it');
+    game.moveFolder('Heals', -1);
+    eq(table.concat(game.macroFolders(), ','), 'General,Heals,Openers', 'moved up');
+    game.deleteFolder('Openers');
+    eq(game.macro(2) ~= nil and game.macro(2).folder, nil, 'a deleted folder\'s macro is kept, in General');
+    eq(table.concat(game.macroFolders(), ','), 'General,Heals');
+    -- a macro whose folder vanished from the list is shown in General
+    game.macro(c).folder = 'Gone';
+    local found;
+    for _, m in ipairs(game.macroList()) do if m.id == c then found = m.folder; end end
+    eq(found, 'General', 'a lost folder\'s macro shows in General');
+
+    -- the page draws its folders and tiles, the editor its own window
+    local actions = require('modules.ui.windows.actions');
+    ui.wm.open('actions');
+    actions.view.cat = 'macros';
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##mnew'], true, 'the New macro button');
+    eq(_G.lastIds['##mnewf'], true, 'the New folder button');
+    eq(_G.lastIds['##mc2'], true, 'a macro\'s tile');
+    eq(_G.lastIds['##mf2'], true, 'a folder\'s heading');
+    actions.view.folderEdit = { buf = { 'Buffs' } };
+    frames(1);
+    noErrors();
+    eq(_G.lastIds['##mfok'], true, 'the folder name box');
+    actions.view.folderEdit = nil;
+    local editor = require('modules.ui.windows.macroedit');
+    editor.edit(2);
+    eq(ui.wm.isOpen('macroedit'), true, 'the editor opens in its own window');
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##metext'] or _G.lastIds['##mename'] or _G.lastIds['##merun'], true, 'the editor draws');
+    game.deleteMacro(2);
+    frames(1);
+    noErrors();
+    ui.wm.close('macroedit');
+    ui.wm.close('actions');
+    actions.view.cat = 'ja';
+    S.macros, S.macro_folders, S.macro_next = savedM, savedF, savedN;
+end);
+
 test('HUD elements draw from Ashita\'s settings tables, whose size is a method', function ()
     local wm = ui.wm;
     local hl = require('modules.ui.hudlayout');
