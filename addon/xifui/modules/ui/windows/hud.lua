@@ -167,6 +167,14 @@ local GLYPH = {
         dl:AddLine({ cx + r * 0.6, cy - r * 0.6 }, { cx + r * 0.6, cy - r * 0.15 }, c, 2.5 * s);
         dl:AddLine({ cx - r * 0.55, cy + r * 0.2 }, { cx - r * 0.2, cy + r * 0.55 }, c, 2.5 * s);
     end,
+    armoury = function (dl, cx, cy, r, c, s)   -- a shield
+        dl:AddBezierCubic({ cx - r * 0.55, cy - r * 0.55 }, { cx - r * 0.55, cy + r * 0.2 }, { cx - r * 0.3, cy + r * 0.55 },
+            { cx, cy + r * 0.75 }, c, 2 * s, 14);
+        dl:AddBezierCubic({ cx + r * 0.55, cy - r * 0.55 }, { cx + r * 0.55, cy + r * 0.2 }, { cx + r * 0.3, cy + r * 0.55 },
+            { cx, cy + r * 0.75 }, c, 2 * s, 14);
+        dl:AddLine({ cx - r * 0.55, cy - r * 0.55 }, { cx + r * 0.55, cy - r * 0.55 }, c, 2 * s);
+        dl:AddLine({ cx, cy - r * 0.55 }, { cx, cy + r * 0.6 }, c, 1.5 * s);
+    end,
     menu = function (dl, cx, cy, r, c, s)
         for k = -1, 1 do dl:AddLine({ cx - r * 0.55, cy + k * r * 0.4 }, { cx + r * 0.55, cy + k * r * 0.4 }, c, 2.5 * s); end
     end,
@@ -184,6 +192,9 @@ M.GLYPH = GLYPH;
 M.MENU = {
     { id = 'character', label = 'Character', act = function () M.wm.toggle('character'); end, key = 'win_character' },
     { id = 'inventory', label = 'Inventory', act = function () M.wm.toggle('inventory'); end, key = 'win_inventory' },
+    { id = 'armoury',   label = 'Armoury Chest', act = function ()
+        if M.wm.isOpen('armoury') then M.wm.close('armoury'); else require('modules.ui.windows.armoury').show(); end
+    end, key = 'win_armoury' },
     { id = 'actions',   label = 'Actions & Traits', act = function () M.wm.toggle('actions'); end, key = 'win_actions' },
     { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },

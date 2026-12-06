@@ -14,17 +14,7 @@ local LEFT  = { 0, 4, 5, 6, 10, 7, 8, 15 };    -- main, head, body, hands, waist
 local RIGHT = { 1, 2, 3, 9, 11, 12, 13, 14 };   -- sub, ranged, ammo, neck, ears, rings
 
 local function slotMenu(slot)
-    local list = game.candidates(slot);
-    local menuItems = {};
-    for k, it in ipairs(list) do
-        if k > 14 then break; end
-        local lvl = it.res and it.res.Level or 0;
-        menuItems[#menuItems + 1] = { ('%s%s'):format(it.name, lvl > 0 and ('  (Lv.' .. lvl .. ')') or ''), function ()
-            game.run(game.equipCommand(slot, it.name));
-        end };
-    end
-    if #menuItems == 0 then menuItems[1] = { 'Nothing in your bags fits here.', function () end, true }; end
-    W.openMenu(game.SLOTS[slot].label, menuItems);
+    require('modules.ui.windows.armoury').show(slot);
 end
 
 local function gearColumn(col, x, y, size, gap)
@@ -39,8 +29,8 @@ local function gearColumn(col, x, y, size, gap)
             end or nil,
         });
         if hover then
-            if eq then items.tip(eq.res, eq.id, game.SLOTS[slot].label, nil, 'Click: change');
-            else W.tip({ { game.SLOTS[slot].label, theme.C.gold, 15, true }, { 'Empty. Click for gear that fits.', theme.C.dim, 13 } }); end
+            if eq then items.tip(eq.res, { note = game.SLOTS[slot].label, hint = 'Click: change it in the Armoury Chest' });
+            else W.tip({ { game.SLOTS[slot].label, theme.C.gold, 15, true }, { 'Empty. Click for gear that fits (Armoury Chest).', theme.C.dim, 13 } }); end
         end
         if click or rclick then slotMenu(slot); end
     end

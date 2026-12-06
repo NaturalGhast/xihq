@@ -61,10 +61,19 @@ local function draw(win)
         M.wm.close('mainmenu');
         if M.gameMenu then M.gameMenu(); end
     end
+    -- the game's own /logout and /shutdown: each counts down, and moving cancels it
+    local function confirm(title, what, cmd)
+        W.openMenu(title, {
+            { what, function () M.wm.close('mainmenu'); require('modules.ui.game').run(cmd); end },
+            { 'Cancel', function () end },
+        });
+    end
+    if row('logout', 'Log out', '', nil, w) then confirm('Log out?', 'Log out', '/logout'); end
+    if row('shutdown', 'Exit game', '', nil, w) then confirm('Exit the game?', 'Exit game', '/shutdown'); end
     imgui.Dummy({ 1, 4 * s });
     imgui.TextColored(theme.C.dim, 'Shift-drag anything on screen to move it.');
 end
 
-M.def = { id = 'mainmenu', title = 'Main Menu', w = 330, h = 600, x = 0.70, y = 0.22, draw = draw };
+M.def = { id = 'mainmenu', title = 'Main Menu', w = 330, h = 740, x = 0.70, y = 0.22, draw = draw };
 
 return M;

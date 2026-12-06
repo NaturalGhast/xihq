@@ -59,6 +59,7 @@ M.ACTIONS = {
     { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C
     { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x30 },   -- B
     { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P
+    { id = 'win_armoury',  group = 'Menus',    label = 'Armoury Chest',         own = true, key = 0x31 },   -- N
     { id = 'win_party',    group = 'Menus',    label = 'Party list (show/hide)', own = true, key = 0 },
 };
 -- Switch target is xifui's (cycles enemies) while its targeting is on.
@@ -186,7 +187,8 @@ function M.key_state(e)
     if not e.data_raw or not S then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
     if M.capturing then M.capture(p); return; end
-    if not S.enabled or M.bypass() or modifierHeld(p) then
+    M.modHeld = modifierHeld(p);
+    if not S.enabled or M.bypass() or M.modHeld then
         for k in pairs(ownDown) do ownDown[k] = p[k] >= 0x80 or nil; end
         applyTaps(p);
         return;
@@ -229,6 +231,16 @@ function M.key_data(e)
     if not S or not S.enabled or M.bypass() then return; end
     if M.capturing then e.blocked = true; return; end
     if e.key and M.changed[e.key] then e.blocked = true; end
+end
+
+---key (window messages): the same keys' WM_KEYDOWN/UP don't reach the game either, in case it reads a key
+---there as well as from DirectInput. The scan code is the DirectInput key (extended keys + 0x80).
+function M.windowKey(e)
+    if not S or not S.enabled or M.capturing or M.modHeld or M.bypass() then return; end
+    local lp = e.lparam or 0;
+    local scan = bit.band(bit.rshift(lp, 16), 0xFF);
+    if bit.band(lp, 0x01000000) ~= 0 then scan = scan + 0x80; end
+    if scan ~= 0 and M.changed[scan] then e.blocked = true; end
 end
 
 -- ---------------------------------------------------------------- picking a key (the settings window)

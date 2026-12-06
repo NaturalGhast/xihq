@@ -1,6 +1,6 @@
 --[[
-* xifui - an item's tooltip: name, what it is, its description (stats are in the game's description text),
-* level and jobs.
+* xifui - an item's tooltip: name, Rare/Ex, its description (FFXI keeps an item's stats there), level and
+* jobs, and what you can do with it now (or why you can't).
 --]]
 
 local theme = require('modules.ui.theme');
@@ -19,16 +19,27 @@ local function jobList(mask)
     return table.concat(out, ' ');
 end
 
----Shows an item's tooltip. r: the item's resource; note: a line on top (e.g. the slot or bag).
-function M.tip(r, id, note, count, hint)
+---The tooltip's last line for an item in a bag: what a double-click does, or why it does nothing.
+function M.hintFor(it, worn)
+    local act, why = game.action(it, worn);
+    if act == 'equip' then return { 'Double-click: equip  ·  Right-click: more', theme.C.dim }; end
+    if act == 'use' then return { 'Double-click: use  ·  Right-click: more', theme.C.dim }; end
+    if why then return { why, worn and theme.C.accent or theme.C.bad }; end
+    return nil;
+end
+
+---Shows an item's tooltip. r: the item's resource. o: { note (a line on top), count, hint = text or
+---{ text, colour }, compare = the item worn in that slot now }.
+function M.tip(r, o)
+    o = o or {};
     if not r then
-        W.tip({ { note or 'Unknown item', theme.C.dim } });
+        W.tip({ { o.note or 'Unknown item', theme.C.dim } });
         return;
     end
     local lines = {};
-    if note then lines[#lines + 1] = { note, theme.C.dim, 12 }; end
+    if o.note then lines[#lines + 1] = { o.note, theme.C.dim, 12 }; end
     local name = game.text(r.Name);
-    if count and count > 1 then name = name .. '  x' .. count; end
+    if o.count and o.count > 1 then name = name .. '  x' .. o.count; end
     lines[#lines + 1] = { name, theme.C.title, 16, true };
     local flags = r.Flags or 0;
     local tags = {};
@@ -45,13 +56,17 @@ function M.tip(r, id, note, count, hint)
         lines[#lines + 1] = '';
         lines[#lines + 1] = { ('%s%s'):format(lvl > 0 and ('Lv.' .. lvl .. '  ') or '', jobs or ''), theme.C.gold, 13 };
     end
-    local slot = game.slotFor(r);
-    if hint then
-        lines[#lines + 1] = { hint, theme.C.dim, 12 };
-    elseif slot then
-        lines[#lines + 1] = { 'Double-click: equip  ·  Right-click: more', theme.C.dim, 12 };
-    elseif game.usable(r) then
-        lines[#lines + 1] = { 'Double-click: use  ·  Right-click: more', theme.C.dim, 12 };
+    if o.compare then
+        lines[#lines + 1] = '';
+        lines[#lines + 1] = { 'Wearing now: ' .. o.compare.name, theme.C.dim, 13 };
+        local cd = game.text(o.compare.res and o.compare.res.Description);
+        if cd ~= '' then lines[#lines + 1] = { cd, theme.C.dim, 13, wrap = true }; end
+    end
+    local h = o.hint;
+    if h then
+        if type(h) == 'string' then h = { h, theme.C.dim }; end
+        lines[#lines + 1] = '';
+        lines[#lines + 1] = { h[1], h[2] or theme.C.dim, 12 };
     end
     W.tip(lines);
 end

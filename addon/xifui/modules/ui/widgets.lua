@@ -110,6 +110,32 @@ function W.tabs(id, labels, current, width)
     return current;
 end
 
+---A tick box with a label; returns the new value.
+function W.toggle(id, label, on)
+    local s = S();
+    local lw, lh = W.measure(label, 13);
+    local h = 24 * s;
+    local x, y, hover = hit(id, 22 * s + lw, h);
+    local dl = imgui.GetWindowDrawList();
+    local bx, by = x, y + (h - 16 * s) / 2;
+    dl:AddRectFilled({ bx, by }, { bx + 16 * s, by + 16 * s }, theme.u32({ 0.05, 0.05, 0.05 }, 0.85), 3 * s);
+    dl:AddRect({ bx, by }, { bx + 16 * s, by + 16 * s }, theme.u32(hover and theme.C.accent or theme.C.line), 3 * s, 0, 1.5 * s);
+    if on then dl:AddRectFilled({ bx + 4 * s, by + 4 * s }, { bx + 12 * s, by + 12 * s }, theme.u32(theme.C.accent), 2 * s); end
+    W.text(dl, x + 22 * s, y + (h - lh) / 2, label, hover and theme.C.title or theme.C.dim, 13);
+    if imgui.IsItemClicked(0) then return not on; end
+    return on;
+end
+
+---The small "E" FFXI puts on gear you're wearing, in a slot's corner.
+function W.equippedMark(dl, x0, y0)
+    local s = S();
+    local r = 8 * s;
+    local cx, cy = x0 + r + 2 * s, y0 + r + 2 * s;
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.12, 0.10, 0.06 }, 0.95), 16);
+    dl:AddCircle({ cx, cy }, r, theme.u32(theme.C.accent), 16, 1.5 * s);
+    W.textCentre(dl, cx, cy - 7 * s, 'E', theme.C.accent, 11, true);
+end
+
 ---A square slot. Returns hovered, left-clicked, right-clicked, double-clicked, and its box.
 function W.slot(id, size, icon, opts)
     opts = opts or {};
@@ -124,6 +150,8 @@ function W.slot(id, size, icon, opts)
         W.textRight(dl, x + size - 3 * S(), y + size - 17 * S(), tostring(opts.count), theme.C.title, 13, true);
     end
     if opts.dim then dl:AddRectFilled({ x, y }, { x + size, y + size }, theme.u32({ 0, 0, 0 }, 0.55), 5 * S()); end
+    if opts.worn then W.equippedMark(dl, x, y); end
+    if opts.selected then dl:AddRect({ x, y }, { x + size, y + size }, theme.u32(theme.C.accent), 5 * S(), 0, 2.5 * S()); end
     return hover, imgui.IsItemClicked(0), imgui.IsItemClicked(1), hover and imgui.IsMouseDoubleClicked(0),
         { x, y, x + size, y + size };
 end

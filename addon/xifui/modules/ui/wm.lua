@@ -9,6 +9,18 @@ local W     = require('modules.ui.widgets');
 
 local M = { defs = {}, list = {}, stack = {}, S = nil };
 
+---How far the left button has dragged (Ashita may give it as two numbers or as an { x, y } table).
+local function dragDelta()
+    local a, b = imgui.GetMouseDragDelta(0, 1);
+    if type(a) == 'table' then return tonumber(a[1] or a.x) or 0, tonumber(a[2] or a.y) or 0; end
+    if type(a) == 'userdata' then return tonumber(a.x) or 0, tonumber(a.y) or 0; end
+    return tonumber(a) or 0, tonumber(b) or 0;
+end
+M.dragDelta = dragDelta;
+
+-- Windows being dragged by xifui this frame (each its own: one window's drawing mustn't clear another's).
+local moving = {};
+
 local TITLE = 38;   -- title bar height at 1080p
 local PAD   = 14;
 
@@ -86,7 +98,7 @@ local function drawFramed(def, st, sw, sh)
     local s = theme.s;
     local w, h = (st.w or def.w) * s, (st.h or def.h) * s;
     if st.x then
-        imgui.SetNextWindowPos({ st.x, st.y }, M.moved == def.id and ImGuiCond_Always or ImGuiCond_Appearing);
+        imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
     else
         imgui.SetNextWindowPos({ (def.x or 0.3) * sw, (def.y or 0.2) * sh }, ImGuiCond_Appearing);
     end
@@ -97,7 +109,7 @@ local function drawFramed(def, st, sw, sh)
         imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     end
     if M.focusNext == def.id then imgui.SetNextWindowFocus(); M.focusNext = nil; end
-    M.moved = nil;
+    moving[def.id] = nil;
 
     local flags = WIN_FLAGS;
     if not def.resizable then flags = bit.bor(flags, ImGuiWindowFlags_NoResize); end
@@ -131,15 +143,15 @@ local function drawFramed(def, st, sw, sh)
         imgui.SetCursorScreenPos({ x, y });
         imgui.InvisibleButton('##drag', { math.max(1, ww - cs - 16 * s), TITLE * s });
         if imgui.IsItemActive() and imgui.IsMouseDragging(0, 1) then
-            local dx, dy = imgui.GetMouseDragDelta(0, 1);
+            local dx, dy = dragDelta();
             imgui.ResetMouseDragDelta(0);
             st.x, st.y = x + dx, y + dy;
-            M.moved = def.id;
+            moving[def.id] = true;
         elseif imgui.IsItemDeactivated() and M.saved then
             M.saved();
         end
         -- moved another way (ImGui drags a window by any empty spot): keep where it is now, saved on release
-        if M.moved ~= def.id and (st.x ~= x or st.y ~= y) then
+        if not moving[def.id] and (st.x ~= x or st.y ~= y) then
             st.x, st.y = x, y;
             M.unsaved = true;
         end
@@ -168,22 +180,22 @@ local function drawHud(def, st, sw, sh)
     local s = theme.s;
     local w, h = def.w * s, (def.height and def.height() or def.h) * s;
     if st.x then
-        imgui.SetNextWindowPos({ st.x, st.y }, M.moved == def.id and ImGuiCond_Always or ImGuiCond_Appearing);
+        imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
     else
         imgui.SetNextWindowPos({ (def.x or 0.5) * sw - (def.anchorX or 0) * w, (def.y or 0.5) * sh }, ImGuiCond_Appearing);
     end
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
-    M.moved = nil;
+    moving[def.id] = nil;
     local began = imgui.Begin('###xifui_hud_' .. def.id, { true }, HUD_FLAGS);
     local okWin, errWin = pcall(function ()
     if began then
         local x, y = imgui.GetWindowPos();
         if not st.x then st.x, st.y = x, y; end
         if imgui.IsWindowHovered() and imgui.IsKeyDown(ImGuiKey_LeftShift) and imgui.IsMouseDragging(0, 1) then
-            local dx, dy = imgui.GetMouseDragDelta(0, 1);
+            local dx, dy = dragDelta();
             imgui.ResetMouseDragDelta(0);
             st.x, st.y = x + dx, y + dy;
-            M.moved = def.id;
+            moving[def.id] = true;
             M.hudMoved = true;
         elseif M.hudMoved and not imgui.IsMouseDown(0) then
             M.hudMoved = false;

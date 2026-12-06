@@ -53,7 +53,7 @@ end
 local function slotTip(a)
     if a.kind == 'item' then
         local r = game.itemRes(a.id);
-        require('modules.ui.windows.itemtip').tip(r, a.id, nil, game.itemCount(a.id), 'Click: use  ·  Right-click: remove');
+        require('modules.ui.windows.itemtip').tip(r, { count = game.itemCount(a.id), hint = 'Click: use  ·  Right-click: remove' });
         return;
     end
     W.tip({ { a.name, theme.C.title, 15, true }, { 'Click: use  ·  Drag off: remove', theme.C.dim, 12 } });

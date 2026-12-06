@@ -22,15 +22,28 @@ local errorsShown = {};
 local any = setmetatable({}, { __index = function () return function () end; end });
 
 local mouse = { x = 0, y = 0, down = false };
+-- Windows remember where they are; SetNextWindowPos applies on Always, or the first time.
+rawset(_G, 'ImGuiCond_Always', 1); rawset(_G, 'ImGuiCond_Appearing', 8);
+local wins, nextPos, curWin = {}, nil, nil;
+local drag = { on = false, dx = 0, dy = 0 };
 local imgui = setmetatable({
     GetIO = function () return { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false, WantTextInput = false }; end,
-    Begin = function () return true; end,
+    Begin = function (name)
+        curWin = name;
+        if nextPos and (nextPos.cond == 1 or wins[name] == nil) then wins[name] = { nextPos.x, nextPos.y }; end
+        wins[name] = wins[name] or { 100, 100 };
+        nextPos = nil;
+        return true;
+    end,
+    SetNextWindowPos = function (p, cond) nextPos = { x = p[1], y = p[2], cond = cond }; end,
+    IsItemActive = function () return drag.on and _G.lastButton == '##drag'; end,
+    IsMouseDragging = function () return drag.on; end,
     BeginChild = function () return true; end,
-    GetWindowPos = function () return 100, 100; end,
+    GetWindowPos = function () local p = wins[curWin] or { 100, 100 }; return p[1], p[2]; end,
     GetWindowSize = function () return 500, 500; end,
     GetCursorScreenPos = function () return 110, 140; end,
     GetMousePos = function () return mouse.x, mouse.y; end,
-    GetMouseDragDelta = function () return 0, 0; end,
+    GetMouseDragDelta = function () return drag.dx, drag.dy; end,
     CalcTextSize = function (t) return #tostring(t) * 7, 16; end,
     GetColorU32 = function () return 0; end,
     GetWindowDrawList = function () return any; end,
@@ -38,7 +51,7 @@ local imgui = setmetatable({
     AddFontFromFileTTF = function () return {}; end,
     IsMouseDown = function () return mouse.down; end,
     TextColored = function (_, text) errorsShown[#errorsShown + 1] = tostring(text); end,
-    InvisibleButton = function (id) _G.buttons = (_G.buttons or 0) + 1; _G.lastIds = _G.lastIds or {}; _G.lastIds[id] = true; end,
+    InvisibleButton = function (id) _G.lastButton = id; _G.buttons = (_G.buttons or 0) + 1; _G.lastIds = _G.lastIds or {}; _G.lastIds[id] = true; end,
 }, { __index = function () return function () return false; end; end });
 package.loaded['imgui'] = imgui;
 
@@ -279,6 +292,97 @@ test("keys: C/B/P open windows; '-' opens xifui's menu while it is on, the game'
     local buf = ffi.new('uint8_t[256]');
     keys.key_state({ data_raw = buf });
     eq(buf[0x0C], 0x80, 'tapped for the game');
+end);
+
+test('Armoury Chest: the slot grid and the gear for a slot draw; worn gear is marked', function ()
+    local armoury = require('modules.ui.windows.armoury');
+    armoury.show(0);
+    eq(ui.wm.isOpen('armoury'), true, 'opened');
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##as0'], true, 'the main-hand slot');
+    eq(_G.lastIds['##as15'], true, 'the back slot');
+    eq(_G.lastIds['##g0_2'], true, 'the knife, from the inventory');
+    local gear = game.gearFor(0);
+    eq(#gear, 1, 'one thing for the main hand');
+    eq(gear[1].worn, 0, 'and it is worn there');
+    ui.wm.close('armoury');
+end);
+
+test("inventory: worn gear can be hidden; hints say what a double-click does, or why not", function ()
+    ui.wm.open('inventory');
+    S.hide_equipped = false;
+    _G.lastIds = {};
+    frames(1);
+    eq(_G.lastIds['##it0_2'], true, 'the worn knife shows');
+    S.hide_equipped = true;
+    _G.lastIds = {};
+    frames(1);
+    eq(_G.lastIds['##it0_2'], nil, 'hidden');
+    eq(_G.lastIds['##it0_1'], true, 'the potion still shows');
+    S.hide_equipped = false;
+    ui.wm.close('inventory');
+    noErrors();
+    local potion = { bag = 0, index = 1, res = RES.items[4112] };
+    eq(game.action(potion), 'use');
+    eq(game.action({ bag = 5, index = 1, res = RES.items[4112] }), nil, 'not from the satchel');
+    local knife = { bag = 0, index = 2, res = RES.items[16465] };
+    eq(game.action(knife, nil), 'equip');
+    local act, why = game.action(knife, 0);
+    eq(act, nil); eq(why, 'Equipped.');
+    local staff = { bag = 0, index = 3, res = { Slots = 0x01, Jobs = bit.lshift(1, 4), Level = 1 } };   -- BLM only
+    act, why = game.action(staff, nil);
+    eq(why, "Your job can't wear this.");
+    local big = { bag = 0, index = 4, res = { Slots = 0x01, Jobs = 0, Level = 50 } };
+    act, why = game.action(big, nil);
+    eq(why, 'Needs level 50.');
+end);
+
+test('a window dragged by its title bar moves and stays, with the bars drawn after it', function ()
+    ui.wm.open('character');
+    frames(2);
+    local st = S.windows.character;
+    local x0, y0 = st.x, st.y;
+    drag.on, drag.dx, drag.dy = true, 30, 20;
+    frames(1);
+    drag.on, drag.dx, drag.dy = false, 0, 0;
+    frames(2);
+    eq(st.x, x0 + 30, 'x after the drag');
+    eq(st.y, y0 + 20, 'y after the drag');
+    local p = wins['Character###xifui_win_character'];
+    eq(p[1], x0 + 30, 'the window is there');
+    ui.wm.close('character');
+end);
+
+test('window dragging reads the drag as two numbers or as a table', function ()
+    local real = imgui.GetMouseDragDelta;
+    imgui.GetMouseDragDelta = function () return { 12, -5 }; end
+    local x, y = ui.wm.dragDelta();
+    eq(x, 12); eq(y, -5);
+    imgui.GetMouseDragDelta = function () return { x = 3, y = 4 }; end
+    x, y = ui.wm.dragDelta();
+    eq(x, 3); eq(y, 4);
+    imgui.GetMouseDragDelta = function () return 7, 8; end
+    x, y = ui.wm.dragDelta();
+    eq(x, 7); eq(y, 8);
+    imgui.GetMouseDragDelta = real;
+end);
+
+test("'-' is xifui's while the game says 'inline' (its chat line), and its window message is kept too", function ()
+    local gamestate = require('lib.gamestate');
+    eq(gamestate.noMenu('inline'), true);
+    eq(gamestate.noMenu('chatctrl'), true);
+    eq(gamestate.noMenu('equip'), false);
+    keys.ownActive = ui.owns;
+    keys.rebuild();
+    local e = { lparam = bit.lshift(0x0C, 16), blocked = false };
+    keys.windowKey(e);
+    eq(e.blocked, true, "'-' WM_KEYDOWN kept from the game");
+    e = { lparam = bit.lshift(0x11, 16), blocked = false };
+    keys.windowKey(e);
+    eq(e.blocked, false, 'W passes');
+    eq(ui.escMenu(), true, 'Esc may open the menu');
 end);
 
 test('targeting: the box under the cursor nearest the camera wins', function ()

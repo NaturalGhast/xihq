@@ -85,6 +85,8 @@ local defaults = T{
         tab_target     = true,  -- Tab cycles enemies, nearest first
         click_target   = true,  -- a click on someone targets them at once
         hide_in_events = true,
+        esc_menu       = true,  -- Esc with nothing open or targeted opens the main menu
+        hide_equipped  = false, -- the inventory leaves out what you're wearing
         lock           = false, -- hotbar slots can't be dragged off
         windows        = T{},   -- which are open and where
         hotbar         = T{},   -- what is on the hotbars
@@ -134,7 +136,7 @@ ashita.events.register('load', 'xifui_load', function ()
     local lastWhy;
     keys.bypass = function ()
         local m = gamestate.menu();
-        local why = gamestate.event() and 'an event' or ((m ~= '' and m ~= 'playermo') and ('menu "' .. m .. '"') or nil);
+        local why = gamestate.event() and 'an event' or ((not gamestate.noMenu(m)) and ('menu "' .. m .. '"') or nil);
         if debug.on and why ~= lastWhy then debug.log('keys: %s', why and ('left to the game: ' .. why) or 'remapped again'); end
         lastWhy = why;
         return why ~= nil;
@@ -170,16 +172,26 @@ ashita.events.register('text_in', 'xifui_text_in', function (e)
     chatmod.text_in(e);
 end);
 
-ashita.events.register('key', 'xifui_key', function (e) chatmod.key(e); end);
+ashita.events.register('key', 'xifui_key', function (e)
+    chatmod.key(e);
+    if not e.blocked and not (imgui.GetIO() or {}).WantTextInput then keys.windowKey(e); end
+end);
 -- Esc: closes xifui's window on top first; only when none is open does the game get it (to untarget,
 -- close its menus). Decided once per press, by whichever of the two key events sees it first.
 local DIK_ESC = 0x01;
 local escFor;      -- nil (up), 'xifui' or 'game'
 local function escPressed()
     if escFor == nil then
-        local mine = not keys.bypass() and ui.escape();
+        local free = not keys.bypass();
+        local mine = free and ui.escape();
+        local why = mine and 'closed a xifui window' or 'to the game';
+        -- nothing to close and nothing targeted: Esc opens xifui's main menu (as in FFXIV)
+        if free and not mine and ui.escMenu() and targeting.current() == 0 then
+            ui.wm.open('mainmenu');
+            mine, why = true, 'opened the main menu';
+        end
         escFor = mine and 'xifui' or 'game';
-        debug.log('Esc: %s', mine and 'closed a xifui window' or 'to the game');
+        debug.log('Esc: %s', why);
     end
     return escFor == 'xifui';
 end

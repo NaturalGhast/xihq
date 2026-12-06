@@ -22,6 +22,14 @@ function M.menu()
     return name:match('^menu%s+(.+)') or name;
 end
 
+-- Menu names the game reports while no real menu is open (the chat line, the player bar).
+M.FREE_MENUS = { [''] = true, inline = true, playermo = true, chatctrl = true };
+
+---True when no game menu has the keyboard and mouse.
+function M.noMenu(name)
+    return M.FREE_MENUS[name or M.menu()] == true;
+end
+
 ---True while an event (NPC talk, cutscene) runs.
 function M.event()
     if pEventSystem == 0 then return false; end

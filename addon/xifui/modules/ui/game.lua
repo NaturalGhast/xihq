@@ -297,6 +297,64 @@ function M.candidates(slot)
     return out;
 end
 
+---What you're wearing, by where it is: [bag * 1000 + index] = equipment slot.
+function M.equippedSet()
+    local set = {};
+    for slot = 0, 15 do
+        local e = M.equipped(slot);
+        if e then set[e.bag * 1000 + e.index] = slot; end
+    end
+    return set;
+end
+
+---Everything in your equip bags that goes in a slot, wearable or not: items with .fits (your job and level
+---can wear it) and .worn (the slot it's in now, if any). Wearable first, then by level.
+function M.gearFor(slot)
+    local me = M.me();
+    local worn = M.equippedSet();
+    local out = {};
+    for bag in pairs(M.EQUIP_BAGS) do
+        local _, max = M.bagSize(bag);
+        if max > 0 then
+            for _, it in ipairs(M.bagItems(bag)) do
+                local r = it.res;
+                if r and (r.Slots or 0) ~= 0 and bit.band(r.Slots, bit.lshift(1, slot)) ~= 0 then
+                    it.fits = M.fits(r, slot, me and me.job, me and me.level);
+                    it.worn = worn[it.bag * 1000 + it.index];
+                    out[#out + 1] = it;
+                end
+            end
+        end
+    end
+    table.sort(out, function (a, b)
+        if a.fits ~= b.fits then return a.fits; end
+        local la, lb = a.res.Level or 0, b.res.Level or 0;
+        if la ~= lb then return la > lb; end
+        return a.name < b.name;
+    end);
+    return out;
+end
+
+---What can be done with an item now: 'equip', 'use', or nil, and why not (a short sentence) when nil.
+function M.action(it, worn)
+    local r = it and it.res;
+    if not r then return nil, nil; end
+    local slot = M.slotFor(r);
+    if slot then
+        if worn then return nil, 'Equipped.'; end
+        local me = M.me();
+        if not M.fits(r, slot, me and me.job, nil) then return nil, "Your job can't wear this."; end
+        if me and (r.Level or 0) > me.level then return nil, ('Needs level %d.'):format(r.Level); end
+        if not M.EQUIP_BAGS[it.bag] then return nil, 'Move it to your inventory or a wardrobe to wear it.'; end
+        return 'equip';
+    end
+    if M.usable(r) then
+        if it.bag ~= 0 and it.bag ~= 3 then return nil, 'Move it to your inventory to use it.'; end
+        return 'use';
+    end
+    return nil, nil;
+end
+
 ---The first equipment slot an item goes in (nil: not gear).
 function M.slotFor(r)
     if not r or (r.Slots or 0) == 0 then return nil; end

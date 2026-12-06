@@ -229,7 +229,7 @@ end
 -- ---------------------------------------------------------------- look on / off
 
 -- Menus that leave the mouse to the camera (the chat line, the player and target menus).
-local FREE_MENUS = { [''] = true, inline = true, playermo = true, chatctrl = true };
+local FREE_MENUS = gamestate.FREE_MENUS;
 
 local function canLook()
     if not S.enabled then return false, 'camera off'; end

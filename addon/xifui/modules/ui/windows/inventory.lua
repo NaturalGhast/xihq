@@ -9,6 +9,7 @@ local gfx   = require('modules.ui.gfx');
 local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 local items = require('modules.ui.windows.itemtip');
+local wm    = require('modules.ui.wm');
 
 local V = { tab = 1, search = { '' } };
 
@@ -30,19 +31,24 @@ local function equipItem(it)
     if slot then game.run(game.equipCommand(slot, it.name)); end
 end
 
-local function itemMenu(it)
+local function itemMenu(it, worn)
     local list = {};
     local slot = game.slotFor(it.res);
+    local act = game.action(it, worn);
     if slot then
-        list[#list + 1] = { 'Equip', function () equipItem(it); end, not game.EQUIP_BAGS[it.bag] };
+        list[#list + 1] = { 'Equip', function () equipItem(it); end, act ~= 'equip' };
         if slot == 11 or slot == 13 then
             list[#list + 1] = { 'Equip (other ' .. (slot == 11 and 'ear' or 'ring') .. ')', function ()
                 game.run(game.equipCommand(slot + 1, it.name));
-            end, not game.EQUIP_BAGS[it.bag] };
+            end, act ~= 'equip' };
         end
+        list[#list + 1] = { 'Open in the Armoury Chest', function ()
+            local armoury = require('modules.ui.windows.armoury');
+            armoury.show(slot);
+        end };
     end
     if game.usable(it.res) then
-        list[#list + 1] = { 'Use', function () useItem(it); end, it.bag ~= 0 and it.bag ~= 3 };
+        list[#list + 1] = { 'Use', function () useItem(it); end, act ~= 'use' };
     end
     list[#list + 1] = { 'Put on a hotbar (drag it)', function () end, true };
     W.openMenu(it.name, list);
@@ -69,6 +75,9 @@ local function draw(win)
     imgui.PopItemWidth();
     local query = (V.search[1] or ''):lower();
     local bag = list[V.tab];
+    imgui.SameLine(0, 14 * s);
+    local hide = W.toggle('##hideeq', 'Hide equipped', wm.S and wm.S.hide_equipped == true);
+    if wm.S and hide ~= (wm.S.hide_equipped == true) then wm.S.hide_equipped = hide; if wm.saved then wm.saved(); end end
     imgui.SameLine();
     local _, cy = imgui.GetCursorScreenPos();
     local txt = query ~= '' and 'All bags' or ('%d / %d%s'):format(bag.n, bag.max, bag.home and '  (Mog House)' or '');
@@ -86,6 +95,12 @@ local function draw(win)
     else
         shown = game.bagItems(bag.id);
     end
+    local worn = game.equippedSet();
+    if hide then
+        local keep = {};
+        for _, it in ipairs(shown) do if not worn[it.bag * 1000 + it.index] then keep[#keep + 1] = it; end end
+        shown = keep;
+    end
 
     -- the grid (scrolls with the window)
     local size, gap = 44 * s, 6 * s;
@@ -99,12 +114,18 @@ local function draw(win)
         if (i - 1) % per ~= 0 then imgui.SameLine(0, gap); end
         local it = shown[i];
         if it then
-            local hover, _, rclick, dbl = W.slot('##it' .. it.bag .. '_' .. it.index, size, gfx.item(it.id), { count = it.count });
+            local w = worn[it.bag * 1000 + it.index];
+            local hover, _, rclick, dbl = W.slot('##it' .. it.bag .. '_' .. it.index, size, gfx.item(it.id),
+                { count = it.count, worn = w ~= nil, dim = w ~= nil });
             W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) });
-            if hover and not W.drag then items.tip(it.res, it.id, it.bagName, it.count); end
-            if rclick then itemMenu(it); end
+            if hover and not W.drag then
+                items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
+                    hint = items.hintFor(it, w) });
+            end
+            if rclick then itemMenu(it, w); end
             if dbl then
-                if game.slotFor(it.res) then equipItem(it); elseif game.usable(it.res) then useItem(it); end
+                local act = game.action(it, w);
+                if act == 'equip' then equipItem(it); elseif act == 'use' then useItem(it); end
             end
         else
             W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c, e) theme.slot(d, a, b, c, e, nil, false); end });
