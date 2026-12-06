@@ -4,9 +4,9 @@
 * Going on: presses Enter on the window, as atom0s's stepdialog add-on does (his signatures). Works in
 * game (seen in /xifui debug, 2026-12-05).
 *
-* Not done here any more: hiding its arrow. Neither the visibility bytes atom0s's hideparty sets for the
-* party list (already 0 on this window) nor moving the rectangles of the menu the game opens while it
-* waits (rem4li2) hid it. Moving that menu's header moved it for good (the header is kept from one line
+* Not done here: hiding its arrow. The window's +8 is the menu it opens while it waits (rem4li2), which
+* has no primitive for hideparty's visibility bytes, and moving that menu's rectangles did not hide it
+* either (in game, 2026-12-05); the arrow is drawn in the chat log. Moving that menu's header moved it for good (the header is kept from one line
 * to the next), so M.repair puts back what that build left moved.
 --]]
 
@@ -57,45 +57,6 @@ function M.goOn()
     local ok, err = pcall(onKeyDown, obj, 5, -1);
     if not ok then debug.log('eventmsg: go-on call failed: %s', tostring(err)); end
     return ok;
-end
-
----With /xifui debug, once per line waited on: what the window object points to at +8 (the game reads it
----there), whether that is a menu window (its name) and its primitive's visibility bytes. With
----/xifui hidetest, those bytes go to 0 while the box has the words (only when they read 1), and back.
-function M.arrow(waiting, hideTest)
-    local memsafe = require('lib.memsafe');
-    local h = M.arrowHidden;
-    if not waiting then
-        if h and not h.skip then
-            ashita.memory.write_uint8(h.prim + 0x69, h.a);
-            ashita.memory.write_uint8(h.prim + 0x6A, h.b);
-            debug.log('eventmsg: arrow test: bytes put back');
-        end
-        M.arrowHidden, M.logged = nil, nil;
-        return;
-    end
-    local obj = M.object();
-    if obj == 0 then return; end
-    local w = memsafe.u32(obj + 0x08);
-    local prim = w ~= 0 and memsafe.u32(w + 0x08) or 0;
-    if debug.on and not M.logged then
-        M.logged = true;
-        local a, b = memsafe.visBytes(prim);
-        local a0, b0 = memsafe.visBytes(w);
-        debug.log('eventmsg: window %08X, +8 -> %08X (menu "%s", bytes %s %s), its +8 -> %08X (bytes %s %s)', obj, w,
-            tostring(memsafe.menuName(w)), tostring(a0), tostring(b0), prim, tostring(a), tostring(b));
-    end
-    if not hideTest or prim == 0 then return; end
-    if not h then
-        local a, b = memsafe.visBytes(prim);
-        if a ~= 1 and b ~= 1 then M.arrowHidden = { skip = true }; return; end
-        M.arrowHidden = { prim = prim, a = a, b = b };
-        h = M.arrowHidden;
-        debug.log('eventmsg: arrow test: hiding primitive %08X', prim);
-    end
-    if h.skip then return; end
-    ashita.memory.write_uint8(h.prim + 0x69, 0);
-    ashita.memory.write_uint8(h.prim + 0x6A, 0);
 end
 
 -- The wait menu header's y values (16-bit) that the earlier build pushed down 3000 at a time.

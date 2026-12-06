@@ -46,7 +46,8 @@ A camera that handles like WoW or FFXIV.
 - **Both buttons** run forward. The **wheel** zooms, up to 30 yalms.
 - **Collision:** the camera comes in front of walls, follows you into doorways, and slides along the
   ground up behind your feet instead of going under it.
-- The game's own camera takes over again for events, first person and lock-on.
+- The game's own camera takes over for events, first person and lock-on; xifui takes it back as soon as
+  they end, at the zoom you had.
 
 Settings are on the Camera tab of `/xifui`. To turn it off: `/xifui camera off`.
 

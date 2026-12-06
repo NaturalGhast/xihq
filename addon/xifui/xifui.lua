@@ -294,7 +294,6 @@ local function help()
     say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - main menu).');
     say('/xifui win character|inventory|actions|mainmenu|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
-    say("/xifui hidetest - tries hiding the game's dialogue arrow and choice menu while xifui shows them (a test).");
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
 end
@@ -346,12 +345,6 @@ ashita.events.register('command', 'xifui_command', function (e)
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         say(camera.faceTest());
-    elseif args[2]:any('hidetest') then
-        local talk = require('modules.ui.windows.talk');
-        talk.hideTest = not talk.hideTest;
-        talk.choice.hideTest = talk.hideTest;
-        if talk.hideTest and not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
-        say('Hiding test ' .. (talk.hideTest and "on: the game's arrow and choice menu should vanish while xifui shows them." or 'off.'));
     elseif args[2]:any('talkprompt') then
         local talk = require('modules.ui.windows.talk');
         local code = (args[3] or ''):upper():gsub('^7F', '');

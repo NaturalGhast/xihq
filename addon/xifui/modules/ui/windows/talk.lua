@@ -207,9 +207,6 @@ function M.tick()
         else M.press(); debug.log('talk: went on with an Enter tap'); end
     end
     pcall(M.msg.repair);
-    local waiting = on and M.page ~= nil and M.page.waits and not M.page.sent and M.menu() == M.msg.WAIT_MENU;
-    local okA, errA = pcall(M.msg.arrow, waiting, M.hideTest == true);
-    if not okA then debug.log('talk: arrow: %s', tostring(errA)); end
     local okC, errC = pcall(M.choice.tick, on);
     if not okC then debug.log('talk: choice: %s', tostring(errC)); end
     if not on then M.native = false; end

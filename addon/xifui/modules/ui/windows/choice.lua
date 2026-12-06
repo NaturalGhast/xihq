@@ -15,13 +15,15 @@ local W         = require('modules.ui.widgets');
 local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
 local data      = require('lib.eventdata');
-local memsafe   = require('lib.memsafe');
 
 local M = { q = nil };
 
 M.MENU = 'query';
 local DIK_UP, DIK_DOWN, DIK_RETURN = 0xC8, 0xD0, 0x1C;
 local STEP = 0.12;   -- seconds between key presses
+-- How many of the game's key reads each press lasts: Enter only one, or the game's next line (which can
+-- come within two frames) takes it too and is skipped.
+local HOLD = { [DIK_UP] = 2, [DIK_DOWN] = 2, [DIK_RETURN] = 1 };
 
 -- Seams for tests.
 local okFfi, ffi = pcall(require, 'ffi');
@@ -30,7 +32,7 @@ M.now = function ()
     return ok and t or os.clock();
 end
 M.menu = function () return gamestate.menu(); end
-M.tap = function () end   -- set by xifui: (dik) presses a key for the game
+M.tap = function () end   -- set by xifui: (dik, polls) presses a key for the game
 M.find = function () return data.findQuery(); end
 M.context = function (entIndex)
     local ctx = { params = data.params };
@@ -72,7 +74,6 @@ function M.tick(on)
     if not open then
         if M.q or M.tries then debug.log('choice: closed'); end
         M.q, M.tries, M.seq, M.box, M.rows = nil, nil, nil, nil, nil;
-        M.hideQuery(false);
         return;
     end
     -- the game fills its choice in over a frame or two: try for half a second
@@ -87,10 +88,9 @@ function M.tick(on)
     end
     if M.seq and #M.seq > 0 and t >= (M.nextAt or 0) then
         local k = table.remove(M.seq, 1);
-        M.tap(k);
+        M.tap(k, HOLD[k] or 1);
         M.nextAt = t + STEP;
     end
-    M.hideQuery(M.hideTest == true);
 end
 
 ---Answers with the option at pos (1-based in the list): the game's cursor goes there, then Enter.
@@ -112,62 +112,6 @@ function M.cursorKey(dir)
     if not q or q.chosen then return; end
     local n = #q.list;
     q.cursor = ((q.cursor - 1 + dir) % n) + 1;
-    M.logCursor();
-end
-
--- ---------------------------------------------------------------- looking into the game's menu (debug)
-
----With /xifui debug: what changed in the choice menu's object since the last key, to find its cursor.
-function M.logCursor()
-    if not debug.on then return; end
-    local obj, hdr = gamestate.menuObject();
-    local function snap(at, n)
-        if at == 0 or not memsafe.readable(at, n) then return nil; end
-        return ashita.memory.read_string(at, n);
-    end
-    for _, it in ipairs({ { 'obj', obj }, { 'hdr', hdr } }) do
-        local now = snap(it[2], 0x100);
-        local before = M.snaps and M.snaps[it[1]];
-        if now and before then
-            local diffs = {};
-            for i = 1, #now do
-                if now:byte(i) ~= before:byte(i) then
-                    diffs[#diffs + 1] = ('+%02X %d->%d'):format(i - 1, before:byte(i), now:byte(i));
-                end
-            end
-            debug.log('choice: cursor %d; %s changed: %s', M.q and M.q.cursor or -1, it[1], table.concat(diffs, ', '));
-        end
-        M.snaps = M.snaps or {};
-        M.snaps[it[1]] = now;
-    end
-end
-
----/xifui hidetest: hides the game's choice menu through its primitive's visibility bytes (as hideparty
----does), to see in game whether that works. Only bytes that read 1 are touched, and put back while the
----menu is still open.
-function M.hideQuery(on)
-    local h = M.hidden;
-    if on then
-        local obj = gamestate.menuObject();
-        local prim = obj ~= 0 and memsafe.u32(obj + 0x08) or 0;
-        if prim == 0 then return; end
-        if not h or h.prim ~= prim then
-            local a, b = memsafe.visBytes(prim);
-            debug.log('choice: menu primitive %08X, bytes %s %s', prim, tostring(a), tostring(b));
-            if a ~= 1 and b ~= 1 then M.hidden = { prim = prim, skip = true }; return; end
-            M.hidden = { prim = prim, a = a, b = b };
-            h = M.hidden;
-        end
-        if h.skip then return; end
-        ashita.memory.write_uint8(prim + 0x69, 0);
-        ashita.memory.write_uint8(prim + 0x6A, 0);
-    elseif h then
-        if not h.skip and M.menu() == M.MENU then
-            ashita.memory.write_uint8(h.prim + 0x69, h.a);
-            ashita.memory.write_uint8(h.prim + 0x6A, h.b);
-        end
-        M.hidden = nil;
-    end
 end
 
 -- ---------------------------------------------------------------- drawing

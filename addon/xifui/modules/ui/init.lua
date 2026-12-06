@@ -45,7 +45,7 @@ function M.init(settings, opts)
     game.S, game.saved = settings, opts.save;
     talk.S = settings;
     talk.press = function () if opts.keys then opts.keys.tap(talk.DIK_RETURN, 3); end end;
-    talk.choice.tap = function (dik) if opts.keys then opts.keys.tap(dik, 3); end end;
+    talk.choice.tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls or 1); end end;
     wm.init(settings, opts.save);
     debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
 end

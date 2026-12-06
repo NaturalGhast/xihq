@@ -283,6 +283,24 @@ test('first person, lock-on and zoning give the camera back to the game', functi
     eq(camera.L.looking, nil, 'look ended');
 end);
 
+test('after first person xifui takes the camera back at once, at the zoom it had', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();         -- xifui holds it (a look)
+    buttons = {}; mouse(0x205); camera.update();               -- and lets go
+    local _, _, d0 = gameAngles();
+    af.firstPerson = 1;
+    camera.update();
+    eq(camera.O.active, false, 'the game has it');
+    af.firstPerson = 0;
+    local _, f = getCam();
+    setCam(orbit.position(f, 1, 0.5, 4), f);                   -- the game's camera, at its own zoom
+    camera.update();
+    eq(camera.O.active, true, 'taken back without a click');
+    local y, _, d = gameAngles();
+    near(y, 1, 'facing where the game left it');
+    near(d, d0, 'at the zoom it had');
+end);
+
 test('the wheel zooms', function ()
     fresh(0, 0.3);
     eq(mouse(0x20A, nil, nil, 120).blocked, true, 'wheel taken');

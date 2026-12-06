@@ -278,6 +278,9 @@ end
 local function release(why)
     if not O.active then return; end
     O.active = false;
+    -- the game wants it for a while (an event, first person...): take it back after, at this zoom
+    L.resume = (why == 'event' or why == 'first person' or why == 'locked on' or why == 'camera locked')
+        and { dist = O.dist } or nil;
     debug.log('camera back to the game (%s)', why);
 end
 M.release = release;
@@ -716,6 +719,17 @@ function M.update()
         O.growSpeed = math.min((O.growSpeed or 0) + NEAR_ACCEL * dt, NEAR_SPEED);
         O.near = O.near + O.growSpeed * dt;
         if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
+    end
+    -- back from an event (or first person, lock-on): the camera is xifui's again at once, at the zoom it had
+    if L.resume and not O.active and not L.looking and S.enabled then
+        local addr = cameraAddr();
+        local okNeed, why = pcall(gameNeedsCamera);
+        if addr and okNeed and not why then
+            takeOver(addr);
+            O.dist = math.max(S.zoom_min, math.min(S.zoom_max, L.resume.dist or O.dist));
+            L.resume = nil;
+            debug.log('camera taken back after the game had it, at %.2f', O.dist);
+        end
     end
     O.adopt = not L.looking and not L.easing;
     apply('present');
