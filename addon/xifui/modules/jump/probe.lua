@@ -625,6 +625,107 @@ M.hopLift = hop.lift;
 
 local HP;   -- the hop test: { r, mode, off, v0, v0s, base, t0, on, traced }
 
+-- ---------------------------------------------------------------- the emote's motion data
+--[[
+The lift is in the emote's motion (keyframes per bone), played by the skeleton embedded in the model at
++0x674 (the bone position method, vtable +0x1C8 = FFXiMain+0D4800, asks it). jumptest motion takes the
+model's MO_FROM..MO_TO and the MO_SPAN bytes each pointer there leads to, just before /jump motion and
+MO_MID seconds into it, and logs what changed: fields that now lead somewhere new, and what is there
+(dwords and floats), to find the motion being played. Reads only.
+--]]
+M.MO_FROM, M.MO_TO, M.MO_SPAN, M.MO_MID, M.MO_DUMP = 0x600, 0x900, 0x100, 0.25, 0x80;
+local MO;       -- { r, t0, before, mid }
+local moAsk;
+
+local function moSnap(actor)
+    local snap = { model = {}, at = {} };
+    if not M.readable(actor + M.MO_FROM, M.MO_TO - M.MO_FROM) then return nil; end
+    for o = M.MO_FROM, M.MO_TO - 4, 4 do
+        local v = peekU32(actor + o);
+        snap.model[o] = v;
+        if snap.at[v] == nil and v % 4 == 0 and M.readable(v, M.MO_SPAN) then
+            local t = {};
+            for k = 0, M.MO_SPAN - 4, 4 do t[k] = peekU32(v + k); end
+            snap.at[v] = t;
+        end
+    end
+    return snap;
+end
+
+local function moDump(a, why)
+    if not M.readable(a, M.MO_DUMP) then debug.log('jumptest motion: %s 0x%08X (not readable)', why, a); return; end
+    debug.log('jumptest motion: %s 0x%08X:', why, a);
+    for row = 0, M.MO_DUMP - 0x10, 0x10 do
+        local hx, fl = {}, {};
+        for k = 0, 0xC, 4 do
+            local v = peekU32(a + row + k);
+            hx[#hx + 1] = ('%08X'):format(v);
+            local f = M.readFloat(a + row + k);
+            fl[#fl + 1] = (f == f and math.abs(f) < 1e6) and ('%9.3f'):format(f) or '        -';
+        end
+        debug.log('jumptest motion:   +%02X  %s  |%s', row, table.concat(hx, ' '), table.concat(fl, ' '));
+    end
+end
+
+local function moReport()
+    local b, m = MO.before, MO.mid;
+    local dumped, n = {}, 0;
+    local function dump(a, why)
+        if dumped[a] or n >= 40 then return; end
+        dumped[a] = true; n = n + 1;
+        moDump(a, why);
+    end
+    local changed = 0;
+    for o = M.MO_FROM, M.MO_TO - 4, 4 do
+        local v0, v1 = b.model[o], m.model[o];
+        if v0 ~= v1 then
+            changed = changed + 1;
+            debug.log('jumptest motion: model+0x%03X %08X -> %08X%s', o, v0, v1, m.at[v1] and ' (leads somewhere)' or '');
+            if m.at[v1] and not b.at[v1] then dump(v1, ('model+0x%03X now leads to'):format(o)); end
+        end
+    end
+    -- what the unchanged fields lead to, changed inside: new pointers there
+    for o = M.MO_FROM, M.MO_TO - 4, 4 do
+        local v = b.model[o];
+        if v == m.model[o] and b.at[v] and m.at[v] then
+            for k = 0, M.MO_SPAN - 4, 4 do
+                local x0, x1 = b.at[v][k], m.at[v][k];
+                if x0 ~= x1 and x1 % 4 == 0 and x1 >= 0x10000 and x1 < 0x7FFF0000 and M.readable(x1, M.MO_DUMP) then
+                    debug.log('jumptest motion: [model+0x%03X]+0x%02X %08X -> %08X', o, k, x0, x1);
+                    dump(x1, ('[model+0x%03X]+0x%02X now leads to'):format(o, k));
+                end
+            end
+        end
+    end
+    M.say(('motion: %d model fields changed, %d places dumped to the log'):format(changed, n));
+end
+
+local function moFrame()
+    local t = M.now() - MO.t0;
+    if t >= M.MO_MID then
+        MO.mid = moSnap(MO.r.actor);
+        if MO.mid then moReport(); else M.say('motion: the model is gone'); end
+        MO = nil;
+    end
+end
+
+local function moStart()
+    local r = M.locate();
+    if not r then M.say('motion: no character'); return; end
+    local before = moSnap(r.actor);
+    if not before then M.say('motion: the model is not readable'); return; end
+    MO = { r = r, t0 = M.now(), before = before };
+    M.gameCommand('/jump motion');
+    debug.log('jumptest motion: model 0x%08X, before taken, /jump motion asked for', r.actor);
+end
+
+---jumptest motion: what in the model's skeleton switches to new data when /jump motion plays.
+function M.motion()
+    if MO or moAsk then return 'already running'; end
+    moAsk = true;
+    return 'playing /jump motion and looking for its motion data: stand still';
+end
+
 local function hopFrame()
     if not HP then return; end
     local r = HP.r;
@@ -1031,6 +1132,21 @@ function M.watch(seconds)
     return ('watching the height for %d s: walk about, up and down a slope, onto and off a rock'):format(seconds or 5);
 end
 
+---Watches the emote's lift (model+0x7F0 and +0x7E8, modules/jump/hop) while /jump motion plays: which
+---code writes them, and where small copies into them come from. Stand still for it.
+function M.liftWatch(seconds)
+    if W then return 'already watching'; end
+    local r, why = M.locate();
+    if not r then return why; end
+    local err = M.watchStart({
+        { addr = r.actor + 0x7F0, label = "model+0x7F0 (the emote's lift)" },
+        { addr = r.actor + 0x7E8, label = 'model+0x7E8 (rises with it)' },
+    }, seconds, r.actor);
+    if err then return err; end
+    M.gameCommand('/jump motion');
+    return ("watching the emote's lift for %d s: stand still"):format(seconds);
+end
+
 ---Each point of the frame: hits since the last point belong to the stretch before it.
 function M.watchFrame(phase)
     if not W then return; end
@@ -1048,6 +1164,14 @@ function M.event(phase)
     elseif phase == 'begin' and BR then
         local ok, err = pcall(bonesFrame);
         if not ok then M.say('bones: ' .. tostring(err)); BR = nil; end
+    end
+    if phase == 'begin' and moAsk then
+        moAsk = nil;
+        local ok, err = pcall(moStart);
+        if not ok then M.say('motion: ' .. tostring(err)); MO = nil; end
+    elseif phase == 'begin' and MO then
+        local ok, err = pcall(moFrame);
+        if not ok then M.say('motion: ' .. tostring(err)); MO = nil; end
     end
     if phase == 'begin' and hopAsk then
         local ok, err = pcall(hopStart);
@@ -1080,6 +1204,8 @@ function M.command(args)
     if sub == 'drop' then return M.drop(); end
     if sub == 'goto' then return M.moveTo(n1, n2, tonumber(args[6] or '')); end
     if sub == 'watch' then return M.watch(n1 or 5); end
+    if sub == 'liftwatch' then return M.liftWatch(n1 or 3); end
+    if sub == 'motion' then return M.motion(); end
     if sub == 'ground' then return M.ground(); end
     if sub == 'bones' then return M.bones(); end
     if sub == 'hop' then
@@ -1087,7 +1213,7 @@ function M.command(args)
         return M.hop(a ~= '' and a or nil, b ~= '' and b or nil);
     end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|stop]';
 end
 
 return M;

@@ -357,7 +357,7 @@ local function help()
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
     say('/xifui camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - how the camera follows and steers.');
     say('/xifui jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
-    say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|stop] - research for a jump (logs to the debug log).');
+    say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|stop] - research for a jump (logs to the debug log).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)
