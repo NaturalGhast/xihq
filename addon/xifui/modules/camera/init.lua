@@ -509,7 +509,7 @@ end
 ---/xifui camtrace: logs what the game does to the camera every frame for a few seconds.
 function M.startTrace(seconds)
     M.trace = M.sys.now() + (seconds or 5);
-    L.seen, L.watch, L.steadySince, L.prevGame, L.tracePos, L.anim = nil, nil, nil, nil, nil, nil;
+    L.tracePos = nil;
 end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); M.holdFacing(); end end
@@ -840,98 +840,8 @@ local function traceSteer(phase, dt)
         debug.log('steer move: move %.3f,%.3f delta %.4f,%.4f deltaYaw %.4f heading %.3f speed %.2f/%.2f',
             ent:GetMoveX(idx), ent:GetMoveY(idx), ent:GetMoveDeltaX(idx), ent:GetMoveDeltaY(idx), ent:GetMoveDeltaYaw(idx),
             ent:GetHeading(idx), ent:GetMovementSpeed(idx), ent:GetMovementSpeed2(idx));
-        -- Does anything in the model go on changing after the facing has stopped turning (a drawn rotation the
-        -- game eases, kept as an angle, a matrix or anything else)? Floats that held still through a straight run
-        -- are watched from the start of the next turn until 0.6 s after it ends; those that changed are logged with
-        -- how long after the turn ended they last changed, and their values before, at the turn's end, and after.
-        local t = M.sys.now();
-        local turned = L.prevGame and math.abs(wrapAngle(game - L.prevGame)) or 0;
-        L.prevGame = game;
-        local bases = { actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0,
-            entity = ent.GetRawEntity and ent:GetRawEntity(idx) or 0 };
-        local sizes = { actor = 0xC00, entity = 0x300 };
-        L.seen = L.seen or {};
-        local cur = {};
-        for name, base in pairs(bases) do
-            if type(base) == 'number' and base ~= 0 then
-                local seen = L.seen[name] or {};
-                L.seen[name] = seen;
-                local c = {};
-                cur[name] = c;
-                for off = 0, sizes[name] - 4, 4 do
-                    local v = ashita.memory.read_float(base + off);
-                    c[off] = v;
-                    local was = seen[off];
-                    if not was then seen[off] = { v = v, at = t };
-                    elseif v ~= was.v and not (v ~= v and was.v ~= was.v) then was.v, was.at = v, t; end
-                end
-            end
-        end
-        if turned > 0.002 then
-            if not L.watch and L.steadySince and t - L.steadySince >= 0.3 then
-                -- a turn after a steady stretch: watch what held still through it
-                L.watch = { from = t, sets = {} };
-                for name, seen in pairs(L.seen) do
-                    local set = {};
-                    for off, e in pairs(seen) do
-                        if e.at <= L.steadySince and e.v == e.v and math.abs(e.v) < 1e6 then
-                            set[off] = { before = e.v };
-                        end
-                    end
-                    L.watch.sets[name] = set;
-                end
-            end
-            L.steadySince, L.turnEnd = nil, nil;
-            if L.watch then L.watch.lastTurn = t; end
-        else
-            L.steadySince = L.steadySince or t;
-        end
-        if L.watch then
-            local W2 = L.watch;
-            for name, set in pairs(W2.sets) do
-                local c = cur[name] or {};
-                for off, e in pairs(set) do
-                    local v = c[off];
-                    if v and v ~= (e.last or e.before) then e.changedAt = t; end
-                    e.last = v;
-                    if W2.lastTurn == t then e.atEnd = v; end
-                end
-            end
-            if t - W2.lastTurn >= 0.6 then
-                debug.log('steer settle: turn of %.2f s; floats still through the run before it that changed:', W2.lastTurn - W2.from);
-                for name, set in pairs(W2.sets) do
-                    local list = {};
-                    for off, e in pairs(set) do
-                        if e.changedAt then list[#list + 1] = { off = off, after = e.changedAt - W2.lastTurn, e = e }; end
-                    end
-                    table.sort(list, function (x, y) return x.after > y.after; end);
-                    debug.log('steer settle %s: %d changed', name, #list);
-                    for i = 1, math.min(#list, 40) do
-                        local x = list[i];
-                        debug.log('steer settle %s 0x%X: last change %+.3f s after the turn ended; %.4f -> %.4f at end -> %.4f',
-                            name, x.off, x.after, x.e.before, x.e.atEnd or x.e.before, x.e.last or 0);
-                    end
-                end
-                debug.log('steer settle: facing now %.4f (cos %.4f sin %.4f)', game, math.cos(game), math.sin(game));
-                L.watch = nil;
-            end
-        end
     end);
     if not okX then debug.log('steer extras: %s', tostring(errX)); end
-    -- The model's animation state (0x40-0x1FC: during turns the game swapped 0.9265 between 0x54 and 0x58 and a
-    -- timer at 0x16C ran, like the run animation restarted and blended): every float there that changed since the
-    -- last frame, to see what a turn sets off and how the legs keep pace.
-    local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
-    if type(actor) == 'number' and actor ~= 0 then
-        L.anim = L.anim or {};
-        local parts = {};
-        for off = 0x40, 0x1FC, 4 do
-            local v = ashita.memory.read_float(actor + off);
-            if L.anim[off] ~= v and not (v ~= v) then parts[#parts + 1] = ('%X=%.4g'):format(off, v); end
-            L.anim[off] = v;
-        end
-        debug.log('steer anim: %s', table.concat(parts, ' '));
-    end
     -- Where the game's camera looks (its look-at point) against where the character stands, along the way it
     -- faces (+ ahead) and across it (+ left): a look-at that trails the character would stall the view after a turn.
     local addr = cameraAddr();
