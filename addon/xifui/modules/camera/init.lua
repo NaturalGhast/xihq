@@ -444,6 +444,16 @@ local function apply(phase)
         local side = (cam.x - O.wrote.x) * -fy + (cam.y - O.wrote.y) * fx;
         debug.log('steer end: game camera yaw %.3f pitch %.3f (ours %.3f %.3f) heading %.3f (ours %.3f) side %+.3f up %+.3f',
             gy, gp, O.yaw, O.pitch, M.headingFor(gy), M.headingFor(O.yaw), side, cam.z - O.wrote.z);
+        -- Did the game put its own look-at back after we wrote ours (and so aim the view off the character)?
+        if O.wroteFocal then
+            local _, raw = readCamera(addr);
+            local h = M.headingFor(O.yaw);
+            local ax, ay = math.cos(h), -math.sin(h);
+            local dx, dy = raw.x - O.wroteFocal.x, raw.y - O.wroteFocal.y;
+            local ry = orbit.angles(cam, raw);
+            debug.log("steer look-at: the game's now %+.3f ahead %+.3f left %+.3f up of ours (aims yaw %.3f, ours %.3f)",
+                dx * ax + dy * ay, -dx * ay + dy * ax, raw.z - O.wroteFocal.z, ry, O.yaw);
+        end
     end
     -- How far the game's camera code moved it since present (its collision push), for /xifui debug.
     if debug.on and O.wrote then
@@ -490,6 +500,7 @@ local function apply(phase)
     local pos = orbit.position(focal, O.yaw, O.pitch, dist);
     writePosition(addr, pos);
     if ours then writeFocal(addr, focal); end
+    O.wroteFocal = ours and { x = focal.x, y = focal.y, z = focal.z } or nil;
     O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = O.yaw, pos, phase, dist;
 end
 
