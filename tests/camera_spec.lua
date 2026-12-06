@@ -165,6 +165,19 @@ local function fresh(yaw, pitch)
 end
 
 -- ---------------------------------------------------------------- right button
+test('a cursor an earlier load left hidden comes back, and a shown one keeps its count', function ()
+    fresh(0, 0.3);
+    shown = -3;                                                -- the add-on stopped mid-look before
+    buttons[2] = true; mouse(0x204); camera.update();
+    eq(shown < 0, true, 'hidden while looking');
+    buttons[2] = nil; mouse(0x205);
+    eq(shown, 0, 'visible again');
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    eq(shown, 0, 'no count left over');
+end);
+
+
 test('the right button turns the camera by the mouse movement', function ()
     fresh(0, 0.3);
     buttons[2] = true;

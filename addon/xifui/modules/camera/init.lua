@@ -162,13 +162,18 @@ local function held(vk) return M.sys.held(vk); end
 
 local function hideCursor()
     local n = 0;
-    while M.sys.showCursor(false) >= 0 and n < 10 do n = n + 1; end
+    while M.sys.showCursor(false) >= 0 and n < 20 do n = n + 1; end
     L.hidden = n + 1;
 end
 
+---Shows the cursor: Windows keeps a hide count, so this shows until the count says it is visible. That
+---also mends a cursor left hidden by an earlier load that stopped mid-look (a crash or a reload).
 local function showCursor()
-    for _ = 1, L.hidden do M.sys.showCursor(true); end
+    local n, count = 0, M.sys.showCursor(true);
+    while count < 0 and n < 20 do count = M.sys.showCursor(true); n = n + 1; end
+    if count > 0 then count = M.sys.showCursor(false); end   -- it was showing already: leave the count as it was
     L.hidden = 0;
+    return count;
 end
 
 -- ---------------------------------------------------------------- moving the hidden cursor
@@ -738,6 +743,8 @@ end
 
 function M.init(settings)
     S = settings;
+    local count = showCursor();   -- a cursor an earlier load left hidden comes back
+    debug.log('cursor: shown on load (count %d)', count);
     local changed = migrate(S);
     resolve();
     syncPush();
