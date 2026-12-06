@@ -691,10 +691,46 @@ function M.steering()
     return S ~= nil and S.enabled and L.looking ~= nil and S.rmb and held(VK_RBUTTON);
 end
 
+---/xifui camtrace while the right button steers: per frame, how fast and which way the character really
+---moved (from its position), the facing the game had, and the facing xifui wrote. A slide shows as the
+---movement's heading off the facing; lost distance as the speed dropping while turning.
+local function traceSteer(phase, dt)
+    if not (M.trace and M.sys.now() < M.trace and M.steering()) then return; end
+    local idx = playerIndex();
+    if not idx then return; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local x, y = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx);
+    local game = ent:GetLocalPositionYaw(idx);
+    local p = L.tracePos;
+    local moved, speed, dir = 0, 0, nil;
+    if p and dt and dt > 0 then
+        local dx, dy = x - p.x, y - p.y;
+        moved = math.sqrt(dx * dx + dy * dy);
+        speed = moved / dt;
+        if moved > 1e-4 then dir = math.atan2(-dy, dx); end   -- as a heading: h faces (cos h, -sin h)
+    end
+    L.tracePos = { x = x, y = y };
+    debug.log('steer %s: dt %.3f moved %.3f speed %.2f dir %s game facing %.3f wrote %s yaw %.3f off %s',
+        phase, dt or 0, moved, speed, dir and ('%.3f'):format(dir) or '-', game,
+        L.lastHeading and ('%.3f'):format(L.lastHeading) or '-', O.yaw,
+        dir and ('%+.3f'):format(wrapAngle(dir - game)) or '-');
+end
+M.traceSteer = traceSteer;
+
 ---Just before a frame is drawn: while the right button steers, the character faces where the camera looks,
 ---whatever the game's movement did to it since (strafing, it turns the model toward where it runs).
 function M.holdFacing()
-    if S and S.turn_char and O.active and M.steering() then turnCharacter(O.yaw, 'begin'); end
+    if S and S.turn_char and O.active and M.steering() then
+        if M.trace and M.sys.now() < M.trace then
+            local idx = playerIndex();
+            if idx then
+                debug.log('steer begin: game facing %.3f (wrote %s at present)',
+                    AshitaCore:GetMemoryManager():GetEntity():GetLocalPositionYaw(idx),
+                    L.lastHeading and ('%.3f'):format(L.lastHeading) or '-');
+            end
+        end
+        turnCharacter(O.yaw, 'begin');
+    end
 end
 
 ---Turns the character, and the camera with it, by d radians (negative turns right).
@@ -720,6 +756,7 @@ function M.update()
     local t = now();
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
     L.lastT = t;
+    traceSteer('present', dt);
 
     if L.looking then
         -- A button let go where we didn't see it (another window, a blocked message): stop.
