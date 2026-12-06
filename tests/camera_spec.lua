@@ -268,14 +268,51 @@ test('the camera gives a little with a run, in distance only, and turns right ab
     local f, give = run(4, 1);
     near(give, 0.32, 'running away: 0.08 s of it further off', 0.005);
     eq(early > 0 and early < 0.2, true, 'growing at the start (eases in)');
-    near(f.x, px, 'looking right at the character', 1e-6); near(f.y, py, nil, 1e-6);
+    near(f.x, px, 'looking right at the character (a steady run: no lag)', 1e-3); near(f.y, py, nil, 1e-3);
     f, give = run(4, 0.3, 4);                                     -- sweeping the camera round mid-run
-    near(f.x, px, 'a turn pivots on the character', 1e-6); near(f.y, py, nil, 1e-6);
+    near(f.x, px, 'a turn pivots on the character (within the smoothing: 80 deg/s at a run)', 0.08);
+    near(f.y, py, nil, 0.08);
     near(give, 0.32, 'and the give holds', 0.01);
     f, give = run(-4, 1);
     near(give, -0.32, 'running toward the camera: it closes in as much', 0.01);
     f, give = run(0, 1);
     near(give, 0, 'stopped: settled at the held distance', 0.005);
+    buttons[2] = nil; mouse(0x205);
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
+test('the point orbited smooths the surges the game moves the character in, and smooth 0 pins it', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    local px, py = 0, 0;
+    entity.GetLocalPositionX = function () return px; end;
+    entity.GetLocalPositionY = function () return py; end;
+    fresh(2, 0.3);
+    buttons[2] = true; mouse(0x204);
+    local function run(steps)
+        local most, least, far = 0, math.huge, 0;
+        local last;
+        for i = 1, steps do
+            px = px + ((i % 2 == 0) and 0.06 or 0.02);            -- 4 yalm/s, in surges
+            clock = clock + 0.01;
+            setCam(getCam(), { x = px, y = py, z = 0 });
+            camera.update();
+            local _, f = getCam();
+            if last and i > steps / 2 then
+                most, least = math.max(most, f.x - last), math.min(least, f.x - last);
+                far = math.max(far, math.abs(f.x - px));
+            end
+            last = f.x;
+        end
+        return most - least, far;
+    end
+    local spread, far = run(200);
+    eq(spread < 0.02, true, ('the view moves evenly: %.3f a frame between steps, not 0.04'):format(spread));
+    eq(far < 0.03, true, ('and stays on the character (%.3f off)'):format(far));
+    S.smooth = 0;
+    spread, far = run(20);
+    near(spread, 0.04, 'smooth 0: pinned, surges and all');
+    near(far, 0, nil, 1e-9);
+    S.smooth = nil;
     buttons[2] = nil; mouse(0x205);
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);

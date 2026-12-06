@@ -132,9 +132,18 @@ end
 -- same way. It eases in at a start and glides on at a stop, and any turn pivots exactly on the character.
 -- Across the ground only: the game's height is kept, so a jump or stairs still ease. A look-at more than
 -- FOLLOW_REACH off the character is somewhere the game chose on purpose and is left alone.
+-- In a turn the game moves the character in surges, not in step with the frames (a camtrace: an even 0.060-0.064
+-- yalm a frame running straight, 0.042 to 0.080 turning), and a camera pinned to it shook the whole view with
+-- them, which looked like the camera leaning in turns (the game's own look-at, a spring, smoothed them away).
+-- So the point orbited follows the character through a filter that tracks its position and its speed (S.smooth
+-- seconds, critically damped): it smooths the surges to about a quarter, yet at a steady run it sits on the
+-- character, not behind it (on the trace: 0.07 yalm off on average, 0.26 at most in the sharpest turn; the
+-- game's spring trails by 0.69). The give reads its speed from the same filter.
 local FOLLOW_REACH = 2;
 local FOLLOW_LAG = 0.08;
 local FOLLOW_EASE = 0.15;
+local PIVOT_SMOOTH = 0.1;   -- seconds, unless S.smooth says otherwise (0: pinned to the character)
+local PIVOT_WARP = 3;       -- yalms off the filtered point that is a warp (zoning, a teleport): snap to it
 local F = { lag = 0 };
 M.follow = F;
 
@@ -150,22 +159,50 @@ local function playerXY()
     return nil;
 end
 
+local function smoothing()
+    local v = S and tonumber(S.smooth);
+    if v == nil then return PIVOT_SMOOTH; end
+    return math.max(0, math.min(0.5, v));
+end
+
+---Brings the filtered point (F.px, F.py, moving at F.vx, F.vy) up to now, toward where the character is;
+---returns where it is, nil when there is no character.
+local function track()
+    local x, y = playerXY();
+    if not x then F.px = nil; return nil; end
+    local t = M.sys.now();
+    if not F.px or (x - F.px) ^ 2 + (y - F.py) ^ 2 > PIVOT_WARP * PIVOT_WARP then
+        F.px, F.py, F.vx, F.vy, F.t = x, y, 0, 0, t;
+        return x, y;
+    end
+    local dt = math.min(t - (F.t or t), 0.25);
+    F.t = t;
+    if dt > 0 then
+        -- predict by the speed, then correct toward where the character is now (critically damped: Brown's
+        -- double smoothing), so a steady run is tracked with no lag at all
+        local th = math.exp(-dt / math.max(smoothing(), 0.02));   -- the speed is filtered even when the point is not
+        local a, b = 1 - th * th, (1 - th) * (1 - th);
+        F.px, F.py = F.px + F.vx * dt, F.py + F.vy * dt;
+        local rx, ry = x - F.px, y - F.py;
+        F.px, F.py = F.px + a * rx, F.py + a * ry;
+        F.vx, F.vy = F.vx + b * rx / dt, F.vy + b * ry / dt;
+    end
+    return x, y;
+end
+
 ---Once a frame: eases F.lag (yalms added to the camera's distance) toward FOLLOW_LAG seconds of how fast the
 ---character is running away from the camera, whose yaw is given (nil: not held, no lag).
 local function follow(dt, yaw)
-    local x, y = playerXY();
-    if not x then F.lag, F.x = 0, nil; return; end
-    if F.x and dt and dt > 0 then
-        local dx, dy = x - F.x, y - F.y;
+    if not track() then F.lag = 0; return; end
+    if dt and dt > 0 then
         local want = 0;
-        if yaw and dx * dx + dy * dy < 1.5 * 1.5 then          -- farther is a warp, not a run
+        if yaw then
             local h = M.headingFor(yaw);                       -- away from the camera: (cos h, -sin h)
-            local away = (dx * math.cos(h) - dy * math.sin(h)) / dt;
+            local away = F.vx * math.cos(h) - F.vy * math.sin(h);
             want = math.max(-12, math.min(12, away)) * FOLLOW_LAG;
         end
         F.lag = F.lag + (want - F.lag) * (1 - math.exp(-dt / FOLLOW_EASE));
     end
-    F.x, F.y = x, y;
 end
 
 ---The camera, and the point it orbits: the character, when the game's look-at is near it. The third value is
@@ -173,10 +210,13 @@ end
 local function readView(addr)
     local cam, focal = readCamera(addr);
     if S and S.pivot == 'game' then return cam, focal, false; end   -- /xifui camfeel pivot game: the game's own
-    local x, y = playerXY();
+    local x, y = track();
     if x then
         local dx, dy = x - focal.x, y - focal.y;
-        if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then return cam, { x = x, y = y, z = focal.z }, true; end
+        if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then
+            if smoothing() > 0 then x, y = F.px, F.py; end
+            return cam, { x = x, y = y, z = focal.z }, true;
+        end
     end
     return cam, focal, false;
 end
@@ -368,6 +408,7 @@ end
 local function clampPitch(p) return math.max(math.rad(S.pitch_min), math.min(math.rad(S.pitch_max), p)); end
 
 local function takeOver(addr)
+    F.px = nil;   -- start on the character
     local cam, focal = readView(addr);
     O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
     O.pitch = clampPitch(O.pitch);
