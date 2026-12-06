@@ -1324,6 +1324,34 @@ test("FFXIV typefaces: sizes picked, kerning, falling back by face and to Segoe"
     gfx.file = savedFile;
 end);
 
+test('a hotbar slot shows the same tooltip as Actions & Traits', function ()
+    local tip = require('modules.ui.windows.actiontip');
+    local function text(a, hint)
+        local out = {};
+        for _, l in ipairs(tip.lines(a, hint)) do out[#out + 1] = type(l) == 'table' and tostring(l[1]) or l; end
+        return table.concat(out, '\n');
+    end
+    local cure = game.resolve({ kind = 'ma', id = 1, name = 'Cure' });
+    local t = text(cure, 'Click: use  ·  Drag off: remove');
+    eq(t:find('Restores HP.', 1, true) ~= nil, true, 'the spell\'s description');
+    eq(t:find('8 MP', 1, true) ~= nil, true, 'its cost');
+    eq(t:find('Cast 2.0s', 1, true) ~= nil, true, 'its cast time');
+    eq(t:find('Drag off: remove', 1, true) ~= nil, true, 'the hotbar\'s hint');
+    local provoke = game.resolve({ kind = 'ja', id = 0x210, name = 'Provoke' });
+    eq(text(provoke):find('Goads an enemy.', 1, true) ~= nil, true, 'the ability\'s description');
+    local attack = game.resolve({ kind = 'cmd', id = 1, name = 'Attack', text = '/attack <t>' });
+    eq(text(attack):find('Draw your weapon', 1, true) ~= nil, true, 'a General action\'s description');
+    local saved = S.macros;
+    S.macros = { m3 = { name = 'Pull', text = '/ja "Provoke" <t>\n/wait 1\n/p Pulling <t>' } };
+    local mac = game.resolve({ kind = 'macro', id = 3, name = 'Pull' });
+    local mt = text(mac);
+    eq(mt:find('/wait 1', 1, true) ~= nil and mt:find('/p Pulling', 1, true) ~= nil, true, 'a macro\'s lines');
+    S.macros = saved;
+    -- and the hotbar draws it on hover without error
+    frames(1);
+    noErrors();
+end);
+
 test('HUD elements draw from Ashita\'s settings tables, whose size is a method', function ()
     local wm = ui.wm;
     local hl = require('modules.ui.hudlayout');

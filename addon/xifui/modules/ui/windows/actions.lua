@@ -53,35 +53,8 @@ end
 
 -- ---------------------------------------------------------------- an action's row
 
-local function actionTip(a)
-    local lines = { { a.name, theme.C.title, 16, true } };
-    local facts = {};
-    if a.kind == 'ma' then
-        facts[#facts + 1] = game.SPELL_TYPES[a.type] or 'Magic';
-        if a.job then facts[#facts + 1] = ('%s Lv.%d'):format(game.job(a.job), a.level or 0); end
-        if a.mp and a.mp > 0 then facts[#facts + 1] = a.mp .. ' MP'; end
-        if a.cast and a.cast > 0 then facts[#facts + 1] = ('Cast %.1fs'):format(a.cast); end
-        if a.recastDelay and a.recastDelay > 0 then facts[#facts + 1] = ('Recast %ss'):format(fmtTime(a.recastDelay)); end
-    elseif a.kind == 'ws' then
-        facts[#facts + 1] = 'Weapon skill  ·  1000 TP';
-    elseif a.kind == 'cmd' then
-        facts[#facts + 1] = a.text;
-    elseif a.kind == 'macro' then
-        facts[#facts + 1] = 'Macro';
-    else
-        facts[#facts + 1] = a.kind == 'pet' and 'Pet command' or 'Job ability';
-        if a.tp and a.tp > 0 then facts[#facts + 1] = a.tp .. ' TP'; end
-        if a.mp and a.mp > 0 then facts[#facts + 1] = a.mp .. ' MP'; end
-    end
-    lines[#lines + 1] = { table.concat(facts, '  ·  '), theme.C.gold, 13 };
-    if a.desc and a.desc ~= '' then
-        lines[#lines + 1] = '';
-        lines[#lines + 1] = { a.desc, theme.C.text, 14, wrap = true };
-    end
-    lines[#lines + 1] = '';
-    lines[#lines + 1] = { 'Click: use  ·  Drag: onto a hotbar', theme.C.dim, 12 };
-    W.tip(lines);
-end
+local actiontip = require('modules.ui.windows.actiontip');
+local function actionTip(a) actiontip.tip(a, 'Click: use  ·  Drag: onto a hotbar'); end
 
 local facts;
 local function row(a, w, me, right)

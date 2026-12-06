@@ -644,14 +644,33 @@ function M.resolve(slot)
         local m = M.macro(slot.id);
         if not m then return nil; end
         out.name = m.name ~= '' and m.name or ('Macro ' .. slot.id);
-    elseif slot.kind == 'cmd' and not slot.text and M.GENERAL[slot.id or 0] then
-        out.text = M.GENERAL[slot.id].text;
+        out.lines = {};
+        for line in tostring(m.text or ''):gmatch('[^\r\n]+') do out.lines[#out.lines + 1] = line; end
+    elseif slot.kind == 'cmd' then
+        local g = M.GENERAL[slot.id or 0];
+        if g and not slot.text then out.text = g.text; end
+        if g and g.name == slot.name then out.desc = g.desc; end
     elseif slot.kind == 'ma' then
         local s = res():GetSpellById(slot.id);
-        if s then out.targets, out.element, out.mp, out.type = s.Targets, s.Element, s.ManaCost, s.Type; end
+        if s then
+            out.targets, out.element, out.mp, out.type = s.Targets, s.Element, s.ManaCost, s.Type;
+            out.cast, out.recastDelay, out.desc = (s.CastTime or 0) / 4, (s.RecastDelay or 0) / 4, M.text(s.Description);
+            -- the level your jobs learn it at, as Actions & Traits shows it
+            local p = mm():GetPlayer();
+            local lv = s.LevelRequired;
+            if p and lv then
+                for _, j in ipairs({ p:GetMainJob() or 0, p:GetSubJob() or 0 }) do
+                    local need = j > 0 and lv[j + 1];
+                    if need and need > 0 and need < 255 then out.level, out.job = need, j; break; end
+                end
+            end
+        end
     elseif slot.kind == 'ja' or slot.kind == 'pet' or slot.kind == 'ws' then
         local a = res():GetAbilityById(slot.id);
-        if a then out.targets, out.element, out.timer, out.tp = a.Targets, a.Element, a.RecastTimerId, a.TPCost; end
+        if a then
+            out.targets, out.element, out.timer, out.tp = a.Targets, a.Element, a.RecastTimerId, a.TPCost;
+            out.mp, out.desc = a.ManaCost, M.text(a.Description);
+        end
         if slot.kind == 'ws' then out.targets = 0x20; end
     elseif slot.kind == 'item' then
         local r = M.itemRes(slot.id);

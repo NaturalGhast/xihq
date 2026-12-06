@@ -56,7 +56,7 @@ local function slotTip(a)
         require('modules.ui.windows.itemtip').tip(r, { count = game.itemCount(a.id), hint = 'Click: use  ·  Right-click: remove' });
         return;
     end
-    W.tip({ { a.name, theme.C.title, 15, true }, { 'Click: use  ·  Drag off: remove', theme.C.dim, 12 } });
+    require('modules.ui.windows.actiontip').tip(a, 'Click: use  ·  Drag off: remove');
 end
 
 local function drawBar(bar, win)
