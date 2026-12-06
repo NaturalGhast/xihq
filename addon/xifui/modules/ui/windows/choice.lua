@@ -73,7 +73,7 @@ function M.tick(on)
     local open = on and M.menu() == M.MENU;
     if not open then
         if M.q or M.tries then debug.log('choice: closed'); end
-        M.q, M.tries, M.seq, M.box, M.rows = nil, nil, nil, nil, nil;
+        M.q, M.tries, M.seq, M.box, M.rows, M.leftToGame = nil, nil, nil, nil, nil, nil;
         return;
     end
     -- the game fills its choice in over a frame or two: try for half a second
@@ -83,6 +83,7 @@ function M.tick(on)
         if ok and q then
             M.q = q;
         elseif M.tries == 30 then
+            M.leftToGame = true;   -- the game shows its own menu
             debug.log('choice: left to the game (%s)', ok and tostring(why) or tostring(q));
         end
     end

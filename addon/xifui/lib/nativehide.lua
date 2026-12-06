@@ -3,6 +3,8 @@
 * game waits on, and the menus of an event (its choice menu "query", its wait menu "rem4li2").
 *
 * Worked out from FFXiMain.dll's code (2026-12-05):
+*   - The open menus are a list on the game's menu manager; xifui reads their names from it, so a menu
+*     still opening or closing under another is found too.
 *   - Every game menu is drawn by one routine (DRAW below, ecx = the menu). Near its start the game
 *     already skips the drawing of a menu, keeping the rest (its layout, timers and keys), when only one
 *     menu may show. xifui puts a call at that spot to a few bytes of its own: a menu in xifui's list goes
@@ -10,7 +12,9 @@
 *     work, and xifui answers it with them.
 *   - A line of text is drawn with an arrow after it when the caller asks (ARROW below: "test al, al /
 *     je"); turning that je into jmp draws no arrow.
-* Both are found by their bytes (the module's address changes from run to run), checked before they are
+*   - The choice menu's key handler plays its sounds with three calls; while it is hidden they become a
+*     harmless compare (one byte each), and the menu's own sound switches are off.
+* All are found by their bytes (the module's address changes from run to run), checked before they are
 * changed, and put back when xifui unloads.
 --]]
 
@@ -35,11 +39,24 @@ M.DRAW_HOOK, M.DRAW_SKIP = 0x1E, 0x33;
 -- The end of the line draw: "test al, al / je" over the arrow; +0xA is the je.
 M.SIG_ARROW = '5F8A4424345E5D5B84C0743B8B44242C85C07415';
 M.ARROW_JE = 0xA;
+-- The menu draw loop ("xor bl, bl / mov ecx, manager"): +3 holds the menu manager, whose +0 is the list
+-- of open menus (node: +0 next, +0x10 the menu, +0x14 set when dropped).
+M.SIG_MENUS = '32DBB9????????E8????????85C08944240C74??8D44240CB9';
+-- The choice menu's key handler, and its sound calls (cancel/confirm, confirm, cursor move): while it is
+-- hidden each "call" (E8) becomes "cmp eax, imm32" (3D), which does nothing and is undone by one byte.
+M.SIG_KEYS = '568BF18B4E0866837956000F8F????????0FBF4424084857668B7E3083F81A0F87';
+M.KEY_SOUNDS = { 0x60, 0x67, 0xE9 };
+-- A menu's own sound switches (cancel, cursor, confirm), kept off while it is hidden.
+M.SOUND_FLAGS = { 0x84, 0x85, 0x86 };
 
 -- Seams for tests.
 M.find = function (sig) return ashita.memory.find('FFXiMain.dll', 0, sig, 0, 0); end
 M.alloc = function (n) return ffi.C.VirtualAlloc(nil, n, 0x3000, 0x40); end   -- commit+reserve, RWX
 M.free = function (p) ffi.C.VirtualFree(p, 0, 0x8000); end
+M.read32 = function (a) return ashita.memory.read_uint32(a); end
+M.read8 = function (a) return ashita.memory.read_uint8(a); end
+M.write8 = function (a, v) ashita.memory.write_uint8(a, v); end
+M.readString = function (a, n) return ashita.memory.read_string(a, n); end
 
 local function u8(a) return ffi.cast('uint8_t*', a); end
 local function addr(p) return tonumber(ffi.cast('uint32_t', p)); end
@@ -132,12 +149,24 @@ local function setupArrow()
     if M.arrowOrig ~= 0x74 then debug.log('nativehide: arrow not as expected'); M.arrowAt = nil; end
 end
 
+local function setupKeys()
+    local ok, f = pcall(M.find, M.SIG_KEYS);
+    if not ok or not f or f == 0 then debug.log('nativehide: choice keys NOT found'); return; end
+    local at = {};
+    for _, off in ipairs(M.KEY_SOUNDS) do
+        local b = u8(f + off)[0];
+        if b ~= 0xE8 and b ~= 0x3D then debug.log('nativehide: choice sounds not as expected'); return; end
+        at[#at + 1] = f + off;
+    end
+    M.soundAt = at;
+end
+
 ---Finds and hooks what it needs, once. False when it can't (then nothing is hidden).
 function M.setup()
     if M.ready ~= nil then return M.ready; end
     M.ready = false;
     if not okFfi then return false; end
-    local ok, err = pcall(function () setupDraw(); setupArrow(); end);
+    local ok, err = pcall(function () setupDraw(); setupArrow(); setupKeys(); end);
     if not ok then debug.log('nativehide: %s', tostring(err)); end
     M.ready = (M.draw ~= nil) or (M.arrowAt ~= nil);
     return M.ready;
@@ -165,15 +194,84 @@ function M.arrow(off)
     end
 end
 
+---The game's open menus, bottom first: { entry = the menu (as gamestate.menuObject gives it), name }.
+function M.menus()
+    if M.mgr == nil then
+        local ok, f = pcall(M.find, M.SIG_MENUS);
+        M.mgr = (ok and f and f ~= 0) and M.read32(f + 3) or 0;
+        debug.log('nativehide: menu list %s', M.mgr ~= 0 and ('at %08X'):format(M.mgr) or 'NOT found');
+    end
+    local out = {};
+    if M.mgr == 0 then return out; end
+    local node, n = M.read32(M.mgr), 0;
+    while node ~= 0 and n < 128 do
+        n = n + 1;
+        if M.read8(node + 0x14) == 0 then
+            local e = M.read32(node + 0x10);
+            local res = e ~= 0 and M.read32(e + 4) or 0;
+            if res ~= 0 then
+                local name = M.readString(res + 0x46, 16):gsub('%z.*', ''):gsub('%s+$', '');
+                out[#out + 1] = { entry = e, name = name:match('^menu%s+(.+)') or name };
+            end
+        end
+        node = M.read32(node);
+    end
+    return out;
+end
+
+---Keeps the given menus (entries) quiet: the choice menu's key sounds off, and their own sound switches.
+---listed: every open menu's entry -> true; a menu let go is given its switches back only while it is open.
+function M.mute(entries, listed)
+    entries = entries or {};
+    local want = {};
+    for _, e in ipairs(entries) do want[e] = true; end
+    M.muted = M.muted or {};
+    for e, saved in pairs(M.muted) do
+        if not want[e] then
+            if listed and listed[e] then
+                for i, off in ipairs(M.SOUND_FLAGS) do pcall(M.write8, e + off, saved[i]); end
+            end
+            M.muted[e] = nil;
+        end
+    end
+    for e in pairs(want) do
+        if not M.muted[e] then
+            local saved = {};
+            for i, off in ipairs(M.SOUND_FLAGS) do saved[i] = M.read8(e + off); M.write8(e + off, 0); end
+            M.muted[e] = saved;
+        end
+    end
+    local off = #entries > 0;
+    if not off and not M.ready then return; end
+    if not M.setup() or not M.soundAt then return; end
+    if M.soundOff == off then return; end
+    for _, at in ipairs(M.soundAt) do M.writeCode(at, string.char(off and 0x3D or 0xE8)); end
+    M.soundOff = off;
+    debug.log('nativehide: choice sounds %s', off and 'off' or 'on');
+end
+
 ---Puts the game's code back as it was.
 function M.restore()
     if M.arrowAt and M.arrowOff then M.writeCode(M.arrowAt, string.char(M.arrowOrig)); M.arrowOff = false; end
+    if M.soundAt and M.soundOff ~= false then
+        for _, at in ipairs(M.soundAt) do M.writeCode(at, string.char(0xE8)); end
+        M.soundOff = nil;
+    end
+    if M.muted then
+        local listed = {};
+        pcall(function () for _, m in ipairs(M.menus()) do listed[m.entry] = true; end end);
+        for e, saved in pairs(M.muted) do
+            if listed[e] then for i, off in ipairs(M.SOUND_FLAGS) do pcall(M.write8, e + off, saved[i]); end end
+        end
+        M.muted = nil;
+    end
     local d = M.draw;
     if d then
         for i = 0, M.slots - 1 do d.list[i] = 0; end
         if M.writeCode(d.hook, d.orig) then M.free(d.mem); end
         M.draw = nil;
     end
+    M.soundAt = nil;
     M.ready = nil;
 end
 

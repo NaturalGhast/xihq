@@ -53,7 +53,6 @@ M.press   = function () end   -- set by xifui: presses Enter for the game
 M.msg     = require('lib.eventmsg');   -- the game's own event message window
 M.choice  = require('modules.ui.windows.choice');   -- an event's choices
 M.menu    = function () return gamestate.menu(); end
-M.menuObject = function () return (gamestate.menuObject()); end
 M.hider   = require('lib.nativehide');   -- keeps the game's arrow and menus from drawing
 
 function M.enabled()
@@ -220,17 +219,34 @@ end
 ---While xifui shows an event's words and choices, the game's own arrow, wait menu and choice menu are
 ---not drawn (their keys still work). Anything xifui doesn't show stays the game's.
 function M.hideNative(on)
-    local menus = {};
-    if on then
-        local m = M.menu();
-        if (m == M.choice.MENU and M.choice.q) or (m == M.msg.WAIT_MENU and M.page) then
-            local obj = M.menuObject();
-            if obj ~= 0 then menus[1] = obj; end
+    local hide, quiet, listed, names = {}, {}, {}, {};
+    if on or (M.hider.muted and next(M.hider.muted)) then
+        for _, m in ipairs(M.hider.menus()) do
+            listed[m.entry] = true;
+            names[#names + 1] = m.name;
+            -- from the moment they open until they have closed (their animations too)
+            if not on then
+            elseif M.EVENT_BOXES[m.name] or (m.name == M.choice.MENU and not M.choice.leftToGame) then
+                hide[#hide + 1] = m.entry;
+                if m.name == M.choice.MENU then quiet[#quiet + 1] = m.entry; end
+            end
         end
     end
-    M.hider.hide(menus);
-    M.hider.arrow(on and M.page ~= nil);
+    while #hide > M.hider.slots do table.remove(hide); end
+    M.hider.hide(hide);
+    M.hider.mute(quiet, listed);
+    M.hider.arrow(on);
+    if debug.on then
+        local list = table.concat(names, ', ');
+        if list ~= M.lastMenus then
+            M.lastMenus = list;
+            debug.log('talk: game menus open: %s (%d not drawn)', list == '' and 'none' or list, #hide);
+        end
+    end
 end
+
+-- The game's text boxes of an event, empty while xifui has the words.
+M.EVENT_BOXES = { rem4li2 = true, rem4line = true };
 
 ---With /xifui debug: logs the menus an event opens.
 function M.probe(on)

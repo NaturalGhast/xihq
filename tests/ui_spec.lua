@@ -893,31 +893,88 @@ test('nativehide: hooks the menu draw and the arrow on a copy of their code, and
     ffi.C.VirtualFree(stubMem, 0, 0x8000);
 end);
 
-test('talk: the game draws no arrow or choice menu while xifui shows them', function ()
+test('talk: the game draws no arrow, text box or choice menu while xifui shows them', function ()
     local talk = require('modules.ui.windows.talk');
-    local saved = { talk.hider, talk.menu, talk.menuObject };
+    local saved = talk.hider;
     local got = {};
-    talk.hider = { hide = function (m) got.menus = m; end, arrow = function (off) got.arrow = off; end };
-    talk.menuObject = function () return 0xABC; end
-    talk.menu = function () return 'query'; end
-    talk.choice.q = nil;
-    talk.page = nil;
+    local open = {};
+    talk.hider = { slots = 4, menus = function () return open; end,
+        hide = function (m) got.menus = m; end, arrow = function (off) got.arrow = off; end,
+        mute = function (q, listed) got.quiet, got.listed = q, listed; end };
+    open = { { entry = 0x100, name = 'inline' }, { entry = 0xABC, name = 'query' }, { entry = 0xDEF, name = 'rem4li2' } };
+    talk.choice.leftToGame = nil;
     talk.hideNative(true);
-    eq(#got.menus, 0, 'choice not read: the game shows its menu');
-    eq(got.arrow, false, 'no page: arrow left alone');
-    talk.choice.q = { list = {} };
-    talk.page = { text = 'x' };
-    talk.hideNative(true);
-    eq(got.menus[1], 0xABC, 'choice shown by xifui: game menu hidden');
+    eq(table.concat(got.menus, ','), tostring(0xABC) .. ',' .. tostring(0xDEF), 'choice and wait box hidden, chat line not');
+    eq(got.quiet[1], 0xABC, 'the choice is kept quiet');
+    eq(got.listed[0x100], true, 'every open menu listed');
     eq(got.arrow, true, 'arrow hidden');
-    talk.menu = function () return 'rem4li2'; end
+    talk.choice.leftToGame = true;
     talk.hideNative(true);
-    eq(got.menus[1], 0xABC, 'wait menu hidden while the box has the page');
+    eq(#got.menus, 1, 'a choice xifui could not read is the game\'s');
+    eq(#got.quiet, 0, 'with its sounds');
+    talk.choice.leftToGame = nil;
     talk.hideNative(false);
     eq(#got.menus, 0, 'out of the event: all back');
     eq(got.arrow, false, 'arrow back');
-    talk.choice.q, talk.page = nil, nil;
-    talk.hider, talk.menu, talk.menuObject = unpack(saved);
+    talk.hider = saved;
+end);
+
+test('nativehide: reads the open menus from the game list', function ()
+    local hide = require('lib.nativehide');
+    local mem = {};
+    local strings = {};
+    local saved = { hide.find, hide.read32, hide.read8, hide.readString, hide.mgr };
+    hide.mgr = nil;
+    hide.find = function (sig) return sig == hide.SIG_MENUS and 0x500 or 0; end
+    hide.read32 = function (a) return mem[a] or 0; end
+    hide.read8 = function (a) return mem[a] or 0; end
+    hide.readString = function (a) return strings[a] or ''; end
+    mem[0x503] = 0x9000;                                  -- the manager
+    mem[0x9000] = 0x1000;                                 -- first node
+    mem[0x1000], mem[0x1010] = 0x1100, 0x2000;            -- -> next, menu
+    mem[0x1100], mem[0x1110], mem[0x1114] = 0x1200, 0x2100, 1;   -- dropped
+    mem[0x1200], mem[0x1210] = 0, 0x2200;
+    mem[0x2004], mem[0x2204] = 0x3000, 0x3200;
+    strings[0x3046] = 'menu    query   ';
+    strings[0x3246] = 'menu    rem4li2 \0\0';
+    local m = hide.menus();
+    eq(#m, 2, 'the dropped one left out');
+    eq(m[1].name, 'query', 'name');
+    eq(m[1].entry, 0x2000, 'entry');
+    eq(m[2].name, 'rem4li2', 'second name');
+    hide.find, hide.read32, hide.read8, hide.readString, hide.mgr = unpack(saved);
+end);
+
+test('nativehide: the choice menu is quiet while hidden, and its sounds come back', function ()
+    local ffi = require('ffi');
+    local hide = require('lib.nativehide');
+    local function bytesOf(sig)
+        return (sig:gsub('%?%?', '00'):gsub('%x%x', function (h) return string.char(tonumber(h, 16)); end));
+    end
+    local code = ffi.C.VirtualAlloc(ffi.cast('void*', 0x2F020000), 4096, 0x3000, 0x40);
+    if code == nil then print('  (skipped: no memory below 4 GB)'); return; end
+    code = ffi.cast('uint8_t*', code);
+    ffi.copy(code, bytesOf(hide.SIG_KEYS));
+    for _, off in ipairs(hide.KEY_SOUNDS) do code[off] = 0xE8; end
+    local at = tonumber(ffi.cast('uint32_t', code));
+    local flags = {};
+    local saved = { hide.find, hide.read8, hide.write8 };
+    hide.restore();
+    hide.find = function (sig) return sig == hide.SIG_KEYS and at or 0; end
+    hide.read8 = function (a) return flags[a] or 1; end
+    hide.write8 = function (a, v) flags[a] = v; end
+    hide.mute({ 0x4000 }, { [0x4000] = true });
+    for _, off in ipairs(hide.KEY_SOUNDS) do eq(code[off], 0x3D, 'sound call off'); end
+    eq(flags[0x4085], 0, 'the menu\'s own cursor sound off');
+    hide.mute({}, { [0x4000] = true });
+    for _, off in ipairs(hide.KEY_SOUNDS) do eq(code[off], 0xE8, 'sound call back'); end
+    eq(flags[0x4085], 1, 'switch back while the menu is open');
+    hide.mute({ 0x4000 }, { [0x4000] = true });
+    hide.mute({}, {});
+    eq(flags[0x4085], 0, 'a menu gone is not written to');
+    hide.restore();
+    hide.find, hide.read8, hide.write8 = unpack(saved);
+    ffi.C.VirtualFree(code, 0, 0x8000);
 end);
 
 return results;
