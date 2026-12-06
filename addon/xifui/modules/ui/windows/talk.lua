@@ -6,9 +6,9 @@
 * How the game waits: an event's line carries a code (7F 31) telling the log to stop until you press
 * Enter. The line still goes to the game with that code (so the event waits as always) but none of its
 * words; xifui shows the words, and a click on the box presses Enter for you (on the game's event window,
-* as atom0s's stepdialog does, or with an Enter tap). That window and its arrow are hidden meanwhile
-* (lib/eventmsg). Lines with other text-box codes (ones xifui doesn't know) are left to the game's window
-* as they were, to be safe; it shows again for them.
+* as atom0s's stepdialog does, or with an Enter tap). The game's arrow and its event menus are not drawn
+* meanwhile (lib/nativehide). Lines with other text-box codes (ones xifui doesn't know) are left to the
+* game's window as they were, to be safe; it shows again for them.
 --]]
 
 local imgui     = require('imgui');
@@ -53,6 +53,8 @@ M.press   = function () end   -- set by xifui: presses Enter for the game
 M.msg     = require('lib.eventmsg');   -- the game's own event message window
 M.choice  = require('modules.ui.windows.choice');   -- an event's choices
 M.menu    = function () return gamestate.menu(); end
+M.menuObject = function () return (gamestate.menuObject()); end
+M.hider   = require('lib.nativehide');   -- keeps the game's arrow and menus from drawing
 
 function M.enabled()
     return M.S ~= nil and M.S.enabled ~= false and M.S.talk ~= false;
@@ -210,7 +212,24 @@ function M.tick()
     local okC, errC = pcall(M.choice.tick, on);
     if not okC then debug.log('talk: choice: %s', tostring(errC)); end
     if not on then M.native = false; end
+    local okH, errH = pcall(M.hideNative, on and not M.native);
+    if not okH then debug.log('talk: hiding the game\'s pieces: %s', tostring(errH)); end
     if debug.on then M.probe(on); end
+end
+
+---While xifui shows an event's words and choices, the game's own arrow, wait menu and choice menu are
+---not drawn (their keys still work). Anything xifui doesn't show stays the game's.
+function M.hideNative(on)
+    local menus = {};
+    if on then
+        local m = M.menu();
+        if (m == M.choice.MENU and M.choice.q) or (m == M.msg.WAIT_MENU and M.page) then
+            local obj = M.menuObject();
+            if obj ~= 0 then menus[1] = obj; end
+        end
+    end
+    M.hider.hide(menus);
+    M.hider.arrow(on and M.page ~= nil);
 end
 
 ---With /xifui debug: logs the menus an event opens.
@@ -377,8 +396,9 @@ function M.mouse(e)
     e.blocked = true;
 end
 
----Unload: the game's window comes back.
+---Unload: the game's arrow and menus come back.
 function M.unload()
+    pcall(M.hider.restore);
 end
 
 M.DIK_RETURN = DIK_RETURN;

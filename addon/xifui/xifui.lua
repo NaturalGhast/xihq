@@ -345,6 +345,13 @@ ashita.events.register('command', 'xifui_command', function (e)
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         say(camera.faceTest());
+    elseif args[2]:any('dumpgame') then
+        local ok, path, size, base = pcall(require('lib.dump').run);
+        if ok and path then
+            say(('Wrote %s (%.1f MB, from %08X).'):format(path, size / 1048576, base));
+        else
+            say('Dump failed: ' .. tostring(ok and size or path));
+        end
     elseif args[2]:any('talkprompt') then
         local talk = require('modules.ui.windows.talk');
         local code = (args[3] or ''):upper():gsub('^7F', '');

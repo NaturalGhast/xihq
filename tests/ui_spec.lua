@@ -817,4 +817,107 @@ test('choice: shown as a list; a click answers through the game cursor and Enter
     talk.inEvent = ev;
 end);
 
+test('nativehide: the stub skips the listed menus and runs the replaced bytes for the rest', function ()
+    local hide = require('lib.nativehide');
+    local orig = string.char(0xA1, 0x84, 0x93, 0x12, 0x05);
+    local base, skipTo = 0x10000000, 0x20000000;
+    local bytes, code = hide.stub(base, orig, skipTo);
+    eq(bytes:sub(1, 4), 'XIFH', 'marked');
+    eq(bytes:sub(5, 9), orig, 'keeps the original bytes');
+    local list = base + 12;
+    eq(code, list + 4 * hide.slots, 'code after the list');
+    local c = bytes:sub(code - base + 1);
+    local function u32(s, i) return s:byte(i) + s:byte(i + 1) * 256 + s:byte(i + 2) * 65536 + s:byte(i + 3) * 16777216; end
+    local hideAt;
+    for i = 0, hide.slots - 1 do
+        local at = i * 8 + 1;
+        eq(c:sub(at, at + 1), string.char(0x3B, 0x2D), 'cmp ebp, [slot]');
+        eq(u32(c, at + 2), list + 4 * i, 'slot address');
+        eq(c:byte(at + 6), 0x74, 'je');
+        local target = (at + 8) + c:byte(at + 7);   -- 1-based index of the byte after the je, plus its jump
+        hideAt = hideAt or target;
+        eq(target, hideAt, 'all go to the same place');
+    end
+    local after = hide.slots * 8 + 1;
+    eq(c:sub(after, after + 4), orig, 'then the original instruction');
+    eq(c:byte(after + 5), 0xC3, 'and ret');
+    eq(hideAt, after + 6, 'skipped ones go past the ret');
+    eq(c:sub(hideAt, hideAt + 2), string.char(0x83, 0xC4, 0x04), 'drop the return address');
+    eq(c:byte(hideAt + 3), 0xE9, 'jmp');
+    local rel = bit.tobit(u32(c, hideAt + 4));
+    eq(code + (hideAt - 1) + 8 + rel, skipTo, 'to the end of the menu draw');
+end);
+
+test('nativehide: hooks the menu draw and the arrow on a copy of their code, and puts them back', function ()
+    local ffi = require('ffi');
+    local hide = require('lib.nativehide');
+    local function bytesOf(sig)
+        return (sig:gsub('%?%?', '00'):gsub('%x%x', function (h) return string.char(tonumber(h, 16)); end));
+    end
+    local draw = bytesOf(hide.SIG_DRAW);
+    draw = draw:sub(1, hide.DRAW_HOOK + 1) .. string.char(0x84, 0x93, 0x12, 0x05) .. draw:sub(hide.DRAW_HOOK + 6);
+    draw = draw .. string.char(0xCE, 0x06, 0, 0) .. string.rep('\144', 32);
+    local arrow = bytesOf(hide.SIG_ARROW);
+    -- the game is 32-bit and xifui keeps addresses in 32 bits; the tests may run 64-bit, so the fake code
+    -- and stub go below 4 GB
+    local function low(a) return ffi.C.VirtualAlloc(ffi.cast('void*', a), 4096, 0x3000, 0x40); end
+    local code, stubMem = low(0x2F000000), low(0x2F010000);
+    if code == nil or stubMem == nil then print('  (skipped: no memory below 4 GB)'); return; end
+    code = ffi.cast('uint8_t*', code);
+    ffi.copy(code, draw);
+    ffi.copy(code + 128, arrow);
+    local at = tonumber(ffi.cast('uint32_t', code));
+    local stubs = {};
+    local saved = { hide.find, hide.alloc, hide.free };
+    hide.find = function (sig) return sig == hide.SIG_DRAW and at or at + 128; end
+    hide.alloc = function () stubs[#stubs + 1] = stubMem; return stubMem; end
+    hide.free = function () stubs.freed = true; end
+    hide.restore();   -- forget earlier tests' lookups (they found nothing)
+    hide.hide({});
+    eq(hide.ready, nil, 'nothing to hide: not hooked');
+    hide.hide({ 0x1234 });
+    eq(code[hide.DRAW_HOOK], 0xE8, 'the menu draw calls the stub');
+    local stub = tonumber(ffi.cast('uint32_t', stubs[1]));
+    local rel = bit.tobit(code[hide.DRAW_HOOK + 1] + code[hide.DRAW_HOOK + 2] * 256 +
+        code[hide.DRAW_HOOK + 3] * 65536 + code[hide.DRAW_HOOK + 4] * 16777216);
+    eq(at + hide.DRAW_HOOK + 5 + rel, stub + 12 + 4 * hide.slots, 'at its code');
+    eq(hide.draw.list[0], 0x1234, 'listed');
+    hide.arrow(true);
+    eq(code[128 + hide.ARROW_JE], 0xEB, 'no arrow');
+    hide.restore();
+    eq(code[128 + hide.ARROW_JE], 0x74, 'arrow back');
+    eq(ffi.string(code, #draw), draw, 'menu draw back as it was');
+    eq(stubs.freed, true, 'stub freed');
+    hide.find, hide.alloc, hide.free = unpack(saved);
+    ffi.C.VirtualFree(code, 0, 0x8000);
+    ffi.C.VirtualFree(stubMem, 0, 0x8000);
+end);
+
+test('talk: the game draws no arrow or choice menu while xifui shows them', function ()
+    local talk = require('modules.ui.windows.talk');
+    local saved = { talk.hider, talk.menu, talk.menuObject };
+    local got = {};
+    talk.hider = { hide = function (m) got.menus = m; end, arrow = function (off) got.arrow = off; end };
+    talk.menuObject = function () return 0xABC; end
+    talk.menu = function () return 'query'; end
+    talk.choice.q = nil;
+    talk.page = nil;
+    talk.hideNative(true);
+    eq(#got.menus, 0, 'choice not read: the game shows its menu');
+    eq(got.arrow, false, 'no page: arrow left alone');
+    talk.choice.q = { list = {} };
+    talk.page = { text = 'x' };
+    talk.hideNative(true);
+    eq(got.menus[1], 0xABC, 'choice shown by xifui: game menu hidden');
+    eq(got.arrow, true, 'arrow hidden');
+    talk.menu = function () return 'rem4li2'; end
+    talk.hideNative(true);
+    eq(got.menus[1], 0xABC, 'wait menu hidden while the box has the page');
+    talk.hideNative(false);
+    eq(#got.menus, 0, 'out of the event: all back');
+    eq(got.arrow, false, 'arrow back');
+    talk.choice.q, talk.page = nil, nil;
+    talk.hider, talk.menu, talk.menuObject = unpack(saved);
+end);
+
 return results;

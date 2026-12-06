@@ -4,10 +4,9 @@
 * Going on: presses Enter on the window, as atom0s's stepdialog add-on does (his signatures). Works in
 * game (seen in /xifui debug, 2026-12-05).
 *
-* Not done here: hiding its arrow. The window's +8 is the menu it opens while it waits (rem4li2), which
-* has no primitive for hideparty's visibility bytes, and moving that menu's rectangles did not hide it
-* either (in game, 2026-12-05); the arrow is drawn in the chat log. Moving that menu's header moved it for good (the header is kept from one line
-* to the next), so M.repair puts back what that build left moved.
+* Not done here: hiding its arrow and menus (lib/nativehide does). An earlier build moved the wait menu's
+* header to hide it, which moved it for good (the header is kept from one line to the next), so M.repair
+* puts back what that build left moved.
 --]]
 
 local debug     = require('lib.debug');

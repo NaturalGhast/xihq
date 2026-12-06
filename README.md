@@ -26,6 +26,8 @@ server-driven menus (shops, auction house, delivery box, Mog House, synthesis) a
   game's own words: no timestamps from other add-ons, the name only on its plate, item and key item
   colours kept, and the game's line breaks reflowed to the box. An event's choices show as a list above
   it, read from the game's own dialogue files: click an answer (or use Up/Down and Enter as before).
+  Meanwhile the game's own arrow and choice menu are not drawn: xifui changes a few bytes of the game's
+  drawing code in memory to skip them (their keys still work), and puts them back when it unloads.
   Off: Windows tab, *NPC dialogue in its own box*.
 - **Japanese text** shows properly (the game's Shift-JIS text is converted to UTF-8).
 - **Text files:** chat can be saved to `Ashita\chatlogs\xifui\<character>\<date>.txt` (off by default).
