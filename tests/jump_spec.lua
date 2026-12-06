@@ -153,6 +153,7 @@ end);
 -- ---------------------------------------------------------------- the jump
 local J = require('modules.jump.init');
 J.now = function () return clock; end
+J.EMOTE = false;   -- the plain arc in these tests; the emote has its own
 local groundAt = nil;   -- the map's ground (nil: no map), as a function of x
 J.ground = function (x) return groundAt and groundAt(x) or nil; end
 
@@ -295,39 +296,41 @@ test("standing still with the game's fall test, a jump comes back down onto the 
     noGameFloor();
 end);
 
-test('a standing jump plays the /jump emote; a running one does not; lead holds the arc back', function ()
+test('a jump plays the /jump emote, standing or running, with its own lower arc; lead holds it back', function ()
     local sent = {};
     local cmd = J.command;
     J.command = function (c) sent[#sent + 1] = c; end
+    J.configure({ emote = true, emote_height = 1.0, lead = 0 });
     reset(); clock = 130;
-    J.frame(); clock = 130.5; J.frame();         -- standing still for half a second
     J.press();
     eq(sent[1], '/jump motion', 'emote asked for');
-    clock = 130.5 + 2 * J.RISE + 0.01; J.frame();
+    clock = 130 + J.RISE; J.frame();
+    near(entPos.h, H - 1.0, 'top at the emote height');
+    clock = 130 + 2 * J.RISE + 0.01; J.frame();
     eq(J.jumping(), false, 'landed');
-    -- running: moved a moment ago
-    clock = 131.5; J.frame();
-    entPos.x = X + 0.3; clock = 131.52; J.frame();
+    -- running
+    reset(); clock = 132;
+    entPos.x = X + 0.3;
     J.press();
-    eq(#sent, 1, 'no emote while running');
-    clock = 131.52 + 2 * J.RISE + 0.01; J.frame();
-    entPos.x = X;
+    eq(#sent, 2, 'emote while running too');
+    clock = 132 + 2 * J.RISE + 0.01; J.frame();
     -- lead: the arc starts later
     J.configure({ lead = 0.2 });
-    clock = 133; J.frame(); clock = 134; J.frame();
+    reset(); clock = 134;
     J.press();
-    eq(#sent, 2, 'emote again');
     clock = 134.1; J.frame();
     near(entPos.h, H, 'still on the ground during the wind-up');
     clock = 134.2 + J.RISE; J.frame();
-    near(entPos.h, H - J.HEIGHT, 'top RISE after the wind-up');
+    near(entPos.h, H - 1.0, 'top RISE after the wind-up');
     clock = 134.2 + 2 * J.RISE + 0.01; J.frame();
+    -- off: no emote, the full height
     J.configure({ lead = 0, emote = false });
-    clock = 136; J.frame(); clock = 137; J.frame();
+    reset(); clock = 137;
     J.press();
-    eq(#sent, 2, 'emote off');
+    eq(#sent, 3, 'no emote when off');
+    clock = 137 + J.RISE; J.frame();
+    near(entPos.h, H - J.HEIGHT, 'top at HEIGHT');
     clock = 137 + 2 * J.RISE + 0.01; J.frame();
-    J.configure({ emote = true });
     J.command = cmd;
 end);
 
