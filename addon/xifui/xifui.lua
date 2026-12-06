@@ -82,6 +82,8 @@ local defaults = T{
         height       = 1.5,     -- yalms at the top
         rise         = 0.35,    -- seconds up (as long again down)
         land         = 'arc',   -- 'arc' or 'game' (moving at the top, the game's own fall lands you)
+        emote        = true,    -- standing jumps play the game's /jump emote
+        lead         = 0,       -- seconds the arc waits after the emote (its wind-up)
     },
     keys = T{
         enabled      = true,
@@ -352,7 +354,7 @@ local function help()
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
     say('/xifui camfeel [pivot char|game] [give on|off] [steer autorun|keys] - how the camera follows and steers.');
-    say('/xifui jump [height y | time s | land arc|game] - how Space jumps.');
+    say('/xifui jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
     say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|stop] - research for a jump (logs to the debug log).');
 end
 
@@ -441,11 +443,18 @@ ashita.events.register('command', 'xifui_command', function (e)
         if what == 'height' and tonumber(v) and tonumber(v) > 0 and tonumber(v) <= 10 then j.height = tonumber(v);
         elseif what == 'time' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 2 then j.rise = tonumber(v);
         elseif what == 'land' and v and v:any('arc', 'game') then j.land = v:lower();
-        elseif what ~= '' then say('Usage: /xifui jump [height yalms | time seconds-up | land arc|game]'); return; end
+        elseif what == 'emote' and v and v:any('on', 'off') then j.emote = v:lower() == 'on';
+        elseif what == 'lead' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 1 then j.lead = tonumber(v);
+        elseif what ~= '' then
+            say('Usage: /xifui jump [height yalms | time seconds-up | land arc|game | emote on|off | lead seconds]');
+            return;
+        end
         jump.configure(j);
         save();
-        say(('Jump: %.2f yalms up in %.2f s, landing: %s.'):format(j.height, j.rise,
-            j.land == 'game' and "the game's fall from the top when moving" or 'along the arc'));
+        say(('Jump: %.2f yalms up in %.2f s, landing: %s; standing jumps %s.'):format(j.height, j.rise,
+            j.land == 'game' and "the game's fall from the top when moving" or 'along the arc',
+            rawget(j, 'emote') == false and 'without the emote'
+                or ('play the /jump emote, the arc %.2f s after it'):format(tonumber(rawget(j, 'lead')) or 0)));
     elseif args[2]:any('jumptest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         local _, msg = pcall(jumpprobe.command, args);

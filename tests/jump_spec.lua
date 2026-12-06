@@ -295,6 +295,42 @@ test("standing still with the game's fall test, a jump comes back down onto the 
     noGameFloor();
 end);
 
+test('a standing jump plays the /jump emote; a running one does not; lead holds the arc back', function ()
+    local sent = {};
+    local cmd = J.command;
+    J.command = function (c) sent[#sent + 1] = c; end
+    reset(); clock = 130;
+    J.frame(); clock = 130.5; J.frame();         -- standing still for half a second
+    J.press();
+    eq(sent[1], '/jump motion', 'emote asked for');
+    clock = 130.5 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed');
+    -- running: moved a moment ago
+    clock = 131.5; J.frame();
+    entPos.x = X + 0.3; clock = 131.52; J.frame();
+    J.press();
+    eq(#sent, 1, 'no emote while running');
+    clock = 131.52 + 2 * J.RISE + 0.01; J.frame();
+    entPos.x = X;
+    -- lead: the arc starts later
+    J.configure({ lead = 0.2 });
+    clock = 133; J.frame(); clock = 134; J.frame();
+    J.press();
+    eq(#sent, 2, 'emote again');
+    clock = 134.1; J.frame();
+    near(entPos.h, H, 'still on the ground during the wind-up');
+    clock = 134.2 + J.RISE; J.frame();
+    near(entPos.h, H - J.HEIGHT, 'top RISE after the wind-up');
+    clock = 134.2 + 2 * J.RISE + 0.01; J.frame();
+    J.configure({ lead = 0, emote = false });
+    clock = 136; J.frame(); clock = 137; J.frame();
+    J.press();
+    eq(#sent, 2, 'emote off');
+    clock = 137 + 2 * J.RISE + 0.01; J.frame();
+    J.configure({ emote = true });
+    J.command = cmd;
+end);
+
 test('settings change the jump; T-style tables read raw', function ()
     local s = setmetatable({ height = 2, rise = 0.4, land = 'game' }, { __index = function () return function () end; end });
     J.configure(s);

@@ -28,6 +28,11 @@
 *     on the way up is ground rising underneath (running uphill, a step, a wall's foot): the jump rides
 *     it, up to RIDE in all. On the way down it means a floor above the arc (a box top): it lands there.
 *
+*   - Standing still, a jump also has the game play its own /jump emote (motion only, so no line in the
+*     chat log): the character hops instead of rising in its standing pose. The game doesn't play it
+*     while running (tried in game, 2026-12-06), so running jumps don't ask for it. LEAD seconds hold
+*     the arc back for the emote's wind-up.
+*
 * The game keeps height growing downwards: up is a smaller number.
 --]]
 
@@ -40,7 +45,31 @@ local M = {
     RISE   = 0.35,  -- seconds up; as long again down
     LAND   = 'arc', -- 'arc': come down along the arc to the starting height; 'game': moving at the top,
                     -- let go there so the game's own fall finds the floor below (a box top, a ledge)
+    EMOTE  = true,  -- standing jumps play the game's /jump emote
+    LEAD   = 0,     -- seconds the arc waits after the emote is asked for (its wind-up)
 };
+
+M.STILL = 0.15      -- not moved for this long counts as standing still (for the emote)
+M.EMOTE_CMD = '/jump motion'
+
+---Runs a game command as if typed (seam for tests).
+M.command = function (cmd)
+    pcall(function () AshitaCore:GetChatManager():QueueCommand(1, cmd); end);
+end
+
+local seen = { x = nil, y = nil, movedAt = -math.huge };   -- where the character was, when it last moved
+
+---Each scene while not jumping: notes whether the character is moving.
+local function track()
+    local idx = probe.playerIndex();
+    if not idx then return; end
+    local ent = probe.entity();
+    local x, y = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx);
+    if seen.x == nil or math.abs(x - seen.x) + math.abs(y - seen.y) > 0.001 then seen.movedAt = M.now(); end
+    seen.x, seen.y = x, y;
+end
+
+function M.standingStill() return M.now() - seen.movedAt >= M.STILL; end
 
 ---Takes the jump settings (height, rise, land) from xifui's settings.
 function M.configure(s)
@@ -49,6 +78,9 @@ function M.configure(s)
     M.RISE = tonumber(rawget(s, 'rise')) or M.RISE;
     local land = rawget(s, 'land');
     if land == 'arc' or land == 'game' then M.LAND = land; end
+    local emote = rawget(s, 'emote');
+    if type(emote) == 'boolean' then M.EMOTE = emote; end
+    M.LEAD = tonumber(rawget(s, 'lead')) or M.LEAD;
 end
 
 -- Statuses a jump starts from: standing, fighting, on a chocobo.
@@ -108,10 +140,13 @@ function M.press()
     if #r.actorOffs == 0 then return false, 'model copies not found'; end
     local g0 = M.ground(r.x, r.y, r.h);
     local onMap = g0 and math.abs(r.h - g0) <= M.ON_MAP;
-    debug.log('jump: from height %.3f (%d model copies), map ground %s', r.h, #r.actorOffs,
-        g0 and ('%.3f%s'):format(g0, onMap and '' or ' (not on it: not used)') or 'none');
-    J = { r = r, base = r.h, start = r.h, g0 = onMap and g0 or nil, t0 = M.now(), last = r.h, x = r.x, y = r.y,
-        pulls = 0, ride = 0, pushes = 0, traced = -1 };
+    debug.log('jump: from height %.3f (%d model copies), map ground %s%s', r.h, #r.actorOffs,
+        g0 and ('%.3f%s'):format(g0, onMap and '' or ' (not on it: not used)') or 'none',
+        (M.EMOTE and status == 0 and M.standingStill()) and ', with the emote' or '');
+    local emote = M.EMOTE and status == 0 and M.standingStill();
+    if emote then M.command(M.EMOTE_CMD); end
+    J = { r = r, base = r.h, start = r.h, g0 = onMap and g0 or nil, t0 = M.now() + (emote and M.LEAD or 0),
+        last = r.h, x = r.x, y = r.y, pulls = 0, ride = 0, pushes = 0, traced = -1, emote = emote };
     -- the game's fall test, if it answers here: from the feet to a little below, it finds the floor
     J.game = M.landTest(r.x, r.h - 0.05, r.y, r.x, r.h + 0.2, r.y) ~= false;
     if not J.game then debug.log("jump: the game's fall test can't be asked: landing by the walking map"); end
@@ -125,7 +160,7 @@ end
 
 ---Each scene: the height along the arc.
 function M.frame()
-    if not J then return; end
+    if not J then pcall(track); return; end
     local r = J.r;
     local ent = probe.entity();
     if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then return stop('character changed'); end
@@ -147,6 +182,7 @@ function M.frame()
     local px, py = J.x, J.y;
     local moving = math.abs(x - J.x) + math.abs(y - J.y) > 0.001;
     J.x, J.y = x, y;
+    if t <= 0 then return; end   -- the emote's wind-up: still on the ground
     if M.LAND == 'game' and t >= M.RISE and moving then
         return stop("let go at the top, moving: the game's fall from here");
     end
