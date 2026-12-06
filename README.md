@@ -1,7 +1,7 @@
 # xifui
 
-A modern interface for XI: Forever Offline, as an Ashita v4 add-on. It works next to XIUI, which already
-covers the party list, target bars, hotbars and inventory. xifui replaces the parts XIUI doesn't.
+A modern interface for XI: Forever Offline, as an Ashita v4 add-on: chat, camera, keys, targeting and
+its own windows, made to feel like a modern MMO (FFXIV in particular).
 
 **Done: chat, mouselook, key remapping, and xifui's own windows.** Still to come: the game's
 server-driven menus (shops, auction house, delivery box, Mog House, synthesis) and resolution scaling.
