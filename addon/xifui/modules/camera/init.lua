@@ -135,15 +135,18 @@ end
 -- In a turn the game moves the character in surges, not in step with the frames (a camtrace: an even 0.060-0.064
 -- yalm a frame running straight, 0.042 to 0.080 turning), and a camera pinned to it shook the whole view with
 -- them, which looked like the camera leaning in turns (the game's own look-at, a spring, smoothed them away).
--- So the point orbited follows the character through a filter that tracks its position and its speed (S.smooth
--- seconds, critically damped): it smooths the surges to about a quarter, yet at a steady run it sits on the
--- character, not behind it (on the trace: 0.07 yalm off on average, 0.26 at most in the sharpest turn; the
--- game's spring trails by 0.69). The give reads its speed from the same filter.
+-- Smoothing the point in the world brings the spring's fault back, only shorter: after a 180 it carries on the
+-- old way and the view stalls while the legs run on (a clip with the game's look-at: the ground moved the wrong
+-- way for a third of a second after a 180). So what is smoothed is only how far the character has run (S.smooth
+-- seconds, critically damped, no lag at a steady run), and the point sits that far back along the way it runs
+-- now: the surges go to about a quarter, while a turn, even a 180, keeps the view moving forward at the
+-- running speed (on the trace: 0.014 yalm off the character on average, 0.14 at most). The give reads its speed
+-- from the same filter, along the way the character runs, so a 180 doesn't make it dip either.
 local FOLLOW_REACH = 2;
 local FOLLOW_LAG = 0.08;
 local FOLLOW_EASE = 0.15;
 local PIVOT_SMOOTH = 0.1;   -- seconds, unless S.smooth says otherwise (0: pinned to the character)
-local PIVOT_WARP = 3;       -- yalms off the filtered point that is a warp (zoning, a teleport): snap to it
+local PIVOT_WARP = 3;       -- yalms in a frame that is a warp (zoning, a teleport), not a run
 local F = { lag = 0 };
 M.follow = F;
 
@@ -165,28 +168,35 @@ local function smoothing()
     return math.max(0, math.min(0.5, v));
 end
 
----Brings the filtered point (F.px, F.py, moving at F.vx, F.vy) up to now, toward where the character is;
----returns where it is, nil when there is no character.
+---Brings the point orbited (F.px, F.py) up to now: the character, less how far it has run beyond the smoothed
+---distance, back along the way it runs (F.ux, F.uy); F.vx, F.vy is the smoothed speed that way. Returns where the
+---character is, nil when there is none.
 local function track()
     local x, y = playerXY();
-    if not x then F.px = nil; return nil; end
+    if not x then F.lx = nil; return nil; end
     local t = M.sys.now();
-    if not F.px or (x - F.px) ^ 2 + (y - F.py) ^ 2 > PIVOT_WARP * PIVOT_WARP then
-        F.px, F.py, F.vx, F.vy, F.t = x, y, 0, 0, t;
-        return x, y;
+    local step = F.lx and math.sqrt((x - F.lx) ^ 2 + (y - F.ly) ^ 2) or math.huge;
+    if step > PIVOT_WARP then
+        F.lx, F.ly, F.t, F.ran, F.smooth, F.speed, F.ux, F.uy = x, y, t, 0, 0, 0, F.ux or 1, F.uy or 0;
+    else
+        if step > 1e-4 then F.ux, F.uy = (x - F.lx) / step, (y - F.ly) / step; end
+        F.ran, F.lx, F.ly = F.ran + step, x, y;
+        local dt = math.min(t - F.t, 0.25);
+        F.t = t;
+        if dt > 0 then
+            -- predict by the speed, then correct toward how far it has really run (critically damped: Brown's
+            -- double smoothing), so a steady run is tracked with no lag at all
+            local th = math.exp(-dt / math.max(smoothing(), 0.02));   -- the speed is smoothed even when the point is not
+            local a, b = 1 - th * th, (1 - th) * (1 - th);
+            F.smooth = F.smooth + F.speed * dt;
+            local r = F.ran - F.smooth;
+            F.smooth, F.speed = F.smooth + a * r, F.speed + b * r / dt;
+        end
+        if F.ran > 1e6 then F.ran, F.smooth = F.ran - 1e6, F.smooth - 1e6; end
     end
-    local dt = math.min(t - (F.t or t), 0.25);
-    F.t = t;
-    if dt > 0 then
-        -- predict by the speed, then correct toward where the character is now (critically damped: Brown's
-        -- double smoothing), so a steady run is tracked with no lag at all
-        local th = math.exp(-dt / math.max(smoothing(), 0.02));   -- the speed is filtered even when the point is not
-        local a, b = 1 - th * th, (1 - th) * (1 - th);
-        F.px, F.py = F.px + F.vx * dt, F.py + F.vy * dt;
-        local rx, ry = x - F.px, y - F.py;
-        F.px, F.py = F.px + a * rx, F.py + a * ry;
-        F.vx, F.vy = F.vx + b * rx / dt, F.vy + b * ry / dt;
-    end
+    local back = smoothing() > 0 and math.max(-0.3, math.min(0.3, F.ran - F.smooth)) or 0;
+    F.px, F.py = x - F.ux * back, y - F.uy * back;
+    F.vx, F.vy = F.ux * F.speed, F.uy * F.speed;
     return x, y;
 end
 
@@ -214,8 +224,7 @@ local function readView(addr)
     if x then
         local dx, dy = x - focal.x, y - focal.y;
         if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then
-            if smoothing() > 0 then x, y = F.px, F.py; end
-            return cam, { x = x, y = y, z = focal.z }, true;
+            return cam, { x = F.px, y = F.py, z = focal.z }, true;
         end
     end
     return cam, focal, false;
@@ -408,7 +417,7 @@ end
 local function clampPitch(p) return math.max(math.rad(S.pitch_min), math.min(math.rad(S.pitch_max), p)); end
 
 local function takeOver(addr)
-    F.px = nil;   -- start on the character
+    F.lx = nil;   -- start on the character
     local cam, focal = readView(addr);
     O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
     O.pitch = clampPitch(O.pitch);

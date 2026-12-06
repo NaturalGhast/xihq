@@ -317,6 +317,35 @@ test('the point orbited smooths the surges the game moves the character in, and 
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test('a 180 mid-run: the view goes on forward at the running speed, without carrying on the old way', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    local px, py = 0, 0;
+    entity.GetLocalPositionX = function () return px; end;
+    entity.GetLocalPositionY = function () return py; end;
+    fresh(2, 0.3);
+    buttons[2] = true; mouse(0x204);
+    local function step(v)
+        px = px + v * 0.01;
+        clock = clock + 0.01;
+        setCam(getCam(), { x = px, y = py, z = 0 });
+        camera.update();
+        local _, f = getCam();
+        return f.x;
+    end
+    for _ = 1, 100 do step(4); end
+    local last = step(4);
+    local slowest = math.huge;
+    for _ = 1, 30 do
+        local x = step(-4);                                       -- turned right round
+        slowest = math.min(slowest, (last - x) / 0.01);
+        last = x;
+    end
+    eq(slowest > 3, true, ('the view never stalls: at least %.2f yalm/s the new way'):format(slowest));
+    near(last, px, 'and is back on the character', 0.01);
+    buttons[2] = nil; mouse(0x205);
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 test('steering: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()
     fresh(2, 1.1);
     af.running = 0;
