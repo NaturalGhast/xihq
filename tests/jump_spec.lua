@@ -130,6 +130,8 @@ end);
 -- ---------------------------------------------------------------- the jump
 local J = require('modules.jump.init');
 J.now = function () return clock; end
+local groundAt = nil;   -- the map's ground (nil: no map), as a function of x
+J.ground = function (x) return groundAt and groundAt(x) or nil; end
 
 test('the arc goes up HEIGHT and back down in 2 * RISE', function ()
     near(J.arc(0), 0, 'start'); near(J.arc(J.RISE), J.HEIGHT, 'top'); near(J.arc(2 * J.RISE), 0, 'end');
@@ -195,6 +197,71 @@ test("land 'game': moving at the top lets go there; standing still comes down th
     clock = 40 + 0.71; J.frame();
     near(entPos.h, H, 'down'); eq(J.jumping(), false, 'landed');
     J.configure({ height = 1.5, rise = 0.35, land = 'arc' });
+end);
+
+test('ground rising above the arc ends the jump on it', function ()
+    reset(); clock = 60;
+    groundAt = function (x) return x > X + 1 and H - 1.2 or H; end   -- a 1.2-yalm rise ahead
+    J.press();
+    clock = 60.2; J.frame();
+    entPos.x = X + 2;                         -- ran onto the rise
+    clock = 60 + J.RISE * 1.7; J.frame();     -- coming down: the arc is below the rise by now
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H - 1.2, 'on the rise, not inside it');
+    groundAt = nil;
+end);
+
+test('from the map ground, the arc keeps falling to lower ground', function ()
+    reset(); clock = 70;
+    groundAt = function (x) return x > X + 1 and H + 4 or H; end    -- a 4-yalm drop ahead
+    J.press();
+    entPos.x = X + 2;
+    clock = 70 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), true, 'still falling past the start height');
+    eq(entPos.h > H and entPos.h < H + 4, true, 'between');
+    clock = 72; J.frame();
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H + 4, 'on the lower ground');
+    groundAt = nil;
+end);
+
+test('from a prop (not on the map ground) the arc ends where it began', function ()
+    reset(); clock = 80;
+    groundAt = function () return H + 2; end    -- the map's ground is 2 yalms under the box top
+    J.press();
+    clock = 80 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H, 'back on the box, not through it');
+    groundAt = nil;
+end);
+
+test('moving, copies a tick behind are written too', function ()
+    reset();
+    mem[actor + 0x5C4], mem[actor + 0x5C8], mem[actor + 0x5CC] = X - 0.3, H + 0.05, Y + 0.2;   -- lagging
+    mem[actor + 0x9C8], mem[actor + 0x9CC], mem[actor + 0x9D0] = X + 40, H, Y;                -- someone else's
+    local r = P.locate();
+    local has = {};
+    for _, o in ipairs(r.actorOffs) do has[o] = true; end
+    eq(has[0x5C8], true, 'lagging copy'); eq(has[0x9CC], nil, 'far one left alone');
+    eq(has[0x038] and has[0xA78], true, 'exact ones');
+end);
+
+test('navfloor reads a navmesh and finds the ground', function ()
+    local N = require('lib.navfloor');
+    -- one tile, one triangle: (0,2,0) (10,2,0) (0,2,-10) in Detour axes = game height -2 over x 0..10, y 0..10
+    local function i32(v) return string.char(bit.band(v, 255), bit.band(bit.rshift(v, 8), 255), bit.band(bit.rshift(v, 16), 255), bit.band(bit.rshift(v, 24), 255)); end
+    local f = require('ffi');
+    local function f32(v) local b = f.new('float[1]', v); return f.string(b, 4); end
+    local function u16(v) return string.char(bit.band(v, 255), bit.rshift(v, 8)); end
+    local hdr = i32(0) .. i32(7) .. i32(0) .. i32(0) .. i32(0) .. i32(0) .. i32(1) .. i32(3) .. string.rep('\0', 100 - 32);
+    local verts = f32(0) .. f32(2) .. f32(0) .. f32(10) .. f32(2) .. f32(0) .. f32(0) .. f32(2) .. f32(-10);
+    local poly = i32(0) .. u16(0) .. u16(1) .. u16(2) .. string.rep('\0', 6) .. string.rep('\0', 12) .. u16(0) .. string.char(3, 0);
+    local tile = hdr .. verts .. poly;
+    local data = 'TESM' .. i32(1) .. i32(1) .. string.rep('\0', 28) .. i32(1) .. i32(#tile) .. tile;
+    local mesh = assert(N.parse(data));
+    eq(mesh.tris, 1, 'one triangle');
+    near(N.ground(mesh, 2, 2, -2, 1), -2, 'ground under');
+    eq(N.ground(mesh, 20, 2, -2, 1), nil, 'none outside');
+    eq(N.ground(mesh, 2, 2, 5, 1), nil, 'too far above the feet: a roof');
+    eq(N.fileNames(230, "Southern San d'Oria")[1], 'Southern_San_dOria.nav', 'name');
+    eq(N.parse('nope'), nil, 'not a navmesh');
 end);
 
 test('no jump while busy', function ()

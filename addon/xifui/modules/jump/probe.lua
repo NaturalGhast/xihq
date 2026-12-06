@@ -94,8 +94,33 @@ function M.locate()
     if actor and actor ~= 0 then
         r.actor = actor;
         r.actorOffs = M.findTriples(actor, ACTOR_SPAN, x, h, y);
+        M.addKnown(actor, r, x, h, y);
     end
     return r;
+end
+
+-- Where the model keeps its x, height, y (the heights' offsets), as found in game standing still
+-- (2026-12-06). While the character moves some of them lag a tick behind, so the exact search above
+-- misses them, and the model is drawn from those; they are taken when they still hold a position near
+-- the character's own (within LAG yalms each way).
+M.KNOWN = { 0x038, 0x0C8, 0x0D8, 0x5C8, 0x600, 0x650, 0x67C, 0x9CC, 0x9DC, 0xA58, 0xA78, 0xA98 };
+M.LAG = 2;
+local learned = {};   -- offsets the exact search has found this session
+
+function M.addKnown(actor, r, x, h, y)
+    local have = {};
+    for _, o in ipairs(r.actorOffs) do have[o] = true; learned[o] = true; end
+    local function try(o)
+        if have[o] then return; end
+        if near(M.readFloat(actor + o), h, M.LAG) and near(M.readFloat(actor + o - 4), x, M.LAG)
+            and near(M.readFloat(actor + o + 4), y, M.LAG) then
+            have[o] = true;
+            r.actorOffs[#r.actorOffs + 1] = o;
+        end
+    end
+    for _, o in ipairs(M.KNOWN) do try(o); end
+    for o in pairs(learned) do try(o); end
+    table.sort(r.actorOffs);
 end
 
 local function fmtOffs(t)
