@@ -819,12 +819,90 @@ local function mfSave(a, name, bytes)
     return path;
 end
 
+--[[
+The motion chunk (type 0x2B, decoded from the saved ones, 2026-12-06): after the 16-byte header, u16
+version 0x100, u16 bones, u16 frames, f32 speed; then from +0x1A one 84-byte entry a bone: i32 bone,
+u32 rotation tracks[4], f32 rotation[4], u32 position tracks[3], f32 position[3], u32 scale tracks[3],
+f32 scale[3]. A track is an index in floats from +0x1A to frames + 1 values; 0 or the top bit set: the
+constant is used. In every jmp0, bone 2 (the hips) has a height track (position 1, up is smaller) from
+0.43 down (a crouch) to 1.3 up and back: the emote's lift. Idle keeps bone 2 at about 0. Nothing else
+in jmp0/1/2 or idl0 moves anywhere near as far.
+jumptest flatten clamps that track to idle's level where it goes up (the crouches stay: feet on the
+ground), in every jmp0 in memory, keeping what was there; unflatten (and unloading) puts it back.
+--]]
+M.LIFT_BONE = 2;
+local FL = {};      -- the tracks changed: { chunk, at, n, orig = {}, new = {} } by track address
+
+local function writable(a, n)
+    if not M.readable(a, n) then return false; end
+    return bit.band(mbiBuf.Protect, 0x44) ~= 0;   -- read/write
+end
+
+local function rdF(a) return tonumber(ffi.cast('const float*', a)[0]); end
+local function wrF(a, v) ffi.cast('float*', a)[0] = v; end
+
+---Checks a 'jmp0' chunk at a (size bytes) and clamps its hips lift; why not, when it doesn't.
+function M.flattenChunk(a, size)
+    if peekU32(a + 4) % 0x80 ~= 0x2B then return 'not a motion'; end
+    local ver = peekU32(a + 0x10) % 0x10000;
+    local nel = math.floor(peekU32(a + 0x10) / 0x10000);
+    local nfr = peekU32(a + 0x14) % 0x10000;
+    if ver ~= 0x100 or nel < 1 or nel > 256 or nfr < 1 or nfr > 1000 then return 'header'; end
+    local base = a + 0x1A;
+    if 0x1A + nel * 84 > size then return 'bones past the end'; end
+    for e = 0, nel - 1 do
+        local el = base + e * 84;
+        if peekU32(el) == M.LIFT_BONE then
+            local idx = peekU32(el + 40);   -- position track 1: height
+            if idx == 0 or idx >= 0x80000000 then return 'hips height not animated'; end
+            local at, n = base + idx * 4, nfr + 1;
+            if at + n * 4 > a + size then return 'track past the end'; end
+            if FL[at] then return 'already done'; end
+            if not writable(at, n * 4) then return 'not writable'; end
+            local orig, new, lowest = {}, {}, 0;
+            for k = 0, n - 1 do
+                orig[k] = rdF(at + k * 4);
+                lowest = math.min(lowest, orig[k]);
+                new[k] = math.max(orig[k], 0);   -- up is smaller: no higher than idle
+            end
+            if lowest > -0.5 then return 'no lift in it'; end
+            for k = 0, n - 1 do wrF(at + k * 4, new[k]); end
+            FL[at] = { chunk = a, at = at, n = n, orig = orig, new = new };
+            debug.log('jumptest flatten: jmp0 at 0x%08X: hips height track 0x%08X (%d frames) clamped, it rose %.3f', a, at, n, -lowest);
+            return nil;
+        end
+    end
+    return 'no hips entry';
+end
+
+---Puts every changed track back, where it still holds what was written; how many.
+function M.unflatten()
+    local n = 0;
+    for at, f in pairs(FL) do
+        local same = peekU32(f.chunk) == 0x30706D6A and writable(at, f.n * 4);
+        for k = 0, f.n - 1 do if not same or rdF(at + k * 4) ~= f.new[k] then same = false; break; end end
+        if same then
+            for k = 0, f.n - 1 do wrF(at + k * 4, f.orig[k]); end
+            n = n + 1;
+        end
+        FL[at] = nil;
+    end
+    return n;
+end
+
 local function mfHit(a, name)
     if #MF.found >= M.MF_MAXFOUND then return; end
     local w = peekU32(a + 4);
     local typ, size = w % 0x80, math.floor(w / 0x80) % 0x80000 * 16;
     if size < 0x20 or size > M.MF_MAXSIZE then return; end
     if not M.readable(a, size) then return; end
+    if MF.flatten then
+        if name ~= 'jmp0' then return; end
+        MF.found[#MF.found + 1] = a;
+        local why = M.flattenChunk(a, size);
+        if why then debug.log('jumptest flatten: jmp0 at 0x%08X left alone: %s', a, why); else MF.done = MF.done + 1; end
+        return;
+    end
     MF.found[#MF.found + 1] = a;
     local d = {};
     for k = 0, 0x3C, 4 do d[#d + 1] = ('%08X'):format(peekU32(a + k)); end
@@ -839,6 +917,11 @@ local function mfFrame()
     while budget > 0 do
         local a = MF.addr;
         if a >= MF.stop then
+            if MF.flatten then
+                M.say(('flatten: %d of %d jump motions changed (see the log)'):format(MF.done, #MF.found));
+                debug.log('jumptest flatten: done, %d of %d changed', MF.done, #MF.found);
+                MF = nil; return;
+            end
             M.say(('motionfind: done, %d found (see the log)'):format(#MF.found));
             debug.log('jumptest motionfind: done, %d found, %.1f MB looked through', #MF.found, MF.seen / 0x100000);
             MF = nil; return;
@@ -873,7 +956,7 @@ end
 
 ---jumptest motionfind: finds the motion chunks by name in memory and saves them (from, to: the range
 ---looked through; all of the game's by default).
-function M.motionFind(from, to)
+function M.motionFind(from, to, flatten)
     if MF or mfAsk then return 'already running'; end
     if not okFfi then return 'no ffi'; end
     local targets, byWord = {}, {};
@@ -883,7 +966,9 @@ function M.motionFind(from, to)
         byWord[w] = n;
     end
     for i, w in ipairs(targets) do targets[i] = w % 0x100000000; end
-    MF = { addr = from or 0x10000, stop = to or M.ADDR_MAX, found = {}, seen = 0, targets = targets, byWord = byWord };
+    MF = { addr = from or 0x10000, stop = to or M.ADDR_MAX, found = {}, seen = 0, targets = targets, byWord = byWord,
+        flatten = flatten, done = 0 };
+    if flatten then return "flattening the jump motion's lift wherever it is loaded (a second or two)"; end
     return "looking through the game's memory for the jump motion (a few seconds); the log says when done";
 end
 
@@ -1380,6 +1465,7 @@ end
 function M.unload()
     test = nil;
     M.watchStop('unload');
+    M.unflatten();
 end
 
 ---/xifui jumptest ...
@@ -1395,6 +1481,8 @@ function M.command(args)
     if sub == 'motion' then return M.motion(); end
     if sub == 'players' then return M.players(); end
     if sub == 'motionfind' then return M.motionFind(); end
+    if sub == 'flatten' then return M.motionFind(nil, nil, true); end
+    if sub == 'unflatten' then return ('put back %d jump motions'):format(M.unflatten()); end
     if sub == 'ground' then return M.ground(); end
     if sub == 'bones' then return M.bones(); end
     if sub == 'hop' then
@@ -1402,7 +1490,7 @@ function M.command(args)
         return M.hop(a ~= '' and a or nil, b ~= '' and b or nil);
     end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop]';
 end
 
 return M;

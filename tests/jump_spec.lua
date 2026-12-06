@@ -225,6 +225,47 @@ test('jumptest players: a model it cannot read is said, not read', function ()
     P.say, P.gameCommand = say, gc;
 end);
 
+test('jumptest flatten: clamps the hips lift in a jmp0 motion where it goes up, and unflatten puts it back', function ()
+    local ffi = require('ffi');
+    local said = {};
+    local say = P.say;
+    P.say = function (m) said[#said + 1] = m; end
+    local amax = P.ADDR_MAX;
+    P.ADDR_MAX = 2 ^ 47;   -- the test runs 64-bit
+    local buf = ffi.new('uint8_t[512]');
+    local a = tonumber(ffi.cast('uintptr_t', buf)); a = a + (16 - a % 16) % 16;
+    local function u32(at, v) ffi.cast('uint32_t*', at)[0] = v; end
+    local function f32(at, v) ffi.cast('float*', at)[0] = v; end
+    local function g32(at) return tonumber(ffi.cast('float*', at)[0]); end
+    local size = 224;
+    u32(a, 0x30706D6A); u32(a + 4, 0x2B + (size / 16) * 0x80); u32(a + 8, 0); u32(a + 12, 0);
+    u32(a + 0x10, 0x100 + 2 * 0x10000);           -- version, 2 bones
+    u32(a + 0x14, 4);                             -- 4 frames (5 values), speed below
+    f32(a + 0x16, 0.5);
+    local base = a + 0x1A;
+    u32(base, 0);                                 -- bone 0: constants only
+    u32(base + 84, 2);                            -- bone 2, height track at float 42
+    u32(base + 84 + 40, 42);
+    local track = { 0.427, -0.5, -1.3, -0.2, 0.42 };
+    for k, v in ipairs(track) do f32(base + (42 + k - 1) * 4, v); end
+    eq(P.motionFind(a, a + size, true):find('flattening') ~= nil, true, 'asked');
+    P.event('begin');
+    eq(said[#said], 'flatten: 1 of 1 jump motions changed (see the log)', 'said');
+    local want = { 0.427, 0, 0, 0, 0.42 };
+    for k, v in ipairs(want) do near(g32(base + (42 + k - 1) * 4), v, 'frame ' .. k); end
+    eq(P.flattenChunk(a, size), 'already done', 'once only');
+    eq(P.unflatten(), 1, 'put back');
+    for k, v in ipairs(track) do near(g32(base + (42 + k - 1) * 4), v, 'back ' .. k); end
+    -- a chunk without a lift, or with a broken header, is left alone
+    eq(P.flattenChunk(a, 64), 'bones past the end', 'too small');
+    f32(base + 43 * 4, 0.1); f32(base + 44 * 4, 0.2); f32(base + 45 * 4, 0.1);
+    eq(P.flattenChunk(a, size), 'no lift in it', 'no lift');
+    u32(a + 0x10, 0x200 + 2 * 0x10000);
+    eq(P.flattenChunk(a, size), 'header', 'other version');
+    P.ADDR_MAX = amax;
+    P.say = say;
+end);
+
 test('watch never follows a copy from the stack', function ()
     eq(P.onStack(0x00D6DE6C, 0x00D6DE00), true, 'just above esp: a local');
     eq(P.onStack(0x00D5F000, 0x00D6DE00), true, 'just below esp: where the exception handling writes');
