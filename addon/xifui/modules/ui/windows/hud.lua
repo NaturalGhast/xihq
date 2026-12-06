@@ -1,6 +1,6 @@
 --[[
 * xifui - what stays on screen: your HP/MP/TP and cast bar, your target, your party, and the menu bar.
-* Shift-drag any of them to move it.
+* HUD Layout (/xifui hudlayout) moves and sizes each of them.
 --]]
 
 local imgui = require('imgui');
@@ -231,12 +231,12 @@ end
 
 function M.defs()
     return {
-        { id = 'parameters', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.74, draw = drawParams },
-        { id = 'target', hud = true, w = 440, h = 56, x = 0.5, anchorX = 0.5, y = 0.06, draw = drawTarget,
+        { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.74, draw = drawParams },
+        { id = 'target', label = 'Target', hud = true, w = 440, h = 56, x = 0.5, anchorX = 0.5, y = 0.06, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
-        { id = 'party', hud = true, w = 260, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
+        { id = 'party', label = 'Party List', hud = true, w = 260, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
           height = function () return ROW * math.max(1, #game.party()); end },
-        { id = 'menubar', hud = true, w = #M.MENU * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
+        { id = 'menubar', label = 'Menu Bar', hud = true, w = #M.MENU * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
     };
 end
 

@@ -201,7 +201,25 @@ local function windowsTab(u)
     local function changed() if M.uiChanged then M.uiChanged(); end end
     check("xifui's windows", 'enabled', u, changed);
     tip("Character, Inventory, Actions, the main menu, hotbars, HP/MP/TP, target and party. Off: the game's own menus.");
-    sliderF('Size', 'scale', u, 0.6, 1.6, '%.2f');
+    -- sizes, as FFXIV's: a base step for the screen, a default size, and each HUD element's own (HUD Layout)
+    local STEP_NAMES = { [0] = 'Auto (by screen height)', [100] = '100% (HD)', [150] = '150% (Full HD)', [200] = '200% (WQHD)', [300] = '300% (4K)' };
+    local cur = tonumber(u.base_step) or 0;
+    if imgui.BeginCombo('Base size', STEP_NAMES[cur] or STEP_NAMES[0]) then
+        for _, v in ipairs({ 0, 100, 150, 200, 300 }) do
+            if imgui.Selectable(STEP_NAMES[v], v == cur) then u.base_step = v; save(); end
+        end
+        imgui.EndCombo();
+    end
+    tip('Sharpest at the step for your screen: 150% is a 1080p screen, 300% a 4K one. Auto follows the screen's height.');
+    sliderF('Default size', 'scale', u, 0.6, 1.6, '%.2f');
+    tip('Every window, and every HUD element without a size of its own.');
+    if imgui.Button('Apply to every HUD element') then
+        for _, st in pairs(u.windows or {}) do st.size = nil; end
+        save();
+    end
+    tip("Clears the sizes given in HUD Layout, so all of it is the default size.");
+    if imgui.Button('HUD Layout...') then require('modules.ui.hudlayout').open(); end
+    tip('Move and size the bars, party list, hotbars, menu bar and minimap; four layouts to switch between.');
     check("'-' opens xifui's menu", 'own_menu', u, changed);
     tip("The game's own main menu is still there: Main Menu, \"The game's main menu\".");
     check('Tab cycles enemies (Shift+Tab: back)', 'tab_target', u, changed);
@@ -222,7 +240,7 @@ local function windowsTab(u)
         imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'FFXIV look: not imported (windows use its colours only).');
         imgui.TextWrapped('If FFXIV is installed, run tools\\import-xiv.ps1 from the xifui folder, then reload xifui. It copies the interface textures from your own client into Ashita\\config\\addons\\xifui\\xiv; nothing from FFXIV is part of xifui.');
     end
-    imgui.TextWrapped('Shift-drag the bars, target and party list to move them. If XIUI is loaded too, turn off its party list, target bar and hotbars (or /addon unload xiui).');
+    imgui.TextWrapped('HUD Layout (/xifui hudlayout) moves and sizes the bars, target and party list. If XIUI is loaded too, turn off its party list, target bar and hotbars (or /addon unload xiui).');
 end
 
 function M.draw(scale)

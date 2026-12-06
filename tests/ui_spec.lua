@@ -1324,6 +1324,81 @@ test("FFXIV typefaces: sizes picked, kerning, falling back by face and to Segoe"
     gfx.file = savedFile;
 end);
 
+test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until Save', function ()
+    local wm = ui.wm;
+    local hl = require('modules.ui.hudlayout');
+    S.windows.parameters = { open = true, x = 100, y = 200 };
+    S.hud_layouts, S.hud_layout, S.scale, S.base_step = nil, nil, 1, 0;
+    frames(1);
+    eq(wm.baseS, 1, 'auto: the screen\'s height / 1080');
+    hl.open();
+    eq(hl.on, true, 'open');
+    frames(1);
+    noErrors();
+    -- moving snaps to the 8 px grid and keeps on the screen
+    hl.move('parameters', 203, 405, 1920, 1080);
+    eq(hl.draft.parameters.x, 200, 'snapped x');
+    eq(hl.draft.parameters.y, 408, 'snapped y');
+    eq(S.windows.parameters.x, 100, 'not saved: the bar stays where it was');
+    hl.move('parameters', 5000, -50, 1920, 1080);
+    eq(hl.draft.parameters.x, 1920 - 420, 'kept on the screen (right)');
+    eq(hl.draft.parameters.y, 0, 'kept on the screen (top)');
+    -- sizes step through FFXIV-like steps, keeping the middle
+    eq(hl.step(1.0, 1), 1.1, 'one up');
+    eq(hl.step(1.0, -1), 0.9, 'one down');
+    eq(hl.step(1.05, -1), 1.0, 'between: down to the next');
+    eq(hl.step(2.0, 1), 2.0, 'the biggest stays');
+    hl.move('parameters', 400, 400, 1920, 1080);
+    hl.resize('parameters', 2.0, 1920, 1080);
+    eq(hl.draft.parameters.size, 2.0, 'sized');
+    eq(hl.draft.parameters.x, 192, 'the middle stays put (x), on the grid');
+    -- the element is drawn at its own size
+    local seen;
+    local def = wm.defs.parameters;
+    local draw = def.draw;
+    def.draw = function (win) seen = { win.s, require('modules.ui.theme').s }; end
+    frames(1);
+    def.draw = draw;
+    eq(seen and seen[1], 2, 'drawn at 200%');
+    eq(seen and seen[2], 2, 'widgets draw at its size too');
+    -- hiding, Default, Save
+    hl.draft.target.open = false;
+    hl.save();
+    eq(S.windows.parameters.size, 2.0, 'saved: size');
+    eq(S.windows.parameters.x, 192, 'saved: place');
+    eq(S.windows.target.open, false, 'saved: hidden');
+    eq(S.hud_layout, 1, 'layout 1 in use');
+    eq(S.hud_layouts[1].parameters.x, 192, 'layout 1 kept');
+    -- layout 2: starts as the one shown; saved apart from 1
+    hl.pick(2);
+    hl.default('parameters');
+    eq(hl.draft.parameters.x, nil, 'default: back to where it starts');
+    hl.save();
+    eq(S.hud_layout, 2, 'layout 2 in use');
+    eq(S.hud_layouts[1].parameters.size, 2.0, 'layout 1 untouched');
+    eq(S.windows.parameters.size, nil, 'layout 2: default size');
+    -- closing with changes asks first; Esc closes the editor, not the bars
+    hl.move('parameters', 600, 600, 1920, 1080);
+    eq(ui.escape(), true, 'Esc taken');
+    eq(hl.on, true, 'unsaved: still open, asking');
+    eq(W.menu ~= nil, true, 'the question');
+    W.closeMenu();
+    hl.close();
+    eq(hl.on, false, 'closed');
+    eq(S.windows.parameters.x, nil, 'the unsaved move is gone');
+    -- outside the editor: /xifui hudlayout 1
+    eq(hl.use(1), true, 'layout 1 used');
+    eq(S.windows.parameters.size, 2.0, 'its sizes back');
+    eq(hl.use(3), false, 'never saved');
+    eq(ui.hudLayout(3):find('No HUD layout 3') ~= nil, true, 'says so');
+    -- the base step
+    S.base_step = 300;
+    eq(wm.base(1), 2, '300% = twice 1080p');
+    S.base_step = 0;
+    S.windows.target.open = true;
+    S.windows.parameters.size = nil;
+end);
+
 test('the FFXIV pieces: tabs, joined buttons, tick boxes, headings, labels, counters, empty text', function ()
     local W = require('modules.ui.widgets');
     local dl = imgui.GetWindowDrawList();

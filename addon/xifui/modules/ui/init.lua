@@ -103,6 +103,17 @@ function M.escape()
     return wm.escape();
 end
 
+---HUD Layout: opens the editor, or with n uses saved layout n. Returns a line to say.
+function M.hudLayout(n)
+    local hl = require('modules.ui.hudlayout');
+    if n then
+        if hl.use(n) then return 'HUD layout ' .. n .. '.'; end
+        return 'No HUD layout ' .. n .. ' saved yet: save one in HUD Layout (/xifui hudlayout).';
+    end
+    hl.open();
+    return nil;
+end
+
 ---Whether Esc with nothing to close or untarget opens the main menu.
 function M.escMenu()
     return M.S ~= nil and M.S.enabled and M.S.esc_menu ~= false and M.shown();
@@ -123,7 +134,7 @@ function M.draw(scale)
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[xifui] talk: ' .. tostring(errT)); end
     if M.S and M.S.enabled and gamestate.loggedIn() then
-        theme.s = scale * (M.S.scale or 1);
+        theme.s = wm.base(scale) * (M.S.scale or 1);
         theme.xivFonts = M.S.xiv_fonts ~= false;
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end

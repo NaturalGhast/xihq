@@ -44,6 +44,8 @@ local function state(id)
     return st;
 end
 
+M.state = state;
+
 function M.isOpen(id) return M.defs[id] ~= nil and state(id).open == true; end
 
 local function raise(id)
@@ -79,6 +81,7 @@ end
 ---Esc: closes the window on top (not bars). True if it closed one.
 function M.escape()
     if W.menu then W.closeMenu(); return true; end
+    if M.editor and M.editor.on then return M.editor.escape(); end
     if W.drag then W.drag = nil; return true; end
     if M.popupOpen then return false; end   -- ImGui closes its own menus on Esc
     for k = #M.stack, 1, -1 do
@@ -205,36 +208,64 @@ end
 local HUD_FLAGS = bit.bor(WIN_FLAGS, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_NoFocusOnAppearing,
     ImGuiWindowFlags_NoBringToFrontOnFocus);
 
----A bar or list that stays up: no frame; dragged anywhere on it with Shift held (so clicks still work).
+-- ---------------------------------------------------------------- sizes
+-- Three layers, as FFXIV's: a base step for the screen (Auto: grows with its height; or 100% for HD,
+-- 150% Full HD, 200% WQHD, 300% 4K, where 150% is xifui's 1080p size), a default size for everything,
+-- and each HUD element's own size (set in HUD Layout; none: the default).
+
+M.STEPS = { 100, 150, 200, 300 };
+
+---The base factor: the screen's (height / 1080) on Auto, else the chosen step.
+function M.base(screen)
+    local step = M.S and tonumber(M.S.base_step) or 0;
+    if step and step > 0 then return step / 150; end
+    return screen;
+end
+
+---A HUD element's size factor (its own, or the default size).
+function M.sizeOf(id)
+    local st = M.S and M.S.windows and M.S.windows[id];
+    return (st and st.size) or (M.S and M.S.scale) or 1;
+end
+
+---A HUD element's box at a size factor: w, h in screen pixels.
+function M.hudBox(def, s)
+    return def.w * s, (def.height and def.height() or def.h) * s;
+end
+
+---Where a HUD element goes before it has been placed (or after Default in HUD Layout).
+function M.hudHome(def, s, sw, sh)
+    local w = M.hudBox(def, s);
+    return math.floor((def.x or 0.5) * sw - (def.anchorX or 0) * w + 0.5), math.floor((def.y or 0.5) * sh + 0.5);
+end
+
+---A bar or list that stays up: no frame. It is moved and sized in HUD Layout (hudlayout.lua); while that is
+---open the element is drawn where the layout being edited puts it, and takes no clicks.
 local function drawHud(def, st, sw, sh)
-    local s = theme.s;
-    local w, h = def.w * s, (def.height and def.height() or def.h) * s;
-    if st.x then
-        imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
-    else
-        imgui.SetNextWindowPos({ (def.x or 0.5) * sw - (def.anchorX or 0) * w, (def.y or 0.5) * sh }, ImGuiCond_Appearing);
-    end
+    local ed = M.editor and M.editor.on and M.editor;
+    local base = M.baseS;
+    local place = ed and ed.draft[def.id] or st;
+    local s = base * (place.size or (M.S.scale or 1));
+    local w, h = M.hudBox(def, s);
+    local x, y = place.x, place.y;
+    if not x then x, y = M.hudHome(def, s, sw, sh); end
+    if not ed and not st.x then st.x, st.y = x, y; end
+    imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
-    moving[def.id] = nil;
-    local began = imgui.Begin('###xifui_hud_' .. def.id, { true }, HUD_FLAGS);
+    local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;
+    local began = imgui.Begin('###xifui_hud_' .. def.id, { true }, flags);
+    local saveS = theme.s;
+    theme.s = s;
     local okWin, errWin = pcall(function ()
     if began then
-        local x, y = imgui.GetWindowPos();
-        if not st.x then st.x, st.y = x, y; end
-        if imgui.IsWindowHovered() and imgui.IsKeyDown(ImGuiKey_LeftShift) and imgui.IsMouseDragging(0, 1) then
-            local dx, dy = dragDelta();
-            imgui.ResetMouseDragDelta(0);
-            st.x, st.y = x + dx, y + dy;
-            moving[def.id] = true;
-            M.hudMoved = true;
-        elseif M.hudMoved and not imgui.IsMouseDown(0) then
-            M.hudMoved = false;
-            if M.saved then M.saved(); end
+        local dl = imgui.GetWindowDrawList();
+        if not ed or not def.visible or def.visible() then
+            local ok, err = pcall(def.draw, { x = x, y = y, w = w, h = h, s = s, dl = dl });
+            if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
         end
-        local ok, err = pcall(def.draw, { x = x, y = y, w = w, h = h, s = s, dl = imgui.GetWindowDrawList() });
-        if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
     end
     end);
+    theme.s = saveS;
     imgui.End();
     if not okWin then error(errWin, 0); end
 end
@@ -242,7 +273,9 @@ end
 function M.draw(scale)
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
-    theme.s = scale * (M.S.scale or 1);
+    M.baseS = M.base(scale);
+    theme.s = M.baseS * (M.S.scale or 1);
+    local ed = M.editor and M.editor.on and M.editor;
     M.popupOpen = imgui.IsPopupOpen('', ImGuiPopupFlags_AnyPopupId + ImGuiPopupFlags_AnyPopupLevel);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
     imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
@@ -257,15 +290,26 @@ function M.draw(scale)
     imgui.PushStyleVar(ImGuiStyleVar_ScrollbarSize, 10 * theme.s);
     local pushed = pcall(imgui.PushFont, theme.font, math.floor(15 * theme.s + 0.5));
     W.beginFrame();
+    if ed then pcall(ed.drawBack, sw, sh); end
     for _, def in ipairs(M.list) do
         local st = state(def.id);
-        if st.open and (not def.visible or def.visible()) then
+        local show;
+        if ed then
+            show = def.hud and ed.draft[def.id] and ed.draft[def.id].open;   -- editing: the layout's elements only
+        else
+            show = st.open and (not def.visible or def.visible());
+        end
+        if show then
             local ok, err = pcall(def.hud and drawHud or drawFramed, def, st, sw, sh);
             if not ok then
                 M.errors = M.errors or {};
                 if not M.errors[def.id] then M.errors[def.id] = true; print('[xifui] window ' .. def.id .. ': ' .. tostring(err)); end
             end
         end
+    end
+    if ed then
+        local okE, errE = pcall(ed.drawFront, sw, sh);
+        if not okE and not M.edWarned then M.edWarned = true; print('[xifui] HUD Layout: ' .. tostring(errE)); end
     end
     local okEnd, errEnd = pcall(W.endFrame);
     if not okEnd and not M.endWarned then M.endWarned = true; print('[xifui] ' .. tostring(errEnd)); end

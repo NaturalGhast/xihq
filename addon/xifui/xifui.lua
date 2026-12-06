@@ -82,6 +82,9 @@ local defaults = T{
         enabled        = true,  -- xifui's own windows (Character, Inventory, Actions, hotbars, ...)
         scale          = 1.0,
         own_menu       = true,  -- '-' opens xifui's menu instead of the game's
+        base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: FFXIV's steps (150% = 1080p)
+        hud_layout     = 1,     -- the HUD layout in use (1-4)
+        hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
         tab_target     = true,  -- Tab cycles enemies, nearest first
         click_target   = true,  -- a click on someone targets them at once
         hide_in_events = true,
@@ -299,6 +302,7 @@ local function help()
     say('/xifui camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
     say('/xifui keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
     say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - main menu).');
+    say('/xifui hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
     say('/xifui win character|inventory|actions|mainmenu|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
@@ -342,6 +346,11 @@ ashita.events.register('command', 'xifui_command', function (e)
         keys.rebuild();
         save();
         say('xifui windows ' .. (xui.settings.ui.enabled and 'on.' or 'off: the game\'s own menus are back.'));
+    elseif args[2]:any('hudlayout', 'hud') then
+        local n = tonumber(args[3] or '');
+        if args[3] and not (n and n >= 1 and n <= 4) then say('Usage: /xifui hudlayout [1-4]'); return; end
+        local msg = ui.hudLayout(n);
+        if msg then say(msg); end
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end

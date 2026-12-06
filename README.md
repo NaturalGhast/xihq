@@ -74,7 +74,17 @@ double-click will do, or why it can't (wrong job, level too low, in the wrong ba
 
 On screen: **hotbars** (bar 1 on 1-0; drag actions and items onto them, drag one off to remove it),
 your **HP/MP/TP** and cast bar, your **target**, your **party** (click someone to target them) and a
-**menu bar**. Shift-drag any of them to move it.
+**menu bar**, and the **minimap**.
+
+**HUD Layout** (`/xifui hudlayout`, or the main menu's On screen) moves and sizes them, as in FFXIV: the
+screen dims under a grid, each element shows as a box with its name, and you drag it into place (it snaps
+to the grid). The dialog picks an element, its size (50% to 200%) and whether it shows, and one of four
+layouts; nothing changes until Save. `/xifui hudlayout 2` switches to saved layout 2 at any time. Windows
+opened by keys are not part of it: drag them anywhere by their title bar.
+
+Sizes come in three layers, as in FFXIV: **Base size** for your screen (Auto, or FFXIV's steps 100% / 150%
+/ 200% / 300%, where 150% is a 1080p screen and 300% a 4K one), **Default size** for everything, and each
+HUD element's own size from HUD Layout. They are on the Windows tab of `/xifui`.
 
 - **Targeting:** click someone to target them at once. Clicking a player or NPC you have targeted acts
   on them as the game's second click does; clicking an enemy you have targeted does nothing (the game

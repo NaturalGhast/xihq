@@ -1,7 +1,7 @@
 --[[
 * xifui - hotbars: rows of slots for actions and items, used by key (bar 1 on 1-0 to start) or click.
 * Drag actions (from Actions) and items (from Inventory) onto them; drag one off to take it away, or onto
-* another slot to swap. Shift-drag the bar to move it. Recasts count down on the slot.
+* another slot to swap. HUD Layout moves and sizes the bar. Recasts count down on the slot.
 --]]
 
 local imgui = require('imgui');
@@ -120,13 +120,14 @@ local function drawBar(bar, win)
     end
 end
 
----The bars as windows (HUD: always up, Shift-drag to move).
+---The bars as windows (HUD: always up, placed in HUD Layout).
 function M.defs()
     local out = {};
     for bar = 1, 2 do
         out[#out + 1] = {
             id = 'hotbar' .. bar, hud = true, w = SLOTS * (SIZE + GAP) - GAP, h = SIZE, x = 0.5, anchorX = 0.5,
             y = bar == 1 and 0.90 or 0.84,
+            label = 'Hotbar ' .. bar,
             draw = function (win) drawBar(bar, win); end,
         };
     end

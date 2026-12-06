@@ -4,7 +4,7 @@
 * camera looks, dots for your party, alliance, other players, NPCs and enemies (each can be turned off),
 * your target ringed, and under it the zone, Vana'diel time and day, Earth time and the grid square.
 *
-* Wheel over it: zoom. Right-click: what to show. Shift-drag: move it.
+* Wheel over it: zoom. Right-click: what to show. HUD Layout: move or size it.
 --]]
 
 local imgui = require('imgui');
@@ -421,7 +421,7 @@ M.byKey = {};
 for _, k in ipairs(M.KINDS) do M.byKey[k.key] = k; end
 
 function M.def()
-    return { id = 'minimap', hud = true, w = M.W, h = M.H, x = 0.985, anchorX = 1, y = 0.03, draw = M.draw };
+    return { id = 'minimap', label = 'Minimap', hud = true, w = M.W, h = M.H, x = 0.985, anchorX = 1, y = 0.03, draw = M.draw };
 end
 
 return M;

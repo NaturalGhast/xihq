@@ -51,6 +51,10 @@ local function draw(win)
     end
     imgui.Dummy({ 1, 6 * s });
     W.heading('On screen', w);
+    if row('hudlayout', 'HUD Layout', '', M.hud.GLYPH.settings, w) then
+        M.wm.close('mainmenu');
+        require('modules.ui.hudlayout').open();
+    end
     for _, it in ipairs(SHOW) do
         if row(it.id, it.label, nil, nil, w, M.wm.isOpen(it.id)) then M.wm.toggle(it.id); end
     end
@@ -71,10 +75,10 @@ local function draw(win)
     if row('shutdown', 'Exit game', '', nil, w) then confirm('Exit the game?', 'Exit game', '/shutdown'); end
     imgui.Dummy({ 1, 4 * s });
     local hx, hy = imgui.GetCursorScreenPos();
-    W.text(imgui.GetWindowDrawList(), hx + 4 * s, hy, 'Shift-drag anything on screen to move it.', theme.C.dim, 13);
+    W.text(imgui.GetWindowDrawList(), hx + 4 * s, hy, 'HUD Layout moves and sizes what is on screen.', theme.C.dim, 13);
     imgui.Dummy({ 1, 18 * s });
 end
 
-M.def = { id = 'mainmenu', title = 'Main Menu', w = 330, h = 820, x = 0.70, y = 0.22, draw = draw };
+M.def = { id = 'mainmenu', title = 'Main Menu', w = 330, h = 860, x = 0.70, y = 0.22, draw = draw };
 
 return M;

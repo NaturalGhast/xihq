@@ -172,6 +172,33 @@ function W.segmented(id, labels, current, width)
     return current;
 end
 
+---A value with - and + either side (FFXIV's stepper); returns -1, 0 or 1 for the button clicked.
+function W.stepper(id, text, width)
+    local s = S();
+    local h = 26 * s;
+    local dl = imgui.GetWindowDrawList();
+    local x0, y0 = imgui.GetCursorScreenPos();
+    local out = 0;
+    for k, dir in ipairs({ -1, 1 }) do
+        local bx = dir < 0 and x0 or x0 + width - h;
+        imgui.SetCursorScreenPos({ bx, y0 });
+        local _, _, hover, down = hit(id .. k, h, h);
+        local cx, cy = bx + h / 2, y0 + h / 2;
+        dl:AddCircleFilled({ cx, cy }, h / 2, theme.u32(hover and { 0.36, 0.34, 0.30 } or { 0.20, 0.20, 0.20 }, 0.95), 20);
+        dl:AddCircle({ cx, cy }, h / 2, theme.u32({ 1, 1, 1 }, hover and 0.35 or 0.15), 20, 1 * s);
+        local c = theme.u32(down and theme.C.accent or theme.C.title);
+        dl:AddLine({ cx - h * 0.22, cy }, { cx + h * 0.22, cy }, c, 2 * s);
+        if dir > 0 then dl:AddLine({ cx, cy - h * 0.22 }, { cx, cy + h * 0.22 }, c, 2 * s); end
+        if imgui.IsItemClicked(0) then out = dir; end
+    end
+    local mx0, mx1 = x0 + h + 4 * s, x0 + width - h - 4 * s;
+    dl:AddRectFilled({ mx0, y0 }, { mx1, y0 + h }, theme.u32({ 0.04, 0.04, 0.04 }, 0.9), 3 * s);
+    local tw, th = W.measure(text, 14, 'number');
+    W.text(dl, (mx0 + mx1) / 2 - tw / 2, y0 + (h - th) / 2, text, theme.C.title, 14, 'number');
+    imgui.SetCursorScreenPos({ x0, y0 + h + 4 * s });
+    return out;
+end
+
 ---A tick box's face at a point, b across (FFXIV's: filled orange with a tick when on).
 function W.tick(dl, bx, by, b, on, hover)
     local s = S();

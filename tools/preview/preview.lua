@@ -223,7 +223,16 @@ function P.frame(ids, sw, sh, fonts)
     P.sw, P.sh = sw, sh;
     P.wins = P.wins or {};
     P.S.xiv_fonts = fonts ~= false;
-    for _, id in ipairs(ids) do if not P.ui.wm.isOpen(id) then P.ui.wm.open(id); end end
+    for _, id in ipairs(ids) do
+        if id == 'hudlayout' then
+            P.ui.draw(sh / 1080);   -- the sizes are known after a frame
+            local hl = require('modules.ui.hudlayout');
+            hl.open();
+            hl.sel = P.select or 'parameters';
+        elseif not P.ui.wm.isOpen(id) then
+            P.ui.wm.open(id);
+        end
+    end
     for _ = 1, 2 do P.ops = {}; P.ui.draw(sh / 1080); end
     return P.ops;
 end

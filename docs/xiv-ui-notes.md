@@ -18,8 +18,8 @@ style-match xifui. Text only: no FFXIV images belong in this repo.
 2. **Default UI Size**: a percentage (e.g. 80%) with "Apply All" to set every element to it.
 3. Each HUD element then has its own size, set in HUD Layout.
 
-xifui today: one factor (screen height / 1080 x the user's scale) for everything; shift-drag moves HUD
-pieces in place.
+xifui does the same: Base size (Auto or the steps; 150% = 1080p), Default size, and each HUD element's
+size in its HUD Layout editor (modules/ui/hudlayout.lua).
 
 ## HUD Layout editor (/hudlayout)
 
