@@ -122,17 +122,22 @@ local function writePosition(addr, p)
 end
 
 -- The game's look-at point trails the character while it runs (0.7 yalm behind at a run, drawn after it by a
--- slow spring; measured with /xifui camtrace). After a sharp turn that leaves it ahead of the character, and the
--- view crept on at under half the running speed for half a second, which felt like losing speed in the turn.
--- The held camera orbits the character itself instead (across the ground; the game's height is kept, so a jump
--- or stairs still ease), and that look-at is written back so the game draws toward it. Farther off than this,
--- the look-at is somewhere the game chose on purpose and is left alone.
+-- slow spring; measured with /xifui camtrace). A spring in the world goes wrong in a sharp turn: a 180 left it
+-- ahead of the character, and for half a second the view crept on at under half the running speed. Locked onto
+-- the character instead, the view started at full speed the instant the run did, ahead of the model easing into
+-- its stride. So the held camera orbits a point that trails the character along the way it runs, by how fast it
+-- has been running lately (FOLLOW_LAG seconds of it, eased over FOLLOW_EASE): it eases in at a start, glides on
+-- at a stop, and in a turn swings round with the run instead of being left behind. Across the ground only: the
+-- game's height is kept, so a jump or stairs still ease. A look-at more than FOLLOW_REACH off the character is
+-- somewhere the game chose on purpose and is left alone.
 local FOLLOW_REACH = 2;
+local FOLLOW_LAG = 0.08;
+local FOLLOW_EASE = 0.15;
+local FOLLOW_TURN = 0.06;                          -- seconds the trail's way takes to swing round
+local F = { lag = 0, ux = 0, uy = 0 };
+M.follow = F;
 
----The camera, and the point it orbits: the character, when the game's look-at is near it (see FOLLOW_REACH).
----The third value is true when that point is not the game's own.
-local function readView(addr)
-    local cam, focal = readCamera(addr);
+local function playerXY()
     local ok, x, y = pcall(function ()
         local mm = AshitaCore:GetMemoryManager();
         local idx = mm:GetParty():GetMemberTargetIndex(0);
@@ -140,9 +145,41 @@ local function readView(addr)
         local ent = mm:GetEntity();
         return ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx);
     end);
-    if ok and type(x) == 'number' and type(y) == 'number' then
+    if ok and type(x) == 'number' and type(y) == 'number' then return x, y; end
+    return nil;
+end
+
+---Once a frame: how fast, and which way, the character has been running (for the trail in readView).
+local function follow(dt)
+    local x, y = playerXY();
+    if not x then F.lag, F.x = 0, nil; return; end
+    if F.x and dt and dt > 0 then
+        local dx, dy = x - F.x, y - F.y;
+        local d = math.sqrt(dx * dx + dy * dy);
+        if d > 1.5 then
+            F.lag = 0;                                     -- a warp, not a run
+        else
+            if d > 1e-4 then
+                local k = 1 - math.exp(-dt / FOLLOW_TURN);
+                F.ux, F.uy = F.ux + (dx / d - F.ux) * k, F.uy + (dy / d - F.uy) * k;
+            end
+            local want = math.min(d / dt, 12) * FOLLOW_LAG;
+            F.lag = F.lag + (want - F.lag) * (1 - math.exp(-dt / FOLLOW_EASE));
+        end
+    end
+    F.x, F.y = x, y;
+end
+
+---The camera, and the point it orbits: just behind the character (see FOLLOW_LAG), when the game's look-at is
+---near it. The third value is true when that point is not the game's own.
+local function readView(addr)
+    local cam, focal = readCamera(addr);
+    local x, y = playerXY();
+    if x then
         local dx, dy = x - focal.x, y - focal.y;
-        if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then return cam, { x = x, y = y, z = focal.z }, true; end
+        if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then
+            return cam, { x = x - F.ux * F.lag, y = y - F.uy * F.lag, z = focal.z }, true;
+        end
     end
     return cam, focal, false;
 end
@@ -902,6 +939,7 @@ function M.update()
     local t = now();
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
     L.lastT = t;
+    follow(dt);
     traceSteer('present', dt);
 
     if L.looking then

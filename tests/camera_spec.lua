@@ -240,6 +240,37 @@ test('the camera orbits the character, not the look-at the game trails behind it
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test('the camera trails a running character a little, eases at a start and stop, and keeps up in a turn', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    local px, py = 0, 0;
+    entity.GetLocalPositionX = function () return px; end;
+    entity.GetLocalPositionY = function () return py; end;
+    fresh(2, 0.3);
+    buttons[2] = true; mouse(0x204);
+    local function run(vx, vy, seconds)
+        for _ = 1, math.floor(seconds / 0.01 + 0.5) do
+            px, py = px + vx * 0.01, py + vy * 0.01;
+            clock = clock + 0.01;
+            setCam(getCam(), { x = px, y = py, z = 0 });    -- the game's look-at, near the character
+            camera.update();
+        end
+        local _, f = getCam();
+        return f;
+    end
+    local f = run(4, 0, 0.05);
+    local early = px - f.x;
+    f = run(4, 0, 1);
+    near(px - f.x, 0.32, 'at a run: 0.08 s of it behind', 0.005);
+    eq(early < 0.2, true, 'growing at the start (eases in)');
+    near(f.y, py, 'straight behind', 0.005);
+    f = run(-4, 0, 0.3);
+    eq(f.x - px > 0.25, true, 'turned right round, it is behind again, not left ahead');
+    f = run(0, 0, 1);
+    near(f.x, px, 'stopped: settled on the character', 0.005);
+    buttons[2] = nil; mouse(0x205);
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 test('the right button turns the character with the camera', function ()
     fresh(2, 0.3);
     buttons[2] = true; mouse(0x204);
