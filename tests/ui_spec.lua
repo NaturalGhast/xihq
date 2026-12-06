@@ -1272,4 +1272,77 @@ test('maps: pictures in use are kept, and dropped ones are held a while before r
     maps.path, maps.readFile, maps.toDds, maps.texture, maps.clock, maps.cache, maps.order, maps.retired = unpack(saved);
 end);
 
+test("FFXIV typefaces: sizes picked, kerning, falling back by face and to Segoe", function ()
+    local xf = require('modules.ui.xivfont');
+    local gfx = require('modules.ui.gfx');
+    local theme = require('modules.ui.theme');
+    local savedFile = gfx.file;
+    local loaded = {};
+    gfx.file = function (p) loaded[#loaded + 1] = p; return { ptr = 7 }; end
+    -- glyphs: { sheet, x, y, w, h, advance, y offset }
+    local function face(size, n, extra)
+        local g = { [32] = { 0, 0, 0, 4, size, 4, 0 }, [65] = { 9, 10, 0, 10, size, 10, 0 }, [66] = { 9, 20, 0, 8, size, 9, 0 } };
+        for i = 1, n do g[1000 + i] = { 0, 0, 0, 1, 1, 1, 0 }; end
+        for cp, v in pairs(extra or {}) do g[cp] = v; end
+        return { size = size, line = size, ascent = size, tw = 1024, th = 1024, g = g, k = { [65 * 65536 + 66] = -2 } };
+    end
+    xf.use({
+        AXIS_12 = face(12, 100), AXIS_24 = face(24, 100),
+        MiedingerMid_12 = face(12, 100, { [49] = { 1, 0, 0, 6, 12, 6, 0 } }),
+        Meidinger_12 = face(12, 2),   -- digits only: '1' missing, so counters fall back to MiedingerMid
+    });
+    eq(xf.ready, true, 'ready');
+    -- an ImGui size of 16 px = an em of 12: AXIS_12 at its own size; 'AB' kerned 2 closer
+    local w, h = xf.measure('AB', 16, 'body');
+    eq(w, 17, 'AB width with kerning');
+    eq(h, 16, 'line height as asked');
+    -- 20 px = em 15: drawn from AXIS_24 scaled down (sharper than AXIS_12 scaled up)
+    w = xf.measure('A', 20, 'body');
+    eq(w, 10 * 15 / 24, 'scaled from the bigger size');
+    eq(xf.measure('A\xE4\xB8\x80', 16, 'body'), nil, 'a character not in the typeface: nil (Segoe draws it)');
+    eq(xf.measure('1', 16, 'counter'), 6 * (16 * 0.75 * 1.0) / 12, 'counter face falls back to the number face');
+    eq(xf.measure('A', 16, 'nosuch'), 10, 'an unknown face is body text');
+    -- drawing: one image per visible glyph (spaces skipped), from fonts\font3_1.png (sheet 9)
+    local images = {};
+    local dl = { AddImage = function (_, tex, p0, p1, uv0, uv1) images[#images + 1] = { p0[1], p1[1], uv0[1] }; end };
+    eq(xf.draw(dl, 100, 50, 'A B', 0xFFFFFFFF, 16, 'body'), true, 'drawn');
+    eq(#images, 2, 'two glyphs, the space skipped');
+    eq(images[1][1], 100, 'first glyph at x');
+    eq(images[2][1], 114, 'after A (10) and a space (4)');
+    eq(images[1][3], 10 / 1024, 'its place on the sheet');
+    eq(loaded[1]:match('font3_1%.png$') ~= nil, true, 'sheet 9 is font3, plane 1');
+    -- widgets use it when imported and switched on, and Segoe when not
+    local W = require('modules.ui.widgets');
+    local saveS = theme.s;
+    theme.s, theme.xivFonts = 1, true;
+    eq(W.measure('AB', 16), 17, 'widgets measure in the FFXIV typeface');
+    theme.xivFonts = false;
+    eq(W.measure('AB', 16), 14, 'switched off: Segoe (the stand-in measures 7 a character)');
+    theme.xivFonts, theme.s = nil, saveS;
+    xf.use({});
+    eq(xf.ready, false, 'nothing imported');
+    gfx.file = savedFile;
+end);
+
+test('the FFXIV pieces: tabs, joined buttons, tick boxes, headings, labels, counters, empty text', function ()
+    local W = require('modules.ui.widgets');
+    local dl = imgui.GetWindowDrawList();
+    _G.lastIds = {};
+    eq(W.tabs('##t', { 'Attributes', 'Profile', 'Classes/Jobs' }, 2, 600), 2, 'tabs keep the chosen one');
+    eq(_G.lastIds['##t3'], true, 'each tab is a button');
+    eq(W.segmented('##sg', { 'Tiles', 'List' }, 1, 120), 1, 'joined buttons keep the chosen one');
+    eq(W.toggle('##tk', 'Hide equipped', true), true, 'tick box keeps its value');
+    eq(W.headingAt(dl, 0, 100, 300, 'Attributes', 'figure'), 128, 'heading: the next line under its rule');
+    eq(W.headingAt(dl, 0, 100, 300, 'Plain', false), 128, 'heading without a mark');
+    for name, mark in pairs(W.MARKS) do mark(dl, 10, 10, 6, 0); end
+    W.label(dl, 0, 0, 'NAME');
+    W.counter(dl, 100, 0, '3/80');
+    W.empty(dl, 50, 50, 'You have no gear sets saved.');
+    -- the Actions window's display modes both draw
+    ui.wm.open('actions');
+    frames(1);
+    noErrors();
+    ui.wm.close('actions');
+end);
+
 return results;

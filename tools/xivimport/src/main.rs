@@ -116,6 +116,111 @@ fn export_texture(res: &mut ResourceResolver, game_path: &str, out: &Path) -> Op
 
 fn lua_str(s: &str) -> String { format!("{:?}", s) }
 
+// ---------------------------------------------------------------- fonts
+
+/// The interface fonts xifui draws text with: titles (TrumpGothic), gold capitals (Jupiter), text (AXIS),
+/// numbers (Miedinger). Sizes the client doesn't have are skipped.
+const FONTS: &[&str] = &[
+    "AXIS_12", "AXIS_14", "AXIS_18", "AXIS_36",
+    "TrumpGothic_23", "TrumpGothic_34", "TrumpGothic_68",
+    "Jupiter_16", "Jupiter_20", "Jupiter_23", "Jupiter_45", "Jupiter_46", "Jupiter_90",
+    "Meidinger_16", "Meidinger_20", "Meidinger_40",
+    "MiedingerMid_10", "MiedingerMid_12", "MiedingerMid_14", "MiedingerMid_18", "MiedingerMid_36",
+];
+
+/// UTF-8 bytes packed big-endian in a u32 (as the .fdt keeps them) -> a code point.
+fn utf8_packed(v: u32) -> Option<u32> {
+    let bytes: Vec<u8> = v.to_be_bytes().into_iter().skip_while(|&b| b == 0).collect();
+    if bytes.is_empty() { return Some(0); }
+    std::str::from_utf8(&bytes).ok()?.chars().next().map(|c| c as u32)
+}
+
+/// Keeps Latin, punctuation, arrows and the game's own icon glyphs; leaves out CJK (not drawn by xifui).
+fn wanted(cp: u32) -> bool { cp < 0x2200 || (0x2460..0x2800).contains(&cp) || (0xE000..0xF900).contains(&cp) }
+
+/// Reads the client's font tables (.fdt) and writes fonts.lua, and each font texture's four colour planes
+/// as white PNGs with the plane in alpha (the client packs four glyph sheets into one texture's channels).
+fn export_fonts(res: &mut ResourceResolver, out: &Path) {
+    let dir = out.join("fonts");
+    if fs::create_dir_all(&dir).is_err() { return; }
+    let mut lua = String::from("-- Written by xifui-xivimport from your own FFXIV client. Not part of xifui; never shipped.\n");
+    lua.push_str("-- Glyphs: [code point] = { sheet, x, y, w, h, advance, y offset }; sheets are fonts/font<N>_<plane>.png\n");
+    lua.push_str("return {\n");
+    let mut sheets_used = std::collections::BTreeSet::new();
+    let mut fonts_done = 0;
+    for name in FONTS {
+        let Ok(b) = res.read(&format!("common/font/{name}.fdt")) else { continue };
+        if b.get(0..8) != Some(b"fcsv0100") { continue; }
+        let (Some(fth), Some(knh)) = (u32_at(&b, 8), u32_at(&b, 12)) else { continue };
+        let fth = fth as usize;
+        if b.get(fth..fth + 4) != Some(b"fthd") { continue; }
+        // fthd: glyph count, kerning count, (pad), sheet width, height, size, line height, ascent
+        let count = u32_at(&b, fth + 4).unwrap_or(0) as usize;
+        let tex_w = u16_at(&b, fth + 16).unwrap_or(0);
+        let tex_h = u16_at(&b, fth + 18).unwrap_or(0);
+        let size = f32::from_le_bytes(b[fth + 20..fth + 24].try_into().unwrap());
+        let line = u32_at(&b, fth + 24).unwrap_or(0);
+        let ascent = u32_at(&b, fth + 28).unwrap_or(0);
+        let _ = writeln!(lua, "  [{}] = {{ size = {size}, line = {line}, ascent = {ascent}, tw = {tex_w}, th = {tex_h}, g = {{", lua_str(name));
+        let mut o = fth + 0x20;   // the glyph table follows the 0x20-byte header
+        for _ in 0..count.min(20000) {
+            let (Some(cu), Some(ti), Some(x), Some(y)) = (u32_at(&b, o), u16_at(&b, o + 6), u16_at(&b, o + 8), u16_at(&b, o + 10)) else { break };
+            let (w, h) = (b[o + 12], b[o + 13]);
+            let (adv, oy) = (b[o + 14] as i8, b[o + 15] as i8);
+            o += 16;
+            let Some(cp) = utf8_packed(cu) else { continue };
+            if !wanted(cp) { continue; }
+            sheets_used.insert(ti);
+            let _ = writeln!(lua, "    [{cp}] = {{ {ti}, {x}, {y}, {w}, {h}, {}, {oy} }},", w as i32 + adv as i32);
+        }
+        lua.push_str("  }, k = {");
+        let knh = knh as usize;
+        if knh > 0 && b.get(knh..knh + 4) == Some(b"knhd") {
+            let kc = u32_at(&b, knh + 4).unwrap_or(0) as usize;
+            let mut k = knh + 16;
+            for _ in 0..kc.min(20000) {
+                let (Some(l), Some(r), Some(off)) = (u32_at(&b, k), u32_at(&b, k + 4), u32_at(&b, k + 12)) else { break };
+                k += 16;
+                let (Some(lc), Some(rc)) = (utf8_packed(l), utf8_packed(r)) else { continue };
+                if wanted(lc) && wanted(rc) && off != 0 {
+                    let _ = write!(lua, " [{}] = {},", lc as u64 * 65536 + rc as u64, off as i32);
+                }
+            }
+        }
+        lua.push_str(" } },\n");
+        fonts_done += 1;
+    }
+    lua.push_str("}\n");
+    // each sheet index: texture file = index / 4 (font1.tex ...), plane = index % 4
+    let files: std::collections::BTreeSet<u16> = sheets_used.iter().map(|ti| ti / 4).collect();
+    let mut planes_written = 0;
+    for f in files {
+        let path = format!("common/font/font{}.tex", f + 1);
+        // The font textures are B4G4R4A4 (format 0x1440): four 4-bit planes per 16-bit pixel. Read the
+        // first surface straight from the file (the texture header gives its offset at 0x1C).
+        let Ok(raw) = res.read(&path) else { continue };
+        let (Some(format), Some(w), Some(h)) = (u32_at(&raw, 4), u16_at(&raw, 8), u16_at(&raw, 10)) else { continue };
+        if format != 0x1440 { eprintln!("{path}: unexpected format {format:#x}, skipped"); continue; }
+        let (w, h) = (w as u32, h as u32);
+        let start = u32_at(&raw, 0x1C).unwrap_or(0x50) as usize;
+        let Some(px) = raw.get(start..start + (w * h * 2) as usize) else { continue };
+        for plane in 0..4u16 {
+            if !sheets_used.contains(&(f * 4 + plane)) { continue; }
+            // which nibble holds this plane: the client's channel order is B, G, R, A (plane 0 = red)
+            let shift = [8u32, 4, 0, 12][plane as usize];
+            let mut img = vec![255u8; (w * h * 4) as usize];
+            for i in 0..(w * h) as usize {
+                let v = u16::from_le_bytes([px[i * 2], px[i * 2 + 1]]);
+                img[i * 4 + 3] = ((v >> shift) & 0xF) as u8 * 17;
+            }
+            if write_png(&dir.join(format!("font{}_{}.png", f + 1, plane)), w, h, &img).is_ok() { planes_written += 1; }
+        }
+    }
+    if fs::write(out.join("fonts.lua"), lua).is_ok() {
+        println!("{fonts_done} fonts, {planes_written} glyph sheets written");
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
@@ -179,6 +284,7 @@ fn main() {
     for (k, (w, h, pw, ph)) in &textures { let _ = writeln!(tl, "  [{}] = {{ {w}, {h}, {pw}, {ph} }},", lua_str(k)); }
     tl.push_str("}\n");
 
+    export_fonts(&mut res, &out);
     fs::write(out.join("parts.lua"), lua).expect("can't write parts.lua");
     fs::write(out.join("textures.lua"), tl).expect("can't write textures.lua");
     println!("{found} interfaces read, {} textures written to {}", textures.len(), out.display());

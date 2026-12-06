@@ -212,6 +212,8 @@ local function windowsTab(u)
     tip("During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log. Click it (or press Enter) to go on.");
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check('Lock hotbars (no dragging off)', 'lock', u);
+    check("FFXIV's typefaces", 'xiv_fonts', u);
+    tip("Titles, labels, text and numbers in FFXIV's own typefaces, imported from your FFXIV client with the look. Off (or not imported): Segoe UI.");
     imgui.Separator();
     local theme = require('modules.ui.theme');
     if theme.ready then

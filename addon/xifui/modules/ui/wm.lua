@@ -142,9 +142,9 @@ local function drawFramed(def, st, sw, sh)
         theme.window(dl, x, y, x + ww, y + wh, focused);
 
         -- title
-        theme.withFont(17, true, function ()
-            dl:AddText({ x + PAD * s + 2 * s, y + 9 * s }, theme.u32(theme.C.title), def.title);
-        end);
+        local W = require('modules.ui.widgets');
+        W.text(dl, x + PAD * s, y + 4 * s, def.title, theme.C.title, 20, 'title');
+        theme.titleRule(dl, x + PAD * s * 0.6, x + ww - PAD * s * 0.6, y + (TITLE - 3) * s);
 
         -- close button
         local cs = 24 * s;
@@ -154,6 +154,13 @@ local function drawFramed(def, st, sw, sh)
         local closeHover = imgui.IsItemHovered();
         if imgui.IsItemClicked(0) then M.close(def.id); end
         theme.closeButton(dl, cx, cy, cx + cs, cy + cs, closeHover);
+        -- the title bar's right: a name in gold (Character: yours)
+        local sub = def.subtitle and def.subtitle();
+        if sub and sub ~= '' then
+            W.textRight(dl, cx - 12 * s, y + 8 * s, sub, theme.C.gold, 20, 'label');
+        elseif def.titleRight then
+            def.titleRight(dl, cx - 12 * s, y + 8 * s);
+        end
 
         -- dragging by the title bar
         imgui.SetCursorScreenPos({ x, y });

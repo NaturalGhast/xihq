@@ -88,14 +88,26 @@ back: `/xifui ui off`. If XIUI is loaded too, turn off its party list, target ba
 ### The FFXIV look
 
 xifui carries nothing from FFXIV. If FFXIV is installed on your PC, this copies its interface textures
-from your own client into `Ashita\config\addons\xifui\xiv` (it needs [Rust](https://rustup.rs) to build
-the copier the first time):
+and typefaces (titles, labels, text and numbers) from your own client into
+`Ashita\config\addons\xifui\xiv` (it needs [Rust](https://rustup.rs) to build the copier the first time;
+run it again after updating xifui to get the typefaces):
 
 ```powershell
 tools\import-xiv.ps1
 ```
 
-Then in game: `/addon reload xifui`. Without it the windows are drawn in FFXIV's colours.
+Then in game: `/addon reload xifui`. Without it the windows are drawn in FFXIV's colours, with text in
+Segoe UI (also what "FFXIV's typefaces" off, on the Windows tab of `/xifui`, gives).
+
+### Previewing windows
+
+`tools\preview\preview.py` draws xifui's windows without the game and paints them into a picture, with
+your imported FFXIV look, to check a change to how they look. Keep those pictures to yourself: they hold
+FFXIV's art, so never commit them or put them in a build.
+
+```powershell
+.venv\Scripts\python.exe tools\preview\preview.py $env:TEMP\look.png character armoury --size 3840x2160
+```
 
 ## Install
 

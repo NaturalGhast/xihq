@@ -5,6 +5,7 @@
 
 local imgui = require('imgui');
 local theme = require('modules.ui.theme');
+local xivfont = require('modules.ui.xivfont');
 
 local W = {};
 
@@ -12,8 +13,17 @@ local function S() return theme.s; end
 
 -- ---------------------------------------------------------------- text
 
+-- Text's face: bold may be a face's name ('title', 'label', 'number', 'counter'); otherwise body text.
+-- In FFXIV's typefaces when they are imported (xivfont.lua), else Segoe UI (bold: semibold).
+local function face(bold) return type(bold) == 'string' and bold or 'body'; end
+local function xiv() return theme.xivFonts ~= false and xivfont.ready; end
+
 ---Text size at a font size (1080p px).
 function W.measure(text, size, bold)
+    if xiv() then
+        local w, h = xivfont.measure(text, (size or 15) * S(), face(bold));
+        if w then return w, h; end
+    end
     local w, h = 0, 0;
     theme.withFont(size or 15, bold, function ()
         w, h = imgui.CalcTextSize(text);
@@ -23,6 +33,17 @@ end
 
 ---Draws text at a point.
 function W.text(dl, x, y, text, col, size, bold, shadow)
+    if xiv() then
+        local px, f = (size or 15) * S(), face(bold);
+        if xivfont.measure(text, px, f) then
+            if shadow ~= false then
+                local o = math.max(1, math.floor(S() + 0.5));
+                xivfont.draw(dl, x + o, y + o, text, theme.u32({ 0, 0, 0 }, 0.75), px, f);
+            end
+            xivfont.draw(dl, x, y, text, theme.u32(col or theme.C.text), px, f);
+            return;
+        end
+    end
     theme.withFont(size or 15, bold, function ()
         if shadow ~= false then dl:AddText({ x + 1, y + 1 }, theme.u32({ 0, 0, 0 }, 0.75), text); end
         dl:AddText({ x, y }, theme.u32(col or theme.C.text), text);
@@ -30,14 +51,14 @@ function W.text(dl, x, y, text, col, size, bold, shadow)
 end
 
 ---Draws text so its right edge is at x.
-function W.textRight(dl, x, y, text, col, size, bold)
+function W.textRight(dl, x, y, text, col, size, bold, shadow)
     local w = W.measure(text, size, bold);
-    W.text(dl, x - w, y, text, col, size, bold);
+    W.text(dl, x - w, y, text, col, size, bold, shadow);
 end
 
-function W.textCentre(dl, cx, y, text, col, size, bold)
+function W.textCentre(dl, cx, y, text, col, size, bold, shadow)
     local w = W.measure(text, size, bold);
-    W.text(dl, cx - w / 2, y, text, col, size, bold);
+    W.text(dl, cx - w / 2, y, text, col, size, bold, shadow);
 end
 
 ---Splits text into lines no wider than width.
@@ -86,42 +107,95 @@ function W.button(id, label, w, h)
     return imgui.IsItemClicked(0);
 end
 
----A row of tabs, each as wide as its name (wrapping to another row when they don't fit); returns the
----chosen index. labels: strings.
+---A row of FFXIV tabs across a width; returns the chosen index. labels: strings. They share the width
+---evenly when they fit, else each is as wide as its name, wrapping to another row.
 function W.tabs(id, labels, current, width)
     local s = S();
-    local h = 26 * s;
-    local gap = 3 * s;
+    local h = 30 * s;
+    local gap = 2 * s;
     local dl = imgui.GetWindowDrawList();
+    local _, sl = theme.tabShape(0, 0, 0, h);
+    local need, widths = 0, {};
+    for i, label in ipairs(labels) do
+        widths[i] = math.max(90 * s, W.measure(label, 14) + 44 * s);
+        need = need + widths[i] + (i > 1 and gap or 0);
+    end
+    local even = need <= width and #labels > 1;
     local used = 0;
     for i, label in ipairs(labels) do
         local on = i == current;
-        local lw, lh = W.measure(label, 13, on);
-        local tw = math.max(64 * s, lw + 30 * s);
+        local tw = even and (width - gap * (#labels - 1)) / #labels or widths[i];
         if i > 1 then
-            if used + gap + tw <= width then imgui.SameLine(0, gap); used = used + gap; else used = 0; end
+            if used + gap + tw <= width + 1 then imgui.SameLine(0, gap); used = used + gap; else used = 0; end
         end
         used = used + tw;
         local x, y, hover = hit(id .. i, tw, h);
         theme.tab(dl, x, y, x + tw, y + h, on, hover);
-        W.text(dl, x + (tw - lw) / 2, y + (h - lh) / 2, label, on and theme.C.title or (hover and theme.C.text or theme.C.dim), 13, on);
+        local pt = theme.tabShape(x, y, x + tw, y + h);
+        local lw, lh = W.measure(label, 14);
+        W.text(dl, x + pt + (tw - pt - sl - lw) / 2, y + (h - lh) / 2, label,
+            on and theme.C.title or (hover and theme.C.title or theme.C.text), 14);
         if imgui.IsItemClicked(0) then current = i; end
     end
     return current;
 end
 
----A tick box with a label; returns the new value.
+---Joined buttons, one of which is chosen (ringed in gold); returns the chosen index.
+function W.segmented(id, labels, current, width)
+    local s = S();
+    local h = 26 * s;
+    local dl = imgui.GetWindowDrawList();
+    local x0, y0 = imgui.GetCursorScreenPos();
+    local n = #labels;
+    local sw = width / n;
+    dl:AddRectFilled({ x0, y0 }, { x0 + width, y0 + h }, theme.u32({ 0.05, 0.05, 0.05 }, 0.85), h / 2);
+    dl:AddRect({ x0, y0 }, { x0 + width, y0 + h }, theme.u32({ 1, 1, 1 }, 0.14), h / 2, 0, 1 * s);
+    for i, label in ipairs(labels) do
+        local bx = x0 + (i - 1) * sw;
+        imgui.SetCursorScreenPos({ bx, y0 });
+        local _, _, hover = hit(id .. i, sw, h);
+        local on = i == current;
+        if on then
+            dl:AddRectFilled({ bx + 2 * s, y0 + 2 * s }, { bx + sw - 2 * s, y0 + h - 2 * s }, theme.u32({ 0.30, 0.28, 0.24 }, 0.95), h / 2);
+            dl:AddRect({ bx + 1 * s, y0 + 1 * s }, { bx + sw - 1 * s, y0 + h - 1 * s }, theme.u32(theme.C.accent, 0.95), h / 2, 0, 1.5 * s);
+        elseif hover then
+            dl:AddRectFilled({ bx + 2 * s, y0 + 2 * s }, { bx + sw - 2 * s, y0 + h - 2 * s }, theme.u32({ 1, 1, 1 }, 0.07), h / 2);
+        end
+        if i > 1 and not on and i - 1 ~= current then
+            dl:AddLine({ bx, y0 + 6 * s }, { bx, y0 + h - 6 * s }, theme.u32({ 1, 1, 1 }, 0.15), 1);
+        end
+        local lw, lh = W.measure(label, 13);
+        W.text(dl, bx + (sw - lw) / 2, y0 + (h - lh) / 2, label, on and theme.C.title or theme.C.dim, 13);
+        if imgui.IsItemClicked(0) then current = i; end
+    end
+    imgui.SetCursorScreenPos({ x0, y0 + h + 4 * s });
+    return current;
+end
+
+---A tick box's face at a point, b across (FFXIV's: filled orange with a tick when on).
+function W.tick(dl, bx, by, b, on, hover)
+    local s = S();
+    if on then
+        dl:AddRectFilled({ bx, by }, { bx + b, by + b }, theme.u32(theme.C.orange, hover and 1 or 0.92), 2 * s);
+        local c = theme.u32({ 0.15, 0.08, 0.02 }, 1);
+        dl:AddLine({ bx + b * 0.22, by + b * 0.52 }, { bx + b * 0.42, by + b * 0.72 }, c, 2.2 * s);
+        dl:AddLine({ bx + b * 0.42, by + b * 0.72 }, { bx + b * 0.80, by + b * 0.28 }, c, 2.2 * s);
+    else
+        dl:AddRectFilled({ bx, by }, { bx + b, by + b }, theme.u32({ 0.04, 0.04, 0.04 }, 0.9), 2 * s);
+    end
+    dl:AddRect({ bx, by }, { bx + b, by + b }, theme.u32(hover and theme.C.accent or { 0.75, 0.73, 0.68 }, on and 0.9 or 0.6), 2 * s, 0, 1 * s);
+end
+
+---A tick box with a label (FFXIV's: filled orange with a tick when on); returns the new value.
 function W.toggle(id, label, on)
     local s = S();
     local lw, lh = W.measure(label, 13);
     local h = 24 * s;
-    local x, y, hover = hit(id, 22 * s + lw, h);
+    local x, y, hover = hit(id, 24 * s + lw, h);
     local dl = imgui.GetWindowDrawList();
-    local bx, by = x, y + (h - 16 * s) / 2;
-    dl:AddRectFilled({ bx, by }, { bx + 16 * s, by + 16 * s }, theme.u32({ 0.05, 0.05, 0.05 }, 0.85), 3 * s);
-    dl:AddRect({ bx, by }, { bx + 16 * s, by + 16 * s }, theme.u32(hover and theme.C.accent or theme.C.line), 3 * s, 0, 1.5 * s);
-    if on then dl:AddRectFilled({ bx + 4 * s, by + 4 * s }, { bx + 12 * s, by + 12 * s }, theme.u32(theme.C.accent), 2 * s); end
-    W.text(dl, x + 22 * s, y + (h - lh) / 2, label, hover and theme.C.title or theme.C.dim, 13);
+    local b = 16 * s;
+    W.tick(dl, x + 1 * s, y + (h - b) / 2, b, on, hover);
+    W.text(dl, x + 24 * s, y + (h - lh) / 2, label, hover and theme.C.title or theme.C.text, 13);
     if imgui.IsItemClicked(0) then return not on; end
     return on;
 end
@@ -147,7 +221,7 @@ function W.slot(id, size, icon, opts)
         theme.slot(dl, x, y, x + size, y + size, icon, hover);
     end
     if opts.count and opts.count > 1 then
-        W.textRight(dl, x + size - 3 * S(), y + size - 17 * S(), tostring(opts.count), theme.C.title, 13, true);
+        W.textRight(dl, x + size - 3 * S(), y + size - 16 * S(), tostring(opts.count), theme.C.title, 13, 'number');
     end
     if opts.dim then dl:AddRectFilled({ x, y }, { x + size, y + size }, theme.u32({ 0, 0, 0 }, 0.55), 5 * S()); end
     if opts.worn then W.equippedMark(dl, x, y); end
@@ -156,13 +230,76 @@ function W.slot(id, size, icon, opts)
         { x, y, x + size, y + size };
 end
 
----A heading with a gold rule under it.
-function W.heading(text, width)
+-- Small gold marks drawn before a heading (FFXIV puts a little picture there).
+W.MARKS = {
+    diamond = function (dl, x, y, r, c)
+        dl:AddQuadFilled({ x, y - r }, { x + r, y }, { x, y + r }, { x - r, y }, c);
+    end,
+    sword = function (dl, x, y, r, c)
+        -- a blade from the lower left to the upper right, a crossguard, a grip
+        local w = r * 0.22;
+        dl:AddQuadFilled({ x - r * 0.35 - w, y + r * 0.35 - w }, { x + r * 0.9, y - r * 0.9 },
+            { x - r * 0.35 + w, y + r * 0.35 + w }, { x - r * 0.25, y + r * 0.25 }, c);
+        dl:AddLine({ x - r * 0.75, y + r * 0.05 }, { x - r * 0.05, y + r * 0.75 }, c, r * 0.3);
+        dl:AddLine({ x - r * 0.45, y + r * 0.45 }, { x - r * 0.9, y + r * 0.9 }, c, r * 0.3);
+    end,
+    shield = function (dl, x, y, r, c)
+        dl:AddQuadFilled({ x - r * 0.8, y - r * 0.8 }, { x + r * 0.8, y - r * 0.8 }, { x + r * 0.7, y + r * 0.1 }, { x - r * 0.7, y + r * 0.1 }, c);
+        dl:AddTriangleFilled({ x - r * 0.7, y + r * 0.1 }, { x + r * 0.7, y + r * 0.1 }, { x, y + r }, c);
+    end,
+    star = function (dl, x, y, r, c)
+        for k = 0, 3 do
+            local a = k * math.pi / 4;
+            local dx, dy = math.cos(a) * r, math.sin(a) * r;
+            dl:AddLine({ x - dx, y - dy }, { x + dx, y + dy }, c, (k % 2 == 0) and r * 0.4 or r * 0.25);
+        end
+    end,
+    orb = function (dl, x, y, r, c)
+        dl:AddCircleFilled({ x, y }, r * 0.8, c, 16);
+        dl:AddCircleFilled({ x - r * 0.25, y - r * 0.25 }, r * 0.3, theme.u32({ 1, 1, 0.9 }, 0.6), 12);
+    end,
+    figure = function (dl, x, y, r, c)
+        dl:AddCircleFilled({ x, y - r * 0.55 }, r * 0.38, c, 12);
+        dl:AddQuadFilled({ x - r * 0.6, y + r }, { x - r * 0.45, y - r * 0.05 }, { x + r * 0.45, y - r * 0.05 }, { x + r * 0.6, y + r }, c);
+    end,
+};
+
+---A heading drawn at a point, with a light rule under it across w; returns where the next line goes.
+---mark: a W.MARKS name (default: diamond; false for none).
+function W.headingAt(dl, x, y, w, text, mark)
     local s = S();
-    local x, y = hit('##h_' .. text, width, 26 * s);
-    local dl = imgui.GetWindowDrawList();
-    W.text(dl, x + 2 * s, y + 2 * s, text, theme.C.gold, 15, true);
-    theme.rule(dl, x, x + width, y + 22 * s);
+    local tx = x;
+    if mark ~= false then
+        local m = W.MARKS[mark or 'diamond'] or W.MARKS.diamond;
+        m(dl, x + 7 * s, y + 10 * s, 6 * s, theme.u32(theme.C.gold, 0.95));
+        tx = x + 18 * s;
+    end
+    W.text(dl, tx, y, text, theme.C.head, 15);
+    theme.rule(dl, x, x + w, y + 22 * s);
+    return y + 28 * s;
+end
+
+---A heading as an item in the layout.
+function W.heading(text, width, mark)
+    local s = S();
+    local x, y = hit('##h_' .. text, width, 28 * s);
+    W.headingAt(imgui.GetWindowDrawList(), x, y, width, text, mark);
+end
+
+---A form label: gold small capitals (FFXIV's serif face).
+function W.label(dl, x, y, text, size, col)
+    W.text(dl, x, y, text, col or theme.C.gold, size or 13, 'label');
+end
+
+---A count in FFXIV's outlined orange digits, its right edge at x (0/100).
+function W.counter(dl, x, y, text, size)
+    W.textRight(dl, x, y, text, theme.C.orange, size or 15, 'counter');
+end
+
+---A centred grey sentence for an empty list.
+function W.empty(dl, cx, cy, text)
+    local w, h = W.measure(text, 15);
+    W.text(dl, cx - w / 2, cy - h / 2, text, theme.C.dim, 15);
 end
 
 -- ---------------------------------------------------------------- an action's picture

@@ -72,8 +72,12 @@ local function gearRow(it, x, y, w, h, worn)
     local rclick, dbl = imgui.IsItemClicked(1), hover and imgui.IsMouseDoubleClicked(0);
     W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
         gear = { bag = it.bag, index = it.index, worn = it.worn } });
-    if hover then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 5 * s); end
-    if it.worn then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 5 * s); end
+    dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(hover and { 0.42, 0.41, 0.39 } or { 0.30, 0.30, 0.29 }, 0.72), 3 * s);
+    if it.worn then
+        dl:AddRect({ x, y }, { x + w, y + h }, theme.u32(theme.C.accent, 0.85), 3 * s, 0, 1.5 * s);
+    else
+        dl:AddRect({ x, y }, { x + w, y + h }, theme.u32({ 1, 1, 1 }, hover and 0.20 or 0.07), 3 * s, 0, 1 * s);
+    end
 
     local isz = h - 8 * s;
     theme.slot(dl, x + 4 * s, y + 4 * s, x + 4 * s + isz, y + 4 * s + isz, gfx.item(it.id), false);
@@ -81,11 +85,11 @@ local function gearRow(it, x, y, w, h, worn)
     if it.worn then W.equippedMark(dl, x + 4 * s, y + 4 * s); end
 
     local tx = x + isz + 14 * s;
-    W.text(dl, tx, y + 6 * s, it.name, it.fits and theme.C.text or theme.C.dim, 15, it.worn ~= nil);
+    W.text(dl, tx, y + 7 * s, it.name, it.fits and (hover and theme.C.title or theme.C.text) or theme.C.dim, 15);
     local lv = it.res and (it.res.Level or 0) or 0;
-    W.text(dl, tx, y + 27 * s, lv > 0 and ('Lv.' .. lv) or '', it.fits and theme.C.gold or theme.C.dim, 12);
+    W.text(dl, tx, y + 28 * s, lv > 0 and ('Lv. ' .. lv) or '', it.fits and theme.C.dim or { 0.45, 0.43, 0.40, 1 }, 13);
     if it.worn then
-        W.textRight(dl, x + w - 8 * s, y + 27 * s, 'Worn (' .. game.SLOTS[it.worn].label .. ')', theme.C.accent, 12, true);
+        W.textRight(dl, x + w - 8 * s, y + 28 * s, 'Worn: ' .. game.SLOTS[it.worn].label, theme.C.accent, 13);
     end
 
     if hover and not W.drag then
@@ -134,19 +138,23 @@ local function draw(win)
     local worn = game.equipped(M.slot);
     local list = game.gearFor(M.slot);
     local groups = M.byBag(list, M.slot);
-    W.text(dl, x, y, label, theme.C.title, 19, true);
-    W.textRight(dl, x + w, y + 4 * s, ('%d in your inventory and wardrobes'):format(#list), theme.C.gold, 13);
-    theme.rule(dl, x, x + w, y + 28 * s);
-    local note = W.wrap('Gear is worn from the bag it is in; taking it off leaves it there.', w, 12);
-    for i, line in ipairs(note) do W.text(dl, x, y + 34 * s + (i - 1) * 16 * s, line, theme.C.dim, 12); end
-    local gy = y + 34 * s + #note * 16 * s + 6 * s;
+    -- the slot's name over the list, as FFXIV heads its grid; how many pieces fit, in orange
+    dl:AddRectFilledMultiColor({ x, y }, { x + w, y + 34 * s }, theme.u32({ 0.20, 0.20, 0.20 }, 0.95),
+        theme.u32({ 0.20, 0.20, 0.20 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95));
+    W.label(dl, x + 12 * s, y + 6 * s, label, 20, theme.C.title);
+    W.counter(dl, x + w - 10 * s, y + 7 * s, tostring(#list), 16);
+    local note = W.wrap('Gear is worn from the bag it is in; taking it off leaves it there.', w, 13);
+    for i, line in ipairs(note) do W.text(dl, x + 2 * s, y + 40 * s + (i - 1) * 17 * s, line, theme.C.dim, 13); end
+    local gy = y + 40 * s + #note * 17 * s + 8 * s;
     imgui.SetCursorScreenPos({ x, gy });
     local listH = win.h - (gy - win.y);
     imgui.BeginChild('##gear', { w, math.max(60 * s, listH) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         if #list == 0 then
-            for _, line in ipairs(W.wrap('Nothing for this slot in your inventory or wardrobes.', w - 12 * s, 14)) do
-                imgui.TextColored(theme.C.dim, line);
+            local ex, ey = imgui.GetCursorScreenPos();
+            local lines = W.wrap('Nothing for this slot in your inventory or wardrobes.', w - 40 * s, 15);
+            for i, line in ipairs(lines) do
+                W.empty(imgui.GetWindowDrawList(), ex + (w - 14 * s) / 2, ey + listH * 0.35 + (i - 1) * 20 * s, line);
             end
             return;
         end
@@ -156,16 +164,14 @@ local function draw(win)
         local ldl = imgui.GetWindowDrawList();
         for g, group in ipairs(groups) do
             if g > 1 then cy = cy + 10 * s; end
-            W.text(ldl, cx, cy, group.name, theme.C.gold, 14, true);
-            W.textRight(ldl, cx + rw, cy + 1 * s, tostring(#group.items), theme.C.dim, 13);
-            theme.rule(ldl, cx, cx + rw, cy + 21 * s);
-            cy = cy + 27 * s;
+            W.textRight(ldl, cx + rw, cy + 2 * s, tostring(#group.items), theme.C.dim, 13, 'number');
+            cy = W.headingAt(ldl, cx, cy, rw, group.name);
             for _, it in ipairs(group.items) do
                 local _, rclick, dbl = gearRow(it, cx, cy, rw, rh, worn);
                 if rclick then gearMenu(it); end
                 local act = dbl and game.action(it, it.worn);
                 if act == 'equip' then equip(it); elseif act == 'unequip' then game.unequip(it.worn); end
-                cy = cy + rh + 2 * s;
+                cy = cy + rh + 4 * s;
             end
         end
         imgui.SetCursorScreenPos({ cx, cy });

@@ -83,11 +83,6 @@ local function draw(win)
     imgui.SameLine(0, 14 * s);
     local hide = W.toggle('##hideeq', 'Hide equipped', wm.S and wm.S.hide_equipped == true);
     if wm.S and hide ~= (wm.S.hide_equipped == true) then wm.S.hide_equipped = hide; if wm.saved then wm.saved(); end end
-    imgui.SameLine();
-    local _, cy = imgui.GetCursorScreenPos();
-    local txt = query ~= '' and 'All bags' or ('%d / %d%s'):format(bag.n, bag.max, bag.home and '  (Mog House)' or '');
-    W.textRight(dl, x0 + win.w - 6 * s, cy + 4 * s, txt, theme.C.dim, 14);
-    imgui.NewLine();
     imgui.Dummy({ 1, 4 * s });
 
     local shown = {};
@@ -147,11 +142,20 @@ local function draw(win)
         and W.dropTarget({ win.x, win.y, win.x + win.w, win.y + win.h });
     if d then game.unequip(d.gear.worn); end
 
-    -- gil
+    -- the footer, under a rule: gil on the left, how full the bag is on the right (FFXIV's orange count)
     local _, fy = imgui.GetCursorScreenPos();
+    theme.rule(dl, x0, x0 + win.w - 4 * s, fy + 2 * s);
     local gil = game.gil();
     local g = tostring(gil):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '');
-    W.textRight(dl, x0 + win.w - 8 * s, fy + 6 * s, g .. ' gil', theme.C.accent, 15, true);
+    W.label(dl, x0 + 4 * s, fy + 8 * s, 'GIL', 14);
+    W.text(dl, x0 + 4 * s + W.measure('GIL', 14, 'label') + 8 * s, fy + 7 * s, g, theme.C.accent, 15, 'number');
+    if query ~= '' then
+        W.textRight(dl, x0 + win.w - 8 * s, fy + 7 * s, ('%d found in all bags'):format(#shown), theme.C.dim, 14);
+    else
+        if bag.home then W.textRight(dl, x0 + win.w - 8 * s - W.measure(('%d/%d'):format(bag.n, bag.max), 16, 'counter') - 12 * s,
+            fy + 8 * s, 'Mog House', theme.C.dim, 13); end
+        W.counter(dl, x0 + win.w - 8 * s, fy + 6 * s, ('%d/%d'):format(bag.n, bag.max), 16);
+    end
 end
 
 return { id = 'inventory', title = 'Inventory', w = 540, h = 560, x = 0.62, y = 0.18, resizable = true,

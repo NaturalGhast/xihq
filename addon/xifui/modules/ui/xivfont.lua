@@ -1,0 +1,173 @@
+--[[
+* xifui - text in FFXIV's own typefaces, when they have been imported from your own FFXIV client
+* (tools\import-xiv.ps1 writes fonts.lua and fonts\font<N>_<plane>.png into Ashita\config\addons\xifui\xiv).
+* xifui carries no FFXIV files; without them text stays in Segoe UI (theme.lua).
+*
+* Each glyph is a rectangle of a glyph sheet, drawn as an image. Sizes are given like ImGui's: the pixel
+* height of a line. The nearest typeface size at or above it is drawn scaled down, so text stays sharp.
+--]]
+
+local gfx = require('modules.ui.gfx');
+
+local M = { ready = false, fonts = nil };
+
+-- The faces windows use, and the FFXIV typeface each is drawn in. scale: how much bigger than an ImGui
+-- font of the same size it is drawn (FFXIV's titles and labels run larger than its body text).
+-- min: the fewest glyphs a size needs to count (some sizes only carry digits).
+M.FACES = {
+    body    = { family = 'AXIS',         scale = 1.00, min = 100, next = nil },
+    title   = { family = 'TrumpGothic',  scale = 1.53, min = 100, next = 'body' },
+    label   = { family = 'Jupiter',      scale = 1.05, min = 100, next = 'body' },
+    number  = { family = 'MiedingerMid', scale = 1.00, min = 100, next = 'body' },
+    counter = { family = 'Meidinger',    scale = 1.15, min = 10,  next = 'number' },
+};
+
+-- An ImGui font of size px has its em at about 0.75 px and its baseline at about 0.81 px from the top.
+local EM, BASE = 0.75, 0.81;
+
+local root;
+local sizes = {};      -- family -> { font, ... } sorted by size
+local cache, cached = {}, 0;
+
+---Loads the imported font tables (once per call; call again after an import).
+function M.init(dir)
+    root = dir;
+    M.ready, M.fonts, sizes, cache, cached = false, nil, {}, {}, 0;
+    local ok, t = pcall(dofile, dir .. 'fonts.lua');
+    if not ok or type(t) ~= 'table' then return false; end
+    M.use(t);
+    return M.ready;
+end
+
+---Takes a fonts table (fonts.lua's contents).
+function M.use(t)
+    M.fonts, sizes, cache, cached = t, {}, {}, 0;
+    for name, f in pairs(t) do
+        local family = name:match('^(.-)_%d+$');
+        if family and type(f.g) == 'table' then
+            local n = 0;
+            for _ in pairs(f.g) do n = n + 1; end
+            f.count, f.name = n, name;
+            sizes[family] = sizes[family] or {};
+            table.insert(sizes[family], f);
+        end
+    end
+    for _, list in pairs(sizes) do table.sort(list, function (a, b) return a.size < b.size; end); end
+    M.ready = next(sizes) ~= nil;
+end
+
+---The UTF-8 text's code points.
+local function codepoints(text)
+    local out, i, n = {}, 1, #text;
+    while i <= n do
+        local c = text:byte(i);
+        local cp, len;
+        if c < 0x80 then cp, len = c, 1;
+        elseif c >= 0xF0 then cp, len = c % 0x08, 4;
+        elseif c >= 0xE0 then cp, len = c % 0x10, 3;
+        elseif c >= 0xC0 then cp, len = c % 0x20, 2;
+        else cp, len = 0xFFFD, 1; end
+        for k = 1, len - 1 do
+            local b = text:byte(i + k);
+            if not b then return out; end
+            cp = cp * 64 + b % 64;
+        end
+        out[#out + 1] = cp;
+        i = i + len;
+    end
+    return out;
+end
+M.codepoints = codepoints;
+
+---The typeface size to draw a face at: the nearest to the em wanted. Shrinking stays sharper than growing,
+---so growing counts double and a half (an 18 drawn at 19.5 beats a 36 drawn at half size, which flickers).
+local function pick(face, em)
+    local list = sizes[face.family];
+    if not list then return nil; end
+    local best, bestCost;
+    for _, f in ipairs(list) do
+        if f.count >= face.min then
+            local k = em / f.size;
+            local cost = k <= 1 and -math.log(k) or math.log(k) * 2.5;
+            if not bestCost or cost < bestCost then best, bestCost = f, cost; end
+        end
+    end
+    return best;
+end
+
+---How text is laid out in a face at a size: { font, k (scale), w, h, cps } or false (a glyph is missing).
+local function layout(text, px, faceName)
+    local key = faceName .. '\0' .. px .. '\0' .. text;
+    local l = cache[key];
+    if l ~= nil then return l; end
+    l = false;
+    local face = M.FACES[faceName];
+    local cps = codepoints(text);
+    while face do
+        local h = px * face.scale;
+        local f = pick(face, h * EM);
+        if f then
+            local k = h * EM / f.size;
+            local w, prev, ok = 0, nil, true;
+            for _, cp in ipairs(cps) do
+                local gl = f.g[cp];
+                if not gl then ok = false; break; end
+                if prev and f.k then w = w + (f.k[prev * 65536 + cp] or 0) * k; end
+                w = w + gl[6] * k;
+                prev = cp;
+            end
+            if ok then l = { font = f, k = k, w = w, h = h, cps = cps }; break; end
+        end
+        face = face.next and M.FACES[face.next] or nil;
+    end
+    if cached > 4000 then cache, cached = {}, 0; end
+    cache[key], cached = l, cached + 1;
+    return l;
+end
+
+---Text's width and line height in a face at a size (px: ImGui-like size in screen pixels); nil when the
+---fonts aren't imported or a character isn't in them.
+function M.measure(text, px, faceName)
+    if not M.ready then return nil; end
+    local l = layout(tostring(text), px, M.FACES[faceName] and faceName or 'body');
+    if not l then return nil; end
+    return l.w, l.h;
+end
+
+local function sheet(t)
+    return gfx.file((root or '') .. 'fonts\\font' .. (math.floor(t / 4) + 1) .. '_' .. (t % 4) .. '.png');
+end
+
+---Draws text with its top-left at x, y. Returns false when it can't (draw it another way).
+function M.draw(dl, x, y, text, col, px, faceName)
+    if not M.ready then return false; end
+    local l = layout(tostring(text), px, M.FACES[faceName] and faceName or 'body');
+    if not l then return false; end
+    local f, k = l.font, l.k;
+    if l.texOk == nil then
+        l.texOk = true;
+        for _, cp in ipairs(l.cps) do
+            if not sheet(f.g[cp][1]) then l.texOk = false; break; end
+        end
+    end
+    if not l.texOk then return false; end
+    local tw, th = f.tw or 1024, f.th or 1024;
+    local top = y + l.h * BASE - f.ascent * k;
+    local pen, prev = x, nil;
+    for _, cp in ipairs(l.cps) do
+        local gl = f.g[cp];
+        if prev and f.k then pen = pen + (f.k[prev * 65536 + cp] or 0) * k; end
+        local w, h = gl[4], gl[5];
+        if w > 0 and h > 0 and cp ~= 32 then
+            local tex = sheet(gl[1]);
+            local x0, y0 = math.floor(pen + 0.5), math.floor(top + gl[7] * k + 0.5);
+            dl:AddImage(tex.ptr, { x0, y0 }, { x0 + w * k, y0 + h * k },
+                { gl[2] / tw, gl[3] / th }, { (gl[2] + w) / tw, (gl[3] + h) / th }, col);
+        end
+        pen = pen + gl[6] * k;
+        prev = cp;
+    end
+    return true;
+end
+
+return M;

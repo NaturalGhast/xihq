@@ -26,9 +26,7 @@ local function row(id, label, keyText, glyph, w, on)
     end
     if glyph then glyph(dl, x + 20 * s, y + h / 2, 14 * s, theme.u32(hover and theme.C.accent or theme.C.text), s); end
     if on ~= nil then
-        local bx = x + 10 * s;
-        dl:AddRect({ bx, y + 10 * s }, { bx + 16 * s, y + 26 * s }, theme.u32(theme.C.line), 3 * s, 0, 1.5 * s);
-        if on then dl:AddRectFilled({ bx + 4 * s, y + 14 * s }, { bx + 12 * s, y + 22 * s }, theme.u32(theme.C.accent), 2 * s); end
+        W.tick(dl, x + 12 * s, y + h / 2 - 8 * s, 16 * s, on, hover);
     end
     W.text(dl, x + 44 * s, y + h / 2 - 9 * s, label, hover and theme.C.title or theme.C.text, 15);
     if keyText and keyText ~= '' then W.textRight(dl, x + w - 10 * s, y + h / 2 - 8 * s, keyText, theme.C.dim, 13); end
@@ -72,9 +70,11 @@ local function draw(win)
     if row('logout', 'Log out', '', nil, w) then confirm('Log out?', 'Log out', '/logout'); end
     if row('shutdown', 'Exit game', '', nil, w) then confirm('Exit the game?', 'Exit game', '/shutdown'); end
     imgui.Dummy({ 1, 4 * s });
-    imgui.TextColored(theme.C.dim, 'Shift-drag anything on screen to move it.');
+    local hx, hy = imgui.GetCursorScreenPos();
+    W.text(imgui.GetWindowDrawList(), hx + 4 * s, hy, 'Shift-drag anything on screen to move it.', theme.C.dim, 13);
+    imgui.Dummy({ 1, 18 * s });
 end
 
-M.def = { id = 'mainmenu', title = 'Main Menu', w = 330, h = 740, x = 0.70, y = 0.22, draw = draw };
+M.def = { id = 'mainmenu', title = 'Main Menu', w = 330, h = 820, x = 0.70, y = 0.22, draw = draw };
 
 return M;

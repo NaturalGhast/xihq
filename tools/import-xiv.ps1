@@ -35,11 +35,17 @@ if (-not $AshitaDir -or -not (Test-Path (Join-Path $AshitaDir 'addons'))) {
 
 $tool = Join-Path $PSScriptRoot 'xivimport'
 $exe = Join-Path $tool 'target\release\xifui-xivimport.exe'
-if (-not (Test-Path $exe)) {
-    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-        throw 'Building the importer needs Rust (https://rustup.rs). Install it, then run this again.'
-    }
-    Write-Host 'Building the importer (once)...'
+# built once, and again when its code is newer than the build (an update of xifui)
+$src = Get-ChildItem (Join-Path $tool 'src') -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$stale = (Test-Path $exe) -and $src -and ($src.LastWriteTime -gt (Get-Item $exe).LastWriteTime)
+$haveCargo = [bool](Get-Command cargo -ErrorAction SilentlyContinue)
+if (-not (Test-Path $exe) -and -not $haveCargo) {
+    throw 'Building the importer needs Rust (https://rustup.rs). Install it, then run this again.'
+}
+if ($stale -and -not $haveCargo) {
+    Write-Warning 'The importer is older than its code (install Rust, https://rustup.rs, to rebuild it); using it as it is.'
+} elseif (-not (Test-Path $exe) -or $stale) {
+    Write-Host 'Building the importer...'
     Push-Location $tool
     try { cargo build --release; if ($LASTEXITCODE -ne 0) { throw 'The importer did not build.' } } finally { Pop-Location }
 }

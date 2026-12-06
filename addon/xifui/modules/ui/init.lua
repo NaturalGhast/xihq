@@ -124,6 +124,7 @@ function M.draw(scale)
     if not okT and not M.tickWarned then M.tickWarned = true; print('[xifui] talk: ' .. tostring(errT)); end
     if M.S and M.S.enabled and gamestate.loggedIn() then
         theme.s = scale * (M.S.scale or 1);
+        theme.xivFonts = M.S.xiv_fonts ~= false;
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end
         if not ok and not M.talkWarned then M.talkWarned = true; print('[xifui] talk: ' .. tostring(err)); end

@@ -88,6 +88,7 @@ local defaults = T{
         esc_menu       = true,  -- Esc with nothing open or targeted opens the main menu
         hide_equipped  = false, -- the inventory leaves out what you're wearing
         talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
+        xiv_fonts      = true,  -- text in FFXIV's typefaces, when imported from your FFXIV client
         lock           = false, -- hotbar slots can't be dragged off
         windows        = T{},   -- which are open and where
         hotbar         = T{},   -- what is on the hotbars

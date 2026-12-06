@@ -10,6 +10,7 @@
 
 local imgui = require('imgui');
 local gfx   = require('modules.ui.gfx');
+local xivfont = require('modules.ui.xivfont');
 
 local M = { ready = false, s = 1 };
 
@@ -34,6 +35,11 @@ M.C = {
     enemy    = { 0.93, 0.36, 0.32, 1 },
     npc      = { 0.55, 0.85, 0.55, 1 },
     player   = { 0.62, 0.80, 1.00, 1 },
+    head     = { 0.87, 0.84, 0.77, 1 },     -- section headings
+    rule     = { 0.80, 0.76, 0.68, 0.45 },  -- the thin lines under headings and the title bar
+    orange   = { 1.00, 0.62, 0.20, 1 },     -- tick boxes, counters
+    phys     = { 0.60, 0.80, 0.28, 1 },     -- strength, dexterity, vitality, agility
+    mental   = { 0.86, 0.52, 0.76, 1 },     -- intelligence, mind, charisma
 };
 
 -- Where FFXIV keeps the pieces xifui draws with: { interface, part list, index }.
@@ -73,6 +79,7 @@ function M.init()
         local ok, f = pcall(imgui.AddFontFromFileTTF, file, 32);
         return ok and f or nil;
     end
+    xivfont.init(root);
     M.font = M.font or font('C:\\Windows\\Fonts\\segoeui.ttf');
     M.fontBold = M.fontBold or font('C:\\Windows\\Fonts\\seguisb.ttf') or M.font;
 end
@@ -187,11 +194,32 @@ function M.button(dl, x0, y0, x1, y1, state)
     if state == 'hover' then dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 1, 1, 1 }, 0.05), (y1 - y0) / 2); end
 end
 
----A tab's face.
+-- A tab's shape (FFXIV's): a point on the left, the right edge slanting under the next tab's point.
+function M.tabShape(x0, y0, x1, y1)
+    local h = y1 - y0;
+    return h * 0.32, h * 0.42, (y0 + y1) / 2;   -- the point's depth, the slant, the middle
+end
+
+---A tab's face. FFXIV's: the chosen one dark with a gold mark at its point; the rest lighter.
 function M.tab(dl, x0, y0, x1, y1, on, hover)
-    if not M.hpiece(dl, on and P.tabOn or P.tab, x0, y0, x1, y1, hover and not on and 0xFFFFFFFF or 0xFFE0E0E0) then
-        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(on and { 0.30, 0.27, 0.22 } or { 0.17, 0.17, 0.17 }, 0.95), 4 * M.s);
-        if on then dl:AddLine({ x0 + 4 * M.s, y1 - 1 }, { x1 - 4 * M.s, y1 - 1 }, M.u32(M.C.accent), 2 * M.s); end
+    local s = M.s;
+    local pt, sl, ym = M.tabShape(x0, y0, x1, y1);
+    local fill = on and M.u32({ 0.06, 0.06, 0.06 }, 0.94) or M.u32(hover and { 0.36, 0.35, 0.34 } or { 0.27, 0.27, 0.26 }, 0.90);
+    dl:AddQuadFilled({ x0 + pt, y0 }, { x1, y0 }, { x1 - sl, y1 }, { x0 + pt, y1 }, fill);
+    dl:AddTriangleFilled({ x0, ym }, { x0 + pt, y0 }, { x0 + pt, y1 }, fill);
+    if not on then
+        -- a light top edge, darker underneath, as a raised strip
+        dl:AddLine({ x0 + pt, y0 + 0.5 }, { x1, y0 + 0.5 }, M.u32({ 1, 1, 1 }, 0.16), 1);
+        dl:AddLine({ x0 + pt, y1 - 0.5 }, { x1 - sl, y1 - 0.5 }, M.u32({ 0, 0, 0 }, 0.45), 1);
+        -- a small grey diamond by the point
+        local cx, r = x0 + pt + 2 * s, 3 * s;
+        dl:AddQuadFilled({ cx - r, ym }, { cx, ym - r }, { cx + r, ym }, { cx, ym + r }, M.u32({ 0.62, 0.62, 0.60 }, 0.75));
+    else
+        dl:AddLine({ x0 + pt, y0 + 0.5 }, { x1, y0 + 0.5 }, M.u32({ 1, 1, 1 }, 0.08), 1);
+        -- the gold mark along the point's lower edge
+        local h = y1 - y0;
+        dl:AddLine({ x0 + pt * 0.30, ym + h * 0.10 }, { x0 + pt * 1.05, ym + h * 0.40 }, M.u32({ 1.00, 0.80, 0.25 }, 0.95), 3 * s);
+        dl:AddLine({ x0 + pt * 0.30, ym + h * 0.10 }, { x0 + pt * 1.05, ym + h * 0.40 }, M.u32({ 1.00, 0.95, 0.60 }, 0.9), 1 * s);
     end
 end
 
@@ -240,10 +268,18 @@ function M.closeButton(dl, x0, y0, x1, y1, hover)
     end
 end
 
----A thin gold line under a heading.
+---The thin line under a heading (FFXIV's: light, fading out to the right).
 function M.rule(dl, x0, x1, y)
-    dl:AddRectFilledMultiColor({ x0, y }, { x1, y + math.max(1, M.s) },
-        M.u32(M.C.gold, 0.9), M.u32(M.C.gold, 0), M.u32(M.C.gold, 0), M.u32(M.C.gold, 0.9));
+    local c = M.C.rule;
+    dl:AddRectFilledMultiColor({ x0, y }, { x1, y + math.max(1, math.floor(M.s + 0.5)) },
+        M.u32(c), M.u32(c, 0.25), M.u32(c, 0.25), M.u32(c));
+end
+
+---The line across a window under its title bar.
+function M.titleRule(dl, x0, x1, y)
+    local c, t = M.C.rule, math.max(1, math.floor(M.s + 0.5));
+    dl:AddRectFilled({ x0, y }, { x1, y + t }, M.u32(c, 0.9));
+    dl:AddRectFilled({ x0, y + t }, { x1, y + t * 2 }, M.u32({ 0, 0, 0 }, 0.35));
 end
 
 return M;

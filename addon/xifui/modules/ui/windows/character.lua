@@ -21,7 +21,6 @@ M.LEFT  = { 0, 4, 5, 6, 15, 10, 7, 8 };    -- main, head, body, hands, back, wai
 M.RIGHT = { 1, 2, 3, 9, 11, 12, 13, 14 };   -- sub, ranged, ammo, neck, ears, rings
 
 local STATS_W = 330;   -- the attributes panel (1080p px)
-local HEAD    = 64;    -- name and jobs above everything
 
 local function armoury() return require('modules.ui.windows.armoury'); end
 
@@ -76,72 +75,110 @@ local function gearColumn(col, x, y, size, gap)
     end
 end
 
-local function statRow(dl, x, y, w, label, value, bonus)
-    W.text(dl, x, y, label, theme.C.dim, 14);
+-- FFXI's attributes by name, in FFXIV's colours (body green, mind pink).
+local STAT_NAMES = { 'Strength', 'Dexterity', 'Vitality', 'Agility', 'Intelligence', 'Mind', 'Charisma' };
+local function statColour(i) return i <= 4 and theme.C.phys or theme.C.mental; end
+
+local function statRow(dl, x, y, w, label, value, bonus, col)
+    W.text(dl, x, y, label, col or theme.C.text, 14);
     local v = tostring(value);
     if bonus and bonus ~= 0 then
         local b = (bonus > 0 and '+' or '') .. bonus;
-        W.textRight(dl, x + w, y, b, bonus > 0 and theme.C.good or theme.C.bad, 14);
-        W.textRight(dl, x + w - W.measure(b .. ' ', 14), y, v, theme.C.text, 14, true);
+        W.textRight(dl, x + w, y, b, bonus > 0 and theme.C.good or theme.C.bad, 12);
+        W.textRight(dl, x + w - W.measure(b, 12) - 5 * theme.s, y, v, theme.C.text, 14);
     else
-        W.textRight(dl, x + w, y, v, theme.C.text, 14, true);
+        W.textRight(dl, x + w, y, v, theme.C.text, 14);
     end
-end
-
-local function section(dl, x, y, w, title)
-    W.text(dl, x, y, title, theme.C.gold, 15, true);
-    theme.rule(dl, x, x + w, y + 22 * theme.s);
-    return y + 30 * theme.s;
 end
 
 local function panel(dl, x0, y0, x1, y1)
     local s = theme.s;
-    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.28), 6 * s);
-    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.line, 0.35), 6 * s, 0, 1 * s);
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.30), 5 * s);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32({ 1, 1, 1 }, 0.10), 5 * s, 0, 1 * s);
 end
 
----The attributes panel.
-local function stats(dl, me, x, y, w, h)
+---HP and MP as FFXIV shows them: a label, the amount over a thin coloured bar, the most under it.
+local function vital(dl, x, y, w, label, cur, max, col)
+    local s = theme.s;
+    W.text(dl, x, y + 4 * s, label, theme.C.text, 15, 'number');
+    W.textRight(dl, x + w, y - 4 * s, tostring(cur), theme.C.text, 26);
+    local by = y + 26 * s;
+    dl:AddRectFilled({ x, by }, { x + w, by + 3 * s }, theme.u32({ 0, 0, 0 }, 0.6));
+    local f = max > 0 and math.max(0, math.min(1, cur / max)) or 0;
+    dl:AddRectFilledMultiColor({ x, by }, { x + w * f, by + 3 * s },
+        theme.u32(col, 0.75), theme.u32(col), theme.u32(col), theme.u32(col, 0.75));
+    W.textRight(dl, x + w, y + 28 * s, tostring(max), theme.C.accent, 26);
+end
+
+local function vitals(dl, me, x, y, w, h)
     local s = theme.s;
     panel(dl, x, y, x + w, y + h);
+    local cw = (w - 3 * 18 * s) / 2;
+    vital(dl, x + 18 * s, y + 10 * s, cw, 'HP', me.hp, me.hpMax, theme.C.hp);
+    vital(dl, x + 18 * s * 2 + cw, y + 10 * s, cw, 'MP', me.mp, me.mpMax, theme.C.mp);
+end
+
+---The attributes, under headings, as FFXIV's Character window lists them.
+local function stats(dl, me, x, y, w, h)
+    local s = theme.s;
     local st = game.stats();
     if not st then return; end
-    local cx, cw = x + 14 * s, w - 28 * s;
-    local half = (cw - 16 * s) / 2;
-    local cy = y + 12 * s;
+    local cx, cw = x + 4 * s, w - 8 * s;
+    local gap = 22 * s;
+    local half = (cw - gap) / 2;
+    local cy = y;
+    local row = 23 * s;
 
-    cy = section(dl, cx, cy, cw, 'Attributes');
-    for i, name in ipairs(game.STATS) do
-        local col, row = (i - 1) % 2, math.floor((i - 1) / 2);
-        statRow(dl, cx + col * (half + 16 * s), cy + row * 22 * s, half, name, st.base[i], st.bonus[i]);
+    cy = W.headingAt(dl, cx, cy, cw, 'Attributes', 'figure');
+    for i, name in ipairs(STAT_NAMES) do
+        local col, r = (i <= 4) and 0 or 1, (i <= 4) and (i - 1) or (i - 5);
+        statRow(dl, cx + 6 * s + col * (half + gap), cy + r * row, half - 6 * s, name, st.base[i], st.bonus[i], statColour(i));
     end
-    cy = cy + 4 * 22 * s + 10 * s;
+    cy = cy + 4 * row + 12 * s;
 
-    cy = section(dl, cx, cy, cw, 'Offense & Defense');
-    statRow(dl, cx, cy, half, 'Attack', st.attack);
-    statRow(dl, cx + half + 16 * s, cy, half, 'Defense', st.defense);
-    cy = cy + 22 * s;
-    statRow(dl, cx, cy, half, 'HP', me.hpMax);
-    statRow(dl, cx + half + 16 * s, cy, half, 'MP', me.mpMax);
-    cy = cy + 32 * s;
+    local left = W.headingAt(dl, cx, cy, half, 'Offensive Properties', 'sword');
+    W.headingAt(dl, cx + half + gap, cy, half, 'Defensive Properties', 'shield');
+    statRow(dl, cx + 6 * s, left, half - 6 * s, 'Attack', st.attack);
+    statRow(dl, cx + half + gap + 6 * s, left, half - 6 * s, 'Defense', st.defense);
+    cy = left + row + 12 * s;
 
-    cy = section(dl, cx, cy, cw, 'Resistances');
+    cy = W.headingAt(dl, cx, cy, cw, 'Elemental Resistance', 'orb');
     for i, name in ipairs(game.ELEMENTS) do
-        local col, row = (i - 1) % 2, math.floor((i - 1) / 2);
+        local col, r = (i - 1) % 2, math.floor((i - 1) / 2);
         local c = W.ELEMENT[i - 1];
-        local rx, ry = cx + col * (half + 16 * s), cy + row * 22 * s;
-        dl:AddCircleFilled({ rx + 6 * s, ry + 9 * s }, 5 * s, theme.u32(c), 12);
-        W.text(dl, rx + 16 * s, ry, name, theme.C.dim, 14);
-        W.textRight(dl, rx + half, ry, tostring(st.resist[i]), theme.C.text, 14, true);
+        local rx, ry = cx + 6 * s + col * (half + gap), cy + r * row;
+        dl:AddCircleFilled({ rx + 6 * s, ry + 10 * s }, 5 * s, theme.u32(c), 12);
+        W.text(dl, rx + 17 * s, ry, name, theme.C.text, 14);
+        W.textRight(dl, rx + half - 6 * s, ry, tostring(st.resist[i]), theme.C.text, 14);
     end
-    cy = cy + 4 * 22 * s + 10 * s;
+    cy = cy + 4 * row + 12 * s;
 
     if st.expNeeded > 0 then
-        cy = section(dl, cx, cy, cw, 'Experience');
-        W.text(dl, cx, cy, ('%d / %d'):format(st.exp, st.expNeeded), theme.C.text, 14);
-        W.textRight(dl, cx + cw, cy, ('%d to next level'):format(math.max(0, st.expNeeded - st.exp)), theme.C.dim, 13);
+        cy = W.headingAt(dl, cx, cy, cw, 'Experience', 'star');
+        W.text(dl, cx + 6 * s, cy, 'EXP', theme.C.text, 14, 'number');
+        W.textRight(dl, cx + cw, cy, ('%d / %d'):format(st.exp, st.expNeeded), theme.C.text, 14, 'number');
         cy = cy + 22 * s;
-        theme.gauge(dl, cx, cy, cx + cw, cy + 8 * s, st.exp / st.expNeeded, theme.C.cast);
+        theme.gauge(dl, cx + 6 * s, cy, cx + cw, cy + 7 * s, st.exp / st.expNeeded, theme.C.cast);
+        W.textRight(dl, cx + cw, cy + 12 * s, ('%d to the next level'):format(math.max(0, st.expNeeded - st.exp)), theme.C.dim, 13);
+    end
+end
+
+---The level and job over the gear, as FFXIV's: crest, LEVEL n, the job's name in gold.
+local function banner(dl, me, x, y, w, h)
+    local s = theme.s;
+    panel(dl, x, y, x + w, y + h);
+    local r = h * 0.36;
+    local cx, cy = x + 12 * s + r, y + h / 2;
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.10, 0.09, 0.08 }, 0.95), 32);
+    dl:AddCircle({ cx, cy }, r, theme.u32(theme.C.gold, 0.9), 32, 1.5 * s);
+    W.textCentre(dl, cx, cy - 8 * s, game.job(me.job), theme.C.title, 18, 'title');
+    local tx = cx + r + 14 * s;
+    W.text(dl, tx, y + 6 * s, 'LEVEL ' .. me.level, theme.C.text, 15, 'number');
+    W.text(dl, tx, y + 22 * s, (game.JOB_NAMES[me.job] or game.job(me.job)), theme.C.gold, 25, 'label');
+    if me.sub > 0 then
+        local sub = ('%s %d'):format(game.JOB_NAMES[me.sub] or game.job(me.sub), me.subLevel);
+        W.textRight(dl, x + w - 14 * s, y + 6 * s, 'SUPPORT', theme.C.dim, 13, 'number');
+        W.textRight(dl, x + w - 14 * s, y + 24 * s, sub, theme.C.gold, 18, 'label');
     end
 end
 
@@ -162,15 +199,15 @@ local function crest(dl, cx, cy, r, me)
     dl:AddCircleFilled({ cx, cy - r * 0.25 }, r * 0.72, theme.u32({ 1, 0.9, 0.7 }, 0.04), 48);
     dl:AddCircle({ cx, cy }, r, theme.u32(theme.C.accent, 0.9), 48, 2.5 * s);
     dl:AddCircle({ cx, cy }, r - 6 * s, theme.u32(theme.C.gold, 0.45), 48, 1 * s);
-    W.textCentre(dl, cx, cy - 26 * s, game.job(me.job), theme.C.title, 34, true);
-    W.textCentre(dl, cx, cy + 16 * s, 'Lv.' .. me.level, theme.C.accent, 15, true);
+    W.textCentre(dl, cx, cy - 26 * s, game.job(me.job), theme.C.title, 30, 'title');
+    W.textCentre(dl, cx, cy + 14 * s, 'Lv.' .. me.level, theme.C.accent, 15, 'number');
 end
 
 local function infoRow(dl, x, y, w, label, value)
     if not value then return y; end
     W.text(dl, x, y, label, theme.C.dim, 13);
     W.textRight(dl, x + w, y, value, theme.C.text, 14);
-    return y + 22 * theme.s;
+    return y + 23 * theme.s;
 end
 
 ---The middle, between the gear: crest, job, who you are, your weapon.
@@ -184,16 +221,8 @@ local function centrepiece(dl, me, x0, y0, x1, y1)
 
     local r = math.min(64 * s, w * 0.24);
     crest(dl, cx, y0 + 28 * s + r * 1.2, r, me);
-    local y = y0 + 28 * s + r * 2.6;
+    local y = y0 + 28 * s + r * 2.7;
 
-    W.textCentre(dl, cx, y, game.JOB_NAMES[me.job] or game.job(me.job), theme.C.title, 20, true);
-    y = y + 28 * s;
-    if me.sub > 0 then
-        W.textCentre(dl, cx, y, ('Support: %s Lv.%d'):format(game.JOB_NAMES[me.sub] or game.job(me.sub), me.subLevel), theme.C.gold, 13);
-    else
-        W.textCentre(dl, cx, y, 'No support job', theme.C.dim, 13);
-    end
-    y = y + 28 * s;
     theme.rule(dl, px, px + pw, y);
     y = y + 10 * s;
 
@@ -208,10 +237,10 @@ local function centrepiece(dl, me, x0, y0, x1, y1)
 
     -- the weapon in hand
     local wpn = game.equipped(0);
-    W.text(dl, px, y, 'Weapon', theme.C.dim, 13);
+    W.label(dl, px, y, 'WEAPON', 13);
     y = y + 20 * s;
     if wpn then
-        W.text(dl, px, y, wpn.name, theme.C.text, 15, true);
+        W.text(dl, px, y, wpn.name, theme.C.title, 15);
         local dmg, delay = game.weaponStats(wpn.res);
         if dmg then
             y = y + 22 * s;
@@ -231,25 +260,24 @@ local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     local me = game.me();
-    if not me then imgui.TextColored(theme.C.dim, 'Not in the world.'); return; end
-    local x, y = win.x, win.y;
-
-    -- name and jobs
-    W.text(dl, x, y + 2 * s, me.name, theme.C.title, 22, true);
-    local jobs = ('Lv.%d %s'):format(me.level, game.JOB_NAMES[me.job] or game.job(me.job));
-    if me.sub > 0 then jobs = jobs .. (' / %s %d'):format(game.job(me.sub), me.subLevel); end
-    W.text(dl, x, y + 32 * s, jobs, theme.C.gold, 15);
-
-    local top = y + HEAD * s;
-    local bottom = y + win.h - 2 * s;
+    if not me then W.empty(dl, win.x + win.w / 2, win.y + win.h / 2, 'Not in the world.'); return; end
+    local x, y = win.x, win.y + 6 * s;
+    local bottom = y + win.h - 8 * s;
     local sw = STATS_W * s;
-    stats(dl, me, x, top, sw, bottom - top);
 
-    -- the gear either side of the centrepiece
+    -- left: HP and MP, then the attributes
+    local vh = 80 * s;
+    vitals(dl, me, x, y, sw, vh);
+    stats(dl, me, x, y + vh + 12 * s, sw, bottom - y - vh - 12 * s);
+
+    -- right: level and job, then the gear either side of the centrepiece
+    local gx = x + sw + 18 * s;
+    local gw = x + win.w - gx;
+    local bh = 58 * s;
+    banner(dl, me, gx, y, gw, bh);
     local size, gap = 52 * s, 8 * s;
     local colH = 8 * size + 7 * gap;
-    local gx = x + sw + 16 * s;
-    local gw = x + win.w - gx;
+    local top = y + bh + 12 * s;
     local gy = top + math.max(0, (bottom - top - colH) / 2);
     centrepiece(dl, me, gx + size + 10 * s, gy, gx + gw - size - 10 * s, gy + colH);
     gearColumn(M.LEFT, gx, gy, size, gap);
@@ -259,6 +287,7 @@ local function draw(win)
     imgui.Dummy({ 1, 1 });
 end
 
-M.def = { id = 'character', title = 'Character', w = 820, h = 640, x = 0.06, y = 0.10, draw = draw };
+M.def = { id = 'character', title = 'Character', w = 840, h = 620, x = 0.06, y = 0.10, draw = draw,
+    subtitle = function () local me = game.me(); return me and me.name or nil; end };
 
 return M;

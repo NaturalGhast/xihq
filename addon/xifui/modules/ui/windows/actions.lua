@@ -12,7 +12,7 @@ local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 
-local V = { cat = 'ja', jobFilter = 0, search = { '' }, cache = nil, at = 0, key = '',
+local V = { cat = 'ja', jobFilter = 0, mode = 'grid', search = { '' }, cache = nil, at = 0, key = '',
     macro = nil, mName = { '' }, mText = { '' } };
 
 local fmtTime = W.fmtTime;
@@ -83,6 +83,7 @@ local function actionTip(a)
     W.tip(lines);
 end
 
+local facts;
 local function row(a, w, me, right)
     local s = theme.s;
     local h = 40 * s;
@@ -101,20 +102,85 @@ local function row(a, w, me, right)
         W.textCentre(dl, x + 3 * s + isz / 2, y + h / 2 - 8 * s, fmtTime(recast), theme.C.title, 13, true);
     end
     W.text(dl, x + isz + 14 * s, y + h / 2 - 9 * s, a.name, short and theme.C.dim or (hover and theme.C.title or theme.C.text), 15);
-    if not right then
-        right = '';
-        if a.kind == 'ma' then
-            right = (a.mp or 0) > 0 and (a.mp .. ' MP') or '';
-            if a.job then right = ('%s %d   %s'):format(game.job(a.job), a.level or 0, right); end
-        elseif a.tp and a.tp > 0 then right = a.tp .. ' TP'; end
-    end
-    W.textRight(dl, x + w - 10 * s, y + h / 2 - 8 * s, right, theme.C.dim, 13);
+    if not right then right = facts(a, me); end
+    W.textRight(dl, x + w - 10 * s, y + h / 2 - 8 * s, right or '', theme.C.dim, 13);
     W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, text = a.kind == 'cmd' and a.text or nil });
     if hover and not W.drag then actionTip(a); end
     local used = imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped;
     if used then game.use(a); end
     return hover, used;
 end
+
+---What an action costs or needs, in a few words (the second line of a tile, the right of a row).
+function facts(a, me)
+    if a.kind == 'ma' then
+        local t = (a.level and a.level > 0) and ('Lv. %d'):format(a.level) or '';
+        if a.job and me and a.job ~= me.job then t = game.job(a.job) .. ' ' .. t; end
+        if a.mp and a.mp > 0 then t = t .. '   ' .. a.mp .. ' MP'; end
+        return t;
+    elseif a.kind == 'ws' then
+        return '1000 TP';
+    elseif a.kind == 'cmd' then
+        return a.text or '';
+    end
+    if a.tp and a.tp > 0 then return a.tp .. ' TP'; end
+    if a.mp and a.mp > 0 then return a.mp .. ' MP'; end
+    return a.kind == 'pet' and 'Pet command' or 'Job ability';
+end
+
+---An action as a tile (FFXIV's grid): its picture, its name, and what it needs under the name.
+local function tile(a, w, me)
+    local s = theme.s;
+    local h = 52 * s;
+    local x, y, hover = W.hit('##a' .. a.kind .. tostring(a.id), w, h);
+    local dl = imgui.GetWindowDrawList();
+    dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(hover and { 0.42, 0.41, 0.39 } or { 0.30, 0.30, 0.29 }, 0.72), 3 * s);
+    dl:AddRect({ x, y }, { x + w, y + h }, theme.u32({ 1, 1, 1 }, hover and 0.20 or 0.07), 3 * s, 0, 1 * s);
+    local isz = h - 10 * s;
+    local ix, iy = x + 5 * s, y + 5 * s;
+    theme.slot(dl, ix, iy, ix + isz, iy + isz, nil, false);
+    W.actionGlyph(dl, ix, iy, ix + isz, iy + isz, a);
+    local recast = game.recast(a);
+    local short = (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
+    if recast > 0 then
+        dl:AddRectFilled({ ix, iy }, { ix + isz, iy + isz }, theme.u32({ 0, 0, 0 }, 0.6), 5 * s);
+        W.textCentre(dl, ix + isz / 2, iy + isz / 2 - 8 * s, fmtTime(recast), theme.C.title, 13, 'number');
+    end
+    local tx = ix + isz + 10 * s;
+    W.text(dl, tx, y + 7 * s, a.name, short and theme.C.dim or (hover and theme.C.title or theme.C.text), 15);
+    W.text(dl, tx, y + 27 * s, facts(a, me), theme.C.dim, 13);
+    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, text = a.kind == 'cmd' and a.text or nil });
+    if hover and not W.drag then actionTip(a); end
+    local used = imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped;
+    if used then game.use(a); end
+    return hover, used;
+end
+
+---Lays out actions as tiles, three to a row, or as rows (V.mode).
+local function lay(list, w, me, rightOf)
+    local s = theme.s;
+    if V.mode == 'list' then
+        for _, a in ipairs(list) do row(a, w, me, rightOf and rightOf(a) or nil); end
+        return;
+    end
+    local gap = 8 * s;
+    local per = w >= 520 * s and 3 or 2;
+    local tw = (w - gap * (per - 1)) / per;
+    for i, a in ipairs(list) do
+        if (i - 1) % per ~= 0 then imgui.SameLine(0, gap); end
+        tile(a, tw, me);
+        if i % per == 0 or i == #list then imgui.Dummy({ 1, 2 * s }); end
+    end
+end
+
+-- One line about each category, under its header (as FFXIV's).
+local ABOUT = {
+    ja = 'Your jobs\' abilities. Click one to use it, or drag it onto a hotbar.',
+    pet = 'Commands for your pet.',
+    ws = 'Weapon skills for the weapon in your hand. Each needs 1000 TP.',
+    general = 'Things anyone can do: rest, check, assist, follow and more.',
+    macros = 'Your own lists of commands, sent in turn.',
+};
 
 -- ---------------------------------------------------------------- macros
 
@@ -195,76 +261,88 @@ local function draw(win)
     local cats = categories(K);
     local dl = imgui.GetWindowDrawList();
     local x0, y0 = imgui.GetCursorScreenPos();
-
-    -- your jobs, and the search box
-    if me then
-        local jobs = ('%s Lv.%d'):format(game.JOB_NAMES[me.job] or game.job(me.job), me.level);
-        if me.sub > 0 then jobs = jobs .. ('  /  %s Lv.%d'):format(game.job(me.sub), me.subLevel); end
-        W.text(dl, x0, y0 + 4 * s, jobs, theme.C.gold, 15, true);
-    end
-    imgui.SetCursorScreenPos({ x0 + win.w - 230 * s, y0 });
-    imgui.PushItemWidth(224 * s);
-    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
-    imgui.InputTextWithHint('##asearch', 'Search all actions', V.search, 48);
-    imgui.PopStyleColor(1);
-    imgui.PopItemWidth();
     local query = (V.search[1] or ''):lower();
-    local top = y0 + 36 * s;
-    theme.rule(dl, x0, x0 + win.w - 4 * s, top - 6 * s);
-    local bodyH = win.h - (top - win.y);
+    local footH = 40 * s;
+    local bodyH = win.h - footH;
 
-    -- the categories
-    local sideW = 170 * s;
-    imgui.SetCursorScreenPos({ x0, top });
+    -- the categories, in gold small capitals
+    local sideW = 190 * s;
+    imgui.SetCursorScreenPos({ x0, y0 });
     imgui.BeginChild('##cats', { sideW, bodyH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         for _, c in ipairs(cats) do
-            local x, y, hover = W.hit('##cat' .. c.id, sideW - 8 * s, 32 * s);
+            local rw, rh = sideW - 12 * s, 30 * s;
+            local x, y, hover = W.hit('##cat' .. c.id, rw, rh);
             local d = imgui.GetWindowDrawList();
             local on = c.id == V.cat and query == '';
+            local empty = c.list and #c.list == 0;
             if on then
-                if not theme.piece(d, theme.P.rowSelect, x, y, x + sideW - 8 * s, y + 32 * s) then
-                    d:AddRectFilled({ x, y }, { x + sideW - 8 * s, y + 32 * s }, theme.u32(theme.C.select), 4 * s);
-                end
-                d:AddRectFilled({ x, y + 4 * s }, { x + 3 * s, y + 28 * s }, theme.u32(theme.C.accent), 1);
+                d:AddRectFilledMultiColor({ x, y }, { x + rw, y + rh }, theme.u32({ 0.62, 0.45, 0.22 }, 0.75),
+                    theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0.75));
             elseif hover then
-                d:AddRectFilled({ x, y }, { x + sideW - 8 * s, y + 32 * s }, theme.u32(theme.C.hover), 4 * s);
+                d:AddRectFilledMultiColor({ x, y }, { x + rw, y + rh }, theme.u32({ 1, 1, 1 }, 0.10),
+                    theme.u32({ 1, 1, 1 }, 0), theme.u32({ 1, 1, 1 }, 0), theme.u32({ 1, 1, 1 }, 0.10));
             end
-            W.text(d, x + 12 * s, y + 7 * s, c.label, on and theme.C.title or (hover and theme.C.text or theme.C.dim), 14, on);
-            if c.list then W.textRight(d, x + sideW - 16 * s, y + 8 * s, tostring(#c.list), theme.C.dim, 12); end
+            local col = empty and { 0.55, 0.50, 0.42, 0.8 } or (on and { 1.00, 0.93, 0.78, 1 } or theme.C.gold);
+            W.label(d, x + 8 * s, y + 4 * s, c.label, 18, col);
             if imgui.IsItemClicked(0) then V.cat = c.id; V.search[1] = ''; V.jobFilter = 0; end
         end
     end);
     imgui.EndChild();
     if not ok then error(err, 0); end
+    dl:AddLine({ x0 + sideW, y0 }, { x0 + sideW, y0 + bodyH }, theme.u32(theme.C.rule, 0.8), 1 * s);
+
+    -- the header bar: the category's name, and the search box
+    local cx = x0 + sideW + 10 * s;
+    local cw = win.w - sideW - 14 * s;
+    local cat;
+    for _, c in ipairs(cats) do if c.id == V.cat then cat = c; end end
+    cat = cat or cats[1];
+    local hh = 38 * s;
+    dl:AddRectFilledMultiColor({ cx, y0 }, { cx + cw, y0 + hh }, theme.u32({ 0.20, 0.20, 0.20 }, 0.95),
+        theme.u32({ 0.20, 0.20, 0.20 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95));
+    dl:AddLine({ cx, y0 + hh }, { cx + cw, y0 + hh }, theme.u32({ 0, 0, 0 }, 0.6), 1 * s);
+    W.label(dl, cx + 12 * s, y0 + 8 * s, query ~= '' and 'Search' or cat.label, 20, theme.C.title);
+    local sw = math.min(220 * s, cw * 0.4);
+    imgui.SetCursorScreenPos({ cx + cw - sw - 8 * s, y0 + (hh - 24 * s) / 2 });
+    imgui.PushItemWidth(sw);
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
+    imgui.InputTextWithHint('##asearch', 'Search all actions', V.search, 48);
+    imgui.PopStyleColor(1);
+    imgui.PopItemWidth();
+    query = (V.search[1] or ''):lower();
 
     -- the actions
-    imgui.SetCursorScreenPos({ x0 + sideW + 8 * s, top });
-    local listW = win.w - sideW - 12 * s;
-    imgui.BeginChild('##acts', { listW, bodyH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    local about = query ~= '' and 'Everything you know by that name.' or (ABOUT[cat.id] or (cat.magic and 'Spells you know for your jobs.' or ''));
+    W.text(dl, cx + 12 * s, y0 + hh + 8 * s, about, theme.C.text, 14);
+    local top = y0 + hh + 36 * s;
+    imgui.SetCursorScreenPos({ cx, top });
+    local listH = bodyH - (top - y0);
+    imgui.BeginChild('##acts', { cw, listH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     ok, err = pcall(function ()
-        local w = listW - 14 * s;
+        local w = cw - 14 * s;
         if query ~= '' then
             local found = 0;
             for _, c in ipairs(cats) do
                 if c.list then
-                    local shown = false;
+                    local hits = {};
                     for _, a in ipairs(c.list) do
-                        if a.name:lower():find(query, 1, true) then
-                            if not shown then W.heading(c.label, w); shown = true; end
-                            row(a, w, me);
-                            found = found + 1;
-                        end
+                        if a.name:lower():find(query, 1, true) then hits[#hits + 1] = a; end
+                    end
+                    if #hits > 0 then
+                        W.heading(c.label, w);
+                        lay(hits, w, me);
+                        found = found + #hits;
                     end
                 end
             end
-            if found == 0 then imgui.TextColored(theme.C.dim, 'Nothing by that name.'); end
+            if found == 0 then
+                local bx, by = imgui.GetCursorScreenPos();
+                W.empty(imgui.GetWindowDrawList(), bx + w / 2, by + 60 * s, 'Nothing by that name.');
+            end
             return;
         end
-        local cat;
-        for _, c in ipairs(cats) do if c.id == V.cat then cat = c; end end
-        cat = cat or cats[1];
-        if cat.id == 'macros' then macros(w, bodyH - 8 * s); return; end
+        if cat.id == 'macros' then macros(w, listH - 8 * s); return; end
         local list = cat.list or {};
         -- magic: whose spells (main job, support job, both)
         if cat.magic and me and me.sub > 0 then
@@ -273,23 +351,52 @@ local function draw(win)
             if jobsHere[me.job] and jobsHere[me.sub] then
                 local labels = { 'Both', game.job(me.job), game.job(me.sub) };
                 local pick = V.jobFilter == me.job and 2 or (V.jobFilter == me.sub and 3 or 1);
-                pick = W.tabs('##jf', labels, pick, w);
+                pick = W.segmented('##jf', labels, pick, math.min(w, 300 * s));
                 V.jobFilter = (pick == 2 and me.job) or (pick == 3 and me.sub) or 0;
-                imgui.Dummy({ 1, 4 * s });
             end
         end
-        local n = 0;
+        local shown = {};
         for _, a in ipairs(list) do
-            if V.jobFilter == 0 or not cat.magic or a.job == V.jobFilter then
-                row(a, w, me, cat.id == 'general' and a.text or nil);
-                n = n + 1;
-            end
+            if V.jobFilter == 0 or not cat.magic or a.job == V.jobFilter then shown[#shown + 1] = a; end
         end
-        if n == 0 then imgui.TextColored(theme.C.dim, 'Nothing here for your jobs.'); end
+        lay(shown, w, me, cat.id == 'general' and function (a) return a.text; end or nil);
+        if #shown == 0 then
+            local bx, by = imgui.GetCursorScreenPos();
+            W.empty(imgui.GetWindowDrawList(), bx + w / 2, by + 60 * s, 'Nothing here for your jobs.');
+        end
     end);
     imgui.EndChild();
     if not ok then error(err, 0); end
+
+    -- the footer: a hint, and the display mode (tiles or rows)
+    local fy = y0 + bodyH;
+    theme.rule(dl, x0, x0 + win.w - 4 * s, fy + 2 * s);
+    local r = 9 * s;
+    dl:AddCircleFilled({ x0 + 8 * s + r, fy + 20 * s }, r, theme.u32({ 0.25, 0.25, 0.25 }, 0.95), 16);
+    W.textCentre(dl, x0 + 8 * s + r, fy + 12 * s, '?', theme.C.dim, 14);
+    W.text(dl, x0 + 16 * s + r * 2, fy + 11 * s, 'Click: use   ·   Drag: onto a hotbar   ·   Hover: what it does', theme.C.dim, 14);
+    local bw = 120 * s;
+    imgui.SetCursorScreenPos({ x0 + win.w - bw - 8 * s, fy + 8 * s });
+    local pick = W.segmented('##mode', { 'Tiles', 'List' }, V.mode == 'list' and 2 or 1, bw);
+    V.mode = pick == 2 and 'list' or 'grid';
+    W.textRight(dl, x0 + win.w - bw - 18 * s, fy + 11 * s, 'DISPLAY MODE', theme.C.orange, 15, 'number');
 end
 
-return { id = 'actions', title = 'Actions & Traits', w = 720, h = 640, x = 0.30, y = 0.12, resizable = true,
-    minW = 560, minH = 380, draw = draw };
+local function levelRight(dl, xr, y)
+    local me = game.me();
+    if not me then return; end
+    local s = theme.s;
+    local job = (game.JOB_NAMES[me.job] or game.job(me.job));
+    local x = xr;
+    if me.sub > 0 then
+        local sub = ('/ %s %d'):format(game.job(me.sub), me.subLevel);
+        W.textRight(dl, x, y + 6 * s, sub, theme.C.dim, 14, 'number');
+        x = x - W.measure(sub, 14, 'number') - 12 * s;
+    end
+    W.textRight(dl, x, y, job, theme.C.gold, 20, 'label');
+    x = x - W.measure(job, 20, 'label') - 10 * s;
+    W.textRight(dl, x, y + 6 * s, 'LEVEL ' .. me.level, theme.C.title, 14, 'number');
+end
+
+return { id = 'actions', title = 'Actions & Traits', w = 860, h = 640, x = 0.30, y = 0.12, resizable = true,
+    minW = 620, minH = 400, draw = draw, titleRight = levelRight };
