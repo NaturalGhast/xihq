@@ -480,13 +480,14 @@ local function peekU32(a) return tonumber(ffi.cast('const uint32_t*', a)[0]) % 0
 
 local mbiBuf;
 ---Whether [a, a + n) is committed, readable memory (one region).
+M.ADDR_MAX = 0x7FFF0000   -- the top of the game's (32-bit) address space
 function M.readable(a, n)
-    if a < 0x10000 or a >= 0x7FFF0000 then return false; end
+    if a < 0x10000 or a >= M.ADDR_MAX then return false; end
     mbiBuf = mbiBuf or ffi.new('xifui_probe_MBI');
     if ffi.C.VirtualQuery(ffi.cast('const void*', a), mbiBuf, ffi.sizeof(mbiBuf)) == 0 then return false; end
     local pr = mbiBuf.Protect;
     if mbiBuf.State ~= 0x1000 or bit.band(pr, 0x101) ~= 0 or bit.band(pr, 0xEE) == 0 then return false; end
-    local rbase = tonumber(ffi.cast('uint32_t', mbiBuf.BaseAddress));
+    local rbase = tonumber(ffi.cast('uintptr_t', mbiBuf.BaseAddress));
     return a + n <= rbase + tonumber(mbiBuf.RegionSize);
 end
 
@@ -793,6 +794,97 @@ local function plStart()
     plWalk(r.actor, 'standing');
     PL = { actor = r.actor, t0 = M.now() };
     M.gameCommand('/jump motion');
+end
+
+-- jumptest motionfind: the motions are found by name ('jmp0', 'jmp1', 'jmp2': the players at +0x30 name
+-- them, and hold no pointer to them), so the data must sit under a game data chunk header of that name:
+-- name, then a word with the type in its low 7 bits and the size in 16-byte units above. This looks through
+-- the game's memory for those names (MF_STEP bytes a frame, reading in place, no copies), logs each with a
+-- header that makes sense, and saves the chunk to Ashita\logs\xifui-motion-<name>-<address>.bin.
+M.MF_STEP, M.MF_MAXSIZE, M.MF_MAXFOUND = 0x1000000, 0x40000, 24;
+M.MF_NAMES = { 'jmp0', 'jmp1', 'jmp2', 'idl0' };
+local MF, mfAsk;
+
+local function le4(str)
+    local b1, b2, b3, b4 = str:byte(1, 4);
+    return b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
+end
+
+local function mfSave(a, name, bytes)
+    local path = AshitaCore:GetInstallPath() .. ('logs\\xifui-motion-%s-%08X.bin'):format(name, a);
+    local f = io.open(path, 'wb');
+    if not f then return nil; end
+    f:write(ffi.string(ffi.cast('const void*', a), bytes));
+    f:close();
+    return path;
+end
+
+local function mfHit(a, name)
+    if #MF.found >= M.MF_MAXFOUND then return; end
+    local w = peekU32(a + 4);
+    local typ, size = w % 0x80, math.floor(w / 0x80) % 0x80000 * 16;
+    if size < 0x20 or size > M.MF_MAXSIZE then return; end
+    if not M.readable(a, size) then return; end
+    MF.found[#MF.found + 1] = a;
+    local d = {};
+    for k = 0, 0x3C, 4 do d[#d + 1] = ('%08X'):format(peekU32(a + k)); end
+    local path = mfSave(a, name, size);
+    debug.log("jumptest motionfind: '%s' at 0x%08X type 0x%02X size 0x%X%s: %s", name, a, typ, size,
+        path and ' (saved)' or ' (not saved)', table.concat(d, ' '));
+end
+
+local function mfFrame()
+    local mbi = ffi.new('xifui_probe_MBI');
+    local budget = M.MF_STEP;
+    while budget > 0 do
+        local a = MF.addr;
+        if a >= MF.stop then
+            M.say(('motionfind: done, %d found (see the log)'):format(#MF.found));
+            debug.log('jumptest motionfind: done, %d found, %.1f MB looked through', #MF.found, MF.seen / 0x100000);
+            MF = nil; return;
+        end
+        if ffi.C.VirtualQuery(ffi.cast('const void*', a), mbi, ffi.sizeof(mbi)) == 0 then MF.addr = MF.stop; return; end
+        local rbase = tonumber(ffi.cast('uintptr_t', mbi.BaseAddress));
+        local rend = rbase + tonumber(mbi.RegionSize);
+        local pr = mbi.Protect;
+        local ok = mbi.State == 0x1000 and bit.band(pr, 0x101) == 0 and bit.band(pr, 0x66) ~= 0
+            and bit.band(pr, 0x600) == 0 and mbi.Type ~= 0x1000000;   -- not uncached or write-combined, not a module
+        if not ok then
+            MF.addr = rend;
+        else
+            local stop = math.min(rend, a + budget, MF.stop);
+            local from = a - a % 4;
+            local n = math.floor((stop - from) / 4);
+            local q = ffi.cast('const uint32_t*', from);
+            local t = MF.targets;
+            for i = 0, n - 2 do
+                local v = q[i];
+                if v == t[1] or v == t[2] or v == t[3] or v == t[4] then
+                    local at = from + i * 4;
+                    mfHit(at, MF.byWord[tonumber(v)]);
+                end
+            end
+            MF.seen = MF.seen + (stop - from);
+            budget = budget - (stop - from);
+            MF.addr = stop;
+        end
+    end
+end
+
+---jumptest motionfind: finds the motion chunks by name in memory and saves them (from, to: the range
+---looked through; all of the game's by default).
+function M.motionFind(from, to)
+    if MF or mfAsk then return 'already running'; end
+    if not okFfi then return 'no ffi'; end
+    local targets, byWord = {}, {};
+    for i, n in ipairs(M.MF_NAMES) do
+        local w = le4(n);
+        targets[i] = bit.tobit(w);   -- as the uint32_t reads compare (LuaJIT: numbers)
+        byWord[w] = n;
+    end
+    for i, w in ipairs(targets) do targets[i] = w % 0x100000000; end
+    MF = { addr = from or 0x10000, stop = to or M.ADDR_MAX, found = {}, seen = 0, targets = targets, byWord = byWord };
+    return "looking through the game's memory for the jump motion (a few seconds); the log says when done";
 end
 
 ---jumptest players: the skeleton's motion players, standing and during /jump motion.
@@ -1256,6 +1348,10 @@ function M.event(phase)
         local ok, err = pcall(moFrame);
         if not ok then M.say('motion: ' .. tostring(err)); MO = nil; end
     end
+    if phase == 'begin' and MF then
+        local ok, err = pcall(mfFrame);
+        if not ok then M.say('motionfind: ' .. tostring(err)); MF = nil; end
+    end
     if phase == 'begin' and plAsk then
         plAsk = nil;
         local ok, err = pcall(plStart);
@@ -1298,6 +1394,7 @@ function M.command(args)
     if sub == 'liftwatch' then return M.liftWatch(n1 or 3); end
     if sub == 'motion' then return M.motion(); end
     if sub == 'players' then return M.players(); end
+    if sub == 'motionfind' then return M.motionFind(); end
     if sub == 'ground' then return M.ground(); end
     if sub == 'bones' then return M.bones(); end
     if sub == 'hop' then
@@ -1305,7 +1402,7 @@ function M.command(args)
         return M.hop(a ~= '' and a or nil, b ~= '' and b or nil);
     end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|stop]';
 end
 
 return M;
