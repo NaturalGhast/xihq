@@ -320,7 +320,7 @@ local function help()
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
-    say('/xifui jumptest [find|lift y|hold y s|drop|watch s|stop] - research for a jump (logs to the debug log).');
+    say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|stop] - research for a jump (logs to the debug log).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)

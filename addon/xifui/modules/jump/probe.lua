@@ -121,6 +121,35 @@ function M.setHeight(r, h)
     for _, o in ipairs(r.actorOffs) do M.writeFloat(r.actor + o, h); end
 end
 
+---Moves the character to x, h, y in the same zone: every copy found as x, height, y gets all three.
+---The game then sends the new place to the server as if walked there.
+function M.setPosition(r, x, h, y)
+    local ent = M.entity();
+    ent:SetLocalPositionX(r.idx, x); ent:SetLocalPositionY(r.idx, y); ent:SetLocalPositionZ(r.idx, h);
+    local function put(base, off)
+        M.writeFloat(base + off - 4, x); M.writeFloat(base + off, h); M.writeFloat(base + off + 4, y);
+    end
+    if r.entity then put(r.entity, r.entityOff); end
+    for _, o in ipairs(r.actorOffs) do put(r.actor, o); end
+end
+
+M.zone = function ()
+    local ok, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+    return ok and z or 0;
+end
+
+---/xifui jumptest goto x y h: puts the character there (h a little above the floor; a step lands it).
+function M.moveTo(x, y, h)
+    if not (x and y and h) then return 'Usage: /xifui jumptest goto x y height (as /xifui jumptest shows them)'; end
+    test = nil;
+    local r, why = M.locate();
+    if not r then return why; end
+    debug.log('jumptest goto: zone %d from x %.3f h %.3f y %.3f to x %.3f h %.3f y %.3f', M.zone(), r.x, r.h, r.y, x, h, y);
+    M.setPosition(r, x, h, y);
+    debug.log('jumptest goto: now %s', M.heights(r));
+    return ('moved to %.1f, %.1f (height %.1f) - take a step to land'):format(x, y, h);
+end
+
 -- ---------------------------------------------------------------- lift / hold
 local test;   -- { kind = 'lift'|'hold', r, base, target, untilT, frames, lastLog }
 
@@ -130,8 +159,9 @@ function M.find()
     debug.log('jumptest: player %d at x %.3f height %.3f y %.3f', r.idx, r.x, r.h, r.y);
     debug.log('jumptest: entity 0x%X height at %s; model 0x%X heights at %s', r.entity or 0,
         r.entityOff and ('+0x%02X'):format(r.entityOff) or 'none', r.actor or 0, fmtOffs(r.actorOffs));
-    return ('height %.2f; entity copy %s, model copies %s'):format(-r.h,
-        r.entityOff and ('+0x%02X'):format(r.entityOff) or 'none', fmtOffs(r.actorOffs));
+    debug.log('jumptest: zone %d', M.zone());
+    return ('zone %d at x %.2f y %.2f height %.2f; entity copy %s, %d model copies'):format(M.zone(), r.x, r.y, r.h,
+        r.entityOff and ('+0x%02X'):format(r.entityOff) or 'none', #r.actorOffs);
 end
 
 local saved;   -- the height before lift/hold, for drop
@@ -381,9 +411,10 @@ function M.command(args)
     if sub == '' or sub == 'find' then return M.find(); end
     if sub == 'lift' or sub == 'hold' then return M.start(sub, n1, n2); end
     if sub == 'drop' then return M.drop(); end
+    if sub == 'goto' then return M.moveTo(n1, n2, tonumber(args[6] or '')); end
     if sub == 'watch' then return M.watch(n1 or 5); end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|watch s|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|stop]';
 end
 
 return M;

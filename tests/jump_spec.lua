@@ -105,6 +105,28 @@ test('watch handler jumps resolve inside the code', function ()
     local d = code:byte(0x11 + 1); eq(0x12 + d, labels.ill, 'je ill');
 end);
 
+test('goto moves every x, height, y copy and nothing else', function ()
+    reset();
+    entPos.setX = nil;
+    local e = P.entity;
+    P.entity = function ()
+        local t = e();
+        t.SetLocalPositionX = function (_, _, v) entPos.x = v; end;
+        t.SetLocalPositionY = function (_, _, v) entPos.y = v; end;
+        return t;
+    end;
+    P.zone = function () return 234; end;
+    local msg = P.command({ '/xifui', 'jumptest', 'goto', '14.5', '-65.9', '-2.6' });
+    eq(msg:find('moved') ~= nil, true, 'answer');
+    near(entPos.x, 14.5, 'x'); near(entPos.y, -65.9, 'y'); near(entPos.h, -2.6, 'h');
+    for _, base in ipairs({ 0x1004, actor + 0x34, actor + 0xA74 }) do
+        near(mem[base], 14.5, 'copy x'); near(mem[base + 4], -2.6, 'copy h'); near(mem[base + 8], -65.9, 'copy y');
+    end
+    eq(mem[actor + 0x200], H, 'lone value left alone'); eq(mem[actor + 0x48], H, 'yaw left alone');
+    eq(P.command({ '/xifui', 'jumptest', 'goto', '1' }):find('Usage') ~= nil, true, 'needs all three');
+    P.entity = e;
+end);
+
 test('commands answer', function ()
     reset();
     eq(type(P.command({ '/xifui', 'jumptest' })), 'string', 'find');
