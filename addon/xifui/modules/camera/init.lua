@@ -449,7 +449,7 @@ function M.headingFor(yaw) return wrapAngle(-(yaw + math.pi)); end
 function M.yawBehind(heading) return wrapAngle(-heading - math.pi); end
 
 ---The way the game really runs the character forward from a camera at this yaw and pitch. The game bends it:
----across the X axis it runs only cos(pitch) as far as it should (measured with /xifui camtrace: at pitch 0.43
+---along the Y axis it runs only cos(pitch) as far as it should (measured with /xifui camtrace: at pitch 0.43
 ---a run 45 degrees off an axis went 2.6 degrees off the camera's way, at 0.78 ten). Its own turning faces the
 ---model this way; facing it straight where the camera looks made the character crab along, sliding sideways.
 function M.runHeading(yaw, pitch)
@@ -811,6 +811,16 @@ local function traceSteer(phase, dt)
         end
     end);
     if not okX then debug.log('steer extras: %s', tostring(errX)); end
+    -- Where the game's camera looks (its look-at point) against where the character stands, along the way it
+    -- faces (+ ahead) and across it (+ left): a look-at that trails the character would stall the view after a turn.
+    local addr = cameraAddr();
+    if addr then
+        local _, focal = readCamera(addr);
+        local fx, fy = focal.x - x, focal.y - y;
+        local c, sn = math.cos(game), -math.sin(game);
+        debug.log('steer focus: ahead %+.3f left %+.3f height %.3f', fx * c + fy * sn, -fx * sn + fy * c,
+            focal.z - (ent.GetLocalPositionZ and ent:GetLocalPositionZ(idx) or 0));
+    end
     debug.log('steer %s: dt %.3f moved %.3f speed %.2f dir %s game facing %.3f wrote %s yaw %.3f off %s',
         phase, dt or 0, moved, speed, dir and ('%.3f'):format(dir) or '-', game,
         L.lastHeading and ('%.3f'):format(L.lastHeading) or '-', O.yaw,
