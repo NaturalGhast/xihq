@@ -29,9 +29,13 @@
 *     it, up to RIDE in all. On the way down it means a floor above the arc (a box top): it lands there.
 *
 *   - Optionally (EMOTE, off by default) a jump also has the game play its own /jump emote (motion
-*     only). Its hop lifts the body on top of the arc, so jumps look higher; the arc stays the same
-*     (a lower arc with it lost the jump's feel, in game 2026-12-06). Holding the hop in place would
-*     need the model's root bone countered: not done. LEAD seconds hold the arc back for its wind-up.
+*     only; the game plays it only standing). The arc stays the same (a lower arc with it lost the
+*     jump's feel, in game 2026-12-06), and the emote's own hop is held in place (HOLD): its lift
+*     (modules/jump/hop, recorded) is written as a sink below the arc, so the body draws along the arc
+*     and the animation only bends it. Everything the jump decides goes by the arc's height (the game's
+*     height less the sink). Landing before the hop is over, the sink goes on to its end on the floor
+*     landed on. Moving, or the animation stopping, ends the sink at once. M.sink() tells the camera,
+*     so it follows the body, not the sunk position. LEAD seconds hold the arc back for its wind-up.
 *   - A jump that ends anywhere but on a floor it found (the game pushing it, nothing below within
 *     FALL_MAX) is settled onto the floor the game's fall test finds below: idle, the game leaves a
 *     character in the air where it is.
@@ -40,6 +44,7 @@
 --]]
 
 local probe = require('modules.jump.probe');
+local hop = require('modules.jump.hop');
 local navfloor = require('lib.navfloor');
 local debug = require('lib.debug');
 
@@ -50,6 +55,7 @@ local M = {
                     -- let go there so the game's own fall finds the floor below (a box top, a ledge)
     EMOTE  = false, -- jumps play the game's /jump emote too (its hop adds to the height seen)
     LEAD   = 0,     -- seconds the arc waits after the emote is asked for (its wind-up)
+    HOLD   = true,  -- the emote's hop held in place (its lift written as a sink below the arc)
 };
 
 M.EMOTE_CMD = '/jump motion'
@@ -76,6 +82,7 @@ end
 local CAN_JUMP = { [0] = true, [1] = true, [5] = true };
 
 local J;   -- { r, base, t0, last }
+local E;   -- the emote's hop held in place: { r, v0, asked, on, x, y, sink, applied, base, done }
 
 M.now = function () return os.clock(); end
 M.busy = function () return false; end   -- set by xifui: true in an event or a menu
@@ -116,10 +123,76 @@ end
 
 function M.jumping() return J ~= nil; end
 
+M.HOLD_WAIT = 0.5   -- seconds after asking for the emote its hop may still start
+M.HOLD_GONE = -0.3  -- the hop expected 0.8 up or more but the model this little up: the animation stopped
+
+---Yalms the character's position is written below the arc this frame to hold the emote's hop in place
+---(0: none). The camera adds it back, so it follows the body.
+function M.sink() return E and E.applied or 0; end
+
+---This frame's sink for the emote's hop, from the recorded lift; ends the hold (0 from then on) when the
+---character moves, the hop never starts, it is over, or the animation stops.
+local function holdSink(x, y)
+    if not E or E.done then return 0; end
+    local why;
+    if math.abs(x - E.x) + math.abs(y - E.y) > 0.001 then
+        why = 'moving';
+    else
+        local raw = probe.readFloat(E.r.actor + hop.OFF) - E.v0;
+        local now = M.now();
+        if not E.on then
+            if raw < hop.ONSET then
+                E.on = now;
+                if debug.on then debug.log('jump: the emote moved %.3f s after it was asked for: holding it in place', now - E.asked); end
+            elseif now - E.asked > M.HOLD_WAIT then
+                why = 'the emote never started';
+            else
+                return 0;   -- not started yet
+            end
+        end
+        if E.on and not why then
+            local s = now - E.on + hop.LEAD;
+            if s >= hop.END then
+                why = 'over';
+            else
+                local sink = -hop.lift(s);
+                if sink > 0.8 and raw > M.HOLD_GONE then why = ('the emote stopped (%+.3f, %.3f expected)'):format(raw, -sink);
+                else return sink; end
+            end
+        end
+    end
+    E.done = true;
+    if debug.on then debug.log('jump: the emote hold ends (%s)', why); end
+    return 0;
+end
+
+---Writes the height: h along the arc, plus this frame's sink while the emote's hop is held.
+local function put(r, h)
+    local s = E and E.sink or 0;
+    probe.setHeight(r, h + s);
+    if E then
+        E.applied = s;
+        if E.done then E = nil; end
+    end
+end
+
+---After the jump has landed, the hop held on to its end on the floor landed on (E.base).
+local function holdTail()
+    local r = E.r;
+    local ent = probe.entity();
+    if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then E = nil; return; end
+    E.sink = holdSink(ent:GetLocalPositionX(r.idx), ent:GetLocalPositionY(r.idx));
+    put(r, E.base);
+end
+
 ---Space: jumps, if standing on something and free to.
 function M.press()
     if J then return false, 'already in the air'; end
     if M.busy() then return false, 'busy'; end
+    if E then   -- the last jump's hop still held on the floor: let it go
+        probe.setHeight(E.r, E.base);
+        E = nil;
+    end
     local idx = probe.playerIndex();
     if not idx then return false, 'no character'; end
     local ent = probe.entity();
@@ -134,7 +207,12 @@ function M.press()
         g0 and ('%.3f%s'):format(g0, onMap and '' or ' (not on it: not used)') or 'none',
         (M.EMOTE and status == 0) and ', with the emote' or '');
     local emote = M.EMOTE and status == 0;   -- not fighting, not on a chocobo
-    if emote then M.command(M.EMOTE_CMD); end
+    if emote then
+        if M.HOLD then
+            E = { r = r, v0 = probe.readFloat(r.actor + hop.OFF), asked = M.now(), x = r.x, y = r.y, sink = 0, applied = 0 };
+        end
+        M.command(M.EMOTE_CMD);
+    end
     J = { r = r, base = r.h, start = r.h, g0 = onMap and g0 or nil, t0 = M.now() + (emote and M.LEAD or 0),
         last = r.h, x = r.x, y = r.y, pulls = 0, ride = 0, pushes = 0, traced = -1, emote = emote };
     -- the game's fall test, if it answers here: from the feet to a little below, it finds the floor
@@ -148,30 +226,48 @@ M.SETTLE = 200      -- yalms below that a jump ending in the air looks for a flo
 local function stop(why, settle)
     if not J then return; end
     local ent = probe.entity();
-    local h = ent:GetLocalPositionZ(J.r.idx);
+    local h = ent:GetLocalPositionZ(J.r.idx) - (E and E.applied or 0);   -- along the arc
     if settle then
         -- not ended on a floor it found: idle, the game would leave it in the air; put it on the floor
         -- the game's fall test finds below, if any
         local x, y = ent:GetLocalPositionX(J.r.idx), ent:GetLocalPositionY(J.r.idx);
         local hit = M.landTest(x, h - 0.05, y, x, h + M.SETTLE, y);
         if hit and hit > h + 0.02 then
-            probe.setHeight(J.r, hit);
+            put(J.r, hit);
             why = ('%s; settled %.3f down onto the floor'):format(why, hit - h);
             h = hit;
         end
     end
     debug.log('jump: landed (%s) at height %.3f', why, h);
+    if E then
+        if E.done then   -- the hold is over: back to the arc's height
+            if E.applied ~= 0 then probe.setHeight(J.r, h); end
+            E = nil;
+        else
+            E.base = h;   -- the hop (started or still to start) is held to its end here
+        end
+    end
     J = nil;
 end
 
 ---Each scene: the height along the arc.
 function M.frame()
-    if not J then return; end
+    if not J then
+        if E then holdTail(); end
+        return;
+    end
     local r = J.r;
     local ent = probe.entity();
-    if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then return stop('character changed'); end
-    local now = ent:GetLocalPositionZ(r.idx);
+    if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then E = nil; return stop('character changed'); end
+    local now = ent:GetLocalPositionZ(r.idx) - (E and E.applied or 0);   -- along the arc: less the hop's sink
     local t = M.now() - J.t0;
+    local x, y = ent:GetLocalPositionX(r.idx), ent:GetLocalPositionY(r.idx);
+    local moving = math.abs(x - J.x) + math.abs(y - J.y) > 0.001;
+    if moving and E and E.applied ~= 0 then
+        -- set off while held below the arc: what the game did to the height came from there, not the
+        -- arc (a sunk character walking may be put back up onto the ground); the hold ends this frame
+        now = J.last;
+    end
     if now < J.last - 0.001 then   -- the game pushed it up
         local up = J.last - now;
         if t < M.RISE and J.ride + up <= M.RIDE then
@@ -184,11 +280,13 @@ function M.frame()
         end
     end
     if now > J.last + 0.001 then J.pulls = J.pulls + 1; end
-    local x, y = ent:GetLocalPositionX(r.idx), ent:GetLocalPositionY(r.idx);
     local px, py = J.x, J.y;
-    local moving = math.abs(x - J.x) + math.abs(y - J.y) > 0.001;
     J.x, J.y = x, y;
-    if t <= 0 then return; end   -- the emote's wind-up: still on the ground
+    if E then E.sink = holdSink(x, y); end
+    if t <= 0 then   -- the emote's wind-up: still on the ground
+        if E and (E.sink ~= 0 or E.applied ~= 0) then put(r, J.base); end
+        return;
+    end
     if M.LAND == 'game' and t >= M.RISE and moving then
         return stop("let go at the top, moving: the game's fall from here");
     end
@@ -211,15 +309,15 @@ function M.frame()
             g and ('%.3f'):format(g) or '-', x, y);
     end
     if h >= land then   -- down to the ground (up is smaller)
-        probe.setHeight(r, land);
+        put(r, land);
         return stop(('down at %.3f after %.2f s, %d pulls down written over, %d pushes ridden'):format(land, t,
             J.pulls, J.pushes));
     end
     if t >= 2 * M.RISE and land == J.base then
-        probe.setHeight(r, J.base);
+        put(r, J.base);
         return stop(('arc done, %d pulls down written over, %d pushes ridden'):format(J.pulls, J.pushes));
     end
-    probe.setHeight(r, h);
+    put(r, h);
     J.last = h;
 end
 
@@ -237,23 +335,25 @@ function M.gameFrame(r, t, now, px, py, x, y)
     end
     if debug.on and t - J.traced >= 0.03 then
         J.traced = t;
-        debug.log('jump: t %.3f game %.3f arc %.3f floor %s xy %.2f,%.2f', t, now, h, hit and ('%.3f'):format(hit) or '-', x, y);
+        debug.log('jump: t %.3f game %.3f arc %.3f floor %s xy %.2f,%.2f%s', t, now, h, hit and ('%.3f'):format(hit) or '-', x, y,
+            E and E.sink ~= 0 and (' sink %.3f'):format(E.sink) or '');
     end
     if hit then
-        probe.setHeight(r, hit);
+        put(r, hit);
         return stop(("on the game's floor at %.3f after %.2f s (%+.3f from the start), %d pulls down written over, %d pushes ridden"):format(
             hit, t, hit - J.start, J.pulls, J.pushes));
     end
     if h > J.start + M.FALL_MAX then
         return stop(("no floor within %d yalms below the start: the game's fall from here"):format(M.FALL_MAX), true);
     end
-    probe.setHeight(r, h);
+    put(r, h);
     J.last = h;
 end
 
 function M.unload()
-    if J then probe.setHeight(J.r, J.base); end
-    J = nil;
+    if J then probe.setHeight(J.r, J.base);
+    elseif E and E.base then probe.setHeight(E.r, E.base); end
+    J, E = nil, nil;
 end
 
 return M;

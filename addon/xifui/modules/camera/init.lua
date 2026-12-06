@@ -150,6 +150,52 @@ local PIVOT_WARP = 3;       -- yalms in a frame that is a warp (zoning, a telepo
 local F = { lag = 0 };
 M.follow = F;
 
+---Yalms the character's body is drawn above its position: a jump holding the /jump emote's hop in place
+---writes the position that much below the body (set by xifui to the jump's sink). The floor kept under
+---the camera goes up by it, and so does the point orbited, so the camera follows the body.
+M.bodyLift = function () return 0; end
+local function bodyLift()
+    local ok, v = pcall(M.bodyLift);
+    return (ok and type(v) == 'number') and v or 0;
+end
+
+-- The game's look-at height eases after the character's own (a spring, kept from frame to frame in the
+-- camera we write back), so a lift can't just be added to it: it would pile up, frame on frame. While there
+-- is one, the height of the point orbited is xifui's own: the body, plus how high the game's look-at sits
+-- over the feet standing still (REST_STILL seconds without the height changing), eased over LIFT_EASE. Once
+-- the lift is over the game's spring carries on from where that left it.
+local LIFT_EASE = 0.08;
+local REST_STILL = 0.3;
+
+local function feetZ()
+    local ok, z = pcall(function ()
+        local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
+        if not idx or idx == 0 then return nil; end
+        return -AshitaCore:GetMemoryManager():GetEntity():GetLocalPositionZ(idx);
+    end);
+    return ok and type(z) == 'number' and z or nil;
+end
+
+---The height of the point orbited, given the game's look-at height.
+local function liftedZ(gameZ)
+    local fz, t = feetZ(), M.sys.now();
+    if not fz then F.hz = nil; return gameZ; end
+    local lift = bodyLift();
+    if lift == 0 then
+        F.hz = nil;
+        if F.fz == nil or math.abs(fz - F.fz) > 1e-3 then F.fz, F.still = fz, t;
+        elseif t - F.still >= REST_STILL then F.rest = gameZ - fz; end
+        return gameZ;
+    end
+    F.fz = nil;
+    local target = fz + lift + (F.rest or (gameZ - fz));
+    if not F.hz then F.hz, F.ht = gameZ, t; end
+    local dt = math.max(0, math.min(t - F.ht, 0.25));
+    F.ht = t;
+    F.hz = F.hz + (target - F.hz) * (1 - math.exp(-dt / LIFT_EASE));
+    return F.hz;
+end
+
 local function playerXY()
     local ok, x, y = pcall(function ()
         local mm = AshitaCore:GetMemoryManager();
@@ -224,7 +270,7 @@ local function readView(addr)
     if x then
         local dx, dy = x - focal.x, y - focal.y;
         if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then
-            return cam, { x = F.px, y = F.py, z = focal.z }, true;
+            return cam, { x = F.px, y = F.py, z = liftedZ(focal.z) }, true;
         end
     end
     return cam, focal, false;
@@ -438,9 +484,8 @@ M.release = release;
 
 -- The ground the character stands on (Z up), so the camera can be kept above it.
 local function floorZ()
-    local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
-    if not idx or idx == 0 then return nil; end
-    return -AshitaCore:GetMemoryManager():GetEntity():GetLocalPositionZ(idx);
+    local z = feetZ();
+    return z and z + bodyLift();
 end
 
 local FLOOR_GAP = 0.3;   -- how far above the character's feet the camera stays

@@ -83,7 +83,7 @@ local defaults = T{
         height       = 1.5,     -- yalms at the top
         rise         = 0.35,    -- seconds up (as long again down)
         land         = 'arc',   -- 'arc' or 'game' (moving at the top, the game's own fall lands you)
-        emote_anim   = false,   -- jumps play the game's /jump emote too (its hop adds to the height seen)
+        emote_anim   = false,   -- jumps play the game's /jump emote too (standing only; its hop held in place)
         lead         = 0,       -- seconds the arc waits after the emote (its wind-up)
     },
     keys = T{
@@ -193,6 +193,7 @@ ashita.events.register('load', 'xifui_load', function ()
         ui.onAction(id, shift, targeting);
     end;
     jump.busy = keys.bypass;
+    camera.bodyLift = jump.sink;   -- the camera follows the body while a jump holds the emote's hop in place
     jumpprobe.say = function (m) say('Jump test: ' .. m); end
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
@@ -356,7 +357,7 @@ local function help()
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
     say('/xifui camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - how the camera follows and steers.');
     say('/xifui jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
-    say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|stop] - research for a jump (logs to the debug log).');
+    say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|stop] - research for a jump (logs to the debug log).');
 end
 
 ashita.events.register('command', 'xifui_command', function (e)

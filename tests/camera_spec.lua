@@ -243,6 +243,30 @@ test('the camera orbits the character, not the look-at the game trails behind it
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test("a jump holding the emote's hop below the body: the camera orbits the body, and the lift never piles up", function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    fresh(2, 0.3);
+    entity.GetLocalPositionX = function () return 0.6; end;
+    entity.GetLocalPositionY = function () return 0.2; end;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    for _ = 1, 5 do clock = clock + 0.1; camera.beginScene(true); camera.endScene(true); end   -- standing: the rest learnt
+    local _, f = getCam();
+    near(f.z, 0, 'no lift: the game look-at height');
+    camera.bodyLift = function () return 1.2; end;
+    for _ = 1, 12 do clock = clock + 0.1; camera.beginScene(true); camera.endScene(true); end
+    _, f = getCam();
+    near(f.z, 1.2, 'raised to the body, and only once, frame after frame');
+    camera.bodyLift = function () error('broken'); end;   -- a failing seam is no lift
+    clock = clock + 0.1; camera.beginScene(true);
+    _, f = getCam();
+    near(f.z, 1.2, "no lift: the game's spring goes on from where it was left");
+    camera.bodyLift = function () return 0; end;
+    buttons[2] = nil; mouse(0x205);
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 test('the camera gives a little with a run, in distance only, and turns right about the character', function ()
     local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
     local px, py = 0, 0;

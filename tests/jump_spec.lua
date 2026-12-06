@@ -181,9 +181,9 @@ test('jumptest hop: plays back the recorded lift from the frame the animation fi
     near(entPos.h, H, 'nothing written before the animation moves');
     mem[actor + 0x7F0] = -0.91 - 0.05;               -- the animation starts
     clock = 400.10; P.event('begin');
-    near(entPos.h, H - P.hopLift(0), 'onset frame: the curve from its start');
+    near(entPos.h, H - P.hopLift(P.HOP_LEAD), 'onset frame: the curve from its start, LEAD ahead');
     mem[actor + 0x7F0] = -0.91 + 5;                   -- whatever the live value does now, the curve rules
-    clock = 400.10 + 0.364; P.event('begin');
+    clock = 400.10 + 0.364 - P.HOP_LEAD; P.event('begin');
     near(entPos.h, H + 1.571, 'the top of the hop: 1.571 down');
     near(mem[actor + 0x38], H + 1.571, 'model copy too');
     clock = 400.10 + 1.0; P.event('begin');
@@ -402,6 +402,88 @@ test('the /jump emote, when on, plays with the same arc; lead holds it back; off
     eq(#sent, 3, 'no emote when off');
     clock = 137 + 2 * J.RISE + 0.01; J.frame();
     J.command = cmd;
+end);
+
+local hop = require('modules.jump.hop');
+
+test("the emote's hop is held in place: the arc less the recorded lift, on to its end after landing", function ()
+    local sent = {};
+    local cmd = J.command;
+    J.command = function (c) sent[#sent + 1] = c; end
+    J.configure({ emote_anim = true, lead = 0 });
+    reset(); clock = 150;
+    gameFloor(function () return H; end);
+    mem[actor + hop.OFF] = -0.91;
+    J.press();
+    eq(sent[1], '/jump motion', 'emote asked for');
+    clock = 150.03; J.frame();
+    near(entPos.h, H - J.arc(0.03), 'before the animation moves: the arc alone');
+    eq(J.sink(), 0, 'nothing for the camera');
+    mem[actor + hop.OFF] = -0.91 - 0.05;               -- the animation starts
+    clock = 150.06; J.frame();
+    local s = -hop.lift(hop.LEAD);
+    near(entPos.h, H - J.arc(0.06) + s, 'onset: the arc, sunk by the curve LEAD ahead');
+    near(J.sink(), s, 'the camera told');
+    mem[actor + hop.OFF] = -0.91 - 1.5;
+    clock = 150.06 + 0.364 - hop.LEAD; J.frame();
+    near(entPos.h, H - J.arc(clock - 150) + 1.571, 'the hop at its top: 1.571 below the arc');
+    eq(J.jumping(), true, 'the sink is no landing');
+    mem[actor + hop.OFF] = -0.91 - 0.1;
+    clock = 150 + 2 * J.RISE + 0.005; J.frame();
+    eq(J.jumping(), false, 'landed');
+    near(entPos.h, H - hop.lift(clock - 150.06 + hop.LEAD), 'on the floor, the rest of the hop still held');
+    mem[actor + hop.OFF] = -0.91;
+    clock = 150.06 + hop.END; J.frame();
+    near(entPos.h, H, 'the hop over: on the floor'); eq(J.sink(), 0, 'camera back');
+    J.configure({ emote_anim = false });
+    J.command = cmd;
+    noGameFloor();
+end);
+
+test("the emote's hold lets go when the animation stops or the character moves", function ()
+    local cmd = J.command;
+    J.command = function () end
+    J.configure({ emote_anim = true, lead = 0 });
+    -- the animation stops mid-hop
+    reset(); clock = 160;
+    gameFloor(function () return H; end);
+    mem[actor + hop.OFF] = -0.91;
+    J.press();
+    mem[actor + hop.OFF] = -0.91 - 0.05;
+    clock = 160.05; J.frame();
+    mem[actor + hop.OFF] = -0.91 - 1.5;
+    clock = 160.30; J.frame();
+    eq(J.sink() > 0.8, true, 'held');
+    mem[actor + hop.OFF] = -0.91;                       -- stopped: the body back down
+    clock = 160.32; J.frame();
+    near(entPos.h, H - J.arc(0.32), 'the arc alone'); eq(J.sink(), 0, 'let go');
+    clock = 160 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed as usual'); near(entPos.h, H, 'on the floor');
+    -- set off running mid-hop: the game's height that frame came from the sunk spot, not a landing
+    reset(); clock = 170;
+    mem[actor + hop.OFF] = -0.91;
+    J.press();
+    mem[actor + hop.OFF] = -0.91 - 0.05;
+    clock = 170.05; J.frame();
+    mem[actor + hop.OFF] = -0.91 - 1.5;
+    clock = 170.30; J.frame();
+    entPos.x = X + 0.2; entPos.h = H;                   -- moving, and the game put it back on the ground
+    clock = 170.32; J.frame();
+    eq(J.jumping(), true, 'the jump goes on');
+    near(entPos.h, H - J.arc(0.32), 'along the arc, no sink'); eq(J.sink(), 0, 'let go');
+    clock = 170 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed');
+    -- the emote never starts (as when running): nothing held
+    reset(); clock = 180;
+    mem[actor + hop.OFF] = -0.91;
+    J.press();
+    clock = 180 + J.HOLD_WAIT + 0.01; J.frame();
+    eq(J.sink(), 0, 'given up');
+    clock = 180 + 2 * J.RISE + 0.01; J.frame();
+    near(entPos.h, H, 'down as usual');
+    J.configure({ emote_anim = false });
+    J.command = cmd;
+    noGameFloor();
 end);
 
 test('a jump ended in the air by a push from the game is settled onto the floor below', function ()
