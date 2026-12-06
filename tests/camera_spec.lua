@@ -370,7 +370,8 @@ test('a 180 mid-run: the view goes on forward at the running speed, without carr
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
-test('steering: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()
+test('steer autorun: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()
+    S.steer = 'autorun';
     fresh(2, 1.1);
     af.running = 0;
     buttons[2] = true; mouse(0x204);
@@ -401,9 +402,11 @@ test('steering: the keys run with auto-run, exactly where the camera looks, and 
     eq(af.running, 1, 'their auto-run kept');
     buttons[2] = nil; mouse(0x205);
     af.running = 0;
+    S.steer = nil;
 end);
 
-test('steering through a quick turn: the model faces the way the game is running it this frame', function ()
+test('steer autorun through a quick turn: the model faces the way the game is running it this frame', function ()
+    S.steer = 'autorun';
     fresh(2, 0.9);
     af.running = 0;
     buttons[2] = true; mouse(0x204);
@@ -428,6 +431,7 @@ test('steering through a quick turn: the model faces the way the game is running
     near(player.yaw, camera.headingFor(after), 'keys let go: faces the camera');
     buttons[2] = nil; mouse(0x205);
     af.running = 0;
+    S.steer = nil;
 end);
 
 test('camfeel switches: the game look-at as pivot, no give, the keys left to the game', function ()
@@ -450,6 +454,46 @@ test('camfeel switches: the game look-at as pivot, no give, the keys left to the
     buttons[2] = nil; mouse(0x205);
     S.pivot, S.steer = nil, nil;
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
+test('steer autorun: a turn never slows the run animation the game plays for auto-run', function ()
+    local A = 0x60000;
+    local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
+    for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = 1.0; end
+    for _, p in ipairs(camera.ACTOR_POS) do mem.f[A + p[1]], mem.f[A + p[2]] = 12.5, -40.25; end
+    entity.GetActorPointer = function () return A; end;
+    entity.GetLocalPositionX = function () return 12.5; end;
+    entity.GetLocalPositionY = function () return -40.25; end;
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = 0x206E7572, 0.8;      -- 'run ' at its full playback
+    S.steer = 'autorun';
+    fresh(2, 0.6);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    camera.update();
+    keys({ 0x11 });
+    camera.update();
+    mem.f[A + 0x7DC] = 0.62;                                    -- the game slowing it in a turn
+    camera.update();
+    near(mem.f[A + 0x7DC], 0.8, 'held at the full run before the game updates it');
+    mem.f[A + 0x7DC] = 0.75;
+    camera.beginScene(true);
+    near(mem.f[A + 0x7DC], 0.8, 'and when the frame is drawn');
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = 0x206B6C77, 0.3;      -- 'wlk ': another motion
+    camera.update();
+    near(mem.f[A + 0x7DC], 0.3, 'another motion is left alone');
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = 0x206E7572, 0.6;
+    keys({});                                                   -- stopped: no longer auto-run
+    camera.update();
+    near(mem.f[A + 0x7DC], 0.6, 'not running it: left to the game');
+    S.steer = 'keys';                                           -- the keys left to the game: its own run
+    keys({ 0x11 });
+    camera.update();
+    near(mem.f[A + 0x7DC], 0.6, 'the key run is left to the game');
+    S.steer = nil;
+    buttons[2] = nil; mouse(0x205);
+    af.running = 0;
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = nil, nil;
+    entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer = gx, gy, ga;
 end);
 
 test('the right button turns the character with the camera', function ()

@@ -979,6 +979,27 @@ local function traceSteer(phase, dt)
 end
 M.traceSteer = traceSteer;
 
+-- Auto-run's run playback (model+0x7DC, beside the motion's name at +0x7D8) eases from its own last value, and
+-- the game swaps the run for a walk where it drops below about 0.52 (and back where it rises past it): in a quick
+-- turn it fell from 0.80 and the feet came together. While steering runs the character with auto-run, it is held
+-- at the most it reached in this run (0.80 at a full run, as the game's key run plays it), before the game's
+-- update and before the frame is drawn, so a turn never slows it.
+local RUN_MOTION = 0x206E7572;   -- 'run ' as the model keeps it
+
+function M.holdRun()
+    if not (L.steerRun and S and S.steer ~= 'keys') then L.runPlay = nil; return; end
+    local idx = playerIndex();
+    if not idx then return; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+    if actor == 0 or not M.isModel(ashita.memory.read_float, actor, ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx)) then return; end
+    if ashita.memory.read_uint32(actor + 0x7D8) ~= RUN_MOTION then return; end
+    local v = ashita.memory.read_float(actor + 0x7DC);
+    if not (v == v and v > 0 and v < 2) then return; end
+    if not L.runPlay or v > L.runPlay then L.runPlay = v;
+    elseif v < L.runPlay then ashita.memory.write_float(actor + 0x7DC, L.runPlay); end
+end
+
 ---Just before a frame is drawn: while the right button steers, the character faces where the camera looks,
 ---whatever the game's movement did to it since (strafing, it turns the model toward where it runs).
 function M.holdFacing()
@@ -993,6 +1014,7 @@ function M.holdFacing()
         end
         turnCharacter(M.steerFacing(), 'begin', M.steerPitch());
     end
+    M.holdRun();
 end
 
 ---Turns the character, and the camera with it, by d radians (negative turns right).
@@ -1046,6 +1068,7 @@ function M.update()
             if S.rmb and held(VK_RBUTTON) then
                 if L.free then endFree(); end
                 if S.turn_char then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
+                M.holdRun();
             end
         end
     elseif L.easing then
@@ -1109,10 +1132,12 @@ function M.key_state(e)
             autoRun(ahead + math.atan2(-side, fwd));
         end
     end
-    -- Steering with the right button: the keys run with auto-run too, exactly the way the camera looks (right is a
-    -- quarter turn clockwise). Left to the game they run its own camera-relative way, which it bends by the
-    -- camera's pitch (M.runHeading: over twenty degrees looking steeply down), and the camera it reads then is not
-    -- the one xifui holds (it lifts and moves it after begin), so no camera written beforehand straightens it.
+    -- Steering with the right button: the keys run with auto-run, exactly the way the camera looks (right is a
+    -- quarter turn clockwise). Left to the game (S.steer 'keys') they run its own camera-relative way, bent by the
+    -- camera's pitch (M.runHeading: a few degrees at the usual pitch; looking steeply down the run, and the model
+    -- faced along it, turned at a third of the camera's rate some ways), and the camera it reads then is not the one
+    -- xifui holds (it lifts and moves it after begin), so no camera written beforehand straightens it. The game
+    -- animates auto-run like a stick pushed in, slowing its run in turns: M.holdRun keeps it at a full run.
     if not L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
         local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
