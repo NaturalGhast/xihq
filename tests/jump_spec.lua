@@ -179,6 +179,41 @@ test('the game pushing the height up (a floor above the arc) lands the jump ther
     eq(J.jumping(), false, 'landed'); near(entPos.h, box, 'on the box');
 end);
 
+test('a push up on the way up (rising ground, a step) is ridden: the jump goes on from there', function ()
+    reset(); clock = 52;
+    J.press();
+    entPos.h = H - 0.2;                           -- before the first frame the game stepped it up
+    clock = 52.01; J.frame();
+    eq(J.jumping(), true, 'still jumping');
+    near(entPos.h, H - 0.2 - J.arc(0.01), 'the arc from the step');
+    clock = 52 + J.RISE; J.frame();
+    near(entPos.h, H - 0.2 - J.HEIGHT, 'top above the step');
+    clock = 52 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H - 0.2, 'on the step');
+end);
+
+test('a push up bigger than RIDE on the way up is a landing', function ()
+    reset(); clock = 54;
+    J.press();
+    clock = 54.1; J.frame();
+    entPos.h = entPos.h - J.RIDE - 0.1;           -- more than RIDE above the arc
+    clock = 54.12; J.frame();
+    eq(J.jumping(), false, 'landed');
+end);
+
+test("the map's ground off by a constant (above the real ground) doesn't end the jump", function ()
+    reset(); clock = 56;
+    groundAt = function () return H - 0.6; end     -- the map 0.6 above where the character stands
+    J.press();
+    clock = 56.02; J.frame();
+    eq(J.jumping(), true, 'not ended at once');
+    clock = 56 + J.RISE; J.frame();
+    near(entPos.h, H - J.HEIGHT, 'full height');
+    clock = 56 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H, 'where it began');
+    groundAt = nil;
+end);
+
 test('settings change the jump; T-style tables read raw', function ()
     local s = setmetatable({ height = 2, rise = 0.4, land = 'game' }, { __index = function () return function () end; end });
     J.configure(s);

@@ -9,11 +9,14 @@
 *     lets go once the character is back down at the height it jumped from. If it has gone over an edge
 *     meanwhile, the game's own fall takes it down to the floor below, as when walking off a ledge.
 *   - Where the ground is comes from the server's walking map (lib/navfloor): ground rising above the
-*     arc ends the jump on it (no coming down inside a slope). Never lower than the start: rocks, boxes
+*     arc ends the jump on it (no coming down inside a slope). Only how much it rises from where the
+*     jump began counts: the map sits up to most of a yalm off the real ground, and bends up by walls,
+*     so its height as such would end jumps where they start. Never lower than the start: rocks, boxes
 *     and other props aren't in that map, and its ground under a rock is inside the rock.
 *   - While the character moves, the game sets the height itself every tick: back onto the ground, or
-*     its fall. Pulls down are written over (that is what keeps a running jump in the air); a push up
-*     means the game found a floor above the arc (a box top, a rising slope): the jump lands there.
+*     its fall. Pulls down are written over (that is what keeps a running jump in the air). A push up
+*     on the way up is ground rising underneath (running uphill, a step, a wall's foot): the jump rides
+*     it, up to RIDE in all. On the way down it means a floor above the arc (a box top): it lands there.
 *
 * The game keeps height growing downwards: up is a smaller number.
 --]]
@@ -48,6 +51,7 @@ M.busy = function () return false; end   -- set by xifui: true in an event or a 
 
 M.STEP = 0.3        -- map ground this much above the start counts as rising ground
 M.REACH = 1.5       -- ground up to this far above the feet is ground underfoot (more is a roof)
+M.RIDE = 1.5        -- yalms the game may push a jump up on its way up before that counts as a landing
 
 ---The ground under x, y for feet at h (seam for tests); nil when the zone has no map there.
 M.ground = function (x, y, h)
@@ -83,7 +87,8 @@ function M.press()
     if not r then return false, why; end
     if #r.actorOffs == 0 then return false, 'model copies not found'; end
     local g0 = M.ground(r.x, r.y, r.h);
-    J = { r = r, base = r.h, t0 = M.now(), last = r.h, x = r.x, y = r.y, pulls = 0, traced = -1 };
+    J = { r = r, base = r.h, start = r.h, g0 = g0, t0 = M.now(), last = r.h, x = r.x, y = r.y, pulls = 0,
+        ride = 0, pushes = 0, traced = -1 };
     debug.log('jump: from height %.3f (%d model copies), map ground %s', r.h, #r.actorOffs,
         g0 and ('%.3f'):format(g0) or 'none');
     return true;
@@ -101,24 +106,32 @@ function M.frame()
     local ent = probe.entity();
     if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then return stop('character changed'); end
     local now = ent:GetLocalPositionZ(r.idx);
-    if now < J.last - 0.001 then
-        J.last = now;
-        return stop(('the game put it higher: a floor (%d pulls down written over)'):format(J.pulls));
+    local t = M.now() - J.t0;
+    if now < J.last - 0.001 then   -- the game pushed it up
+        local up = J.last - now;
+        if t < M.RISE and J.ride + up <= M.RIDE then
+            J.ride, J.pushes, J.base = J.ride + up, J.pushes + 1, J.base - up;   -- rising ground: ride it
+            if debug.on then debug.log('jump: the game pushed it up %.3f on the way up: rides it (%.3f in all)', up, J.ride); end
+        else
+            J.last = now;
+            return stop(('the game put it higher: a floor (%d pulls down written over, %d pushes ridden)'):format(
+                J.pulls, J.pushes));
+        end
     end
     if now > J.last + 0.001 then J.pulls = J.pulls + 1; end
-    local t = M.now() - J.t0;
     local x, y = ent:GetLocalPositionX(r.idx), ent:GetLocalPositionY(r.idx);
     local moving = math.abs(x - J.x) + math.abs(y - J.y) > 0.001;
     J.x, J.y = x, y;
     if M.LAND == 'game' and t >= M.RISE and moving then
         return stop("let go at the top, moving: the game's fall from here");
     end
-    -- where this jump comes down: the start, or the map's ground where it rises above that. Never lower
-    -- than the start: rocks aren't on the map, and its ground under one is inside it (in game, 2026-12-06).
-    -- Lower ground is left to the game's own fall, which knows them.
+    -- where this jump comes down: the start (raised by what it rode), or higher where the map's ground has
+    -- risen since the start: by how much it rose, not the map's own height (it's off by up to most of a
+    -- yalm). Never lower than the start: rocks aren't on the map, and its ground under one is inside it
+    -- (in game, 2026-12-06). Lower ground is left to the game's own fall, which knows them.
     local land = J.base;
     local g = M.ground(x, y, J.last);
-    if g and g < J.base - M.STEP then land = g; end
+    if g and J.g0 and J.g0 - g > M.STEP then land = math.min(J.base, J.start - (J.g0 - g)); end
     local h = J.base - M.arc(t);
     if debug.on and t - J.traced >= 0.03 then
         J.traced = t;
@@ -127,11 +140,12 @@ function M.frame()
     end
     if h >= land then   -- down to the ground (up is smaller)
         probe.setHeight(r, land);
-        return stop(('down at %.3f after %.2f s, %d pulls down written over'):format(land, t, J.pulls));
+        return stop(('down at %.3f after %.2f s, %d pulls down written over, %d pushes ridden'):format(land, t,
+            J.pulls, J.pushes));
     end
     if t >= 2 * M.RISE and land == J.base then
         probe.setHeight(r, J.base);
-        return stop(('arc done, %d pulls down written over'):format(J.pulls));
+        return stop(('arc done, %d pulls down written over, %d pushes ridden'):format(J.pulls, J.pushes));
     end
     probe.setHeight(r, h);
     J.last = h;
