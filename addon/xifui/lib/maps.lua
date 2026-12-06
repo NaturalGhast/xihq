@@ -28,6 +28,7 @@ M.SIG_MAPNUM = '8B7424148B4424108B7C240C8B0D????????565057E8????????568D4C240C57
 M.MAPNUM_THIS, M.MAPNUM_CALL = 0x0E, 0x15;
 M.MAP_SIZE = 512;
 M.MAX_TEXTURE = 1024;   -- bigger pictures (Remapster's are 2048) are halved to this
+M.SMOOTH = true;         -- take the speckle out of halved pictures
 M.OVERRIDES = { 'polplugins\\DATs\\remapster\\' };
 
 -- Seams for tests.
@@ -63,7 +64,7 @@ function M.rows()
         if scale == 0 then break; end
         rows[#rows + 1] = {
             zone = M.read16(r), map = M.read8(r + 2), kind = M.read8(r + 4), scale = scale,
-            has = s8(M.read8(r + 6)), image = s16(M.read16(r + 8)),
+            group = M.read8(r + 6), image = s16(M.read16(r + 8)),
             offX = s16(M.read16(r + 10)), offY = s16(M.read16(r + 12)),
         };
     end
@@ -110,6 +111,12 @@ function M.toMap(row, x, y)
     return x * k + 0.5 - row.offX, -(y * k + 0.5) - row.offY;
 end
 
+---Back from the map to the world (Ashita's x, y).
+function M.toWorld(row, mx, my)
+    local k = math.abs(row.scale) / 5;
+    return (mx - 0.5 + row.offX) / k, -(my + row.offY + 0.5) / k;
+end
+
 ---Map pixels per yalm.
 function M.pixelsPerYalm(row) return math.abs(row.scale) / 5; end
 
@@ -123,7 +130,7 @@ end
 
 ---The file of a row's picture.
 function M.fileId(row)
-    if not row or row.has == 0 then return 5522; end
+    if not row then return 5522; end
     local kind = bit.band(row.kind, 0x0F);
     if kind == 0 then return 0x14C0 + row.image; end
     if kind == 1 then return 0xD02F + row.image; end
@@ -172,6 +179,30 @@ function M.imageChunk(d)
     return nil;
 end
 
+---A 3x3 median of a w x h byte plane (edges repeat), as a new plane.
+function M.median3(a, w, h)
+    local o = ffi.new('uint8_t[?]', w * h);
+    local min, max = math.min, math.max;
+    for y = 0, h - 1 do
+        local r0, r1, r2 = a + max(y - 1, 0) * w, a + y * w, a + min(y + 1, h - 1) * w;
+        local dst = o + y * w;
+        for x = 0, w - 1 do
+            local xl, xr = max(x - 1, 0), min(x + 1, w - 1);
+            local p0, p1, p2, p3, p4, p5, p6, p7, p8 = r0[xl], r0[x], r0[xr], r1[xl], r1[x], r1[xr], r2[xl], r2[x], r2[xr];
+            -- the 19-step median-of-9 network, with min/max (no branches to guess wrong on stippled pictures)
+            p1, p2 = min(p1, p2), max(p1, p2); p4, p5 = min(p4, p5), max(p4, p5); p7, p8 = min(p7, p8), max(p7, p8);
+            p0, p1 = min(p0, p1), max(p0, p1); p3, p4 = min(p3, p4), max(p3, p4); p6, p7 = min(p6, p7), max(p6, p7);
+            p1, p2 = min(p1, p2), max(p1, p2); p4, p5 = min(p4, p5), max(p4, p5); p7, p8 = min(p7, p8), max(p7, p8);
+            p3 = max(p0, p3); p5 = min(p5, p8); p4, p7 = min(p4, p7), max(p4, p7);
+            p6 = max(p3, p6); p1, p4 = min(p1, p4), max(p1, p4); p2 = min(p2, p5);
+            p4 = min(p4, p7); p4, p2 = min(p4, p2), max(p4, p2); p4 = max(p6, p4);
+            p4 = min(p4, p2);
+            dst[x] = p4;
+        end
+    end
+    return o;
+end
+
 ---A DAT image as a DDS file (string or cdata, and its size), or nil and why.
 function M.toDds(d)
     local c = M.imageChunk(d);
@@ -207,6 +238,32 @@ function M.toDds(d)
     local px = src + pixAt - 1;
     local n = f * f;
     local o = #head;
+    if f > 1 and M.SMOOTH then
+        -- Remapster's big pictures are stippled in 256 colours: a 3x3 median per colour takes the speckle out
+        -- and keeps the lines, before halving
+        local planes = {};
+        for c, p in ipairs({ pb, pg, pr, pa }) do
+            local plane = ffi.new('uint8_t[?]', w * h);
+            for y = 0, h - 1 do
+                local row, dst = px + (h - 1 - y) * w, plane + y * w;   -- bottom row first
+                for x = 0, w - 1 do dst[x] = p[row[x]]; end
+            end
+            planes[c] = c < 4 and M.median3(plane, w, h) or plane;
+        end
+        local b, g, r, a = planes[1], planes[2], planes[3], planes[4];
+        for oy = 0, oh - 1 do
+            for ox = 0, ow - 1 do
+                local sb, sg, sr, sa = 0, 0, 0, 0;
+                for dy = 0, f - 1 do
+                    local at = (oy * f + dy) * w + ox * f;
+                    for dx = at, at + f - 1 do sb, sg, sr, sa = sb + b[dx], sg + g[dx], sr + r[dx], sa + a[dx]; end
+                end
+                out[o], out[o + 1], out[o + 2], out[o + 3] = sb / n, sg / n, sr / n, sa / n;
+                o = o + 4;
+            end
+        end
+        return out, size, ow;
+    end
     for oy = 0, oh - 1 do
         for ox = 0, ow - 1 do
             local r, g, b, a = 0, 0, 0, 0;

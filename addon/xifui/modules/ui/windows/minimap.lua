@@ -197,6 +197,33 @@ local function arrow(dl, cx, cy, ang, size, col, s)
     dl:AddTriangle(tip, back, r, theme.u32({ 0, 0, 0 }, 0.6), 1 * s);
 end
 
+M.arrow = arrow;
+
+---Everything around worth a dot, read again ten times a second (shared with the area map).
+function M.dots(t)
+    if t - L.scanAt > 0.1 then
+        L.scanAt = t;
+        local ok, dots = pcall(M.scan);
+        if ok then L.dots = dots; end
+    end
+    return L.dots;
+end
+
+---A flag (placed on the area map) at x, y on screen.
+function M.flagGlyph(dl, x, y, s)
+    dl:AddLine({ x - 3 * s, y + 7 * s }, { x - 3 * s, y - 9 * s }, theme.u32({ 0, 0, 0 }, 0.8), 3.5 * s);
+    dl:AddTriangleFilled({ x - 3 * s, y - 9 * s }, { x + 8 * s, y - 5 * s }, { x - 3 * s, y - 1 * s }, theme.u32({ 0, 0, 0 }, 0.8));
+    dl:AddLine({ x - 3 * s, y + 6 * s }, { x - 3 * s, y - 8 * s }, theme.u32(theme.C.title), 1.5 * s);
+    dl:AddTriangleFilled({ x - 2 * s, y - 8 * s }, { x + 6 * s, y - 5 * s }, { x - 2 * s, y - 2 * s }, theme.u32(theme.C.bad));
+end
+
+---The flag, when it is on this zone's map.
+function M.flagOn(row)
+    local f = M.settings().flag;
+    if f and row and f.zone == row.zone and f.map == row.map then return f; end
+    return nil;
+end
+
 local function menuItems()
     local m = M.settings();
     local items = {};
@@ -256,7 +283,7 @@ function M.draw(win)
     -- the ring's back, the map, the ring
     dl:AddCircleFilled({ cx, cy }, r + 6 * s, theme.u32(theme.C.bgDark, 0.92), SEGMENTS);
     local mx, my, k;
-    if row and row.has ~= 0 then
+    if row then
         mx, my = maps.toMap(row, me.x, me.y);
         k = r / (m.zoom * maps.pixelsPerYalm(row));   -- screen pixels a map pixel
         local tex = maps.picture(maps.fileId(row));
@@ -276,11 +303,7 @@ function M.draw(win)
 
     -- dots
     if k then
-        if t - L.scanAt > 0.1 then
-            L.scanAt = t;
-            local ok, dots = pcall(M.scan);
-            if ok then L.dots = dots; end
-        end
+        local dots = M.dots(t);
         local edge = r - 5 * s;
         local function place(x, y)
             local ex, ey = maps.toMap(row, x, y);
@@ -289,7 +312,7 @@ function M.draw(win)
             return sx, sy, d;
         end
         local targetDot;
-        for _, d in ipairs(L.dots) do
+        for _, d in ipairs(dots) do
             if m.show[d.kind] then
                 local sx, sy, dist = place(d.x, d.y);
                 local keep = d.kind == 'party' or d.kind == 'alliance';
@@ -307,6 +330,13 @@ function M.draw(win)
             local sx, sy, dist = place(targetDot.x, targetDot.y);
             if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
             dl:AddCircle({ cx + sx, cy + sy }, 7 * s, theme.u32(M.byKey.target.col), 16, 2 * s);
+        end
+        -- the flag (kept at the edge when far)
+        local flag = M.flagOn(row);
+        if flag then
+            local sx, sy, dist = place(flag.x, flag.y);
+            if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
+            M.flagGlyph(dl, cx + sx, cy + sy, s);
         end
     end
 
@@ -342,7 +372,7 @@ function M.draw(win)
         parts[#parts + 1] = { ('%02d:%02d'):format(h, mi), theme.C.title };
         parts[#parts + 1] = { DAYS[wd], DAY_COL[wd] };
     end
-    if m.info.grid and mx and row.has ~= 0 then
+    if m.info.grid and mx then
         local g = maps.grid(mx, my);
         if g then parts[#parts + 1] = { '(' .. g .. ')', theme.C.text }; end
     end

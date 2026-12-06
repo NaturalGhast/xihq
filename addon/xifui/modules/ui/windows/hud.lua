@@ -175,6 +175,15 @@ local GLYPH = {
         dl:AddLine({ cx - r * 0.55, cy - r * 0.55 }, { cx + r * 0.55, cy - r * 0.55 }, c, 2 * s);
         dl:AddLine({ cx, cy - r * 0.55 }, { cx, cy + r * 0.6 }, c, 1.5 * s);
     end,
+    map = function (dl, cx, cy, r, c, s)   -- a folded map
+        local xs = { cx - r * 0.7, cx - r * 0.23, cx + r * 0.23, cx + r * 0.7 };
+        local up, dn = { -0.55, -0.7, -0.55, -0.7 }, { 0.7, 0.55, 0.7, 0.55 };
+        for i = 1, 3 do
+            dl:AddLine({ xs[i], cy + up[i] * r }, { xs[i + 1], cy + up[i + 1] * r }, c, 2 * s);
+            dl:AddLine({ xs[i], cy + dn[i] * r }, { xs[i + 1], cy + dn[i + 1] * r }, c, 2 * s);
+        end
+        for i = 1, 4 do dl:AddLine({ xs[i], cy + up[i] * r }, { xs[i], cy + dn[i] * r }, c, 2 * s); end
+    end,
     menu = function (dl, cx, cy, r, c, s)
         for k = -1, 1 do dl:AddLine({ cx - r * 0.55, cy + k * r * 0.4 }, { cx + r * 0.55, cy + k * r * 0.4 }, c, 2.5 * s); end
     end,
@@ -196,6 +205,7 @@ M.MENU = {
         if M.wm.isOpen('armoury') then M.wm.close('armoury'); else require('modules.ui.windows.armoury').show(); end
     end, key = 'win_armoury' },
     { id = 'actions',   label = 'Actions & Traits', act = function () M.wm.toggle('actions'); end, key = 'win_actions' },
+    { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
     { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },
 };

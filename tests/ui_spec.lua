@@ -164,11 +164,11 @@ local function noErrors()
 end
 
 test('every window draws without errors', function ()
-    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu' }) do ui.wm.open(id); end
+    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu', 'areamap' }) do ui.wm.open(id); end
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
-    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close', '##xifui_minimap' }) do
+    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close', '##xifui_minimap', '##xifui_areamap', '##areas' }) do
         eq(_G.lastIds[id], true, 'drawn: ' .. id);
     end
     for _, t in ipairs(errorsShown) do eq(t:find('world') == nil, true, 'window says: ' .. t); end
@@ -1023,7 +1023,8 @@ test('maps: reads the game table, places points and names grid squares as the ga
     local r2 = maps.row(110, 1);
     eq(r2.scale, -2, 'scale is signed');
     eq(maps.fileId(r2), 0xD02F + 5, 'kind 1 pictures');
-    eq(maps.fileId({ has = 0 }), 5522, 'no map');
+    eq(maps.fileId({ kind = 3, image = 1 }), 5522, 'no map');
+    eq(r.group, 1, 'the Map menu group');
     local x, y = maps.toMap(r, 0, 0);
     eq(x, 312.5, 'x');
     eq(y, 247.5, 'y');
@@ -1114,7 +1115,7 @@ test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots
                  { x = 5000, y = 0, kind = 'npcs', index = 5 }, { x = -10, y = 5, kind = 'enemies', index = 9 } };
     end
     mini.cameraView = function () return 0.3; end
-    maps.row = function () return { zone = 100, map = 0, kind = 0, scale = 1, has = 1, image = 1, offX = -312, offY = -248 }; end
+    maps.row = function () return { zone = 100, map = 0, kind = 0, scale = 1, group = 1, image = 1, offX = -312, offY = -248 }; end
     maps.current = function () return 0; end
     maps.picture = function () return { ptr = 1 }; end
     local dl = setmetatable({
@@ -1136,6 +1137,71 @@ test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots
     items[1][2]();
     eq(mini.S.minimap.show.party, true, 'a click turns it back on');
     mini.here, mini.scan, mini.cameraView, maps.row, maps.current, maps.picture = unpack(saved);
+end);
+
+test('area map: the game\'s groups, a zone\'s maps, you on it, and a flag', function ()
+    local area = require('modules.ui.windows.areamap');
+    local mini = require('modules.ui.windows.minimap');
+    local maps = require('lib.maps');
+    local saved = { maps.rowsRead, mini.zoneName, mini.here, mini.scan, mini.cameraView, maps.current, maps.picture, area.name, mini.S };
+    maps.rowsRead = {
+        { zone = 100, map = 0, kind = 0, scale = 1, group = 1, image = 1, offX = -312, offY = -248 },
+        { zone = 230, map = 0, kind = 0, scale = 4, group = 1, image = 164, offX = -256, offY = -256 },
+        { zone = 143, map = 2, kind = 0, scale = 2, group = 22, image = 33, offX = -256, offY = -256 },
+        { zone = 143, map = 1, kind = 0, scale = 2, group = 22, image = 32, offX = -256, offY = -256 },
+        { zone = 220, map = 0, kind = 0, scale = 2, group = 0, image = 50, offX = -256, offY = -256 },
+        { zone = 65535, map = 0, kind = 0, scale = 2, group = 0, image = 173, offX = -256, offY = -256 },
+    };
+    local NAMES = { [100] = 'West Ronfaure', [230] = "Southern San d'Oria", [143] = 'Palborough Mines', [220] = 'Ship bound for Selbina' };
+    mini.zoneName = function (id) return NAMES[id] or ''; end
+    area.list = nil;
+    local g = area.groups();
+    eq(#g, 3, 'three groups with named areas');
+    eq(g[1].name, "San d'Oria", 'a nation named');
+    eq(#g[1].zones, 2, 'its areas');
+    eq(g[2].name, 'Palborough Mines', 'else its first area');
+    eq(g[3].name, area.ELSEWHERE, 'areas the Map menu leaves out come last');
+    local f = area.floors(143);
+    eq(#f .. ' ' .. f[1].map .. ' ' .. f[2].map, '2 1 2', 'maps in order');
+    -- you, in West Ronfaure, on its map
+    mini.here = function () return { x = 0, y = 0, z = 0, heading = 0, zone = 100, target = 7 }; end
+    mini.scan = function () return { { x = 10, y = 10, kind = 'party', index = 3 }, { x = -20, y = 5, kind = 'npcs', index = 7 } }; end
+    mini.cameraView = function () return 1; end
+    maps.current = function () return 0; end
+    maps.picture = function () return { ptr = 1 }; end
+    area.name = function (i) return i == 3 and 'Friend' or 'Someone'; end
+    mini.L.zone, mini.L.mapAt, mini.L.scanAt = nil, -1, -1;
+    mini.S = {};
+    area.home();
+    local images, dots = 0, 0;
+    local real = imgui.GetWindowDrawList;
+    imgui.GetWindowDrawList = function ()
+        return setmetatable({
+            AddImage = function () images = images + 1; end,
+            AddCircleFilled = function () dots = dots + 1; end,
+        }, { __index = function () return function () end; end });
+    end
+    area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
+    eq(area.V.zone .. '/' .. area.V.map, '100/0', 'your own map');
+    eq(images, 1, 'the map drawn');
+    eq(dots, 4, 'two dots (each with its shadow)');
+    -- a flag from the right-click menu, at map point (312.5, 247.5): the world's 0, 0
+    local items = area.menuItems(maps.row(100, 0), { 312.5, 247.5 });
+    eq(items[1][1], 'Set a flag here', 'first item');
+    items[1][2]();
+    local flag = mini.settings().flag;
+    eq(flag.zone .. '/' .. flag.map, '100/0', 'flag on this map');
+    eq(math.abs(flag.x) < 1e-9 and math.abs(flag.y) < 1e-9, true, 'flag where clicked');
+    eq(area.menuItems(nil, nil)[1][1], 'Remove the flag', 'and it can be taken off');
+    -- another area: no dots there, and you're not followed
+    area.show(143);
+    eq(area.V.zone .. '/' .. area.V.map .. ' ' .. tostring(area.V.follow), '143/1 false', 'first map of another area');
+    images, dots = 0, 0;
+    area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
+    eq(images .. ' ' .. dots, '1 0', 'its map, nobody on it');
+    imgui.GetWindowDrawList = real;
+    maps.rowsRead, mini.zoneName, mini.here, mini.scan, mini.cameraView, maps.current, maps.picture, area.name, mini.S = unpack(saved);
+    area.list = nil;
 end);
 
 return results;

@@ -32,6 +32,7 @@ local function registerAll()
     for _, d in ipairs(hud.defs()) do wm.register(d); end
     for _, d in ipairs(hotbar.defs()) do wm.register(d); end
     wm.register(minimap.def());
+    wm.register(require('modules.ui.windows.areamap').def);
 end
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
@@ -86,6 +87,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_inventory' then wm.toggle('inventory');
     elseif id == 'win_actions' then wm.toggle('actions');
     elseif id == 'win_armoury' then if wm.isOpen('armoury') then wm.close('armoury'); else require('modules.ui.windows.armoury').show(); end
+    elseif id == 'win_map' then wm.toggle('areamap');
     elseif id == 'win_party' then wm.toggle('party');
     elseif id == 'menu' then wm.toggle('mainmenu');
     elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);
