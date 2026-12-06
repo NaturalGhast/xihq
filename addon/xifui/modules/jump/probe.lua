@@ -296,8 +296,26 @@ the character's place raised by several heights, and logs the answers: what it d
 air, on a rock, beside one, tells whether a jump can ask it where to land.
 --]]
 M.WALK = { rva = 0x182FE0, world = 0x6330DC, sig = '8B44240C8B542408508B442408525081C178010000' };
+-- The fall's test: the movement step's call at FFXiMain+0A52A1 (from, to = lowered by the fall speed,
+-- out; on the world), landed if it answers non-zero. In memory that call leads out of FFXiMain (hooked,
+-- or another module): found from the call itself at run time.
+M.FALL = { call = 0x0A52A1, world = 0x0A529B };   -- the call, and its 'mov ecx, [world]' before it
 
 local walkBufs;
+
+---Where the movement step's fall test call leads: address, or nil and why.
+function M.fallTarget()
+    local base = M.moduleBase();
+    if base == 0 then return nil, 'no FFXiMain'; end
+    local at = ffi.cast('const uint8_t*', base + M.FALL.call);
+    local mov = ffi.cast('const uint8_t*', base + M.FALL.world);
+    if at[0] ~= 0xE8 or mov[0] ~= 0x8B or mov[1] ~= 0x0D
+        or ffi.cast('const uint32_t*', mov + 2)[0] ~= base + M.WALK.world then
+        return nil, ('FFXiMain+%06X is not the fall test call in this game build'):format(M.FALL.call);
+    end
+    local rel = ffi.cast('const int32_t*', at + 1)[0];
+    return (base + M.FALL.call + 5 + rel) % 0x100000000;
+end
 ---The walking test, if this is the game build it was found in: fn, world. nil and why if not.
 function M.walkTest()
     if not okFfi then return nil, 'no ffi'; end
@@ -329,28 +347,54 @@ function M.walk(fx, fh, fy, tx, th, ty)
 end
 
 local groundAsk;   -- set by jumptest ground, run at the next frame's start
+local where;       -- (from the watch) an address as module+offset
 
 M.say = function (msg) debug.log('%s', msg); end   -- xifui puts it in the chat log
+
+local function hexAt(a, n)
+    local p = ffi.cast('const uint8_t*', a);
+    local t = {};
+    for i = 0, n - 1 do t[#t + 1] = ('%02X'):format(p[i]); end
+    return table.concat(t);
+end
 
 local function runGround()
     local r = M.locate();
     if not r then M.say('ground: no character'); return; end
-    local lines = {};
-    for _, up in ipairs({ 0, 0.25, 0.5, 1, 1.5, 2, 3, 5 }) do
+    local function tell(fmt, ...) debug.log('jumptest ground at x %.2f y %.2f height %.3f: ' .. fmt, r.x, r.y, r.h, ...); end
+    local summary = {};
+    -- 1. the walking test, a small step east
+    for _, up in ipairs({ 0, 0.25, 0.5, 1, 2, 5 }) do
         local h = r.h - up;
-        local ok, found, ox, oh, oy = pcall(M.walk, r.x, h, r.y, r.x, h, r.y);
-        local line;
-        if not ok then line = ('+%.2f: error %s'):format(up, tostring(found));
-        elseif found == nil then line = ('+%.2f: %s'):format(up, tostring(ox));
-        else
-            line = ('+%.2f: %s, out height %.3f (%+.3f from asked) x %+.3f y %+.3f'):format(up,
-                found and 'ground' or 'no ground', oh, oh - h, ox - r.x, oy - r.y);
-        end
-        debug.log('jumptest ground at x %.2f y %.2f height %.3f, asked %s', r.x, r.y, r.h, line);
-        lines[#lines + 1] = line;
-        if not ok or found == nil then break; end
+        local ok, found, ox, oh, oy = pcall(M.walk, r.x, h, r.y, r.x + 0.05, h, r.y);
+        if not ok or found == nil then tell('walk +%.2f: %s', up, tostring(found)); break; end
+        tell('walk +%.2f: %s, out height %.3f (%+.3f from asked) x %+.3f y %+.3f', up, found and 'ground' or 'no ground',
+            oh, oh - h, ox - r.x, oy - r.y);
+        summary[#summary + 1] = ('w+%.2g %s %.2f'):format(up, found and 'G' or '-', oh);
     end
-    M.say(('ground at height %.2f: %s'):format(r.h, table.concat(lines, ' | ')));
+    -- 2. the fall's test: where its call leads, and its answers from each height to 0.2 lower
+    local T, why = M.fallTarget();
+    if not T then tell('fall test: %s', why); M.say(table.concat(summary, ' | ') .. ' | fall: ' .. why); return; end
+    local name = where and where(T) or ('%08X'):format(T);
+    tell('fall test: the call leads to 0x%08X (%s), starting %s', T, name, hexAt(T, 24));
+    summary[#summary + 1] = 'fall test at ' .. name;
+    local fn, world = M.walkTest();
+    if not fn then tell('fall test: %s', world); return; end
+    local f = ffi.cast('xifui_walk_t', T);
+    walkBufs = walkBufs or { ffi.new('float[4]'), ffi.new('float[4]'), ffi.new('float[16]') };
+    local a, b, out = walkBufs[1], walkBufs[2], walkBufs[3];
+    for _, up in ipairs({ 0, 0.25, 0.5, 1, 2, 5 }) do
+        local h = r.h - up;
+        a[0], a[1], a[2], a[3] = r.x, h, r.y, 0;
+        b[0], b[1], b[2], b[3] = r.x, h + 0.2, r.y, 0;
+        out[0], out[1], out[2], out[3] = r.x, h + 0.2, r.y, 0;
+        local ok, res = pcall(f, world, a, b, out);
+        if not ok then tell('fall +%.2f: error %s', up, tostring(res)); break; end
+        tell('fall +%.2f: answer %d, out height %.3f (%+.3f from asked) x %+.3f y %+.3f', up, res, out[1], out[1] - (h + 0.2),
+            out[0] - r.x, out[2] - r.y);
+        summary[#summary + 1] = ('f+%.2g %d %.2f'):format(up, res, out[1]);
+    end
+    M.say(('ground at %.2f: %s'):format(r.h, table.concat(summary, ' | ')));
 end
 
 function M.ground()
@@ -551,8 +595,8 @@ local W;   -- { p, untilT, base, labels, last, hits, order, phase, total, me }
 function M.watching() return W ~= nil; end
 
 local modules = {};   -- module name of an address outside FFXiMain (cached by page)
-local function where(a)
-    local rva = a - W.base;
+where = function (a)
+    local rva = a - (W and W.base or M.moduleBase());
     if rva >= 0 and rva < 0x1000000 then return ('FFXiMain+%06X'):format(rva); end
     local page = a - a % 0x1000;
     if modules[page] == nil then
