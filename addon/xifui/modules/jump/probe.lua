@@ -499,7 +499,7 @@ function M.bonePlaces(actor)
         places[#places + 1] = { addr = a, size = size, name = name };
         return true;
     end
-    add(actor, 0x2000, 'model');
+    if not add(actor, 0x2000, 'model') then return places; end   -- the model itself not readable: nothing
     local first = {};
     for off = 0, 0x2000 - 4, 4 do
         local v = peekU32(actor + off);
@@ -513,13 +513,13 @@ function M.bonePlaces(actor)
     return places;
 end
 
-local B;   -- the bones run: { places, n, base, lo, hi, tlo, thi, t0, r }
+local BR;   -- the bones run (the watch below has its own B): { places, n, base, lo, hi, tlo, thi, t0, r }
 
 local function bonesSample()
-    local t = M.now() - B.t0;
-    local base, lo, hi, tlo, thi = B.base, B.lo, B.hi, B.tlo, B.thi;
+    local t = M.now() - BR.t0;
+    local base, lo, hi, tlo, thi = BR.base, BR.lo, BR.hi, BR.tlo, BR.thi;
     local j = 0;
-    for _, pl in ipairs(B.places) do
+    for _, pl in ipairs(BR.places) do
         local f = ffi.cast('const float*', pl.addr);
         for i = 0, pl.size / 4 - 1 do
             local d = f[i] - base[j];
@@ -533,15 +533,15 @@ end
 local function bonesReport()
     local out = {};
     local j = 0;
-    for _, pl in ipairs(B.places) do
+    for _, pl in ipairs(BR.places) do
         local f = ffi.cast('const float*', pl.addr);
         for i = 0, pl.size / 4 - 1 do
-            local b = B.base[j];
+            local b = BR.base[j];
             if b == b and math.abs(b) < 1e4 then
-                local amp = math.max(-B.lo[j], B.hi[j]);
+                local amp = math.max(-BR.lo[j], BR.hi[j]);
                 local back = f[i] - b;
                 if amp >= M.BONES_MIN and amp <= M.BONES_MAX and math.abs(back) < 0.05 then
-                    out[#out + 1] = { name = pl.name, off = i * 4, b = b, lo = B.lo[j], hi = B.hi[j], tlo = B.tlo[j], thi = B.thi[j], amp = amp };
+                    out[#out + 1] = { name = pl.name, off = i * 4, b = b, lo = BR.lo[j], hi = BR.hi[j], tlo = BR.tlo[j], thi = BR.thi[j], amp = amp };
                 end
             end
             j = j + 1;
@@ -550,7 +550,7 @@ local function bonesReport()
     table.sort(out, function (a, b) return a.amp > b.amp; end);
     local ent = M.entity();
     debug.log('jumptest bones: %d places, %d floats; %d swung %.1f-%.1f and came back; the character stayed at height %.3f (began %.3f)',
-        #B.places, B.n, #out, M.BONES_MIN, M.BONES_MAX, ent:GetLocalPositionZ(B.r.idx), B.r.h);
+        #BR.places, BR.n, #out, M.BONES_MIN, M.BONES_MAX, ent:GetLocalPositionZ(BR.r.idx), BR.r.h);
     for k = 1, math.min(#out, 80) do
         local c = out[k];
         debug.log('jumptest bones: %s+%03X  from %8.3f  down %+.3f at %.2f s  up %+.3f at %.2f s', c.name, c.off, c.b,
@@ -561,12 +561,12 @@ end
 
 ---Each frame of a bones run.
 local function bonesFrame()
-    if not B then return; end
-    if M.playerIndex() ~= B.r.idx or M.entity():GetActorPointer(B.r.idx) ~= B.r.actor then
-        M.say('bones: the character changed, stopped'); B = nil; return;
+    if not BR then return; end
+    if M.playerIndex() ~= BR.r.idx or M.entity():GetActorPointer(BR.r.idx) ~= BR.r.actor then
+        M.say('bones: the character changed, stopped'); BR = nil; return;
     end
     bonesSample();
-    if M.now() - B.t0 >= M.BONES_TIME then bonesReport(); B = nil; end
+    if M.now() - BR.t0 >= M.BONES_TIME then bonesReport(); BR = nil; end
 end
 
 local bonesAsk;
@@ -576,20 +576,20 @@ local function bonesStart()
     local places = M.bonePlaces(r.actor);
     local n = 0;
     for _, pl in ipairs(places) do n = n + pl.size / 4; end
-    B = { places = places, n = n, r = r, base = ffi.new('float[?]', n), lo = ffi.new('float[?]', n),
+    BR = { places = places, n = n, r = r, base = ffi.new('float[?]', n), lo = ffi.new('float[?]', n),
         hi = ffi.new('float[?]', n), tlo = ffi.new('float[?]', n), thi = ffi.new('float[?]', n) };
     local j = 0;
     for _, pl in ipairs(places) do
         local f = ffi.cast('const float*', pl.addr);
-        for i = 0, pl.size / 4 - 1 do B.base[j] = f[i]; j = j + 1; end
+        for i = 0, pl.size / 4 - 1 do BR.base[j] = f[i]; j = j + 1; end
     end
-    B.t0 = M.now();
+    BR.t0 = M.now();
     M.gameCommand('/jump motion');
     debug.log('jumptest bones: watching %d places (%d floats) for %.1f s from height %.3f', #places, n, M.BONES_TIME, r.h);
 end
 
 function M.bones()
-    if B or bonesAsk then return 'already watching'; end
+    if BR or bonesAsk then return 'already watching'; end
     if not okFfi then return 'no ffi'; end
     bonesAsk = true;
     return ('playing /jump motion and watching the model for %.0f s: stand still'):format(M.BONES_TIME);
@@ -947,10 +947,10 @@ function M.event(phase)
     if phase == 'begin' and bonesAsk then
         bonesAsk = nil;
         local ok, err = pcall(bonesStart);
-        if not ok then M.say('bones: ' .. tostring(err)); B = nil; end
-    elseif phase == 'begin' and B then
+        if not ok then M.say('bones: ' .. tostring(err)); BR = nil; end
+    elseif phase == 'begin' and BR then
         local ok, err = pcall(bonesFrame);
-        if not ok then M.say('bones: ' .. tostring(err)); B = nil; end
+        if not ok then M.say('bones: ' .. tostring(err)); BR = nil; end
     end
     if phase == 'begin' and groundAsk then
         groundAsk = nil;

@@ -126,8 +126,22 @@ test('jumptest bones: only readable places, and one run at a time', function ()
     eq(P.readable(0, 4), false, 'null page');
     eq(P.readable(0x8000, 4), false, 'low page');
     eq(P.readable(0x7FFF0000, 4), false, 'top of the 2 GB');
+    reset(); clock = 200;
+    local said, sent = {}, {};
+    local say, gc = P.say, P.gameCommand;
+    P.say = function (m) said[#said + 1] = m; end
+    P.gameCommand = function (c) sent[#sent + 1] = c; end
     eq(P.command({ '/xifui', 'jumptest', 'bones' }):find('stand still') ~= nil, true, 'asked');
     eq(P.command({ '/xifui', 'jumptest', 'bones' }), 'already watching', 'once');
+    P.event('begin');                                  -- starts: plays the emote
+    eq(sent[1], '/jump motion', 'emote played');
+    clock = 201; P.event('begin');                     -- still watching
+    eq(#said, 0, 'not reported yet');
+    clock = 200 + P.BONES_TIME + 0.1; P.event('begin');
+    eq(said[1] and said[1]:find('candidates') ~= nil, true, 'reported: ' .. tostring(said[1]));
+    eq(P.command({ '/xifui', 'jumptest', 'bones' }):find('stand still') ~= nil, true, 'free for another run');
+    P.event('begin'); clock = 203 + P.BONES_TIME; P.event('begin');
+    P.say, P.gameCommand = say, gc;
 end);
 
 test('watch never follows a copy from the stack', function ()
