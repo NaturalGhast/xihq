@@ -45,6 +45,8 @@ if okFfi then
         'typedef struct { uint32_t dwSize, cntUsage, th32ThreadID, th32OwnerProcessID; int32_t tpBasePri, tpDeltaPri; uint32_t dwFlags; } THREADENTRY32;',
         'int Thread32First(void* snap, THREADENTRY32* e);',
         'int Thread32Next(void* snap, THREADENTRY32* e);',
+        'int GetModuleHandleExA(uint32_t flags, const void* addr, void** module);',
+        'uint32_t GetModuleFileNameA(void* module, char* name, uint32_t size);',
     }) do pcall(ffi.cdef, d); end
 end
 
@@ -285,21 +287,22 @@ The processor's four watch registers (Dr0-3, switched on in Dr7) are set on ever
 SetThreadContext on each one, suspended. A thread can't do that to itself, so for the thread xifui runs
 on a few bytes of machine code run on a helper thread while this one waits (the documented way). From
 then on each write to a watched address raises a single-step trap after the writing instruction; a
-vectored exception handler of a few bytes notes where (Eip), which (Dr6) and on which thread, in a ring
-of 1024, and carries on. Disarming sets Dr7 = 0 the same way. Arming ends with a write of xifui's own to
+vectored exception handler of a few bytes notes where (Eip), which (Dr6), on which thread, and the top
+four words of the stack (a return address and arguments, in a small routine such as the game's copies
+of positions), in a ring of 1024, and carries on. Disarming sets Dr7 = 0 the same way. Arming ends with a write of xifui's own to
 the first address: the log says at once whether the registers took.
 --]]
 local RING = 1024;
-local ENTRY = 16;                            -- eip, dr6, thread id, spare
+local ENTRY = 32;                            -- eip, dr6, thread id, [esp], [esp+4], [esp+8], [esp+C], spare
 local HELPER, DATA = 0x100, 0x200;           -- offsets in the block: helper code, data (Dr0-3, Dr7 +0x10, count +0x14)
 local RINGAT = DATA + 0x40;
 local PARAMS = RINGAT + RING * ENTRY + 0x40;  -- helper's: thread, context, Suspend, SetContext, Resume, results
 local CONTEXT = PARAMS + 0x40;               -- a CONTEXT (0x2CC bytes)
-local BLOCK = 0x5000;
+local BLOCK = 0x9000;
 local function le(v) v = bit.tobit(v); return string.char(bit.band(v, 0xFF), bit.band(bit.rshift(v, 8), 0xFF),
     bit.band(bit.rshift(v, 16), 0xFF), bit.band(bit.rshift(v, 24), 0xFF)); end
 local function hex(s) return (s:gsub('%x%x', function (c) return string.char(tonumber(c, 16)); end)); end
-M.layout = { HELPER = HELPER, DATA = DATA, RINGAT = RINGAT, PARAMS = PARAMS, CONTEXT = CONTEXT, BLOCK = BLOCK };
+M.layout = { ENTRY = ENTRY, RING = RING, HELPER = HELPER, DATA = DATA, RINGAT = RINGAT, PARAMS = PARAMS, CONTEXT = CONTEXT, BLOCK = BLOCK };
 
 ---The handler's bytes for a block at p. Single-step traps only: from a watch register (Dr6 bits 0-3), or
 ---any while armed. Noted when armed; carried on from either way (an unhandled one would end the game).
@@ -327,7 +330,7 @@ function M.handlerCode(p)
     emit(hex('56'));                            -- push esi
     emit(hex('8B35') .. le(D + 0x14));          -- mov esi, [count]
     emit(hex('81E6') .. le(RING - 1));          -- and esi, RING-1
-    emit(hex('C1E604'));                        -- shl esi, 4             ; 16 bytes an entry
+    emit(hex('C1E605'));                        -- shl esi, 5             ; 32 bytes an entry
     emit(hex('81C6') .. le(p + RINGAT));        -- add esi, ring
     emit(hex('8B82B8000000'));                  -- mov eax, [edx+B8]      ; Eip
     emit(hex('8906'));                          -- mov [esi], eax
@@ -335,6 +338,11 @@ function M.handlerCode(p)
     emit(hex('894604'));                        -- mov [esi+4], eax
     emit(hex('64A124000000'));                  -- mov eax, fs:[24]       ; thread id
     emit(hex('894608'));                        -- mov [esi+8], eax
+    emit(hex('8B82C4000000'));                  -- mov eax, [edx+C4]      ; Esp
+    for k = 0, 3 do                             -- the top four words of the stack
+        emit(hex('8B48') .. string.char(k * 4));        -- mov ecx, [eax+4k]
+        emit(hex('894E') .. string.char(0x0C + k * 4)); -- mov [esi+0C+4k], ecx
+    end
     emit(hex('5E'));                            -- pop esi
     emit(hex('FF05') .. le(D + 0x14));          -- inc dword [count]
     label('done');
@@ -462,6 +470,46 @@ local W;   -- { p, untilT, base, labels, last, hits, order, phase, total, me }
 
 function M.watching() return W ~= nil; end
 
+local modules = {};   -- module name of an address outside FFXiMain (cached by page)
+local function where(a)
+    local rva = a - W.base;
+    if rva >= 0 and rva < 0x1000000 then return ('FFXiMain+%06X'):format(rva); end
+    local page = a - a % 0x1000;
+    if modules[page] == nil then
+        modules[page] = false;
+        local h = ffi.new('void*[1]');
+        if ffi.C.GetModuleHandleExA(6, ffi.cast('const void*', a), h) ~= 0 then   -- from address, no ref
+            local buf = ffi.new('char[260]');
+            local n = ffi.C.GetModuleFileNameA(h[0], buf, 260);
+            local base = tonumber(ffi.cast('uint32_t', h[0]));
+            modules[page] = { name = ffi.string(buf, n):match('[^\\]+$') or '?', base = base };
+        end
+    end
+    local m = modules[page];
+    return m and ('%s+%X'):format(m.name, a - m.base) or ('%08X'):format(a);
+end
+
+---An address as a place: in the character's model, or plain.
+local function place(a)
+    if W.actor and a >= W.actor and a < W.actor + ACTOR_SPAN then return ('model+0x%03X'):format(a - W.actor); end
+    return ('0x%08X'):format(a);
+end
+
+local rearm;
+
+---A write by a small copy (arguments: where to, where from) into watched slot i: watch where it came from.
+local function follow(i, eip, a1, a2)
+    if W.followed[i] or #W.slots >= 4 then return; end
+    local off = W.slots[i].addr - a1;
+    if off < 0 or off >= 0x10 or a2 < 0x10000 or a2 >= 0x80000000 then return; end
+    local src = a2 + off;
+    for _, w in ipairs(W.slots) do if w.addr == src then return; end end
+    W.followed[i] = true;
+    W.slots[#W.slots + 1] = { addr = src, label = ('%s, copied into DR%d by %s'):format(place(src), i - 1, where(eip)) };
+    rearm();
+    debug.log('jumptest watch: following: DR%d = 0x%X (%s)', #W.slots - 1, src, W.slots[#W.slots].label);
+end
+
 local function drain()
     local p = W.p;
     local count = peek32(p + DATA + 0x14);
@@ -470,50 +518,63 @@ local function drain()
     for n = from, count - 1 do
         local e = p + RINGAT + (n % RING) * ENTRY;
         local eip, dr6, tid = peek32(e), peek32(e + 4), peek32(e + 8);
-        local which = {};
-        for i = 0, 3 do if bit.band(dr6, bit.lshift(1, i)) ~= 0 then which[#which + 1] = 'DR' .. i; end end
-        local rva = eip - W.base;
-        local key = (rva >= 0 and rva < 0x1000000) and ('FFXiMain+%06X'):format(rva) or ('%08X'):format(eip);
-        key = key .. ' ' .. (#which > 0 and table.concat(which, ',') or ('dr6=%X'):format(dr6)) .. ' ' .. W.phase
-            .. (tid == W.me and '' or (' thread %d'):format(tid));
-        if not W.hits[key] then W.hits[key] = 0; W.order[#W.order + 1] = key; end
+        local ret, a1, a2 = peek32(e + 0x0C), peek32(e + 0x10), peek32(e + 0x14);
+        local which, first = {}, nil;
+        for i = 0, 3 do
+            if bit.band(dr6, bit.lshift(1, i)) ~= 0 then which[#which + 1] = 'DR' .. i; first = first or i + 1; end
+        end
+        local key = where(eip) .. ' ' .. (#which > 0 and table.concat(which, ',') or ('dr6=%X'):format(dr6)) .. ' '
+            .. W.phase .. (tid == W.me and '' or (' thread %d'):format(tid)) .. ', back to ' .. where(ret);
+        if not W.hits[key] then
+            W.hits[key] = 0; W.order[#W.order + 1] = key;
+            W.args[key] = ('stack %s %s %s'):format(place(ret), place(a1), place(a2));
+        end
         W.hits[key] = W.hits[key] + 1;
+        if first and W.slots[first] and not W.phase:find('arming') then follow(first, eip, a1, a2); end
     end
     W.total = W.total + (count - W.last);
     W.last = count;
 end
 
----Watches up to four addresses: list of { addr, label }.
-function M.watchStart(list, seconds)
+---Arms the registers on the slots (Dr7: each enabled locally, break on write, 4 bytes).
+rearm = function ()
+    local dr7, addrs = 0, {};
+    for i, w in ipairs(W.slots) do
+        addrs[i] = w.addr;
+        dr7 = bit.bor(dr7, bit.lshift(1, (i - 1) * 2), bit.lshift(0xD, 16 + (i - 1) * 4));
+    end
+    poke32(W.p + DATA + 0x10, dr7);   -- armed: the handler notes hits
+    fillContext(W.p, addrs, dr7);
+    local ok, failed = setAll(W.p);
+    for _, f in ipairs(failed) do debug.log('jumptest watch: %s', f); end
+    return ok, dr7;
+end
+
+---Watches up to four addresses: list of { addr, label }; with follow, small copies into them are
+---followed to where they come from, while slots are free.
+function M.watchStart(list, seconds, actor)
     if W then return 'already watching'; end
     if not okFfi then return 'no ffi'; end
     local b, why = block();
     if not b then return why; end
     local p = b.p;
-    local dr7, addrs = 0, {};
-    for i, w in ipairs(list) do
-        addrs[i] = w.addr;
-        -- enable locally, break on write, 4 bytes
-        dr7 = bit.bor(dr7, bit.lshift(1, (i - 1) * 2), bit.lshift(0xD, 16 + (i - 1) * 4));
-    end
-    W = { p = p, untilT = M.now() + (seconds or 5), base = M.moduleBase(), labels = list,
-        last = peek32(p + DATA + 0x14), hits = {}, order = {}, phase = 'arming', total = 0,
-        me = ffi.C.GetCurrentThreadId() };
-    poke32(p + DATA + 0x10, dr7);   -- armed: the handler notes hits
-    fillContext(p, addrs, dr7);
-    local ok, failed = setAll(p);
+    local slots = {};
+    for i, w in ipairs(list) do slots[i] = { addr = w.addr, label = w.label }; end
+    W = { p = p, untilT = M.now() + (seconds or 5), base = M.moduleBase(), slots = slots, actor = actor,
+        last = peek32(p + DATA + 0x14), hits = {}, order = {}, args = {}, followed = {}, phase = 'arming',
+        total = 0, me = ffi.C.GetCurrentThreadId() };
+    local ok, dr7 = rearm();
     debug.log('jumptest watch: armed on %d threads for %ds, module base 0x%X, dr7 0x%X, xifui on thread %d',
         ok, seconds or 5, W.base, dr7, W.me);
-    for _, f in ipairs(failed) do debug.log('jumptest watch: %s', f); end
-    for i, w in ipairs(list) do debug.log('jumptest watch: DR%d = 0x%X %s', i - 1, w.addr, w.label); end
+    for i, w in ipairs(slots) do debug.log('jumptest watch: DR%d = 0x%X %s', i - 1, w.addr, w.label); end
     -- the self-test: xifui writes the first address with what's there
-    local a = ffi.cast('float*', list[1].addr);
+    local a = ffi.cast('float*', slots[1].addr);
     a[0] = a[0];
     local before = W.last;
     drain();
     debug.log('jumptest watch: self-test %s', W.last > before and 'caught (the registers work)'
         or 'NOT caught: the registers did not take on this thread');
-    W.hits, W.order, W.total = {}, {}, 0;
+    W.hits, W.order, W.args, W.total = {}, {}, {}, 0;
     W.phase = 'logic';
     return nil;
 end
@@ -527,28 +588,25 @@ function M.watchStop(why)
     drain();
     debug.log('jumptest watch: stopped (%s), %d writes; cleared on %d threads', why or 'done', W.total, ok);
     for _, f in ipairs(failed) do debug.log('jumptest watch: %s', f); end
-    for _, k in ipairs(W.order) do debug.log('jumptest watch: %6d  %s', W.hits[k], k); end
+    for i, w in ipairs(W.slots) do debug.log('jumptest watch: DR%d was 0x%X %s', i - 1, w.addr, w.label); end
+    for _, k in ipairs(W.order) do debug.log('jumptest watch: %6d  %s; %s', W.hits[k], k, W.args[k]); end
     W = nil;
 end
 
----Watches the character's height and x (entity and model) for some seconds.
+---Watches the character's height for some seconds, following where the game copies it from.
 function M.watch(seconds)
     local r, why = M.locate();
     if not r then return why; end
     local list = {};
-    if r.entity then
-        list[#list + 1] = { addr = r.entity + r.entityOff, label = 'entity height' };
-        list[#list + 1] = { addr = r.entity + r.entityOff - 4, label = 'entity x' };
-    end
+    if r.entity then list[#list + 1] = { addr = r.entity + r.entityOff, label = 'entity height' }; end
     if #r.actorOffs > 0 then
         local o = r.actorOffs[1];
         list[#list + 1] = { addr = r.actor + o, label = ('model height +0x%03X'):format(o) };
-        list[#list + 1] = { addr = r.actor + o - 4, label = ('model x +0x%03X'):format(o - 4) };
     end
     if #list == 0 then return 'no height copies found to watch'; end
-    local err = M.watchStart(list, seconds);
+    local err = M.watchStart(list, seconds, r.actor);
     if err then return err; end
-    return ('watching %d places for %d s: walk about, up and down a slope, into a wall and a ledge'):format(#list, seconds or 5);
+    return ('watching the height for %d s: walk about, up and down a slope, onto and off a rock'):format(seconds or 5);
 end
 
 ---Each point of the frame: hits since the last point belong to the stretch before it.

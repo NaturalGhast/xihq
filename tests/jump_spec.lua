@@ -109,7 +109,7 @@ test('watch helper and block layout', function ()
     local h = P.helperCode();
     eq(h:byte(1), 0x56, 'push esi'); eq(h:sub(-3), '\194\4\0', 'ret 4');
     local L = P.layout;
-    eq(L.RINGAT + 1024 * 16 <= L.PARAMS, true, 'ring before params');
+    eq(L.RINGAT + L.RING * L.ENTRY <= L.PARAMS, true, 'ring before params');
     eq(L.PARAMS + 0x1C <= L.CONTEXT, true, 'params before context');
     eq(L.CONTEXT + 0x2CC <= L.BLOCK, true, 'context inside the block');
 end);
