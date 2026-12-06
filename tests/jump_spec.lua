@@ -144,6 +144,28 @@ test('jumptest bones: only readable places, and one run at a time', function ()
     P.say, P.gameCommand = say, gc;
 end);
 
+test('jumptest hop: the emote, its lift taken off the position each frame, height back at the end', function ()
+    reset(); clock = 300;
+    local said, sent = {}, {};
+    local say, gc = P.say, P.gameCommand;
+    P.say = function (m) said[#said + 1] = m; end
+    P.gameCommand = function (c) sent[#sent + 1] = c; end
+    eq(P.command({ '/xifui', 'jumptest', 'hop', '123' }):find('must be') ~= nil, true, 'only the four found');
+    mem[actor + 0x7F0] = -0.91;
+    eq(P.command({ '/xifui', 'jumptest', 'hop' }):find('held in place') ~= nil, true, 'asked');
+    P.event('begin');
+    eq(sent[1], '/jump motion', 'emote played');
+    mem[actor + 0x7F0] = -0.91 - 1.6;               -- the body 1.6 up, by the animation
+    clock = 300.4; P.event('begin');
+    near(entPos.h, H + 1.6, 'position 1.6 down: the body stays where it was');
+    near(mem[actor + 0x38], H + 1.6, 'model copy too');
+    mem[actor + 0x7F0] = -0.91;
+    clock = 300 + P.HOP_TIME + 0.1; P.event('begin');
+    near(entPos.h, H, 'height put back');
+    eq(said[#said], 'hop: done, height put back', 'said');
+    P.say, P.gameCommand = say, gc;
+end);
+
 test('watch never follows a copy from the stack', function ()
     eq(P.onStack(0x00D6DE6C, 0x00D6DE00), true, 'just above esp: a local');
     eq(P.onStack(0x00D5F000, 0x00D6DE00), true, 'just below esp: where the exception handling writes');

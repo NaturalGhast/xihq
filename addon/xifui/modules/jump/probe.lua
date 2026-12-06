@@ -520,6 +520,9 @@ local function bonesSample()
     local base, lo, hi, tlo, thi = BR.base, BR.lo, BR.hi, BR.tlo, BR.thi;
     local j = 0;
     for _, pl in ipairs(BR.places) do
+        -- each frame again: a place the game frees meanwhile would end the add-on (the second run, in game)
+        if not pl.gone and not M.readable(pl.addr, pl.size) then pl.gone = true; BR.gone = BR.gone + 1; end
+        if pl.gone then j = j + pl.size / 4; goto next; end
         local f = ffi.cast('const float*', pl.addr);
         for i = 0, pl.size / 4 - 1 do
             local d = f[i] - base[j];
@@ -527,6 +530,7 @@ local function bonesSample()
             if d > hi[j] then hi[j] = d; thi[j] = t; end
             j = j + 1;
         end
+        ::next::
     end
 end
 
@@ -534,6 +538,7 @@ local function bonesReport()
     local out = {};
     local j = 0;
     for _, pl in ipairs(BR.places) do
+        if pl.gone or not M.readable(pl.addr, pl.size) then j = j + pl.size / 4; goto next; end
         local f = ffi.cast('const float*', pl.addr);
         for i = 0, pl.size / 4 - 1 do
             local b = BR.base[j];
@@ -546,11 +551,12 @@ local function bonesReport()
             end
             j = j + 1;
         end
+        ::next::
     end
     table.sort(out, function (a, b) return a.amp > b.amp; end);
     local ent = M.entity();
-    debug.log('jumptest bones: %d places, %d floats; %d swung %.1f-%.1f and came back; the character stayed at height %.3f (began %.3f)',
-        #BR.places, BR.n, #out, M.BONES_MIN, M.BONES_MAX, ent:GetLocalPositionZ(BR.r.idx), BR.r.h);
+    debug.log('jumptest bones: %d places (%d went away during the run), %d floats; %d swung %.1f-%.1f and came back; the character stayed at height %.3f (began %.3f)',
+        #BR.places, BR.gone, BR.n, #out, M.BONES_MIN, M.BONES_MAX, ent:GetLocalPositionZ(BR.r.idx), BR.r.h);
     for k = 1, math.min(#out, 80) do
         local c = out[k];
         debug.log('jumptest bones: %s+%03X  from %8.3f  down %+.3f at %.2f s  up %+.3f at %.2f s', c.name, c.off, c.b,
@@ -576,7 +582,7 @@ local function bonesStart()
     local places = M.bonePlaces(r.actor);
     local n = 0;
     for _, pl in ipairs(places) do n = n + pl.size / 4; end
-    BR = { places = places, n = n, r = r, base = ffi.new('float[?]', n), lo = ffi.new('float[?]', n),
+    BR = { places = places, n = n, r = r, gone = 0, base = ffi.new('float[?]', n), lo = ffi.new('float[?]', n),
         hi = ffi.new('float[?]', n), tlo = ffi.new('float[?]', n), thi = ffi.new('float[?]', n) };
     local j = 0;
     for _, pl in ipairs(places) do
@@ -593,6 +599,72 @@ function M.bones()
     if not okFfi then return 'no ffi'; end
     bonesAsk = true;
     return ('playing /jump motion and watching the model for %.0f s: stand still'):format(M.BONES_TIME);
+end
+
+-- ---------------------------------------------------------------- the hop held in place
+--[[
+Found by jumptest bones (2026-12-06): during /jump motion, model+0x7F0 (and +0x7F4, in step) goes from
+about -0.91 (the body's centre, 0.91 above the feet; up is smaller) to 1.6 higher at 0.41 s, dips 0.07
+at 0.73 s (the landing's knees), and is back by 2 s; model+0x7E8/+0x7EC do the same from 0 by 1.9. The
+character's position doesn't move: it's the animation's lift. jumptest hop plays the emote and for
+HOP_TIME seconds writes the position lower by how far the chosen one has risen from where it began,
+each frame, so the body should hop in place; it logs all four, and puts the height back at the end.
+Stand still for it.
+--]]
+M.HOP_TIME = 2.0
+M.HOP_OFFS = { 0x7E8, 0x7EC, 0x7F0, 0x7F4 };
+
+local HP;   -- the hop test: { r, off, v0, base, t0, traced }
+
+local function hopFrame()
+    if not HP then return; end
+    local r = HP.r;
+    if M.playerIndex() ~= r.idx or M.entity():GetActorPointer(r.idx) ~= r.actor then
+        M.say('hop: the character changed, stopped'); HP = nil; return;
+    end
+    local t = M.now() - HP.t0;
+    if t >= M.HOP_TIME then
+        M.setHeight(r, HP.base);
+        M.say('hop: done, height put back');
+        debug.log('jumptest hop: done, height put back to %.3f', HP.base);
+        HP = nil; return;
+    end
+    local v = M.readFloat(r.actor + HP.off);
+    local lift = v - HP.v0;            -- negative: the body raised (up is smaller)
+    if HP.counter then M.setHeight(r, HP.base - lift); end
+    if t - HP.traced >= 0.02 then
+        HP.traced = t;
+        local vals = {};
+        for _, o in ipairs(M.HOP_OFFS) do vals[#vals + 1] = ('%03X %+.3f'):format(o, M.readFloat(r.actor + o) - HP.v0s[o]); end
+        debug.log('jumptest hop: t %.3f lift %+.3f written %.3f (%s)', t, lift, HP.counter and HP.base - lift or HP.base,
+            table.concat(vals, ', '));
+    end
+end
+
+local hopAsk;
+local function hopStart()
+    local r = M.locate();
+    if not r then M.say('hop: no character'); return; end
+    HP = { r = r, off = hopAsk.off, counter = hopAsk.counter, base = r.h, t0 = M.now(), traced = -1, v0s = {} };
+    for _, o in ipairs(M.HOP_OFFS) do HP.v0s[o] = M.readFloat(r.actor + o); end
+    HP.v0 = M.readFloat(r.actor + HP.off);
+    M.gameCommand('/jump motion');
+    debug.log('jumptest hop: %s by model+0x%03X (from %.3f), height %.3f', HP.counter and 'held in place' or 'watched only',
+        HP.off, HP.v0, r.h);
+end
+
+---jumptest hop [off|offset]: the emote, its lift taken off the position (off: watched only).
+function M.hop(arg)
+    if HP or hopAsk then return 'already running'; end
+    local counter, off = true, 0x7F0;
+    if arg == 'off' then counter = false;
+    elseif arg and tonumber(arg, 16) then off = tonumber(arg, 16); end
+    local ok = false;
+    for _, o in ipairs(M.HOP_OFFS) do if o == off then ok = true; end end
+    if not ok then return 'offset must be one of 7E8 7EC 7F0 7F4'; end
+    hopAsk = { off = off, counter = counter };
+    return counter and ('playing /jump motion held in place by model+0x%03X for %.0f s: stand still'):format(off, M.HOP_TIME)
+        or ('playing /jump motion, only watching, for %.0f s: stand still'):format(M.HOP_TIME);
 end
 
 -- ---------------------------------------------------------------- watch (debug registers)
@@ -952,6 +1024,14 @@ function M.event(phase)
         local ok, err = pcall(bonesFrame);
         if not ok then M.say('bones: ' .. tostring(err)); BR = nil; end
     end
+    if phase == 'begin' and hopAsk then
+        local ok, err = pcall(hopStart);
+        hopAsk = nil;
+        if not ok then M.say('hop: ' .. tostring(err)); HP = nil; end
+    elseif phase == 'begin' and HP then
+        local ok, err = pcall(hopFrame);
+        if not ok then M.say('hop: ' .. tostring(err)); HP = nil; end
+    end
     if phase == 'begin' and groundAsk then
         groundAsk = nil;
         local ok, err = pcall(runGround);
@@ -977,8 +1057,9 @@ function M.command(args)
     if sub == 'watch' then return M.watch(n1 or 5); end
     if sub == 'ground' then return M.ground(); end
     if sub == 'bones' then return M.bones(); end
+    if sub == 'hop' then return M.hop((args[4] or ''):lower() ~= '' and (args[4]):lower() or nil); end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|7F0]|stop]';
 end
 
 return M;
