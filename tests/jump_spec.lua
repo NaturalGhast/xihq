@@ -144,7 +144,7 @@ test('jumptest bones: only readable places, and one run at a time', function ()
     P.say, P.gameCommand = say, gc;
 end);
 
-test('jumptest hop: the emote, its lift taken off the position each frame, height back at the end', function ()
+test('jumptest hop live: the emote, its live lift taken off the position each frame, height back at the end', function ()
     reset(); clock = 300;
     local said, sent = {}, {};
     local say, gc = P.say, P.gameCommand;
@@ -152,7 +152,7 @@ test('jumptest hop: the emote, its lift taken off the position each frame, heigh
     P.gameCommand = function (c) sent[#sent + 1] = c; end
     eq(P.command({ '/xifui', 'jumptest', 'hop', '123' }):find('must be') ~= nil, true, 'only the four found');
     mem[actor + 0x7F0] = -0.91;
-    eq(P.command({ '/xifui', 'jumptest', 'hop' }):find('held in place') ~= nil, true, 'asked');
+    eq(P.command({ '/xifui', 'jumptest', 'hop', 'live' }):find('model%+0x7F0') ~= nil, true, 'asked');
     P.event('begin');
     eq(sent[1], '/jump motion', 'emote played');
     mem[actor + 0x7F0] = -0.91 - 1.6;               -- the body 1.6 up, by the animation
@@ -163,6 +163,35 @@ test('jumptest hop: the emote, its lift taken off the position each frame, heigh
     clock = 300 + P.HOP_TIME + 0.1; P.event('begin');
     near(entPos.h, H, 'height put back');
     eq(said[#said], 'hop: done, height put back', 'said');
+    P.say, P.gameCommand = say, gc;
+end);
+
+test('jumptest hop: plays back the recorded lift from the frame the animation first moves', function ()
+    reset(); clock = 400;
+    local said, sent = {}, {};
+    local say, gc = P.say, P.gameCommand;
+    P.say = function (m) said[#said + 1] = m; end
+    P.gameCommand = function (c) sent[#sent + 1] = c; end
+    eq(P.command({ '/xifui', 'jumptest', 'hop', 'zz' }):find('takes off, live') ~= nil, true, 'unknown word refused');
+    mem[actor + 0x7F0] = -0.91;
+    eq(P.command({ '/xifui', 'jumptest', 'hop' }):find('recorded lift') ~= nil, true, 'asked');
+    P.event('begin');
+    eq(sent[1], '/jump motion', 'emote played');
+    clock = 400.05; P.event('begin');
+    near(entPos.h, H, 'nothing written before the animation moves');
+    mem[actor + 0x7F0] = -0.91 - 0.05;               -- the animation starts
+    clock = 400.10; P.event('begin');
+    near(entPos.h, H - P.hopLift(0), 'onset frame: the curve from its start');
+    mem[actor + 0x7F0] = -0.91 + 5;                   -- whatever the live value does now, the curve rules
+    clock = 400.10 + 0.364; P.event('begin');
+    near(entPos.h, H + 1.571, 'the top of the hop: 1.571 down');
+    near(mem[actor + 0x38], H + 1.571, 'model copy too');
+    clock = 400.10 + 1.0; P.event('begin');
+    near(entPos.h, H, 'after the curve: back on the floor');
+    clock = 400 + P.HOP_TIME + 0.1; P.event('begin');
+    eq(said[#said], 'hop: done, height put back', 'said');
+    near(P.hopLift(0.3085), (-1.502 + -1.535) / 2, 'between two points: interpolated');
+    eq(P.hopLift(-0.1), 0, 'before: none'); eq(P.hopLift(2), 0, 'after: none');
     P.say, P.gameCommand = say, gc;
 end);
 

@@ -604,17 +604,46 @@ end
 -- ---------------------------------------------------------------- the hop held in place
 --[[
 Found by jumptest bones (2026-12-06): during /jump motion, model+0x7F0 (and +0x7F4, in step) goes from
-about -0.91 (the body's centre, 0.91 above the feet; up is smaller) to 1.6 higher at 0.41 s, dips 0.07
-at 0.73 s (the landing's knees), and is back by 2 s; model+0x7E8/+0x7EC do the same from 0 by 1.9. The
-character's position doesn't move: it's the animation's lift. jumptest hop plays the emote and for
-HOP_TIME seconds writes the position lower by how far the chosen one has risen from where it began,
-each frame, so the body should hop in place; it logs all four, and puts the height back at the end.
-Stand still for it.
+about -0.91 (the body's centre, 0.91 above the feet; up is smaller) to 1.57 higher at 0.36 s and is back
+by about 0.8 s; model+0x7E8/+0x7EC do much the same from 0. The character's position doesn't move: it's
+the animation's lift.
+
+Taking the live value off the position each frame ("live") does not work: once the position moves, those
+values move with it a few frames late, and the hop rings on (+-0.2 to 0.4) long after the animation
+ends. So the default plays back HOP_CURVE, the lift recorded by "jumptest hop off" (watched only), from
+the frame model+0x7F0 first moves (nothing is written until then, so that frame is the animation's own).
+It logs all four values, and puts the height back at the end. Stand still for it.
 --]]
 M.HOP_TIME = 2.0
 M.HOP_OFFS = { 0x7E8, 0x7EC, 0x7F0, 0x7F4 };
+M.HOP_ONSET = -0.02;    -- model+0x7F0 this far up from where it began: the animation has started
 
-local HP;   -- the hop test: { r, off, v0, base, t0, traced }
+--- The lift of /jump motion (model+0x7F0, up is smaller) by seconds from the frame it first moved
+--- past HOP_ONSET; recorded 2026-12-06 standing still, watched only.
+M.HOP_CURVE = {
+    { 0.000, -0.042 }, { 0.037, -0.103 }, { 0.059, -0.259 }, { 0.096, -0.359 }, { 0.119, -0.471 },
+    { 0.142, -0.598 }, { 0.164, -0.743 }, { 0.185, -0.901 }, { 0.210, -1.076 }, { 0.231, -1.274 },
+    { 0.252, -1.400 }, { 0.273, -1.450 }, { 0.297, -1.502 }, { 0.320, -1.535 }, { 0.343, -1.567 },
+    { 0.364, -1.571 }, { 0.402, -1.561 }, { 0.423, -1.553 }, { 0.445, -1.525 }, { 0.466, -1.462 },
+    { 0.487, -1.340 }, { 0.532, -1.189 }, { 0.557, -1.039 }, { 0.578, -0.886 }, { 0.601, -0.629 },
+    { 0.624, -0.218 }, { 0.647, -0.059 }, { 0.685,  0.041 }, { 0.706,  0.015 }, { 0.750, -0.011 },
+    { 0.794,  0.000 },
+};
+
+---The recorded lift s seconds after the onset frame (0 before it and after the end).
+function M.hopLift(s)
+    local c = M.HOP_CURVE;
+    if s < 0 or s >= c[#c][1] then return 0; end
+    for i = 2, #c do
+        if s < c[i][1] then
+            local a, b = c[i - 1], c[i];
+            return a[2] + (b[2] - a[2]) * (s - a[1]) / (b[1] - a[1]);
+        end
+    end
+    return 0;
+end
+
+local HP;   -- the hop test: { r, mode, off, v0, v0s, base, t0, on, traced }
 
 local function hopFrame()
     if not HP then return; end
@@ -629,15 +658,23 @@ local function hopFrame()
         debug.log('jumptest hop: done, height put back to %.3f', HP.base);
         HP = nil; return;
     end
-    local v = M.readFloat(r.actor + HP.off);
-    local lift = v - HP.v0;            -- negative: the body raised (up is smaller)
-    if HP.counter then M.setHeight(r, HP.base - lift); end
+    local raw = M.readFloat(r.actor + HP.off) - HP.v0;   -- negative: the body raised (up is smaller)
+    local lift = 0;
+    if HP.mode == 'live' then
+        lift = raw;
+    elseif HP.mode == 'curve' then
+        if not HP.on and M.readFloat(r.actor + 0x7F0) - HP.v0s[0x7F0] < M.HOP_ONSET then
+            HP.on = t;
+            debug.log('jumptest hop: the animation moved at t %.3f', t);
+        end
+        if HP.on then lift = M.hopLift(t - HP.on); end
+    end
+    if HP.mode ~= 'off' then M.setHeight(r, HP.base - lift); end
     if t - HP.traced >= 0.02 then
         HP.traced = t;
         local vals = {};
         for _, o in ipairs(M.HOP_OFFS) do vals[#vals + 1] = ('%03X %+.3f'):format(o, M.readFloat(r.actor + o) - HP.v0s[o]); end
-        debug.log('jumptest hop: t %.3f lift %+.3f written %.3f (%s)', t, lift, HP.counter and HP.base - lift or HP.base,
-            table.concat(vals, ', '));
+        debug.log('jumptest hop: t %.3f lift %+.3f written %.3f (%s)', t, lift, HP.base - lift, table.concat(vals, ', '));
     end
 end
 
@@ -645,26 +682,34 @@ local hopAsk;
 local function hopStart()
     local r = M.locate();
     if not r then M.say('hop: no character'); return; end
-    HP = { r = r, off = hopAsk.off, counter = hopAsk.counter, base = r.h, t0 = M.now(), traced = -1, v0s = {} };
+    HP = { r = r, mode = hopAsk.mode, off = hopAsk.off, base = r.h, t0 = M.now(), traced = -1, v0s = {} };
     for _, o in ipairs(M.HOP_OFFS) do HP.v0s[o] = M.readFloat(r.actor + o); end
-    HP.v0 = M.readFloat(r.actor + HP.off);
+    HP.v0 = HP.v0s[HP.off];
     M.gameCommand('/jump motion');
-    debug.log('jumptest hop: %s by model+0x%03X (from %.3f), height %.3f', HP.counter and 'held in place' or 'watched only',
-        HP.off, HP.v0, r.h);
+    debug.log('jumptest hop: %s (model+0x%03X from %.3f), height %.3f',
+        HP.mode == 'curve' and 'held in place by the recorded lift' or HP.mode == 'live' and 'held in place by the live value'
+        or 'watched only', HP.off, HP.v0, r.h);
 end
 
----jumptest hop [off|offset]: the emote, its lift taken off the position (off: watched only).
-function M.hop(arg)
+---jumptest hop [off|live [offset]|offset]: the emote with its lift taken off the position: the recorded
+---lift by default, the live value with live (or an offset), only watched with off.
+function M.hop(arg, arg2)
     if HP or hopAsk then return 'already running'; end
-    local counter, off = true, 0x7F0;
-    if arg == 'off' then counter = false;
-    elseif arg and tonumber(arg, 16) then off = tonumber(arg, 16); end
+    local mode, off = 'curve', 0x7F0;
+    if arg == 'off' then mode = 'off';
+    elseif arg == 'live' then mode = 'live'; if arg2 and tonumber(arg2, 16) then off = tonumber(arg2, 16); end
+    elseif arg and tonumber(arg, 16) then mode = 'live'; off = tonumber(arg, 16);
+    elseif arg then return 'hop takes off, live, or one of 7E8 7EC 7F0 7F4'; end
     local ok = false;
     for _, o in ipairs(M.HOP_OFFS) do if o == off then ok = true; end end
     if not ok then return 'offset must be one of 7E8 7EC 7F0 7F4'; end
-    hopAsk = { off = off, counter = counter };
-    return counter and ('playing /jump motion held in place by model+0x%03X for %.0f s: stand still'):format(off, M.HOP_TIME)
-        or ('playing /jump motion, only watching, for %.0f s: stand still'):format(M.HOP_TIME);
+    hopAsk = { mode = mode, off = off };
+    if mode == 'curve' then
+        return ('playing /jump motion held in place by the recorded lift for %.0f s: stand still'):format(M.HOP_TIME);
+    elseif mode == 'live' then
+        return ('playing /jump motion held in place by model+0x%03X for %.0f s: stand still'):format(off, M.HOP_TIME);
+    end
+    return ('playing /jump motion, only watching, for %.0f s: stand still'):format(M.HOP_TIME);
 end
 
 -- ---------------------------------------------------------------- watch (debug registers)
@@ -1057,9 +1102,12 @@ function M.command(args)
     if sub == 'watch' then return M.watch(n1 or 5); end
     if sub == 'ground' then return M.ground(); end
     if sub == 'bones' then return M.bones(); end
-    if sub == 'hop' then return M.hop((args[4] or ''):lower() ~= '' and (args[4]):lower() or nil); end
+    if sub == 'hop' then
+        local a, b = (args[4] or ''):lower(), (args[5] or ''):lower();
+        return M.hop(a ~= '' and a or nil, b ~= '' and b or nil);
+    end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|7F0]|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|stop]';
 end
 
 return M;
