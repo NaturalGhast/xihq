@@ -509,7 +509,7 @@ end
 ---/xifui camtrace: logs what the game does to the camera every frame for a few seconds.
 function M.startTrace(seconds)
     M.trace = M.sys.now() + (seconds or 5);
-    L.seen, L.watch, L.steadySince, L.prevGame, L.tracePos = nil, nil, nil, nil, nil;
+    L.seen, L.watch, L.steadySince, L.prevGame, L.tracePos, L.anim = nil, nil, nil, nil, nil, nil;
 end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); M.holdFacing(); end end
@@ -918,6 +918,20 @@ local function traceSteer(phase, dt)
         end
     end);
     if not okX then debug.log('steer extras: %s', tostring(errX)); end
+    -- The model's animation state (0x40-0x1FC: during turns the game swapped 0.9265 between 0x54 and 0x58 and a
+    -- timer at 0x16C ran, like the run animation restarted and blended): every float there that changed since the
+    -- last frame, to see what a turn sets off and how the legs keep pace.
+    local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+    if type(actor) == 'number' and actor ~= 0 then
+        L.anim = L.anim or {};
+        local parts = {};
+        for off = 0x40, 0x1FC, 4 do
+            local v = ashita.memory.read_float(actor + off);
+            if L.anim[off] ~= v and not (v ~= v) then parts[#parts + 1] = ('%X=%.4g'):format(off, v); end
+            L.anim[off] = v;
+        end
+        debug.log('steer anim: %s', table.concat(parts, ' '));
+    end
     -- Where the game's camera looks (its look-at point) against where the character stands, along the way it
     -- faces (+ ahead) and across it (+ left): a look-at that trails the character would stall the view after a turn.
     local addr = cameraAddr();
