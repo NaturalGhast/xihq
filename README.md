@@ -22,8 +22,10 @@ server-driven menus (shops, auction house, delivery box, Mog House, synthesis) a
 - **Right-click a line:** Tell, Invite, Check or Target its sender, or copy the line or the whole tab.
 - **Game log:** the game's own log is hidden. During events, what NPCs say shows in a box at the bottom
   of the screen, as FFXIV's talk window: the speaker's name on a plate, the words written out, an arrow
-  when it waits for you. Click the box (or press Enter) to go on. The game's own event window is hidden
-  meanwhile. Choices are still the game's own for now. Off: Windows tab, *NPC dialogue in its own box*.
+  when it waits for you. Click the box (or press Enter) to go on. As Balloon does, the box shows the
+  game's own words: no timestamps from other add-ons, the name only on its plate, item and key item
+  colours kept, and the game's line breaks reflowed to the box. Choices are still the game's own for now.
+  Off: Windows tab, *NPC dialogue in its own box*.
 - **Japanese text** shows properly (the game's Shift-JIS text is converted to UTF-8).
 - **Text files:** chat can be saved to `Ashita\chatlogs\xifui\<character>\<date>.txt` (off by default).
 - **Scaling:** text is drawn at its real size for your resolution, not stretched. The size is set for

@@ -680,4 +680,42 @@ test('talk: the event window is hidden while the box has the words, and goes on 
     talk.page, talk.native = nil, false;
 end);
 
+test('talk: the box gets the game line (no timestamps), the name only on its plate, colours kept', function ()
+    local talk = require('modules.ui.windows.talk');
+    local ev, toU = talk.inEvent, talk.toUtf8;
+    talk.inEvent = function () return true; end
+    talk.toUtf8 = function (x) return x; end
+    talk.page = nil;
+    local P = string.char(0x7F, 0x31);
+    local game = "Mariadok : Your fate rides on the changing winds of Vana'diel.\7   I can give you insight on "
+        .. '\30\2Rolanberry\30\1 trees.' .. P;
+    -- as a timestamp add-on leaves it
+    local stamped = '\30Q[21:47:01]\30\1 ' .. game:gsub('\7', '\n\30Q[21:47:01]\30\1 ');
+    local e = { mode = 151, mode_modified = 151, message = game, message_modified = stamped };
+    talk.text_in(e);
+    eq(talk.page.name, 'Mariadok', 'speaker on the plate');
+    eq(talk.page.text, "Your fate rides on the changing winds of Vana'diel. I can give you insight on Rolanberry trees.",
+        'no name, no time, one paragraph');
+    local item;
+    for _, r in ipairs(talk.page.runs) do if r.t == 'Rolanberry' then item = r; end end
+    eq(item ~= nil and item.c ~= nil, true, 'the item keeps its colour');
+    -- a stamped line with no original still loses its time
+    local name, _, text = talk.clean(stamped);
+    eq(name, 'Mariadok', 'name from a stamped line');
+    eq(text:sub(1, 15), 'Your fate rides', 'time gone');
+    -- laid out: words in order, the item a piece of its own, spaces kept between runs
+    local lines = talk.layout(talk.page, 100000, 19);
+    eq(#lines, 1, 'one line when wide');
+    local words = {};
+    for _, pc in ipairs(lines[1]) do words[#words + 1] = pc.t; end
+    eq(table.concat(words, ' '), talk.page.text, 'every word');
+    local narrow = talk.layout({ runs = talk.page.runs }, 120, 19);
+    eq(#narrow > 1, true, 'wraps when narrow');
+    -- narration: no plate
+    local n2 = talk.clean('The door is locked.' .. P);
+    eq(n2, nil, 'no speaker');
+    talk.inEvent, talk.toUtf8 = ev, toU;
+    talk.page = nil;
+end);
+
 return results;

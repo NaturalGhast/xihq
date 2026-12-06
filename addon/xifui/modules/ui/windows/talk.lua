@@ -17,6 +17,7 @@ local W         = require('modules.ui.widgets');
 local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
 local parse     = require('modules.chat.parse');
+local channels  = require('modules.chat.channels');
 local okEnc, enc = pcall(require, 'lib.encoding');
 
 local M = { page = nil, S = nil };
@@ -74,7 +75,8 @@ function M.text_in(e)
     if not M.enabled() or not M.inEvent() then return; end
     local mode = bit.band(e.mode_modified or e.mode or 0, 0xFF);
     if not M.NPC_MODES[mode] then return; end
-    local raw = e.message_modified or e.message or '';
+    -- the game's own line: other add-ons' changes (timestamps and such) are for the log, not this box
+    local raw = e.message or e.message_modified or '';
     local codes = M.codes(raw);
     local waits, other = false, nil;
     for _, c in ipairs(codes) do
@@ -87,32 +89,82 @@ function M.text_in(e)
         return;
     end
     M.native = false;
-    local _, plain = parse.parse(raw, M.toUtf8);
-    plain = plain or '';
-    if plain:gsub('%s', '') == '' and not waits then return; end
-    M.add(plain, waits);
+    local name, runs, text = M.clean(raw);
+    if text == '' and not waits then return; end
+    M.add(name, runs, text, waits);
     if waits then
         e.blocked = false;
         e.message_modified = PROMPT;    -- the game still waits on it; its log shows no words
     else
         e.blocked = true;
     end
-    debug.log('talk: mode %d %s: %s', mode, waits and 'waits' or 'goes on', plain:sub(1, 60));
+    debug.log('talk: mode %d %s: %s%s', mode, waits and 'waits' or 'goes on', name and (name .. ' | ') or '', text:sub(1, 60));
+end
+
+-- A time other add-ons put at the start of a line: [21:47:01], 21:47, [9:47 PM].
+local STAMP = '%[?%d%d?:%d%d[:%d]*%s*[AaPp]?[Mm]?%]?';
+
+---A line as the box shows it: who speaks (nil for narration), the words as coloured runs
+---{ { t = text, c = colour or nil }, ... }, and the words as plain text. As Balloon does: the speaker's
+---"Name : " comes off (the name goes on its plate), item and key item colours stay, and the game's
+---line breaks (made for its narrow window) become spaces.
+function M.clean(raw)
+    local segs = parse.parse(raw, M.toUtf8);
+    local runs = {};
+    for _, sg in ipairs(segs) do
+        local c = sg.c1 and channels.palette1[sg.c1] or nil;
+        runs[#runs + 1] = { t = sg.t, c = c };
+    end
+    -- timestamps (none in the game's own line, but in case one comes through)
+    local first = true;
+    for _, r in ipairs(runs) do
+        r.t = r.t:gsub('\n%s*' .. STAMP, '\n');
+        if first then
+            r.t = r.t:gsub('^%s*' .. STAMP, '');
+            if r.t:find('%S') then first = false; end
+        end
+    end
+    -- the speaker
+    local all = {};
+    for i, r in ipairs(runs) do all[i] = r.t; end
+    local plain = table.concat(all);
+    local lead = #plain:match('^%s*');
+    local name, words = M.speaker(plain:sub(lead + 1));
+    local cut = lead + (name and (#plain - lead - #words) or 0);
+    for _, r in ipairs(runs) do
+        if cut <= 0 then break; end
+        local n = math.min(cut, #r.t);
+        r.t = r.t:sub(n + 1);
+        cut = cut - n;
+    end
+    -- the game's line breaks: spaces
+    local out = {};
+    for _, r in ipairs(runs) do
+        r.t = r.t:gsub('%s*\n%s*', ' ');
+        if r.t ~= '' then out[#out + 1] = r; end
+    end
+    if out[#out] then out[#out].t = out[#out].t:gsub('%s+$', ''); end
+    if out[1] then out[1].t = out[1].t:gsub('^%s+', ''); end
+    all = {};
+    for i, r in ipairs(out) do all[i] = r.t; end
+    return name, out, table.concat(all);
 end
 
 ---A line for the box. A line after one the game waited on starts a new page; otherwise it joins the
 ---page when the same one speaks.
-function M.add(plain, waits)
-    local name, words = M.speaker(plain);
+function M.add(name, runs, text, waits)
     local p = M.page;
     local t = M.now();
     if p and not p.waits and not p.sent and p.name == name then
-        p.text = p.text .. '\n' .. words;
+        p.runs[#p.runs + 1] = { br = true };
+        for _, r in ipairs(runs) do p.runs[#p.runs + 1] = r; end
+        p.text = p.text .. '\n' .. text;
         p.waits = waits;
         p.at = t;
+        p.layout = nil;
         return p;
     end
-    M.page = { name = name, text = words, waits = waits, sent = false, at = t, start = t, full = false };
+    M.page = { name = name, runs = runs, text = text, waits = waits, sent = false, at = t, start = t, full = false };
     return M.page;
 end
 
@@ -146,40 +198,72 @@ function M.tick()
     if debug.on then M.probe(on); end
 end
 
----With /xifui debug: logs the menu an event opens (choices are a menu of the game's), and once a dump
----of its object, to find where its options are kept.
+---With /xifui debug: logs the menus an event opens, and for a choice (the game's query menu) where text
+---is kept around it, to find its options: every readable run of letters in the menu's object and header,
+---and in what they point to, two steps out. Only memory Windows says is readable is read.
 function M.probe(on)
     local m = on and M.menu() or '';
-    if m == M.lastMenu then return; end
-    M.lastMenu = m;
-    if m == '' then debug.log('talk: event menu closed'); return; end
-    debug.log('talk: event menu "%s" open', m);
-    local obj, header = gamestate.menuObject();
-    local function dump(label, at, n)
-        if at == 0 then return; end
-        for off = 0, n - 1, 16 do
-            local hex, txt = {}, {};
-            for i = 0, 15 do
-                local b = ashita.memory.read_uint8(at + off + i);
-                hex[#hex + 1] = ('%02X'):format(b);
-                txt[#txt + 1] = (b >= 0x20 and b < 0x7F) and string.char(b) or '.';
+    if m ~= M.lastMenu then
+        M.lastMenu = m;
+        if m == '' then debug.log('talk: event menu closed'); else debug.log('talk: event menu "%s" open', m); end
+        M.scanAt = (m ~= '' and m ~= M.msg.WAIT_MENU) and (M.now() + 0.3) or nil;   -- once it has filled in
+    end
+    if M.scanAt and M.now() >= M.scanAt then
+        M.scanAt = nil;
+        local ok, err = pcall(M.scan, m);
+        if not ok then debug.log('talk: scan failed: %s', tostring(err)); end
+    end
+end
+
+pcall(function ()
+    ffi.cdef([[
+        typedef struct { void* BaseAddress; void* AllocationBase; uint32_t AllocationProtect; size_t RegionSize;
+            uint32_t State; uint32_t Protect; uint32_t Type; } xifui_MBI;
+        size_t VirtualQuery(const void* addr, xifui_MBI* info, size_t len);
+    ]]);
+end);
+
+---True when n bytes at addr can be read.
+local function readable(addr, n)
+    if not okFfi or addr < 0x10000 or addr > 0x7FFE0000 then return false; end
+    local ok, res = pcall(function ()
+        local mbi = ffi.new('xifui_MBI');
+        if ffi.C.VirtualQuery(ffi.cast('const void*', addr), mbi, ffi.sizeof(mbi)) == 0 then return false; end
+        if mbi.State ~= 0x1000 then return false; end                      -- committed
+        local pr = mbi.Protect;
+        if bit.band(pr, 0x101) ~= 0 then return false; end                 -- no access, guard
+        if bit.band(pr, 0xEE) == 0 then return false; end                  -- some read right
+        local base = tonumber(ffi.cast('uint32_t', mbi.BaseAddress));
+        return addr + n <= base + tonumber(mbi.RegionSize);
+    end);
+    return ok and res;
+end
+
+function M.scan(name)
+    local obj, hdr = gamestate.menuObject();
+    debug.log('talk: looking for text around menu "%s" (obj %08X, hdr %08X)', name, obj, hdr);
+    local found, seen, visits = 0, {}, 0;
+    local function look(path, at, n, depth)
+        if found > 120 or seen[at] or visits > 3000 or not readable(at, n) then return; end
+        visits = visits + 1;
+        seen[at] = true;
+        local bytes = ashita.memory.read_string(at, n) or '';
+        for pos, run in bytes:gmatch('()([%w%p][%w%p ][%w%p ][%w%p ]+)') do
+            if found > 120 then break; end
+            found = found + 1;
+            debug.log('  %s+%03X "%s"', path, pos - 1, run:sub(1, 80));
+        end
+        if depth <= 0 then return; end
+        for off = 0, n - 4, 4 do
+            local ptr = ashita.memory.read_uint32(at + off);
+            if ptr >= 0x10000 and ptr % 4 == 0 and not seen[ptr] then
+                look(('%s+%03X>'):format(path, off), ptr, 0x200, depth - 1);
             end
-            debug.log('  %s+%03X %s  %s', label, off, table.concat(hex, ' '), table.concat(txt));
         end
     end
-    pcall(function ()
-        dump('obj', obj, 0x100);
-        dump('hdr', header, 0x100);
-        -- what the object points to: options may be text it holds elsewhere
-        for off = 0, 0xFC, 4 do
-            local ptr = ashita.memory.read_uint32(obj + off);
-            if ptr > 0x10000 and ptr < 0x7FFF0000 and ptr ~= header then
-                local s = ashita.memory.read_string(ptr, 48) or '';
-                s = s:gsub('%z.*', '');
-                if #s >= 3 and not s:find('[%c]') then debug.log('  obj+%03X -> "%s"', off, s); end
-            end
-        end
-    end);
+    look('obj', obj, 0x200, 2);
+    look('hdr', hdr, 0x200, 2);
+    debug.log('talk: %d runs of text found', found);
 end
 
 ---Enter pressed (the game takes it itself): the page it waited on is done.
@@ -214,6 +298,41 @@ local function chars(s)
     return out;
 end
 
+---The page's words laid out in lines no wider than width: each line a list of pieces { t, c, x, cs }
+---(cs: its characters, for writing out), and lines.chars the count of them all. Kept until it changes.
+function M.layout(p, width, size)
+    if p.layout and p.layoutW == width then return p.layout; end
+    local lines = { {} };
+    local x, total, gapNext = 0, 0, false;
+    local space = W.measure(' ', size);
+    for _, r in ipairs(p.runs or { { t = p.text } }) do
+        if r.br then
+            lines[#lines + 1] = {};
+            x, gapNext = 0, false;
+        else
+            for sp, word in r.t:gmatch('(%s*)(%S+)') do
+                local line = lines[#lines];
+                local gap = (#line > 0 and (sp ~= '' or gapNext)) and space or 0;
+                local w = W.measure(word, size);
+                if #line > 0 and x + gap + w > width then
+                    lines[#lines + 1] = {};
+                    line = lines[#lines];
+                    x, gap = 0, 0;
+                end
+                local cs = chars(word);
+                line[#line + 1] = { t = word, c = r.c, x = x + gap, cs = cs };
+                x = x + gap + w;
+                total = total + #cs;
+                gapNext = false;
+            end
+            gapNext = r.t:find('%s$') ~= nil;
+        end
+    end
+    lines.chars = total;
+    p.layout, p.layoutW = lines, width;
+    return lines;
+end
+
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBackground or 0,
     ImGuiWindowFlags_NoSavedSettings or 0, ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoFocusOnAppearing or 0);
 
@@ -227,7 +346,7 @@ function M.draw(scale)
     local bw = math.min(900 * s, sw - 40 * s);
     local size = 19;
     local pad = 26 * s;
-    local lines = W.wrap(p.text, bw - pad * 2, size);
+    local lines = M.layout(p, bw - pad * 2, size);
     local lh = 28 * s;
     local bh = math.max(120 * s, pad * 2 + #lines * lh + 10 * s);
     local bx = (sw - bw) / 2;
@@ -260,17 +379,18 @@ function M.draw(scale)
         end
 
         -- the words, written out
-        local total = 0;
-        local per = {};
-        for i, line in ipairs(lines) do per[i] = chars(line); total = total + #per[i]; end
+        local total = lines.chars;
         local shown = p.full and total or math.floor((t - p.start) * SPEED);
         if shown >= total then p.full = true; shown = total; end
         local left = shown;
-        for i, cs in ipairs(per) do
-            if left <= 0 then break; end
-            local n = math.min(left, #cs);
-            W.text(dl, bx + pad, by + pad + (i - 1) * lh, table.concat(cs, '', 1, n), theme.C.title, size, false, true);
-            left = left - n;
+        for i, line in ipairs(lines) do
+            for _, piece in ipairs(line) do
+                if left <= 0 then break; end
+                local n = math.min(left, #piece.cs);
+                W.text(dl, bx + pad + piece.x, by + pad + (i - 1) * lh, n == #piece.cs and piece.t or table.concat(piece.cs, '', 1, n),
+                    piece.c or theme.C.title, size, false, true);
+                left = left - n;
+            end
         end
 
         -- waiting for you: a bobbing arrow
