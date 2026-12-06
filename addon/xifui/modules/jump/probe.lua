@@ -61,6 +61,7 @@ local TOL_XY, TOL_H = 0.01, 0.05;
 
 -- Seams for tests.
 M.readFloat = function (a) return ashita.memory.read_float(a); end
+M.readU32 = function (a) return ashita.memory.read_uint32(a); end
 M.writeFloat = function (a, v) ashita.memory.write_float(a, v); end
 M.read32 = function (a) return ashita.memory.read_uint32(a); end
 M.now = function () return os.clock(); end
@@ -857,7 +858,12 @@ function M.flattenChunk(a, size)
             if idx == 0 or idx >= 0x80000000 then return 'hips height not animated'; end
             local at, n = base + idx * 4, nfr + 1;
             if at + n * 4 > a + size then return 'track past the end'; end
-            if FL[at] then return 'already done'; end
+            if FL[at] then
+                local f, same = FL[at], true;
+                for k = 0, f.n - 1 do if rdF(at + k * 4) ~= f.new[k] then same = false; break; end end
+                if same then return 'already done'; end
+                FL[at] = nil;   -- the memory has been used again since: new data there
+            end
             if not writable(at, n * 4) then return 'not writable'; end
             local orig, new, lowest = {}, {}, 0;
             for k = 0, n - 1 do
@@ -873,6 +879,36 @@ function M.flattenChunk(a, size)
         end
     end
     return 'no hips entry';
+end
+
+---Whether a jump motion changed by flatten still holds what was written (none: false).
+function M.flatIntact()
+    for at, f in pairs(FL) do
+        if peekU32(f.chunk) == 0x30706D6A and M.readable(at, f.n * 4) then
+            local same = true;
+            for k = 0, f.n - 1 do if rdF(at + k * 4) ~= f.new[k] then same = false; break; end end
+            if same then return true; end
+        end
+    end
+    return false;
+end
+
+---Starts flattening every jump motion in memory, in the background (false: a look through memory is
+---already under way).
+function M.flattenStart()
+    if MF or mfAsk then return false; end
+    M.motionFind(nil, nil, true);
+    if MF then MF.quiet = true; end   -- the jump's own: only the log hears of it
+    return MF ~= nil;
+end
+
+function M.flattening() return MF ~= nil and MF.flatten == true; end
+
+---How many motion tracks flatten has changed (and not put back).
+function M.flatCount()
+    local n = 0;
+    for _ in pairs(FL) do n = n + 1; end
+    return n;
 end
 
 ---Puts every changed track back, where it still holds what was written; how many.
@@ -918,7 +954,7 @@ local function mfFrame()
         local a = MF.addr;
         if a >= MF.stop then
             if MF.flatten then
-                M.say(('flatten: %d of %d jump motions changed (see the log)'):format(MF.done, #MF.found));
+                if not MF.quiet then M.say(('flatten: %d of %d jump motions changed (see the log)'):format(MF.done, #MF.found)); end
                 debug.log('jumptest flatten: done, %d of %d changed', MF.done, #MF.found);
                 MF = nil; return;
             end

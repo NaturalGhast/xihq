@@ -475,86 +475,79 @@ test('the /jump emote, when on, plays with the same arc; lead holds it back; off
     J.command = cmd;
 end);
 
-local hop = require('modules.jump.hop');
+-- the probe's flatten, stood in for: calls counted
+local flatCalls, unflatCalls = 0, 0;
+local zoneNow, flatN, flatOk = 100, 0, false;
+local realFlatten = { P.flattenStart, P.flattening, P.unflatten, P.zone, P.flatCount, P.flatIntact, P.readU32 };
+local nameAt = 0x206C6469;   -- 'idl '
+P.flattenStart = function () flatCalls = flatCalls + 1; return true; end
+P.flattening = function () return false; end
+P.unflatten = function () unflatCalls = unflatCalls + 1; return 3; end
+P.zone = function () return zoneNow; end
+P.flatCount = function () return flatN; end
+P.flatIntact = function () return flatOk; end
+P.readU32 = function (a) return a == actor + 0x7D8 and nameAt or 0; end
 
-test("the emote's hop is held in place: the arc less the recorded lift, on to its end after landing", function ()
-    local sent = {};
-    local cmd = J.command;
-    J.command = function (c) sent[#sent + 1] = c; end
-    J.configure({ emote_anim = true, lead = 0 });
-    reset(); clock = 150;
-    gameFloor(function () return H; end);
-    mem[actor + hop.OFF] = -0.91;
-    J.press();
-    eq(sent[1], '/jump motion', 'emote asked for');
-    clock = 150.03; J.frame();
-    near(entPos.h, H - J.arc(0.03), 'before the animation moves: the arc alone');
-    eq(J.sink(), 0, 'nothing for the camera');
-    mem[actor + hop.OFF] = -0.91 - 0.05;               -- the animation starts
-    clock = 150.06; J.frame();
-    local s = -hop.lift(hop.LEAD);
-    near(entPos.h, H - J.arc(0.06) + s, 'onset: the arc, sunk by the curve LEAD ahead');
-    near(J.sink(), s, 'the camera told');
-    mem[actor + hop.OFF] = -0.91 - 1.5;
-    clock = 150.06 + 0.364 - hop.LEAD; J.frame();
-    near(entPos.h, H - J.arc(clock - 150) + 1.571, 'the hop at its top: 1.571 below the arc');
-    eq(J.jumping(), true, 'the sink is no landing');
-    mem[actor + hop.OFF] = -0.91 - 0.1;
-    clock = 150 + 2 * J.RISE + 0.005; J.frame();
-    eq(J.jumping(), false, 'landed');
-    near(entPos.h, H - hop.lift(clock - 150.06 + hop.LEAD), 'on the floor, the rest of the hop still held');
-    mem[actor + hop.OFF] = -0.91;
-    clock = 150.06 + hop.END; J.frame();
-    near(entPos.h, H, 'the hop over: on the floor'); eq(J.sink(), 0, 'camera back');
+test('the emote turned on takes the lift out of the jump motions; turned off puts them back', function ()
+    flatCalls, unflatCalls = 0, 0;
+    J.configure({ emote_anim = true });
+    eq(flatCalls, 1, 'flattened');
+    J.configure({ emote_anim = true });
+    eq(flatCalls, 1, 'not again for the same setting');
     J.configure({ emote_anim = false });
-    J.command = cmd;
-    noGameFloor();
+    eq(unflatCalls, 1, 'put back');
+    clock = 600; J.frame();
+    eq(flatCalls, 1, 'off: never flattened');
 end);
 
-test("the emote's hold lets go when the animation stops or the character moves", function ()
+test('a zone change, or a changed motion gone, flattens again; checked once a second', function ()
+    flatCalls = 0; zoneNow = 100; flatN, flatOk = 2, true;
+    clock = 610;
+    J.configure({ emote_anim = true });
+    eq(flatCalls, 1, 'on');
+    clock = 612; J.frame();
+    eq(flatCalls, 1, 'same zone, still flat');
+    zoneNow = 101;
+    clock = 612.5; J.frame();
+    eq(flatCalls, 1, 'not checked within a second');
+    clock = 613.1; J.frame();
+    eq(flatCalls, 2, 'new zone');
+    flatOk = false;
+    clock = 614.2; J.frame();
+    eq(flatCalls, 3, 'a changed motion gone');
+    flatN = 0;
+    clock = 615.3; J.frame();
+    eq(flatCalls, 3, 'none changed (none found): wait for a zone or a lift');
+    J.configure({ emote_anim = false });
+end);
+
+test('a jump whose emote still lifts the body flattens again; the motion played is logged', function ()
     local cmd = J.command;
     J.command = function () end
-    J.configure({ emote_anim = true, lead = 0 });
-    -- the animation stops mid-hop
-    reset(); clock = 160;
-    gameFloor(function () return H; end);
-    mem[actor + hop.OFF] = -0.91;
+    flatCalls = 0; zoneNow = 100; flatN, flatOk = 1, true;
+    reset(); clock = 620;
+    J.configure({ emote_anim = true });
+    eq(flatCalls, 1, 'on');
+    mem[actor + 0x7F0] = -0.91;
+    nameAt = 0x206C6469;
     J.press();
-    mem[actor + hop.OFF] = -0.91 - 0.05;
-    clock = 160.05; J.frame();
-    mem[actor + hop.OFF] = -0.91 - 1.5;
-    clock = 160.30; J.frame();
-    eq(J.sink() > 0.8, true, 'held');
-    mem[actor + hop.OFF] = -0.91;                       -- stopped: the body back down
-    clock = 160.32; J.frame();
-    near(entPos.h, H - J.arc(0.32), 'the arc alone'); eq(J.sink(), 0, 'let go');
-    clock = 160 + 2 * J.RISE + 0.01; J.frame();
-    eq(J.jumping(), false, 'landed as usual'); near(entPos.h, H, 'on the floor');
-    -- set off running mid-hop: the game's height that frame came from the sunk spot, not a landing
-    reset(); clock = 170;
-    mem[actor + hop.OFF] = -0.91;
-    J.press();
-    mem[actor + hop.OFF] = -0.91 - 0.05;
-    clock = 170.05; J.frame();
-    mem[actor + hop.OFF] = -0.91 - 1.5;
-    clock = 170.30; J.frame();
-    entPos.x = X + 0.2; entPos.h = H;                   -- moving, and the game put it back on the ground
-    clock = 170.32; J.frame();
-    eq(J.jumping(), true, 'the jump goes on');
-    near(entPos.h, H - J.arc(0.32), 'along the arc, no sink'); eq(J.sink(), 0, 'let go');
-    clock = 170 + 2 * J.RISE + 0.01; J.frame();
-    eq(J.jumping(), false, 'landed');
-    -- the emote never starts (as when running): nothing held
-    reset(); clock = 180;
-    mem[actor + hop.OFF] = -0.91;
-    J.press();
-    clock = 180 + J.HOLD_WAIT + 0.01; J.frame();
-    eq(J.sink(), 0, 'given up');
-    clock = 180 + 2 * J.RISE + 0.01; J.frame();
-    near(entPos.h, H, 'down as usual');
+    nameAt = 0x20706D6A;                      -- 'jmp '
+    clock = 620.1; J.frame();
+    local seen = false;
+    for _, l in ipairs(logged) do if l:find("motion 'jmp '") then seen = true; end end
+    eq(seen, true, 'the motion change logged');
+    eq(flatCalls, 1, 'no lift yet');
+    mem[actor + 0x7F0] = -0.91 - 1.2;         -- the body 1.2 up: still lifted
+    clock = 620.2; J.frame();
+    eq(flatCalls, 2, 'flattened again');
+    mem[actor + 0x7F0] = -0.91 - 1.3;
+    clock = 620.25; J.frame();
+    eq(flatCalls, 2, 'once a jump');
+    clock = 620 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed as usual');
+    nameAt = 0x206C6469;
     J.configure({ emote_anim = false });
     J.command = cmd;
-    noGameFloor();
 end);
 
 test('a jump ended in the air by a push from the game is settled onto the floor below', function ()
@@ -692,6 +685,8 @@ test('no jump while busy', function ()
     eq(J.press(), false, 'busy');
     J.busy = function () return false; end
 end);
+
+P.flattenStart, P.flattening, P.unflatten, P.zone, P.flatCount, P.flatIntact, P.readU32 = (table.unpack or unpack)(realFlatten, 1, 7);
 
 test('commands answer', function ()
     reset();
