@@ -27,8 +27,7 @@ local PAD   = 14;
 ---def: { id, title, w, h (1080p px), x, y (0..1 of the screen, first time), draw = fn(win), resizable,
 ---       hud = true (no frame or title: a bar, list or gauge that stays up; not closed by Esc),
 ---       dock = fn(sw, sh) -> x, y, h or nil (kept against another window; dragging it moves that one: dockTo),
----       closeWith = id (closes when that window does), hole = fn(x, y) -> {x0, y0, x1, y1} (an open box in
----       the frame, where the game shows through) }
+---       closeWith = id (closes when that window does) }
 function M.register(def)
     M.defs[def.id] = def;
     M.list[#M.list + 1] = def;
@@ -140,9 +139,7 @@ local function drawFramed(def, st, sw, sh)
         local focused = imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if focused and M.stack[#M.stack] ~= def.id then raise(def.id); end
         local dl = imgui.GetWindowDrawList();
-        local hole = def.hole and def.hole(x, y) or nil;
-        if hole then theme.windowWithHole(dl, x, y, x + ww, y + wh, focused, hole);
-        else theme.window(dl, x, y, x + ww, y + wh, focused); end
+        theme.window(dl, x, y, x + ww, y + wh, focused);
 
         -- title
         theme.withFont(17, true, function ()

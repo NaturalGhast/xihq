@@ -44,15 +44,24 @@ for _, b in ipairs(game.BAGS) do BAG_NAME[b.id] = b.name; end
 for i = 13, 16 do BAG_NAME[i] = BAG_NAME[i] or ('Wardrobe ' .. (i - 8)); end
 
 local function equip(it, slot)
-    game.run(game.equipCommand(slot or M.slot, it.name));
+    game.equipItem(it, slot or M.slot);
 end
 
+local PAIR = { [11] = 12, [12] = 11, [13] = 14, [14] = 13 };
+
 local function gearMenu(it)
-    local act = game.action(it, it.worn);
-    local list = { { 'Equip (' .. game.SLOTS[M.slot].label .. ')', function () equip(it); end, act ~= 'equip' } };
-    local other = ({ [11] = 12, [12] = 11, [13] = 14, [14] = 13 })[M.slot];
-    if other then
-        list[#list + 1] = { 'Equip (' .. game.SLOTS[other].label .. ')', function () equip(it, other); end, act ~= 'equip' };
+    local list;
+    if it.worn then
+        list = { { 'Take off (' .. game.SLOTS[it.worn].label .. ')', function () game.unequip(it.worn); end } };
+        if PAIR[it.worn] then
+            list[#list + 1] = { 'Move to ' .. game.SLOTS[PAIR[it.worn]].label, function () equip(it, PAIR[it.worn]); end };
+        end
+    else
+        local act = game.action(it, it.worn);
+        list = { { 'Equip (' .. game.SLOTS[M.slot].label .. ')', function () equip(it); end, act ~= 'equip' } };
+        if PAIR[M.slot] then
+            list[#list + 1] = { 'Equip (' .. game.SLOTS[PAIR[M.slot]].label .. ')', function () equip(it, PAIR[M.slot]); end, act ~= 'equip' };
+        end
     end
     W.openMenu(it.name, list);
 end
@@ -65,7 +74,8 @@ local function gearRow(it, x, y, w, h, worn)
     imgui.InvisibleButton('##row' .. it.bag .. '_' .. it.index, { math.max(1, w), h });
     local hover = imgui.IsItemHovered();
     local rclick, dbl = imgui.IsItemClicked(1), hover and imgui.IsMouseDoubleClicked(0);
-    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) });
+    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+        gear = { bag = it.bag, index = it.index, worn = it.worn } });
     if hover then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 5 * s); end
     if it.worn then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 5 * s); end
 
@@ -83,7 +93,8 @@ local function gearRow(it, x, y, w, h, worn)
     if hover and not W.drag then
         local act, why = game.action(it, it.worn);
         local hint = act == 'equip' and { 'Double-click: equip  ·  Right-click: more', theme.C.dim }
-            or (why and { why, it.worn and theme.C.accent or theme.C.bad }) or nil;
+            or (act == 'unequip' and { 'Double-click: take off  ·  Right-click: more', theme.C.accent })
+            or (why and { why, theme.C.bad }) or nil;
         items.tip(it.res, { note = it.worn and ('Equipped: ' .. game.SLOTS[it.worn].label) or nil,
             compare = (not it.worn) and worn or nil, hint = hint });
     end
@@ -132,13 +143,19 @@ local function draw(win)
         for i, it in ipairs(list) do
             local _, rclick, dbl = gearRow(it, cx, cy + (i - 1) * (rh + 2 * s), rw, rh, worn);
             if rclick then gearMenu(it); end
-            if dbl and game.action(it, it.worn) == 'equip' then equip(it); end
+            local act = dbl and game.action(it, it.worn);
+            if act == 'equip' then equip(it); elseif act == 'unequip' then game.unequip(it.worn); end
         end
         imgui.SetCursorScreenPos({ cx, cy + #list * (rh + 2 * s) });
         imgui.Dummy({ 1, 1 });
     end);
     imgui.EndChild();
     if not ok then error(err, 0); end
+
+    -- a piece dragged here from Character comes off
+    local d = W.dropped and W.dropped.gear and W.dropped.gear.fromSlot
+        and W.dropTarget({ win.x, win.y, win.x + win.w, win.y + win.h });
+    if d then game.unequip(d.gear.worn); end
 end
 
 M.def = { id = 'armoury', title = 'Armoury Chest', w = W_PX, h = 640, x = 0.55, y = 0.10,

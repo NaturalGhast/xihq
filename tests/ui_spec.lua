@@ -18,6 +18,7 @@ package.loaded['common'] = true;
 setmetatable(_G, { __index = function (_, k) if type(k) == 'string' and k:match('^ImGui') then return 1; end end });
 
 local sent, targeted = {}, {};
+packets = {};
 local errorsShown = {};
 local any = setmetatable({}, { __index = function () return function () end; end });
 
@@ -128,6 +129,9 @@ _G.AshitaCore = {
     GetMemoryManager = function () return memory; end,
     GetResourceManager = function () return resource; end,
     GetChatManager = function () return { QueueCommand = function (_, _, cmd) sent[#sent + 1] = cmd; end }; end,
+    GetPacketManager = function ()
+        return { AddOutgoingPacket = function (_, id, data) packets[#packets + 1] = { id = id, data = data }; end };
+    end,
     GetInstallPath = function () return 'C:\\fake\\'; end,
 };
 _G.ashita = { memory = { find = function () return 0; end }, fs = { exists = function () return false; end } };
@@ -319,29 +323,41 @@ test('Armoury Chest: a panel beside Character with the gear for the slot clicked
     eq(ui.wm.isOpen('armoury'), false, 'closed with Character');
 end);
 
-test('Character: the box between the gear asks for the portrait; off, it does not', function ()
-    local asked = 0;
-    local view = game.view;
-    game.view = { ask = function (r, sw, sh)
-        asked = asked + 1;
-        eq(r[3] > r[1] and r[4] > r[2], true, 'a box');
-        eq(sw, 1920); eq(sh, 1080);
-    end, on = function () return true; end, turn = function () end, zoom = function () end };
+test('Character: the centrepiece draws; double-click takes a piece off; dropped gear is worn', function ()
+    packets = {};
+    ui.wm.close('armoury');
     ui.wm.open('character');
-    S.portrait = true;
     frames(2);
     noErrors();
-    eq(asked >= 2, true, 'asked each frame');
-    local hole = require('modules.ui.windows.character').def.hole(100, 100);
-    eq(type(hole), 'table', 'the frame leaves the box open');
-    S.portrait = false;
-    asked = 0;
+    eq(game.profile().nation, "San d'Oria", 'nation read');
+
+    -- double-click on the worn knife: off, by the game's equip request with no item
+    game.unequip(0);
+    eq(#packets, 1, 'one request');
+    eq(table.concat(packets[1].data, ','), '80,4,0,0,0,0,0,0', 'main hand, nothing');
+
+    -- the knife dropped on the main-hand slot (first slot drawn under the cursor): worn, by bag and index
+    packets = {};
+    mouse.x, mouse.y, mouse.down = 120, 150, false;
+    W.drag = { kind = 'item', id = 16465, name = 'Bronze Knife', gear = { bag = 0, index = 2 } };
     frames(1);
-    eq(asked, 0, 'not asked when off');
-    eq(require('modules.ui.windows.character').def.hole(100, 100), nil, 'and the frame is whole');
-    S.portrait = true;
+    eq(#packets, 1, 'equip request sent');
+    eq(table.concat(packets[1].data, ','), '80,4,0,0,2,0,0,0', 'the knife, main hand, inventory');
+
+    -- a worn piece dragged from Character onto the Inventory: taken off
     ui.wm.close('character');
-    game.view = view;
+    ui.wm.open('inventory');
+    frames(1);
+    local ip = wins['Inventory###xifui_win_inventory'];
+    mouse.x, mouse.y = ip[1] + 60, ip[2] + 80;
+    packets = {};
+    W.drag = { kind = 'item', id = 16465, name = 'Bronze Knife', gear = { bag = 0, index = 2, worn = 0, fromSlot = true } };
+    frames(1);
+    eq(#packets, 1, 'unequip request sent');
+    eq(packets[1].data[6], 0, 'main hand');
+    eq(packets[1].data[5], 0, 'no item');
+    ui.wm.close('inventory');
+    mouse.x, mouse.y = 0, 0;
 end);
 
 test("inventory: worn gear can be hidden; hints say what a double-click does, or why not", function ()
@@ -364,7 +380,7 @@ test("inventory: worn gear can be hidden; hints say what a double-click does, or
     local knife = { bag = 0, index = 2, res = RES.items[16465] };
     eq(game.action(knife, nil), 'equip');
     local act, why = game.action(knife, 0);
-    eq(act, nil); eq(why, 'Equipped.');
+    eq(act, 'unequip', 'worn gear: double-click takes it off');
     local staff = { bag = 0, index = 3, res = { Slots = 0x01, Jobs = bit.lshift(1, 4), Level = 1 } };   -- BLM only
     act, why = game.action(staff, nil);
     eq(why, "Your job can't wear this.");

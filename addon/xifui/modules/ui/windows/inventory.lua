@@ -26,20 +26,25 @@ local function useItem(it)
     game.use({ kind = 'item', name = it.name, targets = it.res and it.res.Targets or 0 });
 end
 
-local function equipItem(it)
-    local slot = game.slotFor(it.res);
-    if slot then game.run(game.equipCommand(slot, it.name)); end
+local function equipItem(it, slot)
+    game.equipItem(it, slot);
 end
 
 local function itemMenu(it, worn)
     local list = {};
     local slot = game.slotFor(it.res);
     local act = game.action(it, worn);
-    if slot then
+    if slot and worn then
+        list[#list + 1] = { 'Take off (' .. game.SLOTS[worn].label .. ')', function () game.unequip(worn); end };
+        local other = ({ [11] = 12, [12] = 11, [13] = 14, [14] = 13 })[worn];
+        if other then
+            list[#list + 1] = { 'Move to ' .. game.SLOTS[other].label, function () equipItem(it, other); end };
+        end
+    elseif slot then
         list[#list + 1] = { 'Equip', function () equipItem(it); end, act ~= 'equip' };
         if slot == 11 or slot == 13 then
             list[#list + 1] = { 'Equip (other ' .. (slot == 11 and 'ear' or 'ring') .. ')', function ()
-                game.run(game.equipCommand(slot + 1, it.name));
+                equipItem(it, slot + 1);
             end, act ~= 'equip' };
         end
         list[#list + 1] = { 'Open in the Armoury Chest', function ()
@@ -117,7 +122,8 @@ local function draw(win)
             local w = worn[it.bag * 1000 + it.index];
             local hover, _, rclick, dbl = W.slot('##it' .. it.bag .. '_' .. it.index, size, gfx.item(it.id),
                 { count = it.count, worn = w ~= nil, dim = w ~= nil });
-            W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) });
+            W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+                gear = { bag = it.bag, index = it.index, worn = w } });
             if hover and not W.drag then
                 items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
                     hint = items.hintFor(it, w) });
@@ -125,7 +131,8 @@ local function draw(win)
             if rclick then itemMenu(it, w); end
             if dbl then
                 local act = game.action(it, w);
-                if act == 'equip' then equipItem(it); elseif act == 'use' then useItem(it); end
+                if act == 'equip' then equipItem(it); elseif act == 'use' then useItem(it);
+                elseif act == 'unequip' then game.unequip(w); end
             end
         else
             W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c, e) theme.slot(d, a, b, c, e, nil, false); end });
@@ -134,6 +141,11 @@ local function draw(win)
     end);
     imgui.EndChild();
     if not okGrid then error(errGrid, 0); end
+
+    -- gear dragged here from Character (or the Armoury) comes off
+    local d = W.dropped and W.dropped.gear and W.dropped.gear.worn and W.dropped.gear.fromSlot
+        and W.dropTarget({ win.x, win.y, win.x + win.w, win.y + win.h });
+    if d then game.unequip(d.gear.worn); end
 
     -- gil
     local _, fy = imgui.GetCursorScreenPos();

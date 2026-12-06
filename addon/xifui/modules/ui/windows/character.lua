@@ -1,10 +1,10 @@
 --[[
-* xifui - Character, laid out as FFXIV's: your attributes on a panel to the left; to the right your gear
-* in two columns either side of your character. The character is the real one: the window leaves that box
-* open and the camera goes round in front of you to stand you in it (while you stand still), as the portrait
-* camera in modules.camera does. Drag in the box to turn, wheel to come closer.
+* xifui - Character, laid out as FFXIV's: your attributes on a panel to the left; to the right your gear in
+* two columns either side of a centrepiece (your job's crest, who you are, your weapon).
 *
-* Click a slot for what else you could wear there (the Armoury Chest opens beside this window).
+* Gear slots: click for other gear for that slot (the Armoury Chest opens beside this window); double-click
+* to take a piece off; drag a piece onto another slot (a ring to the other hand), onto the Inventory or the
+* Armoury to take it off, or onto a hotbar. Drop gear from the Inventory or the Armoury on a slot to wear it.
 --]]
 
 local imgui = require('imgui');
@@ -25,10 +25,22 @@ local HEAD    = 64;    -- name and jobs above everything
 
 local function armoury() return require('modules.ui.windows.armoury'); end
 
-local function chooseSlot(slot)
-    local a = armoury();
-    if wm.isOpen('armoury') and a.slot == slot then wm.close('armoury'); return; end
-    a.show(slot);
+---Something dropped on a gear slot: wear it there, if it goes there.
+local function dropOn(slot, d)
+    if not d or d.kind ~= 'item' or not d.gear then return; end
+    if d.gear.worn == slot then return; end
+    local r = game.itemRes(d.id);
+    if not game.goesIn(r, slot) then
+        game.say(('%s doesn\'t go in %s.'):format(d.name or 'That', game.SLOTS[slot].label));
+        return;
+    end
+    local it = { id = d.id, name = d.name, bag = d.gear.bag, index = d.gear.index, res = r };
+    local act, why = game.action(it, nil);
+    if act ~= 'equip' and not d.gear.worn then
+        if why then game.say(why); end
+        return;
+    end
+    game.equipItem(it, slot);
 end
 
 local function gearColumn(col, x, y, size, gap)
@@ -38,18 +50,29 @@ local function gearColumn(col, x, y, size, gap)
         imgui.SetCursorScreenPos({ x, y + (row - 1) * (size + gap) });
         local eq = game.equipped(slot);
         local icon = eq and gfx.item(eq.id) or nil;
-        local hover, click, rclick = W.slot('##eq' .. slot, size, icon, {
+        local hover, click, rclick, dbl, box = W.slot('##eq' .. slot, size, icon, {
             selected = picking and a.slot == slot,
             draw = not icon and function (dl, x0, y0, x1, y1, hov)
                 theme.slot(dl, x0, y0, x1, y1, nil, hov);
                 W.textCentre(dl, (x0 + x1) / 2, (y0 + y1) / 2 - 8 * theme.s, game.SLOTS[slot].label, theme.C.dim, 11);
             end or nil,
         });
-        if hover then
-            if eq then items.tip(eq.res, { note = game.SLOTS[slot].label, hint = 'Click: other gear for this slot' });
-            else W.tip({ { game.SLOTS[slot].label, theme.C.gold, 15, true }, { 'Empty. Click for gear that fits.', theme.C.dim, 13 } }); end
+        if eq then
+            W.dragSource({ kind = 'item', id = eq.id, name = eq.name, icon = icon,
+                gear = { bag = eq.bag, index = eq.index, worn = slot, fromSlot = true } });
         end
-        if click or rclick then chooseSlot(slot); end
+        if hover and not W.drag then
+            if eq then
+                items.tip(eq.res, { note = game.SLOTS[slot].label,
+                    hint = { 'Click: other gear  ·  Double-click: take off  ·  Drag: move or take off', theme.C.dim } });
+            else
+                W.tip({ { game.SLOTS[slot].label, theme.C.gold, 15, true },
+                    { 'Empty. Click for gear that fits, or drop a piece here.', theme.C.dim, 13 } });
+            end
+        end
+        if click or rclick then a.show(slot); end
+        if dbl and eq then game.unequip(slot); end
+        dropOn(slot, W.dropTarget(box));
     end
 end
 
@@ -71,11 +94,16 @@ local function section(dl, x, y, w, title)
     return y + 30 * theme.s;
 end
 
+local function panel(dl, x0, y0, x1, y1)
+    local s = theme.s;
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.28), 6 * s);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.line, 0.35), 6 * s, 0, 1 * s);
+end
+
 ---The attributes panel.
 local function stats(dl, me, x, y, w, h)
     local s = theme.s;
-    dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32({ 0, 0, 0 }, 0.28), 6 * s);
-    dl:AddRect({ x, y }, { x + w, y + h }, theme.u32(theme.C.line, 0.35), 6 * s, 0, 1 * s);
+    panel(dl, x, y, x + w, y + h);
     local st = game.stats();
     if not st then return; end
     local cx, cw = x + 14 * s, w - 28 * s;
@@ -117,62 +145,93 @@ local function stats(dl, me, x, y, w, h)
     end
 end
 
----Whether the box shows the character: the setting, a frame that can be opened, and the camera's hooks.
-local function wantView()
-    return wm.S and wm.S.portrait ~= false and not theme.noHoles and game.view and game.view.ask ~= nil;
+---Your job's crest: a ringed medallion with the job's letters and your level.
+local function crest(dl, cx, cy, r, me)
+    local s = theme.s;
+    -- rays behind it
+    for k = 0, 7 do
+        local a = k * math.pi / 4 + math.pi / 8;
+        local len = (k % 2 == 0) and r * 1.38 or r * 1.18;
+        dl:AddTriangleFilled(
+            { cx + math.cos(a) * len, cy + math.sin(a) * len },
+            { cx + math.cos(a + 0.16) * r * 0.8, cy + math.sin(a + 0.16) * r * 0.8 },
+            { cx + math.cos(a - 0.16) * r * 0.8, cy + math.sin(a - 0.16) * r * 0.8 },
+            theme.u32(theme.C.gold, k % 2 == 0 and 0.45 or 0.25));
+    end
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.09, 0.08, 0.07 }, 0.97), 48);
+    dl:AddCircleFilled({ cx, cy - r * 0.25 }, r * 0.72, theme.u32({ 1, 0.9, 0.7 }, 0.04), 48);
+    dl:AddCircle({ cx, cy }, r, theme.u32(theme.C.accent, 0.9), 48, 2.5 * s);
+    dl:AddCircle({ cx, cy }, r - 6 * s, theme.u32(theme.C.gold, 0.45), 48, 1 * s);
+    W.textCentre(dl, cx, cy - 26 * s, game.job(me.job), theme.C.title, 34, true);
+    W.textCentre(dl, cx, cy + 16 * s, 'Lv.' .. me.level, theme.C.accent, 15, true);
 end
 
----The box between the gear: the game shows through it; turned and zoomed with the mouse.
-local function viewBox(dl, x0, y0, x1, y1)
+local function infoRow(dl, x, y, w, label, value)
+    if not value then return y; end
+    W.text(dl, x, y, label, theme.C.dim, 13);
+    W.textRight(dl, x + w, y, value, theme.C.text, 14);
+    return y + 22 * theme.s;
+end
+
+---The middle, between the gear: crest, job, who you are, your weapon.
+local function centrepiece(dl, me, x0, y0, x1, y1)
     local s = theme.s;
-    local io = imgui.GetIO();
-    local on, why = false, nil;
-    if wantView() then
-        game.view.ask({ x0, y0, x1, y1 }, io.DisplaySize.x, io.DisplaySize.y);
-        if game.view.on then on, why = game.view.on(); end
-    end
+    panel(dl, x0, y0, x1, y1);
+    dl:AddRectFilledMultiColor({ x0 + 1, y0 + 1 }, { x1 - 1, y0 + (y1 - y0) * 0.45 },
+        theme.u32(theme.C.gold, 0.10), theme.u32(theme.C.gold, 0.10), theme.u32(theme.C.gold, 0), theme.u32(theme.C.gold, 0));
+    local cx, w = (x0 + x1) / 2, x1 - x0;
+    local px, pw = x0 + 16 * s, w - 32 * s;
 
-    if on then
-        -- shade the bottom, so the floor fades into the frame
-        local fade = (y1 - y0) * 0.22;
-        dl:AddRectFilledMultiColor({ x0, y1 - fade }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0),
-            theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0.55), theme.u32({ 0, 0, 0 }, 0.55));
+    local r = math.min(64 * s, w * 0.24);
+    crest(dl, cx, y0 + 28 * s + r * 1.2, r, me);
+    local y = y0 + 28 * s + r * 2.6;
+
+    W.textCentre(dl, cx, y, game.JOB_NAMES[me.job] or game.job(me.job), theme.C.title, 20, true);
+    y = y + 28 * s;
+    if me.sub > 0 then
+        W.textCentre(dl, cx, y, ('Support: %s Lv.%d'):format(game.JOB_NAMES[me.sub] or game.job(me.sub), me.subLevel), theme.C.gold, 13);
     else
-        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.bgDark, 0.9), 6 * s);
-        local msg = not wantView() and 'Turn on "Show your character" (/xifui, Windows tab) to see yourself here.'
-            or (why == 'moving' and 'Stand still to see your character.')
-            or (why == 'looking around' and '')
-            or (why == 'game menu' and 'Close the game\'s menu to see your character.')
-            or 'Your character appears here.';
-        local lines = W.wrap(msg, (x1 - x0) - 40 * s, 14);
-        local ty = (y0 + y1) / 2 - #lines * 10 * s;
-        for _, line in ipairs(lines) do
-            W.textCentre(dl, (x0 + x1) / 2, ty, line, theme.C.dim, 14);
-            ty = ty + 20 * s;
-        end
+        W.textCentre(dl, cx, y, 'No support job', theme.C.dim, 13);
     end
-    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.line, 0.6), 6 * s, 0, 1.2 * s);
+    y = y + 28 * s;
+    theme.rule(dl, px, px + pw, y);
+    y = y + 10 * s;
 
-    -- drag to turn, wheel to zoom
-    imgui.SetCursorScreenPos({ x0, y0 });
-    imgui.InvisibleButton('##model', { math.max(1, x1 - x0), math.max(1, y1 - y0) });
-    if on and game.view.turn and imgui.IsItemActive() and imgui.IsMouseDragging(0, 1) then
-        local dx = wm.dragDelta();
-        imgui.ResetMouseDragDelta(0);
-        game.view.turn(-dx * 0.012);
+    local p = game.profile();
+    y = infoRow(dl, px, y, pw, 'Race', p.race and (p.race .. (p.gender and (' (' .. p.gender .. ')') or '')) or nil);
+    y = infoRow(dl, px, y, pw, 'Nation', p.nation);
+    y = infoRow(dl, px, y, pw, 'Rank', p.rank and tostring(p.rank) or nil);
+    y = infoRow(dl, px, y, pw, 'Title', p.title);
+    y = y + 6 * s;
+    theme.rule(dl, px, px + pw, y);
+    y = y + 10 * s;
+
+    -- the weapon in hand
+    local wpn = game.equipped(0);
+    W.text(dl, px, y, 'Weapon', theme.C.dim, 13);
+    y = y + 20 * s;
+    if wpn then
+        W.text(dl, px, y, wpn.name, theme.C.text, 15, true);
+        local dmg, delay = game.weaponStats(wpn.res);
+        if dmg then
+            y = y + 22 * s;
+            W.text(dl, px, y, ('DMG %d   Delay %s'):format(dmg, delay and tostring(delay) or '-'), theme.C.gold, 13);
+        end
+    else
+        W.text(dl, px, y, 'Bare hands', theme.C.dim, 14);
     end
-    if on and imgui.IsItemHovered() then
-        local wheel = io.MouseWheel or 0;
-        if wheel ~= 0 and game.view.zoom then game.view.zoom(1.12 ^ wheel); end
-        W.textCentre(dl, (x0 + x1) / 2, y1 - 24 * s, 'Drag to turn  ·  Wheel to zoom', theme.C.dim, 12);
-    end
+
+    -- how much you wear
+    local worn = 0;
+    for slot = 0, 15 do if game.equipped(slot) then worn = worn + 1; end end
+    W.textCentre(dl, cx, y1 - 28 * s, ('Gear: %d of 16 slots'):format(worn), theme.C.dim, 13);
 end
 
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     local me = game.me();
-    if not me then imgui.TextColored(theme.C.dim, 'Not in the world.'); M.hole = nil; return; end
+    if not me then imgui.TextColored(theme.C.dim, 'Not in the world.'); return; end
     local x, y = win.x, win.y;
 
     -- name and jobs
@@ -186,35 +245,20 @@ local function draw(win)
     local sw = STATS_W * s;
     stats(dl, me, x, top, sw, bottom - top);
 
-    -- the gear either side of the character
+    -- the gear either side of the centrepiece
     local size, gap = 52 * s, 8 * s;
     local colH = 8 * size + 7 * gap;
     local gx = x + sw + 16 * s;
     local gw = x + win.w - gx;
     local gy = top + math.max(0, (bottom - top - colH) / 2);
+    centrepiece(dl, me, gx + size + 10 * s, gy, gx + gw - size - 10 * s, gy + colH);
     gearColumn(M.LEFT, gx, gy, size, gap);
     gearColumn(M.RIGHT, gx + gw - size, gy, size, gap);
-
-    local hx0, hx1 = gx + size + 10 * s, gx + gw - size - 10 * s;
-    local hy0, hy1 = gy, gy + colH;
-    -- the frame's open box (the window manager draws the frame before the body: it uses this next frame)
-    M.hole = wantView() and { hx0, hy0, hx1, hy1 } or nil;
-    viewBox(dl, hx0, hy0, hx1, hy1);
 
     imgui.SetCursorScreenPos({ x, bottom });
     imgui.Dummy({ 1, 1 });
 end
 
----The open box in the frame, for the window manager (it draws the frame before the body).
-local function hole(x, y)
-    if not M.hole or not wantView() then return nil; end
-    local frameX, frameY = x - (M.frameX or x), y - (M.frameY or y);
-    return { M.hole[1] + frameX, M.hole[2] + frameY, M.hole[3] + frameX, M.hole[4] + frameY };
-end
-
-M.def = { id = 'character', title = 'Character', w = 820, h = 640, x = 0.06, y = 0.10, draw = function (win)
-    draw(win);
-    M.frameX, M.frameY = win.x - 14 * win.s, win.y - 38 * win.s;   -- where the frame was (PAD, TITLE)
-end, hole = hole };
+M.def = { id = 'character', title = 'Character', w = 820, h = 640, x = 0.06, y = 0.10, draw = draw };
 
 return M;

@@ -38,6 +38,11 @@ function M.run(cmd)
     AshitaCore:GetChatManager():QueueCommand(1, cmd);
 end
 
+---A short note in the chat log.
+function M.say(msg)
+    print('[xifui] ' .. tostring(msg));
+end
+
 ---Quotes a name for a command.
 function M.q(name) return '"' .. tostring(name):gsub('"', '') .. '"'; end
 
@@ -346,7 +351,7 @@ function M.action(it, worn)
     if not r then return nil, nil; end
     local slot = M.slotFor(r);
     if slot then
-        if worn then return nil, 'Equipped.'; end
+        if worn then return 'unequip'; end
         local me = M.me();
         if not M.fits(r, slot, me and me.job, nil) then return nil, "Your job can't wear this."; end
         if me and (r.Level or 0) > me.level then return nil, ('Needs level %d.'):format(r.Level); end
@@ -371,6 +376,74 @@ function M.equipCommand(slot, name)
     local s = M.SLOTS[slot];
     if not s then return nil; end
     return ('/equip %s %s'):format(s.key, M.q(name));
+end
+
+---Sends the game's equip request (0x050): this piece (bag, index) into this slot; index 0 takes the slot off.
+---It names the exact piece, where /equip takes the first of that name. True if it went.
+function M.equipPacket(slot, bag, index)
+    local ok, pm = pcall(function () return AshitaCore:GetPacketManager(); end);
+    if not ok or not pm then return false; end
+    local sent = pcall(pm.AddOutgoingPacket, pm, 0x50, { 0x50, 0x04, 0x00, 0x00, index or 0, slot, bag or 0, 0x00 });
+    return sent == true;
+end
+
+---Puts a piece on (into slot, or the first slot it goes in).
+function M.equipItem(it, slot)
+    slot = slot or M.slotFor(it.res);
+    if not slot then return; end
+    if it.bag and it.index and M.equipPacket(slot, it.bag, it.index) then return; end
+    M.run(M.equipCommand(slot, it.name));
+end
+
+---Takes off what is in a slot.
+function M.unequip(slot)
+    if not M.SLOTS[slot] then return; end
+    if not M.equipPacket(slot, 0, 0) then M.run(('/equip %s'):format(M.SLOTS[slot].key)); end
+end
+
+---True when this piece can go in this slot at all (whatever your job or level).
+function M.goesIn(r, slot)
+    return r ~= nil and (r.Slots or 0) ~= 0 and bit.band(r.Slots, bit.lshift(1, slot)) ~= 0;
+end
+
+M.RACES = { 'Hume', 'Hume', 'Elvaan', 'Elvaan', 'Tarutaru', 'Tarutaru', 'Mithra', 'Galka' };
+M.GENDER = { 'Male', 'Female', 'Male', 'Female', 'Male', 'Female', 'Female', 'Male' };
+M.NATIONS = { [0] = "San d'Oria", 'Bastok', 'Windurst' };
+
+local function str(table, id)
+    for _, name in ipairs({ table .. '.names', table }) do
+        local ok, v = pcall(function () return AshitaCore:GetResourceManager():GetString(name, id); end);
+        if ok and type(v) == 'string' and v ~= '' then return v; end
+    end
+    return nil;
+end
+
+---Who you are, beyond job and level: race, nation, rank, title (each nil when it can't be read).
+function M.profile()
+    local out = {};
+    pcall(function ()
+        local p = mm():GetPlayer();
+        local idx = mm():GetParty():GetMemberTargetIndex(0);
+        local race = idx and idx > 0 and mm():GetEntity():GetRace(idx) or 0;
+        if M.RACES[race] then out.race, out.gender = M.RACES[race], M.GENDER[race]; end
+        local n = p:GetNation();
+        out.nation = M.NATIONS[n];
+        local rank = p:GetRank();
+        if rank and rank > 0 then out.rank = rank; end
+        local t = p:GetTitle();
+        if t and t > 0 then out.title = str('titles', t); end
+    end);
+    return out;
+end
+
+---A weapon's damage and delay, read from its description (nil when it has none).
+function M.weaponStats(r)
+    if not r then return nil; end
+    local d = M.text(r.Description);
+    local dmg = d:match('DMG:%s*(%d+)');
+    local delay = d:match('Delay:%s*(%d+)');
+    if not dmg then return nil; end
+    return tonumber(dmg), tonumber(delay);
 end
 
 -- Item types (resource Type) that /item uses.

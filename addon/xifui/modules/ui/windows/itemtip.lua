@@ -24,6 +24,7 @@ function M.hintFor(it, worn)
     local act, why = game.action(it, worn);
     if act == 'equip' then return { 'Double-click: equip  ·  Right-click: more', theme.C.dim }; end
     if act == 'use' then return { 'Double-click: use  ·  Right-click: more', theme.C.dim }; end
+    if act == 'unequip' then return { 'Double-click: take off  ·  Right-click: more', theme.C.accent }; end
     if why then return { why, worn and theme.C.accent or theme.C.bad }; end
     return nil;
 end
