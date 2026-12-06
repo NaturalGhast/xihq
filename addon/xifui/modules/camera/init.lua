@@ -428,6 +428,7 @@ end
 ---/xifui camtrace: logs what the game does to the camera every frame for a few seconds.
 function M.startTrace(seconds)
     M.trace = M.sys.now() + (seconds or 5);
+    L.scan, L.tracePos = nil, nil;
 end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); M.holdFacing(); end end
@@ -735,6 +736,44 @@ local function traceSteer(phase, dt)
         if moved > 1e-4 then dir = math.atan2(-dy, dx); end   -- as a heading: h faces (cos h, -sin h)
     end
     L.tracePos = { x = x, y = y };
+    local okX, errX = pcall(function ()
+        -- what the game keeps about the move (none of it written by xifui)
+        debug.log('steer move: move %.3f,%.3f delta %.4f,%.4f deltaYaw %.4f heading %.3f speed %.2f/%.2f',
+            ent:GetMoveX(idx), ent:GetMoveY(idx), ent:GetMoveDeltaX(idx), ent:GetMoveDeltaY(idx), ent:GetMoveDeltaYaw(idx),
+            ent:GetHeading(idx), ent:GetMovementSpeed(idx), ent:GetMovementSpeed2(idx));
+        -- Where does the game keep the way it really moves? While that is off the facing, every float in the model
+        -- and the entity that holds it (as a heading, or its opposite) is a candidate; each such frame keeps those
+        -- that still hold it.
+        if dir and math.abs(wrapAngle(dir - game)) > 0.04 then
+            local bases = { actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0,
+                entity = ent.GetRawEntity and ent:GetRawEntity(idx) or 0 };
+            local sizes = { actor = 0xC00, entity = 0x300 };
+            L.scan = L.scan or {};
+            for name, base in pairs(bases) do
+                if type(base) == 'number' and base ~= 0 then
+                    local found = {};
+                    for off = 0, sizes[name] - 4, 4 do
+                        local v = ashita.memory.read_float(base + off);
+                        if v == v and math.abs(v) <= 7 then
+                            if math.abs(wrapAngle(v - dir)) < 0.012 then found[off] = 'h'; end
+                            if math.abs(wrapAngle(v + dir)) < 0.012 then found[off] = '-h'; end
+                            if math.abs(wrapAngle(v - M.yawBehind(dir))) < 0.012 then found[off] = 'yaw'; end
+                        end
+                    end
+                    local was = L.scan[name];
+                    local keep = {};
+                    if was then for off, k in pairs(was) do if found[off] == k then keep[off] = k; end end
+                    else keep = found; end
+                    L.scan[name] = keep;
+                    local list = {};
+                    for off, k in pairs(keep) do list[#list + 1] = ('0x%X(%s)'):format(off, k); end
+                    table.sort(list);
+                    debug.log('steer scan %s: %d left: %s', name, #list, table.concat(list, ' ', 1, math.min(#list, 24)));
+                end
+            end
+        end
+    end);
+    if not okX then debug.log('steer extras: %s', tostring(errX)); end
     debug.log('steer %s: dt %.3f moved %.3f speed %.2f dir %s game facing %.3f wrote %s yaw %.3f off %s',
         phase, dt or 0, moved, speed, dir and ('%.3f'):format(dir) or '-', game,
         L.lastHeading and ('%.3f'):format(L.lastHeading) or '-', O.yaw,
