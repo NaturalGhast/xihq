@@ -19,10 +19,16 @@ M.JOB_NAMES = { 'Warrior', 'Monk', 'White Mage', 'Black Mage', 'Red Mage', 'Thie
 function M.job(id) return M.JOBS[id or 0] or ''; end
 
 ---Text from a resource's name/description table (the client's language first).
+---(Ashita gives these as userdata indexed like a table, from 1; the first entry is the client's language.)
 function M.text(t)
-    if type(t) == 'string' then return t; end
-    if type(t) ~= 'table' then return ''; end
-    return t[1] or t[0] or t[2] or '';
+    local kind = type(t);
+    if kind == 'string' then return t; end
+    if kind ~= 'table' and kind ~= 'userdata' then return ''; end
+    for _, k in ipairs({ 1, 2, 0 }) do
+        local ok, v = pcall(function () return t[k]; end);
+        if ok and type(v) == 'string' and v ~= '' then return v; end
+    end
+    return '';
 end
 
 -- ---------------------------------------------------------------- commands
@@ -200,7 +206,7 @@ M.BAGS = {
 
 -- Equipment slots, as the game numbers them and as /equip names them.
 M.SLOTS = {
-    [0] = { key = 'main', label = 'Main' }, { key = 'sub', label = 'Sub' }, { key = 'ranged', label = 'Ranged' },
+    [0] = { key = 'main', label = 'Main' }, { key = 'sub', label = 'Sub' }, { key = 'range', label = 'Ranged' },
     { key = 'ammo', label = 'Ammo' }, { key = 'head', label = 'Head' }, { key = 'body', label = 'Body' },
     { key = 'hands', label = 'Hands' }, { key = 'legs', label = 'Legs' }, { key = 'feet', label = 'Feet' },
     { key = 'neck', label = 'Neck' }, { key = 'waist', label = 'Waist' }, { key = 'ear1', label = 'Ear 1' },

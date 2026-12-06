@@ -138,7 +138,12 @@ local function drawFramed(def, st, sw, sh)
         elseif imgui.IsItemDeactivated() and M.saved then
             M.saved();
         end
-        if not st.x then st.x, st.y = x, y; end
+        -- moved another way (ImGui drags a window by any empty spot): keep where it is now, saved on release
+        if M.moved ~= def.id and (st.x ~= x or st.y ~= y) then
+            st.x, st.y = x, y;
+            M.unsaved = true;
+        end
+        if M.unsaved and not imgui.IsMouseDown(0) and M.saved then M.unsaved = false; M.saved(); end
 
         -- the body
         imgui.SetCursorScreenPos({ x + PAD * s, y + TITLE * s });

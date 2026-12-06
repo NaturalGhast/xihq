@@ -221,20 +221,12 @@ ashita.events.register('key_state', 'xifui_key_state', function (e)
     camera.key_state(e);
 end);
 
-local WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEWHEEL = 0x201, 0x202, 0x204, 0x205, 0x20A;
 ashita.events.register('mouse', 'xifui_mouse', function (e)
     camera.mouse(e);
     if e.blocked then return; end
     local io = imgui.GetIO();
     local overWindow = io ~= nil and io.WantCaptureMouse == true;
-    -- Over a window (xifui's or another add-on's), clicks and the wheel are the window's, not the game's.
-    if overWindow and xui.settings.ui.enabled then
-        local m = e.message;
-        if m == WM_LBUTTONDOWN or m == WM_LBUTTONUP or m == WM_RBUTTONDOWN or m == WM_RBUTTONUP or m == WM_MOUSEWHEEL then
-            e.blocked = true;
-            return;
-        end
-    end
+    -- (Ashita gives ImGui windows their clicks before the game; blocking here would take them from ImGui too.)
     -- Mouselook off: xifui's click targeting works on its own.
     if not xui.settings.camera.enabled then
         local free = not overWindow and gamestate.loggedIn() and not keys.bypass();

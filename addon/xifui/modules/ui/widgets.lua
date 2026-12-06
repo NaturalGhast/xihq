@@ -86,23 +86,25 @@ function W.button(id, label, w, h)
     return imgui.IsItemClicked(0);
 end
 
----A row of tabs; returns the chosen index. labels: strings.
+---A row of tabs, each as wide as its name (wrapping to another row when they don't fit); returns the
+---chosen index. labels: strings.
 function W.tabs(id, labels, current, width)
     local s = S();
     local h = 26 * s;
-    local n = #labels;
-    local gap = 2 * s;
-    local tw = math.min(110 * s, (width - gap * (n - 1)) / n);
+    local gap = 3 * s;
     local dl = imgui.GetWindowDrawList();
+    local used = 0;
     for i, label in ipairs(labels) do
-        if i > 1 then imgui.SameLine(0, gap); end
-        local x, y, hover = hit(id .. i, tw, h);
         local on = i == current;
-        theme.tab(dl, x, y, x + tw, y + h, on, hover);
         local lw, lh = W.measure(label, 13, on);
-        local text = label;
-        if lw > tw - 8 * s then text = label:sub(1, math.max(3, math.floor(#label * (tw - 12 * s) / lw))) .. '.'; lw = W.measure(text, 13, on); end
-        W.text(dl, x + (tw - lw) / 2, y + (h - lh) / 2, text, on and theme.C.title or (hover and theme.C.text or theme.C.dim), 13, on);
+        local tw = math.max(64 * s, lw + 30 * s);
+        if i > 1 then
+            if used + gap + tw <= width then imgui.SameLine(0, gap); used = used + gap; else used = 0; end
+        end
+        used = used + tw;
+        local x, y, hover = hit(id .. i, tw, h);
+        theme.tab(dl, x, y, x + tw, y + h, on, hover);
+        W.text(dl, x + (tw - lw) / 2, y + (h - lh) / 2, label, on and theme.C.title or (hover and theme.C.text or theme.C.dim), 13, on);
         if imgui.IsItemClicked(0) then current = i; end
     end
     return current;

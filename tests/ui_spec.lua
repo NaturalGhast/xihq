@@ -183,6 +183,17 @@ test('Esc closes a right-click menu before any window', function ()
     ui.wm.close('inventory');
 end);
 
+test("names come from Ashita's userdata (indexed from 1), not only Lua tables", function ()
+    local ud = newproxy(true);
+    getmetatable(ud).__index = function (_, k) return ({ [1] = 'Bronze Knife', [2] = 'jp' })[k]; end;
+    eq(game.text(ud), 'Bronze Knife', 'userdata');
+    eq(game.text({ 'Potion' }), 'Potion', 'table');
+    eq(game.text(nil), '', 'nothing');
+    local empty = newproxy(true);
+    getmetatable(empty).__index = function () error('no such index'); end;
+    eq(game.text(empty), '', 'a userdata that errors');
+end);
+
 test('commands: spells on your target, self-only on you, weapon skills on the enemy', function ()
     eq(game.command({ kind = 'ma', name = 'Cure', targets = 0x1F }, 5), '/ma "Cure" <t>');
     eq(game.command({ kind = 'ma', name = 'Cure', targets = 0x1F }, 0), '/ma "Cure" <me>');
@@ -192,6 +203,7 @@ test('commands: spells on your target, self-only on you, weapon skills on the en
     eq(game.command({ kind = 'item', name = 'Potion', targets = 0x01 }, 5), '/item "Potion" <me>');
     eq(game.equipCommand(0, 'Bronze Knife'), '/equip main "Bronze Knife"');
     eq(game.equipCommand(13, 'Bronze Ring'), '/equip ring1 "Bronze Ring"');
+    eq(game.equipCommand(2, 'Shortbow'), '/equip range "Shortbow"');
 end);
 
 test('what you know: spells, abilities and weapon skills come from the game', function ()
