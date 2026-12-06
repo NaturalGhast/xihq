@@ -216,6 +216,30 @@ test('steering faces the way the game runs: its run bends with the camera pitch'
     near(h2, math.atan2(-math.cos(0.78), -1), 'the same in every quadrant');
 end);
 
+test('the camera orbits the character, not the look-at the game trails behind it', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    fresh(2, 0.3);
+    entity.GetLocalPositionX = function () return 0.6; end;     -- the game's look-at (0, 0) trails 0.6 behind
+    entity.GetLocalPositionY = function () return 0.2; end;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    local c, f = getCam();
+    near(f.x, 0.6, 'look-at put on the character'); near(f.y, 0.2);
+    near(f.z, 0, 'at the height the game chose');
+    local yaw, pitch, dist = orbit.angles(c, f);
+    near(dist, camera.O.dist, 'held distance, from the character');
+    near(yaw, camera.O.yaw, 'held yaw, around it');
+    near(pitch, camera.O.pitch, 'held pitch');
+    -- a look-at far from the character is the game's choice: left alone
+    entity.GetLocalPositionX = function () return 40; end;
+    camera.update();
+    local _, f2 = getCam();
+    near(f2.x, 0.6, 'not moved onto a character 40 yalms off');
+    buttons[2] = nil; mouse(0x205);
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 test('the right button turns the character with the camera', function ()
     fresh(2, 0.3);
     buttons[2] = true; mouse(0x204);

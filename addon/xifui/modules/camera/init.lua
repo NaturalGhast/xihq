@@ -121,6 +121,40 @@ local function writePosition(addr, p)
     wf(addr + 0x4C, p.y);
 end
 
+-- The game's look-at point trails the character while it runs (0.7 yalm behind at a run, drawn after it by a
+-- slow spring; measured with /xifui camtrace). After a sharp turn that leaves it ahead of the character, and the
+-- view crept on at under half the running speed for half a second, which felt like losing speed in the turn.
+-- The held camera orbits the character itself instead (across the ground; the game's height is kept, so a jump
+-- or stairs still ease), and that look-at is written back so the game draws toward it. Farther off than this,
+-- the look-at is somewhere the game chose on purpose and is left alone.
+local FOLLOW_REACH = 2;
+
+---The camera, and the point it orbits: the character, when the game's look-at is near it (see FOLLOW_REACH).
+---The third value is true when that point is not the game's own.
+local function readView(addr)
+    local cam, focal = readCamera(addr);
+    local ok, x, y = pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local idx = mm:GetParty():GetMemberTargetIndex(0);
+        if not idx or idx == 0 then return nil; end
+        local ent = mm:GetEntity();
+        return ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx);
+    end);
+    if ok and type(x) == 'number' and type(y) == 'number' then
+        local dx, dy = x - focal.x, y - focal.y;
+        if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then return cam, { x = x, y = y, z = focal.z }, true; end
+    end
+    return cam, focal, false;
+end
+M.readView = readView;
+
+local function writeFocal(addr, f)
+    local wf = ashita.memory.write_float;
+    wf(addr + 0x50, f.x);
+    wf(addr + 0x54, -f.z);
+    wf(addr + 0x58, f.y);
+end
+
 M.available = function () return cameraAddr() ~= nil; end
 
 ---The way the camera looks across the ground (radians in X/Y: 0 east, pi/2 north), whoever has it; nil
@@ -300,7 +334,7 @@ end
 local function clampPitch(p) return math.max(math.rad(S.pitch_min), math.min(math.rad(S.pitch_max), p)); end
 
 local function takeOver(addr)
-    local cam, focal = readCamera(addr);
+    local cam, focal = readView(addr);
     O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
     O.pitch = clampPitch(O.pitch);
     O.active, O.wroteYaw = true, nil;
@@ -361,7 +395,7 @@ local function apply(phase)
     if not addr then release('camera gone'); return; end
     local why = gameNeedsCamera();
     if why then release(why); return; end
-    local cam, focal = readCamera(addr);
+    local cam, focal, ours = readView(addr);
     if phase == 'present' then
         if O.adopt and O.wroteYaw then
             local yaw = orbit.angles(cam, focal);
@@ -422,6 +456,7 @@ local function apply(phase)
     end
     local pos = orbit.position(focal, O.yaw, O.pitch, dist);
     writePosition(addr, pos);
+    if ours then writeFocal(addr, focal); end
     O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = O.yaw, pos, phase, dist;
 end
 
@@ -879,7 +914,7 @@ function M.update()
             if not O.active then takeOver(addr); end
 
             if debug.on and (dx ~= 0 or dy ~= 0) then
-                local cam, focal = readCamera(addr);
+                local cam, focal = readView(addr);
                 local gy, gp, gd = orbit.angles(cam, focal);
                 debug.log('frame: mouse %+d,%+d held yaw %.3f pitch %.3f dist %.2f near %s; game now %.3f %.3f %.2f%s',
                     dx, dy, O.yaw, O.pitch, O.dist, O.near and ('%.2f'):format(O.near) or '-', gy, gp, gd,
