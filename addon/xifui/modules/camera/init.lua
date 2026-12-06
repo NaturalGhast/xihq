@@ -691,10 +691,11 @@ local EASE_TIME = 0.12;   -- seconds for the camera to come about two thirds of 
 
 local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
 
-local function stopAutoRun()
+local function stopAutoRun(why)
     L.steerRun = nil;
     if not L.autoRun then return; end
     L.autoRun = false;
+    if M.trace and M.sys.now() < M.trace then debug.log('steer auto-run off (%s)', why or 'free look'); end
     local af = autoFollow();
     af:SetIsAutoRunning(0);
     af:SetFollowDeltaX(0); af:SetFollowDeltaY(0); af:SetFollowDeltaZ(0);
@@ -870,7 +871,7 @@ end
 ---moved (from its position), the facing the game had, and the facing xifui wrote. A slide shows as the
 ---movement's heading off the facing; lost distance as the speed dropping while turning.
 local function traceSteer(phase, dt)
-    if not (M.trace and M.sys.now() < M.trace and M.steering()) then return; end
+    if not (M.trace and M.sys.now() < M.trace) then return; end   -- steering or not: a stop may come from it ending
     local idx = playerIndex();
     if not idx then return; end
     local ent = AshitaCore:GetMemoryManager():GetEntity();
@@ -887,9 +888,11 @@ local function traceSteer(phase, dt)
     L.tracePos = { x = x, y = y };
     local okX, errX = pcall(function ()
         -- what the game keeps about the move (none of it written by xifui)
-        debug.log('steer move: move %.3f,%.3f delta %.4f,%.4f deltaYaw %.4f heading %.3f speed %.2f/%.2f',
+        local af = autoFollow();
+        debug.log('steer move: move %.3f,%.3f delta %.4f,%.4f deltaYaw %.4f heading %.3f speed %.2f/%.2f status %s; auto-run %d (%.3f,%.3f) ours %s; steering %s',
             ent:GetMoveX(idx), ent:GetMoveY(idx), ent:GetMoveDeltaX(idx), ent:GetMoveDeltaY(idx), ent:GetMoveDeltaYaw(idx),
-            ent:GetHeading(idx), ent:GetMovementSpeed(idx), ent:GetMovementSpeed2(idx));
+            ent:GetHeading(idx), ent:GetMovementSpeed(idx), ent:GetMovementSpeed2(idx), tostring(ent:GetStatus(idx)),
+            af:GetIsAutoRunning(), af:GetFollowDeltaX(), af:GetFollowDeltaY(), tostring(L.autoRun), tostring(M.steering()));
     end);
     if not okX then debug.log('steer extras: %s', tostring(errX)); end
     -- Where the game's camera looks (its look-at point) against where the character stands, along the way it
@@ -1047,12 +1050,20 @@ function M.key_state(e)
     if not L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
         local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
+        local tracing = M.trace and M.sys.now() < M.trace;
         if M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
             and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;
+            if tracing then
+                debug.log('steer keys: fwd %d side %d: auto-run toward %.3f (camera yaw %.3f)', fwd, side,
+                    wrapAngle(O.yaw + math.pi + math.atan2(-side, fwd)), O.yaw);
+            end
         elseif L.steerRun then
-            stopAutoRun();
+            stopAutoRun(('keys fwd %d side %d, steering %s'):format(fwd, side, tostring(M.steering())));
+        elseif tracing and (fwd ~= 0 or side ~= 0) then
+            debug.log('steer keys: fwd %d side %d left to the game (steering %s, looking %s)', fwd, side,
+                tostring(M.steering()), tostring(L.looking));
         end
     end
 end
