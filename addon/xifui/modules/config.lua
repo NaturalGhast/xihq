@@ -210,7 +210,7 @@ local function windowsTab(u)
         end
         imgui.EndCombo();
     end
-    tip('Sharpest at the step for your screen: 150% is a 1080p screen, 300% a 4K one. Auto follows the screen's height.');
+    tip('Sharpest at the step for your screen: 150% is a 1080p screen, 300% a 4K one. Auto follows the screen\'s height.');
     sliderF('Default size', 'scale', u, 0.6, 1.6, '%.2f');
     tip('Every window, and every HUD element without a size of its own.');
     if imgui.Button('Apply to every HUD element') then
