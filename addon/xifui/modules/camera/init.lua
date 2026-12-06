@@ -275,7 +275,9 @@ local function gameNeedsCamera()
     -- The game's strafe (Shift with a move key) locks its camera too. While a mouse button turns the
     -- camera, or while the strafe is xifui's own (Q/E, or A/D with the right button), xifui keeps it:
     -- giving it back each frame would drop the mouse's turning.
-    if af:GetIsCameraLocked() ~= 0 and not L.looking and not M.strafing() then return 'camera locked'; end
+    -- Its lock outlasts the strafe by a frame or so, hence the grace after (M.update keeps L.graceUntil).
+    if af:GetIsCameraLocked() ~= 0 and not L.looking and not M.strafing()
+        and not (L.graceUntil and M.sys.now() < L.graceUntil) then return 'camera locked'; end
     return nil;
 end
 
@@ -677,6 +679,7 @@ function M.mouse(e)
 end
 
 local function now() return M.sys.now(); end
+local GRACE = 1.0;   -- seconds after looking or strafing ends (see M.update)
 
 -- Keyboard turning (the key editor's Turn left / Turn right): radians a second, positive turns right.
 M.turnInput = function () return 0; end
@@ -773,7 +776,10 @@ function M.update()
             debug.log('camera taken back after the game had it, at %.2f', O.dist);
         end
     end
-    O.adopt = not L.looking and not L.easing;
+    -- After the mouse turned the camera or xifui strafed, the game may swing its camera (behind the character)
+    -- for a moment: for GRACE seconds that is neither a turn to keep nor a reason to give the camera back.
+    if L.looking or M.strafing() then L.graceUntil = t + GRACE; end
+    O.adopt = not L.looking and not L.easing and not (L.graceUntil and t < L.graceUntil);
     apply('present');
 end
 

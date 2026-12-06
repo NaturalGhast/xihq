@@ -80,8 +80,9 @@ function W.wrap(text, width, size)
     return lines;
 end
 
----Seconds as a recast: 42, 1:05.
+---Seconds as a recast: 42, 1:05, 1:02:05.
 function W.fmtTime(t)
+    if t >= 3600 then return ('%d:%02d:%02d'):format(math.floor(t / 3600), math.floor(t % 3600 / 60), math.floor(t % 60)); end
     if t >= 60 then return ('%d:%02d'):format(math.floor(t / 60), math.floor(t % 60)); end
     return ('%.0f'):format(math.ceil(t));
 end
@@ -140,6 +141,15 @@ function W.tabs(id, labels, current, width)
     return current;
 end
 
+---Moves the cursor to (x, y) below a widget drawn by hand. A zero-size item there first, then the cursor put
+---back on it: newer ImGui stops with an error when a window or child ends with the cursor moved past its last
+---item, and this keeps the layout exactly as a bare SetCursorScreenPos would.
+function W.reach(x, y)
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.Dummy({ 0, 0 });
+    imgui.SetCursorScreenPos({ x, y });
+end
+
 ---Joined buttons, one of which is chosen (ringed in gold); returns the chosen index.
 function W.segmented(id, labels, current, width)
     local s = S();
@@ -168,7 +178,7 @@ function W.segmented(id, labels, current, width)
         W.text(dl, bx + (sw - lw) / 2, y0 + (h - lh) / 2, label, on and theme.C.title or theme.C.dim, 13);
         if imgui.IsItemClicked(0) then current = i; end
     end
-    imgui.SetCursorScreenPos({ x0, y0 + h + 4 * s });
+    W.reach(x0, y0 + h + 4 * s);
     return current;
 end
 
@@ -195,7 +205,7 @@ function W.stepper(id, text, width)
     dl:AddRectFilled({ mx0, y0 }, { mx1, y0 + h }, theme.u32({ 0.04, 0.04, 0.04 }, 0.9), 3 * s);
     local tw, th = W.measure(text, 14, 'number');
     W.text(dl, (mx0 + mx1) / 2 - tw / 2, y0 + (h - th) / 2, text, theme.C.title, 14, 'number');
-    imgui.SetCursorScreenPos({ x0, y0 + h + 4 * s });
+    W.reach(x0, y0 + h + 4 * s);
     return out;
 end
 

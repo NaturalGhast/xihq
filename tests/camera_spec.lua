@@ -305,12 +305,21 @@ test('the game\'s strafe locking its camera never takes it from the mouse, or fr
     camera.update();
     eq(camera.O.active, true, 'kept while xifui strafes');
     camera.strafing = function () return false; end;
-    camera.update();
+    local held = camera.O.yaw;
+    local c, f = getCam();                                     -- the game swings its camera as the strafe ends
+    local _, p, d = orbit.angles(c, f);
+    setCam(orbit.position(f, held + 1.2, p, d), f);
+    clock = clock + 0.5; camera.update();
+    eq(camera.O.active, true, 'kept for a moment after: the lock outlasts the strafe');
+    near(camera.O.yaw, held, 'the swing is not kept');
+    near((gameAngles()), held, 'and the camera stays where it was');
+    clock = clock + 1.0; camera.update();
     eq(camera.O.active, false, 'the game\'s own lock still gets it');
     af.locked = 0;
 end);
 
 test('a turn the game makes itself (its camera keys) is kept', function ()
+    clock = clock + 1.5; camera.update();                     -- not just after looking (see the grace test)
     local yaw0 = camera.O.yaw;
     local c, f = getCam();
     local _, p, d = orbit.angles(c, f);

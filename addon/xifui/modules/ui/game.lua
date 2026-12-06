@@ -613,18 +613,23 @@ function M.tick()
     M.pending = keep;
 end
 
+-- The longest real recast (two-hour abilities, with room). Longer is not a countdown: the game reports
+-- nonsense for abilities you can't use yet (Astral Flow at level 1 showed 93028 minutes).
+M.MAX_RECAST = 3 * 3600;
+
+local function real(t) return (t > 0 and t <= M.MAX_RECAST) and t or 0; end
+
 ---Seconds until an action can be used again (0: ready).
 function M.recast(a)
     local r = mm():GetRecast();
     if not r or not a then return 0; end
     if a.kind == 'ma' then
-        local t = r:GetSpellTimer(a.id) or 0;
-        return t > 0 and t / 60 or 0;
+        return real((r:GetSpellTimer(a.id) or 0) / 60);
     elseif (a.kind == 'ja' or a.kind == 'pet') and a.timer then
         for slot = 0, 31 do
             if r:GetAbilityTimerId(slot) == a.timer then
-                local t = r:GetAbilityTimer(slot) or 0;
-                if t > 0 then return t / 60; end
+                local t = real((r:GetAbilityTimer(slot) or 0) / 60);
+                if t > 0 then return t; end
             end
         end
     end

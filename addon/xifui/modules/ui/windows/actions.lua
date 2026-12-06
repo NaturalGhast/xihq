@@ -374,8 +374,14 @@ local function draw(win)
     local r = 9 * s;
     dl:AddCircleFilled({ x0 + 8 * s + r, fy + 20 * s }, r, theme.u32({ 0.25, 0.25, 0.25 }, 0.95), 16);
     W.textCentre(dl, x0 + 8 * s + r, fy + 12 * s, '?', theme.C.dim, 14);
-    W.text(dl, x0 + 16 * s + r * 2, fy + 11 * s, 'Click: use   ·   Drag: onto a hotbar   ·   Hover: what it does', theme.C.dim, 14);
     local bw = 120 * s;
+    -- the hint, as much of it as fits before DISPLAY MODE
+    local hx = x0 + 16 * s + r * 2;
+    local room = (x0 + win.w - bw - 18 * s) - W.measure('DISPLAY MODE', 15, 'number') - 16 * s - hx;
+    for _, hint in ipairs({ 'Click: use   ·   Drag: onto a hotbar   ·   Hover: what it does',
+        'Click: use   ·   Drag: onto a hotbar', 'Click: use' }) do
+        if W.measure(hint, 14) <= room then W.text(dl, hx, fy + 11 * s, hint, theme.C.dim, 14); break; end
+    end
     imgui.SetCursorScreenPos({ x0 + win.w - bw - 8 * s, fy + 8 * s });
     local pick = W.segmented('##mode', { 'Tiles', 'List' }, V.mode == 'list' and 2 or 1, bw);
     V.mode = pick == 2 and 'list' or 'grid';
