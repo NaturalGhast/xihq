@@ -284,6 +284,7 @@ local function help()
     say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - main menu).');
     say('/xifui win character|inventory|actions|mainmenu|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
+    say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
 end
 
@@ -334,6 +335,15 @@ ashita.events.register('command', 'xifui_command', function (e)
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         say(camera.faceTest());
+    elseif args[2]:any('talkprompt') then
+        local talk = require('modules.ui.windows.talk');
+        local code = (args[3] or ''):upper():gsub('^7F', '');
+        if talk.PROMPTS[code] then
+            talk.prompt = code;
+            say('Lines the game waits on now reach it as 7F ' .. code .. (code == '31' and ' (its own).' or ' (a test: does it wait, and is there an arrow?).'));
+        else
+            say('Now 7F ' .. talk.prompt .. '. Try: /xifui talkprompt 31|32|33|37|34');
+        end
     elseif args[2]:any('menu') then
         say(('Open menu: "%s"'):fmt(require('lib.gamestate').menu()));
     else

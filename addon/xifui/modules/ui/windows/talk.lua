@@ -26,6 +26,18 @@ local M = { page = nil, S = nil };
 M.NPC_MODES = { [142] = true, [144] = true, [150] = true, [151] = true, [190] = true };
 
 local PROMPT = string.char(0x7F, 0x31);
+
+-- What the game gets in place of a line it waits on. 7F 31 is its own (with its arrow); the others are
+-- tried in game with /xifui talkprompt, to find one that waits with no arrow: 7F 32 / 33 / 37 are other
+-- prompts whose arrows are unknown, and 7F 34 n closes the line by itself after n seconds.
+M.PROMPTS = {
+    ['31'] = PROMPT,
+    ['32'] = string.char(0x7F, 0x32),
+    ['33'] = string.char(0x7F, 0x33),
+    ['37'] = string.char(0x7F, 0x37),
+    ['34'] = string.char(0x7F, 0x34, 0xFF),
+};
+M.prompt = '31';
 local DIK_RETURN = 0x1C;
 
 -- Seams for tests.
@@ -94,7 +106,7 @@ function M.text_in(e)
     M.add(name, runs, text, waits);
     if waits then
         e.blocked = false;
-        e.message_modified = PROMPT;    -- the game still waits on it; its log shows no words
+        e.message_modified = M.PROMPTS[M.prompt] or PROMPT;   -- the game still waits on it; its log shows no words
     else
         e.blocked = true;
     end
@@ -193,7 +205,7 @@ function M.tick()
         if M.msg.goOn() then debug.log('talk: went on through the event window');
         else M.press(); debug.log('talk: went on with an Enter tap'); end
     end
-    pcall(M.msg.hide, on and not M.native);
+    pcall(M.msg.repair);
     if not on then M.native = false; end
     if debug.on then M.probe(on); end
 end
@@ -244,12 +256,12 @@ function M.scan(name)
     debug.log('talk: looking for text around menu "%s" (obj %08X, hdr %08X)', name, obj, hdr);
     local found, seen, visits = 0, {}, 0;
     local function look(path, at, n, depth)
-        if found > 120 or seen[at] or visits > 3000 or not readable(at, n) then return; end
+        if found > 250 or seen[at] or visits > 6000 or not readable(at, n) then return; end
         visits = visits + 1;
         seen[at] = true;
         local bytes = ashita.memory.read_string(at, n) or '';
         for pos, run in bytes:gmatch('()([%w%p][%w%p ][%w%p ][%w%p ]+)') do
-            if found > 120 then break; end
+            if found > 250 then break; end
             found = found + 1;
             debug.log('  %s+%03X "%s"', path, pos - 1, run:sub(1, 80));
         end
@@ -261,6 +273,9 @@ function M.scan(name)
             end
         end
     end
+    -- the event window first: it may hold the choice's text it is showing
+    local okE, ev = pcall(M.msg.object);
+    if okE and ev ~= 0 then look('evwin', ev, 0x400, 3); end
     look('obj', obj, 0x200, 2);
     look('hdr', hdr, 0x200, 2);
     debug.log('talk: %d runs of text found', found);
@@ -424,7 +439,6 @@ end
 
 ---Unload: the game's window comes back.
 function M.unload()
-    pcall(M.msg.hide, false);
 end
 
 M.DIK_RETURN = DIK_RETURN;

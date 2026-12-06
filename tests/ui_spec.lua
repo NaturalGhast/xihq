@@ -643,39 +643,38 @@ test('talk: a click on the box goes on once, and the game never gets it', functi
     talk.page, talk.box = nil, nil;
 end);
 
-test('talk: the event window is hidden while the box has the words, and goes on through it', function ()
+test('talk: goes on through the event window; the waiting code can be switched for a test', function ()
     local talk = require('modules.ui.windows.talk');
-    local inEvent, hidden, went, presses = true, nil, 0, 0;
+    local went, presses, repaired = 0, 0, 0;
     local ev, press, toU, msg = talk.inEvent, talk.press, talk.toUtf8, talk.msg;
-    talk.inEvent = function () return inEvent; end
+    talk.inEvent = function () return true; end
     talk.press = function () presses = presses + 1; end
     talk.toUtf8 = function (x) return x; end
-    talk.msg = { hide = function (on) hidden = on; end, goOn = function () went = went + 1; return true; end };
+    talk.msg = { repair = function () repaired = repaired + 1; end, goOn = function () went = went + 1; return true; end };
     talk.page, talk.native = nil, false;
-    talk.text_in({ mode_modified = 150, message_modified = 'Halver : Hello.' .. string.char(0x7F, 0x31) });
+    local e = { mode_modified = 150, message_modified = 'Halver : Hello.' .. string.char(0x7F, 0x31) };
+    talk.text_in(e);
+    eq(e.message_modified, string.char(0x7F, 0x31), 'the game own prompt by default');
     talk.tick();
-    eq(hidden, true, 'hidden in the event');
+    eq(repaired > 0, true, 'the wait menu is checked');
     talk.page.full = true;
     talk.advance();
     talk.tick();
     eq(went, 1, 'went on through the window');
     eq(presses, 0, 'no key tap needed');
-    -- a line xifui leaves to the game: its window shows again
-    talk.text_in({ mode_modified = 150, message_modified = 'Pick one.' .. string.char(0x7F, 0x92) });
+    -- with the window not found: a key tap
+    talk.msg.goOn = function () return false; end
+    talk.text_in({ mode_modified = 150, message_modified = 'Halver : Again.' .. string.char(0x7F, 0x31) });
+    talk.page.full = true;
+    talk.advance();
     talk.tick();
-    eq(hidden, false, 'shown for its own line');
-    talk.text_in({ mode_modified = 150, message_modified = 'Halver : Right.' .. string.char(0x7F, 0x31) });
-    talk.tick();
-    eq(hidden, true, 'hidden again');
-    -- event over, or the box off: shown
-    inEvent = false;
-    talk.tick();
-    eq(hidden, false, 'shown after the event');
-    inEvent = true;
-    S.talk = false;
-    talk.tick();
-    eq(hidden, false, 'shown when the box is off');
-    S.talk = nil;
+    eq(presses, 1, 'Enter tapped instead');
+    -- another waiting code, for a test in game
+    talk.prompt = '34';
+    local e2 = { mode_modified = 150, message_modified = 'Halver : Bye.' .. string.char(0x7F, 0x31) };
+    talk.text_in(e2);
+    eq(e2.message_modified, string.char(0x7F, 0x34, 0xFF), 'timed close instead');
+    talk.prompt = '31';
     talk.inEvent, talk.press, talk.toUtf8, talk.msg = ev, press, toU, msg;
     talk.page, talk.native = nil, false;
 end);
