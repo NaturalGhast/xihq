@@ -13,6 +13,7 @@ local W         = require('modules.ui.widgets');
 local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
 local talk      = require('modules.ui.windows.talk');
+local minimap   = require('modules.ui.windows.minimap');
 local hud       = require('modules.ui.windows.hud');
 local hotbar    = require('modules.ui.windows.hotbar');
 local mainmenu  = require('modules.ui.windows.mainmenu');
@@ -30,6 +31,7 @@ local function registerAll()
     wm.register(mainmenu.def);
     for _, d in ipairs(hud.defs()) do wm.register(d); end
     for _, d in ipairs(hotbar.defs()) do wm.register(d); end
+    wm.register(minimap.def());
 end
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
@@ -44,6 +46,13 @@ function M.init(settings, opts)
     settings.macros = settings.macros or {};
     game.S, game.saved = settings, opts.save;
     talk.S = settings;
+    minimap.S, minimap.saved = settings, opts.save;
+    if opts.cameraView then minimap.cameraView = opts.cameraView; end
+    -- the game's compass goes while xifui's minimap is up
+    talk.extraHide = function ()
+        if M.S and M.S.enabled and wm.isOpen('minimap') then return minimap.COMPASS; end
+        return nil;
+    end
     talk.press = function () if opts.keys then opts.keys.tap(talk.DIK_RETURN, 3); end end;
     talk.choice.tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls or 1); end end;
     wm.init(settings, opts.save);
@@ -53,6 +62,7 @@ end
 function M.settingsChanged(settings)
     M.S = settings;
     talk.S = settings;
+    minimap.S = settings;
     wm.S = settings;
     hotbar.S = settings;
     settings.windows = settings.windows or {};

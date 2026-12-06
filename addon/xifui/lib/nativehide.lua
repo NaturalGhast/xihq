@@ -30,7 +30,7 @@ if okFfi then
     ]]);
 end
 
-local M = { slots = 6 };
+local M = { slots = 8 };
 
 -- The menu draw routine's start; +0x1E is "mov eax, [global]" (A1 imm32), +0x33 the je to its end.
 M.SIG_DRAW = '83EC24535556578BE9E8????????668B455633FF663BC77E??48668945' ..

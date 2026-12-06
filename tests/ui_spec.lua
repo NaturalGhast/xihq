@@ -168,7 +168,7 @@ test('every window draws without errors', function ()
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
-    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close' }) do
+    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close', '##xifui_minimap' }) do
         eq(_G.lastIds[id], true, 'drawn: ' .. id);
     end
     for _, t in ipairs(errorsShown) do eq(t:find('world') == nil, true, 'window says: ' .. t); end
@@ -999,6 +999,143 @@ test('nativehide: the choice menu is quiet while hidden, and its sounds come bac
     hide.restore();
     hide.find, hide.read8, hide.write8 = unpack(saved);
     ffi.C.VirtualFree(code, 0, 0x8000);
+end);
+
+test('maps: reads the game table, places points and names grid squares as the game does', function ()
+    local maps = require('lib.maps');
+    local saved = { maps.find, maps.read8, maps.read16, maps.read32, maps.rowsRead };
+    local mem = {};
+    local function put(at, bytes) for i, b in ipairs(bytes) do mem[at + i - 1] = b; end end
+    -- West Ronfaure's row as it is in the game, then Rolanberry's second map, then the end
+    put(0x1000, { 0x64, 0x00, 0x00, 0x01, 0x00, 0x01, 0x01, 0x00, 0x01, 0x00, 0xC8, 0xFE, 0x08, 0xFF });
+    put(0x100E, { 0x6E, 0x00, 0x01, 0x01, 0x01, 0xFE, 0x01, 0x00, 0x05, 0x00, 0x00, 0xFF, 0x00, 0xFF });
+    put(0x101C, { 0, 0, 0, 0, 0, 0 });
+    maps.rowsRead = nil;
+    maps.find = function (sig) return sig == maps.SIG_TABLE and 0x500 or 0; end
+    maps.read8 = function (a) return mem[a] or 0; end
+    maps.read16 = function (a) return (mem[a] or 0) + (mem[a + 1] or 0) * 256; end
+    maps.read32 = function (a) if a == 0x500 + maps.TABLE_AT then return 0x1000; end return 0; end
+    eq(#maps.rows(), 2, 'two rows, ended by scale 0');
+    local r = maps.row(100, 0);
+    eq(r.offX, -312, 'offset x');
+    eq(r.offY, -248, 'offset y');
+    eq(maps.fileId(r), 5313, 'its picture: 5312 + 1');
+    local r2 = maps.row(110, 1);
+    eq(r2.scale, -2, 'scale is signed');
+    eq(maps.fileId(r2), 0xD02F + 5, 'kind 1 pictures');
+    eq(maps.fileId({ has = 0 }), 5522, 'no map');
+    local x, y = maps.toMap(r, 0, 0);
+    eq(x, 312.5, 'x');
+    eq(y, 247.5, 'y');
+    x, y = maps.toMap(r, 100, 100);   -- 100 yalms east and north: 20 pixels right and up
+    eq(x, 332.5, 'east is right');
+    eq(y, 227.5, 'north is up');
+    eq(maps.grid(312.5, 247.5), 'J-8', 'grid square');
+    eq(maps.grid(16, 16), 'A-1', 'first square');
+    maps.find, maps.read8, maps.read16, maps.read32, maps.rowsRead = unpack(saved);
+end);
+
+test('maps: turns the game picture files into textures (colours, rows, DXT)', function ()
+    local ffi = require('ffi');
+    local maps = require('lib.maps');
+    local function le(v, n)
+        local t = {};
+        for i = 1, n do t[i] = string.char(v % 256); v = math.floor(v / 256); end
+        return table.concat(t);
+    end
+    local function dat(flag, w, h, body)
+        local img = string.char(flag) .. ('menumap m_test00'):sub(1, 16) .. le(40, 4) .. le(w, 4) .. le(h, 4) ..
+            le(1, 2) .. le(8, 2) .. string.rep('\0', 24) .. body;
+        local size = 16 + #img;
+        size = math.ceil(size / 16) * 16;
+        img = img .. string.rep('\0', size - 16 - #img);
+        local v = 0x20 + (size / 16) * 128;
+        return 'm_10' .. le(v, 4) .. string.rep('\0', 8) .. img;
+    end
+    -- 4x2, palette: 1 = red-ish (A 0x80, B 0x10, G 0x20, R 0xF0), 2 = blue; bottom row first
+    local pal = string.rep('\0', 4) .. string.char(0x80, 0x10, 0x20, 0xF0, 0x80, 0xF0, 0x20, 0x10) .. string.rep('\0', 1012);
+    local pixels = string.char(2, 2, 2, 2) .. string.char(1, 1, 1, 1);   -- bottom: blue, top: red
+    local d = dat(0xB1, 4, 2, string.rep('\0', 7) .. pal .. pixels);
+    local out, size, w = maps.toDds(d);
+    eq(w, 4, 'width');
+    eq(size, 128 + 4 * 2 * 4, 'header and 32-bit pixels');
+    local p = ffi.cast('const uint8_t*', out);
+    eq(ffi.string(p, 4), 'DDS ', 'a DDS file');
+    eq(p[128] .. ',' .. p[129] .. ',' .. p[130] .. ',' .. p[131], '16,32,240,255', 'top row first, as B G R A');
+    eq(p[128 + 16 + 2], 16, 'bottom row last (blue has R 0x10)');
+    -- halved when too big
+    local max = maps.MAX_TEXTURE;
+    maps.MAX_TEXTURE = 2;
+    local _, size2, w2 = maps.toDds(d);
+    eq(w2, 2, 'halved');
+    eq(size2, 128 + 2 * 1 * 4, 'a quarter of the pixels');
+    maps.MAX_TEXTURE = max;
+    -- DXT3: blocks as they are
+    local blocks = string.rep('\170', 16);
+    local dx = dat(0xA1, 4, 4, '3TXD' .. le(16, 4) .. le(0, 4) .. blocks);
+    local dds, n = maps.toDds(dx);
+    eq(n, 128 + 16, 'header and blocks');
+    eq(dds:sub(85, 88), 'DXT3', 'fourcc');
+    eq(dds:sub(129), blocks, 'blocks');
+end);
+
+test('maps: a real map file from the game decodes (when the game is here)', function ()
+    local maps = require('lib.maps');
+    local path = 'D:/XIForeverOffline/Game/SquareEnix/FINAL FANTASY XI/ROM/17/24.DAT';
+    local d = maps.readFile(path);
+    if not d then print('  (skipped: no game files)'); return; end
+    local ffi = require('ffi');
+    local out, size, w = maps.toDds(d);
+    eq(w, 512, 'West Ronfaure is 512 wide');
+    eq(size, 128 + 512 * 512 * 4, 'all of it');
+    local p = ffi.cast('const uint8_t*', out);
+    -- the middle is parchment: more red than blue
+    local at = 128 + (256 * 512 + 256) * 4;
+    eq(p[at + 2] > p[at], true, 'parchment colours');
+end);
+
+test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots', function ()
+    local mini = require('modules.ui.windows.minimap');
+    local h, m, wd = mini.vana(1009810800);
+    eq(h .. ':' .. m .. ' ' .. wd, '0:0 0', 'day 0 starts on Firesday at midnight');
+    h, m, wd = mini.vana(1009810800 + 3456 + 144);   -- 3600 s later: 25 hours on
+    eq(h .. ':' .. m .. ' ' .. wd, '1:0 1', 'a day and an hour on');
+    eq(mini.rotation(math.pi / 2, false), 0, 'looking north: no turn');
+    eq(mini.rotation(0, true), 0, 'locked: north up');
+    local x, y = mini.turn(1, 0, mini.rotation(0, false));   -- looking east: east goes up the screen
+    eq(math.floor(x * 1000 + 0.5) / 1000 .. ',' .. math.floor(y * 1000 + 0.5) / 1000, '0,-1', 'east is up');
+    -- drawn against stand-ins: a map row, a picture, and some dots
+    local maps = require('lib.maps');
+    local saved = { mini.here, mini.scan, mini.cameraView, maps.row, maps.current, maps.picture };
+    local quads, dots = 0, 0;
+    mini.here = function () return { x = 0, y = 0, z = 0, heading = 0, zone = 100, target = 9 }; end
+    mini.scan = function ()
+        return { { x = 10, y = 10, kind = 'party', index = 3 }, { x = 5000, y = 0, kind = 'party', index = 4 },
+                 { x = 5000, y = 0, kind = 'npcs', index = 5 }, { x = -10, y = 5, kind = 'enemies', index = 9 } };
+    end
+    mini.cameraView = function () return 0.3; end
+    maps.row = function () return { zone = 100, map = 0, kind = 0, scale = 1, has = 1, image = 1, offX = -312, offY = -248 }; end
+    maps.current = function () return 0; end
+    maps.picture = function () return { ptr = 1 }; end
+    local dl = setmetatable({
+        AddImageQuad = function () quads = quads + 1; end,
+        AddCircleFilled = function () dots = dots + 1; end,
+    }, { __index = function () return function () end; end });
+    mini.L.scanAt, mini.L.mapAt = -1, -1;
+    mini.S = { };
+    mini.draw({ x = 0, y = 0, w = 236, h = 286, s = 1, dl = dl });
+    eq(quads, 64, 'the map in a ring of triangles');
+    -- ring back, 4 letters, and dots: party in reach, party at the edge, enemy (2 circles each); the far NPC not
+    eq(dots, 1 + 4 + 3 * 2, 'dots (far party member kept at the edge, far NPC left out)');
+    mini.S.minimap.show.party = false;
+    dots = 0;
+    mini.draw({ x = 0, y = 0, w = 236, h = 286, s = 1, dl = dl });
+    eq(dots, 1 + 4 + 1 * 2, 'party turned off');
+    local items = mini.menuItems();
+    eq(items[1][1], '[  ] Party', 'the menu shows it off');
+    items[1][2]();
+    eq(mini.S.minimap.show.party, true, 'a click turns it back on');
+    mini.here, mini.scan, mini.cameraView, maps.row, maps.current, maps.picture = unpack(saved);
 end);
 
 return results;

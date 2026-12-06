@@ -107,6 +107,18 @@ end
 
 M.available = function () return cameraAddr() ~= nil; end
 
+---The way the camera looks across the ground (radians in X/Y: 0 east, pi/2 north), whoever has it; nil
+---when it can't be read.
+function M.viewAngle()
+
+    local addr = cameraAddr();
+    if not addr then return nil; end
+    local cam, focal = readCamera(addr);
+    local dx, dy = focal.x - cam.x, focal.y - cam.y;
+    if dx * dx + dy * dy < 1e-6 then return nil; end
+    return math.atan2(dy, dx);
+end
+
 -- ---------------------------------------------------------------- Windows calls
 
 -- In a table tests replace (so a test run never moves the real cursor).

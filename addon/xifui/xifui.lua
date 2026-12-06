@@ -154,6 +154,7 @@ ashita.events.register('load', 'xifui_load', function ()
     local u = xui.settings.ui;
     ui.init(u, {
         keys = keys, targeting = targeting, save = save, openSettings = config.show,
+        cameraView = camera.viewAngle,
         -- the game's own main menu: its key, held for the game for a moment
         gameMenu = function () keys.tap(0x0C, 4); debug.log('ui: the game\'s main menu asked for'); end,
     });

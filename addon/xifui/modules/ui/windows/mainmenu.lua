@@ -13,6 +13,7 @@ local M = { wm = nil, hud = nil, keys = nil, gameMenu = nil };
 local SHOW = {
     { id = 'parameters', label = 'HP / MP / TP' }, { id = 'target', label = 'Target' }, { id = 'party', label = 'Party list' },
     { id = 'hotbar1', label = 'Hotbar 1' }, { id = 'hotbar2', label = 'Hotbar 2' }, { id = 'menubar', label = 'Menu bar' },
+    { id = 'minimap', label = 'Minimap' },
 };
 
 local function row(id, label, keyText, glyph, w, on)

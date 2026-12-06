@@ -1,0 +1,370 @@
+--[[
+* xifui - a minimap in FFXIV's manner, in place of the game's compass (and the Minimap plugin): the zone's
+* own map in a ring, turning with the camera (or north up, locked), you in the middle with the way the
+* camera looks, dots for your party, alliance, other players, NPCs and enemies (each can be turned off),
+* your target ringed, and under it the zone, Vana'diel time and day, Earth time and the grid square.
+*
+* Wheel over it: zoom. Right-click: what to show. Shift-drag: move it.
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local W     = require('modules.ui.widgets');
+local maps  = require('lib.maps');
+
+local M = { S = nil };
+
+M.COMPASS = { compass = true, compassd = true, compassf = true };   -- the game's own, hidden while this is up
+
+-- What can be shown, in the menu's order.
+M.KINDS = {
+    { key = 'party',    label = 'Party',          col = { 0.40, 0.72, 1.00, 1 } },
+    { key = 'alliance', label = 'Alliance',       col = { 0.35, 0.86, 0.80, 1 } },
+    { key = 'players',  label = 'Other players',  col = { 0.88, 0.88, 0.95, 1 } },
+    { key = 'npcs',     label = 'NPCs',           col = { 0.50, 0.86, 0.45, 1 } },
+    { key = 'enemies',  label = 'Enemies',        col = { 0.98, 0.72, 0.30, 1 } },
+    { key = 'target',   label = 'Your target',    col = { 1.00, 0.86, 0.40, 1 } },
+};
+local CLAIMED_MINE  = { 0.95, 0.32, 0.30, 1 };   -- an enemy you or your party claimed
+local CLAIMED_OTHER = { 0.72, 0.50, 1.00, 1 };   -- claimed by someone else
+M.INFO = {
+    { key = 'zone',  label = 'Zone name' },
+    { key = 'vana',  label = "Vana'diel time and day" },
+    { key = 'earth', label = 'Earth time' },
+    { key = 'grid',  label = 'Grid square' },
+};
+
+local DAYS = { [0] = 'Firesday', 'Earthsday', 'Watersday', 'Windsday', 'Iceday', 'Lightningday', 'Lightsday', 'Darksday' };
+local DAY_COL = { [0] = { 1.00, 0.42, 0.24 }, { 0.85, 0.64, 0.25 }, { 0.31, 0.64, 1.00 }, { 0.37, 0.83, 0.42 },
+    { 0.62, 0.91, 1.00 }, { 0.77, 0.55, 1.00 }, { 1.00, 0.95, 0.66 }, { 0.66, 0.60, 0.85 } };
+local BASE = 1009810800;   -- Earth 2002-01-01 00:00 JST: Vana'diel day 0, a Firesday (as the weather add-on has it)
+
+M.RADIUS = 100;     -- the ring's inner radius at 1080p
+M.W, M.H = 236, 286;
+M.ZOOM_MIN, M.ZOOM_MAX = 25, 400;   -- yalms from the middle to the ring
+
+-- Seams for tests.
+M.now = os.time;
+M.mm = function () return AshitaCore:GetMemoryManager(); end
+M.zoneName = function (id) return AshitaCore:GetResourceManager():GetString('zones.names', id) or ''; end
+M.cameraView = function () return nil; end   -- set by xifui: the way the camera looks (radians, X/Y), or nil
+
+---Its settings (made on first use).
+function M.settings()
+    local u = M.S or {};
+    M.S = u;
+    u.minimap = u.minimap or {};
+    local m = u.minimap;
+    if m.zoom == nil then m.zoom = 90; end
+    if m.lock == nil then m.lock = false; end
+    m.show = m.show or {};
+    for _, k in ipairs(M.KINDS) do if m.show[k.key] == nil then m.show[k.key] = true; end end
+    m.info = m.info or {};
+    for _, k in ipairs(M.INFO) do if m.info[k.key] == nil then m.info[k.key] = true; end end
+    return m;
+end
+
+---Vana'diel time: hour, minute, weekday (0 = Firesday).
+function M.vana(t)
+    local vmin = ((t or M.now()) - BASE) / 60 * 25;
+    local day = math.floor(vmin / 1440);
+    local inDay = vmin - day * 1440;
+    return math.floor(inDay / 60), math.floor(inDay % 60), day % 8;
+end
+
+-- ---------------------------------------------------------------- what is around
+
+local function partySets(mm)
+    local party = mm:GetParty();
+    local p, a = {}, {};
+    for i = 0, 17 do
+        if (party:GetMemberIsActive(i) or 0) ~= 0 then
+            local idx = party:GetMemberTargetIndex(i) or 0;
+            local sid = party:GetMemberServerId(i) or 0;
+            if idx ~= 0 then if i < 6 then p[idx] = true; else a[idx] = true; end end
+            if sid ~= 0 then p['s' .. sid] = true; end
+        end
+    end
+    return p, a;
+end
+
+---Everything worth a dot: { x, y, kind, col, index }. Read ten times a second.
+function M.scan()
+    local mm = M.mm();
+    local ent = mm:GetEntity();
+    local me = mm:GetParty():GetMemberTargetIndex(0) or 0;
+    local inParty, inAlliance = partySets(mm);
+    local out = {};
+    for i = 0, 2303 do
+        if i ~= me and ent:GetRawEntity(i) ~= nil and bit.band(ent:GetRenderFlags0(i) or 0, 0x200) ~= 0 then
+            local spawn = ent:GetSpawnFlags(i) or 0;
+            local status = ent:GetStatus(i) or 0;
+            local kind, col;
+            if inParty[i] then kind = 'party';
+            elseif inAlliance[i] then kind = 'alliance';
+            elseif bit.band(spawn, 0x01) ~= 0 then kind = 'players';
+            elseif bit.band(spawn, 0x10) ~= 0 then
+                if status ~= 2 and status ~= 3 and (ent:GetHPPercent(i) or 0) > 0 then
+                    kind = 'enemies';
+                    local claim = ent:GetClaimStatus(i) or 0;
+                    if claim ~= 0 then col = inParty['s' .. claim] and CLAIMED_MINE or CLAIMED_OTHER; end
+                end
+            elseif bit.band(spawn, 0x02) ~= 0 then
+                local name = ent:GetName(i) or '';
+                if name ~= '' then kind = 'npcs'; end
+            end
+            if kind then
+                out[#out + 1] = { x = ent:GetLocalPositionX(i), y = ent:GetLocalPositionY(i), kind = kind, col = col, index = i };
+            end
+        end
+    end
+    return out;
+end
+
+---Where you are: x, y, height, heading, zone, target index.
+function M.here()
+    local mm = M.mm();
+    local party = mm:GetParty();
+    local idx = party:GetMemberTargetIndex(0) or 0;
+    if idx == 0 then return nil; end
+    local ent = mm:GetEntity();
+    local t = mm:GetTarget();
+    return {
+        x = ent:GetLocalPositionX(idx), y = ent:GetLocalPositionY(idx), z = ent:GetLocalPositionZ(idx),
+        heading = ent:GetLocalPositionYaw(idx), zone = party:GetMemberZone(0) or 0,
+        target = t and (t:GetTargetIndex(t:GetIsSubTargetActive()) or 0) or 0,
+    };
+end
+
+-- ---------------------------------------------------------------- the map
+
+local L = { scanAt = 0, dots = {}, mapAt = 0 };
+M.L = L;
+
+---The map you are on (its row), worked out a few times a second.
+function M.currentRow(me, t)
+    if t - L.mapAt > 0.25 or L.zone ~= me.zone then
+        L.mapAt, L.zone = t, me.zone;
+        local n = maps.current(me.x, me.y, me.z);
+        if n then L.map = n; end
+        L.row = maps.row(me.zone, L.map or 0) or maps.row(me.zone, 0);
+    end
+    return L.row;
+end
+
+---Screen rotation: the map turns so the camera looks up the screen (or north is up when locked).
+function M.rotation(view, lock)
+    if lock or not view then return 0; end
+    return view - math.pi / 2;
+end
+
+---A world offset (map pixels, east / south) on screen, turned by a.
+local function turn(dx, dy, a)
+    local c, s = math.cos(a), math.sin(a);
+    return dx * c - dy * s, dx * s + dy * c;
+end
+M.turn = turn;
+
+local SEGMENTS = 64;
+
+local function drawMap(dl, tex, cx, cy, r, mx, my, k, a)
+    -- a fan of triangles over the circle, each corner's place on the map worked back through the turn
+    local c, s = math.cos(-a), math.sin(-a);
+    local function uv(sx, sy)
+        local ux, uy = sx * c - sy * s, sx * s + sy * c;
+        return { (mx + ux / k) / maps.MAP_SIZE, (my + uy / k) / maps.MAP_SIZE };
+    end
+    local centre, cuv = { cx, cy }, uv(0, 0);
+    local px, py = r, 0;
+    local puv = uv(px, py);
+    for i = 1, SEGMENTS do
+        local t = i / SEGMENTS * math.pi * 2;
+        local nx, ny = math.cos(t) * r, math.sin(t) * r;
+        local nuv = uv(nx, ny);
+        local p0, p1 = { cx + px, cy + py }, { cx + nx, cy + ny };
+        dl:AddImageQuad(tex.ptr, centre, p0, p1, p1, cuv, puv, nuv, nuv, 0xFFFFFFFF);
+        px, py, puv = nx, ny, nuv;
+    end
+end
+
+local function arrow(dl, cx, cy, ang, size, col, s)
+    -- pointing along ang (screen radians, 0 = right)
+    local function at(d, off) return { cx + math.cos(ang + off) * d, cy + math.sin(ang + off) * d }; end
+    local tip, l, back, r = at(size, 0), at(size * 0.8, 2.5), at(size * 0.35, math.pi), at(size * 0.8, -2.5);
+    dl:AddTriangleFilled(tip, l, back, theme.u32(col));
+    dl:AddTriangleFilled(tip, back, r, theme.u32(col));
+    dl:AddTriangle(tip, l, back, theme.u32({ 0, 0, 0 }, 0.6), 1 * s);
+    dl:AddTriangle(tip, back, r, theme.u32({ 0, 0, 0 }, 0.6), 1 * s);
+end
+
+local function menuItems()
+    local m = M.settings();
+    local items = {};
+    -- a click toggles and leaves the menu open where it was
+    local function toggle(tbl, key)
+        return function ()
+            tbl[key] = not tbl[key];
+            if M.saved then M.saved(); end
+            W.openMenu('Minimap', menuItems());
+            if M.menuAt then W.menu.x, W.menu.y = M.menuAt[1], M.menuAt[2]; end
+        end;
+    end
+    for _, k in ipairs(M.KINDS) do
+        items[#items + 1] = { (m.show[k.key] and '[x] ' or '[  ] ') .. k.label, toggle(m.show, k.key) };
+    end
+    for _, k in ipairs(M.INFO) do
+        items[#items + 1] = { (m.info[k.key] and '[x] ' or '[  ] ') .. k.label, toggle(m.info, k.key) };
+    end
+    items[#items + 1] = { m.lock and 'Turn with the camera' or 'Keep north up', toggle(m, 'lock') };
+    return items;
+end
+M.menuItems = menuItems;
+
+function M.draw(win)
+    local s, dl = win.s, win.dl;
+    local m = M.settings();
+    local me = M.here();
+    if not me then return; end
+    local t = os.clock();
+    local r = M.RADIUS * s;
+    local cx, cy = win.x + win.w / 2, win.y + 26 * s + r;
+
+    -- input: the whole ring is one button (wheel zooms, right-click opens the menu)
+    imgui.SetCursorScreenPos({ cx - r, cy - r });
+    imgui.InvisibleButton('##xifui_minimap', { r * 2, r * 2 });
+    local hover = imgui.IsItemHovered();
+    if hover then
+        local wheel = imgui.GetIO().MouseWheel or 0;
+        if wheel ~= 0 then
+            m.zoom = math.max(M.ZOOM_MIN, math.min(M.ZOOM_MAX, m.zoom * (wheel > 0 and 0.85 or 1 / 0.85)));
+            M.zoomChanged = true;
+        end
+        if imgui.IsItemClicked(1) then
+            local mx, my = imgui.GetMousePos();
+            M.menuAt = { mx, my };
+            W.openMenu('Minimap', menuItems());
+        end
+    elseif M.zoomChanged then
+        M.zoomChanged = false;
+        if M.saved then M.saved(); end
+    end
+
+    local row = M.currentRow(me, t);
+    local view = M.cameraView();
+    local a = M.rotation(view, m.lock);
+
+    -- the ring's back, the map, the ring
+    dl:AddCircleFilled({ cx, cy }, r + 6 * s, theme.u32(theme.C.bgDark, 0.92), SEGMENTS);
+    local mx, my, k;
+    if row and row.has ~= 0 then
+        mx, my = maps.toMap(row, me.x, me.y);
+        k = r / (m.zoom * maps.pixelsPerYalm(row));   -- screen pixels a map pixel
+        local tex = maps.picture(maps.fileId(row));
+        if tex then drawMap(dl, tex, cx, cy, r, mx, my, k, a); end
+    else
+        W.textCentre(dl, cx, cy - 8 * s, 'No map', theme.C.dim, 14);
+    end
+
+    -- the way the camera looks: a soft wedge up from you (or turned, north up)
+    local look = (view and m.lock) and (-view) or (-math.pi / 2);
+    if view then
+        local wedge = 0.55;
+        local p0 = { cx + math.cos(look - wedge) * r * 0.75, cy + math.sin(look - wedge) * r * 0.75 };
+        local p1 = { cx + math.cos(look + wedge) * r * 0.75, cy + math.sin(look + wedge) * r * 0.75 };
+        dl:AddTriangleFilled({ cx, cy }, p0, p1, theme.u32({ 1, 1, 1 }, 0.10));
+    end
+
+    -- dots
+    if k then
+        if t - L.scanAt > 0.1 then
+            L.scanAt = t;
+            local ok, dots = pcall(M.scan);
+            if ok then L.dots = dots; end
+        end
+        local edge = r - 5 * s;
+        local function place(x, y)
+            local ex, ey = maps.toMap(row, x, y);
+            local sx, sy = turn((ex - mx) * k, (ey - my) * k, a);
+            local d = math.sqrt(sx * sx + sy * sy);
+            return sx, sy, d;
+        end
+        local targetDot;
+        for _, d in ipairs(L.dots) do
+            if m.show[d.kind] then
+                local sx, sy, dist = place(d.x, d.y);
+                local keep = d.kind == 'party' or d.kind == 'alliance';
+                if dist > edge and keep then sx, sy = sx / dist * edge, sy / dist * edge; dist = edge; end
+                if dist <= edge then
+                    local col = d.col or (M.byKey[d.kind] and M.byKey[d.kind].col) or theme.C.text;
+                    local rad = (keep and 4 or 3) * s;
+                    dl:AddCircleFilled({ cx + sx, cy + sy }, rad + 1 * s, theme.u32({ 0, 0, 0 }, 0.7), 12);
+                    dl:AddCircleFilled({ cx + sx, cy + sy }, rad, theme.u32(col), 12);
+                end
+            end
+            if d.index == me.target then targetDot = d; end
+        end
+        if m.show.target and targetDot then
+            local sx, sy, dist = place(targetDot.x, targetDot.y);
+            if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
+            dl:AddCircle({ cx + sx, cy + sy }, 7 * s, theme.u32(M.byKey.target.col), 16, 2 * s);
+        end
+    end
+
+    -- you: an arrow the way you face (heading h faces (cos h, -sin h) in X/Y: east / south on the map)
+    local fx, fy = turn(math.cos(me.heading), math.sin(me.heading), a);
+    arrow(dl, cx, cy, math.atan2(fy, fx), 9 * s, theme.C.title, s);
+
+    -- the ring and its letters
+    dl:AddCircle({ cx, cy }, r + 1 * s, theme.u32(theme.C.gold), SEGMENTS, 3 * s);
+    dl:AddCircle({ cx, cy }, r + 5 * s, theme.u32({ 0, 0, 0 }, 0.8), SEGMENTS, 2 * s);
+    for i, letter in ipairs({ 'N', 'E', 'S', 'W' }) do
+        local ux, uy = ({ 0, 1, 0, -1 })[i], ({ -1, 0, 1, 0 })[i];
+        local lx, ly = turn(ux, uy, a);
+        local px, py = cx + lx * (r + 1 * s), cy + ly * (r + 1 * s);
+        dl:AddCircleFilled({ px, py }, 8 * s, theme.u32(theme.C.bgDark), 16);
+        local tw, th = W.measure(letter, 12, true);
+        W.text(dl, px - tw / 2, py - th / 2, letter, letter == 'N' and theme.C.bad or theme.C.accent, 12, true);
+    end
+    if hover then
+        W.tip({ { ('Zoom: %d yalms'):format(math.floor(m.zoom + 0.5)), theme.C.title, 13 },
+            { 'Wheel: zoom.  Right-click: what to show.', theme.C.dim, 12 } });
+    end
+
+    -- above: the zone; below: time, day, grid
+    if m.info.zone then
+        local okZ, name = pcall(M.zoneName, me.zone);
+        if okZ and name and name ~= '' then W.textCentre(dl, cx, win.y, name, theme.C.title, 14, true); end
+    end
+    local y = cy + r + 12 * s;
+    local parts = {};
+    if m.info.vana then
+        local h, mi, wd = M.vana();
+        parts[#parts + 1] = { ('%02d:%02d'):format(h, mi), theme.C.title };
+        parts[#parts + 1] = { DAYS[wd], DAY_COL[wd] };
+    end
+    if m.info.grid and mx and row.has ~= 0 then
+        local g = maps.grid(mx, my);
+        if g then parts[#parts + 1] = { '(' .. g .. ')', theme.C.text }; end
+    end
+    if #parts > 0 then
+        local widths, total = {}, 0;
+        for i, p in ipairs(parts) do widths[i] = W.measure(p[1], 14, true); total = total + widths[i]; end
+        local gap = 10 * s;
+        total = total + gap * (#parts - 1);
+        local x = cx - total / 2;
+        for i, p in ipairs(parts) do W.text(dl, x, y, p[1], p[2], 14, true); x = x + widths[i] + gap; end
+        y = y + 20 * s;
+    end
+    if m.info.earth then
+        W.textCentre(dl, cx, y, os.date('%H:%M') .. ' Earth', theme.C.dim, 12);
+    end
+end
+
+M.byKey = {};
+for _, k in ipairs(M.KINDS) do M.byKey[k.key] = k; end
+
+function M.def()
+    return { id = 'minimap', hud = true, w = M.W, h = M.H, x = 0.985, anchorX = 1, y = 0.03, draw = M.draw };
+end
+
+return M;
