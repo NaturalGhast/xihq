@@ -149,13 +149,23 @@ test('a jump rises, comes back to where it started, and lets go', function ()
     near(entPos.h, H, 'back down'); eq(J.jumping(), false, 'landed');
 end);
 
-test('the game moving the height mid-jump ends it', function ()
+test('the game pulling the height down mid-jump (moving) is written over', function ()
     reset(); clock = 20;
     J.press();
     clock = 20.05; J.frame();
-    entPos.h = H + 3;              -- the game drops it onto a lower floor
+    entPos.h = H;                  -- running: the game puts it back on the ground
     clock = 20.1; J.frame();
-    eq(J.jumping(), false, 'let go'); near(entPos.h, H + 3, 'left where the game put it');
+    eq(J.jumping(), true, 'still jumping'); near(entPos.h, H - J.arc(0.1), 'back on the arc');
+end);
+
+test('the game pushing the height up (a floor above the arc) lands the jump there', function ()
+    reset(); clock = 50;
+    J.press();
+    clock = 50 + J.RISE * 1.8; J.frame();          -- coming down
+    local box = entPos.h - 0.4;                   -- the game finds a box top above
+    entPos.h = box;
+    clock = clock + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed'); near(entPos.h, box, 'on the box');
 end);
 
 test('settings change the jump; T-style tables read raw', function ()

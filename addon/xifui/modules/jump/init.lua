@@ -8,7 +8,9 @@
 *   - On the way, xifui writes the height along an arc at each scene (where the frame is drawn from) and
 *     lets go once the character is back down at the height it jumped from. If it has gone over an edge
 *     meanwhile, the game's own fall takes it down to the floor below, as when walking off a ledge.
-*   - If the game moves the height itself mid-jump (it found a floor), xifui lets go at once.
+*   - While the character moves, the game sets the height itself every tick: back onto the ground, or
+*     its fall. Pulls down are written over (that is what keeps a running jump in the air); a push up
+*     means the game found a floor above the arc (a box top, a rising slope): the jump lands there.
 *
 * The game keeps height growing downwards: up is a smaller number.
 --]]
@@ -62,7 +64,7 @@ function M.press()
     local r, why = probe.locate();
     if not r then return false, why; end
     if #r.actorOffs == 0 then return false, 'model copies not found'; end
-    J = { r = r, base = r.h, t0 = M.now(), last = r.h, x = r.x, y = r.y };
+    J = { r = r, base = r.h, t0 = M.now(), last = r.h, x = r.x, y = r.y, pulls = 0 };
     debug.log('jump: from height %.3f (%d model copies)', r.h, #r.actorOffs);
     return true;
 end
@@ -79,7 +81,11 @@ function M.frame()
     local ent = probe.entity();
     if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then return stop('character changed'); end
     local now = ent:GetLocalPositionZ(r.idx);
-    if math.abs(now - J.last) > 0.001 then return stop('the game moved it'); end
+    if now < J.last - 0.001 then
+        J.last = now;
+        return stop(('the game put it higher: a floor (%d pulls down written over)'):format(J.pulls));
+    end
+    if now > J.last + 0.001 then J.pulls = J.pulls + 1; end
     local t = M.now() - J.t0;
     local x, y = ent:GetLocalPositionX(r.idx), ent:GetLocalPositionY(r.idx);
     local moving = math.abs(x - J.x) + math.abs(y - J.y) > 0.001;
@@ -89,7 +95,7 @@ function M.frame()
     end
     if t >= 2 * M.RISE then
         probe.setHeight(r, J.base);
-        return stop('arc done');
+        return stop(('arc done, %d pulls down written over'):format(J.pulls));
     end
     local h = J.base - M.arc(t);
     probe.setHeight(r, h);
