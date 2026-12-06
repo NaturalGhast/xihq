@@ -113,7 +113,7 @@ local function piece(ref, index)
     if not tex then return nil; end
     -- part coordinates are at 100%; the texture is the high-resolution one (twice that)
     local pw, ph = size[3], size[4];
-    return tex, p[2] * 2 / pw, p[3] * 2 / ph, (p[2] + p[4]) * 2 / pw, (p[3] + p[5]) * 2 / ph, p[4], p[5];
+    return tex, p[2] * 2 / pw, p[3] * 2 / ph, (p[2] + p[4]) * 2 / pw, (p[3] + p[5]) * 2 / ph, p[4], p[5], name;
 end
 
 ---A piece's size at 100% (nil when not imported).
@@ -145,7 +145,41 @@ function M.hpiece(dl, ref, x0, y0, x1, y1, col, index)
     return true;
 end
 
----Draws a 3x3 frame (corners keep their size, edges and middle stretch). s: the size factor.
+---Draws a piece repeated over a box at its own size times s, across (rx) and/or down (ry); the last tile
+---in a row or column is cut short. Pieces FFXIV repeats (a window's grain, its edges) blur into blotches
+---when stretched instead.
+function M.tiled(dl, ref, x0, y0, x1, y1, s, rx, ry, col, index)
+    local tex, u0, v0, u1, v1, w, h = piece(ref, index);
+    if not tex then return false; end
+    col = col or 0xFFFFFFFF;
+    local tw = rx and math.max(4, w * s) or (x1 - x0);
+    local th = ry and math.max(4, h * s) or (y1 - y0);
+    local y = y0;
+    while y < y1 - 0.01 do
+        local yb = math.min(y + th, y1);
+        local vb = v0 + (v1 - v0) * (yb - y) / th;
+        local x = x0;
+        while x < x1 - 0.01 do
+            local xb = math.min(x + tw, x1);
+            local ub = u0 + (u1 - u0) * (xb - x) / tw;
+            dl:AddImage(tex.ptr, { x, y }, { xb, yb }, { u0, v0 }, { ub, vb }, col);
+            x = xb;
+        end
+        y = yb;
+    end
+    return true;
+end
+
+---Which ways a piece repeats, by its texture's name: FFXIV's _H pieces repeat across, _V down, _HV both.
+local function repeats(ref, index)
+    local _, _, _, _, _, _, _, name = piece(ref, index);
+    if not name then return false, false; end
+    local hv = name:match('_(H?V?)$') or '';
+    return hv:find('H') ~= nil, hv:find('V') ~= nil;
+end
+M.repeats = repeats;
+
+---Draws a 3x3 frame (corners keep their size; edges and middle repeat or stretch). s: the size factor.
 function M.nine(dl, ref, x0, y0, x1, y1, s, col)
     if not M.ready then return false; end
     local list = parts[ref[1]] and parts[ref[1]].parts[ref[2]];
@@ -158,7 +192,15 @@ function M.nine(dl, ref, x0, y0, x1, y1, s, col)
     local ys = { y0, y0 + th, y1 - bh, y1 };
     for row = 0, 2 do
         for c = 0, 2 do
-            if not M.piece(dl, ref, xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2], col, row * 3 + c + 1) then return false; end
+            local i = row * 3 + c + 1;
+            local rx, ry = repeats(ref, i);
+            local drawn;
+            if (rx and c == 1) or (ry and row == 1) then
+                drawn = M.tiled(dl, ref, xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2], s, rx and c == 1, ry and row == 1, col, i);
+            else
+                drawn = M.piece(dl, ref, xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2], col, i);
+            end
+            if not drawn then return false; end
         end
     end
     return true;
