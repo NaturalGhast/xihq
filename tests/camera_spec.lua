@@ -117,6 +117,8 @@ local io = { WantCaptureMouse = false };
 package.loaded['imgui'] = { GetIO = function () return io; end };
 
 local camera = require('modules.camera.init');
+-- The camera as drawn: while the right button steers, the one the game reads at present is turned (M.steerYaw).
+local function drawn() camera.beginScene(true); return gameAngles(); end
 local cursor = { x = 1000, y = 600 };
 local moveWorks = { true, true, true };   -- which ways of moving the cursor work
 local function mover(i) return function (x, y) if moveWorks[i] then cursor.x, cursor.y = x, y; end end; end
@@ -187,12 +189,12 @@ test('the right button turns the camera by the mouse movement', function ()
     eq(shown < 0, true, 'cursor hidden');
     cursor.x = cursor.x + 50;
     camera.update();
-    local yaw, pitch, dist = gameAngles();
+    local yaw, pitch, dist = drawn();
     near(yaw, -50 * per, 'yaw turned 10 degrees');
     near(pitch, 0.3, 'pitch unchanged'); near(dist, 10, 'distance kept');
     cursor.x = cursor.x + 50;
     camera.update();
-    near((gameAngles()), -100 * per, 'linear');
+    near((drawn()), -100 * per, 'linear');
     eq(mouse(0x200).blocked, true, 'moves hidden from the game');
 end);
 
@@ -224,6 +226,7 @@ test('the camera orbits the character, not the look-at the game trails behind it
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 30;
     camera.update();
+    camera.beginScene(true);
     local c, f = getCam();
     near(f.x, 0.6, 'look-at put on the character'); near(f.y, 0.2);
     near(f.z, 0, 'at the height the game chose');
@@ -277,12 +280,33 @@ test('the camera gives a little with a run, in distance only, and turns right ab
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test('steering: the game reads a camera turned so its bent run goes where the held one looks', function ()
+    for _, yaw in ipairs({ 0.3, 1.2, 2.5, -0.7, -2.9 }) do
+        for _, pitch in ipairs({ 0, 0.5, 1.13 }) do
+            near(orbit.angleDiff(camera.runHeading(camera.steerYaw(yaw, pitch), pitch), camera.headingFor(yaw)), 0,
+                'the bend undone', 1e-6);
+        end
+    end
+    fresh(2, 1.1);
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();                                          -- present: the game runs the character next
+    local held = camera.O.yaw;
+    local gy, gp = gameAngles();
+    near(orbit.angleDiff(gy, camera.steerYaw(held, camera.O.pitch)), 0, 'the game reads the turned camera', 1e-5);
+    near(orbit.angleDiff(camera.runHeading(gy, gp), camera.headingFor(held)), 0, 'which runs it where we look', 1e-4);
+    near(player.yaw, camera.headingFor(held), 'the character faces where we look');
+    camera.beginScene(true);                                  -- drawn: the held camera
+    near(orbit.angleDiff((drawn()), held), 0, 'drawn from the held camera', 1e-5);
+    buttons[2] = nil; mouse(0x205);
+end);
+
 test('the right button turns the character with the camera', function ()
     fresh(2, 0.3);
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 30;
     camera.update();
-    near(player.yaw, camera.runHeading(gameAngles()), 'facing the camera way');
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'facing the camera way');
     player.locked = 1;
     local before = player.yaw;
     cursor.x = cursor.x + 30;
@@ -333,13 +357,13 @@ test('mouse down raises the camera, mouse up lowers it, within the limits', func
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204);
     cursor.y = cursor.y + 20; camera.update();
-    local _, pitch = gameAngles();
+    local _, pitch = drawn();
     eq(pitch > 0.3, true, 'higher');
     for _ = 1, 20 do cursor.y = cursor.y - 250; camera.update(); end
-    _, pitch = gameAngles();
+    _, pitch = drawn();
     near(pitch, math.rad(-60), 'lowest');
     for _ = 1, 20 do cursor.y = cursor.y + 250; camera.update(); end
-    _, pitch = gameAngles();
+    _, pitch = drawn();
     near(pitch, math.rad(75), 'highest');
 end);
 
@@ -348,17 +372,17 @@ test('the camera is held where it was left, against the game drifting it', funct
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204);
     cursor.y = cursor.y - 100; camera.update();               -- lower it
-    local _, low = gameAngles();
+    local _, low = drawn();
     buttons[2] = nil; mouse(0x205);
     local _, f = getCam();                                     -- the game pulls it up and out
     setCam(orbit.position(f, 0, low + 0.05, 11), f);
     camera.update();
-    local _, pitch, dist = gameAngles();
+    local _, pitch, dist = drawn();
     near(pitch, low, 'pitch held'); near(dist, 10, 'distance held');
     camera.beginScene(true);                                   -- and around each drawn frame
     setCam(orbit.position(f, 0, low + 0.05, 11), f);
     camera.endScene(true);
-    _, pitch = gameAngles();
+    _, pitch = drawn();
     near(pitch, low, 'held at endscene');
 end);
 
@@ -367,11 +391,11 @@ test('the game\'s strafe locking its camera never takes it from the mouse, or fr
     buttons[2] = true; mouse(0x204);
     af.locked = 1;                                             -- A with the right button: the game's Shift strafe
     cursor.x = cursor.x + 50; camera.update();
-    near((gameAngles()), -50 * per, 'still turned by the mouse');
+    near((drawn()), -50 * per, 'still turned by the mouse');
     eq(camera.O.active, true, 'still held');
     camera.turnInput = function () return 3; end;              -- a stale Turn left must not fight the mouse
     cursor.x = cursor.x + 50; camera.update();
-    near((gameAngles()), -100 * per, 'only the mouse turned it');
+    near((drawn()), -100 * per, 'only the mouse turned it');
     camera.turnInput = function () return 0; end;
     buttons[2] = nil; mouse(0x205);
     camera.strafing = function () return true; end;            -- Q/E: xifui's strafe, no button
@@ -385,7 +409,7 @@ test('the game\'s strafe locking its camera never takes it from the mouse, or fr
     clock = clock + 0.5; camera.update();
     eq(camera.O.active, true, 'kept for a moment after: the lock outlasts the strafe');
     near(camera.O.yaw, held, 'the swing is not kept');
-    near((gameAngles()), held, 'and the camera stays where it was');
+    near((drawn()), held, 'and the camera stays where it was');
     clock = clock + 1.0; camera.update();
     eq(camera.O.active, false, 'the game\'s own lock still gets it');
     af.locked = 0;
@@ -398,7 +422,7 @@ test('a turn the game makes itself (its camera keys) is kept', function ()
     local _, p, d = orbit.angles(c, f);
     setCam(orbit.position(f, yaw0 + 0.3, p, d), f);
     camera.update();
-    near((gameAngles()), yaw0 + 0.3, 'adopted');
+    near((drawn()), yaw0 + 0.3, 'adopted');
     near(camera.O.yaw, yaw0 + 0.3, 'held there');
 end);
 
@@ -411,7 +435,7 @@ test('first person, lock-on and zoning give the camera back to the game', functi
     local _, f = getCam();
     setCam(orbit.position(f, 1, 0.5, 4), f);                   -- the game's own camera now
     camera.update();
-    near((gameAngles()), 1, 'left to the game');
+    near((drawn()), 1, 'left to the game');
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
     af.lockedOn = 1; camera.update();
@@ -428,7 +452,7 @@ test('after first person xifui takes the camera back at once, at the zoom it had
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();         -- xifui holds it (a look)
     buttons = {}; mouse(0x205); camera.update();               -- and lets go
-    local _, _, d0 = gameAngles();
+    local _, _, d0 = drawn();
     af.firstPerson = 1;
     camera.update();
     eq(camera.O.active, false, 'the game has it');
@@ -437,7 +461,7 @@ test('after first person xifui takes the camera back at once, at the zoom it had
     setCam(orbit.position(f, 1, 0.5, 4), f);                   -- the game's camera, at its own zoom
     camera.update();
     eq(camera.O.active, true, 'taken back without a click');
-    local y, _, d = gameAngles();
+    local y, _, d = drawn();
     near(y, 1, 'facing where the game left it');
     near(d, d0, 'at the zoom it had');
 end);
@@ -446,11 +470,11 @@ test('the wheel zooms', function ()
     fresh(0, 0.3);
     eq(mouse(0x20A, nil, nil, 120).blocked, true, 'wheel taken');
     camera.update();
-    local _, _, d = gameAngles();
+    local _, _, d = drawn();
     near(d, 10 * 0.88, 'in a step');
     for _ = 1, 100 do mouse(0x20A, nil, nil, 120); end
     camera.update();
-    _, _, d = gameAngles();
+    _, _, d = drawn();
     near(d, 1.5, 'closest');
     io.WantCaptureMouse = true;
     eq(mouse(0x20A, nil, nil, -120).blocked, false, 'over a window: left alone');
@@ -466,13 +490,13 @@ test('the ground brings the camera in along the line of sight, up to behind the 
     buttons[2] = true; mouse(0x204); camera.update();
     cursor.y = cursor.y - 150; camera.update();                -- a little below level
     local c = getCam();
-    local _, pitch, d = gameAngles();
+    local _, pitch, d = drawn();
     near(c.z, 0.3, 'resting on the ground');
     eq(d < 10, true, 'brought in');
     near(pitch, camera.O.pitch, 'at the angle asked for');
     for _ = 1, 20 do cursor.y = cursor.y - 250; camera.update(); end
     c = getCam();
-    _, pitch, d = gameAngles();
+    _, pitch, d = drawn();
     near(pitch, math.rad(-60), 'lowest angle');
     eq(d < 2, true, 'close behind the feet, looking up');
     near(camera.O.dist, 10, 'the zoom is kept for when there is room');
@@ -550,9 +574,9 @@ test('a cursor that strays far is sent back to the centre, and the turn stays sm
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204);
     camera.update();
-    local y0 = gameAngles();
+    local y0 = drawn();
     for _ = 1, 10 do cursor.x = cursor.x + 50; camera.update(); end   -- 500 px right: past the reach once
-    near((gameAngles()), y0 - 500 * per, '500 px of turn, none lost or doubled at the jump back');
+    near((drawn()), y0 - 500 * per, '500 px of turn, none lost or doubled at the jump back');
     eq(math.abs(cursor.x - 1000) <= 300, true, 'kept near the centre');
 end);
 
@@ -562,13 +586,13 @@ test('when a way of moving the cursor is blocked, the next one is tried, and not
     fresh(0, 0.3);
     cursor.x = 1500;                                           -- press away from the centre
     buttons[2] = true; mouse(0x204);
-    local y0 = gameAngles();
+    local y0 = drawn();
     camera.update();
-    near((gameAngles()), y0, 'still mouse, blocked move: no spin');
+    near((drawn()), y0, 'still mouse, blocked move: no spin');
     for _ = 1, 4 do camera.update(); end
     eq(camera.W.method, 2, 'moved on to the second way');
     cursor.x = cursor.x + 20; camera.update();
-    near((gameAngles()), y0 - 20 * per, 'turns by the real movement');
+    near((drawn()), y0 - 20 * per, 'turns by the real movement');
     buttons[2] = nil; mouse(0x205);
     eq(cursor.x, 1500, 'put back where it was pressed');
     moveWorks[1] = true;
@@ -618,7 +642,7 @@ test('the left button looks around while the character keeps running its way', f
     fresh(1, 0.3);
     player.yaw = camera.headingFor(1);                         -- facing away from the camera
     leftDrag(200);
-    near((gameAngles()), 1 - 200 * per, 'the camera turns');
+    near((drawn()), 1 - 200 * per, 'the camera turns');
     near(player.yaw, camera.headingFor(1), 'the character does not');
     local k = keys({ 0x11 });                                  -- W held
     eq(k[0x11], 0, 'W kept from the game (it would run where the camera looks)');
@@ -634,13 +658,13 @@ end);
 test('letting go of the left button while running eases the camera back behind the character', function ()
     keys({ 0x11 });
     buttons[1] = nil; mouse(0x202);
-    local start = math.abs(orbit.angleDiff(gameAngles(), 1));
+    local start = math.abs(orbit.angleDiff(drawn(), 1));
     clock = clock + 0.05; camera.update();
-    local mid = math.abs(orbit.angleDiff(gameAngles(), 1));
+    local mid = math.abs(orbit.angleDiff(drawn(), 1));
     eq(mid < start and mid > 0.003, true, 'part of the way back');
     eq(af.running, 1, 'still carried by auto-run meanwhile');
     for _ = 1, 40 do clock = clock + 0.05; camera.update(); end
-    near((gameAngles()), 1, 'behind the character');
+    near((drawn()), 1, 'behind the character');
     eq(af.running, 0, 'then the keys go back to the game');
     eq(camera.L.free, nil);
 end);
@@ -651,13 +675,13 @@ test('letting go standing still leaves the camera; moving later brings it back b
     leftDrag(200);
     buttons[1] = nil; mouse(0x202);
     for _ = 1, 10 do clock = clock + 0.05; camera.update(); end
-    near((gameAngles()), 1 - 200 * per, 'stays while standing');
+    near((drawn()), 1 - 200 * per, 'stays while standing');
     eq(af.running, 0);
     local k = keys({ 0x11 });                                  -- now W
     eq(k[0x11], 0, 'W carried by auto-run');
     near(af.dx, math.cos(1 + math.pi), 'the way the character faces');
     for _ = 1, 40 do clock = clock + 0.05; camera.update(); keys({ 0x11 }); end
-    near((gameAngles()), 1, 'camera back behind');
+    near((drawn()), 1, 'camera back behind');
     eq(camera.L.free, nil);
     eq(keys({ 0x11 })[0x11], 0x80, 'W is the game\'s again');
 end);
@@ -673,7 +697,7 @@ test('the right button during free look steers where the camera looks', function
     eq(camera.L.free, nil, 'free look over');
     eq(af.running, 0, 'auto-run handed back to the keys');
     eq(keys({ 0x11 })[0x11], 0x80, 'W reaches the game again');
-    near(player.yaw, camera.runHeading(gameAngles()), 'character turned to the camera');
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'character turned to the camera');
 end);
 
 test('with easing off, the camera stays where the left button left it', function ()
@@ -682,7 +706,7 @@ test('with easing off, the camera stays where the left button left it', function
     leftDrag(100);
     buttons[1] = nil; mouse(0x202);
     for _ = 1, 10 do clock = clock + 0.05; camera.update(); end
-    near((gameAngles()), 1 - 100 * per, 'stays');
+    near((drawn()), 1 - 100 * per, 'stays');
     eq(camera.L.free, nil);
     S.ease_back = true;
 end);
@@ -724,13 +748,13 @@ test('walls: the distance the game pushes the camera in to while drawing is used
     buttons[2] = nil; mouse(0x205);
     camera.update();
     camera.beginScene(true);
-    near(select(3, gameAngles()), 10, 'drawn from the held distance');
+    near(select(3, drawn()), 10, 'drawn from the held distance');
     local _, f = getCam();
     setCam(orbit.position(f, 0, 0.3, 6), f);                   -- the game pushes it out of a wall to 6
     camera.endScene(true);
     near(camera.O.near, 6, 'the pushed-in distance is kept');
     camera.update();
-    local _, _, d = gameAngles();
+    local _, _, d = drawn();
     eq(d < 6.2, true, 'next frame drawn in front of the wall');
     camera.beginScene(true);
     setCam(orbit.position(f, 0, 0.3, 6), f);                   -- still there: pushed in again
@@ -741,7 +765,7 @@ test('walls: the distance the game pushes the camera in to while drawing is used
         camera.update(); camera.beginScene(true); camera.endScene(true);
     end
     eq(camera.O.near, nil, 'back out');
-    near(select(3, gameAngles()), 10, 'at the held distance');
+    near(select(3, drawn()), 10, 'at the held distance');
 end);
 
 -- A doorway: the game puts the camera right at the head. It must stay there, not grow back out through
@@ -758,7 +782,7 @@ test('walls: in a doorway the camera stays at the head the game pulls it to', fu
         camera.endScene(true);
     end
     camera.update(); camera.beginScene(true);
-    eq(select(3, gameAngles()) < 0.2, true, 'drawn at the head, not through the building');
+    eq(select(3, drawn()) < 0.2, true, 'drawn at the head, not through the building');
 end);
 
 test('walls: the game nudging the camera up, or the character moving, is not a wall', function ()
@@ -795,7 +819,7 @@ test('walls: against a wall the camera holds still, then probes back out only by
     for _ = 1, 180 do                                          -- three seconds against the wall
         clock = clock + 1 / 60;
         camera.update(); camera.beginScene(true);
-        widest = math.max(widest, select(3, gameAngles()) - 6);
+        widest = math.max(widest, select(3, drawn()) - 6);
         setCam(orbit.position(f, 0, 0.3, 6), f); camera.endScene(true);
     end
     eq(widest < 0.05, true, ('never drawn more than a hair past the wall (%.3f)'):format(widest));
@@ -809,9 +833,9 @@ test('keyboard turning turns the character and the camera together', function ()
     clock = clock + 0.1; camera.update();
     clock = clock + 0.1; camera.update();
     camera.turnInput = function () return 0; end
-    near((gameAngles()), 1 - 0.2 * math.pi, 'camera turned right by 36 degrees');
+    near((drawn()), 1 - 0.2 * math.pi, 'camera turned right by 36 degrees');
     near(orbit.angleDiff(player.yaw, camera.headingFor(1 - 0.2 * math.pi)), 0, 'character with it');
-    near(select(2, gameAngles()), 0.3, 'pitch kept');
+    near(select(2, drawn()), 0.3, 'pitch kept');
 end);
 
 test('keyboard turning while looking around with the left button turns only the character', function ()

@@ -497,11 +497,15 @@ local function apply(phase)
         if O.near then dist = math.min(dist, O.near); end
         dist = groundDist(focal, O.pitch, dist);
     end
-    local pos = orbit.position(focal, O.yaw, O.pitch, dist);
+    -- While the right button steers, the camera the game reads to run the character (it does between present and
+    -- begin) is turned so its bent run (M.runHeading) goes exactly where the held camera looks; begin and end put
+    -- the held one back before anything is drawn.
+    local yaw = (phase == 'present' and M.steering()) and M.steerYaw(O.yaw, O.pitch) or O.yaw;
+    local pos = orbit.position(focal, yaw, O.pitch, dist);
     writePosition(addr, pos);
     if ours then writeFocal(addr, focal); end
     O.wroteFocal = ours and { x = focal.x, y = focal.y, z = focal.z } or nil;
-    O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = O.yaw, pos, phase, dist;
+    O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = yaw, pos, phase, dist;
 end
 
 ---/xifui camtrace: logs what the game does to the camera every frame for a few seconds.
@@ -529,11 +533,18 @@ function M.yawBehind(heading) return wrapAngle(-heading - math.pi); end
 
 ---The way the game really runs the character forward from a camera at this yaw and pitch. The game bends it:
 ---along the Y axis it runs only cos(pitch) as far as it should (measured with /xifui camtrace: at pitch 0.43
----a run 45 degrees off an axis went 2.6 degrees off the camera's way, at 0.78 ten). Its own turning faces the
----model this way; facing it straight where the camera looks made the character crab along, sliding sideways.
+---a run 45 degrees off an axis went 2.6 degrees off the camera's way, at 0.78 ten, and looking steeply down,
+---as at 1.13, over twenty). Facing the model that bent way left the run cutting across the view and the model
+---turning unevenly with the camera; facing the camera's way left it crabbing along.
 function M.runHeading(yaw, pitch)
     local h = M.headingFor(yaw);
     return math.atan2(math.max(math.cos(pitch or 0), 0.05) * math.sin(h), math.cos(h));
+end
+
+---The camera yaw whose bent run (M.runHeading at this pitch) goes exactly where a camera at this yaw looks.
+function M.steerYaw(yaw, pitch)
+    local h = M.headingFor(yaw);
+    return M.yawBehind(math.atan2(math.sin(h) / math.max(math.cos(pitch or 0), 0.05), math.cos(h)));
 end
 
 local function playerIndex()
@@ -578,8 +589,8 @@ local function findActorYaw(actor, yaw)
     debug.log('actor yaw for %.3f at: %s', yaw, #found > 0 and table.concat(found, ',') or 'none');
 end
 
----Turns the character to face where the camera looks (standing still: the game may turn it back). Given the
----pitch (steering), it faces the way the game will run it from there (M.runHeading).
+---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
+---right button steers, the game runs it that way too (see M.steerYaw in apply).
 local function turnCharacter(yaw, when, pitch)
     local idx = playerIndex();
     if not idx then return; end
@@ -919,7 +930,7 @@ function M.holdFacing()
                     L.lastHeading and ('%.3f'):format(L.lastHeading) or '-');
             end
         end
-        turnCharacter(O.yaw, 'begin', O.pitch);
+        turnCharacter(O.yaw, 'begin');
     end
 end
 
@@ -973,7 +984,7 @@ function M.update()
             -- The right button steers: the character goes where the camera looks.
             if S.rmb and held(VK_RBUTTON) then
                 if L.free then endFree(); end
-                if S.turn_char then turnCharacter(O.yaw, 'present', O.pitch); end
+                if S.turn_char then turnCharacter(O.yaw, 'present'); end
             end
         end
     elseif L.easing then
@@ -1018,7 +1029,7 @@ function M.key_state(e)
     if L.looking and S.both_run and held(VK_LBUTTON) and held(VK_RBUTTON) then
         p[DIK_W] = 0x80;
     end
-    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input', O.pitch); end
+    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input'); end
 
     if L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
