@@ -87,6 +87,7 @@ local defaults = T{
         hide_in_events = true,
         esc_menu       = true,  -- Esc with nothing open or targeted opens the main menu
         hide_equipped  = false, -- the inventory leaves out what you're wearing
+        portrait       = true,  -- the Character window shows your character (the camera goes round in front)
         lock           = false, -- hotbar slots can't be dragged off
         windows        = T{},   -- which are open and where
         hotbar         = T{},   -- what is on the hotbars
@@ -150,7 +151,15 @@ ashita.events.register('load', 'xifui_load', function ()
         keys = keys, targeting = targeting, save = save, openSettings = config.show,
         -- the game's own main menu: its key, held for the game for a moment
         gameMenu = function () keys.tap(0x0C, 4); debug.log('ui: the game\'s main menu asked for'); end,
+        -- the Character window's view of your character
+        portrait = camera.portrait, portraitTurn = camera.portraitTurn, portraitZoom = camera.portraitZoom,
+        portraitOn = camera.portraitOn,
     });
+    camera.readView = function ()
+        local c = targeting.camera();
+        if c then return c.view, c.proj; end
+        return nil, nil;
+    end;
     keys.ownActive = ui.owns;
     keys.onAction = function (id, shift) ui.onAction(id, shift, targeting); end;
     targeting.enabled = u.enabled and u.click_target;

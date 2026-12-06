@@ -25,6 +25,7 @@ local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
 local push      = require('modules.camera.push');
 local reach     = require('modules.camera.reach');
+local portrait  = require('modules.camera.portrait');
 
 pcall(ffi.cdef, [[
 typedef struct { long x; long y; } xifui_point;
@@ -103,6 +104,13 @@ local function writePosition(addr, p)
     wf(addr + 0x44, p.x);
     wf(addr + 0x48, -p.z);
     wf(addr + 0x4C, p.y);
+end
+
+local function writeLook(addr, p)
+    local wf = ashita.memory.write_float;
+    wf(addr + 0x50, p.x);
+    wf(addr + 0x54, -p.z);
+    wf(addr + 0x58, p.y);
 end
 
 M.available = function () return cameraAddr() ~= nil; end
@@ -316,15 +324,30 @@ local NEAR_HOLD  = 0.25;  -- seconds the camera stays where the game pulled it b
 local NEAR_ACCEL = 20;    -- yalms a second, each second, it speeds up moving back out
 local NEAR_SPEED = 10;    -- and no faster than this
 
+-- The portrait: while the Character window is open (and you stand still) the camera goes round in front of
+-- your character and frames it in the window's open middle, as FFXIV shows your model there.
+local P = { on = false, req = nil, reqAt = -1e9, spin = 0, zoom = 1, movedAt = -1e9 };
+M.P = P;
+local portraitPose, stopPortrait;   -- below, with the character
+
 ---Writes the held camera.
 ---@param phase string 'present' (takes on turns made with the game's camera keys), 'begin' or 'end'
 ---(reads the game's collision first).
 local function apply(phase)
-    if not O.active then return; end
+    if not O.active and not P.on then return; end
     local addr = cameraAddr();
-    if not addr then release('camera gone'); return; end
+    if not addr then P.on = false; release('camera gone'); return; end
     local why = gameNeedsCamera();
-    if why then release(why); return; end
+    if why then
+        if P.on then stopPortrait(why, true); end
+        release(why);
+        return;
+    end
+    if P.on then
+        local pos, look = portraitPose();
+        if pos then writePosition(addr, pos); writeLook(addr, look); end
+        return;
+    end
     local cam, focal = readCamera(addr);
     if phase == 'present' then
         if O.adopt and O.wroteYaw then
@@ -468,6 +491,122 @@ end
 function M.behindCharacter()
     local h = characterHeading();
     return h and M.yawBehind(h) or (L.free and L.free.runYaw) or O.yaw;
+end
+
+-- ---------------------------------------------------------------- the portrait
+
+local function feet()
+    local idx = playerIndex();
+    if not idx then return nil; end
+    local e = AshitaCore:GetMemoryManager():GetEntity();
+    return { x = e:GetLocalPositionX(idx), y = e:GetLocalPositionY(idx), z = -e:GetLocalPositionZ(idx) };
+end
+
+-- The projection and which way the screen's right is (from the game's matrices; xifui.lua fills this in).
+M.readView = function () return nil, nil; end
+
+local BLEND = 0.35;   -- seconds to swing round to the front
+
+portraitPose = function ()
+    local f = feet();
+    if not f or not P.req then return nil; end
+    local view, proj = M.readView();
+    if view and not P.right then P.right = portrait.handedness(view); end
+    local pos, look = portrait.pose({
+        feet = f, height = P.height, yaw = wrapAngle(P.yaw + P.spin), rect = P.req.rect, sw = P.req.sw, sh = P.req.sh,
+        px = proj and proj._11, py = proj and proj._22, right = P.right or 1, zoom = P.zoom,
+    });
+    local t = portrait.ease((M.sys.now() - P.since) / BLEND);
+    if t < 1 and P.saved then
+        local dx, dy, dz = f.x - P.saved.feet.x, f.y - P.saved.feet.y, f.z - P.saved.feet.z;
+        local from = { x = P.saved.cam.x + dx, y = P.saved.cam.y + dy, z = P.saved.cam.z + dz };
+        local fromLook = { x = P.saved.focal.x + dx, y = P.saved.focal.y + dy, z = P.saved.focal.z + dz };
+        pos, look = portrait.lerp(from, pos, t), portrait.lerp(fromLook, look, t);
+    end
+    return pos, look;
+end
+
+local function startPortrait(addr)
+    local cam, focal = readCamera(addr);
+    local f = feet();
+    if not f then return; end
+    P.saved = { cam = cam, focal = focal, feet = f, active = O.active, yaw = O.yaw, pitch = O.pitch, dist = O.dist };
+    local head = focal.z - f.z;
+    P.height = (head > 0.3 and head < 5) and math.min(4, head * 1.15) or 1.8;
+    local h = characterHeading();
+    P.yaw = wrapAngle((h and M.yawBehind(h) or O.yaw) + math.pi);   -- in front, facing the character
+    P.spin, P.zoom = 0, 1;
+    P.since = M.sys.now();
+    P.on = true;
+    debug.log('portrait on: height %.2f yaw %.3f', P.height, P.yaw);
+end
+
+---Ends the portrait and puts the camera back where it was. gameTakes: the game wants its camera (an event,
+---a zone), so nothing is written.
+stopPortrait = function (why, gameTakes)
+    if not P.on then return; end
+    P.on = false;
+    debug.log('portrait off (%s)', why);
+    local sv = P.saved;
+    P.saved = nil;
+    if not sv or gameTakes then return; end
+    if sv.active then
+        O.yaw, O.pitch, O.dist = sv.yaw, sv.pitch, sv.dist;
+        O.active, O.near, O.wrote, O.wroteYaw = true, nil, nil, nil;
+        return;
+    end
+    if O.active then
+        -- xifui took the camera meanwhile (looking around began): carry on from where it was before
+        O.yaw, O.pitch, O.dist = orbit.angles(sv.cam, sv.focal);
+        O.pitch = clampPitch(O.pitch);
+        O.near, O.wrote, O.wroteYaw = nil, nil, nil;
+        return;
+    end
+    -- the game held the camera: hand it back where it was, moved along with the character
+    local addr, f = cameraAddr(), feet();
+    if addr and f then
+        local dx, dy, dz = f.x - sv.feet.x, f.y - sv.feet.y, f.z - sv.feet.z;
+        writePosition(addr, { x = sv.cam.x + dx, y = sv.cam.y + dy, z = sv.cam.z + dz });
+        writeLook(addr, { x = sv.focal.x + dx, y = sv.focal.y + dy, z = sv.focal.z + dz });
+    end
+end
+
+---Asks for the portrait this frame: rect is the box (screen pixels) to frame the character in; sw, sh the
+---screen. It ends a moment after the asking stops (the window closed).
+function M.portrait(rect, sw, sh)
+    P.req, P.reqAt = { rect = rect, sw = sw, sh = sh }, M.sys.now();
+end
+
+---Turns the portrait round the character (radians), or zooms it (factor).
+function M.portraitTurn(d) P.spin = wrapAngle(P.spin + d); end
+function M.portraitZoom(k) P.zoom = math.max(0.7, math.min(2.5, P.zoom * k)); end
+
+---True while the camera frames the character; and why not, when it doesn't.
+function M.portraitOn() return P.on, P.why; end
+
+local STILL = 0.4;   -- seconds standing still before the portrait comes (back)
+
+---Called every frame (d3d_present): starts or ends the portrait.
+local function portraitUpdate(t)
+    local want, why = true, nil;
+    local addr = cameraAddr();
+    local f = feet();
+    if f and P.lastFeet then
+        local dx, dy, dz = f.x - P.lastFeet.x, f.y - P.lastFeet.y, f.z - P.lastFeet.z;
+        if dx * dx + dy * dy + dz * dz > 0.0004 then P.movedAt = t; end
+    end
+    P.lastFeet = f;
+    if not P.req or t - P.reqAt > 0.25 then want, why = false, 'closed';
+    elseif not addr or not f then want, why = false, 'camera not found';
+    elseif L.looking then want, why = false, 'looking around';
+    elseif gameNeedsCamera() then want, why = false, gameNeedsCamera();
+    elseif not FREE_MENUS[gamestate.menu()] then want, why = false, 'game menu';
+    elseif t - P.movedAt < STILL then want, why = false, 'moving';
+    end
+    P.why = why;
+    if want and not P.on then startPortrait(addr);
+    elseif not want and P.on then stopPortrait(why, why == 'event' or why == 'not in the world'); end
+    if not P.req or t - P.reqAt > 0.25 then P.req = nil; end
 end
 
 -- ---------------------------------------------------------------- free look (left button)
@@ -717,6 +856,8 @@ function M.update()
         O.near = O.near + O.growSpeed * dt;
         if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
     end
+    local okP, errP = pcall(portraitUpdate, t);
+    if not okP then P.on = false; debug.log('portrait: %s', tostring(errP)); end
     O.adopt = not L.looking and not L.easing;
     apply('present');
 end
@@ -753,6 +894,7 @@ end
 ---packet_in: zoning hands the camera back.
 function M.packet_in(e)
     if e.id == 0x00A or e.id == 0x00B then
+        stopPortrait('zone', true);
         stop('zone');
         endFree();
         release('zone');
@@ -848,6 +990,7 @@ function M.faceTest()
 end
 
 function M.unload()
+    stopPortrait('unload');
     stop('unload');
     endFree();
     release('unload');

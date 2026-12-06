@@ -294,20 +294,54 @@ test("keys: C/B/P open windows; '-' opens xifui's menu while it is on, the game'
     eq(buf[0x0C], 0x80, 'tapped for the game');
 end);
 
-test('Armoury Chest: the slot grid and the gear for a slot draw; worn gear is marked', function ()
+test('Armoury Chest: a panel beside Character with the gear for the slot clicked there', function ()
     local armoury = require('modules.ui.windows.armoury');
+    ui.wm.close('character');
     armoury.show(0);
     eq(ui.wm.isOpen('armoury'), true, 'opened');
+    eq(ui.wm.isOpen('character'), true, 'Character opens with it');
     _G.lastIds = {};
     frames(2);
     noErrors();
-    eq(_G.lastIds['##as0'], true, 'the main-hand slot');
-    eq(_G.lastIds['##as15'], true, 'the back slot');
-    eq(_G.lastIds['##g0_2'], true, 'the knife, from the inventory');
+    eq(_G.lastIds['##as0'], nil, 'no slot grid of its own');
+    eq(_G.lastIds['##eq0'], true, 'the slots are in Character');
+    eq(_G.lastIds['##row0_2'], true, 'the knife, from the inventory');
     local gear = game.gearFor(0);
     eq(#gear, 1, 'one thing for the main hand');
     eq(gear[1].worn, 0, 'and it is worn there');
-    ui.wm.close('armoury');
+    -- docked: on Character's right, as tall as it
+    local ch = wins['Character###xifui_win_character'];
+    local ar = wins['Armoury Chest###xifui_win_armoury'];
+    eq(ar[2], ch[2], 'level with Character');
+    eq(ar[1] > ch[1], true, 'to its right');
+    -- closing Character closes it too
+    ui.wm.close('character');
+    eq(ui.wm.isOpen('armoury'), false, 'closed with Character');
+end);
+
+test('Character: the box between the gear asks for the portrait; off, it does not', function ()
+    local asked = 0;
+    local view = game.view;
+    game.view = { ask = function (r, sw, sh)
+        asked = asked + 1;
+        eq(r[3] > r[1] and r[4] > r[2], true, 'a box');
+        eq(sw, 1920); eq(sh, 1080);
+    end, on = function () return true; end, turn = function () end, zoom = function () end };
+    ui.wm.open('character');
+    S.portrait = true;
+    frames(2);
+    noErrors();
+    eq(asked >= 2, true, 'asked each frame');
+    local hole = require('modules.ui.windows.character').def.hole(100, 100);
+    eq(type(hole), 'table', 'the frame leaves the box open');
+    S.portrait = false;
+    asked = 0;
+    frames(1);
+    eq(asked, 0, 'not asked when off');
+    eq(require('modules.ui.windows.character').def.hole(100, 100), nil, 'and the frame is whole');
+    S.portrait = true;
+    ui.wm.close('character');
+    game.view = view;
 end);
 
 test("inventory: worn gear can be hidden; hints say what a double-click does, or why not", function ()

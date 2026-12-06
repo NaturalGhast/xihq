@@ -25,7 +25,10 @@ local TITLE = 38;   -- title bar height at 1080p
 local PAD   = 14;
 
 ---def: { id, title, w, h (1080p px), x, y (0..1 of the screen, first time), draw = fn(win), resizable,
----       hud = true (no frame or title: a bar, list or gauge that stays up; not closed by Esc) }
+---       hud = true (no frame or title: a bar, list or gauge that stays up; not closed by Esc),
+---       dock = fn(sw, sh) -> x, y, h or nil (kept against another window; dragging it moves that one: dockTo),
+---       closeWith = id (closes when that window does), hole = fn(x, y) -> {x0, y0, x1, y1} (an open box in
+---       the frame, where the game shows through) }
 function M.register(def)
     M.defs[def.id] = def;
     M.list[#M.list + 1] = def;
@@ -61,6 +64,12 @@ function M.close(id)
     if not M.defs[id] then return; end
     state(id).open = false;
     for k = #M.stack, 1, -1 do if M.stack[k] == id then table.remove(M.stack, k); end end
+    for _, def in ipairs(M.list) do
+        if def.closeWith == id and state(def.id).open then
+            state(def.id).open = false;
+            for k = #M.stack, 1, -1 do if M.stack[k] == def.id then table.remove(M.stack, k); end end
+        end
+    end
     if M.saved then M.saved(); end
 end
 
@@ -97,12 +106,20 @@ local WIN_FLAGS = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoBackgr
 local function drawFramed(def, st, sw, sh)
     local s = theme.s;
     local w, h = (st.w or def.w) * s, (st.h or def.h) * s;
-    if st.x then
+    local dx0, dy0, dh = nil, nil, nil;
+    if def.dock then dx0, dy0, dh = def.dock(sw, sh); end
+    if dh then h = dh; end
+    if dx0 then
+        imgui.SetNextWindowPos({ dx0, dy0 }, ImGuiCond_Always);
+    elseif st.x then
         imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
     else
         imgui.SetNextWindowPos({ (def.x or 0.3) * sw, (def.y or 0.2) * sh }, ImGuiCond_Appearing);
     end
-    if def.resizable then
+    if def.resizable and dh then
+        imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
+        imgui.SetNextWindowSizeConstraints({ (def.minW or def.w) * s, h }, { sw, h });
+    elseif def.resizable then
         imgui.SetNextWindowSize({ w, h }, ImGuiCond_Appearing);
         imgui.SetNextWindowSizeConstraints({ (def.minW or def.w) * s, (def.minH or def.h) * s }, { sw, sh });
     else
@@ -123,7 +140,9 @@ local function drawFramed(def, st, sw, sh)
         local focused = imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if focused and M.stack[#M.stack] ~= def.id then raise(def.id); end
         local dl = imgui.GetWindowDrawList();
-        theme.window(dl, x, y, x + ww, y + wh, focused);
+        local hole = def.hole and def.hole(x, y) or nil;
+        if hole then theme.windowWithHole(dl, x, y, x + ww, y + wh, focused, hole);
+        else theme.window(dl, x, y, x + ww, y + wh, focused); end
 
         -- title
         theme.withFont(17, true, function ()
@@ -145,13 +164,20 @@ local function drawFramed(def, st, sw, sh)
         if imgui.IsItemActive() and imgui.IsMouseDragging(0, 1) then
             local dx, dy = dragDelta();
             imgui.ResetMouseDragDelta(0);
-            st.x, st.y = x + dx, y + dy;
-            moving[def.id] = true;
+            local to = dx0 and def.dockTo and M.defs[def.dockTo] and state(def.dockTo) or nil;
+            if to and to.x then
+                to.x, to.y = to.x + dx, to.y + dy;   -- docked: move the window it is docked to
+                moving[def.dockTo] = true;
+                M.unsaved = true;
+            elseif not dx0 then
+                st.x, st.y = x + dx, y + dy;
+                moving[def.id] = true;
+            end
         elseif imgui.IsItemDeactivated() and M.saved then
             M.saved();
         end
         -- moved another way (ImGui drags a window by any empty spot): keep where it is now, saved on release
-        if not moving[def.id] and (st.x ~= x or st.y ~= y) then
+        if not moving[def.id] and not dx0 and (st.x ~= x or st.y ~= y) then
             st.x, st.y = x, y;
             M.unsaved = true;
         end

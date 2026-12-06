@@ -22,7 +22,7 @@ local registered = false;
 local function registerAll()
     if registered then return; end
     registered = true;
-    wm.register(require('modules.ui.windows.character'));
+    wm.register(require('modules.ui.windows.character').def);
     wm.register(require('modules.ui.windows.inventory'));
     wm.register(require('modules.ui.windows.actions'));
     wm.register(require('modules.ui.windows.armoury').def);
@@ -42,6 +42,7 @@ function M.init(settings, opts)
     local game = require('modules.ui.game');
     settings.macros = settings.macros or {};
     game.S, game.saved = settings, opts.save;
+    game.view = { ask = opts.portrait, turn = opts.portraitTurn, zoom = opts.portraitZoom, on = opts.portraitOn };
     wm.init(settings, opts.save);
     debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
 end

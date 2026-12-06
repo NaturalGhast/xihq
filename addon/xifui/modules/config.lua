@@ -207,7 +207,9 @@ local function windowsTab(u)
     check('Tab cycles enemies (Shift+Tab: back)', 'tab_target', u, changed);
     tip('Nearest first, only those on screen and in reach. Off: Tab is the game\'s own.');
     check('Click someone to target them', 'click_target', u, changed);
-    tip('At once, without waiting on the game. A click on your target acts on it (as the game does).');
+    tip('At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).');
+    check('Show your character in the Character window', 'portrait', u);
+    tip('While you stand still, the camera goes round in front of you and stands you in the window, as FFXIV shows your model. It goes back when you move or close the window.');
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check('Lock hotbars (no dragging off)', 'lock', u);
     imgui.Separator();

@@ -1,7 +1,8 @@
 --[[
-* xifui - the Armoury Chest, as in FFXIV: pick a slot (laid out as FFXI's own equipment grid) and see
-* everything in your inventory and wardrobes that goes there. What you can't wear now (job or level) is
-* greyed; what you're wearing has an E. Double-click to put one on. Hover to compare with what you wear.
+* xifui - the Armoury Chest, as in FFXIV: a panel beside the Character window listing everything in your
+* inventory and wardrobes that goes in the slot you clicked there (that slot is lit in Character). What you
+* can't wear now (job or level) is greyed; what you're wearing has an E. Double-click to put one on; hover
+* to compare it with what you wear.
 *
 * It is a view of your bags, not a bag of its own: FFXI has no armoury, so nothing is moved.
 --]]
@@ -16,114 +17,131 @@ local wm    = require('modules.ui.wm');
 
 local M = { slot = 0 };
 
--- FFXI's equipment grid: main sub ranged ammo / head neck ear ear / body hands ring ring / back waist legs feet
-local GRID = { 0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8 };
+local W_PX = 360;   -- the panel's width (1080p px)
 
----Opens the Armoury on a slot (next to the Character window the first time).
+---Opens the Armoury on a slot (and the Character window with it, which it sits beside).
 function M.show(slot)
     if slot then M.slot = slot; end
-    local st = wm.S and wm.S.windows and wm.S.windows.armoury;
-    local ch = wm.S and wm.S.windows and wm.S.windows.character;
-    if (not st or not st.x) and ch and ch.x and wm.isOpen('character') then
-        wm.S.windows.armoury = wm.S.windows.armoury or {};
-        local a = wm.S.windows.armoury;
-        a.x, a.y = ch.x + 620 * require('modules.ui.theme').s + 12, ch.y;
-    end
+    if not wm.isOpen('character') then wm.open('character'); end
     wm.open('armoury');
 end
 
-local function equip(it)
-    game.run(game.equipCommand(M.slot, it.name));
+---Beside the Character window: on its right, or its left when there is no room.
+local function dock(sw)
+    local ch = wm.S and wm.S.windows and wm.S.windows.character;
+    if not ch or not ch.x or not wm.isOpen('character') then return nil; end
+    local s = theme.s;
+    local cdef = wm.defs.character;
+    local cw, chh = cdef.w * s, cdef.h * s;
+    local aw = W_PX * s;
+    local x = ch.x + cw + 6 * s;
+    if x + aw > sw then x = ch.x - aw - 6 * s; end
+    return x, ch.y, chh;
+end
+
+local BAG_NAME = {};
+for _, b in ipairs(game.BAGS) do BAG_NAME[b.id] = b.name; end
+for i = 13, 16 do BAG_NAME[i] = BAG_NAME[i] or ('Wardrobe ' .. (i - 8)); end
+
+local function equip(it, slot)
+    game.run(game.equipCommand(slot or M.slot, it.name));
 end
 
 local function gearMenu(it)
     local act = game.action(it, it.worn);
     local list = { { 'Equip (' .. game.SLOTS[M.slot].label .. ')', function () equip(it); end, act ~= 'equip' } };
-    if M.slot == 11 or M.slot == 12 or M.slot == 13 or M.slot == 14 then
-        local other = (M.slot == 11 and 12) or (M.slot == 12 and 11) or (M.slot == 13 and 14) or 13;
-        list[#list + 1] = { 'Equip (' .. game.SLOTS[other].label .. ')', function ()
-            game.run(game.equipCommand(other, it.name));
-        end, act ~= 'equip' };
+    local other = ({ [11] = 12, [12] = 11, [13] = 14, [14] = 13 })[M.slot];
+    if other then
+        list[#list + 1] = { 'Equip (' .. game.SLOTS[other].label .. ')', function () equip(it, other); end, act ~= 'equip' };
     end
     W.openMenu(it.name, list);
+end
+
+---One piece of gear: its icon, name, level and where it is. Returns hovered, right-clicked, double-clicked.
+local function gearRow(it, x, y, w, h, worn)
+    local s = theme.s;
+    local dl = imgui.GetWindowDrawList();
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.InvisibleButton('##row' .. it.bag .. '_' .. it.index, { math.max(1, w), h });
+    local hover = imgui.IsItemHovered();
+    local rclick, dbl = imgui.IsItemClicked(1), hover and imgui.IsMouseDoubleClicked(0);
+    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) });
+    if hover then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 5 * s); end
+    if it.worn then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 5 * s); end
+
+    local isz = h - 8 * s;
+    theme.slot(dl, x + 4 * s, y + 4 * s, x + 4 * s + isz, y + 4 * s + isz, gfx.item(it.id), false);
+    if not it.fits then dl:AddRectFilled({ x + 4 * s, y + 4 * s }, { x + 4 * s + isz, y + 4 * s + isz }, theme.u32({ 0, 0, 0 }, 0.55), 5 * s); end
+    if it.worn then W.equippedMark(dl, x + 4 * s, y + 4 * s); end
+
+    local tx = x + isz + 14 * s;
+    W.text(dl, tx, y + 6 * s, it.name, it.fits and theme.C.text or theme.C.dim, 15, it.worn ~= nil);
+    local lv = it.res and (it.res.Level or 0) or 0;
+    local sub = (lv > 0 and ('Lv.' .. lv .. '   ') or '') .. (BAG_NAME[it.bag] or '');
+    W.text(dl, tx, y + 27 * s, sub, it.fits and theme.C.gold or theme.C.dim, 12);
+
+    if hover and not W.drag then
+        local act, why = game.action(it, it.worn);
+        local hint = act == 'equip' and { 'Double-click: equip  ·  Right-click: more', theme.C.dim }
+            or (why and { why, it.worn and theme.C.accent or theme.C.bad }) or nil;
+        items.tip(it.res, { note = it.worn and ('Equipped: ' .. game.SLOTS[it.worn].label) or nil,
+            compare = (not it.worn) and worn or nil, hint = hint });
+    end
+    return hover, rclick, dbl;
 end
 
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     if not game.me() then imgui.TextColored(theme.C.dim, 'Not in the world.'); return; end
-    local x, y = imgui.GetCursorScreenPos();
-
-    -- the slots, as FFXI lays them out
-    local cs, cg = 46 * s, 6 * s;
-    for i, slot in ipairs(GRID) do
-        local col, row = (i - 1) % 4, math.floor((i - 1) / 4);
-        imgui.SetCursorScreenPos({ x + col * (cs + cg), y + row * (cs + cg) });
-        local eq = game.equipped(slot);
-        local icon = eq and gfx.item(eq.id) or nil;
-        local hover, click = W.slot('##as' .. slot, cs, icon, {
-            selected = slot == M.slot,
-            draw = not icon and function (d, x0, y0, x1, y1, hov)
-                theme.slot(d, x0, y0, x1, y1, nil, hov);
-                W.textCentre(d, (x0 + x1) / 2, (y0 + y1) / 2 - 7 * s, game.SLOTS[slot].label, theme.C.dim, 10);
-            end or nil,
-        });
-        if hover then
-            W.tip({ { game.SLOTS[slot].label, theme.C.gold, 14, true }, { eq and eq.name or 'Empty', eq and theme.C.text or theme.C.dim, 13 } });
-        end
-        if click then M.slot = slot; end
-    end
-    local gridW = 4 * cs + 3 * cg;
-
-    -- the chosen slot: what you wear there, then what else goes there
-    local rx = x + gridW + 18 * s;
-    local rw = win.w - (rx - win.x) - 4 * s;
+    local x, y, w = win.x, win.y, win.w;
     local label = game.SLOTS[M.slot].label;
-    W.text(dl, rx, y, label, theme.C.title, 19, true);
-    theme.rule(dl, rx, rx + rw, y + 28 * s);
+
+    -- what you wear in the slot
     local worn = game.equipped(M.slot);
+    W.text(dl, x, y, label, theme.C.title, 19, true);
+    theme.rule(dl, x, x + w, y + 28 * s);
     local iy = y + 38 * s;
-    imgui.SetCursorScreenPos({ rx, iy });
+    imgui.SetCursorScreenPos({ x, iy });
     local wicon = worn and gfx.item(worn.id) or nil;
     local hover = W.slot('##worn', 46 * s, wicon, { worn = worn ~= nil });
     if hover and worn then items.tip(worn.res, { note = 'Wearing (' .. label .. ')' }); end
-    W.text(dl, rx + 56 * s, iy + 4 * s, worn and worn.name or 'Nothing', worn and theme.C.text or theme.C.dim, 16, true);
+    W.text(dl, x + 56 * s, iy + 4 * s, worn and worn.name or 'Nothing', worn and theme.C.text or theme.C.dim, 16, true);
     if worn and worn.res and (worn.res.Level or 0) > 0 then
-        W.text(dl, rx + 56 * s, iy + 26 * s, 'Lv.' .. worn.res.Level, theme.C.gold, 13);
+        W.text(dl, x + 56 * s, iy + 26 * s, 'Lv.' .. worn.res.Level, theme.C.gold, 13);
     end
 
+    -- what else goes there
     local list = game.gearFor(M.slot);
-    local gy = iy + 60 * s;
-    W.text(dl, rx, gy, ('In your inventory and wardrobes  (%d)'):format(#list), theme.C.gold, 14, true);
-    theme.rule(dl, rx, rx + rw, gy + 22 * s);
-    imgui.SetCursorScreenPos({ rx, gy + 30 * s });
+    local gy = iy + 62 * s;
+    W.text(dl, x, gy, ('In your inventory and wardrobes  (%d)'):format(#list), theme.C.gold, 14, true);
+    theme.rule(dl, x, x + w, gy + 22 * s);
+    imgui.SetCursorScreenPos({ x, gy + 30 * s });
     local listH = win.h - (gy + 30 * s - win.y);
-    imgui.BeginChild('##gear', { rw, math.max(60 * s, listH) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##gear', { w, math.max(60 * s, listH) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
-        if #list == 0 then imgui.TextColored(theme.C.dim, 'Nothing for this slot in your inventory or wardrobes.'); return; end
-        local size, gap = 46 * s, 6 * s;
-        local per = math.max(1, math.floor((rw - 12 * s + gap) / (size + gap)));
-        for i, it in ipairs(list) do
-            if (i - 1) % per ~= 0 then imgui.SameLine(0, gap); end
-            local h, _, rclick, dbl = W.slot('##g' .. it.bag .. '_' .. it.index, size, gfx.item(it.id),
-                { worn = it.worn ~= nil, dim = not it.fits });
-            W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) });
-            if h and not W.drag then
-                local act, why = game.action(it, it.worn);
-                local hint = act == 'equip' and { 'Double-click: equip  ·  Right-click: more', theme.C.dim }
-                    or (why and { why, it.worn and theme.C.accent or theme.C.bad }) or nil;
-                items.tip(it.res, { note = it.worn and ('Equipped: ' .. game.SLOTS[it.worn].label) or nil,
-                    compare = (not it.worn) and worn or nil, hint = hint });
+        if #list == 0 then
+            for _, line in ipairs(W.wrap('Nothing for this slot in your inventory or wardrobes.', w - 12 * s, 14)) do
+                imgui.TextColored(theme.C.dim, line);
             end
+            return;
+        end
+        local cx, cy = imgui.GetCursorScreenPos();
+        local rh = 52 * s;
+        local rw = w - 14 * s;
+        for i, it in ipairs(list) do
+            local _, rclick, dbl = gearRow(it, cx, cy + (i - 1) * (rh + 2 * s), rw, rh, worn);
             if rclick then gearMenu(it); end
             if dbl and game.action(it, it.worn) == 'equip' then equip(it); end
         end
+        imgui.SetCursorScreenPos({ cx, cy + #list * (rh + 2 * s) });
+        imgui.Dummy({ 1, 1 });
     end);
     imgui.EndChild();
     if not ok then error(err, 0); end
 end
 
-M.def = { id = 'armoury', title = 'Armoury Chest', w = 640, h = 520, x = 0.40, y = 0.14, resizable = true,
-    minW = 520, minH = 380, draw = draw };
+M.def = { id = 'armoury', title = 'Armoury Chest', w = W_PX, h = 640, x = 0.55, y = 0.10,
+    minW = 300, minH = 380, draw = draw, dock = dock, dockTo = 'character', closeWith = 'character' };
 
 return M;

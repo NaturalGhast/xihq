@@ -55,9 +55,9 @@ xifui's own windows, in the look of FFXIV, take the place of the game's menus:
 
 | Key | Window |
 | --- | --- |
-| C | **Character**: your gear either side and your attributes between. Click a slot for gear that fits. |
+| C | **Character**: your attributes on a panel to the left; your gear in two columns either side of your character on the right. Your real character stands there: while you stand still the camera goes round in front of you (drag to turn, wheel to zoom; it goes back when you move or close the window). Click a slot for other gear for it. |
 | B | **Inventory**: bags as tabs, items as icons. Double-click to use or equip; right-click for more; search every bag. |
-| N | **Armoury Chest**: pick a slot (FFXI's equipment grid) and see everything in your inventory and wardrobes that goes there; double-click to wear it. Clicking a slot in Character opens it. |
+| N | **Armoury Chest**: a panel beside Character listing everything in your inventory and wardrobes for the slot you clicked there (lit up); double-click to wear it. N opens it with Character. |
 | P | **Actions & Traits**: categories down the side (job abilities, pet commands, weapon skills, each kind of magic, general actions, macros); magic for your main job, support job or both; search across all. Click to use; drag onto a hotbar. Write macros here (a name and lines of commands, with `/wait`). |
 | - or Esc | **Main Menu**: every window, what's on screen, the game's own main menu, Log out and Exit game. Esc opens it when nothing is open or targeted. |
 

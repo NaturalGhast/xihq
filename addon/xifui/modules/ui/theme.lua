@@ -169,6 +169,24 @@ function M.window(dl, x0, y0, x1, y1, focused)
     dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(focused and M.C.gold or M.C.line, focused and 1 or 0.7), 8 * s, 0, 1.5 * s);
 end
 
+---A window with an open box in it (h = {x0, y0, x1, y1}), where the game shows through: the frame is drawn
+---four times, each clipped to the band around one side of the box.
+function M.windowWithHole(dl, x0, y0, x1, y1, focused, h)
+    local bands = {
+        { x0, y0, x1, h[2] }, { x0, h[4], x1, y1 },      -- above and below
+        { x0, h[2], h[1], h[4] }, { h[3], h[2], x1, h[4] },  -- either side
+    };
+    for _, b in ipairs(bands) do
+        if b[3] > b[1] and b[4] > b[2] then
+            local ok = pcall(dl.PushClipRect, dl, { b[1], b[2] }, { b[3], b[4] }, true);
+            if not ok then M.noHoles = true; M.window(dl, x0, y0, x1, y1, focused); return false; end
+            M.window(dl, x0, y0, x1, y1, focused);
+            dl:PopClipRect();
+        end
+    end
+    return true;
+end
+
 ---A tooltip / menu panel.
 function M.panel(dl, x0, y0, x1, y1)
     if M.nine(dl, P.panel, x0, y0, x1, y1, M.s) then return; end
