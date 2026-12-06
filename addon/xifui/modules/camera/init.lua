@@ -681,6 +681,14 @@ end
 ---(M.runHeading): the character is faced along that bent run. With auto-run (the default) it runs straight.
 function M.steerPitch() return (S and S.steer == 'keys') and O.pitch or nil; end
 
+-- The game moves the character along the auto-run way set the frame before (a camtrace: each frame's move
+-- went exactly where the camera looked a frame earlier), while a facing written shows at once. Faced along
+-- the camera, in a quick turn the model looked up to 44 degrees off the way it was going for a frame or two,
+-- and the game played its feet coming together before running on (a clip, 0.45 s, after a 180), though it
+-- never stopped moving. So while steering runs it, the model faces the way it is being run this frame.
+---The camera yaw the character faces while the right button steers.
+function M.steerFacing() return (L.steerRun and L.runYawNow) or O.yaw; end
+
 ---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
 ---right button steers, the keys run it that way too (with auto-run: see M.key_state).
 local function turnCharacter(yaw, when, pitch)
@@ -737,7 +745,7 @@ local EASE_TIME = 0.12;   -- seconds for the camera to come about two thirds of 
 local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
 
 local function stopAutoRun(why)
-    L.steerRun = nil;
+    L.steerRun, L.runYawNow, L.runYawSent = nil, nil, nil;
     if not L.autoRun then return; end
     L.autoRun = false;
     if M.trace and M.sys.now() < M.trace then debug.log('steer auto-run off (%s)', why or 'free look'); end
@@ -969,7 +977,7 @@ function M.holdFacing()
                     L.lastHeading and ('%.3f'):format(L.lastHeading) or '-');
             end
         end
-        turnCharacter(O.yaw, 'begin', M.steerPitch());
+        turnCharacter(M.steerFacing(), 'begin', M.steerPitch());
     end
 end
 
@@ -1023,7 +1031,7 @@ function M.update()
             -- The right button steers: the character goes where the camera looks.
             if S.rmb and held(VK_RBUTTON) then
                 if L.free then endFree(); end
-                if S.turn_char then turnCharacter(O.yaw, 'present', M.steerPitch()); end
+                if S.turn_char then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
             end
         end
     elseif L.easing then
@@ -1068,7 +1076,6 @@ function M.key_state(e)
     if L.looking and S.both_run and held(VK_LBUTTON) and held(VK_RBUTTON) then
         p[DIK_W] = 0x80;
     end
-    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then turnCharacter(O.yaw, 'input', M.steerPitch()); end
 
     if L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
@@ -1100,6 +1107,7 @@ function M.key_state(e)
             and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;
+            L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before
             if tracing then
                 debug.log('steer keys: fwd %d side %d: auto-run toward %.3f (camera yaw %.3f)', fwd, side,
                     wrapAngle(O.yaw + math.pi + math.atan2(-side, fwd)), O.yaw);
@@ -1110,6 +1118,9 @@ function M.key_state(e)
             debug.log('steer keys: fwd %d side %d left to the game (steering %s, looking %s)', fwd, side,
                 tostring(M.steering()), tostring(L.looking));
         end
+    end
+    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then
+        turnCharacter(M.steerFacing(), 'input', M.steerPitch());
     end
 end
 

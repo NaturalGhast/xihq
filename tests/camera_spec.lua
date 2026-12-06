@@ -403,6 +403,33 @@ test('steering: the keys run with auto-run, exactly where the camera looks, and 
     af.running = 0;
 end);
 
+test('steering through a quick turn: the model faces the way the game is running it this frame', function ()
+    fresh(2, 0.9);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    camera.update();
+    keys({ 0x11 });
+    local before = camera.O.yaw;
+    near(player.yaw, camera.headingFor(before), 'running straight: facing the camera');
+    cursor.x = cursor.x + 200;                                   -- a flick: 40 degrees in one frame
+    camera.update();
+    local after = camera.O.yaw;
+    eq(math.abs(after - before) > 0.5, true, 'the camera turned at once');
+    near(player.yaw, camera.headingFor(before), 'the game still runs it the old way: it faces that way');
+    keys({ 0x11 });
+    near(af.dx, math.cos(after + math.pi), 'auto-run sent the new way'); near(af.dy, math.sin(after + math.pi));
+    camera.beginScene(true);
+    near(player.yaw, camera.headingFor(before), 'drawn facing the way it moves this frame');
+    camera.update();
+    keys({ 0x11 });
+    near(player.yaw, camera.headingFor(after), 'a frame on, facing the camera again');
+    keys({});
+    camera.update();
+    near(player.yaw, camera.headingFor(after), 'keys let go: faces the camera');
+    buttons[2] = nil; mouse(0x205);
+    af.running = 0;
+end);
+
 test('camfeel switches: the game look-at as pivot, no give, the keys left to the game', function ()
     local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
     entity.GetLocalPositionX = function () return 0.6; end;
