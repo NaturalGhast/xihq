@@ -9,8 +9,8 @@
 *     lets go once the character is back down at the height it jumped from. If it has gone over an edge
 *     meanwhile, the game's own fall takes it down to the floor below, as when walking off a ledge.
 *   - Where the ground is comes from the server's walking map (lib/navfloor): ground rising above the
-*     arc ends the jump on it (no coming down inside a slope), and over lower ground the arc keeps falling
-*     down to it. Boxes and other props aren't in that map; jumping from one, the arc ends where it began.
+*     arc ends the jump on it (no coming down inside a slope). Never lower than the start: rocks, boxes
+*     and other props aren't in that map, and its ground under a rock is inside the rock.
 *   - While the character moves, the game sets the height itself every tick: back onto the ground, or
 *     its fall. Pulls down are written over (that is what keeps a running jump in the air); a push up
 *     means the game found a floor above the arc (a box top, a rising slope): the jump lands there.
@@ -46,10 +46,8 @@ local J;   -- { r, base, t0, last }
 M.now = function () return os.clock(); end
 M.busy = function () return false; end   -- set by xifui: true in an event or a menu
 
-M.STEP = 0.3        -- ground this much above or below the start counts as higher or lower ground
+M.STEP = 0.3        -- map ground this much above the start counts as rising ground
 M.REACH = 1.5       -- ground up to this far above the feet is ground underfoot (more is a roof)
-M.FALL_MAX = 40     -- lower ground further down than this: the game's own fall takes over
-M.ON_MAP = 0.8      -- a start within this of the map's ground is on it (else on a prop, e.g. a box)
 
 ---The ground under x, y for feet at h (seam for tests); nil when the zone has no map there.
 M.ground = function (x, y, h)
@@ -85,10 +83,9 @@ function M.press()
     if not r then return false, why; end
     if #r.actorOffs == 0 then return false, 'model copies not found'; end
     local g0 = M.ground(r.x, r.y, r.h);
-    J = { r = r, base = r.h, t0 = M.now(), last = r.h, x = r.x, y = r.y, pulls = 0, traced = -1,
-        onMap = g0 ~= nil and math.abs(g0 - r.h) <= M.ON_MAP };
-    debug.log('jump: from height %.3f (%d model copies), map ground %s%s', r.h, #r.actorOffs,
-        g0 and ('%.3f'):format(g0) or 'none', J.onMap and '' or ' (not on it: a prop?)');
+    J = { r = r, base = r.h, t0 = M.now(), last = r.h, x = r.x, y = r.y, pulls = 0, traced = -1 };
+    debug.log('jump: from height %.3f (%d model copies), map ground %s', r.h, #r.actorOffs,
+        g0 and ('%.3f'):format(g0) or 'none');
     return true;
 end
 
@@ -116,13 +113,12 @@ function M.frame()
     if M.LAND == 'game' and t >= M.RISE and moving then
         return stop("let go at the top, moving: the game's fall from here");
     end
-    -- where this jump comes down: the start, ground rising above it, or (from the map's ground) lower ground
+    -- where this jump comes down: the start, or the map's ground where it rises above that. Never lower
+    -- than the start: rocks aren't on the map, and its ground under one is inside it (in game, 2026-12-06).
+    -- Lower ground is left to the game's own fall, which knows them.
     local land = J.base;
     local g = M.ground(x, y, J.last);
-    if g then
-        if g < J.base - M.STEP then land = g;
-        elseif J.onMap and g > J.base + M.STEP and g - J.base <= M.FALL_MAX then land = g; end
-    end
+    if g and g < J.base - M.STEP then land = g; end
     local h = J.base - M.arc(t);
     if debug.on and t - J.traced >= 0.03 then
         J.traced = t;

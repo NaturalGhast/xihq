@@ -210,20 +210,17 @@ test('ground rising above the arc ends the jump on it', function ()
     groundAt = nil;
 end);
 
-test('from the map ground, the arc keeps falling to lower ground', function ()
+test('never below the start: lower map ground (maybe under a rock) is left to the game', function ()
     reset(); clock = 70;
-    groundAt = function (x) return x > X + 1 and H + 4 or H; end    -- a 4-yalm drop ahead
+    groundAt = function (x) return x > X + 1 and H + 4 or H; end    -- the map's ground 4 yalms lower ahead
     J.press();
     entPos.x = X + 2;
     clock = 70 + 2 * J.RISE + 0.01; J.frame();
-    eq(J.jumping(), true, 'still falling past the start height');
-    eq(entPos.h > H and entPos.h < H + 4, true, 'between');
-    clock = 72; J.frame();
-    eq(J.jumping(), false, 'landed'); near(entPos.h, H + 4, 'on the lower ground');
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H, 'at the start height');
     groundAt = nil;
 end);
 
-test('from a prop (not on the map ground) the arc ends where it began', function ()
+test('on a rock (the map ground under it) the arc ends where it began', function ()
     reset(); clock = 80;
     groundAt = function () return H + 2; end    -- the map's ground is 2 yalms under the box top
     J.press();
