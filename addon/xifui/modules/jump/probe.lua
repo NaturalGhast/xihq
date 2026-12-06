@@ -187,7 +187,9 @@ function M.find()
     -- the server's walking map here (what Jump goes by): every ground height under this spot
     local map = 'no walking map for this zone';
     local okN, nf = pcall(require, 'lib.navfloor');
-    local mesh = okN and nf.forZone(M.zone()) or nil;
+    local okM, mesh = false, nil;
+    if okN then okM, mesh = pcall(nf.forZone, M.zone()); end
+    if not okM then mesh = nil; end
     if mesh then
         local fl = nf.floors(mesh, r.x, r.y);
         local s = {};
