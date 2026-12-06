@@ -59,6 +59,8 @@ function M.settings()
     if m.lock == nil then m.lock = false; end
     m.show = m.show or {};
     for _, k in ipairs(M.KINDS) do if m.show[k.key] == nil then m.show[k.key] = true; end end
+    m.markers = m.markers or {};
+    if m.flag then m.markers[#m.markers + 1] = m.flag; m.flag = nil; end
     m.info = m.info or {};
     for _, k in ipairs(M.INFO) do if m.info[k.key] == nil then m.info[k.key] = true; end end
     return m;
@@ -100,8 +102,8 @@ function M.scan()
             local spawn = ent:GetSpawnFlags(i) or 0;
             local status = ent:GetStatus(i) or 0;
             local kind, col;
-            if inParty[i] then kind = 'party';
-            elseif inAlliance[i] then kind = 'alliance';
+            if inParty[i] or inAlliance[i] then
+                -- from the party list below, seen or not
             elseif bit.band(spawn, 0x01) ~= 0 then kind = 'players';
             elseif bit.band(spawn, 0x10) ~= 0 then
                 if status ~= 2 and status ~= 3 and (ent:GetHPPercent(i) or 0) > 0 then
@@ -115,6 +117,29 @@ function M.scan()
             end
             if kind then
                 out[#out + 1] = { x = ent:GetLocalPositionX(i), y = ent:GetLocalPositionY(i), kind = kind, col = col, index = i };
+            end
+        end
+    end
+    for _, d in ipairs(M.party(mm)) do out[#out + 1] = d; end
+    return out;
+end
+
+---Your party and alliance in your zone, wherever they are in it (the game keeps their places even when
+---they are too far to be drawn): { x, y, kind, index, name }.
+function M.party(mm)
+    mm = mm or M.mm();
+    local party, ent = mm:GetParty(), mm:GetEntity();
+    local zone = party:GetMemberZone(0) or 0;
+    local out = {};
+    for i = 1, 17 do
+        if (party:GetMemberIsActive(i) or 0) ~= 0 and (party:GetMemberZone(i) or 0) == zone then
+            local idx = party:GetMemberTargetIndex(i) or 0;
+            if idx ~= 0 and ent:GetRawEntity(idx) ~= nil then
+                local x, y = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx);
+                if x ~= 0 or y ~= 0 then
+                    out[#out + 1] = { x = x, y = y, kind = i < 6 and 'party' or 'alliance', index = idx,
+                        name = party:GetMemberName(i) };
+                end
             end
         end
     end
@@ -209,7 +234,7 @@ function M.dots(t)
     return L.dots;
 end
 
----A flag (placed on the area map) at x, y on screen.
+---A marker (placed on the area map) at x, y on screen.
 function M.flagGlyph(dl, x, y, s)
     dl:AddLine({ x - 3 * s, y + 7 * s }, { x - 3 * s, y - 9 * s }, theme.u32({ 0, 0, 0 }, 0.8), 3.5 * s);
     dl:AddTriangleFilled({ x - 3 * s, y - 9 * s }, { x + 8 * s, y - 5 * s }, { x - 3 * s, y - 1 * s }, theme.u32({ 0, 0, 0 }, 0.8));
@@ -217,11 +242,14 @@ function M.flagGlyph(dl, x, y, s)
     dl:AddTriangleFilled({ x - 2 * s, y - 8 * s }, { x + 6 * s, y - 5 * s }, { x - 2 * s, y - 2 * s }, theme.u32(theme.C.bad));
 end
 
----The flag, when it is on this zone's map.
-function M.flagOn(row)
-    local f = M.settings().flag;
-    if f and row and f.zone == row.zone and f.map == row.map then return f; end
-    return nil;
+---The markers on this zone's map.
+function M.markersOn(row)
+    local out = {};
+    if not row then return out; end
+    for _, f in ipairs(M.settings().markers) do
+        if f.zone == row.zone and f.map == row.map then out[#out + 1] = f; end
+    end
+    return out;
 end
 
 local function menuItems()
@@ -331,10 +359,9 @@ function M.draw(win)
             if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
             dl:AddCircle({ cx + sx, cy + sy }, 7 * s, theme.u32(M.byKey.target.col), 16, 2 * s);
         end
-        -- the flag (kept at the edge when far)
-        local flag = M.flagOn(row);
-        if flag then
-            local sx, sy, dist = place(flag.x, flag.y);
+        -- markers (kept at the edge when far)
+        for _, f in ipairs(M.markersOn(row)) do
+            local sx, sy, dist = place(f.x, f.y);
             if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
             M.flagGlyph(dl, cx + sx, cy + sy, s);
         end

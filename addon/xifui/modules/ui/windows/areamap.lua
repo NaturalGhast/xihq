@@ -1,9 +1,9 @@
 --[[
 * xifui - the area map (M) in FFXIV's manner: the zone's map in its own window, north up, with you, your
-* party and alliance, everyone else around (the same dots and filters as the minimap), your target and a
-* flag you can place. Any other area's maps can be looked at too, from the game's own Map menu groups.
+* party and alliance wherever they are in the zone, and markers you place (shown on the minimap too). Any
+* other area's maps can be looked at too, from the game's own Map menu groups.
 *
-* Drag: move the map.  Wheel: zoom.  Right-click: place a flag, what to show.  "Areas": other places.
+* Drag: move the map.  Wheel: zoom.  Right-click: place or remove markers, who to show.  "Areas": elsewhere.
 --]]
 
 local imgui = require('imgui');
@@ -22,8 +22,7 @@ M.ZOOM_MIN, M.ZOOM_MAX = 0.8, 10;
 M.NATIONS = { [1] = "San d'Oria", [2] = 'Bastok', [3] = 'Windurst', [4] = 'Jeuno' };
 M.ELSEWHERE = 'Elsewhere';
 
--- Seams for tests.
-M.name = function (i) return AshitaCore:GetMemoryManager():GetEntity():GetName(i) or ''; end
+M.KINDS = { party = true, alliance = true };   -- who is shown here (of the minimap's kinds)
 
 local function zoneName(id)
     local ok, n = pcall(mini.zoneName, id);
@@ -95,29 +94,42 @@ end
 
 -- ---------------------------------------------------------------- the right-click menu
 
-local function menuItems(row, at)
+local function menuItems(row, at, near)
     local m = mini.settings();
     local items = {};
-    local function reopen()
-        if mini.saved then mini.saved(); end
-        W.openMenu('Map', menuItems(row, at));
-        if M.menuAt then W.menu.x, W.menu.y = M.menuAt[1], M.menuAt[2]; end
-    end
+    local function changed() if mini.saved then mini.saved(); end end
     if row and at then
-        items[#items + 1] = { 'Set a flag here', function ()
+        items[#items + 1] = { 'Place a marker here', function ()
             local x, y = maps.toWorld(row, at[1], at[2]);
-            m.flag = { zone = row.zone, map = row.map, x = x, y = y };
-            if mini.saved then mini.saved(); end
+            m.markers[#m.markers + 1] = { zone = row.zone, map = row.map, x = x, y = y };
+            changed();
         end };
     end
-    if m.flag then
-        items[#items + 1] = { 'Remove the flag', function () m.flag = nil; if mini.saved then mini.saved(); end end };
+    if near then
+        items[#items + 1] = { 'Remove this marker', function ()
+            for i, f in ipairs(m.markers) do if f == near then table.remove(m.markers, i); break; end end
+            changed();
+        end };
+    end
+    if #mini.markersOn(row) > 0 then
+        items[#items + 1] = { 'Remove all markers on this map', function ()
+            local keep = {};
+            for _, f in ipairs(m.markers) do
+                if not (row and f.zone == row.zone and f.map == row.map) then keep[#keep + 1] = f; end
+            end
+            m.markers = keep;
+            changed();
+        end };
     end
     for _, k in ipairs(mini.KINDS) do
-        items[#items + 1] = { (m.show[k.key] and '[x] ' or '[  ] ') .. k.label, function ()
-            m.show[k.key] = not m.show[k.key];
-            reopen();
-        end };
+        if M.KINDS[k.key] then
+            items[#items + 1] = { (m.show[k.key] and '[x] ' or '[  ] ') .. k.label, function ()
+                m.show[k.key] = not m.show[k.key];
+                changed();
+                W.openMenu('Map', menuItems(row, at, near));
+                if M.menuAt then W.menu.x, W.menu.y = M.menuAt[1], M.menuAt[2]; end
+            end };
+        end
     end
     return items;
 end
@@ -264,7 +276,13 @@ function M.draw(win)
         end
         if imgui.IsItemClicked(1) then
             M.menuAt = { mx, my };
-            W.openMenu('Map', menuItems(row, row and { toMapAt(mx, my) } or nil));
+            local near, best = nil, (10 * s) ^ 2;
+            for _, f in ipairs(mini.markersOn(row)) do
+                local fx, fy = toScreen(maps.toMap(row, f.x, f.y));
+                local dd = (fx - mx) ^ 2 + (fy - (my + 4 * s)) ^ 2;
+                if dd < best then near, best = f, dd; end
+            end
+            W.openMenu('Map', menuItems(row, row and { toMapAt(mx, my) } or nil, near));
         end
     end
     if imgui.IsItemActive() and imgui.IsMouseDragging(0, 2) and V.last then
@@ -292,28 +310,31 @@ function M.draw(win)
     end
     local function inside(x, y, pad) return x >= ax0 + pad and x <= ax1 - pad and y >= ay0 + pad and y <= ay1 - pad; end
 
-    -- who is around (only on the map you're on)
+    -- markers
+    for _, f in ipairs(mini.markersOn(row)) do
+        local fx, fy = toScreen(maps.toMap(row, f.x, f.y));
+        if inside(fx, fy, 0) then mini.flagGlyph(dl, fx, fy, s); end
+    end
+
+    -- your party and alliance, wherever they are in the zone, and you (only on the map you're on)
     local near;
     if onMine then
-        local dots = mini.dots(t);
-        local targetAt;
-        for _, d in ipairs(dots) do
+        if not V.partyAt or t - V.partyAt > 0.2 then
+            V.partyAt = t;
+            local ok, list = pcall(mini.party);
+            V.party = ok and list or {};
+        end
+        for _, d in ipairs(V.party) do
             local dx, dy = toScreen(maps.toMap(row, d.x, d.y));
-            if m.show[d.kind] and inside(dx, dy, 3 * s) then
-                local keep = d.kind == 'party' or d.kind == 'alliance';
-                local col = d.col or (mini.byKey[d.kind] and mini.byKey[d.kind].col) or theme.C.text;
-                local rad = (keep and 5 or 3.5) * s;
-                dl:AddCircleFilled({ dx, dy }, rad + 1 * s, theme.u32({ 0, 0, 0 }, 0.7), 12);
-                dl:AddCircleFilled({ dx, dy }, rad, theme.u32(col), 12);
+            if M.KINDS[d.kind] and m.show[d.kind] and inside(dx, dy, 3 * s) then
+                local rad = 5.5 * s;
+                dl:AddCircleFilled({ dx, dy }, rad + 1.5 * s, theme.u32({ 0, 0, 0 }, 0.75), 14);
+                dl:AddCircleFilled({ dx, dy }, rad, theme.u32(mini.byKey[d.kind].col), 14);
                 if hover then
                     local dd = (dx - mx) ^ 2 + (dy - my) ^ 2;
-                    if dd < (9 * s) ^ 2 and (not near or dd < near.dd) then near = { d = d, dd = dd }; end
+                    if dd < (10 * s) ^ 2 and (not near or dd < near.dd) then near = { d = d, dd = dd }; end
                 end
             end
-            if d.index == me.target then targetAt = { dx, dy }; end
-        end
-        if m.show.target and targetAt and inside(targetAt[1], targetAt[2], 0) then
-            dl:AddCircle(targetAt, 8 * s, theme.u32(mini.byKey.target.col), 16, 2 * s);
         end
         -- you: the camera's look and your facing (north is up here)
         local px, py = toScreen(meX, meY);
@@ -327,17 +348,11 @@ function M.draw(win)
             mini.arrow(dl, px, py, me.heading, 11 * s, theme.C.title, s);
         end
     end
-    local flag = mini.flagOn(row);
-    if flag then
-        local fx, fy = toScreen(maps.toMap(row, flag.x, flag.y));
-        if inside(fx, fy, 0) then mini.flagGlyph(dl, fx, fy, s); end
-    end
     dl:AddRect({ ax0, ay0 }, { ax1, ay1 }, theme.u32(theme.C.line), 4 * s, 0, 1.5 * s);
 
     if near then
-        local okN, name = pcall(M.name, near.d.index);
         local kind = mini.byKey[near.d.kind];
-        W.tip({ { (okN and name ~= '' and name) or '?', theme.C.title, 14 }, { kind and kind.label or '', theme.C.dim, 12 } });
+        W.tip({ { near.d.name or '?', theme.C.title, 14 }, { kind and kind.label or '', theme.C.dim, 12 } });
     end
 
     -- the bottom: where you are and where the mouse is, as grid squares
@@ -352,7 +367,7 @@ function M.draw(win)
     end
     if myRow and not onMine and me and me.zone == V.zone then parts[#parts + 1] = "You're on another of this area's maps"; end
     W.text(dl, ax0 + 4 * s, ay1 + 5 * s, table.concat(parts, '    '), theme.C.text, 13);
-    W.textRight(dl, ax1 - 4 * s, ay1 + 5 * s, 'Drag: move   Wheel: zoom   Right-click: flag, what to show', theme.C.dim, 12);
+    W.textRight(dl, ax1 - 4 * s, ay1 + 5 * s, 'Drag: move   Wheel: zoom   Right-click: markers, who to show', theme.C.dim, 12);
 end
 
 M.def = { id = 'areamap', title = 'Map', w = 760, h = 820, minW = 460, minH = 420, x = 0.30, y = 0.08,

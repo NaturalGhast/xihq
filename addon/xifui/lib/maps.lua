@@ -301,9 +301,37 @@ function M.path(id)
 end
 
 ---A map's picture as a texture ({ image, ptr }), or false when it can't be made. Kept per file.
+M.KEEP = 4;          -- pictures kept, the ones looked at last
+M.RETIRE_AFTER = 3;  -- seconds a dropped picture is still held (a frame being drawn may still use it)
+M.clock = os.clock;
+
+local function used(id)
+    M.order = M.order or {};
+    for i, v in ipairs(M.order) do if v == id then table.remove(M.order, i); break; end end
+    M.order[#M.order + 1] = id;
+end
+
+---Drops pictures nobody looked at lately. They are released by Lua's collector, which can run in the middle
+---of a frame, so each is held a few seconds more: never freed while a draw list still points at it.
+local function prune()
+    local now = M.clock();
+    M.retired = M.retired or {};
+    while #M.order > M.KEEP do
+        local old = table.remove(M.order, 1);
+        if M.cache[old] then M.retired[#M.retired + 1] = { tex = M.cache[old], at = now }; end
+        M.cache[old] = nil;
+    end
+    local keep = {};
+    for _, r in ipairs(M.retired) do if now - r.at < M.RETIRE_AFTER then keep[#keep + 1] = r; end end
+    M.retired = keep;
+end
+
 function M.picture(id)
     local t = M.cache[id];
-    if t ~= nil then return t; end
+    if t ~= nil then
+        if M.order and M.order[#M.order] ~= id then used(id); end
+        return t;
+    end
     t = false;
     local path = M.path(id);
     local d = path and M.readFile(path);
@@ -318,11 +346,9 @@ function M.picture(id)
     else
         debug.log('maps: picture %d not read (%s)', id, tostring(path));
     end
-    -- keep the last few only
-    M.order = M.order or {};
-    M.order[#M.order + 1] = id;
-    if #M.order > 3 then M.cache[table.remove(M.order, 1)] = nil; end
     M.cache[id] = t;
+    used(id);
+    prune();
     return t;
 end
 

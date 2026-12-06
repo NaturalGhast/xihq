@@ -1139,11 +1139,11 @@ test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots
     mini.here, mini.scan, mini.cameraView, maps.row, maps.current, maps.picture = unpack(saved);
 end);
 
-test('area map: the game\'s groups, a zone\'s maps, you on it, and a flag', function ()
+test('area map: the game\'s groups, a zone\'s maps, you and your party on it, and markers', function ()
     local area = require('modules.ui.windows.areamap');
     local mini = require('modules.ui.windows.minimap');
     local maps = require('lib.maps');
-    local saved = { maps.rowsRead, mini.zoneName, mini.here, mini.scan, mini.cameraView, maps.current, maps.picture, area.name, mini.S };
+    local saved = { maps.rowsRead, mini.zoneName, mini.here, mini.party, mini.cameraView, maps.current, maps.picture, mini.S };
     maps.rowsRead = {
         { zone = 100, map = 0, kind = 0, scale = 1, group = 1, image = 1, offX = -312, offY = -248 },
         { zone = 230, map = 0, kind = 0, scale = 4, group = 1, image = 164, offX = -256, offY = -256 },
@@ -1165,11 +1165,11 @@ test('area map: the game\'s groups, a zone\'s maps, you on it, and a flag', func
     eq(#f .. ' ' .. f[1].map .. ' ' .. f[2].map, '2 1 2', 'maps in order');
     -- you, in West Ronfaure, on its map
     mini.here = function () return { x = 0, y = 0, z = 0, heading = 0, zone = 100, target = 7 }; end
-    mini.scan = function () return { { x = 10, y = 10, kind = 'party', index = 3 }, { x = -20, y = 5, kind = 'npcs', index = 7 } }; end
+    mini.party = function () return { { x = 10, y = 10, kind = 'party', index = 3, name = 'Friend' },
+        { x = 3000, y = 0, kind = 'alliance', index = 9, name = 'Far' }, { x = -20, y = 5, kind = 'alliance', index = 8, name = 'Ally' } }; end
     mini.cameraView = function () return 1; end
     maps.current = function () return 0; end
     maps.picture = function () return { ptr = 1 }; end
-    area.name = function (i) return i == 3 and 'Friend' or 'Someone'; end
     mini.L.zone, mini.L.mapAt, mini.L.scanAt = nil, -1, -1;
     mini.S = {};
     area.home();
@@ -1184,15 +1184,36 @@ test('area map: the game\'s groups, a zone\'s maps, you on it, and a flag', func
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
     eq(area.V.zone .. '/' .. area.V.map, '100/0', 'your own map');
     eq(images, 1, 'the map drawn');
-    eq(dots, 4, 'two dots (each with its shadow)');
-    -- a flag from the right-click menu, at map point (312.5, 247.5): the world's 0, 0
-    local items = area.menuItems(maps.row(100, 0), { 312.5, 247.5 });
-    eq(items[1][1], 'Set a flag here', 'first item');
+    eq(dots, 4, 'party and alliance in the window (each with its shadow); one far off the map is not drawn');
+    area.V.partyAt = nil;
+    mini.settings().show.alliance = false;
+    dots = 0;
+    area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
+    eq(dots, 2, 'alliance turned off');
+    mini.settings().show.alliance = true;
+    -- markers from the right-click menu, at map point (312.5, 247.5): the world's 0, 0
+    local row = maps.row(100, 0);
+    local items = area.menuItems(row, { 312.5, 247.5 });
+    eq(items[1][1], 'Place a marker here', 'first item');
     items[1][2]();
-    local flag = mini.settings().flag;
-    eq(flag.zone .. '/' .. flag.map, '100/0', 'flag on this map');
-    eq(math.abs(flag.x) < 1e-9 and math.abs(flag.y) < 1e-9, true, 'flag where clicked');
-    eq(area.menuItems(nil, nil)[1][1], 'Remove the flag', 'and it can be taken off');
+    area.menuItems(row, { 332.5, 247.5 })[1][2]();
+    local ms = mini.settings().markers;
+    eq(#ms, 2, 'two markers');
+    eq(ms[1].zone .. '/' .. ms[1].map, '100/0', 'on this map');
+    eq(math.abs(ms[1].x) < 1e-9 and math.abs(ms[1].y) < 1e-9, true, 'where clicked');
+    eq(math.floor(ms[2].x + 0.5), 100, 'the second 100 yalms east');
+    eq(#mini.markersOn(row), 2, 'both on this map');
+    local labels = {};
+    for _, it in ipairs(area.menuItems(row, { 0, 0 }, ms[1])) do labels[#labels + 1] = it[1]; end
+    eq(table.concat(labels, '|'), 'Place a marker here|Remove this marker|Remove all markers on this map|[x] Party|[x] Alliance',
+        'menu: markers, then only party and alliance');
+    area.menuItems(row, { 0, 0 }, ms[1])[2][2]();
+    eq(#mini.settings().markers, 1, 'one removed');
+    area.menuItems(row, nil, nil)[1][2]();
+    eq(#mini.settings().markers, 0, 'all removed');
+    -- an old single flag becomes a marker
+    mini.S.minimap.flag = { zone = 100, map = 0, x = 1, y = 2 };
+    eq(#mini.settings().markers, 1, 'the old flag kept as a marker');
     -- another area: no dots there, and you're not followed
     area.show(143);
     eq(area.V.zone .. '/' .. area.V.map .. ' ' .. tostring(area.V.follow), '143/1 false', 'first map of another area');
@@ -1200,8 +1221,55 @@ test('area map: the game\'s groups, a zone\'s maps, you on it, and a flag', func
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
     eq(images .. ' ' .. dots, '1 0', 'its map, nobody on it');
     imgui.GetWindowDrawList = real;
-    maps.rowsRead, mini.zoneName, mini.here, mini.scan, mini.cameraView, maps.current, maps.picture, area.name, mini.S = unpack(saved);
+    maps.rowsRead, mini.zoneName, mini.here, mini.party, mini.cameraView, maps.current, maps.picture, mini.S = unpack(saved);
     area.list = nil;
+end);
+
+test('minimap: party and alliance from the party list, wherever they are in the zone', function ()
+    local mini = require('modules.ui.windows.minimap');
+    local members = {
+        [0] = { zone = 100, idx = 1, name = 'Me' }, { zone = 100, idx = 2, name = 'Near' }, { zone = 100, idx = 3, name = 'Far' },
+        { zone = 101, idx = 4, name = 'Elsewhere' }, [6] = { zone = 100, idx = 5, name = 'Ally' }, [7] = { zone = 100, idx = 6, name = 'Gone' },
+    };
+    local pos = { [2] = { 5, 5 }, [3] = { 900, -400 }, [4] = { 1, 1 }, [5] = { -3, 2 } };   -- 6: no entity
+    local mm = {
+        GetParty = function () return {
+            GetMemberIsActive = function (_, i) return members[i] and 1 or 0; end,
+            GetMemberZone = function (_, i) return members[i] and members[i].zone or 0; end,
+            GetMemberTargetIndex = function (_, i) return members[i] and members[i].idx or 0; end,
+            GetMemberName = function (_, i) return members[i] and members[i].name or ''; end,
+        }; end,
+        GetEntity = function () return {
+            GetRawEntity = function (_, i) return pos[i] and {} or nil; end,
+            GetLocalPositionX = function (_, i) return pos[i][1]; end,
+            GetLocalPositionY = function (_, i) return pos[i][2]; end,
+        }; end,
+    };
+    local list = mini.party(mm);
+    local got = {};
+    for _, d in ipairs(list) do got[#got + 1] = d.name .. ':' .. d.kind; end
+    eq(table.concat(got, ' '), 'Near:party Far:party Ally:alliance', 'in this zone, far ones too, not you');
+end);
+
+test('maps: pictures in use are kept, and dropped ones are held a while before release', function ()
+    local maps = require('lib.maps');
+    local saved = { maps.path, maps.readFile, maps.toDds, maps.texture, maps.clock, maps.cache, maps.order, maps.retired };
+    local now, made = 0, 0;
+    maps.cache, maps.order, maps.retired = {}, {}, {};
+    maps.clock = function () return now; end
+    maps.path = function (id) return 'f' .. id; end
+    maps.readFile = function () return 'x'; end
+    maps.toDds = function () return 'dds', 3; end
+    maps.texture = function () made = made + 1; return { ptr = made }; end
+    local mine = maps.picture(1);
+    for id = 2, 6 do maps.picture(id); maps.picture(1); end   -- the minimap's keeps being used
+    eq(maps.picture(1), mine, 'the one drawn every frame is never dropped');
+    eq(made, 6, 'each made once');
+    eq(#maps.retired, 2, 'two dropped, still held');
+    now = 5;
+    maps.picture(7);
+    eq(#maps.retired, 1, 'released after a while (only the one just dropped is held)');
+    maps.path, maps.readFile, maps.toDds, maps.texture, maps.clock, maps.cache, maps.order, maps.retired = unpack(saved);
 end);
 
 return results;
