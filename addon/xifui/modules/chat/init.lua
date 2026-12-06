@@ -349,6 +349,7 @@ local function send(text)
         if C.history[1] ~= text then table.insert(C.history, 1, text); end
         if #C.history > 100 then C.history[#C.history] = nil; end
     end
+    C.histPos = 0;   -- Up starts again from the line just sent (the line can stay open after sending)
     if C.state.channel ~= S.channel then S.channel = C.state.channel; save(); end
     if cmd then
         chatManager():QueueCommand(1, enc.utf8_to_sjis(cmd));
@@ -368,6 +369,7 @@ local function inputCallback(data)
             return 0;
         end
         C.setText = C.histPos == 0 and '' or C.history[C.histPos];
+        dbg('history: line %d of %d', C.histPos, #C.history);
     elseif flag == ImGuiInputTextFlags_CallbackCompletion then
         local text = C.input[1];
         if C.complete and C.complete.matches[C.complete.k] == text then

@@ -80,6 +80,11 @@ local imgui = setmetatable({
     IsWindowHovered = function () return true; end,
     InputTextWithHint = function (_, _, buf, _, _, cb)
         if frame.typed then buf[1] = frame.typed; end
+        if frame.histKey then                -- an arrow key pressed in the line
+            cb({ EventFlag = ImGuiInputTextFlags_CallbackHistory, EventKey = frame.histKey, BufTextLen = #buf[1],
+                DeleteChars = function () buf[1] = ''; end,
+                InsertChars = function (_, _, t) buf[1] = t; end });
+        end
         return frame.inputEntered;
     end,
     IsItemActive = function () return frame.inputActive; end,
@@ -95,6 +100,10 @@ for _, k in ipairs({ 'ImGuiInputTextFlags_EnterReturnsTrue', 'ImGuiInputTextFlag
         'ImGuiTabItemFlags_Trailing', 'ImGuiCond_FirstUseEver' }) do
     _G[k] = 1;
 end
+-- The ones the input line tells apart need their own values.
+ImGuiInputTextFlags_EnterReturnsTrue, ImGuiInputTextFlags_CallbackCompletion = 0x20, 0x40;
+ImGuiInputTextFlags_CallbackHistory, ImGuiInputTextFlags_CallbackAlways = 0x80, 0x100;
+ImGuiKey_UpArrow, ImGuiKey_DownArrow = 515, 516;
 
 local chat = require('modules.chat.init');
 chat.keyDown = function () return false; end   -- a stand-in keyboard with nothing held
@@ -261,6 +270,25 @@ test('reply command uses the last tell', function ()
     chat.draw(2.0);
     frame.typed = nil; frame.inputEntered = false;
     eq(sent[#sent], '/tell Zed hi');
+end);
+
+test('Up and Down step through the lines sent before', function ()
+    frame.inputActive = true;
+    local buf = chat.C.input;
+    local function press(key) frame.histKey = key; chat.draw(2.0); frame.histKey = nil; return buf[1]; end
+    eq(press(ImGuiKey_UpArrow), '/r hi', 'the last line first');
+    eq(press(ImGuiKey_UpArrow), 'z', 'then the one before');
+    for _ = 1, 3 do press(ImGuiKey_UpArrow); end
+    eq(press(ImGuiKey_UpArrow), 'on my way', 'stops at the oldest');
+    for _ = 1, 3 do press(ImGuiKey_DownArrow); end
+    eq(press(ImGuiKey_DownArrow), '/r hi', 'back down');
+    eq(press(ImGuiKey_DownArrow), '', 'past the newest: an empty line');
+    frame.typed = '/r hi'; frame.inputEntered = true; frame.inputActive = false;
+    chat.draw(2.0);                                            -- sending a recalled line
+    frame.typed = nil; frame.inputEntered = false;
+    eq(chat.C.history[1], '/r hi', 'not stored twice in a row');
+    eq(chat.C.history[2], 'z');
+    eq(chat.C.histPos, 0, 'Up starts from the newest again');
 end);
 
 test('many lines and scrolling draw fine', function ()
