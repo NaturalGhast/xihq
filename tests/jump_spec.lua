@@ -122,6 +122,14 @@ test("jumptest ground refuses without the game's walking test", function ()
     eq(#P.WALK.sig % 2, 0, 'whole bytes');
 end);
 
+test('jumptest bones: only readable places, and one run at a time', function ()
+    eq(P.readable(0, 4), false, 'null page');
+    eq(P.readable(0x8000, 4), false, 'low page');
+    eq(P.readable(0x7FFF0000, 4), false, 'top of the 2 GB');
+    eq(P.command({ '/xifui', 'jumptest', 'bones' }):find('stand still') ~= nil, true, 'asked');
+    eq(P.command({ '/xifui', 'jumptest', 'bones' }), 'already watching', 'once');
+end);
+
 test('watch never follows a copy from the stack', function ()
     eq(P.onStack(0x00D6DE6C, 0x00D6DE00), true, 'just above esp: a local');
     eq(P.onStack(0x00D5F000, 0x00D6DE00), true, 'just below esp: where the exception handling writes');

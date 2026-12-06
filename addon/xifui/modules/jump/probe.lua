@@ -48,6 +48,8 @@ if okFfi then
         'int GetModuleHandleExA(uint32_t flags, const void* addr, void** module);',
         'uint32_t GetModuleFileNameA(void* module, char* name, uint32_t size);',
         'typedef uint32_t (__thiscall *xifui_walk_t)(void* world, const float* from, const float* to, float* out);',
+        'typedef struct { void* BaseAddress; void* AllocationBase; uint32_t AllocationProtect; size_t RegionSize; uint32_t State; uint32_t Protect; uint32_t Type; } xifui_probe_MBI;',
+        'size_t VirtualQuery(const void* addr, xifui_probe_MBI* info, size_t len);',
     }) do pcall(ffi.cdef, d); end
 end
 
@@ -456,6 +458,143 @@ function M.ground()
     return 'asking the game at the next frame (answers in the chat log and the debug log)';
 end
 
+-- ---------------------------------------------------------------- the emote's hop (bones)
+--[[
+The game's /jump emote lifts the body by the model's animation, not its position. To hold it in place,
+the lift has to be read each frame and taken off the height written. jumptest bones finds where it is:
+standing still, it plays /jump motion itself, and for BONES_TIME seconds samples every float of the model
+and of what it points to, two pointers deep (each place checked readable first), noting how far each
+moved from where it began, each way, and when. It then lists the ones that swing like a hop (BONES_MIN
+to BONES_MAX yalms, back where they began at the end). Nothing is written.
+--]]
+M.BONES_TIME = 2.0
+M.BONES_MIN, M.BONES_MAX = 0.1, 5
+M.BONES_SPAN = 0x800       -- bytes looked at in each place pointed to
+M.BONES_PLACES = 600       -- at most this many places
+
+M.gameCommand = function (cmd)
+    pcall(function () AshitaCore:GetChatManager():QueueCommand(1, cmd); end);
+end
+
+local function peekU32(a) return tonumber(ffi.cast('const uint32_t*', a)[0]) % 0x100000000; end
+
+local mbiBuf;
+---Whether [a, a + n) is committed, readable memory (one region).
+function M.readable(a, n)
+    if a < 0x10000 or a >= 0x7FFF0000 then return false; end
+    mbiBuf = mbiBuf or ffi.new('xifui_probe_MBI');
+    if ffi.C.VirtualQuery(ffi.cast('const void*', a), mbiBuf, ffi.sizeof(mbiBuf)) == 0 then return false; end
+    local pr = mbiBuf.Protect;
+    if mbiBuf.State ~= 0x1000 or bit.band(pr, 0x101) ~= 0 or bit.band(pr, 0xEE) == 0 then return false; end
+    local rbase = tonumber(ffi.cast('uint32_t', mbiBuf.BaseAddress));
+    return a + n <= rbase + tonumber(mbiBuf.RegionSize);
+end
+
+---The places to watch: the model, and what it points to, two deep. List of { addr, size, name }.
+function M.bonePlaces(actor)
+    local places, seen = {}, {};
+    local function add(a, size, name)
+        if #places >= M.BONES_PLACES or seen[a] or not M.readable(a, size) then return false; end
+        seen[a] = true;
+        places[#places + 1] = { addr = a, size = size, name = name };
+        return true;
+    end
+    add(actor, 0x2000, 'model');
+    local first = {};
+    for off = 0, 0x2000 - 4, 4 do
+        local v = peekU32(actor + off);
+        if v ~= actor and add(v, M.BONES_SPAN, ('[model+%X]'):format(off)) then first[#first + 1] = places[#places]; end
+    end
+    for _, pl in ipairs(first) do
+        for off = 0, 0x200 - 4, 4 do
+            add(peekU32(pl.addr + off), M.BONES_SPAN, ('[%s+%X]'):format(pl.name, off));
+        end
+    end
+    return places;
+end
+
+local B;   -- the bones run: { places, n, base, lo, hi, tlo, thi, t0, r }
+
+local function bonesSample()
+    local t = M.now() - B.t0;
+    local base, lo, hi, tlo, thi = B.base, B.lo, B.hi, B.tlo, B.thi;
+    local j = 0;
+    for _, pl in ipairs(B.places) do
+        local f = ffi.cast('const float*', pl.addr);
+        for i = 0, pl.size / 4 - 1 do
+            local d = f[i] - base[j];
+            if d < lo[j] then lo[j] = d; tlo[j] = t; end
+            if d > hi[j] then hi[j] = d; thi[j] = t; end
+            j = j + 1;
+        end
+    end
+end
+
+local function bonesReport()
+    local out = {};
+    local j = 0;
+    for _, pl in ipairs(B.places) do
+        local f = ffi.cast('const float*', pl.addr);
+        for i = 0, pl.size / 4 - 1 do
+            local b = B.base[j];
+            if b == b and math.abs(b) < 1e4 then
+                local amp = math.max(-B.lo[j], B.hi[j]);
+                local back = f[i] - b;
+                if amp >= M.BONES_MIN and amp <= M.BONES_MAX and math.abs(back) < 0.05 then
+                    out[#out + 1] = { name = pl.name, off = i * 4, b = b, lo = B.lo[j], hi = B.hi[j], tlo = B.tlo[j], thi = B.thi[j], amp = amp };
+                end
+            end
+            j = j + 1;
+        end
+    end
+    table.sort(out, function (a, b) return a.amp > b.amp; end);
+    local ent = M.entity();
+    debug.log('jumptest bones: %d places, %d floats; %d swung %.1f-%.1f and came back; the character stayed at height %.3f (began %.3f)',
+        #B.places, B.n, #out, M.BONES_MIN, M.BONES_MAX, ent:GetLocalPositionZ(B.r.idx), B.r.h);
+    for k = 1, math.min(#out, 80) do
+        local c = out[k];
+        debug.log('jumptest bones: %s+%03X  from %8.3f  down %+.3f at %.2f s  up %+.3f at %.2f s', c.name, c.off, c.b,
+            c.lo, c.tlo, c.hi, c.thi);
+    end
+    M.say(('bones: %d candidates (the debug log lists the first 80)'):format(#out));
+end
+
+---Each frame of a bones run.
+local function bonesFrame()
+    if not B then return; end
+    if M.playerIndex() ~= B.r.idx or M.entity():GetActorPointer(B.r.idx) ~= B.r.actor then
+        M.say('bones: the character changed, stopped'); B = nil; return;
+    end
+    bonesSample();
+    if M.now() - B.t0 >= M.BONES_TIME then bonesReport(); B = nil; end
+end
+
+local bonesAsk;
+local function bonesStart()
+    local r = M.locate();
+    if not r then M.say('bones: no character'); return; end
+    local places = M.bonePlaces(r.actor);
+    local n = 0;
+    for _, pl in ipairs(places) do n = n + pl.size / 4; end
+    B = { places = places, n = n, r = r, base = ffi.new('float[?]', n), lo = ffi.new('float[?]', n),
+        hi = ffi.new('float[?]', n), tlo = ffi.new('float[?]', n), thi = ffi.new('float[?]', n) };
+    local j = 0;
+    for _, pl in ipairs(places) do
+        local f = ffi.cast('const float*', pl.addr);
+        for i = 0, pl.size / 4 - 1 do B.base[j] = f[i]; j = j + 1; end
+    end
+    B.t0 = M.now();
+    M.gameCommand('/jump motion');
+    debug.log('jumptest bones: watching %d places (%d floats) for %.1f s from height %.3f', #places, n, M.BONES_TIME, r.h);
+end
+
+function M.bones()
+    if B or bonesAsk then return 'already watching'; end
+    if not okFfi then return 'no ffi'; end
+    bonesAsk = true;
+    return ('playing /jump motion and watching the model for %.0f s: stand still'):format(M.BONES_TIME);
+end
+
 -- ---------------------------------------------------------------- watch (debug registers)
 --[[
 The processor's four watch registers (Dr0-3, switched on in Dr7) are set on every thread of the game:
@@ -805,6 +944,14 @@ function M.watchFrame(phase)
 end
 
 function M.event(phase)
+    if phase == 'begin' and bonesAsk then
+        bonesAsk = nil;
+        local ok, err = pcall(bonesStart);
+        if not ok then M.say('bones: ' .. tostring(err)); B = nil; end
+    elseif phase == 'begin' and B then
+        local ok, err = pcall(bonesFrame);
+        if not ok then M.say('bones: ' .. tostring(err)); B = nil; end
+    end
     if phase == 'begin' and groundAsk then
         groundAsk = nil;
         local ok, err = pcall(runGround);
@@ -829,8 +976,9 @@ function M.command(args)
     if sub == 'goto' then return M.moveTo(n1, n2, tonumber(args[6] or '')); end
     if sub == 'watch' then return M.watch(n1 or 5); end
     if sub == 'ground' then return M.ground(); end
+    if sub == 'bones' then return M.bones(); end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|stop]';
 end
 
 return M;
