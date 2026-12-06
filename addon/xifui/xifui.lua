@@ -304,6 +304,7 @@ local function help()
     say('/xifui keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
     say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - main menu).');
     say('/xifui hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
+    say('/xifui hudcheck - what each HUD element did last frame (to find why one is missing).');
     say('/xifui win character|inventory|actions|mainmenu|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
@@ -352,6 +353,23 @@ ashita.events.register('command', 'xifui_command', function (e)
         if args[3] and not (n and n >= 1 and n <= 4) then say('Usage: /xifui hudlayout [1-4]'); return; end
         local msg = ui.hudLayout(n);
         if msg then say(msg); end
+    elseif args[2]:any('hudcheck') then
+        -- what each HUD element did last frame: whether it was to be shown, where, and whether it drew
+        local wm = ui.wm;
+        say(('HUD check: xifui windows shown %s, frames drawn %d.'):format(tostring(ui.shown()), wm.frames or 0));
+        for _, def in ipairs(wm.list) do
+            if def.hud then
+                local i = wm.hudInfo[def.id];
+                if not i then
+                    say(def.id .. ': not reached this session');
+                else
+                    say(('%s: show=%s open=%s editing=%s screen=%s base=%s at %s,%s size %sx%s s=%s began=%s drew=%s%s%s'):format(
+                        def.id, tostring(i.show), tostring(i.open), tostring(i.editing), tostring(i.screen), tostring(i.base),
+                        tostring(i.x), tostring(i.y), tostring(i.w), tostring(i.h), tostring(i.s), tostring(i.began),
+                        tostring(i.drew), i.err and (' ERROR ' .. i.err) or '', i.drawErr and (' DRAW ERROR ' .. i.drawErr) or ''));
+                end
+            end
+        end
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end

@@ -37,14 +37,14 @@ end
 
 function M.name(def) return def.label or M.NAMES[def.id] or def.id; end
 
-local function copy(p) return { x = p.x, y = p.y, size = p.size, open = p.open }; end
+local function copy(p) return { x = p.x, y = p.y, size = wm.ownSize(p), open = p.open }; end
 
 ---What the windows' states say now, as a layout: { [id] = { x, y, size, open } }.
 function M.current()
     local out = {};
     for _, def in ipairs(M.elements()) do
         local st = wm.state(def.id);
-        out[def.id] = { x = st.x, y = st.y, size = st.size, open = st.open ~= false };
+        out[def.id] = { x = st.x, y = st.y, size = wm.ownSize(st), open = st.open ~= false };
     end
     return out;
 end
@@ -72,7 +72,7 @@ function M.apply(layout)
         local p = layout[def.id];
         if p then
             local st = wm.state(def.id);
-            st.x, st.y, st.size, st.open = p.x, p.y, p.size, p.open ~= false;
+            st.x, st.y, st.size, st.open = p.x, p.y, wm.ownSize(p), p.open ~= false;
         end
     end
 end
@@ -134,7 +134,7 @@ end
 
 -- ---------------------------------------------------------------- an element's place
 
-local function sizeOf(p) return p.size or S().scale or 1; end
+local function sizeOf(p) return wm.ownSize(p) or S().scale or 1; end
 
 ---An element's box on screen while editing: x0, y0, x1, y1.
 function M.box(def, sw, sh)

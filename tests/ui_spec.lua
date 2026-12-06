@@ -1324,6 +1324,31 @@ test("FFXIV typefaces: sizes picked, kerning, falling back by face and to Segoe"
     gfx.file = savedFile;
 end);
 
+test('HUD elements draw from Ashita\'s settings tables, whose size is a method', function ()
+    local wm = ui.wm;
+    local hl = require('modules.ui.hudlayout');
+    -- Ashita's settings come back as T{} tables: st.size is T's size method when none is stored
+    local Tmt = { __index = { size = function (t) return 0; end, count = function () return 0; end } };
+    local function T(t) return setmetatable(t, Tmt); end
+    local saved = S.windows;
+    S.windows = T({ parameters = T({ open = true, x = 100, y = 200 }), hotbar1 = T({ open = true, x = 300, y = 900 }) });
+    S.hud_layouts = T({ [1] = T({ parameters = T({ x = 120, y = 220, open = true }) }) });
+    S.scale, S.base_step = 1, 0;
+    wm.errors = nil;
+    frames(1);
+    noErrors();
+    eq(wm.hudInfo.parameters.began ~= nil, true, 'the bar was placed');
+    eq(wm.hudInfo.parameters.err, nil, 'no error');
+    eq(wm.hudInfo.hotbar1.s, 1, 'the default size');
+    eq(wm.sizeOf('parameters'), 1, 'no size stored: the default');
+    eq(hl.use(1), true, 'a saved layout from the file');
+    eq(rawget(S.windows.parameters, 'size'), nil, 'no method copied in as a size');
+    hl.open(); frames(1); noErrors();
+    eq(hl.draft.parameters.size, nil, 'the draft has no size either');
+    hl.close();
+    S.windows, S.hud_layouts = saved, nil;
+end);
+
 test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until Save', function ()
     local wm = ui.wm;
     local hl = require('modules.ui.hudlayout');

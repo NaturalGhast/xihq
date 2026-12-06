@@ -222,10 +222,17 @@ function M.base(screen)
     return screen;
 end
 
+---An element's own size as stored (nil: none). Never st.size: Ashita's settings tables (T{}) have a size
+---method, which st.size returns when no size is stored, and multiplying by it fails (the HUD went missing).
+function M.ownSize(t)
+    local v = type(t) == 'table' and rawget(t, 'size') or nil;
+    return type(v) == 'number' and v or nil;
+end
+
 ---A HUD element's size factor (its own, or the default size).
 function M.sizeOf(id)
     local st = M.S and M.S.windows and M.S.windows[id];
-    return (st and st.size) or (M.S and M.S.scale) or 1;
+    return M.ownSize(st) or (M.S and M.S.scale) or 1;
 end
 
 ---A HUD element's box at a size factor: w, h in screen pixels.
@@ -241,11 +248,14 @@ end
 
 ---A bar or list that stays up: no frame. It is moved and sized in HUD Layout (hudlayout.lua); while that is
 ---open the element is drawn where the layout being edited puts it, and takes no clicks.
+-- What each HUD element did last frame, for /xifui hudcheck.
+M.hudInfo = {};
+
 local function drawHud(def, st, sw, sh)
     local ed = M.editor and M.editor.on and M.editor;
     local base = M.baseS;
     local place = ed and ed.draft[def.id] or st;
-    local s = base * (place.size or (M.S.scale or 1));
+    local s = base * (M.ownSize(place) or (M.S.scale or 1));
     local w, h = M.hudBox(def, s);
     local x, y = place.x, place.y;
     if not x then x, y = M.hudHome(def, s, sw, sh); end
@@ -253,7 +263,10 @@ local function drawHud(def, st, sw, sh)
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;
+    local info = M.hudInfo[def.id] or {};
+    info.x, info.y, info.w, info.h, info.s = x, y, w, h, s;
     local began = imgui.Begin('###xifui_hud_' .. def.id, { true }, flags);
+    info.began = began;
     local saveS = theme.s;
     theme.s = s;
     local okWin, errWin = pcall(function ()
@@ -261,7 +274,8 @@ local function drawHud(def, st, sw, sh)
         local dl = imgui.GetWindowDrawList();
         if not ed or not def.visible or def.visible() then
             local ok, err = pcall(def.draw, { x = x, y = y, w = w, h = h, s = s, dl = dl });
-            if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
+            if not ok then imgui.TextColored(theme.C.bad, tostring(err)); info.drawErr = tostring(err); end
+            info.drew = ok;
         end
     end
     end);
@@ -271,6 +285,7 @@ local function drawHud(def, st, sw, sh)
 end
 
 function M.draw(scale)
+    M.frames = (M.frames or 0) + 1;
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     M.baseS = M.base(scale);
@@ -299,8 +314,13 @@ function M.draw(scale)
         else
             show = st.open and (not def.visible or def.visible());
         end
+        if def.hud then
+            M.hudInfo[def.id] = { show = show and true or false, open = st.open, editing = ed and true or false,
+                screen = ('%dx%d'):format(sw, sh), base = M.baseS };
+        end
         if show then
             local ok, err = pcall(def.hud and drawHud or drawFramed, def, st, sw, sh);
+            if not ok and def.hud then M.hudInfo[def.id].err = tostring(err); end
             if not ok then
                 M.errors = M.errors or {};
                 if not M.errors[def.id] then M.errors[def.id] = true; print('[xifui] window ' .. def.id .. ': ' .. tostring(err)); end
