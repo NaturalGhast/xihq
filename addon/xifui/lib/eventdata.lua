@@ -1,0 +1,236 @@
+--[[
+* xifui - what an event's choice says, read from the game itself: the running event's byte code (to find
+* the message its choice shows) and the zone's dialogue file (the message's text).
+*
+* The event engine: each entity running an event has an XiEvent (IEntity:GetEventPointer). Its layout and
+* the query opcode come from atom0s's XiEvents ("Event VM Structures.md", "OpCodes/0x0024.md"):
+*   +0x1C References (u32 table; a 0x8000 | n operand reads entry n)   +0x20 EventData (the byte code)
+*   +0x256 ExecPointer (u16, index into EventData)                     +0x260 ExtData[1] (WorkLocal u32[80])
+*   0x24 msg:u16 cursor:u16 mask:u16 opens a choice; 0x25 waits on it.
+*
+* The dialogue file: zone z's English table is file 6420 + z (85591 + z - 256 from zone 256). First dword
+* in the clear, the rest XOR 0x80: a u32 offset table (count = first offset / 4, offsets from byte 4),
+* then the strings. A choice's string is its question, 0B, then its options ended by 07 (GordianXI notes,
+* restated; the code is our own).
+--]]
+
+local M = {};
+
+local okEnc, enc = pcall(require, 'lib.encoding');
+
+-- Seams for tests.
+M.mem = function () return ashita.memory; end
+M.readFile = function (id)
+    local ok, path = pcall(function () return AshitaCore:GetResourceManager():GetFilePath(id); end);
+    if not ok or not path or path == '' then return nil; end
+    local f = io.open(path, 'rb');
+    if not f then return nil; end
+    local s = f:read('*a');
+    f:close();
+    return s;
+end
+M.toUtf8 = function (s) return okEnc and enc.sjis_to_utf8(s) or s; end
+
+M.params = {};   -- the number parameters of the event that started last (S2C 0x034)
+
+---packet_in: keeps the number parameters an event starts with (its text's 0A n numbers).
+function M.packet_in(e)
+    if e.id ~= 0x034 or not e.data or #e.data < 0x28 then return; end
+    local p = {};
+    for i = 0, 7 do
+        local o = 0x08 + i * 4 + 1;
+        local b1, b2, b3, b4 = e.data:byte(o, o + 3);
+        p[i] = b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
+    end
+    M.params = p;
+end
+
+-- ---------------------------------------------------------------- the event engine
+
+---An operand's value: a reference (0x8000 | n) or a local work slot (below 80). Nil when it is the
+---zone's work (its place is not known).
+function M.work(ev, v)
+    local mem = M.mem();
+    if v >= 0x8000 then
+        local refs = mem.read_uint32(ev + 0x1C);
+        return refs ~= 0 and mem.read_uint32(refs + 4 * (v - 0x8000)) or nil;
+    end
+    if v < 80 then
+        local ext = mem.read_uint32(ev + 0x260);
+        return ext ~= 0 and mem.read_uint32(ext + 4 * v) or nil;
+    end
+    return nil;
+end
+
+---The choice an event engine is on (its 0x24, or the 0x25 waiting after it): { msg, cursor, mask }.
+function M.queryAt(ev)
+    local mem = M.mem();
+    local code = mem.read_uint32(ev + 0x20);
+    if code == 0 then return nil; end
+    local exec = mem.read_uint16(ev + 0x256);
+    for _, back in ipairs({ 7, 0 }) do
+        local at = exec - back;
+        if at >= 0 and mem.read_uint8(code + at) == 0x24 and (back == 0 or mem.read_uint8(code + exec) == 0x25) then
+            local m, c, k = mem.read_uint16(code + at + 1), mem.read_uint16(code + at + 3), mem.read_uint16(code + at + 5);
+            return { msg = M.work(ev, m), cursor = M.work(ev, c) or 0, mask = M.work(ev, k) or 0, ops = { m, c, k } };
+        end
+    end
+    return nil;
+end
+
+---Every entity's event engine, to find the one on a choice. Returns the choice and the entity's index.
+function M.findQuery()
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    for i = 0, 2303 do
+        local ok, ev = pcall(ent.GetEventPointer, ent, i);
+        if ok and ev and ev ~= 0 then
+            local q = M.queryAt(ev);
+            if q then return q, i; end
+        end
+    end
+    return nil;
+end
+
+-- ---------------------------------------------------------------- the dialogue file
+
+local tables = {};   -- zone -> file bytes
+
+function M.fileId(zone)
+    if zone < 256 then return 6420 + zone; end
+    return 85591 + (zone - 256);
+end
+
+local function dword(s, at)   -- at: 1-based; XOR 0x80 undone
+    local b1, b2, b3, b4 = s:byte(at, at + 3);
+    if not b4 then return nil; end
+    b1, b2, b3, b4 = bit.bxor(b1, 0x80), bit.bxor(b2, 0x80), bit.bxor(b3, 0x80), bit.bxor(b4, 0x80);
+    return b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
+end
+
+---Message id of zone's dialogue table, as its bytes (XOR undone). Nil when it can't be read.
+function M.message(zone, id)
+    local s = tables[zone];
+    if s == nil then
+        s = M.readFile(M.fileId(zone)) or false;
+        tables[zone] = s;
+    end
+    if not s then return nil; end
+    local first = dword(s, 5);
+    if not first then return nil; end
+    local count = math.floor(first / 4);
+    if id < 0 or id >= count then return nil; end
+    local from = dword(s, 5 + id * 4);
+    local to = id + 1 < count and dword(s, 5 + (id + 1) * 4) or (#s - 4);
+    if not from or not to or to < from then return nil; end
+    local raw = s:sub(5 + from, 4 + to);
+    local out = {};
+    for i = 1, #raw do out[i] = string.char(bit.bxor(raw:byte(i), 0x80)); end
+    return table.concat(out);
+end
+
+-- ---------------------------------------------------------------- the text
+
+local function isLead(b) return (b >= 0x81 and b <= 0x9F) or (b >= 0xE0 and b <= 0xFC); end
+
+-- 7F codes that take a third byte (or a fourth).
+local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
+
+---A choice's text: { question = text, options = { text, ... } } (UTF-8). ctx: player, npc names and the
+---number parameters (params[n]); what is not known is left out.
+function M.decodeQuery(raw, ctx)
+    ctx = ctx or {};
+    local params = ctx.params or {};
+    local parts, buf = {}, {};
+    local cur = {};          -- the text being built (a list of strings, UTF-8)
+    local question, options = nil, {};
+    local pick;              -- a selector's choice for the next [a/b] list
+    local function flushSjis()
+        if #buf > 0 then cur[#cur + 1] = M.toUtf8(table.concat(buf)); buf = {}; end
+    end
+    local function lit(t) flushSjis(); cur[#cur + 1] = t; end
+    local function finish()
+        flushSjis();
+        local t = table.concat(cur);
+        cur = {};
+        t = t:gsub('\1(%d+)\1([^%[]-)%[([^%]]*)%]', function (n, before, list)
+            local alts = {};
+            for a in (list .. '/'):gmatch('([^/]*)/') do alts[#alts + 1] = a; end
+            return before .. (alts[(tonumber(n) or 0) + 1] or alts[#alts] or '');
+        end);
+        t = t:gsub('\1%d+\1', ''):gsub('%s+', ' '):gsub('^ ', ''):gsub(' $', '');
+        return t;
+    end
+    local i, n = 1, #raw;
+    while i <= n do
+        local b = raw:byte(i);
+        local nx = raw:byte(i + 1);
+        if b == 0x00 then
+            break;
+        elseif b == 0x0B then
+            question = finish();
+            i = i + 1;
+        elseif b == 0x07 then
+            if question then
+                local t = finish();
+                if t ~= '' then options[#options + 1] = t; end
+            else
+                lit(' ');
+            end
+            i = i + 1;
+        elseif b == 0x08 then lit(ctx.player or ''); i = i + 1;
+        elseif b == 0x09 then lit(ctx.npc or ''); i = i + 1;
+        elseif (b == 0x0A or b == 0x12) and nx then
+            local v = params[nx];
+            lit(v and tostring(v) or '');
+            i = i + 2;
+        elseif b == 0x0C and nx then
+            lit('\1' .. tostring(params[nx] or 0) .. '\1');
+            i = i + 2;
+        elseif b == 0x01 and nx then
+            i = i + 2 + nx;   -- a named thing (01 len kind ...): not known here
+        elseif (b == 0x02 or b == 0x03) then
+            i = i + 3;
+        elseif b == 0x7F and nx then
+            if nx == 0x92 or nx == 0x86 then
+                lit('\1' .. ((params[raw:byte(i + 2) or 0] or 1) == 1 and '0' or '1') .. '\1');
+                i = i + 3;
+            elseif nx == 0x85 then
+                lit('\1' .. (ctx.female and '1' or '0') .. '\1');
+                i = i + 2;
+            else
+                i = i + (LONG7F[nx] or (nx >= 0x80 and 3) or 2);
+            end
+        elseif b == 0xEF or b == 0x1E or b == 0x1F then
+            i = i + 2;
+        elseif b == 0xFD then
+            local close = raw:find('\253', i + 1, true);
+            i = close and close + 1 or n + 1;
+        elseif b < 0x20 then
+            i = i + 2;
+        elseif isLead(b) and nx then
+            buf[#buf + 1] = raw:sub(i, i + 1);
+            i = i + 2;
+        else
+            buf[#buf + 1] = string.char(b);
+            i = i + 1;
+        end
+    end
+    local rest = finish();
+    if question then
+        if rest ~= '' then options[#options + 1] = rest; end
+    else
+        question = rest;
+    end
+    return { question = question, options = options };
+end
+
+---The options shown, with the mask's skipped ones left out: { { text, index }, ... } (index from 0).
+function M.visible(q, mask)
+    local out = {};
+    for idx, t in ipairs(q.options) do
+        if bit.band(bit.rshift(mask or 0, idx - 1), 1) == 0 then out[#out + 1] = { t, idx - 1 }; end
+    end
+    return out;
+end
+
+return M;

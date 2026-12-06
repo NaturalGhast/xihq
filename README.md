@@ -24,7 +24,8 @@ server-driven menus (shops, auction house, delivery box, Mog House, synthesis) a
   of the screen, as FFXIV's talk window: the speaker's name on a plate, the words written out, an arrow
   when it waits for you. Click the box (or press Enter) to go on. As Balloon does, the box shows the
   game's own words: no timestamps from other add-ons, the name only on its plate, item and key item
-  colours kept, and the game's line breaks reflowed to the box. Choices are still the game's own for now.
+  colours kept, and the game's line breaks reflowed to the box. An event's choices show as a list above
+  it, read from the game's own dialogue files: click an answer (or use Up/Down and Enter as before).
   Off: Windows tab, *NPC dialogue in its own box*.
 - **Japanese text** shows properly (the game's Shift-JIS text is converted to UTF-8).
 - **Text files:** chat can be saved to `Ashita\chatlogs\xifui\<character>\<date>.txt` (off by default).

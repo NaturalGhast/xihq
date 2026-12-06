@@ -51,6 +51,7 @@ M.toUtf8  = function (sjis) return okEnc and enc.sjis_to_utf8(sjis) or sjis; end
 M.inEvent = function () return gamestate.event(); end
 M.press   = function () end   -- set by xifui: presses Enter for the game
 M.msg     = require('lib.eventmsg');   -- the game's own event message window
+M.choice  = require('modules.ui.windows.choice');   -- an event's choices
 M.menu    = function () return gamestate.menu(); end
 
 function M.enabled()
@@ -206,79 +207,21 @@ function M.tick()
         else M.press(); debug.log('talk: went on with an Enter tap'); end
     end
     pcall(M.msg.repair);
+    local waiting = on and M.page ~= nil and M.page.waits and not M.page.sent and M.menu() == M.msg.WAIT_MENU;
+    local okA, errA = pcall(M.msg.arrow, waiting, M.hideTest == true);
+    if not okA then debug.log('talk: arrow: %s', tostring(errA)); end
+    local okC, errC = pcall(M.choice.tick, on);
+    if not okC then debug.log('talk: choice: %s', tostring(errC)); end
     if not on then M.native = false; end
     if debug.on then M.probe(on); end
 end
 
----With /xifui debug: logs the menus an event opens, and for a choice (the game's query menu) where text
----is kept around it, to find its options: every readable run of letters in the menu's object and header,
----and in what they point to, two steps out. Only memory Windows says is readable is read.
+---With /xifui debug: logs the menus an event opens.
 function M.probe(on)
     local m = on and M.menu() or '';
-    if m ~= M.lastMenu then
-        M.lastMenu = m;
-        if m == '' then debug.log('talk: event menu closed'); else debug.log('talk: event menu "%s" open', m); end
-        M.scanAt = (m ~= '' and m ~= M.msg.WAIT_MENU) and (M.now() + 0.3) or nil;   -- once it has filled in
-    end
-    if M.scanAt and M.now() >= M.scanAt then
-        M.scanAt = nil;
-        local ok, err = pcall(M.scan, m);
-        if not ok then debug.log('talk: scan failed: %s', tostring(err)); end
-    end
-end
-
-pcall(function ()
-    ffi.cdef([[
-        typedef struct { void* BaseAddress; void* AllocationBase; uint32_t AllocationProtect; size_t RegionSize;
-            uint32_t State; uint32_t Protect; uint32_t Type; } xifui_MBI;
-        size_t VirtualQuery(const void* addr, xifui_MBI* info, size_t len);
-    ]]);
-end);
-
----True when n bytes at addr can be read.
-local function readable(addr, n)
-    if not okFfi or addr < 0x10000 or addr > 0x7FFE0000 then return false; end
-    local ok, res = pcall(function ()
-        local mbi = ffi.new('xifui_MBI');
-        if ffi.C.VirtualQuery(ffi.cast('const void*', addr), mbi, ffi.sizeof(mbi)) == 0 then return false; end
-        if mbi.State ~= 0x1000 then return false; end                      -- committed
-        local pr = mbi.Protect;
-        if bit.band(pr, 0x101) ~= 0 then return false; end                 -- no access, guard
-        if bit.band(pr, 0xEE) == 0 then return false; end                  -- some read right
-        local base = tonumber(ffi.cast('uint32_t', mbi.BaseAddress));
-        return addr + n <= base + tonumber(mbi.RegionSize);
-    end);
-    return ok and res;
-end
-
-function M.scan(name)
-    local obj, hdr = gamestate.menuObject();
-    debug.log('talk: looking for text around menu "%s" (obj %08X, hdr %08X)', name, obj, hdr);
-    local found, seen, visits = 0, {}, 0;
-    local function look(path, at, n, depth)
-        if found > 250 or seen[at] or visits > 6000 or not readable(at, n) then return; end
-        visits = visits + 1;
-        seen[at] = true;
-        local bytes = ashita.memory.read_string(at, n) or '';
-        for pos, run in bytes:gmatch('()([%w%p][%w%p ][%w%p ][%w%p ]+)') do
-            if found > 250 then break; end
-            found = found + 1;
-            debug.log('  %s+%03X "%s"', path, pos - 1, run:sub(1, 80));
-        end
-        if depth <= 0 then return; end
-        for off = 0, n - 4, 4 do
-            local ptr = ashita.memory.read_uint32(at + off);
-            if ptr >= 0x10000 and ptr % 4 == 0 and not seen[ptr] then
-                look(('%s+%03X>'):format(path, off), ptr, 0x200, depth - 1);
-            end
-        end
-    end
-    -- the event window first: it may hold the choice's text it is showing
-    local okE, ev = pcall(M.msg.object);
-    if okE and ev ~= 0 then look('evwin', ev, 0x400, 3); end
-    look('obj', obj, 0x200, 2);
-    look('hdr', hdr, 0x200, 2);
-    debug.log('talk: %d runs of text found', found);
+    if m == M.lastMenu then return; end
+    M.lastMenu = m;
+    if m == '' then debug.log('talk: event menu closed'); else debug.log('talk: event menu "%s" open', m); end
 end
 
 ---Enter pressed (the game takes it itself): the page it waited on is done.

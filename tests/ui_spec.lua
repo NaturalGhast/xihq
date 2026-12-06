@@ -717,4 +717,104 @@ test('talk: the box gets the game line (no timestamps), the name only on its pla
     talk.page = nil;
 end);
 
+-- a fake dialogue file: messages in the game's layout (first dword in the clear, the rest XOR 0x80)
+local function dialogFile(msgs)
+    local count = #msgs;
+    local offs, body = {}, {};
+    local at = count * 4;
+    for i, m in ipairs(msgs) do offs[i] = at; body[i] = m; at = at + #m; end
+    local function le(v) return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256); end
+    local data = {};
+    for i = 1, count do data[#data + 1] = le(offs[i]); end
+    for i = 1, count do data[#data + 1] = body[i]; end
+    local plain = table.concat(data);
+    local x = {};
+    for i = 1, #plain do x[i] = string.char(bit.bxor(plain:byte(i), 0x80)); end
+    return le(0x10000000 + #plain) .. table.concat(x);
+end
+
+test('choice: the question and answers come from the zone dialogue file', function ()
+    local data = require('lib.eventdata');
+    local q = data.decodeQuery('Which forecast, \8?\11Today.\7Tomorrow in \10\1 \127\146\1[day/days].\7Never mind.\7\0',
+        { player = 'Ghast', params = { [1] = 3 } });
+    eq(q.question, 'Which forecast, Ghast?', 'question');
+    eq(#q.options, 3, 'three answers');
+    eq(q.options[2], 'Tomorrow in 3 days.', 'number and plural');
+    local v = data.visible(q, 2);
+    eq(#v, 2, 'the mask hides one');
+    eq(v[2][1], 'Never mind.', 'the rest in order');
+    eq(v[2][2], 2, 'with its index');
+
+    local read = data.readFile;
+    data.readFile = function (id) return id == 6420 + 230 and dialogFile({ 'Hello.\0', 'Pick?\11Yes.\7No.\7\0' }) or nil; end
+    eq(data.message(230, 1), 'Pick?\11Yes.\7No.\7\0', 'message 1');
+    eq(data.message(230, 0), 'Hello.\0', 'message 0');
+    eq(data.message(230, 2), nil, 'no such message');
+    data.readFile = read;
+end);
+
+test('choice: the event engine on a choice gives its message, cursor and mask', function ()
+    local data = require('lib.eventdata');
+    local bytes = {};
+    local function w8(a, v) bytes[a] = v; end
+    local function w16(a, v) w8(a, v % 256); w8(a + 1, math.floor(v / 256)); end
+    local function w32(a, v) w16(a, v % 65536); w16(a + 2, math.floor(v / 65536)); end
+    local fake = {
+        read_uint8 = function (a) return bytes[a] or 0; end,
+        read_uint16 = function (a) return (bytes[a] or 0) + (bytes[a + 1] or 0) * 256; end,
+        read_uint32 = function (a) return (bytes[a] or 0) + (bytes[a + 1] or 0) * 256 + (bytes[a + 2] or 0) * 65536 + (bytes[a + 3] or 0) * 16777216; end,
+    };
+    local ev, code, refs, ext = 0x1000, 0x2000, 0x3000, 0x4000;
+    w32(ev + 0x1C, refs); w32(ev + 0x20, code); w32(ev + 0x260, ext);
+    -- 24 [ref 2] [local 5] [ref 0], then 25 (waiting)
+    w8(code + 10, 0x24); w16(code + 11, 0x8002); w16(code + 13, 5); w16(code + 15, 0x8000); w8(code + 17, 0x25);
+    w32(refs + 8, 7321); w32(refs, 0); w32(ext + 20, 1);
+    w16(ev + 0x256, 17);
+    local mem = data.mem;
+    data.mem = function () return fake; end
+    local q = data.queryAt(ev);
+    eq(q and q.msg, 7321, 'message from the references');
+    eq(q and q.cursor, 1, 'cursor from local work');
+    eq(q and q.mask, 0, 'mask');
+    w16(ev + 0x256, 12);
+    eq(data.queryAt(ev), nil, 'not on a choice');
+    data.mem = mem;
+end);
+
+test('choice: shown as a list; a click answers through the game cursor and Enter', function ()
+    local choice = require('modules.ui.windows.choice');
+    local data = require('lib.eventdata');
+    local taps, clock = {}, 100;
+    local saved = { choice.find, choice.context, choice.menu, choice.tap, choice.now, data.readFile };
+    local talk = require('modules.ui.windows.talk');
+    local ev = talk.inEvent;
+    talk.inEvent = function () return true; end
+    choice.find = function () return { msg = 1, cursor = 0, mask = 0, ops = { 0x8000, 0, 0 } }, 7; end
+    choice.context = function () return { zone = 231, player = 'Ghast', params = {} }; end
+    choice.menu = function () return 'query'; end
+    choice.tap = function (k) taps[#taps + 1] = k; end
+    choice.now = function () return clock; end
+    data.readFile = function () return dialogFile({ 'x\0', 'Where to?\11North.\7South.\7West.\7\0' }); end
+    choice.tick(true);
+    eq(choice.q and #choice.q.list, 3, 'three answers');
+    eq(choice.q.question, 'Where to?', 'question');
+    eq(choice.q.cursor, 1, 'the game cursor starts on the first');
+    choice.cursorKey(1);
+    eq(choice.q.cursor, 2, 'follows Down');
+    frames(1);
+    noErrors();
+    eq(_G.lastIds['##choice'], true, 'the list is up');
+    local r = choice.rows[3];
+    local down = { message = 0x201, x = (r[1] + r[3]) / 2, y = (r[2] + r[4]) / 2 };
+    choice.mouse(down);
+    eq(down.blocked, true, 'the click is kept from the game');
+    for _ = 1, 4 do clock = clock + 0.2; choice.tick(true); end
+    eq(table.concat(taps, ','), '208,28', 'one Down, then Enter');
+    choice.menu = function () return ''; end
+    choice.tick(true);
+    eq(choice.q, nil, 'gone when the game closes it');
+    choice.find, choice.context, choice.menu, choice.tap, choice.now, data.readFile = unpack(saved);
+    talk.inEvent = ev;
+end);
+
 return results;
