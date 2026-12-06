@@ -319,6 +319,14 @@ test('Armoury Chest: a panel beside Character with the gear for the slot clicked
     local ar = wins['Armoury Chest###xifui_win_armoury'];
     eq(ar[2], ch[2], 'level with Character');
     eq(ar[1] > ch[1], true, 'to its right');
+    -- split by bag, in the game's order, what you wear in the slot first in its bag
+    local groups = armoury.byBag({
+        { bag = 10, name = 'C' }, { bag = 0, name = 'A' }, { bag = 8, name = 'B' }, { bag = 0, name = 'D', worn = 0 },
+    }, 0);
+    eq(#groups, 3, 'three bags');
+    eq(groups[1].name, 'Inventory'); eq(groups[2].name, 'Wardrobe'); eq(groups[3].name, 'Wardrobe 2');
+    eq(groups[1].items[1].name, 'D', 'the worn piece first');
+    eq(groups[1].items[2].name, 'A');
     -- closing Character closes it too
     ui.wm.close('character');
     eq(ui.wm.isOpen('armoury'), false, 'closed with Character');

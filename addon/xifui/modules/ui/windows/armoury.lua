@@ -83,8 +83,10 @@ local function gearRow(it, x, y, w, h, worn)
     local tx = x + isz + 14 * s;
     W.text(dl, tx, y + 6 * s, it.name, it.fits and theme.C.text or theme.C.dim, 15, it.worn ~= nil);
     local lv = it.res and (it.res.Level or 0) or 0;
-    local sub = (lv > 0 and ('Lv.' .. lv .. '   ') or '') .. (it.worn and 'Worn, in ' or '') .. game.bagName(it.bag);
-    W.text(dl, tx, y + 27 * s, sub, it.fits and theme.C.gold or theme.C.dim, 12);
+    W.text(dl, tx, y + 27 * s, lv > 0 and ('Lv.' .. lv) or '', it.fits and theme.C.gold or theme.C.dim, 12);
+    if it.worn then
+        W.textRight(dl, x + w - 8 * s, y + 27 * s, 'Worn (' .. game.SLOTS[it.worn].label .. ')', theme.C.accent, 12, true);
+    end
 
     if hover and not W.drag then
         local act, why = game.action(it, it.worn);
@@ -98,6 +100,29 @@ local function gearRow(it, x, y, w, h, worn)
     return hover, rclick, dbl;
 end
 
+-- The bags gear can be worn from, in the order the game lists them.
+M.BAG_ORDER = { 0, 8, 10, 11, 12, 13, 14, 15, 16 };
+
+---The list split by bag: { { bag, name, items }, ... } in BAG_ORDER, empty bags left out; in each, what
+---you wear in this slot first.
+function M.byBag(list, slot)
+    local by = {};
+    for _, it in ipairs(list) do
+        by[it.bag] = by[it.bag] or {};
+        local t = by[it.bag];
+        if it.worn == slot then table.insert(t, 1, it); else t[#t + 1] = it; end
+    end
+    local out = {};
+    local seen = {};
+    for _, bag in ipairs(M.BAG_ORDER) do
+        if by[bag] then out[#out + 1] = { bag = bag, name = game.bagName(bag), items = by[bag] }; seen[bag] = true; end
+    end
+    for bag, t in pairs(by) do
+        if not seen[bag] then out[#out + 1] = { bag = bag, name = game.bagName(bag), items = t }; end
+    end
+    return out;
+end
+
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
@@ -105,13 +130,10 @@ local function draw(win)
     local x, y, w = win.x, win.y, win.w;
     local label = game.SLOTS[M.slot].label;
 
-    -- the slot (lit in Character) and everything for it, what you wear there first
+    -- the slot (lit in Character) and everything for it, by bag
     local worn = game.equipped(M.slot);
     local list = game.gearFor(M.slot);
-    local first = {};
-    for _, it in ipairs(list) do if it.worn == M.slot then first[#first + 1] = it; end end
-    for _, it in ipairs(list) do if it.worn ~= M.slot then first[#first + 1] = it; end end
-    list = first;
+    local groups = M.byBag(list, M.slot);
     W.text(dl, x, y, label, theme.C.title, 19, true);
     W.textRight(dl, x + w, y + 4 * s, ('%d in your inventory and wardrobes'):format(#list), theme.C.gold, 13);
     theme.rule(dl, x, x + w, y + 28 * s);
@@ -131,13 +153,22 @@ local function draw(win)
         local cx, cy = imgui.GetCursorScreenPos();
         local rh = 52 * s;
         local rw = w - 14 * s;
-        for i, it in ipairs(list) do
-            local _, rclick, dbl = gearRow(it, cx, cy + (i - 1) * (rh + 2 * s), rw, rh, worn);
-            if rclick then gearMenu(it); end
-            local act = dbl and game.action(it, it.worn);
-            if act == 'equip' then equip(it); elseif act == 'unequip' then game.unequip(it.worn); end
+        local ldl = imgui.GetWindowDrawList();
+        for g, group in ipairs(groups) do
+            if g > 1 then cy = cy + 10 * s; end
+            W.text(ldl, cx, cy, group.name, theme.C.gold, 14, true);
+            W.textRight(ldl, cx + rw, cy + 1 * s, tostring(#group.items), theme.C.dim, 13);
+            theme.rule(ldl, cx, cx + rw, cy + 21 * s);
+            cy = cy + 27 * s;
+            for _, it in ipairs(group.items) do
+                local _, rclick, dbl = gearRow(it, cx, cy, rw, rh, worn);
+                if rclick then gearMenu(it); end
+                local act = dbl and game.action(it, it.worn);
+                if act == 'equip' then equip(it); elseif act == 'unequip' then game.unequip(it.worn); end
+                cy = cy + rh + 2 * s;
+            end
         end
-        imgui.SetCursorScreenPos({ cx, cy + #list * (rh + 2 * s) });
+        imgui.SetCursorScreenPos({ cx, cy });
         imgui.Dummy({ 1, 1 });
     end);
     imgui.EndChild();
