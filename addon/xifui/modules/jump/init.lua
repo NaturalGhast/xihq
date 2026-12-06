@@ -9,10 +9,14 @@
 *     lets go once the character is back down at the height it jumped from. If it has gone over an edge
 *     meanwhile, the game's own fall takes it down to the floor below, as when walking off a ledge.
 *   - Where the ground is comes from the server's walking map (lib/navfloor): ground rising above the
-*     arc ends the jump on it (no coming down inside a slope). Only how much it rises from where the
-*     jump began counts: the map sits up to most of a yalm off the real ground, and bends up by walls,
-*     so its height as such would end jumps where they start. Never lower than the start: rocks, boxes
-*     and other props aren't in that map, and its ground under a rock is inside the rock.
+*     arc, coming down onto it, ends the jump on it (no coming down inside a slope). Only how much it
+*     rises from where the jump began counts: the map sits up to most of a yalm off the real ground, and
+*     bends up by walls, so its height as such would end jumps where they start. Only from above: ground
+*     ahead higher than the arc has reached is a ledge or a rock face it hasn't cleared, and is left to
+*     the game (putting the character up on it put it inside rocks, in game 2026-12-06). Only when the
+*     jump began on the map's ground: on a rock or a box, the map's ground is somewhere underneath.
+*     Never lower than the start: rocks, boxes and other props aren't in that map, and its ground
+*     under a rock is inside the rock.
 *   - While the character moves, the game sets the height itself every tick: back onto the ground, or
 *     its fall. Pulls down are written over (that is what keeps a running jump in the air). A push up
 *     on the way up is ground rising underneath (running uphill, a step, a wall's foot): the jump rides
@@ -51,6 +55,7 @@ M.busy = function () return false; end   -- set by xifui: true in an event or a 
 
 M.STEP = 0.3        -- map ground this much above the start counts as rising ground
 M.REACH = 1.5       -- ground up to this far above the feet is ground underfoot (more is a roof)
+M.ON_MAP = 0.5      -- a start this close to the map's ground is on it (else on a prop, or the map is off)
 M.RIDE = 1.5        -- yalms the game may push a jump up on its way up before that counts as a landing
 
 ---The ground under x, y for feet at h (seam for tests); nil when the zone has no map there.
@@ -87,10 +92,11 @@ function M.press()
     if not r then return false, why; end
     if #r.actorOffs == 0 then return false, 'model copies not found'; end
     local g0 = M.ground(r.x, r.y, r.h);
-    J = { r = r, base = r.h, start = r.h, g0 = g0, t0 = M.now(), last = r.h, x = r.x, y = r.y, pulls = 0,
-        ride = 0, pushes = 0, traced = -1 };
+    local onMap = g0 and math.abs(r.h - g0) <= M.ON_MAP;
     debug.log('jump: from height %.3f (%d model copies), map ground %s', r.h, #r.actorOffs,
-        g0 and ('%.3f'):format(g0) or 'none');
+        g0 and ('%.3f%s'):format(g0, onMap and '' or ' (not on it: not used)') or 'none');
+    J = { r = r, base = r.h, start = r.h, g0 = onMap and g0 or nil, t0 = M.now(), last = r.h, x = r.x, y = r.y,
+        pulls = 0, ride = 0, pushes = 0, traced = -1 };
     return true;
 end
 
@@ -131,7 +137,11 @@ function M.frame()
     -- (in game, 2026-12-06). Lower ground is left to the game's own fall, which knows them.
     local land = J.base;
     local g = M.ground(x, y, J.last);
-    if g and J.g0 and J.g0 - g > M.STEP then land = math.min(J.base, J.start - (J.g0 - g)); end
+    if g and J.g0 and J.g0 - g > M.STEP then
+        local risen = J.start - (J.g0 - g);
+        -- only ground the arc is above (up is smaller): what it hasn't cleared is the game's to deal with
+        if risen < land and J.last <= risen + 0.001 then land = risen; end
+    end
     local h = J.base - M.arc(t);
     if debug.on and t - J.traced >= 0.03 then
         J.traced = t;

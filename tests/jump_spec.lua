@@ -254,6 +254,31 @@ test('ground rising above the arc ends the jump on it', function ()
     groundAt = nil;
 end);
 
+test("ground ahead higher than the arc has reached (a ledge) doesn't put the character up on it", function ()
+    reset(); clock = 62;
+    groundAt = function (x) return x > X + 1 and H - 1.4 or H; end   -- a 1.4-yalm ledge just ahead
+    J.press();
+    clock = 62.03; J.frame();                 -- only a little way up
+    entPos.x = X + 1.5;                       -- pressed into the ledge
+    clock = 62.06; J.frame();
+    eq(J.jumping(), true, 'still jumping'); near(entPos.h, H - J.arc(0.06), 'on the arc, not on the ledge');
+    clock = 62 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H, 'back where it began');
+    groundAt = nil;
+end);
+
+test("a jump begun off the map's ground (a box, or the map is off there) doesn't use it", function ()
+    reset(); clock = 64;
+    groundAt = function (x) return x > X + 1 and H + 0.2 or H + 1; end   -- 1 yalm under the start, rising 0.8 ahead
+    J.press();
+    clock = 64.2; J.frame();
+    entPos.x = X + 2;
+    clock = 64 + J.RISE * 1.7; J.frame();
+    eq(J.jumping(), true, 'not landed on the map rise');
+    groundAt = nil;
+    clock = 64 + 2 * J.RISE + 0.01; J.frame();
+end);
+
 test('never below the start: lower map ground (maybe under a rock) is left to the game', function ()
     reset(); clock = 70;
     groundAt = function (x) return x > X + 1 and H + 4 or H; end    -- the map's ground 4 yalms lower ahead
