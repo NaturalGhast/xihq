@@ -107,6 +107,8 @@ end
 function M.draw(scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
     -- NPC dialogue: up during events, when the other windows are not
+    local okT, errT = pcall(talk.tick);
+    if not okT and not M.tickWarned then M.tickWarned = true; print('[xifui] talk: ' .. tostring(errT)); end
     if M.S and M.S.enabled and gamestate.loggedIn() then
         theme.s = scale * (M.S.scale or 1);
         local ok, err = pcall(talk.draw, scale);

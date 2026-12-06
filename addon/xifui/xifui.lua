@@ -167,6 +167,7 @@ end);
 ashita.events.register('unload', 'xifui_unload', function ()
     chatmod.unload();
     camera.unload();
+    pcall(require('modules.ui.windows.talk').unload);
     settings.save();
 end);
 
@@ -282,7 +283,7 @@ local function help()
     say('/xifui keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
     say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - main menu).');
     say('/xifui win character|inventory|actions|mainmenu|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
-    say('/xifui debug - logs keys and camera to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
+    say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
 end
 

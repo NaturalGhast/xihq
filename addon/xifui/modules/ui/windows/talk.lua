@@ -5,8 +5,10 @@
 *
 * How the game waits: an event's line carries a code (7F 31) telling the log to stop until you press
 * Enter. The line still goes to the game with that code (so the event waits as always) but none of its
-* words; xifui shows the words, and a click on the box presses Enter for you. Lines with other text-box
-* codes (ones xifui doesn't know) are left to the game's log as they were, to be safe.
+* words; xifui shows the words, and a click on the box presses Enter for you (on the game's event window,
+* as atom0s's stepdialog does, or with an Enter tap). That window and its arrow are hidden meanwhile
+* (lib/eventmsg). Lines with other text-box codes (ones xifui doesn't know) are left to the game's window
+* as they were, to be safe; it shows again for them.
 --]]
 
 local imgui     = require('imgui');
@@ -35,6 +37,8 @@ end
 M.toUtf8  = function (sjis) return okEnc and enc.sjis_to_utf8(sjis) or sjis; end
 M.inEvent = function () return gamestate.event(); end
 M.press   = function () end   -- set by xifui: presses Enter for the game
+M.msg     = require('lib.eventmsg');   -- the game's own event message window
+M.menu    = function () return gamestate.menu(); end
 
 function M.enabled()
     return M.S ~= nil and M.S.enabled ~= false and M.S.talk ~= false;
@@ -76,10 +80,13 @@ function M.text_in(e)
     for _, c in ipairs(codes) do
         if c == 0x31 then waits = true; else other = other or c; end
     end
+    if debug.on then debug.log('talk: raw %s', M.hex(raw)); end
     if other then
         debug.log('talk: mode %d has code 7F %02X: left to the game\'s log', mode, other);
+        M.native = true;   -- the game's window shows this one
         return;
     end
+    M.native = false;
     local _, plain = parse.parse(raw, M.toUtf8);
     plain = plain or '';
     if plain:gsub('%s', '') == '' and not waits then return; end
@@ -116,8 +123,63 @@ function M.advance()
     if not p.full then p.full = true; return; end
     if p.waits and not p.sent then
         p.sent, p.sentAt = true, M.now();
-        M.press();
+        M.pending = true;   -- pressed on the next frame (M.tick), on the game's own time
     end
+end
+
+---A line's bytes as hex (for /xifui debug).
+function M.hex(raw)
+    return (raw:sub(1, 120):gsub('.', function (c) return ('%02X '):format(c:byte()); end));
+end
+
+---Each frame: keeps the game's event window hidden while the box has its words, presses Enter when the
+---box asked to go on, and (with /xifui debug) notes the menus an event opens, such as its choices.
+function M.tick()
+    local on = M.enabled() and M.inEvent();
+    if M.pending then
+        M.pending = false;
+        if M.msg.goOn() then debug.log('talk: went on through the event window');
+        else M.press(); debug.log('talk: went on with an Enter tap'); end
+    end
+    pcall(M.msg.hide, on and not M.native);
+    if not on then M.native = false; end
+    if debug.on then M.probe(on); end
+end
+
+---With /xifui debug: logs the menu an event opens (choices are a menu of the game's), and once a dump
+---of its object, to find where its options are kept.
+function M.probe(on)
+    local m = on and M.menu() or '';
+    if m == M.lastMenu then return; end
+    M.lastMenu = m;
+    if m == '' then debug.log('talk: event menu closed'); return; end
+    debug.log('talk: event menu "%s" open', m);
+    local obj, header = gamestate.menuObject();
+    local function dump(label, at, n)
+        if at == 0 then return; end
+        for off = 0, n - 1, 16 do
+            local hex, txt = {}, {};
+            for i = 0, 15 do
+                local b = ashita.memory.read_uint8(at + off + i);
+                hex[#hex + 1] = ('%02X'):format(b);
+                txt[#txt + 1] = (b >= 0x20 and b < 0x7F) and string.char(b) or '.';
+            end
+            debug.log('  %s+%03X %s  %s', label, off, table.concat(hex, ' '), table.concat(txt));
+        end
+    end
+    pcall(function ()
+        dump('obj', obj, 0x100);
+        dump('hdr', header, 0x100);
+        -- what the object points to: options may be text it holds elsewhere
+        for off = 0, 0xFC, 4 do
+            local ptr = ashita.memory.read_uint32(obj + off);
+            if ptr > 0x10000 and ptr < 0x7FFF0000 and ptr ~= header then
+                local s = ashita.memory.read_string(ptr, 48) or '';
+                s = s:gsub('%z.*', '');
+                if #s >= 3 and not s:find('[%c]') then debug.log('  obj+%03X -> "%s"', off, s); end
+            end
+        end
+    end);
 end
 
 ---Enter pressed (the game takes it itself): the page it waited on is done.
@@ -238,6 +300,11 @@ function M.mouse(e)
     if e.x < b[1] or e.x > b[3] or e.y < b[2] or e.y > b[4] then return; end
     if msg ~= 0x202 then M.advance(); end   -- down or double-click
     e.blocked = true;
+end
+
+---Unload: the game's window comes back.
+function M.unload()
+    pcall(M.msg.hide, false);
 end
 
 M.DIK_RETURN = DIK_RETURN;

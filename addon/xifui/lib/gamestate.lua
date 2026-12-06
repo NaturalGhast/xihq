@@ -9,6 +9,16 @@ local pGameMenu        = ashita.memory.find('FFXiMain.dll', 0, '8B480C85C974??8B
 local pEventSystem     = ashita.memory.find('FFXiMain.dll', 0, 'A0????????84C0741AA1????????85C0741166A1????????663B05????????0F94C0C3', 0, 0);
 local pInterfaceHidden = ashita.memory.find('FFXiMain.dll', 0, '8B4424046A016A0050B9????????E8????????F6D81BC040C3', 0, 0);
 
+---The open menu's object and its header (0, 0 when none): for /xifui debug's look at a menu.
+function M.menuObject()
+    if pGameMenu == 0 then return 0, 0; end
+    local p = ashita.memory.read_uint32(pGameMenu);
+    if p == 0 then return 0, 0; end
+    p = ashita.memory.read_uint32(p);
+    if p == 0 then return 0, 0; end
+    return p, ashita.memory.read_uint32(p + 4);
+end
+
 ---The open menu's name, without the "menu" prefix and padding ('' when none).
 function M.menu()
     if pGameMenu == 0 then return ''; end

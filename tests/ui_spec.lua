@@ -564,8 +564,10 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     talk.advance();
     eq(presses, 0, 'first click: shown whole');
     talk.advance();
-    eq(presses, 1, 'second click: Enter');
+    talk.tick();
+    eq(presses, 1, 'second click: Enter (on the next frame)');
     talk.advance();
+    talk.tick();
     eq(presses, 1, 'once');
 
     -- the next line starts a new page; one the game doesn't wait on stays out of its log
@@ -627,6 +629,7 @@ test('talk: a click on the box goes on once, and the game never gets it', functi
     local mx, my = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2;
     local down = { message = 0x201, x = mx, y = my };
     talk.mouse(down);
+    talk.tick();
     eq(down.blocked, true, 'press kept from the game');
     eq(presses, 1, 'Enter once');
     local up = { message = 0x202, x = mx, y = my };
@@ -638,6 +641,43 @@ test('talk: a click on the box goes on once, and the game never gets it', functi
     eq(away.blocked, nil, 'a click elsewhere is the game\'s');
     talk.inEvent, talk.press, talk.toUtf8 = ev, press, toU;
     talk.page, talk.box = nil, nil;
+end);
+
+test('talk: the event window is hidden while the box has the words, and goes on through it', function ()
+    local talk = require('modules.ui.windows.talk');
+    local inEvent, hidden, went, presses = true, nil, 0, 0;
+    local ev, press, toU, msg = talk.inEvent, talk.press, talk.toUtf8, talk.msg;
+    talk.inEvent = function () return inEvent; end
+    talk.press = function () presses = presses + 1; end
+    talk.toUtf8 = function (x) return x; end
+    talk.msg = { hide = function (on) hidden = on; end, goOn = function () went = went + 1; return true; end };
+    talk.page, talk.native = nil, false;
+    talk.text_in({ mode_modified = 150, message_modified = 'Halver : Hello.' .. string.char(0x7F, 0x31) });
+    talk.tick();
+    eq(hidden, true, 'hidden in the event');
+    talk.page.full = true;
+    talk.advance();
+    talk.tick();
+    eq(went, 1, 'went on through the window');
+    eq(presses, 0, 'no key tap needed');
+    -- a line xifui leaves to the game: its window shows again
+    talk.text_in({ mode_modified = 150, message_modified = 'Pick one.' .. string.char(0x7F, 0x92) });
+    talk.tick();
+    eq(hidden, false, 'shown for its own line');
+    talk.text_in({ mode_modified = 150, message_modified = 'Halver : Right.' .. string.char(0x7F, 0x31) });
+    talk.tick();
+    eq(hidden, true, 'hidden again');
+    -- event over, or the box off: shown
+    inEvent = false;
+    talk.tick();
+    eq(hidden, false, 'shown after the event');
+    inEvent = true;
+    S.talk = false;
+    talk.tick();
+    eq(hidden, false, 'shown when the box is off');
+    S.talk = nil;
+    talk.inEvent, talk.press, talk.toUtf8, talk.msg = ev, press, toU, msg;
+    talk.page, talk.native = nil, false;
 end);
 
 return results;
