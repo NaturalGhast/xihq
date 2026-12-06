@@ -218,6 +218,41 @@ test('the right button turns the character with the camera', function ()
     player.locked = 0;
 end);
 
+test('the model\'s facing copies are written only when it is really the model', function ()
+    local A = 0x50000;
+    local function model(v, n)   -- the first n copies hold v, the rest something else
+        for i, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = i <= n and v or 7.5; end
+    end
+    local read = function (a) return mem.f[a] or 0; end
+    model(2.0, 7);
+    eq(#camera.actorCopies(read, A, { 2.0 }), 7, 'all copies');
+    eq(#camera.actorCopies(read, 0, { 2.0 }), 0, 'no model');
+    model(2.0, 4);
+    eq(#camera.actorCopies(read, A, { 2.0 }), 0, 'too few agree: left alone');
+    model(0, 7);
+    eq(#camera.actorCopies(read, A, { 0.004 }), 0, 'empty fields facing about 0: left alone');
+    model(1e-36, 7);
+    eq(#camera.actorCopies(read, A, { 0 }), 0, 'code addresses read as tiny floats: left alone');
+    model(0 / 0, 7);
+    eq(#camera.actorCopies(read, A, { 2.0 }), 0, 'not a number');
+
+    -- through the right button: a model holding the facing turns with it; other data is never written
+    entity.GetActorPointer = function () return A; end;
+    fresh(2, 0.3);
+    player.yaw = 1.0; model(1.0, 7);
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30; camera.update();
+    for _, off in ipairs(camera.ACTOR_YAW) do near(mem.f[A + off], player.yaw, 'copy turned'); end
+    buttons[2] = nil; mouse(0x205);
+    model(0, 7); player.yaw = 0.004;
+    fresh(camera.yawBehind(0.004), 0.3);
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 1; camera.update();
+    for _, off in ipairs(camera.ACTOR_YAW) do eq(mem.f[A + off], 0, 'empty field untouched'); end
+    buttons[2] = nil; mouse(0x205);
+    entity.GetActorPointer = function () return 0; end;
+end);
+
 test('mouse down raises the camera, mouse up lowers it, within the limits', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204);
