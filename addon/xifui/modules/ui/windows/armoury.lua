@@ -39,10 +39,6 @@ local function dock(sw)
     return x, ch.y, chh;
 end
 
-local BAG_NAME = {};
-for _, b in ipairs(game.BAGS) do BAG_NAME[b.id] = b.name; end
-for i = 13, 16 do BAG_NAME[i] = BAG_NAME[i] or ('Wardrobe ' .. (i - 8)); end
-
 local function equip(it, slot)
     game.equipItem(it, slot or M.slot);
 end
@@ -87,7 +83,7 @@ local function gearRow(it, x, y, w, h, worn)
     local tx = x + isz + 14 * s;
     W.text(dl, tx, y + 6 * s, it.name, it.fits and theme.C.text or theme.C.dim, 15, it.worn ~= nil);
     local lv = it.res and (it.res.Level or 0) or 0;
-    local sub = (lv > 0 and ('Lv.' .. lv .. '   ') or '') .. (BAG_NAME[it.bag] or '');
+    local sub = (lv > 0 and ('Lv.' .. lv .. '   ') or '') .. (it.worn and 'Worn, in ' or '') .. game.bagName(it.bag);
     W.text(dl, tx, y + 27 * s, sub, it.fits and theme.C.gold or theme.C.dim, 12);
 
     if hover and not W.drag then
@@ -95,7 +91,8 @@ local function gearRow(it, x, y, w, h, worn)
         local hint = act == 'equip' and { 'Double-click: equip  ·  Right-click: more', theme.C.dim }
             or (act == 'unequip' and { 'Double-click: take off  ·  Right-click: more', theme.C.accent })
             or (why and { why, theme.C.bad }) or nil;
-        items.tip(it.res, { note = it.worn and ('Equipped: ' .. game.SLOTS[it.worn].label) or nil,
+        items.tip(it.res, { note = it.worn and ('Equipped: ' .. game.SLOTS[it.worn].label .. ', from ' .. game.bagName(it.bag))
+                or game.bagName(it.bag),
             compare = (not it.worn) and worn or nil, hint = hint });
     end
     return hover, rclick, dbl;
@@ -108,27 +105,21 @@ local function draw(win)
     local x, y, w = win.x, win.y, win.w;
     local label = game.SLOTS[M.slot].label;
 
-    -- what you wear in the slot
+    -- the slot (lit in Character) and everything for it, what you wear there first
     local worn = game.equipped(M.slot);
-    W.text(dl, x, y, label, theme.C.title, 19, true);
-    theme.rule(dl, x, x + w, y + 28 * s);
-    local iy = y + 38 * s;
-    imgui.SetCursorScreenPos({ x, iy });
-    local wicon = worn and gfx.item(worn.id) or nil;
-    local hover = W.slot('##worn', 46 * s, wicon, { worn = worn ~= nil });
-    if hover and worn then items.tip(worn.res, { note = 'Wearing (' .. label .. ')' }); end
-    W.text(dl, x + 56 * s, iy + 4 * s, worn and worn.name or 'Nothing', worn and theme.C.text or theme.C.dim, 16, true);
-    if worn and worn.res and (worn.res.Level or 0) > 0 then
-        W.text(dl, x + 56 * s, iy + 26 * s, 'Lv.' .. worn.res.Level, theme.C.gold, 13);
-    end
-
-    -- what else goes there
     local list = game.gearFor(M.slot);
-    local gy = iy + 62 * s;
-    W.text(dl, x, gy, ('In your inventory and wardrobes  (%d)'):format(#list), theme.C.gold, 14, true);
-    theme.rule(dl, x, x + w, gy + 22 * s);
-    imgui.SetCursorScreenPos({ x, gy + 30 * s });
-    local listH = win.h - (gy + 30 * s - win.y);
+    local first = {};
+    for _, it in ipairs(list) do if it.worn == M.slot then first[#first + 1] = it; end end
+    for _, it in ipairs(list) do if it.worn ~= M.slot then first[#first + 1] = it; end end
+    list = first;
+    W.text(dl, x, y, label, theme.C.title, 19, true);
+    W.textRight(dl, x + w, y + 4 * s, ('%d in your inventory and wardrobes'):format(#list), theme.C.gold, 13);
+    theme.rule(dl, x, x + w, y + 28 * s);
+    local note = W.wrap('Gear is worn from the bag it is in; taking it off leaves it there.', w, 12);
+    for i, line in ipairs(note) do W.text(dl, x, y + 34 * s + (i - 1) * 16 * s, line, theme.C.dim, 12); end
+    local gy = y + 34 * s + #note * 16 * s + 6 * s;
+    imgui.SetCursorScreenPos({ x, gy });
+    local listH = win.h - (gy - win.y);
     imgui.BeginChild('##gear', { w, math.max(60 * s, listH) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         if #list == 0 then

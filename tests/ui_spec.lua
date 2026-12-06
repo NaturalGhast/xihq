@@ -308,6 +308,7 @@ test('Armoury Chest: a panel beside Character with the gear for the slot clicked
     frames(2);
     noErrors();
     eq(_G.lastIds['##as0'], nil, 'no slot grid of its own');
+    eq(_G.lastIds['##worn'], nil, 'nor a slot for what you wear (Character lights it)');
     eq(_G.lastIds['##eq0'], true, 'the slots are in Character');
     eq(_G.lastIds['##row0_2'], true, 'the knife, from the inventory');
     local gear = game.gearFor(0);

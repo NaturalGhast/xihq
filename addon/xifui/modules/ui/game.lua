@@ -214,6 +214,13 @@ M.BAGS = {
     { id = 3, name = 'Temporary' },
 };
 
+local BAG_NAME = {};
+for _, b in ipairs(M.BAGS) do BAG_NAME[b.id] = b.name; end
+for i = 13, 16 do BAG_NAME[i] = BAG_NAME[i] or ('Wardrobe ' .. (i - 8)); end
+
+---A bag's name (Inventory, Wardrobe 2, ...).
+function M.bagName(id) return BAG_NAME[id] or ('Bag ' .. tostring(id)); end
+
 -- Equipment slots, as the game numbers them and as /equip names them.
 M.SLOTS = {
     [0] = { key = 'main', label = 'Main' }, { key = 'sub', label = 'Sub' }, { key = 'range', label = 'Ranged' },

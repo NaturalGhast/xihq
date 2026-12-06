@@ -63,7 +63,7 @@ local function gearColumn(col, x, y, size, gap)
         end
         if hover and not W.drag then
             if eq then
-                items.tip(eq.res, { note = game.SLOTS[slot].label,
+                items.tip(eq.res, { note = game.SLOTS[slot].label .. ', from ' .. game.bagName(eq.bag),
                     hint = { 'Click: other gear  ·  Double-click: take off  ·  Drag: move or take off', theme.C.dim } });
             else
                 W.tip({ { game.SLOTS[slot].label, theme.C.gold, 15, true },
