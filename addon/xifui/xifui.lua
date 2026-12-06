@@ -312,6 +312,7 @@ end);
 ashita.events.register('packet_in', 'xifui_packet_in', function (e)
     camera.packet_in(e);
     pcall(require('lib.eventdata').packet_in, e);
+    pcall(jumpprobe.packet_in, e);
 end);
 
 ashita.events.register('d3d_beginscene', 'xifui_beginscene', function (backBuffer)

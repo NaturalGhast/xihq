@@ -274,7 +274,26 @@ function M.frame(phase)
 end
 
 ---packet_out: the position the game sends the server while a test runs (0x015: x, height, y at 4, 8, 12).
+local function packetHex(d, n)
+    local t = {};
+    for i = 1, math.min(#d, n) do t[#t + 1] = ('%02X'):format(d:byte(i)); end
+    return table.concat(t, ' ');
+end
+
+---Emotes, both ways, while debugging: the game's own /jump plays an animation, and its number and
+---mode are what a jump would send (0x05D out: target id +4, index +8, emote +0x0A, mode +0x0B;
+---0x05A in: the server's echo that plays it).
+local function logEmote(dir, e)
+    if not debug.on or (e.id ~= 0x05D and e.id ~= 0x05A) then return; end
+    local d = e.data_modified or e.data;
+    if not d then return; end
+    debug.log('jumptest: emote packet %s 0x%03X at %.3f: %s', dir, e.id, M.now(), packetHex(d, 0x20));
+end
+
+function M.packet_in(e) logEmote('in', e); end
+
 function M.packet_out(e)
+    logEmote('out', e);
     if not (test or M.watching()) or e.id ~= 0x015 then return; end
     local d = e.data_modified or e.data;
     if not d or #d < 0x10 then return; end
