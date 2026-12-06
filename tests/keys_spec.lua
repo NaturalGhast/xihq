@@ -61,6 +61,12 @@ test('WoW style: with the right button steering, A and D strafe', function ()
     keys.steering = function () return true; end
     only(frame({ A }), { A, LSHIFT }, 'A strafes');
     eq(keys.turnAxis, 0);
+    eq(keys.strafing, true, 'xifui holds the strafe');
+    keys.steering = function () return false; end
+    frame({ D });
+    eq(keys.strafing, false, 'turning is no strafe');
+    frame({ E });
+    eq(keys.strafing, true, 'E strafes');
     keys.steering = function () return false; end
 end);
 

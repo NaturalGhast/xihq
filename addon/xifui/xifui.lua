@@ -143,6 +143,7 @@ ashita.events.register('load', 'xifui_load', function ()
         return keys.turnAxis * math.rad(xui.settings.keys.turn_rate or 180);
     end
     keys.steering = function () return camera.steering() or not xui.settings.camera.enabled; end
+    camera.strafing = function () return keys.strafing == true; end
     -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them.
     local lastWhy;
     keys.bypass = function ()

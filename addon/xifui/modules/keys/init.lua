@@ -184,7 +184,7 @@ M.onAction = function () end   -- set by xifui: called with (id, shift) when an 
 
 ---key_state: rewrites the key state the game reads.
 function M.key_state(e)
-    M.turnAxis = 0;
+    M.turnAxis, M.strafing = 0, false;
     if not e.data_raw or not S then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
     if M.capturing then M.capture(p); return; end
@@ -211,6 +211,7 @@ function M.key_state(e)
     local out, turn = outputs(pressed, M.steering());
     for g in pairs(out) do p[g] = 0x80; end
     M.turnAxis = turn;
+    M.strafing = out[dik.LSHIFT] == true;
     applyTaps(p);
     if fire then
         for _, id in ipairs(fire) do

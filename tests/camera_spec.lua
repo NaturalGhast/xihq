@@ -286,6 +286,27 @@ test('the camera is held where it was left, against the game drifting it', funct
     near(pitch, low, 'held at endscene');
 end);
 
+test('the game\'s strafe locking its camera never takes it from the mouse, or from xifui\'s strafe', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    af.locked = 1;                                             -- A with the right button: the game's Shift strafe
+    cursor.x = cursor.x + 50; camera.update();
+    near((gameAngles()), -50 * per, 'still turned by the mouse');
+    eq(camera.O.active, true, 'still held');
+    camera.turnInput = function () return 3; end;              -- a stale Turn left must not fight the mouse
+    cursor.x = cursor.x + 50; camera.update();
+    near((gameAngles()), -100 * per, 'only the mouse turned it');
+    camera.turnInput = function () return 0; end;
+    buttons[2] = nil; mouse(0x205);
+    camera.strafing = function () return true; end;            -- Q/E: xifui's strafe, no button
+    camera.update();
+    eq(camera.O.active, true, 'kept while xifui strafes');
+    camera.strafing = function () return false; end;
+    camera.update();
+    eq(camera.O.active, false, 'the game\'s own lock still gets it');
+    af.locked = 0;
+end);
+
 test('a turn the game makes itself (its camera keys) is kept', function ()
     local yaw0 = camera.O.yaw;
     local c, f = getCam();

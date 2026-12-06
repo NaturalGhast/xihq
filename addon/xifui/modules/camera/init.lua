@@ -272,7 +272,10 @@ local function gameNeedsCamera()
     local af = autoFollow();
     if af:GetIsFirstPersonCamera() ~= 0 then return 'first person'; end
     if af:GetIsCameraLockedOn() ~= 0 then return 'locked on'; end
-    if af:GetIsCameraLocked() ~= 0 then return 'camera locked'; end
+    -- The game's strafe (Shift with a move key) locks its camera too. While a mouse button turns the
+    -- camera, or while the strafe is xifui's own (Q/E, or A/D with the right button), xifui keeps it:
+    -- giving it back each frame would drop the mouse's turning.
+    if af:GetIsCameraLocked() ~= 0 and not L.looking and not M.strafing() then return 'camera locked'; end
     return nil;
 end
 
@@ -681,6 +684,8 @@ local function now() return M.sys.now(); end
 
 -- Keyboard turning (the key editor's Turn left / Turn right): radians a second, positive turns right.
 M.turnInput = function () return 0; end
+-- True while xifui holds the game's strafe (Shift) for a key (set by xifui).
+M.strafing = function () return false; end
 
 ---True while the right button steers (the key editor makes Turn strafe then, as in WoW).
 function M.steering()
@@ -747,7 +752,8 @@ function M.update()
             O.yaw = wrapAngle(O.yaw + diff * (1 - math.exp(-dt / EASE_TIME)));
         end
     end
-    local rate = S.enabled and M.turnInput() or 0;
+    -- the mouse turning the camera always wins over Turn left / Turn right (they strafe meanwhile)
+    local rate = (S.enabled and not M.steering()) and M.turnInput() or 0;
     if rate ~= 0 and dt > 0 then keyTurn(-rate * dt); end
     if O.near and t - (O.pulledAt or 0) >= NEAR_HOLD then
         O.growSpeed = math.min((O.growSpeed or 0) + NEAR_ACCEL * dt, NEAR_SPEED);
