@@ -220,35 +220,38 @@ end);
 
 test('the model\'s facing copies are written only when it is really the model', function ()
     local A = 0x50000;
-    local function model(v, n)   -- the first n copies hold v, the rest something else
-        for i, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = i <= n and v or 7.5; end
-    end
     local read = function (a) return mem.f[a] or 0; end
-    model(2.0, 7);
-    eq(#camera.actorCopies(read, A, { 2.0 }), 7, 'all copies');
-    eq(#camera.actorCopies(read, 0, { 2.0 }), 0, 'no model');
-    model(2.0, 4);
-    eq(#camera.actorCopies(read, A, { 2.0 }), 0, 'too few agree: left alone');
-    model(0, 7);
-    eq(#camera.actorCopies(read, A, { 0.004 }), 0, 'empty fields facing about 0: left alone');
-    model(1e-36, 7);
-    eq(#camera.actorCopies(read, A, { 0 }), 0, 'code addresses read as tiny floats: left alone');
-    model(0 / 0, 7);
-    eq(#camera.actorCopies(read, A, { 2.0 }), 0, 'not a number');
+    local function model(yaw, x, y)
+        for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = yaw; end
+        for _, p in ipairs(camera.ACTOR_POS) do mem.f[A + p[1]], mem.f[A + p[2]] = x, y; end
+    end
+    model(2.0, 31.3, -78.5);
+    eq(camera.isModel(read, A, 31.3, -78.5), true, 'holds where the character stands');
+    eq(camera.isModel(read, A, 31.3, -60), false, 'somewhere else');
+    eq(camera.isModel(read, 0, 31.3, -78.5), false, 'no model');
+    model(0, 0, 0);
+    eq(camera.isModel(read, A, 0.2, 0.1), false, 'empty memory, standing at the origin');
+    eq(camera.isModel(read, A, 31.3, -78.5), false, 'empty memory');
+    model(2.0, 31.3, -78.5); mem.f[A + 0xA74] = 0;
+    eq(camera.isModel(read, A, 31.3, -78.5), false, 'both ends must hold it');
 
-    -- through the right button: a model holding the facing turns with it; other data is never written
+    -- through the right button: the model turns with the camera, even with its copies apart; other data never
     entity.GetActorPointer = function () return A; end;
+    entity.GetLocalPositionX = function () return 31.3; end;
+    entity.GetLocalPositionY = function () return -78.5; end;
     fresh(2, 0.3);
-    player.yaw = 1.0; model(1.0, 7);
+    player.yaw = 1.0; model(1.0, 31.3, -78.5); mem.f[A + 0x048] = 1.4;   -- the game mid-turn
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 30; camera.update();
     for _, off in ipairs(camera.ACTOR_YAW) do near(mem.f[A + off], player.yaw, 'copy turned'); end
+    for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = 2.9; end   -- the game turns it as it runs
+    camera.beginScene(true);
+    for _, off in ipairs(camera.ACTOR_YAW) do near(mem.f[A + off], player.yaw, 'facing the camera way when drawn'); end
     buttons[2] = nil; mouse(0x205);
-    model(0, 7); player.yaw = 0.004;
-    fresh(camera.yawBehind(0.004), 0.3);
+    model(0, 0, 0);
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 1; camera.update();
-    for _, off in ipairs(camera.ACTOR_YAW) do eq(mem.f[A + off], 0, 'empty field untouched'); end
+    for _, off in ipairs(camera.ACTOR_YAW) do eq(mem.f[A + off], 0, 'other data untouched'); end
     buttons[2] = nil; mouse(0x205);
     entity.GetActorPointer = function () return 0; end;
 end);

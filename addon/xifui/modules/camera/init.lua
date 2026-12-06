@@ -403,7 +403,7 @@ function M.startTrace(seconds)
     M.trace = M.sys.now() + (seconds or 5);
 end
 
-function M.beginScene(backBuffer) if backBuffer then apply('begin'); end end
+function M.beginScene(backBuffer) if backBuffer then apply('begin'); M.holdFacing(); end end
 
 function M.endScene(backBuffer) if backBuffer then apply('end'); end end
 
@@ -429,25 +429,23 @@ end
 local ACTOR_YAW = { 0x048, 0x0E8, 0x620, 0x68C, 0xA68, 0xA88, 0xB34 };
 M.ACTOR_YAW = ACTOR_YAW;
 
----Which of the model's facing copies to write: the offsets whose value is one of refs (the facing now, or
----the one xifui wrote last), or none unless at least 5 of the 7 agree. The model's copies all move together,
----so that agreement says the pointer really is the model; while the game reloads it (after a gear change)
----the same offsets can hold other data. Values under 0.02 never count: an empty field (zero, or a small
----number or code address, which read as tiny floats) would otherwise pass whenever the character faces
----about 0, and writing a facing into it gives the game a pointer to nowhere (it crashed that way).
-function M.actorCopies(read, actor, refs)
-    if not actor or actor == 0 then return {}; end
-    local out = {};
-    for _, off in ipairs(ACTOR_YAW) do
-        local v = read(actor + off);
-        if v == v and math.abs(v) >= 0.02 and math.abs(v) <= math.pi + 0.01 then
-            for _, r in ipairs(refs) do
-                if math.abs(wrapAngle(v - r)) < 0.01 then out[#out + 1] = off; break; end
-            end
-        end
+-- Where the model keeps the character's position (x, y), at both ends of the stretch the facing copies
+-- are in (found with /xifui facetest: these moved with the character, as its position).
+local ACTOR_POS = { { 0x034, 0x03C }, { 0xA74, 0xA7C } };
+M.ACTOR_POS = ACTOR_POS;
+
+---True when the pointer really is the character's model: it holds where the character stands (x, y within
+---a couple of yalms, both ends). Nothing else holds that, so other data (as while the game reloads the model
+---after a gear change) is never written; a model's facing copies need not agree for it, as they don't while
+---the game is turning it. Next to the origin the check means nothing, so it fails there.
+function M.isModel(read, actor, x, y)
+    if not actor or actor == 0 or not x or not y then return false; end
+    if math.abs(x) < 1 and math.abs(y) < 1 then return false; end
+    for _, p in ipairs(ACTOR_POS) do
+        local ax, ay = read(actor + p[1]), read(actor + p[2]);
+        if not (math.abs(ax - x) < 2 and math.abs(ay - y) < 2) then return false; end
     end
-    if #out < #ACTOR_YAW - 2 then return {}, #out; end
-    return out, #out;
+    return true;
 end
 
 -- Where the drawn model keeps its own yaw, if found.
@@ -486,14 +484,12 @@ local function turnCharacter(yaw, when)
     ent:SetHeading(idx, h);
     -- The drawn model keeps its own copies of the facing (found with /xifui facetest: every one of these
     -- held the yaw, and changed with it, when the game turned the character). They are written only when
-    -- most of them hold the facing now (M.actorCopies), so other data is never mistaken for them.
-    local refs = { was };
-    if L.lastHeading then refs[2] = L.lastHeading; end
-    local offs, agree = M.actorCopies(ashita.memory.read_float, actor, refs);
-    for _, off in ipairs(offs) do ashita.memory.write_float(actor + off, h); end
-    if debug.on and #offs == 0 and actor ~= 0 and (agree or 0) > 0 and L.loggedActor ~= actor then
+    -- the pointer is the model (M.isModel), so other data is never mistaken for them.
+    if actor ~= 0 and M.isModel(ashita.memory.read_float, actor, ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx)) then
+        for _, off in ipairs(ACTOR_YAW) do ashita.memory.write_float(actor + off, h); end
+    elseif debug.on and actor ~= 0 and L.loggedActor ~= actor then
         L.loggedActor = actor;
-        debug.log('turn character: only %d of the model\'s %d facing copies agree; model left alone', agree, #ACTOR_YAW);
+        debug.log('turn character: actor 0x%X does not hold the position; model left alone', actor);
     end
     L.lastHeading = h;
 end
@@ -690,6 +686,12 @@ M.strafing = function () return false; end
 ---True while the right button steers (the key editor makes Turn strafe then, as in WoW).
 function M.steering()
     return S ~= nil and S.enabled and L.looking ~= nil and S.rmb and held(VK_RBUTTON);
+end
+
+---Just before a frame is drawn: while the right button steers, the character faces where the camera looks,
+---whatever the game's movement did to it since (strafing, it turns the model toward where it runs).
+function M.holdFacing()
+    if S and S.turn_char and O.active and M.steering() then turnCharacter(O.yaw, 'begin'); end
 end
 
 ---Turns the character, and the camera with it, by d radians (negative turns right).
