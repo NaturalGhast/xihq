@@ -158,6 +158,35 @@ test('the game moving the height mid-jump ends it', function ()
     eq(J.jumping(), false, 'let go'); near(entPos.h, H + 3, 'left where the game put it');
 end);
 
+test('settings change the jump; T-style tables read raw', function ()
+    local s = setmetatable({ height = 2, rise = 0.4, land = 'game' }, { __index = function () return function () end; end });
+    J.configure(s);
+    eq(J.HEIGHT, 2, 'height'); eq(J.RISE, 0.4, 'rise'); eq(J.LAND, 'game', 'land');
+    J.configure({ land = 'sideways' });
+    eq(J.LAND, 'game', 'bad land kept');
+end);
+
+test("land 'game': moving at the top lets go there; standing still comes down the arc", function ()
+    J.configure({ height = 1.5, rise = 0.35, land = 'game' });
+    reset(); clock = 30;
+    J.press();
+    clock = 30.34; J.frame();                -- nearly at the top
+    local top = entPos.h;
+    near(top, H - J.arc(0.34), 'rising');
+    entPos.x = X + 0.5;                      -- running
+    clock = 30.36; J.frame();
+    eq(J.jumping(), false, 'let go at the top');
+    near(entPos.h, top, 'left where it was, for the game to drop');
+    -- standing still: the arc all the way
+    reset(); clock = 40;
+    J.press();
+    clock = 40 + 0.36; J.frame();
+    eq(J.jumping(), true, 'still in the air');
+    clock = 40 + 0.71; J.frame();
+    near(entPos.h, H, 'down'); eq(J.jumping(), false, 'landed');
+    J.configure({ height = 1.5, rise = 0.35, land = 'arc' });
+end);
+
 test('no jump while busy', function ()
     reset();
     J.busy = function () return true; end

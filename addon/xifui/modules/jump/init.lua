@@ -17,9 +17,20 @@ local probe = require('modules.jump.probe');
 local debug = require('lib.debug');
 
 local M = {
-    HEIGHT = 1.1,   -- yalms at the top
-    RISE   = 0.28,  -- seconds up; as long again down
+    HEIGHT = 1.5,   -- yalms at the top (about FFXIV's)
+    RISE   = 0.35,  -- seconds up; as long again down
+    LAND   = 'arc', -- 'arc': come down along the arc to the starting height; 'game': moving at the top,
+                    -- let go there so the game's own fall finds the floor below (a box top, a ledge)
 };
+
+---Takes the jump settings (height, rise, land) from xifui's settings.
+function M.configure(s)
+    if not s then return; end
+    M.HEIGHT = tonumber(rawget(s, 'height')) or M.HEIGHT;
+    M.RISE = tonumber(rawget(s, 'rise')) or M.RISE;
+    local land = rawget(s, 'land');
+    if land == 'arc' or land == 'game' then M.LAND = land; end
+end
 
 -- Statuses a jump starts from: standing, fighting, on a chocobo.
 local CAN_JUMP = { [0] = true, [1] = true, [5] = true };
@@ -51,7 +62,7 @@ function M.press()
     local r, why = probe.locate();
     if not r then return false, why; end
     if #r.actorOffs == 0 then return false, 'model copies not found'; end
-    J = { r = r, base = r.h, t0 = M.now(), last = r.h };
+    J = { r = r, base = r.h, t0 = M.now(), last = r.h, x = r.x, y = r.y };
     debug.log('jump: from height %.3f (%d model copies)', r.h, #r.actorOffs);
     return true;
 end
@@ -70,6 +81,12 @@ function M.frame()
     local now = ent:GetLocalPositionZ(r.idx);
     if math.abs(now - J.last) > 0.001 then return stop('the game moved it'); end
     local t = M.now() - J.t0;
+    local x, y = ent:GetLocalPositionX(r.idx), ent:GetLocalPositionY(r.idx);
+    local moving = math.abs(x - J.x) + math.abs(y - J.y) > 0.001;
+    J.x, J.y = x, y;
+    if M.LAND == 'game' and t >= M.RISE and moving then
+        return stop("let go at the top, moving: the game's fall from here");
+    end
     if t >= 2 * M.RISE then
         probe.setHeight(r, J.base);
         return stop('arc done');

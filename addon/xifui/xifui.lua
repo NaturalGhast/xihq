@@ -75,6 +75,11 @@ local defaults = T{
         zoom_max     = 30,
         version      = 1,       -- settings layout (camera.init brings older ones up to date)
     },
+    jump = T{
+        height       = 1.5,     -- yalms at the top
+        rise         = 0.35,    -- seconds up (as long again down)
+        land         = 'arc',   -- 'arc' or 'game' (moving at the top, the game's own fall lands you)
+    },
     keys = T{
         enabled      = true,
         preset       = 'game',  -- 'game' (the game's own keys) or 'wow' (A/D turn, Q/E strafe)
@@ -182,6 +187,7 @@ ashita.events.register('load', 'xifui_load', function ()
         ui.onAction(id, shift, targeting);
     end;
     jump.busy = keys.bypass;
+    jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
     chatmod.enterForGame = function () return targeting.current() ~= 0; end
     targeting.enabled = u.enabled and u.click_target;
@@ -340,6 +346,7 @@ local function help()
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
+    say('/xifui jump [height y | time s | land arc|game] - how Space jumps.');
     say('/xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|stop] - research for a jump (logs to the debug log).');
 end
 
@@ -412,6 +419,17 @@ ashita.events.register('command', 'xifui_command', function (e)
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         say(camera.faceTest());
+    elseif args[2]:any('jump') then
+        local j = xui.settings.jump;
+        local what, v = (args[3] or ''):lower(), args[4];
+        if what == 'height' and tonumber(v) and tonumber(v) > 0 and tonumber(v) <= 10 then j.height = tonumber(v);
+        elseif what == 'time' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 2 then j.rise = tonumber(v);
+        elseif what == 'land' and v and v:any('arc', 'game') then j.land = v:lower();
+        elseif what ~= '' then say('Usage: /xifui jump [height yalms | time seconds-up | land arc|game]'); return; end
+        jump.configure(j);
+        save();
+        say(('Jump: %.2f yalms up in %.2f s, landing: %s.'):format(j.height, j.rise,
+            j.land == 'game' and "the game's fall from the top when moving" or 'along the arc'));
     elseif args[2]:any('jumptest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         local _, msg = pcall(jumpprobe.command, args);
