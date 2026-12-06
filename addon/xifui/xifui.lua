@@ -26,6 +26,7 @@ local gamestate = require('lib.gamestate');
 local config   = require('modules.config');
 local debug    = require('lib.debug');
 local jumpprobe = require('modules.jump.probe');
+local jump     = require('modules.jump.init');
 
 local defaults = T{
     chat = T{
@@ -42,9 +43,10 @@ local defaults = T{
         bg_alpha     = 0.60,
         idle_alpha   = 0.15,
         fade_after   = 12,
-        open_space   = true,
+        open_space   = false,   -- Space jumps
         open_slash   = true,
-        open_enter   = false,
+        open_enter   = true,    -- (with a target, Enter is the game's: talk, act)
+        jump_moved   = false,   -- set once Space has gone to Jump and chat to Enter (older settings move over once)
         stay_open    = false,
         log_to_file  = false,
         keep_lines   = 3000,
@@ -130,6 +132,11 @@ local function uiScale()
 end
 
 ashita.events.register('load', 'xifui_load', function ()
+    -- Jump came: Space jumps, chat opens on Enter (once; the settings window can change it back after).
+    if not xui.settings.chat.jump_moved then
+        xui.settings.chat.open_space, xui.settings.chat.open_enter, xui.settings.chat.jump_moved = false, true, true;
+        save();
+    end
     chatmod.init(xui.settings.chat, save);
     chatmod.loadFont();
     -- the game's log is drawn at all only while xifui's chat isn't taking its place
@@ -166,7 +173,17 @@ ashita.events.register('load', 'xifui_load', function ()
         gameMenu = function () keys.tap(0x0C, 4); debug.log('ui: the game\'s main menu asked for'); end,
     });
     keys.ownActive = ui.owns;
-    keys.onAction = function (id, shift) ui.onAction(id, shift, targeting); end;
+    keys.onAction = function (id, shift)
+        if id == 'jump' then
+            local ok, why = jump.press();
+            if not ok then debug.log('jump: not now (%s)', tostring(why)); end
+            return;
+        end
+        ui.onAction(id, shift, targeting);
+    end;
+    jump.busy = keys.bypass;
+    -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
+    chatmod.enterForGame = function () return targeting.current() ~= 0; end
     targeting.enabled = u.enabled and u.click_target;
     camera.onClick = targeting.onClick;
     config.ui = ui;
@@ -181,6 +198,7 @@ ashita.events.register('unload', 'xifui_unload', function ()
     chatmod.unload();
     camera.unload();
     pcall(jumpprobe.unload);
+    pcall(jump.unload);
     pcall(require('modules.ui.windows.talk').unload);
     settings.save();
 end);
@@ -288,6 +306,8 @@ end);
 
 ashita.events.register('d3d_beginscene', 'xifui_beginscene', function (backBuffer)
     camera.beginScene(backBuffer);
+    local okJump, errJump = pcall(jump.frame);
+    if not okJump then debug.log('jump: %s', tostring(errJump)); end
     pcall(jumpprobe.event, 'begin');
 end);
 ashita.events.register('d3d_endscene', 'xifui_endscene', function (backBuffer)

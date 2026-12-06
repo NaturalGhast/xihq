@@ -127,6 +127,44 @@ test('goto moves every x, height, y copy and nothing else', function ()
     P.entity = e;
 end);
 
+-- ---------------------------------------------------------------- the jump
+local J = require('modules.jump.init');
+J.now = function () return clock; end
+
+test('the arc goes up HEIGHT and back down in 2 * RISE', function ()
+    near(J.arc(0), 0, 'start'); near(J.arc(J.RISE), J.HEIGHT, 'top'); near(J.arc(2 * J.RISE), 0, 'end');
+    eq(J.arc(J.RISE * 0.5) > 0 and J.arc(J.RISE * 0.5) < J.HEIGHT, true, 'rising');
+    near(J.arc(J.RISE * 0.5), J.arc(J.RISE * 1.5), 'symmetric');
+end);
+
+test('a jump rises, comes back to where it started, and lets go', function ()
+    reset(); clock = 10;
+    eq(J.press(), true, 'jumped');
+    eq(J.press(), false, 'not again in the air');
+    clock = 10 + J.RISE; J.frame();
+    near(entPos.h, H - J.HEIGHT, 'top (up is smaller)');
+    near(mem[actor + 0x38], H - J.HEIGHT, 'model copy'); near(mem[actor + 0xA78], H - J.HEIGHT, 'model copy 2');
+    eq(mem[actor + 0x48], H, 'yaw left alone');
+    clock = 10 + 2 * J.RISE + 0.01; J.frame();
+    near(entPos.h, H, 'back down'); eq(J.jumping(), false, 'landed');
+end);
+
+test('the game moving the height mid-jump ends it', function ()
+    reset(); clock = 20;
+    J.press();
+    clock = 20.05; J.frame();
+    entPos.h = H + 3;              -- the game drops it onto a lower floor
+    clock = 20.1; J.frame();
+    eq(J.jumping(), false, 'let go'); near(entPos.h, H + 3, 'left where the game put it');
+end);
+
+test('no jump while busy', function ()
+    reset();
+    J.busy = function () return true; end
+    eq(J.press(), false, 'busy');
+    J.busy = function () return false; end
+end);
+
 test('commands answer', function ()
     reset();
     eq(type(P.command({ '/xifui', 'jumptest' })), 'string', 'find');

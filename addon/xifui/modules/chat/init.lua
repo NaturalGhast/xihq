@@ -202,6 +202,8 @@ local function dbgEvent(name, a, b, blocked)
         tostring(C.openWith));
 end
 
+M.enterForGame = function () return false; end   -- set by xifui: true while Enter belongs to the game
+
 function M.open(text)
     C.openWith = text or '';
 end
@@ -220,7 +222,7 @@ local function down(vk) return M.keyDown(vk); end
 local function opener(isSpace, isSlash, isEnter)
     if isSpace and S.open_space then return ''; end
     if isSlash and S.open_slash then return '/'; end
-    if isEnter and S.open_enter then return ''; end
+    if isEnter and S.open_enter and not M.enterForGame() then return ''; end
     return nil;
 end
 

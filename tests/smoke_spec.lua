@@ -181,6 +181,25 @@ test('space through directinput opens the input line and is kept from the game',
     chat.C.openWith = saved;
 end);
 
+test('with Space on Jump: Enter opens chat, but not with a target', function ()
+    local saved = chat.C.openWith;
+    settings.open_space, settings.open_enter = false, true;
+    chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false;
+    local sp = { key = 0x39, down = true, blocked = false };
+    chat.key_data(sp);
+    eq(sp.blocked, false, 'Space left alone (Jump)'); eq(chat.C.openWith, nil, 'Space opens nothing');
+    chat.enterForGame = function () return true; end
+    local en = { key = 0x1C, down = true, blocked = false };
+    chat.key_data(en);
+    eq(en.blocked, false, 'Enter to the game with a target'); eq(chat.C.openWith, nil, 'no chat');
+    chat.enterForGame = function () return false; end
+    en = { key = 0x1C, down = true, blocked = false };
+    chat.key_data(en);
+    eq(en.blocked, true, 'Enter taken'); eq(chat.C.openWith, '', 'chat opens');
+    settings.open_space, settings.open_enter = true, false;
+    chat.C.openWith = saved;
+end);
+
 test('slash in the key state opens with a slash', function ()
     local ffi = require('ffi');
     local saved = chat.C.openWith;
