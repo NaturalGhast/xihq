@@ -87,6 +87,7 @@ local defaults = T{
         hide_in_events = true,
         esc_menu       = true,  -- Esc with nothing open or targeted opens the main menu
         hide_equipped  = false, -- the inventory leaves out what you're wearing
+        talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
         lock           = false, -- hotbar slots can't be dragged off
         windows        = T{},   -- which are open and where
         hotbar         = T{},   -- what is on the hotbars
@@ -169,8 +170,11 @@ ashita.events.register('unload', 'xifui_unload', function ()
     settings.save();
 end);
 
+local talk = require('modules.ui.windows.talk');
 ashita.events.register('text_in', 'xifui_text_in', function (e)
     chatmod.text_in(e);
+    local ok, err = pcall(talk.text_in, e);   -- NPC dialogue during events: to the talk box
+    if not ok then debug.log('talk: %s', tostring(err)); end
 end);
 
 ashita.events.register('key', 'xifui_key', function (e)
@@ -226,6 +230,12 @@ ashita.events.register('key_state', 'xifui_key_state', function (e)
     keys.key_state(e);
     if e.data_raw then
         local p = ffi.cast('uint8_t*', e.data_raw);
+        local enter = p[0x1C] >= 0x80 or p[0x9C] >= 0x80;
+        if enter and not xui.enterDown then talk.enterPressed(); end
+        xui.enterDown = enter;
+    end
+    if e.data_raw then
+        local p = ffi.cast('uint8_t*', e.data_raw);
         if p[DIK_ESC] >= 0x80 then
             if escPressed() then p[DIK_ESC] = 0; end
         else
@@ -236,6 +246,8 @@ ashita.events.register('key_state', 'xifui_key_state', function (e)
 end);
 
 ashita.events.register('mouse', 'xifui_mouse', function (e)
+    pcall(talk.mouse, e);
+    if e.blocked then return; end
     camera.mouse(e);
     if e.blocked then return; end
     local io = imgui.GetIO();

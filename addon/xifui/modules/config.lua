@@ -208,6 +208,8 @@ local function windowsTab(u)
     tip('Nearest first, only those on screen and in reach. Off: Tab is the game\'s own.');
     check('Click someone to target them', 'click_target', u, changed);
     tip('At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).');
+    check('NPC dialogue in its own box', 'talk', u);
+    tip("During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log. Click it (or press Enter) to go on.");
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check('Lock hotbars (no dragging off)', 'lock', u);
     imgui.Separator();

@@ -20,8 +20,10 @@ server-driven menus (shops, auction house, delivery box, Mog House, synthesis) a
   - `/t Name` switches to tells to Name. `/r` replies to your last tell.
   - **Up/Down** steps through what you sent before. **Tab** completes names.
 - **Right-click a line:** Tell, Invite, Check or Target its sender, or copy the line or the whole tab.
-- **Game log:** the game's own log is hidden. NPC dialogue stays there as well, because events show
-  their text in it.
+- **Game log:** the game's own log is hidden. During events, what NPCs say shows in a box at the bottom
+  of the screen, as FFXIV's talk window: the speaker's name on a plate, the words written out, an arrow
+  when it waits for you. Click the box (or press Enter) to go on. Off: Windows tab, *NPC dialogue in its
+  own box*.
 - **Japanese text** shows properly (the game's Shift-JIS text is converted to UTF-8).
 - **Text files:** chat can be saved to `Ashita\chatlogs\xifui\<character>\<date>.txt` (off by default).
 - **Scaling:** text is drawn at its real size for your resolution, not stretched. The size is set for

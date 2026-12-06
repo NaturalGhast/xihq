@@ -12,6 +12,7 @@ local wm        = require('modules.ui.wm');
 local W         = require('modules.ui.widgets');
 local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
+local talk      = require('modules.ui.windows.talk');
 local hud       = require('modules.ui.windows.hud');
 local hotbar    = require('modules.ui.windows.hotbar');
 local mainmenu  = require('modules.ui.windows.mainmenu');
@@ -42,12 +43,15 @@ function M.init(settings, opts)
     local game = require('modules.ui.game');
     settings.macros = settings.macros or {};
     game.S, game.saved = settings, opts.save;
+    talk.S = settings;
+    talk.press = function () if opts.keys then opts.keys.tap(talk.DIK_RETURN, 3); end end;
     wm.init(settings, opts.save);
     debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
 end
 
 function M.settingsChanged(settings)
     M.S = settings;
+    talk.S = settings;
     wm.S = settings;
     hotbar.S = settings;
     settings.windows = settings.windows or {};
@@ -102,6 +106,12 @@ end
 
 function M.draw(scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
+    -- NPC dialogue: up during events, when the other windows are not
+    if M.S and M.S.enabled and gamestate.loggedIn() then
+        theme.s = scale * (M.S.scale or 1);
+        local ok, err = pcall(talk.draw, scale);
+        if not ok and not M.talkWarned then M.talkWarned = true; print('[xifui] talk: ' .. tostring(err)); end
+    end
     if not M.shown() then
         W.menu, W.drag = nil, nil;
         return;

@@ -533,4 +533,111 @@ test('targeting: a click on someone else targets them; a click on your target go
     targeting.at = at;
 end);
 
+test('talk: NPC lines in an event go to the box; the game still waits, with no words in its log', function ()
+    local talk = require('modules.ui.windows.talk');
+    local clock, presses, inEvent = 50, 0, true;
+    local now, ev, press, toU = talk.now, talk.inEvent, talk.press, talk.toUtf8;
+    talk.now = function () return clock; end
+    talk.inEvent = function () return inEvent; end
+    talk.press = function () presses = presses + 1; end
+    talk.toUtf8 = function (x) return x; end
+    talk.page = nil;
+    local P = string.char(0x7F, 0x31);
+
+    -- a line the game waits on
+    local e = { mode_modified = 150, message_modified = 'Halver : Welcome to the castle.' .. P, blocked = true };
+    talk.text_in(e);
+    eq(e.message_modified, P, 'the game gets the wait, not the words');
+    eq(e.blocked, false, 'and the line still reaches it');
+    eq(talk.page.name, 'Halver', 'speaker');
+    eq(talk.page.text, 'Welcome to the castle.', 'words');
+    eq(talk.page.waits, true, 'waits');
+
+    -- drawn (with the windows hidden for the event)
+    ui.wm.open('character');
+    frames(1);
+    noErrors();
+    eq(_G.lastIds['##talk'], true, 'the box is up');
+
+    -- a click while it is written out shows it whole; the next presses Enter
+    talk.page.full = false;
+    talk.advance();
+    eq(presses, 0, 'first click: shown whole');
+    talk.advance();
+    eq(presses, 1, 'second click: Enter');
+    talk.advance();
+    eq(presses, 1, 'once');
+
+    -- the next line starts a new page; one the game doesn't wait on stays out of its log
+    local e2 = { mode_modified = 151, message_modified = 'Halver : Off you go.', blocked = false };
+    talk.text_in(e2);
+    eq(e2.blocked, true, 'not waited on: kept from the log');
+    eq(talk.page.text, 'Off you go.', 'a new page');
+    eq(talk.page.waits, false);
+    -- the same speaker's next line, which waits, joins it
+    local e3 = { mode_modified = 150, message_modified = 'Halver : Farewell.' .. P };
+    talk.text_in(e3);
+    eq(talk.page.text, 'Off you go.\nFarewell.', 'joined');
+    eq(talk.page.waits, true);
+    -- Enter pressed in the game: done, and the box goes a moment later
+    talk.enterPressed();
+    eq(talk.page.sent, true, 'done');
+    clock = clock + 1;
+    eq(talk.visible(), false, 'gone when nothing new comes');
+
+    -- lines with codes xifui doesn't know are left to the game
+    local odd = 'Halver : Choose.' .. string.char(0x7F, 0x92);
+    local e4 = { mode_modified = 150, message_modified = odd, blocked = false };
+    talk.text_in(e4);
+    eq(e4.message_modified, odd, 'untouched');
+    eq(talk.page, nil, 'not in the box');
+
+    -- outside events: chat as before
+    inEvent = false;
+    local e5 = { mode_modified = 150, message_modified = 'Guard : Halt.' .. P };
+    talk.text_in(e5);
+    eq(e5.message_modified, 'Guard : Halt.' .. P, 'untouched outside events');
+
+    -- off: untouched
+    inEvent = true;
+    S.talk = false;
+    local e6 = { mode_modified = 150, message_modified = 'Guard : Halt.' .. P };
+    talk.text_in(e6);
+    eq(e6.message_modified, 'Guard : Halt.' .. P, 'untouched when off');
+    S.talk = nil;
+
+    ui.wm.close('character');
+    talk.now, talk.inEvent, talk.press, talk.toUtf8 = now, ev, press, toU;
+    talk.page = nil;
+end);
+
+test('talk: a click on the box goes on once, and the game never gets it', function ()
+    local talk = require('modules.ui.windows.talk');
+    local presses = 0;
+    local ev, press, toU = talk.inEvent, talk.press, talk.toUtf8;
+    talk.inEvent = function () return true; end
+    talk.press = function () presses = presses + 1; end
+    talk.toUtf8 = function (x) return x; end
+    talk.page = nil;
+    talk.text_in({ mode_modified = 150, message_modified = 'Halver : Hello.' .. string.char(0x7F, 0x31) });
+    talk.page.full = true;
+    frames(1);
+    local b = talk.box;
+    eq(type(b), 'table', 'the box is known');
+    local mx, my = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2;
+    local down = { message = 0x201, x = mx, y = my };
+    talk.mouse(down);
+    eq(down.blocked, true, 'press kept from the game');
+    eq(presses, 1, 'Enter once');
+    local up = { message = 0x202, x = mx, y = my };
+    talk.mouse(up);
+    eq(up.blocked, true, 'release kept from the game');
+    eq(presses, 1, 'still once');
+    local away = { message = 0x201, x = b[1] - 50, y = my };
+    talk.mouse(away);
+    eq(away.blocked, nil, 'a click elsewhere is the game\'s');
+    talk.inEvent, talk.press, talk.toUtf8 = ev, press, toU;
+    talk.page, talk.box = nil, nil;
+end);
+
 return results;
