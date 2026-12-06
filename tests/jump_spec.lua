@@ -211,6 +211,20 @@ test('jumptest motion: one run at a time, and a model it cannot read is said, no
     P.say, P.gameCommand = say, gc;
 end);
 
+test('jumptest players: a model it cannot read is said, not read', function ()
+    reset(); clock = 510;
+    local said, sent = {}, {};
+    local say, gc = P.say, P.gameCommand;
+    P.say = function (m) said[#said + 1] = m; end
+    P.gameCommand = function (c) sent[#sent + 1] = c; end
+    eq(P.command({ '/xifui', 'jumptest', 'players' }):find('stand still') ~= nil, true, 'asked');
+    eq(P.command({ '/xifui', 'jumptest', 'players' }), 'already running', 'one at a time');
+    P.event('begin');
+    eq(said[1], 'players: the model is not readable', 'said');
+    eq(#sent, 0, 'no emote');
+    P.say, P.gameCommand = say, gc;
+end);
+
 test('watch never follows a copy from the stack', function ()
     eq(P.onStack(0x00D6DE6C, 0x00D6DE00), true, 'just above esp: a local');
     eq(P.onStack(0x00D5F000, 0x00D6DE00), true, 'just below esp: where the exception handling writes');

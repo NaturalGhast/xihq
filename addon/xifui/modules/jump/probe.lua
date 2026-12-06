@@ -719,6 +719,89 @@ local function moStart()
     debug.log('jumptest motion: model 0x%08X, before taken, /jump motion asked for', r.actor);
 end
 
+-- The motion players (from the dump): the skeleton at model+0x674 keeps at +0x44 (model+0x6B8) a pointer to
+-- a block with PL_SLOTS slots of 0x14 from +0x24; each slot's +4 starts a list of player objects (next at
+-- +4; FFXiMain+01B1A0 takes the last). model+0x7D8 is the name of the motion playing ('idl ', 'jmp ').
+-- jumptest players logs each player (PL_DUMP bytes), and for each pointer in one, the 16 bytes before
+-- where it leads when they start with a name (a game data chunk's header), standing and 0.25 s into the
+-- emote.
+M.PL_SLOTS, M.PL_DUMP, M.PL_LIST = 7, 0x60, 8;
+local PL, plAsk;
+
+local function printable4(v)
+    local cs = {};
+    for i = 0, 3 do
+        local c = bit.band(bit.rshift(v, i * 8), 0xFF);
+        if c < 0x20 or c > 0x7E then return nil; end
+        cs[#cs + 1] = string.char(c);
+    end
+    return table.concat(cs);
+end
+
+local function plWalk(actor, when)
+    local name = printable4(peekU32(actor + 0x7D8)) or '?';
+    if not M.readable(actor + 0x6B8, 4) then debug.log('jumptest players: %s: model not readable', when); return; end
+    local blk = peekU32(actor + 0x6B8);
+    debug.log("jumptest players: %s: motion '%s', block 0x%08X", when, name, blk);
+    if not M.readable(blk, 0x24 + M.PL_SLOTS * 0x14) then debug.log('jumptest players:   block not readable'); return; end
+    for i = 0, M.PL_SLOTS - 1 do
+        local slot = blk + 0x24 + i * 0x14;
+        local w = {};
+        for k = 0, 0x10, 4 do w[#w + 1] = ('%08X'):format(peekU32(slot + k)); end
+        debug.log('jumptest players:   slot %d: %s', i, table.concat(w, ' '));
+        local obj, n = peekU32(slot + 4), 0;
+        while obj ~= 0 and n < M.PL_LIST and M.readable(obj, M.PL_DUMP) do
+            n = n + 1;
+            debug.log('jumptest players:     player %d.%d at 0x%08X (vtable %s):', i, n, obj, where(peekU32(obj)));
+            for row = 0, M.PL_DUMP - 0x10, 0x10 do
+                local hx, fl = {}, {};
+                for k = 0, 0xC, 4 do
+                    hx[#hx + 1] = ('%08X'):format(peekU32(obj + row + k));
+                    local f = M.readFloat(obj + row + k);
+                    fl[#fl + 1] = (f == f and math.abs(f) < 1e6 and math.abs(f) > 1e-6) and ('%9.3f'):format(f) or '        .';
+                end
+                debug.log('jumptest players:       +%02X  %s  |%s', row, table.concat(hx, ' '), table.concat(fl, ' '));
+            end
+            for k = 4, M.PL_DUMP - 4, 4 do
+                local v = peekU32(obj + k);
+                if v % 4 == 0 and v >= 0x10010 and M.readable(v - 0x10, 0x50) then
+                    local nm = printable4(peekU32(v - 0x10));
+                    if nm then
+                        local d = {};
+                        for j = -0x10, 0x3C, 4 do d[#d + 1] = ('%08X'):format(peekU32(v + j)); end
+                        debug.log("jumptest players:       +%02X leads to 0x%08X, named '%s': %s", k, v, nm, table.concat(d, ' '));
+                    end
+                end
+            end
+            obj = peekU32(obj + 4);
+        end
+    end
+end
+
+local function plFrame()
+    if M.now() - PL.t0 >= M.MO_MID then
+        plWalk(PL.actor, 'during');
+        M.say('players: logged standing and during the emote');
+        PL = nil;
+    end
+end
+
+local function plStart()
+    local r = M.locate();
+    if not r then M.say('players: no character'); return; end
+    if not M.readable(r.actor + 0x6B8, 4) then M.say('players: the model is not readable'); return; end
+    plWalk(r.actor, 'standing');
+    PL = { actor = r.actor, t0 = M.now() };
+    M.gameCommand('/jump motion');
+end
+
+---jumptest players: the skeleton's motion players, standing and during /jump motion.
+function M.players()
+    if PL or plAsk then return 'already running'; end
+    plAsk = true;
+    return "logging the skeleton's motion players, standing and during /jump motion: stand still";
+end
+
 ---jumptest motion: what in the model's skeleton switches to new data when /jump motion plays.
 function M.motion()
     if MO or moAsk then return 'already running'; end
@@ -1173,6 +1256,14 @@ function M.event(phase)
         local ok, err = pcall(moFrame);
         if not ok then M.say('motion: ' .. tostring(err)); MO = nil; end
     end
+    if phase == 'begin' and plAsk then
+        plAsk = nil;
+        local ok, err = pcall(plStart);
+        if not ok then M.say('players: ' .. tostring(err)); PL = nil; end
+    elseif phase == 'begin' and PL then
+        local ok, err = pcall(plFrame);
+        if not ok then M.say('players: ' .. tostring(err)); PL = nil; end
+    end
     if phase == 'begin' and hopAsk then
         local ok, err = pcall(hopStart);
         hopAsk = nil;
@@ -1206,6 +1297,7 @@ function M.command(args)
     if sub == 'watch' then return M.watch(n1 or 5); end
     if sub == 'liftwatch' then return M.liftWatch(n1 or 3); end
     if sub == 'motion' then return M.motion(); end
+    if sub == 'players' then return M.players(); end
     if sub == 'ground' then return M.ground(); end
     if sub == 'bones' then return M.bones(); end
     if sub == 'hop' then
@@ -1213,7 +1305,7 @@ function M.command(args)
         return M.hop(a ~= '' and a or nil, b ~= '' and b or nil);
     end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|stop]';
+    return 'Usage: /xifui jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|stop]';
 end
 
 return M;
