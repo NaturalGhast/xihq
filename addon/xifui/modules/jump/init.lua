@@ -8,7 +8,13 @@
 *   - On the way, xifui writes the height along an arc at each scene (where the frame is drawn from) and
 *     lets go once the character is back down at the height it jumped from. If it has gone over an edge
 *     meanwhile, the game's own fall takes it down to the floor below, as when walking off a ledge.
-*   - Where the ground is comes from the server's walking map (lib/navfloor): ground rising above the
+*   - Coming down, each frame asks the game's own fall test (probe.fall: what the game asks when the
+*     character falls) where the line from the last frame's height to this one's meets the floor, and
+*     lands there: rock tops, boxes, slopes, and ground below the start (off a rock or a ledge the
+*     jump goes on down until it meets the floor; FALL_MAX yalms below the start it lets the game's
+*     own fall go on from there).
+*   - Without that test (another game build), where the ground is comes from the server's walking map
+*     (lib/navfloor): ground rising above the
 *     arc, coming down onto it, ends the jump on it (no coming down inside a slope). Only how much it
 *     rises from where the jump began counts: the map sits up to most of a yalm off the real ground, and
 *     bends up by walls, so its height as such would end jumps where they start. Only from above: ground
@@ -56,6 +62,7 @@ M.busy = function () return false; end   -- set by xifui: true in an event or a 
 M.STEP = 0.3        -- map ground this much above the start counts as rising ground
 M.REACH = 1.5       -- ground up to this far above the feet is ground underfoot (more is a roof)
 M.ON_MAP = 0.5      -- a start this close to the map's ground is on it (else on a prop, or the map is off)
+M.FALL_MAX = 30     -- yalms below the start the arc goes on down looking for the floor, then lets go
 M.RIDE = 1.5        -- yalms the game may push a jump up on its way up before that counts as a landing
 
 ---The ground under x, y for feet at h (seam for tests); nil when the zone has no map there.
@@ -66,6 +73,14 @@ M.ground = function (x, y, h)
         return navfloor.ground(mesh, x, y, h, M.REACH);
     end);
     return ok and g or nil;
+end
+
+---Where a fall from one place to another meets the floor (the game's own test): its height, nil for no
+---floor between, false when the game can't be asked (seam for tests).
+M.landTest = function (fx, fh, fy, tx, th, ty)
+    local ok, hit = pcall(probe.fall, fx, fh, fy, tx, th, ty);
+    if not ok then return false; end
+    return hit;
 end
 
 ---Height above the start t seconds in (a parabola: up for RISE, back to the start at 2 * RISE, and on
@@ -97,6 +112,9 @@ function M.press()
         g0 and ('%.3f%s'):format(g0, onMap and '' or ' (not on it: not used)') or 'none');
     J = { r = r, base = r.h, start = r.h, g0 = onMap and g0 or nil, t0 = M.now(), last = r.h, x = r.x, y = r.y,
         pulls = 0, ride = 0, pushes = 0, traced = -1 };
+    -- the game's fall test, if it answers here: from the feet to a little below, it finds the floor
+    J.game = M.landTest(r.x, r.h - 0.05, r.y, r.x, r.h + 0.2, r.y) ~= false;
+    if not J.game then debug.log("jump: the game's fall test can't be asked: landing by the walking map"); end
     return true;
 end
 
@@ -126,11 +144,13 @@ function M.frame()
     end
     if now > J.last + 0.001 then J.pulls = J.pulls + 1; end
     local x, y = ent:GetLocalPositionX(r.idx), ent:GetLocalPositionY(r.idx);
+    local px, py = J.x, J.y;
     local moving = math.abs(x - J.x) + math.abs(y - J.y) > 0.001;
     J.x, J.y = x, y;
     if M.LAND == 'game' and t >= M.RISE and moving then
         return stop("let go at the top, moving: the game's fall from here");
     end
+    if J.game then return M.gameFrame(r, t, now, px, py, x, y); end
     -- where this jump comes down: the start (raised by what it rode), or higher where the map's ground has
     -- risen since the start: by how much it rose, not the map's own height (it's off by up to most of a
     -- yalm). Never lower than the start: rocks aren't on the map, and its ground under one is inside it
@@ -156,6 +176,34 @@ function M.frame()
     if t >= 2 * M.RISE and land == J.base then
         probe.setHeight(r, J.base);
         return stop(('arc done, %d pulls down written over, %d pushes ridden'):format(J.pulls, J.pushes));
+    end
+    probe.setHeight(r, h);
+    J.last = h;
+end
+
+---A frame of a jump landing by the game's fall test: up along the arc; coming down, the line from the
+---last frame's height to this one's is asked for the floor, and the jump lands where it meets it.
+function M.gameFrame(r, t, now, px, py, x, y)
+    local h = J.base - M.arc(t);
+    local hit;
+    if t >= M.RISE then
+        hit = M.landTest(px, J.last, py, x, h, y);
+        if hit == false then   -- stopped answering: come down where it began
+            J.game = false;
+            hit = h >= J.base and J.base or nil;
+        end
+    end
+    if debug.on and t - J.traced >= 0.03 then
+        J.traced = t;
+        debug.log('jump: t %.3f game %.3f arc %.3f floor %s xy %.2f,%.2f', t, now, h, hit and ('%.3f'):format(hit) or '-', x, y);
+    end
+    if hit then
+        probe.setHeight(r, hit);
+        return stop(("on the game's floor at %.3f after %.2f s (%+.3f from the start), %d pulls down written over, %d pushes ridden"):format(
+            hit, t, hit - J.start, J.pulls, J.pushes));
+    end
+    if h > J.start + M.FALL_MAX then
+        return stop(("no floor within %d yalms below the start: the game's fall from here"):format(M.FALL_MAX));
     end
     probe.setHeight(r, h);
     J.last = h;

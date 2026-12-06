@@ -228,6 +228,73 @@ test("the map's ground off by a constant (above the real ground) doesn't end the
     groundAt = nil;
 end);
 
+-- The game's fall test, stood in for: a floor at floorAt(x) (up is smaller); a fall from fh to th meets it
+-- if it lies between them.
+local function gameFloor(floorAt)
+    J.landTest = function (fx, fh, fy, tx, th, ty)
+        local f = floorAt(tx);
+        if f == nil then return nil; end
+        if f >= math.min(fh, th) - 1e-6 and f <= math.max(fh, th) + 1e-6 then return f; end
+        return nil;
+    end
+end
+local function noGameFloor() J.landTest = function () return false; end end
+noGameFloor();
+
+test("with the game's fall test, a jump lands on the floor it finds (a rock top above the start)", function ()
+    reset(); clock = 90;
+    gameFloor(function (x) return x > X + 1 and H - 0.8 or H; end);   -- a rock 0.8 high ahead
+    J.press();
+    clock = 90 + J.RISE; J.frame();            -- the top, 1.5 up
+    entPos.x = X + 2;                          -- over the rock
+    clock = 90 + J.RISE * 1.6; J.frame();
+    eq(J.jumping(), true, 'still above it');
+    clock = 90 + J.RISE * 1.9; J.frame();      -- the arc has gone through the rock top
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H - 0.8, 'on the rock top, not in it');
+    noGameFloor();
+end);
+
+test("with the game's fall test, a jump off a ledge goes on down to the floor below", function ()
+    reset(); clock = 100;
+    gameFloor(function (x) return x > X + 1 and H + 3 or H; end);     -- 3 yalms lower past the edge
+    J.press();
+    entPos.x = X + 2;
+    clock = 100 + 2 * J.RISE + 0.01; J.frame();
+    eq(J.jumping(), true, 'past the start height, still falling');
+    local t = 100 + 2 * J.RISE;
+    for _ = 1, 100 do
+        t = t + 0.02; clock = t; J.frame();
+        if not J.jumping() then break; end
+    end
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H + 3, 'on the lower floor');
+    noGameFloor();
+end);
+
+test("with the game's fall test and no floor at all, the jump lets go FALL_MAX below the start", function ()
+    reset(); clock = 110;
+    gameFloor(function (x) if x > X + 1 then return nil; end return H; end);   -- nothing past the edge
+    J.press();
+    entPos.x = X + 2;
+    local t = 110;
+    for _ = 1, 400 do
+        t = t + 0.02; clock = t; J.frame();
+        if not J.jumping() then break; end
+    end
+    eq(J.jumping(), false, 'let go');
+    eq(entPos.h > H + J.FALL_MAX - 1, true, "about FALL_MAX down: " .. entPos.h .. " " .. tostring(logged[#logged]));
+    noGameFloor();
+end);
+
+test("standing still with the game's fall test, a jump comes back down onto the same floor", function ()
+    reset(); clock = 120;
+    gameFloor(function () return H; end);
+    J.press();
+    clock = 120 + J.RISE; J.frame();
+    clock = 120 + 2 * J.RISE + 0.005; J.frame();
+    eq(J.jumping(), false, 'landed'); near(entPos.h, H, 'where it began');
+    noGameFloor();
+end);
+
 test('settings change the jump; T-style tables read raw', function ()
     local s = setmetatable({ height = 2, rise = 0.4, land = 'game' }, { __index = function () return function () end; end });
     J.configure(s);

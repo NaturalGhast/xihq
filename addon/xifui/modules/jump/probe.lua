@@ -346,6 +346,39 @@ function M.walk(fx, fh, fy, tx, th, ty)
     return found, out[0], out[1], out[2];
 end
 
+local fallCache;   -- { base, fn }
+
+---The fall's test, ready to ask: fn, world; nil and why when it can't be (another game build, no world).
+function M.fallTest()
+    if not okFfi then return nil, 'no ffi'; end
+    local base = M.moduleBase();
+    if base == 0 then return nil, 'no FFXiMain'; end
+    if not fallCache or fallCache.base ~= base then
+        local T, why = M.fallTarget();
+        if not T then return nil, why; end
+        fallCache = { base = base, fn = ffi.cast('xifui_walk_t', T) };
+    end
+    local world = ffi.cast('void**', base + M.WALK.world)[0];
+    if world == nil then return nil, 'no world yet'; end
+    return fallCache.fn, world;
+end
+
+---Asks the game where a fall from (fx, fh, fy) to (tx, th, ty) meets the floor, as the movement step
+---does: the floor's height if it does (rocks and boxes too), nil if not; false and why when it can't ask.
+---In game (2026-12-06): from the feet to 0.2 lower it answers the floor (on a rock: its top); from higher,
+---with no floor between, it doesn't.
+function M.fall(fx, fh, fy, tx, th, ty)
+    local fn, world = M.fallTest();
+    if not fn then return false, world; end
+    walkBufs = walkBufs or { ffi.new('float[4]'), ffi.new('float[4]'), ffi.new('float[16]') };
+    local a, b, out = walkBufs[1], walkBufs[2], walkBufs[3];
+    a[0], a[1], a[2], a[3] = fx, fh, fy, 0;
+    b[0], b[1], b[2], b[3] = tx, th, ty, 0;
+    out[0], out[1], out[2], out[3] = tx, th, ty, 0;
+    if fn(world, a, b, out) == 0 then return nil; end
+    return out[1];
+end
+
 local groundAsk;   -- set by jumptest ground, run at the next frame's start
 local where;       -- (from the watch) an address as module+offset
 
