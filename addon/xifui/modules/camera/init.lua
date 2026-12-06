@@ -428,7 +428,7 @@ end
 ---/xifui camtrace: logs what the game does to the camera every frame for a few seconds.
 function M.startTrace(seconds)
     M.trace = M.sys.now() + (seconds or 5);
-    L.scan, L.tracePos = nil, nil;
+    L.lag, L.lagUntil, L.prevGame, L.tracePos = nil, nil, nil, nil;
 end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); M.holdFacing(); end end
@@ -751,35 +751,62 @@ local function traceSteer(phase, dt)
         debug.log('steer move: move %.3f,%.3f delta %.4f,%.4f deltaYaw %.4f heading %.3f speed %.2f/%.2f',
             ent:GetMoveX(idx), ent:GetMoveY(idx), ent:GetMoveDeltaX(idx), ent:GetMoveDeltaY(idx), ent:GetMoveDeltaYaw(idx),
             ent:GetHeading(idx), ent:GetMovementSpeed(idx), ent:GetMovementSpeed2(idx));
-        -- Where does the game keep the way it really moves? While that is off the facing, every float in the model
-        -- and the entity that holds it (as a heading, or its opposite) is a candidate; each such frame keeps those
-        -- that still hold it.
-        if dir and math.abs(wrapAngle(dir - game)) > 0.04 then
-            local bases = { actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0,
-                entity = ent.GetRawEntity and ent:GetRawEntity(idx) or 0 };
-            local sizes = { actor = 0xC00, entity = 0x300 };
-            L.scan = L.scan or {};
+        -- Is there a facing the drawn model turns toward on its own, lagging ours? While the facing holds still,
+        -- every float in the model and the entity that holds it (as a heading, its opposite or the camera yaw
+        -- behind it) is a candidate, the copies xifui writes left out; for a while after each turn, every candidate
+        -- that is not where we put the facing is logged, with how far behind it is.
+        local turned = L.prevGame and math.abs(wrapAngle(game - L.prevGame)) or 0;
+        L.prevGame = game;
+        local bases = { actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0,
+            entity = ent.GetRawEntity and ent:GetRawEntity(idx) or 0 };
+        local sizes = { actor = 0xC00, entity = 0x300 };
+        local skip = {};
+        for _, off in ipairs(ACTOR_YAW) do skip[off] = true; end
+        local function as(kind, v)
+            if kind == 'h' then return v; elseif kind == '-h' then return -v; end
+            return M.headingFor(v);
+        end
+        local t = M.sys.now();
+        if turned < 0.002 and not (L.lagUntil and t < L.lagUntil) then
+            L.lag = {};
             for name, base in pairs(bases) do
                 if type(base) == 'number' and base ~= 0 then
                     local found = {};
                     for off = 0, sizes[name] - 4, 4 do
-                        local v = ashita.memory.read_float(base + off);
-                        if v == v and math.abs(v) <= 7 then
-                            if math.abs(wrapAngle(v - dir)) < 0.012 then found[off] = 'h'; end
-                            if math.abs(wrapAngle(v + dir)) < 0.012 then found[off] = '-h'; end
-                            if math.abs(wrapAngle(v - M.yawBehind(dir))) < 0.012 then found[off] = 'yaw'; end
+                        if not (name == 'actor' and skip[off]) then
+                            local v = ashita.memory.read_float(base + off);
+                            if v == v and math.abs(v) <= 7 and math.abs(v) > 0.01 then
+                                for _, kind in ipairs({ 'h', '-h', 'yaw' }) do
+                                    if math.abs(wrapAngle(as(kind, v) - game)) < 0.003 then found[off] = kind; end
+                                end
+                            end
                         end
                     end
-                    local was = L.scan[name];
-                    local keep = {};
-                    if was then for off, k in pairs(was) do if found[off] == k then keep[off] = k; end end
-                    else keep = found; end
-                    L.scan[name] = keep;
-                    local list = {};
-                    for off, k in pairs(keep) do list[#list + 1] = ('0x%X(%s)'):format(off, k); end
-                    table.sort(list);
-                    debug.log('steer scan %s: %d left: %s', name, #list, table.concat(list, ' ', 1, math.min(#list, 24)));
+                    L.lag[name] = found;
                 end
+            end
+        elseif turned > 0.05 then
+            L.lagUntil = t + 0.6;
+        end
+        if L.lag and L.lagUntil and t < L.lagUntil then
+            if type(bases.actor) == 'number' and bases.actor ~= 0 then
+                local parts = {};
+                for _, q in ipairs(ACTOR_POS) do
+                    parts[#parts + 1] = ('%.3f'):format(math.sqrt((ashita.memory.read_float(bases.actor + q[1]) - x) ^ 2
+                        + (ashita.memory.read_float(bases.actor + q[2]) - y) ^ 2));
+                end
+                debug.log('steer lag model position: %s from the character', table.concat(parts, ' / '));
+            end
+            for name, base in pairs(bases) do
+                local list, n = {}, 0;
+                for off, kind in pairs(L.lag[name] or {}) do
+                    n = n + 1;
+                    local d = wrapAngle(as(kind, ashita.memory.read_float(base + off)) - game);
+                    if math.abs(d) > 0.02 then list[#list + 1] = ('0x%X(%s)%+.2f'):format(off, kind, d); end
+                end
+                table.sort(list);
+                debug.log('steer lag %s: %d of %d off the facing: %s', name, #list, n,
+                    table.concat(list, ' ', 1, math.min(#list, 16)));
             end
         end
     end);
