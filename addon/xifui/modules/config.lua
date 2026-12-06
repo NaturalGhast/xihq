@@ -4,6 +4,8 @@
 
 local imgui    = require('imgui');
 local channels = require('modules.chat.channels');
+local keys     = require('modules.keys.init');
+local dik      = require('modules.keys.dik');
 
 local M = { open = { false } };
 local X, save, chatmod;
@@ -154,6 +156,42 @@ local function cameraTab(c)
     sliderI('Left drag starts after (px)', 'drag_px', c, 2, 30);
 end
 
+local function keysTab(k)
+    check('Use these keys', 'enabled', k, keys.rebuild);
+    tip('Off: the game gets the keyboard as it is.');
+    local preset = keys.PRESETS[k.preset] or keys.PRESETS.game;
+    imgui.SetNextItemWidth(220);
+    if imgui.BeginCombo('Start from', preset.label) then
+        for _, name in ipairs(keys.PRESET_ORDER) do
+            if imgui.Selectable(keys.PRESETS[name].label, name == k.preset) then keys.usePreset(name); end
+        end
+        imgui.EndCombo();
+    end
+    tip('Puts every control back on that layout\'s keys (your changes are cleared).');
+    sliderI('Turn speed (degrees a second)', 'turn_rate', k, 60, 360);
+
+    imgui.Separator();
+    imgui.TextWrapped('Click a key, then press the one you want. Esc keeps it; Backspace or Delete clears it. Menus, events, and anything with Ctrl or Alt held keep the game\'s own keys.');
+    if keys.captureNote then imgui.TextColored({ 1, 0.85, 0.4, 1 }, keys.captureNote); end
+    for _, group in ipairs(keys.GROUPS) do
+        imgui.Spacing();
+        imgui.TextDisabled(group);
+        for _, a in ipairs(keys.ACTIONS) do
+            if a.group == group then
+                local label = keys.capturing == a.id and 'Press a key...' or dik.name(keys.keyFor(a.id));
+                if imgui.Button(label .. '##key_' .. a.id, { 130, 0 }) then keys.startCapture(a.id); end
+                imgui.SameLine();
+                imgui.Text(a.label);
+                local native = a.native and a.native[1];
+                if native and keys.keyFor(a.id) ~= native then
+                    imgui.SameLine();
+                    imgui.TextDisabled(('(game: %s%s)'):format(a.shift and 'Shift+' or '', dik.name(native)));
+                end
+            end
+        end
+    end
+end
+
 function M.draw(scale)
     if not M.open[1] then return; end
     local s = X.settings.chat;
@@ -165,6 +203,7 @@ function M.draw(scale)
             if imgui.BeginTabItem('Colours') then colorsTab(s); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Tabs') then tabsTab(); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Camera') then cameraTab(X.settings.camera); imgui.EndTabItem(); end
+            if imgui.BeginTabItem('Keys') then keysTab(X.settings.keys); imgui.EndTabItem(); end
             imgui.EndTabBar();
         end
     end

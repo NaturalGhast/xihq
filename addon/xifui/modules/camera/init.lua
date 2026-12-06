@@ -636,6 +636,31 @@ end
 
 local function now() return M.sys.now(); end
 
+-- Keyboard turning (the key editor's Turn left / Turn right): radians a second, positive turns right.
+M.turnInput = function () return 0; end
+
+---True while the right button steers (the key editor makes Turn strafe then, as in WoW).
+function M.steering()
+    return S ~= nil and S.enabled and L.looking ~= nil and S.rmb and held(VK_RBUTTON);
+end
+
+---Turns the character, and the camera with it, by d radians (negative turns right).
+local function keyTurn(d)
+    local addr = cameraAddr();
+    if not addr or gameNeedsCamera() then return; end
+    if L.free then
+        -- Looking around with the left button: the character turns, the camera stays where it looks.
+        L.free.runYaw = wrapAngle(L.free.runYaw + d);
+        if not L.autoRun then turnCharacter(L.free.runYaw, 'keys'); end
+        return;
+    end
+    if not O.active then takeOver(addr); end
+    O.yaw = wrapAngle(O.yaw + d);
+    if L.easing then L.easing = wrapAngle(L.easing + d); end
+    local h = characterHeading();
+    turnCharacter(h and wrapAngle(M.yawBehind(h) + d) or O.yaw, 'keys');
+end
+
 ---d3d_present: turns the camera by how far the mouse moved since last frame, and holds it.
 function M.update()
     if S and S.enabled then reach.set(S.zoom_max + 1); end   -- follows the Farthest zoom slider
@@ -679,6 +704,8 @@ function M.update()
             O.yaw = wrapAngle(O.yaw + diff * (1 - math.exp(-dt / EASE_TIME)));
         end
     end
+    local rate = S.enabled and M.turnInput() or 0;
+    if rate ~= 0 and dt > 0 then keyTurn(-rate * dt); end
     if O.near and t - (O.pulledAt or 0) >= NEAR_HOLD then
         O.growSpeed = math.min((O.growSpeed or 0) + NEAR_ACCEL * dt, NEAR_SPEED);
         O.near = O.near + O.growSpeed * dt;

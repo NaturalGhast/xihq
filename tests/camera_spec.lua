@@ -642,6 +642,34 @@ test('walls: against a wall the camera holds still, then probes back out only by
     eq(widest < 0.05, true, ('never drawn more than a hair past the wall (%.3f)'):format(widest));
 end);
 
+test('keyboard turning turns the character and the camera together', function ()
+    fresh(1, 0.3);
+    player.yaw = camera.headingFor(1);
+    camera.turnInput = function () return math.pi; end        -- turning right at 180 degrees a second
+    camera.update();                                           -- takes the camera
+    clock = clock + 0.1; camera.update();
+    clock = clock + 0.1; camera.update();
+    camera.turnInput = function () return 0; end
+    near((gameAngles()), 1 - 0.2 * math.pi, 'camera turned right by 36 degrees');
+    near(orbit.angleDiff(player.yaw, camera.headingFor(1 - 0.2 * math.pi)), 0, 'character with it');
+    near(select(2, gameAngles()), 0.3, 'pitch kept');
+end);
+
+test('keyboard turning while looking around with the left button turns only the character', function ()
+    fresh(1, 0.3);
+    player.yaw = camera.headingFor(1);
+    leftDrag(100);
+    local camYaw = camera.O.yaw;
+    local run = camera.L.free.runYaw;
+    camera.turnInput = function () return -math.pi; end       -- turning left
+    clock = clock + 0.1; camera.update();
+    camera.turnInput = function () return 0; end
+    near(camera.O.yaw, camYaw, 'the camera stays where it looks');
+    near(orbit.angleDiff(camera.L.free.runYaw, run), 0.1 * math.pi, 'the run direction turned left');
+    near(orbit.angleDiff(player.yaw, camera.headingFor(camera.L.free.runYaw)), 0, 'the character faces it');
+    buttons[1] = nil; mouse(0x202);
+end);
+
 -- Every debug line runs (a bad format string there unloads the add-on in game).
 test('with /xifui debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
     local dbg = require('lib.debug');

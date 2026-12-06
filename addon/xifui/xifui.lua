@@ -18,6 +18,8 @@ local settings = require('settings');
 local imgui    = require('imgui');
 local chatmod  = require('modules.chat.init');
 local camera   = require('modules.camera.init');
+local keys     = require('modules.keys.init');
+local gamestate = require('lib.gamestate');
 local config   = require('modules.config');
 local debug    = require('lib.debug');
 
@@ -67,6 +69,12 @@ local defaults = T{
         zoom_max     = 30,
         version      = 1,       -- settings layout (camera.init brings older ones up to date)
     },
+    keys = T{
+        enabled      = true,
+        preset       = 'game',  -- 'game' (the game's own keys) or 'wow' (A/D turn, Q/E strafe)
+        turn_rate    = 180,     -- degrees a second for Turn left / Turn right
+        binds        = T{},     -- keys you changed: control id -> DirectInput key (0: none)
+    },
 };
 
 local xui = { settings = settings.load(defaults) };
@@ -78,6 +86,7 @@ settings.register('settings', 'xifui_settings_update', function (s)
         xui.settings = s;
         chatmod.settingsChanged(s.chat);
         camera.settingsChanged(s.camera);
+        keys.settingsChanged(s.keys);
         chatmod.loadFont();
     end
     settings.save();
@@ -98,6 +107,22 @@ ashita.events.register('load', 'xifui_load', function ()
     chatmod.init(xui.settings.chat, save);
     chatmod.loadFont();
     if camera.init(xui.settings.camera) then save(); end
+    keys.init(xui.settings.keys, save);
+    -- Keyboard turning goes through the camera; the right button makes Turn strafe instead. With mouselook
+    -- off there is no camera to turn, so Turn runs sideways the game's way.
+    camera.turnInput = function ()
+        return keys.turnAxis * math.rad(xui.settings.keys.turn_rate or 180);
+    end
+    keys.steering = function () return camera.steering() or not xui.settings.camera.enabled; end
+    -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them.
+    local lastWhy;
+    keys.bypass = function ()
+        local m = gamestate.menu();
+        local why = gamestate.event() and 'an event' or ((m ~= '' and m ~= 'playermo') and ('menu "' .. m .. '"') or nil);
+        if debug.on and why ~= lastWhy then debug.log('keys: %s', why and ('left to the game: ' .. why) or 'remapped again'); end
+        lastWhy = why;
+        return why ~= nil;
+    end
     config.init(xui, save, chatmod);
 end);
 
@@ -112,9 +137,13 @@ ashita.events.register('text_in', 'xifui_text_in', function (e)
 end);
 
 ashita.events.register('key', 'xifui_key', function (e) chatmod.key(e); end);
-ashita.events.register('key_data', 'xifui_key_data', function (e) chatmod.key_data(e); end);
+ashita.events.register('key_data', 'xifui_key_data', function (e)
+    chatmod.key_data(e);
+    if not e.blocked then keys.key_data(e); end
+end);
 ashita.events.register('key_state', 'xifui_key_state', function (e)
     chatmod.key_state(e);
+    keys.key_state(e);
     camera.key_state(e);
 end);
 ashita.events.register('mouse', 'xifui_mouse', function (e) camera.mouse(e); end);
@@ -136,6 +165,7 @@ local function help()
     say('/xifui native on|off - hides or shows the game\'s own chat log while the window is on.');
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
     say('/xifui camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
+    say('/xifui keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
     say('/xifui debug - logs keys and camera to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
 end
@@ -168,6 +198,9 @@ ashita.events.register('command', 'xifui_command', function (e)
         camera.settingsChanged(xui.settings.camera);
         save();
         say('Mouselook ' .. (xui.settings.camera.enabled and 'on.' or 'off: the game\'s own mouse camera is back.'));
+    elseif args[2]:any('keys') and args[3] and args[3]:any('wow', 'game') then
+        keys.usePreset(args[3]:lower());
+        say('Keys: ' .. keys.PRESETS[args[3]:lower()].label .. '. Change any of them in /xifui, Keys.');
     elseif args[2]:any('camtrace') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         camera.startTrace(tonumber(args[3] or '') or 5);

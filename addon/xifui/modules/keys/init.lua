@@ -1,0 +1,243 @@
+--[[
+* xifui - game key remapping.
+*
+* The game reads the keyboard as a DirectInput key state (key_state): one byte per key, held or not. Each
+* of the game's controls listed here has its own key in the game (its "native" key). You pick the key
+* you want for it; each frame xifui rewrites the key state so the game sees the native key held while
+* yours is. Keys you haven't changed pass as they are.
+*
+* Left alone (the game gets the keyboard as it is): while a game menu or an event is open, and while Ctrl
+* or Alt is held (macro palettes and the game's Ctrl/Alt shortcuts).
+*
+* "Turn" is xifui's own control: it turns the character and the camera (as A/D do in WoW). While the
+* right button steers, it strafes instead.
+--]]
+
+local dik      = require('modules.keys.dik');
+local debug    = require('lib.debug');
+local ffi      = require('ffi');
+
+local M = {};
+local S;
+
+local W, A, SK, D = 0x11, 0x1E, 0x1F, 0x20;
+
+-- The game's controls. native: the keys the game knows it by. shift: also hold Shift (the game's strafe,
+-- which keeps the character facing ahead). turn: xifui turns the character (-1 left, 1 right).
+M.ACTIONS = {
+    { id = 'forward',      group = 'Movement', label = 'Move forward',          native = { W } },
+    { id = 'back',         group = 'Movement', label = 'Move back',             native = { SK } },
+    { id = 'left',         group = 'Movement', label = 'Move left (turns to run)', native = { A } },
+    { id = 'right',        group = 'Movement', label = 'Move right (turns to run)', native = { D } },
+    { id = 'backpedal',    group = 'Movement', label = 'Back up (keep facing)',  native = { SK }, shift = true },
+    { id = 'strafe_left',  group = 'Movement', label = 'Strafe left',           native = { A }, shift = true },
+    { id = 'strafe_right', group = 'Movement', label = 'Strafe right',          native = { D }, shift = true },
+    { id = 'turn_left',    group = 'Movement', label = 'Turn left',             turn = -1, steer = { A } },
+    { id = 'turn_right',   group = 'Movement', label = 'Turn right',            turn = 1,  steer = { D } },
+    { id = 'walk',         group = 'Movement', label = 'Walk / run',            native = { 0x13 } },
+    { id = 'autorun',      group = 'Movement', label = 'Auto-run',              native = { 0x47 } },
+
+    { id = 'cam_left',     group = 'Camera',   label = 'Camera left',           native = { 0x24 } },
+    { id = 'cam_right',    group = 'Camera',   label = 'Camera right',          native = { 0x26 } },
+    { id = 'cam_up',       group = 'Camera',   label = 'Camera up',             native = { 0x17 } },
+    { id = 'cam_down',     group = 'Camera',   label = 'Camera down',           native = { 0x25 } },
+    { id = 'zoom_in',      group = 'Camera',   label = 'Zoom in',               native = { 0x33 } },
+    { id = 'zoom_out',     group = 'Camera',   label = 'Zoom out',              native = { 0x34 } },
+    { id = 'view',         group = 'Camera',   label = 'First person / third',  native = { 0x2F } },
+
+    { id = 'nearest',      group = 'Targeting', label = 'Target nearest',       native = { 0x42 } },
+    { id = 'cycle',        group = 'Targeting', label = 'Switch target',        native = { 0x0F } },
+    { id = 'lock',         group = 'Targeting', label = 'Lock on',              native = { 0x23 } },
+    { id = 'confirm',      group = 'Targeting', label = 'Select / act',         native = { 0x1C } },
+    { id = 'cancel',       group = 'Targeting', label = 'Cancel',               native = { 0x01 } },
+
+    { id = 'menu',         group = 'Menus',    label = 'Main menu',             native = { 0x0C } },
+};
+M.byId = {};
+for _, a in ipairs(M.ACTIONS) do M.byId[a.id] = a; end
+M.GROUPS = { 'Movement', 'Camera', 'Targeting', 'Menus' };
+
+-- Presets: the key each control starts on (0 = none). Anything not listed is on its native key.
+M.PRESETS = {
+    game = { label = 'FFXI (the game\'s keys)', keys = {
+        backpedal = 0, strafe_left = 0, strafe_right = 0, turn_left = 0, turn_right = 0,
+    } },
+    wow = { label = 'WoW / FFXIV style', keys = {
+        back = 0, left = 0, right = 0,
+        backpedal = SK, strafe_left = 0x10, strafe_right = 0x12, turn_left = A, turn_right = D,
+    } },
+};
+M.PRESET_ORDER = { 'game', 'wow' };
+
+---The key a control is on now (0: none).
+function M.keyFor(id)
+    local own = S and S.binds and S.binds[id];
+    if own ~= nil then return own; end
+    local preset = M.PRESETS[S and S.preset or 'game'] or M.PRESETS.game;
+    local p = preset.keys[id];
+    if p ~= nil then return p; end
+    local a = M.byId[id];
+    return a.native and a.native[1] or 0;
+end
+
+-- ---------------------------------------------------------------- the rewrite
+
+local map = {};        -- { key = k, action = a }
+local managed = {};    -- keys whose byte xifui writes
+M.changed = {};        -- keys whose meaning changed (their window/buffered events are kept from the game)
+
+local function outputs(pressed, steering)
+    local out, turn = {}, 0;
+    for _, m in ipairs(map) do
+        if pressed[m.key] then
+            local a = m.action;
+            if a.turn then
+                if steering then
+                    for _, g in ipairs(a.steer) do out[g] = true; end
+                    out[dik.LSHIFT] = true;
+                else
+                    turn = turn + a.turn;
+                end
+            else
+                for _, g in ipairs(a.native) do out[g] = true; end
+                if a.shift then out[dik.LSHIFT] = true; end
+            end
+        end
+    end
+    return out, turn;
+end
+
+---Works out what each key does, after a settings change.
+function M.rebuild()
+    map, managed, M.changed = {}, {}, {};
+    if not S then return; end
+    for _, a in ipairs(M.ACTIONS) do
+        for _, g in ipairs(a.native or a.steer) do managed[g] = true; end
+        local k = M.keyFor(a.id);
+        if k and k ~= 0 then
+            managed[k] = true;
+            map[#map + 1] = { key = k, action = a };
+        end
+    end
+    -- A key whose output, pressed alone, is not itself has a new meaning.
+    for k in pairs(managed) do
+        local out = outputs({ [k] = true }, false);
+        local same = out[k] == true;
+        for g in pairs(out) do if g ~= k then same = false; end end
+        if not same then M.changed[k] = true; end
+    end
+end
+
+M.turnAxis = 0;
+M.steering = function () return false; end   -- set by xifui: true while the right button steers
+M.bypass = function () return false; end     -- set by xifui: true while a menu or an event has the keys
+
+local function modifierHeld(p)
+    for _, k in ipairs(dik.MODIFIERS) do if p[k] ~= 0 then return true; end end
+    return false;
+end
+
+local lastLog;
+
+---key_state: rewrites the key state the game reads.
+function M.key_state(e)
+    M.turnAxis = 0;
+    if not e.data_raw or not S then return; end
+    local p = ffi.cast('uint8_t*', e.data_raw);
+    if M.capturing then M.capture(p); return; end
+    if not S.enabled or M.bypass() or modifierHeld(p) then return; end
+    local pressed = {};
+    for k in pairs(managed) do
+        if p[k] >= 0x80 then pressed[k] = true; end
+        p[k] = 0;
+    end
+    local out, turn = outputs(pressed, M.steering());
+    for g in pairs(out) do p[g] = 0x80; end
+    M.turnAxis = turn;
+    if debug.on then
+        local s = {};
+        for g in pairs(out) do s[#s + 1] = dik.name(g); end
+        table.sort(s);
+        local line = table.concat(s, '+') .. (turn ~= 0 and (' turn ' .. turn) or '');
+        if line ~= lastLog then lastLog = line; debug.log('keys: game sees [%s]', line); end
+    end
+end
+
+---key_data: a key whose meaning changed doesn't also reach the game as a buffered press.
+function M.key_data(e)
+    if not S or not S.enabled or M.bypass() then return; end
+    if M.capturing then e.blocked = true; return; end
+    if e.key and M.changed[e.key] then e.blocked = true; end
+end
+
+-- ---------------------------------------------------------------- picking a key (the settings window)
+
+local before = {};
+
+---Starts listening for the next key press for a control.
+function M.startCapture(id)
+    M.capturing, M.captureNote = id, nil;
+    before = {};
+end
+
+function M.capture(p)
+    for k = 1, 255 do
+        local down = p[k] >= 0x80;
+        if down and before[k] == false then
+            local id = M.capturing;
+            M.capturing = nil;
+            if k == dik.ESC then
+                M.captureNote = 'Kept as it was.';
+            else
+                local key = (k == dik.BACKSPACE or k == dik.DELETE) and 0 or k;
+                M.assign(id, key);
+            end
+            break;
+        end
+        before[k] = down;
+    end
+    for k = 0, 255 do p[k] = 0; end   -- the game sees nothing while a key is being picked
+end
+
+---Puts a control on a key (0: none); another control on that key loses it.
+function M.assign(id, key)
+    S.binds = S.binds or {};
+    local moved;
+    if key ~= 0 then
+        for _, a in ipairs(M.ACTIONS) do
+            if a.id ~= id and M.keyFor(a.id) == key then
+                S.binds[a.id] = 0;
+                moved = a.label;
+            end
+        end
+    end
+    S.binds[id] = key;
+    M.captureNote = moved and ('%s is on %s now; %s has no key.'):format(M.byId[id].label, dik.name(key), moved) or nil;
+    M.rebuild();
+    if M.saved then M.saved(); end
+end
+
+---Back to a preset's keys.
+function M.usePreset(name)
+    S.preset = name;
+    S.binds = {};
+    M.rebuild();
+    if M.saved then M.saved(); end
+end
+
+function M.init(settings, saveFn)
+    S, M.saved = settings, saveFn;
+    S.binds = S.binds or {};
+    M.rebuild();
+end
+
+function M.settingsChanged(settings)
+    S = settings;
+    S.binds = S.binds or {};
+    M.capturing = nil;
+    M.rebuild();
+end
+
+M.S = function () return S; end
+
+return M;
