@@ -123,18 +123,19 @@ end
 
 -- The game's look-at point trails the character while it runs (0.7 yalm behind at a run, drawn after it by a
 -- slow spring; measured with /xifui camtrace). A spring in the world goes wrong in a sharp turn: a 180 left it
--- ahead of the character, and for half a second the view crept on at under half the running speed. Locked onto
--- the character instead, the view started at full speed the instant the run did, ahead of the model easing into
--- its stride. So the held camera orbits a point that trails the character along the way it runs, by how fast it
--- has been running lately (FOLLOW_LAG seconds of it, eased over FOLLOW_EASE): it eases in at a start, glides on
--- at a stop, and in a turn swings round with the run instead of being left behind. Across the ground only: the
--- game's height is kept, so a jump or stairs still ease. A look-at more than FOLLOW_REACH off the character is
--- somewhere the game chose on purpose and is left alone.
+-- ahead of the character, and for half a second the view crept on at under half the running speed. A point
+-- trailing along the run fixed that, but the camera then turned about a point behind the character, so sweeping
+-- it with the right button swung the character sideways across the view. Locked onto the character with no give
+-- at all, the view started at full speed the instant the run did, ahead of the model easing into its stride.
+-- So the held camera orbits the character itself, and the give is in its distance: running away from the camera
+-- it falls back by FOLLOW_LAG seconds of that speed (eased over FOLLOW_EASE), running toward it closes in the
+-- same way. It eases in at a start and glides on at a stop, and any turn pivots exactly on the character.
+-- Across the ground only: the game's height is kept, so a jump or stairs still ease. A look-at more than
+-- FOLLOW_REACH off the character is somewhere the game chose on purpose and is left alone.
 local FOLLOW_REACH = 2;
 local FOLLOW_LAG = 0.08;
 local FOLLOW_EASE = 0.15;
-local FOLLOW_TURN = 0.06;                          -- seconds the trail's way takes to swing round
-local F = { lag = 0, ux = 0, uy = 0 };
+local F = { lag = 0 };
 M.follow = F;
 
 local function playerXY()
@@ -149,37 +150,32 @@ local function playerXY()
     return nil;
 end
 
----Once a frame: how fast, and which way, the character has been running (for the trail in readView).
-local function follow(dt)
+---Once a frame: eases F.lag (yalms added to the camera's distance) toward FOLLOW_LAG seconds of how fast the
+---character is running away from the camera, whose yaw is given (nil: not held, no lag).
+local function follow(dt, yaw)
     local x, y = playerXY();
     if not x then F.lag, F.x = 0, nil; return; end
     if F.x and dt and dt > 0 then
         local dx, dy = x - F.x, y - F.y;
-        local d = math.sqrt(dx * dx + dy * dy);
-        if d > 1.5 then
-            F.lag = 0;                                     -- a warp, not a run
-        else
-            if d > 1e-4 then
-                local k = 1 - math.exp(-dt / FOLLOW_TURN);
-                F.ux, F.uy = F.ux + (dx / d - F.ux) * k, F.uy + (dy / d - F.uy) * k;
-            end
-            local want = math.min(d / dt, 12) * FOLLOW_LAG;
-            F.lag = F.lag + (want - F.lag) * (1 - math.exp(-dt / FOLLOW_EASE));
+        local want = 0;
+        if yaw and dx * dx + dy * dy < 1.5 * 1.5 then          -- farther is a warp, not a run
+            local h = M.headingFor(yaw);                       -- away from the camera: (cos h, -sin h)
+            local away = (dx * math.cos(h) - dy * math.sin(h)) / dt;
+            want = math.max(-12, math.min(12, away)) * FOLLOW_LAG;
         end
+        F.lag = F.lag + (want - F.lag) * (1 - math.exp(-dt / FOLLOW_EASE));
     end
     F.x, F.y = x, y;
 end
 
----The camera, and the point it orbits: just behind the character (see FOLLOW_LAG), when the game's look-at is
----near it. The third value is true when that point is not the game's own.
+---The camera, and the point it orbits: the character, when the game's look-at is near it. The third value is
+---true when that point is not the game's own.
 local function readView(addr)
     local cam, focal = readCamera(addr);
     local x, y = playerXY();
     if x then
         local dx, dy = x - focal.x, y - focal.y;
-        if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then
-            return cam, { x = x - F.ux * F.lag, y = y - F.uy * F.lag, z = focal.z }, true;
-        end
+        if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then return cam, { x = x, y = y, z = focal.z }, true; end
     end
     return cam, focal, false;
 end
@@ -486,7 +482,7 @@ local function apply(phase)
             end
         end
     end
-    local dist = O.dist;
+    local dist = ours and math.max(O.dist + F.lag, NEAR_MIN) or O.dist;   -- the give (see FOLLOW_LAG)
     if S.collide then
         if O.near then dist = math.min(dist, O.near); end
         dist = groundDist(focal, O.pitch, dist);
@@ -939,7 +935,7 @@ function M.update()
     local t = now();
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
     L.lastT = t;
-    follow(dt);
+    follow(dt, O.active and O.yaw or nil);
     traceSteer('present', dt);
 
     if L.looking then

@@ -240,33 +240,39 @@ test('the camera orbits the character, not the look-at the game trails behind it
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
-test('the camera trails a running character a little, eases at a start and stop, and keeps up in a turn', function ()
+test('the camera gives a little with a run, in distance only, and turns right about the character', function ()
     local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
     local px, py = 0, 0;
     entity.GetLocalPositionX = function () return px; end;
     entity.GetLocalPositionY = function () return py; end;
     fresh(2, 0.3);
     buttons[2] = true; mouse(0x204);
-    local function run(vx, vy, seconds)
-        for _ = 1, math.floor(seconds / 0.01 + 0.5) do
-            px, py = px + vx * 0.01, py + vy * 0.01;
-            clock = clock + 0.01;
-            setCam(getCam(), { x = px, y = py, z = 0 });    -- the game's look-at, near the character
-            camera.update();
-        end
-        local _, f = getCam();
-        return f;
+    local function step(speed, dx)
+        local h = camera.headingFor(camera.O.yaw);          -- away from the camera
+        px, py = px + math.cos(h) * speed * 0.01, py - math.sin(h) * speed * 0.01;
+        clock = clock + 0.01;
+        setCam(getCam(), { x = px, y = py, z = 0 });        -- the game's look-at, near the character
+        if dx then cursor.x = cursor.x + dx; end
+        camera.update();
     end
-    local f = run(4, 0, 0.05);
-    local early = px - f.x;
-    f = run(4, 0, 1);
-    near(px - f.x, 0.32, 'at a run: 0.08 s of it behind', 0.005);
-    eq(early < 0.2, true, 'growing at the start (eases in)');
-    near(f.y, py, 'straight behind', 0.005);
-    f = run(-4, 0, 0.3);
-    eq(f.x - px > 0.25, true, 'turned right round, it is behind again, not left ahead');
-    f = run(0, 0, 1);
-    near(f.x, px, 'stopped: settled on the character', 0.005);
+    local function run(speed, seconds, dx)
+        for _ = 1, math.floor(seconds / 0.01 + 0.5) do step(speed, dx); end
+        local c, f = getCam();
+        local _, _, d = orbit.angles(c, f);
+        return f, d - camera.O.dist;
+    end
+    local _, early = run(4, 0.05);
+    local f, give = run(4, 1);
+    near(give, 0.32, 'running away: 0.08 s of it further off', 0.005);
+    eq(early > 0 and early < 0.2, true, 'growing at the start (eases in)');
+    near(f.x, px, 'looking right at the character', 1e-6); near(f.y, py, nil, 1e-6);
+    f, give = run(4, 0.3, 4);                                     -- sweeping the camera round mid-run
+    near(f.x, px, 'a turn pivots on the character', 1e-6); near(f.y, py, nil, 1e-6);
+    near(give, 0.32, 'and the give holds', 0.01);
+    f, give = run(-4, 1);
+    near(give, -0.32, 'running toward the camera: it closes in as much', 0.01);
+    f, give = run(0, 1);
+    near(give, 0, 'stopped: settled at the held distance', 0.005);
     buttons[2] = nil; mouse(0x205);
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
