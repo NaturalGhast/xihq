@@ -946,6 +946,20 @@ local function traceSteer(phase, dt)
             ent:GetMoveX(idx), ent:GetMoveY(idx), ent:GetMoveDeltaX(idx), ent:GetMoveDeltaY(idx), ent:GetMoveDeltaYaw(idx),
             ent:GetHeading(idx), ent:GetMovementSpeed(idx), ent:GetMovementSpeed2(idx), tostring(ent:GetStatus(idx)),
             af:GetIsAutoRunning(), af:GetFollowDeltaX(), af:GetFollowDeltaY(), tostring(L.autoRun), tostring(M.steering()));
+        -- the motion the model plays: its name at model+0x7D8 ('idl ', 'jmp ', found by jumptest players), and the
+        -- words after it, to see what a quick turn plays while the character runs on
+        local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+        if actor ~= 0 and M.isModel(ashita.memory.read_float, actor, x, y) then
+            local ru = ashita.memory.read_uint32;
+            local v = ru(actor + 0x7D8);
+            local name = {};
+            for i = 0, 3 do
+                local c = bit.band(bit.rshift(v, i * 8), 0xFF);
+                name[#name + 1] = (c >= 0x20 and c <= 0x7E) and string.char(c) or '.';
+            end
+            debug.log("steer motion: '%s' %08X %08X %08X %08X", table.concat(name), ru(actor + 0x7DC), ru(actor + 0x7E0),
+                ru(actor + 0x7E4), ru(actor + 0x8B4));
+        end
     end);
     if not okX then debug.log('steer extras: %s', tostring(errX)); end
     -- Where the game's camera looks (its look-at point) against where the character stands, along the way it
