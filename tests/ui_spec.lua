@@ -896,6 +896,7 @@ end);
 test('talk: the game draws no arrow, text box or choice menu while xifui shows them', function ()
     local talk = require('modules.ui.windows.talk');
     local saved = talk.hider;
+    local ev0 = talk.inEvent;
     local got = {};
     local open = {};
     talk.hider = { slots = 4, menus = function () return open; end,
@@ -909,10 +910,25 @@ test('talk: the game draws no arrow, text box or choice menu while xifui shows t
     talk.hideNative(true);
     eq(table.concat(got.menus, ','), tostring(0xABC) .. ',' .. tostring(0xDEF), 'choice and wait box hidden, chat line not');
     eq(got.listed[0x200], true, 'the log listed');
-    talk.chatHidesLog = function () return true; end
-    talk.hideNative(true);
+    talk.hideNative(true, true);
     eq(got.menus[3], 0x200, 'the game log hidden too while xifui chat has its place');
+    talk.hideNative(false, true);
+    eq(table.concat(got.menus, ','), tostring(0x200), 'and after the event, only the log');
+    eq(got.arrow, false, 'arrow back after the event');
+    talk.chatHidesLog = function () return true; end
+    talk.inEvent = function () return false; end
+    local en = talk.enabled;
+    talk.enabled = function () return true; end
+    talk.tick();
+    eq(table.concat(got.menus, ','), tostring(0x200), 'tick: log hidden outside events');
+    talk.inEvent = function () return true; end
+    talk.native = true;
+    talk.tick();
+    eq(#got.menus, 0, 'tick: event lines left to the game keep the game log');
+    talk.native = false;
+    talk.inEvent, talk.enabled = ev0, en;
     talk.chatHidesLog = hidesLog;
+    talk.hideNative(true);
     eq(got.quiet[1], 0xABC, 'the choice is kept quiet');
     eq(got.listed[0x100], true, 'every open menu listed');
     eq(got.arrow, true, 'arrow hidden');

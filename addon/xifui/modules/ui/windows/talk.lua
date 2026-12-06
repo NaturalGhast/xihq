@@ -211,23 +211,25 @@ function M.tick()
     local okC, errC = pcall(M.choice.tick, on);
     if not okC then debug.log('talk: choice: %s', tostring(errC)); end
     if not on then M.native = false; end
-    local okH, errH = pcall(M.hideNative, on and not M.native);
+    -- the game's log: not drawn while xifui's chat has its place, but for event lines left to the game
+    local log = M.chatHidesLog() and (on and not M.native or not M.inEvent());
+    local okH, errH = pcall(M.hideNative, on and not M.native, log);
     if not okH then debug.log('talk: hiding the game\'s pieces: %s', tostring(errH)); end
     if debug.on then M.probe(on); end
 end
 
----While xifui shows an event's words and choices, the game's own arrow, wait menu and choice menu are
----not drawn (their keys still work). Anything xifui doesn't show stays the game's.
-function M.hideNative(on)
+---While xifui shows an event's words and choices (on), the game's own arrow, wait menu and choice menu
+---are not drawn (their keys still work); nor is the game's log while log is set. Anything xifui doesn't
+---show stays the game's.
+function M.hideNative(on, log)
     local hide, quiet, listed, names = {}, {}, {}, {};
-    if on or (M.hider.muted and next(M.hider.muted)) then
+    if on or log or (M.hider.muted and next(M.hider.muted)) then
         for _, m in ipairs(M.hider.menus()) do
             listed[m.entry] = true;
             names[#names + 1] = m.name;
             -- from the moment they open until they have closed (their animations too)
-            if not on then
-            elseif M.EVENT_BOXES[m.name] or (m.name == M.choice.MENU and not M.choice.leftToGame)
-                or (m.name == M.LOG and M.chatHidesLog()) then
+            if (on and (M.EVENT_BOXES[m.name] or (m.name == M.choice.MENU and not M.choice.leftToGame)))
+                or (log and m.name == M.LOG) then
                 hide[#hide + 1] = m.entry;
                 if m.name == M.choice.MENU then quiet[#quiet + 1] = m.entry; end
             end
@@ -248,8 +250,9 @@ end
 
 -- The game's text boxes of an event, empty while xifui has the words.
 M.EVENT_BOXES = { rem4li2 = true, rem4line = true };
--- The game's chat log: in events it grows to make room for the (empty) line it waits on. Not drawn in
--- events while xifui's chat has its place (its drawing is all it does; the waiting is done elsewhere).
+-- The game's chat log: in events it grows to make room for the (empty) line it waits on, and shrinks
+-- back only after. Not drawn while xifui's chat has its place (its drawing is all it does; the waiting is
+-- done elsewhere), except in an event whose lines are left to the game.
 M.LOG = 'logwindo';
 M.chatHidesLog = function () return false; end   -- set by xifui from the chat settings
 
