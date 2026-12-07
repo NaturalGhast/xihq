@@ -123,11 +123,11 @@ function M.size(ref, index)
 end
 
 ---Draws a piece stretched over a box. Returns false when the piece isn't there (draw something else).
----flip: mirrored left to right (a right end made from a left one).
+---flip: mirrored left to right (a right end made from a left one); 'v': upside down.
 function M.piece(dl, ref, x0, y0, x1, y1, col, index, flip)
     local tex, u0, v0, u1, v1 = piece(ref, index);
     if not tex then return false; end
-    if flip then u0, u1 = u1, u0; end
+    if flip == 'v' then v0, v1 = v1, v0; elseif flip then u0, u1 = u1, u0; end
     dl:AddImage(tex.ptr, { x0, y0 }, { x1, y1 }, { u0, v0 }, { u1, v1 }, col or 0xFFFFFFFF);
     return true;
 end

@@ -4,8 +4,8 @@
 * other area's maps can be looked at too, from the game's own Map menu groups.
 *
 * Drag: move the map.  Wheel or the rail: zoom.  Right-click: place or remove markers.  The buttons: other
-* areas, who to show, back to you. Opening it again always starts on you. With FFXIV's pieces imported it
-* wears XIV's map frame, buttons, zoom rail, pins and camera cone.
+* areas, who to show, back to you (in the title bar, by the area's name). Opening it again always starts on
+* you. With FFXIV's pieces imported it wears XIV's buttons, zoom rail, pins and camera cone.
 --]]
 
 local imgui = require('imgui');
@@ -185,14 +185,13 @@ local function drawBrowser(x0, y0, bw, bh, s, me)
     imgui.EndChild();
 end
 
--- FFXIV's area map pieces (imported): the frame with its header band, the toolbar buttons, the zoom rail
+-- FFXIV's area map pieces (imported): the toolbar buttons, the zoom rail
 local AM = { 'AreaMap', 6 };
-M.PART = { frame = 13, locate = 1, areas = 2, show = 5, rail = 12, knob = 9 };   -- of AreaMap's list 6
+M.PART = { locate = 1, areas = 2, show = 5, rail = 12, knob = 9 };   -- of AreaMap's list 6
 local NAVI = { 'NaviMap', 3 };
 local PLUS, MINUS = 15, 14;   -- NaviMap's zoom buttons
 local CONE_APEX, CONE_DIR = { 18, 78 }, -math.pi / 4;
-M.FRAME_E = 54;      -- the frame's corners on screen (1080p): the piece's quarter at 150%
-M.HEADER = 46;       -- the frame's header band, where the area's name and the buttons sit
+M.BUTTON = 28;       -- the title bar's buttons (1080p)
 
 ---A square XIV button with an icon (an imported piece), or a drawn one. True when clicked.
 local function iconButton(id, part, x, y, size, tip, label)
@@ -208,6 +207,24 @@ local function iconButton(id, part, x, y, size, tip, label)
     return imgui.IsItemClicked(0);
 end
 M.iconButton = iconButton;
+
+---The title bar's buttons, right to left from right: your location, who to show, other areas.
+function M.titleButtons(right, y, s)
+    local bsz = M.BUTTON * s;
+    local bx = right - bsz;
+    if iconButton('##am_home', M.PART.locate, bx, y, bsz, 'Your location', 'o') then M.home(); end
+    bx = bx - bsz - 6 * s;
+    local showAt = { bx, y + bsz };
+    if iconButton('##am_show', M.PART.show, bx, y, bsz, 'Who to show, markers', 'i') then
+        M.menuAt = showAt;
+        W.openMenu('Map', menuItems(V.zone and maps.row(V.zone, V.map) or nil, nil, nil));
+        W.menu.x, W.menu.y = showAt[1], showAt[2];
+    end
+    bx = bx - bsz - 6 * s;
+    if iconButton('##am_areas', M.PART.areas, bx, y, bsz, V.browse and 'Close the list of areas' or 'Other areas', '=') then
+        V.browse = not V.browse;
+    end
+end
 
 ---Zoom as a place on the rail (0 out .. 1 in) and back.
 local function zoomAt(z) return math.log(z / M.ZOOM_MIN) / math.log(M.ZOOM_MAX / M.ZOOM_MIN); end
@@ -230,36 +247,9 @@ function M.draw(win)
         return;
     end
     local x0, y0, x1, y1 = win.x, win.y, win.x + win.w, win.y + win.h;
-    local xiv = theme.ready and theme.size(AM, M.PART.frame) ~= nil;
-    local fe = M.FRAME_E * s;
-    local function frame(fromRow)
-        if not theme.soft(dl, { AM[1], AM[2], M.PART.frame }, x0, y0, x1, y1, 0.25, fe, nil, fromRow) then
-            dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.line), 4 * s, 0, 1.5 * s);
-        end
-    end
-    -- the frame behind (its header band), the map, then the frame again over the map's edges
-    frame();
-    local pad = xiv and 15 * s or 4 * s;
-
-    -- the header: the area's name, its maps, and the buttons (Areas, who to show, your location)
-    local name = zoneName(V.zone) or ('Area ' .. V.zone);
-    W.text(dl, x0 + 20 * s, y0 + 12 * s, name, theme.C.title, 20, true, true);
-    local bsz = 28 * s;
-    local bx = x1 - pad - 8 * s - bsz;
-    local by = y0 + 11 * s;
-    if iconButton('##am_home', M.PART.locate, bx, by, bsz, 'Your location', 'o') then M.home(); end
-    bx = bx - bsz - 6 * s;
-    local showAt = { bx, by + bsz };
-    if iconButton('##am_show', M.PART.show, bx, by, bsz, 'Who to show, markers', 'i') then
-        M.menuAt = showAt;
-        W.openMenu('Map', menuItems(maps.row(V.zone, V.map), nil, nil));
-        W.menu.x, W.menu.y = showAt[1], showAt[2];
-    end
-    bx = bx - bsz - 6 * s;
-    if iconButton('##am_areas', M.PART.areas, bx, by, bsz, V.browse and 'Close the list of areas' or 'Other areas', '=') then
-        V.browse = not V.browse;
-    end
-    local top = y0 + M.HEADER * s;
+    -- the map fills the window: its name is the window's title, its buttons in the title bar (M.titleButtons)
+    local pad = 0;
+    local top = y0;
 
     local floors = M.floors(V.zone);
     if #floors > 1 then
@@ -280,7 +270,7 @@ function M.draw(win)
 
     -- the list of areas on the left, when open
     local ax0 = x0 + pad;
-    local bottom = y1 - (xiv and 17 * s or 4 * s);
+    local bottom = y1;
     if V.browse then
         local bw = math.min(260 * s, win.w * 0.45);
         drawBrowser(x0 + pad, top, bw, bottom - top, s, me);
@@ -480,12 +470,7 @@ function M.draw(win)
         W.textRight(dl, ax1 - 10 * s, ty + 1 * s, 'Drag: move   Wheel: zoom   Right-click: markers', theme.C.dim, 12, false, true);
     end
 
-    -- the frame again, over the map's edges (not its header)
-    if xiv then
-        frame(2);
-    else
-        dl:AddRect({ ax0, ay0 }, { ax1, ay1 }, theme.u32(theme.C.line), 4 * s, 0, 1.5 * s);
-    end
+    dl:AddRect({ ax0, ay0 }, { ax1, ay1 }, theme.u32(theme.C.line), 2 * s, 0, 1 * s);
 
     if near then
         local kind = mini.byKey[near.d.kind];
@@ -494,7 +479,9 @@ function M.draw(win)
 end
 
 M.def = { id = 'areamap', title = 'Map', w = 760, h = 820, minW = 460, minH = 420, x = 0.30, y = 0.08,
-    resizable = true, draw = M.draw,
+    draw = M.draw,
+    titleText = function () return V.zone and zoneName(V.zone) or nil; end,   -- the area's name
+    titleButtons = M.titleButtons, titleReserve = 3 * 28 + 16,
     onOpen = function () M.home(); end };   -- opened again: back on you, wherever it was left
 
 return M;

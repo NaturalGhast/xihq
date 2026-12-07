@@ -6,6 +6,7 @@
 local imgui = require('imgui');
 local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
+local debug = require('lib.debug');
 
 local M = { defs = {}, list = {}, stack = {}, S = nil };
 
@@ -24,7 +25,10 @@ local moving = {};
 local TITLE = 38;   -- title bar height at 1080p
 local PAD   = 14;
 
----def: { id, title, w, h (1080p px), x, y (0..1 of the screen, first time), draw = fn(win), resizable,
+---def: { id, title, w, h (1080p px), x, y (0..1 of the screen, first time), draw = fn(win),
+---       resizable (every framed window is, by its corner, unless false; never smaller than w, h or minW, minH),
+---       titleText = fn() -> the title shown (title stays its name), titleButtons = fn(right, y, s) (buttons in
+---       the title bar, left of the close button; titleReserve: their width at 1080p, kept from dragging),
 ---       hud = true (no frame or title: a bar, list or gauge that stays up; not closed by Esc),
 ---       dock = fn(sw, sh) -> x, y, h or nil (kept against another window; dragging it moves that one: dockTo),
 ---       closeWith = id (closes when that window does) }
@@ -109,8 +113,42 @@ end
 local WIN_FLAGS = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoScrollbar,
     ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings);
 
+---Whether a framed window can be resized by its corner.
+function M.resizable(def) return not def.hud and def.resizable ~= false; end
+
+-- FFXIV's resize corner (the chat log's gold one): half seen, full while the mouse is on it or it is being
+-- dragged (XIV's own grey one is hard to see on the dark frame)
+M.GRIP = { 'ChatLog', 1 };
+M.GRIP_PART = 4;
+M.GRIP_SIZE = 28;   -- at 1080p
+local gripping;
+
+---The resize corner at a window's bottom right.
+local function drawGrip(def, x, y, ww, wh, s)
+    local g = M.GRIP_SIZE * s;
+    local x1, y1 = x + ww - 8 * s, y + wh - 8 * s;
+    local mx, my = imgui.GetMousePos();
+    local on = mx >= x1 - g and mx <= x1 + 6 * s and my >= y1 - g and my <= y1 + 6 * s;
+    if on and imgui.IsMouseClicked(0) then gripping = def.id; end
+    if gripping == def.id and not imgui.IsMouseDown(0) then gripping = nil; end
+    local lit = on or gripping == def.id;
+    local dl = imgui.GetWindowDrawList();
+    -- the piece's corner is at its top right: turned upside down for the bottom right
+    if not theme.piece(dl, M.GRIP, x1 - g, y1 - g, x1, y1, theme.u32({ 1, 1, 1 }, lit and 1 or 0.5), M.GRIP_PART, 'v') then
+        local col = theme.u32(lit and theme.C.accent or theme.C.dim, lit and 1 or 0.7);
+        for i = 1, 3 do
+            local d = g * i / 3;
+            dl:AddLine({ x1 - d, y1 }, { x1, y1 - d }, col, 1.5 * s);
+        end
+    end
+end
+M.drawGrip = drawGrip;
+
+local GRIP_COLS = { ImGuiCol_ResizeGrip, ImGuiCol_ResizeGripHovered, ImGuiCol_ResizeGripActive };
+
 local function drawFramed(def, st, sw, sh)
     local s = theme.s;
+    local resizable = M.resizable(def);
     local w, h = (st.w or def.w) * s, (st.h or def.h) * s;
     local dx0, dy0, dh = nil, nil, nil;
     if def.dock then dx0, dy0, dh = def.dock(sw, sh); end
@@ -122,10 +160,10 @@ local function drawFramed(def, st, sw, sh)
     else
         imgui.SetNextWindowPos({ (def.x or 0.3) * sw, (def.y or 0.2) * sh }, ImGuiCond_Appearing);
     end
-    if def.resizable and dh then
+    if resizable and dh then
         imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
         imgui.SetNextWindowSizeConstraints({ (def.minW or def.w) * s, h }, { sw, h });
-    elseif def.resizable then
+    elseif resizable then
         imgui.SetNextWindowSize({ w, h }, ImGuiCond_Appearing);
         imgui.SetNextWindowSizeConstraints({ (def.minW or def.w) * s, (def.minH or def.h) * s }, { sw, sh });
     else
@@ -135,14 +173,17 @@ local function drawFramed(def, st, sw, sh)
     moving[def.id] = nil;
 
     local flags = WIN_FLAGS;
-    if not def.resizable then flags = bit.bor(flags, ImGuiWindowFlags_NoResize); end
+    if not resizable then flags = bit.bor(flags, ImGuiWindowFlags_NoResize); end
     local open = { true };
+    -- ImGui's own corner grip unseen: xifui draws XIV's
+    for _, c in ipairs(GRIP_COLS) do imgui.PushStyleColor(c, { 0, 0, 0, 0 }); end
     local began = imgui.Begin(def.title .. '###xifui_win_' .. def.id, open, flags);
+    imgui.PopStyleColor(#GRIP_COLS);
     local okWin, errWin = pcall(function ()
     if began then
         local x, y = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
-        if def.resizable then st.w, st.h = ww / s, wh / s; end
+        if resizable then st.w, st.h = ww / s, wh / s; end
         local focused = imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if focused and M.stack[#M.stack] ~= def.id then raise(def.id); end
         local dl = imgui.GetWindowDrawList();
@@ -150,7 +191,12 @@ local function drawFramed(def, st, sw, sh)
 
         -- title
         local W = require('modules.ui.widgets');
-        W.text(dl, x + PAD * s, y + 4 * s, def.title, theme.C.title, 20, 'title');
+        local title = def.title;
+        if def.titleText then
+            local okT, t = pcall(def.titleText);
+            if okT and t and t ~= '' then title = t; end
+        end
+        W.text(dl, x + PAD * s, y + 4 * s, title, theme.C.title, 20, 'title');
         theme.titleRule(dl, x + PAD * s * 0.6, x + ww - PAD * s * 0.6, y + (TITLE - 3) * s);
 
         -- close button
@@ -169,9 +215,17 @@ local function drawFramed(def, st, sw, sh)
             def.titleRight(dl, cx - 12 * s, y + 8 * s);
         end
 
+        -- buttons of the window's own in the title bar (left of the close button)
+        local reserve = 0;
+        if def.titleButtons then
+            local okB, errB = pcall(def.titleButtons, cx - 10 * s, y + 5 * s, s);
+            if not okB then debug.log('wm: %s title buttons: %s', def.id, tostring(errB)); end
+            reserve = (def.titleReserve or 0) * s;
+        end
+
         -- dragging by the title bar
         imgui.SetCursorScreenPos({ x, y });
-        imgui.InvisibleButton('##drag', { math.max(1, ww - cs - 16 * s), TITLE * s });
+        imgui.InvisibleButton('##drag', { math.max(1, ww - cs - 16 * s - reserve), TITLE * s });
         if imgui.IsItemActive() and imgui.IsMouseDragging(0, 1) then
             local dx, dy = dragDelta();
             imgui.ResetMouseDragDelta(0);
@@ -202,6 +256,7 @@ local function drawFramed(def, st, sw, sh)
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
         end
         imgui.EndChild();
+        if resizable and not dh then drawGrip(def, x, y, ww, wh, s); end
     end
     end);
     imgui.End();

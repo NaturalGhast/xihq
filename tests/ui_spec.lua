@@ -1618,6 +1618,28 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     area.list = nil;
 end);
 
+test('windows: every framed one resizes by its corner, HUD pieces do not; the map is titled with its area', function ()
+    local wm = ui.wm;
+    local framed = 0;
+    for _, def in ipairs(wm.list) do
+        if def.hud then
+            eq(wm.resizable(def), false, def.id .. ': a HUD piece');
+        elseif def.resizable ~= false then
+            framed = framed + 1;
+            eq(wm.resizable(def), true, def.id .. ': resizable');
+        end
+    end
+    eq(framed > 15, true, 'the framed windows');
+    eq(wm.resizable({ id = 'x', resizable = false }), false, 'a window may say no');
+    local area = require('modules.ui.windows.areamap');
+    local mini = require('modules.ui.windows.minimap');
+    local real = mini.zoneName;
+    mini.zoneName = function () return 'Windurst Woods'; end
+    area.V.zone = 241;
+    eq(area.def.titleText(), 'Windurst Woods', 'the map: its area as the title');
+    mini.zoneName = real;
+end);
+
 test('area map: opened again it is back on you; X / Y numbers; the minimap ring buttons', function ()
     local area = require('modules.ui.windows.areamap');
     local wm = ui.wm;
