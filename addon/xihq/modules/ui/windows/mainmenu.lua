@@ -63,7 +63,7 @@ M.BUTTONS = {
     { id = 'logs', label = 'Logs', cat = 3, icon = 21, glyph = 'synth', entries = {
         { label = 'Reputation', act = charPage(6) },
         { label = 'Conquest', act = atPage('currency', function () require('modules.ui.windows.currency').V.group = 1; end) },
-        { label = 'Synthesis', win = 'synth' },
+        { label = 'Synthesis', key = 'win_synth', win = 'synth' },
     } },
     { id = 'travel', label = 'Travel', cat = 4, icon = 7, glyph = 'map', entries = {
         { label = 'Map', key = 'win_map', win = 'areamap' },

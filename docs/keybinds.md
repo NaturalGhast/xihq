@@ -30,14 +30,14 @@ the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar 
 | - | System menu |
 | C | Character |
 | I | Inventory |
-| N | Armoury Chest (opens with Character) |
+| N | Synthesis |
 | P | Actions & Traits (and macros) |
 | M | Map |
 | J | Journal |
 | 1 to 0 | Hotbar 1, slots 1 to 10 |
 | Ctrl+Shift+X | All of XIHQ off and on (classic mode) |
 
-Gear Set, Currency, Trade, the party list's show/hide, the hotbar page keys and hotbars 2 to 10 have no
+Armoury Chest, Gear Set, Currency, Trade, the party list's show/hide, the hotbar page keys and hotbars 2 to 10 have no
 key to start.
 
 ## Common tasks

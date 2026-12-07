@@ -6432,10 +6432,10 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(table.concat(ids, ' '), 'character duty logs travel party social system', "XIV's order");
     local function by(id) for _, b in ipairs(mm.BUTTONS) do if b.id == id then return b; end end end
     local function labels(b) local t = {}; for _, it in ipairs(mm.items(b)) do t[#t + 1] = it[1]; end return table.concat(t, ', '); end
-    eq(labels(by('character')), 'Actions & Traits [P], Character [C], Skills, Merits, Armoury Chest [N], Inventory [I], Gear Set, Currency',
+    eq(labels(by('character')), 'Actions & Traits [P], Character [C], Skills, Merits, Armoury Chest, Inventory [I], Gear Set, Currency',
         'Character: binds in brackets');
     eq(labels(by('duty')), 'Key Items, Journal [J], Missions, Trust');
-    eq(labels(by('logs')), 'Reputation, Conquest, Synthesis');
+    eq(labels(by('logs')), 'Reputation, Conquest, Synthesis [N]');
     eq(labels(by('travel')), 'Map [M]');
     eq(labels(by('party')), 'Party Members, Party List');
     eq(labels(by('social')), 'Search, Trade, Bazaar, Auction House');

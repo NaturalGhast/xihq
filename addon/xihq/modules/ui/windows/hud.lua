@@ -1079,7 +1079,7 @@ M.MENU = {
     { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
     -- off the bar (bar = false), in its More windows list: the menu bar keeps its size
     { id = 'members',   label = 'Party Members', act = function () M.wm.toggle('members'); end, bar = false },
-    { id = 'synth',     label = 'Synthesis', act = function () M.wm.toggle('synth'); end, bar = false },
+    { id = 'synth',     label = 'Synthesis', act = function () M.wm.toggle('synth'); end, key = 'win_synth', bar = false },
     { id = 'search',    label = 'Search', act = function () M.wm.toggle('search'); end, bar = false },
     { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
     { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },

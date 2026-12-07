@@ -74,9 +74,10 @@ M.ACTIONS = {
     { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C
     { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x17 },   -- I (as in FFXIV)
     { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P
-    { id = 'win_armoury',  group = 'Menus',    label = 'Armoury Chest',         own = true, key = 0x31 },   -- N
+    { id = 'win_armoury',  group = 'Menus',    label = 'Armoury Chest',         own = true, key = 0 },
     { id = 'win_map',      group = 'Menus',    label = 'Map',                   own = true, key = 0x32 },   -- M
     { id = 'win_journal',  group = 'Menus',    label = 'Journal (key items, quests)', own = true, key = 0x24 },   -- J
+    { id = 'win_synth',    group = 'Menus',    label = 'Synthesis',             own = true, key = 0x31 },   -- N (FFXIV's Crafting Log)
     { id = 'win_currency', group = 'Menus',    label = 'Currency',              own = true, key = 0 },
     { id = 'win_gearsets', group = 'Menus',    label = 'Gear Set',              own = true, key = 0 },
     { id = 'win_trade',    group = 'Menus',    label = 'Trade (to the targeted NPC)', own = true, key = 0 },
@@ -141,7 +142,14 @@ function M.keyFor(id)
     local p = preset.keys[id];
     if p ~= nil then return p; end
     local a = M.byId[id];
-    if a.key ~= nil then return a.key; end
+    if a.key ~= nil then
+        -- a default gives way to a key you put another control on yourself (a default new since you did)
+        local b = S and rawget(S, 'binds');
+        if a.key ~= 0 and type(b) == 'table' then
+            for other, k in pairs(b) do if other ~= id and k == a.key then return 0; end end
+        end
+        return a.key;
+    end
     return a.native and a.native[1] or 0;
 end
 

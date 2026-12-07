@@ -438,4 +438,42 @@ test('the list of keys shows the move / turn pair the layout uses (all with Show
     eq(keys.listed(by.turn_left), false, 'the layout again: hidden');
 end);
 
+test('Synthesis on N: opens it, in the list of keys, rebindable; the game\'s again in classic mode', function ()
+    local N = 0x31;
+    keys.usePreset('game');
+    eq(keys.keyFor('win_synth'), N, 'Synthesis: N');
+    eq(keys.keyFor('win_armoury'), 0, 'the Armoury Chest: no key (N was its)');
+    for _, a in ipairs(keys.ACTIONS) do
+        if a.id ~= 'win_synth' then eq(keys.keyFor(a.id) == N, false, a.id .. ' not on N'); end
+    end
+    eq(keys.byId.win_synth.group, 'Menus', 'listed under Menus');
+    eq(keys.listed(keys.byId.win_synth), true, 'in the list of keys');
+    local fired = {};
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.rebuild();
+    only(frame({ N }), {}, 'N: the game sees nothing');
+    eq(fired[1], 'win_synth', 'N opens Synthesis'); frame({});
+    -- classic mode: N is the game's
+    fired = {};
+    local s = { chat = { enabled = true }, camera = { enabled = true }, keys = settings, ui = { enabled = true } };
+    classic.switch(s, true);
+    keys.rebuild();
+    only(frame({ N }), { N }, 'classic: N reaches the game'); frame({});
+    eq(#fired, 0, 'classic: Synthesis not opened');
+    classic.switch(s, false);
+    keys.rebuild();
+    -- rebound
+    keys.assign('win_synth', 0x30);
+    eq(keys.keyFor('win_synth'), 0x30, 'rebound to B');
+    keys.usePreset('game');
+    -- a key you put something else on before: the new default gives way
+    settings.binds.hb1_11 = N;
+    keys.rebuild();
+    eq(keys.keyFor('win_synth'), 0, 'N already yours: Synthesis has no key');
+    eq(keys.keyFor('hb1_11'), N, 'and yours stays');
+    keys.onAction = function () end
+    keys.usePreset('game');
+    eq(keys.keyFor('win_synth'), N, 'the layout again: N');
+end);
+
 return results;
