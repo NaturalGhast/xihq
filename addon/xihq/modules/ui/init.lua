@@ -190,9 +190,12 @@ function M.nativeHidden(focus)
     if not S or not S.enabled then return nil; end
     -- the game's Yes / No box, while XIHQ's asks the same (modules/ui/confirm)
     local asking = require('modules.ui.confirm').shown() and { comyn = true } or nil;
-    if rawget(S, 'native_hud') == true then return asking; end
-    if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return asking; end
-    local hide = asking or {};
+    -- the game's command menu (and its battle form): never drawn while XIHQ is on (modules/ui/cmdmenu)
+    local base = { [require('modules.ui.cmdmenu').MENU] = true };
+    if asking then base.comyn = true; end
+    if rawget(S, 'native_hud') == true then return base; end
+    if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return base; end
+    local hide = base;
     for _, h in ipairs(M.NATIVE_HUD) do
         if not h.by or wm.isOpen(h.by) then
             for n in pairs(h.names) do hide[n] = true; end

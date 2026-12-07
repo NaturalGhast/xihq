@@ -1018,6 +1018,23 @@ test('a left press is held back: a plain click is given to the game after, a dra
     eq(camera.L.looking, nil);
 end);
 
+test('a left click on nobody with XIHQ\'s targeting on: kept from the game (it would open its command menu)', function ()
+    fresh(0, 0.3);
+    clicks = {};
+    local realKeep = camera.keepClick;
+    camera.keepClick = function () return true; end
+    buttons[1] = true;
+    eq(mouse(0x201, 500, 500).blocked, true, 'press held back');
+    buttons[1] = nil;
+    eq(mouse(0x202, 500, 500).blocked, true, 'release held back');
+    eq(#clicks, 0, 'no click for the game');
+    camera.keepClick = function () return false; end   -- classic mode, or click targeting off: the game's
+    buttons[1] = true; mouse(0x201, 500, 500); buttons[1] = nil; mouse(0x202, 500, 500);
+    eq(#clicks, 1, 'given to the game');
+    camera.keepClick = realKeep;
+    mouse(0x201, 500, 500); mouse(0x202, 500, 500);   -- (the replayed click)
+end);
+
 test('a left click over a menu or window is the game\'s straight away', function ()
     fresh(0, 0.3);
     io.WantCaptureMouse = true;

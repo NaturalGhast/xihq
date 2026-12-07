@@ -307,22 +307,24 @@ ashita.events.register('load', 'xihq_load', function ()
     btn.sys.keyTap = chatmod.guardTap(btn.sys.keyTap);
     -- the game's chat line is closed with an Esc it reads as a key press
     chatmod.closeGameLine = function () btn.sys.keyTap(0x01); end
-    -- the battle command menu the game opens as you engage: closed the same way (modules/ui/battlemenu)
-    local battlemenu = require('modules.ui.battlemenu');
-    battlemenu.sys.on = function () return xui.settings.ui.enabled == true; end
-    battlemenu.sys.engaged = function ()
-        local me = targeting.myIndex();
-        return me ~= 0 and (AshitaCore:GetMemoryManager():GetEntity():GetStatus(me) or 0) == 1;
-    end
-    battlemenu.sys.front = function () return btn.front ~= false; end
-    battlemenu.sys.busy = function () return btn.closing ~= nil; end
-    battlemenu.sys.esc = function () btn.sys.keyTap(0x01); end
+    -- the game's command menu, opened anyway (as you engage, a click the game took): closed the same way, and
+    -- never drawn (modules/ui/cmdmenu)
+    local cmdmenu = require('modules.ui.cmdmenu');
+    cmdmenu.sys.on = function () return xui.settings.ui.enabled == true; end
+    cmdmenu.sys.front = function () return btn.front ~= false; end
+    cmdmenu.sys.busy = function () return btn.closing ~= nil; end
+    cmdmenu.sys.esc = function () btn.sys.keyTap(0x01); end
     targeting.enabled = u.enabled and u.click_target;
     camera.onClick = targeting.onClick;
+    camera.keepClick = function () return targeting.clickedNobody == true; end   -- no command menu for it
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
     local interact = require('modules.ui.interact');
     camera.onRightClick = interact.onRightClick;
-    keys.enterTarget = interact.enter;
+    -- Enter: XIHQ's on a target (interact.enter); with XIHQ on it never opens the game's command menu
+    keys.enterTarget = function ()
+        return cmdmenu.enterTaken(interact.enter, xui.settings.ui.enabled == true, gamestate.menu,
+            targeting.current, interact.kind);
+    end
     interact.enabled = u.enabled and u.click_target;
     config.ui = ui;
     config.uiChanged = function ()
@@ -507,7 +509,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     camera.update();
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
-    pcall(require('modules.ui.battlemenu').tick);   -- the battle command menu the game opens as you engage
+    pcall(require('modules.ui.cmdmenu').tick);   -- the game's command menu, opened anyway: closed
     -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);

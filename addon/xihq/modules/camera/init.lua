@@ -953,6 +953,9 @@ end
 
 -- A plain left click on the world, before it goes to the game: true when XIHQ used it (set by XIHQ).
 M.onClick = function () return false; end
+-- Set by XIHQ: true while a left click on nobody is kept from the game (XIHQ's targeting on): the game takes it
+-- as Enter and opens its command menu, which XIHQ never shows (modules/ui/cmdmenu).
+M.keepClick = function () return false; end
 -- A plain right click on the world (a press that never turned the camera), at the client point it was pressed
 -- (set by XIHQ). Its press and release stay kept from the game, as for any right drag.
 M.onRightClick = function () return false; end
@@ -1008,6 +1011,11 @@ function M.mouse(e)
             -- XIHQ's own targeting first: a click on someone targets them without waiting on the game.
             local okClick, taken = pcall(M.onClick, x, y);
             if okClick and taken then return; end
+            local okKeep, keep = pcall(M.keepClick);
+            if okKeep and keep then
+                debug.log('left click at %d,%d on nobody: kept from the game (its command menu)', x, y);
+                return;
+            end
             L.replay = 2;
             M.sys.postClick(x, y);
             debug.log('left click at %d,%d given to the game', x, y);

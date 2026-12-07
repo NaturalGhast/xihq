@@ -1139,6 +1139,10 @@ test('targeting: a click on someone else targets them; on your target: an enemy 
     target.GetTargetIndex = real;
     targeting.at = function () return nil; end
     eq(targeting.onClick(10, 10), false, 'nobody');
+    eq(targeting.clickedNobody, true, 'said so: the camera keeps that click from the game (its command menu)');
+    targeting.at = function () return 7; end
+    targeting.onClick(10, 10);
+    eq(targeting.clickedNobody, false, 'a click on someone: not nobody');
     targeting.at = at;
 end);
 
@@ -1668,9 +1672,10 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     for _, n in ipairs({ 'partywin', 'buff', 'targetwi', 'casttime', 'compass' }) do
         eq(h and h[n], true, n .. ' hidden');
     end
-    for _, n in ipairs({ 'logwindo', 'inline', 'playermo', 'menuwind', 'comyn' }) do
+    for _, n in ipairs({ 'logwindo', 'inline', 'menuwind', 'comyn' }) do
         eq(h[n], nil, n .. ' stays the game\'s');
     end
+    eq(h.playermo, true, 'the command menu: never drawn with XIHQ on (modules/ui/cmdmenu)');
     wm.close('party');
     h = ui.nativeHidden();
     eq(h.partywin, nil, 'XIHQ\'s party list hidden: the game\'s shows'); eq(h.buff, true, 'its status icons still hidden');
@@ -1679,15 +1684,24 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     eq(ui.nativeHidden().buff, nil, "XIHQ's Buffs hidden: the game's status icons show");
     wm.open('buffs');
     wm.open('party');
+    -- (the command menu is no HUD piece: never drawn while XIHQ is on, modules/ui/cmdmenu)
+    local function onlyCommandMenu(t)
+        local n = 0;
+        for _ in pairs(t or {}) do n = n + 1; end
+        return n == 1 and t.playermo == true;
+    end
     S.native_hud = true;
-    eq(ui.nativeHidden(), nil, "Show the game's own HUD: none hidden");
+    local hn = ui.nativeHidden();
     S.native_hud = false;
+    eq(onlyCommandMenu(hn), true, "Show the game's own HUD: none hidden");
     S.enabled = false;
-    eq(ui.nativeHidden(), nil, 'XIHQ off (classic mode): none hidden');
+    hn = ui.nativeHidden();
     S.enabled = true;
+    eq(hn, nil, 'XIHQ off (classic mode): none hidden, the command menu included');
     gamestate.event = function () return true; end
-    eq(ui.nativeHidden(), nil, 'an event: XIHQ\'s windows step aside, the game\'s come back');
+    hn = ui.nativeHidden();
     gamestate.event = function () return false; end
+    eq(onlyCommandMenu(hn), true, 'an event: XIHQ\'s windows step aside, the game\'s come back');
     -- through talk.hideNative: those menus go to the hider, with the event boxes and the log, all at once
     local talk = require('modules.ui.windows.talk');
     local saved, got = talk.hider, {};
@@ -1766,14 +1780,21 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     eq(h.helpwind, true, 'and the top bar');
     -- the switch, classic mode and events give them all back
     S.native_hud = true;
-    eq(ui.nativeHidden(), nil, "Show the game's own HUD: all drawn");
+    h = ui.nativeHidden();
+    local n = 0;
+    for _ in pairs(h) do n = n + 1; end
     S.native_hud = false;
+    eq(n == 1 and h.playermo, true, "Show the game's own HUD: all drawn (not the command menu: no HUD piece)");
     S.enabled = false;
-    eq(ui.nativeHidden(), nil, 'classic mode: all drawn');
+    h = ui.nativeHidden();
     S.enabled = true;
+    eq(h, nil, 'classic mode: all drawn');
     gamestate.event = function () return true; end
-    eq(ui.nativeHidden(), nil, 'an event: all drawn');
+    h = ui.nativeHidden();
     gamestate.event = function () return false; end
+    n = 0;
+    for _ in pairs(h) do n = n + 1; end
+    eq(n == 1 and h.playermo, true, 'an event: all drawn (not the command menu)');
     -- the most the hider may be asked for at once (everything XIHQ hides open together) fits its slots
     for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do wm.open(id); end
     local talk = require('modules.ui.windows.talk');
@@ -1790,7 +1811,7 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     talk.hideNative(false, true, ui.nativeHidden());
     local hidden = {};
     for _, e in ipairs(got.menus) do hidden[e] = true; end
-    local drawn = { inventor = true, menuwind = true, playermo = true };
+    local drawn = { inventor = true, menuwind = true };   -- (the command menu: never drawn, modules/ui/cmdmenu)
     for i, n in ipairs(names) do
         eq(hidden[0x2000 + i] == true, not drawn[n], n .. (drawn[n] and ' drawn' or ' hidden'));
     end

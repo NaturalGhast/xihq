@@ -199,10 +199,15 @@ end
 ---A left click on the world (from mouselook, which holds clicks back until it knows they are not drags).
 ---True when XIHQ targeted someone (the game doesn't get the click).
 function M.onClick(px, py)
+    M.clickedNobody = false;
     if not M.enabled then return false; end
     local ok, idx = pcall(M.at, px, py);
     if not ok then debug.log('target: click failed: %s', tostring(idx)); return false; end
-    if not idx then debug.log('target: nobody at %d,%d', px, py); return false; end
+    if not idx then
+        debug.log('target: nobody at %d,%d', px, py);
+        M.clickedNobody = true;   -- (the game would take it as Enter: its command menu)
+        return false;
+    end
     if idx == M.current() then
         -- The game answers a click on your target with its command menu. On an enemy that's in the way
         -- (attack and act from the hotbars); a player, trust or you get XIHQ's menu instead (as a right-click);
