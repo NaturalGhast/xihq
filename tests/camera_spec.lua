@@ -416,7 +416,7 @@ test('steer autorun from standing: the game\'s own key starts the run, then auto
     S.steer = 'autorun';
     fresh(2, 0.6);
     af.running = 0;
-    buttons[2] = true; mouse(0x204);
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5;   -- held: a steer, not a click
     camera.update();
     local k = keys({ 0x11 });
     eq(k[0x11], 0x80, 'W goes to the game while the model stands');
@@ -448,7 +448,7 @@ test('steer autorun through a quick turn: the model faces the way the game is ru
     S.steer = 'autorun';
     fresh(2, 0.9);
     af.running = 0;
-    buttons[2] = true; mouse(0x204);
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5;   -- held: a steer, not a click
     camera.update();
     keys({ 0x11 });
     local before = camera.O.yaw;
@@ -508,7 +508,7 @@ test('steer autorun: a turn never slows the run animation the game plays for aut
     S.steer = 'autorun';
     fresh(2, 0.6);
     af.running = 0;
-    buttons[2] = true; mouse(0x204);
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5;   -- held: a steer, not a click
     camera.update();
     keys({ 0x11 });
     camera.update();
@@ -714,6 +714,52 @@ test('after first person xifui takes the camera back at once, at the zoom it had
     local y, _, d = drawn();
     near(y, 1, 'facing where the game left it');
     near(d, d0, 'at the zoom it had');
+end);
+
+test('after an event xifui takes the camera back at the angle it had before, not the event camera', function ()
+    local gs = require('lib.gamestate');
+    local ev = gs.event;
+    fresh(0.5, 0.265);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons = {}; mouse(0x205); camera.update();
+    local y0, p0, d0 = drawn();
+    gs.event = function () return true; end
+    camera.update();
+    eq(camera.O.active, false, 'the game has it for the event');
+    local _, f = getCam();
+    setCam(orbit.position(f, 2.0, 0.419, 4), f);                -- the event camera's own angle
+    camera.update();
+    gs.event = ev;
+    camera.update();
+    eq(camera.O.active, true, 'taken back');
+    local y, p, d = drawn();
+    near(y, y0, 'the yaw it had'); near(p, p0, 'the pitch it had'); near(d, d0, 'the zoom it had');
+end);
+
+test('a right press neither turns the camera nor the character until it moves or is held', function ()
+    fresh(1, 0.3);
+    player.yaw = -0.326;
+    buttons[2] = true; mouse(0x204, 640, 360);
+    camera.beginScene(true);
+    camera.update();
+    keys({});
+    cursor.x = cursor.x + 3; camera.update();                  -- a twitch, under drag_px
+    near(player.yaw, -0.326, 'the character stays (it may be a click on an NPC)');
+    near((drawn()), 1, 'the camera stays');
+    eq(camera.steering(), false, 'not steering yet');
+    cursor.x = cursor.x + 10; camera.update();                 -- now a drag
+    eq(camera.steering(), true, 'a drag steers');
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'and turns the character');
+    buttons[2] = nil; mouse(0x205);
+    -- held still past the click time: a steer too
+    fresh(1, 0.3);
+    player.yaw = -0.326;
+    buttons[2] = true; mouse(0x204, 640, 360);
+    camera.update();
+    near(player.yaw, -0.326, 'not yet');
+    clock = clock + 0.5; camera.update();
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'held: the character turns');
+    buttons[2] = nil; mouse(0x205);
 end);
 
 test('the wheel zooms', function ()

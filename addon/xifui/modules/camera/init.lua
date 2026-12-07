@@ -475,9 +475,11 @@ end
 local function release(why)
     if not O.active then return; end
     O.active = false;
-    -- the game wants it for a while (an event, first person...): take it back after, at this zoom
+    -- the game wants it for a while (an event, first person...): take it back after, at this zoom; after an
+    -- event (talking to an NPC) at this angle too, not the one the game's event camera left it at
     L.resume = (why == 'event' or why == 'first person' or why == 'locked on' or why == 'camera locked')
         and { dist = O.dist } or nil;
+    if why == 'event' then L.resume.yaw, L.resume.pitch = O.yaw, O.pitch; end
     debug.log('camera back to the game (%s)', why);
 end
 M.release = release;
@@ -948,9 +950,22 @@ M.turnInput = function () return 0; end
 -- True while xifui holds the game's strafe (Shift) for a key (set by xifui).
 M.strafing = function () return false; end
 
+---True while a right press may still be a click (M.onRightClick): until it moves drag_px or is held RCLICK_TIME,
+---it neither turns the camera nor the character (turning the character on the press swung it to the camera's
+---way before an NPC was even talked to).
+function M.rightPending()
+    local rc = L.rclick;
+    if not rc or rc.live then return false; end
+    if rc.moved >= S.drag_px or M.sys.now() - rc.t >= RCLICK_TIME or held(VK_LBUTTON) then
+        rc.live = true;
+        return false;
+    end
+    return true;
+end
+
 ---True while the right button steers (the key editor makes Turn strafe then, as in WoW).
 function M.steering()
-    return S ~= nil and S.enabled and L.looking ~= nil and S.rmb and held(VK_RBUTTON);
+    return S ~= nil and S.enabled and L.looking ~= nil and S.rmb and held(VK_RBUTTON) and not M.rightPending();
 end
 
 ---/xifui camtrace while the right button steers: per frame, how fast and which way the character really
@@ -1130,6 +1145,7 @@ function M.update()
         else
             local dx, dy = motion();
             if L.rclick then L.rclick.moved = L.rclick.moved + math.sqrt(dx * dx + dy * dy); end
+            if M.rightPending() then dx, dy = 0, 0; end   -- maybe a click: the camera stays
             local addr = cameraAddr();
             if not addr then stop('camera gone'); release('camera gone'); return; end
             if not O.active then takeOver(addr); end
@@ -1147,7 +1163,7 @@ function M.update()
             O.pitch = clampPitch(O.pitch + dy * rad * (S.invert_y and -1 or 1));
 
             -- The right button steers: the character goes where the camera looks.
-            if S.rmb and held(VK_RBUTTON) then
+            if M.steering() then
                 if L.free then endFree(S.turn_char and S.steer ~= 'keys'); end
                 if S.turn_char then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
                 M.holdRun();
@@ -1177,8 +1193,9 @@ function M.update()
         if addr and okNeed and not why then
             takeOver(addr);
             O.dist = math.max(S.zoom_min, math.min(S.zoom_max, L.resume.dist or O.dist));
+            if L.resume.yaw then O.yaw, O.pitch = L.resume.yaw, clampPitch(L.resume.pitch); end
             L.resume = nil;
-            debug.log('camera taken back after the game had it, at %.2f', O.dist);
+            debug.log('camera taken back after the game had it, at %.2f (yaw %.3f pitch %.3f)', O.dist, O.yaw, O.pitch);
         end
     end
     -- After the mouse turned the camera or xifui strafed, the game may swing its camera (behind the character)
@@ -1243,7 +1260,7 @@ function M.key_state(e)
                 tostring(M.steering()), tostring(L.looking));
         end
     end
-    if L.looking and S.rmb and S.turn_char and held(VK_RBUTTON) then
+    if S.turn_char and M.steering() then
         turnCharacter(M.steerFacing(), 'input', M.steerPitch());
     end
 end
