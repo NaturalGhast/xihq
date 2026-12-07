@@ -2871,4 +2871,72 @@ test('macros: a macro can belong to a job; with the split on, a support job macr
     S.macros, S.macro_next = savedM, savedN;
 end);
 
+test('macros: a tooltip, MP / TP it needs and a cooldown, respected when pressed', function ()
+    local savedM, savedN = S.macros, S.macro_next;
+    local realNow, realSay, realRecast, realByName = game.now, game.say, game.recast, game.actionByName;
+    S.macros, S.macro_next = {}, nil;
+    local now = 100;
+    game.now = function () return now; end
+    local said = {};
+    game.say = function (m) said[#said + 1] = m; end
+    game.macroRan = {};
+    local id = game.newMacro(game.NO_FOLDER);
+    local m = game.macro(id);
+    m.name, m.text, m.tip = 'Nuke', '/ma "Cure" <t>\n/p Nuking!', 'Big heal, then a word to the party.';
+    -- the tooltip shows its text and rules
+    m.mp, m.cooldown = 50, 30;
+    local a = game.resolve({ kind = 'macro', id = id });
+    eq(a.desc, 'Big heal, then a word to the party.', 'its tooltip text');
+    local tip = {};
+    for _, l in ipairs(require('modules.ui.windows.actiontip').lines(a)) do tip[#tip + 1] = type(l) == 'table' and l[1] or l; end
+    tip = table.concat(tip, '|');
+    eq(tip:find('50 MP', 1, true) ~= nil and tip:find('Cooldown 30s', 1, true) ~= nil, true, 'its rules in the tooltip: ' .. tip);
+    -- you have 30 MP: not run
+    sent = {};
+    eq(game.use(a), nil, 'not run');
+    eq(#sent, 0, 'nothing sent');
+    eq(said[#said], 'Not enough MP for Nuke (50).', 'and said why');
+    m.mp = 20;
+    m.tp = 1500;
+    eq(game.use(a), nil, 'TP 1200 < 1500');
+    eq(said[#said], 'Not enough TP for Nuke (1500).');
+    m.tp = nil;
+    eq(game.use(a), 'Nuke', 'run');
+    eq(sent[1], '/ma "Cure" <t>');
+    -- the cooldown: the hotbar counts it down, a second press waits
+    now = 110;
+    eq(game.recast(a), 20, '20s left');
+    sent = {};
+    eq(game.use(a), nil, 'still cooling down');
+    eq(said[#said], 'Nuke is not ready (20).', said[#said]);
+    eq(#sent, 0);
+    now = 131;
+    eq(game.recast(a), 0, 'ready');
+    eq(game.use(a), 'Nuke', 'run again');
+    -- follow: it waits on its actions' recasts too
+    m.cooldown, m.follow = nil, true;
+    game.actionByName = function (class, name) if class == 'ma' and name:lower() == 'cure' then return { kind = 'ma', id = 1, name = 'Cure' }; end end
+    game.recast = function (x) if x.kind == 'macro' then return realRecast(x); end return 7; end
+    eq(#game.macroActions(m.text), 1, 'its /ma line is Cure');
+    eq(game.recast(a), 7, 'Cure\'s recast');
+    sent = {};
+    eq(game.use(a), nil, 'waits on Cure');
+    m.follow = nil;
+    eq(game.recast(a), 0, 'not following: ready');
+    -- the editor draws with its fields
+    game.recast, game.actionByName = realRecast, realByName;
+    local editor = require('modules.ui.windows.macroedit');
+    editor.edit(id);
+    eq(editor.tip[1], 'Big heal, then a word to the party.', 'the editor has its tooltip');
+    eq(editor.mp[1], '20', 'and its MP');
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##mefollow'] and _G.lastIds['##mejob'], true, 'the follow toggle drawn, under the tooltip and numbers');
+    ui.wm.close('macroedit');
+    game.now, game.say = realNow, realSay;
+    game.macroRan = {};
+    S.macros, S.macro_next = savedM, savedN;
+end);
+
 return results;

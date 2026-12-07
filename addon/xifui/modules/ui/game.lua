@@ -72,8 +72,12 @@ end
 function M.use(a)
     if a.kind == 'macro' then
         local m = M.macro(a.id);
-        if m then M.runMacro(m.text); return m.name or 'macro'; end
-        return nil;
+        if not m then return nil; end
+        local why = M.macroBlocked(a.id);
+        if why then M.say(why); return nil; end
+        M.macroRan[a.id] = M.now();
+        M.runMacro(m.text);
+        return m.name or 'macro';
     end
     local cur = 0;
     pcall(function ()
@@ -566,7 +570,9 @@ M.S = nil;   -- xifui's ui settings (macros live in S.macros), set by ui.init
 -- slot keeps pointing at its macro). Folders are yours: S.macro_folders lists them in order; a macro in no
 -- folder (or one since deleted) is in M.NO_FOLDER, shown first. job: the job it belongs to (a job id), or nil
 -- for any job; with the hotbars' support job option on, a macro of your support job follows it as that job's
--- actions do (modules/ui/hotbars.lua).
+-- actions do (modules/ui/hotbars.lua). Its own rules, all optional: tip (its tooltip's text), mp and tp (it
+-- isn't run with less), cooldown (seconds after it runs before it runs again) and follow (it also waits on
+-- the recasts of the spells and abilities its lines use).
 M.NO_FOLDER = 'General';
 
 function M.macro(n)
@@ -629,6 +635,83 @@ function M.deleteMacro(id) M.setMacro(id, nil); end
 function M.macroJob(m)
     local j = type(m) == 'table' and tonumber(rawget(m, 'job'));
     return (j and M.JOBS[j]) and j or nil;
+end
+
+M.now = function () return os.clock(); end
+M.macroRan = {};   -- [id] = M.now() when it last ran (from a hotbar or Actions), this session
+
+local function amount(m, k)
+    local v = type(m) == 'table' and tonumber(rawget(m, k));
+    return (v and v > 0) and v or 0;
+end
+
+---A macro's rules: { mp, tp, cooldown, follow, tip } (0 / false / nil: none).
+function M.macroRules(m)
+    local tip = type(m) == 'table' and rawget(m, 'tip');
+    return { mp = amount(m, 'mp'), tp = amount(m, 'tp'), cooldown = amount(m, 'cooldown'),
+        follow = type(m) == 'table' and rawget(m, 'follow') == true, tip = (type(tip) == 'string' and tip ~= '') and tip or nil };
+end
+
+-- Your spells and abilities by name (for a macro's lines), made again every few seconds.
+local byName = { at = -100, ma = {}, ab = {} };
+M.VERBS = { ma = 'ma', magic = 'ma', song = 'ma', ninjutsu = 'ma', ja = 'ab', jobability = 'ab', pet = 'ab',
+    ws = 'ab', weaponskill = 'ab' };
+
+function M.actionByName(class, name)
+    if M.now() - byName.at > 5 then
+        byName = { at = M.now(), ma = {}, ab = {} };
+        for _, a in ipairs(M.spells()) do byName.ma[a.name:lower()] = a; end
+        for _, a in ipairs(M.abilities()) do byName.ab[a.name:lower()] = a; end
+        for _, a in ipairs(M.weaponSkills()) do byName.ab[a.name:lower()] = byName.ab[a.name:lower()] or a; end
+    end
+    return byName[class] and byName[class][tostring(name):lower()];
+end
+function M.forgetNames() byName.at = -100; end
+
+---The spells and abilities you have that a macro's lines use (/ma "Cure" <t>, /ja Provoke <t>, ...).
+function M.macroActions(text)
+    local out = {};
+    for line in tostring(text or ''):gmatch('[^\r\n]+') do
+        local verb, rest = line:match('^%s*/(%a+)%s+(.+)$');
+        local class = verb and M.VERBS[verb:lower()];
+        if class then
+            local name = rest:match('^"([^"]+)"') or rest:match('^(%S+)');
+            local a = name and M.actionByName(class, name);
+            if a then out[#out + 1] = a; end
+        end
+    end
+    return out;
+end
+
+---Seconds until a macro can run again: its own cooldown, and (follow) its actions' recasts.
+function M.macroRecast(id)
+    local m = M.macro(id);
+    if not m then return 0; end
+    local r = M.macroRules(m);
+    local left = 0;
+    local ran = M.macroRan[id];
+    if r.cooldown > 0 and ran then left = math.max(0, r.cooldown - (M.now() - ran)); end
+    if r.follow then
+        for _, a in ipairs(M.macroActions(m.text)) do
+            local ok, t = pcall(M.recast, a);
+            if ok and t > left then left = t; end
+        end
+    end
+    return left;
+end
+
+---Why a macro can't run now (a line to say), or nil.
+function M.macroBlocked(id)
+    local m = M.macro(id);
+    if not m then return nil; end
+    local name = (m.name and m.name ~= '') and m.name or ('Macro ' .. id);
+    local r = M.macroRules(m);
+    local wait = M.macroRecast(id);
+    if wait > 0 then return ('%s is not ready (%s).'):format(name, require('modules.ui.widgets').fmtTime(wait)); end
+    local me = (r.mp > 0 or r.tp > 0) and M.me() or nil;
+    if me and r.mp > 0 and (me.mp or 0) < r.mp then return ('Not enough MP for %s (%d).'):format(name, r.mp); end
+    if me and r.tp > 0 and (me.tp or 0) < r.tp then return ('Not enough TP for %s (%d).'):format(name, r.tp); end
+    return nil;
 end
 
 ---Adds a folder; false when the name is empty or taken.
@@ -717,6 +800,7 @@ local function real(t) return (t > 0 and t <= M.MAX_RECAST) and t or 0; end
 
 ---Seconds until an action can be used again (0: ready).
 function M.recast(a)
+    if a and a.kind == 'macro' then return M.macroRecast(a.id); end
     local r = mm():GetRecast();
     if not r or not a then return 0; end
     if a.kind == 'ma' then
@@ -740,6 +824,8 @@ function M.resolve(slot)
         local m = M.macro(slot.id);
         if not m then return nil; end
         out.name = m.name ~= '' and m.name or ('Macro ' .. slot.id);
+        local r = M.macroRules(m);
+        out.mp, out.tp, out.cooldown, out.follow, out.desc = r.mp, r.tp, r.cooldown, r.follow, r.tip;
         out.lines = {};
         for line in tostring(m.text or ''):gmatch('[^\r\n]+') do out.lines[#out.lines + 1] = line; end
     elseif slot.kind == 'cmd' then

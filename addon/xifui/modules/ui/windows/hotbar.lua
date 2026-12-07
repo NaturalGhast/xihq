@@ -94,7 +94,8 @@ local function drawBar(bar, win)
                 end
                 local recast = game.recast(a);
                 local x0, y0, x1, y1 = box[1], box[2], box[3], box[4];
-                local short = (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
+                local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
+                    or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp);
                 if a.kind == 'item' then
                     local c = game.itemCount(a.id);
                     if c == 0 then short = true; end

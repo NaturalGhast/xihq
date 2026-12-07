@@ -25,6 +25,10 @@ function M.lines(a, hint)
         facts[#facts + 1] = a.text;
     elseif a.kind == 'macro' then
         facts[#facts + 1] = 'Macro';
+        if a.mp and a.mp > 0 then facts[#facts + 1] = a.mp .. ' MP'; end
+        if a.tp and a.tp > 0 then facts[#facts + 1] = a.tp .. ' TP'; end
+        if a.cooldown and a.cooldown > 0 then facts[#facts + 1] = ('Cooldown %ss'):format(W.fmtTime(a.cooldown)); end
+        if a.follow then facts[#facts + 1] = 'Waits on its actions'; end
     else
         facts[#facts + 1] = a.kind == 'pet' and 'Pet command' or 'Job ability';
         if a.tp and a.tp > 0 then facts[#facts + 1] = a.tp .. ' TP'; end

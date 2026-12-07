@@ -1,7 +1,8 @@
 --[[
 * xifui - a macro's editor, in a window of its own (opened from Actions & Traits > Macros): its name, its
 * folder, the job it belongs to (any, or one: your support job's macros can follow your support job on the
-* hotbars), and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
+* hotbars), its tooltip, its rules (the MP / TP it needs, a cooldown, waiting on its actions' recasts: a
+* hotbar or Actions won't run it before), and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
 * macro's icon onto a hotbar.
 --]]
 
@@ -11,7 +12,10 @@ local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 local wm    = require('modules.ui.wm');
 
-local M = { id = nil, name = { '' }, text = { '' } };
+local M = { id = nil, name = { '' }, text = { '' }, tip = { '' }, mp = { '' }, tp = { '' }, cd = { '' } };
+
+local function shown(v) v = tonumber(v); return (v and v > 0) and tostring(v) or ''; end
+local function amount(buf) local v = tonumber(buf[1]); return (v and v > 0) and v or nil; end
 
 local HELP = 'One command a line, sent in turn: /ma "Cure" <t>, /ja "Provoke" <t>, /p Pulling! '
     .. 'A line /wait 2 (or <wait 2> at the end of a line) holds the rest for 2 seconds.';
@@ -22,6 +26,8 @@ function M.edit(id)
     if not m then return; end
     M.id = id;
     M.name[1], M.text[1] = m.name or '', m.text or '';
+    M.tip[1] = type(rawget(m, 'tip')) == 'string' and m.tip or '';
+    M.mp[1], M.tp[1], M.cd[1] = shown(rawget(m, 'mp')), shown(rawget(m, 'tp')), shown(rawget(m, 'cooldown'));
     wm.open('macroedit');
 end
 
@@ -31,6 +37,8 @@ local function keep(write)
     local m = M.id and game.macro(M.id);
     if not m then return; end
     m.name, m.text = M.name[1] or '', M.text[1] or '';
+    m.tip = (M.tip[1] or '') ~= '' and M.tip[1] or nil;
+    m.mp, m.tp, m.cooldown = amount(M.mp), amount(M.tp), amount(M.cd);
     if write and game.saved then game.saved(); end
 end
 
@@ -113,8 +121,41 @@ local function draw(win)
             { "Any job: it stays where you put it on your main job's hotbars. A job: with the hotbars' 'Support job actions follow the support job' on, it goes along with that job when it is your support job.", theme.C.dim, 12 } });
     end
 
+    -- its tooltip
+    local ty = y0 + isz + 12 * s;
+    W.label(dl, x0, ty, 'Tooltip', 14);
+    imgui.SetCursorScreenPos({ x0, ty + 18 * s });
+    imgui.PushItemWidth(w);
+    imgui.InputTextWithHint('##metip', 'What it does, for its tooltip', M.tip, 256);
+    if imgui.IsItemEdited() then keep(false); end
+    if imgui.IsItemDeactivatedAfterEdit() then keep(true); end
+    imgui.PopItemWidth();
+
+    -- its rules: a hotbar or Actions won't run it with less MP / TP, or before it is ready
+    ty = ty + 54 * s;
+    local function number(id, label, buf, x, bw, hint)
+        W.label(dl, x, ty, label, 14);
+        imgui.SetCursorScreenPos({ x, ty + 18 * s });
+        imgui.PushItemWidth(bw);
+        imgui.InputTextWithHint(id, hint, buf, 8, ImGuiInputTextFlags_CharsDecimal or 0);
+        if imgui.IsItemEdited() then keep(false); end
+        if imgui.IsItemDeactivatedAfterEdit() then keep(true); end
+        imgui.PopItemWidth();
+    end
+    number('##memp', 'MP', M.mp, x0, 70 * s, 'none');
+    number('##metp', 'TP', M.tp, x0 + 80 * s, 70 * s, 'none');
+    number('##mecd', 'Cooldown (s)', M.cd, x0 + 160 * s, 96 * s, 'none');
+    imgui.SetCursorScreenPos({ x0 + 270 * s, ty + 19 * s });
+    local follow = rawget(m, 'follow') == true;
+    local nowF = W.toggle('##mefollow', "Wait on its actions' recasts", follow);
+    if nowF ~= follow then m.follow = nowF or nil; if game.saved then game.saved(); end end
+    if imgui.IsItemHovered() and not W.drag then
+        W.tip({ { "Wait on its actions' recasts", theme.C.title, 13 },
+            { 'It is not run while a spell or ability its lines use (/ma, /ja, /pet, /ws) is still recasting, and the hotbar counts that down.', theme.C.dim, 12 } });
+    end
+
     -- the commands, filling the rest
-    local ty = y0 + isz + 14 * s;
+    ty = ty + 58 * s;
     W.label(dl, x0, ty, 'Commands', 14);
     local footH = 40 * s;
     local help = W.wrap(HELP, w, 13);
@@ -144,8 +185,8 @@ local function draw(win)
     if W.button('##meclose', 'Close', 100 * s) then keep(true); wm.close('macroedit'); end
 end
 
-M.def = { id = 'macroedit', title = 'Macro', w = 500, h = 460, x = 0.56, y = 0.18, resizable = true,
-    minW = 380, minH = 340, draw = draw,
+M.def = { id = 'macroedit', title = 'Macro', w = 520, h = 580, x = 0.56, y = 0.16, resizable = true,
+    minW = 480, minH = 460, draw = draw,
     subtitle = function () local m = M.id and game.macro(M.id); return m and m.name ~= '' and m.name or nil; end };
 
 return M;
