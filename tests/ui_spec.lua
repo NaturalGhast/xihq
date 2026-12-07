@@ -2780,29 +2780,37 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
         frames(1);
         noErrors();
         local b, m, g = wm.baseS, wm.HOME_MARGIN * wm.baseS, wm.STACK_GAP * wm.baseS;
+        -- from the bottom, centred: the EXP bar, HP / MP / TP, then the hotbars shown
+        local ex, ey, ew, eh = home('exp', sw, sh);
+        eq(math.abs(ex + ew / 2 - sw / 2) <= 1, true, what .. ': the EXP bar centred');
+        eq(math.abs(ey + eh - (sh - m)) <= 1, true, what .. ': the EXP bar at the bottom');
+        local px, py, pw, ph = home('parameters', sw, sh);
+        eq(math.abs(px + pw / 2 - sw / 2) <= 1, true, what .. ': HP/MP/TP centred');
+        eq(math.abs(py + ph - (ey - g)) <= 1, true, what .. ': HP/MP/TP just above the EXP bar');
         local x1, y1, w1, h1 = home('hotbar1', sw, sh);
         local x2, y2, w2, h2 = home('hotbar2', sw, sh);
         local _, y4, _, h4 = home('hotbar4', sw, sh);
         local _, y3, _, h3 = home('hotbar3', sw, sh);
         eq(math.abs(x1 + w1 / 2 - sw / 2) <= 1 and math.abs(x2 + w2 / 2 - sw / 2) <= 1, true, what .. ': hotbars centred');
-        eq(math.abs(y1 + h1 - (sh - m)) <= 1, true, what .. ': hotbar 1 at the bottom');
+        eq(math.abs(y1 + h1 - (py - g)) <= 1, true, what .. ': hotbar 1 just above HP/MP/TP');
         eq(math.abs(y2 + h2 - (y1 - g)) <= 1, true, what .. ': hotbar 2 just above it');
         eq(math.abs(y4 + h4 - (y2 - g)) <= 1, true, what .. ': then hotbar 4 (3 is hidden)');
-        local ex, ey, ew, eh = home('exp', sw, sh);
-        eq(math.abs(ex + ew / 2 - sw / 2) <= 1, true, what .. ': the EXP bar centred');
-        eq(math.abs(ey + eh - (y4 - g - 6 * b)) <= 1, true, what .. ': the EXP bar just above the hotbars shown');
-        local px, py, pw, ph = home('parameters', sw, sh);
-        eq(math.abs(px + pw / 2 - sw / 2) <= 1, true, what .. ': HP/MP/TP centred');
-        eq(math.abs(py + ph - (ey - g - 6 * b)) <= 1, true, what .. ': HP/MP/TP just above the EXP bar');
         local _, cy, _, ch = home('castbar', sw, sh);
-        eq(math.abs(cy + ch - (py - g - 10 * b)) <= 1, true, what .. ': the cast bar above it');
+        eq(math.abs(cy + ch - (y4 - g - 10 * b)) <= 1, true, what .. ': the cast bar above the hotbars shown');
         eq(y3 + h3 <= cy - g + 1, true, what .. ': the hidden hotbar above them all');
         eq(y3 >= 0, true, what .. ': still on the screen');
         local mx, my, mw, mh = home('menubar', sw, sh);
         eq(math.abs(mx + mw - 0.985 * sw) <= 1 and math.abs(my + mh - 0.975 * sh) <= 1, true, what .. ': menu bar by its bottom right');
         eq(my + mh <= sh, true, what .. ': on the screen');
         local qx, qy = home('party', sw, sh);
-        eq(math.abs(qx - 0.015 * sw) <= 1 and math.abs(qy - 0.30 * sh) <= 1, true, what .. ': party list by its top left');
+        eq(math.abs(qx - 0.022 * sw) <= 1 and math.abs(qy - 0.096 * sh) <= 1, true, what .. ': party list by its top left');
+        -- top centre: buffs and debuffs side by side over the target bar
+        local bx, by, bw, bh = home('buffs', sw, sh);
+        local dx, dy, dw, dh = home('debuffs', sw, sh);
+        local _, ty = home('target', sw, sh);
+        eq(math.abs(bx + bw - 0.495 * sw) <= 1 and math.abs(dx - 0.505 * sw) <= 1, true, what .. ': buffs left of the middle, debuffs right of it');
+        eq(bx + bw < dx, true, what .. ': side by side');
+        eq(by + bh <= ty and dy + dh <= ty, true, what .. ': over the target bar');
         -- drawn there, and nothing stored: the home follows the screen
         eq(wm.hudInfo.hotbar1.x == x1 and wm.hudInfo.hotbar1.y == y1, true, what .. ': drawn at its home');
         eq(rawget(S.windows.hotbar1, 'x'), nil, what .. ': its place not stored');
@@ -2831,7 +2839,8 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
     clickId = '##hdef'; frames(1); clickId = nil;
     eq(hl.draft.hotbar1.x == nil and hl.draft.hotbar1.size == nil, true, 'Default: no place, no size of its own');
     local x0, y0, x1, y1 = hl.box(wm.defs.hotbar1, 1920, 1080);
-    eq(math.abs((x0 + x1) / 2 - 960) <= 1 and math.abs(y1 - (1080 - wm.HOME_MARGIN)) <= 1, true, 'back centred at the bottom');
+    local _, py0 = hl.box(wm.defs.parameters, 1920, 1080);
+    eq(math.abs((x0 + x1) / 2 - 960) <= 1 and math.abs(y1 - (py0 - wm.STACK_GAP)) <= 1, true, 'back centred, on HP / MP / TP');
     eq(S.hud_layouts[1].hotbar1.x, 40, 'the saved layout untouched');
     eq(S.windows.hotbar1.x, 40, 'the screen untouched until Save');
 

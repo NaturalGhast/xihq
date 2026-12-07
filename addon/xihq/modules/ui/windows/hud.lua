@@ -327,9 +327,9 @@ end
 
 -- ---------------------------------------------------------------- your buffs and debuffs
 
-M.STATUS_SIZE, M.STATUS_PER_ROW = 28, 10;
-M.STATUS_ROW = M.STATUS_SIZE + 17;    -- an icon and its time under it
-M.STATUS_ROW_GAP = 3;
+M.STATUS_SIZE, M.STATUS_PER_ROW = 24, 10;
+M.STATUS_ROW = M.STATUS_SIZE + 14;    -- an icon and its time under it
+M.STATUS_ROW_GAP = 2;
 
 ---Your buffs or your debuffs ('buffs' / 'debuffs'), in the game's order with their time left.
 function M.myStatuses(which)
@@ -1114,25 +1114,29 @@ end
 
 function M.defs()
     return {
-        { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 560, h = 56, x = 0.5, anchorX = 0.5, y = 0.84, draw = drawParams,
-          stack = 'bottom', stackOrder = 100, stackGap = 6 },    -- over the EXP bar
-        { id = 'exp', label = 'EXP Bar', hud = true, w = 600, h = 26, x = 0.5, anchorX = 0.5, y = 0.88, draw = drawExp,
-          stack = 'bottom', stackOrder = 99, stackGap = 6,       -- just above the hotbars shown
+        -- the bottom of the screen, centred: the EXP bar, HP / MP / TP over it, then the hotbars (hotbar.lua)
+        { id = 'exp', label = 'EXP Bar', hud = true, w = 600, h = 26, x = 0.5, anchorX = 0.5, y = 0.95, draw = drawExp,
+          stack = 'bottom', stackOrder = -2,
           visible = function () return game.me() ~= nil; end },
-        { id = 'buffs', label = 'Buffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW, x = 0.82, anchorX = 1, y = 0.03,
+        { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 560, h = 56, x = 0.5, anchorX = 0.5, y = 0.92, draw = drawParams,
+          stack = 'bottom', stackOrder = -1 },
+        -- top centre, over the target bar: buffs left of the middle, debuffs right of it; more rows go up
+        { id = 'buffs', label = 'Buffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW,
+          x = 0.495, anchorX = 1, y = 0.072, anchorY = 1,
           draw = function (win) drawStatusWin(win, 'buffs'); end,
           height = function () return M.statusWinHeight(#M.myStatuses('buffs')); end,
           visible = function () return #M.myStatuses('buffs') > 0; end },
-        { id = 'debuffs', label = 'Debuffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW, x = 0.82, anchorX = 1, y = 0.19,
+        { id = 'debuffs', label = 'Debuffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW,
+          x = 0.505, anchorX = 0, y = 0.072, anchorY = 1,
           draw = function (win) drawStatusWin(win, 'debuffs'); end,
           height = function () return M.statusWinHeight(#M.myStatuses('debuffs')); end,
           visible = function () return #M.myStatuses('debuffs') > 0; end },
-        { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.05, draw = drawTarget,
+        { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.074, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
-        { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
+        { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.022, y = 0.096, draw = drawParty,
           height = function () return M.partyHeight(); end },
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
-          stack = 'bottom', stackOrder = 101, stackGap = 10,   -- above HP / MP / TP
+          stack = 'bottom', stackOrder = 101, stackGap = 10,   -- above the hotbars shown
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },
         -- drawn on the target bar (above its right end, as FFXIV's); shown or hidden on its own
         { id = 'targetcast', label = 'Target Cast Bar', hud = true, docked = 'target', w = 1, h = 1, x = 0.5, y = 0.05,
