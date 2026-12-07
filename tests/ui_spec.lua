@@ -4227,4 +4227,137 @@ test('a re-import lets go of the old textures (read anew), keeping the last ones
     gfx.files, gfx.retired = realFiles, realRetired;
 end);
 
+test('balloons: the style of a line (say, shout, thought, narration) by simple rules', function ()
+    local B = require('modules.ui.balloon');
+    local realS = B.S;
+    B.S = nil;
+    local function st(text, channel, name) return B.style({ name = name == nil and 'Ayame' or name, text = text, channel = channel or 'npc' }); end
+    eq(st('Welcome to Bastok.'), 'say', 'a plain line');
+    eq(st('Welcome to Bastok.', 'npc', false), 'narration', 'no speaker: narration');
+    eq(st('Anyone selling crystals?', 'shout'), 'shout', 'the shout channel');
+    eq(st('lfg', 'yell'), 'shout', 'the yell channel');
+    eq(st('(I wonder where he went...)'), 'thought', 'in parentheses');
+    eq(st('...Hmm.'), 'thought', 'starting with an ellipsis');
+    eq(st('...What!?'), 'say', 'an ellipsis with ! or ? is speech');
+    eq(st('HALT! WHO GOES THERE!'), 'shout', 'capitals and !');
+    eq(st('Halt! Who goes there?'), 'say', 'a ! alone is not a shout');
+    eq(st('Ohohohoho!!'), 'shout', '!! is');
+    eq(st('OK!'), 'say', 'too short to be shouting');
+    B.S = { talk_styles = false };
+    eq(st('HALT! WHO GOES THERE!'), 'say', 'styles off: plain');
+    eq(st('Anyone?', 'shout'), 'shout', 'a shout channel is still a shout');
+    B.S = realS;
+end);
+
+test('balloons: who speaks (entity kind) and where the line shows', function ()
+    local B = require('modules.ui.balloon');
+    local realS = B.S;
+    eq(B.kind(0x10, 0x02, {}, 0x400, 0), 'npc', 'an NPC');
+    eq(B.kind(0x20, 0x10, {}, 0x400, 0), 'mob', 'an enemy');
+    eq(B.kind(0x401, 0x01, {}, 0x400, 0), 'player', 'another player');
+    eq(B.kind(0x400, 0x01, {}, 0x400, 0), 'player', 'you');
+    eq(B.kind(0x701, 0x01, { [0x701] = true }, 0x400, 0), 'trust', 'a trust (in the party, not a player)');
+    eq(B.kind(0x702, 0x10, {}, 0x400, 0x702), 'pet', 'your pet');
+    B.S = nil;
+    eq(B.route({ channel = 'npc', kind = 'npc' }), 'balloon', 'an NPC: a balloon');
+    eq(B.route({ channel = 'npc', kind = 'mob' }), 'battle', 'an enemy: BattleTalk');
+    eq(B.route({ channel = 'npc', kind = 'trust', engaged = true }), 'battle', 'a trust while you fight: BattleTalk');
+    eq(B.route({ channel = 'npc', kind = 'trust', engaged = false }), 'balloon', 'a trust otherwise: a balloon');
+    eq(B.route({ channel = 'say', kind = 'player', engaged = true }), 'balloon', "players' say: a balloon, fighting or not");
+    eq(B.route({ channel = 'emote', kind = 'player' }), nil, 'emotes: only the log');
+    B.S = { balloons_players = false };
+    eq(B.route({ channel = 'shout', kind = 'player' }), nil, "players' lines off");
+    B.S = { battle_talk = false };
+    eq(B.route({ channel = 'npc', kind = 'mob' }), 'balloon', 'BattleTalk off: a balloon');
+    B.S = { balloons = false };
+    eq(B.route({ channel = 'npc', kind = 'npc' }), nil, 'balloons off');
+    eq(B.route({ channel = 'npc', kind = 'mob' }), 'battle', 'BattleTalk stays');
+    eq(B.duration('Hi.'), 3, 'short lines: 3 s');
+    eq(B.duration(string.rep('a', 400)), 10, 'at most 10 s');
+    B.S = realS;
+end);
+
+test('balloons: lines outside events go over the speaker (once), enemies to BattleTalk, all drawn and fading', function ()
+    local B = require('modules.ui.balloon');
+    local talk = require('modules.ui.windows.talk');
+    local clock = 100;
+    local realNow, realFind, realEng, realWhere, realEv, realU = B.now, B.find, B.engaged, B.where, talk.inEvent, talk.toUtf8;
+    local realList, realBattle, realS = B.list, B.battle, B.S;
+    B.list, B.battle = {}, nil;
+    B.now = function () return clock; end
+    B.engaged = function () return false; end
+    B.where = function () return 900, 400; end
+    talk.inEvent = function () return false; end
+    talk.toUtf8 = function (x) return x; end
+    local who = { Ayame = { index = 0x30, kind = 'npc' }, Goblin = { index = 5, kind = 'mob' }, Pal = { index = 0x401, kind = 'player' } };
+    B.find = function (name) return who[name]; end
+
+    talk.text_in({ mode = 150, message = 'Ayame : HALT! WHO GOES THERE!', blocked = false });
+    eq(#B.list, 1, 'a balloon');
+    eq(B.list[1].style, 'shout', 'shouted');
+    eq(B.list[1].index, 0x30, 'over Ayame');
+    talk.text_in({ mode = 190, message = 'Ayame : HALT! WHO GOES THERE!', blocked = false });
+    eq(#B.list, 1, "the game's copy: not twice");
+    talk.text_in({ mode = 10, message = 'Pal : Selling crystals', blocked = false });
+    eq(#B.list, 2, "a player's shout");
+    eq(B.list[2].style, 'shout', 'the shout channel');
+    talk.text_in({ mode = 9, message = 'Pal : (so sleepy)', blocked = false });
+    eq(#B.list, 2, 'one balloon each: the new line replaces');
+    eq(B.list[2].style, 'thought');
+    talk.text_in({ mode = 15, message = 'Pal waves.', blocked = false });
+    eq(#B.list, 2, 'emotes: none');
+    talk.text_in({ mode = 9, message = 'Nobody : hello?', blocked = false });
+    eq(#B.list, 2, 'nobody near: none');
+    talk.text_in({ mode = 142, message = 'Goblin : You no take candle!', blocked = false });
+    eq(B.battle and B.battle.name, 'Goblin', 'an enemy: the BattleTalk window');
+
+    -- drawn: fallback shapes (nothing imported), every style
+    talk.text_in({ mode = 9, message = 'Ayame : ...Hmm.', blocked = false });
+    B.list[#B.list + 1] = { name = 'Narr', text = 'The wind howls.', style = 'say', born = clock, life = 4, index = 1 };
+    clock = clock + 0.1;
+    frames(2);
+    noErrors();
+    eq(B.alpha(B.list[1], clock) > 0 and B.alpha(B.list[1], clock) < 1, true, 'fading in');
+    clock = clock + 11;
+    frames(1);
+    noErrors();
+    eq(#B.list, 0, 'gone once over');
+    eq(B.battle, nil, 'BattleTalk too');
+
+    B.now, B.find, B.engaged, B.where, talk.inEvent, talk.toUtf8 = realNow, realFind, realEng, realWhere, realEv, realU;
+    B.list, B.battle, B.S = realList, realBattle, realS;
+end);
+
+test('balloons: an event page takes its style; a page that grows keeps a shout', function ()
+    local talk = require('modules.ui.windows.talk');
+    local realNow, realEv, realU, realPage = talk.now, talk.inEvent, talk.toUtf8, talk.page;
+    talk.now = function () return 500; end
+    talk.inEvent = function () return true; end
+    talk.toUtf8 = function (x) return x; end
+    talk.page = nil;
+    talk.text_in({ mode_modified = 151, message_modified = 'Guard : STOP RIGHT THERE!', blocked = false });
+    eq(talk.page.style, 'shout', 'shouting');
+    talk.text_in({ mode_modified = 151, message_modified = 'Guard : Show me your pass.', blocked = false });
+    eq(talk.page.style, 'shout', 'the same page keeps it');
+    talk.page = nil;
+    talk.text_in({ mode_modified = 151, message_modified = 'The door creaks open.', blocked = false });
+    eq(talk.page.style, 'narration', 'no speaker');
+    frames(1);
+    noErrors();
+    talk.now, talk.inEvent, talk.toUtf8, talk.page = realNow, realEv, realU, realPage;
+end);
+
+test('balloons: find picks the nearest one so named within reach, and what they are', function ()
+    local B = require('modules.ui.balloon');
+    local mm = AshitaCore:GetMemoryManager();
+    local ent = mm:GetEntity();
+    local realR = rawget(ent, 'GetRenderFlags0');
+    ent.GetRenderFlags0 = function (_, i) return (i == 5 or i == 1) and 0x200 or 0; end
+    local f = B.find('Goblin');
+    eq(f and f.index, 5, 'found');
+    eq(f and f.kind, 'mob', 'an enemy');
+    eq(B.find('Nobody'), nil, 'nobody');
+    ent.GetRenderFlags0 = realR;
+end);
+
 return results;

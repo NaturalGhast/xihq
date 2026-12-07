@@ -54,6 +54,7 @@ M.msg     = require('lib.eventmsg');   -- the game's own event message window
 M.choice  = require('modules.ui.windows.choice');   -- an event's choices
 M.menu    = function () return gamestate.menu(); end
 M.hider   = require('lib.nativehide');   -- keeps the game's arrow and menus from drawing
+M.balloon = require('modules.ui.balloon');   -- the box's style; balloons over heads outside events
 
 function M.enabled()
     return M.S ~= nil and M.S.enabled ~= false and M.S.talk ~= false;
@@ -86,8 +87,12 @@ end
 
 ---text_in, after the chat window has taken the line: NPC dialogue during an event goes to the box.
 function M.text_in(e)
-    if not M.enabled() or not M.inEvent() then return; end
     local mode = bit.band(e.mode_modified or e.mode or 0, 0xFF);
+    if not M.inEvent() then
+        local ok, err = pcall(M.heard, e, mode);
+        if not ok then debug.log('balloon: %s', tostring(err)); end
+    end
+    if not M.enabled() or not M.inEvent() then return; end
     if not M.NPC_MODES[mode] then return; end
     -- the game's own line: other add-ons' changes (timestamps and such) are for the log, not this box
     local raw = e.message or e.message_modified or '';
@@ -128,6 +133,27 @@ end
 
 -- A time other add-ons put at the start of a line: [21:47:01], 21:47, [9:47 PM].
 local STAMP = '%[?%d%d?:%d%d[:%d]*%s*[AaPp]?[Mm]?%]?';
+
+-- Channels whose lines can show over the speaker's head (outside events; modules/ui/balloon).
+M.HEARD = { npc = true, say = true, shout = true, yell = true, emote = true };
+
+---text_in outside an event: NPCs' and players' lines to balloons over their heads (or the BattleTalk
+---window). The line itself is left as it is: the log has it too, as in FFXIV.
+function M.heard(e, mode)
+    M.balloon.S = M.S;
+    local channel = channels.classify(mode);
+    if not M.HEARD[channel] then return; end
+    local raw = e.message or e.message_modified or '';
+    local all = {};
+    for i, sg in ipairs(parse.parse(raw, M.toUtf8)) do all[i] = sg.t; end
+    local plain = table.concat(all):gsub('^%s*' .. '%[?%d%d?:%d%d[:%d]*%s*[AaPp]?[Mm]?%]?' .. '%s*', ''):gsub('%s*\n%s*', ' ');
+    local name, text = M.balloon.speakerOf(plain);
+    if not name then return; end
+    text = text:gsub('%s+$', '');
+    local b = M.balloon.heard(name, text, channel);
+    if b and debug.on then debug.log('balloon: %s (%s, %s) %s: %s', b.style, channel, tostring(b.kind), name, text:sub(1, 60)); end
+    return b;
+end
 
 ---A line as the box shows it: who speaks (nil for narration), the words as coloured runs
 ---{ { t = text, c = colour or nil }, ... }, and the words as plain text. As Balloon does: the speaker's
@@ -187,10 +213,20 @@ function M.add(name, runs, text, waits)
         p.waits = waits;
         p.at = t;
         p.layout = nil;
+        p.style = M.styleOf(name, text, p.style);
         return p;
     end
-    M.page = { name = name, runs = runs, text = text, waits = waits, sent = false, at = t, start = t, full = false };
+    M.page = { name = name, runs = runs, text = text, waits = waits, sent = false, at = t, start = t, full = false,
+        style = M.styleOf(name, text) };
     return M.page;
+end
+
+---A page's style (modules/ui/balloon's rules). A page that grows keeps a shout or thought it had.
+function M.styleOf(name, text, was)
+    M.balloon.S = M.S;
+    local st = M.balloon.style({ name = name, text = text, channel = 'npc' });
+    if was and was ~= 'say' and st == 'say' then return was; end
+    return st;
 end
 
 ---Goes on: a page still being written out is shown whole first; a whole one waiting presses Enter.
@@ -359,21 +395,31 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBac
     ImGuiWindowFlags_NoSavedSettings or 0, ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoFocusOnAppearing or 0);
 
 function M.draw(scale)
+    -- balloons over heads and the BattleTalk window (modules/ui/balloon), under xifui's windows
+    M.balloon.S = M.S;
+    local okB, errB = pcall(M.balloon.draw);
+    if not okB then debug.log('balloon: %s', tostring(errB)); end
     if not M.visible() then M.box = nil; return; end
     local p = M.page;
+    local B = M.balloon;
+    local style = p.style or (p.name and 'say' or 'narration');
     local s = theme.s;
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
 
-    local bw = math.min(900 * s, sw - 40 * s);
+    -- the box's body (FFXIV's piece adds its rim and shadow around it): as FFXIV's, wide and low
+    local bw = math.min(800 * s, sw - 80 * s);
     local size = 19;
-    local pad = 26 * s;
-    local lines = M.layout(p, bw - pad * 2, size);
+    local padX, padY = 46 * s, 22 * s;
+    local lines = M.layout(p, bw - padX * 2, size);
     local lh = 28 * s;
-    local bh = math.max(120 * s, pad * 2 + #lines * lh + 10 * s);
+    local bh = math.max(146 * s, #lines * lh + padY * 2);
     local bx = (sw - bw) / 2;
-    local by = sh - bh - 150 * s;
-    local plateH = p.name and 34 * s or 0;
+    local by = sh - bh - 160 * s;
+    local plateH = p.name and 44 * s or 0;
+    local t = M.now();
+    local a = math.min(1, (t - (p.start or t)) / 0.15 + 0.2);
+    if p.sent then a = math.max(0, 1 - (t - (p.sentAt or t)) / 0.3); end
 
     imgui.SetNextWindowPos({ bx, by - plateH }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ bw, bh + plateH }, ImGuiCond_Always);
@@ -383,43 +429,48 @@ function M.draw(scale)
     local ok, err = pcall(function ()
         if not began then return; end
         local dl = imgui.GetWindowDrawList();
-        local t = M.now();
 
-        -- the box
-        theme.panel(dl, bx, by, bx + bw, by + bh);
-        dl:AddRectFilledMultiColor({ bx + 2 * s, by + 2 * s }, { bx + bw - 2 * s, by + 40 * s },
-            theme.u32(theme.C.gold, 0.10), theme.u32(theme.C.gold, 0.10), theme.u32(theme.C.gold, 0), theme.u32(theme.C.gold, 0));
-        dl:AddRect({ bx, by }, { bx + bw, by + bh }, theme.u32(theme.C.line, 0.9), 8 * s, 0, 1.5 * s);
+        -- the box, in the line's style: plain, shouted (spiked), thought (soft edged), narration (dark)
+        B.box(dl, 'talk', style, bx, by, bx + bw, by + bh, a, s);
 
-        -- the speaker's plate
+        -- the speaker's name, on FFXIV's dark plate over the box's top left
         if p.name then
-            local nw = W.measure(p.name, 17, true) + 36 * s;
-            local px0, py0 = bx + 30 * s, by - plateH + 4 * s;
-            dl:AddRectFilled({ px0, py0 }, { px0 + nw, by + 10 * s }, theme.u32({ 0.10, 0.09, 0.08 }, 0.97), 6 * s);
-            dl:AddRect({ px0, py0 }, { px0 + nw, by + 10 * s }, theme.u32(theme.C.accent, 0.85), 6 * s, 0, 1.5 * s);
-            W.text(dl, px0 + 18 * s, py0 + 4 * s, p.name, theme.C.accent, 17, true);
+            local nw = math.max(220 * s, W.measure(p.name, 18, 'title') + 70 * s);
+            local px0, py0 = bx + padX * 0.5, by - plateH;
+            if not theme.piece(dl, B.P.namePlate, px0, py0, px0 + nw, py0 + 34 * s, theme.u32({ 1, 1, 1 }, a)) then
+                dl:AddRectFilledMultiColor({ px0, py0 + 4 * s }, { px0 + nw, py0 + 30 * s }, theme.u32({ 0, 0, 0 }, 0.85 * a),
+                    theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0.85 * a));
+            end
+            W.text(dl, px0 + 22 * s, py0 + 6 * s, p.name, { 1, 0.98, 0.94, a }, 18, 'title');
         end
 
         -- the words, written out
+        local ink = B.ink(style);
         local total = lines.chars;
         local shown = p.full and total or math.floor((t - p.start) * SPEED);
         if shown >= total then p.full = true; shown = total; end
         local left = shown;
+        local ty = by + padY;
         for i, line in ipairs(lines) do
             for _, piece in ipairs(line) do
                 if left <= 0 then break; end
                 local n = math.min(left, #piece.cs);
-                W.text(dl, bx + pad + piece.x, by + pad + (i - 1) * lh, n == #piece.cs and piece.t or table.concat(piece.cs, '', 1, n),
-                    piece.c or theme.C.title, size, false, true);
+                local c = B.runInk(piece.c, style) or ink;
+                W.text(dl, bx + padX + piece.x, ty + (i - 1) * lh, n == #piece.cs and piece.t or table.concat(piece.cs, '', 1, n),
+                    { c[1], c[2], c[3], (c[4] or 1) * a }, size, false, style == 'narration');
                 left = left - n;
             end
         end
 
-        -- waiting for you: a bobbing arrow
+        -- waiting for you: FFXIV's bobbing arrow
         if p.full and p.waits and not p.sent then
-            local ax, ay = bx + bw - 30 * s, by + bh - 24 * s + math.sin(t * 6) * 3 * s;
-            dl:AddTriangleFilled({ ax - 8 * s, ay - 6 * s }, { ax + 8 * s, ay - 6 * s }, { ax, ay + 5 * s },
-                theme.u32(theme.C.accent));
+            local ax, ay = bx + bw - padX, by + bh - 20 * s + math.sin(t * 6) * 3 * s;
+            if not theme.piece(dl, B.P.arrow, ax - 8 * s, ay - 12 * s, ax + 8 * s, ay + 12 * s) then
+                dl:AddTriangleFilled({ ax - 10 * s, ay - 8 * s }, { ax + 10 * s, ay - 8 * s }, { ax, ay + 7 * s },
+                    theme.u32(B.EDGE));
+                dl:AddTriangleFilled({ ax - 7 * s, ay - 6.5 * s }, { ax + 7 * s, ay - 6.5 * s }, { ax, ay + 4 * s },
+                    theme.u32(theme.C.accent));
+            end
         end
 
         -- the box takes its clicks before the game sees them (M.mouse): a click is the game's Enter too,

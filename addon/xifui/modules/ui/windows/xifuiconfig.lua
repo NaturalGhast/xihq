@@ -450,6 +450,14 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'own_trade', "Trading in xifui's window", "Trades with players in xifui's Trade window.", ownChanged, nil, true);
     toggle(ctx, u, 'talk', 'NPC dialogue in its own box',
         "During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log.");
+    toggle(ctx, u, 'balloons', 'Speech balloons over heads',
+        "Outside events, what NPCs, trusts and pets say shows in a balloon over them, as in FFXIV. The log has it too.", nil, nil, true);
+    toggle(ctx, u, 'balloons_players', "Players' say, shout and yell in balloons", 'Yours too.', nil, true, true);
+    toggle(ctx, u, 'battle_talk', 'Enemies speak in the BattleTalk window',
+        "What enemies say (and allies, while you fight) shows near the top of the screen. Off: in balloons.", nil, nil, true);
+    toggle(ctx, u, 'talk_styles', 'Shouts and thoughts in their own styles',
+        'A spiked box for shouting (capitals and !), a soft one for thoughts (in parentheses, or starting with ...). Off: every line plain.',
+        nil, nil, true);
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
     heading(ctx, 'On screen');
     note(ctx, 'Show or hide each part of the HUD (hotbars: their own page). HUD Layout moves and sizes them.');

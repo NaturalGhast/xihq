@@ -29,6 +29,16 @@ server-driven menus (shops, auction house, delivery box, Mog House, synthesis) a
   Meanwhile the game's own arrow and choice menu are not drawn: xifui changes a few bytes of the game's
   drawing code in memory to skip them (their keys still work), and puts them back when it unloads.
   Off: Windows tab, *NPC dialogue in its own box*.
+- **Speech balloons:** outside events, what NPCs, trusts, pets and players (say, shout, yell) say shows
+  in a balloon over their head, as in FFXIV; the log has it too. What enemies say (and allies, while you
+  fight) shows in the BattleTalk window near the top. Each line fades in and stays 3 to 10 s by its
+  length. The talk box and balloons take a style from the line, by these rules, in order: no speaker
+  is narration (a dark box); a shout or yell is a shout (a spiked box); a line all in ( ) is a thought (a
+  soft box); "!!", or a "!" with mostly capitals, is a shout; a line starting with "..." and no ! or ? is
+  a thought; anything else is plain. With the FFXIV look imported they are FFXIV's own balloons and boxes
+  (MiniTalk, Talk, BattleTalk); otherwise the same shapes are drawn. Windows tab: *Speech balloons over
+  heads*, *Players' say, shout and yell in balloons*, *Enemies speak in the BattleTalk window*, *Shouts
+  and thoughts in their own styles*.
 - **Japanese text** shows properly (the game's Shift-JIS text is converted to UTF-8).
 - **Text files:** chat can be saved to `Ashita\chatlogs\xifui\<character>\<date>.txt` (off by default).
 - **Scaling:** text is drawn at its real size for your resolution, not stretched. The size is set for
