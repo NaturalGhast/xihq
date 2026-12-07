@@ -1232,4 +1232,106 @@ test('npc speech in the log as "Name: words"; others listening get the game\'s o
     eq(line.plain, 'Pal: hello there'); eq(line.channel, 'say'); eq(line.sender, 'Pal', 'say: its sender still read');
 end);
 
+
+test('a tab dragged along the strip shows its ghost; a few px off the strip, its own window; over the strip again, '
+    .. 'the strip lit; let go there, back', function ()
+    local saved, restore = threeTabs();
+    local lastId;
+    local fgRects = 0;
+    local fg = setmetatable({ AddRect = function () fgRects = fgRects + 1; end },
+        { __index = function () return function () end; end });
+    local mouse = { x = 200, y = 0, down = true };
+    local ok, err = pcall(function ()
+        chat.draw(2.0);
+        local r = chat.C.barRect;
+        local mid = (r[2] + r[4]) / 2;
+        mouse.y = mid;
+        with({
+            InvisibleButton = function (id) lastId = id; return false; end,
+            IsItemActive = function () return lastId == '##xihq_tab3'; end,
+            GetMousePos = function () return mouse.x, mouse.y; end,
+            IsMouseDown = function () return mouse.down; end,
+            GetForegroundDrawList = function () return fg; end,
+        }, function ()
+            chat.draw(2.0);                                     -- pressed on Party
+            mouse.x = 240; chat.draw(2.0);                      -- along the strip
+            eq(saved[3].win, nil, 'still in the strip');
+            eq(chat.C.ghost ~= nil and chat.C.ghost.tab, saved[3], 'its ghost');
+            mouse.y = r[2] - 3; chat.draw(2.0);                  -- just over its edge
+            eq(saved[3].win, nil, 'a few px is not out');
+            mouse.y = r[2] - 40; chat.draw(2.0);                 -- off the strip
+            eq(saved[3].win ~= nil, true, 'its own window');
+            eq(chat.C.ghost, nil, 'no ghost once out');
+            mouse.y = mid; chat.draw(2.0);                       -- back over the strip
+            eq(chat.C.dropTab, saved[3], 'over the strip');
+            fgRects = 0; chat.draw(2.0);
+            eq(fgRects > 0, true, 'the strip lit');
+            mouse.down = false; chat.draw(2.0);
+            eq(saved[3].win, nil, 'back'); eq(chat.C.dropTab, nil);
+        end);
+    end);
+    chat.C.moving, chat.C.pullFrom, chat.C.ghost = nil, nil, nil;
+    restore();
+    if not ok then error(err, 0); end
+end);
+
+test('the grip at a log\'s top-left moves the window, the log\'s and a tab window\'s', function ()
+    local saved, restore = threeTabs();
+    local lastId, cursor;
+    local mouse = { x = 0, y = 0, down = false };
+    local placed = {};
+    local ok, err = pcall(function ()
+        chat.splitTab(saved[3], { x = 100, y = 80, w = 400, h = 200 });
+        chat.draw(2.0); chat.draw(2.0);
+        local hb = chat.C.handleBox;
+        eq(hb ~= nil, true, 'drawn');
+        local b = chat.C.lastBox;
+        eq(hb[1] > b.x and hb[1] < b.x + 40, true, 'at the left'); eq(hb[2] >= b.y and hb[2] < b.y + 10, true, 'at the top');
+        eq(saved[3].ws.handleBox ~= nil, true, 'the tab window\'s too');
+        mouse.x, mouse.y, mouse.down = (hb[1] + hb[3]) / 2, (hb[2] + hb[4]) / 2, true;
+        with({
+            InvisibleButton = function (id) lastId = id; return false; end,
+            IsItemActive = function () return lastId == '##xihq_move' and mouse.down; end,
+            IsItemHovered = function () return lastId == '##xihq_move'; end,
+            SetMouseCursor = function (c) cursor = c; end,
+            GetMousePos = function () return mouse.x, mouse.y; end,
+            IsMouseDown = function () return mouse.down; end,
+            SetNextWindowPos = function (pos) placed[#placed + 1] = { pos[1], pos[2] }; end,
+        }, function ()
+            chat.draw(2.0);
+            mouse.x, mouse.y = mouse.x + 60, mouse.y + 30;
+            chat.draw(2.0); chat.draw(2.0);
+        end);
+        eq(cursor, ImGuiMouseCursor_ResizeAll or 2, 'the move cursor');
+        local moved = false;
+        for _, q in ipairs(placed) do if q[1] == b.x + 60 and q[2] == b.y + 30 then moved = true; end end
+        eq(moved, true, 'the log moved with the mouse');
+        eq(saved[3].win ~= nil, true, 'the tab window not merged by it');
+    end);
+    chat.C.moving = nil;
+    for _, t in ipairs(saved) do if t.ws then t.ws.moving = nil; end end
+    restore();
+    if not ok then error(err, 0); end
+end);
+
+test('the tab limit counts tabs in windows of their own; their windows saved with the tabs', function ()
+    local saved, restore = threeTabs();
+    local store = chat.C.store;
+    local ok, err = pcall(function ()
+        store:addTab({ name = 'Fourth', channels = { 'say' } });
+        chat.splitTab(saved[3], { x = 100, y = 80, w = 400, h = 200 });
+        local can, why = chat.canAddTab();
+        eq(can, false, 'four in all'); eq(why, 'Tab limit reached');
+        local defs = store:tabDefs();
+        local fresh = require('modules.chat.store').new and require('modules.chat.store').new() or nil;
+        if fresh then
+            for _, d in ipairs(defs) do fresh:addTab(d); end
+            eq(fresh.tabs[3].win ~= nil and fresh.tabs[3].win.x, 100, 'restored where it was');
+            eq(fresh.tabs[1].win, nil);
+        end
+    end);
+    restore();
+    if not ok then error(err, 0); end
+end);
+
 return results;

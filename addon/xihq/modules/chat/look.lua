@@ -118,6 +118,29 @@ function L.tabHover(dl, x0, y0, x1, y1, down)
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 1, 1, 1 }, down and 0.12 or 0.07), (y1 - y0) / 3);
 end
 
+---The grip at a log's top-left: a small dark pill.
+function L.handle(dl, x0, y0, x1, y1, hover, alpha)
+    alpha = alpha or 1;
+    local r = (y1 - y0) / 2;
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 0.06, 0.06, 0.06 }, (hover and 0.95 or 0.80) * alpha), r);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, u32(hover and theme.C.gold or { 0.78, 0.78, 0.76 }, (hover and 0.80 or 0.35) * alpha),
+        r, 0, 1);
+end
+
+---The log's tabs lit: a tab let go here goes back in them.
+function L.dropHot(dl, x0, y0, x1, y1, k)
+    local r = (y1 - y0) / 2;
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32(theme.C.gold, 0.16), r);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, u32(theme.C.gold, 0.90), r, 0, math.max(1.5, 2 * k));
+end
+
+---A tab being dragged (or where it would land): a see-through tab.
+function L.ghost(dl, x0, y0, x1, y1, k)
+    local r = (y1 - y0) / 3;
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 0.22, 0.22, 0.22 }, 0.72), r);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, u32(theme.C.gold, 0.65), r, 0, math.max(1, k));
+end
+
 ---The tab in view: a little lighter than the others.
 function L.tabActive(dl, x0, y0, x1, y1)
     if theme.piece(dl, L.P.tabHi, x0, y0, x1, y1, u32({ 1, 1, 1 }, 0.16)) then return; end

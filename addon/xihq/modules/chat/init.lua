@@ -1292,6 +1292,38 @@ local function dragMove(ws, k)
     end
 end
 
+-- The small grip at a log's top-left: drag it to move the window (a tab's window let go over the log's tabs goes
+-- back in them). A child of its own over the log, as the corner arrow is.
+local function moveHandle(k, ws, x0, y0)
+    local hw, hh = math.floor(44 * k + 0.5), math.max(5, math.floor(8 * k + 0.5));
+    local bx, by = x0 + math.floor(10 * k + 0.5), y0 + math.floor(2 * k + 0.5);
+    local cx0, cw, ch = bx - 3 * k, hw + 6 * k, hh + 5 * k;   -- a little more than the pill, to catch it
+    imgui.SetCursorScreenPos({ cx0, y0 });
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    local cflags = bit.bor(ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoScrollbar or 0,
+        ImGuiWindowFlags_NoScrollWithMouse or 0, ImGuiWindowFlags_NoBackground or 0);
+    local ok, err = true, nil;
+    if imgui.BeginChild('##xihq_movec', { cw, ch }, 0, cflags) then
+        ok, err = pcall(function ()
+            local dl = imgui.GetWindowDrawList();
+            imgui.SetCursorScreenPos({ cx0, y0 });
+            imgui.InvisibleButton('##xihq_move', { math.max(1, cw), math.max(1, ch) });
+            local over = imgui.IsItemHovered();
+            local held = imgui.IsItemActive();
+            if held and ws.lastBox then dragMove(ws, k); end
+            if over or held then
+                pcall(imgui.SetMouseCursor, ImGuiMouseCursor_ResizeAll or 2);
+                if over and not held then imgui.SetTooltip('Drag to move.'); end
+            end
+            ws.handleBox = { bx, by, bx + hw, by + hh };
+            look.handle(dl, bx, by, bx + hw, by + hh, over or held, (ws.hovered or held) and 1 or 0.75);
+        end);
+    end
+    imgui.EndChild();
+    imgui.PopStyleVar();
+    if not ok then error(err, 0); end
+end
+
 -- The tab's right-click menu: rename, channels, move, remove.
 local function tabMenu(k, tab)
     if not imgui.BeginPopup('##tabctx' .. k) then return; end
@@ -1537,6 +1569,27 @@ function M.canAddTab()
     return true;
 end
 
+-- A tab being dragged: a see-through copy at the mouse while still in the strip; a tab's window over the strip,
+-- the strip lit and the tab's place at its end shown. Over every window (a window being dragged covers the strip).
+local function drawDrag(x0, y0, endX, x1, h, k, tpx, measure)
+    local fg = imgui.GetForegroundDrawList and imgui.GetForegroundDrawList();
+    if not fg then return; end
+    local g, d = C.ghost, C.dropTab;
+    if g and g.tab and not g.tab.win then
+        local mx, my = imgui.GetMousePos();
+        local gx, gy = mx - g.w / 2, my - g.h / 2;
+        look.ghost(fg, gx, gy, gx + g.w, gy + g.h, k);
+        look.text(fg, gx + 18 * k, my - tpx * 0.55, g.tab.name, { 1, 1, 1 }, tpx, 'body', true);
+    end
+    if d and d.win then
+        look.dropHot(fg, x0, y0, x1, y0 + h, k);
+        local w = math.min(math.max(64 * k, measure(d.name) + 44 * k), math.max(24 * k, x1 - endX));
+        look.ghost(fg, endX, y0 + 3 * k, endX + w, y0 + h - 3 * k, k);
+        look.text(fg, endX + 18 * k, y0 + h / 2 - tpx * 0.55, d.name, { 1, 1, 1 }, tpx, 'body', true);
+    end
+end
+M.drawDrag = drawDrag;
+
 -- The tabs in one bar, then +, settings and hide. Returns nothing; switching tabs happens here.
 local function drawTabs(dl, x0, y0, x1, k, px)
     local tabs = C.store.tabs;
@@ -1581,14 +1634,17 @@ local function drawTabs(dl, x0, y0, x1, k, px)
             else
                 local mx, my = imgui.GetMousePos();
                 if not C.pullFrom then C.pullFrom = { mx = mx, my = my }; end
-                if math.abs(my - C.pullFrom.my) > h * 1.2 or math.abs(mx - C.pullFrom.mx) > h * 4 then
+                local moved = math.abs(mx - C.pullFrom.mx) + math.abs(my - C.pullFrom.my) > 4 * k;
+                if moved then C.ghost = { tab = tab, w = w, h = h }; end
+                local r, m = C.barRect, 6 * k;   -- moved, and a few px off the strip: out
+                if moved and (my < r[2] - m or my > r[4] + m or mx < r[1] - m or mx > r[3] + m) then
                     local b = C.lastBox;
                     local ww, wh = math.floor(b.w * 0.8), math.floor(b.h * 0.6);
                     local dx, dy = 40 * k, wh - (ROW.tabs + ROW.pad) / 2 * k;
                     if M.splitTab(tab, { x = mx - dx, y = my - dy, w = ww, h = wh }) then
                         C.pull = { tab = tab, dx = dx, dy = dy };
                     end
-                    C.pullFrom = nil;
+                    C.pullFrom, C.ghost = nil, nil;
                 end
             end
         end
@@ -1629,7 +1685,8 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         if not okM then error(errM, 0); end
     end
 
-    if not imgui.IsMouseDown(0) then C.moving, C.pullFrom = nil, nil; end
+    if not imgui.IsMouseDown(0) then C.moving, C.pullFrom, C.ghost, C.dropTab = nil, nil, nil, nil; end
+    drawDrag(x0, y0, x0 + lead + total, x1, h, k, tpx, measure);
 
     -- +, settings, hide the log
     local bx, by = barX1 + gap * 2, y0 + (h - bs) / 2;
@@ -1760,6 +1817,7 @@ local function drawSplit(n, tab, fontSize, k, sw, sh, flags)
             imgui.PopStyleColor();
             drawScrollbar(dl, tab, x + pad * 0.85, y + pad + 2 * k, logY1 - 4 * k, k, ws);
             growArrow(k, ws, x + w, y);
+            moveHandle(k, ws, x, y);
             splitTabBar(dl, n, tab, x + pad * 0.4, tabsY, x + w - pad * 0.4, k, fontSize, ws);
         end);
     end
@@ -1791,6 +1849,17 @@ local function drawSplits(fontSize, k, sw, sh, flags, f)
         end
     end
     C.splitF = f;
+    -- a tab's window dragged (out of the strip, by its tab or its grip) with the mouse over the strip
+    C.dropTab = nil;
+    if imgui.IsMouseDown(0) then
+        local mx, my = imgui.GetMousePos();
+        if overBar(mx, my) then
+            if C.pull and C.pull.tab.win then C.dropTab = C.pull.tab; end
+            for _, tab in ipairs(C.store.tabs) do
+                if tab.win and tab.ws and tab.ws.moving and tab.ws.moving.dragged then C.dropTab = tab; end
+            end
+        end
+    end
     local p = C.pull;
     if p then
         local mx, my = imgui.GetMousePos();
@@ -1930,6 +1999,7 @@ function M.draw(scale)
                 imgui.PopStyleColor();
                 drawScrollbar(dl, active, x + pad * 0.85, y + pad + 2 * k, labelY - 4 * k, k);
                 growArrow(k, C, x + w, y);
+                moveHandle(k, C, x, y);
             end
 
             drawInput(dl, x + pad * 0.4, x + w - pad * 0.4, labelY, inY, k, fontSize);

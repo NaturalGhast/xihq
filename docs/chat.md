@@ -21,11 +21,13 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
   newest line.
 - **Size and place**: drag the striped arrow in the log's upper-right corner to resize it. Its
   bottom-left corner stays put. Double-click the arrow to stretch the log to most of the screen's height,
-  and again to put it back. Drag the first tab to move the whole window.
-- **Tabs in their own windows**: drag any other tab out of the bar, or right-click it and pick
-  **Split into window**. Move it by its tab and resize it by its corner arrow. Its place is saved. To put
-  it back, drop its tab on the log's tabs, or right-click it and pick **Merge back**. One tab always
-  stays in the log.
+  and again to put it back. To move the whole window, drag the small grip at its top-left, or drag the
+  first tab.
+- **Tabs in their own windows**: drag any other tab a few pixels off the tab bar, or right-click it and
+  pick **Split into window**. While you drag, a ghost of the tab follows the mouse. Move the new window by
+  its grip or its tab, and resize it by its corner arrow. Its place is saved per character. To put it back,
+  drop it on the log's tabs (they light up when it would go back), or right-click it and pick **Merge
+  back**. One tab always stays in the log, and the four-tab limit counts every window.
 - **Japanese text** shows properly.
 - **Scaling**: text is drawn at its real size for your screen, not stretched. The size is set for 1080p
   and grows on bigger screens. The window follows XIHQ's **Base size** and **Default size**, and its own
