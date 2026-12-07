@@ -88,4 +88,43 @@ function M.find(exists, getenv)
     return nil;
 end
 
+-- Typefaces merged into the main one for the symbols it lacks (Segoe UI has no ♪ ★ ♂ ◆ ① and such; the game's
+-- text has them): one for symbols, then one with everything in Shift-JIS (Japanese), first found of each.
+M.FALLBACKS = {
+    { 'seguisym.ttf', dirs = { '{fonts}' } },
+    { 'DejaVuSans.ttf', dirs = linux({ 'truetype\\dejavu\\', 'TTF\\', 'dejavu-sans-fonts\\', 'dejavu\\', 'truetype\\', '' }) },
+    { 'NotoSansSymbols2-Regular.ttf', dirs = linux({ 'truetype\\noto\\', 'noto\\', 'google-noto\\', 'TTF\\', '' }) },
+};
+M.FALLBACKS_JA = {
+    { 'YuGothR.ttc', 'YuGothM.ttc', 'meiryo.ttc', 'msgothic.ttc', dirs = { '{fonts}' } },
+    { 'NotoSansCJK-Regular.ttc', 'NotoSansCJKjp-Regular.otf', 'NotoSansJP-Regular.otf',
+      dirs = linux({ 'opentype\\noto-cjk\\', 'noto-cjk\\', 'opentype\\noto\\', 'google-noto-cjk\\', 'OTF\\', 'noto\\', '' }) },
+    { 'msgothic.ttf', 'msgothic.ttc', dirs = { 'Z:\\usr\\share\\wine\\fonts\\', 'Z:\\usr\\lib\\wine\\fonts\\' } },
+};
+
+---The fallback typefaces present: a symbols one and a Japanese one, each when found (in that order).
+---@param exists function? ashita.fs.exists, or a stand-in
+---@param getenv function? os.getenv, or a stand-in
+---@return string[]
+function M.fallbacks(exists, getenv)
+    exists = exists or (ashita and ashita.fs and ashita.fs.exists);
+    if not exists then return {}; end
+    local fonts = M.fontsDir(getenv);
+    local function first(list)
+        for _, fam in ipairs(list) do
+            for _, d in ipairs(fam.dirs) do
+                d = d == '{fonts}' and fonts or d;
+                for _, f in ipairs(fam) do
+                    local ok, yes = pcall(exists, d .. f);
+                    if ok and yes then return d .. f; end
+                end
+            end
+        end
+    end
+    local out = {};
+    out[#out + 1] = first(M.FALLBACKS);
+    out[#out + 1] = first(M.FALLBACKS_JA);
+    return out;
+end
+
 return M;

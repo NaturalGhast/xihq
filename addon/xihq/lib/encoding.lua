@@ -1,5 +1,6 @@
 --[[
-* XIHQ - Shift-JIS (the game's text) <-> UTF-8 (ImGui's text), through Windows.
+* XIHQ - Shift-JIS (the game's text) <-> UTF-8 (ImGui's text), through Windows (and lib/xichars for the
+* game's own codes Windows doesn't know).
 --]]
 
 local ffi = require('ffi');
@@ -25,7 +26,14 @@ local function convert(s, from, to)
     return ffi.string(buf, len);
 end
 
-function M.sjis_to_utf8(s) return convert(s, CP_SJIS, CP_UTF8); end
+local xichars = require('lib.xichars');
+local function fromSjis(s) return convert(s, CP_SJIS, CP_UTF8); end
+
+---The game's text to UTF-8: CP932, and the game's own codes past it (lib/xichars: curly quotes and such).
+function M.sjis_to_utf8(s)
+    if s == nil or s == '' then return s or ''; end
+    return xichars.decode(s, fromSjis);
+end
 function M.utf8_to_sjis(s) return convert(s, CP_UTF8, CP_SJIS); end
 
 return M;

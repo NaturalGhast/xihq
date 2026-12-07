@@ -468,4 +468,20 @@ test('an Esc refused for good is given up after a while', function ()
     eq(B.closing, nil, 'given up');
 end);
 
+test('the click that brought the window back, kept during an event: given only once the event is over', function ()
+    reset();
+    local event = true;
+    B.sys.holdClick = function () return event; end
+    comeBackWith(300, 400, true);               -- the talk box took it (a page still being written out)
+    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
+    tick(20);
+    eq(#posted, 0, 'not in the event: the game would take it as its Enter and go on');
+    event = false;
+    B.frame();
+    eq(#posted, 2, 'a whole click once the event is over');
+    tick(10);
+    eq(#posted, 2, 'once');
+    B.sys.holdClick = function () return false; end
+end);
+
 return results;

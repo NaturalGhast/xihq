@@ -93,6 +93,8 @@ B.sys = {
     end,
     -- A mouse message for the game at client point x, y that XIHQ's own handling lets by (set by XIHQ).
     post = function () end,
+    -- True while a click given to the game would do something else (an event: it goes on); set by XIHQ.
+    holdClick = function () return false; end,
     -- True while the key with this DirectInput code (its scan code, +0x80 for an extended one) is held.
     keyHeld = function (dik)
         local code = dik >= 0x80 and bit.bor(0xE000, dik - 0x80) or dik;
@@ -370,8 +372,14 @@ function B.frame()
             if a.gave then
                 B.actL = nil;
             elseif a.up >= ACT_FRAMES then
-                B.actL = nil;
-                giveClick(a.x, a.y, 'the click that brought the window back never reached it');
+                local okH, hold = pcall(B.sys.holdClick);
+                if okH and hold then
+                    -- in an event the game takes a click as its Enter: given once the event is over
+                    if not a.held then a.held = true; debug.log('buttons: the window click waits for the event to end'); end
+                else
+                    B.actL = nil;
+                    giveClick(a.x, a.y, 'the click that brought the window back never reached it');
+                end
             end
         end
     elseif a then

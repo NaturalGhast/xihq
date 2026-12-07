@@ -125,6 +125,8 @@ function M.init()
         local regular, bold = require('lib.sysfonts').find(ashita.fs.exists);
         M.font = regular and font(regular) or nil;
         M.fontBold = M.fontBold or (bold and bold ~= regular and font(bold)) or M.font;
+        local fb = require('modules.ui.fontfallback');   -- ♪ ★ and such from a symbols typeface
+        pcall(fb.add, M.font); pcall(fb.add, M.fontBold);
     end
 end
 

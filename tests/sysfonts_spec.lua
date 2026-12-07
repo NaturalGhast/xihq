@@ -81,4 +81,18 @@ test('nothing at all: nil, and a failing exists is no error', function ()
     eq(sysfonts.find(nil, env({})), nil, 'no ashita, no stand-in');
 end);
 
+test('fallbacks for symbols: Segoe UI Symbol and a Japanese face on Windows, the Linux system\'s under Wine', function ()
+    local f = sysfonts.fallbacks(fs({ 'C:\\Windows\\Fonts\\seguisym.ttf', 'C:\\Windows\\Fonts\\msgothic.ttc',
+        'C:\\Windows\\Fonts\\YuGothR.ttc' }), env({}));
+    eq(#f, 2, 'two');
+    eq(f[1], 'C:\\Windows\\Fonts\\seguisym.ttf', 'symbols');
+    eq(f[2], 'C:\\Windows\\Fonts\\YuGothR.ttc', 'Yu Gothic before MS Gothic');
+    f = sysfonts.fallbacks(fs({ 'Z:\\usr\\share\\fonts\\TTF\\DejaVuSans.ttf',
+        'Z:\\usr\\share\\fonts\\opentype\\noto-cjk\\NotoSansCJK-Regular.ttc' }), env({}));
+    eq(f[1], 'Z:\\usr\\share\\fonts\\TTF\\DejaVuSans.ttf', 'Linux symbols');
+    eq(f[2], 'Z:\\usr\\share\\fonts\\opentype\\noto-cjk\\NotoSansCJK-Regular.ttc', 'Linux Japanese');
+    eq(#sysfonts.fallbacks(fs({}), env({})), 0, 'none');
+    eq(#sysfonts.fallbacks(function () error('no drive'); end, env({})), 0, 'a failing exists');
+end);
+
 return results;

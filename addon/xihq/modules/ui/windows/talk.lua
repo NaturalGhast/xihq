@@ -495,15 +495,73 @@ function M.draw(scale)
     if not ok then error(err, 0); end
 end
 
----mouse: a left click on the box goes on, and neither the game nor anything else gets it.
+---True while the page on screen still wants a click or Enter: being written out, or whole and waited on.
+function M.wantsClick()
+    local p = M.page;
+    return p ~= nil and M.enabled() and M.inEvent() and (not p.full or (p.waits and not p.sent));
+end
+
+---mouse: a left click on the box goes on, and neither the game nor anything else gets it. While the page
+---wants one, a click anywhere off XIHQ's other windows is the box's too: the game takes a left click as its
+---Enter and would go on under a page still being written out.
 function M.mouse(e)
-    local b = M.box;
-    if not b or not M.page then return; end
     local msg = e.message;
     if msg ~= 0x201 and msg ~= 0x202 and msg ~= 0x203 then return; end
-    if e.x < b[1] or e.x > b[3] or e.y < b[2] or e.y > b[4] then return; end
-    if msg ~= 0x202 then M.advance(); end   -- down or double-click
+    if msg == 0x202 then   -- the release of a press the box took
+        if M.clickTaken then M.clickTaken = false; e.blocked = true; end
+        return;
+    end
+    if not M.page then return; end
+    local b = M.box;
+    local inBox = b ~= nil and e.x >= b[1] and e.x <= b[3] and e.y >= b[2] and e.y <= b[4];
+    if not inBox then
+        if not M.wantsClick() then return; end
+        local okIO, io = pcall(imgui.GetIO);
+        if okIO and io and io.WantCaptureMouse == true then return; end   -- another XIHQ window's click
+    end
+    M.advance();   -- written out: shown whole; whole: goes on
+    M.clickTaken = true;
     e.blocked = true;
+end
+
+-- Enter while the page is still being written out shows it whole, and the game doesn't get that press (it
+-- would go on at once). The press is seen three ways (buffered key, window message, key state); its
+-- releases are kept from the game as well.
+M.enterHold = nil;   -- { held, dik, vk }: the press taken, and which of its releases are still to come
+
+local function takeEnter()
+    local h = M.enterHold;
+    if h and h.held then return true; end
+    M.enterHold = nil;
+    local p = M.page;
+    if not (p and not p.full and M.enabled() and M.inEvent()) then return false; end
+    p.full = true;
+    M.enterHold = { held = true, dik = true, vk = true };
+    debug.log('talk: Enter shows the page whole (kept from the game)');
+    return true;
+end
+
+---A key event for Enter (kind 'dik': buffered, 'vk': window message). True: keep it from the game.
+function M.enterKey(kind, down)
+    if down then return takeEnter(); end
+    local h = M.enterHold;
+    if h and h[kind] then
+        h[kind] = false;
+        if not h.held and not h.dik and not h.vk then M.enterHold = nil; end
+        return true;
+    end
+    return false;
+end
+
+---The key state each frame: whether Enter reads held. True: clear it for the game.
+function M.enterState(held)
+    local h = M.enterHold;
+    if held then return takeEnter(); end
+    if h then
+        h.held = false;
+        if not h.dik and not h.vk then M.enterHold = nil; end
+    end
+    return false;
 end
 
 ---Unload: the game's arrow and menus come back.

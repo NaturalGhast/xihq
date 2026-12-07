@@ -7395,4 +7395,78 @@ test('gear sets: the Gear Set List docks to Character, opened from its button; o
     end);
 end);
 
+test('talk box: a click or Enter while the page is written out shows it whole; the next one goes on', function ()
+    local talk = require('modules.ui.windows.talk');
+    local realNow, realEv, realU, realPage, realBox, realMsg = talk.now, talk.inEvent, talk.toUtf8, talk.page, talk.box, talk.msg;
+    local realPress = talk.press;
+    local clock = 700;
+    talk.now = function () return clock; end
+    talk.inEvent = function () return true; end
+    talk.toUtf8 = function (x) return x; end
+    local pressed = 0;
+    talk.press = function () pressed = pressed + 1; end
+    talk.msg = setmetatable({ goOn = function () return false; end }, { __index = realMsg });
+    talk.page, talk.clickTaken, talk.enterHold, talk.pending = nil, false, nil, false;
+    talk.text_in({ mode_modified = 151, message_modified = 'Selele : A long line that is still being written out.\x7F\x31', blocked = false });
+    local p = talk.page;
+    eq(p and p.waits, true, 'a page the game waits on');
+    eq(p.full, false, 'being written out');
+    talk.box = { 100, 100, 500, 300 };
+    local function click(msg, x, y) local e = { message = msg, x = x, y = y, blocked = false }; talk.mouse(e); return e; end
+
+    -- first click on the box: the page whole, nothing sent on
+    eq(click(0x201, 200, 200).blocked, true, 'the press is the box\'s');
+    eq(click(0x202, 200, 200).blocked, true, 'and its release');
+    eq(p.full, true, 'shown whole');
+    eq(p.sent, false, 'not gone on');
+    talk.tick();
+    eq(pressed, 0, 'no Enter for the game');
+    -- second click: goes on
+    click(0x201, 200, 200); click(0x202, 200, 200);
+    eq(p.sent, true, 'sent on');
+    talk.tick();
+    eq(pressed, 1, 'one Enter for the game');
+
+    -- a click off the box while the page is written out: the box's too (the game would go on)
+    talk.page = nil;
+    talk.text_in({ mode_modified = 151, message_modified = 'Selele : Another page.\x7F\x31', blocked = false });
+    p = talk.page;
+    local e = click(0x201, 900, 900);
+    eq(e.blocked, true, 'kept from the game');
+    eq(click(0x202, 900, 900).blocked, true, 'its release too');
+    eq(p.full, true, 'shown whole');
+    eq(p.sent, false, 'not gone on');
+    -- over another XIHQ window: that window's
+    local imgui = package.loaded['imgui'];
+    local realIO = rawget(imgui, 'GetIO');
+    rawset(imgui, 'GetIO', function () return { WantCaptureMouse = true, DisplaySize = { x = 1920, y = 1080 } }; end);
+    eq(click(0x201, 900, 900).blocked, false, 'another window\'s click');
+    eq(click(0x202, 900, 900).blocked, false);
+    rawset(imgui, 'GetIO', realIO);
+
+    -- Enter while written out: the page whole, the press and its releases kept from the game
+    talk.page = nil;
+    talk.text_in({ mode_modified = 151, message_modified = 'Selele : A third page.\x7F\x31', blocked = false });
+    p = talk.page;
+    eq(talk.enterKey('dik', true), true, 'the buffered press: the box\'s');
+    eq(talk.enterState(true), true, 'held: cleared for the game');
+    eq(talk.enterKey('vk', true), true, 'the window message too (and its repeats)');
+    eq(p.full, true, 'shown whole');
+    eq(p.sent, false, 'not gone on');
+    eq(talk.enterState(false), false, 'let go');
+    eq(talk.enterKey('dik', false), true, 'its buffered release kept');
+    eq(talk.enterKey('vk', false), true, 'its window release kept');
+    eq(talk.enterHold, nil, 'done with that press');
+    -- the next Enter: the game's, as before (it goes on, and the box sees it go)
+    eq(talk.enterKey('dik', true), false, 'the game\'s Enter');
+    eq(talk.enterState(true), false);
+    eq(talk.enterKey('dik', false), false);
+
+    -- outside an event: nothing taken
+    talk.inEvent = function () return false; end
+    eq(talk.wantsClick(), false);
+    talk.now, talk.inEvent, talk.toUtf8, talk.page, talk.box, talk.msg = realNow, realEv, realU, realPage, realBox, realMsg;
+    talk.press, talk.clickTaken, talk.enterHold, talk.pending = realPress, false, nil, false;
+end);
+
 return results;

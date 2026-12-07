@@ -364,6 +364,13 @@ end);
 
 ashita.events.register('key', 'xihq_key', function (e)
     if keys.pickWindowKey(e) then return; end   -- a key being picked in the settings: nobody's but the picker's
+    local lp = e.lparam or 0;
+    local scan = bit.band(bit.rshift(lp, 16), 0xFF) + (bit.band(lp, 0x01000000) ~= 0 and 0x80 or 0);
+    if (scan == 0x1C or scan == 0x9C) and not (imgui.GetIO() or {}).WantTextInput
+        and talk.enterKey('vk', bit.band(lp, 0x80000000) == 0) then
+        e.blocked = true;   -- Enter while the talk box writes its page out: the box's
+        return;
+    end
     chatmod.key(e);
     if not e.blocked and not (imgui.GetIO() or {}).WantTextInput then keys.windowKey(e); end
 end);
@@ -391,6 +398,9 @@ end
 
 local function keyData(e)
     if keys.pickKeyData(e) then return; end   -- a key being picked in the settings (and its release)
+    if (e.key == 0x1C or e.key == 0x9C) and not typingInWindow() and talk.enterKey('dik', e.down) then
+        e.blocked = true; return;   -- Enter while the talk box writes its page out: the box's
+    end
     chatmod.key_data(e);
     if e.blocked then return; end
     if typingInWindow() then e.blocked = true; return; end
@@ -420,6 +430,7 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
     keys.key_state(e);
     if e.data_raw then
         local p = ffi.cast('uint8_t*', e.data_raw);
+        if not typingInWindow() and talk.enterState(p[0x1C] >= 0x80 or p[0x9C] >= 0x80) then p[0x1C], p[0x9C] = 0, 0; end
         local enter = p[0x1C] >= 0x80 or p[0x9C] >= 0x80;
         if enter and not xui.enterDown then talk.enterPressed(); end
         xui.enterDown = enter;
@@ -443,6 +454,7 @@ end);
 
 -- The game's view of the buttons: every press it sees gets its release (modules/camera/buttons).
 local buttons = require('modules.camera.buttons');
+buttons.sys.holdClick = function () return talk.inEvent(); end   -- a click in an event: its Enter
 buttons.sys.post = function (msg, x, y)   -- a press carries its button held (MK_LBUTTON / MK_RBUTTON), as Windows'
     targeting.post(msg, (msg == 0x201 and 1) or (msg == 0x204 and 2) or 0, x, y);
 end
