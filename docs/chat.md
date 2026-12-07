@@ -48,12 +48,12 @@ You start with four tabs:
 - The channel stays where you put it. `/s`, `/p`, `/l`, `/l2`, `/sh`, `/y`, `/u` and `/em` switch it
   when sent alone, or send once when followed by text.
 - `/t Name` switches to tells to Name. `/r` replies to your last tell.
-- **Up** / **Down** step through what you've sent. **Tab** completes names of people who spoke
-  recently.
-- **Auto-translate**: type **{** and the start of a phrase, such as `{nice`. Matching phrases are listed
-  over the line. **Up** / **Down** pick one, and **Tab** or **Enter** puts it in (or click it). **{** alone
-  lists the categories. **Tab** on a word that isn't a name lists phrases too. Phrases show as
-  `{Nice to meet you.}` and are sent as the game's phrases, so others see them in their language.
+- **Up** / **Down** step through what you've sent.
+- **Auto-translate**: start a word and press **Tab**. The auto-translate phrases that start with it are
+  listed over the line, after the names of people who spoke recently. **Up** / **Down** pick one, and
+  **Tab** or **Enter** puts it in (or click it). **Tab** with no word lists the categories. Typing **{**
+  lists phrases as you type. Phrases show as `{Nice to meet you.}` and are sent as the game's phrases, so
+  others see them in their language.
 - In an event, **/** still opens the input line (for commands such as `!release`).
 
 ## Common tasks
@@ -68,6 +68,7 @@ You start with four tabs:
 - Settings, **Chat Tabs** page: **Reset to the defaults** brings back the four tabs above.
 
 **Act on a line**
+- Hover over an item's name in a line (a `{link}`, or "You obtain a Potion.") to see its tooltip.
 - Right-click a line: **Tell**, **Invite to party**, **Check** or **Target** its sender, **Copy line**,
   or **Copy tab**.
 

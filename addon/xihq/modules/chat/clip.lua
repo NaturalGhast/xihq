@@ -270,4 +270,35 @@ function M.sanitize(text, canEncode)
     return table.concat(out), changed;
 end
 
+-- Words before an item's name in the game's lines ("You obtain a Potion.", "Pal finds 3 Arrows.").
+local ITEM_VERBS = { 'obtains? ', 'receives? ', 'finds? ', 'buys? ', 'sells? ', 'trades? ' };
+
+---Where items may be named in a line's plain text: { a, b, name } (bytes a .. b, 0-based, b past the end).
+---An auto-translate link ({Name}) and what follows "obtain(s) a", "find(s) 3", ... up to . ! or ,.
+function M.itemSpans(plain)
+    local out = {};
+    plain = plain or '';
+    for a, name, b in plain:gmatch('(){([^{}]+)}()') do
+        out[#out + 1] = { a = a - 1, b = b - 1, name = name };
+    end
+    for _, v in ipairs(ITEM_VERBS) do
+        local p = 1;
+        while true do
+            local s, e = plain:find(v, p);
+            if not s then break; end
+            if s == 1 or plain:sub(s - 1, s - 1) == ' ' then
+                local rest = plain:sub(e + 1);
+                local art = rest:match('^an? ') or rest:match('^the ') or rest:match('^%d+ ') or '';
+                local name = rest:sub(#art + 1):match('^([^%.!,{}]+)[%.!,]');
+                if name and #name <= 40 then
+                    local a = e + #art;
+                    out[#out + 1] = { a = a, b = a + #name, name = name };
+                end
+            end
+            p = e + 1;
+        end
+    end
+    return out;
+end
+
 return M;

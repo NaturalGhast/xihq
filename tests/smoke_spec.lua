@@ -1031,4 +1031,49 @@ test('dragging a tab out of the bar gives it a window that follows the mouse; le
     restore();
 end);
 
+test('Tab opens the list for the word typed, names first in it; Tab on nothing lists the categories', function ()
+    chat.C.names = { 'Goodwin' };
+    typeLine('hi goo', 'tab');
+    eq(listed(), 'Goodwin|Good night!', 'the name, then the phrases');
+    eq(typeLine('hi goo', 'tab'), 'hi Goodwin ', 'a name goes in without braces');
+    closeLine();
+    typeLine('', 'tab');
+    eq(listed(), 'Greetings|Jobs', 'nothing typed: the categories');
+    typeLine('', 'tab');
+    eq(typeLine('', 'tab'), '{Hello!} ', 'a category, then its first phrase');
+    closeLine();
+    typeLine('hi ', 'tab');
+    eq(listed(), 'Greetings|Jobs', 'after a space too');
+    closeLine();
+    chat.C.names = {};
+end);
+
+test('an item named in a line shows its tooltip when hovered', function ()
+    local store = chat.C.store;
+    local tab = store:addTab({ name = 'Items', channels = { 'unity' } });
+    textIn(212, '{Potion} anyone? I have a Rho');
+    store:setActive(tab);
+    local line = tab.view[#tab.view];
+    local shown;
+    local savedBy, savedTip = chat.itemByName, chat.itemTip;
+    chat.itemByName = function (name) return ({ Potion = 4112 })[name]; end
+    chat.itemTip = function (id) shown = id; end
+    local m = { x = 10, y = 30 };
+    with({ GetMousePos = function () return m.x, m.y; end }, function ()
+        chat.draw(2.0);
+        m.x = 10 + 8 * ((line.tsLen or 0) + 3);   -- over "Potion"
+        m.y = 10 + 21 * tab.rows.starts[#tab.view] + 5;   -- on its row (rows 21 px here)
+        chat.draw(2.0);
+        eq(shown, 4112, 'its tooltip');
+        eq(chat.C.hoverItem and chat.C.hoverItem.name, 'Potion');
+        shown = nil;
+        m.x = 10 + 8 * ((line.tsLen or 0) + 14);  -- over "anyone"
+        chat.draw(2.0);
+        eq(shown, nil, 'not over an item');
+    end);
+    chat.itemByName, chat.itemTip = savedBy, savedTip;
+    for k, t in ipairs(store.tabs) do if t == tab then table.remove(store.tabs, k); break; end end
+    store:setActive(store.tabs[1]);
+end);
+
 return results;

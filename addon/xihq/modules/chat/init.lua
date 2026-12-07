@@ -94,6 +94,22 @@ local function canEncode(ch)
 end
 M.canEncode = canEncode;
 
+-- Items named in the log: their id by name (cached; false when it isn't one), and who shows the tooltip
+-- (M.itemTip(id); else the item tooltip of XIHQ's windows, when loaded).
+local itemIds = {};
+function M.itemByName(name)
+    local v = itemIds[name];
+    if v == nil then
+        local ok, r = pcall(function ()
+            return AshitaCore:GetResourceManager():GetItemByName(enc.utf8_to_sjis(name), 0);
+        end);
+        v = (ok and r ~= nil and tonumber(r.Id)) or false;
+        itemIds[name] = v;
+    end
+    return v or nil;
+end
+M.itemTip = nil;
+
 ---Text made safe for the game's chat line (one line, characters it can send).
 function M.cleanText(text) return (clip.sanitize(text, canEncode)); end
 
@@ -577,26 +593,47 @@ local function atRows()
 end
 M.atRows = atRows;
 
----Keeps the list in step with the line (each frame).
-local function atUpdate()
-    if not C.typing then
+-- Names offered in the list (people who spoke recently, the party), as rows of their own.
+local NAME_CAT = { name = 'Name' };
+local function nameRows(q)
+    local out, seen, lq = {}, {}, (q or ''):lower();
+    if lq == '' then return out; end
+    local function add(n)
+        if n and not seen[n] and n:lower():sub(1, #lq) == lq then
+            seen[n] = true;
+            out[#out + 1] = { text = n, isName = true, cat = NAME_CAT };
+        end
+    end
+    for _, n in ipairs(C.names) do add(n); end
+    local ok, party = pcall(partyNames);
+    for _, n in ipairs(ok and party or {}) do add(n); end
+    return out;
+end
+
+---Keeps the list in step with the line (each frame; now: from the line's own callback, which is typing).
+local function atUpdate(now)
+    if not C.typing and not now then
         if not C.openWith and not C.opening then C.at = nil; end
         return;
     end
     local text = lineText();
     local cur = C.cursor or #text;
     local a = C.at;
-    local from, q, mode = autotrans.query(text, cur, a ~= nil and a.mode == 'word');
+    if a and a.text == text and a.cursor == cur then return; end   -- nothing changed
+    local from, q, mode = autotrans.query(text, cur, a ~= nil and (a.mode == 'word' or a.mode == 'cats'));
     if not from then C.at = nil; return; end
-    if a and a.from == from and a.query == q and a.text == text then return; end
+    if a and a.from == from and a.query == q and a.text == text then a.cursor = cur; return; end
     local db = phrases();
-    if not db then C.at = nil; return; end
     local cat = (a and a.from == from) and a.cat or nil;
     local n = { from = from, query = q, mode = mode, cat = cat, text = text, cursor = cur, sel = 1, follow = true };
     if mode == 'brace' and q:match('^%s*$') and not cat then
+        if not db then C.at = nil; return; end
         n.cats = db.cats;
     else
-        n.items = autotrans.find(db, q, cat);
+        n.items = (mode == 'word' and not cat) and nameRows(q) or {};
+        if db then
+            for _, e in ipairs(autotrans.find(db, q, cat)) do n.items[#n.items + 1] = e; end
+        end
         if #n.items == 0 and mode == 'word' then C.at = nil; return; end
     end
     C.at = n;
@@ -619,6 +656,12 @@ local function atPick(k)
     end
     local e = a.items[k];
     if not e then return nil; end
+    C.at = nil;
+    if e.isName then   -- a name goes in as it is
+        local head, rest = a.text:sub(1, a.from - 1), a.text:sub(a.cursor + 1);
+        local put = e.text .. (rest:sub(1, 1) == ' ' and '' or ' ');
+        return head .. put .. rest, #head + #put;
+    end
     local text, cur = autotrans.insert(a.text, a.from, a.cursor, e);
     C.atPicked[e.text] = e;
     C.at = nil;
@@ -645,12 +688,22 @@ local function atKeys(data, flag)
     return false;
 end
 
----Tab on a word no name completes: the phrases for that word.
+---Tab: the phrases (and names) starting with the word being typed; with no word there, the categories.
 local function atWord(data)
     local okC, cur = pcall(function () return data.CursorPos; end);
     if okC and tonumber(cur) then C.cursor = tonumber(cur); end
-    C.at = { mode = 'word' };
-    atUpdate();
+    local text = lineText();
+    local at = math.max(0, math.min(C.cursor or #text, #text));
+    if autotrans.query(text, at, true) then
+        C.at = { mode = 'word' };
+        atUpdate(true);
+    else
+        local db = phrases();
+        if db then
+            C.at = { mode = 'cats', from = at + 1, query = '', text = text, cursor = at, cats = db.cats, sel = 1,
+                follow = true };
+        end
+    end
     if not atRows() then C.at = nil; end
 end
 
@@ -671,7 +724,7 @@ local function drawPhrases(x0, y1, w, top, k)
             ImGuiWindowFlags_NoMove or 0) then
         if a.cat then imgui.TextDisabled(a.cat.name); end
         for n, r in ipairs(rows) do
-            local label = a.cats and (r.name .. '  >') or ('{' .. r.text .. '}');
+            local label = a.cats and (r.name .. '  >') or (r.isName and r.text or ('{' .. r.text .. '}'));
             if imgui.Selectable(label .. '##ph' .. n, n == a.sel) then pick = n; end
             if not a.cats and not a.cat then
                 imgui.SameLine();
@@ -736,18 +789,8 @@ local function inputCallback(data)
         C.setText = C.histPos == 0 and '' or C.history[C.histPos];
         dbg('history: line %d of %d', C.histPos, #C.history);
     elseif flag == ImGuiInputTextFlags_CallbackCompletion then
-        local text = M.bufText(C.input[1]);
-        if C.complete and C.complete.matches[C.complete.k] == text then
-            C.complete.k = C.complete.k % #C.complete.matches + 1;
-        else
-            local names = {};
-            for _, n in ipairs(C.names) do names[#names + 1] = n; end
-            for _, n in ipairs(partyNames()) do names[#names + 1] = n; end
-            local m = compose.complete(text, names);
-            C.complete = #m > 0 and { matches = m, k = 1 } or nil;
-            if not C.complete then atWord(data); end
-        end
-        if C.complete then C.setText = C.complete.matches[C.complete.k]; end
+        -- Tab: the auto-translate list for the word being typed, names first in it
+        atWord(data);
     end
     if C.setText ~= nil then
         data:DeleteChars(0, data.BufTextLen);
@@ -1041,6 +1084,28 @@ local function drawLog(tab, fontSize, k, ws)
             end
             for _, run in ipairs(row) do
                 look.text(dl, x0 + run.x, y + dy, run.t, run.src.color, fontSize, 'body', S.shadow);
+            end
+        end
+    end
+
+    -- An item named where the mouse is ({Name}, or "obtains a Name."): its tooltip (C.hoverItem: { id, name })
+    C.hoverItem = nil;
+    if C.hoverLine and not selecting and not imgui.IsMouseDown(0) and not imgui.IsAnyItemHovered() then
+        local line = C.hoverLine;
+        local p = placeAt(mx, my);
+        if p and p.line == line then
+            line.itemSpans = line.itemSpans or clip.itemSpans(line.plain);
+            local pc = p.c - (line.tsLen or 0);
+            for _, sp in ipairs(line.itemSpans) do
+                if pc >= sp.a and pc <= sp.b then
+                    local id = M.itemByName(sp.name);
+                    if id then
+                        C.hoverItem = { id = id, name = sp.name };
+                        local tip = M.itemTip or (package.loaded['modules.ui.windows.itemtip'] or {}).hover;
+                        if tip then pcall(tip, id); end
+                    end
+                    break;
+                end
             end
         end
     end

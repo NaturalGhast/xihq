@@ -385,4 +385,19 @@ test('a tab\'s own window is saved with it; lines to it are never unread', funct
     eq(Store.winBox(nil), nil);
 end);
 
+test('where items may be named in a line', function ()
+    local clip = require('modules.chat.clip');
+    local function names(t)
+        local out = {};
+        for _, sp in ipairs(clip.itemSpans(t)) do out[#out + 1] = sp.name .. '@' .. sp.a .. '-' .. sp.b; end
+        return table.concat(out, '|');
+    end
+    eq(names('{Potion} anyone?'), 'Potion@0-8', 'a link, braces and all');
+    eq(names('You obtain a Potion.'), 'Potion@13-19');
+    eq(names('Pal finds 3 Arrows!'), 'Arrows@12-18');
+    eq(names('Pal obtains the Mythril Sword.'), 'Mythril Sword@16-29');
+    eq(names('He refinds it.'), '', 'only a whole word');
+    eq(names('hello there'), '');
+end);
+
 return results;
