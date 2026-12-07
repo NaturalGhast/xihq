@@ -1,0 +1,166 @@
+-- Tests for the mouse buttons as the game sees them: every press it saw gets its release (let go over another
+-- window, or the window going to the background), and the click that brings the window back is kept from it.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+package.loaded['lib.debug'] = { on = false, log = function () end };
+local B = require('modules.camera.buttons');
+
+local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP = 0x200, 0x201, 0x202, 0x204, 0x205;
+local held, inFront, posted;
+
+local function reset()
+    B.down, B.eaten, B.front = {}, {}, true;
+    held, inFront, posted = {}, true, {};
+    B.sys.held = function (vk) return held[vk] == true; end;
+    B.sys.front = function () return inFront; end;
+    B.sys.post = function (msg, x, y) posted[#posted + 1] = { msg = msg, x = x, y = y }; end;
+end
+
+-- One message through xifui's mouse event: the activation check first, then whatever blocks it, then seen.
+local function send(msg, x, y, block)
+    local e = { message = msg, x = x or 100, y = y or 200, blocked = false };
+    if not B.activation(e) and block then e.blocked = true; end
+    B.seen(e);
+    return e;
+end
+
+test('a press the game saw and let go over another window gets its release', function ()
+    reset();
+    held[2] = true;
+    send(WM_RBUTTONDOWN, 300, 400);
+    B.frame();
+    eq(#posted, 0, 'still held: nothing posted');
+    held[2] = nil;   -- its release went to another window
+    B.frame(); B.frame();
+    eq(#posted, 0, 'its release may still be on its way');
+    B.frame();
+    eq(#posted, 1, 'releases posted');
+    eq(posted[1].msg, WM_RBUTTONUP, 'the right release');
+    eq(posted[1].x, 300, 'at the press'); eq(posted[1].y, 400, 'at the press');
+    B.frame();
+    eq(#posted, 1, 'only once');
+end);
+
+test('a quick click whose release is still on its way gets no second one', function ()
+    reset();
+    held[1] = true;
+    send(WM_LBUTTONDOWN);
+    held[1] = nil;   -- let go; its message not handled yet
+    B.frame();
+    send(WM_LBUTTONUP);
+    B.frame(); B.frame(); B.frame();
+    eq(#posted, 0, 'nothing posted');
+end);
+
+test('a release the game saw needs nothing more', function ()
+    reset();
+    held[1] = true;
+    send(WM_LBUTTONDOWN);
+    held[1] = nil;
+    send(WM_LBUTTONUP);
+    B.frame();
+    eq(#posted, 0, 'nothing posted');
+end);
+
+test('a press kept from the game is not the game\'s to release', function ()
+    reset();
+    held[2] = true;
+    send(WM_RBUTTONDOWN, 1, 1, true);
+    held[2] = nil;
+    B.frame();
+    eq(#posted, 0, 'nothing posted');
+end);
+
+test('the window going to the background gives the game its releases at once', function ()
+    reset();
+    held[1] = true;
+    send(WM_LBUTTONDOWN, 50, 60);
+    inFront = false;   -- clicked into another app, button still down
+    B.frame();
+    eq(#posted, 1, 'released while still held');
+    eq(posted[1].msg, WM_LBUTTONUP, 'the left release');
+end);
+
+test('a move over the window in the background counts as it going there', function ()
+    reset();
+    held[2] = true;
+    send(WM_RBUTTONDOWN);
+    inFront = false;
+    send(WM_MOUSEMOVE);
+    eq(#posted, 1, 'released on the move');
+    eq(B.front, false, 'in the background');
+end);
+
+test('the click that brings the window back is kept from the game, press, moves and release', function ()
+    reset();
+    inFront = false;
+    B.frame();                  -- in the background
+    send(WM_MOUSEMOVE);
+    inFront = true;             -- the click activates it before its press arrives
+    held[1] = true;
+    local down = send(WM_LBUTTONDOWN);
+    eq(down.blocked, true, 'press blocked');
+    eq(send(WM_MOUSEMOVE).blocked, true, 'its drag blocked');
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP).blocked, true, 'release blocked');
+    eq(next(B.down), nil, 'nothing owed to the game');
+    eq(send(WM_MOUSEMOVE).blocked, false, 'moves go through again');
+    held[1] = true;
+    eq(send(WM_LBUTTONDOWN).blocked, false, 'the next click is the game\'s');
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP).blocked, false, 'and its release');
+end);
+
+test('the window back in front by keyboard: the next click is the game\'s', function ()
+    reset();
+    inFront = false;
+    B.frame();
+    inFront = true;
+    B.frame();
+    eq(send(WM_RBUTTONDOWN).blocked, false, 'not eaten');
+end);
+
+test('a wrong reading (never in front) never eats clicks', function ()
+    reset();
+    inFront = false;
+    B.frame();
+    held[1] = true;
+    eq(send(WM_LBUTTONDOWN).blocked, false, 'press goes through');
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP).blocked, false, 'release goes through');
+    held[2] = true;
+    send(WM_RBUTTONDOWN);
+    B.frame();
+    eq(#posted, 0, 'a held press is left alone');
+end);
+
+test('a front check that fails counts as in front', function ()
+    reset();
+    B.sys.front = function () error('no window'); end;
+    B.frame();
+    eq(B.front, true, 'in front');
+    eq(send(WM_LBUTTONDOWN).blocked, false, 'press goes through');
+end);
+
+test('an activation press let go over another window stops being eaten', function ()
+    reset();
+    inFront = false;
+    send(WM_MOUSEMOVE);
+    inFront = true;
+    held[2] = true;
+    send(WM_RBUTTONDOWN);
+    held[2] = nil;   -- its release never came here
+    B.frame();
+    eq(send(WM_MOUSEMOVE).blocked, false, 'moves go through');
+    eq(send(WM_RBUTTONUP).blocked, false, 'a later release is the game\'s');
+end);
+
+return results;

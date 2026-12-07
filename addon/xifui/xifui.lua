@@ -349,10 +349,17 @@ ashita.events.register('key_state', 'xifui_key_state', function (e)
     camera.key_state(e);
 end);
 
-ashita.events.register('mouse', 'xifui_mouse', function (e)
+-- The game's view of the buttons: every press it sees gets its release (modules/camera/buttons).
+local buttons = require('modules.camera.buttons');
+buttons.sys.post = function (msg, x, y) targeting.post(msg, 0, x, y); end
+
+local function mouse(e)
     -- a click xifui gave the game itself (a right-click on a door: the game picks it) goes straight there
     local okPass, pass = pcall(targeting.passing, e);
     if okPass and pass then return; end
+    -- the click that brings the window back to the front is the window's, not the game's
+    local okAct, act = pcall(buttons.activation, e);
+    if okAct and act then return; end
     pcall(talk.choice.mouse, e);
     if e.blocked then return; end
     pcall(talk.mouse, e);
@@ -369,6 +376,11 @@ ashita.events.register('mouse', 'xifui_mouse', function (e)
         local free = not overWindow and gamestate.loggedIn() and not keys.bypass();
         targeting.mouse(e, free);
     end
+end
+ashita.events.register('mouse', 'xifui_mouse', function (e)
+    local ok, err = pcall(mouse, e);
+    pcall(buttons.seen, e);   -- what reached the game
+    if not ok then error(err, 0); end
 end);
 ashita.events.register('packet_in', 'xifui_packet_in', function (e)
     camera.packet_in(e);

@@ -1,0 +1,141 @@
+--[[
+* xifui - the mouse buttons as the game sees them.
+*
+* The game goes into its own button-held state (its corner-arrow cursor, its drag-to-spin camera) on a press
+* and stays there until it sees that button's release. A release can miss it: the button let go over another
+* window (the game doesn't capture the mouse), the window losing focus with the button down, or a release
+* something blocked. Then the game stayed stuck held, as after clicking into another app and coming back.
+*
+* So xifui keeps count of every press the game was let see (B.seen, after xifui's own mouse handling) and,
+* every frame, gives the game the release of any whose button is no longer held, or all of them when the
+* window is no longer in front. The click that brings the window back to the front is the window's, not the
+* game's: its press, its moves while held and its release are kept from the game (B.activation).
+--]]
+
+local ffi   = require('ffi');
+local bit   = require('bit');
+local debug = require('lib.debug');
+
+pcall(ffi.cdef, [[
+void* GetForegroundWindow(void);
+uint32_t GetWindowThreadProcessId(void* hwnd, uint32_t* pid);
+uint32_t GetCurrentProcessId(void);
+]]);
+pcall(ffi.cdef, 'short GetAsyncKeyState(int vKey);');
+
+local WM_MOUSEMOVE = 0x200;
+local DOWN = { [0x201] = 'l', [0x204] = 'r' };
+local UP   = { [0x202] = 'l', [0x205] = 'r' };
+local UP_MSG = { l = 0x202, r = 0x205 };
+local VK = { l = 0x01, r = 0x02 };
+
+local B = {
+    down  = {},      -- [button] = { x, y }: presses the game saw, whose release it hasn't
+    eaten = {},      -- [button] = true: the window's activation press, kept from the game until let go
+    front = true,    -- the window was in front at the last frame
+};
+
+-- In a table tests replace.
+B.sys = {
+    held = function (vk) return bit.band(ffi.C.GetAsyncKeyState(vk), 0x8000) ~= 0; end,
+    -- True while the window in front belongs to the game's process (its own windows, ImGui's included).
+    front = function ()
+        local fg = ffi.C.GetForegroundWindow();
+        if fg == nil then return false; end
+        local pid = ffi.new('uint32_t[1]');
+        ffi.C.GetWindowThreadProcessId(fg, pid);
+        return pid[0] == ffi.C.GetCurrentProcessId();
+    end,
+    -- A mouse message for the game at client point x, y that xifui's own handling lets by (set by xifui).
+    post = function () end,
+};
+
+local function front()
+    local ok, f = pcall(B.sys.front);
+    return not ok or f ~= false;   -- unknown counts as in front: never eat clicks on a guess
+end
+
+local function release(b, why)
+    local p = B.down[b];
+    B.down[b] = nil;
+    local ok, err = pcall(B.sys.post, UP_MSG[b], p.x, p.y);
+    debug.log('buttons: the game never saw the %s release (%s): given it%s', b, why,
+        ok and '' or (': ' .. tostring(err)));
+end
+
+-- The window in front or not; going to the background, the game gets every release it is owed (the
+-- button may be let go over another window, or still be held there).
+local function setFront(f)
+    if f == B.front then return; end
+    debug.log('buttons: window %s', f and 'in front' or 'in the background');
+    B.front = f;
+    if not f then
+        for b in pairs(B.down) do release(b, 'window in the background'); end
+    end
+end
+
+---Before xifui's mouse handling: true (and blocked) for the click that brings the window back to the front.
+---The window was in the background at the last frame or mouse message, so this press is the one that
+---activated it (by the time its press arrives the window is in front already). The cursor reached the window
+---over it, so its moves say it was in the background even if the game draws no frames there.
+function B.activation(e)
+    local msg = e.message;
+    local d = DOWN[msg];
+    if d then
+        B.eaten[d] = nil;
+        local was = B.front;
+        setFront(front());
+        -- Only a press that finds the window just come to the front: if it reads as in the background even
+        -- now, the reading is wrong (some other window counted as in front) and clicks are left alone.
+        if was or not B.front then return false; end
+        B.eaten[d] = true;
+        e.blocked = true;
+        debug.log('buttons: the press that brought the window to the front (%s) kept from the game', d);
+        return true;
+    end
+    if msg == WM_MOUSEMOVE then setFront(front()); end
+    local u = UP[msg];
+    if u and B.eaten[u] then
+        B.eaten[u] = nil;
+        e.blocked = true;
+        return true;
+    end
+    -- Its moves while held: the game mustn't take them for a drag.
+    if msg == WM_MOUSEMOVE and next(B.eaten) ~= nil then
+        e.blocked = true;
+        return true;
+    end
+    return false;
+end
+
+---After xifui's mouse handling (and for each message xifui posted itself): a press or release that reached
+---the game.
+function B.seen(e)
+    if e.blocked then return; end
+    local d, u = DOWN[e.message], UP[e.message];
+    if d then B.down[d] = { x = e.x or 0, y = e.y or 0 };
+    elseif u then B.down[u] = nil; end
+end
+
+-- Frames a press's button must read as up before the game is given its release: a real release can still be
+-- waiting in the window's messages when a frame looks (a quick click), and the game mustn't get two.
+local UP_FRAMES = 3;
+
+---Every frame: the game gets the release of each press it saw whose button has been up a few frames (let go
+---somewhere it didn't see), and of every one as the window goes to the background.
+function B.frame()
+    setFront(front());
+    for b, p in pairs(B.down) do
+        if B.sys.held(VK[b]) then
+            p.up = 0;
+        else
+            p.up = (p.up or 0) + 1;
+            if p.up >= UP_FRAMES then release(b, 'let go elsewhere'); end
+        end
+    end
+    for b in pairs(B.eaten) do
+        if not B.sys.held(VK[b]) then B.eaten[b] = nil; end   -- its release went elsewhere
+    end
+end
+
+return B;

@@ -23,6 +23,7 @@ local imgui     = require('imgui');
 local orbit     = require('modules.camera.orbit');
 local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
+local buttons   = require('modules.camera.buttons');
 local push      = require('modules.camera.push');
 local reach     = require('modules.camera.reach');
 
@@ -1232,6 +1233,8 @@ end
 
 ---d3d_present: turns the camera by how far the mouse moved since last frame, and holds it.
 function M.update()
+    local okB, errB = pcall(buttons.frame);   -- releases the game never saw
+    if not okB then debug.log('buttons: %s', tostring(errB)); end
     if S and S.enabled then reach.set(S.zoom_max + 1); end   -- follows the Farthest zoom slider
     local t = now();
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
