@@ -1169,6 +1169,12 @@ test('walls: the distance the game pushes the camera in to while drawing is used
     setCam(orbit.position(f, 0, 0.3, 6), f);                   -- still there: pushed in again
     camera.endScene(true);
     near(camera.O.near, 6, 'held at the wall');
+    for _ = 1, 60 do                                           -- nothing changes: held, never probed through it
+        clock = clock + 0.05;
+        camera.update(); camera.beginScene(true); camera.endScene(true);
+    end
+    near(camera.O.near, 6, 'still held while the view is the same');
+    camera.O.yaw = camera.O.yaw + 0.05;                        -- turned a little
     for _ = 1, 60 do                                           -- the wall is gone: back out, bit by bit
         clock = clock + 0.05;
         camera.update(); camera.beginScene(true); camera.endScene(true);
@@ -1225,7 +1231,7 @@ test('walls: up close, the game nudging the camera a little in and sideways is n
     camera.update(); camera.beginScene(true);
     setCam(orbit.position(f, 0, 0.3, 0.57), f); camera.endScene(true);   -- pulled in to the head once
     near(camera.O.near, 0.57, 'held there at first');
-    for _ = 1, 240 do                                          -- then, in the open, only the game's nudge
+    for i = 1, 240 do                                          -- then, in the open, only the game's nudge
         clock = clock + 1 / 60;
         camera.update(); camera.beginScene(true);
         local c = getCam();
@@ -1233,9 +1239,27 @@ test('walls: up close, the game nudging the camera a little in and sideways is n
         local p = orbit.position(f, yaw + 0.058 / math.max(d, 0.05), pitch, d - 0.02);   -- 0.02 in, 0.06 across
         setCam(p, f);
         camera.endScene(true);
+        if i == 120 then
+            near(camera.O.near, 0.57, 'the nudges never pull it closer (it crept to the head, jittering)');
+            camera.O.yaw = camera.O.yaw + 0.05;                -- turned: free to ease back out
+        end
     end
-    eq(camera.O.near, nil, 'back out to the held distance (it stayed at the head, jittering)');
+    eq(camera.O.near, nil, 'back out to the held distance');
     near(select(3, drawn()), 10, 'at the held distance', 0.3);
+end);
+
+test('walls: the camera turned along a wall comes back out where it clears', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    camera.update(); camera.beginScene(true);
+    setCam(orbit.position(f, 0, 0.3, 4), f); camera.endScene(true);
+    for _ = 1, 30 do clock = clock + 1 / 60; camera.update(); camera.beginScene(true); camera.endScene(true); end
+    near(camera.O.near, 4, 'held');
+    for _ = 1, 3 do camera.O.yaw = camera.O.yaw + 0.05; clock = clock + 1 / 60; camera.update(); end
+    for _ = 1, 90 do clock = clock + 1 / 60; camera.update(); camera.beginScene(true); camera.endScene(true); end
+    eq(camera.O.near, nil, 'turned clear of it: back out');
 end);
 
 test('walls: against a wall the camera holds still, then probes back out only by a hair', function ()
