@@ -573,7 +573,7 @@ end
 -- game lets the camera ease some 0.3 yalm past where it holds it at a wall before pulling it in again (a
 -- camtrace: held at 1.92, pulled at 2.23), so probing a wall that is still there drew the camera through it
 -- every half second.
-local PUSH_SLACK = 0.02;  -- smaller pulls are the game's own wobble, not a wall
+local WALL_PULL  = 0.2;   -- yalms: smaller pulls are the game's own nudges, not a wall
 local NEAR_MIN   = 0.05;  -- the game puts the camera at the head in a doorway: follow it there
 local NEAR_HOLD  = 0.25;  -- seconds the camera stays where the game pulled it before moving back out
 local NEAR_ACCEL = 20;    -- yalms a second, each second, it speeds up moving back out
@@ -656,9 +656,11 @@ local function apply(phase)
             local along = cx * ux + cy * uy + cz * uz;                       -- negative: in toward the head
             local px, py, pz = cx - along * ux, cy - along * uy, cz - along * uz;
             local across = math.sqrt(px * px + py * py + pz * pz);
-            -- (straight in: up close the game's own nudge, 0.02 in and 0.06 across every frame, passed for a
-            -- wall when any sideways move under 0.1 did, and held the camera at the head in the open)
-            local wall = along < -PUSH_SLACK and across <= -along * 0.5;
+            -- A wall pulls it straight in, and a good way at once (a camtrace: 2.23 to 1.92). The game also nudges
+            -- the camera every frame wherever it is: 0.02 in and 0.06 across in the open, 0.08 and 0.07 by a wall,
+            -- 0.14 and 0.07 elsewhere. Taken for walls, those nudges held the camera in and crept it ever closer,
+            -- to the head in the open, and back in whenever it was zoomed out.
+            local wall = along < -WALL_PULL and across <= -along * 0.5;
             if M.trace and M.sys.now() < M.trace then
                 debug.log('trace: wrote %.2f (held %.2f near %s) game in %+.3f across %.3f%s',
                     wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', along, across, wall and ' WALL' or '');

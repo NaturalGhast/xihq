@@ -1248,6 +1248,26 @@ test('walls: up close, the game nudging the camera a little in and sideways is n
     near(select(3, drawn()), 10, 'at the held distance', 0.3);
 end);
 
+test('walls: zoomed out past a steady game nudge (0.14 in, 0.07 across), the camera comes out', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    camera.update(); camera.beginScene(true);
+    setCam(orbit.position(f, 0, 0.3, 1.7), f); camera.endScene(true);    -- pulled in by a wall once
+    near(camera.O.near, 1.7, 'held there');
+    camera.O.dist = 12;                                        -- zoomed out: the wall is gone
+    for _ = 1, 120 do
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        local c = getCam();
+        local yaw, pitch, d = orbit.angles(c, f);
+        setCam(orbit.position(f, yaw + 0.074 / math.max(d, 0.05), pitch, d - 0.14), f);
+        camera.endScene(true);
+    end
+    eq(camera.O.near, nil, 'out at the zoom (it crept back in to 1.7)');
+end);
+
 test('walls: the camera turned along a wall comes back out where it clears', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
