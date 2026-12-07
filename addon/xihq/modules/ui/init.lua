@@ -147,30 +147,66 @@ function M.unload()
     pcall(require('modules.ui.bazaar').leave);
 end
 
--- The game's own HUD pieces (its menu names), each with the XIHQ window that takes its place: not drawn while
--- that one is up. What XIHQ has nothing for stays the game's: its help line (helpwind), the title (titlewin),
--- the connection icon (netstat), gaugewin, the macro bar (mcr2long), item info (iteminfo).
+-- The game's own HUD pieces (its menu names), each with the XIHQ window that takes its place (by): not drawn
+-- while that one is up. Those without one go whenever XIHQ is on, as XIHQ does their job another way.
 M.NATIVE_HUD = {
     { by = 'minimap', names = minimap.COMPASS },                      -- the compass
     { by = 'party',   names = { partywin = true, buff = true } },     -- the party list; your status icons (on your row)
-    { by = 'target',  names = { targetwi = true } },                  -- the target window
+    -- the target window; and gaugewin, the box over the command menu while you fight (its 128x44 layout sits
+    -- there, it opens on engaging and closes on disengaging): your enemy's name and HP, which XIHQ's bar shows
+    { by = 'target',  names = { targetwi = true, gaugewin = true } },
     { by = 'castbar', names = { casttime = true } },                  -- the cast bar
+    -- the macro palettes (compact and full, both sets) Ctrl / Alt bring up: XIHQ's hotbars take their place
+    -- (the macros themselves still go on Ctrl / Alt + a number, as the game has them)
+    { names = { mcr1pall = true, mcr2pall = true, mcr1long = true, mcr2long = true } },
+    -- the connection icon at the top right: only drawn when the game hears nothing from the server, which runs
+    -- on this PC; if it stops the game says so in its own box (not hidden) and puts you back at the title
+    { names = { netstat = true } },
+    -- the description strip under the game's own item lists: XIHQ shows the item's tooltip instead (M.itemInfo)
+    { names = { iteminfo = true } },
 };
+-- The top bar: the title of the game menu in use (titlewin) and the help line explaining its choices (helpwind).
+-- Only drawn while one of the game's own menus has the focus (one you opened: its main menu through the System
+-- menu, an NPC's trade); with only XIHQ's windows up there's nothing of the game's for them to explain.
+M.MENU_HELP = { titlewin = true, helpwind = true };
 
 ---The game's HUD pieces not to draw now ({ name = true }, nil for none). None while XIHQ is off (classic mode),
 ---with "Show the game's own HUD" on (native_hud), or while XIHQ's windows step aside for an event.
-function M.nativeHidden()
+---focus: the game's menu with the focus (gamestate.menu() when not given).
+function M.nativeHidden(focus)
     local S = M.S;
     if not S or not S.enabled or rawget(S, 'native_hud') == true then return nil; end
     if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return nil; end
-    local hide;
+    local hide = {};
     for _, h in ipairs(M.NATIVE_HUD) do
-        if wm.isOpen(h.by) then
-            hide = hide or {};
+        if not h.by or wm.isOpen(h.by) then
             for n in pairs(h.names) do hide[n] = true; end
         end
     end
+    -- the top bar: with no game menu of its own up (the chat line and command menu don't count), or with one
+    -- XIHQ keeps from being drawn (a macro palette while Ctrl / Alt is held)
+    focus = focus or gamestate.menu();
+    if gamestate.noMenu(focus) or hide[focus] then
+        for n in pairs(M.MENU_HELP) do hide[n] = true; end
+    end
     return hide;
+end
+
+---The item a game menu's cursor is on while its item info would show (that one is hidden), as XIV shows it:
+---the item's tooltip by the mouse. Only with the game's item info open (its own item lists: the main menu's
+---Items and Equipment, an NPC's trade), and not over a XIHQ window with a tooltip of its own (that one wins).
+function M.itemInfo()
+    local hidden = M.nativeHidden();
+    if not hidden or not hidden.iteminfo then return nil; end
+    local open = talk.openNames;
+    if not open or not open.iteminfo then return nil; end
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    local id = inv and inv:GetSelectedItemId() or 0;
+    local game = require('modules.ui.game');
+    local r = game.itemRes(id);
+    if not r then return nil; end
+    require('modules.ui.windows.itemtip').tip(r);
+    return id;
 end
 
 ---True when XIHQ takes a game control over (keys.ownActive).
@@ -315,6 +351,9 @@ function M.draw(scale)
         W.menu, W.drag = nil, nil;
         return;
     end
+    -- the item a game menu is on, in place of its item info (drawn with the windows; theirs come after and win)
+    local okI, errI = pcall(M.itemInfo);
+    if not okI and not M.itemWarned then M.itemWarned = true; debug.log('item info: %s', tostring(errI)); end
     require('modules.ui.fade').run(require('modules.ui.zoning').strength(), wm.draw, scale);
 end
 

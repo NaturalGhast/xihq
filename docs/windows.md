@@ -64,9 +64,19 @@ Show or hide each on the settings' **Windows** page, **On screen**. Move and siz
 [HUD Layout](hud-layout.md).
 
 While one of these is shown, the game's own piece it replaces isn't drawn: the party list (and your status
-icons, which are on your row), the target window, the cast bar and the compass. Hide XIHQ's and the game's
-comes back. **Show the game's own HUD** (same page) draws them all again, to compare. The game's help line,
-its connection icon and its macro bar have no XIHQ piece yet, so they stay. Classic mode (Ctrl+Shift+X)
+icons, which are on your row), the target window (and the box over its command menu with your enemy's HP
+while you fight), the cast bar and the compass. Hide XIHQ's and the game's comes back.
+
+The rest of the game's HUD goes too while XIHQ is on:
+
+- its **macro palette** (Ctrl / Alt): the hotbars take its place. Ctrl / Alt + a number still runs the
+  game's own macros.
+- its **item info** strip under its own item lists: XIHQ shows the item's tooltip by the mouse instead.
+- the **title and help line** at the top: only while one of the game's own menus has the focus (its main
+  menu, an NPC's trade), as they explain that menu.
+- its **connection icon**: the server runs on your PC; if it stops, the game says so in its own box.
+
+**Show the game's own HUD** (same page) draws them all again, to compare. Classic mode (Ctrl+Shift+X)
 gives the game everything back.
 
 ## Targeting

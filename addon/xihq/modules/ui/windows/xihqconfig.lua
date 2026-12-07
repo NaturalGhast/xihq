@@ -476,7 +476,7 @@ local function windowsPage(ctx)
     heading(ctx, 'On screen');
     note(ctx, 'Show or hide each part of the HUD (hotbars: their own page). HUD Layout moves and sizes them.');
     toggle(ctx, u, 'native_hud', "Show the game's own HUD",
-        "The game's own party list, status icons, target window, cast bar and compass, under XIHQ's. Off: each is hidden while XIHQ's own takes its place.");
+        "The game's own HUD too: its party list, status icons, target window, cast bar and compass under XIHQ's, its macro palette, item info, top bar and connection icon. Off: each is hidden while XIHQ does its job.");
     local wm = require('modules.ui.wm');
     for _, it in ipairs(M.ON_SCREEN) do
         local y = label(ctx, it[2]);

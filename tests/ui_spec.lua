@@ -1472,14 +1472,14 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     local S, wm = ui.S, ui.wm;
     local was = {};
     for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do was[id] = wm.isOpen(id); wm.open(id); end
-    local realE = gamestate.event;
+    local realE, realM = gamestate.event, gamestate.menu;
     gamestate.event = function () return false; end
+    gamestate.menu = function () return ''; end
     local h = ui.nativeHidden();
     for _, n in ipairs({ 'partywin', 'buff', 'targetwi', 'casttime', 'compass' }) do
         eq(h and h[n], true, n .. ' hidden');
     end
-    for _, n in ipairs({ 'helpwind', 'netstat', 'titlewin', 'gaugewin', 'mcr2long', 'iteminfo', 'logwindo', 'inline',
-            'playermo', 'menuwind', 'comyn' }) do
+    for _, n in ipairs({ 'logwindo', 'inline', 'playermo', 'menuwind', 'comyn' }) do
         eq(h[n], nil, n .. ' stays the game\'s');
     end
     wm.close('party');
@@ -1511,7 +1511,7 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     local hidden = {};
     for _, e in ipairs(got.menus) do hidden[e] = true; end
     local want = { partywin = true, logwindo = true, buff = true, targetwi = true, casttime = true, compass = true,
-        rem4li2 = true, query = true };
+        rem4li2 = true, query = true, helpwind = true, titlewin = true, netstat = true };
     for i, n in ipairs(names) do
         eq(hidden[0x1000 + i] == true, want[n] == true, n .. (want[n] and ' hidden' or ' drawn'));
     end
@@ -1522,8 +1522,127 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     eq(#got.menus, 0, 'all back');
     S.enabled = true;
     talk.hider, talk.keptHidden = saved, {};
-    gamestate.event = realE;
+    gamestate.event, gamestate.menu = realE, realM;
     for id, on in pairs(was) do if on then wm.open(id); else wm.close(id); end end
+end);
+
+test("the game's pieces XIHQ has no window for: macro palettes, item info, connection icon, gaugewin, the top bar", function ()
+    local gamestate = require('lib.gamestate');
+    local S, wm = ui.S, ui.wm;
+    local was = {};
+    for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do was[id] = wm.isOpen(id); wm.open(id); end
+    local realE, realM = gamestate.event, gamestate.menu;
+    gamestate.event = function () return false; end
+    gamestate.menu = function () return ''; end
+    local h = ui.nativeHidden();
+    for _, n in ipairs({ 'mcr1pall', 'mcr2pall', 'mcr1long', 'mcr2long' }) do
+        eq(h[n], true, n .. ': the macro palette goes, the hotbars take its place');
+    end
+    eq(h.iteminfo, true, 'item info: XIHQ\'s item tooltip instead');
+    eq(h.netstat, true, 'the connection icon');
+    eq(h.gaugewin, true, 'gaugewin (your enemy while you fight) goes with the target window');
+    eq(h.helpwind, true, 'the help line: no game menu up');
+    eq(h.titlewin, true, 'the title: no game menu up');
+    for _, n in ipairs({ 'inventor', 'equip', 'menuwind', 'prty1', 'comyn', 'mapframe', 'shopmain' }) do
+        eq(h[n], nil, n .. ': the game\'s own menus are drawn when opened');
+    end
+    -- the top bar is the game's while one of its own menus has the focus, as it explains that menu
+    for _, f in ipairs({ 'menuwind', 'inventor', 'equip', 'comyn' }) do
+        h = ui.nativeHidden(f);
+        eq(h.helpwind, nil, f .. ' up: its help line shows'); eq(h.titlewin, nil, f .. ' up: its title shows');
+        eq(h.mcr2long, true, f .. ' up: the macro palette still hidden');
+    end
+    for _, f in ipairs({ '', 'playermo', 'inline', 'chatctrl', 'mcr2long', 'mcr1pall' }) do
+        h = ui.nativeHidden(f);
+        eq(h.helpwind, true, (f == '' and 'nothing' or f) .. ' up: no help line');
+        eq(h.titlewin, true, (f == '' and 'nothing' or f) .. ' up: no title');
+    end
+    gamestate.menu = function () return 'menuwind'; end
+    eq(ui.nativeHidden().helpwind, nil, 'the focus is read from the game when not given');
+    gamestate.menu = function () return ''; end
+    -- gaugewin follows XIHQ's target bar; the rest have no window to wait on
+    wm.close('target');
+    h = ui.nativeHidden();
+    eq(h.gaugewin, nil, 'target bar hidden: gaugewin back'); eq(h.targetwi, nil, 'with the target window');
+    eq(h.mcr2long, true, 'the macro palette still hidden'); eq(h.netstat, true, 'the connection icon too');
+    for _, id in ipairs({ 'minimap', 'party', 'castbar' }) do wm.close(id); end
+    h = ui.nativeHidden();
+    eq(h.iteminfo, true, 'with no XIHQ HUD at all, item info still goes');
+    eq(h.helpwind, true, 'and the top bar');
+    -- the switch, classic mode and events give them all back
+    S.native_hud = true;
+    eq(ui.nativeHidden(), nil, "Show the game's own HUD: all drawn");
+    S.native_hud = false;
+    S.enabled = false;
+    eq(ui.nativeHidden(), nil, 'classic mode: all drawn');
+    S.enabled = true;
+    gamestate.event = function () return true; end
+    eq(ui.nativeHidden(), nil, 'an event: all drawn');
+    gamestate.event = function () return false; end
+    -- the most the hider may be asked for at once (everything XIHQ hides open together) fits its slots
+    for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do wm.open(id); end
+    local talk = require('modules.ui.windows.talk');
+    local names = { 'helpwind', 'titlewin', 'partywin', 'netstat', 'buff', 'logwindo', 'gaugewin', 'targetwi',
+        'casttime', 'compass', 'compassd', 'compassf', 'mcr1pall', 'mcr2long', 'iteminfo', 'inventor', 'menuwind',
+        'playermo' };
+    local open = {};
+    for i, n in ipairs(names) do open[i] = { entry = 0x2000 + i, name = n }; end
+    local saved, got = talk.hider, {};
+    talk.hider = { slots = require('lib.nativehide').slots, menus = function () return open; end,
+        hide = function (m) got.menus = m; end, arrow = function () end, mute = function () end };
+    talk.keptHidden = {};
+    talk.hideNative(false, true, ui.nativeHidden());
+    local hidden = {};
+    for _, e in ipairs(got.menus) do hidden[e] = true; end
+    local drawn = { inventor = true, menuwind = true, playermo = true };
+    for i, n in ipairs(names) do
+        eq(hidden[0x2000 + i] == true, not drawn[n], n .. (drawn[n] and ' drawn' or ' hidden'));
+    end
+    eq(talk.openNames and talk.openNames.iteminfo, true, 'the open menus are kept for the item tooltip');
+    eq(talk.openNames.mcr2long, true, 'by name');
+    talk.hider, talk.keptHidden = saved, {};
+    gamestate.event, gamestate.menu = realE, realM;
+    for id, on in pairs(was) do if on then wm.open(id); else wm.close(id); end end
+end);
+
+test("item info: XIV's tooltip for the item a game menu is on, only while its item info would show", function ()
+    local gamestate = require('lib.gamestate');
+    local talk = require('modules.ui.windows.talk');
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    local S = ui.S;
+    local realE, realM, realSel, realOpen = gamestate.event, gamestate.menu, inv.GetSelectedItemId, talk.openNames;
+    gamestate.event = function () return false; end
+    gamestate.menu = function () return 'inventor'; end
+    local sel = 16465;
+    inv.GetSelectedItemId = function () return sel; end
+    W.tipLines = nil;
+    talk.openNames = { inventor = true, iteminfo = true };
+    eq(ui.itemInfo(), 16465, 'shown for the item the game\'s cursor is on');
+    local text = {};
+    for _, l in ipairs(W.tipLines or {}) do text[#text + 1] = type(l) == 'table' and l[1] or l; end
+    text = table.concat(text, '|');
+    eq(text:find('Bronze Knife', 1, true) ~= nil, true, 'its name: ' .. text);
+    eq(text:find('DMG:3 Delay:183', 1, true) ~= nil, true, 'its description');
+    eq(text:find('Lv.1', 1, true) ~= nil, true, 'its level');
+    W.tipLines = nil;
+    sel = 0;
+    eq(ui.itemInfo(), nil, 'no item under the game\'s cursor: nothing');
+    sel = 4112;
+    talk.openNames = { inventor = true };
+    eq(ui.itemInfo(), nil, 'the game\'s item info not open: nothing');
+    talk.openNames = nil;
+    eq(ui.itemInfo(), nil, 'the menus not looked at: nothing');
+    talk.openNames = { inventor = true, iteminfo = true };
+    S.native_hud = true;
+    eq(ui.itemInfo(), nil, "Show the game's own HUD: the game's item info is drawn, no tooltip");
+    S.native_hud = false;
+    S.enabled = false;
+    eq(ui.itemInfo(), nil, 'classic mode: the game\'s');
+    S.enabled = true;
+    eq(ui.itemInfo(), 4112, 'back on: the tooltip');
+    eq(W.tipLines ~= nil, true, 'set for this frame');
+    W.tipLines = nil;
+    gamestate.event, gamestate.menu, inv.GetSelectedItemId, talk.openNames = realE, realM, realSel, realOpen;
 end);
 
 test('nativehide: hooks the menu draw and the arrow on a copy of their code, and puts them back', function ()

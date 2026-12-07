@@ -275,11 +275,14 @@ end
 function M.hideNative(on, log, extra)
     local hide, quiet, listed, names = {}, {}, {}, {};
     local kept = M.keptHidden;
+    M.openNames = nil;
     if on or log or extra or next(kept) or (M.hider.muted and next(M.hider.muted)) then
-        local still = {};
+        local still, open = {}, {};
+        M.openNames = open;
         for _, m in ipairs(M.hider.menus()) do
             listed[m.entry] = true;
             names[#names + 1] = m.name;
+            open[m.name] = true;
             -- from the moment they open until they have closed, their animations too: an event box or
             -- choice hidden once stays hidden after the event ends (answering a choice can end it, and the
             -- menu's closing animation would show in the corner)
@@ -315,6 +318,7 @@ M.keptHidden = {};   -- event menus hidden while they were open: entry -> name, 
 M.LOG = 'logwindo';
 M.chatHidesLog = function () return false; end   -- set by XIHQ from the chat settings
 M.extraHide = function () return nil; end        -- set by XIHQ: more of the game's menus not to draw ({ name = true })
+M.openNames = nil;   -- the game's menus open at the last look ({ name = true }; nil when it didn't look)
 
 ---With /xihq debug: logs the menus an event opens.
 function M.probe(on)
