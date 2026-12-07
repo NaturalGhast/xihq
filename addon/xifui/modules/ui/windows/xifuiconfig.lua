@@ -459,6 +459,17 @@ local function windowsPage(ctx)
         'A spiked box for shouting (capitals and !), a soft one for thoughts (in parentheses, or starting with ...). Off: every line plain.',
         nil, nil, true);
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
+    heading(ctx, 'Zone changes');
+    toggle(ctx, u, 'zone_fade', 'Fade out while changing zones',
+        'The windows, HUD, hotbars and chat fade out as you leave a zone and back in once you are in the next. Chat lines that come meanwhile are kept.',
+        nil, nil, true);
+    toggle(ctx, u, 'zone_title', 'Zone name as you arrive',
+        'The zone and its region as a large title over the scene, as FFXIV shows them. Going into a Mog House: "Mog House".',
+        nil, nil, true);
+    if get(u, 'zone_title') ~= false then
+        slider(ctx, u, 'zone_title_secs', 'Seconds it stays', 'How long the title holds before it fades away.', 1, 15, 0.5,
+            function (v) return ('%.1f s'):format(v); end);
+    end
     heading(ctx, 'On screen');
     note(ctx, 'Show or hide each part of the HUD (hotbars: their own page). HUD Layout moves and sizes them.');
     local wm = require('modules.ui.wm');

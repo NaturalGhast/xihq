@@ -303,6 +303,13 @@ local function windowsTab(u)
     check('NPC dialogue in its own box', 'talk', u);
     tip("During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log. Click it (or press Enter) to go on.");
     check('Hide during events and cutscenes', 'hide_in_events', u);
+    check('Fade out while changing zones', 'zone_fade', u);
+    tip('The windows, HUD, hotbars and chat fade out as you leave a zone and back in once you are in the next (chat lines that come meanwhile are kept).');
+    check('Zone name as you arrive', 'zone_title', u);
+    tip('The zone and its region as a large title over the scene, as FFXIV shows them.');
+    if u.zone_title ~= false then
+        sliderF('Seconds it stays', 'zone_title_secs', u, 1, 15, '%.1f s');
+    end
     check('Lock hotbars (no dragging off)', 'lock', u);
     imgui.Separator();
     M.lookSection(u);

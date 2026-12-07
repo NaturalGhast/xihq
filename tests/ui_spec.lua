@@ -4360,4 +4360,227 @@ test('balloons: find picks the nearest one so named within reach, and what they 
     ent.GetRenderFlags0 = realR;
 end);
 
+
+-- ---------------------------------------------------------------- zone changes: the fade and the title
+
+test('regions: each zone\'s region, by the server\'s own table', function ()
+    local R = require('lib.regions');
+    eq(R.of(100), 0, 'West Ronfaure: Ronfaure');
+    eq(R.name(100), 'Ronfaure', 'its name');
+    eq(R.name(230), "San d'Oria", 'Southern San d\'Oria');
+    eq(R.name(1), 'Norvallen', 'Phanauet Channel');
+    eq(R.name(80), 'Ronfaure Front', 'Southern San d\'Oria [S]');
+    eq(R.name(50), 'Aht Urhgan', 'Aht Urhgan Whitegate');
+    eq(R.name(256), 'Adoulin Islands', 'Western Adoulin');
+    eq(R.name(280), nil, 'Mog Garden: no region');
+    eq(R.name(nil), nil, 'no zone');
+    local n = 0;
+    for z, r in pairs(R.ZONES) do
+        n = n + 1;
+        if not R.NAMES[r] then error('zone ' .. z .. ': region ' .. r .. ' has no name'); end
+    end
+    eq(n >= 240, true, 'every zone the server puts in a region');
+end);
+
+test('zone title: region over the zone, none when it would repeat, Mog House alone', function ()
+    local zt = require('modules.ui.zonetitle');
+    local realName = zt.zoneName;
+    local NAMES = { [100] = 'West Ronfaure', [62] = 'Halvung', [280] = 'Mog Garden' };
+    zt.zoneName = function (id) return NAMES[id]; end
+    local L = zt.lines({ zone = 100 });
+    eq(L.region, 'Ronfaure', 'region');
+    eq(L.name, 'West Ronfaure', 'zone');
+    L = zt.lines({ zone = 62 });
+    eq(L.region, nil, 'Halvung in Halvung: once');
+    L = zt.lines({ zone = 280 });
+    eq(L.region, nil, 'no region');
+    eq(L.name, 'Mog Garden', 'still named');
+    L = zt.lines({ zone = 100, place = 'Mog House' });
+    eq(L.name, 'Mog House', 'a place');
+    eq(L.small, true, 'smaller');
+    eq(zt.lines({ zone = 9999 }), nil, 'a zone without a name: no title');
+    -- rises and fades in, holds, fades out, ends
+    local a, dy = zt.phase(0, 4);
+    eq(a, 0, 'waits a moment');
+    a, dy = zt.phase(zt.DELAY + zt.IN / 2, 4);
+    eq(a > 0 and a < 1 and dy > 0, true, 'rising in');
+    a, dy = zt.phase(zt.DELAY + zt.IN + 2, 4);
+    eq(a, 1, 'held');
+    eq(dy, 0, 'in place');
+    a = zt.phase(zt.DELAY + zt.IN + 4 + zt.OUT / 2, 4);
+    eq(a > 0 and a < 1, true, 'fading out');
+    eq(zt.phase(zt.DELAY + zt.IN + 4 + zt.OUT + 0.01, 4), nil, 'over');
+    zt.zoneName = realName;
+end);
+
+local function zoneInPacket(zone, mog)
+    local b = {};
+    for i = 1, 0x100 do b[i] = 0; end
+    b[0x30 + 1], b[0x30 + 2] = zone % 256, math.floor(zone / 256);
+    b[0x80 + 1] = mog and 1 or 0;
+    local s = {};
+    for i = 1, #b do s[i] = string.char(b[i]); end
+    return { id = 0x00A, data = table.concat(s) };
+end
+
+test('zoning: fades out on 0x00B, stays out through the load, back once the player is drawn', function ()
+    local Z = require('modules.ui.zoning');
+    local realShown = Z.playerShown;
+    local shown = true;
+    Z.playerShown = function () return shown; end
+    Z.reset();
+    Z.S = {};
+    Z.zone = 100;
+    eq(Z.tick(5), 1, 'all there');
+    Z.zoneOut(10);
+    local a = Z.tick(10 + Z.FADE_OUT / 2);
+    eq(a > 0.4 and a < 0.6, true, 'half way out: ' .. a);
+    eq(Z.tick(10 + Z.FADE_OUT), 0, 'out');
+    eq(Z.hidden(), true, 'nothing drawn');
+    eq(Z.zoning(), true, 'zoning');
+    -- the new zone: the old zone's player still drawn for a moment doesn't count
+    Z.packet_in(zoneInPacket(101, false));
+    eq(Z.state, 'loading', '0x00A: loading');
+    eq(Z.pending.zone, 101, 'its zone, from 0x30');
+    local t0 = Z.inAt;
+    Z.tick(t0 + 1);
+    eq(Z.state, 'loading', 'still loading: the player not seen gone');
+    shown = false;
+    Z.tick(t0 + 1.5);
+    eq(Z.state, 'loading', 'loading');
+    shown = true;
+    Z.tick(t0 + 2);
+    eq(Z.state, 'in', 'drawn again: in');
+    eq(Z.title and Z.title.zone, 101, 'a new zone: its title');
+    eq(Z.zone, 101, 'the zone we are in');
+    a = Z.tick(t0 + 2 + Z.FADE_IN / 2);
+    eq(a > 0.4 and a < 0.6, true, 'fading back in: ' .. a);
+    eq(Z.tick(t0 + 2 + Z.FADE_IN), 1, 'all back');
+    eq(Z.state, 'idle', 'done');
+    eq(Z.zoning(), false, 'not zoning');
+    -- a Mog House in the same zone: "Mog House"; out of it again: no title
+    Z.title = nil;
+    Z.zoneOut(50); Z.zoneIn(101, true, 51); shown = false; Z.tick(51.2); shown = true; Z.tick(52);
+    eq(Z.title and Z.title.place, 'Mog House', 'into the Mog House');
+    Z.title = nil;
+    Z.zoneOut(60); Z.zoneIn(101, false, 61); Z.tick(61 + Z.SETTLE);
+    eq(Z.state, 'in', 'still drawn after SETTLE seconds: in');
+    eq(Z.title, nil, 'out of the Mog House: no title');
+    Z.playerShown = realShown;
+    Z.reset();
+end);
+
+test('zoning: never left hidden (a zone that fails, a load that never ends), and off means no fade', function ()
+    local Z = require('modules.ui.zoning');
+    local realShown = Z.playerShown;
+    Z.playerShown = function () return false; end
+    Z.reset();
+    Z.S = {};
+    Z.zoneOut(100);
+    Z.tick(100 + 5);
+    eq(Z.hidden(), true, 'out, waiting on the zone-in');
+    Z.tick(100 + Z.OUT_TIMEOUT);
+    eq(Z.state, 'in', 'no zone-in: back');
+    eq(Z.tick(100 + Z.OUT_TIMEOUT + Z.FADE_IN), 1, 'all of it');
+    eq(Z.title, nil, 'no title for a zone not reached');
+    Z.zoneOut(200); Z.zoneIn(7, false, 201);
+    Z.tick(201 + Z.LOAD_TIMEOUT - 1);
+    eq(Z.state, 'loading', 'still loading');
+    Z.tick(201 + Z.LOAD_TIMEOUT);
+    eq(Z.state, 'in', 'a load that never finishes: back');
+    eq(Z.why, 'timed out', 'and why');
+    -- a zone-out again while fading in starts from where it was
+    Z.zoneOut(201 + Z.LOAD_TIMEOUT + Z.FADE_IN / 2);
+    eq(Z.from > 0 and Z.from < 1, true, 'from part way');
+    -- fading off: the windows stay, the zone is still followed (for the title)
+    Z.S = { zone_fade = false };
+    eq(Z.strength(), 1, 'no fade');
+    eq(Z.hidden(), false, 'never hidden');
+    Z.playerShown = realShown;
+    Z.reset();
+end);
+
+test('fade: every colour drawn is scaled, the draw lists and colours are put back after', function ()
+    local F = require('modules.ui.fade');
+    eq(F.scale(0xFFFFFFFF, 0.5), 0x80FFFFFF, 'white at half');
+    eq(F.scale(0x40112233, 0), 0x00112233, 'gone');
+    eq(F.scale(-1, 1), 0xFFFFFFFF, 'signed (bit ops)');
+    eq(F.pack({ 1, 0, 0, 1 }), 0xFF0000FF, 'red, ImGui\'s order');
+    eq(F.pack({ 0, 0, 1 }), 0xFFFF0000, 'no alpha: 1');
+    local seen = {};
+    local real = {
+        AddRectFilled = function (_, p0, p1, col) seen[#seen + 1] = col; end,
+        AddImage = function (_, tex, p0, p1, uv0, uv1, col) seen[#seen + 1] = col; end,
+        AddText = function (_, a1, a2, a3, a4) seen[#seen + 1] = type(a1) == 'table' and a2 or a4; end,
+        AddRectFilledMultiColor = function (_, p0, p1, c1, c2, c3, c4) seen[#seen + 1] = c1 + c2 + c3 + c4; end,
+        PushClipRect = function () seen[#seen + 1] = 'clip'; end,
+    };
+    local gwdl, gu32 = imgui.GetWindowDrawList, imgui.GetColorU32;
+    imgui.GetWindowDrawList = function () return real; end
+    local out = F.run(0.5, function (x)
+        local dl = imgui.GetWindowDrawList();
+        dl:AddRectFilled({ 0, 0 }, { 1, 1 }, 0xFF000000, 2);
+        dl:AddImage(1, { 0, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 });
+        dl:AddText({ 0, 0 }, imgui.GetColorU32({ 1, 1, 1, 1 }), 'hi');
+        dl:AddText('font', 20, { 0, 0 }, 0xFF000000, 'hi');
+        dl:AddRectFilledMultiColor({ 0, 0 }, { 1, 1 }, 0xFF000000, 0, 0, 0);
+        dl:PushClipRect({ 0, 0 }, { 1, 1 });
+        return x * 2;
+    end, 21);
+    eq(out, 42, 'what fn returns');
+    eq(seen[1], 0x80000000, 'a rectangle');
+    eq(seen[2], 0x80FFFFFF, 'a picture without a colour: white, at half');
+    eq(seen[3], 0x80FFFFFF, 'a colour made with GetColorU32: scaled once');
+    eq(seen[4], 0x80000000, 'text with its font');
+    eq(seen[5], 0x80000000, 'corner colours');
+    eq(seen[6], 'clip', 'the rest goes through');
+    eq(imgui.GetWindowDrawList() == real, true, 'the draw list back');
+    eq(imgui.GetColorU32 == gu32, true, 'GetColorU32 back');
+    -- an error still puts them back
+    local ok = pcall(F.run, 0.5, function () error('boom'); end);
+    eq(ok, false, 'the error comes through');
+    eq(imgui.GetWindowDrawList() == real, true, 'put back after an error');
+    eq(F.a, 1, 'full strength again');
+    -- all the way: just runs; none: doesn't
+    local ran = 0;
+    F.run(1, function () ran = ran + 1; end);
+    F.run(0, function () ran = ran + 10; end);
+    eq(ran, 1, 'full runs, nothing skips');
+    imgui.GetWindowDrawList = gwdl;
+end);
+
+test('zone change in the windows: hidden while out, the title drawn on arrival without errors', function ()
+    local Z = require('modules.ui.zoning');
+    local zt = require('modules.ui.zonetitle');
+    local ui = require('modules.ui.init');
+    local realShown, realName, realClock = Z.playerShown, zt.zoneName, zt.clock;
+    Z.playerShown = function () return true; end
+    zt.zoneName = function () return 'West Ronfaure'; end
+    Z.reset();
+    Z.S = ui.S;
+    local wasShown = ui.shown();
+    Z.zoneOut(0); Z.tick(10);
+    eq(ui.shown(), false, 'faded out: the windows aren\'t drawn');
+    frames(1);
+    Z.zoneIn(100, false, 10); Z.tick(10 + Z.SETTLE);
+    eq(Z.title ~= nil, true, 'a title waiting');
+    local t = 1000;
+    zt.clock = function () return t; end
+    Z.tick(10 + Z.SETTLE + Z.FADE_IN);
+    eq(ui.shown(), wasShown, 'back');
+    local ok, err = pcall(zt.draw, 1);
+    eq(ok, true, 'the title draws: ' .. tostring(err));
+    eq(zt.now and zt.now.lines.region, 'Ronfaure', 'up, with its region');
+    t = t + zt.DELAY + zt.IN;
+    ok, err = pcall(zt.draw, 1);
+    eq(ok, true, 'held: ' .. tostring(err));
+    frames(2);
+    t = t + 60;
+    frames(1);
+    eq(zt.now, nil, 'gone after its time');
+    noErrors();
+    Z.playerShown, zt.zoneName, zt.clock = realShown, realName, realClock;
+    Z.reset();
+end);
+
 return results;

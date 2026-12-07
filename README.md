@@ -126,6 +126,18 @@ HUD element's own size from HUD Layout. They are on the Windows tab of `/xifui`.
   long the title stays, on the Windows tab or with `/xifui zone [fade on|off] [title on|off|seconds]`;
   `/xifui zone title show` shows it for where you are now. FFXI has no named places within a zone
   (FFXIV's smaller place names), so only the Mog House gets one.
+- **Zone changes:** as in FFXIV, the windows, HUD, hotbars and chat fade out as you leave a zone (the
+  server's zone-out, packet 0x00B) and fade back in once you stand in the next (its zone-in, 0x00A, and
+  the game drawing you again). Chat lines that arrive during the load are kept. If a zone change fails or
+  never finishes, the UI comes back by itself (after 30 s without a zone-in, or 25 s of loading). On
+  arrival the zone's name rises in as a large title, its region above in smaller type ("Ronfaure" over
+  "West Ronfaure"), between thin rules, then fades. Going into a Mog House shows "Mog House". With
+  FFXIV's fonts imported the title is in its Jupiter type; otherwise in a serif the system has (Georgia,
+  or DejaVu / Liberation / Noto Serif under Wine). Regions come from the server's own zone-to-region
+  table (`tools/gen_regions.py` rebuilds `lib/regions.lua`). Turn the fade or the title off, or set how
+  long the title stays, on the Windows tab or with `/xifui zone [fade on|off] [title on|off|seconds]`;
+  `/xifui zone title show` shows it for where you are now. FFXI has no named places within a zone
+  (FFXIV's smaller place names), so only the Mog House gets one.
 
 Keys are on the Keys tab of `/xifui`, and the rest on its Windows tab. A key can be bound with
 modifiers: hold Ctrl, Alt or Shift while picking it (Alt+X, Ctrl+1). Ctrl and Alt keys that aren't

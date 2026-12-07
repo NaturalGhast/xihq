@@ -106,6 +106,9 @@ local defaults = T{
         tab_target     = true,  -- Tab cycles enemies, nearest first
         click_target   = true,  -- a click on someone targets them at once
         hide_in_events = true,
+        zone_fade      = true,  -- the UI fades out as you leave a zone and back in once you're in the next
+        zone_title     = true,  -- the zone's name (and its region) as a title when you arrive, as in FFXIV
+        zone_title_secs = 4,    -- seconds the title stays
         esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
         hide_equipped  = false, -- the inventory leaves out what you're wearing
         talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
@@ -423,10 +426,14 @@ ashita.events.register('d3d_present', 'xifui_present', function ()
     local scale = uiScale();
     camera.update();
     pcall(jumpprobe.event, 'present');
-    chatmod.draw(scale);
+    -- a zone change: the chat (its lines still kept), windows and settings fade out and back (modules/ui/zoning)
+    local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
+    pcall(zoning.tick);
+    local strength = zoning.strength();
+    fade.run(strength, chatmod.draw, scale);
     local okUi, errUi = pcall(ui.draw, scale);
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
-    config.draw(scale);
+    fade.run(strength, config.draw, scale);
     -- a click on a window mustn't take held keys (W) from the game: only typing does
     pcall(require('lib.keypass').afterDraw);
 end);
@@ -442,6 +449,7 @@ local function help()
     say('/xifui ui on|off - xifui\'s own windows (C character, I inventory, P actions, - System menu).');
     say('/xifui hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
     say('/xifui hudcheck - what each HUD element did last frame (to find why one is missing).');
+    say('/xifui zone [fade on|off] [title on|off|show|seconds] - zone changes: the UI fades out and in, and the zone name shows as you arrive.');
     say('/xifui statuscheck - the status effects xifui sees on you and your party (to find why one is missing).');
     say('/xifui win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
@@ -523,6 +531,28 @@ ashita.events.register('command', 'xifui_command', function (e)
                 end
             end
         end
+    elseif args[2]:any('zone') then
+        local u = xui.settings.ui;
+        local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
+        if what == 'fade' and (v == 'on' or v == 'off') then u.zone_fade = (v == 'on'); save();
+        elseif what == 'title' and (v == 'on' or v == 'off') then u.zone_title = (v == 'on'); save();
+        elseif what == 'title' and tonumber(v) and tonumber(v) >= 1 and tonumber(v) <= 15 then
+            u.zone_title_secs = tonumber(v); save();
+        elseif what == 'title' and v == 'show' then
+            local zoning = require('modules.ui.zoning');
+            local zone = zoning.zone;
+            if zone == nil then
+                local okZ, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+                zone = okZ and z or nil;
+            end
+            if zone then require('modules.ui.zonetitle').show(zone, zoning.mog); else say('Not in a zone yet.'); end
+            return;
+        elseif what ~= '' then
+            say('Usage: /xifui zone [fade on|off] [title on|off|show|1-15 seconds]');
+            return;
+        end
+        say(('Zone changes: fade %s, title %s (%s s).'):format(rawget(u, 'zone_fade') == false and 'off' or 'on',
+            rawget(u, 'zone_title') == false and 'off' or 'on', tostring(tonumber(rawget(u, 'zone_title_secs')) or 4)));
     elseif args[2]:any('statuscheck') then
         for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); end
     elseif args[2]:any('win', 'window') and args[3] then

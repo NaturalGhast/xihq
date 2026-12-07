@@ -109,6 +109,11 @@ function M.init(settings, opts)
     local ahs = require('modules.ui.ahsearch');
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     wm.init(settings, opts.save);
+    -- zone changes: the UI fades out and back in, and the zone's name comes up on arrival
+    require('modules.ui.zoning').S = settings;
+    local zonetitle = require('modules.ui.zonetitle');
+    zonetitle.init();
+    zonetitle.canShow = M.shown;
     debug.log('ui: FFXIV look %s', theme.imported and (theme.ready and 'imported' or 'imported, switched off (drawn colours)')
         or 'not imported (drawn colours)');
 end
@@ -128,6 +133,7 @@ function M.settingsChanged(settings)
     settings.macros = settings.macros or {};
     settings.macro_folders = settings.macro_folders or {};
     require('modules.ui.game').S = settings;
+    require('modules.ui.zoning').S = settings;
     ptradeOn(settings);
 end
 
@@ -204,6 +210,7 @@ function M.shown()
     if not gamestate.loggedIn() then return false; end
     if gamestate.interfaceHidden() then return false; end
     if M.S.hide_in_events ~= false and gamestate.event() then return false; end
+    if require('modules.ui.zoning').hidden() then return false; end   -- faded out for a zone change
     return true;
 end
 
@@ -251,11 +258,14 @@ function M.draw(scale)
         if not ok and not M.talkWarned then M.talkWarned = true; print('[xifui] talk: ' .. tostring(err)); end
     end
     pcall(M.windowCursor);
+    -- the zone's name, arriving (over the scene, while the windows fade back in)
+    local okZ, errZ = pcall(require('modules.ui.zonetitle').draw, scale);
+    if not okZ and not M.titleWarned then M.titleWarned = true; debug.log('zone title: %s', tostring(errZ)); end
     if not M.shown() then
         W.menu, W.drag = nil, nil;
         return;
     end
-    wm.draw(scale);
+    require('modules.ui.fade').run(require('modules.ui.zoning').strength(), wm.draw, scale);
 end
 
 return M;
