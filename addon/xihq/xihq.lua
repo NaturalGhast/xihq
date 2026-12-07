@@ -125,6 +125,11 @@ local defaults = T{
         macros         = T{},   -- your macros: m1, m2, ... = { name, text, folder }
         macro_folders  = T{},   -- your macro folders, in order (General, always first, is not listed)
     },
+    -- other add-ons that clash with XIHQ (XIUI, Minimap, ...; modules/others)
+    others = T{
+        ask    = true,    -- asked about when XIHQ loads beside them
+        always = false,   -- turned off whenever XIHQ loads, without asking
+    },
 };
 
 -- Before 0.9.0 XIHQ was xifui: its settings folder is copied over (never moved) before they're read.
@@ -151,6 +156,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         targeting.enabled = s.ui.enabled and s.ui.click_target;
         chatmod.loadFont();
         xui.applyClassic();
+        pcall(require('modules.others').settingsChanged, s);
     end
     settings.save();
 end);
@@ -189,6 +195,7 @@ end
 function xui.setClassic(on)
     if not classic.switch(xui.settings, on) then return; end
     applyParts();
+    pcall(require('modules.others').classic, on);   -- other UI add-ons XIHQ turned off: back for the game's UI, or off again
     save();
     local key = require('modules.keys.dik').name(keys.keyFor('xihq_toggle'));
     say(on and ('XIHQ off: the game\'s own UI, controls, camera and chat log. ' .. key .. ' or /xihq on brings it back.')
@@ -293,9 +300,13 @@ ashita.events.register('load', 'xihq_load', function ()
     end;
     keys.rebuild();
     xui.applyClassic();   -- kept across reloads: off stays off
+    -- other add-ons that draw what XIHQ draws (XIUI, Minimap, ...): asked about (modules/others)
+    require('modules.others').init(xui.settings, save, say);
+    require('modules.ui.windows.others').register(require('modules.ui.wm'));
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
+    pcall(require('modules.others').unload);   -- what XIHQ turned off is loaded again
     chatmod.unload();
     camera.unload();
     pcall(jumpprobe.unload);
@@ -467,6 +478,9 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     fade.run(strength, config.draw, scale);
     -- a click on a window mustn't take held keys (W) from the game: only typing does
     pcall(require('lib.keypass').afterDraw);
+    -- other add-ons that clash: a look every few seconds, and the prompt about them
+    pcall(require('modules.others').tick);
+    pcall(require('modules.ui.windows.others').sync);
 end);
 
 local function help()
@@ -474,6 +488,7 @@ local function help()
     say('/xihq off|on|toggle - all of XIHQ off (the game\'s own UI, controls, camera and chat; Space is the game\'s) and back. Key: Ctrl+Shift+X.');
     say('/xihq chat on|off - turns the chat window on or off (off gives the game its log back).');
     say('/xihq native on|off - hides or shows the game\'s own chat log while the window is on.');
+    say('/xihq others [ask on|off | always on|off] - other add-ons that clash with XIHQ (XIUI, Minimap, ...): which are loaded, and the prompt about them.');
     say('/xihq menu - prints the open game menu\'s name (for troubleshooting).');
     say('/xihq camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
     say('/xihq keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
@@ -527,6 +542,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         say('Debugging ' .. (debug.on and 'on: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));
         debug.log('debug on');
         if debug.on then camera.debugStarted(); end
+    elseif args[2]:any('others', 'addons') then
+        require('modules.others').slash(args);
     elseif args[2]:any('camera') and args[3] then
         xui.settings.camera.enabled = args[3]:any('on', '1', 'true');
         camera.settingsChanged(xui.settings.camera);
