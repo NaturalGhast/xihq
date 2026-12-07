@@ -135,7 +135,7 @@ local function trading(dl, win)
                 if hover then items.tip(it.res, { count = it.count, hint = at and 'In the trade.' or 'Click: offer it.' }); end
                 if click and not at then
                     local free = ptrade.freePlace();
-                    if free then ptrade.put(free, it, it.count); V.pick = free; else ptrade.say('The trade holds 8 items.', false); end
+                    if free then ptrade.put(free, it, it.count); V.pick = free; else ptrade.say('The trade is full.', false); end
                 end
             end
         end

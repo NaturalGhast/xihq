@@ -259,7 +259,7 @@ function M.hudLayout(n)
     local hl = require('modules.ui.hudlayout');
     if n then
         if hl.use(n) then return 'HUD layout ' .. n .. '.'; end
-        return 'No HUD layout ' .. n .. ' saved yet: save one in HUD Layout (/xihq hudlayout).';
+        return 'No HUD layout ' .. n .. ' saved.';
     end
     hl.open();
     return nil;

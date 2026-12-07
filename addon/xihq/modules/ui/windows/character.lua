@@ -66,7 +66,7 @@ local function gearColumn(col, x, y, size, gap)
                     hint = { 'Click: other gear  ·  Double-click: take off  ·  Drag: move or take off', theme.C.dim } });
             else
                 W.tip({ { game.SLOTS[slot].label, theme.C.gold, 15, true },
-                    { 'Empty. Click for gear that fits, or drop a piece here.', theme.C.dim, 13 } });
+                    { 'Empty', theme.C.dim, 13 } });
             end
         end
         if click or rclick then a.show(slot); end

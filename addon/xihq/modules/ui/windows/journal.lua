@@ -175,7 +175,7 @@ local function quests(dl, x, y, w, h)
     scroller('##qlist', qx + 8 * s, top + 8 * s, qw - 16 * s, y + h - top - 16 * s, function (ldl, lx, ly, lww)
         local cy = W.headingAt(ldl, lx, ly, lww, area.name, 'diamond');
         if not q.known then
-            cy = para(ldl, lx + 6 * s, cy, lww - 12 * s, 'Not sent yet: the server sends your quest log when you arrive in a zone. Zone once and it stays here.', theme.C.dim, 14);
+            cy = para(ldl, lx + 6 * s, cy, lww - 12 * s, 'Not received yet: change zones once.', theme.C.dim, 14);
         elseif #list == 0 then
             W.text(ldl, lx + 6 * s, cy, V.done == 1 and 'No quests under way here.' or 'None completed here yet.', theme.C.dim, 14);
             cy = cy + 24 * s;
@@ -198,7 +198,7 @@ local function missions(dl, x, y, w, h)
     local px, pw = x + 18 * s, w - 36 * s;
     local cy = W.headingAt(dl, px, y + 16 * s, pw, 'Current Missions', 'star');
     if not m.known then
-        para(dl, px + 6 * s, cy, pw - 12 * s, 'Not sent yet: the server sends your missions when you arrive in a zone. Zone once and they stay here.', theme.C.dim, 14);
+        para(dl, px + 6 * s, cy, pw - 12 * s, 'Not received yet: change zones once.', theme.C.dim, 14);
         return;
     end
     for _, it in ipairs(m.list) do

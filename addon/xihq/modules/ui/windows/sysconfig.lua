@@ -139,7 +139,7 @@ local function cameraPage(ctx)
     heading(ctx, 'First-person camera');
     row(ctx, { id = 141, label = 'Left / right', kind = 'choice', values = { 0, 1 }, names = { 'Normal', 'Reversed' } });
     row(ctx, { id = 142, label = 'Up / down', kind = 'choice', values = { 0, 1 }, names = { 'Normal', 'Reversed' } });
-    note(ctx, 'Third-person Left / right and Up / down are xihq\'s mouselook inversion too (one setting). The rest of mouselook: Camera in XIHQ Configuration.');
+    note(ctx, 'Left / right and Up / down are shared with XIHQ\'s mouselook.');
 end
 
 -- Effects: one bit each (id 146). Who does it, to whom.
@@ -149,7 +149,7 @@ function M.effectBit(from, to) return 1 + (from - 1) * 4 + (to - 1); end
 local function effectsPage(ctx)
     local s, dl = theme.s, ctx.dl;
     heading(ctx, 'Hide spell and ability effects');
-    note(ctx, 'Ticked: the game leaves those effects out. Rows: who uses it; columns: on whom.');
+    note(ctx, 'Rows: who uses it. Columns: on whom.');
     if gc.get(146) == nil then label(dl, ctx.x + 12 * s, ctx.y, '-', theme.C.dim); ctx.y = ctx.y + ROW * s; return; end
     local colW = (ctx.w - 170 * s) / 4;
     local gx = ctx.x + 160 * s;
@@ -204,7 +204,7 @@ end
 
 local function coloursPage(ctx)
     local s, dl = theme.s, ctx.dl;
-    note(ctx, 'The game\'s log colours. The Chat ones, Standard battle messages and Basic system messages are xihq\'s chat colours too (one setting each).');
+    note(ctx, 'Some are shared with XIHQ\'s chat colours.');
     for _, g in ipairs(M.COLOURS) do
         heading(ctx, g[1]);
         for _, it in ipairs(g[2]) do

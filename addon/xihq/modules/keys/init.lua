@@ -103,10 +103,10 @@ M.GROUPS = { 'Movement', 'Camera', 'Targeting', 'Menus', 'Hotbars' };
 
 -- Presets: the key each control starts on (0 = none). Anything not listed is on its native key.
 M.PRESETS = {
-    game = { label = 'XI (the game\'s keys)', keys = {
+    game = { label = "The game's keys", keys = {
         backpedal = 0, strafe_left = 0, strafe_right = 0, turn_left = 0, turn_right = 0,
     } },
-    wow = { label = 'WoW / XIV style', keys = {
+    wow = { label = 'A / D turn, Q / E strafe', keys = {
         back = 0, left = 0, right = 0,
         backpedal = SK, strafe_left = 0x10, strafe_right = 0x12, turn_left = A, turn_right = D,
     } },

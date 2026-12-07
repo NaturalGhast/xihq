@@ -13,14 +13,14 @@ local M = {};
 ---What clashes. kind: 'addon' (/addon load|unload) or 'plugin' (/load|/unload). name: as Ashita knows it,
 ---any case. why: what it draws or does that XIHQ has too. Keep this the one list.
 M.LIST = {
-    { kind = 'addon',  name = 'xiui',           label = 'XIUI',           why = 'its party list, player and target bars, cast bar and hotbars (and their keys)' },
-    { kind = 'addon',  name = 'hxui',           label = 'HXUI',           why = 'its party list, player and target bars' },
-    { kind = 'addon',  name = 'consolidatedui', label = 'ConsolidatedUI', why = 'its party list, player and target bars' },
-    { kind = 'addon',  name = 'tparty',         label = 'tparty',         why = 'TP and target HP drawn over the game\'s party list, which XIHQ hides' },
-    { kind = 'addon',  name = 'distance',       label = 'distance',       why = 'the distance to your target (XIHQ\'s target bar shows it)' },
-    { kind = 'addon',  name = 'thotbar',        label = 'tHotBar',        why = 'its hotbars and their keys' },
-    { kind = 'addon',  name = 'tcrossbar',      label = 'tCrossBar',      why = 'its hotbars and their keys' },
-    { kind = 'plugin', name = 'minimap',        label = 'Minimap',        why = 'a second minimap beside XIHQ\'s' },
+    { kind = 'addon',  name = 'xiui',           label = 'XIUI',           why = 'party list, player and target bars, cast bar, hotbars and their keys' },
+    { kind = 'addon',  name = 'hxui',           label = 'HXUI',           why = 'party list, player and target bars' },
+    { kind = 'addon',  name = 'consolidatedui', label = 'ConsolidatedUI', why = 'party list, player and target bars' },
+    { kind = 'addon',  name = 'tparty',         label = 'tparty',         why = 'TP and target HP over the party list' },
+    { kind = 'addon',  name = 'distance',       label = 'distance',       why = 'distance to your target' },
+    { kind = 'addon',  name = 'thotbar',        label = 'tHotBar',        why = 'hotbars and their keys' },
+    { kind = 'addon',  name = 'tcrossbar',      label = 'tCrossBar',      why = 'hotbars and their keys' },
+    { kind = 'plugin', name = 'minimap',        label = 'Minimap',        why = 'a second minimap' },
     { kind = 'addon',  name = 'minimapmon',     label = 'minimapmon',     why = 'shows and hides the Minimap plugin' },
 };
 
@@ -186,14 +186,13 @@ function M.answer(off, dontAsk, always)
     if off then
         M.turnOff(list);
         if always then p.always = true; end
-        say((#list > 0 and ('Turned off ' .. labels(list) .. '. ') or '') .. 'Ctrl+Shift+X (classic mode) or unloading XIHQ loads '
-            .. (#list == 1 and 'it' or 'them') .. ' again.' .. (always and ' They will be turned off whenever XIHQ loads (/xihq others always off to stop).' or ''));
+        if #list > 0 then say('Turned off ' .. labels(list) .. '.'); end
     else
         for _, c in ipairs(list) do M.kept[key(c)] = true; end
     end
     if dontAsk then
         p.ask = false;
-        if not off then say('Not asking about other add-ons again (/xihq others ask on to ask again).'); end
+        if not off then say('Not asking about other add-ons again.'); end
     end
     save();
 end
@@ -233,7 +232,7 @@ function M.tick(force)
     end
     if p.always then
         M.turnOff(new);
-        say('Turned off ' .. labels(new) .. ' (they clash with XIHQ). Ctrl+Shift+X loads them again; /xihq others always off stops this.');
+        say('Turned off ' .. labels(new) .. '.');
         return;
     end
     if p.ask == false then
@@ -252,7 +251,7 @@ function M.classic(off)
     M.asking = nil;
     if off then
         local done = loadBack();
-        if #done > 0 then say('Loaded ' .. labels(done) .. ' again for the game\'s own UI.'); end
+        if #done > 0 then say('Loaded ' .. labels(done) .. ' again.'); end
         return;
     end
     local list = {};
@@ -264,7 +263,7 @@ function M.classic(off)
     end
     if #list > 0 then
         M.turnOff(list);
-        say('Turned off ' .. labels(list) .. ' again while XIHQ is on.');
+        say('Turned off ' .. labels(list) .. ' again.');
     end
 end
 
@@ -284,11 +283,11 @@ function M.slash(args)
         p.ask = on;
         if on then M.kept = {}; end
         save();
-        say('Other add-ons that clash with XIHQ: ' .. (on and 'asked about when they are loaded.' or 'not asked about.'));
+        say('Ask about clashing add-ons: ' .. (on and 'on.' or 'off.'));
     elseif what == 'always' and val then
         p.always = on;
         save();
-        say('Other add-ons that clash with XIHQ: ' .. (on and 'always turned off while XIHQ is on.' or 'no longer turned off by themselves.'));
+        say('Always turn off clashing add-ons: ' .. (on and 'on.' or 'off.'));
         if on then M.kept = {}; M.tick(true); end   -- kept before: turned off now too
     else
         local here = M.loaded();

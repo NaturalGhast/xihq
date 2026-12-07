@@ -335,7 +335,7 @@ local function bidPane(dl, x, y, w, h)
         local ok, why = auction.bid(id, tonumber(V.bid[1]) or 0, V.stack);
         if not ok then auction.say(why, false); end
     end
-    local ny = lines(dl, x, by + 36 * s, ('You have %s gil. A bid buys the cheapest one at or below it, for the bid.'):format(fmt(game.gil())),
+    local ny = lines(dl, x, by + 36 * s, ('You have %s gil.'):format(fmt(game.gil())),
         theme.C.dim, 12, w);
     news(dl, x, ny + 4 * s, w);
 end
@@ -467,7 +467,7 @@ local function yours(dl, x, y, w, h)
     local s = theme.s;
     local list = auction.salesList();
     local cy = y + 4 * s;
-    W.text(dl, x, cy, ('%d of %d sale slots in use. Sold ones leave the list; the gil comes to your delivery box.'):format(#list, auction.SLOTS),
+    W.text(dl, x, cy, ('%d of %d sale slots in use.'):format(#list, auction.SLOTS),
         theme.C.dim, 13);
     imgui.SetCursorScreenPos({ x + w - 120 * s, cy - 4 * s });
     if W.button('##ahrefresh', 'Refresh', 120 * s, 28 * s) then

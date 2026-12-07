@@ -155,12 +155,11 @@ local function chatPage(ctx)
     local c, chat = X.settings.chat, X.chat;
     local function relayout() if chat and chat.relayout then chat.relayout(); end end
     heading(ctx, 'Chat window');
-    toggle(ctx, c, 'enabled', 'Chat window', 'Off gives the game its own chat log back.');
-    toggle(ctx, c, 'hide_native', "Hide the game's chat log", 'Lines go to this window only. Off: they show in both.');
-    toggle(ctx, c, 'native_npc', "Keep NPC dialogue in the game's log too",
-        'Events and cutscenes show their dialogue in the game\'s log; keep this on unless you never want it there.', nil, true);
+    toggle(ctx, c, 'enabled', 'Chat window', "Off: the game's own chat log.");
+    toggle(ctx, c, 'hide_native', "Hide the game's chat log");
+    toggle(ctx, c, 'native_npc', "Keep NPC dialogue in the game's log too", nil, nil, true);
     toggle(ctx, c, 'use_original', 'Show lines as the game sent them',
-        'Ignores changes other add-ons make to chat lines (such as their own timestamps).');
+        'Ignores changes other add-ons make to them.');
     heading(ctx, 'Text');
     toggle(ctx, c, 'timestamps', 'Timestamps', nil, relayout);
     local fmts = {};
@@ -173,14 +172,14 @@ local function chatPage(ctx)
     local xivOn = get(c, 'xiv_font') ~= false;
     do
         local s = theme.s;
-        local y = label(ctx, "XIV's typeface", "Lines in XIV's chat face when its fonts are imported; off: the font below.");
+        local y = label(ctx, "XIV's typeface", 'Needs the XIV look imported (Windows page).');
         imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
         local now = W.toggle('##xc_xivfont', xivOn and 'On' or 'Off', xivOn);
         if now ~= xivOn then c.xiv_font = now; saveNow(); relayout(); end
         ctx.y = y + ROW * s;
     end
-    slider(ctx, c, 'font_size', 'Text size', 'For a 1080p screen; it grows with yours when the next is on.', 9, 32, 1, nil, relayout);
-    toggle(ctx, c, 'auto_scale', 'Grow with the screen resolution', 'A 4K screen doubles the text size.', relayout);
+    slider(ctx, c, 'font_size', 'Text size', 'At 1080p.', 9, 32, 1, nil, relayout);
+    toggle(ctx, c, 'auto_scale', 'Grow with the screen resolution', nil, relayout);
     heading(ctx, 'Background');
     slider(ctx, c, 'bg_alpha', 'Background', nil, 0, 1, 0.01, pct);
     slider(ctx, c, 'idle_alpha', 'Background when idle', nil, 0, 1, 0.01, pct);
@@ -188,7 +187,7 @@ local function chatPage(ctx)
     heading(ctx, 'Typing');
     toggle(ctx, c, 'open_space', 'Space starts typing');
     toggle(ctx, c, 'open_slash', '/ starts typing');
-    toggle(ctx, c, 'open_enter', 'Enter starts typing', 'Enter also confirms in game menus; it only opens chat when no menu is open.');
+    toggle(ctx, c, 'open_enter', 'Enter starts typing');
     toggle(ctx, c, 'stay_open', 'Keep the input line open after sending');
     toggle(ctx, c, 'log_to_file', 'Save chat to text files', 'Ashita\\chatlogs\\xihq\\<character>\\<date>.txt');
 end
@@ -201,7 +200,7 @@ local function coloursPage(ctx)
     local cols = get(c, 'colors');
     if not cols then c.colors = T and T{} or {}; cols = c.colors; end
     heading(ctx, 'Chat colours');
-    note(ctx, "One setting with the game's log colours (System Configuration, Font Colours): changing one changes both.");
+    note(ctx, "Shared with the game's font colours.");
     for _, ch in ipairs(channels.order) do
         local info = channels.info[ch];
         local base = rawget(cols, ch) or info.color;
@@ -247,7 +246,7 @@ end
 local function tabsPage(ctx)
     local X = M.ctx;
     heading(ctx, 'Chat tabs');
-    note(ctx, 'Right-click a tab in the chat window to rename it, pick its channels or move it. The + adds one.');
+    note(ctx, 'Right-click a tab in the chat window to edit it.');
     action(ctx, '##xctabsreset', 'Tabs', nil, 'Reset to the defaults', function ()
         X.settings.chat.tabs_json = '';
         saveNow();
@@ -258,25 +257,24 @@ end
 local function cameraPage(ctx)
     local c = M.ctx.settings.camera;
     heading(ctx, 'Mouselook');
-    toggle(ctx, c, 'enabled', 'Mouselook', 'Off gives the game its own mouse camera back.');
+    toggle(ctx, c, 'enabled', 'Mouselook', "Off: the game's own camera.");
     toggle(ctx, c, 'rmb', 'Hold the right button to turn the camera');
-    toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks, as in WoW and XIV.', nil, true);
-    toggle(ctx, c, 'lmb', 'Drag with the left button to turn it', 'A plain left click still targets; it only turns the camera once the mouse moves.');
-    toggle(ctx, c, 'lmb_free', 'Only look around (the character keeps its way)',
-        'You keep running the way you were while you look around (auto-run carries you meanwhile).', nil, true);
+    toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks.', nil, true);
+    toggle(ctx, c, 'lmb', 'Drag with the left button to turn it', 'A click still targets.');
+    toggle(ctx, c, 'lmb_free', 'Only look around (the character keeps its way)', nil, nil, true);
     toggle(ctx, c, 'ease_back', 'Ease back behind the character when you move',
-        'Let go while running, or start running after looking around: the camera comes back behind you. Off: it stays, and you run where it looks.', nil, true);
+        'Off: the camera stays where you left it.', nil, true);
     toggle(ctx, c, 'both_run', 'Both buttons run forward');
     toggle(ctx, c, 'wheel_zoom', 'The wheel zooms');
-    toggle(ctx, c, 'collide', 'Camera collision', "The camera comes in front of walls and stays above the ground, as the game's own camera does.");
-    toggle(ctx, c, 'block_game', 'Keep the right button from the game', "Stops the game's own drag-to-spin camera from fighting mouselook.");
-    toggle(ctx, c, 'battle_keep', "Keep XIHQ's camera in battle", "Off: the game's lock-on camera takes over while engaged.");
-    toggle(ctx, c, 'event_keep', "Keep XIHQ's camera in NPC dialogues", "Cutscenes still use the game's camera; afterwards the view eases back to where it was.");
+    toggle(ctx, c, 'collide', 'Camera collision');
+    toggle(ctx, c, 'block_game', 'Keep the right button from the game', "Stops the game's camera fighting mouselook.");
+    toggle(ctx, c, 'battle_keep', "Keep XIHQ's camera in battle", "Off: the game's battle camera.");
+    toggle(ctx, c, 'event_keep', "Keep XIHQ's camera in NPC dialogues", "Cutscenes use the game's camera.");
     heading(ctx, 'Feel');
     slider(ctx, c, 'sensitivity', 'Sensitivity', nil, 0.02, 1.0, 0.01, function (v) return ('%.2f deg/px'):format(v); end);
-    toggle(ctx, c, 'invert_x', 'Invert left / right', "The game's third-person camera too (one setting).",
+    toggle(ctx, c, 'invert_x', 'Invert left / right', "Shared with the game's camera setting.",
         function () pcall(linked.invert, 'x', rawget(c, 'invert_x') == true); end);
-    toggle(ctx, c, 'invert_y', 'Invert up / down', "The game's third-person camera too (one setting).",
+    toggle(ctx, c, 'invert_y', 'Invert up / down', "Shared with the game's camera setting.",
         function () pcall(linked.invert, 'y', rawget(c, 'invert_y') == true); end);
     slider(ctx, c, 'pitch_min', 'Lowest angle', nil, -85, 0, 1, function (v) return v .. ' deg'; end);
     slider(ctx, c, 'pitch_max', 'Highest angle', nil, 10, 89, 1, function (v) return v .. ' deg'; end);
@@ -290,19 +288,18 @@ local function keysPage(ctx)
     local k = M.ctx.settings.keys;
     local keys = require('modules.keys.init');
     heading(ctx, 'Keys');
-    toggle(ctx, k, 'enabled', 'Use these keys', 'Off: the game gets the keyboard as it is.', keys.rebuild);
+    toggle(ctx, k, 'enabled', 'Use these keys', "Off: the game's own keys.", keys.rebuild);
     local preset = keys.PRESETS[get(k, 'preset')] or keys.PRESETS.game;
     local opts = {};
     for _, name in ipairs(keys.PRESET_ORDER) do
         opts[#opts + 1] = { keys.PRESETS[name].label, function () keys.usePreset(name); end };
     end
-    choice(ctx, '##xc_preset', 'Start from', "Puts every control back on that layout's keys (your changes are cleared).",
+    choice(ctx, '##xc_preset', 'Start from', 'Clears your changes.',
         preset.label, opts);
     slider(ctx, k, 'turn_rate', 'Turn speed', nil, 60, 360, 1, function (v) return v .. ' deg/s'; end);
-    note(ctx, "Click a key, then press the one you want. Esc keeps it; Backspace or Delete clears it. Menus, events, and anything with Ctrl or Alt held keep the game's own keys.");
+    note(ctx, 'Click a key, then press the new one. Esc cancels; Backspace clears.');
     if keys.captureNote then note(ctx, keys.captureNote, theme.C.accent); end
-    toggle(ctx, k, 'show_all', 'Show every control',
-        'Move left / right and Turn left / right are two ways to use the same keys: the list shows the pair your layout uses.');
+    toggle(ctx, k, 'show_all', 'Show every control');
     local showAll = get(k, 'show_all') == true;
     for _, group in ipairs(keys.GROUPS) do
         heading(ctx, group);
@@ -350,8 +347,7 @@ local function hotbarsPage(ctx)
     local o = get(u, 'hotbar_opts');
 
     heading(ctx, 'Hotbars');
-    note(ctx, 'Show a hotbar, and lay it out: 12 slots in a row, or in 2, 3, 4, 6 or 12 rows. HUD Layout moves and sizes them.');
-    note(ctx, "Paging, as XIV's: a hotbar with it has arrows at its left to step through the ten hotbar sets, and follows the Next / Previous hotbar page keys (Keybind). Its slot keys use the set it shows.");
+    note(ctx, 'Paging: arrows to flip through the hotbar sets.');
     -- the table: Show, Paging, then the layouts
     local showX = ctx.x + 130 * s;
     local pageX = showX + 62 * s;
@@ -396,12 +392,11 @@ local function hotbarsPage(ctx)
 
     heading(ctx, 'Per job');
     toggle(ctx, o, 'per_job', 'A set for each job and support job',
-        'WAR/NIN and WAR/SAM each have their own hotbars. A pair you play for the first time starts as your main job\'s last set. Off: one set for every job.',
+        'Off: one set for every job.',
         nil, nil, true);
     if get(o, 'per_job') ~= false then
         toggle(ctx, o, 'split', 'Support job actions follow the support job',
-            'Actions only your support job has (NIN\'s Utsusemi as WAR/NIN) are kept with the support job, wherever you put them; '
-            .. 'everything else stays with the main job. Change support job and only its actions change.',
+            'Actions only your support job has stay with it.',
             function () hb.convert(get(o, 'split') == true); saveNow(); end, true);
         local now = hb.showing();
         note(ctx, now and ('Showing: ' .. now) or 'Showing: one set (no job yet).', theme.C.title);
@@ -410,21 +405,18 @@ local function hotbarsPage(ctx)
             others[#others + 1] = { name:gsub('_none$', '/-'):gsub('_', '/'), function () hb.copyFrom(name); end };
         end
         if #others > 0 then
-            choice(ctx, '##xc_hbcopy', 'Copy from', 'Puts another job pair\'s hotbars onto the ones you see now.', 'Choose a set', others);
+            choice(ctx, '##xc_hbcopy', 'Copy from', nil, 'Choose a set', others);
         end
     end
-    action(ctx, '##xc_hbclear', 'Clear', 'Empties every slot of the hotbars you see now.', 'Clear these hotbars', function ()
+    action(ctx, '##xc_hbclear', 'Clear', nil, 'Clear these hotbars', function ()
         W.openMenu('Clear these hotbars?', { { 'Clear them', function () hb.clear(); end }, { 'Cancel', function () end } });
     end);
 
     heading(ctx, 'Look');
-    toggle(ctx, o, 'hide_empty', 'Hide empty slots', 'They show again while you drag something.');
-    toggle(ctx, o, 'numbers', 'Show hotbar numbers', 'A hotbar\'s number at its left.');
-    toggle(ctx, o, 'skillchains', 'Light up skillchains and magic bursts',
-        "A weapon skill that would close your target's skillchain pulses in the colour of what it makes, and says which (Fusion, Light...); a spell that would burst it pulses in its element's colour. Macros too, as set in their editor.",
-        nil, nil, true);
-    toggle(ctx, u, 'lock', 'Lock hotbars',
-        "Nothing is dragged off them or between slots; actions and items can still be dropped on from their windows. The lock left of hotbar 1 too.");
+    toggle(ctx, o, 'hide_empty', 'Hide empty slots', 'Shown while dragging.');
+    toggle(ctx, o, 'numbers', 'Show hotbar numbers');
+    toggle(ctx, o, 'skillchains', 'Light up skillchains and magic bursts', nil, nil, nil, true);
+    toggle(ctx, u, 'lock', 'Lock hotbars');
 end
 
 -- What can be shown or hidden on the Windows page (the hotbars have their own page).
@@ -439,44 +431,35 @@ local function windowsPage(ctx)
     local function uiChanged() if cfg and cfg.uiChanged then cfg.uiChanged(); end end
     heading(ctx, "XIHQ's windows");
     toggle(ctx, u, 'enabled', "XIHQ's windows",
-        "Character, Inventory, Actions, the menus, hotbars, HP/MP/TP, target and party. Off: the game's own menus.", uiChanged);
+        "Off: the game's own menus and HUD.", uiChanged);
     toggle(ctx, u, 'esc_menu', 'Esc opens the System menu',
-        'When nothing is open or targeted, as in XIV. Off: Esc is the game\'s then.');
-    toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: '-' is the game's own main menu again. It is always in the System menu too: Original Main Menu.", uiChanged);
-    toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', "Nearest first, only those on screen and in reach. Off: Tab is the game's own.", uiChanged);
-    toggle(ctx, u, 'click_target', 'Click someone to target them',
-        'At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).', uiChanged);
+        'When nothing is open or targeted.');
+    toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: the game's main menu.", uiChanged);
+    toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', 'Nearest first.', uiChanged);
+    toggle(ctx, u, 'click_target', 'Click someone to target them', nil, uiChanged);
     local function ownChanged() pcall(function () require('modules.ui.init').ownWindows(u); end); end
-    toggle(ctx, u, 'own_shop', "Shops in XIHQ's window", "NPC shops and the AFK bazaar sellers open XIHQ's Shop instead of the game's Buy / Sell menu.",
-        ownChanged, nil, true);
-    toggle(ctx, u, 'own_auction', "Auction House in XIHQ's window", "An Auction Counter opens XIHQ's Auction House.", ownChanged, nil, true);
-    toggle(ctx, u, 'own_trade', "Trading in XIHQ's window", "Trades with players in XIHQ's Trade window.", ownChanged, nil, true);
-    toggle(ctx, u, 'talk', 'NPC dialogue in its own box',
-        "During events, what NPCs say shows in a box at the bottom, as in XIV, instead of the game's log.");
+    toggle(ctx, u, 'own_shop', "Shops in XIHQ's window", nil, ownChanged, nil, true);
+    toggle(ctx, u, 'own_auction', "Auction House in XIHQ's window", nil, ownChanged, nil, true);
+    toggle(ctx, u, 'own_trade', "Trading in XIHQ's window", nil, ownChanged, nil, true);
+    toggle(ctx, u, 'talk', 'NPC dialogue in its own box');
     toggle(ctx, u, 'balloons', 'Speech balloons over heads',
-        "Outside events, what NPCs, trusts and pets say shows in a balloon over them, as in XIV. The log has it too.", nil, nil, true);
+        'NPCs, trusts and pets, outside events.', nil, nil, true);
     toggle(ctx, u, 'balloons_players', "Players' say, shout and yell in balloons", 'Yours too.', nil, true, true);
     toggle(ctx, u, 'battle_talk', 'Enemies speak in the BattleTalk window',
-        "What enemies say (and allies, while you fight) shows near the top of the screen. Off: in balloons.", nil, nil, true);
+        'Off: in balloons.', nil, nil, true);
     toggle(ctx, u, 'talk_styles', 'Shouts and thoughts in their own styles',
-        'A spiked box for shouting (capitals and !), a soft one for thoughts (in parentheses, or starting with ...). Off: every line plain.',
-        nil, nil, true);
+        'Off: every line plain.', nil, nil, true);
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
     heading(ctx, 'Zone changes');
-    toggle(ctx, u, 'zone_fade', 'Fade out while changing zones',
-        'The windows, HUD, hotbars and chat fade out as you leave a zone and back in once you are in the next. Chat lines that come meanwhile are kept.',
-        nil, nil, true);
-    toggle(ctx, u, 'zone_title', 'Zone name as you arrive',
-        'The zone and its region as a large title over the scene, as XIV shows them. Going into a Mog House: "Mog House".',
-        nil, nil, true);
+    toggle(ctx, u, 'zone_fade', 'Fade out while changing zones', nil, nil, nil, true);
+    toggle(ctx, u, 'zone_title', 'Zone name as you arrive', nil, nil, nil, true);
     if get(u, 'zone_title') ~= false then
-        slider(ctx, u, 'zone_title_secs', 'Seconds it stays', 'How long the title holds before it fades away.', 1, 15, 0.5,
+        slider(ctx, u, 'zone_title_secs', 'Seconds it stays', nil, 1, 15, 0.5,
             function (v) return ('%.1f s'):format(v); end);
     end
     heading(ctx, 'On screen');
-    note(ctx, 'Show or hide each part of the HUD (hotbars: their own page). HUD Layout moves and sizes them.');
     toggle(ctx, u, 'native_hud', "Show the game's own HUD",
-        "The game's own HUD too: its party list, status icons, target window, cast bar and compass under XIHQ's, its macro palette, item info, top bar and connection icon. Off: each is hidden while XIHQ does its job.");
+        "Off: hidden where XIHQ has its own.");
     local wm = require('modules.ui.wm');
     for _, it in ipairs(M.ON_SCREEN) do
         local y = label(ctx, it[2]);
@@ -490,18 +473,15 @@ local function windowsPage(ctx)
         ctx.y = y + ROW * s;
     end
     heading(ctx, 'Status effects');
-    toggle(ctx, u, 'status_mine_only', 'Target: only yours',
-        'The target bar shows only the status effects you put on it, as XIV can. Off: everything seen landing on it.');
-    toggle(ctx, u, 'party_status_mine_only', 'Party list: only yours',
-        "Each member's row shows only the status effects you gave them. Off: all of theirs.");
+    toggle(ctx, u, 'status_mine_only', 'Target: only yours');
+    toggle(ctx, u, 'party_status_mine_only', 'Party list: only yours');
     heading(ctx, 'Party list');
     local pmode, pcur, popts = get(u, 'party_names') or 'full', nil, {};
     for _, m in ipairs(require('modules.ui.windows.hud').NAME_MODES) do
         if m[1] == pmode then pcur = m[2]; end
         popts[#popts + 1] = { m[2], function () u.party_names = m[1]; saveNow(); end };
     end
-    choice(ctx, '##xc_pnames', 'Names', 'How names show on the party list, as XIV\'s name display: N. Gaiha is Forename Abbreviated. '
-        .. "XI's one-word names stay whole but for Initials; Trusts' names always do.", pcur or popts[1][1], popts);
+    choice(ctx, '##xc_pnames', 'Names', nil, pcur or popts[1][1], popts);
     heading(ctx, 'Size');
     local cur = tonumber(get(u, 'base_step')) or 0;
     local curName = M.STEPS[1][2];
@@ -510,16 +490,16 @@ local function windowsPage(ctx)
         if st[1] == cur then curName = st[2]; end
         opts[#opts + 1] = { st[2], function () u.base_step = st[1]; saveNow(); end };
     end
-    choice(ctx, '##xc_base', 'Base size', "Sharpest at the step for your screen: 150% is a 1080p screen, 300% a 4K one. Auto follows the screen's height.",
+    choice(ctx, '##xc_base', 'Base size', '150% for 1080p, 300% for 4K.',
         curName, opts);
-    slider(ctx, u, 'scale', 'Default size', 'Every window, and every HUD element without a size of its own.', 0.6, 1.6, 0.05,
+    slider(ctx, u, 'scale', 'Default size', 'For anything not sized in HUD Layout.', 0.6, 1.6, 0.05,
         function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
-    action(ctx, '##xc_hudall', 'HUD sizes', 'Clears the sizes given in HUD Layout, so all of it is the default size.',
+    action(ctx, '##xc_hudall', 'HUD sizes', 'Clears sizes set in HUD Layout.',
         'Apply to every HUD element', function ()
             for _, st in pairs(get(u, 'windows') or {}) do if type(st) == 'table' then st.size = nil; end end
             saveNow();
         end);
-    action(ctx, '##xc_hudlayout', 'HUD Layout', 'Move and size the bars, party list, hotbars, menu bar and minimap; four layouts to switch between.',
+    action(ctx, '##xc_hudlayout', 'HUD Layout', nil,
         'Open HUD Layout', function () require('modules.ui.hudlayout').open(); end);
     M.lookSection(ctx, u);
 end
@@ -532,24 +512,24 @@ function M.lookSection(ctx, u)
     if theme.imported then
         note(ctx, 'Imported from your XIV client.', { 0.55, 0.85, 0.45 });
     else
-        note(ctx, 'Not imported: windows are drawn in its colours.', theme.C.orange);
+        note(ctx, 'Not imported.', theme.C.orange);
     end
     toggle(ctx, u, 'xiv_look', "XIV's look",
-        "Windows, bars and buttons in XIV's own textures, imported from your XIV client. Off (or not imported): drawn by XIHQ in XIV's colours.",
+        "Off: XIHQ's drawn look.",
         function () theme.useLook(get(u, 'xiv_look') ~= false); end, nil, true);
     toggle(ctx, u, 'xiv_fonts', "XIV's typefaces",
-        "Titles, labels, text and numbers in XIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.",
+        'Off: the system font.',
         nil, nil, true);
     M.themeRows(ctx, u);
     local text, enabled, line = imp.view(theme.imported);
     local y = label(ctx, theme.imported and 'Import again' or 'Import',
-        "Copies the interface textures and typefaces from your own XIV client into Ashita\\config\\addons\\xihq\\xiv, in the background; the look changes when it is done. Nothing from XIV is part of XIHQ.");
+        'Copies them from your own XIV install.');
     imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
     if W.button('##xc_xivimport', text, math.min(ctx.cw, 200 * s), 28 * s) and enabled then
         imp.press(get(u, 'xiv_dir'));
     end
     ctx.y = y + ROW * s;
-    y = label(ctx, 'XIV folder', "The folder XIV is installed in (the one with game\\sqpack in it), if the import can't find it by itself. Empty: found by itself.");
+    y = label(ctx, 'XIV folder', "Only if the import can't find XIV.");
     V.xivDir = V.xivDir or { tostring(get(u, 'xiv_dir') or '') };
     imgui.SetCursorScreenPos({ ctx.cx, y + 4 * s });
     imgui.PushItemWidth(ctx.cw);
@@ -579,11 +559,9 @@ function M.themeRows(ctx, u)
             saveNow();
         end };
     end
-    choice(ctx, '##xc_theme', 'Theme',
-        "XIV's interface themes, in their textures when imported (and XIV's look on), else in their colours; and yours.",
-        themes.label(u), opts);
+    choice(ctx, '##xc_theme', 'Theme', nil, themes.label(u), opts);
     if theme.imported and theme.look and not imported[theme.themeId] then
-        note(ctx, "This theme's textures aren't imported yet: Re-import brings every theme your XIV client has. Until then it is drawn in its colours.", theme.C.orange);
+        note(ctx, 'Not imported yet: Re-import to get it.', theme.C.orange);
     end
 end
 
@@ -593,7 +571,7 @@ function M.myThemeRows(ctx, u)
     local themes = require('modules.ui.themes');
     heading(ctx, 'Your themes');
     action(ctx, '##xc_themenew', 'New theme',
-        'A theme of your own, made from the one chosen: change its colours below, and if you like give it pictures of your own.',
+        'Starts from the chosen theme.',
         'Make one', function ()
             themes.create(u, 'My theme');
             V.themeName = nil;
@@ -602,10 +580,10 @@ function M.myThemeRows(ctx, u)
         end);
     local _, mine = themes.resolve(u);
     if not mine then
-        note(ctx, 'Pick one of yours as the Theme to change it here.');
+        note(ctx, 'Choose one of yours under Theme to edit it.');
         return;
     end
-    local y = label(ctx, 'Name', 'Its name; also the name of its folder of pictures.');
+    local y = label(ctx, 'Name');
     if not V.themeName or V.themeFor ~= mine then V.themeName, V.themeFor = { mine.name }, mine; end
     imgui.SetCursorScreenPos({ ctx.cx, y + 4 * s });
     imgui.PushItemWidth(math.min(ctx.cw, 240 * s));
@@ -619,12 +597,12 @@ function M.myThemeRows(ctx, u)
         bases[#bases + 1] = { b.name, function () mine.base = b.id; themes.sync(u); saveNow(); end };
     end
     local base = themes.builtin(mine.base) or themes.BUILTIN[1];
-    choice(ctx, '##xc_themebase', 'Based on', "XIV's theme whose textures and colours it starts from.", base.name, bases);
+    choice(ctx, '##xc_themebase', 'Based on', nil, base.name, bases);
     for _, e in ipairs(themes.EDITABLE) do
         local key = e[1];
         local cur = themes.colourOf(mine, key);
         local own = type(mine.colours) == 'table' and type(mine.colours[key]) == 'table';
-        y = label(ctx, e[2], own and 'Yours. Click to change it.' or 'From the theme it is based on. Click to change it.');
+        y = label(ctx, e[2]);
         local sx = ctx.cx;
         imgui.SetCursorScreenPos({ sx, y + 5 * s });
         local _, _, hover = W.hit('##xc_tc_' .. key, 64 * s, 24 * s);
@@ -656,18 +634,18 @@ function M.myThemeRows(ctx, u)
             ctx.y = ctx.y + 6 * s;
         end
     end
-    action(ctx, '##xc_themereset', 'Colours', 'Back to the colours of the theme it is based on.', 'Reset colours', function ()
+    action(ctx, '##xc_themereset', 'Colours', nil, 'Reset colours', function ()
         mine.colours = {};
         themes.sync(u);
         saveNow();
     end);
-    action(ctx, '##xc_themedel', 'Delete', 'Removes this theme (its folder of pictures is left as it is).', 'Delete theme', function ()
+    action(ctx, '##xc_themedel', 'Delete', nil, 'Delete theme', function ()
         themes.remove(u, mine.name);
         V.themeName = nil;
         themes.sync(u);
         saveNow();
     end);
-    note(ctx, ('Pictures of your own: PNGs in Ashita\\config\\addons\\xihq\\themes\\%s\\, each named as the imported piece it replaces (from xiv\\tex). Then /addon reload xihq.'):format(mine.name));
+    note(ctx, ('Own pictures: PNGs named as in xiv\\tex, in Ashita\\config\\addons\\xihq\\themes\\%s\\. Then /addon reload xihq.'):format(mine.name));
 end
 
 M.PAGES = {

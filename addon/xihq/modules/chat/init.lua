@@ -722,7 +722,7 @@ local function growArrow(dl, k)
         end
     end
     if imgui.IsItemHovered() and not C.grip then
-        imgui.SetTooltip('Drag to resize the log. Double-click to expand it or put it back.');
+        imgui.SetTooltip('Drag to resize. Double-click to expand.');
     end
     look.grow(dl, x0, y0, x0 + s, y0 + s, hover, (C.hovered or C.grip) and 1 or 0.55);
 end
@@ -1127,7 +1127,7 @@ local function drawInput(dl, x0, x1, labelY, inY, k, px)
     local inH = ROW.input * k;
     local bs = math.floor(inH * 1.45 + 0.5);
     if look.round(dl, '##xihq_ch', 'bubble', x0, inY + (inH - bs) / 2, bs) then imgui.OpenPopup('##xihq_chpick'); end
-    if imgui.IsItemHovered() then imgui.SetTooltip('Channel. Type /p, /l, /t Name ... to switch.'); end
+    if imgui.IsItemHovered() then imgui.SetTooltip('Channel'); end
 
     local fx0 = x0 + bs + 4 * k;
     look.field(dl, fx0, inY, x1, inY + inH, k, C.typing);
@@ -1150,8 +1150,7 @@ end
 function M.canAddTab()
     local n = C.store and #C.store.tabs or 0;
     if n >= MAX_TABS then
-        return false, ('The log has room for %d tabs, as XIV\'s does (you have %d). Right-click a tab to remove it.')
-            :fmt(MAX_TABS, n);
+        return false, 'Tab limit reached';
     end
     return true;
 end
@@ -1244,14 +1243,14 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         saveTabs();
     end
     if imgui.IsItemHovered() then
-        imgui.SetTooltip(canAdd and 'New tab (right-click a tab to choose its channels)' or full);
+        imgui.SetTooltip(canAdd and 'New tab' or full);
     end
     bx = bx + bs + gap;
     if look.round(dl, '##xihq_chatcfg', 'gear', bx, by, bs) and M.openSettings then M.openSettings('chat'); end
     if imgui.IsItemHovered() then imgui.SetTooltip('Chat settings'); end
     bx = bx + bs + gap;
     if look.round(dl, '##xihq_hidelog', 'close', bx, by, bs, S.log_hidden) then M.setLogHidden(not S.log_hidden); end
-    if imgui.IsItemHovered() then imgui.SetTooltip(S.log_hidden and 'Show the log' or 'Hide the log (the line and tabs stay)'); end
+    if imgui.IsItemHovered() then imgui.SetTooltip(S.log_hidden and 'Show the log' or 'Hide the log'); end
 end
 
 -- The height under the log: the channel's name, the input line and the tabs.

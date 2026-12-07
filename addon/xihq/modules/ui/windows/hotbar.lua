@@ -153,8 +153,8 @@ local function side(bar, win, h)
         end
         if hover and not W.drag then
             W.tip({ { on and 'Hotbars locked' or 'Hotbars unlocked', theme.C.title, 14 },
-                { on and 'Nothing is dragged off or between slots. Actions and items can still be dropped on from their windows. Click to unlock.'
-                    or 'Click to lock: nothing is dragged off or between slots by mistake.', theme.C.dim, 12 } });
+                { on and 'Locked. Click to unlock.'
+                    or 'Click to lock.', theme.C.dim, 12 } });
         end
         if imgui.IsItemClicked(0) then
             M.S.lock = not on;

@@ -73,7 +73,7 @@ end
 ---Saves what you wear as a new set (the first free number). Returns its number.
 function M.add()
     local n = sets.firstFree();
-    if not n then sets.say('All 200 gear sets are in use.'); return nil; end
+    if not n then sets.say('No free gear set.'); return nil; end
     sets.saveCurrent(n);
     V.sel = n;
     changed();

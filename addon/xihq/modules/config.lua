@@ -77,15 +77,13 @@ end
 
 local function chatTab(s)
     check('Chat window', 'enabled', s);
-    tip('Off gives the game its own chat log back.');
+    tip("Off: the game's own chat log.");
     check('Hide the game\'s chat log', 'hide_native', s);
-    tip('Lines go to this window only. Off: they show in both.');
     imgui.Indent();
     check('Keep NPC dialogue in the game\'s log too', 'native_npc', s);
-    tip('Events and cutscenes show their dialogue in the game\'s log; keep this on unless you never want it there.');
     imgui.Unindent();
     check('Show lines as the game sent them', 'use_original', s);
-    tip('Ignores changes other add-ons make to chat lines (such as their own timestamps).');
+    tip('Ignores changes other add-ons make to them.');
 
     imgui.Separator();
     check('Timestamps', 'timestamps', s, chatmod.relayout);
@@ -108,12 +106,12 @@ local function chatTab(s)
         save();
         chatmod.relayout();
     end
-    tip('Lines in XIV\'s chat face when its fonts are imported (tools\\import-xiv.ps1); off: the font below.');
+    tip('Needs the XIV look imported.');
 
     imgui.Separator();
     sliderI('Text size', 'font_size', s, 9, 32, chatmod.relayout);
     check('Grow with the screen resolution', 'auto_scale', s, chatmod.relayout);
-    tip('Text size is for a 1080p screen and scales with yours (a 4K screen doubles it).');
+    tip('At 1080p.');
     sliderF('Background', 'bg_alpha', s, 0, 1);
     sliderF('Background when idle', 'idle_alpha', s, 0, 1);
     sliderI('Fade after (seconds)', 'fade_after', s, 1, 120);
@@ -123,7 +121,6 @@ local function chatTab(s)
     check('Space', 'open_space', s); imgui.SameLine();
     check('/', 'open_slash', s); imgui.SameLine();
     check('Enter', 'open_enter', s);
-    tip('Enter also confirms in game menus; it only opens chat when no menu is open.');
     check('Keep the input line open after sending', 'stay_open', s);
     check('Save chat to text files', 'log_to_file', s);
     tip('Ashita\\chatlogs\\xihq\\<character>\\<date>.txt');
@@ -147,7 +144,7 @@ local function colorsTab(s)
 end
 
 local function tabsTab()
-    imgui.TextWrapped('Right-click a tab in the chat window to rename it, pick its channels or move it. The + adds one.');
+    imgui.TextWrapped('Right-click a tab in the chat window to edit it.');
     if imgui.Button('Reset tabs to the defaults') then
         X.settings.chat.tabs_json = '';
         save();
@@ -157,30 +154,28 @@ end
 
 local function cameraTab(c)
     check('Mouselook', 'enabled', c);
-    tip('Off gives the game its own mouse camera back.');
+    tip("Off: the game's own camera.");
     check('Hold the right button to turn the camera', 'rmb', c);
     imgui.Indent();
     check('Turn the character with it', 'turn_char', c);
-    tip('Your character faces where the camera looks, as in WoW and XIV.');
+    tip('Your character faces where the camera looks.');
     imgui.Unindent();
     check('Drag with the left button to turn it', 'lmb', c);
-    tip('A plain left click still targets; it only turns the camera once the mouse moves.');
+    tip('A click still targets.');
     imgui.Indent();
     check('Only look around (the character keeps its way)', 'lmb_free', c);
-    tip('You keep running the way you were while you look around (auto-run carries you meanwhile).');
     check('Ease back behind the character when you move', 'ease_back', c);
-    tip('Let go while running, or start running after looking around: the camera comes back behind you. Off: it stays, and you run where it looks.');
+    tip('Off: the camera stays where you left it.');
     imgui.Unindent();
     check('Both buttons run forward', 'both_run', c);
     check('The wheel zooms', 'wheel_zoom', c);
     check('Camera collision', 'collide', c);
-    tip('The camera comes in front of walls and stays above the ground, as the game\'s own camera does.');
     check('Keep the right button from the game', 'block_game', c);
-    tip('Stops the game\'s own drag-to-spin camera from fighting mouselook.');
+    tip("Stops the game's camera fighting mouselook.");
     check('Keep xihq\'s camera in battle', 'battle_keep', c);
-    tip('Off: the game\'s lock-on camera takes over while engaged.');
+    tip("Off: the game's battle camera.");
     check('Keep xihq\'s camera in NPC dialogues', 'event_keep', c);
-    tip('Cutscenes still use the game\'s camera; afterwards the view eases back to where it was.');
+    tip("Cutscenes use the game's camera.");
 
     imgui.Separator();
     sliderF('Sensitivity', 'sensitivity', c, 0.02, 1.0, '%.2f deg/px');
@@ -195,7 +190,7 @@ end
 
 local function keysTab(k)
     check('Use these keys', 'enabled', k, keys.rebuild);
-    tip('Off: the game gets the keyboard as it is.');
+    tip("Off: the game's own keys.");
     local preset = keys.PRESETS[k.preset] or keys.PRESETS.game;
     imgui.SetNextItemWidth(220);
     if imgui.BeginCombo('Start from', preset.label) then
@@ -204,14 +199,13 @@ local function keysTab(k)
         end
         imgui.EndCombo();
     end
-    tip('Puts every control back on that layout\'s keys (your changes are cleared).');
+    tip('Clears your changes.');
     sliderI('Turn speed (degrees a second)', 'turn_rate', k, 60, 360);
 
     imgui.Separator();
-    imgui.TextWrapped('Click a key, then press the one you want. Esc keeps it; Backspace or Delete clears it. Menus, events, and anything with Ctrl or Alt held keep the game\'s own keys.');
+    imgui.TextWrapped('Click a key, then press the new one. Esc cancels; Backspace clears.');
     if keys.captureNote then imgui.TextColored({ 1, 0.85, 0.4, 1 }, keys.captureNote); end
     check('Show every control', 'show_all', k);
-    tip('Move left / right and Turn left / right are two ways to use the same keys: the list shows the pair your layout uses.');
     local showAll = rawget(k, 'show_all') == true;
     for _, group in ipairs(keys.GROUPS) do
         imgui.Spacing();
@@ -251,9 +245,8 @@ function M.themeSection(u)
         end
         imgui.EndCombo();
     end
-    tip("XIV's interface themes, in their textures when imported (and XIV's look on), else in their colours; and yours.");
     if theme.imported and theme.look and not imported[theme.themeId] then
-        imgui.TextColored({ 1, 0.85, 0.4, 1 }, "This theme's textures aren't imported yet: Re-import brings them.");
+        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'Not imported yet: Re-import to get it.');
     end
     if imgui.Button('New theme##xihq_themenew') then
         themes.create(u, 'My theme');
@@ -261,7 +254,7 @@ function M.themeSection(u)
         themes.sync(u);
         save();
     end
-    tip('A theme of your own, made from the one chosen: its colours, and if you like pictures of your own.');
+    tip('Starts from the chosen theme.');
     local _, mine = themes.resolve(u);
     if not mine then return; end
     if not M.themeName or M.themeFor ~= mine then M.themeName, M.themeFor = { mine.name }, mine; end
@@ -295,7 +288,7 @@ function M.themeSection(u)
         themes.sync(u);
         save();
     end
-    imgui.TextWrapped(('Pictures of your own: PNGs in Ashita\\config\\addons\\xihq\\themes\\%s\\, each named as the imported piece it replaces (from xiv\\tex). Then /addon reload xihq.'):format(mine.name));
+    imgui.TextWrapped(('Own pictures: PNGs named as in xiv\\tex, in Ashita\\config\\addons\\xihq\\themes\\%s\\. Then /addon reload xihq.'):format(mine.name));
 end
 
 ---The FFXIV look: switching it and its typefaces, and importing them from your own FFXIV client.
@@ -305,7 +298,7 @@ function M.lookSection(u)
     if theme.imported then
         imgui.TextColored({ 0.55, 0.85, 0.45, 1 }, 'XIV look: imported from your XIV client.');
     else
-        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'XIV look: not imported (windows are drawn in its colours).');
+        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'XIV look: not imported.');
     end
     local look = { rawget(u, 'xiv_look') ~= false };
     if imgui.Checkbox("XIV's look", look) then
@@ -313,14 +306,14 @@ function M.lookSection(u)
         theme.useLook(look[1]);
         save();
     end
-    tip("Windows, bars and buttons in XIV's own textures, imported from your XIV client. Off (or not imported): drawn by XIHQ in XIV's colours.");
+    tip("Off: XIHQ's drawn look.");
     local fonts = { rawget(u, 'xiv_fonts') ~= false };
     if imgui.Checkbox("XIV's typefaces", fonts) then u.xiv_fonts = fonts[1]; save(); end
-    tip("Titles, labels, text and numbers in XIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.");
+    tip('Off: the system font.');
     M.themeSection(u);
     local text, enabled, line = imp.view(theme.imported);
     if imgui.Button(text .. '##xihq_xivimport') and enabled then imp.press(rawget(u, 'xiv_dir')); end
-    tip("Copies the interface textures and typefaces from your own XIV client into Ashita\\config\\addons\\xihq\\xiv, in the background; the look changes when it is done. Nothing from XIV is part of XIHQ.");
+    tip('Copies them from your own XIV install.');
     M.xivDir = M.xivDir or { tostring(rawget(u, 'xiv_dir') or '') };
     imgui.PushItemWidth(260);
     if imgui.InputTextWithHint('XIV folder##xihq_xivdir', 'Found by itself', M.xivDir, 260) then
@@ -328,7 +321,7 @@ function M.lookSection(u)
         save();
     end
     imgui.PopItemWidth();
-    tip("XIV's game folder (the one with sqpack in it), if the import can't find it by itself. Empty: found by itself.");
+    tip("Only if the import can't find XIV.");
     if line then
         local cols = { dim = { 0.7, 0.7, 0.7, 1 }, good = { 0.55, 0.85, 0.45, 1 }, bad = { 0.95, 0.45, 0.40, 1 } };
         imgui.PushStyleColor(ImGuiCol_Text, cols[line[2]] or cols.dim);
@@ -341,7 +334,7 @@ local function windowsTab(u)
     local ui = M.ui;
     local function changed() if M.uiChanged then M.uiChanged(); end end
     check("XIHQ's windows", 'enabled', u, changed);
-    tip("Character, Inventory, Actions, the main menu, hotbars, HP/MP/TP, target and party. Off: the game's own menus.");
+    tip("Off: the game's own menus and HUD.");
     -- sizes, as FFXIV's: a base step for the screen, a default size, and each HUD element's own (HUD Layout)
     local STEP_NAMES = { [0] = 'Auto (by screen height)', [100] = '100% (HD)', [150] = '150% (Full HD)', [200] = '200% (WQHD)', [300] = '300% (4K)' };
     local cur = tonumber(u.base_step) or 0;
@@ -351,38 +344,33 @@ local function windowsTab(u)
         end
         imgui.EndCombo();
     end
-    tip('Sharpest at the step for your screen: 150% is a 1080p screen, 300% a 4K one. Auto follows the screen\'s height.');
+    tip('150% for 1080p, 300% for 4K.');
     sliderF('Default size', 'scale', u, 0.6, 1.6, '%.2f');
-    tip('Every window, and every HUD element without a size of its own.');
+    tip('For anything not sized in HUD Layout.');
     if imgui.Button('Apply to every HUD element') then
         for _, st in pairs(u.windows or {}) do st.size = nil; end
         save();
     end
-    tip("Clears the sizes given in HUD Layout, so all of it is the default size.");
+    tip('Clears sizes set in HUD Layout.');
     if imgui.Button('HUD Layout...') then require('modules.ui.hudlayout').open(); end
-    tip('Move and size the bars, party list, hotbars, menu bar and minimap; four layouts to switch between.');
     check("'-' opens the System menu", 'own_menu', u, changed);
-    tip("Off: '-' is the game's own main menu again. It is always in the System menu too: Original Main Menu.");
+    tip("Off: the game's main menu.");
     check('Tab cycles enemies (Shift+Tab: back)', 'tab_target', u, changed);
-    tip('Nearest first, only those on screen and in reach. Off: Tab is the game\'s own.');
+    tip('Nearest first.');
     check('Click someone to target them', 'click_target', u, changed);
-    tip('At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).');
     check('NPC dialogue in its own box', 'talk', u);
-    tip("During events, what NPCs say shows in a box at the bottom, as in XIV, instead of the game's log. Click it (or press Enter) to go on.");
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check("Show the game's own HUD", 'native_hud', u);
-    tip("The game's own HUD too: its party list, status icons, target window, cast bar and compass under XIHQ's, its macro palette, item info, top bar and connection icon. Off: each is hidden while XIHQ does its job.");
+    tip("Off: hidden where XIHQ has its own.");
     check('Fade out while changing zones', 'zone_fade', u);
-    tip('The windows, HUD, hotbars and chat fade out as you leave a zone and back in once you are in the next (chat lines that come meanwhile are kept).');
     check('Zone name as you arrive', 'zone_title', u);
-    tip('The zone and its region as a large title over the scene, as XIV shows them.');
     if u.zone_title ~= false then
         sliderF('Seconds it stays', 'zone_title_secs', u, 1, 15, '%.1f s');
     end
     check('Lock hotbars (no dragging off)', 'lock', u);
     imgui.Separator();
     M.lookSection(u);
-    imgui.TextWrapped('HUD Layout (/xihq hudlayout) moves and sizes the bars, target and party list. If XIUI is loaded too, turn off its party list, target bar and hotbars (or /addon unload xiui).');
+    imgui.TextWrapped('HUD Layout (/xihq hudlayout) moves and sizes the HUD.');
 end
 
 function M.draw(scale)

@@ -24,8 +24,7 @@ local function draw(win)
             y = y + (size + 5) * s;
         end
     end
-    para((#list == 1 and 'This add-on draws' or 'These add-ons draw') .. ' what XIHQ draws, or use' .. (#list == 1 and 's' or '')
-        .. ' the same keys:', theme.C.text, 14);
+    para((#list == 1 and 'This add-on clashes' or 'These add-ons clash') .. ' with XIHQ:', theme.C.text, 14);
     y = y + 4 * s;
     for _, c in ipairs(list) do
         W.text(dl, x, y, c.label, theme.C.accent, 15, true);
@@ -37,7 +36,7 @@ local function draw(win)
         y = y + 3 * s;
     end
     y = y + 4 * s;
-    para('Turned off, they come back with Ctrl+Shift+X (the game\'s own UI) and when XIHQ unloads.', theme.C.dim, 13);
+    para('Ctrl+Shift+X brings them back.', theme.C.dim, 13);
     y = y + 6 * s;
     imgui.SetCursorScreenPos({ x, y });
     M.dontAsk = W.toggle('##others_dontask', 'Don\'t ask again', M.dontAsk);

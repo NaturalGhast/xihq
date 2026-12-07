@@ -124,7 +124,7 @@ local function draw(win)
                 local hover, click = W.slot('##ti' .. it.index, isz, gfx.item(it.id), { count = it.count, dim = offered });
                 if hover then items.tip(it.res, { count = it.count, hint = offered and 'In the trade.' or 'Click: offer it.' }); end
                 if click and not offered then
-                    if trade.add(it) then V.pick = #trade.offer; else say('The trade holds 8 items.'); end
+                    if trade.add(it) then V.pick = #trade.offer; else say('The trade is full.'); end
                 end
             end
         end

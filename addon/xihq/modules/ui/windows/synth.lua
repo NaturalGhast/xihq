@@ -86,7 +86,7 @@ local function recipes(dl, x, y, w, h, have)
         local ry0 = ry;
         local lw = w - 26 * s;
         if synth.load() == false then
-            for _, line in ipairs(W.wrap('No recipes: they come from Craftzilla (Ashita\\addons\\craftzilla), which the kit installs.', lw, 14)) do
+            for _, line in ipairs(W.wrap('No recipes: needs the Craftzilla add-on.', lw, 14)) do
                 W.text(ldl, lx + 4 * s, ry, line, theme.C.dim, 14);
                 ry = ry + 21 * s;
             end

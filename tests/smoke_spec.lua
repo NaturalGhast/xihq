@@ -760,7 +760,7 @@ test('+ is greyed at the limit; tabs past it are kept, and drawn', function ()
     -- at the limit: nothing is added, and it says why
     store.tabs[4] = saved[3];
     local ok, why = chat.canAddTab();
-    eq(ok, false); eq(why:find('4 tabs', 1, true) ~= nil, true, why);
+    eq(ok, false); eq(why, 'Tab limit reached');
     with(over, function () chat.draw(2.0); end);
     eq(#store.tabs, 4, 'not added at the limit');
     -- tabs saved before the limit: all kept and drawn, + still grey

@@ -143,7 +143,7 @@ local function draw(win)
         theme.u32({ 0.20, 0.20, 0.20 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95));
     W.label(dl, x + 12 * s, y + 6 * s, label, 20, theme.C.title);
     W.counter(dl, x + w - 10 * s, y + 7 * s, tostring(#list), 16);
-    local note = W.wrap('Gear is worn from the bag it is in; taking it off leaves it there.', w, 13);
+    local note = {};
     for i, line in ipairs(note) do W.text(dl, x + 2 * s, y + 40 * s + (i - 1) * 17 * s, line, theme.C.dim, 13); end
     local gy = y + 40 * s + #note * 17 * s + 8 * s;
     imgui.SetCursorScreenPos({ x, gy });
@@ -152,7 +152,7 @@ local function draw(win)
     local ok, err = pcall(function ()
         if #list == 0 then
             local ex, ey = imgui.GetCursorScreenPos();
-            local lines = W.wrap('Nothing for this slot in your inventory or wardrobes.', w - 40 * s, 15);
+            local lines = W.wrap('Nothing for this slot.', w - 40 * s, 15);
             for i, line in ipairs(lines) do
                 W.empty(imgui.GetWindowDrawList(), ex + (w - 14 * s) / 2, ey + listH * 0.35 + (i - 1) * 20 * s, line);
             end

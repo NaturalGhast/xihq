@@ -148,9 +148,9 @@ end
 
 -- One line about each category, under its header (as FFXIV's).
 local ABOUT = {
-    ja = 'Your jobs\' abilities. Click one to use it, or drag it onto a hotbar.',
+    ja = 'Your jobs\' abilities.',
     pet = 'Commands for your pet.',
-    ws = 'Weapon skills for the weapon in your hand. Each needs 1000 TP.',
+    ws = 'Weapon skills for the weapon in your hand.',
     general = 'Things anyone can do: rest, check, assist, follow and more.',
     macros = 'Your own lists of commands, sent in turn.',
 };

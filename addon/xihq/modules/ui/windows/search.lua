@@ -155,7 +155,7 @@ local function world(dl, x, y, w, h)
         local lw = w - 36 * s;
         local lines = V.answer;
         if not V.askedAt then
-            lines = { 'Results show in the game\'s search list; what the server says in the log appears here.' };
+            lines = { 'Results open in the game\'s search list.' };
         elseif #lines == 0 then
             lines = { 'Searching...' };
         end

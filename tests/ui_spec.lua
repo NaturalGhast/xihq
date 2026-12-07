@@ -4614,7 +4614,7 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     eq(label, 'Import from XIV');
     eq(enabled, false, 'no script: not pressable');
     eq(line[2], 'bad');
-    eq(line[1]:find('install.ps1', 1, true) ~= nil, true, 'says how to get it');
+    eq(line[1]:find('release zip', 1, true) ~= nil, true, 'says how to get it');
     eq(imp.press(''), false, 'pressing anyway: nothing started');
     eq(#launches, 0);
     present = true;

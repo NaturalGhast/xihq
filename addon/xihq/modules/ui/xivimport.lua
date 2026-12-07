@@ -96,7 +96,7 @@ function M.status()
     end
     if not st then return { state = 'none', message = '' }; end
     if st.state == 'running' and now - st.at > M.STALE then
-        return { state = 'failed', message = 'The import stopped before it finished. Try again.' };
+        return { state = 'failed', message = 'The import stopped. Try again.' };
     end
     if st.state == 'done' and st.at > M.applied then
         M.applied = st.at;
@@ -126,7 +126,7 @@ function M.start(gameDir)
     return true;
 end
 
-M.MISSING = "The importer isn't in XIHQ's add-on folder (tools\\xihq-xivimport.exe). Unzip a XIHQ release again (the importer comes in it), or install from source with tools\\install.ps1 (Linux: tools/install.sh), which builds it.";
+M.MISSING = "The importer is missing: reinstall XIHQ from a release zip.";
 
 ---What the settings show: the button's text, whether it can be pressed, and a line under it
 ---({ text, kind }: kind 'dim', 'good' or 'bad'; nil: nothing to say).

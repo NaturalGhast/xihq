@@ -18,8 +18,7 @@ local M = { id = nil, name = { '' }, text = { '' }, tip = { '' }, mp = { '' }, t
 local function shown(v) v = tonumber(v); return (v and v > 0) and tostring(v) or ''; end
 local function amount(buf) local v = tonumber(buf[1]); return (v and v > 0) and v or nil; end
 
-local HELP = 'One command a line, sent in turn: /ma "Cure" <t>, /ja "Provoke" <t>, /p Pulling! '
-    .. 'A line /wait 2 (or <wait 2> at the end of a line) holds the rest for 2 seconds.';
+local HELP = 'One command a line. /wait 2 pauses for 2 seconds.';
 
 ---Opens the editor on macro id.
 function M.edit(id)
@@ -130,8 +129,7 @@ local function draw(win)
     if W.button('##mejob', M.jobName(m), fx + fw - jx, 26 * s) then jobMenu(m); end
     local jy = imgui.IsItemHovered() and not W.drag;
     if jy then
-        W.tip({ { 'The job this macro belongs to', theme.C.title, 13 },
-            { "Any job: it stays where you put it on your main job's hotbars. A job: with the hotbars' 'Support job actions follow the support job' on, it goes along with that job when it is your support job.", theme.C.dim, 12 } });
+        W.tip({ { 'The job this macro belongs to', theme.C.title, 13 } });
     end
 
     -- its tooltip
@@ -162,10 +160,6 @@ local function draw(win)
     local follow = rawget(m, 'follow') == true;
     local nowF = W.toggle('##mefollow', "Wait on its actions' recasts", follow);
     if nowF ~= follow then m.follow = nowF or nil; if game.saved then game.saved(); end end
-    if imgui.IsItemHovered() and not W.drag then
-        W.tip({ { "Wait on its actions' recasts", theme.C.title, 13 },
-            { 'It is not run while a spell or ability its lines use (/ma, /ja, /pet, /ws) is still recasting, and the hotbar counts that down.', theme.C.dim, 12 } });
-    end
 
     -- what it does in a skillchain
     ty = ty + 56 * s;
@@ -175,7 +169,7 @@ local function draw(win)
     if W.button('##mesc', scName, 230 * s, 26 * s) then scMenu(m); end
     if imgui.IsItemHovered() and not W.drag then
         W.tip({ { 'In a skillchain', theme.C.title, 13 },
-            { "The hotbars light this macro up when it would close your target's skillchain (and say what it makes) or burst one. From its lines: as its first weapon skill or spell.", theme.C.dim, 12 } });
+            { 'Lights it up on the hotbars for skillchains and bursts.', theme.C.dim, 12 } });
     end
 
     -- the commands, filling the rest

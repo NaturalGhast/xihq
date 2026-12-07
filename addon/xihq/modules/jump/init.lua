@@ -206,7 +206,7 @@ function M.press()
     if not here then
         if not toldOff then
             toldOff = true;
-            M.say(('Jump is off here: %s. It works only on XI: Forever Offline worlds.'):format(whyNot));
+            M.say('Jump only works on XI: Forever Offline worlds.');
         end
         return false, 'not an XI: Forever Offline world';
     end

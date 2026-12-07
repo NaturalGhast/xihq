@@ -382,7 +382,7 @@ function M.reputation(dl, x, y, w, h)
     fame.tick();
 
     -- across the top: what fame is, where the numbers stand, and Refresh
-    W.text(dl, x, y + 5 * s, 'Fame: how well each place knows you, from 1 to 9.', theme.C.dim, 13);
+    W.text(dl, x, y + 5 * s, 'Fame in each place.', theme.C.dim, 13);
     local bw = 110 * s;
     imgui.SetCursorScreenPos({ x + w - bw, y });
     if W.button('##fame_refresh', fame.waiting() and 'Asking...' or 'Refresh', bw, 28 * s) then

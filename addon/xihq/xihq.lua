@@ -198,8 +198,7 @@ function xui.setClassic(on)
     pcall(require('modules.others').classic, on);   -- other UI add-ons XIHQ turned off: back for the game's UI, or off again
     save();
     local key = require('modules.keys.dik').name(keys.keyFor('xihq_toggle'));
-    say(on and ('XIHQ off: the game\'s own UI, controls, camera and chat log. ' .. key .. ' or /xihq on brings it back.')
-        or ('XIHQ on. ' .. key .. ' or /xihq off for the game\'s own UI.'));
+    say(on and ('XIHQ off. ' .. key .. ' brings it back.') or 'XIHQ on.');
 end
 
 local function uiScale()
@@ -211,9 +210,9 @@ end
 
 ashita.events.register('load', 'xihq_load', function ()
     if renamed == 'copied' then
-        say(('xifui is now XIHQ. Your settings were copied to Ashita\\config\\addons\\xihq (%d files); the old xifui folder is left as it was.'):format(renamedWhat or 0));
+        say('xifui is now XIHQ. Your settings came with it.');
     elseif renamed == 'failed' then
-        say('xifui is now XIHQ, but your old settings (Ashita\\config\\addons\\xifui) could not be copied: ' .. tostring(renamedWhat) .. '. Nothing was changed in the old folder.');
+        say('xifui is now XIHQ, but your settings could not be copied: ' .. tostring(renamedWhat));
     end
     -- the chat window's place and size, which ImGui keeps (imgui.ini) under the window's old id
     pcall(function ()
@@ -486,27 +485,27 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
 end);
 
 local function help()
-    say('/xihq - opens the settings.');
-    say('/xihq off|on|toggle - all of XIHQ off (the game\'s own UI, controls, camera and chat; Space is the game\'s) and back. Key: Ctrl+Shift+X.');
-    say('/xihq chat on|off - turns the chat window on or off (off gives the game its log back).');
-    say('/xihq native on|off - hides or shows the game\'s own chat log while the window is on.');
-    say('/xihq others [ask on|off | always on|off] - other add-ons that clash with XIHQ (XIUI, Minimap, ...): which are loaded, and the prompt about them.');
-    say('/xihq menu - prints the open game menu\'s name (for troubleshooting).');
-    say('/xihq camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
-    say('/xihq keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
-    say('/xihq ui on|off - xihq\'s own windows (C character, I inventory, P actions, - System menu).');
-    say('/xihq hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
-    say('/xihq hudcheck - what each HUD element did last frame (to find why one is missing).');
-    say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone changes: the UI fades out and in, and the zone name shows as you arrive.');
-    say('/xihq statuscheck - the status effects XIHQ sees on you and your party (to find why one is missing).');
-    say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
-    say('/xihq debug - logs keys, camera and event dialogue to Ashita\\logs\\xihq-debug.log (for troubleshooting).');
-    say('/xihq talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
-    say('/xihq inputstate - what the game believes is held (mouse buttons, keys, cursor), for a stuck input.');
-    say('/xihq camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
-    say('/xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - how the camera follows and steers.');
+    say('/xihq - settings.');
+    say('/xihq off|on|toggle - all of XIHQ off or on (Ctrl+Shift+X).');
+    say('/xihq chat on|off - the chat window.');
+    say('/xihq native on|off - the game\'s own chat log.');
+    say('/xihq others [ask on|off | always on|off] - add-ons that clash with XIHQ.');
+    say('/xihq menu - the open game menu\'s name.');
+    say('/xihq camera on|off - mouselook.');
+    say('/xihq keys wow|game - A/D turn and Q/E strafe, or the game\'s keys.');
+    say('/xihq ui on|off - XIHQ\'s windows and HUD.');
+    say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
+    say('/xihq hudcheck - why a HUD element is missing.');
+    say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone change fade and title.');
+    say('/xihq statuscheck - why a status effect is missing.');
+    say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
+    say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
+    say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
+    say('/xihq inputstate - what the game thinks is held.');
+    say('/xihq camtrace [seconds] - log the camera every frame.');
+    say('/xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - camera follow and steering.');
     say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
-    say('/xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - research for a jump (logs to the debug log).');
+    say('/xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
 end
 
 ashita.events.register('command', 'xihq_command', function (e)
@@ -534,7 +533,7 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('chat') and args[3] then
         s.enabled = args[3]:any('on', '1', 'true');
         save();
-        say('Chat window ' .. (s.enabled and 'on.' or 'off: the game\'s chat log is back.'));
+        say('Chat window ' .. (s.enabled and 'on.' or 'off.'));
     elseif args[2]:any('native') and args[3] then
         s.hide_native = args[3]:any('off', '0', 'false');
         save();
@@ -550,16 +549,16 @@ ashita.events.register('command', 'xihq_command', function (e)
         xui.settings.camera.enabled = args[3]:any('on', '1', 'true');
         camera.settingsChanged(xui.settings.camera);
         save();
-        say('Mouselook ' .. (xui.settings.camera.enabled and 'on.' or 'off: the game\'s own mouse camera is back.'));
+        say('Mouselook ' .. (xui.settings.camera.enabled and 'on.' or 'off.'));
     elseif args[2]:any('keys') and args[3] and args[3]:any('wow', 'game') then
         keys.usePreset(args[3]:lower());
-        say('Keys: ' .. keys.PRESETS[args[3]:lower()].label .. '. Change any of them in /xihq, Keys.');
+        say('Keys: ' .. keys.PRESETS[args[3]:lower()].label .. '.');
     elseif args[2]:any('ui') and args[3] then
         xui.settings.ui.enabled = args[3]:any('on', '1', 'true');
         targeting.enabled = xui.settings.ui.enabled and xui.settings.ui.click_target;
         keys.rebuild();
         save();
-        say('XIHQ windows ' .. (xui.settings.ui.enabled and 'on.' or 'off: the game\'s own menus are back.'));
+        say('XIHQ windows ' .. (xui.settings.ui.enabled and 'on.' or 'off.'));
     elseif args[2]:any('hudlayout', 'hud') then
         local n = tonumber(args[3] or '');
         if args[3] and not (n and n >= 1 and n <= 4) then say('Usage: /xihq hudlayout [1-4]'); return; end
@@ -669,7 +668,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         local code = (args[3] or ''):upper():gsub('^7F', '');
         if talk.PROMPTS[code] then
             talk.prompt = code;
-            say('Lines the game waits on now reach it as 7F ' .. code .. (code == '31' and ' (its own).' or ' (a test: does it wait, and is there an arrow?).'));
+            say('Lines the game waits on now reach it as 7F ' .. code .. (code == '31' and ' (its own).' or ' (a test).'));
         else
             say('Now 7F ' .. talk.prompt .. '. Try: /xihq talkprompt 31|32|33|37|34');
         end

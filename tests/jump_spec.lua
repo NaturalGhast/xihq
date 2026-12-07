@@ -722,7 +722,7 @@ test('off an XI: Forever Offline world: no jump (said once), no flatten, no jump
     eq(ok, false, 'no jump'); eq(why, 'not an XI: Forever Offline world', 'why');
     eq(J.jumping(), false, 'not in the air');
     eq(J.press(), false, 'still no jump');
-    eq(#said, 1, 'said once'); eq(said[1]:find('Jump is off here', 1, true) ~= nil, true, 'what was said');
+    eq(#said, 1, 'said once'); eq(said[1]:find('Jump only works', 1, true) ~= nil, true, 'what was said');
     flatCalls = 0;
     J.configure({ emote_anim = true });
     eq(flatCalls, 0, 'no flatten'); eq(#sent, 0, 'no emote');
