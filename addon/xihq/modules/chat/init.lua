@@ -1731,7 +1731,19 @@ end
 
 -- Every split tab's window. A tab just pulled out of the bar follows the mouse until let go (over the bar: back
 -- in it).
-local function drawSplits(fontSize, k, sw, sh, flags)
+local function drawSplits(fontSize, k, sw, sh, flags, f)
+    -- XIHQ's sizes changed (M.sizeFactor): each window grows or shrinks with them, its bottom-left kept
+    if f and C.splitF and math.abs(f - C.splitF) > 1e-6 then
+        local r = f / C.splitF;
+        for _, tab in ipairs(C.store.tabs) do
+            if tab.win then
+                tab.ws = tab.ws or {};
+                local b = tab.ws.lastBox or tab.win;
+                tab.ws.setBox = { x = b.x, y = b.y + b.h - b.h * r, w = b.w * r, h = b.h * r };
+            end
+        end
+    end
+    C.splitF = f;
     local p = C.pull;
     if p then
         local mx, my = imgui.GetMousePos();
@@ -1883,7 +1895,7 @@ function M.draw(scale)
     imgui.End();
     -- tabs in windows of their own
     local okS, errS = true, nil;
-    if okWin then okS, errS = pcall(drawSplits, fontSize, k, sw, sh, flags); end
+    if okWin then okS, errS = pcall(drawSplits, fontSize, k, sw, sh, flags, f); end
     imgui.PopStyleColor(3);
     imgui.PopStyleVar(2);
     if pushed then imgui.PopFont(); end

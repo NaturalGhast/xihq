@@ -1076,4 +1076,28 @@ test('an item named in a line shows its tooltip when hovered', function ()
     store:setActive(store.tabs[1]);
 end);
 
+test('tabs in their own windows grow and shrink with XIHQ\'s sizes, their bottom-left kept', function ()
+    local saved, restore = threeTabs();
+    local realWm = package.loaded['modules.ui.wm'];
+    local F = 1;
+    package.loaded['modules.ui.wm'] = { chatSize = function () return F; end };
+    local sized = {};
+    local ok, err = pcall(function ()
+        with({ SetNextWindowSize = function (v) sized[#sized + 1] = v[1] .. 'x' .. v[2]; end }, function ()
+            chat.splitTab(saved[3], { x = 100, y = 80, w = 400, h = 200 });
+            chat.draw(2.0); chat.draw(2.0);
+            sized = {};
+            F = 1.5;
+            chat.draw(2.0);
+        end);
+        -- every window here is the stand-in's 620 x 320: the log's and the split tab's both grow to 930 x 480
+        local n = 0;
+        for _, v in ipairs(sized) do if v == '930x480' then n = n + 1; end end
+        eq(n, 2, 'the log and the split tab: ' .. table.concat(sized, ' '));
+    end);
+    package.loaded['modules.ui.wm'] = realWm;
+    restore();
+    if not ok then error(err, 0); end
+end);
+
 return results;
