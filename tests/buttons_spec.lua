@@ -222,4 +222,14 @@ test('the click that brings the window back also gives the keys their releases',
     eq(keysUp[1], DIK_LALT, 'Alt released');
 end);
 
+-- ---------------------------------------------------------------- Windows declarations
+test('no Windows call declared under its own name (the other module declarations must win)', function ()
+    local ffi = require('ffi');
+    for _, name in ipairs({ 'SendInput', 'GetCursorInfo', 'GetForegroundWindow', 'GetWindowThreadProcessId',
+        'MapVirtualKeyA', 'GetKeyState', 'GetCapture', 'LoadCursorA', 'GetClipCursor' }) do
+        eq(pcall(function () return ffi.C[name]; end), false, name .. ' left undeclared');
+    end
+    eq(type(B.sys.keyHeld(0x38)), 'boolean', 'its own calls work');
+end);
+
 return results;

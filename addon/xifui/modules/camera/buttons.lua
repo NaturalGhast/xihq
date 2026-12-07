@@ -22,17 +22,17 @@ local bit   = require('bit');
 local debug = require('lib.debug');
 
 pcall(ffi.cdef, [[
-void* GetForegroundWindow(void);
-uint32_t GetWindowThreadProcessId(void* hwnd, uint32_t* pid);
-uint32_t GetCurrentProcessId(void);
+void* xifui_btn_GetForegroundWindow(void) __asm__("GetForegroundWindow");
+uint32_t xifui_btn_GetWindowThreadProcessId(void* hwnd, uint32_t* pid) __asm__("GetWindowThreadProcessId");
+uint32_t xifui_btn_GetCurrentProcessId(void) __asm__("GetCurrentProcessId");
 ]]);
-pcall(ffi.cdef, 'short GetAsyncKeyState(int vKey);');
+pcall(ffi.cdef, 'short xifui_btn_GetAsyncKeyState(int vKey) __asm__("GetAsyncKeyState");');
 pcall(ffi.cdef, [[
 typedef struct { uint16_t wVk; uint16_t wScan; uint32_t dwFlags; uint32_t time; uintptr_t dwExtraInfo; } xifui_keybdinput;
 typedef struct { long dx; long dy; uint32_t mouseData; uint32_t dwFlags; uint32_t time; uintptr_t dwExtraInfo; } xifui_mouseinput;
 typedef struct { uint32_t type; union { xifui_mouseinput mi; xifui_keybdinput ki; } u; } xifui_anyinput;
-uint32_t SendInput(uint32_t count, xifui_anyinput* inputs, int size);
-uint32_t MapVirtualKeyA(uint32_t code, uint32_t mapType);
+uint32_t xifui_btn_SendInput(uint32_t count, xifui_anyinput* inputs, int size) __asm__("SendInput");
+uint32_t xifui_btn_MapVirtualKeyA(uint32_t code, uint32_t mapType) __asm__("MapVirtualKeyA");
 ]]);
 
 local WM_MOUSEMOVE = 0x200;
@@ -46,26 +46,40 @@ local B = {
     eaten = {},      -- [button] = true: the window's activation press, kept from the game until let go
     front = true,    -- the window was in front at the last frame
     keys  = {},      -- [DIK] = true: keys the game saw go down, whose release it hasn't
+    on    = true,    -- false while xifui is off (classic mode): the game has its buttons and keys as they come
 };
+
+---xifui off (classic mode: false) or back on. Off, nothing is kept from the game or given to it, and what
+---was counted is forgotten (the game sees its own releases from here on).
+function B.setOn(on)
+    on = on ~= false;
+    if on == B.on then return; end
+    B.on = on;
+    B.down, B.eaten, B.keys, B.front = {}, {}, {}, true;
+end
+
+-- Windows calls are declared under xifui_btn_ names (__asm__ gives the real one): LuaJIT keeps the first
+-- declaration of a name, and one with other argument types (camera's SendInput, choice's GetCursorInfo)
+-- made the other module's calls fail.
 
 -- In a table tests replace.
 B.sys = {
-    held = function (vk) return bit.band(ffi.C.GetAsyncKeyState(vk), 0x8000) ~= 0; end,
+    held = function (vk) return bit.band(ffi.C.xifui_btn_GetAsyncKeyState(vk), 0x8000) ~= 0; end,
     -- True while the window in front belongs to the game's process (its own windows, ImGui's included).
     front = function ()
-        local fg = ffi.C.GetForegroundWindow();
+        local fg = ffi.C.xifui_btn_GetForegroundWindow();
         if fg == nil then return false; end
         local pid = ffi.new('uint32_t[1]');
-        ffi.C.GetWindowThreadProcessId(fg, pid);
-        return pid[0] == ffi.C.GetCurrentProcessId();
+        ffi.C.xifui_btn_GetWindowThreadProcessId(fg, pid);
+        return pid[0] == ffi.C.xifui_btn_GetCurrentProcessId();
     end,
     -- A mouse message for the game at client point x, y that xifui's own handling lets by (set by xifui).
     post = function () end,
     -- True while the key with this DirectInput code (its scan code, +0x80 for an extended one) is held.
     keyHeld = function (dik)
         local code = dik >= 0x80 and bit.bor(0xE000, dik - 0x80) or dik;
-        local vk = ffi.C.MapVirtualKeyA(code, 3);   -- MAPVK_VSC_TO_VK_EX: left and right Alt, Ctrl, Shift
-        return vk ~= 0 and bit.band(ffi.C.GetAsyncKeyState(vk), 0x8000) ~= 0;
+        local vk = ffi.C.xifui_btn_MapVirtualKeyA(code, 3);   -- MAPVK_VSC_TO_VK_EX: left and right Alt, Ctrl, Shift
+        return vk ~= 0 and bit.band(ffi.C.xifui_btn_GetAsyncKeyState(vk), 0x8000) ~= 0;
     end,
     -- A key's release, as the keyboard would send it (by scan code, so DirectInput sees it).
     keyUp = function (dik)
@@ -73,7 +87,7 @@ B.sys = {
         i.type = 1;   -- INPUT_KEYBOARD
         i.u.ki.wScan = dik >= 0x80 and dik - 0x80 or dik;
         i.u.ki.dwFlags = 0x0008 + 0x0002 + (dik >= 0x80 and 0x0001 or 0);   -- SCANCODE | KEYUP | EXTENDEDKEY
-        if ffi.C.SendInput(1, i, ffi.sizeof('xifui_anyinput')) ~= 1 then error('SendInput refused'); end
+        if ffi.C.xifui_btn_SendInput(1, i, ffi.sizeof('xifui_anyinput')) ~= 1 then error('SendInput refused'); end
     end,
 };
 
@@ -114,7 +128,7 @@ end
 
 ---After xifui's key_data handling: a key press or release (DirectInput, buffered) that reached the game.
 function B.keyData(e)
-    if e.blocked or type(e.key) ~= 'number' then return; end
+    if not B.on or e.blocked or type(e.key) ~= 'number' then return; end
     if e.down then B.keys[e.key] = true; else B.keys[e.key] = nil; end
 end
 
@@ -123,6 +137,7 @@ end
 ---activated it (by the time its press arrives the window is in front already). The cursor reached the window
 ---over it, so its moves say it was in the background even if the game draws no frames there.
 function B.activation(e)
+    if not B.on then return false; end
     local msg = e.message;
     local d = DOWN[msg];
     if d then
@@ -155,7 +170,7 @@ end
 ---After xifui's mouse handling (and for each message xifui posted itself): a press or release that reached
 ---the game.
 function B.seen(e)
-    if e.blocked then return; end
+    if not B.on or e.blocked then return; end
     local d, u = DOWN[e.message], UP[e.message];
     if d then B.down[d] = { x = e.x or 0, y = e.y or 0 };
     elseif u then B.down[u] = nil; end
@@ -168,6 +183,7 @@ local UP_FRAMES = 3;
 ---Every frame: the game gets the release of each press it saw whose button has been up a few frames (let go
 ---somewhere it didn't see), and of every one as the window goes to the background.
 function B.frame()
+    if not B.on then return; end
     setFront(front());
     for b, p in pairs(B.down) do
         if B.sys.held(VK[b]) then
@@ -187,14 +203,14 @@ end
 -- own thread, whose key state that is), written to the debug log and the chat.
 
 pcall(ffi.cdef, [[
-short GetKeyState(int vKey);
-void* GetCapture(void);
-void* LoadCursorA(void* instance, uintptr_t name);
+short xifui_btn_GetKeyState(int vKey) __asm__("GetKeyState");
+void* xifui_btn_GetCapture(void) __asm__("GetCapture");
+void* xifui_btn_LoadCursorA(void* instance, uintptr_t name) __asm__("LoadCursorA");
 typedef struct { long x; long y; } xifui_pt2;
 typedef struct { uint32_t cbSize; uint32_t flags; void* hCursor; xifui_pt2 ptScreenPos; } xifui_cursorinfo;
-int GetCursorInfo(xifui_cursorinfo* info);
+int xifui_btn_GetCursorInfo(xifui_cursorinfo* info) __asm__("GetCursorInfo");
 typedef struct { long left; long top; long right; long bottom; } xifui_rect2;
-int GetClipCursor(xifui_rect2* r);
+int xifui_btn_GetClipCursor(xifui_rect2* r) __asm__("GetClipCursor");
 ]]);
 
 local CURSORS = { [32512] = 'arrow', [32513] = 'text', [32514] = 'wait', [32515] = 'cross', [32642] = 'size NW-SE',
@@ -218,12 +234,12 @@ local function snapshot()
     local out = {};
     local thread, async = {}, {};
     for _, v in ipairs(VKS) do
-        local ks = ffi.C.GetKeyState(v[1]);
+        local ks = ffi.C.xifui_btn_GetKeyState(v[1]);
         if v[1] == 0x14 then
             if bit.band(ks, 1) ~= 0 then thread[#thread + 1] = v[2]; end
         else
             if bit.band(ks, 0x8000) ~= 0 then thread[#thread + 1] = v[2]; end
-            if bit.band(ffi.C.GetAsyncKeyState(v[1]), 0x8000) ~= 0 then async[#async + 1] = v[2]; end
+            if bit.band(ffi.C.xifui_btn_GetAsyncKeyState(v[1]), 0x8000) ~= 0 then async[#async + 1] = v[2]; end
         end
     end
     out[#out + 1] = 'game thread holds [' .. table.concat(thread, ' ') .. '], really held [' .. table.concat(async, ' ') .. ']';
@@ -232,19 +248,19 @@ local function snapshot()
     out[#out + 1] = 'DirectInput keys the game reads held [' .. table.concat(dik, ' ') .. ']';
     local ci = ffi.new('xifui_cursorinfo'); ci.cbSize = ffi.sizeof('xifui_cursorinfo');
     local shape = '?';
-    if ffi.C.GetCursorInfo(ci) ~= 0 then
+    if ffi.C.xifui_btn_GetCursorInfo(ci) ~= 0 then
         if ci.hCursor == nil then shape = 'none'; else
             shape = ('0x%X'):format(tonumber(ffi.cast('uintptr_t', ci.hCursor)));
             for id, name in pairs(CURSORS) do
-                if ffi.C.LoadCursorA(nil, id) == ci.hCursor then shape = name; break; end
+                if ffi.C.xifui_btn_LoadCursorA(nil, id) == ci.hCursor then shape = name; break; end
             end
         end
         shape = shape .. (bit.band(ci.flags, 1) ~= 0 and ' (shown)' or ' (hidden)');
     end
     local r = ffi.new('xifui_rect2');
-    local clip = ffi.C.GetClipCursor(r) ~= 0 and ('%d,%d-%d,%d'):format(r.left, r.top, r.right, r.bottom) or '?';
+    local clip = ffi.C.xifui_btn_GetClipCursor(r) ~= 0 and ('%d,%d-%d,%d'):format(r.left, r.top, r.right, r.bottom) or '?';
     out[#out + 1] = ('cursor %s, mouse captured %s, cursor kept in %s'):format(shape,
-        ffi.C.GetCapture() ~= nil and 'yes' or 'no', clip);
+        ffi.C.xifui_btn_GetCapture() ~= nil and 'yes' or 'no', clip);
     local d, ky, ea = {}, {}, {};
     for b in pairs(B.down) do d[#d + 1] = b; end
     for k in pairs(B.keys) do ky[#ky + 1] = ('0x%02X'):format(k); end
