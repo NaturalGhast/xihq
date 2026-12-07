@@ -73,7 +73,8 @@ local defaults = T{
         pitch_max    = 75,
         wheel_zoom   = true,    -- the mouse wheel zooms the camera in and out
         collide      = true,    -- keep the game's camera collision, and the camera above the ground
-        pivot        = 'char',  -- the camera orbits the character ('char') or the game's own look-at ('game')
+        pivot        = 'game',  -- the camera orbits the game's own look-at ('game') or the character ('char')
+        pivot_set    = false,   -- pivot was chosen (/xihq camfeel pivot): an old default 'char' is not
         give         = true,    -- the camera falls back a little with a run, and eases at starts and stops
         event_keep   = true,    -- keep XIHQ's camera in plain NPC dialogues (cutscenes stay the game's)
         battle_keep  = true,    -- keep XIHQ's camera while the game locks on (engaged); off: the game's battle camera
@@ -567,7 +568,7 @@ local function help()
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
     say('/xihq cursor - bring a lost mouse cursor back.');
     say('/xihq camtrace [seconds] - log the camera every frame.');
-    say('/xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - camera follow and steering.');
+    say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] - camera follow and steering.');
     say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
     say('/xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
 end
@@ -688,16 +689,16 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('camfeel') then
         local c = xui.settings.camera;
         local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
-        if what == 'pivot' and (v == 'char' or v == 'game') then c.pivot = v;
+        if what == 'pivot' and (v == 'char' or v == 'game') then c.pivot, c.pivot_set = v, true;
         elseif what == 'give' and (v == 'on' or v == 'off') then c.give = (v == 'on');
         elseif what == 'steer' and (v == 'autorun' or v == 'keys') then c.steer = v;
         elseif what == 'smooth' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 0.5 then c.smooth = tonumber(v);
         elseif what ~= '' then
-            say('Usage: /xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth 0-0.5]');
+            say('Usage: /xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth 0-0.5]');
             return;
         end
         if what ~= '' then save(); end
-        say(('Camera feel: pivot %s, give %s, steer %s, smooth %.2f s.'):format(rawget(c, 'pivot') or 'char',
+        say(('Camera feel: pivot %s, give %s, steer %s, smooth %.2f s.'):format(rawget(c, 'pivot') or 'game',
             rawget(c, 'give') == false and 'off' or 'on', rawget(c, 'steer') or 'autorun',
             tonumber(rawget(c, 'smooth')) or 0.1));
     elseif args[2]:any('facetest') then

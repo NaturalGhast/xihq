@@ -1447,11 +1447,17 @@ end
 
 -- Settings from older versions: the camera could not go below -20 degrees before the height axis was fixed.
 local function migrate(settings)
+    local changed = false;
     if (settings.version or 1) < 2 then
         if settings.pitch_min == -20 then settings.pitch_min = -60; end
-        settings.version = 2;
-        return true;
+        settings.version, changed = 2, true;
     end
+    if settings.version < 3 then
+        -- the pivot is the game's look-at by default now: a saved 'char' is the old default unless chosen
+        if settings.pivot == 'char' and settings.pivot_set ~= true then settings.pivot = 'game'; end
+        settings.version, changed = 3, true;
+    end
+    return changed;
 end
 
 local function syncPush()

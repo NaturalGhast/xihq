@@ -497,6 +497,20 @@ test('steer autorun through a quick turn: the model faces the way the game is ru
     S.steer = nil;
 end);
 
+test('settings brought up: an old default pivot char becomes game, a chosen one stays', function ()
+    local old = { enabled = false, pivot = 'char', version = 2, zoom_max = 30, collide = false };
+    eq(camera.settingsChanged and true, true, 'settingsChanged there');
+    camera.settingsChanged(old);
+    eq(old.pivot, 'game', 'old default: game'); eq(old.version, 3, 'brought up to 3');
+    local chosen = { enabled = false, pivot = 'char', pivot_set = true, version = 2, zoom_max = 30, collide = false };
+    camera.settingsChanged(chosen);
+    eq(chosen.pivot, 'char', 'chosen: kept');
+    local new = { enabled = false, pivot = 'char', version = 3, zoom_max = 30, collide = false };
+    camera.settingsChanged(new);
+    eq(new.pivot, 'char', 'set after the change: kept');
+    camera.settingsChanged(S);
+end);
+
 test('camfeel switches: the game look-at as pivot, no give, the keys left to the game', function ()
     local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
     entity.GetLocalPositionX = function () return 0.6; end;
