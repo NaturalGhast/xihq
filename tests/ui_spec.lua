@@ -1908,4 +1908,293 @@ test('the FFXIV pieces: tabs, joined buttons, tick boxes, headings, labels, coun
     ui.wm.close('actions');
 end);
 
+
+-- ---------------------------------------------------------------- Synthesis, Party, Search, Bazaar, Trade
+
+local function sentPackets(fn)
+    local pkt = require('modules.ui.pkt');
+    local out = {};
+    pkt.out = function (id, t) out[#out + 1] = { id = id, t = t }; end
+    local ok, err = pcall(fn, out);
+    pkt.out = nil;
+    if not ok then error(err, 2); end
+    return out;
+end
+local function le(t, o, n)
+    local v = 0;
+    for k = n - 1, 0, -1 do v = v * 256 + (t[o + k + 1] or 0); end
+    return v;
+end
+-- a packet the server sends: id, size, { [offset] = { value, bytes } }
+local function inbound(id, size, fields)
+    local t = {};
+    for i = 1, size do t[i] = 0; end
+    t[1] = id % 256;
+    for o, f in pairs(fields) do
+        local v = f[1];
+        if type(v) == 'string' then
+            for k = 1, #v do t[o + k] = v:byte(k); end
+        else
+            for k = 0, f[2] - 1 do t[o + k + 1] = math.floor(v / 256 ^ k) % 256; end
+        end
+    end
+    return { id = id, data = require('modules.ui.pkt').bytes(t), blocked = false };
+end
+
+test('pkt: headers carry the id and the size in 4-byte units', function ()
+    local pkt = require('modules.ui.pkt');
+    local t = pkt.new(0x096, 0x24);
+    eq(#t, 0x24); eq(t[1], 0x96); eq(t[2], 0x12, '9 units shifted up one');
+    t = pkt.new(0x10A, 0x0C);
+    eq(t[1], 0x0A); eq(t[2], 0x07, 'the 9th bit and 3 units');
+    pkt.u32(t, 4, 0x12345678);
+    eq(t[5], 0x78); eq(t[8], 0x12);
+    local s = pkt.bytes(t);
+    eq(pkt.r32(s, 4), 0x12345678); eq(pkt.r16(s, 4), 0x5678);
+    eq(pkt.str('\0\0Abc\0zz', 2, 6), 'Abc', 'a name stops at its zero');
+end);
+
+test('synthesis: the bench from the Inventory, the request (0x096), results and repeats', function ()
+    local synth = require('modules.ui.synth');
+    local realBag, realNow, realId, realData = synth.bag, synth.now, synth.myServerId, synth.data;
+    local clock = 100;
+    synth.now = function () return clock; end
+    synth.myServerId = function () return 1000; end
+    synth.state, synth.repeats, synth.nextAt, synth.result = nil, 0, nil, nil;
+    -- a fire crystal (4096), 2 of item 640 in two stacks, 1 of 1000
+    synth.bag = function (b)
+        if b ~= 0 then return {}; end
+        return { { id = 4096, index = 3, count = 5 }, { id = 640, index = 7, count = 1 }, { id = 640, index = 9, count = 4 },
+            { id = 1000, index = 4, count = 1 } };
+    end
+    -- craftzilla's rows: { id, keyitem, crafts, crystal, ingredients, results, counts }
+    local r = { 1, 0, { { 1, 10 } }, 4096, { 1000, 640, 640 }, { 650, 651, 652, 653 }, { 1, 1, 1, 1 } };
+    synth.data = { recipes = { r, { 2, 0, { { 7, 5 } }, 4096, { 999 }, { 4500, 0, 0, 0 }, { 1 } } } };
+    local b, short = synth.bench(r);
+    eq(short, nil, 'all there');
+    eq(b.crystal.index, 3); eq(#b.items, 3);
+    local t = synth.packet(b);
+    eq(#t, 0x24); eq(t[1], 0x96);
+    eq(le(t, 0x06, 2), 4096, 'crystal'); eq(t[0x08 + 1], 3, 'crystal index'); eq(t[0x09 + 1], 3, 'three units');
+    eq(le(t, 0x0A, 2), 640, 'sorted by id'); eq(le(t, 0x0C, 2), 640); eq(le(t, 0x0E, 2), 1000);
+    eq(t[0x1A + 1], 7, 'first stack first'); eq(t[0x1B + 1], 9, 'then the next stack'); eq(t[0x1C + 1], 4);
+    eq(t[0x04 + 1], ((4096 + 3) * (640 + 7) * (3 + 5)) % 0x7F, 'the check number');
+    eq(synth.hash(6506, { { id = 1 } }), ((6506 - 2410 + 3) * 8 * 6) % 0x7F, 'HQ crystals count as their plain ones');
+    -- short of something: nothing sent, and what is missing said
+    local _, miss = synth.bench(synth.data.recipes[2]);
+    eq(miss[999], 1, 'missing 999');
+    local out = sentPackets(function () eq(synth.start(synth.data.recipes[2]), false, 'not started'); end);
+    eq(#out, 0, 'nothing sent');
+    -- made twice: the animation, the result, three seconds, again
+    out = sentPackets(function ()
+        eq(synth.start(r, 1), true, 'started');
+        eq(synth.start(r), false, 'one at a time');
+        synth.packet_in(inbound(0x030, 0x20, { [4] = { 1000, 4 } }));
+        eq(synth.state, 'working', 'the animation');
+        synth.packet_out({ id = 0x059 });
+        synth.packet_in(inbound(0x06F, 0x38, { [4] = { 0, 1 }, [6] = { 1, 1 }, [8] = { 651, 2 } }));
+        eq(synth.state, nil, 'done');
+        eq(synth.result.ok, true); eq(synth.result.text:find('High quality') ~= nil, true, 'an HQ result says so');
+        synth.tick(); eq(#synth.result.text > 0, true);
+        clock = clock + 3.5; synth.tick();
+        eq(synth.state, 'sent', 'the repeat went');
+        eq(synth.repeats, 0, 'none left after it');
+    end);
+    eq(#out, 2, 'two requests'); eq(out[2].id, 0x096);
+    -- the game never sent 0x059: xifui does, 25 s after the animation began
+    out = sentPackets(function ()
+        synth.packet_in(inbound(0x030, 0x20, { [4] = { 1000, 4 } }));
+        clock = clock + 10; synth.tick();
+        clock = clock + 20; synth.tick();
+        synth.tick();
+    end);
+    eq(#out, 1, 'one 0x059'); eq(out[1].id, 0x059); eq(#out[1].t, 0x10);
+    -- a failure that isn't plain stops repeats
+    synth.repeats = 4;
+    synth.packet_in(inbound(0x06F, 0x38, { [4] = { 6, 1 } }));
+    eq(synth.repeats, 0, 'beyond skill: stop'); eq(synth.result.ok, false);
+    -- a request the server never answered is let go
+    out = sentPackets(function () synth.start(r); end);
+    clock = clock + 11; synth.tick();
+    eq(synth.state, nil, 'let go');
+    -- recipes listed by craft and searched
+    eq(#synth.listNow(nil, ''), 2, 'all'); eq(#synth.listNow(1, ''), 1, 'smithing');
+    eq(synth.mainOf(r), 1);
+    -- the window draws, a recipe chosen or not, and without recipes
+    local sw = require('modules.ui.windows.synth');
+    ui.wm.open('synth'); frames(2); noErrors();
+    sw.V.pick = r; frames(2); noErrors();
+    sw.V.craft = 1; frames(1); noErrors();
+    synth.data = false; frames(1); noErrors();
+    sw.V.pick, sw.V.craft = nil, nil;
+    ui.wm.close('synth');
+    synth.bag, synth.now, synth.myServerId, synth.data = realBag, realNow, realId, realData;
+    synth.state, synth.repeats, synth.nextAt = nil, 0, nil;
+end);
+
+test('Party Members: invite by name, trusts called, both pages draw; in the main menu, not the bar', function ()
+    local mw = require('modules.ui.windows.members');
+    eq(mw.invite('  '), false, 'no name');
+    eq(mw.invite(' Pal '), true); eq(sent[#sent], '/pcmd add "Pal"', 'invite');
+    mw.callTrust({ name = 'Shantotto' }); eq(sent[#sent], '/ma "Shantotto" <me>', 'trust');
+    local realT = mw.trustSpells;
+    mw.trustSpells = function () return { { id = 896, name = 'Shantotto' } }; end
+    ui.wm.open('members');
+    for n = 1, 2 do mw.V.tab = n; frames(2); noErrors(); end
+    mw.V.tab = 1;
+    ui.wm.close('members');
+    mw.trustSpells = realT;
+    local hud = require('modules.ui.windows.hud');
+    local onBar, inMenu = 0, {};
+    for _, b in ipairs(hud.MENU) do
+        inMenu[b.id] = true;
+        if b.bar ~= false then onBar = onBar + 1; end
+        eq(type(hud.GLYPH[b.id]), 'function', 'a glyph for ' .. b.id);
+    end
+    for _, id in ipairs({ 'members', 'synth', 'search', 'bazaar', 'ptrade' }) do
+        eq(inMenu[id], true, id .. ' in the menu'); eq(ui.wm.defs[id] ~= nil, true, id .. ' registered');
+    end
+    eq(hud.barCount(), onBar, 'the bar counts its own');
+    eq(hud.barCount() < #hud.MENU, true, 'the new ones stay off the bar');
+end);
+
+test("Search: /sea built from the form; the log's answer gathered; people near you listed", function ()
+    local sw = require('modules.ui.windows.search');
+    eq(sw.command('', 1, 0, 1, 99), '/sea');
+    eq(sw.command('Pal', 2, 0, 1, 99), '/sea all Pal');
+    eq(sw.command('A b!', 1, 3, 30, 20), '/sea Ab whm 20-30', 'job, and the levels in order');
+    local clock = 50;
+    local realNow = sw.now;
+    sw.now = function () return clock; end
+    sw.V.name[1], sw.V.area, sw.V.job = 'Pal', 1, 0;
+    eq(sw.search(), '/sea Pal'); eq(sent[#sent], '/sea Pal');
+    local okC, chat = pcall(require, 'modules.chat.init');   -- (chat needs more of the game than these stand-ins)
+    if okC then eq(chat.listeners and chat.listeners.search ~= nil, true, 'listening to the log'); end
+    sw.line(1, 'Search result: 1 person found.');
+    sw.line(1, 'Pal : hello');
+    eq(#sw.V.answer, 1, 'the answer, not the talk');
+    clock = clock + 5; sw.line(1, 'late');
+    eq(#sw.V.answer, 1, 'too late');
+    ui.wm.open('search'); frames(2); noErrors(); ui.wm.close('search');
+    sw.now = realNow;
+end);
+
+test('Bazaar: prices set in the game\'s three steps; browsing, buying, leaving; news from the server', function ()
+    local bazaar = require('modules.ui.bazaar');
+    local realBag = bazaar.bag;
+    bazaar.bag = function () return { { id = 4112, index = 1, count = 3, price = 0, bag = 0, name = 'Potion' },
+        { id = 16465, index = 2, count = 1, price = 500, bag = 0, name = 'Bronze Knife' } }; end
+    bazaar.pending = {};
+    local out = sentPackets(function () eq(bazaar.setPrices({ [1] = 120, [2] = 0 }), true); end);
+    eq(#out, 4, 'close, two prices, open');
+    eq(out[1].id, 0x10B); eq(#out[1].t, 8);
+    eq(out[2].id, 0x10A); eq(out[2].t[5], 1, 'index 1'); eq(le(out[2].t, 8, 4), 120, 'its price');
+    eq(out[3].t[5], 2); eq(le(out[3].t, 8, 4), 0, 'off sale');
+    eq(out[4].id, 0x109, 'open again: something is for sale');
+    eq(bazaar.priceOf({ id = 4112, index = 1, price = 0 }), 120, 'the new price counts before the game agrees');
+    eq(bazaar.priceOf({ id = 4112, index = 1, price = 120 }), 120);
+    eq(bazaar.pending[1], nil, 'agreed: forgotten');
+    out = sentPackets(function () bazaar.setPrices({ [1] = 0 }); end);
+    eq(out[#out].id, 0x10A, 'nothing for sale: not opened again');
+    -- someone else's
+    out = sentPackets(function ()
+        eq(bazaar.view({ name = 'Pal', index = 2, serverId = 1001 }), true);
+        bazaar.packet_in(inbound(0x105, 0x14, { [4] = { 300, 4 }, [8] = { 5, 4 }, [0x0C] = { 100, 2 }, [0x0E] = { 4112, 2 }, [0x10] = { 3, 1 } }));
+        eq(#bazaar.goodsList(), 1); eq(bazaar.goods[3].price, 300); eq(bazaar.goods[3].tax, 1);
+        eq(bazaar.buy(3, 9), true);
+        bazaar.packet_in(inbound(0x106, 0x08, { [4] = { 0, 4 } }));
+        eq(bazaar.goods[3].count, 0, 'all five bought');
+        bazaar.leave();
+    end);
+    eq(out[1].id, 0x105); eq(le(out[1].t, 4, 4), 1001); eq(le(out[1].t, 8, 2), 2);
+    eq(out[2].id, 0x106); eq(out[2].t[5], 3); eq(le(out[2].t, 8, 4), 5, 'no more than they have');
+    eq(out[3].id, 0x104, 'left'); eq(bazaar.seller, nil);
+    bazaar.packet_in(inbound(0x108, 0x20, { [4] = { 1001, 4 }, [8] = { 0, 4 }, [0x10] = { 'Pal' } }));
+    eq(bazaar.shoppers['Pal'], true, 'Pal looks');
+    bazaar.packet_in(inbound(0x10A, 0x1C, { [4] = { 2, 4 }, [8] = { 4112, 2 }, [0x0A] = { 'Pal' } }));
+    eq(bazaar.news[1].text:find('Pal bought 2') ~= nil, true, 'a sale: ' .. bazaar.news[1].text);
+    -- the window: both tabs, and someone's goods
+    local bw = require('modules.ui.windows.bazaar');
+    ui.wm.open('bazaar');
+    bw.V.tab = 1; frames(2); noErrors();
+    bw.V.edit[1] = { '250' };
+    eq(bw.changes()[1], 250, 'a typed price is a change');
+    bw.V.tab = 2; frames(1); noErrors();
+    sentPackets(function ()
+        bazaar.view({ name = 'Pal', index = 2, serverId = 1001 });
+        bazaar.packet_in(inbound(0x105, 0x14, { [4] = { 300, 4 }, [8] = { 5, 4 }, [0x0E] = { 4112, 2 }, [0x10] = { 0, 1 } }));
+        bw.V.pick = 0; frames(2); noErrors();
+        out = {};
+        ui.wm.close('bazaar');
+    end);
+    eq(bazaar.seller, nil, 'closing the window leaves their bazaar');
+    bw.V.tab, bw.V.pick, bw.V.edit = 1, nil, {};
+    bazaar.bag, bazaar.news, bazaar.shoppers = realBag, {}, {};
+end);
+
+test('player trade: asked, accepted, items and gil offered, confirmed, done; the game never sees it', function ()
+    local ptrade = require('modules.ui.ptrade');
+    local realE, realId = ptrade.entityByServer, ptrade.myServerId;
+    ptrade.entityByServer = function (sid, idx) return { name = 'Pal', index = idx, serverId = sid }; end
+    ptrade.myServerId = function () return 1000; end
+    eq(ptrade.enabled, true, 'on with the windows');
+    ptrade.state, ptrade.with = nil, nil;
+    -- they ask: blocked from the game; xifui asks you
+    local ask = inbound(0x021, 0x10, { [4] = { 1001, 4 }, [8] = { 2, 2 } });
+    ptrade.packet_in(ask);
+    eq(ask.blocked, true, 'the game does not see it');
+    eq(ptrade.state, 'asked'); eq(ui.wm.isOpen('ptrade'), true, 'the window asks');
+    frames(1); noErrors();
+    local out = sentPackets(function ()
+        ptrade.accept();
+        ptrade.packet_in(inbound(0x022, 0x10, { [4] = { 1001, 4 }, [8] = { 0, 4 }, [0x0C] = { 2, 2 } }));
+        eq(ptrade.state, 'open', 'trading');
+        frames(2); noErrors();
+        -- their potion arrives; yours goes in; gil too
+        ptrade.packet_in(inbound(0x023, 0x14, { [4] = { 2, 4 }, [8] = { 7, 2 }, [0x0A] = { 4112, 2 }, [0x0D] = { 0, 1 } }));
+        eq(ptrade.theirs[0].count, 2); eq(ptrade.counter, 7, 'the trade counter');
+        eq(ptrade.freePlace(), 0);
+        ptrade.put(0, { id = 16465, index = 2 }, 1);
+        ptrade.gil(500);
+        ptrade.packet_in(inbound(0x025, 0x10, { [4] = { 1, 4 }, [8] = { 16465, 2 }, [0x0A] = { 0, 1 }, [0x0B] = { 2, 1 } }));
+        eq(ptrade.mine[0].index, 2, 'yours, as the server has it');
+        eq(ptrade.freePlace(), 1);
+        frames(2); noErrors();
+        ptrade.confirm();
+        ptrade.packet_in(inbound(0x022, 0x10, { [4] = { 1000, 4 }, [8] = { 2, 4 } }));
+        eq(ptrade.meOk, true, 'you confirmed');
+        ptrade.confirm();   -- again: take it back
+        ptrade.packet_in(inbound(0x022, 0x10, { [4] = { 1000, 4 }, [8] = { 3, 4 } }));
+        eq(ptrade.meOk, false);
+        ptrade.packet_in(inbound(0x022, 0x10, { [4] = { 1001, 4 }, [8] = { 2, 4 } }));
+        eq(ptrade.themOk, true, 'they confirmed');
+        ptrade.packet_in(inbound(0x023, 0x14, { [4] = { 1, 4 }, [8] = { 8, 2 }, [0x0A] = { 4112, 2 }, [0x0D] = { 0, 1 } }));
+        eq(ptrade.themOk, false, 'a change undoes it');
+        ptrade.packet_in(inbound(0x022, 0x10, { [4] = { 1001, 4 }, [8] = { 9, 4 } }));
+        eq(ptrade.state, nil, 'done'); eq(ptrade.news.text, 'Trade complete.');
+    end);
+    eq(out[1].id, 0x033); eq(le(out[1].t, 4, 4), 0, 'accept');
+    eq(out[2].id, 0x034); eq(le(out[2].t, 4, 4), 1); eq(le(out[2].t, 8, 2), 16465); eq(out[2].t[0x0A + 1], 2); eq(out[2].t[0x0B + 1], 0);
+    eq(le(out[3].t, 4, 4), 500, 'gil'); eq(out[3].t[0x0B + 1], 8, 'gil is place 8');
+    eq(out[4].id, 0x033); eq(le(out[4].t, 4, 4), 2, 'confirm'); eq(le(out[4].t, 8, 2), 7, 'with the counter');
+    eq(le(out[5].t, 4, 4), 3, 'unconfirm');
+    -- you ask from the player menu; closing the window cancels
+    out = sentPackets(function ()
+        eq(ptrade.request({ name = 'Pal', index = 2, serverId = 1001 }), true);
+        eq(ptrade.state, 'asking');
+        ui.wm.open('ptrade'); frames(1); noErrors();
+        ui.wm.close('ptrade');
+    end);
+    eq(out[1].id, 0x032); eq(le(out[1].t, 4, 4), 1001); eq(le(out[1].t, 8, 2), 2);
+    eq(out[2].id, 0x033); eq(le(out[2].t, 4, 4), 1, 'canceled');
+    eq(ptrade.state, nil);
+    -- off: the game's own trade
+    ptrade.enabled = false;
+    local e2 = inbound(0x021, 0x10, { [4] = { 1001, 4 } });
+    ptrade.packet_in(e2);
+    eq(e2.blocked, false, 'the game has it'); eq(ptrade.state, nil);
+    ptrade.enabled = true;
+    ptrade.entityByServer, ptrade.myServerId = realE, realId;
+end);
+
 return results;

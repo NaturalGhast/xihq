@@ -171,7 +171,7 @@ function M.party()
                     hpp = party:GetMemberHPPercent(i) or 0, mpp = party:GetMemberMPPercent(i) or 0,
                     job = party:GetMemberMainJob(i) or 0, level = party:GetMemberMainJobLevel(i) or 0,
                     sub = party:GetMemberSubJob(i) or 0, subLevel = party:GetMemberSubJobLevel(i) or 0,
-                    here = party:GetMemberZone(i) == myZone,
+                    here = party:GetMemberZone(i) == myZone, zone = party:GetMemberZone(i) or 0,
                     serverId = party:GetMemberServerId(i) or 0,
                 };
             end
@@ -256,7 +256,7 @@ function M.bagItems(bag)
         if it and it.Id ~= 0 and it.Id ~= 65535 then
             local r = M.itemRes(it.Id);
             out[#out + 1] = { bag = bag, index = i, id = it.Id, count = it.Count or 1, flags = it.Flags or 0,
-                name = r and M.text(r.Name) or ('Item ' .. it.Id), res = r };
+                price = it.Price or 0, name = r and M.text(r.Name) or ('Item ' .. it.Id), res = r };
         end
     end
     return out;

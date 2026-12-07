@@ -145,6 +145,9 @@ local function addLine(line)
     return line;
 end
 
+-- Others who want each line as it comes (Search reads /sea's answer): name -> fn(mode, plain text).
+M.listeners = M.listeners or {};
+
 ---text_in: every line the game is about to put in its log.
 function M.text_in(e)
     if not S.enabled then return; end
@@ -170,6 +173,7 @@ function M.text_in(e)
     end
     if #segs > 0 and not copy then
         addLine({ time = os.time(), mode = mode, segs = segs, plain = plain, indent = e.indent });
+        for _, fn in pairs(M.listeners) do pcall(fn, mode, plain); end
     end
 
     if S.hide_native and not (S.native_npc and NPC_MODES[mode]) then

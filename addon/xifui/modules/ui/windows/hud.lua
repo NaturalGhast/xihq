@@ -215,6 +215,31 @@ local GLYPH = {
     menu = function (dl, cx, cy, r, c, s)
         for k = -1, 1 do dl:AddLine({ cx - r * 0.55, cy + k * r * 0.4 }, { cx + r * 0.55, cy + k * r * 0.4 }, c, 2.5 * s); end
     end,
+    synth = function (dl, cx, cy, r, c, s)   -- a hammer
+        dl:AddLine({ cx - r * 0.55, cy + r * 0.65 }, { cx + r * 0.2, cy - r * 0.1 }, c, 2.5 * s);
+        dl:AddQuadFilled({ cx - r * 0.05, cy - r * 0.45 }, { cx + r * 0.3, cy - r * 0.8 }, { cx + r * 0.75, cy - r * 0.35 }, { cx + r * 0.4, cy }, c);
+    end,
+    members = function (dl, cx, cy, r, c, s)   -- two people
+        dl:AddCircle({ cx - r * 0.3, cy - r * 0.3 }, r * 0.22, c, 12, 2 * s);
+        dl:AddCircle({ cx + r * 0.35, cy - r * 0.2 }, r * 0.2, c, 12, 2 * s);
+        dl:AddBezierCubic({ cx - r * 0.75, cy + r * 0.6 }, { cx - r * 0.7, cy }, { cx + r * 0.1, cy }, { cx + r * 0.15, cy + r * 0.6 }, c, 2 * s, 12);
+        dl:AddBezierCubic({ cx + r * 0.3, cy + r * 0.15 }, { cx + r * 0.55, cy + r * 0.05 }, { cx + r * 0.75, cy + r * 0.3 }, { cx + r * 0.78, cy + r * 0.6 }, c, 2 * s, 12);
+    end,
+    search = function (dl, cx, cy, r, c, s)   -- a magnifier
+        dl:AddCircle({ cx - r * 0.15, cy - r * 0.15 }, r * 0.42, c, 18, 2 * s);
+        dl:AddLine({ cx + r * 0.15, cy + r * 0.15 }, { cx + r * 0.65, cy + r * 0.65 }, c, 3 * s);
+    end,
+    bazaar = function (dl, cx, cy, r, c, s)   -- a stall
+        dl:AddTriangleFilled({ cx - r * 0.75, cy - r * 0.2 }, { cx, cy - r * 0.75 }, { cx + r * 0.75, cy - r * 0.2 }, c);
+        dl:AddRect({ cx - r * 0.55, cy - r * 0.2 }, { cx + r * 0.55, cy + r * 0.65 }, c, 0, 0, 2 * s);
+        dl:AddLine({ cx - r * 0.55, cy + r * 0.2 }, { cx + r * 0.55, cy + r * 0.2 }, c, 2 * s);
+    end,
+    ptrade = function (dl, cx, cy, r, c, s)   -- two arrows, crossing
+        dl:AddLine({ cx - r * 0.65, cy - r * 0.3 }, { cx + r * 0.65, cy - r * 0.3 }, c, 2 * s);
+        dl:AddLine({ cx + r * 0.35, cy - r * 0.55 }, { cx + r * 0.65, cy - r * 0.3 }, c, 2 * s);
+        dl:AddLine({ cx + r * 0.65, cy + r * 0.3 }, { cx - r * 0.65, cy + r * 0.3 }, c, 2 * s);
+        dl:AddLine({ cx - r * 0.35, cy + r * 0.55 }, { cx - r * 0.65, cy + r * 0.3 }, c, 2 * s);
+    end,
     settings = function (dl, cx, cy, r, c, s)
         dl:AddCircle({ cx, cy }, r * 0.3, c, 16, 2 * s);
         for k = 0, 7 do
@@ -236,6 +261,12 @@ M.MENU = {
     { id = 'journal',   label = 'Journal', act = function () M.wm.toggle('journal'); end, key = 'win_journal' },
     { id = 'currency',  label = 'Currency', act = function () M.wm.toggle('currency'); end, key = 'win_currency' },
     { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
+    -- in the main menu only (bar = false): the menu bar keeps its size
+    { id = 'members',   label = 'Party Members', act = function () M.wm.toggle('members'); end, bar = false },
+    { id = 'synth',     label = 'Synthesis', act = function () M.wm.toggle('synth'); end, bar = false },
+    { id = 'search',    label = 'Search', act = function () M.wm.toggle('search'); end, bar = false },
+    { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
+    { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },
     { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
     { id = 'sysconfig', label = 'System Configuration', act = function () M.wm.toggle('sysconfig'); end },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },
@@ -244,7 +275,9 @@ M.MENU = {
 local function drawMenuBar(win)
     local s, dl = win.s, win.dl;
     local size, gap = 40 * s, 6 * s;
-    for i, b in ipairs(M.MENU) do
+    local i = 0;
+    for _, b in ipairs(M.MENU) do if b.bar ~= false then
+        i = i + 1;
         local x = win.x + (i - 1) * (size + gap);
         imgui.SetCursorScreenPos({ x, win.y });
         local _, y, hover = W.hit('##mb' .. b.id, size, size);
@@ -257,7 +290,14 @@ local function drawMenuBar(win)
             W.tip({ { b.label, theme.C.title, 14, true }, k ~= 0 and { 'Key: ' .. require('modules.keys.dik').name(k), theme.C.dim, 12 } or '' });
         end
         if imgui.IsItemClicked(0) then b.act(); end
-    end
+    end end
+end
+
+---How many buttons the menu bar has.
+function M.barCount()
+    local n = 0;
+    for _, b in ipairs(M.MENU) do if b.bar ~= false then n = n + 1; end end
+    return n;
 end
 
 function M.defs()
@@ -267,7 +307,7 @@ function M.defs()
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 260, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
           height = function () return ROW * math.max(1, #game.party()); end },
-        { id = 'menubar', label = 'Menu Bar', hud = true, w = #M.MENU * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
+        { id = 'menubar', label = 'Menu Bar', hud = true, w = M.barCount() * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
     };
 end
 

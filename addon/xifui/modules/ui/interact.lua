@@ -3,7 +3,7 @@
 *
 *   right-click an NPC        target it and talk (the game's Enter on it)
 *   right-click an enemy      target it and start attacking; again on the one you're attacking stops
-*   right-click a player      a menu: Send tell, Trade, Check, Follow, Assist, and Invite to party, or
+*   right-click a player      a menu: Send tell, Trade, View bazaar, Check, Follow, Assist, and Invite to party, or
 *                             for a party member (when you lead) Promote to leader / Kick from party
 *   right-click a trust       a menu: Check, Follow, Assist, Dismiss
 *   right-click yourself      nothing in the world; on the party list: Leave party, Dismiss all trusts...
@@ -174,7 +174,21 @@ function M.menuFor(idx, kind, n)
             local ok, chat = pcall(require, 'modules.chat.init');
             if ok and chat.open then chat.open('/tell ' .. n .. ' '); end
         end);
-        if here then add('Trade', onTarget('/trade <t>')); end
+        if here then
+            local ptrade = require('modules.ui.ptrade');
+            if ptrade.enabled then   -- xifui's Trade window: ask them, and wait there
+                add('Trade', function ()
+                    local ok, why = ptrade.request(game.entity(idx));
+                    if not ok then ptrade.say(why or 'You cannot trade now.', false); end
+                    if M.wm then M.wm.open('ptrade'); end
+                end);
+            else
+                add('Trade', onTarget('/trade <t>'));
+            end
+            add('View bazaar', function ()
+                if M.wm then require('modules.ui.windows.bazaar').view(M.wm, idx); end
+            end);
+        end
         if mem then
             if lead then
                 add('Promote to leader', function () run('/pcmd leader ' .. q); end);

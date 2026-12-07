@@ -63,7 +63,9 @@ end
 
 function M.close(id)
     if not M.defs[id] then return; end
+    local was = state(id).open;
     state(id).open = false;
+    if was and M.defs[id].onClose then pcall(M.defs[id].onClose); end
     for k = #M.stack, 1, -1 do if M.stack[k] == id then table.remove(M.stack, k); end end
     for _, def in ipairs(M.list) do
         if def.closeWith == id and state(def.id).open then

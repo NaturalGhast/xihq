@@ -223,6 +223,7 @@ ashita.events.register('unload', 'xifui_unload', function ()
     pcall(jumpprobe.unload);
     pcall(jump.unload);
     pcall(require('modules.ui.windows.talk').unload);
+    pcall(ui.unload);   -- a trade going on is canceled
     settings.save();
 end);
 
@@ -328,6 +329,7 @@ ashita.events.register('packet_in', 'xifui_packet_in', function (e)
     pcall(require('lib.eventdata').packet_in, e);
     pcall(require('modules.ui.journal').packet_in, e);   -- quest and mission logs
     pcall(require('modules.ui.currency').packet_in, e);  -- currencies the server sent
+    pcall(require('modules.ui.net').packet_in, e);       -- Synthesis, bazaars, trading with players
     pcall(jumpprobe.packet_in, e);
 end);
 
@@ -341,7 +343,10 @@ ashita.events.register('d3d_endscene', 'xifui_endscene', function (backBuffer)
     camera.endScene(backBuffer);
     pcall(jumpprobe.event, 'end');
 end);
-ashita.events.register('packet_out', 'xifui_packet_out', function (e) pcall(jumpprobe.packet_out, e); end);
+ashita.events.register('packet_out', 'xifui_packet_out', function (e)
+    pcall(jumpprobe.packet_out, e);
+    pcall(require('modules.ui.net').packet_out, e);
+end);
 
 ashita.events.register('d3d_present', 'xifui_present', function ()
     local scale = uiScale();

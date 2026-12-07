@@ -38,6 +38,16 @@ local function registerAll()
     wm.register(require('modules.ui.windows.currency').def);
     wm.register(require('modules.ui.windows.sysconfig').def);
     wm.register(require('modules.ui.windows.trade').def);
+    wm.register(require('modules.ui.windows.synth').def);
+    wm.register(require('modules.ui.windows.members').def);
+    wm.register(require('modules.ui.windows.search').def);
+    wm.register(require('modules.ui.windows.bazaar').def);
+    wm.register(require('modules.ui.windows.ptrade').def);
+end
+
+-- Trading with players is xifui's while its windows are on.
+local function ptradeOn(settings)
+    require('modules.ui.ptrade').enabled = settings ~= nil and settings.enabled == true and settings.own_trade ~= false;
 end
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
@@ -70,6 +80,15 @@ function M.init(settings, opts)
     end
     talk.press = function () if opts.keys then opts.keys.tap(talk.DIK_RETURN, 3); end end;
     talk.choice.tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls or 1); end end;
+    -- Synthesis, Party Members, Search, Bazaar, Trade
+    require('modules.ui.windows.members').targeting = opts.targeting;
+    local search = require('modules.ui.windows.search');
+    search.targeting = opts.targeting;
+    search.listen();
+    local ptrade = require('modules.ui.ptrade');
+    ptrade.onOpen = function () wm.open('ptrade'); end
+    ptrade.tell = function (text) game.say(text); end
+    ptradeOn(settings);
     wm.init(settings, opts.save);
     debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
 end
@@ -87,6 +106,13 @@ function M.settingsChanged(settings)
     settings.macros = settings.macros or {};
     settings.macro_folders = settings.macro_folders or {};
     require('modules.ui.game').S = settings;
+    ptradeOn(settings);
+end
+
+---Unloading: a trade going on is canceled.
+function M.unload()
+    pcall(require('modules.ui.ptrade').unload);
+    pcall(require('modules.ui.bazaar').leave);
 end
 
 ---True when xifui takes a game control over (keys.ownActive).
@@ -153,6 +179,7 @@ function M.draw(scale)
     pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
     pcall(require('modules.ui.currency').tick); -- saves the currencies the server sent
     pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting
+    pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[xifui] talk: ' .. tostring(errT)); end
