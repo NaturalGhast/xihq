@@ -204,7 +204,12 @@ local function itemList(dl, x, y, w, h)
     imgui.PopItemWidth();
     imgui.SetCursorScreenPos({ x + w - 122 * s, y + 1 * s });
     V.stocked = W.toggle('##ahstocked', 'For sale only', V.stocked);
-    local ly = y + 36 * s;
+    -- the columns' names, over the list: the item, how many sold one at a time, and in stacks
+    local hy = y + 38 * s;
+    W.text(dl, x + 14 * s, hy, 'ITEM', theme.C.head, 12, true);
+    W.textRight(dl, x + w - 90 * s, hy, 'SINGLE', theme.C.head, 12, true);
+    W.textRight(dl, x + w - 28 * s, hy, 'STACK', theme.C.head, 12, true);
+    local ly = y + 58 * s;
     panel(dl, x, ly, x + w, y + h);
     local l = V.cat and M.lists[V.cat];
     local list = V.cat and M.rows(V.cat) or {};
@@ -234,9 +239,9 @@ local function itemList(dl, x, y, w, h)
             rowBack(ldl, lx, ry, lw, ROW * s, V.pick == e.id, hover);
             local any = e.single + e.stack > 0;
             W.text(ldl, lx + 8 * s, ry + 6 * s, e.name, any and (V.pick == e.id and theme.C.title or theme.C.text) or theme.C.dim, 14);
-            W.textRight(ldl, lx + lw - 70 * s, ry + 7 * s, tostring(e.single), e.single > 0 and theme.C.accent or theme.C.dim, 13, 'number');
-            if e.stacks then   -- items that don't stack have no stack column
-                W.textRight(ldl, lx + lw - 8 * s, ry + 7 * s, e.stack > 0 and (e.stack .. ' st') or '-', e.stack > 0 and theme.C.accent or theme.C.dim, 13, 'number');
+            W.textRight(ldl, lx + lw - 70 * s, ry + 7 * s, e.single > 0 and tostring(e.single) or '-', e.single > 0 and theme.C.accent or theme.C.dim, 13, 'number');
+            if e.stacks then   -- items that don't stack: nothing under Stack
+                W.textRight(ldl, lx + lw - 8 * s, ry + 7 * s, e.stack > 0 and tostring(e.stack) or '-', e.stack > 0 and theme.C.accent or theme.C.dim, 13, 'number');
             end
             if hover then items.tip(game.itemRes(e.id)); end
             if imgui.IsItemClicked(0) then V.pick, V.bid[1] = e.id, ''; V.stack = e.single == 0 and e.stack > 0; end
