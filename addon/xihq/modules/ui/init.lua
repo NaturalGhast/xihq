@@ -261,6 +261,7 @@ function M.draw(scale)
     pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting
     pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
     pcall(require('modules.ui.ahsearch').tick); -- the auction house's lists from the search server
+    pcall(require('modules.ui.bazaar').tick);   -- someone's bazaar: they left, or you walked away
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end

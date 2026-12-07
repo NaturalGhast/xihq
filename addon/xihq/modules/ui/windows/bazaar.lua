@@ -170,8 +170,6 @@ local function browse(dl, x, y, w, h)
     imgui.SetCursorScreenPos({ x + w - 130 * s, fy + 38 * s });
     if W.button('##bzleave', 'Leave', 130 * s, 30 * s) then   -- leave their bazaar: the window goes too
         bazaar.leave();
-        V.pick, V.tab = nil, 1;
-        require('modules.ui.wm').close('bazaar');
     end
     news(dl, x, fy + 44 * s, w - 150 * s);
 end
@@ -202,6 +200,16 @@ function M.view(wm, idx)
     V.tab, V.pick = 2, nil;
     wm.open('bazaar');
 end
+
+---Browsing ended, whatever ended it (Leave, the game, the seller, distance, a zone change): the window
+---closes if it shows their goods, and opens on Your bazaar next time.
+function M.ended()
+    local wm = require('modules.ui.wm');
+    local browsing = V.tab == 2;
+    V.pick, V.n, V.tab = nil, 1, 1;
+    if browsing and wm.isOpen('bazaar') then wm.close('bazaar'); end
+end
+bazaar.onEnd = M.ended;
 
 M.def = { id = 'bazaar', title = 'Bazaar', w = 680, h = 620, x = 0.30, y = 0.14, draw = draw,
     onClose = function () bazaar.leave(); end };   -- closing the window while looking: leave their bazaar

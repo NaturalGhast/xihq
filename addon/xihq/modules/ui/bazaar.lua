@@ -7,6 +7,12 @@
 *                   (price, count, tax, item, its place in the bazaar); 0x106 buys (place, how many) and 0x106
 *                   answers (0 bought, 1 not); 0x107 says their bazaar closed; 0x104 when you leave
 *   yours, watched  0x108 someone came to look or left; 0x10A someone bought (count, item, buyer)
+*
+* Browsing ends however it ends, and the window goes with it (M.onEnd): you leave or close the window, the
+* game sends its own 0x104 (or looks at another bazaar, 0x105), the seller closes or reprices (0x107), the
+* seller walks off, logs out or zones (gone from the entity list, or too far: M.tick), or you zone (0x00B).
+* The server keeps whose bazaar you look at until a 0x104 and turns a second 0x105 away while it does,
+* so XIHQ sends one whenever browsing ends, unless the game just sent its own.
 --]]
 
 local debug = require('lib.debug');
@@ -18,7 +24,12 @@ local M = {
     goods = {},        -- their goods by place: { place, id, count, price, tax }
     news = {},         -- what happened lately: { text, at, ok }
     shoppers = {},     -- name -> true: looking at yours now
+    onEnd = nil,       -- called when browsing someone's bazaar ends (the window closes)
 };
+
+M.RANGE = 10;          -- yalms: farther from the seller than this (or than where you started) ends browsing
+M.SLACK = 3;           -- yalms past where you started, when you started farther than RANGE
+M.LOST_FRAMES = 15;    -- the seller unseen this many checks in a row: gone (logged out, zoned)
 
 -- Seams for tests.
 M.now = function () return os.clock(); end
@@ -27,6 +38,16 @@ M.itemName = function (id)
     local game = require('modules.ui.game');
     local r = game.itemRes(id);
     return r and game.text(r.Name) or ('Item ' .. tostring(id));
+end
+---The seller as the client sees them now: { serverId, dist, shown }, or nil when not there.
+M.where = function (sel)
+    local e = require('modules.ui.game').entity(sel.index);
+    if not e then return nil; end
+    local ok, flags = pcall(function ()
+        return AshitaCore:GetMemoryManager():GetEntity():GetRenderFlags0(sel.index);
+    end);
+    e.shown = not ok or flags == nil or bit.band(flags, 0x200) == 0x200;
+    return e;
 end
 
 local function say(text, ok)
@@ -85,8 +106,8 @@ end
 ---Asks for someone's goods (a player near you).
 function M.view(e)
     if not e or (e.serverId or 0) == 0 then return false, 'Target a player.'; end
-    if M.seller then M.leave(); end
-    M.seller = { name = e.name, index = e.index, serverId = e.serverId };
+    if M.seller then M.ended(nil, true, true); end   -- another seller: the window stays
+    M.seller = { name = e.name, index = e.index, serverId = e.serverId, far = tonumber(e.dist) or 0, lost = 0 };
     M.goods = {};
     local t = pkt.new(0x105, 0x0C);
     pkt.u32(t, 0x04, e.serverId);
@@ -109,11 +130,39 @@ function M.buy(place, n)
     return true;
 end
 
----Stops looking at someone's bazaar.
-function M.leave()
-    if not M.seller then return; end
-    pkt.send(0x104, pkt.new(0x104, 0x04), 'bazaar: leave');
+---Browsing someone's bazaar ended. why: a line for the news (nil: none). tell: send the game's 0x104 so
+---the server lets go too. stay: the window stays open (looking at another bazaar next).
+function M.ended(why, tell, stay)
+    local sel = M.seller;
+    if not sel then return false; end
+    if tell then pkt.send(0x104, pkt.new(0x104, 0x04), 'bazaar: leave ' .. tostring(sel.name)); end
     M.seller, M.goods, M.buying = nil, {}, nil;
+    if why then say(why, false); end
+    if not stay and M.onEnd then
+        local ok, err = pcall(M.onEnd);
+        if not ok then debug.log('bazaar: onEnd: %s', tostring(err)); end
+    end
+    return true;
+end
+
+---Stops looking at someone's bazaar (Leave, closing the window, unloading).
+function M.leave() return M.ended(nil, true); end
+
+---Every frame: the seller gone (logged out, zoned) or too far away ends browsing.
+function M.tick()
+    local sel = M.seller;
+    if not sel then return; end
+    local e = M.where(sel);
+    if not e or (e.serverId or 0) ~= sel.serverId or e.shown == false then
+        sel.lost = (sel.lost or 0) + 1;
+        if sel.lost >= M.LOST_FRAMES then M.ended(('%s left.'):format(sel.name), true); end
+        return;
+    end
+    sel.lost = 0;
+    local limit = math.max(M.RANGE, (sel.far or 0) + M.SLACK);
+    if (tonumber(e.dist) or 0) > limit then
+        M.ended(("You moved away from %s's bazaar."):format(sel.name), true);
+    end
 end
 
 ---Their goods, in their order: { place, id, count, price, tax }.
@@ -128,6 +177,7 @@ end
 
 function M.packet_in(e)
     local id = e.id;
+    if id == 0x00B then M.ended(nil, true); return; end   -- you're leaving the zone
     if id < 0x104 or id > 0x10A then return; end
     local s = e.data or '';
     if id == 0x105 then
@@ -145,8 +195,11 @@ function M.packet_in(e)
         end
         M.buying = nil;
     elseif id == 0x107 then
-        say(('%s closed their bazaar.'):format(pkt.str(s, 0x04, 16)), false);
-        M.seller, M.goods = nil, {};
+        local name = pkt.str(s, 0x04, 16);
+        if name == '' and M.seller then name = M.seller.name; end
+        if not M.ended(('%s closed their bazaar.'):format(name), true) then
+            say(('%s closed their bazaar.'):format(name), false);
+        end
     elseif id == 0x108 then
         local name, st = pkt.str(s, 0x10, 16), pkt.r32(s, 0x08);
         if st == 0 then M.shoppers[name] = true; say(name .. ' is looking at your bazaar.');
@@ -155,6 +208,15 @@ function M.packet_in(e)
         local n, item, buyer = pkt.r32(s, 0x04), pkt.r16(s, 0x08), pkt.str(s, 0x0A, 16);
         say(('%s bought %d %s from you.'):format(buyer, n, M.itemName(item)));
     end
+end
+
+---Seen going out: the game's own leave (0x104), or the game looking at another bazaar (0x105), ends ours.
+---XIHQ's own packets come back here too (injected); those change nothing.
+function M.packet_out(e)
+    local id = e.id;
+    if (id ~= 0x104 and id ~= 0x105) or not M.seller or e.injected then return; end
+    if id == 0x105 and pkt.r32(e.data or '', 0x04) == M.seller.serverId then return; end
+    M.ended(nil, false);
 end
 
 return M;

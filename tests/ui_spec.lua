@@ -2524,6 +2524,114 @@ test('Bazaar: prices set in the game\'s three steps; browsing, buying, leaving; 
     bazaar.bag, bazaar.news, bazaar.shoppers = realBag, {}, {};
 end);
 
+test('Bazaar: every way browsing ends closes the window, and the server hears 0x104 unless the game sent it', function ()
+    local bazaar = require('modules.ui.bazaar');
+    local bw = require('modules.ui.windows.bazaar');
+    local realWhere = bazaar.where;
+    local pal = { serverId = 1001, dist = 4, shown = true };
+    bazaar.where = function (sel) return pal and { serverId = pal.serverId, dist = pal.dist, shown = pal.shown } or nil; end
+    -- browse Pal's bazaar through the window (as their menu's "View bazaar" does), with goods showing
+    local function browse()
+        pal = { serverId = 1001, dist = 4, shown = true };
+        bw.V.tab, bw.V.pick = 2, 0;
+        sentPackets(function ()
+            eq(bazaar.view({ name = 'Pal', index = 2, serverId = 1001, dist = 4 }), true);
+            ui.wm.open('bazaar');
+            bazaar.packet_in(inbound(0x105, 0x14, { [4] = { 300, 4 }, [8] = { 5, 4 }, [0x0E] = { 4112, 2 }, [0x10] = { 0, 1 } }));
+        end);
+        eq(ui.wm.isOpen('bazaar'), true); eq(bazaar.seller ~= nil, true);
+    end
+    local function closed(how, out, sends)
+        eq(bazaar.seller, nil, how .. ': no longer browsing');
+        eq(ui.wm.isOpen('bazaar'), false, how .. ': the window closed');
+        eq(bw.V.tab, 1, how .. ': opens on Your bazaar next time');
+        eq(bw.V.pick, nil, how .. ': nothing picked');
+        local n = 0;
+        for _, p in ipairs(out) do if p.id == 0x104 then n = n + 1; end end
+        eq(n, sends and 1 or 0, how .. (sends and ': the server is told once' or ': the game already told the server'));
+    end
+    -- XIHQ's Leave (the button calls bazaar.leave) and the window's own close
+    browse(); closed('Leave', sentPackets(function () bazaar.leave(); end), true);
+    browse(); closed('closing the window', sentPackets(function () ui.wm.close('bazaar'); end), true);
+    -- the game's own leave, and the game looking at someone else's
+    browse(); closed("the game's 0x104", sentPackets(function () bazaar.packet_out({ id = 0x104, data = string.rep('\0', 4) }); end), false);
+    browse();
+    sentPackets(function ()
+        bazaar.packet_out({ id = 0x104, data = string.rep('\0', 4), injected = true });
+        bazaar.packet_out({ id = 0x105, data = require('modules.ui.pkt').bytes({ 5, 0, 0, 0, 0xE9, 0x03, 0, 0, 2, 0, 0, 0 }), injected = false });
+    end);
+    eq(bazaar.seller ~= nil, true, "XIHQ's own packets coming back, or the game asking for the same seller, change nothing");
+    closed("the game's 0x105 for someone else", sentPackets(function ()
+        bazaar.packet_out({ id = 0x105, data = require('modules.ui.pkt').bytes({ 5, 0, 0, 0, 0xEA, 0x03, 0, 0, 3, 0, 0, 0 }) });
+    end), false);
+    -- the seller closes (or reprices)
+    browse();
+    closed('the seller closed', sentPackets(function () bazaar.packet_in(inbound(0x107, 0x14, { [4] = { 'Pal' } })); end), true);
+    eq(bazaar.news[1].text, 'Pal closed their bazaar.');
+    -- you walk away: a step past the range does it, standing near doesn't
+    browse();
+    local out = sentPackets(function ()
+        pal.dist = bazaar.RANGE - 1; frames(3);
+        eq(bazaar.seller ~= nil, true, 'still near');
+        pal.dist = bazaar.RANGE + 1; bazaar.tick();
+    end);
+    closed('walking away', out, true);
+    -- started farther than the range: only moving farther still ends it
+    pal = { serverId = 1001, dist = 14, shown = true };
+    bw.V.tab = 2;
+    sentPackets(function () bazaar.view({ name = 'Pal', index = 2, serverId = 1001, dist = 14 }); ui.wm.open('bazaar'); end);
+    out = sentPackets(function ()
+        bazaar.tick(); eq(bazaar.seller ~= nil, true, 'where you started counts as near');
+        pal.dist = 14 + bazaar.SLACK + 1; bazaar.tick();
+    end);
+    closed('walking away from afar', out, true);
+    -- the seller logs out or zones: gone from the entity list, or someone else in their place, or not drawn
+    for _, gone in ipairs({ 'nil', 'other', 'hidden' }) do
+        browse();
+        out = sentPackets(function ()
+            if gone == 'nil' then pal = nil;
+            elseif gone == 'other' then pal.serverId = 2002;
+            else pal.shown = false; end
+            bazaar.tick();
+            eq(bazaar.seller ~= nil, true, gone .. ': one frame is not enough');
+            for _ = 1, bazaar.LOST_FRAMES do bazaar.tick(); end
+        end);
+        closed('the seller left (' .. gone .. ')', out, true);
+    end
+    -- a blink: seen again before LOST_FRAMES
+    browse();
+    sentPackets(function ()
+        pal.shown = false; for _ = 1, bazaar.LOST_FRAMES - 1 do bazaar.tick(); end
+        pal.shown = true; bazaar.tick();
+        pal.shown = false; for _ = 1, bazaar.LOST_FRAMES - 1 do bazaar.tick(); end
+    end);
+    eq(bazaar.seller ~= nil, true, 'a seller unseen for a moment is still there');
+    -- you zone
+    closed('zoning', sentPackets(function () bazaar.packet_in(inbound(0x00B, 0x30, {})); end), true);
+    -- looking at another seller keeps the window, after telling the server you left the first
+    browse();
+    out = sentPackets(function () bazaar.view({ name = 'Bo', index = 3, serverId = 1002, dist = 3 }); end);
+    eq(out[1].id, 0x104); eq(out[2].id, 0x105); eq(ui.wm.isOpen('bazaar'), true, 'still open for the next seller');
+    eq(bazaar.seller.name, 'Bo');
+    sentPackets(function () bazaar.leave(); end);
+    -- on Your bazaar while browsing ends: the window stays (you may be typing prices)
+    browse();
+    bw.V.tab = 1;
+    sentPackets(function () bazaar.packet_in(inbound(0x107, 0x14, { [4] = { 'Pal' } })); end);
+    eq(bazaar.seller, nil); eq(ui.wm.isOpen('bazaar'), true, 'Your bazaar stays open');
+    ui.wm.close('bazaar');
+    -- nothing browsed: none of it sends anything
+    out = sentPackets(function ()
+        bazaar.packet_in(inbound(0x107, 0x14, { [4] = { 'Pal' } }));
+        bazaar.packet_in(inbound(0x00B, 0x30, {}));
+        bazaar.packet_out({ id = 0x104, data = string.rep('\0', 4) });
+        bazaar.tick(); bazaar.leave();
+    end);
+    eq(#out, 0, 'not browsing: nothing sent');
+    frames(1); noErrors();
+    bazaar.where, bazaar.news, bw.V.tab, bw.V.pick = realWhere, {}, 1, nil;
+end);
+
 test('player trade: asked, accepted, items and gil offered, confirmed, done; the game never sees it', function ()
     local ptrade = require('modules.ui.ptrade');
     local realE, realId = ptrade.entityByServer, ptrade.myServerId;
