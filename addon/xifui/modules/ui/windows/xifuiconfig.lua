@@ -90,10 +90,11 @@ local function note(ctx, text, col)
 end
 
 ---An on / off row. after: called once changed.
-local function toggle(ctx, t, key, text, help, after, indent)
+local function toggle(ctx, t, key, text, help, after, indent, defOn)
     local s = theme.s;
     local y = label(ctx, text, help, indent);
-    local on = get(t, key) == true;
+    local on;
+    if defOn then on = get(t, key) ~= false; else on = get(t, key) == true; end
     imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
     local now = W.toggle('##xc_' .. key .. '_' .. tostring(t), on and 'On' or 'Off', on);
     if now ~= on then
@@ -330,6 +331,11 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', "Nearest first, only those on screen and in reach. Off: Tab is the game's own.", uiChanged);
     toggle(ctx, u, 'click_target', 'Click someone to target them',
         'At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).', uiChanged);
+    local function ownChanged() pcall(function () require('modules.ui.init').ownWindows(u); end); end
+    toggle(ctx, u, 'own_shop', "Shops in xifui's window", "NPC shops and the AFK bazaar sellers open xifui's Shop instead of the game's Buy / Sell menu.",
+        ownChanged, nil, true);
+    toggle(ctx, u, 'own_auction', "Auction House in xifui's window", "An Auction Counter opens xifui's Auction House.", ownChanged, nil, true);
+    toggle(ctx, u, 'own_trade', "Trading in xifui's window", "Trades with players in xifui's Trade window.", ownChanged, nil, true);
     toggle(ctx, u, 'talk', 'NPC dialogue in its own box',
         "During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log.");
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');

@@ -46,15 +46,20 @@ local function registerAll()
     wm.register(require('modules.ui.windows.bazaar').def);
     wm.register(require('modules.ui.windows.ptrade').def);
     wm.register(require('modules.ui.windows.auction').def);
+    wm.register(require('modules.ui.windows.shop').def);
 end
 
--- Trading with players is xifui's while its windows are on.
+-- Trading with players, the auction house and shops are xifui's while its windows are on.
 local function ptradeOn(settings)
     local on = settings ~= nil and settings.enabled == true;
     require('modules.ui.ptrade').enabled = on and settings.own_trade ~= false;
     -- the same for the auction house: an Auction Counter opens xifui's window
     require('modules.ui.auction').enabled = on and settings.own_auction ~= false;
+    -- and NPC shops (the AFK bazaar sellers too): xifui's Shop window instead of the game's Buy / Sell
+    require('modules.ui.shop').enabled = on and settings.own_shop ~= false;
 end
+
+M.ownWindows = ptradeOn;   -- the settings changed: trade / auction / shop are xifui's or the game's
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
 function M.init(settings, opts)
@@ -96,6 +101,7 @@ function M.init(settings, opts)
     local ptrade = require('modules.ui.ptrade');
     ptrade.onOpen = function () wm.open('ptrade'); end
     require('modules.ui.auction').onOpen = function () wm.open('auction'); end
+    require('modules.ui.shop').onOpen = function () require('modules.ui.windows.shop').opened(wm); end
     ptrade.tell = function (text) game.say(text); end
     ptradeOn(settings);
     -- the search server: where the game's own is (settings.ah_host / ah_port when it is elsewhere)

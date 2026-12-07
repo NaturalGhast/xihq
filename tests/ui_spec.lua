@@ -2582,4 +2582,46 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui C
     eq(xc.slider('##t', 0, 0, 100, 0.5, 0, 1, 0.05), 0.5, 'not dragged: as it was');
 end);
 
+test('shop: the game shop packets open xifui Shop (its Buy / Sell menu kept shut); buy, appraise, sell', function ()
+    local shop = require('modules.ui.shop');
+    local pkt = require('modules.ui.pkt');
+    local function le(v, n) local o = {}; for i = 1, n do o[i] = string.char(v % 256); v = math.floor(v / 256); end return table.concat(o); end
+    local opened = 0;
+    local realOpen, realVendor, realEnabled = shop.onOpen, shop.vendorName, shop.enabled;
+    shop.onOpen = function () opened = opened + 1; end
+    shop.vendorName = function () return 'Perley'; end
+    -- off: the game keeps its own
+    shop.enabled = false;
+    local e = { id = 0x03E, data = le(0, 4) .. le(2, 2) .. le(0, 2) };
+    shop.packet_in(e);
+    eq(tostring(e.blocked) .. ' ' .. opened, 'nil 0', 'off: the game menu');
+    shop.enabled = true;
+    e = { id = 0x03E, data = le(0, 4) .. le(2, 2) .. le(0, 2) };
+    shop.packet_in(e);
+    eq(tostring(e.blocked) .. ' ' .. opened .. ' ' .. shop.count .. ' ' .. shop.vendor, 'true 1 2 Perley', 'open: xifui window, the game menu kept shut');
+    local function entry(price, item, skill, rank) return le(price, 4) .. le(item, 2) .. le(0, 2) .. le(skill, 2) .. le(rank, 2); end
+    e = { id = 0x03C, data = le(0, 4) .. le(0, 2) .. le(0, 2) .. entry(18, 4096, 0, 0) .. entry(3500, 640, 50, 300) };
+    shop.packet_in(e);
+    local list = shop.list();
+    eq(e.blocked, true, 'its list kept from the game');
+    eq(#list .. ' ' .. list[1].id .. ' ' .. list[1].price .. ' ' .. list[2].index .. ' ' .. list[2].price, '2 4096 18 1 3500', 'two items, in order');
+    eq(require('modules.ui.windows.shop').needs(list[2]), 'Smithing: Novice', 'a guild item: the rank it asks');
+    local out = {};
+    pkt.out = function (id, b) out[#out + 1] = { id = id, b = b }; end
+    shop.buy(1, 12);
+    eq(out[1].id .. ' ' .. out[1].b[5] .. ' ' .. out[1].b[11], '131 12 1', '0x083: 12 of the shop index 1');
+    shop.appraise({ index = 5, id = 4509 }, 3);
+    eq(out[2].id .. ' ' .. out[2].b[5] .. ' ' .. (out[2].b[9] + out[2].b[10] * 256) .. ' ' .. out[2].b[11], '132 3 4509 5', '0x084: 3 of item 4509 at Inventory 5');
+    eq(shop.sell(), false, 'no price yet: no sale');
+    shop.packet_in({ id = 0x03D, data = le(0, 4) .. le(45, 4) .. le(5, 1) .. le(0, 1) .. le(0, 2) .. le(3, 4) });
+    eq(shop.appraisal.price, 45, 'its price came');
+    eq(shop.sell(), true, 'sold');
+    eq(out[3].id .. ' ' .. out[3].b[5], '133 1', '0x085: confirm');
+    shop.packet_in({ id = 0x03D, data = le(0, 4) .. le(45, 4) .. le(5, 1) .. le(1, 1) .. le(0, 2) .. le(3, 4) });
+    eq(shop.news[1].text:find('Sold 3', 1, true) ~= nil, true, 'said');
+    pkt.out = nil;
+    shop.close();
+    shop.onOpen, shop.vendorName, shop.enabled = realOpen, realVendor, realEnabled;
+end);
+
 return results;
