@@ -56,7 +56,7 @@ M.ACTIONS = {
     { id = 'confirm',      group = 'Targeting', label = 'Select / act',         native = { 0x1C } },
     { id = 'cancel',       group = 'Targeting', label = 'Cancel',               native = { 0x01 } },
 
-    { id = 'menu',         group = 'Menus',    label = 'Main menu',             native = { 0x0C }, own = 'dynamic' },
+    { id = 'menu',         group = 'Menus',    label = 'System menu',           native = { 0x0C }, own = 'dynamic' },
     { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C
     { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x30 },   -- B
     { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P

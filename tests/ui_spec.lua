@@ -164,11 +164,11 @@ local function noErrors()
 end
 
 test('every window draws without errors', function ()
-    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu', 'areamap', 'journal', 'currency' }) do ui.wm.open(id); end
+    for _, id in ipairs({ 'character', 'inventory', 'actions', 'system', 'xifuiconfig', 'areamap', 'journal', 'currency' }) do ui.wm.open(id); end
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
-    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close', '##xifui_minimap', '##xifui_areamap', '##am_areas' }) do
+    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##sys1', '##aja16', '##close', '##xifui_minimap', '##xifui_areamap', '##am_areas' }) do
         eq(_G.lastIds[id], true, 'drawn: ' .. id);
     end
     for _, t in ipairs(errorsShown) do eq(t:find('world') == nil, true, 'window says: ' .. t); end
@@ -597,8 +597,8 @@ test("keys: C/B/P open windows; '-' opens xifui's menu while it is on, the game'
     press(0x2E);
     eq(ui.wm.isOpen('character'), false, 'C again closes it');
     eq(press(0x0C), 0, "'-' does not reach the game");
-    eq(ui.wm.isOpen('mainmenu'), true, "'-' opens xifui's menu");
-    ui.wm.close('mainmenu');
+    eq(ui.wm.isOpen('system'), true, "'-' opens the System menu");
+    ui.wm.close('system');
     S.own_menu = false;
     keys.rebuild();
     eq(press(0x0C), 0x80, "'-' is the game's again");
@@ -2605,7 +2605,21 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui C
     local system = require('modules.ui.windows.system');
     local labels = {};
     for _, it in ipairs(system.items()) do labels[#labels + 1] = it[1]; end
-    eq(table.concat(labels, ', '), "xifui Configuration, System Configuration, HUD Layout, Keybind, Main Menu, The game's main menu, Log Out, Exit Game", 'as FFXIV\'s, for xifui');
+    eq(table.concat(labels, ', '), "xifui Configuration, System Configuration, HUD Layout, Keybind, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for xifui');
+    eq(ui.wm.defs.mainmenu, nil, "xifui's old Main Menu is gone");
+    -- what it had: the windows off the menu bar in its More windows list, the HUD's parts in xifui Configuration
+    local hud = require('modules.ui.windows.hud');
+    local more = {};
+    for _, it in ipairs(hud.moreWindows()) do more[#more + 1] = it[1]; end
+    eq(table.concat(more, ', '), 'Party Members, Synthesis, Search, Bazaar, Trade, Auction House', 'More windows');
+    eq(W.menu and W.menu.title, 'More windows', 'listed');
+    W.menu = nil;
+    local shown = {};
+    for _, it in ipairs(require('modules.ui.windows.xifuiconfig').ON_SCREEN) do
+        shown[#shown + 1] = it[1];
+        eq(ui.wm.defs[it[1]] ~= nil and ui.wm.defs[it[1]].hud, true, it[1] .. ' is a HUD part');
+    end
+    eq(table.concat(shown, ' '), 'parameters target party menubar minimap', 'shown / hidden in xifui Configuration');
     local asked;
     local realOpen = system.openSettings;
     system.openSettings = function (page) asked = page or 'first'; end
@@ -2617,7 +2631,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui C
     ui.wm.close('sysconfig');
     -- Log Out asks first
     W.menu = nil;
-    eq(system.items()[7][2](), true, 'the menu stays while it asks');
+    eq(system.items()[6][2](), true, 'the menu stays while it asks');
     eq(W.menu and W.menu.items[1][1], 'Log out', 'asked');
     W.menu = nil;
     local xc = require('modules.ui.windows.xifuiconfig');

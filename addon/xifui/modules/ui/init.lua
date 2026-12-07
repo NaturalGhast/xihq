@@ -1,7 +1,7 @@
 --[[
-* xifui - its own windows, in FFXIV's look: Character, Inventory, Actions, a main menu, hotbars, your
+* xifui - its own windows, in FFXIV's look: Character, Inventory, Actions, the System menu, hotbars, your
 * HP/MP/TP, your target and your party. Keys open them (C, B, P, '-'), Esc closes the one on top, and the
-* game's own menus stay shut unless you ask for them (Main Menu, "The game's main menu").
+* game's own menus stay shut unless you ask for them (System menu, Original Main Menu).
 *
 * The look comes from your own FFXIV client when imported (tools\import-xiv.ps1); without it the same
 * windows are drawn in FFXIV's colours.
@@ -16,7 +16,6 @@ local talk      = require('modules.ui.windows.talk');
 local minimap   = require('modules.ui.windows.minimap');
 local hud       = require('modules.ui.windows.hud');
 local hotbar    = require('modules.ui.windows.hotbar');
-local mainmenu  = require('modules.ui.windows.mainmenu');
 
 local M = { S = nil, wm = wm };
 
@@ -29,7 +28,6 @@ local function registerAll()
     wm.register(require('modules.ui.windows.actions'));
     wm.register(require('modules.ui.windows.macroedit').def);
     wm.register(require('modules.ui.windows.armoury').def);
-    wm.register(mainmenu.def);
     for _, d in ipairs(hud.defs()) do wm.register(d); end
     for _, d in ipairs(hotbar.defs()) do wm.register(d); end
     wm.register(minimap.def());
@@ -73,7 +71,6 @@ function M.init(settings, opts)
     local interact = require('modules.ui.interact');
     interact.keys, interact.wm = opts.keys, wm;
     W.onWorldDrop = interact.dropped;
-    mainmenu.wm, mainmenu.hud, mainmenu.keys, mainmenu.gameMenu = wm, hud, opts.keys, opts.gameMenu;
     hotbar.init(settings, opts.keys, opts.save);
     local game = require('modules.ui.game');
     settings.macros = settings.macros or {};
@@ -154,7 +151,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_currency' then wm.toggle('currency');
     elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
     elseif id == 'win_party' then wm.toggle('party');
-    elseif id == 'menu' then wm.toggle('mainmenu');
+    elseif id == 'menu' then wm.toggle('system');
     elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);
     else
         local bar, n = id:match('^hb(%d)_(%d+)$');

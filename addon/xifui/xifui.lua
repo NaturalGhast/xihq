@@ -97,7 +97,7 @@ local defaults = T{
     ui = T{
         enabled        = true,  -- xifui's own windows (Character, Inventory, Actions, hotbars, ...)
         scale          = 1.0,
-        own_menu       = true,  -- '-' opens xifui's menu instead of the game's
+        own_menu       = true,  -- '-' opens the System menu instead of the game's main menu
         base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: FFXIV's steps (150% = 1080p)
         hud_layout     = 1,     -- the HUD layout in use (1-4)
         hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
@@ -369,10 +369,10 @@ local function help()
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
     say('/xifui camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
     say('/xifui keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
-    say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - main menu).');
+    say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - System menu).');
     say('/xifui hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
     say('/xifui hudcheck - what each HUD element did last frame (to find why one is missing).');
-    say('/xifui win character|inventory|actions|mainmenu|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
+    say('/xifui win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');

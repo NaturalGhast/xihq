@@ -222,7 +222,7 @@ local function keysTab(k)
                 local native = a.native and a.native[1];
                 if a.own == 'dynamic' and keys.isOwn(a) then
                     imgui.SameLine();
-                    imgui.TextDisabled(a.id == 'menu' and "(opens xifui's menu)" or '(xifui: next enemy, Shift: back)');
+                    imgui.TextDisabled(a.id == 'menu' and '(opens the System menu)' or '(xifui: next enemy, Shift: back)');
                 elseif native and keys.keyFor(a.id) ~= native then
                     imgui.SameLine();
                     imgui.TextDisabled(('(game: %s%s)'):format(a.shift and 'Shift+' or '', dik.name(native)));
@@ -256,8 +256,8 @@ local function windowsTab(u)
     tip("Clears the sizes given in HUD Layout, so all of it is the default size.");
     if imgui.Button('HUD Layout...') then require('modules.ui.hudlayout').open(); end
     tip('Move and size the bars, party list, hotbars, menu bar and minimap; four layouts to switch between.');
-    check("'-' opens xifui's menu", 'own_menu', u, changed);
-    tip("The game's own main menu is still there: Main Menu, \"The game's main menu\".");
+    check("'-' opens the System menu", 'own_menu', u, changed);
+    tip("Off: '-' is the game's own main menu again. It is always in the System menu too: Original Main Menu.");
     check('Tab cycles enemies (Shift+Tab: back)', 'tab_target', u, changed);
     tip('Nearest first, only those on screen and in reach. Off: Tab is the game\'s own.');
     check('Click someone to target them', 'click_target', u, changed);

@@ -266,14 +266,14 @@ M.MENU = {
     { id = 'journal',   label = 'Journal', act = function () M.wm.toggle('journal'); end, key = 'win_journal' },
     { id = 'currency',  label = 'Currency', act = function () M.wm.toggle('currency'); end, key = 'win_currency' },
     { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
-    -- in the main menu only (bar = false): the menu bar keeps its size
+    -- off the bar (bar = false), in its More windows list: the menu bar keeps its size
     { id = 'members',   label = 'Party Members', act = function () M.wm.toggle('members'); end, bar = false },
     { id = 'synth',     label = 'Synthesis', act = function () M.wm.toggle('synth'); end, bar = false },
     { id = 'search',    label = 'Search', act = function () M.wm.toggle('search'); end, bar = false },
     { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
     { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },
     { id = 'auction',   label = 'Auction House', act = function () M.wm.toggle('auction'); end, bar = false },
-    { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
+    { id = 'menu',      label = 'More windows', act = function () M.moreWindows(); end },
     { id = 'sysconfig', label = 'System Configuration', act = function () M.wm.toggle('sysconfig'); end },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },
 };
@@ -287,7 +287,7 @@ local function drawMenuBar(win)
         local x = win.x + (i - 1) * (size + gap);
         imgui.SetCursorScreenPos({ x, win.y });
         local _, y, hover = W.hit('##mb' .. b.id, size, size);
-        local open = M.wm.isOpen(b.id == 'menu' and 'mainmenu' or b.id);
+        local open = b.id ~= 'menu' and M.wm.isOpen(b.id);
         theme.slot(dl, x, y, x + size, y + size, nil, hover);
         if open then dl:AddRect({ x, y }, { x + size, y + size }, theme.u32(theme.C.accent, 0.8), 5 * s, 0, 1.5 * s); end
         GLYPH[b.id](dl, x + size / 2, y + size / 2, size / 2, theme.u32((hover or open) and theme.C.accent or theme.C.text), s);
@@ -297,6 +297,16 @@ local function drawMenuBar(win)
         end
         if imgui.IsItemClicked(0) then b.act(); end
     end end
+end
+
+---The menu bar's More windows: a list of the windows that have no button on it.
+function M.moreWindows()
+    local items = {};
+    for _, b in ipairs(M.MENU) do
+        if b.bar == false then items[#items + 1] = { b.label, b.act }; end
+    end
+    require('modules.ui.widgets').openMenu('More windows', items);
+    return items;
 end
 
 ---How many buttons the menu bar has.

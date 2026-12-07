@@ -1,6 +1,7 @@
 --[[
 * xifui - the System menu, as FFXIV's (Esc with nothing open or targeted): the settings (xifui's and the
-* game's), keys, HUD Layout, the menus, logging out and leaving the game. A plain list, a line each.
+* game's), keys, HUD Layout, the game's own main menu, logging out and leaving the game. A plain list, a line
+* each. ('-' opens it too, while xifui has that key.)
 --]]
 
 local imgui = require('imgui');
@@ -29,8 +30,7 @@ function M.items()
         { 'System Configuration', function () wm.open('sysconfig'); end },
         { 'HUD Layout', function () require('modules.ui.hudlayout').open(); end },
         { 'Keybind', settings('Keybind') },
-        { 'Main Menu', function () wm.open('mainmenu'); end },
-        { "The game's main menu", function () if M.gameMenu then M.gameMenu(); end end },
+        { 'Original Main Menu', function () if M.gameMenu then M.gameMenu(); end end },
         { 'Log Out', confirm('Log out?', 'Log out', '/logout') },
         { 'Exit Game', confirm('Exit the game?', 'Exit game', '/shutdown') },
     };
@@ -57,6 +57,6 @@ local function draw(win)
     end
 end
 
-M.def = { id = 'system', title = 'System', w = 340, h = 8 * 30 + 66, x = 0.40, y = 0.25, resizable = false, draw = draw };
+M.def = { id = 'system', title = 'System', w = 340, h = 7 * 30 + 66, x = 0.40, y = 0.25, resizable = false, draw = draw };
 
 return M;

@@ -67,7 +67,7 @@ xifui's own windows, in the look of FFXIV, take the place of the game's menus:
 | B | **Inventory**: bags as tabs, items as icons. Double-click to use or equip; right-click for more; search every bag. |
 | N | **Armoury Chest**: a panel beside Character listing everything in your inventory and wardrobes for the slot you clicked there (lit up), under a heading for each bag (Inventory, Wardrobe, Wardrobe 2...), what you wear first; double-click to wear it, or drag it onto a slot in Character. Gear is worn from the bag it is in, and stays there when taken off. N opens it with Character. |
 | P | **Actions & Traits**: categories down the side (job abilities, pet commands, weapon skills, each kind of magic, general actions, macros); magic for your main job, support job or both; search across all. Click to use; drag onto a hotbar. Write macros here (a name and lines of commands, with `/wait`). |
-| - or Esc | **Main Menu**: every window, what's on screen, the game's own main menu, Log out and Exit game. Esc opens it when nothing is open or targeted. |
+| - or Esc | **System menu**: xifui Configuration, System Configuration, HUD Layout, Keybind, the **Original Main Menu** (the game's own), Log Out and Exit Game. Esc opens it when nothing is open or targeted. The menu bar's *More windows* lists the windows without a button on it (Party Members, Synthesis, Search, Bazaar, Trade, Auction House). |
 
 Gear you're wearing has an **E** in the inventory (or hide it with *Hide equipped*); double-click it, or right-click > *Take off*, to take it off. Tooltips say what a
 double-click will do, or why it can't (wrong job, level too low, in the wrong bag).
@@ -76,7 +76,7 @@ On screen: **hotbars** (bar 1 on 1-0; drag actions and items onto them, drag one
 your **HP/MP/TP** and cast bar, your **target**, your **party** (click someone to target them) and a
 **menu bar**, and the **minimap**.
 
-**HUD Layout** (`/xifui hudlayout`, or the main menu's On screen) moves and sizes them, as in FFXIV: the
+**HUD Layout** (`/xifui hudlayout`, or the System menu) moves and sizes them, as in FFXIV: the
 screen dims under a grid, each element shows as a box with its name, and you drag it into place (it snaps
 to the grid). The dialog picks an element, its size (50% to 200%) and whether it shows, and one of four
 layouts; nothing changes until Save. `/xifui hudlayout 2` switches to saved layout 2 at any time. Windows
@@ -90,7 +90,7 @@ HUD element's own size from HUD Layout. They are on the Windows tab of `/xifui`.
   on them as the game's second click does; clicking an enemy you have targeted does nothing (the game
   would open its command menu). **Tab** cycles enemies on screen, nearest first; **Shift+Tab** goes back.
 - **Esc** closes a game menu first (the command menu included), then xifui's window on top, then drops
-  your target. With nothing open or targeted it opens the main menu.
+  your target. With nothing open or targeted it opens the System menu.
 
 Keys are on the Keys tab of `/xifui`, and the rest on its Windows tab. To get the game's own menus
 back: `/xifui ui off`. If XIUI is loaded too, turn off its party list, target bar and hotbars.

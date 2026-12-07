@@ -309,7 +309,7 @@ local function keysPage(ctx)
                 local native = a.native and a.native[1];
                 local extra;
                 if a.own == 'dynamic' and keys.isOwn(a) then
-                    extra = a.id == 'menu' and "opens xifui's menu" or 'next enemy, Shift: back';
+                    extra = a.id == 'menu' and 'opens the System menu' or 'next enemy, Shift: back';
                 elseif native and keys.keyFor(a.id) ~= native then
                     extra = ('game: %s%s'):format(a.shift and 'Shift+' or '', dik.name(native));
                 end
@@ -410,7 +410,12 @@ local function hotbarsPage(ctx)
     toggle(ctx, u, 'lock', 'Lock hotbars', 'Nothing is dragged off them (dropping onto them still works).');
 end
 
+-- What can be shown or hidden on the Windows page (the hotbars have their own page).
+M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'target', 'Target' }, { 'party', 'Party list' },
+    { 'menubar', 'Menu bar' }, { 'minimap', 'Minimap' } };
+
 local function windowsPage(ctx)
+    local s = theme.s;
     local X = M.ctx;
     local u = X.settings.ui;
     local cfg = X.config;
@@ -420,7 +425,7 @@ local function windowsPage(ctx)
         "Character, Inventory, Actions, the menus, hotbars, HP/MP/TP, target and party. Off: the game's own menus.", uiChanged);
     toggle(ctx, u, 'esc_menu', 'Esc opens the System menu',
         'When nothing is open or targeted, as in FFXIV. Off: Esc is the game\'s then.');
-    toggle(ctx, u, 'own_menu', "'-' opens xifui's main menu", "The game's own main menu is still there: Main Menu, \"The game's main menu\".", uiChanged);
+    toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: '-' is the game's own main menu again. It is always in the System menu too: Original Main Menu.", uiChanged);
     toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', "Nearest first, only those on screen and in reach. Off: Tab is the game's own.", uiChanged);
     toggle(ctx, u, 'click_target', 'Click someone to target them',
         'At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).', uiChanged);
@@ -433,6 +438,20 @@ local function windowsPage(ctx)
         "During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log.");
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
     toggle(ctx, u, 'xiv_fonts', "FFXIV's typefaces", "Titles, labels, text and numbers in FFXIV's own typefaces, imported from your FFXIV client. Off (or not imported): Segoe UI.");
+    heading(ctx, 'On screen');
+    note(ctx, 'Show or hide each part of the HUD (hotbars: their own page). HUD Layout moves and sizes them.');
+    local wm = require('modules.ui.wm');
+    for _, it in ipairs(M.ON_SCREEN) do
+        local y = label(ctx, it[2]);
+        local on = wm.isOpen(it[1]);
+        imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
+        local now = W.toggle('##xc_show_' .. it[1], on and 'Shown' or 'Hidden', on);
+        if now ~= on then
+            if now then wm.open(it[1]); else wm.close(it[1]); end
+            saveNow();
+        end
+        ctx.y = y + ROW * s;
+    end
     heading(ctx, 'Size');
     local cur = tonumber(get(u, 'base_step')) or 0;
     local curName = M.STEPS[1][2];
