@@ -527,7 +527,7 @@ local function takeOver(addr)
     O.pitch = clampPitch(O.pitch);
     O.active, O.wroteYaw = true, nil;
     O.near, O.pulledAt, O.growSpeed, O.wrote, O.wroteDist = nil, nil, 0, nil, nil;   -- walls seen before no longer apply
-    O.pullView = nil;
+    O.pullView, O.nudge, O.wallAt = nil, nil, nil;
     debug.log('camera held: yaw %.3f pitch %.3f dist %.2f', O.yaw, O.pitch, O.dist);
 end
 
@@ -573,7 +573,11 @@ end
 -- game lets the camera ease some 0.3 yalm past where it holds it at a wall before pulling it in again (a
 -- camtrace: held at 1.92, pulled at 2.23), so probing a wall that is still there drew the camera through it
 -- every half second.
-local WALL_PULL  = 0.2;   -- yalms: smaller pulls are the game's own nudges, not a wall
+local WALL_PULL  = 0.12;  -- yalms further in than the game's own nudge that make a wall
+local BIG_PULL   = 0.5;   -- yalms in that make a wall before the game's nudge is known
+local NUDGE_EASE = 0.3;   -- how quickly the measure of the game's nudge follows it, a frame
+local WALL_NEAR  = 0.6;   -- yalms past where a wall last held the camera that it eases out slowly
+local WALL_SPEED = 1.5;   -- yalms a second there
 local NEAR_MIN   = 0.05;  -- the game puts the camera at the head in a doorway: follow it there
 local NEAR_HOLD  = 0.25;  -- seconds the camera stays where the game pulled it before moving back out
 local NEAR_ACCEL = 20;    -- yalms a second, each second, it speeds up moving back out
@@ -656,19 +660,30 @@ local function apply(phase)
             local along = cx * ux + cy * uy + cz * uz;                       -- negative: in toward the head
             local px, py, pz = cx - along * ux, cy - along * uy, cz - along * uz;
             local across = math.sqrt(px * px + py * py + pz * pz);
-            -- A wall pulls it straight in, and a good way at once (a camtrace: 2.23 to 1.92). The game also nudges
+            -- A wall pulls it in a good way at once (camtraces: 2.23 to 1.92, 3.05 to 2.81). The game also nudges
             -- the camera every frame wherever it is: 0.02 in and 0.06 across in the open, 0.08 and 0.07 by a wall,
-            -- 0.14 and 0.07 elsewhere. Taken for walls, those nudges held the camera in and crept it ever closer,
-            -- to the head in the open, and back in whenever it was zoomed out.
-            local wall = along < -WALL_PULL and across <= -along * 0.5;
+            -- 0.14 and 0.07 elsewhere, 0.01 and 0.16 by another wall. Taken for walls, those nudges held the camera
+            -- in and crept it ever closer; asking a wall to pull straight in missed real ones under a sideways
+            -- nudge, and the camera went on into the wall for a few frames. So a wall is a pull WALL_PULL further in
+            -- than the game's own nudge here (O.nudge: how far in it has been moving the camera, frames without one).
+            -- (only inward nudges count: one up a slope moves it out; the first frame held learns it, unless a
+            -- big pull says a wall)
+            local wall;
+            if O.nudge == nil then
+                wall = along < -BIG_PULL;
+                if not wall then O.nudge = math.min(along, 0); end
+            else
+                wall = along - O.nudge < -WALL_PULL;
+                if not wall then O.nudge = math.min(0, O.nudge + (along - O.nudge) * NUDGE_EASE); end
+            end
             if M.trace and M.sys.now() < M.trace then
-                debug.log('trace: wrote %.2f (held %.2f near %s) game in %+.3f across %.3f%s',
-                    wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', along, across, wall and ' WALL' or '');
+                debug.log('trace: wrote %.2f (held %.2f near %s) game in %+.3f across %.3f (nudge %+.3f)%s',
+                    wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', along, across, O.nudge or 0, wall and ' WALL' or '');
             end
             if wall then
                 local gd = math.max(wd + along, NEAR_MIN);
                 if debug.on and not O.near then debug.log('collision: the game pulled the camera in to %.2f (held %.2f)', gd, O.dist); end
-                O.near, O.pulledAt, O.growSpeed = gd, M.sys.now(), 0;
+                O.near, O.pulledAt, O.growSpeed, O.wallAt = gd, M.sys.now(), 0, gd;
                 local px, py = playerXY();
                 O.pullView = { yaw = O.yaw, pitch = O.pitch, dist = O.dist, x = px, y = py };
             end
@@ -1268,6 +1283,9 @@ function M.update()
     if rate ~= 0 and dt > 0 then keyTurn(-rate * dt); end
     if O.near and t - (O.pulledAt or 0) >= NEAR_HOLD and M.viewChanged() then
         O.growSpeed = math.min((O.growSpeed or 0) + NEAR_ACCEL * dt, NEAR_SPEED);
+        -- near where a wall last held it, slowly: the game reports a wall only once the camera is in it (a frame
+        -- late), so the camera should be only a little way past where it was held by then
+        if O.wallAt and O.near < O.wallAt + WALL_NEAR then O.growSpeed = math.min(O.growSpeed, WALL_SPEED); end
         O.near = O.near + O.growSpeed * dt;
         if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
     end

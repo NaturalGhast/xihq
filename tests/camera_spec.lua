@@ -1268,6 +1268,33 @@ test('walls: zoomed out past a steady game nudge (0.14 in, 0.07 across), the cam
     eq(camera.O.near, nil, 'out at the zoom (it crept back in to 1.7)');
 end);
 
+test('walls: a wall under a sideways nudge is still a wall, and the camera barely goes past it', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    local function game()                                      -- the game: nudges 0.16 across, and holds the camera
+        local c = getCam();                                    -- at 2.81 once it is past 3.04 (as in a camtrace)
+        local yaw, pitch, d = orbit.angles(c, f);
+        if d > 3.04 then d = 2.81; end
+        setCam(orbit.position(f, yaw + 0.16 / d, pitch, d), f);
+    end
+    camera.update(); camera.beginScene(true); game(); camera.endScene(true);
+    near(camera.O.near, 2.81, 'held at the wall', 0.02);
+    for _ = 1, 30 do clock = clock + 1 / 60; camera.update(); camera.beginScene(true); game(); camera.endScene(true); end
+    near(camera.O.near, 2.81, 'held there, the nudge never taken for more', 0.02);
+    camera.O.dist = camera.O.dist + 2;                         -- zoomed out: eases out to look
+    local farthest = 0;
+    for _ = 1, 120 do
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        farthest = math.max(farthest, select(3, gameAngles()));
+        game(); camera.endScene(true);
+    end
+    eq(farthest < 3.1, true, ('never drawn more than a hair past where the game pulls it (%.2f)'):format(farthest));
+    near(camera.O.near, 2.81, 'back at the wall', 0.05);
+end);
+
 test('walls: the camera turned along a wall comes back out where it clears', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
