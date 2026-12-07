@@ -1,7 +1,7 @@
 # HUD Layout and scaling
 
 Move and size everything that stays on screen, as in XIV's HUD Layout: the HP/MP/TP bars, the target
-bar, cast bars, party list, hotbars, menu bar and minimap. Keep up to four layouts and switch between
+bar, cast bars, party list, hotbars, menu bar, minimap and chat window. Keep up to four layouts and switch between
 them. Three layers of size keep everything sharp on any screen, from 1080p to 4K.
 
 <!-- screenshot: HUD Layout open: the dimmed grid, every element outlined with its name, one selected in orange, the dialog with layouts 1-4 and the element dropdown -->
@@ -69,6 +69,12 @@ Sizes come in three layers, as in XIV. The first two are on the settings' **Wind
 2. **Default size** (60% to 160%): every window, and every HUD element without a size of its own.
 3. Each HUD element's own size, from HUD Layout.
 
+The chat window follows the same three layers. Its **Text size** setting comes on top of them, and
+when its size changes the window grows or shrinks with its text, keeping its bottom-left corner.
+
+While you drag **Default size**, the HUD follows it as you go and the settings window keeps its size
+until you let go. Then everything settles once.
+
 **Apply to every HUD element** clears the sizes set in HUD Layout, so all of it follows the default
 size.
 
@@ -88,6 +94,7 @@ right edge, and something in the middle stays centred.
 
 - Four layouts.
 - No Duty filter: XIHQ has no duty elements yet.
-- The chat window isn't part of HUD Layout.
+- The chat window has no **Shown** tick in HUD Layout: turn it off in its own settings. Its place
+  and size can still be set there, or by dragging its tabs and corner as usual.
 - The target's cast bar sits on the target bar and moves with it. Show or hide it on the settings'
   **Windows** page, **On screen**.

@@ -32,6 +32,7 @@ local function registerAll()
     for _, d in ipairs(hud.defs()) do wm.register(d); end
     for _, d in ipairs(hotbar.defs()) do wm.register(d); end
     wm.register(minimap.def());
+    wm.register(require('modules.ui.chatplace').def);   -- the chat, sized and placed in HUD Layout
     wm.register(require('modules.ui.windows.areamap').def);
     wm.register(require('modules.ui.windows.journal').def);
     wm.register(require('modules.ui.windows.currency').def);

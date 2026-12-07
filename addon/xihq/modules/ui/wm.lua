@@ -367,6 +367,15 @@ function M.ownSize(t)
     return type(v) == 'number' and v or nil;
 end
 
+---The chat window's size factor (modules/chat asks; it draws its own window): the base size, or with the
+---base size on Auto the screen when the chat grows with it (auto ~= false) and 1 when not, times its own size
+---from HUD Layout or the default size.
+function M.chatSize(scale, auto)
+    local step = M.S and tonumber(M.S.base_step) or 0;
+    local base = (step and step > 0) and M.base(scale) or (auto ~= false and (scale or 1) or 1);
+    return base * M.sizeOf('chat');
+end
+
 ---A HUD element's size factor (its own, or the default size).
 function M.sizeOf(id)
     local st = M.S and M.S.windows and M.S.windows[id];
@@ -450,6 +459,8 @@ local function drawHud(def, st, sw, sh)
     local x, y = place.x, place.y;
     if not x then   -- not placed: at its home, which follows the screen and sizes (nothing stored)
         x, y = M.hudHome(def, s, sw, sh, ed and function (id) return ed.draft[id]; end or state);
+    elseif not ed and M.sizeHeld() then   -- a size being dragged: where it will settle, nothing stored yet
+        x, y = M.liveXY(def, st, sw, sh);
     end
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
@@ -491,8 +502,30 @@ end
 
 local function num(t, k) local v = t and rawget(t, k); return type(v) == 'number' and v or nil; end
 
+---Where a placed window goes, kept by its anchor, from what it was placed at (b0, s0 on a w0 x h0 screen)
+---to base and scale on sw x sh. nil when it isn't placed.
+local function anchored(def, st, b0, s0, w0, h0, base, scale, sw, sh)
+    local x, y = num(st, 'x'), num(st, 'y');
+    if not (x and y) or def.dock then return nil; end
+    local bw0, bh0, bw1, bh1;
+    if def.hud then
+        local own = M.ownSize(st);
+        bw0, bh0 = M.hudBox(def, b0 * (own or s0));
+        bw1, bh1 = M.hudBox(def, base * (own or scale));
+    else
+        local ww, wh = num(st, 'w') or def.w or 0, num(st, 'h') or def.h or 0;
+        bw0, bh0, bw1, bh1 = ww * b0 * s0, wh * b0 * s0, ww * base * scale, wh * base * scale;
+    end
+    local nx = M.anchorAxis(x, bw0, w0, bw1, sw);
+    local ny = M.anchorAxis(y, bh0, h0, bh1, sh);
+    -- kept on the screen
+    nx = math.max(0, math.min(nx, sw - bw1));
+    ny = math.max(0, math.min(ny, sh - bh1));
+    return math.floor(nx + 0.5), math.floor(ny + 0.5);
+end
+
 ---Moves every placed window for a change of base size, default size or screen (from what they were
----placed at, kept in the settings). Nothing while HUD Layout is open.
+---placed at, kept in the settings). Nothing while HUD Layout is open, or while a size is being dragged.
 function M.reanchor(sw, sh)
     local S = M.S;
     local base, scale = M.baseS, num(S, 'scale') or 1;
@@ -502,23 +535,9 @@ function M.reanchor(sw, sh)
     if not (b0 and s0 and w0 and h0) or w0 <= 0 or h0 <= 0 then return false; end
     for _, def in ipairs(M.list) do
         local st = S.windows and S.windows[def.id];
-        local x, y = num(st, 'x'), num(st, 'y');
-        if x and y and not def.dock then
-            local bw0, bh0, bw1, bh1;
-            if def.hud then
-                local own = M.ownSize(st);
-                bw0, bh0 = M.hudBox(def, b0 * (own or s0));
-                bw1, bh1 = M.hudBox(def, base * (own or scale));
-            else
-                local ww, wh = num(st, 'w') or def.w or 0, num(st, 'h') or def.h or 0;
-                bw0, bh0, bw1, bh1 = ww * b0 * s0, wh * b0 * s0, ww * base * scale, wh * base * scale;
-            end
-            local nx = M.anchorAxis(x, bw0, w0, bw1, sw);
-            local ny = M.anchorAxis(y, bh0, h0, bh1, sh);
-            -- kept on the screen
-            nx = math.max(0, math.min(nx, sw - bw1));
-            ny = math.max(0, math.min(ny, sh - bh1));
-            st.x, st.y = math.floor(nx + 0.5), math.floor(ny + 0.5);
+        local nx, ny = anchored(def, st, b0, s0, w0, h0, base, scale, sw, sh);
+        if nx then
+            st.x, st.y = nx, ny;
             if not def.hud then moving[def.id] = true; end   -- ImGui is told the new place
         end
     end
@@ -526,14 +545,40 @@ function M.reanchor(sw, sh)
     return true;
 end
 
+-- ---------------------------------------------------------------- a size being dragged
+-- A size slider calls holdSize every frame it is held. Meanwhile the HUD follows the size live, each element
+-- drawn where reanchor will put it (from where it was placed, so nothing builds up or jumps), with nothing
+-- stored; and framed windows keep the size they had, so the settings window and its slider don't move under
+-- the mouse (that fought the drag: everything shimmered). Let go, reanchor runs once.
+
+function M.holdSize() M.heldAt = M.frames or 0; end
+
+---Whether a size is being dragged (held this frame or the last).
+function M.sizeHeld() return M.heldAt ~= nil and M.heldAt >= (M.frames or 0) - 1; end
+
+---A placed element's place for the size being dragged (its stored place when there's nothing to go by).
+function M.liveXY(def, st, sw, sh)
+    local S = M.S;
+    local b0, s0, w0, h0 = num(S, 'placed_base'), num(S, 'placed_scale'), num(S, 'placed_sw'), num(S, 'placed_sh');
+    local nx, ny;
+    if b0 and s0 and w0 and h0 and w0 > 0 and h0 > 0 then
+        nx, ny = anchored(def, st, b0, s0, w0, h0, M.baseS, num(S, 'scale') or 1, sw, sh);
+    end
+    if nx then return nx, ny; end
+    return st.x, st.y;
+end
+
 function M.draw(scale)
     M.frames = (M.frames or 0) + 1;
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     M.baseS = M.base(scale);
-    theme.s = M.baseS * (M.S.scale or 1);
+    -- a size being dragged: windows stay at the size they had (the HUD follows it live; drawHud)
+    local held = M.sizeHeld();
+    if not held or not M.steadyS then M.steadyS = M.baseS * (M.S.scale or 1); end
+    theme.s = held and M.steadyS or M.baseS * (M.S.scale or 1);
     local ed = M.editor and M.editor.on and M.editor;
-    if not ed and sw > 0 and sh > 0 then pcall(M.reanchor, sw, sh); end
+    if not ed and not held and sw > 0 and sh > 0 then pcall(M.reanchor, sw, sh); end
     M.popupOpen = imgui.IsPopupOpen('', ImGuiPopupFlags_AnyPopupId + ImGuiPopupFlags_AnyPopupLevel);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
     imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
@@ -550,6 +595,7 @@ function M.draw(scale)
     W.beginFrame();
     if ed then pcall(ed.drawBack, sw, sh); end
     for _, def in ipairs(M.list) do
+      if not def.external then   -- the chat draws itself (chatplace.lua)
         local st = state(def.id);
         local show;
         if ed then
@@ -571,6 +617,7 @@ function M.draw(scale)
                 if not M.errors[def.id] then M.errors[def.id] = true; print('[XIHQ] window ' .. def.id .. ': ' .. tostring(err)); end
             end
         end
+      end
     end
     if ed then
         local okE, errE = pcall(ed.drawFront, sw, sh);

@@ -2715,7 +2715,9 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
     hl.askDefaultAll();
     W.menu.items[1][2]();   -- Default All
     W.closeMenu();
-    for _, def in ipairs(hl.elements()) do eq(hl.draft[def.id].x, nil, 'home: ' .. def.id); end
+    for _, def in ipairs(hl.elements()) do
+        if not def.external then eq(hl.draft[def.id].x, nil, 'home: ' .. def.id); end   -- (the chat: given its home)
+    end
     eq(S.hud_layouts[1].party.x, 904, 'the saved layout untouched');
     eq(S.windows.party.x, 904, 'the screen too');
     -- Save: in use and in the layout, homes that follow the screen
@@ -2737,6 +2739,93 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
         st.x, st.y, st.size, st.open = v[1], v[2], v[3], v[4];
     end
     S.scale, S.hud_layouts, S.hud_layout, S.base_step = keepScale, nil, nil, 0;
+    S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
+    frames(1);
+    if not ok then error(err, 0); end
+end);
+
+test('sizes: a size dragged moves the HUD live and settles once; the chat is sized and placed with the HUD', function ()
+    local wm = ui.wm;
+    local hl = require('modules.ui.hudlayout');
+    local theme = require('modules.ui.theme');
+    local party, chatSt = wm.state('party'), wm.state('chat');
+    local keep = { rawget(party, 'x'), rawget(party, 'y'), rawget(party, 'size'), rawget(chatSt, 'size'), S.scale };
+    local realChat = package.loaded['modules.chat.init'];
+    local ok, err = pcall(function ()
+    S.scale, S.base_step, S.hud_layouts, S.hud_layout = 1, 0, nil, nil;
+    party.x, party.y, party.size = 900, 500, nil;   -- placed in the middle third
+    S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
+    frames(2);
+    eq(S.placed_scale, 1, 'noted at 100%');
+
+    -- the default size dragged: each tick the HUD follows, nothing stored, windows keep their size
+    for _, v in ipairs({ 1.1, 1.25, 1.4, 1.3, 1.5 }) do
+        S.scale = v;
+        wm.holdSize();   -- the slider, held
+        frames(1);
+        noErrors();
+        eq(rawget(party, 'x'), 900, v .. ': its place not stored while dragged');
+        local w = wm.hudBox(wm.defs.party, v);
+        eq(math.abs(wm.hudInfo.party.x - (1150 - w / 2)) <= 1, true, v .. ': drawn live, its centre kept');
+        eq(theme.s, 1, v .. ': windows (the slider among them) keep their size');
+        eq(S.placed_scale, 1, v .. ': not settled yet');
+    end
+    -- let go: settles once, from where it was placed (no steps built up)
+    frames(2);
+    local w = wm.hudBox(wm.defs.party, 1.5);
+    eq(math.abs(party.x - (1150 - w / 2)) <= 1, true, 'settled where it was drawn');
+    eq(S.placed_scale, 1.5, 'settled at 150%');
+    eq(theme.s, 1.5, 'windows at the new size');
+
+    -- the chat: a HUD element of its own, drawn by the chat itself
+    eq(wm.defs.chat ~= nil and wm.defs.chat.hud, true, 'the chat is a HUD element');
+    eq(wm.hudInfo.chat, nil, 'wm never draws it');
+    local listed;
+    for _, it in ipairs(hl.choices()) do if it.key == 'chat' then listed = it.label; end end
+    eq(listed, 'Chat', 'in HUD Layout\'s list');
+    eq(wm.chatSize(1, true), 1.5, 'the default size');
+    S.base_step = 300;
+    eq(wm.chatSize(1, true), 3, 'times the base size');
+    S.base_step = 0;
+    eq(wm.chatSize(2, true), 3, 'or the screen, on Auto');
+    eq(wm.chatSize(2, false), 1.5, 'not when it doesn\'t grow with the screen');
+
+    -- sized and moved in HUD Layout (a stand-in for the chat's window)
+    local moved;
+    package.loaded['modules.chat.init'] = {
+        box = function () return { x = 20, y = 600, w = 600, h = 300 }; end,
+        placeAt = function (b) moved = b; end,
+    };
+    hl.open();
+    hl.choose('chat');
+    _G.lastIds = {};
+    frames(1);
+    noErrors();
+    eq(_G.lastIds['##hshow'], nil, 'no Shown: the chat\'s own settings turn it off');
+    local x0, y0, x1, y1 = hl.box(wm.defs.chat, 1920, 1080);
+    eq(x0 == 20 and y1 == 900 and x1 - x0 == 600, true, 'its own box');
+    hl.resize('chat', 1.6, 1920, 1080);
+    x0, y0, x1, y1 = hl.box(wm.defs.chat, 1920, 1080);
+    eq(math.abs((x1 - x0) - 640) <= 1, true, 'the box grows with its size');
+    hl.move('chat', 400, 400, 1920, 1080);
+    hl.save();
+    eq(rawget(chatSt, 'size'), 1.6, 'its size saved');
+    eq(rawget(chatSt, 'x'), nil, 'its place is the chat\'s own');
+    eq(moved and moved.x == 400 and moved.y == 400, true, 'moved there');
+    eq(wm.chatSize(1, true), 1.6, 'the chat is told its size');
+    -- Default: the default size, at its home (bottom left)
+    hl.default('chat');
+    local p = hl.draft.chat;
+    eq(p.size, nil, 'default size');
+    eq(p.x, math.floor(0.01 * 1920 + 0.5), 'at the left');
+    x0, y0, x1, y1 = hl.box(wm.defs.chat, 1920, 1080);
+    eq(math.abs(y1 - 0.92 * 1080) <= 1, true, 'its bottom on its point');
+    hl.close();
+    end);
+    package.loaded['modules.chat.init'] = realChat;
+    hl.close();
+    party.x, party.y, party.size, chatSt.size, S.scale = keep[1], keep[2], keep[3], keep[4], keep[5];
+    S.base_step, S.hud_layouts, S.hud_layout = 0, nil, nil;
     S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
     frames(1);
     if not ok then error(err, 0); end

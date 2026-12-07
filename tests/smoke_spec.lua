@@ -232,6 +232,52 @@ test('hiding the log keeps the line and tabs, and showing it again works', funct
     for k = 1, 2 do chat.draw(2.0); end
 end);
 
+test("the window follows XIHQ's sizes: text and box grow together, its bottom-left kept", function ()
+    local realSize, realPos, realWm = imgui.SetNextWindowSize, imgui.SetNextWindowPos, package.loaded['modules.ui.wm'];
+    local sized, placed;
+    rawset(imgui, 'SetNextWindowSize', function (v, cond) if cond == ImGuiCond_Always then sized = { v[1], v[2] }; end end);
+    rawset(imgui, 'SetNextWindowPos', function (v, cond) if cond == ImGuiCond_Always then placed = { v[1], v[2] }; end end);
+    local F, realAlways = nil, ImGuiCond_Always;
+    ImGuiCond_Always = 2;   -- told apart from FirstUseEver here
+    package.loaded['modules.ui.wm'] = { chatSize = function (scale, auto) return F; end };
+    local ok, err = pcall(function ()
+        F = 1;
+        chat.draw(2.0); chat.draw(2.0);
+        sized, placed = nil, nil;
+        eq(chat.sizeFactor(2.0), 1, "XIHQ's size, not the screen's");
+        eq(chat.box().w, 620, 'its box, for HUD Layout');
+        F = 1.5;
+        chat.draw(2.0);
+        eq(sized and sized[1] == 930 and sized[2] == 480, true, 'the box grows with it');
+        eq(placed and placed[1] == 0 and placed[2] == 320 - 480, true, 'its bottom-left kept');
+        sized, placed = nil, nil;
+        chat.draw(2.0);
+        eq(sized, nil, 'once');
+        -- moved by HUD Layout as the size changes: there, at the new size
+        chat.placeAt({ x = 100, y = 200 });
+        F = 0.75;
+        chat.draw(2.0);
+        eq(placed and placed[1] == 100 and placed[2] == 200, true, 'where HUD Layout put it');
+        eq(sized and sized[1] == 310 and sized[2] == 160, true, 'at the new size');
+        -- the text size alone doesn't move the box
+        sized = nil;
+        settings.font_size = 18;
+        chat.draw(2.0);
+        eq(sized, nil, 'the text size is its own');
+        settings.font_size = 15;
+        -- without XIHQ's windows: by the screen, as before
+        package.loaded['modules.ui.wm'] = nil;
+        eq(chat.sizeFactor(2.0), settings.auto_scale and 2.0 or 1, 'the screen');
+    end);
+    rawset(imgui, 'SetNextWindowSize', realSize);
+    rawset(imgui, 'SetNextWindowPos', realPos);
+    package.loaded['modules.ui.wm'] = realWm;
+    ImGuiCond_Always = realAlways;
+    chat.C.lastF = nil;
+    chat.draw(2.0);
+    if not ok then error(err, 0); end
+end);
+
 test('space opens the input line and blocks the game', function ()
     local e = { wparam = 0x20, lparam = 0, blocked = false };
     chat.key(e);

@@ -57,7 +57,7 @@ function M.slider(id, x, y, w, v, lo, hi, step)
     local kx = x + w * f;
     dl:AddCircleFilled({ kx, ty }, 8 * s, theme.u32((hover or down) and { 0.95, 0.92, 0.85 } or { 0.78, 0.76, 0.72 }), 16);
     dl:AddCircle({ kx, ty }, 8 * s, theme.u32({ 0, 0, 0 }, 0.6), 16, 1 * s);
-    return v;
+    return v, down;
 end
 
 -- A row's label (and its help, on hover over the row). Returns the row's y.
@@ -111,7 +111,9 @@ local function slider(ctx, t, key, text, help, lo, hi, step, fmt, after)
     local s = theme.s;
     local y = label(ctx, text, help);
     local v = tonumber(get(t, key)) or lo;
-    local nv = M.slider('##xc_' .. key .. '_' .. tostring(t), ctx.cx, y + 5 * s, ctx.cw - 110 * s, v, lo, hi, step);
+    local nv, held = M.slider('##xc_' .. key .. '_' .. tostring(t), ctx.cx, y + 5 * s, ctx.cw - 110 * s, v, lo, hi, step);
+    -- the default size, held: the HUD follows it live, this window keeps its size until let go
+    if held and key == 'scale' then require('modules.ui.wm').holdSize(); end
     if nv ~= v then
         t[key] = nv;
         changed();

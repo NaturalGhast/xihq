@@ -44,7 +44,7 @@ function M.name(def) return def.label or M.NAMES[def.id] or def.id; end
 M.KINDS = { { 'system', 'System' }, { 'hotbars', 'Hotbars' } };
 
 -- The dropdown's order within a kind (the rest after these, by name; hotbars by number).
-M.ORDER = { parameters = 1, target = 2, castbar = 3, party = 4, minimap = 5, menubar = 6 };
+M.ORDER = { parameters = 1, target = 2, castbar = 3, party = 4, chat = 5, minimap = 6, menubar = 7 };
 
 function M.kind(def)
     return def.hudKind or (tostring(def.id):match('^hotbar%d') and 'hotbars') or 'system';
@@ -138,7 +138,12 @@ function M.apply(layout)
         local p = layout[def.id];
         if p then
             local st = wm.state(def.id);
-            st.x, st.y, st.size, st.open = p.x, p.y, wm.ownSize(p), p.open ~= false;
+            if def.external then   -- the chat: its size here, its place its own (moved there if set)
+                st.size, st.open = wm.ownSize(p), true;
+                if p.x and def.moveTo then def.moveTo(p.x, p.y); end
+            else
+                st.x, st.y, st.size, st.open = p.x, p.y, wm.ownSize(p), p.open ~= false;
+            end
         end
     end
 end
@@ -207,6 +212,11 @@ local function sizeOf(p) return wm.ownSize(p) or S().scale or 1; end
 function M.box(def, sw, sh)
     local p = M.draft[def.id];
     local s = wm.baseS * sizeOf(p);
+    if def.box then   -- the chat: its own window, scaled from the size it is drawn at
+        local w, h, bx, by = def.box(s, wm.baseS * wm.sizeOf(def.id), sw, sh);
+        local x, y = p.x or bx, p.y or by;
+        return x, y, x + w, y + h;
+    end
     local w, h = wm.hudBox(def, s);
     local x, y = p.x, p.y;
     if not x then x, y = wm.hudHome(def, s, sw, sh, function (id) return M.draft[id]; end); end
@@ -259,6 +269,15 @@ function M.default(id)
     local p = M.draft[id];
     if not p then return; end
     p.x, p.y, p.size = nil, nil, nil;
+    local def = wm.defs[id];
+    if def and def.box then   -- the chat keeps its own place: given its home, moved there on Save
+        local io = imgui.GetIO();
+        local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+        local x0, y0, x1, y1 = M.box(def, sw, sh);
+        local fx, fy = def.x or 0.01, def.y or 0.92;
+        p.x = math.floor(fx * sw - wm.thirdAnchor(fx) * (x1 - x0) + 0.5);
+        p.y = math.floor(fy * sh - wm.thirdAnchor(fy) * (y1 - y0) + 0.5);
+    end
     M.dirty = true;
 end
 
@@ -446,10 +465,11 @@ function M.dialogBody(x, y, w, h, s, sw, sh)
     if W.gear('##hlelemgear', gs) then
         if def then
             local p = M.draft[def.id];
-            W.openMenu(M.name(def), {
-                { p.open and 'Hide it' or 'Show it', function () p.open = not p.open; M.dirty = true; end },
-                { 'Default (place and size)', function () M.default(def.id); end },
-            });
+            local items = { { 'Default (place and size)', function () M.default(def.id); end } };
+            if not def.alwaysShown then
+                table.insert(items, 1, { p.open and 'Hide it' or 'Show it', function () p.open = not p.open; M.dirty = true; end });
+            end
+            W.openMenu(M.name(def), items);
         else
             W.openMenu('Current UI Element', { { 'Pick one from the list, or on the screen', function () end, true } });
         end
@@ -463,9 +483,11 @@ function M.dialogBody(x, y, w, h, s, sw, sh)
         imgui.SetCursorScreenPos({ px + 50 * s, cy });
         local dir = W.stepper('##hsize', ('%d%%'):format(math.floor(sizeOf(p) * 100 + 0.5)), 130 * s);
         if dir ~= 0 then M.resize(def.id, M.step(sizeOf(p), dir), sw, sh); end
-        imgui.SetCursorScreenPos({ px + 196 * s, cy + 1 * s });
-        local open = W.toggle('##hshow', 'Shown', p.open ~= false);
-        if open ~= (p.open ~= false) then p.open = open; M.dirty = true; end
+        if not def.alwaysShown then
+            imgui.SetCursorScreenPos({ px + 196 * s, cy + 1 * s });
+            local open = W.toggle('##hshow', 'Shown', p.open ~= false);
+            if open ~= (p.open ~= false) then p.open = open; M.dirty = true; end
+        end
         local x0, y0 = M.box(def, sw, sh);
         W.textRight(dl, px + pw, cy + 5 * s, ('X %d  Y %d'):format(x0, y0), theme.C.dim, 13, 'number');
     else

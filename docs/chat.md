@@ -28,7 +28,8 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
   stays in the log.
 - **Japanese text** shows properly.
 - **Scaling**: text is drawn at its real size for your screen, not stretched. The size is set for 1080p
-  and grows on bigger screens.
+  and grows on bigger screens. The window follows XIHQ's **Base size** and **Default size**, and its own
+  size in HUD Layout, like the rest of the HUD.
 
 You start with four tabs:
 

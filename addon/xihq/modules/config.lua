@@ -59,6 +59,8 @@ local function sliderF(label, key, s, lo, hi, fmt, after)
         s[key] = v[1];
         if after then after(); end
     end
+    -- the default size, held: the HUD follows it live, settling once let go (wm.holdSize)
+    if key == 'scale' and imgui.IsItemActive() then pcall(function () require('modules.ui.wm').holdSize(); end); end
     if imgui.IsItemDeactivatedAfterEdit() then save(); end
 end
 

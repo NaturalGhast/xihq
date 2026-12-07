@@ -1551,6 +1551,20 @@ function M.setLogHidden(hide)
     save();
 end
 
+---The window's size factor: XIHQ's base size times the chat's own size from HUD Layout, or the default size
+---(wm.chatSize); the screen when it grows with it, if XIHQ's windows can't say.
+function M.sizeFactor(scale)
+    local wm = package.loaded['modules.ui.wm'];
+    if type(wm) == 'table' and wm.chatSize then
+        local ok, f = pcall(wm.chatSize, scale, S.auto_scale);
+        if ok and type(f) == 'number' and f > 0 then return f; end
+    end
+    return S.auto_scale and scale or 1;
+end
+
+---The window's box as last drawn ({ x, y, w, h }; nil before), for HUD Layout.
+function M.box() return C.lastBox; end
+
 -- A split tab's one tab, under its log: drag it to move the window, drop it on the log's tabs to put it back,
 -- right-click it for its menu.
 local function splitTabBar(dl, n, tab, x0, y0, x1, k, px, ws)
@@ -1683,8 +1697,18 @@ function M.draw(scale)
     -- Over the world like the HUD: its colours stay readable on any theme (put back after drawing).
     local hud = theme.forHud ~= nil and pcall(theme.forHud, true);
 
-    local fontSize = math.floor(S.font_size * (S.auto_scale and scale or 1) + 0.5);
+    local f = M.sizeFactor(scale);
+    local fontSize = math.floor(S.font_size * f + 0.5);
     local k = fontSize / 15;
+    -- XIHQ's sizes changed (base size, default size, its size in HUD Layout): the window grows or shrinks with
+    -- them, its bottom-left kept (or where HUD Layout put it)
+    if C.lastF and C.lastBox and math.abs(f - C.lastF) > 1e-6 then
+        local b, r = C.lastBox, f / C.lastF;
+        local nb = C.setBox or { x = b.x, y = b.y + b.h - b.h * r };
+        if not nb.w then nb.w, nb.h = b.w * r, b.h * r; end
+        C.setBox = nb;
+    end
+    C.lastF = f;
     local pushed = pcall(imgui.PushFont, C.font, fontSize);
     look.font, look.fontPx = C.font, fontSize;
     look.xiv = S.xiv_font ~= false and xivfont.ready;
