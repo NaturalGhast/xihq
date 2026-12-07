@@ -338,7 +338,7 @@ local function windowsTab(u)
     check("XIHQ's windows", 'enabled', u, changed);
     tip("Off: the game's own menus and HUD.");
     -- sizes, as FFXIV's: a base step for the screen, a default size, and each HUD element's own (HUD Layout)
-    local STEP_NAMES = { [0] = 'Auto (by screen height)', [100] = '100% (HD)', [150] = '150% (Full HD)', [200] = '200% (WQHD)', [300] = '300% (4K)' };
+    local STEP_NAMES = { [0] = 'Auto (by screen height)', [100] = '100%', [150] = '150%', [200] = '200%', [300] = '300%' };
     local cur = tonumber(u.base_step) or 0;
     if imgui.BeginCombo('Base size', STEP_NAMES[cur] or STEP_NAMES[0]) then
         for _, v in ipairs({ 0, 100, 150, 200, 300 }) do
@@ -346,7 +346,7 @@ local function windowsTab(u)
         end
         imgui.EndCombo();
     end
-    tip('150% for 1080p, 300% for 4K.');
+    tip('Auto: 100% at 1080p, 200% at 4K.');
     sliderF('Default size', 'scale', u, 0.6, 1.6, '%.2f');
     tip('For anything not sized in HUD Layout.');
     if imgui.Button('Apply to every HUD element') then

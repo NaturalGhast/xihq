@@ -16,7 +16,7 @@ local function chat()
 end
 
 M.def = {
-    id = 'chat', label = 'Chat', hud = true, w = M.W, h = M.H, x = 0.01, y = 0.92,
+    id = 'chat', label = 'Chat', hud = true, w = M.W, h = M.H, x = 0, y = 0.99,   -- left edge, bottom 1% up
     -- drawn by the chat itself, never by wm; always shown (the chat's own settings turn it off)
     external = true, alwaysShown = true,
 };

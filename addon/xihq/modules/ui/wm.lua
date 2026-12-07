@@ -347,8 +347,8 @@ local HUD_FLAGS = bit.bor(WIN_FLAGS, ImGuiWindowFlags_NoResize, ImGuiWindowFlags
     ImGuiWindowFlags_NoBringToFrontOnFocus);
 
 -- ---------------------------------------------------------------- sizes
--- Three layers, as FFXIV's: a base step for the screen (Auto: grows with its height; or 100% for HD,
--- 150% Full HD, 200% WQHD, 300% 4K, where 150% is XIHQ's 1080p size), a default size for everything,
+-- Three layers, as FFXIV's: a base step for the screen (Auto: grows with its height, 100% at 1080p; or a
+-- step, read as XIV's UI scale: 100% is XIHQ's 1080p size, 200% twice that), a default size for everything,
 -- and each HUD element's own size (set in HUD Layout; none: the default).
 
 M.STEPS = { 100, 150, 200, 300 };
@@ -356,7 +356,7 @@ M.STEPS = { 100, 150, 200, 300 };
 ---The base factor: the screen's (height / 1080) on Auto, else the chosen step.
 function M.base(screen)
     local step = M.S and tonumber(M.S.base_step) or 0;
-    if step and step > 0 then return step / 150; end
+    if step and step > 0 then return step / 100; end
     return screen;
 end
 
@@ -392,11 +392,25 @@ end
 -- at its home, worked out each frame from the screen and its size, so it fits any screen and size. A home is
 -- a point on the screen (def.x, def.y, shares of it) and which part of the element sits on it, by the same
 -- thirds as reanchor: in the left third its left edge, the right third its right edge, the middle its centre
--- (anchorX / anchorY say otherwise). Elements of a stack (def.stack: the hotbars, then HP / MP / TP and the
--- cast bar) are centred across and piled up from the bottom edge in order, the shown ones first, so nothing
--- overlaps at any size and a hotbar shown later takes its place in the pile.
+-- (anchorX / anchorY say otherwise). Elements of a stack (def.stack: the EXP bar, HP / MP / TP, the hotbars,
+-- the cast bar) are centred across and piled up from the bottom edge in order, the shown ones first, so
+-- nothing overlaps at any size and a hotbar shown later takes its place in the pile.
+--
+-- The pile's gaps are XIV's default layout's (measured at 4K, UI 150%, HUD 80%: 1.2, so a share f of the
+-- screen is f * 1800 px at 1080p and 100%): the EXP bar's bottom 2.5% up, HP / MP / TP 0.6% over it, the
+-- first hotbar 4.1% over that, 3.5% between hotbars. They grow with the base and default sizes.
 
-M.HOME_MARGIN, M.STACK_GAP = 12, 6;   -- at 1080p (grows with the base size): the stack's gap to the bottom, between
+M.HOME_MARGIN, M.STACK_GAP = 45, 6;   -- at 1080p and 100%: the pile's gap to the bottom; others' gap
+M.PILE_GAP = { parameters = 11, firstBar = 74, bar = 63 };
+
+local function isBar(d) return d.id:match('^hotbar%d+$') ~= nil; end
+
+---The gap under d in the pile, d over prev (1080p px at 100%).
+local function pileGap(d, prev)
+    if d.id == 'parameters' then return M.PILE_GAP.parameters; end
+    if isBar(d) then return isBar(prev) and M.PILE_GAP.bar or M.PILE_GAP.firstBar; end
+    return M.STACK_GAP + (d.stackGap or 0);
+end
 
 ---Which part of a box sits on a point that is a share f of the screen: 0 (left / top edge), 0.5, 1.
 function M.thirdAnchor(f)
@@ -417,12 +431,13 @@ local function stackHome(def, s, sw, sh, placeOf)
         if sa ~= sb then return sa; end
         return (a.stackOrder or 0) < (b.stackOrder or 0);
     end);
-    local y = sh - M.HOME_MARGIN * base;
-    for _, d in ipairs(members) do
+    local k = base * (M.S and M.S.scale or 1);   -- the gaps' factor
+    local y = sh - M.HOME_MARGIN * k;
+    for i, d in ipairs(members) do
         local ds = s;
         if d ~= def then ds = base * (M.ownSize(placeOf(d.id)) or (M.S and M.S.scale) or 1); end
         local w, h = M.hudBox(d, ds);
-        if d ~= members[1] then y = y - (M.STACK_GAP + (d.stackGap or 0)) * base; end
+        if i > 1 then y = y - pileGap(d, members[i - 1]) * k; end
         y = y - h;
         if d == def then
             return math.floor((def.x or 0.5) * sw - (def.anchorX or 0.5) * w + 0.5), math.floor(y + 0.5);

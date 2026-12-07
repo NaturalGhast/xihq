@@ -51,9 +51,11 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 **Undo**
 - **Default** puts the selected element back in its default place and size. **Default All** puts
   everything back, after asking. Nothing changes on screen or in your saved layouts until **Save**.
-- Default places: hotbars centred along the bottom, piled up from the bottom edge (the shown ones
-  first), with HP/MP/TP and the cast bar just above them; the target bar at the top; the party list on
-  the left; the minimap at the top right; the menu bar at the bottom right.
+- Default places follow XIV's default layout. Along the bottom, centred and piled up from the bottom
+  edge: the EXP bar, HP/MP/TP over it, then the hotbars (the shown ones first), then the cast bar. The
+  gaps grow with your sizes. Buffs and debuffs at the top centre over the target bar; the party list at
+  the top left; the minimap at the top right; the chat at the bottom left; the inventory grid, main
+  menu and gil at the bottom right.
 - An element in its default place stays there when the screen or sizes change: it is placed again
   for the new screen, so a hotbar shown later joins the pile and nothing overlaps.
 - Closing (the X or **Esc**) with unsaved changes asks: **Save and close**, **Close without
@@ -64,8 +66,9 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 Sizes come in three layers, as in XIV. The first two are on the settings' **Windows** page, under
 **Size**:
 
-1. **Base size**: matches your screen, so the art stays sharp. **Auto (by screen height)**, or XIV's
-   steps: **100% (HD)**, **150% (Full HD)**, **200% (WQHD)**, **300% (4K)**.
+1. **Base size**: **Auto (by screen height)** grows with your screen: 100% at 1080p, 200% at 4K. Or
+   pick a step, **100%**, **150%**, **200%** or **300%**, read as XIV's UI scale: XIV at 150% looks
+   like XIHQ at 150%.
 2. **Default size** (60% to 160%): every window, and every HUD element without a size of its own.
 3. Each HUD element's own size, from HUD Layout.
 

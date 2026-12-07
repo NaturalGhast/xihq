@@ -19,8 +19,7 @@ M.V = V;
 
 local ROW = 34;
 M.TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
-M.STEPS = { { 0, 'Auto (by screen height)' }, { 100, '100% (HD)' }, { 150, '150% (Full HD)' }, { 200, '200% (WQHD)' },
-    { 300, '300% (4K)' } };
+M.STEPS = { { 0, 'Auto (by screen height)' }, { 100, '100%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
 
 local function get(t, k) return t and rawget(t, k); end
 local function changed() V.dirty = true; end
@@ -492,7 +491,7 @@ local function windowsPage(ctx)
         if st[1] == cur then curName = st[2]; end
         opts[#opts + 1] = { st[2], function () u.base_step = st[1]; saveNow(); end };
     end
-    choice(ctx, '##xc_base', 'Base size', '150% for 1080p, 300% for 4K.',
+    choice(ctx, '##xc_base', 'Base size', 'Auto: 100% at 1080p, 200% at 4K.',
         curName, opts);
     slider(ctx, u, 'scale', 'Default size', 'For anything not sized in HUD Layout.', 0.6, 1.6, 0.05,
         function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);

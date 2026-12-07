@@ -101,7 +101,7 @@ local defaults = T{
         enabled        = true,  -- XIHQ's own windows (Character, Inventory, Actions, hotbars, ...)
         scale          = 1.0,
         own_menu       = true,  -- '-' opens the System menu instead of the game's main menu
-        base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: FFXIV's steps (150% = 1080p)
+        base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: as XIV's UI scale (100% = 1080p)
         hud_layout     = 1,     -- the HUD layout in use (1-4)
         hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
         tab_target     = true,  -- Tab cycles enemies, nearest first

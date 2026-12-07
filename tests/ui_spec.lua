@@ -2752,8 +2752,8 @@ test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until
     eq(hl.use(3), false, 'never saved');
     eq(ui.hudLayout(3):find('No HUD layout 3') ~= nil, true, 'says so');
     -- the base step
-    S.base_step = 300;
-    eq(wm.base(1), 2, '300% = twice 1080p');
+    S.base_step = 200;
+    eq(wm.base(1), 2, "200% = twice 1080p, as XIV's UI scale");
     S.base_step = 0;
     S.windows.target.open = true;
     S.windows.parameters.size = nil;
@@ -2880,25 +2880,26 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
     local function check(sw, sh, what)
         frames(1);
         noErrors();
-        local b, m, g = wm.baseS, wm.HOME_MARGIN * wm.baseS, wm.STACK_GAP * wm.baseS;
+        local k, G = wm.baseS * S.scale, wm.PILE_GAP;   -- the pile's gaps grow with the base and default sizes
+        local m, g = wm.HOME_MARGIN * k, wm.STACK_GAP * k;
         -- from the bottom, centred: the EXP bar, HP / MP / TP, then the hotbars shown
         local ex, ey, ew, eh = home('exp', sw, sh);
         eq(math.abs(ex + ew / 2 - sw / 2) <= 1, true, what .. ': the EXP bar centred');
         eq(math.abs(ey + eh - (sh - m)) <= 1, true, what .. ': the EXP bar at the bottom');
         local px, py, pw, ph = home('parameters', sw, sh);
         eq(math.abs(px + pw / 2 - sw / 2) <= 1, true, what .. ': HP/MP/TP centred');
-        eq(math.abs(py + ph - (ey - g)) <= 1, true, what .. ': HP/MP/TP just above the EXP bar');
+        eq(math.abs(py + ph - (ey - G.parameters * k)) <= 1, true, what .. ': HP/MP/TP just above the EXP bar');
         local x1, y1, w1, h1 = home('hotbar1', sw, sh);
         local x2, y2, w2, h2 = home('hotbar2', sw, sh);
         local _, y4, _, h4 = home('hotbar4', sw, sh);
         local _, y3, _, h3 = home('hotbar3', sw, sh);
         eq(math.abs(x1 + w1 / 2 - sw / 2) <= 1 and math.abs(x2 + w2 / 2 - sw / 2) <= 1, true, what .. ': hotbars centred');
-        eq(math.abs(y1 + h1 - (py - g)) <= 1, true, what .. ': hotbar 1 just above HP/MP/TP');
-        eq(math.abs(y2 + h2 - (y1 - g)) <= 1, true, what .. ': hotbar 2 just above it');
-        eq(math.abs(y4 + h4 - (y2 - g)) <= 1, true, what .. ': then hotbar 4 (3 is hidden)');
+        eq(math.abs(y1 + h1 - (py - G.firstBar * k)) <= 1, true, what .. ': hotbar 1 above HP/MP/TP');
+        eq(math.abs(y2 + h2 - (y1 - G.bar * k)) <= 1, true, what .. ': hotbar 2 above it');
+        eq(math.abs(y4 + h4 - (y2 - G.bar * k)) <= 1, true, what .. ': then hotbar 4 (3 is hidden)');
         local _, cy, _, ch = home('castbar', sw, sh);
-        eq(math.abs(cy + ch - (y4 - g - 10 * b)) <= 1, true, what .. ': the cast bar above the hotbars shown');
-        eq(y3 + h3 <= cy - g + 1, true, what .. ': the hidden hotbar above them all');
+        eq(math.abs(cy + ch - (y4 - g - 10 * k)) <= 1, true, what .. ': the cast bar above the hotbars shown');
+        eq(y3 + h3 <= cy - G.firstBar * k + 1, true, what .. ': the hidden hotbar above them all');
         eq(y3 >= 0, true, what .. ': still on the screen');
         local mx, my, mw, mh = home('menubar', sw, sh);
         eq(math.abs(mx + mw - 0.985 * sw) <= 1 and math.abs(my + mh - 0.975 * sh) <= 1, true, what .. ': menu bar by its bottom right');
@@ -2917,7 +2918,7 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
         eq(rawget(S.windows.hotbar1, 'x'), nil, what .. ': its place not stored');
     end
     check(1920, 1080, '1080p');
-    io.DisplaySize, S.base_step = { x = 3840, y = 2160 }, 300;
+    io.DisplaySize, S.base_step = { x = 3840, y = 2160 }, 200;
     check(3840, 2160, '4K');
     eq(wm.baseS, 2, '4K: twice the base size');
     S.scale = 1.4;
@@ -2925,7 +2926,21 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
     io.DisplaySize, S.base_step = { x = 2560, y = 1080 }, 0;
     S.scale = 0.8;
     check(2560, 1080, 'ultrawide at 80%');
-    io.DisplaySize, S.scale = { x = 1920, y = 1080 }, 1;
+    -- XIV's default layout at the sizes it was measured at: 4K, UI 150%, HUD 80%
+    io.DisplaySize, S.base_step, S.scale = { x = 3840, y = 2160 }, 150, 0.8;
+    frames(1);
+    do
+        local _, ey, _, eh = home('exp', 3840, 2160);
+        local _, py, _, ph = home('parameters', 3840, 2160);
+        local _, y1, w1, h1 = home('hotbar1', 3840, 2160);
+        local _, y2, _, h2 = home('hotbar2', 3840, 2160);
+        eq(math.abs(ey + eh - 0.975 * 2160) <= 2, true, 'XIV: the EXP bar 2.5% up');
+        eq(math.abs(py + ph - (ey - 0.006 * 2160)) <= 2, true, 'XIV: HP / MP / TP 0.6% over it');
+        eq(math.abs(y1 + h1 - (py - 0.041 * 2160)) <= 2, true, 'XIV: hotbar 1 4.1% over that');
+        eq(math.abs(y2 + h2 - (y1 - 0.035 * 2160)) <= 2, true, 'XIV: 3.5% between hotbars');
+        eq(math.abs(w1 / 3840 - 0.21) < 0.015, true, 'XIV: hotbar 1 about 21% of the screen across');
+    end
+    io.DisplaySize, S.scale, S.base_step = { x = 1920, y = 1080 }, 1, 0;
     frames(1);
 
     -- in HUD Layout: moved, then Default puts it home (centred on the stack), in the draft only
@@ -2941,7 +2956,7 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
     eq(hl.draft.hotbar1.x == nil and hl.draft.hotbar1.size == nil, true, 'Default: no place, no size of its own');
     local x0, y0, x1, y1 = hl.box(wm.defs.hotbar1, 1920, 1080);
     local _, py0 = hl.box(wm.defs.parameters, 1920, 1080);
-    eq(math.abs((x0 + x1) / 2 - 960) <= 1 and math.abs(y1 - (py0 - wm.STACK_GAP)) <= 1, true, 'back centred, on HP / MP / TP');
+    eq(math.abs((x0 + x1) / 2 - 960) <= 1 and math.abs(y1 - (py0 - wm.PILE_GAP.firstBar)) <= 1, true, 'back centred, over HP / MP / TP');
     eq(S.hud_layouts[1].hotbar1.x, 40, 'the saved layout untouched');
     eq(S.windows.hotbar1.x, 40, 'the screen untouched until Save');
 
@@ -2965,7 +2980,7 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
     hl.close();
     eq(S.windows.hotbar1.x == nil and S.windows.party.x == nil, true, 'saved: no places stored');
     eq(S.hud_layouts[1].hotbar1.x, nil, 'layout 1 saved at its homes');
-    io.DisplaySize, S.base_step = { x = 3840, y = 2160 }, 300;
+    io.DisplaySize, S.base_step = { x = 3840, y = 2160 }, 200;
     frames(1);
     local hx, hy = home('hotbar1', 3840, 2160);
     eq(wm.hudInfo.hotbar1.x == hx and wm.hudInfo.hotbar1.y == hy, true, 'at 4K: at its 4K home');
@@ -3024,7 +3039,7 @@ test('sizes: a size dragged moves the HUD live and settles once; the chat is siz
     for _, it in ipairs(hl.choices()) do if it.key == 'chat' then listed = it.label; end end
     eq(listed, 'Chat', 'in HUD Layout\'s list');
     eq(wm.chatSize(1, true), 1.5, 'the default size');
-    S.base_step = 300;
+    S.base_step = 200;
     eq(wm.chatSize(1, true), 3, 'times the base size');
     S.base_step = 0;
     eq(wm.chatSize(2, true), 3, 'or the screen, on Auto');
@@ -3053,13 +3068,13 @@ test('sizes: a size dragged moves the HUD live and settles once; the chat is siz
     eq(rawget(chatSt, 'x'), nil, 'its place is the chat\'s own');
     eq(moved and moved.x == 400 and moved.y == 400, true, 'moved there');
     eq(wm.chatSize(1, true), 1.6, 'the chat is told its size');
-    -- Default: the default size, at its home (bottom left)
+    -- Default: the default size, at its home (bottom left, as XIV's)
     hl.default('chat');
     local p = hl.draft.chat;
     eq(p.size, nil, 'default size');
-    eq(p.x, math.floor(0.01 * 1920 + 0.5), 'at the left');
+    eq(p.x, 0, 'at the left edge');
     x0, y0, x1, y1 = hl.box(wm.defs.chat, 1920, 1080);
-    eq(math.abs(y1 - 0.92 * 1080) <= 1, true, 'its bottom on its point');
+    eq(math.abs(y1 - 0.99 * 1080) <= 1, true, 'its bottom 1% up');
     hl.close();
     end);
     package.loaded['modules.chat.init'] = realChat;
