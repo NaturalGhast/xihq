@@ -135,7 +135,14 @@ local resource = {
         return nil;
     end,
     GetStatusIconById = function () return { Description = { 'Protect' } }; end,
-    GetString = function (_, t, i) if t == 'zones.names' then return 'Bastok Markets'; end return ''; end,
+    GetString = function (_, t, i)
+        if t == 'zones.names' then return 'Bastok Markets'; end
+        local ki = { [1] = 'Zeruhn report', [8] = 'Airship pass', [44] = 'Map of the Jeuno area', [301] = 'Rabao claim slip',
+            [3072] = 'kxRaptor companion', [500] = 'Dark Key' };
+        if t == 'keyitems.names' then return ki[i] or ''; end
+        if t == 'keyitems.descriptions' and ki[i] then return 'A report on the state of the Zeruhn Mines, to be handed to the Bastok Metalworks. It is sealed.'; end
+        return '';
+    end,
     GetFilePath = function () return nil; end,
 };
 local function zeros(t) return setmetatable(t, { __index = function () return function () return 0; end; end }); end
@@ -150,6 +157,7 @@ local party = zeros({
     GetMemberZone = function () return 235; end, GetMemberServerId = function (_, k) return 1000 + k; end,
 });
 local player = zeros({
+    HasKeyItem = function (_, id) return id == 1 or id == 8 or id == 44 or id == 301 or id == 3072 or id == 500; end,
     GetJobLevel = function (_, j) local l = { 75, 30, 18, 0, 37, 52, 0, 0, 0, 0, 12 }; return l[j] or 0; end,
     GetCombatSkill = function (_, id) if id == 3 then return 0x8000 + 230; end if id <= 12 or (id >= 25 and id <= 31) then return (id * 37) % 200; end return id == 34 and 88 or 0; end,
     GetCraftSkill = function (_, id) if id == 0 then return 23 * 32 + 2; end if id == 8 then return 61 * 32 + 6; end return 0; end,

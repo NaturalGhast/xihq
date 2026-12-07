@@ -62,6 +62,7 @@ M.ACTIONS = {
     { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P
     { id = 'win_armoury',  group = 'Menus',    label = 'Armoury Chest',         own = true, key = 0x31 },   -- N
     { id = 'win_map',      group = 'Menus',    label = 'Map',                   own = true, key = 0x32 },   -- M
+    { id = 'win_journal',  group = 'Menus',    label = 'Journal (key items, quests)', own = true, key = 0x24 },   -- J
     { id = 'win_party',    group = 'Menus',    label = 'Party list (show/hide)', own = true, key = 0 },
 };
 -- Switch target is xifui's (cycles enemies) while its targeting is on.

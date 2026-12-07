@@ -184,6 +184,10 @@ local GLYPH = {
         end
         for i = 1, 4 do dl:AddLine({ xs[i], cy + up[i] * r }, { xs[i], cy + dn[i] * r }, c, 2 * s); end
     end,
+    journal = function (dl, cx, cy, r, c, s)   -- an open book
+        dl:AddQuadFilled({ cx - r * 0.75, cy - r * 0.45 }, { cx - r * 0.05, cy - r * 0.30 }, { cx - r * 0.05, cy + r * 0.60 }, { cx - r * 0.75, cy + r * 0.45 }, c);
+        dl:AddQuadFilled({ cx + r * 0.05, cy - r * 0.30 }, { cx + r * 0.75, cy - r * 0.45 }, { cx + r * 0.75, cy + r * 0.45 }, { cx + r * 0.05, cy + r * 0.60 }, c);
+    end,
     menu = function (dl, cx, cy, r, c, s)
         for k = -1, 1 do dl:AddLine({ cx - r * 0.55, cy + k * r * 0.4 }, { cx + r * 0.55, cy + k * r * 0.4 }, c, 2.5 * s); end
     end,
@@ -205,6 +209,7 @@ M.MENU = {
         if M.wm.isOpen('armoury') then M.wm.close('armoury'); else require('modules.ui.windows.armoury').show(); end
     end, key = 'win_armoury' },
     { id = 'actions',   label = 'Actions & Traits', act = function () M.wm.toggle('actions'); end, key = 'win_actions' },
+    { id = 'journal',   label = 'Journal', act = function () M.wm.toggle('journal'); end, key = 'win_journal' },
     { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
     { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },

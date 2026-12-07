@@ -164,7 +164,7 @@ local function noErrors()
 end
 
 test('every window draws without errors', function ()
-    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu', 'areamap' }) do ui.wm.open(id); end
+    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu', 'areamap', 'journal' }) do ui.wm.open(id); end
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
@@ -213,6 +213,40 @@ test('status: job tables read by job id, or from 0 when the main job says so', f
     eq(lvl, 230); eq(capped, true);
     local cl, _, rank = status.skillOf(61 * 32 + 6, true);
     eq(cl, 61); eq(rank, 6);
+end);
+
+test('journal: quest and mission logs from 0x056, key items, every page draws', function ()
+    local journal = require('modules.ui.journal');
+    local function pkt(kind, bytes)
+        local body = {};
+        for i = 1, 32 do body[i] = string.char(bytes[i] or 0); end
+        local d = string.char(0x56, 0x14, 0, 0) .. table.concat(body) .. string.char(kind % 256, math.floor(kind / 256), 0, 0);
+        journal.packet_in({ id = 0x056, data = d });
+    end
+    -- San d'Oria: quest 0 and 10 under way (byte 1 bit 0, byte 2 bit 2), quest 1 done
+    pkt(0x0050, { [1] = 0x01, [2] = 0x04 });
+    pkt(0x0090, { [1] = 0x02 });
+    local q = journal.quests(journal.AREAS[1]);
+    eq(q.known, true, 'known');
+    eq(#q.current, 2, 'two current'); eq(#q.done, 1, 'one done');
+    local names = {};
+    for _, it in ipairs(q.current) do names[it.name] = true; end
+    eq(names["A Sentry's Peril"], true, 'quest 0 named');
+    eq(journal.quests(journal.AREAS[2]).known, false, 'Bastok not sent');
+    -- current missions: Bastok (1), its mission 3, Zilart 4
+    pkt(0xFFFF, { [1] = 1, [5] = 3, [9] = 4 });
+    local m = journal.missions();
+    eq(m.known, true, 'missions known');
+    eq(m.list[1].story, 'Bastok Missions');
+    eq(m.list[2].story, 'Rise of the Zilart'); eq(m.list[2].name, 'Welcome Tnorg');
+    -- kept in the settings for after a reload
+    eq(type(rawget(journal.J().logs, '0050')), 'string', 'log saved');
+    eq(journal.group('Map of the Jeuno Area'), 'Maps');
+    eq(journal.group('Airship pass'), 'Passes and Permits');
+    local jw = require('modules.ui.windows.journal');
+    ui.wm.open('journal');
+    for n = 1, #jw.PAGES do jw.V.page = n; frames(2); noErrors(); end
+    jw.V.page = 1;
 end);
 
 test('Esc closes the window on top first, then the next; bars stay', function ()
