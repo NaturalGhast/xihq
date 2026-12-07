@@ -41,12 +41,18 @@ const DEFAULT_ADDONS: &[&str] = &[
     "MiniTalk", "Talk", "BattleTalk",   // NPC speech balloons and boxes
 ];
 
-/// Map icons XIHQ draws (ui/icon/060000): you on the maps, and the weather. Written as the interface
+/// Icons XIHQ draws: you on the maps and the weather (ui/icon/060000), the gil coin (065000), and the main
+/// commands' red-and-gold icons (000000; the ids are the MainCommand sheet's Icon column). Written as the
+/// interface
 /// "Icons", each icon its own part list (by its id), so they draw like any other piece.
 const ICONS: &[u32] = &[
     60443, // you: the blue arrow
     60201, 60202, 60203, 60204, 60205, 60206, 60207, 60208, 60209, 60210, 60211, 60212, 60213, 60214,
     60215, 60216, 60217, 60218, 60222, 60232, // weather (Clear .. Auroras, Gloom; Darkness, Stellar Glare)
+    65002, // gil
+    // main commands: Character, Inventory, Actions & Traits, Journal, Map, Party Members, Armoury Chest,
+    // Currency, System Configuration, Character Configuration
+    1, 2, 4, 5, 7, 17, 32, 63, 29, 48,
 ];
 
 fn icon_path(id: u32, hr: bool) -> String {
