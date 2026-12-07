@@ -1,0 +1,156 @@
+--[[
+* xifui - the settings' Import from FFXIV button. It runs tools\import-xiv.ps1 (in xifui's add-on folder)
+* hidden and in the background, so the game keeps going, and follows it by the small status file the script
+* writes (Ashita\config\addons\xifui\xiv-import.txt): a state, the time, and what it is doing. When it is
+* done the look is loaded again (theme.init), no reload needed.
+*
+* The script copies FFXIV's interface textures and typefaces from your own FFXIV client into
+* Ashita\config\addons\xifui\xiv. Nothing from FFXIV is part of xifui.
+--]]
+
+local ffi = require('ffi');
+
+local M = {
+    STALE = 15 * 60,   -- a run that has said nothing this long has stopped (the game closed, the PC slept)
+    POLL  = 0.5,       -- seconds between reads of the status file
+    job   = nil,       -- the run started from here: { started = time }
+    applied = nil,     -- the time of the last finished import whose look is loaded
+};
+
+pcall(ffi.cdef, [[
+    void* ShellExecuteA(void* hwnd, const char* op, const char* file, const char* params, const char* dir, int show);
+]]);
+
+local function noSlash(p) return (tostring(p or ''):gsub('[\\/]+$', '')); end
+
+function M.root() return AshitaCore:GetInstallPath(); end
+function M.script() return M.root() .. 'addons\\xifui\\tools\\import-xiv.ps1'; end
+function M.statusFile() return M.root() .. 'config\\addons\\xifui\\xiv-import.txt'; end
+
+-- stand-ins for the tests
+M.exists = function (path) return ashita.fs.exists(path); end
+M.now    = function () return os.time(); end
+M.tick   = function () return os.clock(); end
+M.onDone = function () require('modules.ui.theme').init(); end
+
+---Starts a program hidden, without waiting for it. Returns true, or false and why.
+function M.launch(file, params)
+    local okL, shell = pcall(ffi.load, 'shell32');
+    if not okL then return false, 'shell32 not loaded'; end
+    local ok, r = pcall(shell.ShellExecuteA, nil, 'open', file, params, nil, 0);   -- 0: SW_HIDE
+    if not ok then return false, tostring(r); end
+    local code = tonumber(ffi.cast('intptr_t', r)) or 0;
+    if code <= 32 then return false, 'Windows would not start PowerShell (error ' .. code .. ')'; end
+    return true;
+end
+
+---The status file's text as { state = 'running' | 'done' | 'failed', at = unix time, message = text }.
+function M.parse(text)
+    if type(text) ~= 'string' or text == '' then return nil; end
+    text = text:gsub('^\239\187\191', ''):gsub('\r', '');
+    local state, at, msg = text:match('^(%a+)\n(%d*)\n?(.*)$');
+    if not state then return nil; end
+    return { state = state, at = tonumber(at) or 0, message = (msg:gsub('%s+$', '')) };
+end
+
+M.readFile = function (path)
+    local f = io.open(path, 'rb');
+    if not f then return nil; end
+    local t = f:read('*a');
+    f:close();
+    return t;
+end
+
+local last, lastAt;
+local function read()
+    local t = M.tick();
+    if lastAt and t >= lastAt and t - lastAt < M.POLL then return last; end
+    lastAt = t;
+    last = M.parse(M.readFile(M.statusFile()));
+    return last;
+end
+
+---A folder typed in the settings, made safe to pass on: no quotes, no trailing backslash.
+function M.cleanDir(dir)
+    dir = tostring(dir or ''):gsub('"', ''):gsub('^%s+', ''):gsub('%s+$', '');
+    return noSlash(dir);
+end
+
+---How the import stands: { state, message } (state: 'none', 'running', 'done', 'failed'). Loads the new
+---look once a run finishes (one started here, or the script run by hand while the game is up).
+function M.status()
+    local st, now = read(), M.now();
+    local job = M.job;
+    if M.applied == nil then
+        -- what was there when xifui loaded is already loaded
+        M.applied = (st and st.state == 'done') and st.at or 0;
+        M.since = now;
+    end
+    if job and (not st or st.at < job.started - 2) then
+        if now - job.started > 60 then
+            return { state = 'failed', message = "The importer didn't start (PowerShell gave no sign of it)." };
+        end
+        return { state = 'running', message = 'Starting...' };
+    end
+    if not st then return { state = 'none', message = '' }; end
+    if st.state == 'running' and now - st.at > M.STALE then
+        return { state = 'failed', message = 'The import stopped before it finished. Try again.' };
+    end
+    if st.state == 'done' and st.at > M.applied then
+        M.applied = st.at;
+        pcall(M.onDone);
+    end
+    if not job and st.state ~= 'running' and st.at < M.since then
+        -- a run from before xifui loaded: nothing to say about it
+        return { state = 'none', message = '' };
+    end
+    return st;
+end
+
+---Whether a run is going.
+function M.running() return M.status().state == 'running'; end
+
+---Starts the import. gameDir: FFXIV's game folder, or '' to let the script find it. Returns true, or false
+---and why.
+function M.start(gameDir)
+    if M.running() then return false, 'An import is already running.'; end
+    local script = M.script();
+    if not M.exists(script) then return false, 'missing'; end
+    local params = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s" -AshitaDir "%s" -StatusFile "%s"')
+        :format(script, noSlash(M.root()), M.statusFile());
+    local dir = M.cleanDir(gameDir);
+    if dir ~= '' then params = params .. (' -GameDir "%s"'):format(dir); end
+    local ok, err = M.launch('powershell.exe', params);
+    if not ok then return false, err; end
+    M.job, lastAt = { started = M.now() }, nil;
+    return true;
+end
+
+M.MISSING = "The importer isn't in xifui's add-on folder (tools\\import-xiv.ps1). Install xifui again with tools\\install.ps1 from its source.";
+
+---What the settings show: the button's text, whether it can be pressed, and a line under it
+---({ text, kind }: kind 'dim', 'good' or 'bad'; nil: nothing to say).
+function M.view(imported)
+    if not M.exists(M.script()) then
+        return imported and 'Re-import' or 'Import from FFXIV', false, { M.MISSING, 'bad' };
+    end
+    local st = M.status();
+    if st.state == 'running' then
+        return 'Importing...', false, { 'Importing: ' .. (st.message ~= '' and st.message or '...'), 'dim' };
+    end
+    local label = imported and 'Re-import' or 'Import from FFXIV';
+    if st.state == 'failed' then return label, true, { st.message ~= '' and st.message or 'The import failed.', 'bad' }; end
+    if st.state == 'done' then return label, true, { 'Imported. ' .. st.message, 'good' }; end
+    if M.lastError then return label, true, { M.lastError, 'bad' }; end
+    return label, true, nil;
+end
+
+---The button pressed: starts a run (an error to show goes to M.lastError).
+function M.press(gameDir)
+    local ok, err = M.start(gameDir);
+    M.lastError = nil;
+    if not ok then M.lastError = err == 'missing' and M.MISSING or ('The import could not start: ' .. tostring(err)); end
+    return ok;
+end
+
+return M;

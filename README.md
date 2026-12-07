@@ -106,17 +106,34 @@ Ctrl+Shift+X again (or `/xifui on`) puts back what was on. The key can be change
 
 ### The FFXIV look
 
-xifui carries nothing from FFXIV. If FFXIV is installed on your PC, this copies its interface textures
-and typefaces (titles, labels, text and numbers) from your own client into
-`Ashita\config\addons\xifui\xiv` (it needs [Rust](https://rustup.rs) to build the copier the first time;
-run it again after updating xifui to get the typefaces):
+xifui carries nothing from FFXIV. If FFXIV is installed on your PC, the import copies its interface
+textures and typefaces (titles, labels, text and numbers) from your own client into
+`Ashita\config\addons\xifui\xiv`. Nothing from FFXIV goes into xifui, its source or its releases.
+
+In game: `/xifui`, the **Windows** page, **FFXIV look**, **Import from FFXIV** (**Re-import** once
+imported; run it again after updating xifui). It runs in the background while you play, says how it is
+going under the button, and the look changes when it is done, with no reload. It finds FFXIV by itself
+(XIVLauncher's setting, the Square Enix or Steam install, or the usual folders on each drive). If it says
+FFXIV wasn't found, put FFXIV's game folder (the one with `sqpack` in it) in **FFXIV folder** and import
+again.
+
+The importer ships with the add-on (`addons\xifui\tools`: `import-xiv.ps1`, and `xifui-xivimport.exe`,
+which `tools\install.ps1` builds from `tools\xivimport` with [Rust](https://rustup.rs) the first time). It
+can be run by hand too, from the source:
 
 ```powershell
 tools\import-xiv.ps1
 ```
 
-Then in game: `/addon reload xifui`. Without it the windows are drawn in FFXIV's colours, with text in
-Segoe UI (also what "FFXIV's typefaces" off, on the Windows tab of `/xifui`, gives).
+then in game `/addon reload xifui`. `-GameDir 'X:\...\game'` points it at FFXIV; `-Theme light` (or
+`classic`, `clear`) picks another of FFXIV's themes.
+
+Two switches beside the button, each on its own:
+
+- **FFXIV's look**: windows, bars and buttons in the imported textures. Off (or not imported): drawn by
+  xifui in FFXIV's colours. It switches at once, to compare the two.
+- **FFXIV's typefaces**: text in FFXIV's typefaces. Off (or not imported): Segoe UI. It doesn't follow
+  the look: either can be on without the other.
 
 ### Previewing windows
 

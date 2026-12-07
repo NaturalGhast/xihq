@@ -451,7 +451,6 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'talk', 'NPC dialogue in its own box',
         "During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log.");
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
-    toggle(ctx, u, 'xiv_fonts', "FFXIV's typefaces", "Titles, labels, text and numbers in FFXIV's own typefaces, imported from your FFXIV client. Off (or not imported): Segoe UI.");
     heading(ctx, 'On screen');
     note(ctx, 'Show or hide each part of the HUD (hotbars: their own page). HUD Layout moves and sizes them.');
     local wm = require('modules.ui.wm');
@@ -490,12 +489,46 @@ local function windowsPage(ctx)
         end);
     action(ctx, '##xc_hudlayout', 'HUD Layout', 'Move and size the bars, party list, hotbars, menu bar and minimap; four layouts to switch between.',
         'Open HUD Layout', function () require('modules.ui.hudlayout').open(); end);
+    M.lookSection(ctx, u);
+end
+
+---The FFXIV look: switching it and its typefaces, and importing them from your own FFXIV client.
+function M.lookSection(ctx, u)
+    local s = theme.s;
+    local imp = require('modules.ui.xivimport');
     heading(ctx, 'FFXIV look');
-    if theme.ready then
+    if theme.imported then
         note(ctx, 'Imported from your FFXIV client.', { 0.55, 0.85, 0.45 });
     else
-        note(ctx, 'Not imported (windows use its colours only).', theme.C.orange);
-        note(ctx, 'If FFXIV is installed, run tools\\import-xiv.ps1 from the xifui folder, then reload xifui. It copies the interface textures from your own client into Ashita\\config\\addons\\xifui\\xiv; nothing from FFXIV is part of xifui.');
+        note(ctx, 'Not imported: windows are drawn in its colours.', theme.C.orange);
+    end
+    toggle(ctx, u, 'xiv_look', "FFXIV's look",
+        "Windows, bars and buttons in FFXIV's own textures, imported from your FFXIV client. Off (or not imported): drawn by xifui in FFXIV's colours.",
+        function () theme.useLook(get(u, 'xiv_look') ~= false); end, nil, true);
+    toggle(ctx, u, 'xiv_fonts', "FFXIV's typefaces",
+        "Titles, labels, text and numbers in FFXIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.",
+        nil, nil, true);
+    local text, enabled, line = imp.view(theme.imported);
+    local y = label(ctx, theme.imported and 'Import again' or 'Import',
+        "Copies the interface textures and typefaces from your own FFXIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from FFXIV is part of xifui.");
+    imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
+    if W.button('##xc_xivimport', text, math.min(ctx.cw, 200 * s), 28 * s) and enabled then
+        imp.press(get(u, 'xiv_dir'));
+    end
+    ctx.y = y + ROW * s;
+    y = label(ctx, 'FFXIV folder', "FFXIV's game folder (the one with sqpack in it), if the import can't find it by itself. Empty: found by itself.");
+    V.xivDir = V.xivDir or { tostring(get(u, 'xiv_dir') or '') };
+    imgui.SetCursorScreenPos({ ctx.cx, y + 4 * s });
+    imgui.PushItemWidth(ctx.cw);
+    if imgui.InputTextWithHint('##xc_xivdir', 'Found by itself', V.xivDir, 260) then
+        u.xiv_dir = imp.cleanDir(V.xivDir[1]);
+        changed();
+    end
+    imgui.PopItemWidth();
+    ctx.y = y + ROW * s;
+    if line then
+        local cols = { dim = theme.C.dim, good = { 0.55, 0.85, 0.45 }, bad = theme.C.bad };
+        note(ctx, line[1], cols[line[2]]);
     end
 end
 

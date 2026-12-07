@@ -50,6 +50,19 @@ function M.file(path)
     return t;
 end
 
+---Lets go of the textures loaded from under a folder, so the next M.file reads them anew (after an import
+---rewrote them). The last ones let go are kept a while longer: a draw list made this frame may still use them.
+function M.forget(prefix)
+    local old = {};
+    for path, t in pairs(M.files) do
+        if path:sub(1, #prefix) == prefix then
+            if t then old[#old + 1] = t; end
+            M.files[path] = nil;
+        end
+    end
+    M.retired = old;
+end
+
 ---An item's own icon from the game's files (false when it has none).
 function M.item(id)
     if not id or id == 0 or id == 65535 then return false; end

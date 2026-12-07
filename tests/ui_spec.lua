@@ -4009,4 +4009,217 @@ test("hotbars: the lock; the recast sweep's progress", function ()
     hb.jobs = realJobs;
 end);
 
+-- A pretend import: theme.init reads parts.lua / textures.lua with dofile, and the pieces' PNGs with gfx.file.
+local function fakeImport(fn)
+    local theme = require('modules.ui.theme');
+    local gfx = require('modules.ui.gfx');
+    local realDofile, realFile = _G.dofile, gfx.file;
+    local nine = {};
+    for i = 1, 9 do nine[i] = { 1, 0, 0, 8, 8 }; end
+    local list = { [1] = { { 1, 0, 0, 20, 10 }, { 1, 0, 0, 20, 10 } }, [2] = nine, [3] = nine, [4] = { { 1, 0, 0, 10, 10 } },
+        [6] = { { 1, 0, 0, 30, 12 } } };
+    local parts = { addons = {
+        Inventory = { assets = { 'win' }, parts = list },
+        ContextMenu = { assets = { 'win' }, parts = { [1] = nine, [4] = { { 1, 0, 0, 10, 10 }, { 1, 0, 0, 10, 10 } } } },
+        Parameter = { assets = { 'win' }, parts = { [1] = { { 1, 0, 0, 30, 8 }, {}, { 1, 0, 0, 30, 8 }, {}, {}, { 1, 0, 0, 30, 8 } } } },
+        ActionBar = { assets = { 'win' }, parts = { [3] = { { 1, 0, 0, 20, 20 }, { 1, 0, 0, 20, 20 } } } },
+    } };
+    _G.dofile = function (path)
+        if path:match('xiv\\parts%.lua$') then return parts; end
+        if path:match('xiv\\textures%.lua$') then return { win = { 0, 0, 64, 64 } }; end
+        return realDofile(path);
+    end
+    gfx.file = function () return { ptr = 7 }; end
+    local ok, err = pcall(fn, theme);
+    _G.dofile, gfx.file = realDofile, realFile;
+    theme.init();   -- nothing imported again, as the other tests expect
+    if not ok then error(err, 0); end
+end
+
+test("FFXIV look: switched off and on at once, every window drawn both ways", function ()
+    fakeImport(function (theme)
+        local realLook = rawget(S, 'xiv_look');
+        theme.init();
+        eq(theme.imported, true, 'imported');
+        eq(theme.ready, true, 'on by default: drawn with the textures');
+        local images, rects = 0, 0;
+        local dl = setmetatable({ AddImage = function () images = images + 1; end,
+            AddRectFilled = function () rects = rects + 1; end }, { __index = function () return function () end; end });
+        theme.window(dl, 0, 0, 300, 200, true);
+        eq(images, 9, "the window's 3x3 pieces");
+        -- the setting, read every frame: off is the drawn look though imported
+        S.xiv_look = false;
+        frames(1);
+        eq(theme.ready, false, 'off: the drawn look');
+        eq(theme.imported, true, 'still imported');
+        images, rects = 0, 0;
+        theme.window(dl, 0, 0, 300, 200, true);
+        eq(images, 0, 'no textures');
+        eq(rects > 0, true, 'drawn in its colours');
+        eq(theme.size(theme.P.close), nil, 'no pieces while off (windows that test them draw their own)');
+        local ids = { 'character', 'inventory', 'actions', 'system', 'xifuiconfig', 'areamap', 'journal', 'currency', 'minimap' };
+        for _, look in ipairs({ false, true }) do
+            S.xiv_look = look;
+            for _, id in ipairs(ids) do ui.wm.open(id); end
+            frames(2);
+            noErrors();
+            eq(theme.ready, look, 'the look follows the setting');
+        end
+        eq(theme.size(theme.P.close), 10, 'on again: the pieces are back');
+        -- the switch in xifui Configuration acts at once (no frame needed)
+        theme.useLook(false);
+        eq(theme.ready, false, 'useLook off');
+        theme.useLook(true);
+        eq(theme.ready, true, 'useLook on');
+        for _, id in ipairs(ids) do ui.wm.close(id); end
+        S.xiv_look = realLook;
+    end);
+    local theme = require('modules.ui.theme');
+    eq(theme.imported, false, 'nothing imported');
+    theme.useLook(true);
+    eq(theme.ready, false, 'the look on but not imported: drawn');
+end);
+
+test('FFXIV look: xifui Configuration shows the switches, the Import button and the folder', function ()
+    local xc = require('modules.ui.windows.xifuiconfig');
+    local imp = require('modules.ui.xivimport');
+    local realCtx, realExists, realRead = xc.ctx, imp.exists, imp.readFile;
+    imp.exists, imp.readFile = function () return true; end, function () return nil; end;
+    xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
+    xc.show(ui.wm, 'Windows');
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##xc_xiv_look_' .. tostring(S)], true, "FFXIV's look");
+    eq(_G.lastIds['##xc_xiv_fonts_' .. tostring(S)], true, "FFXIV's typefaces");
+    eq(_G.lastIds['##xc_xivimport'], true, 'the Import button');
+    -- pressing it starts the importer
+    local launched;
+    local realLaunch, realClicked = imp.launch, imgui.IsItemClicked;
+    imp.launch = function (file, params) launched = params; return true; end
+    imgui.IsItemClicked = function () return _G.lastButton == '##xc_xivimport'; end
+    imp.job, imp.applied, imp.lastError = nil, nil, nil;
+    frames(1);
+    imgui.IsItemClicked = realClicked;
+    eq(launched ~= nil, true, 'started');
+    eq(imp.running(), true, 'running');
+    ui.wm.close('xifuiconfig');
+    -- the plain settings window (xifui's windows off) draws the same section
+    local cfg = require('modules.config');
+    local okPlain, errPlain = pcall(cfg.lookSection, S);
+    eq(okPlain, true, 'plain settings: ' .. tostring(errPlain));
+    imp.launch, imp.exists, imp.readFile, imp.job, imp.applied = realLaunch, realExists, realRead, nil, nil;
+    xc.ctx = realCtx;
+end);
+
+test('Import from FFXIV: the button, its line, a run followed to the end, and the look loaded again', function ()
+    local imp = require('modules.ui.xivimport');
+    local saved = { imp.exists, imp.readFile, imp.now, imp.tick, imp.launch, imp.onDone, imp.POLL };
+    local file, now, launches, reloaded = nil, 1000, {}, 0;
+    local present = false;
+    imp.exists = function () return present; end
+    imp.readFile = function () return file; end
+    imp.now = function () return now; end
+    imp.tick = function () return now; end
+    imp.POLL = 0;
+    imp.launch = function (exe, params) launches[#launches + 1] = { exe, params }; return true; end
+    imp.onDone = function () reloaded = reloaded + 1; end
+    imp.job, imp.applied, imp.lastError = nil, nil, nil;
+    -- the script not shipped: the button can't be pressed, and says why
+    local label, enabled, line = imp.view(false);
+    eq(label, 'Import from FFXIV');
+    eq(enabled, false, 'no script: not pressable');
+    eq(line[2], 'bad');
+    eq(line[1]:find('install.ps1', 1, true) ~= nil, true, 'says how to get it');
+    eq(imp.press(''), false, 'pressing anyway: nothing started');
+    eq(#launches, 0);
+    present = true;
+    imp.lastError = nil;
+    label, enabled, line = imp.view(false);
+    eq(label .. '|' .. tostring(enabled) .. '|' .. tostring(line), 'Import from FFXIV|true|nil', 'not imported');
+    label = imp.view(true);
+    eq(label, 'Re-import', 'imported already');
+    -- pressed with a folder typed in quotes and a trailing backslash
+    eq(imp.press('  "D:\\Games\\FFXIV\\game\\" '), true, 'started');
+    eq(#launches, 1);
+    eq(launches[1][1], 'powershell.exe');
+    local p = launches[1][2];
+    eq(p:find('-File "C:\\fake\\addons\\xifui\\tools\\import-xiv.ps1"', 1, true) ~= nil, true, 'the shipped script: ' .. p);
+    eq(p:find('-AshitaDir "C:\\fake"', 1, true) ~= nil, true, 'Ashita, no trailing backslash (it would escape the quote)');
+    eq(p:find('-StatusFile "C:\\fake\\config\\addons\\xifui\\xiv-import.txt"', 1, true) ~= nil, true, 'the status file');
+    eq(p:find('-GameDir "D:\\Games\\FFXIV\\game"', 1, true) ~= nil, true, 'the folder, cleaned');
+    eq(p:find('-WindowStyle Hidden', 1, true) ~= nil, true, 'hidden');
+    label, enabled, line = imp.view(true);
+    eq(label, 'Importing...');
+    eq(enabled, false, 'not pressable while running');
+    eq(line[1], 'Importing: Starting...', 'before the script says anything');
+    eq(imp.press(''), false, 'a second press while running');
+    eq(#launches, 1, 'nothing more started');
+    -- the script's lines (a BOM and Windows line ends are fine)
+    file = '\239\187\191running\r\n1001\r\nCopying the interface from your FFXIV client...\r\n';
+    now = 1001;
+    _, _, line = imp.view(true);
+    eq(line[1], 'Importing: Copying the interface from your FFXIV client...');
+    eq(reloaded, 0, 'not loaded while running');
+    -- done: the look loaded again, once
+    file = 'done\n1030\n31 interfaces read, 120 textures written';
+    now = 1030;
+    label, enabled, line = imp.view(true);
+    eq(reloaded, 1, 'theme.init once done');
+    eq(label .. '|' .. tostring(enabled), 'Re-import|true');
+    eq(line[1], 'Imported. 31 interfaces read, 120 textures written');
+    eq(line[2], 'good');
+    imp.view(true);
+    eq(reloaded, 1, 'not again');
+    -- failed: the reason, and it can be pressed again
+    file = "failed\n1040\nFFXIV wasn't found on this PC.";
+    now = 1040;
+    label, enabled, line = imp.view(false);
+    eq(enabled, true);
+    eq(line[1], "FFXIV wasn't found on this PC.");
+    eq(line[2], 'bad');
+    -- a run that went quiet (the PC slept, the game closed under it) counts as stopped
+    file = 'running\n1040\nCopying...';
+    now = 1040 + imp.STALE + 1;
+    eq(imp.status().state, 'failed', 'stale');
+    -- PowerShell never started
+    imp.job, file, now = { started = 5000 }, nil, 5000 + 61;
+    eq(imp.status().state, 'failed', 'no sign of the script');
+    eq(imp.status().message:find("didn't start", 1, true) ~= nil, true);
+    -- Windows refused to start it
+    imp.job = nil;
+    imp.launch = function () return false, 'no PowerShell'; end
+    eq(imp.press(''), false);
+    _, enabled, line = imp.view(false);
+    eq(line[1]:find('no PowerShell', 1, true) ~= nil, true, 'says why');
+    -- after a load: an old run's result says nothing and loads nothing (it is loaded already)
+    imp.job, imp.applied, imp.lastError, reloaded = nil, nil, nil, 0;
+    file, now = 'done\n900\nold', 2000;
+    eq(imp.status().state, 'none', 'from before');
+    eq(reloaded, 0);
+    -- the script run by hand while the game is up: its look is loaded when it ends
+    file = 'done\n2010\nby hand';
+    now = 2010;
+    eq(imp.status().state, 'done');
+    eq(reloaded, 1, 'loaded');
+    eq(imp.cleanDir(' "X:\\FF\\" '), 'X:\\FF', 'cleanDir');
+    eq(imp.parse('nonsense'), nil, 'not a status');
+    imp.exists, imp.readFile, imp.now, imp.tick, imp.launch, imp.onDone, imp.POLL = unpack(saved);
+    imp.job, imp.applied, imp.lastError = nil, nil, nil;
+end);
+
+test('a re-import lets go of the old textures (read anew), keeping the last ones a while', function ()
+    local gfx = require('modules.ui.gfx');
+    local realFiles, realRetired = gfx.files, gfx.retired;
+    local old = { ptr = 1 };
+    gfx.files = { ['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\a.png'] = old, ['C:\\fake\\other.png'] = { ptr = 2 },
+        ['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\b.png'] = false };
+    gfx.forget('C:\\fake\\config\\addons\\xifui\\xiv\\');
+    eq(gfx.files['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\a.png'], nil, 'dropped');
+    eq(gfx.files['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\b.png'], nil, 'a failed one is tried again');
+    eq(gfx.files['C:\\fake\\other.png'] ~= nil, true, 'others kept');
+    eq(gfx.retired[1], old, 'held a while');
+    gfx.files, gfx.retired = realFiles, realRetired;
+end);
+
 return results;

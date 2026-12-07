@@ -12,7 +12,9 @@ local imgui = require('imgui');
 local gfx   = require('modules.ui.gfx');
 local xivfont = require('modules.ui.xivfont');
 
-local M = { ready = false, s = 1 };
+-- imported: FFXIV's pieces are there. look: drawn with them (settings.xiv_look; off: the drawn look in
+-- FFXIV's colours, even when imported). ready: both, what every piece below goes by.
+local M = { ready = false, imported = false, look = true, s = 1 };
 
 -- FFXIV's dark theme colours.
 M.C = {
@@ -64,16 +66,19 @@ M.P = P;
 local root;
 local parts, sizes;
 
+---Loads what has been imported (again after an import: the old textures are let go).
 function M.init()
     root = AshitaCore:GetInstallPath() .. 'config\\addons\\xifui\\xiv\\';
+    if gfx.forget then gfx.forget(root); end
     local okP, p = pcall(dofile, root .. 'parts.lua');
     local okT, t = pcall(dofile, root .. 'textures.lua');
     if okP and type(p) == 'table' and okT and type(t) == 'table' then
         parts, sizes = p.addons, t;
-        M.ready = true;
+        M.imported = true;
     else
-        parts, sizes, M.ready = nil, nil, false;
+        parts, sizes, M.imported = nil, nil, false;
     end
+    M.ready = M.imported and M.look;
     local function font(file)
         if not ashita.fs.exists(file) then return nil; end
         local ok, f = pcall(imgui.AddFontFromFileTTF, file, 32);
@@ -86,6 +91,12 @@ function M.init()
         M.font = regular and font(regular) or nil;
         M.fontBold = M.fontBold or (bold and bold ~= regular and font(bold)) or M.font;
     end
+end
+
+---FFXIV's look on or off (settings.xiv_look). Takes effect at once: every piece goes by M.ready.
+function M.useLook(on)
+    M.look = on ~= false;
+    M.ready = M.imported and M.look;
 end
 
 function M.u32(c, a)

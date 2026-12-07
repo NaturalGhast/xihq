@@ -232,6 +232,44 @@ local function keysTab(k)
     end
 end
 
+---The FFXIV look: switching it and its typefaces, and importing them from your own FFXIV client.
+function M.lookSection(u)
+    local theme = require('modules.ui.theme');
+    local imp = require('modules.ui.xivimport');
+    if theme.imported then
+        imgui.TextColored({ 0.55, 0.85, 0.45, 1 }, 'FFXIV look: imported from your FFXIV client.');
+    else
+        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'FFXIV look: not imported (windows are drawn in its colours).');
+    end
+    local look = { rawget(u, 'xiv_look') ~= false };
+    if imgui.Checkbox("FFXIV's look", look) then
+        u.xiv_look = look[1];
+        theme.useLook(look[1]);
+        save();
+    end
+    tip("Windows, bars and buttons in FFXIV's own textures, imported from your FFXIV client. Off (or not imported): drawn by xifui in FFXIV's colours.");
+    local fonts = { rawget(u, 'xiv_fonts') ~= false };
+    if imgui.Checkbox("FFXIV's typefaces", fonts) then u.xiv_fonts = fonts[1]; save(); end
+    tip("Titles, labels, text and numbers in FFXIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.");
+    local text, enabled, line = imp.view(theme.imported);
+    if imgui.Button(text .. '##xifui_xivimport') and enabled then imp.press(rawget(u, 'xiv_dir')); end
+    tip("Copies the interface textures and typefaces from your own FFXIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from FFXIV is part of xifui.");
+    M.xivDir = M.xivDir or { tostring(rawget(u, 'xiv_dir') or '') };
+    imgui.PushItemWidth(260);
+    if imgui.InputTextWithHint('FFXIV folder##xifui_xivdir', 'Found by itself', M.xivDir, 260) then
+        u.xiv_dir = imp.cleanDir(M.xivDir[1]);
+        save();
+    end
+    imgui.PopItemWidth();
+    tip("FFXIV's game folder (the one with sqpack in it), if the import can't find it by itself. Empty: found by itself.");
+    if line then
+        local cols = { dim = { 0.7, 0.7, 0.7, 1 }, good = { 0.55, 0.85, 0.45, 1 }, bad = { 0.95, 0.45, 0.40, 1 } };
+        imgui.PushStyleColor(ImGuiCol_Text, cols[line[2]] or cols.dim);
+        imgui.TextWrapped(line[1]);
+        imgui.PopStyleColor();
+    end
+end
+
 local function windowsTab(u)
     local ui = M.ui;
     local function changed() if M.uiChanged then M.uiChanged(); end end
@@ -266,16 +304,8 @@ local function windowsTab(u)
     tip("During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log. Click it (or press Enter) to go on.");
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check('Lock hotbars (no dragging off)', 'lock', u);
-    check("FFXIV's typefaces", 'xiv_fonts', u);
-    tip("Titles, labels, text and numbers in FFXIV's own typefaces, imported from your FFXIV client with the look. Off (or not imported): Segoe UI.");
     imgui.Separator();
-    local theme = require('modules.ui.theme');
-    if theme.ready then
-        imgui.TextColored({ 0.55, 0.85, 0.45, 1 }, 'FFXIV look: imported from your FFXIV client.');
-    else
-        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'FFXIV look: not imported (windows use its colours only).');
-        imgui.TextWrapped('If FFXIV is installed, run tools\\import-xiv.ps1 from the xifui folder, then reload xifui. It copies the interface textures from your own client into Ashita\\config\\addons\\xifui\\xiv; nothing from FFXIV is part of xifui.');
-    end
+    M.lookSection(u);
     imgui.TextWrapped('HUD Layout (/xifui hudlayout) moves and sizes the bars, target and party list. If XIUI is loaded too, turn off its party list, target bar and hotbars (or /addon unload xiui).');
 end
 

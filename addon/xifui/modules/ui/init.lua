@@ -64,6 +64,7 @@ M.ownWindows = ptradeOn;   -- the settings changed: trade / auction / shop are x
 ---opts: { keys, targeting, save, openSettings, gameMenu }
 function M.init(settings, opts)
     M.S = settings;
+    theme.useLook(rawget(settings, 'xiv_look') ~= false);
     theme.init();
     registerAll();
     hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
@@ -108,7 +109,8 @@ function M.init(settings, opts)
     local ahs = require('modules.ui.ahsearch');
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     wm.init(settings, opts.save);
-    debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
+    debug.log('ui: FFXIV look %s', theme.imported and (theme.ready and 'imported' or 'imported, switched off (drawn colours)')
+        or 'not imported (drawn colours)');
 end
 
 function M.settingsChanged(settings)
@@ -243,6 +245,7 @@ function M.draw(scale)
     if M.S and M.S.enabled and gamestate.loggedIn() then
         theme.s = wm.base(scale) * (M.S.scale or 1);
         theme.xivFonts = M.S.xiv_fonts ~= false;
+        theme.useLook(rawget(M.S, 'xiv_look') ~= false);
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end
         if not ok and not M.talkWarned then M.talkWarned = true; print('[xifui] talk: ' .. tostring(err)); end
