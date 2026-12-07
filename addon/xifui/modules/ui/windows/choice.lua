@@ -67,7 +67,7 @@ function M.load()
         debug.log('choice: ops %04X %04X %04X, work blocks %08X / %08X', q.ops[1], q.ops[2], q.ops[3], e0, e1);
         for which = 0, (e0 ~= e1 and e1 ~= 0) and 1 or 0 do
             local slots = {};
-            for n = 0, 40 do
+            for n = 0, 79 do
                 local v = data.workLocal(q.ev, n, which);
                 if v and v ~= 0 then slots[#slots + 1] = ('%d=%d'):format(n, v); end
             end
@@ -77,6 +77,22 @@ function M.load()
         for n = 0, 7 do p[#p + 1] = tostring(data.params[n]); end
         debug.log('choice: params %s; ExtData at +%X / +%X, counter %d', table.concat(p, ' '), data.EXT0, data.EXT1,
             data.mem().read_uint32(q.ev + 0x264));
+        -- the engine's own fields past its request stack (+0x224..+0x267), and the code before the choice:
+        -- where a message's numbers start (a home point's list reads them from slot 37 on, not 0)
+        local mem = data.mem();
+        local f = {};
+        for o = 0x224, 0x267 do f[#f + 1] = ('%02X'):format(mem.read_uint8(q.ev + o)); end
+        debug.log('choice: engine +224: %s', table.concat(f, ' '));
+        local code, exec = mem.read_uint32(q.ev + 0x20), mem.read_uint16(q.ev + 0x256);
+        if code ~= 0 then
+            for from = math.max(0, exec - 96), exec, 32 do
+                local c = {};
+                for at = from, math.min(exec + 8, from + 31) do
+                    c[#c + 1] = (at == exec and '[%02X]' or '%02X'):format(mem.read_uint8(code + at));
+                end
+                debug.log('choice: code %04X: %s', from, table.concat(c, ' '));
+            end
+        end
         if data.updated then
             local u = {};
             for n = 0, 7 do u[#u + 1] = ('%08X'):format(data.updated[n] or 0); end
