@@ -1,0 +1,62 @@
+# The party list
+
+Your party, as FFXIV shows it: each member's job, name, HP, MP and TP gauges, and their status effects.
+Click someone to target them, right-click for party actions, or press F1 to F6.
+
+<!-- screenshot: party list with three members, one TP gauge gold and glowing, status icons to the right of each row -->
+
+## What's on it
+
+- A **PARTY** (or **FULL PARTY**) header, and the party leader marked **L**.
+- Each member's **job icon** in a frame of their role's colour: blue for tanks (PLD, RUN, NIN), green
+  for healers (WHM, SCH, RDM, GEO), red for the rest. With the FFXIV look imported it carries an FFXIV
+  job glyph, otherwise the job's name.
+- Their **slot number**, **level** and **name**. Trusts' names are pale green. Members in another zone
+  are dimmed.
+- A long thin **HP** bar and a short **MP** bar under the name, with their numbers.
+- **Status effects** to the right, with their time left (for members in your zone). A status whose icon
+  can't be loaded shows as a lettered tile.
+- A thin **TP gauge** under the statuses, with its thirds marked (1000, 2000). At 1000 it turns gold and
+  glows: a weapon skill is ready. Hover over it to see how far off one is.
+- The member you've targeted has a glowing icon.
+- In an alliance, the other parties show below as small lists (**ALLIANCE B**, **C**).
+
+## Common tasks
+
+**Target someone**
+- Click their row.
+- Or press **F1** (you) or **F2** to **F6** (the others, in the list's order). Change these keys on the
+  Keybind page. See [Key binds](keybinds.md).
+
+**Party actions**
+Right-click a row:
+- **Yourself**: Leave party, Break up party (when you lead), Dismiss all trusts.
+- **A member**: Send tell, Trade, View bazaar, Check, Follow, Assist, and Promote to leader and Kick
+  from party when you lead.
+- **A trust**: Check, Follow, Assist, Dismiss.
+
+**Move, size, show or hide it**
+- Move and size it in [HUD Layout](hud-layout.md).
+- Show or hide it on the settings' **Windows** page, **On screen**, **Party list**. You can also give
+  **Party list (show/hide)** a key on the Keybind page.
+
+**Only your own status effects**
+- **Party list: only yours** (Windows page, *Status effects*): each row shows only the effects you gave
+  that member. Off: all of theirs.
+
+## More party tools
+
+**More windows**, **Party Members** on the menu bar lists the party with jobs, HP/MP and zones. It also
+lets you invite by name, leave or break up the party, dismiss trusts, and call trusts from its
+**Trusts** page.
+
+## Tips
+
+- If a status is missing, `/xifui statuscheck` lists the effects xifui sees on you and your party.
+- The target bar has the same kind of right-click menu: Attack or Check for enemies, Talk or Trade for
+  NPCs.
+
+## Limits
+
+- Status effects on other members come from what the server sends about your party. Timers on them
+  are counted from each spell's base duration, so they can be off when a duration is extended.

@@ -1,0 +1,57 @@
+# Gear sets
+
+Save what you're wearing as a set, then put it all back on with a double-click, a hotbar slot or a
+macro. It works like FFXIV's Gear Set window. Sets are the game's own equip sets, so your old macros
+still work.
+
+<!-- screenshot: Gear Set window with a few sets, one selected, its tooltip showing the glamour link -->
+
+## What it does
+
+- Lists your sets with their number, job, name, item level, glamour link, and a warning when a piece is
+  missing.
+- **Set N here is the game's equip set N.** xifui reads the sets the game already keeps (up to 200), so
+  `/equipset 3` in one of your macros still means set 3.
+- A set can link another set as its **glamour**, like FFXIV's glamour plates. Equipping the set then
+  locks your look to the linked set's gear, as `/lockstyleset` does.
+- If a piece has moved to another bag since you saved the set, xifui finds it by the item.
+
+## How to open it
+
+- The menu bar's **More windows** button, then **Gear Set**.
+- Or a key: **Keybind** page, *Menus*, **Gear Set**. It has no key until you give it one.
+
+## Common tasks
+
+**Save what you're wearing as a new set**
+1. Put on the gear.
+2. In Gear Set, click **+**. The set takes the next free number.
+
+**Equip a set**
+- Double-click it, or select it and press **Equip Set**.
+- In a macro or chat: `/equipset N`.
+
+**Update a set after changing gear**
+- Right-click the set, then **Reassign Gear (what you wear now)**.
+
+**Rename, reorder or delete**
+- Right-click it: **Change Set Name**, **Move Set Up** / **Move Set Down**, **Delete Set** (it asks
+  first).
+
+**Link a glamour**
+1. Save the look you want as a set of its own.
+2. Right-click the set you fight in, then **Link Glamour**.
+3. Click the look's set in the list. (**Cancel** backs out.)
+4. Equipping the set now also locks your look to the linked set. **Remove Glamour Link** undoes it.
+
+## Tips
+
+- Pieces shown in **red** aren't in your Inventory or wardrobes. Hover over a set to see which.
+- `/equipset N` and `/lockstyleset N` go through xifui only for sets you've changed in xifui or that
+  have a glamour link. Every other set is equipped by the game itself, as before.
+
+## Limits
+
+- xifui only **reads** the game's own equip set files. Changes you make in xifui are kept in xifui's
+  settings and win over the game's. The game's own Equip Set menu won't show them.
+- All 200 sets in use: **+** says so. Delete one first.

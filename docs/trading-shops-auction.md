@@ -1,0 +1,95 @@
+# Trading, shops and the auction house
+
+xifui has its own windows for trading items to NPCs, trading with players, buying and selling at NPC
+shops, bazaars, and the auction house. They look like FFXIV's and open where the game would open its
+own menu.
+
+<!-- screenshot: Auction House, Browse tab, a category open with SINGLE / STACK counts and an item's LAST SALES -->
+<!-- screenshot: Shop window on the Buy tab, an item picked and a quantity set -->
+<!-- screenshot: player Trade window, both offers filled, one side Confirmed -->
+
+## Trade with an NPC
+
+For quests, trading crystals to a synthesis NPC, and so on.
+
+**Open it**
+- Drag an item out of the Inventory and drop it on the NPC.
+- Or target the NPC, right-click an Inventory item, then **Trade to** *NPC*.
+- Or right-click the NPC's name on the target bar, then **Trade**.
+
+**Use it**
+1. Your offer is on the left (8 places and gil), your Inventory on the right.
+2. Click an item to offer it. Click an offered item to take it back. Set a stack's amount under the
+   offer.
+3. Type gil if the NPC wants some.
+4. Press **Trade**. The window closes and the NPC answers.
+
+**Clear** empties your offer.
+
+## Trade with a player
+
+**Open it**
+- Right-click the player, then **Trade**.
+- When someone asks to trade with you, xifui's window asks first: **Accept** or **Decline**.
+
+**Use it**
+1. Your offer and theirs sit side by side, with your Inventory below.
+2. Click an item to offer the stack. Click an offered one to change how many or take it back.
+3. Type gil and press **Set**.
+4. Press **Confirm** when you're happy. Both of you must confirm. Any change to either offer undoes both
+   confirms. **Undo confirm** takes yours back.
+5. **Cancel trade**, closing the window or **Esc** cancels.
+
+## NPC shops
+
+Right-click a shopkeeper (or an AFK bazaar seller that looks like a player) and xifui's **Shop** opens
+instead of the game's Buy / Sell menu. The vendor's name is in the title.
+
+- **Buy**: pick an item, set how many, **Buy**. Guild shops show the rank an item needs.
+- **Sell**: pick an Inventory item and how many. Its price is asked from the shop at once. Then
+  **Sell**.
+
+## Bazaars
+
+From the menu bar's **More windows**, **Bazaar**:
+- **Your bazaar**: type prices for your items, then **Save prices**. You can see who's looking and what
+  sold. **Take all off sale** clears it.
+- **Browse** another player's bazaar: right-click them, then **View bazaar**. **Buy**, then **Leave** or
+  close the window.
+
+## The auction house
+
+**Open it**
+- Right-click an **Auction Counter** in a town. It's also in **More windows**, but the server only
+  answers in a town with an auction house.
+
+**Browse**
+1. Pick a category on the left. Items list with how many are for sale, singly (**SINGLE**) and in
+   stacks (**STACK**).
+2. **Search this category** and **For sale only** narrow the list.
+3. Pick an item to see its **LAST SALES**. Switch between Single and Stack.
+4. Type **YOUR BID** and press **Bid**.
+
+**Sell**
+1. Pick an item from your Inventory. Its last sales show beside it.
+2. Type a **PRICE**, choose single or stack (a stack only when you have a full one).
+3. Press **List**. xifui asks the fee, shows it, then lists the item.
+
+**Your sales**
+- Your 7 sale slots. **Take back** returns an unsold item.
+
+## Turning them off
+
+On the **Windows** page of `/xifui`:
+- **Shops in xifui's window**
+- **Auction House in xifui's window**
+- **Trading in xifui's window** (trades with players)
+
+Turn one off to get the game's own menu back for it.
+
+## Limits
+
+- The auction house's lists come from the game's search server, which xifui asks directly. If that
+  server isn't reachable, Browse stays empty.
+- Trades and bids go through the same requests the game's own menus send. If the game's own `/trade`
+  was used first, the two can disagree. Finish or cancel one before starting the other.

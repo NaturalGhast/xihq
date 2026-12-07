@@ -1,0 +1,83 @@
+# Key binds
+
+Every control xifui knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
+the game's own movement, camera and targeting keys, plus xifui's windows, hotbar slots and jump.
+
+<!-- screenshot: xifui Configuration, Keybind page, a key button reading "Press a key..." and the note under the preset -->
+
+## How to open it
+
+- `/xifui`, then the **Keybind** page.
+- Or **Esc** (with nothing open or targeted) for the System menu, then **Keybind**.
+
+## Default keys
+
+| Key | Does |
+| --- | --- |
+| W A S D | Move (the game's own) |
+| Space | Jump |
+| Num Lock | Auto-run |
+| Arrow keys | Turn the camera |
+| , and . | Zoom in and out (the game's own) |
+| V | First person / third person (the game's own) |
+| Tab / Shift+Tab | Next / previous enemy on screen, nearest first |
+| F1 | Target yourself |
+| F2 to F6 | Target party members, in the party list's order |
+| F8 | Target nearest (the game's own) |
+| H | Lock on (the game's own) |
+| Enter | Select / act. On an enemy you've targeted: attack |
+| Esc | Close the top window, then drop your target, then open the System menu |
+| - | System menu |
+| C | Character |
+| I | Inventory |
+| N | Armoury Chest (opens with Character) |
+| P | Actions & Traits (and macros) |
+| M | Map |
+| J | Journal |
+| 1 to 0 | Hotbar 1, slots 1 to 10 |
+| Ctrl+Shift+X | All of xifui off and on (classic mode) |
+
+Gear Set, Currency, Trade, the party list's show/hide, the hotbar page keys and hotbars 2 to 10 have no
+key to start.
+
+## Common tasks
+
+**Change a key**
+1. On the Keybind page, click the control's key button. It reads **Press a key...**.
+2. Press the new key. Hold **Ctrl**, **Alt** or **Shift** with it for a combination (Alt+X, Ctrl+1).
+3. **Esc** keeps the old key. **Backspace** or **Delete** clears it, so the control has no key.
+
+If another control was on that key, it loses it, and a note under the preset says which.
+
+**Start from a layout**
+- **Start from** puts every control back on one layout's keys and clears your changes:
+  - **FFXI (the game's keys)**: A and D turn the character to run that way.
+  - **WoW / FFXIV style**: A and D turn, Q and E strafe, S backs up while still facing ahead.
+- The same from chat: `/xifui keys game` or `/xifui keys wow`.
+
+**Turn speed**
+- How fast *Turn left* and *Turn right* turn you, in degrees a second.
+
+## How modifiers work
+
+- A **Ctrl** or **Alt** bind needs exactly those modifiers held. Ctrl+1 doesn't fire on Ctrl+Alt+1.
+- Ctrl and Alt keys you haven't bound stay the game's, so its macro palettes and shortcuts still work.
+- A plain bind still works with Shift held (for strafing and Shift-clicks), unless Shift plus that key
+  is a bind of its own.
+- The game never sees a bind's key. If you put one of the game's controls on a combination, the game
+  sees only that control's own key.
+
+## Tips
+
+- **Use these keys** (off) gives the game the keyboard exactly as it is, without turning off the rest of
+  xifui.
+- In the game's own menus and in events, every key is the game's. The arrow keys move its cursor there.
+- **Ctrl+Shift+X** works even with xifui's keys off, in menus and in events, so you can always get back.
+- Where a control has moved off the game's key, the Keybind page shows the game's key beside it
+  (`game: J`).
+
+## Limits
+
+- Mouse buttons can't be bound here. The mouse is set up on the **Camera** page.
+- Turn left and Turn right are xifui's own controls. While you steer with the right mouse button, they
+  strafe instead.

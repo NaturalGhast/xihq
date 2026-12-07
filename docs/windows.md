@@ -1,0 +1,110 @@
+# Windows, menus and the HUD
+
+xifui's own windows, in FFXIV's look, take the place of the game's menus. Every window can be dragged by
+its title bar and resized from the gold corner at its bottom right. **Esc** closes the one on top.
+
+<!-- screenshot: Character window with Armoury Chest open beside it, a slot lit up -->
+<!-- screenshot: Actions & Traits, a magic category in tiles, a tooltip showing cost and recast -->
+
+## Windows on keys
+
+| Key | Window |
+| --- | --- |
+| C | **Character**. Your attributes on a panel to the left. Your gear in two columns on the right, either side of your job's crest, race, nation, rank, title and weapon. Click a slot for other gear for it, double-click to take a piece off, or drag a piece to another slot, to the Inventory or Armoury (takes it off) or onto a hotbar. Drop gear on a slot to wear it. Tabs for **Profile**, **Classes/Jobs**, **Skills**, **Merits** and **Reputation**. |
+| I | **Inventory**. Bags as tabs, items as icons. Double-click to use or equip, right-click for more, search every bag. Gear you're wearing has an **E** (or hide it with *Hide equipped*). |
+| N | **Armoury Chest**. A panel beside Character listing everything in your Inventory and wardrobes for the slot you clicked there, under a heading for each bag, what you wear first. Double-click to wear a piece, or drag it onto a slot in Character. Gear is worn from the bag it's in, and stays there when taken off. N opens it with Character. |
+| P | **Actions & Traits**. Categories down the side: job abilities, pet commands, weapon skills, each kind of magic, general actions, and [macros](macros.md). Magic for your main job, support job or both, and a search across all. Click to use, drag onto a hotbar. |
+| M | **Map**. The zone's map, north up, kept on you. Your party and markers on it. Wheel to zoom, drag to move, the breadcrumb at the top for other areas. Right-click places a marker, removes the one under the mouse, or clears the map. |
+| J | **Journal**. **Key Items** (grouped and searchable, new ones marked NEW), **Quests** (current and complete, by area) and **Missions**. |
+| - | **System menu**. See below. |
+
+Tooltips say what a double-click will do, or why it can't (wrong job, level too low, in the wrong bag).
+
+## The menu bar
+
+At the bottom right: Character, Inventory, Armoury Chest, Actions & Traits, Journal, Currency, Map,
+**More windows**, System Configuration and xifui Settings. Hover over a button for its key.
+
+**More windows** lists the windows without a button of their own:
+
+- **Party Members**: the party with jobs, HP/MP and zones, invite by name, leave or break up, dismiss
+  trusts, and a **Trusts** page to call them.
+- **Synthesis**: recipes by craft with your skill, materials from the Inventory (and what's in other
+  bags), results and repeats. Recipes come from the Craftzilla add-on.
+- **Search**: players near you, and `/sea` from a form.
+- **Bazaar**, **Trade**, **Auction House**: see [Trading, shops and the auction house](trading-shops-auction.md).
+- **Gear Set**: see [Gear sets](gear-sets.md).
+
+**Currency** lists the server's Currencies 1 and 2 by category, with search and *Show empty*. It's also
+a button beside the gil in the Inventory.
+
+## The System menu
+
+**Esc** (with nothing open or targeted) or **-** opens it:
+
+- **xifui Configuration**: xifui's settings (also `/xifui`).
+- **System Configuration**: the game's own settings (sound, display, camera, effects, font colours and
+  more) in FFXIV's style. They're the game's own settings, so changes take effect as if made in its menu.
+- **HUD Layout**: see [HUD Layout and scaling](hud-layout.md).
+- **Keybind**: see [Key binds](keybinds.md).
+- **Original Main Menu**: the game's own main menu.
+- **Log Out** and **Exit Game** (both ask first).
+
+## On screen
+
+- **HP / MP / TP** and your **cast bar**, which counts down your spell and learns how long your casts
+  really take.
+- The **target bar**: name, a long thin HP bar, level (`Lv 12`, or `??` for notorious monsters), HP %,
+  distance, whom it's after, its status effects with timers, and what it's casting above its right end.
+- The [party list](party-list.md), [hotbars](hotbars.md), the **menu bar** and the **minimap**.
+- The **minimap**: FFXIV's ring with the compass letters, the camera's cone, your party and markers, the
+  weather and Vana'diel's time. The cog locks the compass (north up, or turning with the camera).
+
+Show or hide each on the settings' **Windows** page, **On screen**. Move and size them in
+[HUD Layout](hud-layout.md).
+
+## Targeting
+
+- **Click** someone to target them at once. Clicking a player or NPC you've already targeted acts on
+  them, as the game's second click does. Clicking an enemy you've targeted does nothing (the game would
+  open its command menu).
+- **Right-click** acts: talk to an NPC, attack an enemy (again to stop), open a door, a player's menu
+  (tell, trade, bazaar, check, follow, assist, invite). Gathering points get their tool traded when it's
+  in your Inventory.
+- **Tab** cycles enemies on screen, nearest first. **Shift+Tab** goes back.
+- **F1** targets you, **F2** to **F6** your party, in the party list's order.
+- **Enter** on an enemy you've targeted attacks it.
+- **Esc** closes a game menu first, then xifui's window on top, then drops your target.
+
+## Zone changes
+
+As in FFXIV, the windows, HUD, hotbars and chat fade out as you leave a zone, and fade back once you're
+in the next. Chat lines that arrive meanwhile are kept. On arrival, the zone's name rises in as a large
+title with its region above it ("Ronfaure" over "West Ronfaure"). A Mog House shows "Mog House".
+
+Turn the fade or the title off, or set how long the title stays, on the **Windows** page under **Zone
+changes**, or with `/xifui zone`. See [Commands](commands.md).
+
+## Reputation
+
+The Character window's **Reputation** tab shows your fame in each area. FFXI never sends fame to the
+client, so xifui asks the server for it. On XI: Forever Offline this needs the character editor's
+server module. Areas it can't learn show as not known.
+
+## Settings on the Windows page
+
+| Setting | Does |
+| --- | --- |
+| xifui's windows | Off: the game's own menus. Also `/xifui ui off`. |
+| Esc opens the System menu | When nothing is open or targeted. Off: Esc is the game's then. |
+| '-' opens the System menu | Off: '-' is the game's main menu again. |
+| Tab cycles enemies (Shift+Tab: back) | Off: Tab is the game's own. |
+| Click someone to target them | Off: clicks are the game's. |
+| Shops / Auction House / Trading in xifui's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
+| NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
+| Hide during events and cutscenes | xifui's windows and HUD step aside while an event runs. |
+| Zone changes | The fade and the zone title. |
+| On screen | Show or hide each HUD element. |
+| Status effects | Only the ones you put on your target or party. |
+| Size | Base size, default size. See [HUD Layout and scaling](hud-layout.md). |
+| FFXIV look | See [The FFXIV look](ffxiv-look.md). |

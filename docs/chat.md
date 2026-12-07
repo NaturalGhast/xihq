@@ -1,0 +1,95 @@
+# The chat window and tabs
+
+xifui replaces the game's chat log with a tabbed window in FFXIV's style. Each tab shows the channels
+you pick. The window keeps the game's colours, fades when idle, and scrolls back as far as you like.
+
+<!-- screenshot: chat window with the General tab active, an unread pip on Tells, the channel name over the input line -->
+
+## What it does
+
+- **Tabs** in one bar at the bottom, each with a pip: gold for the tab you're looking at, orange for new
+  lines, pink for a new tell. Each tab is as wide as its name. When the bar runs out of room, the widest
+  names are shortened with dots, and hovering shows the whole name.
+- **Up to four tabs**, General included, as in FFXIV. At four, **+** greys out. Tabs you made before
+  this limit are all kept, with their channels; **+** stays grey until you remove some.
+- **The channel** you're speaking in shows over the input line. The round button beside it picks
+  another.
+- **Colours**: the game's colour codes are kept. Timestamps (FFXIV's `[12:57]` style), a text shadow,
+  and a background that fades when chat is idle are all optional.
+- **Scrolling**: a thin lit scrollbar runs down the log's left edge, as in FFXIV. Drag its thumb, click
+  the track to jump there, or turn the wheel over it or the log. A **New lines** button jumps back to the
+  newest line.
+- **Size and place**: drag the striped arrow in the log's upper-right corner to resize it. Its
+  bottom-left corner stays put. Double-click the arrow to stretch the log to most of the screen's height,
+  and again to put it back. Drag a tab to move the whole window.
+- **Japanese text** shows properly.
+- **Scaling**: text is drawn at its real size for your screen, not stretched. The size is set for 1080p
+  and grows on bigger screens.
+
+You start with four tabs:
+
+| Tab | Shows |
+| --- | --- |
+| General | Say, Shout, Yell, Tell, Party, Linkshell 1 and 2, Unity, Assist, Emotes, NPC dialogue, System, Echo & add-ons |
+| Battle | Battle messages |
+| Party | Party, Linkshell 1 and 2, Tell |
+| Tells | Tell |
+
+## Typing
+
+- **Enter** or **/** starts typing. (With something targeted, Enter is the game's: it talks or acts.)
+  **Space** is Jump, but **Space starts typing** can be turned on in the chat settings.
+- The game gets no keys while you type.
+- The channel stays where you put it. `/s`, `/p`, `/l`, `/l2`, `/sh`, `/y`, `/u` and `/em` switch it
+  when sent alone, or send once when followed by text.
+- `/t Name` switches to tells to Name. `/r` replies to your last tell.
+- **Up** / **Down** step through what you've sent. **Tab** completes names of people who spoke
+  recently.
+- In an event, **/** still opens the input line (for commands such as `!release`).
+
+## Common tasks
+
+**Make a tab**
+1. Click **+** at the end of the tab bar (grey when you already have four).
+2. Right-click the new tab to name it and tick its channels.
+
+**Change a tab**
+- Right-click it: type a **Name**, tick or untick channels, **Move left** / **Move right**, or
+  **Remove tab**.
+- Settings, **Chat Tabs** page: **Reset to the defaults** brings back the four tabs above.
+
+**Act on a line**
+- Right-click a line: **Tell**, **Invite to party**, **Check** or **Target** its sender, **Copy line**,
+  or **Copy tab**.
+
+**Copy and paste**
+- Drag across lines to select text. Double-click selects a word (on a timestamp, its whole line),
+  triple-click selects a line, and **Shift**+click extends the selection.
+- **Ctrl+C**, or right-click **Copy**, copies it as plain text. Auto-translate phrases come out as
+  `{...}`. Timestamps are left out unless you tick **Copy timestamps too** in that menu.
+- **Ctrl+V** pastes, whether you're typing or not. Or right-click the input line, then **Paste**. Pasted
+  text is cleaned up so the game can send it: line breaks become spaces, curly quotes and long dashes
+  become plain ones, accents are dropped, and emoji and other characters the game can't send are left
+  out.
+
+**Change the look**
+- The gear on the chat window opens the **Chat** settings page: text size, timestamps and their format,
+  text shadow, background and idle background, how long until idle.
+- **Chat Colours**: a colour for each channel. These are the same setting as the game's own font
+  colours, so changing one changes both.
+
+**Save chat to text files**
+- **Save chat to text files** (off to start) writes `Ashita\chatlogs\xifui\<character>\<date>.txt`.
+
+## Tips
+
+- Load xifui after other add-ons that change or filter chat, so it shows what they leave.
+- **Show lines as the game sent them** (on to start) ignores what other add-ons do to chat lines, such
+  as adding their own timestamps.
+- To give the game its own chat log back: `/xifui chat off`. To show both: `/xifui native on`.
+- NPC dialogue during events goes to xifui's talk box. See [NPC dialogue and choices](npc-dialogue.md).
+
+## Limits
+
+- You can't type auto-translate phrases yet. Lines that already have them show fine.
+- Tabs can't be split off into separate windows yet.

@@ -1,0 +1,83 @@
+# Mouselook camera and jump
+
+A camera that handles like FFXIV's or WoW's, and a jump on Space.
+
+<!-- screenshot: mid-jump while running, camera behind the character (animated GIF would suit this) -->
+
+## Mouselook
+
+- **Right button**: hold it and move the mouse to turn the camera. Your character turns with it, even
+  standing still. A plain right click doesn't move the view: it acts on what's under the cursor (talk,
+  attack, open a door, a player's menu).
+- **Left button**: drag to look around while your character keeps going its own way. Let go while moving
+  (or start moving later) and the camera eases back behind you. A plain left click still targets.
+- **Both buttons** run forward.
+- The **wheel** zooms, up to 30 yalms.
+- **Arrow keys** turn the camera too.
+- **Collision**: the camera comes in front of walls, follows you into doorways, and slides along the
+  ground behind your feet instead of going under it.
+- **In battle** (with *Keep xifui's camera in battle* on) the camera stays xifui's through lock-on, and
+  still orbits your character.
+- **In conversations** (with *Keep xifui's camera in NPC dialogues* on) the view stays put. Cutscenes
+  use the game's camera, then ease back to where you were.
+- First person is the game's own camera. xifui takes the camera back as soon as you leave it, at the
+  zoom you had.
+
+### Camera settings
+
+`/xifui`, the **Camera** page. Each has a tooltip.
+
+| Setting | Does |
+| --- | --- |
+| Mouselook | Off gives the game its own mouse camera back (also `/xifui camera off`). |
+| Hold the right button to turn the camera | |
+| Turn the character with it | Your character faces where the camera looks. |
+| Drag with the left button to turn it | A plain click still targets. |
+| Only look around (the character keeps its way) | You keep running the way you were while you look. |
+| Ease back behind the character when you move | Off: the camera stays, and you run where it looks. |
+| Both buttons run forward | |
+| The wheel zooms | |
+| Camera collision | Walls and the ground stop the camera. |
+| Keep the right button from the game | Stops the game's drag-to-spin camera fighting mouselook. |
+| Keep xifui's camera in battle | Off: the game's lock-on camera while engaged. |
+| Keep xifui's camera in NPC dialogues | Off: the game's event camera for every conversation. |
+| Sensitivity | Degrees per pixel of mouse movement. |
+| Invert left / right, Invert up / down | Shared with the game's own camera setting. |
+| Lowest angle, Highest angle | How far down and up the camera can tilt. |
+| Closest zoom, Farthest zoom | |
+| Left drag starts after | How far a left press moves before it turns the camera. |
+
+`/xifui camfeel` fine-tunes how the camera follows you. See [Commands](commands.md).
+
+## Jump
+
+**Space** jumps. FFXI has no jump of its own, so xifui makes one: an arc up and down that lands where
+the game's own fall would put you, on rocks, boxes, slopes, or the ground below a ledge. It works
+standing and running.
+
+`/xifui jump` changes it:
+
+| Command | Does |
+| --- | --- |
+| `/xifui jump height 1.5` | How high, in yalms (up to 10). |
+| `/xifui jump time 0.35` | Seconds up (as long again down), 0.1 to 2. |
+| `/xifui jump land arc` / `land game` | Land along the arc, or (moving at the top) let the game's own fall land you. |
+| `/xifui jump emote on` / `off` | Also play the game's `/jump` emote, held in place. Standing only. |
+| `/xifui jump lead 0.2` | Seconds the arc waits after the emote starts. |
+
+`/xifui jump` alone says how it's set now.
+
+### Where the jump works
+
+The jump changes your character's height, which the game reports to the server. So it **only works on
+XI: Forever Offline worlds**: the world on your own PC, hosting or not, or a co-op visit the launcher set
+up. Anywhere else, Space says once that the jump is off.
+
+In co-op, others see your height through the position the game sends. With the emote on, they need
+xifui too for it to look right.
+
+## Credits
+
+The camera's distance limit and wall push use memory locations documented by
+XICamera (Hokuten85, BSD licence). xifui leaves them alone when
+another camera tool such as VanaCam already holds them, and puts them back when it unloads.

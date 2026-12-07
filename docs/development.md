@@ -1,0 +1,76 @@
+# Development
+
+Notes for working on xifui itself. Players don't need any of this.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `addon/xifui/` | The add-on, as it's copied into `Ashita/addons/xifui`. |
+| `addon/xifui/xifui.lua` | Entry point: settings defaults, events, `/xifui` commands. |
+| `addon/xifui/modules/` | `chat`, `camera`, `keys`, `targeting`, `jump`, `ui` (windows, HUD, packets), `classic.lua` (the on/off switch). |
+| `addon/xifui/lib/` | Shared helpers and generated data tables. |
+| `addon/xifui/tools/` | The FFXIV import scripts that ship with the add-on. |
+| `tools/install.ps1`, `tools/install.sh` | Install for Windows and Linux. |
+| `tools/xivimport/` | The FFXIV importer program (Rust). |
+| `tools/gen_*.py` | Generate the data tables in `lib/` from the server's own data. |
+| `tools/preview/` | Paints windows to a picture without the game. |
+| `tests/` | Tests under LuaJIT. |
+| `docs/` | Player guides, plus `xiv-ui-notes.md` and `phase2-menus.md` (design notes). |
+
+## Tests
+
+The code is tested under LuaJIT, the runtime Ashita uses, without the game:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install lupa
+.venv\Scripts\python.exe tests\run.py
+```
+
+`tests/run.py` also checks that every `require()` matches its file's exact case, which matters for
+Linux copies.
+
+## Previewing windows
+
+`tools\preview\preview.py` draws xifui's windows without the game and paints them into a picture, with
+your imported FFXIV look, to check a change to how they look.
+
+```powershell
+.venv\Scripts\python.exe tools\preview\preview.py $env:TEMP\look.png character armoury --size 3840x2160
+```
+
+**Keep those pictures to yourself.** They hold FFXIV's art, so never commit them or put them in a
+build.
+
+## The FFXIV importer
+
+`tools/xivimport` is a small Rust program, `xifui-xivimport.exe`. It reads your own FFXIV install and
+writes the interface textures and fonts into `Ashita\config\addons\xifui\xiv`. `tools\install.ps1` builds
+it with `cargo build --release` when it's missing or older than its source, and copies it into the
+add-on's `tools` folder.
+
+```
+xifui-xivimport.exe [--status <file>] <FFXIV folder | auto> <output folder> [theme]
+xifui-xivimport.exe --find
+```
+
+## Generated data
+
+The `lib/` tables below come from the server's own data and scripts. Rerun the generator when the server
+data changes.
+
+| Generator | Makes | From |
+| --- | --- | --- |
+| `gen_abilityjobs.py` | `lib/abilityjobs.lua` | `abilities.sql` |
+| `gen_journal_names.py` | `lib/journalnames.lua` | quest and mission scripts |
+| `gen_moblevels.py` | `lib/moblevels.lua` | zones' `mobs.yaml` |
+| `gen_mobskills.py` | `lib/mobskills.lua` | `mob_skills.sql` |
+| `gen_regions.py` | `lib/regions.lua` | zone and region tables |
+| `gen_spelldur.py` | `lib/spelldur.lua` | spell scripts |
+| `gen_wsprops.py` | `lib/wsprops.lua` | `weapon_skills.yaml` |
+
+## Rules for the repo
+
+- Never commit anything from FFXIV: textures, fonts, or pictures that show them.
+- Never put screenshots in the add-on (`addon/xifui`). Images for the README and docs live outside it.
