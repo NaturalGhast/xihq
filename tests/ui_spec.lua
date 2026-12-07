@@ -3447,7 +3447,8 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
         return { id = 0x028, data = table.concat(out) };
     end
     eq(sc.combine({ 'Liquefaction' }, { 'Impaction' }), 'Fusion', 'Liquefaction then Impaction: Fusion');
-    eq(sc.combine({ 'Gravitation', 'Liquefaction' }, { 'Impaction', 'Distortion' }), 'Darkness', 'the highest it can make');
+    eq(sc.combine({ 'Gravitation', 'Liquefaction' }, { 'Impaction', 'Distortion' }), 'Darkness', 'the first pair, as the server picks');
+    eq(sc.combine({ 'Liquefaction', 'Gravitation' }, { 'Impaction', 'Distortion' }), 'Fusion', "the opener's order first, not the highest");
     eq(sc.combine({ 'Impaction' }, { 'Impaction' }), nil, 'the same: nothing');
     eq(sc.wsProps(1)[1], 'Impaction', 'Combo (the server\'s data)');
     -- Burning Blade (33, Liquefaction) on the target opens it
@@ -3460,7 +3461,13 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
     eq(h.open, false, 'not yet: the window opens a moment later');
     now = 104;
     eq(sc.forAction(combo).open, true, 'now');
-    eq(sc.describe(sc.forAction(combo)), 'Skillchain: Fusion, step 2');
+    eq(sc.describe(sc.forAction(combo)), 'Skillchain: Fusion, step 2, 6.0s left', 'open 3 s to 10 s');
+    now = 103;
+    eq(sc.forAction(combo).open, false, 'at 3 s exactly: not yet (the server wants more than 3 s)');
+    eq(sc.describe(sc.forAction(combo)), 'Skillchain: Fusion, step 2, in 0.0s');
+    now = 104;
+    local g = hotbar.glowOf(sc.forAction(combo), 0);
+    eq(g.frac > 0.8 and g.frac < 0.9, true, 'the glow: 6 of 7 s left');
     eq(sc.forAction({ kind = 'ws', id = 33 }), nil, 'Liquefaction again makes nothing');
     -- a fire spell: nothing to burst yet (no skillchain made)
     local fire = { kind = 'ma', id = 144, element = 0, targets = 0x20 };
@@ -3468,12 +3475,17 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
     -- Combo closes it: Fusion (message 293 on its added effect)
     sc.packet_in(action(1001, 3, 1, 2000, 185, 293));
     c = sc.on(2000);
-    eq(c.made .. ' ' .. c.step, 'Fusion 2', 'Fusion made, step 2');
+    eq(c.made .. ' ' .. c.step .. ' ' .. c.dur, 'Fusion 2 9', 'Fusion made, step 2, its effect 1 s shorter');
     h = sc.forAction(fire);
     eq(h and h.kind .. ' ' .. h.name, 'mb Fusion', 'Fire bursts Fusion');
     eq(sc.forAction({ kind = 'ma', id = 1, element = 6, targets = 0x01 }), nil, 'a Light heal on yourself doesn\'t');
     eq(sc.forAction({ kind = 'ma', id = 149, element = 1, targets = 0x20 }), nil, 'Ice doesn\'t burst Fusion');
-    eq(sc.describe(h), 'Magic burst: Fusion (Fire, Light)');
+    eq(sc.describe(h), 'Magic burst: Fusion (Fire, Light), 9.0s left');
+    eq(hotbar.glowOf(h, 0).bloom, 1, 'it blooms as the burst window opens');
+    now = now + 4.5;
+    eq(hotbar.glowOf(sc.forAction(fire), 0).frac, 0.5, 'then recedes: half the window left');
+    eq(hotbar.glowOf(sc.forAction(fire), 0).bloom, 0, 'the bloom over');
+    now = now - 4.5;
     -- colours: a burst in its spell's element, a skillchain in what it makes
     eq(table.concat(sc.elements(h), ','), '0', 'the Fire spell: fire');
     eq(table.concat(sc.elements({ kind = 'sc', name = 'Fusion' }), ','), '0,6', 'Fusion: fire and light, in turn');

@@ -8,14 +8,22 @@
 *   any category whose added effect is a skillchain (messages 288-301 and 385-398, 767-770 the level 4
 *                ones): a skillchain was made on that target
 * A weapon skill opens a chain with its properties (lib/wsprops, from the server's weapon_skills.yaml); the
-* next one closes it when the pair makes something (M.COMBOS). The window: from about 3 s after the last step
-* to about 10 s (the server's skillchain effect), and a magic burst only in a skillchain's own 10 s, by the
-* elements it has (the server's skillchainElementTable). The times are close, not exact.
+* next one closes it when the pair makes something (M.COMBOS).
+*
+* The rules are the server's (LandSandBoat, src/map/utils/battleutils.cpp, GetSkillChainEffect and
+* FormSkillchain; magic bursts: scripts/combat/basic/magic_burst.lua):
+*   - a weapon skill that lands puts a skillchain effect on the target: 10 s, its properties
+*   - the next one chains only when more than 3 s have passed since the last step (GetStartTime() + 3s) and
+*     the effect is still on; one too early, or one that makes nothing, starts over (10 s, its properties)
+*   - a skillchain made starts the clock again and is 1 s shorter than the step before (10, 9, 8, ... s)
+*   - which: the first pair that makes something, the opener's properties in order, then the closer's
+*   - a magic burst: while a made skillchain's effect is on, by its elements (skillchainElementTable)
+* The effect wears off on the server's status tick, so its end can be a little later than counted here.
 --]]
 
 local M = { chains = {} };
 
-M.OPEN, M.CLOSE = 3, 10;
+M.OPEN, M.CLOSE, M.STEP = 3, 10, 1;   -- seconds: the wait before a chain goes on, the effect, less per step
 M.clock = function () return os.clock(); end
 
 M.LEVEL = {
@@ -84,16 +92,16 @@ function M.wsProps(id)
     return M.ws[tonumber(id) or -1];
 end
 
----The skillchain an opener's properties and a closer's make (the highest one), or nil.
+---The skillchain an opener's properties and a closer's make, or nil: as the server picks it, the first pair
+---that makes one, the opener's properties in order, then the closer's.
 function M.combine(opener, closer)
-    local best, bestLevel;
-    for _, c in ipairs(closer or {}) do
-        for _, o in ipairs(opener or {}) do
+    for _, o in ipairs(opener or {}) do
+        for _, c in ipairs(closer or {}) do
             local r = M.COMBOS[o .. '>' .. c];
-            if r and (not best or M.LEVEL[r] > bestLevel) then best, bestLevel = r, M.LEVEL[r]; end
+            if r then return r; end
         end
     end
-    return best;
+    return nil;
 end
 
 local bits = function (s, at, n) return require('modules.ui.casting').bits(s, at, n); end
@@ -108,21 +116,23 @@ function M.packet_in(e)
     local made = bits(s, 271, 1) == 1 and M.MESSAGES[bits(s, 299, 10)] or nil;
     local now = M.clock();
     if made then
-        local was = M.chains[target];
-        M.chains[target] = { props = { made }, made = made, at = now, step = (was and was.step or 1) + 1 };
+        local was = M.on(target);
+        local dur = (was and was.dur or M.CLOSE) - M.STEP;
+        M.chains[target] = { props = { made }, made = made, at = now, step = (was and was.step or 1) + 1,
+            dur = math.max(M.STEP, dur) };
         return;
     end
     if cat ~= 3 then return; end
     if bits(s, 230, 10) == 188 then return; end   -- missed: nothing on the target
     local props = M.wsProps(bits(s, 86, 32));
-    if props then M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32) }; end
+    if props then M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32), dur = M.CLOSE }; end
 end
 
 ---The chain on a target (server id) while it can still be closed or burst, or nil.
 function M.on(target)
     local c = target and M.chains[target];
     if not c then return nil; end
-    if M.clock() - c.at > M.CLOSE then M.chains[target] = nil; return nil; end
+    if M.clock() - c.at > (c.dur or M.CLOSE) then M.chains[target] = nil; return nil; end
     return c;
 end
 
@@ -139,20 +149,27 @@ local function bursts(a)
     return a.element and a.element >= 0 and a.element <= 7 and (a.targets == nil or math.floor((a.targets or 0) / T_ENEMY) % 2 == 1);
 end
 
----What a skillchain property / element would do on the chain c: { kind = 'sc' | 'mb', name, open, left, step }.
+---What a skillchain property / element would do on the chain c: { kind = 'sc' | 'mb', name, open, left,
+---window, since, step }: open, the window is open now; left, its seconds still to go (until it opens, when
+---not yet); window, how long it is open in all; since, seconds since it opened.
 function M.withProps(c, props)
     if not c or not props then return nil; end
     local r = M.combine(c.props, props);
     if not r then return nil; end
-    local now = M.clock();
-    return { kind = 'sc', name = r, open = now - c.at >= M.OPEN, left = M.CLOSE - (now - c.at), step = c.step + 1 };
+    local t = M.clock() - c.at;
+    local dur = c.dur or M.CLOSE;
+    local open = t > M.OPEN;
+    return { kind = 'sc', name = r, open = open, left = open and (dur - t) or (M.OPEN - t), window = dur - M.OPEN,
+        since = t - M.OPEN, step = c.step + 1 };
 end
 function M.withElement(c, element)
     if not c or not c.made or not element then return nil; end
     local name = M.ELEMENT_NAMES[element];
     for _, el in ipairs(M.BURST[c.made] or {}) do
         if el == name then
-            return { kind = 'mb', name = c.made, open = true, left = M.CLOSE - (M.clock() - c.at), step = c.step,
+            local t = M.clock() - c.at;
+            local dur = c.dur or M.CLOSE;
+            return { kind = 'mb', name = c.made, open = true, left = dur - t, window = dur, since = t, step = c.step,
                 element = element };
         end
     end
@@ -202,9 +219,10 @@ end
 function M.describe(h)
     if not h then return nil; end
     if h.kind == 'mb' then
-        return ('Magic burst: %s (%s)'):format(h.name, table.concat(M.BURST[h.name] or {}, ', '));
+        return ('Magic burst: %s (%s), %.1fs left'):format(h.name, table.concat(M.BURST[h.name] or {}, ', '), math.max(0, h.left));
     end
-    return ('Skillchain: %s, step %d%s'):format(h.name, h.step, h.open and '' or ' (wait a moment)');
+    if not h.open then return ('Skillchain: %s, step %d, in %.1fs'):format(h.name, h.step, math.max(0, h.left)); end
+    return ('Skillchain: %s, step %d, %.1fs left'):format(h.name, h.step, math.max(0, h.left));
 end
 
 ---What a macro's skillchain setting is called.

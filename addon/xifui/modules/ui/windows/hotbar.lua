@@ -155,16 +155,46 @@ function M.highlightColour(hl, t)
     return { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f };
 end
 
----A slot that would make a skillchain or a magic burst now: a pulsing frame in its element's colour and what
----it makes, at its foot.
+M.BLOOM = 0.45;   -- seconds the glow blooms for, as the window opens
+
+---How a highlight glows now: { glow (0..1, its reach and brightness), frame (0..1), frac (the window left,
+---0..1) }. Before the window opens: a faint frame only. As it opens: a bloom, then the glow recedes with the
+---time left, and a soft pulse rides on it.
+function M.glowOf(hl, now)
+    if not hl.open then return { glow = 0, frame = 0.35, frac = 1 }; end
+    local frac = (hl.window and hl.window > 0) and math.max(0, math.min(1, hl.left / hl.window)) or 0;
+    local since = hl.since or M.BLOOM;
+    local bloom = since < M.BLOOM and (1 - since / M.BLOOM) or 0;
+    local pulse = 0.85 + 0.15 * math.sin(now * 7);
+    return { glow = math.min(1, (0.25 + 0.75 * frac) * pulse + bloom), frame = 0.55 + 0.45 * frac, frac = frac, bloom = bloom };
+end
+
+---A slot that would make a skillchain or a magic burst now: a glow in its element's colour that blooms as
+---the window opens and recedes as it runs out, what it makes at its foot, and a line for the time left.
 function M.highlight(dl, x0, y0, x1, y1, hl, s)
-    local col = M.highlightColour(hl, os.clock());
-    local pulse = hl.open and (0.55 + 0.45 * math.sin(os.clock() * 7)) or 0.3;
-    dl:AddRect({ x0 - 3 * s, y0 - 3 * s }, { x1 + 3 * s, y1 + 3 * s }, theme.u32(col, 0.35 * pulse), 7 * s, 0, 5 * s);
-    dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(col, 0.5 + 0.5 * pulse), 6 * s, 0, 2 * s);
+    local now = os.clock();
+    local col = M.highlightColour(hl, now);
+    local g = M.glowOf(hl, now);
+    if g.glow > 0 then
+        -- behind every window (so it can spread past the bar), soft rings outward
+        local bg = (imgui.GetBackgroundDrawList and imgui.GetBackgroundDrawList()) or dl;
+        local reach = (3 + 11 * g.glow + 6 * (g.bloom or 0)) * s;
+        local rings = 6;
+        for i = rings, 1, -1 do
+            local d = reach * i / rings;
+            bg:AddRect({ x0 - d, y0 - d }, { x1 + d, y1 + d }, theme.u32(col, 0.55 * g.glow * (1 - (i - 1) / rings) ^ 1.6),
+                (6 + d / s) * s, 0, reach / rings + 1 * s);
+        end
+    end
+    dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(col, g.frame), 6 * s, 0, 2 * s);
     local label = hl.kind == 'mb' and 'Burst' or (require('modules.ui.skillchain').SHORT[hl.name] or hl.name);
     dl:AddRectFilled({ x0 + 1 * s, y1 - 15 * s }, { x1 - 1 * s, y1 - 1 * s }, theme.u32({ 0, 0, 0 }, 0.72), 4 * s);
     W.textCentre(dl, (x0 + x1) / 2, y1 - 15 * s, label, col, 11, true);
+    -- the time left: a line under the label that shortens to nothing
+    if hl.open and g.frac > 0 then
+        dl:AddRectFilled({ x0 + 3 * s, y1 - 3 * s }, { x0 + 3 * s + (x1 - x0 - 6 * s) * g.frac, y1 - 1.5 * s },
+            theme.u32(col, 0.95));
+    end
 end
 
 ---The bars as windows (HUD: always up, placed in HUD Layout).
