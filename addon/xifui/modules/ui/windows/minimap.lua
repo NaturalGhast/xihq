@@ -4,8 +4,8 @@
 * camera looks, dots for your party, alliance, other players, NPCs and enemies (each can be turned off),
 * your target ringed, and under it the zone, where you are (X / Y and the grid square), Vana'diel time and
 * day, and Earth time. With FFXIV's pieces imported it wears XIV's ring, letters, camera cone and buttons
-* (zoom in / out, the cog: lock / unlock the compass), the weather where you are in its socket, a sun (a moon
-* at night) going round the ring with Vana'diel's time, and XIV's blue arrow for you; without them a drawn ring.
+* (zoom in / out, the cog: lock / unlock the compass), the weather where you are in its socket, a sun going
+* round the ring with Vana'diel's time, and XIV's blue arrow for you; without them a drawn ring.
 *
 * Wheel over it: zoom. Right-click: what to show. HUD Layout: move or size it.
 --]]
@@ -297,7 +297,7 @@ M.menuItems = menuItems;
 
 -- FFXIV's minimap pieces (imported): the ring, its letters, the camera's cone, the buttons on the ring
 local NAVI = { 'NaviMap', 3 };
-M.PART = { ring = 1, sun = 3, moon = 4, socket = 5, letterX = 6, letterY = 7, N = 8, W = 9, E = 10, S = 11, cog = 12,
+M.PART = { ring = 1, sun = 3, socket = 5, letterX = 6, letterY = 7, N = 8, W = 9, E = 10, S = 11, cog = 12,
     minus = 14, plus = 15, cone = 17, edge = { party = 21, alliance = 20, marker = 25 } };
 M.RING_HOLE = 73 / 88;   -- the map's radius, of the ring piece's half size
 local CONE_APEX, CONE_DIR = { 18, 78 }, -math.pi / 4;   -- where the cone piece's point is, and the way it opens
@@ -476,10 +476,9 @@ function M.draw(win)
             theme.piece(dl, NAVI, px - w * sc / 2, py - h * sc / 2, px + w * sc / 2, py + h * sc / 2,
                 l[1] == 'N' and 0xFFFFFFFF or theme.u32({ 0.85, 0.85, 0.85 }), M.PART[l[1]]);
         end
-        -- the sun by day, the moon by night, round the ring with the time (under the buttons)
-        local sz = (isDay and 13 or 9) * s;
-        theme.piece(dl, NAVI, sunX - sz, sunY - sz, sunX + sz, sunY + sz,
-            isDay and 0xFFFFFFFF or theme.u32({ 0.78, 0.80, 0.95 }, 0.95), isDay and M.PART.sun or M.PART.moon);
+        -- the sun, round the ring with the time, day or night (as FFXIV's; under the buttons)
+        local sz = 13 * s;
+        theme.piece(dl, NAVI, sunX - sz, sunY - sz, sunX + sz, sunY + sz, nil, M.PART.sun);
         -- the weather where you are, in its socket
         local wsz = M.WEATHER_SIZE * s / 2;
         theme.piece(dl, NAVI, wxX - wsz, wxY - wsz, wxX + wsz, wxY + wsz, nil, M.PART.socket);
