@@ -6,9 +6,10 @@
 * What is on them is kept per job (modules/ui/hotbars.lua).
 *
 * Drawn with FFXIV's own ActionBar pieces when imported (IconA_Frame: the slot, its frame, the pressed glow,
-* the drop marks; IconA_Recast: the recast sweep; ActionBar: the page arrows and the lock), in colours of its
-* own otherwise. Bar 1 has the lock: locked, nothing is dragged off or between slots, but actions and items
-* can still be dropped on from their windows.
+* the drop marks; IconA_Recast: the recast sweep; ActionBar: the lock), in colours of its own otherwise. A
+* bar that pages has a slim chevron pair with the page between at its left; bar 1 has the lock at its right
+* end: locked, nothing is dragged off or between slots, but actions and items can still be dropped on from
+* their windows. The extras get the same room on both sides, so the slots are what is centred.
 --]]
 
 local imgui = require('imgui');
@@ -21,8 +22,8 @@ local data  = require('modules.ui.hotbars');
 
 local M = { S = nil, keys = nil, saved = nil, data = data, recastTotal = {} };
 local SIZE, GAP = 46, 5;
-local NUM_W = 20;    -- the page column: arrows and the page's number, left of the bar
-local LOCK_W = 20;   -- bar 1's lock, left of that
+local NUM_W = 14;    -- the page column: a slim chevron pair and the page's number, left of the slots
+local LOCK_W = 18;   -- bar 1's lock, right of the slots
 M.SIZE, M.GAP, M.NUM_W, M.LOCK_W = SIZE, GAP, NUM_W, LOCK_W;
 
 -- FFXIV's pieces: { interface, part list, index }
@@ -32,7 +33,6 @@ M.PIECE = {
     pressed = { 'ActionBar', 3, 6 },   -- the glow when used
     drop    = { 'ActionBar', 3, 7 },   -- the dashed mark while something is dragged
     recast  = { 'ActionBar', 4 },      -- 81 frames, dark to clear, clockwise
-    arrow   = { 'ActionBar', 6, 1 },   -- up (flipped: down)
     unlocked = { 'ActionBar', 6, 2 },
     locked  = { 'ActionBar', 6, 3 },
 };
@@ -50,14 +50,16 @@ end
 ---The set a bar shows now.
 function M.shown(bar) return data.shown(bar); end
 
----A bar's size (unscaled), as laid out now, and the room left of the slots (lock, page column).
+---A bar's size (unscaled), as laid out now; where its slots start (pad); the page column's width (left of
+---the slots) and the lock's (right of them). The box has pad on both sides, the larger of the two, so its
+---centre is the slots' centre: centred (the default places, HUD Layout's Default), the slots line up.
 function M.box(bar)
     local c = data.cols(bar);
     local rows = data.SLOTS / c;
-    local left = 0;
-    if M.S and (data.cycles(bar) or data.opt('numbers', false)) then left = left + NUM_W; end
-    if bar == 1 then left = left + LOCK_W; end
-    return left + c * (SIZE + GAP) - GAP, rows * (SIZE + GAP) - GAP, left;
+    local left = (M.S and (data.cycles(bar) or data.opt('numbers', false))) and NUM_W or 0;
+    local right = (bar == 1) and LOCK_W or 0;
+    local pad = math.max(left, right);
+    return pad * 2 + c * (SIZE + GAP) - GAP, rows * (SIZE + GAP) - GAP, pad, left, right;
 end
 
 ---Uses what is in a bar's slot (its key or a click): the slot of the set the bar shows.
@@ -134,22 +136,23 @@ local function recastOver(dl, x0, y0, x1, y1, a, left, s)
     W.textCentre(dl, (x0 + x1) / 2, (y0 + y1) / 2 - 10 * s, W.fmtTime(left), theme.C.title, 17, true, true);
 end
 
--- The bar's left: bar 1's lock, then (paging) an arrow up, the page shown and an arrow down, or (numbers)
--- the page alone.
+-- The extras: (paging) a slim chevron pair with the page shown between, or (numbers) the page alone, just
+-- left of the slots; bar 1's lock just right of them, centred on the bar's height.
 local function side(bar, win, h)
     local s, dl = win.s, win.dl;
-    local x = win.x;
-    if bar == 1 then
-        local lw, lh = 16 * s, 19 * s;
-        local ly = win.y + 2 * s;
-        imgui.SetCursorScreenPos({ x, ly });
-        local _, _, hover = W.hit('##hblock', LOCK_W * s, lh + 4 * s);
+    local w, _, pad, left, right = M.box(bar);
+    if right > 0 then
+        local lw, lh = 12 * s, 15 * s;
+        local lx = win.x + (w - pad + 3) * s;
+        local ly = win.y + h / 2 - lh / 2;
+        imgui.SetCursorScreenPos({ lx - 2 * s, ly - 3 * s });
+        local _, _, hover = W.hit('##hblock', lw + 4 * s, lh + 6 * s);
         local on = M.locked();
-        local col = hover and 0xFFFFFFFF or 0xC8FFFFFF;
-        if not theme.piece(dl, on and M.PIECE.locked or M.PIECE.unlocked, x + 2 * s, ly, x + 2 * s + lw, ly + lh, col) then
+        local col = hover and 0xFFFFFFFF or 0xB4FFFFFF;
+        if not theme.piece(dl, on and M.PIECE.locked or M.PIECE.unlocked, lx, ly, lx + lw, ly + lh, col) then
             local c = theme.u32(hover and theme.C.title or theme.C.dim);
-            dl:AddRectFilled({ x + 3 * s, ly + 8 * s }, { x + 3 * s + 14 * s, ly + 19 * s }, c, 2 * s);
-            dl:AddCircle({ x + 10 * s, ly + 7 * s }, 4.5 * s, c, 12, 2 * s);
+            dl:AddRectFilled({ lx, ly + 6 * s }, { lx + lw, ly + lh }, c, 2 * s);
+            dl:AddCircle({ lx + lw / 2, ly + 5 * s }, 3.5 * s, c, 12, 1.5 * s);
         end
         if hover and not W.drag then
             W.tip({ { on and 'Hotbars locked' or 'Hotbars unlocked', theme.C.title, 14 },
@@ -160,35 +163,35 @@ local function side(bar, win, h)
             M.S.lock = not on;
             if M.saved then M.saved(); end
         end
-        x = x + LOCK_W * s;
     end
+    if left == 0 then return; end
     local pages = data.cycles(bar);
-    if not pages and not data.opt('numbers', false) then return; end
-    local cx = x + NUM_W / 2 * s - 2 * s;
-    W.textCentre(dl, cx, win.y + h / 2 - 9 * s, tostring(M.shown(bar)), theme.C.title, 14, true, true);
+    local cx = win.x + (pad - left / 2 - 1) * s;
+    local cy = win.y + h / 2;
+    W.textCentre(dl, cx, cy - 7 * s, tostring(M.shown(bar)), theme.C.title, 12, true, true);
     if not pages then return; end
-    local aw, ah = 16 * s, 9 * s;
+    -- thin chevrons, as FFXIV's: an open caret above the number and one below
+    local aw, ah = 9 * s, 4 * s;
     local function arrow(id, y, up, dir)
-        imgui.SetCursorScreenPos({ cx - 10 * s, y - 3 * s });
-        local _, _, hover = W.hit(id, 20 * s, ah + 6 * s);
-        local col = hover and 0xFFFFFFFF or 0xB0FFFFFF;
-        if not theme.piece(dl, M.PIECE.arrow, cx - aw / 2, y, cx + aw / 2, y + ah, col, nil, (not up) and 'v' or nil) then
-            local c = theme.u32(hover and theme.C.accent or theme.C.dim);
-            if up then dl:AddTriangleFilled({ cx - aw / 2, y + ah }, { cx, y }, { cx + aw / 2, y + ah }, c);
-            else dl:AddTriangleFilled({ cx - aw / 2, y }, { cx + aw / 2, y }, { cx, y + ah }, c); end
-        end
+        imgui.SetCursorScreenPos({ cx - left / 2 * s, y - 4 * s });
+        local _, _, hover = W.hit(id, left * s, ah + 8 * s);
+        local c = hover and 0xFFFFFFFF or 0x9CFFFFFF;
+        local tip, base = up and y or y + ah, up and y + ah or y;
+        local th = (hover and 1.6 or 1.2) * s;
+        dl:AddLine({ cx - aw / 2, base }, { cx, tip }, c, th);
+        dl:AddLine({ cx, tip }, { cx + aw / 2, base }, c, th);
         if hover and not W.drag then W.tip({ { up and 'Next hotbar page' or 'Previous hotbar page', theme.C.title, 13 } }); end
         if imgui.IsItemClicked(0) then data.step(bar, dir); end
     end
-    arrow('##hbup' .. bar, win.y + 1 * s, true, 1);
-    arrow('##hbdn' .. bar, win.y + h - ah - 1 * s, false, -1);
+    arrow('##hbup' .. bar, cy - 14 * s - ah, true, 1);
+    arrow('##hbdn' .. bar, cy + 10 * s, false, -1);
 end
 
 local function drawBar(bar, win)
     local s = win.s;
     local dl = win.dl;
     local me = game.me();
-    local _, h, left = M.box(bar);
+    local _, h, left = M.box(bar);   -- left: where the slots start (the pad)
     side(bar, win, h * s);
     local set = M.shown(bar);
     local locked = M.locked();

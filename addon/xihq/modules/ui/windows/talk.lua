@@ -86,9 +86,12 @@ function M.speaker(plain)
 end
 
 ---text_in, after the chat window has taken the line: NPC dialogue during an event goes to the box.
-function M.text_in(e)
+---hidden: the line was hidden from the log before XIHQ's chat saw it (another add-on's filter; XIHQ's chat
+---hides the game's own log afterwards, so e.blocked alone can't tell). Such a line makes no balloon.
+function M.text_in(e, hidden)
+    if hidden == nil then hidden = e.blocked; end
     local mode = bit.band(e.mode_modified or e.mode or 0, 0xFF);
-    if not M.inEvent() then
+    if not M.inEvent() and not hidden then
         local ok, err = pcall(M.heard, e, mode);
         if not ok then debug.log('balloon: %s', tostring(err)); end
     end
@@ -141,7 +144,7 @@ M.HEARD = { npc = true, say = true, shout = true, yell = true, emote = true };
 ---window). The line itself is left as it is: the log has it too, as in FFXIV.
 function M.heard(e, mode)
     M.balloon.S = M.S;
-    local channel = channels.classify(mode);
+    local channel, mine = channels.classify(mode);
     if not M.HEARD[channel] then return; end
     local raw = e.message or e.message_modified or '';
     local all = {};
@@ -150,6 +153,7 @@ function M.heard(e, mode)
     local name, text = M.balloon.speakerOf(plain);
     if not name then return; end
     text = text:gsub('%s+$', '');
+    if mine and M.balloon.command(text) then return; end   -- the game's copy of a command you sent
     local b = M.balloon.heard(name, text, channel);
     if b and debug.on then debug.log('balloon: %s (%s, %s) %s: %s', b.style, channel, tostring(b.kind), name, text:sub(1, 60)); end
     return b;

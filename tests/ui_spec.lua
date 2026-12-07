@@ -4666,11 +4666,34 @@ test('hotbars: pages, as FFXIV: a bar with paging steps through the sets, its ke
     sent = {};
     ui.onAction('hb10_2', false, targeting);
     eq(sent[1], '/ma "Cure" <t>', 'hb10_2 reaches bar 10');
-    -- the side column: bar 1 has the lock and the arrows
-    local _, _, left = hotbar.box(1);
-    eq(left, hotbar.LOCK_W + hotbar.NUM_W, 'lock and page column');
-    local _, _, left2 = hotbar.box(2);
-    eq(left2, 0, 'bar 2: none');
+    -- the extras: bar 1 has the page column at its left and the lock at its right, with the same room on
+    -- both sides, so the box's centre is the slots' centre
+    local slotsW = hb.SLOTS * (hotbar.SIZE + hotbar.GAP) - hotbar.GAP;
+    local w1, _, pad1, left1, right1 = hotbar.box(1);
+    eq(left1 .. ' ' .. right1, hotbar.NUM_W .. ' ' .. hotbar.LOCK_W, 'page column left, lock right');
+    eq(pad1, math.max(hotbar.NUM_W, hotbar.LOCK_W), 'the larger of the two, both sides');
+    eq(w1, slotsW + 2 * pad1, 'room on both sides');
+    local w2, _, pad2 = hotbar.box(2);
+    eq(pad2 .. ' ' .. w2, '0 ' .. slotsW, 'bar 2: no extras, just its slots');
+    hb.setCycles(2, true);
+    local w2p, _, pad2p, left2p, right2p = hotbar.box(2);
+    eq(left2p .. ' ' .. right2p .. ' ' .. pad2p, hotbar.NUM_W .. ' 0 ' .. hotbar.NUM_W, 'paging, no lock: the page column, and its room mirrored');
+    eq(w2p, slotsW + 2 * hotbar.NUM_W);
+    -- at home (centred, as HUD Layout's Default puts them) the slots of bars 1 and 2 are centred and line up
+    local defs = {};
+    for _, d in ipairs(ui.wm.list) do defs[d.id] = d; end
+    for _, sw in ipairs({ 1920, 2560, 1366 }) do
+        for _, sz in ipairs({ 1, 1.37 }) do
+            local function slotsAt(bar)
+                local x = ui.wm.hudHome(defs['hotbar' .. bar], sz, sw, 1080, function () return {}; end);
+                local _, _, pad = hotbar.box(bar);
+                return x + (pad + slotsW / 2) * sz;
+            end
+            local c1, c2 = slotsAt(1), slotsAt(2);
+            eq(math.abs(c1 - sw / 2) <= 1 and math.abs(c2 - sw / 2) <= 1, true, ('slots centred at %d, size %s: %s %s'):format(sw, sz, c1, c2));
+        end
+    end
+    hb.setCycles(2, false);
     ui.wm.open('hotbar1');
     _G.lastIds = {};
     frames(2);

@@ -22,6 +22,8 @@
 *   anyone else (NPCs, trusts, pets, players' say / shout / yell): a balloon over their head, while they
 *   are on screen within M.RANGE yalms. Not found nearby: only the log has it.
 * A line stays M.duration(text) seconds (longer lines longer), fading in and out.
+* Only what the game shows as spoken makes a balloon: a line another add-on hid from the log makes none, nor
+* does the game's own copy of a command you sent ("!" server commands, "/" commands; M.command).
 *
 * Settings (settings.ui, all on unless set false): balloons (over heads), balloons_players (players' say,
 * shout and yell too), battle_talk (the BattleTalk window; off: those are balloons), talk_styles (shout and
@@ -139,6 +141,12 @@ local function speakerOf(plain)
     return nil, plain;
 end
 M.speakerOf = speakerOf;
+
+---True for words of your own that are a command, not speech: the game prints its own copy of what you
+---send ("Name : !hcicons"), but "!" lines go to the server's commands and nobody hears them.
+function M.command(text)
+    return tostring(text or ''):match('^%s*[!/]') ~= nil;
+end
 
 ---A line heard outside an event: name, its words, and its channel ('npc', 'say', 'shout', 'yell', 'emote').
 ---Shows it where M.route says. Returns the entry made (or nil).
