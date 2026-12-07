@@ -246,6 +246,10 @@ end
 ---True when it's safe to take a key press to open the input line (and, when not, why).
 -- The event's own message boxes: open while it talks; '/' may still open the line over them.
 local EVENT_BOXES = { rem4line = true, rem4li2 = true };
+-- The game's command menu (on a target, or from a click on nothing): '/' opens XIHQ's line over it, as the game
+-- opens its own there (refused, the '/' reached the game and its own chat line came up). Enter stays the
+-- menu's. It has no text box, so nothing typed there is taken from it.
+local OVER_MENUS = { playermo = true };
 
 ---which: what the key opens with. In an event only '/' opens it (a command such as !release, as the
 ---game's own line allows); Enter and Space are the event's.
@@ -256,7 +260,8 @@ local function canOpen(which)
     local inEvent = gamestate.event();
     if inEvent and which ~= '/' then return false, 'event running'; end
     local menu = gamestate.menu();
-    if menu ~= '' and not (inEvent and EVENT_BOXES[menu]) then return false, 'menu open: ' .. menu; end
+    local over = (inEvent and EVENT_BOXES[menu]) or (not inEvent and which == '/' and OVER_MENUS[menu]);
+    if menu ~= '' and not over then return false, 'menu open: ' .. menu; end
     if M.gameInputOpen() then return false, 'game chat line open'; end
     return true;
 end
@@ -375,6 +380,69 @@ local function inputClosed()
     for _, k in ipairs({ DIK_RETURN, DIK_NUMPADENTER, 0x01 }) do C.held[k] = true; end
     for _, vk in ipairs({ VK_RETURN, 0x1B }) do C.vkHeld[vk] = true; end
     dbg('input line closed');
+end
+
+-- ---------------------------------------------------------------- the game's own chat line
+-- With XIHQ's chat on, the game's own line shouldn't come up; if it does anyway (a key XIHQ didn't catch,
+-- the command menu's Chat), it is closed (an Esc for it) and XIHQ's opens with what was in it. Not in an
+-- event (its lines are the event's), and only a few tries: a line that won't close stays the game's.
+M.closeGameLine = function () end   -- set by XIHQ: an Esc the game reads as a key press
+M.TAKE_RETRY, M.TAKE_TRIES = 0.3, 3;
+M.takeover = nil;   -- { text, at, tries } while the game's line is being closed; 'left' once given up
+-- What had the focus just before the line opened: only a line opened over nothing or the command menu is
+-- taken over (one a game menu opens for its own typing stays that menu's).
+M.TAKE_FROM = { [''] = true, playermo = true };
+M.before = '';
+
+---The text in the game's chat line ('' when it can't be read).
+function M.gameLineText()
+    local ok, raw = pcall(function () return chatManager():GetInputTextParsed(); end);
+    if not ok or type(raw) ~= 'string' or raw == '' then return ''; end
+    local okU, text = pcall(enc.sjis_to_utf8, raw);
+    return M.cleanText(okU and text or raw);
+end
+
+---Each frame: the game's own chat line, open while XIHQ's chat is on, is handed over to XIHQ's.
+function M.takeGameLine()
+    local open = M.gameInputOpen();
+    local t = M.takeover;
+    if not open then
+        local okM, m = pcall(gamestate.menu);
+        M.before = okM and m or '';
+        if type(t) == 'table' then
+            M.takeover = nil;
+            if S.enabled and not C.typing then
+                M.open(t.text);
+                dbg('the game\'s chat line closed: XIHQ\'s opened with %q', t.text);
+            end
+        else
+            M.takeover = nil;
+        end
+        return;
+    end
+    if t == 'left' or not S.enabled or C.typing or gamestate.event() then return; end
+    local now = os.clock();
+    if t == nil and not M.TAKE_FROM[M.before or ''] then
+        M.takeover = 'left';
+        dbg('the game\'s own chat line opened over menu %q: left to it', tostring(M.before));
+        return;
+    end
+    if t == nil then
+        t = { text = M.gameLineText(), at = now - M.TAKE_RETRY - 1, tries = 0 };
+        M.takeover = t;
+        dbg('the game\'s own chat line opened (menu %q): closing it for XIHQ\'s', gamestate.menu());
+    end
+    if now - t.at < M.TAKE_RETRY then return; end
+    if t.tries >= M.TAKE_TRIES then
+        M.takeover = 'left';
+        dbg('the game\'s chat line would not close: left to the game');
+        return;
+    end
+    t.at, t.tries = now, t.tries + 1;
+    local cur = M.gameLineText();   -- what was typed meanwhile
+    if cur ~= '' then t.text = cur; end
+    local ok, err = pcall(M.closeGameLine);
+    if not ok then M.takeover = 'left'; dbg('closing the game\'s chat line: %s', tostring(err)); end
 end
 
 ---The chat window turned off (XIHQ off): an input line open is closed, so no key stays kept from the game.

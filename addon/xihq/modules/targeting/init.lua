@@ -194,10 +194,16 @@ function M.onClick(px, py)
     if not idx then debug.log('target: nobody at %d,%d', px, py); return false; end
     if idx == M.current() then
         -- The game answers a click on your target with its command menu. On an enemy that's in the way
-        -- (attack and act from the hotbars); on an NPC or player it's how you talk or trade, so it stays.
+        -- (attack and act from the hotbars); a player, trust or you get XIHQ's menu instead (as a right-click);
+        -- on an NPC or door it's how you talk or open it, so it stays the game's.
         local spawn = mm():GetEntity():GetSpawnFlags(idx) or 0;
         if bit.band(spawn, SPAWN_MOB) ~= 0 then
             debug.log('target: %d is the target already (an enemy): click kept from the game', idx);
+            return true;
+        end
+        local okI, took = pcall(function () return require('modules.ui.interact').clickTarget(idx, px, py); end);
+        if okI and took then
+            debug.log('target: %d is the target already: XIHQ\'s menu instead of the game\'s command menu', idx);
             return true;
         end
         debug.log('target: %d is the target already: the click goes to the game', idx);

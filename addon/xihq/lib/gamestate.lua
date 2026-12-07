@@ -35,12 +35,22 @@ end
 -- Menu names the game reports while you can still move and look about: the chat line (inline), its mode
 -- picker (chatctrl), and the command menu on a target (playermo: Chat / Magic / Abilities / Items).
 M.FREE_MENUS = { [''] = true, inline = true, playermo = true, chatctrl = true };
--- Of those, the ones that are no menu at all: Esc is the game's for anything else (it closes them).
-M.NO_MENUS = { [''] = true, inline = true, chatctrl = true };
+-- The game's own chat line and its mode picker: the keyboard is the line's while either is up.
+M.TYPING = { inline = true, chatctrl = true };
 
----True while a game menu is up that Esc should close (the command menu included).
+---The game's own piece that Esc should go to first (nil when none): an event, any menu with the focus (the
+---command menu and the chat line included), or the chat line (inputOpen: Ashita says it is open).
+function M.openPiece(name, inputOpen)
+    if M.event() then return 'an event'; end
+    name = name or M.menu();
+    if name ~= '' then return M.TYPING[name] and 'its chat line' or ('menu "' .. name .. '"'); end
+    if inputOpen then return 'its chat line'; end
+    return nil;
+end
+
+---True while any game menu is up that Esc should close (the command menu and the chat line included).
 function M.menuOpen(name)
-    return M.event() or not M.NO_MENUS[name or M.menu()];
+    return M.openPiece(name) ~= nil;
 end
 
 ---True when no game menu has the keyboard and mouse.

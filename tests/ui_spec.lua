@@ -469,6 +469,53 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     rawset(entity, 'GetServerId', realS);
 end);
 
+test("Enter or a click on your target: a player or you get XIHQ's menu, never the game's command menu", function ()
+    local interact = require('modules.ui.interact');
+    local targeting = require('modules.targeting.init');
+    local realT, realSet, realMenu, realAt = target.GetTargetIndex, targeting.set, interact.gameMenu, targeting.at;
+    local current = 2;
+    target.GetTargetIndex = function () return current; end
+    targeting.set = function (i) current = i; end
+    interact.gameMenu = function () return ''; end
+    -- Enter on a player: their menu
+    W.menu = nil;
+    eq(interact.enter(), true, 'Enter on a player: taken');
+    eq(W.menu ~= nil, true, 'their menu');
+    -- Enter on yourself: your own menu
+    W.menu = nil; current = 1;
+    eq(interact.enter(), true, 'Enter on yourself: taken');
+    eq(W.menu ~= nil, true, 'your menu');
+    -- a game menu with the focus (the command menu, say): Enter is its, even on an enemy
+    W.menu = nil; current = 5;
+    interact.gameMenu = function () return 'playermo'; end
+    eq(interact.enter(), false, 'the game\'s menu has Enter');
+    current = 2;
+    eq(interact.enter(), false, 'on a player too');
+    eq(W.menu, nil, 'no menu of XIHQ\'s');
+    interact.gameMenu = function () return ''; end
+    -- nothing targeted: not XIHQ's (chat opens)
+    current = 0;
+    eq(interact.enter(), false, 'nothing targeted');
+    -- a click on the player you have: XIHQ's menu at the cursor
+    current = 2; W.menu = nil;
+    targeting.at = function () return 2; end
+    eq(targeting.onClick(30, 40), true, 'a click on your player target: taken');
+    eq(W.menu ~= nil and W.menu.x == 30 and W.menu.y == 40, true, 'the menu where the click was');
+    -- on yourself
+    current = 1; W.menu = nil;
+    targeting.at = function () return 1; end
+    eq(targeting.onClick(30, 40), true, 'a click on yourself, targeted: taken');
+    eq(W.menu ~= nil, true, 'your menu');
+    -- interacting off (click targeting off): the game's
+    W.menu = nil; interact.enabled = false;
+    current = 2;
+    eq(interact.enter(), false, 'off: Enter is the game\'s');
+    eq(interact.clickTarget(2, 30, 40), false, 'off: the click is the game\'s');
+    interact.enabled = true;
+    W.menu = nil;
+    target.GetTargetIndex, targeting.set, interact.gameMenu, targeting.at = realT, realSet, realMenu, realAt;
+end);
+
 test('folder modules are required by their init (Ashita\'s search path has no ?/init.lua)', function ()
     local folders = {};
     for _, f in ipairs({ 'targeting', 'chat', 'keys', 'camera', 'jump' }) do folders[f] = true; end
@@ -770,7 +817,7 @@ test('window dragging reads the drag as two numbers or as a table', function ()
     imgui.GetMouseDragDelta = real;
 end);
 
-test("'-' is XIHQ's while the game says 'inline' (its chat line), and its window message is kept too", function ()
+test("'-' is XIHQ's outside the game's menus (keys' own view), and its window message is kept too", function ()
     local gamestate = require('lib.gamestate');
     eq(gamestate.noMenu('inline'), true);
     eq(gamestate.noMenu('chatctrl'), true);
@@ -786,12 +833,35 @@ test("'-' is XIHQ's while the game says 'inline' (its chat line), and its window
     eq(ui.escMenu(), true, 'Esc may open the menu');
 end);
 
-test("Esc: the game's command menu (playermo) is a menu Esc closes; the chat line is not", function ()
+test("Esc: the game's own pieces first (its menus, the command menu, its chat line), then XIHQ's windows, then the System menu", function ()
     local gamestate = require('lib.gamestate');
     eq(gamestate.menuOpen('playermo'), true, 'command menu');
-    eq(gamestate.menuOpen('inline'), false, 'chat line');
+    eq(gamestate.menuOpen('inline'), true, 'its chat line');
+    eq(gamestate.menuOpen('chatctrl'), true, 'the chat line\'s mode picker');
+    eq(gamestate.menuOpen('comyn'), true, 'a confirm box');
     eq(gamestate.menuOpen(''), false, 'nothing');
+    eq(gamestate.openPiece('inline'), 'its chat line');
+    eq(gamestate.openPiece('', true), 'its chat line', 'Ashita says the line is open');
+    eq(gamestate.openPiece('', false), nil, 'nothing open');
     eq(gamestate.noMenu('playermo'), true, 'but you can still move with it up');
+    -- a XIHQ window open under the game's chat line: the line goes first, the window stays
+    while ui.escape() do end
+    ui.wm.open('character');
+    eq(ui.escPress(gamestate.openPiece('inline'), false), false, 'the game\'s chat line first');
+    eq(ui.wm.isOpen('character'), true, 'the window stays');
+    eq(ui.escPress(gamestate.openPiece('playermo'), false), false, 'the command menu first');
+    eq(ui.escPress(gamestate.openPiece('comyn'), false), false, 'a confirm box first');
+    eq(ui.escPress(nil, false), true, 'then the window');
+    eq(ui.wm.isOpen('character'), false, 'closed');
+    -- nothing of XIHQ's: targeted, the game untargets; not, the System menu
+    eq(ui.escPress(nil, true), false, 'targeted: the game\'s (untarget)');
+    eq(ui.wm.isOpen('system'), false);
+    eq(ui.escPress(gamestate.openPiece('menuwind'), false), false, 'the game\'s main menu');
+    eq(ui.wm.isOpen('system'), false, 'no System menu over a game menu');
+    eq(ui.escPress(nil, false), true, 'nothing at all: the System menu');
+    eq(ui.wm.isOpen('system'), true);
+    eq(ui.escPress(nil, false), true, 'and Esc closes it again');
+    eq(ui.wm.isOpen('system'), false);
 end);
 
 test('Actions: every category draws, magic says whose it is, search finds across them', function ()
@@ -861,7 +931,7 @@ test('targeting: a point straight ahead projects to the middle of the screen', f
     eq(targeting.project(cam, 0, 0, -5), nil, 'behind the camera');
 end);
 
-test('targeting: a click on someone else targets them; a click on your target goes to the game', function ()
+test('targeting: a click on someone else targets them; on your target: an enemy kept, a player gets XIHQ\'s menu', function ()
     targeted = {};
     local at = targeting.at;
     targeting.at = function () return 7; end
@@ -873,7 +943,10 @@ test('targeting: a click on someone else targets them; a click on your target go
     local real = target.GetTargetIndex;
     target.GetTargetIndex = function () return 2; end   -- a player
     targeting.at = function () return 2; end
-    eq(targeting.onClick(10, 10), false, 'a player you have: the game gets it (trade, check)');
+    W.menu = nil;
+    eq(targeting.onClick(10, 10), true, 'a player you have: XIHQ\'s menu, not the game\'s command menu');
+    eq(W.menu ~= nil, true, 'their menu');
+    W.menu = nil;
     target.GetTargetIndex = real;
     targeting.at = function () return nil; end
     eq(targeting.onClick(10, 10), false, 'nobody');

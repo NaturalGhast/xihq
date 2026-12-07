@@ -235,11 +235,13 @@ ashita.events.register('load', 'xihq_load', function ()
     end
     keys.steering = function () return camera.steering() or not xui.settings.camera.enabled; end
     camera.strafing = function () return keys.strafing == true; end
-    -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them.
+    -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them. So does
+    -- the game's own chat line: typed into, a key mustn't open XIHQ's windows, use a hotbar or jump.
     local lastWhy;
     keys.bypass = function ()
         local m = gamestate.menu();
         local why = gamestate.event() and 'an event' or ((not gamestate.noMenu(m)) and ('menu "' .. m .. '"') or nil);
+        if not why and (gamestate.TYPING[m] or chatmod.gameInputOpen()) then why = 'its chat line'; end
         if debug.on and why ~= lastWhy then debug.log('keys: %s', why and ('left to the game: ' .. why) or 'remapped again'); end
         lastWhy = why;
         return why ~= nil;
@@ -272,6 +274,8 @@ ashita.events.register('load', 'xihq_load', function ()
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
     chatmod.enterForGame = function () return targeting.current() ~= 0; end
+    -- the game's chat line is closed with an Esc it reads as a key press (SendInput)
+    chatmod.closeGameLine = function () require('modules.camera.buttons').sys.keyTap(0x01); end
     targeting.enabled = u.enabled and u.click_target;
     camera.onClick = targeting.onClick;
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
@@ -313,21 +317,17 @@ ashita.events.register('key', 'xihq_key', function (e)
     chatmod.key(e);
     if not e.blocked and not (imgui.GetIO() or {}).WantTextInput then keys.windowKey(e); end
 end);
--- Esc: closes XIHQ's window on top first; only when none is open does the game get it (to untarget,
--- close its menus). Decided once per press, by whichever of the two key events sees it first.
+-- Esc: the game's own open pieces first (its menus, its chat line, confirm boxes, events), then XIHQ's window
+-- on top, then (nothing targeted) XIHQ's System menu; anything else (untargeting) is the game's
+-- (ui.escPress). Decided once per press, by whichever of the two key events sees it first.
 local DIK_ESC = 0x01;
 local escFor;      -- nil (up), 'xihq' or 'game'
 local function escPressed()
     if escFor == nil then
-        -- any game menu up (the command menu on a target too): Esc is the game's, to close it
-        local free = not keys.bypass() and not gamestate.menuOpen();
-        local mine = free and ui.escape();
-        local why = mine and 'closed a XIHQ window' or 'to the game';
-        -- nothing to close and nothing targeted: Esc opens the System menu (as in FFXIV)
-        if free and not mine and ui.escMenu() and targeting.current() == 0 then
-            ui.wm.open('system');
-            mine, why = true, 'opened the System menu';
-        end
+        local okP, piece = pcall(gamestate.openPiece, nil, chatmod.gameInputOpen());
+        if not okP then piece = 'something (' .. tostring(piece) .. ')'; end
+        if not piece and keys.bypass() then piece = 'something with the keyboard'; end
+        local mine, why = ui.escPress(piece, targeting.current() ~= 0);
         escFor = mine and 'xihq' or 'game';
         debug.log('Esc: %s', why);
     end
@@ -451,6 +451,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     local scale = uiScale();
     camera.update();
     pcall(jumpprobe.event, 'present');
+    pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
     -- a zone change: the chat (its lines still kept), windows and settings fade out and back (modules/ui/zoning)
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);

@@ -65,15 +65,17 @@ Show or hide each on the settings' **Windows** page, **On screen**. Move and siz
 
 ## Targeting
 
-- **Click** someone to target them at once. Clicking a player or NPC you've already targeted acts on
-  them, as the game's second click does. Clicking an enemy you've targeted does nothing (the game would
-  open its command menu).
+- **Click** someone to target them at once. Clicking an NPC you've already targeted acts on it, as the
+  game's second click does (talk, open). Clicking a player or yourself when already targeted opens
+  XIHQ's menu for them. Clicking an enemy you've targeted does nothing (the game would open its command
+  menu).
 - **Right-click** acts: talk to an NPC, attack an enemy (again to stop), open a door, a player's menu
   (tell, trade, bazaar, check, follow, assist, invite). Gathering points get their tool traded when it's
   in your Inventory.
 - **Tab** cycles enemies on screen, nearest first. **Shift+Tab** goes back.
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
-- **Enter** on an enemy you've targeted attacks it.
+- **Enter** on an enemy you've targeted attacks it. On a player or yourself it opens XIHQ's menu for them,
+  not the game's command menu. On an NPC it talks.
 - **Esc** closes a game menu first, then XIHQ's window on top, then drops your target.
 
 ## Zone changes

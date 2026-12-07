@@ -200,6 +200,20 @@ function M.hudLayout(n)
     return nil;
 end
 
+---Esc, decided once a press. The game's own pieces come first: with any of them open (gamePiece: what
+---gamestate.openPiece says, a menu, its chat line or an event) the game gets Esc and closes it. Then XIHQ's
+---window on top; then, with nothing targeted (targeted: Esc would untarget, the game's), the System menu.
+---Returns true when XIHQ took this Esc, and why.
+function M.escPress(gamePiece, targeted)
+    if gamePiece then return false, 'to the game: ' .. gamePiece .. ' is open'; end
+    if M.escape() then return true, 'closed a XIHQ window'; end
+    if not targeted and M.escMenu() then
+        wm.open('system');
+        return true, 'opened the System menu';
+    end
+    return false, 'to the game';
+end
+
 ---Whether Esc with nothing to close or untarget opens the System menu.
 function M.escMenu()
     return M.S ~= nil and M.S.enabled and M.S.esc_menu ~= false and M.shown();

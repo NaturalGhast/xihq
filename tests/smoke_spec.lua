@@ -308,6 +308,87 @@ test('in an event only / opens the line (for !release), over the event\'s messag
     chat.C.openWith = saved;
 end);
 
+test("'/' over the game's command menu opens XIHQ's line (the game's own would come up); Space doesn't", function ()
+    local gs = require('lib.gamestate');
+    local realE, realM = gs.event, gs.menu;
+    gs.event = function () return false; end
+    gs.menu = function () return 'playermo'; end
+    local saved = chat.C.openWith;
+    chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false;
+    local sp = { key = 0x39, down = true, blocked = false };
+    chat.key_data(sp);
+    eq(sp.blocked, false, 'Space is the menu\'s'); eq(chat.C.openWith, nil);
+    local sl = { key = 0x35, down = true, blocked = false };
+    chat.key_data(sl);
+    eq(sl.blocked, true, '/ kept from the game'); eq(chat.C.openWith, '/', 'XIHQ\'s line opens with a slash');
+    -- a menu with a text box of its own (or any other): '/' is still the game's
+    chat.C.openWith = nil; chat.C.suppress = false;
+    gs.menu = function () return 'menuwind'; end
+    sl = { key = 0x35, down = true, blocked = false };
+    chat.key_data(sl);
+    eq(sl.blocked, false, 'other menus keep their keys'); eq(chat.C.openWith, nil);
+    gs.event, gs.menu = realE, realM;
+    chat.C.openWith = saved;
+end);
+
+test("the game's own chat line, opened anyway, is closed and XIHQ's opens with its text", function ()
+    local gs = require('lib.gamestate');
+    local realE, realOpen, realParsed = gs.event, chatManager.IsInputOpen, chatManager.GetInputTextParsed;
+    local realClock = os.clock;
+    local clock = 100;
+    os.clock = function () return clock; end
+    gs.event = function () return false; end
+    local open, text, escs = 17, '/tell Pal hi', 0;
+    chatManager.IsInputOpen = function () return open; end
+    chatManager.GetInputTextParsed = function () return text; end
+    chat.closeGameLine = function () escs = escs + 1; end
+    local saved = chat.C.openWith;
+    chat.C.openWith = nil; chat.C.typing = false; chat.takeover = nil;
+    chat.takeGameLine();
+    eq(escs, 1, 'an Esc for the game\'s line');
+    eq(chat.C.openWith, nil, 'XIHQ\'s waits until it has closed');
+    chat.takeGameLine();
+    eq(escs, 1, 'not again at once');
+    clock = clock + 0.5;
+    text = '/tell Pal hi there';   -- typed meanwhile
+    chat.takeGameLine();
+    eq(escs, 2, 'tried again');
+    open = 0;
+    chat.takeGameLine();
+    eq(chat.C.openWith, '/tell Pal hi there', 'XIHQ\'s line opens with what was typed');
+    eq(chat.takeover, nil);
+    -- one that won't close stays the game's after a few tries
+    chat.C.openWith = nil; open, escs = 17, 0;
+    for _ = 1, 10 do chat.takeGameLine(); clock = clock + 0.5; end
+    eq(escs, chat.TAKE_TRIES, 'a few tries'); eq(chat.takeover, 'left', 'then left alone');
+    open = 0; chat.takeGameLine();
+    eq(chat.takeover, nil, 'forgotten once it closes'); eq(chat.C.openWith, nil, 'and nothing opened');
+    -- in an event, or with the chat window off: left alone
+    open, escs = 17, 0;
+    gs.event = function () return true; end
+    chat.takeGameLine();
+    eq(escs, 0, 'an event\'s line is the event\'s');
+    gs.event = function () return false; end
+    settings.enabled = false;
+    chat.takeGameLine();
+    eq(escs, 0, 'chat window off (classic mode): the game\'s');
+    settings.enabled = true;
+    -- opened by a game menu (for its own typing): that menu's
+    open = 0; chat.takeover = nil;
+    local realM = gs.menu;
+    gs.menu = function () return 'socialme'; end
+    chat.takeGameLine();
+    open = 17;
+    gs.menu = function () return 'inline'; end
+    chat.takeGameLine(); clock = clock + 0.5; chat.takeGameLine();
+    eq(escs, 0, 'opened over another menu: left to it');
+    gs.menu = realM;
+    open = 0; chat.takeGameLine(); chat.takeover = nil;
+    chatManager.IsInputOpen, chatManager.GetInputTextParsed, gs.event, os.clock = realOpen, realParsed, realE, realClock;
+    chat.closeGameLine = function () end;
+    chat.C.openWith = saved;
+end);
+
 test('typing then Enter sends on the channel', function ()
     frame.inputActive = true;
     chat.draw(2.0);
