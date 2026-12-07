@@ -150,16 +150,18 @@ end
 ---The striped arrow in the log's upper-right corner (drag it to resize): grey, gold under the mouse.
 function L.grow(dl, x0, y0, x1, y1, hover, alpha)
     alpha = alpha or 1;
-    if theme.piece(dl, hover and L.P.growHi or L.P.grow, x0, y0, x1, y1, u32({ 1, 1, 1 }, alpha)) then return; end
-    -- three diagonal stripes in the corner's triangle
     local s = x1 - x0;
-    local col = u32(hover and theme.C.accent or { 0.62, 0.66, 0.68 }, (hover and 1 or 0.75) * alpha);
+    -- XIV's piece has its stripes against its top edge and 6 of its 28 px clear on the right: drawn that much
+    -- further right, they meet the corner (the clear part falls outside, clipped)
+    local dx = s * 6 / 28;
+    if theme.piece(dl, hover and L.P.growHi or L.P.grow, x0 + dx, y0, x1 + dx, y1, u32({ 1, 1, 1 }, alpha)) then return; end
+    -- else three stripes across the corner, the shortest in it
+    local col = u32(hover and theme.C.accent or { 0.78, 0.80, 0.82 }, (hover and 1 or 0.85) * alpha);
     local t = math.max(1.5, s * 0.07);
-    local ax, ay = x0 + s * 0.25, y0 + s * 0.22;   -- the triangle: top-left, top-right, bottom-right
-    local bx, by = x1 - s * 0.22, y1 - s * 0.25;
+    local m = math.max(1, s * 0.08);
     for n = 0, 2 do
-        local f = 0.18 + n * 0.30;
-        dl:AddLine({ ax + (bx - ax) * f, ay }, { bx, ay + (by - ay) * (1 - f) }, col, t);
+        local d = s * (0.30 + n * 0.22);
+        dl:AddLine({ x1 - m - d, y0 + m }, { x1 - m, y0 + m + d }, col, t);
     end
 end
 

@@ -897,45 +897,65 @@ function M.growBox(box, w, h, lim)
     return { x = box.x, y = box.y + box.h - h, w = w, h = h };
 end
 
--- The striped arrow in the log's upper-right corner: drag it to resize the log (its bottom-left corner
--- stays put, as FFXIV's does); double-click it to expand the log to most of the screen's height and back
--- (FFXIV's Chat Log Expand).
-local function growArrow(dl, k, ws)
+-- The striped arrow in the panel's upper-right corner (cx1, cy0: the window's top-right): drag it to resize
+-- the log (its bottom-left corner stays put, as FFXIV's does); double-click it to expand the log to most of
+-- the screen's height and back (FFXIV's Chat Log Expand). It sits in a small child of its own, over the log,
+-- so the log under it never takes its clicks.
+local function growArrow(k, ws, cx1, cy0)
     ws = ws or C;
-    local wx, wy = imgui.GetWindowPos();
-    local ww = imgui.GetWindowWidth();
-    local s = math.floor(26 * k + 0.5);   -- FFXIV's piece is 28 px at 100%; its stripes fill about half
-    local x0, y0 = wx + ww - s, wy;
+    local s = math.floor(26 * k + 0.5);   -- FFXIV's piece is 28 px at 100%
+    local x0, y0 = cx1 - s, cy0;
     imgui.SetCursorScreenPos({ x0, y0 });
-    imgui.InvisibleButton('##xihq_grow', { math.max(1, s), math.max(1, s) });
-    local hover = imgui.IsItemHovered() or ws.grip ~= nil;
-    local mx, my = imgui.GetMousePos();
-    local box, lim = ws.lastBox, ws.limits;
-    if box and lim then
-        if imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0) then
-            if ws.expandFrom then
-                ws.setBox = M.growBox(box, box.w, ws.expandFrom, lim);
-                ws.expandFrom = nil;
-            else
-                ws.expandFrom = box.h;
-                ws.setBox = M.growBox(box, box.w, math.max(box.h, math.floor(lim.sh * 0.85)), lim);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    local cflags = bit.bor(ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoScrollbar or 0,
+        ImGuiWindowFlags_NoScrollWithMouse or 0, ImGuiWindowFlags_NoBackground or 0);
+    local ok, err = true, nil;
+    if imgui.BeginChild('##xihq_growc', { s, s }, 0, cflags) then
+        ok, err = pcall(function ()
+            local dl = imgui.GetWindowDrawList();
+            imgui.SetCursorScreenPos({ x0, y0 });
+            imgui.InvisibleButton('##xihq_grow', { math.max(1, s), math.max(1, s) });
+            local over = imgui.IsItemHovered();
+            local hover = over or ws.grip ~= nil;
+            local mx, my = imgui.GetMousePos();
+            local box, lim = ws.lastBox, ws.limits;
+            if box and lim then
+                if over and imgui.IsMouseDoubleClicked(0) then
+                    if ws.expandFrom then
+                        ws.setBox = M.growBox(box, box.w, ws.expandFrom, lim);
+                        ws.expandFrom = nil;
+                    else
+                        ws.expandFrom = box.h;
+                        ws.setBox = M.growBox(box, box.w, math.max(box.h, math.floor(lim.sh * 0.85)), lim);
+                    end
+                    ws.grip = nil;
+                elseif imgui.IsItemActive() then
+                    if not ws.grip then ws.grip = { mx = mx, my = my, box = box }; end
+                    local g = ws.grip;
+                    if math.abs(mx - g.mx) + math.abs(my - g.my) > 2 then
+                        ws.setBox = M.growBox(g.box, g.box.w + (mx - g.mx), g.box.h - (my - g.my), lim);
+                        ws.expandFrom = nil;
+                    end
+                else
+                    ws.grip = nil;
+                end
             end
-            ws.grip = nil;
-        elseif imgui.IsItemActive() then
-            if not ws.grip then ws.grip = { mx = mx, my = my, box = box }; end
-            local g = ws.grip;
-            if math.abs(mx - g.mx) + math.abs(my - g.my) > 2 then
-                ws.setBox = M.growBox(g.box, g.box.w + (mx - g.mx), g.box.h - (my - g.my), lim);
-                ws.expandFrom = nil;
+            if hover then
+                -- the resize cursor: XIV's when imported (asked of XIHQ's cursor), else ImGui's
+                pcall(imgui.SetMouseCursor, ImGuiMouseCursor_ResizeNESW or 5);
+                local cur = package.loaded['modules.ui.cursor'];
+                if cur and cur.point then pcall(cur.point, 'resize_nesw'); end
             end
-        else
-            ws.grip = nil;
-        end
+            if over and not ws.grip then
+                imgui.SetTooltip('Drag to resize. Double-click to expand.');
+            end
+            ws.gripBox = { x0, y0, x0 + s, y0 + s };
+            look.grow(dl, x0, y0, x0 + s, y0 + s, hover, (ws.hovered or ws.grip) and 1 or 0.75);
+        end);
     end
-    if imgui.IsItemHovered() and not ws.grip then
-        imgui.SetTooltip('Drag to resize. Double-click to expand.');
-    end
-    look.grow(dl, x0, y0, x0 + s, y0 + s, hover, (ws.hovered or ws.grip) and 1 or 0.55);
+    imgui.EndChild();
+    imgui.PopStyleVar();
+    if not ok then error(err, 0); end
 end
 
 -- Draws the log of one tab. Only the lines on screen are drawn. Selecting with the mouse happens here:
@@ -1119,7 +1139,6 @@ local function drawLog(tab, fontSize, k, ws)
         end
     end
 
-    growArrow(dl, k, ws);
 
     -- Right-click a line (or the selection): copy, and actions for its sender.
     local hasSel = mine() and clip.span(C.sel) ~= nil;
@@ -1713,6 +1732,7 @@ local function drawSplit(n, tab, fontSize, k, sw, sh, flags)
             imgui.EndChild();
             imgui.PopStyleColor();
             drawScrollbar(dl, tab, x + pad * 0.85, y + pad + 2 * k, logY1 - 4 * k, k, ws);
+            growArrow(k, ws, x + w, y);
             splitTabBar(dl, n, tab, x + pad * 0.4, tabsY, x + w - pad * 0.4, k, fontSize, ws);
         end);
     end
@@ -1882,6 +1902,7 @@ function M.draw(scale)
                 imgui.EndChild();
                 imgui.PopStyleColor();
                 drawScrollbar(dl, active, x + pad * 0.85, y + pad + 2 * k, labelY - 4 * k, k);
+                growArrow(k, C, x + w, y);
             end
 
             drawInput(dl, x + pad * 0.4, x + w - pad * 0.4, labelY, inY, k, fontSize);

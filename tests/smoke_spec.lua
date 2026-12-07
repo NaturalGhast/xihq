@@ -1100,4 +1100,28 @@ test('tabs in their own windows grow and shrink with XIHQ\'s sizes, their bottom
     if not ok then error(err, 0); end
 end);
 
+test('the resize arrow sits in the panel\'s very corner, its own and a split tab\'s; hovered, the resize cursor', function ()
+    local saved, restore = threeTabs();
+    local lastId, cursor;
+    local ok, err = pcall(function ()
+        with({
+            InvisibleButton = function (id) lastId = id; return false; end,
+            IsItemHovered = function () return lastId == '##xihq_grow'; end,
+            SetMouseCursor = function (c) cursor = c; end,
+        }, function ()
+            chat.splitTab(saved[3], { x = 100, y = 80, w = 400, h = 200 });
+            chat.draw(2.0); chat.draw(2.0);
+        end);
+        local b, g = chat.C.lastBox, chat.C.gripBox;
+        eq(g ~= nil, true, 'drawn');
+        eq(g[3], b.x + b.w, 'flush right'); eq(g[2], b.y, 'flush top');
+        eq(g[3] - g[1] > 0 and g[4] - g[2] == g[3] - g[1], true, 'a square');
+        local ws = saved[3].ws;
+        eq(ws.gripBox[3], ws.lastBox.x + ws.lastBox.w, 'the split tab\'s too'); eq(ws.gripBox[2], ws.lastBox.y);
+        eq(cursor, ImGuiMouseCursor_ResizeNESW or 5, 'the resize cursor while hovered');
+    end);
+    restore();
+    if not ok then error(err, 0); end
+end);
+
 return results;
