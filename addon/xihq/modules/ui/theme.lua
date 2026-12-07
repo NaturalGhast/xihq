@@ -483,7 +483,7 @@ M.GAUGE_INNER = 0.3;
 ---Where a gauge's fill goes in its track x0..x1 by y0..y1: imported, XIV's fill area (GAUGE_INNER of the
 ---height in from each side); drawn, inset px in (default 1 at 100%). Returns x0, y0, x1, y1.
 function M.gaugeInner(x0, y0, x1, y1, inset)
-    local i = (piece(P.gaugeFill) and (y1 - y0) * M.GAUGE_INNER) or ((inset or 1) * M.s);
+    local i = (M.raw(P.gaugeFill) and (y1 - y0) * M.GAUGE_INNER) or ((inset or 1) * M.s);
     return x0 + i, y0 + i, x1 - i, y1 - i;
 end
 

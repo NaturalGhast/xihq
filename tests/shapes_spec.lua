@@ -139,6 +139,29 @@ test('the imported fill area is XIV\'s: 0.3 of the height in from each side', fu
     eq(a, 1); eq(b, 1); eq(c, 99); eq(d, 9);
 end);
 
+test('imported: the fill is a capsule in XIV\'s fill area, 0.3 of the height in, at 4% and full', function ()
+    local raw = theme.raw;
+    theme.raw = function (ref) if ref == theme.P.gaugeFill then return { ptr = 1 }; end return raw(ref); end;
+    local okRun, err = pcall(function ()
+        for _, s in ipairs({ 1, 1.33, 2 }) do
+            theme.s = s;
+            local h = 20 * s;   -- the parameter bars: 160 x 20 at 100%
+            local x0, y0, x1, y1 = 10, 10, 10 + 160 * s, 10 + h;
+            local a, b, c, d = theme.gaugeInner(x0, y0, x1, y1);
+            ok(math.abs(a - (x0 + 0.3 * h)) < 1e-9 and math.abs(d - (y1 - 0.3 * h)) < 1e-9, 'scale ' .. s .. ': 0.3 h in');
+            for _, frac in ipairs({ 0.04, 1 }) do
+                local dl = recorder();
+                eq(theme.gaugeFill(dl, x0, y0, x1, y1, frac, { 0.4, 0.9, 0.4, 1 }, { 0.7, 1, 0.7, 1 }), 'capsule', 'no o.piece');
+                local n = allInside(dl, { x0 - 2, y0 - 2, x1 + 2, y1 + 2 },
+                    function (px, py) return inRound(px, py, a, b, c, d, (d - b) / 2); end, ('scale %s frac %s'):format(s, frac));
+                ok(n > 0, 'something filled');
+            end
+        end
+    end);
+    theme.raw, theme.s = raw, 1;
+    if not okRun then error(err, 0); end
+end);
+
 -- ---------------------------------------------------------------- gradients
 test('a gradient is drawn in whole pixel rows that meet, from top to col', function ()
     local dl = recorder();
