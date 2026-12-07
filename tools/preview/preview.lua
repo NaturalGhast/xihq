@@ -1,4 +1,4 @@
--- xifui window preview: draws windows against stand-ins for ImGui and the game, and records every draw
+-- XIHQ window preview: draws windows against stand-ins for ImGui and the game, and records every draw
 -- call so preview.py can paint them into a picture (to check a look without the game). Run preview.py.
 -- The pictures are for looking at only: never commit them or put them in a build.
 local P = { ops = {}, textures = {}, measure = nil };

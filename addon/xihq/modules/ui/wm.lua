@@ -1,0 +1,540 @@
+--[[
+* XIHQ - windows: each one is drawn with FFXIV's frame, dragged by its title bar, opened and closed with
+* its key, and closed with Esc (the one on top first). Positions and which are open are saved.
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local W     = require('modules.ui.widgets');
+local debug = require('lib.debug');
+
+local M = { defs = {}, list = {}, stack = {}, S = nil };
+
+---How far the left button has dragged (Ashita may give it as two numbers or as an { x, y } table).
+local function dragDelta()
+    local a, b = imgui.GetMouseDragDelta(0, 1);
+    if type(a) == 'table' then return tonumber(a[1] or a.x) or 0, tonumber(a[2] or a.y) or 0; end
+    if type(a) == 'userdata' then return tonumber(a.x) or 0, tonumber(a.y) or 0; end
+    return tonumber(a) or 0, tonumber(b) or 0;
+end
+M.dragDelta = dragDelta;
+
+-- Windows being dragged by XIHQ this frame (each its own: one window's drawing mustn't clear another's).
+local moving = {};
+
+local TITLE = 38;   -- title bar height at 1080p
+local PAD   = 14;
+
+---def: { id, title, w, h (1080p px), x, y (0..1 of the screen, first time), draw = fn(win),
+---       resizable (every framed window is, by its corner, unless false; never smaller than w, h or minW, minH),
+---       titleText = fn() -> the title shown (title stays its name), titleButtons = fn(right, y, s) (buttons in
+---       the title bar, left of the close button; titleReserve: their width at 1080p, kept from dragging),
+---       hud = true (no frame or title: a bar, list or gauge that stays up; not closed by Esc),
+---       dock = fn(sw, sh) -> x, y, h or nil (kept against another window; dragging it moves that one: dockTo),
+---       closeWith = id (closes when that window does) }
+function M.register(def)
+    M.defs[def.id] = def;
+    M.list[#M.list + 1] = def;
+end
+
+local function state(id)
+    M.S.windows = M.S.windows or {};
+    local st = M.S.windows[id];
+    if not st then
+        local def = M.defs[id];
+        st = { open = (def.hud and not def.startClosed) and true or false };
+        M.S.windows[id] = st;
+    end
+    return st;
+end
+
+M.state = state;
+
+function M.isOpen(id) return M.defs[id] ~= nil and state(id).open == true; end
+
+local function raise(id)
+    for k = #M.stack, 1, -1 do if M.stack[k] == id then table.remove(M.stack, k); end end
+    M.stack[#M.stack + 1] = id;
+end
+
+function M.open(id)
+    if not M.defs[id] then return; end
+    local was = state(id).open;
+    state(id).open = true;
+    if not was and M.defs[id].onOpen then pcall(M.defs[id].onOpen); end
+    raise(id);
+    M.focusNext = id;
+    if M.saved then M.saved(); end
+end
+
+function M.close(id)
+    if not M.defs[id] then return; end
+    local was = state(id).open;
+    state(id).open = false;
+    if was and M.defs[id].onClose then pcall(M.defs[id].onClose); end
+    for k = #M.stack, 1, -1 do if M.stack[k] == id then table.remove(M.stack, k); end end
+    for _, def in ipairs(M.list) do
+        if def.closeWith == id and state(def.id).open then
+            state(def.id).open = false;
+            for k = #M.stack, 1, -1 do if M.stack[k] == def.id then table.remove(M.stack, k); end end
+        end
+    end
+    if M.saved then M.saved(); end
+end
+
+function M.toggle(id)
+    if M.isOpen(id) then M.close(id); else M.open(id); end
+end
+
+---Esc: closes the window on top (not bars). True if it closed one.
+function M.escape()
+    if W.menu then W.closeMenu(); return true; end
+    if M.editor and M.editor.on then return M.editor.escape(); end
+    if W.drag then W.drag = nil; return true; end
+    if M.popupOpen then return false; end   -- ImGui closes its own menus on Esc
+    for k = #M.stack, 1, -1 do
+        local id = M.stack[k];
+        if M.isOpen(id) and not M.defs[id].hud then
+            M.close(id);
+            return true;
+        end
+    end
+    return false;
+end
+
+---True while any framed window is open.
+function M.anyOpen()
+    for _, def in ipairs(M.list) do if not def.hud and M.isOpen(def.id) then return true; end end
+    return false;
+end
+
+-- ---------------------------------------------------------------- drawing
+
+local WIN_FLAGS = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoScrollbar,
+    ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings);
+
+---Whether a framed window can be resized by its corner.
+function M.resizable(def) return not def.hud and def.resizable ~= false; end
+
+-- FFXIV's resize corner: the map's rounded gold wedge, sat on the frame's bottom-right corner. Always
+-- shown; brighter while the mouse is on it or it is being dragged.
+M.GRIP = { 'AreaMap', 6 };
+M.GRIP_PART = 6;
+M.GRIP_SIZE = 30;   -- the piece's box at 1080p (the wedge fills about its lower right 16/28)
+M.GRIP_PAD = { 6, 6.5 };   -- of 28: the piece's clear margin right of and below the solid wedge
+M.GRIP_HIT = 24;    -- at 1080p: the square, from the frame's corner, that grabs it
+-- where XIV's window frame (Inventory's WindowA pieces) has its outer bottom-right corner, inside the
+-- window's box (the rest is its drop shadow), at 1080p: right, bottom
+M.FRAME_EDGE = { normal = { 5.5, 13.5 }, focused = { 2, 10 } };
+M.sizing = nil;   -- { id, ox, oy }: the window whose corner is being dragged, and the grab's offset
+
+---The resize corner at a window's bottom right: drawn, and dragged to size the window (st.w, st.h at
+---1080p, within limits: minW, minH, maxW, maxH in screen px). The window is held still meanwhile.
+local function drawGrip(def, st, x, y, ww, wh, s, limits, focused, edge)
+    local e = edge or (theme.ready and M.FRAME_EDGE[focused and 'focused' or 'normal']) or { 0, 0 };
+    local cx, cy = x + ww - e[1] * s, y + wh - e[2] * s;   -- the frame's outer corner
+    local hit = M.GRIP_HIT * s;
+    local mx, my = imgui.GetMousePos();
+    local on = mx >= cx - hit and mx <= cx and my >= cy - hit and my <= cy;
+    if on and not M.sizing and imgui.IsMouseClicked(0)
+            and imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows) then
+        M.sizing = { id = def.id, ox = x + ww - mx, oy = y + wh - my };
+    end
+    local z = M.sizing;
+    if z and z.id == def.id then
+        if imgui.IsMouseDown(0) then
+            local nw = math.max(limits.minW, math.min(limits.maxW, mx + z.ox - x));
+            local nh = math.max(limits.minH, math.min(limits.maxH, my + z.oy - y));
+            st.w, st.h = nw / s, nh / s;
+        else
+            M.sizing = nil;
+            if M.saved then M.saved(); end
+        end
+    end
+    local lit = on or (M.sizing ~= nil and M.sizing.id == def.id);
+    local dl = imgui.GetWindowDrawList();
+    local g = M.GRIP_SIZE * s;
+    -- the box runs past the corner by its clear margin (clipped at the window's box)
+    local x1, y1 = cx + g * M.GRIP_PAD[1] / 28, cy + g * M.GRIP_PAD[2] / 28;
+    dl:PushClipRect({ x1 - g, y1 - g }, { x + ww, y + wh }, false);
+    local drawn = theme.piece(dl, M.GRIP, x1 - g, y1 - g, x1, y1,
+        theme.u32(lit and { 1, 1, 1 } or { 0.85, 0.85, 0.85 }, 1), M.GRIP_PART);
+    dl:PopClipRect();
+    if not drawn then
+        local col = theme.u32(lit and theme.C.accent or theme.C.dim, lit and 1 or 0.8);
+        local i0 = 3 * s;
+        for i = 1, 3 do
+            local d = (hit - i0) * i / 3;
+            dl:AddLine({ cx - i0 - d, cy - i0 }, { cx - i0, cy - i0 - d }, col, 1.5 * s);
+        end
+    end
+end
+M.drawGrip = drawGrip;
+
+local GRIP_COLS = { ImGuiCol_ResizeGrip, ImGuiCol_ResizeGripHovered, ImGuiCol_ResizeGripActive };
+
+M.MARGIN = 8;   -- screen px kept clear around a window that fills the screen
+
+---The most a window may take of the screen.
+function M.fit(sw, sh) return sw - 2 * M.MARGIN, sh - 2 * M.MARGIN; end
+
+---Where a window goes the first time: its def's place, or centred when it takes most of the screen.
+function M.place(def, w, h, sw, sh)
+    local px, py = (def.x or 0.3) * sw, (def.y or 0.2) * sh;
+    if w > sw * 0.6 then px = (sw - w) / 2; end
+    if h > sh * 0.75 then py = (sh - h) / 2; end
+    return px, py;
+end
+
+---A window's place moved just enough to be all on the screen.
+function M.keepOn(px, py, w, h, sw, sh)
+    local m = M.MARGIN;
+    px = math.max(m, math.min(px, sw - w - m));
+    py = math.max(m, math.min(py, sh - h - m));
+    return px, py;
+end
+
+local function drawFramed(def, st, sw, sh)
+    local s = theme.s;
+    local resizable = M.resizable(def);
+    local w, h = (st.w or def.w) * s, (st.h or def.h) * s;
+    local dx0, dy0, dh = nil, nil, nil;
+    if def.dock then dx0, dy0, dh = def.dock(sw, sh); end
+    if dh then h = dh; end
+    local sizing = M.sizing and M.sizing.id == def.id;
+    -- never bigger than the screen, never smaller than its own smallest, and kept on the screen
+    local fitW, fitH = M.fit(sw, sh);
+    local minW = math.min((def.minW or def.w) * s, fitW);
+    local minH = math.min((def.minH or def.h) * s, fitH);
+    w = math.max(resizable and minW or 0, math.min(w, fitW));
+    if not dh then h = math.max(resizable and minH or 0, math.min(h, fitH)); end
+    if dx0 then
+        imgui.SetNextWindowPos({ dx0, dy0 }, ImGuiCond_Always);
+    else
+        local px, py, first = st.x, st.y, st.x == nil;
+        if first then px, py = M.place(def, w, h, sw, sh); end
+        -- kept on the screen when first placed, while dragged by its title, and once the mouse is let go
+        -- (not while ImGui moves it by an empty spot: that fought it)
+        local cx, cy = px, py;
+        if first or moving[def.id] or not imgui.IsMouseDown(0) then cx, cy = M.keepOn(px, py, w, h, sw, sh); end
+        if cx ~= px or cy ~= py or first then st.x, st.y = cx, cy; moving[def.id] = true; end
+        if sizing then moving[def.id] = true; end   -- held still while its corner is dragged
+        imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
+    end
+    -- the corner can't be dragged past the screen's right or bottom edge
+    local maxW, maxH = fitW, fitH;
+    if not dx0 and st.x then
+        maxW = math.max(minW, math.min(fitW, sw - M.MARGIN - st.x));
+        maxH = math.max(minH, math.min(fitH, sh - M.MARGIN - st.y));
+    end
+    -- XIHQ sizes windows itself (by XIV's corner, drawGrip): ImGui's own resizing is off
+    imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
+    if M.focusNext == def.id then imgui.SetNextWindowFocus(); M.focusNext = nil; end
+    moving[def.id] = nil;
+    local limits = { minW = minW, minH = minH, maxW = maxW, maxH = maxH };
+
+    local flags = bit.bor(WIN_FLAGS, ImGuiWindowFlags_NoResize);
+    local open = { true };
+    -- ImGui's own corner grip unseen: XIHQ draws XIV's
+    for _, c in ipairs(GRIP_COLS) do imgui.PushStyleColor(c, { 0, 0, 0, 0 }); end
+    local began = imgui.Begin(def.title .. '###xihq_win_' .. def.id, open, flags);
+    imgui.PopStyleColor(#GRIP_COLS);
+    local okWin, errWin = pcall(function ()
+    if began then
+        local x, y = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        local focused = imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+        if focused and M.stack[#M.stack] ~= def.id then raise(def.id); end
+        local dl = imgui.GetWindowDrawList();
+        -- a window of its own look (def.chrome: the map's): its frame, title strip, body and corner
+        local ch = def.chrome;
+        local own = ch and ch.frame and ch.frame(dl, x, y, x + ww, y + wh, focused, s);
+        if not own then theme.window(dl, x, y, x + ww, y + wh, focused); end
+        local titleH = own and ch.title or TITLE;
+        local W = require('modules.ui.widgets');
+        if not own or not ch.noTitle then
+            local title = def.title;
+            if def.titleText then
+                local okT, t = pcall(def.titleText);
+                if okT and t and t ~= '' then title = t; end
+            end
+            W.text(dl, x + PAD * s, y + 4 * s, title, theme.C.title, 20, 'title');
+            theme.titleRule(dl, x + PAD * s * 0.6, x + ww - PAD * s * 0.6, y + (TITLE - 3) * s);
+        end
+
+        -- close button
+        local cs = 24 * s;
+        local cx, cy = x + ww - cs - 10 * s, y + 8 * s;
+        if own and ch.close then cx, cy = x + ww - cs - ch.close[1] * s, y + ch.close[2] * s; end
+        imgui.SetCursorScreenPos({ cx, cy });
+        imgui.InvisibleButton('##close', { cs, cs });
+        local closeHover = imgui.IsItemHovered();
+        if imgui.IsItemClicked(0) then M.close(def.id); end
+        theme.closeButton(dl, cx, cy, cx + cs, cy + cs, closeHover);
+        -- the title bar's right: a name in gold (Character: yours)
+        local sub = def.subtitle and def.subtitle();
+        if sub and sub ~= '' then
+            W.textRight(dl, cx - 12 * s, y + 8 * s, sub, theme.C.gold, 20, 'label');
+        elseif def.titleRight then
+            def.titleRight(dl, cx - 12 * s, y + 8 * s);
+        end
+
+        -- buttons of the window's own in the title bar (left of the close button)
+        local reserve = 0;
+        if def.titleButtons then
+            local okB, errB = pcall(def.titleButtons, cx - 10 * s, y + 5 * s, s);
+            if not okB then debug.log('wm: %s title buttons: %s', def.id, tostring(errB)); end
+            reserve = (def.titleReserve or 0) * s;
+        end
+
+        -- buttons of its own at the title bar's left (def.chrome.left: returns their width)
+        local lead = 0;
+        if own and ch.left then
+            local okL, wL = pcall(ch.left, x, y, s);
+            if okL then lead = tonumber(wL) or 0; else debug.log('wm: %s left buttons: %s', def.id, tostring(wL)); end
+        end
+
+        -- dragging by the title bar
+        imgui.SetCursorScreenPos({ x + lead, y });
+        imgui.InvisibleButton('##drag', { math.max(1, ww - lead - cs - 16 * s - reserve), titleH * s });
+        if imgui.IsItemActive() and imgui.IsMouseDragging(0, 1) then
+            local dx, dy = dragDelta();
+            imgui.ResetMouseDragDelta(0);
+            local to = dx0 and def.dockTo and M.defs[def.dockTo] and state(def.dockTo) or nil;
+            if to and to.x then
+                to.x, to.y = to.x + dx, to.y + dy;   -- docked: move the window it is docked to
+                moving[def.dockTo] = true;
+                M.unsaved = true;
+            elseif not dx0 then
+                st.x, st.y = x + dx, y + dy;
+                moving[def.id] = true;
+            end
+        elseif imgui.IsItemDeactivated() and M.saved then
+            M.saved();
+        end
+        -- moved another way (ImGui drags a window by any empty spot): keep where it is now, saved on release
+        if not moving[def.id] and not sizing and not dx0 and (st.x ~= x or st.y ~= y) then
+            st.x, st.y = x, y;
+            M.unsaved = true;
+        end
+        if M.unsaved and not imgui.IsMouseDown(0) and M.saved then M.unsaved = false; M.saved(); end
+
+        -- the body
+        local ins = own and ch.inset or { PAD, TITLE, PAD, PAD };
+        local bx, by = x + ins[1] * s, y + ins[2] * s;
+        local bw, bh = ww - (ins[1] + ins[3]) * s, wh - (ins[2] + ins[4]) * s;
+        imgui.SetCursorScreenPos({ bx, by });
+        if imgui.BeginChild('##body', { bw, bh }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+            local ok, err = pcall(def.draw, { x = bx, y = by, w = bw, h = bh, s = s, own = own,
+                win = { x = x, y = y, w = ww, h = wh } });
+            if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
+        end
+        imgui.EndChild();
+        if own and ch.after then
+            local okA, errA = pcall(ch.after, dl, x, y, ww, wh, s);
+            if not okA then debug.log('wm: %s after: %s', def.id, tostring(errA)); end
+        end
+        if resizable and not dh then drawGrip(def, st, x, y, ww, wh, s, limits, focused, own and ch.edge or nil); end
+    end
+    end);
+    imgui.End();
+    if not okWin then error(errWin, 0); end
+    if not open[1] then M.close(def.id); end
+end
+
+local HUD_FLAGS = bit.bor(WIN_FLAGS, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_NoFocusOnAppearing,
+    ImGuiWindowFlags_NoBringToFrontOnFocus);
+
+-- ---------------------------------------------------------------- sizes
+-- Three layers, as FFXIV's: a base step for the screen (Auto: grows with its height; or 100% for HD,
+-- 150% Full HD, 200% WQHD, 300% 4K, where 150% is XIHQ's 1080p size), a default size for everything,
+-- and each HUD element's own size (set in HUD Layout; none: the default).
+
+M.STEPS = { 100, 150, 200, 300 };
+
+---The base factor: the screen's (height / 1080) on Auto, else the chosen step.
+function M.base(screen)
+    local step = M.S and tonumber(M.S.base_step) or 0;
+    if step and step > 0 then return step / 150; end
+    return screen;
+end
+
+---An element's own size as stored (nil: none). Never st.size: Ashita's settings tables (T{}) have a size
+---method, which st.size returns when no size is stored, and multiplying by it fails (the HUD went missing).
+function M.ownSize(t)
+    local v = type(t) == 'table' and rawget(t, 'size') or nil;
+    return type(v) == 'number' and v or nil;
+end
+
+---A HUD element's size factor (its own, or the default size).
+function M.sizeOf(id)
+    local st = M.S and M.S.windows and M.S.windows[id];
+    return M.ownSize(st) or (M.S and M.S.scale) or 1;
+end
+
+---A HUD element's box at a size factor: w, h in screen pixels.
+function M.hudBox(def, s)
+    return (def.width and def.width() or def.w) * s, (def.height and def.height() or def.h) * s;
+end
+
+---Where a HUD element goes before it has been placed (or after Default in HUD Layout).
+function M.hudHome(def, s, sw, sh)
+    local w = M.hudBox(def, s);
+    return math.floor((def.x or 0.5) * sw - (def.anchorX or 0) * w + 0.5), math.floor((def.y or 0.5) * sh + 0.5);
+end
+
+---A bar or list that stays up: no frame. It is moved and sized in HUD Layout (hudlayout.lua); while that is
+---open the element is drawn where the layout being edited puts it, and takes no clicks.
+-- What each HUD element did last frame, for /xihq hudcheck.
+M.hudInfo = {};
+
+local function drawHud(def, st, sw, sh)
+    local ed = M.editor and M.editor.on and M.editor;
+    local base = M.baseS;
+    local place = ed and ed.draft[def.id] or st;
+    local s = base * (M.ownSize(place) or (M.S.scale or 1));
+    local w, h = M.hudBox(def, s);
+    local x, y = place.x, place.y;
+    if not x then x, y = M.hudHome(def, s, sw, sh); end
+    if not ed and not st.x then st.x, st.y = x, y; end
+    imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
+    imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
+    local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;
+    local info = M.hudInfo[def.id] or {};
+    info.x, info.y, info.w, info.h, info.s = x, y, w, h, s;
+    local began = imgui.Begin('###xihq_hud_' .. def.id, { true }, flags);
+    info.began = began;
+    local saveS = theme.s;
+    theme.s = s;
+    local okWin, errWin = pcall(function ()
+    if began then
+        local dl = imgui.GetWindowDrawList();
+        if not ed or not def.visible or def.visible() then
+            local ok, err = pcall(def.draw, { x = x, y = y, w = w, h = h, s = s, dl = dl });
+            if not ok then imgui.TextColored(theme.C.bad, tostring(err)); info.drawErr = tostring(err); end
+            info.drew = ok;
+        end
+    end
+    end);
+    theme.s = saveS;
+    imgui.End();
+    if not okWin then error(errWin, 0); end
+end
+
+-- ---------------------------------------------------------------- keeping places when sizes change
+-- A window's place is its top-left corner in screen pixels. When the base size, the default size or the
+-- screen changes, each window keeps where it is anchored, as FFXIV's: in the left third of the screen its
+-- left edge stays, in the right third its right edge, in the middle its centre (the same up and down), so
+-- a centred hotbar stays centred at 150% or 300%.
+
+---One axis: the new top-left for a box w0 long at p0 on a screen n0 long, now w1 long on a screen n1.
+function M.anchorAxis(p0, w0, n0, w1, n1)
+    local c = p0 + w0 / 2;
+    if c < n0 / 3 then return p0; end   -- left / top: its edge stays
+    if c > n0 * 2 / 3 then return n1 - (n0 - (p0 + w0)) - w1; end   -- right / bottom: its gap to the edge stays
+    return c * n1 / n0 - w1 / 2;   -- middle: its centre, at the same share of the screen
+end
+
+local function num(t, k) local v = t and rawget(t, k); return type(v) == 'number' and v or nil; end
+
+---Moves every placed window for a change of base size, default size or screen (from what they were
+---placed at, kept in the settings). Nothing while HUD Layout is open.
+function M.reanchor(sw, sh)
+    local S = M.S;
+    local base, scale = M.baseS, num(S, 'scale') or 1;
+    local b0, s0, w0, h0 = num(S, 'placed_base'), num(S, 'placed_scale'), num(S, 'placed_sw'), num(S, 'placed_sh');
+    if b0 == base and s0 == scale and w0 == sw and h0 == sh then return false; end
+    S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = base, scale, sw, sh;
+    if not (b0 and s0 and w0 and h0) or w0 <= 0 or h0 <= 0 then return false; end
+    for _, def in ipairs(M.list) do
+        local st = S.windows and S.windows[def.id];
+        local x, y = num(st, 'x'), num(st, 'y');
+        if x and y and not def.dock then
+            local bw0, bh0, bw1, bh1;
+            if def.hud then
+                local own = M.ownSize(st);
+                bw0, bh0 = M.hudBox(def, b0 * (own or s0));
+                bw1, bh1 = M.hudBox(def, base * (own or scale));
+            else
+                local ww, wh = num(st, 'w') or def.w or 0, num(st, 'h') or def.h or 0;
+                bw0, bh0, bw1, bh1 = ww * b0 * s0, wh * b0 * s0, ww * base * scale, wh * base * scale;
+            end
+            local nx = M.anchorAxis(x, bw0, w0, bw1, sw);
+            local ny = M.anchorAxis(y, bh0, h0, bh1, sh);
+            -- kept on the screen
+            nx = math.max(0, math.min(nx, sw - bw1));
+            ny = math.max(0, math.min(ny, sh - bh1));
+            st.x, st.y = math.floor(nx + 0.5), math.floor(ny + 0.5);
+            if not def.hud then moving[def.id] = true; end   -- ImGui is told the new place
+        end
+    end
+    if M.saved then pcall(M.saved); end
+    return true;
+end
+
+function M.draw(scale)
+    M.frames = (M.frames or 0) + 1;
+    local io = imgui.GetIO();
+    local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+    M.baseS = M.base(scale);
+    theme.s = M.baseS * (M.S.scale or 1);
+    local ed = M.editor and M.editor.on and M.editor;
+    if not ed and sw > 0 and sh > 0 then pcall(M.reanchor, sw, sh); end
+    M.popupOpen = imgui.IsPopupOpen('', ImGuiPopupFlags_AnyPopupId + ImGuiPopupFlags_AnyPopupLevel);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+    imgui.PushStyleColor(ImGuiCol_ResizeGrip, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_ResizeGripHovered, { 1, 0.84, 0.54, 0.4 });
+    imgui.PushStyleColor(ImGuiCol_ResizeGripActive, { 1, 0.84, 0.54, 0.7 });
+    imgui.PushStyleColor(ImGuiCol_ScrollbarBg, { 0, 0, 0, 0.15 });
+    imgui.PushStyleColor(ImGuiCol_ScrollbarGrab, { 0.55, 0.48, 0.36, 0.55 });
+    imgui.PushStyleColor(ImGuiCol_ScrollbarGrabHovered, { 0.80, 0.68, 0.46, 0.8 });
+    imgui.PushStyleColor(ImGuiCol_ScrollbarGrabActive, { 1, 0.84, 0.54, 0.9 });
+    imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, { 6 * theme.s, 6 * theme.s });
+    imgui.PushStyleVar(ImGuiStyleVar_ScrollbarSize, 10 * theme.s);
+    local pushed = pcall(imgui.PushFont, theme.font, math.floor(15 * theme.s + 0.5));
+    W.beginFrame();
+    if ed then pcall(ed.drawBack, sw, sh); end
+    for _, def in ipairs(M.list) do
+        local st = state(def.id);
+        local show;
+        if ed then
+            show = def.hud and ed.draft[def.id] and ed.draft[def.id].open;   -- editing: the layout's elements only
+        else
+            show = st.open and (not def.visible or def.visible());
+        end
+        if def.hud then
+            M.hudInfo[def.id] = { show = show and true or false, open = st.open, editing = ed and true or false,
+                screen = ('%dx%d'):format(sw, sh), base = M.baseS };
+        end
+        if show then
+            theme.forHud(def.hud);   -- the HUD keeps readable text on any theme
+            local ok, err = pcall(def.hud and drawHud or drawFramed, def, st, sw, sh);
+            theme.forHud(false);
+            if not ok and def.hud then M.hudInfo[def.id].err = tostring(err); end
+            if not ok then
+                M.errors = M.errors or {};
+                if not M.errors[def.id] then M.errors[def.id] = true; print('[XIHQ] window ' .. def.id .. ': ' .. tostring(err)); end
+            end
+        end
+    end
+    if ed then
+        local okE, errE = pcall(ed.drawFront, sw, sh);
+        if not okE and not M.edWarned then M.edWarned = true; print('[XIHQ] HUD Layout: ' .. tostring(errE)); end
+    end
+    local okEnd, errEnd = pcall(W.endFrame);
+    if not okEnd and not M.endWarned then M.endWarned = true; print('[XIHQ] ' .. tostring(errEnd)); end
+    if pushed then imgui.PopFont(); end
+    imgui.PopStyleColor(7);
+    imgui.PopStyleVar(4);
+end
+
+function M.init(settings, saveFn)
+    M.S, M.saved = settings, saveFn;
+    M.S.windows = M.S.windows or {};
+    for _, def in ipairs(M.list) do
+        if state(def.id).open and not def.hud then M.stack[#M.stack + 1] = def.id; end
+    end
+end
+
+return M;

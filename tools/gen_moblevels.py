@@ -1,4 +1,4 @@
-"""Writes addon/xifui/lib/moblevels.lua: the levels each monster spawns at, by its server id, and which are
+"""Writes addon/xihq/lib/moblevels.lua: the levels each monster spawns at, by its server id, and which are
 notorious monsters (their level is hidden: "??"), from the server's own monster data:
 
   data/zones/<zone>/mobs.yaml                     templates (type: [notorious, ...]) and spawns (<id>: template,
@@ -17,7 +17,7 @@ import os
 import re
 import sys
 
-out = sys.argv[1] if len(sys.argv) > 1 else 'addon/xifui/lib/moblevels.lua'
+out = sys.argv[1] if len(sys.argv) > 1 else 'addon/xihq/lib/moblevels.lua'
 server = sys.argv[2] if len(sys.argv) > 2 else 'D:/XIForeverOffline/server'
 
 
@@ -152,7 +152,7 @@ def run_text(a, b, lo, hi, nm):
 
 
 lines = ['--[[',
-         "* xifui - the levels monsters spawn at and which are notorious monsters (level hidden), by server id. Made",
+         "* XIHQ - the levels monsters spawn at and which are notorious monsters (level hidden), by server id. Made",
          "* by tools/gen_moblevels.py from the server's data/zones/*/mobs.yaml and its modules' patches.",
          '* [server id >> 12] = "first-last:low-high ..." (ids: the low 12 bits; a trailing n: notorious).',
          '--]]', '', 'return {']

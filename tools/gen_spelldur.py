@@ -1,4 +1,4 @@
-"""Writes addon/xifui/lib/spelldur.lua: how long the status each spell leaves on its target lasts (base
+"""Writes addon/xihq/lib/spelldur.lua: how long the status each spell leaves on its target lasts (base
 seconds, before resists and gear), by spell id, from the server's own scripts:
 
   globals/spells/enfeebling_spell.lua  pTable, column 6 (base duration)
@@ -13,7 +13,7 @@ import os
 import re
 import sys
 
-out = sys.argv[1] if len(sys.argv) > 1 else 'addon/xifui/lib/spelldur.lua'
+out = sys.argv[1] if len(sys.argv) > 1 else 'addon/xihq/lib/spelldur.lua'
 root = sys.argv[2] if len(sys.argv) > 2 else 'D:/XIForeverOffline/server/scripts'
 
 
@@ -52,7 +52,7 @@ for folder, _dirs, files in os.walk(os.path.join(root, 'actions/spells')):
             dur[ids[name]] = int(m.group(1))
 
 lines = ['--[[',
-         "* xifui - how long the status a spell leaves lasts (base seconds), by spell id. Made by",
+         "* XIHQ - how long the status a spell leaves lasts (base seconds), by spell id. Made by",
          "* tools/gen_spelldur.py from the server's enfeebling tables and spell scripts.",
          '--]]', '', 'return {']
 row = []

@@ -1,0 +1,656 @@
+--[[
+* XIHQ - a modern interface for XI: Forever Offline.
+* Phase 1: chat. A tabbed chat window with channel filters, timestamps, history and name completion
+* that takes over from the game's chat log.
+*
+* Load it last (after other add-ons that change or filter chat), so it shows what they leave.
+--]]
+
+addon.name    = 'xihq';
+addon.author  = 'NaturalGhast';
+addon.version = '0.9.0';
+addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
+addon.link    = 'https://github.com/NaturalGhast/xihq';
+
+require('common');
+local chat     = require('chat');
+local settings = require('settings');
+local imgui    = require('imgui');
+local chatmod  = require('modules.chat.init');
+local camera   = require('modules.camera.init');
+local keys     = require('modules.keys.init');
+local ui       = require('modules.ui.init');
+local targeting = require('modules.targeting.init');
+local ffi      = require('ffi');
+local gamestate = require('lib.gamestate');
+local config   = require('modules.config');
+local debug    = require('lib.debug');
+local jumpprobe = require('modules.jump.probe');
+local jump     = require('modules.jump.init');
+
+local defaults = T{
+    classic      = false,   -- all of XIHQ off (Ctrl+Shift+X, /xihq off): the game's own UI, camera, keys, chat
+    classic_was  = T{},     -- what was on before, to turn back on
+    chat = T{
+        enabled      = true,
+        hide_native  = true,    -- take lines out of the game's log
+        native_npc   = true,    -- but leave NPC dialogue there too (events wait on it)
+        use_original = true,    -- show lines as the game sent them, before other add-ons edit them
+        timestamps   = true,
+        ts_format    = '%H:%M',
+        font_file    = 'C:\\Windows\\Fonts\\segoeui.ttf',
+        font_size    = 15,      -- at 1080p; grows with the screen when auto_scale is on
+        auto_scale   = true,
+        shadow       = true,
+        bg_alpha     = 0.60,
+        idle_alpha   = 0.15,
+        fade_after   = 12,
+        open_space   = false,   -- Space jumps
+        open_slash   = true,
+        open_enter   = true,    -- (with a target, Enter is the game's: talk, act)
+        jump_moved   = false,   -- set once Space has gone to Jump and chat to Enter (older settings move over once)
+        stay_open    = false,
+        log_to_file  = false,
+        keep_lines   = 3000,
+        channel      = 'say',
+        tabs_json    = '',
+        colors       = T{},
+    },
+    camera = T{
+        enabled      = true,
+        sensitivity  = 0.10,    -- degrees the camera turns per pixel of mouse movement
+        invert_x     = false,
+        invert_y     = false,
+        rmb          = true,    -- hold the right button to turn the camera
+        turn_char    = true,    -- the right button turns the character with the camera
+        lmb          = true,    -- drag with the left button to turn it (a plain click still targets)
+        lmb_free     = true,    -- the left button only looks around: the character keeps its way
+        ease_back    = true,    -- letting go of the left button eases the view back behind the character
+        drag_px      = 6,       -- how far a left press moves before it becomes a drag
+        both_run     = true,    -- both buttons run forward
+        block_game   = true,    -- keep the right button from the game's own drag-to-spin camera
+        pitch_min    = -60,     -- lowest camera angle (degrees below level)
+        pitch_max    = 75,
+        wheel_zoom   = true,    -- the mouse wheel zooms the camera in and out
+        collide      = true,    -- keep the game's camera collision, and the camera above the ground
+        pivot        = 'char',  -- the camera orbits the character ('char') or the game's own look-at ('game')
+        give         = true,    -- the camera falls back a little with a run, and eases at starts and stops
+        event_keep   = true,    -- keep XIHQ's camera in plain NPC dialogues (cutscenes stay the game's)
+        battle_keep  = true,    -- keep XIHQ's camera while the game locks on (engaged); off: the game's battle camera
+        steer        = 'autorun', -- right-button runs: with auto-run straight where it looks, or 'keys' (the game's)
+        smooth       = 0.1,     -- seconds the point the camera orbits takes to follow the character's surges (0: pinned)
+        zoom_min     = 1.5,
+        zoom_max     = 30,
+        version      = 1,       -- settings layout (camera.init brings older ones up to date)
+    },
+    jump = T{
+        height       = 1.5,     -- yalms at the top
+        rise         = 0.35,    -- seconds up (as long again down)
+        land         = 'arc',   -- 'arc' or 'game' (moving at the top, the game's own fall lands you)
+        emote_anim   = false,   -- jumps play the game's /jump emote too (standing only; its hop held in place)
+        lead         = 0,       -- seconds the arc waits after the emote (its wind-up)
+    },
+    keys = T{
+        enabled      = true,
+        preset       = 'game',  -- 'game' (the game's own keys) or 'wow' (A/D turn, Q/E strafe)
+        turn_rate    = 180,     -- degrees a second for Turn left / Turn right
+        binds        = T{},     -- keys you changed: control id -> DirectInput key (0: none)
+    },
+    ui = T{
+        enabled        = true,  -- XIHQ's own windows (Character, Inventory, Actions, hotbars, ...)
+        scale          = 1.0,
+        own_menu       = true,  -- '-' opens the System menu instead of the game's main menu
+        base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: FFXIV's steps (150% = 1080p)
+        hud_layout     = 1,     -- the HUD layout in use (1-4)
+        hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
+        tab_target     = true,  -- Tab cycles enemies, nearest first
+        click_target   = true,  -- a click on someone targets them at once
+        hide_in_events = true,
+        zone_fade      = true,  -- the UI fades out as you leave a zone and back in once you're in the next
+        zone_title     = true,  -- the zone's name (and its region) as a title when you arrive, as in FFXIV
+        zone_title_secs = 4,    -- seconds the title stays
+        esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
+        hide_equipped  = false, -- the inventory leaves out what you're wearing
+        talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
+        xiv_fonts      = true,  -- text in FFXIV's typefaces, when imported from your FFXIV client
+        xiv_look       = true,  -- windows in FFXIV's own textures, when imported (off: drawn in its colours)
+        xiv_dir        = '',    -- FFXIV's game folder for the import ('': found by itself)
+        xiv_theme      = 'dark', -- the theme: dark, light, classic, clearblue, ... or 'user:<name>' (one of xiv_themes)
+        xiv_themes     = T{},   -- your themes: { name, base, colours = { accent, bg, text, hp, mp, tp } }
+        lock           = false, -- hotbar slots can't be dragged off
+        windows        = T{},   -- which are open and where
+        hotbar         = T{},   -- what is on the hotbars
+        macros         = T{},   -- your macros: m1, m2, ... = { name, text, folder }
+        macro_folders  = T{},   -- your macro folders, in order (General, always first, is not listed)
+    },
+};
+
+-- Before 0.9.0 XIHQ was xifui: its settings folder is copied over (never moved) before they're read.
+local rename = require('lib.rename');
+local renamed, renamedWhat = 'none', nil;
+do
+    local ok, r, what = pcall(rename.copyFolder, AshitaCore:GetInstallPath() .. 'config\\addons\\');
+    if ok then renamed, renamedWhat = r, what; else renamed, renamedWhat = 'failed', r; end
+end
+
+local xui = { settings = settings.load(defaults) };
+pcall(rename.renameKeys, xui.settings);
+
+local function save() settings.save(); end
+
+settings.register('settings', 'xihq_settings_update', function (s)
+    if s ~= nil then
+        pcall(rename.renameKeys, s);   -- names inside the settings from before 0.9.0 (lib/rename)
+        xui.settings = s;
+        chatmod.settingsChanged(s.chat);
+        camera.settingsChanged(s.camera);
+        keys.settingsChanged(s.keys);
+        ui.settingsChanged(s.ui);
+        targeting.enabled = s.ui.enabled and s.ui.click_target;
+        chatmod.loadFont();
+        xui.applyClassic();
+    end
+    settings.save();
+end);
+
+local function say(msg)
+    print(chat.header('XIHQ'):append(chat.message(msg)));
+end
+
+-- ---------------------------------------------------------------- all of XIHQ off (classic UI) and on
+
+local classic = require('modules.classic');
+
+---Classic mode on what has no 'enabled' of its own: Space jump, the game's view of the mouse buttons, keys
+---kept over windows, what waited to be done for the game (modules/classic).
+function xui.applyClassic()
+    classic.apply(xui.settings, {
+        jump = jump, buttons = require('modules.camera.buttons'), keypass = require('lib.keypass'),
+        keys = keys, chat = chatmod, interact = require('modules.ui.interact'), targeting = targeting,
+    });
+end
+
+---Puts each part's settings into effect (after its 'enabled' changed).
+local function applyParts()
+    local s = xui.settings;   -- (the chat window reads its 'enabled' as it goes)
+    camera.settingsChanged(s.camera);
+    keys.rebuild();
+    targeting.enabled = s.ui.enabled and s.ui.click_target;
+    pcall(function () require('modules.ui.interact').enabled = targeting.enabled; end);
+    pcall(ui.ownWindows, s.ui);
+    xui.applyClassic();
+end
+
+---All of XIHQ off (true: the game's own menus, controls, camera and chat log, as without XIHQ: Space,
+---Tab, the mouse buttons and the keys are the game's) or back on (each part as it was). Kept across
+---reloads. The on/off key stays XIHQ's.
+function xui.setClassic(on)
+    if not classic.switch(xui.settings, on) then return; end
+    applyParts();
+    save();
+    local key = require('modules.keys.dik').name(keys.keyFor('xihq_toggle'));
+    say(on and ('XIHQ off: the game\'s own UI, controls, camera and chat log. ' .. key .. ' or /xihq on brings it back.')
+        or ('XIHQ on. ' .. key .. ' or /xihq off for the game\'s own UI.'));
+end
+
+local function uiScale()
+    local io = imgui.GetIO();
+    local h = (io and io.DisplaySize and io.DisplaySize.y) or 1080;
+    if h <= 0 then h = 1080; end
+    return h / 1080;
+end
+
+ashita.events.register('load', 'xihq_load', function ()
+    if renamed == 'copied' then
+        say(('xifui is now XIHQ. Your settings were copied to Ashita\\config\\addons\\xihq (%d files); the old xifui folder is left as it was.'):format(renamedWhat or 0));
+    elseif renamed == 'failed' then
+        say('xifui is now XIHQ, but your old settings (Ashita\\config\\addons\\xifui) could not be copied: ' .. tostring(renamedWhat) .. '. Nothing was changed in the old folder.');
+    end
+    -- the chat window's place and size, which ImGui keeps (imgui.ini) under the window's old id
+    pcall(function ()
+        local f = io.open(AshitaCore:GetInstallPath() .. 'config\\imgui.ini', 'rb');
+        if not f then return; end
+        local ini = f:read('*a');
+        f:close();
+        chatmod.placeAt(rename.chatBox(ini));
+    end);
+    -- Jump came: Space jumps, chat opens on Enter (once; the settings window can change it back after).
+    if not xui.settings.chat.jump_moved then
+        xui.settings.chat.open_space, xui.settings.chat.open_enter, xui.settings.chat.jump_moved = false, true, true;
+        save();
+    end
+    chatmod.init(xui.settings.chat, save);
+    chatmod.loadFont();
+    -- the game's log is drawn at all only while XIHQ's chat isn't taking its place
+    require('modules.ui.windows.talk').chatHidesLog = function ()
+        local c = xui.settings.chat;
+        return c.enabled ~= false and c.hide_native ~= false;
+    end
+    if camera.init(xui.settings.camera) then save(); end
+    keys.init(xui.settings.keys, save);
+    -- Keyboard turning goes through the camera; the right button makes Turn strafe instead. With mouselook
+    -- off there is no camera to turn, so Turn runs sideways the game's way.
+    camera.turnInput = function ()
+        return keys.turnAxis * math.rad(xui.settings.keys.turn_rate or 180);
+    end
+    keys.steering = function () return camera.steering() or not xui.settings.camera.enabled; end
+    camera.strafing = function () return keys.strafing == true; end
+    -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them.
+    local lastWhy;
+    keys.bypass = function ()
+        local m = gamestate.menu();
+        local why = gamestate.event() and 'an event' or ((not gamestate.noMenu(m)) and ('menu "' .. m .. '"') or nil);
+        if debug.on and why ~= lastWhy then debug.log('keys: %s', why and ('left to the game: ' .. why) or 'remapped again'); end
+        lastWhy = why;
+        return why ~= nil;
+    end
+    config.init(xui, save, chatmod);
+
+    -- XIHQ's windows, its targeting, and the game controls they take over ('-' and Tab).
+    local u = xui.settings.ui;
+    ui.init(u, {
+        keys = keys, targeting = targeting, save = save, openSettings = config.show,
+        cameraView = camera.viewAngle,
+        -- the game's own main menu: its key, held for the game for a moment
+        gameMenu = function () keys.tap(0x0C, 4); debug.log('ui: the game\'s main menu asked for'); end,
+    });
+    keys.ownActive = ui.owns;
+    keys.onAction = function (id, shift)
+        if id == 'xihq_toggle' then xui.setClassic(rawget(xui.settings, 'classic') ~= true); return; end
+        if rawget(xui.settings, 'classic') == true then return; end   -- off: only the on/off key is XIHQ's
+        if id == 'jump' then
+            local ok, why = jump.press();
+            if not ok then debug.log('jump: not now (%s)', tostring(why)); end
+            return;
+        end
+        ui.onAction(id, shift, targeting);
+    end;
+    jump.busy = keys.bypass;
+    camera.bodyLift = jump.sink;   -- the camera follows the body while a jump holds the emote's hop in place
+    jumpprobe.say = function (m) say('Jump test: ' .. m); end
+    jump.say = say;
+    jump.configure(xui.settings.jump);
+    -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
+    chatmod.enterForGame = function () return targeting.current() ~= 0; end
+    targeting.enabled = u.enabled and u.click_target;
+    camera.onClick = targeting.onClick;
+    -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
+    local interact = require('modules.ui.interact');
+    camera.onRightClick = interact.onRightClick;
+    keys.enterTarget = interact.enter;
+    interact.enabled = u.enabled and u.click_target;
+    config.ui = ui;
+    config.uiChanged = function ()
+        targeting.enabled = u.enabled and u.click_target;
+        interact.enabled = targeting.enabled;
+        keys.rebuild();
+    end;
+    keys.rebuild();
+    xui.applyClassic();   -- kept across reloads: off stays off
+end);
+
+ashita.events.register('unload', 'xihq_unload', function ()
+    chatmod.unload();
+    camera.unload();
+    pcall(jumpprobe.unload);
+    pcall(jump.unload);
+    pcall(require('modules.ui.windows.talk').unload);
+    pcall(ui.unload);   -- a trade going on is canceled
+    settings.save();
+end);
+
+local talk = require('modules.ui.windows.talk');
+ashita.events.register('text_in', 'xihq_text_in', function (e)
+    -- the server's answers to Reputation's fame question: read, and kept out of the chat log while asked
+    local okF, errF = pcall(require('modules.ui.fame').text_in, e);
+    if not okF then debug.log('fame: %s', tostring(errF)); end
+    chatmod.text_in(e);
+    local ok, err = pcall(talk.text_in, e);   -- NPC dialogue during events: to the talk box
+    if not ok then debug.log('talk: %s', tostring(err)); end
+end);
+
+ashita.events.register('key', 'xihq_key', function (e)
+    chatmod.key(e);
+    if not e.blocked and not (imgui.GetIO() or {}).WantTextInput then keys.windowKey(e); end
+end);
+-- Esc: closes XIHQ's window on top first; only when none is open does the game get it (to untarget,
+-- close its menus). Decided once per press, by whichever of the two key events sees it first.
+local DIK_ESC = 0x01;
+local escFor;      -- nil (up), 'xihq' or 'game'
+local function escPressed()
+    if escFor == nil then
+        -- any game menu up (the command menu on a target too): Esc is the game's, to close it
+        local free = not keys.bypass() and not gamestate.menuOpen();
+        local mine = free and ui.escape();
+        local why = mine and 'closed a XIHQ window' or 'to the game';
+        -- nothing to close and nothing targeted: Esc opens the System menu (as in FFXIV)
+        if free and not mine and ui.escMenu() and targeting.current() == 0 then
+            ui.wm.open('system');
+            mine, why = true, 'opened the System menu';
+        end
+        escFor = mine and 'xihq' or 'game';
+        debug.log('Esc: %s', why);
+    end
+    return escFor == 'xihq';
+end
+
+local function typingInWindow()
+    local io = imgui.GetIO();
+    return io ~= nil and io.WantTextInput == true;
+end
+
+local function keyData(e)
+    chatmod.key_data(e);
+    if e.blocked then return; end
+    if typingInWindow() then e.blocked = true; return; end
+    if e.key == DIK_ESC then
+        if e.down then
+            if escPressed() then e.blocked = true; end
+        elseif escFor == 'xihq' then
+            e.blocked = true;
+        end
+        return;
+    end
+    keys.key_data(e);
+end
+ashita.events.register('key_data', 'xihq_key_data', function (e)
+    local ok, err = pcall(keyData, e);
+    pcall(require('modules.camera.buttons').keyData, e);   -- keys the game saw: each gets its release (Alt-Tab)
+    if not ok then error(err, 0); end
+end);
+ashita.events.register('key_state', 'xihq_key_state', function (e)
+    pcall(require('lib.keypass').key_state, e);   -- keys held before a window was clicked stay held
+    chatmod.key_state(e);
+    if e.data_raw and typingInWindow() then
+        local p = ffi.cast('uint8_t*', e.data_raw);
+        for k = 0, 255 do p[k] = 0; end   -- typing in a window's text box: the character stays put
+    end
+    keys.key_state(e);
+    if e.data_raw then
+        local p = ffi.cast('uint8_t*', e.data_raw);
+        local enter = p[0x1C] >= 0x80 or p[0x9C] >= 0x80;
+        if enter and not xui.enterDown then talk.enterPressed(); end
+        xui.enterDown = enter;
+        -- the game's choice: its cursor keys, for XIHQ's list to follow
+        local up, down = p[0xC8] >= 0x80, p[0xD0] >= 0x80;
+        if up and not xui.upDown then talk.choice.cursorKey(-1); end
+        if down and not xui.downDown then talk.choice.cursorKey(1); end
+        xui.upDown, xui.downDown = up, down;
+    end
+    if e.data_raw then
+        local p = ffi.cast('uint8_t*', e.data_raw);
+        if p[DIK_ESC] >= 0x80 then
+            if escPressed() then p[DIK_ESC] = 0; end
+        else
+            escFor = nil;
+        end
+    end
+    camera.key_state(e);
+    pcall(require('modules.camera.buttons').keyState, e);   -- what the game reads held (/xihq inputstate)
+end);
+
+-- The game's view of the buttons: every press it sees gets its release (modules/camera/buttons).
+local buttons = require('modules.camera.buttons');
+buttons.sys.post = function (msg, x, y) targeting.post(msg, 0, x, y); end
+
+local function mouse(e)
+    if rawget(xui.settings, 'classic') == true then return; end   -- XIHQ off: the mouse is the game's
+    -- a click XIHQ gave the game itself (a right-click on a door: the game picks it) goes straight there
+    local okPass, pass = pcall(targeting.passing, e);
+    if okPass and pass then return; end
+    -- the click that brings the window back to the front is the window's, not the game's
+    local okAct, act = pcall(buttons.activation, e);
+    if okAct and act then return; end
+    pcall(talk.choice.mouse, e);
+    if e.blocked then return; end
+    pcall(talk.mouse, e);
+    if e.blocked then return; end
+    local io = imgui.GetIO();
+    local overWindow = io ~= nil and io.WantCaptureMouse == true;
+    pcall(require('modules.ui.widgets').worldMouse, e, overWindow);   -- a click off an open menu closes it
+    if e.blocked then return; end
+    camera.mouse(e);
+    if e.blocked then return; end
+    -- (Ashita gives ImGui windows their clicks before the game; blocking here would take them from ImGui too.)
+    -- Mouselook off: XIHQ's click targeting works on its own.
+    if not xui.settings.camera.enabled then
+        local free = not overWindow and gamestate.loggedIn() and not keys.bypass();
+        targeting.mouse(e, free);
+    end
+end
+ashita.events.register('mouse', 'xihq_mouse', function (e)
+    local ok, err = pcall(mouse, e);
+    pcall(buttons.seen, e);   -- what reached the game
+    if not ok then error(err, 0); end
+end);
+ashita.events.register('packet_in', 'xihq_packet_in', function (e)
+    camera.packet_in(e);
+    pcall(require('lib.eventdata').packet_in, e);
+    pcall(require('modules.ui.journal').packet_in, e);   -- quest and mission logs
+    pcall(require('modules.ui.currency').packet_in, e);  -- currencies the server sent
+    pcall(require('modules.ui.net').packet_in, e);       -- Synthesis, bazaars, trading with players
+    pcall(jumpprobe.packet_in, e);
+end);
+
+ashita.events.register('d3d_beginscene', 'xihq_beginscene', function (backBuffer)
+    camera.beginScene(backBuffer);
+    local okJump, errJump = pcall(jump.frame);
+    if not okJump then debug.log('jump: %s', tostring(errJump)); end
+    pcall(jumpprobe.event, 'begin');
+end);
+ashita.events.register('d3d_endscene', 'xihq_endscene', function (backBuffer)
+    camera.endScene(backBuffer);
+    pcall(jumpprobe.event, 'end');
+end);
+ashita.events.register('packet_out', 'xihq_packet_out', function (e)
+    pcall(jumpprobe.packet_out, e);
+    pcall(require('modules.ui.net').packet_out, e);
+end);
+
+ashita.events.register('d3d_present', 'xihq_present', function ()
+    local scale = uiScale();
+    camera.update();
+    pcall(jumpprobe.event, 'present');
+    -- a zone change: the chat (its lines still kept), windows and settings fade out and back (modules/ui/zoning)
+    local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
+    pcall(zoning.tick);
+    local strength = zoning.strength();
+    fade.run(strength, chatmod.draw, scale);
+    local okUi, errUi = pcall(ui.draw, scale);
+    if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
+    fade.run(strength, config.draw, scale);
+    -- a click on a window mustn't take held keys (W) from the game: only typing does
+    pcall(require('lib.keypass').afterDraw);
+end);
+
+local function help()
+    say('/xihq - opens the settings.');
+    say('/xihq off|on|toggle - all of XIHQ off (the game\'s own UI, controls, camera and chat; Space is the game\'s) and back. Key: Ctrl+Shift+X.');
+    say('/xihq chat on|off - turns the chat window on or off (off gives the game its log back).');
+    say('/xihq native on|off - hides or shows the game\'s own chat log while the window is on.');
+    say('/xihq menu - prints the open game menu\'s name (for troubleshooting).');
+    say('/xihq camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
+    say('/xihq keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
+    say('/xihq ui on|off - xihq\'s own windows (C character, I inventory, P actions, - System menu).');
+    say('/xihq hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
+    say('/xihq hudcheck - what each HUD element did last frame (to find why one is missing).');
+    say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone changes: the UI fades out and in, and the zone name shows as you arrive.');
+    say('/xihq statuscheck - the status effects XIHQ sees on you and your party (to find why one is missing).');
+    say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
+    say('/xihq debug - logs keys, camera and event dialogue to Ashita\\logs\\xihq-debug.log (for troubleshooting).');
+    say('/xihq talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
+    say('/xihq inputstate - what the game believes is held (mouse buttons, keys, cursor), for a stuck input.');
+    say('/xihq camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
+    say('/xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - how the camera follows and steers.');
+    say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
+    say('/xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - research for a jump (logs to the debug log).');
+end
+
+ashita.events.register('command', 'xihq_command', function (e)
+    -- gear sets: /equipset N and /lockstyleset N (typed or a macro's) for a set changed in XIHQ's Gear Sets
+    if xui.settings.ui.enabled then
+        local ok, took = pcall(function () return require('modules.ui.gearsets').command(e.command); end);
+        if ok and took then e.blocked = true; return; end
+    end
+    local args = e.command:args();
+    -- /xifui: the name before 0.9.0, kept through the beta for habits and macros
+    if #args == 0 or not args[1]:any('/xihq', '/xifui', '/xui') then return; end
+    e.blocked = true;
+
+    local s = xui.settings.chat;
+    if #args == 1 or args[2]:any('config', 'settings') then
+        config.toggle();
+    elseif args[2]:any('help') then
+        help();
+    elseif #args == 2 and args[2]:any('off', 'classic') then
+        xui.setClassic(true);
+    elseif #args == 2 and args[2]:any('on') then
+        xui.setClassic(false);
+    elseif #args == 2 and args[2]:any('toggle') then
+        xui.setClassic(rawget(xui.settings, 'classic') ~= true);
+    elseif args[2]:any('chat') and args[3] then
+        s.enabled = args[3]:any('on', '1', 'true');
+        save();
+        say('Chat window ' .. (s.enabled and 'on.' or 'off: the game\'s chat log is back.'));
+    elseif args[2]:any('native') and args[3] then
+        s.hide_native = args[3]:any('off', '0', 'false');
+        save();
+        say('The game\'s chat log is ' .. (s.hide_native and 'hidden.' or 'shown.'));
+    elseif args[2]:any('debug') then
+        debug.on = not debug.on;
+        say('Debugging ' .. (debug.on and 'on: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));
+        debug.log('debug on');
+        if debug.on then camera.debugStarted(); end
+    elseif args[2]:any('camera') and args[3] then
+        xui.settings.camera.enabled = args[3]:any('on', '1', 'true');
+        camera.settingsChanged(xui.settings.camera);
+        save();
+        say('Mouselook ' .. (xui.settings.camera.enabled and 'on.' or 'off: the game\'s own mouse camera is back.'));
+    elseif args[2]:any('keys') and args[3] and args[3]:any('wow', 'game') then
+        keys.usePreset(args[3]:lower());
+        say('Keys: ' .. keys.PRESETS[args[3]:lower()].label .. '. Change any of them in /xihq, Keys.');
+    elseif args[2]:any('ui') and args[3] then
+        xui.settings.ui.enabled = args[3]:any('on', '1', 'true');
+        targeting.enabled = xui.settings.ui.enabled and xui.settings.ui.click_target;
+        keys.rebuild();
+        save();
+        say('XIHQ windows ' .. (xui.settings.ui.enabled and 'on.' or 'off: the game\'s own menus are back.'));
+    elseif args[2]:any('hudlayout', 'hud') then
+        local n = tonumber(args[3] or '');
+        if args[3] and not (n and n >= 1 and n <= 4) then say('Usage: /xihq hudlayout [1-4]'); return; end
+        local msg = ui.hudLayout(n);
+        if msg then say(msg); end
+    elseif args[2]:any('hudcheck') then
+        -- what each HUD element did last frame: whether it was to be shown, where, and whether it drew
+        local wm = ui.wm;
+        say(('HUD check: XIHQ windows shown %s, frames drawn %d.'):format(tostring(ui.shown()), wm.frames or 0));
+        for _, def in ipairs(wm.list) do
+            if def.hud then
+                local i = wm.hudInfo[def.id];
+                if not i then
+                    say(def.id .. ': not reached this session');
+                else
+                    say(('%s: show=%s open=%s editing=%s screen=%s base=%s at %s,%s size %sx%s s=%s began=%s drew=%s%s%s'):format(
+                        def.id, tostring(i.show), tostring(i.open), tostring(i.editing), tostring(i.screen), tostring(i.base),
+                        tostring(i.x), tostring(i.y), tostring(i.w), tostring(i.h), tostring(i.s), tostring(i.began),
+                        tostring(i.drew), i.err and (' ERROR ' .. i.err) or '', i.drawErr and (' DRAW ERROR ' .. i.drawErr) or ''));
+                end
+            end
+        end
+    elseif args[2]:any('zone') then
+        local u = xui.settings.ui;
+        local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
+        if what == 'fade' and (v == 'on' or v == 'off') then u.zone_fade = (v == 'on'); save();
+        elseif what == 'title' and (v == 'on' or v == 'off') then u.zone_title = (v == 'on'); save();
+        elseif what == 'title' and tonumber(v) and tonumber(v) >= 1 and tonumber(v) <= 15 then
+            u.zone_title_secs = tonumber(v); save();
+        elseif what == 'title' and v == 'show' then
+            local zoning = require('modules.ui.zoning');
+            local zone = zoning.zone;
+            if zone == nil then
+                local okZ, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+                zone = okZ and z or nil;
+            end
+            if zone then require('modules.ui.zonetitle').show(zone, zoning.mog); else say('Not in a zone yet.'); end
+            return;
+        elseif what ~= '' then
+            say('Usage: /xihq zone [fade on|off] [title on|off|show|1-15 seconds]');
+            return;
+        end
+        say(('Zone changes: fade %s, title %s (%s s).'):format(rawget(u, 'zone_fade') == false and 'off' or 'on',
+            rawget(u, 'zone_title') == false and 'off' or 'on', tostring(tonumber(rawget(u, 'zone_title_secs')) or 4)));
+    elseif args[2]:any('statuscheck') then
+        for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); end
+    elseif args[2]:any('win', 'window') and args[3] then
+        local id = args[3]:lower();
+        if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
+    elseif args[2]:any('inputstate') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
+        require('modules.camera.buttons').report(say);
+    elseif args[2]:any('camtrace') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
+        camera.startTrace(tonumber(args[3] or '') or 5);
+        say('Logging the camera every frame for ' .. (tonumber(args[3] or '') or 5) .. ' seconds.');
+    elseif args[2]:any('camfeel') then
+        local c = xui.settings.camera;
+        local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
+        if what == 'pivot' and (v == 'char' or v == 'game') then c.pivot = v;
+        elseif what == 'give' and (v == 'on' or v == 'off') then c.give = (v == 'on');
+        elseif what == 'steer' and (v == 'autorun' or v == 'keys') then c.steer = v;
+        elseif what == 'smooth' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 0.5 then c.smooth = tonumber(v);
+        elseif what ~= '' then
+            say('Usage: /xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth 0-0.5]');
+            return;
+        end
+        if what ~= '' then save(); end
+        say(('Camera feel: pivot %s, give %s, steer %s, smooth %.2f s.'):format(rawget(c, 'pivot') or 'char',
+            rawget(c, 'give') == false and 'off' or 'on', rawget(c, 'steer') or 'autorun',
+            tonumber(rawget(c, 'smooth')) or 0.1));
+    elseif args[2]:any('facetest') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
+        say(camera.faceTest());
+    elseif args[2]:any('jump') then
+        local j = xui.settings.jump;
+        local what, v = (args[3] or ''):lower(), args[4];
+        if what == 'height' and tonumber(v) and tonumber(v) > 0 and tonumber(v) <= 10 then j.height = tonumber(v);
+        elseif what == 'time' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 2 then j.rise = tonumber(v);
+        elseif what == 'land' and v and v:any('arc', 'game') then j.land = v:lower();
+        elseif what == 'emote' and v and v:any('on', 'off') then j.emote_anim = v:lower() == 'on';
+        elseif what == 'lead' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 1 then j.lead = tonumber(v);
+        elseif what ~= '' then
+            say('Usage: /xihq jump [height yalms | time seconds-up | land arc|game | emote on|off | lead seconds]');
+            return;
+        end
+        jump.configure(j);
+        save();
+        say(('Jump: %.2f yalms up in %.2f s, landing: %s; %s.'):format(j.height, j.rise,
+            j.land == 'game' and "the game's fall from the top when moving" or 'along the arc',
+            rawget(j, 'emote_anim') == true
+                and ('with the /jump emote, the arc %.2f s after it'):format(tonumber(rawget(j, 'lead')) or 0)
+                or 'without the emote'));
+    elseif args[2]:any('jumptest') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
+        local _, msg = pcall(jumpprobe.command, args);
+        say('Jump test: ' .. tostring(msg));
+    elseif args[2]:any('dumpgame') then
+        local ok, path, size, base = pcall(require('lib.dump').run);
+        if ok and path then
+            say(('Wrote %s (%.1f MB, from %08X).'):format(path, size / 1048576, base));
+        else
+            say('Dump failed: ' .. tostring(ok and size or path));
+        end
+    elseif args[2]:any('talkprompt') then
+        local talk = require('modules.ui.windows.talk');
+        local code = (args[3] or ''):upper():gsub('^7F', '');
+        if talk.PROMPTS[code] then
+            talk.prompt = code;
+            say('Lines the game waits on now reach it as 7F ' .. code .. (code == '31' and ' (its own).' or ' (a test: does it wait, and is there an arrow?).'));
+        else
+            say('Now 7F ' .. talk.prompt .. '. Try: /xihq talkprompt 31|32|33|37|34');
+        end
+    elseif args[2]:any('menu') then
+        say(('Open menu: "%s"'):fmt(require('lib.gamestate').menu()));
+    else
+        help();
+    end
+end);

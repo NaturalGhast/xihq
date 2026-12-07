@@ -20,7 +20,7 @@ dragged off by mistake.
 
 ## How to set them up
 
-Open the settings (`/xifui`) and go to the **Hotbars** page. Each hotbar has a row:
+Open the settings (`/xihq`) and go to the **Hotbars** page. Each hotbar has a row:
 
 - **Show**: turns the hotbar on or off. Hotbars 1 and 2 are on to start.
 - **Paging**: see [Pages](#pages) below.

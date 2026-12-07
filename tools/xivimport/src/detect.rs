@@ -316,7 +316,7 @@ mod tests {
 
     #[test]
     fn linux_homes_steam_xlcore_lutris() {
-        let home = std::env::temp_dir().join(format!("xifui-home-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("xihq-home-{}", std::process::id()));
         let lib = home.join("SteamLib2");
         let mk = |p: PathBuf| std::fs::create_dir_all(p.join("game").join("sqpack")).unwrap();
         // a second Steam library, listed in the Flatpak Steam's libraryfolders.vdf
@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn only_folders_with_game_sqpack() {
-        let root = std::env::temp_dir().join(format!("xifui-detect-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("xihq-detect-{}", std::process::id()));
         let inst = root.join("FFXIV");
         std::fs::create_dir_all(inst.join("game").join("sqpack")).unwrap();
         std::fs::create_dir_all(root.join("Empty")).unwrap();

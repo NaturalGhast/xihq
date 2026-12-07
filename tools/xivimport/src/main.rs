@@ -1,17 +1,17 @@
-//! xifui-xivimport: copies FFXIV interface textures from your own installed FFXIV client into a local
-//! folder, so xifui can draw its windows with FFXIV's look.
+//! xihq-xivimport: copies FFXIV interface textures from your own installed FFXIV client into a local
+//! folder, so XIHQ can draw its windows with FFXIV's look.
 //!
 //! It reads the client's files (never changes them) and writes PNGs plus a `parts.lua` that says which
-//! rectangle of which texture each interface piece is. The output goes to Ashita's config folder for xifui;
-//! it is not part of xifui and is never committed or shipped.
+//! rectangle of which texture each interface piece is. The output goes to Ashita's config folder for XIHQ;
+//! it is not part of XIHQ and is never committed or shipped.
 //!
-//! Usage: xifui-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [theme] [addon ...]
+//! Usage: xihq-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [theme] [addon ...]
 //!   ffxiv folder: where FFXIV is installed (or its game folder); auto: found by itself (detect.rs)
 //!   theme: all (default: Dark into tex\, and every other theme the client has into tex\<theme>\, listed
 //!          in themes.lua), or one of THEMES' ids alone (into tex\)
 //!   addon: interface names to read (each is ui/uld/<name>.uld); a built-in list when none are given.
-//!   --status: a file to say how it is going in, for xifui's settings (they run this in the background).
-//!   xifui-xivimport --find: prints where FFXIV is.
+//!   --status: a file to say how it is going in, for XIHQ's settings (they run this in the background).
+//!   xihq-xivimport --find: prints where FFXIV is.
 //!
 //! It is a plain Windows program, so it also runs under Wine or Proton (Linux, Steam Deck) with the game.
 
@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use physis::resource::{ResourceResolver, SqPackResource};
 use physis::tex::Texture;
 
-/// Interfaces whose textures and parts xifui uses (windows, bars, lists, buttons, icons' frames).
+/// Interfaces whose textures and parts XIHQ uses (windows, bars, lists, buttons, icons' frames).
 const DEFAULT_ADDONS: &[&str] = &[
     "Character", "CharacterStatus", "CharacterProfile", "CharacterClass", "Inventory", "InventoryGrid",
     "InventoryLarge", "InventoryExpansion", "ArmouryBoard", "ActionMenu", "ActionMenuActionSetting",
@@ -39,7 +39,7 @@ const DEFAULT_ADDONS: &[&str] = &[
     "MiniTalk", "Talk", "BattleTalk",   // NPC speech balloons and boxes
 ];
 
-/// Map icons xifui draws (ui/icon/060000): you on the maps, and the weather. Written as the interface
+/// Map icons XIHQ draws (ui/icon/060000): you on the maps, and the weather. Written as the interface
 /// "Icons", each icon its own part list (by its id), so they draw like any other piece.
 const ICONS: &[u32] = &[
     60443, // you: the blue arrow
@@ -69,7 +69,7 @@ fn export_icons(res: &mut ResourceResolver, out: &Path, ids: &[u32], textures: &
     done
 }
 
-/// FFXIV's interface themes: (xifui's id, the client's folder under ui/uld, the name). Each themed texture
+/// FFXIV's interface themes: (XIHQ's id, the client's folder under ui/uld, the name). Each themed texture
 /// of an interface has its own version in each folder. The last two are named by how they look.
 const THEMES: &[(&str, &str, &str)] = &[
     ("dark", "", "Dark"),
@@ -167,7 +167,7 @@ fn lua_str(s: &str) -> String { format!("{:?}", s) }
 
 // ---------------------------------------------------------------- fonts
 
-/// The interface fonts xifui draws text with: titles (TrumpGothic), gold capitals (Jupiter), text (AXIS),
+/// The interface fonts XIHQ draws text with: titles (TrumpGothic), gold capitals (Jupiter), text (AXIS),
 /// numbers (Miedinger). Sizes the client doesn't have are skipped.
 const FONTS: &[&str] = &[
     "AXIS_12", "AXIS_14", "AXIS_18", "AXIS_36",
@@ -184,7 +184,7 @@ fn utf8_packed(v: u32) -> Option<u32> {
     std::str::from_utf8(&bytes).ok()?.chars().next().map(|c| c as u32)
 }
 
-/// Keeps Latin, punctuation, arrows and the game's own icon glyphs; leaves out CJK (not drawn by xifui).
+/// Keeps Latin, punctuation, arrows and the game's own icon glyphs; leaves out CJK (not drawn by XIHQ).
 fn wanted(cp: u32) -> bool { cp < 0x2200 || (0x2460..0x2800).contains(&cp) || (0xE000..0xF900).contains(&cp) }
 
 /// Reads the client's font tables (.fdt) and writes fonts.lua, and each font texture's four colour planes
@@ -192,7 +192,7 @@ fn wanted(cp: u32) -> bool { cp < 0x2200 || (0x2460..0x2800).contains(&cp) || (0
 fn export_fonts(res: &mut ResourceResolver, out: &Path) {
     let dir = out.join("fonts");
     if fs::create_dir_all(&dir).is_err() { return; }
-    let mut lua = String::from("-- Written by xifui-xivimport from your own FFXIV client. Not part of xifui; never shipped.\n");
+    let mut lua = String::from("-- Written by xihq-xivimport from your own FFXIV client. Not part of XIHQ; never shipped.\n");
     lua.push_str("-- Glyphs: [code point] = { sheet, x, y, w, h, advance, y offset }; sheets are fonts/font<N>_<plane>.png\n");
     lua.push_str("return {\n");
     let mut sheets_used = std::collections::BTreeSet::new();
@@ -272,7 +272,7 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
 
 // ---------------------------------------------------------------- how it is going
 
-/// The status file xifui's settings follow (--status): three lines and on: running, done or failed; the time
+/// The status file XIHQ's settings follow (--status): three lines and on: running, done or failed; the time
 /// (Unix seconds); what it is doing or what went wrong.
 static STATUS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -283,8 +283,8 @@ fn status(state: &str, message: &str) {
     let _ = fs::write(path, format!("{state}\n{now}\n{message}"));
 }
 
-const USAGE: &str = "usage: xifui-xivimport [--status <file>] <xiv folder | auto> <output folder> [all|dark|light|classic|clearblue|...] [addon ...]\n       xifui-xivimport --find";
-const NOT_FOUND: &str = "XIV wasn't found on this PC. If it is installed, give its folder (the one with game\\sqpack in it): XIV folder in xifui's settings.";
+const USAGE: &str = "usage: xihq-xivimport [--status <file>] <xiv folder | auto> <output folder> [all|dark|light|classic|clearblue|...] [addon ...]\n       xihq-xivimport --find";
+const NOT_FOUND: &str = "XIV wasn't found on this PC. If it is installed, give its folder (the one with game\\sqpack in it): XIV folder in XIHQ's settings.";
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -359,7 +359,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     fs::create_dir_all(out.join("tex")).map_err(|e| format!("Can't make the output folder: {e}"))?;
 
     let mut lua = String::new();
-    lua.push_str("-- Written by xifui-xivimport from your own FFXIV client. Not part of xifui; never shipped.\n");
+    lua.push_str("-- Written by xihq-xivimport from your own FFXIV client. Not part of XIHQ; never shipped.\n");
     let _ = writeln!(lua, "return {{ theme = {}, hr = 2, textures = {{}}, addons = {{", lua_str(theme));
     let mut textures: BTreeMap<String, (u32, u32, u32, u32)> = BTreeMap::new();
     let (mut found, mut missing) = (0, Vec::new());
@@ -422,12 +422,12 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
         lua.push_str("    },\n  },\n");
     }
     lua.push_str("} }\n");
-    let mut tl = String::from("-- Written by xifui-xivimport. Not part of xifui; never shipped.\nreturn {\n");
+    let mut tl = String::from("-- Written by xihq-xivimport. Not part of XIHQ; never shipped.\nreturn {\n");
     for (k, (w, h, pw, ph)) in &textures { let _ = writeln!(tl, "  [{}] = {{ {w}, {h}, {pw}, {ph} }},", lua_str(k)); }
     tl.push_str("}\n");
 
     // the other themes: their versions of the themed textures, each in tex\<theme>\
-    let mut themes_lua = String::from("-- Written by xifui-xivimport from your own FFXIV client. Not part of xifui; never shipped.\n");
+    let mut themes_lua = String::from("-- Written by xihq-xivimport from your own FFXIV client. Not part of XIHQ; never shipped.\n");
     let _ = writeln!(themes_lua, "return {{ base = {}, list = {{", lua_str(theme));
     let base_name = THEMES.iter().find(|t| t.0 == theme).map(|t| t.2).unwrap_or("Dark");
     let _ = writeln!(themes_lua, "  {{ id = {}, name = {} }},", lua_str(theme), lua_str(base_name));

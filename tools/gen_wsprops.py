@@ -1,4 +1,4 @@
-"""Writes addon/xifui/lib/wsprops.lua: each weapon skill's skillchain properties, from the server's
+"""Writes addon/xihq/lib/wsprops.lua: each weapon skill's skillchain properties, from the server's
 data/weapon_skills.yaml.
 
     gen_wsprops.py OUT.lua [weapon_skills.yaml]
@@ -18,7 +18,7 @@ for block in re.split(r'\n  (?=[a-z0-9_]+:\n)', text):
     if props:
         out[int(m.group(1))] = props
 lines = ['--[[',
-         "* xifui - each weapon skill's skillchain properties: [the game's ability id] = { 'Scission', ... }.",
+         "* XIHQ - each weapon skill's skillchain properties: [the game's ability id] = { 'Scission', ... }.",
          "* Made by tools/gen_wsprops.py from the server's data/weapon_skills.yaml.",
          '--]]', '', 'return {']
 for k in sorted(out):

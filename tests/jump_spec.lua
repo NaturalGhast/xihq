@@ -1,4 +1,4 @@
--- Tests for the jump research probe (/xifui jumptest): finding where the height is kept, lift and hold
+-- Tests for the jump research probe (/xihq jumptest): finding where the height is kept, lift and hold
 -- against stand-ins for game memory, and the watch handler's layout.
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
@@ -127,7 +127,7 @@ end);
 test("jumptest ground refuses without the game's walking test", function ()
     local mb = P.moduleBase;
     P.moduleBase = function () return 0; end
-    eq(P.command({ '/xifui', 'jumptest', 'ground' }), 'no FFXiMain', 'no module');
+    eq(P.command({ '/xihq', 'jumptest', 'ground' }), 'no FFXiMain', 'no module');
     P.moduleBase = mb;
     eq(#P.WALK.sig % 2, 0, 'whole bytes');
 end);
@@ -141,15 +141,15 @@ test('jumptest bones: only readable places, and one run at a time', function ()
     local say, gc = P.say, P.gameCommand;
     P.say = function (m) said[#said + 1] = m; end
     P.gameCommand = function (c) sent[#sent + 1] = c; end
-    eq(P.command({ '/xifui', 'jumptest', 'bones' }):find('stand still') ~= nil, true, 'asked');
-    eq(P.command({ '/xifui', 'jumptest', 'bones' }), 'already watching', 'once');
+    eq(P.command({ '/xihq', 'jumptest', 'bones' }):find('stand still') ~= nil, true, 'asked');
+    eq(P.command({ '/xihq', 'jumptest', 'bones' }), 'already watching', 'once');
     P.event('begin');                                  -- starts: plays the emote
     eq(sent[1], '/jump motion', 'emote played');
     clock = 201; P.event('begin');                     -- still watching
     eq(#said, 0, 'not reported yet');
     clock = 200 + P.BONES_TIME + 0.1; P.event('begin');
     eq(said[1] and said[1]:find('candidates') ~= nil, true, 'reported: ' .. tostring(said[1]));
-    eq(P.command({ '/xifui', 'jumptest', 'bones' }):find('stand still') ~= nil, true, 'free for another run');
+    eq(P.command({ '/xihq', 'jumptest', 'bones' }):find('stand still') ~= nil, true, 'free for another run');
     P.event('begin'); clock = 203 + P.BONES_TIME; P.event('begin');
     P.say, P.gameCommand = say, gc;
 end);
@@ -160,9 +160,9 @@ test('jumptest hop live: the emote, its live lift taken off the position each fr
     local say, gc = P.say, P.gameCommand;
     P.say = function (m) said[#said + 1] = m; end
     P.gameCommand = function (c) sent[#sent + 1] = c; end
-    eq(P.command({ '/xifui', 'jumptest', 'hop', '123' }):find('must be') ~= nil, true, 'only the four found');
+    eq(P.command({ '/xihq', 'jumptest', 'hop', '123' }):find('must be') ~= nil, true, 'only the four found');
     mem[actor + 0x7F0] = -0.91;
-    eq(P.command({ '/xifui', 'jumptest', 'hop', 'live' }):find('model%+0x7F0') ~= nil, true, 'asked');
+    eq(P.command({ '/xihq', 'jumptest', 'hop', 'live' }):find('model%+0x7F0') ~= nil, true, 'asked');
     P.event('begin');
     eq(sent[1], '/jump motion', 'emote played');
     mem[actor + 0x7F0] = -0.91 - 1.6;               -- the body 1.6 up, by the animation
@@ -182,9 +182,9 @@ test('jumptest hop: plays back the recorded lift from the frame the animation fi
     local say, gc = P.say, P.gameCommand;
     P.say = function (m) said[#said + 1] = m; end
     P.gameCommand = function (c) sent[#sent + 1] = c; end
-    eq(P.command({ '/xifui', 'jumptest', 'hop', 'zz' }):find('takes off, live') ~= nil, true, 'unknown word refused');
+    eq(P.command({ '/xihq', 'jumptest', 'hop', 'zz' }):find('takes off, live') ~= nil, true, 'unknown word refused');
     mem[actor + 0x7F0] = -0.91;
-    eq(P.command({ '/xifui', 'jumptest', 'hop' }):find('recorded lift') ~= nil, true, 'asked');
+    eq(P.command({ '/xihq', 'jumptest', 'hop' }):find('recorded lift') ~= nil, true, 'asked');
     P.event('begin');
     eq(sent[1], '/jump motion', 'emote played');
     clock = 400.05; P.event('begin');
@@ -211,12 +211,12 @@ test('jumptest motion: one run at a time, and a model it cannot read is said, no
     local say, gc = P.say, P.gameCommand;
     P.say = function (m) said[#said + 1] = m; end
     P.gameCommand = function (c) sent[#sent + 1] = c; end
-    eq(P.command({ '/xifui', 'jumptest', 'motion' }):find('stand still') ~= nil, true, 'asked');
-    eq(P.command({ '/xifui', 'jumptest', 'motion' }), 'already running', 'one at a time');
+    eq(P.command({ '/xihq', 'jumptest', 'motion' }):find('stand still') ~= nil, true, 'asked');
+    eq(P.command({ '/xihq', 'jumptest', 'motion' }), 'already running', 'one at a time');
     P.event('begin');
     eq(said[1], 'motion: the model is not readable', 'the stand-in model is not real memory');
     eq(#sent, 0, 'no emote without a look first');
-    eq(P.command({ '/xifui', 'jumptest', 'motion' }):find('stand still') ~= nil, true, 'free again');
+    eq(P.command({ '/xihq', 'jumptest', 'motion' }):find('stand still') ~= nil, true, 'free again');
     P.event('begin');
     P.say, P.gameCommand = say, gc;
 end);
@@ -227,8 +227,8 @@ test('jumptest players: a model it cannot read is said, not read', function ()
     local say, gc = P.say, P.gameCommand;
     P.say = function (m) said[#said + 1] = m; end
     P.gameCommand = function (c) sent[#sent + 1] = c; end
-    eq(P.command({ '/xifui', 'jumptest', 'players' }):find('stand still') ~= nil, true, 'asked');
-    eq(P.command({ '/xifui', 'jumptest', 'players' }), 'already running', 'one at a time');
+    eq(P.command({ '/xihq', 'jumptest', 'players' }):find('stand still') ~= nil, true, 'asked');
+    eq(P.command({ '/xihq', 'jumptest', 'players' }), 'already running', 'one at a time');
     P.event('begin');
     eq(said[1], 'players: the model is not readable', 'said');
     eq(#sent, 0, 'no emote');
@@ -293,14 +293,14 @@ test('goto moves every x, height, y copy and nothing else', function ()
         return t;
     end;
     P.zone = function () return 234; end;
-    local msg = P.command({ '/xifui', 'jumptest', 'goto', '14.5', '-65.9', '-2.6' });
+    local msg = P.command({ '/xihq', 'jumptest', 'goto', '14.5', '-65.9', '-2.6' });
     eq(msg:find('moved') ~= nil, true, 'answer');
     near(entPos.x, 14.5, 'x'); near(entPos.y, -65.9, 'y'); near(entPos.h, -2.6, 'h');
     for _, base in ipairs({ 0x1004, actor + 0x34, actor + 0xA74 }) do
         near(mem[base], 14.5, 'copy x'); near(mem[base + 4], -2.6, 'copy h'); near(mem[base + 8], -65.9, 'copy y');
     end
     eq(mem[actor + 0x200], H, 'lone value left alone'); eq(mem[actor + 0x48], H, 'yaw left alone');
-    eq(P.command({ '/xifui', 'jumptest', 'goto', '1' }):find('Usage') ~= nil, true, 'needs all three');
+    eq(P.command({ '/xihq', 'jumptest', 'goto', '1' }):find('Usage') ~= nil, true, 'needs all three');
     P.entity = e;
 end);
 
@@ -728,17 +728,17 @@ test('off an XI: Forever Offline world: no jump (said once), no flatten, no jump
     eq(flatCalls, 0, 'no flatten'); eq(#sent, 0, 'no emote');
     clock = 705; J.frame();
     eq(flatCalls, 0, 'nor later');
-    eq(P.command({ '/xifui', 'jumptest', 'lift', '1', '1' }):find('not here', 1, true) ~= nil, true, 'lift refused');
+    eq(P.command({ '/xihq', 'jumptest', 'lift', '1', '1' }):find('not here', 1, true) ~= nil, true, 'lift refused');
     near(entPos.h, H, 'height untouched');
-    eq(P.command({ '/xifui', 'jumptest', 'flatten' }):find('not here', 1, true) ~= nil, true, 'flatten refused');
-    eq(P.command({ '/xifui', 'jumptest', 'unflatten' }):find('put back', 1, true) ~= nil, true, 'putting back still works');
+    eq(P.command({ '/xihq', 'jumptest', 'flatten' }):find('not here', 1, true) ~= nil, true, 'flatten refused');
+    eq(P.command({ '/xihq', 'jumptest', 'unflatten' }):find('put back', 1, true) ~= nil, true, 'putting back still works');
     inWorld(OWN_LINE);
     J.configure({ emote_anim = false });
     J.unload();
     J.say, J.command = function () end, cmd;
 end);
 
-test('xifui off: a jump in the air is put down, Space does nothing, the jump motions go back; on again flattens them', function ()
+test('XIHQ off: a jump in the air is put down, Space does nothing, the jump motions go back; on again flattens them', function ()
     local cmd, land = J.command, J.landTest;
     J.command = function () end
     gameFloor(function () return H; end);            -- the floor at the start's height
@@ -753,7 +753,7 @@ test('xifui off: a jump in the air is put down, Space does nothing, the jump mot
     eq(J.jumping(), false, 'not jumping'); near(entPos.h, H, 'put down on the floor');
     eq(unflatCalls, 1, 'the jump motions put back');
     local ok, why = J.press();
-    eq(ok, false, 'Space does nothing'); eq(why, 'xifui off', 'why');
+    eq(ok, false, 'Space does nothing'); eq(why, 'XIHQ off', 'why');
     entPos.h = H - 0.3;                              -- the game moves the character about: left alone
     clock = 805; J.frame();
     near(entPos.h, H - 0.3, 'nothing written');
@@ -769,7 +769,7 @@ test('xifui off: a jump in the air is put down, Space does nothing, the jump mot
     J.command, J.landTest = cmd, land;
 end);
 
-test('xifui off with no fall test to ask: a jump in the air goes back to the height it jumped from', function ()
+test('XIHQ off with no fall test to ask: a jump in the air goes back to the height it jumped from', function ()
     noGameFloor();
     reset(); clock = 900;
     J.press();
@@ -791,9 +791,9 @@ P.flattenStart, P.flattening, P.unflatten, P.zone, P.flatCount, P.flatIntact, P.
 
 test('commands answer', function ()
     reset();
-    eq(type(P.command({ '/xifui', 'jumptest' })), 'string', 'find');
-    eq(P.command({ '/xifui', 'jumptest', 'drop' }), 'nothing to put back', 'drop');
-    eq(P.command({ '/xifui', 'jumptest', 'what' }):find('Usage') ~= nil, true, 'usage');
+    eq(type(P.command({ '/xihq', 'jumptest' })), 'string', 'find');
+    eq(P.command({ '/xihq', 'jumptest', 'drop' }), 'nothing to put back', 'drop');
+    eq(P.command({ '/xihq', 'jumptest', 'what' }):find('Usage') ~= nil, true, 'usage');
 end);
 
 return results;

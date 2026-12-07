@@ -1,12 +1,12 @@
-# Makes a release zip of xifui: the add-on as committed (git archive of addon/xifui, so nothing uncommitted
+# Makes a release zip of XIHQ: the add-on as committed (git archive of addon/xihq, so nothing uncommitted
 # or local goes in), with the XIV importer program built from tools/xivimport and put in its tools folder,
-# so Import from XIV works out of the box. Unzip its xifui folder into Ashita\addons.
+# so Import from XIV works out of the box. Unzip its xihq folder into Ashita\addons.
 #
-#   tools\package.ps1                      (dist\xifui-<version>.zip; version from git describe)
+#   tools\package.ps1                      (dist\xihq-<version>.zip; version from git describe)
 #   tools\package.ps1 -Version 2.1.0 -OutDir C:\somewhere
 #   tools\package.ps1 -Check some.zip     (only checks a zip, made here or not)
 #
-# The zip never holds anything from XIV, nor screenshots: every file is checked against what xifui is made
+# The zip never holds anything from XIV, nor screenshots: every file is checked against what XIHQ is made
 # of (Lua, scripts, text, and the one program), and the packaging fails on anything else. Needs Rust
 # (https://rustup.rs) to build the importer. It only makes the zip; publishing it is up to you.
 param(
@@ -17,17 +17,17 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
-# Nothing but xifui's own files: what in the zip isn't (XIV's art, fonts or data, screenshots, ...).
+# Nothing but XIHQ's own files: what in the zip isn't (XIV's art, fonts or data, screenshots, ...).
 function Test-ReleaseZip([string]$zip) {
     $allowedExt = @('.lua', '.ps1', '.sh', '.md', '.txt')
-    $program = 'xifui/tools/xifui-xivimport.exe'
-    $marker = 'Written by xifui-xivimport'   # the importer's output says so in its first line
+    $program = 'xihq/tools/xihq-xivimport.exe'
+    $marker = 'Written by (xihq|xifui)-xivimport'   # the importer's output says so in its first line (xifui: its name before 0.9.0)
     $bad = New-Object System.Collections.Generic.List[string]
     $z = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
         $names = @($z.Entries | ForEach-Object { $_.FullName })
         if ($names -notcontains $program) { $bad.Add("$program is missing") }
-        if ($names -notcontains 'xifui/xifui.lua') { $bad.Add('xifui/xifui.lua is missing') }
+        if ($names -notcontains 'xihq/xihq.lua') { $bad.Add('xihq/xihq.lua is missing') }
         foreach ($e in $z.Entries) {
             $n = $e.FullName
             if ($n.EndsWith('/')) { continue }
@@ -36,12 +36,12 @@ function Test-ReleaseZip([string]$zip) {
                 if ($e.Length -gt 16MB) { $bad.Add("$n is $($e.Length) bytes: too big for the importer alone") }
                 continue
             }
-            if ($allowedExt -notcontains $ext) { $bad.Add("$n (not one of xifui's own kinds of file)"); continue }
+            if ($allowedExt -notcontains $ext) { $bad.Add("$n (not one of XIHQ's own kinds of file)"); continue }
             if ($n -match '(?i)(^|/)xiv/|screenshot|screen_shot|capture') { $bad.Add("$n (looks like an import or a screenshot)"); continue }
             if ($ext -eq '.lua') {
                 $r = New-Object IO.StreamReader($e.Open())
                 try { $head = $r.ReadLine() } finally { $r.Dispose() }
-                if ($head -and $head.Contains($marker)) { $bad.Add("$n (written by the importer from XIV)") }
+                if ($head -and $head -match $marker) { $bad.Add("$n (written by the importer from XIV)") }
             }
         }
     } finally { $z.Dispose() }
@@ -50,7 +50,7 @@ function Test-ReleaseZip([string]$zip) {
 
 if ($Check) {
     $bad = Test-ReleaseZip (Resolve-Path $Check).Path
-    if ($bad.Count -gt 0) { throw ("Not xifui's own:`n  " + ($bad -join "`n  ")) }
+    if ($bad.Count -gt 0) { throw ("Not XIHQ's own:`n  " + ($bad -join "`n  ")) }
     Write-Host "$Check is fine: no XIV files, no screenshots."
     return
 }
@@ -72,30 +72,30 @@ $tool = Join-Path $repo 'tools\xivimport'
 Write-Host 'Building the XIV importer...'
 Push-Location $tool
 try { cargo build --release; if ($LASTEXITCODE -ne 0) { throw 'The importer did not build.' } } finally { Pop-Location }
-$exe = Join-Path $tool 'target\release\xifui-xivimport.exe'
+$exe = Join-Path $tool 'target\release\xihq-xivimport.exe'
 if (-not (Test-Path $exe)) { throw "The importer wasn't built ($exe)." }
 
-# 2. the add-on as committed, under xifui/ in the zip
+# 2. the add-on as committed, under xihq/ in the zip
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-$zip = Join-Path $OutDir "xifui-$Version.zip"
+$zip = Join-Path $OutDir "xihq-$Version.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-& git @git archive --format=zip --prefix=xifui/ -o $zip HEAD:addon/xifui
+& git @git archive --format=zip --prefix=xihq/ -o $zip HEAD:addon/xihq
 if ($LASTEXITCODE -ne 0) { throw 'git archive failed.' }
 
-# 3. the importer into xifui/tools
+# 3. the importer into xihq/tools
 $z = [IO.Compression.ZipFile]::Open($zip, 'Update')
 try {
-    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $exe, 'xifui/tools/xifui-xivimport.exe', 'Optimal') | Out-Null
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $exe, 'xihq/tools/xihq-xivimport.exe', 'Optimal') | Out-Null
 } finally { $z.Dispose() }
 
-# 4. nothing but xifui's own files: fail on anything else
+# 4. nothing but XIHQ's own files: fail on anything else
 $bad = Test-ReleaseZip $zip
 if ($bad.Count -gt 0) {
     Remove-Item $zip -Force
-    throw ("The zip would hold files that aren't xifui's own; nothing was made:`n  " + ($bad -join "`n  "))
+    throw ("The zip would hold files that aren't XIHQ's own; nothing was made:`n  " + ($bad -join "`n  "))
 }
 
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -Path "$zip.sha256" -Value "$hash  xifui-$Version.zip" -Encoding ascii
+Set-Content -Path "$zip.sha256" -Value "$hash  xihq-$Version.zip" -Encoding ascii
 Write-Host "Made $zip ($([math]::Round((Get-Item $zip).Length / 1KB)) KB; checked: no XIV files, no screenshots)."
 Write-Host "SHA-256: $hash"

@@ -659,7 +659,7 @@ test('the camera is held where it was left, against the game drifting it', funct
     near(pitch, low, 'held at endscene');
 end);
 
-test('the game\'s strafe locking its camera never takes it from the mouse, or from xifui\'s strafe', function ()
+test('the game\'s strafe locking its camera never takes it from the mouse, or from xihq\'s strafe', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204);
     af.locked = 1;                                             -- A with the right button: the game's Shift strafe
@@ -671,9 +671,9 @@ test('the game\'s strafe locking its camera never takes it from the mouse, or fr
     near((drawn()), -100 * per, 'only the mouse turned it');
     camera.turnInput = function () return 0; end;
     buttons[2] = nil; mouse(0x205);
-    camera.strafing = function () return true; end;            -- Q/E: xifui's strafe, no button
+    camera.strafing = function () return true; end;            -- Q/E: XIHQ's strafe, no button
     camera.update();
-    eq(camera.O.active, true, 'kept while xifui strafes');
+    eq(camera.O.active, true, 'kept while XIHQ strafes');
     camera.strafing = function () return false; end;
     local held = camera.O.yaw;
     local c, f = getCam();                                     -- the game swings its camera as the strafe ends
@@ -723,7 +723,7 @@ test('first person, lock-on and zoning give the camera back to the game', functi
     eq(camera.L.looking, nil, 'look ended');
 end);
 
-test('locked on (engaged), xifui keeps its camera: mouselook and zoom carry on, the game keeps the facing', function ()
+test('locked on (engaged), XIHQ keeps its camera: mouselook and zoom carry on, the game keeps the facing', function ()
     S.steer = 'autorun';
     fresh(1, 0.3);
     af.running = 0;
@@ -731,7 +731,7 @@ test('locked on (engaged), xifui keeps its camera: mouselook and zoom carry on, 
     af.lockedOn = 1; af.locked = 1;                            -- engaging locks on (and the camera with it)
     player.locked = 1;
     camera.update();
-    eq(camera.O.active, true, 'still held by xifui');
+    eq(camera.O.active, true, 'still held by XIHQ');
     local before = player.yaw;
     cursor.x = cursor.x + 50; camera.update();
     near((drawn()), 1 - 50 * per, 'the mouse turns it');
@@ -741,14 +741,14 @@ test('locked on (engaged), xifui keeps its camera: mouselook and zoom carry on, 
     eq(af.running, 0, 'no auto-run');
     buttons[2] = nil; mouse(0x205);
     clock = clock + 2; camera.update(); camera.update();
-    eq(camera.O.active, true, 'let go: still held by xifui');
+    eq(camera.O.active, true, 'let go: still held by XIHQ');
     af.lockedOn, af.locked, player.locked = 0, 0, 0;
     S.steer = nil;
 end);
 
-test('after first person xifui takes the camera back at once, at the zoom it had', function ()
+test('after first person XIHQ takes the camera back at once, at the zoom it had', function ()
     fresh(0, 0.3);
-    buttons[2] = true; mouse(0x204); camera.update();         -- xifui holds it (a look)
+    buttons[2] = true; mouse(0x204); camera.update();         -- XIHQ holds it (a look)
     buttons = {}; mouse(0x205); camera.update();               -- and lets go
     local _, _, d0 = drawn();
     af.firstPerson = 1;
@@ -789,7 +789,7 @@ test('the game has the camera in a cutscene; after it the camera eases back to t
     near(y, y0, 'eased to the yaw it had'); near(p, p0, 'the pitch it had'); near(d, d0, 'the zoom it had');
 end);
 
-test('in a plain dialogue xifui keeps its camera: the event camera never swings it', function ()
+test('in a plain dialogue XIHQ keeps its camera: the event camera never swings it', function ()
     local gs = require('lib.gamestate');
     local ev = gs.event;
     local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
@@ -801,7 +801,7 @@ test('in a plain dialogue xifui keeps its camera: the event camera never swings 
     local y0, p0 = drawn();
     gs.event = function () return true; end                   -- talking to an NPC
     camera.update();
-    eq(camera.O.active, true, 'still held by xifui');
+    eq(camera.O.active, true, 'still held by XIHQ');
     local _, f = getCam();
     setCam(orbit.position(f, 2.0, 0.419, 4), f);                -- the event camera swings it
     clock = clock + 2; camera.update();
@@ -902,7 +902,7 @@ test('the reach patch lets the game camera sit as far out as the zoom, and is un
     reach.remove();
     eq(reach.install(31), true);
     local slot = mem.u32[0xA100 + 0x02];
-    eq(slot ~= 0x1B000, true, 'orbit reads the xifui limit');
+    eq(slot ~= 0x1B000, true, 'orbit reads the XIHQ limit');
     eq(mem.u32[0xA800 + 0x06], slot, 'every reader does');
     eq(mem.f[slot], 31, 'which is past the zoom');
     reach.set(21);
@@ -929,7 +929,7 @@ test('the push patch makes the game push the camera fully out of walls, and is u
     push.remove();
     eq(push.install(), true);
     local slot = push.slot;
-    eq(mem.u32[0x700F], slot, 'x reads the xifui factor');
+    eq(mem.u32[0x700F], slot, 'x reads the XIHQ factor');
     eq(mem.u32[0x701F], slot, 'z too');
     eq(mem.f[slot], 1.0, 'which is 1');
     push.remove();
@@ -1355,10 +1355,10 @@ test('keyboard turning while looking around with the left button turns only the 
 end);
 
 -- Every debug line runs (a bad format string there unloads the add-on in game).
-test('with /xifui debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
+test('with /xihq debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
     local dbg = require('lib.debug');
     local install = AshitaCore.GetInstallPath;
-    local dir = (os.getenv('TEMP') or '.') .. '\\xifui-test-';
+    local dir = (os.getenv('TEMP') or '.') .. '\\xihq-test-';
     AshitaCore.GetInstallPath = function () return dir; end
     os.execute('mkdir "' .. dir .. 'logs" >nul 2>nul');
     dbg.on = true;

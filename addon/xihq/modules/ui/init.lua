@@ -1,0 +1,273 @@
+--[[
+* XIHQ - its own windows, in FFXIV's look: Character, Inventory, Actions, the System menu, hotbars, your
+* HP/MP/TP, your target and your party. Keys open them (C, I, P, '-'), Esc closes the one on top, and the
+* game's own menus stay shut unless you ask for them (System menu, Original Main Menu).
+*
+* The look comes from your own FFXIV client when imported (tools\import-xiv.ps1); without it the same
+* windows are drawn in FFXIV's colours.
+--]]
+
+local imgui     = require('imgui');
+local theme     = require('modules.ui.theme');
+local wm        = require('modules.ui.wm');
+local W         = require('modules.ui.widgets');
+local gamestate = require('lib.gamestate');
+local debug     = require('lib.debug');
+local talk      = require('modules.ui.windows.talk');
+local minimap   = require('modules.ui.windows.minimap');
+local hud       = require('modules.ui.windows.hud');
+local hotbar    = require('modules.ui.windows.hotbar');
+
+local M = { S = nil, wm = wm };
+
+local registered = false;
+local function registerAll()
+    if registered then return; end
+    registered = true;
+    wm.register(require('modules.ui.windows.character').def);
+    wm.register(require('modules.ui.windows.inventory'));
+    wm.register(require('modules.ui.windows.actions'));
+    wm.register(require('modules.ui.windows.macroedit').def);
+    wm.register(require('modules.ui.windows.armoury').def);
+    for _, d in ipairs(hud.defs()) do wm.register(d); end
+    for _, d in ipairs(hotbar.defs()) do wm.register(d); end
+    wm.register(minimap.def());
+    wm.register(require('modules.ui.windows.areamap').def);
+    wm.register(require('modules.ui.windows.journal').def);
+    wm.register(require('modules.ui.windows.currency').def);
+    wm.register(require('modules.ui.windows.sysconfig').def);
+    wm.register(require('modules.ui.windows.system').def);
+    wm.register(require('modules.ui.windows.xihqconfig').def);
+    wm.register(require('modules.ui.windows.trade').def);
+    wm.register(require('modules.ui.windows.synth').def);
+    wm.register(require('modules.ui.windows.members').def);
+    wm.register(require('modules.ui.windows.search').def);
+    wm.register(require('modules.ui.windows.bazaar').def);
+    wm.register(require('modules.ui.windows.ptrade').def);
+    wm.register(require('modules.ui.windows.auction').def);
+    wm.register(require('modules.ui.windows.shop').def);
+    wm.register(require('modules.ui.windows.gearsets').def);
+end
+
+-- Trading with players, the auction house and shops are XIHQ's while its windows are on.
+local function ptradeOn(settings)
+    local on = settings ~= nil and settings.enabled == true;
+    require('modules.ui.ptrade').enabled = on and settings.own_trade ~= false;
+    -- the same for the auction house: an Auction Counter opens XIHQ's window
+    require('modules.ui.auction').enabled = on and settings.own_auction ~= false;
+    -- and NPC shops (the AFK bazaar sellers too): XIHQ's Shop window instead of the game's Buy / Sell
+    require('modules.ui.shop').enabled = on and settings.own_shop ~= false;
+end
+
+M.ownWindows = ptradeOn;   -- the settings changed: trade / auction / shop are XIHQ's or the game's
+
+---opts: { keys, targeting, save, openSettings, gameMenu }
+function M.init(settings, opts)
+    M.S = settings;
+    theme.useLook(rawget(settings, 'xiv_look') ~= false);
+    theme.init();
+    require('modules.ui.themes').sync(settings, true);
+    registerAll();
+    hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
+    require('modules.ui.windows.sysconfig').openSettings = opts.openSettings;
+    local system = require('modules.ui.windows.system');
+    system.wm, system.openSettings, system.gameMenu = wm, opts.openSettings, opts.gameMenu;
+    local interact = require('modules.ui.interact');
+    interact.keys, interact.wm = opts.keys, wm;
+    W.onWorldDrop = interact.dropped;
+    hotbar.init(settings, opts.keys, opts.save);
+    local game = require('modules.ui.game');
+    settings.macros = settings.macros or {};
+    settings.macro_folders = settings.macro_folders or {};
+    game.S, game.saved = settings, opts.save;
+    talk.S = settings;
+    local journal = require('modules.ui.journal');
+    journal.S, journal.saved = settings, opts.save;
+    local currency = require('modules.ui.currency');
+    currency.S, currency.saved = settings, opts.save;
+    minimap.S, minimap.saved = settings, opts.save;
+    require('modules.ui.gearsets').init(settings, opts.save);
+    if opts.cameraView then minimap.cameraView = opts.cameraView; end
+    -- the game's compass goes while XIHQ's minimap is up
+    talk.extraHide = function ()
+        if M.S and M.S.enabled and wm.isOpen('minimap') then return minimap.COMPASS; end
+        return nil;
+    end
+    talk.press = function () if opts.keys then opts.keys.tap(talk.DIK_RETURN, 3); end end;
+    talk.choice.tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls or 1); end end;
+    -- Synthesis, Party Members, Search, Bazaar, Trade
+    require('modules.ui.windows.members').targeting = opts.targeting;
+    local search = require('modules.ui.windows.search');
+    search.targeting = opts.targeting;
+    search.listen();
+    local ptrade = require('modules.ui.ptrade');
+    ptrade.onOpen = function () wm.open('ptrade'); end
+    require('modules.ui.auction').onOpen = function () wm.open('auction'); end
+    require('modules.ui.shop').onOpen = function () require('modules.ui.windows.shop').opened(wm); end
+    ptrade.tell = function (text) game.say(text); end
+    ptradeOn(settings);
+    -- the search server: where the game's own is (settings.ah_host / ah_port when it is elsewhere)
+    local ahs = require('modules.ui.ahsearch');
+    ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
+    wm.init(settings, opts.save);
+    -- zone changes: the UI fades out and back in, and the zone's name comes up on arrival
+    require('modules.ui.zoning').S = settings;
+    local zonetitle = require('modules.ui.zonetitle');
+    zonetitle.init();
+    zonetitle.canShow = M.shown;
+    debug.log('ui: XIV look %s', theme.imported and (theme.ready and 'imported' or 'imported, switched off (drawn colours)')
+        or 'not imported (drawn colours)');
+end
+
+function M.settingsChanged(settings)
+    M.S = settings;
+    talk.S = settings;
+    require('modules.ui.journal').S = settings;
+    require('modules.ui.currency').S = settings;
+    minimap.S = settings;
+    require('modules.ui.gearsets').S = settings;
+    wm.S = settings;
+    hotbar.S = settings;
+    hotbar.data.S = settings;
+    settings.windows = settings.windows or {};
+    settings.hotbar = settings.hotbar or {};
+    settings.macros = settings.macros or {};
+    settings.macro_folders = settings.macro_folders or {};
+    require('modules.ui.game').S = settings;
+    require('modules.ui.zoning').S = settings;
+    ptradeOn(settings);
+end
+
+---Unloading: a trade going on is canceled.
+function M.unload()
+    pcall(require('modules.ui.ptrade').unload);
+    pcall(require('modules.ui.bazaar').leave);
+end
+
+---True when XIHQ takes a game control over (keys.ownActive).
+function M.owns(id)
+    if not M.S or not M.S.enabled then return false; end
+    if id == 'menu' then return M.S.own_menu ~= false; end
+    if id == 'cycle' then return M.S.tab_target ~= false; end
+    return false;
+end
+
+---An own key was pressed.
+function M.onAction(id, shift, targeting)
+    if not M.S or not M.S.enabled then return; end
+    if id == 'win_character' then wm.toggle('character');
+    elseif id == 'win_inventory' then wm.toggle('inventory');
+    elseif id == 'win_actions' then wm.toggle('actions');
+    elseif id == 'win_armoury' then if wm.isOpen('armoury') then wm.close('armoury'); else require('modules.ui.windows.armoury').show(); end
+    elseif id == 'win_map' then wm.toggle('areamap');
+    elseif id == 'win_journal' then wm.toggle('journal');
+    elseif id == 'win_currency' then wm.toggle('currency');
+    elseif id == 'win_gearsets' then wm.toggle('gearsets');
+    elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
+    elseif id == 'win_party' then wm.toggle('party');
+    elseif id == 'menu' then wm.toggle('system');
+    elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);
+    elseif id:match('^target_p%d$') then M.targetMember(tonumber(id:sub(-1)), targeting);
+    else
+        local bar, n = id:match('^hb(%d+)_(%d+)$');
+        if bar then hotbar.use(tonumber(bar), tonumber(n));
+        elseif id == 'hb_next' then hotbar.data.stepAll(1);
+        elseif id == 'hb_prev' then hotbar.data.stepAll(-1); end
+    end
+end
+
+---F1-F6: targets the n-th in the party list (1: you), when they are in this zone.
+function M.targetMember(n, targeting)
+    local p = require('modules.ui.game').party()[n];
+    if p and p.here and p.index ~= 0 and targeting then targeting.set(p.index); return true; end
+    return false;
+end
+
+---Esc: closes XIHQ's top window or menu. True when it did (the game doesn't get this Esc).
+function M.escape()
+    if not M.S or not M.S.enabled then return false; end
+    return wm.escape();
+end
+
+---HUD Layout: opens the editor, or with n uses saved layout n. Returns a line to say.
+function M.hudLayout(n)
+    local hl = require('modules.ui.hudlayout');
+    if n then
+        if hl.use(n) then return 'HUD layout ' .. n .. '.'; end
+        return 'No HUD layout ' .. n .. ' saved yet: save one in HUD Layout (/xihq hudlayout).';
+    end
+    hl.open();
+    return nil;
+end
+
+---Whether Esc with nothing to close or untarget opens the System menu.
+function M.escMenu()
+    return M.S ~= nil and M.S.enabled and M.S.esc_menu ~= false and M.shown();
+end
+
+---Whether XIHQ's windows are drawn now.
+function M.shown()
+    if not M.S or not M.S.enabled then return false; end
+    if not gamestate.loggedIn() then return false; end
+    if gamestate.interfaceHidden() then return false; end
+    if M.S.hide_in_events ~= false and gamestate.event() then return false; end
+    if require('modules.ui.zoning').hidden() then return false; end   -- faded out for a zone change
+    return true;
+end
+
+-- The game hides the Windows cursor during an NPC's event (a shop opened by talking to its keeper, say).
+-- With a XIHQ window open, XIHQ draws the cursor itself then (ImGui's), as the choice box does; not
+-- while a button is held (mouselook hides it on purpose).
+M.drawsCursor = false;
+local okFfi, ffi = pcall(require, 'ffi');
+pcall(function () ffi.cdef('short GetAsyncKeyState(int vKey);'); end);
+M.buttonHeld = function ()
+    local ok, held = pcall(function ()
+        return bit.band(ffi.C.GetAsyncKeyState(1), 0x8000) ~= 0 or bit.band(ffi.C.GetAsyncKeyState(2), 0x8000) ~= 0;
+    end);
+    return ok and held;
+end
+function M.windowCursor()
+    local io = imgui.GetIO();
+    if not io then return; end
+    local choice = talk.choice;
+    if choice and choice.drawsCursor then return; end   -- the choice box has it
+    local want = M.shown() and wm.anyOpen() and not M.buttonHeld() and not (choice and choice.cursorShown());
+    want = want and true or false;
+    if want == M.drawsCursor then return; end
+    M.drawsCursor = want;
+    io.MouseDrawCursor = want;
+    debug.log('ui: %s', want and 'the game hid the mouse over a XIHQ window: XIHQ draws it' or 'mouse back to Windows');
+end
+
+function M.draw(scale)
+    pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
+    pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
+    pcall(require('modules.ui.currency').tick); -- saves the currencies the server sent
+    pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting
+    pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
+    pcall(require('modules.ui.ahsearch').tick); -- the auction house's lists from the search server
+    -- NPC dialogue: up during events, when the other windows are not
+    local okT, errT = pcall(talk.tick);
+    if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end
+    if M.S and M.S.enabled and gamestate.loggedIn() then
+        theme.s = wm.base(scale) * (M.S.scale or 1);
+        theme.xivFonts = M.S.xiv_fonts ~= false;
+        theme.useLook(rawget(M.S, 'xiv_look') ~= false);
+        require('modules.ui.themes').sync(M.S);   -- the chosen theme (only redone when it changed)
+        local ok, err = pcall(talk.draw, scale);
+        if ok then ok, err = pcall(talk.choice.draw, scale); end
+        if not ok and not M.talkWarned then M.talkWarned = true; print('[XIHQ] talk: ' .. tostring(err)); end
+    end
+    pcall(M.windowCursor);
+    -- the zone's name, arriving (over the scene, while the windows fade back in)
+    local okZ, errZ = pcall(require('modules.ui.zonetitle').draw, scale);
+    if not okZ and not M.titleWarned then M.titleWarned = true; debug.log('zone title: %s', tostring(errZ)); end
+    if not M.shown() then
+        W.menu, W.drag = nil, nil;
+        return;
+    end
+    require('modules.ui.fade').run(require('modules.ui.zoning').strength(), wm.draw, scale);
+end
+
+return M;

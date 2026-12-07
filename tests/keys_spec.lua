@@ -61,7 +61,7 @@ test('WoW style: with the right button steering, A and D strafe', function ()
     keys.steering = function () return true; end
     only(frame({ A }), { A, LSHIFT }, 'A strafes');
     eq(keys.turnAxis, 0);
-    eq(keys.strafing, true, 'xifui holds the strafe');
+    eq(keys.strafing, true, 'XIHQ holds the strafe');
     keys.steering = function () return false; end
     frame({ D });
     eq(keys.strafing, false, 'turning is no strafe');
@@ -124,7 +124,7 @@ test('a key held when picking starts does not count until pressed again', functi
     keys.usePreset('game');
 end);
 
-test('Enter xifui takes (attacking an enemy target) never reaches the game, release included', function ()
+test('Enter XIHQ takes (attacking an enemy target) never reaches the game, release included', function ()
     keys.usePreset('game');
     local ENTER = 0x1C;
     local asked = 0;
@@ -230,14 +230,14 @@ test('binds with modifiers: Alt+X, Ctrl+1, Shift+key; picking one; their names',
     keys.usePreset('game');
 end);
 
-test('xifui on / off: Ctrl+Shift+X, even with xifui\'s keys off and in menus', function ()
+test('XIHQ on / off: Ctrl+Shift+X, even with xihq\'s keys off and in menus', function ()
     keys.usePreset('game');
     local dik = require('modules.keys.dik');
     local X = 0x2D;
-    eq(keys.keyFor('xifui_toggle'), dik.CTRL + dik.SHIFT + X, 'Ctrl+Shift+X');
-    eq(dik.name(keys.keyFor('xifui_toggle')), 'Ctrl+Shift+X', 'named');
+    eq(keys.keyFor('xihq_toggle'), dik.CTRL + dik.SHIFT + X, 'Ctrl+Shift+X');
+    eq(dik.name(keys.keyFor('xihq_toggle')), 'Ctrl+Shift+X', 'named');
     local fired = 0;
-    keys.onAction = function (id) if id == 'xifui_toggle' then fired = fired + 1; end end
+    keys.onAction = function (id) if id == 'xihq_toggle' then fired = fired + 1; end end
     frame({ LCTRL, LSHIFT, X });
     eq(fired, 1, 'on');
     frame({});
@@ -260,7 +260,7 @@ test('xifui on / off: Ctrl+Shift+X, even with xifui\'s keys off and in menus', f
     keys.onAction = function () end
 end);
 
--- ---------------------------------------------------------------- classic mode (all of xifui off)
+-- ---------------------------------------------------------------- classic mode (all of XIHQ off)
 local classic = require('modules.classic');
 local SPACE, F1, X = 0x39, 0x3B, 0x2D;
 
@@ -277,17 +277,17 @@ test('classic mode: every part off, and each back as it was', function ()
     eq(classic.switch(s, false), false, 'on already');
 end);
 
-test('classic mode: Space, Tab and F1 are the game\'s; only Ctrl+Shift+X is xifui\'s', function ()
+test('classic mode: Space, Tab and F1 are the game\'s; only Ctrl+Shift+X is xihq\'s', function ()
     keys.usePreset('game');
     local s = { chat = { enabled = true }, camera = { enabled = true }, keys = settings, ui = { enabled = true } };
     local fired = {};
     keys.onAction = function (id) fired[#fired + 1] = id; end
-    keys.ownActive = function () return true; end   -- xifui's windows on: Tab is its targeting
+    keys.ownActive = function () return true; end   -- XIHQ's windows on: Tab is its targeting
     keys.rebuild();
     only(frame({ SPACE }), {}, 'on: Space is the jump');
     eq(fired[1], 'jump', 'jumped'); frame({});
     eq(keys.changed[SPACE], true, 'on: Space\'s press kept from the game');
-    only(frame({ TAB }), {}, 'on: Tab is xifui\'s');
+    only(frame({ TAB }), {}, 'on: Tab is xihq\'s');
     frame({});
     fired = {};
     classic.switch(s, true);
@@ -298,12 +298,12 @@ test('classic mode: Space, Tab and F1 are the game\'s; only Ctrl+Shift+X is xifu
     only(frame({ TAB }), { TAB }, 'off: Tab'); frame({});
     only(frame({ F1 }), { F1 }, 'off: F1'); frame({});
     only(frame({ W, A }), { W, A }, 'off: movement as it is'); frame({});
-    eq(#fired, 0, 'off: nothing of xifui\'s fired');
+    eq(#fired, 0, 'off: nothing of xihq\'s fired');
     local d = { key = SPACE, down = true };
     keys.key_data(d);
     eq(d.blocked, nil, 'off: Space\'s press reaches the game');
     only(frame({ LCTRL, LSHIFT, X }), { LCTRL, LSHIFT }, 'off: the on/off key still taken');
-    eq(fired[1], 'xifui_toggle', 'and works'); frame({});
+    eq(fired[1], 'xihq_toggle', 'and works'); frame({});
     fired = {};
     classic.switch(s, false);
     keys.ownActive = function () return true; end
@@ -325,7 +325,7 @@ test('classic mode: the jump, buttons, held keys and what waited for the game st
         chat = { standDown = rec('chat') }, interact = { cancel = rec('interact') },
         targeting = { reset = rec('targeting') },
     };
-    -- a press xifui still had to make for the game (Enter, a moment after a click)
+    -- a press XIHQ still had to make for the game (Enter, a moment after a click)
     keys.tap(0x1C, 3);
     local s = { classic = true };
     classic.apply(s, d);

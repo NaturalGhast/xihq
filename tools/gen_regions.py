@@ -99,7 +99,7 @@ if missing:
     sys.exit('not in the server\'s enums: ' + ', '.join(missing))
 
 lines = ["--[[",
-         "* xifui - which region each zone is in (Ronfaure, Gustaberg, Vollbow...), for the zone title.",
+         "* XIHQ - which region each zone is in (Ronfaure, Gustaberg, Vollbow...), for the zone title.",
          "* Made by tools/gen_regions.py: the server's zoneutils::GetCurrentRegion (LandSandBoat) joined to its",
          "* scripts/enum zone and region ids. Zones in no region (Mog Garden, Celennia Memorial Library...) aren't here.",
          "--]]", "", "local M = {};", "", "-- [region id] = its name on screen", "M.NAMES = {"]

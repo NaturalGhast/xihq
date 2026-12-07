@@ -4,4 +4,4 @@ __pycache__/
 tools/xivimport/target/
 dist/
 # the importer program goes into release zips (tools/package.*), never into git
-addon/xifui/tools/*.exe
+addon/xihq/tools/*.exe

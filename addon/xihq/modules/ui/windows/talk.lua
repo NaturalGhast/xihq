@@ -1,0 +1,505 @@
+--[[
+* XIHQ - NPC dialogue in a box of its own, as FFXIV's talk window: the speaker's name on a plate, the
+* line written out quickly, and an arrow when the game waits for you. Click the box (or press Enter, as
+* before) to go on. The game's log gets none of it.
+*
+* How the game waits: an event's line carries a code (7F 31) telling the log to stop until you press
+* Enter. The line still goes to the game with that code (so the event waits as always) but none of its
+* words; XIHQ shows the words, and a click on the box presses Enter for you (on the game's event window,
+* as atom0s's stepdialog does, or with an Enter tap). The game's arrow and its event menus are not drawn
+* meanwhile (lib/nativehide). Lines with other text-box codes (ones XIHQ doesn't know) are left to the
+* game's window as they were, to be safe; it shows again for them.
+--]]
+
+local imgui     = require('imgui');
+local theme     = require('modules.ui.theme');
+local W         = require('modules.ui.widgets');
+local gamestate = require('lib.gamestate');
+local debug     = require('lib.debug');
+local parse     = require('modules.chat.parse');
+local channels  = require('modules.chat.channels');
+local okEnc, enc = pcall(require, 'lib.encoding');
+
+local M = { page = nil, S = nil };
+
+-- The chat modes NPC dialogue comes in.
+M.NPC_MODES = { [142] = true, [144] = true, [150] = true, [151] = true, [190] = true };
+
+local PROMPT = string.char(0x7F, 0x31);
+
+-- What the game gets in place of a line it waits on. 7F 31 is its own (with its arrow); the others are
+-- tried in game with /xihq talkprompt, to find one that waits with no arrow: 7F 32 / 33 / 37 are other
+-- prompts whose arrows are unknown, and 7F 34 n closes the line by itself after n seconds.
+M.PROMPTS = {
+    ['31'] = PROMPT,
+    ['32'] = string.char(0x7F, 0x32),
+    ['33'] = string.char(0x7F, 0x33),
+    ['37'] = string.char(0x7F, 0x37),
+    ['34'] = string.char(0x7F, 0x34, 0xFF),
+};
+M.prompt = '31';
+local DIK_RETURN = 0x1C;
+
+-- Seams for tests.
+local okFfi, ffi = pcall(require, 'ffi');
+pcall(function () ffi.cdef('uint32_t GetTickCount(void);'); end);
+M.now     = function ()
+    local ok, t = pcall(function () return ffi.C.GetTickCount() / 1000; end);
+    return ok and t or os.clock();
+end
+M.toUtf8  = function (sjis) return okEnc and enc.sjis_to_utf8(sjis) or sjis; end
+M.inEvent = function () return gamestate.event(); end
+M.press   = function () end   -- set by XIHQ: presses Enter for the game
+M.msg     = require('lib.eventmsg');   -- the game's own event message window
+M.choice  = require('modules.ui.windows.choice');   -- an event's choices
+M.menu    = function () return gamestate.menu(); end
+M.hider   = require('lib.nativehide');   -- keeps the game's arrow and menus from drawing
+M.balloon = require('modules.ui.balloon');   -- the box's style; balloons over heads outside events
+
+function M.enabled()
+    return M.S ~= nil and M.S.enabled ~= false and M.S.talk ~= false;
+end
+
+---The text-box codes in a line (7F nn), as a list of the nn bytes.
+function M.codes(raw)
+    local out = {};
+    local i, n = 1, #raw;
+    while i <= n do
+        local b = raw:byte(i);
+        if b == 0x7F and i < n then
+            out[#out + 1] = raw:byte(i + 1);
+            i = i + 2;
+        elseif ((b >= 0x81 and b <= 0x9F) or (b >= 0xE0 and b <= 0xFC)) and i < n then
+            i = i + 2;   -- a Shift-JIS pair: its second byte is never a code
+        else
+            i = i + 1;
+        end
+    end
+    return out;
+end
+
+---Splits "Name : words" (the game's way of saying who speaks). No name: narration.
+function M.speaker(plain)
+    local name, rest = plain:match('^([^:\n]-)%s+:%s+(.*)$');
+    if name and #name > 0 and #name <= 40 then return name, rest; end
+    return nil, plain;
+end
+
+---text_in, after the chat window has taken the line: NPC dialogue during an event goes to the box.
+function M.text_in(e)
+    local mode = bit.band(e.mode_modified or e.mode or 0, 0xFF);
+    if not M.inEvent() then
+        local ok, err = pcall(M.heard, e, mode);
+        if not ok then debug.log('balloon: %s', tostring(err)); end
+    end
+    if not M.enabled() or not M.inEvent() then return; end
+    if not M.NPC_MODES[mode] then return; end
+    -- the game's own line: other add-ons' changes (timestamps and such) are for the log, not this box
+    local raw = e.message or e.message_modified or '';
+    local codes = M.codes(raw);
+    local waits, other = false, nil;
+    for _, c in ipairs(codes) do
+        if c == 0x31 then waits = true; else other = other or c; end
+    end
+    if debug.on then debug.log('talk: raw %s', M.hex(raw)); end
+    if other then
+        debug.log('talk: mode %d has code 7F %02X: left to the game\'s log', mode, other);
+        M.native = true;   -- the game's window shows this one
+        return;
+    end
+    M.native = false;
+    local name, runs, text = M.clean(raw);
+    if text == '' and not waits then return; end
+    -- A line the game doesn't wait on, once it reaches the game, comes back as copies in other modes
+    -- (190) at once: the box has it already.
+    local t = M.now();
+    local echo = not waits and M.last and M.last.text == text and t - M.last.at < 0.5;
+    M.last = { text = text, at = t };
+    if echo then
+        e.blocked = false;
+        debug.log('talk: mode %d: the same line again (the game\'s copy), not shown twice', mode);
+        return;
+    end
+    M.add(name, runs, text, waits);
+    e.blocked = false;
+    if waits then
+        e.message_modified = M.PROMPTS[M.prompt] or PROMPT;   -- the game still waits on it; its log shows no words
+    end
+    -- A line not waited on still goes to the game as it is: the event goes on only once its window has
+    -- written the line out (a home point's last line before its menu: kept from the game, the event never
+    -- went on). The game's log and event window aren't drawn meanwhile, so it isn't seen twice.
+    debug.log('talk: mode %d %s: %s%s', mode, waits and 'waits' or 'goes on', name and (name .. ' | ') or '', text:sub(1, 60));
+end
+
+-- A time other add-ons put at the start of a line: [21:47:01], 21:47, [9:47 PM].
+local STAMP = '%[?%d%d?:%d%d[:%d]*%s*[AaPp]?[Mm]?%]?';
+
+-- Channels whose lines can show over the speaker's head (outside events; modules/ui/balloon).
+M.HEARD = { npc = true, say = true, shout = true, yell = true, emote = true };
+
+---text_in outside an event: NPCs' and players' lines to balloons over their heads (or the BattleTalk
+---window). The line itself is left as it is: the log has it too, as in FFXIV.
+function M.heard(e, mode)
+    M.balloon.S = M.S;
+    local channel = channels.classify(mode);
+    if not M.HEARD[channel] then return; end
+    local raw = e.message or e.message_modified or '';
+    local all = {};
+    for i, sg in ipairs(parse.parse(raw, M.toUtf8)) do all[i] = sg.t; end
+    local plain = table.concat(all):gsub('^%s*' .. '%[?%d%d?:%d%d[:%d]*%s*[AaPp]?[Mm]?%]?' .. '%s*', ''):gsub('%s*\n%s*', ' ');
+    local name, text = M.balloon.speakerOf(plain);
+    if not name then return; end
+    text = text:gsub('%s+$', '');
+    local b = M.balloon.heard(name, text, channel);
+    if b and debug.on then debug.log('balloon: %s (%s, %s) %s: %s', b.style, channel, tostring(b.kind), name, text:sub(1, 60)); end
+    return b;
+end
+
+---A line as the box shows it: who speaks (nil for narration), the words as coloured runs
+---{ { t = text, c = colour or nil }, ... }, and the words as plain text. As Balloon does: the speaker's
+---"Name : " comes off (the name goes on its plate), item and key item colours stay, and the game's
+---line breaks (made for its narrow window) become spaces.
+function M.clean(raw)
+    local segs = parse.parse(raw, M.toUtf8);
+    local runs = {};
+    for _, sg in ipairs(segs) do
+        local c = sg.c1 and channels.palette1[sg.c1] or nil;
+        runs[#runs + 1] = { t = sg.t, c = c };
+    end
+    -- timestamps (none in the game's own line, but in case one comes through)
+    local first = true;
+    for _, r in ipairs(runs) do
+        r.t = r.t:gsub('\n%s*' .. STAMP, '\n');
+        if first then
+            r.t = r.t:gsub('^%s*' .. STAMP, '');
+            if r.t:find('%S') then first = false; end
+        end
+    end
+    -- the speaker
+    local all = {};
+    for i, r in ipairs(runs) do all[i] = r.t; end
+    local plain = table.concat(all);
+    local lead = #plain:match('^%s*');
+    local name, words = M.speaker(plain:sub(lead + 1));
+    local cut = lead + (name and (#plain - lead - #words) or 0);
+    for _, r in ipairs(runs) do
+        if cut <= 0 then break; end
+        local n = math.min(cut, #r.t);
+        r.t = r.t:sub(n + 1);
+        cut = cut - n;
+    end
+    -- the game's line breaks: spaces
+    local out = {};
+    for _, r in ipairs(runs) do
+        r.t = r.t:gsub('%s*\n%s*', ' ');
+        if r.t ~= '' then out[#out + 1] = r; end
+    end
+    if out[#out] then out[#out].t = out[#out].t:gsub('%s+$', ''); end
+    if out[1] then out[1].t = out[1].t:gsub('^%s+', ''); end
+    all = {};
+    for i, r in ipairs(out) do all[i] = r.t; end
+    return name, out, table.concat(all);
+end
+
+---A line for the box. A line after one the game waited on starts a new page; otherwise it joins the
+---page when the same one speaks.
+function M.add(name, runs, text, waits)
+    local p = M.page;
+    local t = M.now();
+    if p and not p.waits and not p.sent and not p.closed and p.name == name then
+        p.runs[#p.runs + 1] = { br = true };
+        for _, r in ipairs(runs) do p.runs[#p.runs + 1] = r; end
+        p.text = p.text .. '\n' .. text;
+        p.waits = waits;
+        p.at = t;
+        p.layout = nil;
+        p.style = M.styleOf(name, text, p.style);
+        return p;
+    end
+    M.page = { name = name, runs = runs, text = text, waits = waits, sent = false, at = t, start = t, full = false,
+        style = M.styleOf(name, text) };
+    return M.page;
+end
+
+---A page's style (modules/ui/balloon's rules). A page that grows keeps a shout or thought it had.
+function M.styleOf(name, text, was)
+    M.balloon.S = M.S;
+    local st = M.balloon.style({ name = name, text = text, channel = 'npc' });
+    if was and was ~= 'say' and st == 'say' then return was; end
+    return st;
+end
+
+---Goes on: a page still being written out is shown whole first; a whole one waiting presses Enter.
+function M.advance()
+    local p = M.page;
+    if not p then return; end
+    if not p.full then p.full = true; return; end
+    if p.waits and not p.sent then
+        p.sent, p.sentAt = true, M.now();
+        M.pending = true;   -- pressed on the next frame (M.tick), on the game's own time
+    end
+end
+
+---A line's bytes as hex (for /xihq debug).
+function M.hex(raw)
+    return (raw:sub(1, 120):gsub('.', function (c) return ('%02X '):format(c:byte()); end));
+end
+
+---Each frame: keeps the game's event window hidden while the box has its words, presses Enter when the
+---box asked to go on, and (with /xihq debug) notes the menus an event opens, such as its choices.
+function M.tick()
+    local on = M.enabled() and M.inEvent();
+    if M.pending then
+        M.pending = false;
+        if M.msg.goOn() then debug.log('talk: went on through the event window');
+        else M.press(); debug.log('talk: went on with an Enter tap'); end
+    end
+    pcall(M.msg.repair);
+    -- a choice ends the page: what the event says after the answer starts a new one
+    if M.page and M.choice.q then M.page.closed = true; end
+    local okC, errC = pcall(M.choice.tick, on);
+    if not okC then debug.log('talk: choice: %s', tostring(errC)); end
+    if M.page and M.choice.q then M.page.closed = true; end
+    if not on then M.native = false; end
+    -- the game's log: not drawn while XIHQ's chat has its place, but for event lines left to the game
+    local log = M.chatHidesLog() and (on and not M.native or not M.inEvent());
+    local okE, extra = pcall(M.extraHide);
+    local okH, errH = pcall(M.hideNative, on and not M.native, log, okE and extra or nil);
+    if not okH then debug.log('talk: hiding the game\'s pieces: %s', tostring(errH)); end
+    if debug.on then M.probe(on); end
+end
+
+---While XIHQ shows an event's words and choices (on), the game's own arrow, wait menu and choice menu
+---are not drawn (their keys still work); nor is the game's log while log is set. Anything XIHQ doesn't
+---show stays the game's.
+function M.hideNative(on, log, extra)
+    local hide, quiet, listed, names = {}, {}, {}, {};
+    local kept = M.keptHidden;
+    if on or log or extra or next(kept) or (M.hider.muted and next(M.hider.muted)) then
+        local still = {};
+        for _, m in ipairs(M.hider.menus()) do
+            listed[m.entry] = true;
+            names[#names + 1] = m.name;
+            -- from the moment they open until they have closed, their animations too: an event box or
+            -- choice hidden once stays hidden after the event ends (answering a choice can end it, and the
+            -- menu's closing animation would show in the corner)
+            local eventMenu = M.EVENT_BOXES[m.name] or (m.name == M.choice.MENU and not M.choice.leftToGame);
+            if (on and eventMenu) or (kept[m.entry] == m.name and eventMenu)
+                or (log and m.name == M.LOG) or (extra and extra[m.name]) then
+                hide[#hide + 1] = m.entry;
+                if m.name == M.choice.MENU then quiet[#quiet + 1] = m.entry; end
+                if eventMenu then still[m.entry] = m.name; end
+            end
+        end
+        M.keptHidden = still;
+    end
+    while #hide > M.hider.slots do table.remove(hide); end
+    M.hider.hide(hide);
+    M.hider.mute(quiet, listed);
+    M.hider.arrow(on);
+    if debug.on then
+        local list = table.concat(names, ', ');
+        if list ~= M.lastMenus then
+            M.lastMenus = list;
+            debug.log('talk: game menus open: %s (%d not drawn)', list == '' and 'none' or list, #hide);
+        end
+    end
+end
+
+-- The game's text boxes of an event, empty while XIHQ has the words.
+M.EVENT_BOXES = { rem4li2 = true, rem4line = true };
+M.keptHidden = {};   -- event menus hidden while they were open: entry -> name, until they are gone
+-- The game's chat log: in events it grows to make room for the (empty) line it waits on, and shrinks
+-- back only after. Not drawn while XIHQ's chat has its place (its drawing is all it does; the waiting is
+-- done elsewhere), except in an event whose lines are left to the game.
+M.LOG = 'logwindo';
+M.chatHidesLog = function () return false; end   -- set by XIHQ from the chat settings
+M.extraHide = function () return nil; end        -- set by XIHQ: more of the game's menus not to draw ({ name = true })
+
+---With /xihq debug: logs the menus an event opens.
+function M.probe(on)
+    local m = on and M.menu() or '';
+    if m == M.lastMenu then return; end
+    M.lastMenu = m;
+    if m == '' then debug.log('talk: event menu closed'); else debug.log('talk: event menu "%s" open', m); end
+end
+
+---Enter pressed (the game takes it itself): the page it waited on is done.
+function M.enterPressed()
+    local p = M.page;
+    if p and p.waits and not p.sent then p.sent, p.sentAt = true, M.now(); end
+end
+
+---Whether the box is up now (and drops a page that is over).
+function M.visible()
+    local p = M.page;
+    if not p or not M.enabled() then return false; end
+    local t = M.now();
+    if p.sent and t - p.sentAt > 0.6 then M.page = nil; return false; end   -- gone on, nothing new came
+    if not p.waits and not p.sent then
+        local stay = math.max(4, #p.text * 0.06);
+        if t - p.at > stay then M.page = nil; return false; end
+    end
+    if not M.inEvent() and not (p.waits and not p.sent) then
+        if t - p.at > 1.5 then M.page = nil; return false; end
+    end
+    return true;
+end
+
+-- ---------------------------------------------------------------- drawing
+
+local SPEED = 70;   -- characters a second, written out
+
+local function chars(s)
+    local out = {};
+    for ch in s:gmatch('[%z\1-\127\194-\244][\128-\191]*') do out[#out + 1] = ch; end
+    return out;
+end
+
+---The page's words laid out in lines no wider than width: each line a list of pieces { t, c, x, cs }
+---(cs: its characters, for writing out), and lines.chars the count of them all. Kept until it changes.
+function M.layout(p, width, size)
+    if p.layout and p.layoutW == width then return p.layout; end
+    local lines = { {} };
+    local x, total, gapNext = 0, 0, false;
+    local space = W.measure(' ', size);
+    for _, r in ipairs(p.runs or { { t = p.text } }) do
+        if r.br then
+            lines[#lines + 1] = {};
+            x, gapNext = 0, false;
+        else
+            for sp, word in r.t:gmatch('(%s*)(%S+)') do
+                local line = lines[#lines];
+                local gap = (#line > 0 and (sp ~= '' or gapNext)) and space or 0;
+                local w = W.measure(word, size);
+                if #line > 0 and x + gap + w > width then
+                    lines[#lines + 1] = {};
+                    line = lines[#lines];
+                    x, gap = 0, 0;
+                end
+                local cs = chars(word);
+                line[#line + 1] = { t = word, c = r.c, x = x + gap, cs = cs };
+                x = x + gap + w;
+                total = total + #cs;
+                gapNext = false;
+            end
+            gapNext = r.t:find('%s$') ~= nil;
+        end
+    end
+    lines.chars = total;
+    p.layout, p.layoutW = lines, width;
+    return lines;
+end
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBackground or 0,
+    ImGuiWindowFlags_NoSavedSettings or 0, ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoFocusOnAppearing or 0);
+
+function M.draw(scale)
+    -- balloons over heads and the BattleTalk window (modules/ui/balloon), under XIHQ's windows
+    M.balloon.S = M.S;
+    local okB, errB = pcall(M.balloon.draw);
+    if not okB then debug.log('balloon: %s', tostring(errB)); end
+    if not M.visible() then M.box = nil; return; end
+    local p = M.page;
+    local B = M.balloon;
+    local style = p.style or (p.name and 'say' or 'narration');
+    local s = theme.s;
+    local io = imgui.GetIO();
+    local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+
+    -- the box's body (FFXIV's piece adds its rim and shadow around it): as FFXIV's, wide and low
+    local bw = math.min(800 * s, sw - 80 * s);
+    local size = 19;
+    local padX, padY = 46 * s, 22 * s;
+    local lines = M.layout(p, bw - padX * 2, size);
+    local lh = 28 * s;
+    local bh = math.max(146 * s, #lines * lh + padY * 2);
+    local bx = (sw - bw) / 2;
+    local by = sh - bh - 160 * s;
+    local plateH = p.name and 44 * s or 0;
+    local t = M.now();
+    local a = math.min(1, (t - (p.start or t)) / 0.15 + 0.2);
+    if p.sent then a = math.max(0, 1 - (t - (p.sentAt or t)) / 0.3); end
+
+    imgui.SetNextWindowPos({ bx, by - plateH }, ImGuiCond_Always);
+    imgui.SetNextWindowSize({ bw, bh + plateH }, ImGuiCond_Always);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+    local began = imgui.Begin('###xihq_talk', { true }, FLAGS);
+    local ok, err = pcall(function ()
+        if not began then return; end
+        local dl = imgui.GetWindowDrawList();
+
+        -- the box, in the line's style: plain, shouted (spiked), thought (soft edged), narration (dark)
+        B.box(dl, 'talk', style, bx, by, bx + bw, by + bh, a, s);
+
+        -- the speaker's name, on FFXIV's dark plate over the box's top left
+        if p.name then
+            local nw = math.max(220 * s, W.measure(p.name, 18, 'title') + 70 * s);
+            local px0, py0 = bx + padX * 0.5, by - plateH;
+            if not theme.piece(dl, B.P.namePlate, px0, py0, px0 + nw, py0 + 34 * s, theme.u32({ 1, 1, 1 }, a)) then
+                dl:AddRectFilledMultiColor({ px0, py0 + 4 * s }, { px0 + nw, py0 + 30 * s }, theme.u32({ 0, 0, 0 }, 0.85 * a),
+                    theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0.85 * a));
+            end
+            W.text(dl, px0 + 22 * s, py0 + 6 * s, p.name, { 1, 0.98, 0.94, a }, 18, 'title');
+        end
+
+        -- the words, written out
+        local ink = B.ink(style);
+        local total = lines.chars;
+        local shown = p.full and total or math.floor((t - p.start) * SPEED);
+        if shown >= total then p.full = true; shown = total; end
+        local left = shown;
+        local ty = by + padY;
+        for i, line in ipairs(lines) do
+            for _, piece in ipairs(line) do
+                if left <= 0 then break; end
+                local n = math.min(left, #piece.cs);
+                local c = B.runInk(piece.c, style) or ink;
+                W.text(dl, bx + padX + piece.x, ty + (i - 1) * lh, n == #piece.cs and piece.t or table.concat(piece.cs, '', 1, n),
+                    { c[1], c[2], c[3], (c[4] or 1) * a }, size, false, style == 'narration');
+                left = left - n;
+            end
+        end
+
+        -- waiting for you: FFXIV's bobbing arrow
+        if p.full and p.waits and not p.sent then
+            local ax, ay = bx + bw - padX, by + bh - 20 * s + math.sin(t * 6) * 3 * s;
+            if not theme.piece(dl, B.P.arrow, ax - 8 * s, ay - 12 * s, ax + 8 * s, ay + 12 * s) then
+                dl:AddTriangleFilled({ ax - 10 * s, ay - 8 * s }, { ax + 10 * s, ay - 8 * s }, { ax, ay + 7 * s },
+                    theme.u32(B.EDGE));
+                dl:AddTriangleFilled({ ax - 7 * s, ay - 6.5 * s }, { ax + 7 * s, ay - 6.5 * s }, { ax, ay + 4 * s },
+                    theme.u32(theme.C.accent));
+            end
+        end
+
+        -- the box takes its clicks before the game sees them (M.mouse): a click is the game's Enter too,
+        -- so letting it through would go on twice
+        M.box = { bx, by - plateH, bx + bw, by + bh };
+        imgui.SetCursorScreenPos({ bx, by });
+        imgui.InvisibleButton('##talk', { math.max(1, bw), math.max(1, bh) });
+    end);
+    imgui.End();
+    imgui.PopStyleVar(2);
+    if not ok then error(err, 0); end
+end
+
+---mouse: a left click on the box goes on, and neither the game nor anything else gets it.
+function M.mouse(e)
+    local b = M.box;
+    if not b or not M.page then return; end
+    local msg = e.message;
+    if msg ~= 0x201 and msg ~= 0x202 and msg ~= 0x203 then return; end
+    if e.x < b[1] or e.x > b[3] or e.y < b[2] or e.y > b[4] then return; end
+    if msg ~= 0x202 then M.advance(); end   -- down or double-click
+    e.blocked = true;
+end
+
+---Unload: the game's arrow and menus come back.
+function M.unload()
+    pcall(M.hider.restore);
+end
+
+M.DIK_RETURN = DIK_RETURN;
+
+return M;

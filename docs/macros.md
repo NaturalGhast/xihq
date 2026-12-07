@@ -1,6 +1,6 @@
 # Macros and the macro editor
 
-xifui's macros are lists of commands, sent in turn. You can make as many as you like, file them in
+XIHQ's macros are lists of commands, sent in turn. You can make as many as you like, file them in
 folders, and drag them onto hotbars. Each macro can have a tooltip, an MP or TP cost, a cooldown, and a
 job it belongs to.
 
@@ -66,12 +66,12 @@ In the editor:
 - **Run** in the editor always runs the macro, even when it's short of MP or on cooldown. Use it to
   test.
 - A deleted macro's number is never reused, so a hotbar slot never turns into a different macro.
-- The game's own macro palettes still work: Ctrl and Alt keys that aren't bound in xifui go to the
+- The game's own macro palettes still work: Ctrl and Alt keys that aren't bound in XIHQ go to the
   game.
 
 ## Limits
 
-- xifui's macros are separate from the game's macro books. They're kept in xifui's settings, not the
+- XIHQ's macros are separate from the game's macro books. They're kept in XIHQ's settings, not the
   game's files.
 - Skillchain highlights follow the server's timing closely, but not exactly (about 3 to 10 seconds per
   window).

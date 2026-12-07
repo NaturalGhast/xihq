@@ -1,6 +1,6 @@
 # The chat window and tabs
 
-xifui replaces the game's chat log with a tabbed window in XIV's style. Each tab shows the channels
+XIHQ replaces the game's chat log with a tabbed window in XIV's style. Each tab shows the channels
 you pick. The window keeps the game's colours, fades when idle, and scrolls back as far as you like.
 
 <!-- screenshot: chat window with the General tab active, an unread pip on Tells, the channel name over the input line -->
@@ -79,15 +79,15 @@ You start with four tabs:
   colours, so changing one changes both.
 
 **Save chat to text files**
-- **Save chat to text files** (off to start) writes `Ashita\chatlogs\xifui\<character>\<date>.txt`.
+- **Save chat to text files** (off to start) writes `Ashita\chatlogs\xihq\<character>\<date>.txt`.
 
 ## Tips
 
-- Load xifui after other add-ons that change or filter chat, so it shows what they leave.
+- Load XIHQ after other add-ons that change or filter chat, so it shows what they leave.
 - **Show lines as the game sent them** (on to start) ignores what other add-ons do to chat lines, such
   as adding their own timestamps.
-- To give the game its own chat log back: `/xifui chat off`. To show both: `/xifui native on`.
-- NPC dialogue during events goes to xifui's talk box. See [NPC dialogue and choices](npc-dialogue.md).
+- To give the game its own chat log back: `/xihq chat off`. To show both: `/xihq native on`.
+- NPC dialogue during events goes to XIHQ's talk box. See [NPC dialogue and choices](npc-dialogue.md).
 
 ## Limits
 

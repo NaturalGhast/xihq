@@ -1,16 +1,16 @@
 # Development
 
-Notes for working on xifui itself. Players don't need any of this.
+Notes for working on XIHQ itself. Players don't need any of this.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `addon/xifui/` | The add-on, as it's copied into `Ashita/addons/xifui`. |
-| `addon/xifui/xifui.lua` | Entry point: settings defaults, events, `/xifui` commands. |
-| `addon/xifui/modules/` | `chat`, `camera`, `keys`, `targeting`, `jump`, `ui` (windows, HUD, packets), `classic.lua` (the on/off switch). |
-| `addon/xifui/lib/` | Shared helpers and generated data tables. |
-| `addon/xifui/tools/` | The XIV import scripts that ship with the add-on. |
+| `addon/xihq/` | The add-on, as it's copied into `Ashita/addons/xihq`. |
+| `addon/xihq/xihq.lua` | Entry point: settings defaults, events, `/xihq` commands. |
+| `addon/xihq/modules/` | `chat`, `camera`, `keys`, `targeting`, `jump`, `ui` (windows, HUD, packets), `classic.lua` (the on/off switch). |
+| `addon/xihq/lib/` | Shared helpers and generated data tables. |
+| `addon/xihq/tools/` | The XIV import scripts that ship with the add-on. |
 | `tools/install.ps1`, `tools/install.sh` | Install for Windows and Linux. |
 | `tools/xivimport/` | The XIV importer program (Rust). |
 | `tools/gen_*.py` | Generate the data tables in `lib/` from the server's own data. |
@@ -33,7 +33,7 @@ Linux copies.
 
 ## Previewing windows
 
-`tools\preview\preview.py` draws xifui's windows without the game and paints them into a picture, with
+`tools\preview\preview.py` draws XIHQ's windows without the game and paints them into a picture, with
 your imported XIV look, to check a change to how they look.
 
 ```powershell
@@ -45,21 +45,21 @@ build.
 
 ## The XIV importer
 
-`tools/xivimport` is a small Rust program, `xifui-xivimport.exe`. It reads your own XIV install and
-writes the interface textures and fonts into `Ashita\config\addons\xifui\xiv`. `tools\install.ps1` builds
+`tools/xivimport` is a small Rust program, `xihq-xivimport.exe`. It reads your own XIV install and
+writes the interface textures and fonts into `Ashita\config\addons\xihq\xiv`. `tools\install.ps1` builds
 it with `cargo build --release` when it's missing or older than its source, and copies it into the
 add-on's `tools` folder.
 
 ```
-xifui-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
-xifui-xivimport.exe --find
+xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
+xihq-xivimport.exe --find
 ```
 
 ## Release zips
 
-`tools/package.ps1` (Windows) and `tools/package.sh` (Linux) make `dist/xifui-<version>.zip`: the add-on
-as committed (`git archive` of `addon/xifui`), with the importer built and put in its `tools` folder.
-Each file in the zip is checked against what xifui is made of, so nothing from XIV and no screenshot can
+`tools/package.ps1` (Windows) and `tools/package.sh` (Linux) make `dist/xihq-<version>.zip`: the add-on
+as committed (`git archive` of `addon/xihq`), with the importer built and put in its `tools` folder.
+Each file in the zip is checked against what XIHQ is made of, so nothing from XIV and no screenshot can
 slip in. On Linux the importer is cross-built for `x86_64-pc-windows-gnu`. The scripts only make the
 zip; publishing it is up to you.
 
@@ -81,4 +81,4 @@ data changes.
 ## Rules for the repo
 
 - Never commit anything from XIV: textures, fonts, or pictures that show them.
-- Never put screenshots in the add-on (`addon/xifui`). Images for the README and docs live outside it.
+- Never put screenshots in the add-on (`addon/xihq`). Images for the README and docs live outside it.

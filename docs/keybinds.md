@@ -1,13 +1,13 @@
 # Key binds
 
-Every control xifui knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
-the game's own movement, camera and targeting keys, plus xifui's windows, hotbar slots and jump.
+Every control XIHQ knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
+the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar slots and jump.
 
-<!-- screenshot: xifui Configuration, Keybind page, a key button reading "Press a key..." and the note under the preset -->
+<!-- screenshot: XIHQ Configuration, Keybind page, a key button reading "Press a key..." and the note under the preset -->
 
 ## How to open it
 
-- `/xifui`, then the **Keybind** page.
+- `/xihq`, then the **Keybind** page.
 - Or **Esc** (with nothing open or targeted) for the System menu, then **Keybind**.
 
 ## Default keys
@@ -35,7 +35,7 @@ the game's own movement, camera and targeting keys, plus xifui's windows, hotbar
 | M | Map |
 | J | Journal |
 | 1 to 0 | Hotbar 1, slots 1 to 10 |
-| Ctrl+Shift+X | All of xifui off and on (classic mode) |
+| Ctrl+Shift+X | All of XIHQ off and on (classic mode) |
 
 Gear Set, Currency, Trade, the party list's show/hide, the hotbar page keys and hotbars 2 to 10 have no
 key to start.
@@ -53,7 +53,7 @@ If another control was on that key, it loses it, and a note under the preset say
 - **Start from** puts every control back on one layout's keys and clears your changes:
   - **XI (the game's keys)**: A and D turn the character to run that way.
   - **WoW / XIV style**: A and D turn, Q and E strafe, S backs up while still facing ahead.
-- The same from chat: `/xifui keys game` or `/xifui keys wow`.
+- The same from chat: `/xihq keys game` or `/xihq keys wow`.
 
 **Turn speed**
 - How fast *Turn left* and *Turn right* turn you, in degrees a second.
@@ -70,14 +70,14 @@ If another control was on that key, it loses it, and a note under the preset say
 ## Tips
 
 - **Use these keys** (off) gives the game the keyboard exactly as it is, without turning off the rest of
-  xifui.
+  XIHQ.
 - In the game's own menus and in events, every key is the game's. The arrow keys move its cursor there.
-- **Ctrl+Shift+X** works even with xifui's keys off, in menus and in events, so you can always get back.
+- **Ctrl+Shift+X** works even with XIHQ's keys off, in menus and in events, so you can always get back.
 - Where a control has moved off the game's key, the Keybind page shows the game's key beside it
   (`game: J`).
 
 ## Limits
 
 - Mouse buttons can't be bound here. The mouse is set up on the **Camera** page.
-- Turn left and Turn right are xifui's own controls. While you steer with the right mouse button, they
+- Turn left and Turn right are XIHQ's own controls. While you steer with the right mouse button, they
   strafe instead.

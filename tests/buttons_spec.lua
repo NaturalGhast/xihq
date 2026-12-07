@@ -17,18 +17,25 @@ local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP =
 local held, inFront, posted;
 
 local keysHeld, keysUp;
+local menu, target, clock, taps;
 local function reset()
     B.down, B.eaten, B.front, B.keys, B.owed, B.on = {}, {}, true, {}, {}, true;
+    B.click, B.closing, B.lastMenu = nil, nil, '';
     held, inFront, posted = {}, true, {};
     keysHeld, keysUp = {}, {};
     B.sys.keyHeld = function (dik) return keysHeld[dik] == true; end;
     B.sys.keyUp = function (dik) keysUp[#keysUp + 1] = dik; end;
+    menu, target, clock, taps = '', 0, 100, {};
+    B.sys.menu = function () return menu; end;
+    B.sys.target = function () return target; end;
+    B.sys.now = function () return clock; end;
+    B.sys.keyTap = function (dik) taps[#taps + 1] = dik; end;
     B.sys.held = function (vk) return held[vk] == true; end;
     B.sys.front = function () return inFront; end;
     B.sys.post = function (msg, x, y) posted[#posted + 1] = { msg = msg, x = x, y = y }; end;
 end
 
--- One message through xifui's mouse event: the activation check first, then whatever blocks it, then seen.
+-- One message through XIHQ's mouse event: the activation check first, then whatever blocks it, then seen.
 local function send(msg, x, y, block)
     local e = { message = msg, x = x or 100, y = y or 200, blocked = false };
     if not B.activation(e) and block then e.blocked = true; end
@@ -266,6 +273,75 @@ test('the key pressed again meanwhile: nothing owed', function ()
     key(DIK_LALT, true);
     for _ = 1, 30 do B.frame(); end
     eq(#keysUp, 0, 'no release sent');
+end);
+
+-- ---------------------------------------------------------------- the command menu from a click on nothing
+local function frames(n, dt) for _ = 1, n do clock = clock + (dt or 0.016); B.frame(); end end
+
+test('a click on nothing opens the command menu: it is closed', function ()
+    reset();
+    B.frame();
+    held[1] = true; send(WM_LBUTTONDOWN); held[1] = nil; send(WM_LBUTTONUP);
+    clock = clock + 0.03;
+    menu = 'playermo';
+    B.frame();
+    eq(#taps, 1, 'Esc sent');
+    eq(taps[1], 0x01, 'Esc');
+    menu = '';
+    frames(60);
+    eq(#taps, 1, 'once: it closed');
+end);
+
+test('the menu staying open gets Esc again, three times at most', function ()
+    reset();
+    B.frame();
+    held[1] = true; send(WM_LBUTTONDOWN); held[1] = nil; send(WM_LBUTTONUP);
+    menu = 'playermo';
+    frames(120);
+    eq(#taps, 3, 'three tries');
+end);
+
+test('a click that targets someone new: their menu stays', function ()
+    reset();
+    target = 5;
+    B.frame();
+    held[1] = true; send(WM_LBUTTONDOWN); held[1] = nil; send(WM_LBUTTONUP);
+    target = 7;
+    menu = 'playermo';
+    frames(30);
+    eq(#taps, 0, 'not closed');
+end);
+
+test('the menu opened long after a click (Enter, the game keys) stays', function ()
+    reset();
+    B.frame();
+    held[1] = true; send(WM_LBUTTONDOWN); held[1] = nil; send(WM_LBUTTONUP);
+    frames(60);
+    menu = 'playermo';
+    frames(30);
+    eq(#taps, 0, 'not closed');
+end);
+
+test('a click kept from the game opens nothing of the game', function ()
+    reset();
+    B.frame();
+    held[1] = true; send(WM_LBUTTONDOWN, 1, 1, true);
+    menu = 'playermo';
+    frames(30);
+    eq(#taps, 0, 'not closed');
+end);
+
+test('the left click that brings the window back: the game takes it for a click, its menu is closed', function ()
+    reset();
+    inFront = false;
+    B.frame();
+    send(WM_MOUSEMOVE);
+    inFront = true;
+    held[1] = true;
+    send(WM_LBUTTONDOWN);
+    menu = 'playermo';
+    frames(2);
+    eq(#taps, 1, 'Esc sent');
 end);
 
 return results;

@@ -9,7 +9,7 @@ import sys
 import lupa.luajit21 as luajit
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ADDON = ROOT / "addon" / "xifui"
+ADDON = ROOT / "addon" / "xihq"
 SPECS = sorted((ROOT / "tests").glob("*_spec.lua"))
 
 

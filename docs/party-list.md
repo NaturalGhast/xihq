@@ -52,7 +52,7 @@ lets you invite by name, leave or break up the party, dismiss trusts, and call t
 
 ## Tips
 
-- If a status is missing, `/xifui statuscheck` lists the effects xifui sees on you and your party.
+- If a status is missing, `/xihq statuscheck` lists the effects XIHQ sees on you and your party.
 - The target bar has the same kind of right-click menu: Attack or Check for enemies, Talk or Trade for
   NPCs.
 

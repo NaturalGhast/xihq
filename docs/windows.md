@@ -1,6 +1,6 @@
 # Windows, menus and the HUD
 
-xifui's own windows, in XIV's look, take the place of the game's menus. Every window can be dragged by
+XIHQ's own windows, in XIV's look, take the place of the game's menus. Every window can be dragged by
 its title bar and resized from the gold corner at its bottom right. **Esc** closes the one on top.
 
 <!-- screenshot: Character window with Armoury Chest open beside it, a slot lit up -->
@@ -23,7 +23,7 @@ Tooltips say what a double-click will do, or why it can't (wrong job, level too 
 ## The menu bar
 
 At the bottom right: Character, Inventory, Armoury Chest, Actions & Traits, Journal, Currency, Map,
-**More windows**, System Configuration and xifui Settings. Hover over a button for its key.
+**More windows**, System Configuration and XIHQ Settings. Hover over a button for its key.
 
 **More windows** lists the windows without a button of their own:
 
@@ -42,7 +42,7 @@ a button beside the gil in the Inventory.
 
 **Esc** (with nothing open or targeted) or **-** opens it:
 
-- **xifui Configuration**: xifui's settings (also `/xifui`).
+- **XIHQ Configuration**: XIHQ's settings (also `/xihq`).
 - **System Configuration**: the game's own settings (sound, display, camera, effects, font colours and
   more) in XIV's style. They're the game's own settings, so changes take effect as if made in its menu.
 - **HUD Layout**: see [HUD Layout and scaling](hud-layout.md).
@@ -74,7 +74,7 @@ Show or hide each on the settings' **Windows** page, **On screen**. Move and siz
 - **Tab** cycles enemies on screen, nearest first. **Shift+Tab** goes back.
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
 - **Enter** on an enemy you've targeted attacks it.
-- **Esc** closes a game menu first, then xifui's window on top, then drops your target.
+- **Esc** closes a game menu first, then XIHQ's window on top, then drops your target.
 
 ## Zone changes
 
@@ -83,26 +83,26 @@ in the next. Chat lines that arrive meanwhile are kept. On arrival, the zone's n
 title with its region above it ("Ronfaure" over "West Ronfaure"). A Mog House shows "Mog House".
 
 Turn the fade or the title off, or set how long the title stays, on the **Windows** page under **Zone
-changes**, or with `/xifui zone`. See [Commands](commands.md).
+changes**, or with `/xihq zone`. See [Commands](commands.md).
 
 ## Reputation
 
 The Character window's **Reputation** tab shows your fame in each area. XI never sends fame to the
-client, so xifui asks the server for it. On XI: Forever Offline this needs the character editor's
+client, so XIHQ asks the server for it. On XI: Forever Offline this needs the character editor's
 server module. Areas it can't learn show as not known.
 
 ## Settings on the Windows page
 
 | Setting | Does |
 | --- | --- |
-| xifui's windows | Off: the game's own menus. Also `/xifui ui off`. |
+| XIHQ's windows | Off: the game's own menus. Also `/xihq ui off`. |
 | Esc opens the System menu | When nothing is open or targeted. Off: Esc is the game's then. |
 | '-' opens the System menu | Off: '-' is the game's main menu again. |
 | Tab cycles enemies (Shift+Tab: back) | Off: Tab is the game's own. |
 | Click someone to target them | Off: clicks are the game's. |
-| Shops / Auction House / Trading in xifui's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
+| Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
-| Hide during events and cutscenes | xifui's windows and HUD step aside while an event runs. |
+| Hide during events and cutscenes | XIHQ's windows and HUD step aside while an event runs. |
 | Zone changes | The fade and the zone title. |
 | On screen | Show or hide each HUD element. |
 | Status effects | Only the ones you put on your target or party. |

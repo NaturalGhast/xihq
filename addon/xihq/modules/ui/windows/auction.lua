@@ -1,0 +1,517 @@
+--[[
+* XIHQ - the Auction House, in the manner of FFXIV's Market Board:
+*
+*   Browse      the categories as the game groups them; a category's items with how many are for sale
+*               (one at a time, and stacks); the chosen item's last sales; bid on one or a stack
+*   Sell        your Inventory; the chosen item's last sales; a price, then List (asks the fee, then lists)
+*   Your sales  your 7 sale slots; take one back
+*
+* The lists come from the search server (modules/ui/ahsearch.lua), the rest from the map server
+* (modules/ui/auction.lua). The server answers only in a town with an auction house.
+--]]
+
+local imgui    = require('imgui');
+local theme    = require('modules.ui.theme');
+local gfx      = require('modules.ui.gfx');
+local W        = require('modules.ui.widgets');
+local game     = require('modules.ui.game');
+local items    = require('modules.ui.windows.itemtip');
+local auction  = require('modules.ui.auction');
+local ahsearch = require('modules.ui.ahsearch');
+
+local M = {};
+
+-- The game's categories (item_basic.aH), grouped as its menus group them.
+M.GROUPS = {
+    { 'Weapons', { { 1, 'Hand-to-Hand' }, { 2, 'Daggers' }, { 3, 'Swords' }, { 4, 'Great Swords' }, { 5, 'Axes' },
+        { 6, 'Great Axes' }, { 7, 'Scythes' }, { 8, 'Polearms' }, { 9, 'Katana' }, { 10, 'Great Katana' }, { 11, 'Clubs' },
+        { 12, 'Staves' }, { 13, 'Ranged' }, { 14, 'Instruments' }, { 15, 'Ammunition' }, { 47, 'Fishing Gear' },
+        { 48, 'Pet Items' }, { 62, 'Grips' } } },
+    { 'Armor', { { 16, 'Shields' }, { 17, 'Head' }, { 18, 'Body' }, { 19, 'Hands' }, { 20, 'Legs' }, { 21, 'Feet' },
+        { 22, 'Neck' }, { 23, 'Waist' }, { 24, 'Earrings' }, { 25, 'Rings' }, { 26, 'Back' } } },
+    { 'Scrolls', { { 28, 'White Magic' }, { 29, 'Black Magic' }, { 30, 'Summoning' }, { 31, 'Ninjutsu' },
+        { 32, 'Songs' }, { 60, 'Dice' }, { 45, 'Geomancy' } } },
+    { 'Medicines', { { 33, 'Medicines' } } },
+    { 'Furnishings', { { 34, 'Furnishings' } } },
+    { 'Crystals', { { 35, 'Crystals' } } },
+    { 'Materials', { { 38, 'Smithing' }, { 39, 'Goldsmithing' }, { 40, 'Clothcraft' }, { 41, 'Leathercraft' },
+        { 42, 'Bonecraft' }, { 43, 'Woodworking' }, { 44, 'Alchemy' }, { 63, 'Alchemy 2' } } },
+    { 'Food', { { 51, 'Fish' }, { 52, 'Meat & Eggs' }, { 53, 'Seafood' }, { 54, 'Vegetables' }, { 55, 'Soups' },
+        { 56, 'Breads & Rice' }, { 57, 'Sweets' }, { 58, 'Drinks' }, { 59, 'Ingredients' } } },
+    { 'Others', { { 36, 'Cards' }, { 37, 'Cursed Items' }, { 49, 'Ninja Tools' }, { 50, 'Beast-made' },
+        { 61, 'Automaton' }, { 46, 'Misc.' }, { 64, 'Misc. 2' }, { 65, 'Misc. 3' } } },
+};
+
+local V = {
+    tab = 1, open = { [1] = true }, cat = nil, search = { '' }, stocked = false,
+    pick = nil, stack = false, bid = { '' },
+    sell = nil, sellStack = false, price = { '' },
+};
+M.V = V;
+
+-- what the search server said: lists[cat] = { items, total, done, at, err }; hist[id .. s] = { sales, stock, ... }
+M.lists, M.hist = {}, {};
+
+local ROW = 30;
+
+local function panel(dl, x0, y0, x1, y1)
+    local s = theme.s;
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.30), 5 * s);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32({ 1, 1, 1 }, 0.10), 5 * s, 0, 1 * s);
+end
+local function fmt(v) return require('modules.ui.windows.currency').fmt(v); end
+local function rowBack(dl, x, y, w, h, chosen, hover)
+    if chosen then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 4 * theme.s);
+    elseif hover then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 4 * theme.s); end
+end
+
+local names = {};
+function M.name(id)
+    if not names[id] then names[id] = auction.itemName(id); end
+    return names[id];
+end
+
+---Asks the search server for a category (again after a minute).
+function M.loadCategory(cat, force)
+    local l = M.lists[cat];
+    if l and not force and (l.pending or (l.at and auction.now() - l.at < 60)) then return; end
+    M.lists[cat] = { pending = true, items = l and l.items or {} };
+    ahsearch.ask('list', cat, function (r, err)
+        M.lists[cat] = { items = r and r.items or {}, total = r and r.total or 0, at = auction.now(), err = err };
+    end);
+end
+
+---Asks for an item's sales (singles or stacks).
+function M.loadHistory(id, stack, force)
+    local key = id .. (stack and 's' or '1');
+    local h = M.hist[key];
+    if h and not force and (h.pending or (h.at and auction.now() - h.at < 30)) then return h; end
+    M.hist[key] = { pending = true, sales = h and h.sales or {} };
+    ahsearch.ask('history', { id = id, stack = stack }, function (r, err)
+        M.hist[key] = { sales = r and r.sales or {}, stock = r and r.stock or 0, at = auction.now(), err = err };
+    end);
+    return M.hist[key];
+end
+
+---A category's items to show: search text and "only for sale" applied, by name.
+function M.rows(cat)
+    local l = M.lists[cat];
+    if not l then return {}; end
+    local q = (V.search[1] or ''):lower();
+    local out = {};
+    for _, it in ipairs(l.items or {}) do
+        if not V.stocked or it.single + it.stack > 0 then
+            local n = M.name(it.id);
+            if q == '' or n:lower():find(q, 1, true) then
+                out[#out + 1] = { id = it.id, name = n, single = it.single, stack = it.stack, stacks = it.stacks ~= false };
+            end
+        end
+    end
+    table.sort(out, function (a, b) return a.name < b.name; end);
+    return out;
+end
+
+local function stackSize(id)
+    local r = game.itemRes(id);
+    return r and (r.StackSize or 1) or 1;
+end
+
+-- ---------------------------------------------------------------- pieces
+
+---An item's last sales, newest first, in a box.
+local function sales(dl, x, y, w, h, id, stack)
+    local s = theme.s;
+    local hs = M.loadHistory(id, stack);
+    W.label(dl, x, y, stack and 'LAST SALES (STACKS)' or 'LAST SALES', 12);
+    y = y + 20 * s;
+    panel(dl, x, y, x + w, y + h - 20 * s);
+    local cy = y + 8 * s;
+    if hs.err then
+        for _, line in ipairs(W.wrap('The search server did not answer (' .. tostring(hs.err) .. ').', w - 20 * s, 13)) do
+            W.text(dl, x + 10 * s, cy, line, theme.C.orange, 13); cy = cy + 19 * s;
+        end
+        return;
+    end
+    if hs.pending and #hs.sales == 0 then W.text(dl, x + 10 * s, cy, 'Asking...', theme.C.dim, 13); return; end
+    if #hs.sales == 0 then W.text(dl, x + 10 * s, cy, 'No sales yet.', theme.C.dim, 13); return; end
+    -- one layout for every row: the date in a column after the widest price, the names after it, or
+    -- under each row when any would not fit beside it
+    local left, right, gap = x + 10 * s, x + w - 10 * s, 14 * s;
+    local rows, pw, ww = {}, 100 * s, 0;
+    for k = #hs.sales, 1, -1 do
+        local sale = hs.sales[k];
+        local r = { price = fmt(sale.price) .. ' gil', date = os.date('%Y-%m-%d', sale.date),
+            who = ('%s > %s'):format(sale.seller, sale.buyer) };
+        pw = math.max(pw, W.measure(r.price, 14, 'number'));
+        ww = math.max(ww, W.measure(r.who, 12));
+        rows[#rows + 1] = r;
+    end
+    local dw = W.measure('0000-00-00', 12, 'number');
+    local dx = math.min(left + pw + gap, right - dw);
+    local under = dx + dw + gap + ww > right;
+    for _, r in ipairs(rows) do
+        if cy > y + h - (under and 58 or 40) * s then break; end
+        W.text(dl, left, cy, r.price, theme.C.accent, 14, 'number');
+        W.text(dl, dx, cy + 1 * s, r.date, theme.C.dim, 12, 'number');
+        if under then
+            cy = cy + 18 * s;
+            W.text(dl, left + 12 * s, cy, M.clip(r.who, right - left - 12 * s, 12), theme.C.dim, 12);
+            cy = cy + 23 * s;
+        else
+            W.textRight(dl, right, cy + 1 * s, r.who, theme.C.dim, 12);
+            cy = cy + 21 * s;
+        end
+    end
+end
+
+---Text cut to a width, with '...' when cut.
+function M.clip(text, width, size)
+    if W.measure(text, size) <= width then return text; end
+    local n = #text;
+    while n > 0 and W.measure(text:sub(1, n) .. '...', size) > width do n = n - 1; end
+    return text:sub(1, n) .. '...';
+end
+
+---Lines of text wrapped to a width (all on one line when no width). Returns y under them.
+local function lines(dl, x, y, text, col, size, width)
+    local s = theme.s;
+    for _, line in ipairs(width and W.wrap(text, width, size) or { text }) do
+        W.text(dl, x, y, line, col, size);
+        y = y + (size + 5) * s;
+    end
+    return y;
+end
+
+---The last answers (and a warning when none came), wrapped to width when given.
+local function news(dl, x, y, width)
+    for k, n in ipairs(auction.news) do
+        if k > 2 or auction.now() - n.at > 20 then break; end
+        y = lines(dl, x, y, n.text, n.ok and theme.C.dim or theme.C.orange, 13, width);
+    end
+    if auction.unanswered() then
+        lines(dl, x, y, 'No answer: the auction house answers only in a town that has one.', theme.C.orange, 13, width);
+    end
+end
+
+-- ---------------------------------------------------------------- Browse
+
+local function categories(dl, x, y, w, h)
+    local s = theme.s;
+    panel(dl, x, y, x + w, y + h);
+    imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
+    if imgui.BeginChild('##ahcats', { w - 12 * s, h - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+        local ldl = imgui.GetWindowDrawList();
+        local lx, ry = imgui.GetCursorScreenPos();
+        local lw = w - 26 * s;
+        for g, grp in ipairs(M.GROUPS) do
+            local single = #grp[2] == 1;
+            imgui.SetCursorScreenPos({ lx, ry });
+            local _, _, hover = W.hit('##ahg' .. g, lw, 26 * s);
+            local chosen = single and V.cat == grp[2][1][1];
+            rowBack(ldl, lx, ry, lw, 26 * s, chosen, hover);
+            W.text(ldl, lx + 8 * s, ry + 4 * s, (single and '' or (V.open[g] and '- ' or '+ ')) .. grp[1], chosen and theme.C.title or theme.C.text, 15);
+            if imgui.IsItemClicked(0) then
+                if single then V.cat, V.pick = grp[2][1][1], nil; M.loadCategory(V.cat); else V.open[g] = not V.open[g]; end
+            end
+            ry = ry + 28 * s;
+            if V.open[g] and not single then
+                for _, c in ipairs(grp[2]) do
+                    imgui.SetCursorScreenPos({ lx, ry });
+                    local _, _, hv = W.hit('##ahc' .. c[1], lw, 24 * s);
+                    rowBack(ldl, lx, ry, lw, 24 * s, V.cat == c[1], hv);
+                    W.text(ldl, lx + 26 * s, ry + 4 * s, c[2], V.cat == c[1] and theme.C.title or theme.C.dim, 14);
+                    if imgui.IsItemClicked(0) then V.cat, V.pick = c[1], nil; M.loadCategory(V.cat); end
+                    ry = ry + 25 * s;
+                end
+            end
+        end
+        W.reach(lx, ry);
+        imgui.Dummy({ 1, 1 });
+    end
+    imgui.EndChild();
+end
+
+local function itemList(dl, x, y, w, h)
+    local s = theme.s;
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.PushItemWidth(w - 130 * s);
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
+    imgui.InputTextWithHint('##ahsearch', 'Search this category', V.search, 48);
+    imgui.PopStyleColor(1);
+    imgui.PopItemWidth();
+    imgui.SetCursorScreenPos({ x + w - 122 * s, y + 1 * s });
+    V.stocked = W.toggle('##ahstocked', 'For sale only', V.stocked);
+    -- the columns' names, over the list: the item, how many sold one at a time, and in stacks
+    local hy = y + 38 * s;
+    W.text(dl, x + 14 * s, hy, 'ITEM', theme.C.head, 12, true);
+    W.textRight(dl, x + w - 90 * s, hy, 'SINGLE', theme.C.head, 12, true);
+    W.textRight(dl, x + w - 28 * s, hy, 'STACK', theme.C.head, 12, true);
+    local ly = y + 58 * s;
+    panel(dl, x, ly, x + w, y + h);
+    local l = V.cat and M.lists[V.cat];
+    local list = V.cat and M.rows(V.cat) or {};
+    imgui.SetCursorScreenPos({ x + 6 * s, ly + 6 * s });
+    if imgui.BeginChild('##ahitems', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+        local ldl = imgui.GetWindowDrawList();
+        local lx, ry = imgui.GetCursorScreenPos();
+        local ry0 = ry;
+        local lw = w - 26 * s;
+        local msg;
+        if not V.cat then msg = 'Choose a category.';
+        elseif l and l.err then msg = 'The search server did not answer (' .. tostring(l.err) .. ').';
+        elseif l and l.pending and #list == 0 then msg = 'Asking...';
+        elseif #list == 0 then msg = 'Nothing here.'; end
+        if msg then
+            for _, line in ipairs(W.wrap(msg, lw, 14)) do W.text(ldl, lx + 4 * s, ry, line, theme.C.dim, 14); ry = ry + 21 * s; end
+        end
+        -- only the rows in view
+        local top = tonumber(imgui.GetScrollY()) or 0;
+        local first = math.max(1, math.floor(top / (ROW * s)));
+        local last = math.min(#list, first + math.ceil(h / (ROW * s)) + 2);
+        if #list > 0 then ry = ry0 + (first - 1) * ROW * s; end
+        for n = first, last do
+            local e = list[n];
+            imgui.SetCursorScreenPos({ lx, ry });
+            local _, _, hover = W.hit('##ahi' .. n, lw, ROW * s);
+            rowBack(ldl, lx, ry, lw, ROW * s, V.pick == e.id, hover);
+            local any = e.single + e.stack > 0;
+            W.text(ldl, lx + 8 * s, ry + 6 * s, e.name, any and (V.pick == e.id and theme.C.title or theme.C.text) or theme.C.dim, 14);
+            W.textRight(ldl, lx + lw - 70 * s, ry + 7 * s, e.single > 0 and tostring(e.single) or '-', e.single > 0 and theme.C.accent or theme.C.dim, 13, 'number');
+            if e.stacks then   -- items that don't stack: nothing under Stack
+                W.textRight(ldl, lx + lw - 8 * s, ry + 7 * s, e.stack > 0 and tostring(e.stack) or '-', e.stack > 0 and theme.C.accent or theme.C.dim, 13, 'number');
+            end
+            if hover then items.tip(game.itemRes(e.id)); end
+            if imgui.IsItemClicked(0) then V.pick, V.bid[1] = e.id, ''; V.stack = e.single == 0 and e.stack > 0; end
+            ry = ry + ROW * s;
+        end
+        W.reach(lx, math.max(ry, ry0 + #list * ROW * s));
+        imgui.Dummy({ 1, 1 });
+    end
+    imgui.EndChild();
+end
+
+local function bidPane(dl, x, y, w, h)
+    local s = theme.s;
+    local id = V.pick;
+    if not id then W.text(dl, x, y + 10 * s, 'Choose an item.', theme.C.dim, 14); return; end
+    local size = 44 * s;
+    theme.slot(dl, x, y, x + size, y + size, gfx.item(id), false);
+    W.text(dl, x + size + 12 * s, y + 2 * s, M.name(id), theme.C.title, 17);
+    local row;
+    for _, it in ipairs((M.lists[V.cat] or {}).items or {}) do if it.id == id then row = it; end end
+    local st = stackSize(id);
+    local stacks = st > 1 and not (row and row.stacks == false);
+    local forSale = '';
+    if row then
+        forSale = stacks and ('For sale: %d single, %d stacks of %d'):format(row.single, row.stack, st)
+            or ('For sale: %d'):format(row.single);
+    end
+    W.text(dl, x + size + 12 * s, y + 24 * s, forSale, theme.C.dim, 13);
+    local cy = y + size + 12 * s;
+    if stacks then
+        imgui.SetCursorScreenPos({ x, cy });
+        V.stack = W.segmented('##ahbuystack', { 'Single', 'Stack of ' .. st }, V.stack and 2 or 1, 220 * s) == 2;
+        cy = cy + 34 * s;
+    else
+        V.stack = false;
+    end
+    local footer = (w < 420 * s and 124 or 104) * s;   -- narrow: the note takes two lines
+    sales(dl, x, cy, w, y + h - footer - cy, id, V.stack);
+    -- bid
+    local by = y + h - footer + 12 * s;
+    W.label(dl, x, by + 5 * s, 'YOUR BID', 12);
+    -- the gil box and the button share what's left when the pane is narrow
+    local bidW = math.min(130 * s, w * 0.28);
+    local inW = math.max(60 * s, math.min(140 * s, w - 80 * s - bidW - 12 * s));
+    imgui.SetCursorScreenPos({ x + 80 * s, by });
+    imgui.PushItemWidth(inW);
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
+    local entered = imgui.InputTextWithHint('##ahbid', 'gil', V.bid, 12,
+        bit.bor(ImGuiInputTextFlags_CharsDecimal or 0, ImGuiInputTextFlags_EnterReturnsTrue or 0));
+    imgui.PopStyleColor(1);
+    imgui.PopItemWidth();
+    imgui.SetCursorScreenPos({ x + w - bidW, by - 2 * s });
+    if W.button('##ahbidgo', 'Bid', bidW, 30 * s) or entered then
+        local ok, why = auction.bid(id, tonumber(V.bid[1]) or 0, V.stack);
+        if not ok then auction.say(why, false); end
+    end
+    local ny = lines(dl, x, by + 36 * s, ('You have %s gil. A bid buys the cheapest one at or below it, for the bid.'):format(fmt(game.gil())),
+        theme.C.dim, 12, w);
+    news(dl, x, ny + 4 * s, w);
+end
+
+local function browse(dl, x, y, w, h)
+    local s = theme.s;
+    local cw = 200 * s;
+    categories(dl, x, y, cw, h);
+    local lx = x + cw + 12 * s;
+    local lw = 330 * s;
+    itemList(dl, lx, y, lw, h);
+    local dx = lx + lw + 14 * s;
+    bidPane(dl, dx, y, x + w - dx, h);
+end
+
+-- ---------------------------------------------------------------- Sell
+
+local function sell(dl, x, y, w, h)
+    local s = theme.s;
+    local lw = 330 * s;
+    panel(dl, x, y, x + lw, y + h);
+    local worn = game.equippedSet();
+    local bag = game.bagItems(0);
+    imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
+    if imgui.BeginChild('##ahbag', { lw - 12 * s, h - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+        local ldl = imgui.GetWindowDrawList();
+        local lx, ry = imgui.GetCursorScreenPos();
+        local rw = lw - 26 * s;
+        for _, it in ipairs(bag) do
+            if not worn[it.bag * 1000 + it.index] and (it.flags or 0) == 0 then
+                imgui.SetCursorScreenPos({ lx, ry });
+                local _, _, hover = W.hit('##ahb' .. it.index, rw, 36 * s);
+                local chosen = V.sell and V.sell.index == it.index;
+                rowBack(ldl, lx, ry, rw, 36 * s, chosen, hover);
+                theme.slot(ldl, lx + 2 * s, ry + 2 * s, lx + 34 * s, ry + 34 * s, gfx.item(it.id), false);
+                W.text(ldl, lx + 42 * s, ry + 9 * s, it.name, chosen and theme.C.title or theme.C.text, 14);
+                if it.count > 1 then W.textRight(ldl, lx + rw - 8 * s, ry + 10 * s, 'x' .. it.count, theme.C.dim, 13, 'number'); end
+                if hover then items.tip(it.res, { count = it.count }); end
+                if imgui.IsItemClicked(0) then
+                    V.sell, V.price[1], auction.fee = { id = it.id, index = it.index }, '', nil;
+                    V.sellStack = false;
+                end
+                ry = ry + 38 * s;
+            end
+        end
+        W.reach(lx, ry);
+        imgui.Dummy({ 1, 1 });
+    end
+    imgui.EndChild();
+    -- the chosen one
+    local dx = x + lw + 14 * s;
+    local dw = x + w - dx;
+    local it;
+    if V.sell then for _, b in ipairs(bag) do if b.index == V.sell.index and b.id == V.sell.id then it = b; end end end
+    if not it then
+        V.sell = nil;
+        for _, line in ipairs(W.wrap('Choose something from your Inventory to put up for auction.', dw, 14)) do
+            W.text(dl, dx, y + 10 * s, line, theme.C.dim, 14); y = y + 21 * s;
+        end
+        news(dl, dx, y + 20 * s);
+        return;
+    end
+    local size = 44 * s;
+    theme.slot(dl, dx, y, dx + size, y + size, gfx.item(it.id), false);
+    W.text(dl, dx + size + 12 * s, y + 2 * s, it.name, theme.C.title, 17);
+    local st = stackSize(it.id);
+    local cy = y + size + 12 * s;
+    if st > 1 then
+        imgui.SetCursorScreenPos({ dx, cy });
+        local full = it.count >= st;
+        V.sellStack = W.segmented('##ahsellstack', { 'Single', 'Stack of ' .. st }, V.sellStack and 2 or 1, 220 * s) == 2;
+        if V.sellStack and not full then V.sellStack = false; auction.say(('Only a full stack (%d) sells as a stack.'):format(st), false); end
+        cy = cy + 34 * s;
+    else
+        V.sellStack = false;
+    end
+    local footer = 120 * s;
+    sales(dl, dx, cy, dw, y + h - footer - cy, it.id, V.sellStack);
+    local by = y + h - footer + 12 * s;
+    W.label(dl, dx, by + 5 * s, 'PRICE', 12);
+    imgui.SetCursorScreenPos({ dx + 60 * s, by });
+    imgui.PushItemWidth(140 * s);
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
+    local before = V.price[1];
+    imgui.InputTextWithHint('##ahprice', 'gil', V.price, 12, ImGuiInputTextFlags_CharsDecimal or 0);
+    imgui.PopStyleColor(1);
+    imgui.PopItemWidth();
+    if V.price[1] ~= before then auction.fee = nil; end
+    local f = auction.fee;
+    local ready = f and f.fee and f.index == it.index and f.stack == V.sellStack and f.price == (tonumber(V.price[1]) or 0);
+    if ready then
+        W.text(dl, dx + 210 * s, by + 4 * s, ('Fee: %s gil'):format(fmt(f.fee)), theme.C.dim, 13);
+    end
+    -- List: the server wants the fee asked first, so a List before its answer asks it, then lists once
+    -- the answer (for this item, price and kind) comes
+    local want = V.listAfterFee;
+    if want then
+        if not f or want.index ~= it.index or want.stack ~= V.sellStack or want.price ~= (tonumber(V.price[1]) or 0)
+                or auction.now() - want.at > 8 then
+            V.listAfterFee = nil;   -- refused, changed meanwhile, or no answer
+        elseif ready then
+            V.listAfterFee = nil;
+            local ok, why = auction.list();
+            if not ok then auction.say(why, false); end
+        end
+    end
+    imgui.SetCursorScreenPos({ dx + dw - 180 * s, by - 2 * s });
+    if W.button('##ahlist', V.listAfterFee and 'Listing...' or 'List', 180 * s, 30 * s) and not V.listAfterFee then
+        if ready then
+            local ok, why = auction.list();
+            if not ok then auction.say(why, false); end
+        else
+            local price = tonumber(V.price[1]) or 0;
+            local ok, why = auction.askFee(it, price, V.sellStack);
+            if ok then
+                V.listAfterFee = { index = it.index, stack = V.sellStack, price = price, at = auction.now() };
+            else
+                auction.say(why, false);
+            end
+        end
+    end
+    W.text(dl, dx, by + 38 * s, ('Sale slots in use: %d / %d'):format(#auction.salesList(), auction.SLOTS), theme.C.dim, 12);
+    news(dl, dx, by + 60 * s);
+end
+
+-- ---------------------------------------------------------------- Your sales
+
+local function yours(dl, x, y, w, h)
+    local s = theme.s;
+    local list = auction.salesList();
+    local cy = y + 4 * s;
+    W.text(dl, x, cy, ('%d of %d sale slots in use. Sold ones leave the list; the gil comes to your delivery box.'):format(#list, auction.SLOTS),
+        theme.C.dim, 13);
+    imgui.SetCursorScreenPos({ x + w - 120 * s, cy - 4 * s });
+    if W.button('##ahrefresh', 'Refresh', 120 * s, 28 * s) then
+        if not auction.refresh() then auction.say('The auction house answers again in a few seconds.', false); end
+    end
+    cy = cy + 34 * s;
+    panel(dl, x, cy, x + w, cy + 7 * 52 * s + 12 * s);
+    cy = cy + 6 * s;
+    for k = 0, auction.SLOTS - 1 do
+        local v = auction.sales[k];
+        local ry = cy + k * 52 * s;
+        if v then
+            theme.slot(dl, x + 10 * s, ry + 4 * s, x + 54 * s, ry + 48 * s, gfx.item(v.id), false);
+            W.text(dl, x + 64 * s, ry + 6 * s, M.name(v.id) .. (v.stack and ('  (stack of %d)'):format(stackSize(v.id)) or ''), theme.C.text, 15);
+            W.text(dl, x + 64 * s, ry + 27 * s, fmt(v.price) .. ' gil', theme.C.accent, 13, 'number');
+            imgui.SetCursorScreenPos({ x + w - 130 * s, ry + 10 * s });
+            if W.button('##ahtake' .. k, 'Take back', 120 * s, 30 * s) then auction.take(k); end
+        else
+            W.text(dl, x + 64 * s, ry + 16 * s, ('Slot %d: empty'):format(k + 1), theme.C.dim, 13);
+        end
+    end
+    news(dl, x, cy + 7 * 52 * s + 16 * s);
+end
+
+-- ----------------------------------------------------------------
+
+local function draw(win)
+    local s = win.s;
+    local dl = imgui.GetWindowDrawList();
+    if not V.asked then V.asked = true; auction.refresh(); end   -- your sales, once per opening
+    imgui.SetCursorScreenPos({ win.x, win.y + 2 * s });
+    local was = V.tab;
+    V.tab = W.tabs('##ahtabs', { 'Browse', 'Sell', 'Your sales' }, V.tab, win.w);
+    if V.tab ~= was and V.tab ~= 1 then auction.refresh(); end
+    local x, y = win.x, win.y + 42 * s;
+    local h = win.y + win.h - y - 4 * s;
+    if V.tab == 2 then sell(dl, x, y, win.w, h);
+    elseif V.tab == 3 then yours(dl, x, y, win.w, h);
+    else browse(dl, x, y, win.w, h); end
+    W.reach(x, win.y + win.h - 4 * s);
+    imgui.Dummy({ 1, 1 });
+end
+
+M.def = { id = 'auction', title = 'Auction House', w = 1120, h = 660, x = 0.20, y = 0.12, minW = 860, minH = 480, draw = draw,
+    onClose = function () ahsearch.clear(); V.asked = false; end };
+
+return M;

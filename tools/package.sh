@@ -1,15 +1,15 @@
 #!/bin/sh
-# Makes a release zip of xifui, on Linux (tools/package.ps1 on Windows does the same): the add-on as
-# committed (git archive of addon/xifui, so nothing uncommitted or local goes in), with the XIV importer
+# Makes a release zip of XIHQ, on Linux (tools/package.ps1 on Windows does the same): the add-on as
+# committed (git archive of addon/xihq, so nothing uncommitted or local goes in), with the XIV importer
 # program built from tools/xivimport and put in its tools folder, so Import from XIV works out of the box.
-# Unzip its xifui folder into Ashita/addons.
+# Unzip its xihq folder into Ashita/addons.
 #
-#   tools/package.sh                 (dist/xifui-<version>.zip; version from git describe)
+#   tools/package.sh                 (dist/xihq-<version>.zip; version from git describe)
 #   tools/package.sh 2.1.0 /some/dir
 #
 # The importer is a Windows program (it runs under Wine with the game): on Linux it is cross-built for
 # x86_64-pc-windows-gnu (rustup target add x86_64-pc-windows-gnu, and MinGW: mingw-w64 / mingw64-gcc).
-# The zip never holds anything from XIV, nor screenshots: every file is checked against what xifui is made
+# The zip never holds anything from XIV, nor screenshots: every file is checked against what XIHQ is made
 # of (Lua, scripts, text, and the one program), and the packaging fails on anything else. It only makes the
 # zip; publishing it is up to you.
 set -eu
@@ -29,40 +29,40 @@ cd "$repo/tools/xivimport"
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
         cargo build --release
-        exe="$repo/tools/xivimport/target/release/xifui-xivimport.exe" ;;
+        exe="$repo/tools/xivimport/target/release/xihq-xivimport.exe" ;;
     *)
         cargo build --release --target x86_64-pc-windows-gnu
-        exe="$repo/tools/xivimport/target/x86_64-pc-windows-gnu/release/xifui-xivimport.exe" ;;
+        exe="$repo/tools/xivimport/target/x86_64-pc-windows-gnu/release/xihq-xivimport.exe" ;;
 esac
 [ -f "$exe" ] || { echo "The importer wasn't built ($exe)." >&2; exit 1; }
 
-# 2. the add-on as committed, with the importer in xifui/tools
+# 2. the add-on as committed, with the importer in xihq/tools
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-git -C "$repo" archive --format=tar --prefix=xifui/ HEAD:addon/xifui | tar -x -C "$stage"
-mkdir -p "$stage/xifui/tools"
-cp "$exe" "$stage/xifui/tools/xifui-xivimport.exe"
+git -C "$repo" archive --format=tar --prefix=xihq/ HEAD:addon/xihq | tar -x -C "$stage"
+mkdir -p "$stage/xihq/tools"
+cp "$exe" "$stage/xihq/tools/xihq-xivimport.exe"
 
-# 3. nothing but xifui's own files: fail on anything else (XIV's art, fonts or data, screenshots, ...)
-bad="$(cd "$stage" && find xifui -type f | while IFS= read -r f; do
+# 3. nothing but XIHQ's own files: fail on anything else (XIV's art, fonts or data, screenshots, ...)
+bad="$(cd "$stage" && find xihq -type f | while IFS= read -r f; do
     case "$f" in
-        xifui/tools/xifui-xivimport.exe) continue ;;
+        xihq/tools/xihq-xivimport.exe) continue ;;
     esac
     case "$f" in
         *.lua|*.ps1|*.sh|*.md|*.txt) ;;
-        *) echo "$f (not one of xifui's own kinds of file)"; continue ;;
+        *) echo "$f (not one of XIHQ's own kinds of file)"; continue ;;
     esac
     case "$f" in
         */xiv/*|*[Ss]creenshot*|*[Ss]creen_shot*|*[Cc]apture*) echo "$f (looks like an import or a screenshot)"; continue ;;
     esac
     case "$f" in
-        *.lua) if head -n 1 "$f" | grep -q 'Written by xifui-xivimport'; then echo "$f (written by the importer from XIV)"; fi ;;
+        *.lua) if head -n 1 "$f" | grep -Eq 'Written by (xihq|xifui)-xivimport'; then echo "$f (written by the importer from XIV)"; fi ;;
     esac
 done)"
-[ -f "$stage/xifui/xifui.lua" ] || bad="${bad}
-xifui/xifui.lua is missing"
+[ -f "$stage/xihq/xihq.lua" ] || bad="${bad}
+xihq/xihq.lua is missing"
 if [ -n "$bad" ]; then
-    echo "The zip would hold files that aren't xifui's own; nothing was made:" >&2
+    echo "The zip would hold files that aren't XIHQ's own; nothing was made:" >&2
     printf '%s\n' "$bad" >&2
     exit 1
 fi
@@ -70,14 +70,14 @@ fi
 # 4. the zip
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
-zip="$out/xifui-$version.zip"
+zip="$out/xihq-$version.zip"
 rm -f "$zip"
 if command -v zip >/dev/null 2>&1; then
-    (cd "$stage" && zip -qr -X "$zip" xifui)
+    (cd "$stage" && zip -qr -X "$zip" xihq)
 else
-    (cd "$stage" && python3 -m zipfile -c "$zip" xifui)
+    (cd "$stage" && python3 -m zipfile -c "$zip" xihq)
 fi
 if command -v sha256sum >/dev/null 2>&1; then
-    (cd "$out" && sha256sum "xifui-$version.zip" > "xifui-$version.zip.sha256")
+    (cd "$out" && sha256sum "xihq-$version.zip" > "xihq-$version.zip.sha256")
 fi
 echo "Made $zip (checked: no XIV files, no screenshots)."

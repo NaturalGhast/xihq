@@ -8,7 +8,7 @@ them. Three layers of size keep everything sharp on any screen, from 1080p to 4K
 
 ## How to open it
 
-- `/xifui hudlayout` (or `/xifui hud`).
+- `/xihq hudlayout` (or `/xihq hud`).
 - **Esc** (with nothing open or targeted) for the System menu, then **HUD Layout**.
 - The settings' **Windows** page: **Open HUD Layout**.
 
@@ -40,7 +40,7 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 
 **Keep and switch layouts**
 1. Pick **LAYOUT 2** (say), arrange things, then **Save**.
-2. Switch any time with `/xifui hudlayout 2`.
+2. Switch any time with `/xihq hudlayout 2`.
 
 **Undo**
 - **Default** puts the selected element back. **Default All** puts everything back.
@@ -70,7 +70,7 @@ right edge, and something in the middle stays centred.
   title bar, and resize them from the gold corner at the bottom right.
 - To show or hide HUD elements without opening HUD Layout: the settings' **Windows** page, **On screen**.
   Hotbars have their own page.
-- An element missing for no clear reason? `/xifui hudcheck` lists what each one did last frame.
+- An element missing for no clear reason? `/xihq hudcheck` lists what each one did last frame.
 
 ## Limits
 

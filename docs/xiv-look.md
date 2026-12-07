@@ -1,28 +1,28 @@
 # The XIV look: import, themes and typefaces
 
-Out of the box, xifui draws its windows itself, in XIV's colours and layout. If you have XIV
-installed, xifui can import XIV's own interface textures and typefaces from your copy, so its windows,
+Out of the box, XIHQ draws its windows itself, in XIV's colours and layout. If you have XIV
+installed, XIHQ can import XIV's own interface textures and typefaces from your copy, so its windows,
 bars, hotbars, maps and chat look like XIV's.
 
-<!-- screenshot: xifui Configuration, Windows page, the XIV look section and the Theme picker, taken with XIV's look switched off (drawn look only) -->
+<!-- screenshot: XIHQ Configuration, Windows page, the XIV look section and the Theme picker, taken with XIV's look switched off (drawn look only) -->
 
 ## Why it's an import
 
-XIV's art and fonts aren't xifui's to give away, so **xifui never ships any of it**: not in its source,
+XIV's art and fonts aren't XIHQ's to give away, so **XIHQ never ships any of it**: not in its source,
 not in its releases. The importer copies them from **your own** XIV install into your Ashita settings
-folder, `Ashita\config\addons\xifui\xiv`, where only your copy of xifui reads them.
+folder, `Ashita\config\addons\xihq\xiv`, where only your copy of XIHQ reads them.
 
-Without the import, xifui works fully in its own drawn look.
+Without the import, XIHQ works fully in its own drawn look.
 
 ## How to import
 
-1. `/xifui`, then the **Windows** page, down to **XIV look**.
+1. `/xihq`, then the **Windows** page, down to **XIV look**.
 2. Press **Import from XIV**.
 3. The import runs in the background while you play. Its progress shows under the button.
 4. When it's done the look changes at once, with no reload. The section then says *Imported from your
    XIV client*, and the button reads **Re-import**.
 
-Import again after updating xifui, since newer versions may use more of XIV's pieces.
+Import again after updating XIHQ, since newer versions may use more of XIV's pieces.
 
 ### If XIV isn't found
 
@@ -38,10 +38,10 @@ If it says XIV wasn't found:
 
 ### If the button says the importer is missing
 
-The importer is a small program of xifui's own, `xifui-xivimport.exe`, in the add-on's `tools`
+The importer is a small program of XIHQ's own, `xihq-xivimport.exe`, in the add-on's `tools`
 folder. It holds nothing from XIV. Release zips include it, ready to run, on Windows and Linux alike.
 
-If it's missing, xifui was probably installed from source without it. Either install from a release
+If it's missing, XIHQ was probably installed from source without it. Either install from a release
 zip, or build it: with [Rust](https://rustup.rs) installed, run `tools\install.ps1` again (on Linux,
 see [Linux](linux.md)).
 
@@ -49,7 +49,7 @@ see [Linux](linux.md)).
 
 Beside the button, each on its own:
 
-- **XIV's look**: windows, bars and buttons in the imported textures. Off (or not imported): xifui's
+- **XIV's look**: windows, bars and buttons in the imported textures. Off (or not imported): XIHQ's
   drawn look in XIV's colours. It switches at once, so you can compare the two.
 - **XIV's typefaces**: titles, labels, text and numbers in XIV's fonts. Off (or not imported): Segoe
   UI (on Linux, the system's sans). Either switch can be on without the other.
@@ -57,12 +57,12 @@ Beside the button, each on its own:
 ## Themes
 
 XIV's interface themes are all here: **Dark**, **Light**, **Classic FF**, **Clear Blue**, **Clear
-White**, **Clear Green**, and the two newer clear ones, which xifui calls **Clear Black** and **Clear
+White**, **Clear Green**, and the two newer clear ones, which XIHQ calls **Clear Black** and **Clear
 Pink** by how they look. Pick one in **Theme**, under the two switches. It changes at once.
 
-- The import brings every theme your XIV client has. An import from an older xifui had only Dark:
+- The import brings every theme your XIV client has. An import from an older XIHQ had only Dark:
   press **Re-import** to get the rest.
-- Each theme comes with its colours: the window background, frames and accents of xifui's drawn look,
+- Each theme comes with its colours: the window background, frames and accents of XIHQ's drawn look,
   and the text in windows (dark text on Light and Clear White). They apply with or without the import,
   so a theme that isn't imported is still drawn in its colours. The picker marks those *colours only*.
 - The bars, party list, target and other HUD parts drawn over the game keep light text on every theme,
@@ -79,7 +79,7 @@ Under **Your themes**, **Make one** starts a theme of your own from the one chos
   bars apply to the HUD too; the window background only to windows.
 - **Reset colours** goes back to the base theme's. **Delete theme** removes it.
 
-Your themes are saved with xifui's settings, in `settings.ui`: `xiv_theme` is the one chosen (a XIV
+Your themes are saved with XIHQ's settings, in `settings.ui`: `xiv_theme` is the one chosen (a XIV
 theme's id, or `user:<name>`), and `xiv_themes` lists yours:
 
 ```lua
@@ -96,11 +96,11 @@ xiv_themes = {
 
 Leave a colour out to keep the base theme's.
 
-**Pictures of your own**, if you like: put PNGs in `Ashita\config\addons\xifui\themes\<name>\`, each
+**Pictures of your own**, if you like: put PNGs in `Ashita\config\addons\xihq\themes\<name>\`, each
 named as the imported texture it replaces, for example `ButtonA.png` or `WindowA_BgNormal_Corner.png`.
-Start from a copy of that texture in `Ashita\config\addons\xifui\xiv\tex` (or `xiv\tex\<theme>` for
-another theme's) and keep its size and layout: xifui cuts the same pieces from it. Pictures are read when
-xifui loads, so after changing them: `/addon reload xifui`. Like the import, they stay on your PC.
+Start from a copy of that texture in `Ashita\config\addons\xihq\xiv\tex` (or `xiv\tex\<theme>` for
+another theme's) and keep its size and layout: XIHQ cuts the same pieces from it. Pictures are read when
+XIHQ loads, so after changing them: `/addon reload xihq`. Like the import, they stay on your PC.
 
 ### Running the importer by hand
 
@@ -108,22 +108,22 @@ xifui loads, so after changing them: `/addon reload xifui`. Like the import, the
 tools\import-xiv.ps1
 ```
 
-Then in game: `/addon reload xifui`. Options:
+Then in game: `/addon reload xihq`. Options:
 - `-Theme light` (or `dark`, `classic`, `clearblue`, ...) imports that one theme alone, as the base.
   The default, `all`, imports every theme.
 - `-GameDir 'X:\path\to\XIV'` points it at XIV (the folder it's installed in, or its `game` folder).
-- On Linux, from `Ashita/addons/xifui/tools`, run `./import-xiv.sh`. It runs the importer with `wine`.
+- On Linux, from `Ashita/addons/xihq/tools`, run `./import-xiv.sh`. It runs the importer with `wine`.
   Set `WINE` and `WINEPREFIX` to use Proton's, as the script's notes say.
-- The program itself: `xifui-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]`.
-  `xifui-xivimport.exe --find` prints where it finds XIV.
+- The program itself: `xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]`.
+  `xihq-xivimport.exe --find` prints where it finds XIV.
 
 ## Tips
 
-- Screenshots of xifui with the import on show XIV's own art. Keep those to yourself; switch **XIV's
+- Screenshots of XIHQ with the import on show XIV's own art. Keep those to yourself; switch **XIV's
   look** and **XIV's typefaces** off before taking any you'll share.
 - The import doesn't touch XIV's files. It only reads them.
 
 ## Limits
 
-- You need a XIV install on the same PC. xifui can't download the art for you.
-- The import, every theme with it, takes about 35 MB in `Ashita\config\addons\xifui\xiv`.
+- You need a XIV install on the same PC. XIHQ can't download the art for you.
+- The import, every theme with it, takes about 35 MB in `Ashita\config\addons\xihq\xiv`.

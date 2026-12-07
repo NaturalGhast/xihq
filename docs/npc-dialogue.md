@@ -20,9 +20,9 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 
 - The question sits on top with the answers as rows below it. **Click an answer**, or use **Up** /
   **Down** and **Enter** as in the game.
-- xifui reads the answers from the game's own dialogue files. Names in them, such as zones, items, key
+- XIHQ reads the answers from the game's own dialogue files. Names in them, such as zones, items, key
   items and titles, are filled in for you (a home point's teleport list shows the real zone names).
-- If xifui can't read a choice for certain, it leaves it to the game's own menu rather than show a
+- If XIHQ can't read a choice for certain, it leaves it to the game's own menu rather than show a
   blank or wrong answer.
 
 ## Speech balloons and BattleTalk
@@ -36,7 +36,7 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 
 ## Settings
 
-All on the **Windows** page of `/xifui`:
+All on the **Windows** page of `/xihq`:
 
 | Setting | Does |
 | --- | --- |
@@ -45,9 +45,9 @@ All on the **Windows** page of `/xifui`:
 | Players' say, shout and yell in balloons | Players' lines (yours too) in balloons as well. |
 | Enemies speak in the BattleTalk window | Off: enemies speak in balloons. |
 | Shouts and thoughts in their own styles | Off: every line plain. |
-| Hide during events and cutscenes | Hides xifui's HUD and windows while an event runs. |
+| Hide during events and cutscenes | Hides XIHQ's HUD and windows while an event runs. |
 
-On the **Camera** page, **Keep xifui's camera in NPC dialogues** (on to start) stops a plain
+On the **Camera** page, **Keep XIHQ's camera in NPC dialogues** (on to start) stops a plain
 conversation from swinging the view. Cutscenes still use the game's camera, and the view eases back
 afterwards.
 
@@ -59,7 +59,7 @@ afterwards.
 ## Limits
 
 - Some choices still use the game's own menu: counted key items, Records of Eminence and Unity
-  objectives, chocobo names, and anything xifui can't name for certain.
-- Text with codes xifui doesn't know goes to the game's own window, to be safe.
-- While the talk box is up, xifui hides the game's own arrow and choice menu by changing a few bytes of
-  the game's drawing code in memory. It puts them back when xifui unloads.
+  objectives, chocobo names, and anything XIHQ can't name for certain.
+- Text with codes XIHQ doesn't know goes to the game's own window, to be safe.
+- While the talk box is up, XIHQ hides the game's own arrow and choice menu by changing a few bytes of
+  the game's drawing code in memory. It puts them back when XIHQ unloads.

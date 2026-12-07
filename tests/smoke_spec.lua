@@ -61,7 +61,7 @@ local imgui = setmetatable({
     Begin = function () return true; end,
     BeginChild = function () return true; end,
     BeginTabBar = function () return true; end,
-    BeginTabItem = function (label) return label:find('###xifui_tab1', 1, true) ~= nil; end,
+    BeginTabItem = function (label) return label:find('###xihq_tab1', 1, true) ~= nil; end,
     GetContentRegionAvail = function () return 600, 300; end,
     GetTextLineHeight = function () return 20; end,
     GetFrameHeightWithSpacing = function () return 28; end,
@@ -598,7 +598,7 @@ test('+ is greyed at the limit; tabs past it are kept, and drawn', function ()
     local lastId;
     local over = {
         InvisibleButton = function (id) lastId = id; return false; end,
-        IsItemClicked = function (b) return b == 0 and lastId == '##xifui_addtab'; end,
+        IsItemClicked = function (b) return b == 0 and lastId == '##xihq_addtab'; end,
     };
     local savedSave = settings.tabs_json;
     with(over, function () chat.draw(2.0); end);

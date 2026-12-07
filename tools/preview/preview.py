@@ -1,4 +1,4 @@
-"""Paints xifui's windows into a picture without the game, to check a look while restyling.
+"""Paints XIHQ's windows into a picture without the game, to check a look while restyling.
 
     .venv\\Scripts\\python.exe tools\\preview\\preview.py OUT.png character inventory [--size 1920x1080]
         [--ashita D:\\XIForeverOffline\\Ashita] [--segoe] [--mouse X,Y]
@@ -14,7 +14,7 @@ import lupa.luajit21 as luajit
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-ADDON = ROOT / "addon" / "xifui"
+ADDON = ROOT / "addon" / "xihq"
 HERE = pathlib.Path(__file__).resolve().parent
 
 _fonts = {}

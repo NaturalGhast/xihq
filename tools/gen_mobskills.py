@@ -1,4 +1,4 @@
-"""Writes addon/xifui/lib/mobskills.lua: how long each monster move takes to ready, from the server's own
+"""Writes addon/xihq/lib/mobskills.lua: how long each monster move takes to ready, from the server's own
 sql/mob_skills.sql (mob_prepare_time, in ms). The id is the one the game's action packet carries (0x028,
 category 7). Most moves ready in 1.5 s; only the others are listed.
 
@@ -7,7 +7,7 @@ category 7). Most moves ready in 1.5 s; only the others are listed.
 import re
 import sys
 
-out = sys.argv[1] if len(sys.argv) > 1 else 'addon/xifui/lib/mobskills.lua'
+out = sys.argv[1] if len(sys.argv) > 1 else 'addon/xihq/lib/mobskills.lua'
 sql = sys.argv[2] if len(sys.argv) > 2 else 'D:/XIForeverOffline/server/sql/mob_skills.sql'
 DEFAULT = 1500
 
@@ -19,7 +19,7 @@ for sid, _anim, _name, _animtime, prep in rows:
         ready[int(sid)] = int(prep)
 
 lines = ['--[[',
-         "* xifui - how long monster moves take to ready (ms), by the id the game's action packet carries. Made by",
+         "* XIHQ - how long monster moves take to ready (ms), by the id the game's action packet carries. Made by",
          "* tools/gen_mobskills.py from the server's sql/mob_skills.sql (mob_prepare_time); moves not listed: 1500.",
          '--]]', '', 'return { default = %d, ready = {' % DEFAULT]
 row = []

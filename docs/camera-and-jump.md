@@ -16,20 +16,20 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 - **Arrow keys** turn the camera too.
 - **Collision**: the camera comes in front of walls, follows you into doorways, and slides along the
   ground behind your feet instead of going under it.
-- **In battle** (with *Keep xifui's camera in battle* on) the camera stays xifui's through lock-on, and
+- **In battle** (with *Keep XIHQ's camera in battle* on) the camera stays XIHQ's through lock-on, and
   still orbits your character.
-- **In conversations** (with *Keep xifui's camera in NPC dialogues* on) the view stays put. Cutscenes
+- **In conversations** (with *Keep XIHQ's camera in NPC dialogues* on) the view stays put. Cutscenes
   use the game's camera, then ease back to where you were.
-- First person is the game's own camera. xifui takes the camera back as soon as you leave it, at the
+- First person is the game's own camera. XIHQ takes the camera back as soon as you leave it, at the
   zoom you had.
 
 ### Camera settings
 
-`/xifui`, the **Camera** page. Each has a tooltip.
+`/xihq`, the **Camera** page. Each has a tooltip.
 
 | Setting | Does |
 | --- | --- |
-| Mouselook | Off gives the game its own mouse camera back (also `/xifui camera off`). |
+| Mouselook | Off gives the game its own mouse camera back (also `/xihq camera off`). |
 | Hold the right button to turn the camera | |
 | Turn the character with it | Your character faces where the camera looks. |
 | Drag with the left button to turn it | A plain click still targets. |
@@ -39,33 +39,33 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 | The wheel zooms | |
 | Camera collision | Walls and the ground stop the camera. |
 | Keep the right button from the game | Stops the game's drag-to-spin camera fighting mouselook. |
-| Keep xifui's camera in battle | Off: the game's lock-on camera while engaged. |
-| Keep xifui's camera in NPC dialogues | Off: the game's event camera for every conversation. |
+| Keep XIHQ's camera in battle | Off: the game's lock-on camera while engaged. |
+| Keep XIHQ's camera in NPC dialogues | Off: the game's event camera for every conversation. |
 | Sensitivity | Degrees per pixel of mouse movement. |
 | Invert left / right, Invert up / down | Shared with the game's own camera setting. |
 | Lowest angle, Highest angle | How far down and up the camera can tilt. |
 | Closest zoom, Farthest zoom | |
 | Left drag starts after | How far a left press moves before it turns the camera. |
 
-`/xifui camfeel` fine-tunes how the camera follows you. See [Commands](commands.md).
+`/xihq camfeel` fine-tunes how the camera follows you. See [Commands](commands.md).
 
 ## Jump
 
-**Space** jumps. XI has no jump of its own, so xifui makes one: an arc up and down that lands where
+**Space** jumps. XI has no jump of its own, so XIHQ makes one: an arc up and down that lands where
 the game's own fall would put you, on rocks, boxes, slopes, or the ground below a ledge. It works
 standing and running.
 
-`/xifui jump` changes it:
+`/xihq jump` changes it:
 
 | Command | Does |
 | --- | --- |
-| `/xifui jump height 1.5` | How high, in yalms (up to 10). |
-| `/xifui jump time 0.35` | Seconds up (as long again down), 0.1 to 2. |
-| `/xifui jump land arc` / `land game` | Land along the arc, or (moving at the top) let the game's own fall land you. |
-| `/xifui jump emote on` / `off` | Also play the game's `/jump` emote, held in place. Standing only. |
-| `/xifui jump lead 0.2` | Seconds the arc waits after the emote starts. |
+| `/xihq jump height 1.5` | How high, in yalms (up to 10). |
+| `/xihq jump time 0.35` | Seconds up (as long again down), 0.1 to 2. |
+| `/xihq jump land arc` / `land game` | Land along the arc, or (moving at the top) let the game's own fall land you. |
+| `/xihq jump emote on` / `off` | Also play the game's `/jump` emote, held in place. Standing only. |
+| `/xihq jump lead 0.2` | Seconds the arc waits after the emote starts. |
 
-`/xifui jump` alone says how it's set now.
+`/xihq jump` alone says how it's set now.
 
 ### Where the jump works
 
@@ -74,10 +74,10 @@ XI: Forever Offline worlds**: the world on your own PC, hosting or not, or a co-
 up. Anywhere else, Space says once that the jump is off.
 
 In co-op, others see your height through the position the game sends. With the emote on, they need
-xifui too for it to look right.
+XIHQ too for it to look right.
 
 ## Credits
 
 The camera's distance limit and wall push use memory locations documented by
-XICamera (Hokuten85, BSD licence). xifui leaves them alone when
+XICamera (Hokuten85, BSD licence). XIHQ leaves them alone when
 another camera tool such as VanaCam already holds them, and puts them back when it unloads.

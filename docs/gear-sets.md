@@ -10,11 +10,11 @@ still work.
 
 - Lists your sets with their number, job, name, item level, glamour link, and a warning when a piece is
   missing.
-- **Set N here is the game's equip set N.** xifui reads the sets the game already keeps (up to 200), so
+- **Set N here is the game's equip set N.** XIHQ reads the sets the game already keeps (up to 200), so
   `/equipset 3` in one of your macros still means set 3.
 - A set can link another set as its **glamour**, like XIV's glamour plates. Equipping the set then
   locks your look to the linked set's gear, as `/lockstyleset` does.
-- If a piece has moved to another bag since you saved the set, xifui finds it by the item.
+- If a piece has moved to another bag since you saved the set, XIHQ finds it by the item.
 
 ## How to open it
 
@@ -47,11 +47,11 @@ still work.
 ## Tips
 
 - Pieces shown in **red** aren't in your Inventory or wardrobes. Hover over a set to see which.
-- `/equipset N` and `/lockstyleset N` go through xifui only for sets you've changed in xifui or that
+- `/equipset N` and `/lockstyleset N` go through XIHQ only for sets you've changed in XIHQ or that
   have a glamour link. Every other set is equipped by the game itself, as before.
 
 ## Limits
 
-- xifui only **reads** the game's own equip set files. Changes you make in xifui are kept in xifui's
+- XIHQ only **reads** the game's own equip set files. Changes you make in XIHQ are kept in XIHQ's
   settings and win over the game's. The game's own Equip Set menu won't show them.
 - All 200 sets in use: **+** says so. Delete one first.

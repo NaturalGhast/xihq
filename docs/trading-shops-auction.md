@@ -1,6 +1,6 @@
 # Trading, shops and the auction house
 
-xifui has its own windows for trading items to NPCs, trading with players, buying and selling at NPC
+XIHQ has its own windows for trading items to NPCs, trading with players, buying and selling at NPC
 shops, bazaars, and the auction house. They look like XIV's and open where the game would open its
 own menu.
 
@@ -30,7 +30,7 @@ For quests, trading crystals to a synthesis NPC, and so on.
 
 **Open it**
 - Right-click the player, then **Trade**.
-- When someone asks to trade with you, xifui's window asks first: **Accept** or **Decline**.
+- When someone asks to trade with you, XIHQ's window asks first: **Accept** or **Decline**.
 
 **Use it**
 1. Your offer and theirs sit side by side, with your Inventory below.
@@ -42,7 +42,7 @@ For quests, trading crystals to a synthesis NPC, and so on.
 
 ## NPC shops
 
-Right-click a shopkeeper (or an AFK bazaar seller that looks like a player) and xifui's **Shop** opens
+Right-click a shopkeeper (or an AFK bazaar seller that looks like a player) and XIHQ's **Shop** opens
 instead of the game's Buy / Sell menu. The vendor's name is in the title.
 
 - **Buy**: pick an item, set how many, **Buy**. Guild shops show the rank an item needs.
@@ -73,23 +73,23 @@ From the menu bar's **More windows**, **Bazaar**:
 **Sell**
 1. Pick an item from your Inventory. Its last sales show beside it.
 2. Type a **PRICE**, choose single or stack (a stack only when you have a full one).
-3. Press **List**. xifui asks the fee, shows it, then lists the item.
+3. Press **List**. XIHQ asks the fee, shows it, then lists the item.
 
 **Your sales**
 - Your 7 sale slots. **Take back** returns an unsold item.
 
 ## Turning them off
 
-On the **Windows** page of `/xifui`:
-- **Shops in xifui's window**
-- **Auction House in xifui's window**
-- **Trading in xifui's window** (trades with players)
+On the **Windows** page of `/xihq`:
+- **Shops in XIHQ's window**
+- **Auction House in XIHQ's window**
+- **Trading in XIHQ's window** (trades with players)
 
 Turn one off to get the game's own menu back for it.
 
 ## Limits
 
-- The auction house's lists come from the game's search server, which xifui asks directly. If that
+- The auction house's lists come from the game's search server, which XIHQ asks directly. If that
   server isn't reachable, Browse stays empty.
 - Trades and bids go through the same requests the game's own menus send. If the game's own `/trade`
   was used first, the two can disagree. Finish or cancel one before starting the other.

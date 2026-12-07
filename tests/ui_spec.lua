@@ -1,4 +1,4 @@
--- Tests for xifui's own windows, targeting and the keys that open them. ImGui and the game are stand-ins:
+-- Tests for XIHQ's own windows, targeting and the keys that open them. ImGui and the game are stand-ins:
 -- every window is drawn for a few frames to catch runtime errors (nil calls, wrong fields) before the game.
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
@@ -164,11 +164,11 @@ local function noErrors()
 end
 
 test('every window draws without errors', function ()
-    for _, id in ipairs({ 'character', 'inventory', 'actions', 'system', 'xifuiconfig', 'areamap', 'journal', 'currency' }) do ui.wm.open(id); end
+    for _, id in ipairs({ 'character', 'inventory', 'actions', 'system', 'xihqconfig', 'areamap', 'journal', 'currency' }) do ui.wm.open(id); end
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
-    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##sys1', '##aja16', '##close', '##xifui_minimap', '##xifui_areamap', '##am_areas' }) do
+    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##sys1', '##aja16', '##close', '##xihq_minimap', '##xihq_areamap', '##am_areas' }) do
         eq(_G.lastIds[id], true, 'drawn: ' .. id);
     end
     for _, t in ipairs(errorsShown) do eq(t:find('world') == nil, true, 'window says: ' .. t); end
@@ -607,7 +607,7 @@ test('keys: F1 targets you, F2-F6 the party in its order; Shift+Tab cycles back'
     targeting.set, targeting.cycle = realSet, realCycle;
 end);
 
-test("keys: C/B/P open windows; '-' opens xifui's menu while it is on, the game's when off", function ()
+test("keys: C/B/P open windows; '-' opens XIHQ's menu while it is on, the game's when off", function ()
     local ffi = require('ffi');
     local function press(k)
         local buf = ffi.new('uint8_t[256]');
@@ -657,8 +657,8 @@ test('Armoury Chest: a panel beside Character with the gear for the slot clicked
     eq(#gear, 1, 'one thing for the main hand');
     eq(gear[1].worn, 0, 'and it is worn there');
     -- docked: on Character's right, as tall as it
-    local ch = wins['Character###xifui_win_character'];
-    local ar = wins['Armoury Chest###xifui_win_armoury'];
+    local ch = wins['Character###xihq_win_character'];
+    local ar = wins['Armoury Chest###xihq_win_armoury'];
     eq(ar[2], ch[2], 'level with Character');
     eq(ar[1] > ch[1], true, 'to its right');
     -- split by bag, in the game's order, what you wear in the slot first in its bag
@@ -699,7 +699,7 @@ test('Character: the centrepiece draws; double-click takes a piece off; dropped 
     ui.wm.close('character');
     ui.wm.open('inventory');
     frames(1);
-    local ip = wins['Inventory###xifui_win_inventory'];
+    local ip = wins['Inventory###xihq_win_inventory'];
     mouse.x, mouse.y = ip[1] + 60, ip[2] + 80;
     packets = {};
     W.drag = { kind = 'item', id = 16465, name = 'Bronze Knife', gear = { bag = 0, index = 2, worn = 0, fromSlot = true } };
@@ -751,7 +751,7 @@ test('a window dragged by its title bar moves and stays, with the bars drawn aft
     frames(2);
     eq(st.x, x0 + 30, 'x after the drag');
     eq(st.y, y0 + 20, 'y after the drag');
-    local p = wins['Character###xifui_win_character'];
+    local p = wins['Character###xihq_win_character'];
     eq(p[1], x0 + 30, 'the window is there');
     ui.wm.close('character');
 end);
@@ -770,7 +770,7 @@ test('window dragging reads the drag as two numbers or as a table', function ()
     imgui.GetMouseDragDelta = real;
 end);
 
-test("'-' is xifui's while the game says 'inline' (its chat line), and its window message is kept too", function ()
+test("'-' is XIHQ's while the game says 'inline' (its chat line), and its window message is kept too", function ()
     local gamestate = require('lib.gamestate');
     eq(gamestate.noMenu('inline'), true);
     eq(gamestate.noMenu('chatctrl'), true);
@@ -946,12 +946,12 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     talk.text_in({ mode_modified = 151, message_modified = 'A home point can be set.' });
     talk.choice.q = { question = 'What will you do?', list = { { 'Travel', 0 } }, cursor = 1 };
     talk.tick();
-    -- the game hid the mouse (its menu cursor moved by key): xifui draws one while the choice is up
+    -- the game hid the mouse (its menu cursor moved by key): XIHQ draws one while the choice is up
     local realShown = talk.choice.cursorShown;
     talk.choice.cursorShown = function () return false; end
     talk.choice.q = { question = 'What will you do?', list = { { 'Travel', 0 } }, cursor = 1 };
     talk.choice.draw(1);
-    eq(talk.choice.drawsCursor, true, 'xifui draws the mouse');
+    eq(talk.choice.drawsCursor, true, 'XIHQ draws the mouse');
     talk.choice.cursorShown = realShown;
     talk.choice.q = nil;
     talk.choice.draw(1);
@@ -962,7 +962,7 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     eq(talk.page.text, 'You may change the method.', 'a new page after the choice');
     talk.page = nil;
 
-    -- lines with codes xifui doesn't know are left to the game
+    -- lines with codes XIHQ doesn't know are left to the game
     local odd = 'Halver : Choose.' .. string.char(0x7F, 0x92);
     local e4 = { mode_modified = 150, message_modified = odd, blocked = false };
     talk.text_in(e4);
@@ -1156,7 +1156,7 @@ test('choice: the question and answers come from the zone dialogue file', functi
     rq, b = data.decodeBest(REGION, lctx);
     eq(b, 0, 'from slot 0 when that names the zones');
     eq(rq.options[3], 'Port Windurst.', 'second');
-    -- what xifui can't fill goes to the game's menu, but only when it is on a line that is shown
+    -- what XIHQ can't fill goes to the game's menu, but only when it is on a line that is shown
     rq = data.decodeBest(REGION, zctx);
     eq(data.unread(rq, data.visible(rq, 0xFFFFFFFC)), false, 'the blank zones are on hidden lines');
     eq(rq.options[3], '.', 'marks taken out');
@@ -1187,7 +1187,7 @@ test('choice: the question and answers come from the zone dialogue file', functi
     -- 12: a title from a slot (a bard's "Which title do you return to?")
     local tq, tu = one('Which title?\7\11None.\7\1\5\18\130\129\128\128.\7\0', { [1] = 6 });
     eq(tq.options[2], 'Mercenary Rank.', 'title from its slot');
-    eq(tu, false, 'title: read, xifui shows it');
+    eq(tu, false, 'title: read, XIHQ shows it');
     -- 23: crafting's "Confirm: <item>" from slot 8 (7F 80 01 before it draws nothing)
     tq, tu = one('Confirm: \127\128\1\1\5\35\130\136\128\128\7\11Yes.\7Redo.\127\49\0\7', { [8] = 4112 });
     eq(tq.question, 'Confirm: Potion', 'item name from a slot');
@@ -1238,7 +1238,7 @@ test('choice: the question and answers come from the zone dialogue file', functi
     items[5] = { name = '.' };
     local _, u8 = one('Buy?\7\11\1\5\35\130\128\128\128.\7\0', { [0] = 5 });
     eq(u8, true, 'an unused id (named "."): the game');
-    -- /xifui debug follows each one
+    -- /xihq debug follows each one
     local found = false;
     for _, l in ipairs(traced) do
         if l:find('item (23) slot 8 (work 8) = 4112', 1, true) and l:find('-> Potion', 1, true) then found = true; end
@@ -1391,7 +1391,7 @@ test('nativehide: hooks the menu draw and the arrow on a copy of their code, and
     draw = draw:sub(1, hide.DRAW_HOOK + 1) .. string.char(0x84, 0x93, 0x12, 0x05) .. draw:sub(hide.DRAW_HOOK + 6);
     draw = draw .. string.char(0xCE, 0x06, 0, 0) .. string.rep('\144', 32);
     local arrow = bytesOf(hide.SIG_ARROW);
-    -- the game is 32-bit and xifui keeps addresses in 32 bits; the tests may run 64-bit, so the fake code
+    -- the game is 32-bit and XIHQ keeps addresses in 32 bits; the tests may run 64-bit, so the fake code
     -- and stub go below 4 GB
     local function low(a) return ffi.C.VirtualAlloc(ffi.cast('void*', a), 4096, 0x3000, 0x40); end
     local code, stubMem = low(0x2F000000), low(0x2F010000);
@@ -1426,7 +1426,7 @@ test('nativehide: hooks the menu draw and the arrow on a copy of their code, and
     ffi.C.VirtualFree(stubMem, 0, 0x8000);
 end);
 
-test('talk: the game draws no arrow, text box or choice menu while xifui shows them', function ()
+test('talk: the game draws no arrow, text box or choice menu while XIHQ shows them', function ()
     local talk = require('modules.ui.windows.talk');
     local saved = talk.hider;
     local ev0 = talk.inEvent;
@@ -1444,7 +1444,7 @@ test('talk: the game draws no arrow, text box or choice menu while xifui shows t
     eq(table.concat(got.menus, ','), tostring(0xABC) .. ',' .. tostring(0xDEF), 'choice and wait box hidden, chat line not');
     eq(got.listed[0x200], true, 'the log listed');
     talk.hideNative(true, true);
-    eq(got.menus[3], 0x200, 'the game log hidden too while xifui chat has its place');
+    eq(got.menus[3], 0x200, 'the game log hidden too while XIHQ chat has its place');
     talk.hideNative(false, true);
     eq(table.concat(got.menus, ','), tostring(0xABC) .. ',' .. tostring(0xDEF) .. ',' .. tostring(0x200),
         'after the event: still hidden while they close (no closing animation in the corner)');
@@ -1473,7 +1473,7 @@ test('talk: the game draws no arrow, text box or choice menu while xifui shows t
     eq(got.arrow, true, 'arrow hidden');
     talk.choice.leftToGame = true;
     talk.hideNative(true);
-    eq(#got.menus, 1, 'a choice xifui could not read is the game\'s');
+    eq(#got.menus, 1, 'a choice XIHQ could not read is the game\'s');
     eq(#got.quiet, 0, 'with its sounds');
     talk.choice.leftToGame = nil;
     open = { { entry = 0x100, name = 'inline' }, { entry = 0x200, name = 'logwindo' } };
@@ -1792,7 +1792,7 @@ test('windows: every framed one resizes by its corner, HUD pieces do not; the ma
     x, y = wm.place({ x = 0.2, y = 0.12 }, 600, 400, 1920, 1080);
     eq(x .. ',' .. math.floor(y + 0.5), '384,130', 'a small one where its def says');
     eq(wm.defs.auction.minW < wm.defs.auction.w and wm.defs.auction.minH < wm.defs.auction.h, true, 'the auction house can shrink');
-    -- dragging the corner sizes the window (xifui's own: ImGui's resizing is off), within its limits
+    -- dragging the corner sizes the window (XIHQ's own: ImGui's resizing is off), within its limits
     local saved = { imgui.GetMousePos, imgui.IsMouseClicked, imgui.IsMouseDown, imgui.IsWindowHovered, wm.saved };
     local mouse, down = { 990, 690 }, true;
     imgui.GetMousePos = function () return mouse[1], mouse[2]; end
@@ -2193,7 +2193,7 @@ test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until
     hl.close();
     eq(hl.on, false, 'closed');
     eq(S.windows.parameters.x, nil, 'the unsaved move is gone');
-    -- outside the editor: /xifui hudlayout 1
+    -- outside the editor: /xihq hudlayout 1
     eq(hl.use(1), true, 'layout 1 used');
     eq(S.windows.parameters.size, 2.0, 'its sizes back');
     eq(hl.use(3), false, 'never saved');
@@ -2320,7 +2320,7 @@ test('synthesis: the bench from the Inventory, the request (0x096), results and 
         eq(synth.repeats, 0, 'none left after it');
     end);
     eq(#out, 2, 'two requests'); eq(out[2].id, 0x096);
-    -- the game never sent 0x059: xifui does, 25 s after the animation began
+    -- the game never sent 0x059: XIHQ does, 25 s after the animation began
     out = sentPackets(function ()
         synth.packet_in(inbound(0x030, 0x20, { [4] = { 1000, 4 } }));
         clock = clock + 10; synth.tick();
@@ -2458,7 +2458,7 @@ test('player trade: asked, accepted, items and gil offered, confirmed, done; the
     ptrade.myServerId = function () return 1000; end
     eq(ptrade.enabled, true, 'on with the windows');
     ptrade.state, ptrade.with = nil, nil;
-    -- they ask: blocked from the game; xifui asks you
+    -- they ask: blocked from the game; XIHQ asks you
     local ask = inbound(0x021, 0x10, { [4] = { 1001, 4 }, [8] = { 2, 2 } });
     ptrade.packet_in(ask);
     eq(ask.blocked, true, 'the game does not see it');
@@ -2642,13 +2642,13 @@ test('auction: fee, listing, bids, your sales and taking back, as 0x04E; answers
         fields[4], fields[5], fields[6] = { what, 1 }, { slot or 0xFF, 1 }, { result, 1 };
         return inbound(0x04C, 0x3C, fields);
     end
-    -- talking to an Auction Counter: the server's "open the menu" opens xifui's window instead
+    -- talking to an Auction Counter: the server's "open the menu" opens XIHQ's window instead
     local opened = 0;
     auction.enabled, auction.onOpen = true, function () opened = opened + 1; end
     local o = answer(0x02, 0xFF, 1);
     auction.packet_in(o);
     eq(o.blocked, true, 'open: kept from the game');
-    eq(opened, 1, 'open: xifui opens its window');
+    eq(opened, 1, 'open: XIHQ opens its window');
     auction.enabled = false;
     o = answer(0x02, 0xFF, 1);
     auction.packet_in(o);
@@ -2743,20 +2743,20 @@ test('Auction House window: every tab draws; categories, items, history; an auct
     entity.GetSpawnFlags = function (_, i) return i == 9 and 0x02 or realF(_, i); end
     targeting.set = function () end
     interact.wm = ui.wm;
-    require('modules.ui.auction').enabled = true;   -- xifui's auction house is on (settings.own_auction)
+    require('modules.ui.auction').enabled = true;   -- XIHQ's auction house is on (settings.own_auction)
     eq(interact.act(9), true);
     eq(ui.wm.isOpen('auction'), true, 'opened by the counter');
     ui.wm.close('auction');
     entity.GetName, entity.GetSpawnFlags, targeting.set = realN, realF, realSet;
 end);
 
-test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui Configuration by page', function ()
+test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Configuration by page', function ()
     local system = require('modules.ui.windows.system');
     local labels = {};
     for _, it in ipairs(system.items()) do labels[#labels + 1] = it[1]; end
-    eq(table.concat(labels, ', '), "xifui Configuration, System Configuration, HUD Layout, Keybind, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for xifui');
-    eq(ui.wm.defs.mainmenu, nil, "xifui's old Main Menu is gone");
-    -- what it had: the windows off the menu bar in its More windows list, the HUD's parts in xifui Configuration
+    eq(table.concat(labels, ', '), "XIHQ Configuration, System Configuration, HUD Layout, Keybind, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for XIHQ');
+    eq(ui.wm.defs.mainmenu, nil, "XIHQ's old Main Menu is gone");
+    -- what it had: the windows off the menu bar in its More windows list, the HUD's parts in XIHQ Configuration
     local hud = require('modules.ui.windows.hud');
     local more = {};
     for _, it in ipairs(hud.moreWindows()) do more[#more + 1] = it[1]; end
@@ -2764,11 +2764,11 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui C
     eq(W.menu and W.menu.title, 'More windows', 'listed');
     W.menu = nil;
     local shown = {};
-    for _, it in ipairs(require('modules.ui.windows.xifuiconfig').ON_SCREEN) do
+    for _, it in ipairs(require('modules.ui.windows.xihqconfig').ON_SCREEN) do
         shown[#shown + 1] = it[1];
         eq(ui.wm.defs[it[1]] ~= nil and ui.wm.defs[it[1]].hud, true, it[1] .. ' is a HUD part');
     end
-    eq(table.concat(shown, ' '), 'parameters castbar target targetcast party menubar minimap', 'shown / hidden in xifui Configuration');
+    eq(table.concat(shown, ' '), 'parameters castbar target targetcast party menubar minimap', 'shown / hidden in XIHQ Configuration');
     local asked;
     local realOpen = system.openSettings;
     system.openSettings = function (page) asked = page or 'first'; end
@@ -2783,16 +2783,16 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui C
     eq(system.items()[6][2](), true, 'the menu stays while it asks');
     eq(W.menu and W.menu.items[1][1], 'Log out', 'asked');
     W.menu = nil;
-    local xc = require('modules.ui.windows.xifuiconfig');
+    local xc = require('modules.ui.windows.xihqconfig');
     xc.show(ui.wm, 'Keybind');
     eq(xc.PAGES[xc.V.page].name, 'Keybind', 'opened at a page');
-    eq(ui.wm.isOpen('xifuiconfig'), true, 'xifui Configuration open');
-    ui.wm.close('xifuiconfig');
+    eq(ui.wm.isOpen('xihqconfig'), true, 'XIHQ Configuration open');
+    ui.wm.close('xihqconfig');
     -- a slider in steps
     eq(xc.slider('##t', 0, 0, 100, 0.5, 0, 1, 0.05), 0.5, 'not dragged: as it was');
 end);
 
-test('shop: the game shop packets open xifui Shop (its Buy / Sell menu kept shut); buy, appraise, sell', function ()
+test('shop: the game shop packets open XIHQ Shop (its Buy / Sell menu kept shut); buy, appraise, sell', function ()
     local shop = require('modules.ui.shop');
     local pkt = require('modules.ui.pkt');
     local function le(v, n) local o = {}; for i = 1, n do o[i] = string.char(v % 256); v = math.floor(v / 256); end return table.concat(o); end
@@ -2808,7 +2808,7 @@ test('shop: the game shop packets open xifui Shop (its Buy / Sell menu kept shut
     shop.enabled = true;
     e = { id = 0x03E, data = le(0, 4) .. le(2, 2) .. le(0, 2) };
     shop.packet_in(e);
-    eq(tostring(e.blocked) .. ' ' .. opened .. ' ' .. shop.count .. ' ' .. shop.vendor, 'true 1 2 Perley', 'open: xifui window, the game menu kept shut');
+    eq(tostring(e.blocked) .. ' ' .. opened .. ' ' .. shop.count .. ' ' .. shop.vendor, 'true 1 2 Perley', 'open: XIHQ window, the game menu kept shut');
     local function entry(price, item, skill, rank) return le(price, 4) .. le(item, 2) .. le(0, 2) .. le(skill, 2) .. le(rank, 2); end
     e = { id = 0x03C, data = le(0, 4) .. le(0, 2) .. le(0, 2) .. entry(18, 4096, 0, 0) .. entry(3500, 640, 50, 300) };
     shop.packet_in(e);
@@ -2834,10 +2834,10 @@ test('shop: the game shop packets open xifui Shop (its Buy / Sell menu kept shut
     shop.onOpen, shop.vendorName, shop.enabled = realOpen, realVendor, realEnabled;
 end);
 
-test('settings the game and xifui share are one: chat colours and camera inversion follow each other', function ()
+test('settings the game and XIHQ share are one: chat colours and camera inversion follow each other', function ()
     local linked = require('modules.ui.linked');
     local gc = require('modules.ui.gameconfig');
-    local xc = require('modules.ui.windows.xifuiconfig');
+    local xc = require('modules.ui.windows.xihqconfig');
     local realCtx, realReady, realSet = xc.ctx, gc.ready, gc.set;
     local S = { chat = { colors = {} }, camera = { invert_x = false } };
     local saved = 0;
@@ -2848,16 +2848,16 @@ test('settings the game and xifui share are one: chat colours and camera inversi
     eq(linked.toGame({ 1, 0.5, 0 }), 0x80804000, 'full is 0x80');
     local back = linked.fromGame(0x80804000);
     eq(back[1] .. ' ' .. back[2] .. ' ' .. back[3], '1 0.5 0', 'and back');
-    -- xifui -> the game
+    -- XIHQ -> the game
     linked.chatColour('tell', { 1, 0.5, 0 });
     eq(set[29], 0x80804000, "Tell: the game's colour 29");
     linked.invert('x', true);
     eq(set[139], 1, "invert left / right: the game's third-person 139");
-    -- the game -> xifui (saved once the mouse is let go)
+    -- the game -> XIHQ (saved once the mouse is let go)
     eq(linked.fromGameSetting(30, 0x80008080), true, 'Party colour is shared');
-    eq(S.chat.colors.party[1] .. ' ' .. S.chat.colors.party[2], '0 1', "xifui's Party colour follows");
+    eq(S.chat.colors.party[1] .. ' ' .. S.chat.colors.party[2], '0 1', "XIHQ's Party colour follows");
     linked.fromGameSetting(140, 1);
-    eq(S.camera.invert_y, true, "xifui's invert up / down follows");
+    eq(S.camera.invert_y, true, "XIHQ's invert up / down follows");
     eq(linked.fromGameSetting(65, 10), false, 'auto-disconnect is the game alone');
     linked.flush(true);
     eq(saved, 0, 'not while dragging');
@@ -2975,8 +2975,8 @@ test('hotbars: split, a support job\'s actions follow the support job', function
     hb.S, hb.jobs, hb.spellLevels = realS, realJobs, realLv;
 end);
 
-test('xifui Configuration: the Hotbars page draws, and the main menu opens it', function ()
-    local xc = require('modules.ui.windows.xifuiconfig');
+test('XIHQ Configuration: the Hotbars page draws, and the main menu opens it', function ()
+    local xc = require('modules.ui.windows.xihqconfig');
     local realCtx = xc.ctx;
     xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
     xc.show(ui.wm, 'Hotbars');
@@ -2987,7 +2987,7 @@ test('xifui Configuration: the Hotbars page draws, and the main menu opens it', 
     frames(2);
     noErrors();
     S.hotbar_opts = nil;
-    ui.wm.close('xifuiconfig');
+    ui.wm.close('xihqconfig');
     xc.ctx = realCtx;
 end);
 
@@ -3397,7 +3397,7 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     eq(#mine .. ' ' .. mine[1].id .. ' ' .. mine[2].id .. ' ' .. st.fmt(mine[2].left), '2 40 116 30s', 'yours, with a timer');
     st.myId = function () return 1000; end
     eq(#hud.memberStatuses({ slot = 0, serverId = 1000 }), 2, 'and by your id');
-    -- a member's statuses from the game's party status memory (no 0x076 seen since xifui loaded):
+    -- a member's statuses from the game's party status memory (no 0x076 seen since XIHQ loaded):
     -- slot 1 is Pal (1001): Protect, and 272 (low byte 0x10, high bits 1 for the second)
     local realP = {};
     for _, k in ipairs({ 'GetStatusIconsServerId', 'GetStatusIcons', 'GetStatusIconsBitMask' }) do realP[k] = rawget(party, k); end
@@ -3521,7 +3521,7 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     eq(seen['A'], 5, 'A under the icon of the one your target is after');
     eq(seen['WHM'], 4, 'the job tag in the icon (no FFXIV look here)');
     eq((seen['Pr'] or 0) >= 4, true, "a status with no picture still shows (yours and Pal's Protect)");
-    -- /xifui statuscheck: what it sees, without failing
+    -- /xihq statuscheck: what it sees, without failing
     local report = table.concat(st.check(), '\n');
     eq(report:find('error') == nil, true, 'statuscheck ran: ' .. report);
     eq(report:find('Pal %[slot 1, id 1001%]: 2 shown: 40%(no icon%) 272%(no icon%) %(game memory%)') ~= nil, true,
@@ -3741,18 +3741,18 @@ test("gear sets: the game's equip-set files read, set N there is set N here", fu
         local list = gs.list();
         eq(#list, 3, 'three sets'); eq(list[3].n, 20, 'numbered as the game numbers them');
         eq(gs.get(1).from, 'game', "the game's");
-        eq(gs.mine(1), false, 'not changed in xifui');
+        eq(gs.mine(1), false, 'not changed in XIHQ');
         eq(gs.firstFree(), 3, 'the first free number');
         eq(gs.level(gs.get(2)), 1, 'the highest level its gear needs');
     end);
 end);
 
-test("gear sets: xifui's changes (name, glamour, delete, move) laid over the game's", function ()
+test("gear sets: XIHQ's changes (name, glamour, delete, move) laid over the game's", function ()
     withGameSets(function (gs)
         gs.rename(1, 'Summoner idle set!!');
         eq(gs.get(1).name, 'Summoner idle s', '15 letters, as the game allows');
         eq(gs.get(1).items[0].id, 16465, "still the game's gear");
-        eq(gs.mine(1), true, 'changed in xifui');
+        eq(gs.mine(1), true, 'changed in XIHQ');
         gs.setGlam(1, 20);
         eq(gs.get(1).glam, 20, 'a glamour link');
         gs.delete(20);
@@ -3761,7 +3761,7 @@ test("gear sets: xifui's changes (name, glamour, delete, move) laid over the gam
         eq(gs.get(1).name, 'WARTP', 'moved up'); eq(gs.get(2).name, 'Summoner idle s', 'moved down');
         eq(gs.get(2).glam, 20, 'its glamour went with it');
         local s = gs.saveCurrent(5, 'Now');
-        eq(s.items[0].id, 16465, 'what you wear saved'); eq(s.items[0].index, 2, 'from where it is'); eq(s.from, 'xifui', "xifui's");
+        eq(s.items[0].id, 16465, 'what you wear saved'); eq(s.items[0].index, 2, 'from where it is'); eq(s.from, 'xihq', "XIHQ's");
     end);
 end);
 
@@ -3783,21 +3783,21 @@ test('gear sets: a piece that moved is found again; the requests laid out as XiP
     end);
 end);
 
-test("gear sets: /equipset N goes through xifui only for xifui's sets; a glamour link locks the look", function ()
+test("gear sets: /equipset N goes through XIHQ only for XIHQ's sets; a glamour link locks the look", function ()
     withGameSets(function (gs, said, out)
         eq(gs.command('/equipset 2'), false, "the game's own set: the game does it");
         eq(gs.last, 2, 'but it is the set you wear');
         eq(gs.command('/lockstyleset 2'), false, 'and its lockstyle');
         eq(#out, 0, 'nothing sent');
         gs.setGlam(1, 2);
-        eq(gs.command('/equipset 1'), true, "xifui's (a glamour link)");
+        eq(gs.command('/equipset 1'), true, "XIHQ's (a glamour link)");
         eq(#out, 2, 'two requests'); eq(out[1].id, 0x051, 'equip'); eq(out[2].id, 0x053, 'then the look');
         eq(said[1]:find('Item 12345') ~= nil, true, 'what is missing said');
         eq(gs.command('/LockStyleSet 1'), true, 'any case');
         eq(out[3].id, 0x053, 'lockstyle');
         eq(gs.command('/equipset 300'), false, 'out of range');
         eq(gs.command('/equipset one'), false, 'not a number');
-        eq(gs.command('/xifui help'), false, 'other commands');
+        eq(gs.command('/xihq help'), false, 'other commands');
     end);
 end);
 
@@ -3981,7 +3981,7 @@ test('sizes: a change of base size keeps a centred element centred, an edge one 
     S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
 end);
 
-test('cursor: the game hides it over an open xifui window (a shop from its keeper): xifui draws it', function ()
+test('cursor: the game hides it over an open XIHQ window (a shop from its keeper): XIHQ draws it', function ()
     local imgui = require('imgui');
     local realIO = imgui.GetIO;
     local io = { DisplaySize = { x = 1920, y = 1080 } };
@@ -3992,7 +3992,7 @@ test('cursor: the game hides it over an open xifui window (a shop from its keepe
     ui.buttonHeld = function () return false; end
     ui.wm.open('inventory');
     ui.windowCursor();
-    eq(io.MouseDrawCursor, true, 'drawn by xifui');
+    eq(io.MouseDrawCursor, true, 'drawn by XIHQ');
     ui.buttonHeld = function () return true; end     -- mouselook: hidden on purpose
     ui.windowCursor();
     eq(io.MouseDrawCursor, false, 'not while looking');
@@ -4124,7 +4124,7 @@ test("FFXIV look: switched off and on at once, every window drawn both ways", fu
         eq(images, 0, 'no textures');
         eq(rects > 0, true, 'drawn in its colours');
         eq(theme.size(theme.P.close), nil, 'no pieces while off (windows that test them draw their own)');
-        local ids = { 'character', 'inventory', 'actions', 'system', 'xifuiconfig', 'areamap', 'journal', 'currency', 'minimap' };
+        local ids = { 'character', 'inventory', 'actions', 'system', 'xihqconfig', 'areamap', 'journal', 'currency', 'minimap' };
         for _, look in ipairs({ false, true }) do
             S.xiv_look = look;
             for _, id in ipairs(ids) do ui.wm.open(id); end
@@ -4133,7 +4133,7 @@ test("FFXIV look: switched off and on at once, every window drawn both ways", fu
             eq(theme.ready, look, 'the look follows the setting');
         end
         eq(theme.size(theme.P.close), 10, 'on again: the pieces are back');
-        -- the switch in xifui Configuration acts at once (no frame needed)
+        -- the switch in XIHQ Configuration acts at once (no frame needed)
         theme.useLook(false);
         eq(theme.ready, false, 'useLook off');
         theme.useLook(true);
@@ -4147,8 +4147,8 @@ test("FFXIV look: switched off and on at once, every window drawn both ways", fu
     eq(theme.ready, false, 'the look on but not imported: drawn');
 end);
 
-test('FFXIV look: xifui Configuration shows the switches, the Import button and the folder', function ()
-    local xc = require('modules.ui.windows.xifuiconfig');
+test('FFXIV look: XIHQ Configuration shows the switches, the Import button and the folder', function ()
+    local xc = require('modules.ui.windows.xihqconfig');
     local imp = require('modules.ui.xivimport');
     local realCtx, realExists, realRead = xc.ctx, imp.exists, imp.readFile;
     imp.exists, imp.readFile = function () return true; end, function () return nil; end;
@@ -4170,8 +4170,8 @@ test('FFXIV look: xifui Configuration shows the switches, the Import button and 
     imgui.IsItemClicked = realClicked;
     eq(launched ~= nil, true, 'started');
     eq(imp.running(), true, 'running');
-    ui.wm.close('xifuiconfig');
-    -- the plain settings window (xifui's windows off) draws the same section
+    ui.wm.close('xihqconfig');
+    -- the plain settings window (XIHQ's windows off) draws the same section
     local cfg = require('modules.config');
     local okPlain, errPlain = pcall(cfg.lookSection, S);
     eq(okPlain, true, 'plain settings: ' .. tostring(errPlain));
@@ -4209,8 +4209,8 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     -- pressed with a folder typed in quotes and a trailing backslash
     eq(imp.press('  "D:\\Games\\FFXIV\\game\\" '), true, 'started');
     eq(#launches, 1);
-    eq(launches[1][1], 'C:\\fake\\addons\\xifui\\tools\\xifui-xivimport.exe', 'the shipped program itself (no PowerShell: Wine has none)');
-    eq(launches[1][2], '--status "C:\\fake\\config\\addons\\xifui\\xiv-import.txt" "D:\\Games\\FFXIV\\game" "C:\\fake\\config\\addons\\xifui\\xiv"',
+    eq(launches[1][1], 'C:\\fake\\addons\\xihq\\tools\\xihq-xivimport.exe', 'the shipped program itself (no PowerShell: Wine has none)');
+    eq(launches[1][2], '--status "C:\\fake\\config\\addons\\xihq\\xiv-import.txt" "D:\\Games\\FFXIV\\game" "C:\\fake\\config\\addons\\xihq\\xiv"',
         'the status file, the folder cleaned (no trailing backslash: it would escape the quote), the output');
     -- nothing typed: the program finds FFXIV itself; a Linux path (under Wine) is passed as it is
     imp.job = nil;
@@ -4284,11 +4284,11 @@ test('a re-import lets go of the old textures (read anew), keeping the last ones
     local gfx = require('modules.ui.gfx');
     local realFiles, realRetired = gfx.files, gfx.retired;
     local old = { ptr = 1 };
-    gfx.files = { ['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\a.png'] = old, ['C:\\fake\\other.png'] = { ptr = 2 },
-        ['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\b.png'] = false };
-    gfx.forget('C:\\fake\\config\\addons\\xifui\\xiv\\');
-    eq(gfx.files['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\a.png'], nil, 'dropped');
-    eq(gfx.files['C:\\fake\\config\\addons\\xifui\\xiv\\tex\\b.png'], nil, 'a failed one is tried again');
+    gfx.files = { ['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\a.png'] = old, ['C:\\fake\\other.png'] = { ptr = 2 },
+        ['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\b.png'] = false };
+    gfx.forget('C:\\fake\\config\\addons\\xihq\\xiv\\');
+    eq(gfx.files['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\a.png'], nil, 'dropped');
+    eq(gfx.files['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\b.png'], nil, 'a failed one is tried again');
     eq(gfx.files['C:\\fake\\other.png'] ~= nil, true, 'others kept');
     eq(gfx.retired[1], old, 'held a while');
     gfx.files, gfx.retired = realFiles, realRetired;
@@ -4314,7 +4314,7 @@ test("themes: each built-in's colours in windows, the HUD's text kept readable, 
     theme.forHud(false);
     eq(theme.C.text[1] < 0.5, true, 'windows again');
     -- every built-in: its colours apply and every window draws
-    local ids = { 'character', 'inventory', 'actions', 'system', 'xifuiconfig', 'journal', 'currency', 'minimap' };
+    local ids = { 'character', 'inventory', 'actions', 'system', 'xihqconfig', 'journal', 'currency', 'minimap' };
     for _, id in ipairs(ids) do ui.wm.open(id); end
     for _, b in ipairs(themes.BUILTIN) do
         S.xiv_theme = b.id;
@@ -4346,11 +4346,11 @@ test("themes: the chosen theme's textures when imported, drawn in its colours wh
             theme.window(dl, 0, 0, 300, 200, true);
             return loaded[1];
         end
-        eq(drawnFrom(), 'C:\\fake\\config\\addons\\xifui\\xiv\\tex\\win.png', 'Dark: tex');
+        eq(drawnFrom(), 'C:\\fake\\config\\addons\\xihq\\xiv\\tex\\win.png', 'Dark: tex');
         S.xiv_theme = 'light';
         themes.sync(S);
         eq(theme.ready, true, 'Light imported: textured');
-        eq(drawnFrom(), 'C:\\fake\\config\\addons\\xifui\\xiv\\tex\\light\\win.png', "Light's own texture");
+        eq(drawnFrom(), 'C:\\fake\\config\\addons\\xihq\\xiv\\tex\\light\\win.png', "Light's own texture");
         -- a theme not imported yet: drawn in its colours, not with Dark's textures
         S.xiv_theme = 'classic';
         themes.sync(S);
@@ -4364,7 +4364,7 @@ test("themes: the chosen theme's textures when imported, drawn in its colours wh
         local realOpen = io.open;
         local png = '\137PNG\r\n\26\n' .. '\0\0\0\13IHDR' .. '\0\0\1\0' .. '\0\0\0\128';
         io.open = function (path, mode)
-            if path == 'C:\\fake\\config\\addons\\xifui\\themes\\Mine\\win.png' then
+            if path == 'C:\\fake\\config\\addons\\xihq\\themes\\Mine\\win.png' then
                 return { read = function () return png; end, close = function () end };
             end
             return realOpen(path, mode);
@@ -4372,8 +4372,8 @@ test("themes: the chosen theme's textures when imported, drawn in its colours wh
         local ok, err = pcall(function ()
             themes.sync(S);
             eq(theme.ready, true, 'yours: textured');
-            eq(drawnFrom(), 'C:\\fake\\config\\addons\\xifui\\themes\\Mine\\win.png', 'your picture first');
-            eq(theme.pngSize('C:\\fake\\config\\addons\\xifui\\themes\\Mine\\win.png'), 256, "its size from the PNG's header");
+            eq(drawnFrom(), 'C:\\fake\\config\\addons\\xihq\\themes\\Mine\\win.png', 'your picture first');
+            eq(theme.pngSize('C:\\fake\\config\\addons\\xihq\\themes\\Mine\\win.png'), 256, "its size from the PNG's header");
         end);
         io.open = realOpen;
         if not ok then error(err, 0); end
@@ -4419,7 +4419,7 @@ test('themes: yours made, coloured, renamed and removed; the picker lists them',
     -- both settings windows draw the picker and the editor
     S.xiv_theme = 'user:MyTheme';
     themes.sync(S);
-    local xc = require('modules.ui.windows.xifuiconfig');
+    local xc = require('modules.ui.windows.xihqconfig');
     local realCtx = xc.ctx;
     xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
     xc.show(ui.wm, 'Windows');
@@ -4433,7 +4433,7 @@ test('themes: yours made, coloured, renamed and removed; the picker lists them',
     eq(_G.lastIds['##xc_tc_bgA'], true, "the window background's alpha");
     eq(_G.lastIds['##xc_themedel'], true, 'Delete');
     xc.V.colour = nil;
-    ui.wm.close('xifuiconfig');
+    ui.wm.close('xihqconfig');
     xc.ctx = realCtx;
     local okPlain, errPlain = pcall(require('modules.config').themeSection, S);
     eq(okPlain, true, 'plain settings: ' .. tostring(errPlain));

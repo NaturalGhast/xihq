@@ -1,19 +1,19 @@
-# xifui
+# XIHQ
 
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
 **Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the issue tracker (`<issues-url>`),
-with a `/xifui debug` log if you can: see [Troubleshooting](#troubleshooting).
+with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting).
 
-xifui replaces XI's menus, chat log, camera and keys with ones inspired by XIV: windows you open
+XIHQ replaces XI's menus, chat log, camera and keys with ones inspired by XIV: windows you open
 with a key and drag anywhere, hotbars, a mouselook camera, click targeting, a tabbed chat window, an NPC
 talk box, and a HUD you lay out yourself. One key, **Ctrl+Shift+X**, puts
 the game's own interface back at any time.
 
 It's made for [XI: Forever Offline](#requirements), an offline XI world on your own PC.
 
-xifui is an unofficial, non-commercial fan project. It contains no game files; the optional look import
+XIHQ is an unofficial, non-commercial fan project. It contains no game files; the optional look import
 reads them from your own XIV installation.
 
 <!-- screenshot: hero shot: a town scene with the HUD (party list, target bar, hotbars, minimap, chat) and the Character window open -->
@@ -48,7 +48,7 @@ reads them from your own XIV installation.
 
 - **XI with [Ashita v4](https://www.ashitaxi.com/)**, on Windows, or on Linux under Wine or
   Proton.
-- **XI: Forever Offline.** xifui is built and played on it. A few parts lean on it: the jump only works
+- **XI: Forever Offline.** XIHQ is built and played on it. A few parts lean on it: the jump only works
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
 - Optional:
   - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
@@ -59,21 +59,26 @@ reads them from your own XIV installation.
 
 ### From a release (Windows, Linux, Steam Deck)
 
-1. Download the latest `xifui-<version>.zip` from the repository's Releases page (`<repo-url>`).
-2. Unzip it. Put its `xifui` folder in Ashita's `addons` folder, replacing any older one:
-   `Ashita\addons\xifui`. On Linux, that's inside your Wine or Proton prefix.
-3. In game: `/addon load xifui`. Load it after other add-ons that change or filter chat.
+1. Download the latest `xihq-<version>.zip` from the repository's Releases page (`<repo-url>`).
+2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
+   `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
+3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
 
 The zip holds the XIV importer, ready to run, so **Import from XIV** works straight away. Nothing else
 needs installing.
 
-To load xifui every time, add `/addon load xifui` to your Ashita startup script. To update, replace the
-`xifui` folder with the new one, then `/addon reload xifui`. Your settings live in
-`Ashita\config\addons\xifui` and are kept.
+To load XIHQ every time, add `/addon load xihq` to your Ashita startup script. To update, replace the
+`xihq` folder with the new one, then `/addon reload xihq`. Your settings live in
+`Ashita\config\addons\xihq` and are kept.
+
+**Coming from xifui?** XIHQ was called xifui before this beta. On its first load XIHQ copies your
+settings from `Ashita\config\addons\xifui` (each character's hotbars, macros, gear sets and layouts, the
+imported look, your themes); the old folder is left as it was. Remove the old `Ashita\addons\xifui`
+folder so only XIHQ loads. `/xifui` still works as a command through the beta.
 
 ### From source
 
-For the latest changes, or to work on xifui. Clone `<repo-url>`, then:
+For the latest changes, or to work on XIHQ. Clone `<repo-url>`, then:
 
 - **Windows**, in PowerShell from its folder:
 
@@ -81,7 +86,7 @@ For the latest changes, or to work on xifui. Clone `<repo-url>`, then:
   tools\install.ps1 -AshitaDir 'C:\path\to\Ashita'
   ```
 
-  This copies the add-on to `Ashita\addons\xifui` and, with [Rust](https://rustup.rs) installed,
+  This copies the add-on to `Ashita\addons\xihq` and, with [Rust](https://rustup.rs) installed,
   builds the XIV importer. Without `-AshitaDir`, it looks for Ashita where the XI: Forever Offline
   launcher keeps it.
 - **Linux**:
@@ -93,23 +98,23 @@ For the latest changes, or to work on xifui. Clone `<repo-url>`, then:
   Give it the Linux path of the Ashita folder inside your Wine or Proton prefix. It copies an importer
   you've already built; see [Linux](docs/linux.md).
 
-Then in game: `/addon load xifui`. Fonts and mouselook under Wine: see [Linux](docs/linux.md).
+Then in game: `/addon load xihq`. Fonts and mouselook under Wine: see [Linux](docs/linux.md).
 
 ### Using another UI add-on too?
 
-If XIUI is loaded, turn off its party list, target bar and hotbars, or turn off xifui's
-(`/xifui ui off`).
+If XIUI is loaded, turn off its party list, target bar and hotbars, or turn off XIHQ's
+(`/xihq ui off`).
 
 ## The XIV look (optional)
 
-xifui draws its windows itself, in XIV's colours and layout. If you have XIV installed, it can
+XIHQ draws its windows itself, in XIV's colours and layout. If you have XIV installed, it can
 import XIV's own interface textures and typefaces from **your copy**, for the full look:
 
-`/xifui`, the **Windows** page, **XIV look**, **Import from XIV**.
+`/xihq`, the **Windows** page, **XIV look**, **Import from XIV**.
 
-It's an import because XIV's art and fonts aren't xifui's to give away. **xifui never ships any of
+It's an import because XIV's art and fonts aren't XIHQ's to give away. **XIHQ never ships any of
 them**, in its source or its releases. The importer copies them from your own XIV install into your
-Ashita settings folder, where only your copy of xifui reads them. Two switches turn the imported look
+Ashita settings folder, where only your copy of XIHQ reads them. Two switches turn the imported look
 and typefaces on and off, each on its own.
 
 Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
@@ -133,7 +138,7 @@ Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 | C, I, N, P, M, J | Character, Inventory, Armoury Chest, Actions & Traits, Map, Journal |
 | Esc or - | System menu (Esc closes windows and drops your target first) |
 | Enter or / | Type in chat |
-| **Ctrl+Shift+X** | **All of xifui off and on (classic mode)** |
+| **Ctrl+Shift+X** | **All of XIHQ off and on (classic mode)** |
 
 Every key can be changed: [Key binds](docs/keybinds.md).
 
@@ -141,27 +146,27 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 
 | Command | Does |
 | --- | --- |
-| `/xifui` | Settings |
-| `/xifui help` | Lists every command |
-| `/xifui off` / `on` | Classic mode: the game's own interface and controls, and back |
-| `/xifui hudlayout` | Move and size the HUD |
-| `/xifui ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
-| `/xifui keys wow` | WoW / XIV-style movement (A/D turn, Q/E strafe) |
+| `/xihq` | Settings |
+| `/xihq help` | Lists every command |
+| `/xihq off` / `on` | Classic mode: the game's own interface and controls, and back |
+| `/xihq hudlayout` | Move and size the HUD |
+| `/xihq ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
+| `/xihq keys wow` | WoW / XIV-style movement (A/D turn, Q/E strafe) |
 
 All of them: [Commands](docs/commands.md).
 
 ### Classic mode: Ctrl+Shift+X
 
-**Ctrl+Shift+X** (or `/xifui off`) turns all of xifui off at once: the game's own menus, HUD, camera,
-chat log and controls, exactly as without xifui. Space, Tab, the F-keys and the movement keys do what
+**Ctrl+Shift+X** (or `/xihq off`) turns all of XIHQ off at once: the game's own menus, HUD, camera,
+chat log and controls, exactly as without XIHQ. Space, Tab, the F-keys and the movement keys do what
 the game does with them, and the mouse is the game's. It stays off across reloads until Ctrl+Shift+X
-again (or `/xifui on`) puts back what was on.
+again (or `/xihq on`) puts back what was on.
 
 The key works even in the game's menus and events, so you can always get back.
 
 ### Settings
 
-`/xifui` opens **xifui Configuration**, with these pages:
+`/xihq` opens **XIHQ Configuration**, with these pages:
 
 | Page | What's on it |
 | --- | --- |
@@ -175,7 +180,7 @@ The key works even in the game's menus and events, so you can always get back.
 
 The game's own settings are in **System Configuration** (Esc, then System Configuration).
 
-<!-- screenshot: xifui Configuration on the Windows page -->
+<!-- screenshot: XIHQ Configuration on the Windows page -->
 
 ## Feature tour
 
@@ -197,17 +202,17 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 
 ## Troubleshooting
 
-- **Something's wrong and you need the game back:** press **Ctrl+Shift+X** (or `/xifui off`). Everything
-  of xifui's goes, controls included. Press it again to come back.
-- **Only one part misbehaves:** turn just that off. `/xifui ui off` (windows and HUD), `/xifui chat off`
-  (chat), `/xifui camera off` (mouselook), or **Use these keys** off on the Keybind page (key remapping).
-- **Logs for a bug report:** `/xifui debug` turns on logging to `Ashita\logs\xifui-debug.log`. Do what
-  goes wrong, then `/xifui debug` again to stop. Debug turns itself off on reload. Attach the log to a
+- **Something's wrong and you need the game back:** press **Ctrl+Shift+X** (or `/xihq off`). Everything
+  of XIHQ's goes, controls included. Press it again to come back.
+- **Only one part misbehaves:** turn just that off. `/xihq ui off` (windows and HUD), `/xihq chat off`
+  (chat), `/xihq camera off` (mouselook), or **Use these keys** off on the Keybind page (key remapping).
+- **Logs for a bug report:** `/xihq debug` turns on logging to `Ashita\logs\xihq-debug.log`. Do what
+  goes wrong, then `/xihq debug` again to stop. Debug turns itself off on reload. Attach the log to a
   bug report on the issue tracker (`<issues-url>`). Read it first: it can hold names and lines of
   dialogue and chat.
-- **A HUD element is missing:** `/xifui hudcheck` says what each one did last frame.
-- **A status effect is missing:** `/xifui statuscheck`.
-- **A key or mouse button seems stuck:** `/xifui inputstate` reports what the game thinks is held.
+- **A HUD element is missing:** `/xihq hudcheck` says what each one did last frame.
+- **A status effect is missing:** `/xihq statuscheck`.
+- **A key or mouse button seems stuck:** `/xihq inputstate` reports what the game thinks is held.
 - **The jump says it's off:** it only works on XI: Forever Offline worlds. See
   [Camera and jump](docs/camera-and-jump.md#where-the-jump-works).
 - **Import from XIV says the importer is missing:** install from a release zip, which has it. See
@@ -234,10 +239,10 @@ The game's own settings are in **System Configuration** (Esc, then System Config
   weapon skill properties, quest names) and the skillchain rules.
 - **Windower**'s packet notes.
 
-For working on xifui itself (tests, the preview tool, generated data): [Development](docs/development.md).
+For working on XIHQ itself (tests, the preview tool, generated data): [Development](docs/development.md).
 
 ## Licence
 
-xifui is free software under the [GNU General Public License](LICENSE), version 3 or (at your option)
+XIHQ is free software under the [GNU General Public License](LICENSE), version 3 or (at your option)
 any later version: GPL-3.0-or-later, as XI: Forever Offline is. You may share and change it under those
 terms. It comes with no warranty.

@@ -1,4 +1,4 @@
--- Tests for right-click as the "act on it" click: doors and anything else xifui's picking misses go to the
+-- Tests for right-click as the "act on it" click: doors and anything else XIHQ's picking misses go to the
 -- game's own pick (a left click posted for it, then Enter), gathering points get their tool traded, and with
 -- mouselook off a right press is a click only when let go without moving. The game is a stand-in.
 local results = { pass = 0, fail = {} };
@@ -74,7 +74,7 @@ end
 
 -- ---------------------------------------------------------------- tests
 
-test('right-click a door (nobody xifui sees): the game picks it, then Enter opens it', function ()
+test('right-click a door (nobody XIHQ sees): the game picks it, then Enter opens it', function ()
     targeting.at = function () return nil; end
     current, posted, taps = 7, {}, {};
     eq(interact.onRightClick(300, 200), true, 'taken');
@@ -89,7 +89,7 @@ test('right-click a door (nobody xifui sees): the game picks it, then Enter open
     eq(taps[1], 0x1C, 'Enter for the game (opens the door)');
 end);
 
-test('right-click empty ground, or the targeted door again: nothing more from xifui', function ()
+test('right-click empty ground, or the targeted door again: nothing more from XIHQ', function ()
     targeting.at = function () return nil; end
     current, posted, taps = 8, {}, {};
     interact.WATCH = 0.05;
@@ -103,7 +103,7 @@ test('right-click empty ground, or the targeted door again: nothing more from xi
     interact.WATCH = 0.4;
 end);
 
-test('the game picks an enemy xifui missed: attack', function ()
+test('the game picks an enemy XIHQ missed: attack', function ()
     targeting.at = function () return nil; end
     current, sent = 0, {};
     interact.onRightClick(50, 50);
@@ -113,7 +113,7 @@ test('the game picks an enemy xifui missed: attack', function ()
     eq(sent[#sent], '/attack <t>', 'attacks');
 end);
 
-test('the posted click passes xifui by, once; stale ones expire', function ()
+test('the posted click passes XIHQ by, once; stale ones expire', function ()
     posted = {};
     targeting.gameClick(40, 60);
     eq(targeting.passing({ message = 0x201, x = 40, y = 60 }), true, 'down passes');
