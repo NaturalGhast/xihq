@@ -535,6 +535,7 @@ function M.lookSection(ctx, u)
     toggle(ctx, u, 'xiv_fonts', "FFXIV's typefaces",
         "Titles, labels, text and numbers in FFXIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.",
         nil, nil, true);
+    M.themeRows(ctx, u);
     local text, enabled, line = imp.view(theme.imported);
     local y = label(ctx, theme.imported and 'Import again' or 'Import',
         "Copies the interface textures and typefaces from your own FFXIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from FFXIV is part of xifui.");
@@ -543,7 +544,7 @@ function M.lookSection(ctx, u)
         imp.press(get(u, 'xiv_dir'));
     end
     ctx.y = y + ROW * s;
-    y = label(ctx, 'FFXIV folder', "FFXIV's game folder (the one with sqpack in it), if the import can't find it by itself. Empty: found by itself.");
+    y = label(ctx, 'FFXIV folder', "The folder FFXIV is installed in (the one with game\\sqpack in it), if the import can't find it by itself. Empty: found by itself.");
     V.xivDir = V.xivDir or { tostring(get(u, 'xiv_dir') or '') };
     imgui.SetCursorScreenPos({ ctx.cx, y + 4 * s });
     imgui.PushItemWidth(ctx.cw);
@@ -557,6 +558,111 @@ function M.lookSection(ctx, u)
         local cols = { dim = theme.C.dim, good = { 0.55, 0.85, 0.45 }, bad = theme.C.bad };
         note(ctx, line[1], cols[line[2]]);
     end
+    M.myThemeRows(ctx, u);
+end
+
+---The theme picker: FFXIV's themes and yours.
+function M.themeRows(ctx, u)
+    local themes = require('modules.ui.themes');
+    local imported = theme.importedThemes();
+    local opts = {};
+    for _, c in ipairs(themes.choices(u, theme.imported and imported or nil)) do
+        opts[#opts + 1] = { c[2], function ()
+            u.xiv_theme = c[1];
+            V.themeName = nil;
+            themes.sync(u);
+            saveNow();
+        end };
+    end
+    choice(ctx, '##xc_theme', 'Theme',
+        "FFXIV's interface themes, in their textures when imported (and FFXIV's look on), else in their colours; and yours.",
+        themes.label(u), opts);
+    if theme.imported and theme.look and not imported[theme.themeId] then
+        note(ctx, "This theme's textures aren't imported yet: Re-import brings every theme your FFXIV client has. Until then it is drawn in its colours.", theme.C.orange);
+    end
+end
+
+---Your themes: make one, and its name, the theme it is based on, and its colours.
+function M.myThemeRows(ctx, u)
+    local s, dl = theme.s, ctx.dl;
+    local themes = require('modules.ui.themes');
+    heading(ctx, 'Your themes');
+    action(ctx, '##xc_themenew', 'New theme',
+        'A theme of your own, made from the one chosen: change its colours below, and if you like give it pictures of your own.',
+        'Make one', function ()
+            themes.create(u, 'My theme');
+            V.themeName = nil;
+            themes.sync(u);
+            saveNow();
+        end);
+    local _, mine = themes.resolve(u);
+    if not mine then
+        note(ctx, 'Pick one of yours as the Theme to change it here.');
+        return;
+    end
+    local y = label(ctx, 'Name', 'Its name; also the name of its folder of pictures.');
+    if not V.themeName or V.themeFor ~= mine then V.themeName, V.themeFor = { mine.name }, mine; end
+    imgui.SetCursorScreenPos({ ctx.cx, y + 4 * s });
+    imgui.PushItemWidth(math.min(ctx.cw, 240 * s));
+    if imgui.InputText('##xc_themename', V.themeName, 33) then
+        if themes.rename(u, mine, V.themeName[1]) then themes.sync(u); changed(); end
+    end
+    imgui.PopItemWidth();
+    ctx.y = y + ROW * s;
+    local bases = {};
+    for _, b in ipairs(themes.BUILTIN) do
+        bases[#bases + 1] = { b.name, function () mine.base = b.id; themes.sync(u); saveNow(); end };
+    end
+    local base = themes.builtin(mine.base) or themes.BUILTIN[1];
+    choice(ctx, '##xc_themebase', 'Based on', "FFXIV's theme whose textures and colours it starts from.", base.name, bases);
+    for _, e in ipairs(themes.EDITABLE) do
+        local key = e[1];
+        local cur = themes.colourOf(mine, key);
+        local own = type(mine.colours) == 'table' and type(mine.colours[key]) == 'table';
+        y = label(ctx, e[2], own and 'Yours. Click to change it.' or 'From the theme it is based on. Click to change it.');
+        local sx = ctx.cx;
+        imgui.SetCursorScreenPos({ sx, y + 5 * s });
+        local _, _, hover = W.hit('##xc_tc_' .. key, 64 * s, 24 * s);
+        dl:AddRectFilled({ sx, y + 5 * s }, { sx + 64 * s, y + 29 * s }, theme.u32(cur), 4 * s);
+        dl:AddRect({ sx, y + 5 * s }, { sx + 64 * s, y + 29 * s },
+            theme.u32(hover and theme.C.accent or { 1, 1, 1 }, hover and 1 or 0.25), 4 * s, 0, 1 * s);
+        if imgui.IsItemClicked(0) then V.colour = (V.colour ~= 'theme_' .. key) and ('theme_' .. key) or nil; end
+        if not own then W.text(dl, sx + 74 * s, y + 9 * s, "(the theme's)", theme.C.dim, 12); end
+        ctx.y = y + ROW * s;
+        if V.colour == 'theme_' .. key then
+            local now = { cur[1], cur[2], cur[3], cur[4] };
+            local cw = ctx.cw - 70 * s;
+            local chans = key == 'bg' and { 'R', 'G', 'B', 'A' } or { 'R', 'G', 'B' };
+            for k, nm in ipairs(chans) do
+                W.text(dl, ctx.cx - 24 * s, ctx.y + 4 * s, nm, theme.C.dim, 13);
+                local v = M.slider('##xc_tc_' .. key .. nm, ctx.cx, ctx.y, cw, math.floor(now[k] * 255 + 0.5), 0, 255, 1);
+                now[k] = v / 255;
+                W.textRight(dl, ctx.cx + ctx.cw, ctx.y + 3 * s, tostring(v), theme.C.title, 13, 'number');
+                ctx.y = ctx.y + 28 * s;
+            end
+            local d = 0;
+            for k = 1, 4 do d = d + math.abs(now[k] - cur[k]); end
+            if d > 1e-6 then
+                if type(mine.colours) ~= 'table' then mine.colours = {}; end
+                mine.colours[key] = now;
+                themes.sync(u);
+                changed();
+            end
+            ctx.y = ctx.y + 6 * s;
+        end
+    end
+    action(ctx, '##xc_themereset', 'Colours', 'Back to the colours of the theme it is based on.', 'Reset colours', function ()
+        mine.colours = {};
+        themes.sync(u);
+        saveNow();
+    end);
+    action(ctx, '##xc_themedel', 'Delete', 'Removes this theme (its folder of pictures is left as it is).', 'Delete theme', function ()
+        themes.remove(u, mine.name);
+        V.themeName = nil;
+        themes.sync(u);
+        saveNow();
+    end);
+    note(ctx, ('Pictures of your own: PNGs in Ashita\\config\\addons\\xifui\\themes\\%s\\, each named as the imported piece it replaces (from xiv\\tex). Then /addon reload xifui.'):format(mine.name));
 end
 
 M.PAGES = {

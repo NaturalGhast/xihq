@@ -232,6 +232,69 @@ local function keysTab(k)
     end
 end
 
+---The theme picker, and your themes: make one, its name, the theme it is based on, its colours.
+function M.themeSection(u)
+    local theme = require('modules.ui.theme');
+    local themes = require('modules.ui.themes');
+    local imported = theme.importedThemes();
+    if imgui.BeginCombo('Theme##xifui_theme', themes.label(u)) then
+        for _, c in ipairs(themes.choices(u, theme.imported and imported or nil)) do
+            if imgui.Selectable(c[2], rawget(u, 'xiv_theme') == c[1]) then
+                u.xiv_theme = c[1];
+                M.themeName = nil;
+                themes.sync(u);
+                save();
+            end
+        end
+        imgui.EndCombo();
+    end
+    tip("FFXIV's interface themes, in their textures when imported (and FFXIV's look on), else in their colours; and yours.");
+    if theme.imported and theme.look and not imported[theme.themeId] then
+        imgui.TextColored({ 1, 0.85, 0.4, 1 }, "This theme's textures aren't imported yet: Re-import brings them.");
+    end
+    if imgui.Button('New theme##xifui_themenew') then
+        themes.create(u, 'My theme');
+        M.themeName = nil;
+        themes.sync(u);
+        save();
+    end
+    tip('A theme of your own, made from the one chosen: its colours, and if you like pictures of your own.');
+    local _, mine = themes.resolve(u);
+    if not mine then return; end
+    if not M.themeName or M.themeFor ~= mine then M.themeName, M.themeFor = { mine.name }, mine; end
+    imgui.PushItemWidth(200);
+    if imgui.InputText('Name##xifui_themename', M.themeName, 33) then
+        if themes.rename(u, mine, M.themeName[1]) then themes.sync(u); save(); end
+    end
+    local base = themes.builtin(mine.base) or themes.BUILTIN[1];
+    if imgui.BeginCombo('Based on##xifui_themebase', base.name) then
+        for _, b in ipairs(themes.BUILTIN) do
+            if imgui.Selectable(b.name, b.id == base.id) then mine.base = b.id; themes.sync(u); save(); end
+        end
+        imgui.EndCombo();
+    end
+    imgui.PopItemWidth();
+    for _, e in ipairs(themes.EDITABLE) do
+        local c = themes.colourOf(mine, e[1]);
+        local edit = e[1] == 'bg' and imgui.ColorEdit4 or imgui.ColorEdit3;
+        if edit(e[2] .. '##xifui_tc_' .. e[1], c, ImGuiColorEditFlags_NoInputs) then
+            if type(mine.colours) ~= 'table' then mine.colours = {}; end
+            mine.colours[e[1]] = { c[1], c[2], c[3], c[4] or 1 };
+            themes.sync(u);
+            save();
+        end
+    end
+    if imgui.Button('Reset colours##xifui_themereset') then mine.colours = {}; themes.sync(u); save(); end
+    imgui.SameLine();
+    if imgui.Button('Delete theme##xifui_themedel') then
+        themes.remove(u, mine.name);
+        M.themeName = nil;
+        themes.sync(u);
+        save();
+    end
+    imgui.TextWrapped(('Pictures of your own: PNGs in Ashita\\config\\addons\\xifui\\themes\\%s\\, each named as the imported piece it replaces (from xiv\\tex). Then /addon reload xifui.'):format(mine.name));
+end
+
 ---The FFXIV look: switching it and its typefaces, and importing them from your own FFXIV client.
 function M.lookSection(u)
     local theme = require('modules.ui.theme');
@@ -251,6 +314,7 @@ function M.lookSection(u)
     local fonts = { rawget(u, 'xiv_fonts') ~= false };
     if imgui.Checkbox("FFXIV's typefaces", fonts) then u.xiv_fonts = fonts[1]; save(); end
     tip("Titles, labels, text and numbers in FFXIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.");
+    M.themeSection(u);
     local text, enabled, line = imp.view(theme.imported);
     if imgui.Button(text .. '##xifui_xivimport') and enabled then imp.press(rawget(u, 'xiv_dir')); end
     tip("Copies the interface textures and typefaces from your own FFXIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from FFXIV is part of xifui.");

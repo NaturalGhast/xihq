@@ -54,17 +54,61 @@ Beside the button, each on its own:
 
 ## Themes
 
-FFXIV has four interface themes, and the importer can take any of them: **dark** (the default),
-**light**, **classic** and **clear**. The in-game button imports the dark theme. For another, run the
-importer by hand:
+FFXIV's interface themes are all here: **Dark**, **Light**, **Classic FF**, **Clear Blue**, **Clear
+White**, **Clear Green**, and the two newer clear ones, which xifui calls **Clear Black** and **Clear
+Pink** by how they look. Pick one in **Theme**, under the two switches. It changes at once.
 
-```powershell
-tools\import-xiv.ps1 -Theme light
+- The import brings every theme your FFXIV client has. An import from an older xifui had only Dark:
+  press **Re-import** to get the rest.
+- Each theme comes with its colours: the window background, frames and accents of xifui's drawn look,
+  and the text in windows (dark text on Light and Clear White). They apply with or without the import,
+  so a theme that isn't imported is still drawn in its colours. The picker marks those *colours only*.
+- The bars, party list, target and other HUD parts drawn over the game keep light text on every theme,
+  so they stay readable.
+
+### Your own themes
+
+Under **Your themes**, **Make one** starts a theme of your own from the one chosen, and picks it. Then:
+
+- **Name**: its name, also the name of its folder of pictures (letters, digits, spaces, `-` and `_`).
+- **Based on**: the FFXIV theme whose textures and colours it starts from.
+- **Accent**, **Window background** (with how see-through it is), **Text**, **HP bar**, **MP bar**,
+  **TP bar**: click a swatch to change it. Until you do, each is the base theme's. Accent, text and the
+  bars apply to the HUD too; the window background only to windows.
+- **Reset colours** goes back to the base theme's. **Delete theme** removes it.
+
+Your themes are saved with xifui's settings, in `settings.ui`: `xiv_theme` is the one chosen (an FFXIV
+theme's id, or `user:<name>`), and `xiv_themes` lists yours:
+
+```lua
+xiv_themes = {
+    { name = 'Night', base = 'clearblue',            -- dark, light, classic, clearblue, clearwhite,
+      colours = {                                    -- cleargreen, clearblack, clearpink
+          accent = { 1.0, 0.8, 0.4, 1 },             -- red, green, blue, alpha (0 to 1 each)
+          bg     = { 0.05, 0.07, 0.15, 0.85 },       -- the window background
+          text   = { 0.95, 0.95, 1.0, 1 },
+          hp = { 0.4, 0.9, 0.4, 1 }, mp = { 0.9, 0.4, 0.7, 1 }, tp = { 0.4, 0.7, 1.0, 1 },
+      } },
+}
 ```
 
-Then in game: `/addon reload xifui`.
+Leave a colour out to keep the base theme's.
 
-Other options for running it by hand:
+**Pictures of your own**, if you like: put PNGs in `Ashita\config\addons\xifui\themes\<name>\`, each
+named as the imported texture it replaces, for example `ButtonA.png` or `WindowA_BgNormal_Corner.png`.
+Start from a copy of that texture in `Ashita\config\addons\xifui\xiv\tex` (or `xiv\tex\<theme>` for
+another theme's) and keep its size and layout: xifui cuts the same pieces from it. Pictures are read when
+xifui loads, so after changing them: `/addon reload xifui`. Like the import, they stay on your PC.
+
+### Running the importer by hand
+
+```powershell
+tools\import-xiv.ps1
+```
+
+Then in game: `/addon reload xifui`. Options:
+- `-Theme light` (or `dark`, `classic`, `clearblue`, ...) imports that one theme alone, as the base.
+  The default, `all`, imports every theme.
 - `-GameDir 'X:\...\FINAL FANTASY XIV - A Realm Reborn'` points it at FFXIV.
 - On Linux, from `Ashita/addons/xifui/tools`, run `./import-xiv.sh`. It runs the importer with `wine`.
   Set `WINE` and `WINEPREFIX` to use Proton's, as the script's notes say.
@@ -79,4 +123,4 @@ Other options for running it by hand:
 ## Limits
 
 - You need an FFXIV install on the same PC. xifui can't download the art for you.
-- The in-game button always imports the dark theme. Other themes need the importer run by hand.
+- The import, every theme with it, takes about 35 MB in `Ashita\config\addons\xifui\xiv`.

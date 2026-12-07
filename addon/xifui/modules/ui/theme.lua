@@ -6,6 +6,10 @@
 * A piece is a rectangle of a texture, as FFXIV's own interface files cut them (parts.lua lists them by
 * interface, part list and index). Coordinates there are for 100% size; the textures are the high
 * resolution ones, twice that.
+*
+* Themes (themes.lua): FFXIV's Dark is in xiv\tex; its other themes' versions of the themed textures in
+* xiv\tex\<theme> (themes.lua there lists them). setTheme picks one, and its colours (M.C, changed in place);
+* a theme of yours can put its own pictures in front (Ashita\config\addons\xifui\themes\<name>\<piece>.png).
 --]]
 
 local imgui = require('imgui');
@@ -14,7 +18,7 @@ local xivfont = require('modules.ui.xivfont');
 
 -- imported: FFXIV's pieces are there. look: drawn with them (settings.xiv_look; off: the drawn look in
 -- FFXIV's colours, even when imported). ready: both, what every piece below goes by.
-local M = { ready = false, imported = false, look = true, s = 1 };
+local M = { ready = false, imported = false, look = true, s = 1, themeId = 'dark' };
 
 -- FFXIV's dark theme colours.
 M.C = {
@@ -63,8 +67,21 @@ local P = {
 };
 M.P = P;
 
+-- the Dark theme's colours, kept: the other themes are made from them (themes.lua)
+M.DARK = {};
+for k, v in pairs(M.C) do M.DARK[k] = { v[1], v[2], v[3], v[4] }; end
+
 local root;
 local parts, sizes;
+local themeTex = {};      -- imported themes: id -> { [texture] = size } (the base one: sizes itself)
+local baseTheme = 'dark'; -- the theme in xiv\tex
+local userDir;            -- your theme's folder of pictures (nil: none)
+local userPics = {};      -- texture -> { path, canvas w, canvas h } or false
+local winPal, hudPal;     -- the chosen theme's colours for windows and for the HUD
+
+---Whether the chosen theme's textures are there (else it is drawn in its colours).
+local function themeHere() return M.themeId == baseTheme or themeTex[M.themeId] ~= nil; end
+local function setReady() M.ready = M.imported and M.look and themeHere(); end
 
 ---Loads what has been imported (again after an import: the old textures are let go).
 function M.init()
@@ -78,7 +95,17 @@ function M.init()
     else
         parts, sizes, M.imported = nil, nil, false;
     end
-    M.ready = M.imported and M.look;
+    -- the themes imported (an import from before themes: only the one in tex, Dark)
+    themeTex, baseTheme, userPics = {}, 'dark', {};
+    local okH, th = pcall(dofile, root .. 'themes.lua');
+    if M.imported and okH and type(th) == 'table' then
+        baseTheme = th.base or 'dark';
+        for _, e in ipairs(th.list or {}) do
+            if type(e) == 'table' and e.id and e.id ~= baseTheme then themeTex[e.id] = e.tex or {}; end
+        end
+    end
+    if gfx.forget then gfx.forget(AshitaCore:GetInstallPath() .. 'config\\addons\\xifui\\themes\\'); end
+    setReady();
     local function font(file)
         if not ashita.fs.exists(file) then return nil; end
         local ok, f = pcall(imgui.AddFontFromFileTTF, file, 32);
@@ -96,7 +123,65 @@ end
 ---FFXIV's look on or off (settings.xiv_look). Takes effect at once: every piece goes by M.ready.
 function M.useLook(on)
     M.look = on ~= false;
-    M.ready = M.imported and M.look;
+    setReady();
+end
+
+---The themes whose textures are imported: { [id] = true }.
+function M.importedThemes()
+    local out = {};
+    if M.imported then
+        out[baseTheme] = true;
+        for id in pairs(themeTex) do out[id] = true; end
+    end
+    return out;
+end
+
+local function setColours(pal)
+    if not pal then return; end
+    for k, v in pairs(pal) do
+        local c = M.C[k];
+        if c then c[1], c[2], c[3], c[4] = v[1], v[2], v[3], v[4]; else M.C[k] = { v[1], v[2], v[3], v[4] }; end
+    end
+end
+
+---Picks the theme (themes.lua's sync calls this): a built-in's id for the textures, your theme's name for its
+---own pictures (nil: none), and the colours for windows and for the HUD. Takes effect at once.
+function M.setTheme(id, user, win, hud)
+    M.themeId = id or 'dark';
+    local dir = user and (AshitaCore:GetInstallPath() .. 'config\\addons\\xifui\\themes\\' .. user .. '\\') or nil;
+    if dir ~= userDir then userDir, userPics = dir, {}; end
+    winPal, hudPal = win, hud;
+    setColours(win);
+    setReady();
+end
+
+---Windows in the theme's colours, or (on) the HUD's: drawn over the world, its text stays readable on any theme.
+function M.forHud(on)
+    setColours(on and hudPal or winPal);
+end
+
+-- A PNG's size, from its header.
+local function pngSize(path)
+    local f = io.open(path, 'rb');
+    if not f then return nil; end
+    local h = f:read(24);
+    f:close();
+    if not h or #h < 24 or h:sub(2, 4) ~= 'PNG' then return nil; end
+    local function be(i) return ((h:byte(i) * 256 + h:byte(i + 1)) * 256 + h:byte(i + 2)) * 256 + h:byte(i + 3); end
+    return be(17), be(21);
+end
+M.pngSize = pngSize;
+
+-- Your theme's picture for a texture: { path, w, h } or false.
+local function userPic(name)
+    if not userDir then return false; end
+    local u = userPics[name];
+    if u ~= nil then return u; end
+    local path = userDir .. name .. '.png';
+    local w, h = pngSize(path);
+    u = (w and h and w > 0 and h > 0) and { path, w, h } or false;
+    userPics[name] = u;
+    return u;
 end
 
 function M.u32(c, a)
@@ -124,10 +209,19 @@ local function piece(ref, index)
     local name = a.assets[p[1]];
     local size = name and sizes[name];
     if not size then return nil; end
-    local tex = gfx.file(root .. 'tex\\' .. name .. '.png');
+    -- the texture: yours, the chosen theme's, else the one in tex (its untouched textures are the same in all)
+    local path = root .. 'tex\\' .. name .. '.png';
+    local pw, ph = size[3], size[4];
+    local mine = userPic(name);
+    local themed = themeTex[M.themeId];
+    if mine then
+        path, pw, ph = mine[1], mine[2], mine[3];
+    elseif themed and themed[name] then
+        path, pw, ph = root .. 'tex\\' .. M.themeId .. '\\' .. name .. '.png', themed[name][3], themed[name][4];
+    end
+    local tex = gfx.file(path);
     if not tex then return nil; end
     -- part coordinates are at 100%; the texture is the high-resolution one (twice that)
-    local pw, ph = size[3], size[4];
     return tex, p[2] * 2 / pw, p[3] * 2 / ph, (p[2] + p[4]) * 2 / pw, (p[3] + p[5]) * 2 / ph, p[4], p[5], name;
 end
 

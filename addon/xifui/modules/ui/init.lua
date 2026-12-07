@@ -66,6 +66,7 @@ function M.init(settings, opts)
     M.S = settings;
     theme.useLook(rawget(settings, 'xiv_look') ~= false);
     theme.init();
+    require('modules.ui.themes').sync(settings, true);
     registerAll();
     hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
     require('modules.ui.windows.sysconfig').openSettings = opts.openSettings;
@@ -253,6 +254,7 @@ function M.draw(scale)
         theme.s = wm.base(scale) * (M.S.scale or 1);
         theme.xivFonts = M.S.xiv_fonts ~= false;
         theme.useLook(rawget(M.S, 'xiv_look') ~= false);
+        require('modules.ui.themes').sync(M.S);   -- the chosen theme (only redone when it changed)
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end
         if not ok and not M.talkWarned then M.talkWarned = true; print('[xifui] talk: ' .. tostring(err)); end

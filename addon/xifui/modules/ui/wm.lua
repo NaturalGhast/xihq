@@ -508,7 +508,9 @@ function M.draw(scale)
                 screen = ('%dx%d'):format(sw, sh), base = M.baseS };
         end
         if show then
+            theme.forHud(def.hud);   -- the HUD keeps readable text on any theme
             local ok, err = pcall(def.hud and drawHud or drawFramed, def, st, sw, sh);
+            theme.forHud(false);
             if not ok and def.hud then M.hudInfo[def.id].err = tostring(err); end
             if not ok then
                 M.errors = M.errors or {};

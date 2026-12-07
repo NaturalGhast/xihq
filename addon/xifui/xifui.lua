@@ -115,6 +115,8 @@ local defaults = T{
         xiv_fonts      = true,  -- text in FFXIV's typefaces, when imported from your FFXIV client
         xiv_look       = true,  -- windows in FFXIV's own textures, when imported (off: drawn in its colours)
         xiv_dir        = '',    -- FFXIV's game folder for the import ('': found by itself)
+        xiv_theme      = 'dark', -- the theme: dark, light, classic, clearblue, ... or 'user:<name>' (one of xiv_themes)
+        xiv_themes     = T{},   -- your themes: { name, base, colours = { accent, bg, text, hp, mp, tp } }
         lock           = false, -- hotbar slots can't be dragged off
         windows        = T{},   -- which are open and where
         hotbar         = T{},   -- what is on the hotbars

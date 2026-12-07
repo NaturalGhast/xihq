@@ -4075,10 +4075,11 @@ test("hotbars: the lock; the recast sweep's progress", function ()
 end);
 
 -- A pretend import: theme.init reads parts.lua / textures.lua with dofile, and the pieces' PNGs with gfx.file.
-local function fakeImport(fn)
+local function fakeImport(fn, themesLua)
     local theme = require('modules.ui.theme');
     local gfx = require('modules.ui.gfx');
     local realDofile, realFile = _G.dofile, gfx.file;
+    local loaded = {};
     local nine = {};
     for i = 1, 9 do nine[i] = { 1, 0, 0, 8, 8 }; end
     local list = { [1] = { { 1, 0, 0, 20, 10 }, { 1, 0, 0, 20, 10 } }, [2] = nine, [3] = nine, [4] = { { 1, 0, 0, 10, 10 } },
@@ -4092,10 +4093,11 @@ local function fakeImport(fn)
     _G.dofile = function (path)
         if path:match('xiv\\parts%.lua$') then return parts; end
         if path:match('xiv\\textures%.lua$') then return { win = { 0, 0, 64, 64 } }; end
+        if path:match('xiv\\themes%.lua$') and themesLua then return themesLua; end
         return realDofile(path);
     end
-    gfx.file = function () return { ptr = 7 }; end
-    local ok, err = pcall(fn, theme);
+    gfx.file = function (path) loaded[#loaded + 1] = path; return { ptr = 7 }; end
+    local ok, err = pcall(fn, theme, loaded);
     _G.dofile, gfx.file = realDofile, realFile;
     theme.init();   -- nothing imported again, as the other tests expect
     if not ok then error(err, 0); end
@@ -4290,6 +4292,152 @@ test('a re-import lets go of the old textures (read anew), keeping the last ones
     eq(gfx.files['C:\\fake\\other.png'] ~= nil, true, 'others kept');
     eq(gfx.retired[1], old, 'held a while');
     gfx.files, gfx.retired = realFiles, realRetired;
+end);
+
+-- the themes: put back as the other tests expect
+local function themesBack()
+    S.xiv_theme, S.xiv_themes = nil, nil;
+    require('modules.ui.themes').sync(S, true);
+end
+
+test("themes: each built-in's colours in windows, the HUD's text kept readable, switched live", function ()
+    local theme = require('modules.ui.theme');
+    local themes = require('modules.ui.themes');
+    local darkText = { theme.DARK.text[1], theme.DARK.text[2], theme.DARK.text[3] };
+    S.xiv_theme = 'light';
+    themes.sync(S);
+    eq(theme.themeId, 'light', 'picked');
+    eq(theme.C.text[1] < 0.5, true, 'Light: dark text in windows');
+    eq(theme.C.bg[1] > 0.7, true, 'Light: a light window background (the drawn look)');
+    theme.forHud(true);
+    eq(theme.C.text[1], darkText[1], 'the HUD keeps light text');
+    theme.forHud(false);
+    eq(theme.C.text[1] < 0.5, true, 'windows again');
+    -- every built-in: its colours apply and every window draws
+    local ids = { 'character', 'inventory', 'actions', 'system', 'xifuiconfig', 'journal', 'currency', 'minimap' };
+    for _, id in ipairs(ids) do ui.wm.open(id); end
+    for _, b in ipairs(themes.BUILTIN) do
+        S.xiv_theme = b.id;
+        frames(2);   -- ui.draw applies the setting every frame
+        noErrors();
+        eq(theme.themeId, b.id, 'live: ' .. b.id);
+        for k, v in pairs(b.pal) do eq(theme.C[k][1], v[1], b.id .. ' ' .. k); end
+    end
+    for _, id in ipairs(ids) do ui.wm.close(id); end
+    -- an unknown id is Dark
+    S.xiv_theme = 'nosuch';
+    themes.sync(S);
+    eq(theme.themeId, 'dark', 'unknown: Dark');
+    eq(theme.C.text[1], darkText[1], "Dark's colours");
+    themesBack();
+end);
+
+test("themes: the chosen theme's textures when imported, drawn in its colours when not; your pictures first", function ()
+    local themesLua = { base = 'dark', list = { { id = 'dark', name = 'Dark' },
+        { id = 'light', name = 'Light', tex = { win = { 0, 0, 128, 64 } } } } };
+    fakeImport(function (theme, loaded)
+        local themes = require('modules.ui.themes');
+        theme.init();
+        local got = theme.importedThemes();
+        eq(got.dark and got.light and not got.classic, true, 'Dark and Light imported');
+        local dl = setmetatable({}, { __index = function () return function () end; end });
+        local function drawnFrom()
+            for k in pairs(loaded) do loaded[k] = nil; end
+            theme.window(dl, 0, 0, 300, 200, true);
+            return loaded[1];
+        end
+        eq(drawnFrom(), 'C:\\fake\\config\\addons\\xifui\\xiv\\tex\\win.png', 'Dark: tex');
+        S.xiv_theme = 'light';
+        themes.sync(S);
+        eq(theme.ready, true, 'Light imported: textured');
+        eq(drawnFrom(), 'C:\\fake\\config\\addons\\xifui\\xiv\\tex\\light\\win.png', "Light's own texture");
+        -- a theme not imported yet: drawn in its colours, not with Dark's textures
+        S.xiv_theme = 'classic';
+        themes.sync(S);
+        eq(theme.ready, false, 'Classic FF not imported: drawn');
+        eq(drawnFrom(), nil, 'no textures');
+        -- a theme of yours based on Light, with a picture of its own for one piece
+        S.xiv_theme = 'light';
+        local mine = themes.create(S, 'Mine');
+        eq(mine.base, 'light', 'based on the chosen one');
+        eq(rawget(S, 'xiv_theme'), 'user:Mine', 'and chosen');
+        local realOpen = io.open;
+        local png = '\137PNG\r\n\26\n' .. '\0\0\0\13IHDR' .. '\0\0\1\0' .. '\0\0\0\128';
+        io.open = function (path, mode)
+            if path == 'C:\\fake\\config\\addons\\xifui\\themes\\Mine\\win.png' then
+                return { read = function () return png; end, close = function () end };
+            end
+            return realOpen(path, mode);
+        end
+        local ok, err = pcall(function ()
+            themes.sync(S);
+            eq(theme.ready, true, 'yours: textured');
+            eq(drawnFrom(), 'C:\\fake\\config\\addons\\xifui\\themes\\Mine\\win.png', 'your picture first');
+            eq(theme.pngSize('C:\\fake\\config\\addons\\xifui\\themes\\Mine\\win.png'), 256, "its size from the PNG's header");
+        end);
+        io.open = realOpen;
+        if not ok then error(err, 0); end
+        themesBack();
+    end, themesLua);
+end);
+
+test('themes: yours made, coloured, renamed and removed; the picker lists them', function ()
+    local theme = require('modules.ui.theme');
+    local themes = require('modules.ui.themes');
+    S.xiv_theme = 'clearblue';
+    themes.sync(S);
+    local t = themes.create(S, '  My/Theme*  ');
+    eq(t.name, 'MyTheme', 'a name safe for a folder');
+    eq(t.base, 'clearblue');
+    local t2 = themes.create(S, 'MyTheme');
+    eq(t2.name, 'MyTheme 2', 'names kept apart');
+    eq(rawget(S, 'xiv_theme'), 'user:MyTheme 2', 'the new one chosen');
+    -- colours of its own: windows and (accent, text, bars) the HUD too; not the window background
+    t2.colours = { accent = { 1, 0, 0, 1 }, bg = { 0, 0, 1, 0.5 }, hp = { 0, 1, 0, 1 } };
+    themes.sync(S);
+    eq(theme.C.accent[1] .. ',' .. theme.C.bg[3] .. ',' .. theme.C.bg[4] .. ',' .. theme.C.hp[2], '1,1,0.5,1', 'applied');
+    theme.forHud(true);
+    eq(theme.C.accent[1], 1, 'the HUD takes the accent');
+    eq(theme.C.bg[3] ~= 1, true, 'but not the window background');
+    theme.forHud(false);
+    eq(themes.colourOf(t2, 'text')[1], themes.builtin('clearblue').pal.text and 0 or theme.DARK.text[1], "unset: the base's");
+    -- the picker
+    local labels = {};
+    for _, c in ipairs(themes.choices(S, { dark = true })) do labels[#labels + 1] = c[2]; end
+    local all = table.concat(labels, '|');
+    eq(all:find('Dark|Light (colours only)', 1, true) ~= nil, true, 'built-ins, marked when not imported: ' .. all);
+    eq(all:find('MyTheme 2 (yours)', 1, true) ~= nil, true, 'yours');
+    eq(themes.label(S), 'MyTheme 2 (yours)');
+    -- renamed: the choice follows; a taken name is refused
+    eq(themes.rename(S, t2, 'MyTheme'), nil, 'taken');
+    eq(themes.rename(S, t2, 'Night'), 'Night');
+    eq(rawget(S, 'xiv_theme'), 'user:Night', 'the choice follows');
+    -- removed: back to its built-in
+    themes.remove(S, 'Night');
+    eq(rawget(S, 'xiv_theme'), 'clearblue', 'back to the theme it was based on');
+    eq(#themes.list(S), 1, 'one left');
+    -- both settings windows draw the picker and the editor
+    S.xiv_theme = 'user:MyTheme';
+    themes.sync(S);
+    local xc = require('modules.ui.windows.xifuiconfig');
+    local realCtx = xc.ctx;
+    xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
+    xc.show(ui.wm, 'Windows');
+    _G.lastIds = {};
+    xc.V.colour = 'theme_bg';
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##xc_theme'], true, 'the picker');
+    eq(_G.lastIds['##xc_themenew'], true, 'New theme');
+    eq(_G.lastIds['##xc_tc_accent'], true, 'a colour of yours');
+    eq(_G.lastIds['##xc_tc_bgA'], true, "the window background's alpha");
+    eq(_G.lastIds['##xc_themedel'], true, 'Delete');
+    xc.V.colour = nil;
+    ui.wm.close('xifuiconfig');
+    xc.ctx = realCtx;
+    local okPlain, errPlain = pcall(require('modules.config').themeSection, S);
+    eq(okPlain, true, 'plain settings: ' .. tostring(errPlain));
+    themesBack();
 end);
 
 test('balloons: the style of a line (say, shout, thought, narration) by simple rules', function ()
