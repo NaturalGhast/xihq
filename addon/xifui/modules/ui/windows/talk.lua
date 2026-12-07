@@ -106,12 +106,13 @@ function M.text_in(e)
     local name, runs, text = M.clean(raw);
     if text == '' and not waits then return; end
     M.add(name, runs, text, waits);
+    e.blocked = false;
     if waits then
-        e.blocked = false;
         e.message_modified = M.PROMPTS[M.prompt] or PROMPT;   -- the game still waits on it; its log shows no words
-    else
-        e.blocked = true;
     end
+    -- A line not waited on still goes to the game as it is: the event goes on only once its window has
+    -- written the line out (a home point's last line before its menu: kept from the game, the event never
+    -- went on). The game's log and event window aren't drawn meanwhile, so it isn't seen twice.
     debug.log('talk: mode %d %s: %s%s', mode, waits and 'waits' or 'goes on', name and (name .. ' | ') or '', text:sub(1, 60));
 end
 

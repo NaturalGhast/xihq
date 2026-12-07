@@ -275,6 +275,29 @@ test('slash in the key state opens with a slash', function ()
     chat.C.openWith = saved;
 end);
 
+test('in an event only / opens the line (for !release), over the event\'s message box', function ()
+    local gs = require('lib.gamestate');
+    local realE, realM = gs.event, gs.menu;
+    gs.event = function () return true; end
+    gs.menu = function () return 'rem4line'; end
+    local saved = chat.C.openWith;
+    chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false;
+    local sp = { key = 0x39, down = true, blocked = false };
+    chat.key_data(sp);
+    eq(sp.blocked, false, 'Space is the event\'s'); eq(chat.C.openWith, nil);
+    local sl = { key = 0x35, down = true, blocked = false };
+    chat.key_data(sl);
+    eq(sl.blocked, true, '/ taken'); eq(chat.C.openWith, '/', 'opens with a slash');
+    -- another game menu in the event (its choices): not even /
+    chat.C.openWith = nil; chat.C.suppress = false;
+    gs.menu = function () return 'query'; end
+    sl = { key = 0x35, down = true, blocked = false };
+    chat.key_data(sl);
+    eq(chat.C.openWith, nil, 'not over a choice');
+    gs.event, gs.menu = realE, realM;
+    chat.C.openWith = saved;
+end);
+
 test('typing then Enter sends on the channel', function ()
     frame.inputActive = true;
     chat.draw(2.0);

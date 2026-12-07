@@ -886,7 +886,8 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     -- the next line starts a new page; one the game doesn't wait on stays out of its log
     local e2 = { mode_modified = 151, message_modified = 'Halver : Off you go.', blocked = false };
     talk.text_in(e2);
-    eq(e2.blocked, true, 'not waited on: kept from the log');
+    eq(e2.blocked, false, 'not waited on: still the game\'s (its event goes on only once the line is written)');
+    eq(e2.message_modified, 'Halver : Off you go.', 'as it was');
     eq(talk.page.text, 'Off you go.', 'a new page');
     eq(talk.page.waits, false);
     -- the same speaker's next line, which waits, joins it

@@ -170,13 +170,19 @@ end
 -- ---------------------------------------------------------------- input
 
 ---True when it's safe to take a key press to open the input line (and, when not, why).
-local function canOpen()
+-- The event's own message boxes: open while it talks; '/' may still open the line over them.
+local EVENT_BOXES = { rem4line = true, rem4li2 = true };
+
+---which: what the key opens with. In an event only '/' opens it (a command such as !release, as the
+---game's own line allows); Enter and Space are the event's.
+local function canOpen(which)
     if not S.enabled then return false, 'chat window off'; end
     if C.typing then return false, 'already typing'; end
     if not gamestate.loggedIn() then return false, 'not in the world'; end
-    if gamestate.event() then return false, 'event running'; end
+    local inEvent = gamestate.event();
+    if inEvent and which ~= '/' then return false, 'event running'; end
     local menu = gamestate.menu();
-    if menu ~= '' then return false, 'menu open: ' .. menu; end
+    if menu ~= '' and not (inEvent and EVENT_BOXES[menu]) then return false, 'menu open: ' .. menu; end
     if M.gameInputOpen() then return false, 'game chat line open'; end
     return true;
 end
@@ -236,7 +242,7 @@ local function tryOpen(which, source)
         dbg('%s: modifier held, left to the game', source);
         return false;
     end
-    local ok, why = canOpen();
+    local ok, why = canOpen(which);
     if not ok then
         dbg('%s: not opened (%s)', source, why);
         return false;
