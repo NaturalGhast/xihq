@@ -1,7 +1,7 @@
 [package]
 name = "xifui-xivimport"
 description = "Copies FFXIV interface textures from your own installed FFXIV client into a local folder for xifui's FFXIV look. Nothing it writes is part of xifui or its releases."
-version = "0.1.0"
+version = "0.9.0"
 edition = "2024"
 publish = false
 

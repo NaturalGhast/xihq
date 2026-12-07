@@ -8,8 +8,8 @@
 
 addon.name    = 'xifui';
 addon.author  = 'NaturalGhast';
-addon.version = '0.1.0';
-addon.desc    = 'A modern interface: tabbed chat with channels, history and scaling.';
+addon.version = '0.9.0';
+addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xifui';
 
 require('common');

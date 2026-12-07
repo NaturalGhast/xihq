@@ -2,6 +2,10 @@
 
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
+**Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+you the game's own interface back at once. Please report bugs on the issue tracker (`<issues-url>`),
+with a `/xifui debug` log if you can: see [Troubleshooting](#troubleshooting).
+
 xifui replaces XI's menus, chat log, camera and keys with ones inspired by XIV: windows you open
 with a key and drag anywhere, hotbars, a mouselook camera, click targeting, a tabbed chat window, an NPC
 talk box, and a HUD you lay out yourself. One key, **Ctrl+Shift+X**, puts
@@ -198,7 +202,9 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 - **Only one part misbehaves:** turn just that off. `/xifui ui off` (windows and HUD), `/xifui chat off`
   (chat), `/xifui camera off` (mouselook), or **Use these keys** off on the Keybind page (key remapping).
 - **Logs for a bug report:** `/xifui debug` turns on logging to `Ashita\logs\xifui-debug.log`. Do what
-  goes wrong, then `/xifui debug` again to stop. Debug turns itself off on reload.
+  goes wrong, then `/xifui debug` again to stop. Debug turns itself off on reload. Attach the log to a
+  bug report on the issue tracker (`<issues-url>`). Read it first: it can hold names and lines of
+  dialogue and chat.
 - **A HUD element is missing:** `/xifui hudcheck` says what each one did last frame.
 - **A status effect is missing:** `/xifui statuscheck`.
 - **A key or mouse button seems stuck:** `/xifui inputstate` reports what the game thinks is held.
