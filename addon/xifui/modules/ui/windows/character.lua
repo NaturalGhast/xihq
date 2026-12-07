@@ -256,13 +256,10 @@ local function centrepiece(dl, me, x0, y0, x1, y1)
     W.textCentre(dl, cx, y1 - 28 * s, ('Gear: %d of 16 slots'):format(worn), theme.C.dim, 13);
 end
 
-local function draw(win)
+local function attributes(win, x, y, bottom)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     local me = game.me();
-    if not me then W.empty(dl, win.x + win.w / 2, win.y + win.h / 2, 'Not in the world.'); return; end
-    local x, y = win.x, win.y + 6 * s;
-    local bottom = y + win.h - 8 * s;
     local sw = STATS_W * s;
 
     -- left: HP and MP, then the attributes
@@ -282,12 +279,43 @@ local function draw(win)
     centrepiece(dl, me, gx + size + 10 * s, gy, gx + gw - size - 10 * s, gy + colH);
     gearColumn(M.LEFT, gx, gy, size, gap);
     gearColumn(M.RIGHT, gx + gw - size, gy, size, gap);
-
-    imgui.SetCursorScreenPos({ x, bottom });
-    imgui.Dummy({ 1, 1 });
 end
 
-M.def = { id = 'character', title = 'Character', w = 840, h = 620, x = 0.06, y = 0.10, draw = draw,
+-- The pages, as FFXIV's Character window's tabs (FFXI's Status menu's contents).
+M.PAGES = { 'Attributes', 'Profile', 'Classes/Jobs', 'Skills', 'Merits' };
+M.page = 1;
+
+local function draw(win)
+    local s = win.s;
+    local dl = imgui.GetWindowDrawList();
+    if not game.me() then W.empty(dl, win.x + win.w / 2, win.y + win.h / 2, 'Not in the world.'); return; end
+    local x, y = win.x, win.y + 6 * s;
+    imgui.SetCursorScreenPos({ x, y });
+    M.page = W.tabs('##charpage', M.PAGES, M.page, win.w);
+    y = y + 42 * s;
+    local bottom = win.y + win.h - 8 * s;
+    if M.page == 1 then
+        attributes(win, x, y, bottom);
+        W.reach(x, bottom);
+        imgui.Dummy({ 1, 1 });
+        return;
+    end
+    -- the other pages scroll when they run longer than the window
+    local pages = require('modules.ui.windows.charpages');
+    local fn = ({ pages.profile, pages.jobs, pages.skills, pages.merits })[M.page - 1];
+    imgui.SetCursorScreenPos({ x, y });
+    if imgui.BeginChild('##charpage' .. M.page, { win.w, bottom - y }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+        local cx, cy = imgui.GetCursorScreenPos();
+        local cdl = imgui.GetWindowDrawList();
+        local ok, used = pcall(fn, cdl, cx, cy, win.w - 12 * s, bottom - y - 4 * s);
+        if not ok then imgui.TextColored(theme.C.bad, tostring(used)); used = 0; end
+        W.reach(cx, cy + (tonumber(used) or 0));
+        imgui.Dummy({ 1, 1 });
+    end
+    imgui.EndChild();
+end
+
+M.def = { id = 'character', title = 'Character', w = 840, h = 660, x = 0.06, y = 0.10, draw = draw,
     subtitle = function () local me = game.me(); return me and me.name or nil; end };
 
 return M;

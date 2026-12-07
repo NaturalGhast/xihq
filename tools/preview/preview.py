@@ -177,6 +177,7 @@ def main():
     ap.add_argument("--ashita", default="D:\\XIForeverOffline\\Ashita\\")
     ap.add_argument("--segoe", action="store_true", help="leave FFXIV's typefaces off")
     ap.add_argument("--mouse", default="")
+    ap.add_argument("--lua", default="", help="Lua to run before drawing (e.g. pick a page)")
     args = ap.parse_args()
     sw, sh = (int(v) for v in args.size.split("x"))
 
@@ -194,6 +195,8 @@ def main():
     if args.mouse:
         mx, my = (float(v) for v in args.mouse.split(","))
         P.mouse.x, P.mouse.y = mx, my
+    if args.lua:
+        lua.execute(args.lua.encode())
     ids = lua.table_from([w.encode() for w in args.windows])
     ops = P.frame(ids, sw, sh, not args.segoe)
     textures = {i: p.decode() for i, p in P.textures.items()}

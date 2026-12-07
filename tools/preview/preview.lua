@@ -150,6 +150,15 @@ local party = zeros({
     GetMemberZone = function () return 235; end, GetMemberServerId = function (_, k) return 1000 + k; end,
 });
 local player = zeros({
+    GetJobLevel = function (_, j) local l = { 75, 30, 18, 0, 37, 52, 0, 0, 0, 0, 12 }; return l[j] or 0; end,
+    GetCombatSkill = function (_, id) if id == 3 then return 0x8000 + 230; end if id <= 12 or (id >= 25 and id <= 31) then return (id * 37) % 200; end return id == 34 and 88 or 0; end,
+    GetCraftSkill = function (_, id) if id == 0 then return 23 * 32 + 2; end if id == 8 then return 61 * 32 + 6; end return 0; end,
+    GetUnityFaction = function () return 4; end, GetUnityPoints = function () return 12500; end,
+    GetUnityPersonalEvaluationPoints = function () return 340; end,
+    GetRank = function () return 6; end, GetRankPoints = function () return 1840; end, GetHomepoint = function () return 235; end,
+    GetTitle = function () return 0; end, GetNation = function () return 1; end,
+    GetMeritPoints = function () return 3; end, GetMeritPointsMax = function () return 30; end, GetLimitPoints = function () return 4200; end,
+    GetIsLimitModeEnabled = function () return true; end, GetIsLimitBreaker = function () return true; end,
     HasSpell = function (_, id) return id == 1; end,
     HasAbility = function (_, id) return id == 0x10 or id == 0x11 or id == 1; end,
     GetMainJob = function () return 1; end, GetMainJobLevel = function () return 75; end,

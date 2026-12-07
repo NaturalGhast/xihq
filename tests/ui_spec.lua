@@ -179,6 +179,42 @@ test('every window draws without errors', function ()
     noErrors();
 end);
 
+test('every Character page draws without errors', function ()
+    local ch = require('modules.ui.windows.character');
+    ui.wm.open('character');
+    for n = 1, #ch.PAGES do
+        ch.page = n;
+        frames(2);
+        noErrors();
+    end
+    ch.page = 1;
+end);
+
+test('status: job tables read by job id, or from 0 when the main job says so', function ()
+    local status = require('modules.ui.status');
+    local p = AshitaCore:GetMemoryManager():GetPlayer();
+    local saved = rawget(p, 'GetJobLevel');
+    -- by job id: WHM (3) is level 10
+    status.jobBase = nil;
+    rawset(p, 'GetJobLevel', function (_, j) return j == 3 and 10 or 0; end);
+    local jobs = status.jobs();
+    eq(status.jobBase, 0, 'by id');
+    eq(jobs[3].level, 10, 'WHM level'); eq(jobs[3].main, true, 'WHM is main');
+    -- from 0: WHM's level sits at 2
+    status.jobBase = nil;
+    rawset(p, 'GetJobLevel', function (_, j) return j == 2 and 10 or (j == 0 and 5 or 0); end);
+    jobs = status.jobs();
+    eq(status.jobBase, -1, 'from 0');
+    eq(jobs[1].level, 5, 'WAR read from 0');
+    rawset(p, 'GetJobLevel', saved);
+    status.jobBase = nil;
+    -- a skill word: level in the low bits, capped in the top one; crafts: rank and level packed
+    local lvl, capped = status.skillOf(0x8000 + 230);
+    eq(lvl, 230); eq(capped, true);
+    local cl, _, rank = status.skillOf(61 * 32 + 6, true);
+    eq(cl, 61); eq(rank, 6);
+end);
+
 test('Esc closes the window on top first, then the next; bars stay', function ()
     ui.wm.open('character');
     ui.wm.open('inventory');
