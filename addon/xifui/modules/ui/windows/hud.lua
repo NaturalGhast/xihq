@@ -193,6 +193,13 @@ local GLYPH = {
         dl:AddCircle({ cx + r * 0.22, cy - r * 0.18 }, r * 0.45, c, 20, 2 * s);
         dl:AddLine({ cx + r * 0.22, cy - r * 0.38 }, { cx + r * 0.22, cy + r * 0.02 }, c, 2 * s);
     end,
+    sysconfig = function (dl, cx, cy, r, c, s)   -- three sliders
+        for k, f in ipairs({ -0.3, 0.35, -0.05 }) do
+            local y = cy + (k - 2) * r * 0.45;
+            dl:AddLine({ cx - r * 0.6, y }, { cx + r * 0.6, y }, c, 2 * s);
+            dl:AddCircleFilled({ cx + f * r, y }, r * 0.16, c, 10);
+        end
+    end,
     menu = function (dl, cx, cy, r, c, s)
         for k = -1, 1 do dl:AddLine({ cx - r * 0.55, cy + k * r * 0.4 }, { cx + r * 0.55, cy + k * r * 0.4 }, c, 2.5 * s); end
     end,
@@ -218,6 +225,7 @@ M.MENU = {
     { id = 'currency',  label = 'Currency', act = function () M.wm.toggle('currency'); end, key = 'win_currency' },
     { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
     { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
+    { id = 'sysconfig', label = 'System Configuration', act = function () M.wm.toggle('sysconfig'); end },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },
 };
 

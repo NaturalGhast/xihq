@@ -286,6 +286,41 @@ test('currency: the server\'s 0x113/0x118 read and kept, the window draws', func
     ui.wm.close('currency');
 end);
 
+test('system configuration: the game\'s settings through its own get/set, every page draws', function ()
+    local gc = require('modules.ui.gameconfig');
+    local sc = require('modules.ui.windows.sysconfig');
+    local vals = { [9] = 100, [10] = 40, [65] = -1, [146] = 0, [27] = -2139062144 }   -- 27 = 0x80808080 as int32
+    local ranges = { [9] = { 0, 100, 100 }, [10] = { 0, 100, 100 }, [65] = { -1, 60, -1 }, [146] = { 0, -1, 0 },
+        [27] = { 0, -1, -2139062144 } };
+    local sets = {};
+    local saved = gc.backend;
+    gc.backend = {
+        get = function (id) return vals[id] or 0; end,
+        set = function (id, v) vals[id] = v; sets[#sets + 1] = id; return 0; end,
+        info = function (id) local r = ranges[id] or { 0, 1, 0 }; return { min = r[1], max = r[2], def = r[3] }; end,
+    };
+    eq(gc.ready(), true, 'ready');
+    eq(gc.set(9, 150), true, 'clamped set'); eq(vals[9], 100, 'clamped to 100');
+    gc.set(10, 55); eq(vals[10], 55, 'music');
+    eq(gc.set(10, 55), true, 'same value'); eq(#sets, 1, 'not set again');
+    -- effects bits: party -> monsters hidden
+    local b = sc.effectBit(3, 2);
+    eq(b, 10, 'party -> monster is bit 10 (0x400)');
+    gc.setBit(146, b, true); eq(vals[146], 0x400, 'bit set');
+    eq(gc.bit(146, b), true); gc.setBit(146, b, false); eq(vals[146], 0, 'bit cleared');
+    -- colours round trip through int32
+    local r, g, bb = sc.rgb(vals[27]);
+    eq(r, 0x80); eq(g, 0x80); eq(bb, 0x80);
+    gc.set(27, sc.pack(0xA0, 0x50, 0x40)); eq(vals[27], 0x80A05040 - 0x100000000, 'stored as int32');
+    r, g, bb = sc.rgb(vals[27]); eq(r, 0xA0); eq(g, 0x50); eq(bb, 0x40);
+    ui.wm.open('sysconfig');
+    for n = 1, #sc.PAGES do sc.V.page = n; frames(2); noErrors(); end
+    sc.V.page, sc.V.colour = 5, 27; frames(1); noErrors();
+    sc.V.page, sc.V.colour = 1, nil;
+    ui.wm.close('sysconfig');
+    gc.backend = saved;
+end);
+
 test('Esc closes the window on top first, then the next; bars stay', function ()
     ui.wm.open('character');
     ui.wm.open('inventory');

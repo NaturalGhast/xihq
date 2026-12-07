@@ -36,6 +36,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.areamap').def);
     wm.register(require('modules.ui.windows.journal').def);
     wm.register(require('modules.ui.windows.currency').def);
+    wm.register(require('modules.ui.windows.sysconfig').def);
 end
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
@@ -44,6 +45,7 @@ function M.init(settings, opts)
     theme.init();
     registerAll();
     hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
+    require('modules.ui.windows.sysconfig').openSettings = opts.openSettings;
     mainmenu.wm, mainmenu.hud, mainmenu.keys, mainmenu.gameMenu = wm, hud, opts.keys, opts.gameMenu;
     hotbar.init(settings, opts.keys, opts.save);
     local game = require('modules.ui.game');
