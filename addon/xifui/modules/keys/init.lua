@@ -186,6 +186,22 @@ end
 
 M.onAction = function () end   -- set by xifui: called with (id, shift) when an own key is pressed
 
+-- Enter on the target: xifui may take it (attack an enemy instead of the game's command menu). Decided once a
+-- press, by whichever key event sees it first; a taken press and its release never reach the game.
+M.enterTarget = function () return false; end   -- set by xifui: true when xifui acted on this Enter
+local DIK_ENTER, DIK_NUMENTER = 0x1C, 0x9C;
+local enterFor;   -- nil (up), 'xifui' or 'game'
+local enterUps = { dik = false, vk = false };   -- a taken press's releases still to swallow
+local function enterPressed()
+    if enterFor == nil then
+        local ok, taken = pcall(M.enterTarget);
+        enterFor = (ok and taken) and 'xifui' or 'game';
+        if enterFor == 'xifui' then enterUps.dik, enterUps.vk = true, true; end
+        if debug.on then debug.log('keys: Enter %s', enterFor == 'xifui' and 'taken by xifui' or 'to the game'); end
+    end
+    return enterFor == 'xifui';
+end
+
 ---key_state: rewrites the key state the game reads.
 function M.key_state(e)
     M.turnAxis, M.strafing = 0, false;
@@ -197,6 +213,11 @@ function M.key_state(e)
         for k in pairs(ownDown) do ownDown[k] = p[k] >= 0x80 or nil; end
         applyTaps(p);
         return;
+    end
+    if p[DIK_ENTER] >= 0x80 or p[DIK_NUMENTER] >= 0x80 then
+        if enterPressed() then p[DIK_ENTER], p[DIK_NUMENTER] = 0, 0; end
+    else
+        enterFor = nil;
     end
     local shift = p[dik.LSHIFT] >= 0x80 or p[0x36] >= 0x80;
     local pressed = {};
@@ -236,6 +257,15 @@ end
 function M.key_data(e)
     if not S or not S.enabled or M.bypass() then return; end
     if M.capturing then e.blocked = true; return; end
+    if (e.key == DIK_ENTER or e.key == DIK_NUMENTER) and not M.modHeld then
+        if e.down then
+            if enterPressed() then e.blocked = true; end
+        elseif enterUps.dik then
+            enterUps.dik = false;
+            e.blocked = true;
+        end
+        return;
+    end
     if e.key and M.changed[e.key] then e.blocked = true; end
 end
 
@@ -247,6 +277,11 @@ function M.windowKey(e)
     local scan = bit.band(bit.rshift(lp, 16), 0xFF);
     if bit.band(lp, 0x01000000) ~= 0 then scan = scan + 0x80; end
     if scan ~= 0 and M.changed[scan] then e.blocked = true; end
+    if scan == DIK_ENTER or scan == DIK_NUMENTER then
+        local up = bit.band(lp, 0x80000000) ~= 0;
+        if not up and enterPressed() then e.blocked = true; end
+        if up and enterUps.vk then enterUps.vk = false; e.blocked = true; end
+    end
 end
 
 -- ---------------------------------------------------------------- picking a key (the settings window)

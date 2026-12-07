@@ -500,6 +500,13 @@ end
 function W.beginFrame()
     if W.lastDropped and not W.lastDropped.taken and W.lastDropped.onMiss then
         pcall(W.lastDropped.onMiss);
+    elseif W.lastDropped and not W.lastDropped.taken and W.onWorldDrop then
+        -- let go over no window: over the world (an item on an NPC trades it)
+        local io = imgui.GetIO();
+        if io and io.WantCaptureMouse ~= true then
+            local mx, my = imgui.GetMousePos();
+            pcall(W.onWorldDrop, W.lastDropped, mx, my);
+        end
     end
     W.lastDropped = nil;
     W.dropped = nil;

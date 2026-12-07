@@ -47,6 +47,9 @@ function M.init(settings, opts)
     registerAll();
     hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
     require('modules.ui.windows.sysconfig').openSettings = opts.openSettings;
+    local interact = require('modules.ui.interact');
+    interact.keys, interact.wm = opts.keys, wm;
+    W.onWorldDrop = interact.dropped;
     mainmenu.wm, mainmenu.hud, mainmenu.keys, mainmenu.gameMenu = wm, hud, opts.keys, opts.gameMenu;
     hotbar.init(settings, opts.keys, opts.save);
     local game = require('modules.ui.game');
@@ -149,6 +152,7 @@ function M.draw(scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
     pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
     pcall(require('modules.ui.currency').tick); -- saves the currencies the server sent
+    pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[xifui] talk: ' .. tostring(errT)); end

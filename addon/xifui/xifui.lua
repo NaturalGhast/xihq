@@ -200,9 +200,15 @@ ashita.events.register('load', 'xifui_load', function ()
     chatmod.enterForGame = function () return targeting.current() ~= 0; end
     targeting.enabled = u.enabled and u.click_target;
     camera.onClick = targeting.onClick;
+    -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
+    local interact = require('modules.ui.interact');
+    camera.onRightClick = interact.onRightClick;
+    keys.enterTarget = interact.enter;
+    interact.enabled = u.enabled and u.click_target;
     config.ui = ui;
     config.uiChanged = function ()
         targeting.enabled = u.enabled and u.click_target;
+        interact.enabled = targeting.enabled;
         keys.rebuild();
     end;
     keys.rebuild();

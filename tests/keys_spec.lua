@@ -124,4 +124,35 @@ test('a key held when picking starts does not count until pressed again', functi
     keys.usePreset('game');
 end);
 
+test('Enter xifui takes (attacking an enemy target) never reaches the game, release included', function ()
+    keys.usePreset('game');
+    local ENTER = 0x1C;
+    local asked = 0;
+    keys.enterTarget = function () asked = asked + 1; return true; end
+    local down = { key = ENTER, down = true };
+    keys.key_data(down);
+    eq(down.blocked, true, 'buffered press kept');
+    only(frame({ ENTER }), {}, 'held: the game sees nothing');
+    only(frame({ ENTER }), {}, 'still held');
+    eq(asked, 1, 'asked once a press');
+    local winUp = { lparam = 0xC01C0001 };
+    keys.windowKey(winUp);
+    eq(winUp.blocked, true, 'window release kept');
+    only(frame({}), {}, 'let go');
+    local up = { key = ENTER, down = false };
+    keys.key_data(up);
+    eq(up.blocked, true, 'buffered release kept, even after the state saw it up');
+    -- not taken: Enter is the game's as before
+    keys.enterTarget = function () return false; end
+    local d2 = { key = ENTER, down = true };
+    keys.key_data(d2);
+    eq(d2.blocked, nil, 'press to the game');
+    only(frame({ ENTER }), { ENTER }, 'the game sees Enter');
+    frame({});
+    local u2 = { key = ENTER, down = false };
+    keys.key_data(u2);
+    eq(u2.blocked, nil, 'release to the game');
+    keys.enterTarget = function () return false; end
+end);
+
 return results;

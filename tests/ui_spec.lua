@@ -363,6 +363,70 @@ test('trade: an offer of items and gil goes to the targeted NPC as 0x036', funct
     rawset(entity, 'GetServerId', realS);
 end);
 
+test('interact: right-click talks to NPCs, attacks enemies, opens menus for players; items dropped on NPCs trade', function ()
+    local interact = require('modules.ui.interact');
+    local targeting = require('modules.targeting');
+    local realAt, realN, realF, realS, realT = targeting.at, entity.GetName, entity.GetSpawnFlags, rawget(entity, 'GetServerId'), target.GetTargetIndex;
+    local current = 5;
+    target.GetTargetIndex = function () return current; end
+    local realSet = targeting.set;
+    targeting.set = function (i) current = i; end
+    entity.GetName = function (_, i) return i == 7 and 'Telepoint' or realN(_, i); end
+    entity.GetSpawnFlags = function (_, i) return i == 7 and 0x02 or realF(_, i); end
+    rawset(entity, 'GetServerId', function (_, i) return i == 7 and 0x0101 or 0; end);
+    eq(interact.kind(5), 'enemy'); eq(interact.kind(7), 'npc'); eq(interact.kind(2), 'player'); eq(interact.kind(1), 'self');
+    -- an NPC: targeted, then Enter held for the game a moment later
+    local taps = {};
+    interact.keys = { tap = function (k, n) taps[#taps + 1] = k; end };
+    targeting.at = function () return 7; end
+    eq(interact.onRightClick(10, 10), true, 'taken');
+    eq(current, 7, 'NPC targeted');
+    local t0 = os.clock(); while os.clock() - t0 < 0.1 do end
+    interact.tick();
+    eq(taps[1], 0x1C, 'Enter for the game');
+    -- an enemy: attack
+    local n0 = #sent;
+    targeting.at = function () return 5; end
+    interact.onRightClick(10, 10);
+    t0 = os.clock(); while os.clock() - t0 < 0.1 do end
+    interact.tick();
+    eq(sent[#sent], '/attack <t>', 'attacks'); eq(#sent, n0 + 1);
+    -- Enter on the enemy target: taken
+    eq(interact.enter(), true, 'Enter on an enemy');
+    current = 7;
+    eq(interact.enter(), false, 'Enter on an NPC is the game\'s');
+    -- a player: a menu with tell, trade, invite
+    targeting.at = function () return 2; end
+    W.menu = nil;
+    interact.onRightClick(10, 10);
+    eq(W.menu ~= nil, true, 'menu open');
+    local labels = {};
+    for _, it in ipairs(W.menu.items) do labels[it[1]] = it; end
+    eq(labels['Send tell'] ~= nil and labels['Trade'] ~= nil and labels['Invite to party'] ~= nil, true, 'player items');
+    labels['Invite to party'][2]();
+    eq(sent[#sent], '/pcmd add "Someone"', 'invite by name');
+    frames(1); noErrors();
+    W.menu = nil;
+    -- yourself
+    targeting.at = function () return 1; end
+    interact.onRightClick(10, 10);
+    eq(W.menu and W.menu.items[1][1], 'Heal', 'self menu');
+    W.menu = nil;
+    -- an item dropped on the NPC: Trade with it
+    targeting.at = function () return 7; end
+    interact.wm = ui.wm;
+    local trade = require('modules.ui.trade');
+    trade.clear();
+    eq(interact.dropped({ kind = 'item', gear = { bag = 0, index = 1 } }, 5, 5), true, 'dropped on the NPC');
+    eq(ui.wm.isOpen('trade'), true, 'trade open'); eq(#trade.offer, 1, 'offered');
+    targeting.at = function () return 5; end
+    eq(interact.dropped({ kind = 'item', gear = { bag = 0, index = 1 } }, 5, 5), false, 'not on an enemy');
+    trade.clear(); ui.wm.close('trade');
+    targeting.at, targeting.set, target.GetTargetIndex = realAt, realSet, realT;
+    entity.GetName, entity.GetSpawnFlags = realN, realF;
+    rawset(entity, 'GetServerId', realS);
+end);
+
 test('Esc closes the window on top first, then the next; bars stay', function ()
     ui.wm.open('character');
     ui.wm.open('inventory');

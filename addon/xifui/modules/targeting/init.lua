@@ -188,6 +188,20 @@ function M.mouse(e, free)
         e.blocked = true;
         return;
     end
+    -- a right press on someone acts on them (talk, attack, a menu: modules/ui/interact)
+    if e.message == 0x205 and M.swallowRUp then   -- WM_RBUTTONUP
+        M.swallowRUp = false;
+        e.blocked = true;
+        return;
+    end
+    if e.message == 0x204 and M.enabled and free then   -- WM_RBUTTONDOWN
+        local ok, taken = pcall(function () return require('modules.ui.interact').onRightClick(e.x, e.y); end);
+        if ok and taken then
+            e.blocked = true;
+            M.swallowRUp = true;
+        end
+        return;
+    end
     if e.message ~= WM_LBUTTONDOWN or not M.enabled or not free then return; end
     if M.onClick(e.x, e.y) then
         e.blocked = true;
