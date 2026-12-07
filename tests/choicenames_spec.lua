@@ -170,4 +170,55 @@ test('choice: Unity objectives (40) stay the game\'s', function ()
     eq(un, true, 'table 40');
 end)
 
+-- The box's drawing, with ImGui, the theme and the widgets stubbed (what is drawn is recorded).
+test('choice box: a see-through panel under the middle, answers indented, a star on the cursor', function ()
+    local drawn = { rects = {}, edges = {}, tris = 0, texts = {} };
+    local dl = {
+        AddRectFilled = function (_, a, b) drawn.rects[#drawn.rects + 1] = { a[1], a[2], b[1], b[2] }; end,
+        AddRect = function (_, a, b) drawn.edges[#drawn.edges + 1] = { a[1], a[2], b[1], b[2] }; end,
+        AddTriangleFilled = function (_, a) drawn.tris = drawn.tris + 1; drawn.lastTri = a; end,
+    };
+    local io = { DisplaySize = { x = 1920, y = 1080 } };
+    package.loaded['imgui'] = setmetatable({
+        GetIO = function () return io; end, Begin = function () return true; end,
+        GetWindowDrawList = function () return dl; end, GetMousePos = function () return 0, 0; end,
+    }, { __index = function () return function () end; end });
+    package.loaded['modules.ui.theme'] = { s = 1, C = { hover = { 1, 1, 1, 0.07 }, accent = { 1, 0.84, 0.54, 1 } },
+        u32 = function () return 0; end };
+    package.loaded['modules.ui.widgets'] = {
+        measure = function (t) return #t * 8, 16; end,
+        wrap = function (t) return { t }; end,
+        text = function (_, x, y, t, col) drawn.texts[#drawn.texts + 1] = { x = x, y = y, t = t, col = col }; end,
+    };
+    package.loaded['lib.gamestate'] = {};
+    package.loaded['lib.debug'] = { on = false, log = function () end };
+    local choice = require('modules.ui.windows.choice');
+    choice.cursorShown = function () return true; end
+    choice.q = { question = 'Welcome to New Gridania.', cursor = 2,
+        list = { { 'Aethernet.', 0 }, { 'Set Home Point.', 1 }, { 'Cancel.', 2 } } };
+    choice.draw(1);
+    local b = choice.box;
+    local cx, top = (b[1] + b[3]) / 2, b[2];
+    assert(cx < 960 and cx > 900, 'a little left of the middle: ' .. cx);
+    assert(top > 540 and top < 600, 'just under the middle: ' .. top);
+    eq(drawn.edges[1] and drawn.edges[1][1], b[1], 'a thin edge round it');
+    eq(drawn.texts[1].t, 'Welcome to New Gridania.', 'the question first');
+    eq(drawn.texts[1].col[1], 1, 'in white');
+    eq(drawn.texts[2].t, 'Aethernet.', 'then the answers');
+    assert(drawn.texts[2].x - drawn.texts[1].x >= 20, 'indented under the question');
+    eq(drawn.texts[2].x, drawn.texts[4].x, 'all at one indent');
+    eq(drawn.tris, 8, 'one star');
+    local r = choice.rows[2];
+    assert(drawn.lastTri[2] > r[2] - 8 and drawn.lastTri[2] < r[4] + 8, 'the star by the cursor\'s row');
+    assert(drawn.lastTri[1] < drawn.texts[3].x, 'before its text');
+    -- a long list stays above the talk box and on the screen
+    local x, y = choice.place(1920, 1080, 400, 700, 1);
+    assert(y + 700 <= 1080 - 300 and y >= 40, 'kept up: ' .. y);
+    x, y = choice.place(1920, 1080, 400, 1000, 1);
+    eq(y, 40, 'too tall: from the top');
+    choice.q = nil;
+    choice.draw(1);
+    eq(choice.box, nil, 'gone with the choice');
+end)
+
 return results;

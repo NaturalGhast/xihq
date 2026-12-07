@@ -261,6 +261,38 @@ local function ownCursor(io, on)
     debug.log('choice: %s', on and 'the game hid the mouse: XIHQ draws it' or 'mouse back to Windows');
 end
 
+-- The box's look (FFXIV's submenu): a dark see-through panel, a thin light edge, the question on top in
+-- white, the answers indented under it, a small gold star before the one the cursor is on.
+M.LOOK = {
+    fill = { 0.09, 0.09, 0.10 }, fillA = 0.78, edge = { 1, 1, 1 }, edgeA = 0.32,
+    question = { 1, 1, 1, 1 }, answer = { 0.86, 0.86, 0.84, 1 }, chosen = { 1, 1, 1, 1 },
+};
+
+---A small five-point star (the marker), centred on cx, cy.
+local function star(dl, cx, cy, r, col)
+    local outer, inner = {}, {};
+    for k = 0, 4 do
+        local a = -math.pi / 2 + k * 2 * math.pi / 5;
+        outer[k] = { cx + r * math.cos(a), cy + r * math.sin(a) };
+        local b = a + math.pi / 5;
+        inner[k] = { cx + r * 0.45 * math.cos(b), cy + r * 0.45 * math.sin(b) };
+    end
+    for k = 0, 4 do dl:AddTriangleFilled(outer[k], inner[(k + 4) % 5], inner[k], col); end
+    for k = 1, 3 do dl:AddTriangleFilled(inner[0], inner[k], inner[k + 1], col); end
+end
+M.star = star;
+
+---Where the box goes (screen size, its size, scale): just under the screen's middle and a little left of
+---it, by the NPC; kept above the talk box and on the screen.
+function M.place(sw, sh, bw, bh, s)
+    local bx = sw * 0.5 - bw / 2 - sw * 0.02;
+    local by = sh * 0.5 + 12 * s;
+    by = math.min(by, sh - 300 * s - bh);
+    by = math.max(by, 40 * s);
+    bx = math.max(20 * s, math.min(bx, sw - bw - 20 * s));
+    return bx, by;
+end
+
 function M.draw(scale)
     local q = M.q;
     local io = imgui.GetIO();
@@ -271,16 +303,21 @@ function M.draw(scale)
     end
     ownCursor(io, not M.cursorShown());
     local s = theme.s;
+    local L = M.LOOK;
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
 
-    local bw = math.min(560 * s, sw - 40 * s);
-    local pad = 18 * s;
-    local qlines = q.question ~= '' and W.wrap(q.question, bw - pad * 2, 17) or {};
-    local rh = 36 * s;
-    local head = #qlines > 0 and (#qlines * 24 * s + 14 * s) or 0;
-    local bh = pad * 2 + head + #q.list * rh;
-    local bx = (sw - bw) / 2;
-    local by = sh - 150 * s - 140 * s - bh - 30 * s;   -- above where the talk box sits
+    local QS, AS = 16, 15;                    -- text sizes: question, answers
+    local pad, indent = 16 * s, 40 * s;       -- the edge; where answers start (the star sits in it)
+    local qh, rh = 23 * s, 24 * s;            -- a question line, an answer row
+    local widest = 0;
+    for _, it in ipairs(q.list) do widest = math.max(widest, (W.measure(it[1], AS)) or 0); end
+    local qw = q.question ~= '' and (W.measure(q.question, QS) or 0) or 0;
+    local maxW = math.min(640 * s, sw - 40 * s);
+    local bw = math.max(260 * s, math.min(maxW, math.max(qw + pad * 2, widest + indent + pad + 8 * s)));
+    local qlines = q.question ~= '' and W.wrap(q.question, bw - pad * 2, QS) or {};
+    local head = #qlines > 0 and (#qlines * qh + 6 * s) or 0;
+    local bh = pad * 0.8 + head + #q.list * rh + pad * 0.8;
+    local bx, by = M.place(sw, sh, bw, bh, s);
 
     imgui.SetNextWindowPos({ bx, by }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ bw, bh }, ImGuiCond_Always);
@@ -290,33 +327,24 @@ function M.draw(scale)
     local ok, err = pcall(function ()
         if not began then return; end
         local dl = imgui.GetWindowDrawList();
-        theme.panel(dl, bx, by, bx + bw, by + bh);
-        dl:AddRect({ bx, by }, { bx + bw, by + bh }, theme.u32(theme.C.line, 0.9), 8 * s, 0, 1.5 * s);
-        local y = by + pad;
+        dl:AddRectFilled({ bx, by }, { bx + bw, by + bh }, theme.u32(L.fill, L.fillA), 6 * s);
+        dl:AddRect({ bx, by }, { bx + bw, by + bh }, theme.u32(L.edge, L.edgeA), 6 * s, 0, 1 * s);
+        local y = by + pad * 0.8;
         for i, line in ipairs(qlines) do
-            W.text(dl, bx + pad, y + (i - 1) * 24 * s, line, theme.C.title, 17, false, true);
+            W.text(dl, bx + pad, y + (i - 1) * qh, line, L.question, QS, false, true);
         end
-        if #qlines > 0 then
-            y = y + #qlines * 24 * s + 4 * s;
-            theme.rule(dl, bx + pad, bx + bw - pad, y);
-            y = y + 10 * s;
-        end
+        y = y + head;
         local mx, my = imgui.GetMousePos();
         M.rows = {};
         for pos, it in ipairs(q.list) do
-            local r = { bx + 8 * s, y, bx + bw - 8 * s, y + rh - 2 * s };
+            local r = { bx + 6 * s, y, bx + bw - 6 * s, y + rh };
             M.rows[pos] = r;
             local hover = mx >= r[1] and mx <= r[3] and my >= r[2] and my <= r[4];
             if hover and not q.chosen and pos ~= q.hover then q.hover = pos; end
             local on = pos == q.cursor;
-            if on then dl:AddRectFilled({ r[1], r[2] }, { r[3], r[4] }, theme.u32(theme.C.select), 5 * s); end
-            if hover then dl:AddRectFilled({ r[1], r[2] }, { r[3], r[4] }, theme.u32(theme.C.hover), 5 * s); end
-            if on then
-                local ax, ay = r[1] + 14 * s, (r[2] + r[4]) / 2;
-                dl:AddTriangleFilled({ ax - 5 * s, ay - 7 * s }, { ax - 5 * s, ay + 7 * s }, { ax + 6 * s, ay },
-                    theme.u32(theme.C.accent));
-            end
-            W.text(dl, r[1] + 30 * s, r[2] + 8 * s, it[1], on and theme.C.title or theme.C.text, 16, false, true);
+            if hover then dl:AddRectFilled({ r[1], r[2] }, { r[3], r[4] }, theme.u32(theme.C.hover), 4 * s); end
+            if on then star(dl, bx + indent - 13 * s, (r[2] + r[4]) / 2, 6.5 * s, theme.u32(theme.C.accent)); end
+            W.text(dl, bx + indent, r[2] + 3 * s, it[1], on and L.chosen or L.answer, AS, false, true);
             y = y + rh;
         end
         M.box = { bx, by, bx + bw, by + bh };
