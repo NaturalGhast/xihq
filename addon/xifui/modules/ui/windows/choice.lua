@@ -35,6 +35,7 @@ M.menu = function () return gamestate.menu(); end
 M.tap = function () end   -- set by xifui: (dik, polls) presses a key for the game
 M.find = function () return data.findQuery(); end
 M.zoneName = function (id)
+    if not id or id <= 0 then return nil; end   -- zone 0 is Ashita's "unknown", never a destination
     local n = AshitaCore:GetResourceManager():GetString('zones.names', id);
     return (n and n ~= '') and n or nil;
 end

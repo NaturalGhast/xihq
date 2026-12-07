@@ -1132,7 +1132,7 @@ test('choice: the event engine on a choice gives its message, cursor and mask', 
         read_uint32 = function (a) return (bytes[a] or 0) + (bytes[a + 1] or 0) * 256 + (bytes[a + 2] or 0) * 65536 + (bytes[a + 3] or 0) * 16777216; end,
     };
     local ev, code, refs, ext = 0x1000, 0x2000, 0x3000, 0x4000;
-    w32(ev + 0x1C, refs); w32(ev + 0x20, code); w32(ev + 0x260, ext);
+    w32(ev + 0x1C, refs); w32(ev + 0x20, code); w32(ev + 0x25C, ext);   -- ExtData[0] only, for now
     -- 24 [ref 2] [local 5] [ref 0], then 25 (waiting)
     w8(code + 10, 0x24); w16(code + 11, 0x8002); w16(code + 13, 5); w16(code + 15, 0x8000); w8(code + 17, 0x25);
     w32(refs + 8, 7321); w32(refs, 0); w32(ext + 20, 1);
@@ -1158,15 +1158,18 @@ test('choice: the event engine on a choice gives its message, cursor and mask', 
     eq(q and q.mask, 0xFFFFFFF0, 'D4 00: mask');
     w16(ev + 0x256, 20);   -- on the D4 itself
     eq(data.queryAt(ev) and data.queryAt(ev).msg, 11105, 'on the D4');
-    -- the running copy of the work (ExtData[1], +0x264) is read when set; the first copy above is the fallback
+    -- the running copy of the work (ExtData[1], +0x260) is read when set; the first copy above is the fallback.
+    -- +0x264 is a change counter, never read as a pointer.
     local ext1 = 0x5000;
-    w32(ev + 0x264, ext1); w32(ext1 + 4 * 0x0D, 4); w32(ext1 + 4 * 0x0C, 0xFFFFFF0F);
+    w32(ev + 0x264, 3);
+    eq(data.workLocal(ev, 0x0D), 2, 'a change counter is not the work');
+    w32(ev + 0x260, ext1); w32(ext1 + 4 * 0x0D, 4); w32(ext1 + 4 * 0x0C, 0xFFFFFF0F);
     q = data.queryAt(ev);
     eq(q and q.cursor, 4, 'running work: cursor');
     eq(q and q.mask, 0xFFFFFF0F, 'running work: mask');
     eq(data.workLocal(ev, 0x0D), 4, 'workLocal reads the running copy');
     eq(data.workLocal(ev, 0x0D, 0), 2, 'and the first copy on request');
-    w32(ev + 0x264, 0);
+    w32(ev + 0x260, 0); w32(ev + 0x264, 0);
     bytes[code + 21] = 0x01;   -- D4 01: something else
     eq(data.queryAt(ev), nil, 'other D4 subs: not a choice');
     data.mem = mem;

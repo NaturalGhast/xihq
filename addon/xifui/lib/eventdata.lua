@@ -6,9 +6,10 @@
 * the query opcode come from atom0s's XiEvents ("Event VM Structures.md", "OpCodes/0x0024.md"):
 *   +0x1C References (u32 table; a 0x8000 | n operand reads entry n)   +0x20 EventData (the byte code)
 *   +0x256 ExecPointer (u16, index into EventData)
-*   +0x260 ExtData[0], +0x264 ExtData[1]: the event's extended data, WorkLocal u32[80] first. [0] is a copy
+*   +0x25C ExtData[0], +0x260 ExtData[1]: the event's extended data, WorkLocal u32[80] first. [0] is a copy
 *          kept as it started; [1] is the one the running event changes (its work, its mask, a message's
-*          numbers), so that is the one read, [0] only when [1] is not set.
+*          numbers and zone names: a home point's lists), so that is the one read, as the game's own
+*          getworkofs does. +0x264 is a counter of [1]'s changes, not a pointer.
 *   0x24 msg:u16 cursor:u16 mask:u16 opens a choice; 0x25 waits on it.
 *
 * The dialogue file: zone z's English table is file 6420 + z (85591 + z - 256 from zone 256). First dword
@@ -50,12 +51,14 @@ end
 
 -- ---------------------------------------------------------------- the event engine
 
+M.EXT0, M.EXT1 = 0x25C, 0x260;
+
 ---The event's work (its extended data): the running copy (ExtData[1]), else the first.
 function M.ext(ev, which)
     local mem = M.mem();
-    if which then return mem.read_uint32(ev + (which == 0 and 0x260 or 0x264)); end
-    local e = mem.read_uint32(ev + 0x264);
-    if e == 0 then e = mem.read_uint32(ev + 0x260); end
+    if which then return mem.read_uint32(ev + (which == 0 and M.EXT0 or M.EXT1)); end
+    local e = mem.read_uint32(ev + M.EXT1);
+    if e == 0 then e = mem.read_uint32(ev + M.EXT0); end
     return e;
 end
 
