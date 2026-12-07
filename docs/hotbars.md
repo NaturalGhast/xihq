@@ -3,7 +3,7 @@
 Ten hotbars of twelve slots each. Put spells, abilities, weapon skills, items and your own macros on
 them. They page through sets, keep a set for each job, and lock so nothing is dragged off by mistake.
 
-<!-- screenshot: hotbar 1 with paging arrows and the lock at its left, a recast sweep on one slot and a skillchain glow on another -->
+<!-- screenshot: hotbar 1 with the page chevrons at its left and the lock at its right, a recast sweep on one slot and a skillchain glow on another -->
 
 ## What's on a hotbar
 
@@ -24,7 +24,8 @@ them. They page through sets, keep a set for each job, and lock so nothing is dr
 - **Paging**: see [Pages](#pages).
 - **Layout**: 12x1, 6x2, 4x3, 3x4, 2x6 or 1x12.
 
-Move and size the hotbars in [HUD Layout](hud-layout.md).
+The bars are centred on their slots, so hotbar 1's slots line up with the bars above it. Move and size
+the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Default** there puts it back.
 
 ## Common tasks
 
@@ -45,7 +46,8 @@ on, what it allows, and how it differs from the lock, once it lands. -->
 
 ## The lock
 
-- Click the lock at the left of hotbar 1, or turn on **Lock hotbars** on the Hotbars page.
+- Click the lock at the right end of hotbar 1. Its tooltip says *Hotbars locked* or *Hotbars unlocked*.
+  **Lock hotbars** on the Hotbars page is the same setting. They start unlocked.
 - While locked, nothing can be dragged off or between slots, and right-click has no *Remove*. You can
   still drop actions and items on from their windows.
 - Click the lock again to unlock.
@@ -54,10 +56,11 @@ on, what it allows, and how it differs from the lock, once it lands. -->
 
 There are ten hotbar sets, and each bar shows one of them (its own, to start).
 
-1. Turn on **Paging** for a bar. Bar 1 has it on to start.
-2. Arrows and the set's number appear at the bar's left. Click them to step through the sets.
-3. To page with keys, give **Next hotbar page** and **Previous hotbar page** a key on the Keybind page.
-   They have none to start.
+1. Tick **Paging** for a bar on the Hotbars page. Bar 1 has it on to start.
+2. A pair of chevrons appears at the bar's left, with the set's number between them. The upper one is
+   **Next hotbar page**, the lower one **Previous hotbar page**.
+3. To page with keys, give **Next hotbar page** and **Previous hotbar page** a key on the Keybind page
+   (*Hotbars* group). They have none to start. The keys page every bar that has Paging on.
 
 A paged bar's slot keys use whichever set it shows. Turn Paging off and the bar goes back to its own
 set.
