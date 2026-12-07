@@ -636,7 +636,9 @@ local function apply(phase)
             local along = cx * ux + cy * uy + cz * uz;                       -- negative: in toward the head
             local px, py, pz = cx - along * ux, cy - along * uy, cz - along * uz;
             local across = math.sqrt(px * px + py * py + pz * pz);
-            local wall = along < -PUSH_SLACK and across <= math.max(0.1, -along * 0.5);
+            -- (straight in: up close the game's own nudge, 0.02 in and 0.06 across every frame, passed for a
+            -- wall when any sideways move under 0.1 did, and held the camera at the head in the open)
+            local wall = along < -PUSH_SLACK and across <= -along * 0.5;
             if M.trace and M.sys.now() < M.trace then
                 debug.log('trace: wrote %.2f (held %.2f near %s) game in %+.3f across %.3f%s',
                     wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', along, across, wall and ' WALL' or '');

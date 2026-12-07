@@ -1217,6 +1217,27 @@ test('walls: the game nudging the camera up, or the character moving, is not a w
     eq(camera.O.near, nil, 'the character moving is not a wall');
 end);
 
+test('walls: up close, the game nudging the camera a little in and sideways is not a wall', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    camera.update(); camera.beginScene(true);
+    setCam(orbit.position(f, 0, 0.3, 0.57), f); camera.endScene(true);   -- pulled in to the head once
+    near(camera.O.near, 0.57, 'held there at first');
+    for _ = 1, 240 do                                          -- then, in the open, only the game's nudge
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        local c = getCam();
+        local yaw, pitch, d = orbit.angles(c, f);
+        local p = orbit.position(f, yaw + 0.058 / math.max(d, 0.05), pitch, d - 0.02);   -- 0.02 in, 0.06 across
+        setCam(p, f);
+        camera.endScene(true);
+    end
+    eq(camera.O.near, nil, 'back out to the held distance (it stayed at the head, jittering)');
+    near(select(3, drawn()), 10, 'at the held distance', 0.3);
+end);
+
 test('walls: against a wall the camera holds still, then probes back out only by a hair', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
