@@ -13,6 +13,8 @@ local Store     = require('modules.chat.store');
 local compose   = require('modules.chat.compose');
 local enc       = require('lib.encoding');
 local gamestate = require('lib.gamestate');
+local theme     = require('modules.ui.theme');
+local xivfont   = require('modules.ui.xivfont');
 
 local M = {};
 
@@ -394,18 +396,16 @@ local function inputCallback(data)
 end
 
 -- ---------------------------------------------------------------- drawing
+-- FFXIV's chat log (look.lua): the lines over a soft shadow; under them the channel's name, the round
+-- chat-mode button and the input line; at the bottom the tabs in one bar with +, settings and hide.
 
-local function u32(color, alpha)
-    local key = color;
-    local cache = C.colorCache[key];
-    if cache and cache.a == alpha then return cache.v; end
-    local v = imgui.GetColorU32({ color[1], color[2], color[3], alpha });
-    C.colorCache[key] = { a = alpha, v = v };
-    return v;
-end
+local look = require('modules.chat.look');
 
 local TS_COLOR = { 0.62, 0.64, 0.68 };
-local SHADOW   = { 0, 0, 0 };
+
+-- How far the pieces under the log reach, at k = 1 (15 px text).
+local ROW = { label = 22, input = 24, gap = 4, tabs = 30, pad = 10 };
+M.ROW = ROW;
 
 -- Builds a line's runs (timestamp first) and wraps them for this width and font size.
 local function lineRows(line, width, key, measure)
@@ -426,23 +426,38 @@ local function lineRows(line, width, key, measure)
     return line.rows;
 end
 
-local function measure(t)
-    local w = imgui.CalcTextSize(t);
-    return w;
+-- The "new lines" marker at the log's bottom right: click to go to the newest.
+local function newLinesButton(dl, x1, y1, px, k)
+    local label = 'New lines';
+    local tw = look.measure(label, px * 0.9, 'body');
+    local h = px * 1.3;
+    local w = tw + h * 1.4;
+    local x0, y0 = x1 - w, y1 - h;
+    imgui.SetCursorScreenPos({ x0, y0 });
+    imgui.InvisibleButton('##xifui_jump', { w, h });
+    local hover = imgui.IsItemHovered();
+    dl:AddRectFilled({ x0, y0 }, { x0 + w, y0 + h }, theme.u32({ 0.10, 0.10, 0.10 }, hover and 0.95 or 0.85), h / 2);
+    dl:AddRect({ x0, y0 }, { x0 + w, y0 + h }, theme.u32(theme.C.gold, hover and 0.9 or 0.6), h / 2, 0, math.max(1, k));
+    look.text(dl, x0 + h * 0.5, y0 + (h - px * 0.9) / 2, label, hover and theme.C.accent or theme.C.text, px * 0.9, 'body');
+    local cx, cy, r = x0 + w - h * 0.5, y0 + h / 2, h * 0.18;
+    dl:AddTriangleFilled({ cx - r, cy - r * 0.5 }, { cx + r, cy - r * 0.5 }, { cx, cy + r * 0.7 }, theme.u32(theme.C.accent));
+    return imgui.IsItemClicked(0);
 end
 
 -- Draws the log of one tab. Only the lines on screen are drawn.
-local function drawLog(tab, fontSize)
+local function drawLog(tab, fontSize, k)
     local avail = { imgui.GetContentRegionAvail() };
     local width = avail[1] - 8;
-    local lh = imgui.GetTextLineHeight() + 1;
-    local key = ('%d:%d:%s:%s'):fmt(math.floor(width), fontSize, tostring(S.timestamps), S.ts_format);
+    local lh = look.xiv and math.floor(fontSize * 1.18 + 0.5) or (imgui.GetTextLineHeight() + 1);
+    local function measure(t) return look.measure(t, fontSize, 'body'); end
+    local key = ('%d:%d:%s:%s:%s'):fmt(math.floor(width), fontSize, tostring(S.timestamps), S.ts_format,
+        tostring(look.xiv));
 
     -- Row offsets for the whole view (rebuilt when a line arrives or the width changes).
     if tab.rowsKey ~= key or tab.rows == nil then
         local starts, total = {}, 0;
-        for k, line in ipairs(tab.view) do
-            starts[k] = total;
+        for n, line in ipairs(tab.view) do
+            starts[n] = total;
             total = total + #lineRows(line, width, key, measure);
         end
         tab.rows = { starts = starts, total = total };
@@ -477,25 +492,25 @@ local function drawLog(tab, fontSize)
     local mx, my = imgui.GetMousePos();
     local hovered = imgui.IsWindowHovered();
     C.hoverLine = nil;
-    local shadowCol = u32(SHADOW, 0.85);
     local lastRow = (scrollY + viewH) / lh + 1;
+    -- lines sit a little lower in their row in FFXIV's face (its line height runs taller than ImGui's)
+    local dy = look.xiv and math.floor((lh - fontSize) / 2) or 0;
 
-    for k = lo, #tab.view do
-        local line = tab.view[k];
-        local rowTop = starts[k];
+    for n = lo, #tab.view do
+        local line = tab.view[n];
+        local rowTop = starts[n];
         if rowTop > lastRow then break; end
         local rows = line.rows;
         local top = y0 + rowTop * lh;
         local bottom = top + #rows * lh;
         if hovered and my >= top and my < bottom and mx >= x0 and mx <= x0 + width then
             C.hoverLine = line;
-            dl:AddRectFilled({ x0 - 2, top }, { x0 + width + 2, bottom }, u32({ 1, 1, 1 }, 0.06), 2);
+            dl:AddRectFilled({ x0 - 2, top }, { x0 + width + 2, bottom }, theme.u32({ 1, 1, 1 }, 0.06), 2);
         end
         for r, row in ipairs(rows) do
-            local y = top + (r - 1) * lh;
+            local y = top + (r - 1) * lh + dy;
             for _, run in ipairs(row) do
-                if S.shadow then dl:AddText({ x0 + run.x + 1, y + 1 }, shadowCol, run.t); end
-                dl:AddText({ x0 + run.x, y }, u32(run.src.color, 1), run.t);
+                look.text(dl, x0 + run.x, y, run.t, run.src.color, fontSize, 'body', S.shadow);
             end
         end
     end
@@ -503,10 +518,7 @@ local function drawLog(tab, fontSize)
     -- Scrolled up and new lines came: a button to jump to the newest.
     if (tab.newLines or 0) > 0 and not tab.stick then
         local wx, wy = imgui.GetWindowPos();
-        local label = 'New lines  v##xifui_jump';
-        local bw = imgui.CalcTextSize('New lines  v') + 12;
-        imgui.SetCursorScreenPos({ wx + imgui.GetWindowWidth() - bw - 12, wy + imgui.GetWindowHeight() - lh - 8 });
-        if imgui.SmallButton(label) then
+        if newLinesButton(dl, wx + imgui.GetWindowWidth() - 8 * k, wy + imgui.GetWindowHeight() - 4 * k, fontSize, k) then
             tab.stick = true;
             tab.wasTotal = -1;
         end
@@ -517,6 +529,7 @@ local function drawLog(tab, fontSize)
         C.ctxLine = C.hoverLine;
         imgui.OpenPopup('##xifui_linectx');
     end
+    local np = look.pushMenu();
     if imgui.BeginPopup('##xifui_linectx') then
         local line = C.ctxLine;
         if line then
@@ -543,11 +556,12 @@ local function drawLog(tab, fontSize)
         end
         imgui.EndPopup();
     end
+    look.popMenu(np);
 end
 
--- The tab's right-click menu: rename, channels, remove.
+-- The tab's right-click menu: rename, channels, move, remove.
 local function tabMenu(k, tab)
-    if not imgui.BeginPopupContextItem('##tabctx' .. k) then return; end
+    if not imgui.BeginPopup('##tabctx' .. k) then return; end
     local name = { tab.name };
     imgui.SetNextItemWidth(160);
     if imgui.InputText('Name', name, 32) then
@@ -586,17 +600,11 @@ local function channelLabel()
     end
     return channels.info[st.channel].label;
 end
+M.channelLabel = channelLabel;
 
-local function drawInput(fontSize)
-    local info = channels.info[C.state.channel] or channels.info.say;
-    -- The channel button is just its name in the channel's colour.
-    imgui.PushStyleColor(ImGuiCol_Text, { info.color[1], info.color[2], info.color[3], 1 });
-    imgui.PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 });
-    imgui.PushStyleColor(ImGuiCol_ButtonHovered, { 1, 1, 1, 0.10 });
-    imgui.PushStyleColor(ImGuiCol_ButtonActive, { 1, 1, 1, 0.18 });
-    if imgui.Button(channelLabel() .. '##xifui_ch') then imgui.OpenPopup('##xifui_chpick'); end
-    imgui.PopStyleColor(4);
-    if imgui.IsItemHovered() then imgui.SetTooltip('Channel. Type /p, /l, /t Name ... to switch.'); end
+-- The channel picker (the round chat-mode button and the channel's name open it).
+local function channelPicker()
+    local np = look.pushMenu();
     if imgui.BeginPopup('##xifui_chpick') then
         for _, ch in ipairs(channels.speakable) do
             local c = channels.info[ch].color;
@@ -605,9 +613,9 @@ local function drawInput(fontSize)
                 if imgui.BeginMenu('Tell') then
                     imgui.PopStyleColor();
                     if #C.names == 0 then imgui.TextDisabled('Type /t Name'); end
-                    for k = 1, math.min(#C.names, 12) do
-                        if imgui.MenuItem(C.names[k]) then
-                            C.state.channel, C.state.target = 'tell', C.names[k];
+                    for n = 1, math.min(#C.names, 12) do
+                        if imgui.MenuItem(C.names[n]) then
+                            C.state.channel, C.state.target = 'tell', C.names[n];
                         end
                     end
                     imgui.EndMenu();
@@ -622,8 +630,22 @@ local function drawInput(fontSize)
         end
         imgui.EndPopup();
     end
-    imgui.SameLine(0, 6);
-    imgui.SetNextItemWidth(-1);
+    look.popMenu(np);
+end
+
+-- What the empty input line says.
+local function hint()
+    if S.open_enter then return 'Enter to chat'; end
+    if S.open_space then return 'Space to chat'; end
+    if S.open_slash then return '/ to type a command'; end
+    return '';
+end
+
+-- The input line itself, in the box given.
+local function drawInputLine(x0, y0, x1, y1)
+    local fh = tonumber(imgui.GetFrameHeight()) or (y1 - y0);
+    imgui.SetCursorScreenPos({ x0, y0 + math.floor((y1 - y0 - fh) / 2) });
+    imgui.SetNextItemWidth(x1 - x0);
 
     if C.openWith then
         imgui.SetKeyboardFocusHere(0);
@@ -635,16 +657,19 @@ local function drawInput(fontSize)
     end
     local flags = bit.bor(ImGuiInputTextFlags_EnterReturnsTrue, ImGuiInputTextFlags_CallbackHistory,
         ImGuiInputTextFlags_CallbackCompletion, ImGuiInputTextFlags_CallbackAlways);
-    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0, 0, 0, 0.25 + C.alpha * 0.4 });
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_FrameBgHovered, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_FrameBgActive, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_TextSelectedBg, { 1.00, 0.82, 0.45, 0.35 });
     -- Enter keeps the line active (only for this widget): while it is active Ashita keeps every key from the
     -- game, so the game never sees the Enter that sent a line. It is closed below once Enter is let go.
     local io = imgui.GetIO();
     local keep = io.ConfigInputTextEnterKeepActive;
     pcall(function () io.ConfigInputTextEnterKeepActive = true; end);
-    local entered = imgui.InputTextWithHint('##xifui_input' .. C.inputGen, 'Space to chat', C.input, 256, flags,
+    local entered = imgui.InputTextWithHint('##xifui_input' .. C.inputGen, hint(), C.input, 256, flags,
         inputCallback);
     pcall(function () io.ConfigInputTextEnterKeepActive = keep; end);
-    imgui.PopStyleColor();
+    imgui.PopStyleColor(4);
     local was = C.typing;
     C.typing = imgui.IsItemActive();
 
@@ -678,13 +703,131 @@ local function drawInput(fontSize)
     end
 end
 
+-- The channel's name over the input line, the round chat-mode button and the line.
+local function drawInput(dl, x0, x1, labelY, inY, k, px)
+    local info = channels.info[C.state.channel] or channels.info.say;
+    local inH = ROW.input * k;
+    local bs = math.floor(inH * 1.45 + 0.5);
+    if look.round(dl, '##xifui_ch', 'bubble', x0, inY + (inH - bs) / 2, bs) then imgui.OpenPopup('##xifui_chpick'); end
+    if imgui.IsItemHovered() then imgui.SetTooltip('Channel. Type /p, /l, /t Name ... to switch.'); end
+
+    local fx0 = x0 + bs + 4 * k;
+    look.field(dl, fx0, inY, x1, inY + inH, k, C.typing);
+
+    -- the channel's name, FFXIV's "Say" over the line's left end
+    local label = channelLabel();
+    local lpx = px * 1.35;
+    local lw = look.measure(label, lpx, 'body');
+    local lx, ly = fx0 + 18 * k, labelY + ROW.label * k - lpx * 1.05;
+    imgui.SetCursorScreenPos({ lx, labelY });
+    imgui.InvisibleButton('##xifui_chlabel', { math.max(1, lw), ROW.label * k });
+    if imgui.IsItemClicked(0) then imgui.OpenPopup('##xifui_chpick'); end
+    look.text(dl, lx, ly, label, { info.color[1], info.color[2], info.color[3] }, lpx, 'body', true);
+    channelPicker();
+
+    drawInputLine(fx0 + 10 * k, inY, x1 - 10 * k, inY + inH);
+end
+
+-- The tabs in one bar, then +, settings and hide. Returns nothing; switching tabs happens here.
+local function drawTabs(dl, x0, y0, x1, k, px)
+    local tabs = C.store.tabs;
+    local h = ROW.tabs * k;
+    local bs = math.floor(h * 0.92 + 0.5);
+    local gap = 3 * k;
+    local buttonsW = (bs + gap) * 3;
+    local tpx = px * 1.12;
+    local lead, tail = h * 0.30, h * 1.10;   -- the bar's ends: the round end, and room after the last tab
+
+    local widths, total = {}, 0;
+    for n, tab in ipairs(tabs) do
+        widths[n] = look.measure(tab.name, tpx, 'body') + 34 * k;
+        total = total + widths[n];
+    end
+    local room = (x1 - x0) - buttonsW - gap - lead - tail;
+    if total > room and total > 0 then
+        local f = math.max(0.3, room / total);
+        for n = 1, #widths do widths[n] = widths[n] * f; end
+        total = total * f;
+    end
+    local barX1 = x0 + lead + total + tail;
+    look.bar(dl, x0, y0, barX1, y0 + h, k);
+
+    local x = x0 + lead;
+    local cy = y0 + h / 2;
+    for n, tab in ipairs(tabs) do
+        local w = widths[n];
+        imgui.SetCursorScreenPos({ x, y0 });
+        imgui.InvisibleButton('##xifui_tab' .. n, { math.max(1, w), h });
+        local hover = imgui.IsItemHovered();
+        if imgui.IsItemClicked(0) and not tab.active then C.store:setActive(tab); end
+        if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end
+        if hover then
+            look.tabHover(dl, x + 2 * k, y0 + 3 * k, x + w - 2 * k, y0 + h - 3 * k, imgui.IsMouseDown(0));
+            if (tab.unread or 0) > 0 and not tab.active then
+                imgui.SetTooltip(('%d new line%s'):fmt(tab.unread, tab.unread == 1 and '' or 's'));
+            end
+        end
+        -- the pip: gold by the tab in view; pink for a new tell, orange for new lines
+        local pr = 3.2 * k;
+        if tab.active then
+            look.pip(dl, x + 11 * k, cy, pr, nil);
+        elseif tab.unreadTell then
+            look.pip(dl, x + 11 * k, cy, pr, { 1.0, 0.56, 0.82 });
+        elseif (tab.unread or 0) > 0 then
+            look.pip(dl, x + 11 * k, cy, pr, { 1.0, 0.62, 0.20 });
+        end
+        local col = tab.active and { 1, 1, 1 } or (tab.unreadTell and { 1.0, 0.70, 0.88 } or { 0.80, 0.80, 0.78 });
+        local tw = look.measure(tab.name, tpx, 'body');
+        local lx = x + 18 * k + math.max(0, (w - 24 * k - tw) / 2);
+        imgui.PushClipRect({ x + 16 * k, y0 }, { x + w - 2 * k, y0 + h }, true);
+        look.text(dl, lx, cy - tpx * 0.55, tab.name, col, tpx, 'body', true);
+        imgui.PopClipRect();
+        x = x + w;
+        look.sep(dl, x, y0 + h * 0.18, y0 + h * 0.82, k);
+        local np = look.pushMenu();
+        local okM, errM = pcall(tabMenu, n, tab);
+        look.popMenu(np);
+        if not okM then error(errM, 0); end
+    end
+
+    -- +, settings, hide the log
+    local bx, by = barX1 + gap * 2, y0 + (h - bs) / 2;
+    if look.round(dl, '##xifui_addtab', 'plus', bx, by, bs) then
+        C.store:addTab({ name = 'New', channels = { 'say', 'party' } });
+        C.store:setActive(tabs[#tabs]);
+        saveTabs();
+    end
+    if imgui.IsItemHovered() then imgui.SetTooltip('New tab (right-click a tab to choose its channels)'); end
+    bx = bx + bs + gap;
+    if look.round(dl, '##xifui_chatcfg', 'gear', bx, by, bs) and M.openSettings then M.openSettings('chat'); end
+    if imgui.IsItemHovered() then imgui.SetTooltip('Chat settings'); end
+    bx = bx + bs + gap;
+    if look.round(dl, '##xifui_hidelog', 'close', bx, by, bs, S.log_hidden) then M.setLogHidden(not S.log_hidden); end
+    if imgui.IsItemHovered() then imgui.SetTooltip(S.log_hidden and 'Show the log' or 'Hide the log (the line and tabs stay)'); end
+end
+
+-- The height under the log: the channel's name, the input line and the tabs.
+local function footH(k) return (ROW.label + ROW.input + ROW.gap + ROW.tabs + ROW.pad / 2) * k; end
+M.footH = footH;
+
+---Hides or shows the log, keeping the bottom of the window where it is.
+function M.setLogHidden(hide)
+    if (S.log_hidden == true) == hide then return; end
+    S.log_hidden = hide;
+    C.resize = hide and 'hide' or 'show';
+    save();
+end
+
 ---d3d_present: draws the window.
 function M.draw(scale)
     if not S.enabled then return; end
     if not gamestate.loggedIn() or gamestate.interfaceHidden() then return; end
 
     local fontSize = math.floor(S.font_size * (S.auto_scale and scale or 1) + 0.5);
+    local k = fontSize / 15;
     local pushed = pcall(imgui.PushFont, C.font, fontSize);
+    look.font, look.fontPx = C.font, fontSize;
+    look.xiv = S.xiv_font ~= false and xivfont.ready;
 
     -- Background: full while in use, faded when idle.
     local t = now();
@@ -695,67 +838,77 @@ function M.draw(scale)
 
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+    local foot = footH(k);
+    local minH = S.log_hidden and foot or foot + 80 * k;
     imgui.SetNextWindowPos({ math.floor(sw * 0.01), math.floor(sh * 0.62) }, ImGuiCond_FirstUseEver);
     imgui.SetNextWindowSize({ math.floor(sw * 0.33), math.floor(sh * 0.30) }, ImGuiCond_FirstUseEver);
-    imgui.SetNextWindowSizeConstraints({ 200, 120 }, { sw, sh });
-    imgui.PushStyleColor(ImGuiCol_WindowBg, { 0.05, 0.06, 0.08, C.alpha });
-    imgui.PushStyleColor(ImGuiCol_Border, { 1, 1, 1, C.alpha * 0.15 });
-    imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, 6);
-    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 8, 6 });
+    -- hiding or showing the log: the window's bottom (the line and tabs) stays put
+    if C.resize and C.lastBox then
+        local b = C.lastBox;
+        local h = C.resize == 'hide' and foot or math.max(foot + 80 * k, tonumber(S.log_height) or (foot + 220 * k));
+        if C.resize == 'hide' then S.log_height = b.h; end
+        imgui.SetNextWindowPos({ b.x, b.y + b.h - h }, ImGuiCond_Always);
+        imgui.SetNextWindowSize({ b.w, h }, ImGuiCond_Always);
+        C.resize = nil;
+    end
+    if S.log_hidden then
+        imgui.SetNextWindowSizeConstraints({ 260 * k, foot }, { sw, foot });
+    else
+        imgui.SetNextWindowSizeConstraints({ 260 * k, minH }, { sw, sh });
+    end
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+    imgui.PushStyleColor(ImGuiCol_ResizeGrip, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_ResizeGripHovered, { 1, 0.84, 0.54, 0.35 });
+    imgui.PushStyleColor(ImGuiCol_ResizeGripActive, { 1, 0.84, 0.54, 0.6 });
 
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse,
-        ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoScrollWithMouse);
+        ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoBackground);
+    local okWin, errWin = true, nil;
     if imgui.Begin('xifui chat###xifui_chat', { true }, flags) then
-        C.hovered = imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+        okWin, errWin = pcall(function ()
+            C.hovered = imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+            local x, y = imgui.GetWindowPos();
+            local w, h = imgui.GetWindowSize();
+            C.lastBox = { x = x, y = y, w = w, h = h };
+            local dl = imgui.GetWindowDrawList();
 
-        local tabs = C.store.tabs;
-        if imgui.BeginTabBar('##xifui_tabs', ImGuiTabBarFlags_FittingPolicyScroll) then
-            for k, tab in ipairs(tabs) do
-                local label = tab.name;
-                if (tab.unread or 0) > 0 and not tab.active then label = ('%s (%d)'):fmt(tab.name, tab.unread); end
-                local tflags = 0;
-                if C.selectTab == k then tflags = ImGuiTabItemFlags_SetSelected; C.selectTab = nil; end
-                local warn = tab.unreadTell and not tab.active;
-                if warn then imgui.PushStyleColor(ImGuiCol_Text, { 1.0, 0.6, 0.85, 1 }); end
-                local open = imgui.BeginTabItem(label .. '###xifui_tab' .. k, nil, tflags);
-                if warn then imgui.PopStyleColor(); end
-                tabMenu(k, tab);
-                if open then
-                    if not tab.active then C.store:setActive(tab); end
-                    imgui.EndTabItem();
+            local pad = ROW.pad * k;
+            local tabsY = y + h - ROW.tabs * k - pad / 2;
+            local inY = tabsY - ROW.gap * k - ROW.input * k;
+            local labelY = inY - ROW.label * k;
+
+            local tabs = C.store.tabs;
+            local active;
+            for _, tab in ipairs(tabs) do if tab.active then active = tab; end end
+            active = active or tabs[1];
+
+            if not S.log_hidden then
+                look.shadow(dl, x, y, x + w, inY + ROW.input * k * 0.5, k, C.alpha);
+                -- The log has no background of its own: the shadow shows through.
+                imgui.PushStyleColor(ImGuiCol_ChildBg, { 0, 0, 0, 0 });
+                imgui.SetCursorScreenPos({ x + pad * 1.6, y + pad });
+                if imgui.BeginChild('##xifui_log', { w - pad * 3.2, math.max(1, labelY - y - pad) }, 0, 0) then
+                    if active then drawLog(active, fontSize, k); end
                 end
+                imgui.EndChild();
+                imgui.PopStyleColor();
             end
-            if imgui.TabItemButton('+##xifui_addtab', ImGuiTabItemFlags_Trailing) then
-                C.store:addTab({ name = 'New', channels = { 'say', 'party' } });
-                C.selectTab = #tabs;
-                saveTabs();
+
+            drawInput(dl, x + pad * 0.4, x + w - pad * 0.4, labelY, inY, k, fontSize);
+            drawTabs(dl, x + pad * 0.4, tabsY, x + w - pad * 0.4, k, fontSize);
+
+            if C.notice and t < C.notice['until'] then
+                imgui.SetTooltip(C.notice.text);
             end
-            imgui.EndTabBar();
-        end
-
-        local active;
-        for _, tab in ipairs(tabs) do if tab.active then active = tab; end end
-        active = active or tabs[1];
-
-        local inputH = imgui.GetFrameHeightWithSpacing() + 2;
-        -- The log has no background of its own: the window's (fading) one shows through.
-        imgui.PushStyleColor(ImGuiCol_ChildBg, { 0, 0, 0, 0 });
-        if imgui.BeginChild('##xifui_log', { 0, -inputH }, 0, 0) then
-            if active then drawLog(active, fontSize); end
-        end
-        imgui.EndChild();
-        imgui.PopStyleColor();
-
-        drawInput(fontSize);
-
-        if C.notice and t < C.notice['until'] then
-            imgui.SetTooltip(C.notice.text);
-        end
+        end);
     end
     imgui.End();
+    imgui.PopStyleColor(3);
     imgui.PopStyleVar(2);
-    imgui.PopStyleColor(2);
     if pushed then imgui.PopFont(); end
+    look.fontPx = nil;
+    if not okWin then error(errWin, 0); end
 end
 
 -- ---------------------------------------------------------------- set up

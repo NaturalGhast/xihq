@@ -74,8 +74,11 @@ local imgui = setmetatable({
     GetScrollMaxY = function () return frame.maxY; end,
     CalcTextSize = function (t) return #t * 8, 20; end,
     GetColorU32 = function (c) return math.floor(c[1] * 255); end,
+    GetWindowSize = function () return 620, 320; end,
+    GetFrameHeight = function () return 24; end,
     GetWindowDrawList = function ()
-        return { AddText = function () drawn.text = drawn.text + 1; end, AddRectFilled = function () end };
+        return setmetatable({ AddText = function () drawn.text = drawn.text + 1; end },
+            { __index = function () return function () end; end });
     end,
     IsWindowHovered = function () return true; end,
     InputTextWithHint = function (_, _, buf, _, _, cb)
@@ -97,7 +100,9 @@ for _, k in ipairs({ 'ImGuiInputTextFlags_EnterReturnsTrue', 'ImGuiInputTextFlag
         'ImGuiStyleVar_WindowPadding', 'ImGuiWindowFlags_NoTitleBar', 'ImGuiWindowFlags_NoScrollbar',
         'ImGuiWindowFlags_NoCollapse', 'ImGuiWindowFlags_NoFocusOnAppearing', 'ImGuiWindowFlags_NoScrollWithMouse',
         'ImGuiHoveredFlags_ChildWindows', 'ImGuiTabBarFlags_FittingPolicyScroll', 'ImGuiTabItemFlags_SetSelected',
-        'ImGuiTabItemFlags_Trailing', 'ImGuiCond_FirstUseEver' }) do
+        'ImGuiTabItemFlags_Trailing', 'ImGuiCond_FirstUseEver', 'ImGuiWindowFlags_NoBackground',
+        'ImGuiStyleVar_WindowBorderSize', 'ImGuiCol_ResizeGrip', 'ImGuiCol_ResizeGripHovered', 'ImGuiCol_ResizeGripActive',
+        'ImGuiCol_FrameBgHovered', 'ImGuiCol_FrameBgActive', 'ImGuiCol_TextSelectedBg', 'ImGuiCond_Always' }) do
     _G[k] = 1;
 end
 -- The ones the input line tells apart need their own values.
@@ -156,6 +161,17 @@ end);
 test('frames draw without errors', function ()
     for k = 1, 3 do chat.draw(2.0); end
     eq(drawn.text > 0, true, 'text drawn');
+end);
+
+test('hiding the log keeps the line and tabs, and showing it again works', function ()
+    chat.setLogHidden(true);
+    eq(settings.log_hidden, true, 'hidden');
+    for k = 1, 2 do chat.draw(2.0); end
+    eq(chat.C.resize, nil, 'the window was resized');
+    eq(settings.log_height, 320, 'the open height is kept');
+    chat.setLogHidden(false);
+    eq(settings.log_hidden, false, 'shown');
+    for k = 1, 2 do chat.draw(2.0); end
 end);
 
 test('space opens the input line and blocks the game', function ()

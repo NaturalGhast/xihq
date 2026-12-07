@@ -14,6 +14,8 @@ local TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
 
 function M.init(xui, saveFn, chatModule)
     X, save, chatmod = xui, saveFn, chatModule;
+    -- the chat window's gear opens these settings at its page
+    if chatmod then chatmod.openSettings = function () M.show(); M.pick = 'Chat'; end end
 end
 
 function M.toggle() M.open[1] = not M.open[1]; end
@@ -77,6 +79,13 @@ local function chatTab(s)
         imgui.EndCombo();
     end
     check('Text shadow', 'shadow', s);
+    local xiv = { s.xiv_font ~= false };
+    if imgui.Checkbox('FFXIV\'s typeface', xiv) then
+        s.xiv_font = xiv[1];
+        save();
+        chatmod.relayout();
+    end
+    tip('Lines in FFXIV\'s chat face when its fonts are imported (tools\\import-xiv.ps1); off: the font below.');
 
     imgui.Separator();
     sliderI('Text size', 'font_size', s, 9, 32, chatmod.relayout);
@@ -250,7 +259,9 @@ function M.draw(scale)
     imgui.SetNextWindowSize({ 420 * scale, 0 }, ImGuiCond_FirstUseEver);
     if imgui.Begin('xifui settings###xifui_config', M.open, ImGuiWindowFlags_AlwaysAutoResize) then
         if imgui.BeginTabBar('##xifui_cfgtabs') then
-            if imgui.BeginTabItem('Chat') then chatTab(s); imgui.EndTabItem(); end
+            local pick = M.pick == 'Chat' and ImGuiTabItemFlags_SetSelected or 0;
+            M.pick = nil;
+            if imgui.BeginTabItem('Chat', nil, pick) then chatTab(s); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Colours') then colorsTab(s); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Tabs') then tabsTab(); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Camera') then cameraTab(X.settings.camera); imgui.EndTabItem(); end

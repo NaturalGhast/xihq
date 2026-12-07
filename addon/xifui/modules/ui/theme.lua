@@ -123,10 +123,32 @@ function M.size(ref, index)
 end
 
 ---Draws a piece stretched over a box. Returns false when the piece isn't there (draw something else).
-function M.piece(dl, ref, x0, y0, x1, y1, col, index)
+---flip: mirrored left to right (a right end made from a left one).
+function M.piece(dl, ref, x0, y0, x1, y1, col, index, flip)
     local tex, u0, v0, u1, v1 = piece(ref, index);
     if not tex then return false; end
+    if flip then u0, u1 = u1, u0; end
     dl:AddImage(tex.ptr, { x0, y0 }, { x1, y1 }, { u0, v0 }, { u1, v1 }, col or 0xFFFFFFFF);
+    return true;
+end
+
+---Draws one piece as a 3x3 frame of itself: the outer edge (a fraction of the piece, 0..0.5) keeps its
+---size, e px on screen, and the middle stretches (a soft shadow made bigger keeps its soft edge).
+function M.soft(dl, ref, x0, y0, x1, y1, edge, e, col)
+    local tex, u0, v0, u1, v1 = piece(ref);
+    if not tex then return false; end
+    e = math.min(e, (x1 - x0) / 2, (y1 - y0) / 2);
+    local du, dv = (u1 - u0) * edge, (v1 - v0) * edge;
+    local xs, us = { x0, x0 + e, x1 - e, x1 }, { u0, u0 + du, u1 - du, u1 };
+    local ys, vs = { y0, y0 + e, y1 - e, y1 }, { v0, v0 + dv, v1 - dv, v1 };
+    col = col or 0xFFFFFFFF;
+    for r = 1, 3 do
+        for c = 1, 3 do
+            if xs[c + 1] > xs[c] and ys[r + 1] > ys[r] then
+                dl:AddImage(tex.ptr, { xs[c], ys[r] }, { xs[c + 1], ys[r + 1] }, { us[c], vs[r] }, { us[c + 1], vs[r + 1] }, col);
+            end
+        end
+    end
     return true;
 end
 

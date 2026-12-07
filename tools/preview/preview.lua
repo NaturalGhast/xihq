@@ -102,6 +102,11 @@ local imgui = setmetatable({
     IsItemHovered = function () local l = L.last; return l and mouse.x >= l[1] and mouse.x < l[3] and mouse.y >= l[2] and mouse.y < l[4]; end,
     IsWindowFocused = function () return true; end,
     GetMouseDragDelta = function () return 0, 0; end,
+    GetScrollY = function () return 0; end,
+    GetScrollMaxY = function () return 0; end,
+    GetTextLineHeight = function () return fontSize[#fontSize]; end,
+    GetFrameHeight = function () return fontSize[#fontSize] + 6; end,
+    GetFontSize = function () return fontSize[#fontSize]; end,
 }, { __index = function () return function () return false; end; end });
 function _G.imgui_u32(c)
     local function b(v) return math.max(0, math.min(255, math.floor((v or 1) * 255 + 0.5))); end
@@ -187,7 +192,8 @@ local memory = {
 _G.AshitaCore = {
     GetMemoryManager = function () return memory; end,
     GetResourceManager = function () return resource; end,
-    GetChatManager = function () return { QueueCommand = function () end }; end,
+    GetChatManager = function () return { QueueCommand = function () end, IsInputOpen = function () return 0; end,
+        ParseAutoTranslate = function (_, t) return t; end }; end,
     GetPacketManager = function () return { AddOutgoingPacket = function () end }; end,
     GetInstallPath = function () return P.ashita; end,
 };
@@ -218,6 +224,31 @@ function P.setup(ashitaDir, measure)
     for id in pairs(P.ui.wm.defs or {}) do pcall(P.ui.wm.close, id); end
 end
 
+-- The chat window with some lines in it (once).
+function P.chat()
+    if P.chatmod then return P.chatmod; end
+    package.loaded['json'] = package.loaded['json'] or { encode = function () return ''; end, decode = function () return nil; end };
+    ashita.fs.create_dir = ashita.fs.create_dir or function () end;
+    local chat = require('modules.chat.init');
+    chat.keyDown = function () return false; end
+    P.chatS = P.chatS or { enabled = true, hide_native = true, native_npc = true, use_original = true, timestamps = true,
+        ts_format = '%H:%M', font_file = '', font_size = 15, auto_scale = true, shadow = true, bg_alpha = 0.6,
+        idle_alpha = 0.15, fade_after = 12, open_space = false, open_slash = true, open_enter = true,
+        stay_open = false, log_to_file = false, keep_lines = 3000, channel = 'say', tabs_json = '', colors = {} };
+    chat.init(P.chatS, function () end);
+    local lines = {
+        { 9, 'Pal : Anyone up for Valkurm?' }, { 13, '(Pal) heading out in 5' }, { 12, 'Zed>> got a sec?' },
+        { 14, '[1]<Shellmate> grats on the Dunes run!' }, { 121, 'You obtain a Crawler Calculus.' },
+        { 1, 'Naturalghast : on my way' }, { 20, 'Naturalghast hits the Goblin Thug for 34 points of damage.' },
+        { 121, 'You discover a new location!' },
+    };
+    for _, l in ipairs(lines) do
+        chat.text_in({ mode_modified = l[1], message = l[2], message_modified = l[2], blocked = false, indent = false });
+    end
+    P.chatmod = chat;
+    return chat;
+end
+
 ---Draws a frame of the windows given (ids) at a screen size; returns the draw calls.
 function P.frame(ids, sw, sh, fonts)
     P.sw, P.sh = sw, sh;
@@ -233,7 +264,13 @@ function P.frame(ids, sw, sh, fonts)
             P.ui.wm.open(id);
         end
     end
-    for _ = 1, 2 do P.ops = {}; P.ui.draw(sh / 1080); end
+    local chat;
+    for _, id in ipairs(ids) do if id == 'chat' then chat = P.chat(); end end
+    for _ = 1, 2 do
+        P.ops = {};
+        if chat then chat.draw(sh / 1080); end
+        P.ui.draw(sh / 1080);
+    end
     return P.ops;
 end
 
