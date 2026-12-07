@@ -64,7 +64,7 @@ xifui's own windows, in the look of FFXIV, take the place of the game's menus:
 | Key | Window |
 | --- | --- |
 | C | **Character**: your attributes on a panel to the left; your gear in two columns on the right, either side of your job's crest, race, nation, rank, title and weapon. Click a slot for other gear for it; double-click to take a piece off; drag a piece to another slot, onto the Inventory or Armoury (takes it off) or onto a hotbar; drop gear on a slot to wear it. |
-| B | **Inventory**: bags as tabs, items as icons. Double-click to use or equip; right-click for more; search every bag. |
+| I | **Inventory**: bags as tabs, items as icons. Double-click to use or equip; right-click for more; search every bag. |
 | N | **Armoury Chest**: a panel beside Character listing everything in your inventory and wardrobes for the slot you clicked there (lit up), under a heading for each bag (Inventory, Wardrobe, Wardrobe 2...), what you wear first; double-click to wear it, or drag it onto a slot in Character. Gear is worn from the bag it is in, and stays there when taken off. N opens it with Character. |
 | P | **Actions & Traits**: categories down the side (job abilities, pet commands, weapon skills, each kind of magic, general actions, macros); magic for your main job, support job or both; search across all. Click to use; drag onto a hotbar. Write macros here (a name and lines of commands, with `/wait`). |
 | - or Esc | **System menu**: xifui Configuration, System Configuration, HUD Layout, Keybind, the **Original Main Menu** (the game's own), Log Out and Exit Game. Esc opens it when nothing is open or targeted. The menu bar's *More windows* lists the windows without a button on it (Party Members, Synthesis, Search, Bazaar, Trade, Auction House). |

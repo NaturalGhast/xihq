@@ -369,7 +369,7 @@ local function help()
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
     say('/xifui camera on|off - mouselook: hold the right button (or drag the left) to turn the camera.');
     say('/xifui keys wow|game - movement keys: WoW style (A/D turn, Q/E strafe) or the game\'s own.');
-    say('/xifui ui on|off - xifui\'s own windows (C character, B inventory, P actions, - System menu).');
+    say('/xifui ui on|off - xifui\'s own windows (C character, I inventory, P actions, - System menu).');
     say('/xifui hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
     say('/xifui hudcheck - what each HUD element did last frame (to find why one is missing).');
     say('/xifui win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');

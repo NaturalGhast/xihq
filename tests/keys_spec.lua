@@ -155,4 +155,12 @@ test('Enter xifui takes (attacking an enemy target) never reaches the game, rele
     keys.enterTarget = function () return false; end
 end);
 
+test('I opens the Inventory, as in FFXIV; camera up waits for a key of your picking', function ()
+    eq(keys.keyFor('win_inventory'), 0x17, 'I');
+    eq(keys.keyFor('cam_up'), 0, 'camera up: none until picked');
+    local onI = 0;
+    for _, a in ipairs(keys.ACTIONS) do if keys.keyFor(a.id) == 0x17 then onI = onI + 1; end end
+    eq(onI, 1, 'nothing else on I');
+end);
+
 return results;

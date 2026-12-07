@@ -44,7 +44,7 @@ M.ACTIONS = {
 
     { id = 'cam_left',     group = 'Camera',   label = 'Camera left',           native = { 0x24 } },
     { id = 'cam_right',    group = 'Camera',   label = 'Camera right',          native = { 0x26 } },
-    { id = 'cam_up',       group = 'Camera',   label = 'Camera up',             native = { 0x17 } },
+    { id = 'cam_up',       group = 'Camera',   label = 'Camera up',             native = { 0x17 }, key = 0 },   -- I is the Inventory (as in FFXIV): pick a key
     { id = 'cam_down',     group = 'Camera',   label = 'Camera down',           native = { 0x25 } },
     { id = 'zoom_in',      group = 'Camera',   label = 'Zoom in',               native = { 0x33 } },
     { id = 'zoom_out',     group = 'Camera',   label = 'Zoom out',              native = { 0x34 } },
@@ -58,7 +58,7 @@ M.ACTIONS = {
 
     { id = 'menu',         group = 'Menus',    label = 'System menu',           native = { 0x0C }, own = 'dynamic' },
     { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C
-    { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x30 },   -- B
+    { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x17 },   -- I (as in FFXIV)
     { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P
     { id = 'win_armoury',  group = 'Menus',    label = 'Armoury Chest',         own = true, key = 0x31 },   -- N
     { id = 'win_map',      group = 'Menus',    label = 'Map',                   own = true, key = 0x32 },   -- M

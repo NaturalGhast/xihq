@@ -1,6 +1,6 @@
 --[[
 * xifui - its own windows, in FFXIV's look: Character, Inventory, Actions, the System menu, hotbars, your
-* HP/MP/TP, your target and your party. Keys open them (C, B, P, '-'), Esc closes the one on top, and the
+* HP/MP/TP, your target and your party. Keys open them (C, I, P, '-'), Esc closes the one on top, and the
 * game's own menus stay shut unless you ask for them (System menu, Original Main Menu).
 *
 * The look comes from your own FFXIV client when imported (tools\import-xiv.ps1); without it the same
