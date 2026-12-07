@@ -10,6 +10,11 @@
 * every frame, gives the game the release of any whose button is no longer held, or all of them when the
 * window is no longer in front. The click that brings the window back to the front is the window's, not the
 * game's: its press, its moves while held and its release are kept from the game (B.activation).
+*
+* Keys the same: the game reads them through DirectInput's buffered presses and releases (key_data), and a
+* key let go while the window is in the background never gives it a release. Alt-Tab left the game holding
+* Alt (its other set of controls, until Alt was pressed again). So xifui keeps the keys the game saw go down
+* (B.keyData) and, as the window comes back to the front, sends the release of each one no longer held.
 --]]
 
 local ffi   = require('ffi');
@@ -22,6 +27,13 @@ uint32_t GetWindowThreadProcessId(void* hwnd, uint32_t* pid);
 uint32_t GetCurrentProcessId(void);
 ]]);
 pcall(ffi.cdef, 'short GetAsyncKeyState(int vKey);');
+pcall(ffi.cdef, [[
+typedef struct { uint16_t wVk; uint16_t wScan; uint32_t dwFlags; uint32_t time; uintptr_t dwExtraInfo; } xifui_keybdinput;
+typedef struct { long dx; long dy; uint32_t mouseData; uint32_t dwFlags; uint32_t time; uintptr_t dwExtraInfo; } xifui_mouseinput;
+typedef struct { uint32_t type; union { xifui_mouseinput mi; xifui_keybdinput ki; } u; } xifui_anyinput;
+uint32_t SendInput(uint32_t count, xifui_anyinput* inputs, int size);
+uint32_t MapVirtualKeyA(uint32_t code, uint32_t mapType);
+]]);
 
 local WM_MOUSEMOVE = 0x200;
 local DOWN = { [0x201] = 'l', [0x204] = 'r' };
@@ -33,6 +45,7 @@ local B = {
     down  = {},      -- [button] = { x, y }: presses the game saw, whose release it hasn't
     eaten = {},      -- [button] = true: the window's activation press, kept from the game until let go
     front = true,    -- the window was in front at the last frame
+    keys  = {},      -- [DIK] = true: keys the game saw go down, whose release it hasn't
 };
 
 -- In a table tests replace.
@@ -48,6 +61,20 @@ B.sys = {
     end,
     -- A mouse message for the game at client point x, y that xifui's own handling lets by (set by xifui).
     post = function () end,
+    -- True while the key with this DirectInput code (its scan code, +0x80 for an extended one) is held.
+    keyHeld = function (dik)
+        local code = dik >= 0x80 and bit.bor(0xE000, dik - 0x80) or dik;
+        local vk = ffi.C.MapVirtualKeyA(code, 3);   -- MAPVK_VSC_TO_VK_EX: left and right Alt, Ctrl, Shift
+        return vk ~= 0 and bit.band(ffi.C.GetAsyncKeyState(vk), 0x8000) ~= 0;
+    end,
+    -- A key's release, as the keyboard would send it (by scan code, so DirectInput sees it).
+    keyUp = function (dik)
+        local i = ffi.new('xifui_anyinput');
+        i.type = 1;   -- INPUT_KEYBOARD
+        i.u.ki.wScan = dik >= 0x80 and dik - 0x80 or dik;
+        i.u.ki.dwFlags = 0x0008 + 0x0002 + (dik >= 0x80 and 0x0001 or 0);   -- SCANCODE | KEYUP | EXTENDEDKEY
+        if ffi.C.SendInput(1, i, ffi.sizeof('xifui_anyinput')) ~= 1 then error('SendInput refused'); end
+    end,
 };
 
 local function front()
@@ -71,7 +98,24 @@ local function setFront(f)
     B.front = f;
     if not f then
         for b in pairs(B.down) do release(b, 'window in the background'); end
+    else
+        -- Back in front: the keys let go meanwhile get their releases (sent to the window in front, the game's).
+        for dik in pairs(B.keys) do
+            local okH, isHeld = pcall(B.sys.keyHeld, dik);
+            if not (okH and isHeld) then
+                B.keys[dik] = nil;
+                local ok, err = pcall(B.sys.keyUp, dik);
+                debug.log('buttons: the game never saw key 0x%02X let go: released%s', dik,
+                    ok and '' or (': ' .. tostring(err)));
+            end
+        end
     end
+end
+
+---After xifui's key_data handling: a key press or release (DirectInput, buffered) that reached the game.
+function B.keyData(e)
+    if e.blocked or type(e.key) ~= 'number' then return; end
+    if e.down then B.keys[e.key] = true; else B.keys[e.key] = nil; end
 end
 
 ---Before xifui's mouse handling: true (and blocked) for the click that brings the window back to the front.

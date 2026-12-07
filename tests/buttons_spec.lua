@@ -16,9 +16,13 @@ local B = require('modules.camera.buttons');
 local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP = 0x200, 0x201, 0x202, 0x204, 0x205;
 local held, inFront, posted;
 
+local keysHeld, keysUp;
 local function reset()
-    B.down, B.eaten, B.front = {}, {}, true;
+    B.down, B.eaten, B.front, B.keys = {}, {}, true, {};
     held, inFront, posted = {}, true, {};
+    keysHeld, keysUp = {}, {};
+    B.sys.keyHeld = function (dik) return keysHeld[dik] == true; end;
+    B.sys.keyUp = function (dik) keysUp[#keysUp + 1] = dik; end;
     B.sys.held = function (vk) return held[vk] == true; end;
     B.sys.front = function () return inFront; end;
     B.sys.post = function (msg, x, y) posted[#posted + 1] = { msg = msg, x = x, y = y }; end;
@@ -161,6 +165,61 @@ test('an activation press let go over another window stops being eaten', functio
     B.frame();
     eq(send(WM_MOUSEMOVE).blocked, false, 'moves go through');
     eq(send(WM_RBUTTONUP).blocked, false, 'a later release is the game\'s');
+end);
+
+-- ---------------------------------------------------------------- keys
+local DIK_LALT, DIK_TAB, DIK_W, DIK_RALT = 0x38, 0x0F, 0x11, 0xB8;
+local function key(dik, down, block)
+    local e = { key = dik, down = down, blocked = block or false };
+    B.keyData(e);
+end
+
+test('Alt-Tab: the game gets the Alt release when the window comes back', function ()
+    reset();
+    keysHeld[DIK_LALT] = true;
+    key(DIK_LALT, true);           -- the game sees Alt go down
+    inFront = false;               -- Tab switched away; Alt let go over the other window
+    keysHeld[DIK_LALT] = nil;
+    B.frame();
+    eq(#keysUp, 0, 'nothing sent to another window');
+    inFront = true;
+    B.frame();
+    eq(#keysUp, 1, 'one release');
+    eq(keysUp[1], DIK_LALT, 'the Alt one');
+    inFront = false; B.frame(); inFront = true; B.frame();
+    eq(#keysUp, 1, 'only once');
+end);
+
+test('a key still held when the window comes back keeps going', function ()
+    reset();
+    keysHeld[DIK_W] = true;
+    key(DIK_W, true);
+    inFront = false; B.frame();
+    inFront = true; B.frame();
+    eq(#keysUp, 0, 'W still held: no release');
+    keysHeld[DIK_W] = nil;
+    key(DIK_W, false);             -- its own release comes in front
+    inFront = false; B.frame(); inFront = true; B.frame();
+    eq(#keysUp, 0, 'nothing owed');
+end);
+
+test('keys whose release the game saw, or whose press it never did, are left alone', function ()
+    reset();
+    key(DIK_TAB, true); key(DIK_TAB, false);
+    key(DIK_RALT, true, true);     -- kept from the game
+    inFront = false; B.frame(); inFront = true; B.frame();
+    eq(#keysUp, 0, 'nothing sent');
+end);
+
+test('the click that brings the window back also gives the keys their releases', function ()
+    reset();
+    key(DIK_LALT, true);
+    inFront = false;
+    send(WM_MOUSEMOVE);
+    inFront = true;
+    held[1] = true;
+    send(WM_LBUTTONDOWN);
+    eq(keysUp[1], DIK_LALT, 'Alt released');
 end);
 
 return results;

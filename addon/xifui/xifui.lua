@@ -305,7 +305,7 @@ local function typingInWindow()
     return io ~= nil and io.WantTextInput == true;
 end
 
-ashita.events.register('key_data', 'xifui_key_data', function (e)
+local function keyData(e)
     chatmod.key_data(e);
     if e.blocked then return; end
     if typingInWindow() then e.blocked = true; return; end
@@ -318,6 +318,11 @@ ashita.events.register('key_data', 'xifui_key_data', function (e)
         return;
     end
     keys.key_data(e);
+end
+ashita.events.register('key_data', 'xifui_key_data', function (e)
+    local ok, err = pcall(keyData, e);
+    pcall(require('modules.camera.buttons').keyData, e);   -- keys the game saw: each gets its release (Alt-Tab)
+    if not ok then error(err, 0); end
 end);
 ashita.events.register('key_state', 'xifui_key_state', function (e)
     pcall(require('lib.keypass').key_state, e);   -- keys held before a window was clicked stay held
