@@ -153,10 +153,11 @@ end
 
 ---A right-click on the world at a client point (from the camera, or targeting.mouse). True when taken.
 function M.onRightClick(x, y)
+    debug.log('interact: right click at %s,%s (%s)', tostring(x), tostring(y), M.enabled and 'on' or 'off: click targeting is off');
     if not M.enabled then return false; end
     local ok, idx = pcall(function () return targeting().at(x, y); end);
     if not ok then debug.log('interact: %s', tostring(idx)); return false; end
-    if not idx then return false; end
+    if not idx then debug.log('interact: nobody there'); return false; end
     return M.act(idx, x, y);
 end
 

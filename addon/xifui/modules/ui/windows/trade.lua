@@ -142,7 +142,8 @@ local function draw(win)
     imgui.SetCursorScreenPos({ x + win.w - bw, by });
     if W.button('##tsend', 'Trade', bw, 30 * s) then
         local ok, why = trade.send(npc);
-        if ok then V.gil[1], V.pick = '', nil; say('Traded.'); else say(why); end
+        -- sent: the NPC answers (takes it or gives it back), so the window's done; not sent: say why
+        if ok then V.gil[1], V.pick, V.msg = '', nil, nil; require('modules.ui.wm').close('trade'); else say(why); end
     end
     W.reach(x, win.y + win.h - 4 * s);
     imgui.Dummy({ 1, 1 });
