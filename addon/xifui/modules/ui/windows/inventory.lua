@@ -148,7 +148,12 @@ local function draw(win)
     local gil = game.gil();
     local g = tostring(gil):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '');
     W.label(dl, x0 + 4 * s, fy + 8 * s, 'GIL', 14);
-    W.text(dl, x0 + 4 * s + W.measure('GIL', 14, 'label') + 8 * s, fy + 7 * s, g, theme.C.accent, 15, 'number');
+    local gx = x0 + 4 * s + W.measure('GIL', 14, 'label') + 8 * s;
+    W.text(dl, gx, fy + 7 * s, g, theme.C.accent, 15, 'number');
+    -- the other currencies: their own window (as FFXIV's Currency button)
+    local cx = gx + W.measure(g, 15, 'number') + 14 * s;
+    imgui.SetCursorScreenPos({ cx, fy + 5 * s });
+    if W.button('##invcur', 'Currency', 84 * s, 22 * s) then wm.toggle('currency'); end
     if query ~= '' then
         W.textRight(dl, x0 + win.w - 8 * s, fy + 7 * s, ('%d found in all bags'):format(#shown), theme.C.dim, 14);
     else

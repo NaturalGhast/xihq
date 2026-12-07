@@ -164,7 +164,7 @@ local function noErrors()
 end
 
 test('every window draws without errors', function ()
-    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu', 'areamap', 'journal' }) do ui.wm.open(id); end
+    for _, id in ipairs({ 'character', 'inventory', 'actions', 'mainmenu', 'areamap', 'journal', 'currency' }) do ui.wm.open(id); end
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
@@ -247,6 +247,43 @@ test('journal: quest and mission logs from 0x056, key items, every page draws', 
     ui.wm.open('journal');
     for n = 1, #jw.PAGES do jw.V.page = n; frames(2); noErrors(); end
     jw.V.page = 1;
+end);
+
+test('currency: the server\'s 0x113/0x118 read and kept, the window draws', function ()
+    local currency = require('modules.ui.currency');
+    local cw = require('modules.ui.windows.currency');
+    local function le(v, n) local t = {}; for i = 1, n do t[i] = string.char(v % 256); v = math.floor(v / 256); end return table.concat(t); end
+    local function put(buf, off, v, n) return buf:sub(1, off) .. le(v, n) .. buf:sub(off + n + 1); end
+    ui.wm.open('currency');
+    frames(2); noErrors();                       -- nothing from the server yet
+    local d = string.rep('\0', 0x104);
+    d = put(d, 0x04, 12345, 4);                  -- conquest points (San d'Oria)
+    d = put(d, 0x10, 77, 2);                     -- beastmen's seals
+    d = put(d, 0x98, 1500000, 4);                -- zeni
+    currency.packet_in({ id = 0x113, data = d });
+    local e = string.rep('\0', 0x20);
+    currency.packet_in({ id = 0x118, data = put(e, 0x04, 4200, 4) });   -- bayld
+    local got = {};
+    for _, g in ipairs(currency.groups()) do for _, it in ipairs(g.list) do got[it.name] = it.value; end end
+    eq(got["Conquest Points (San d'Oria)"], 12345, 'conquest');
+    eq(got["Beastmen's Seals"], 77, 'seals');
+    eq(got['Zeni'], 1500000, 'zeni');
+    eq(got['Bayld'], 4200, 'bayld');
+    eq(got['Mweya Plasm Corpuscles'], 0, 'in the packet, none');
+    eq(cw.fmt(1500000), '1,500,000');
+    eq(type(rawget(currency.C(), 'p113')), 'string', 'kept in the settings');
+    currency.packet_in({ id = 0x113, data = d });
+    eq(currency.packet(0x113), d, 'the same bytes back');
+    -- the list leaves out empty ones unless asked; searching looks everywhere
+    cw.V.group = 1;
+    eq(#cw.rows(currency.groups()), 1, 'only the conquest points held');
+    cw.V.search[1] = 'zeni';
+    eq(#cw.rows(currency.groups()), 1, 'search finds zeni');
+    cw.V.search[1] = '';
+    for n = 1, #currency.GROUPS do cw.V.group = n; frames(1); noErrors(); end
+    cw.V.empty = true; frames(1); noErrors();
+    cw.V.group, cw.V.empty = 1, false;
+    ui.wm.close('currency');
 end);
 
 test('Esc closes the window on top first, then the next; bars stay', function ()

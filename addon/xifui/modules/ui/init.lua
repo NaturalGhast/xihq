@@ -35,6 +35,7 @@ local function registerAll()
     wm.register(minimap.def());
     wm.register(require('modules.ui.windows.areamap').def);
     wm.register(require('modules.ui.windows.journal').def);
+    wm.register(require('modules.ui.windows.currency').def);
 end
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
@@ -52,6 +53,8 @@ function M.init(settings, opts)
     talk.S = settings;
     local journal = require('modules.ui.journal');
     journal.S, journal.saved = settings, opts.save;
+    local currency = require('modules.ui.currency');
+    currency.S, currency.saved = settings, opts.save;
     minimap.S, minimap.saved = settings, opts.save;
     if opts.cameraView then minimap.cameraView = opts.cameraView; end
     -- the game's compass goes while xifui's minimap is up
@@ -69,6 +72,7 @@ function M.settingsChanged(settings)
     M.S = settings;
     talk.S = settings;
     require('modules.ui.journal').S = settings;
+    require('modules.ui.currency').S = settings;
     minimap.S = settings;
     wm.S = settings;
     hotbar.S = settings;
@@ -96,6 +100,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_armoury' then if wm.isOpen('armoury') then wm.close('armoury'); else require('modules.ui.windows.armoury').show(); end
     elseif id == 'win_map' then wm.toggle('areamap');
     elseif id == 'win_journal' then wm.toggle('journal');
+    elseif id == 'win_currency' then wm.toggle('currency');
     elseif id == 'win_party' then wm.toggle('party');
     elseif id == 'menu' then wm.toggle('mainmenu');
     elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);
@@ -139,6 +144,7 @@ end
 function M.draw(scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
     pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
+    pcall(require('modules.ui.currency').tick); -- saves the currencies the server sent
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[xifui] talk: ' .. tostring(errT)); end

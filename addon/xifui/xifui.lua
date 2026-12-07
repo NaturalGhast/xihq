@@ -318,6 +318,7 @@ ashita.events.register('packet_in', 'xifui_packet_in', function (e)
     camera.packet_in(e);
     pcall(require('lib.eventdata').packet_in, e);
     pcall(require('modules.ui.journal').packet_in, e);   -- quest and mission logs
+    pcall(require('modules.ui.currency').packet_in, e);  -- currencies the server sent
     pcall(jumpprobe.packet_in, e);
 end);
 

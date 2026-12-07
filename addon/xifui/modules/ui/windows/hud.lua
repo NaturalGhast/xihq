@@ -188,6 +188,11 @@ local GLYPH = {
         dl:AddQuadFilled({ cx - r * 0.75, cy - r * 0.45 }, { cx - r * 0.05, cy - r * 0.30 }, { cx - r * 0.05, cy + r * 0.60 }, { cx - r * 0.75, cy + r * 0.45 }, c);
         dl:AddQuadFilled({ cx + r * 0.05, cy - r * 0.30 }, { cx + r * 0.75, cy - r * 0.45 }, { cx + r * 0.75, cy + r * 0.45 }, { cx + r * 0.05, cy + r * 0.60 }, c);
     end,
+    currency = function (dl, cx, cy, r, c, s)   -- two coins
+        dl:AddCircle({ cx - r * 0.18, cy + r * 0.12 }, r * 0.45, c, 20, 2 * s);
+        dl:AddCircle({ cx + r * 0.22, cy - r * 0.18 }, r * 0.45, c, 20, 2 * s);
+        dl:AddLine({ cx + r * 0.22, cy - r * 0.38 }, { cx + r * 0.22, cy + r * 0.02 }, c, 2 * s);
+    end,
     menu = function (dl, cx, cy, r, c, s)
         for k = -1, 1 do dl:AddLine({ cx - r * 0.55, cy + k * r * 0.4 }, { cx + r * 0.55, cy + k * r * 0.4 }, c, 2.5 * s); end
     end,
@@ -210,6 +215,7 @@ M.MENU = {
     end, key = 'win_armoury' },
     { id = 'actions',   label = 'Actions & Traits', act = function () M.wm.toggle('actions'); end, key = 'win_actions' },
     { id = 'journal',   label = 'Journal', act = function () M.wm.toggle('journal'); end, key = 'win_journal' },
+    { id = 'currency',  label = 'Currency', act = function () M.wm.toggle('currency'); end, key = 'win_currency' },
     { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
     { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },
