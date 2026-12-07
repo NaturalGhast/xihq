@@ -239,6 +239,7 @@ local function macroTile(m, x, y, w, h)
     W.actionGlyph(dl, x + 5 * s, y + 5 * s, x + 5 * s + isz, y + 5 * s + isz, a);
     local tx = x + isz + 14 * s;
     W.text(dl, tx, y + 6 * s, m.name, hover and theme.C.title or theme.C.text, 15);
+    if m.job then W.textRight(dl, x + w - 8 * s, y + 7 * s, game.job(m.job), theme.C.accent, 12, true); end
     local first = m.text:match('^%s*([^\r\n]+)') or '(no commands yet)';
     local room = x + w - 8 * s - tx;
     while #first > 3 and W.measure(first, 13) > room do first = first:sub(1, -5) .. '...'; end

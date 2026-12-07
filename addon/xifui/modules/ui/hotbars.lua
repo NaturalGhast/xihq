@@ -8,7 +8,8 @@
 *   split       (S.hotbar_opts.split) a support job's actions are kept with the support job instead
 *               (sub_NIN, wherever NIN is your support job) and the rest with the main job (main_WAR): change
 *               support job and only its actions change. Who owns an action: a spell, the jobs that learn
-*               it (the game's own data); a job ability, lib/abilityjobs; anything else is the main job's.
+*               it (the game's own data); a job ability, lib/abilityjobs; a macro, the job it was given in
+*               its editor; anything else is the main job's.
 *
 * Without a job (not logged in) the bars are S.hotbar, as before there were sets; the first set made starts
 * from it.
@@ -117,6 +118,9 @@ function M.owner(slot, main, sub)
             M.abilityJobs = ok and t or {};
         end
         if M.abilityJobs[id] == sub then return 'sub'; end
+    elseif kind == 'macro' and id then
+        local g = game();
+        if g.macroJob(g.macro(id)) == sub then return 'sub'; end
     end
     return 'main';
 end

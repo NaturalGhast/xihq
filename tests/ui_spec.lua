@@ -2827,4 +2827,48 @@ test('xifui Configuration: the Hotbars page draws, and the main menu opens it', 
     xc.ctx = realCtx;
 end);
 
+test('macros: a macro can belong to a job; with the split on, a support job macro follows the support job', function ()
+    local hb = require('modules.ui.hotbars');
+    local editor = require('modules.ui.windows.macroedit');
+    local realS, realJobs = hb.S, hb.jobs;
+    local savedM, savedN = S.macros, S.macro_next;
+    S.macros, S.macro_next = {}, nil;
+    local id = game.newMacro(game.NO_FOLDER);
+    local m = game.macro(id);
+    m.name, m.text = 'Shadows', '/ma "Utsusemi: Ichi" <me>';
+    eq(game.macroJob(m), nil, 'any job to start');
+    eq(editor.jobName(m), 'Any job');
+    m.job = 13;
+    eq(editor.jobName(m), 'NIN', 'given NIN');
+    eq(game.macroList()[1].job, 13, 'listed with its job');
+    m.job = 99;
+    eq(game.macroJob(m), nil, 'not a job: any');
+    m.job = 13;
+    eq(hb.owner({ kind = 'macro', id = id }, 1, 13), 'sub', 'as WAR/NIN: the support job\'s');
+    eq(hb.owner({ kind = 'macro', id = id }, 13, 1), 'main', 'as NIN/WAR: the main job\'s');
+    m.job = nil;
+    eq(hb.owner({ kind = 'macro', id = id }, 1, 13), 'main', 'any job: the main job\'s');
+    m.job = 13;
+    -- on the hotbars, split on: it goes with NIN
+    local HS = { hotbar_opts = { split = true } };
+    hb.S = HS;
+    local main, sub = 1, 13;
+    hb.jobs = function () return main, sub; end
+    hb.put(1, 3, { kind = 'macro', id = id, name = 'Shadows' });
+    eq(HS.hotbar_sets.sub_NIN.b1s3.name, 'Shadows', 'kept with NIN');
+    main = 6;
+    eq(hb.get(1, 3).name, 'Shadows', 'THF/NIN has it too');
+    main, sub = 1, 12;
+    eq(hb.get(1, 3), nil, 'WAR/SAM doesn\'t');
+    hb.S, hb.jobs = realS, realJobs;
+    -- the editor and the tile draw with a job
+    editor.edit(id);
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##mejob'], true, 'the Job button');
+    ui.wm.close('macroedit');
+    S.macros, S.macro_next = savedM, savedN;
+end);
+
 return results;

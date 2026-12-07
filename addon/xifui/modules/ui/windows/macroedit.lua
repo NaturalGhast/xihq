@@ -1,6 +1,7 @@
 --[[
 * xifui - a macro's editor, in a window of its own (opened from Actions & Traits > Macros): its name, its
-* folder, and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
+* folder, the job it belongs to (any, or one: your support job's macros can follow your support job on the
+* hotbars), and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
 * macro's icon onto a hotbar.
 --]]
 
@@ -45,6 +46,28 @@ local function folderMenu(m)
     W.openMenu('Move to folder', items);
 end
 
+---The name shown for a macro's job ('Any job', 'NIN').
+function M.jobName(m)
+    local j = game.macroJob(m);
+    return j and game.job(j) or 'Any job';
+end
+
+local function jobMenu(m)
+    local function set(j)
+        return function () m.job = j; if game.saved then game.saved(); end end
+    end
+    local items = { { 'Any job', set(nil) } };
+    local me = game.me();
+    if me and (me.job or 0) > 0 then
+        items[#items + 1] = { ('Your main job (%s)'):format(game.job(me.job)), set(me.job) };
+        if (me.sub or 0) > 0 then items[#items + 1] = { ('Your support job (%s)'):format(game.job(me.sub)), set(me.sub) }; end
+    end
+    for j, name in ipairs(game.JOBS) do
+        items[#items + 1] = { (game.macroJob(m) == j and '> ' or '') .. name, set(j) };
+    end
+    W.openMenu('Belongs to', items);
+end
+
 local function draw(win)
     local s = win.s;
     local m = M.id and game.macro(M.id);
@@ -71,15 +94,24 @@ local function draw(win)
     W.label(dl, fx, y0 - 2 * s, 'Name', 14);
     imgui.SetCursorScreenPos({ fx, y0 + 18 * s });
     imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
-    imgui.PushItemWidth(fw * 0.58);
+    imgui.PushItemWidth(fw * 0.46);
     imgui.InputTextWithHint('##mename', 'Macro ' .. M.id, M.name, 32);
     if imgui.IsItemEdited() then keep(false); end
     if imgui.IsItemDeactivatedAfterEdit() then keep(true); end
     imgui.PopItemWidth();
-    local bx = fx + fw * 0.58 + 10 * s;
+    local bx = fx + fw * 0.46 + 10 * s;
+    local jx = fx + fw * 0.76 + 10 * s;
     W.label(dl, bx, y0 - 2 * s, 'Folder', 14);
     imgui.SetCursorScreenPos({ bx, y0 + 18 * s });
-    if W.button('##mefolder', m.folder or game.NO_FOLDER, fw - (bx - fx), 26 * s) then folderMenu(m); end
+    if W.button('##mefolder', m.folder or game.NO_FOLDER, jx - bx - 10 * s, 26 * s) then folderMenu(m); end
+    W.label(dl, jx, y0 - 2 * s, 'Job', 14);
+    imgui.SetCursorScreenPos({ jx, y0 + 18 * s });
+    if W.button('##mejob', M.jobName(m), fx + fw - jx, 26 * s) then jobMenu(m); end
+    local jy = imgui.IsItemHovered() and not W.drag;
+    if jy then
+        W.tip({ { 'The job this macro belongs to', theme.C.title, 13 },
+            { "Any job: it stays where you put it on your main job's hotbars. A job: with the hotbars' 'Support job actions follow the support job' on, it goes along with that job when it is your support job.", theme.C.dim, 12 } });
+    end
 
     -- the commands, filling the rest
     local ty = y0 + isz + 14 * s;

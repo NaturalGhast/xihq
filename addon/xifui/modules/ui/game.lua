@@ -562,9 +562,11 @@ for k, g in ipairs(M.GENERAL) do g.kind, g.id = 'cmd', k; end
 
 M.S = nil;   -- xifui's ui settings (macros live in S.macros), set by ui.init
 
--- Macros: S.macros['m' .. id] = { name, text, folder }, as many as you make (ids only grow, so a hotbar slot
--- keeps pointing at its macro). Folders are yours: S.macro_folders lists them in order; a macro in no folder
--- (or one since deleted) is in M.NO_FOLDER, shown first.
+-- Macros: S.macros['m' .. id] = { name, text, folder, job }, as many as you make (ids only grow, so a hotbar
+-- slot keeps pointing at its macro). Folders are yours: S.macro_folders lists them in order; a macro in no
+-- folder (or one since deleted) is in M.NO_FOLDER, shown first. job: the job it belongs to (a job id), or nil
+-- for any job; with the hotbars' support job option on, a macro of your support job follows it as that job's
+-- actions do (modules/ui/hotbars.lua).
 M.NO_FOLDER = 'General';
 
 function M.macro(n)
@@ -596,7 +598,7 @@ function M.macroList()
         if id and type(m) == 'table' then
             local folder = order[m.folder] and m.folder or M.NO_FOLDER;
             out[#out + 1] = { id = id, name = (m.name and m.name ~= '') and m.name or ('Macro ' .. id), text = m.text or '',
-                folder = folder };
+                folder = folder, job = M.macroJob(m) };
         end
     end
     table.sort(out, function (a, b)
@@ -622,6 +624,12 @@ function M.newMacro(folder)
 end
 
 function M.deleteMacro(id) M.setMacro(id, nil); end
+
+---The job a macro belongs to (a job id), or nil: any job.
+function M.macroJob(m)
+    local j = type(m) == 'table' and tonumber(rawget(m, 'job'));
+    return (j and M.JOBS[j]) and j or nil;
+end
 
 ---Adds a folder; false when the name is empty or taken.
 function M.addFolder(name)
