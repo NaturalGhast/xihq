@@ -30,9 +30,10 @@ end
 local function leave(kind) return function () require('modules.ui.logout').ask(kind); end; end
 
 -- XIV's seven buttons, each a list of what it opens (entry: label, key = its keybind's id, win = the window it
--- opens, act). One with a single entry opens it at once. cat: its icon; glyph: hud.GLYPH's, when not imported.
+-- opens, act). One with a single entry opens it at once. icon: XIV's main command icon in the import's Icons; cat:
+-- its main menu icon, when that isn't imported; glyph: hud.GLYPH's, when neither is.
 M.BUTTONS = {
-    { id = 'character', label = 'Character', cat = 1, glyph = 'character', entries = {
+    { id = 'character', label = 'Character', cat = 1, icon = 1, glyph = 'character', entries = {
         { label = 'Actions & Traits', key = 'win_actions', win = 'actions' },
         { label = 'Currency', key = 'win_currency', win = 'currency' },
         { label = 'Character', key = 'win_character', win = 'character' },
@@ -42,26 +43,26 @@ M.BUTTONS = {
         { label = 'Inventory', key = 'win_inventory', win = 'inventory' },
         { label = 'Gear Set', key = 'win_gearsets', win = 'gearsets' },
     } },
-    { id = 'duty', label = 'Duty', cat = 2, glyph = 'journal', entries = {
+    { id = 'duty', label = 'Duty', cat = 2, icon = 5, glyph = 'journal', entries = {
         { label = 'Journal', key = 'win_journal', win = 'journal' },
     } },
-    { id = 'logs', label = 'Logs', cat = 3, glyph = 'synth', entries = {
+    { id = 'logs', label = 'Logs', cat = 3, icon = 21, glyph = 'synth', entries = {
         { label = 'Synthesis', win = 'synth' },
     } },
-    { id = 'travel', label = 'Travel', cat = 4, glyph = 'map', entries = {
+    { id = 'travel', label = 'Travel', cat = 4, icon = 7, glyph = 'map', entries = {
         { label = 'Map', key = 'win_map', win = 'areamap' },
     } },
-    { id = 'party', label = 'Party', cat = 5, glyph = 'members', entries = {
+    { id = 'party', label = 'Party', cat = 5, icon = 17, glyph = 'members', entries = {
         { label = 'Party Members', win = 'members' },
         { label = 'Party List', key = 'win_party', win = 'party' },
     } },
-    { id = 'social', label = 'Social', cat = 6, glyph = 'search', entries = {
+    { id = 'social', label = 'Social', cat = 6, icon = 18, glyph = 'search', entries = {
         { label = 'Search', win = 'search' },
         { label = 'Trade', win = 'ptrade' },
         { label = 'Bazaar', win = 'bazaar' },
         { label = 'Auction House', win = 'auction' },
     } },
-    { id = 'system', label = 'System', cat = 7, glyph = 'settings', key = 'menu', entries = {
+    { id = 'system', label = 'System', cat = 7, icon = 29, glyph = 'settings', key = 'menu', entries = {
         { label = 'XIHQ Configuration', act = settings() },
         { label = 'System Configuration', win = 'sysconfig' },
         { label = 'HUD Layout', act = function () require('modules.ui.hudlayout').open(); end },
@@ -121,14 +122,12 @@ end
 
 ---The picture inside a button's ring: XIV's icon cut round, else a red face with its glyph in gold.
 function M.face(dl, b, cx, cy, r, s)
-    local tex, u0, v0, u1, v1 = theme.raw(M.CATEGORY, b.cat);
-    if tex then
-        -- the square icon's own frame left out (its outer tenth), the rest cut round
-        local iu, iv = (u1 - u0) * 0.1, (v1 - v0) * 0.1;
-        local ok = pcall(dl.AddImageRounded, dl, tex.ptr, { cx - r, cy - r }, { cx + r, cy + r },
-            { u0 + iu, v0 + iv }, { u1 - iu, v1 - iv }, 0xFFFFFFFF, r);
-        if ok then return 'icon'; end
-    end
+    -- XIV's main command icon (a red tile, its art clear of the edge): cut round just inside its bevel
+    local tex, u0, v0, u1, v1 = theme.raw({ 'Icons', b.icon or -1 }, 1);
+    if tex and theme.roundIcon(dl, tex, u0, v0, u1, v1, cx, cy, r, 0.06) then return 'icon'; end
+    -- else the category icon (its art to the tile's edge): cut deeper, past the tile's dark border
+    tex, u0, v0, u1, v1 = theme.raw(M.CATEGORY, b.cat);
+    if tex and theme.roundIcon(dl, tex, u0, v0, u1, v1, cx, cy, r, 0.14) then return 'icon'; end
     dl:AddCircleFilled({ cx, cy }, r, theme.u32(RED), 32);
     dl:AddCircleFilled({ cx - r * 0.15, cy - r * 0.2 }, r * 0.7, theme.u32(RED_LIGHT, 0.55), 32);
     local g = hud().GLYPH[b.glyph];

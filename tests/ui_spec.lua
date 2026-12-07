@@ -6448,11 +6448,20 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(W.menu, nil, 'Esc closes the list');
     noErrors();
     eq(mm.drawButton(any, mm.BUTTONS[1], 0, 0, 30, false, false, 1), 'drawn', 'not imported: drawn in red and gold');
-    -- imported: XIV's main menu icons
+    -- imported: XIV's main command icon, else (an older import) the main menu's category icon, else drawn
     local theme = require('modules.ui.theme');
     local realRaw, asked = theme.raw, {};
-    theme.raw = function (ref, i) asked[#asked + 1] = ref[1] .. ':' .. ref[2] .. ':' .. i; return { ptr = 1 }, 0, 0, 1, 1, 32, 32; end
-    eq(mm.face(any, by('travel'), 0, 0, 10, 1), 'icon'); eq(asked[1], 'ActionMenu:18:4', "Travel's icon");
+    local have = { Icons = true, ActionMenu = true };
+    theme.raw = function (ref, i)
+        asked[#asked + 1] = ref[1] .. ':' .. ref[2] .. ':' .. i;
+        if have[ref[1]] then return { ptr = 1 }, 0, 0, 1, 1, 32, 32; end
+    end
+    eq(mm.face(any, by('travel'), 0, 0, 10, 1), 'icon'); eq(table.concat(asked, ' '), 'Icons:7:1', "Travel: the Map's icon");
+    have.Icons, asked = nil, {};
+    eq(mm.face(any, by('travel'), 0, 0, 10, 1), 'icon');
+    eq(table.concat(asked, ' '), 'Icons:7:1 ActionMenu:18:4', 'not imported: the category icon');
+    have.ActionMenu = nil;
+    eq(mm.face(any, by('travel'), 0, 0, 10, 1), 'drawn', 'neither: drawn');
     theme.raw = realRaw;
 
     -- the grid: the inventory's slots (2 of 30 used here), its count on hover; other bags on request
