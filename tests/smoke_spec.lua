@@ -418,6 +418,172 @@ test('many lines and scrolling draw fine', function ()
     chat.draw(1.0);
 end);
 
+-- ---------------------------------------------------------------- copy, paste, scrollbar, resize
+-- Swaps ImGui calls for a test and puts them back.
+local function with(over, fn)
+    local saved = {};
+    for name, f in pairs(over) do saved[name] = rawget(imgui, name) or false; rawset(imgui, name, f); end
+    local ok, err = pcall(fn);
+    for name, f in pairs(saved) do rawset(imgui, name, f or nil); end
+    if not ok then error(err, 0); end
+end
+
+test('timestamps moved to FFXIV\'s [12:57] once', function ()
+    eq(settings.ts_format, '[%H:%M]');
+    eq(settings.ts_ffxiv, true);
+    eq(chat.tsText({ time = 0 }), os.date('[%H:%M]', 0), 'no space after the bracket');
+    settings.ts_format = '%H:%M:%S';
+    eq(chat.tsText({ time = 0 }), os.date('%H:%M:%S', 0) .. ' ', 'a space after other formats');
+    settings.ts_format = '[%H:%M]';
+end);
+
+-- A tab with one known line, for selecting.
+local selTab = chat.C.store:addTab({ name = 'Sel', channels = { 'unity' } });
+textIn(212, '{Rho} sell me the green shell');
+chat.C.store:setActive(selTab);
+frame.maxY, frame.scrollY = 0, 0;
+
+test('dragging across a line selects it; Ctrl+C copies it without the timestamp', function ()
+    local m = { x = 10, y = 30, click = false, down = false, count = 1 };
+    local copied;
+    with({
+        GetMousePos = function () return m.x, m.y; end,
+        IsMouseClicked = function (b) return b == 0 and m.click; end,
+        IsMouseDown = function (b) return b == 0 and m.down; end,
+        GetMouseClickedCount = function () return m.count; end,
+        SetClipboardText = function (t) copied = t; end,
+    }, function ()
+        chat.draw(2.0);                                   -- lays the line out
+        local line = selTab.view[1];
+        eq(line.tsLen, #os.date('[%H:%M]', line.time), 'the timestamp counts in the line');
+        m.click, m.down = true, true;                      -- press at the line's left edge
+        chat.draw(2.0);
+        m.click = false; m.x = 10 + 8 * 200;               -- drag past the line's end
+        chat.draw(2.0);
+        m.down = false;
+        chat.draw(2.0);
+        eq(chat.C.sel ~= nil and chat.C.sel.drag, nil, 'drag ended');
+        local savedKey = chat.keyDown;
+        chat.keyDown = function (vk) return vk == 0x11 or vk == 0x43; end
+        chat.draw(2.0);
+        eq(copied, '{Rho} sell me the green shell', 'plain text, no timestamp');
+        -- with timestamps: the line's time first
+        settings.copy_timestamps = true;
+        chat.keyDown = function () return false; end
+        chat.draw(2.0);
+        chat.keyDown = function (vk) return vk == 0x11 or vk == 0x43; end
+        chat.draw(2.0);
+        eq(copied, os.date('[%H:%M]', line.time) .. ' {Rho} sell me the green shell', 'timestamp kept');
+        settings.copy_timestamps = nil;
+        chat.keyDown = savedKey;
+    end);
+end);
+
+test('double-click selects a word; triple-click the line', function ()
+    local m = { x = 0, y = 30, click = false, count = 1 };
+    with({
+        GetMousePos = function () return m.x, m.y; end,
+        IsMouseClicked = function (b) return b == 0 and m.click; end,
+        GetMouseClickedCount = function () return m.count; end,
+    }, function ()
+        local line = selTab.view[1];
+        local ts = line.tsLen;
+        -- "green" starts after "[hh:mm]{Rho} sell me the " : 8 px a character in this test
+        m.x = 10 + 8 * (ts + #'{Rho} sell me the ' + 2);
+        m.click, m.count = true, 2;
+        chat.draw(2.0);
+        m.click = false;
+        eq(require('modules.chat.clip').selectionText(selTab.view, chat.C.sel), 'green', 'the word');
+        m.click, m.count = true, 3;
+        chat.draw(2.0);
+        m.click = false;
+        eq(require('modules.chat.clip').selectionText(selTab.view, chat.C.sel), line.plain, 'the line');
+        m.x, m.click, m.count = 12, true, 2;               -- double-click on the timestamp: the line
+        chat.draw(2.0);
+        m.click = false;
+        eq(require('modules.chat.clip').selectionText(selTab.view, chat.C.sel), line.plain, 'the line from its time');
+        chat.C.sel = nil;
+    end);
+end);
+
+test('Paste opens the line with the clipboard, cleaned for the game', function ()
+    local saved, savedIn = chat.C.openWith, chat.C.input[1];
+    chat.C.openWith, chat.C.input[1] = nil, 'hey ';
+    with({ GetClipboardText = function () return 'caf\195\169 \226\128\156ok\226\128\157\r\nあ\240\159\152\128!'; end }, function ()
+        eq(chat.paste(), true);
+    end);
+    eq(chat.C.openWith, 'hey cafe "ok" あ!', 'accents, quotes, line break, emoji');
+    chat.C.openWith, chat.C.input[1] = saved, savedIn;
+end);
+
+test('Ctrl+V while not typing pastes into a new line; the V never reaches the game', function ()
+    local savedKey, saved = chat.keyDown, chat.C.openWith;
+    chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false; chat.C.opening = nil;
+    chat.keyDown = function (vk) return vk == 0x11; end
+    local kd = { key = 0x2F, down = true, blocked = false };
+    chat.key_data(kd);
+    eq(kd.blocked, true, 'blocked'); eq(chat.C.pasteNow, true);
+    local wm = { wparam = 0x56, lparam = 0, blocked = false };
+    chat.key(wm);
+    eq(wm.blocked, true, 'its window message too');
+    chat.keyDown = savedKey;
+    with({ GetClipboardText = function () return '/p hi'; end }, function () chat.draw(2.0); end);
+    eq(chat.C.pasteNow, nil);
+    eq(chat.C.setText, '/p hi', 'the line opens with it');
+    chat.C.setText, chat.C.opening, chat.C.suppress = nil, nil, false;
+    chat.C.openWith = saved;
+end);
+
+test('a pasted line is cleaned where it is typed, the cursor kept', function ()
+    local saved = chat.C.input[1];
+    chat.C.input[1] = 'a\tb\226\128\156c';    -- a, tab, b, a curly quote, c
+    chat.C.cursor = 6;                          -- after the quote
+    chat.cleanInput();
+    eq(chat.C.setText, 'a b"c');
+    eq(chat.C.setCursor, 4);
+    chat.C.setText, chat.C.setCursor = nil, nil;
+    chat.C.input[1] = saved;
+end);
+
+test('the wheel over the scrollbar scrolls the log', function ()
+    chat.C.store:setActive(chat.C.store.tabs[2]);   -- Battle: many lines
+    frame.maxY, frame.scrollY = 5000, 2000;
+    local scrolled;
+    with({
+        IsItemHovered = function () return true; end,
+        GetIO = function () return { DisplaySize = { x = 3840, y = 2160 }, MouseWheel = 1 }; end,
+        SetNextWindowScroll = function (v) scrolled = v[2]; end,
+    }, function ()
+        chat.draw(2.0);
+        local tab = chat.C.store.tabs[2];
+        eq(tab.scrollTo ~= nil and tab.scrollTo < 2000, true, 'up a few lines');
+        chat.draw(2.0);
+        eq(scrolled ~= nil and scrolled < 2000, true, 'applied as the log begins');
+    end);
+    frame.maxY, frame.scrollY = 0, 0;
+end);
+
+test('the corner arrow resizes from the top right; its bottom-left stays put', function ()
+    local lim = { minW = 260, minH = 200, sw = 1920, sh = 1080 };
+    local b = chat.growBox({ x = 10, y = 500, w = 400, h = 300 }, 600, 450, lim);
+    eq(b.x, 10); eq(b.y, 350); eq(b.w, 600); eq(b.h, 450);
+    b = chat.growBox({ x = 10, y = 500, w = 400, h = 300 }, 100, 5000, lim);
+    eq(b.w, 260, 'no narrower than the smallest'); eq(b.h, 800, 'no higher than the screen'); eq(b.y, 0);
+    b = chat.growBox({ x = 1800, y = 500, w = 100, h = 300 }, 900, 100, lim);
+    eq(b.w, 260, 'the smallest even near the edge'); eq(b.h, 200);
+    -- double-click: expands, double-click again: back
+    with({
+        IsItemHovered = function () return true; end,
+        IsMouseDoubleClicked = function (b) return b == 0; end,
+    }, function ()
+        chat.C.expandFrom = nil;
+        chat.draw(2.0);
+        eq(chat.C.expandFrom, 320, 'expanded from the height it had');
+        chat.draw(2.0);
+        eq(chat.C.expandFrom, nil, 'and back');
+    end);
+end);
+
 test('tabs save as json', function ()
     chat.saveTabs();
     eq(settings.tabs_json:find('"Battle"', 1, true) ~= nil, true);

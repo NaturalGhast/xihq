@@ -1,7 +1,8 @@
 --[[
 * xifui - chat's look, after FFXIV's chat log: a soft dark shadow behind the lines, the channel's name over
 * the input line with a round chat-mode button at its left, and the tabs joined in one bar under it with
-* round +, settings and hide buttons beside it.
+* round +, settings and hide buttons beside it. A thin lit scrollbar runs down the log's left edge, and a
+* striped arrow in its upper-right corner resizes it.
 *
 * Drawn with FFXIV's own chat pieces when they have been imported from your FFXIV client (theme.lua),
 * otherwise with plain shapes in the same colours. k: the size factor (1 at a 15 px text size).
@@ -25,6 +26,10 @@ L.P = {
     plus   = { 'ChatLog', 2, 9 },
     gear   = { 'ChatLog', 2, 1 },
     close  = { 'ChatLog', 2, 25 },
+    grow   = { 'ChatLog', 1, 5 },    -- the striped corner arrow (resize), grey
+    growHi = { 'ChatLog', 1, 4 },    -- the same, lit gold under the mouse
+    sbLit  = { 'ChatLogPanel', 1, 1 },   -- the scrollbar's lit thumb
+    sbBar  = { 'ChatLogPanel', 1, 2 },   -- its thin track
 };
 
 local function u32(c, a) return theme.u32(c, a); end
@@ -75,9 +80,9 @@ function L.shadow(dl, x0, y0, x1, y1, k, alpha)
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 0.02, 0.02, 0.03 }, alpha * 0.85), 10 * k);
 end
 
----The input line's field: dark and see-through, with a faint light edge.
+---The input line's field: dark and see-through, with a faint light edge and slightly rounded corners.
 function L.field(dl, x0, y0, x1, y1, k, active)
-    local r = (y1 - y0) / 2;
+    local r = math.min((y1 - y0) / 2, 5 * k);
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 0.03, 0.03, 0.03 }, active and 0.72 or 0.50), r);
     dl:AddRect({ x0, y0 }, { x1, y1 }, u32(active and theme.C.gold or { 1, 1, 1 }, active and 0.55 or 0.16), r, 0,
         math.max(1, k));
@@ -120,6 +125,47 @@ function L.pip(dl, cx, cy, r, tint)
     local ring = tint or { 0.90, 0.72, 0.38 };
     dl:AddCircleFilled({ cx, cy }, r, u32(ring, 1), 16);
     dl:AddCircleFilled({ cx, cy }, r * 0.5, u32(tint and { 1, 1, 1 } or { 1, 0.97, 0.88 }, tint and 0.9 or 1), 12);
+end
+
+---The log's scrollbar, FFXIV's thin line at its left edge: a faint track and a lit thumb where you are.
+---cx: the line's centre; y0, y1: the track; top, th: the thumb (from y0); state: nil, 'hover' or 'drag'.
+function L.scrollbar(dl, cx, y0, y1, top, th, k, state, alpha)
+    alpha = alpha or 1;
+    local w = 12 * k;                     -- the pieces' width (their line is a few pixels in the middle)
+    local x0 = cx - w / 2;
+    local lit = state and 1 or 0.85;
+    if theme.nineOf(dl, L.P.sbBar, nil, x0, y0, x0 + w, y1, { 0, 4, 0, 4 }, k, u32({ 1, 1, 1 }, 0.9 * alpha)) then
+        theme.nineOf(dl, L.P.sbLit, nil, x0, y0 + top - 4 * k, x0 + w, y0 + top + th + 4 * k, { 0, 8, 0, 8 }, k,
+            u32({ 1, 1, 1 }, lit * alpha));
+        return;
+    end
+    local tw = math.max(1, 1.5 * k);
+    dl:AddRectFilled({ cx - tw / 2, y0 }, { cx + tw / 2, y1 }, u32({ 0.70, 0.70, 0.70 }, 0.30 * alpha));
+    local g = 2.5 * k;   -- the thumb's glow
+    dl:AddRectFilled({ cx - tw - g, y0 + top - g }, { cx + tw + g, y0 + top + th + g },
+        u32(theme.C.accent, (state and 0.45 or 0.28) * alpha), tw + g);
+    dl:AddRectFilled({ cx - tw, y0 + top }, { cx + tw, y0 + top + th }, u32({ 1.00, 0.97, 0.90 }, lit * alpha), tw);
+end
+
+---The striped arrow in the log's upper-right corner (drag it to resize): grey, gold under the mouse.
+function L.grow(dl, x0, y0, x1, y1, hover, alpha)
+    alpha = alpha or 1;
+    if theme.piece(dl, hover and L.P.growHi or L.P.grow, x0, y0, x1, y1, u32({ 1, 1, 1 }, alpha)) then return; end
+    -- three diagonal stripes in the corner's triangle
+    local s = x1 - x0;
+    local col = u32(hover and theme.C.accent or { 0.62, 0.66, 0.68 }, (hover and 1 or 0.75) * alpha);
+    local t = math.max(1.5, s * 0.07);
+    local ax, ay = x0 + s * 0.25, y0 + s * 0.22;   -- the triangle: top-left, top-right, bottom-right
+    local bx, by = x1 - s * 0.22, y1 - s * 0.25;
+    for n = 0, 2 do
+        local f = 0.18 + n * 0.30;
+        dl:AddLine({ ax + (bx - ax) * f, ay }, { bx, ay + (by - ay) * (1 - f) }, col, t);
+    end
+end
+
+---The highlight behind selected text.
+function L.selection(dl, x0, y0, x1, y1)
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 1.00, 0.82, 0.45 }, 0.32));
 end
 
 -- A round button's glyph, drawn when FFXIV's pieces aren't there.

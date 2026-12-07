@@ -27,7 +27,7 @@ M.info = {
     emote      = { label = 'Emotes',       short = 'E',   speak = '/emote',      color = { 0.82, 0.82, 0.78 } },
     npc        = { label = 'NPC dialogue', short = 'NPC', speak = nil,           color = { 0.98, 0.93, 0.80 } },
     battle     = { label = 'Battle',       short = 'B',   speak = nil,           color = { 0.78, 0.80, 0.84 } },
-    system     = { label = 'System',       short = 'Sys', speak = nil,           color = { 0.86, 0.86, 0.70 } },
+    system     = { label = 'System',       short = 'Sys', speak = nil,           color = { 0.90, 0.90, 0.88 } },
     echo       = { label = 'Echo & add-ons', short = 'Ec', speak = '/echo',      color = { 0.75, 0.90, 0.90 } },
 };
 

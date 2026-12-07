@@ -10,16 +10,28 @@ server-driven menus (shops, auction house, delivery box, Mog House, synthesis) a
 
 - **Tabs:** your own tabs, each showing the channels you pick. Right-click a tab to rename it, change its
   channels or move it. The **+** adds one. Tabs show unread counts, and turn pink for an unread tell.
-- **Look:** the game's colour codes are kept, with timestamps, a text shadow, and a background that fades
-  when chat is idle.
-- **Scrolling:** scroll back freely. A *New lines* button jumps to the newest line.
+- **Look:** the game's colour codes are kept, with timestamps in FFXIV's `[12:57]` style, a text shadow,
+  and a background that fades when chat is idle.
+- **Scrolling:** a thin lit scrollbar runs down the log's left edge, as in FFXIV. Drag its thumb, click the
+  track to jump there, or turn the wheel over it or the log. A *New lines* button jumps to the newest line.
+- **Size and place:** drag the striped arrow in the log's upper-right corner to resize the log; its
+  bottom-left corner stays where it is. Double-click the arrow to expand the log to most of the screen's
+  height, and again to put it back. Drag a tab to move the whole window.
+- **Copy:** drag across lines to select text. Double-click selects a word (or, on a timestamp, its line),
+  triple-click selects a line, and Shift+click extends the selection. **Ctrl+C** or right-click **Copy**
+  copies it as plain text, with auto-translate phrases as `{...}`. Timestamps are left out unless you tick
+  *Copy timestamps too* in that menu.
+- **Paste:** **Ctrl+V** (typing or not) or right-click the input line, then **Paste**. Pasted text is made
+  safe for the game: line breaks become spaces, curly quotes and long dashes become plain ones, accented
+  letters lose their accents, and emoji and other characters the game can't send are left out.
 - **Typing:** **Space** or **/** starts typing, and Enter can too if you turn it on. The game gets no keys
   while you type.
   - The channel stays where you put it. `/p`, `/l`, `/l2`, `/s`, `/sh`, `/y`, `/u` and `/em` switch it
     when sent alone, or send once with text after them.
   - `/t Name` switches to tells to Name. `/r` replies to your last tell.
   - **Up/Down** steps through what you sent before. **Tab** completes names.
-- **Right-click a line:** Tell, Invite, Check or Target its sender, or copy the line or the whole tab.
+- **Right-click a line:** Tell, Invite, Check or Target its sender, or copy the selection, the line or the
+  whole tab.
 - **Game log:** the game's own log is hidden. During events, what NPCs say shows in a box at the bottom
   of the screen, as FFXIV's talk window: the speaker's name on a plate, the words written out, an arrow
   when it waits for you. Click the box (or press Enter) to go on. As Balloon does, the box shows the
@@ -102,6 +114,18 @@ HUD element's own size from HUD Layout. They are on the Windows tab of `/xifui`.
   **F1** targets you and **F2-F6** your party members, in the party list's order.
 - **Esc** closes a game menu first (the command menu included), then xifui's window on top, then drops
   your target. With nothing open or targeted it opens the System menu.
+- **Zone changes:** as in FFXIV, the windows, HUD, hotbars and chat fade out as you leave a zone (the
+  server's zone-out, packet 0x00B) and fade back in once you stand in the next (its zone-in, 0x00A, and
+  the game drawing you again). Chat lines that arrive during the load are kept. If a zone change fails or
+  never finishes, the UI comes back by itself (after 30 s without a zone-in, or 25 s of loading). On
+  arrival the zone's name rises in as a large title, its region above in smaller type ("Ronfaure" over
+  "West Ronfaure"), between thin rules, then fades. Going into a Mog House shows "Mog House". With
+  FFXIV's fonts imported the title is in its Jupiter type; otherwise in a serif the system has (Georgia,
+  or DejaVu / Liberation / Noto Serif under Wine). Regions come from the server's own zone-to-region
+  table (`tools/gen_regions.py` rebuilds `lib/regions.lua`). Turn the fade or the title off, or set how
+  long the title stays, on the Windows tab or with `/xifui zone [fade on|off] [title on|off|seconds]`;
+  `/xifui zone title show` shows it for where you are now. FFXI has no named places within a zone
+  (FFXIV's smaller place names), so only the Mog House gets one.
 
 Keys are on the Keys tab of `/xifui`, and the rest on its Windows tab. A key can be bound with
 modifiers: hold Ctrl, Alt or Shift while picking it (Alt+X, Ctrl+1). Ctrl and Alt keys that aren't

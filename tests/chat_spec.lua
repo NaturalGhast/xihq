@@ -199,4 +199,147 @@ test('rebuild after filter change and snapshot', function ()
     eq(s:tabDefs()[1].channels[2], 'party');
 end);
 
+-- ---------------------------------------------------------------- where pieces sit in the text
+local clip = require('modules.chat.clip');
+
+test('pieces and rows know where they start in the text', function ()
+    local ts, body = { t = '[12:57]' }, { t = 'Of the 81 parties match' };
+    local rows = layout.wrap({ ts, body }, 16, measure, 2);
+    eq(rows[1].o, 0, 'first row'); eq(rows[1][1].o, 0); eq(rows[1][2].o, 7, 'the body after the time');
+    -- every piece's text is where it says in the whole
+    local whole = ts.t .. body.t;
+    for _, row in ipairs(rows) do
+        for _, p in ipairs(row) do eq(whole:sub(p.o + 1, p.o + #p.t), p.t, 'piece at ' .. p.o); end
+    end
+    -- a wrapped row starts after the space it dropped
+    eq(whole:sub(rows[2].o + 1, rows[2].o + 1) ~= ' ', true, 'no space at a row start');
+end);
+
+test('line breaks count in the offsets', function ()
+    local rows = layout.wrap({ { t = 'ab\ncd' } }, 50, measure);
+    eq(rows[2].o, 3); eq(rows[2][1].o, 3); eq(rows[2][1].t, 'cd');
+end);
+
+test('a caret from a mouse x', function ()
+    local rows = layout.wrap({ { t = '[1]' }, { t = 'hello world' } }, 50, measure);
+    local row = rows[1];
+    eq(clip.caretAt(row, -5, measure), 0, 'left of the line');
+    eq(clip.caretAt(row, 0.4, measure), 0, 'first half of the first character');
+    eq(clip.caretAt(row, 0.6, measure), 1, 'second half');
+    eq(clip.caretAt(row, 3.2, measure), 3, 'start of the body');
+    eq(clip.caretAt(row, 999, measure), 14, 'past the end');
+    eq(clip.caretAt({ o = 9 }, 5, measure), 9, 'an empty row');
+end);
+
+test('a caret over Japanese text lands between characters', function ()
+    local rows = layout.wrap({ { t = 'aあいb' } }, 50, measure);
+    eq(clip.caretAt(rows[1], 1.6, measure), 4, 'after あ (three bytes)');
+end);
+
+test('double-click words', function ()
+    local t = '[12:57]You obtain a green megalocrab shell.';
+    local a, b = clip.word(t, 23);   -- in "green"
+    eq(t:sub(a + 1, b), 'green');
+    a, b = clip.word(t, #t - 1);     -- on the full stop
+    eq(t:sub(a + 1, b), '.');
+    a, b = clip.word(t, 7);          -- "You", right after the bracket
+    eq(t:sub(a + 1, b), 'You');
+    a, b = clip.word("it's Bob-san", 1);
+    eq(("it's Bob-san"):sub(a + 1, b), "it's");
+    local j = 'こんにちは world';
+    a, b = clip.word(j, 3);
+    eq(j:sub(a + 1, b), 'こんにちは', 'a Japanese run');
+    eq(select(2, clip.word('', 0)), 0, 'nothing');
+end);
+
+local function sline(id, plain, tsLen) return { id = id, plain = plain, tsLen = tsLen or 0, time = 0 }; end
+
+test('selection order, ranges and text across lines', function ()
+    local l1, l2, l3 = sline(1, 'first line', 7), sline(2, 'second', 7), sline(3, 'third one', 7);
+    local view = { l1, l2, l3 };
+    -- dragged backwards: from l3 into l1
+    local sel = { a = { line = l3, c = 7 + 5 }, b = { line = l1, c = 7 + 6 } };
+    local first, last = clip.span(sel);
+    eq(first.line, l1); eq(last.line, l3);
+    local a, b = clip.lineRange(sel, l2);
+    eq(a, 0); eq(b, 13, 'a middle line whole');
+    eq(clip.selectionText(view, sel), 'line\nsecond\nthird');
+    -- with timestamps: only lines selected from their start get one
+    local opts = { timestamps = true, tsOf = function () return '[00:00] '; end };
+    eq(clip.selectionText(view, sel, opts), 'line\n[00:00] second\n[00:00] third');
+    -- nothing selected
+    eq(clip.span({ a = { line = l1, c = 3 }, b = { line = l1, c = 3 } }), nil);
+    eq(clip.selectionText(view, { a = { line = l1, c = 3 }, b = { line = l1, c = 3 } }), '');
+    -- a line trimmed from the view: nothing to copy rather than the wrong text
+    eq(clip.selectionText({ l2, l3 }, sel), '');
+end);
+
+test('selecting inside the timestamp copies the line from its start', function ()
+    local l = sline(1, 'hello', 7);
+    eq(clip.lineText(l, 2, 12), 'hello', 'the time left out');
+    eq(clip.lineText(l, 2, 12, { timestamps = true, tsOf = function () return '[12:57] '; end }), '[12:57] hello');
+    eq(clip.lineText(l, 3, 5), '', 'only part of the time');
+    eq(clip.linesText({ l, sline(2, 'there') }), 'hello\nthere');
+    -- timestamps not shown, but copied: each line gets its time
+    local opts = { timestamps = true, tsOf = function () return 'T '; end };
+    eq(clip.linesText({ sline(1, 'a'), sline(2, 'b') }, opts), 'T a\nT b');
+end);
+
+test('index of a line in a view by id', function ()
+    local view = { sline(3, 'a'), sline(7, 'b'), sline(9, 'c') };
+    eq(clip.indexOf(view, view[2]), 2); eq(clip.indexOf(view, sline(8, 'x')), nil);
+end);
+
+-- ---------------------------------------------------------------- pasting
+test('fold tables cover their ranges', function ()
+    eq(#clip.LATIN1, 64); eq(#clip.LATINA, 128);
+end);
+
+test('pasted text: one line, plain punctuation, no emoji or codes', function ()
+    local s = clip.sanitize;
+    eq(s('a\r\nb\nc\td'), 'a b c d', 'line breaks and tabs');
+    eq(s('\226\128\156Hi\226\128\157 \226\128\152x\226\128\153 \226\128\148 \226\128\166'), '"Hi" \'x\' - ...', 'quotes, dash, ellipsis');
+    eq(s('na\195\175ve caf\195\169 \197\146uvre \195\159'), 'naive cafe OEuvre ss', 'accents');
+    eq(s('ok\240\159\152\128!'), 'ok!', 'emoji');
+    eq(s('a\226\128\139b\239\187\191c'), 'abc', 'zero-width marks');
+    eq(s('x\30\1y\127z\31'), 'xyz', 'the game\'s colour codes and DEL');
+    eq(s('\238\128\128icon'), 'icon', 'private-use icons');
+    eq(s('a\194\160b'), 'a b', 'no-break space');
+    eq(s('\194\169 \226\132\162'), '(c) TM');
+    eq(s('\255bad'), 'bad', 'broken utf-8');
+    local _, changed = s('plain text');
+    eq(changed, 0, 'plain text untouched');
+end);
+
+test('characters the game cannot send are dropped; ones it can stay', function ()
+    local sjis = { ['あ'] = true, ['×'] = true };
+    local function can(ch) return sjis[ch] == true; end
+    eq(clip.sanitize('あ×한', can), 'あ×', 'Hangul dropped');
+    eq(clip.sanitize('あ×한'), 'あ×한', 'no check: kept');
+end);
+
+-- ---------------------------------------------------------------- the scrollbar
+test('scrollbar thumb follows the scroll', function ()
+    local top, h = layout.thumb(100, 1000, 0, 200, 10);
+    eq(top, 0); eq(h, 20);
+    top, h = layout.thumb(100, 1000, 900, 200, 10);
+    eq(top, 180, 'at the bottom'); eq(h, 20);
+    top, h = layout.thumb(100, 1000, 450, 200, 10);
+    eq(top, 90, 'halfway');
+    top, h = layout.thumb(100, 100000, 0, 200, 16);
+    eq(h, 16, 'never shorter than the least');
+    top, h = layout.thumb(100, 50, 0, 200, 10);
+    eq(top, 0); eq(h, 200, 'everything fits: the whole track');
+end);
+
+test('dragging the thumb gives the scroll back', function ()
+    for _, y in ipairs({ 0, 123, 450, 900 }) do
+        local top = layout.thumb(100, 1000, y, 200, 10);
+        eq(math.floor(layout.scrollFor(top, 100, 1000, 200, 10) + 0.5), y, 'round trip ' .. y);
+    end
+    eq(layout.scrollFor(-50, 100, 1000, 200, 10), 0, 'above the track');
+    eq(layout.scrollFor(999, 100, 1000, 200, 10), 900, 'below it');
+    eq(layout.scrollFor(10, 100, 50, 200, 10), 0, 'nothing to scroll');
+end);
+
 return results;

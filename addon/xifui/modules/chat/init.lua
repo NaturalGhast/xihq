@@ -11,6 +11,7 @@ local parse     = require('modules.chat.parse');
 local layout    = require('modules.chat.layout');
 local Store     = require('modules.chat.store');
 local compose   = require('modules.chat.compose');
+local clip      = require('modules.chat.clip');
 local enc       = require('lib.encoding');
 local gamestate = require('lib.gamestate');
 local theme     = require('modules.ui.theme');
@@ -65,8 +66,63 @@ local function now() return os.clock(); end
 
 local function chatManager() return AshitaCore:GetChatManager(); end
 
-local function notice(text)
-    C.notice = { text = text, ['until'] = now() + 4 };
+local function notice(text, secs)
+    C.notice = { text = text, ['until'] = now() + (secs or 4) };
+end
+
+-- ---------------------------------------------------------------- copy and paste
+
+-- Whether the game can send a (non-ASCII) character: it must go to Shift-JIS and back unchanged, and not
+-- land in the user-defined and vendor rows (F0..FC), which the game's font doesn't have.
+local encCache = {};
+local function canEncode(ch)
+    local v = encCache[ch];
+    if v ~= nil then return v; end
+    v = false;
+    local ok, s = pcall(enc.utf8_to_sjis, ch);
+    if ok and type(s) == 'string' and s ~= '' and s ~= ch and not s:find('?', 1, true) then
+        local b = s:byte(1);
+        local okB, back = pcall(enc.sjis_to_utf8, s);
+        v = okB and back == ch and not (b >= 0xF0 and b <= 0xFC);
+    end
+    encCache[ch] = v;
+    return v;
+end
+M.canEncode = canEncode;
+
+---Text made safe for the game's chat line (one line, characters it can send).
+function M.cleanText(text) return (clip.sanitize(text, canEncode)); end
+
+-- What copying puts before a line when timestamps are copied too (the right-click menu turns it on).
+local function copyOpts()
+    return {
+        timestamps = S.copy_timestamps == true,
+        tsOf = function (line) return os.date(S.ts_format, line.time) .. ' '; end,
+    };
+end
+
+local function copyText(text)
+    if text == nil or text == '' then return false; end
+    imgui.SetClipboardText(text);
+    notice('Copied', 1.2);
+    return true;
+end
+
+---Copies what is selected in the log (Ctrl+C, right-click Copy).
+function M.copySelection()
+    local sel = C.sel;
+    if not sel or not sel.tab then return false; end
+    return copyText(clip.selectionText(sel.tab.view, sel, copyOpts()));
+end
+
+---Opens the input line with the clipboard's text added (Ctrl+V while not typing, right-click Paste).
+function M.paste()
+    local ok, t = pcall(imgui.GetClipboardText);
+    if not ok or type(t) ~= 'string' then return false; end
+    local clean = M.cleanText(t);
+    if clean == '' then return false; end
+    M.open((C.input[1] or '') .. clean);
+    return true;
 end
 
 local function loadTabs()
@@ -239,6 +295,9 @@ pcall(ffi.cdef, 'short GetKeyState(int nVirtKey);');
 -- Whether a key is held right now (tests swap this for a stand-in keyboard).
 function M.keyDown(vk) return bit.band(ffi.C.GetKeyState(vk), 0x8000) ~= 0; end
 local function down(vk) return M.keyDown(vk); end
+-- Ctrl held, and not Alt (Ctrl+Alt is AltGr on some keyboards).
+local function ctrlOnly() return down(0x11) and not down(0x12); end
+local VK_V, VK_C, DIK_V = 0x56, 0x43, 0x2F;
 
 -- What a key opens the input line with ('' or '/'), or nil when it doesn't.
 local function opener(isSpace, isSlash, isEnter)
@@ -284,6 +343,10 @@ function M.key(e)
         end
     end
     if released then return; end
+    if vk == VK_V and ctrlOnly() then
+        if C.pasteNow or (not repeated and canOpen('')) then C.pasteNow = true; e.blocked = true; end
+        return;
+    end
     local which = opener(vk == VK_SPACE, vk == VK_OEM_2 or vk == VK_DIVIDE, vk == VK_RETURN);
     if which == nil then return; end
     if C.openWith ~= nil then e.blocked = true; return; end      -- key_data took this press already
@@ -334,7 +397,11 @@ function M.key_data(e)
     -- A fresh press the game sees: any old mark on this key is stale (so its release isn't swallowed).
     if k and e.down then C.held[k] = nil; end
     if not S.enabled or not e.down then return; end
-    local k = e.key;
+    -- Ctrl+V while not typing: opens the input line with what is on the clipboard (the next frame).
+    if k == DIK_V and ctrlOnly() then
+        if C.pasteNow or canOpen('') then C.pasteNow = true; e.blocked = true; end
+        return;
+    end
     local which = opener(k == DIK_SPACE, k == DIK_SLASH or k == DIK_DIVIDE, k == DIK_RETURN or k == DIK_NUMPADENTER);
     if tryOpen(which, 'directinput') then e.blocked = true; end
 end
@@ -418,9 +485,32 @@ local function inputCallback(data)
         data:DeleteChars(0, data.BufTextLen);
         data:InsertChars(0, C.setText);
         C.setText = nil;
+        if C.setCursor then
+            local pos = math.min(C.setCursor, #C.input[1] + 256);
+            pcall(function () data.CursorPos = pos; data.SelectionStart = pos; data.SelectionEnd = pos; end);
+            C.setCursor = nil;
+        end
     end
+    -- where the cursor is (after this frame's typing or pasting), for cleaning the line without moving it
+    local okC, cur = pcall(function () return data.CursorPos; end);
+    C.cursor = okC and tonumber(cur) or nil;
     return 0;
 end
+
+---After the line changed: anything the game can't send (pasted line breaks, emoji, curly quotes, accents)
+---is cleaned up the next frame, the cursor kept where it was.
+local function cleanInput()
+    local text = C.input[1] or '';
+    if not text:find('[%z\1-\31\127-\255]') then return; end   -- plain ASCII: nothing to do
+    local clean = M.cleanText(text);
+    if clean == text then return; end
+    local cur = C.cursor or #text;
+    C.setText = clean;
+    C.setCursor = #M.cleanText(text:sub(1, cur));
+    C.input[1] = clean;
+    dbg('input: cleaned %d bytes to %d', #text, #clean);
+end
+M.cleanInput = cleanInput;
 
 -- ---------------------------------------------------------------- drawing
 -- FFXIV's chat log (look.lua): the lines over a soft shadow; under them the channel's name, the round
@@ -428,18 +518,28 @@ end
 
 local look = require('modules.chat.look');
 
-local TS_COLOR = { 0.62, 0.64, 0.68 };
+-- Timestamps as FFXIV shows them: "[12:57]" right against the line, in the log's light grey-white.
+local TS_COLOR = { 0.88, 0.88, 0.86 };
 
 -- How far the pieces under the log reach, at k = 1 (15 px text).
 local ROW = { label = 22, input = 24, gap = 4, tabs = 30, pad = 10 };
 M.ROW = ROW;
 
+---A line's timestamp as shown (with the space after it, unless it ends in a bracket as FFXIV's does).
+local function tsText(line)
+    local t = os.date(S.ts_format, line.time);
+    return t:sub(-1) == ']' and t or (t .. ' ');
+end
+M.tsText = tsText;
+
 -- Builds a line's runs (timestamp first) and wraps them for this width and font size.
 local function lineRows(line, width, key, measure)
     if line.layKey == key then return line.rows; end
     local runs = {};
+    line.tsLen = 0;
     if S.timestamps then
-        runs[1] = { t = os.date(S.ts_format, line.time) .. ' ', color = TS_COLOR };
+        runs[1] = { t = tsText(line), color = TS_COLOR };
+        line.tsLen = #runs[1].t;
     end
     for _, seg in ipairs(line.segs) do
         runs[#runs + 1] = { t = seg.t, color = channels.color(seg, line.channel, S.colors) };
@@ -471,7 +571,57 @@ local function newLinesButton(dl, x1, y1, px, k)
     return imgui.IsItemClicked(0);
 end
 
--- Draws the log of one tab. Only the lines on screen are drawn.
+---The window box that keeps the log's bottom-left corner where it is, for a new width and height (clamped
+---to the smallest log and the screen). box: { x, y, w, h }; lim: { minW, minH, sw }.
+function M.growBox(box, w, h, lim)
+    w = math.max(lim.minW, math.min(w, lim.sw - box.x));
+    h = math.max(lim.minH, math.min(h, box.y + box.h));
+    return { x = box.x, y = box.y + box.h - h, w = w, h = h };
+end
+
+-- The striped arrow in the log's upper-right corner: drag it to resize the log (its bottom-left corner
+-- stays put, as FFXIV's does); double-click it to expand the log to most of the screen's height and back
+-- (FFXIV's Chat Log Expand).
+local function growArrow(dl, k)
+    local wx, wy = imgui.GetWindowPos();
+    local ww = imgui.GetWindowWidth();
+    local s = math.floor(26 * k + 0.5);   -- FFXIV's piece is 28 px at 100%; its stripes fill about half
+    local x0, y0 = wx + ww - s, wy;
+    imgui.SetCursorScreenPos({ x0, y0 });
+    imgui.InvisibleButton('##xifui_grow', { s, s });
+    local hover = imgui.IsItemHovered() or C.grip ~= nil;
+    local mx, my = imgui.GetMousePos();
+    local box, lim = C.lastBox, C.limits;
+    if box and lim then
+        if imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0) then
+            if C.expandFrom then
+                C.setBox = M.growBox(box, box.w, C.expandFrom, lim);
+                C.expandFrom = nil;
+            else
+                C.expandFrom = box.h;
+                C.setBox = M.growBox(box, box.w, math.max(box.h, math.floor(lim.sh * 0.85)), lim);
+            end
+            C.grip = nil;
+        elseif imgui.IsItemActive() then
+            if not C.grip then C.grip = { mx = mx, my = my, box = box }; end
+            local g = C.grip;
+            if math.abs(mx - g.mx) + math.abs(my - g.my) > 2 then
+                C.setBox = M.growBox(g.box, g.box.w + (mx - g.mx), g.box.h - (my - g.my), lim);
+                C.expandFrom = nil;
+            end
+        else
+            C.grip = nil;
+        end
+    end
+    if imgui.IsItemHovered() and not C.grip then
+        imgui.SetTooltip('Drag to resize the log. Double-click to expand it or put it back.');
+    end
+    look.grow(dl, x0, y0, x0 + s, y0 + s, hover, (C.hovered or C.grip) and 1 or 0.55);
+end
+
+-- Draws the log of one tab. Only the lines on screen are drawn. Selecting with the mouse happens here:
+-- drag across lines, double-click a word (or a timestamp: its line), triple-click a line; Shift+click
+-- extends the selection.
 local function drawLog(tab, fontSize, k)
     local avail = { imgui.GetContentRegionAvail() };
     local width = avail[1] - 8;
@@ -506,22 +656,83 @@ local function drawLog(tab, fontSize, k)
         tab.stick = scrollY >= maxY - lh * 0.5;
         if tab.stick then tab.newLines = 0; end
     end
+    -- for the scrollbar, drawn outside this child
+    tab.sv = { y = scrollY, max = maxY, view = viewH, content = total * lh, lh = lh };
 
-    -- First line on screen (binary search over row starts).
-    local firstRow = math.floor(scrollY / lh);
-    local lo, hi = 1, #tab.view;
-    while lo < hi do
-        local mid = math.floor((lo + hi + 1) / 2);
-        if starts[mid] <= firstRow then lo = mid; else hi = mid - 1; end
+    -- The line a row of the log belongs to (binary search over row starts).
+    local function lineAtRow(row)
+        local lo, hi = 1, #tab.view;
+        while lo < hi do
+            local mid = math.floor((lo + hi + 1) / 2);
+            if starts[mid] <= row then lo = mid; else hi = mid - 1; end
+        end
+        return lo;
     end
+    local lo = lineAtRow(math.floor(scrollY / lh));
 
     local dl = imgui.GetWindowDrawList();
     local mx, my = imgui.GetMousePos();
+    local cwx, cwy = imgui.GetWindowPos();
+    local cwh = imgui.GetWindowHeight();
     local hovered = imgui.IsWindowHovered();
     C.hoverLine = nil;
     local lastRow = (scrollY + viewH) / lh + 1;
     -- lines sit a little lower in their row in FFXIV's face (its line height runs taller than ImGui's)
     local dy = look.xiv and math.floor((lh - fontSize) / 2) or 0;
+
+    -- ---- selecting
+    if C.sel and C.sel.tab ~= tab then C.sel = nil; end
+    -- The place in the log under a point: { line, c }.
+    local function placeAt(px, py)
+        local view = tab.view;
+        if #view == 0 then return nil; end
+        local row = math.floor((py - y0) / lh);
+        if row < 0 then return { line = view[1], c = 0 }; end
+        if row >= total then
+            local l = view[#view];
+            return { line = l, c = (l.tsLen or 0) + #l.plain };
+        end
+        local n = lineAtRow(row);
+        local line = view[n];
+        local rows = line.rows or {};
+        local r = math.max(1, math.min(#rows, row - starts[n] + 1));
+        return { line = line, c = rows[r] and clip.caretAt(rows[r], px - x0, measure) or 0 };
+    end
+    local overText = hovered and mx >= cwx and my >= cwy and my < cwy + cwh and not imgui.IsAnyItemHovered();
+    if overText and imgui.IsMouseClicked(0) then
+        local okN, clicks = pcall(imgui.GetMouseClickedCount, 0);
+        clicks = okN and tonumber(clicks) or 1;
+        local p = placeAt(mx, my);
+        if p then
+            local line = p.line;
+            local whole = (line.tsLen or 0) + #line.plain;
+            if clicks >= 3 or (clicks == 2 and p.c < (line.tsLen or 0)) then
+                C.sel = { tab = tab, a = { line = line, c = 0 }, b = { line = line, c = whole } };
+            elseif clicks == 2 then
+                local a, b = clip.word(tsText(line):sub(1, line.tsLen or 0) .. line.plain, p.c);
+                C.sel = { tab = tab, a = { line = line, c = a }, b = { line = line, c = b } };
+            elseif C.sel and down(0x10) then
+                C.sel.b, C.sel.drag = p, true;
+            else
+                C.sel = { tab = tab, a = p, b = p, drag = true };
+            end
+        end
+    end
+    if C.sel and C.sel.drag then
+        if imgui.IsMouseDown(0) then
+            local p = placeAt(mx, math.max(cwy, math.min(my, cwy + cwh - 1)) + (my < cwy and -lh or 0));
+            if p then C.sel.b = p; end
+            -- dragged past the top or bottom: the log scrolls along
+            if my < cwy then
+                tab.scrollTo = math.max(0, scrollY - lh);
+            elseif my > cwy + cwh then
+                tab.scrollTo = math.min(maxY, scrollY + lh);
+            end
+        else
+            C.sel.drag = nil;
+        end
+    end
+    local selecting = C.sel and C.sel.drag and clip.span(C.sel) ~= nil;
 
     for n = lo, #tab.view do
         local line = tab.view[n];
@@ -532,12 +743,27 @@ local function drawLog(tab, fontSize, k)
         local bottom = top + #rows * lh;
         if hovered and my >= top and my < bottom and mx >= x0 and mx <= x0 + width then
             C.hoverLine = line;
-            dl:AddRectFilled({ x0 - 2, top }, { x0 + width + 2, bottom }, theme.u32({ 1, 1, 1 }, 0.06), 2);
+            if not selecting then
+                dl:AddRectFilled({ x0 - 2, top }, { x0 + width + 2, bottom }, theme.u32({ 1, 1, 1 }, 0.06), 2);
+            end
         end
+        -- the selection behind the text
+        local sa, sb = nil, nil;
+        if C.sel then sa, sb = clip.lineRange(C.sel, line); end
         for r, row in ipairs(rows) do
-            local y = top + (r - 1) * lh + dy;
+            local y = top + (r - 1) * lh;
+            if sa then
+                for _, run in ipairs(row) do
+                    local s0, s1 = math.max(sa, run.o or 0), math.min(sb, (run.o or 0) + #run.t);
+                    if s1 > s0 then
+                        local ox = x0 + run.x;
+                        look.selection(dl, ox + measure(run.t:sub(1, s0 - run.o)), y,
+                            ox + measure(run.t:sub(1, s1 - run.o)), y + lh);
+                    end
+                end
+            end
             for _, run in ipairs(row) do
-                look.text(dl, x0 + run.x, y, run.t, run.src.color, fontSize, 'body', S.shadow);
+                look.text(dl, x0 + run.x, y + dy, run.t, run.src.color, fontSize, 'body', S.shadow);
             end
         end
     end
@@ -551,14 +777,22 @@ local function drawLog(tab, fontSize, k)
         end
     end
 
-    -- Right-click a line: actions for its sender.
-    if C.hoverLine and imgui.IsMouseClicked(1) then
+    growArrow(dl, k);
+
+    -- Right-click a line (or the selection): copy, and actions for its sender.
+    local hasSel = C.sel ~= nil and clip.span(C.sel) ~= nil;
+    if (C.hoverLine or hasSel) and hovered and imgui.IsMouseClicked(1) then
         C.ctxLine = C.hoverLine;
         imgui.OpenPopup('##xifui_linectx');
     end
     local np = look.pushMenu();
     if imgui.BeginPopup('##xifui_linectx') then
         local line = C.ctxLine;
+        if hasSel then
+            if imgui.MenuItem('Copy', 'Ctrl+C') then M.copySelection(); end
+            if imgui.MenuItem('Clear selection') then C.sel = nil; end
+            imgui.Separator();
+        end
         if line then
             if line.sender then
                 imgui.TextDisabled(line.sender);
@@ -572,18 +806,53 @@ local function drawLog(tab, fontSize, k)
                 if imgui.MenuItem('Target') then chatManager():QueueCommand(1, '/target ' .. line.sender); end
                 imgui.Separator();
             end
-            if imgui.MenuItem('Copy line') then imgui.SetClipboardText(line.plain); end
-            if imgui.MenuItem('Copy tab') then
-                local out = {};
-                for _, l in ipairs(tab.view) do
-                    out[#out + 1] = os.date('[%H:%M:%S] ', l.time) .. l.plain;
-                end
-                imgui.SetClipboardText(table.concat(out, '\n'));
-            end
+            if imgui.MenuItem('Copy line') then copyText(clip.linesText({ line }, copyOpts())); end
+        end
+        if imgui.MenuItem('Copy tab') then copyText(clip.linesText(tab.view, copyOpts())); end
+        if imgui.MenuItem('Copy timestamps too', nil, S.copy_timestamps == true) then
+            S.copy_timestamps = not (S.copy_timestamps == true);
+            save();
         end
         imgui.EndPopup();
     end
     look.popMenu(np);
+end
+
+-- The log's scrollbar, FFXIV's thin lit line at the log's left edge (cx; the track from y0 to y1). Drag the
+-- thumb, click the track to jump there, or turn the wheel over it.
+local function drawScrollbar(dl, tab, cx, y0, y1, k)
+    local sv = tab and tab.sv;
+    if not sv or sv.max <= 0.5 or y1 - y0 < 8 then C.sbDrag = nil; return; end
+    local trackH = y1 - y0;
+    local minThumb = 24 * k;
+    local top, th = layout.thumb(sv.view, sv.content, sv.y, trackH, minThumb);
+    local hw = 6 * k;
+    imgui.SetCursorScreenPos({ cx - hw, y0 });
+    imgui.InvisibleButton('##xifui_sb', { hw * 2, trackH });
+    local hover = imgui.IsItemHovered();
+    local _, my = imgui.GetMousePos();
+    if imgui.IsItemActive() then
+        if not C.sbDrag then
+            local t0 = top;
+            if my < y0 + top or my > y0 + top + th then
+                t0 = math.max(0, math.min(trackH - th, my - y0 - th / 2));   -- clicked the track: jump there
+            end
+            C.sbDrag = { my = my, top = t0 };
+        end
+        local want = C.sbDrag.top + (my - C.sbDrag.my);
+        tab.scrollTo = layout.scrollFor(want, sv.view, sv.content, trackH, minThumb);
+    else
+        C.sbDrag = nil;
+    end
+    if hover then
+        local okW, wheel = pcall(function () return imgui.GetIO().MouseWheel; end);
+        wheel = okW and tonumber(wheel) or 0;
+        if wheel ~= 0 then
+            tab.scrollTo = math.max(0, math.min(sv.max, sv.y - wheel * sv.lh * 3));
+        end
+    end
+    local state = C.sbDrag and 'drag' or (hover and 'hover' or nil);
+    look.scrollbar(dl, cx, y0, y1, top, th, k, state, (C.hovered or C.sbDrag) and 1 or 0.7);
 end
 
 -- The tab's right-click menu: rename, channels, move, remove.
@@ -699,6 +968,8 @@ local function drawInputLine(x0, y0, x1, y1)
     imgui.PopStyleColor(4);
     local was = C.typing;
     C.typing = imgui.IsItemActive();
+    if imgui.IsItemHovered() and imgui.IsMouseClicked(1) then imgui.OpenPopup('##xifui_inctx'); end
+    if C.typing then cleanInput(); end
 
     -- Sent and waiting for Enter (and Esc) to be let go: then close the line by giving it a new id (ImGui
     -- drops an active widget that wasn't drawn). Two seconds at most, in case a key state is missed.
@@ -728,6 +999,18 @@ local function drawInputLine(x0, y0, x1, y1)
         send(text);
         if not S.stay_open then C.closeAt = now() + 2; end
     end
+
+    -- Right-click the line: Paste (cleaned for the game), or clear it.
+    local np = look.pushMenu();
+    if imgui.BeginPopup('##xifui_inctx') then
+        if imgui.MenuItem('Paste', 'Ctrl+V') then M.paste(); end
+        if imgui.MenuItem('Clear', nil, false, (C.input[1] or '') ~= '') then
+            C.input[1] = '';
+            C.setText = '';
+        end
+        imgui.EndPopup();
+    end
+    look.popMenu(np);
 end
 
 -- The channel's name over the input line, the round chat-mode button and the line.
@@ -788,6 +1071,16 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         local hover = imgui.IsItemHovered();
         if imgui.IsItemClicked(0) and not tab.active then C.store:setActive(tab); end
         if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end
+        -- dragging a tab moves the whole window, as FFXIV's does
+        if imgui.IsItemActive() and C.lastBox then
+            local mx, my = imgui.GetMousePos();
+            if not C.moving then C.moving = { mx = mx, my = my, x = C.lastBox.x, y = C.lastBox.y }; end
+            local m = C.moving;
+            if m.dragged or math.abs(mx - m.mx) + math.abs(my - m.my) > 4 * k then
+                m.dragged = true;
+                C.setBox = { x = m.x + mx - m.mx, y = m.y + my - m.my };
+            end
+        end
         if hover then
             look.tabHover(dl, x + 2 * k, y0 + 3 * k, x + w - 2 * k, y0 + h - 3 * k, imgui.IsMouseDown(0));
             if (tab.unread or 0) > 0 and not tab.active then
@@ -816,6 +1109,8 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         look.popMenu(np);
         if not okM then error(errM, 0); end
     end
+
+    if C.moving and not imgui.IsMouseDown(0) then C.moving = nil; end
 
     -- +, settings, hide the log
     local bx, by = barX1 + gap * 2, y0 + (h - bs) / 2;
@@ -878,6 +1173,23 @@ function M.draw(scale)
         imgui.SetNextWindowSize({ b.w, h }, ImGuiCond_Always);
         C.resize = nil;
     end
+    -- the corner arrow resizing (or expanding) the log, or a tab dragged to move the window
+    C.limits = { minW = 260 * k, minH = foot + 80 * k, sw = sw, sh = sh };
+    if C.setBox then
+        local b = C.setBox;
+        imgui.SetNextWindowPos({ b.x, b.y }, ImGuiCond_Always);
+        if b.w then imgui.SetNextWindowSize({ b.w, b.h }, ImGuiCond_Always); end
+        C.setBox = nil;
+    end
+    -- Ctrl+V while not typing (seen by the key handlers): open the line with the clipboard's text
+    if C.pasteNow then
+        C.pasteNow = nil;
+        M.paste();
+    end
+    -- Ctrl+C with text selected in the log (the input line copies its own while typing)
+    local ctrlC = ctrlOnly() and down(VK_C);
+    if ctrlC and not C.ctrlCHeld and not C.typing and C.sel then M.copySelection(); end
+    C.ctrlCHeld = ctrlC;
     if S.log_hidden then
         imgui.SetNextWindowSizeConstraints({ 260 * k, foot }, { sw, foot });
     else
@@ -915,11 +1227,20 @@ function M.draw(scale)
                 -- The log has no background of its own: the shadow shows through.
                 imgui.PushStyleColor(ImGuiCol_ChildBg, { 0, 0, 0, 0 });
                 imgui.SetCursorScreenPos({ x + pad * 1.6, y + pad });
-                if imgui.BeginChild('##xifui_log', { w - pad * 3.2, math.max(1, labelY - y - pad) }, 0, 0) then
+                -- the scrollbar or a drag past the log's edge asked for a scroll: it applies as the log begins
+                if active and active.scrollTo then
+                    pcall(imgui.SetNextWindowScroll, { -1, active.scrollTo });
+                    active.scrollTo = nil;
+                end
+                -- No ImGui scrollbar (ours is drawn below), and dragging in the log selects text instead of
+                -- moving the window.
+                local logFlags = bit.bor(ImGuiWindowFlags_NoScrollbar or 0, ImGuiWindowFlags_NoMove or 0);
+                if imgui.BeginChild('##xifui_log', { w - pad * 3.2, math.max(1, labelY - y - pad) }, 0, logFlags) then
                     if active then drawLog(active, fontSize, k); end
                 end
                 imgui.EndChild();
                 imgui.PopStyleColor();
+                drawScrollbar(dl, active, x + pad * 0.85, y + pad + 2 * k, labelY - 4 * k, k);
             end
 
             drawInput(dl, x + pad * 0.4, x + w - pad * 0.4, labelY, inY, k, fontSize);
@@ -951,8 +1272,17 @@ function M.loadFont()
     end
 end
 
+-- Timestamps went to FFXIV's "[12:57]" once (settings from before keep any other format chosen).
+local function migrate()
+    if S.ts_ffxiv then return; end
+    if S.ts_format == nil or S.ts_format == '%H:%M' then S.ts_format = '[%H:%M]'; end
+    S.ts_ffxiv = true;
+    if save then pcall(save); end
+end
+
 function M.init(settings, saveFn)
     S, save = settings, saveFn;
+    migrate();
     C.store = Store.new(S.keep_lines);
     C.state.channel = S.channel or 'say';
     if not compose.speak[C.state.channel] or C.state.channel == 'tell' then C.state.channel = 'say'; end
@@ -964,6 +1294,8 @@ end
 ---Settings changed (character switch or reload).
 function M.settingsChanged(settings)
     S = settings;
+    migrate();
+    C.sel = nil;
     C.colorCache = {};
     loadTabs();
     C.store:setActive(C.store.tabs[1]);
@@ -972,6 +1304,7 @@ end
 
 ---Called when layout settings change: forces every line to wrap again.
 function M.relayout()
+    C.sel = nil;   -- where a selection's ends sit changes with the timestamps
     C.colorCache = {};
     for _, line in ipairs(C.store.lines) do line.layKey = nil; end
     for _, tab in ipairs(C.store.tabs) do tab.rows = nil; end
