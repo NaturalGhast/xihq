@@ -17,6 +17,11 @@
 * elsewhere) is kept from it too (B.seen). In classic mode the game still gets its releases on focus loss and
 * never a release alone; nothing else is done there.
 *
+* The click that brings the window back must reach the game whole: kept from it (XIHQ's targeting, the guard
+* that keeps clicks on nothing from opening its command menu, a XIHQ window under it), the game stayed in that
+* state (98beacd), and only a later whole click got it out. So if the game didn't get it, it is given one at
+* that point (B.frame). /xihq unstick gives it one by hand.
+*
 * Keys the same: the game reads them through DirectInput's buffered presses and releases (key_data), and a
 * key let go while the window is in the background never gives it a release. Alt-Tab left the game holding
 * Alt (its other set of controls, until Alt was pressed again). So XIHQ keeps the keys the game saw go down
@@ -56,6 +61,7 @@ local B = {
     on    = true,    -- false while XIHQ is off (classic mode): only the releases are looked after (see the top)
     known = {},      -- [button] = true: a press of it was seen since XIHQ started (so a release alone is one)
     passUp = {},     -- [button] = true: a release XIHQ posted itself, to let by
+    actL  = nil,     -- { x, y, gave, up }: the left click that brought the window back, until the game has had it
 };
 
 ---xihq off (classic mode: false) or back on. Off, no click or key is kept from the game or sent to it, only
@@ -66,6 +72,7 @@ function B.setOn(on)
     B.on = on;
     B.eaten, B.keys, B.owed = {}, {}, {};
     B.click, B.closing, B.lastMenu = nil, nil, '';
+    B.actL = nil;
 end
 
 -- Windows calls are declared under xihq_btn_ names (__asm__ gives the real one): LuaJIT keeps the first
@@ -210,7 +217,9 @@ function B.activation(e)
         -- given, the same (a log, 2026-12-07: its cursor changed 10 ms after that release, and stayed so until
         -- the game was next given a whole click).
         if d == 'l' then
-            debug.log('buttons: the press that brought the window to the front (l): a click as any other');
+            B.actL = { x = e.x or 0, y = e.y or 0, gave = false };
+            debug.log('buttons: the press that brought the window to the front (l) at %d,%d: the game must get it whole',
+                B.actL.x, B.actL.y);
             return false;
         end
         B.eaten[d] = true;
@@ -240,19 +249,47 @@ end
 ---press of that button was seen: a release before that may be of a press from before XIHQ started.
 function B.seen(e)
     local d, u = DOWN[e.message], UP[e.message];
+    if not d and not u then return; end
+    local how = e.blocked and 'kept by XIHQ' or 'to the game';
     if d then
         B.known[d] = true;
-        if e.blocked then return; end
-        B.down[d] = { x = e.x or 0, y = e.y or 0 };
-        if d == 'l' and B.on then B.clicked(); end
-    elseif u and not e.blocked then
-        if B.down[u] then B.down[u] = nil;
-        elseif B.passUp[u] then B.passUp[u] = nil;
-        elseif B.known[u] then
-            e.blocked = true;
-            debug.log('buttons: a %s release the game never saw the press of: kept from it', u);
+        if not e.blocked then
+            B.down[d] = { x = e.x or 0, y = e.y or 0 };
+            if d == 'l' then
+                if B.actL then B.actL.gave = true; end
+                if B.on then B.clicked(); end
+            end
+        end
+    else
+        if u == 'l' and B.actL and not B.actL.up then B.actL.up = 0; end
+        if not e.blocked then
+            if B.down[u] then B.down[u] = nil;
+            elseif B.passUp[u] then B.passUp[u] = nil;
+            elseif B.known[u] then
+                e.blocked = true;
+                how = 'kept: its press never reached the game';
+            end
         end
     end
+    if debug.on then
+        debug.log('buttons: %s %s at %d,%d: %s', d or u, d and 'down' or 'up', e.x or 0, e.y or 0, how);
+    end
+end
+
+---A whole left click for the game at client point x, y (press and release), as a click there would be.
+local function giveClick(x, y, why)
+    local okD, errD = pcall(B.sys.post, 0x201, x, y);
+    local okU, errU = pcall(B.sys.post, 0x202, x, y);
+    debug.log('buttons: a whole click given to the game at %d,%d (%s)%s', x, y, why,
+        (okD and okU) and '' or (': ' .. tostring(errD or errU)));
+end
+
+---/xihq unstick: the game out of its held-button state by hand. Every press it is owed a release for gets it,
+---and it is given a whole click at the window's corner (a click on nothing: the command menu that opens is closed).
+function B.unstick()
+    for b in pairs(B.down) do release(b, '/xihq unstick'); end
+    B.actL = nil;
+    giveClick(1, 1, '/xihq unstick');
 end
 
 -- ---------------------------------------------------------------- the command menu from a click on nothing
@@ -317,9 +354,26 @@ local UP_FRAMES = 3;
 
 ---Every frame: the game gets the release of each press it saw whose button has been up a few frames (let go
 ---somewhere it didn't see), and of every one as the window goes to the background.
+local ACT_FRAMES = 5;   -- frames after its release for the game to have had the activation click
+
 function B.frame()
     setFront(front());
     if B.front and B.on then sendOwed(); closeClickMenu(); end
+    local a = B.actL;
+    if a and B.on then
+        if not a.up and not B.sys.held(VK.l) then a.up = 0; end   -- (let go over another window: no release here)
+        if a.up then
+            a.up = a.up + 1;
+            if a.gave then
+                B.actL = nil;
+            elseif a.up >= ACT_FRAMES then
+                B.actL = nil;
+                giveClick(a.x, a.y, 'the click that brought the window back never reached it');
+            end
+        end
+    elseif a then
+        B.actL = nil;
+    end
     for b, p in pairs(B.down) do
         if B.sys.held(VK[b]) then
             p.up = 0;

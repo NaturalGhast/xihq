@@ -20,7 +20,7 @@ local keysHeld, keysUp;
 local menu, target, clock, taps;
 local function reset()
     B.down, B.eaten, B.front, B.keys, B.owed, B.on = {}, {}, true, {}, {}, true;
-    B.known, B.passUp = {}, {};
+    B.known, B.passUp, B.actL = {}, {}, nil;
     B.click, B.closing, B.lastMenu = nil, nil, '';
     held, inFront, posted = {}, true, {};
     keysHeld, keysUp = {}, {};
@@ -176,6 +176,54 @@ test('a left click that brings the window back is a click like any other (kept o
     held[1] = nil;
     eq(send(WM_LBUTTONUP).blocked, false, 'release not eaten');
     eq(next(B.down), nil, 'nothing owed to the game');
+end);
+
+-- the window back by a left click: in the background, then that click's press
+local function tick(n) for _ = 1, n do B.frame(); end end
+local function comeBackWith(x, y, block)
+    inFront = false; B.frame(); send(WM_MOUSEMOVE);
+    inFront = true; held[1] = true;
+    return send(WM_LBUTTONDOWN, x, y, block);
+end
+
+test('the click that brought the window back, kept whole from the game: it is given one there', function ()
+    reset();
+    comeBackWith(300, 400, true);               -- XIHQ kept it (a click on nobody, its window under it)
+    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
+    tick(4);
+    eq(#posted, 0, 'not yet: a click XIHQ posts for it may be on its way');
+    B.frame();
+    eq(#posted, 2, 'a whole click posted');
+    eq(posted[1].msg, WM_LBUTTONDOWN, 'press'); eq(posted[2].msg, WM_LBUTTONUP, 'release');
+    eq(posted[1].x, 300, 'where it was pressed'); eq(posted[1].y, 400, 'where it was pressed');
+    tick(10);
+    eq(#posted, 2, 'once');
+end);
+
+test('the click that brought the window back, given to the game later (XIHQ held it back): nothing more', function ()
+    reset();
+    comeBackWith(300, 400, true);               -- held back until it is clear it is no drag
+    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
+    send(WM_LBUTTONDOWN, 300, 400); send(WM_LBUTTONUP, 300, 400);   -- the click the camera posts
+    tick(10);
+    eq(#posted, 0, 'nothing posted');
+end);
+
+test('the click that brought the window back, let go over another window: it is given one too', function ()
+    reset();
+    comeBackWith(10, 20, true);
+    held[1] = nil;                              -- no release here
+    tick(6);
+    eq(#posted, 2, 'a whole click posted');
+end);
+
+test('/xihq unstick: owed releases, and a whole click at the corner', function ()
+    reset();
+    held[2] = true; send(WM_RBUTTONDOWN, 5, 5);
+    B.unstick();
+    eq(#posted, 3, 'the release and a click');
+    eq(posted[1].msg, WM_RBUTTONUP, 'owed release first');
+    eq(posted[2].msg, WM_LBUTTONDOWN, 'press'); eq(posted[3].msg, WM_LBUTTONUP, 'release');
 end);
 
 test('the window back in front by keyboard: the next click is the game\'s', function ()

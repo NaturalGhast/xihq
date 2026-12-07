@@ -443,7 +443,9 @@ end);
 
 -- The game's view of the buttons: every press it sees gets its release (modules/camera/buttons).
 local buttons = require('modules.camera.buttons');
-buttons.sys.post = function (msg, x, y) targeting.post(msg, 0, x, y); end
+buttons.sys.post = function (msg, x, y)   -- a press carries its button held (MK_LBUTTON / MK_RBUTTON), as Windows'
+    targeting.post(msg, (msg == 0x201 and 1) or (msg == 0x204 and 2) or 0, x, y);
+end
 
 local function mouse(e)
     pcall(require('modules.ui.cursor').mouse);   -- the hover cursor's ShowCursor, on the window's thread
@@ -544,6 +546,7 @@ local function help()
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
     say('/xihq inputstate - what the game thinks is held.');
+    say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
     say('/xihq camtrace [seconds] - log the camera every frame.');
     say('/xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - camera follow and steering.');
     say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
@@ -650,6 +653,9 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
+    elseif args[2]:any('unstick') then
+        require('modules.camera.buttons').unstick();
+        say('Mouse buttons released.');
     elseif args[2]:any('inputstate') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
         require('modules.camera.buttons').report(say);
