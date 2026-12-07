@@ -2982,7 +2982,7 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     casting.clock = function () return now; end
     casting.spellInfo = function (id) return id == 1 and 'Cure' or 'Fire', 2, 0; end
     casting.itemInfo = function () return 'Warp Ring', 8; end
-    casting.moveInfo = function (id) return 'Foot Kick', 'mob'; end
+    casting.moveInfo = function (id) return id < 256 and 'Combo' or 'Foot Kick', id < 256 and 'ws' or 'mob', id < 256 and 0 or 3; end
     casting.casts = {};
     -- you begin Cure: your bar has its name, its icon's action and a countdown from the game's own fraction
     casting.packet_in(action(1000, 8, casting.START, 2000, 1));
@@ -3002,6 +3002,12 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     casting.packet_in(action(3000, 7, casting.START, 1000, 300));
     eq(casting.of(3000).name, 'Foot Kick');
     eq(casting.of(3000).kind, 'mob');
+    casting.packet_in(action(4000, 7, casting.START, 3000, 1));
+    eq(casting.of(4000), nil, 'a weapon skill is at once: no bar');
+    casting.moveInfo = realMove;
+    eq(casting.readyTime(323), 3, "a move's ready time from the server's mob_skills");
+    eq(casting.readyTime(315), 1.5, 'most: 1.5 s');
+    casting.moveInfo = function (id) return 'Foot Kick', 'mob', 3; end
     local realEntity = game.entity;
     game.entity = function (i)
         local e = realEntity(i) or realEntity(2) or realEntity(1) or { name = 'Goblin', dist = 5, hpp = 100 };

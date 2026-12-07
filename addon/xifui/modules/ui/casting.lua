@@ -8,7 +8,8 @@
 *   (3)  189 kind (2)  191 animation (12)  203 info (5)  208 scale (5)  213 value (17: the spell, item or
 *   move)  230 message (10)
 *
-*   begins   8 a spell, 9 an item, 7 a weapon skill or a monster's move (message 0: it was interrupted)
+*   begins   8 a spell, 9 an item, 7 a weapon skill or a monster's move (message 0: it was interrupted);
+*            a monster's move takes as long to ready as the server's mob_skills says (lib/mobskills)
 *   ends     4 a spell, 5 an item, 3 a weapon skill, 11 a monster's move, 6 an ability
 --]]
 
@@ -17,7 +18,7 @@ local M = { casts = {} };
 M.START, M.INTERRUPT = 24931, 28787;
 M.FLASH = 1.0;        -- seconds an interrupted bar stays (flashing)
 M.GRACE = 2.0;        -- seconds past its time a bar with no end is kept
-M.READY = 3.0;        -- a monster's move: how long its readying is drawn (the game doesn't say)
+M.READY = 1.5;        -- a monster's move not in lib/mobskills: how long it readies
 
 M.clock = function () return os.clock(); end
 
@@ -35,13 +36,24 @@ M.itemInfo = function (id)
     if not r then return nil; end
     return text(r.Name), r.CastTime or 0;
 end
+-- A move: its name, 'ws' or 'mob', and seconds to ready (a weapon skill: none, it is at once).
 M.moveInfo = function (id)
     if id < 256 then
         local a = res():GetAbilityById(id);
-        return a and text(a.Name) or nil, 'ws';
+        return a and text(a.Name) or nil, 'ws', 0;
     end
     local name = res():GetString('monsters.abilities', id - 256);
-    return name ~= '' and name or nil, 'mob';
+    return name ~= '' and name or nil, 'mob', M.readyTime(id);
+end
+
+---Seconds a monster's move takes to ready (the server's mob_skills).
+function M.readyTime(id)
+    if not M.mobskills then
+        local ok, t = pcall(require, 'lib.mobskills');
+        M.mobskills = ok and t or { default = M.READY * 1000, ready = {} };
+    end
+    local ms = M.mobskills.ready[id] or M.mobskills.default;
+    return ms / 1000;
 end
 
 ---Bits of a packet, low bit first, from bit `at` (n of them).
@@ -97,8 +109,8 @@ function M.packet_in(e)
             c.kind = 'item';
             c.name, c.total = M.itemInfo(a.value);
         else
-            c.name, c.kind = M.moveInfo(a.value);
-            c.total = M.READY;
+            c.name, c.kind, c.total = M.moveInfo(a.value);
+            if not c.total or c.total <= 0.3 then return; end   -- at once: no bar
         end
         if c.name and c.name ~= '' then M.casts[a.actor] = c; end
     elseif ENDS[cat] then

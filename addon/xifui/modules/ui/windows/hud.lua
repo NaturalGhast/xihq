@@ -121,7 +121,7 @@ local function castIcon(dl, x0, y0, x1, y1, c)
     end
 end
 
--- The bar, the name above it, CASTING (or INTERRUPTED) under it at the left and the countdown at the right.
+-- The bar, the name above it, CASTING (yours; INTERRUPTED either) under it at the left, the countdown at the right.
 local function castBar(dl, x, y, w, k, s, big)
     local nameSize, numSize = big and 17 or 14, big and 26 or 19;
     W.text(dl, x + 2 * s, y, k.name or '', k.interrupted and theme.C.dim or M.CAST_NAME, nameSize, true);
@@ -129,8 +129,10 @@ local function castBar(dl, x, y, w, k, s, big)
     local gh = (big and 12 or 9) * s;
     theme.gauge(dl, x, gy, x + w, gy + gh, k.frac or 0, k.interrupted and M.INTERRUPTED_COL or M.CAST_COL);
     local ly = gy + gh + 3 * s;
-    W.text(dl, x + 2 * s, ly + 2 * s, k.interrupted and 'INTERRUPTED' or 'CASTING',
-        k.interrupted and M.INTERRUPTED_COL or M.CAST_GOLD, big and 17 or 13, 'label');
+    if big or k.interrupted then
+        W.text(dl, x + 2 * s, ly + 2 * s, k.interrupted and 'INTERRUPTED' or 'CASTING',
+            k.interrupted and M.INTERRUPTED_COL or M.CAST_GOLD, big and 17 or 13, 'label');
+    end
     if k.left then
         W.textRight(dl, x + w, ly - 1 * s, casting.fmt(k.left), M.CAST_GOLD, numSize, 'number');
     end
