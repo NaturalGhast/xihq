@@ -3204,6 +3204,29 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     now = now + 2.1;
     casting.packet_in(action(1000, 4, 2, 2000, 1, 0));
     eq(('%.1f'):format(casting.length({ kind = 'ma', id = 2 })), '2.8', 'the longest of its last times (2.6 s, 2.8 s)');
+    -- interrupted: the server's marker is 32 bits ("sp" and "sm", for a spell), its low 16 what counts
+    now = now + 3;
+    casting.packet_in(action(1000, 8, casting.START + 0x6D730000, 2000, 2));
+    game.castProgress = function () return 0.2; end
+    now = now + 0.5;
+    eq(hud.myCast().interrupted, nil, 'casting');
+    casting.packet_in(action(1000, 8, casting.INTERRUPT + 0x6D730000, 2000, 2));
+    eq(hud.myCast().interrupted, true, 'interrupted (32-bit marker)');
+    now = now + 2;
+    game.castProgress = function () return nil; end
+    eq(hud.myCast(), nil, 'gone after its flash');
+    -- the server says nothing, but the game's own bar goes before the spell lands: cut short
+    casting.packet_in(action(1000, 8, casting.START + 0x6D730000, 2000, 2));
+    game.castProgress = function () return 0.2; end
+    now = now + 0.5;
+    eq(hud.myCast().interrupted, nil, 'casting again');
+    game.castProgress = function () return nil; end
+    now = now + 0.1;
+    eq(hud.myCast().interrupted, nil, "the game's bar gone a moment: still casting");
+    now = now + 0.35;
+    eq(hud.myCast().interrupted, true, "gone for longer than a moment: cut short");
+    now = now + 2;
+    eq(hud.myCast(), nil, 'and gone');
     casting.learned, casting.speed, casting.done = {}, nil, {};
     casting.myId, casting.spellTimer, casting.seenRecast = realMyId, realTimer, {};
     now = 101;

@@ -110,6 +110,17 @@ function M.myCast()
         return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true };
     end
     if c then
+        -- the game's own bar always outlasts the cast (it runs a third longer): gone before the spell
+        -- lands, the cast was cut short (moving, say), whatever the server says or does not (spells: the
+        -- bar is known to run long for them)
+        if frac then c.sawGame, c.goneAt = c.kind == 'ma', nil;
+        elseif c.sawGame then
+            c.goneAt = c.goneAt or casting.clock();
+            if casting.clock() - c.goneAt > casting.GONE then
+                casting.interrupt(me);
+                return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true };
+            end
+        end
         local left, shown = casting.remaining(c, frac, true);
         if frac or casting.clock() - c.start < (c.est or 0) + casting.GRACE then
             return { name = c.name, frac = shown, left = left, cast = c };
