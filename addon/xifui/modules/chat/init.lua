@@ -158,7 +158,17 @@ function M.text_in(e)
     if ok and type(expanded) == 'string' then raw = expanded; end
 
     local segs, plain = parse.parse(raw, enc.sjis_to_utf8);
-    if #segs > 0 then
+    -- An event line the game doesn't wait on comes back at once as copies (mode 190), with other add-ons'
+    -- timestamps on them: the log has it already. Compared on the game's own words.
+    local copy = false;
+    if NPC_MODES[mode] then
+        local okO, _, orig = pcall(parse.parse, e.message or raw, enc.sjis_to_utf8);
+        orig = okO and orig or plain;
+        local t = os.clock();
+        copy = M.lastNpc ~= nil and M.lastNpc.text == orig and t - M.lastNpc.at < 0.5;
+        M.lastNpc = { text = orig, at = t };
+    end
+    if #segs > 0 and not copy then
         addLine({ time = os.time(), mode = mode, segs = segs, plain = plain, indent = e.indent });
     end
 

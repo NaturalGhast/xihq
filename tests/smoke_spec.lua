@@ -140,6 +140,16 @@ test('npc dialogue stays in the game log by default', function ()
     eq(textIn(150, 'Guard : Halt!').blocked, false);
 end);
 
+test('an event line\'s copies (mode 190, stamped by another add-on) are logged once', function ()
+    local before = #chat.C.store.lines;
+    textIn(151, 'You are now selecting by region.');
+    textIn(190, 'You are now selecting by region.', { message_modified = '[21:49:24] You are now selecting by region.' });
+    textIn(190, 'You are now selecting by region.', { message_modified = '[21:49:24] You are now selecting by region.' });
+    eq(#chat.C.store.lines, before + 1, 'once');
+    textIn(151, 'Something else.');
+    eq(#chat.C.store.lines, before + 2, 'a new line still comes');
+end);
+
 test('lines another add-on blocked are skipped', function ()
     local before = #chat.C.store.lines;
     textIn(9, 'Spam : buy gil', { blocked = true });
