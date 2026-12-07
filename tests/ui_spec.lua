@@ -409,9 +409,8 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     W.menu = nil;
     -- yourself
     targeting.at = function () return 1; end
-    interact.onRightClick(10, 10);
-    eq(W.menu and W.menu.items[1][1], 'Heal', 'self menu');
-    W.menu = nil;
+    eq(interact.onRightClick(10, 10), false, 'yourself: nothing');
+    eq(W.menu, nil, 'no menu for yourself');
     -- an item dropped on the NPC: Trade with it
     targeting.at = function () return 7; end
     interact.wm = ui.wm;

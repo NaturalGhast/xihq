@@ -5,7 +5,7 @@
 *   right-click an enemy      target it and start attacking; again on the one you're attacking stops
 *   right-click a player      a menu: Send tell, Trade, Invite to party, Check, Follow, Assist
 *   right-click a trust       a menu: Check, Follow, Assist, Dismiss
-*   right-click yourself      a menu: Heal, Sit, Dismiss all trusts
+*   right-click yourself      nothing
 *   drop an item on an NPC    the Trade window, with the item offered
 *   Enter on an enemy target  start / stop attacking (the game's command menu doesn't open)
 *
@@ -122,15 +122,6 @@ function M.menuFor(idx, kind)
     if kind == 'trust' then
         list[#list + 1] = { 'Dismiss', function () run('/refa ' .. q); end };
     end
-    if kind == 'self' then
-        list[#list + 1] = { 'Heal', function () run('/heal'); end };
-        list[#list + 1] = { 'Sit', function () run('/sit'); end };
-        local trusts = false;
-        for _, p in ipairs(game.party()) do
-            if p.slot > 0 and p.index ~= 0 and bit.band(mm():GetEntity():GetSpawnFlags(p.index) or 0, SPAWN_PC) == 0 then trusts = true; end
-        end
-        if trusts then list[#list + 1] = { 'Dismiss all trusts', function () run('/refa all'); end }; end
-    end
     return list, n;
 end
 
@@ -139,11 +130,12 @@ function M.act(idx, x, y)
     if not idx or idx == 0 then return false; end
     local kind = M.kind(idx);
     debug.log('interact: right-click on %d (%s, %s)', idx, name(idx), kind);
+    if kind == 'self' then return false; end
     if kind == 'npc' then M.talk(idx); return true; end
     if kind == 'enemy' then M.toggleAttack(idx); return true; end
     local list, n = M.menuFor(idx, kind);
     if #list == 0 then return false; end
-    if kind ~= 'self' then targeting().set(idx); end
+    targeting().set(idx);
     W.openMenu(n, list);
     if x and y and W.menu then W.menu.x, W.menu.y = x, y; end   -- where the click was (the cursor may be hidden)
     return true;
