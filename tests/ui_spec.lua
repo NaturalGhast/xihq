@@ -3048,6 +3048,11 @@ test('fame: asked over the add-on channel, read from the answers, hidden while a
     fame.clock = function () return now; end
     local typed = {};
     fame.type = function (cmd) typed[#typed + 1] = cmd; end
+    local function said(k)
+        local t = {};
+        for i = 9, #packets[k].data do if packets[k].data[i] == 0 then break; end t[#t + 1] = string.char(packets[k].data[i]); end
+        return table.concat(t);
+    end
     fame.reset();
     -- levels and how far to the next
     local l, f, need = fame.progress(0);
@@ -3056,59 +3061,71 @@ test('fame: asked over the add-on channel, read from the answers, hidden while a
     eq(l, 4, 'level from points'); eq(f, 0.5, 'half way to 5'); eq(need, 325);
     l, f, need = fame.progress(700, 9);
     eq(l, 9); eq(f, 1); eq(need, nil, 'nothing past 9');
-    -- asking: two add-on channel packets, nothing typed yet
+    -- asking: the editor's fame query and the GM report, over the add-on channel; nothing typed
     local before = #packets;
     eq(fame.ask(), true, 'asked');
     eq(#packets, before + 2, 'two packets');
-    local p = packets[before + 1];
-    eq(p.id, 0x1F0, 'the add-on channel');
-    eq(p.data[5], 1, 'its version');
-    local text = {};
-    for k = 9, #p.data do if p.data[k] == 0 then break; end text[#text + 1] = string.char(p.data[k]); end
-    eq(table.concat(text), '!xifedit state', 'the editor question');
-    eq(#p.data % 4, 0, 'padded to 4');
+    eq(packets[before + 1].id, 0x1F0, 'the add-on channel');
+    eq(packets[before + 1].data[5], 1, 'its version');
+    eq(#packets[before + 1].data % 4, 0, 'padded to 4');
+    eq(said(before + 1), '!xifedit query fame', 'the editor question');
+    eq(said(before + 2), '!getfame', 'the GM report');
     eq(fame.ask(), false, 'not twice at once');
     eq(fame.status(), 'Asking the server...');
+    -- the editor's answer: every area in the era, hidden
+    local e = { mode_modified = 151, message_modified = 'xifedit:fame|0=613/9,1=275/4,2=130/3,3=340/5,4=60/2,5=20/1' };
+    fame.text_in(e);
+    eq(e.blocked, true, 'fame line hidden');
+    eq(fame.get(0).level, 9, "San d'Oria"); eq(fame.get(3).points, 340, 'Jeuno'); eq(fame.get(4).level, 2, 'Selbina / Rabao');
+    eq(fame.get(15), nil, 'Adoulin not in this era');
+    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:end|query' });
+    eq(fame.editorDone, true, 'editor answered');
+    eq(#packets, before + 2, 'no more questions');
     -- the GM report: read and hidden while asked
-    local e = { mode_modified = 151, message_modified = 'Fame Report for player: Soren' };
+    e = { mode_modified = 151, message_modified = 'Fame Report for player: Soren' };
     fame.text_in(e);
     eq(e.blocked, true, 'report header hidden');
-    e = { mode_modified = 151, message_modified = 'Area 3 (JEUNO): 340 (Level: 5)' .. string.char(0x07) };
+    e = { mode_modified = 151, message_modified = 'Area 15 (ADOULIN): 500 (Level: 7)' .. string.char(0x07) };
     fame.text_in(e);
     eq(e.blocked, true, 'area line hidden');
-    eq(fame.get(3).points, 340, 'Jeuno points'); eq(fame.get(3).level, 5, 'Jeuno level');
-    -- the character editor's state: the four it knows; the rest of its lines hidden too
-    e = { mode_modified = 151, message_modified = 'xifedit:char|Soren|SMN|75|WHM|37|1000|75' };
-    fame.text_in(e);
-    eq(e.blocked, true, 'editor line hidden');
-    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:nation|1|10,3,1|4000|12|sandoria=613/9,bastok=50/2,windurst=130/3,norg=0/1' });
-    eq(fame.get(0).level, 9, "San d'Oria"); eq(fame.get(1).points, 50, 'Bastok'); eq(fame.get(5).level, 1, 'Norg');
-    eq(fame.get(15), nil, 'Adoulin not said');
-    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:end|state' });
-    eq(fame.editorDone, true, 'editor answered');
+    eq(fame.get(15).level, 7, 'Adoulin from the GM report');
     now = 54;
     fame.tick();
     eq(#typed, 0, 'answered: nothing typed');
     eq(fame.status(), nil, 'nothing to say');
     -- once the wait is over, the same lines (asked for by someone else) are read but left in the log
     now = 70;
-    e = { mode_modified = 151, message_modified = 'Area 4 (SELBINA_RABAO): 60 (Level: 2)' };
+    e = { mode_modified = 151, message_modified = 'Area 4 (SELBINA_RABAO): 90 (Level: 2)' };
     fame.text_in(e);
     eq(e.blocked, nil, 'not hidden when not asked');
-    eq(fame.get(4).level, 2, 'still read');
+    eq(fame.get(4).points, 90, 'still read');
     e = { mode_modified = 9, message_modified = 'Hello there' };
     fame.text_in(e);
     eq(e.blocked, nil, 'other lines alone');
-    -- a server that never answers the channel: the editor question is typed after a while
+    -- an editor from before "query fame": an empty answer, so its state is asked for (four areas)
+    fame.reset();
+    before = #packets;
+    fame.ask();
+    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:end|query' });
+    eq(said(#packets), '!xifedit state', 'state asked');
+    e = { mode_modified = 151, message_modified = 'xifedit:char|Soren|SMN|75|WHM|37|1000|75' };
+    fame.text_in(e);
+    eq(e.blocked, true, 'state lines hidden');
+    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:nation|1|10,3,1|4000|12|sandoria=613/9,bastok=50/2,windurst=130/3,norg=0/1' });
+    eq(fame.get(1).points, 50, 'Bastok'); eq(fame.get(5).level, 1, 'Norg'); eq(fame.get(3), nil, 'no Jeuno');
+    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:end|state' });
+    eq(fame.editorDone, true, 'state answered');
+    -- a server that never answers the channel: the question is typed after a while
+    now = 80;
     fame.reset();
     fame.ask();
-    now = 74;
+    now = 84;
     fame.tick();
-    eq(typed[1], '/say !xifedit state', 'typed instead');
+    eq(typed[1], '/say !xifedit query fame', 'typed instead');
     e = { mode_modified = 151, message_modified = 'xifedit:refused|hosting|Your world is hosting co-op.' };
     fame.text_in(e);
     eq(fame.status(), 'Your world is hosting co-op.', 'the refusal said');
-    now = 90;
+    now = 100;
     fame.note = nil;
     eq(fame.status(), 'The server did not answer.', 'no answer');
     fame.clock, fame.type = realClock, realType;
@@ -3133,6 +3150,9 @@ test('Character: the Reputation page draws, known or not', function ()
     -- every group with something known, a row at 9 and one part way
     fame.text_in({ message_modified = 'xifedit:nation|1|10,3,1|4000|12|sandoria=613/9,bastok=275/4,windurst=0/1,norg=0/1' });
     fame.text_in({ message_modified = 'Area 6 (ABYSSEA_KONSCHTAT): 90 (Level: 2)' });
+    frames(1);
+    noErrors();
+    fame.gotFame = true;   -- the editor's full answer: an era without Ulbuka leaves it out
     fame.text_in({ message_modified = 'Area 15 (ADOULIN): 0 (Level: 1)' });
     frames(2);
     noErrors();

@@ -3,10 +3,12 @@
 *
 * FFXI never sends fame to the client (no packet carries it, and Ashita's player has none), so it is asked of
 * the server, over the add-on channel (packet 0x1F0, which runs a "!" line as if typed, with no echo in chat):
-*   * "!xifedit state" (the XI Forever character editor's server half, open to every player on your own world)
-*     answers a "xifedit:nation|..." line with San d'Oria, Bastok, Windurst and Norg: points and level each.
-*   * "!getfame" (the server's own GM command) answers "Area N (NAME): points (Level: n)" for all 16 areas:
-*     Jeuno, Selbina / Rabao, Abyssea's nine and Adoulin too. A character that isn't a GM gets no answer.
+*   * "!xifedit query fame" (the XI Forever character editor's server half, open to every player on your own
+*     world) answers "xifedit:fame|<area>=<points>/<level>,..." for every area the world's era has.
+*     An older editor answers that query with nothing, so then "!xifedit state" is asked: its "nation|" line
+*     has San d'Oria, Bastok, Windurst and Norg.
+*   * "!getfame" (the server's own GM command) answers "Area N (NAME): points (Level: n)" for all 16 areas.
+*     A character that isn't a GM gets no answer.
 * While xifui waits for its answers they are kept out of the chat log; a line someone else asked for is still
 * read (the character editor's window asks for the same state), just not hidden.
 --]]
@@ -22,28 +24,27 @@ M.GROUPS = { 'Nations', 'Other Towns', 'Abyssea', 'Ulbuka' };
 
 -- Every fame area the server keeps (xi.fameArea), with the key the character editor names it by.
 M.AREAS = {
-    { id = 0,  group = 1, key = 'sandoria', name = "San d'Oria",        abbr = 'SD', col = { 0.86, 0.36, 0.32 } },
-    { id = 1,  group = 1, key = 'bastok',   name = 'Bastok',            abbr = 'BS', col = { 0.42, 0.62, 0.95 } },
-    { id = 2,  group = 1, key = 'windurst', name = 'Windurst',          abbr = 'WS', col = { 0.48, 0.82, 0.45 } },
-    { id = 3,  group = 2,                   name = 'Jeuno',             abbr = 'JN', col = { 0.95, 0.80, 0.42 } },
-    { id = 4,  group = 2,                   name = 'Selbina / Rabao',   abbr = 'SR', col = { 0.85, 0.72, 0.52 } },
-    { id = 5,  group = 2, key = 'norg',     name = 'Norg',              abbr = 'NG', col = { 0.40, 0.78, 0.74 } },
-    { id = 6,  group = 3, name = 'Konschtat',  abbr = 'KO', col = { 0.70, 0.50, 0.92 } },
-    { id = 7,  group = 3, name = 'Tahrongi',   abbr = 'TA', col = { 0.70, 0.50, 0.92 } },
-    { id = 8,  group = 3, name = 'La Theine',  abbr = 'LT', col = { 0.70, 0.50, 0.92 } },
-    { id = 9,  group = 3, name = 'Misareaux',  abbr = 'MI', col = { 0.70, 0.50, 0.92 } },
-    { id = 10, group = 3, name = 'Vunkerl',    abbr = 'VU', col = { 0.70, 0.50, 0.92 } },
-    { id = 11, group = 3, name = 'Attohwa',    abbr = 'AT', col = { 0.70, 0.50, 0.92 } },
-    { id = 12, group = 3, name = 'Altepa',     abbr = 'AL', col = { 0.70, 0.50, 0.92 } },
-    { id = 13, group = 3, name = 'Grauberg',   abbr = 'GR', col = { 0.70, 0.50, 0.92 } },
-    { id = 14, group = 3, name = 'Uleguerand', abbr = 'UL', col = { 0.70, 0.50, 0.92 } },
-    { id = 15, group = 4, key = 'adoulin', name = 'Adoulin',    abbr = 'AD', col = { 0.45, 0.80, 0.92 } },
-};
+    { id = 0,  group = 1, key = 'sandoria', name = "San d'Oria" },
+    { id = 1,  group = 1, key = 'bastok',   name = 'Bastok' },
+    { id = 2,  group = 1, key = 'windurst', name = 'Windurst' },
+    { id = 3,  group = 2,                   name = 'Jeuno' },
+    { id = 4,  group = 2,                   name = 'Selbina / Rabao' },
+    { id = 5,  group = 2, key = 'norg',     name = 'Norg' },
+    { id = 6,  group = 3, name = 'Konschtat' },
+    { id = 7,  group = 3, name = 'Tahrongi' },
+    { id = 8,  group = 3, name = 'La Theine' },
+    { id = 9,  group = 3, name = 'Misareaux' },
+    { id = 10, group = 3, name = 'Vunkerl' },
+    { id = 11, group = 3, name = 'Attohwa' },
+    { id = 12, group = 3, name = 'Altepa' },
+    { id = 13, group = 3, name = 'Grauberg' },
+    { id = 14, group = 3, name = 'Uleguerand' },
+    { id = 15, group = 4, key = 'adoulin', name = 'Adoulin' } };
 local BY_KEY = {};
 for _, a in ipairs(M.AREAS) do if a.key then BY_KEY[a.key] = a; end end
 
 M.WAIT = 6;          -- seconds the answers are waited for (and kept out of the chat log)
-M.FALLBACK = 3;      -- no word from the character editor by then: type its question instead
+M.FALLBACK = 3;      -- no word from the character editor by then: type the question instead
 M.STALE = 120;       -- the page asks again when it opens after this long
 
 -- Seams for tests.
@@ -54,7 +55,10 @@ M.known = {};        -- area id -> { points, level, src = 'xifedit' | 'getfame' 
 M.askedAt = nil;     -- when xifui last asked
 M.answeredAt = nil;  -- when an answer last came
 M.waitUntil = 0;     -- the answers are xifui's (hidden) until then
-M.editorDone = true; -- the character editor's "end|state" came (or nothing is waited for)
+M.editorDone = true; -- the character editor has answered (or nothing is waited for)
+M.editorHeard = false; -- a line from the character editor since asking
+M.gotFame = false;   -- its "fame|" answer since asking
+M.typed = false;     -- the add-on channel failed or went unanswered: questions are typed
 M.fallbackAt = nil;
 M.note = nil;        -- the server's refusal, said on the page
 
@@ -87,15 +91,23 @@ function M.channel(text)
     return pkt.send(0x1F0, t, text);
 end
 
+-- A question for the character editor: over the add-on channel, or typed when that went unanswered.
+local function askEditor(what)
+    M.waitUntil = M.clock() + M.WAIT;
+    if M.typed or not M.channel('!xifedit ' .. what) then
+        M.typed = true;
+        pcall(M.type, '/say !xifedit ' .. what);
+    end
+end
+
 ---Asks the server for your fame (both ways at once). Not again within 2 seconds.
 function M.ask()
     local now = M.clock();
     if M.askedAt and now - M.askedAt < 2 then return false; end
-    M.askedAt, M.waitUntil, M.editorDone, M.note = now, now + M.WAIT, false, nil;
-    local viaChannel = M.channel('!xifedit state');
-    M.channel('!getfame');
-    M.fallbackAt = viaChannel and now + M.FALLBACK or now;
-    M.tick();
+    M.askedAt, M.editorDone, M.editorHeard, M.gotFame, M.note = now, false, false, false, nil;
+    askEditor('query fame');
+    if not M.typed then M.channel('!getfame'); end
+    M.fallbackAt = now + M.FALLBACK;
     return true;
 end
 
@@ -113,9 +125,9 @@ function M.waiting() return M.clock() < M.waitUntil; end
 function M.tick()
     if M.fallbackAt and M.clock() >= M.fallbackAt then
         M.fallbackAt = nil;
-        if not M.editorDone then
-            M.waitUntil = M.clock() + M.WAIT;
-            pcall(M.type, '/say !xifedit state');
+        if not M.editorHeard and not M.typed then
+            M.typed = true;
+            askEditor('query fame');
         end
     end
 end
@@ -141,7 +153,11 @@ local lastKind;   -- the kind of the character editor's last line, for its "more
 local function editorLine(line, mine)
     local kind = line:match('^(%a+)|') or line;
     if kind == 'more' then kind = lastKind; else lastKind = kind; end
-    if kind == 'nation' then
+    if mine then M.editorHeard = true; end
+    if kind == 'fame' then
+        for id, pts, lvl in line:gmatch('(%d+)=(%d+)/(%d+)') do store(tonumber(id), pts, lvl, 'xifedit'); end
+        if mine then M.gotFame = true; end
+    elseif kind == 'nation' then
         for key, pts, lvl in line:gmatch('(%a+)=(%d+)/(%d+)') do
             local a = BY_KEY[key];
             if a then store(a.id, pts, lvl, 'xifedit'); end
@@ -149,8 +165,12 @@ local function editorLine(line, mine)
     elseif kind == 'refused' and mine then
         local why = line:match('^refused|[^|]*|(.*)$');
         M.note = (why and why ~= '') and why or 'The server refused.';
-    elseif kind == 'end' and line:find('^end|state') then
-        if mine then M.editorDone = true; end
+    elseif kind == 'end' and mine then
+        if line:find('^end|query') and not M.gotFame and not M.editorDone then
+            askEditor('state');      -- an editor from before "query fame": its state has four areas
+        else
+            M.editorDone = true;
+        end
     end
 end
 
@@ -182,7 +202,7 @@ end
 ---Forgets everything (tests; a new character).
 function M.reset()
     M.known, M.askedAt, M.answeredAt, M.waitUntil = {}, nil, nil, 0;
-    M.editorDone, M.fallbackAt, M.note = true, nil, nil;
+    M.editorDone, M.editorHeard, M.gotFame, M.typed, M.fallbackAt, M.note = true, false, false, false, nil, nil;
     lastKind = nil;
 end
 

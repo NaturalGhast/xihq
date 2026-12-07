@@ -304,24 +304,18 @@ end
 
 M.FAME_BAR = { 0.95, 0.74, 0.30 };
 
--- An area's emblem: a small dark slot with a ring in the area's colour and its letters.
-local function fameEmblem(dl, a, x, y, size, known)
-    local s = theme.s;
-    theme.slot(dl, x, y, x + size, y + size, nil, false);
-    local cx, cy, r = x + size / 2, y + size / 2, size * 0.36;
-    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ a.col[1] * 0.30, a.col[2] * 0.30, a.col[3] * 0.30 }, 0.95), 24);
-    dl:AddCircle({ cx, cy }, r, theme.u32(a.col, known and 0.95 or 0.35), 24, 1.5 * s);
-    W.textCentre(dl, cx, cy - 7 * s, a.abbr, known and theme.C.title or theme.C.dim, 11, 'number');
+-- Why an area isn't known: the editor's full answer leaves out what the world's era doesn't have.
+local function unknownWhy(fame)
+    if fame.gotFame then return "Not in this world's era."; end
+    return "The server did not say: update the XI Forever character editor's in-game files, or play a GM character.";
 end
 
----One area as FFXIV's Reputation lists a tribe: emblem, name, a thin bar, the level in gold, the points.
+---One area as FFXIV's Reputation lists a tribe: name, a thin bar, the level in gold, the points.
 function M.fameRow(dl, a, x, y, w)
     local s = theme.s;
     local fame = require('modules.ui.fame');
     local f = fame.get(a.id);
-    local isize = 36 * s;
-    fameEmblem(dl, a, x, y + 2 * s, isize, f ~= nil);
-    local tx, right = x + isize + 12 * s, x + w;
+    local tx, right = x + 2 * s, x + w;
     W.text(dl, tx, y, a.name, f and theme.C.text or theme.C.dim, 15);
     local by = y + 23 * s;
     local level, frac, need;
@@ -347,14 +341,15 @@ function M.fameRow(dl, a, x, y, w)
                 lines[#lines + 1] = { ('%d more to fame %d'):format(need - f.points, level + 1), theme.C.dim, 13 };
             end
         else
-            lines[#lines + 1] = { 'The server tells this one only to GM characters (!getfame).', theme.C.dim, 13 };
+            lines[#lines + 1] = { unknownWhy(fame), theme.C.dim, 13 };
         end
         W.tip(lines);
     end
     return y + 52 * s;
 end
 
--- A group's rows; an all-unknown Abyssea or Ulbuka is one dim line rather than a column of blanks.
+-- A group's rows. Abyssea or Ulbuka with nothing known: left out when the world's era hasn't it, else one
+-- dim line rather than a column of blanks.
 local function fameGroup(dl, g, x, y, w)
     local s = theme.s;
     local fame = require('modules.ui.fame');
@@ -365,10 +360,14 @@ local function fameGroup(dl, g, x, y, w)
             any = any or fame.get(a.id) ~= nil;
         end
     end
+    if not any and g >= 3 and fame.gotFame then return y; end
     y = W.headingAt(dl, x, y, w, fame.GROUPS[g], g <= 2 and 'shield' or 'star');
     if not any and g >= 3 then
-        W.text(dl, x + 6 * s, y, 'Not known: the server tells it only to GM characters.', theme.C.dim, 13);
-        return y + 26 * s;
+        for _, line in ipairs(W.wrap('Not known. ' .. unknownWhy(fame), w - 12 * s, 13)) do
+            W.text(dl, x + 6 * s, y, line, theme.C.dim, 13);
+            y = y + 20 * s;
+        end
+        return y + 6 * s;
     end
     for _, a in ipairs(list) do y = M.fameRow(dl, a, x + 4 * s, y, w - 8 * s); end
     return y + 6 * s;
