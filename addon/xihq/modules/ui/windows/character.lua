@@ -24,6 +24,31 @@ local STATS_W = 330;   -- the attributes panel (1080p px)
 
 local function armoury() return require('modules.ui.windows.armoury'); end
 
+-- A gear set card: two cards fanned.
+local function cardsGlyph(dl, cx, cy, r, c, s)
+    dl:AddRect({ cx - r * 0.75, cy - r * 0.55 }, { cx + r * 0.15, cy + r * 0.75 }, c, 2 * s, 0, 1.6 * s);
+    dl:AddRectFilled({ cx - r * 0.2, cy - r * 0.8 }, { cx + r * 0.75, cy + r * 0.5 }, c, 2 * s);
+end
+
+---Over the gear: the Gear Set List button, and the set you wear now.
+local function gearSetBar(dl, x, y, w, h)
+    local s = theme.s;
+    local gs = require('modules.ui.windows.gearsets');
+    local open = wm.isOpen('gearsets');
+    imgui.SetCursorScreenPos({ x, y });
+    local _, _, hover, down = W.hit('##chgearsets', h, h);
+    theme.button(dl, x, y, x + h, y + h, (down or open) and 'down' or (hover and 'hover' or nil));
+    cardsGlyph(dl, x + h / 2, y + h / 2, h * 0.32, theme.u32((hover or open) and theme.C.title or theme.C.text), s);
+    if hover then W.tip({ 'Gear Set List' }); end
+    if imgui.IsItemClicked(0) then gs.toggle(); end
+    local sets = require('modules.ui.gearsets');
+    local n = sets.last;
+    local set = n and sets.get(n);
+    local tx = x + h + 10 * s;
+    W.text(dl, tx, y - 1 * s, 'GEAR SET', theme.C.dim, 12, 'number');
+    W.text(dl, tx, y + 14 * s, set and ('%d  %s'):format(n, set.name) or 'None', set and theme.C.text or theme.C.dim, 15);
+end
+
 ---Something dropped on a gear slot: wear it there, if it goes there.
 local function dropOn(slot, d)
     if not d or d.kind ~= 'item' or not d.gear then return; end
@@ -274,10 +299,14 @@ local function attributes(win, x, y, bottom)
     local gx = x + sw + 18 * s;
     local gw = x + win.w - gx;
     local bh = 58 * s;
+    local barH = 32 * s;
+    gearSetBar(dl, gx, y, gw, barH);
+    y = y + barH + 8 * s;
     banner(dl, me, gx, y, gw, bh);
-    local size, gap = 52 * s, 8 * s;
-    local colH = 8 * size + 7 * gap;
     local top = y + bh + 12 * s;
+    local gap = 8 * s;
+    local size = math.max(36 * s, math.min(52 * s, (bottom - top - 7 * gap) / 8));   -- eight slots fit the height
+    local colH = 8 * size + 7 * gap;
     local gy = top + math.max(0, (bottom - top - colH) / 2);
     centrepiece(dl, me, gx + size + 10 * s, gy, gx + gw - size - 10 * s, gy + colH);
     gearColumn(M.LEFT, gx, gy, size, gap);
@@ -291,6 +320,7 @@ M.page = 1;
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
+    M.frame = win.win;   -- where the window is drawn (the Gear Set List docks to it)
     if not game.me() then W.empty(dl, win.x + win.w / 2, win.y + win.h / 2, 'Not in the world.'); return; end
     local x, y = win.x, win.y + 6 * s;
     imgui.SetCursorScreenPos({ x, y });

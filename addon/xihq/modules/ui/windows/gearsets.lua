@@ -6,6 +6,10 @@
 *
 * The sets are the game's own equip sets (modules/ui/gearsets.lua): set 12 here is /equipset 12 in a macro.
 * A glamour link (FFXIV's glamour plate) is another set: putting this one on then locks your look to that one.
+*
+* It is the Character window's Gear Set List: docked to its right edge, as tall as it, moving with it, and in
+* the place the Armoury Chest takes there (one closes the other). Opened from Character's Gear Set button, the
+* main menu or its key (show / toggle open Character too).
 --]]
 
 local imgui = require('imgui');
@@ -15,6 +19,45 @@ local game  = require('modules.ui.game');
 local sets  = require('modules.ui.gearsets');
 
 local M = {};
+
+local W_PX = 400;   -- the panel's width (1080p px)
+
+local function wm() return require('modules.ui.wm'); end
+
+---Opens the Gear Set List beside the Character window (opening that too; the Armoury Chest makes way).
+function M.show()
+    local w = wm();
+    if not w.isOpen('character') then w.open('character'); end
+    if w.isOpen('armoury') then w.close('armoury'); end
+    w.open('gearsets');
+end
+
+---Opens or closes it (Character's button, the main menu, the key).
+function M.toggle()
+    if wm().isOpen('gearsets') then wm().close('gearsets'); else M.show(); end
+end
+
+---On the Character window's right edge (its left when there is no room), as tall as it.
+local function dock(sw)
+    local w = wm();
+    local ch = w.S and w.S.windows and w.S.windows.character;
+    if not ch or not ch.x or not w.isOpen('character') then return nil; end
+    local s = theme.s;
+    -- where Character was drawn last frame, else where its settings put it
+    local f = require('modules.ui.windows.character').frame;
+    local cx, cy, cw, chh;
+    if f then
+        cx, cy, cw, chh = f.x, f.y, f.w, f.h;
+    else
+        local cdef = w.defs.character;
+        cx, cy, cw, chh = ch.x, ch.y, (rawget(ch, 'w') or cdef.w) * s, (rawget(ch, 'h') or cdef.h) * s;
+    end
+    local pw = W_PX * s;
+    local x = cx + cw + 6 * s;
+    if x + pw > sw then x = cx - pw - 6 * s; end
+    return x, cy, chh;
+end
+M.dock = dock;
 
 -- What the window is doing: the set chosen, a name being typed ({ n, buf, focus }), a set waiting for its
 -- glamour to be picked (the next set clicked is linked).
@@ -62,6 +105,11 @@ function M.tipLines(set)
     if #M.missing(set.n) > 0 then lines[#lines + 1] = { 'Red: not in your inventory or wardrobes.', theme.C.dim, 12 }; end
     lines[#lines + 1] = { 'Double-click: equip  ·  Right-click: more', theme.C.dim, 12 };
     return lines;
+end
+
+---The set you wear now (the last put on), else the one chosen in the list.
+function M.current()
+    return sets.last or V.sel;
 end
 
 ---Puts on set n.
@@ -119,6 +167,12 @@ local function plate(dl, x, y, n, s)
     return w;
 end
 
+-- The set you wear now: a gold crescent at the row's left.
+local function crescent(dl, cx, cy, r, s)
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32(theme.C.accent), 20);
+    dl:AddCircleFilled({ cx + r * 0.45, cy }, r * 0.78, theme.u32({ 0.16, 0.15, 0.14 }, 1), 20);
+end
+
 -- A warning triangle (a piece is missing).
 local function warn(dl, x, y, s)
     local c = theme.u32(theme.C.bad);
@@ -170,12 +224,11 @@ local function row(dl, set, x, y, w, prev, nextN)
     elseif hover then
         dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 4 * s);
     end
-    if sets.last == set.n then   -- the set you put on last
-        dl:AddRect({ x, y }, { x + w, y + h }, theme.u32(theme.C.accent, 0.7), 4 * s, 0, 1.5 * s);
-    end
+    if sets.last == set.n then crescent(dl, x + 10 * s, y + h / 2, 8 * s, s); end   -- the set you wear now
     local ty = y + (h - 18 * s) / 2;
-    W.textRight(dl, x + 34 * s, ty, tostring(set.n), theme.C.dim, 15, 'number');
-    W.text(dl, x + 44 * s, ty + 1 * s, set.job and game.job(set.job) or '', theme.C.gold, 13, 'label');
+    W.textRight(dl, x + 46 * s, ty, tostring(set.n), sets.last == set.n and theme.C.accent or theme.C.dim, 15, 'number');
+    local isz = 26 * s;
+    if set.job then require('modules.ui.windows.hud').jobIcon(dl, x + 54 * s, y + (h - isz) / 2, isz, set.job, s); end
     local right = x + w - 8 * s;
     -- from the right: the warning, the glamour plate, the level
     local miss = M.missing(set.n);
@@ -189,7 +242,7 @@ local function row(dl, set, x, y, w, prev, nextN)
         W.textRight(dl, right, ty, tostring(lv), theme.C.orange, 15, 'number');
         star(dl, right - tw - 9 * s, ty + 9 * s, 7 * s, theme.u32(theme.C.orange));
     end
-    local nx = x + 86 * s;
+    local nx = x + 90 * s;
     if V.rename and V.rename.n == set.n then
         nameInput(V.rename, nx, y + (h - 26 * s) / 2, right - 56 * s - nx);
     else
@@ -211,22 +264,28 @@ local function draw(win)
     local x, y, w = win.x + 6 * s, win.y + 4 * s, win.w - 12 * s;
     local list = sets.list();
 
-    -- the top: what to do, or the glamour being picked
+    -- the top: + (a new set) and update (the set you wear now), or the glamour being picked
     if V.pickGlam then
         W.text(dl, x + 4 * s, y + 6 * s, ('Choose the glamour for set %d.'):format(V.pickGlam), theme.C.accent, 15);
         imgui.SetCursorScreenPos({ x + w - 90 * s, y });
         if W.button('##gscancel', 'Cancel', 90 * s, 28 * s) then V.pickGlam = nil; end
     else
-        W.text(dl, x + 4 * s, y + 6 * s, 'Your equip sets: /equipset N in a macro.', theme.C.dim, 13);
-        imgui.SetCursorScreenPos({ x + w - 40 * s, y });
-        if W.button('##gsadd', '+', 40 * s, 28 * s) then M.add(); end
-        if imgui.IsItemHovered() then W.tip({ 'Save what you are wearing as a new gear set.' }); end
+        imgui.SetCursorScreenPos({ x, y });
+        if W.button('##gsadd', '+', 34 * s, 28 * s) then M.add(); end
+        if imgui.IsItemHovered() then W.tip({ 'Save current gear as a new set' }); end
+        local cur = M.current();
+        imgui.SetCursorScreenPos({ x + 40 * s, y });
+        if W.button('##gsupdate', 'Update', 74 * s, 28 * s) and cur then sets.saveCurrent(cur); changed(); end
+        if imgui.IsItemHovered() then
+            W.tip({ cur and ('Save current gear to set %d'):format(cur) or 'No set worn: choose one first' });
+        end
     end
     y = y + 36 * s;
 
     local footH = 44 * s;
     imgui.SetCursorScreenPos({ x, y });
-    imgui.BeginChild('##gslist', { w, math.max(60 * s, win.y + win.h - footH - y) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    local listH = math.max(60 * s, win.y + win.h - footH - y);
+    imgui.BeginChild('##gslist', { w, listH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         local ldl = imgui.GetWindowDrawList();
         local cx, cy = imgui.GetCursorScreenPos();
@@ -235,13 +294,20 @@ local function draw(win)
             W.empty(ldl, cx + rw / 2, cy + 120 * s, 'No gear sets yet: + saves what you wear.');
             return;
         end
-        for i, set in ipairs(list) do
+        -- only the rows in sight are drawn
+        local step = (M.ROW + 2) * s;
+        local top, viewH = imgui.GetScrollY() or 0, listH;
+        local first = math.max(1, math.floor(top / step) + 1);
+        local last = math.min(#list, math.ceil((top + viewH) / step) + 1);
+        M.drawn = 0;
+        for i = first, last do
+            local set = list[i];
             local prev = list[i - 1] and list[i - 1].n or (set.n > 1 and set.n - 1 or nil);
             local nextN = list[i + 1] and list[i + 1].n or (set.n < sets.COUNT and set.n + 1 or nil);
-            row(ldl, set, cx, cy, rw, prev, nextN);
-            cy = cy + (M.ROW + 2) * s;
+            row(ldl, set, cx, cy + (i - 1) * step, rw, prev, nextN);
+            M.drawn = M.drawn + 1;
         end
-        imgui.SetCursorScreenPos({ cx, cy });
+        imgui.SetCursorScreenPos({ cx, cy + #list * step });
         imgui.Dummy({ 1, 1 });
     end);
     imgui.EndChild();
@@ -254,7 +320,8 @@ local function draw(win)
     W.counter(dl, x + w - 4 * s, fy + 5 * s, ('%d/%d'):format(#list, sets.COUNT), 15);
 end
 
-M.def = { id = 'gearsets', title = 'Gear Set', w = 440, h = 600, x = 0.30, y = 0.15, minW = 380, minH = 300, draw = draw,
+M.def = { id = 'gearsets', title = 'Gear Set List', w = W_PX, h = 660, x = 0.55, y = 0.10, minW = 340, minH = 300, draw = draw,
+    dock = dock, dockTo = 'character', closeWith = 'character',
     onClose = function () V.rename, V.pickGlam = nil, nil; end };
 
 return M;

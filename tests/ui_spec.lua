@@ -4984,6 +4984,7 @@ test('gear sets: the Gear Set window lists, adds, renames, links a glamour, draw
         frames(1);
         noErrors();
         ui.wm.close('gearsets');
+        ui.wm.close('character');
     end);
 end);
 
@@ -7118,5 +7119,45 @@ test("ImGui's checks held in every test: Begin/End and Push/Pop whole, an item a
     for _, t in ipairs(order) do lines[#lines + 1] = ('%dx %s'):format(count[t], t); end
     eq(#lines, 0, 'kinds of problem:\n    ' .. table.concat(lines, '\n    '));
 end);
+
+test('gear sets: the Gear Set List docks to Character, opened from its button; only rows in sight drawn', function ()
+    withGameSets(function (gs)
+        local win = require('modules.ui.windows.gearsets');
+        local ch = require('modules.ui.windows.character');
+        ui.wm.close('gearsets'); ui.wm.close('character'); ui.wm.close('armoury');
+        ui.onAction('win_gearsets');
+        eq(ui.wm.isOpen('character') and ui.wm.isOpen('gearsets'), true, 'the key opens Character with it');
+        ch.page = 1;
+        _G.lastIds = {};
+        frames(2);
+        noErrors();
+        eq(_G.lastIds['##chgearsets'], true, "Character's Gear Set button");
+        ch.frame = { x = 100, y = 120, w = 840, h = 660 };
+        local x, y, h = win.dock(1920, 1080);
+        eq(y, 120, 'level with Character'); eq(h, 660, 'as tall');
+        eq(x > 100 + 840, true, 'on its right');
+        ch.frame = { x = 1500, y = 120, w = 400, h = 660 };
+        x = win.dock(1920, 1080);
+        eq(x < 1500, true, 'its left when there is no room');
+        require('modules.ui.windows.armoury').show(0);
+        eq(ui.wm.isOpen('gearsets'), false, 'the Armoury takes its place');
+        win.show();
+        eq(ui.wm.isOpen('armoury'), false, 'and gives it back');
+        win.toggle();
+        eq(ui.wm.isOpen('gearsets'), false, 'toggled shut');
+        win.toggle();
+        eq(ui.wm.isOpen('gearsets'), true, 'and open');
+        -- a long list: only the rows in sight
+        local realList = gs.list;
+        local many = {};
+        for n = 1, 150 do many[n] = { n = n, name = 'Set ' .. n, items = {}, from = 'game' }; end
+        gs.list = function () return many; end
+        frames(1);
+        gs.list = realList;
+        noErrors();
+        eq(win.drawn > 0 and win.drawn < 30, true, 'rows drawn: ' .. tostring(win.drawn));
+        ui.wm.close('character');
+        eq(ui.wm.isOpen('gearsets'), false, 'closes with Character');
+    end);
 
 return results;

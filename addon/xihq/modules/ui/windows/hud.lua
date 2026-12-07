@@ -1084,7 +1084,7 @@ M.MENU = {
     { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
     { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },
     { id = 'auction',   label = 'Auction House', act = function () M.wm.toggle('auction'); end, bar = false },
-    { id = 'gearsets',  label = 'Gear Set', act = function () M.wm.toggle('gearsets'); end, bar = false, key = 'win_gearsets' },
+    { id = 'gearsets',  label = 'Gear Set', act = function () require('modules.ui.windows.gearsets').toggle(); end, bar = false, key = 'win_gearsets' },
     { id = 'menu',      label = 'More windows', act = function () M.moreWindows(); end },
     { id = 'sysconfig', label = 'System Configuration', act = function () M.wm.toggle('sysconfig'); end },
     { id = 'settings',  label = 'XIHQ Settings', act = function () if M.openSettings then M.openSettings(); end end },

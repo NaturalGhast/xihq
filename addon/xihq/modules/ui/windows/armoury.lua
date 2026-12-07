@@ -23,6 +23,7 @@ local W_PX = 360;   -- the panel's width (1080p px)
 function M.show(slot)
     if slot then M.slot = slot; end
     if not wm.isOpen('character') then wm.open('character'); end
+    if wm.isOpen('gearsets') then wm.close('gearsets'); end   -- the Gear Set List sits in the same place
     wm.open('armoury');
 end
 
