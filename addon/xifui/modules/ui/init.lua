@@ -37,6 +37,8 @@ local function registerAll()
     wm.register(require('modules.ui.windows.journal').def);
     wm.register(require('modules.ui.windows.currency').def);
     wm.register(require('modules.ui.windows.sysconfig').def);
+    wm.register(require('modules.ui.windows.system').def);
+    wm.register(require('modules.ui.windows.xifuiconfig').def);
     wm.register(require('modules.ui.windows.trade').def);
     wm.register(require('modules.ui.windows.synth').def);
     wm.register(require('modules.ui.windows.members').def);
@@ -61,6 +63,8 @@ function M.init(settings, opts)
     registerAll();
     hud.wm, hud.keys, hud.targeting, hud.openSettings = wm, opts.keys, opts.targeting, opts.openSettings;
     require('modules.ui.windows.sysconfig').openSettings = opts.openSettings;
+    local system = require('modules.ui.windows.system');
+    system.wm, system.openSettings, system.gameMenu = wm, opts.openSettings, opts.gameMenu;
     local interact = require('modules.ui.interact');
     interact.keys, interact.wm = opts.keys, wm;
     W.onWorldDrop = interact.dropped;
@@ -168,7 +172,7 @@ function M.hudLayout(n)
     return nil;
 end
 
----Whether Esc with nothing to close or untarget opens the main menu.
+---Whether Esc with nothing to close or untarget opens the System menu.
 function M.escMenu()
     return M.S ~= nil and M.S.enabled and M.S.esc_menu ~= false and M.shown();
 end

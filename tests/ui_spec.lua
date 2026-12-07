@@ -2554,4 +2554,32 @@ test('Auction House window: every tab draws; categories, items, history; an auct
     entity.GetName, entity.GetSpawnFlags, targeting.set = realN, realF, realSet;
 end);
 
+test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui Configuration by page', function ()
+    local system = require('modules.ui.windows.system');
+    local labels = {};
+    for _, it in ipairs(system.items()) do labels[#labels + 1] = it[1]; end
+    eq(table.concat(labels, ', '), "xifui Configuration, System Configuration, HUD Layout, Keybind, Main Menu, The game's main menu, Log Out, Exit Game", 'as FFXIV\'s, for xifui');
+    local asked;
+    local realOpen = system.openSettings;
+    system.openSettings = function (page) asked = page or 'first'; end
+    system.items()[4][2]();
+    eq(asked, 'Keybind', 'Keybind opens the settings at their keys');
+    system.openSettings = realOpen;
+    system.items()[2][2]();
+    eq(ui.wm.isOpen('sysconfig'), true, "the game's settings");
+    ui.wm.close('sysconfig');
+    -- Log Out asks first
+    W.menu = nil;
+    eq(system.items()[7][2](), true, 'the menu stays while it asks');
+    eq(W.menu and W.menu.items[1][1], 'Log out', 'asked');
+    W.menu = nil;
+    local xc = require('modules.ui.windows.xifuiconfig');
+    xc.show(ui.wm, 'Keybind');
+    eq(xc.PAGES[xc.V.page].name, 'Keybind', 'opened at a page');
+    eq(ui.wm.isOpen('xifuiconfig'), true, 'xifui Configuration open');
+    ui.wm.close('xifuiconfig');
+    -- a slider in steps
+    eq(xc.slider('##t', 0, 0, 100, 0.5, 0, 1, 0.05), 0.5, 'not dragged: as it was');
+end);
+
 return results;

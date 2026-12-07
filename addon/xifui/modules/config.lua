@@ -1,5 +1,6 @@
 --[[
-* xifui - the settings window (/xifui).
+* xifui - its settings (/xifui): xifui Configuration, an FFXIV-style window (modules/ui/windows/xifuiconfig),
+* or, while xifui's windows are off, the plain ImGui window here.
 --]]
 
 local imgui    = require('imgui');
@@ -14,12 +15,34 @@ local TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
 
 function M.init(xui, saveFn, chatModule)
     X, save, chatmod = xui, saveFn, chatModule;
+    require('modules.ui.windows.xifuiconfig').ctx = { settings = X.settings, save = save, chat = chatmod, config = M };
     -- the chat window's gear opens these settings at its page
-    if chatmod then chatmod.openSettings = function () M.show(); M.pick = 'Chat'; end end
+    if chatmod then chatmod.openSettings = function () M.show('Chat'); end end
 end
 
-function M.toggle() M.open[1] = not M.open[1]; end
-function M.show() M.open[1] = true; end
+---Whether xifui's own windows are on (then its settings are one of them).
+local function framed()
+    local ui = M.ui;
+    return ui ~= nil and ui.S ~= nil and ui.S.enabled == true;
+end
+
+---Opens the settings (at a page: 'Chat', 'Keybind', ...).
+function M.show(page)
+    if framed() then
+        require('modules.ui.windows.xifuiconfig').show(M.ui.wm, page);
+        return;
+    end
+    M.open[1] = true;
+    M.pick = page;
+end
+
+function M.toggle()
+    if framed() then
+        if M.ui.wm.isOpen('xifuiconfig') then M.ui.wm.close('xifuiconfig'); else M.show(); end
+        return;
+    end
+    M.open[1] = not M.open[1];
+end
 
 local function check(label, key, s, after)
     local v = { s[key] == true };
@@ -263,13 +286,14 @@ function M.draw(scale)
     imgui.SetNextWindowSize({ 420 * scale, 0 }, ImGuiCond_FirstUseEver);
     if imgui.Begin('xifui settings###xifui_config', M.open, ImGuiWindowFlags_AlwaysAutoResize) then
         if imgui.BeginTabBar('##xifui_cfgtabs') then
-            local pick = M.pick == 'Chat' and ImGuiTabItemFlags_SetSelected or 0;
+            local function sel(name) return M.pick == name and ImGuiTabItemFlags_SetSelected or 0; end
+            local chatSel, keysSel = sel('Chat'), sel('Keybind');
             M.pick = nil;
-            if imgui.BeginTabItem('Chat', nil, pick) then chatTab(s); imgui.EndTabItem(); end
+            if imgui.BeginTabItem('Chat', nil, chatSel) then chatTab(s); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Colours') then colorsTab(s); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Tabs') then tabsTab(); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Camera') then cameraTab(X.settings.camera); imgui.EndTabItem(); end
-            if imgui.BeginTabItem('Keys') then keysTab(X.settings.keys); imgui.EndTabItem(); end
+            if imgui.BeginTabItem('Keys', nil, keysSel) then keysTab(X.settings.keys); imgui.EndTabItem(); end
             if imgui.BeginTabItem('Windows') then windowsTab(X.settings.ui); imgui.EndTabItem(); end
             imgui.EndTabBar();
         end

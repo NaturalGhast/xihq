@@ -1,0 +1,436 @@
+--[[
+* xifui - xifui's own settings in FFXIV's manner (as System Configuration): pages down the left, each a
+* list of rows, a label and its control. Chat, its colours and tabs, the camera, keys, windows.
+*
+* Settings are Ashita T{} tables: read with rawget (a missing field would be one of T's methods).
+* modules/config.lua sets M.ctx = { settings, save, chat, config } and opens this; when xifui's windows
+* are off, config.lua's own plain window is used instead.
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local W     = require('modules.ui.widgets');
+local dik   = require('modules.keys.dik');
+
+local M = { ctx = nil };
+local V = { page = 1, colour = nil, dirty = false };
+M.V = V;
+
+local ROW = 34;
+M.TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
+M.STEPS = { { 0, 'Auto (by screen height)' }, { 100, '100% (HD)' }, { 150, '150% (Full HD)' }, { 200, '200% (WQHD)' },
+    { 300, '300% (4K)' } };
+
+local function get(t, k) return t and rawget(t, k); end
+local function changed() V.dirty = true; end
+local function saveNow() if M.ctx and M.ctx.save then M.ctx.save(); end end
+
+-- ---------------------------------------------------------------- controls
+
+local function panel(dl, x0, y0, x1, y1)
+    local s = theme.s;
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.30), 5 * s);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32({ 1, 1, 1 }, 0.10), 5 * s, 0, 1 * s);
+end
+
+---An FFXIV slider (as System Configuration's), in steps of step. Returns the value.
+function M.slider(id, x, y, w, v, lo, hi, step)
+    local s = theme.s;
+    local dl = imgui.GetWindowDrawList();
+    local h = 22 * s;
+    imgui.SetCursorScreenPos({ x, y });
+    local _, _, hover, down = W.hit(id, w, h);
+    v = tonumber(v) or lo;
+    if down then
+        local mx = imgui.GetMousePos();
+        if type(mx) == 'table' then mx = mx.x or mx[1]; end
+        local f = math.max(0, math.min(1, ((tonumber(mx) or x) - x) / w));
+        step = step or 1;
+        v = lo + math.floor(f * (hi - lo) / step + 0.5) * step;
+        v = math.max(lo, math.min(hi, v));
+    end
+    local f = (hi > lo) and math.max(0, math.min(1, (v - lo) / (hi - lo))) or 0;
+    local ty = y + h / 2;
+    dl:AddRectFilled({ x, ty - 3 * s }, { x + w, ty + 3 * s }, theme.u32({ 0.04, 0.04, 0.04 }, 0.95), 3 * s);
+    dl:AddRectFilled({ x, ty - 3 * s }, { x + w * f, ty + 3 * s }, theme.u32(theme.C.accent, 0.85), 3 * s);
+    local kx = x + w * f;
+    dl:AddCircleFilled({ kx, ty }, 8 * s, theme.u32((hover or down) and { 0.95, 0.92, 0.85 } or { 0.78, 0.76, 0.72 }), 16);
+    dl:AddCircle({ kx, ty }, 8 * s, theme.u32({ 0, 0, 0 }, 0.6), 16, 1 * s);
+    return v;
+end
+
+-- A row's label (and its help, on hover over the row). Returns the row's y.
+local function label(ctx, text, help, indent)
+    local s = theme.s;
+    local y = ctx.y;
+    local lx = ctx.x + (indent and 30 or 12) * s;
+    W.text(ctx.dl, lx, y + 8 * s, text, theme.C.text, 14);
+    if help then
+        local mx, my = imgui.GetMousePos();
+        if type(mx) == 'table' then mx, my = mx.x or mx[1], mx.y or mx[2]; end
+        mx, my = tonumber(mx) or -1, tonumber(my) or -1;
+        if mx >= ctx.x and mx <= ctx.cx - 8 * s and my >= y and my < y + ROW * s then
+            W.tip({ { text, theme.C.title, 13 }, { help, theme.C.dim, 12 } });
+        end
+    end
+    return y;
+end
+
+local function heading(ctx, text)
+    ctx.y = W.headingAt(ctx.dl, ctx.x, ctx.y + 4 * theme.s, ctx.w, text, 'diamond');
+end
+
+local function note(ctx, text, col)
+    local s = theme.s;
+    for _, line in ipairs(W.wrap(text, ctx.w - 24 * s, 13)) do
+        W.text(ctx.dl, ctx.x + 12 * s, ctx.y + 2 * s, line, col or theme.C.dim, 13);
+        ctx.y = ctx.y + 20 * s;
+    end
+    ctx.y = ctx.y + 6 * s;
+end
+
+---An on / off row. after: called once changed.
+local function toggle(ctx, t, key, text, help, after, indent)
+    local s = theme.s;
+    local y = label(ctx, text, help, indent);
+    local on = get(t, key) == true;
+    imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
+    local now = W.toggle('##xc_' .. key .. '_' .. tostring(t), on and 'On' or 'Off', on);
+    if now ~= on then
+        t[key] = now;
+        saveNow();
+        if after then after(); end
+    end
+    ctx.y = y + ROW * s;
+end
+
+---A slider row. fmt: the value as shown.
+local function slider(ctx, t, key, text, help, lo, hi, step, fmt, after)
+    local s = theme.s;
+    local y = label(ctx, text, help);
+    local v = tonumber(get(t, key)) or lo;
+    local nv = M.slider('##xc_' .. key .. '_' .. tostring(t), ctx.cx, y + 5 * s, ctx.cw - 110 * s, v, lo, hi, step);
+    if nv ~= v then
+        t[key] = nv;
+        changed();
+        if after then after(); end
+    end
+    W.textRight(ctx.dl, ctx.cx + ctx.cw, y + 8 * s, fmt and fmt(nv) or tostring(nv), theme.C.title, 14, 'number');
+    ctx.y = y + ROW * s;
+end
+
+---A row whose control is a button showing the current choice; a click lists the others.
+local function choice(ctx, id, text, help, current, options)
+    local s = theme.s;
+    local y = label(ctx, text, help);
+    imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
+    local bw = math.min(ctx.cw, 240 * s);
+    if W.button(id, current, bw, 28 * s) then
+        W.openMenu(text, options);
+        W.menu.x, W.menu.y = ctx.cx, y + 32 * s;
+    end
+    -- a dropdown's mark at the button's right
+    local tx, ty = ctx.cx + bw - 18 * s, y + 3 * s + 14 * s;
+    ctx.dl:AddTriangleFilled({ tx - 5 * s, ty - 3 * s }, { tx + 5 * s, ty - 3 * s }, { tx, ty + 4 * s }, theme.u32(theme.C.dim));
+    ctx.y = y + ROW * s;
+end
+
+---A row with a button on the right (or under the label when wide).
+local function action(ctx, id, text, help, button, fn)
+    local s = theme.s;
+    local y = label(ctx, text, help);
+    imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
+    if W.button(id, button, math.min(ctx.cw, 200 * s), 28 * s) then fn(); end
+    ctx.y = y + ROW * s;
+end
+
+local function pct(v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end
+
+-- ---------------------------------------------------------------- pages
+
+local function chatPage(ctx)
+    local X = M.ctx;
+    local c, chat = X.settings.chat, X.chat;
+    local function relayout() if chat and chat.relayout then chat.relayout(); end end
+    heading(ctx, 'Chat window');
+    toggle(ctx, c, 'enabled', 'Chat window', 'Off gives the game its own chat log back.');
+    toggle(ctx, c, 'hide_native', "Hide the game's chat log", 'Lines go to this window only. Off: they show in both.');
+    toggle(ctx, c, 'native_npc', "Keep NPC dialogue in the game's log too",
+        'Events and cutscenes show their dialogue in the game\'s log; keep this on unless you never want it there.', nil, true);
+    toggle(ctx, c, 'use_original', 'Show lines as the game sent them',
+        'Ignores changes other add-ons make to chat lines (such as their own timestamps).');
+    heading(ctx, 'Text');
+    toggle(ctx, c, 'timestamps', 'Timestamps', nil, relayout);
+    local fmts = {};
+    for _, f in ipairs(M.TS_FORMATS) do
+        fmts[#fmts + 1] = { os.date(f), function () c.ts_format = f; saveNow(); relayout(); end };
+    end
+    choice(ctx, '##xc_tsfmt', 'Timestamp format', nil, os.date(get(c, 'ts_format') or M.TS_FORMATS[1]), fmts);
+    toggle(ctx, c, 'shadow', 'Text shadow');
+    -- (on unless set off)
+    local xivOn = get(c, 'xiv_font') ~= false;
+    do
+        local s = theme.s;
+        local y = label(ctx, "FFXIV's typeface", "Lines in FFXIV's chat face when its fonts are imported; off: the font below.");
+        imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
+        local now = W.toggle('##xc_xivfont', xivOn and 'On' or 'Off', xivOn);
+        if now ~= xivOn then c.xiv_font = now; saveNow(); relayout(); end
+        ctx.y = y + ROW * s;
+    end
+    slider(ctx, c, 'font_size', 'Text size', 'For a 1080p screen; it grows with yours when the next is on.', 9, 32, 1, nil, relayout);
+    toggle(ctx, c, 'auto_scale', 'Grow with the screen resolution', 'A 4K screen doubles the text size.', relayout);
+    heading(ctx, 'Background');
+    slider(ctx, c, 'bg_alpha', 'Background', nil, 0, 1, 0.01, pct);
+    slider(ctx, c, 'idle_alpha', 'Background when idle', nil, 0, 1, 0.01, pct);
+    slider(ctx, c, 'fade_after', 'Idle after', nil, 1, 120, 1, function (v) return v .. ' s'; end);
+    heading(ctx, 'Typing');
+    toggle(ctx, c, 'open_space', 'Space starts typing');
+    toggle(ctx, c, 'open_slash', '/ starts typing');
+    toggle(ctx, c, 'open_enter', 'Enter starts typing', 'Enter also confirms in game menus; it only opens chat when no menu is open.');
+    toggle(ctx, c, 'stay_open', 'Keep the input line open after sending');
+    toggle(ctx, c, 'log_to_file', 'Save chat to text files', 'Ashita\\chatlogs\\xifui\\<character>\\<date>.txt');
+end
+
+local function coloursPage(ctx)
+    local s, dl = theme.s, ctx.dl;
+    local X = M.ctx;
+    local c, chat = X.settings.chat, X.chat;
+    local channels = require('modules.chat.channels');
+    local cols = get(c, 'colors');
+    if not cols then c.colors = T and T{} or {}; cols = c.colors; end
+    heading(ctx, 'Chat colours');
+    for _, ch in ipairs(channels.order) do
+        local info = channels.info[ch];
+        local base = rawget(cols, ch) or info.color;
+        local y = label(ctx, info.label);
+        local sx = ctx.cx;
+        imgui.SetCursorScreenPos({ sx, y + 5 * s });
+        local _, _, hover = W.hit('##xccol' .. ch, 64 * s, 24 * s);
+        dl:AddRectFilled({ sx, y + 5 * s }, { sx + 64 * s, y + 29 * s }, theme.u32({ base[1], base[2], base[3] }), 4 * s);
+        dl:AddRect({ sx, y + 5 * s }, { sx + 64 * s, y + 29 * s },
+            theme.u32(hover and theme.C.accent or { 1, 1, 1 }, hover and 1 or 0.25), 4 * s, 0, 1 * s);
+        if imgui.IsItemClicked(0) then V.colour = (V.colour ~= ch) and ch or nil; end
+        ctx.y = y + ROW * s;
+        if V.colour == ch then
+            local now = { base[1], base[2], base[3] };
+            local cw = ctx.cw - 70 * s;
+            for k, nm in ipairs({ 'R', 'G', 'B' }) do
+                W.text(dl, ctx.cx - 24 * s, ctx.y + 4 * s, nm, theme.C.dim, 13);
+                local v = M.slider('##xccol' .. ch .. nm, ctx.cx, ctx.y, cw, math.floor(now[k] * 255 + 0.5), 0, 255, 1);
+                now[k] = v / 255;
+                W.textRight(dl, ctx.cx + ctx.cw, ctx.y + 3 * s, tostring(v), theme.C.title, 13, 'number');
+                ctx.y = ctx.y + 28 * s;
+            end
+            if math.abs(now[1] - base[1]) + math.abs(now[2] - base[2]) + math.abs(now[3] - base[3]) > 1e-6 then
+                cols[ch] = { now[1], now[2], now[3] };
+                changed();
+                if chat and chat.relayout then chat.relayout(); end
+            end
+            ctx.y = ctx.y + 6 * s;
+        end
+    end
+    ctx.y = ctx.y + 6 * s;
+    imgui.SetCursorScreenPos({ ctx.x + 12 * s, ctx.y });
+    if W.button('##xccolreset', 'Reset colours', 160 * s, 28 * s) then
+        c.colors = T and T{} or {};
+        saveNow();
+        if chat and chat.relayout then chat.relayout(); end
+    end
+    ctx.y = ctx.y + 40 * s;
+end
+
+local function tabsPage(ctx)
+    local X = M.ctx;
+    heading(ctx, 'Chat tabs');
+    note(ctx, 'Right-click a tab in the chat window to rename it, pick its channels or move it. The + adds one.');
+    action(ctx, '##xctabsreset', 'Tabs', nil, 'Reset to the defaults', function ()
+        X.settings.chat.tabs_json = '';
+        saveNow();
+        if X.chat and X.chat.settingsChanged then X.chat.settingsChanged(X.settings.chat); end
+    end);
+end
+
+local function cameraPage(ctx)
+    local c = M.ctx.settings.camera;
+    heading(ctx, 'Mouselook');
+    toggle(ctx, c, 'enabled', 'Mouselook', 'Off gives the game its own mouse camera back.');
+    toggle(ctx, c, 'rmb', 'Hold the right button to turn the camera');
+    toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks, as in WoW and FFXIV.', nil, true);
+    toggle(ctx, c, 'lmb', 'Drag with the left button to turn it', 'A plain left click still targets; it only turns the camera once the mouse moves.');
+    toggle(ctx, c, 'lmb_free', 'Only look around (the character keeps its way)',
+        'You keep running the way you were while you look around (auto-run carries you meanwhile).', nil, true);
+    toggle(ctx, c, 'ease_back', 'Ease back behind the character when you move',
+        'Let go while running, or start running after looking around: the camera comes back behind you. Off: it stays, and you run where it looks.', nil, true);
+    toggle(ctx, c, 'both_run', 'Both buttons run forward');
+    toggle(ctx, c, 'wheel_zoom', 'The wheel zooms');
+    toggle(ctx, c, 'collide', 'Camera collision', "The camera comes in front of walls and stays above the ground, as the game's own camera does.");
+    toggle(ctx, c, 'block_game', 'Keep the right button from the game', "Stops the game's own drag-to-spin camera from fighting mouselook.");
+    toggle(ctx, c, 'battle_keep', "Keep xifui's camera in battle", "Off: the game's lock-on camera takes over while engaged.");
+    toggle(ctx, c, 'event_keep', "Keep xifui's camera in NPC dialogues", "Cutscenes still use the game's camera; afterwards the view eases back to where it was.");
+    heading(ctx, 'Feel');
+    slider(ctx, c, 'sensitivity', 'Sensitivity', nil, 0.02, 1.0, 0.01, function (v) return ('%.2f deg/px'):format(v); end);
+    toggle(ctx, c, 'invert_x', 'Invert left / right');
+    toggle(ctx, c, 'invert_y', 'Invert up / down');
+    slider(ctx, c, 'pitch_min', 'Lowest angle', nil, -85, 0, 1, function (v) return v .. ' deg'; end);
+    slider(ctx, c, 'pitch_max', 'Highest angle', nil, 10, 89, 1, function (v) return v .. ' deg'; end);
+    slider(ctx, c, 'zoom_min', 'Closest zoom', nil, 1, 10, 0.1, function (v) return ('%.1f'):format(v); end);
+    slider(ctx, c, 'zoom_max', 'Farthest zoom', nil, 10, 40, 1, function (v) return ('%.0f'):format(v); end);
+    slider(ctx, c, 'drag_px', 'Left drag starts after', nil, 2, 30, 1, function (v) return v .. ' px'; end);
+end
+
+local function keysPage(ctx)
+    local s, dl = theme.s, ctx.dl;
+    local k = M.ctx.settings.keys;
+    local keys = require('modules.keys.init');
+    heading(ctx, 'Keys');
+    toggle(ctx, k, 'enabled', 'Use these keys', 'Off: the game gets the keyboard as it is.', keys.rebuild);
+    local preset = keys.PRESETS[get(k, 'preset')] or keys.PRESETS.game;
+    local opts = {};
+    for _, name in ipairs(keys.PRESET_ORDER) do
+        opts[#opts + 1] = { keys.PRESETS[name].label, function () keys.usePreset(name); end };
+    end
+    choice(ctx, '##xc_preset', 'Start from', "Puts every control back on that layout's keys (your changes are cleared).",
+        preset.label, opts);
+    slider(ctx, k, 'turn_rate', 'Turn speed', nil, 60, 360, 1, function (v) return v .. ' deg/s'; end);
+    note(ctx, "Click a key, then press the one you want. Esc keeps it; Backspace or Delete clears it. Menus, events, and anything with Ctrl or Alt held keep the game's own keys.");
+    if keys.captureNote then note(ctx, keys.captureNote, theme.C.accent); end
+    for _, group in ipairs(keys.GROUPS) do
+        heading(ctx, group);
+        for _, a in ipairs(keys.ACTIONS) do
+            if a.group == group then
+                local y = label(ctx, a.label);
+                local native = a.native and a.native[1];
+                local extra;
+                if a.own == 'dynamic' and keys.isOwn(a) then
+                    extra = a.id == 'menu' and "opens xifui's menu" or 'next enemy, Shift: back';
+                elseif native and keys.keyFor(a.id) ~= native then
+                    extra = ('game: %s%s'):format(a.shift and 'Shift+' or '', dik.name(native));
+                end
+                imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
+                local text = keys.capturing == a.id and 'Press a key...' or dik.name(keys.keyFor(a.id));
+                if W.button('##xckey_' .. a.id, text, 140 * s, 28 * s) then keys.startCapture(a.id); end
+                if extra then W.text(dl, ctx.cx + 150 * s, y + 9 * s, extra, theme.C.dim, 12); end
+                ctx.y = y + ROW * s;
+            end
+        end
+    end
+end
+
+local function windowsPage(ctx)
+    local X = M.ctx;
+    local u = X.settings.ui;
+    local cfg = X.config;
+    local function uiChanged() if cfg and cfg.uiChanged then cfg.uiChanged(); end end
+    heading(ctx, "xifui's windows");
+    toggle(ctx, u, 'enabled', "xifui's windows",
+        "Character, Inventory, Actions, the menus, hotbars, HP/MP/TP, target and party. Off: the game's own menus.", uiChanged);
+    toggle(ctx, u, 'esc_menu', 'Esc opens the System menu',
+        'When nothing is open or targeted, as in FFXIV. Off: Esc is the game\'s then.');
+    toggle(ctx, u, 'own_menu', "'-' opens xifui's main menu", "The game's own main menu is still there: Main Menu, \"The game's main menu\".", uiChanged);
+    toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', "Nearest first, only those on screen and in reach. Off: Tab is the game's own.", uiChanged);
+    toggle(ctx, u, 'click_target', 'Click someone to target them',
+        'At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).', uiChanged);
+    toggle(ctx, u, 'talk', 'NPC dialogue in its own box',
+        "During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log.");
+    toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
+    toggle(ctx, u, 'lock', 'Lock hotbars (no dragging off)');
+    toggle(ctx, u, 'xiv_fonts', "FFXIV's typefaces", "Titles, labels, text and numbers in FFXIV's own typefaces, imported from your FFXIV client. Off (or not imported): Segoe UI.");
+    heading(ctx, 'Size');
+    local cur = tonumber(get(u, 'base_step')) or 0;
+    local curName = M.STEPS[1][2];
+    local opts = {};
+    for _, st in ipairs(M.STEPS) do
+        if st[1] == cur then curName = st[2]; end
+        opts[#opts + 1] = { st[2], function () u.base_step = st[1]; saveNow(); end };
+    end
+    choice(ctx, '##xc_base', 'Base size', "Sharpest at the step for your screen: 150% is a 1080p screen, 300% a 4K one. Auto follows the screen's height.",
+        curName, opts);
+    slider(ctx, u, 'scale', 'Default size', 'Every window, and every HUD element without a size of its own.', 0.6, 1.6, 0.05,
+        function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
+    action(ctx, '##xc_hudall', 'HUD sizes', 'Clears the sizes given in HUD Layout, so all of it is the default size.',
+        'Apply to every HUD element', function ()
+            for _, st in pairs(get(u, 'windows') or {}) do if type(st) == 'table' then st.size = nil; end end
+            saveNow();
+        end);
+    action(ctx, '##xc_hudlayout', 'HUD Layout', 'Move and size the bars, party list, hotbars, menu bar and minimap; four layouts to switch between.',
+        'Open HUD Layout', function () require('modules.ui.hudlayout').open(); end);
+    heading(ctx, 'FFXIV look');
+    if theme.ready then
+        note(ctx, 'Imported from your FFXIV client.', { 0.55, 0.85, 0.45 });
+    else
+        note(ctx, 'Not imported (windows use its colours only).', theme.C.orange);
+        note(ctx, 'If FFXIV is installed, run tools\\import-xiv.ps1 from the xifui folder, then reload xifui. It copies the interface textures from your own client into Ashita\\config\\addons\\xifui\\xiv; nothing from FFXIV is part of xifui.');
+    end
+end
+
+M.PAGES = {
+    { name = 'Chat', draw = chatPage },
+    { name = 'Chat Colours', draw = coloursPage },
+    { name = 'Chat Tabs', draw = tabsPage },
+    { name = 'Camera', draw = cameraPage },
+    { name = 'Keybind', draw = keysPage },
+    { name = 'Windows', draw = windowsPage },
+};
+
+---Opens at a page (by name), or where it was.
+function M.show(wm, page)
+    if page then
+        for n, p in ipairs(M.PAGES) do if p.name == page then V.page = n; V.colour = nil; end end
+    end
+    wm.open(M.def.id);
+end
+
+-- ---------------------------------------------------------------- window
+
+local function draw(win)
+    local s = win.s;
+    local dl = imgui.GetWindowDrawList();
+    local x, y = win.x, win.y + 6 * s;
+    local h = win.y + win.h - y - 4 * s;
+    local lw = 200 * s;
+
+    local cy = W.headingAt(dl, x, y, lw, 'xifui', 'diamond');
+    for n, p in ipairs(M.PAGES) do
+        imgui.SetCursorScreenPos({ x, cy });
+        local _, _, hover = W.hit('##xcp' .. n, lw, 30 * s);
+        local chosen = V.page == n;
+        if chosen then
+            if not theme.piece(dl, theme.P.rowSelect, x, cy, x + lw, cy + 30 * s) then
+                dl:AddRectFilled({ x, cy }, { x + lw, cy + 30 * s }, theme.u32(theme.C.select), 4 * s);
+            end
+        elseif hover then
+            if not theme.piece(dl, theme.P.rowHover, x, cy, x + lw, cy + 30 * s) then
+                dl:AddRectFilled({ x, cy }, { x + lw, cy + 30 * s }, theme.u32(theme.C.hover), 4 * s);
+            end
+        end
+        W.text(dl, x + 12 * s, cy + 6 * s, p.name, chosen and theme.C.title or theme.C.text, 15);
+        if imgui.IsItemClicked(0) then V.page = n; V.colour = nil; end
+        cy = cy + 30 * s;
+    end
+
+    local px = x + lw + 16 * s;
+    local pw = x + win.w - px;
+    panel(dl, px, y, px + pw, y + h);
+    imgui.SetCursorScreenPos({ px + 8 * s, y + 8 * s });
+    if imgui.BeginChild('##xcpage', { pw - 16 * s, h - 16 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+        local cdl = imgui.GetWindowDrawList();
+        local lx, ly = imgui.GetCursorScreenPos();
+        local w = pw - 30 * s;
+        local ctx = { dl = cdl, x = lx, y = ly, w = w, cx = lx + w * 0.52, cw = w * 0.48 - 8 * s };
+        if not M.ctx or not M.ctx.settings then
+            note(ctx, "xifui's settings aren't loaded.");
+        else
+            local ok, err = pcall(M.PAGES[V.page].draw, ctx);
+            if not ok then W.text(cdl, lx, ctx.y, tostring(err), theme.C.bad, 13); ctx.y = ctx.y + 40 * s; end
+        end
+        W.reach(lx, ctx.y);
+        imgui.Dummy({ 1, 1 });
+    end
+    imgui.EndChild();
+    -- sliders save once let go
+    if V.dirty and not imgui.IsMouseDown(0) then V.dirty = false; saveNow(); end
+end
+
+M.def = { id = 'xifuiconfig', title = 'xifui Configuration', w = 860, h = 640, x = 0.24, y = 0.12, draw = draw };
+
+return M;

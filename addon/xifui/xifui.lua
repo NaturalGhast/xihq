@@ -104,7 +104,7 @@ local defaults = T{
         tab_target     = true,  -- Tab cycles enemies, nearest first
         click_target   = true,  -- a click on someone targets them at once
         hide_in_events = true,
-        esc_menu       = true,  -- Esc with nothing open or targeted opens the main menu
+        esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
         hide_equipped  = false, -- the inventory leaves out what you're wearing
         talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
         xiv_fonts      = true,  -- text in FFXIV's typefaces, when imported from your FFXIV client
@@ -248,10 +248,10 @@ local function escPressed()
         local free = not keys.bypass() and not gamestate.menuOpen();
         local mine = free and ui.escape();
         local why = mine and 'closed a xifui window' or 'to the game';
-        -- nothing to close and nothing targeted: Esc opens xifui's main menu (as in FFXIV)
+        -- nothing to close and nothing targeted: Esc opens the System menu (as in FFXIV)
         if free and not mine and ui.escMenu() and targeting.current() == 0 then
-            ui.wm.open('mainmenu');
-            mine, why = true, 'opened the main menu';
+            ui.wm.open('system');
+            mine, why = true, 'opened the System menu';
         end
         escFor = mine and 'xifui' or 'game';
         debug.log('Esc: %s', why);
