@@ -156,6 +156,8 @@ local function cameraTab(c)
     tip('Stops the game\'s own drag-to-spin camera from fighting mouselook.');
     check('Keep xifui\'s camera in battle', 'battle_keep', c);
     tip('Off: the game\'s lock-on camera takes over while engaged.');
+    check('Keep xifui\'s camera in NPC dialogues', 'event_keep', c);
+    tip('Cutscenes still use the game\'s camera; afterwards the view eases back to where it was.');
 
     imgui.Separator();
     sliderF('Sensitivity', 'sensitivity', c, 0.02, 1.0, '%.2f deg/px');
