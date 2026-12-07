@@ -126,7 +126,7 @@ function M.start(gameDir)
     return true;
 end
 
-M.MISSING = "The importer isn't in xifui's add-on folder (tools\\xifui-xivimport.exe). Install xifui again from its source with tools\\install.ps1 (Linux: tools/install.sh), which puts it there.";
+M.MISSING = "The importer isn't in xifui's add-on folder (tools\\xifui-xivimport.exe). Unzip a xifui release again (the importer comes in it), or install from source with tools\\install.ps1 (Linux: tools/install.sh), which builds it.";
 
 ---What the settings show: the button's text, whether it can be pressed, and a line under it
 ---({ text, kind }: kind 'dim', 'good' or 'bad'; nil: nothing to say).

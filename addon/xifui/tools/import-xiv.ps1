@@ -26,14 +26,14 @@ function Set-Status([string]$state, [string]$message) {
     } catch { }
 }
 
-# The importer program: beside this script (xifui's add-on folder, put there by tools\install.ps1), or
+# The importer program: beside this script (xifui's add-on folder: in a release zip, or put there by tools\install.ps1), or
 # built from xifui's source when this is run from it.
 function Get-Importer {
     $here = Join-Path $PSScriptRoot 'xifui-xivimport.exe'
     $tool = Join-Path $PSScriptRoot '..\..\..\tools\xivimport'
     if (-not (Test-Path (Join-Path $tool 'Cargo.toml'))) {
         if (Test-Path $here) { return $here }
-        throw "The importer program (xifui-xivimport.exe) isn't beside this script. Install xifui again with tools\install.ps1 from its source."
+        throw "The importer program (xifui-xivimport.exe) isn't beside this script. Unzip a xifui release again (the importer comes in it), or install from source with tools\install.ps1."
     }
     $exe = Join-Path $tool 'target\release\xifui-xivimport.exe'
     # built once, and again when its code is newer than the build (an update of xifui)
