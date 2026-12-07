@@ -132,6 +132,39 @@ function M.piece(dl, ref, x0, y0, x1, y1, col, index, flip)
     return true;
 end
 
+---Draws one piece as nine: its corners kept at size (e: left, top, right, bottom in its 100% pixels, at
+---s), its edges and middle stretched over the box. clip: { x0, y0, x1, y1 } draws only what falls in it.
+function M.nineOf(dl, ref, index, x0, y0, x1, y1, e, s, col, clip)
+    local tex, u0, v0, u1, v1, pw, ph = piece(ref, index);
+    if not tex then return false; end
+    local du, dv = (u1 - u0) / pw, (v1 - v0) / ph;
+    local xs = { x0, x0 + e[1] * s, x1 - e[3] * s, x1 };
+    local ys = { y0, y0 + e[2] * s, y1 - e[4] * s, y1 };
+    local us = { u0, u0 + e[1] * du, u1 - e[3] * du, u1 };
+    local vs = { v0, v0 + e[2] * dv, v1 - e[4] * dv, v1 };
+    col = col or 0xFFFFFFFF;
+    for r = 1, 3 do
+        for c = 1, 3 do
+            local a0, b0, a1, b1 = xs[c], ys[r], xs[c + 1], ys[r + 1];
+            local p0, q0, p1, q1 = us[c], vs[r], us[c + 1], vs[r + 1];
+            if clip then   -- cut to the clip box, the texture with it
+                local function cut(lo, hi, tlo, thi, clo, chi)
+                    local nlo, nhi = math.max(lo, clo), math.min(hi, chi);
+                    if nhi <= nlo or hi <= lo then return nil; end
+                    local f = (thi - tlo) / (hi - lo);
+                    return nlo, nhi, tlo + (nlo - lo) * f, tlo + (nhi - lo) * f;
+                end
+                local na0, na1, np0, np1 = cut(a0, a1, p0, p1, clip[1], clip[3]);
+                local nb0, nb1, nq0, nq1 = cut(b0, b1, q0, q1, clip[2], clip[4]);
+                if na0 and nb0 then dl:AddImage(tex.ptr, { na0, nb0 }, { na1, nb1 }, { np0, nq0 }, { np1, nq1 }, col); end
+            elseif a1 > a0 and b1 > b0 then
+                dl:AddImage(tex.ptr, { a0, b0 }, { a1, b1 }, { p0, q0 }, { p1, q1 }, col);
+            end
+        end
+    end
+    return true;
+end
+
 ---Draws a piece turned: its point (ox, oy), in the piece's own 100% pixels, lands on (ax, ay); k screen
 ---pixels a piece pixel; angle in radians (clockwise on screen). False when the piece isn't there.
 function M.pieceAt(dl, ref, index, ax, ay, ox, oy, k, angle, col)

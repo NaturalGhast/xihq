@@ -1576,13 +1576,13 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
     eq(area.V.zone .. '/' .. area.V.map, '100/0', 'your own map');
     eq(images, 1, 'the map drawn');
-    -- (3 more: the zoom rail's +, - and knob, drawn without FFXIV's pieces)
-    eq(dots, 4 + 3, 'party and alliance in the window (each with its shadow); one far off the map is not drawn');
+    -- (5 more: the zoom rail's +, - and knob, drawn without FFXIV's pieces, and the region / area lines' play marks)
+    eq(dots, 4 + 5, 'party and alliance in the window (each with its shadow); one far off the map is not drawn');
     area.V.partyAt = nil;
     mini.settings().show.alliance = false;
     dots = 0;
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
-    eq(dots, 2 + 3, 'alliance turned off');
+    eq(dots, 2 + 5, 'alliance turned off');
     mini.settings().show.alliance = true;
     -- markers from the right-click menu, at map point (312.5, 247.5): the world's 0, 0
     local row = maps.row(100, 0);
@@ -1612,7 +1612,7 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     eq(area.V.zone .. '/' .. area.V.map .. ' ' .. tostring(area.V.follow), '143/1 false', 'first map of another area');
     images, dots = 0, 0;
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
-    eq(images .. ' ' .. dots, '1 3', 'its map, nobody on it (the 3: the zoom rail)');
+    eq(images .. ' ' .. dots, '1 5', 'its map, nobody on it (the 5: the zoom rail, the play marks)');
     imgui.GetWindowDrawList = real;
     maps.rowsRead, mini.zoneName, mini.here, mini.party, mini.cameraView, maps.current, maps.picture, mini.S = unpack(saved);
     area.list = nil;

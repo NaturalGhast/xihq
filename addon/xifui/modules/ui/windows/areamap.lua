@@ -3,9 +3,10 @@
 * party and alliance wherever they are in the zone, and markers you place (shown on the minimap too). Any
 * other area's maps can be looked at too, from the game's own Map menu groups.
 *
-* Drag: move the map.  Wheel or the rail: zoom.  Right-click: place or remove markers.  The buttons: other
-* areas, who to show, back to you (in the title bar, by the area's name). Opening it again always starts on
-* you. With FFXIV's pieces imported it wears XIV's buttons, zoom rail, pins and camera cone.
+* Drag: move the map.  Wheel or the rail: zoom.  Right-click: place or remove markers.  As XIV's: its frame,
+* a strip on top (a smaller / bigger map, close), buttons down the left (all areas, back to you, who to show,
+* kept on you, the zoom rail), the region / area / map at the top left (click for others), and X / Y under
+* it. Opening it again always starts on you.
 --]]
 
 local imgui = require('imgui');
@@ -185,51 +186,98 @@ local function drawBrowser(x0, y0, bw, bh, s, me)
     imgui.EndChild();
 end
 
--- FFXIV's area map pieces (imported): the toolbar buttons, the zoom rail
+-- FFXIV's area map pieces (imported): its frame, the buttons down its left, the zoom rail
 local AM = { 'AreaMap', 6 };
-M.PART = { locate = 1, areas = 2, show = 5, rail = 12, knob = 9 };   -- of AreaMap's list 6
+M.PART = { locate = 1, areas = 3, show = 5, rail = 12, knob = 9, frame = 13, size = 15, unlocked = 19, locked = 20 };
 local NAVI = { 'NaviMap', 3 };
 local PLUS, MINUS = 15, 14;   -- NaviMap's zoom buttons
 local CONE_APEX, CONE_DIR = { 18, 78 }, -math.pi / 4;
-M.BUTTON = 28;       -- the title bar's buttons (1080p)
+M.BUTTON = 30;       -- the buttons down the left (1080p)
+-- XIV's map frame (AreaMap's one 144 px piece): its corners as drawn, where its gold edge and title strip are
+M.FRAME_EDGES = { 24, 34, 24, 24 };
+M.COORD_H = 26;      -- the X / Y line under the frame
+M.SMALL = { 520, 560 };   -- the small map (the strip's left button)
 
----A square XIV button with an icon (an imported piece), or a drawn one. True when clicked.
+---A square XIV button with an icon (an imported piece), or a drawn one. Its input is taken now (before the
+---map's, which would take the clicks); it's drawn by draw(). Returns { clicked, draw }.
 local function iconButton(id, part, x, y, size, tip, label)
     imgui.SetCursorScreenPos({ x, y });
     local _, _, hov, down = W.hit(id, size, size);
-    local dl = imgui.GetWindowDrawList();
-    local col = down and theme.u32({ 0.7, 0.7, 0.7 }) or (hov and 0xFFFFFFFF or theme.u32({ 0.86, 0.86, 0.86 }));
-    if not theme.piece(dl, AM, x, y, x + size, y + size, col, part) then
-        theme.button(dl, x, y, x + size, y + size, down and 'down' or (hov and 'hover' or nil));
-        W.textCentre(dl, x + size / 2, y + size / 2 - 8 * theme.s, label, theme.C.text, 13, true);
-    end
+    local clicked = imgui.IsItemClicked(0);
     if hov then W.tip({ { tip, theme.C.title, 13 } }); end
-    return imgui.IsItemClicked(0);
+    local function draw(dl)
+        local col = down and theme.u32({ 0.7, 0.7, 0.7 }) or (hov and 0xFFFFFFFF or theme.u32({ 0.86, 0.86, 0.86 }));
+        if not theme.piece(dl, AM, x, y, x + size, y + size, col, part) then
+            theme.button(dl, x, y, x + size, y + size, down and 'down' or (hov and 'hover' or nil));
+            W.textCentre(dl, x + size / 2, y + size / 2 - 8 * theme.s, label, theme.C.text, 13, true);
+        end
+    end
+    return clicked, draw;
 end
 M.iconButton = iconButton;
 
----The title bar's buttons, right to left from right: your location, who to show, other areas.
-function M.titleButtons(right, y, s)
-    local bsz = M.BUTTON * s;
-    local bx = right - bsz;
-    if iconButton('##am_home', M.PART.locate, bx, y, bsz, 'Your location', 'o') then M.home(); end
-    bx = bx - bsz - 6 * s;
-    local showAt = { bx, y + bsz };
-    if iconButton('##am_show', M.PART.show, bx, y, bsz, 'Who to show, markers', 'i') then
-        M.menuAt = showAt;
-        W.openMenu('Map', menuItems(V.zone and maps.row(V.zone, V.map) or nil, nil, nil));
-        W.menu.x, W.menu.y = showAt[1], showAt[2];
+---The small map or the big one (XIV's strip button).
+function M.toggleSize()
+    local wm = require('modules.ui.wm');
+    local st = wm.state(M.def.id);
+    local w = tonumber(rawget(st, 'w')) or M.def.w;
+    if w > M.SMALL[1] + 20 then
+        V.big = { w, tonumber(rawget(st, 'h')) or M.def.h };
+        st.w, st.h = M.SMALL[1], M.SMALL[2];
+    else
+        local b = V.big or { M.def.w, M.def.h };
+        st.w, st.h = b[1], b[2];
     end
-    bx = bx - bsz - 6 * s;
-    if iconButton('##am_areas', M.PART.areas, bx, y, bsz, V.browse and 'Close the list of areas' or 'Other areas', '=') then
-        V.browse = not V.browse;
-    end
+    if wm.saved then wm.saved(); end
 end
+
+-- the window's own look (wm's def.chrome): XIV's map frame, a title strip with no title, X / Y under it
+M.chrome = {
+    noTitle = true,
+    title = 28,
+    inset = { 10, 27, 11, 13 + M.COORD_H },
+    edge = { 7, 9 + M.COORD_H },
+    close = { 6, 3 },
+    frame = function (dl, x0, y0, x1, y1, focused, s)
+        return theme.nineOf(dl, AM, M.PART.frame, x0, y0, x1, y1 - M.COORD_H * s, M.FRAME_EDGES, s);
+    end,
+    left = function (x, y, s)
+        local b = 20 * s;
+        local clicked, draw = iconButton('##am_size', M.PART.size, x + 12 * s, y + 7 * s, b,
+            'A smaller or bigger map', '[]');
+        draw(imgui.GetWindowDrawList());
+        if clicked then M.toggleSize(); end
+        return 12 * s + b + 4 * s;
+    end,
+    after = function (dl, x, y, ww, wh, s)
+        if V.coordText then
+            local ty = y + wh - M.COORD_H * s + 2 * s;
+            W.textCentre(dl, x + ww / 2, ty, V.coordText, V.coordCursor and theme.C.accent or theme.C.title, 16, true);
+        end
+    end,
+};
 
 ---Zoom as a place on the rail (0 out .. 1 in) and back.
 local function zoomAt(z) return math.log(z / M.ZOOM_MIN) / math.log(M.ZOOM_MAX / M.ZOOM_MIN); end
 local function zoomOf(f) return M.ZOOM_MIN * (M.ZOOM_MAX / M.ZOOM_MIN) ^ math.max(0, math.min(1, f)); end
 M.zoomAt, M.zoomOf = zoomAt, zoomOf;
+
+---The area's group (its region in the Map menu), and where in it.
+local function groupOf(zone)
+    for _, g in ipairs(M.groups()) do
+        for _, z in ipairs(g.zones) do if z.id == zone then return g; end end
+    end
+    return nil;
+end
+
+---XIV's play button before a breadcrumb line.
+local function playMark(dl, cx, cy, r, s, hot)
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.12, 0.12, 0.12 }, 0.9), 18);
+    dl:AddCircle({ cx, cy }, r, theme.u32(hot and { 1, 1, 1 } or { 0.75, 0.75, 0.75 }, 0.9), 18, 1.2 * s);
+    local t = r * 0.45;
+    dl:AddTriangleFilled({ cx - t * 0.7, cy - t }, { cx - t * 0.7, cy + t }, { cx + t, cy },
+        theme.u32(hot and { 1, 1, 1 } or { 0.85, 0.85, 0.85 }));
+end
 
 function M.draw(win)
     local s = win.s;
@@ -238,6 +286,7 @@ function M.draw(win)
     local me = mini.here();
     local t = os.clock();
     local myRow = me and mini.currentRow(me, t) or nil;
+    V.coordText = nil;
     if V.follow or not V.zone then
         if myRow then V.zone, V.map = myRow.zone, myRow.map;
         elseif me then V.zone, V.map = me.zone, 0; end
@@ -247,36 +296,16 @@ function M.draw(win)
         return;
     end
     local x0, y0, x1, y1 = win.x, win.y, win.x + win.w, win.y + win.h;
-    -- the map fills the window: its name is the window's title, its buttons in the title bar (M.titleButtons)
-    local pad = 0;
-    local top = y0;
-
     local floors = M.floors(V.zone);
-    if #floors > 1 then
-        local labels, cur = {}, 1;
-        for i, r in ipairs(floors) do
-            labels[i] = ('Map %d'):format(i);
-            if r.map == V.map then cur = i; end
-        end
-        imgui.SetCursorScreenPos({ x0 + pad, top });
-        local pick = W.tabs('##floors', labels, cur, win.w - pad * 2);
-        if pick ~= cur then
-            V.map, V.cx, V.cy = floors[pick].map, nil, nil;
-            V.follow = myRow ~= nil and myRow.zone == V.zone and myRow.map == V.map;
-        end
-        local _, cy = imgui.GetCursorScreenPos();
-        top = math.max(top + 30 * s, cy + 4 * s);
-    end
 
-    -- the list of areas on the left, when open
-    local ax0 = x0 + pad;
-    local bottom = y1;
+    -- the list of areas on the left, when open (the up button)
+    local ax0 = x0;
     if V.browse then
         local bw = math.min(260 * s, win.w * 0.45);
-        drawBrowser(x0 + pad, top, bw, bottom - top, s, me);
-        ax0 = x0 + pad + bw + 6 * s;
+        drawBrowser(x0 + 4 * s, y0 + 4 * s, bw, y1 - y0 - 8 * s, s, me);
+        ax0 = x0 + bw + 10 * s;
     end
-    local ax1, ay0, ay1 = x1 - pad, top, bottom;
+    local ax1, ay0, ay1 = x1, y0, y1;
     local aw, ah = ax1 - ax0, ay1 - ay0;
     if aw < 40 * s or ah < 40 * s then return; end
     local acx, acy = ax0 + aw / 2, ay0 + ah / 2;
@@ -298,32 +327,119 @@ function M.draw(win)
     local cx, cy = clamp(V.cx, aw), clamp(V.cy, ah);
     local function toScreen(mx, my) return acx + (mx - cx) * k, acy + (my - cy) * k; end
     local function toMapAt(sx, sy) return cx + (sx - acx) / k, cy + (sy - acy) / k; end
-
-    -- the zoom rail on the right (XIV's): + above, - below, the knob between
-    local rw = 26 * s;
-    local rx = ax1 - rw - 10 * s;
-    local ry0, ry1 = ay0 + 14 * s + rw, ay0 + math.min(ah * 0.45, 230 * s);
     local function setZoom(z)
         z = math.max(M.ZOOM_MIN, math.min(M.ZOOM_MAX, z));
-        if not V.follow then
-            -- the middle stays put
-            V.cx, V.cy = cx, cy;
-        end
+        if not V.follow then V.cx, V.cy = cx, cy; end   -- the middle stays put
         V.zoom = z;
     end
-    local railOK = ry1 - ry0 > 40 * s;
+    local mx, my = imgui.GetMousePos();
 
-    -- input: the map is one button (drag moves, wheel zooms, right-click opens the menu)
+    -- XIV's buttons down the left, then + / the rail / -: their input first (the map's button would take it)
+    local bs, gap = M.BUTTON * s, 3 * s;
+    local bx, by = ax0 + 8 * s, ay0 + 8 * s;
+    local draws = {};
+    local function button(id, part, tip, label)
+        local clicked, draw = iconButton(id, part, bx, by, bs, tip, label);
+        draws[#draws + 1] = draw;
+        by = by + bs + gap;
+        return clicked;
+    end
+    if button('##am_areas', M.PART.areas, V.browse and 'Close the list of areas' or 'All areas', '^') then
+        V.browse = not V.browse;
+    end
+    if button('##am_home', M.PART.locate, 'Your location', 'o') then M.home(); end
+    local showAt = { bx + bs + 4 * s, by };
+    if button('##am_show', M.PART.show, 'Who to show, markers', 'i') then
+        M.menuAt = showAt;
+        W.openMenu('Map', menuItems(row, nil, nil));
+        W.menu.x, W.menu.y = showAt[1], showAt[2];
+    end
+    if button('##am_lock', V.follow and M.PART.locked or M.PART.unlocked,
+            V.follow and 'Kept on you (drag the map to stop)' or 'Keep the map on you', V.follow and 'L' or 'U') then
+        if V.follow then V.follow = false; V.cx, V.cy = cx, cy; else M.home(); end
+    end
+    -- the zoom rail: + above, - below, the knob between
+    local rcx = bx + bs / 2;
+    local plusY = by + 6 * s;
+    local ry0 = plusY + bs + 4 * s;
+    local ry1 = math.min(ry0 + 150 * s, ay1 - bs - 20 * s);
+    local railOK = ry1 - ry0 > 40 * s;
+    if railOK then
+        imgui.SetCursorScreenPos({ bx, plusY });
+        local _, _, plusHov = W.hit('##am_plus', bs, bs);
+        if imgui.IsItemClicked(0) then setZoom(V.zoom * 1.25); end
+        if plusHov then W.tip({ { 'Zoom in', theme.C.title, 13 } }); end
+        imgui.SetCursorScreenPos({ bx, ry0 - 2 * s });
+        W.hit('##am_rail', bs, ry1 - ry0 + 4 * s);
+        local railHov = imgui.IsItemHovered();
+        if imgui.IsItemActive() then setZoom(zoomOf((ry1 - my) / (ry1 - ry0))); end
+        if railHov then W.tip({ { ('Zoom %.1fx'):format(V.zoom), theme.C.title, 13 } }); end
+        imgui.SetCursorScreenPos({ bx, ry1 + 4 * s });
+        local _, _, minusHov = W.hit('##am_minus', bs, bs);
+        if imgui.IsItemClicked(0) then setZoom(V.zoom / 1.25); end
+        if minusHov then W.tip({ { 'Zoom out', theme.C.title, 13 } }); end
+    end
+    k = fit * V.zoom;
+    cx, cy = clamp(V.follow and meX or V.cx, aw), clamp(V.follow and meY or V.cy, ah);
+
+    -- the breadcrumb at the top left (XIV's): the region, the area, the area's map
+    local g = groupOf(V.zone);
+    local lx, ly = bx + bs + 14 * s, ay0 + 10 * s;
+    local lines = {};
+    local function crumb(id, text, size, play, onClick)
+        local tw = W.measure(text, size) + (play and 26 * s or 14 * s);
+        imgui.SetCursorScreenPos({ lx, ly });
+        local _, _, hov = W.hit(id, tw, size * 1.5 * s);
+        if imgui.IsItemClicked(0) then onClick(lx, ly + size * 1.5 * s); end
+        lines[#lines + 1] = { text = text, x = lx, y = ly, size = size, play = play, hov = hov };
+        ly = ly + (size + 12) * s;
+    end
+    crumb('##am_region', g and g.name or (zoneName(V.zone) or '?'), 20, true, function (mx2, my2)
+        local items = {};
+        for _, gg in ipairs(M.groups()) do
+            items[#items + 1] = { gg.name, function () V.browse = true; V.open[gg.id] = true; end };
+        end
+        W.openMenu('Regions', items);
+        W.menu.x, W.menu.y = mx2, my2;
+    end);
+    crumb('##am_zone', zoneName(V.zone) or ('Area ' .. V.zone), 20, true, function (mx2, my2)
+        if not g or #g.zones > 18 then
+            V.browse = true;
+            if g then V.open[g.id] = true; end
+            return;
+        end
+        local items = {};
+        for _, z in ipairs(g.zones) do items[#items + 1] = { z.name, function () M.show(z.id); end }; end
+        W.openMenu(g.name, items);
+        W.menu.x, W.menu.y = mx2, my2;
+    end);
+    if #floors > 1 then
+        local cur = 1;
+        for i, r in ipairs(floors) do if r.map == V.map then cur = i; end end
+        crumb('##am_floor', ('> Map %d of %d'):format(cur, #floors), 15, false, function (mx2, my2)
+            local items = {};
+            for i, r in ipairs(floors) do
+                local mine = myRow and myRow.zone == V.zone and myRow.map == r.map;
+                items[#items + 1] = { ('Map %d%s'):format(i, mine and '  (you)' or ''), function ()
+                    V.map, V.cx, V.cy = r.map, nil, nil;
+                    V.follow = mine and true or false;
+                end };
+            end
+            W.openMenu('Maps', items);
+            W.menu.x, W.menu.y = mx2, my2;
+        end);
+    end
+    local bandH = ly - ay0 + 26 * s;
+
+    -- input: the rest of the map is one button (drag moves, wheel zooms, right-click opens the menu)
     imgui.SetCursorScreenPos({ ax0, ay0 });
     imgui.InvisibleButton('##xifui_areamap', { aw, ah });
     local hover = imgui.IsItemHovered();
-    local mx, my = imgui.GetMousePos();
-    local onRail = railOK and hover and mx >= rx - 4 * s and mx <= rx + rw + 4 * s and my >= ry0 - rw - 4 * s and my <= ry1 + rw + 4 * s;
     if hover then
         local wheel = imgui.GetIO().MouseWheel or 0;
         if wheel ~= 0 then
             local z = math.max(M.ZOOM_MIN, math.min(M.ZOOM_MAX, V.zoom * (wheel > 0 and 1.2 or 1 / 1.2)));
-            if not V.follow and not onRail then
+            if not V.follow then
                 -- the point under the mouse stays put
                 local px, py = toMapAt(mx, my);
                 local nk = fit * z;
@@ -331,7 +447,7 @@ function M.draw(win)
             end
             V.zoom = z;
         end
-        if imgui.IsItemClicked(1) and not onRail then
+        if imgui.IsItemClicked(1) then
             M.menuAt = { mx, my };
             local near, best = nil, (12 * s) ^ 2;
             for _, f in ipairs(mini.markersOn(row)) do
@@ -341,19 +457,8 @@ function M.draw(win)
             end
             W.openMenu('Map', menuItems(row, row and { toMapAt(mx, my) } or nil, near));
         end
-        if onRail and imgui.IsItemClicked(0) then
-            if my < ry0 then setZoom(V.zoom * 1.25);
-            elseif my > ry1 then setZoom(V.zoom / 1.25);
-            else V.railDrag = true; end
-        end
     end
-    if V.railDrag then
-        if imgui.IsItemActive() then
-            setZoom(zoomOf((ry1 - my) / (ry1 - ry0)));
-        else
-            V.railDrag = false;
-        end
-    elseif imgui.IsItemActive() and imgui.IsMouseDragging(0, 2) and V.last and not onRail then
+    if imgui.IsItemActive() and imgui.IsMouseDragging(0, 2) and V.last then
         V.cx, V.cy = cx - (mx - V.last[1]) / k, cy - (my - V.last[2]) / k;
         V.follow = false;
     elseif not V.follow then
@@ -362,7 +467,7 @@ function M.draw(win)
     V.last = { mx, my };
 
     -- the map
-    dl:AddRectFilled({ ax0, ay0 }, { ax1, ay1 }, theme.u32(theme.C.bgDark, 0.95), 2 * s);
+    dl:AddRectFilled({ ax0, ay0 }, { ax1, ay1 }, theme.u32(theme.C.bgDark, 0.95));
     local tex = row and maps.picture(maps.fileId(row));
     if tex then
         local sx0, sy0 = toScreen(0, 0);
@@ -421,56 +526,68 @@ function M.draw(win)
         end
     end
 
-    -- the zoom rail
+    -- the frame's inner shade over the map's edges (the frame itself is under the map)
+    local ww = win.win;
+    if win.own and ww then
+        theme.nineOf(dl, AM, M.PART.frame, ww.x, ww.y, ww.x + ww.w, ww.y + ww.h - M.COORD_H * s, M.FRAME_EDGES, s,
+            nil, { ax0, ay0, ax1, ay1 });
+    end
+
+    -- the breadcrumb's dark band, and its lines
+    dl:AddRectFilledMultiColor({ ax0, ay0 }, { ax1, ay0 + bandH }, theme.u32({ 0, 0, 0 }, 0.65), theme.u32({ 0, 0, 0 }, 0.65),
+        theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0));
+    for _, l in ipairs(lines) do
+        local tx = l.x;
+        if l.play then
+            playMark(dl, tx + 9 * s, l.y + l.size * 0.62 * s, 9 * s, s, l.hov);
+            tx = tx + 24 * s;
+        else
+            tx = tx + 16 * s;
+        end
+        W.text(dl, tx, l.y, l.text, l.hov and theme.C.accent or (l.play and theme.C.title or theme.C.text), l.size, false, true);
+    end
+
+    -- the buttons down the left, and the zoom rail
+    for _, d in ipairs(draws) do d(dl); end
     if railOK then
         local function round(x, y, part, label)
-            if not theme.piece(dl, NAVI, x - rw / 2, y - rw / 2, x + rw / 2, y + rw / 2, nil, part) then
-                dl:AddCircleFilled({ x, y }, rw / 2, theme.u32(theme.C.bgDark, 0.9), 16);
-                dl:AddCircle({ x, y }, rw / 2, theme.u32(theme.C.gold), 16, 1.5 * s);
+            if not theme.piece(dl, NAVI, x - bs / 2, y - bs / 2, x + bs / 2, y + bs / 2, nil, part) then
+                dl:AddCircleFilled({ x, y }, bs / 2, theme.u32(theme.C.bgDark, 0.9), 16);
+                dl:AddCircle({ x, y }, bs / 2, theme.u32(theme.C.gold), 16, 1.5 * s);
                 W.textCentre(dl, x, y - 8 * s, label, theme.C.accent, 14, true);
             end
         end
-        local rcx = rx + rw / 2;
         if not theme.piece(dl, AM, rcx - 4 * s, ry0, rcx + 4 * s, ry1, nil, M.PART.rail) then
             dl:AddRectFilled({ rcx - 2 * s, ry0 }, { rcx + 2 * s, ry1 }, theme.u32(theme.C.gold, 0.8), 2 * s);
         end
-        round(rcx, ry0 - rw / 2 - 2 * s, PLUS, '+');
-        round(rcx, ry1 + rw / 2 + 2 * s, MINUS, '-');
+        round(rcx, plusY + bs / 2, PLUS, '+');
+        round(rcx, ry1 + 4 * s + bs / 2, MINUS, '-');
         local ky = ry1 - zoomAt(V.zoom) * (ry1 - ry0);
         local kh = 9 * s;
         if not theme.piece(dl, AM, rcx - kh, ky - kh, rcx + kh, ky + kh, nil, M.PART.knob) then
             dl:AddCircleFilled({ rcx, ky }, kh * 0.8, theme.u32(theme.C.accent), 16);
         end
-        if onRail then W.tip({ { ('Zoom %.1fx'):format(V.zoom), theme.C.title, 13 }, { 'Click + / -, or drag', theme.C.dim, 12 } }); end
     end
 
-    -- where you are and where the mouse is (XIV's X / Y, and the grid square), on a dark band at the bottom
-    local bandH = 26 * s;
-    dl:AddRectFilledMultiColor({ ax0, ay1 - bandH }, { ax1, ay1 }, theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0),
-        theme.u32({ 0, 0, 0 }, 0.7), theme.u32({ 0, 0, 0 }, 0.7));
-    local ty = ay1 - bandH + 4 * s;
-    local tx = ax0 + 10 * s;
-    local function coords(label, mx2, my2)
-        local g = maps.grid(mx2, my2);
-        if not g then return; end
+    -- X / Y under the frame (wm draws it: def.chrome.after): the mouse's over the map, else yours
+    local function coords(mx2, my2)
+        local gs = maps.grid(mx2, my2);
+        if not gs then return nil; end
         local gx, gy = maps.coords(mx2, my2);
-        local text = ('%s  X %.1f  Y %.1f  (%s)'):format(label, gx, gy, g);
-        W.text(dl, tx, ty, text, theme.C.title, 13, true, true);
-        tx = tx + W.measure(text, 13, true) + 22 * s;
+        return ('X: %.1f  Y: %.1f   (%s)'):format(gx, gy, gs);
     end
-    if meX then coords('You', meX, meY); end
-    if hover and row and not onRail then
+    V.coordCursor = false;
+    if hover and row then
         local cmx, cmy = toMapAt(mx, my);
-        coords('Cursor', cmx, cmy);
+        V.coordText = coords(cmx, cmy);
+        V.coordCursor = V.coordText ~= nil;
     end
-    if myRow and not onMine and me and me.zone == V.zone then
-        W.text(dl, tx, ty, "You're on another of this area's maps", theme.C.dim, 12, false, true);
+    if not V.coordText and meX then V.coordText = coords(meX, meY); end
+    if not win.own then   -- no XIV frame: on the map's bottom
+        if V.coordText then
+            W.textCentre(dl, acx, ay1 - 22 * s, V.coordText, V.coordCursor and theme.C.accent or theme.C.title, 14, true);
+        end
     end
-    if aw > 560 * s then
-        W.textRight(dl, ax1 - 10 * s, ty + 1 * s, 'Drag: move   Wheel: zoom   Right-click: markers', theme.C.dim, 12, false, true);
-    end
-
-    dl:AddRect({ ax0, ay0 }, { ax1, ay1 }, theme.u32(theme.C.line), 2 * s, 0, 1 * s);
 
     if near then
         local kind = mini.byKey[near.d.kind];
@@ -478,10 +595,10 @@ function M.draw(win)
     end
 end
 
-M.def = { id = 'areamap', title = 'Map', w = 760, h = 820, minW = 460, minH = 420, x = 0.30, y = 0.08,
+M.def = { id = 'areamap', title = 'Map', w = 760, h = 820, minW = 420, minH = 440, x = 0.30, y = 0.08,
     draw = M.draw,
+    chrome = M.chrome,
     titleText = function () return V.zone and zoneName(V.zone) or nil; end,   -- the area's name
-    titleButtons = M.titleButtons, titleReserve = 3 * 28 + 16,
     onOpen = function () M.home(); end };   -- opened again: back on you, wherever it was left
 
 return M;

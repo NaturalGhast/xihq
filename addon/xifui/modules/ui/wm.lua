@@ -130,8 +130,8 @@ M.sizing = nil;   -- { id, ox, oy }: the window whose corner is being dragged, a
 
 ---The resize corner at a window's bottom right: drawn, and dragged to size the window (st.w, st.h at
 ---1080p, within limits: minW, minH, maxW, maxH in screen px). The window is held still meanwhile.
-local function drawGrip(def, st, x, y, ww, wh, s, limits, focused)
-    local e = theme.ready and M.FRAME_EDGE[focused and 'focused' or 'normal'] or { 0, 0 };
+local function drawGrip(def, st, x, y, ww, wh, s, limits, focused, edge)
+    local e = edge or (theme.ready and M.FRAME_EDGE[focused and 'focused' or 'normal']) or { 0, 0 };
     local cx, cy = x + ww - e[1] * s, y + wh - e[2] * s;   -- the frame's outer corner
     local hit = M.GRIP_HIT * s;
     local mx, my = imgui.GetMousePos();
@@ -246,21 +246,26 @@ local function drawFramed(def, st, sw, sh)
         local focused = imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if focused and M.stack[#M.stack] ~= def.id then raise(def.id); end
         local dl = imgui.GetWindowDrawList();
-        theme.window(dl, x, y, x + ww, y + wh, focused);
-
-        -- title
+        -- a window of its own look (def.chrome: the map's): its frame, title strip, body and corner
+        local ch = def.chrome;
+        local own = ch and ch.frame and ch.frame(dl, x, y, x + ww, y + wh, focused, s);
+        if not own then theme.window(dl, x, y, x + ww, y + wh, focused); end
+        local titleH = own and ch.title or TITLE;
         local W = require('modules.ui.widgets');
-        local title = def.title;
-        if def.titleText then
-            local okT, t = pcall(def.titleText);
-            if okT and t and t ~= '' then title = t; end
+        if not own or not ch.noTitle then
+            local title = def.title;
+            if def.titleText then
+                local okT, t = pcall(def.titleText);
+                if okT and t and t ~= '' then title = t; end
+            end
+            W.text(dl, x + PAD * s, y + 4 * s, title, theme.C.title, 20, 'title');
+            theme.titleRule(dl, x + PAD * s * 0.6, x + ww - PAD * s * 0.6, y + (TITLE - 3) * s);
         end
-        W.text(dl, x + PAD * s, y + 4 * s, title, theme.C.title, 20, 'title');
-        theme.titleRule(dl, x + PAD * s * 0.6, x + ww - PAD * s * 0.6, y + (TITLE - 3) * s);
 
         -- close button
         local cs = 24 * s;
         local cx, cy = x + ww - cs - 10 * s, y + 8 * s;
+        if own and ch.close then cx, cy = x + ww - cs - ch.close[1] * s, y + ch.close[2] * s; end
         imgui.SetCursorScreenPos({ cx, cy });
         imgui.InvisibleButton('##close', { cs, cs });
         local closeHover = imgui.IsItemHovered();
@@ -282,9 +287,16 @@ local function drawFramed(def, st, sw, sh)
             reserve = (def.titleReserve or 0) * s;
         end
 
+        -- buttons of its own at the title bar's left (def.chrome.left: returns their width)
+        local lead = 0;
+        if own and ch.left then
+            local okL, wL = pcall(ch.left, x, y, s);
+            if okL then lead = tonumber(wL) or 0; else debug.log('wm: %s left buttons: %s', def.id, tostring(wL)); end
+        end
+
         -- dragging by the title bar
-        imgui.SetCursorScreenPos({ x, y });
-        imgui.InvisibleButton('##drag', { math.max(1, ww - cs - 16 * s - reserve), TITLE * s });
+        imgui.SetCursorScreenPos({ x + lead, y });
+        imgui.InvisibleButton('##drag', { math.max(1, ww - lead - cs - 16 * s - reserve), titleH * s });
         if imgui.IsItemActive() and imgui.IsMouseDragging(0, 1) then
             local dx, dy = dragDelta();
             imgui.ResetMouseDragDelta(0);
@@ -308,14 +320,21 @@ local function drawFramed(def, st, sw, sh)
         if M.unsaved and not imgui.IsMouseDown(0) and M.saved then M.unsaved = false; M.saved(); end
 
         -- the body
-        imgui.SetCursorScreenPos({ x + PAD * s, y + TITLE * s });
-        local bw, bh = ww - PAD * 2 * s, wh - TITLE * s - PAD * s;
+        local ins = own and ch.inset or { PAD, TITLE, PAD, PAD };
+        local bx, by = x + ins[1] * s, y + ins[2] * s;
+        local bw, bh = ww - (ins[1] + ins[3]) * s, wh - (ins[2] + ins[4]) * s;
+        imgui.SetCursorScreenPos({ bx, by });
         if imgui.BeginChild('##body', { bw, bh }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
-            local ok, err = pcall(def.draw, { x = x + PAD * s, y = y + TITLE * s, w = bw, h = bh, s = s });
+            local ok, err = pcall(def.draw, { x = bx, y = by, w = bw, h = bh, s = s, own = own,
+                win = { x = x, y = y, w = ww, h = wh } });
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
         end
         imgui.EndChild();
-        if resizable and not dh then drawGrip(def, st, x, y, ww, wh, s, limits, focused); end
+        if own and ch.after then
+            local okA, errA = pcall(ch.after, dl, x, y, ww, wh, s);
+            if not okA then debug.log('wm: %s after: %s', def.id, tostring(errA)); end
+        end
+        if resizable and not dh then drawGrip(def, st, x, y, ww, wh, s, limits, focused, own and ch.edge or nil); end
     end
     end);
     imgui.End();

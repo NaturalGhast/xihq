@@ -3,7 +3,7 @@
 *
 *   Browse      the categories as the game groups them; a category's items with how many are for sale
 *               (one at a time, and stacks); the chosen item's last sales; bid on one or a stack
-*   Sell        your Inventory; the chosen item's last sales; a price, the fee, then put it up
+*   Sell        your Inventory; the chosen item's last sales; a price, then List (asks the fee, then lists)
 *   Your sales  your 7 sale slots; take one back
 *
 * The lists come from the search server (modules/ui/ahsearch.lua), the rest from the map server
@@ -426,15 +426,36 @@ local function sell(dl, x, y, w, h)
     if V.price[1] ~= before then auction.fee = nil; end
     local f = auction.fee;
     local ready = f and f.fee and f.index == it.index and f.stack == V.sellStack and f.price == (tonumber(V.price[1]) or 0);
-    imgui.SetCursorScreenPos({ dx + dw - 180 * s, by - 2 * s });
     if ready then
-        if W.button('##ahlist', ('Put up (fee %s)'):format(fmt(f.fee)), 180 * s, 30 * s) then
+        W.text(dl, dx + 210 * s, by + 4 * s, ('Fee: %s gil'):format(fmt(f.fee)), theme.C.dim, 13);
+    end
+    -- List: the server wants the fee asked first, so a List before its answer asks it, then lists once
+    -- the answer (for this item, price and kind) comes
+    local want = V.listAfterFee;
+    if want then
+        if not f or want.index ~= it.index or want.stack ~= V.sellStack or want.price ~= (tonumber(V.price[1]) or 0)
+                or auction.now() - want.at > 8 then
+            V.listAfterFee = nil;   -- refused, changed meanwhile, or no answer
+        elseif ready then
+            V.listAfterFee = nil;
             local ok, why = auction.list();
             if not ok then auction.say(why, false); end
         end
-    elseif W.button('##ahfee', 'Ask the fee', 180 * s, 30 * s) then
-        local ok, why = auction.askFee(it, tonumber(V.price[1]) or 0, V.sellStack);
-        if not ok then auction.say(why, false); end
+    end
+    imgui.SetCursorScreenPos({ dx + dw - 180 * s, by - 2 * s });
+    if W.button('##ahlist', V.listAfterFee and 'Listing...' or 'List', 180 * s, 30 * s) and not V.listAfterFee then
+        if ready then
+            local ok, why = auction.list();
+            if not ok then auction.say(why, false); end
+        else
+            local price = tonumber(V.price[1]) or 0;
+            local ok, why = auction.askFee(it, price, V.sellStack);
+            if ok then
+                V.listAfterFee = { index = it.index, stack = V.sellStack, price = price, at = auction.now() };
+            else
+                auction.say(why, false);
+            end
+        end
     end
     W.text(dl, dx, by + 38 * s, ('Sale slots in use: %d / %d'):format(#auction.salesList(), auction.SLOTS), theme.C.dim, 12);
     news(dl, dx, by + 60 * s);

@@ -47,6 +47,23 @@ local function commas(n)
 end
 M.commas = commas;
 
+M.RANK_POINTS_MAX = 4000;   -- the rank bar full (the server's cap)
+
+---Rank points as FFXI shows them: a bar (full at the cap), the numbers on hover. Returns the next row's y.
+function M.rankBar(dl, x, y, w, points)
+    if points == nil then return y; end
+    local s = theme.s;
+    W.text(dl, x, y, 'Rank points', theme.C.dim, 14);
+    local x0, x1 = x + math.max(120 * s, w * 0.4), x + w;
+    local gy = y + 6 * s;
+    theme.gauge(dl, x0, gy, x1, gy + 8 * s, points / M.RANK_POINTS_MAX, { 0.95, 0.74, 0.30 });
+    local mx, my = imgui.GetMousePos();
+    if mx >= x and mx <= x1 and my >= y and my <= y + 22 * s then
+        W.tip({ { ('Rank points: %s / %s'):format(commas(points), commas(M.RANK_POINTS_MAX)), theme.C.title, 13 } });
+    end
+    return y + 24 * s;
+end
+
 -- ---------------------------------------------------------------- Profile
 
 function M.profile(dl, x, y, w, h)
@@ -76,7 +93,7 @@ function M.profile(dl, x, y, w, h)
     cy = W.headingAt(dl, cx, cy, iw, 'Nation', 'shield');
     cy = row(dl, cx, cy, iw, 'Nation', p.nation);
     cy = row(dl, cx, cy, iw, 'Rank', p.rank);
-    cy = row(dl, cx, cy, iw, 'Rank points', p.rankPoints and commas(p.rankPoints) or nil);
+    cy = M.rankBar(dl, cx, cy, iw, p.rankPoints);
     cy = row(dl, cx, cy, iw, 'Home point', p.homepoint or 'Unknown');
 
     -- right: unity, mastery, play time
