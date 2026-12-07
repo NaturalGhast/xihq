@@ -1124,4 +1124,34 @@ test('the resize arrow sits in the panel\'s very corner, its own and a split tab
     if not ok then error(err, 0); end
 end);
 
+test('typed text in its channel\'s colour; no hint while typing', function ()
+    local channels = require('modules.chat.channels');
+    local function same(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3]; end
+    chat.C.state.channel = 'say';
+    eq(same(chat.typedColor('hello'), channels.info.say.color), true, 'the line\'s channel');
+    eq(same(chat.typedColor('/p on my way'), channels.info.party.color), true, 'a /p before it');
+    eq(same(chat.typedColor('/t Pal hi'), channels.info.tell.color), true, 'a tell');
+    eq(same(chat.typedColor('/echo hi'), channels.info.say.color), false, 'another command: plain');
+    -- drawn: the text colour pushed for the line is the channel's, and the empty line says nothing while typed in
+    local pushed, hintSeen = {}, nil;
+    chat.C.state.channel = 'party';
+    with({
+        PushStyleColor = function (idx, c) pushed[#pushed + 1] = c; end,
+        InputTextWithHint = function (_, hint) hintSeen = hint; return false; end,
+        IsItemActive = function () return true; end,
+    }, function ()
+        chat.C.input[1] = 'hi';
+        chat.draw(2.0); chat.draw(2.0);
+    end);
+    local party = channels.info.party.color;
+    local found = false;
+    for _, c in ipairs(pushed) do if c[1] == party[1] and c[2] == party[2] and c[3] == party[3] then found = true; end end
+    eq(found, true, 'party\'s colour pushed for the line');
+    eq(hintSeen, '', 'no hint while typing');
+    chat.C.input[1], chat.C.typing = '', false;
+    frame.inputActive = false;
+    chat.draw(2.0);
+    chat.C.state.channel = 'party';
+end);
+
 return results;

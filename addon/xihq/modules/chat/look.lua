@@ -82,10 +82,9 @@ end
 
 ---The input line's field: dark and see-through, with a faint light edge and slightly rounded corners.
 function L.field(dl, x0, y0, x1, y1, k, active)
-    local r = math.min((y1 - y0) / 2, 5 * k);
-    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 0.03, 0.03, 0.03 }, active and 0.72 or 0.50), r);
-    dl:AddRect({ x0, y0 }, { x1, y1 }, u32(active and theme.C.gold or { 1, 1, 1 }, active and 0.55 or 0.16), r, 0,
-        math.max(1, k));
+    local r = math.min((y1 - y0) / 2, 3 * k);
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 0.03, 0.03, 0.03 }, active and 0.72 or 0.55), r);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, u32({ 0.78, 0.78, 0.76 }, active and 0.45 or 0.32), r, 0, 1);
 end
 
 ---The tab bar: one long rounded bar.
@@ -117,6 +116,12 @@ function L.tabHover(dl, x0, y0, x1, y1, down)
     local col = u32({ 1, 1, 1 }, down and 0.55 or 0.35);
     if theme.piece(dl, L.P.tabHi, x0, y0, x1, y1, col) then return; end
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 1, 1, 1 }, down and 0.12 or 0.07), (y1 - y0) / 3);
+end
+
+---The tab in view: a little lighter than the others.
+function L.tabActive(dl, x0, y0, x1, y1)
+    if theme.piece(dl, L.P.tabHi, x0, y0, x1, y1, u32({ 1, 1, 1 }, 0.16)) then return; end
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, u32({ 1, 1, 1 }, 0.04), (y1 - y0) / 3);
 end
 
 ---The small ring by a tab: gold for the tab in view; tinted for one with new lines.

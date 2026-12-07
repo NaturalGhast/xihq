@@ -840,7 +840,7 @@ local look = require('modules.chat.look');
 local TS_COLOR = { 0.88, 0.88, 0.86 };
 
 -- How far the pieces under the log reach, at k = 1 (15 px text).
-local ROW = { label = 22, input = 24, gap = 4, tabs = 30, pad = 10 };
+local ROW = { label = 22, input = 22, gap = 4, tabs = 30, pad = 10 };
 M.ROW = ROW;
 
 ---A line's timestamp as shown (with the space after it, unless it ends in a bracket as FFXIV's does).
@@ -1375,10 +1375,26 @@ end
 
 -- What the empty input line says.
 local function hint()
+    if C.typing then return ''; end
     if S.open_enter then return 'Enter to chat'; end
     if S.open_space then return 'Space to chat'; end
     if S.open_slash then return '/ to type a command'; end
     return '';
+end
+
+-- Typed text shows in its channel's colour: the line's channel, or the one a /p, /l, /t ... before it sends to
+-- (another command: plain).
+local LABEL_COLOR = { 0.95, 0.88, 0.66 };   -- the channel's name over the line: XIV's pale gold
+function M.typedColor(text)
+    local ch = C.state.channel;
+    local head = (text or ''):match('^(/%S+)');
+    if head then
+        local lower = head:lower();
+        ch = compose.aliases[lower] or ((lower == '/r' or lower == '/reply') and 'tell') or nil;
+        if not ch then return { 0.93, 0.91, 0.86 }; end
+    end
+    local c = (S.colors and S.colors[ch]) or (channels.info[ch] or channels.info.say).color;
+    return { c[1], c[2], c[3] };
 end
 
 -- The input line itself, in the box given.
@@ -1401,6 +1417,10 @@ local function drawInputLine(x0, y0, x1, y1)
     imgui.PushStyleColor(ImGuiCol_FrameBgHovered, { 0, 0, 0, 0 });
     imgui.PushStyleColor(ImGuiCol_FrameBgActive, { 0, 0, 0, 0 });
     imgui.PushStyleColor(ImGuiCol_TextSelectedBg, { 1.00, 0.82, 0.45, 0.35 });
+    local tc = M.typedColor(lineText());
+    imgui.PushStyleColor(ImGuiCol_Text, { tc[1], tc[2], tc[3], 1 });
+    local caret = ImGuiCol_InputTextCursor ~= nil;   -- (newer ImGui: the caret has its own colour)
+    if caret then imgui.PushStyleColor(ImGuiCol_InputTextCursor, { tc[1], tc[2], tc[3], 1 }); end
     -- Enter keeps the line active (only for this widget): while it is active Ashita keeps every key from the
     -- game, so the game never sees the Enter that sent a line. It is closed below once Enter is let go.
     local io = imgui.GetIO();
@@ -1412,7 +1432,7 @@ local function drawInputLine(x0, y0, x1, y1)
     -- back to what it opened with, "/", over whatever was typed)
     C.input[1] = M.bufText(C.input[1]);
     pcall(function () io.ConfigInputTextEnterKeepActive = keep; end);
-    imgui.PopStyleColor(4);
+    imgui.PopStyleColor(caret and 6 or 5);
     local was = C.typing;
     C.typing = imgui.IsItemActive();
     if imgui.IsItemHovered() and imgui.IsMouseClicked(1) then imgui.OpenPopup('##xihq_inctx'); end
@@ -1477,27 +1497,26 @@ end
 
 -- The channel's name over the input line, the round chat-mode button and the line.
 local function drawInput(dl, x0, x1, labelY, inY, k, px)
-    local info = channels.info[C.state.channel] or channels.info.say;
     local inH = ROW.input * k;
-    local bs = math.floor(inH * 1.45 + 0.5);
+    local bs = math.floor(ROW.tabs * k * 0.92 + 0.5);   -- as big as the buttons after the tabs
     if look.round(dl, '##xihq_ch', 'bubble', x0, inY + (inH - bs) / 2, bs) then imgui.OpenPopup('##xihq_chpick'); end
     if imgui.IsItemHovered() then imgui.SetTooltip('Channel'); end
 
-    local fx0 = x0 + bs + 4 * k;
+    local fx0 = x0 + bs + 3 * k;
     look.field(dl, fx0, inY, x1, inY + inH, k, C.typing);
 
     -- the channel's name, FFXIV's "Say" over the line's left end
     local label = channelLabel();
-    local lpx = px * 1.35;
+    local lpx = px * 1.22;
     local lw = look.measure(label, lpx, 'body');
-    local lx, ly = fx0 + 18 * k, labelY + ROW.label * k - lpx * 1.05;
+    local lx, ly = fx0 + 26 * k, labelY + ROW.label * k - lpx * 1.05;
     imgui.SetCursorScreenPos({ lx, labelY });
     imgui.InvisibleButton('##xihq_chlabel', { math.max(1, lw), ROW.label * k });
     if imgui.IsItemClicked(0) then imgui.OpenPopup('##xihq_chpick'); end
-    look.text(dl, lx, ly, label, { info.color[1], info.color[2], info.color[3] }, lpx, 'body', true);
+    look.text(dl, lx, ly, label, LABEL_COLOR, lpx, 'body', true);
     channelPicker();
 
-    drawInputLine(fx0 + 10 * k, inY, x1 - 10 * k, inY + inH);
+    drawInputLine(fx0 + 6 * k, inY, x1 - 6 * k, inY + inH);
     atUpdate();
     drawPhrases(fx0 + 10 * k, labelY, math.min(x1 - fx0 - 10 * k, 420 * k),
         (C.lastBox and C.lastBox.y or 0) + ROW.pad * k, k);
@@ -1520,7 +1539,7 @@ local function drawTabs(dl, x0, y0, x1, k, px)
     local gap = 3 * k;
     local buttonsW = (bs + gap) * 3;
     local tpx = px * 1.12;
-    local lead, tail = h * 0.30, h * 1.10;   -- the bar's ends: the round end, and room after the last tab
+    local lead, tail = h * 0.30, h * 0.90;   -- the bar's ends: the round end, and room after the last tab
 
     -- Each tab as wide as its name, as FFXIV's are; short of room, the widest give way first and their
     -- names end in dots (the whole name shows when hovered). The name sits from 18k to 6k before the end.
@@ -1529,7 +1548,7 @@ local function drawTabs(dl, x0, y0, x1, k, px)
     local natural = {};
     local shown = {};   -- the tabs in the bar (not the ones in windows of their own), by their place in tabs
     for n, tab in ipairs(tabs) do if not tab.win then shown[#shown + 1] = n; end end
-    for j, n in ipairs(shown) do natural[j] = measure(tabs[n].name) + 30 * k; end
+    for j, n in ipairs(shown) do natural[j] = math.max(64 * k, measure(tabs[n].name) + 44 * k); end
     local room = (x1 - x0) - buttonsW - gap - lead - tail;
     local widths = layout.tabWidths(natural, room, 24 * k + measure('Wi' .. dots));
     local total = 0;
@@ -1569,6 +1588,8 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         end
         if hover then
             look.tabHover(dl, x + 2 * k, y0 + 3 * k, x + w - 2 * k, y0 + h - 3 * k, imgui.IsMouseDown(0));
+        elseif tab.active then
+            look.tabActive(dl, x + 2 * k, y0 + 3 * k, x + w - 2 * k, y0 + h - 3 * k);
         end
         -- the pip: gold by the tab in view; pink for a new tell, orange for new lines
         local pr = 3.2 * k;

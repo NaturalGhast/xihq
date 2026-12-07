@@ -12,8 +12,8 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
   names are shortened with dots, and hovering shows the whole name.
 - **Up to four tabs**, General included, as in XIV. At four, **+** greys out. Tabs you made before
   this limit are all kept, with their channels; **+** stays grey until you remove some.
-- **The channel** you're speaking in shows over the input line. The round button beside it picks
-  another.
+- **The channel** you're speaking in shows over the input line, and what you type shows in its colour.
+  The round button beside it picks another.
 - **Colours**: the game's colour codes are kept. Timestamps (XIV's `[12:57]` style), a text shadow,
   and a background that fades when chat is idle are all optional.
 - **Scrolling**: a thin lit scrollbar runs down the log's left edge, as in XIV. Drag its thumb, click
