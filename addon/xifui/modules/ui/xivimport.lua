@@ -132,13 +132,13 @@ M.MISSING = "The importer isn't in xifui's add-on folder (tools\\xifui-xivimport
 ---({ text, kind }: kind 'dim', 'good' or 'bad'; nil: nothing to say).
 function M.view(imported)
     if not M.exists(M.program()) then
-        return imported and 'Re-import' or 'Import from FFXIV', false, { M.MISSING, 'bad' };
+        return imported and 'Re-import' or 'Import from XIV', false, { M.MISSING, 'bad' };
     end
     local st = M.status();
     if st.state == 'running' then
         return 'Importing...', false, { 'Importing: ' .. (st.message ~= '' and st.message or '...'), 'dim' };
     end
-    local label = imported and 'Re-import' or 'Import from FFXIV';
+    local label = imported and 'Re-import' or 'Import from XIV';
     if st.state == 'failed' then return label, true, { st.message ~= '' and st.message or 'The import failed.', 'bad' }; end
     if st.state == 'done' then return label, true, { 'Imported. ' .. st.message, 'good' }; end
     if M.lastError then return label, true, { M.lastError, 'bad' }; end

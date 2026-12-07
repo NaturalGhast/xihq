@@ -173,7 +173,7 @@ local function chatPage(ctx)
     local xivOn = get(c, 'xiv_font') ~= false;
     do
         local s = theme.s;
-        local y = label(ctx, "FFXIV's typeface", "Lines in FFXIV's chat face when its fonts are imported; off: the font below.");
+        local y = label(ctx, "XIV's typeface", "Lines in XIV's chat face when its fonts are imported; off: the font below.");
         imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
         local now = W.toggle('##xc_xivfont', xivOn and 'On' or 'Off', xivOn);
         if now ~= xivOn then c.xiv_font = now; saveNow(); relayout(); end
@@ -260,7 +260,7 @@ local function cameraPage(ctx)
     heading(ctx, 'Mouselook');
     toggle(ctx, c, 'enabled', 'Mouselook', 'Off gives the game its own mouse camera back.');
     toggle(ctx, c, 'rmb', 'Hold the right button to turn the camera');
-    toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks, as in WoW and FFXIV.', nil, true);
+    toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks, as in WoW and XIV.', nil, true);
     toggle(ctx, c, 'lmb', 'Drag with the left button to turn it', 'A plain left click still targets; it only turns the camera once the mouse moves.');
     toggle(ctx, c, 'lmb_free', 'Only look around (the character keeps its way)',
         'You keep running the way you were while you look around (auto-run carries you meanwhile).', nil, true);
@@ -348,7 +348,7 @@ local function hotbarsPage(ctx)
 
     heading(ctx, 'Hotbars');
     note(ctx, 'Show a hotbar, and lay it out: 12 slots in a row, or in 2, 3, 4, 6 or 12 rows. HUD Layout moves and sizes them.');
-    note(ctx, "Paging, as FFXIV's: a hotbar with it has arrows at its left to step through the ten hotbar sets, and follows the Next / Previous hotbar page keys (Keybind). Its slot keys use the set it shows.");
+    note(ctx, "Paging, as XIV's: a hotbar with it has arrows at its left to step through the ten hotbar sets, and follows the Next / Previous hotbar page keys (Keybind). Its slot keys use the set it shows.");
     -- the table: Show, Paging, then the layouts
     local showX = ctx.x + 130 * s;
     local pageX = showX + 62 * s;
@@ -438,7 +438,7 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'enabled', "xifui's windows",
         "Character, Inventory, Actions, the menus, hotbars, HP/MP/TP, target and party. Off: the game's own menus.", uiChanged);
     toggle(ctx, u, 'esc_menu', 'Esc opens the System menu',
-        'When nothing is open or targeted, as in FFXIV. Off: Esc is the game\'s then.');
+        'When nothing is open or targeted, as in XIV. Off: Esc is the game\'s then.');
     toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: '-' is the game's own main menu again. It is always in the System menu too: Original Main Menu.", uiChanged);
     toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', "Nearest first, only those on screen and in reach. Off: Tab is the game's own.", uiChanged);
     toggle(ctx, u, 'click_target', 'Click someone to target them',
@@ -449,9 +449,9 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'own_auction', "Auction House in xifui's window", "An Auction Counter opens xifui's Auction House.", ownChanged, nil, true);
     toggle(ctx, u, 'own_trade', "Trading in xifui's window", "Trades with players in xifui's Trade window.", ownChanged, nil, true);
     toggle(ctx, u, 'talk', 'NPC dialogue in its own box',
-        "During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log.");
+        "During events, what NPCs say shows in a box at the bottom, as in XIV, instead of the game's log.");
     toggle(ctx, u, 'balloons', 'Speech balloons over heads',
-        "Outside events, what NPCs, trusts and pets say shows in a balloon over them, as in FFXIV. The log has it too.", nil, nil, true);
+        "Outside events, what NPCs, trusts and pets say shows in a balloon over them, as in XIV. The log has it too.", nil, nil, true);
     toggle(ctx, u, 'balloons_players', "Players' say, shout and yell in balloons", 'Yours too.', nil, true, true);
     toggle(ctx, u, 'battle_talk', 'Enemies speak in the BattleTalk window',
         "What enemies say (and allies, while you fight) shows near the top of the screen. Off: in balloons.", nil, nil, true);
@@ -464,7 +464,7 @@ local function windowsPage(ctx)
         'The windows, HUD, hotbars and chat fade out as you leave a zone and back in once you are in the next. Chat lines that come meanwhile are kept.',
         nil, nil, true);
     toggle(ctx, u, 'zone_title', 'Zone name as you arrive',
-        'The zone and its region as a large title over the scene, as FFXIV shows them. Going into a Mog House: "Mog House".',
+        'The zone and its region as a large title over the scene, as XIV shows them. Going into a Mog House: "Mog House".',
         nil, nil, true);
     if get(u, 'zone_title') ~= false then
         slider(ctx, u, 'zone_title_secs', 'Seconds it stays', 'How long the title holds before it fades away.', 1, 15, 0.5,
@@ -486,7 +486,7 @@ local function windowsPage(ctx)
     end
     heading(ctx, 'Status effects');
     toggle(ctx, u, 'status_mine_only', 'Target: only yours',
-        'The target bar shows only the status effects you put on it, as FFXIV can. Off: everything seen landing on it.');
+        'The target bar shows only the status effects you put on it, as XIV can. Off: everything seen landing on it.');
     toggle(ctx, u, 'party_status_mine_only', 'Party list: only yours',
         "Each member's row shows only the status effects you gave them. Off: all of theirs.");
     heading(ctx, 'Party list');
@@ -495,8 +495,8 @@ local function windowsPage(ctx)
         if m[1] == pmode then pcur = m[2]; end
         popts[#popts + 1] = { m[2], function () u.party_names = m[1]; saveNow(); end };
     end
-    choice(ctx, '##xc_pnames', 'Names', 'How names show on the party list, as FFXIV\'s name display: N. Gaiha is Forename Abbreviated. '
-        .. "FFXI's one-word names stay whole but for Initials; Trusts' names always do.", pcur or popts[1][1], popts);
+    choice(ctx, '##xc_pnames', 'Names', 'How names show on the party list, as XIV\'s name display: N. Gaiha is Forename Abbreviated. '
+        .. "XI's one-word names stay whole but for Initials; Trusts' names always do.", pcur or popts[1][1], popts);
     heading(ctx, 'Size');
     local cur = tonumber(get(u, 'base_step')) or 0;
     local curName = M.STEPS[1][2];
@@ -523,28 +523,28 @@ end
 function M.lookSection(ctx, u)
     local s = theme.s;
     local imp = require('modules.ui.xivimport');
-    heading(ctx, 'FFXIV look');
+    heading(ctx, 'XIV look');
     if theme.imported then
-        note(ctx, 'Imported from your FFXIV client.', { 0.55, 0.85, 0.45 });
+        note(ctx, 'Imported from your XIV client.', { 0.55, 0.85, 0.45 });
     else
         note(ctx, 'Not imported: windows are drawn in its colours.', theme.C.orange);
     end
-    toggle(ctx, u, 'xiv_look', "FFXIV's look",
-        "Windows, bars and buttons in FFXIV's own textures, imported from your FFXIV client. Off (or not imported): drawn by xifui in FFXIV's colours.",
+    toggle(ctx, u, 'xiv_look', "XIV's look",
+        "Windows, bars and buttons in XIV's own textures, imported from your XIV client. Off (or not imported): drawn by xifui in XIV's colours.",
         function () theme.useLook(get(u, 'xiv_look') ~= false); end, nil, true);
-    toggle(ctx, u, 'xiv_fonts', "FFXIV's typefaces",
-        "Titles, labels, text and numbers in FFXIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.",
+    toggle(ctx, u, 'xiv_fonts', "XIV's typefaces",
+        "Titles, labels, text and numbers in XIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.",
         nil, nil, true);
     M.themeRows(ctx, u);
     local text, enabled, line = imp.view(theme.imported);
     local y = label(ctx, theme.imported and 'Import again' or 'Import',
-        "Copies the interface textures and typefaces from your own FFXIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from FFXIV is part of xifui.");
+        "Copies the interface textures and typefaces from your own XIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from XIV is part of xifui.");
     imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
     if W.button('##xc_xivimport', text, math.min(ctx.cw, 200 * s), 28 * s) and enabled then
         imp.press(get(u, 'xiv_dir'));
     end
     ctx.y = y + ROW * s;
-    y = label(ctx, 'FFXIV folder', "The folder FFXIV is installed in (the one with game\\sqpack in it), if the import can't find it by itself. Empty: found by itself.");
+    y = label(ctx, 'XIV folder', "The folder XIV is installed in (the one with game\\sqpack in it), if the import can't find it by itself. Empty: found by itself.");
     V.xivDir = V.xivDir or { tostring(get(u, 'xiv_dir') or '') };
     imgui.SetCursorScreenPos({ ctx.cx, y + 4 * s });
     imgui.PushItemWidth(ctx.cw);
@@ -575,10 +575,10 @@ function M.themeRows(ctx, u)
         end };
     end
     choice(ctx, '##xc_theme', 'Theme',
-        "FFXIV's interface themes, in their textures when imported (and FFXIV's look on), else in their colours; and yours.",
+        "XIV's interface themes, in their textures when imported (and XIV's look on), else in their colours; and yours.",
         themes.label(u), opts);
     if theme.imported and theme.look and not imported[theme.themeId] then
-        note(ctx, "This theme's textures aren't imported yet: Re-import brings every theme your FFXIV client has. Until then it is drawn in its colours.", theme.C.orange);
+        note(ctx, "This theme's textures aren't imported yet: Re-import brings every theme your XIV client has. Until then it is drawn in its colours.", theme.C.orange);
     end
 end
 
@@ -614,7 +614,7 @@ function M.myThemeRows(ctx, u)
         bases[#bases + 1] = { b.name, function () mine.base = b.id; themes.sync(u); saveNow(); end };
     end
     local base = themes.builtin(mine.base) or themes.BUILTIN[1];
-    choice(ctx, '##xc_themebase', 'Based on', "FFXIV's theme whose textures and colours it starts from.", base.name, bases);
+    choice(ctx, '##xc_themebase', 'Based on', "XIV's theme whose textures and colours it starts from.", base.name, bases);
     for _, e in ipairs(themes.EDITABLE) do
         local key = e[1];
         local cur = themes.colourOf(mine, key);

@@ -103,12 +103,12 @@ local function chatTab(s)
     end
     check('Text shadow', 'shadow', s);
     local xiv = { s.xiv_font ~= false };
-    if imgui.Checkbox('FFXIV\'s typeface', xiv) then
+    if imgui.Checkbox('XIV\'s typeface', xiv) then
         s.xiv_font = xiv[1];
         save();
         chatmod.relayout();
     end
-    tip('Lines in FFXIV\'s chat face when its fonts are imported (tools\\import-xiv.ps1); off: the font below.');
+    tip('Lines in XIV\'s chat face when its fonts are imported (tools\\import-xiv.ps1); off: the font below.');
 
     imgui.Separator();
     sliderI('Text size', 'font_size', s, 9, 32, chatmod.relayout);
@@ -161,7 +161,7 @@ local function cameraTab(c)
     check('Hold the right button to turn the camera', 'rmb', c);
     imgui.Indent();
     check('Turn the character with it', 'turn_char', c);
-    tip('Your character faces where the camera looks, as in WoW and FFXIV.');
+    tip('Your character faces where the camera looks, as in WoW and XIV.');
     imgui.Unindent();
     check('Drag with the left button to turn it', 'lmb', c);
     tip('A plain left click still targets; it only turns the camera once the mouse moves.');
@@ -248,7 +248,7 @@ function M.themeSection(u)
         end
         imgui.EndCombo();
     end
-    tip("FFXIV's interface themes, in their textures when imported (and FFXIV's look on), else in their colours; and yours.");
+    tip("XIV's interface themes, in their textures when imported (and XIV's look on), else in their colours; and yours.");
     if theme.imported and theme.look and not imported[theme.themeId] then
         imgui.TextColored({ 1, 0.85, 0.4, 1 }, "This theme's textures aren't imported yet: Re-import brings them.");
     end
@@ -300,32 +300,32 @@ function M.lookSection(u)
     local theme = require('modules.ui.theme');
     local imp = require('modules.ui.xivimport');
     if theme.imported then
-        imgui.TextColored({ 0.55, 0.85, 0.45, 1 }, 'FFXIV look: imported from your FFXIV client.');
+        imgui.TextColored({ 0.55, 0.85, 0.45, 1 }, 'XIV look: imported from your XIV client.');
     else
-        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'FFXIV look: not imported (windows are drawn in its colours).');
+        imgui.TextColored({ 1, 0.85, 0.4, 1 }, 'XIV look: not imported (windows are drawn in its colours).');
     end
     local look = { rawget(u, 'xiv_look') ~= false };
-    if imgui.Checkbox("FFXIV's look", look) then
+    if imgui.Checkbox("XIV's look", look) then
         u.xiv_look = look[1];
         theme.useLook(look[1]);
         save();
     end
-    tip("Windows, bars and buttons in FFXIV's own textures, imported from your FFXIV client. Off (or not imported): drawn by xifui in FFXIV's colours.");
+    tip("Windows, bars and buttons in XIV's own textures, imported from your XIV client. Off (or not imported): drawn by xifui in XIV's colours.");
     local fonts = { rawget(u, 'xiv_fonts') ~= false };
-    if imgui.Checkbox("FFXIV's typefaces", fonts) then u.xiv_fonts = fonts[1]; save(); end
-    tip("Titles, labels, text and numbers in FFXIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.");
+    if imgui.Checkbox("XIV's typefaces", fonts) then u.xiv_fonts = fonts[1]; save(); end
+    tip("Titles, labels, text and numbers in XIV's own typefaces, imported with the look. Apart from the look: either can be on alone. Off (or not imported): Segoe UI.");
     M.themeSection(u);
     local text, enabled, line = imp.view(theme.imported);
     if imgui.Button(text .. '##xifui_xivimport') and enabled then imp.press(rawget(u, 'xiv_dir')); end
-    tip("Copies the interface textures and typefaces from your own FFXIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from FFXIV is part of xifui.");
+    tip("Copies the interface textures and typefaces from your own XIV client into Ashita\\config\\addons\\xifui\\xiv, in the background; the look changes when it is done. Nothing from XIV is part of xifui.");
     M.xivDir = M.xivDir or { tostring(rawget(u, 'xiv_dir') or '') };
     imgui.PushItemWidth(260);
-    if imgui.InputTextWithHint('FFXIV folder##xifui_xivdir', 'Found by itself', M.xivDir, 260) then
+    if imgui.InputTextWithHint('XIV folder##xifui_xivdir', 'Found by itself', M.xivDir, 260) then
         u.xiv_dir = imp.cleanDir(M.xivDir[1]);
         save();
     end
     imgui.PopItemWidth();
-    tip("FFXIV's game folder (the one with sqpack in it), if the import can't find it by itself. Empty: found by itself.");
+    tip("XIV's game folder (the one with sqpack in it), if the import can't find it by itself. Empty: found by itself.");
     if line then
         local cols = { dim = { 0.7, 0.7, 0.7, 1 }, good = { 0.55, 0.85, 0.45, 1 }, bad = { 0.95, 0.45, 0.40, 1 } };
         imgui.PushStyleColor(ImGuiCol_Text, cols[line[2]] or cols.dim);
@@ -365,12 +365,12 @@ local function windowsTab(u)
     check('Click someone to target them', 'click_target', u, changed);
     tip('At once, without waiting on the game. A click on a player or NPC you have targeted acts on them (as the game does).');
     check('NPC dialogue in its own box', 'talk', u);
-    tip("During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log. Click it (or press Enter) to go on.");
+    tip("During events, what NPCs say shows in a box at the bottom, as in XIV, instead of the game's log. Click it (or press Enter) to go on.");
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check('Fade out while changing zones', 'zone_fade', u);
     tip('The windows, HUD, hotbars and chat fade out as you leave a zone and back in once you are in the next (chat lines that come meanwhile are kept).');
     check('Zone name as you arrive', 'zone_title', u);
-    tip('The zone and its region as a large title over the scene, as FFXIV shows them.');
+    tip('The zone and its region as a large title over the scene, as XIV shows them.');
     if u.zone_title ~= false then
         sliderF('Seconds it stays', 'zone_title_secs', u, 1, 15, '%.1f s');
     end

@@ -283,8 +283,8 @@ fn status(state: &str, message: &str) {
     let _ = fs::write(path, format!("{state}\n{now}\n{message}"));
 }
 
-const USAGE: &str = "usage: xifui-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [all|dark|light|classic|clearblue|...] [addon ...]\n       xifui-xivimport --find";
-const NOT_FOUND: &str = "FFXIV wasn't found on this PC. If it is installed, give its folder (the one with game\\sqpack in it): FFXIV folder in xifui's settings.";
+const USAGE: &str = "usage: xifui-xivimport [--status <file>] <xiv folder | auto> <output folder> [all|dark|light|classic|clearblue|...] [addon ...]\n       xifui-xivimport --find";
+const NOT_FOUND: &str = "XIV wasn't found on this PC. If it is installed, give its folder (the one with game\\sqpack in it): XIV folder in xifui's settings.";
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -325,12 +325,12 @@ fn main() {
         eprintln!("{USAGE}");
         std::process::exit(2);
     }
-    status("running", "Looking for FFXIV...");
+    status("running", "Looking for XIV...");
     let game = if args[0].is_empty() || args[0].eq_ignore_ascii_case("auto") {
         detect::find().ok_or_else(|| NOT_FOUND.to_string())
     } else {
         detect::given(&args[0]).ok_or_else(|| format!(
-            "FFXIV isn't in '{}'. Give the folder it is installed in (the one with game\\sqpack in it).", args[0]))
+            "XIV isn't in '{}'. Give the folder it is installed in (the one with game\\sqpack in it).", args[0]))
     };
     let result = game.and_then(|g| import(&g, &args[1..]));
     match result {
@@ -352,7 +352,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     let theme = if all { "dark" } else { theme };
     let addons: Vec<String> = if rest.len() > 2 { rest[2..].to_vec() } else { DEFAULT_ADDONS.iter().map(|s| s.to_string()).collect() };
     let tdir = theme_dir(theme);
-    println!("FFXIV: {}", game.display());
+    println!("XIV: {}", game.display());
 
     let mut res = ResourceResolver::new();
     res.add_source(SqPackResource::from_existing(&game.to_string_lossy()));
@@ -405,7 +405,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
         lua.push_str("    },\n  },\n");
     }
     if found == 0 {
-        return Err(format!("Nothing could be read from FFXIV in '{}' (is it fully installed and updated?).", game.display()));
+        return Err(format!("Nothing could be read from XIV in '{}' (is it fully installed and updated?).", game.display()));
     }
     // the map icons, as the interface "Icons": asset n is an icon, part list <id> is all of it (in half pixels,
     // as the interfaces' parts are, when the icon is the high-resolution one)

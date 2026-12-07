@@ -4194,7 +4194,7 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     imp.job, imp.applied, imp.lastError = nil, nil, nil;
     -- the script not shipped: the button can't be pressed, and says why
     local label, enabled, line = imp.view(false);
-    eq(label, 'Import from FFXIV');
+    eq(label, 'Import from XIV');
     eq(enabled, false, 'no script: not pressable');
     eq(line[2], 'bad');
     eq(line[1]:find('install.ps1', 1, true) ~= nil, true, 'says how to get it');
@@ -4203,7 +4203,7 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     present = true;
     imp.lastError = nil;
     label, enabled, line = imp.view(false);
-    eq(label .. '|' .. tostring(enabled) .. '|' .. tostring(line), 'Import from FFXIV|true|nil', 'not imported');
+    eq(label .. '|' .. tostring(enabled) .. '|' .. tostring(line), 'Import from XIV|true|nil', 'not imported');
     label = imp.view(true);
     eq(label, 'Re-import', 'imported already');
     -- pressed with a folder typed in quotes and a trailing backslash
@@ -4228,10 +4228,10 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     eq(imp.press(''), false, 'a second press while running');
     eq(#launches, 1, 'nothing more started');
     -- the script's lines (a BOM and Windows line ends are fine)
-    file = '\239\187\191running\r\n1001\r\nCopying the interface from your FFXIV client...\r\n';
+    file = '\239\187\191running\r\n1001\r\nCopying the interface from your XIV client...\r\n';
     now = 1001;
     _, _, line = imp.view(true);
-    eq(line[1], 'Importing: Copying the interface from your FFXIV client...');
+    eq(line[1], 'Importing: Copying the interface from your XIV client...');
     eq(reloaded, 0, 'not loaded while running');
     -- done: the look loaded again, once
     file = 'done\n1030\n31 interfaces read, 120 textures written';
@@ -4244,11 +4244,11 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     imp.view(true);
     eq(reloaded, 1, 'not again');
     -- failed: the reason, and it can be pressed again
-    file = "failed\n1040\nFFXIV wasn't found on this PC.";
+    file = "failed\n1040\nXIV wasn't found on this PC.";
     now = 1040;
     label, enabled, line = imp.view(false);
     eq(enabled, true);
-    eq(line[1], "FFXIV wasn't found on this PC.");
+    eq(line[1], "XIV wasn't found on this PC.");
     eq(line[2], 'bad');
     -- a run that went quiet (the PC slept, the game closed under it) counts as stopped
     file = 'running\n1040\nCopying...';

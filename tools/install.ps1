@@ -28,13 +28,13 @@ $exe = Join-Path $tool 'target\release\xifui-xivimport.exe'
 $srcNewest = Get-ChildItem (Join-Path $tool 'src') -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $stale = (Test-Path $exe) -and $srcNewest -and ($srcNewest.LastWriteTime -gt (Get-Item $exe).LastWriteTime)
 if ((-not (Test-Path $exe) -or $stale) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    Write-Host 'Building the FFXIV importer...'
+    Write-Host 'Building the XIV importer...'
     Push-Location $tool
     try { cargo build --release; if ($LASTEXITCODE -ne 0) { throw 'The importer did not build.' } } finally { Pop-Location }
 }
 if (Test-Path $exe) {
     Copy-Item $exe (Join-Path $dst 'tools\xifui-xivimport.exe') -Force
 } else {
-    Write-Warning "The FFXIV importer isn't built (it needs Rust, https://rustup.rs), so Import from FFXIV in xifui's settings can't run yet."
+    Write-Warning "The XIV importer isn't built (it needs Rust, https://rustup.rs), so Import from XIV in xifui's settings can't run yet."
 }
 Write-Host "Installed to $dst. In game: /addon load xifui"

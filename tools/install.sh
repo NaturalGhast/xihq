@@ -49,7 +49,7 @@ for exe in \
     fi
 done
 if [ -z "${found:-}" ]; then
-    echo "Note: the FFXIV importer isn't built, so Import from FFXIV in xifui's settings can't run yet." >&2
+    echo "Note: the XIV importer isn't built, so Import from XIV in xifui's settings can't run yet." >&2
     echo "      xifui works without it (its own drawn look)." >&2
 fi
 

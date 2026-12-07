@@ -115,7 +115,7 @@ function M.init(settings, opts)
     local zonetitle = require('modules.ui.zonetitle');
     zonetitle.init();
     zonetitle.canShow = M.shown;
-    debug.log('ui: FFXIV look %s', theme.imported and (theme.ready and 'imported' or 'imported, switched off (drawn colours)')
+    debug.log('ui: XIV look %s', theme.imported and (theme.ready and 'imported' or 'imported, switched off (drawn colours)')
         or 'not imported (drawn colours)');
 end
 

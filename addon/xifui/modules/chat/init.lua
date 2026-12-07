@@ -1046,7 +1046,7 @@ end
 function M.canAddTab()
     local n = C.store and #C.store.tabs or 0;
     if n >= MAX_TABS then
-        return false, ('The log has room for %d tabs, as FFXIV\'s does (you have %d). Right-click a tab to remove it.')
+        return false, ('The log has room for %d tabs, as XIV\'s does (you have %d). Right-click a tab to remove it.')
             :fmt(MAX_TABS, n);
     end
     return true;
