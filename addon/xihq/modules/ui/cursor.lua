@@ -44,7 +44,7 @@ M.sys = {
         if gs.event() then return 'event'; end
         if not gs.noMenu() then return 'game menu'; end
         local okC, cam = pcall(require, 'modules.camera.init');
-        if okC and cam.L and cam.L.looking then return 'looking'; end
+        if okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking)) then return 'looking'; end
         if require('modules.ui.init').buttonHeld() then return 'button held'; end
         return nil;
     end,
