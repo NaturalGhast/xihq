@@ -42,6 +42,7 @@ class Painter:
         self.textures = textures
         self.cache = {}
         self.unknown = set()
+        self.clips = []
 
     def tex(self, ptr):
         path = self.textures.get(int(ptr))
@@ -61,7 +62,19 @@ class Painter:
             return
         lay = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
         fn(ImageDraw.Draw(lay), lay, x0, y0)
-        self.img.alpha_composite(lay, (x0, y0))
+        self.img.alpha_composite(self.clipped(lay, x0, y0), (x0, y0))
+
+    def clipped(self, lay, ox, oy):
+        """The layer (its top left at ox, oy) cut to the clip rect in force, as the draw list's scissor does."""
+        if not self.clips:
+            return lay
+        cx0, cy0, cx1, cy1 = self.clips[-1]
+        mask = Image.new("L", lay.size, 0)
+        box = (int(cx0) - ox, int(cy0) - oy, int(math.ceil(cx1)) - ox - 1, int(math.ceil(cy1)) - oy - 1)
+        if box[2] >= box[0] and box[3] >= box[1]:
+            ImageDraw.Draw(mask).rectangle(box, fill=255)
+        lay.putalpha(ImageChops.multiply(lay.getchannel("A"), mask))
+        return lay
 
     def op(self, o):
         name = o[1].decode() if isinstance(o[1], bytes) else o[1]
@@ -120,9 +133,9 @@ class Painter:
         grad = small.resize((w, h), Image.BILINEAR)
         lay = Image.new("RGBA", self.img.size, (0, 0, 0, 0))
         lay.paste(grad, (int(round(x0)), int(round(y0))))
-        self.img.alpha_composite(lay)
+        self.img.alpha_composite(self.clipped(lay, 0, 0))
 
-    def image(self, ptr, box, uv0, uv1, c):
+    def image(self, ptr, box, uv0, uv1, c, rounding=0):
         t = self.tex(ptr)
         if t is None:
             return
@@ -136,17 +149,21 @@ class Painter:
         crop = t.transform((w, h), Image.EXTENT, (sx0, sy0, sx1, sy1), Image.BILINEAR)
         if col(c) != (255, 255, 255, 255):
             crop = ImageChops.multiply(crop, Image.new("RGBA", crop.size, col(c)))
+        if rounding and rounding > 0:   # AddImageRounded: the picture cut to a rounded rect
+            mask = Image.new("L", crop.size, 0)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), radius=min(rounding, w / 2, h / 2), fill=255)
+            crop.putalpha(ImageChops.multiply(crop.getchannel("A"), mask))
         lay = Image.new("RGBA", self.img.size, (0, 0, 0, 0))
         lay.paste(crop, (int(round(x0)), int(round(y0))))
-        self.img.alpha_composite(lay)
+        self.img.alpha_composite(self.clipped(lay, 0, 0))
 
     def op_AddImage(self, _, ptr, p0, p1, uv0=None, uv1=None, c=0xFFFFFFFF, *rest):
         uv0 = pt(uv0) if uv0 else (0, 0)
         uv1 = pt(uv1) if uv1 else (1, 1)
         self.image(ptr, (pt(p0), pt(p1)), uv0, uv1, c)
 
-    def op_AddImageRounded(self, size, ptr, p0, p1, uv0, uv1, c, *rest):
-        self.op_AddImage(size, ptr, p0, p1, uv0, uv1, c)
+    def op_AddImageRounded(self, size, ptr, p0, p1, uv0, uv1, c, rounding=0, *rest):
+        self.image(ptr, (pt(p0), pt(p1)), pt(uv0), pt(uv1), c, rounding or 0)
 
     def op_AddImageQuad(self, _, ptr, p1, p2, p3, p4, uv1=None, uv2=None, uv3=None, uv4=None, c=0xFFFFFFFF, *rest):
         ps = [pt(p1), pt(p2), pt(p3), pt(p4)]
@@ -162,11 +179,16 @@ class Painter:
         self.layer(x, y, x + f.getlength(text) + 4, y + size * 1.4 + 4,
                    lambda d, l, ox, oy: d.text((x - ox, y - oy), text, font=f, fill=col(c)))
 
-    def op_PushClipRect(self, *a):
-        pass
+    def op_PushClipRect(self, _, p0, p1, intersect=False, *rest):
+        (x0, y0), (x1, y1) = pt(p0), pt(p1)
+        if intersect and self.clips:
+            a = self.clips[-1]
+            x0, y0, x1, y1 = max(x0, a[0]), max(y0, a[1]), min(x1, a[2]), min(y1, a[3])
+        self.clips.append((x0, y0, x1, y1))
 
     def op_PopClipRect(self, *a):
-        pass
+        if self.clips:
+            self.clips.pop()
 
 
 def main():

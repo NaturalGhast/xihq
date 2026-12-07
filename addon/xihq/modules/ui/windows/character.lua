@@ -215,8 +215,10 @@ end
 local function centrepiece(dl, me, x0, y0, x1, y1)
     local s = theme.s;
     panel(dl, x0, y0, x1, y1);
-    dl:AddRectFilledMultiColor({ x0 + 1, y0 + 1 }, { x1 - 1, y0 + (y1 - y0) * 0.45 },
-        theme.u32(theme.C.gold, 0.10), theme.u32(theme.C.gold, 0.10), theme.u32(theme.C.gold, 0), theme.u32(theme.C.gold, 0));
+    -- a faint gold glow fading down, in the panel's rounded shape
+    local g, gy = theme.C.gold, y0 + (y1 - y0) * 0.45;
+    theme.roundFill(dl, x0 + 1, y0 + 1, x1 - 1, y1 - 1, 5 * s - 1, { g[1], g[2], g[3], 0 },
+        { top = { g[1], g[2], g[3], 0.10 }, till = gy, cut = { x0, y0, x1, gy } });
     local cx, w = (x0 + x1) / 2, x1 - x0;
     local px, pw = x0 + 16 * s, w - 32 * s;
 

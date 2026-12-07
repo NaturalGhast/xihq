@@ -395,6 +395,122 @@ function M.nine(dl, ref, x0, y0, x1, y1, s, col)
     return true;
 end
 
+-- ---------------------------------------------------------------- shaped fills
+-- A fill under or inside a rounded frame must keep the frame's shape: a square corner pokes out past the
+-- curve. ImGui rounds only one-colour rects, so a gradient or a part-full fill is the rounded rect itself,
+-- drawn again under clip rects (whole pixel rows, as the scissor cuts), never a square rect.
+
+local function mix(a, b, t)
+    return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t,
+        (a[4] or 1) + ((b[4] or 1) - (a[4] or 1)) * t };
+end
+
+---Fills a rounded rect (corner radius r) in col. o (optional):
+---  top: the colour at y0, fading to col at o.till (default y1); below: the colour under till (default col);
+---  cut: { x0, y0, x1, y1 }, only the part inside it is filled, the shape kept along the rest (a part-full
+---  gauge, a band across the top).
+function M.roundFill(dl, x0, y0, x1, y1, r, col, o)
+    if x1 <= x0 or y1 <= y0 then return; end
+    o = o or {};
+    r = math.max(0, math.min(r or 0, (x1 - x0) / 2, (y1 - y0) / 2));
+    local cut = o.cut or { x0, y0, x1, y1 };
+    local cx0, cy0, cx1, cy1 = math.max(cut[1], x0), math.max(cut[2], y0), math.min(cut[3], x1), math.min(cut[4], y1);
+    if cx1 <= cx0 or cy1 <= cy0 then return; end
+    local function band(a, b, c)   -- the shape between rows a and b, in colour c
+        a, b = math.max(a, cy0), math.min(b, cy1);
+        if b <= a or (c[4] or 1) <= 0 then return; end
+        dl:PushClipRect({ cx0, a }, { cx1, b }, true);
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(c), r);
+        dl:PopClipRect();
+    end
+    if not o.top and not o.below then
+        if cx0 == x0 and cy0 == y0 and cx1 == x1 and cy1 == y1 then
+            dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(col), r);
+        else
+            band(y0, y1, col);
+        end
+        return;
+    end
+    local till = math.max(y0, math.min(o.till or y1, y1));
+    if o.top and till > y0 then
+        -- the gradient as rows: about one a screen pixel at 100%, whole pixels, at most 24
+        local n = math.max(1, math.min(24, math.ceil((till - y0) / math.max(1, M.s))));
+        local prev = y0;
+        for i = 1, n do
+            local b = (i == n) and till or math.floor(y0 + (till - y0) * i / n + 0.5);
+            if b > prev then
+                band(prev, b, mix(o.top, col, (((prev + b) / 2) - y0) / (till - y0)));
+                prev = b;
+            end
+        end
+    end
+    if till < y1 then band(till, y1, o.below or col); end
+end
+
+---Fills a capsule (ends round: the radius half its height) from its left end to fx, in col; top: lighter
+---along its top, fading to col at the middle. Both ends keep the capsule's curve, wherever fx falls.
+function M.capsuleFill(dl, x0, y0, x1, y1, fx, col, top)
+    fx = math.min(fx, x1);
+    if fx <= x0 then return; end
+    local h = y1 - y0;
+    M.roundFill(dl, x0, y0, x1, y1, h / 2, col, { top = top, till = top and (y0 + h / 2) or nil, cut = { x0, y0, fx, y1 } });
+end
+
+---Fills a rounded rect with a gradient across it, left at x0 to right at toX (default x1), up to fx (default
+---x1; the cut is straight, inside the shape). Its straight middle is a gradient rect; its rounded ends, r
+---wide, are the rounded rect cut to them, in the colour there. A part-full bar shaded across its fill only:
+---fx and toX both where the fill ends.
+function M.hGradientFill(dl, x0, y0, x1, y1, r, left, right, fx, toX)
+    fx = math.min(fx or x1, x1);
+    if fx <= x0 or y1 <= y0 then return; end
+    r = math.max(0, math.min(r or 0, (x1 - x0) / 2, (y1 - y0) / 2));
+    local span = math.max(1e-6, (toX or x1) - x0);
+    local function at(x) return mix(left, right, math.max(0, math.min(1, (x - x0) / span))); end
+    if r > 0 then M.roundFill(dl, x0, y0, x1, y1, r, at(x0 + r / 2), { cut = { x0, y0, math.min(fx, x0 + r), y1 } }); end
+    local m0, m1 = x0 + r, math.min(fx, x1 - r);
+    if m1 > m0 then
+        local a, b = M.u32(at(m0)), M.u32(at(m1));
+        dl:AddRectFilledMultiColor({ m0, y0 }, { m1, y1 }, a, b, b, a);
+    end
+    if r > 0 and fx > x1 - r then M.roundFill(dl, x0, y0, x1, y1, r, at(x1 - r / 2), { cut = { x1 - r, y0, fx, y1 } }); end
+end
+
+-- XIV's gauge pieces (Parameter's track and fill) are drawn over the whole track box but show only their
+-- middle: the fill's picture starts 6 of its 20 pixels in from each side (measured from its alpha), and the
+-- gold frame's opening sits just outside that.
+M.GAUGE_INNER = 0.3;
+
+---Where a gauge's fill goes in its track x0..x1 by y0..y1: imported, XIV's fill area (GAUGE_INNER of the
+---height in from each side); drawn, inset px in (default 1 at 100%). Returns x0, y0, x1, y1.
+function M.gaugeInner(x0, y0, x1, y1, inset)
+    local i = (piece(P.gaugeFill) and (y1 - y0) * M.GAUGE_INNER) or ((inset or 1) * M.s);
+    return x0 + i, y0 + i, x1 - i, y1 - i;
+end
+
+---A gauge's fill, frac 0..1 of the track x0..x1 by y0..y1, in col: a capsule in gaugeInner, cut at frac, so
+---both its ends follow the frame's curve (lit: lighter along its top). o.piece: XIV's own fill piece instead,
+---tinted, when imported (as the windows' gauges draw). Returns 'piece', 'capsule' or 'none'.
+function M.gaugeFill(dl, x0, y0, x1, y1, frac, col, lit, o)
+    frac = math.max(0, math.min(1, frac or 0));
+    if frac <= 0 then return 'none'; end
+    local h = y1 - y0;
+    if o and o.piece and M.hpiece(dl, P.gaugeFill, x0, y0, math.max(x0 + (x1 - x0) * frac, x0 + h), y1, M.u32(col)) then
+        return 'piece';
+    end
+    local ix0, iy0, ix1, iy1 = M.gaugeInner(x0, y0, x1, y1, o and o.inset);
+    M.capsuleFill(dl, ix0, iy0, ix1, iy1, ix0 + (ix1 - ix0) * frac, col, lit);
+    return 'capsule';
+end
+
+---A square picture (an icon) cut round to a circle at cx, cy, radius r; inset: the fraction of the picture
+---cut away on each side first (its own square frame or bevel, so no square edge shows inside the circle).
+---False when the draw list can't round pictures (the caller draws something else).
+function M.roundIcon(dl, tex, u0, v0, u1, v1, cx, cy, r, inset, col)
+    local iu, iv = (u1 - u0) * (inset or 0), (v1 - v0) * (inset or 0);
+    return (pcall(dl.AddImageRounded, dl, tex.ptr or tex, { cx - r, cy - r }, { cx + r, cy + r },
+        { u0 + iu, v0 + iv }, { u1 - iu, v1 - iv }, col or 0xFFFFFFFF, r));
+end
+
 -- ---------------------------------------------------------------- elements
 
 ---A window's background and frame.
@@ -402,8 +518,9 @@ function M.window(dl, x0, y0, x1, y1, focused)
     local s = M.s;
     if M.nine(dl, focused and P.windowFocus or P.window, x0, y0, x1, y1, s) then return; end
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(M.C.bg), 8 * s);
-    dl:AddRectFilledMultiColor({ x0 + 2 * s, y0 + 2 * s }, { x1 - 2 * s, y0 + 34 * s },
-        M.u32({ 0.30, 0.28, 0.25 }, 0.55), M.u32({ 0.30, 0.28, 0.25 }, 0.55), M.u32({ 0, 0, 0 }, 0), M.u32({ 0, 0, 0 }, 0));
+    -- the title's glow, fading down, in the window's rounded shape (inset 2 px: its radius 6)
+    M.roundFill(dl, x0 + 2 * s, y0 + 2 * s, x1 - 2 * s, y1 - 2 * s, 6 * s, { 0.30, 0.28, 0.25, 0 },
+        { top = { 0.30, 0.28, 0.25, 0.55 }, till = y0 + 34 * s, cut = { x0, y0, x1, y0 + 34 * s } });
     dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(focused and M.C.gold or M.C.line, focused and 1 or 0.7), 8 * s, 0, 1.5 * s);
 end
 
@@ -458,17 +575,15 @@ end
 function M.gauge(dl, x0, y0, x1, y1, frac, col)
     frac = math.max(0, math.min(1, frac or 0));
     local h = y1 - y0;
-    local fill = M.u32(col or M.C.hp);
+    col = col or M.C.hp;
     if M.hpiece(dl, P.gaugeTrack, x0, y0, x1, y1) then
-        if frac > 0 then
-            local fx = x0 + (x1 - x0) * frac;
-            M.hpiece(dl, P.gaugeFill, x0, y0, math.max(fx, x0 + h), y1, fill);
-        end
+        M.gaugeFill(dl, x0, y0, x1, y1, frac, col, nil, { piece = true });
         M.hpiece(dl, P.gaugeFrame, x0 - h * 0.15, y0 - h * 0.25, x1 + h * 0.15, y1 + h * 0.25);
         return;
     end
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 0.05, 0.05, 0.05 }, 0.9), h / 2);
-    if frac > 0 then dl:AddRectFilled({ x0, y0 }, { x0 + (x1 - x0) * frac, y1 }, fill, h / 2); end
+    -- the capsule cut at frac: a fill narrower than the bar is high keeps the bar's curve at its left end
+    M.capsuleFill(dl, x0, y0, x1, y1, x0 + (x1 - x0) * frac, col);
     dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line), h / 2, 0, 1 * M.s);
 end
 
@@ -522,9 +637,9 @@ function M.dropdown(dl, x0, y0, x1, y1, hover, open)
     local s, h = M.s, y1 - y0;
     if not M.hpiece(dl, P.dropdown, x0, y0, x1, y1, hover and 0xFFFFFFFF or 0xFFE2E2E2) then
         local r = math.min(6 * s, h / 2);
-        dl:AddRectFilledMultiColor({ x0, y0 }, { x1, (y0 + y1) / 2 }, M.u32({ 0.40, 0.39, 0.38 }, 0.95),
-            M.u32({ 0.40, 0.39, 0.38 }, 0.95), M.u32({ 0.30, 0.29, 0.28 }, 0.95), M.u32({ 0.30, 0.29, 0.28 }, 0.95));
-        dl:AddRectFilled({ x0, (y0 + y1) / 2 }, { x1, y1 }, M.u32({ 0.21, 0.20, 0.20 }, 0.95));
+        -- lighter above the middle, fading down; darker under it; all in the border's rounded shape
+        M.roundFill(dl, x0, y0, x1, y1, r, { 0.30, 0.29, 0.28, 0.95 },
+            { top = { 0.40, 0.39, 0.38, 0.95 }, till = (y0 + y1) / 2, below = { 0.21, 0.20, 0.20, 0.95 } });
         dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(hover and M.C.accent or { 1, 1, 1 }, hover and 0.55 or 0.18), r, 0, 1 * s);
     end
     local ax, ay, k = x0 + h * 0.55, (y0 + y1) / 2, h / 23 * 0.85;
@@ -560,8 +675,7 @@ function M.numButton(dl, x0, y0, x1, y1, on, hover)
     if M.nineOf(dl, P.numButton, on and 2 or 1, x0, y0, x1, y1, { 7, 7, 7, 7 }, M.s, col) then return; end
     local r = 4 * M.s;
     if on then
-        dl:AddRectFilledMultiColor({ x0, y0 }, { x1, y1 }, M.u32({ 0.98, 0.78, 0.30 }), M.u32({ 0.98, 0.78, 0.30 }),
-            M.u32({ 0.78, 0.55, 0.15 }), M.u32({ 0.78, 0.55, 0.15 }));
+        M.roundFill(dl, x0, y0, x1, y1, r, { 0.78, 0.55, 0.15 }, { top = { 0.98, 0.78, 0.30 } });
     else
         dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(hover and { 0.36, 0.35, 0.34 } or { 0.27, 0.27, 0.26 }, 0.95), r);
     end

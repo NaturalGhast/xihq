@@ -35,9 +35,10 @@ local function bar(dl, x0, y, x1, frac, col)
     local s = theme.s;
     frac = math.max(0, math.min(1, frac or 0));
     dl:AddRectFilled({ x0, y }, { x1, y + 4 * s }, theme.u32({ 0, 0, 0 }, 0.6), 2 * s);
-    if frac > 0 then
-        dl:AddRectFilledMultiColor({ x0, y }, { x0 + (x1 - x0) * frac, y + 4 * s },
-            theme.u32(col, 0.7), theme.u32(col), theme.u32(col), theme.u32(col, 0.7));
+    if frac > 0 then   -- the fill keeps the track's round ends
+        local c = { col[1], col[2], col[3], col[4] or 1 };
+        local fx = x0 + (x1 - x0) * frac;
+        theme.hGradientFill(dl, x0, y, x1, y + 4 * s, 2 * s, { c[1], c[2], c[3], c[4] * 0.7 }, c, fx, fx);
     end
 end
 
