@@ -2624,4 +2624,36 @@ test('shop: the game shop packets open xifui Shop (its Buy / Sell menu kept shut
     shop.onOpen, shop.vendorName, shop.enabled = realOpen, realVendor, realEnabled;
 end);
 
+test('settings the game and xifui share are one: chat colours and camera inversion follow each other', function ()
+    local linked = require('modules.ui.linked');
+    local gc = require('modules.ui.gameconfig');
+    local xc = require('modules.ui.windows.xifuiconfig');
+    local realCtx, realReady, realSet = xc.ctx, gc.ready, gc.set;
+    local S = { chat = { colors = {} }, camera = { invert_x = false } };
+    local saved = 0;
+    xc.ctx = { settings = S, save = function () saved = saved + 1; end };
+    local set = {};
+    gc.ready = function () return true; end
+    gc.set = function (id, v) set[id] = v; end
+    eq(linked.toGame({ 1, 0.5, 0 }), 0x80804000, 'full is 0x80');
+    local back = linked.fromGame(0x80804000);
+    eq(back[1] .. ' ' .. back[2] .. ' ' .. back[3], '1 0.5 0', 'and back');
+    -- xifui -> the game
+    linked.chatColour('tell', { 1, 0.5, 0 });
+    eq(set[29], 0x80804000, "Tell: the game's colour 29");
+    linked.invert('x', true);
+    eq(set[139], 1, "invert left / right: the game's third-person 139");
+    -- the game -> xifui (saved once the mouse is let go)
+    eq(linked.fromGameSetting(30, 0x80008080), true, 'Party colour is shared');
+    eq(S.chat.colors.party[1] .. ' ' .. S.chat.colors.party[2], '0 1', "xifui's Party colour follows");
+    linked.fromGameSetting(140, 1);
+    eq(S.camera.invert_y, true, "xifui's invert up / down follows");
+    eq(linked.fromGameSetting(65, 10), false, 'auto-disconnect is the game alone');
+    linked.flush(true);
+    eq(saved, 0, 'not while dragging');
+    linked.flush(false);
+    eq(saved, 1, 'saved once let go');
+    xc.ctx, gc.ready, gc.set = realCtx, realReady, realSet;
+end);
+
 return results;

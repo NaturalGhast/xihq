@@ -11,6 +11,7 @@ local imgui = require('imgui');
 local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local dik   = require('modules.keys.dik');
+local linked = require('modules.ui.linked');
 
 local M = { ctx = nil };
 local V = { page = 1, colour = nil, dirty = false };
@@ -200,6 +201,7 @@ local function coloursPage(ctx)
     local cols = get(c, 'colors');
     if not cols then c.colors = T and T{} or {}; cols = c.colors; end
     heading(ctx, 'Chat colours');
+    note(ctx, "One setting with the game's log colours (System Configuration, Font Colours): changing one changes both.");
     for _, ch in ipairs(channels.order) do
         local info = channels.info[ch];
         local base = rawget(cols, ch) or info.color;
@@ -225,6 +227,7 @@ local function coloursPage(ctx)
             if math.abs(now[1] - base[1]) + math.abs(now[2] - base[2]) + math.abs(now[3] - base[3]) > 1e-6 then
                 cols[ch] = { now[1], now[2], now[3] };
                 changed();
+                pcall(linked.chatColour, ch, cols[ch]);   -- the game's log colour is the same setting
                 if chat and chat.relayout then chat.relayout(); end
             end
             ctx.y = ctx.y + 6 * s;
@@ -236,6 +239,7 @@ local function coloursPage(ctx)
         c.colors = T and T{} or {};
         saveNow();
         if chat and chat.relayout then chat.relayout(); end
+        for _, ch in ipairs(channels.order) do pcall(linked.chatColour, ch, nil); end
     end
     ctx.y = ctx.y + 40 * s;
 end
@@ -270,8 +274,10 @@ local function cameraPage(ctx)
     toggle(ctx, c, 'event_keep', "Keep xifui's camera in NPC dialogues", "Cutscenes still use the game's camera; afterwards the view eases back to where it was.");
     heading(ctx, 'Feel');
     slider(ctx, c, 'sensitivity', 'Sensitivity', nil, 0.02, 1.0, 0.01, function (v) return ('%.2f deg/px'):format(v); end);
-    toggle(ctx, c, 'invert_x', 'Invert left / right');
-    toggle(ctx, c, 'invert_y', 'Invert up / down');
+    toggle(ctx, c, 'invert_x', 'Invert left / right', "The game's third-person camera too (one setting).",
+        function () pcall(linked.invert, 'x', rawget(c, 'invert_x') == true); end);
+    toggle(ctx, c, 'invert_y', 'Invert up / down', "The game's third-person camera too (one setting).",
+        function () pcall(linked.invert, 'y', rawget(c, 'invert_y') == true); end);
     slider(ctx, c, 'pitch_min', 'Lowest angle', nil, -85, 0, 1, function (v) return v .. ' deg'; end);
     slider(ctx, c, 'pitch_max', 'Highest angle', nil, 10, 89, 1, function (v) return v .. ' deg'; end);
     slider(ctx, c, 'zoom_min', 'Closest zoom', nil, 1, 10, 0.1, function (v) return ('%.1f'):format(v); end);

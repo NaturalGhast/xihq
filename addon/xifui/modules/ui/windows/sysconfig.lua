@@ -19,6 +19,13 @@ M.V = V;
 
 local ROW = 34;
 
+-- the game's setting, and xifui's own that is the same one (chat colours, camera inversion: modules/ui/linked)
+local linked = require('modules.ui.linked');
+local function setGame(id, v)
+    gc.set(id, v);
+    pcall(linked.fromGameSetting, id, v);
+end
+
 -- ---------------------------------------------------------------- controls
 
 local function panel(dl, x0, y0, x1, y1)
@@ -70,19 +77,19 @@ local function row(ctx, it)
     if it.kind == 'slider' then
         local lo, hi = it.lo, it.hi;
         local nv = M.slider('##sc' .. it.id, cx, y + 5 * s, cw - 70 * s, v, lo, hi);
-        if nv ~= v then gc.set(it.id, nv); v = nv; end
+        if nv ~= v then setGame(it.id, nv); v = nv; end
         W.textRight(dl, cx + cw, y + 8 * s, it.fmt and it.fmt(v) or tostring(v), theme.C.title, 14, 'number');
     elseif it.kind == 'toggle' then
         imgui.SetCursorScreenPos({ cx, y + 5 * s });
         local on = v == (it.on or 1);
         local now = W.toggle('##sc' .. it.id, on and 'On' or 'Off', on);
-        if now ~= on then gc.set(it.id, now and (it.on or 1) or (it.off or 0)); end
+        if now ~= on then setGame(it.id, now and (it.on or 1) or (it.off or 0)); end
     elseif it.kind == 'choice' then
         imgui.SetCursorScreenPos({ cx, y + 3 * s });
         local cur = 1;
         for n, val in ipairs(it.values) do if val == v then cur = n; end end
         local pick = W.segmented('##sc' .. it.id, it.names, cur, cw);
-        if pick ~= cur then gc.set(it.id, it.values[pick]); end
+        if pick ~= cur then setGame(it.id, it.values[pick]); end
     end
     ctx.y = y + ROW * s;
 end
@@ -132,7 +139,7 @@ local function cameraPage(ctx)
     heading(ctx, 'First-person camera');
     row(ctx, { id = 141, label = 'Left / right', kind = 'choice', values = { 0, 1 }, names = { 'Normal', 'Reversed' } });
     row(ctx, { id = 142, label = 'Up / down', kind = 'choice', values = { 0, 1 }, names = { 'Normal', 'Reversed' } });
-    note(ctx, 'With xifui\'s mouselook on, xifui turns the camera itself (Camera in xifui\'s settings).');
+    note(ctx, 'Third-person Left / right and Up / down are xifui\'s mouselook inversion too (one setting). The rest of mouselook: Camera in xifui Configuration.');
 end
 
 -- Effects: one bit each (id 146). Who does it, to whom.
@@ -197,7 +204,7 @@ end
 
 local function coloursPage(ctx)
     local s, dl = theme.s, ctx.dl;
-    note(ctx, 'Colours of the game\'s own log lines. xifui\'s chat has its own colours (Chat in xifui\'s settings).');
+    note(ctx, 'The game\'s log colours. The Chat ones, Standard battle messages and Basic system messages are xifui\'s chat colours too (one setting each).');
     for _, g in ipairs(M.COLOURS) do
         heading(ctx, g[1]);
         for _, it in ipairs(g[2]) do
@@ -227,11 +234,11 @@ local function coloursPage(ctx)
                         ctx.y = ctx.y + 28 * s;
                     end
                     local nv = M.pack(chans[1], chans[2], chans[3]);
-                    if nv % 0x100000000 ~= v % 0x100000000 then gc.set(id, nv); end
+                    if nv % 0x100000000 ~= v % 0x100000000 then setGame(id, nv); end
                     local info = gc.info(id);
                     if info then
                         imgui.SetCursorScreenPos({ ctx.cx, ctx.y });
-                        if W.button('##cold' .. id, 'Default', 96 * s, 24 * s) then gc.set(id, info.def % 0x100000000); end
+                        if W.button('##cold' .. id, 'Default', 96 * s, 24 * s) then setGame(id, info.def % 0x100000000); end
                         ctx.y = ctx.y + 32 * s;
                     end
                 end
@@ -253,7 +260,7 @@ local function otherPage(ctx)
         if d ~= 0 then
             local nv = v < 0 and (d > 0 and 1 or -1) or v + d;
             if nv < 1 then nv = -1; end
-            gc.set(65, math.min(60, nv));
+            setGame(65, math.min(60, nv));
         end
     end
     ctx.y = ctx.y + ROW * s + 4 * s;
@@ -324,6 +331,7 @@ local function draw(win)
         imgui.Dummy({ 1, 1 });
     end
     imgui.EndChild();
+    linked.flush(imgui.IsMouseDown(0));
 end
 
 M.def = { id = 'sysconfig', title = 'System Configuration', w = 820, h = 600, x = 0.26, y = 0.14, draw = draw };
