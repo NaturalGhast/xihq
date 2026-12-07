@@ -55,6 +55,12 @@ local function itemMenu(it, worn)
     if game.usable(it.res) then
         list[#list + 1] = { 'Use', function () useItem(it); end, act ~= 'use' };
     end
+    if it.bag == 0 and not worn then
+        local npc = require('modules.ui.trade').target();
+        list[#list + 1] = { npc and ('Trade to ' .. npc.name) or 'Trade (target an NPC)', function ()
+            require('modules.ui.windows.trade').open(wm, it);
+        end, npc == nil };
+    end
     list[#list + 1] = { 'Put on a hotbar (drag it)', function () end, true };
     W.openMenu(it.name, list);
 end

@@ -37,6 +37,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.journal').def);
     wm.register(require('modules.ui.windows.currency').def);
     wm.register(require('modules.ui.windows.sysconfig').def);
+    wm.register(require('modules.ui.windows.trade').def);
 end
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
@@ -103,6 +104,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_map' then wm.toggle('areamap');
     elseif id == 'win_journal' then wm.toggle('journal');
     elseif id == 'win_currency' then wm.toggle('currency');
+    elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
     elseif id == 'win_party' then wm.toggle('party');
     elseif id == 'menu' then wm.toggle('mainmenu');
     elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);

@@ -321,6 +321,48 @@ test('system configuration: the game\'s settings through its own get/set, every 
     gc.backend = saved;
 end);
 
+test('trade: an offer of items and gil goes to the targeted NPC as 0x036', function ()
+    local trade = require('modules.ui.trade');
+    local tw = require('modules.ui.windows.trade');
+    local realT, realN, realF, realS = target.GetTargetIndex, entity.GetName, entity.GetSpawnFlags, rawget(entity, 'GetServerId');
+    -- target a monster: no one to trade with
+    eq(trade.target(), nil, 'a monster is not an NPC to trade with');
+    target.GetTargetIndex = function () return 7; end
+    entity.GetName = function (_, i) return i == 7 and 'Telepoint' or realN(_, i); end
+    entity.GetSpawnFlags = function (_, i) return i == 7 and 0x02 or realF(_, i); end
+    rawset(entity, 'GetServerId', function (_, i) return i == 7 and 0x01011234 or 0; end);
+    local npc = trade.target();
+    eq(npc and npc.name, 'Telepoint', 'the NPC');
+    trade.clear();
+    local inv = require('modules.ui.game').bagItems(0);
+    eq(trade.add(inv[1], 2), true, 'two of the stack');
+    eq(trade.add(inv[1], 9), true, 'same item again');
+    eq(#trade.offer, 1, 'one entry'); eq(trade.offer[1].count, 3, 'clamped to what you have');
+    trade.offer[1].count = 2;
+    trade.gil = 500;
+    local p = trade.packet(npc);
+    eq(#p, 0x40, '0x40 bytes'); eq(p[1], 0x36); eq(p[2], 0x20, '16 units');
+    eq(p[5] + p[6] * 256 + p[7] * 65536 + p[8] * 16777216, 0x01011234, 'server id');
+    eq(p[9] + p[10] * 256, 500, 'gil first'); eq(p[0x30 + 1], 0, 'gil = index 0');
+    eq(p[13], 2, 'item count'); eq(p[0x31 + 1], 1, 'item index');
+    eq(p[0x3A + 1], 7, 'target index'); eq(p[0x3C + 1], 2, 'two entries');
+    local before = #packets;
+    eq(trade.send(npc), true, 'sent');
+    eq(#packets, before + 1); eq(packets[#packets].id, 0x36);
+    eq(#trade.offer, 0, 'cleared after'); eq(trade.gil, 0);
+    local ok, why = trade.send(npc);
+    eq(ok, false); eq(why, 'Put something in the trade.');
+    -- the window, with an item offered from the Inventory
+    tw.open(ui.wm, inv[1]);
+    eq(#trade.offer, 1, 'offered from the inventory');
+    frames(2); noErrors();
+    for n = 1, 9 do trade.add({ bag = 0, index = n + 10, id = 4112, count = 1, name = 'x' }); end
+    eq(#trade.offer, 8, 'eight at most');
+    trade.clear(); ui.wm.close('trade');
+    target.GetTargetIndex, entity.GetName, entity.GetSpawnFlags = realT, realN, realF;
+    rawset(entity, 'GetServerId', realS);
+end);
+
 test('Esc closes the window on top first, then the next; bars stay', function ()
     ui.wm.open('character');
     ui.wm.open('inventory');
