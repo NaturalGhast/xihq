@@ -229,6 +229,9 @@ end);
 
 local talk = require('modules.ui.windows.talk');
 ashita.events.register('text_in', 'xifui_text_in', function (e)
+    -- the server's answers to Reputation's fame question: read, and kept out of the chat log while asked
+    local okF, errF = pcall(require('modules.ui.fame').text_in, e);
+    if not okF then debug.log('fame: %s', tostring(errF)); end
     chatmod.text_in(e);
     local ok, err = pcall(talk.text_in, e);   -- NPC dialogue during events: to the talk box
     if not ok then debug.log('talk: %s', tostring(err)); end

@@ -3041,4 +3041,104 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     casting.casts = {};
 end);
 
+test('fame: asked over the add-on channel, read from the answers, hidden while asked', function ()
+    local fame = require('modules.ui.fame');
+    local realClock, realType = fame.clock, fame.type;
+    local now = 50;
+    fame.clock = function () return now; end
+    local typed = {};
+    fame.type = function (cmd) typed[#typed + 1] = cmd; end
+    fame.reset();
+    -- levels and how far to the next
+    local l, f, need = fame.progress(0);
+    eq(l, 1); eq(f, 0); eq(need, 50);
+    l, f, need = fame.progress(275);
+    eq(l, 4, 'level from points'); eq(f, 0.5, 'half way to 5'); eq(need, 325);
+    l, f, need = fame.progress(700, 9);
+    eq(l, 9); eq(f, 1); eq(need, nil, 'nothing past 9');
+    -- asking: two add-on channel packets, nothing typed yet
+    local before = #packets;
+    eq(fame.ask(), true, 'asked');
+    eq(#packets, before + 2, 'two packets');
+    local p = packets[before + 1];
+    eq(p.id, 0x1F0, 'the add-on channel');
+    eq(p.data[5], 1, 'its version');
+    local text = {};
+    for k = 9, #p.data do if p.data[k] == 0 then break; end text[#text + 1] = string.char(p.data[k]); end
+    eq(table.concat(text), '!xifedit state', 'the editor question');
+    eq(#p.data % 4, 0, 'padded to 4');
+    eq(fame.ask(), false, 'not twice at once');
+    eq(fame.status(), 'Asking the server...');
+    -- the GM report: read and hidden while asked
+    local e = { mode_modified = 151, message_modified = 'Fame Report for player: Soren' };
+    fame.text_in(e);
+    eq(e.blocked, true, 'report header hidden');
+    e = { mode_modified = 151, message_modified = 'Area 3 (JEUNO): 340 (Level: 5)' .. string.char(0x07) };
+    fame.text_in(e);
+    eq(e.blocked, true, 'area line hidden');
+    eq(fame.get(3).points, 340, 'Jeuno points'); eq(fame.get(3).level, 5, 'Jeuno level');
+    -- the character editor's state: the four it knows; the rest of its lines hidden too
+    e = { mode_modified = 151, message_modified = 'xifedit:char|Soren|SMN|75|WHM|37|1000|75' };
+    fame.text_in(e);
+    eq(e.blocked, true, 'editor line hidden');
+    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:nation|1|10,3,1|4000|12|sandoria=613/9,bastok=50/2,windurst=130/3,norg=0/1' });
+    eq(fame.get(0).level, 9, "San d'Oria"); eq(fame.get(1).points, 50, 'Bastok'); eq(fame.get(5).level, 1, 'Norg');
+    eq(fame.get(15), nil, 'Adoulin not said');
+    fame.text_in({ mode_modified = 151, message_modified = 'xifedit:end|state' });
+    eq(fame.editorDone, true, 'editor answered');
+    now = 54;
+    fame.tick();
+    eq(#typed, 0, 'answered: nothing typed');
+    eq(fame.status(), nil, 'nothing to say');
+    -- once the wait is over, the same lines (asked for by someone else) are read but left in the log
+    now = 70;
+    e = { mode_modified = 151, message_modified = 'Area 4 (SELBINA_RABAO): 60 (Level: 2)' };
+    fame.text_in(e);
+    eq(e.blocked, nil, 'not hidden when not asked');
+    eq(fame.get(4).level, 2, 'still read');
+    e = { mode_modified = 9, message_modified = 'Hello there' };
+    fame.text_in(e);
+    eq(e.blocked, nil, 'other lines alone');
+    -- a server that never answers the channel: the editor question is typed after a while
+    fame.reset();
+    fame.ask();
+    now = 74;
+    fame.tick();
+    eq(typed[1], '/say !xifedit state', 'typed instead');
+    e = { mode_modified = 151, message_modified = 'xifedit:refused|hosting|Your world is hosting co-op.' };
+    fame.text_in(e);
+    eq(fame.status(), 'Your world is hosting co-op.', 'the refusal said');
+    now = 90;
+    fame.note = nil;
+    eq(fame.status(), 'The server did not answer.', 'no answer');
+    fame.clock, fame.type = realClock, realType;
+    fame.reset();
+end);
+
+test('Character: the Reputation page draws, known or not', function ()
+    local ch = require('modules.ui.windows.character');
+    local fame = require('modules.ui.fame');
+    local rep;
+    for n, name in ipairs(ch.PAGES) do if name == 'Reputation' then rep = n; end end
+    eq(rep ~= nil, true, 'a Reputation tab');
+    ui.wm.open('character');
+    ch.page = rep;
+    fame.reset();
+    _G.lastIds = {};
+    local before = #packets;
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##fame_refresh'], true, 'Refresh drawn');
+    eq(#packets >= before + 2, true, 'opening the page asks');
+    -- every group with something known, a row at 9 and one part way
+    fame.text_in({ message_modified = 'xifedit:nation|1|10,3,1|4000|12|sandoria=613/9,bastok=275/4,windurst=0/1,norg=0/1' });
+    fame.text_in({ message_modified = 'Area 6 (ABYSSEA_KONSCHTAT): 90 (Level: 2)' });
+    fame.text_in({ message_modified = 'Area 15 (ADOULIN): 0 (Level: 1)' });
+    frames(2);
+    noErrors();
+    ch.page = 1;
+    fame.reset();
+    ui.wm.close('character');
+end);
+
 return results;

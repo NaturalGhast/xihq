@@ -1,7 +1,8 @@
 --[[
 * xifui - the Character window's other pages, in FFXIV's manner, with what FFXI's Status menu shows:
 * Profile (who you are, rank, home point, unity), Classes/Jobs (every job's level, master level and job
-* points), Skills (combat, magic and crafts) and Merits (merit and limit points, job points).
+* points), Skills (combat, magic and crafts), Merits (merit and limit points, job points) and Reputation
+* (your fame in every area, asked of the server: modules/ui/fame.lua).
 * Each page draws in a box (x, y, w, h) and returns how tall it was, so the window can scroll it.
 --]]
 
@@ -297,6 +298,110 @@ function M.merits(dl, x, y, w, h)
         cy = cy + 24 * s;
     end
     return math.max(190 * s, cy - y);
+end
+
+-- ---------------------------------------------------------------- Reputation
+
+M.FAME_BAR = { 0.95, 0.74, 0.30 };
+
+-- An area's emblem: a small dark slot with a ring in the area's colour and its letters.
+local function fameEmblem(dl, a, x, y, size, known)
+    local s = theme.s;
+    theme.slot(dl, x, y, x + size, y + size, nil, false);
+    local cx, cy, r = x + size / 2, y + size / 2, size * 0.36;
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ a.col[1] * 0.30, a.col[2] * 0.30, a.col[3] * 0.30 }, 0.95), 24);
+    dl:AddCircle({ cx, cy }, r, theme.u32(a.col, known and 0.95 or 0.35), 24, 1.5 * s);
+    W.textCentre(dl, cx, cy - 7 * s, a.abbr, known and theme.C.title or theme.C.dim, 11, 'number');
+end
+
+---One area as FFXIV's Reputation lists a tribe: emblem, name, a thin bar, the level in gold, the points.
+function M.fameRow(dl, a, x, y, w)
+    local s = theme.s;
+    local fame = require('modules.ui.fame');
+    local f = fame.get(a.id);
+    local isize = 36 * s;
+    fameEmblem(dl, a, x, y + 2 * s, isize, f ~= nil);
+    local tx, right = x + isize + 12 * s, x + w;
+    W.text(dl, tx, y, a.name, f and theme.C.text or theme.C.dim, 15);
+    local by = y + 23 * s;
+    local level, frac, need;
+    if f then level, frac, need = fame.progress(f.points, f.level); end
+    theme.gauge(dl, tx, by, right, by + 7 * s, frac or 0, M.FAME_BAR);
+    local ly = by + 11 * s;
+    if f then
+        W.text(dl, tx, ly, 'Fame ' .. level, theme.C.gold, 13);
+        if need then
+            W.textRight(dl, right, ly, ('%d / %d'):format(f.points, need), theme.C.text, 13, 'number');
+        else
+            W.textRight(dl, right, ly, 'MAX', theme.C.good, 12, 'number');
+        end
+    else
+        W.text(dl, tx, ly, 'Not known', theme.C.dim, 13);
+    end
+    local mx, my = imgui.GetMousePos();
+    if mx >= x and mx <= right and my >= y and my < y + 52 * s then
+        local lines = { { a.name, theme.C.gold, 15, true } };
+        if f then
+            lines[#lines + 1] = { ('Fame %d of 9  ·  %d points'):format(level, f.points), theme.C.text, 13 };
+            if need then
+                lines[#lines + 1] = { ('%d more to fame %d'):format(need - f.points, level + 1), theme.C.dim, 13 };
+            end
+        else
+            lines[#lines + 1] = { 'The server tells this one only to GM characters (!getfame).', theme.C.dim, 13 };
+        end
+        W.tip(lines);
+    end
+    return y + 52 * s;
+end
+
+-- A group's rows; an all-unknown Abyssea or Ulbuka is one dim line rather than a column of blanks.
+local function fameGroup(dl, g, x, y, w)
+    local s = theme.s;
+    local fame = require('modules.ui.fame');
+    local list, any = {}, false;
+    for _, a in ipairs(fame.AREAS) do
+        if a.group == g then
+            list[#list + 1] = a;
+            any = any or fame.get(a.id) ~= nil;
+        end
+    end
+    y = W.headingAt(dl, x, y, w, fame.GROUPS[g], g <= 2 and 'shield' or 'star');
+    if not any and g >= 3 then
+        W.text(dl, x + 6 * s, y, 'Not known: the server tells it only to GM characters.', theme.C.dim, 13);
+        return y + 26 * s;
+    end
+    for _, a in ipairs(list) do y = M.fameRow(dl, a, x + 4 * s, y, w - 8 * s); end
+    return y + 6 * s;
+end
+
+function M.reputation(dl, x, y, w, h)
+    local s = theme.s;
+    local fame = require('modules.ui.fame');
+    local me = game.me() or {};
+    if fame.who ~= me.name then fame.reset(); fame.who = me.name; end
+    fame.maybeAsk();
+    fame.tick();
+
+    -- across the top: what fame is, where the numbers stand, and Refresh
+    W.text(dl, x, y + 5 * s, 'Fame: how well each place knows you, from 1 to 9.', theme.C.dim, 13);
+    local bw = 110 * s;
+    imgui.SetCursorScreenPos({ x + w - bw, y });
+    if W.button('##fame_refresh', fame.waiting() and 'Asking...' or 'Refresh', bw, 28 * s) then
+        fame.askedAt = nil;
+        fame.ask();
+    end
+    local say, tone = fame.status();
+    if say then W.textRight(dl, x + w - bw - 12 * s, y + 5 * s, say, theme.C[tone] or theme.C.dim, 13); end
+    local top = y + 40 * s;
+
+    local gap = 22 * s;
+    local cw = (w - gap) / 2;
+    -- left: the nations, the other towns and Adoulin; right: Abyssea's nine
+    local ly = fameGroup(dl, 1, x, top, cw);
+    ly = fameGroup(dl, 2, x, ly + 4 * s, cw);
+    ly = fameGroup(dl, 4, x, ly + 4 * s, cw);
+    local ry = fameGroup(dl, 3, x + cw + gap, top, cw);
+    return math.max(ly, ry) - y;
 end
 
 return M;

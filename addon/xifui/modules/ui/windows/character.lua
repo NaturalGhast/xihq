@@ -282,7 +282,7 @@ local function attributes(win, x, y, bottom)
 end
 
 -- The pages, as FFXIV's Character window's tabs (FFXI's Status menu's contents).
-M.PAGES = { 'Attributes', 'Profile', 'Classes/Jobs', 'Skills', 'Merits' };
+M.PAGES = { 'Attributes', 'Profile', 'Classes/Jobs', 'Skills', 'Merits', 'Reputation' };
 M.page = 1;
 
 local function draw(win)
@@ -302,7 +302,7 @@ local function draw(win)
     end
     -- the other pages scroll when they run longer than the window
     local pages = require('modules.ui.windows.charpages');
-    local fn = ({ pages.profile, pages.jobs, pages.skills, pages.merits })[M.page - 1];
+    local fn = ({ pages.profile, pages.jobs, pages.skills, pages.merits, pages.reputation })[M.page - 1];
     imgui.SetCursorScreenPos({ x, y });
     if imgui.BeginChild('##charpage' .. M.page, { win.w, bottom - y }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
         local cx, cy = imgui.GetCursorScreenPos();
