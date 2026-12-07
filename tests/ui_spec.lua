@@ -3525,7 +3525,7 @@ test('hotbars: ten bars of twelve, each on or off and laid out 12x1 .. 1x12', fu
     eq(c .. ' ' .. r, '1 1', 'slot 6 of 4x3: second column, second row');
     local w2, h2 = ui.wm.hudBox(def, 1);
     eq(w2 < w1 and h2 > h1, true, 'the HUD element takes the layout\'s size');
-    eq(h2, 3 * 46 + 2 * 5, 'three rows');
+    eq(h2, 3 * hotbar.SIZE + 2 * hotbar.GAP, 'three rows');
     hb.setCols(1, 7);
     eq(hb.cols(1), 12, 'a layout that is not one: 12x1');
     hb.setCols(1, 12);
@@ -4692,6 +4692,10 @@ test('hotbars: pages, as FFXIV: a bar with paging steps through the sets, its ke
     eq(w1, slotsW + 2 * pad1, 'room on both sides');
     local w2, _, pad2 = hotbar.box(2);
     eq(pad2 .. ' ' .. w2, '0 ' .. slotsW, 'bar 2: no extras, just its slots');
+    -- as big as XIV's: hotbar 1 by default (150% UI, 80% HUD, 3840 wide) is ~21% of the screen, ~806 px,
+    -- so 672 at 100%; the slots and page column within 5% of that
+    local xiv = 0.21 * 3840 / 1.2;
+    eq(math.abs(slotsW + hotbar.NUM_W - xiv) / xiv < 0.05, true, ('hotbar 1 %d wide, XIV %d'):format(slotsW + hotbar.NUM_W, xiv));
     hb.setCycles(2, true);
     local w2p, _, pad2p, left2p, right2p = hotbar.box(2);
     eq(left2p .. ' ' .. right2p .. ' ' .. pad2p, hotbar.NUM_W .. ' 0 ' .. hotbar.NUM_W, 'paging, no lock: the page column, and its room mirrored');

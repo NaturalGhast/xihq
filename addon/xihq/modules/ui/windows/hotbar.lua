@@ -21,7 +21,9 @@ local dik   = require('modules.keys.dik');
 local data  = require('modules.ui.hotbars');
 
 local M = { S = nil, keys = nil, saved = nil, data = data, recastTotal = {} };
-local SIZE, GAP = 46, 5;
+-- A slot and the gap between, as XIV's at 100% UI / HUD size: its default hotbar 1 (150% UI, 80% HUD, 4K)
+-- is ~21% of the screen's width, ~806 px: 672 at 100%, 56 a slot, the icon ~86% of that.
+local SIZE, GAP = 48, 7;
 local NUM_W = 14;    -- the page column: a slim chevron pair and the page's number, left of the slots
 local LOCK_W = 18;   -- bar 1's lock, right of the slots
 M.SIZE, M.GAP, M.NUM_W, M.LOCK_W = SIZE, GAP, NUM_W, LOCK_W;
