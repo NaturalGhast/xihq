@@ -344,4 +344,32 @@ test('the left click that brings the window back: the game takes it for a click,
     eq(#taps, 1, 'Esc sent');
 end);
 
+test('an Esc refused while XIHQ is typing waits: sent once typing is done', function ()
+    reset();
+    B.frame();
+    held[1] = true; send(WM_LBUTTONDOWN); held[1] = nil; send(WM_LBUTTONUP);
+    local typing = true;
+    B.sys.keyTap = function (dik)
+        if typing then error('a XIHQ text box has the keyboard: no key sent'); end
+        taps[#taps + 1] = dik;
+    end;
+    menu = 'playermo';
+    frames(300);                   -- five seconds of typing
+    eq(#taps, 0, 'nothing sent while typing');
+    typing = false;
+    frames(30);
+    eq(#taps >= 1, true, 'sent after');
+    eq(taps[1], 0x01, 'Esc');
+end);
+
+test('an Esc refused for good is given up after a while', function ()
+    reset();
+    B.frame();
+    held[1] = true; send(WM_LBUTTONDOWN); held[1] = nil; send(WM_LBUTTONUP);
+    B.sys.keyTap = function () error('refused'); end;
+    menu = 'playermo';
+    frames(1200);                  -- twenty seconds
+    eq(B.closing, nil, 'given up');
+end);
+
 return results;

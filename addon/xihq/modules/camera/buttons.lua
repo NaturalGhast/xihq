@@ -237,6 +237,7 @@ end
 -- menu, opening within CLICK_MENU seconds of a left click the game got with its target not changed to someone
 -- new, is closed (Esc). Opened any other way (Enter on a player, the game's own keys) it stays.
 local CLICK_MENU, MENU = 0.75, 'playermo';
+local CLOSE_WAIT = 15;   -- seconds the Esc may wait on XIHQ's own typing before the menu is left be
 B.click = nil;        -- { t, target }: the last left click the game got
 B.lastMenu = '';
 B.closing = nil;      -- { t, tries }: Esc sent, the menu not yet gone
@@ -255,7 +256,7 @@ local function closeClickMenu()
         local okT, cur = pcall(B.sys.target);
         cur = okT and cur or 0;
         if cur == B.click.target or cur == 0 then
-            B.closing = { t = now - 1, tries = 0 };
+            B.closing = { t = now - 1, tries = 0, since = now };
             debug.log('buttons: the game opened its command menu from a click on nothing (%.2f s after it): closing it',
                 now - B.click.t);
         end
@@ -264,13 +265,20 @@ local function closeClickMenu()
         if m ~= MENU then
             debug.log('buttons: command menu closed');
             B.closing = nil;
-        elseif B.closing.tries >= 3 then
+        elseif B.closing.tries >= 3 or now - B.closing.since > CLOSE_WAIT then
             debug.log('buttons: command menu would not close');
             B.closing = nil;
         elseif now - B.closing.t >= 0.3 then
-            B.closing.t, B.closing.tries = now, B.closing.tries + 1;
+            B.closing.t = now;
+            -- Always through B.sys.keyTap: XIHQ wraps it so no Esc lands in its own text box (chat.guardTap
+            -- refuses while one has the keyboard). A refused Esc is no try: it is sent once typing is done.
             local ok, err = pcall(B.sys.keyTap, 0x01);   -- Esc
-            if not ok then debug.log('buttons: Esc: %s', tostring(err)); end
+            if ok then
+                B.closing.tries = B.closing.tries + 1;
+            elseif not B.closing.refused then
+                B.closing.refused = true;
+                debug.log('buttons: Esc: %s (waiting)', tostring(err));
+            end
         end
     end
     B.lastMenu = m;
