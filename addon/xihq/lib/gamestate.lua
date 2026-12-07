@@ -82,10 +82,17 @@ function M.interfaceHidden()
     return p ~= 0 and ashita.memory.read_uint8(p + 0xB4) == 1;
 end
 
----True once a character is in the world.
-function M.loggedIn()
+---True while a character is in the world (the party has you), whatever the connection.
+function M.inWorld()
     local party = AshitaCore:GetMemoryManager():GetParty();
     return party ~= nil and party:GetMemberTargetIndex(0) ~= 0;
+end
+
+---True once a character is in the world, in a game session (lib/session: logged in, the server talking).
+function M.loggedIn()
+    if not M.inWorld() then return false; end
+    local ok, on = pcall(function () return require('lib.session').active(); end);
+    return not ok or on == true;
 end
 
 ---The current character's name ('' when none).

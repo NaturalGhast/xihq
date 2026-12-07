@@ -1812,7 +1812,7 @@ end
 function M.draw(scale)
     if not S.enabled then return; end
     -- up through a zone change too (the loading screen), when the character is between zones
-    local zoningNow = package.loaded['modules.ui.zoning'] and package.loaded['modules.ui.zoning'].zoning();
+    local zoningNow = package.loaded['modules.ui.zoning'] and package.loaded['modules.ui.zoning'].betweenZones();
     if not (gamestate.loggedIn() or zoningNow) or gamestate.interfaceHidden() then return; end
     -- Over the world like the HUD: its colours stay readable on any theme (put back after drawing).
     local hud = theme.forHud ~= nil and pcall(theme.forHud, true);

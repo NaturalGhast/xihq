@@ -303,10 +303,11 @@ end
 ---Whether XIHQ's windows are drawn now.
 function M.shown()
     if not M.S or not M.S.enabled then return false; end
-    if not gamestate.loggedIn() then return false; end
+    if not gamestate.inWorld() then return false; end
     if gamestate.interfaceHidden() then return false; end
     if M.S.hide_in_events ~= false and gamestate.event() then return false; end
-    if require('modules.ui.zoning').hidden() then return false; end   -- faded out for a zone change
+    -- faded out for a zone change, or out of a game session (logged out, the connection lost)
+    if require('modules.ui.zoning').hidden() then return false; end
     return true;
 end
 
@@ -315,6 +316,7 @@ end
 function M.titleShown()
     if not M.S or not M.S.enabled then return false; end
     if gamestate.interfaceHidden() then return false; end
+    if require('lib.session').atTitle() then return false; end   -- logged out: the title screen is the game's
     if not require('modules.ui.zoning').zoning() and M.S.hide_in_events ~= false and gamestate.event() then
         return false;
     end

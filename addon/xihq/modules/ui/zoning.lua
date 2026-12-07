@@ -19,6 +19,7 @@ local M = {
     mog      = false,    -- in a Mog House
     title    = nil,      -- the zone being loaded, to show: { zone, mog, place, at } (zonetitle takes it)
     arrivedAt = nil,     -- when the last load ended (the title fades from then)
+    away     = 0,        -- out of a game session (lib/session): 0 in one, 1 out, fading between
 };
 
 M.FADE_OUT     = 0.35;   -- seconds
@@ -29,6 +30,10 @@ M.OUT_TIMEOUT  = 30;     -- a zone-out with no zone-in: the UI comes back
 M.LOAD_TIMEOUT = 25;     -- a zone-in that never finishes: the UI comes back
 
 M.clock = function () return os.clock(); end
+
+local session = require('lib.session');
+---Whether a game session is on (and why not): logged in, the server talking.
+M.sessionOn = function () return session.active(); end
 
 ---Whether the player is drawn (true / false), or nil when it can't be told.
 M.playerShown = function ()
@@ -88,9 +93,34 @@ function M.arrive(t, why)
     if p.zone ~= nil then M.zone, M.mog = p.zone, p.mog; end
 end
 
+-- Out of a game session the UI fades out as for a zone change (at once with zone_fade off), and back
+-- once in one again.
+local function tickAway(t)
+    local on, why = M.sessionOn();
+    if on ~= M.wasOn then
+        M.wasOn = on;
+        pcall(function ()
+            require('lib.debug').log('session: %s', on and 'on' or ('off (' .. tostring(why) .. ')'));
+        end);
+    end
+    -- debugging: the game's menu with the focus as it changes (its error and logout dialogs among them)
+    pcall(function ()
+        local debug = require('lib.debug');
+        if not debug.on then return; end
+        local m = require('lib.gamestate').menu();
+        if m ~= M.lastMenu then M.lastMenu = m; debug.log('session: game menu "%s"', m); end
+    end);
+    local dt = math.max(0, math.min(0.25, t - (M.awayT or t)));
+    M.awayT = t;
+    if not M.fadeOn() then M.away = on and 0 or 1; return; end
+    if on then M.away = math.max(0, M.away - dt / M.FADE_IN);
+    else M.away = math.min(1, M.away + dt / M.FADE_OUT); end
+end
+
 ---Each frame: moves the fade along. Returns the UI's strength now (0-1).
 function M.tick(t)
     t = t or M.clock();
+    tickAway(t);
     if M.state == 'out' then
         local k = M.FADE_OUT > 0 and (t - M.outAt) / M.FADE_OUT + 1e-9 or 1;
         M.alpha = k >= 1 and 0 or math.max(0, (M.from or 1) * (1 - k));
@@ -118,10 +148,10 @@ function M.tick(t)
     return M.strength();
 end
 
----How much of the UI shows now (1 with zone_fade off).
+---How much of the UI shows now (with zone_fade off: 1, or 0 out of a session).
 function M.strength()
-    if not M.fadeOn() then return 1; end
-    return M.alpha;
+    local a = M.fadeOn() and M.alpha or 1;
+    return a * (1 - (M.away or 0));
 end
 
 ---How far into a load the screen is (0-1, whatever zone_fade says): the spinner's strength.
@@ -140,6 +170,11 @@ function M.zoning()
     return M.state == 'out' or M.state == 'loading';
 end
 
+---True while between zones, not at the title screen (a logout's 0x00B isn't a zone change).
+function M.betweenZones()
+    return M.zoning() and not session.atTitle();
+end
+
 function M.packet_in(e)
     if e.id == 0x00B then
         M.zoneOut();
@@ -154,6 +189,7 @@ end
 ---Back to the start (tests, unload).
 function M.reset()
     M.state, M.alpha, M.zone, M.mog, M.title, M.pending, M.arrivedAt = 'idle', 1, nil, false, nil, nil, nil;
+    M.away, M.awayT, M.wasOn = 0, nil, nil;
 end
 
 return M;

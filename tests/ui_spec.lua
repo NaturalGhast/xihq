@@ -189,6 +189,7 @@ local player = setmetatable({
     GetStat = function () return 10; end, GetStatModifier = function () return 2; end,
     GetExpCurrent = function () return 100; end, GetExpNeeded = function () return 1000; end,
     GetBuffs = function () return { [0] = 40, [1] = 255 }; end,
+    GetLoginStatus = function () return 2; end,   -- in the world (lib/session)
 }, { __index = function () return function () return 0; end; end });
 local inventory = {
     GetContainerCountMax = function (_, bag) return bag == 0 and 30 or 0; end,
@@ -6029,6 +6030,76 @@ test('zone change in the windows: the windows out, the name and spinner over the
     eq(zt.now, nil, 'and gone');
     noErrors();
     Z.playerShown, zt.zoneName, zt.clock, Z.clock = realShown, realName, realClock, realZClock;
+    Z.reset();
+end);
+
+test('session: logged out or the server gone quiet, the windows fade and keys go to the game; back in, back', function ()
+    local Z = require('modules.ui.zoning');
+    local Sn = require('lib.session');
+    local gs = require('lib.gamestate');
+    local realStatus, realClock = Sn.loginStatus, Sn.clock;
+    local st, now = 2, 0;
+    Sn.loginStatus = function () return st; end
+    Sn.clock = function () return now; end
+    Sn.reset();
+    Z.reset();
+    Z.S = ui.S;
+    local function run(a, b) for x = a, b, 0.05 do Z.tick(x); end end
+    run(0, 1);
+    eq(ui.shown(), true, 'in a session: the windows');
+    eq(gs.loggedIn(), true, 'logged in');
+    -- logged out: the title screen and character select are the game's
+    st = 0;
+    eq(gs.loggedIn(), false, 'at the title: keys to the game');
+    run(1.05, 1.15);
+    eq(Z.strength() > 0.2 and Z.strength() < 0.8, true, 'fading out: ' .. Z.strength());
+    run(1.2, 2);
+    eq(Z.strength(), 0, 'gone');
+    eq(ui.shown(), false, 'no windows');
+    eq(ui.titleShown(), false, 'no zone name or spinner at the title');
+    Z.zoneOut(2.1);
+    eq(Z.betweenZones(), false, 'a logout\'s 0x00B: not a zone change (no chat over the title)');
+    Z.reset();
+    -- in the world again (a relog's zone-in)
+    st = 2;
+    run(3, 4);
+    eq(Z.strength(), 1, 'back');
+    eq(ui.shown(), true, 'the windows back');
+    -- the server goes quiet: the game's time-out
+    now = 100;
+    Sn.packet_in();
+    now = 100 + Sn.SILENT - 1;
+    eq(Sn.active(), true, 'quiet a while: still on');
+    now = 100 + Sn.SILENT;
+    eq(Sn.active(), false, 'quiet too long: lost');
+    eq(gs.loggedIn(), false, 'keys to the game (its dialog)');
+    run(30, 31);
+    eq(ui.shown(), false, 'the windows gone');
+    now = 300;
+    eq(Sn.active(), false, 'stays lost');
+    Sn.packet_in();
+    eq(Sn.active(), true, 'the server again: on');
+    -- lost, then the title (OK on the game's dialog): the next session starts afresh
+    now = 400;
+    eq(Sn.active(), false, 'lost again');
+    st = 0;
+    Sn.active();
+    st = 2;
+    eq(Sn.active(), true, 'logged in again: on');
+    -- with the fade off: at once
+    Z.S = { zone_fade = false };
+    st = 0;
+    Z.tick(50);
+    eq(Z.strength(), 0, 'fade off: gone at once');
+    st = 2;
+    Z.tick(50.1);
+    eq(Z.strength(), 1, 'and back at once');
+    -- the login state unreadable: on
+    Sn.loginStatus = function () return nil; end
+    eq(Sn.active(), true, 'can\'t tell: on');
+    Sn.loginStatus, Sn.clock = realStatus, realClock;
+    Sn.reset();
+    Z.S = ui.S;
     Z.reset();
 end);
 
