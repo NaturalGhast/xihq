@@ -1166,6 +1166,8 @@ end
 function M.draw(scale)
     if not S.enabled then return; end
     if not gamestate.loggedIn() or gamestate.interfaceHidden() then return; end
+    -- Over the world like the HUD: its colours stay readable on any theme (put back after drawing).
+    local hud = theme.forHud ~= nil and pcall(theme.forHud, true);
 
     local fontSize = math.floor(S.font_size * (S.auto_scale and scale or 1) + 0.5);
     local k = fontSize / 15;
@@ -1278,6 +1280,7 @@ function M.draw(scale)
     imgui.PopStyleVar(2);
     if pushed then imgui.PopFont(); end
     look.fontPx = nil;
+    if hud then pcall(theme.forHud, false); end
     if not okWin then error(errWin, 0); end
 end
 
