@@ -146,6 +146,27 @@ M.drawGrip = drawGrip;
 
 local GRIP_COLS = { ImGuiCol_ResizeGrip, ImGuiCol_ResizeGripHovered, ImGuiCol_ResizeGripActive };
 
+M.MARGIN = 8;   -- screen px kept clear around a window that fills the screen
+
+---The most a window may take of the screen.
+function M.fit(sw, sh) return sw - 2 * M.MARGIN, sh - 2 * M.MARGIN; end
+
+---Where a window goes the first time: its def's place, or centred when it takes most of the screen.
+function M.place(def, w, h, sw, sh)
+    local px, py = (def.x or 0.3) * sw, (def.y or 0.2) * sh;
+    if w > sw * 0.6 then px = (sw - w) / 2; end
+    if h > sh * 0.75 then py = (sh - h) / 2; end
+    return px, py;
+end
+
+---A window's place moved just enough to be all on the screen.
+function M.keepOn(px, py, w, h, sw, sh)
+    local m = M.MARGIN;
+    px = math.max(m, math.min(px, sw - w - m));
+    py = math.max(m, math.min(py, sh - h - m));
+    return px, py;
+end
+
 local function drawFramed(def, st, sw, sh)
     local s = theme.s;
     local resizable = M.resizable(def);
@@ -153,19 +174,28 @@ local function drawFramed(def, st, sw, sh)
     local dx0, dy0, dh = nil, nil, nil;
     if def.dock then dx0, dy0, dh = def.dock(sw, sh); end
     if dh then h = dh; end
+    -- never bigger than the screen, and kept on it (a big window at a big size would run off it)
+    local fitW, fitH = M.fit(sw, sh);
+    local force = false;
+    if w > fitW then w, force = fitW, true; end
+    if not dh and h > fitH then h, force = fitH, true; end
+    local minW = math.min((def.minW or def.w) * s, fitW);
+    local minH = math.min((def.minH or def.h) * s, fitH);
     if dx0 then
         imgui.SetNextWindowPos({ dx0, dy0 }, ImGuiCond_Always);
-    elseif st.x then
-        imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
     else
-        imgui.SetNextWindowPos({ (def.x or 0.3) * sw, (def.y or 0.2) * sh }, ImGuiCond_Appearing);
+        local px, py, first = st.x, st.y, st.x == nil;
+        if first then px, py = M.place(def, w, h, sw, sh); end
+        local cx, cy = M.keepOn(px, py, w, h, sw, sh);
+        if cx ~= px or cy ~= py or first then st.x, st.y = cx, cy; moving[def.id] = true; end
+        imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
     end
     if resizable and dh then
         imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
-        imgui.SetNextWindowSizeConstraints({ (def.minW or def.w) * s, h }, { sw, h });
+        imgui.SetNextWindowSizeConstraints({ minW, h }, { fitW, h });
     elseif resizable then
-        imgui.SetNextWindowSize({ w, h }, ImGuiCond_Appearing);
-        imgui.SetNextWindowSizeConstraints({ (def.minW or def.w) * s, (def.minH or def.h) * s }, { sw, sh });
+        imgui.SetNextWindowSize({ w, h }, force and ImGuiCond_Always or ImGuiCond_Appearing);
+        imgui.SetNextWindowSizeConstraints({ minW, minH }, { fitW, fitH });
     else
         imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     end

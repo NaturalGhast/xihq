@@ -1631,6 +1631,18 @@ test('windows: every framed one resizes by its corner, HUD pieces do not; the ma
     end
     eq(framed > 15, true, 'the framed windows');
     eq(wm.resizable({ id = 'x', resizable = false }), false, 'a window may say no');
+    -- kept on the screen: moved in just enough, never bigger than it; big windows start centred
+    local fw, fh = wm.fit(1920, 1080);
+    eq(fw .. 'x' .. fh, (1920 - 2 * wm.MARGIN) .. 'x' .. (1080 - 2 * wm.MARGIN), 'the most a window takes');
+    local x, y = wm.keepOn(1800, -40, 400, 300, 1920, 1080);
+    eq(x .. ',' .. y, (1920 - 400 - wm.MARGIN) .. ',' .. wm.MARGIN, 'pulled back on');
+    x, y = wm.keepOn(300, 200, 400, 300, 1920, 1080);
+    eq(x .. ',' .. y, '300,200', 'left alone when on');
+    x, y = wm.place({ x = 0.2, y = 0.12 }, 1700, 1000, 1920, 1080);
+    eq(x .. ',' .. y, '110,40', 'a big one centred');
+    x, y = wm.place({ x = 0.2, y = 0.12 }, 600, 400, 1920, 1080);
+    eq(x .. ',' .. math.floor(y + 0.5), '384,130', 'a small one where its def says');
+    eq(wm.defs.auction.minW < wm.defs.auction.w and wm.defs.auction.minH < wm.defs.auction.h, true, 'the auction house can shrink');
     local area = require('modules.ui.windows.areamap');
     local mini = require('modules.ui.windows.minimap');
     local real = mini.zoneName;

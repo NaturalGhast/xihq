@@ -144,15 +144,24 @@ local function sales(dl, x, y, w, h, id, stack)
     end
 end
 
-local function news(dl, x, y)
+---Lines of text wrapped to a width (all on one line when no width). Returns y under them.
+local function lines(dl, x, y, text, col, size, width)
     local s = theme.s;
+    for _, line in ipairs(width and W.wrap(text, width, size) or { text }) do
+        W.text(dl, x, y, line, col, size);
+        y = y + (size + 5) * s;
+    end
+    return y;
+end
+
+---The last answers (and a warning when none came), wrapped to width when given.
+local function news(dl, x, y, width)
     for k, n in ipairs(auction.news) do
         if k > 2 or auction.now() - n.at > 20 then break; end
-        W.text(dl, x, y, n.text, n.ok and theme.C.dim or theme.C.orange, 13);
-        y = y + 19 * s;
+        y = lines(dl, x, y, n.text, n.ok and theme.C.dim or theme.C.orange, 13, width);
     end
     if auction.unanswered() then
-        W.text(dl, x, y, 'No answer: the auction house answers only in a town that has one.', theme.C.orange, 13);
+        lines(dl, x, y, 'No answer: the auction house answers only in a town that has one.', theme.C.orange, 13, width);
     end
 end
 
@@ -278,25 +287,29 @@ local function bidPane(dl, x, y, w, h)
     else
         V.stack = false;
     end
-    local footer = 104 * s;
+    local footer = (w < 420 * s and 124 or 104) * s;   -- narrow: the note takes two lines
     sales(dl, x, cy, w, y + h - footer - cy, id, V.stack);
     -- bid
     local by = y + h - footer + 12 * s;
     W.label(dl, x, by + 5 * s, 'YOUR BID', 12);
+    -- the gil box and the button share what's left when the pane is narrow
+    local bidW = math.min(130 * s, w * 0.28);
+    local inW = math.max(60 * s, math.min(140 * s, w - 80 * s - bidW - 12 * s));
     imgui.SetCursorScreenPos({ x + 80 * s, by });
-    imgui.PushItemWidth(140 * s);
+    imgui.PushItemWidth(inW);
     imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
     local entered = imgui.InputTextWithHint('##ahbid', 'gil', V.bid, 12,
         bit.bor(ImGuiInputTextFlags_CharsDecimal or 0, ImGuiInputTextFlags_EnterReturnsTrue or 0));
     imgui.PopStyleColor(1);
     imgui.PopItemWidth();
-    imgui.SetCursorScreenPos({ x + w - 130 * s, by - 2 * s });
-    if W.button('##ahbidgo', 'Bid', 130 * s, 30 * s) or entered then
+    imgui.SetCursorScreenPos({ x + w - bidW, by - 2 * s });
+    if W.button('##ahbidgo', 'Bid', bidW, 30 * s) or entered then
         local ok, why = auction.bid(id, tonumber(V.bid[1]) or 0, V.stack);
         if not ok then auction.say(why, false); end
     end
-    W.text(dl, x, by + 36 * s, ('You have %s gil. A bid buys the cheapest one at or below it, for the bid.'):format(fmt(game.gil())), theme.C.dim, 12);
-    news(dl, x, by + 58 * s);
+    local ny = lines(dl, x, by + 36 * s, ('You have %s gil. A bid buys the cheapest one at or below it, for the bid.'):format(fmt(game.gil())),
+        theme.C.dim, 12, w);
+    news(dl, x, ny + 4 * s, w);
 end
 
 local function browse(dl, x, y, w, h)
@@ -449,7 +462,7 @@ local function draw(win)
     imgui.Dummy({ 1, 1 });
 end
 
-M.def = { id = 'auction', title = 'Auction House', w = 1120, h = 660, x = 0.20, y = 0.12, draw = draw,
+M.def = { id = 'auction', title = 'Auction House', w = 1120, h = 660, x = 0.20, y = 0.12, minW = 860, minH = 480, draw = draw,
     onClose = function () ahsearch.clear(); V.asked = false; end };
 
 return M;
