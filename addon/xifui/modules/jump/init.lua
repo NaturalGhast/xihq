@@ -68,6 +68,9 @@ local M = {
 
 M.EMOTE_CMD = '/jump motion'
 
+-- False while xifui is off (classic mode, M.setOn): no jump, and the jump motions as the game has them.
+M.on = true
+
 ---Tells the player something in the chat log (set by xifui).
 M.say = function () end
 local toldOff = false;   -- the jump being off here has been said (once a load)
@@ -111,7 +114,7 @@ local T;   -- the motion trace: { r, untilT, name, v0, lifted }
 ---Has the jump motions flattened when the emote is on: now (force), or when the zone has changed or a
 ---copy changed has gone (checked every FLAT_CHECK seconds).
 local function ensureFlat(force, why)
-    if not M.EMOTE or probe.flattening() or not world.check() then return; end
+    if not M.on or not M.EMOTE or probe.flattening() or not world.check() then return; end
     local now = M.now();
     if not force and now - flat.checked < M.FLAT_CHECK then return; end
     flat.checked = now;
@@ -197,6 +200,7 @@ function M.jumping() return J ~= nil; end
 
 ---Space: jumps, if standing on something and free to.
 function M.press()
+    if not M.on then return false, 'xifui off'; end
     if J then return false, 'already in the air'; end
     local here, whyNot = world.check();
     if not here then
@@ -257,6 +261,7 @@ end
 
 ---Each scene: the height along the arc.
 function M.frame()
+    if not M.on then return; end
     ensureFlat();
     if T then
         local ok = pcall(traceFrame);
@@ -345,6 +350,38 @@ function M.gameFrame(r, t, now, px, py, x, y)
     end
     probe.setHeight(r, h);
     J.last = h;
+end
+
+---xifui off (classic mode: on false) or back on. Off: a jump in the air is put on the floor below it at
+---once (the game's fall test; where it can't be asked, the height it jumped from), a flatten under way
+---stops and every jump motion changed is put back (the game's own /jump emote, lift and all), a jumptest
+---lift, hold or watch ends, and nothing more is written. On: the emote's motions are flattened again if
+---the emote is on.
+function M.setOn(on)
+    on = on ~= false;
+    if on == M.on then return; end
+    M.on = on;
+    if on then
+        flat.checked = -1;
+        ensureFlat(true, 'xifui on');
+        return;
+    end
+    if J then
+        local r, base = J.r, J.base;
+        J = nil;
+        local ok, err = pcall(function ()
+            local ent = probe.entity();
+            local x, h, y = ent:GetLocalPositionX(r.idx), ent:GetLocalPositionZ(r.idx), ent:GetLocalPositionY(r.idx);
+            local hit = M.landTest(x, h - 0.05, y, x, h + M.SETTLE, y);
+            if hit and hit > h + 0.02 then probe.setHeight(r, hit);
+            elseif hit == false and h < base then probe.setHeight(r, base); end   -- (up is smaller)
+        end);
+        debug.log('jump: xifui off in the air: %s', ok and 'put down' or tostring(err));
+    end
+    T = nil;
+    flat.zone = nil;
+    local ok, n = pcall(probe.standDown);
+    debug.log('jump: xifui off: %s', ok and (tostring(n) .. ' jump motions put back') or tostring(n));
 end
 
 function M.unload()

@@ -260,4 +260,91 @@ test('xifui on / off: Ctrl+Shift+X, even with xifui\'s keys off and in menus', f
     keys.onAction = function () end
 end);
 
+-- ---------------------------------------------------------------- classic mode (all of xifui off)
+local classic = require('modules.classic');
+local SPACE, F1, X = 0x39, 0x3B, 0x2D;
+
+test('classic mode: every part off, and each back as it was', function ()
+    local s = { chat = { enabled = true }, camera = { enabled = false }, keys = settings, ui = { enabled = true } };
+    settings.enabled = true;
+    eq(classic.switch(s, true), true, 'off');
+    eq(classic.isOff(s), true, 'classic');
+    for _, k in ipairs({ 'chat', 'camera', 'keys', 'ui' }) do eq(s[k].enabled, false, k .. ' off'); end
+    eq(classic.switch(s, true), false, 'off already');
+    eq(classic.switch(s, false), true, 'on');
+    eq(s.chat.enabled, true, 'chat back'); eq(s.keys.enabled, true, 'keys back'); eq(s.ui.enabled, true, 'ui back');
+    eq(s.camera.enabled, false, 'mouselook stays off: it was');
+    eq(classic.switch(s, false), false, 'on already');
+end);
+
+test('classic mode: Space, Tab and F1 are the game\'s; only Ctrl+Shift+X is xifui\'s', function ()
+    keys.usePreset('game');
+    local s = { chat = { enabled = true }, camera = { enabled = true }, keys = settings, ui = { enabled = true } };
+    local fired = {};
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.ownActive = function () return true; end   -- xifui's windows on: Tab is its targeting
+    keys.rebuild();
+    only(frame({ SPACE }), {}, 'on: Space is the jump');
+    eq(fired[1], 'jump', 'jumped'); frame({});
+    eq(keys.changed[SPACE], true, 'on: Space\'s press kept from the game');
+    only(frame({ TAB }), {}, 'on: Tab is xifui\'s');
+    frame({});
+    fired = {};
+    classic.switch(s, true);
+    keys.ownActive = function () return false; end   -- (the windows' part off)
+    keys.rebuild();
+    only(frame({ SPACE }), { SPACE }, 'off: Space reaches the game');
+    frame({});
+    only(frame({ TAB }), { TAB }, 'off: Tab'); frame({});
+    only(frame({ F1 }), { F1 }, 'off: F1'); frame({});
+    only(frame({ W, A }), { W, A }, 'off: movement as it is'); frame({});
+    eq(#fired, 0, 'off: nothing of xifui\'s fired');
+    local d = { key = SPACE, down = true };
+    keys.key_data(d);
+    eq(d.blocked, nil, 'off: Space\'s press reaches the game');
+    only(frame({ LCTRL, LSHIFT, X }), { LCTRL, LSHIFT }, 'off: the on/off key still taken');
+    eq(fired[1], 'xifui_toggle', 'and works'); frame({});
+    fired = {};
+    classic.switch(s, false);
+    keys.ownActive = function () return true; end
+    keys.rebuild();
+    only(frame({ SPACE }), {}, 'on again: Space jumps');
+    eq(fired[1], 'jump', 'jumped again'); frame({});
+    keys.onAction = function () end
+    keys.ownActive = function () return false; end
+    keys.rebuild();
+end);
+
+test('classic mode: the jump, buttons, held keys and what waited for the game stand down, and come back', function ()
+    local calls = {};
+    local function rec(name) return function (...) calls[#calls + 1] = name .. ':' .. tostring((...)); end end
+    local B = require('modules.camera.buttons');
+    local keypass = { on = true };
+    local d = {
+        jump = { setOn = rec('jump') }, buttons = B, keypass = keypass, keys = keys,
+        chat = { standDown = rec('chat') }, interact = { cancel = rec('interact') },
+        targeting = { reset = rec('targeting') },
+    };
+    -- a press xifui still had to make for the game (Enter, a moment after a click)
+    keys.tap(0x1C, 3);
+    local s = { classic = true };
+    classic.apply(s, d);
+    eq(table.concat(calls, ' '), 'jump:false chat:nil interact:nil targeting:nil', 'stood down');
+    eq(B.on, false, 'buttons off'); eq(keypass.on, false, 'keys over windows off');
+    settings.enabled = false;
+    only(frame({}), {}, 'no tap left for the game');
+    settings.enabled = true;
+    -- the buttons: the activation click reaches the game, and no release is made up for it
+    B.sys.front = function () return false; end
+    local e = { message = 0x201, x = 1, y = 2 };
+    eq(B.activation(e), false, 'activation click the game\'s'); eq(e.blocked, nil, 'not blocked');
+    B.seen({ message = 0x201, x = 1, y = 2 });
+    eq(next(B.down), nil, 'presses not counted');
+    calls = {};
+    s.classic = false;
+    classic.apply(s, d);
+    eq(table.concat(calls, ' '), 'jump:true', 'jump back, nothing cleared');
+    eq(B.on, true, 'buttons back'); eq(keypass.on, true, 'keys over windows back');
+end);
+
 return results;

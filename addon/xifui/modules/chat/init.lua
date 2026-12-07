@@ -310,6 +310,13 @@ local function inputClosed()
     dbg('input line closed');
 end
 
+---The chat window turned off (xifui off): an input line open is closed, so no key stays kept from the game.
+function M.standDown()
+    if not owned() then return; end
+    C.typing, C.openWith, C.opening = false, nil, nil;
+    inputClosed();
+end
+
 function M.key_data(e)
     dbgEvent('key_data', ('dik=0x%X'):format(e.key or -1), 'down=' .. tostring(e.down), e.blocked);
     local k = e.key;

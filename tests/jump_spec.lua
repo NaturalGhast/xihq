@@ -738,6 +738,48 @@ test('off an XI: Forever Offline world: no jump (said once), no flatten, no jump
     J.say, J.command = function () end, cmd;
 end);
 
+test('xifui off: a jump in the air is put down, Space does nothing, the jump motions go back; on again flattens them', function ()
+    local cmd, land = J.command, J.landTest;
+    J.command = function () end
+    gameFloor(function () return H; end);            -- the floor at the start's height
+    flatCalls, unflatCalls = 0, 0; zoneNow = 100; flatN, flatOk = 1, true;
+    reset(); clock = 800;
+    J.configure({ emote_anim = true });
+    eq(flatCalls, 1, 'flattened (emote on)');
+    eq(J.press(), true, 'jumped');
+    clock = 800 + J.RISE * 0.5; J.frame();
+    eq(entPos.h < H - 0.5, true, 'in the air (up is smaller)');
+    J.setOn(false);
+    eq(J.jumping(), false, 'not jumping'); near(entPos.h, H, 'put down on the floor');
+    eq(unflatCalls, 1, 'the jump motions put back');
+    local ok, why = J.press();
+    eq(ok, false, 'Space does nothing'); eq(why, 'xifui off', 'why');
+    entPos.h = H - 0.3;                              -- the game moves the character about: left alone
+    clock = 805; J.frame();
+    near(entPos.h, H - 0.3, 'nothing written');
+    eq(flatCalls, 1, 'not flattened while off');
+    J.configure({ emote_anim = false }); J.configure({ emote_anim = true });
+    eq(flatCalls, 1, 'the emote turned on while off: still not flattened');
+    J.setOn(true);
+    eq(flatCalls, 2, 'on again: flattened again');
+    reset();
+    eq(J.press(), true, 'jumps again');
+    clock = 805 + 2 * J.RISE + 0.01; J.frame();
+    J.configure({ emote_anim = false });
+    J.command, J.landTest = cmd, land;
+end);
+
+test('xifui off with no fall test to ask: a jump in the air goes back to the height it jumped from', function ()
+    noGameFloor();
+    reset(); clock = 900;
+    J.press();
+    clock = 900 + J.RISE; J.frame();
+    J.setOn(false);
+    near(entPos.h, H, 'back where it began');
+    J.setOn(true);
+    eq(J.jumping(), false, 'not jumping');
+end);
+
 test('no jump while busy', function ()
     reset();
     J.busy = function () return true; end

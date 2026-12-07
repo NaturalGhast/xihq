@@ -259,6 +259,9 @@ end
 M.DRAG_PX, M.RCLICK_TIME = 6, 0.4;   -- as the camera's: a right press that moves or is held is a drag
 local rpress;   -- a right press held from the game until it's clear whether it's a click or a drag
 
+---xifui off (classic mode): a right press held back, or a click's release to swallow, is forgotten.
+function M.reset() rpress, swallowUp = nil, false; end
+
 ---mouse, when mouselook is off: a press on someone targets them straight away; a right click acts on them.
 function M.mouse(e, free)
     if e.message == WM_LBUTTONUP and swallowUp then

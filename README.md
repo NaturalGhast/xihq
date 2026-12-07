@@ -99,7 +99,9 @@ bound stay the game's (macro palettes). To get the game's own menus back: `/xifu
 loaded too, turn off its party list, target bar and hotbars.
 
 **Ctrl+Shift+X** (or `/xifui off`) turns all of xifui off at once: the game's own menus, HUD, camera,
-keys and chat log, as without xifui, in case something goes wrong. It stays off across reloads until
+chat log and controls, as without xifui, in case something goes wrong. The controls go back to the game's
+too: Space, Tab, the F-keys and the movement keys do what the game does with them (no jump, no remapping),
+and the mouse is the game's (no mouselook, no click targeting). It stays off across reloads until
 Ctrl+Shift+X again (or `/xifui on`) puts back what was on. The key can be changed with the others.
 
 ### The FFXIV look

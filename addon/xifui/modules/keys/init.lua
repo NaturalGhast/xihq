@@ -207,6 +207,9 @@ local ownDown = {};    -- own keys held last poll (a press counts once)
 ---Holds a native key for the game for a few polls (e.g. the game's main menu, from xifui's menu).
 function M.tap(k, polls) taps[k] = polls or 3; end
 
+---Presses xifui still had to make for the game are dropped (xifui off: the game's keys are its own).
+function M.clearTaps() taps = {}; end
+
 local function applyTaps(p)
     for k, n in pairs(taps) do
         p[k] = 0x80;

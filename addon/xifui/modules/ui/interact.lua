@@ -370,4 +370,10 @@ function M.dropped(d, x, y)
     return false;
 end
 
+
+---xifui off (classic mode): what waited to be done a moment after targeting (talk, attack) is dropped.
+function M.cancel()
+    later, watch = {}, nil;
+end
+
 return M;

@@ -131,6 +131,7 @@ settings.register('settings', 'xifui_settings_update', function (s)
         ui.settingsChanged(s.ui);
         targeting.enabled = s.ui.enabled and s.ui.click_target;
         chatmod.loadFont();
+        xui.applyClassic();
     end
     settings.save();
 end);
@@ -141,7 +142,16 @@ end
 
 -- ---------------------------------------------------------------- all of xifui off (classic UI) and on
 
-local PARTS = { 'chat', 'camera', 'keys', 'ui' };
+local classic = require('modules.classic');
+
+---Classic mode on what has no 'enabled' of its own: Space jump, the game's view of the mouse buttons, keys
+---kept over windows, what waited to be done for the game (modules/classic).
+function xui.applyClassic()
+    classic.apply(xui.settings, {
+        jump = jump, buttons = require('modules.camera.buttons'), keypass = require('lib.keypass'),
+        keys = keys, chat = chatmod, interact = require('modules.ui.interact'), targeting = targeting,
+    });
+end
 
 ---Puts each part's settings into effect (after its 'enabled' changed).
 local function applyParts()
@@ -151,26 +161,18 @@ local function applyParts()
     targeting.enabled = s.ui.enabled and s.ui.click_target;
     pcall(function () require('modules.ui.interact').enabled = targeting.enabled; end);
     pcall(ui.ownWindows, s.ui);
+    xui.applyClassic();
 end
 
----All of xifui off (true: the game's own menus, camera, keys and chat log, as without xifui) or back on
----(each part as it was). Kept across reloads. The on/off key stays xifui's.
+---All of xifui off (true: the game's own menus, controls, camera and chat log, as without xifui: Space,
+---Tab, the mouse buttons and the keys are the game's) or back on (each part as it was). Kept across
+---reloads. The on/off key stays xifui's.
 function xui.setClassic(on)
-    local s = xui.settings;
-    if on == (rawget(s, 'classic') == true) then return; end
-    if on then
-        local was = T{};
-        for _, k in ipairs(PARTS) do was[k] = s[k].enabled ~= false; s[k].enabled = false; end
-        s.classic_was = was;
-    else
-        local was = rawget(s, 'classic_was') or {};
-        for _, k in ipairs(PARTS) do s[k].enabled = rawget(was, k) ~= false; end
-    end
-    s.classic = on;
+    if not classic.switch(xui.settings, on) then return; end
     applyParts();
     save();
     local key = require('modules.keys.dik').name(keys.keyFor('xifui_toggle'));
-    say(on and ('xifui off: the game\'s own UI, camera, keys and chat log. ' .. key .. ' or /xifui on brings it back.')
+    say(on and ('xifui off: the game\'s own UI, controls, camera and chat log. ' .. key .. ' or /xifui on brings it back.')
         or ('xifui on. ' .. key .. ' or /xifui off for the game\'s own UI.'));
 end
 
@@ -225,6 +227,7 @@ ashita.events.register('load', 'xifui_load', function ()
     keys.ownActive = ui.owns;
     keys.onAction = function (id, shift)
         if id == 'xifui_toggle' then xui.setClassic(rawget(xui.settings, 'classic') ~= true); return; end
+        if rawget(xui.settings, 'classic') == true then return; end   -- off: only the on/off key is xifui's
         if id == 'jump' then
             local ok, why = jump.press();
             if not ok then debug.log('jump: not now (%s)', tostring(why)); end
@@ -253,6 +256,7 @@ ashita.events.register('load', 'xifui_load', function ()
         keys.rebuild();
     end;
     keys.rebuild();
+    xui.applyClassic();   -- kept across reloads: off stays off
 end);
 
 ashita.events.register('unload', 'xifui_unload', function ()
@@ -360,6 +364,7 @@ local buttons = require('modules.camera.buttons');
 buttons.sys.post = function (msg, x, y) targeting.post(msg, 0, x, y); end
 
 local function mouse(e)
+    if rawget(xui.settings, 'classic') == true then return; end   -- xifui off: the mouse is the game's
     -- a click xifui gave the game itself (a right-click on a door: the game picks it) goes straight there
     local okPass, pass = pcall(targeting.passing, e);
     if okPass and pass then return; end
@@ -426,7 +431,7 @@ end);
 
 local function help()
     say('/xifui - opens the settings.');
-    say('/xifui off|on|toggle - all of xifui off (the game\'s own UI, camera, keys and chat) and back. Key: Ctrl+Shift+X.');
+    say('/xifui off|on|toggle - all of xifui off (the game\'s own UI, controls, camera and chat; Space is the game\'s) and back. Key: Ctrl+Shift+X.');
     say('/xifui chat on|off - turns the chat window on or off (off gives the game its log back).');
     say('/xifui native on|off - hides or shows the game\'s own chat log while the window is on.');
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');

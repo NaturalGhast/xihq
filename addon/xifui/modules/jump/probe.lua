@@ -1498,6 +1498,15 @@ function M.event(phase)
     M.watchFrame(phase);
 end
 
+---xifui off (classic mode): a flatten under way stops, every jump motion changed is put back, and a
+---jumptest lift, hold or watch ends. How many motions were put back.
+function M.standDown()
+    if MF and MF.flatten then MF = nil; end
+    test = nil;
+    pcall(M.watchStop, 'xifui off');
+    return M.unflatten();
+end
+
 function M.unload()
     test = nil;
     M.watchStop('unload');
