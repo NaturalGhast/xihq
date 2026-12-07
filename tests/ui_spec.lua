@@ -7176,17 +7176,49 @@ test("status timers: 0x063's by the game's clock, else the game's own; the same 
     if not ok then error(err, 0); end
 end);
 
-test("every registered window, opened on its own, draws with ImGui's checks held", function ()
+test("every registered window, opened on its own, draws with ImGui's checks held; the inventory's grid too, and an error inside it", function ()
+    local guard = require('modules.ui.imguard');
     local was = {};
     for _, def in ipairs(ui.wm.list) do was[def.id] = ui.wm.isOpen(def.id); end
-    for _, def in ipairs(ui.wm.list) do
-        if def.id ~= 'guardtest' then
-            ui.wm.open(def.id);
-            frames(2);
-            noErrors();
-            if not was[def.id] then ui.wm.close(def.id); end
+    -- the children each window begins (the guard's real BeginChild is the checks' one)
+    local children = {};
+    local realChild = guard.real.BeginChild;
+    guard.real.BeginChild = function (id, ...) children[tostring(id)] = true; return realChild(id, ...); end
+    local ok, err = pcall(function ()
+        for _, def in ipairs(ui.wm.list) do
+            if def.id ~= 'guardtest' and def.id ~= 'guardtest2' then
+                children = {};
+                ui.wm.open(def.id);
+                frames(2);
+                noErrors();
+                eq(guard.mark(), 0, def.id .. ': nothing left open');
+                if def.id == 'inventory' then
+                    eq(children['##grid'], true, "the inventory's grid drawn");
+                    -- an error inside the grid (a slot that throws): the frame still whole, nothing left open
+                    local realSlot = W.slot;
+                    W.slot = function () imgui.PushStyleColor(1, { 1, 1, 1, 1 }); error('a slot that throws'); end
+                    local p0 = #guard.problems;
+                    local okF, errF = pcall(frames, 2);
+                    W.slot = realSlot;
+                    if not okF then error(errF, 0); end
+                    -- the grid's own pcall caught it; its EndChild closed the colour the slot left, and told
+                    local told = false;
+                    for i = #guard.problems, p0 + 1, -1 do
+                        if guard.problems[i]:find('PushStyleColor left open in ##grid', 1, true) then
+                            told = true;
+                            table.remove(guard.problems, i);
+                        end
+                    end
+                    eq(told, true, "the left colour closed by the grid's end, and told");
+                    noErrors();
+                    eq(guard.mark(), 0, 'inventory, after an error in its grid: nothing left open');
+                end
+                if not was[def.id] then ui.wm.close(def.id); end
+            end
         end
-    end
+    end);
+    guard.real.BeginChild = realChild;
+    if not ok then error(err, 0); end
     frames(1);
     noErrors();
 end);
