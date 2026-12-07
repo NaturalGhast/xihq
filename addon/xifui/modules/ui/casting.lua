@@ -13,12 +13,13 @@
 *   ends     4 a spell, 5 an item, 3 a weapon skill, 11 a monster's move, 6 an ability
 --]]
 
-local M = { casts = {}, done = {} };   -- done: when each actor's last cast ended
+local M = { casts = {}, done = {}, learned = {} };   -- done: each actor's last cast that ended, and when
 
 M.START, M.INTERRUPT = 24931, 28787;
 M.FLASH = 1.0;        -- seconds an interrupted bar stays (flashing)
 M.GRACE = 2.0;        -- seconds past its time a bar with no end is kept
 M.LINGER = 1.0;       -- seconds after a cast ends that the game's own bar may still be up
+M.SHOW_DONE = 0.3;    -- seconds a cast that landed stays up, full
 M.READY = 1.5;        -- a monster's move not in lib/mobskills: how long it readies
 
 M.clock = function () return os.clock(); end
@@ -123,7 +124,8 @@ function M.packet_in(e)
         local c = M.casts[a.actor];
         if c and not c.interrupted then
             M.casts[a.actor] = nil;
-            M.done[a.actor] = M.clock();
+            M.done[a.actor] = { at = M.clock(), cast = c };
+            if a.actor == M.myId() then M.learn(c); end
         end
         if cat == 4 and a.actor == M.myId() then
             -- your spell landed: watch the recast the server gives it (see M.tick)
@@ -184,30 +186,50 @@ function M.of(actor)
 end
 
 M.SETTLE = 1.5;      -- how fast (per second) your cast's length estimate follows what the game's bar shows
+M.speed = nil;       -- your casts' real length / their listed time, as the last one went (fast cast)
+M.paceFix = nil;     -- your casts' real length / what the game's bar's pace said, as the last one went
+
+---One of your casts landed: how long it really took is how long that spell or item takes next time, and
+---tunes the guess for those not cast yet.
+function M.learn(c)
+    local took = M.clock() - c.start;
+    if took < 0.2 or not c.kind then return; end
+    M.learned[c.kind .. (c.id or 0)] = took;
+    if c.total and c.total > 0 then M.speed = took / c.total; end
+    if c.pace and c.pace > 0 then M.paceFix = took / c.pace; end
+end
 
 ---Seconds left, and the fraction done to draw, from one clock so the two always agree (the countdown hits
----00.00 just as the bar fills). Yours (frac: the game's own bar): the cast's length starts at its listed
----cast time and settles smoothly toward what the game's bar shows (it moves in steps, and fast cast makes a
----cast shorter than listed), so the countdown never jumps. Anyone else's: the listed time.
-function M.remaining(c, frac)
+---00.00 just as the bar fills). Anyone else's: the listed time. Yours (mine; frac: the game's own bar, when
+---it is up): as long as that spell took you last time; one not cast yet starts at its listed time (scaled as
+---your last cast went) and settles smoothly toward the game's bar's pace (it moves in steps), so the
+---countdown never jumps.
+function M.remaining(c, frac, mine)
     local now = M.clock();
     local elapsed = math.max(0, now - c.start);
     local listed = (c.total and c.total > 0) and c.total or M.READY;
-    if not frac then
+    if not mine then
         return math.max(0, listed - elapsed), math.min(1, elapsed / listed);
     end
     if not c.est then
-        c.est = (c.total and c.total > 0) and c.total or (frac > 0.05 and elapsed / frac) or M.READY;
+        local learned = M.learned[(c.kind or '') .. (c.id or 0)];
+        if learned then c.est, c.fixed = learned, true;
+        else c.est = listed * (M.speed or 1); end
         c.estAt = now;
     end
-    -- the game's bar moves in steps: read its pace when it moves, not as it sits between steps
-    if frac ~= c.lastFrac then c.lastFrac, c.fracAt = frac, now; end
-    local at = c.fracAt - c.start;
-    if frac >= 0.1 and frac < 1 and at > 0 then
-        local dt = math.max(0, now - c.estAt);
-        local step = (at / frac - c.est) * math.min(1, dt * M.SETTLE);
-        -- longer, never faster than time passes: the countdown only goes down and the bar only fills
-        c.est = c.est + math.min(step, dt * 0.9);
+    if frac then
+        -- the game's bar moves in steps: read its pace when it moves, not as it sits between steps
+        if frac ~= c.lastFrac then c.lastFrac, c.fracAt = frac, now; end
+        local at = c.fracAt - c.start;
+        if frac >= 0.1 and frac < 1 and at > 0 then
+            c.pace = at / frac;
+            if not c.fixed then
+                local dt = math.max(0, now - c.estAt);
+                local step = (c.pace * (M.paceFix or 1) - c.est) * math.min(1, dt * M.SETTLE);
+                -- longer, never faster than time passes: the countdown only goes down and the bar only fills
+                c.est = c.est + math.min(step, dt * 0.9);
+            end
+        end
     end
     c.estAt = now;
     local total = math.max(c.est, elapsed);

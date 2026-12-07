@@ -3041,14 +3041,28 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     eq(k.name, 'Cure', 'your cast');
     eq(k.cast.kind .. ' ' .. k.cast.id, 'ma 1', 'what the icon shows');
     eq(casting.fmt(k.left), '01.00', 'half done in a second: a second left');
-    -- it ends
-    casting.packet_in(action(1000, 4, 0, 2000, 1, 0));
+    -- it lands: full for a moment, then gone (even while the game's own bar lingers)
+    local realMyId, realTimer = casting.myId, casting.spellTimer;
+    casting.myId = function () return 1000; end
+    casting.spellTimer = function () return 0; end
+    casting.packet_in(action(1000, 4, 1, 2000, 1, 0));
     eq(casting.of(1000), nil, 'done');
+    local full = hud.myCast();
+    eq(full and full.frac .. ' ' .. casting.fmt(full.left) .. ' ' .. full.name, '1 00.00 Cure', 'full as it lands');
+    now = 101.5;
+    eq(hud.myCast(), nil, "gone, though the game's bar is still up");
     game.castProgress = function () return nil; end
     eq(hud.myCast(), nil, 'no bar');
-    -- a cast the game's bar shows in steps, and fast cast makes it half its listed 2 s: the countdown only
-    -- goes down, the bar only fills, and the two agree (00.00 just as it fills)
-    casting.packet_in(action(1000, 8, casting.START, 2000, 1));
+    eq(math.floor(casting.learned.ma1 * 100 + 0.5), 100, 'Cure took you a second: next time it is a second');
+    -- the server gave it no recast (as an avatar's summoning): the tooltip gives none
+    now = 103;
+    casting.tick();
+    eq(casting.recastOf(1, 5), 0, 'the recast it really got');
+    eq(casting.recastOf(2, 5), 5, 'one not cast yet: the listed');
+    -- a spell not cast yet (Fire, listed 2 s), the game's bar in steps, fast cast making it 1 s: the
+    -- countdown only goes down, the bar only fills, the two agree (00.00 just as it fills)
+    casting.speed, casting.paceFix = nil, nil;
+    casting.packet_in(action(1000, 8, casting.START, 2000, 2));
     local t0 = now;
     local lastLeft, lastFrac, backed, apart = 99, -1, 0, 0;
     for f = 1, 54 do
@@ -3063,17 +3077,20 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     end
     eq(backed .. ' ' .. apart, '0 0', 'never backs up; bar and countdown agree');
     eq(lastLeft < 0.6, true, 'settles toward the real length (1 s), not the listed 2 s');
-    -- it lands while the game's own bar is still up a moment: gone, not a nameless "Casting" bar
-    local realMyId, realTimer = casting.myId, casting.spellTimer;
-    casting.myId = function () return 1000; end
-    casting.spellTimer = function () return 0; end
-    casting.packet_in(action(1000, 4, 1, 2000, 1, 0));
-    eq(hud.myCast(), nil, 'gone as it lands');
-    -- the server gave it no recast (as an avatar's summoning): the tooltip gives none
-    now = now + 2;
-    casting.tick();
-    eq(casting.recastOf(1, 5), 0, 'the recast it really got');
-    eq(casting.recastOf(2, 5), 5, 'one not cast yet: the listed');
+    -- the game's bar goes before it lands: ours stays up on its own clock
+    game.castProgress = function () return nil; end
+    now = t0 + 0.95;
+    eq(hud.myCast() ~= nil and hud.myCast().name, 'Fire', "stays up when the game's bar goes early");
+    now = t0 + 1.0;
+    casting.packet_in(action(1000, 4, 2, 2000, 1, 0));
+    eq(casting.speed and math.floor(casting.speed * 100 + 0.5), 50, 'your casts take half their listed time');
+    -- the next Fire: a second from the start
+    casting.packet_in(action(1000, 8, casting.START, 2000, 2));
+    now = now + 0.25;
+    game.castProgress = function () return 0.1; end
+    eq(casting.fmt(hud.myCast().left), '00.75', 'as long as it took last time');
+    casting.packet_in(action(1000, 4, 2, 2000, 1, 0));
+    casting.learned, casting.speed, casting.paceFix, casting.done = {}, nil, nil, {};
     casting.myId, casting.spellTimer, casting.seenRecast = realMyId, realTimer, {};
     now = 101;
     game.castProgress = function () return nil; end

@@ -89,30 +89,48 @@ local function myServerId()
     return ok and id or nil;
 end
 
----Your cast now: { name, frac, left, cast } (cast: casting's entry, with what it is), or nil.
+-- A cast that just landed: full for a moment (then nothing, while the game's own bar may linger).
+local function landed(actor)
+    local d = casting.done[actor];
+    if not d then return nil; end
+    local since = casting.clock() - d.at;
+    if since < casting.SHOW_DONE then return { name = d.cast.name, frac = 1, left = 0, cast = d.cast, done = true }; end
+    if since < casting.LINGER then return false; end
+    return nil;
+end
+
+---Your cast now: { name, frac, left, cast } (cast: casting's entry, with what it is), or nil. It stays up
+---until the spell lands (or is interrupted), on its own clock, even if the game's own bar stalls or goes.
 function M.myCast()
     local okP, frac = pcall(game.castProgress);
     if not okP then frac = nil; end
-    local c = casting.of(myServerId());
+    local me = myServerId();
+    local c = casting.of(me);
     if c and c.interrupted then
         return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true };
     end
-    if not frac then return nil; end
-    if not c then
-        -- just ended (the game's bar lingers a moment): gone, not a nameless "Casting"
-        local ended = casting.done[myServerId()];
-        if ended and casting.clock() - ended < casting.LINGER then return nil; end
-        return { name = 'Casting', frac = frac, left = nil };
+    if c then
+        local left, shown = casting.remaining(c, frac, true);
+        if frac or casting.clock() - c.start < (c.est or 0) + casting.GRACE then
+            return { name = c.name, frac = shown, left = left, cast = c };
+        end
+        return nil;
     end
-    local left, shown = casting.remaining(c, frac);
-    return { name = c.name, frac = shown, left = left, cast = c };
+    local l = landed(me);
+    if l ~= nil then return l or nil; end
+    if not frac then return nil; end
+    return { name = 'Casting', frac = frac, left = nil };
 end
 
 ---Your target's cast now: as myCast, or nil.
 function M.targetCast()
     local e = game.entity(game.targetIndex());
-    local c = e and casting.of(e.serverId);
-    if not c then return nil; end
+    if not e then return nil; end
+    local c = casting.of(e.serverId);
+    if not c then
+        local l = landed(e.serverId);
+        return l or nil;
+    end
     if c.interrupted then return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true }; end
     local left, shown = casting.remaining(c);
     return { name = c.name, frac = shown, left = left, cast = c };
