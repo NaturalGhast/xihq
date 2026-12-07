@@ -160,15 +160,19 @@ end);
 
 test('a click on a window leaves held keys with the game; typing keeps them', function ()
     local keypass = require('lib.keypass');
-    local saved = imgui.GetIO;
+    local saved, savedNext = imgui.GetIO, imgui.SetNextFrameWantCaptureKeyboard;
     local io = { WantCaptureKeyboard = true, WantTextInput = false };
+    local asked;
     rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'SetNextFrameWantCaptureKeyboard', function (v) asked = v; end);
     keypass.afterDraw();
-    eq(io.WantCaptureKeyboard, false, 'button held: keyboard back to the game');
+    eq(asked, false, 'button held: next frame leaves the keyboard with the game');
+    asked = nil;
     io.WantCaptureKeyboard, io.WantTextInput = true, true;
     keypass.afterDraw();
-    eq(io.WantCaptureKeyboard, true, 'typing: the text box keeps it');
+    eq(asked, nil, 'typing: the text box keeps it');
     rawset(imgui, 'GetIO', saved);
+    rawset(imgui, 'SetNextFrameWantCaptureKeyboard', savedNext);
 end);
 
 test('frames draw without errors', function ()
