@@ -440,6 +440,7 @@ local function help()
     say('/xifui ui on|off - xifui\'s own windows (C character, I inventory, P actions, - System menu).');
     say('/xifui hudlayout [1-4] - HUD Layout: move and size what is on screen; with a number, use that saved layout.');
     say('/xifui hudcheck - what each HUD element did last frame (to find why one is missing).');
+    say('/xifui statuscheck - the status effects xifui sees on you and your party (to find why one is missing).');
     say('/xifui win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
@@ -520,6 +521,8 @@ ashita.events.register('command', 'xifui_command', function (e)
                 end
             end
         end
+    elseif args[2]:any('statuscheck') then
+        for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); end
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end

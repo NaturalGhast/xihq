@@ -23,17 +23,30 @@ end
 
 -- ---------------------------------------------------------------- your bars
 
-local statusIcons = {};
+-- A status's icon from the game's files: its texture, or false (tried again a few seconds later, so an icon
+-- asked for before the device was ready is not lost for the session).
+local statusIcons, statusTried = {}, {};
+M.ICON_RETRY = 5;
 local function statusIcon(id)
     local t = statusIcons[id];
-    if t ~= nil then return t; end
+    if t then return t; end
+    local now = os.clock();
+    if t == false and now - (statusTried[id] or 0) < M.ICON_RETRY then return false; end
     t = false;
     local ok, icon = pcall(function () return AshitaCore:GetResourceManager():GetStatusIconById(id); end);
     if ok and icon and icon.Bitmap and (icon.ImageSize or 0) > 0 then
         t = gfx.fromMemory(icon.Bitmap, icon.ImageSize, 0xFF000000, 3) or false;
     end
-    statusIcons[id] = t;
+    statusIcons[id], statusTried[id] = t, now;
     return t;
+end
+
+---What became of a status's icon, for /xifui statuscheck: 'icon', 'no icon' (none loaded) or 'not tried'.
+function M.statusIconState(id)
+    local t = statusIcons[id];
+    if t then return 'icon'; end
+    if t == false then return 'no icon'; end
+    return 'not tried';
 end
 
 local function bar(dl, x, y, w, h, label, value, frac, col, s)
@@ -206,9 +219,14 @@ function M.drawStatuses(dl, x, y, maxW, list, size, s)
         if bx + isz > x + maxW + 0.5 then break; end
         local icon = statusIcon(st.id);
         if icon then
+            dl:AddRectFilled({ bx, y }, { bx + isz, y + isz }, theme.u32({ 0, 0, 0 }, 0.35), 3 * s);
             dl:AddImage(icon.ptr, { bx, y }, { bx + isz, y + isz }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
         else
+            -- no picture for it: a tile with its name's first letters, so it still shows
             dl:AddRectFilled({ bx, y }, { bx + isz, y + isz }, theme.u32({ 0.2, 0.2, 0.25 }, 0.9), 3 * s);
+            dl:AddRect({ bx, y }, { bx + isz, y + isz }, theme.u32(theme.C.line), 3 * s, 0, 1 * s);
+            local name = game.buffName(st.id) or '';
+            W.textCentre(dl, bx + isz / 2, y + isz * 0.22, name ~= '' and name:sub(1, 2) or tostring(st.id), theme.C.title, 11, true);
         end
         local t = statuses.fmt(st.left);
         if t ~= '' then W.textCentre(dl, bx + isz / 2, y + isz, t, M.STATUS_TIME, size >= 22 and 12 or 11, true); end
@@ -366,9 +384,56 @@ end
 local ROW = 50;
 M.PARTY_MAIN = 260;     -- the row's name and gauges; its statuses to the right of them
 
----A party member's statuses as the party list shows them (only yours, if so set).
+---A party member's statuses as the party list shows them (only yours, if so set). Your own row: your list,
+---whatever your server id reads as (it can be 0 alone).
 function M.memberStatuses(p)
+    if p.slot == 0 then return statuses.mine(); end   -- everything on you is yours to see
     return statuses.of(p.serverId, { mine = setting('party_status_mine_only') });
+end
+
+-- TP: 0 to 3000; at 1000 a weapon skill is ready (each 1000 more is a stronger one).
+M.TP_MAX, M.TP_READY = 3000, 1000;
+M.TP_READY_COL = { 1.00, 0.80, 0.36, 1 };
+
+---How a TP gauge shows tp: { frac, ready, col, numCol }.
+function M.tpLook(tp)
+    tp = math.max(0, tonumber(tp) or 0);
+    local ready = tp >= M.TP_READY;
+    return {
+        frac = math.min(tp, M.TP_MAX) / M.TP_MAX, ready = ready,
+        col = ready and M.TP_READY_COL or theme.C.tp,
+        numCol = ready and M.TP_READY_COL or theme.C.dim,
+    };
+end
+
+---A party row's three gauges in a strip x..x+w: HP the widest, then MP and TP. { hp = { x0, x1 }, mp, tp }.
+function M.partyGauges(x, w, s)
+    local gap = 6 * s;
+    local hw = (w - gap * 2) * 0.44;
+    local sw = (w - gap * 2 - hw) / 2;
+    return {
+        hp = { x, x + hw },
+        mp = { x + hw + gap, x + hw + gap + sw },
+        tp = { x + hw + gap * 2 + sw, x + w },
+    };
+end
+
+-- The TP gauge: thirds marked (1000, 2000); ready, it turns gold and its rim glows.
+local function tpGauge(dl, x0, y0, x1, y1, tp, s)
+    local k = M.tpLook(tp);
+    if k.ready then
+        local a = 0.55 + 0.45 * M.pulse();
+        for i = 2, 1, -1 do
+            local d = i * 1.5 * s;
+            dl:AddRect({ x0 - d, y0 - d }, { x1 + d, y1 + d }, theme.u32(M.TP_READY_COL, a * 0.25 * (3 - i)), 4 * s, 0, 1.5 * s);
+        end
+    end
+    theme.gauge(dl, x0, y0, x1, y1, k.frac, k.col);
+    for t = 1, 2 do
+        local tx = x0 + (x1 - x0) * t / 3;
+        dl:AddLine({ tx, y0 }, { tx, y1 }, theme.u32({ 0, 0, 0 }, 0.7), 1.5 * s);
+    end
+    return k;
 end
 
 local function drawParty(win)
@@ -394,12 +459,22 @@ local function drawParty(win)
         dl:AddRectFilled({ bx, y + 4 * s }, { bx + 34 * s, y + 22 * s }, theme.u32({ 0.15, 0.14, 0.12 }, 0.9 * a), 4 * s);
         W.textCentre(dl, bx + 17 * s, y + 5 * s, game.job(p.job), theme.C.gold, 12, true);
         W.text(dl, bx + 42 * s, y + 3 * s, p.name, { theme.C.text[1], theme.C.text[2], theme.C.text[3], a }, 15, true);
-        W.textRight(dl, x + mainW - 6 * s, y + 4 * s, tostring(p.tp), p.tp >= 1000 and theme.C.accent or theme.C.dim, 13);
-        local gx, gw = bx + 42 * s, mainW - 52 * s;
-        local half = (gw - 8 * s) * 0.62;
-        theme.gauge(dl, gx, y + 26 * s, gx + half, y + 33 * s, p.hpp / 100, p.hpp <= 25 and theme.C.bad or theme.C.hp);
-        theme.gauge(dl, gx + half + 8 * s, y + 26 * s, gx + gw, y + 33 * s, p.mpp / 100, theme.C.mp);
-        W.text(dl, gx, y + 34 * s, tostring(p.hp), theme.C.dim, 11);
+        -- HP, MP and TP side by side, each number under its gauge (FFXIV's party list, with a third gauge)
+        local g = M.partyGauges(bx + 42 * s, mainW - 52 * s, s);
+        local gy0, gy1 = y + 26 * s, y + 33 * s;
+        theme.gauge(dl, g.hp[1], gy0, g.hp[2], gy1, p.hpp / 100, p.hpp <= 25 and theme.C.bad or theme.C.hp);
+        theme.gauge(dl, g.mp[1], gy0, g.mp[2], gy1, p.mpp / 100, theme.C.mp);
+        local tk = tpGauge(dl, g.tp[1], gy0, g.tp[2], gy1, p.tp, s);
+        W.text(dl, g.hp[1], y + 34 * s, tostring(p.hp), theme.C.dim, 11);
+        W.text(dl, g.mp[1], y + 34 * s, tostring(p.mp), theme.C.dim, 11);
+        W.text(dl, g.tp[1], y + 34 * s, tostring(p.tp), tk.numCol, 11, tk.ready);
+        -- hovering the TP gauge: what it means
+        local mx, my = imgui.GetMousePos();
+        if mx >= g.tp[1] and mx <= g.tp[2] and my >= gy0 - 2 * s and my <= y + 46 * s then
+            W.tip({ { ('TP %d / %d'):format(p.tp, M.TP_MAX), theme.C.title, 14, true },
+                { tk.ready and 'A weapon skill is ready.' or ('%d more for a weapon skill.'):format(M.TP_READY - p.tp),
+                  tk.ready and M.TP_READY_COL or theme.C.dim, 12 } });
+        end
         -- statuses
         if win.w - mainW > 24 * s and p.here then
             M.drawStatuses(dl, x + mainW + 6 * s, y + 4 * s, win.w - mainW - 6 * s, M.memberStatuses(p), 20, s);

@@ -126,16 +126,42 @@ function M.stats()
     return out;
 end
 
----Your status effects: { id, ... } (255 and 0 are empty slots).
+---The n values of a list the SDK hands back, whatever it is (a Lua table counted from 0 or from 1, or an
+---array it can index): { v1, ..., vn } in order, or nil when it can't be read.
+function M.listValues(raw, n)
+    if raw == nil or type(raw) == 'number' or type(raw) == 'string' or type(raw) == 'boolean' then return nil; end
+    local function at(i)
+        local ok, v = pcall(function () return raw[i]; end);
+        if ok and v ~= nil then return tonumber(v); end
+        return nil;
+    end
+    local from = at(0) ~= nil and 0 or 1;
+    local out, any = {}, false;
+    for i = 0, n - 1 do
+        local v = at(from + i);
+        out[i + 1] = v;
+        if v ~= nil then any = true; end
+    end
+    if not any and type(raw) ~= 'table' then return nil; end
+    return out;
+end
+
+---Your status effects: { id, ... } (255, 0 and -1 are empty slots). From the game's list (GetBuffs), else its
+---status icons.
 function M.buffs()
     local p = mm():GetPlayer();
     local out = {};
     if not p then return out; end
-    local ok, list = pcall(p.GetBuffs, p);
-    if not ok or type(list) ~= 'table' then return out; end
-    for i = 0, 31 do
-        local id = list[i] or list[i + 1];
-        if id and id ~= 255 and id > 0 then out[#out + 1] = id; end
+    local vals;
+    for _, fn in ipairs({ 'GetBuffs', 'GetStatusIcons' }) do
+        local ok, raw = pcall(function () return p[fn](p); end);
+        vals = ok and M.listValues(raw, 32) or nil;
+        if vals then break; end
+    end
+    if not vals then return out; end
+    for i = 1, 32 do
+        local id = vals[i];
+        if id and id ~= 255 and id > 0 and id < 0x400 then out[#out + 1] = id; end
     end
     return out;
 end

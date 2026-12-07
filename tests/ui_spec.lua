@@ -3371,6 +3371,104 @@ test('statuses: what lands on the target (0x028) with timers, wears off (0x029),
     st.on, st.party = {}, {};
 end);
 
+test("party list: each row's TP gauge (gold from 1000) and the statuses on you and on members", function ()
+    local st = require('modules.ui.statuses');
+    local hud = require('modules.ui.windows.hud');
+    local theme = require('modules.ui.theme');
+    -- the SDK's lists, however they come: counted from 0, from 1, or an array it indexes
+    eq(table.concat(game.listValues({ [0] = 40, [1] = 255, [2] = 3 }, 3), ' '), '40 255 3', 'from 0');
+    eq(table.concat(game.listValues({ 40, 255, 3 }, 3), ' '), '40 255 3', 'from 1');
+    local ud = newproxy(true);
+    getmetatable(ud).__index = function (_, i) return ({ [0] = 7, [1] = 8 })[i]; end
+    eq(game.listValues(ud, 2)[1] .. ' ' .. game.listValues(ud, 2)[2], '7 8', 'an indexed array');
+    eq(game.listValues(5, 2), nil, 'a number is no list');
+    local realBuffs = player.GetBuffs;
+    player.GetBuffs = function () return { 40, 116, 255, 255 }; end   -- from 1: each once, none lost
+    eq(table.concat(game.buffs(), ' '), '40 116', 'your buffs, counted from 1');
+    player.GetBuffs = function () return { [0] = 40, [1] = 116, [2] = -1 }; end
+    eq(table.concat(game.buffs(), ' '), '40 116', 'counted from 0, -1 empty');
+    -- your own row shows your buffs, with 0x063's timer, even when your server id reads 0 (alone)
+    local realClock, realMe = st.clock, st.myId;
+    local now = 100;
+    st.clock = function () return now; end
+    st.myId = function () return 0; end
+    st.on, st.party, st.self = {}, {}, { { id = 116, ends = 130 } };
+    local mine = hud.memberStatuses({ slot = 0, serverId = 0 });
+    eq(#mine .. ' ' .. mine[1].id .. ' ' .. mine[2].id .. ' ' .. st.fmt(mine[2].left), '2 40 116 30s', 'yours, with a timer');
+    st.myId = function () return 1000; end
+    eq(#hud.memberStatuses({ slot = 0, serverId = 1000 }), 2, 'and by your id');
+    -- a member's statuses from the game's party status memory (no 0x076 seen since xifui loaded):
+    -- slot 1 is Pal (1001): Protect, and 272 (low byte 0x10, high bits 1 for the second)
+    local realP = {};
+    for _, k in ipairs({ 'GetStatusIconsServerId', 'GetStatusIcons', 'GetStatusIconsBitMask' }) do realP[k] = rawget(party, k); end
+    party.GetStatusIconsServerId = function (_, slot) return slot == 1 and 1001 or 0; end
+    party.GetStatusIcons = function (_, slot)
+        local t = { [0] = 40, [1] = 0x10 };
+        for j = 2, 31 do t[j] = 255; end
+        return t;
+    end
+    party.GetStatusIconsBitMask = function () return 4; end
+    eq(table.concat(st.fromMemory(1001), ' '), '40 272', "the game's memory");
+    eq(st.fromMemory(1002), nil, 'nobody in the memory with that id');
+    local pal = game.party()[2];
+    eq(pal.slot .. ' ' .. pal.serverId, '1 1001', 'Pal is the second row');
+    local theirs = hud.memberStatuses(pal);
+    eq(#theirs .. ' ' .. theirs[1].id .. ' ' .. theirs[2].id, '2 40 272', "on Pal's row");
+    -- TP: 0 to 3000, ready (gold) from 1000
+    local k = hud.tpLook(0);
+    eq(k.frac .. ' ' .. tostring(k.ready), '0 false', 'no TP');
+    eq(tostring(hud.tpLook(999).ready), 'false', '999: not yet');
+    k = hud.tpLook(1000);
+    eq(tostring(k.ready) .. ' ' .. math.floor(k.frac * 3 + 0.5), 'true 1', '1000: ready, a third');
+    eq(k.col, hud.TP_READY_COL, 'gold when ready');
+    eq(hud.tpLook(500).col, theme.C.tp, 'blue before');
+    eq(hud.tpLook(3500).frac, 1, 'full at 3000');
+    -- the three gauges fit the row, HP the widest, none overlapping
+    local g = hud.partyGauges(42, 208, 1);
+    eq(g.hp[1] .. ' ' .. g.tp[2], '42 250', 'from the name to the row end');
+    eq(g.hp[2] < g.mp[1] and g.mp[2] < g.tp[1], true, 'in order, with gaps');
+    eq((g.hp[2] - g.hp[1]) > (g.mp[2] - g.mp[1]) and math.abs((g.mp[2] - g.mp[1]) - (g.tp[2] - g.tp[1])) < 1e-9, true,
+        'HP widest; MP and TP alike');
+    -- drawn: each row's HP, MP and TP numbers and its icons
+    local texts, images = {}, 0;
+    local realDL = imgui.GetWindowDrawList;
+    imgui.GetWindowDrawList = function ()
+        return setmetatable({
+            AddText = function (_, _, _, t) texts[#texts + 1] = t; end,
+            AddImage = function () images = images + 1; end,
+        }, { __index = function () return function () end; end });
+    end
+    local realIcon = resource.GetStatusIconById;
+    resource.GetStatusIconById = function () return { Description = { 'Protect' } }; end   -- no picture: a lettered tile
+    -- what the other HUD elements draw (your HP / MP / TP bars), then the party list on top of that
+    ui.wm.close('party');
+    frames(1);
+    local before = {};
+    for _, t in ipairs(texts) do before[t] = (before[t] or 0) + 1; end
+    texts = {};
+    ui.wm.open('party');
+    frames(1);
+    noErrors();
+    local seen = {};
+    for _, t in ipairs(texts) do seen[t] = (seen[t] or 0) + 1; end
+    for t, n in pairs(before) do seen[t] = (seen[t] or 0) - n; end
+    eq(seen['1200'], 4, 'TP under each row (and its shadow)');
+    eq(seen['30'], 4, 'MP under each row');
+    eq(seen['80'], 4, 'HP under each row');
+    eq((seen['Pr'] or 0) >= 4, true, "a status with no picture still shows (yours and Pal's Protect)");
+    -- /xifui statuscheck: what it sees, without failing
+    local report = table.concat(st.check(), '\n');
+    eq(report:find('error') == nil, true, 'statuscheck ran: ' .. report);
+    eq(report:find('Pal %[slot 1, id 1001%]: 2 shown: 40%(no icon%) 272%(no icon%) %(game memory%)') ~= nil, true,
+        "Pal's line: " .. report);
+    imgui.GetWindowDrawList = realDL;
+    resource.GetStatusIconById = realIcon;
+    for k2, v in pairs(realP) do party[k2] = v; end
+    player.GetBuffs = realBuffs;
+    st.clock, st.myId = realClock, realMe;
+    st.on, st.party, st.self = {}, {}, {};
+end);
+
 test("levels: /check's level, else widescan's, else the server's spawn levels; ?? for notorious monsters", function ()
     local lv = require('modules.ui.levels');
     local hud = require('modules.ui.windows.hud');

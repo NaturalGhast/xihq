@@ -3,7 +3,8 @@
 * there and how long they have left.
 *
 *   your own        the game's list (GetBuffs); timers from 0x063 (type 9: each status and when it ends)
-*   party members   0x076 (each member's list, 2 high bits and a low byte per status)
+*   party members   the game's party status memory (what 0x076 filled, even before xifui was loaded), else
+*                   0x076 itself (each member's list, 2 high bits and a low byte per status)
 *   anyone else     what the action packets (0x028) said landed, until it wears off (0x029, 0x028), they die
 *                   or it runs out. A spell's status lasts as long as the server's base time (lib/spelldur);
 *                   anything else shows no timer.
@@ -194,6 +195,39 @@ end
 
 -- ---------------------------------------------------------------- reading it
 
+---A party member's statuses as the game keeps them (its party status memory, filled from 0x076, so they are
+---there even when xifui was loaded after the packet): { id, ... }, or nil when the game has none for them.
+---Each is a low byte plus 2 high bits from the slot's mask, as in the packet.
+function M.fromMemory(target)
+    if not target or target == 0 then return nil; end
+    local game = require('modules.ui.game');
+    local ok, out = pcall(function ()
+        local party = AshitaCore:GetMemoryManager():GetParty();
+        for slot = 0, 4 do
+            if tonumber(party:GetStatusIconsServerId(slot)) == target then
+                local low = game.listValues(party:GetStatusIcons(slot), 32);
+                if not low then return nil; end
+                local mask = party:GetStatusIconsBitMask(slot);
+                local list = {};
+                for j = 0, 31 do
+                    local v = low[j + 1];
+                    if v == nil then break; end
+                    local high;
+                    if type(mask) == 'number' then high = math.floor(mask / 4 ^ j) % 4;
+                    elseif mask ~= nil then high = tonumber(bit.band(bit.rshift(mask, j * 2), 3)) or 0;
+                    else high = 0; end
+                    local id = high * 256 + v;
+                    if v == 255 and high == 0 then break; end
+                    if id > 0 then list[#list + 1] = id; end
+                end
+                return list;
+            end
+        end
+        return nil;
+    end);
+    return ok and out or nil;
+end
+
 local function entry(id, rec, me)
     local now = M.clock();
     local left = rec and rec.ends and math.max(0, rec.ends - now) or nil;
@@ -212,22 +246,10 @@ function M.of(target, opts)
         if opts and opts.mine and not e.mine then return; end
         out[#out + 1] = e;
     end
-    if target == me then
-        local ids = require('modules.ui.game').buffs();
-        local used = {};
-        for _, id in ipairs(ids) do
-            local timer;
-            for k, rec in ipairs(M.self) do
-                if not used[k] and rec.id == id then used[k] = true; timer = rec; break; end
-            end
-            local e = entry(id, tracked[id], me);
-            if timer and timer.ends then e.left = math.max(0, timer.ends - now); end
-            push(e);
-        end
-        return out;
-    end
-    if M.party[target] then
-        for _, id in ipairs(M.party[target]) do push(entry(id, tracked[id], me)); end
+    if target == me then return M.mine(opts); end
+    local party = M.fromMemory(target) or M.party[target];
+    if party then
+        for _, id in ipairs(party) do push(entry(id, tracked[id], me)); end
         return out;
     end
     local list = {};
@@ -239,6 +261,60 @@ function M.of(target, opts)
     table.sort(list, function (a, b) return a.seq < b.seq; end);
     for _, rec in ipairs(list) do push(entry(rec.id, rec, me)); end
     return out;
+end
+
+---Your own statuses (the game's list, in its order), with the time left where 0x063 told it:
+---{ { id, left, mine, from }, ... }. opts.mine: only those you put there.
+function M.mine(opts)
+    local out = {};
+    local me = M.myId();
+    local tracked = (me ~= 0 and M.on[me]) or {};
+    local now = M.clock();
+    local used = {};
+    for _, id in ipairs(require('modules.ui.game').buffs()) do
+        local timer;
+        for k, rec in ipairs(M.self) do
+            if not used[k] and rec.id == id then used[k] = true; timer = rec; break; end
+        end
+        local e = entry(id, tracked[id], me);
+        if timer and timer.ends then e.left = math.max(0, timer.ends - now); end
+        if not (opts and opts.mine and not e.mine) then out[#out + 1] = e; end
+    end
+    return out;
+end
+
+---What xifui sees of everyone's statuses, for /xifui statuscheck (to find why one is missing): lines of text.
+function M.check()
+    local lines = {};
+    local function say(t) lines[#lines + 1] = t; end
+    local game = require('modules.ui.game');
+    local ok, err = pcall(function ()
+        local p = AshitaCore:GetMemoryManager():GetPlayer();
+        for _, fn in ipairs({ 'GetBuffs', 'GetStatusIcons' }) do
+            local okR, raw = pcall(function () return p[fn](p); end);
+            local vals = okR and game.listValues(raw, 32) or nil;
+            local shown = {};
+            if vals then for i = 1, 32 do if vals[i] and vals[i] ~= 255 and vals[i] > 0 then shown[#shown + 1] = vals[i]; end end end
+            local okZ, z = pcall(function () return raw[0]; end);
+            say(('%s: %s%s, from %s: %s'):format(fn, okR and type(raw) or ('error ' .. tostring(raw)),
+                vals and '' or ' (unreadable)', (okZ and z ~= nil) and '0' or '1', table.concat(shown, ' ')));
+        end
+        say(('You: server id %s, %d timers from 0x063.'):format(tostring(M.myId()), #M.self));
+        for _, m in ipairs(game.party()) do
+            local list = m.slot == 0 and M.mine() or M.of(m.serverId);
+            local ids = {};
+            for _, e in ipairs(list) do
+                local icon = require('modules.ui.windows.hud').statusIconState(e.id);
+                ids[#ids + 1] = ('%d(%s%s)'):format(e.id, icon, e.left and (' ' .. M.fmt(e.left)) or '');
+            end
+            local mem = m.slot ~= 0 and M.fromMemory(m.serverId) or nil;
+            say(('%s [slot %d, id %d]: %d shown: %s%s%s'):format(m.name, m.slot, m.serverId, #list, table.concat(ids, ' '),
+                m.slot ~= 0 and (mem and ' (game memory)' or (M.party[m.serverId] and ' (0x076)' or ' (none known)')) or '',
+                m.here and '' or ' (elsewhere)'));
+        end
+    end);
+    if not ok then say('error: ' .. tostring(err)); end
+    return lines;
 end
 
 ---"28s", "4m", "1h": the time left as FFXIV shows it under an icon ('' when unknown).
