@@ -70,6 +70,8 @@ local P = {
     listItem    = { 'HudLayout', 7, 1 },       -- a row in it, lit
     gear        = { 'HudLayout', 13, 1 },      -- the round gear button (19: lit)
     numButton   = { 'HudLayout', 14, 1 },      -- HUD Layout's numbered buttons (2: the one chosen)
+    check       = { 'ActionMenu', 19, 1 },     -- a tick box, off (20: on)
+    checkOn     = { 'ActionMenu', 20, 1 },
 };
 M.P = P;
 
@@ -569,6 +571,65 @@ function M.tab(dl, x0, y0, x1, y1, on, hover)
         dl:AddLine({ x0 + pt * 0.30, ym + h * 0.10 }, { x0 + pt * 1.05, ym + h * 0.40 }, M.u32({ 1.00, 0.80, 0.25 }, 0.95), 3 * s);
         dl:AddLine({ x0 + pt * 0.30, ym + h * 0.10 }, { x0 + pt * 1.05, ym + h * 0.40 }, M.u32({ 1.00, 0.95, 0.60 }, 0.9), 1 * s);
     end
+end
+
+---A bag tab (Inventory's): slim, pointed at both ends, no border; the chosen one lit, with a gold mark at its
+---left point, the rest dark with a small diamond there. Returns where its label may start and end.
+function M.bagTab(dl, x0, y0, x1, y1, on, hover)
+    local s, h = M.s, y1 - y0;
+    local tint = on and 0xFFFFFFFF or (hover and 0xFFF0F0F0 or 0xFFB8B8B8);
+    -- the art (88 x 26 at 100%): its pointed ends kept, 16 px each, at the tab's height; the middle stretched
+    local k = h / 26;
+    if M.nineOf(dl, P.tab, on and 2 or 1, x0, y0, x1, y1, { 16, 0, 16, 0 }, k, tint) then
+        return x0 + 13 * k, x1 - 10 * k;
+    end
+    local c, ym = h * 0.36, (y0 + y1) / 2;
+    -- two halves: lighter above the middle, darker under it
+    local up = on and { 0.40, 0.39, 0.37 } or (hover and { 0.27, 0.265, 0.26 } or { 0.20, 0.20, 0.195 });
+    local dn = on and { 0.27, 0.265, 0.25 } or (hover and { 0.21, 0.205, 0.20 } or { 0.15, 0.15, 0.145 });
+    dl:AddQuadFilled({ x0, ym }, { x0 + c, y0 }, { x1 - c, y0 }, { x1, ym }, M.u32(up, 0.95));
+    dl:AddQuadFilled({ x0, ym }, { x1, ym }, { x1 - c, y1 }, { x0 + c, y1 }, M.u32(dn, 0.95));
+    dl:AddLine({ x0 + c, y0 + 0.5 * s }, { x1 - c, y0 + 0.5 * s }, M.u32({ 1, 1, 1 }, on and 0.22 or 0.09), 1 * s);
+    if on then
+        -- the gold stroke along the point's lower edge
+        local ax, ay, bx, by = x0 + c * 0.45, ym + h * 0.06, x0 + c * 1.25, y1 - h * 0.14;
+        dl:AddLine({ ax, ay }, { bx, by }, M.u32({ 1.00, 0.72, 0.18 }, 0.95), 3 * s);
+        dl:AddLine({ ax, ay }, { bx, by }, M.u32({ 1.00, 0.95, 0.62 }, 0.9), 1 * s);
+    else
+        local cx, r = x0 + c + 3 * s, 2.5 * s;
+        dl:AddQuadFilled({ cx - r, ym }, { cx, ym - r }, { cx + r, ym }, { cx, ym + r }, M.u32({ 0.62, 0.62, 0.60 }, hover and 0.9 or 0.6));
+    end
+    return x0 + c + 8 * s, x1 - c;
+end
+
+---A tick box's face, x0..x1 by y0..y1: dark when off, orange when on.
+function M.check(dl, x0, y0, x1, y1, on, hover)
+    if M.piece(dl, on and P.checkOn or P.check, x0, y0, x1, y1, hover and 0xFFFFFFFF or 0xFFE0E0E0) then return; end
+    local s, b = M.s, x1 - x0;
+    local r = 3 * s;
+    if on then
+        M.roundFill(dl, x0, y0, x1, y1, r, { 0.90, 0.50, 0.12, 0.95 }, { top = { 1.00, 0.74, 0.30, 0.95 } });
+        local c = M.u32({ 0.18, 0.09, 0.02 }, 1);
+        dl:AddLine({ x0 + b * 0.22, y0 + b * 0.52 }, { x0 + b * 0.42, y0 + b * 0.72 }, c, 2 * s);
+        dl:AddLine({ x0 + b * 0.42, y0 + b * 0.72 }, { x0 + b * 0.80, y0 + b * 0.28 }, c, 2 * s);
+    else
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 0.05, 0.05, 0.05 }, 0.92), r);
+        dl:AddLine({ x0 + r, y1 - 0.5 * s }, { x1 - r, y1 - 0.5 * s }, M.u32({ 1, 1, 1 }, 0.12), 1 * s);
+    end
+    if hover then dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.accent, 0.7), r, 0, 1 * s); end
+end
+
+---A slim pill button's face (state: nil, 'hover' or 'down'): imported, the window button; drawn, a dark
+---capsule lighter along its top, no heavy border.
+function M.pill(dl, x0, y0, x1, y1, state)
+    local col = state == 'down' and 0xFFB0B0B0 or (state == 'hover' and 0xFFFFFFFF or 0xFFD0D0D0);
+    if M.hpiece(dl, P.button, x0, y0, x1, y1, col) then return; end
+    local h = y1 - y0;
+    local base = state == 'down' and { 0.13, 0.13, 0.125 } or (state == 'hover' and { 0.22, 0.215, 0.21 } or { 0.15, 0.15, 0.145 });
+    local top = state == 'hover' and { 0.36, 0.35, 0.33 } or { 0.27, 0.265, 0.255 };
+    M.roundFill(dl, x0, y0, x1, y1, h / 2, { base[1], base[2], base[3], 0.95 },
+        { top = { top[1], top[2], top[3], 0.95 }, till = (y0 + y1) / 2 });
+    dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32({ 1, 1, 1 }, state == 'hover' and 0.22 or 0.10), h / 2, 0, 1 * M.s);
 end
 
 ---A gauge (HP, MP, TP, cast): frac 0..1, in the colour given.

@@ -893,6 +893,44 @@ test("inventory: worn gear can be hidden; hints say what a double-click does, or
     eq(why, 'Needs level 50.');
 end);
 
+test('inventory: the Wardrobes and the Mog House bags sit behind one tab each; only rows in sight are drawn', function ()
+    local V = require('modules.ui.windows.inventory').view;
+    local realMax, realVis = inventory.GetContainerCountMax, imgui.IsItemVisible;
+    local ok, err = pcall(function ()
+        inventory.GetContainerCountMax = function (_, bag)
+            return (bag == 0 or bag == 8 or bag == 10 or bag == 1 or bag == 2) and 30 or 0;
+        end
+        ui.wm.open('inventory');
+        V.tab, V.sub = 1, {};
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##bagtab3'], true, 'Inventory, Wardrobe, Mog House');
+        eq(_G.lastIds['##bagtab4'], nil, 'no more tabs');
+        eq(_G.lastIds['##bagsub8'], nil, 'a single bag: no buttons');
+        V.tab = 2;
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##bagsub8'], true, 'Wardrobe');
+        eq(_G.lastIds['##bagsub10'], true, 'Wardrobe 2');
+        eq(_G.lastIds['##bagsub11'], nil, 'no Wardrobe 3');
+        V.tab = 1;
+        imgui.IsItemVisible = function () return false; end
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##it0_1'], nil, 'out of sight: not drawn');
+        eq(_G.lastIds['##hideeq'], true, 'the header still is');
+        imgui.IsItemVisible = realVis;
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##it0_1'], true, 'in sight: drawn');
+        noErrors();
+    end);
+    inventory.GetContainerCountMax, imgui.IsItemVisible = realMax, realVis;
+    V.tab, V.sub = 1, {};
+    ui.wm.close('inventory');
+    if not ok then error(err, 0); end
+end);
+
 test('a window dragged by its title bar moves and stays, with the bars drawn after it', function ()
     ui.wm.open('character');
     frames(2);

@@ -11,13 +11,28 @@ local game  = require('modules.ui.game');
 local items = require('modules.ui.windows.itemtip');
 local wm    = require('modules.ui.wm');
 
-local V = { tab = 1, search = { '' } };
+local V = { tab = 1, sub = {}, search = { '' } };
 
-local function bags()
+-- The tabs: one a bag, or a group of bags behind one tab with a small row of buttons to pick from it.
+local GROUPS = {
+    { name = 'Inventory', bags = { 0 } }, { name = 'Satchel', bags = { 5 } }, { name = 'Sack', bags = { 6 } },
+    { name = 'Case', bags = { 7 } },
+    { name = 'Wardrobe', bags = { 8, 10, 11, 12, 13, 14, 15, 16 },
+        short = { [8] = '1', [10] = '2', [11] = '3', [12] = '4', [13] = '5', [14] = '6', [15] = '7', [16] = '8' } },
+    { name = 'Mog House', bags = { 1, 9, 2, 4 }, short = { [1] = 'Safe', [9] = 'Safe 2', [2] = 'Storage', [4] = 'Locker' } },
+    { name = 'Temporary', bags = { 3 } },
+};
+
+---The tabs there are now: { name, short, bags = { { id, name, n, max } } }, empty groups left out.
+local function groups()
     local out = {};
-    for _, b in ipairs(game.BAGS) do
-        local n, max = game.bagSize(b.id);
-        if max > 0 then out[#out + 1] = { id = b.id, name = b.name, n = n, max = max, home = b.home }; end
+    for _, g in ipairs(GROUPS) do
+        local list = {};
+        for _, id in ipairs(g.bags) do
+            local n, max = game.bagSize(id);
+            if max > 0 then list[#list + 1] = { id = id, name = game.bagName(id), n = n, max = max }; end
+        end
+        if #list > 0 then out[#out + 1] = { name = g.name, short = g.short, bags = list }; end
     end
     return out;
 end
@@ -65,37 +80,158 @@ local function itemMenu(it, worn)
     W.openMenu(it.name, list);
 end
 
+-- ---------------------------------------------------------------- the header's controls
+
+---The tabs across width at x, y: in one row if they fit (closer together if need be), else in rows of as
+---near the same count as can be; each row's spare width shared out. Returns the tab chosen and the bottom.
+local function tabs(dl, x, y, width, names, current)
+    local s = theme.s;
+    local h, gap = 24 * s, 2 * s;
+    local function widths(pad)
+        local out, sum = {}, -gap;
+        for i, name in ipairs(names) do
+            out[i] = math.max(56 * s, W.measure(name, 13) + pad);
+            sum = sum + out[i] + gap;
+        end
+        return out, sum;
+    end
+    local ws, need = widths(40 * s);
+    if need > width then ws, need = widths(28 * s); end
+    local rows;
+    for n = 1, #names do
+        local per = math.ceil(#names / n);
+        rows = {};
+        local fits = true;
+        for r = 1, n do
+            local row, used = {}, -gap;
+            for i = (r - 1) * per + 1, math.min(#names, r * per) do
+                row[#row + 1] = { i = i, w = ws[i] };
+                used = used + ws[i] + gap;
+            end
+            if #row > 0 then rows[#rows + 1] = row; end
+            if used > width + 0.5 then fits = false; end
+        end
+        if fits then break; end
+    end
+    for r, list in ipairs(rows) do
+        local need = -gap;
+        for _, t in ipairs(list) do need = need + t.w + gap; end
+        local extra = (width - need) / #list;
+        local tx, ty = x, y + (r - 1) * (h + 3 * s);
+        for _, t in ipairs(list) do
+            local tw = t.w + extra;
+            imgui.SetCursorScreenPos({ tx, ty });
+            local _, _, hover = W.hit('##bagtab' .. t.i, tw, h);
+            local on = t.i == current;
+            local l0, l1 = theme.bagTab(dl, tx, ty, tx + tw, ty + h, on, hover);
+            local lw, lh = W.measure(names[t.i], 13);
+            W.text(dl, l0 + math.max(0, (l1 - l0 - lw) / 2), ty + (h - lh) / 2, names[t.i],
+                (on or hover) and theme.C.title or theme.C.dim, 13);
+            if imgui.IsItemClicked(0) then current = t.i; end
+            tx = tx + tw + gap;
+        end
+    end
+    return current, y + #rows * (h + 3 * s) - 3 * s;
+end
+
+---A group's row of small buttons, one a bag (hover: its name and how full). Returns the one chosen.
+local function subRow(dl, x, y, g, current)
+    local s = theme.s;
+    local h = 22 * s;
+    for i, b in ipairs(g.bags) do
+        local label = g.short and g.short[b.id] or b.name;
+        local bw = math.max(28 * s, W.measure(label, 13) + 18 * s);
+        imgui.SetCursorScreenPos({ x, y });
+        local _, _, hover = W.hit('##bagsub' .. b.id, bw, h);
+        local on = i == current;
+        theme.numButton(dl, x, y, x + bw, y + h, on, hover);
+        local _, lh = W.measure(label, 13);
+        W.textCentre(dl, x + bw / 2, y + (h - lh) / 2, label,
+            on and { 0.12, 0.08, 0.02, 1 } or (hover and theme.C.title or theme.C.text), 13);
+        if hover then W.tip({ { b.name, theme.C.title, 13 }, { ('%d/%d'):format(b.n, b.max), theme.C.dim, 12 } }); end
+        if imgui.IsItemClicked(0) then current = i; end
+        x = x + bw + 4 * s;
+    end
+    return current;
+end
+
+---A tick box with its label at x, y (h high). Returns the new value and its width.
+local function check(dl, id, x, y, h, label, on)
+    local s = theme.s;
+    local lw, lh = W.measure(label, 13);
+    local b = 16 * s;
+    imgui.SetCursorScreenPos({ x, y });
+    local _, _, hover = W.hit(id, b + 8 * s + lw, h);
+    theme.check(dl, x, y + (h - b) / 2, x + b, y + (h + b) / 2, on, hover);
+    W.text(dl, x + b + 8 * s, y + (h - lh) / 2, label, hover and theme.C.title or theme.C.text, 13);
+    if imgui.IsItemClicked(0) then on = not on; end
+    return on, b + 8 * s + lw;
+end
+
+---A slim button at x, y. Returns true when clicked.
+local function pill(dl, id, x, y, w, h, label)
+    imgui.SetCursorScreenPos({ x, y });
+    local _, _, hover, down = W.hit(id, w, h);
+    theme.pill(dl, x, y, x + w, y + h, down and 'down' or (hover and 'hover' or nil));
+    local lw, lh = W.measure(label, 13);
+    W.text(dl, x + (w - lw) / 2, y + (h - lh) / 2, label, hover and theme.C.title or theme.C.text, 13);
+    return imgui.IsItemClicked(0);
+end
+
+-- ---------------------------------------------------------------- the window
+
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
-    local list = bags();
+    local list = groups();
     if #list == 0 then imgui.TextColored(theme.C.dim, 'Not in the world.'); return; end
     if V.tab > #list then V.tab = 1; end
+    local x0, y0 = win.x, win.y;
+    local right = x0 + win.w - 4 * s;
 
-    local labels = {};
-    for _, b in ipairs(list) do labels[#labels + 1] = b.name; end
-    local x0 = imgui.GetCursorScreenPos();
-    V.tab = W.tabs('##bag', labels, V.tab, win.w - 4 * s);
+    -- the header, fixed: tabs, a group's buttons, the search and Hide equipped
+    local names = {};
+    for _, g in ipairs(list) do names[#names + 1] = g.name; end
+    local cy;
+    V.tab, cy = tabs(dl, x0, y0, right - x0, names, V.tab);
+    local group = list[V.tab];
+    local pick = math.min(V.sub[group.name] or 1, #group.bags);
+    if #group.bags > 1 then
+        pick = subRow(dl, x0 + 2 * s, cy + 6 * s, group, pick);
+        V.sub[group.name] = pick;
+        cy = cy + 6 * s + 22 * s;
+    end
+    local bag = group.bags[pick];
 
-    -- search
-    imgui.Dummy({ 1, 4 * s });
-    imgui.PushItemWidth(math.min(240 * s, win.w * 0.5));
-    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
+    local rowY, rowH = cy + 7 * s, 26 * s;
+    local hideLabel = 'Hide equipped';
+    local hideW = 16 * s + 8 * s + W.measure(hideLabel, 13);
+    local sw = math.max(120 * s, right - x0 - hideW - 18 * s);
+    -- the search field: a dark capsule, the field itself laid in it with no frame of its own
+    dl:AddRectFilled({ x0, rowY }, { x0 + sw, rowY + rowH }, theme.u32({ 0.04, 0.04, 0.04 }, 0.85), rowH / 2);
+    dl:AddLine({ x0 + rowH / 2, rowY + rowH - 0.5 * s }, { x0 + sw - rowH / 2, rowY + rowH - 0.5 * s },
+        theme.u32({ 1, 1, 1 }, 0.10), 1 * s);
+    local fh = math.min(rowH, imgui.GetFrameHeight and tonumber(imgui.GetFrameHeight()) or rowH);
+    imgui.SetCursorScreenPos({ x0 + 10 * s, rowY + math.floor((rowH - fh) / 2) });
+    imgui.PushItemWidth(sw - 20 * s);
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_FrameBgHovered, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_FrameBgActive, { 0, 0, 0, 0 });
     imgui.InputTextWithHint('##search', 'Search all bags', V.search, 64);
-    imgui.PopStyleColor(1);
+    imgui.PopStyleColor(3);
     imgui.PopItemWidth();
     local query = (V.search[1] or ''):lower();
-    local bag = list[V.tab];
-    imgui.SameLine(0, 14 * s);
-    local hide = W.toggle('##hideeq', 'Hide equipped', wm.S and wm.S.hide_equipped == true);
+    local hide = check(dl, '##hideeq', right - hideW, rowY, rowH, hideLabel, wm.S and wm.S.hide_equipped == true);
     if wm.S and hide ~= (wm.S.hide_equipped == true) then wm.S.hide_equipped = hide; if wm.saved then wm.saved(); end end
-    imgui.Dummy({ 1, 4 * s });
+    cy = rowY + rowH + 8 * s;
 
     local shown = {};
     if query ~= '' then
-        for _, b in ipairs(list) do
-            for _, it in ipairs(game.bagItems(b.id)) do
-                if it.name:lower():find(query, 1, true) then it.bagName = b.name; shown[#shown + 1] = it; end
+        for _, g in ipairs(list) do
+            for _, b in ipairs(g.bags) do
+                for _, it in ipairs(game.bagItems(b.id)) do
+                    if it.name:lower():find(query, 1, true) then it.bagName = b.name; shown[#shown + 1] = it; end
+                end
             end
         end
     else
@@ -108,35 +244,53 @@ local function draw(win)
         shown = keep;
     end
 
-    -- the grid (scrolls with the window)
+    -- the grid: the only part that scrolls, its bar beside it; only rows in sight are drawn
     local size, gap = 44 * s, 6 * s;
-    local _, gy = imgui.GetCursorScreenPos();
-    local footer = 30 * s;
-    imgui.BeginChild('##grid', { win.w, math.max(60 * s, win.h - (gy - win.y) - footer) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    local footer = 34 * s;
+    local gh = math.max(60 * s, y0 + win.h - footer - cy);
+    imgui.SetCursorScreenPos({ x0, cy });
+    imgui.BeginChild('##grid', { win.w, gh }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local okGrid, errGrid = pcall(function ()
-    local per = math.max(1, math.floor((win.w - 14 * s + gap) / (size + gap)));
+    local gdl = imgui.GetWindowDrawList();
+    local gx, gy = imgui.GetCursorScreenPos();
+    local pitch = size + gap;
+    local per = math.max(1, math.floor((win.w - 14 * s + gap) / pitch));
     local slots = query ~= '' and #shown or math.max(#shown, bag.max);
-    for i = 1, slots do
-        if (i - 1) % per ~= 0 then imgui.SameLine(0, gap); end
-        local it = shown[i];
-        if it then
-            local w = worn[it.bag * 1000 + it.index];
-            local hover, _, rclick, dbl = W.slot('##it' .. it.bag .. '_' .. it.index, size, gfx.item(it.id),
-                { count = it.count, worn = w ~= nil, dim = w ~= nil });
-            W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
-                gear = { bag = it.bag, index = it.index, worn = w } });
-            if hover and not W.drag then
-                items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
-                    hint = items.hintFor(it, w), bag = it.bag, index = it.index, worn = w ~= nil });
+    if slots == 0 then
+        W.empty(gdl, gx + (win.w - 14 * s) / 2, gy + gh * 0.35, query ~= '' and 'Nothing found.' or 'Empty.');
+        return;
+    end
+    local rows = math.ceil(slots / per);
+    for r = 0, rows - 1 do
+        local ry = gy + r * pitch;
+        imgui.SetCursorScreenPos({ gx, ry });
+        imgui.Dummy({ per * pitch - gap, size });
+        if W.shown() then
+            for c = 0, per - 1 do
+                local i = r * per + c + 1;
+                if i > slots then break; end
+                imgui.SetCursorScreenPos({ gx + c * pitch, ry });
+                local it = shown[i];
+                if it then
+                    local w = worn[it.bag * 1000 + it.index];
+                    local hover, _, rclick, dbl = W.slot('##it' .. it.bag .. '_' .. it.index, size, gfx.item(it.id),
+                        { count = it.count, worn = w ~= nil, dim = w ~= nil });
+                    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+                        gear = { bag = it.bag, index = it.index, worn = w } });
+                    if hover and not W.drag then
+                        items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
+                            hint = items.hintFor(it, w), bag = it.bag, index = it.index, worn = w ~= nil });
+                    end
+                    if rclick then itemMenu(it, w); end
+                    if dbl then
+                        local act = game.action(it, w);
+                        if act == 'equip' then equipItem(it); elseif act == 'use' then useItem(it);
+                        elseif act == 'unequip' then game.unequip(w); end
+                    end
+                else
+                    W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c2, e) theme.slot(d, a, b, c2, e, nil, false); end });
+                end
             end
-            if rclick then itemMenu(it, w); end
-            if dbl then
-                local act = game.action(it, w);
-                if act == 'equip' then equipItem(it); elseif act == 'use' then useItem(it);
-                elseif act == 'unequip' then game.unequip(w); end
-            end
-        else
-            W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c, e) theme.slot(d, a, b, c, e, nil, false); end });
         end
     end
     end);
@@ -148,26 +302,23 @@ local function draw(win)
         and W.dropTarget({ win.x, win.y, win.x + win.w, win.y + win.h });
     if d then game.unequip(d.gear.worn); end
 
-    -- the footer, under a rule: gil on the left, how full the bag is on the right (FFXIV's orange count)
-    local _, fy = imgui.GetCursorScreenPos();
-    theme.rule(dl, x0, x0 + win.w - 4 * s, fy + 2 * s);
+    -- the footer, fixed, under a rule: gil and the Currency button on the left, how full the bag is on the right
+    local fy = y0 + win.h - footer;
+    theme.rule(dl, x0, right, fy + 3 * s);
     local gil = game.gil();
     local g = tostring(gil):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '');
-    W.label(dl, x0 + 4 * s, fy + 8 * s, 'GIL', 14);
+    local ly = fy + 9 * s;
+    W.label(dl, x0 + 4 * s, ly + 2 * s, 'GIL', 14);
     local gx = x0 + 4 * s + W.measure('GIL', 14, 'label') + 8 * s;
-    W.text(dl, gx, fy + 7 * s, g, theme.C.accent, 15, 'number');
-    -- the other currencies: their own window (as FFXIV's Currency button)
+    W.text(dl, gx, ly + 1 * s, g, theme.C.accent, 15, 'number');
     local cx = gx + W.measure(g, 15, 'number') + 14 * s;
-    imgui.SetCursorScreenPos({ cx, fy + 5 * s });
-    if W.button('##invcur', 'Currency', 84 * s, 22 * s) then wm.toggle('currency'); end
+    if pill(dl, '##invcur', cx, ly, 80 * s, 22 * s, 'Currency') then wm.toggle('currency'); end
     if query ~= '' then
-        W.textRight(dl, x0 + win.w - 8 * s, fy + 7 * s, ('%d found in all bags'):format(#shown), theme.C.dim, 14);
+        W.textRight(dl, right - 4 * s, ly + 2 * s, ('%d found in all bags'):format(#shown), theme.C.dim, 14);
     else
-        if bag.home then W.textRight(dl, x0 + win.w - 8 * s - W.measure(('%d/%d'):format(bag.n, bag.max), 16, 'counter') - 12 * s,
-            fy + 8 * s, 'Mog House', theme.C.dim, 13); end
-        W.counter(dl, x0 + win.w - 8 * s, fy + 6 * s, ('%d/%d'):format(bag.n, bag.max), 16);
+        W.counter(dl, right - 4 * s, ly, ('%d/%d'):format(bag.n, bag.max), 16);
     end
 end
 
 return { id = 'inventory', title = 'Inventory', w = 540, h = 560, x = 0.62, y = 0.18, resizable = true,
-    minW = 380, minH = 320, draw = draw };
+    minW = 380, minH = 320, draw = draw, view = V };
