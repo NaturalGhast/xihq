@@ -264,6 +264,12 @@ local function targetGauge(dl, x0, y0, x1, y1, k, pulse, s)
     dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(frame), 2.5 * s, 0, 1.6 * s);
 end
 
+---Someone's level as the target bar shows it ("12", "10-12", "??"), or nil.
+function M.level(e)
+    local ok, lv = pcall(function () return require('modules.ui.levels').of(e); end);
+    return ok and lv or nil;
+end
+
 ---The target's statuses as the target bar shows them (only yours, if so set).
 function M.targetStatuses(e)
     return statuses.of(e.serverId, { mine = setting('status_mine_only') });
@@ -280,7 +286,16 @@ local function drawTarget(win)
     imgui.SetCursorScreenPos({ win.x, win.y });
     W.hit('##tgt', win.w, by + bh - win.y + 2 * s);
     if imgui.IsItemClicked(1) then menuFor(e.index, require('modules.ui.interact').member(e.index)); end
-    outlined(dl, win.x + 2 * s, win.y + 6 * s, e.name, nameColour(e), 18, true);
+    -- "Lv 12" (as /check, widescan or the server's spawn data has it; ?? for a notorious monster), then the name
+    local nx = win.x + 2 * s;
+    local lv = M.level(e);
+    if lv then
+        outlined(dl, nx, win.y + 10 * s, 'Lv', { 1, 1, 1, 1 }, 13, true);
+        nx = nx + W.measure('Lv', 13, true) + 2 * s;
+        outlined(dl, nx, win.y + 6 * s, lv, { 1, 1, 1, 1 }, 18, true);
+        nx = nx + W.measure(lv, 18, true) + 7 * s;
+    end
+    outlined(dl, nx, win.y + 6 * s, e.name, nameColour(e), 18, true);
     M.thinBar(dl, win.x, by, win.x + win.w, by + bh, e.hpp / 100, enemy and M.ENEMY_BAR or M.FRIEND_BAR, s);
     -- the cast
     local k = require('modules.ui.wm').isOpen('targetcast') and M.targetCast() or nil;

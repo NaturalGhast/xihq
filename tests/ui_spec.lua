@@ -3140,6 +3140,38 @@ test('statuses: what lands on the target (0x028) with timers, wears off (0x029),
     st.on, st.party = {}, {};
 end);
 
+test("levels: /check's level, else widescan's, else the server's spawn levels; ?? for notorious monsters", function ()
+    local lv = require('modules.ui.levels');
+    local hud = require('modules.ui.windows.hud');
+    local realData = lv.data;
+    lv.data, lv.blocks, lv.checked, lv.scanned = { [4196] = '1:3-4 6-59:1 111:5-6n 200:12' }, {}, {}, {};
+    local B = 4196 * 4096;
+    local function mob(idx) return { isMob = true, serverId = B + idx, index = idx }; end
+    eq(lv.of(mob(1)), '3-4', 'a range');
+    eq(lv.of(mob(30)), '1', 'inside a run');
+    eq(lv.of(mob(111)), '??', 'notorious');
+    eq(lv.of(mob(60)), nil, 'not in the data');
+    -- widescan lists it at 4; /check says 3
+    local w = string.char(0xF4, 0x08, 0, 0, 1, 0, 4, 2);
+    lv.packet_in({ id = 0x0F4, data = w });
+    eq(lv.of(mob(1)), '4', 'widescan');
+    local function u32(v) return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256); end
+    local function msg(target, param, message)
+        return { id = 0x029, data = string.char(0x29, 0x0E, 0, 0) .. u32(1) .. u32(target) .. u32(param) .. u32(0)
+            .. string.char(0, 0, 1, 0, message, 0, 0, 0) };
+    end
+    lv.packet_in(msg(B + 1, 3, 174));
+    eq(lv.of(mob(1)), '3', "/check's level");
+    lv.packet_in(msg(B + 200, 0, 249));
+    eq(lv.of(mob(200)), '??', 'impossible to gauge');
+    lv.packet_in(msg(B + 1, 0, 6));
+    eq(lv.of(mob(1)), '3-4', 'it died: back to the spawn levels');
+    eq(hud.level(mob(111)), '??', 'the target bar asks the same');
+    eq(lv.of({ isMob = false, serverId = 99999 }), nil, "a stranger's: not known");
+    lv.data, lv.blocks, lv.checked, lv.scanned = realData, {}, {}, {};
+    eq(type(lv.spawn(17186817)), 'number', "the generated data: West Ronfaure's first crab");
+end);
+
 test('fame: asked over the add-on channel, read from the answers, hidden while asked', function ()
     local fame = require('modules.ui.fame');
     local realClock, realType = fame.clock, fame.type;
