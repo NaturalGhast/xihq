@@ -6460,6 +6460,13 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(wm.isOpen('journal') and journalWin.V.page, 3, 'Missions: the Journal at Missions');
     charWin.page, journalWin.V.page = keepPage, keepJ;
     wm.close('character'); wm.close('journal');
+    -- Gear Set: docked to Character, so Character opens with it
+    wm.close('gearsets');
+    by('character').entries[7].act();
+    eq(wm.isOpen('character') and wm.isOpen('gearsets'), true, 'Gear Set: with Character');
+    by('character').entries[7].act();
+    eq(wm.isOpen('gearsets'), false, 'Gear Set again: closed');
+    wm.close('character');
     -- a rebound key shows at once
     local hudMod = require('modules.ui.windows.hud');
     local realKeys = hudMod.keys;

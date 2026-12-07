@@ -51,7 +51,9 @@ M.BUTTONS = {
             if wm().isOpen('armoury') then wm().close('armoury'); else require('modules.ui.windows.armoury').show(); end
         end },
         { label = 'Inventory', key = 'win_inventory', win = 'inventory' },
-        { label = 'Gear Set', key = 'win_gearsets', win = 'gearsets' },
+        { label = 'Gear Set', key = 'win_gearsets', win = 'gearsets', act = function ()
+            require('modules.ui.windows.gearsets').toggle();   -- docked to Character: opens it too
+        end },
         { label = 'Currency', key = 'win_currency', win = 'currency' },
     } },
     { id = 'duty', label = 'Duty', cat = 2, icon = 5, glyph = 'journal', entries = {
