@@ -969,17 +969,19 @@ end
 
 function M.defs()
     return {
-        { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.74, draw = drawParams },
+        { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.84, draw = drawParams,
+          stack = 'bottom', stackOrder = 100, stackGap = 10 },   -- just above the hotbars shown
         { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.05, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
           height = function () return M.partyHeight(); end },
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
+          stack = 'bottom', stackOrder = 101, stackGap = 10,   -- above HP / MP / TP
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },
         -- drawn on the target bar (above its right end, as FFXIV's); shown or hidden on its own
         { id = 'targetcast', label = 'Target Cast Bar', hud = true, docked = 'target', w = 1, h = 1, x = 0.5, y = 0.05,
           draw = function () end, visible = function () return false; end },
-        { id = 'menubar', label = 'Menu Bar', hud = true, w = M.barCount() * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
+        { id = 'menubar', label = 'Menu Bar', hud = true, w = M.barCount() * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.975, draw = drawMenuBar },
     };
 end
 

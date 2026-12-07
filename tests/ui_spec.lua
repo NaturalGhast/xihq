@@ -2606,6 +2606,125 @@ test('HUD Layout: the element is picked from a dropdown, in step with the screen
     if not ok then error(err, 0); end
 end);
 
+test('HUD Layout: Default puts an element home; homes fit any screen and size; Default All asks', function ()
+    local wm = ui.wm;
+    local hl = require('modules.ui.hudlayout');
+    local realIO, realClicked = imgui.GetIO, imgui.IsItemClicked;
+    local io = { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false, WantTextInput = false };
+    local keep = {};
+    for _, id in ipairs({ 'parameters', 'party', 'menubar', 'hotbar1', 'hotbar2', 'hotbar3', 'hotbar4' }) do
+        local st = wm.state(id);
+        keep[id] = { rawget(st, 'x'), rawget(st, 'y'), rawget(st, 'size'), rawget(st, 'open') };
+        st.x, st.y, st.size = nil, nil, nil;
+    end
+    local keepScale = S.scale;
+    local clickId;
+    local ok, err = pcall(function ()
+    rawset(imgui, 'GetIO', function () return io; end);
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    S.windows.hotbar1.open, S.windows.hotbar2.open, S.windows.hotbar3.open, S.windows.hotbar4.open = true, true, false, true;
+    S.hud_layouts, S.hud_layout, S.scale, S.base_step = nil, nil, 1, 0;
+
+    -- the homes at 1080p, by each element's place on the screen; the hotbars centred and piled from the bottom
+    local function home(id, sw, sh)
+        local s = wm.baseS * (wm.ownSize(S.windows[id]) or S.scale);
+        local x, y = wm.hudHome(wm.defs[id], s, sw, sh);
+        local w, h = wm.hudBox(wm.defs[id], s);
+        return x, y, w, h;
+    end
+    local function check(sw, sh, what)
+        frames(1);
+        noErrors();
+        local b, m, g = wm.baseS, wm.HOME_MARGIN * wm.baseS, wm.STACK_GAP * wm.baseS;
+        local x1, y1, w1, h1 = home('hotbar1', sw, sh);
+        local x2, y2, w2, h2 = home('hotbar2', sw, sh);
+        local _, y4, _, h4 = home('hotbar4', sw, sh);
+        local _, y3, _, h3 = home('hotbar3', sw, sh);
+        eq(math.abs(x1 + w1 / 2 - sw / 2) <= 1 and math.abs(x2 + w2 / 2 - sw / 2) <= 1, true, what .. ': hotbars centred');
+        eq(math.abs(y1 + h1 - (sh - m)) <= 1, true, what .. ': hotbar 1 at the bottom');
+        eq(math.abs(y2 + h2 - (y1 - g)) <= 1, true, what .. ': hotbar 2 just above it');
+        eq(math.abs(y4 + h4 - (y2 - g)) <= 1, true, what .. ': then hotbar 4 (3 is hidden)');
+        local px, py, pw, ph = home('parameters', sw, sh);
+        eq(math.abs(px + pw / 2 - sw / 2) <= 1, true, what .. ': HP/MP/TP centred');
+        eq(math.abs(py + ph - (y4 - g - 10 * b)) <= 1, true, what .. ': HP/MP/TP just above the hotbars shown');
+        local _, cy, _, ch = home('castbar', sw, sh);
+        eq(math.abs(cy + ch - (py - g - 10 * b)) <= 1, true, what .. ': the cast bar above it');
+        eq(y3 + h3 <= cy - g + 1, true, what .. ': the hidden hotbar above them all');
+        eq(y3 >= 0, true, what .. ': still on the screen');
+        local mx, my, mw, mh = home('menubar', sw, sh);
+        eq(math.abs(mx + mw - 0.985 * sw) <= 1 and math.abs(my + mh - 0.975 * sh) <= 1, true, what .. ': menu bar by its bottom right');
+        eq(my + mh <= sh, true, what .. ': on the screen');
+        local qx, qy = home('party', sw, sh);
+        eq(math.abs(qx - 0.015 * sw) <= 1 and math.abs(qy - 0.30 * sh) <= 1, true, what .. ': party list by its top left');
+        -- drawn there, and nothing stored: the home follows the screen
+        eq(wm.hudInfo.hotbar1.x == x1 and wm.hudInfo.hotbar1.y == y1, true, what .. ': drawn at its home');
+        eq(rawget(S.windows.hotbar1, 'x'), nil, what .. ': its place not stored');
+    end
+    check(1920, 1080, '1080p');
+    io.DisplaySize, S.base_step = { x = 3840, y = 2160 }, 300;
+    check(3840, 2160, '4K');
+    eq(wm.baseS, 2, '4K: twice the base size');
+    S.scale = 1.4;
+    check(3840, 2160, '4K at 140%');
+    io.DisplaySize, S.base_step = { x = 2560, y = 1080 }, 0;
+    S.scale = 0.8;
+    check(2560, 1080, 'ultrawide at 80%');
+    io.DisplaySize, S.scale = { x = 1920, y = 1080 }, 1;
+    frames(1);
+
+    -- in HUD Layout: moved, then Default puts it home (centred on the stack), in the draft only
+    hl.open();
+    hl.resize('hotbar1', 1.4, 1920, 1080);
+    hl.move('hotbar1', 40, 200, 1920, 1080);
+    hl.move('party', 904, 504, 1920, 1080);   -- on the grid
+    hl.save();
+    eq(S.hud_layouts[1].hotbar1.x, 40, 'layout 1 saved with the hotbar moved');
+    eq(S.windows.hotbar1.x, 40, 'and in use');
+    hl.choose('hotbar1');
+    clickId = '##hdef'; frames(1); clickId = nil;
+    eq(hl.draft.hotbar1.x == nil and hl.draft.hotbar1.size == nil, true, 'Default: no place, no size of its own');
+    local x0, y0, x1, y1 = hl.box(wm.defs.hotbar1, 1920, 1080);
+    eq(math.abs((x0 + x1) / 2 - 960) <= 1 and math.abs(y1 - (1080 - wm.HOME_MARGIN)) <= 1, true, 'back centred at the bottom');
+    eq(S.hud_layouts[1].hotbar1.x, 40, 'the saved layout untouched');
+    eq(S.windows.hotbar1.x, 40, 'the screen untouched until Save');
+
+    -- Default All asks first
+    clickId = '##hdefall'; frames(1); clickId = nil;
+    eq(W.menu ~= nil and W.menu.title:find('default') ~= nil, true, 'Default All asks');
+    eq(hl.draft.party.x, 904, 'nothing yet');
+    W.menu.items[2][2]();   -- Cancel
+    W.closeMenu();
+    eq(hl.draft.party.x, 904, 'cancelled: still there');
+    hl.askDefaultAll();
+    W.menu.items[1][2]();   -- Default All
+    W.closeMenu();
+    for _, def in ipairs(hl.elements()) do eq(hl.draft[def.id].x, nil, 'home: ' .. def.id); end
+    eq(S.hud_layouts[1].party.x, 904, 'the saved layout untouched');
+    eq(S.windows.party.x, 904, 'the screen too');
+    -- Save: in use and in the layout, homes that follow the screen
+    hl.save();
+    hl.close();
+    eq(S.windows.hotbar1.x == nil and S.windows.party.x == nil, true, 'saved: no places stored');
+    eq(S.hud_layouts[1].hotbar1.x, nil, 'layout 1 saved at its homes');
+    io.DisplaySize, S.base_step = { x = 3840, y = 2160 }, 300;
+    frames(1);
+    local hx, hy = home('hotbar1', 3840, 2160);
+    eq(wm.hudInfo.hotbar1.x == hx and wm.hudInfo.hotbar1.y == hy, true, 'at 4K: at its 4K home');
+    end);
+    rawset(imgui, 'GetIO', realIO);
+    imgui.IsItemClicked = realClicked;
+    W.closeMenu();
+    hl.close();
+    for id, v in pairs(keep) do
+        local st = wm.state(id);
+        st.x, st.y, st.size, st.open = v[1], v[2], v[3], v[4];
+    end
+    S.scale, S.hud_layouts, S.hud_layout, S.base_step = keepScale, nil, nil, 0;
+    S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
+    frames(1);
+    if not ok then error(err, 0); end
+end);
+
 test('the FFXIV pieces: tabs, joined buttons, tick boxes, headings, labels, counters, empty text', function ()
     local W = require('modules.ui.widgets');
     local dl = imgui.GetWindowDrawList();

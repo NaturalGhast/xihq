@@ -49,7 +49,13 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 2. Switch any time with `/xihq hudlayout 2`.
 
 **Undo**
-- **Default** puts the selected element back. **Default All** puts everything back.
+- **Default** puts the selected element back in its default place and size. **Default All** puts
+  everything back, after asking. Nothing changes on screen or in your saved layouts until **Save**.
+- Default places: hotbars centred along the bottom, piled up from the bottom edge (the shown ones
+  first), with HP/MP/TP and the cast bar just above them; the target bar at the top; the party list on
+  the left; the minimap at the top right; the menu bar at the bottom right.
+- An element in its default place stays there when the screen or sizes change: it is placed again
+  for the new screen, so a hotbar shown later joins the pile and nothing overlaps.
 - Closing (the X or **Esc**) with unsaved changes asks: **Save and close**, **Close without
   saving**, or **Keep editing**. **Esc** with the dropdown's list open closes the list first.
 

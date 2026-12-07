@@ -209,7 +209,7 @@ function M.box(def, sw, sh)
     local s = wm.baseS * sizeOf(p);
     local w, h = wm.hudBox(def, s);
     local x, y = p.x, p.y;
-    if not x then x, y = wm.hudHome(def, s, sw, sh); end
+    if not x then x, y = wm.hudHome(def, s, sw, sh, function (id) return M.draft[id]; end); end
     return x, y, x + w, y + h;
 end
 
@@ -253,14 +253,25 @@ function M.step(size, dir)
     return M.SIZES[1];
 end
 
+---Default: back to its home and the default size. Its home follows the screen and sizes from then on
+---(nothing is stored), so a hotbar goes back centred on the stack at the bottom, at any screen size.
 function M.default(id)
     local p = M.draft[id];
+    if not p then return; end
     p.x, p.y, p.size = nil, nil, nil;
     M.dirty = true;
 end
 
 function M.defaultAll()
     for _, def in ipairs(M.elements()) do M.default(def.id); end
+end
+
+---Default All, asked first (every element's place and size go).
+function M.askDefaultAll()
+    W.openMenu('Put every element back in its default place and size?', {
+        { 'Default All', function () M.defaultAll(); end },
+        { 'Cancel', function () end },
+    });
 end
 
 -- ---------------------------------------------------------------- drawing
@@ -465,7 +476,7 @@ function M.dialogBody(x, y, w, h, s, sw, sh)
     -- Default All, Default (the one picked), Save (FFXIV's three; close with the X or Esc)
     local bw = (pw - 24 * s) / 3;
     imgui.SetCursorScreenPos({ px, cy });
-    if W.button('##hdefall', 'Default All', bw) then M.defaultAll(); end
+    if W.button('##hdefall', 'Default All', bw) then M.askDefaultAll(); end
     imgui.SetCursorScreenPos({ px + bw + 12 * s, cy });
     if W.button('##hdef', 'Default', bw, nil, not def) and def then M.default(def.id); end
     imgui.SetCursorScreenPos({ px + (bw + 12 * s) * 2, cy });

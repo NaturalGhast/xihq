@@ -378,10 +378,62 @@ function M.hudBox(def, s)
     return (def.width and def.width() or def.w) * s, (def.height and def.height() or def.h) * s;
 end
 
----Where a HUD element goes before it has been placed (or after Default in HUD Layout).
-function M.hudHome(def, s, sw, sh)
-    local w = M.hudBox(def, s);
-    return math.floor((def.x or 0.5) * sw - (def.anchorX or 0) * w + 0.5), math.floor((def.y or 0.5) * sh + 0.5);
+-- ---------------------------------------------------------------- default places
+-- An element not placed (never moved, or put back with Default in HUD Layout) has no x, y stored: it is drawn
+-- at its home, worked out each frame from the screen and its size, so it fits any screen and size. A home is
+-- a point on the screen (def.x, def.y, shares of it) and which part of the element sits on it, by the same
+-- thirds as reanchor: in the left third its left edge, the right third its right edge, the middle its centre
+-- (anchorX / anchorY say otherwise). Elements of a stack (def.stack: the hotbars, then HP / MP / TP and the
+-- cast bar) are centred across and piled up from the bottom edge in order, the shown ones first, so nothing
+-- overlaps at any size and a hotbar shown later takes its place in the pile.
+
+M.HOME_MARGIN, M.STACK_GAP = 12, 6;   -- at 1080p (grows with the base size): the stack's gap to the bottom, between
+
+---Which part of a box sits on a point that is a share f of the screen: 0 (left / top edge), 0.5, 1.
+function M.thirdAnchor(f)
+    if f < 1 / 3 then return 0; end
+    if f > 2 / 3 then return 1; end
+    return 0.5;
+end
+
+local function stackHome(def, s, sw, sh, placeOf)
+    local base = M.baseS or 1;
+    local members = {};
+    for _, d in ipairs(M.list) do
+        if d.stack == def.stack then members[#members + 1] = d; end
+    end
+    local function shown(d) local p = placeOf(d.id); return not p or p.open ~= false; end
+    table.sort(members, function (a, b)
+        local sa, sb = shown(a), shown(b);
+        if sa ~= sb then return sa; end
+        return (a.stackOrder or 0) < (b.stackOrder or 0);
+    end);
+    local y = sh - M.HOME_MARGIN * base;
+    for _, d in ipairs(members) do
+        local ds = s;
+        if d ~= def then ds = base * (M.ownSize(placeOf(d.id)) or (M.S and M.S.scale) or 1); end
+        local w, h = M.hudBox(d, ds);
+        if d ~= members[1] then y = y - (M.STACK_GAP + (d.stackGap or 0)) * base; end
+        y = y - h;
+        if d == def then
+            return math.floor((def.x or 0.5) * sw - (def.anchorX or 0.5) * w + 0.5), math.floor(y + 0.5);
+        end
+    end
+end
+
+---Where a HUD element goes when it isn't placed: x, y (its top-left). s: its size factor; placeOf(id): where
+---the elements are kept (the windows' states, or the layout HUD Layout is editing), for a stack's sizes.
+function M.hudHome(def, s, sw, sh, placeOf)
+    local w, h = M.hudBox(def, s);
+    local x, y;
+    if def.stack then x, y = stackHome(def, s, sw, sh, placeOf or state); end
+    if not x then
+        local fx, fy = def.x or 0.5, def.y or 0.5;
+        local ax, ay = def.anchorX or M.thirdAnchor(fx), def.anchorY or M.thirdAnchor(fy);
+        x, y = math.floor(fx * sw - ax * w + 0.5), math.floor(fy * sh - ay * h + 0.5);
+    end
+    -- kept on the screen (a pile taller than it: the last ones at the top)
+    return math.max(0, math.min(x, math.floor(sw - w))), math.max(0, math.min(y, math.floor(sh - h)));
 end
 
 ---A bar or list that stays up: no frame. It is moved and sized in HUD Layout (hudlayout.lua); while that is
@@ -396,8 +448,9 @@ local function drawHud(def, st, sw, sh)
     local s = base * (M.ownSize(place) or (M.S.scale or 1));
     local w, h = M.hudBox(def, s);
     local x, y = place.x, place.y;
-    if not x then x, y = M.hudHome(def, s, sw, sh); end
-    if not ed and not st.x then st.x, st.y = x, y; end
+    if not x then   -- not placed: at its home, which follows the screen and sizes (nothing stored)
+        x, y = M.hudHome(def, s, sw, sh, ed and function (id) return ed.draft[id]; end or state);
+    end
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;

@@ -328,7 +328,7 @@ function M.defs()
     for bar = 1, data.BARS do
         out[#out + 1] = {
             id = 'hotbar' .. bar, hud = true, w = data.SLOTS * (SIZE + GAP) - GAP, h = SIZE, x = 0.5, anchorX = 0.5,
-            y = 0.96 - 0.06 * bar,
+            stack = 'bottom', stackOrder = bar,   -- centred, piled up from the bottom (wm.hudHome)
             startClosed = not data.DEFAULT_ON[bar],
             label = 'Hotbar ' .. bar,
             width = function () return (M.box(bar)); end,
