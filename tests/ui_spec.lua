@@ -3663,4 +3663,28 @@ test('sizes: a change of base size keeps a centred element centred, an edge one 
     S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
 end);
 
+test('cursor: the game hides it over an open xifui window (a shop from its keeper): xifui draws it', function ()
+    local imgui = require('imgui');
+    local realIO = imgui.GetIO;
+    local io = { DisplaySize = { x = 1920, y = 1080 } };
+    rawset(imgui, 'GetIO', function () return io; end);
+    local choice = require('modules.ui.windows.talk').choice;
+    local shownWas, heldWas = choice.cursorShown, ui.buttonHeld;
+    choice.cursorShown = function () return false; end   -- the game hid it
+    ui.buttonHeld = function () return false; end
+    ui.wm.open('inventory');
+    ui.windowCursor();
+    eq(io.MouseDrawCursor, true, 'drawn by xifui');
+    ui.buttonHeld = function () return true; end     -- mouselook: hidden on purpose
+    ui.windowCursor();
+    eq(io.MouseDrawCursor, false, 'not while looking');
+    ui.buttonHeld = function () return false; end
+    ui.windowCursor();
+    ui.wm.close('inventory');
+    ui.windowCursor();
+    eq(io.MouseDrawCursor, false, 'no window: Windows\' again');
+    choice.cursorShown, ui.buttonHeld = shownWas, heldWas;
+    rawset(imgui, 'GetIO', realIO);
+end);
+
 return results;

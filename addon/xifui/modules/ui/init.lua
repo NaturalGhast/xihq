@@ -7,6 +7,7 @@
 * windows are drawn in FFXIV's colours.
 --]]
 
+local imgui     = require('imgui');
 local theme     = require('modules.ui.theme');
 local wm        = require('modules.ui.wm');
 local W         = require('modules.ui.widgets');
@@ -202,6 +203,31 @@ function M.shown()
     return true;
 end
 
+-- The game hides the Windows cursor during an NPC's event (a shop opened by talking to its keeper, say).
+-- With a xifui window open, xifui draws the cursor itself then (ImGui's), as the choice box does; not
+-- while a button is held (mouselook hides it on purpose).
+M.drawsCursor = false;
+local okFfi, ffi = pcall(require, 'ffi');
+pcall(function () ffi.cdef('short GetAsyncKeyState(int vKey);'); end);
+M.buttonHeld = function ()
+    local ok, held = pcall(function ()
+        return bit.band(ffi.C.GetAsyncKeyState(1), 0x8000) ~= 0 or bit.band(ffi.C.GetAsyncKeyState(2), 0x8000) ~= 0;
+    end);
+    return ok and held;
+end
+function M.windowCursor()
+    local io = imgui.GetIO();
+    if not io then return; end
+    local choice = talk.choice;
+    if choice and choice.drawsCursor then return; end   -- the choice box has it
+    local want = M.shown() and wm.anyOpen() and not M.buttonHeld() and not (choice and choice.cursorShown());
+    want = want and true or false;
+    if want == M.drawsCursor then return; end
+    M.drawsCursor = want;
+    io.MouseDrawCursor = want;
+    debug.log('ui: %s', want and 'the game hid the mouse over a xifui window: xifui draws it' or 'mouse back to Windows');
+end
+
 function M.draw(scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
     pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
@@ -219,6 +245,7 @@ function M.draw(scale)
         if ok then ok, err = pcall(talk.choice.draw, scale); end
         if not ok and not M.talkWarned then M.talkWarned = true; print('[xifui] talk: ' .. tostring(err)); end
     end
+    pcall(M.windowCursor);
     if not M.shown() then
         W.menu, W.drag = nil, nil;
         return;
