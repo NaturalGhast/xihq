@@ -1940,8 +1940,8 @@ test("action tooltips laid out as XIV's: kind, range, cast / recast / cost, desc
     eq(t:find('Restores HP.', 1, true) ~= nil, true, 'the description');
     local acq;
     for _, l in ipairs(lines) do if l.rich == 'kv' and l[1] == 'Acquired' then acq = l; end end
-    eq(acq and acq[2], 'WHM Lv. 1', 'the job and level it comes at');
-    eq(acq.vcol, theme.C.good, 'your main job: green');
+    eq(acq and acq.spans and (acq.spans[1][1] .. acq.spans[2][1]), 'WHM  Lv. 1', 'the job and level it comes at');
+    eq(acq.spans[2][2], theme.C.good, 'your main job, at its level: green');
     eq(t:find('Affinity  WHM RDM', 1, true) ~= nil, true, 'the jobs that learn it');
     eq(opts.width, tip.WIDTH, 'XIV\'s width');
     -- no range from Ashita: none shown
@@ -1955,6 +1955,102 @@ test("action tooltips laid out as XIV's: kind, range, cast / recast / cost, desc
     W.drawTip();
     eq(W.tipLines, nil, 'drawn');
     rm.GetSpellById = realSpell;
+end);
+
+test("action tooltips: skillchain properties in their elements' colours, green labels, actions orange, statuses yellow, a recast's bar filling", function ()
+    local tip = require('modules.ui.windows.actiontip');
+    local tt = require('modules.ui.tiptext');
+    local sc = require('modules.ui.skillchain');
+    local theme = require('modules.ui.theme');
+    local realLoad, realWs, realRecast, realInfo = tt.load, sc.ws, game.recast, tip.info;
+    local ok, err = pcall(function ()
+        tt.forget();
+        tt.load = function ()
+            return { names = { poison = 'status', ['attack boost'] = 'status', ['fire ii'] = 'action', trueflight = 'action' }, most = 2 };
+        end
+        local function colourOf(row, text)
+            for _, sp in ipairs(row) do if sp[1]:find(text, 1, true) then return sp[2]; end end
+        end
+        local function rowWith(lines, text)
+            for _, l in ipairs(lines) do
+                if l.rich == 'spans' then
+                    local t = {};
+                    for _, sp in ipairs(l) do t[#t + 1] = sp[1]; end
+                    if table.concat(t):find(text, 1, true) then return l; end
+                end
+            end
+        end
+        -- a weapon skill: the description's own "Skillchain attributes" clause out, the data's properties in a row
+        sc.ws = { [217] = { 'Fragmentation', 'Scission' } };
+        local desc = 'Deals light elemental damage. Damage varies with TP. Gastraphetes: Aftermath effect varies with TP. Skillchain attributes: Fragmentation, Scission';
+        local lines = tip.lines({ kind = 'ws', id = 217, name = 'Trueflight', desc = desc }, 'Drag: onto a hotbar');
+        local text = W.tipText(lines);
+        eq(text:find('Skillchain attributes', 1, true), nil, 'the clause is out of the description: ' .. text);
+        local para = rowWith(lines, 'Deals light elemental damage. Damage varies with TP.');
+        eq(para ~= nil, true, 'the paragraph: ' .. text);
+        eq(colourOf(para, 'light'), W.ELEMENT[6], 'an element word in its colour');
+        local label = rowWith(lines, 'Gastraphetes: ');
+        eq(label[1][1], 'Gastraphetes: ', 'a labelled line'); eq(label[1][2], tt.LABEL, 'its label green');
+        local chain = rowWith(lines, 'Skillchain: ');
+        eq(chain ~= nil, true, 'the skillchain row: ' .. text);
+        local t = {};
+        for _, sp in ipairs(chain) do t[#t + 1] = sp[1]; end
+        eq(table.concat(t), 'Skillchain: Fragmentation (Wind, Lightning)  Scission', 'each property, a level 2 one with its elements');
+        eq(chain[1][2], tt.LABEL, '"Skillchain" green');
+        eq(colourOf(chain, 'Wind'), W.ELEMENT[2]); eq(colourOf(chain, 'Lightning'), W.ELEMENT[4]);
+        eq(colourOf(chain, 'Scission'), W.ELEMENT[3], 'a level 1 one in its element');
+        -- every property: its elements as XI has them
+        local all = tt.scRow({ 'Liquefaction', 'Impaction', 'Detonation', 'Reverberation', 'Induration', 'Compression',
+            'Transfixion', 'Light', 'Darkness', 'Fusion', 'Gravitation', 'Distortion' });
+        eq(colourOf(all, 'Liquefaction'), W.ELEMENT[0]); eq(colourOf(all, 'Impaction'), W.ELEMENT[4]);
+        eq(colourOf(all, 'Detonation'), W.ELEMENT[2]); eq(colourOf(all, 'Reverberation'), W.ELEMENT[5]);
+        eq(colourOf(all, 'Induration'), W.ELEMENT[1]); eq(colourOf(all, 'Compression'), W.ELEMENT[7]);
+        eq(colourOf(all, 'Transfixion'), W.ELEMENT[6]); eq(colourOf(all, 'Light'), W.ELEMENT[6]);
+        eq(colourOf(all, 'Darkness'), W.ELEMENT[7]);
+        t = {};
+        for _, sp in ipairs(all) do t[#t + 1] = sp[1]; end
+        t = table.concat(t);
+        eq(t:find('Fusion (Fire, Light)', 1, true) ~= nil and t:find('Gravitation (Earth, Dark)', 1, true) ~= nil
+            and t:find('Distortion (Water, Ice)', 1, true) ~= nil, true, t);
+        -- not from data: as the description names them
+        sc.ws = {};
+        lines = tip.lines({ kind = 'ws', id = 999, name = 'X', desc = 'Two hits. Skillchain attributes: Light and Fusion.' });
+        eq(rowWith(lines, 'Skillchain: Light  Fusion (Fire, Light)') ~= nil, true, W.tipText(lines));
+        -- actions orange, statuses yellow, labels green, the action's own name plain
+        local row = tt.line('Additional effect: Poison and Attack Boost. Casts Fire II. Trueflight.');
+        eq(row[1][1], 'Additional effect: '); eq(row[1][2], tt.LABEL);
+        eq(colourOf(row, 'Poison'), tt.STATUS); eq(colourOf(row, 'Attack Boost'), tt.STATUS, 'a name of two words');
+        eq(colourOf(row, 'Fire II'), tt.ACTION);
+        local rows = tt.rows('Uses Trueflight.', 'Trueflight');
+        eq(colourOf(rows[1], 'Trueflight'), theme.C.text, 'its own name not coloured');
+        -- an item's description lines: the same
+        local it = require('modules.ui.windows.itemtip');
+        eq(it.textRow('Additional effect: Poison')[1][2], tt.LABEL, 'an item\'s label green');
+        -- a job ability: Cast, its recast from the data (its bar filling while it runs), the job and level it comes at
+        tip.info = { [0x200 + 35] = { 15, 300 } };
+        game.recast = function () return 75; end
+        lines = tip.lines({ kind = 'ja', id = 35, name = 'Berserk', job = 1, desc = 'Enhances attack but impairs defense.' });
+        text = W.tipText(lines);
+        eq(text:find('Cast Instant  Recast 5:00', 1, true) ~= nil, true, 'cast and recast: ' .. text);
+        local stats;
+        for _, l in ipairs(lines) do if l.rich == 'stats' then stats = l; end end
+        eq(stats[2].fill, 0.75, 'a quarter left: the bar three quarters full');
+        eq(text:find('Acquired  WAR  Lv. 15', 1, true) ~= nil, true, 'job and level: ' .. text);
+        eq(text:find('Affinity  WAR', 1, true) ~= nil, true);
+        -- wrapped to the width; drawn with nothing left open
+        local long = tt.line(('Additional effect: Poison. '):rep(12));
+        local wrapped = W.wrapSpans(long, 200, 14);
+        eq(#wrapped > 1, true, 'wrapped: ' .. #wrapped);
+        eq(wrapped[1][1][1], 'Additional effect: ', 'the label stays at the start');
+        W.tip(lines);
+        W.drawTip();
+        W.tip({ long });
+        W.drawTip();
+        noErrors();
+    end);
+    tt.load, sc.ws, game.recast, tip.info = realLoad, realWs, realRecast, realInfo;
+    tt.forget();
+    if not ok then error(err, 0); end
 end);
 
 test("item info: XIV's tooltip for the item a game menu is on, only while its item info would show", function ()

@@ -1,12 +1,15 @@
 --[[
 * XIHQ - an action's tooltip, the same in Actions & Traits and on the hotbars, laid out as XIV's: its icon,
-* name and kind with its range and radius, the cast, recast and cost as big numbers over bars, its
-* description, how long until it is ready again, and the job and level it comes with.
+* name and kind with its range and radius, the cast, recast and cost as big numbers over bars (the recast's
+* filling while it runs), its description (modules/ui/tiptext: a paragraph and green-labelled lines, element
+* words, actions and statuses in colour), its skillchain properties with their elements, and the job and
+* level it comes with.
 --]]
 
 local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
+local tiptext = require('modules.ui.tiptext');
 
 local M = {};
 
@@ -50,6 +53,32 @@ local function yalms(v)
     return (v == math.floor(v) and ('%dy'):format(v) or ('%.1fy'):format(v));
 end
 
+-- A job ability's level and recast (lib/abilityinfo, from the server's data): { level, recast } or nil.
+M.abilityInfo = function (a)
+    if a.kind ~= 'ja' and a.kind ~= 'pet' then return nil; end
+    if M.info == nil then
+        local ok, t = pcall(require, 'lib.abilityinfo');
+        M.info = ok and t or false;
+    end
+    return M.info and M.info[(a.id or -1) + 0x200] or nil;
+end
+
+-- A job ability's job: its own, else lib/abilityjobs.
+local function abilityJob(a)
+    if a.job then return a.job; end
+    local ok, t = pcall(require, 'lib.abilityjobs');
+    return ok and t and t[(a.id or -1) + 0x200] or nil;
+end
+
+-- The longest a recast was seen at while it ran (an ability's own can be shorter than the data's, by merits).
+M.longest = {};
+local function recastFill(key, total, left)
+    if not left or left <= 0 then M.longest[key] = nil; return nil; end
+    local most = math.max(total or 0, M.longest[key] or 0, left);
+    M.longest[key] = most;
+    return 1 - left / most;
+end
+
 ---The jobs that learn a spell (its LevelRequired), as XIV's Affinity line.
 function M.affinity(r)
     local lv = r and r.LevelRequired;
@@ -78,30 +107,65 @@ function M.lines(a, hint)
         if (r.AreaRange or 0) > 0 then reach[#reach + 1] = 'Radius ' .. yalms(r.AreaRange); end
     end
     add({ rich = 'head', glyph = a, name = a.name or '', sub = sub, right = #reach > 0 and table.concat(reach, '   ') or nil });
-    -- the numbers
+    -- the numbers: cast, recast (its bar filling while it runs), cost
+    local left = game.recast(a);
+    local key = (a.kind or '') .. ':' .. tostring(a.id);
     local stats = { rich = 'stats' };
     if a.kind == 'ma' then
         stats[#stats + 1] = { 'Cast', (a.cast or 0) > 0 and M.secs(a.cast) or 'Instant' };
         local recast = require('modules.ui.casting').recastOf(a.id, a.recastDelay);
-        if recast and recast > 0 then stats[#stats + 1] = { 'Recast', M.secs(recast) }; end
+        if recast and recast > 0 then
+            stats[#stats + 1] = { 'Recast', M.secs(recast), fill = recastFill(key, recast, left) };
+        end
         if (a.mp or 0) > 0 then stats[#stats + 1] = { 'MP Cost', tostring(a.mp) }; end
     elseif a.kind == 'ws' then
         stats[#stats + 1] = { 'TP Cost', '1000' };
     elseif a.kind == 'ja' or a.kind == 'pet' or a.kind == 'macro' then
-        if a.kind == 'macro' and (a.cooldown or 0) > 0 then stats[#stats + 1] = { 'Cooldown', M.secs(a.cooldown) }; end
+        local info = M.abilityInfo(a);
+        if a.kind ~= 'macro' then stats[#stats + 1] = { 'Cast', 'Instant' }; end
+        if info and info[2] > 0 then
+            stats[#stats + 1] = { 'Recast', M.secs(info[2]), fill = recastFill(key, info[2], left) };
+        end
+        if a.kind == 'macro' and (a.cooldown or 0) > 0 then
+            stats[#stats + 1] = { 'Cooldown', M.secs(a.cooldown), fill = recastFill(key, a.cooldown, left) };
+        end
         if (a.mp or 0) > 0 then stats[#stats + 1] = { 'MP Cost', tostring(a.mp) }; end
         if (a.tp or 0) > 0 then stats[#stats + 1] = { 'TP Cost', tostring(a.tp) }; end
     end
     if #stats > 0 then add(stats); end
     add({ rich = 'rule' });
     if a.kind == 'cmd' and a.text then add({ a.text, theme.C.gold, 13 }); end
-    if a.desc and a.desc ~= '' then add({ a.desc, theme.C.text, 14, wrap = true }); end
-    local recast = game.recast(a);
-    if recast > 0 then add({ 'Ready in ' .. W.fmtTime(recast), theme.C.orange, 13 }); end
+    -- the description: a paragraph, then its labelled lines
+    local scProps;
+    if a.desc and a.desc ~= '' then
+        local okD, rows, props = pcall(tiptext.rows, a.desc, a.name);
+        if okD then
+            for _, r in ipairs(rows) do add(r); end
+            scProps = props;
+        else
+            add({ a.desc, theme.C.text, 14, wrap = true });
+        end
+    end
+    if left > 0 then add({ 'Ready in ' .. W.fmtTime(left), theme.C.orange, 13 }); end
+    -- its skillchain properties: from the weapon skills' data, else as its description names them
+    if a.kind == 'ws' then
+        local okW, props = pcall(function () return require('modules.ui.skillchain').wsProps(a.id); end);
+        if okW and props and #props > 0 then scProps = props; end
+    elseif a.kind == 'macro' and a.sc then
+        local p = tostring(a.sc):match('^p:(.+)$');
+        if p then scProps = { p }; end
+    end
+    if scProps and #scProps > 0 then
+        local okS, row = pcall(tiptext.scRow, scProps);
+        if okS then add(row); end
+    end
     if a.kind == 'macro' then
         if a.follow then add({ 'Waits on its actions', theme.C.dim, 13 }); end
-        if a.sc then add({ 'Skillchain: ' .. require('modules.ui.skillchain').ruleName(a.sc), theme.C.accent, 13 }); end
+        if a.sc and not tostring(a.sc):match('^p:') then
+            add({ 'Skillchain: ' .. require('modules.ui.skillchain').ruleName(a.sc), theme.C.accent, 13 });
+        end
     end
+    -- what it would do on your target now
     local okSc, sc = pcall(function ()
         local m = require('modules.ui.skillchain');
         return m.describe(m.forAction(a));
@@ -114,15 +178,29 @@ function M.lines(a, hint)
             add({ line, theme.C.text, 13 });
         end
     end
-    -- where it comes from: the job and level you have it at, and every job that learns it
+    -- where it comes from: the job and level you have it at (green once yours), and every job that learns it
+    local okP, mine, myLevel = pcall(function ()
+        local p = AshitaCore:GetMemoryManager():GetPlayer();
+        return p:GetMainJob(), p:GetMainJobLevel();
+    end);
+    if not okP then mine, myLevel = nil, nil; end
+    local function acquired(job, level)
+        local have = mine == job and (not level or (tonumber(myLevel) or 0) >= level);
+        local spans = { { game.job(job), theme.C.title } };
+        if level then spans[#spans + 1] = { ('  Lv. %d'):format(level), have and theme.C.good or theme.C.text }; end
+        add({ rich = 'kv', 'Acquired', spans = spans });
+    end
     if a.kind == 'ma' then
-        if a.job and a.level then
-            local okP, mine = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():GetMainJob(); end);
-            add({ rich = 'kv', 'Acquired', ('%s Lv. %d'):format(game.job(a.job), a.level),
-                vcol = (okP and mine == a.job) and theme.C.good or theme.C.text });
-        end
+        if a.job and a.level then acquired(a.job, a.level); end
         local aff = M.affinity(r);
         if aff then add({ rich = 'kv', 'Affinity', aff }); end
+    elseif a.kind == 'ja' or a.kind == 'pet' then
+        local job = abilityJob(a);
+        local info = M.abilityInfo(a);
+        if job then
+            acquired(job, info and info[1] or nil);
+            add({ rich = 'kv', 'Affinity', game.job(job) });
+        end
     end
     if hint then
         add('');

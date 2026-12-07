@@ -489,6 +489,12 @@ R.stats = {
             dl:AddRectFilledMultiColor({ x0, by }, { x1, by + 4 * s }, theme.u32({ 0.32, 0.31, 0.29 }, 0.9),
                 theme.u32({ 0.32, 0.31, 0.29 }, 0.9), theme.u32({ 0.10, 0.10, 0.10 }, 0.9), theme.u32({ 0.10, 0.10, 0.10 }, 0.9));
             dl:AddLine({ x0, by }, { x1, by }, theme.u32({ 1, 1, 1 }, 0.25), 1);
+            -- c.fill (0-1): how far a recast has come, the bar filled that far
+            local f = tonumber(c.fill);
+            if f and f > 0 then
+                f = math.min(1, f);
+                dl:AddRectFilled({ x0, by }, { x0 + (x1 - x0) * f, by + 4 * s }, theme.u32(c.fillCol or theme.C.tp, 0.95));
+            end
         end
     end,
 };
@@ -525,16 +531,73 @@ R.cols = {
     end,
 };
 -- { rich = 'kv', key, value, vcol }: a named fact (Acquired, Affinity)
+-- { rich = 'kv', key, value, vcol, spans = { { text, col }, ... } }: a named fact (Acquired, Affinity); spans,
+-- when given, are the value in colours
+local function spansW(spans, size)
+    local w, h = 0, 0;
+    for _, sp in ipairs(spans) do
+        local sw, sh = W.measure(sp[1], size);
+        w, h = w + sw, math.max(h, sh);
+    end
+    return w, h;
+end
+local function drawSpans(dl, spans, x, y, size)
+    for _, sp in ipairs(spans) do
+        W.text(dl, x, y, sp[1], sp[2] or theme.C.text, size);
+        x = x + W.measure(sp[1], size);
+    end
+end
 R.kv = {
     size = function (r)
-        local vw, vh = W.measure(r[2] or '', 14);
+        local vw, vh;
+        if r.spans then vw, vh = spansW(r.spans, 14); else vw, vh = W.measure(r[2] or '', 14); end
         return 96 * S() + vw, vh;
     end,
     draw = function (dl, r, x, y)
         W.text(dl, x, y, r[1] or '', theme.C.gold, 14);
-        W.text(dl, x + 96 * S(), y, r[2] or '', r.vcol or theme.C.text, 14);
+        if r.spans then drawSpans(dl, r.spans, x + 96 * S(), y, 14);
+        else W.text(dl, x + 96 * S(), y, r[2] or '', r.vcol or theme.C.text, 14); end
     end,
 };
+
+-- { rich = 'spans', { text, col }, ..., size }: a paragraph in colours (modules/ui/tiptext), wrapped to the
+-- tooltip's width: each line a 'spanline' row
+R.spanline = {
+    size = function (r)
+        local w, h = spansW(r, r.size or 14);
+        if h == 0 then local _; _, h = W.measure('A', r.size or 14); end
+        return w, h;
+    end,
+    draw = function (dl, r, x, y) drawSpans(dl, r, x, y, r.size or 14); end,
+};
+
+---Spans wrapped to width: a list of lines, each { { text, col }, ..., size }.
+function W.wrapSpans(spans, width, size)
+    size = size or 14;
+    local lines, line, lw = {}, { size = size }, 0;
+    local function put(text, col)
+        local last = line[#line];
+        if last and last[2] == col then last[1] = last[1] .. text; else line[#line + 1] = { text, col }; end
+    end
+    for _, sp in ipairs(spans) do
+        for piece in tostring(sp[1]):gmatch('%s*%S+%s*') do
+            local pw = W.measure(piece, size);
+            if lw > 0 and lw + W.measure((piece:gsub('%s+$', '')), size) > width then
+                -- a new line: the last piece's trailing space goes, this one's leading space too
+                local last = line[#line];
+                if last then last[1] = last[1]:gsub('%s+$', ''); end
+                lines[#lines + 1] = line;
+                line, lw = { size = size }, 0;
+                piece = piece:gsub('^%s+', '');
+                pw = W.measure(piece, size);
+            end
+            put(piece, sp[2]);
+            lw = lw + pw;
+        end
+    end
+    if #line > 0 then lines[#lines + 1] = line; end
+    return lines;
+end
 
 ---A tooltip's words as plain lines (for tests and the debug log): each laid-out row as one line.
 function W.tipText(lines)
@@ -543,8 +606,16 @@ function W.tipText(lines)
         if type(l) == 'string' then out[#out + 1] = l;
         elseif l.rich == 'head' then
             out[#out + 1] = table.concat({ l.name or '', l.sub or '', l.right or '' }, '  ');
+        elseif l.rich == 'kv' and l.spans then
+            local t = {};
+            for _, sp in ipairs(l.spans) do t[#t + 1] = sp[1]; end
+            out[#out + 1] = (l[1] or '') .. '  ' .. table.concat(t);
         elseif l.rich == 'pair' or l.rich == 'kv' then
             out[#out + 1] = (l[1] or '') .. '  ' .. (l[2] or '');
+        elseif l.rich == 'spans' then
+            local t = {};
+            for _, sp in ipairs(l) do t[#t + 1] = sp[1]; end
+            out[#out + 1] = table.concat(t);
         elseif l.rich == 'stats' then
             local cols = {};
             for _, c in ipairs(l) do cols[#cols + 1] = (c[1] or '') .. ' ' .. (c[2] or '') .. (c[3] or ''); end
@@ -568,7 +639,9 @@ function W.tipLayout(lines, opts)
     local rows = {};
     for _, l in ipairs(lines) do
         if type(l) == 'string' then l = { l }; end
-        if l.rich and R[l.rich] then
+        if l.rich == 'spans' then
+            for _, line in ipairs(W.wrapSpans(l, maxW, l.size)) do rows[#rows + 1] = { rich = R.spanline, row = line }; end
+        elseif l.rich and R[l.rich] then
             rows[#rows + 1] = { rich = R[l.rich], row = l };
         else
             local size = l[3] or 14;

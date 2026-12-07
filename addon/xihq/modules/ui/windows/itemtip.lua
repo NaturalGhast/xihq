@@ -105,6 +105,14 @@ local function statPairs(line)
 end
 M.statPairs = statPairs;
 
+---A line of an item's description as XIV writes it (modules/ui/tiptext): "Additional effect:" and the like in
+---green, element words, actions and statuses in colour; plain wrapped text when it can't.
+function M.textRow(text)
+    local ok, row = pcall(function () return require('modules.ui.tiptext').line(text, 14); end);
+    if ok and row then return row; end
+    return { text, theme.C.text, 14, wrap = true };
+end
+
 ---XI's description, read: the main numbers (DEF, DMG, Delay), the bonuses ("Name+N" runs) and the other lines.
 function M.parse(desc)
     local out = { bonus = {}, text = {} };
@@ -262,7 +270,7 @@ function M.lines(r, o)
                 for _, b in ipairs(d.bonus) do cols[#cols + 1] = { b }; end
                 add(cols);
             end
-            for _, t in ipairs(d.text) do add({ t, theme.C.text, 14, wrap = true }); end
+            for _, t in ipairs(d.text) do add(M.textRow(t)); end
         end
         local augs = M.augments(o.bag, o.index, r);
         if augs then
@@ -275,7 +283,9 @@ function M.lines(r, o)
         local text = game.text(r.Description);
         if text ~= '' then
             add({ rich = 'rule' });
-            add({ text, theme.C.text, 14, wrap = true });
+            for line in (text .. '\n'):gmatch('(.-)\r?\n') do
+                if line:match('%S') then add(M.textRow(line)); end
+            end
         end
         if (r.Level or 0) > 0 then
             local jobOk, lvlOk = M.canUse(r, job, level);
