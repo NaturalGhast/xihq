@@ -304,6 +304,8 @@ function M.hideNative(on, log, extra)
     M.hider.hide(hide);
     M.hider.mute(quiet, listed);
     M.hider.arrow(on);
+    -- the compass isn't a menu: it has its own switch (its menu names stand for it in extra)
+    M.hider.compass(extra ~= nil and extra[M.COMPASS] == true);
     if debug.on then
         local list = table.concat(names, ', ');
         if list ~= M.lastMenus then
@@ -320,6 +322,7 @@ M.keptHidden = {};   -- event menus hidden while they were open: entry -> name, 
 -- back only after. Not drawn while XIHQ's chat has its place (its drawing is all it does; the waiting is
 -- done elsewhere), except in an event whose lines are left to the game.
 M.LOG = 'logwindo';
+M.COMPASS = 'compass';   -- in extra: the game's compass, clock and grid line not drawn (lib/nativehide)
 M.chatHidesLog = function () return false; end   -- set by XIHQ from the chat settings
 M.extraHide = function () return nil; end        -- set by XIHQ: more of the game's menus not to draw ({ name = true })
 M.openNames = nil;   -- the game's menus open at the last look ({ name = true }; nil when it didn't look)

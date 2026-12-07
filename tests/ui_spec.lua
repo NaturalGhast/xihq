@@ -1548,7 +1548,8 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     local open = {};
     for i, n in ipairs(names) do open[i] = { entry = 0x1000 + i, name = n }; end
     talk.hider = { slots = require('lib.nativehide').slots, menus = function () return open; end,
-        hide = function (m) got.menus = m; end, arrow = function () end, mute = function () end };
+        hide = function (m) got.menus = m; end, arrow = function () end, mute = function () end,
+        compass = function (off) got.compass = off; end };
     talk.choice.leftToGame = nil;
     talk.keptHidden = {};
     talk.hideNative(true, true, ui.nativeHidden());
@@ -1559,11 +1560,13 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     for i, n in ipairs(names) do
         eq(hidden[0x1000 + i] == true, want[n] == true, n .. (want[n] and ' hidden' or ' drawn'));
     end
+    eq(got.compass, true, 'the compass, its clock and grid line (no menu: its own switch)');
     -- XIHQ off: nothing of the HUD hidden any more
     S.enabled = false;
     talk.keptHidden = {};
     talk.hideNative(false, false, ui.nativeHidden());
     eq(#got.menus, 0, 'all back');
+    eq(got.compass, false, 'the compass back');
     S.enabled = true;
     talk.hider, talk.keptHidden = saved, {};
     gamestate.event, gamestate.menu = realE, realM;
@@ -1633,7 +1636,8 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     for i, n in ipairs(names) do open[i] = { entry = 0x2000 + i, name = n }; end
     local saved, got = talk.hider, {};
     talk.hider = { slots = require('lib.nativehide').slots, menus = function () return open; end,
-        hide = function (m) got.menus = m; end, arrow = function () end, mute = function () end };
+        hide = function (m) got.menus = m; end, arrow = function () end, mute = function () end,
+        compass = function (off) got.compass = off; end };
     talk.keptHidden = {};
     talk.hideNative(false, true, ui.nativeHidden());
     local hidden = {};
@@ -1699,6 +1703,7 @@ test('nativehide: hooks the menu draw and the arrow on a copy of their code, and
     draw = draw:sub(1, hide.DRAW_HOOK + 1) .. string.char(0x84, 0x93, 0x12, 0x05) .. draw:sub(hide.DRAW_HOOK + 6);
     draw = draw .. string.char(0xCE, 0x06, 0, 0) .. string.rep('\144', 32);
     local arrow = bytesOf(hide.SIG_ARROW);
+    local compass = bytesOf(hide.SIG_COMPASS);
     -- the game is 32-bit and XIHQ keeps addresses in 32 bits; the tests may run 64-bit, so the fake code
     -- and stub go below 4 GB
     local function low(a) return ffi.C.VirtualAlloc(ffi.cast('void*', a), 4096, 0x3000, 0x40); end
@@ -1707,10 +1712,13 @@ test('nativehide: hooks the menu draw and the arrow on a copy of their code, and
     code = ffi.cast('uint8_t*', code);
     ffi.copy(code, draw);
     ffi.copy(code + 128, arrow);
+    ffi.copy(code + 256, compass);
     local at = tonumber(ffi.cast('uint32_t', code));
     local stubs = {};
     local saved = { hide.find, hide.alloc, hide.free };
-    hide.find = function (sig) return sig == hide.SIG_DRAW and at or at + 128; end
+    hide.find = function (sig)
+        return sig == hide.SIG_DRAW and at or sig == hide.SIG_COMPASS and at + 256 or at + 128;
+    end
     hide.alloc = function () stubs[#stubs + 1] = stubMem; return stubMem; end
     hide.free = function () stubs.freed = true; end
     hide.restore();   -- forget earlier tests' lookups (they found nothing)
@@ -1725,8 +1733,16 @@ test('nativehide: hooks the menu draw and the arrow on a copy of their code, and
     eq(hide.draw.list[0], 0x1234, 'listed');
     hide.arrow(true);
     eq(code[128 + hide.ARROW_JE], 0xEB, 'no arrow');
+    eq(code[256 + hide.COMPASS_JE], 0x74, 'the compass\'s je: the one before its draw');
+    eq(code[256 + hide.COMPASS_JE + 1], 0x0B, '(to its ret)');
+    hide.compass(true);
+    eq(code[256 + hide.COMPASS_JE], 0xEB, 'no compass');
+    hide.compass(false);
+    eq(code[256 + hide.COMPASS_JE], 0x74, 'compass back');
+    hide.compass(true);
     hide.restore();
     eq(code[128 + hide.ARROW_JE], 0x74, 'arrow back');
+    eq(code[256 + hide.COMPASS_JE], 0x74, 'compass back on unload');
     eq(ffi.string(code, #draw), draw, 'menu draw back as it was');
     eq(stubs.freed, true, 'stub freed');
     hide.find, hide.alloc, hide.free = unpack(saved);
@@ -1742,7 +1758,8 @@ test('talk: the game draws no arrow, text box or choice menu while XIHQ shows th
     local open = {};
     talk.hider = { slots = 4, menus = function () return open; end,
         hide = function (m) got.menus = m; end, arrow = function (off) got.arrow = off; end,
-        mute = function (q, listed) got.quiet, got.listed = q, listed; end };
+        mute = function (q, listed) got.quiet, got.listed = q, listed; end,
+        compass = function (off) got.compass = off; end };
     open = { { entry = 0x100, name = 'inline' }, { entry = 0xABC, name = 'query' }, { entry = 0xDEF, name = 'rem4li2' },
         { entry = 0x200, name = 'logwindo' } };
     talk.choice.leftToGame = nil;

@@ -14,6 +14,11 @@
 *     je"); turning that je into jmp draws no arrow.
 *   - The choice menu's key handler plays its sounds with three calls; while it is hidden they become a
 *     harmless compare (one byte each), and the menu's own sound switches are off.
+*   - The compass (the oval with N / E / S / W and the dots, and the "14:19  (K-10)" line under it) is no
+*     menu: one object of its own (the one Ashita's mapdot add-on finds the same way), drawn each frame by
+*     COMPASS below. Its clock line is drawn by the same routine ("%d:%02d  %s", 2026-12-07). That routine
+*     already skips the drawing when the game hides its HUD ("cmp al, 1 / je" to its end); turning that je
+*     into jmp skips it always. The compass keeps its state (the call before it still runs).
 * All are found by their bytes (the module's address changes from run to run), checked before they are
 * changed, and put back when XIHQ unloads.
 --]]
@@ -40,6 +45,10 @@ M.DRAW_HOOK, M.DRAW_SKIP = 0x1E, 0x33;
 -- The end of the line draw: "test al, al / je" over the arrow; +0xA is the je.
 M.SIG_ARROW = '5F8A4424345E5D5B84C0743B8B44242C85C07415';
 M.ARROW_JE = 0xA;
+-- The compass's frame: "mov ecx, [compass] / test / je / call (update) / mov ecx, ... / call (HUD hidden?) /
+-- cmp al, 1 / je (to the ret) / mov ecx, [compass] / jmp (draw)"; +0x1B is that je.
+M.SIG_COMPASS = '8B0D????????85C974??E8????????B9????????E8????????3C01740B8B0D????????E9';
+M.COMPASS_JE = 0x1B;
 -- The menu draw loop ("xor bl, bl / mov ecx, manager"): +3 holds the menu manager, whose +0 is the list
 -- of open menus (node: +0 next, +0x10 the menu, +0x14 set when dropped).
 M.SIG_MENUS = '32DBB9????????E8????????85C08944240C74??8D44240CB9';
@@ -153,6 +162,14 @@ local function setupArrow()
     if M.arrowOrig ~= 0x74 then debug.log('nativehide: arrow not as expected'); M.arrowAt = nil; end
 end
 
+local function setupCompass()
+    local ok, f = pcall(M.find, M.SIG_COMPASS);
+    if not ok or not f or f == 0 then debug.log('nativehide: compass NOT found'); return; end
+    M.compassAt = f + M.COMPASS_JE;
+    local b = u8(M.compassAt)[0];
+    if b ~= 0x74 and b ~= 0xEB then debug.log('nativehide: compass not as expected'); M.compassAt = nil; end
+end
+
 local function setupKeys()
     local ok, f = pcall(M.find, M.SIG_KEYS);
     if not ok or not f or f == 0 then debug.log('nativehide: choice keys NOT found'); return; end
@@ -170,9 +187,9 @@ function M.setup()
     if M.ready ~= nil then return M.ready; end
     M.ready = false;
     if not okFfi then return false; end
-    local ok, err = pcall(function () setupDraw(); setupArrow(); setupKeys(); end);
+    local ok, err = pcall(function () setupDraw(); setupArrow(); setupCompass(); setupKeys(); end);
     if not ok then debug.log('nativehide: %s', tostring(err)); end
-    M.ready = (M.draw ~= nil) or (M.arrowAt ~= nil);
+    M.ready = (M.draw ~= nil) or (M.arrowAt ~= nil) or (M.compassAt ~= nil);
     return M.ready;
 end
 
@@ -195,6 +212,18 @@ function M.arrow(off)
     if M.writeCode(M.arrowAt, string.char(off and 0xEB or M.arrowOrig)) then
         M.arrowOff = off;
         debug.log('nativehide: arrow %s', off and 'hidden' or 'shown');
+    end
+end
+
+---Draws the game's compass (and its clock and grid line) or not.
+function M.compass(off)
+    if not off and not M.ready then return; end
+    if not M.setup() or not M.compassAt then return; end
+    off = off and true or false;
+    if M.compassOff == off then return; end
+    if M.writeCode(M.compassAt, string.char(off and 0xEB or 0x74)) then
+        M.compassOff = off;
+        debug.log('nativehide: compass %s', off and 'hidden' or 'shown');
     end
 end
 
@@ -257,6 +286,7 @@ end
 ---Puts the game's code back as it was.
 function M.restore()
     if M.arrowAt and M.arrowOff then M.writeCode(M.arrowAt, string.char(M.arrowOrig)); M.arrowOff = false; end
+    if M.compassAt and M.compassOff ~= false then M.writeCode(M.compassAt, '\x74'); M.compassOff = nil; end
     if M.soundAt and M.soundOff ~= false then
         for _, at in ipairs(M.soundAt) do M.writeCode(at, string.char(0xE8)); end
         M.soundOff = nil;
@@ -276,6 +306,7 @@ function M.restore()
         M.draw = nil;
     end
     M.soundAt = nil;
+    M.compassAt = nil;
     M.ready = nil;
 end
 
