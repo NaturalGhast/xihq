@@ -119,6 +119,7 @@ function M.settingsChanged(settings)
     minimap.S = settings;
     wm.S = settings;
     hotbar.S = settings;
+    hotbar.data.S = settings;
     settings.windows = settings.windows or {};
     settings.hotbar = settings.hotbar or {};
     settings.macros = settings.macros or {};

@@ -2656,4 +2656,128 @@ test('settings the game and xifui share are one: chat colours and camera inversi
     xc.ctx, gc.ready, gc.set = realCtx, realReady, realSet;
 end);
 
+test('hotbars: six bars of twelve, each on or off and laid out 12x1 .. 1x12', function ()
+    local hb = require('modules.ui.hotbars');
+    eq(hb.BARS .. ' ' .. hb.SLOTS, '6 12', 'six bars of twelve');
+    eq(ui.wm.isOpen('hotbar1') and ui.wm.isOpen('hotbar2'), true, 'bars 1 and 2 start on');
+    eq(ui.wm.isOpen('hotbar3'), false, 'bar 3 starts off');
+    local def = ui.wm.defs.hotbar1;
+    eq(hb.cols(1), 12, '12x1 to start');
+    local w1, h1 = ui.wm.hudBox(def, 1);
+    hb.setCols(1, 4);
+    eq(hb.layoutName(4), '4x3', 'named as FFXIV');
+    local c, r = hb.place(1, 6);
+    eq(c .. ' ' .. r, '1 1', 'slot 6 of 4x3: second column, second row');
+    local w2, h2 = ui.wm.hudBox(def, 1);
+    eq(w2 < w1 and h2 > h1, true, 'the HUD element takes the layout\'s size');
+    eq(h2, 3 * 46 + 2 * 5, 'three rows');
+    hb.setCols(1, 7);
+    eq(hb.cols(1), 12, 'a layout that is not one: 12x1');
+    hb.setCols(1, 12);
+    ui.wm.open('hotbar3');
+    frames(2);
+    noErrors();
+    ui.wm.close('hotbar3');
+    -- keys: 6 bars of 12; bar 1's first ten on 1-0
+    eq(keys.byId.hb6_12 ~= nil, true, 'a key for bar 6 slot 12');
+    eq(keys.byId.hb1_10.key, 0x0B, 'bar 1 slot 10 on 0');
+    eq(keys.byId.hb1_11.key, 0, 'bar 1 slot 11 on none');
+end);
+
+test('hotbars: a set for each job pair; a new pair starts as the main job\'s last, the first set from the old bars', function ()
+    local hb = require('modules.ui.hotbars');
+    local realS, realJobs = hb.S, hb.jobs;
+    local S = { hotbar = { b1s1 = { kind = 'ma', id = 1, name = 'Cure' } } };
+    hb.S = S;
+    local main, sub = 1, 13;   -- WAR/NIN
+    hb.jobs = function () return main, sub; end
+    eq(hb.get(1, 1).name, 'Cure', 'the first set starts from the bars before sets');
+    eq(S.hotbar_sets.WAR_NIN ~= nil, true, 'kept as WAR_NIN');
+    eq(hb.showing(), 'WAR/NIN');
+    hb.put(1, 2, { kind = 'ja', id = 0x210, name = 'Provoke' });
+    sub = 12;   -- WAR/SAM: met for the first time, a copy of WAR's last
+    eq(hb.get(1, 2).name, 'Provoke', 'the main job\'s last set');
+    hb.put(1, 2, nil);
+    eq(hb.get(1, 2), nil, 'changed for WAR/SAM');
+    sub = 13;
+    eq(hb.get(1, 2).name, 'Provoke', 'WAR/NIN keeps its own');
+    main, sub = 3, 0;   -- WHM, a new main job: its last set is none, so empty
+    eq(hb.get(1, 1), nil, 'a new main job starts empty');
+    eq(hb.showing(), 'WHM/-');
+    eq(table.concat(hb.pairs(), ' '), 'WAR_NIN WAR_SAM WHM_none', 'the pairs');
+    eq(hb.copyFrom('WAR_NIN'), true);
+    eq(hb.get(1, 2).name, 'Provoke', 'copied from WAR/NIN');
+    hb.clear();
+    eq(hb.get(1, 1), nil, 'cleared');
+    -- off: one set for every job (the bars before sets)
+    S.hotbar_opts = { per_job = false };
+    eq(hb.get(1, 1).name, 'Cure', 'the one set');
+    eq(hb.showing(), nil);
+    hb.S, hb.jobs = realS, realJobs;
+end);
+
+test('hotbars: split, a support job\'s actions follow the support job', function ()
+    local hb = require('modules.ui.hotbars');
+    local realS, realJobs, realLv = hb.S, hb.jobs, hb.spellLevels;
+    local S = { hotbar_opts = { split = false } };
+    hb.S = S;
+    local main, sub = 1, 13;   -- WAR/NIN
+    hb.jobs = function () return main, sub; end
+    -- Utsusemi: Ichi (338) is NIN's only; Cure (1) WHM's and RDM's
+    hb.spellLevels = function (id)
+        local lv = {};
+        for j = 1, 23 do lv[j] = 0; end
+        if id == 338 then lv[13 + 1] = 12; end
+        if id == 1 then lv[3 + 1], lv[5 + 1] = 1, 3; end
+        return lv;
+    end
+    eq(hb.owner({ kind = 'ma', id = 338 }, 1, 13), 'sub', 'Utsusemi: NIN\'s, the support job');
+    eq(hb.owner({ kind = 'ma', id = 1 }, 5, 3), 'main', 'Cure as RDM/WHM: both have it, so the main job\'s');
+    eq(hb.owner({ kind = 'ja', id = 602 }, 1, 15), 'sub', 'Release: SMN\'s (lib/abilityjobs)');
+    eq(hb.owner({ kind = 'ja', id = 602 }, 15, 1), 'main', 'Release as SMN/WAR');
+    eq(hb.owner({ kind = 'item', id = 4112 }, 1, 13), 'main', 'an item: the main job\'s');
+    hb.put(1, 1, { kind = 'ja', id = 0x210, name = 'Provoke' });
+    hb.put(1, 2, { kind = 'ma', id = 338, name = 'Utsusemi: Ichi' });
+    -- turned on: the bars as they are, made into WAR's and NIN's
+    hb.setOpt('split', true);
+    eq(S.hotbar_sets.main_WAR.b1s1.name, 'Provoke', 'Provoke: WAR\'s');
+    eq(S.hotbar_sets.sub_NIN.b1s2.name, 'Utsusemi: Ichi', 'Utsusemi: NIN\'s');
+    eq(S.hotbar_sets.main_WAR.b1s2, nil, 'not WAR\'s');
+    eq(hb.showing(), 'WAR + NIN (support)');
+    -- another main job with NIN: Utsusemi comes along, Provoke doesn't
+    main = 6;   -- THF/NIN
+    eq(hb.get(1, 2).name, 'Utsusemi: Ichi', 'NIN\'s actions follow NIN');
+    eq(hb.get(1, 1), nil, 'WAR\'s stay with WAR');
+    -- WAR with another support job: Provoke stays, Utsusemi goes
+    main, sub = 1, 12;
+    eq(hb.get(1, 1).name, 'Provoke', 'WAR\'s stay');
+    eq(hb.get(1, 2), nil, 'NIN\'s went with NIN');
+    -- a support job action put over a main job's: the slot holds one
+    sub = 13;
+    hb.put(1, 1, { kind = 'ma', id = 338, name = 'Utsusemi: Ichi' });
+    eq(S.hotbar_sets.main_WAR.b1s1, nil, 'WAR\'s Provoke taken away');
+    eq(hb.get(1, 1).name, 'Utsusemi: Ichi');
+    -- turned off: the bars as they are, back into WAR/NIN's set
+    hb.setOpt('split', false);
+    eq(S.hotbar_sets.WAR_NIN.b1s1.name, 'Utsusemi: Ichi', 'kept as seen');
+    eq(hb.showing(), 'WAR/NIN');
+    hb.S, hb.jobs, hb.spellLevels = realS, realJobs, realLv;
+end);
+
+test('xifui Configuration: the Hotbars page draws, and the main menu opens it', function ()
+    local xc = require('modules.ui.windows.xifuiconfig');
+    local realCtx = xc.ctx;
+    xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
+    xc.show(ui.wm, 'Hotbars');
+    eq(xc.PAGES[xc.V.page].name, 'Hotbars', 'the page');
+    frames(2);
+    noErrors();
+    S.hotbar_opts = { split = true, numbers = true, hide_empty = true };
+    frames(2);
+    noErrors();
+    S.hotbar_opts = nil;
+    ui.wm.close('xifuiconfig');
+    xc.ctx = realCtx;
+end);
+
 return results;

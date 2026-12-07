@@ -42,7 +42,7 @@ local function state(id)
     local st = M.S.windows[id];
     if not st then
         local def = M.defs[id];
-        st = { open = def.hud and true or false };
+        st = { open = (def.hud and not def.startClosed) and true or false };
         M.S.windows[id] = st;
     end
     return st;
@@ -374,7 +374,7 @@ end
 
 ---A HUD element's box at a size factor: w, h in screen pixels.
 function M.hudBox(def, s)
-    return def.w * s, (def.height and def.height() or def.h) * s;
+    return (def.width and def.width() or def.w) * s, (def.height and def.height() or def.h) * s;
 end
 
 ---Where a HUD element goes before it has been placed (or after Default in HUD Layout).

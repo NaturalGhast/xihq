@@ -12,7 +12,7 @@ local M = { wm = nil, hud = nil, keys = nil, gameMenu = nil };
 
 local SHOW = {
     { id = 'parameters', label = 'HP / MP / TP' }, { id = 'target', label = 'Target' }, { id = 'party', label = 'Party list' },
-    { id = 'hotbar1', label = 'Hotbar 1' }, { id = 'hotbar2', label = 'Hotbar 2' }, { id = 'menubar', label = 'Menu bar' },
+    { id = 'menubar', label = 'Menu bar' },
     { id = 'minimap', label = 'Minimap' },
 };
 
@@ -57,6 +57,13 @@ local function draw(win)
     end
     for _, it in ipairs(SHOW) do
         if row(it.id, it.label, nil, nil, w, M.wm.isOpen(it.id)) then M.wm.toggle(it.id); end
+    end
+    -- the hotbars: which are on, and their layouts, in xifui Configuration
+    local on = 0;
+    for bar = 1, require('modules.ui.hotbars').BARS do if M.wm.isOpen('hotbar' .. bar) then on = on + 1; end end
+    if row('hotbars', 'Hotbars...', ('%d on'):format(on), nil, w) then
+        M.wm.close('mainmenu');
+        require('modules.ui.windows.xifuiconfig').show(M.wm, 'Hotbars');
     end
     imgui.Dummy({ 1, 6 * s });
     W.heading('The game', w);

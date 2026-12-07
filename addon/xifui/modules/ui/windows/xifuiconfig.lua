@@ -1,6 +1,6 @@
 --[[
 * xifui - xifui's own settings in FFXIV's manner (as System Configuration): pages down the left, each a
-* list of rows, a label and its control. Chat, its colours and tabs, the camera, keys, windows.
+* list of rows, a label and its control. Chat, its colours and tabs, the camera, keys, hotbars, windows.
 *
 * Settings are Ashita T{} tables: read with rawget (a missing field would be one of T's methods).
 * modules/config.lua sets M.ctx = { settings, save, chat, config } and opens this; when xifui's windows
@@ -323,6 +323,93 @@ local function keysPage(ctx)
     end
 end
 
+-- An FFXIV radio button (a ring, filled when chosen) at its centre. Returns true when clicked.
+local function radio(id, cx, cy, on)
+    local s = theme.s;
+    local dl = imgui.GetWindowDrawList();
+    local r = 8 * s;
+    imgui.SetCursorScreenPos({ cx - 12 * s, cy - 12 * s });
+    local _, _, hover = W.hit(id, 24 * s, 24 * s);
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.04, 0.04, 0.04 }, 0.9), 20);
+    dl:AddCircle({ cx, cy }, r, theme.u32(hover and theme.C.accent or { 0.75, 0.73, 0.68 }, on and 0.95 or 0.6), 20, 1.2 * s);
+    if on then dl:AddCircleFilled({ cx, cy }, r * 0.55, theme.u32(theme.C.orange, hover and 1 or 0.92), 20); end
+    return imgui.IsItemClicked(0);
+end
+
+local function hotbarsPage(ctx)
+    local X = M.ctx;
+    local u = X.settings.ui;
+    local hb = require('modules.ui.hotbars');
+    local wm = require('modules.ui.wm');
+    local s = theme.s;
+    local dl = ctx.dl;
+    if type(get(u, 'hotbar_opts')) ~= 'table' then u.hotbar_opts = {}; end
+    local o = get(u, 'hotbar_opts');
+
+    heading(ctx, 'Hotbars');
+    note(ctx, 'Show a hotbar, and lay it out: 12 slots in a row, or in 2, 3, 4, 6 or 12 rows. HUD Layout moves and sizes them.');
+    -- the table: Show, then the layouts
+    local showX = ctx.x + 150 * s;
+    local col0 = showX + 70 * s;
+    local colW = math.min(70 * s, (ctx.x + ctx.w - col0) / #hb.LAYOUTS);
+    local y = ctx.y;
+    W.textCentre(dl, showX + 8 * s, y + 4 * s, 'Show', theme.C.dim, 13);
+    for k, c in ipairs(hb.LAYOUTS) do
+        W.textCentre(dl, col0 + (k - 0.5) * colW, y + 4 * s, hb.layoutName(c), theme.C.dim, 13);
+    end
+    y = y + 26 * s;
+    for bar = 1, hb.BARS do
+        if bar % 2 == 0 then
+            dl:AddRectFilled({ ctx.x, y }, { ctx.x + ctx.w, y + ROW * s }, theme.u32({ 1, 1, 1 }, 0.03), 3 * s);
+        end
+        local id = 'hotbar' .. bar;
+        local on = wm.isOpen(id);
+        W.text(dl, ctx.x + 12 * s, y + 8 * s, 'Hotbar ' .. bar, on and theme.C.text or theme.C.dim, 14);
+        imgui.SetCursorScreenPos({ showX, y + 5 * s });
+        local now = W.toggle('##xc_hbon' .. bar, '', on);
+        if now ~= on then
+            if now then wm.open(id); else wm.close(id); end
+            saveNow();
+        end
+        local cur = hb.cols(bar);
+        for k, c in ipairs(hb.LAYOUTS) do
+            if radio(('##xc_hbl%d_%d'):format(bar, c), col0 + (k - 0.5) * colW, y + ROW * s / 2, cur == c) and cur ~= c then
+                hb.setCols(bar, c);
+            end
+        end
+        y = y + ROW * s;
+    end
+    ctx.y = y + 10 * s;
+
+    heading(ctx, 'Per job');
+    toggle(ctx, o, 'per_job', 'A set for each job and support job',
+        'WAR/NIN and WAR/SAM each have their own hotbars. A pair you play for the first time starts as your main job\'s last set. Off: one set for every job.',
+        nil, nil, true);
+    if get(o, 'per_job') ~= false then
+        toggle(ctx, o, 'split', 'Support job actions follow the support job',
+            'Actions only your support job has (NIN\'s Utsusemi as WAR/NIN) are kept with the support job, wherever you put them; '
+            .. 'everything else stays with the main job. Change support job and only its actions change.',
+            function () hb.convert(get(o, 'split') == true); saveNow(); end, true);
+        local now = hb.showing();
+        note(ctx, now and ('Showing: ' .. now) or 'Showing: one set (no job yet).', theme.C.title);
+        local others = {};
+        for _, name in ipairs(hb.pairs()) do
+            others[#others + 1] = { name:gsub('_none$', '/-'):gsub('_', '/'), function () hb.copyFrom(name); end };
+        end
+        if #others > 0 then
+            choice(ctx, '##xc_hbcopy', 'Copy from', 'Puts another job pair\'s hotbars onto the ones you see now.', 'Choose a set', others);
+        end
+    end
+    action(ctx, '##xc_hbclear', 'Clear', 'Empties every slot of the hotbars you see now.', 'Clear these hotbars', function ()
+        W.openMenu('Clear these hotbars?', { { 'Clear them', function () hb.clear(); end }, { 'Cancel', function () end } });
+    end);
+
+    heading(ctx, 'Look');
+    toggle(ctx, o, 'hide_empty', 'Hide empty slots', 'They show again while you drag something.');
+    toggle(ctx, o, 'numbers', 'Show hotbar numbers', 'A hotbar\'s number at its left.');
+    toggle(ctx, u, 'lock', 'Lock hotbars', 'Nothing is dragged off them (dropping onto them still works).');
+end
+
 local function windowsPage(ctx)
     local X = M.ctx;
     local u = X.settings.ui;
@@ -345,7 +432,6 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'talk', 'NPC dialogue in its own box',
         "During events, what NPCs say shows in a box at the bottom, as in FFXIV, instead of the game's log.");
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
-    toggle(ctx, u, 'lock', 'Lock hotbars (no dragging off)');
     toggle(ctx, u, 'xiv_fonts', "FFXIV's typefaces", "Titles, labels, text and numbers in FFXIV's own typefaces, imported from your FFXIV client. Off (or not imported): Segoe UI.");
     heading(ctx, 'Size');
     local cur = tonumber(get(u, 'base_step')) or 0;
@@ -381,6 +467,7 @@ M.PAGES = {
     { name = 'Chat Tabs', draw = tabsPage },
     { name = 'Camera', draw = cameraPage },
     { name = 'Keybind', draw = keysPage },
+    { name = 'Hotbars', draw = hotbarsPage },
     { name = 'Windows', draw = windowsPage },
 };
 
