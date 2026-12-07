@@ -318,6 +318,33 @@ test('characters the game cannot send are dropped; ones it can stay', function (
     eq(clip.sanitize('あ×한'), 'あ×한', 'no check: kept');
 end);
 
+-- ---------------------------------------------------------------- tab widths
+test('tabs as wide as their names when they fit', function ()
+    local w = layout.tabWidths({ 40, 70, 30 }, 200, 20);
+    eq(w[1], 40); eq(w[2], 70); eq(w[3], 30);
+end);
+
+test('short of room, the widest tabs give way first', function ()
+    local w = layout.tabWidths({ 40, 100, 30, 90 }, 200, 20);
+    eq(w[1], 40, 'narrow ones kept'); eq(w[3], 30);
+    eq(w[2], 65); eq(w[4], 65, 'the wide ones cut to one width');
+    eq(w[1] + w[2] + w[3] + w[4], 200, 'fills the room');
+    w = layout.tabWidths({ 50, 50, 50, 50, 50, 50, 50, 50 }, 100, 30);
+    eq(w[1], 30, 'never below the least'); eq(w[8], 30);
+    w = layout.tabWidths({ 10, 80 }, 40, 30);
+    eq(w[1], 10, 'a tab already under the least stays as it is'); eq(w[2], 30);
+end);
+
+test('names cut with dots only when they do not fit', function ()
+    local t, cut = layout.ellipsize('General', 7, measure);
+    eq(t, 'General'); eq(cut, false);
+    t, cut = layout.ellipsize('General', 6, measure);
+    eq(t, 'Gen...'); eq(cut, true);
+    eq((layout.ellipsize('Free Company', 8, measure)), 'Free...', 'no space before the dots');
+    eq((layout.ellipsize('あいうえお', 4, measure, '…')), 'あいう…', 'whole characters, other dots');
+    eq((layout.ellipsize('Party', 2, measure)), '...', 'no room at all: only dots');
+end);
+
 -- ---------------------------------------------------------------- the scrollbar
 test('scrollbar thumb follows the scroll', function ()
     local top, h = layout.thumb(100, 1000, 0, 200, 10);

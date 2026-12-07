@@ -19,13 +19,17 @@ local xivfont   = require('modules.ui.xivfont');
 
 local M = {};
 
--- Tabs you start with.
+-- FFXIV's log has at most four tabs, General included (+ greys out there). Tabs saved before the limit are
+-- all kept, so nothing is lost; + stays grey until there are fewer than four.
+local MAX_TABS = 4;
+M.MAX_TABS = MAX_TABS;
+
+-- Tabs you start with (four, FFXIV's limit).
 local DEFAULT_TABS = {
     { name = 'General', channels = { 'say', 'shout', 'yell', 'tell', 'party', 'linkshell1', 'linkshell2', 'unity',
                                      'assist', 'emote', 'npc', 'system', 'echo' } },
     { name = 'Battle',  channels = { 'battle' } },
-    { name = 'Party',   channels = { 'party', 'tell' } },
-    { name = 'LS',      channels = { 'linkshell1', 'linkshell2' } },
+    { name = 'Party',   channels = { 'party', 'linkshell1', 'linkshell2', 'tell' } },
     { name = 'Tells',   channels = { 'tell' } },
 };
 M.DEFAULT_TABS = DEFAULT_TABS;
@@ -1038,6 +1042,16 @@ local function drawInput(dl, x0, x1, labelY, inY, k, px)
     drawInputLine(fx0 + 10 * k, inY, x1 - 10 * k, inY + inH);
 end
 
+---Whether another tab can be added (and why not).
+function M.canAddTab()
+    local n = C.store and #C.store.tabs or 0;
+    if n >= MAX_TABS then
+        return false, ('The log has room for %d tabs, as FFXIV\'s does (you have %d). Right-click a tab to remove it.')
+            :fmt(MAX_TABS, n);
+    end
+    return true;
+end
+
 -- The tabs in one bar, then +, settings and hide. Returns nothing; switching tabs happens here.
 local function drawTabs(dl, x0, y0, x1, k, px)
     local tabs = C.store.tabs;
@@ -1048,17 +1062,16 @@ local function drawTabs(dl, x0, y0, x1, k, px)
     local tpx = px * 1.12;
     local lead, tail = h * 0.30, h * 1.10;   -- the bar's ends: the round end, and room after the last tab
 
-    local widths, total = {}, 0;
-    for n, tab in ipairs(tabs) do
-        widths[n] = look.measure(tab.name, tpx, 'body') + 34 * k;
-        total = total + widths[n];
-    end
+    -- Each tab as wide as its name, as FFXIV's are; short of room, the widest give way first and their
+    -- names end in dots (the whole name shows when hovered). The name sits from 18k to 6k before the end.
+    local function measure(t) return look.measure(t, tpx, 'body'); end
+    local dots = (look.xiv and xivfont.measure('\226\128\166', tpx, 'body')) and '\226\128\166' or '...';
+    local natural = {};
+    for n, tab in ipairs(tabs) do natural[n] = measure(tab.name) + 30 * k; end
     local room = (x1 - x0) - buttonsW - gap - lead - tail;
-    if total > room and total > 0 then
-        local f = math.max(0.3, room / total);
-        for n = 1, #widths do widths[n] = widths[n] * f; end
-        total = total * f;
-    end
+    local widths = layout.tabWidths(natural, room, 24 * k + measure('Wi' .. dots));
+    local total = 0;
+    for _, w in ipairs(widths) do total = total + w; end
     local barX1 = x0 + lead + total + tail;
     look.bar(dl, x0, y0, barX1, y0 + h, k);
 
@@ -1083,9 +1096,6 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         end
         if hover then
             look.tabHover(dl, x + 2 * k, y0 + 3 * k, x + w - 2 * k, y0 + h - 3 * k, imgui.IsMouseDown(0));
-            if (tab.unread or 0) > 0 and not tab.active then
-                imgui.SetTooltip(('%d new line%s'):fmt(tab.unread, tab.unread == 1 and '' or 's'));
-            end
         end
         -- the pip: gold by the tab in view; pink for a new tell, orange for new lines
         local pr = 3.2 * k;
@@ -1097,11 +1107,20 @@ local function drawTabs(dl, x0, y0, x1, k, px)
             look.pip(dl, x + 11 * k, cy, pr, { 1.0, 0.62, 0.20 });
         end
         local col = tab.active and { 1, 1, 1 } or (tab.unreadTell and { 1.0, 0.70, 0.88 } or { 0.80, 0.80, 0.78 });
-        local tw = look.measure(tab.name, tpx, 'body');
+        local label, cut = layout.ellipsize(tab.name, w - 24 * k, measure, dots);
+        local tw = measure(label);
         local lx = x + 18 * k + math.max(0, (w - 24 * k - tw) / 2);
         imgui.PushClipRect({ x + 16 * k, y0 }, { x + w - 2 * k, y0 + h }, true);
-        look.text(dl, lx, cy - tpx * 0.55, tab.name, col, tpx, 'body', true);
+        look.text(dl, lx, cy - tpx * 0.55, label, col, tpx, 'body', true);
         imgui.PopClipRect();
+        if hover then
+            local tip = cut and tab.name or nil;
+            if (tab.unread or 0) > 0 and not tab.active then
+                local new = ('%d new line%s'):fmt(tab.unread, tab.unread == 1 and '' or 's');
+                tip = tip and (tip .. ': ' .. new) or new;
+            end
+            if tip then imgui.SetTooltip(tip); end
+        end
         x = x + w;
         look.sep(dl, x, y0 + h * 0.18, y0 + h * 0.82, k);
         local np = look.pushMenu();
@@ -1114,12 +1133,15 @@ local function drawTabs(dl, x0, y0, x1, k, px)
 
     -- +, settings, hide the log
     local bx, by = barX1 + gap * 2, y0 + (h - bs) / 2;
-    if look.round(dl, '##xifui_addtab', 'plus', bx, by, bs) then
+    local canAdd, full = M.canAddTab();
+    if look.round(dl, '##xifui_addtab', 'plus', bx, by, bs, not canAdd and 'off' or nil) and canAdd then
         C.store:addTab({ name = 'New', channels = { 'say', 'party' } });
         C.store:setActive(tabs[#tabs]);
         saveTabs();
     end
-    if imgui.IsItemHovered() then imgui.SetTooltip('New tab (right-click a tab to choose its channels)'); end
+    if imgui.IsItemHovered() then
+        imgui.SetTooltip(canAdd and 'New tab (right-click a tab to choose its channels)' or full);
+    end
     bx = bx + bs + gap;
     if look.round(dl, '##xifui_chatcfg', 'gear', bx, by, bs) and M.openSettings then M.openSettings('chat'); end
     if imgui.IsItemHovered() then imgui.SetTooltip('Chat settings'); end

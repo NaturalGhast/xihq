@@ -584,6 +584,41 @@ test('the corner arrow resizes from the top right; its bottom-left stays put', f
     end);
 end);
 
+-- ---------------------------------------------------------------- the tab limit
+test('four tabs to start, FFXIV\'s limit', function ()
+    eq(#chat.DEFAULT_TABS, chat.MAX_TABS); eq(chat.MAX_TABS, 4);
+end);
+
+test('+ is greyed at the limit; tabs past it are kept, and drawn', function ()
+    local store = chat.C.store;
+    local saved = {};
+    for k, t in ipairs(store.tabs) do saved[k] = t; end
+    -- below the limit: + adds a tab
+    store.tabs = { saved[1], saved[2] };
+    local lastId;
+    local over = {
+        InvisibleButton = function (id) lastId = id; return false; end,
+        IsItemClicked = function (b) return b == 0 and lastId == '##xifui_addtab'; end,
+    };
+    local savedSave = settings.tabs_json;
+    with(over, function () chat.draw(2.0); end);
+    eq(#store.tabs, 3, 'added');
+    eq(chat.canAddTab(), true);
+    -- at the limit: nothing is added, and it says why
+    store.tabs[4] = saved[3];
+    local ok, why = chat.canAddTab();
+    eq(ok, false); eq(why:find('4 tabs', 1, true) ~= nil, true, why);
+    with(over, function () chat.draw(2.0); end);
+    eq(#store.tabs, 4, 'not added at the limit');
+    -- tabs saved before the limit: all kept and drawn, + still grey
+    for k = 1, 8 do store.tabs[k] = store.tabs[k] or { name = 'Linkshell number ' .. k, filter = {}, view = {}, unread = 0 }; end
+    with(over, function () chat.draw(2.0); chat.draw(1.0); end);
+    eq(#store.tabs, 8, 'eight kept');
+    store.tabs = saved;
+    store:setActive(saved[1]);
+    settings.tabs_json = savedSave;
+end);
+
 test('tabs save as json', function ()
     chat.saveTabs();
     eq(settings.tabs_json:find('"Battle"', 1, true) ~= nil, true);

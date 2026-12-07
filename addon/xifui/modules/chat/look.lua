@@ -186,20 +186,23 @@ local function glyph(dl, which, cx, cy, r, col)
     end
 end
 
----A round button (which: 'bubble', 'plus', 'gear', 'close'). Returns clicked, hovered, right-clicked.
+---A round button (which: 'bubble', 'plus', 'gear', 'close'). dim: drawn fainter; 'off': greyed out (it can't
+---be used now: no lighting under the mouse). Returns clicked, hovered, right-clicked.
 function L.round(dl, id, which, x, y, size, dim)
     imgui.SetCursorScreenPos({ x, y });
     imgui.InvisibleButton(id, { size, size });
     local hover = imgui.IsItemHovered();
-    local down = hover and imgui.IsMouseDown(0);
+    local off = dim == 'off';
+    local down = hover and imgui.IsMouseDown(0) and not off;
     local clicked = imgui.IsItemClicked(0);
     local right = imgui.IsItemClicked(1);
-    local tint = down and 0xFFB0B0B0 or ((hover and 0xFFFFFFFF) or (dim and 0xB0D8D8D8 or 0xFFD8D8D8));
+    local tint = off and 0x90707070 or (down and 0xFFB0B0B0 or ((hover and 0xFFFFFFFF) or (dim and 0xB0D8D8D8 or 0xFFD8D8D8)));
     if not theme.piece(dl, L.P[which], x, y, x + size, y + size, tint) then
         local cx, cy, r = x + size / 2, y + size / 2, size / 2;
-        dl:AddCircleFilled({ cx, cy }, r, u32({ 0.16, 0.16, 0.16 }, 0.95), 24);
-        dl:AddCircle({ cx, cy }, r - 0.5, u32({ 0.55, 0.55, 0.55 }, 0.8), 24, 1);
-        glyph(dl, which, cx, cy, r, u32(hover and { 1, 1, 1 } or { 0.86, 0.86, 0.84 }, dim and 0.7 or 1));
+        dl:AddCircleFilled({ cx, cy }, r, u32({ 0.16, 0.16, 0.16 }, off and 0.6 or 0.95), 24);
+        dl:AddCircle({ cx, cy }, r - 0.5, u32({ 0.55, 0.55, 0.55 }, off and 0.4 or 0.8), 24, 1);
+        local gc = (hover and not off) and { 1, 1, 1 } or { 0.86, 0.86, 0.84 };
+        glyph(dl, which, cx, cy, r, u32(gc, off and 0.35 or (dim and 0.7 or 1)));
     end
     return clicked, hover, right;
 end

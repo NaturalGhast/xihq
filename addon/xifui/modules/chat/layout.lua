@@ -122,6 +122,54 @@ function M.wrap(runs, width, measure, indent)
     return rows;
 end
 
+-- ---------------------------------------------------------------- tabs
+
+---Tab widths in a bar: each as wide as its name needs (natural), as FFXIV sizes them. When they don't all
+---fit in room, the widest give way first (each is cut to one common width, the narrow ones left alone), never
+---below minW.
+---@param natural table Each tab's natural width.
+---@return table widths
+function M.tabWidths(natural, room, minW)
+    local n, total = #natural, 0;
+    for _, w in ipairs(natural) do total = total + w; end
+    local out = {};
+    if total <= room or n == 0 then
+        for k, w in ipairs(natural) do out[k] = w; end
+        return out;
+    end
+    -- the cap c with sum(min(w, c)) = room: walk up the widths from the narrowest
+    local sorted = {};
+    for k, w in ipairs(natural) do sorted[k] = w; end
+    table.sort(sorted);
+    local cap, below = nil, 0;
+    for k, w in ipairs(sorted) do
+        local c = (room - below) / (n - k + 1);   -- if every tab from here on were cut to c
+        if c <= w then cap = c; break; end
+        below = below + w;
+    end
+    cap = math.max(minW or 0, cap or sorted[n]);
+    for k, w in ipairs(natural) do out[k] = math.max(math.min(w, cap), math.min(w, minW or 0)); end
+    return out;
+end
+
+---Text cut to fit maxW, ending in dots ('...' unless given), or the whole text when it fits.
+---@return string text
+---@return boolean cut
+function M.ellipsize(text, maxW, measure, dots)
+    if measure(text) <= maxW then return text, false; end
+    dots = dots or '...';
+    local i, best = 1, '';
+    while i <= #text do
+        local b = text:byte(i);
+        local len = (b >= 0xF0 and 4) or (b >= 0xE0 and 3) or (b >= 0xC0 and 2) or 1;
+        local head = text:sub(1, i + len - 1);
+        if measure(head .. dots) > maxW then break; end
+        best = head;
+        i = i + len;
+    end
+    return best:gsub('%s+$', '') .. dots, true;
+end
+
 -- ---------------------------------------------------------------- the scrollbar
 
 ---Where the scrollbar's thumb sits on its track.
