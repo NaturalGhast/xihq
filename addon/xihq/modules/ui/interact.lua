@@ -297,6 +297,33 @@ function M.act(idx, x, y)
     return true;
 end
 
+-- ---------------------------------------------------------------- what a right-click would do
+
+-- NPCs that are things to use rather than people to talk to (the hand cursor): by name.
+M.OBJECTS = { '^%?%?%?', 'Treasure', 'Coffer', 'Chest', 'Casket', 'Crate', 'Pyxis', 'Home Point', 'Survival Guide',
+    'Waypoint', 'Crystal', 'Door', 'Lever', 'Counter', 'Portal', 'Maw', 'Rift', 'Displacement', 'Apparatus',
+    'Cermet', 'Tombstone', 'Monument', 'Signpost', 'Tablet', 'Book', 'Barrel', 'Cauldron', 'Torch', 'Fountain',
+    'Elevator', 'Lift', 'Platform' };
+M.GATHER = { ['Mining Point'] = 'mining', ['Excavation Point'] = 'mining', ['Logging Point'] = 'logging',
+    ['Harvesting Point'] = 'harvesting' };
+
+---What a right-click on someone would do, for the cursor: 'talk', 'interact' (a door, ???, chest, crystal...),
+---'attack', 'mining' / 'logging' / 'harvesting', or nil (yourself; players and trusts: their menu, the plain
+---cursor). Follows M.act.
+function M.hoverKind(idx)
+    if not idx or idx == 0 then return nil; end
+    local kind = M.kind(idx);
+    if kind == 'enemy' then return 'attack'; end
+    if kind ~= 'npc' then return nil; end
+    local n = name(idx);
+    if M.GATHER[n] then return M.GATHER[n]; end
+    if targeting().doorLike(n) then return 'interact'; end
+    for _, pat in ipairs(M.OBJECTS) do
+        if n:find(pat) then return 'interact'; end
+    end
+    return 'talk';
+end
+
 -- ---------------------------------------------------------------- input
 
 ---A right-click on the world at a client point (from the camera, or targeting.mouse). True when taken.

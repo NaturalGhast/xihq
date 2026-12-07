@@ -149,6 +149,7 @@ end
 
 ---Unloading: a trade going on is canceled.
 function M.unload()
+    pcall(require('modules.ui.cursor').unload);   -- Windows' cursor back
     pcall(require('modules.ui.ptrade').unload);
     pcall(require('modules.ui.bazaar').leave);
 end
@@ -357,6 +358,7 @@ function M.draw(scale)
         if not ok and not M.talkWarned then M.talkWarned = true; print('[XIHQ] talk: ' .. tostring(err)); end
     end
     pcall(M.windowCursor);
+    pcall(require('modules.ui.cursor').frame, M.S);   -- over the world: what a right-click there would do
     -- the zone's name, arriving (over the scene, while the windows fade back in)
     local okZ, errZ = pcall(require('modules.ui.zonetitle').draw, scale);
     if not okZ and not M.titleWarned then M.titleWarned = true; debug.log('zone title: %s', tostring(errZ)); end

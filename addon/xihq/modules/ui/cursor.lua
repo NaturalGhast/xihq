@@ -1,0 +1,263 @@
+--[[
+* XIHQ - the mouse cursor over the world shows what a right-click there would do (interact.hoverKind): a
+* speech bubble over someone to talk to, a hand over a door, ???, chest or crystal, a sword over an enemy, a
+* pick, axe or sickle over a gathering point. Anywhere else the cursor is Windows' (the game's) as always.
+*
+* While one shows, Windows' cursor is hidden (one ShowCursor step, given back the same way, as the camera's
+* look does) and XIHQ draws its own: FFXIV's when the import has them (xiv\cursor\cursors.lua), else drawn.
+* Never while a look turns the camera (it hides the cursor itself), over a XIHQ window, in an event or a game
+* menu, with a button held, or with XIHQ off (classic mode). Settings: ui.hover_cursor = false turns it off.
+--]]
+
+local imgui = require('imgui');
+local ffi   = require('ffi');
+local bit   = require('bit');
+local debug = require('lib.debug');
+
+local M = { kind = nil, idx = nil, hid = false };
+
+pcall(ffi.cdef, [[
+typedef struct { long x; long y; } xihq_cur_pt;
+typedef struct { uint32_t cbSize; uint32_t flags; void* hCursor; xihq_cur_pt pt; } xihq_cur_info;
+int xihq_cur_GetCursorInfo(xihq_cur_info* info) __asm__("GetCursorInfo");
+int xihq_cur_ShowCursor(int show) __asm__("ShowCursor");
+]]);
+
+local function interact() return require('modules.ui.interact'); end
+local function targeting() return require('modules.targeting.init'); end
+
+-- In a table tests replace.
+M.sys = {
+    -- True while Windows shows the cursor.
+    showing = function ()
+        local ci = ffi.new('xihq_cur_info'); ci.cbSize = ffi.sizeof('xihq_cur_info');
+        if ffi.C.xihq_cur_GetCursorInfo(ci) == 0 then return true; end
+        return bit.band(ci.flags, 1) ~= 0;
+    end,
+    -- ShowCursor: returns the new show count.
+    show = function (on) return ffi.C.xihq_cur_ShowCursor(on and 1 or 0); end,
+    now = os.clock,
+    -- Why the cursor is left alone now (nil: it may change).
+    busy = function ()
+        local gs = require('lib.gamestate');
+        if not gs.loggedIn() then return 'not in the world'; end
+        if gs.event() then return 'event'; end
+        if not gs.noMenu() then return 'game menu'; end
+        local okC, cam = pcall(require, 'modules.camera.init');
+        if okC and cam.L and cam.L.looking then return 'looking'; end
+        if require('modules.ui.init').buttonHeld() then return 'button held'; end
+        return nil;
+    end,
+    -- The import's cursors file (nil: none).
+    cursorsFile = function ()
+        return AshitaCore:GetInstallPath() .. 'config\\addons\\xihq\\xiv\\cursor\\cursors.lua';
+    end,
+};
+
+-- ---------------------------------------------------------------- Windows' cursor
+
+---Hides Windows' cursor (while it shows; one step). Shown already hidden (the game's, the camera's): left so,
+---and XIHQ draws nothing.
+local function hideOs()
+    if M.hid and not M.sys.showing() then return true; end   -- still hidden by XIHQ
+    M.hid = false;                                           -- (shown again by someone: the camera's look ending)
+    if not M.sys.showing() then return false; end
+    M.sys.show(false);
+    M.hid = true;
+    return true;
+end
+
+---Gives Windows' cursor back, if XIHQ hid it (the count no higher than shown, as the camera leaves it).
+function M.release()
+    if not M.hid then return; end
+    M.hid = false;
+    if M.sys.showing() then return; end
+    local count = M.sys.show(true);
+    if count > 0 then M.sys.show(false); end
+end
+
+-- ---------------------------------------------------------------- who is under it
+
+M.PEOPLE_EVERY, M.PICK_EVERY = 0.3, 0.12;   -- seconds: who is around, re-read; the pick, redone if still
+local people, peopleAt = nil, -1;
+local last = { x = nil, y = nil, at = -1 };
+
+---What a right-click at x, y would do (interact.hoverKind) and on whom.
+function M.under(x, y)
+    local now = M.sys.now();
+    if not people or now - peopleAt >= M.PEOPLE_EVERY then
+        people, peopleAt = targeting().people(50, false, true), now;
+    end
+    local idx = targeting().at(x, y, people, true);
+    return interact().hoverKind(idx), idx;
+end
+
+-- ---------------------------------------------------------------- FFXIV's cursors, if imported
+
+local imported, triedAt = nil, -100;   -- { [kind] = { tex, w, h, hx, hy } }
+
+local function loadImported()
+    local now = M.sys.now();
+    if imported ~= nil or now - triedAt < 5 then return imported or nil; end
+    triedAt = now;
+    local okF, file = pcall(M.sys.cursorsFile);
+    if not okF then return nil; end
+    local ok, list = pcall(dofile, file);
+    if not ok or type(list) ~= 'table' then return nil; end
+    local dir = file:match('^(.*\\)') or '';
+    local gfx = require('modules.ui.gfx');
+    local out = {};
+    for kind, e in pairs(list) do
+        if type(e) == 'table' and type(e.file) == 'string' then
+            local tex = gfx.file(dir .. e.file);
+            if tex then
+                local hot = type(e.hot) == 'table' and e.hot or {};
+                out[kind] = { tex = tex, w = tonumber(e.w) or 32, h = tonumber(e.h) or 32,
+                    hx = tonumber(hot[1] or hot.x) or 0, hy = tonumber(hot[2] or hot.y) or 0 };
+            end
+        end
+    end
+    imported = out;
+    debug.log('cursor: FFXIV cursors imported: %d', (function () local n = 0; for _ in pairs(out) do n = n + 1; end return n; end)());
+    return imported;
+end
+
+---Forgets the imported cursors (after an import), so they're read again.
+function M.reload() imported, triedAt = nil, -100; end
+
+-- ---------------------------------------------------------------- drawn cursors
+
+local function col(c, a)
+    local theme = require('modules.ui.theme');
+    return theme.u32(c, a);
+end
+
+-- The arrow: its tip at the point.
+local function arrow(dl, x, y, s)
+    local C = require('modules.ui.theme').C;
+    local p = function (ax, ay) return { x + ax * s, y + ay * s }; end
+    local dark, fill = col({ 0.05, 0.04, 0.03, 1 }), col(C.accent);
+    dl:AddTriangleFilled(p(-1, -2), p(-1, 20), p(15, 15), dark);
+    dl:AddQuadFilled(p(4, 13), p(8, 12), p(12, 21), p(8, 23), dark);
+    dl:AddTriangleFilled(p(0, 0), p(0, 17), p(12, 13), fill);
+    dl:AddQuadFilled(p(4.6, 13.4), p(7.4, 12.6), p(10.6, 20), p(8.4, 21), fill);
+    dl:AddLine(p(0.8, 1.5), p(0.8, 15), col(C.title, 0.9), 1 * s);
+end
+
+-- The badge beside the arrow: a dark disc with the kind's mark.
+local MARKS = {};
+function MARKS.talk(dl, cx, cy, s, fg, dark)
+    dl:AddRectFilled({ cx - 6.5 * s, cy - 5 * s }, { cx + 6.5 * s, cy + 3.5 * s }, fg, 3.5 * s);
+    dl:AddTriangleFilled({ cx - 3.5 * s, cy + 3 * s }, { cx + 0.5 * s, cy + 3 * s }, { cx - 4.5 * s, cy + 7 * s }, fg);
+    for k = -1, 1 do dl:AddCircleFilled({ cx + k * 3.2 * s, cy - 0.8 * s }, 1.1 * s, dark, 8); end
+end
+function MARKS.interact(dl, cx, cy, s, fg)
+    -- a hand, fingers up
+    dl:AddRectFilled({ cx - 4 * s, cy - 0.5 * s }, { cx + 4.5 * s, cy + 6.5 * s }, fg, 2 * s);
+    local tops = { -4.5, -6.5, -6, -4 };
+    for k = 0, 3 do
+        local fx = cx - 4 * s + k * 2.2 * s;
+        dl:AddRectFilled({ fx, cy + tops[k + 1] * s }, { fx + 1.8 * s, cy + 1 * s }, fg, 0.9 * s);
+    end
+    dl:AddQuadFilled({ cx - 4 * s, cy + 1 * s }, { cx - 7.5 * s, cy - 1.5 * s }, { cx - 8 * s, cy + 0.2 * s },
+        { cx - 4 * s, cy + 4 * s }, fg);
+end
+function MARKS.attack(dl, cx, cy, s, fg, dark, accent)
+    -- a sword, point up and right
+    dl:AddLine({ cx - 3 * s, cy + 3 * s }, { cx + 6.5 * s, cy - 6.5 * s }, fg, 2.6 * s);
+    dl:AddTriangleFilled({ cx + 5.2 * s, cy - 7.4 * s }, { cx + 7.6 * s, cy - 7.6 * s }, { cx + 7.4 * s, cy - 5.2 * s }, fg);
+    dl:AddLine({ cx - 6 * s, cy }, { cx, cy + 6 * s }, accent, 2.2 * s);
+    dl:AddLine({ cx - 3 * s, cy + 3 * s }, { cx - 6.5 * s, cy + 6.5 * s }, accent, 2.2 * s);
+end
+function MARKS.mining(dl, cx, cy, s, fg, dark, accent)
+    dl:AddBezierCubic({ cx - 7 * s, cy - 1 * s }, { cx - 3 * s, cy - 7 * s }, { cx + 3 * s, cy - 7 * s },
+        { cx + 7 * s, cy - 1 * s }, fg, 2.4 * s);
+    dl:AddLine({ cx, cy - 5.5 * s }, { cx, cy + 7 * s }, accent, 2.2 * s);
+end
+function MARKS.logging(dl, cx, cy, s, fg, dark, accent)
+    dl:AddLine({ cx - 4 * s, cy + 7 * s }, { cx + 2 * s, cy - 6 * s }, accent, 2.2 * s);
+    dl:AddQuadFilled({ cx + 0.5 * s, cy - 6.5 * s }, { cx + 7 * s, cy - 6 * s }, { cx + 6 * s, cy + 0.5 * s },
+        { cx - 0.8 * s, cy - 2 * s }, fg);
+end
+function MARKS.harvesting(dl, cx, cy, s, fg, dark, accent)
+    dl:AddBezierCubic({ cx - 2 * s, cy + 1 * s }, { cx - 6 * s, cy - 7 * s }, { cx + 6 * s, cy - 9 * s },
+        { cx + 6 * s, cy - 1 * s }, fg, 2.2 * s);
+    dl:AddLine({ cx - 2 * s, cy + 1 * s }, { cx - 6 * s, cy + 7 * s }, accent, 2.4 * s);
+end
+M.MARKS = MARKS;
+
+---Draws a cursor of a kind with its point at x, y.
+function M.drawCursor(dl, kind, x, y, s)
+    local tex = (loadImported() or {})[kind];
+    if tex then
+        local k = s * (tex.w <= 48 and 1 or 32 / tex.w);
+        local x0, y0 = x - tex.hx * k, y - tex.hy * k;
+        dl:AddImage(tex.tex.ptr, { x0, y0 }, { x0 + tex.w * k, y0 + tex.h * k }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        return 'imported';
+    end
+    local C = require('modules.ui.theme').C;
+    arrow(dl, x, y, s);
+    local mark = MARKS[kind];
+    if mark then
+        local cx, cy = x + 20 * s, y + 21 * s;
+        dl:AddCircleFilled({ cx, cy }, 10.5 * s, col({ 0.05, 0.04, 0.03, 0.92 }), 24);
+        dl:AddCircle({ cx, cy }, 10.5 * s, col(C.gold, 0.9), 24, 1.2 * s);
+        local fg = kind == 'attack' and col({ 0.92, 0.92, 0.95, 1 }) or col(C.title);
+        mark(dl, cx, cy, s, fg, col({ 0.05, 0.04, 0.03, 1 }), col(C.gold));
+    end
+    return 'drawn';
+end
+
+-- ---------------------------------------------------------------- each frame
+
+---Whether the hover cursor is on (XIHQ on with click targeting, and ui.hover_cursor not false).
+function M.on(S)
+    if not interact().enabled then return false; end
+    if type(S) == 'table' and (S.enabled == false or rawget(S, 'hover_cursor') == false) then return false; end
+    return true;
+end
+
+local function setKind(kind, idx, why)
+    if kind == M.kind and idx == M.idx then return; end
+    M.kind, M.idx = kind, idx;
+    if not debug.on then return; end
+    if kind then
+        local ent = AshitaCore:GetMemoryManager():GetEntity();
+        debug.log('cursor: %s over %d %s (render %08X, spawn %X)', kind, idx or 0, tostring(ent:GetName(idx or 0)),
+            ent:GetRenderFlags0(idx or 0) or 0, ent:GetSpawnFlags(idx or 0) or 0);
+    else
+        debug.log('cursor: Windows\' (%s)', why or 'nothing there');
+    end
+end
+
+---Each frame (from the UI's draw). S: the ui settings.
+function M.frame(S)
+    if not M.on(S) then setKind(nil, nil, 'off'); M.release(); return; end
+    local io = imgui.GetIO();
+    if not io or io.WantCaptureMouse or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.release(); return; end
+    local busy = M.sys.busy();
+    if busy then setKind(nil, nil, busy); M.release(); return; end
+    local x, y = imgui.GetMousePos();
+    if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
+    local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+    if not x or not y or x < 0 or y < 0 or x >= sw or y >= sh then setKind(nil, nil, 'off the window'); M.release(); return; end
+    local now = M.sys.now();
+    if x ~= last.x or y ~= last.y or now - last.at >= M.PICK_EVERY then
+        last.x, last.y, last.at = x, y, now;
+        local ok, kind, idx = pcall(M.under, x, y);
+        if not ok then debug.log('cursor: %s', tostring(kind)); kind, idx = nil, nil; end
+        setKind(kind, idx);
+    end
+    if not M.kind then M.release(); return; end
+    if not hideOs() then return; end   -- the game hid it itself: hidden it stays
+    local s = require('modules.ui.theme').s or 1;
+    M.drawCursor(imgui.GetForegroundDrawList(), M.kind, x, y, s);
+end
+
+---XIHQ going (unload) or off: Windows' cursor back.
+function M.unload()
+    setKind(nil, nil, 'unload');
+    M.release();
+end
+
+return M;

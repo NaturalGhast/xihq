@@ -189,4 +189,140 @@ test('mouselook off: a right click acts on release; a right drag is the game\'s'
     interact.onRightClick = real;
 end);
 
+-- ---------------------------------------------------------------- the hover cursor
+
+test('hover: the cursor kind is what a right-click would do', function ()
+    NAMES[11], NAMES[12], NAMES[13], NAMES[14] = '???', 'Home Point #1', '   ', 'Auction Counter';
+    SPAWN[2] = 0x01;
+    NAMES[2] = 'Stranger';
+    eq(interact.hoverKind(5), 'attack', 'an enemy');
+    eq(interact.hoverKind(7), 'talk', 'an NPC');
+    eq(interact.hoverKind(8), 'interact', 'a door (_xyz)');
+    eq(interact.hoverKind(13), 'interact', 'a blank-named thing');
+    eq(interact.hoverKind(11), 'interact', '???');
+    eq(interact.hoverKind(12), 'interact', 'a Home Point');
+    eq(interact.hoverKind(14), 'interact', 'the Auction Counter');
+    eq(interact.hoverKind(9), 'mining', 'a Mining Point');
+    eq(interact.hoverKind(10), 'logging', 'a Logging Point');
+    eq(interact.hoverKind(1), nil, 'yourself');
+    eq(interact.hoverKind(2), nil, 'a player: the menu, the plain cursor');
+    eq(interact.hoverKind(nil), nil, 'nobody');
+    eq(targeting.doorLike('_6t2'), true); eq(targeting.doorLike('Perley'), false); eq(targeting.doorLike(''), true);
+end);
+
+test('hover: doors get a door-sized box that gives way to anyone in it', function ()
+    local cam = { view = { _11 = 1, _12 = 0, _13 = 0, _21 = 0, _22 = 1, _23 = 0, _31 = 0, _32 = 0, _33 = 1, _41 = 0, _42 = 0, _43 = 0 },
+        proj = { _11 = 10, _12 = 0, _14 = 0, _21 = 0, _22 = -10, _24 = 0, _31 = 0, _32 = 0, _34 = 1, _41 = 0, _42 = 0, _44 = 0 },
+        vx = 0, vy = 0, vw = 1000, vh = 1000, kx = 1, ky = 1 };
+    local list = { { index = 8, x = 0, y = 10, z = 0, h = targeting.DOOR_H, door = true },
+        { index = 7, x = 0, y = 10, z = 0, h = 2 } };
+    local boxes = targeting.boxes(cam, list);
+    eq(boxes[1].unseen, true, 'the door gives way');
+    eq(boxes[1].r - boxes[1].l > boxes[2].r - boxes[2].l, true, 'wider than a person');
+    eq(targeting.choose(boxes, 500, 490), 7, 'the NPC standing in the door');
+    eq(targeting.choose({ boxes[1] }, 500, 490), 8, 'the door alone');
+end);
+
+test('hover cursor: Windows\' hidden once over an NPC, drawn by XIHQ, given back after', function ()
+    local cursor = require('modules.ui.cursor');
+    local imgui = package.loaded['imgui'];
+    local io = { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false };
+    local mx, my = 400, 300;
+    local drawn = {};
+    local dl = setmetatable({}, { __index = function (_, k) return function () drawn[#drawn + 1] = k; end; end });
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return mx, my; end);
+    rawset(imgui, 'GetForegroundDrawList', function () return dl; end);
+    local count, busy, now = 0, nil, 0;
+    cursor.sys = {
+        showing = function () return count >= 0; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        now = function () return now; end,
+        busy = function () return busy; end,
+        cursorsFile = function () return 'Z:\\nowhere\\cursors.lua'; end,
+    };
+    local realPeople, realAt = targeting.people, targeting.at;
+    local under = 7;
+    targeting.people = function () return {}; end
+    targeting.at = function (_, _, _, quiet) eq(quiet, true, 'no debug dump each frame'); return under; end
+    interact.enabled = true;
+    cursor.frame({ enabled = true });
+    eq(cursor.kind, 'talk', 'talk over the NPC');
+    eq(count, -1, 'Windows\' hidden');
+    eq(#drawn > 0, true, 'XIHQ draws its own');
+    cursor.frame({ enabled = true });
+    eq(count, -1, 'hidden once only');
+    -- a look starts: the camera hides it further and XIHQ lets go of its step
+    count = count - 1; busy = 'looking';
+    drawn = {};
+    cursor.frame({ enabled = true });
+    eq(count, -1, 'XIHQ\'s step given back'); eq(#drawn, 0, 'nothing drawn while looking');
+    count = 0; busy = nil;   -- the look ends: the camera shows it
+    mx = 401;
+    cursor.frame({ enabled = true });
+    eq(count, -1, 'hidden again, still over the NPC');
+    -- off the NPC: back to Windows'
+    under = nil; mx = 600;
+    cursor.frame({ enabled = true });
+    eq(cursor.kind, nil); eq(count, 0, 'shown');
+    -- over an enemy: a sword
+    under = 5; mx = 610;
+    cursor.frame({ enabled = true });
+    eq(cursor.kind, 'attack');
+    -- over a XIHQ window: Windows'
+    io.WantCaptureMouse = true;
+    cursor.frame({ enabled = true });
+    eq(count, 0, 'a window: shown'); eq(cursor.kind, nil);
+    io.WantCaptureMouse = false;
+    -- the game hid the cursor itself: left hidden, nothing drawn, nothing to give back
+    count = -1; drawn = {}; mx = 620;
+    cursor.frame({ enabled = true });
+    eq(#drawn, 0, 'nothing drawn over the game\'s hiding'); eq(count, -1);
+    count = 0;
+    -- turned off (classic mode, or ui.hover_cursor = false): Windows' at once
+    cursor.frame({ enabled = true });
+    eq(count, -1);
+    interact.enabled = false;
+    cursor.frame({ enabled = true });
+    eq(count, 0, 'off: shown'); eq(cursor.kind, nil);
+    interact.enabled = true;
+    cursor.frame({ enabled = true, hover_cursor = false });
+    eq(count, 0, 'hover_cursor off');
+    -- unload gives it back
+    mx = 630;
+    cursor.frame({ enabled = true });
+    eq(count, -1);
+    cursor.unload();
+    eq(count, 0, 'unload: shown');
+    targeting.people, targeting.at = realPeople, realAt;
+end);
+
+test('hover cursor: every kind draws; FFXIV\'s imported cursors are used when there', function ()
+    local cursor = require('modules.ui.cursor');
+    local calls = 0;
+    local dl = setmetatable({}, { __index = function () return function () calls = calls + 1; end; end });
+    for _, kind in ipairs({ 'talk', 'interact', 'attack', 'mining', 'logging', 'harvesting' }) do
+        calls = 0;
+        eq(cursor.drawCursor(dl, kind, 10, 10, 1), 'drawn', kind);
+        eq(calls > 5, true, kind .. ' marks');
+    end
+    local path = os.tmpname();
+    local f = io.open(path, 'w');
+    f:write("return { talk = { file = 'talk.png', w = 32, h = 32, hot = { 2, 3 } } }");
+    f:close();
+    local gfx = require('modules.ui.gfx');
+    local realFile = gfx.file;
+    gfx.file = function (p) return p:find('talk.png', 1, true) and { ptr = 7 } or false; end
+    cursor.sys.cursorsFile = function () return path; end
+    cursor.reload();
+    local img;
+    dl = setmetatable({ AddImage = function (_, ptr, p0) img = { ptr, p0[1], p0[2] }; end },
+        { __index = function () return function () end; end });
+    eq(cursor.drawCursor(dl, 'talk', 100, 100, 1), 'imported');
+    eq(img[1], 7, 'the imported texture'); eq(img[2], 98, 'hotspot x'); eq(img[3], 97, 'hotspot y');
+    eq(cursor.drawCursor(dl, 'attack', 100, 100, 1), 'drawn', 'not imported: drawn');
+    gfx.file = realFile;
+    os.remove(path);
+end);
+
 return results;

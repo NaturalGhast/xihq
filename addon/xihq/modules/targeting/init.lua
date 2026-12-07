@@ -94,6 +94,14 @@ end
 M.UNSEEN = 8;   -- yalms: NPCs the game doesn't draw (an Auction Counter is part of the counter itself) are
                 -- clickable this close
 
+M.DOOR_H = 3.2;   -- yalms: a door's box (door-like NPCs are drawn as part of the zone; see M.doorLike)
+
+---Whether an NPC's name is a door's, gate's or lift's: the zone's own pieces are named _xyz (the client
+---shows their own names), and some have a name of blanks.
+function M.doorLike(name)
+    return type(name) == 'string' and (name:sub(1, 1) == '_' or name:match('^%s*$') ~= nil);
+end
+
 ---Everyone drawn and targetable within reach: { index, x, y, z, h, dist, spawn, unseen }. unseen: also
 ---NPCs that aren't drawn (not hidden) within M.UNSEEN yalms.
 function M.people(maxDist, mobsOnly, unseen)
@@ -117,8 +125,9 @@ function M.people(maxDist, mobsOnly, unseen)
                     local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
                     local alive = not isMob or ((ent:GetHPPercent(i) or 0) > 0 and (ent:GetStatus(i) or 0) ~= 2 and (ent:GetStatus(i) or 0) ~= 3);
                     if d <= (drawn and maxDist or math.min(maxDist, M.UNSEEN)) and alive then
-                        list[#list + 1] = { index = i, x = x, y = y, z = z, h = height(ent, i, spawn), dist = d, spawn = spawn,
-                            unseen = not drawn or nil };
+                        local door = npc and M.doorLike(name) or nil;
+                        list[#list + 1] = { index = i, x = x, y = y, z = z, h = door and M.DOOR_H or height(ent, i, spawn),
+                            dist = d, spawn = spawn, unseen = not drawn or nil, door = door };
                     end
                 end
             end
@@ -148,20 +157,22 @@ function M.boxes(cam, people)
         local hx, hy = M.project(cam, e.x, e.z - e.h, e.y);
         if fx and hx then
             local tall = math.max(fy - hy, 18);
-            local half = math.max(tall * 0.32, 12);
+            local half = math.max(tall * (e.door and 0.45 or 0.32), 12);
+            -- a door's box gives way to anyone standing in it (unseen: loses to the drawn)
             out[#out + 1] = { index = e.index, l = fx - half, r = fx + half, t = fy - tall - 4, b = fy + 6, depth = depth,
-                sx = fx, sy = fy, unseen = e.unseen };
+                sx = fx, sy = fy, unseen = (e.unseen or e.door) and true or nil };
         end
     end
     return out;
 end
 
----Who is under a point of the window (nil: nobody).
-function M.at(px, py)
+---Who is under a point of the window (nil: nobody). people: a list from M.people to use (the hover cursor
+---keeps one a moment); quiet: no "near" lines in the debug log on a miss.
+function M.at(px, py, people, quiet)
     local cam = M.camera();
     if not cam then return nil; end
-    local idx = M.choose(M.boxes(cam, M.people(50, false, true)), px, py);
-    if not idx and debug.on then   -- what was near: NPCs within 10 yalms and their flags
+    local idx = M.choose(M.boxes(cam, people or M.people(50, false, true)), px, py);
+    if not idx and debug.on and not quiet then   -- what was near: NPCs within 10 yalms and their flags
         local ent, me = mm():GetEntity(), M.myIndex();
         local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
         for i = 0, LAST do
