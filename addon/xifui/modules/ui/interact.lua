@@ -3,9 +3,11 @@
 *
 *   right-click an NPC        target it and talk (the game's Enter on it)
 *   right-click an enemy      target it and start attacking; again on the one you're attacking stops
-*   right-click a player      a menu: Send tell, Trade, Invite to party, Check, Follow, Assist
+*   right-click a player      a menu: Send tell, Trade, Check, Follow, Assist, and Invite to party, or
+*                             for a party member (when you lead) Promote to leader / Kick from party
 *   right-click a trust       a menu: Check, Follow, Assist, Dismiss
-*   right-click yourself      nothing
+*   right-click yourself      nothing in the world; on the party list: Leave party, Dismiss all trusts...
+*   right-click the party list or the target bar: the menu for that one (M.menu), enemies and NPCs too
 *   drop an item on an NPC    the Trade window, with the item offered
 *   Enter on an enemy target  start / stop attacking (the game's command menu doesn't open)
 *
@@ -93,12 +95,43 @@ function M.toggleAttack(idx)
     after(0.08, function () if targeting().current() == idx then run('/attack <t>'); end end);
 end
 
-local function name(idx) return mm():GetEntity():GetName(idx) or ''; end
+local function name(idx) return (idx and idx ~= 0) and mm():GetEntity():GetName(idx) or ''; end
+
+-- ---------------------------------------------------------------- the party
+
+---Your party's leader (server id), 0 when none.
+function M.leaderId()
+    local p = mm():GetParty();
+    return p and (p:GetAlliancePartyLeaderServerId1() or 0) or 0;
+end
+
+---Whether you lead your party (or have none, so you may invite).
+function M.isLeader()
+    local list = game.party();
+    if #list <= 1 then return true; end
+    local me = list[1] and list[1].slot == 0 and list[1].serverId or 0;
+    return me ~= 0 and M.leaderId() == me;
+end
+
+---The party member that is (index, or name), or nil. Slot 0 is you.
+function M.member(idx, n)
+    for _, p in ipairs(game.party()) do
+        if (idx and idx ~= 0 and p.index == idx) or (n and n ~= '' and p.name == n) then return p; end
+    end
+    return nil;
+end
+
+-- ---------------------------------------------------------------- menus
 
 ---The menu for someone (a list for W.openMenu). Commands act on them by name or as the target.
-function M.menuFor(idx, kind)
-    local n = name(idx);
+---n: their name when they aren't in sight (a party member in another zone: idx 0).
+function M.menuFor(idx, kind, n)
+    n = (n and n ~= '') and n or name(idx);
     local q = game.q(n);
+    local here = idx and idx ~= 0 and name(idx) ~= '';
+    local mem = M.member(idx, n);
+    local lead = M.isLeader();
+    local party = game.party();
     local function onTarget(cmd)
         return function ()
             targeting().set(idx);
@@ -106,23 +139,74 @@ function M.menuFor(idx, kind)
         end;
     end
     local list = {};
+    local function add(label, fn) list[#list + 1] = { label, fn }; end
+    if kind == 'self' then
+        local trusts, people = 0, 0;
+        for _, p in ipairs(party) do
+            if p.slot ~= 0 then
+                local k = (p.index ~= 0 and name(p.index) ~= '') and M.kind(p.index) or 'player';
+                if k == 'trust' then trusts = trusts + 1; else people = people + 1; end
+            end
+        end
+        if people > 0 then
+            add('Leave party', function () run('/pcmd leave'); end);
+            if lead then add('Break up party', function () run('/pcmd breakup'); end); end
+        end
+        if trusts > 0 then add('Dismiss all trusts', function () run('/refa all'); end); end
+        if here then add('Check', onTarget('/check <t>')); end
+        return list, n;
+    end
+    if kind == 'enemy' then
+        add(M.attacking(idx) and 'Stop attacking' or 'Attack', function () M.toggleAttack(idx); end);
+        add('Check', onTarget('/check <t>'));
+        return list, n;
+    end
+    if kind == 'npc' then
+        add('Talk', function () M.talk(idx); end);
+        add('Trade', function ()
+            targeting().set(idx);
+            if M.wm then require('modules.ui.windows.trade').open(M.wm); end
+        end);
+        return list, n;
+    end
     if kind == 'player' then
-        list[#list + 1] = { 'Send tell', function ()
+        add('Send tell', function ()
             local ok, chat = pcall(require, 'modules.chat.init');
             if ok and chat.open then chat.open('/tell ' .. n .. ' '); end
-        end };
-        list[#list + 1] = { 'Trade', onTarget('/trade <t>') };
-        list[#list + 1] = { 'Invite to party', function () run('/pcmd add ' .. q); end };
+        end);
+        if here then add('Trade', onTarget('/trade <t>')); end
+        if mem then
+            if lead then
+                add('Promote to leader', function () run('/pcmd leader ' .. q); end);
+                add('Kick from party', function () run('/pcmd kick ' .. q); end);
+            end
+        elseif lead then
+            add('Invite to party', function () run('/pcmd add ' .. q); end);
+        end
     end
-    if kind == 'player' or kind == 'trust' then
-        list[#list + 1] = { 'Check', onTarget('/check <t>') };
-        list[#list + 1] = { 'Follow', onTarget('/follow <t>') };
-        list[#list + 1] = { 'Assist', onTarget('/assist <t>') };
+    if (kind == 'player' or kind == 'trust') and here then
+        add('Check', onTarget('/check <t>'));
+        add('Follow', onTarget('/follow <t>'));
+        add('Assist', onTarget('/assist <t>'));
     end
     if kind == 'trust' then
-        list[#list + 1] = { 'Dismiss', function () run('/refa ' .. q); end };
+        add('Dismiss', function () run('/refa ' .. q); end);
     end
     return list, n;
+end
+
+---Opens someone's menu at the cursor (the party list, the target bar). Anyone, yourself included.
+---p: a party list entry, for members out of sight. True when a menu opened.
+function M.menu(idx, p)
+    local kind;
+    if p and p.slot == 0 then kind = 'self';
+    elseif idx and idx ~= 0 and name(idx) ~= '' then kind = M.kind(idx);
+    elseif p then kind = 'player';   -- in another zone (trusts never are)
+    else return false; end
+    local list, n = M.menuFor(idx, kind, p and p.name);
+    if #list == 0 then return false; end
+    W.openMenu(n, list);
+    return true;
 end
 
 ---Acts on someone as a right-click does. Returns true when something was done.

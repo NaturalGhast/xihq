@@ -395,22 +395,65 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     eq(interact.enter(), true, 'Enter on an enemy');
     current = 7;
     eq(interact.enter(), false, 'Enter on an NPC is the game\'s');
-    -- a player: a menu with tell, trade, invite
+    local function labelsOf()
+        local l = {};
+        for _, it in ipairs(W.menu.items) do l[it[1]] = it; end
+        return l;
+    end
+    -- a party member (index 2), you not leading: tell, trade; no invite, no kick
     targeting.at = function () return 2; end
     W.menu = nil;
     interact.onRightClick(10, 10);
     eq(W.menu ~= nil, true, 'menu open');
-    local labels = {};
-    for _, it in ipairs(W.menu.items) do labels[it[1]] = it; end
-    eq(labels['Send tell'] ~= nil and labels['Trade'] ~= nil and labels['Invite to party'] ~= nil, true, 'player items');
-    labels['Invite to party'][2]();
-    eq(sent[#sent], '/pcmd add "Someone"', 'invite by name');
-    frames(1); noErrors();
+    local labels = labelsOf();
+    eq(labels['Send tell'] ~= nil and labels['Trade'] ~= nil, true, 'player items');
+    eq(labels['Invite to party'], nil, 'already in the party');
+    eq(labels['Kick from party'], nil, 'not the leader');
+    -- leading: promote and kick
+    rawset(party, 'GetAlliancePartyLeaderServerId1', function () return 1000; end);
     W.menu = nil;
-    -- yourself
+    interact.onRightClick(10, 10);
+    labels = labelsOf();
+    labels['Kick from party'][2]();
+    eq(sent[#sent], '/pcmd kick "Someone"', 'kick by name');
+    labels['Promote to leader'][2]();
+    eq(sent[#sent], '/pcmd leader "Someone"', 'promote by name');
+    frames(1); noErrors();
+    -- someone not in the party: invite
+    local realN2, realF2 = entity.GetName, entity.GetSpawnFlags;
+    entity.GetName = function (_, i) return i == 3 and 'Stranger' or realN2(_, i); end
+    entity.GetSpawnFlags = function (_, i) return i == 3 and 0x01 or realF2(_, i); end
+    targeting.at = function () return 3; end
+    W.menu = nil;
+    interact.onRightClick(10, 10);
+    labels = labelsOf();
+    eq(labels['Kick from party'], nil, 'not a member');
+    labels['Invite to party'][2]();
+    eq(sent[#sent], '/pcmd add "Stranger"', 'invite by name');
+    entity.GetName, entity.GetSpawnFlags = realN2, realF2;
+    W.menu = nil;
+    -- yourself in the world: nothing
     targeting.at = function () return 1; end
     eq(interact.onRightClick(10, 10), false, 'yourself: nothing');
     eq(W.menu, nil, 'no menu for yourself');
+    -- yourself on the party list: Leave party
+    eq(interact.menu(1, game.party()[1]), true, 'party list: your menu');
+    labels = labelsOf();
+    labels['Leave party'][2]();
+    eq(sent[#sent], '/pcmd leave', 'leave');
+    eq(labels['Break up party'] ~= nil, true, 'the leader may break it up');
+    -- a member in another zone (no index): tell, kick, no trade
+    W.menu = nil;
+    eq(interact.menu(0, { slot = 1, name = 'Faraway', index = 0 }), true, 'far member');
+    labels = labelsOf();
+    eq(labels['Send tell'] ~= nil and labels['Trade'] == nil, true, 'tell, no trade');
+    -- the target bar on an enemy: Attack / Check
+    W.menu = nil;
+    eq(interact.menu(5), true, 'enemy menu');
+    labels = labelsOf();
+    eq(labels['Check'] ~= nil and (labels['Attack'] ~= nil or labels['Stop attacking'] ~= nil), true, 'enemy items');
+    rawset(party, 'GetAlliancePartyLeaderServerId1', nil);
+    W.menu = nil;
     -- an item dropped on the NPC: Trade with it
     targeting.at = function () return 7; end
     interact.wm = ui.wm;

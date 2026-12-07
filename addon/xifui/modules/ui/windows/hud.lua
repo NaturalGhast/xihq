@@ -15,6 +15,12 @@ local function clickTarget(index)
     if index and index ~= 0 and M.targeting then M.targeting.set(index); end
 end
 
+---A right-click on someone in the HUD: their menu (interact.menu). p: their party list entry.
+local function menuFor(index, p)
+    local ok, err = pcall(function () require('modules.ui.interact').menu(index, p); end);
+    if not ok then print('[xifui] ' .. tostring(err)); end
+end
+
 -- ---------------------------------------------------------------- your bars
 
 local statusIcons = {};
@@ -97,9 +103,13 @@ local function drawTarget(win)
     local e = game.entity(game.targetIndex());
     if not e then return; end
     local col = nameColour(e);
+    local gy = win.y + 30 * s;
+    -- the name and gauge: right-click for their menu
+    imgui.SetCursorScreenPos({ win.x, win.y });
+    W.hit('##tgt', win.w, gy + 12 * s - win.y);
+    if imgui.IsItemClicked(1) then menuFor(e.index, require('modules.ui.interact').member(e.index)); end
     W.text(dl, win.x, win.y, e.name, col, 19, true);
     W.textRight(dl, win.x + win.w, win.y + 4 * s, ('%.1f y'):format(e.dist), theme.C.dim, 13);
-    local gy = win.y + 30 * s;
     theme.gauge(dl, win.x, gy, win.x + win.w, gy + 12 * s, e.hpp / 100, e.isMob and theme.C.enemy or theme.C.hp);
     W.textRight(dl, win.x + win.w, gy + 16 * s, e.hpp .. '%', theme.C.title, 14, true);
     -- who it is after
@@ -109,6 +119,7 @@ local function drawTarget(win)
         local x, y, hover = W.hit('##tot', 200 * s, 20 * s);
         W.text(dl, x, y, '> ' .. tot.name, hover and theme.C.title or nameColour(tot), 14);
         if imgui.IsItemClicked(0) then clickTarget(tot.index); end
+        if imgui.IsItemClicked(1) then menuFor(tot.index, require('modules.ui.interact').member(tot.index)); end
     end
 end
 
@@ -144,6 +155,7 @@ local function drawParty(win)
         theme.gauge(dl, gx + half + 8 * s, y + 26 * s, gx + gw, y + 33 * s, p.mpp / 100, theme.C.mp);
         W.text(dl, gx, y + 34 * s, tostring(p.hp), theme.C.dim, 11);
         if imgui.IsItemClicked(0) then clickTarget(p.index); end
+        if imgui.IsItemClicked(1) then menuFor(p.index, p); end
     end
 end
 
