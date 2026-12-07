@@ -238,17 +238,24 @@ end
 ---show stays the game's.
 function M.hideNative(on, log, extra)
     local hide, quiet, listed, names = {}, {}, {}, {};
-    if on or log or extra or (M.hider.muted and next(M.hider.muted)) then
+    local kept = M.keptHidden;
+    if on or log or extra or next(kept) or (M.hider.muted and next(M.hider.muted)) then
+        local still = {};
         for _, m in ipairs(M.hider.menus()) do
             listed[m.entry] = true;
             names[#names + 1] = m.name;
-            -- from the moment they open until they have closed (their animations too)
-            if (on and (M.EVENT_BOXES[m.name] or (m.name == M.choice.MENU and not M.choice.leftToGame)))
+            -- from the moment they open until they have closed, their animations too: an event box or
+            -- choice hidden once stays hidden after the event ends (answering a choice can end it, and the
+            -- menu's closing animation would show in the corner)
+            local eventMenu = M.EVENT_BOXES[m.name] or (m.name == M.choice.MENU and not M.choice.leftToGame);
+            if (on and eventMenu) or (kept[m.entry] == m.name and eventMenu)
                 or (log and m.name == M.LOG) or (extra and extra[m.name]) then
                 hide[#hide + 1] = m.entry;
                 if m.name == M.choice.MENU then quiet[#quiet + 1] = m.entry; end
+                if eventMenu then still[m.entry] = m.name; end
             end
         end
+        M.keptHidden = still;
     end
     while #hide > M.hider.slots do table.remove(hide); end
     M.hider.hide(hide);
@@ -265,6 +272,7 @@ end
 
 -- The game's text boxes of an event, empty while xifui has the words.
 M.EVENT_BOXES = { rem4li2 = true, rem4line = true };
+M.keptHidden = {};   -- event menus hidden while they were open: entry -> name, until they are gone
 -- The game's chat log: in events it grows to make room for the (empty) line it waits on, and shrinks
 -- back only after. Not drawn while xifui's chat has its place (its drawing is all it does; the waiting is
 -- done elsewhere), except in an event whose lines are left to the game.

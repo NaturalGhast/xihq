@@ -1352,7 +1352,13 @@ test('talk: the game draws no arrow, text box or choice menu while xifui shows t
     talk.hideNative(true, true);
     eq(got.menus[3], 0x200, 'the game log hidden too while xifui chat has its place');
     talk.hideNative(false, true);
-    eq(table.concat(got.menus, ','), tostring(0x200), 'and after the event, only the log');
+    eq(table.concat(got.menus, ','), tostring(0xABC) .. ',' .. tostring(0xDEF) .. ',' .. tostring(0x200),
+        'after the event: still hidden while they close (no closing animation in the corner)');
+    local all = open;
+    open = { { entry = 0x100, name = 'inline' }, { entry = 0x200, name = 'logwindo' } };
+    talk.hideNative(false, true);
+    eq(table.concat(got.menus, ','), tostring(0x200), 'and once closed, only the log');
+    open = all;
     eq(got.arrow, false, 'arrow back after the event');
     talk.chatHidesLog = function () return true; end
     talk.inEvent = function () return false; end
@@ -1376,8 +1382,9 @@ test('talk: the game draws no arrow, text box or choice menu while xifui shows t
     eq(#got.menus, 1, 'a choice xifui could not read is the game\'s');
     eq(#got.quiet, 0, 'with its sounds');
     talk.choice.leftToGame = nil;
+    open = { { entry = 0x100, name = 'inline' }, { entry = 0x200, name = 'logwindo' } };
     talk.hideNative(false);
-    eq(#got.menus, 0, 'out of the event: all back');
+    eq(#got.menus, 0, 'out of the event and closed: all back');
     eq(got.arrow, false, 'arrow back');
     talk.hider = saved;
 end);
