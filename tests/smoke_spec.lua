@@ -110,6 +110,32 @@ ImGuiInputTextFlags_EnterReturnsTrue, ImGuiInputTextFlags_CallbackCompletion = 0
 ImGuiInputTextFlags_CallbackHistory, ImGuiInputTextFlags_CallbackAlways = 0x80, 0x100;
 ImGuiKey_UpArrow, ImGuiKey_DownArrow = 515, 516;
 
+-- What reaches ImGui, under XIHQ's guard (modules/ui/imguard wraps these as the chat loads): each Push and its
+-- Pop, each Begin and its End, counted so a test can see a frame leave them whole.
+local reached = { pushes = {}, begun = {} };
+for _, k in ipairs({ 'StyleColor', 'StyleVar', 'Font', 'ID', 'ItemWidth' }) do
+    local push = rawget(imgui, 'Push' .. k);
+    imgui['Push' .. k] = function (...)
+        reached.pushes[k] = (reached.pushes[k] or 0) + 1;
+        reached.total = (reached.total or 0) + 1;
+        if push then return push(...); end
+    end
+    imgui['Pop' .. k] = function (n)
+        local c = (k == 'StyleColor' or k == 'StyleVar') and (tonumber(n) or 1) or 1;
+        reached.pushes[k] = (reached.pushes[k] or 0) - c;
+    end
+end
+for _, p in ipairs({ { 'Begin', 'End' }, { 'BeginChild', 'EndChild' } }) do
+    local begin = rawget(imgui, p[1]);
+    imgui[p[1]] = function (...)
+        reached.begun[p[1]] = (reached.begun[p[1]] or 0) + 1;
+        reached.opened = (reached.opened or 0) + 1;
+        if begin then return begin(...); end
+        return false;
+    end
+    imgui[p[2]] = function () reached.begun[p[1]] = (reached.begun[p[1]] or 0) - 1; end
+end
+
 local chat = require('modules.chat.init');
 chat.keyDown = function () return false; end   -- a stand-in keyboard with nothing held
 local settings = {
@@ -1152,6 +1178,44 @@ test('typed text in its channel\'s colour; no hint while typing', function ()
     frame.inputActive = false;
     chat.draw(2.0);
     chat.C.state.channel = 'party';
+end);
+
+
+test('the chat leaves ImGui\'s stacks whole each frame: idle, a split tab, typing, the history keys, the log hidden', function ()
+    local guard = require('modules.ui.imguard');
+    guard.install();   -- on in game before the chat draws (widgets.lua); its real calls: the counts above
+    local saved, restore = threeTabs();
+    local problems = #guard.problems;
+    local bad = {};
+    local function frameOf(what)
+        guard.frameStart();
+        reached.pushes, reached.begun, reached.total, reached.opened = {}, {}, 0, 0;
+        chat.draw(2.0);
+        if reached.total == 0 or reached.opened == 0 then bad[#bad + 1] = what .. ': nothing drawn'; end
+        -- whole before the guard's end of frame: nothing left for it to close
+        for k, n in pairs(reached.pushes) do if n ~= 0 then bad[#bad + 1] = ('%s: Push%s %+d'):format(what, k, n); end end
+        for k, n in pairs(reached.begun) do if n ~= 0 then bad[#bad + 1] = ('%s: %s %+d'):format(what, k, n); end end
+        guard.frameEnd();
+    end
+    local ok, err = pcall(function ()
+        frameOf('idle'); frameOf('idle, a frame on');
+        chat.splitTab(saved[3], { x = 100, y = 80, w = 400, h = 200 });
+        frameOf('a split tab'); frameOf('a split tab, a frame on');
+        frame.inputActive = true; chat.C.input[1] = 'hi';
+        frameOf('typing'); frameOf('typing, a frame on');
+        frame.histKey = ImGuiKey_UpArrow; frameOf('typing, the up arrow'); frame.histKey = nil;
+        frame.inputActive = false; chat.C.input[1] = '';
+        frameOf('done typing');
+        chat.setLogHidden(true); frameOf('the log hidden');
+        chat.setLogHidden(false); frameOf('the log back');
+    end);
+    frame.inputActive, frame.histKey = false, nil;
+    chat.C.input[1], chat.C.typing = '', false;
+    pcall(chat.setLogHidden, false);
+    restore();
+    if not ok then error(err, 0); end
+    eq(#bad, 0, table.concat(bad, '; '));
+    eq(#guard.problems, problems, 'nothing for the guard to put right: ' .. table.concat(guard.problems, '; ', problems + 1));
 end);
 
 return results;

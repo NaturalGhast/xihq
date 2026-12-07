@@ -7241,6 +7241,66 @@ test("ImGui guard: an error mid-window closes what it left open; a set cursor at
     noErrors();
 end);
 
+test("ImGui guard: never throws; a push ImGui refused is not kept; a gap in its own list is mended, the frame still whole", function ()
+    local guard = require('modules.ui.imguard');
+    local imgui = require('imgui');
+    local body;
+    ui.wm.register({ id = 'guardtest2', title = 'Guard test', w = 300, h = 200, draw = function (win) body(win); end });
+    ui.wm.open('guardtest2');
+    local realFont = guard.real.PushFont;
+    local ok, err = pcall(function ()
+        -- pcall(imgui.PushFont, ...) that ImGui refuses: nothing to pop, and nothing popped for it later
+        guard.real.PushFont = function () error('no such font'); end
+        local problems, threw = #guard.problems, nil;
+        body = function ()
+            local pushed = pcall(imgui.PushFont, nil, 14);
+            if pushed then imgui.PopFont(); end
+            imgui.PushStyleColor(1, { 1, 1, 1, 1 });
+            imgui.PopStyleColor();
+        end
+        frames(1);
+        guard.real.PushFont = realFont;
+        noErrors();
+        eq(#guard.problems, problems, 'nothing to put right: ' .. table.concat(guard.problems, '; ', problems + 1));
+        eq(guard.mark(), 0, 'nothing kept');
+
+        -- a gap in the guard's own list (in game: "imguard.lua:65: attempt to index a nil value", thrown from a
+        -- Pop, which skipped ImGui's own pops): no throw, the real pops made, mended and told
+        local bad0 = #imguiBad;
+        body = function ()
+            imgui.PushStyleColor(1, { 1, 1, 1, 1 });
+            imgui.PushStyleColor(2, { 1, 1, 1, 1 });
+            imgui.PushStyleColor(3, { 1, 1, 1, 1 });
+            guard.stack[guard.mark() - 1] = nil;
+            local okPop, e = pcall(imgui.PopStyleColor, 3);
+            threw = not okPop and tostring(e) or threw;
+            imgui.PushID('x');
+            local okEnd, e2 = pcall(imgui.PopID);
+            threw = not okEnd and tostring(e2) or threw;
+        end
+        frames(1);
+        eq(threw, nil, 'the guard threw: ' .. tostring(threw));
+        local told = false;
+        for i = problems + 1, #guard.problems do if guard.problems[i]:find('mended', 1, true) then told = true; end end
+        eq(told, true, 'told: ' .. table.concat(guard.problems, '; ', problems + 1));
+        eq(guard.mark(), 0, 'its list empty after the frame');
+        eq(#guard.stack, 0);
+        -- the one push it lost track of is ImGui's to report (it would: one colour left pushed); nothing else
+        local others = {};
+        for i = bad0 + 1, #imguiBad do
+            if not imguiBad[i]:find('^PushStyleColor / PopStyleColor: 1 left pushed') then others[#others + 1] = imguiBad[i]; end
+        end
+        eq(#others, 0, table.concat(others, '; '));
+        for i = #imguiBad, bad0 + 1, -1 do table.remove(imguiBad, i); end
+        imguiBadAt = #imguiBad;
+        for i = #guard.problems, problems + 1, -1 do table.remove(guard.problems, i); end
+    end);
+    guard.real.PushFont = realFont;
+    ui.wm.close('guardtest2');
+    if not ok then error(err, 0); end
+    noErrors();
+end);
+
 test("ImGui's checks held in every test: Begin/End and Push/Pop whole, an item after a set cursor, IDs unique", function ()
     local count, order = {}, {};
     for _, t in ipairs(imguiBad) do

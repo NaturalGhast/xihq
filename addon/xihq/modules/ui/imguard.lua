@@ -12,12 +12,17 @@
 * - a window or child that drew near 65,536 vertices is told: its draw list has 16-bit indices and the game's
 *   renderer no vertex offset, so past that its shapes join the wrong points (smeared text and pictures).
 *
+* The guard itself never throws: a throw from inside a Pop or End would skip ImGui's own call and leave the
+* very pushes it is there to close (ImGui: "Missing PopStyleColor()"). Its own bookkeeping runs in pcall, the
+* real call is made whatever happens to it, a push is kept only once ImGui took it (pcall(imgui.PushFont, ...)
+* can fail), and the stack's length is its own count, never #, its entries checked before use.
+*
 * What it had to put right is kept in M.problems (the tests fail on any) and written to the debug log once.
 --]]
 
 local imgui = require('imgui');
 
-local M = { stack = {}, problems = {}, recovered = {}, seen = {}, installed = false, real = {} };
+local M = { stack = {}, n = 0, problems = {}, recovered = {}, seen = {}, installed = false, real = {} };
 
 -- push / pop pairs: the kind each one keeps on the stack
 local PUSH = { PushStyleColor = 'color', PushStyleVar = 'var', PushID = 'id', PushItemWidth = 'width', PushFont = 'font',
@@ -44,6 +49,7 @@ local END = {};
 for kind, name in pairs(CLOSE) do END[name] = kind; end
 
 local function problem(text)
+    text = tostring(text);
     if #M.problems < 500 then M.problems[#M.problems + 1] = text; end
     if not M.seen[text] then
         M.seen[text] = true;
@@ -52,17 +58,73 @@ local function problem(text)
     end
 end
 
+-- ---------------------------------------------------------------- the stack (its own count; entries checked)
+
+---Puts the stack right if it has a gap or its count is off: what is in it, in order, its count anew. Told.
+function M.mend(why)
+    local keys = {};
+    for k, e in pairs(M.stack) do
+        if type(k) == 'number' and type(e) == 'table' then keys[#keys + 1] = k; end
+    end
+    table.sort(keys);
+    local fresh = {};
+    for i, k in ipairs(keys) do fresh[i] = M.stack[k]; end
+    M.stack, M.n = fresh, #keys;
+    M.gap = false;
+    problem('the guard\'s own list was out of order (' .. tostring(why or 'a gap') .. '): mended');
+end
+
+-- whether the stack is as its count says (1..n all there, nothing past n)
+local function whole()
+    local n = M.n;
+    if type(n) ~= 'number' or type(M.stack) ~= 'table' then return false; end
+    for i = 1, n do if type(M.stack[i]) ~= 'table' then return false; end end
+    return M.stack[n + 1] == nil;
+end
+
+local function check(why)
+    if M.gap or not whole() then
+        if type(M.stack) ~= 'table' then M.stack = {}; end
+        M.mend(why);
+    end
+end
+
+local function add(e)
+    local n = M.n + 1;
+    M.stack[n] = e;
+    M.n = n;
+end
+
+local function removeAt(i)
+    local n = M.n;
+    if type(i) ~= 'number' or i < 1 or i > n then return nil; end
+    local e = M.stack[i];
+    for k = i, n - 1 do M.stack[k] = M.stack[k + 1]; end
+    M.stack[n] = nil;
+    M.n = n - 1;
+    return e;
+end
+
+local function at(i)
+    local e = M.stack[i];
+    if type(e) ~= 'table' then M.gap = true; return nil; end
+    return e;
+end
+
 local function where()
-    for i = #M.stack, 1, -1 do
-        local e = M.stack[i];
-        if e.kind == 'window' or e.kind == 'child' then return tostring(e.name); end
+    for i = M.n, 1, -1 do
+        local e = at(i);
+        if e and (e.kind == 'window' or e.kind == 'child') then return tostring(e.name); end
     end
     return 'no window';
 end
 
 -- the most recent entry of a kind (its index), or nil
 local function find(kind)
-    for i = #M.stack, 1, -1 do if M.stack[i].kind == kind then return i; end end
+    for i = M.n, 1, -1 do
+        local e = at(i);
+        if e and e.kind == kind then return i; end
+    end
     return nil;
 end
 
@@ -71,11 +133,16 @@ end
 -- groups and what began inside it must all be closed before it ends.
 local GLOBAL = { color = true, var = true, font = true };
 
-local function count(kind, upto)
+local function count(kind)
     local n = 0;
-    for i = 1, upto or #M.stack do if M.stack[i].kind == kind then n = n + 1; end end
+    for i = 1, M.n do
+        local e = at(i);
+        if e and e.kind == kind then n = n + 1; end
+    end
     return n;
 end
+
+-- ---------------------------------------------------------------- closing
 
 -- a window's draw list past this many vertices is told (65,536 is where its shapes smear)
 M.VTX_WARN = 60000;
@@ -90,64 +157,93 @@ local function checkVertices(e)
     end
 end
 
--- closes the entry at index i with the real call
-local function closeAt(i)
-    local e = table.remove(M.stack, i);
+-- closes the entry at index i with the real call (each in pcall: a bad close never stops the rest). final: the
+-- End the caller asked for (M.closedReal says it was made, so it is never made twice).
+local function closeAt(i, final)
+    local e = removeAt(i);
     if not e then return; end
     local R = M.real;
     if POP_OF[e.kind] then
         local f = R[POP_OF[e.kind]];
         if f then pcall(f); end
     else
-        if e.kind == 'window' or e.kind == 'child' then checkVertices(e); end
-        if (e.kind == 'window' or e.kind == 'child') and e.origin then
-            pcall(R.SetCursorScreenPos, e.origin);
-            pcall(R.Dummy, { 0, 0 });
+        if e.kind == 'window' or e.kind == 'child' then
+            checkVertices(e);
+            if e.origin then
+                pcall(R.SetCursorScreenPos, e.origin);
+                pcall(R.Dummy, { 0, 0 });
+            end
         end
         local f = R[CLOSE[e.kind]];
+        if final then M.closedReal = true; end
         if f then pcall(f); end
     end
 end
-local function closeTop() closeAt(#M.stack); end
+local function closeTop() closeAt(M.n); end
 
 -- before what begun at index i ends: closes what was left open inside it, saying so
 local function unwindAbove(i, closing)
-    local began = M.stack[i];
-    for j = #M.stack, i + 1, -1 do
-        local e = M.stack[j];
-        local keep = GLOBAL[e.kind] and began.counts and count(e.kind) <= (began.counts[e.kind] or 0);
-        if not keep then
-            problem(('%s left open in %s (closed by %s)'):format(e.what or e.kind, where(), closing));
-            closeAt(j);
+    local began = at(i);
+    if not began then return; end
+    for j = M.n, i + 1, -1 do
+        local e = at(j);
+        if e then
+            local keep = GLOBAL[e.kind] and began.counts and count(e.kind) <= (began.counts[e.kind] or 0);
+            if not keep then
+                problem(('%s left open in %s (closed by %s)'):format(e.what or e.kind, where(), closing));
+                closeAt(j);
+            end
         end
     end
+end
+
+-- ---------------------------------------------------------------- the wrappers
+
+-- the guard's own slip: told, never thrown
+local function slipped(name, err)
+    problem(('guard slipped in %s: %s'):format(name, tostring(err)));
+    pcall(check, 'after a slip');
 end
 
 local function wrapPush(name, kind)
     imgui[name] = function (...)
-        M.stack[#M.stack + 1] = { kind = kind, what = name };
-        return M.real[name](...);
+        local r1, r2 = M.real[name](...);   -- ImGui's error (a bad argument) is the caller's: nothing kept then
+        local ok, err = pcall(function ()
+            check('before ' .. name);
+            add({ kind = kind, what = name });
+        end);
+        if not ok then slipped(name, err); end
+        return r1, r2;
     end
+end
+
+-- how a Pop goes: 'skip' (nothing pushed), 'some' (fewer than asked: pop those), 'all'
+local function popPlan(name, kind, n)
+    check('before ' .. name);
+    local want = 1;
+    if (kind == 'color' or kind == 'var') and type(n) == 'number' then want = n; end
+    local done = 0;
+    for _ = 1, want do
+        local i = find(kind);
+        if not i then break; end
+        removeAt(i);
+        done = done + 1;
+    end
+    if done < want then
+        problem(('%s(%d) with %d pushed, in %s'):format(name, want, done, where()));
+        if done == 0 then return 'skip'; end
+        if kind == 'color' or kind == 'var' then return 'some', done; end
+    end
+    return 'all';
 end
 
 local function wrapPop(name, kind)
     imgui[name] = function (n, ...)
-        local real = M.real[name];
-        local count = 1;
-        if (kind == 'color' or kind == 'var') and type(n) == 'number' then count = n; end
-        local done = 0;
-        for _ = 1, count do
-            local i = find(kind);
-            if not i then break; end
-            table.remove(M.stack, i);
-            done = done + 1;
-        end
-        if done < count then
-            problem(('%s(%d) with %d pushed, in %s'):format(name, count, done, where()));
-            if done == 0 then return; end
-            if kind == 'color' or kind == 'var' then return real(done); end
-        end
-        return real(n, ...);
+        local ok, how, some = pcall(popPlan, name, kind, n);
+        if not ok then slipped(name, how); return M.real[name](n, ...); end
+        if how == 'skip' then return; end
+        if how == 'some' then return M.real[name](some); end
+        return M.real[name](n, ...);
     end
 end
 
@@ -157,30 +253,46 @@ local function wrapBegin(name, kind, mode)
     imgui[name] = function (...)
         local r1, r2, r3 = M.real[name](...);
         if mode == 'always' or (mode == 'when' and r1) or (mode == 'unless' and r1 ~= false) then
-            local e = { kind = kind, what = name, name = (select(1, ...)),
-                counts = { color = count('color'), var = count('var'), font = count('font') } };
-            if kind == 'window' or kind == 'child' then
-                local okP, x, y = pcall(M.real.GetCursorScreenPos);
-                if okP then
-                    if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
-                    if type(x) == 'number' and type(y) == 'number' then e.origin = { x, y }; end
+            local args = { ... };
+            local ok, err = pcall(function ()
+                check('before ' .. name);
+                local e = { kind = kind, what = name, name = args[1],
+                    counts = { color = count('color'), var = count('var'), font = count('font') } };
+                if kind == 'window' or kind == 'child' then
+                    local okP, x, y = pcall(M.real.GetCursorScreenPos);
+                    if okP then
+                        if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
+                        if type(x) == 'number' and type(y) == 'number' then e.origin = { x, y }; end
+                    end
                 end
-            end
-            M.stack[#M.stack + 1] = e;
+                add(e);
+            end);
+            if not ok then slipped(name, err); end
         end
         return r1, r2, r3;
     end
 end
 
+local function endWith(name, kind)
+    check('before ' .. name);
+    local i = find(kind);
+    if not i then
+        problem(('%s with nothing begun, in %s'):format(name, where()));
+        return;
+    end
+    unwindAbove(i, name);
+    closeAt(find(kind), true);
+end
+
 local function wrapEnd(name, kind)
     imgui[name] = function ()
-        local i = find(kind);
-        if not i then
-            problem(('%s with nothing begun, in %s'):format(name, where()));
-            return;
+        M.closedReal = false;
+        local ok, err = pcall(endWith, name, kind);
+        if not ok then
+            slipped(name, err);
+            if not M.closedReal then pcall(M.real[name]); end
         end
-        unwindAbove(i, name);
-        closeAt(find(kind));
+        M.closedReal = false;
     end
 end
 
@@ -188,7 +300,9 @@ end
 function M.install()
     if M.installed or rawget(imgui, '__xihq_guard') then M.installed = true; return; end
     local ok = pcall(function ()
-        for _, name in ipairs({ 'SetCursorScreenPos', 'Dummy', 'GetCursorScreenPos', 'GetWindowDrawList' }) do M.real[name] = imgui[name]; end
+        for _, name in ipairs({ 'SetCursorScreenPos', 'Dummy', 'GetCursorScreenPos', 'GetWindowDrawList' }) do
+            M.real[name] = imgui[name];
+        end
         local all = {};
         for name in pairs(PUSH) do all[name] = true; end
         for name in pairs(POP) do all[name] = true; end
@@ -209,32 +323,46 @@ function M.install()
 end
 
 ---How deep the stack is now (a mark to unwind to).
-function M.mark() return #M.stack; end
+function M.mark() return M.n; end
 
 ---Closes what was opened since a mark. after: an error skipped its End or Pop (kept in M.recovered, not a
 ---problem of the code's: the error is shown for itself).
 function M.restore(mark, why, afterError)
-    while #M.stack > (mark or 0) do
-        local top = M.stack[#M.stack];
-        local text = ('%s left open in %s%s'):format(top.what or top.kind, where(), why and (' (' .. why .. ')') or '');
-        if afterError then
-            if #M.recovered < 500 then M.recovered[#M.recovered + 1] = text; end
+    pcall(check, 'before a restore');
+    mark = tonumber(mark) or 0;
+    local guardN = M.n + 1;   -- each turn closes one: never more turns than there are entries
+    while M.n > mark and guardN > 0 do
+        guardN = guardN - 1;
+        local top = at(M.n);
+        if top then
+            local text = ('%s left open in %s%s'):format(top.what or top.kind, where(), why and (' (' .. why .. ')') or '');
+            if afterError then
+                if #M.recovered < 500 then M.recovered[#M.recovered + 1] = text; end
+            else
+                problem(text);
+            end
+            pcall(closeTop);
         else
-            problem(text);
+            removeAt(M.n);
         end
-        closeTop();
     end
 end
 
 ---The start of a frame: nothing should be open.
-function M.frameStart() if #M.stack > 0 then M.restore(0, 'from the last frame'); end end
+function M.frameStart()
+    pcall(check, 'at the start of the frame');
+    if M.n > 0 then M.restore(0, 'from the last frame'); end
+end
 
 ---The end of a frame: closes anything still open.
-function M.frameEnd() if #M.stack > 0 then M.restore(0, 'at the end of the frame'); end end
+function M.frameEnd()
+    pcall(check, 'at the end of the frame');
+    if M.n > 0 then M.restore(0, 'at the end of the frame'); end
+end
 
 ---Runs fn(...) in pcall; on an error, closes what it left open. Returns pcall's results.
 function M.pcall(fn, ...)
-    local mark = #M.stack;
+    local mark = M.n;
     local res = { pcall(fn, ...) };
     if not res[1] then M.restore(mark, 'after an error', true); end
     return unpack(res, 1, table.maxn(res));
