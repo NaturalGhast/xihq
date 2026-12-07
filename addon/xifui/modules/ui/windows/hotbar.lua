@@ -49,9 +49,7 @@ end
 local function keyLabel(bar, n)
     if not M.keys then return ''; end
     local k = M.keys.keyFor(('hb%d_%d'):format(bar, n));
-    if not k or k == 0 then return ''; end
-    local name = dik.name(k);
-    return #name > 3 and name:sub(1, 3) or name;
+    return dik.short(k);   -- FFXIV's: '1', 'c1' (Ctrl), 'a1' (Alt), 's1' (Shift)
 end
 
 local function slotTip(a)
