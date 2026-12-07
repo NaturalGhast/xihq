@@ -75,6 +75,9 @@ The rest of the game's HUD goes too while XIHQ is on:
 - the **title and help line** at the top: only while one of the game's own menus has the focus (its main
   menu, an NPC's trade), as they explain that menu.
 - its **connection icon**: the server runs on your PC; if it stops, the game says so in its own box.
+- its **battle command menu** (Switch Target, Magic, Abilities, ... Disengage), which the game opens by
+  itself as you engage: XIHQ closes it as it comes up (the hotbars and right-click do all of it). One you
+  open yourself stays.
 
 **Show the game's own HUD** (same page) draws them all again, to compare. Classic mode (Ctrl+Shift+X)
 gives the game everything back.

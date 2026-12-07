@@ -294,6 +294,16 @@ ashita.events.register('load', 'xihq_load', function ()
     btn.sys.keyTap = chatmod.guardTap(btn.sys.keyTap);
     -- the game's chat line is closed with an Esc it reads as a key press
     chatmod.closeGameLine = function () btn.sys.keyTap(0x01); end
+    -- the battle command menu the game opens as you engage: closed the same way (modules/ui/battlemenu)
+    local battlemenu = require('modules.ui.battlemenu');
+    battlemenu.sys.on = function () return xui.settings.ui.enabled == true; end
+    battlemenu.sys.engaged = function ()
+        local me = targeting.myIndex();
+        return me ~= 0 and (AshitaCore:GetMemoryManager():GetEntity():GetStatus(me) or 0) == 1;
+    end
+    battlemenu.sys.front = function () return btn.front ~= false; end
+    battlemenu.sys.busy = function () return btn.closing ~= nil; end
+    battlemenu.sys.esc = function () btn.sys.keyTap(0x01); end
     targeting.enabled = u.enabled and u.click_target;
     camera.onClick = targeting.onClick;
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
@@ -483,6 +493,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     camera.update();
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
+    pcall(require('modules.ui.battlemenu').tick);   -- the battle command menu the game opens as you engage
     -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);
