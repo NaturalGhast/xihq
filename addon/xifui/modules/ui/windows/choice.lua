@@ -143,7 +143,33 @@ end
 
 ---Each frame: reads a choice the game opens, drops it when the game closes it, and plays the keys of
 ---an answer one at a time.
+---/xifui debug, once a load: which of Ashita's name tables answer, so a choice's titles, items and key
+---items (lib/eventdata M.NAMED) can be checked without opening the menus that have them. Ids: titles 1-3,
+---key items 3170 (deed voucher) and 275 (star seeker), items 4112 (potion) and 1454 (ranperre goldpiece).
+function M.selfCheck()
+    local function q(f) local ok, v = pcall(f); return ok and tostring(v) or ('error: ' .. tostring(v)); end
+    local rm = function () return AshitaCore:GetResourceManager(); end
+    debug.log('choice: names check (choice box reads titles, items and key items)');
+    for _, t in ipairs({ 'titles.names', 'titles' }) do
+        local got = {};
+        for id = 1, 3 do got[#got + 1] = ('%d=%s'):format(id, q(function () return rm():GetString(t, id); end)); end
+        debug.log('choice:   %s: %s', t, table.concat(got, ', '));
+    end
+    debug.log('choice:   titleName(1) = %s', q(function () return M.titleName(1); end));
+    for _, id in ipairs({ 3170, 275 }) do
+        debug.log('choice:   keyitems.names %d = %s', id, q(function () return M.keyItemName(id); end));
+    end
+    for _, id in ipairs({ 4112, 1454 }) do
+        debug.log('choice:   item %d: name %s, singular %s, plural %s', id, q(function () return M.itemName(id, 'name'); end),
+            q(function () return M.itemName(id, 'singular'); end), q(function () return M.itemName(id, 'plural'); end));
+    end
+end
+
 function M.tick(on)
+    if debug.on and not M.checked then
+        M.checked = true;
+        pcall(M.selfCheck);
+    end
     local t = M.now();
     local open = on and M.menu() == M.MENU;
     if not open then
