@@ -1,8 +1,10 @@
 --[[
 * XIHQ - HUD Layout, as FFXIV's: the screen dims under a grid, every HUD element (bars, party list,
 * hotbars, menu bar, minimap, hidden ones too) shows as an outlined box with its name, and each is dragged
-* straight into place (snapping to the grid) and given its own size. A small dialog picks the element, its
-* size and whether it shows, and one of four saved layouts. Nothing changes until Save.
+* straight into place (snapping to the grid) and given its own size. A small dialog, laid out as FFXIV's: one
+* of four saved layouts, which kinds of element are shown (System, Hotbars), the element being worked on in a
+* dropdown (picking it there is the same as clicking it on the screen), its size and whether it shows, and
+* Default All, Default and Save. Nothing changes until Save.
 *
 * Windows opened by keys (Character, Inventory, ...) aren't part of it: they are dragged anywhere, always.
 --]]
@@ -12,8 +14,8 @@ local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local wm    = require('modules.ui.wm');
 
-local M = { on = false, draft = {}, sel = nil, layout = 1, dirty = false, snap = true,
-    drag = nil, dialog = nil };
+local M = { on = false, draft = {}, sel = nil, layout = 1, dirty = false, snap = true, grid = true,
+    drag = nil, dialog = nil, filter = { system = true, hotbars = true } };
 wm.editor = M;
 
 M.LAYOUTS = 4;
@@ -37,6 +39,69 @@ function M.elements()
 end
 
 function M.name(def) return def.label or M.NAMES[def.id] or def.id; end
+
+-- The kinds of element, as FFXIV's filters (it has Duty too; XIHQ has no duty elements yet).
+M.KINDS = { { 'system', 'System' }, { 'hotbars', 'Hotbars' } };
+
+-- The dropdown's order within a kind (the rest after these, by name; hotbars by number).
+M.ORDER = { parameters = 1, target = 2, castbar = 3, party = 4, minimap = 5, menubar = 6 };
+
+function M.kind(def)
+    return def.hudKind or (tostring(def.id):match('^hotbar%d') and 'hotbars') or 'system';
+end
+
+---Whether an element's kind is ticked in the filters (unticked: not on the screen to click, nor in the list).
+function M.shown(def) return M.filter[M.kind(def)] ~= false; end
+
+local function rank(def)
+    local n = tostring(def.id):match('^hotbar(%d+)$');
+    if n then return 100 + tonumber(n); end
+    return M.ORDER[def.id] or 50;
+end
+
+---The dropdown's list: the elements the filters show, a heading per kind, hidden ones greyed.
+function M.choices()
+    local out = {};
+    for _, k in ipairs(M.KINDS) do
+        local defs = {};
+        for _, def in ipairs(M.elements()) do
+            if M.kind(def) == k[1] and M.shown(def) then defs[#defs + 1] = def; end
+        end
+        table.sort(defs, function (a, b)
+            local ra, rb = rank(a), rank(b);
+            if ra ~= rb then return ra < rb; end
+            return M.name(a) < M.name(b);
+        end);
+        if #defs > 0 then
+            out[#out + 1] = { head = k[2] };
+            for _, def in ipairs(defs) do
+                local p = M.draft[def.id];
+                local hidden = p and p.open == false;
+                out[#out + 1] = { key = def.id, label = M.name(def), dim = hidden or nil, note = hidden and 'hidden' or nil };
+            end
+        end
+    end
+    return out;
+end
+
+---Picks the element being worked on: from the dropdown, the same as clicking it on the screen.
+function M.choose(id)
+    if id and not (wm.defs[id] and M.draft[id]) then return; end
+    M.sel = id;
+end
+
+---Ticks or unticks a kind; the element picked goes when its kind is hidden.
+function M.setFilter(kind, on)
+    M.filter[kind] = on and true or false;
+    local def = M.sel and wm.defs[M.sel];
+    if def and not M.shown(def) then M.sel = nil; end
+end
+
+---What the dropdown's field says.
+function M.fieldText()
+    local def = M.sel and wm.defs[M.sel];
+    return def and M.name(def) or 'Pick an element';
+end
 
 local function copy(p) return { x = p.x, y = p.y, size = wm.ownSize(p), open = p.open }; end
 
@@ -92,6 +157,7 @@ end
 
 function M.close()
     M.on, M.drag, M.draft = false, nil, {};
+    if W.drop and tostring(W.drop.id):find('^##hl') then W.closeDrop(); end
 end
 
 ---Close: asks first when there are changes not saved.
@@ -206,13 +272,13 @@ function M.drawBack(sw, sh)
     bg:AddRectFilled({ 0, 0 }, { sw, sh }, theme.u32({ 0, 0, 0 }, 0.45));
     local g = grid();
     local n = 0;
-    local x = 0;
+    local x = M.grid and 0 or sw + 1;
     while x <= sw do
         bg:AddLine({ x, 0 }, { x, sh }, theme.u32({ 1, 1, 1 }, n % 4 == 0 and 0.08 or 0.035), 1);
         x, n = x + g, n + 1;
     end
     n = 0;
-    local y = 0;
+    local y = M.grid and 0 or sh + 1;
     while y <= sh do
         bg:AddLine({ 0, y }, { sw, y }, theme.u32({ 1, 1, 1 }, n % 4 == 0 and 0.08 or 0.035), 1);
         y, n = y + g, n + 1;
@@ -235,7 +301,7 @@ function M.drawBack(sw, sh)
             local pick, area;
             for _, def in ipairs(M.elements()) do
                 local x0, y0, x1, y1 = M.box(def, sw, sh);
-                if mx >= x0 and mx < x1 and my >= y0 and my < y1 then
+                if M.shown(def) and mx >= x0 and mx < x1 and my >= y0 and my < y1 then
                     local a = (x1 - x0) * (y1 - y0);
                     if not area or a < area then pick, area = def.id, a; end
                 end
@@ -256,6 +322,7 @@ function M.drawBack(sw, sh)
         -- every element's box and name (selected: orange)
         local dl = imgui.GetWindowDrawList();
         for _, def in ipairs(M.elements()) do
+          if M.shown(def) then
             local x0, y0, x1, y1 = M.box(def, sw, sh);
             local sel = def.id == M.sel;
             local shown = M.draft[def.id].open;
@@ -267,28 +334,37 @@ function M.drawBack(sw, sh)
             local tw, th = W.measure(name, 13);
             dl:AddRectFilled({ x0, y0 }, { x0 + tw + 10 * s, y0 + th + 4 * s }, theme.u32({ 0, 0, 0 }, 0.6));
             W.text(dl, x0 + 5 * s, y0 + 2 * s, name, sel and theme.C.orange or theme.C.text, 13);
+          end
         end
     end
     imgui.End();
 end
 
--- the dialog's place (screen px), kept while XIHQ runs
-local DLG_W, DLG_H = 340, 506;
+-- the dialog's size at 1080p; its place (screen px) is kept while XIHQ runs
+local DLG_W, DLG_H = 440, 272;
 
-local function layoutButtons(dl, x, y, s)
-    W.label(dl, x, y + 8 * s, 'LAYOUT', 15);
-    local bx = x + 86 * s;
+---The four layouts (FFXIV's numbered buttons, the one in use gold) and the gear for the editor's settings.
+local function layoutRow(dl, x, y, w, s)
+    local gs = 28 * s;
+    local gap = 10 * s;
+    local bw = (w - gs - 12 * s - gap * (M.LAYOUTS - 1)) / M.LAYOUTS;
+    local bh = 30 * s;
     for n = 1, M.LAYOUTS do
-        local b = 38 * s;
+        local bx = x + (n - 1) * (bw + gap);
         imgui.SetCursorScreenPos({ bx, y });
-        local _, _, hover = W.hit('##lay' .. n, b, b);
+        local _, _, hover = W.hit('##lay' .. n, bw, bh);
         local on = n == M.layout;
-        dl:AddRectFilled({ bx, y }, { bx + b, y + b }, theme.u32(on and { 0.34, 0.28, 0.16 } or { 0.16, 0.16, 0.16 }, 0.95), 4 * s);
-        dl:AddRect({ bx, y }, { bx + b, y + b }, theme.u32(on and theme.C.accent or { 1, 1, 1 }, on and 1 or (hover and 0.4 or 0.15)), 4 * s, 0, (on and 2 or 1) * s);
-        W.textCentre(dl, bx + b / 2, y + 7 * s, tostring(n), on and theme.C.accent or theme.C.text, 22, 'number');
+        theme.numButton(dl, bx, y, bx + bw, y + bh, on, hover);
+        W.textCentre(dl, bx + bw / 2, y + 2 * s, tostring(n), on and theme.C.title or (hover and theme.C.title or theme.C.text), 24, 'number', true);
         if imgui.IsItemClicked(0) then M.pick(n); end
         if hover then W.tip({ { 'Layout ' .. n, theme.C.title, 14 }, { M.saved(n) and 'Saved.' or 'Not saved yet: starts as the one shown.', theme.C.dim, 13 } }); end
-        bx = bx + b + 8 * s;
+    end
+    imgui.SetCursorScreenPos({ x + w - gs, y + (bh - gs) / 2 });
+    if W.gear('##hlgear', gs) then
+        W.openMenu('HUD Layout', {
+            { 'Snap to the grid: ' .. (M.snap and 'On' or 'Off'), function () M.snap = not M.snap; end },
+            { 'Show the grid: ' .. (M.grid and 'On' or 'Off'), function () M.grid = not M.grid; end },
+        });
     end
 end
 
@@ -332,67 +408,68 @@ function M.dialogBody(x, y, w, h, s, sw, sh)
         M.dialog.x, M.dialog.y = M.dialog.x + dx, M.dialog.y + dy;
     end
 
-    local px, pw = x + 14 * s, w - 28 * s;
-    local cy = y + 46 * s;
-    layoutButtons(dl, px, cy, s);
-    cy = cy + 50 * s;
+    local px, pw = x + 16 * s, w - 32 * s;
+    local cy = y + 48 * s;
+    layoutRow(dl, px, cy, pw, s);
+    cy = cy + 42 * s;
 
-    -- the elements: tick to show, click to pick
-    cy = W.headingAt(dl, px, cy, pw, 'Elements');
-    for _, def in ipairs(M.elements()) do
-        local p = M.draft[def.id];
-        local rh = 26 * s;
-        local sel = def.id == M.sel;
-        imgui.SetCursorScreenPos({ px, cy });
-        local _, _, th = W.hit('##hs' .. def.id, 24 * s, rh);
-        if imgui.IsItemClicked(0) then p.open = not p.open; M.dirty = true; end
-        W.tick(dl, px + 2 * s, cy + 5 * s, 16 * s, p.open, th);
-        imgui.SetCursorScreenPos({ px + 28 * s, cy });
-        local _, _, hover = W.hit('##he' .. def.id, pw - 28 * s, rh);
-        if sel then
-            dl:AddRectFilledMultiColor({ px + 26 * s, cy }, { px + pw, cy + rh }, theme.u32({ 0.62, 0.45, 0.22 }, 0.75),
-                theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0.75));
-        elseif hover then
-            dl:AddRectFilled({ px + 26 * s, cy }, { px + pw, cy + rh }, theme.u32({ 1, 1, 1 }, 0.06), 3 * s);
-        end
-        if imgui.IsItemClicked(0) then M.sel = def.id; end
-        W.text(dl, px + 34 * s, cy + 4 * s, M.name(def), sel and theme.C.title or (p.open and theme.C.text or theme.C.dim), 14);
-        W.textRight(dl, px + pw - 6 * s, cy + 5 * s, ('%d%%'):format(math.floor(sizeOf(p) * 100 + 0.5)), theme.C.dim, 13, 'number');
-        cy = cy + rh + 2 * s;
+    -- which kinds of element are shown, in columns as FFXIV's (System, Hotbars, Duty)
+    local col = (pw + 8 * s) / 3;
+    for i, k in ipairs(M.KINDS) do
+        imgui.SetCursorScreenPos({ px + (i - 1) * col, cy });
+        local on = W.toggle('##hlk' .. k[1], k[2], M.filter[k[1]] ~= false);
+        if on ~= (M.filter[k[1]] ~= false) then M.setFilter(k[1], on); end
     end
+    cy = cy + 32 * s;
+    theme.rule(dl, px - 4 * s, px + pw + 4 * s, cy);
     cy = cy + 8 * s;
 
-    -- the one picked: its size
+    -- the element being worked on: a dropdown of them all (clicking one on the screen picks it there too)
+    W.text(dl, px, cy, 'Current UI Element', theme.C.text, 14);
+    cy = cy + 22 * s;
+    local gs = 28 * s;
+    imgui.SetCursorScreenPos({ px, cy });
+    W.dropdown('##hlelem', M.fieldText(), pw - gs - 12 * s, M.choices(), M.sel, M.choose);
     local def = M.sel and wm.defs[M.sel];
-    cy = W.headingAt(dl, px, cy, pw, def and M.name(def) or 'Pick an element', def and 'diamond' or false);
+    imgui.SetCursorScreenPos({ px + pw - gs, cy - 1 * s });
+    if W.gear('##hlelemgear', gs) then
+        if def then
+            local p = M.draft[def.id];
+            W.openMenu(M.name(def), {
+                { p.open and 'Hide it' or 'Show it', function () p.open = not p.open; M.dirty = true; end },
+                { 'Default (place and size)', function () M.default(def.id); end },
+            });
+        else
+            W.openMenu('Current UI Element', { { 'Pick one from the list, or on the screen', function () end, true } });
+        end
+    end
+    cy = cy + 36 * s;
+
+    -- its size, whether it shows, and where it is
     if def then
         local p = M.draft[def.id];
         W.label(dl, px, cy + 4 * s, 'SIZE', 14);
-        imgui.SetCursorScreenPos({ px + 60 * s, cy });
+        imgui.SetCursorScreenPos({ px + 50 * s, cy });
         local dir = W.stepper('##hsize', ('%d%%'):format(math.floor(sizeOf(p) * 100 + 0.5)), 130 * s);
         if dir ~= 0 then M.resize(def.id, M.step(sizeOf(p), dir), sw, sh); end
+        imgui.SetCursorScreenPos({ px + 196 * s, cy + 1 * s });
+        local open = W.toggle('##hshow', 'Shown', p.open ~= false);
+        if open ~= (p.open ~= false) then p.open = open; M.dirty = true; end
         local x0, y0 = M.box(def, sw, sh);
         W.textRight(dl, px + pw, cy + 5 * s, ('X %d  Y %d'):format(x0, y0), theme.C.dim, 13, 'number');
     else
-        W.text(dl, px, cy + 2 * s, 'Click one on the screen, or in the list.', theme.C.dim, 13);
+        W.text(dl, px, cy + 4 * s, 'Pick one from the list, or click it on the screen.', theme.C.dim, 13);
     end
-    cy = cy + 34 * s;
+    cy = cy + 38 * s;
 
+    -- Default All, Default (the one picked), Save (FFXIV's three; close with the X or Esc)
+    local bw = (pw - 24 * s) / 3;
     imgui.SetCursorScreenPos({ px, cy });
-    M.snap = W.toggle('##hsnap', 'Snap to the grid', M.snap);
-    cy = cy + 32 * s;
-
-    -- Default (the one picked), Default All; Save, Close
-    local bw = (pw - 8 * s) / 2;
-    imgui.SetCursorScreenPos({ px, cy });
-    if W.button('##hdef', 'Default', bw) and M.sel then M.default(M.sel); end
-    imgui.SetCursorScreenPos({ px + bw + 8 * s, cy });
     if W.button('##hdefall', 'Default All', bw) then M.defaultAll(); end
-    cy = cy + 36 * s;
-    imgui.SetCursorScreenPos({ px, cy });
-    if W.button('##hsave', 'Save', bw) then M.save(); end
-    imgui.SetCursorScreenPos({ px + bw + 8 * s, cy });
-    if W.button('##hclose', 'Close', bw) then M.tryClose(); end
+    imgui.SetCursorScreenPos({ px + bw + 12 * s, cy });
+    if W.button('##hdef', 'Default', bw, nil, not def) and def then M.default(def.id); end
+    imgui.SetCursorScreenPos({ px + (bw + 12 * s) * 2, cy });
+    if W.button('##hsave', 'Save', bw, nil, not M.dirty) then M.save(); end
 end
 
 return M;

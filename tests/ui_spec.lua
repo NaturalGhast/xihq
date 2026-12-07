@@ -2514,6 +2514,98 @@ test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until
     S.windows.parameters.size = nil;
 end);
 
+test('HUD Layout: the element is picked from a dropdown, in step with the screen', function ()
+    local wm = ui.wm;
+    local hl = require('modules.ui.hudlayout');
+    local realClicked, realBack = imgui.IsItemClicked, imgui.GetBackgroundDrawList;
+    local clickId;
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    imgui.GetBackgroundDrawList = function () return any; end   -- the grid behind, and the canvas over it
+    local function click(id) clickId = id; frames(1); clickId = nil; end
+    S.hud_layouts, S.hud_layout = nil, nil;
+    local ok, err = pcall(function ()
+    hl.open();
+    _G.lastIds = {};
+    frames(1);
+    noErrors();
+    eq(_G.lastIds['##hlelem'], true, 'the dropdown is drawn');
+    eq(_G.lastIds['##hlgear'] and _G.lastIds['##hlelemgear'], true, 'a gear by the layouts and one by the element');
+    eq(_G.lastIds['##lay4'] and _G.lastIds['##hlksystem'] and _G.lastIds['##hlkhotbars'], true, 'layouts 1-4 and the filters');
+    eq(_G.lastIds['##hdefall'] and _G.lastIds['##hdef'] and _G.lastIds['##hsave'], true, 'Default All, Default, Save');
+    eq(hl.fieldText(), 'Pick an element', 'nothing picked yet');
+    click('##hsave');
+    eq(S.hud_layouts, nil, 'Save is greyed while nothing has changed');
+
+    -- the list: every element by its name, under its kind; the target's cast bar (drawn on the target bar) left out
+    local list, at, heads = hl.choices(), {}, {};
+    for i, it in ipairs(list) do if it.head then heads[#heads + 1] = it.head; else at[it.key] = i; end end
+    eq(table.concat(heads, ','), 'System,Hotbars', 'grouped by kind');
+    for _, def in ipairs(hl.elements()) do eq(at[def.id] ~= nil, true, 'listed: ' .. def.id); end
+    eq(at.targetcast, nil, 'not the cast bar docked on the target');
+    eq(at.parameters < at.target and at.target < at.party, true, 'the bars first');
+    eq(at.party < at.hotbar1 and at.hotbar1 < at.hotbar2, true, 'the hotbars after, by number');
+    eq(list[at.hotbar1].label, 'Hotbar 1', 'by display name');
+
+    -- the field opens the list; a row picks the element, as clicking it on the screen does
+    click('##hlelem');
+    eq(W.drop ~= nil and W.drop.id, '##hlelem', 'the list is open');
+    eq(_G.lastIds['##dd' .. at.party], true, 'its rows drawn');
+    click('##dd' .. at.party);
+    eq(hl.sel, 'party', 'picked from the list');
+    eq(W.drop, nil, 'the list closes');
+    eq(hl.fieldText(), 'Party List', 'the field says so');
+    frames(1);
+    noErrors();
+
+    -- clicking an element on the screen puts it in the field
+    local x0, y0, x1, y1 = hl.box(wm.defs.hotbar2, 1920, 1080);
+    mouse.x, mouse.y = math.floor((x0 + x1) / 2), math.floor((y0 + y1) / 2);
+    click('##hudcanvas');
+    eq(hl.sel, 'hotbar2', 'picked on the screen');
+    eq(hl.fieldText(), 'Hotbar 2', 'the field follows');
+    click('##hlelem');
+    eq(W.drop and W.drop.current, 'hotbar2', 'and the list marks it');
+    eq(ui.escape(), true, 'Esc taken');
+    eq(W.drop, nil, 'Esc closes the list first');
+    eq(hl.on, true, 'the editor stays');
+
+    -- its controls work on it: size, shown, the gear
+    click('##hsize2');
+    eq(hl.draft.hotbar2.size, 1.1, 'one size up');
+    click('##hshow');
+    eq(hl.draft.hotbar2.open, false, 'hidden');
+    local hid = hl.choices()[at.hotbar2];
+    eq(hid.key == 'hotbar2' and hid.dim and hid.note, 'hidden', 'greyed in the list, still there');
+    click('##hlelemgear');
+    eq(W.menu and W.menu.title, 'Hotbar 2', "the gear: the element's own menu");
+    W.closeMenu();
+    eq(hl.dirty, true, 'changed');
+
+    -- the filters: hotbars unticked leave the list and the screen, and the one picked goes
+    click('##hlkhotbars');
+    eq(hl.filter.hotbars, false, 'hotbars filtered out');
+    eq(hl.sel, nil, 'the hotbar is no longer picked');
+    for _, it in ipairs(hl.choices()) do eq(it.head ~= 'Hotbars' and it.key ~= 'hotbar1', true, 'no hotbars listed'); end
+    click('##hudcanvas');
+    eq(hl.sel ~= 'hotbar2', true, 'nor picked on the screen');
+    hl.setFilter('hotbars', true);
+
+    -- closing the editor closes an open list
+    click('##hlelem');
+    eq(W.drop ~= nil, true, 'open again');
+    hl.close();
+    frames(1);
+    eq(W.drop, nil, 'gone with the editor');
+    noErrors();
+    end);
+    imgui.IsItemClicked, imgui.GetBackgroundDrawList = realClicked, realBack;
+    mouse.x, mouse.y = 0, 0;
+    hl.close(); W.closeDrop(); W.closeMenu();
+    hl.filter.hotbars = true;
+    S.hud_layouts, S.hud_layout = nil, nil;
+    if not ok then error(err, 0); end
+end);
+
 test('the FFXIV pieces: tabs, joined buttons, tick boxes, headings, labels, counters, empty text', function ()
     local W = require('modules.ui.widgets');
     local dl = imgui.GetWindowDrawList();

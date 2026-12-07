@@ -4,7 +4,7 @@ Move and size everything that stays on screen, as in XIV's HUD Layout: the HP/MP
 bar, cast bars, party list, hotbars, menu bar and minimap. Keep up to four layouts and switch between
 them. Three layers of size keep everything sharp on any screen, from 1080p to 4K.
 
-<!-- screenshot: HUD Layout open: the dimmed grid, every element outlined with its name, one selected in orange, the dialog with layouts 1-4 -->
+<!-- screenshot: HUD Layout open: the dimmed grid, every element outlined with its name, one selected in orange, the dialog with layouts 1-4 and the element dropdown -->
 
 ## How to open it
 
@@ -18,25 +18,31 @@ them. Three layers of size keep everything sharp on any screen, from 1080p to 4K
   hidden ones (marked *hidden*).
 - The selected element is outlined in orange.
 - A dialog with:
-  - **LAYOUT 1 to 4**: the layout you're editing. A layout not saved yet starts as the one shown.
-  - **Elements**: every element with a tick box to show or hide it, and its size.
-  - The selected element's **SIZE** (50% to 200%) and its X and Y.
-  - **Snap to the grid**.
-  - **Default**, **Default All**, **Save**, **Close**.
+  - **1 to 4**: the layout you're editing (the one in use is gold). A layout not saved yet starts as
+    the one shown. The gear beside them turns **Snap to the grid** and **Show the grid** on or off.
+  - **System** and **Hotbars**: which kinds of element are shown. Untick one and its elements leave
+    the screen and the list, so you can't pick them by mistake.
+  - **Current UI Element**: a dropdown with the selected element. Click it for a list of every
+    element, grouped by kind. Hidden ones are greyed and marked *hidden*. Picking one selects it, the
+    same as clicking it on the screen, and clicking one on the screen updates the field. The gear
+    beside it hides or shows the element, or puts it back to its default place and size.
+  - The selected element's **SIZE** (50% to 200%), **Shown**, and its X and Y.
+  - **Default All**, **Default**, **Save**. Save is greyed until something changes. Close with the
+    X or **Esc**.
 
 Elements take no clicks while HUD Layout is open, and windows opened by keys are hidden.
 
 ## Common tasks
 
 **Move something**
-1. Click it on the screen (or in the Elements list).
+1. Click it on the screen, or pick it from the **Current UI Element** dropdown.
 2. Drag it where you want it. It snaps to the grid unless you turn snapping off.
 
 **Resize something**
 - Select it, then step **SIZE** up or down. It keeps its middle where it was.
 
 **Hide or show something**
-- Tick or untick it in the Elements list.
+- Select it, then tick or untick **Shown** (or use the gear beside the dropdown).
 
 **Keep and switch layouts**
 1. Pick **LAYOUT 2** (say), arrange things, then **Save**.
@@ -44,8 +50,8 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 
 **Undo**
 - **Default** puts the selected element back. **Default All** puts everything back.
-- **Close** with unsaved changes asks: **Save and close**, **Close without saving**, or **Keep
-  editing**.
+- Closing (the X or **Esc**) with unsaved changes asks: **Save and close**, **Close without
+  saving**, or **Keep editing**. **Esc** with the dropdown's list open closes the list first.
 
 ## Scaling
 
@@ -75,6 +81,7 @@ right edge, and something in the middle stays centred.
 ## Limits
 
 - Four layouts.
+- No Duty filter: XIHQ has no duty elements yet.
 - The chat window isn't part of HUD Layout.
 - The target's cast bar sits on the target bar and moves with it. Show or hide it on the settings'
   **Windows** page, **On screen**.

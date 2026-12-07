@@ -64,6 +64,12 @@ local P = {
     gaugeTrack  = { 'Parameter', 1, 6 },
     slot        = { 'ActionBar', 3, 2 },       -- an empty action/item slot
     slotFrame   = { 'ActionBar', 3, 1 },       -- the frame laid over an icon
+    dropdown    = { 'HudLayout', 9, 1 },       -- a dropdown's field (round ends kept, the middle stretched)
+    dropArrow   = { 'HudLayout', 9, 2 },       -- the small arrow on it (pointing down)
+    list        = { 'HudLayout', 10, 1 },      -- a dropdown's open list
+    listItem    = { 'HudLayout', 7, 1 },       -- a row in it, lit
+    gear        = { 'HudLayout', 13, 1 },      -- the round gear button (19: lit)
+    numButton   = { 'HudLayout', 14, 1 },      -- HUD Layout's numbered buttons (2: the one chosen)
 };
 M.P = P;
 
@@ -488,6 +494,75 @@ function M.closeButton(dl, x0, y0, x1, y1, hover)
         dl:AddLine({ x0 + p, y0 + p }, { x1 - p, y1 - p }, c, 2 * M.s);
         dl:AddLine({ x1 - p, y0 + p }, { x0 + p, y1 - p }, c, 2 * M.s);
     end
+end
+
+---A round gear button's face (settings for what it sits beside).
+function M.gearButton(dl, x0, y0, x1, y1, hover)
+    if M.piece(dl, P.gear, x0, y0, x1, y1, hover and 0xFFFFFFFF or 0xFFD0D0D0, hover and 19 or nil) then return; end
+    local s = M.s;
+    local cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2;
+    dl:AddCircleFilled({ cx, cy }, r, M.u32(hover and { 0.36, 0.34, 0.30 } or { 0.22, 0.21, 0.20 }, 0.95), 24);
+    dl:AddCircle({ cx, cy }, r, M.u32({ 1, 1, 1 }, hover and 0.35 or 0.15), 24, 1 * s);
+    local c = M.u32(hover and M.C.accent or M.C.text);
+    for k = 0, 7 do   -- eight teeth round a ring
+        local a = k * math.pi / 4;
+        dl:AddLine({ cx + math.cos(a) * r * 0.30, cy + math.sin(a) * r * 0.30 },
+            { cx + math.cos(a) * r * 0.62, cy + math.sin(a) * r * 0.62 }, c, r * 0.26);
+    end
+    dl:AddCircleFilled({ cx, cy }, r * 0.42, c, 16);
+    dl:AddCircleFilled({ cx, cy }, r * 0.18, M.u32(hover and { 0.36, 0.34, 0.30 } or { 0.22, 0.21, 0.20 }), 12);
+end
+
+---A dropdown's field: FFXIV's dark bar, with its small arrow pointing right (down while the list is open).
+---Returns where the text starts.
+function M.dropdown(dl, x0, y0, x1, y1, hover, open)
+    local s, h = M.s, y1 - y0;
+    if not M.hpiece(dl, P.dropdown, x0, y0, x1, y1, hover and 0xFFFFFFFF or 0xFFE2E2E2) then
+        local r = math.min(6 * s, h / 2);
+        dl:AddRectFilledMultiColor({ x0, y0 }, { x1, (y0 + y1) / 2 }, M.u32({ 0.40, 0.39, 0.38 }, 0.95),
+            M.u32({ 0.40, 0.39, 0.38 }, 0.95), M.u32({ 0.30, 0.29, 0.28 }, 0.95), M.u32({ 0.30, 0.29, 0.28 }, 0.95));
+        dl:AddRectFilled({ x0, (y0 + y1) / 2 }, { x1, y1 }, M.u32({ 0.21, 0.20, 0.20 }, 0.95));
+        dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(hover and M.C.accent or { 1, 1, 1 }, hover and 0.55 or 0.18), r, 0, 1 * s);
+    end
+    local ax, ay, k = x0 + h * 0.55, (y0 + y1) / 2, h / 23 * 0.85;
+    local c = M.u32(hover and M.C.title or M.C.text);
+    if not M.pieceAt(dl, P.dropArrow, nil, ax, ay, 6, 6, k, open and 0 or -math.pi / 2, c) then
+        local r = 4 * s;
+        if open then
+            dl:AddTriangleFilled({ ax - r, ay - r * 0.6 }, { ax + r, ay - r * 0.6 }, { ax, ay + r * 0.8 }, c);
+        else
+            dl:AddTriangleFilled({ ax - r * 0.6, ay - r }, { ax + r * 0.8, ay }, { ax - r * 0.6, ay + r }, c);
+        end
+    end
+    return x0 + h * 0.55 + 9 * s;
+end
+
+---A dropdown's open list: its background, x0..x1 by y0..y1.
+function M.list(dl, x0, y0, x1, y1)
+    if M.nineOf(dl, P.list, nil, x0, y0, x1, y1, { 8, 8, 8, 8 }, M.s) then return; end
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 0.20, 0.20, 0.19 }, 0.98), 6 * M.s);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line, 0.8), 6 * M.s, 0, 1 * M.s);
+end
+
+---A row of a list lit: the one chosen (on) or under the mouse.
+function M.listRow(dl, x0, y0, x1, y1, on)
+    if M.piece(dl, P.listItem, x0, y0, x1, y1, on and 0xFFFFFFFF or 0x8CFFFFFF) then return; end
+    local c = M.C.select;
+    dl:AddRectFilledMultiColor({ x0, y0 }, { x1, y1 }, M.u32(c, on and 2.4 or 1.2), M.u32(c, 0.2), M.u32(c, 0.2), M.u32(c, on and 2.4 or 1.2));
+end
+
+---One of HUD Layout's numbered buttons (FFXIV's: grey, the chosen one gold).
+function M.numButton(dl, x0, y0, x1, y1, on, hover)
+    local col = (hover and not on) and 0xFFFFFFFF or (on and 0xFFFFFFFF or 0xFFD8D8D8);
+    if M.nineOf(dl, P.numButton, on and 2 or 1, x0, y0, x1, y1, { 7, 7, 7, 7 }, M.s, col) then return; end
+    local r = 4 * M.s;
+    if on then
+        dl:AddRectFilledMultiColor({ x0, y0 }, { x1, y1 }, M.u32({ 0.98, 0.78, 0.30 }), M.u32({ 0.98, 0.78, 0.30 }),
+            M.u32({ 0.78, 0.55, 0.15 }), M.u32({ 0.78, 0.55, 0.15 }));
+    else
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(hover and { 0.36, 0.35, 0.34 } or { 0.27, 0.27, 0.26 }, 0.95), r);
+    end
+    dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32({ 0, 0, 0 }, 0.6), r, 0, 1 * M.s);
 end
 
 ---The thin line under a heading (FFXIV's: light, fading out to the right).

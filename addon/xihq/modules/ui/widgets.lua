@@ -96,15 +96,24 @@ local function hit(id, w, h)
 end
 W.hit = hit;
 
----A button with a label. Returns true when clicked.
-function W.button(id, label, w, h)
+---A button with a label. Returns true when clicked. off: greyed, and takes no clicks.
+function W.button(id, label, w, h, off)
     local s = S();
     h = h or 28 * s;
     local x, y, hover, down = hit(id, w, h);
+    if off then hover, down = false, false; end
     local dl = imgui.GetWindowDrawList();
     theme.button(dl, x, y, x + w, y + h, down and 'down' or (hover and 'hover' or nil));
+    if off then dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32({ 0, 0, 0 }, 0.45), h / 2); end
     local tw, th = W.measure(label, 14);
-    W.text(dl, x + (w - tw) / 2, y + (h - th) / 2, label, hover and theme.C.title or theme.C.text, 14);
+    W.text(dl, x + (w - tw) / 2, y + (h - th) / 2, label, off and theme.C.dim or (hover and theme.C.title or theme.C.text), 14);
+    return not off and imgui.IsItemClicked(0);
+end
+
+---A round gear button, size across (settings for what it sits beside). Returns true when clicked.
+function W.gear(id, size)
+    local x, y, hover = hit(id, size, size);
+    theme.gearButton(imgui.GetWindowDrawList(), x, y, x + size, y + size, hover);
     return imgui.IsItemClicked(0);
 end
 
@@ -432,9 +441,9 @@ function W.worldMouse(e, overWindow)
         e.blocked = true;
         return;
     end
-    if not W.menu or overWindow then return; end
+    if not (W.menu or W.drop) or overWindow then return; end
     if msg == 0x201 or msg == 0x204 then   -- WM_LBUTTONDOWN, WM_RBUTTONDOWN
-        W.menu = nil;
+        W.menu, W.drop = nil, nil;
         W.swallowUp = msg + 1;
         e.blocked = true;
     end
@@ -490,6 +499,127 @@ function W.drawMenu()
     imgui.End();
 end
 
+-- ---------------------------------------------------------------- dropdown (FFXIV's)
+
+W.drop = nil;   -- the list open under a dropdown: { id, x, y, w, items, current, pick, fresh, drawn, top }
+
+---A dropdown, width across: a field showing text; a click opens the list of items under it, over everything.
+---items: { { key = , label = , dim = true (greyed, still picked), note = 'on the right' } }, and headings
+---{ head = 'Group' } that aren't picked. current: the key chosen. pick(key) is called when one is chosen.
+---Returns true while its list is open.
+function W.dropdown(id, text, width, items, current, pick)
+    local s = S();
+    local h = 26 * s;
+    local x, y, hover = hit(id, width, h);
+    local d = W.drop;
+    local open = d ~= nil and d.id == id;
+    if imgui.IsItemClicked(0) then
+        if open then
+            W.drop, open = nil, false;
+        else
+            d = { id = id, fresh = true };
+            W.drop, open = d, true;
+        end
+    end
+    if open then   -- kept up to date each frame (the field may move with its window)
+        d.x, d.y, d.w, d.fh = x, y, width, h;
+        d.items, d.current, d.pick, d.drawn = items, current, pick, true;
+    end
+    local dl = imgui.GetWindowDrawList();
+    local tx = theme.dropdown(dl, x, y, x + width, y + h, hover or open, open);
+    local _, th = W.measure(text, 14);
+    W.text(dl, tx, y + (h - th) / 2, text, (hover or open) and theme.C.title or theme.C.text, 14);
+    W.reach(x, y + h + 4 * s);
+    return open;
+end
+
+function W.closeDrop() W.drop = nil; end
+
+---The open dropdown's list (end of the frame, over everything): below its field, or above when there's no
+---room; the wheel scrolls it when the screen can't hold it all. A click on a row picks it, anywhere else closes.
+function W.drawDrop()
+    local d = W.drop;
+    if not d then return; end
+    if not d.drawn then W.drop = nil; return; end   -- its field wasn't drawn: its window closed
+    d.drawn = false;
+    local s = S();
+    local rowH, headH, pad = 26 * s, 24 * s, 6 * s;
+    local function rh(it) return it.head and headH or rowH; end
+    local full = pad * 2;
+    for _, it in ipairs(d.items) do full = full + rh(it); end
+    local io = imgui.GetIO();
+    local sh = io and io.DisplaySize and io.DisplaySize.y or 1080;
+    local below, above = sh - (d.y + d.fh + 2 * s) - 4 * s, d.y - 2 * s - 4 * s;
+    local h, y;
+    if full <= below or below >= above then
+        h = math.min(full, below);
+        y = d.y + d.fh + 2 * s;
+    else
+        h = math.min(full, above);
+        y = d.y - 2 * s - h;
+    end
+    local x, w = d.x, d.w;
+    -- scrolled: the chosen one in view when it opens; the wheel moves it
+    local maxTop = math.max(0, full - h);
+    if d.top == nil then
+        d.top = 0;
+        local at = pad;
+        for _, it in ipairs(d.items) do
+            if not it.head and it.key == d.current then d.top = math.max(0, math.min(maxTop, at - h / 2)); end
+            at = at + rh(it);
+        end
+    end
+    imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
+    imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
+    imgui.SetNextWindowFocus();
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoScrollbar,
+        ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+    if imgui.Begin('###xihq_dropdown', { true }, flags) then
+        local dl = imgui.GetWindowDrawList();
+        theme.list(dl, x, y, x + w, y + h);
+        if maxTop > 0 and imgui.IsWindowHovered() then
+            local wheel = io and io.MouseWheel or 0;
+            if wheel ~= 0 then d.top = math.max(0, math.min(maxTop, d.top - wheel * rowH * 2)); end
+        end
+        d.top = math.max(0, math.min(maxTop, d.top or 0));
+        imgui.PushClipRect({ x, y + 2 * s }, { x + w, y + h - 2 * s }, true);
+        local cy = y + pad - d.top;
+        local picked;
+        for i, it in ipairs(d.items) do
+            local ih = rh(it);
+            if cy + ih > y and cy < y + h then
+                if it.head then
+                    W.text(dl, x + 12 * s, cy + 4 * s, it.head, theme.C.gold, 13, 'label');
+                    theme.rule(dl, x + 10 * s, x + w - 10 * s, cy + ih - 3 * s);
+                else
+                    imgui.SetCursorScreenPos({ x + 4 * s, math.max(cy, y) });
+                    local vis = math.min(cy + ih, y + h) - math.max(cy, y);
+                    imgui.InvisibleButton('##dd' .. i, { w - 8 * s, math.max(1, vis) });
+                    local hover = imgui.IsItemHovered();
+                    local on = it.key == d.current;
+                    if on or hover then theme.listRow(dl, x + 4 * s, cy, x + w - 4 * s, cy + ih, on); end
+                    W.text(dl, x + 22 * s, cy + 5 * s, it.label, it.dim and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text), 14);
+                    if it.note then W.textRight(dl, x + w - 14 * s, cy + 6 * s, it.note, theme.C.dim, 12); end
+                    if imgui.IsItemClicked(0) then picked = it; end
+                end
+            end
+            cy = cy + ih;
+        end
+        imgui.PopClipRect();
+        if picked then
+            W.drop = nil;
+            if d.pick then
+                local ok, err = pcall(d.pick, picked.key);
+                if not ok then print('[XIHQ] ' .. tostring(err)); end
+            end
+        elseif not d.fresh and (imgui.IsMouseClicked(0) or imgui.IsMouseClicked(1)) and not imgui.IsWindowHovered() then
+            W.drop = nil;   -- a click anywhere else (its own field toggles it there)
+        end
+        d.fresh = false;
+    end
+    imgui.End();
+end
+
 -- ---------------------------------------------------------------- drag and drop
 
 W.drag = nil;       -- what is being dragged: { kind, id, name, ... , from = { bar, slot } }
@@ -537,6 +667,7 @@ end
 
 ---End of a frame: the dragged thing follows the cursor.
 function W.endFrame()
+    W.drawDrop();
     W.drawMenu();
     local d = W.drag;
     if d then

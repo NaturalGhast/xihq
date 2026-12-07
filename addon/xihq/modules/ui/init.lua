@@ -348,7 +348,7 @@ function M.draw(scale)
     local okZ, errZ = pcall(require('modules.ui.zonetitle').draw, scale);
     if not okZ and not M.titleWarned then M.titleWarned = true; debug.log('zone title: %s', tostring(errZ)); end
     if not M.shown() then
-        W.menu, W.drag = nil, nil;
+        W.menu, W.drag, W.drop = nil, nil, nil;
         return;
     end
     -- the item a game menu is on, in place of its item info (drawn with the windows; theirs come after and win)

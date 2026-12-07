@@ -89,6 +89,7 @@ end
 ---Esc: closes the window on top (not bars). True if it closed one.
 function M.escape()
     if W.menu then W.closeMenu(); return true; end
+    if W.drop then W.closeDrop(); return true; end
     if M.editor and M.editor.on then return M.editor.escape(); end
     if W.drag then W.drag = nil; return true; end
     if M.popupOpen then return false; end   -- ImGui closes its own menus on Esc
