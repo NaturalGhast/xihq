@@ -3,6 +3,7 @@
     .venv\\Scripts\\python.exe tests\\run.py
 """
 import pathlib
+import re
 import sys
 
 import lupa.luajit21 as luajit
@@ -38,6 +39,37 @@ def compile_all() -> int:
     return bad
 
 
+def exact_case(path: pathlib.Path) -> bool:
+    """Whether path exists spelt exactly so (Windows finds it in any case; Linux tools copying it don't)."""
+    try:
+        rel = path.relative_to(ROOT)
+    except ValueError:
+        return path.exists()
+    here = ROOT
+    for part in rel.parts:
+        if not here.is_dir() or part not in {p.name for p in here.iterdir()}:
+            return False
+        here = here / part
+    return True
+
+
+def require_case() -> int:
+    """Every require() of an add-on module names its file in the file's own case."""
+    bad = 0
+    for f in sorted(ADDON.rglob("*.lua")):
+        text = f.read_text("utf-8", "replace")
+        for name in sorted(set(re.findall(r"""require\(\s*['"]([\w.]+)['"]\s*\)""", text))):
+            base = ADDON.joinpath(*name.split("."))
+            for cand in (base.with_suffix(".lua"), base / "init.lua"):
+                if cand.exists():   # (any case on Windows)
+                    if not exact_case(cand):
+                        bad += 1
+                        print(f"  CASE {f.relative_to(ADDON)}: require('{name}') differs in case from the file")
+                    break
+    print(f"require case: {bad} wrong")
+    return bad
+
+
 if __name__ == "__main__":
-    failed = compile_all() + sum(run(s) for s in SPECS)
+    failed = compile_all() + require_case() + sum(run(s) for s in SPECS)
     sys.exit(1 if failed else 0)

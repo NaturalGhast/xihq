@@ -80,8 +80,12 @@ function M.init()
         return ok and f or nil;
     end
     xivfont.init(root);
-    M.font = M.font or font('C:\\Windows\\Fonts\\segoeui.ttf');
-    M.fontBold = M.fontBold or font('C:\\Windows\\Fonts\\seguisb.ttf') or M.font;
+    -- Segoe UI, or under Wine/Proton the Linux system's own sans (lib/sysfonts.lua).
+    if not M.font then
+        local regular, bold = require('lib.sysfonts').find(ashita.fs.exists);
+        M.font = regular and font(regular) or nil;
+        M.fontBold = M.fontBold or (bold and bold ~= regular and font(bold)) or M.font;
+    end
 end
 
 function M.u32(c, a)

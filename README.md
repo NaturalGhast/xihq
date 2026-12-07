@@ -136,6 +136,32 @@ tools\install.ps1
 
 Then in game: `/addon load xifui`. Load it after other add-ons that change or filter chat.
 
+## Linux (Wine/Proton)
+
+On Linux and the Steam Deck, FFXI, Ashita and xifui all run inside Wine or Proton, so xifui is the same
+add-on there: it makes Windows calls, and Wine answers them. Copy it in with the shell script, giving the
+Linux path of your Ashita folder (inside the Wine or Proton prefix):
+
+```sh
+tools/install.sh ~/.wine/drive_c/path/to/Ashita
+```
+
+On Steam, Proton's prefix is `~/.steam/steam/steamapps/compatdata/<app id>/pfx/drive_c/`. Without the
+script, copy `addon/xifui` to `Ashita/addons/xifui` by hand (replace the folder; your settings live in
+`Ashita/config/addons/xifui` and are kept). Then in game: `/addon load xifui`.
+
+- **Text.** Windows' Segoe UI isn't there under Wine, so xifui's windows use the Linux system's own sans
+  (Noto Sans, DejaVu Sans or Liberation Sans, read through Wine's `Z:` drive), then whatever the prefix has
+  (Arial in Proton, Tahoma in Wine). Installing `fonts-noto-core` (Debian, Ubuntu), `noto-fonts` (Arch) or
+  `google-noto-sans-fonts` (Fedora) gives the closest look. FFXIV's typefaces, when imported, are used
+  as on Windows.
+- **Mouselook** puts the cursor back in the middle each frame. Wine does that on X11; a Wayland desktop
+  may not let a program move the pointer, so if the view stops turning or the cursor escapes the window,
+  try an X11 session, or the game fullscreen.
+- **Not yet tried on Linux.** xifui has only been played on Windows so far; the mouse, keys and jump are
+  the parts most likely to behave differently under Wine. The FFXIV importer is covered in
+  [The FFXIV look](#the-ffxiv-look).
+
 ## Tests
 
 The code is tested under LuaJIT, the runtime Ashita uses, without the game:
