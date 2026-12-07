@@ -420,6 +420,7 @@ local buttons = require('modules.camera.buttons');
 buttons.sys.post = function (msg, x, y) targeting.post(msg, 0, x, y); end
 
 local function mouse(e)
+    pcall(require('modules.ui.cursor').mouse);   -- the hover cursor's ShowCursor, on the window's thread
     if rawget(xui.settings, 'classic') == true then return; end   -- XIHQ off: the mouse is the game's
     -- a click XIHQ gave the game itself (a right-click on a door: the game picks it) goes straight there
     local okPass, pass = pcall(targeting.passing, e);
