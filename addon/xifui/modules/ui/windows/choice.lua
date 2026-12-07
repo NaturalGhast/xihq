@@ -120,11 +120,43 @@ end
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBackground or 0,
     ImGuiWindowFlags_NoSavedSettings or 0, ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoFocusOnAppearing or 0);
 
+---Whether Windows is showing the mouse cursor (the game hides it once its menu cursor moves by key,
+---which an answer's Up/Down taps do).
+M.cursorShown = function ()
+    local ok, shown = pcall(function ()
+        local ci = ffi.new('XIFUI_CURSORINFO');
+        ci.cbSize = ffi.sizeof(ci);
+        if ffi.C.GetCursorInfo(ci) == 0 then return true; end
+        return bit.band(ci.flags, 1) ~= 0 and ci.hCursor ~= nil;
+    end);
+    return not ok or shown;
+end
+pcall(function ()
+    ffi.cdef([[
+        typedef struct { uint32_t cbSize; uint32_t flags; void* hCursor; int32_t x; int32_t y; } XIFUI_CURSORINFO;
+        int GetCursorInfo(XIFUI_CURSORINFO* pci);
+    ]]);
+end);
+
+-- Whether xifui draws the mouse (ImGui's own) because the game hid it.
+M.drawsCursor = false;
+local function ownCursor(io, on)
+    if on == M.drawsCursor then return; end
+    M.drawsCursor = on;
+    io.MouseDrawCursor = on;
+    debug.log('choice: %s', on and 'the game hid the mouse: xifui draws it' or 'mouse back to Windows');
+end
+
 function M.draw(scale)
     local q = M.q;
-    if not q then M.box, M.rows = nil, nil; return; end
-    local s = theme.s;
     local io = imgui.GetIO();
+    if not q then
+        M.box, M.rows = nil, nil;
+        if M.drawsCursor then ownCursor(io, false); end
+        return;
+    end
+    ownCursor(io, not M.cursorShown());
+    local s = theme.s;
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
 
     local bw = math.min(560 * s, sw - 40 * s);

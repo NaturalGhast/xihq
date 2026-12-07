@@ -105,6 +105,16 @@ function M.text_in(e)
     M.native = false;
     local name, runs, text = M.clean(raw);
     if text == '' and not waits then return; end
+    -- A line the game doesn't wait on, once it reaches the game, comes back as copies in other modes
+    -- (190) at once: the box has it already.
+    local t = M.now();
+    local echo = not waits and M.last and M.last.text == text and t - M.last.at < 0.5;
+    M.last = { text = text, at = t };
+    if echo then
+        e.blocked = false;
+        debug.log('talk: mode %d: the same line again (the game\'s copy), not shown twice', mode);
+        return;
+    end
     M.add(name, runs, text, waits);
     e.blocked = false;
     if waits then
@@ -170,7 +180,7 @@ end
 function M.add(name, runs, text, waits)
     local p = M.page;
     local t = M.now();
-    if p and not p.waits and not p.sent and p.name == name then
+    if p and not p.waits and not p.sent and not p.closed and p.name == name then
         p.runs[#p.runs + 1] = { br = true };
         for _, r in ipairs(runs) do p.runs[#p.runs + 1] = r; end
         p.text = p.text .. '\n' .. text;
@@ -209,8 +219,11 @@ function M.tick()
         else M.press(); debug.log('talk: went on with an Enter tap'); end
     end
     pcall(M.msg.repair);
+    -- a choice ends the page: what the event says after the answer starts a new one
+    if M.page and M.choice.q then M.page.closed = true; end
     local okC, errC = pcall(M.choice.tick, on);
     if not okC then debug.log('talk: choice: %s', tostring(errC)); end
+    if M.page and M.choice.q then M.page.closed = true; end
     if not on then M.native = false; end
     -- the game's log: not drawn while xifui's chat has its place, but for event lines left to the game
     local log = M.chatHidesLog() and (on and not M.native or not M.inEvent());

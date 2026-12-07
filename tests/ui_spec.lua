@@ -890,6 +890,11 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     eq(e2.message_modified, 'Halver : Off you go.', 'as it was');
     eq(talk.page.text, 'Off you go.', 'a new page');
     eq(talk.page.waits, false);
+    -- the game's copies of it (mode 190, at once): not shown again, still the game's
+    local copy = { mode_modified = 190, message_modified = 'Halver : Off you go.', blocked = true };
+    talk.text_in(copy);
+    eq(talk.page.text, 'Off you go.', 'once in the box');
+    eq(copy.blocked, false, 'the copy reaches the game too');
     -- the same speaker's next line, which waits, joins it
     local e3 = { mode_modified = 150, message_modified = 'Halver : Farewell.' .. P };
     talk.text_in(e3);
@@ -900,6 +905,28 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     eq(talk.page.sent, true, 'done');
     clock = clock + 1;
     eq(talk.visible(), false, 'gone when nothing new comes');
+
+    -- a choice ends the page: the event's next words start a new one
+    local realQ = talk.choice.q;
+    talk.page = nil;
+    talk.text_in({ mode_modified = 151, message_modified = 'A home point can be set.' });
+    talk.choice.q = { question = 'What will you do?', list = { { 'Travel', 0 } }, cursor = 1 };
+    talk.tick();
+    -- the game hid the mouse (its menu cursor moved by key): xifui draws one while the choice is up
+    local realShown = talk.choice.cursorShown;
+    talk.choice.cursorShown = function () return false; end
+    talk.choice.q = { question = 'What will you do?', list = { { 'Travel', 0 } }, cursor = 1 };
+    talk.choice.draw(1);
+    eq(talk.choice.drawsCursor, true, 'xifui draws the mouse');
+    talk.choice.cursorShown = realShown;
+    talk.choice.q = nil;
+    talk.choice.draw(1);
+    eq(talk.choice.drawsCursor, false, 'back to Windows when the choice goes');
+    talk.choice.q = realQ;
+    clock = clock + 1;
+    talk.text_in({ mode_modified = 151, message_modified = 'You may change the method.' });
+    eq(talk.page.text, 'You may change the method.', 'a new page after the choice');
+    talk.page = nil;
 
     -- lines with codes xifui doesn't know are left to the game
     local odd = 'Halver : Choose.' .. string.char(0x7F, 0x92);
