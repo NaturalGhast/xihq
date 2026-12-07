@@ -48,37 +48,48 @@ reads them from your own XIV installation.
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
 - Optional:
   - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
-  - **[Rust](https://rustup.rs)**, to build the XIV importer the first time you install.
+  - **[Rust](https://rustup.rs)**, only when installing from source, to build the XIV importer.
   - The **Craftzilla** add-on, for the Synthesis window's recipes.
 
 ## Install
 
-### Windows
+### From a release (Windows, Linux, Steam Deck)
 
-1. Get xifui's source: clone `<repo-url>`, or download it as a zip.
-2. In PowerShell, from its folder:
-
-   ```powershell
-   tools\install.ps1 -AshitaDir 'C:\path\to\Ashita'
-   ```
-
-   This copies the add-on to `Ashita\addons\xifui`. If Rust is installed, it also builds the XIV
-   importer. Without `-AshitaDir`, it looks for Ashita where the XI: Forever Offline launcher keeps it.
+1. Download the latest `xifui-<version>.zip` from the repository's Releases page (`<repo-url>`).
+2. Unzip it. Put its `xifui` folder in Ashita's `addons` folder, replacing any older one:
+   `Ashita\addons\xifui`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xifui`. Load it after other add-ons that change or filter chat.
 
-To load it every time, add `/addon load xifui` to your Ashita startup script.
+The zip holds the XIV importer, ready to run, so **Import from XIV** works straight away. Nothing else
+needs installing.
 
-Updating is the same: run the install again, then `/addon reload xifui`. Your settings live in
+To load xifui every time, add `/addon load xifui` to your Ashita startup script. To update, replace the
+`xifui` folder with the new one, then `/addon reload xifui`. Your settings live in
 `Ashita\config\addons\xifui` and are kept.
 
-### Linux and the Steam Deck
+### From source
 
-```sh
-tools/install.sh /path/to/Ashita
-```
+For the latest changes, or to work on xifui. Clone `<repo-url>`, then:
 
-Give it the Linux path of the Ashita folder inside your Wine or Proton prefix. Then in game:
-`/addon load xifui`. Fonts, the importer and mouselook under Wine: see [Linux](docs/linux.md).
+- **Windows**, in PowerShell from its folder:
+
+  ```powershell
+  tools\install.ps1 -AshitaDir 'C:\path\to\Ashita'
+  ```
+
+  This copies the add-on to `Ashita\addons\xifui` and, with [Rust](https://rustup.rs) installed,
+  builds the XIV importer. Without `-AshitaDir`, it looks for Ashita where the XI: Forever Offline
+  launcher keeps it.
+- **Linux**:
+
+  ```sh
+  tools/install.sh /path/to/Ashita
+  ```
+
+  Give it the Linux path of the Ashita folder inside your Wine or Proton prefix. It copies an importer
+  you've already built; see [Linux](docs/linux.md).
+
+Then in game: `/addon load xifui`. Fonts and mouselook under Wine: see [Linux](docs/linux.md).
 
 ### Using another UI add-on too?
 
@@ -193,7 +204,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 - **A key or mouse button seems stuck:** `/xifui inputstate` reports what the game thinks is held.
 - **The jump says it's off:** it only works on XI: Forever Offline worlds. See
   [Camera and jump](docs/camera-and-jump.md#where-the-jump-works).
-- **Import from XIV says the importer is missing:** install Rust and run the install again. See
+- **Import from XIV says the importer is missing:** install from a release zip, which has it. See
   [The XIV look](docs/xiv-look.md#if-the-button-says-the-importer-is-missing).
 - **Windows show in a plain font on Linux:** install Noto Sans. See [Linux](docs/linux.md#fonts).
 

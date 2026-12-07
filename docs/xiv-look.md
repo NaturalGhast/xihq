@@ -38,9 +38,12 @@ If it says XIV wasn't found:
 
 ### If the button says the importer is missing
 
-The importer is a small program of xifui's own, `xifui-xivimport.exe`. It holds nothing from XIV.
-`tools\install.ps1` builds it with [Rust](https://rustup.rs) the first time and puts it beside the
-add-on. Install Rust, run the install again, and the button works. See [Linux](linux.md) for Linux.
+The importer is a small program of xifui's own, `xifui-xivimport.exe`, in the add-on's `tools`
+folder. It holds nothing from XIV. Release zips include it, ready to run, on Windows and Linux alike.
+
+If it's missing, xifui was probably installed from source without it. Either install from a release
+zip, or build it: with [Rust](https://rustup.rs) installed, run `tools\install.ps1` again (on Linux,
+see [Linux](linux.md)).
 
 ## The two switches
 

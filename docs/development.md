@@ -55,6 +55,14 @@ xifui-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme
 xifui-xivimport.exe --find
 ```
 
+## Release zips
+
+`tools/package.ps1` (Windows) and `tools/package.sh` (Linux) make `dist/xifui-<version>.zip`: the add-on
+as committed (`git archive` of `addon/xifui`), with the importer built and put in its `tools` folder.
+Each file in the zip is checked against what xifui is made of, so nothing from XIV and no screenshot can
+slip in. On Linux the importer is cross-built for `x86_64-pc-windows-gnu`. The scripts only make the
+zip; publishing it is up to you.
+
 ## Generated data
 
 The `lib/` tables below come from the server's own data and scripts. Rerun the generator when the server
