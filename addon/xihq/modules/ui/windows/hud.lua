@@ -128,7 +128,30 @@ end
 
 M.EXP_LO, M.EXP_HI = { 0.98, 0.42, 0.05, 1 }, { 1.00, 0.76, 0.28, 1 };
 M.LIMIT_LO, M.LIMIT_HI = { 0.10, 0.55, 0.95, 1 }, { 0.40, 0.90, 1.00, 1 };
+M.CAP_LO, M.CAP_HI = { 0.13, 0.62, 0.62, 1 }, { 0.30, 0.85, 0.80, 1 };   -- at the level cap: full, teal
 M.LIMIT_MAX = 10000;    -- limit points to a merit point
+M.CAP_DEFAULT = 99;
+
+-- The server's level cap, read once: MAX_LEVEL in its settings (server\settings\main.lua, beside the Ashita
+-- folder), else 99. The game itself is never told it.
+local capRead;
+function M.levelCap()
+    if capRead == nil then
+        capRead = false;
+        pcall(function ()
+            local root = tostring(AshitaCore:GetInstallPath()):gsub('[\\/]+$', '');
+            local dir = root:match('^(.*)[\\/][^\\/]+$');
+            if not dir then return; end
+            local f = io.open(dir .. '\\server\\settings\\main.lua', 'r');
+            if not f then return; end
+            local text = f:read('*a');
+            f:close();
+            local n = tonumber(text:match('\n%s*MAX_LEVEL%s*=%s*(%d+)') or '');
+            if n and n > 0 then capRead = n; end
+        end);
+    end
+    return capRead or M.CAP_DEFAULT;
+end
 
 ---A number with thousands marked: 111404 -> "111,404".
 function M.commas(n)
@@ -140,8 +163,9 @@ function M.commas(n)
     return (neg and '-' or '') .. out;
 end
 
----What the EXP bar shows: { job, level, label ('EXP' or 'LIMIT'), cur, need, frac, extra } or nil.
+---What the EXP bar shows: { job, level, label ('EXP' or 'LP'), cur, need, frac, extra, capped } or nil.
 ---With limit points on (the game's Limit Mode): limit points to the next merit point, and your merits.
+---At the level cap with them off: capped (a full bar, "EXP -/-").
 function M.expInfo()
     local me = game.me();
     if not me then return nil; end
@@ -153,9 +177,12 @@ function M.expInfo()
     local okM, mode = pcall(function () return p:GetIsLimitModeEnabled(); end);
     local out = { job = game.job(me.job), level = me.level };
     if okM and (mode == true or mode == 1) then
-        out.label, out.cur, out.need = 'LIMIT', num('GetLimitPoints'), M.LIMIT_MAX;
+        out.label, out.cur, out.need = 'LP', num('GetLimitPoints'), M.LIMIT_MAX;
         local merits, most = num('GetMeritPoints'), num('GetMeritPointsMax');
         out.extra = most > 0 and ('Merits %d/%d'):format(merits, most) or ('Merits %d'):format(merits);
+    elseif me.level >= M.levelCap() then
+        out.label, out.cur, out.need, out.capped, out.frac = 'EXP', 0, 0, true, 1;
+        return out;
     else
         out.label, out.cur, out.need = 'EXP', num('GetExpCurrent'), num('GetExpNeeded');
     end
@@ -171,7 +198,8 @@ local function drawExp(win)
     local y0, y1 = win.y + 2 * s, win.y + 6 * s;
     dl:AddRectFilled({ x0, y0 - 1 * s }, { x1, y1 + 1 * s }, theme.u32({ 0.04, 0.04, 0.05 }, 0.8), 2 * s);
     if k.frac > 0 then
-        local lo, hi = k.label == 'LIMIT' and M.LIMIT_LO or M.EXP_LO, k.label == 'LIMIT' and M.LIMIT_HI or M.EXP_HI;
+        local lo, hi = M.EXP_LO, M.EXP_HI;
+        if k.capped then lo, hi = M.CAP_LO, M.CAP_HI; elseif k.label == 'LP' then lo, hi = M.LIMIT_LO, M.LIMIT_HI; end
         local fx = x0 + (x1 - x0) * k.frac;
         dl:AddRectFilledMultiColor({ x0, y0 }, { fx, y1 }, theme.u32(lo), theme.u32(hi), theme.u32(hi), theme.u32(lo));
     end
@@ -186,7 +214,7 @@ local function drawExp(win)
     put(tostring(k.level), theme.C.title, 14, true);
     x = x + 10 * s;
     put(k.label, theme.C.dim, 11, 'label', 2);
-    put(('%s/%s'):format(M.commas(k.cur), M.commas(k.need)), theme.C.title, 14, true);
+    put(k.capped and '-/-' or ('%s/%s'):format(M.commas(k.cur), M.commas(k.need)), theme.C.title, 14, true);
     if k.extra then
         x = x + 10 * s;
         put(k.extra, theme.C.dim, 13);

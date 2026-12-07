@@ -6179,10 +6179,24 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
     player.GetMeritPoints = function () return 3; end
     player.GetMeritPointsMax = function () return 30; end
     e = hud.expInfo();
-    eq(('%s %d/%d %s'):format(e.label, e.cur, e.need, e.extra), 'LIMIT 2345/10000 Merits 3/30', 'limit points');
+    eq(('%s %d/%d %s'):format(e.label, e.cur, e.need, e.extra), 'LP 2345/10000 Merits 3/30', 'limit points');
     frames(1);
     n = seen();
-    eq((n['2,345/10,000'] or 0) > 0 and (n['LIMIT'] or 0) > 0 and (n['Merits 3/30'] or 0) > 0, true, 'drawn');
+    eq((n['2,345/10,000'] or 0) > 0 and (n['LP'] or 0) > 0 and (n['Merits 3/30'] or 0) > 0, true, 'drawn');
+    -- at the server's level cap with limit points off: a full bar, EXP -/-
+    eq(hud.levelCap(), 99, "no server settings beside Ashita: 99");
+    local realCap = hud.levelCap;
+    hud.levelCap = function () return 10; end   -- you are level 10
+    eq(hud.expInfo().label, 'LP', 'at the cap, limit points on: still limit points');
+    player.GetIsLimitModeEnabled = function () return false; end
+    e = hud.expInfo();
+    eq(e.capped and e.frac == 1 and e.label == 'EXP', true, 'at the cap: full');
+    frames(1);
+    n = seen();
+    eq((n['-/-'] or 0) > 0 and n['100/1,000'] == nil, true, 'EXP -/-');
+    hud.levelCap = function () return 11; end
+    eq(hud.expInfo().capped, nil, 'under the cap: EXP as it is');
+    hud.levelCap = realCap;
     noErrors();
     end);
     W.tip, imgui.GetWindowDrawList = realTip, realDL;
