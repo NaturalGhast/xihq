@@ -112,21 +112,41 @@ textures and typefaces (titles, labels, text and numbers) from your own client i
 
 In game: `/xifui`, the **Windows** page, **FFXIV look**, **Import from FFXIV** (**Re-import** once
 imported; run it again after updating xifui). It runs in the background while you play, says how it is
-going under the button, and the look changes when it is done, with no reload. It finds FFXIV by itself
-(XIVLauncher's setting, the Square Enix or Steam install, or the usual folders on each drive). If it says
-FFXIV wasn't found, put FFXIV's game folder (the one with `sqpack` in it) in **FFXIV folder** and import
-again.
+going under the button, and the look changes when it is done, with no reload.
 
-The importer ships with the add-on (`addons\xifui\tools`: `import-xiv.ps1`, and `xifui-xivimport.exe`,
-which `tools\install.ps1` builds from `tools\xivimport` with [Rust](https://rustup.rs) the first time). It
-can be run by hand too, from the source:
+It finds FFXIV by itself. It counts a folder only when FFXIV's files are in it (`game\sqpack`). Where it
+looks, in order:
+
+- XIVLauncher's own setting, and Windows' list of installed programs (the Square Enix installer, and
+  Steam's FFXIV, app 39210);
+- Steam: its folder from the registry, and every library in its `steamapps\libraryfolders.vdf`;
+- on Linux and the Steam Deck, under Wine or Proton (the Linux side is drive `Z:`): in your home folder
+  (`$HOME`), Steam (`~/.steam/steam`, `~/.local/share/Steam`, Flatpak's
+  `~/.var/app/com.valvesoftware.Steam/...`, Snap's) and its libraries, XIVLauncher.Core (its
+  `launcher.ini`, then `~/.xlcore/ffxiv`), and Wine prefixes (`$WINEPREFIX`, `~/.wine`, Lutris'
+  `~/Games/<game>` and `~/.local/share/lutris/prefixes`), in their `drive_c`;
+- the usual Square Enix and Steam folders on every fixed drive.
+
+If it says FFXIV wasn't found, put the folder FFXIV is installed in (or its `game` folder) in **FFXIV
+folder**, and import again. It is saved with xifui's settings. On Linux a Linux path works there too
+(`/home/you/.xlcore/ffxiv`).
+
+The importer is a small program of xifui's own, `xifui-xivimport.exe`, with nothing from FFXIV in it. It
+ships with the add-on, in `addons\xifui\tools`: `tools\install.ps1` (Linux: `tools/install.sh`) builds it
+from `tools\xivimport` with [Rust](https://rustup.rs) the first time and puts it there, so pressing the
+button needs no Rust. The button runs that program directly, with no PowerShell, so it works under Wine
+too. To run it by hand, from the source on Windows:
 
 ```powershell
 tools\import-xiv.ps1
 ```
 
-then in game `/addon reload xifui`. `-GameDir 'X:\...\game'` points it at FFXIV; `-Theme light` (or
-`classic`, `clear`) picks another of FFXIV's themes.
+then in game `/addon reload xifui`. `-GameDir 'X:\...\FINAL FANTASY XIV - A Realm Reborn'` points it at
+FFXIV; `-Theme light` (or `classic`, `clear`) picks another of FFXIV's themes. On Linux, from
+`Ashita/addons/xifui/tools`, run `./import-xiv.sh` (it runs the program with `wine`; set `WINE` and
+`WINEPREFIX` for Proton's, as the script's notes say). The program itself takes
+`xifui-xivimport.exe [--status <file>] <FFXIV folder | auto> <output folder> [theme]`, and
+`xifui-xivimport.exe --find` prints where it finds FFXIV.
 
 Two switches beside the button, each on its own:
 

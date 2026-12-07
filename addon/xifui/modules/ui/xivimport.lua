@@ -1,11 +1,12 @@
 --[[
-* xifui - the settings' Import from FFXIV button. It runs tools\import-xiv.ps1 (in xifui's add-on folder)
-* hidden and in the background, so the game keeps going, and follows it by the small status file the script
-* writes (Ashita\config\addons\xifui\xiv-import.txt): a state, the time, and what it is doing. When it is
-* done the look is loaded again (theme.init), no reload needed.
+* xifui - the settings' Import from FFXIV button. It runs the importer, tools\xifui-xivimport.exe in xifui's
+* add-on folder, hidden and in the background, so the game keeps going, and follows it by the small status
+* file it writes (Ashita\config\addons\xifui\xiv-import.txt): a state, the time, and what it is doing. When
+* it is done the look is loaded again (theme.init), no reload needed.
 *
-* The script copies FFXIV's interface textures and typefaces from your own FFXIV client into
-* Ashita\config\addons\xifui\xiv. Nothing from FFXIV is part of xifui.
+* The program itself finds FFXIV (or is given the FFXIV folder setting), with no PowerShell, so the button
+* works under Wine or Proton too. It copies FFXIV's interface textures and typefaces from your own FFXIV
+* client into Ashita\config\addons\xifui\xiv. Nothing from FFXIV is part of xifui.
 --]]
 
 local ffi = require('ffi');
@@ -24,7 +25,8 @@ pcall(ffi.cdef, [[
 local function noSlash(p) return (tostring(p or ''):gsub('[\\/]+$', '')); end
 
 function M.root() return AshitaCore:GetInstallPath(); end
-function M.script() return M.root() .. 'addons\\xifui\\tools\\import-xiv.ps1'; end
+function M.program() return M.root() .. 'addons\\xifui\\tools\\xifui-xivimport.exe'; end
+function M.output() return M.root() .. 'config\\addons\\xifui\\xiv'; end
 function M.statusFile() return M.root() .. 'config\\addons\\xifui\\xiv-import.txt'; end
 
 -- stand-ins for the tests
@@ -40,7 +42,7 @@ function M.launch(file, params)
     local ok, r = pcall(shell.ShellExecuteA, nil, 'open', file, params, nil, 0);   -- 0: SW_HIDE
     if not ok then return false, tostring(r); end
     local code = tonumber(ffi.cast('intptr_t', r)) or 0;
-    if code <= 32 then return false, 'Windows would not start PowerShell (error ' .. code .. ')'; end
+    if code <= 32 then return false, 'Windows would not start it (error ' .. code .. ')'; end
     return true;
 end
 
@@ -77,7 +79,7 @@ function M.cleanDir(dir)
 end
 
 ---How the import stands: { state, message } (state: 'none', 'running', 'done', 'failed'). Loads the new
----look once a run finishes (one started here, or the script run by hand while the game is up).
+---look once a run finishes (one started here, or the importer run by hand while the game is up).
 function M.status()
     local st, now = read(), M.now();
     local job = M.job;
@@ -88,7 +90,7 @@ function M.status()
     end
     if job and (not st or st.at < job.started - 2) then
         if now - job.started > 60 then
-            return { state = 'failed', message = "The importer didn't start (PowerShell gave no sign of it)." };
+            return { state = 'failed', message = "The importer didn't start (it gave no sign of it)." };
         end
         return { state = 'running', message = 'Starting...' };
     end
@@ -110,28 +112,26 @@ end
 ---Whether a run is going.
 function M.running() return M.status().state == 'running'; end
 
----Starts the import. gameDir: FFXIV's game folder, or '' to let the script find it. Returns true, or false
----and why.
+---Starts the import. gameDir: the folder FFXIV is in (or its game folder), or '' to let the importer find it.
+---Returns true, or false and why.
 function M.start(gameDir)
     if M.running() then return false, 'An import is already running.'; end
-    local script = M.script();
-    if not M.exists(script) then return false, 'missing'; end
-    local params = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s" -AshitaDir "%s" -StatusFile "%s"')
-        :format(script, noSlash(M.root()), M.statusFile());
+    local program = M.program();
+    if not M.exists(program) then return false, 'missing'; end
     local dir = M.cleanDir(gameDir);
-    if dir ~= '' then params = params .. (' -GameDir "%s"'):format(dir); end
-    local ok, err = M.launch('powershell.exe', params);
+    local params = ('--status "%s" "%s" "%s"'):format(M.statusFile(), dir ~= '' and dir or 'auto', M.output());
+    local ok, err = M.launch(program, params);
     if not ok then return false, err; end
     M.job, lastAt = { started = M.now() }, nil;
     return true;
 end
 
-M.MISSING = "The importer isn't in xifui's add-on folder (tools\\import-xiv.ps1). Install xifui again with tools\\install.ps1 from its source.";
+M.MISSING = "The importer isn't in xifui's add-on folder (tools\\xifui-xivimport.exe). Install xifui again from its source with tools\\install.ps1 (Linux: tools/install.sh), which puts it there.";
 
 ---What the settings show: the button's text, whether it can be pressed, and a line under it
 ---({ text, kind }: kind 'dim', 'good' or 'bad'; nil: nothing to say).
 function M.view(imported)
-    if not M.exists(M.script()) then
+    if not M.exists(M.program()) then
         return imported and 'Re-import' or 'Import from FFXIV', false, { M.MISSING, 'bad' };
     end
     local st = M.status();

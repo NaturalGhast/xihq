@@ -5,9 +5,16 @@
 //! rectangle of which texture each interface piece is. The output goes to Ashita's config folder for xifui;
 //! it is not part of xifui and is never committed or shipped.
 //!
-//! Usage: xifui-xivimport <ffxiv game folder> <output folder> [theme] [addon ...]
+//! Usage: xifui-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [theme] [addon ...]
+//!   ffxiv folder: where FFXIV is installed (or its game folder); auto: found by itself (detect.rs)
 //!   theme: dark (default), light, classic, clear
 //!   addon: interface names to read (each is ui/uld/<name>.uld); a built-in list when none are given.
+//!   --status: a file to say how it is going in, for xifui's settings (they run this in the background).
+//!   xifui-xivimport --find: prints where FFXIV is.
+//!
+//! It is a plain Windows program, so it also runs under Wine or Proton (Linux, Steam Deck) with the game.
+
+mod detect;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -28,6 +35,7 @@ const DEFAULT_ADDONS: &[&str] = &[
     "PartyMemberList", "ToDoList", "Journal", "JournalDetail", "SelectString", "CastBar", "EnemyList",
     "Currency", "Macro", "ChatLog", "ChatLogPanel", "DTR", "Emote", "JobHudNotice", "ItemSearch",
     "LetterList", "ScenarioTree", "HudLayout", "RetainerList",
+    "MiniTalk", "Talk", "BattleTalk",   // NPC speech balloons and boxes
 ];
 
 /// Map icons xifui draws (ui/icon/060000): you on the maps, and the weather. Written as the interface
@@ -251,33 +259,91 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
     }
 }
 
+// ---------------------------------------------------------------- how it is going
+
+/// The status file xifui's settings follow (--status): three lines and on: running, done or failed; the time
+/// (Unix seconds); what it is doing or what went wrong.
+static STATUS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+fn status(state: &str, message: &str) {
+    let Some(path) = STATUS.get() else { return };
+    if let Some(dir) = path.parent() { let _ = fs::create_dir_all(dir); }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let _ = fs::write(path, format!("{state}\n{now}\n{message}"));
+}
+
+const USAGE: &str = "usage: xifui-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [dark|light|classic|clear] [addon ...]\n       xifui-xivimport --find";
+const NOT_FOUND: &str = "FFXIV wasn't found on this PC. If it is installed, give its folder (the one with game\\sqpack in it): FFXIV folder in xifui's settings.";
+
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(i) = args.iter().position(|a| a == "--status") {
+        if i + 1 < args.len() { let _ = STATUS.set(PathBuf::from(args.remove(i + 1))); }
+        args.remove(i);
+    }
+    // a crash says so in the status file too
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info.payload().downcast_ref::<&str>().map(|s| s.to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        status("failed", &format!("The importer stopped: {msg}"));
+        default_hook(info);
+    }));
+    // --find: where FFXIV is (its game folder), for scripts and to check
+    if args.first().map(String::as_str) == Some("--find") {
+        match detect::find() {
+            Some(g) => println!("{}", g.display()),
+            None => { eprintln!("{NOT_FOUND}"); std::process::exit(1); }
+        }
+        return;
+    }
     // --probe-icons <game> <folder> <from> <to>: every icon in the range as icon_NNNNNN.png (to find ids)
-    if args.len() == 6 && args[1] == "--probe-icons" {
+    if args.len() == 5 && args[0] == "--probe-icons" {
         let mut res = ResourceResolver::new();
-        res.add_source(SqPackResource::from_existing(&args[2]));
-        let out = PathBuf::from(&args[3]);
+        res.add_source(SqPackResource::from_existing(&args[1]));
+        let out = PathBuf::from(&args[2]);
         fs::create_dir_all(out.join("tex")).expect("can't make the output folder");
-        let (from, to): (u32, u32) = (args[4].parse().unwrap_or(0), args[5].parse().unwrap_or(0));
+        let (from, to): (u32, u32) = (args[3].parse().unwrap_or(0), args[4].parse().unwrap_or(0));
         let ids: Vec<u32> = (from..=to).collect();
         let mut t = BTreeMap::new();
         let n = export_icons(&mut res, &out, &ids, &mut t).len();
         println!("{n} icons written");
         return;
     }
-    if args.len() < 3 {
-        eprintln!("usage: xifui-xivimport <ffxiv game folder> <output folder> [dark|light|classic|clear] [addon ...]");
+    if args.len() < 2 {
+        eprintln!("{USAGE}");
         std::process::exit(2);
     }
-    let out = PathBuf::from(&args[2]);
-    let theme = args.get(3).map(String::as_str).unwrap_or("dark");
-    let addons: Vec<String> = if args.len() > 4 { args[4..].to_vec() } else { DEFAULT_ADDONS.iter().map(|s| s.to_string()).collect() };
+    status("running", "Looking for FFXIV...");
+    let game = if args[0].is_empty() || args[0].eq_ignore_ascii_case("auto") {
+        detect::find().ok_or_else(|| NOT_FOUND.to_string())
+    } else {
+        detect::given(&args[0]).ok_or_else(|| format!(
+            "FFXIV isn't in '{}'. Give the folder it is installed in (the one with game\\sqpack in it).", args[0]))
+    };
+    let result = game.and_then(|g| import(&g, &args[1..]));
+    match result {
+        Ok(summary) => status("done", &summary),
+        Err(e) => {
+            status("failed", &e);
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Reads the interfaces, icons and fonts from the client at game into the output folder (rest[0]); rest[1]:
+/// the theme; rest[2..]: the interfaces (the built-in list when none). Returns what was done, in a line.
+fn import(game: &Path, rest: &[String]) -> Result<String, String> {
+    let out = detect::to_path(&rest[0]);   // a Linux path (under Wine) is on Z:
+    let theme = rest.get(1).map(String::as_str).unwrap_or("dark");
+    let addons: Vec<String> = if rest.len() > 2 { rest[2..].to_vec() } else { DEFAULT_ADDONS.iter().map(|s| s.to_string()).collect() };
     let tdir = theme_dir(theme);
+    println!("FFXIV: {}", game.display());
 
     let mut res = ResourceResolver::new();
-    res.add_source(SqPackResource::from_existing(&args[1]));
-    fs::create_dir_all(out.join("tex")).expect("can't make the output folder");
+    res.add_source(SqPackResource::from_existing(&game.to_string_lossy()));
+    fs::create_dir_all(out.join("tex")).map_err(|e| format!("Can't make the output folder: {e}"))?;
 
     let mut lua = String::new();
     lua.push_str("-- Written by xifui-xivimport from your own FFXIV client. Not part of xifui; never shipped.\n");
@@ -285,7 +351,8 @@ fn main() {
     let mut textures: BTreeMap<String, (u32, u32, u32, u32)> = BTreeMap::new();
     let (mut found, mut missing) = (0, Vec::new());
 
-    for name in &addons {
+    for (i, name) in addons.iter().enumerate() {
+        if i % 5 == 0 { status("running", &format!("Copying the interface ({} of {})...", i + 1, addons.len())); }
         let path = format!("ui/uld/{name}.uld");
         let bytes = match res.read(&path) {
             Ok(b) => b,
@@ -322,8 +389,12 @@ fn main() {
         }
         lua.push_str("    },\n  },\n");
     }
+    if found == 0 {
+        return Err(format!("Nothing could be read from FFXIV in '{}' (is it fully installed and updated?).", game.display()));
+    }
     // the map icons, as the interface "Icons": asset n is an icon, part list <id> is all of it (in half pixels,
     // as the interfaces' parts are, when the icon is the high-resolution one)
+    status("running", "Copying the map icons...");
     let icons = export_icons(&mut res, &out, ICONS, &mut textures);
     if !icons.is_empty() {
         lua.push_str("  [\"Icons\"] = {\n    assets = {\n");
@@ -340,9 +411,11 @@ fn main() {
     for (k, (w, h, pw, ph)) in &textures { let _ = writeln!(tl, "  [{}] = {{ {w}, {h}, {pw}, {ph} }},", lua_str(k)); }
     tl.push_str("}\n");
 
+    status("running", "Copying the typefaces...");
     export_fonts(&mut res, &out);
-    fs::write(out.join("parts.lua"), lua).expect("can't write parts.lua");
-    fs::write(out.join("textures.lua"), tl).expect("can't write textures.lua");
+    fs::write(out.join("parts.lua"), lua).map_err(|e| format!("Can't write parts.lua: {e}"))?;
+    fs::write(out.join("textures.lua"), tl).map_err(|e| format!("Can't write textures.lua: {e}"))?;
     println!("{found} interfaces read, {} textures written to {}", textures.len(), out.display());
     if !missing.is_empty() { println!("not in this client: {}", missing.join(", ")); }
+    Ok(format!("{found} interfaces read, {} textures written", textures.len()))
 }

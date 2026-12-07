@@ -4142,13 +4142,18 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     -- pressed with a folder typed in quotes and a trailing backslash
     eq(imp.press('  "D:\\Games\\FFXIV\\game\\" '), true, 'started');
     eq(#launches, 1);
-    eq(launches[1][1], 'powershell.exe');
-    local p = launches[1][2];
-    eq(p:find('-File "C:\\fake\\addons\\xifui\\tools\\import-xiv.ps1"', 1, true) ~= nil, true, 'the shipped script: ' .. p);
-    eq(p:find('-AshitaDir "C:\\fake"', 1, true) ~= nil, true, 'Ashita, no trailing backslash (it would escape the quote)');
-    eq(p:find('-StatusFile "C:\\fake\\config\\addons\\xifui\\xiv-import.txt"', 1, true) ~= nil, true, 'the status file');
-    eq(p:find('-GameDir "D:\\Games\\FFXIV\\game"', 1, true) ~= nil, true, 'the folder, cleaned');
-    eq(p:find('-WindowStyle Hidden', 1, true) ~= nil, true, 'hidden');
+    eq(launches[1][1], 'C:\\fake\\addons\\xifui\\tools\\xifui-xivimport.exe', 'the shipped program itself (no PowerShell: Wine has none)');
+    eq(launches[1][2], '--status "C:\\fake\\config\\addons\\xifui\\xiv-import.txt" "D:\\Games\\FFXIV\\game" "C:\\fake\\config\\addons\\xifui\\xiv"',
+        'the status file, the folder cleaned (no trailing backslash: it would escape the quote), the output');
+    -- nothing typed: the program finds FFXIV itself; a Linux path (under Wine) is passed as it is
+    imp.job = nil;
+    imp.press('');
+    eq(launches[2][2]:find('" "auto" "', 1, true) ~= nil, true, 'auto: ' .. launches[2][2]);
+    imp.job = nil;
+    imp.press('/home/deck/.xlcore/ffxiv/');
+    eq(launches[3][2]:find('"/home/deck/.xlcore/ffxiv"', 1, true) ~= nil, true, 'a Linux folder: ' .. launches[3][2]);
+    table.remove(launches); table.remove(launches);
+    imp.job = { started = now };
     label, enabled, line = imp.view(true);
     eq(label, 'Importing...');
     eq(enabled, false, 'not pressable while running');
@@ -4182,16 +4187,16 @@ test('Import from FFXIV: the button, its line, a run followed to the end, and th
     file = 'running\n1040\nCopying...';
     now = 1040 + imp.STALE + 1;
     eq(imp.status().state, 'failed', 'stale');
-    -- PowerShell never started
+    -- the program never started
     imp.job, file, now = { started = 5000 }, nil, 5000 + 61;
     eq(imp.status().state, 'failed', 'no sign of the script');
     eq(imp.status().message:find("didn't start", 1, true) ~= nil, true);
     -- Windows refused to start it
     imp.job = nil;
-    imp.launch = function () return false, 'no PowerShell'; end
+    imp.launch = function () return false, 'error 2'; end
     eq(imp.press(''), false);
     _, enabled, line = imp.view(false);
-    eq(line[1]:find('no PowerShell', 1, true) ~= nil, true, 'says why');
+    eq(line[1]:find('error 2', 1, true) ~= nil, true, 'says why');
     -- after a load: an old run's result says nothing and loads nothing (it is loaded already)
     imp.job, imp.applied, imp.lastError, reloaded = nil, nil, nil, 0;
     file, now = 'done\n900\nold', 2000;
