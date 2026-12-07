@@ -82,12 +82,8 @@ local function paramGauge(dl, x0, y0, x1, y1, frac, col, s)
     local framed = theme.hpiece(dl, P.gaugeTrack, x0, y0, x1, y1);
     if not framed then dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.05, 0.05, 0.05 }, 0.9), h / 2); end
     if frac > 0 then
-        local fx = x0 + (x1 - x0) * frac;
         local lit = { col[1] + (1 - col[1]) * 0.4, col[2] + (1 - col[2]) * 0.4, col[3] + (1 - col[3]) * 0.4, 1 };
-        local top, base = theme.u32(lit), theme.u32(col);
-        local mid = y0 + h * 0.5;
-        dl:AddRectFilledMultiColor({ x0 + 1 * s, y0 + 1 * s }, { fx, mid }, top, top, base, base);
-        dl:AddRectFilled({ x0 + 1 * s, mid }, { fx, y1 - 1 * s }, base);
+        theme.gaugeFill(dl, x0, y0, x1, y1, frac, col, lit);   -- a capsule inside the frame's opening, cut at frac
     end
     if framed then
         theme.hpiece(dl, P.gaugeFrame, x0 - h * 0.15, y0 - h * 0.25, x1 + h * 0.15, y1 + h * 0.25);
@@ -95,6 +91,7 @@ local function paramGauge(dl, x0, y0, x1, y1, frac, col, s)
         dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(M.PARAM_RIM), h / 2, 0, 1.2 * s);
     end
 end
+M.paramGauge = paramGauge;
 
 -- One bar: thin and framed, its name small under its left end and the value large beside the name.
 -- ticks: marks across it (TP's 1000 and 2000).
@@ -190,6 +187,12 @@ function M.expInfo()
     return out;
 end
 
+---The EXP bar's fill, frac of x0..x1, shaded lo to hi across it; its ends round inside the bar's rim.
+function M.expFill(dl, x0, y0, x1, y1, frac, lo, hi, s)
+    local fx = x0 + (x1 - x0) * math.max(0, math.min(1, frac or 0));
+    theme.hGradientFill(dl, x0, y0, x1, y1, 2 * s, lo, hi, fx, fx);
+end
+
 local function drawExp(win)
     local s, dl = win.s, win.dl;
     local k = M.expInfo();
@@ -200,8 +203,7 @@ local function drawExp(win)
     if k.frac > 0 then
         local lo, hi = M.EXP_LO, M.EXP_HI;
         if k.capped then lo, hi = M.CAP_LO, M.CAP_HI; elseif k.label == 'LP' then lo, hi = M.LIMIT_LO, M.LIMIT_HI; end
-        local fx = x0 + (x1 - x0) * k.frac;
-        dl:AddRectFilledMultiColor({ x0, y0 }, { fx, y1 }, theme.u32(lo), theme.u32(hi), theme.u32(hi), theme.u32(lo));
+        M.expFill(dl, x0, y0, x1, y1, k.frac, lo, hi, s);
     end
     dl:AddRect({ x0, y0 - 1 * s }, { x1, y1 + 1 * s }, theme.u32({ 0, 0, 0 }, 0.8), 2 * s, 0, 1 * s);
     local ty, x = y1 + 4 * s, x0 + 2 * s;
@@ -492,14 +494,14 @@ local function targetGauge(dl, x0, y0, x1, y1, k, pulse, s)
     if frac > 0 then
         local fx = x0 + (x1 - x0) * frac;
         if k.interrupted then
-            dl:AddRectFilled({ x0, y0 }, { fx, y1 }, theme.u32(M.INTERRUPTED_COL), 2 * s);
+            theme.roundFill(dl, x0, y0, x1, y1, 2 * s, M.INTERRUPTED_COL, { cut = { x0, y0, fx, y1 } });
         else
-            local lo, hi = theme.u32({ 0.98, 0.70, 0.36 }, 1), theme.u32(M.CAST_FILL);
-            dl:AddRectFilledMultiColor({ x0, y0 }, { fx, y1 }, lo, hi, hi, lo);
+            theme.hGradientFill(dl, x0, y0, x1, y1, 2 * s, { 0.98, 0.70, 0.36, 1 }, M.CAST_FILL, fx, fx);
         end
     end
     dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(frame), 2.5 * s, 0, 1.6 * s);
 end
+M.targetGauge = targetGauge;
 
 ---Someone's level as the target bar shows it ("12", "10-12", "??"), or nil.
 function M.level(e)
