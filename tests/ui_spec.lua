@@ -1165,6 +1165,85 @@ test('choice: the question and answers come from the zone dialogue file', functi
     local TITLES = 'Which title do you return to?\7\11None.\7\1\5\18\130\129\128\128.\7\0';
     rq = data.decodeBest(TITLES, zctx);
     eq(data.unread(rq, data.visible(rq, 0)), true, 'titles: not read, the game menu');
+    -- titles, items and key items (eventdata M.NAMED), by id or from the event's work, as the dialogue files have them
+    local items = { [4112] = { name = 'Potion', singular = 'potion', plural = 'potions' },
+        [1454] = { name = 'Ranperre Goldpiece', singular = 'ranperre goldpiece' },
+        [10193] = { name = "Cipher: Monberaux" }, [8711] = { name = 'Copper A.M.A.N. Voucher' } };
+    local kis = { [3170] = 'deed voucher', [275] = 'star seeker', [1234] = 'synergy crucible' };
+    local traced = {};
+    local function nctx(slots)
+        return { params = {}, work = function (n) return slots[n]; end,
+            zoneName = function (z) return ({ [100] = 'West Ronfaure' })[z]; end,
+            itemName = function (id, form) local r = items[id]; return r and r[form]; end,
+            keyItemName = function (id) return kis[id]; end,
+            titleName = function (id) return ({ [6] = 'Mercenary Rank' })[id]; end,
+            trace = function (l) traced[#traced + 1] = l; end };
+    end
+    local function one(text, slots, mask)
+        local q = data.decodeQuery(text, nctx(slots or {}));
+        local unread = data.unread(q, data.visible(q, mask or 0));
+        return q, unread;
+    end
+    -- 12: a title from a slot (a bard's "Which title do you return to?")
+    local tq, tu = one('Which title?\7\11None.\7\1\5\18\130\129\128\128.\7\0', { [1] = 6 });
+    eq(tq.options[2], 'Mercenary Rank.', 'title from its slot');
+    eq(tu, false, 'title: read, xifui shows it');
+    -- 23: crafting's "Confirm: <item>" from slot 8 (7F 80 01 before it draws nothing)
+    tq, tu = one('Confirm: \127\128\1\1\5\35\130\136\128\128\7\11Yes.\7Redo.\127\49\0\7', { [8] = 4112 });
+    eq(tq.question, 'Confirm: Potion', 'item name from a slot');
+    eq(tu, false, 'item: read');
+    -- 20 and 30 hold the id itself: a Deeds of Heroism reward, A.M.A.N. vouchers (key items 3170 on)
+    tq = one('What would you like to do?\7\11Use an A.M.A.N. voucher.\7Receive a \1\5\32\130\209\207\128.\7'
+        .. '\127\128\1\1\5\32\130\135\196\128 x7: 10.\7\0');
+    eq(tq.options[2], 'Receive a Cipher: Monberaux.', 'item by id (10193)');
+    eq(tq.options[3], 'Copper A.M.A.N. Voucher x7: 10.', 'item by id (8711)');
+    tq, tu = one('Do you want to use an A.M.A.N. voucher?\7\11\127\128\1\1\5\48\130\226\152\128.\7\1\5\48\130\147\130\128.\7\0');
+    eq(tq.options[1], 'deed voucher.', 'key item by id (3170)');
+    eq(tq.options[2], 'star seeker.', 'key item by id (275)');
+    eq(tu, false, 'key items by id: read');
+    -- 24 ("a <item>", here by id: past the work's slots), 25 (plural), 29 (a count's slot, then the item's)
+    tq = one('Hm?\7\11\1\5\36\130\174\139\128!?\7Purchase \1\5\37\130\128\128\128.\7Deliver \10\1 \1\9\41\130\129\128\128\130\128\128\128.\7'
+        .. 'Just \1\9\41\130\130\128\128\130\128\128\128.\7\0', { [0] = 4112, [1] = 3, [2] = 1 });
+    eq(tq.options[1], 'ranperre goldpiece!?', 'a <item>: its log name, by id 1454');
+    eq(tq.options[2], 'Purchase potions.', 'items: plural');
+    eq(tq.options[3], 'Deliver 3 potions.', 'n items: plural past one');
+    eq(tq.options[4], 'Just potion.', 'n items: one');
+    -- 33 and 36: key items from a slot (Abyssea's "Discard which one?"); 37: a zone by id
+    tq, tu = one('Discard which one?\7\11None for now.\7\127\128\1\1\5\54\130\128\128\128.\7\1\5\51\130\129\128\128.\7'
+        .. 'In \1\5\55\130\228\128\128.\7\0', { [0] = 1234, [1] = 275 });
+    eq(tq.options[2], 'synergy crucible.', 'a <key item> from a slot');
+    eq(tq.options[3], 'star seeker.', 'key item from a slot');
+    eq(tq.options[4], 'In West Ronfaure.', 'zone by id (100)');
+    eq(tu, false, 'all read');
+    -- from slot 37 on, as a home point's lists (decodeBest)
+    local bctx = nctx({ [37 + 8] = 4112 });
+    local bq, bb = data.decodeBest('Confirm: \1\5\35\130\136\128\128\7\11Yes.\7\0', bctx);
+    eq(bb, 37, 'slot 37 on');
+    eq(bq.question, 'Confirm: Potion', 'item from work slot 45');
+    -- never a wrong name: not found, an empty slot, a table not known, a shape not known -> the game's menu
+    local _, u1 = one('Buy?\7\11\1\5\35\130\128\128\128.\7\0', { [0] = 9999 });
+    eq(u1, true, 'an item not found: the game');
+    local _, u2 = one('Buy?\7\11\1\5\35\130\128\128\128.\7\0', { [0] = 0 });
+    eq(u2, true, 'an empty slot (0): the game');
+    local _, u3 = one('Use how many \1\5\53\130\128\128\128?\7\11None.\7\0', { [0] = 275 });
+    eq(u3, true, 'key items counted (35, no plural to be had): the game');
+    local _, u4 = one('Which objective?\7\11None.\7\1\5\64\130\128\128\128.\7\0', { [0] = 1 });
+    eq(u4, true, 'objectives (40): the game');
+    local _, u5 = one('Attempt which objective?\7\11None.\7\1\8\131\129\135\128\130\128\128\128.\7\0', { [0] = 1 });
+    eq(u5, true, 'objectives (01 08 83): the game');
+    local _, u6 = one('Hm?\7\11\1\5\35\140\128\128\128.\7\0', { [0] = 4112 });
+    eq(u6, true, 'a value of a shape not known: the game');
+    local _, u7 = one('Which title?\7\11\1\5\18\130\129\128\128.\7\0', { [1] = 7 });
+    eq(u7, true, 'a title not found: the game');
+    items[5] = { name = '.' };
+    local _, u8 = one('Buy?\7\11\1\5\35\130\128\128\128.\7\0', { [0] = 5 });
+    eq(u8, true, 'an unused id (named "."): the game');
+    -- /xifui debug follows each one
+    local found = false;
+    for _, l in ipairs(traced) do
+        if l:find('item (23) slot 8 (work 8) = 4112', 1, true) and l:find('-> Potion', 1, true) then found = true; end
+    end
+    eq(found, true, 'the trace says what a named thing resolved to');
     local GARDEN = 'Visit whose Mog Garden?\7\11No one.\7\25\1 garden.\7\0';
     rq = data.decodeBest(GARDEN, zctx);
     eq(data.unread(rq, data.visible(rq, 0)), true, 'players names from a list: the game menu');

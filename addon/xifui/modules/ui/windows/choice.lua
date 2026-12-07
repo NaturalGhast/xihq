@@ -39,6 +39,32 @@ M.zoneName = function (id)
     local n = AshitaCore:GetResourceManager():GetString('zones.names', id);
     return (n and n ~= '') and n or nil;
 end
+-- Names for a choice's named things (lib/eventdata M.NAMED), from Ashita's resources; nil when not found
+-- (then the game shows its own menu). An item's form: 'name' (as the item list has it), 'singular' (its
+-- log name, the "a" left out) or 'plural'.
+local function text(t)
+    if type(t) == 'string' then return t; end
+    for _, k in ipairs({ 1, 2, 0 }) do
+        local ok, v = pcall(function () return t[k]; end);
+        if ok and type(v) == 'string' and v ~= '' then return v; end
+    end
+    return nil;
+end
+M.itemName = function (id, form)
+    local r = AshitaCore:GetResourceManager():GetItemById(id);
+    if not r then return nil; end
+    local field = ({ singular = 'LogNameSingular', plural = 'LogNamePlural' })[form] or 'Name';
+    return text(r[field]) or text(r.Name);
+end
+local function str(tbls, id)
+    for _, t in ipairs(tbls) do
+        local ok, v = pcall(function () return AshitaCore:GetResourceManager():GetString(t, id); end);
+        if ok and type(v) == 'string' and v ~= '' then return v; end
+    end
+    return nil;
+end
+M.keyItemName = function (id) return str({ 'keyitems.names' }, id); end
+M.titleName = function (id) return str({ 'titles.names', 'titles' }, id); end
 M.context = function (entIndex)
     local ctx = { params = data.params };
     pcall(function ()
@@ -59,7 +85,7 @@ function M.load()
     if not q.msg then return nil, ('message operand %04X not readable'):format(q.ops[1]); end
     local ctx = M.context(entIndex);
     ctx.work = function (n) return data.workLocal(q.ev, n); end
-    ctx.zoneName = M.zoneName;
+    ctx.zoneName, ctx.itemName, ctx.keyItemName, ctx.titleName = M.zoneName, M.itemName, M.keyItemName, M.titleName;
     if debug.on then ctx.trace = function (line) debug.log('choice:   %s', line); end end
     if debug.on and q.ev then
         -- both copies of the event's work (the running one is read), and the operands as written

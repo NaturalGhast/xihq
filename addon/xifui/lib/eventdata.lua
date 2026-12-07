@@ -210,12 +210,63 @@ local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
 
 -- A placeholder xifui can't fill is marked in the text (M.UNREAD): a choice whose shown lines have one is
 -- left to the game's own menu (M.unread), rather than showing a blank. Found by going through every
--- choice in the zones' dialogue files (149 zones, ~18,500 choices): zone names (01 05 38 82 ..) are read;
--- other tables' names (01 05 12/23/24/25/30/33/35/36/40/84 82 .., 01 08/09 ..: titles, items, synergy
--- and objective lists), 19 n / 1C n (players' names), 7F 81/94/A0-A2/AB (linkshell, quest, Unity) are not.
+-- choice in the zones' dialogue files (149 zones, ~18,500 choices): the named things in M.NAMED are read;
+-- other tables' names (01 05 35/40/84/86 .., 01 08 81/83 ..: key items counted, objectives, chocobos'
+-- names), 19 n / 1C n (players' names), 7F 81/94/A0-A2/AB (linkshell, quest, Unity) are not.
 -- EF n (icons), 1E n (colours) and 7F 80 / 7F 31 draw nothing in a list and are skipped.
 M.UNREAD = '\2';
 M.UNREAD_7F = { [0x81] = true, [0x94] = true, [0xA0] = true, [0xA1] = true, [0xA2] = true, [0xAB] = true };
+
+-- A named thing: 01 len <table> then its values, each a byte 8N and N+1 bytes of 7 bits, low first
+-- (82 81 80 80 = 1, 82 E2 98 80 = 3170). Which table holds what, from the text around each one in every
+-- zone's dialogue file and the ids checked against the server's data:
+--   20  an item by id          "Receive a <20 10193>." (cipher of Monberaux), "<8711> x7" (copper voucher)
+--   23  an item (its name)     "Obtained: <23>.", "You cannot obtain the <23>.", crafting "Confirm: <23>"
+--   24  an item ("a <24>")     "<player> caught <24>!", "A <24 1454>!?" (ranperre goldpiece, by id)
+--   25  items (plural)         "<n> <25> have been successfully synergized!", "Purchase <25>."
+--   29  n items: n's slot, then the item's: "Deliver <0A 01> <29 1 0> to ..."
+--   30  a key item by id       A.M.A.N. vouchers 3170.. (deed voucher, +1 head ...), "The <30 275> jumps" (star seeker)
+--   33  a key item             "Obtained key item: <33>.", "Lost key item: <33>."
+--   36  a key item ("a <36>")  "<player> obtained <36>!", Abyssea's "Discard which one?" (abyssites)
+--   12  a title                "Which title do you return to?", "The title you need is <12>."
+--   37  a zone by id           "the watch tower in <37 100>" (West Ronfaure)
+--   38  a zone                 a home point's lists
+-- Not here, so the game's: 35 key items counted ("Use how many <35>?": traverser stones, no plural name to
+-- be had), 40 and 01 08 81/83 (objectives), 84-87 (a chocobo's name, sex, words), 17/18 (weather).
+-- A value names a slot of the event's work (the message's numbers, see value below); a table "by id" holds
+-- the id itself, as does any value past the work's 80 slots (24's 1454).
+M.NAMED = {
+    [0x20] = { kind = 'item', form = 'name', byId = true },
+    [0x23] = { kind = 'item', form = 'name' },
+    [0x24] = { kind = 'item', form = 'singular' },
+    [0x25] = { kind = 'item', form = 'plural' },
+    [0x29] = { kind = 'item', form = 'count' },
+    [0x30] = { kind = 'keyitem', byId = true },
+    [0x33] = { kind = 'keyitem' },
+    [0x36] = { kind = 'keyitem' },
+    [0x12] = { kind = 'title' },
+    [0x37] = { kind = 'zone', byId = true },
+    [0x38] = { kind = 'zone' },
+};
+
+---A named thing's table and values (raw from i, its 01). Nil when the bytes are not that shape.
+function M.namedValues(raw, i)
+    local len = raw:byte(i + 1);
+    if not len or len < 2 or i + 1 + len > #raw then return nil; end
+    local tbl, vals = raw:byte(i + 2), {};
+    local j, stop = i + 3, i + 1 + len;
+    while j <= stop do
+        local mode = raw:byte(j);
+        if mode < 0x80 or mode > 0x83 then return nil; end
+        local nb = mode - 0x80 + 1;
+        if j + nb > stop then return nil; end
+        local v = 0;
+        for k = nb, 1, -1 do v = v * 128 + bit.band(raw:byte(j + k), 0x7F); end
+        vals[#vals + 1] = v;
+        j = j + 1 + nb;
+    end
+    return tbl, vals;
+end
 
 ---A choice's text: { question = text, options = { text, ... } } (UTF-8). ctx: player, npc names and the
 ---number parameters (params[n]); what is not known is marked M.UNREAD.
@@ -281,21 +332,39 @@ function M.decodeQuery(raw, ctx)
             lit('\1' .. tostring(value(nx) or 0) .. '\1');
             i = i + 2;
         elseif b == 0x01 and nx then
-            -- a named thing: 01 len 38 82 (80+slot) 80 80 is the name of the zone in that slot (a home
-            -- point's favourites); others are not known here
-            local kind, tbl, slot = raw:byte(i + 2), raw:byte(i + 3), raw:byte(i + 4);
-            if nx == 5 and kind == 0x38 and tbl == 0x82 and slot and slot >= 0x80 then
-                local z = value(slot - 0x80);
-                local okZ, name = pcall(function () return z and ctx.zoneName and ctx.zoneName(z); end);
-                if okZ and name then ctx.zonesFound = ctx.zonesFound + 1; else ctx.zonesMissed = ctx.zonesMissed + 1; end
-                if not (okZ and name) then lit(M.UNREAD); end
-                if ctx.trace then
-                    ctx.trace(('zone slot %d (work %d) = %s (%s) -> %s'):format(slot - 0x80, base + slot - 0x80, tostring(z),
-                        z and ('%08X'):format(z) or '-', tostring(okZ and name)));
+            -- a named thing (M.NAMED): a zone, an item, a key item or a title, by id or from the event's work
+            local tbl, vals = M.namedValues(raw, i);
+            local spec = tbl and M.NAMED[tbl];
+            local want = spec and (spec.form == 'count' and 2 or 1);
+            if spec and #vals == want then
+                local function get(v)   -- a value: the id it holds (and where it came from, for the trace)
+                    if spec.byId or v >= 80 then return v, 'id'; end
+                    return value(v), ('slot %d (work %d)'):format(v, base + v);
                 end
-                lit(okZ and name or '');
+                local id, from = get(vals[want]);
+                local count, form = nil, spec.form;
+                if form == 'count' then
+                    count = get(vals[1]);
+                    form = count == 1 and 'singular' or 'plural';
+                end
+                local okN, name = pcall(function ()
+                    if not id or id <= 0 or id >= 0x80000000 then return nil; end
+                    if spec.kind == 'zone' then return ctx.zoneName and ctx.zoneName(id); end
+                    if spec.kind == 'item' then return ctx.itemName and ctx.itemName(id, form); end
+                    if spec.kind == 'keyitem' then return ctx.keyItemName and ctx.keyItemName(id); end
+                    if spec.kind == 'title' then return ctx.titleName and ctx.titleName(id); end
+                end);
+                if not (okN and type(name) == 'string' and name:find('%w')) then name = nil; end   -- unused ids are "."
+                if spec.kind == 'zone' then
+                    if name then ctx.zonesFound = ctx.zonesFound + 1; else ctx.zonesMissed = ctx.zonesMissed + 1; end
+                end
+                if ctx.trace then
+                    ctx.trace(('%s (%02X) %s = %s (%s)%s -> %s'):format(spec.kind, tbl, from, tostring(id),
+                        id and ('%08X'):format(id) or '-', count and (' x' .. tostring(count)) or '', tostring(name)));
+                end
+                lit(name or M.UNREAD);
             else
-                -- another table's name (titles, items, objectives...: see M.decodeQuery's notes)
+                -- another table's name (objectives, chocobos...: see M.NAMED's notes)
                 lit(M.UNREAD);
                 if ctx.trace then
                     local b = {};
