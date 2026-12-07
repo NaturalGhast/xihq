@@ -50,6 +50,13 @@ writes the interface textures and fonts into `Ashita\config\addons\xihq\xiv`. `t
 it with `cargo build --release` when it's missing or older than its source, and copies it into the
 add-on's `tools` folder.
 
+It also copies XIV's mouse cursors into `xiv\cursor`: one PNG per kind (`arrow`, `talk`, `interact`,
+`attack`, `walk`, `examine`, `link`, `grab`, `grabbing`, the four `resize_*`, `text`, `drop`, `speech`, `no`,
+and the menu's pointing hand, `menu`) at twice their standard size, and `cursors.lua`:
+`{ [kind] = { file, hot = { x, y }, w, h, scale = 2 } }`, the hotspot in the PNG's pixels. XIV keeps them
+in its game program, as Windows cursors, and `tools/xivimport/src/cursors.rs` reads them
+from there (Wine has the same calls).
+
 ```
 xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
 xihq-xivimport.exe --find

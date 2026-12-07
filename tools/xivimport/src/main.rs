@@ -2,7 +2,8 @@
 //! folder, so XIHQ can draw its windows with FFXIV's look.
 //!
 //! It reads the client's files (never changes them) and writes PNGs plus a `parts.lua` that says which
-//! rectangle of which texture each interface piece is. The output goes to Ashita's config folder for XIHQ;
+//! rectangle of which texture each interface piece is, and XIV's mouse cursors into cursor\ (cursors.rs).
+//! The output goes to Ashita's config folder for XIHQ;
 //! it is not part of XIHQ and is never committed or shipped.
 //!
 //! Usage: xihq-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [theme] [addon ...]
@@ -15,6 +16,7 @@
 //!
 //! It is a plain Windows program, so it also runs under Wine or Proton (Linux, Steam Deck) with the game.
 
+mod cursors;
 mod detect;
 
 use std::collections::BTreeMap;
@@ -450,6 +452,9 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     }
     themes_lua.push_str("} }\n");
 
+    status("running", "Copying the mouse cursors...");
+    let cursor_count = cursors::export(&mut res, game, &out);
+
     status("running", "Copying the typefaces...");
     export_fonts(&mut res, &out);
     fs::write(out.join("parts.lua"), lua).map_err(|e| format!("Can't write parts.lua: {e}"))?;
@@ -457,6 +462,8 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     fs::write(out.join("themes.lua"), themes_lua).map_err(|e| format!("Can't write themes.lua: {e}"))?;
     println!("{found} interfaces read, {} textures written to {}", textures.len(), out.display());
     if !missing.is_empty() { println!("not in this client: {}", missing.join(", ")); }
+    println!("{cursor_count} mouse cursors written to {}", out.join("cursor").display());
     let themes_said = if theme_count > 1 { format!(", {theme_count} themes") } else { String::new() };
-    Ok(format!("{found} interfaces read, {} textures written{themes_said}", textures.len()))
+    let cursors_said = if cursor_count > 0 { format!(", {cursor_count} cursors") } else { String::new() };
+    Ok(format!("{found} interfaces read, {} textures written{themes_said}{cursors_said}", textures.len()))
 }
