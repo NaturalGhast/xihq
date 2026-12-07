@@ -17,7 +17,7 @@
 * "always" controls (XIHQ on / off) work while XIHQ's keys are off too, menus and events included.
 *
 * "Turn" is XIHQ's own control: it turns the character and the camera (as A/D do in WoW). While the
-* right button steers, it strafes instead.
+* right button steers, or the game's lock-on holds a target, it strafes instead (round the target, locked on).
 *
 * Some controls are XIHQ's alone (own): opening its windows, its hotbars. The game never sees their keys;
 * pressing one calls M.onAction. Two of the game's own controls (Switch target, Main menu) become XIHQ's
@@ -59,7 +59,9 @@ M.ACTIONS = {
 
     { id = 'nearest',      group = 'Targeting', label = 'Target nearest',       native = { 0x42 } },
     { id = 'cycle',        group = 'Targeting', label = 'Switch target',        native = { 0x0F } },
-    { id = 'lock',         group = 'Targeting', label = 'Lock on',              native = { 0x23 } },
+    -- XIHQ's: lock on / off, and it stays on through a change of target (the game's own lock key, H, is pressed
+    -- for it: modules/camera/lock)
+    { id = 'lock',         group = 'Targeting', label = 'Lock on / off',        native = { 0x23 }, own = true },
     { id = 'confirm',      group = 'Targeting', label = 'Select / act',         native = { 0x1C } },
     { id = 'cancel',       group = 'Targeting', label = 'Cancel',               native = { 0x01 } },
     -- F1 you, F2-F6 your party, in the party list's order (as FFXIV and the game's own F-keys)
@@ -216,6 +218,7 @@ end
 
 M.turnAxis = 0;
 M.steering = function () return false; end   -- set by XIHQ: true while the right button steers
+M.lockedOn = function () return false; end   -- set by XIHQ: true while the game's lock-on holds a target
 M.bypass = function () return false; end     -- set by XIHQ: true while a menu or an event has the keys
 
 -- Binds with modifiers (Ctrl/Alt/Shift) whose key is down with exactly those held. only: a filter.
@@ -355,7 +358,8 @@ function M.key_state(e)
     end
     for _, m in ipairs(combos) do hits[#hits + 1] = m; end
     if gameShift then clearMods(p); end   -- one of the game's controls on Shift+key: its key alone
-    local out, turn = outputs(hits, M.steering());
+    local okL, locked = pcall(M.lockedOn);
+    local out, turn = outputs(hits, M.steering() or (okL and locked == true));
     for g in pairs(out) do p[g] = 0x80; end
     M.turnAxis = turn;
     M.strafing = out[dik.LSHIFT] == true;

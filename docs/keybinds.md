@@ -24,7 +24,7 @@ the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar 
 | F1 | Target yourself |
 | F2 to F6 | Target party members, in the party list's order |
 | F8 | Target nearest (the game's own) |
-| H | Lock on (the game's own) |
+| H | Lock on / off. Stays on when you change target (Tab, a click, an assist) |
 | Enter | Select / act. On a targeted enemy: attack. On a player or yourself: their menu. On an NPC: talk |
 | Esc | Close the game's own open menu or chat line, then the top window, then drop your target, then open the System menu |
 | - | System menu |

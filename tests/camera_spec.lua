@@ -1488,6 +1488,80 @@ test('keyboard turning while looking around with the left button turns only the 
     buttons[1] = nil; mouse(0x202);
 end);
 
+test('let go of a left look while turning: the camera eases back behind the character, turning with it', function ()
+    fresh(1, 0.3);
+    player.yaw = camera.headingFor(1);
+    leftDrag(100);
+    camera.turnInput = function () return -math.pi; end       -- A held: turning left
+    clock = clock + 0.1; camera.update();
+    buttons[1] = nil; mouse(0x202);                            -- let go, still turning
+    local off0 = math.abs(orbit.angleDiff(camera.O.yaw, camera.behindCharacter()));
+    eq(off0 > 0.3, true, 'the look left the camera off behind');
+    for _ = 1, 20 do clock = clock + 0.05; camera.update(); end
+    eq(math.abs(orbit.angleDiff(camera.O.yaw, camera.behindCharacter())) < 0.05, true, 'back behind while still turning');
+    camera.turnInput = function () return 0; end
+    for _ = 1, 10 do clock = clock + 0.05; camera.update(); end
+    eq(camera.L.free, nil, "free look over: the keys are the game's again");
+    near(camera.O.yaw, camera.behindCharacter(), 'behind the character');
+end);
+
+test('let go of a left look standing, then turn: that is moving, and the camera comes back', function ()
+    fresh(1, 0.3);
+    player.yaw = camera.headingFor(1);
+    leftDrag(100);
+    buttons[1] = nil; mouse(0x202);
+    for _ = 1, 5 do clock = clock + 0.05; camera.update(); end
+    eq(camera.L.free and camera.L.free.waiting, true, 'standing: the camera stays where it was left');
+    camera.turnInput = function () return math.pi; end
+    for _ = 1, 20 do clock = clock + 0.05; camera.update(); end
+    camera.turnInput = function () return 0; end
+    for _ = 1, 10 do clock = clock + 0.05; camera.update(); end
+    near(camera.O.yaw, camera.behindCharacter(), 'behind the character');
+end);
+
+test('locked on a far target: the camera comes round behind the character, keeps it in view, and follows a new target', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    entity.GetLocalPositionX = function () return 0.6; end;
+    entity.GetLocalPositionY = function () return 0.2; end;
+    for _, pivot in ipairs({ 'game', 'char' }) do
+        S.pivot = pivot;
+        fresh(1.5, 0.3);
+        buttons[2] = true; mouse(0x204); clock = clock + 0.5;
+        cursor.x = cursor.x + 30; camera.update();
+        buttons[2] = nil; mouse(0x205);
+        local tx, ty = 20.6, 0.2;                                  -- 20 yalms east
+        camera.lockTarget = function () return tx, ty; end
+        af.lockedOn = 1;
+        local c0, f0 = getCam();
+        setCam(c0, { x = tx, y = ty, z = f0.z });                  -- the game looks at the target
+        for _ = 1, 40 do clock = clock + 0.05; camera.update(); camera.beginScene(true); end
+        local c, f = getCam();
+        near(camera.O.yaw, math.pi, pivot .. ': behind the character, looking toward the target', 0.02);
+        eq(c.x < 0.6 and 0.6 < f.x and f.x < tx, true, pivot .. ': the character between the camera and the point it looks at');
+        near(f.x - 0.6, math.min(20 * camera.LOCK_LEAN, camera.LOCK_LEAN_MAX, camera.O.dist * 0.5), pivot .. ': leaned toward the target', 0.05);
+        local _, _, d = orbit.angles(c, f);
+        near(d, camera.O.dist + (20 - camera.LOCK_FAR) * camera.LOCK_BACK, pivot .. ': drawn back for the far target', 0.05);
+        tx, ty = 0.6, 20.2;                                        -- a new target, north
+        clock = clock + 0.05; camera.update();
+        eq(math.abs(orbit.angleDiff(camera.O.yaw, math.pi)) < 0.5, true, pivot .. ': no snap to it');
+        for _ = 1, 40 do clock = clock + 0.05; camera.update(); camera.beginScene(true); end
+        near(camera.O.yaw, -math.pi / 2, pivot .. ': round to the new one', 0.02);
+        buttons[2] = true; mouse(0x204); clock = clock + 0.5;      -- the mouse still turns it
+        cursor.x = cursor.x + 100; camera.update();
+        eq(math.abs(orbit.angleDiff(camera.O.yaw, -math.pi / 2)) > 0.2, true, pivot .. ': turned by the mouse');
+        buttons[2] = nil; mouse(0x205);
+        for _ = 1, 40 do clock = clock + 0.05; camera.update(); end
+        near(camera.O.yaw, -math.pi / 2, pivot .. ': let go, the lock brings it back', 0.02);
+        af.lockedOn = 0;                                           -- unlocked: the lean eases out
+        for _ = 1, 40 do clock = clock + 0.05; camera.update(); camera.beginScene(true); end
+        near(camera.lockView.bx, 0, pivot .. ': lean gone'); near(camera.lockView.by, 0);
+        eq(camera.lockView.on, false);
+    end
+    camera.lockTarget = function () return nil; end
+    S.pivot = nil;
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 -- Every debug line runs (a bad format string there unloads the add-on in game).
 test('with /xihq debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
     local dbg = require('lib.debug');

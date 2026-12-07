@@ -16,8 +16,11 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 - **Arrow keys** turn the camera too.
 - **Collision**: the camera comes in front of walls, follows you into doorways, and slides along the
   ground behind your feet instead of going under it.
-- **In battle** (with *Keep XIHQ's camera in battle* on) the camera stays XIHQ's through lock-on, and
-  still orbits your character.
+- **In battle** (with *Keep XIHQ's camera in battle* on) the camera stays XIHQ's through lock-on. It
+  comes round behind you, facing the target, and keeps you in view when the target is far away. A / D
+  strafe around the target.
+- **Lock on** (H, or `/xihq camfeel lock on|off`) stays on when you change target, and moves to the new
+  one. It goes off when you press H again, clear your target, or the target dies.
 - **In conversations** (with *Keep XIHQ's camera in NPC dialogues* on) the view stays put. Cutscenes
   use the game's camera, then ease back to where you were.
 - First person is the game's own camera. XIHQ takes the camera back as soon as you leave it, at the

@@ -70,6 +70,36 @@ test('WoW style: with the right button steering, A and D strafe', function ()
     keys.steering = function () return false; end
 end);
 
+test('locked on, A and D strafe round the target (the game keeps facing it); unlocked they turn again', function ()
+    keys.usePreset('wow');
+    keys.lockedOn = function () return true; end
+    only(frame({ A }), { A, LSHIFT }, 'A strafes left, as Q does');
+    eq(keys.turnAxis, 0, 'no turn');
+    only(frame({ D }), { D, LSHIFT }, 'D strafes right');
+    keys.lockedOn = function () error('broken'); end   -- a failing seam: not locked
+    only(frame({ A }), {}, 'A turns again');
+    eq(keys.turnAxis, -1);
+    keys.lockedOn = function () return false; end
+    keys.usePreset('game');
+    keys.lockedOn = function () return true; end
+    only(frame({ A }), { A }, "the game's keys: A is the game's own A, round the target");
+    keys.lockedOn = function () return false; end
+end);
+
+test("Lock on / off is XIHQ's: its key reaches XIHQ, never the game", function ()
+    keys.usePreset('game');
+    local got;
+    local was = keys.onAction;
+    keys.onAction = function (id) got = id; end
+    only(frame({ 0x23 }), {}, 'H kept from the game');
+    eq(got, 'lock', 'XIHQ toggles the lock');
+    frame({});
+    keys.tap(0x23, 3);
+    only(frame({}), { 0x23 }, "XIHQ presses the game's lock key itself");
+    frame({}); frame({}); frame({});
+    keys.onAction = was;
+end);
+
 test('Ctrl, Alt, menus and the off switch leave the keyboard alone', function ()
     keys.usePreset('wow');
     only(frame({ LCTRL, A }), { LCTRL, A }, 'Ctrl+A (auto-attack)');
@@ -225,8 +255,8 @@ test('binds with modifiers: Alt+X, Ctrl+1, Shift+key; picking one; their names',
     eq(d2.blocked, nil, 'X alone to the game');
 
     -- a game control on Ctrl+F: the game sees its key alone, without Ctrl
-    keys.assign('lock', dik.CTRL + F);
-    only(frame({ LCTRL, F }), { 0x23 }, 'Ctrl+F locks on (H), Ctrl kept from it');
+    keys.assign('view', dik.CTRL + F);
+    only(frame({ LCTRL, F }), { 0x2F }, 'Ctrl+F first person (V), Ctrl kept from it');
     only(frame({ F }), { F }, 'F alone passes');
 
     -- Shift+1 before 1's own bind; 1 with Shift held still slot 1 when Shift+1 is not a bind

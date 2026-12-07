@@ -1,0 +1,175 @@
+-- Tests for XIHQ's lock-on (modules/camera/lock): on, it stays on through a change of target (Tab, a left click on
+-- someone new), pressing the game's own lock key for the new one; off with its key, a cleared target or one gone.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+package.loaded['lib.debug'] = { on = false, log = function () end };
+package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
+
+-- The game: a target, its lock (dropped when the target changes, as the game does), entities alive or dead.
+local game = { target = 0, locked = false, presses = 0, dead = {}, gone = {}, lockOnPress = true };
+local entity = {
+    GetRenderFlags0 = function (_, i) return game.gone[i] and 0 or 0x200; end,
+    GetSpawnFlags = function () return 0x10; end,
+    GetStatus = function (_, i) return game.dead[i] and 2 or 1; end,
+    GetHPPercent = function (_, i) return game.dead[i] and 0 or 100; end,
+};
+_G.AshitaCore = {
+    GetMemoryManager = function ()
+        return {
+            GetTarget = function ()
+                return {
+                    GetTargetIndex = function (_, sub) return sub == 0 and game.target or 0; end,
+                    GetIsSubTargetActive = function () return 0; end,
+                    SetTarget = function (_, idx) if idx ~= game.target then game.locked = false; end game.target = idx; end,
+                };
+            end,
+            GetAutoFollow = function () return { GetIsCameraLockedOn = function () return game.locked and 1 or 0; end }; end,
+            GetEntity = function () return entity; end,
+            GetParty = function () return { GetMemberTargetIndex = function () return 1; end }; end,
+        };
+    end,
+};
+
+local lock = require('modules.camera.lock');
+local targeting = require('modules.targeting.init');
+local clock, said = 0, {};
+lock.sys.now = function () return clock; end
+lock.sys.say = function (m) said[#said + 1] = m; end
+-- the game's lock key: toggles the lock on the target (a frame later, as a key read next poll)
+local pending = false;
+lock.sys.press = function () game.presses = game.presses + 1; pending = true; end
+local function frames(n, seconds)
+    for _ = 1, n do
+        clock = clock + (seconds or 0.05);
+        if pending then
+            pending = false;
+            if game.lockOnPress then game.locked = not game.locked and game.target ~= 0; end
+        end
+        lock.frame();
+    end
+end
+local function fresh()
+    lock.reset();
+    game.target, game.locked, game.presses, game.dead, game.gone, game.lockOnPress = 0, false, 0, {}, {}, true;
+    pending, said = false, {};
+    frames(1);
+end
+
+test('engaging (the game locks on by itself) turns the lock on', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    eq(lock.on, true, 'on with the game');
+    eq(game.presses, 0, 'nothing pressed');
+end);
+
+test('Tab while locked: the lock moves to the new target and stays on', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    targeting.people = function ()
+        return { { index = 7, dist = 3, x = 0, y = 0, z = 0, h = 1 }, { index = 9, dist = 6, x = 0, y = 0, z = 0, h = 1 } };
+    end
+    eq(targeting.cycle(1), 9, 'Tab picks the next enemy');
+    eq(game.target, 9); eq(game.locked, false, 'the game dropped its lock');
+    frames(1);
+    eq(game.presses, 0, 'not at once: the game may lock by itself');
+    frames(10);
+    eq(game.presses, 1, "the game's lock key pressed once");
+    eq(game.locked, true, 'locked on the new target');
+    eq(lock.on, true); eq(lock.target, 9);
+    frames(30);
+    eq(game.presses, 1, 'and only once');
+end);
+
+test('a left click on someone new while locked: the lock moves to them', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    targeting.enabled = true;
+    targeting.at = function () return 12; end
+    eq(targeting.onClick(400, 300), true, 'the click targets');
+    eq(game.target, 12);
+    frames(10);
+    eq(game.locked, true, 'locked on the one clicked');
+    eq(lock.on, true); eq(lock.target, 12);
+end);
+
+test('a menu or an event has the keys: the lock key waits for it', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    local busy = true;
+    lock.sys.busy = function () return busy; end
+    targeting.set(8);
+    frames(20);
+    eq(game.presses, 0, 'not pressed into the menu');
+    busy = false;
+    frames(10);
+    eq(game.locked, true, 'locked once it closed');
+    lock.sys.busy = function () return false; end
+end);
+
+test('a new target the game locks by itself: no press (it would toggle the lock off)', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    targeting.set(8);
+    game.locked = true;   -- the game moved its lock itself
+    frames(20);
+    eq(game.presses, 0, 'nothing pressed');
+    eq(lock.target, 8);
+end);
+
+test('off: the key (and /xihq camfeel lock off), the target cleared, or the target dead or gone', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    lock.set();                                      -- the key
+    eq(lock.on, false, 'off');
+    frames(5);
+    eq(game.locked, false, "the game's lock let go (its key pressed)");
+    frames(20);
+    eq(lock.on, false, 'stays off');
+    eq(said[#said], 'Lock off.');
+
+    lock.set(true);                                  -- on again, on the target
+    frames(10);
+    eq(game.locked, true, 'locked on'); eq(lock.on, true);
+    game.target, game.locked = 0, false;             -- Esc: no target
+    frames(10);
+    eq(lock.on, false, 'target cleared: off');
+    eq(game.presses, 2, 'nothing pressed for it');
+
+    game.target, game.locked = 7, true; frames(1);
+    game.dead[7], game.locked = true, false;         -- the target dies
+    frames(10);
+    eq(lock.on, false, 'target dead: off');
+
+    game.target, game.locked, game.dead = 5, true, {}; frames(1);
+    game.gone[5], game.locked = true, false;         -- out of the world
+    frames(10);
+    eq(lock.on, false, 'target gone: off');
+end);
+
+test('on with nothing targeted says so; a target the game will not lock gives up', function ()
+    fresh();
+    lock.set(true);
+    eq(lock.on, false); eq(said[#said], 'Nothing targeted to lock on.');
+    game.target, game.lockOnPress = 4, false;
+    lock.set(true);
+    frames(60);
+    eq(lock.on, false, 'given up');
+    eq(game.presses, 2, 'two tries');
+    eq(said[#said], "Couldn't lock on.");
+end);
+
+return results;

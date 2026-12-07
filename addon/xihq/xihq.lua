@@ -18,6 +18,7 @@ local settings = require('settings');
 local imgui    = require('imgui');
 local chatmod  = require('modules.chat.init');
 local camera   = require('modules.camera.init');
+local lock     = require('modules.camera.lock');
 local keys     = require('modules.keys.init');
 local ui       = require('modules.ui.init');
 local targeting = require('modules.targeting.init');
@@ -215,6 +216,7 @@ end
 function xui.setClassic(on)
     if not classic.switch(xui.settings, on) then return; end
     debug.log('classic: XIHQ %s', on and 'off' or 'on');
+    lock.reset();
     applyParts();
     debug.log('classic: other add-ons');
     pcall(require('modules.others').classic, on);   -- other UI add-ons XIHQ turned off: back for the game's UI, or off again
@@ -266,6 +268,11 @@ ashita.events.register('load', 'xihq_load', function ()
         return keys.turnAxis * math.rad(xui.settings.keys.turn_rate or 180);
     end
     keys.steering = function () return camera.steering() or not xui.settings.camera.enabled; end
+    keys.lockedOn = camera.lockedOn;   -- locked on, Turn strafes round the target
+    -- XIHQ's lock (Lock on / off, /xihq camfeel lock): kept on through a change of target with the game's own key
+    lock.sys.press = function () keys.tap(0x23, 3); end
+    lock.sys.busy = function () return keys.bypass(); end
+    lock.sys.say = say;
     camera.strafing = function () return keys.strafing == true; end
     -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them. So does
     -- the game's own chat line: typed into, a key mustn't open XIHQ's windows, use a hotbar or jump.
@@ -295,6 +302,7 @@ ashita.events.register('load', 'xihq_load', function ()
             if not ok then debug.log('jump: not now (%s)', tostring(why)); end
             return;
         end
+        if id == 'lock' then lock.set(); return; end
         ui.onAction(id, shift, targeting);
     end;
     jump.busy = keys.bypass;
@@ -546,6 +554,10 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     guard.frameStart();
     local scale = uiScale();
     camera.update();
+    if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() then
+        local okL, errL = pcall(lock.frame);
+        if not okL then debug.log('lock: %s', tostring(errL)); end
+    end
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
     pcall(require('modules.ui.cmdmenu').tick);   -- the game's command menu, opened anyway: closed
@@ -586,7 +598,7 @@ local function help()
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
     say('/xihq cursor - bring a lost mouse cursor back.');
     say('/xihq camtrace [seconds] - log the camera every frame.');
-    say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] - camera follow and steering.');
+    say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] [lock on|off] - camera follow, steering and the lock-on.');
     say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
     say('/xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
 end
@@ -713,14 +725,17 @@ ashita.events.register('command', 'xihq_command', function (e)
         elseif what == 'smooth' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 0.5 then c.smooth = tonumber(v);
         elseif what == 'height' and tonumber(v) and tonumber(v) >= camera.HEIGHT_MIN and tonumber(v) <= camera.HEIGHT_MAX then
             c.height = tonumber(v);
+        elseif what == 'lock' and (v == 'on' or v == 'off') then
+            lock.set(v == 'on');   -- not a setting: the lock now (also the Lock on / off key)
+            return;
         elseif what ~= '' then
-            say('Usage: /xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth 0-0.5] [height -1-1.5]');
+            say('Usage: /xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth 0-0.5] [height -1-1.5] [lock on|off]');
             return;
         end
         if what ~= '' then save(); end
-        say(('Camera feel: pivot %s, give %s, steer %s, smooth %.2f s, height %+.2f.'):format(rawget(c, 'pivot') or 'game',
+        say(('Camera feel: pivot %s, give %s, steer %s, smooth %.2f s, height %+.2f, lock %s.'):format(rawget(c, 'pivot') or 'game',
             rawget(c, 'give') == false and 'off' or 'on', rawget(c, 'steer') or 'autorun',
-            tonumber(rawget(c, 'smooth')) or 0.1, tonumber(rawget(c, 'height')) or 0));
+            tonumber(rawget(c, 'smooth')) or 0.1, tonumber(rawget(c, 'height')) or 0, lock.on and 'on' or 'off'));
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
         say(camera.faceTest());

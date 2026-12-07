@@ -151,6 +151,10 @@ local PIVOT_SMOOTH = 0.1;   -- seconds, unless S.smooth says otherwise (0: pinne
 local PIVOT_WARP = 3;       -- yalms in a frame that is a warp (zoning, a teleport), not a run
 local F = { lag = 0 };
 M.follow = F;
+-- Locked on (M.lockFrame): how far the point orbited sits toward the target (bx, by) and the yalms the camera is
+-- drawn back (back), all eased; on while there is a target to frame.
+M.lockView = { bx = 0, by = 0, back = 0, on = false };
+local LEAN_LEFT = 0.02;   -- yalms of lean still easing out after the lock: the camera stays on the character till then
 
 ---Yalms the character's body is drawn above its position: a jump holding the /jump emote's hop in place
 ---writes the position that much below the body (set by XIHQ to the jump's sink). The floor kept under
@@ -295,21 +299,21 @@ end
 ---camera height setting), so it is written all the same.
 local function readView(addr)
     local cam, focal = readCamera(addr);
+    -- locked on, the game looks at the target: XIHQ's camera stays on the character all the same, either pivot (it
+    -- orbited the target, and the character could walk out of the view), at the height the game's look-at sits
+    -- over its feet standing still, a little way toward the target (M.lockFrame)
+    local lv = M.lockView;
+    if ((M.lockedOnKept and M.lockedOnKept()) or math.abs(lv.bx) + math.abs(lv.by) > LEAN_LEFT) and track() then
+        local fz, off = feetZ(), heightOff();
+        local z = fz and (fz + bodyLift() + (F.rest or LOOK_HEIGHT) + off) or focal.z;
+        if fz and off < 0 then z = math.max(z, fz + bodyLift() + HEIGHT_FLOOR); end
+        return cam, { x = F.px + lv.bx, y = F.py + lv.by, z = z }, true;
+    end
     if S and S.pivot == 'game' then   -- /xihq camfeel pivot game: the game's own
         if heightOff() ~= 0 then return cam, { x = focal.x, y = focal.y, z = liftedZ(focal.z) }, false, true; end
         return cam, focal, false;
     end
     local x, y = track();
-    if x and M.lockedOnKept and M.lockedOnKept() then
-        -- locked on, the game looks at the target: XIHQ's camera stays on the character all the same (it
-        -- orbited the target, and the character could walk out of the view), at the height the game's look-at
-        -- sits over its feet standing still
-        local fz = feetZ();
-        local off = heightOff();
-        local z = fz and (fz + bodyLift() + (F.rest or LOOK_HEIGHT) + off) or focal.z;
-        if fz and off < 0 then z = math.max(z, fz + bodyLift() + HEIGHT_FLOOR); end
-        return cam, { x = F.px, y = F.py, z = z }, true;
-    end
     if x then
         local dx, dy = x - focal.x, y - focal.y;
         if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then
@@ -493,6 +497,61 @@ local function autoFollow() return AshitaCore:GetMemoryManager():GetAutoFollow()
 ---The game keeps the character facing the target meanwhile.
 function M.lockedOnKept()
     return S ~= nil and S.battle_keep ~= false and autoFollow():GetIsCameraLockedOn() ~= 0;
+end
+
+---True while the game's lock-on holds a target (XIHQ's camera or not).
+function M.lockedOn()
+    local ok, v = pcall(function () return autoFollow():GetIsCameraLockedOn() ~= 0; end);
+    return ok and v == true;
+end
+
+-- Locked on, XIHQ's camera keeps the character in the frame (a far target left it off the screen, the camera
+-- orbiting the target): it comes round behind the character looking toward the target (unless the mouse is
+-- turning it: let go, it comes back), and the point it orbits leans toward the target, LOCK_LEAN of the way, at
+-- most LOCK_LEAN_MAX and half the camera's distance, so the character stays well in front of the camera. A target
+-- farther than LOCK_FAR draws the camera back, LOCK_BACK a yalm, up to LOCK_BACK_MAX. All eased over LOCK_EASE,
+-- so a new target swings the view round to it.
+local LOCK_EASE = 0.3;
+local LOCK_LEAN, LOCK_LEAN_MAX = 0.3, 4;
+local LOCK_FAR, LOCK_BACK, LOCK_BACK_MAX = 8, 0.3, 6;
+M.LOCK_LEAN, M.LOCK_LEAN_MAX, M.LOCK_FAR, M.LOCK_BACK = LOCK_LEAN, LOCK_LEAN_MAX, LOCK_FAR, LOCK_BACK;
+
+---Where the target the game is locked on stands: X, Y across the ground (nil when it can't be read).
+M.lockTarget = function ()
+    local mm = AshitaCore:GetMemoryManager();
+    local idx = mm:GetTarget():GetTargetIndex(0);
+    if not idx or idx == 0 then return nil; end
+    local ent = mm:GetEntity();
+    return ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx);
+end
+
+---Once a frame: the lock-on framing (M.lockView), and the camera brought round behind the character.
+function M.lockFrame(dt)
+    local v = M.lockView;
+    local a = (dt and dt > 0) and (1 - math.exp(-dt / LOCK_EASE)) or 0;
+    local tx, ty;
+    if O.active and M.lockedOnKept() and track() then
+        local ok, x, y = pcall(M.lockTarget);
+        if ok and type(x) == 'number' and type(y) == 'number' then tx, ty = x, y; end
+    end
+    v.on = tx ~= nil;
+    local bx, by, back = 0, 0, 0;
+    if tx then
+        local dx, dy = tx - F.px, ty - F.py;
+        local d = math.sqrt(dx * dx + dy * dy);
+        if d > 0.3 then
+            local lean = math.min(d * LOCK_LEAN, LOCK_LEAN_MAX, O.dist * 0.5);
+            bx, by = dx / d * lean, dy / d * lean;
+            back = math.max(0, math.min(LOCK_BACK_MAX, (d - LOCK_FAR) * LOCK_BACK));
+            if not L.looking then
+                local y = O.yaw + orbit.angleDiff(math.atan2(-dy, -dx), O.yaw) * a;   -- behind, toward it
+                O.yaw = math.atan2(math.sin(y), math.cos(y));
+            end
+        end
+    end
+    v.bx, v.by = v.bx + (bx - v.bx) * a, v.by + (by - v.by) * a;
+    v.back = v.back + (back - v.back) * a;
+    if not tx and math.abs(v.bx) + math.abs(v.by) <= LEAN_LEFT then v.bx, v.by = 0, 0; end
 end
 
 -- Events: talking to an NPC runs one, and the game's event camera swung the view (and left it at its angle).
@@ -749,6 +808,7 @@ local function apply(phase)
     end
     O.goodDist = O.dist;
     local dist = (ours and S.give ~= false) and math.max(O.dist + F.lag, NEAR_MIN) or O.dist;   -- the give (FOLLOW_LAG)
+    dist = dist + M.lockView.back;   -- locked on a far target: drawn back
     if S.collide then
         if O.near then dist = math.min(dist, O.near); end
         dist = groundDist(focal, O.pitch, dist);
@@ -995,8 +1055,11 @@ local function stop(why)
             -- Let go while running: the camera comes back behind the character.
             L.easing = M.behindCharacter();
         else
-            -- Let go standing still: the camera stays, until the character moves.
+            -- Let go standing still: the camera stays, until the character moves (keys, turning, auto-run, a
+            -- jump, or being moved).
             L.free.waiting = true;
+            local x, y = playerXY();
+            L.free.at = x and { x = x, y = y } or nil;
         end
     end
 end
@@ -1293,8 +1356,19 @@ local function keyTurn(d)
     local addr = cameraAddr();
     if not addr or gameNeedsCamera() then return; end
     if L.free then
-        -- Looking around with the left button: the character turns, the camera stays where it looks.
+        -- Looking around with the left button: the character turns, the camera stays where it looks. The look over,
+        -- turning is moving: the camera comes back behind the character (as a run brings it), turning with it.
         L.free.runYaw = wrapAngle(L.free.runYaw + d);
+        if not L.looking and not M.lockView.on then
+            if L.free.waiting then
+                L.free.waiting = nil;
+                L.easing = L.free.runYaw;
+                debug.log('turning after a look: the camera comes back behind');
+            elseif L.easing then
+                L.easing = L.free.runYaw;
+                O.yaw = wrapAngle(O.yaw + d);
+            end
+        end
         if not L.autoRun then turnCharacter(L.free.runYaw, 'keys'); end
         return;
     end
@@ -1303,6 +1377,20 @@ local function keyTurn(d)
     if L.easing then L.easing = wrapAngle(L.easing + d); end
     local h = characterHeading();
     turnCharacter(h and wrapAngle(M.yawBehind(h) + d) or O.yaw, 'keys');
+end
+
+-- How far the character may be moved after a look, standing (a nudge, a slope), before that is moving.
+local MOVED_AFTER_LOOK = 0.1;
+
+---True when the character moves after a look let go standing still, other than by the movement keys (M.key_state
+---sees those): the game's auto-run, a jump, being moved.
+local function movedSinceLook()
+    local okR, running = pcall(function () return autoFollow():GetIsAutoRunning() ~= 0; end);
+    if okR and running and not L.autoRun then return true; end
+    if bodyLift() ~= 0 then return true; end
+    local at = L.free.at;
+    local x, y = playerXY();
+    return at ~= nil and x ~= nil and (x - at.x) ^ 2 + (y - at.y) ^ 2 > MOVED_AFTER_LOOK * MOVED_AFTER_LOOK;
 end
 
 ---d3d_present: turns the camera by how far the mouse moved since last frame, and holds it.
@@ -1316,6 +1404,7 @@ function M.update()
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
     L.lastT = t;
     follow(dt, O.active and O.yaw or nil);
+    M.lockFrame(dt);
     traceSteer('present', dt);
 
     if L.looking then
@@ -1348,6 +1437,14 @@ function M.update()
                 M.holdRun();
             end
         end
+    elseif M.lockView.on then
+        -- locked on: the lock brings the camera round (M.lockFrame), and the game moves the character round the target
+        if L.free then endFree(); end
+    elseif L.free and L.free.waiting and movedSinceLook() then
+        L.free.waiting = nil;
+        L.free.runYaw = M.behindCharacter();
+        L.easing = L.free.runYaw;
+        debug.log('moving after a look: the camera comes back behind');
     elseif L.easing then
         local diff = orbit.angleDiff(L.easing, O.yaw);
         if math.abs(diff) < 0.003 then
@@ -1415,7 +1512,7 @@ function M.update()
     if L.looking or M.strafing() or (okLock and locked) then L.graceUntil = t + GRACE; end
     -- (and in a dialogue XIHQ keeps, the event camera's swing is not a turn to keep either)
     O.adopt = not L.looking and not L.easing and not L.resumeEase and not (L.graceUntil and t < L.graceUntil)
-        and not gamestate.event();
+        and not gamestate.event() and not M.lockView.on;   -- (locked on, the game's camera swings to the target)
     apply('present');
 end
 
