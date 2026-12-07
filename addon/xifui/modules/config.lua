@@ -154,6 +154,8 @@ local function cameraTab(c)
     tip('The camera comes in front of walls and stays above the ground, as the game\'s own camera does.');
     check('Keep the right button from the game', 'block_game', c);
     tip('Stops the game\'s own drag-to-spin camera from fighting mouselook.');
+    check('Keep xifui\'s camera in battle', 'battle_keep', c);
+    tip('Off: the game\'s lock-on camera takes over while engaged.');
 
     imgui.Separator();
     sliderF('Sensitivity', 'sensitivity', c, 0.02, 1.0, '%.2f deg/px');
