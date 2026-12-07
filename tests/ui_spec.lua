@@ -7166,5 +7166,6 @@ test('gear sets: the Gear Set List docks to Character, opened from its button; o
         ui.wm.close('character');
         eq(ui.wm.isOpen('gearsets'), false, 'closes with Character');
     end);
+end);
 
 return results;
