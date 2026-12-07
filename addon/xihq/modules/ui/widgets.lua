@@ -662,6 +662,8 @@ function W.drawMenu()
     local h = pad * 2 + titleH + rowH * #m.items;
     local io = imgui.GetIO();
     local x, y = math.min(m.x, io.DisplaySize.x - w - 4), math.min(m.y, io.DisplaySize.y - h - 4);
+    if m.bottom then y = math.max(4, m.bottom - h); end   -- opened above something (the Main Menu's lists)
+    m.drawnAt = { x, y, w, h };
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     imgui.SetNextWindowFocus();

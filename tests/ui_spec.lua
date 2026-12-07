@@ -6270,38 +6270,74 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(_G.lastIds['##mmcharacter'] or _G.lastIds['##invgrid'] or _G.lastIds['##gil'], nil, 'classic mode: none drawn');
     S.enabled = keepEnabled;
 
-    -- the main menu: ten buttons, each a window; hover says its name and key, a click opens it
-    eq(#mm.BUTTONS, 10);
+    -- the main menu: XIV's seven buttons, each a list of windows and commands, binds shown as they are now
+    local ids = {};
     for _, b in ipairs(mm.BUTTONS) do
-        eq(type(b.act), 'function', 'acts: ' .. b.id);
-        eq(b.cat ~= nil or require('modules.ui.windows.hud').GLYPH[b.glyph] ~= nil, true, 'a picture: ' .. b.id);
+        ids[#ids + 1] = b.id;
+        eq(#b.entries > 0, true, 'entries: ' .. b.id);
+        for _, e in ipairs(b.entries) do eq(type(e.act), 'function', 'acts: ' .. b.id .. ' ' .. e.label); end
+        eq(b.cat ~= nil and require('modules.ui.windows.hud').GLYPH[b.glyph] ~= nil, true, 'a picture: ' .. b.id);
     end
+    eq(table.concat(ids, ' '), 'character duty logs travel party social system', "XIV's order");
+    local function by(id) for _, b in ipairs(mm.BUTTONS) do if b.id == id then return b; end end end
+    local function labels(b) local t = {}; for _, it in ipairs(mm.items(b)) do t[#t + 1] = it[1]; end return table.concat(t, ', '); end
+    eq(labels(by('character')), 'Actions & Traits [P], Currency, Character [C], Armoury Chest [N], Inventory [I], Gear Set',
+        'Character: binds in brackets');
+    local sysLabels = {};
+    for _, it in ipairs(require('modules.ui.windows.system').items()) do sysLabels[#sysLabels + 1] = it[1]; end
+    eq(labels(by('system')), table.concat(sysLabels, ', '), 'System: what the System menu has');
+    -- a rebound key shows at once
+    local hudMod = require('modules.ui.windows.hud');
+    local realKeys = hudMod.keys;
+    hudMod.keys = { keyFor = function (id) return id == 'win_inventory' and 0x18 or realKeys.keyFor(id); end };
+    eq(mm.entryLabel(by('character').entries[5]), 'Inventory [O]', 'rebound');
+    hudMod.keys = realKeys;
+
     imgui.IsItemHovered = function () return hoverId ~= nil and _G.lastButton == hoverId; end
     imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
-    hoverId, tipSeen = '##mmjournal', nil;
+    -- one entry (Duty: the Journal): hover names it, a click opens it at once
+    hoverId, tipSeen = '##mmduty', nil;
     frames(1);
+    hoverId = nil;
     local tip = W.tipText(tipSeen);
-    eq(tip:find('Journal', 1, true) ~= nil and tip:find('Key: J', 1, true) ~= nil, true, 'journal\'s tip: ' .. tip);
+    eq(tip:find('Journal [J]', 1, true) ~= nil, true, "duty's tip: " .. tip);
     wm.close('journal');
-    clickId = '##mmjournal';
+    clickId = '##mmduty';
     frames(1);
     clickId = nil;
-    eq(wm.isOpen('journal'), true, 'a click opens the Journal');
+    eq(wm.isOpen('journal'), true, 'Duty opens the Journal');
+    eq(W.menu, nil, 'no list for one entry');
+    -- more: a click opens the list above the button; the same button closes it; an entry opens its window
+    clickId = '##mmcharacter';
+    frames(1);
+    clickId = nil;
+    eq(W.menu ~= nil and W.menu.mainMenu, 'character', 'the Character list');
+    eq(W.menu.title, 'Character');
+    clickId = '##mmcharacter';
+    frames(1);
+    clickId = nil;
+    eq(W.menu, nil, 'clicked again: closed');
+    eq(mm.press(by('character'), 500, 900, 6), 'list');
+    frames(1);
+    local at = W.menu and W.menu.drawnAt;
+    eq(at ~= nil and at[1] == 500 and at[2] + at[4] == 894, true, 'drawn above the button, from its left edge');
+    wm.close('inventory');
+    clickId = '##mi5';
+    frames(1);
+    clickId = nil;
+    eq(W.menu, nil, 'an entry closes the list');
+    eq(wm.isOpen('inventory'), true, 'and opens its window');
+    wm.close('inventory');
+    mm.press(by('social'), 500, 900, 6);
+    eq(wm.escape(), true, 'Esc');
+    eq(W.menu, nil, 'Esc closes the list');
+    noErrors();
     eq(mm.drawButton(any, mm.BUTTONS[1], 0, 0, 30, false, false, 1), 'drawn', 'not imported: drawn in red and gold');
-    -- imported: its main command's icon, else (an older import) its category's, else drawn
+    -- imported: XIV's main menu icons
     local theme = require('modules.ui.theme');
     local realRaw, asked = theme.raw, {};
-    local have = { Icons = true, ActionMenu = true };
-    theme.raw = function (ref, i)
-        asked[#asked + 1] = ref[1] .. ':' .. tostring(ref[2]);
-        if have[ref[1]] then return { ptr = 1 }, 0, 0, 1, 1, 40, 40; end
-    end
-    local function by(id) for _, b in ipairs(mm.BUTTONS) do if b.id == id then return b; end end end
-    eq(mm.face(any, by('armoury'), 0, 0, 10, 1), 'icon'); eq(asked[1], 'Icons:32', "the Armoury Chest's icon");
-    have.Icons, asked = nil, {};
-    eq(mm.face(any, by('character'), 0, 0, 10, 1), 'icon'); eq(asked[2], 'ActionMenu:18', 'no icon imported: the category');
-    eq(mm.face(any, by('armoury'), 0, 0, 10, 1), 'drawn', 'neither: drawn');
-    eq(mm.ICON_IDS.gearsets, nil, 'Gear Set: no icon of its own');
+    theme.raw = function (ref, i) asked[#asked + 1] = ref[1] .. ':' .. ref[2] .. ':' .. i; return { ptr = 1 }, 0, 0, 1, 1, 32, 32; end
+    eq(mm.face(any, by('travel'), 0, 0, 10, 1), 'icon'); eq(asked[1], 'ActionMenu:18:4', "Travel's icon");
     theme.raw = realRaw;
 
     -- the grid: the inventory's slots (2 of 30 used here), its count on hover; other bags on request

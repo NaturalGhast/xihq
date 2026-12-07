@@ -1,11 +1,11 @@
 --[[
 * XIHQ - the HUD's lower right corner, as XIV's: three elements, each moved and sized in HUD Layout.
-*   Main Menu: a row of round red-and-gold buttons, one per window (Character, Armoury, Actions, Gear Set,
-*     Journal, Inventory, Currency, Map, Party Members, System). Hover: its name and key; click: opens it.
+*   Main Menu: XIV's seven round red-and-gold buttons (Character, Duty, Logs, Travel, Party, Social, System).
+*     A click opens its list above it, each entry with its key bind; one with a single entry opens it at once.
 *   Inventory Grid: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
 *     Hover: "Inventory 52/80"; click: the Inventory; right-click: which bags it shows.
 *   Gil: how much you have, in XIV's gold digits, by a gil coin. Click: Currency.
-* The icons and digits are XIV's when imported (ActionMenu's category icons, Money's digits); drawn otherwise.
+* The icons and digits are XIV's when imported (ActionMenu's main menu icons, Money's digits); drawn otherwise.
 --]]
 
 local imgui = require('imgui');
@@ -21,53 +21,110 @@ local function hud() return require('modules.ui.windows.hud'); end
 -- ---------------------------------------------------------------- the main menu
 
 M.ICON, M.ICON_GAP = 30, 4;    -- at 1080p
-M.CATEGORY = { 'ActionMenu', 18 };   -- XIV's main menu category icons (1 Character, 2 Duty, 3 Items, ...)
--- XIV's own icon for a button (its main command's, in the import's 'Icons'), tried before the category icon.
--- Party Members and System keep the category's (Social's faces, XIV's logo); Gear Set has none (XIV shows the job's).
-M.ICON_IDS = { character = 1, inventory = 2, armoury = 32, actions = 4, journal = 5, currency = 63, map = 7 };
+M.CATEGORY = { 'ActionMenu', 18 };   -- XIV's main menu icons: 1 Character, 2 Duty, 3 Logs, 4 Travel, 5 Party, 6 Social, 7 System
 
 local function toggle(id) return function () wm().toggle(id); end; end
+local function settings(page)
+    return function () local sys = require('modules.ui.windows.system'); if sys.openSettings then sys.openSettings(page); end end;
+end
+local function leave(kind) return function () require('modules.ui.logout').ask(kind); end; end
 
--- In XIV's order: Character's, Duty's, Items', Travel's, Social's, then System.
--- cat: the category icon that fits (none: drawn); glyph: hud.GLYPH's drawing; key: its keybind's id.
+-- XIV's seven buttons, each a list of what it opens (entry: label, key = its keybind's id, win = the window it
+-- opens, act). One with a single entry opens it at once. cat: its icon; glyph: hud.GLYPH's, when not imported.
 M.BUTTONS = {
-    { id = 'character', label = 'Character', win = 'character', key = 'win_character', cat = 1, glyph = 'character' },
-    { id = 'armoury', label = 'Armoury Chest', win = 'armoury', key = 'win_armoury', glyph = 'armoury',
-      act = function ()
-          if wm().isOpen('armoury') then wm().close('armoury'); else require('modules.ui.windows.armoury').show(); end
-      end },
-    { id = 'actions', label = 'Actions & Traits', win = 'actions', key = 'win_actions', glyph = 'actions' },
-    { id = 'gearsets', label = 'Gear Set', win = 'gearsets', key = 'win_gearsets', glyph = 'gearsets' },
-    { id = 'journal', label = 'Journal', win = 'journal', key = 'win_journal', cat = 2, glyph = 'journal' },
-    { id = 'inventory', label = 'Inventory', win = 'inventory', key = 'win_inventory', cat = 3, glyph = 'inventory' },
-    { id = 'currency', label = 'Currency', win = 'currency', key = 'win_currency', glyph = 'currency' },
-    { id = 'map', label = 'Map', win = 'areamap', key = 'win_map', cat = 5, glyph = 'map' },
-    { id = 'party', label = 'Party Members', win = 'members', cat = 6, glyph = 'members' },
-    { id = 'system', label = 'System', win = 'system', key = 'menu', cat = 7, glyph = 'settings', more = true },
+    { id = 'character', label = 'Character', cat = 1, glyph = 'character', entries = {
+        { label = 'Actions & Traits', key = 'win_actions', win = 'actions' },
+        { label = 'Currency', key = 'win_currency', win = 'currency' },
+        { label = 'Character', key = 'win_character', win = 'character' },
+        { label = 'Armoury Chest', key = 'win_armoury', win = 'armoury', act = function ()
+            if wm().isOpen('armoury') then wm().close('armoury'); else require('modules.ui.windows.armoury').show(); end
+        end },
+        { label = 'Inventory', key = 'win_inventory', win = 'inventory' },
+        { label = 'Gear Set', key = 'win_gearsets', win = 'gearsets' },
+    } },
+    { id = 'duty', label = 'Duty', cat = 2, glyph = 'journal', entries = {
+        { label = 'Journal', key = 'win_journal', win = 'journal' },
+    } },
+    { id = 'logs', label = 'Logs', cat = 3, glyph = 'synth', entries = {
+        { label = 'Synthesis', win = 'synth' },
+    } },
+    { id = 'travel', label = 'Travel', cat = 4, glyph = 'map', entries = {
+        { label = 'Map', key = 'win_map', win = 'areamap' },
+    } },
+    { id = 'party', label = 'Party', cat = 5, glyph = 'members', entries = {
+        { label = 'Party Members', win = 'members' },
+        { label = 'Party List', key = 'win_party', win = 'party' },
+    } },
+    { id = 'social', label = 'Social', cat = 6, glyph = 'search', entries = {
+        { label = 'Search', win = 'search' },
+        { label = 'Trade', win = 'ptrade' },
+        { label = 'Bazaar', win = 'bazaar' },
+        { label = 'Auction House', win = 'auction' },
+    } },
+    { id = 'system', label = 'System', cat = 7, glyph = 'settings', key = 'menu', entries = {
+        { label = 'XIHQ Configuration', act = settings() },
+        { label = 'System Configuration', win = 'sysconfig' },
+        { label = 'HUD Layout', act = function () require('modules.ui.hudlayout').open(); end },
+        { label = 'Keybinds', act = settings('Keybind') },
+        { label = 'Original Main Menu', act = function ()
+            local sys = require('modules.ui.windows.system');
+            if sys.gameMenu then sys.gameMenu(); end
+        end },
+        { label = 'Log Out', act = leave('logout') },
+        { label = 'Exit Game', act = leave('shutdown') },
+    } },
 };
-for _, b in ipairs(M.BUTTONS) do b.act = b.act or toggle(b.win); end
+for _, b in ipairs(M.BUTTONS) do
+    for _, e in ipairs(b.entries) do e.act = e.act or toggle(e.win); end
+end
 
 local GOLD, GOLD_DARK, GOLD_LIGHT = { 0.86, 0.69, 0.36 }, { 0.40, 0.28, 0.10 }, { 1.00, 0.90, 0.62 };
 local RED, RED_LIGHT = { 0.50, 0.09, 0.07 }, { 0.70, 0.18, 0.12 };
 
----A key bind's name for a button ('' when it has none).
-function M.keyName(b)
+---A keybind's name ('' when it has none). key: the bind's id.
+function M.keyName(key)
     local keys = hud().keys;
-    local k = b.key and keys and keys.keyFor and keys.keyFor(b.key) or 0;
+    local k = key and keys and keys.keyFor and keys.keyFor(key) or 0;
     if not k or k == 0 then return ''; end
     return require('modules.keys.dik').name(k);
 end
 
----The picture inside a button's ring: the imported icon cut round, else a red face with its glyph in gold.
+---An entry as its list shows it: "Inventory [I]" (the bind as it is now), or its name alone.
+function M.entryLabel(e)
+    local k = M.keyName(e.key);
+    return k ~= '' and (e.label .. ' [' .. k .. ']') or e.label;
+end
+
+---A button's list: { label, act } for W.openMenu.
+function M.items(b)
+    local out = {};
+    for _, e in ipairs(b.entries) do out[#out + 1] = { M.entryLabel(e), e.act }; end
+    return out;
+end
+
+---Whether a button's list is the one open.
+function M.listOpen(b) return W.menu ~= nil and W.menu.mainMenu == b.id; end
+
+---A click on a button: its list opens above it (its left edge at the button's; closed by a click elsewhere or
+---Esc), or closes when it was open. A button with one entry opens that at once. x, top: the button's.
+function M.press(b, x, top, gap)
+    if M.listOpen(b) then W.closeMenu(); return 'closed'; end
+    if #b.entries == 1 then
+        W.closeMenu();
+        b.entries[1].act();
+        return 'opened';
+    end
+    W.openMenu(b.label, M.items(b));
+    W.menu.mainMenu, W.menu.x, W.menu.bottom = b.id, x, top - (gap or 0);
+    return 'list';
+end
+
+---The picture inside a button's ring: XIV's icon cut round, else a red face with its glyph in gold.
 function M.face(dl, b, cx, cy, r, s)
-    -- its own icon, else its category's (an import from before the icons: only those), else drawn
-    local tex, u0, v0, u1, v1;
-    local inset = 0.05;   -- a main command icon: its thin edge
-    if M.ICON_IDS[b.id] then tex, u0, v0, u1, v1 = theme.raw({ 'Icons', M.ICON_IDS[b.id] }, 1); end
-    if not tex and b.cat then tex, u0, v0, u1, v1 = theme.raw(M.CATEGORY, b.cat); inset = 0.1; end   -- its thicker frame
+    local tex, u0, v0, u1, v1 = theme.raw(M.CATEGORY, b.cat);
     if tex then
-        -- the square icon's own frame left out, the rest cut round
-        local iu, iv = (u1 - u0) * inset, (v1 - v0) * inset;
+        -- the square icon's own frame left out (its outer tenth), the rest cut round
+        local iu, iv = (u1 - u0) * 0.1, (v1 - v0) * 0.1;
         local ok = pcall(dl.AddImageRounded, dl, tex.ptr, { cx - r, cy - r }, { cx + r, cy + r },
             { u0 + iu, v0 + iv }, { u1 - iu, v1 - iv }, 0xFFFFFFFF, r);
         if ok then return 'icon'; end
@@ -79,7 +136,7 @@ function M.face(dl, b, cx, cy, r, s)
     return 'drawn';
 end
 
----One round button: a shadow, the gold ring, the face. hover: lit; open: its window is up (a glow).
+---One round button: a shadow, the gold ring, the face. hover: lit; open: its list is up (a glow).
 function M.drawButton(dl, b, x, y, size, hover, open, s)
     local r = size / 2;
     local cx, cy = x + r, y + r;
@@ -95,12 +152,6 @@ end
 
 function M.menuWidth() return #M.BUTTONS * (M.ICON + M.ICON_GAP) - M.ICON_GAP; end
 
----The More windows list (those with no button: Synthesis, Search, Bazaar, ...).
-function M.more()
-    local h = hud();
-    if h.moreWindows then return h.moreWindows(); end
-end
-
 local function drawMenu(win)
     local s, dl = win.s, win.dl;
     local size, gap = M.ICON * s, M.ICON_GAP * s;
@@ -108,17 +159,15 @@ local function drawMenu(win)
         local x = win.x + (i - 1) * (size + gap);
         imgui.SetCursorScreenPos({ x, win.y });
         local _, y, hover = W.hit('##mm' .. b.id, size, size);
-        local open = b.win and wm().isOpen(b.win);
+        local one = #b.entries == 1 and b.entries[1];
+        local open = M.listOpen(b) or (one and one.win and wm().isOpen(one.win));
         M.drawButton(dl, b, x, y, size, hover, open, s);
-        if hover then
-            local k = M.keyName(b);
-            local lines = { { b.label, theme.C.title, 14, true } };
-            if k ~= '' then lines[#lines + 1] = { 'Key: ' .. k, theme.C.dim, 12 }; end
-            if b.more then lines[#lines + 1] = { 'Right-click: more windows', theme.C.dim, 12 }; end
-            W.tip(lines);
+        if hover and not M.listOpen(b) then
+            local name = one and M.entryLabel(one) or b.label;
+            local k = not one and M.keyName(b.key) or '';
+            W.tip({ { k ~= '' and (name .. ' [' .. k .. ']') or name, theme.C.title, 14, true } });
         end
-        if imgui.IsItemClicked(0) then b.act(); end
-        if b.more and imgui.IsItemClicked(1) then M.more(); end
+        if imgui.IsItemClicked(0) then M.press(b, x, y, 6 * s); end
     end
 end
 
