@@ -210,11 +210,14 @@ local function keysTab(k)
     imgui.Separator();
     imgui.TextWrapped('Click a key, then press the one you want. Esc keeps it; Backspace or Delete clears it. Menus, events, and anything with Ctrl or Alt held keep the game\'s own keys.');
     if keys.captureNote then imgui.TextColored({ 1, 0.85, 0.4, 1 }, keys.captureNote); end
+    check('Show every control', 'show_all', k);
+    tip('Move left / right and Turn left / right are two ways to use the same keys: the list shows the pair your layout uses.');
+    local showAll = rawget(k, 'show_all') == true;
     for _, group in ipairs(keys.GROUPS) do
         imgui.Spacing();
         imgui.TextDisabled(group);
         for _, a in ipairs(keys.ACTIONS) do
-            if a.group == group then
+            if a.group == group and keys.listed(a, showAll) then
                 local label = keys.capturing == a.id and 'Press a key...' or dik.name(keys.keyFor(a.id));
                 if imgui.Button(label .. '##key_' .. a.id, { 130, 0 }) then keys.startCapture(a.id); end
                 imgui.SameLine();

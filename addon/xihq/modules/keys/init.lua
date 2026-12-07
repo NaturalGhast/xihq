@@ -113,6 +113,26 @@ M.PRESETS = {
 };
 M.PRESET_ORDER = { 'game', 'wow' };
 
+-- Move left / right (the game's A / D: the character turns to run that way) and Turn left / right (XIHQ turns it
+-- in place) are two ways to use the same keys: each layout uses one pair and leaves the other without keys, so
+-- the list of keys shows the pair in use (both kept: the XI layout needs Move left / right).
+M.PAIRS = { left = 'move', right = 'move', turn_left = 'turn', turn_right = 'turn' };
+M.PRESET_PAIR = { game = 'move', wow = 'turn' };
+
+---Whether a control is in the list of keys: all with showAll; of the two pairs, the one the layout uses, and
+---the other once you've put a key on either of it yourself.
+function M.listed(a, showAll)
+    local pair = M.PAIRS[a.id];
+    if not pair or showAll then return true; end
+    local preset = S and rawget(S, 'preset') or 'game';
+    if pair == (M.PRESET_PAIR[preset] or 'move') then return true; end
+    local b = S and rawget(S, 'binds');
+    for id, p in pairs(M.PAIRS) do
+        if p == pair and b and (tonumber(rawget(b, id)) or 0) ~= 0 then return true; end
+    end
+    return false;
+end
+
 ---The key a control is on now (0: none).
 function M.keyFor(id)
     local own = S and S.binds and S.binds[id];
@@ -266,7 +286,9 @@ function M.key_state(e)
     M.turnAxis, M.strafing = 0, false;
     if not e.data_raw or not S then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
-    if M.capturing then M.capture(p); return; end
+    -- a key being picked (or the picked one still held): XIHQ handled this poll first (M.pickState), or does it here
+    if M.pollPicked then M.pollPicked = false; else M.pickState(e); M.pollPicked = false; end
+    if M.capturing then return; end
     local held = dik.held(p);
     M.heldMods = held;
     M.modHeld = held >= dik.CTRL;   -- Ctrl or Alt
@@ -361,10 +383,10 @@ end
 ---key_data: a key whose meaning changed doesn't also reach the game as a buffered press.
 function M.key_data(e)
     if not S then return; end
+    if M.pickKeyData(e) then return; end
     local free = S.enabled and not M.bypass();
     if e.key and not M.capturing and comboEvent('dik', e.key, e.down, free) then e.blocked = true; return; end
     if not free then return; end
-    if M.capturing then e.blocked = true; return; end
     if (e.key == DIK_ENTER or e.key == DIK_NUMENTER) and not M.modHeld then
         if e.down then
             if enterPressed() then e.blocked = true; end
@@ -380,7 +402,7 @@ end
 ---key (window messages): the same keys' WM_KEYDOWN/UP don't reach the game either, in case it reads a key
 ---there as well as from DirectInput. The scan code is the DirectInput key (extended keys + 0x80).
 function M.windowKey(e)
-    if not S or M.capturing then return; end
+    if not S or M.pickWindowKey(e) then return; end
     local lp = e.lparam or 0;
     local scan = bit.band(bit.rshift(lp, 16), 0xFF);
     if bit.band(lp, 0x01000000) ~= 0 then scan = scan + 0x80; end
@@ -396,6 +418,73 @@ function M.windowKey(e)
 end
 
 -- ---------------------------------------------------------------- picking a key (the settings window)
+-- While a key is being picked nothing pressed reaches the game or acts in XIHQ (its chat, Esc, its keys): not
+-- in the key state the game reads, not as a buffered press, not as a window message. Keys still held once it
+-- is picked (the bind itself, its modifiers) stay kept from both, repeats and release included, until let go.
+-- Run first in each of the three, before anything else of XIHQ's sees the key (xihq.lua).
+local picked = { state = {}, dik = {}, vk = {} };   -- keys kept until let go, per way the game reads them
+M.picked = picked;
+M.pollPicked = false;   -- this poll's key state was handled already (xihq.lua calls pickState first)
+local UP_POLLS = 60;    -- a key the key state reads as up this long has no release still to come
+
+---key_state, first of all: while picking, the picked key is found and the game sees no key; after, the keys
+---still held from it stay unseen until let go. True while picking (every key cleared).
+function M.pickState(e)
+    if not e.data_raw then return false; end
+    local p = ffi.cast('uint8_t*', e.data_raw);
+    M.pollPicked = true;
+    if M.capturing then
+        for k = 1, 255 do
+            if p[k] >= 0x80 then picked.state[k], picked.dik[k], picked.vk[k] = true, 0, 0;
+            else picked.state[k] = nil; end
+        end
+        M.capture(p);   -- clears every key
+        return true;
+    end
+    for k in pairs(picked.state) do
+        if p[k] >= 0x80 then p[k] = 0; else picked.state[k] = nil; end
+    end
+    -- a release the events never brought (let go in another window): forgotten after a while
+    for _, ch in ipairs({ 'dik', 'vk' }) do
+        for k, n in pairs(picked[ch]) do
+            if p[k] >= 0x80 or picked.state[k] then picked[ch][k] = 0;
+            elseif n + 1 >= UP_POLLS then picked[ch][k] = nil;
+            else picked[ch][k] = n + 1; end
+        end
+    end
+    return false;
+end
+
+-- A key event (ch: 'dik' or 'vk'): true when it is kept from the game and from XIHQ.
+local function pickEvent(ch, k, down)
+    if not k or k == 0 then return M.capturing ~= nil; end
+    if M.capturing then
+        picked[ch][k] = down and 0 or nil;
+        return true;
+    end
+    if picked[ch][k] == nil then return false; end
+    if not down then picked[ch][k] = nil; end   -- its release: the last of it
+    return true;
+end
+
+---key_data, first of all: true (and blocked) for a key being picked, or the picked key's repeats and release.
+function M.pickKeyData(e)
+    if not S or not pickEvent('dik', e.key, e.down) then return false; end
+    e.blocked = true;
+    return true;
+end
+
+---key (window messages), first of all: the same for their WM_KEYDOWN / UP (by scan code, as DirectInput's).
+function M.pickWindowKey(e)
+    if not S then return false; end
+    local lp = e.lparam or 0;
+    local scan = bit.band(bit.rshift(lp, 16), 0xFF);
+    if bit.band(lp, 0x01000000) ~= 0 then scan = scan + 0x80; end
+    if not pickEvent('vk', scan, bit.band(lp, 0x80000000) == 0) then return false; end
+    e.blocked = true;
+    return true;
+end
+
 
 local before = {};
 local modOnly;   -- a modifier pressed with nothing else yet: let go alone, it is the key itself

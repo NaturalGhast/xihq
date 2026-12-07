@@ -47,13 +47,16 @@ key to start.
 2. Press the new key. Hold **Ctrl**, **Alt** or **Shift** with it for a combination (Alt+X, Ctrl+1).
 3. **Esc** keeps the old key. **Backspace** or **Delete** clears it, so the control has no key.
 
-If another control was on that key, it loses it, and a note under the preset says which.
+If another control was on that key, it loses it, and a note under the preset says which. The key you
+press to pick a bind does nothing else, in the game or in XIHQ, until you let it go.
 
 **Start from a layout**
 - **Start from** puts every control back on one layout's keys and clears your changes:
   - **XI (the game's keys)**: A and D turn the character to run that way.
   - **WoW / XIV style**: A and D turn, Q and E strafe, S backs up while still facing ahead.
 - The same from chat: `/xihq keys game` or `/xihq keys wow`.
+- The list shows the pair the layout uses: *Move left / right* for XI, *Turn left / right* for WoW / XIV
+  style. **Show every control** shows the other pair too (it also shows once you give either of it a key).
 
 **Turn speed**
 - How fast *Turn left* and *Turn right* turn you, in degrees a second.

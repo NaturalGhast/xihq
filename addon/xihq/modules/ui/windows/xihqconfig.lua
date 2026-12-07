@@ -301,10 +301,13 @@ local function keysPage(ctx)
     slider(ctx, k, 'turn_rate', 'Turn speed', nil, 60, 360, 1, function (v) return v .. ' deg/s'; end);
     note(ctx, "Click a key, then press the one you want. Esc keeps it; Backspace or Delete clears it. Menus, events, and anything with Ctrl or Alt held keep the game's own keys.");
     if keys.captureNote then note(ctx, keys.captureNote, theme.C.accent); end
+    toggle(ctx, k, 'show_all', 'Show every control',
+        'Move left / right and Turn left / right are two ways to use the same keys: the list shows the pair your layout uses.');
+    local showAll = get(k, 'show_all') == true;
     for _, group in ipairs(keys.GROUPS) do
         heading(ctx, group);
         for _, a in ipairs(keys.ACTIONS) do
-            if a.group == group then
+            if a.group == group and keys.listed(a, showAll) then
                 local y = label(ctx, a.label);
                 local native = a.native and a.native[1];
                 local extra;

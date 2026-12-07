@@ -100,7 +100,9 @@ test('picking a key: the next press, Esc keeps it, Backspace clears it', functio
     eq(keys.keyFor('nearest'), TAB, 'Target nearest on Tab');
     eq(keys.keyFor('cycle'), 0, 'Switch target lost Tab');
     eq(keys.captureNote ~= nil, true, 'and says so');
-    only(frame({ TAB }), { F8 }, 'Tab now targets the nearest');
+    only(frame({ TAB }), {}, 'Tab still held from picking it: still kept');
+    frame({});
+    only(frame({ TAB }), { F8 }, 'pressed again, Tab targets the nearest');
     only(frame({ F8 }), {}, 'F8 no longer does');
 
     keys.startCapture('nearest'); frame({}); frame({ ESC });
@@ -345,6 +347,95 @@ test('classic mode: the jump, buttons, held keys and what waited for the game st
     classic.apply(s, d);
     eq(table.concat(calls, ' '), 'jump:true', 'jump back, nothing cleared');
     eq(B.on, true, 'buttons back'); eq(keypass.on, true, 'keys over windows back');
+end);
+
+test('picking a key: the press, its repeats and release reach neither the game nor XIHQ, modifiers too', function ()
+    keys.usePreset('game');
+    local dik = require('modules.keys.dik');
+    local X, SLASH = 0x2D, 0x35;
+    local fired = {};
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    local function ev(k, down) local e = { key = k, down = down, blocked = false }; keys.key_data(e); return e.blocked; end
+    local function msg(k, up, rep)
+        local lp = bit.lshift(k, 16);
+        if rep then lp = bit.bor(lp, 0x40000000); end
+        if up then lp = bit.bor(lp, 0x80000000); end
+        local e = { lparam = lp, blocked = false };
+        keys.windowKey(e);
+        return e.blocked;
+    end
+    keys.startCapture('win_currency');
+    frame({});
+    -- while picking: any key, as a buffered press and as a window message, is nobody's
+    eq(ev(SLASH, true), true, '/ pressed while picking: kept (chat would open)');
+    eq(msg(SLASH), true, 'and its window message');
+    eq(ev(SLASH, false), true, 'its release');
+    eq(msg(SLASH, true), true, 'its release message');
+    -- Ctrl+X: picked
+    eq(ev(LCTRL, true), true, 'Ctrl');
+    frame({ LCTRL });
+    eq(ev(X, true), true, 'X');
+    only(frame({ LCTRL, X }), {}, 'the game sees nothing as it is picked');
+    eq(keys.keyFor('win_currency'), dik.CTRL + X, 'Ctrl+X');
+    -- still held after: nobody's, its repeats and release included
+    only(frame({ LCTRL, X }), {}, 'still held: kept from the game');
+    eq(#fired, 0, 'and Currency did not open');
+    eq(msg(X, false, true), true, 'a repeat');
+    eq(ev(X, true), true, 'a late press event of the same press');
+    eq(ev(X, false), true, 'X let go');
+    eq(msg(X, true), true, 'its release message');
+    only(frame({ LCTRL }), {}, 'Ctrl still held: kept');
+    eq(ev(LCTRL, false), true, 'Ctrl let go');
+    frame({});
+    -- let go: back to normal, and the bind works
+    eq(ev(X, true), false, 'a fresh X reaches the game');
+    ev(X, false);
+    frame({ LCTRL, X });
+    eq(fired[1], 'win_currency', 'Ctrl+X opens Currency now');
+    frame({});
+    -- a modifier alone: its release, which comes after it is picked, is kept too
+    fired = {};
+    keys.startCapture('walk');
+    frame({});
+    eq(ev(LSHIFT, true), true, 'Shift pressed');
+    frame({ LSHIFT });
+    frame({});
+    eq(keys.keyFor('walk'), LSHIFT, 'Left Shift alone');
+    eq(keys.capturing, nil, 'done');
+    eq(ev(LSHIFT, false), true, 'its release, after: kept');
+    eq(keys.pickKeyData({ key = LSHIFT, down = true }), false, 'a new press is not the picking\'s');
+    ev(LSHIFT, false);
+    -- a release that never comes as an event is forgotten after a while
+    keys.startCapture('lock');
+    frame({});
+    ev(Q, true);
+    frame({ Q });
+    eq(keys.keyFor('lock'), Q, 'Q');
+    for _ = 1, 80 do frame({}); end
+    eq(keys.pickKeyData({ key = Q, down = true }), false, 'Q\'s lost release forgotten');
+    keys.onAction = function () end
+    keys.usePreset('game');
+end);
+
+test('the list of keys shows the move / turn pair the layout uses (all with Show every control)', function ()
+    local by = keys.byId;
+    keys.usePreset('game');
+    eq(keys.listed(by.left), true, 'XI: Move left');
+    eq(keys.listed(by.turn_left), false, 'XI: Turn left hidden (no key)');
+    eq(keys.listed(by.turn_right), false, 'XI: Turn right hidden');
+    eq(keys.listed(by.turn_left, true), true, 'shown with Show every control');
+    eq(keys.listed(by.forward), true, 'others always');
+    keys.usePreset('wow');
+    eq(keys.listed(by.turn_left), true, 'WoW: Turn left');
+    eq(keys.listed(by.left), false, 'WoW: Move left hidden');
+    eq(keys.listed(by.strafe_left), true, 'strafing always');
+    -- a key you put on the other pair yourself: that pair shows
+    keys.usePreset('game');
+    keys.assign('turn_left', 0x10);
+    eq(keys.listed(by.turn_left), true, 'bound by you: shown');
+    eq(keys.listed(by.turn_right), true, 'with its other half');
+    keys.usePreset('game');
+    eq(keys.listed(by.turn_left), false, 'the layout again: hidden');
 end);
 
 return results;

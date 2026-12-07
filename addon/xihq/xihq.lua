@@ -95,6 +95,7 @@ local defaults = T{
         preset       = 'game',  -- 'game' (the game's own keys) or 'wow' (A/D turn, Q/E strafe)
         turn_rate    = 180,     -- degrees a second for Turn left / Turn right
         binds        = T{},     -- keys you changed: control id -> DirectInput key (0: none)
+        show_all     = false,   -- the list of keys shows both Move and Turn pairs (not only the layout's)
     },
     ui = T{
         enabled        = true,  -- XIHQ's own windows (Character, Inventory, Actions, hotbars, ...)
@@ -314,6 +315,7 @@ ashita.events.register('text_in', 'xihq_text_in', function (e)
 end);
 
 ashita.events.register('key', 'xihq_key', function (e)
+    if keys.pickWindowKey(e) then return; end   -- a key being picked in the settings: nobody's but the picker's
     chatmod.key(e);
     if not e.blocked and not (imgui.GetIO() or {}).WantTextInput then keys.windowKey(e); end
 end);
@@ -340,6 +342,7 @@ local function typingInWindow()
 end
 
 local function keyData(e)
+    if keys.pickKeyData(e) then return; end   -- a key being picked in the settings (and its release)
     chatmod.key_data(e);
     if e.blocked then return; end
     if typingInWindow() then e.blocked = true; return; end
@@ -360,6 +363,7 @@ ashita.events.register('key_data', 'xihq_key_data', function (e)
 end);
 ashita.events.register('key_state', 'xihq_key_state', function (e)
     pcall(require('lib.keypass').key_state, e);   -- keys held before a window was clicked stay held
+    keys.pickState(e);   -- a key being picked in the settings: the game and XIHQ see no key (keys.key_state knows)
     chatmod.key_state(e);
     if e.data_raw and typingInWindow() then
         local p = ffi.cast('uint8_t*', e.data_raw);
