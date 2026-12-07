@@ -171,7 +171,7 @@ test('every window draws without errors', function ()
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
-    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##sys1', '##aja16', '##close', '##xihq_minimap', '##xihq_areamap', '##am_areas' }) do
+    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##sys1', '##aja16', '##close', '##xihq_minimap', '##xihq_areamap', '##am_region' }) do
         eq(_G.lastIds[id], true, 'drawn: ' .. id);
     end
     for _, t in ipairs(errorsShown) do eq(t:find('world') == nil, true, 'window says: ' .. t); end
@@ -2260,6 +2260,23 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     eq(#g[1].zones, 2, 'its areas');
     eq(g[2].name, 'Palborough Mines', 'else its first area');
     eq(g[3].name, area.ELSEWHERE, 'areas the Map menu leaves out come last');
+    -- the region and area lists under the breadcrumb: a few rows tall, scrolled, kept on the screen
+    local ri = area.regionItems();
+    eq(#ri .. ' ' .. ri[1].label, "3 San d'Oria", 'the regions');
+    local ai = area.areaItems(g[1], { zone = 230 }, true);
+    eq(ai[1].head .. '|' .. ai[2].label .. '|' .. tostring(ai[2].note) .. '|' .. tostring(ai[3].note),
+        "San d'Oria|West Ronfaure|nil|(you)", 'a region\'s areas under its name, yours marked');
+    local many = {};
+    for i = 1, 60 do many[i] = { key = i, label = 'Area ' .. i }; end
+    local sw = imgui.GetIO().DisplaySize.x;
+    area.openList('##am_region', { x = sw - 40, y = 100, w = 80, h = 30 }, many, 30, function () end);
+    W.drawDrop();
+    local at = W.drop and W.drop.drawnAt;
+    local ts = require('modules.ui.theme').s or 1;
+    eq(at ~= nil and math.abs(at[4] - (12 + area.LIST_ROWS * 26) * ts) < 1e-6, true, 'as tall as its rows, no taller');
+    eq(at[1] + at[3] <= sw and at[1] >= 0, true, 'kept on the screen');
+    eq(at[2] >= 130, true, 'under its line');
+    W.closeDrop();
     local f = area.floors(143);
     eq(#f .. ' ' .. f[1].map .. ' ' .. f[2].map, '2 1 2', 'maps in order');
     -- you, in West Ronfaure, on its map

@@ -4,9 +4,9 @@
 * other area's maps can be looked at too, from the game's own Map menu groups.
 *
 * Drag: move the map.  Wheel or the rail: zoom.  Right-click: place or remove markers.  As XIV's: its frame,
-* a strip on top (a smaller / bigger map, close), buttons down the left (all areas, back to you, who to show,
-* kept on you, the zoom rail), the region / area / map at the top left (click for others), and X / Y under
-* it. Opening it again always starts on you.
+* a strip on top (a smaller / bigger map, close), buttons down the left (back to you, who to show, kept on
+* you, the zoom rail), the region / area / map at the top left (click for a list of the others), and X / Y
+* under it. Opening it again always starts on you.
 --]]
 
 local imgui = require('imgui');
@@ -18,7 +18,7 @@ local mini  = require('modules.ui.windows.minimap');
 local M = {};
 
 -- What is being looked at. follow: your own map, kept on you.
-local V = { follow = true, zoom = 1.6, search = { '' }, browse = false, open = {} };
+local V = { follow = true, zoom = 1.6 };
 M.V = V;
 
 M.ZOOM_MIN, M.ZOOM_MAX = 0.8, 10;
@@ -140,51 +140,45 @@ M.menuItems = menuItems;
 
 -- ---------------------------------------------------------------- drawing
 
-local function drawBrowser(x0, y0, bw, bh, s, me)
-    local dl = imgui.GetWindowDrawList();
-    theme.panel(dl, x0, y0, x0 + bw, y0 + bh);
-    imgui.SetCursorScreenPos({ x0 + 6 * s, y0 + 6 * s });
-    imgui.PushItemWidth(bw - 12 * s);
-    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
-    imgui.InputTextWithHint('##mapsearch', 'Search areas', V.search, 64);
-    imgui.PopStyleColor(1);
-    imgui.PopItemWidth();
-    local query = (V.search[1] or ''):lower();
-    local ly = y0 + 40 * s;
-    imgui.SetCursorScreenPos({ x0 + 4 * s, ly });
-    if imgui.BeginChild('##mapzones', { bw - 8 * s, math.max(20 * s, bh - (ly - y0) - 4 * s) }, ImGuiChildFlags_None,
-            ImGuiWindowFlags_NoBackground) then
-        local cdl = imgui.GetWindowDrawList();
-        local w = bw - 20 * s;
-        for _, g in ipairs(M.groups()) do
-            local shown = {};
-            for _, z in ipairs(g.zones) do
-                if query == '' or z.name:lower():find(query, 1, true) then shown[#shown + 1] = z; end
-            end
-            if #shown > 0 then
-                local open = query ~= '' or V.open[g.id];
-                local hx, hy, hh = W.hit('##grp' .. g.id, w, 26 * s);
-                W.text(cdl, hx + 4 * s, hy + 4 * s, (open and '- ' or '+ ') .. g.name, hh and theme.C.accent or theme.C.gold, 14, true);
-                theme.rule(cdl, hx, hx + w, hy + 24 * s);
-                if imgui.IsItemClicked(0) and query == '' then V.open[g.id] = not V.open[g.id]; end
-                if open then
-                    for _, z in ipairs(shown) do
-                        local zx, zy, zh = W.hit('##zone' .. g.id .. '_' .. z.id, w, 24 * s);
-                        local on = z.id == V.zone;
-                        if on or zh then
-                            cdl:AddRectFilled({ zx, zy }, { zx + w, zy + 24 * s }, theme.u32(on and theme.C.select or theme.C.hover), 4 * s);
-                        end
-                        local here = me and me.zone == z.id;
-                        W.text(cdl, zx + 16 * s, zy + 4 * s, z.name .. (here and '  (you)' or ''),
-                            on and theme.C.title or (zh and theme.C.text or theme.C.dim), 13);
-                        if imgui.IsItemClicked(0) then M.show(z.id); end
-                    end
-                end
-            end
-        end
-    end
-    imgui.EndChild();
+-- The region, area and map lists: XIHQ's dropdown list under their line of the breadcrumb, a few rows tall,
+-- scrolled.
+M.LIST_ROWS = 14;
+
+local function groupById(id)
+    for _, g in ipairs(M.groups()) do if g.id == id then return g; end end
+    return nil;
 end
+
+---The regions, as list items.
+function M.regionItems()
+    local items = {};
+    for _, g in ipairs(M.groups()) do items[#items + 1] = { key = g.id, label = g.name }; end
+    return items;
+end
+
+---A region's areas, as list items (its name on top when asked); yours marked.
+function M.areaItems(g, me, head)
+    local items = {};
+    if head then items[1] = { head = g.name }; end
+    for _, z in ipairs(g.zones) do
+        items[#items + 1] = { key = z.id, label = z.name, note = (me and me.zone == z.id) and '(you)' or nil };
+    end
+    return items;
+end
+
+---Opens a list under a breadcrumb line (box: x, y, w, h), as wide as its longest item.
+local function openList(id, box, items, current, pick)
+    local s = theme.s or 1;
+    local w = box.w;
+    for _, it in ipairs(items) do
+        local tw = W.measure(it.head or it.label, 14) + 48 * s;
+        if it.note then tw = tw + W.measure(it.note, 12) + 16 * s; end
+        w = math.max(w, tw);
+    end
+    W.drop = { id = id, fresh = true, drawn = true, items = items, current = current, pick = pick, rows = M.LIST_ROWS,
+        x = box.x, y = box.y, fh = box.h, w = math.min(w, 360 * s) };
+end
+M.openList = openList;
 
 -- FFXIV's area map pieces (imported): its frame, the buttons down its left, the zoom rail
 local AM = { 'AreaMap', 6 };
@@ -298,13 +292,7 @@ function M.draw(win)
     local x0, y0, x1, y1 = win.x, win.y, win.x + win.w, win.y + win.h;
     local floors = M.floors(V.zone);
 
-    -- the list of areas on the left, when open (the up button)
     local ax0 = x0;
-    if V.browse then
-        local bw = math.min(260 * s, win.w * 0.45);
-        drawBrowser(x0 + 4 * s, y0 + 4 * s, bw, y1 - y0 - 8 * s, s, me);
-        ax0 = x0 + bw + 10 * s;
-    end
     local ax1, ay0, ay1 = x1, y0, y1;
     local aw, ah = ax1 - ax0, ay1 - ay0;
     if aw < 40 * s or ah < 40 * s then return; end
@@ -343,9 +331,6 @@ function M.draw(win)
         draws[#draws + 1] = draw;
         by = by + bs + gap;
         return clicked;
-    end
-    if button('##am_areas', M.PART.areas, V.browse and 'Close the list of areas' or 'All areas', '^') then
-        V.browse = not V.browse;
     end
     if button('##am_home', M.PART.locate, 'Your location', 'o') then M.home(); end
     local showAt = { bx + bs + 4 * s, by };
@@ -386,48 +371,57 @@ function M.draw(win)
     local g = groupOf(V.zone);
     local lx, ly = bx + bs + 14 * s, ay0 + 10 * s;
     local lines = {};
+    local boxes = {};
     local function crumb(id, text, size, play, onClick)
         local tw = W.measure(text, size) + (play and 26 * s or 14 * s);
         imgui.SetCursorScreenPos({ lx, ly });
         local _, _, hov = W.hit(id, tw, size * 1.5 * s);
-        if imgui.IsItemClicked(0) then onClick(lx, ly + size * 1.5 * s); end
-        lines[#lines + 1] = { text = text, x = lx, y = ly, size = size, play = play, hov = hov };
+        local box = { x = lx, y = ly, w = tw, h = size * 1.5 * s };
+        boxes[id] = box;
+        if imgui.IsItemClicked(0) then
+            if W.drop and W.drop.id == id then W.closeDrop(); else onClick(box); end
+        end
+        local open = W.drop ~= nil and W.drop.id == id;
+        lines[#lines + 1] = { text = text, x = lx, y = ly, size = size, play = play, hov = hov or open };
         ly = ly + (size + 12) * s;
     end
-    crumb('##am_region', g and g.name or (zoneName(V.zone) or '?'), 20, true, function (mx2, my2)
-        local items = {};
-        for _, gg in ipairs(M.groups()) do
-            items[#items + 1] = { gg.name, function () V.browse = true; V.open[gg.id] = true; end };
-        end
-        W.openMenu('Regions', items);
-        W.menu.x, W.menu.y = mx2, my2;
+    local function showArea(zone) M.show(zone); end
+    crumb('##am_region', g and g.name or (zoneName(V.zone) or '?'), 20, true, function (box)
+        openList('##am_region', box, M.regionItems(), g and g.id, function (id)
+            local gg = groupById(id);
+            if not gg then return; end
+            if #gg.zones == 1 then M.show(gg.zones[1].id); else V.pickRegion = id; end   -- then its areas
+        end);
     end);
-    crumb('##am_zone', zoneName(V.zone) or ('Area ' .. V.zone), 20, true, function (mx2, my2)
-        if not g or #g.zones > 18 then
-            V.browse = true;
-            if g then V.open[g.id] = true; end
-            return;
-        end
-        local items = {};
-        for _, z in ipairs(g.zones) do items[#items + 1] = { z.name, function () M.show(z.id); end }; end
-        W.openMenu(g.name, items);
-        W.menu.x, W.menu.y = mx2, my2;
+    crumb('##am_zone', zoneName(V.zone) or ('Area ' .. V.zone), 20, true, function (box)
+        if g then openList('##am_zone', box, M.areaItems(g, me, false), V.zone, showArea); end
     end);
     if #floors > 1 then
         local cur = 1;
         for i, r in ipairs(floors) do if r.map == V.map then cur = i; end end
-        crumb('##am_floor', ('> Map %d of %d'):format(cur, #floors), 15, false, function (mx2, my2)
+        crumb('##am_floor', ('> Map %d of %d'):format(cur, #floors), 15, false, function (box)
             local items = {};
             for i, r in ipairs(floors) do
                 local mine = myRow and myRow.zone == V.zone and myRow.map == r.map;
-                items[#items + 1] = { ('Map %d%s'):format(i, mine and '  (you)' or ''), function ()
-                    V.map, V.cx, V.cy = r.map, nil, nil;
-                    V.follow = mine and true or false;
-                end };
+                items[#items + 1] = { key = r.map, label = ('Map %d'):format(i), note = mine and '(you)' or nil };
             end
-            W.openMenu('Maps', items);
-            W.menu.x, W.menu.y = mx2, my2;
+            openList('##am_floor', box, items, V.map, function (map)
+                local mine = myRow and myRow.zone == V.zone and myRow.map == map;
+                V.map, V.cx, V.cy = map, nil, nil;
+                V.follow = mine and true or false;
+            end);
         end);
+    end
+    -- a region just picked: its areas, under the area's line
+    if V.pickRegion then
+        local gg = groupById(V.pickRegion);
+        V.pickRegion = nil;
+        if gg then openList('##am_zone', boxes['##am_zone'], M.areaItems(gg, me, gg ~= g), V.zone, showArea); end
+    end
+    -- an open list stays under its line (the window may move); gone with it
+    local d = W.drop;
+    if d and boxes[d.id] then
+        d.drawn, d.x, d.y, d.fh = true, boxes[d.id].x, boxes[d.id].y, boxes[d.id].h;
     end
     local bandH = ly - ay0 + 26 * s;
 

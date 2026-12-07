@@ -752,16 +752,21 @@ function W.drawDrop()
     for _, it in ipairs(d.items) do full = full + rh(it); end
     local io = imgui.GetIO();
     local sh = io and io.DisplaySize and io.DisplaySize.y or 1080;
+    local sw = io and io.DisplaySize and io.DisplaySize.x or 1920;
+    local cap = d.rows and (pad * 2 + d.rows * rowH) or full;   -- d.rows: at most that many rows tall, scrolled
     local below, above = sh - (d.y + d.fh + 2 * s) - 4 * s, d.y - 2 * s - 4 * s;
     local h, y;
-    if full <= below or below >= above then
-        h = math.min(full, below);
+    if math.min(full, cap) <= below or below >= above then
+        h = math.min(full, cap, below);
         y = d.y + d.fh + 2 * s;
     else
-        h = math.min(full, above);
+        h = math.min(full, cap, above);
         y = d.y - 2 * s - h;
     end
-    local x, w = d.x, d.w;
+    local w = math.min(d.w, sw - 8 * s);
+    local x = math.max(4 * s, math.min(d.x, sw - w - 4 * s));   -- kept on the screen
+    local bar = full > h and 10 * s or 0;                        -- the scrollbar's room on the right
+    d.drawnAt = { x, y, w, h };
     -- scrolled: the chosen one in view when it opens; the wheel moves it
     local maxTop = math.max(0, full - h);
     if d.top == nil then
@@ -784,25 +789,45 @@ function W.drawDrop()
             local wheel = io and io.MouseWheel or 0;
             if wheel ~= 0 then d.top = math.max(0, math.min(maxTop, d.top - wheel * rowH * 2)); end
         end
+        -- the scrollbar: a thumb on a thin rail, dragged or clicked to
+        if bar > 0 then
+            local rx, ry0, ry1 = x + w - bar - 2 * s, y + pad, y + h - pad;
+            local th = math.max(18 * s, (ry1 - ry0) * h / full);
+            imgui.SetCursorScreenPos({ rx, ry0 });
+            imgui.InvisibleButton('##ddbar', { bar, math.max(1, ry1 - ry0) });
+            if imgui.IsItemActive() then
+                local _, my = imgui.GetMousePos();
+                d.top = (my - ry0 - th / 2) / math.max(1, ry1 - ry0 - th) * maxTop;
+            end
+            d.top = math.max(0, math.min(maxTop, d.top or 0));
+            local ty = ry0 + (d.top / maxTop) * (ry1 - ry0 - th);
+            local mid = rx + bar / 2;
+            dl:AddRectFilled({ mid - 1.5 * s, ry0 }, { mid + 1.5 * s, ry1 }, theme.u32({ 0, 0, 0 }, 0.45), 1.5 * s);
+            dl:AddRectFilled({ mid - 2.5 * s, ty }, { mid + 2.5 * s, ty + th },
+                theme.u32((imgui.IsItemHovered() or imgui.IsItemActive()) and theme.C.accent or theme.C.gold), 2.5 * s);
+        end
         d.top = math.max(0, math.min(maxTop, d.top or 0));
-        imgui.PushClipRect({ x, y + 2 * s }, { x + w, y + h - 2 * s }, true);
+        -- rows clipped inside the frame's padding, so nothing shows past its rounded corners
+        local clipY0, clipY1 = y + pad, y + h - pad;
+        imgui.PushClipRect({ x, clipY0 }, { x + w, clipY1 }, true);
         local cy = y + pad - d.top;
         local picked;
         for i, it in ipairs(d.items) do
             local ih = rh(it);
-            if cy + ih > y and cy < y + h then
+            if cy + ih > clipY0 and cy < clipY1 then
+                local rx1 = x + w - 4 * s - bar;
                 if it.head then
                     W.text(dl, x + 12 * s, cy + 4 * s, it.head, theme.C.gold, 13, 'label');
-                    theme.rule(dl, x + 10 * s, x + w - 10 * s, cy + ih - 3 * s);
+                    theme.rule(dl, x + 10 * s, rx1 - 6 * s, cy + ih - 3 * s);
                 else
-                    imgui.SetCursorScreenPos({ x + 4 * s, math.max(cy, y) });
-                    local vis = math.min(cy + ih, y + h) - math.max(cy, y);
-                    imgui.InvisibleButton('##dd' .. i, { w - 8 * s, math.max(1, vis) });
+                    imgui.SetCursorScreenPos({ x + 4 * s, math.max(cy, clipY0) });
+                    local vis = math.min(cy + ih, clipY1) - math.max(cy, clipY0);
+                    imgui.InvisibleButton('##dd' .. i, { rx1 - x - 4 * s, math.max(1, vis) });
                     local hover = imgui.IsItemHovered();
                     local on = it.key == d.current;
-                    if on or hover then theme.listRow(dl, x + 4 * s, cy, x + w - 4 * s, cy + ih, on); end
+                    if on or hover then theme.listRow(dl, x + 4 * s, cy, rx1, cy + ih, on); end
                     W.text(dl, x + 22 * s, cy + 5 * s, it.label, it.dim and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text), 14);
-                    if it.note then W.textRight(dl, x + w - 14 * s, cy + 6 * s, it.note, theme.C.dim, 12); end
+                    if it.note then W.textRight(dl, rx1 - 10 * s, cy + 6 * s, it.note, theme.C.dim, 12); end
                     if imgui.IsItemClicked(0) then picked = it; end
                 end
             end
