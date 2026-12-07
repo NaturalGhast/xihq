@@ -231,6 +231,9 @@ local function piece(ref, index)
     return tex, p[2] * 2 / pw, p[3] * 2 / ph, (p[2] + p[4]) * 2 / pw, (p[3] + p[5]) * 2 / ph, p[4], p[5], name;
 end
 
+---A piece as it is in its texture: tex, u0, v0, u1, v1, w, h (at 100%), texture name; nil when not there.
+M.raw = piece;
+
 ---A piece's size at 100% (nil when not imported).
 function M.size(ref, index)
     local _, _, _, _, _, w, h = piece(ref, index);

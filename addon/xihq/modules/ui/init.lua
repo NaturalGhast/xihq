@@ -31,6 +31,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.armoury').def);
     for _, d in ipairs(hud.defs()) do wm.register(d); end
     for _, d in ipairs(hotbar.defs()) do wm.register(d); end
+    require('modules.ui.windows.mainmenu').register(wm);   -- the lower right: inventory grid, main menu, gil
     wm.register(minimap.def());
     wm.register(require('modules.ui.chatplace').def);   -- the chat, sized and placed in HUD Layout
     wm.register(require('modules.ui.windows.areamap').def);
@@ -119,6 +120,7 @@ function M.init(settings, opts)
     -- the game's Yes / No questions in XIHQ's box, answered with the game's own keys
     require('modules.ui.windows.confirm').init(wm);
     require('modules.ui.confirm').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
+    require('modules.ui.windows.mainmenu').init(settings);   -- the first time: the Main Menu in the Menu Bar's place
     wm.init(settings, opts.save);
     -- zone changes: the UI fades out and back in; the zone's name and a spinner over the loading screen
     require('modules.ui.zoning').S = settings;

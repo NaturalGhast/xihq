@@ -1,0 +1,367 @@
+--[[
+* XIHQ - the HUD's lower right corner, as XIV's: three elements, each moved and sized in HUD Layout.
+*   Main Menu: a row of round red-and-gold buttons, one per window (Character, Armoury, Actions, Gear Set,
+*     Journal, Inventory, Currency, Map, Party Members, System). Hover: its name and key; click: opens it.
+*   Inventory Grid: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
+*     Hover: "Inventory 52/80"; click: the Inventory; right-click: which bags it shows.
+*   Gil: how much you have, in XIV's gold digits, by a gil coin. Click: Currency.
+* The icons and digits are XIV's when imported (ActionMenu's category icons, Money's digits); drawn otherwise.
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local W     = require('modules.ui.widgets');
+local game  = require('modules.ui.game');
+
+local M = {};
+
+local function wm() return require('modules.ui.wm'); end
+local function hud() return require('modules.ui.windows.hud'); end
+
+-- ---------------------------------------------------------------- the main menu
+
+M.ICON, M.ICON_GAP = 30, 4;    -- at 1080p
+M.CATEGORY = { 'ActionMenu', 18 };   -- XIV's main menu category icons (1 Character, 2 Duty, 3 Items, ...)
+M.ICON_IDS = {};               -- imported icons for a button, by its id: XIV's icon id (in 'Icons'), when known
+
+local function toggle(id) return function () wm().toggle(id); end; end
+
+-- In XIV's order: Character's, Duty's, Items', Travel's, Social's, then System.
+-- cat: the category icon that fits (none: drawn); glyph: hud.GLYPH's drawing; key: its keybind's id.
+M.BUTTONS = {
+    { id = 'character', label = 'Character', win = 'character', key = 'win_character', cat = 1, glyph = 'character' },
+    { id = 'armoury', label = 'Armoury Chest', win = 'armoury', key = 'win_armoury', glyph = 'armoury',
+      act = function ()
+          if wm().isOpen('armoury') then wm().close('armoury'); else require('modules.ui.windows.armoury').show(); end
+      end },
+    { id = 'actions', label = 'Actions & Traits', win = 'actions', key = 'win_actions', glyph = 'actions' },
+    { id = 'gearsets', label = 'Gear Set', win = 'gearsets', key = 'win_gearsets', glyph = 'gearsets' },
+    { id = 'journal', label = 'Journal', win = 'journal', key = 'win_journal', cat = 2, glyph = 'journal' },
+    { id = 'inventory', label = 'Inventory', win = 'inventory', key = 'win_inventory', cat = 3, glyph = 'inventory' },
+    { id = 'currency', label = 'Currency', win = 'currency', key = 'win_currency', glyph = 'currency' },
+    { id = 'map', label = 'Map', win = 'areamap', key = 'win_map', cat = 5, glyph = 'map' },
+    { id = 'party', label = 'Party Members', win = 'members', cat = 6, glyph = 'members' },
+    { id = 'system', label = 'System', win = 'system', key = 'menu', cat = 7, glyph = 'settings', more = true },
+};
+for _, b in ipairs(M.BUTTONS) do b.act = b.act or toggle(b.win); end
+
+local GOLD, GOLD_DARK, GOLD_LIGHT = { 0.86, 0.69, 0.36 }, { 0.40, 0.28, 0.10 }, { 1.00, 0.90, 0.62 };
+local RED, RED_LIGHT = { 0.50, 0.09, 0.07 }, { 0.70, 0.18, 0.12 };
+
+---A key bind's name for a button ('' when it has none).
+function M.keyName(b)
+    local keys = hud().keys;
+    local k = b.key and keys and keys.keyFor and keys.keyFor(b.key) or 0;
+    if not k or k == 0 then return ''; end
+    return require('modules.keys.dik').name(k);
+end
+
+---The picture inside a button's ring: the imported icon cut round, else a red face with its glyph in gold.
+function M.face(dl, b, cx, cy, r, s)
+    local ref, index;
+    if M.ICON_IDS[b.id] then ref, index = { 'Icons', M.ICON_IDS[b.id] }, 1;
+    elseif b.cat then ref, index = M.CATEGORY, b.cat; end
+    local tex, u0, v0, u1, v1 = nil, 0, 0, 1, 1;
+    if ref then tex, u0, v0, u1, v1 = theme.raw(ref, index); end
+    if tex then
+        -- the square icon's own frame left out (its outer tenth), the rest cut round
+        local iu, iv = (u1 - u0) * 0.1, (v1 - v0) * 0.1;
+        local ok = pcall(dl.AddImageRounded, dl, tex.ptr, { cx - r, cy - r }, { cx + r, cy + r },
+            { u0 + iu, v0 + iv }, { u1 - iu, v1 - iv }, 0xFFFFFFFF, r);
+        if ok then return 'icon'; end
+    end
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32(RED), 32);
+    dl:AddCircleFilled({ cx - r * 0.15, cy - r * 0.2 }, r * 0.7, theme.u32(RED_LIGHT, 0.55), 32);
+    local g = hud().GLYPH[b.glyph];
+    if g then g(dl, cx, cy, r * 0.85, theme.u32(GOLD_LIGHT), s); end
+    return 'drawn';
+end
+
+---One round button: a shadow, the gold ring, the face. hover: lit; open: its window is up (a glow).
+function M.drawButton(dl, b, x, y, size, hover, open, s)
+    local r = size / 2;
+    local cx, cy = x + r, y + r;
+    dl:AddCircleFilled({ cx + 1 * s, cy + 1.5 * s }, r, theme.u32({ 0, 0, 0 }, 0.55), 32);
+    if open then dl:AddCircle({ cx, cy }, r + 1.5 * s, theme.u32(theme.C.accent, 0.9), 32, 2 * s); end
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32(GOLD_DARK), 32);
+    dl:AddCircleFilled({ cx, cy }, r * 0.93, theme.u32(hover and GOLD_LIGHT or GOLD), 32);
+    dl:AddCircleFilled({ cx, cy }, r * 0.84, theme.u32(GOLD_DARK), 32);
+    local how = M.face(dl, b, cx, cy, r * 0.8, s);
+    if hover then dl:AddCircleFilled({ cx, cy }, r * 0.8, theme.u32({ 1, 1, 1 }, 0.16), 32); end
+    return how;
+end
+
+function M.menuWidth() return #M.BUTTONS * (M.ICON + M.ICON_GAP) - M.ICON_GAP; end
+
+---The More windows list (those with no button: Synthesis, Search, Bazaar, ...).
+function M.more()
+    local h = hud();
+    if h.moreWindows then return h.moreWindows(); end
+end
+
+local function drawMenu(win)
+    local s, dl = win.s, win.dl;
+    local size, gap = M.ICON * s, M.ICON_GAP * s;
+    for i, b in ipairs(M.BUTTONS) do
+        local x = win.x + (i - 1) * (size + gap);
+        imgui.SetCursorScreenPos({ x, win.y });
+        local _, y, hover = W.hit('##mm' .. b.id, size, size);
+        local open = b.win and wm().isOpen(b.win);
+        M.drawButton(dl, b, x, y, size, hover, open, s);
+        if hover then
+            local k = M.keyName(b);
+            local lines = { { b.label, theme.C.title, 14, true } };
+            if k ~= '' then lines[#lines + 1] = { 'Key: ' .. k, theme.C.dim, 12 }; end
+            if b.more then lines[#lines + 1] = { 'Right-click: more windows', theme.C.dim, 12 }; end
+            W.tip(lines);
+        end
+        if imgui.IsItemClicked(0) then b.act(); end
+        if b.more and imgui.IsItemClicked(1) then M.more(); end
+    end
+end
+
+-- ---------------------------------------------------------------- the inventory grid
+
+M.DOT, M.COLS, M.ROWS = 8, 5, 8;   -- a dot's pitch at 1080p; a block of 40 slots
+M.BLOCK_GAP, M.BAG_GAP = 5, 10;
+M.CARRIED = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16 };   -- Inventory, Satchel, Sack, Case, Wardrobes 1-8
+local USED, EMPTY, FULL = { 0.36, 0.74, 0.88 }, { 0.80, 0.80, 0.78 }, { 1.00, 0.55, 0.22 };
+
+local function S() return wm().S; end
+
+---Whether the grid shows a bag (Inventory unless switched off; the others when switched on).
+function M.showsBag(bag)
+    local t = S() and rawget(S(), 'invgrid_bags');
+    local v = nil;
+    if type(t) == 'table' then v = rawget(t, 'b' .. bag); end
+    if v == nil then return bag == 0; end
+    return v == true;
+end
+
+function M.setBag(bag, on)
+    local st = S();
+    local t = rawget(st, 'invgrid_bags');
+    if type(t) ~= 'table' then t = {}; st.invgrid_bags = t; end
+    t['b' .. bag] = on and true or false;
+    if wm().saved then wm().saved(); end
+end
+
+local occupied = {};   -- bag -> { at, slots = { [i] = true }, n, max }
+M.REFRESH = 0.25;
+M.now = function () return os.clock(); end
+
+---Which slots of a bag hold something: { n, max, slots = { [i] = true } } (read at most every REFRESH).
+function M.bagSlots(bag)
+    local now = M.now();
+    local c = occupied[bag];
+    if c and now >= c.at and now - c.at < M.REFRESH then return c; end
+    local n, max = game.bagSize(bag);
+    c = { at = now, n = n, max = max, slots = {} };
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    if inv and inv.GetContainerItem then
+        for i = 1, max do
+            local it = inv:GetContainerItem(bag, i);
+            if it and it.Id and it.Id ~= 0 and it.Id ~= 65535 then c.slots[i] = true; end
+        end
+    end
+    occupied[bag] = c;
+    return c;
+end
+
+function M.forget() occupied = {}; end
+
+---The bags the grid shows now, in order: { bag, name, n, max, blocks }. Bags not unlocked are left out.
+function M.gridBags()
+    local out = {};
+    for _, bag in ipairs(M.CARRIED) do
+        if M.showsBag(bag) then
+            local c = M.bagSlots(bag);
+            if c.max > 0 then
+                out[#out + 1] = { bag = bag, name = game.bagName(bag), n = c.n, max = c.max, slots = c.slots,
+                    blocks = math.ceil(c.max / (M.COLS * M.ROWS)) };
+            end
+        end
+    end
+    return out;
+end
+
+local function blockW() return M.COLS * M.DOT; end
+
+---The grid's width at 1080p (never less than one block, so it can be found in HUD Layout).
+function M.gridWidth()
+    local w = 0;
+    for i, b in ipairs(M.gridBags()) do
+        if i > 1 then w = w + M.BAG_GAP; end
+        w = w + b.blocks * blockW() + (b.blocks - 1) * M.BLOCK_GAP;
+    end
+    return math.max(w, blockW());
+end
+
+---A line for a bag: "Inventory 52/80".
+function M.bagLine(b) return ('%s %d/%d'):format(b.name, b.n, b.max); end
+
+local function drawGrid(win)
+    local s, dl = win.s, win.dl;
+    local d = M.DOT * s;
+    local r = math.max(1, d * 0.32);
+    local bags = M.gridBags();
+    local x = win.x;
+    local over;
+    local mx, my = imgui.GetMousePos();
+    for i, b in ipairs(bags) do
+        if i > 1 then x = x + M.BAG_GAP * s; end
+        local x0 = x;
+        local full = b.n >= b.max;
+        local per = M.COLS * M.ROWS;
+        for k = 1, b.blocks do
+            local bx = x + (k - 1) * (blockW() + M.BLOCK_GAP) * s;
+            for j = 0, per - 1 do
+                local slot = (k - 1) * per + j + 1;
+                if slot > b.max then break; end
+                local cx = bx + (j % M.COLS) * d + d / 2;
+                local cy = win.y + math.floor(j / M.COLS) * d + d / 2;
+                if b.slots[slot] then
+                    dl:AddCircleFilled({ cx, cy }, r, theme.u32(full and FULL or USED), 12);
+                else
+                    dl:AddCircleFilled({ cx, cy }, r * 0.8, theme.u32(EMPTY, 0.45), 12);
+                end
+            end
+        end
+        x = x + (b.blocks * blockW() + (b.blocks - 1) * M.BLOCK_GAP) * s;
+        if mx >= x0 and mx < x and my >= win.y and my < win.y + win.h then over = b; end
+    end
+    imgui.SetCursorScreenPos({ win.x, win.y });
+    local _, _, hover = W.hit('##invgrid', win.w, win.h);
+    if hover then
+        local lines = {};
+        for _, b in ipairs(bags) do
+            local hi = b == over or #bags == 1;
+            lines[#lines + 1] = { M.bagLine(b), b.n >= b.max and theme.C.orange or (hi and theme.C.title or theme.C.text), 14, hi };
+        end
+        if #lines == 0 then lines[1] = { 'No bags shown', theme.C.dim, 13 }; end
+        W.tip(lines);
+    end
+    if imgui.IsItemClicked(0) then wm().toggle('inventory'); end
+    if imgui.IsItemClicked(1) then M.bagMenu(); end
+end
+
+---Right-click on the grid: which bags it shows.
+function M.bagMenu()
+    local items = {};
+    for _, bag in ipairs(M.CARRIED) do
+        local _, max = game.bagSize(bag);
+        if max > 0 or bag == 0 then
+            local on = M.showsBag(bag);
+            items[#items + 1] = { (on and 'Hide ' or 'Show ') .. game.bagName(bag), function () M.setBag(bag, not on); end };
+        end
+    end
+    W.openMenu('Inventory Grid', items);
+    return items;
+end
+
+-- ---------------------------------------------------------------- gil
+
+M.DIGIT = 1.4;          -- XIV's Money digits, drawn this much bigger than their 100%
+M.COIN = 28;            -- at 1080p
+M.GIL_H = 31;
+M.GIL_MAX = '999,999,999';
+-- where the glyphs are in Money_Number (100% px): digits in the second row, 22 apart; ',' and '.' above
+M.GLYPH_SRC = { [','] = { 264, 0, 2, 7.5, 4.5 }, ['.'] = { 308, 0, 3, 7, 4 } };   -- { cell x, cell y, ink from, to, advance }
+for d = 0, 9 do M.GLYPH_SRC[tostring(d)] = { d * 22, 22, 1.5, 13.5, 10 }; end
+
+---An amount with thousands separators: 56733198 -> 56,733,198.
+function M.commas(n)
+    local t = tostring(math.max(0, math.floor(tonumber(n) or 0)));
+    local out = t:reverse():gsub('(%d%d%d)', '%1,'):reverse();
+    return (out:gsub('^,', ''));
+end
+
+---The width of an amount in the gold digits at s (screen px).
+function M.numberWidth(text, s)
+    local w = 0;
+    for ch in text:gmatch('.') do
+        local g = M.GLYPH_SRC[ch];
+        if g then w = w + g[5] * M.DIGIT * s; end
+    end
+    return w;
+end
+
+---Draws an amount in XIV's gold digits, its right edge at x. False when they aren't imported.
+function M.drawNumber(dl, x, y, text, s)
+    local tex, u0, v0, u1, v1, pw, ph = theme.raw({ 'Money', 1 }, 1);
+    if not tex or not pw or pw <= 0 then return false; end
+    local du, dv = (u1 - u0) / pw, (v1 - v0) / ph;   -- texture per 100% px
+    local k = M.DIGIT * s;
+    local px = x - M.numberWidth(text, s);
+    for ch in text:gmatch('.') do
+        local g = M.GLYPH_SRC[ch];
+        if g then
+            local a0, a1 = g[1] + g[3], g[1] + g[4];
+            local qx = px + (g[5] - (g[4] - g[3])) / 2 * k;
+            dl:AddImage(tex.ptr, { qx, y }, { qx + (a1 - a0) * k, y + 22 * k },
+                { u0 + a0 * du, v0 + g[2] * dv }, { u0 + a1 * du, v0 + (g[2] + 22) * dv }, 0xFFFFFFFF);
+            px = px + g[5] * k;
+        end
+    end
+    return true;
+end
+
+---The gil coin: XIV's icon when imported, else a drawn gold coin.
+function M.drawCoin(dl, cx, cy, r)
+    if theme.piece(dl, { 'Icons', 65002 }, cx - r, cy - r, cx + r, cy + r, nil, 1) then return 'icon'; end
+    dl:AddCircleFilled({ cx + r * 0.06, cy + r * 0.1 }, r, theme.u32({ 0, 0, 0 }, 0.5), 32);
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32(GOLD_DARK), 32);
+    dl:AddCircleFilled({ cx, cy }, r * 0.9, theme.u32(GOLD), 32);
+    dl:AddCircleFilled({ cx - r * 0.12, cy - r * 0.14 }, r * 0.62, theme.u32(GOLD_LIGHT, 0.75), 32);
+    dl:AddCircle({ cx, cy }, r * 0.72, theme.u32(GOLD_DARK, 0.7), 32, math.max(1, r * 0.08));
+    return 'drawn';
+end
+
+function M.gilWidth() return M.COIN + 6 + M.numberWidth(M.GIL_MAX, 1); end
+
+local function drawGil(win)
+    local s, dl = win.s, win.dl;
+    local text = M.commas(game.gil());
+    local coin = M.COIN * s;
+    local right = win.x + win.w - coin - 6 * s;
+    if not M.drawNumber(dl, right, win.y + (win.h - 22 * M.DIGIT * s) / 2, text, s) then
+        W.textRight(dl, right, win.y + 4 * s, text, theme.C.gold, 20, 'number');
+    end
+    M.drawCoin(dl, win.x + win.w - coin / 2, win.y + win.h / 2, coin / 2);
+    imgui.SetCursorScreenPos({ win.x, win.y });
+    local _, _, hover = W.hit('##gil', win.w, win.h);
+    if hover then W.tip({ { 'Gil', theme.C.title, 14, true }, { text, theme.C.text, 14 } }); end
+    if imgui.IsItemClicked(0) then wm().toggle('currency'); end
+end
+
+-- ---------------------------------------------------------------- the elements
+
+-- Homes from XIV's default layout (shares of the screen, by the elements' right and bottom edges): the grid,
+-- then the main menu, then gil, down the bottom right corner.
+function M.defs()
+    return {
+        { id = 'invgrid', label = 'Inventory Grid', hud = true, w = blockW(), h = M.ROWS * M.DOT,
+          width = M.gridWidth, x = 0.975, anchorX = 1, y = 0.876, anchorY = 1, draw = drawGrid },
+        { id = 'menuicons', label = 'Main Menu', hud = true, w = M.menuWidth(), h = M.ICON,
+          x = 0.975, anchorX = 1, y = 0.924, anchorY = 1, draw = drawMenu },
+        { id = 'gil', label = 'Gil', hud = true, w = M.gilWidth(), h = M.GIL_H,
+          x = 0.975, anchorX = 1, y = 0.978, anchorY = 1, draw = drawGil },
+    };
+end
+
+---Registers the three. The Main Menu takes the old Menu Bar's place: that one starts hidden (HUD Layout shows it).
+function M.register(w)
+    for _, d in ipairs(M.defs()) do w.register(d); end
+    if w.defs.menubar then w.defs.menubar.startClosed = true; end
+end
+
+---Before the windows' states load: the first time with the Main Menu, the Menu Bar is hidden once.
+function M.init(settings)
+    local wins = settings and rawget(settings, 'windows');
+    if type(wins) ~= 'table' or rawget(wins, 'menuicons') ~= nil then return false; end
+    local mb = rawget(wins, 'menubar');
+    if type(mb) == 'table' then mb.open = false; return true; end
+    return false;
+end
+
+return M;

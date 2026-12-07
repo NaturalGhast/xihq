@@ -164,7 +164,7 @@ local function noErrors()
 end
 
 test('every window draws without errors', function ()
-    for _, id in ipairs({ 'character', 'inventory', 'actions', 'system', 'xihqconfig', 'areamap', 'journal', 'currency' }) do ui.wm.open(id); end
+    for _, id in ipairs({ 'character', 'inventory', 'actions', 'system', 'xihqconfig', 'areamap', 'journal', 'currency', 'menubar' }) do ui.wm.open(id); end
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
@@ -6065,6 +6065,138 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
         if keep[k] == nil then player[k] = nil; end
     end
     for id, open in pairs(was) do if open then wm.open(id); else wm.close(id); end end
+    if not ok then error(err, 0); end
+end);
+
+test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; hidden in classic mode', function ()
+    local wm = ui.wm;
+    local mm = require('modules.ui.windows.mainmenu');
+    local hl = require('modules.ui.hudlayout');
+    local realClicked, realHovered = imgui.IsItemClicked, imgui.IsItemHovered;
+    local realTip, tipSeen = W.tip, nil;
+    W.tip = function (l, o) tipSeen = l; return realTip(l, o); end
+    local was = {};
+    for _, id in ipairs({ 'invgrid', 'menuicons', 'gil', 'journal', 'menubar' }) do
+        was[id] = wm.isOpen(id);
+        local st = wm.state(id);
+        was[id .. '_xy'] = { rawget(st, 'x'), rawget(st, 'y'), rawget(st, 'size') };
+    end
+    local keepBags, keepEnabled = rawget(S, 'invgrid_bags'), S.enabled;
+    local clickId, hoverId;
+    local ok, err = pcall(function ()
+    -- three HUD elements, in HUD Layout's list by their names
+    local names = {};
+    for _, def in ipairs(hl.elements()) do names[def.id] = hl.name(def); end
+    eq(names.invgrid, 'Inventory Grid'); eq(names.menuicons, 'Main Menu'); eq(names.gil, 'Gil');
+    eq(wm.defs.menubar.startClosed, true, 'the old menu bar starts hidden');
+
+    -- their homes: XIV's default layout, right edges together, the grid over the menu over gil
+    for _, id in ipairs({ 'invgrid', 'menuicons', 'gil' }) do
+        local st = wm.state(id);
+        st.x, st.y, st.size = nil, nil, nil;
+    end
+    local function box(id, sw, sh)
+        local s = wm.base(sh / 1080) * (S.scale or 1);
+        local x, y = wm.hudHome(wm.defs[id], s, sw, sh);
+        local w, h = wm.hudBox(wm.defs[id], s);
+        return x, y, w, h;
+    end
+    for _, sc in ipairs({ { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } }) do
+        local sw, sh = sc[1], sc[2];
+        local gx, gy, gw, gh = box('invgrid', sw, sh);
+        local mx, my, mw, mh = box('menuicons', sw, sh);
+        local cx, cy, cw, ch = box('gil', sw, sh);
+        for _, b in ipairs({ { gx + gw, 'grid' }, { mx + mw, 'menu' }, { cx + cw, 'gil' } }) do
+            eq(math.abs(b[1] - 0.975 * sw) <= 1, true, sw .. ': ' .. b[2] .. ' by the right edge');
+        end
+        eq(math.abs(gy + gh - 0.876 * sh) <= 1 and math.abs(my + mh - 0.924 * sh) <= 1 and math.abs(cy + ch - 0.978 * sh) <= 1,
+            true, sw .. ': bottoms as XIV\'s');
+        eq(gy + gh <= my and my + mh <= cy and cy + ch <= sh, true, sw .. ': grid, then menu, then gil, not overlapping');
+    end
+
+    -- drawn while open; nothing when XIHQ is off (classic mode)
+    for _, id in ipairs({ 'invgrid', 'menuicons', 'gil' }) do wm.open(id); end
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    for _, id in ipairs({ '##invgrid', '##gil', '##mmcharacter', '##mmsystem' }) do eq(_G.lastIds[id], true, 'drawn: ' .. id); end
+    S.enabled = false;
+    _G.lastIds = {};
+    frames(1);
+    eq(_G.lastIds['##mmcharacter'] or _G.lastIds['##invgrid'] or _G.lastIds['##gil'], nil, 'classic mode: none drawn');
+    S.enabled = keepEnabled;
+
+    -- the main menu: ten buttons, each a window; hover says its name and key, a click opens it
+    eq(#mm.BUTTONS, 10);
+    for _, b in ipairs(mm.BUTTONS) do
+        eq(type(b.act), 'function', 'acts: ' .. b.id);
+        eq(b.cat ~= nil or require('modules.ui.windows.hud').GLYPH[b.glyph] ~= nil, true, 'a picture: ' .. b.id);
+    end
+    imgui.IsItemHovered = function () return hoverId ~= nil and _G.lastButton == hoverId; end
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    hoverId, tipSeen = '##mmjournal', nil;
+    frames(1);
+    local tip = W.tipText(tipSeen);
+    eq(tip:find('Journal', 1, true) ~= nil and tip:find('Key: J', 1, true) ~= nil, true, 'journal\'s tip: ' .. tip);
+    wm.close('journal');
+    clickId = '##mmjournal';
+    frames(1);
+    clickId = nil;
+    eq(wm.isOpen('journal'), true, 'a click opens the Journal');
+    eq(mm.drawButton(any, mm.BUTTONS[1], 0, 0, 30, false, false, 1), 'drawn', 'not imported: drawn in red and gold');
+
+    -- the grid: the inventory's slots (2 of 30 used here), its count on hover; other bags on request
+    mm.forget();
+    S.invgrid_bags = nil;
+    local bags = mm.gridBags();
+    eq(#bags, 1, 'inventory only, by default');
+    eq(bags[1].bag, 0); eq(bags[1].blocks, 1);
+    eq(bags[1].slots[1] and bags[1].slots[2] and not bags[1].slots[3], true, 'the slots in use');
+    eq(mm.bagLine(bags[1]), 'Inventory 2/30');
+    hoverId, tipSeen = '##invgrid', nil;
+    frames(1);
+    eq(W.tipText(tipSeen):find('Inventory 2/30', 1, true) ~= nil, true, 'hover: ' .. W.tipText(tipSeen));
+    hoverId = nil;
+    mm.setBag(5, true);
+    eq(mm.showsBag(5), true, 'Satchel switched on');
+    eq(#mm.gridBags(), 1, 'a bag not unlocked (0 slots) shows nothing');
+    mm.setBag(0, false);
+    eq(#mm.gridBags(), 0, 'inventory switched off');
+    eq(mm.gridWidth(), mm.COLS * mm.DOT, 'still a block wide, to find in HUD Layout');
+    local menu = mm.bagMenu();
+    eq(menu[1][1], 'Show Inventory', 'right-click: which bags');
+    menu[1][2]();
+    eq(mm.showsBag(0), true, 'back on');
+    W.closeMenu();
+    frames(1);
+    noErrors();
+
+    -- gil: thousands separators; drawn as text and a coin without XIV's digits
+    eq(mm.commas(56733198), '56,733,198'); eq(mm.commas(0), '0'); eq(mm.commas(999), '999');
+    eq(mm.commas(1000), '1,000'); eq(mm.commas(999999999), '999,999,999');
+    eq(mm.numberWidth('1,000', 1), (10 * 4 + 4.5) * mm.DIGIT, 'digits and a comma');
+    eq(mm.drawCoin(any, 10, 10, 14), 'drawn', 'a drawn coin');
+    clickId = '##gil';
+    wm.close('currency');
+    frames(1);
+    clickId = nil;
+    eq(wm.isOpen('currency'), true, 'a click on gil opens Currency');
+    wm.close('currency');
+
+    -- the first time with the Main Menu, the old Menu Bar is hidden once; never again after
+    local t = { windows = { menubar = { open = true } } };
+    eq(mm.init(t), true); eq(t.windows.menubar.open, false, 'hidden');
+    t = { windows = { menubar = { open = true }, menuicons = { open = true } } };
+    eq(mm.init(t), false); eq(t.windows.menubar.open, true, 'left as it was');
+    end);
+    imgui.IsItemClicked, imgui.IsItemHovered, W.tip = realClicked, realHovered, realTip;
+    S.invgrid_bags, S.enabled = keepBags, keepEnabled;
+    for _, id in ipairs({ 'invgrid', 'menuicons', 'gil', 'journal', 'menubar' }) do
+        local st = wm.state(id);
+        st.x, st.y, st.size = was[id .. '_xy'][1], was[id .. '_xy'][2], was[id .. '_xy'][3];
+        if was[id] then wm.open(id); else wm.close(id); end
+    end
+    mm.forget();
     if not ok then error(err, 0); end
 end);
 
