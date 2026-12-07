@@ -210,8 +210,9 @@ end
 M.setting = setting;
 
 ---A row of status icons, the time left under each (FFXIV's "28s"); a tip with its name. Returns how many fit.
-function M.drawStatuses(dl, x, y, maxW, list, size, s)
-    local isz, gap = size * s, 3 * s;
+---inside: the time over the icon's foot instead (the party list's, with its TP gauge under the icons).
+function M.drawStatuses(dl, x, y, maxW, list, size, s, inside)
+    local isz, gap = size * s, (inside and 2 or 3) * s;
     local n = 0;
     local mx, my = imgui.GetMousePos();
     for i, st in ipairs(list) do
@@ -229,7 +230,15 @@ function M.drawStatuses(dl, x, y, maxW, list, size, s)
             W.textCentre(dl, bx + isz / 2, y + isz * 0.22, name ~= '' and name:sub(1, 2) or tostring(st.id), theme.C.title, 11, true);
         end
         local t = statuses.fmt(st.left);
-        if t ~= '' then W.textCentre(dl, bx + isz / 2, y + isz, t, M.STATUS_TIME, size >= 22 and 12 or 11, true); end
+        if t ~= '' and inside then
+            local ty, o = y + isz - 11 * s, math.max(1, math.floor(s + 0.5));
+            for _, d in ipairs({ { -o, 0 }, { o, 0 }, { 0, -o }, { 0, o } }) do
+                W.textCentre(dl, bx + isz / 2 + d[1], ty + d[2], t, { 0, 0, 0, 0.85 }, 11, true, false);
+            end
+            W.textCentre(dl, bx + isz / 2, ty, t, M.STATUS_TIME, 11, true, false);
+        elseif t ~= '' then
+            W.textCentre(dl, bx + isz / 2, y + isz, t, M.STATUS_TIME, size >= 22 and 12 or 11, true);
+        end
         if mx >= bx and mx <= bx + isz and my >= y and my <= y + isz then
             local lines = { { game.buffName(st.id), theme.C.title, 14, true } };
             if st.mine then lines[#lines + 1] = { 'Yours', theme.C.dim, 12 }; end
@@ -381,8 +390,15 @@ end
 
 -- ---------------------------------------------------------------- party
 
-local ROW = 50;
-M.PARTY_MAIN = 260;     -- the row's name and gauges; its statuses to the right of them
+-- FFXIV's party list: a header (FULL PARTY), then a row each: the job's icon in a frame of its role's colour,
+-- the party slot's number, Lv and the name; under the name a thin HP bar with the HP under its right end and
+-- a shorter MP bar with the MP; to the right the statuses, and under them a thin TP gauge (as FFXIV's own
+-- list carried TP, in its Heavensward days). The other parties of an alliance follow, smaller.
+M.PARTY_HEAD = 22;      -- the header's strip
+M.PARTY_ROW = 46;
+M.PARTY_MAIN = 262;     -- the icon, name and HP / MP; the statuses and TP to the right of them
+M.ALLY_HEAD, M.ALLY_ROW = 20, 24;
+local ROW = M.PARTY_ROW;
 
 ---A party member's statuses as the party list shows them (only yours, if so set). Your own row: your list,
 ---whatever your server id reads as (it can be 0 alone).
@@ -394,6 +410,10 @@ end
 -- TP: 0 to 3000; at 1000 a weapon skill is ready (each 1000 more is a stronger one).
 M.TP_MAX, M.TP_READY = 3000, 1000;
 M.TP_READY_COL = { 1.00, 0.80, 0.36, 1 };
+M.TP_COL = { 0.55, 0.78, 1.00, 1 };
+M.PARTY_HP = { 0.80, 0.93, 0.98, 1 };       -- FFXIV's pale bars
+M.PARTY_HP_LOW = { 1.00, 0.52, 0.40, 1 };
+M.PARTY_MP = { 0.97, 0.68, 0.86, 1 };
 
 ---How a TP gauge shows tp: { frac, ready, col, numCol }.
 function M.tpLook(tp)
@@ -401,86 +421,305 @@ function M.tpLook(tp)
     local ready = tp >= M.TP_READY;
     return {
         frac = math.min(tp, M.TP_MAX) / M.TP_MAX, ready = ready,
-        col = ready and M.TP_READY_COL or theme.C.tp,
+        col = ready and M.TP_READY_COL or M.TP_COL,
         numCol = ready and M.TP_READY_COL or theme.C.dim,
     };
 end
 
----A party row's three gauges in a strip x..x+w: HP the widest, then MP and TP. { hp = { x0, x1 }, mp, tp }.
-function M.partyGauges(x, w, s)
-    local gap = 6 * s;
-    local hw = (w - gap * 2) * 0.44;
-    local sw = (w - gap * 2 - hw) / 2;
+-- ---------------------------------------------------------------- roles and job icons
+
+-- The frame round a job's icon, by its role in FFXI's parties: tanks blue, healers green (the jobs that keep
+-- a party standing with cures and refresh), everyone else red, as FFXIV's tank / healer / DPS.
+M.ROLES = {
+    PLD = 'tank', RUN = 'tank', NIN = 'tank',
+    WHM = 'healer', SCH = 'healer', RDM = 'healer', GEO = 'healer',
+};
+M.ROLE_COL = {
+    tank   = { 0.36, 0.58, 0.98, 1 },
+    healer = { 0.40, 0.78, 0.40, 1 },
+    dps    = { 0.86, 0.32, 0.30, 1 },
+    none   = { 0.55, 0.55, 0.55, 1 },
+};
+
+---A job's role: 'tank', 'healer', 'dps', or 'none' (no job known).
+function M.role(job)
+    local tag = game.job(job);
+    if tag == '' then return 'none'; end
+    return M.ROLES[tag] or 'dps';
+end
+
+-- Each job's glyph on FFXIV's job icon sheet (PVPClassJobIcon: 5 across, 112 high-resolution pixels each), by
+-- look: { row, column } from 0. RUN takes the gunblade's, GEO the astrolabe's (a luopan), BST the axes,
+-- PUP the fist.
+M.JOB_GLYPH = {
+    WAR = { 1, 4 }, MNK = { 1, 3 }, WHM = { 2, 2 }, BLM = { 2, 3 }, RDM = { 4, 3 }, THF = { 3, 2 },
+    PLD = { 1, 2 }, DRK = { 4, 0 }, BST = { 0, 2 }, BRD = { 2, 1 }, RNG = { 0, 4 }, SAM = { 4, 2 },
+    NIN = { 3, 3 }, DRG = { 2, 0 }, SMN = { 3, 0 }, BLU = { 4, 4 }, COR = { 3, 4 }, PUP = { 0, 1 },
+    DNC = { 5, 1 }, SCH = { 3, 1 }, GEO = { 2, 4 }, RUN = { 5, 0 },
+};
+M.GLYPH_SHEET, M.GLYPH_CELL = 1024, 112;
+
+---Where a job's glyph is on the sheet: u0, v0, u1, v1 (nil for no job).
+function M.jobGlyphUV(job)
+    local g = M.JOB_GLYPH[game.job(job)];
+    if not g then return nil; end
+    local c, n = M.GLYPH_CELL / M.GLYPH_SHEET, M.GLYPH_SHEET;
+    local pad = 4 / n;
+    return g[2] * c + pad, g[1] * c + pad, (g[2] + 1) * c - pad, (g[1] + 1) * c - pad;
+end
+
+-- FFXIV's job glyphs, when its look is imported (false when not).
+local function glyphSheet()
+    if not theme.ready then return false; end
+    local ok, t = pcall(function ()
+        return gfx.file(AshitaCore:GetInstallPath() .. 'config\\addons\\xifui\\xiv\\tex\\PVPClassJobIcon.png');
+    end);
+    return ok and t or false;
+end
+
+---A job's icon: a dark tile framed in its role's colour, FFXIV's glyph for it in gold (its tag when FFXIV's
+---look isn't imported). a: how opaque (members elsewhere are faded).
+function M.jobIcon(dl, x0, y0, size, job, s, a)
+    a = a or 1;
+    local x1, y1 = x0 + size, y0 + size;
+    local col = M.ROLE_COL[M.role(job)];
+    local r = 5 * s;
+    dl:AddRect({ x0 - 1.5 * s, y0 - 1.5 * s }, { x1 + 1.5 * s, y1 + 1.5 * s }, theme.u32(col, 0.30 * a), r + 1.5 * s, 0, 2 * s);
+    local top = mix({ 0.20, 0.19, 0.18, 1 }, col, 0.22);
+    local bot = mix({ 0.05, 0.05, 0.05, 1 }, col, 0.12);
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32(bot, 0.95 * a), r);
+    dl:AddRectFilledMultiColor({ x0 + 2 * s, y0 + 2 * s }, { x1 - 2 * s, y0 + size * 0.55 },
+        theme.u32(top, 0.9 * a), theme.u32(top, 0.9 * a), theme.u32(bot, 0), theme.u32(bot, 0));
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(col, a), r, 0, 1.6 * s);
+    local sheet = glyphSheet();
+    local u0, v0, u1, v1 = M.jobGlyphUV(job);
+    if sheet and u0 then
+        local inset = size * 0.12;
+        dl:AddImage(sheet.ptr, { x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, { u0, v0 }, { u1, v1 },
+            theme.u32({ 1, 1, 1 }, a));
+    else
+        local tag = game.job(job);
+        W.textCentre(dl, (x0 + x1) / 2, y0 + size / 2 - 7 * s, tag ~= '' and tag or '?', { theme.C.gold[1], theme.C.gold[2], theme.C.gold[3], a },
+            11, true);
+    end
+end
+
+-- ---------------------------------------------------------------- the pieces of a row
+
+-- A thin party bar: FFXIV's framed gauge when imported, drawn in its colours otherwise.
+local BAR_FRAME = { 'PartyList', 1, 1 };
+local function partyBar(dl, x0, y0, x1, y1, frac, col, s, a)
+    a = a or 1;
+    frac = math.max(0, math.min(1, frac or 0));
+    local h = y1 - y0;
+    -- the frame's inner bar is 7.5 of its 16 pixels high, from 4.5 down, and 4 in from each end
+    local H = h * 16 / 7.5;
+    local fy0 = y0 - H * 4.5 / 16;
+    local inset = H * 4 / 16;
+    if theme.piece(dl, BAR_FRAME, x0 - inset, fy0, x1 + inset, fy0 + H, theme.u32({ 1, 1, 1 }, a)) == false then
+        dl:AddRectFilled({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32({ 0.02, 0.08, 0.16 }, 0.85 * a), 2 * s);
+        dl:AddRect({ x0 - 1.5 * s, y0 - 1.5 * s }, { x1 + 1.5 * s, y1 + 1.5 * s }, theme.u32({ 0.40, 0.72, 0.95 }, 0.75 * a), 2 * s, 0, 1 * s);
+    end
+    if frac > 0 then
+        local fx = x0 + (x1 - x0) * frac;
+        dl:AddRectFilled({ x0, y0 }, { fx, y1 }, theme.u32(col, a));
+        dl:AddRectFilled({ x0, y0 }, { fx, y0 + h * 0.4 }, theme.u32({ 1, 1, 1 }, 0.35 * a));
+    end
+end
+M.partyBar = partyBar;
+
+-- Text with a dark rim, right-aligned at x (FFXIV's numbers under its bars).
+local function rimRight(dl, x, y, text, col, size, bold)
+    local w = W.measure(text, size, bold);
+    outlined(dl, x - w, y, text, col, size, bold);
+end
+
+---text, cut with "..." to fit w at a size (FFXIV's long names).
+function M.fit(text, w, size, bold)
+    text = text or '';
+    if W.measure(text, size, bold) <= w then return text; end
+    local n = #text;
+    while n > 1 and W.measure(text:sub(1, n) .. '...', size, bold) > w do n = n - 1; end
+    return text:sub(1, n) .. '...';
+end
+
+-- The party slot's number: a small gold square, the digit on it.
+local function slotBadge(dl, x0, y0, n, s, a)
+    local sz = 14 * s;
+    dl:AddRectFilled({ x0, y0 }, { x0 + sz, y0 + sz }, theme.u32({ 0.86, 0.56, 0.16 }, a), 2.5 * s);
+    dl:AddRectFilledMultiColor({ x0 + 1 * s, y0 + 1 * s }, { x0 + sz - 1 * s, y0 + sz * 0.5 },
+        theme.u32({ 1, 0.86, 0.50 }, 0.8 * a), theme.u32({ 1, 0.86, 0.50 }, 0.8 * a), theme.u32({ 1, 0.8, 0.4 }, 0), theme.u32({ 1, 0.8, 0.4 }, 0));
+    dl:AddRect({ x0, y0 }, { x0 + sz, y0 + sz }, theme.u32({ 0.45, 0.25, 0.05 }, a), 2.5 * s, 0, 1 * s);
+    W.textCentre(dl, x0 + sz / 2, y0 - 1 * s, tostring(n), { 1, 1, 1, a }, 13, true);
+end
+
+-- The party leader's mark: FFXIV's blue L, drawn when it isn't imported.
+local LEADER = { 'PartyList', 4, 3 };
+local function leaderMark(dl, x, y, s)
+    local sz = 14 * s;
+    if theme.piece(dl, LEADER, x, y, x + sz, y + sz) then return; end
+    dl:AddRectFilled({ x, y }, { x + sz, y + sz }, theme.u32({ 0.05, 0.25, 0.45 }, 0.9), 2 * s);
+    local c = theme.u32({ 0.85, 0.95, 1 });
+    dl:AddLine({ x + 4 * s, y + 3 * s }, { x + 4 * s, y + sz - 3.5 * s }, c, 2 * s);
+    dl:AddLine({ x + 3.2 * s, y + sz - 3.5 * s }, { x + sz - 3 * s, y + sz - 3.5 * s }, c, 2 * s);
+end
+
+-- The glow round the targeted member's icon: FFXIV's, or drawn.
+local TARGET_GLOW = { 'PartyList', 7, 3 };
+local function targetGlow(dl, x0, y0, x1, y1, s)
+    local g = (x1 - x0) * 0.55;   -- the rim sits a little out from the middle of its glow
+    if theme.piece(dl, TARGET_GLOW, x0 - g, y0 - g, x1 + g, y1 + g) then return; end
+    dl:AddRect({ x0 - 2 * s, y0 - 2 * s }, { x1 + 2 * s, y1 + 2 * s }, theme.u32({ 1, 0.95, 0.75 }, 0.95), 6 * s, 0, 2 * s);
+    dl:AddRect({ x0 - 4 * s, y0 - 4 * s }, { x1 + 4 * s, y1 + 4 * s }, theme.u32({ 1, 0.92, 0.60 }, 0.35), 8 * s, 0, 2 * s);
+end
+
+---The header over the list, by how many are in it: '' alone, PARTY, FULL PARTY (six).
+function M.partyTitle(n)
+    if n >= 6 then return 'FULL PARTY'; end
+    if n >= 2 then return 'PARTY'; end
+    return '';
+end
+
+---Where a row's pieces go, from its top-left (x, y) at size s, in a box w wide: { icon = { x0, y0, x1, y1 },
+---badge = { x, y }, name = x, hp = { x0, x1 }, mp, tp, bars = { y0, y1 }, nums = y, statuses = { x, y, w } }.
+function M.partyLayout(x, y, w, s)
+    local main = math.min(w, M.PARTY_MAIN * s);
+    local tx = x + 38 * s;
+    local mpW, gap = 56 * s, 5 * s;
+    local right = x + main - 4 * s;
+    local sx = x + main + 8 * s;
+    local tpW = math.max(0, math.min(160 * s, x + w - sx - 4 * s));
     return {
-        hp = { x, x + hw },
-        mp = { x + hw + gap, x + hw + gap + sw },
-        tp = { x + hw + gap * 2 + sw, x + w },
+        main = main,
+        icon = { x + 2 * s, y + 6 * s, x + 34 * s, y + 38 * s },
+        badge = { tx, y + 4 * s },
+        name = tx + 17 * s,
+        hp = { tx, right - mpW - gap },
+        mp = { right - mpW, right },
+        tp = { sx, sx + tpW },
+        bars = { y + 24 * s, y + 29 * s },
+        nums = y + 29 * s,
+        statuses = { sx, y + 1 * s, tpW },
     };
 end
 
--- The TP gauge: thirds marked (1000, 2000); ready, it turns gold and its rim glows.
-local function tpGauge(dl, x0, y0, x1, y1, tp, s)
-    local k = M.tpLook(tp);
-    if k.ready then
-        local a = 0.55 + 0.45 * M.pulse();
-        for i = 2, 1, -1 do
-            local d = i * 1.5 * s;
-            dl:AddRect({ x0 - d, y0 - d }, { x1 + d, y1 + d }, theme.u32(M.TP_READY_COL, a * 0.25 * (3 - i)), 4 * s, 0, 1.5 * s);
+local function drawRow(dl, win, p, i, y, cur, leader, s)
+    local L = M.partyLayout(win.x, y, win.w, s);
+    imgui.SetCursorScreenPos({ win.x, y });
+    local x, _, hover = W.hit('##pm' .. i, L.main, (ROW - 2) * s);
+    local targeted = p.index == cur and cur ~= 0;
+    if targeted then
+        if not theme.piece(dl, theme.P.rowSelect, x, y, x + L.main, y + (ROW - 2) * s) then
+            dl:AddRectFilled({ x, y }, { x + L.main, y + (ROW - 2) * s }, theme.u32(theme.C.select), 4 * s);
+        end
+    elseif hover then
+        dl:AddRectFilled({ x, y }, { x + L.main, y + (ROW - 2) * s }, theme.u32(theme.C.hover), 4 * s);
+    end
+    local clickedL, clickedR = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
+    local a = p.here and 1 or 0.45;
+    local ic = L.icon;
+    if targeted then targetGlow(dl, ic[1], ic[2], ic[3], ic[4], s); end
+    M.jobIcon(dl, ic[1], ic[2], ic[3] - ic[1], p.job, s, a);
+    if leader then leaderMark(dl, ic[1] - 6 * s, ic[2] - 6 * s, s); end
+    -- the slot's number, Lv and the name
+    slotBadge(dl, L.badge[1], L.badge[2], i, s, a);
+    local nx = L.name;
+    if (p.level or 0) > 0 then
+        outlined(dl, nx, y + 6 * s, 'Lv', { 1, 1, 1, a }, 11, true);
+        nx = nx + W.measure('Lv', 11, true) + 1 * s;
+        local lv = tostring(p.level);
+        outlined(dl, nx, y + 2 * s, lv, { 1, 1, 1, a }, 15, true);
+        nx = nx + W.measure(lv, 15, true) + 5 * s;
+    end
+    local nameCol = p.trust and { 0.80, 0.92, 0.80, a } or { 1, 1, 1, a };
+    outlined(dl, nx, y + 1 * s, M.fit(p.name, L.mp[2] - nx, 16, true), nameCol, 16, true);
+    -- HP and MP, their numbers under their right ends
+    local b0, b1 = L.bars[1], L.bars[2];
+    partyBar(dl, L.hp[1], b0, L.hp[2], b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, a);
+    partyBar(dl, L.mp[1], b0, L.mp[2], b1, p.mpp / 100, M.PARTY_MP, s, a);
+    rimRight(dl, L.hp[2], L.nums, tostring(p.hp), { 1, 1, 1, a }, 15, true);
+    rimRight(dl, L.mp[2], L.nums, tostring(p.mp), { 1, 1, 1, a }, 15, true);
+    -- the statuses, and the TP gauge under them (ready: gold, glowing; its number under its right end)
+    if L.tp[2] - L.tp[1] > 24 * s then
+        if p.here then
+            M.drawStatuses(dl, L.statuses[1], L.statuses[2], L.statuses[3], M.memberStatuses(p), 21, s, true);
+        end
+        local k = M.tpLook(p.tp);
+        if k.ready then
+            local pa = 0.5 + 0.5 * M.pulse();
+            dl:AddRect({ L.tp[1] - 3 * s, b0 - 3 * s }, { L.tp[2] + 3 * s, b1 + 3 * s }, theme.u32(M.TP_READY_COL, 0.45 * pa * a), 3 * s, 0, 2 * s);
+        end
+        partyBar(dl, L.tp[1], b0, L.tp[2], b1, k.frac, k.col, s, a);
+        for t = 1, 2 do   -- 1000 and 2000
+            local tx = L.tp[1] + (L.tp[2] - L.tp[1]) * t / 3;
+            dl:AddLine({ tx, b0 }, { tx, b1 }, theme.u32({ 0, 0, 0 }, 0.6 * a), 1.2 * s);
+        end
+        rimRight(dl, L.tp[2], L.nums, tostring(p.tp), { k.numCol[1], k.numCol[2], k.numCol[3], a }, k.ready and 15 or 13, k.ready);
+        local mx, my = imgui.GetMousePos();
+        if mx >= L.tp[1] and mx <= L.tp[2] and my >= b0 - 3 * s and my <= y + (ROW - 2) * s then
+            W.tip({ { ('TP %d / %d'):format(p.tp, M.TP_MAX), theme.C.title, 14, true },
+                { k.ready and 'A weapon skill is ready.' or ('%d more for a weapon skill.'):format(M.TP_READY - p.tp),
+                  k.ready and M.TP_READY_COL or theme.C.dim, 12 } });
         end
     end
-    theme.gauge(dl, x0, y0, x1, y1, k.frac, k.col);
-    for t = 1, 2 do
-        local tx = x0 + (x1 - x0) * t / 3;
-        dl:AddLine({ tx, y0 }, { tx, y1 }, theme.u32({ 0, 0, 0 }, 0.7), 1.5 * s);
+    if clickedL then clickTarget(p.index); end
+    if clickedR then menuFor(p.index, p); end
+end
+
+-- An alliance party's member: a small icon, the name and a thin HP bar under it.
+local function drawAllyRow(dl, win, p, id, y, cur, s)
+    local rowH = M.ALLY_ROW * s;
+    local w = math.min(win.w, 200 * s);
+    imgui.SetCursorScreenPos({ win.x, y });
+    local x, _, hover = W.hit(id, w, rowH - 2 * s);
+    if p.index == cur and cur ~= 0 then
+        dl:AddRectFilled({ x, y }, { x + w, y + rowH - 2 * s }, theme.u32(theme.C.select), 4 * s);
+    elseif hover then
+        dl:AddRectFilled({ x, y }, { x + w, y + rowH - 2 * s }, theme.u32(theme.C.hover), 4 * s);
     end
-    return k;
+    local clickedL, clickedR = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
+    local a = p.here and 1 or 0.45;
+    local isz = 18 * s;
+    M.jobIcon(dl, x + 3 * s, y + 2 * s, isz, p.job, s, a);
+    local tx = x + 3 * s + isz + 6 * s;
+    outlined(dl, tx, y, M.fit(p.name, x + w - tx - 4 * s, 13, true), { 1, 1, 1, a }, 13, true);
+    partyBar(dl, tx, y + 17 * s, x + w - 6 * s, y + 20 * s, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, a);
+    if clickedL then clickTarget(p.index); end
+    if clickedR then menuFor(p.index, p); end
+end
+
+---How tall the party list is now (at 100%): its header, its rows and the alliance's lists.
+function M.partyHeight(list, ally)
+    list = list or game.party();
+    ally = ally or game.alliance();
+    local h = (M.partyTitle(#list) ~= '' and M.PARTY_HEAD or 0) + ROW * math.max(1, #list);
+    for _, g in ipairs(ally) do h = h + 6 + M.ALLY_HEAD + M.ALLY_ROW * #g.members; end
+    return h;
 end
 
 local function drawParty(win)
     local s, dl = win.s, win.dl;
     local list = game.party();
     local cur = game.targetIndex();
-    local mainW = math.min(win.w, M.PARTY_MAIN * s);
+    local y = win.y;
+    local title = M.partyTitle(#list);
+    if title ~= '' then
+        outlined(dl, win.x + 2 * s, y + 2 * s, title, { 1.00, 0.95, 0.80, 1 }, 14, true);
+        y = y + M.PARTY_HEAD * s;
+    end
+    local leader = #list >= 2 and game.partyLeader() or 0;
     for i, p in ipairs(list) do
-        local y = win.y + (i - 1) * ROW * s;
-        imgui.SetCursorScreenPos({ win.x, y });
-        local x, _, hover = W.hit('##pm' .. i, mainW, (ROW - 4) * s);
-        if p.index == cur and cur ~= 0 then
-            if not theme.piece(dl, theme.P.rowSelect, x, y, x + mainW, y + (ROW - 4) * s) then
-                dl:AddRectFilled({ x, y }, { x + mainW, y + (ROW - 4) * s }, theme.u32(theme.C.select), 4 * s);
-            end
-        elseif hover then
-            dl:AddRectFilled({ x, y }, { x + mainW, y + (ROW - 4) * s }, theme.u32(theme.C.hover), 4 * s);
+        drawRow(dl, win, p, i, y, cur, leader ~= 0 and p.serverId == leader, s);
+        y = y + ROW * s;
+    end
+    for _, g in ipairs(game.alliance()) do
+        y = y + 6 * s;
+        outlined(dl, win.x + 2 * s, y + 1 * s, 'ALLIANCE ' .. g.letter, { 1.00, 0.95, 0.80, 1 }, 12, true);
+        y = y + M.ALLY_HEAD * s;
+        for j, p in ipairs(g.members) do
+            drawAllyRow(dl, win, p, '##al' .. g.letter .. j, y, cur, s);
+            y = y + M.ALLY_ROW * s;
         end
-        local clickedL, clickedR = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
-        local a = p.here and 1 or 0.45;
-        -- job badge
-        local bx = x + 4 * s;
-        dl:AddRectFilled({ bx, y + 4 * s }, { bx + 34 * s, y + 22 * s }, theme.u32({ 0.15, 0.14, 0.12 }, 0.9 * a), 4 * s);
-        W.textCentre(dl, bx + 17 * s, y + 5 * s, game.job(p.job), theme.C.gold, 12, true);
-        W.text(dl, bx + 42 * s, y + 3 * s, p.name, { theme.C.text[1], theme.C.text[2], theme.C.text[3], a }, 15, true);
-        -- HP, MP and TP side by side, each number under its gauge (FFXIV's party list, with a third gauge)
-        local g = M.partyGauges(bx + 42 * s, mainW - 52 * s, s);
-        local gy0, gy1 = y + 26 * s, y + 33 * s;
-        theme.gauge(dl, g.hp[1], gy0, g.hp[2], gy1, p.hpp / 100, p.hpp <= 25 and theme.C.bad or theme.C.hp);
-        theme.gauge(dl, g.mp[1], gy0, g.mp[2], gy1, p.mpp / 100, theme.C.mp);
-        local tk = tpGauge(dl, g.tp[1], gy0, g.tp[2], gy1, p.tp, s);
-        W.text(dl, g.hp[1], y + 34 * s, tostring(p.hp), theme.C.dim, 11);
-        W.text(dl, g.mp[1], y + 34 * s, tostring(p.mp), theme.C.dim, 11);
-        W.text(dl, g.tp[1], y + 34 * s, tostring(p.tp), tk.numCol, 11, tk.ready);
-        -- hovering the TP gauge: what it means
-        local mx, my = imgui.GetMousePos();
-        if mx >= g.tp[1] and mx <= g.tp[2] and my >= gy0 - 2 * s and my <= y + 46 * s then
-            W.tip({ { ('TP %d / %d'):format(p.tp, M.TP_MAX), theme.C.title, 14, true },
-                { tk.ready and 'A weapon skill is ready.' or ('%d more for a weapon skill.'):format(M.TP_READY - p.tp),
-                  tk.ready and M.TP_READY_COL or theme.C.dim, 12 } });
-        end
-        -- statuses
-        if win.w - mainW > 24 * s and p.here then
-            M.drawStatuses(dl, x + mainW + 6 * s, y + 4 * s, win.w - mainW - 6 * s, M.memberStatuses(p), 20, s);
-        end
-        if clickedL then clickTarget(p.index); end
-        if clickedR then menuFor(p.index, p); end
     end
 end
 
@@ -653,7 +892,7 @@ function M.defs()
         { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.05, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 440, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
-          height = function () return ROW * math.max(1, #game.party()); end },
+          height = function () return M.partyHeight(); end },
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },
         -- drawn on the target bar (above its right end, as FFXIV's); shown or hidden on its own

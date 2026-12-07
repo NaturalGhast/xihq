@@ -3371,7 +3371,7 @@ test('statuses: what lands on the target (0x028) with timers, wears off (0x029),
     st.on, st.party = {}, {};
 end);
 
-test("party list: each row's TP gauge (gold from 1000) and the statuses on you and on members", function ()
+test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, statuses over a TP gauge)", function ()
     local st = require('modules.ui.statuses');
     local hud = require('modules.ui.windows.hud');
     local theme = require('modules.ui.theme');
@@ -3421,14 +3421,42 @@ test("party list: each row's TP gauge (gold from 1000) and the statuses on you a
     k = hud.tpLook(1000);
     eq(tostring(k.ready) .. ' ' .. math.floor(k.frac * 3 + 0.5), 'true 1', '1000: ready, a third');
     eq(k.col, hud.TP_READY_COL, 'gold when ready');
-    eq(hud.tpLook(500).col, theme.C.tp, 'blue before');
+    eq(hud.tpLook(500).col, hud.TP_COL, 'blue before');
     eq(hud.tpLook(3500).frac, 1, 'full at 3000');
-    -- the three gauges fit the row, HP the widest, none overlapping
-    local g = hud.partyGauges(42, 208, 1);
-    eq(g.hp[1] .. ' ' .. g.tp[2], '42 250', 'from the name to the row end');
-    eq(g.hp[2] < g.mp[1] and g.mp[2] < g.tp[1], true, 'in order, with gaps');
-    eq((g.hp[2] - g.hp[1]) > (g.mp[2] - g.mp[1]) and math.abs((g.mp[2] - g.mp[1]) - (g.tp[2] - g.tp[1])) < 1e-9, true,
-        'HP widest; MP and TP alike');
+    -- a row as FFXIV's: the icon at the left; HP long and MP short under the name; statuses and TP to the right
+    for _, sc in ipairs({ 1, 1.5 }) do
+        local L = hud.partyLayout(100, 200, 440 * sc, sc);
+        eq(L.icon[3] < L.badge[1] and L.badge[1] == L.hp[1], true, "icon, then the slot badge over the HP bar's start");
+        eq(L.hp[2] < L.mp[1] and L.mp[2] <= 100 + L.main, true, 'HP then MP, inside the main part');
+        eq((L.hp[2] - L.hp[1]) > 2 * (L.mp[2] - L.mp[1]), true, 'HP the long one');
+        eq(L.tp[1] > L.mp[2] and L.tp[2] <= 100 + 440 * sc and L.statuses[1] == L.tp[1], true, 'TP under the statuses, to the right');
+        eq(L.statuses[2] + 21 * sc < L.bars[1], true, 'the icons end above the bars');
+        eq(L.bars[1] < L.bars[2] and L.nums >= L.bars[2], true, 'the numbers under the bars');
+    end
+    local narrow = hud.partyLayout(0, 0, 262, 1);
+    eq(narrow.tp[2] - narrow.tp[1], 0, 'no room: no TP gauge or statuses');
+    -- roles: the frame's colour (tanks blue, healers green, the rest red)
+    eq(hud.role(7) .. ' ' .. hud.role(22) .. ' ' .. hud.role(13), 'tank tank tank', 'PLD, RUN, NIN');
+    eq(hud.role(3) .. ' ' .. hud.role(20) .. ' ' .. hud.role(5) .. ' ' .. hud.role(21), 'healer healer healer healer', 'WHM, SCH, RDM, GEO');
+    eq(hud.role(1) .. ' ' .. hud.role(10) .. ' ' .. hud.role(17) .. ' ' .. hud.role(15), 'dps dps dps dps', 'WAR, BRD, COR, SMN');
+    eq(hud.role(0), 'none', 'no job');
+    -- every job has a glyph on FFXIV's sheet, each its own, inside the sheet's 5 x 9 cells
+    local used = {};
+    for j = 1, 22 do
+        local u0, v0, u1, v1 = hud.jobGlyphUV(j);
+        eq(u0 ~= nil and u0 < u1 and v0 < v1 and u1 <= 560 / 1024 and v1 <= 1008 / 1024, true, 'glyph for job ' .. j);
+        local key = math.floor(u0 * 1024 / 112) .. ',' .. math.floor(v0 * 1024 / 112);
+        eq(used[key], nil, 'job ' .. j .. ' shares a glyph');
+        used[key] = true;
+    end
+    eq(hud.jobGlyphUV(0), nil, 'no job, no glyph');
+    -- the header, by party size; the list's height with it
+    eq(hud.partyTitle(1) .. '|' .. hud.partyTitle(3) .. '|' .. hud.partyTitle(6), '|PARTY|FULL PARTY', 'header');
+    eq(hud.partyHeight({ {} }, {}), hud.PARTY_ROW, 'alone: one row, no header');
+    eq(hud.partyHeight({ {}, {} }, { { letter = 'B', members = { {}, {}, {} } } }),
+        hud.PARTY_HEAD + 2 * hud.PARTY_ROW + 6 + hud.ALLY_HEAD + 3 * hud.ALLY_ROW, 'two of you and an alliance party of three');
+    eq(hud.fit('Marielle Ramuhrrrrrrr', 60, 16, true):sub(-3), '...', 'a long name cut');
+    eq(hud.fit('Pal', 60, 16, true), 'Pal', 'a short one kept');
     -- drawn: each row's HP, MP and TP numbers and its icons
     local texts, images = {}, 0;
     local realDL = imgui.GetWindowDrawList;
@@ -3452,9 +3480,15 @@ test("party list: each row's TP gauge (gold from 1000) and the statuses on you a
     local seen = {};
     for _, t in ipairs(texts) do seen[t] = (seen[t] or 0) + 1; end
     for t, n in pairs(before) do seen[t] = (seen[t] or 0) - n; end
-    eq(seen['1200'], 4, 'TP under each row (and its shadow)');
-    eq(seen['30'], 4, 'MP under each row');
-    eq(seen['80'], 4, 'HP under each row');
+    -- (outlined text is drawn five times: four rims and the text)
+    eq(seen['1200'], 10, 'TP under each row');
+    eq(seen['30'], 10, 'MP under each row');
+    eq(seen['80'], 10, 'HP under each row');
+    eq(seen['PARTY'], 5, 'the header');
+    eq(seen['1'] .. ' ' .. seen['2'], '2 2', 'the slot numbers (and their shadows)');
+    eq(seen['Lv'], 10, 'Lv on each row');
+    eq(seen['Pal'], 5, 'the name');
+    eq(seen['WHM'], 4, 'the job tag in the icon (no FFXIV look here)');
     eq((seen['Pr'] or 0) >= 4, true, "a status with no picture still shows (yours and Pal's Protect)");
     -- /xifui statuscheck: what it sees, without failing
     local report = table.concat(st.check(), '\n');

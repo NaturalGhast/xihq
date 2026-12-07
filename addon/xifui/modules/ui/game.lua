@@ -186,12 +186,14 @@ end
 
 -- ---------------------------------------------------------------- party
 
-function M.party()
+---Your party (slots 0-5), or another party of the alliance (from, to: slots 6-11 or 12-17).
+---Each: { slot, name, index, hp, mp, tp, hpp, mpp, job, level, sub, subLevel, here, zone, serverId, trust }.
+function M.party(from, to)
     local party = mm():GetParty();
     local out = {};
     if not party then return out; end
     local myZone = party:GetMemberZone(0);
-    for i = 0, 5 do
+    for i = from or 0, to or 5 do
         if (party:GetMemberIsActive(i) or 0) ~= 0 then
             local name = party:GetMemberName(i) or '';
             if name ~= '' then
@@ -204,10 +206,29 @@ function M.party()
                     here = party:GetMemberZone(i) == myZone, zone = party:GetMemberZone(i) or 0,
                     serverId = party:GetMemberServerId(i) or 0,
                 };
+                -- a Trust: an NPC (server ids of 0x1000000 and up are the zone's NPCs)
+                out[#out].trust = out[#out].serverId >= 0x1000000;
             end
         end
     end
     return out;
+end
+
+---The other parties of your alliance: { { letter = 'B', members = { ... } }, { letter = 'C', ... } }, only
+---those with someone in them.
+function M.alliance()
+    local out = {};
+    for k, letter in ipairs({ 'B', 'C' }) do
+        local members = M.party(k * 6, k * 6 + 5);
+        if #members > 0 then out[#out + 1] = { letter = letter, members = members }; end
+    end
+    return out;
+end
+
+---Your party's leader's server id (0: none known).
+function M.partyLeader()
+    local ok, id = pcall(function () return mm():GetParty():GetAlliancePartyLeaderServerId1(); end);
+    return ok and tonumber(id) or 0;
 end
 
 -- ---------------------------------------------------------------- target
