@@ -20,6 +20,7 @@ local keysHeld, keysUp;
 local menu, target, clock, taps;
 local function reset()
     B.down, B.eaten, B.front, B.keys, B.owed, B.on = {}, {}, true, {}, {}, true;
+    B.known, B.passUp = {}, {};
     B.click, B.closing, B.lastMenu = nil, nil, '';
     held, inFront, posted = {}, true, {};
     keysHeld, keysUp = {}, {};
@@ -88,6 +89,58 @@ test('a press kept from the game is not the game\'s to release', function ()
     held[2] = nil;
     B.frame();
     eq(#posted, 0, 'nothing posted');
+end);
+
+test('a release whose press was kept from the game is kept from it too (alone, it sticks the game)', function ()
+    reset();
+    send(WM_LBUTTONDOWN, 1, 1, true);          -- kept from the game (a XIHQ menu, a look)
+    local e = send(WM_LBUTTONUP);              -- nothing of XIHQ's kept the release
+    eq(e.blocked, true, 'release kept');
+    send(WM_LBUTTONDOWN);                      -- the next click is the game's, whole
+    e = send(WM_LBUTTONUP);
+    eq(e.blocked, false, 'a whole click passes');
+end);
+
+test('a release before any press was seen (held as XIHQ started) goes to the game', function ()
+    reset();
+    local e = send(WM_RBUTTONUP);
+    eq(e.blocked, false, 'passes');
+end);
+
+test('a release let go over the window after a press elsewhere is kept from the game', function ()
+    reset();
+    send(WM_RBUTTONDOWN); send(WM_RBUTTONUP);  -- presses of it seen
+    local e = send(WM_RBUTTONUP);              -- pressed over another window, let go over this one
+    eq(e.blocked, true, 'kept');
+end);
+
+test('the release XIHQ gives on focus loss reaches the game; the real one after does not', function ()
+    reset();
+    held[1] = true;
+    send(WM_LBUTTONDOWN, 50, 60);
+    inFront = false; B.frame();
+    eq(#posted, 1, 'posted');
+    local e = send(WM_LBUTTONUP, 50, 60);      -- the posted one, back through the mouse event
+    eq(e.blocked, false, 'the posted release passes');
+    held[1] = nil;
+    e = send(WM_LBUTTONUP);                    -- the real one, let go over the window
+    eq(e.blocked, true, 'a second release kept');
+end);
+
+test('classic mode: releases still given on focus loss, never a release alone, nothing eaten', function ()
+    reset();
+    B.on = false;
+    held[2] = true;
+    send(WM_RBUTTONDOWN, 5, 6);
+    inFront = false; B.frame();
+    eq(#posted, 1, 'released on focus loss');
+    send(WM_RBUTTONUP, 5, 6);                  -- the posted one
+    held[2] = nil;
+    eq(send(WM_RBUTTONUP).blocked, true, 'a release alone kept');
+    inFront = true;
+    local e = send(WM_LBUTTONDOWN);            -- coming back with a click: the game's, in classic
+    eq(e.blocked, false, 'not eaten');
+    B.on = true;
 end);
 
 test('the window going to the background gives the game its releases at once', function ()
@@ -177,7 +230,7 @@ test('an activation press let go over another window stops being eaten', functio
     held[2] = nil;   -- its release never came here
     B.frame();
     eq(send(WM_MOUSEMOVE).blocked, false, 'moves go through');
-    eq(send(WM_RBUTTONUP).blocked, false, 'a later release is the game\'s');
+    eq(send(WM_RBUTTONUP).blocked, true, 'a later release alone is kept (its press never was the game\'s)');
 end);
 
 -- ---------------------------------------------------------------- keys

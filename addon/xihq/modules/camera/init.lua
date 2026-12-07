@@ -922,6 +922,9 @@ local function stop(why)
     debug.log('look off (%s)', why);
     L.looking = nil;
     showCursor();
+    -- a button let go where its release never came here: its release is no longer to keep from the game
+    if not held(VK_LBUTTON) then L.hiddenDown.l = nil; end
+    if not held(VK_RBUTTON) then L.hiddenDown.r = nil; end
     if L.click then warp(L.click[1], L.click[2]); end
     L.click, L.last, L.warpFrom = nil, nil, nil;
     if L.free then
@@ -1245,6 +1248,8 @@ end
 function M.update()
     local okB, errB = pcall(buttons.frame);   -- releases the game never saw
     if not okB then debug.log('buttons: %s', tostring(errB)); end
+    -- the window gone to the background (Alt-Tab, the Win key) with a button still down: the look ends there
+    if L.looking and buttons.front == false then stop('window in the background'); end
     if S and S.enabled then reach.set(S.zoom_max + 1); end   -- follows the Farthest zoom slider
     local t = now();
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;

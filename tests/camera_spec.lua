@@ -117,6 +117,7 @@ local io = { WantCaptureMouse = false };
 package.loaded['imgui'] = { GetIO = function () return io; end };
 
 local camera = require('modules.camera.init');
+require('modules.camera.buttons').sys.front = function () return true; end   -- the test runner's window is not in front
 -- The camera as drawn (after begin, as the game draws it).
 local function drawn() camera.beginScene(true); return gameAngles(); end
 local cursor = { x = 1000, y = 600 };

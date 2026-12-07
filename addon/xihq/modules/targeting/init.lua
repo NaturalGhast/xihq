@@ -189,43 +189,6 @@ function M.at(px, py, people, quiet)
     return idx;
 end
 
-M.NEAR_DIST, M.NEAR_PX = 30, 40;   -- yalms, and pixels of slack: M.near's reach
-
----Whether anyone or anything is near a point of the window, loosely: any named entity the game has (drawn
----or not, but not hidden) within M.NEAR_DIST yalms whose door-sized box, widened by M.NEAR_PX, holds it.
----A click the game picks with lands on nothing otherwise (its command menu): interact.viaGame asks first.
----Returns the nearest such index, or nil.
-function M.near(px, py)
-    local cam = M.camera();
-    if not cam then return nil; end
-    local ent, me = mm():GetEntity(), M.myIndex();
-    if not ent or me == 0 then return nil; end
-    local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
-    local best, bestDepth;
-    for i = 0, LAST do
-        local flags = ent:GetRenderFlags0(i) or 0;
-        if i ~= me and flags ~= 0 and bit.band(flags, HIDDEN) == 0 then
-            local n = ent:GetName(i);
-            if n and n ~= '' then
-                local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
-                if (x - mx) ^ 2 + (y - my) ^ 2 <= M.NEAR_DIST ^ 2 then
-                    local fx, fy, depth = M.project(cam, x, z, y);
-                    local hx, hy = M.project(cam, x, z - math.max(M.DOOR_H, height(ent, i, ent:GetSpawnFlags(i) or 0)), y);
-                    if fx and hx then
-                        local tall = math.max(fy - hy, 18);
-                        local half = math.max(tall * 0.6, 12) + M.NEAR_PX;
-                        if px >= fx - half and px <= fx + half and py >= fy - tall - M.NEAR_PX and py <= fy + M.NEAR_PX
-                            and (not bestDepth or depth < bestDepth) then
-                            best, bestDepth = i, depth;
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return best;
-end
-
 function M.set(index)
     local t = mm():GetTarget();
     if t and index then t:SetTarget(index, true); end

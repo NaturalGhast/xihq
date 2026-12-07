@@ -12,6 +12,11 @@
 * the game's: its press, its moves while held and its release are kept from the game (B.activation). A left
 * one is a click like any other (kept from the game, or only half given, it left the game's cursor stuck).
 *
+* A release alone puts the game in that state as well (a log, 2026-12-07: the cursor changed 10 ms after one).
+* So a release whose press the game never saw (kept from it by XIHQ, or let go over the window after a press
+* elsewhere) is kept from it too (B.seen). In classic mode the game still gets its releases on focus loss and
+* never a release alone; nothing else is done there.
+*
 * Keys the same: the game reads them through DirectInput's buffered presses and releases (key_data), and a
 * key let go while the window is in the background never gives it a release. Alt-Tab left the game holding
 * Alt (its other set of controls, until Alt was pressed again). So XIHQ keeps the keys the game saw go down
@@ -48,16 +53,18 @@ local B = {
     front = true,    -- the window was in front at the last frame
     keys  = {},      -- [DIK] = true: keys the game saw go down, whose release it hasn't
     owed  = {},      -- [DIK] = { frames, tries }: keys let go in the background, their release still to send
-    on    = true,    -- false while XIHQ is off (classic mode): the game has its buttons and keys as they come
+    on    = true,    -- false while XIHQ is off (classic mode): only the releases are looked after (see the top)
+    known = {},      -- [button] = true: a press of it was seen since XIHQ started (so a release alone is one)
+    passUp = {},     -- [button] = true: a release XIHQ posted itself, to let by
 };
 
----xihq off (classic mode: false) or back on. Off, nothing is kept from the game or given to it, and what
----was counted is forgotten (the game sees its own releases from here on).
+---xihq off (classic mode: false) or back on. Off, no click or key is kept from the game or sent to it, only
+---the releases are looked after; the presses counted carry on.
 function B.setOn(on)
     on = on ~= false;
     if on == B.on then return; end
     B.on = on;
-    B.down, B.eaten, B.keys, B.owed, B.front = {}, {}, {}, {}, true;
+    B.eaten, B.keys, B.owed = {}, {}, {};
     B.click, B.closing, B.lastMenu = nil, nil, '';
 end
 
@@ -120,7 +127,9 @@ end
 local function release(b, why)
     local p = B.down[b];
     B.down[b] = nil;
+    B.passUp[b] = true;   -- it comes back through B.seen: let it by
     local ok, err = pcall(B.sys.post, UP_MSG[b], p.x, p.y);
+    if not ok then B.passUp[b] = nil; end
     debug.log('buttons: the game never saw the %s release (%s): given it%s', b, why,
         ok and '' or (': ' .. tostring(err)));
 end
@@ -135,7 +144,7 @@ local function setFront(f)
     if f and debug.on then B.snapAt = B.sys.now() + 1; end
     if not f then
         for b in pairs(B.down) do release(b, 'window in the background'); end
-    else
+    elseif B.on then
         -- Back in front: the keys let go meanwhile are owed their releases (B.frame sends them).
         for dik in pairs(B.keys) do
             local okH, isHeld = pcall(B.sys.keyHeld, dik);
@@ -227,12 +236,23 @@ end
 
 ---After XIHQ's mouse handling (and for each message XIHQ posted itself): a press or release that reached
 ---the game.
+---A release whose press the game never saw is kept from it (it puts the game in its held-button state), once a
+---press of that button was seen: a release before that may be of a press from before XIHQ started.
 function B.seen(e)
-    if not B.on or e.blocked then return; end
     local d, u = DOWN[e.message], UP[e.message];
-    if d then B.down[d] = { x = e.x or 0, y = e.y or 0 };
-    elseif u then B.down[u] = nil; end
-    if d == 'l' then B.clicked(); end
+    if d then
+        B.known[d] = true;
+        if e.blocked then return; end
+        B.down[d] = { x = e.x or 0, y = e.y or 0 };
+        if d == 'l' and B.on then B.clicked(); end
+    elseif u and not e.blocked then
+        if B.down[u] then B.down[u] = nil;
+        elseif B.passUp[u] then B.passUp[u] = nil;
+        elseif B.known[u] then
+            e.blocked = true;
+            debug.log('buttons: a %s release the game never saw the press of: kept from it', u);
+        end
+    end
 end
 
 -- ---------------------------------------------------------------- the command menu from a click on nothing
@@ -298,9 +318,8 @@ local UP_FRAMES = 3;
 ---Every frame: the game gets the release of each press it saw whose button has been up a few frames (let go
 ---somewhere it didn't see), and of every one as the window goes to the background.
 function B.frame()
-    if not B.on then return; end
     setFront(front());
-    if B.front then sendOwed(); closeClickMenu(); end
+    if B.front and B.on then sendOwed(); closeClickMenu(); end
     for b, p in pairs(B.down) do
         if B.sys.held(VK[b]) then
             p.up = 0;

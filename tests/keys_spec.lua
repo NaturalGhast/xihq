@@ -157,6 +157,32 @@ test('Enter XIHQ takes (attacking an enemy target) never reaches the game, relea
     keys.enterTarget = function () return false; end
 end);
 
+test("XIHQ's own Enter for the game (talking to an NPC, opening a door) gets through the command-menu guard", function ()
+    keys.usePreset('game');
+    local cm = require('modules.ui.cmdmenu');
+    local target, kind = 9, 'npc';
+    keys.enterTarget = function ()
+        return cm.enterTaken(function () return false; end, true, function () return ''; end,
+            function () return target; end, function () return kind; end);
+    end
+    -- a right-click's talk: the NPC targeted, Enter tapped for the game for 2 polls
+    keys.tap(0x1C, 2);
+    only(frame({}), { 0x1C }, 'tapped Enter reaches the game');
+    only(frame({}), { 0x1C }, 'and the next poll');
+    only(frame({}), {}, 'then let go');
+    -- your own Enter on the NPC: the game's too (talk)
+    only(frame({ 0x1C }), { 0x1C }, 'your Enter on an NPC');
+    frame({});
+    -- with nothing targeted the game would open its command menu: kept
+    target = 0;
+    only(frame({ 0x1C }), {}, 'Enter on nothing: kept');
+    frame({});
+    -- a tap still goes (XIHQ only taps for an NPC or door it targeted)
+    keys.tap(0x1C, 1);
+    only(frame({}), { 0x1C }, 'tap always reaches the game');
+    keys.enterTarget = function () return false; end
+end);
+
 test('I opens the Inventory, as in FFXIV; the arrow keys turn the camera', function ()
     eq(keys.keyFor('win_inventory'), 0x17, 'I');
     eq(keys.keyFor('cam_up'), 0xC8, 'Up');
@@ -336,12 +362,13 @@ test('classic mode: the jump, buttons, held keys and what waited for the game st
     settings.enabled = false;
     only(frame({}), {}, 'no tap left for the game');
     settings.enabled = true;
-    -- the buttons: the activation click reaches the game, and no release is made up for it
+    -- the buttons: the activation click reaches the game; its release is still looked after (focus loss)
     B.sys.front = function () return false; end
     local e = { message = 0x201, x = 1, y = 2 };
     eq(B.activation(e), false, 'activation click the game\'s'); eq(e.blocked, nil, 'not blocked');
     B.seen({ message = 0x201, x = 1, y = 2 });
-    eq(next(B.down), nil, 'presses not counted');
+    eq(B.down.l ~= nil, true, 'press counted: its release given on focus loss, in classic too');
+    B.down = {};
     calls = {};
     s.classic = false;
     classic.apply(s, d);

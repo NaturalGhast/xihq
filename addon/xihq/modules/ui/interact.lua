@@ -345,16 +345,9 @@ local watch;     -- { before, till, x, y }
 ---has no body where it stands), and some NPCs and enemies are bigger than XIHQ's boxes; the game's own click
 ---knows their shapes. So the game gets a left click there: on something new, it targets it, and XIHQ then
 ---acts on that as on anyone (a door or NPC: Enter, which opens it / talks; an enemy: attack; a player: the
----menu). On your target already, the game's click acts on it itself (a door opens). Only sent where something
----is near (targeting.near): a click on nothing would open the game's command menu.
+---menu). On your target already, the game's click acts on it itself (a door opens). On nothing, nothing.
 function M.viaGame(x, y)
     if not (x and y) or not targeting().gameClick then return false; end
-    -- nothing anywhere near: the game's click would land on nothing (its command menu), so none is sent
-    local okN, near = pcall(function () return targeting().near and targeting().near(x, y); end);
-    if okN and not near then
-        debug.log("interact: nothing at %d,%d, XIHQ's or the game's: no click for the game", x, y);
-        return false;
-    end
     local before = targeting().current();
     targeting().gameClick(x, y);
     watch = { before = before, till = os.clock() + M.WATCH, x = x, y = y };
