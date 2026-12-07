@@ -156,7 +156,11 @@ function B.activation(e)
     local u = UP[msg];
     if u and B.eaten[u] then
         B.eaten[u] = nil;
-        e.blocked = true;
+        -- A left one's release goes to the game: coming back with a left click left the game in its
+        -- held-button state (its other cursor, until it saw a left release), as if it took the activation
+        -- itself for the press. A release with no press is nothing to it otherwise.
+        if u == 'r' then e.blocked = true; end
+        debug.log('buttons: the release of that press %s', u == 'r' and 'kept from the game' or 'given to the game');
         return true;
     end
     -- Its moves while held: the game mustn't take them for a drag.
@@ -274,9 +278,23 @@ local reportTo;
 ---/xifui inputstate: the snapshot is taken at the next frame and given to say (and the debug log).
 function B.report(say) reportTo = say or function () end; end
 
+-- With debug on, each change of the game's cursor is logged (its other cursor marks its held-button state).
+local lastCursor;
+local function watchCursor()
+    if not debug.on then lastCursor = nil; return; end
+    local ci = ffi.new('xifui_cursorinfo'); ci.cbSize = ffi.sizeof('xifui_cursorinfo');
+    if ffi.C.xifui_btn_GetCursorInfo(ci) == 0 then return; end
+    local h = ci.hCursor == nil and 0 or tonumber(ffi.cast('uintptr_t', ci.hCursor));
+    if lastCursor and h ~= lastCursor then
+        debug.log('buttons: game cursor 0x%X (was 0x%X)%s', h, lastCursor, B.front and '' or ' in the background');
+    end
+    lastCursor = h;
+end
+
 local frame = B.frame;
 function B.frame()
     frame();
+    pcall(watchCursor);
     if reportTo then
         local say = reportTo;
         reportTo = nil;

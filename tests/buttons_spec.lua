@@ -114,7 +114,7 @@ test('the click that brings the window back is kept from the game, press, moves 
     eq(down.blocked, true, 'press blocked');
     eq(send(WM_MOUSEMOVE).blocked, true, 'its drag blocked');
     held[1] = nil;
-    eq(send(WM_LBUTTONUP).blocked, true, 'release blocked');
+    eq(send(WM_LBUTTONUP).blocked, false, 'its release goes to the game (ends a hold it took up)');
     eq(next(B.down), nil, 'nothing owed to the game');
     eq(send(WM_MOUSEMOVE).blocked, false, 'moves go through again');
     held[1] = true;
@@ -152,6 +152,17 @@ test('a front check that fails counts as in front', function ()
     B.frame();
     eq(B.front, true, 'in front');
     eq(send(WM_LBUTTONDOWN).blocked, false, 'press goes through');
+end);
+
+test('coming back with a right click: its release is kept from the game too', function ()
+    reset();
+    inFront = false;
+    send(WM_MOUSEMOVE);
+    inFront = true;
+    held[2] = true;
+    eq(send(WM_RBUTTONDOWN).blocked, true, 'press blocked');
+    held[2] = nil;
+    eq(send(WM_RBUTTONUP).blocked, true, 'release blocked');
 end);
 
 test('an activation press let go over another window stops being eaten', function ()
