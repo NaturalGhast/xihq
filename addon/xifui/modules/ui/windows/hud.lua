@@ -147,46 +147,163 @@ local function drawMyCast(win)
     castBar(dl, win.x + size + 10 * s, win.y, win.w - size - 10 * s, k, s, true);
 end
 
-local function drawTargetCast(win)
-    local k = M.targetCast();
-    if not k then return; end
-    castBar(win.dl, win.x, win.y, win.w, k, win.s, false);
+-- ---------------------------------------------------------------- status effects
+
+local statuses = require('modules.ui.statuses');
+M.STATUS_TIME = { 0.95, 0.95, 0.90, 1 };
+
+---A setting of xifui's (settings.ui), true or not.
+local function setting(key)
+    local S = require('modules.ui.wm').S;
+    return type(S) == 'table' and rawget(S, key) == true;
+end
+M.setting = setting;
+
+---A row of status icons, the time left under each (FFXIV's "28s"); a tip with its name. Returns how many fit.
+function M.drawStatuses(dl, x, y, maxW, list, size, s)
+    local isz, gap = size * s, 3 * s;
+    local n = 0;
+    local mx, my = imgui.GetMousePos();
+    for i, st in ipairs(list) do
+        local bx = x + (i - 1) * (isz + gap);
+        if bx + isz > x + maxW + 0.5 then break; end
+        local icon = statusIcon(st.id);
+        if icon then
+            dl:AddImage(icon.ptr, { bx, y }, { bx + isz, y + isz }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        else
+            dl:AddRectFilled({ bx, y }, { bx + isz, y + isz }, theme.u32({ 0.2, 0.2, 0.25 }, 0.9), 3 * s);
+        end
+        local t = statuses.fmt(st.left);
+        if t ~= '' then W.textCentre(dl, bx + isz / 2, y + isz, t, M.STATUS_TIME, size >= 22 and 12 or 11, true); end
+        if mx >= bx and mx <= bx + isz and my >= y and my <= y + isz then
+            local lines = { { game.buffName(st.id), theme.C.title, 14, true } };
+            if st.mine then lines[#lines + 1] = { 'Yours', theme.C.dim, 12 }; end
+            W.tip(lines);
+        end
+        n = n + 1;
+    end
+    return n;
 end
 
 -- ---------------------------------------------------------------- target
 
+M.ENEMY_BAR = { 0.93, 0.36, 0.40, 1 };
+M.FRIEND_BAR = { 0.64, 0.87, 0.98, 1 };
+M.CAST_FRAME = { 0.95, 0.60, 0.18, 1 };        -- FFXIV's orange rim
+M.CAST_FILL = { 1.00, 0.93, 0.78, 1 };
+
 local function nameColour(e)
     if e.isMob then
         if e.claim ~= 0 then
-            for _, p in ipairs(game.party()) do if p.serverId == e.claim then return theme.C.enemy; end end
+            for _, p in ipairs(game.party()) do if p.serverId == e.claim then return { 1.00, 0.62, 0.58, 1 }; end end
             return { 0.85, 0.45, 0.85, 1 };      -- someone else's
         end
         return { 0.98, 0.88, 0.55, 1 };          -- not claimed
     end
-    if e.isPC then return theme.C.player; end
+    if e.isPC then return { 1, 1, 1, 1 }; end
     return theme.C.npc;
 end
 
+local function mix(a, b, t) return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 1 }; end
+
+-- Text with a dark rim all round, as FFXIV draws names over the world.
+local function outlined(dl, x, y, text, col, size, bold)
+    local o = math.max(1, math.floor(1.2 * theme.s + 0.5));
+    local rim = { 0, 0, 0, 0.8 };
+    W.text(dl, x - o, y, text, rim, size, bold, false);
+    W.text(dl, x + o, y, text, rim, size, bold, false);
+    W.text(dl, x, y - o, text, rim, size, bold, false);
+    W.text(dl, x, y + o, text, rim, size, bold, false);
+    W.text(dl, x, y, text, col, size, bold, false);
+end
+
+---FFXIV's long thin bar: a dark track, a bright fill (lighter along its top) and a fine dark rim.
+function M.thinBar(dl, x0, y0, x1, y1, frac, col, s)
+    frac = math.max(0, math.min(1, frac or 0));
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.04, 0.04, 0.05 }, 0.82), 2 * s);
+    if frac > 0 then
+        local fx = x0 + (x1 - x0) * frac;
+        local top = theme.u32(mix(col, { 1, 1, 1, 1 }, 0.35));
+        local base = theme.u32(col);
+        local mid = y0 + (y1 - y0) * 0.45;
+        dl:AddRectFilledMultiColor({ x0 + 1 * s, y0 + 1 * s }, { fx - 1 * s, mid }, top, top, base, base);
+        dl:AddRectFilled({ x0 + 1 * s, mid }, { fx - 1 * s, y1 - 1 * s }, base);
+    end
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.85), 2 * s, 0, 1 * s);
+end
+
+---Whether a cast pulses: a monster's spell, which Silence, Stun or a hit can stop.
+function M.interruptible(k, e)
+    return k ~= nil and not k.interrupted and k.cast ~= nil and k.cast.kind == 'ma' and e ~= nil and e.isMob == true;
+end
+
+M.pulse = function () return 0.5 + 0.5 * math.sin(os.clock() * math.pi * 2.5); end
+
+-- The target's cast: a framed gauge (its rim glowing in and out when it can be interrupted).
+local function targetGauge(dl, x0, y0, x1, y1, k, pulse, s)
+    local frame = M.CAST_FRAME;
+    if pulse then
+        local a = M.pulse();
+        frame = mix(M.CAST_FRAME, { 1, 0.95, 0.75, 1 }, a * 0.6);
+        for i = 3, 1, -1 do
+            local d = i * 1.6 * s;
+            dl:AddRect({ x0 - d, y0 - d }, { x1 + d, y1 + d }, theme.u32(M.CAST_FRAME, a * 0.22 * (4 - i)), 3 * s, 0, 1.6 * s);
+        end
+    end
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.06, 0.05, 0.04 }, 0.88), 2 * s);
+    local frac = math.max(0, math.min(1, k.frac or 0));
+    if frac > 0 then
+        local fx = x0 + (x1 - x0) * frac;
+        if k.interrupted then
+            dl:AddRectFilled({ x0, y0 }, { fx, y1 }, theme.u32(M.INTERRUPTED_COL), 2 * s);
+        else
+            local lo, hi = theme.u32({ 0.98, 0.70, 0.36 }, 1), theme.u32(M.CAST_FILL);
+            dl:AddRectFilledMultiColor({ x0, y0 }, { fx, y1 }, lo, hi, hi, lo);
+        end
+    end
+    dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(frame), 2.5 * s, 0, 1.6 * s);
+end
+
+---The target's statuses as the target bar shows them (only yours, if so set).
+function M.targetStatuses(e)
+    return statuses.of(e.serverId, { mine = setting('status_mine_only') });
+end
+
+-- FFXIV's target bar: the name, a long thin HP bar, the cast above its right end (the spell's name under the
+-- gauge), the statuses under the name with their time left, and the HP %, distance and whom it is after.
 local function drawTarget(win)
     local s, dl = win.s, win.dl;
     local e = game.entity(game.targetIndex());
     if not e then return; end
-    local col = nameColour(e);
-    local gy = win.y + 30 * s;
-    -- the name and gauge: right-click for their menu
+    local enemy = e.isMob == true;
+    local by, bh = win.y + 29 * s, 8 * s;
     imgui.SetCursorScreenPos({ win.x, win.y });
-    W.hit('##tgt', win.w, gy + 12 * s - win.y);
+    W.hit('##tgt', win.w, by + bh - win.y + 2 * s);
     if imgui.IsItemClicked(1) then menuFor(e.index, require('modules.ui.interact').member(e.index)); end
-    W.text(dl, win.x, win.y, e.name, col, 19, true);
-    W.textRight(dl, win.x + win.w, win.y + 4 * s, ('%.1f y'):format(e.dist), theme.C.dim, 13);
-    theme.gauge(dl, win.x, gy, win.x + win.w, gy + 12 * s, e.hpp / 100, e.isMob and theme.C.enemy or theme.C.hp);
-    W.textRight(dl, win.x + win.w, gy + 16 * s, e.hpp .. '%', theme.C.title, 14, true);
-    -- who it is after
+    outlined(dl, win.x + 2 * s, win.y + 6 * s, e.name, nameColour(e), 18, true);
+    M.thinBar(dl, win.x, by, win.x + win.w, by + bh, e.hpp / 100, enemy and M.ENEMY_BAR or M.FRIEND_BAR, s);
+    -- the cast
+    local k = require('modules.ui.wm').isOpen('targetcast') and M.targetCast() or nil;
+    if k then
+        local cw = math.floor(win.w * 0.34);
+        local gx0, gy0 = win.x + win.w - cw, win.y + 5 * s;
+        targetGauge(dl, gx0, gy0, win.x + win.w, gy0 + 9 * s, k, M.interruptible(k, e), s);
+        local label = k.interrupted and 'Interrupted' or (k.name or '');
+        local tw = W.measure(label, 15, true);
+        outlined(dl, win.x + win.w - tw - 3 * s, gy0 + 7 * s, label, k.interrupted and M.INTERRUPTED_COL or { 1, 1, 1, 1 }, 15, true);
+    end
+    -- under the bar: statuses at the left; HP %, distance and whom it is after at the right
+    local uy = by + bh + 5 * s;
+    local info = ('%d%%   %.1fy'):format(e.hpp, e.dist or 0);
+    W.textRight(dl, win.x + win.w, uy, info, theme.C.title, 14, true);
+    M.drawStatuses(dl, win.x, uy, win.w - 140 * s, M.targetStatuses(e), 22, s);
     local tot = e.targets ~= 0 and game.entity(e.targets);
     if tot and tot.index ~= e.index then
-        imgui.SetCursorScreenPos({ win.x, gy + 16 * s });
-        local x, y, hover = W.hit('##tot', 200 * s, 20 * s);
-        W.text(dl, x, y, '> ' .. tot.name, hover and theme.C.title or nameColour(tot), 14);
+        local label = '> ' .. tot.name;
+        local tw = W.measure(label, 14);
+        imgui.SetCursorScreenPos({ win.x + win.w - tw, uy + 19 * s });
+        local x, y, hover = W.hit('##tot', tw, 18 * s);
+        W.text(dl, x, y, label, hover and theme.C.title or nameColour(tot), 14);
         if imgui.IsItemClicked(0) then clickTarget(tot.index); end
         if imgui.IsItemClicked(1) then menuFor(tot.index, require('modules.ui.interact').member(tot.index)); end
     end
@@ -195,36 +312,48 @@ end
 -- ---------------------------------------------------------------- party
 
 local ROW = 50;
+M.PARTY_MAIN = 260;     -- the row's name and gauges; its statuses to the right of them
+
+---A party member's statuses as the party list shows them (only yours, if so set).
+function M.memberStatuses(p)
+    return statuses.of(p.serverId, { mine = setting('party_status_mine_only') });
+end
 
 local function drawParty(win)
     local s, dl = win.s, win.dl;
     local list = game.party();
     local cur = game.targetIndex();
+    local mainW = math.min(win.w, M.PARTY_MAIN * s);
     for i, p in ipairs(list) do
         local y = win.y + (i - 1) * ROW * s;
         imgui.SetCursorScreenPos({ win.x, y });
-        local x, _, hover = W.hit('##pm' .. i, win.w, (ROW - 4) * s);
+        local x, _, hover = W.hit('##pm' .. i, mainW, (ROW - 4) * s);
         if p.index == cur and cur ~= 0 then
-            if not theme.piece(dl, theme.P.rowSelect, x, y, x + win.w, y + (ROW - 4) * s) then
-                dl:AddRectFilled({ x, y }, { x + win.w, y + (ROW - 4) * s }, theme.u32(theme.C.select), 4 * s);
+            if not theme.piece(dl, theme.P.rowSelect, x, y, x + mainW, y + (ROW - 4) * s) then
+                dl:AddRectFilled({ x, y }, { x + mainW, y + (ROW - 4) * s }, theme.u32(theme.C.select), 4 * s);
             end
         elseif hover then
-            dl:AddRectFilled({ x, y }, { x + win.w, y + (ROW - 4) * s }, theme.u32(theme.C.hover), 4 * s);
+            dl:AddRectFilled({ x, y }, { x + mainW, y + (ROW - 4) * s }, theme.u32(theme.C.hover), 4 * s);
         end
+        local clickedL, clickedR = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
         local a = p.here and 1 or 0.45;
         -- job badge
         local bx = x + 4 * s;
         dl:AddRectFilled({ bx, y + 4 * s }, { bx + 34 * s, y + 22 * s }, theme.u32({ 0.15, 0.14, 0.12 }, 0.9 * a), 4 * s);
         W.textCentre(dl, bx + 17 * s, y + 5 * s, game.job(p.job), theme.C.gold, 12, true);
         W.text(dl, bx + 42 * s, y + 3 * s, p.name, { theme.C.text[1], theme.C.text[2], theme.C.text[3], a }, 15, true);
-        W.textRight(dl, x + win.w - 6 * s, y + 4 * s, tostring(p.tp), p.tp >= 1000 and theme.C.accent or theme.C.dim, 13);
-        local gx, gw = bx + 42 * s, win.w - 52 * s;
+        W.textRight(dl, x + mainW - 6 * s, y + 4 * s, tostring(p.tp), p.tp >= 1000 and theme.C.accent or theme.C.dim, 13);
+        local gx, gw = bx + 42 * s, mainW - 52 * s;
         local half = (gw - 8 * s) * 0.62;
         theme.gauge(dl, gx, y + 26 * s, gx + half, y + 33 * s, p.hpp / 100, p.hpp <= 25 and theme.C.bad or theme.C.hp);
         theme.gauge(dl, gx + half + 8 * s, y + 26 * s, gx + gw, y + 33 * s, p.mpp / 100, theme.C.mp);
         W.text(dl, gx, y + 34 * s, tostring(p.hp), theme.C.dim, 11);
-        if imgui.IsItemClicked(0) then clickTarget(p.index); end
-        if imgui.IsItemClicked(1) then menuFor(p.index, p); end
+        -- statuses
+        if win.w - mainW > 24 * s and p.here then
+            M.drawStatuses(dl, x + mainW + 6 * s, y + 4 * s, win.w - mainW - 6 * s, M.memberStatuses(p), 20, s);
+        end
+        if clickedL then clickTarget(p.index); end
+        if clickedR then menuFor(p.index, p); end
     end
 end
 
@@ -394,14 +523,15 @@ end
 function M.defs()
     return {
         { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.74, draw = drawParams },
-        { id = 'target', label = 'Target', hud = true, w = 440, h = 56, x = 0.5, anchorX = 0.5, y = 0.06, draw = drawTarget,
+        { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.05, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
-        { id = 'party', label = 'Party List', hud = true, w = 260, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
+        { id = 'party', label = 'Party List', hud = true, w = 440, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
           height = function () return ROW * math.max(1, #game.party()); end },
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },
-        { id = 'targetcast', label = 'Target Cast Bar', hud = true, w = 300, h = 52, x = 0.5, anchorX = 0.5, y = 0.115,
-          draw = drawTargetCast, visible = function () return M.targetCast() ~= nil; end },
+        -- drawn on the target bar (above its right end, as FFXIV's); shown or hidden on its own
+        { id = 'targetcast', label = 'Target Cast Bar', hud = true, docked = 'target', w = 1, h = 1, x = 0.5, y = 0.05,
+          draw = function () end, visible = function () return false; end },
         { id = 'menubar', label = 'Menu Bar', hud = true, w = M.barCount() * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
     };
 end

@@ -3035,13 +3035,109 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     casting.packet_in(action(1000, 9, casting.START, 1000, 4112));
     game.castProgress = function () return 0.3; end
     eq(ui.wm.defs.castbar.hud and ui.wm.defs.targetcast.hud, true, 'HUD elements');
-    eq(ui.wm.defs.castbar.visible() and ui.wm.defs.targetcast.visible(), true, 'shown while casting');
-    ui.wm.open('castbar'); ui.wm.open('targetcast');
+    eq(ui.wm.defs.castbar.visible(), true, 'shown while casting');
+    eq(ui.wm.defs.targetcast.docked, 'target', "the target's cast is drawn on the target bar");
+    local listed = {};
+    for _, def in ipairs(require('modules.ui.hudlayout').elements()) do listed[def.id] = true; end
+    eq(listed.targetcast == nil and listed.target, true, 'so HUD Layout moves the target bar only');
+    ui.wm.open('castbar'); ui.wm.open('targetcast'); ui.wm.open('target');
+    eq(hud.interruptible(hud.targetCast(), { isMob = true }), true, "a monster's spell pulses");
+    eq(hud.interruptible(hud.targetCast(), { isMob = false }), false, "a friend's does not");
     frames(2);
     noErrors();
     casting.clock, casting.spellInfo, casting.itemInfo, casting.moveInfo = realClock, realSpell, realItem, realMove;
     game.castProgress, game.entity = realProgress, realEntity;
     casting.casts = {};
+end);
+
+test('statuses: what lands on the target (0x028) with timers, wears off (0x029), party lists (0x076), only yours', function ()
+    local st = require('modules.ui.statuses');
+    local casting = require('modules.ui.casting');
+    local hud = require('modules.ui.windows.hud');
+    local realClock, realMe = st.clock, st.myId;
+    local now = 10;
+    st.clock = function () return now; end
+    st.myId = function () return 1000; end
+    st.on, st.party = {}, {};
+    -- an action packet: one target, one result (and an added effect if given)
+    local function action(actor, cat, param, target, value, message, proc)
+        local b = {};
+        for i = 1, 48 do b[i] = 0; end
+        local function put(at, n, v)
+            for i = 0, n - 1 do
+                if math.floor(v / 2 ^ i) % 2 == 1 then
+                    local p = at + i;
+                    local k = math.floor(p / 8) + 1;
+                    b[k] = b[k] + 2 ^ (p % 8);
+                end
+            end
+        end
+        put(40, 32, actor); put(72, 6, 1); put(82, 4, cat); put(86, 16, param);
+        put(150, 32, target); put(182, 4, 1); put(213, 17, value); put(230, 10, message);
+        if proc then put(271, 1, 1); put(282, 17, proc[1]); put(299, 10, proc[2]); end
+        local out = {};
+        for i = 1, #b do out[i] = string.char(b[i]); end
+        return { id = 0x028, data = table.concat(out) };
+    end
+    local a = st.actions(action(1000, 4, 58, 3000, 4, 236, { 13, 160 }).data);
+    eq(a.actor .. ' ' .. a.category .. ' ' .. a.param .. ' ' .. a.targets[1].id, '1000 4 58 3000', 'read back');
+    eq(a.targets[1].results[1].message .. ' ' .. a.targets[1].results[1].value, '236 4', 'the result');
+    eq(a.targets[1].results[1].procMessage .. ' ' .. a.targets[1].results[1].procValue, '160 13', 'its added effect');
+    eq(casting.parse(action(1000, 4, 58, 3000, 4, 236).data).target, 3000, 'the cast bars read the same packet');
+    -- you Paralyze it (spell 58: 120 s on the server); someone else Dias it (spell 23: damage, then Dia 60 s)
+    st.packet_in(action(1000, 4, 58, 3000, 4, 236));
+    st.packet_in(action(2000, 4, 23, 3000, 12, 2));
+    st.packet_in(action(2000, 1, 0, 3000, 13, 1, { 13, 160 }));   -- an added effect: Slow, no timer
+    now = 40;
+    local list = st.of(3000);
+    eq(#list, 3, 'three on it');
+    eq(list[1].id .. ' ' .. st.fmt(list[1].left) .. ' ' .. tostring(list[1].mine), '4 1m true', 'Paralysis: yours, a minute and a half left');
+    eq(list[2].id .. ' ' .. st.fmt(list[2].left) .. ' ' .. tostring(list[2].mine), '134 30s false', "Dia: someone else's");
+    eq(list[3].id .. ' ' .. st.fmt(list[3].left), '13 ', 'Slow: no timer');
+    eq(#st.of(3000, { mine = true }), 1, 'only yours');
+    -- Paralysis wears off (0x029, message 204, the status in param); Dia runs out
+    local m = { string.char(0x29, 0x0E, 0, 0) };
+    local function u32(v) return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, 0); end
+    m[2] = u32(3000); m[3] = u32(3000); m[4] = u32(4); m[5] = u32(0); m[6] = string.char(0, 0, 0, 0);
+    m[7] = string.char(204, 0, 0, 0);
+    st.packet_in({ id = 0x029, data = table.concat(m) });
+    now = 71;
+    list = st.of(3000);
+    eq(#list .. ' ' .. list[1].id, '1 13', 'Paralysis wore off, Dia ran out');
+    -- it dies
+    m[7] = string.char(6, 0, 0, 0);
+    st.packet_in({ id = 0x029, data = table.concat(m) });
+    eq(#st.of(3000), 0, 'gone with it');
+    -- a party member's list (0x076): Protect (40) and a status over 255 (2 high bits: 1, low byte 0x10 = 272)
+    local p = {};
+    for i = 1, 0x04 + 0x30 * 5 do p[i] = 0; end
+    local base = 0x04;
+    p[base + 1], p[base + 2] = 0xB8, 0x0B;                  -- id 3000
+    for j = 0, 31 do p[base + 0x10 + j + 1] = 255; end
+    p[base + 0x10 + 1], p[base + 0x10 + 2] = 40, 0x10;
+    p[base + 8 + 1] = 4;                                    -- status 2's high bits (bits 2-3): 1
+    local chars = {};
+    for i = 1, #p do chars[i] = string.char(p[i]); end
+    st.packet_in({ id = 0x076, data = table.concat(chars) });
+    st.packet_in(action(1000, 4, 43, 3000, 40, 230));        -- you cast Protect on them
+    list = st.of(3000);
+    eq(list[1].id .. ' ' .. list[2].id, '40 272', 'their statuses');
+    eq(#st.of(3000, { mine = true }) .. ' ' .. st.of(3000, { mine = true })[1].id, '1 40', 'only the one you gave');
+    -- the target bar and party list draw them
+    local realEntity, realParty = require('modules.ui.game').entity, require('modules.ui.game').party;
+    local game = require('modules.ui.game');
+    game.entity = function (i)
+        local e = realEntity(i) or realEntity(2) or realEntity(1) or { name = 'Goblin', dist = 5, hpp = 100, targets = 0, claim = 0 };
+        e.serverId = 3000;
+        return e;
+    end
+    ui.wm.open('target'); ui.wm.open('party');
+    eq(#hud.targetStatuses(game.entity(1)), 2, "on the target's bar");
+    frames(2);
+    noErrors();
+    game.entity, game.party = realEntity, realParty;
+    st.clock, st.myId = realClock, realMe;
+    st.on, st.party = {}, {};
 end);
 
 test('fame: asked over the add-on channel, read from the answers, hidden while asked', function ()

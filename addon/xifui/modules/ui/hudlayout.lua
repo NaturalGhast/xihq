@@ -32,7 +32,7 @@ local function S() return wm.S; end
 ---The HUD elements, in the order they are registered.
 function M.elements()
     local out = {};
-    for _, def in ipairs(wm.list) do if def.hud then out[#out + 1] = def; end end
+    for _, def in ipairs(wm.list) do if def.hud and not def.docked then out[#out + 1] = def; end end   -- docked: drawn on another
     return out;
 end
 

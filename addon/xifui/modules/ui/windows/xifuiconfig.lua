@@ -455,6 +455,11 @@ local function windowsPage(ctx)
         end
         ctx.y = y + ROW * s;
     end
+    heading(ctx, 'Status effects');
+    toggle(ctx, u, 'status_mine_only', 'Target: only yours',
+        'The target bar shows only the status effects you put on it, as FFXIV can. Off: everything seen landing on it.');
+    toggle(ctx, u, 'party_status_mine_only', 'Party list: only yours',
+        "Each member's row shows only the status effects you gave them. Off: all of theirs.");
     heading(ctx, 'Size');
     local cur = tonumber(get(u, 'base_step')) or 0;
     local curName = M.STEPS[1][2];

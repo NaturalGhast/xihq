@@ -8,7 +8,8 @@ local debug = require('lib.debug');
 local M = {};
 
 M.MODS = { 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade', 'modules.ui.auction', 'modules.ui.shop',
-    'modules.ui.weather', 'modules.ui.casting', 'modules.ui.skillchain' };
+    'modules.ui.weather', 'modules.ui.casting', 'modules.ui.skillchain',
+    'modules.ui.statuses' };
 
 local warned = {};
 local function each(fn, e)
