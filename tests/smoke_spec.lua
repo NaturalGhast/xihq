@@ -698,6 +698,26 @@ test('a pasted line is cleaned where it is typed, the cursor kept', function ()
     chat.C.input[1] = saved;
 end);
 
+test('a NUL-padded buffer (as Ashita gives it back) is not "cleaned" back to what the line opened with', function ()
+    local saved = chat.C.input[1];
+    local pad = ('\0'):rep(250);
+    eq(chat.bufText('/abc' .. pad), '/abc');
+    eq(chat.bufText(nil), '');
+    -- typed "/abc" after "/" opened the line: Ashita hands back 256 bytes, NULs after the text
+    chat.C.input[1] = '/abc' .. pad;
+    chat.C.cursor = 4;
+    chat.cleanInput();
+    eq(chat.C.setText, nil, 'nothing to clean: the typing stays');
+    -- drawn: the buffer read back is cut at its first NUL
+    frame.typed, frame.inputActive = '/abc' .. pad, true;
+    chat.draw(2.0);
+    frame.typed, frame.inputActive = nil, false;
+    eq(chat.C.input[1], '/abc');
+    eq(chat.C.setText, nil);
+    chat.C.input[1] = saved;
+    chat.C.setText, chat.C.setCursor, chat.C.typing, chat.C.opening = nil, nil, false, nil;
+end);
+
 test('the wheel over the scrollbar scrolls the log', function ()
     chat.C.store:setActive(chat.C.store.tabs[2]);   -- Battle: many lines
     frame.maxY, frame.scrollY = 5000, 2000;

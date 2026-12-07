@@ -13,6 +13,7 @@
 --]]
 
 local M = {};
+local debug = require('lib.debug');
 
 M.PARTS = { 'chat', 'camera', 'keys', 'ui' };
 
@@ -40,14 +41,20 @@ end
 ---keys, chat, interact, targeting); any missing is skipped.
 function M.apply(s, d)
     local on = not M.isOff(s);
-    if d.jump then pcall(d.jump.setOn, on); end
-    if d.buttons then pcall(d.buttons.setOn, on); end
+    -- each step logged before it runs (/xihq debug): a game that stops answering shows where
+    local function step(name, fn, ...)
+        debug.log('classic: %s', name);
+        local ok, err = pcall(fn, ...);
+        if not ok then debug.log('classic: %s: %s', name, tostring(err)); end
+    end
+    if d.jump then step('jump', d.jump.setOn, on); end
+    if d.buttons then step('buttons', d.buttons.setOn, on); end
     if d.keypass then d.keypass.on = on; end
     if on then return; end
-    if d.keys then pcall(d.keys.clearTaps); end
-    if d.chat then pcall(d.chat.standDown); end
-    if d.interact then pcall(d.interact.cancel); end
-    if d.targeting then pcall(d.targeting.reset); end
+    if d.keys then step('key taps', d.keys.clearTaps); end
+    if d.chat then step('chat line', d.chat.standDown); end
+    if d.interact then step('interact', d.interact.cancel); end
+    if d.targeting then step('targeting', d.targeting.reset); end
 end
 
 return M;

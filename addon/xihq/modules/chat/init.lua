@@ -125,7 +125,7 @@ function M.paste()
     if not ok or type(t) ~= 'string' then return false; end
     local clean = M.cleanText(t);
     if clean == '' then return false; end
-    M.open((C.input[1] or '') .. clean);
+    M.open(M.bufText(C.input[1]) .. clean);
     return true;
 end
 
@@ -577,7 +577,7 @@ local function inputCallback(data)
         C.setText = C.histPos == 0 and '' or C.history[C.histPos];
         dbg('history: line %d of %d', C.histPos, #C.history);
     elseif flag == ImGuiInputTextFlags_CallbackCompletion then
-        local text = C.input[1];
+        local text = M.bufText(C.input[1]);
         if C.complete and C.complete.matches[C.complete.k] == text then
             C.complete.k = C.complete.k % #C.complete.matches + 1;
         else
@@ -607,8 +607,15 @@ end
 
 ---After the line changed: anything the game can't send (pasted line breaks, emoji, curly quotes, accents)
 ---is cleaned up the next frame, the cursor kept where it was.
+---The text in an ImGui text buffer: up to its first NUL. Ashita gives the buffer back at its full size (256
+---bytes, NUL-padded), and the NULs are no part of what was typed.
+function M.bufText(s)
+    if type(s) ~= 'string' then return ''; end
+    return (s:match('^[^%z]*'));
+end
+
 local function cleanInput()
-    local text = C.input[1] or '';
+    local text = M.bufText(C.input[1]);
     if not text:find('[%z\1-\31\127-\255]') then return; end   -- plain ASCII: nothing to do
     local clean = M.cleanText(text);
     if clean == text then return; end
@@ -1072,12 +1079,16 @@ local function drawInputLine(x0, y0, x1, y1)
     pcall(function () io.ConfigInputTextEnterKeepActive = true; end);
     local entered = imgui.InputTextWithHint('##xihq_input' .. C.inputGen, hint(), C.input, 256, flags,
         inputCallback);
+    -- (the buffer comes back NUL-padded: read as it, the padding was "cleaned" every frame, which put the line
+    -- back to what it opened with, "/", over whatever was typed)
+    C.input[1] = M.bufText(C.input[1]);
     pcall(function () io.ConfigInputTextEnterKeepActive = keep; end);
     imgui.PopStyleColor(4);
     local was = C.typing;
     C.typing = imgui.IsItemActive();
     if imgui.IsItemHovered() and imgui.IsMouseClicked(1) then imgui.OpenPopup('##xihq_inctx'); end
     if C.typing then cleanInput(); end
+    if debug.on and C.input[1] ~= C.lastLogged then C.lastLogged = C.input[1]; dbg('input: %q', tostring(C.input[1])); end
 
     -- Sent and waiting for Enter (and Esc) to be let go: then close the line by giving it a new id (ImGui
     -- drops an active widget that wasn't drawn). Two seconds at most, in case a key state is missed.
@@ -1096,7 +1107,15 @@ local function drawInputLine(x0, y0, x1, y1)
         C.opening = C.opening - 1;
         if C.opening <= 0 then C.opening = nil; inputClosed(); end
     end
-    if was ~= C.typing then dbg('input line %s', C.typing and 'active' or 'inactive'); end
+    if was ~= C.typing and debug.on then
+        -- what else had the keyboard or the focus when it changed (a window, a menu of XIHQ's, the game's)
+        local okF, focused = pcall(imgui.IsWindowFocused, ImGuiFocusedFlags_RootAndChildWindows);
+        local okW, wio = pcall(imgui.GetIO);
+        local okM, menu = pcall(gamestate.menu);
+        dbg('input line %s (window focused %s, text wanted %s, game menu %q, game line %s, text %q)',
+            C.typing and 'active' or 'inactive', tostring(okF and focused), tostring(okW and wio and wio.WantTextInput),
+            tostring(okM and menu), tostring(M.gameInputOpen()), tostring(C.input[1]));
+    end
     if was and not C.typing then inputClosed(); end
     if entered then
         dbg('entered: sending');

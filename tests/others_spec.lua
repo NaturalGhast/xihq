@@ -29,6 +29,13 @@ others.api.addons = function () return addons; end
 others.api.plugins = function () return plugins; end
 others.api.run = run;
 others.api.clock = function () return now; end
+-- Loads and unloads wait for later frames (others.flush, from tick). Here they run straight after the call that
+-- asked for them, so each test reads what was run; the test of the waiting uses the raw calls.
+local raw = { classic = others.classic, tick = others.tick };
+for _, name in ipairs({ 'answer', 'classic', 'slash', 'turnOff', 'tick' }) do
+    local fn = others[name];
+    others[name] = function (...) fn(...); others.flush(true); end
+end
 
 local S;
 local function fresh(prefs)
@@ -75,6 +82,7 @@ test('loaded beside XIHQ: asked about; nothing is unloaded until answered', func
     fresh();
     others.tick();
     eq(labels(others.asking), 'XIUI,distance,Minimap');
+    others.flush(true);
     eq(#ran, 0, 'nothing run');
 end);
 
@@ -93,6 +101,7 @@ test('"Turn them off": each unloaded the way Ashita unloads it, and not asked ab
     fresh();
     others.tick();
     others.answer(true, false, false);
+    others.flush(true);
     eq(table.concat(ran, ';'), '/addon unload XIUI;/addon unload distance;/unload Minimap');
     eq(others.asking, nil);
     eq(has(addons, 'xiui'), nil, 'XIUI gone');
@@ -117,6 +126,7 @@ test('"Keep them": not asked again while XIHQ is loaded, asked again on the next
     fresh();
     others.tick();
     others.answer(false, false, false);
+    others.flush(true);
     eq(#ran, 0, 'nothing unloaded');
     later(5);
     eq(others.asking, nil, 'kept');
@@ -133,6 +143,7 @@ test('"Don\'t ask again": not asked on later loads', function ()
     others.init(S, function () end, function () end);
     others.tick();
     eq(others.asking, nil);
+    others.flush(true);
     eq(#ran, 0);
 end);
 
@@ -148,6 +159,7 @@ test('"Always turn them off": saved, and on the next load they are turned off wi
     ran = {};
     others.tick();
     eq(others.asking, nil, 'not asked');
+    others.flush(true);
     eq(table.concat(ran, ';'), '/addon unload xiui;/unload minimap');
 end);
 
@@ -175,8 +187,10 @@ test('turned off, then loaded again by hand: the player wants it, so it is kept'
     ran = {};
     later(3);
     eq(others.asking, nil, 'not asked');
+    others.flush(true);
     eq(#ran, 0, 'not unloaded');
     others.classic(true);
+    others.flush(true);
     eq(table.concat(ran, ';'), '/load Minimap;/addon load distance', 'loaded back: XIUI, loaded by hand, is not XIHQ\'s to load');
 end);
 
@@ -189,6 +203,7 @@ test('classic mode loads them again (plugins first), XIHQ on again turns them of
     ran = {};
     S.classic = true;
     others.classic(true);
+    others.flush(true);
     eq(table.concat(ran, ';'), '/load Minimap;/addon load XIUI;/addon load distance');
     eq(has(addons, 'xiui') ~= nil and has(plugins, 'minimap') ~= nil, true, 'loaded');
     later(20);
@@ -196,9 +211,29 @@ test('classic mode loads them again (plugins first), XIHQ on again turns them of
     ran = {};
     S.classic = false;
     others.classic(false);
+    others.flush(true);
     eq(table.concat(ran, ';'), '/addon unload XIUI;/addon unload distance;/unload Minimap');
     later(3); later(20);
     eq(others.asking, nil, 'not asked about what XIHQ turned off');
+end);
+
+test('loads and unloads run from later frames, one a frame, never inside the call that asked (Ctrl+Shift+X froze the game)', function ()
+    fresh();
+    others.tick();
+    others.answer(true, false, false);
+    others.flush(true);
+    later(20);
+    ran = {};
+    S.classic = true;
+    raw.classic(true);
+    eq(#ran, 0, 'nothing run inside the key press');
+    raw.tick();
+    eq(table.concat(ran, ';'), '/load Minimap', 'the next frame: one');
+    raw.tick();
+    raw.tick();
+    eq(table.concat(ran, ';'), '/load Minimap;/addon load XIUI;/addon load distance', 'then one a frame');
+    raw.tick();
+    eq(#ran, 3, 'no more');
 end);
 
 test('unloading XIHQ loads them again; after classic mode, not twice', function ()
@@ -207,6 +242,7 @@ test('unloading XIHQ loads them again; after classic mode, not twice', function 
     others.answer(true, false, false);
     ran = {};
     others.unload();
+    others.flush(true);
     eq(table.concat(ran, ';'), '/load Minimap;/addon load XIUI;/addon load distance');
     fresh();
     others.tick();
@@ -215,6 +251,7 @@ test('unloading XIHQ loads them again; after classic mode, not twice', function 
     others.classic(true);
     ran = {};
     others.unload();
+    others.flush(true);
     eq(#ran, 0, 'classic mode already loaded them');
 end);
 
@@ -225,6 +262,7 @@ test('nothing turned off: classic mode and unloading load nothing', function ()
     others.classic(true);
     others.classic(false);
     others.unload();
+    others.flush(true);
     eq(#ran, 0);
 end);
 
@@ -313,6 +351,7 @@ test('the prompt opens when asked, and its buttons answer', function ()
     press = {};
     eq(wm.isOpen('others'), false, 'closed');
     eq(S.others.always, true, 'always saved');
+    others.flush(true);
     eq(table.concat(ran, ';'), '/addon unload XIUI;/addon unload distance;/unload Minimap');
     assert(win.def.h > 150, 'sized to what it shows');
 end);
@@ -325,6 +364,7 @@ test('the prompt: "Keep them" with "Don\'t ask again", and closing it keeps them
     draw();
     press = {};
     eq(S.others.ask, false);
+    others.flush(true);
     eq(#ran, 0);
     fresh();
     others.tick();
@@ -332,6 +372,7 @@ test('the prompt: "Keep them" with "Don\'t ask again", and closing it keeps them
     wm.close('others');   -- its X, or Esc
     win.sync();
     eq(others.asking, nil, 'kept');
+    others.flush(true);
     eq(#ran, 0, 'nothing unloaded');
     eq(S.others.ask, true, 'still asks next time');
 end);
@@ -344,6 +385,7 @@ test('classic mode while the prompt is up: it goes away', function ()
     others.classic(true);
     win.sync();
     eq(wm.isOpen('others'), false);
+    others.flush(true);
     eq(#ran, 0);
 end);
 

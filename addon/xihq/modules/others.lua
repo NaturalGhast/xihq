@@ -81,14 +81,34 @@ function M.api.plugins()
     return names;
 end
 
----Runs an Ashita command, as typed.
+---Runs an Ashita command, as typed (mode 1, as XIHQ's other commands). Mode -1 hands the command to Ashita's
+---command threads at once: a /load or /addon load there holds Ashita's event lock and waits for the add-ons'
+---Lua, while the game's thread, still in XIHQ's Lua, waited for that event lock. The game froze (a hang dump of
+---Ctrl+Shift+X, 2026-12-07).
 function M.api.run(cmd)
-    AshitaCore:GetChatManager():QueueCommand(-1, cmd);
+    AshitaCore:GetChatManager():QueueCommand(1, cmd);
 end
 
 M.api.clock = os.clock;
 
 local S, save, say = nil, function () end, function () end;
+
+-- The loads and unloads wait for the next frame and go one a frame (M.flush, from M.tick): never from inside
+-- the key press, command or prompt click that asked for them.
+M.pending = {};
+
+local function send(cmd) M.pending[#M.pending + 1] = cmd; end
+
+---Runs the next waiting command (all: every one, as when XIHQ unloads and there is no next frame).
+function M.flush(all)
+    repeat
+        local cmd = table.remove(M.pending, 1);
+        if cmd == nil then return; end
+        local ok, err = pcall(M.api.run, cmd);
+        if not ok then say('Could not run ' .. cmd .. ': ' .. tostring(err)); end
+    until not all
+end
+
 M.asking = nil;   -- the clashing ones the prompt is asking about (a list of LIST entries, with the loaded name)
 M.off = {};       -- what XIHQ turned off: { key = entry }, in the order turned off (M.order)
 M.order = {};
@@ -109,6 +129,7 @@ end
 function M.init(s, saveFn, sayFn)
     S, save, say = s, saveFn or save, sayFn or say;
     M.asking, M.off, M.order, M.kept, M.quiet, lastLook = nil, {}, {}, {}, {}, nil;
+    M.pending = {};
     M.prefs();
 end
 
@@ -157,7 +178,7 @@ function M.turnOff(list)
         local k = key(c);
         if not M.off[k] then M.off[k] = c; M.order[#M.order + 1] = k; end
         M.quiet[k] = M.api.clock();
-        M.api.run(command(c, false));
+        send(command(c, false));
     end
 end
 
@@ -169,7 +190,7 @@ local function loadBack()
             local c = M.off[k];
             if c and (c.kind == 'plugin') == (pass == 1) then
                 M.quiet[k] = M.api.clock();
-                M.api.run(command(c, true));
+                send(command(c, true));
                 done[#done + 1] = c;
             end
         end
@@ -200,6 +221,7 @@ end
 ---A look at what is loaded (each frame; it looks every M.POLL seconds). Asks about, or with 'always' turns
 ---off, the clashing ones loaded while XIHQ is on.
 function M.tick(force)
+    M.flush();
     local now = M.api.clock();
     if not force and lastLook and now - lastLook < M.POLL then return; end
     lastLook = now;
@@ -270,8 +292,9 @@ end
 ---XIHQ unloading: what it turned off is loaded again (unless classic mode already did).
 function M.unload()
     M.asking = nil;
-    if S and rawget(S, 'classic') == true then return; end
+    if S and rawget(S, 'classic') == true then M.flush(true); return; end
     loadBack();
+    M.flush(true);
 end
 
 ---/xihq others [ask on|off | always on|off]

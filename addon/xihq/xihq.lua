@@ -181,11 +181,15 @@ end
 ---Puts each part's settings into effect (after its 'enabled' changed).
 local function applyParts()
     local s = xui.settings;   -- (the chat window reads its 'enabled' as it goes)
+    debug.log('classic: camera');
     camera.settingsChanged(s.camera);
+    debug.log('classic: keys');
     keys.rebuild();
     targeting.enabled = s.ui.enabled and s.ui.click_target;
     pcall(function () require('modules.ui.interact').enabled = targeting.enabled; end);
+    debug.log('classic: windows');
     pcall(ui.ownWindows, s.ui);
+    debug.log('classic: jump, buttons, keys held, chat');
     xui.applyClassic();
 end
 
@@ -194,11 +198,15 @@ end
 ---reloads. The on/off key stays XIHQ's.
 function xui.setClassic(on)
     if not classic.switch(xui.settings, on) then return; end
+    debug.log('classic: XIHQ %s', on and 'off' or 'on');
     applyParts();
+    debug.log('classic: other add-ons');
     pcall(require('modules.others').classic, on);   -- other UI add-ons XIHQ turned off: back for the game's UI, or off again
+    debug.log('classic: saving');
     save();
     local key = require('modules.keys.dik').name(keys.keyFor('xihq_toggle'));
     say(on and ('XIHQ off. ' .. key .. ' brings it back.') or 'XIHQ on.');
+    debug.log('classic: done');
 end
 
 local function uiScale()
