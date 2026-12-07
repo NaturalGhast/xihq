@@ -178,20 +178,47 @@ local function feetZ()
     return ok and type(z) == 'number' and z or nil;
 end
 
+-- The camera height setting (S.height, /xihq camfeel height): yalms the point orbited is raised (or lowered)
+-- over the game's look-at. It goes the way of a lift: the game's look-at is a spring kept in the camera written
+-- back, so the height is XIHQ's own while there is one (an offset added to the game's would pile up). A wall
+-- holding the camera in close takes a raise down with it (RAISE_ROOM), so a low ceiling doesn't have the view
+-- look out from inside it; lowered, it stays HEIGHT_FLOOR over the feet.
+local HEIGHT_MIN, HEIGHT_MAX = -1, 1.5;
+M.HEIGHT_MIN, M.HEIGHT_MAX = HEIGHT_MIN, HEIGHT_MAX;
+local RAISE_ROOM = 2;
+local HEIGHT_FLOOR = 0.4;
+local REST_DRIFT = 0.01;   -- yalms the game's look-at may move while learning its rest height
+local O;   -- the camera XIHQ holds (below)
+
+---Yalms the point orbited goes up (down when below 0): the setting, in range, less near a wall.
+local function heightOff()
+    local h = tonumber(S and S.height) or 0;
+    if h ~= h or h == 0 then return 0; end
+    h = math.max(HEIGHT_MIN, math.min(HEIGHT_MAX, h));
+    if h > 0 and O and O.near then h = h * math.max(0, math.min(1, O.near / RAISE_ROOM)); end
+    return h;
+end
+M.heightOff = heightOff;
+
 ---The height of the point orbited, given the game's look-at height.
 local function liftedZ(gameZ)
     local fz, t = feetZ(), M.sys.now();
     if not fz then F.hz = nil; return gameZ; end
-    local lift = bodyLift();
-    if lift == 0 then
+    local lift, off = bodyLift(), heightOff();
+    if lift == 0 and off == 0 then
         F.hz = nil;
-        if F.fz == nil or math.abs(fz - F.fz) > 1e-3 then F.fz, F.still = fz, t;
+        -- standing still with the game's look-at settled (not still easing back from a height of XIHQ's)
+        if F.fz == nil or math.abs(fz - F.fz) > 1e-3 or math.abs(gameZ - F.gz) > REST_DRIFT then
+            F.fz, F.gz, F.still = fz, gameZ, t;
         elseif t - F.still >= REST_STILL then F.rest = gameZ - fz; end
         return gameZ;
     end
     F.fz = nil;
-    local target = fz + lift + (F.rest or (gameZ - fz));
-    if not F.hz then F.hz, F.ht = gameZ, t; end
+    -- the game's look-at over the feet: as learned standing still, else as it was when this began (later
+    -- readings hold XIHQ's own height, written back)
+    if not F.hz then F.hz, F.ht, F.over = gameZ, t, gameZ - fz; end
+    local target = fz + lift + (F.rest or F.over) + off;
+    if off < 0 then target = math.max(target, fz + lift + HEIGHT_FLOOR); end
     local dt = math.max(0, math.min(t - F.ht, 0.25));
     F.ht = t;
     F.hz = F.hz + (target - F.hz) * (1 - math.exp(-dt / LIFT_EASE));
@@ -264,17 +291,24 @@ local function follow(dt, yaw)
 end
 
 ---The camera, and the point it orbits: the character, when the game's look-at is near it. The third value is
----true when that point is not the game's own.
+---true when that point is not the game's own; the fourth, when it is the game's at a height of XIHQ's (the
+---camera height setting), so it is written all the same.
 local function readView(addr)
     local cam, focal = readCamera(addr);
-    if S and S.pivot == 'game' then return cam, focal, false; end   -- /xihq camfeel pivot game: the game's own
+    if S and S.pivot == 'game' then   -- /xihq camfeel pivot game: the game's own
+        if heightOff() ~= 0 then return cam, { x = focal.x, y = focal.y, z = liftedZ(focal.z) }, false, true; end
+        return cam, focal, false;
+    end
     local x, y = track();
     if x and M.lockedOnKept and M.lockedOnKept() then
         -- locked on, the game looks at the target: XIHQ's camera stays on the character all the same (it
         -- orbited the target, and the character could walk out of the view), at the height the game's look-at
         -- sits over its feet standing still
         local fz = feetZ();
-        return cam, { x = F.px, y = F.py, z = fz and (fz + bodyLift() + (F.rest or LOOK_HEIGHT)) or focal.z }, true;
+        local off = heightOff();
+        local z = fz and (fz + bodyLift() + (F.rest or LOOK_HEIGHT) + off) or focal.z;
+        if fz and off < 0 then z = math.max(z, fz + bodyLift() + HEIGHT_FLOOR); end
+        return cam, { x = F.px, y = F.py, z = z }, true;
     end
     if x then
         local dx, dy = x - focal.x, y - focal.y;
@@ -449,7 +483,7 @@ end
 -- height. The look-at point stays the game's, so the camera follows the character. Events, first person,
 -- lock-on and the shift camera lock give it back to the game.
 
-local O = { active = false, yaw = 0, pitch = 0, dist = 0, wroteYaw = nil };
+O = { active = false, yaw = 0, pitch = 0, dist = 0, wroteYaw = nil };
 M.O = O;
 
 local function autoFollow() return AshitaCore:GetMemoryManager():GetAutoFollow(); end
@@ -520,6 +554,7 @@ local function clampPitch(p) return math.max(math.rad(S.pitch_min), math.min(mat
 
 local function takeOver(addr)
     F.lx = nil;   -- start on the character
+    F.hz = nil;   -- and at the game's height: a camera height setting eases in from there
     local cam, focal = readView(addr);
     O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
     O.pitch = clampPitch(O.pitch);
@@ -606,7 +641,8 @@ local function apply(phase)
     if not addr then release('camera gone'); return; end
     local why = gameNeedsCamera();
     if why then release(why); return; end
-    local cam, focal, ours = readView(addr);
+    local cam, focal, ours, raised = readView(addr);
+    local own = ours or raised == true;   -- the point orbited is written
     if phase == 'present' then
         if O.adopt and O.wroteYaw then
             local yaw = orbit.angles(cam, focal);
@@ -720,8 +756,8 @@ local function apply(phase)
     local yaw = O.yaw;
     local pos = orbit.position(focal, yaw, O.pitch, dist);
     writePosition(addr, pos);
-    if ours then writeFocal(addr, focal); end
-    O.wroteFocal = ours and { x = focal.x, y = focal.y, z = focal.z } or nil;
+    if own then writeFocal(addr, focal); end
+    O.wroteFocal = own and { x = focal.x, y = focal.y, z = focal.z } or nil;
     O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = yaw, pos, phase, dist;
 end
 
@@ -1348,6 +1384,15 @@ function M.update()
             end
             L.resume = nil;
             debug.log('camera taken back after the game had it, at %.2f (yaw %.3f pitch %.3f)', O.dist, O.yaw, O.pitch);
+        end
+    end
+    -- a camera height set: it is XIHQ's camera that has it, so it is held from the start, not only once turned
+    if heightOff() ~= 0 and not O.active and not L.resume and not L.looking and S.enabled then
+        local addr = cameraAddr();
+        local okNeed, why = pcall(gameNeedsCamera);
+        if addr and okNeed and not why then
+            takeOver(addr);
+            debug.log('camera held for its height setting (%+.2f)', heightOff());
         end
     end
     if L.resumeEase then

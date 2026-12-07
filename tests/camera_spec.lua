@@ -533,6 +533,40 @@ test('camfeel switches: the game look-at as pivot, no give, the keys left to the
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test('camera height: the point orbited goes up by it, once, with either pivot, and less by a wall', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    entity.GetLocalPositionX = function () return 0.6; end;
+    entity.GetLocalPositionY = function () return 0.2; end;
+    for _, pivot in ipairs({ 'game', 'char' }) do
+        S.pivot, S.height = pivot, 0;
+        fresh(2, 0.3);
+        buttons[2] = true; mouse(0x204);
+        cursor.x = cursor.x + 30;
+        camera.update();
+        for _ = 1, 5 do clock = clock + 0.1; camera.beginScene(true); end   -- standing: the rest learnt
+        local c0, f0 = getCam();
+        near(f0.z, 0, pivot .. ': no height: the game look-at height');
+        S.height = 0.5;
+        for _ = 1, 20 do clock = clock + 0.1; camera.beginScene(true); end   -- read back each frame: never piles up
+        local c, f = getCam();
+        near(f.z, 0.5, pivot .. ': raised by the setting, only once');
+        near(c.z - f.z, c0.z - f0.z, pivot .. ': the camera goes up with it (same angle and distance)');
+        S.height = 9;
+        for _ = 1, 20 do clock = clock + 0.1; camera.beginScene(true); end
+        _, f = getCam();
+        near(f.z, camera.HEIGHT_MAX, pivot .. ': kept in range');
+        S.height = 1;
+        camera.O.near = 1;   -- a wall holding the camera in at 1 yalm: half the raise
+        for _ = 1, 20 do clock = clock + 0.1; camera.beginScene(true); end
+        _, f = getCam();
+        near(f.z, 0.5, pivot .. ': less by a wall (a ceiling)');
+        camera.O.near = nil;
+        buttons[2] = nil; mouse(0x205);
+    end
+    S.pivot, S.height = nil, nil;
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 test('steer autorun: a turn never slows the run animation the game plays for auto-run', function ()
     local A = 0x60000;
     local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;

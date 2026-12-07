@@ -46,6 +46,7 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 | Lowest angle, Highest angle | How far down and up the camera can tilt. |
 | Closest zoom, Farthest zoom | |
 | Left drag starts after | How far a left press moves before it turns the camera. |
+| Camera height | Raises or lowers the camera, -1 to +1.5 yalms. |
 
 `/xihq camfeel` fine-tunes how the camera follows you. See [Commands](commands.md).
 

@@ -80,6 +80,7 @@ local defaults = T{
         battle_keep  = true,    -- keep XIHQ's camera while the game locks on (engaged); off: the game's battle camera
         steer        = 'autorun', -- right-button runs: with auto-run straight where it looks, or 'keys' (the game's)
         smooth       = 0.1,     -- seconds the point the camera orbits takes to follow the character's surges (0: pinned)
+        height       = 0,       -- yalms the point the camera orbits is raised (or lowered, -1 to 1.5)
         zoom_min     = 1.5,
         zoom_max     = 30,
         version      = 1,       -- settings layout (camera.init brings older ones up to date)
@@ -585,7 +586,7 @@ local function help()
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
     say('/xihq cursor - bring a lost mouse cursor back.');
     say('/xihq camtrace [seconds] - log the camera every frame.');
-    say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] - camera follow and steering.');
+    say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] - camera follow and steering.');
     say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
     say('/xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
 end
@@ -710,14 +711,16 @@ ashita.events.register('command', 'xihq_command', function (e)
         elseif what == 'give' and (v == 'on' or v == 'off') then c.give = (v == 'on');
         elseif what == 'steer' and (v == 'autorun' or v == 'keys') then c.steer = v;
         elseif what == 'smooth' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 0.5 then c.smooth = tonumber(v);
+        elseif what == 'height' and tonumber(v) and tonumber(v) >= camera.HEIGHT_MIN and tonumber(v) <= camera.HEIGHT_MAX then
+            c.height = tonumber(v);
         elseif what ~= '' then
-            say('Usage: /xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth 0-0.5]');
+            say('Usage: /xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth 0-0.5] [height -1-1.5]');
             return;
         end
         if what ~= '' then save(); end
-        say(('Camera feel: pivot %s, give %s, steer %s, smooth %.2f s.'):format(rawget(c, 'pivot') or 'game',
+        say(('Camera feel: pivot %s, give %s, steer %s, smooth %.2f s, height %+.2f.'):format(rawget(c, 'pivot') or 'game',
             rawget(c, 'give') == false and 'off' or 'on', rawget(c, 'steer') or 'autorun',
-            tonumber(rawget(c, 'smooth')) or 0.1));
+            tonumber(rawget(c, 'smooth')) or 0.1, tonumber(rawget(c, 'height')) or 0));
     elseif args[2]:any('facetest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
         say(camera.faceTest());

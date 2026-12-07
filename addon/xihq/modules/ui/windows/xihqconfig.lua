@@ -281,6 +281,7 @@ local function cameraPage(ctx)
     slider(ctx, c, 'pitch_max', 'Highest angle', nil, 10, 89, 1, function (v) return v .. ' deg'; end);
     slider(ctx, c, 'zoom_min', 'Closest zoom', nil, 1, 10, 0.1, function (v) return ('%.1f'):format(v); end);
     slider(ctx, c, 'zoom_max', 'Farthest zoom', nil, 10, 40, 1, function (v) return ('%.0f'):format(v); end);
+    slider(ctx, c, 'height', 'Camera height', nil, -1, 1.5, 0.05, function (v) return ('%+.2f'):format(v); end);
     slider(ctx, c, 'drag_px', 'Left drag starts after', nil, 2, 30, 1, function (v) return v .. ' px'; end);
 end
 
