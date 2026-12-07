@@ -522,7 +522,7 @@ function M.draw(win)
                         { px + math.cos(look + wedge) * len, py + math.sin(look + wedge) * len }, theme.u32({ 1, 1, 1 }, 0.12));
                 end
             end
-            mini.arrow(dl, px, py, me.heading, 14 * s, mini.ME, s);
+            mini.meMark(dl, px, py, me.heading, 14 * s, s);
         end
     end
 

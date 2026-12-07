@@ -4,15 +4,19 @@
 * camera looks, dots for your party, alliance, other players, NPCs and enemies (each can be turned off),
 * your target ringed, and under it the zone, where you are (X / Y and the grid square), Vana'diel time and
 * day, and Earth time. With FFXIV's pieces imported it wears XIV's ring, letters, camera cone and buttons
-* (zoom in / out, what to show, keep north up); without them a drawn ring.
+* (zoom in / out, the cog: lock / unlock the compass), the weather where you are in its socket, a sun (a moon
+* at night) going round the ring with Vana'diel's time, and XIV's blue arrow for you; without them a drawn ring.
 *
-* Wheel over it: zoom. Right-click or the cog: what to show. HUD Layout: move or size it.
+* Wheel over it: zoom. Right-click: what to show. HUD Layout: move or size it.
 --]]
 
 local imgui = require('imgui');
 local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local maps  = require('lib.maps');
+local weather = require('modules.ui.weather');
+local ICONS = 'Icons';    -- FFXIV's map icons (imported): you, the weather
+local ME_ICON = 60443;    -- you: the blue arrow (its point up, turning on its ring at 16, 16)
 
 local M = { S = nil };
 
@@ -42,7 +46,7 @@ local DAY_COL = { [0] = { 1.00, 0.42, 0.24 }, { 0.85, 0.64, 0.25 }, { 0.31, 0.64
 local BASE = 1009810800;   -- Earth 2002-01-01 00:00 JST: Vana'diel day 0, a Firesday (as the weather add-on has it)
 
 M.RADIUS = 100;     -- the ring's inner radius at 1080p
-M.W, M.H = 256, 312;
+M.W, M.H = 290, 312;
 M.ZOOM_MIN, M.ZOOM_MAX = 25, 400;   -- yalms from the middle to the ring
 
 -- Seams for tests.
@@ -226,6 +230,19 @@ end
 
 M.arrow = arrow;
 
+---You, at x, y facing ang (screen radians, 0 = right): XIV's blue arrow when imported, else a drawn one.
+function M.meMark(dl, x, y, ang, size, s)
+    if theme.pieceAt(dl, { ICONS, ME_ICON }, 1, x, y, 16, 16, size / 16, ang + math.pi / 2) then return; end
+    arrow(dl, x, y, ang, size, M.ME, s);
+end
+
+---Where the sun (or the moon) is on the ring at a Vana'diel hour: an angle (screen, clockwise from east):
+---midnight at the bottom, 6:00 on the left, noon at the top, 18:00 on the right. And whether it is day.
+function M.sunAt(h, mi)
+    local f = ((h or 0) + (mi or 0) / 60) / 24;
+    return math.pi / 2 + f * math.pi * 2, (h or 0) >= 6 and (h or 0) < 18;
+end
+
 ---Everything around worth a dot, read again ten times a second (shared with the area map).
 function M.dots(t)
     if t - L.scanAt > 0.1 then
@@ -280,18 +297,18 @@ M.menuItems = menuItems;
 
 -- FFXIV's minimap pieces (imported): the ring, its letters, the camera's cone, the buttons on the ring
 local NAVI = { 'NaviMap', 3 };
-M.PART = { ring = 1, letterX = 6, letterY = 7, N = 8, W = 9, E = 10, S = 11, cog = 12, minus = 14, plus = 15,
-    cone = 17, lockOn = 3, edge = { party = 21, alliance = 20, marker = 25 } };
+M.PART = { ring = 1, sun = 3, moon = 4, socket = 5, letterX = 6, letterY = 7, N = 8, W = 9, E = 10, S = 11, cog = 12,
+    minus = 14, plus = 15, cone = 17, edge = { party = 21, alliance = 20, marker = 25 } };
 M.RING_HOLE = 73 / 88;   -- the map's radius, of the ring piece's half size
 local CONE_APEX, CONE_DIR = { 18, 78 }, -math.pi / 4;   -- where the cone piece's point is, and the way it opens
 
 ---The buttons on the ring (XIV's): where, by angle (clockwise from east) and size. Click: what they do.
 M.BUTTONS = {
-    { key = 'plus',  part = 15, ang = math.rad(38), size = 26, tip = 'Zoom in' },
-    { key = 'minus', part = 14, ang = math.rad(56), size = 26, tip = 'Zoom out' },
-    { key = 'cog',   part = 12, ang = math.rad(130), size = 28, tip = 'What to show' },
-    { key = 'lock',  part = 3,  ang = math.rad(-45), size = 30, tip = 'Keep north up / turn with the camera' },
+    { key = 'plus',  part = 15, ang = math.rad(-20), size = 26, tip = 'Zoom in' },
+    { key = 'minus', part = 14, ang = math.rad(4), size = 26, tip = 'Zoom out' },
+    { key = 'lock',  part = 12, ang = math.rad(26), size = 28, tip = 'Lock/unlock minimap compass.' },
 };
+M.WEATHER_ANG, M.WEATHER_SIZE = math.rad(-52), 34;   -- the weather's socket (not a button)
 
 local function ringButtons(cx, cy, half)
     local out = {};
@@ -308,11 +325,6 @@ function M.press(key)
     if key == 'plus' then m.zoom = math.max(M.ZOOM_MIN, m.zoom * 0.8);
     elseif key == 'minus' then m.zoom = math.min(M.ZOOM_MAX, m.zoom / 0.8);
     elseif key == 'lock' then m.lock = not m.lock;
-    elseif key == 'cog' then
-        local mx, my = imgui.GetMousePos();
-        M.menuAt = { mx, my };
-        W.openMenu('Minimap', menuItems());
-        return;
     end
     if M.saved then M.saved(); end
 end
@@ -345,6 +357,13 @@ function M.draw(win)
     for _, b in ipairs(buttons) do
         if hover and (mxs - b.x) ^ 2 + (mys - b.y) ^ 2 <= (b.b.size * s / 2) ^ 2 then onButton = b; end
     end
+    local function near(px, py, size) return hover and (mxs - px) ^ 2 + (mys - py) ^ 2 <= (size * s / 2) ^ 2; end
+    local vh, vm, vday = M.vana();
+    local sunAng, isDay = M.sunAt(vh, vm);
+    local sunX, sunY = cx + math.cos(sunAng) * half * 0.95, cy + math.sin(sunAng) * half * 0.95;
+    local wxX, wxY = cx + math.cos(M.WEATHER_ANG) * half * 0.97, cy + math.sin(M.WEATHER_ANG) * half * 0.97;
+    local onSun = xiv and not onButton and near(sunX, sunY, 24);
+    local onWeather = xiv and not onButton and not onSun and near(wxX, wxY, M.WEATHER_SIZE);
     if hover then
         local wheel = imgui.GetIO().MouseWheel or 0;
         if wheel ~= 0 then
@@ -441,9 +460,9 @@ function M.draw(win)
         end
     end
 
-    -- you: an arrow the way you face (heading h faces (cos h, -sin h) in X/Y: east / south on the map)
+    -- you: XIV's blue arrow the way you face (heading h faces (cos h, -sin h) in X/Y: east / south on the map)
     local fx, fy = turn(math.cos(me.heading), math.sin(me.heading), a);
-    arrow(dl, cx, cy, math.atan2(fy, fx), 10 * s, M.ME, s);
+    M.meMark(dl, cx, cy, math.atan2(fy, fx), 10 * s, s);
 
     -- the ring, its letters (upright, where the compass points are) and its buttons
     local letters = { { 'N', 0, -1 }, { 'E', 1, 0 }, { 'S', 0, 1 }, { 'W', -1, 0 } };
@@ -457,10 +476,22 @@ function M.draw(win)
             theme.piece(dl, NAVI, px - w * sc / 2, py - h * sc / 2, px + w * sc / 2, py + h * sc / 2,
                 l[1] == 'N' and 0xFFFFFFFF or theme.u32({ 0.85, 0.85, 0.85 }), M.PART[l[1]]);
         end
+        -- the sun by day, the moon by night, round the ring with the time (under the buttons)
+        local sz = (isDay and 13 or 9) * s;
+        theme.piece(dl, NAVI, sunX - sz, sunY - sz, sunX + sz, sunY + sz,
+            isDay and 0xFFFFFFFF or theme.u32({ 0.78, 0.80, 0.95 }, 0.95), isDay and M.PART.sun or M.PART.moon);
+        -- the weather where you are, in its socket
+        local wsz = M.WEATHER_SIZE * s / 2;
+        theme.piece(dl, NAVI, wxX - wsz, wxY - wsz, wxX + wsz, wxY + wsz, nil, M.PART.socket);
+        local wx = weather.current();
+        if wx then
+            local isz = wsz * 0.80;
+            theme.piece(dl, { ICONS, wx.icon }, wxX - isz, wxY - isz, wxX + isz, wxY + isz, nil, 1);
+        end
         for _, b in ipairs(buttons) do
-            local sz = b.b.size * s / 2;
+            local bs = b.b.size * s / 2;
             local lit = onButton == b or (b.b.key == 'lock' and m.lock);
-            theme.piece(dl, NAVI, b.x - sz, b.y - sz, b.x + sz, b.y + sz,
+            theme.piece(dl, NAVI, b.x - bs, b.y - bs, b.x + bs, b.y + bs,
                 lit and 0xFFFFFFFF or theme.u32({ 0.80, 0.80, 0.80 }), b.b.part);
         end
     else
@@ -475,7 +506,16 @@ function M.draw(win)
         end
     end
     if onButton then
-        W.tip({ { onButton.b.tip, theme.C.title, 13 } });
+        local tip = onButton.b.tip;
+        if onButton.b.key == 'lock' then tip = tip .. (m.lock and '  (locked: north up)' or '  (turns with the camera)'); end
+        W.tip({ { tip, theme.C.title, 13 } });
+    elseif onWeather then
+        local wx = weather.current();
+        W.tip(wx and { { wx.name, theme.C.title, 13 }, wx.element and { wx.element .. ' weather', theme.C.dim, 12 } or nil }
+            or { { 'Weather', theme.C.title, 13 }, { 'Shows at the next change, or when you zone.', theme.C.dim, 12 } });
+    elseif onSun then
+        W.tip({ { ('%02d:%02d  %s'):format(vh, vm, DAYS[vday]), DAY_COL[vday], 13 },
+            { isDay and "Vana'diel time: day" or "Vana'diel time: night", theme.C.dim, 12 } });
     elseif hover then
         W.tip({ { ('Zoom: %d yalms'):format(math.floor(m.zoom + 0.5)), theme.C.title, 13 },
             { 'Wheel: zoom.  Right-click: what to show.', theme.C.dim, 12 } });

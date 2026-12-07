@@ -1716,6 +1716,53 @@ test('area map: opened again it is back on you; X / Y numbers; the minimap ring 
     mini.S = saved;
 end);
 
+test('minimap: the cog locks the compass, the sun goes round with the time, the weather from its packets', function ()
+    local mini = require('modules.ui.windows.minimap');
+    local lockB;
+    for _, b in ipairs(mini.BUTTONS) do if b.key == 'lock' then lockB = b; end end
+    eq(lockB.part, mini.PART.cog, 'the cog is the compass lock');
+    for _, b in ipairs(mini.BUTTONS) do eq(b.part ~= mini.PART.sun, true, 'the sun is not a button'); end
+    local function deg(h, mi) local a, day = mini.sunAt(h, mi); return math.floor(math.deg(a) % 360 + 0.5), day; end
+    eq(deg(0, 0), 90, 'midnight: the bottom');
+    eq(deg(6, 0), 180, '6:00: the left');
+    local noon, day = deg(12, 0);
+    eq(noon, 270, 'noon: the top');
+    eq(day, true, 'noon is day');
+    eq(select(2, deg(20, 0)), false, '20:00 is night');
+    -- the weather
+    local wx = require('modules.ui.weather');
+    local function pkt(id, at, v)
+        local t = {};
+        for i = 1, 0x70 do t[i] = '\0'; end
+        t[at + 1], t[at + 2] = string.char(v % 256), string.char(math.floor(v / 256));
+        return { id = id, data = table.concat(t) };
+    end
+    wx.packet_in(pkt(0x00A, 0x68, 6));
+    eq(wx.current().name, 'Rain', 'zone-in: rain');
+    eq(wx.current().icon, 60207);
+    wx.packet_in(pkt(0x057, 0x08, 14));
+    eq(wx.current().name, 'Thunder', 'it changed');
+    eq(wx.current().element, 'Lightning');
+    wx.packet_in(pkt(0x057, 0x08, 99));
+    eq(wx.current().name, 'Thunder', 'not a weather: kept');
+    wx.packet_in(pkt(0x00A, 0x68, 99));
+    eq(wx.current(), nil, 'a new zone without a weather: not known');
+    -- one click off an open menu closes it, and the game doesn't get that click
+    W.openMenu('Minimap', { { 'A', function () end } });
+    local e = { message = 0x201 };
+    W.worldMouse(e, true);
+    eq(W.menu ~= nil, true, 'a click on a window: not this');
+    W.worldMouse(e, false);
+    eq(W.menu, nil, 'closed by one click');
+    eq(e.blocked, true, 'kept from the game');
+    local up = { message = 0x202 };
+    W.worldMouse(up, false);
+    eq(up.blocked, true, 'and its release');
+    local next = { message = 0x201 };
+    W.worldMouse(next, false);
+    eq(next.blocked, nil, 'with no menu, clicks go on');
+end);
+
 test('minimap: party and alliance from the party list, wherever they are in the zone', function ()
     local mini = require('modules.ui.windows.minimap');
     local members = {

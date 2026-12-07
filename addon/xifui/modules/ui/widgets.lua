@@ -421,6 +421,25 @@ end
 
 function W.closeMenu() W.menu = nil; end
 
+---The window's mouse messages (before the camera and the game see them): a press outside every window
+---closes an open menu, and that click is kept from the game. (With mouselook on, a click on the world comes
+---back from the camera as an instant press and release, which ImGui never sees as a click; so it's done here,
+---not only in drawMenu.)
+function W.worldMouse(e, overWindow)
+    local msg = e.message;
+    if W.swallowUp and (msg == 0x202 or msg == 0x205) and msg == W.swallowUp then
+        W.swallowUp = nil;
+        e.blocked = true;
+        return;
+    end
+    if not W.menu or overWindow then return; end
+    if msg == 0x201 or msg == 0x204 then   -- WM_LBUTTONDOWN, WM_RBUTTONDOWN
+        W.menu = nil;
+        W.swallowUp = msg + 1;
+        e.blocked = true;
+    end
+end
+
 function W.drawMenu()
     local m = W.menu;
     if not m then return; end

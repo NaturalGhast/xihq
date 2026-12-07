@@ -30,6 +30,36 @@ const DEFAULT_ADDONS: &[&str] = &[
     "LetterList", "ScenarioTree", "HudLayout", "RetainerList",
 ];
 
+/// Map icons xifui draws (ui/icon/060000): you on the maps, and the weather. Written as the interface
+/// "Icons", each icon its own part list (by its id), so they draw like any other piece.
+const ICONS: &[u32] = &[
+    60443, // you: the blue arrow
+    60201, 60202, 60203, 60204, 60205, 60206, 60207, 60208, 60209, 60210, 60211, 60212, 60213, 60214,
+    60215, 60216, 60217, 60218, 60222, 60232, // weather (Clear .. Auroras, Gloom; Darkness, Stellar Glare)
+];
+
+fn icon_path(id: u32, hr: bool) -> String {
+    format!("ui/icon/{:06}/{:06}{}.tex", id / 1000 * 1000, id, if hr { "_hr1" } else { "" })
+}
+
+/// Exports icons; returns (id, texture key, width, height, high resolution) of those found.
+fn export_icons(res: &mut ResourceResolver, out: &Path, ids: &[u32], textures: &mut BTreeMap<String, (u32, u32, u32, u32)>)
+    -> Vec<(u32, String, u32, u32, bool)> {
+    let mut done = Vec::new();
+    for &id in ids {
+        let key = format!("icon_{id:06}");
+        let target = out.join("tex").join(format!("{key}.png"));
+        for hr in [true, false] {
+            if let Some(size) = export_texture(res, &icon_path(id, hr), &target) {
+                textures.insert(key.clone(), size);
+                done.push((id, key.clone(), size.0, size.1, hr));
+                break;
+            }
+        }
+    }
+    done
+}
+
 fn theme_dir(theme: &str) -> &'static str {
     match theme {
         "light" => "light/",
@@ -223,6 +253,19 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // --probe-icons <game> <folder> <from> <to>: every icon in the range as icon_NNNNNN.png (to find ids)
+    if args.len() == 6 && args[1] == "--probe-icons" {
+        let mut res = ResourceResolver::new();
+        res.add_source(SqPackResource::from_existing(&args[2]));
+        let out = PathBuf::from(&args[3]);
+        fs::create_dir_all(out.join("tex")).expect("can't make the output folder");
+        let (from, to): (u32, u32) = (args[4].parse().unwrap_or(0), args[5].parse().unwrap_or(0));
+        let ids: Vec<u32> = (from..=to).collect();
+        let mut t = BTreeMap::new();
+        let n = export_icons(&mut res, &out, &ids, &mut t).len();
+        println!("{n} icons written");
+        return;
+    }
     if args.len() < 3 {
         eprintln!("usage: xifui-xivimport <ffxiv game folder> <output folder> [dark|light|classic|clear] [addon ...]");
         std::process::exit(2);
@@ -276,6 +319,19 @@ fn main() {
                 let _ = write!(lua, " {{ {}, {}, {}, {}, {} }},", p.tex, p.u, p.v, p.w, p.h);
             }
             lua.push_str(" },\n");
+        }
+        lua.push_str("    },\n  },\n");
+    }
+    // the map icons, as the interface "Icons": asset n is an icon, part list <id> is all of it (in half pixels,
+    // as the interfaces' parts are, when the icon is the high-resolution one)
+    let icons = export_icons(&mut res, &out, ICONS, &mut textures);
+    if !icons.is_empty() {
+        lua.push_str("  [\"Icons\"] = {\n    assets = {\n");
+        for (n, (_, key, _, _, _)) in icons.iter().enumerate() { let _ = writeln!(lua, "      [{}] = {},", n + 1, lua_str(key)); }
+        lua.push_str("    },\n    parts = {\n");
+        for (n, (id, _, w, h, hr)) in icons.iter().enumerate() {
+            let (pw, ph) = if *hr { (w / 2, h / 2) } else { (*w, *h) };
+            let _ = writeln!(lua, "      [{id}] = {{ {{ {}, 0, 0, {pw}, {ph} }}, }},", n + 1);
         }
         lua.push_str("    },\n  },\n");
     }

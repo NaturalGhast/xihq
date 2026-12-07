@@ -313,10 +313,12 @@ ashita.events.register('mouse', 'xifui_mouse', function (e)
     if e.blocked then return; end
     pcall(talk.mouse, e);
     if e.blocked then return; end
-    camera.mouse(e);
-    if e.blocked then return; end
     local io = imgui.GetIO();
     local overWindow = io ~= nil and io.WantCaptureMouse == true;
+    pcall(require('modules.ui.widgets').worldMouse, e, overWindow);   -- a click off an open menu closes it
+    if e.blocked then return; end
+    camera.mouse(e);
+    if e.blocked then return; end
     -- (Ashita gives ImGui windows their clicks before the game; blocking here would take them from ImGui too.)
     -- Mouselook off: xifui's click targeting works on its own.
     if not xui.settings.camera.enabled then
