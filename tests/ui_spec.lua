@@ -2120,8 +2120,8 @@ test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots
     mini.S = { };
     mini.draw({ x = 0, y = 0, w = 236, h = 286, s = 1, dl = dl });
     eq(quads, 64, 'the map in a ring of triangles');
-    -- ring back, 4 letters, and dots: party in reach, enemy (2 circles each); the far party member is a chevron
-    -- at the edge, the far NPC not drawn
+    -- ring back, the drawn sun, the drawn cog (3), and dots: party in reach, enemy (2 circles each); the far party
+    -- member is a chevron at the edge, the far NPC not drawn
     eq(dots, 1 + 4 + 2 * 2, 'dots (far party member a chevron at the edge, far NPC left out)');
     mini.S.minimap.show.party = false;
     dots = 0;
@@ -2132,6 +2132,107 @@ test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots
     items[1][2]();
     eq(mini.S.minimap.show.party, true, 'a click turns it back on');
     mini.here, mini.scan, mini.cameraView, maps.row, maps.current, maps.picture = unpack(saved);
+end);
+
+test('minimap: XIV\'s layout: the sun behind the ring, four letters one height, N red, + and - by E, the cog under, at any size', function ()
+    local mini = require('modules.ui.windows.minimap');
+    local maps = require('lib.maps');
+    local theme = require('modules.ui.theme');
+    local weather = require('modules.ui.weather');
+    local saved = { mini.here, mini.scan, mini.cameraView, mini.now, maps.row, maps.current, maps.picture, mini.S,
+        theme.ready, theme.size, theme.piece, theme.pieceAt, weather.current };
+    mini.here = function () return { x = 0, y = 0, z = 0, heading = 0, zone = 100, target = 0 }; end
+    mini.scan = function () return {}; end
+    mini.cameraView = function () return math.pi / 2; end   -- looking north: no turn
+    mini.now = function () return 1009810800 + 864; end      -- 6:00: the sun at the left
+    maps.row = function () return { zone = 100, map = 0, kind = 0, scale = 1, group = 1, image = 1, offX = -312, offY = -248 }; end
+    maps.current = function () return 0; end
+    maps.picture = function () return { ptr = 1 }; end
+    weather.current = function () return nil; end
+    -- FFXIV's pieces, as imported: each drawn one kept in order
+    local drawn;
+    theme.ready = true;
+    theme.size = function (ref, i)
+        if ref[1] ~= 'NaviMap' then return nil; end
+        if i == 1 then return 176, 176; end
+        local p = mini.PIECE[i];
+        if p then return p.w, p.h; end
+        return 32, 32;
+    end
+    theme.piece = function (dl, ref, x0, y0, x1, y1, col, i)
+        if ref[1] == 'NaviMap' then drawn[#drawn + 1] = { i = i, x0 = x0, y0 = y0, x1 = x1, y1 = y1, col = col }; end
+        return ref[1] == 'NaviMap';
+    end
+    theme.pieceAt = function () return false; end
+    local dl = setmetatable({}, { __index = function () return function () end; end });
+    local function run(s, x, y)
+        drawn = {};
+        mini.L.scanAt, mini.L.mapAt, mini.L.zone = -1, -1, nil;
+        mini.S = {};
+        mini.draw({ x = x, y = y, w = mini.W * s, h = mini.H * s, s = s, dl = dl });
+        local by = {};
+        for n, d in ipairs(drawn) do d.n = n; by[d.i] = d; end
+        return by;
+    end
+    local function mid(d, part)   -- where a piece's visible middle landed, and its visible height
+        local p = mini.PIECE[part];
+        local k = (d.x1 - d.x0) / p.w;
+        return d.x0 + p.x * k, d.y0 + p.y * k, p.vh * k;
+    end
+    local P = mini.PART;
+    local by = run(1, 0, 0);
+    local ring = by[P.ring];
+    local H = (ring.x1 - ring.x0) / 2;
+    local cx, cy = ring.x0 + mini.RING_MID[1] * H / 88, ring.y0 + mini.RING_MID[2] * H / 88;
+    eq(math.abs(cx - mini.W / 2) < 1e-6, true, 'the ring\'s hole centred across');
+    eq(math.abs(H - mini.RADIUS / mini.RING_HOLE) < 1e-6, true, 'the ring round the map');
+    eq(by[P.sun].n < ring.n, true, 'the sun drawn before the ring: behind it');
+    local sx, sy, sh = mid(by[P.sun], P.sun);
+    eq(sx < cx - 0.95 * H and math.abs(sy - cy) < 1, true, '6:00: the sun at the left, outside the ring');
+    eq(sx - sh / 2 >= 0, true, 'and inside the box');
+    -- the letters: one height, N red, the others in their own gold
+    local hN = select(3, mid(by[P.N], P.N));
+    for _, l in ipairs({ 'W', 'E', 'S' }) do
+        eq(math.abs(select(3, mid(by[P[l]], P[l])) - hN) < 1e-6, true, l .. ': as tall as N');
+        eq(by[P[l]].col, 0xFFFFFFFF, l .. ': untinted gold');
+    end
+    eq(by[P.N].col, theme.u32(mini.N_TINT), 'N in red');
+    eq(math.abs(hN / (2 * 0.91 * H) - 0.11) < 0.02, true, 'letters about a tenth of the ring across');
+    local nx, ny = mid(by[P.N], P.N);
+    local ex, ey = mid(by[P.E], P.E);
+    eq(math.abs(nx - cx) < 1e-6 and ny < cy - 0.9 * H, true, 'N at the top');
+    -- + and - stacked at the right edge by E, the cog under them, the globe upper right
+    local px, py = mid(by[P.plus], P.plus);
+    local mx, my = mid(by[P.minus], P.minus);
+    local gx, gy = mid(by[P.cog], P.cog);
+    local wx, wy = mid(by[P.socket], P.socket);
+    eq(math.abs(px - mx) < 1e-6 and math.abs(px - ex) < 0.1 * H, true, '+ and - one above the other, in line with E');
+    eq(py < ey and ey < my, true, '+ above E, - below it');
+    eq(math.abs((ey - py) - (my - ey)) < 1e-6, true, 'E halfway between');
+    eq(gy > my and gx > cx + 0.8 * H, true, 'the cog under -, on the right');
+    eq(wx > cx + 0.6 * H and wy < cy - 0.6 * H, true, 'the globe upper right');
+    eq(ring.n < by[P.plus].n and ring.n < by[P.socket].n, true, 'buttons and globe over the ring');
+    -- every size: the same picture, scaled
+    for _, s in ipairs({ 0.75, 1.5, 2, 3 }) do
+        local b2 = run(s, 100, 50);
+        local ok = true;
+        for i, d in pairs(by) do
+            local e = b2[i];
+            if not e or math.abs((e.x0 - 100) - d.x0 * s) > 1e-6 or math.abs((e.y1 - 50) - d.y1 * s) > 1e-6 then ok = false; end
+        end
+        eq(ok, true, 'size ' .. s .. ': every piece where it is at 1, scaled');
+    end
+    -- the X / Y line: the decimals apart, to be drawn smaller
+    local t = {};
+    for _, p in ipairs(mini.coordParts(11.34, 11.9)) do t[#t + 1] = p[1] .. (p[2] and '_' or ''); end
+    eq(table.concat(t, '|'), 'X: |11|.3_| Y: |11|.9_', 'X: 11.3 Y: 11.9, the decimals small');
+    eq(mini.COORD_SIZE > mini.DECIMAL_SIZE, true, 'smaller decimals');
+    eq(mini.layout(cx, cy, H).coordsY > cy + 0.95 * H, true, 'X / Y under the ring');
+    -- its home: top right
+    local def = mini.def();
+    eq(def.x .. ' ' .. def.anchorX .. ' ' .. def.y, '0.995 1 0.04', 'top right');
+    mini.here, mini.scan, mini.cameraView, mini.now, maps.row, maps.current, maps.picture, mini.S,
+        theme.ready, theme.size, theme.piece, theme.pieceAt, weather.current = unpack(saved);
 end);
 
 test('area map: the game\'s groups, a zone\'s maps, you and your party on it, and markers', function ()
