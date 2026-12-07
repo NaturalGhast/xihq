@@ -46,6 +46,7 @@ local B = {
     eaten = {},      -- [button] = true: the window's activation press, kept from the game until let go
     front = true,    -- the window was in front at the last frame
     keys  = {},      -- [DIK] = true: keys the game saw go down, whose release it hasn't
+    owed  = {},      -- [DIK] = { frames, tries }: keys let go in the background, their release still to send
     on    = true,    -- false while xifui is off (classic mode): the game has its buttons and keys as they come
 };
 
@@ -55,7 +56,7 @@ function B.setOn(on)
     on = on ~= false;
     if on == B.on then return; end
     B.on = on;
-    B.down, B.eaten, B.keys, B.front = {}, {}, {}, true;
+    B.down, B.eaten, B.keys, B.owed, B.front = {}, {}, {}, {}, true;
 end
 
 -- Windows calls are declared under xifui_btn_ names (__asm__ gives the real one): LuaJIT keeps the first
@@ -113,13 +114,35 @@ local function setFront(f)
     if not f then
         for b in pairs(B.down) do release(b, 'window in the background'); end
     else
-        -- Back in front: the keys let go meanwhile get their releases (sent to the window in front, the game's).
+        -- Back in front: the keys let go meanwhile are owed their releases (B.frame sends them).
         for dik in pairs(B.keys) do
             local okH, isHeld = pcall(B.sys.keyHeld, dik);
             if not (okH and isHeld) then
                 B.keys[dik] = nil;
+                B.owed[dik] = { frames = 0, tries = 0 };
+                debug.log('buttons: the game never saw key 0x%02X let go: its release is owed', dik);
+            end
+        end
+    end
+end
+
+-- A release sent at the moment the window came back never reached the game (no key_data for it): the game
+-- takes its keyboard back (DirectInput) a little later. So it is sent KEY_WAIT frames on, and again every
+-- KEY_WAIT frames until the game reports it (B.keyData), KEY_TRIES times at most.
+local KEY_WAIT, KEY_TRIES = 10, 4;
+
+local function sendOwed()
+    for dik, o in pairs(B.owed) do
+        o.frames = o.frames + 1;
+        if o.frames >= KEY_WAIT then
+            o.frames = 0;
+            if o.tries >= KEY_TRIES then
+                B.owed[dik] = nil;
+                debug.log('buttons: key 0x%02X: the game never took its release (%d tries)', dik, o.tries);
+            else
+                o.tries = o.tries + 1;
                 local ok, err = pcall(B.sys.keyUp, dik);
-                debug.log('buttons: the game never saw key 0x%02X let go: released%s', dik,
+                debug.log('buttons: key 0x%02X: release sent (try %d)%s', dik, o.tries,
                     ok and '' or (': ' .. tostring(err)));
             end
         end
@@ -129,6 +152,10 @@ end
 ---After xifui's key_data handling: a key press or release (DirectInput, buffered) that reached the game.
 function B.keyData(e)
     if not B.on or e.blocked or type(e.key) ~= 'number' then return; end
+    if B.owed[e.key] then
+        debug.log('buttons: key 0x%02X: the game took a %s', e.key, e.down and 'press (owes nothing now)' or 'release');
+        B.owed[e.key] = nil;
+    end
     if e.down then B.keys[e.key] = true; else B.keys[e.key] = nil; end
 end
 
@@ -189,6 +216,7 @@ local UP_FRAMES = 3;
 function B.frame()
     if not B.on then return; end
     setFront(front());
+    if B.front then sendOwed(); end
     for b, p in pairs(B.down) do
         if B.sys.held(VK[b]) then
             p.up = 0;

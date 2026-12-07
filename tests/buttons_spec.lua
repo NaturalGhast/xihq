@@ -18,7 +18,7 @@ local held, inFront, posted;
 
 local keysHeld, keysUp;
 local function reset()
-    B.down, B.eaten, B.front, B.keys = {}, {}, true, {};
+    B.down, B.eaten, B.front, B.keys, B.owed, B.on = {}, {}, true, {}, {}, true;
     held, inFront, posted = {}, true, {};
     keysHeld, keysUp = {}, {};
     B.sys.keyHeld = function (dik) return keysHeld[dik] == true; end;
@@ -195,10 +195,15 @@ test('Alt-Tab: the game gets the Alt release when the window comes back', functi
     eq(#keysUp, 0, 'nothing sent to another window');
     inFront = true;
     B.frame();
-    eq(#keysUp, 1, 'one release');
+    eq(#keysUp, 0, 'not at once: the game takes its keyboard back a little later');
+    for _ = 1, 9 do B.frame(); end
+    eq(#keysUp, 1, 'one release, ten frames on');
     eq(keysUp[1], DIK_LALT, 'the Alt one');
-    inFront = false; B.frame(); inFront = true; B.frame();
-    eq(#keysUp, 1, 'only once');
+    for _ = 1, 10 do B.frame(); end
+    eq(#keysUp, 2, 'sent again: the game never reported it');
+    key(DIK_LALT, false);          -- now it did
+    for _ = 1, 40 do B.frame(); end
+    eq(#keysUp, 2, 'no more once the game has it');
 end);
 
 test('a key still held when the window comes back keeps going', function ()
@@ -230,6 +235,7 @@ test('the click that brings the window back also gives the keys their releases',
     inFront = true;
     held[1] = true;
     send(WM_LBUTTONDOWN);
+    for _ = 1, 10 do B.frame(); end
     eq(keysUp[1], DIK_LALT, 'Alt released');
 end);
 
@@ -241,6 +247,25 @@ test('no Windows call declared under its own name (the other module declarations
         eq(pcall(function () return ffi.C[name]; end), false, name .. ' left undeclared');
     end
     eq(type(B.sys.keyHeld(0x38)), 'boolean', 'its own calls work');
+end);
+
+test('a release the game never takes is given up after a few tries', function ()
+    reset();
+    key(DIK_LALT, true);
+    inFront = false; B.frame(); inFront = true;
+    for _ = 1, 100 do B.frame(); end
+    eq(#keysUp, 4, 'four tries');
+    eq(next(B.owed), nil, 'nothing owed any more');
+end);
+
+test('the key pressed again meanwhile: nothing owed', function ()
+    reset();
+    key(DIK_LALT, true);
+    inFront = false; B.frame(); inFront = true; B.frame();
+    keysHeld[DIK_LALT] = true;
+    key(DIK_LALT, true);
+    for _ = 1, 30 do B.frame(); end
+    eq(#keysUp, 0, 'no release sent');
 end);
 
 return results;
