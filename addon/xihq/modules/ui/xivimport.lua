@@ -33,7 +33,10 @@ function M.statusFile() return M.root() .. 'config\\addons\\xihq\\xiv-import.txt
 M.exists = function (path) return ashita.fs.exists(path); end
 M.now    = function () return os.time(); end
 M.tick   = function () return os.clock(); end
-M.onDone = function () require('modules.ui.theme').init(); end
+M.onDone = function ()
+    require('modules.ui.theme').init();
+    pcall(function () require('modules.ui.cursor').reload(); end);   -- XIV's cursors, read again
+end
 
 ---Starts a program hidden, without waiting for it. Returns true, or false and why.
 function M.launch(file, params)
