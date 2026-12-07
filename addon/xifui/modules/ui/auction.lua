@@ -10,6 +10,8 @@
 *        bid (0x0E)           price u32, item u16, -, 0 a stack / 1 one u32
 *   0x14 a sale slot as the answers give it: 0x28 item u16, 0x2A 1 one / 0 a stack, 0x2C price u32
 *
+*   0x02 (from the server only) open the auction menu: what talking to an Auction Counter sends. xifui opens
+*        its own window instead while M.enabled (the game's menu never sees it).
 *   0x05 your sales: the server answers 0x05, then 0x0C per sale slot (result 1, the slot at 0x14)
 *   0x0C take one back (by slot): result 0 done, 0xE5 not (Inventory full, or a rare one you have)
 *   0x0B answers result 1 listed, 0xC5 not;   0x0E answers 1 bought, 0xC5 not (too low, or not enough gil),
@@ -134,10 +136,22 @@ local function slotOf(s)
     return { id = id, stack = pkt.r8(s, 0x2A) == 0, price = pkt.r32(s, 0x2C) };
 end
 
+M.OPEN = 0x02;
+M.enabled = false;   -- xifui's window instead of the game's menu (settings.own_auction)
+M.onOpen = nil;      -- opens the window
+
 function M.packet_in(e)
     if e.id ~= 0x04C then return; end
     local s = e.data or '';
     local what, slot, result = pkt.r8(s, 0x04), pkt.s8(s, 0x05), pkt.r8(s, 0x06);
+    if what == M.OPEN then
+        debug.log('auction: the counter opens the menu (%s)', M.enabled and 'xifui window' or 'the game menu');
+        if M.enabled and M.onOpen then
+            e.blocked = true;
+            M.onOpen();
+        end
+        return;
+    end
     -- a sale slot (after your sales were asked for, or something listed): result 1
     if what == M.TAKE and result == 1 then
         if not (M.slotsUntil and M.now() < M.slotsUntil) then return; end

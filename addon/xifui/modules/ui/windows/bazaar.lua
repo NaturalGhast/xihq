@@ -168,7 +168,11 @@ local function browse(dl, x, y, w, h)
         W.text(dl, x, fy + 5 * s, 'Choose something to buy.', theme.C.dim, 14);
     end
     imgui.SetCursorScreenPos({ x + w - 130 * s, fy + 38 * s });
-    if W.button('##bzleave', 'Leave', 130 * s, 30 * s) then bazaar.leave(); V.pick = nil; end
+    if W.button('##bzleave', 'Leave', 130 * s, 30 * s) then   -- leave their bazaar: the window goes too
+        bazaar.leave();
+        V.pick, V.tab = nil, 1;
+        require('modules.ui.wm').close('bazaar');
+    end
     news(dl, x, fy + 44 * s, w - 150 * s);
 end
 

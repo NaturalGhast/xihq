@@ -60,12 +60,20 @@ function M.load()
     ctx.work = function (n) return data.workLocal(q.ev, n); end
     ctx.zoneName = M.zoneName;
     if debug.on and q.ev then
-        local slots = {};
-        for n = 0, 40 do
-            local v = data.workLocal(q.ev, n);
-            if v and v ~= 0 then slots[#slots + 1] = ('%d=%d'):format(n, v); end
+        -- both copies of the event's work (the running one is read), and the operands as written
+        local e0, e1 = data.ext(q.ev, 0), data.ext(q.ev, 1);
+        debug.log('choice: ops %04X %04X %04X, work blocks %08X / %08X', q.ops[1], q.ops[2], q.ops[3], e0, e1);
+        for which = 0, (e0 ~= e1 and e1 ~= 0) and 1 or 0 do
+            local slots = {};
+            for n = 0, 40 do
+                local v = data.workLocal(q.ev, n, which);
+                if v and v ~= 0 then slots[#slots + 1] = ('%d=%d'):format(n, v); end
+            end
+            debug.log('choice: work[%d] %s', which, table.concat(slots, ' '));
         end
-        debug.log('choice: engine slots %s', table.concat(slots, ' '));
+        local p = {};
+        for n = 0, 7 do p[#p + 1] = tostring(data.params[n]); end
+        debug.log('choice: params %s', table.concat(p, ' '));
     end
     local raw = ctx.zone and data.message(ctx.zone, q.msg);
     if not raw then return nil, ('message %d of zone %s not read'):format(q.msg, tostring(ctx.zone)); end

@@ -806,6 +806,11 @@ test('targeting: the box under the cursor nearest the camera wins', function ()
     eq(targeting.choose(boxes, 75, 50), 11, 'overlap: nearer one');
     eq(targeting.choose(boxes, 25, 50), 10, 'only the far one');
     eq(targeting.choose(boxes, 300, 50), nil, 'nobody');
+    -- an NPC the game doesn't draw (an Auction Counter) is clickable, but anyone drawn there wins
+    local unseen = { { index = 12, l = 0, r = 100, t = 0, b = 100, depth = 2, unseen = true } };
+    eq(targeting.choose(unseen, 50, 50), 12, 'an undrawn NPC alone');
+    unseen[2] = boxes[1];
+    eq(targeting.choose(unseen, 50, 50), 10, 'a drawn one before it, though farther');
 end);
 
 test('targeting: Tab goes to the next nearest and wraps; Shift+Tab goes back', function ()
@@ -1097,6 +1102,15 @@ test('choice: the question and answers come from the zone dialogue file', functi
     eq(fq.options[2], 'Southern San d\'Oria #1.', 'zone name and number');
     eq(fq.options[3], 'Port Windurst #3.', 'the second');
     eq(fq.options[4], 'Add to favorites.', 'selector from a slot');
+    -- slots below 8 come from the event's work too (it changes them), the parameters only when it has none
+    local GO = 'Go?\11To \1\5\56\130\129\128\128.\7\0';
+    local names = { [230] = 'Southern San d\'Oria', [240] = 'Port Windurst' };
+    local pq = data.decodeQuery(GO, { params = { [1] = 230 },
+        work = function (n) return n == 1 and 240 or nil; end, zoneName = function (z) return names[z]; end });
+    eq(pq.options[1], 'To Port Windurst.', 'work before parameters');
+    pq = data.decodeQuery(GO, { params = { [1] = 230 },
+        work = function () return nil; end, zoneName = function (z) return names[z]; end });
+    eq(pq.options[1], 'To Southern San d\'Oria.', 'parameters without work');
 
     local read = data.readFile;
     data.readFile = function (id) return id == 6420 + 230 and dialogFile({ 'Hello.\0', 'Pick?\11Yes.\7No.\7\0' }) or nil; end
@@ -1144,6 +1158,15 @@ test('choice: the event engine on a choice gives its message, cursor and mask', 
     eq(q and q.mask, 0xFFFFFFF0, 'D4 00: mask');
     w16(ev + 0x256, 20);   -- on the D4 itself
     eq(data.queryAt(ev) and data.queryAt(ev).msg, 11105, 'on the D4');
+    -- the running copy of the work (ExtData[1], +0x264) is read when set; the first copy above is the fallback
+    local ext1 = 0x5000;
+    w32(ev + 0x264, ext1); w32(ext1 + 4 * 0x0D, 4); w32(ext1 + 4 * 0x0C, 0xFFFFFF0F);
+    q = data.queryAt(ev);
+    eq(q and q.cursor, 4, 'running work: cursor');
+    eq(q and q.mask, 0xFFFFFF0F, 'running work: mask');
+    eq(data.workLocal(ev, 0x0D), 4, 'workLocal reads the running copy');
+    eq(data.workLocal(ev, 0x0D, 0), 2, 'and the first copy on request');
+    w32(ev + 0x264, 0);
     bytes[code + 21] = 0x01;   -- D4 01: something else
     eq(data.queryAt(ev), nil, 'other D4 subs: not a choice');
     data.mem = mem;
@@ -2308,6 +2331,19 @@ test('auction: fee, listing, bids, your sales and taking back, as 0x04E; answers
         fields[4], fields[5], fields[6] = { what, 1 }, { slot or 0xFF, 1 }, { result, 1 };
         return inbound(0x04C, 0x3C, fields);
     end
+    -- talking to an Auction Counter: the server's "open the menu" opens xifui's window instead
+    local opened = 0;
+    auction.enabled, auction.onOpen = true, function () opened = opened + 1; end
+    local o = answer(0x02, 0xFF, 1);
+    auction.packet_in(o);
+    eq(o.blocked, true, 'open: kept from the game');
+    eq(opened, 1, 'open: xifui opens its window');
+    auction.enabled = false;
+    o = answer(0x02, 0xFF, 1);
+    auction.packet_in(o);
+    eq(o.blocked ~= true, true, 'off: the game menu');
+    eq(opened, 1, 'off: no window');
+    auction.onOpen = nil;
     local out = sentPackets(function ()
         eq(auction.askFee({ id = 4112, index = 1 }, 0), false, 'no price');
         eq(auction.askFee({ id = 4112, index = 1 }, 900, false), true);
@@ -2396,6 +2432,7 @@ test('Auction House window: every tab draws; categories, items, history; an auct
     entity.GetSpawnFlags = function (_, i) return i == 9 and 0x02 or realF(_, i); end
     targeting.set = function () end
     interact.wm = ui.wm;
+    require('modules.ui.auction').enabled = true;   -- xifui's auction house is on (settings.own_auction)
     eq(interact.act(9), true);
     eq(ui.wm.isOpen('auction'), true, 'opened by the counter');
     ui.wm.close('auction');

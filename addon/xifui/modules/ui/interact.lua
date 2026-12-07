@@ -235,7 +235,8 @@ function M.act(idx, x, y)
     if kind == 'self' then return false; end
     if kind == 'npc' then
         -- an auction counter: xifui's Auction House instead of the game's menu
-        if M.wm and M.wm.defs and M.wm.defs.auction and name(idx):find('Auction Counter', 1, true) then
+        if M.wm and M.wm.defs and M.wm.defs.auction and require('modules.ui.auction').enabled
+            and name(idx):find('Auction Counter', 1, true) then
             targeting().set(idx);
             M.wm.open('auction');
             return true;

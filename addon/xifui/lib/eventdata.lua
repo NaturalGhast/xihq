@@ -5,7 +5,10 @@
 * The event engine: each entity running an event has an XiEvent (IEntity:GetEventPointer). Its layout and
 * the query opcode come from atom0s's XiEvents ("Event VM Structures.md", "OpCodes/0x0024.md"):
 *   +0x1C References (u32 table; a 0x8000 | n operand reads entry n)   +0x20 EventData (the byte code)
-*   +0x256 ExecPointer (u16, index into EventData)                     +0x260 ExtData[1] (WorkLocal u32[80])
+*   +0x256 ExecPointer (u16, index into EventData)
+*   +0x260 ExtData[0], +0x264 ExtData[1]: the event's extended data, WorkLocal u32[80] first. [0] is a copy
+*          kept as it started; [1] is the one the running event changes (its work, its mask, a message's
+*          numbers), so that is the one read, [0] only when [1] is not set.
 *   0x24 msg:u16 cursor:u16 mask:u16 opens a choice; 0x25 waits on it.
 *
 * The dialogue file: zone z's English table is file 6420 + z (85591 + z - 256 from zone 256). First dword
@@ -47,6 +50,15 @@ end
 
 -- ---------------------------------------------------------------- the event engine
 
+---The event's work (its extended data): the running copy (ExtData[1]), else the first.
+function M.ext(ev, which)
+    local mem = M.mem();
+    if which then return mem.read_uint32(ev + (which == 0 and 0x260 or 0x264)); end
+    local e = mem.read_uint32(ev + 0x264);
+    if e == 0 then e = mem.read_uint32(ev + 0x260); end
+    return e;
+end
+
 ---An operand's value: a reference (0x8000 | n) or a local work slot (below 80). Nil when it is the
 ---zone's work (its place is not known).
 function M.work(ev, v)
@@ -56,7 +68,7 @@ function M.work(ev, v)
         return refs ~= 0 and mem.read_uint32(refs + 4 * (v - 0x8000)) or nil;
     end
     if v < 80 then
-        local ext = mem.read_uint32(ev + 0x260);
+        local ext = M.ext(ev);
         return ext ~= 0 and mem.read_uint32(ext + 4 * v) or nil;
     end
     return nil;
@@ -116,11 +128,11 @@ function M.dumpEngines(max)
     return out;
 end
 
----The event engine's own slot n (WorkLocal, below 80), or nil.
-function M.workLocal(ev, n)
+---The event engine's own slot n (WorkLocal, below 80), or nil. which: 0 or 1 for that copy (debug).
+function M.workLocal(ev, n, which)
     if not ev or not n or n < 0 or n >= 80 then return nil; end
     local mem = M.mem();
-    local ext = mem.read_uint32(ev + 0x260);
+    local ext = M.ext(ev, which);
     return ext ~= 0 and mem.read_uint32(ext + 4 * n) or nil;
 end
 
@@ -186,10 +198,12 @@ local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
 function M.decodeQuery(raw, ctx)
     ctx = ctx or {};
     local params = ctx.params or {};
-    -- a message's number n: the event's parameters (0-7), past them the event engine's own slots
+    -- a message's number n: the event's work slot n (it starts with the event's parameters in 0-7, and
+    -- the event changes them: a home point's favourites are worked out there), else the parameter
     local function value(n)
-        if n < 8 and params[n] ~= nil then return params[n]; end
-        return ctx.work and ctx.work(n) or params[n];
+        local w = ctx.work and ctx.work(n);
+        if w ~= nil then return w; end
+        return params[n];
     end
     local parts, buf = {}, {};
     local cur = {};          -- the text being built (a list of strings, UTF-8)

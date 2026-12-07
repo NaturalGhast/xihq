@@ -48,7 +48,10 @@ end
 
 -- Trading with players is xifui's while its windows are on.
 local function ptradeOn(settings)
-    require('modules.ui.ptrade').enabled = settings ~= nil and settings.enabled == true and settings.own_trade ~= false;
+    local on = settings ~= nil and settings.enabled == true;
+    require('modules.ui.ptrade').enabled = on and settings.own_trade ~= false;
+    -- the same for the auction house: an Auction Counter opens xifui's window
+    require('modules.ui.auction').enabled = on and settings.own_auction ~= false;
 end
 
 ---opts: { keys, targeting, save, openSettings, gameMenu }
@@ -88,6 +91,7 @@ function M.init(settings, opts)
     search.listen();
     local ptrade = require('modules.ui.ptrade');
     ptrade.onOpen = function () wm.open('ptrade'); end
+    require('modules.ui.auction').onOpen = function () wm.open('auction'); end
     ptrade.tell = function (text) game.say(text); end
     ptradeOn(settings);
     -- the search server: where the game's own is (settings.ah_host / ah_port when it is elsewhere)

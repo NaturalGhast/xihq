@@ -86,8 +86,12 @@ local function height(ent, i, spawn)
     return 2.0;
 end
 
----Everyone drawn and targetable within reach: { index, x, y, z, h, dist, spawn }.
-function M.people(maxDist, mobsOnly)
+M.UNSEEN = 8;   -- yalms: NPCs the game doesn't draw (an Auction Counter is part of the counter itself) are
+                -- clickable this close
+
+---Everyone drawn and targetable within reach: { index, x, y, z, h, dist, spawn, unseen }. unseen: also
+---NPCs that aren't drawn (not hidden) within M.UNSEEN yalms.
+function M.people(maxDist, mobsOnly, unseen)
     local ent = mm():GetEntity();
     local me = M.myIndex();
     if not ent or me == 0 then return {}; end
@@ -95,8 +99,11 @@ function M.people(maxDist, mobsOnly)
     local list = {};
     for i = 0, LAST do
         local flags = ent:GetRenderFlags0(i);
-        if flags and bit.band(flags, VISIBLE) ~= 0 and bit.band(flags, HIDDEN) == 0 then
-            local spawn = ent:GetSpawnFlags(i) or 0;
+        local spawn = flags and ent:GetSpawnFlags(i) or 0;
+        local drawn = flags and bit.band(flags, VISIBLE) ~= 0 and bit.band(flags, HIDDEN) == 0;
+        local npc = bit.band(spawn, SPAWN_PC + SPAWN_MOB) == 0 and bit.band(spawn, SPAWN_NPC) ~= 0;
+        local hiddenNpc = unseen and not drawn and npc and flags ~= 0 and bit.band(flags, HIDDEN) == 0;
+        if drawn or hiddenNpc then
             local isMob = bit.band(spawn, SPAWN_MOB) ~= 0;
             if (not mobsOnly or isMob) and bit.band(spawn, SPAWN_PC + SPAWN_NPC + SPAWN_MOB) ~= 0 then
                 local name = ent:GetName(i);
@@ -104,8 +111,9 @@ function M.people(maxDist, mobsOnly)
                     local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
                     local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
                     local alive = not isMob or ((ent:GetHPPercent(i) or 0) > 0 and (ent:GetStatus(i) or 0) ~= 2 and (ent:GetStatus(i) or 0) ~= 3);
-                    if d <= maxDist and alive then
-                        list[#list + 1] = { index = i, x = x, y = y, z = z, h = height(ent, i, spawn), dist = d, spawn = spawn };
+                    if d <= (drawn and maxDist or math.min(maxDist, M.UNSEEN)) and alive then
+                        list[#list + 1] = { index = i, x = x, y = y, z = z, h = height(ent, i, spawn), dist = d, spawn = spawn,
+                            unseen = not drawn or nil };
                     end
                 end
             end
@@ -114,12 +122,14 @@ function M.people(maxDist, mobsOnly)
     return list;
 end
 
----Of the boxes the point is in, the one nearest the camera. boxes: { index, l, t, r, b, depth }.
+---Of the boxes the point is in, the one nearest the camera; one drawn before one that isn't.
+---boxes: { index, l, t, r, b, depth, unseen }.
 function M.choose(boxes, px, py)
     local best;
     for _, b in ipairs(boxes) do
         if px >= b.l and px <= b.r and py >= b.t and py <= b.b then
-            if not best or b.depth < best.depth then best = b; end
+            if not best or (best.unseen and not b.unseen)
+                or (not b.unseen == not best.unseen and b.depth < best.depth) then best = b; end
         end
     end
     return best and best.index or nil;
@@ -135,7 +145,7 @@ function M.boxes(cam, people)
             local tall = math.max(fy - hy, 18);
             local half = math.max(tall * 0.32, 12);
             out[#out + 1] = { index = e.index, l = fx - half, r = fx + half, t = fy - tall - 4, b = fy + 6, depth = depth,
-                sx = fx, sy = fy };
+                sx = fx, sy = fy, unseen = e.unseen };
         end
     end
     return out;
@@ -145,7 +155,22 @@ end
 function M.at(px, py)
     local cam = M.camera();
     if not cam then return nil; end
-    return M.choose(M.boxes(cam, M.people(50, false)), px, py);
+    local idx = M.choose(M.boxes(cam, M.people(50, false, true)), px, py);
+    if not idx and debug.on then   -- what was near: NPCs within 10 yalms and their flags
+        local ent, me = mm():GetEntity(), M.myIndex();
+        local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+        for i = 0, LAST do
+            local n = ent:GetName(i);
+            if n and n ~= '' and i ~= me then
+                local d = math.sqrt((ent:GetLocalPositionX(i) - mx) ^ 2 + (ent:GetLocalPositionY(i) - my) ^ 2);
+                if d <= 10 then
+                    debug.log('target: near %d %s: %.1f yalms, render %08X, spawn %X', i, n, d,
+                        ent:GetRenderFlags0(i) or 0, ent:GetSpawnFlags(i) or 0);
+                end
+            end
+        end
+    end
+    return idx;
 end
 
 function M.set(index)
