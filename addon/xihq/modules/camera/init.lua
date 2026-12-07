@@ -510,12 +510,9 @@ local function gameNeedsCamera()
         if not M.lockedOnKept() then return 'locked on'; end
         return nil;   -- its camera lock goes with it: kept too
     end
-    -- The game's strafe (Shift with a move key) locks its camera too. While a mouse button turns the
-    -- camera, or while the strafe is XIHQ's own (Q/E, or A/D with the right button), XIHQ keeps it:
-    -- giving it back each frame would drop the mouse's turning.
-    -- Its lock outlasts the strafe by a frame or so, hence the grace after (M.update keeps L.graceUntil).
-    if af:GetIsCameraLocked() ~= 0 and not L.looking and not M.strafing()
-        and not (L.graceUntil and M.sys.now() < L.graceUntil) then return 'camera locked'; end
+    -- The game's camera lock (set by Shift alone, or its Shift strafe) is not a reason to give the camera
+    -- back: giving it back moved the camera to wherever the game had it. XIHQ keeps it, and M.update keeps
+    -- any swing the game makes meanwhile from being taken as a turn.
     return nil;
 end
 
@@ -1330,7 +1327,9 @@ function M.update()
     end
     -- After the mouse turned the camera or XIHQ strafed, the game may swing its camera (behind the character)
     -- for a moment: for GRACE seconds that is neither a turn to keep nor a reason to give the camera back.
-    if L.looking or M.strafing() then L.graceUntil = t + GRACE; end
+    -- So may its camera lock (Shift): it outlasts the key by a frame or so.
+    local okLock, locked = pcall(function () return autoFollow():GetIsCameraLocked() ~= 0; end);
+    if L.looking or M.strafing() or (okLock and locked) then L.graceUntil = t + GRACE; end
     -- (and in a dialogue XIHQ keeps, the event camera's swing is not a turn to keep either)
     O.adopt = not L.looking and not L.easing and not L.resumeEase and not (L.graceUntil and t < L.graceUntil)
         and not gamestate.event();

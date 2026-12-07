@@ -684,8 +684,27 @@ test('the game\'s strafe locking its camera never takes it from the mouse, or fr
     near(camera.O.yaw, held, 'the swing is not kept');
     near((drawn()), held, 'and the camera stays where it was');
     clock = clock + 1.0; camera.update();
-    eq(camera.O.active, false, 'the game\'s own lock still gets it');
+    eq(camera.O.active, true, 'the game\'s lock alone never takes it');
     af.locked = 0;
+end);
+
+test('Shift alone (the game locks its camera) leaves the camera where it is', function ()
+    clock = clock + 1.5; camera.update();
+    eq(camera.O.active, true, 'held before');
+    local held = camera.O.yaw;
+    af.locked = 1;                                             -- Shift down, no move key, no button
+    local c, f = getCam();
+    local _, p, d = orbit.angles(c, f);
+    setCam(orbit.position(f, held + 0.8, p, d), f);            -- the game swings its camera behind
+    camera.update();
+    eq(camera.O.active, true, 'still held while Shift is down');
+    near(camera.O.yaw, held, 'the swing is not kept');
+    near((drawn()), held, 'the camera stays put');
+    af.locked = 0;                                             -- Shift up
+    clock = clock + 0.3; camera.update();
+    near((drawn()), held, 'still put just after');
+    clock = clock + 1.5; camera.update();
+    near((drawn()), held, 'and after');
 end);
 
 test('a turn the game makes itself (its camera keys) is kept', function ()
