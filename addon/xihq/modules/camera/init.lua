@@ -1051,6 +1051,11 @@ M.turnInput = function () return 0; end
 -- True while XIHQ holds the game's strafe (Shift) for a key (set by XIHQ).
 M.strafing = function () return false; end
 
+---True while a look owns the Windows cursor (hidden from the press, shown again with the count at 0 on release).
+function M.lookActive()
+    return L.looking ~= nil;
+end
+
 ---True while a right press may still be a click (M.onRightClick): until it moves drag_px or is held RCLICK_TIME,
 ---it neither turns the camera nor the character (turning the character on the press swung it to the camera's
 ---way before an NPC was even talked to).
