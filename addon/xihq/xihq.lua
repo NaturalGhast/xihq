@@ -144,6 +144,7 @@ local xui = { settings = settings.load(defaults) };
 pcall(rename.renameKeys, xui.settings);
 
 local function save() settings.save(); end
+local classicNotice;   -- says so when XIHQ comes up off (classic mode); set below, after say
 
 settings.register('settings', 'xihq_settings_update', function (s)
     if s ~= nil then
@@ -156,6 +157,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         targeting.enabled = s.ui.enabled and s.ui.click_target;
         chatmod.loadFont();
         xui.applyClassic();
+        classicNotice();   -- another character's settings: off there too, say so
         pcall(require('modules.others').settingsChanged, s);
     end
     settings.save();
@@ -163,6 +165,17 @@ end);
 
 local function say(msg)
     print(chat.header('XIHQ'):append(chat.message(msg)));
+end
+
+-- Classic mode is kept per character across reloads, so XIHQ can load switched off with nothing of its own
+-- on screen. Said once for each character's settings it comes up off in.
+local noticed;
+classicNotice = function ()
+    if rawget(xui.settings, 'classic') ~= true or noticed == xui.settings then return; end
+    noticed = xui.settings;
+    local ok, key = pcall(function () return require('modules.keys.dik').name(keys.keyFor('xihq_toggle')); end);
+    say('XIHQ is off (classic mode), so the game\'s own UI is showing. /xihq on'
+        .. ((ok and key and key ~= '') and (' or ' .. key) or '') .. ' turns it on.');
 end
 
 -- ---------------------------------------------------------------- all of XIHQ off (classic UI) and on
@@ -319,6 +332,7 @@ ashita.events.register('load', 'xihq_load', function ()
     end;
     keys.rebuild();
     xui.applyClassic();   -- kept across reloads: off stays off
+    classicNotice();
     -- other add-ons that draw what XIHQ draws (XIUI, Minimap, ...): asked about (modules/others)
     require('modules.others').init(xui.settings, save, say);
     require('modules.ui.windows.others').register(require('modules.ui.wm'));
