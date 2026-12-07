@@ -275,8 +275,37 @@ local function setKind(kind, idx, why)
     end
 end
 
+-- A XIHQ control under the mouse asks for a cursor each frame it is hovered (the Main Menu's buttons and their
+-- lists: the pointing hand, 'link'). Only XIV's imported one: drawn ones are for the world. Asked while the
+-- windows draw, after this frame's M.frame, so the next frame shows it.
+M.frames, M.asked = 0, nil;
+
+function M.point(kind) M.asked = { kind = kind or 'link', at = M.frames }; end
+
+---The cursor a control asked for, drawn: true when it was (Windows' hidden meanwhile).
+local function asked(S)
+    local a = M.asked;
+    if not a or a.at < M.frames - 1 then M.asked = nil; return false; end
+    if type(S) ~= 'table' or S.enabled == false or rawget(S, 'hover_cursor') == false then return false; end
+    local list = loadImported();
+    if not (list and list[a.kind]) then return false; end
+    local io = imgui.GetIO();
+    if not io or io.MouseDrawCursor then return false; end   -- XIHQ draws ImGui's cursor (an event)
+    local okC, cam = pcall(require, 'modules.camera.init');
+    if okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking)) then return false; end
+    if require('modules.ui.init').buttonHeld() then return false; end
+    local x, y = imgui.GetMousePos();
+    if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
+    if not x or not y then return false; end
+    if not hideOs() then return true; end   -- the game hid it itself: hidden it stays
+    M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, require('modules.ui.theme').s or 1);
+    return true;
+end
+
 ---Each frame (from the UI's draw). S: the ui settings.
 function M.frame(S)
+    M.frames = M.frames + 1;
+    if asked(S) then setKind(nil, nil, 'a XIHQ control'); return; end
     if not M.on(S) then setKind(nil, nil, 'off'); M.release(); return; end
     local io = imgui.GetIO();
     if not io or io.WantCaptureMouse or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.release(); return; end

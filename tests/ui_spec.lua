@@ -6431,32 +6431,62 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(table.concat(ids, ' '), 'character duty logs travel party social system', "XIV's order");
     local function by(id) for _, b in ipairs(mm.BUTTONS) do if b.id == id then return b; end end end
     local function labels(b) local t = {}; for _, it in ipairs(mm.items(b)) do t[#t + 1] = it[1]; end return table.concat(t, ', '); end
-    eq(labels(by('character')), 'Actions & Traits [P], Currency, Character [C], Armoury Chest [N], Inventory [I], Gear Set',
+    eq(labels(by('character')), 'Actions & Traits [P], Character [C], Skills, Merits, Armoury Chest [N], Inventory [I], Gear Set, Currency',
         'Character: binds in brackets');
+    eq(labels(by('duty')), 'Key Items, Journal [J], Missions, Trust');
+    eq(labels(by('logs')), 'Reputation, Conquest, Synthesis');
+    eq(labels(by('travel')), 'Map [M]');
+    eq(labels(by('party')), 'Party Members, Party List');
+    eq(labels(by('social')), 'Search, Trade, Bazaar, Auction House');
     local sysLabels = {};
     for _, it in ipairs(require('modules.ui.windows.system').items()) do sysLabels[#sysLabels + 1] = it[1]; end
     eq(labels(by('system')), table.concat(sysLabels, ', '), 'System: what the System menu has');
+    -- greyed while it can't be used: Trade with no trade going
+    local ptradeMod = require('modules.ui.ptrade');
+    local keepState = ptradeMod.state;
+    ptradeMod.state = nil;
+    eq(mm.items(by('social'))[2][3], true, 'Trade greyed: not trading');
+    ptradeMod.state = 'open';
+    eq(mm.items(by('social'))[2][3], nil, 'trading: Trade can be used');
+    ptradeMod.state = keepState;
+    -- an entry at a page: the window opens there
+    local charWin, journalWin = require('modules.ui.windows.character'), require('modules.ui.windows.journal');
+    local keepPage, keepJ = charWin.page, journalWin.V.page;
+    wm.close('character');
+    by('logs').entries[1].act();
+    eq(wm.isOpen('character') and charWin.page, 6, 'Reputation: Character at its Reputation page');
+    by('duty').entries[3].act();
+    eq(wm.isOpen('journal') and journalWin.V.page, 3, 'Missions: the Journal at Missions');
+    charWin.page, journalWin.V.page = keepPage, keepJ;
+    wm.close('character'); wm.close('journal');
     -- a rebound key shows at once
     local hudMod = require('modules.ui.windows.hud');
     local realKeys = hudMod.keys;
     hudMod.keys = { keyFor = function (id) return id == 'win_inventory' and 0x18 or realKeys.keyFor(id); end };
-    eq(mm.entryLabel(by('character').entries[5]), 'Inventory [O]', 'rebound');
+    eq(mm.entryLabel(by('character').entries[6]), 'Inventory [O]', 'rebound');
     hudMod.keys = realKeys;
 
     imgui.IsItemHovered = function () return hoverId ~= nil and _G.lastButton == hoverId; end
     imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
-    -- one entry (Duty: the Journal): hover names it, a click opens it at once
-    hoverId, tipSeen = '##mmduty', nil;
+    -- hover: the button's name over it, and the pointing hand asked for
+    local cursor = require('modules.ui.cursor');
+    hoverId, tipSeen, cursor.asked = '##mmduty', nil, nil;
     frames(1);
     hoverId = nil;
-    local tip = W.tipText(tipSeen);
-    eq(tip:find('Journal [J]', 1, true) ~= nil, true, "duty's tip: " .. tip);
-    wm.close('journal');
-    clickId = '##mmduty';
+    eq(mm.hovered, 'duty', 'hovered');
+    eq(mm.label(by('duty'), 100, 900, 1), 'Duty', 'its name over it');
+    eq(tipSeen, nil, 'no tooltip box');
+    eq(cursor.asked ~= nil and cursor.asked.kind, 'link', 'the pointing hand');
+    frames(2);
+    eq(cursor.asked, nil, 'not hovered: Windows\' cursor again');
+    -- one entry (Travel: the Map): a click opens it at once
+    wm.close('areamap');
+    clickId = '##mmtravel';
     frames(1);
     clickId = nil;
-    eq(wm.isOpen('journal'), true, 'Duty opens the Journal');
+    eq(wm.isOpen('areamap'), true, 'Travel opens the Map');
     eq(W.menu, nil, 'no list for one entry');
+    wm.close('areamap');
     -- more: a click opens the list above the button; the same button closes it; an entry opens its window
     clickId = '##mmcharacter';
     frames(1);
@@ -6471,8 +6501,12 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     frames(1);
     local at = W.menu and W.menu.drawnAt;
     eq(at ~= nil and at[1] == 500 and at[2] + at[4] == 894, true, 'drawn above the button, from its left edge');
+    hoverId, cursor.asked = '##mi2', nil;
+    frames(1);
+    hoverId = nil;
+    eq(cursor.asked ~= nil and cursor.asked.kind, 'link', 'a row: the pointing hand');
     wm.close('inventory');
-    clickId = '##mi5';
+    clickId = '##mi6';
     frames(1);
     clickId = nil;
     eq(W.menu, nil, 'an entry closes the list');

@@ -29,36 +29,52 @@ local function settings(page)
 end
 local function leave(kind) return function () require('modules.ui.logout').ask(kind); end; end
 
--- XIV's seven buttons, each a list of what it opens (entry: label, key = its keybind's id, win = the window it
--- opens, act). One with a single entry opens it at once. icon: XIV's main command icon in the import's Icons; cat:
--- its main menu icon, when that isn't imported; glyph: hud.GLYPH's, when neither is.
+-- A window opened at one of its pages (the page set before it opens; open already: that page shown).
+local function atPage(id, set)
+    return function () set(); wm().open(id); end;
+end
+local function charPage(n) return atPage('character', function () require('modules.ui.windows.character').page = n; end); end
+local function journalPage(n) return atPage('journal', function () require('modules.ui.windows.journal').V.page = n; end); end
+local function membersTab(n) return atPage('members', function () require('modules.ui.windows.members').V.tab = n; end); end
+
+-- XIV's seven buttons, each a list of what it opens in XI (entry: label, key = its keybind's id, win = the window
+-- it toggles, act, off = fn -> true while it can't be used: greyed). One with a single entry opens it at once.
+-- icon: XIV's main command icon in the import's Icons; cat: its main menu icon, when that isn't imported;
+-- glyph: hud.GLYPH's, when neither is.
 M.BUTTONS = {
     { id = 'character', label = 'Character', cat = 1, icon = 1, glyph = 'character', entries = {
         { label = 'Actions & Traits', key = 'win_actions', win = 'actions' },
-        { label = 'Currency', key = 'win_currency', win = 'currency' },
         { label = 'Character', key = 'win_character', win = 'character' },
+        { label = 'Skills', act = charPage(4) },
+        { label = 'Merits', act = charPage(5) },
         { label = 'Armoury Chest', key = 'win_armoury', win = 'armoury', act = function ()
             if wm().isOpen('armoury') then wm().close('armoury'); else require('modules.ui.windows.armoury').show(); end
         end },
         { label = 'Inventory', key = 'win_inventory', win = 'inventory' },
         { label = 'Gear Set', key = 'win_gearsets', win = 'gearsets' },
+        { label = 'Currency', key = 'win_currency', win = 'currency' },
     } },
     { id = 'duty', label = 'Duty', cat = 2, icon = 5, glyph = 'journal', entries = {
+        { label = 'Key Items', act = journalPage(1) },
         { label = 'Journal', key = 'win_journal', win = 'journal' },
+        { label = 'Missions', act = journalPage(3) },
+        { label = 'Trust', act = membersTab(2) },
     } },
     { id = 'logs', label = 'Logs', cat = 3, icon = 21, glyph = 'synth', entries = {
+        { label = 'Reputation', act = charPage(6) },
+        { label = 'Conquest', act = atPage('currency', function () require('modules.ui.windows.currency').V.group = 1; end) },
         { label = 'Synthesis', win = 'synth' },
     } },
     { id = 'travel', label = 'Travel', cat = 4, icon = 7, glyph = 'map', entries = {
         { label = 'Map', key = 'win_map', win = 'areamap' },
     } },
     { id = 'party', label = 'Party', cat = 5, icon = 17, glyph = 'members', entries = {
-        { label = 'Party Members', win = 'members' },
+        { label = 'Party Members', act = membersTab(1) },
         { label = 'Party List', key = 'win_party', win = 'party' },
     } },
     { id = 'social', label = 'Social', cat = 6, icon = 18, glyph = 'search', entries = {
         { label = 'Search', win = 'search' },
-        { label = 'Trade', win = 'ptrade' },
+        { label = 'Trade', win = 'ptrade', off = function () return require('modules.ui.ptrade').state == nil; end },
         { label = 'Bazaar', win = 'bazaar' },
         { label = 'Auction House', win = 'auction' },
     } },
@@ -99,7 +115,11 @@ end
 ---A button's list: { label, act } for W.openMenu.
 function M.items(b)
     local out = {};
-    for _, e in ipairs(b.entries) do out[#out + 1] = { M.entryLabel(e), e.act }; end
+    for _, e in ipairs(b.entries) do
+        local off = false;
+        if e.off then local ok, v = pcall(e.off); off = ok and v == true; end
+        out[#out + 1] = { M.entryLabel(e), e.act, off or nil };
+    end
     return out;
 end
 
@@ -116,7 +136,9 @@ function M.press(b, x, top, gap)
         return 'opened';
     end
     W.openMenu(b.label, M.items(b));
-    W.menu.mainMenu, W.menu.x, W.menu.bottom = b.id, x, top - (gap or 0);
+    local m = W.menu;
+    m.mainMenu, m.x, m.bottom, m.titleCol = b.id, x, top - (gap or 0), theme.C.title;
+    m.hover = function () M.hand(); end   -- a row under the mouse: the pointing hand
     return 'list';
 end
 
@@ -151,8 +173,23 @@ end
 
 function M.menuWidth() return #M.BUTTONS * (M.ICON + M.ICON_GAP) - M.ICON_GAP; end
 
+---The pointing hand while the mouse is on a button or a row of its list (XIV's, when imported).
+function M.hand()
+    local ok, cursor = pcall(require, 'modules.ui.cursor');
+    if ok and cursor.point then pcall(cursor.point, 'link'); end
+end
+
+---A button's name floating over it, centred, in white with a shadow (no box). cx: the button's middle.
+function M.label(b, cx, top, s)
+    local dl = imgui.GetForegroundDrawList();
+    local w, h = W.measure(b.label, 16);
+    W.text(dl, cx - w / 2, top - h - 6 * s, b.label, { 1, 1, 1, 1 }, 16);
+    return b.label;
+end
+
 local function drawMenu(win)
     local s, dl = win.s, win.dl;
+    M.hovered = nil;
     local size, gap = M.ICON * s, M.ICON_GAP * s;
     for i, b in ipairs(M.BUTTONS) do
         local x = win.x + (i - 1) * (size + gap);
@@ -161,10 +198,10 @@ local function drawMenu(win)
         local one = #b.entries == 1 and b.entries[1];
         local open = M.listOpen(b) or (one and one.win and wm().isOpen(one.win));
         M.drawButton(dl, b, x, y, size, hover, open, s);
-        if hover and not M.listOpen(b) then
-            local name = one and M.entryLabel(one) or b.label;
-            local k = not one and M.keyName(b.key) or '';
-            W.tip({ { k ~= '' and (name .. ' [' .. k .. ']') or name, theme.C.title, 14, true } });
+        if hover then
+            M.hovered = b.id;
+            M.hand();
+            if not M.listOpen(b) then M.label(b, x + size / 2, y, s); end
         end
         if imgui.IsItemClicked(0) then M.press(b, x, y, 6 * s); end
     end

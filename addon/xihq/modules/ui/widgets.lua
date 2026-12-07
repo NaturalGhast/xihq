@@ -686,7 +686,7 @@ function W.drawMenu()
         theme.panel(dl, x, y, x + w, y + h);
         local cy = y + pad;
         if m.title then
-            W.text(dl, x + 14 * s, cy + 2 * s, m.title, theme.C.gold, 13, true);
+            W.text(dl, x + 14 * s, cy + 2 * s, m.title, m.titleCol or theme.C.gold, 13, true);
             theme.rule(dl, x + 10 * s, x + w - 10 * s, cy + titleH - 6 * s);
             cy = cy + titleH;
         end
@@ -694,6 +694,7 @@ function W.drawMenu()
             imgui.SetCursorScreenPos({ x + 4 * s, cy });
             imgui.InvisibleButton('##mi' .. i, { w - 8 * s, rowH });
             local hover = imgui.IsItemHovered() and not it[3];
+            if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
             if hover and not theme.piece(dl, theme.P.rowHover, x + 4 * s, cy, x + w - 4 * s, cy + rowH) then
                 dl:AddRectFilled({ x + 4 * s, cy }, { x + w - 4 * s, cy + rowH }, theme.u32(theme.C.select), 4 * s);
             end
