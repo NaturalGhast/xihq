@@ -7,7 +7,8 @@
 //!
 //! Usage: xifui-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [theme] [addon ...]
 //!   ffxiv folder: where FFXIV is installed (or its game folder); auto: found by itself (detect.rs)
-//!   theme: dark (default), light, classic, clear
+//!   theme: all (default: Dark into tex\, and every other theme the client has into tex\<theme>\, listed
+//!          in themes.lua), or one of THEMES' ids alone (into tex\)
 //!   addon: interface names to read (each is ui/uld/<name>.uld); a built-in list when none are given.
 //!   --status: a file to say how it is going in, for xifui's settings (they run this in the background).
 //!   xifui-xivimport --find: prints where FFXIV is.
@@ -68,13 +69,23 @@ fn export_icons(res: &mut ResourceResolver, out: &Path, ids: &[u32], textures: &
     done
 }
 
+/// FFXIV's interface themes: (xifui's id, the client's folder under ui/uld, the name). Each themed texture
+/// of an interface has its own version in each folder. The last two are named by how they look.
+const THEMES: &[(&str, &str, &str)] = &[
+    ("dark", "", "Dark"),
+    ("light", "img01/", "Light"),
+    ("classic", "img02/", "Classic FF"),
+    ("clearblue", "img03/", "Clear Blue"),
+    ("clearwhite", "img04/", "Clear White"),
+    ("cleargreen", "img05/", "Clear Green"),
+    ("clearblack", "img06/", "Clear Black"),
+    ("clearpink", "img07/", "Clear Pink"),
+];
+
+/// A theme's folder; "clear" (the old name) is Clear Blue.
 fn theme_dir(theme: &str) -> &'static str {
-    match theme {
-        "light" => "light/",
-        "classic" => "third/",
-        "clear" => "fourth/",
-        _ => "",
-    }
+    let theme = if theme == "clear" { "clearblue" } else { theme };
+    THEMES.iter().find(|t| t.0 == theme).map(|t| t.1).unwrap_or("")
 }
 
 fn u16_at(b: &[u8], o: usize) -> Option<u16> { b.get(o..o + 2).map(|s| u16::from_le_bytes([s[0], s[1]])) }
@@ -272,7 +283,7 @@ fn status(state: &str, message: &str) {
     let _ = fs::write(path, format!("{state}\n{now}\n{message}"));
 }
 
-const USAGE: &str = "usage: xifui-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [dark|light|classic|clear] [addon ...]\n       xifui-xivimport --find";
+const USAGE: &str = "usage: xifui-xivimport [--status <file>] <ffxiv folder | auto> <output folder> [all|dark|light|classic|clearblue|...] [addon ...]\n       xifui-xivimport --find";
 const NOT_FOUND: &str = "FFXIV wasn't found on this PC. If it is installed, give its folder (the one with game\\sqpack in it): FFXIV folder in xifui's settings.";
 
 fn main() {
@@ -336,7 +347,9 @@ fn main() {
 /// the theme; rest[2..]: the interfaces (the built-in list when none). Returns what was done, in a line.
 fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     let out = detect::to_path(&rest[0]);   // a Linux path (under Wine) is on Z:
-    let theme = rest.get(1).map(String::as_str).unwrap_or("dark");
+    let theme = rest.get(1).map(String::as_str).unwrap_or("all");
+    let all = theme == "all";
+    let theme = if all { "dark" } else { theme };
     let addons: Vec<String> = if rest.len() > 2 { rest[2..].to_vec() } else { DEFAULT_ADDONS.iter().map(|s| s.to_string()).collect() };
     let tdir = theme_dir(theme);
     println!("FFXIV: {}", game.display());
@@ -350,6 +363,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     let _ = writeln!(lua, "return {{ theme = {}, hr = 2, textures = {{}}, addons = {{", lua_str(theme));
     let mut textures: BTreeMap<String, (u32, u32, u32, u32)> = BTreeMap::new();
     let (mut found, mut missing) = (0, Vec::new());
+    let mut themed: BTreeMap<String, (String, String)> = BTreeMap::new();   // key -> (folder, file)
 
     for (i, name) in addons.iter().enumerate() {
         if i % 5 == 0 { status("running", &format!("Copying the interface ({} of {})...", i + 1, addons.len())); }
@@ -368,6 +382,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
             let dir = a.path.rsplitn(2, '/').nth(1).unwrap_or("ui/uld");
             let themed_dir = if a.themed && !tdir.is_empty() { format!("{dir}/{tdir}") } else { format!("{dir}/") };
             let key = file.clone();
+            if a.themed { themed.insert(key.clone(), (dir.to_string(), file.clone())); }
             if !textures.contains_key(&key) {
                 let target = out.join("tex").join(format!("{key}.png"));
                 let tries = [format!("{themed_dir}{file}_hr1.tex"), format!("{dir}/{file}_hr1.tex"), a.path.clone()];
@@ -411,11 +426,37 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     for (k, (w, h, pw, ph)) in &textures { let _ = writeln!(tl, "  [{}] = {{ {w}, {h}, {pw}, {ph} }},", lua_str(k)); }
     tl.push_str("}\n");
 
+    // the other themes: their versions of the themed textures, each in tex\<theme>\
+    let mut themes_lua = String::from("-- Written by xifui-xivimport from your own FFXIV client. Not part of xifui; never shipped.\n");
+    let _ = writeln!(themes_lua, "return {{ base = {}, list = {{", lua_str(theme));
+    let base_name = THEMES.iter().find(|t| t.0 == theme).map(|t| t.2).unwrap_or("Dark");
+    let _ = writeln!(themes_lua, "  {{ id = {}, name = {} }},", lua_str(theme), lua_str(base_name));
+    let mut theme_count = 1;
+    if all {
+        for (id, tdir, name) in THEMES.iter().skip(1) {
+            if res.read(&format!("ui/uld/{tdir}ButtonA_hr1.tex")).is_err() { continue; }   // not in this client
+            status("running", &format!("Copying the {name} theme..."));
+            let dir_out = out.join("tex").join(id);
+            fs::create_dir_all(&dir_out).map_err(|e| format!("Can't make the output folder: {e}"))?;
+            let _ = writeln!(themes_lua, "  {{ id = {}, name = {}, tex = {{", lua_str(id), lua_str(name));
+            for (key, (dir, file)) in &themed {
+                if let Some((w, h, pw, ph)) = export_texture(&mut res, &format!("{dir}/{tdir}{file}_hr1.tex"), &dir_out.join(format!("{key}.png"))) {
+                    let _ = writeln!(themes_lua, "    [{}] = {{ {w}, {h}, {pw}, {ph} }},", lua_str(key));
+                }
+            }
+            themes_lua.push_str("  } },\n");
+            theme_count += 1;
+        }
+    }
+    themes_lua.push_str("} }\n");
+
     status("running", "Copying the typefaces...");
     export_fonts(&mut res, &out);
     fs::write(out.join("parts.lua"), lua).map_err(|e| format!("Can't write parts.lua: {e}"))?;
     fs::write(out.join("textures.lua"), tl).map_err(|e| format!("Can't write textures.lua: {e}"))?;
+    fs::write(out.join("themes.lua"), themes_lua).map_err(|e| format!("Can't write themes.lua: {e}"))?;
     println!("{found} interfaces read, {} textures written to {}", textures.len(), out.display());
     if !missing.is_empty() { println!("not in this client: {}", missing.join(", ")); }
-    Ok(format!("{found} interfaces read, {} textures written", textures.len()))
+    let themes_said = if theme_count > 1 { format!(", {theme_count} themes") } else { String::new() };
+    Ok(format!("{found} interfaces read, {} textures written{themes_said}", textures.len()))
 }

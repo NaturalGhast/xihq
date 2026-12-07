@@ -4,14 +4,14 @@
 #
 # xifui's settings (Import from FFXIV) run the importer program, xifui-xivimport.exe, directly. This runs it
 # by hand on Windows (Linux: import-xiv.sh):
-#   import-xiv.ps1                       (finds FFXIV by itself; dark theme)
-#   import-xiv.ps1 -Theme light          (dark, light, classic or clear)
+#   import-xiv.ps1                       (finds FFXIV by itself; every theme)
+#   import-xiv.ps1 -Theme light          (only one theme: dark, light, classic, clearblue, ...)
 #   import-xiv.ps1 -GameDir 'X:\...\FINAL FANTASY XIV - A Realm Reborn'
 # Then in game: /addon reload xifui.
 param(
     [string]$GameDir = '',
     [string]$AshitaDir = '',
-    [ValidateSet('dark', 'light', 'classic', 'clear')][string]$Theme = 'dark',
+    [ValidateSet('all', 'dark', 'light', 'classic', 'clearblue', 'clearwhite', 'cleargreen', 'clearblack', 'clearpink', 'clear')][string]$Theme = 'all',
     [string]$StatusFile = ''
 )
 $ErrorActionPreference = 'Stop'
