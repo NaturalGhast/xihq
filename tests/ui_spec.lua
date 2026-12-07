@@ -3323,4 +3323,90 @@ test('gear sets: the Gear Set window lists, adds, renames, links a glamour, draw
     end);
 end);
 
+test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar lights what would close or burst it', function ()
+    local sc = require('modules.ui.skillchain');
+    local realClock, realTarget = sc.clock, sc.target;
+    local now = 100;
+    sc.clock = function () return now; end
+    sc.target = function () return 2000; end
+    sc.chains = {};
+    -- an action packet, bits low first; proc: the added effect's message
+    local function action(actor, cat, arg, target, message, proc)
+        local b = {};
+        for i = 1, 48 do b[i] = 0; end
+        local function put(at, n, v)
+            for i = 0, n - 1 do
+                if math.floor(v / 2 ^ i) % 2 == 1 then
+                    local p = at + i;
+                    local k = math.floor(p / 8) + 1;
+                    b[k] = b[k] + 2 ^ (p % 8);
+                end
+            end
+        end
+        put(40, 32, actor); put(72, 6, 1); put(82, 4, cat); put(86, 32, arg);
+        put(150, 32, target); put(182, 4, 1); put(230, 10, message or 185);
+        if proc then put(271, 1, 1); put(299, 10, proc); end
+        local out = {};
+        for i = 1, #b do out[i] = string.char(b[i]); end
+        return { id = 0x028, data = table.concat(out) };
+    end
+    eq(sc.combine({ 'Liquefaction' }, { 'Impaction' }), 'Fusion', 'Liquefaction then Impaction: Fusion');
+    eq(sc.combine({ 'Gravitation', 'Liquefaction' }, { 'Impaction', 'Distortion' }), 'Darkness', 'the highest it can make');
+    eq(sc.combine({ 'Impaction' }, { 'Impaction' }), nil, 'the same: nothing');
+    eq(sc.wsProps(1)[1], 'Impaction', 'Combo (the server\'s data)');
+    -- Burning Blade (33, Liquefaction) on the target opens it
+    sc.packet_in(action(1000, 3, 33, 2000));
+    local c = sc.on(2000);
+    eq(c and c.props[1], 'Liquefaction', 'open with Liquefaction');
+    local combo = { kind = 'ws', id = 1, name = 'Combo' };
+    local h = sc.forAction(combo);
+    eq(h and h.name, 'Fusion', 'Combo would make Fusion');
+    eq(h.open, false, 'not yet: the window opens a moment later');
+    now = 104;
+    eq(sc.forAction(combo).open, true, 'now');
+    eq(sc.describe(sc.forAction(combo)), 'Skillchain: Fusion, step 2');
+    eq(sc.forAction({ kind = 'ws', id = 33 }), nil, 'Liquefaction again makes nothing');
+    -- a fire spell: nothing to burst yet (no skillchain made)
+    local fire = { kind = 'ma', id = 144, element = 0, targets = 0x20 };
+    eq(sc.forAction(fire), nil, 'nothing to burst before a skillchain');
+    -- Combo closes it: Fusion (message 293 on its added effect)
+    sc.packet_in(action(1001, 3, 1, 2000, 185, 293));
+    c = sc.on(2000);
+    eq(c.made .. ' ' .. c.step, 'Fusion 2', 'Fusion made, step 2');
+    h = sc.forAction(fire);
+    eq(h and h.kind .. ' ' .. h.name, 'mb Fusion', 'Fire bursts Fusion');
+    eq(sc.forAction({ kind = 'ma', id = 1, element = 6, targets = 0x01 }), nil, 'a Light heal on yourself doesn\'t');
+    eq(sc.forAction({ kind = 'ma', id = 149, element = 1, targets = 0x20 }), nil, 'Ice doesn\'t burst Fusion');
+    eq(sc.describe(h), 'Magic burst: Fusion (Fire, Light)');
+    -- and Fusion goes on: Fragmentation would make Light (Shoulder Tackle? no: Reverberation/Impaction makes nothing)
+    eq(sc.forAction({ kind = 'ws', id = 2 }), nil, 'Reverberation / Impaction on Fusion: nothing');
+    -- macros: as set in their editor
+    eq(sc.forAction({ kind = 'macro', sc = 'e:Fire' }).kind, 'mb', 'a macro set to burst as Fire');
+    eq(sc.forAction({ kind = 'macro', sc = 'p:Fragmentation' }).name, 'Light', 'a macro set as Fragmentation: Light');
+    eq(sc.forAction({ kind = 'macro', sc = nil }), nil, 'off');
+    local realActions, realResolve = game.macroActions, game.resolve;
+    game.macroActions = function () return { { kind = 'ws', id = 1, name = 'Combo' } }; end
+    game.resolve = function (x) return x; end
+    sc.chains[2000] = { props = { 'Liquefaction' }, at = now - 5, step = 1 };
+    eq(sc.forAction({ kind = 'macro', sc = 'lines', macroText = '/ws "Combo" <t>' }).name, 'Fusion', 'from its lines: as Combo');
+    game.macroActions, game.resolve = realActions, realResolve;
+    eq(sc.ruleName('lines') .. ' / ' .. sc.ruleName('p:Fusion') .. ' / ' .. sc.ruleName('e:Ice'), 'From its lines / As Fusion / Bursts: Ice');
+    -- a miss leaves it; the window closes
+    sc.chains = {};
+    sc.packet_in(action(1000, 3, 33, 2000, 188));
+    eq(sc.on(2000), nil, 'a missed weapon skill opens nothing');
+    sc.packet_in(action(1000, 3, 33, 2000));
+    now = now + sc.CLOSE + 0.1;
+    eq(sc.on(2000), nil, 'closed after its window');
+    -- the hotbar draws a lit slot without error
+    sc.packet_in(action(1000, 3, 33, 2000));
+    now = now + 4;
+    hotbar.put(1, 5, { kind = 'ws', id = 1, name = 'Combo' });
+    frames(2);
+    noErrors();
+    hotbar.put(1, 5, nil);
+    sc.clock, sc.target = realClock, realTarget;
+    sc.chains = {};
+end);
+
 return results;

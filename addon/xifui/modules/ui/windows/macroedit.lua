@@ -2,7 +2,8 @@
 * xifui - a macro's editor, in a window of its own (opened from Actions & Traits > Macros): its name, its
 * folder, the job it belongs to (any, or one: your support job's macros can follow your support job on the
 * hotbars), its tooltip, its rules (the MP / TP it needs, a cooldown, waiting on its actions' recasts: a
-* hotbar or Actions won't run it before), and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
+* hotbar or Actions won't run it before), what it does in a skillchain (so the hotbars light it up when it
+* would close one or burst one), and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
 * macro's icon onto a hotbar.
 --]]
 
@@ -58,6 +59,18 @@ end
 function M.jobName(m)
     local j = game.macroJob(m);
     return j and game.job(j) or 'Any job';
+end
+
+local function scMenu(m)
+    local sc = require('modules.ui.skillchain');
+    local function set(v) return function () m.sc = v; if game.saved then game.saved(); end end end
+    local items = { { 'Off', set(nil) }, { "From its lines (its first /ws or /ma)", set('lines') } };
+    for _, p in ipairs(sc.PROPS) do items[#items + 1] = { 'As a weapon skill: ' .. p, set('p:' .. p) }; end
+    for i = 0, 7 do
+        local e = sc.ELEMENT_NAMES[i];
+        items[#items + 1] = { 'Bursts as a ' .. e .. ' spell', set('e:' .. e) };
+    end
+    W.openMenu('In a skillchain', items);
 end
 
 local function jobMenu(m)
@@ -154,8 +167,19 @@ local function draw(win)
             { 'It is not run while a spell or ability its lines use (/ma, /ja, /pet, /ws) is still recasting, and the hotbar counts that down.', theme.C.dim, 12 } });
     end
 
+    -- what it does in a skillchain
+    ty = ty + 56 * s;
+    W.text(dl, x0, ty + 5 * s, 'In a skillchain', theme.C.text, 14);
+    imgui.SetCursorScreenPos({ x0 + 130 * s, ty });
+    local scName = require('modules.ui.skillchain').ruleName(rawget(m, 'sc'));
+    if W.button('##mesc', scName, 230 * s, 26 * s) then scMenu(m); end
+    if imgui.IsItemHovered() and not W.drag then
+        W.tip({ { 'In a skillchain', theme.C.title, 13 },
+            { "The hotbars light this macro up when it would close your target's skillchain (and say what it makes) or burst one. From its lines: as its first weapon skill or spell.", theme.C.dim, 12 } });
+    end
+
     -- the commands, filling the rest
-    ty = ty + 58 * s;
+    ty = ty + 38 * s;
     W.label(dl, x0, ty, 'Commands', 14);
     local footH = 40 * s;
     local help = W.wrap(HELP, w, 13);
@@ -185,8 +209,8 @@ local function draw(win)
     if W.button('##meclose', 'Close', 100 * s) then keep(true); wm.close('macroedit'); end
 end
 
-M.def = { id = 'macroedit', title = 'Macro', w = 520, h = 580, x = 0.56, y = 0.16, resizable = true,
-    minW = 480, minH = 460, draw = draw,
+M.def = { id = 'macroedit', title = 'Macro', w = 520, h = 620, x = 0.56, y = 0.14, resizable = true,
+    minW = 480, minH = 500, draw = draw,
     subtitle = function () local m = M.id and game.macro(M.id); return m and m.name ~= '' and m.name or nil; end };
 
 return M;

@@ -572,7 +572,9 @@ M.S = nil;   -- xifui's ui settings (macros live in S.macros), set by ui.init
 -- for any job; with the hotbars' support job option on, a macro of your support job follows it as that job's
 -- actions do (modules/ui/hotbars.lua). Its own rules, all optional: tip (its tooltip's text), mp and tp (it
 -- isn't run with less), cooldown (seconds after it runs before it runs again) and follow (it also waits on
--- the recasts of the spells and abilities its lines use).
+-- the recasts of the spells and abilities its lines use). sc: what it does in a skillchain, for the hotbars'
+-- highlight (modules/ui/skillchain): 'lines' (its first /ws or /ma line), 'p:Fusion' (as a weapon skill with
+-- that property), 'e:Fire' (it bursts that element).
 M.NO_FOLDER = 'General';
 
 function M.macro(n)
@@ -826,6 +828,7 @@ function M.resolve(slot)
         out.name = m.name ~= '' and m.name or ('Macro ' .. slot.id);
         local r = M.macroRules(m);
         out.mp, out.tp, out.cooldown, out.follow, out.desc = r.mp, r.tp, r.cooldown, r.follow, r.tip;
+        out.sc, out.macroText = rawget(m, 'sc'), m.text;
         out.lines = {};
         for line in tostring(m.text or ''):gmatch('[^\r\n]+') do out.lines[#out.lines + 1] = line; end
     elseif slot.kind == 'cmd' then

@@ -29,6 +29,7 @@ function M.lines(a, hint)
         if a.tp and a.tp > 0 then facts[#facts + 1] = a.tp .. ' TP'; end
         if a.cooldown and a.cooldown > 0 then facts[#facts + 1] = ('Cooldown %ss'):format(W.fmtTime(a.cooldown)); end
         if a.follow then facts[#facts + 1] = 'Waits on its actions'; end
+        if a.sc then facts[#facts + 1] = 'Skillchain: ' .. require('modules.ui.skillchain').ruleName(a.sc); end
     else
         facts[#facts + 1] = a.kind == 'pet' and 'Pet command' or 'Job ability';
         if a.tp and a.tp > 0 then facts[#facts + 1] = a.tp .. ' TP'; end
@@ -37,6 +38,11 @@ function M.lines(a, hint)
     if #facts > 0 then lines[#lines + 1] = { table.concat(facts, '  ·  '), theme.C.gold, 13 }; end
     local recast = game.recast(a);
     if recast > 0 then lines[#lines + 1] = { 'Ready in ' .. W.fmtTime(recast), theme.C.orange, 13 }; end
+    local okSc, sc = pcall(function ()
+        local m = require('modules.ui.skillchain');
+        return m.describe(m.forAction(a));
+    end);
+    if okSc and sc then lines[#lines + 1] = { sc, theme.C.accent, 13 }; end
     if a.desc and a.desc ~= '' then
         lines[#lines + 1] = '';
         lines[#lines + 1] = { a.desc, theme.C.text, 14, wrap = true };

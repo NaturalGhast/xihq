@@ -72,6 +72,9 @@ local function drawBar(bar, win)
         W.textCentre(dl, win.x + left / 2 * s - 2 * s, win.y + 2 * s, tostring(bar), theme.C.title, 13, true);
     end
     local hideEmpty = data.opt('hide_empty', false) and not W.drag;
+    local sc = data.opt('skillchains', true) and require('modules.ui.skillchain') or nil;
+    local tgt = sc and sc.target();
+    local chainOn = sc and tgt and sc.on(tgt);
     for n = 1, data.SLOTS do
         local col, row = data.place(bar, n);
         local x = win.x + (left + col * (SIZE + GAP)) * s;
@@ -106,6 +109,8 @@ local function drawBar(bar, win)
                     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.6), 5 * s);
                     W.textCentre(dl, (x0 + x1) / 2, (y0 + y1) / 2 - 9 * s, W.fmtTime(recast), theme.C.title, 15, true);
                 end
+                local hl = chainOn and sc.forAction(a, tgt);
+                if hl then M.highlight(dl, x0, y0, x1, y1, hl, s); end
                 if M.flash and M.flash.bar == bar and M.flash.n == n then
                     local t = os.clock() - M.flash.at;
                     if t < 0.25 then dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.accent, 0.4 * (1 - t / 0.25)), 5 * s);
@@ -132,6 +137,20 @@ local function drawBar(bar, win)
             end
         end
     end
+end
+
+M.SC_COLOUR = { 1.0, 0.78, 0.30 };   -- a skillchain: gold
+M.MB_COLOUR = { 0.45, 0.78, 1.0 };   -- a magic burst: blue
+
+---A slot that would make a skillchain or a magic burst now: a pulsing frame and what it makes, at its foot.
+function M.highlight(dl, x0, y0, x1, y1, hl, s)
+    local col = hl.kind == 'mb' and M.MB_COLOUR or M.SC_COLOUR;
+    local pulse = hl.open and (0.55 + 0.45 * math.sin(os.clock() * 7)) or 0.3;
+    dl:AddRect({ x0 - 3 * s, y0 - 3 * s }, { x1 + 3 * s, y1 + 3 * s }, theme.u32(col, 0.35 * pulse), 7 * s, 0, 5 * s);
+    dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(col, 0.5 + 0.5 * pulse), 6 * s, 0, 2 * s);
+    local label = hl.kind == 'mb' and 'Burst' or (require('modules.ui.skillchain').SHORT[hl.name] or hl.name);
+    dl:AddRectFilled({ x0 + 1 * s, y1 - 15 * s }, { x1 - 1 * s, y1 - 1 * s }, theme.u32({ 0, 0, 0 }, 0.72), 4 * s);
+    W.textCentre(dl, (x0 + x1) / 2, y1 - 15 * s, label, col, 11, true);
 end
 
 ---The bars as windows (HUD: always up, placed in HUD Layout).
