@@ -3031,11 +3031,12 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     system.items()[2][2]();
     eq(ui.wm.isOpen('sysconfig'), true, "the game's settings");
     ui.wm.close('sysconfig');
-    -- Log Out asks first
+    -- Log Out asks first, in FFXIV's box (the logout test has the rest)
     W.menu = nil;
-    eq(system.items()[6][2](), true, 'the menu stays while it asks');
-    eq(W.menu and W.menu.items[1][1], 'Log out', 'asked');
-    W.menu = nil;
+    system.items()[6][2]();
+    eq(require('modules.ui.logout').phase, 'confirm', 'asked');
+    eq(ui.wm.isOpen('logout'), true, 'in its box');
+    ui.wm.close('logout');
     local xc = require('modules.ui.windows.xihqconfig');
     xc.show(ui.wm, 'Keybind');
     eq(xc.PAGES[xc.V.page].name, 'Keybind', 'opened at a page');
@@ -5047,6 +5048,125 @@ test('zone change in the windows: hidden while out, the title drawn on arrival w
     noErrors();
     Z.playerShown, zt.zoneName, zt.clock = realShown, realName, realClock;
     Z.reset();
+end);
+
+test('Log Out / Exit Game: FFXIV\'s box asks, then follows the game\'s 30 seconds; Cancel, standing up, classic', function ()
+    local L = require('modules.ui.logout');
+    local box = require('modules.ui.windows.logout');
+    local system = require('modules.ui.windows.system');
+    local net = require('modules.ui.net');
+    local pkt = require('modules.ui.pkt');
+    local now = 100;
+    local realClock, realStatus = L.clock, L.status;
+    L.clock = function () return now; end
+    local status = 0;
+    L.status = function () return status; end
+    local out = {};
+    pkt.out = function (id, b) out[#out + 1] = { id = id, b = b }; end
+    local function msg(id, secs)
+        local b = pkt.new(0x053, 0x10);
+        pkt.u32(b, 0x04, secs); pkt.u16(b, 0x0C, id);
+        net.packet_in({ id = 0x053, data = pkt.bytes(b) });
+    end
+    local function canceled()
+        local n = 0;
+        for _, o in ipairs(out) do if o.id == 0x0E8 and o.b[5] == 2 then n = n + 1; end end
+        return n;
+    end
+    L.reset();
+
+    -- from the System menu: asked first, the System menu goes
+    ui.wm.open('system');
+    eq(system.items()[7][1], 'Exit Game');
+    eq(system.items()[7][2](), nil, 'the System menu closes');
+    eq(L.phase, 'confirm', 'asked first');
+    eq(L.kind, 'shutdown');
+    eq(L.ASK[L.kind], 'Log out and exit the game?', 'FFXIV\'s question');
+    eq(ui.wm.isOpen('logout'), true, 'the box up');
+    frames(2); noErrors();
+    -- Esc (or the X) while asking: gone, nothing sent
+    local before = #sent;
+    eq(ui.escape(), true, 'Esc closes it');
+    eq(L.phase, nil, 'not asked any more');
+    eq(ui.wm.isOpen('logout'), false);
+    eq(#sent, before, 'no command');
+    eq(canceled(), 0, 'nothing to cancel');
+
+    -- OK: the game's own /logout, 30/30 until the server answers
+    system.items()[6][2]();
+    eq(L.kind, 'logout');
+    eq(L.ok(), true);
+    eq(sent[#sent], '/logout', 'the game\'s own command');
+    eq(L.phase, 'waiting');
+    eq(L.counter(), '30/30', 'shown from the start');
+    frames(2); noErrors();
+    -- the server starts it (message 7, 30 s), then ticks; the box counts each second between
+    msg(7, 30);
+    eq(L.phase, 'counting');
+    eq(L.counter(), '30/30');
+    now = now + 3;
+    eq(L.counter(), '27/30', 'each second');
+    msg(7, 25); now = now + 5; msg(7, 20); now = now + 3;
+    eq(L.counter(), '17/30', 'FFXIV\'s 17/20, for XI');
+    eq(L.ok(), false, 'OK does nothing now');
+    frames(2); noErrors();
+    -- Cancel: the game asked to stop healing (0x0E8, off), which ends its timer
+    eq(L.cancel(), true);
+    eq(canceled(), 1, '0x0E8 mode 2 sent');
+    eq(#out[#out].b, 8, 'its size');
+    eq(L.phase, nil); eq(ui.wm.isOpen('logout'), false, 'the box gone');
+
+    -- typed /logout or /shutdown (or a macro): the server's message brings the count up, no second question
+    now = 200; status = 0;
+    msg(35, 30);
+    eq(L.phase, 'counting', 'up at once');
+    eq(L.kind, 'shutdown');
+    eq(ui.wm.isOpen('logout'), true);
+    -- the game cancels it (moved, got hit): sat down, then standing again
+    frames(1);
+    eq(L.phase, 'counting', 'not sat down yet: still going');
+    status = L.HEALING; frames(1);
+    status = 0; frames(1);
+    eq(L.phase, nil, 'stood up: the game cancelled it');
+    eq(ui.wm.isOpen('logout'), false, 'the box closes');
+    eq(canceled(), 1, 'nothing more sent');
+
+    -- the X while counting is Cancel
+    msg(7, 30); status = L.HEALING; frames(1);
+    ui.wm.close('logout');
+    eq(canceled(), 2, 'the X cancels');
+    eq(L.phase, nil);
+
+    -- no tick from the server for a while: over
+    msg(7, 30); now = now + L.QUIET + 1; frames(1);
+    eq(L.phase, nil, 'quiet: gone');
+    -- the logout itself (the zone-out): the box goes, nothing sent
+    msg(7, 5);
+    net.packet_in({ id = 0x00B, data = string.rep('\0', 0x30) });
+    eq(L.phase, nil, 'logged out');
+    eq(canceled(), 2);
+    -- OK and the server refusing (no message): the box goes after a moment
+    system.items()[6][2](); L.ok(); now = now + L.WAIT + 1; frames(1);
+    eq(L.phase, nil, 'refused: gone');
+    eq(canceled(), 2, 'nothing to cancel');
+
+    -- classic mode (XIHQ off): none of it
+    S.enabled = false; frames(1);
+    eq(L.ask('logout'), false, 'no box');
+    msg(7, 30);
+    eq(L.phase, nil, 'the game\'s own logout, untouched');
+    msg(7, 30);
+    S.enabled = true; frames(1);
+    -- turned off mid-count: the box goes, the game's logout carries on
+    msg(7, 30); eq(L.phase, 'counting');
+    S.enabled = false; frames(1);
+    eq(L.phase, nil); eq(canceled(), 2, 'not cancelled');
+    S.enabled = true; frames(1);
+    -- never back up on loading
+    eq(box.def.visible(), false);
+    noErrors();
+    L.clock, L.status, pkt.out = realClock, realStatus, nil;
+    L.reset();
 end);
 
 return results;

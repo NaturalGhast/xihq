@@ -16,14 +16,9 @@ function M.items()
     local function settings(page)
         return function () if M.openSettings then M.openSettings(page); end end;
     end
-    local function confirm(title, what, cmd)
-        return function ()
-            W.openMenu(title, {
-                { what, function () wm.close('system'); require('modules.ui.game').run(cmd); end },
-                { 'Cancel', function () end },
-            });
-            return true;
-        end;
+    -- FFXIV's box asks first, then shows the game's 30 seconds running down (modules/ui/logout)
+    local function leave(kind)
+        return function () require('modules.ui.logout').ask(kind); end;
     end
     return {
         { 'XIHQ Configuration', settings() },
@@ -31,8 +26,8 @@ function M.items()
         { 'HUD Layout', function () require('modules.ui.hudlayout').open(); end },
         { 'Keybind', settings('Keybind') },
         { 'Original Main Menu', function () if M.gameMenu then M.gameMenu(); end end },
-        { 'Log Out', confirm('Log out?', 'Log out', '/logout') },
-        { 'Exit Game', confirm('Exit the game?', 'Exit game', '/shutdown') },
+        { 'Log Out', leave('logout') },
+        { 'Exit Game', leave('shutdown') },
     };
 end
 

@@ -47,6 +47,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.auction').def);
     wm.register(require('modules.ui.windows.shop').def);
     wm.register(require('modules.ui.windows.gearsets').def);
+    wm.register(require('modules.ui.windows.logout').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.
@@ -106,6 +107,11 @@ function M.init(settings, opts)
     -- the search server: where the game's own is (settings.ah_host / ah_port when it is elsewhere)
     local ahs = require('modules.ui.ahsearch');
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
+    -- the Log Out / Exit Game box: never up again on loading, only when asked
+    local okW, wins = pcall(rawget, settings, 'windows');
+    local lo = okW and type(wins) == 'table' and rawget(wins, 'logout') or nil;
+    if type(lo) == 'table' then lo.open = false; end
+    require('modules.ui.windows.logout').init(wm);
     wm.init(settings, opts.save);
     -- zone changes: the UI fades out and back in, and the zone's name comes up on arrival
     require('modules.ui.zoning').S = settings;
@@ -285,6 +291,10 @@ function M.draw(scale)
     pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
     pcall(require('modules.ui.ahsearch').tick); -- the auction house's lists from the search server
     pcall(require('modules.ui.bazaar').tick);   -- someone's bazaar: they left, or you walked away
+    -- logging out: XIHQ's box while its windows are on (not in classic mode); the count, or its end
+    local logout = require('modules.ui.logout');
+    logout.enabled = M.S ~= nil and M.S.enabled == true;
+    pcall(logout.tick);
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end
