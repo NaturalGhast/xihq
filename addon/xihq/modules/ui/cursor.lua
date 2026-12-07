@@ -31,6 +31,11 @@ uint32_t xihq_cur_GetCurrentThreadId(void) __asm__("GetCurrentThreadId");
 uint32_t xihq_cur_GetWindowThreadProcessId(void* hwnd, uint32_t* pid) __asm__("GetWindowThreadProcessId");
 void* xihq_cur_GetForegroundWindow(void) __asm__("GetForegroundWindow");
 uint32_t xihq_cur_GetCurrentProcessId(void) __asm__("GetCurrentProcessId");
+int xihq_cur_ClipCursor(void* rect) __asm__("ClipCursor");
+typedef struct { long l; long t; long r; long b; } xihq_cur_rect;
+int xihq_cur_GetClipCursor(xihq_cur_rect* r) __asm__("GetClipCursor");
+void* xihq_cur_SetCursor(void* cursor) __asm__("SetCursor");
+void* xihq_cur_LoadCursorA(void* instance, uintptr_t name) __asm__("LoadCursorA");
 ]]);
 
 local function interact() return require('modules.ui.interact'); end
@@ -147,11 +152,46 @@ end
 ---Gives Windows' cursor back, if XIHQ hid it.
 function M.release() want(false); end
 
----Windows' cursor shown now, whatever hid it (/xihq unstick; unload).
+---Windows' cursor shown now, whatever hid it (/xihq unstick; unload). Also at the next mouse message, which
+---is on the window's thread whatever thread this runs on.
 function M.restore()
-    M.want, M.fix = false, true;
+    M.want, M.fix, M.fixNext = false, true, true;
     M.hidSince = nil;
     if sameThread() then M.apply(); end
+end
+
+---What Windows' cursor is now, in a line: shown or hidden, its handle, the show count on this thread, whether it
+---is kept in a rectangle, and the thread (the window's or not).
+function M.state()
+    local ci = ffi.new('xihq_cur_info'); ci.cbSize = ffi.sizeof('xihq_cur_info');
+    local okI = ffi.C.xihq_cur_GetCursorInfo(ci) ~= 0;
+    local count = M.sys.show(true); M.sys.show(false); count = count - 1;   -- reads the count, leaves it
+    local r = ffi.new('xihq_cur_rect');
+    local clip = ffi.C.xihq_cur_GetClipCursor(r) ~= 0 and ('%d,%d-%d,%d'):format(r.l, r.t, r.r, r.b) or '?';
+    local okT, same = pcall(M.sys.windowThread);
+    return ('%s, handle %s, count %d on this thread (%s), kept in %s'):format(
+        okI and (bit.band(ci.flags, 1) ~= 0 and 'shown' or 'hidden') or '?',
+        okI and (ci.hCursor == nil and 'none' or ('0x%X'):format(tonumber(ffi.cast('uintptr_t', ci.hCursor)))) or '?',
+        count, okT and (same and "the window's" or "NOT the window's") or '?', clip);
+end
+
+---Windows' cursor made whole: the show count up to 0 (here, and on the window's thread at its next mouse message),
+---no rectangle keeping it in, and the arrow if it has no shape. /xihq cursor; load and unload.
+function M.normalize(say)
+    say = say or function () end;
+    local okB, before = pcall(M.state);
+    debug.log('cursor: before %s', tostring(before)); say('Cursor before: ' .. tostring(before));
+    M.want, M.hid, M.fixNext, M.hidSince = false, false, true, nil;
+    pcall(countToZero);
+    pcall(ffi.C.xihq_cur_ClipCursor, nil);
+    pcall(function ()
+        local ci = ffi.new('xihq_cur_info'); ci.cbSize = ffi.sizeof('xihq_cur_info');
+        if ffi.C.xihq_cur_GetCursorInfo(ci) ~= 0 and ci.hCursor == nil then
+            ffi.C.xihq_cur_SetCursor(ffi.C.xihq_cur_LoadCursorA(nil, 32512));   -- IDC_ARROW
+        end
+    end);
+    local okA, after = pcall(M.state);
+    debug.log('cursor: after %s', tostring(after)); say('Cursor after: ' .. tostring(after));
 end
 
 ---Nothing of XIHQ's drawn and no look: Windows' cursor hidden over the game window in front for HIDDEN_FIX
@@ -175,6 +215,13 @@ end
 
 ---The window's mouse messages (on its thread): where the cursor is shown and hidden when frames run on another.
 function M.mouse()
+    if M.fixNext then
+        M.fixNext = false;
+        if not M.want then
+            pcall(countToZero);
+            pcall(ffi.C.xihq_cur_ClipCursor, nil);
+        end
+    end
     if M.onWindowThread == false then M.apply(); end
 end
 
@@ -369,7 +416,12 @@ end
 local frame;
 function M.frame(S)
     frame(S);
-    if not M.want then pcall(M.fixHidden); end
+    -- the lost-cursor fix only where XIHQ hides it: XIHQ on, in the world, no event, game menu, look or held
+    -- button (the game hides it on purpose in cutscenes and key-driven menus; classic mode leaves it alone)
+    if M.want or not M.on(S) then M.hidSince = nil; return; end
+    local okB, busy = pcall(M.sys.busy);
+    if okB and busy then M.hidSince = nil; return; end
+    pcall(M.fixHidden);
 end
 
 frame = function (S)
@@ -403,7 +455,10 @@ function M.unload()
     setKind(nil, nil, 'unload');
     M.release();
     M.apply();   -- now, whatever the thread: no mouse message comes after
-    if not M.sys.showing() then M.fix = true; M.apply(); end   -- and shown, whatever left it hidden
+    pcall(M.normalize);   -- and whole, whatever left it hidden
 end
+
+-- Loaded (XIHQ loading): Windows' cursor made whole, a count an earlier load or anything else left below 0 included.
+pcall(M.normalize);
 
 return M;

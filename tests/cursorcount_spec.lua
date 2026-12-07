@@ -63,6 +63,27 @@ test('nothing is forced while the window is in the background, or while XIHQ dra
     eq(count, -1, 'XIHQ draws its own: left hidden');
 end);
 
+test("the fix stays out of the game's own hiding: events, game menus, classic mode", function ()
+    reset();
+    package.loaded['modules.ui.interact'] = package.loaded['modules.ui.interact'] or { enabled = true };
+    local interact = package.loaded['modules.ui.interact'];
+    local was = interact.enabled;
+    interact.enabled = true;
+    count = -1;
+    local why = 'event';
+    cursor.sys.busy = function () return why; end
+    for i = 1, 10 do now = i * 0.1; cursor.frame({ enabled = true }); end
+    eq(count, -1, "an event: the game's hidden cursor stays hidden");
+    why = 'game menu';
+    for i = 11, 20 do now = i * 0.1; cursor.frame({ enabled = true }); end
+    eq(count, -1, 'a game menu: left hidden');
+    why = nil;
+    interact.enabled = false;   -- classic mode
+    for i = 21, 30 do now = i * 0.1; cursor.frame({ enabled = false }); end
+    eq(count, -1, 'classic: left hidden');
+    interact.enabled = was;
+end);
+
 test('/xihq unstick (restore): shown whatever the count', function ()
     reset();
     count = -3;
