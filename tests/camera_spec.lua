@@ -461,6 +461,7 @@ test('steer autorun: a turn never slows the run animation the game plays for aut
     local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
     for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = 1.0; end
     for _, p in ipairs(camera.ACTOR_POS) do mem.f[A + p[1]], mem.f[A + p[2]] = 12.5, -40.25; end
+    mem.f[A + camera.ACTOR_FAR[1]], mem.f[A + camera.ACTOR_FAR[2]] = 12.5, -40.25;
     entity.GetActorPointer = function () return A; end;
     entity.GetLocalPositionX = function () return 12.5; end;
     entity.GetLocalPositionY = function () return -40.25; end;
@@ -516,6 +517,7 @@ test('the model\'s facing copies are written only when it is really the model', 
     local function model(yaw, x, y)
         for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = yaw; end
         for _, p in ipairs(camera.ACTOR_POS) do mem.f[A + p[1]], mem.f[A + p[2]] = x, y; end
+        mem.f[A + camera.ACTOR_FAR[1]], mem.f[A + camera.ACTOR_FAR[2]] = x, y;
     end
     model(2.0, 31.3, -78.5);
     eq(camera.isModel(read, A, 31.3, -78.5), true, 'holds where the character stands');
@@ -524,8 +526,13 @@ test('the model\'s facing copies are written only when it is really the model', 
     model(0, 0, 0);
     eq(camera.isModel(read, A, 0.2, 0.1), false, 'empty memory, standing at the origin');
     eq(camera.isModel(read, A, 31.3, -78.5), false, 'empty memory');
-    model(2.0, 31.3, -78.5); mem.f[A + 0xA74] = 0;
-    eq(camera.isModel(read, A, 31.3, -78.5), false, 'both ends must hold it');
+    model(2.0, 31.3, -78.5); mem.f[A + 0x9C8] = 0;
+    eq(camera.isModel(read, A, 31.3, -78.5), false, 'every copy must hold it');
+    model(2.0, 31.3, -78.5); mem.f[A + 0xA74], mem.f[A + 0xA7C] = 0, 0;
+    eq(camera.isModel(read, A, 31.3, -78.5), true, 'the far end may be empty (as in game)');
+    eq(#camera.modelYaws(read, A, 31.3, -78.5), 4, 'and then only the near facing copies are written');
+    model(2.0, 31.3, -78.5);
+    eq(#camera.modelYaws(read, A, 31.3, -78.5), 7, 'all of them while it holds the position');
 
     -- through the right button: the model turns with the camera, even with its copies apart; other data never
     entity.GetActorPointer = function () return A; end;
@@ -544,6 +551,15 @@ test('the model\'s facing copies are written only when it is really the model', 
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 1; camera.update();
     for _, off in ipairs(camera.ACTOR_YAW) do eq(mem.f[A + off], 0, 'other data untouched'); end
+    buttons[2] = nil; mouse(0x205);
+    -- a model whose far end holds something else: the near copies turn, the far ones are left alone
+    model(1.0, 31.3, -78.5);
+    mem.f[A + 0xA74], mem.f[A + 0xA7C] = 0, 0;
+    for _, off in ipairs({ 0xA68, 0xA88, 0xB34 }) do mem.f[A + off] = 0.01; end
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30; camera.update();
+    near(mem.f[A + 0x048], player.yaw, 'near copy turned');
+    for _, off in ipairs({ 0xA68, 0xA88, 0xB34 }) do eq(mem.f[A + off], 0.01, 'far data untouched'); end
     buttons[2] = nil; mouse(0x205);
     entity.GetActorPointer = function () return 0; end;
 end);

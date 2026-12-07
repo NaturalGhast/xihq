@@ -604,7 +604,7 @@ end
 ---/xifui camtrace: logs what the game does to the camera every frame for a few seconds.
 function M.startTrace(seconds)
     M.trace = M.sys.now() + (seconds or 5);
-    L.tracePos = nil;
+    L.tracePos, L.tracedActor = nil, nil;
 end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); M.holdFacing(); end end
@@ -641,26 +641,43 @@ local function playerIndex()
     return idx;
 end
 
+local ACTOR_YAW_NEAR = { 0x048, 0x0E8, 0x620, 0x68C };
+local ACTOR_YAW_FAR = { 0xA68, 0xA88, 0xB34 };
 local ACTOR_YAW = { 0x048, 0x0E8, 0x620, 0x68C, 0xA68, 0xA88, 0xB34 };
 M.ACTOR_YAW = ACTOR_YAW;
 
--- Where the model keeps the character's position (x, y), at both ends of the stretch the facing copies
--- are in (found with /xifui facetest: these moved with the character, as its position).
-local ACTOR_POS = { { 0x034, 0x03C }, { 0xA74, 0xA7C } };
+-- Where the model keeps the character's position (x, y): copies spread through it that every model has had
+-- (found with /xifui facetest and the jump's search: they move with the character, as its position).
+local ACTOR_POS = { { 0x034, 0x03C }, { 0x5C4, 0x5CC }, { 0x9C8, 0x9D0 } };
 M.ACTOR_POS = ACTOR_POS;
+-- The far end of the model, where the last facing copies are, holds the position too, but not always: in
+-- game, after a while, a model held 0,0 there (a camtrace, 2026-12-06) while its other copies held it. Its
+-- facing copies are written only while it holds the position.
+local ACTOR_FAR = { 0xA74, 0xA7C };
+M.ACTOR_FAR = ACTOR_FAR;
+
+local function holds(read, actor, p, x, y)
+    return math.abs(read(actor + p[1]) - x) < 2 and math.abs(read(actor + p[2]) - y) < 2;
+end
 
 ---True when the pointer really is the character's model: it holds where the character stands (x, y within
----a couple of yalms, both ends). Nothing else holds that, so other data (as while the game reloads the model
+---a couple of yalms, at each copy). Nothing else holds that, so other data (as while the game reloads the model
 ---after a gear change) is never written; a model's facing copies need not agree for it, as they don't while
 ---the game is turning it. Next to the origin the check means nothing, so it fails there.
 function M.isModel(read, actor, x, y)
     if not actor or actor == 0 or not x or not y then return false; end
     if math.abs(x) < 1 and math.abs(y) < 1 then return false; end
     for _, p in ipairs(ACTOR_POS) do
-        local ax, ay = read(actor + p[1]), read(actor + p[2]);
-        if not (math.abs(ax - x) < 2 and math.abs(ay - y) < 2) then return false; end
+        if not holds(read, actor, p, x, y) then return false; end
     end
     return true;
+end
+
+---The model's facing copies to write (offsets), for a pointer M.isModel took for the model: the far ones only
+---while the far end holds the position as well.
+function M.modelYaws(read, actor, x, y)
+    if not holds(read, actor, ACTOR_FAR, x, y) then return ACTOR_YAW_NEAR; end
+    return ACTOR_YAW;
 end
 
 -- Where the drawn model keeps its own yaw, if found.
@@ -714,7 +731,10 @@ local function turnCharacter(yaw, when, pitch)
     -- held the yaw, and changed with it, when the game turned the character). They are written only when
     -- the pointer is the model (M.isModel), so other data is never mistaken for them.
     if actor ~= 0 and M.isModel(ashita.memory.read_float, actor, ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx)) then
-        for _, off in ipairs(ACTOR_YAW) do ashita.memory.write_float(actor + off, h); end
+        local x, y = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx);
+        for _, off in ipairs(M.modelYaws(ashita.memory.read_float, actor, x, y)) do
+            ashita.memory.write_float(actor + off, h);
+        end
     elseif debug.on and actor ~= 0 and L.loggedActor ~= actor then
         L.loggedActor = actor;
         debug.log('turn character: actor 0x%X does not hold the position; model left alone', actor);
@@ -959,6 +979,21 @@ local function traceSteer(phase, dt)
             end
             debug.log("steer motion: '%s' %08X %08X %08X %08X", table.concat(name), ru(actor + 0x7DC), ru(actor + 0x7E0),
                 ru(actor + 0x7E4), ru(actor + 0x8B4));
+        elseif actor ~= 0 and L.tracedActor ~= actor then
+            -- not known as the model: where it holds the character's x and y (read only), once a pointer
+            L.tracedActor = actor;
+            local rf = ashita.memory.read_float;
+            local xs, ys = {}, {};
+            for off = 0, 0xBFC, 4 do
+                local v = rf(actor + off);
+                if math.abs(v - x) < 0.5 then xs[#xs + 1] = ('%X'):format(off); end
+                if math.abs(v - y) < 0.5 then ys[#ys + 1] = ('%X'):format(off); end
+            end
+            local at = {};
+            for _, p in ipairs(ACTOR_POS) do at[#at + 1] = ('%.3f,%.3f'):format(rf(actor + p[1]), rf(actor + p[2])); end
+            debug.log('steer model: actor 0x%X at %.3f,%.3f holds %s (far %.3f,%.3f); x at [%s] y at [%s]',
+                actor, x, y, table.concat(at, ' / '), rf(actor + ACTOR_FAR[1]), rf(actor + ACTOR_FAR[2]),
+                table.concat(xs, ','), table.concat(ys, ','));
         end
     end);
     if not okX then debug.log('steer extras: %s', tostring(errX)); end
