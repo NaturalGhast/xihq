@@ -1086,6 +1086,18 @@ test('choice: the question and answers come from the zone dialogue file', functi
     eq(v[2][1], 'Never mind.', 'the rest in order');
     eq(v[2][2], 2, 'with its index');
 
+    -- a home point's favourites (Port Windurst message 11102): zone names and numbers from the event
+    -- engine's slots, past the 8 parameters
+    local fav = 'Teleport where?\7\11None of these.\7\1\5\56\130\129\128\128 #\10\17.\7\1\5\56\130\130\128\128 #\10\18.\7'
+        .. '\12\33[Add to favorites/Remove from favorites].\127\49\0\7';
+    local work = { [1] = 230, [2] = 240, [17] = 1, [18] = 3, [33] = 0 };
+    local fq = data.decodeQuery(fav, { params = {}, work = function (n) return work[n]; end,
+        zoneName = function (z) return ({ [230] = 'Southern San d\'Oria', [240] = 'Port Windurst' })[z]; end });
+    eq(fq.question, 'Teleport where?', 'favourites: question');
+    eq(fq.options[2], 'Southern San d\'Oria #1.', 'zone name and number');
+    eq(fq.options[3], 'Port Windurst #3.', 'the second');
+    eq(fq.options[4], 'Add to favorites.', 'selector from a slot');
+
     local read = data.readFile;
     data.readFile = function (id) return id == 6420 + 230 and dialogFile({ 'Hello.\0', 'Pick?\11Yes.\7No.\7\0' }) or nil; end
     eq(data.message(230, 1), 'Pick?\11Yes.\7No.\7\0', 'message 1');

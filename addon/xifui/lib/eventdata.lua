@@ -74,7 +74,7 @@ function M.queryAt(ev)
         local a = exec - back;
         if a < 0 then return nil; end
         local m, c, k = mem.read_uint16(code + a + ops), mem.read_uint16(code + a + ops + 2), mem.read_uint16(code + a + ops + 4);
-        return { msg = M.work(ev, m), cursor = M.work(ev, c) or 0, mask = M.work(ev, k) or 0, ops = { m, c, k } };
+        return { msg = M.work(ev, m), cursor = M.work(ev, c) or 0, mask = M.work(ev, k) or 0, ops = { m, c, k }, ev = ev };
     end
     local waits = mem.read_uint8(code + exec) == 0x25;
     -- 0x24: on it, or the 0x25 after it
@@ -114,6 +114,14 @@ function M.dumpEngines(max)
         end
     end
     return out;
+end
+
+---The event engine's own slot n (WorkLocal, below 80), or nil.
+function M.workLocal(ev, n)
+    if not ev or not n or n < 0 or n >= 80 then return nil; end
+    local mem = M.mem();
+    local ext = mem.read_uint32(ev + 0x260);
+    return ext ~= 0 and mem.read_uint32(ext + 4 * n) or nil;
 end
 
 ---Every entity's event engine, to find the one on a choice. Returns the choice and the entity's index.
@@ -178,6 +186,11 @@ local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
 function M.decodeQuery(raw, ctx)
     ctx = ctx or {};
     local params = ctx.params or {};
+    -- a message's number n: the event's parameters (0-7), past them the event engine's own slots
+    local function value(n)
+        if n < 8 and params[n] ~= nil then return params[n]; end
+        return ctx.work and ctx.work(n) or params[n];
+    end
     local parts, buf = {}, {};
     local cur = {};          -- the text being built (a list of strings, UTF-8)
     local question, options = nil, {};
@@ -218,14 +231,22 @@ function M.decodeQuery(raw, ctx)
         elseif b == 0x08 then lit(ctx.player or ''); i = i + 1;
         elseif b == 0x09 then lit(ctx.npc or ''); i = i + 1;
         elseif (b == 0x0A or b == 0x12) and nx then
-            local v = params[nx];
+            local v = value(nx);
             lit(v and tostring(v) or '');
             i = i + 2;
         elseif b == 0x0C and nx then
-            lit('\1' .. tostring(params[nx] or 0) .. '\1');
+            lit('\1' .. tostring(value(nx) or 0) .. '\1');
             i = i + 2;
         elseif b == 0x01 and nx then
-            i = i + 2 + nx;   -- a named thing (01 len kind ...): not known here
+            -- a named thing: 01 len 38 82 (80+slot) 80 80 is the name of the zone in that slot (a home
+            -- point's favourites); others are not known here
+            local kind, tbl, slot = raw:byte(i + 2), raw:byte(i + 3), raw:byte(i + 4);
+            if nx == 5 and kind == 0x38 and tbl == 0x82 and slot and slot >= 0x80 then
+                local z = value(slot - 0x80);
+                local okZ, name = pcall(function () return z and ctx.zoneName and ctx.zoneName(z); end);
+                lit(okZ and name or '');
+            end
+            i = i + 2 + nx;
         elseif (b == 0x02 or b == 0x03) then
             i = i + 3;
         elseif b == 0x7F and nx then

@@ -34,6 +34,10 @@ end
 M.menu = function () return gamestate.menu(); end
 M.tap = function () end   -- set by xifui: (dik, polls) presses a key for the game
 M.find = function () return data.findQuery(); end
+M.zoneName = function (id)
+    local n = AshitaCore:GetResourceManager():GetString('zones.names', id);
+    return (n and n ~= '') and n or nil;
+end
 M.context = function (entIndex)
     local ctx = { params = data.params };
     pcall(function ()
@@ -53,6 +57,16 @@ function M.load()
     if not q then return nil, 'no event on a choice'; end
     if not q.msg then return nil, ('message operand %04X not readable'):format(q.ops[1]); end
     local ctx = M.context(entIndex);
+    ctx.work = function (n) return data.workLocal(q.ev, n); end
+    ctx.zoneName = M.zoneName;
+    if debug.on and q.ev then
+        local slots = {};
+        for n = 0, 40 do
+            local v = data.workLocal(q.ev, n);
+            if v and v ~= 0 then slots[#slots + 1] = ('%d=%d'):format(n, v); end
+        end
+        debug.log('choice: engine slots %s', table.concat(slots, ' '));
+    end
     local raw = ctx.zone and data.message(ctx.zone, q.msg);
     if not raw then return nil, ('message %d of zone %s not read'):format(q.msg, tostring(ctx.zone)); end
     local text = data.decodeQuery(raw, ctx);
