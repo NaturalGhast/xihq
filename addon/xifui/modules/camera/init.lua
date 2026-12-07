@@ -452,9 +452,49 @@ function M.lockedOnKept()
     return S ~= nil and S.battle_keep ~= false and autoFollow():GetIsCameraLockedOn() ~= 0;
 end
 
+-- Events: talking to an NPC runs one, and the game's event camera swung the view (and left it at its angle).
+-- In a plain dialogue xifui keeps its camera (S.event_keep, on by default); a cutscene is the game's. A cutscene
+-- is told by the interface being hidden, or the game's camera looking well away from the character (its
+-- look-at over CUTSCENE_AWAY yalms off); once seen, the rest of that event is the game's.
+local CUTSCENE_AWAY = 8;
+
+local function eventKept()
+    if not S or S.event_keep == false or L.cutscene then return false; end
+    local why;
+    if gamestate.interfaceHidden() then
+        why = 'interface hidden';
+    else
+        local ok, d = pcall(function ()
+            local addr = cameraAddr();
+            local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
+            if not addr or not idx or idx == 0 then return nil; end
+            local _, raw = readCamera(addr);
+            local ent = AshitaCore:GetMemoryManager():GetEntity();
+            local dx, dy = raw.x - ent:GetLocalPositionX(idx), raw.y - ent:GetLocalPositionY(idx);
+            return math.sqrt(dx * dx + dy * dy);
+        end);
+        if ok and d and d > CUTSCENE_AWAY then why = ('the game looks %.1f yalms from the character'):format(d); end
+    end
+    if why then
+        L.cutscene = true;
+        debug.log('event: a cutscene (%s): the game has the camera', why);
+        return false;
+    end
+    if not L.eventSeen then
+        L.eventSeen = true;
+        debug.log('event: a dialogue: xifui keeps the camera');
+    end
+    return true;
+end
+M.eventKept = eventKept;
+
 local function gameNeedsCamera()
     if not gamestate.loggedIn() then return 'not in the world'; end
-    if gamestate.event() then return 'event'; end
+    if gamestate.event() then
+        if not eventKept() then return 'event'; end
+    else
+        L.cutscene, L.eventSeen = nil, nil;
+    end
     local af = autoFollow();
     if af:GetIsFirstPersonCamera() ~= 0 then return 'first person'; end
     if af:GetIsCameraLockedOn() ~= 0 then
@@ -953,6 +993,7 @@ function M.mouse(e)
 end
 
 local function now() return M.sys.now(); end
+local RESUME_EASE = 0.5;   -- seconds the camera takes to come back to its angle after a cutscene
 local GRACE = 1.0;   -- seconds after looking or strafing ends (see M.update)
 
 -- Keyboard turning (the key editor's Turn left / Turn right): radians a second, positive turns right.
@@ -1202,16 +1243,37 @@ function M.update()
         local okNeed, why = pcall(gameNeedsCamera);
         if addr and okNeed and not why then
             takeOver(addr);
-            O.dist = math.max(S.zoom_min, math.min(S.zoom_max, L.resume.dist or O.dist));
-            if L.resume.yaw then O.yaw, O.pitch = L.resume.yaw, clampPitch(L.resume.pitch); end
+            local dist = math.max(S.zoom_min, math.min(S.zoom_max, L.resume.dist or O.dist));
+            if L.resume.yaw then
+                -- after a cutscene: eased back from where the game left it to the angle and zoom from before
+                L.resumeEase = { t0 = t, yaw = O.yaw, pitch = O.pitch, dist = O.dist,
+                    toYaw = L.resume.yaw, toPitch = clampPitch(L.resume.pitch), toDist = dist };
+            else
+                O.dist = dist;
+            end
             L.resume = nil;
             debug.log('camera taken back after the game had it, at %.2f (yaw %.3f pitch %.3f)', O.dist, O.yaw, O.pitch);
+        end
+    end
+    if L.resumeEase then
+        local e = L.resumeEase;
+        if L.looking or not O.active then
+            L.resumeEase = nil;   -- the mouse takes it from here (or the game has it again)
+        else
+            local k = math.min((t - e.t0) / RESUME_EASE, 1);
+            k = k * k * (3 - 2 * k);
+            O.yaw = wrapAngle(e.yaw + orbit.angleDiff(e.toYaw, e.yaw) * k);
+            O.pitch = e.pitch + (e.toPitch - e.pitch) * k;
+            O.dist = e.dist + (e.toDist - e.dist) * k;
+            if k >= 1 then L.resumeEase = nil; end
         end
     end
     -- After the mouse turned the camera or xifui strafed, the game may swing its camera (behind the character)
     -- for a moment: for GRACE seconds that is neither a turn to keep nor a reason to give the camera back.
     if L.looking or M.strafing() then L.graceUntil = t + GRACE; end
-    O.adopt = not L.looking and not L.easing and not (L.graceUntil and t < L.graceUntil);
+    -- (and in a dialogue xifui keeps, the event camera's swing is not a turn to keep either)
+    O.adopt = not L.looking and not L.easing and not L.resumeEase and not (L.graceUntil and t < L.graceUntil)
+        and not gamestate.event();
     apply('present');
 end
 

@@ -741,24 +741,57 @@ test('after first person xifui takes the camera back at once, at the zoom it had
     near(d, d0, 'at the zoom it had');
 end);
 
-test('after an event xifui takes the camera back at the angle it had before, not the event camera', function ()
+test('the game has the camera in a cutscene; after it the camera eases back to the angle and zoom it had', function ()
     local gs = require('lib.gamestate');
-    local ev = gs.event;
+    local ev, hid = gs.event, gs.interfaceHidden;
     fresh(0.5, 0.265);
     buttons[2] = true; mouse(0x204); camera.update();
     buttons = {}; mouse(0x205); camera.update();
     local y0, p0, d0 = drawn();
     gs.event = function () return true; end
+    gs.interfaceHidden = function () return true; end          -- a cutscene hides the interface
     camera.update();
-    eq(camera.O.active, false, 'the game has it for the event');
+    eq(camera.O.active, false, 'the game has it for the cutscene');
     local _, f = getCam();
-    setCam(orbit.position(f, 2.0, 0.419, 4), f);                -- the event camera's own angle
+    setCam(orbit.position(f, 2.0, 0.419, 4), f);                -- the cutscene camera's own angle
     camera.update();
-    gs.event = ev;
+    gs.event, gs.interfaceHidden = ev, hid;
     camera.update();
     eq(camera.O.active, true, 'taken back');
-    local y, p, d = drawn();
-    near(y, y0, 'the yaw it had'); near(p, p0, 'the pitch it had'); near(d, d0, 'the zoom it had');
+    local y = drawn();
+    eq(math.abs(y - y0) > 0.1, true, 'not snapped back');
+    for _ = 1, 12 do clock = clock + 0.05; camera.update(); end
+    local p, d;
+    y, p, d = drawn();
+    near(y, y0, 'eased to the yaw it had'); near(p, p0, 'the pitch it had'); near(d, d0, 'the zoom it had');
+end);
+
+test('in a plain dialogue xifui keeps its camera: the event camera never swings it', function ()
+    local gs = require('lib.gamestate');
+    local ev = gs.event;
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    entity.GetLocalPositionX = function () return 0.3; end;
+    entity.GetLocalPositionY = function () return 0; end;
+    fresh(0.5, 0.265);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons = {}; mouse(0x205); camera.update();
+    local y0, p0 = drawn();
+    gs.event = function () return true; end                   -- talking to an NPC
+    camera.update();
+    eq(camera.O.active, true, 'still held by xifui');
+    local _, f = getCam();
+    setCam(orbit.position(f, 2.0, 0.419, 4), f);                -- the event camera swings it
+    clock = clock + 2; camera.update();
+    local y, p = drawn();
+    near(y, y0, 'the yaw stays'); near(p, p0, 'the pitch stays');
+    -- turned off: the game's event camera, as before
+    S.event_keep = false;
+    camera.update();
+    eq(camera.O.active, false, 'event_keep off: the game has it');
+    S.event_keep = nil;
+    gs.event = ev;
+    camera.update();
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
 test('a right press neither turns the camera nor the character until it moves or is held', function ()
