@@ -248,9 +248,7 @@ ashita.events.register('load', 'xihq_load', function ()
     -- the game's own chat line: typed into, a key mustn't open XIHQ's windows, use a hotbar or jump.
     local lastWhy;
     keys.bypass = function ()
-        local m = gamestate.menu();
-        local why = gamestate.event() and 'an event' or ((not gamestate.noMenu(m)) and ('menu "' .. m .. '"') or nil);
-        if not why and (gamestate.TYPING[m] or chatmod.gameInputOpen()) then why = 'its chat line'; end
+        local why = gamestate.keysTaken(nil, chatmod.gameInputOpen());
         if debug.on and why ~= lastWhy then debug.log('keys: %s', why and ('left to the game: ' .. why) or 'remapped again'); end
         lastWhy = why;
         return why ~= nil;
@@ -283,8 +281,12 @@ ashita.events.register('load', 'xihq_load', function ()
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
     chatmod.enterForGame = function () return targeting.current() ~= 0; end
-    -- the game's chat line is closed with an Esc it reads as a key press (SendInput)
-    chatmod.closeGameLine = function () require('modules.camera.buttons').sys.keyTap(0x01); end
+    -- Keys sent to the game as real presses (SendInput: the Esc that closes its command menu after a click on
+    -- nothing, or its chat line) would reach XIHQ's own text boxes too: never while one has the keyboard.
+    local btn = require('modules.camera.buttons');
+    btn.sys.keyTap = chatmod.guardTap(btn.sys.keyTap);
+    -- the game's chat line is closed with an Esc it reads as a key press
+    chatmod.closeGameLine = function () btn.sys.keyTap(0x01); end
     targeting.enabled = u.enabled and u.click_target;
     camera.onClick = targeting.onClick;
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)

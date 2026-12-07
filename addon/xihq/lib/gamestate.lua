@@ -53,6 +53,16 @@ function M.menuOpen(name)
     return M.openPiece(name) ~= nil;
 end
 
+---Why the keyboard is the game's as it is (nil: XIHQ may remap it and act on its keys): an event, a menu that
+---reads the keys, or its own chat line being typed in (inputOpen: Ashita says it is open).
+function M.keysTaken(name, inputOpen)
+    if M.event() then return 'an event'; end
+    name = name or M.menu();
+    if not M.noMenu(name) then return 'menu "' .. name .. '"'; end
+    if M.TYPING[name] or inputOpen then return 'its chat line'; end
+    return nil;
+end
+
 ---True when no game menu has the keyboard and mouse.
 function M.noMenu(name)
     return M.FREE_MENUS[name or M.menu()] == true;

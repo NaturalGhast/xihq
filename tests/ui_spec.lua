@@ -864,6 +864,50 @@ test("Esc: the game's own pieces first (its menus, the command menu, its chat li
     eq(ui.wm.isOpen('system'), false);
 end);
 
+test("with the game's own chat line open, XIHQ's keys don't act on what's typed (jump, windows, movement)", function ()
+    local gamestate = require('lib.gamestate');
+    local realE = gamestate.event;
+    gamestate.event = function () return false; end
+    eq(gamestate.keysTaken('inline', false), 'its chat line', 'the line');
+    eq(gamestate.keysTaken('chatctrl', false), 'its chat line', 'its mode picker');
+    eq(gamestate.keysTaken('', true), 'its chat line', 'Ashita says it is open');
+    eq(gamestate.keysTaken('equip', false), 'menu "equip"', 'a menu');
+    eq(gamestate.keysTaken('', false), nil, 'nothing: XIHQ\'s keys');
+    eq(gamestate.keysTaken('playermo', false), nil, 'the command menu: you can still move');
+    local ffi = require('ffi');
+    local fired = {};
+    local realBypass, realAction, realOwn = keys.bypass, keys.onAction, keys.ownActive;
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    local lineOpen = true;
+    keys.bypass = function () return gamestate.keysTaken('', lineOpen) ~= nil; end
+    keys.usePreset('wow');
+    local function poll(list)
+        local buf = ffi.new('uint8_t[256]');
+        for _, k in ipairs(list) do buf[k] = 0x80; end
+        keys.key_state({ data_raw = buf });
+        return buf;
+    end
+    local SPACE, I, A, W = 0x39, 0x17, 0x1E, 0x11;
+    poll({});
+    local p = poll({ SPACE }); poll({});
+    p = poll({ I }); poll({});
+    p = poll({ A, W });
+    eq(#fired, 0, 'no jump, no Inventory');
+    eq(p[A], 0x80, 'A typed as itself (not a turn)'); eq(p[W], 0x80, 'W as itself');
+    eq(keys.turnAxis, 0, 'no turning');
+    local e = { key = A, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, false, 'its press reaches the line');
+    poll({});
+    -- the line closed: XIHQ's keys again
+    lineOpen = false;
+    poll({ SPACE }); poll({});
+    eq(fired[1], 'jump', 'Space jumps again');
+    keys.bypass, keys.onAction, keys.ownActive = realBypass, realAction, realOwn;
+    keys.usePreset('game');
+    gamestate.event = realE;
+end);
+
 test('Actions: every category draws, magic says whose it is, search finds across them', function ()
     ui.wm.open('actions');
     local actions = require('modules.ui.windows.actions');

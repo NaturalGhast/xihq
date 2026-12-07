@@ -389,6 +389,78 @@ test("the game's own chat line, opened anyway, is closed and XIHQ's opens with i
     chat.C.openWith = saved;
 end);
 
+test("'/' over the command menu: no Esc reaches XIHQ's line while it opens or is typed in (it would drop it)", function ()
+    local gs = require('lib.gamestate');
+    local realE, realM, realOpen = gs.event, gs.menu, chatManager.IsInputOpen;
+    local realClock = os.clock;
+    local clock = 500;
+    os.clock = function () return clock; end
+    gs.event = function () return false; end
+    gs.menu = function () return 'playermo'; end
+    local sent = 0;
+    local tap = chat.guardTap(function () sent = sent + 1; end);   -- as buttons.sys.keyTap is wrapped
+    chat.closeGameLine = function () tap(0x01); end
+    chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false; chat.C.opening = nil;
+    chat.takeover, chat.takeTimes, chat.overlap = nil, {}, nil;
+    -- '/' with the command menu open (a click on nothing opened it): XIHQ's line opens
+    local sl = { key = 0x35, down = true, blocked = false };
+    chat.key_data(sl);
+    eq(chat.C.openWith, '/', 'XIHQ\'s line opening');
+    eq(chat.busy(), true, 'XIHQ has the keyboard');
+    -- the command-menu closer's Esc a moment later: refused, nothing sent
+    local ok, err = pcall(tap, 0x01);
+    eq(ok, false, 'Esc refused while the line opens'); eq(sent, 0, 'no key sent');
+    eq(tostring(err):find('text box', 1, true) ~= nil, true, 'and says why (in the closer\'s log line)');
+    -- the game's own line came up too: left alone while XIHQ's is open
+    local open = 17;
+    chatManager.IsInputOpen = function () return open; end
+    chat.C.openWith, chat.C.typing = nil, true;   -- XIHQ's line active now
+    for _ = 1, 5 do chat.takeGameLine(); clock = clock + 0.5; end
+    eq(sent, 0, 'no Esc thrown at XIHQ\'s line while typing');
+    eq(pcall(tap, 0x01), false, 'still refused while typing');
+    -- XIHQ's line done: the game's is closed, and not turned into a XIHQ line again
+    chat.C.typing = false;
+    chat.takeGameLine();
+    eq(sent, 1, 'now the game\'s line gets its Esc');
+    open = 0;
+    chat.takeGameLine();
+    eq(chat.C.openWith, nil, 'XIHQ\'s line not reopened (it was just used)');
+    eq(pcall(tap, 0x01), true, 'keys may be sent again');
+    chatManager.IsInputOpen, gs.event, gs.menu, os.clock = realOpen, realE, realM, realClock;
+    chat.closeGameLine = function () end;
+    chat.takeover, chat.takeTimes, chat.overlap = nil, {}, nil;
+end);
+
+test("the game's chat line coming back again and again: Esc stops after a few hand-overs (no ping-pong)", function ()
+    local gs = require('lib.gamestate');
+    local realE, realOpen, realM = gs.event, chatManager.IsInputOpen, gs.menu;
+    local realClock = os.clock;
+    local clock = 900;
+    os.clock = function () return clock; end
+    gs.event = function () return false; end
+    gs.menu = function () return ''; end
+    local open, escs = 0, 0;
+    chatManager.IsInputOpen = function () return open; end
+    chat.closeGameLine = function () escs = escs + 1; open = 0; end   -- each Esc closes it...
+    chat.takeover, chat.takeTimes, chat.overlap = nil, {}, nil;
+    chat.C.openWith, chat.C.typing, chat.C.opening = nil, false, nil;
+    local frames = 0;
+    for _ = 1, 200 do
+        frames = frames + 1;
+        -- ...and something opens it again as soon as XIHQ's line has come and gone
+        if open == 0 and chat.C.openWith ~= nil then chat.C.openWith = nil; open = 17; end
+        if frames == 1 then open = 17; end
+        chat.takeGameLine();
+        clock = clock + 0.05;
+    end
+    eq(escs, chat.TAKE_MAX, 'Esc sent only a few times');
+    eq(chat.takeover, 'left', 'then the game\'s line is left to the game');
+    chatManager.IsInputOpen, gs.event, gs.menu, os.clock = realOpen, realE, realM, realClock;
+    chat.closeGameLine = function () end;
+    chat.takeover, chat.takeTimes, chat.overlap = nil, {}, nil;
+    chat.C.openWith = nil;
+end);
+
 test('typing then Enter sends on the channel', function ()
     frame.inputActive = true;
     chat.draw(2.0);

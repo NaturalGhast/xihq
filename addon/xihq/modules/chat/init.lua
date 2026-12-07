@@ -388,6 +388,10 @@ end
 -- event (its lines are the event's), and only a few tries: a line that won't close stays the game's.
 M.closeGameLine = function () end   -- set by XIHQ: an Esc the game reads as a key press
 M.TAKE_RETRY, M.TAKE_TRIES = 0.3, 3;
+-- At most TAKE_MAX hand-overs in TAKE_WINDOW seconds: past that the game's line is left to it (a line that keeps
+-- coming back must not have Esc thrown at it forever).
+M.TAKE_MAX, M.TAKE_WINDOW = 3, 10;
+M.takeTimes = {};
 M.takeover = nil;   -- { text, at, tries } while the game's line is being closed; 'left' once given up
 -- What had the focus just before the line opened: only a line opened over nothing or the command menu is
 -- taken over (one a game menu opens for its own typing stays that menu's).
@@ -409,9 +413,10 @@ function M.takeGameLine()
     if not open then
         local okM, m = pcall(gamestate.menu);
         M.before = okM and m or '';
+        M.overlap = nil;
         if type(t) == 'table' then
             M.takeover = nil;
-            if S.enabled and not C.typing then
+            if t.reopen and S.enabled and not M.busy() then
                 M.open(t.text);
                 dbg('the game\'s chat line closed: XIHQ\'s opened with %q', t.text);
             end
@@ -420,7 +425,13 @@ function M.takeGameLine()
         end
         return;
     end
-    if t == 'left' or not S.enabled or C.typing or gamestate.event() then return; end
+    if t == 'left' or not S.enabled or gamestate.event() then return; end
+    -- XIHQ's own line (or any of its text boxes) has the keyboard: an Esc now would drop it, so not now
+    if M.busy() then
+        -- (open while XIHQ's was: once that one is done the game's is only closed, not reopened as XIHQ's)
+        if t == nil then M.overlap = true; end
+        return;
+    end
     local now = os.clock();
     if t == nil and not M.TAKE_FROM[M.before or ''] then
         M.takeover = 'left';
@@ -428,7 +439,16 @@ function M.takeGameLine()
         return;
     end
     if t == nil then
-        t = { text = M.gameLineText(), at = now - M.TAKE_RETRY - 1, tries = 0 };
+        local recent = {};
+        for _, at in ipairs(M.takeTimes) do if now - at < M.TAKE_WINDOW then recent[#recent + 1] = at; end end
+        M.takeTimes = recent;
+        if #recent >= M.TAKE_MAX then
+            M.takeover = 'left';
+            dbg('the game\'s chat line keeps coming back: left to the game');
+            return;
+        end
+        recent[#recent + 1] = now;
+        t = { text = M.gameLineText(), at = now - M.TAKE_RETRY - 1, tries = 0, reopen = not M.overlap };
         M.takeover = t;
         dbg('the game\'s own chat line opened (menu %q): closing it for XIHQ\'s', gamestate.menu());
     end
@@ -443,6 +463,22 @@ function M.takeGameLine()
     if cur ~= '' then t.text = cur; end
     local ok, err = pcall(M.closeGameLine);
     if not ok then M.takeover = 'left'; dbg('closing the game\'s chat line: %s', tostring(err)); end
+end
+
+---True while XIHQ's input line is open or opening, or any XIHQ text box is being typed in: a key XIHQ sends the
+---game as a real press (SendInput: an Esc to close a game menu) would reach that box too, and drop it.
+function M.busy()
+    if C.typing or C.openWith ~= nil or C.opening ~= nil then return true; end
+    local ok, io = pcall(imgui.GetIO);
+    return ok and io ~= nil and io.WantTextInput == true;
+end
+
+---Wraps a key tap that sends real presses (buttons.sys.keyTap): refused while XIHQ's text has the keyboard.
+function M.guardTap(tap)
+    return function (dik)
+        if M.busy() then error('a XIHQ text box has the keyboard: no key sent', 0); end
+        return tap(dik);
+    end;
 end
 
 ---The chat window turned off (XIHQ off): an input line open is closed, so no key stays kept from the game.
