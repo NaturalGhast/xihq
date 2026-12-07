@@ -489,6 +489,14 @@ local function windowsPage(ctx)
         'The target bar shows only the status effects you put on it, as FFXIV can. Off: everything seen landing on it.');
     toggle(ctx, u, 'party_status_mine_only', 'Party list: only yours',
         "Each member's row shows only the status effects you gave them. Off: all of theirs.");
+    heading(ctx, 'Party list');
+    local pmode, pcur, popts = get(u, 'party_names') or 'full', nil, {};
+    for _, m in ipairs(require('modules.ui.windows.hud').NAME_MODES) do
+        if m[1] == pmode then pcur = m[2]; end
+        popts[#popts + 1] = { m[2], function () u.party_names = m[1]; saveNow(); end };
+    end
+    choice(ctx, '##xc_pnames', 'Names', 'How names show on the party list, as FFXIV\'s name display: N. Gaiha is Forename Abbreviated. '
+        .. "FFXI's one-word names stay whole but for Initials; Trusts' names always do.", pcur or popts[1][1], popts);
     heading(ctx, 'Size');
     local cur = tonumber(get(u, 'base_step')) or 0;
     local curName = M.STEPS[1][2];

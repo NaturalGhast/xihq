@@ -395,8 +395,9 @@ end
 -- a shorter MP bar with the MP; to the right the statuses, and under them a thin TP gauge (as FFXIV's own
 -- list carried TP, in its Heavensward days). The other parties of an alliance follow, smaller.
 M.PARTY_HEAD = 22;      -- the header's strip
-M.PARTY_ROW = 46;
-M.PARTY_MAIN = 262;     -- the icon, name and HP / MP; the statuses and TP to the right of them
+M.PARTY_ROW = 48;
+M.PARTY_LEAD = 12;      -- room at the left for the targeted member's arrow
+M.PARTY_MAIN = 274;     -- the arrow, icon, name and HP / MP; the statuses and TP to the right of them
 M.ALLY_HEAD, M.ALLY_ROW = 20, 24;
 local ROW = M.PARTY_ROW;
 
@@ -543,14 +544,71 @@ function M.fit(text, w, size, bold)
     return text:sub(1, n) .. '...';
 end
 
--- The party slot's number: a small gold square, the digit on it.
-local function slotBadge(dl, x0, y0, n, s, a)
+-- The party slot's number: a small gold square, the digit on it. Yours: dark, in an orange frame (FFXIV's).
+local function slotBadge(dl, x0, y0, n, s, a, own)
     local sz = 14 * s;
-    dl:AddRectFilled({ x0, y0 }, { x0 + sz, y0 + sz }, theme.u32({ 0.86, 0.56, 0.16 }, a), 2.5 * s);
-    dl:AddRectFilledMultiColor({ x0 + 1 * s, y0 + 1 * s }, { x0 + sz - 1 * s, y0 + sz * 0.5 },
-        theme.u32({ 1, 0.86, 0.50 }, 0.8 * a), theme.u32({ 1, 0.86, 0.50 }, 0.8 * a), theme.u32({ 1, 0.8, 0.4 }, 0), theme.u32({ 1, 0.8, 0.4 }, 0));
-    dl:AddRect({ x0, y0 }, { x0 + sz, y0 + sz }, theme.u32({ 0.45, 0.25, 0.05 }, a), 2.5 * s, 0, 1 * s);
+    if own then
+        dl:AddRectFilled({ x0, y0 }, { x0 + sz, y0 + sz }, theme.u32({ 0.16, 0.10, 0.05 }, 0.9 * a), 2.5 * s);
+        dl:AddRect({ x0 - 0.5 * s, y0 - 0.5 * s }, { x0 + sz + 0.5 * s, y0 + sz + 0.5 * s }, theme.u32({ 1.00, 0.60, 0.15 }, a), 3 * s, 0, 1.8 * s);
+    else
+        dl:AddRectFilled({ x0, y0 }, { x0 + sz, y0 + sz }, theme.u32({ 0.86, 0.56, 0.16 }, a), 2.5 * s);
+        dl:AddRectFilledMultiColor({ x0 + 1 * s, y0 + 1 * s }, { x0 + sz - 1 * s, y0 + sz * 0.5 },
+            theme.u32({ 1, 0.86, 0.50 }, 0.8 * a), theme.u32({ 1, 0.86, 0.50 }, 0.8 * a), theme.u32({ 1, 0.8, 0.4 }, 0), theme.u32({ 1, 0.8, 0.4 }, 0));
+        dl:AddRect({ x0, y0 }, { x0 + sz, y0 + sz }, theme.u32({ 0.45, 0.25, 0.05 }, a), 2.5 * s, 0, 1 * s);
+    end
     W.textCentre(dl, x0 + sz / 2, y0 - 1 * s, tostring(n), { 1, 1, 1, a }, 13, true);
+end
+
+-- The targeted member's mark at the row's left edge: FFXIV's blue arrow.
+local function targetArrow(dl, x, cy, s)
+    local h, w = 9 * s, 10 * s;
+    dl:AddTriangleFilled({ x, cy }, { x + w, cy - h }, { x + w, cy + h }, theme.u32({ 0.30, 0.62, 1.00 }, 0.35));
+    dl:AddTriangleFilled({ x + 2 * s, cy }, { x + w, cy - h + 3 * s }, { x + w, cy + h - 3 * s }, theme.u32({ 0.55, 0.82, 1.00 }));
+    dl:AddTriangle({ x + 2 * s, cy }, { x + w, cy - h + 3 * s }, { x + w, cy + h - 3 * s }, theme.u32({ 0.05, 0.20, 0.45 }), 1 * s);
+end
+
+---MP as FFXIV writes it: the hundreds large, the last two digits small ("28" "00"). Returns big, small.
+function M.mpParts(mp)
+    mp = math.max(0, math.floor(tonumber(mp) or 0));
+    return tostring(math.floor(mp / 100)), ('%02d'):format(mp % 100);
+end
+
+-- MP right-aligned at x: its big digits, then the small two.
+local function mpNumber(dl, x, y, mp, col)
+    local big, small = M.mpParts(mp);
+    local ws = W.measure(small, 11, true);
+    outlined(dl, x - ws, y + 4 * theme.s, small, col, 11, true);
+    rimRight(dl, x - ws - 1 * theme.s, y, big, col, 15, true);
+end
+
+-- FFXIV's name display, for the party list (settings.ui.party_names): Full Name, Surname Abbreviated,
+-- Forename Abbreviated, Initials.
+M.NAME_MODES = {
+    { 'full', 'Full Name' }, { 'surname', 'Surname Abbreviated' }, { 'forename', 'Forename Abbreviated' }, { 'initials', 'Initials' },
+};
+
+---A name as the party list shows it in a mode ('full' and nil: as it is). FFXI's names are one word: they
+---stay whole but for Initials ("N."); Trusts' names are always whole ("Shantotto II" is not a forename and
+---a surname).
+function M.displayName(name, mode, trust)
+    name = name or '';
+    if trust or not mode or mode == 'full' then return name; end
+    local first, rest = name:match('^(%S+)%s+(.+)$');
+    if not first then
+        if mode == 'initials' and name ~= '' then return name:sub(1, 1) .. '.'; end
+        return name;
+    end
+    local last = rest:match('(%S+)$');
+    if mode == 'surname' then return first .. ' ' .. last:sub(1, 1) .. '.'; end
+    if mode == 'forename' then return first:sub(1, 1) .. '. ' .. rest; end
+    if mode == 'initials' then return first:sub(1, 1) .. '. ' .. last:sub(1, 1) .. '.'; end
+    return name;
+end
+
+local function nameMode()
+    local S = require('modules.ui.wm').S;
+    local v = type(S) == 'table' and rawget(S, 'party_names') or nil;
+    return type(v) == 'string' and v or 'full';
 end
 
 -- The party leader's mark: FFXIV's blue L, drawn when it isn't imported.
@@ -580,30 +638,40 @@ function M.partyTitle(n)
     return '';
 end
 
----Where a row's pieces go, from its top-left (x, y) at size s, in a box w wide: { icon = { x0, y0, x1, y1 },
----badge = { x, y }, name = x, hp = { x0, x1 }, mp, tp, bars = { y0, y1 }, nums = y, statuses = { x, y, w } }.
+---Where a row's pieces go, from its top-left (x, y) at size s, in a box w wide: { arrow = x, icon = { x0, y0,
+---x1, y1 }, badge = { x, y }, name = x, hp = { x0, x1 }, mp, bars = { y0, y1 }, nums = y, statuses = { x, y,
+---w }, tp = { x0, x1 }, tpBar = { y0, y1 }, tpNum = { x, y } }. The statuses' times go under them; the TP gauge
+---under those, its number at its right.
 function M.partyLayout(x, y, w, s)
     local main = math.min(w, M.PARTY_MAIN * s);
-    local tx = x + 38 * s;
+    local lx = x + M.PARTY_LEAD * s;
+    local tx = lx + 38 * s;
     local mpW, gap = 56 * s, 5 * s;
     local right = x + main - 4 * s;
     local sx = x + main + 8 * s;
-    local tpW = math.max(0, math.min(160 * s, x + w - sx - 4 * s));
+    local sw = math.max(0, x + w - sx - 2 * s);
+    local numW = 38 * s;
     return {
         main = main,
-        icon = { x + 2 * s, y + 6 * s, x + 34 * s, y + 38 * s },
+        arrow = x,
+        icon = { lx + 2 * s, y + 6 * s, lx + 34 * s, y + 38 * s },
         badge = { tx, y + 4 * s },
         name = tx + 17 * s,
         hp = { tx, right - mpW - gap },
         mp = { right - mpW, right },
-        tp = { sx, sx + tpW },
         bars = { y + 24 * s, y + 29 * s },
         nums = y + 29 * s,
-        statuses = { sx, y + 1 * s, tpW },
+        statuses = { sx, y + 0 * s, sw },
+        tp = { sx, sx + math.max(0, sw - numW) },
+        tpBar = { y + 38 * s, y + 41 * s },
+        tpNum = { sx + sw, y + 32 * s },
     };
 end
 
-local function drawRow(dl, win, p, i, y, cur, leader, s)
+-- the size of the party list's status icons
+M.PARTY_ICON = 19;
+
+local function drawRow(dl, win, p, i, y, cur, leader, aggro, s)
     local L = M.partyLayout(win.x, y, win.w, s);
     imgui.SetCursorScreenPos({ win.x, y });
     local x, _, hover = W.hit('##pm' .. i, L.main, (ROW - 2) * s);
@@ -618,11 +686,19 @@ local function drawRow(dl, win, p, i, y, cur, leader, s)
     local clickedL, clickedR = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
     local a = p.here and 1 or 0.45;
     local ic = L.icon;
-    if targeted then targetGlow(dl, ic[1], ic[2], ic[3], ic[4], s); end
+    if targeted then
+        targetGlow(dl, ic[1], ic[2], ic[3], ic[4], s);
+        targetArrow(dl, L.arrow, (ic[2] + ic[4]) / 2, s);
+    end
     M.jobIcon(dl, ic[1], ic[2], ic[3] - ic[1], p.job, s, a);
     if leader then leaderMark(dl, ic[1] - 6 * s, ic[2] - 6 * s, s); end
+    -- the enemy you have targeted is after them: FFXIV's A (who has its attention) under the icon
+    if aggro then
+        outlined(dl, ic[1] - 3 * s, ic[4] - 9 * s, 'A', { 1.00, 0.55, 0.35, 1 }, 14, true);
+        dl:AddRectFilled({ ic[1] + 9 * s, ic[4] + 1 * s }, { ic[3] - 2 * s, ic[4] + 4 * s }, theme.u32({ 1.00, 0.45, 0.30 }, 0.95), 1 * s);
+    end
     -- the slot's number, Lv and the name
-    slotBadge(dl, L.badge[1], L.badge[2], i, s, a);
+    slotBadge(dl, L.badge[1], L.badge[2], i, s, a, p.slot == 0);
     local nx = L.name;
     if (p.level or 0) > 0 then
         outlined(dl, nx, y + 6 * s, 'Lv', { 1, 1, 1, a }, 11, true);
@@ -632,31 +708,33 @@ local function drawRow(dl, win, p, i, y, cur, leader, s)
         nx = nx + W.measure(lv, 15, true) + 5 * s;
     end
     local nameCol = p.trust and { 0.80, 0.92, 0.80, a } or { 1, 1, 1, a };
-    outlined(dl, nx, y + 1 * s, M.fit(p.name, L.mp[2] - nx, 16, true), nameCol, 16, true);
+    outlined(dl, nx, y + 1 * s, M.fit(M.displayName(p.name, nameMode(), p.trust), L.mp[2] - nx, 16, true), nameCol, 16, true);
     -- HP and MP, their numbers under their right ends
     local b0, b1 = L.bars[1], L.bars[2];
     partyBar(dl, L.hp[1], b0, L.hp[2], b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, a);
     partyBar(dl, L.mp[1], b0, L.mp[2], b1, p.mpp / 100, M.PARTY_MP, s, a);
     rimRight(dl, L.hp[2], L.nums, tostring(p.hp), { 1, 1, 1, a }, 15, true);
-    rimRight(dl, L.mp[2], L.nums, tostring(p.mp), { 1, 1, 1, a }, 15, true);
-    -- the statuses, and the TP gauge under them (ready: gold, glowing; its number under its right end)
+    mpNumber(dl, L.mp[2], L.nums, p.mp, { 1, 1, 1, a });
+    -- the statuses (their times under them), and the TP gauge under those (ready: gold, glowing), its number
+    -- at its right
     if L.tp[2] - L.tp[1] > 24 * s then
         if p.here then
-            M.drawStatuses(dl, L.statuses[1], L.statuses[2], L.statuses[3], M.memberStatuses(p), 21, s, true);
+            M.drawStatuses(dl, L.statuses[1], L.statuses[2], L.statuses[3], M.memberStatuses(p), M.PARTY_ICON, s);
         end
         local k = M.tpLook(p.tp);
+        local t0, t1 = L.tpBar[1], L.tpBar[2];
         if k.ready then
             local pa = 0.5 + 0.5 * M.pulse();
-            dl:AddRect({ L.tp[1] - 3 * s, b0 - 3 * s }, { L.tp[2] + 3 * s, b1 + 3 * s }, theme.u32(M.TP_READY_COL, 0.45 * pa * a), 3 * s, 0, 2 * s);
+            dl:AddRect({ L.tp[1] - 3 * s, t0 - 3 * s }, { L.tp[2] + 3 * s, t1 + 3 * s }, theme.u32(M.TP_READY_COL, 0.45 * pa * a), 3 * s, 0, 2 * s);
         end
-        partyBar(dl, L.tp[1], b0, L.tp[2], b1, k.frac, k.col, s, a);
+        partyBar(dl, L.tp[1], t0, L.tp[2], t1, k.frac, k.col, s, a);
         for t = 1, 2 do   -- 1000 and 2000
             local tx = L.tp[1] + (L.tp[2] - L.tp[1]) * t / 3;
-            dl:AddLine({ tx, b0 }, { tx, b1 }, theme.u32({ 0, 0, 0 }, 0.6 * a), 1.2 * s);
+            dl:AddLine({ tx, t0 }, { tx, t1 }, theme.u32({ 0, 0, 0 }, 0.6 * a), 1.2 * s);
         end
-        rimRight(dl, L.tp[2], L.nums, tostring(p.tp), { k.numCol[1], k.numCol[2], k.numCol[3], a }, k.ready and 15 or 13, k.ready);
+        rimRight(dl, L.tpNum[1], L.tpNum[2], tostring(p.tp), { k.numCol[1], k.numCol[2], k.numCol[3], a }, k.ready and 14 or 12, k.ready);
         local mx, my = imgui.GetMousePos();
-        if mx >= L.tp[1] and mx <= L.tp[2] and my >= b0 - 3 * s and my <= y + (ROW - 2) * s then
+        if mx >= L.tp[1] and mx <= L.tpNum[1] and my >= t0 - 8 * s and my <= y + (ROW - 2) * s then
             W.tip({ { ('TP %d / %d'):format(p.tp, M.TP_MAX), theme.C.title, 14, true },
                 { k.ready and 'A weapon skill is ready.' or ('%d more for a weapon skill.'):format(M.TP_READY - p.tp),
                   k.ready and M.TP_READY_COL or theme.C.dim, 12 } });
@@ -708,8 +786,11 @@ local function drawParty(win)
         y = y + M.PARTY_HEAD * s;
     end
     local leader = #list >= 2 and game.partyLeader() or 0;
+    -- whom the enemy you have targeted is after (FFXIV's A; FFXI tells no more of its enmity)
+    local foe = game.entity(cur);
+    local after = foe and foe.isMob and foe.targets or 0;
     for i, p in ipairs(list) do
-        drawRow(dl, win, p, i, y, cur, leader ~= 0 and p.serverId == leader, s);
+        drawRow(dl, win, p, i, y, cur, leader ~= 0 and p.serverId == leader, after ~= 0 and p.index == after, s);
         y = y + ROW * s;
     end
     for _, g in ipairs(game.alliance()) do
@@ -891,7 +972,7 @@ function M.defs()
         { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.74, draw = drawParams },
         { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.05, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
-        { id = 'party', label = 'Party List', hud = true, w = 440, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
+        { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
           height = function () return M.partyHeight(); end },
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },

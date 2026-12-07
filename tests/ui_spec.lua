@@ -3425,15 +3425,20 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     eq(hud.tpLook(3500).frac, 1, 'full at 3000');
     -- a row as FFXIV's: the icon at the left; HP long and MP short under the name; statuses and TP to the right
     for _, sc in ipairs({ 1, 1.5 }) do
-        local L = hud.partyLayout(100, 200, 440 * sc, sc);
+        local L = hud.partyLayout(100, 200, 500 * sc, sc);
+        eq(L.arrow < L.icon[1], true, "room for the target's arrow at the left");
         eq(L.icon[3] < L.badge[1] and L.badge[1] == L.hp[1], true, "icon, then the slot badge over the HP bar's start");
         eq(L.hp[2] < L.mp[1] and L.mp[2] <= 100 + L.main, true, 'HP then MP, inside the main part');
         eq((L.hp[2] - L.hp[1]) > 2 * (L.mp[2] - L.mp[1]), true, 'HP the long one');
-        eq(L.tp[1] > L.mp[2] and L.tp[2] <= 100 + 440 * sc and L.statuses[1] == L.tp[1], true, 'TP under the statuses, to the right');
-        eq(L.statuses[2] + 21 * sc < L.bars[1], true, 'the icons end above the bars');
+        eq(L.tp[1] > L.mp[2] and L.statuses[1] == L.tp[1], true, 'statuses and TP to the right of MP');
+        eq(L.tp[2] < L.tpNum[1] and L.tpNum[1] <= 100 + 500 * sc, true, "TP's number at the gauge's right, in the box");
+        eq(L.statuses[2] + hud.PARTY_ICON * sc < L.tpNum[2] and L.tpNum[2] < L.tpBar[1], true,
+            'the icons, their times under them, then the TP gauge');
+        eq(L.tpBar[2] <= 200 + hud.PARTY_ROW * sc, true, 'inside the row');
+        eq(math.floor((L.statuses[3] + 2 * sc) / ((hud.PARTY_ICON + 3) * sc)), 9, 'nine statuses fit in a row');
         eq(L.bars[1] < L.bars[2] and L.nums >= L.bars[2], true, 'the numbers under the bars');
     end
-    local narrow = hud.partyLayout(0, 0, 262, 1);
+    local narrow = hud.partyLayout(0, 0, hud.PARTY_MAIN, 1);
     eq(narrow.tp[2] - narrow.tp[1], 0, 'no room: no TP gauge or statuses');
     -- roles: the frame's colour (tanks blue, healers green, the rest red)
     eq(hud.role(7) .. ' ' .. hud.role(22) .. ' ' .. hud.role(13), 'tank tank tank', 'PLD, RUN, NIN');
@@ -3457,6 +3462,21 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
         hud.PARTY_HEAD + 2 * hud.PARTY_ROW + 6 + hud.ALLY_HEAD + 3 * hud.ALLY_ROW, 'two of you and an alliance party of three');
     eq(hud.fit('Marielle Ramuhrrrrrrr', 60, 16, true):sub(-3), '...', 'a long name cut');
     eq(hud.fit('Pal', 60, 16, true), 'Pal', 'a short one kept');
+    -- FFXIV's name display; FFXI's one-word names stay whole but for Initials, and Trusts' always
+    local function names(n, trust)
+        local out = {};
+        for _, m in ipairs(hud.NAME_MODES) do out[#out + 1] = hud.displayName(n, m[1], trust); end
+        return table.concat(out, '|');
+    end
+    eq(names('Naoki Gaiha'), 'Naoki Gaiha|Naoki G.|N. Gaiha|N. G.', 'two words');
+    eq(names('Natghast'), 'Natghast|Natghast|Natghast|N.', 'one word');
+    eq(names('Shantotto II', true), 'Shantotto II|Shantotto II|Shantotto II|Shantotto II', 'a Trust');
+    eq(hud.displayName('Pal', nil), 'Pal', 'no setting: whole');
+    -- MP as FFXIV writes it: the hundreds big, the last two small
+    local b1, s1 = hud.mpParts(10000);
+    local b2, s2 = hud.mpParts(2800);
+    local b3, s3 = hud.mpParts(7);
+    eq(b1 .. ' ' .. s1 .. ' | ' .. b2 .. ' ' .. s2 .. ' | ' .. b3 .. ' ' .. s3, '100 00 | 28 00 | 0 07', 'MP digits');
     -- drawn: each row's HP, MP and TP numbers and its icons
     local texts, images = {}, 0;
     local realDL = imgui.GetWindowDrawList;
@@ -3474,20 +3494,31 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     local before = {};
     for _, t in ipairs(texts) do before[t] = (before[t] or 0) + 1; end
     texts = {};
+    -- your target (index 5, a monster) is after Pal (index 2): Pal's row has FFXIV's A
+    local realEnt = game.entity;
+    game.entity = function (i)
+        local e = realEnt(i);
+        if e and i == 5 then e.isMob, e.targets = true, 2; end
+        return e;
+    end
+    S.party_names = 'initials';
     ui.wm.open('party');
     frames(1);
     noErrors();
+    game.entity = realEnt;
+    S.party_names = nil;
     local seen = {};
     for _, t in ipairs(texts) do seen[t] = (seen[t] or 0) + 1; end
     for t, n in pairs(before) do seen[t] = (seen[t] or 0) - n; end
     -- (outlined text is drawn five times: four rims and the text)
     eq(seen['1200'], 10, 'TP under each row');
-    eq(seen['30'], 10, 'MP under each row');
+    eq(seen['30'], 10, "MP's last two digits under each row");
     eq(seen['80'], 10, 'HP under each row');
     eq(seen['PARTY'], 5, 'the header');
     eq(seen['1'] .. ' ' .. seen['2'], '2 2', 'the slot numbers (and their shadows)');
     eq(seen['Lv'], 10, 'Lv on each row');
-    eq(seen['Pal'], 5, 'the name');
+    eq(seen['P.'], 5, 'the name, as Initials');
+    eq(seen['A'], 5, 'A under the icon of the one your target is after');
     eq(seen['WHM'], 4, 'the job tag in the icon (no FFXIV look here)');
     eq((seen['Pr'] or 0) >= 4, true, "a status with no picture still shows (yours and Pal's Protect)");
     -- /xifui statuscheck: what it sees, without failing
