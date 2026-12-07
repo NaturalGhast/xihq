@@ -159,6 +159,28 @@ function M.heard(e, mode)
     return b;
 end
 
+---packet_in: an NPC's words sent with no speaker shown (modules/ui/balloon, M.NS_SAY): over that NPC, or in
+---the box during an event. The log has them as the game prints them.
+function M.packet_in(e)
+    if e.id ~= 0x17 then return; end
+    local B = M.balloon;
+    local kind, name, raw = B.chatPacket(e.data);
+    if kind ~= B.NS_SAY or not raw or raw == '' then return; end
+    local all = {};
+    for i, sg in ipairs(parse.parse(raw, M.toUtf8)) do all[i] = sg.t; end
+    local text = table.concat(all):gsub('%s*\n%s*', ' '):gsub('^%s+', ''):gsub('%s+$', '');
+    if text == '' then return; end
+    name = (name and name ~= '') and M.toUtf8(name) or B.talkedTo();
+    if M.inEvent() then
+        if M.enabled() then M.add(name, { { t = text } }, text, false); end
+        return;
+    end
+    B.S = M.S;
+    local b = B.heard(name, text, 'npc');
+    if debug.on then debug.log('balloon: %s (no speaker shown) %s: %s', b and b.style or 'none', tostring(name), text:sub(1, 60)); end
+    return b;
+end
+
 ---A line as the box shows it: who speaks (nil for narration), the words as coloured runs
 ---{ { t = text, c = colour or nil }, ... }, and the words as plain text. As Balloon does: the speaker's
 ---"Name : " comes off (the name goes on its plate), item and key item colours stay, and the game's
@@ -501,9 +523,9 @@ function M.wantsClick()
     return p ~= nil and M.enabled() and M.inEvent() and (not p.full or (p.waits and not p.sent));
 end
 
----mouse: a left click on the box goes on, and neither the game nor anything else gets it. While the page
----wants one, a click anywhere off XIHQ's other windows is the box's too: the game takes a left click as its
----Enter and would go on under a page still being written out.
+---mouse: a left click on the box goes on, and neither the game nor anything else gets it. While the box is up
+---in an event, a click anywhere off XIHQ's other windows is the box's too: the game takes a left click as its
+---Enter and would go on (or end the event) under a page not yet read. It goes on only when the page wants it.
 function M.mouse(e)
     local msg = e.message;
     if msg ~= 0x201 and msg ~= 0x202 and msg ~= 0x203 then return; end
@@ -514,12 +536,14 @@ function M.mouse(e)
     if not M.page then return; end
     local b = M.box;
     local inBox = b ~= nil and e.x >= b[1] and e.x <= b[3] and e.y >= b[2] and e.y <= b[4];
-    if not inBox then
-        if not M.wantsClick() then return; end
+    if inBox then
+        M.advance();   -- written out: shown whole; whole: goes on
+    else
+        if not (M.enabled() and M.inEvent()) then return; end
         local okIO, io = pcall(imgui.GetIO);
         if okIO and io and io.WantCaptureMouse == true then return; end   -- another XIHQ window's click
+        if M.wantsClick() then M.advance(); end
     end
-    M.advance();   -- written out: shown whole; whole: goes on
     M.clickTaken = true;
     e.blocked = true;
 end

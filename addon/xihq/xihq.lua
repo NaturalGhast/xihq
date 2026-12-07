@@ -515,6 +515,7 @@ end);
 ashita.events.register('packet_in', 'xihq_packet_in', function (e)
     camera.packet_in(e);
     pcall(require('lib.eventdata').packet_in, e);
+    pcall(talk.packet_in, e);   -- NPC words sent with no speaker shown: over that NPC
     pcall(require('modules.ui.journal').packet_in, e);   -- quest and mission logs
     pcall(require('modules.ui.currency').packet_in, e);  -- currencies the server sent
     pcall(require('modules.ui.net').packet_in, e);       -- Synthesis, bazaars, trading with players
@@ -533,6 +534,7 @@ ashita.events.register('d3d_endscene', 'xihq_endscene', function (backBuffer)
 end);
 ashita.events.register('packet_out', 'xihq_packet_out', function (e)
     pcall(jumpprobe.packet_out, e);
+    pcall(require('modules.ui.balloon').packet_out, e);   -- who you talk to: the speaker of words that name nobody
     pcall(require('modules.ui.net').packet_out, e);
 end);
 

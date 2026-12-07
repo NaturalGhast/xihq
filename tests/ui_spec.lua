@@ -1284,7 +1284,9 @@ test('talk: a click on the box goes on once, and the game never gets it', functi
     eq(presses, 1, 'still once');
     local away = { message = 0x201, x = b[1] - 50, y = my };
     talk.mouse(away);
-    eq(away.blocked, nil, 'a click elsewhere is the game\'s');
+    eq(away.blocked, true, 'a click elsewhere in the event: kept from the game too (it would go on)');
+    talk.mouse({ message = 0x202, x = b[1] - 50, y = my });
+    eq(presses, 1, 'and it sends nothing on');
     talk.inEvent, talk.press, talk.toUtf8 = ev, press, toU;
     talk.page, talk.box = nil, nil;
 end);
@@ -7467,6 +7469,112 @@ test('talk box: a click or Enter while the page is written out shows it whole; t
     eq(talk.wantsClick(), false);
     talk.now, talk.inEvent, talk.toUtf8, talk.page, talk.box, talk.msg = realNow, realEv, realU, realPage, realBox, realMsg;
     talk.press, talk.clickTaken, talk.enterHold, talk.pending = realPress, false, nil, false;
+end);
+
+test('balloons: words sent with no speaker shown (a Moogle\'s) go over the NPC you talked to', function ()
+    local B = require('modules.ui.balloon');
+    local talk = require('modules.ui.windows.talk');
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local real = {};
+    for _, k in ipairs({ 'GetName', 'GetRenderFlags0', 'GetLocalPositionX', 'GetLocalPositionY', 'GetSpawnFlags' }) do real[k] = rawget(ent, k); end
+    -- two Moogles: 0x30 nearer, 0x199 the one you talk to
+    local names = { [0x30] = 'Moogle', [0x199] = 'Moogle' };
+    local xs = { [0x30] = 2, [0x199] = 6 };
+    ent.GetName = function (_, i) return names[i] or ''; end
+    ent.GetRenderFlags0 = function (_, i) return names[i] and 0x200 or 0; end
+    ent.GetLocalPositionX = function (_, i) return xs[i] or 0; end
+    ent.GetLocalPositionY = function () return 0; end
+    ent.GetSpawnFlags = function () return 0x02; end
+    local clock = 50;
+    local realNow, realEv, realU, realList, realS, realLast = B.now, talk.inEvent, talk.toUtf8, B.list, B.S, B.lastTalk;
+    local realTNow, realPage, realEng, realBattle = talk.now, talk.page, B.engaged, B.battle;
+    B.engaged = function () return false; end   -- not fighting: balloons
+    B.now = function () return clock; end
+    talk.now = function () return clock; end
+    talk.inEvent = function () return false; end
+    talk.toUtf8 = function (x) return x; end
+    B.list, B.lastTalk = {}, nil;
+
+    -- the chat packet: type 13, name at 0x08, words at 0x18 (or at 0x17, moved by chatfix)
+    local function chat(kind, name, words, at)
+        local d = string.char(0x17, 0x40, 0, 0, kind, 0, 0, 0) .. name .. string.rep('\0', 15 - #name);
+        d = d .. string.rep('\0', (at or 0x18) - #d) .. words .. '\0\0';
+        return { id = 0x17, data = d };
+    end
+    local k, n, w = B.chatPacket(chat(13, 'Moogle', 'Kupo!').data);
+    eq(k, 13); eq(n, 'Moogle'); eq(w, 'Kupo!');
+    k, n, w = B.chatPacket(chat(13, 'Moogle', 'Kupo!', 0x17).data);
+    eq(w, 'Kupo!', 'moved a byte by chatfix: the same');
+
+    -- talking to 0x199 (the game's own talk packet), then its words
+    B.packet_out({ id = 0x1A, data = string.char(0x1A, 0x0E, 0, 0, 0x99, 0x11, 0x0F, 0x01, 0x99, 0x01, 0, 0) .. string.rep('\0', 16) });
+    eq(B.lastTalk and B.lastTalk.index, 0x199, 'who you talk to');
+    talk.packet_in(chat(13, 'Moogle', 'No gift tokens yet, kupo? Snow: greetings moogles.'));
+    eq(#B.list, 1, 'a balloon');
+    eq(B.list[1].index, 0x199, 'over the Moogle you talked to, not the nearer one');
+    eq(B.list[1].text, 'No gift tokens yet, kupo? Snow: greetings moogles.');
+    eq(B.list[1].style, 'say');
+    -- clicked again: the same words replace (one balloon), not a second
+    clock = clock + 2;
+    talk.packet_in(chat(13, 'Moogle', 'No gift tokens yet, kupo? Snow: greetings moogles.'));
+    eq(#B.list, 1, 'one balloon');
+    -- a packet naming nobody: the NPC you talked to
+    B.list = {};
+    talk.packet_in(chat(13, '', 'Kupo kupo!'));
+    eq(B.list[1] and B.list[1].name, 'Moogle', 'named after the one you talked to');
+    eq(B.list[1] and B.list[1].index, 0x199);
+    -- long after the talk: the nearest of that name
+    B.list = {};
+    clock = clock + 60;
+    talk.packet_in(chat(13, 'Moogle', 'Later, kupo.'));
+    eq(B.list[1] and B.list[1].index, 0x30, 'the nearest Moogle');
+    -- other chat types: not these (the log's lines have their names)
+    B.list = {};
+    talk.packet_in(chat(9, 'Moogle', 'hello'));
+    eq(#B.list, 0, 'a plain say: from text_in');
+    -- in an event: the talk box
+    talk.inEvent = function () return true; end
+    talk.page = nil;
+    talk.packet_in(chat(13, 'Moogle', 'Pick a treat, kupo!'));
+    eq(talk.page and talk.page.name, 'Moogle', 'the box');
+    eq(talk.page and talk.page.text, 'Pick a treat, kupo!');
+
+    for k2, f in pairs(real) do ent[k2] = f; end
+    B.now, talk.inEvent, talk.toUtf8, B.list, B.S, B.lastTalk = realNow, realEv, realU, realList, realS, realLast;
+    talk.now, talk.page, B.engaged, B.battle = realTNow, realPage, realEng, realBattle;
+end);
+
+test('talk box: in an event, a click off the box is kept from the game even when the page needs none', function ()
+    local talk = require('modules.ui.windows.talk');
+    local realNow, realEv, realU, realPage, realBox = talk.now, talk.inEvent, talk.toUtf8, talk.page, talk.box;
+    talk.now = function () return 900; end
+    talk.inEvent = function () return true; end
+    talk.toUtf8 = function (x) return x; end
+    talk.page = { name = 'Selele', text = 'x', runs = { { t = 'x' } }, waits = true, sent = true, sentAt = 900, at = 900,
+        start = 0, full = true, style = 'say' };
+    talk.box = { 100, 100, 500, 300 };
+    local function click(msg) local e = { message = msg, x = 900, y = 900, blocked = false }; talk.mouse(e); return e; end
+    eq(click(0x201).blocked, true, 'kept: the game would take it as its Enter (and end the event, the HUD back)');
+    eq(click(0x202).blocked, true, 'its release too');
+    eq(talk.page.sent, true, 'nothing more sent');
+    talk.inEvent = function () return false; end
+    eq(click(0x201).blocked, false, 'out of the event: the game\'s');
+    click(0x202);
+    talk.now, talk.inEvent, talk.toUtf8, talk.page, talk.box = realNow, realEv, realU, realPage, realBox;
+    talk.clickTaken = false;
+end);
+
+test('balloons: tall ones keep a one-line balloon\'s ends; the words start past them', function ()
+    local B = require('modules.ui.balloon');
+    local theme = require('modules.ui.theme');
+    local realSize = theme.size;
+    eq(B.corner('balloon', 'say', 30, 1), 15, 'drawn: half a one-line balloon');
+    eq(B.corner('balloon', 'say', 92, 1), 18, 'drawn, four lines: its rounding, not a pill');
+    theme.size = function () return 60, 36; end   -- MiniTalk's balloon, imported
+    local one, four = B.corner('balloon', 'say', 30, 1), B.corner('balloon', 'say', 92, 1);
+    eq(math.abs(one - four) < 0.001, true, 'the same ends, however tall');
+    eq(one > 14 and one < 24, true, 'about a line high (' .. one .. ')');
+    theme.size = realSize;
 end);
 
 return results;

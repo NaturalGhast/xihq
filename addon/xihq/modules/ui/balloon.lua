@@ -111,6 +111,15 @@ function M.find(name)
         end
         local pet = ent.GetPetTargetIndex and ent:GetPetTargetIndex(me) or 0;
         local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+        -- the one you just talked to, when so named (two Moogles side by side: the one you spoke to)
+        local lt = M.lastTalk;
+        if lt and M.now() - lt.t < M.TALK_WINDOW and ent:GetName(lt.index) == name
+            and (ent:GetRenderFlags0(lt.index) or 0) ~= 0 then
+            local d = math.sqrt((ent:GetLocalPositionX(lt.index) - mx) ^ 2 + (ent:GetLocalPositionY(lt.index) - my) ^ 2);
+            if d <= M.RANGE then
+                return { index = lt.index, kind = M.kind(lt.index, ent:GetSpawnFlags(lt.index), members, me, pet), dist = d };
+            end
+        end
         local best, bestD;
         for i = 0, 0x8FF do
             if ent:GetName(i) == name and (ent:GetRenderFlags0(i) or 0) ~= 0 then
@@ -131,6 +140,40 @@ M.engaged = function ()
     return ok and r == true;
 end
 M.now = function () return os.clock(); end
+
+-- ---------------------------------------------------------------- the NPC you talk to
+-- The server can send an NPC's words as "say, speaker not shown" (chat packet 0x017, type 13): the log prints
+-- them with no "Name : " in front, but the packet carries the name. Those are read from the packet
+-- (windows/talk.lua) and said over that NPC; one that names nobody, over the NPC you just talked to.
+M.NS_SAY = 13;
+M.TALK_WINDOW = 10;   -- seconds a talk (packet 0x01A) counts as "the NPC you're talking to"
+M.lastTalk = nil;     -- { index, t }
+
+---packet_out: a talk to an NPC (0x01A, category 0) is remembered.
+function M.packet_out(e)
+    if e.id ~= 0x1A then return; end
+    local d = e.data;
+    if type(d) ~= 'string' or #d < 0x0C then return; end
+    if d:byte(0x0B) + d:byte(0x0C) * 256 ~= 0 then return; end   -- an action other than talking
+    M.lastTalk = { index = d:byte(0x09) + d:byte(0x0A) * 256, t = M.now() };
+end
+
+---The name of the NPC you just talked to, or nil.
+function M.talkedTo()
+    local lt = M.lastTalk;
+    if not lt or M.now() - lt.t >= M.TALK_WINDOW then return nil; end
+    local ok, n = pcall(function () return mm():GetEntity():GetName(lt.index); end);
+    return ok and type(n) == 'string' and n ~= '' and n or nil;
+end
+
+---A chat packet (0x017) as the server sent it: its type, the sender's name and the words (raw bytes).
+---(The words start at 0x18; the chatfix add-on moves them to 0x17 in what the game gets: either is read.)
+function M.chatPacket(d)
+    if type(d) ~= 'string' or #d < 0x18 then return nil; end
+    local name = d:sub(0x09, 0x17):match('^[^%z]*');
+    local words = d:sub(0x18):gsub('^%z+', ''):match('^[^%z]*');
+    return d:byte(0x05), name, words;
+end
 
 -- A player's yell: "Name[Zone]: words"; say and shout: "Name : words".
 local function speakerOf(plain)
@@ -256,18 +299,42 @@ local function spikes(x0, y0, x1, y1, s)
     return out;
 end
 
+M.BALLOON_H = 30;   -- a one-line balloon's height (100%): taller ones keep its ends, as a rounded box
+
+local function pieceOf(where, style, mob)
+    if where == 'balloon' then return style == 'thought' and M.P.thought or (style == 'shout' and M.P.talk.shout or M.P.balloon); end
+    if where == 'battle' then return (mob and style == 'say') and M.P.battle.mob or M.P.battle[style] or M.P.battle.say; end
+    return M.P.talk[style] or M.P.talk.say;
+end
+
+---How much a box's piece is scaled for a body h tall: its edges grow with the box, but a balloon's no
+---bigger than a one-line balloon's (four lines in a pill: ends so round they cut the words).
+local function pieceScale(where, ref, h, s)
+    local _, ph = theme.size(ref, ref[3]);
+    local m = ref.m;
+    if not ph or ph <= m[2] + m[4] then return nil; end
+    local k = h / (ph - m[2] - m[4]);
+    if where == 'balloon' then k = math.min(k, M.BALLOON_H * s / (ph - m[2] - m[4])); end
+    return k;
+end
+
+---How far a box's rounded ends reach in from its body's sides (px): the words start no nearer.
+function M.corner(where, style, h, s)
+    local ref = pieceOf(where, style);
+    local k = pieceScale(where, ref, h, s);
+    if k then return math.max(0, (ref.e[1] - ref.m[1]) * k); end
+    if where == 'balloon' then return math.min(h / 2, 18 * s); end   -- drawn: its rounding
+    return math.min(h / 2, 16 * s);
+end
+
 ---Draws a style's box whose body (the paper the words are on) is x0..y1. where: 'talk', 'battle' or
 ---'balloon'; a: opacity; s: scale; mob: an enemy's BattleTalk box. Returns true when drawn with FFXIV's piece.
 function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
     local h = y1 - y0;
-    local ref;
-    if where == 'balloon' then ref = style == 'thought' and M.P.thought or (style == 'shout' and M.P.talk.shout or M.P.balloon);
-    elseif where == 'battle' then ref = (mob and style == 'say') and M.P.battle.mob or M.P.battle[style] or M.P.battle.say;
-    else ref = M.P.talk[style] or M.P.talk.say; end
-    local _, ph = theme.size(ref, ref[3]);
+    local ref = pieceOf(where, style, mob);
     local m = ref.m;
-    if ph and ph > m[2] + m[4] then
-        local k = h / (ph - m[2] - m[4]);
+    local k = pieceScale(where, ref, h, s);
+    if k then
         k = math.min(k, (x1 - x0 + (m[1] + m[3]) * k) / (ref.e[1] + ref.e[3]));   -- a narrow box: smaller ends
         if theme.nineOf(dl, ref, ref[3], x0 - m[1] * k, y0 - m[2] * k, x1 + m[3] * k, y1 + m[4] * k, ref.e, k, white(a)) then
             return true;
@@ -341,13 +408,16 @@ local function lines(b, width, size)
     return require('modules.ui.windows.talk').layout(b, width, size);
 end
 
-local function words(dl, ls, x, y, lh, c, a, size)
+---clip: { x0, y0, x1, y1 }, the box's body: nothing drawn past it, whatever the measuring missed.
+local function words(dl, ls, x, y, lh, c, a, size, clip)
     local ink = { c[1], c[2], c[3], (c[4] or 1) * a };
+    local clipped = clip and pcall(dl.PushClipRect, dl, { clip[1], clip[2] }, { clip[3], clip[4] }, true);
     for i, line in ipairs(ls) do
         for _, piece in ipairs(line) do
             W.text(dl, x + piece.x, y + (i - 1) * lh, piece.t, ink, size, nil, false);
         end
     end
+    if clipped then pcall(dl.PopClipRect, dl); end
 end
 
 ---Where someone's head is on the screen: x, y (nil when off screen or behind the camera). A seam for tests.
@@ -376,15 +446,16 @@ function M.drawBalloon(dl, b, hx, hy, a)
         if last then widest = math.max(widest, last.x + W.measure(last.t, SIZE)); end
     end
     local lh = 20 * s;
-    local padX, padY = 14 * s, 6 * s;
+    local padX, padY = 14 * s, 7 * s;
     if b.style == 'shout' then padX, padY = 22 * s, 9 * s; elseif b.style == 'thought' then padX, padY = 18 * s, 8 * s; end
+    local bh = math.max(M.BALLOON_H * s, #ls * lh + padY * 2);
+    padX = math.max(padX, M.corner('balloon', b.style, bh, s));   -- the words clear the rounded ends
     local bw = math.max(60 * s, widest + padX * 2);
-    local bh = math.max(30 * s, #ls * lh + padY * 2);
     local x0, y1 = hx - bw / 2, hy - 16 * s;
     local y0 = y1 - bh;
     M.box(dl, 'balloon', b.style, x0, y0, x0 + bw, y1, a, s);
     M.tail(dl, b.style, hx, y1, a, s);
-    words(dl, ls, x0 + padX, y0 + (bh - #ls * lh) / 2 - 1 * s, lh, M.INK, a, SIZE);
+    words(dl, ls, x0 + padX, y0 + (bh - #ls * lh) / 2 - 1 * s, lh, M.INK, a, SIZE, { x0, y0, x0 + bw, y1 });
 end
 
 ---The BattleTalk window: the speaker's name on its plate, the words in a box, near the top of the screen.

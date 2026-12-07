@@ -109,6 +109,7 @@ end
 ---the packet can't be sent: Enter for the game a moment later (on an NPC that talks; it opens no menu).
 function M.talk(idx)
     targeting().set(idx);
+    pcall(function () local B = require('modules.ui.balloon'); B.lastTalk = { index = idx, t = B.now() }; end);
     local pkt = require('modules.ui.pkt');
     if pkt.send(0x1A, M.actionPacket(idx, M.TALK), 'talk to ' .. name(idx)) then return; end
     after(0.08, function ()
