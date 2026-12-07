@@ -32,6 +32,8 @@ the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Defa
 **Put something on a hotbar**
 - Drag it from **Actions & Traits** (P), the **Inventory** (I), the **Character** window (a piece of
   gear) or the macro editor, and drop it on a slot.
+- To set up another job's bars, tick **Show inactive** under the categories in Actions & Traits. Actions
+  you can't use now show greyed, and drag onto hotbars all the same.
 
 **Use a slot**
 - Click it, or press its key. Hotbar 1's first ten slots are on **1** to **0**. Every other slot has no
@@ -146,10 +148,18 @@ In the editor:
 Choose *From its lines* (its first weapon skill or spell), a weapon skill property, or a spell element.
 *Off* turns it off.
 
-<!-- section to come: Your own icons. The abilities-and-custom-icons session is adding it: images in a
-folder (with subfolders), picked in the macro editor or from an ability's right-click menu, or browsed
-for in game. Write where the folder is, which image types and sizes work, and how to pick one, once it
-lands. -->
+## Your own icons
+
+Spells, abilities, weapon skills, general actions and macros can show a picture of your own instead of
+their glyph, on the hotbars too.
+
+- On a **hotbar slot** or in **Actions & Traits**: right-click, then **Set icon...**
+- In the **macro editor**: click the macro's icon at the top left (dragging it still puts it on a
+  hotbar).
+- **Reset icon** on the same right-click menu puts the glyph back.
+
+The pictures live in your own icons folder, `Ashita\config\addons\xihq\icons`, and **Import image...**
+in the Icon window copies them in. All of it: [Your own action icons](icons.md).
 
 ## Tips
 

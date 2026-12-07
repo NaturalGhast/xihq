@@ -196,6 +196,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
 | [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, skillchain highlights, macros and their editor |
+| [Your own action icons](docs/icons.md) | Pictures for spells, abilities and macros, the icons folder, importing |
 | [Gear sets](docs/gear-sets.md) | Saving sets, glamour links, `/equipset` |
 | [The chat window and tabs](docs/chat.md) | Tabs, channels, typing, copy and paste |
 | [NPC dialogue and choices](docs/npc-dialogue.md) | The talk box, choices, speech balloons, BattleTalk |
