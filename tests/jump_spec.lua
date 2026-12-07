@@ -17,6 +17,16 @@ local logged = {};
 package.loaded['lib.debug'] = { on = true, log = function (fmt, ...) logged[#logged + 1] = fmt:format(...); end };
 local P = require('modules.jump.probe');
 
+-- The world: the player's own, on this PC, unless a test says otherwise.
+local W = require('lib.xifoworld');
+local OWN_LINE = 'pol.exe --server 127.0.0.1 --user someone --pass secret';
+local worldLine, coopBoot = OWN_LINE, nil;
+W.commandLine = function () return worldLine; end
+W.installPath = function () return [[X:\Ashita\]]; end
+W.readFile = function (path) return path == [[X:\Ashita\config\boot\xiforever-coop.ini]] and coopBoot or nil; end
+W.reset();
+local function inWorld(line, boot) worldLine, coopBoot = line, boot; W.reset(); end
+
 -- Game memory: an entity at 0x1000 (x, height, y at +4) and a model at 0x8000 with copies at +0x34 and
 -- +0xA74, a lone height-like value at +0x200 (not between x and y), and a yaw near the height at +0x48.
 local mem = {};
@@ -677,6 +687,55 @@ test('navfloor reads a navmesh and finds the ground', function ()
     eq(N.ground(mesh, 2, 2, 5, 1), nil, 'too far above the feet: a roof');
     eq(N.fileNames(230, "Southern San d'Oria")[1], 'Southern_San_dOria.nav', 'name');
     eq(N.parse('nope'), nil, 'not a navmesh');
+end);
+
+test('the world check: own PC and launcher co-op visits yes, anything else no', function ()
+    eq(W.serverIn('x --server 10.0.0.5 --user a'), '10.0.0.5', 'spaced');
+    eq(W.serverIn('x --server=Host.Example --user a'), 'host.example', 'with = (case ignored)');
+    eq(W.serverIn('x --server "100.64.1.2" --user a'), '100.64.1.2', 'quoted');
+    eq(W.serverIn('pol.exe'), nil, 'none');
+    eq(W.isLoopback('127.0.0.1'), true, '127'); eq(W.isLoopback('LOCALHOST'), true, 'localhost');
+    eq(W.isLoopback('[::1]'), true, '::1'); eq(W.isLoopback('128.0.0.1'), false, 'not 127');
+    local boot = '[ashita.boot]\r\nfile = .\\bootloader\\xiloader.exe\r\ncommand = --server 100.64.1.2 --user g --pass p\r\n';
+    inWorld(OWN_LINE);
+    eq(W.check(), true, 'own world');
+    inWorld('pol.exe --server 100.64.1.2 --user g --pass p', boot);
+    eq(W.check(), true, 'a co-op visit the launcher set up');
+    inWorld('pol.exe --server 100.64.1.2 --user g --pass p', nil);
+    eq(W.check(), false, 'another server, no co-op visit');
+    inWorld('pol.exe --server play.horizonxi.com --user g --pass p', boot);
+    eq(W.check(), false, 'another server than the visit');
+    inWorld('pol.exe', boot);
+    local ok, why = W.check();
+    eq(ok, false, 'no --server: the live game'); eq(why:find('--server', 1, true) ~= nil, true, 'says why');
+    inWorld(OWN_LINE);
+end);
+
+test('off an XI: Forever Offline world: no jump (said once), no flatten, no jumptest writes', function ()
+    local said, sent = {}, {};
+    local cmd = J.command;
+    J.say = function (m) said[#said + 1] = m; end
+    J.command = function (c) sent[#sent + 1] = c; end
+    inWorld('pol.exe');
+    reset(); clock = 700;
+    local ok, why = J.press();
+    eq(ok, false, 'no jump'); eq(why, 'not an XI: Forever Offline world', 'why');
+    eq(J.jumping(), false, 'not in the air');
+    eq(J.press(), false, 'still no jump');
+    eq(#said, 1, 'said once'); eq(said[1]:find('Jump is off here', 1, true) ~= nil, true, 'what was said');
+    flatCalls = 0;
+    J.configure({ emote_anim = true });
+    eq(flatCalls, 0, 'no flatten'); eq(#sent, 0, 'no emote');
+    clock = 705; J.frame();
+    eq(flatCalls, 0, 'nor later');
+    eq(P.command({ '/xifui', 'jumptest', 'lift', '1', '1' }):find('not here', 1, true) ~= nil, true, 'lift refused');
+    near(entPos.h, H, 'height untouched');
+    eq(P.command({ '/xifui', 'jumptest', 'flatten' }):find('not here', 1, true) ~= nil, true, 'flatten refused');
+    eq(P.command({ '/xifui', 'jumptest', 'unflatten' }):find('put back', 1, true) ~= nil, true, 'putting back still works');
+    inWorld(OWN_LINE);
+    J.configure({ emote_anim = false });
+    J.unload();
+    J.say, J.command = function () end, cmd;
 end);
 
 test('no jump while busy', function ()

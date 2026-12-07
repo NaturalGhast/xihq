@@ -197,6 +197,7 @@ ashita.events.register('load', 'xifui_load', function ()
     jump.busy = keys.bypass;
     camera.bodyLift = jump.sink;   -- the camera follows the body while a jump holds the emote's hop in place
     jumpprobe.say = function (m) say('Jump test: ' .. m); end
+    jump.say = say;
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
     chatmod.enterForGame = function () return targeting.current() ~= 0; end

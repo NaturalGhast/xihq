@@ -1505,8 +1505,15 @@ function M.unload()
 end
 
 ---/xifui jumptest ...
+-- Tests that write the character's position or the motion data: only on an XI: Forever Offline world.
+local WRITES = { lift = true, hold = true, drop = true, ['goto'] = true, hop = true, flatten = true };
+
 function M.command(args)
     local sub = (args[3] or ''):lower();
+    if WRITES[sub] then
+        local here, whyNot = require('lib.xifoworld').check();
+        if not here then return ('not here: %s'):format(whyNot); end
+    end
     local n1, n2 = tonumber(args[4] or ''), tonumber(args[5] or '');
     if sub == '' or sub == 'find' then return M.find(); end
     if sub == 'lift' or sub == 'hold' then return M.start(sub, n1, n2); end

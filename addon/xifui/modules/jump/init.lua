@@ -43,12 +43,19 @@
 *     FALL_MAX) is settled onto the floor the game's fall test finds below: idle, the game leaves a
 *     character in the air where it is.
 *
+* Only on an XI: Forever Offline world (lib/xifoworld: your own world on this PC, or a co-op visit the
+* launcher set up): the game reports the raised height to the server, and on any other server (the live
+* game, another private server) that is a position no one can reach. Elsewhere Space says once that the
+* jump is off and does nothing. Others in co-op see the height through the position the game sends; the
+* emote's lift is taken out only in games where xifui does it, so they need xifui too for it to look right.
+*
 * The game keeps height growing downwards: up is a smaller number.
 --]]
 
 local probe = require('modules.jump.probe');
 local navfloor = require('lib.navfloor');
 local debug = require('lib.debug');
+local world = require('lib.xifoworld');
 
 local M = {
     HEIGHT = 1.5,   -- yalms at the top (about FFXIV's)
@@ -60,6 +67,10 @@ local M = {
 };
 
 M.EMOTE_CMD = '/jump motion'
+
+---Tells the player something in the chat log (set by xifui).
+M.say = function () end
+local toldOff = false;   -- the jump being off here has been said (once a load)
 
 ---Runs a game command as if typed (seam for tests).
 M.command = function (cmd)
@@ -100,7 +111,7 @@ local T;   -- the motion trace: { r, untilT, name, v0, lifted }
 ---Has the jump motions flattened when the emote is on: now (force), or when the zone has changed or a
 ---copy changed has gone (checked every FLAT_CHECK seconds).
 local function ensureFlat(force, why)
-    if not M.EMOTE or probe.flattening() then return; end
+    if not M.EMOTE or probe.flattening() or not world.check() then return; end
     local now = M.now();
     if not force and now - flat.checked < M.FLAT_CHECK then return; end
     flat.checked = now;
@@ -187,6 +198,14 @@ function M.jumping() return J ~= nil; end
 ---Space: jumps, if standing on something and free to.
 function M.press()
     if J then return false, 'already in the air'; end
+    local here, whyNot = world.check();
+    if not here then
+        if not toldOff then
+            toldOff = true;
+            M.say(('Jump is off here: %s. It works only on XI: Forever Offline worlds.'):format(whyNot));
+        end
+        return false, 'not an XI: Forever Offline world';
+    end
     if M.busy() then return false, 'busy'; end
     local idx = probe.playerIndex();
     if not idx then return false, 'no character'; end
@@ -331,6 +350,7 @@ end
 function M.unload()
     if J then probe.setHeight(J.r, J.base); end
     J, T = nil, nil;
+    toldOff = false;
 end
 
 return M;
