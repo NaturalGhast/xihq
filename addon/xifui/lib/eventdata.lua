@@ -38,7 +38,19 @@ M.toUtf8 = function (s) return okEnc and enc.sjis_to_utf8(s) or s; end
 M.params = {};   -- the number parameters of the event that started last (S2C 0x034)
 
 ---packet_in: keeps the number parameters an event starts with (its text's 0A n numbers).
+M.updated = nil;   -- the last event update's numbers (S2C 0x05C, u32[8] from 0x04): for /xifui debug
+
 function M.packet_in(e)
+    if e.id == 0x05C and e.data and #e.data >= 0x24 then
+        local u = {};
+        for i = 0, 7 do
+            local o = 0x04 + i * 4 + 1;
+            local b1, b2, b3, b4 = e.data:byte(o, o + 3);
+            u[i] = b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
+        end
+        M.updated = u;
+        return;
+    end
     if e.id ~= 0x034 or not e.data or #e.data < 0x28 then return; end
     local p = {};
     for i = 0, 7 do
@@ -249,6 +261,7 @@ function M.decodeQuery(raw, ctx)
         elseif b == 0x09 then lit(ctx.npc or ''); i = i + 1;
         elseif (b == 0x0A or b == 0x12) and nx then
             local v = value(nx);
+            if ctx.trace then ctx.trace(('number slot %d = %s'):format(nx, tostring(v))); end
             lit(v and tostring(v) or '');
             i = i + 2;
         elseif b == 0x0C and nx then
@@ -261,7 +274,15 @@ function M.decodeQuery(raw, ctx)
             if nx == 5 and kind == 0x38 and tbl == 0x82 and slot and slot >= 0x80 then
                 local z = value(slot - 0x80);
                 local okZ, name = pcall(function () return z and ctx.zoneName and ctx.zoneName(z); end);
+                if ctx.trace then
+                    ctx.trace(('zone slot %d = %s (%s) -> %s'):format(slot - 0x80, tostring(z),
+                        z and ('%08X'):format(z) or '-', tostring(okZ and name)));
+                end
                 lit(okZ and name or '');
+            elseif ctx.trace then
+                local b = {};
+                for k = i, math.min(n, i + 1 + nx) do b[#b + 1] = ('%02X'):format(raw:byte(k)); end
+                ctx.trace('named thing not read: ' .. table.concat(b, ' '));
             end
             i = i + 2 + nx;
         elseif (b == 0x02 or b == 0x03) then

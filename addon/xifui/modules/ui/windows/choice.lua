@@ -60,6 +60,7 @@ function M.load()
     local ctx = M.context(entIndex);
     ctx.work = function (n) return data.workLocal(q.ev, n); end
     ctx.zoneName = M.zoneName;
+    if debug.on then ctx.trace = function (line) debug.log('choice:   %s', line); end end
     if debug.on and q.ev then
         -- both copies of the event's work (the running one is read), and the operands as written
         local e0, e1 = data.ext(q.ev, 0), data.ext(q.ev, 1);
@@ -74,7 +75,13 @@ function M.load()
         end
         local p = {};
         for n = 0, 7 do p[#p + 1] = tostring(data.params[n]); end
-        debug.log('choice: params %s', table.concat(p, ' '));
+        debug.log('choice: params %s; ExtData at +%X / +%X, counter %d', table.concat(p, ' '), data.EXT0, data.EXT1,
+            data.mem().read_uint32(q.ev + 0x264));
+        if data.updated then
+            local u = {};
+            for n = 0, 7 do u[#u + 1] = ('%08X'):format(data.updated[n] or 0); end
+            debug.log('choice: last event update %s', table.concat(u, ' '));
+        end
     end
     local raw = ctx.zone and data.message(ctx.zone, q.msg);
     if not raw then return nil, ('message %d of zone %s not read'):format(q.msg, tostring(ctx.zone)); end
