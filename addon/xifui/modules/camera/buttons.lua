@@ -182,4 +182,92 @@ function B.frame()
     end
 end
 
+-- ---------------------------------------------------------------- /xifui inputstate
+-- What the game's thread believes is held, for finding a stuck state: taken at the next frame (on the game's
+-- own thread, whose key state that is), written to the debug log and the chat.
+
+pcall(ffi.cdef, [[
+short GetKeyState(int vKey);
+void* GetCapture(void);
+void* LoadCursorA(void* instance, uintptr_t name);
+typedef struct { long x; long y; } xifui_pt2;
+typedef struct { uint32_t cbSize; uint32_t flags; void* hCursor; xifui_pt2 ptScreenPos; } xifui_cursorinfo;
+int GetCursorInfo(xifui_cursorinfo* info);
+typedef struct { long left; long top; long right; long bottom; } xifui_rect2;
+int GetClipCursor(xifui_rect2* r);
+]]);
+
+local CURSORS = { [32512] = 'arrow', [32513] = 'text', [32514] = 'wait', [32515] = 'cross', [32642] = 'size NW-SE',
+    [32643] = 'size NE-SW', [32644] = 'size W-E', [32645] = 'size N-S', [32646] = 'size all (4 arrows)',
+    [32648] = 'no', [32649] = 'hand', [32650] = 'arrow + wait' };
+local VKS = { { 0x01, 'LMB' }, { 0x02, 'RMB' }, { 0x04, 'MMB' }, { 0x05, 'X1' }, { 0x06, 'X2' }, { 0x10, 'Shift' },
+    { 0x11, 'Ctrl' }, { 0x12, 'Alt' }, { 0x5B, 'Win' }, { 0x14, 'CapsLock on' } };
+
+B.diKeys = {};   -- DIKs set in the keyboard state the game last read (key_state, after xifui's handling)
+
+---After xifui's key_state handling: the keys the game reads as held.
+function B.keyState(e)
+    if not e.data_raw then return; end
+    local p = ffi.cast('uint8_t*', e.data_raw);
+    local held = {};
+    for k = 0, 255 do if p[k] >= 0x80 then held[#held + 1] = k; end end
+    B.diKeys = held;
+end
+
+local function snapshot()
+    local out = {};
+    local thread, async = {}, {};
+    for _, v in ipairs(VKS) do
+        local ks = ffi.C.GetKeyState(v[1]);
+        if v[1] == 0x14 then
+            if bit.band(ks, 1) ~= 0 then thread[#thread + 1] = v[2]; end
+        else
+            if bit.band(ks, 0x8000) ~= 0 then thread[#thread + 1] = v[2]; end
+            if bit.band(ffi.C.GetAsyncKeyState(v[1]), 0x8000) ~= 0 then async[#async + 1] = v[2]; end
+        end
+    end
+    out[#out + 1] = 'game thread holds [' .. table.concat(thread, ' ') .. '], really held [' .. table.concat(async, ' ') .. ']';
+    local dik = {};
+    for _, k in ipairs(B.diKeys) do dik[#dik + 1] = ('0x%02X'):format(k); end
+    out[#out + 1] = 'DirectInput keys the game reads held [' .. table.concat(dik, ' ') .. ']';
+    local ci = ffi.new('xifui_cursorinfo'); ci.cbSize = ffi.sizeof('xifui_cursorinfo');
+    local shape = '?';
+    if ffi.C.GetCursorInfo(ci) ~= 0 then
+        if ci.hCursor == nil then shape = 'none'; else
+            shape = ('0x%X'):format(tonumber(ffi.cast('uintptr_t', ci.hCursor)));
+            for id, name in pairs(CURSORS) do
+                if ffi.C.LoadCursorA(nil, id) == ci.hCursor then shape = name; break; end
+            end
+        end
+        shape = shape .. (bit.band(ci.flags, 1) ~= 0 and ' (shown)' or ' (hidden)');
+    end
+    local r = ffi.new('xifui_rect2');
+    local clip = ffi.C.GetClipCursor(r) ~= 0 and ('%d,%d-%d,%d'):format(r.left, r.top, r.right, r.bottom) or '?';
+    out[#out + 1] = ('cursor %s, mouse captured %s, cursor kept in %s'):format(shape,
+        ffi.C.GetCapture() ~= nil and 'yes' or 'no', clip);
+    local d, ky, ea = {}, {}, {};
+    for b in pairs(B.down) do d[#d + 1] = b; end
+    for k in pairs(B.keys) do ky[#ky + 1] = ('0x%02X'):format(k); end
+    for b in pairs(B.eaten) do ea[#ea + 1] = b; end
+    out[#out + 1] = ('xifui: presses the game is owed a release for [%s], keys [%s], activation press held [%s], window %s'):format(
+        table.concat(d, ' '), table.concat(ky, ' '), table.concat(ea, ' '), B.front and 'in front' or 'in the background');
+    return out;
+end
+
+local reportTo;
+---/xifui inputstate: the snapshot is taken at the next frame and given to say (and the debug log).
+function B.report(say) reportTo = say or function () end; end
+
+local frame = B.frame;
+function B.frame()
+    frame();
+    if reportTo then
+        local say = reportTo;
+        reportTo = nil;
+        local ok, lines = pcall(snapshot);
+        if not ok then lines = { 'inputstate: ' .. tostring(lines) }; end
+        for _, l in ipairs(lines) do debug.log('inputstate: %s', l); pcall(say, l); end
+    end
+end
+
 return B;

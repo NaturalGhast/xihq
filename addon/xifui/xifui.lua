@@ -352,6 +352,7 @@ ashita.events.register('key_state', 'xifui_key_state', function (e)
         end
     end
     camera.key_state(e);
+    pcall(require('modules.camera.buttons').keyState, e);   -- what the game reads held (/xifui inputstate)
 end);
 
 -- The game's view of the buttons: every press it sees gets its release (modules/camera/buttons).
@@ -437,6 +438,7 @@ local function help()
     say('/xifui win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - shows or hides one.');
     say('/xifui debug - logs keys, camera and event dialogue to Ashita\\logs\\xifui-debug.log (for troubleshooting).');
     say('/xifui talkprompt 31|32|33|37|34 - the code a waited-on NPC line reaches the game with (a test, for the arrow).');
+    say('/xifui inputstate - what the game believes is held (mouse buttons, keys, cursor), for a stuck input.');
     say('/xifui camtrace [seconds] - logs what the game does to the camera every frame (for troubleshooting).');
     say('/xifui camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - how the camera follows and steers.');
     say('/xifui jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
@@ -516,6 +518,9 @@ ashita.events.register('command', 'xifui_command', function (e)
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
+    elseif args[2]:any('inputstate') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
+        require('modules.camera.buttons').report(say);
     elseif args[2]:any('camtrace') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xifui-debug.log.'); end
         camera.startTrace(tonumber(args[3] or '') or 5);
