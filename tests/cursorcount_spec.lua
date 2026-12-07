@@ -1,0 +1,76 @@
+-- Tests for Windows' cursor show count around XIHQ's hover cursor: the step XIHQ takes is always given back
+-- (whatever another app's cursor reads as), and a cursor left hidden with nothing of XIHQ's drawn comes back.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+package.loaded['lib.debug'] = { on = false, log = function () end };
+package.loaded['imgui'] = setmetatable({
+    GetIO = function () return { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false }; end,
+}, { __index = function () return function () return false; end; end });
+package.loaded['modules.camera.init'] = { lookActive = function () return false; end };
+
+local cursor = require('modules.ui.cursor');
+local count, otherApp, front, now;
+local function reset()
+    count, otherApp, front, now = 0, false, true, 0;
+    cursor.want, cursor.hid, cursor.fix, cursor.hidSince, cursor.onWindowThread = false, false, false, nil, true;
+    cursor.sys = {
+        -- GetCursorInfo: another app's cursor when the mouse is over it, else the game thread's count
+        showing = function () if otherApp then return true; end return count >= 0; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        now = function () return now; end,
+        front = function () return front; end,
+        busy = function () return nil; end,
+    };
+end
+
+test('XIHQ\'s step is given back even while another app\'s cursor reads as shown (it was forgotten: cursor lost)', function ()
+    reset();
+    cursor.want = true; cursor.apply();
+    eq(count, -1, 'hidden by XIHQ');
+    front, otherApp = false, true;           -- Alt-Tab: the mouse over another app, its cursor showing
+    cursor.release();
+    eq(count, 0, 'the step given back by count');
+    front, otherApp = true, false;
+    eq(cursor.sys.showing(), true, 'back in the game: shown');
+end);
+
+test('a cursor left hidden with nothing of XIHQ\'s drawn comes back after a moment', function ()
+    reset();
+    count = -1;                              -- a step left over from somewhere
+    cursor.fixHidden();
+    eq(count, -1, 'not at once (a look may be starting)');
+    now = 0.2; cursor.fixHidden();
+    eq(count, -1, 'not yet');
+    now = 0.4; cursor.fixHidden();
+    eq(count, 0, 'shown again');
+end);
+
+test('nothing is forced while the window is in the background, or while XIHQ draws its own', function ()
+    reset();
+    count = -1; front = false;
+    for i = 1, 10 do now = i * 0.1; cursor.fixHidden(); end
+    eq(count, -1, 'background: left alone');
+    front = true; cursor.want = true; cursor.hid = true;
+    for i = 11, 20 do now = i * 0.1; cursor.fixHidden(); end
+    eq(count, -1, 'XIHQ draws its own: left hidden');
+end);
+
+test('/xihq unstick (restore): shown whatever the count', function ()
+    reset();
+    count = -3;
+    cursor.restore();
+    eq(count, 0, 'up to 0');
+    count = 2;
+    cursor.restore();
+    eq(count >= 0, true, 'a shown one stays shown');
+end);
+
+return results;

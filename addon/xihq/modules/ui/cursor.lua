@@ -7,6 +7,12 @@
 * look does) and XIHQ draws its own: FFXIV's when the import has them (xiv\cursor\cursors.lua), else drawn.
 * Never while a look turns the camera (it hides the cursor itself), over a XIHQ window, in an event or a game
 * menu, with a button held, or with XIHQ off (classic mode). Settings: ui.hover_cursor = false turns it off.
+*
+* Windows' show count is the game thread's, but whether the cursor shows (GetCursorInfo) is whoever's window
+* has it: from another app it read as shown, XIHQ forgot its step without giving it back, and back in the game
+* the cursor was gone (a log, 2026-12-07). So XIHQ's step is always given back by count, never on that reading,
+* nothing is hidden while the window is in the background, and a cursor hidden with nothing of XIHQ's drawn or
+* turning the camera is shown again (M.fixHidden; /xihq unstick: M.restore).
 --]]
 
 local imgui = require('imgui');
@@ -23,6 +29,8 @@ int xihq_cur_GetCursorInfo(xihq_cur_info* info) __asm__("GetCursorInfo");
 int xihq_cur_ShowCursor(int show) __asm__("ShowCursor");
 uint32_t xihq_cur_GetCurrentThreadId(void) __asm__("GetCurrentThreadId");
 uint32_t xihq_cur_GetWindowThreadProcessId(void* hwnd, uint32_t* pid) __asm__("GetWindowThreadProcessId");
+void* xihq_cur_GetForegroundWindow(void) __asm__("GetForegroundWindow");
+uint32_t xihq_cur_GetCurrentProcessId(void) __asm__("GetCurrentProcessId");
 ]]);
 
 local function interact() return require('modules.ui.interact'); end
@@ -38,6 +46,14 @@ M.sys = {
     end,
     -- ShowCursor: returns the new show count.
     show = function (on) return ffi.C.xihq_cur_ShowCursor(on and 1 or 0); end,
+    -- True while the window in front is the game's (its process).
+    front = function ()
+        local fg = ffi.C.xihq_cur_GetForegroundWindow();
+        if fg == nil then return false; end
+        local pid = ffi.new('uint32_t[1]');
+        ffi.C.xihq_cur_GetWindowThreadProcessId(fg, pid);
+        return pid[0] == ffi.C.xihq_cur_GetCurrentProcessId();
+    end,
     now = os.clock,
     -- Why the cursor is left alone now (nil: it may change).
     busy = function ()
@@ -67,6 +83,21 @@ M.sys = {
 
 M.want = false;           -- XIHQ wants Windows' cursor hidden (its own drawn)
 M.onWindowThread = nil;   -- frames run on the window's thread (nil: not known yet)
+M.fix = false;            -- Windows' cursor to be shown again (count up to 0) at the next apply
+M.HIDDEN_FIX = 0.3;       -- seconds hidden with nothing of XIHQ's drawn before it is shown again
+
+local function inFront()
+    if not M.sys.front then return true; end
+    local ok, f = pcall(M.sys.front);
+    return not ok or f ~= false;
+end
+
+---Windows' cursor shown: its count brought up to 0 (as the camera's look leaves it).
+local function countToZero()
+    local n, count = 0, M.sys.show(true);
+    while count < 0 and n < 20 do count = M.sys.show(true); n = n + 1; end
+    if count > 0 then M.sys.show(false); end
+end
 
 local function sameThread()
     if M.onWindowThread == nil then
@@ -82,6 +113,10 @@ end
 ---hidden by the game or the camera, it's left so), or gives back XIHQ's step (the count capped at 0, as the
 ---camera leaves it).
 function M.apply()
+    if M.fix then
+        M.fix = false;
+        if not M.want then M.hid = false; countToZero(); return; end
+    end
     if M.want then
         if M.hid and not M.sys.showing() then return; end   -- still hidden by XIHQ
         M.hid = false;                                      -- (shown again by someone: the camera's look ending)
@@ -92,7 +127,8 @@ function M.apply()
     end
     if not M.hid then return; end
     M.hid = false;
-    if M.sys.showing() then return; end
+    -- XIHQ's step back, by count (capped at 0): not on GetCursorInfo, which reads another app's cursor when the
+    -- mouse is over it
     local count = M.sys.show(true);
     if count > 0 then M.sys.show(false); end
 end
@@ -110,6 +146,32 @@ end
 
 ---Gives Windows' cursor back, if XIHQ hid it.
 function M.release() want(false); end
+
+---Windows' cursor shown now, whatever hid it (/xihq unstick; unload).
+function M.restore()
+    M.want, M.fix = false, true;
+    M.hidSince = nil;
+    if sameThread() then M.apply(); end
+end
+
+---Nothing of XIHQ's drawn and no look: Windows' cursor hidden over the game window in front for HIDDEN_FIX
+---seconds is shown again (a step left over from somewhere).
+function M.fixHidden()
+    local okC, cam = pcall(require, 'modules.camera.init');
+    local looking = okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking));
+    local io = imgui.GetIO();
+    if M.want or looking or not inFront() or (io and io.MouseDrawCursor) or M.sys.showing() then
+        M.hidSince = nil;
+        return;
+    end
+    local now = M.sys.now();
+    M.hidSince = M.hidSince or now;
+    if now - M.hidSince < M.HIDDEN_FIX then return; end
+    M.hidSince = nil;
+    debug.log("cursor: Windows' hidden with nothing of XIHQ's drawn: shown again");
+    M.fix = true;
+    if sameThread() then M.apply(); end
+end
 
 ---The window's mouse messages (on its thread): where the cursor is shown and hidden when frames run on another.
 function M.mouse()
@@ -286,6 +348,7 @@ function M.point(kind) M.asked = { kind = kind or 'link', at = M.frames }; end
 local function asked(S)
     local a = M.asked;
     if not a or a.at < M.frames - 1 then M.asked = nil; return false; end
+    if not inFront() then return false; end
     if type(S) ~= 'table' or S.enabled == false or rawget(S, 'hover_cursor') == false then return false; end
     local list = loadImported();
     if not (list and list[a.kind]) then return false; end
@@ -303,9 +366,16 @@ local function asked(S)
 end
 
 ---Each frame (from the UI's draw). S: the ui settings.
+local frame;
 function M.frame(S)
+    frame(S);
+    if not M.want then pcall(M.fixHidden); end
+end
+
+frame = function (S)
     M.frames = M.frames + 1;
     if asked(S) then setKind(nil, nil, 'a XIHQ control'); return; end
+    if not inFront() then setKind(nil, nil, 'window in the background'); M.release(); return; end
     if not M.on(S) then setKind(nil, nil, 'off'); M.release(); return; end
     local io = imgui.GetIO();
     if not io or io.WantCaptureMouse or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.release(); return; end
@@ -333,6 +403,7 @@ function M.unload()
     setKind(nil, nil, 'unload');
     M.release();
     M.apply();   -- now, whatever the thread: no mouse message comes after
+    if not M.sys.showing() then M.fix = true; M.apply(); end   -- and shown, whatever left it hidden
 end
 
 return M;

@@ -73,6 +73,7 @@ function B.setOn(on)
     B.eaten, B.keys, B.owed = {}, {}, {};
     B.click, B.closing, B.lastMenu = nil, nil, '';
     B.actL = nil;
+    pcall(function () require('modules.ui.cursor').restore(); end);   -- Windows' cursor shown, either way
 end
 
 -- Windows calls are declared under xihq_btn_ names (__asm__ gives the real one): LuaJIT keeps the first
@@ -286,7 +287,9 @@ end
 
 ---/xihq unstick: the game out of its held-button state by hand. Every press it is owed a release for gets it,
 ---and it is given a whole click at the window's corner (a click on nothing: the command menu that opens is closed).
+---Windows' cursor is shown again too, whatever hid it.
 function B.unstick()
+    pcall(function () require('modules.ui.cursor').restore(); end);
     for b in pairs(B.down) do release(b, '/xihq unstick'); end
     B.actL = nil;
     giveClick(1, 1, '/xihq unstick');
