@@ -375,46 +375,237 @@ end
 -- ---------------------------------------------------------------- tooltip
 
 W.tipLines = nil;
+W.tipOpts = nil;
 
----Shows a tooltip by the cursor this frame. lines: { { text, col, size, bold }, ... } (a string is a line).
-function W.tip(lines)
-    W.tipLines = lines;
+---Shows a tooltip by the cursor this frame. lines: { { text, col, size, bold }, ... } (a string is a line), and
+---laid-out rows ({ rich = kind, ... }, W.TIP_ROWS). opts: { width = its least width (1080p px), foot = a line
+---under the panel ({ { text, col }, ... }) }.
+function W.tip(lines, opts)
+    W.tipLines, W.tipOpts = lines, opts;
 end
 
-function W.drawTip()
-    local lines = W.tipLines;
-    W.tipLines = nil;
-    if not lines then return; end
+-- Laid-out tooltip rows: each measures itself ({ w, h } at the scale) and draws into the width it is given.
+local R = {};
+W.TIP_ROWS = R;
+
+-- { rich = 'tags', text }: UNIQUE  UNTRADABLE, small capitals over the name
+R.tags = {
+    size = function (r) local w, h = W.measure(r[1], 12, true); return w, h; end,
+    draw = function (dl, r, x, y, w) W.textCentre(dl, x + w / 2, y, r[1], theme.C.title, 12, true); end,
+};
+-- { rich = 'head', icon = texture | false, glyph = an action, name, col, sub, right }: the icon, the name, and
+-- a line under it (what it is) with more at its right (a range, a count)
+local function headSizes(r)
     local s = S();
-    local maxW = 320 * s;
+    local icon = 40 * s;
+    local nw, nh = W.measure(r.name or '', 17);
+    local sw, sh = W.measure(r.sub or ' ', 13);
+    local rw = r.right and W.measure(r.right, 13) or 0;
+    return icon, nw, nh, sw, sh, rw;
+end
+R.head = {
+    size = function (r)
+        local s = S();
+        local icon, nw, nh, sw, sh, rw = headSizes(r);
+        return icon + 10 * s + math.max(nw, sw + (rw > 0 and rw + 24 * s or 0)), math.max(icon, nh + sh + 2 * s);
+    end,
+    draw = function (dl, r, x, y, w)
+        local s = S();
+        local icon, _, nh = headSizes(r);
+        if r.glyph then W.actionGlyph(dl, x, y, x + icon, y + icon, r.glyph);
+        else theme.slot(dl, x, y, x + icon, y + icon, r.icon or nil, false); end
+        local tx = x + icon + 10 * s;
+        local sub = r.sub and r.sub ~= '';
+        local ny = sub and y + 1 * s or y + (icon - nh) / 2;
+        W.text(dl, tx, ny, r.name or '', r.col or theme.C.title, 17);
+        if sub then W.text(dl, tx, ny + nh + 2 * s, r.sub, theme.C.text, 13); end
+        if r.right then W.textRight(dl, x + w, ny + nh + 2 * s, r.right, theme.C.text, 13); end
+    end,
+};
+-- { rich = 'pair', l, r, lcol, rcol }: a line with text at both ends
+R.pair = {
+    size = function (r)
+        local lw, lh = W.measure(r[1] or ' ', 13);
+        local rw = r[2] and W.measure(r[2], 13) or 0;
+        return lw + rw + 24 * S(), lh;
+    end,
+    draw = function (dl, r, x, y, w)
+        W.text(dl, x, y, r[1] or '', r.lcol or theme.C.text, 13);
+        if r[2] then W.textRight(dl, x + w, y, r[2], r.rcol or theme.C.text, 13); end
+    end,
+};
+-- { rich = 'stats', { label, value, diff, diffCol }, ... }: the main numbers, big, each over a thin bar
+local function statW(c)
+    local lw = W.measure(c[1] or '', 13);
+    local vw = W.measure(c[2] or '', 24);
+    local dw = c[3] and W.measure(c[3], 17) or 0;
+    return math.max(lw, vw + dw) + 18 * S();
+end
+R.stats = {
+    size = function (r)
+        local w = 0;
+        for _, c in ipairs(r) do w = math.max(w, statW(c)); end
+        local _, lh = W.measure('A', 13);
+        local _, vh = W.measure('0', 24);
+        return w * #r, lh + vh + 8 * S();
+    end,
+    draw = function (dl, r, x, y, w)
+        local s = S();
+        local n = math.max(1, #r);
+        local cw = w / n;
+        local _, lh = W.measure('A', 13);
+        local _, vh = W.measure('0', 24);
+        for i, c in ipairs(r) do
+            local x0, x1 = x + (i - 1) * cw, x + i * cw - 6 * s;
+            W.textRight(dl, x1, y, c[1] or '', theme.C.gold, 13);
+            local dw = c[3] and W.measure(c[3], 17) or 0;
+            local vy = y + lh;
+            W.textRight(dl, x1 - dw, vy, c[2] or '', theme.C.title, 24);
+            if c[3] then W.text(dl, x1 - dw, vy + 6 * s, c[3], c[4] or theme.C.text, 17); end
+            -- the bar: a dark track with a light edge, as XIV draws it under each number
+            local by = vy + vh + 2 * s;
+            dl:AddRectFilledMultiColor({ x0, by }, { x1, by + 4 * s }, theme.u32({ 0.32, 0.31, 0.29 }, 0.9),
+                theme.u32({ 0.32, 0.31, 0.29 }, 0.9), theme.u32({ 0.10, 0.10, 0.10 }, 0.9), theme.u32({ 0.10, 0.10, 0.10 }, 0.9));
+            dl:AddLine({ x0, by }, { x1, by }, theme.u32({ 1, 1, 1 }, 0.25), 1);
+        end
+    end,
+};
+-- { rich = 'rule' }: a thin line between sections
+R.rule = {
+    size = function () return 0, 7 * S(); end,
+    draw = function (dl, _, x, y, w) theme.rule(dl, x, x + w, y + 3 * S()); end,
+};
+-- { rich = 'section', text }: a section's name, dim, over a thin line
+R.section = {
+    size = function (r) local w, h = W.measure(r[1], 13); return w, h + 5 * S(); end,
+    draw = function (dl, r, x, y, w)
+        local _, h = W.measure(r[1], 13);
+        W.text(dl, x, y, r[1], theme.C.dim, 13);
+        theme.rule(dl, x, x + w, y + h + 2 * S());
+    end,
+};
+-- { rich = 'cols', { text, col }, ... }: short items two to a line (bonuses)
+local function colsLines(r) return math.ceil(#r / 2); end
+R.cols = {
+    size = function (r)
+        local w, h = 0, 0;
+        for _, c in ipairs(r) do local cw, ch = W.measure(c[1], 14); w, h = math.max(w, cw), math.max(h, ch); end
+        return (w + 12 * S()) * math.min(2, #r) + 8 * S(), (h + 2 * S()) * colsLines(r);
+    end,
+    draw = function (dl, r, x, y, w)
+        local _, h = W.measure('A', 14);
+        local s = S();
+        for i, c in ipairs(r) do
+            local row, col = math.floor((i - 1) / 2), (i - 1) % 2;
+            local cx = x + 8 * s + col * (w / 2);
+            W.text(dl, cx, y + row * (h + 2 * s), c[1], c[2] or theme.C.text, 14);
+        end
+    end,
+};
+-- { rich = 'kv', key, value, vcol }: a named fact (Acquired, Affinity)
+R.kv = {
+    size = function (r)
+        local vw, vh = W.measure(r[2] or '', 14);
+        return 96 * S() + vw, vh;
+    end,
+    draw = function (dl, r, x, y)
+        W.text(dl, x, y, r[1] or '', theme.C.gold, 14);
+        W.text(dl, x + 96 * S(), y, r[2] or '', r.vcol or theme.C.text, 14);
+    end,
+};
+
+---A tooltip's words as plain lines (for tests and the debug log): each laid-out row as one line.
+function W.tipText(lines)
+    local out = {};
+    for _, l in ipairs(lines or {}) do
+        if type(l) == 'string' then out[#out + 1] = l;
+        elseif l.rich == 'head' then
+            out[#out + 1] = table.concat({ l.name or '', l.sub or '', l.right or '' }, '  ');
+        elseif l.rich == 'pair' or l.rich == 'kv' then
+            out[#out + 1] = (l[1] or '') .. '  ' .. (l[2] or '');
+        elseif l.rich == 'stats' then
+            local cols = {};
+            for _, c in ipairs(l) do cols[#cols + 1] = (c[1] or '') .. ' ' .. (c[2] or '') .. (c[3] or ''); end
+            out[#out + 1] = table.concat(cols, '  ');
+        elseif l.rich == 'cols' then
+            local cols = {};
+            for _, c in ipairs(l) do cols[#cols + 1] = c[1]; end
+            out[#out + 1] = table.concat(cols, '  ');
+        elseif l.rich == 'rule' then out[#out + 1] = '---';
+        else out[#out + 1] = tostring(l[1] or ''); end
+    end
+    return table.concat(out, '\n');
+end
+
+---A tooltip's rows laid out (for drawing and tests): { rows, w, h } at the current scale.
+function W.tipLayout(lines, opts)
+    opts = opts or {};
+    local s = S();
+    local minW = (opts.width or 0) * s;
+    local maxW = math.max(320 * s, minW);
     local rows = {};
     for _, l in ipairs(lines) do
         if type(l) == 'string' then l = { l }; end
-        local size = l[3] or 14;
-        if l.wrap then
-            for _, w in ipairs(W.wrap(l[1], maxW, size)) do rows[#rows + 1] = { w, l[2], size, l[4] }; end
+        if l.rich and R[l.rich] then
+            rows[#rows + 1] = { rich = R[l.rich], row = l };
         else
-            rows[#rows + 1] = { l[1], l[2], size, l[4] };
+            local size = l[3] or 14;
+            if l.wrap then
+                for _, w in ipairs(W.wrap(l[1], maxW, size)) do rows[#rows + 1] = { w, l[2], size, l[4] }; end
+            else
+                rows[#rows + 1] = { l[1], l[2], size, l[4] };
+            end
         end
     end
-    local w, h = 0, 0;
+    local w, h = minW, 0;
     for _, r in ipairs(rows) do
-        local rw, rh = W.measure(r[1] == '' and ' ' or r[1], r[3], r[4]);
-        r.h = r[1] == '' and rh * 0.5 or rh;
-        w, h = math.max(w, rw), h + r.h + 2 * s;
+        local rw, rh;
+        if r.rich then
+            rw, rh = r.rich.size(r.row);
+        else
+            rw, rh = W.measure(r[1] == '' and ' ' or r[1], r[3], r[4]);
+            if r[1] == '' then rh = rh * 0.5; end
+        end
+        r.h = rh;
+        w, h = math.max(w, rw), h + rh + 2 * s;
     end
+    return rows, w, h;
+end
+
+function W.drawTip()
+    local lines, opts = W.tipLines, W.tipOpts or {};
+    W.tipLines, W.tipOpts = nil, nil;
+    if not lines then return; end
+    local s = S();
+    local rows, w, h = W.tipLayout(lines, opts);
     local pad = 12 * s;
+    local footH = 0;
+    if opts.foot then local _, fh = W.measure('A', 13); footH = fh + 4 * s; end
     local io = imgui.GetIO();
     local mx, my = imgui.GetMousePos();
     local x, y = mx + 18 * s, my + 18 * s;
     if x + w + pad * 2 > io.DisplaySize.x then x = mx - w - pad * 2 - 8 * s; end
-    if y + h + pad * 2 > io.DisplaySize.y then y = io.DisplaySize.y - h - pad * 2; end
+    if y + h + pad * 2 + footH > io.DisplaySize.y then y = io.DisplaySize.y - h - pad * 2 - footH; end
+    x, y = math.max(0, x), math.max(0, y);
     local dl = imgui.GetForegroundDrawList();
     theme.panel(dl, x, y, x + w + pad * 2, y + h + pad * 2);
     local cy = y + pad;
     for _, r in ipairs(rows) do
-        W.text(dl, x + pad, cy, r[1], r[2] or theme.C.text, r[3], r[4]);
+        if r.rich then
+            r.rich.draw(dl, r.row, x + pad, cy, w);
+        else
+            W.text(dl, x + pad, cy, r[1], r[2] or theme.C.text, r[3], r[4]);
+        end
         cy = cy + r.h + 2 * s;
+    end
+    if opts.foot then
+        local fw = 0;
+        for _, f in ipairs(opts.foot) do fw = fw + W.measure(f[1], 13); end
+        local fx, fy = x + pad + (w - fw) / 2, y + h + pad * 2 + 2 * s;
+        for _, f in ipairs(opts.foot) do
+            W.text(dl, fx, fy, f[1], f[2] or theme.C.text, 13);
+            fx = fx + W.measure(f[1], 13);
+        end
     end
 end
 

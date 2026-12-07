@@ -132,7 +132,13 @@ function M.packet_in(e)
         local price, kind, n = pkt.r32(s, 0x04), pkt.r8(s, 0x09), pkt.r32(s, 0x0C);
         local a = M.appraisal;
         if kind == 0 then
-            if a then a.price, a.count = price, n > 0 and n or a.count; end
+            if a then
+                a.price, a.count = price, n > 0 and n or a.count;
+                -- what one sells for, for the item's tooltip
+                if a.id and a.count and a.count > 0 then
+                    pcall(function () require('modules.ui.windows.itemtip').sellPrice[a.id] = math.floor(price / a.count); end);
+                end
+            end
         else
             say(('Sold %s%s for %d gil.'):format(n > 1 and (n .. ' ') or '', a and M.itemName(a.id) or 'it', price));
             M.appraisal = nil;

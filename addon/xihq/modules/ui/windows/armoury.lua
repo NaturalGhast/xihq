@@ -99,7 +99,7 @@ local function gearRow(it, x, y, w, h, worn)
             or (why and { why, theme.C.bad }) or nil;
         items.tip(it.res, { note = it.worn and ('Equipped: ' .. game.SLOTS[it.worn].label .. ', from ' .. game.bagName(it.bag))
                 or game.bagName(it.bag),
-            compare = (not it.worn) and worn or nil, hint = hint });
+            compare = (not it.worn) and worn or false, hint = hint, bag = it.bag, index = it.index, worn = it.worn ~= nil });
     end
     return hover, rclick, dbl;
 end

@@ -127,7 +127,7 @@ local function draw(win)
                 gear = { bag = it.bag, index = it.index, worn = w } });
             if hover and not W.drag then
                 items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
-                    hint = items.hintFor(it, w) });
+                    hint = items.hintFor(it, w), bag = it.bag, index = it.index, worn = w ~= nil });
             end
             if rclick then itemMenu(it, w); end
             if dbl then

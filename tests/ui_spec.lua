@@ -1656,6 +1656,134 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     for id, on in pairs(was) do if on then wm.open(id); else wm.close(id); end end
 end);
 
+test("item tooltips laid out as XIV's: tags, head, numbers against what you wear, jobs, bonuses, selling", function ()
+    local it = require('modules.ui.windows.itemtip');
+    local theme = require('modules.ui.theme');
+    -- XI's description read: the main numbers, "Name+N" bonuses, and the lines that are something else
+    local d = it.parse('DEF:22 HP+12 VIT+3\n"Store TP"+3 Haste+3%\nLatent effect: Attack+10');
+    eq(d.def, 22, 'DEF'); eq(#d.bonus, 4, 'four bonuses');
+    eq(d.bonus[3], '"Store TP"+3', 'a quoted bonus'); eq(d.bonus[4], 'Haste+3%', 'a per cent');
+    eq(d.text[1], 'Latent effect: Attack+10', 'a latent effect stays a line');
+    d = it.parse('DMG:28 Delay:240\nAccuracy-5');
+    eq(d.dmg, 28, 'DMG'); eq(d.delay, 240, 'Delay'); eq(d.bonus[1], 'Accuracy-5', 'a minus');
+    eq(it.statPairs('Enhances "Dual Wield" effect'), nil, 'words are not bonuses');
+    -- a head piece, Rare and Ex, that can't be sold or put up
+    RES.items[12500] = { Id = 12500, Name = { 'Test Cap' }, Description = { 'DEF:6 HP+5\nVIT+1' }, Type = 5,
+        Slots = 0x10, Jobs = bit.bor(bit.lshift(1, 3), bit.lshift(1, 5)), Level = 7, Races = 0x1FE, StackSize = 1,
+        Flags = bit.bor(0x8000, 0x4000, 0x1000, 0x0040), ItemLevel = 0 };
+    local worn = { name = 'Old Cap', res = { Description = { 'DEF:4' } } };
+    local lines, opts = it.lines(RES.items[12500], { compare = worn });
+    local t = W.tipText(lines);
+    eq(lines[1].rich, 'tags', 'tags first'); eq(lines[1][1], 'UNIQUE   UNTRADABLE', 'Rare and Ex');
+    eq(lines[2].rich, 'head', 'then the icon and name'); eq(lines[2].name, 'Test Cap', 'its name');
+    eq(t:find('Head  (Total: 0)', 1, true) ~= nil, true, 'what it is and how many: ' .. t);
+    eq(t:find('Defense 6(+2)', 1, true) ~= nil, true, 'Defense, better than what you wear');
+    local jobs, lv, stats;
+    for _, l in ipairs(lines) do
+        if l[1] == 'WHM RDM' then jobs = l; end
+        if l[1] == 'Lv. 7' then lv = l; end
+        if l.rich == 'stats' then stats = l; end
+    end
+    eq(stats[1][4], theme.C.good, 'the difference in green');
+    eq(jobs and jobs[2], theme.C.good, 'your job (WHM) can use it: green');
+    eq(lv and lv[2], theme.C.good, 'your level is enough: green');
+    eq(t:find('Bonuses', 1, true) ~= nil and t:find('HP+5  VIT+1', 1, true) ~= nil, true, 'its bonuses');
+    eq(t:find('Unsellable  Market Prohibited', 1, true) ~= nil, true, 'not for sale anywhere');
+    eq(opts.width, it.WIDTH, 'XIV\'s width'); eq(opts.foot[1][1], 'Alt Key', 'the Alt hint under it');
+    -- worse than what you wear: red; worn itself, or nothing to compare: no difference
+    lines = it.lines(RES.items[12500], { compare = { name = 'Better Cap', res = { Description = { 'DEF:9' } } } });
+    eq(W.tipText(lines):find('Defense 6(-3)', 1, true) ~= nil, true, 'worse: minus');
+    lines = it.lines(RES.items[12500], { compare = worn, worn = true });
+    eq(W.tipText(lines):find('Defense 6\n', 1, true) ~= nil or W.tipText(lines):find('Defense 6$') ~= nil
+        or W.tipText(lines):find('(+', 1, true) == nil, true, 'worn: no difference');
+    -- a job that can't use it: the job list white
+    RES.items[12500].Jobs = bit.lshift(1, 1);
+    for _, l in ipairs((it.lines(RES.items[12500], { compare = false }))) do
+        if l[1] == 'WAR' then eq(l[2], theme.C.text, 'not your job: white'); end
+        if l[1] == 'Lv. 7' then eq(l[2], theme.C.text, 'not usable: the level white too'); end
+    end
+    -- a weapon: Damage and Delay, lower delay better
+    local knifeSkill = RES.items[16465].Skill;
+    RES.items[16465].Skill = 2;
+    lines = it.lines(RES.items[16465], { compare = { name = 'Slow Knife', res = { Description = { 'DMG:2 Delay:200' } } } });
+    t = W.tipText(lines);
+    eq(t:find('Damage 3(+1)', 1, true) ~= nil and t:find('Delay 183(-17)', 1, true) ~= nil, true, 'weapon numbers: ' .. t);
+    for _, l in ipairs(lines) do if l.rich == 'stats' then eq(l[2][4], theme.C.good, 'quicker: green'); end end
+    eq(t:find('Dagger', 1, true) ~= nil, true, 'a weapon is its skill');
+    eq(t:find('All Jobs', 1, true) ~= nil, true, 'every job');
+    RES.items[16465].Skill = knifeSkill;
+    -- not gear: its description under a rule; a stack's count; a known sell price
+    it.sellPrice[4112] = 12;
+    RES.items[4112].Id = 4112;
+    lines = it.lines(RES.items[4112], { count = 3 });
+    t = W.tipText(lines);
+    eq(t:find('Usable Item', 1, true) ~= nil, true, 'what it is: ' .. t);
+    eq(t:find('---\nRestores 50 HP.', 1, true) ~= nil, true, 'the description under a rule');
+    eq(t:find('Sells for 12 gil', 1, true) ~= nil, true, 'the price a shop said');
+    it.sellPrice[4112] = nil;
+    RES.items[4112].Id = nil;
+    -- laid out at least XIV's width, every row with a size
+    local rows, w = W.tipLayout(lines, opts);
+    eq(w >= it.WIDTH * require('modules.ui.theme').s, true, 'at least its width');
+    for _, r in ipairs(rows) do eq(r.h ~= nil, true, 'each row measured'); end
+    -- drawn with every kind of row (stand-in ImGui): no errors
+    W.tip(it.lines(RES.items[12500], { compare = worn }));
+    W.drawTip();
+    eq(W.tipLines, nil, 'drawn and cleared');
+    -- Alt held: hidden
+    local imgui = require('imgui');
+    local realIO = imgui.GetIO;
+    imgui.GetIO = function () local io = realIO(); io.KeyAlt = true; return io; end
+    it.tip(RES.items[4112]);
+    eq(W.tipLines, nil, 'Alt: no item details');
+    eq(it.hover(4112), false, 'Alt: none in chat either');
+    imgui.GetIO = realIO;
+    -- the chat log's hook: an item id, drawn at once
+    eq(it.hover(4112), true, 'an item hovered in chat');
+    eq(W.tipLines, nil, 'drawn there and then');
+    eq(it.hover(0), false, 'no item');
+    eq(it.hover(99999), false, 'an unknown item');
+    RES.items[12500] = nil;
+end);
+
+test("action tooltips laid out as XIV's: kind, range, cast / recast / cost, description, acquired, affinity", function ()
+    local tip = require('modules.ui.windows.actiontip');
+    local theme = require('modules.ui.theme');
+    local rm = AshitaCore:GetResourceManager();
+    rm.GetSpellRange = function () return 20.4; end
+    local realSpell = rm.GetSpellById;
+    rm.GetSpellById = function (self, id)
+        local sp = realSpell(self, id);
+        if sp then sp.AreaRange = id == 1 and 10 or 0; sp.LevelRequired = { [4] = 1, [6] = 3 }; end
+        return sp;
+    end
+    local cure = game.resolve({ kind = 'ma', id = 1, name = 'Cure' });
+    local lines, opts = tip.lines(cure, 'Click: use');
+    local t = W.tipText(lines);
+    eq(lines[1].rich, 'head', 'the icon, name and kind first');
+    eq(lines[1].sub, 'White Magic', 'its kind'); eq(lines[1].glyph, cure, 'the action\'s own icon');
+    eq(lines[1].right, 'Range 20.4y   Radius 10y', 'range and radius');
+    eq(t:find('Cast 2.00s  Recast 5.00s  MP Cost 8', 1, true) ~= nil, true, 'the numbers: ' .. t);
+    eq(t:find('Restores HP.', 1, true) ~= nil, true, 'the description');
+    local acq;
+    for _, l in ipairs(lines) do if l.rich == 'kv' and l[1] == 'Acquired' then acq = l; end end
+    eq(acq and acq[2], 'WHM Lv. 1', 'the job and level it comes at');
+    eq(acq.vcol, theme.C.good, 'your main job: green');
+    eq(t:find('Affinity  WHM RDM', 1, true) ~= nil, true, 'the jobs that learn it');
+    eq(opts.width, tip.WIDTH, 'XIV\'s width');
+    -- no range from Ashita: none shown
+    rm.GetSpellRange = nil;
+    eq(tip.lines(cure)[1].right, 'Radius 10y', 'only what is known');
+    -- a weapon skill: its TP cost
+    t = W.tipText((tip.lines({ kind = 'ws', id = 1, name = 'Fast Blade', desc = 'Two hits.' })));
+    eq(t:find('Weapon Skill', 1, true) ~= nil and t:find('TP Cost 1000', 1, true) ~= nil, true, 'a weapon skill: ' .. t);
+    -- drawn (stand-in ImGui): no errors
+    W.tip(tip.lines(cure, 'Click: use'));
+    W.drawTip();
+    eq(W.tipLines, nil, 'drawn');
+    rm.GetSpellById = realSpell;
+end);
+
 test("item info: XIV's tooltip for the item a game menu is on, only while its item info would show", function ()
     local gamestate = require('lib.gamestate');
     local talk = require('modules.ui.windows.talk');
@@ -1669,12 +1797,10 @@ test("item info: XIV's tooltip for the item a game menu is on, only while its it
     W.tipLines = nil;
     talk.openNames = { inventor = true, iteminfo = true };
     eq(ui.itemInfo(), 16465, 'shown for the item the game\'s cursor is on');
-    local text = {};
-    for _, l in ipairs(W.tipLines or {}) do text[#text + 1] = type(l) == 'table' and l[1] or l; end
-    text = table.concat(text, '|');
+    local text = W.tipText(W.tipLines);
     eq(text:find('Bronze Knife', 1, true) ~= nil, true, 'its name: ' .. text);
-    eq(text:find('DMG:3 Delay:183', 1, true) ~= nil, true, 'its description');
-    eq(text:find('Lv.1', 1, true) ~= nil, true, 'its level');
+    eq(text:find('Damage 3', 1, true) ~= nil and text:find('Delay 183', 1, true) ~= nil, true, 'its numbers: ' .. text);
+    eq(text:find('Lv. 1', 1, true) ~= nil, true, 'its level');
     W.tipLines = nil;
     sel = 0;
     eq(ui.itemInfo(), nil, 'no item under the game\'s cursor: nothing');
@@ -2342,15 +2468,13 @@ end);
 test('a hotbar slot shows the same tooltip as Actions & Traits', function ()
     local tip = require('modules.ui.windows.actiontip');
     local function text(a, hint)
-        local out = {};
-        for _, l in ipairs(tip.lines(a, hint)) do out[#out + 1] = type(l) == 'table' and tostring(l[1]) or l; end
-        return table.concat(out, '\n');
+        return W.tipText((tip.lines(a, hint)));
     end
     local cure = game.resolve({ kind = 'ma', id = 1, name = 'Cure' });
     local t = text(cure, 'Click: use  ·  Drag off: remove');
     eq(t:find('Restores HP.', 1, true) ~= nil, true, 'the spell\'s description');
-    eq(t:find('8 MP', 1, true) ~= nil, true, 'its cost');
-    eq(t:find('Cast 2.0s', 1, true) ~= nil, true, 'its cast time');
+    eq(t:find('MP Cost 8', 1, true) ~= nil, true, 'its cost: ' .. t);
+    eq(t:find('Cast 2.00s', 1, true) ~= nil, true, 'its cast time');
     eq(t:find('Drag off: remove', 1, true) ~= nil, true, 'the hotbar\'s hint');
     local provoke = game.resolve({ kind = 'ja', id = 0x210, name = 'Provoke' });
     eq(text(provoke):find('Goads an enemy.', 1, true) ~= nil, true, 'the ability\'s description');
@@ -3791,10 +3915,8 @@ test('macros: a tooltip, MP / TP it needs and a cooldown, respected when pressed
     m.mp, m.cooldown = 50, 30;
     local a = game.resolve({ kind = 'macro', id = id });
     eq(a.desc, 'Big heal, then a word to the party.', 'its tooltip text');
-    local tip = {};
-    for _, l in ipairs(require('modules.ui.windows.actiontip').lines(a)) do tip[#tip + 1] = type(l) == 'table' and l[1] or l; end
-    tip = table.concat(tip, '|');
-    eq(tip:find('50 MP', 1, true) ~= nil and tip:find('Cooldown 30s', 1, true) ~= nil, true, 'its rules in the tooltip: ' .. tip);
+    local tip = W.tipText((require('modules.ui.windows.actiontip').lines(a)));
+    eq(tip:find('MP Cost 50', 1, true) ~= nil and tip:find('Cooldown 30.00s', 1, true) ~= nil, true, 'its rules in the tooltip: ' .. tip);
     -- you have 30 MP: not run
     sent = {};
     eq(game.use(a), nil, 'not run');
