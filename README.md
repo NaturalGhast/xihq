@@ -195,7 +195,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | [Windows, menus and the HUD](docs/windows.md) | Every window, the menu bar, the System menu, targeting, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
-| [Hotbars and macros](docs/hotbars.md) | Pages, a set for each job, the lock, skillchain highlights, macros and their editor |
+| [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, skillchain highlights, macros and their editor |
 | [Gear sets](docs/gear-sets.md) | Saving sets, glamour links, `/equipset` |
 | [The chat window and tabs](docs/chat.md) | Tabs, channels, typing, copy and paste |
 | [NPC dialogue and choices](docs/npc-dialogue.md) | The talk box, choices, speech balloons, BattleTalk |

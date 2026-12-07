@@ -41,16 +41,17 @@ the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Defa
 - Drag it off the bar to remove it, or onto another slot to move it.
 - Or right-click it, then **Remove**.
 
-<!-- section to come: Edit mode. The hotbar-layouts-and-per-job session is adding it; write how to turn it
-on, what it allows, and how it differs from the lock, once it lands. -->
+## Edit mode and the lock
 
-## The lock
+The lock at the right end of hotbar 1 switches between editing the hotbars and using them.
 
-- Click the lock at the right end of hotbar 1. Its tooltip says *Hotbars locked* or *Hotbars unlocked*.
-  **Lock hotbars** on the Hotbars page is the same setting. They start unlocked.
-- While locked, nothing can be dragged off or between slots, and right-click has no *Remove*. You can
-  still drop actions and items on from their windows.
-- Click the lock again to unlock.
+- **Unlocked (edit mode)**: drag slots off to remove them, drag them between slots, and right-click for
+  **Remove**. The hotbars start unlocked.
+- **Locked**: slots stay where they are, so nothing is dragged off by mistake in a fight. Right-click
+  has no *Remove*. You can still drop actions and items on from their windows.
+
+Click the lock to switch. Its tooltip says *Hotbars locked* or *Hotbars unlocked*. **Lock hotbars** on the
+Hotbars page is the same setting.
 
 ## Pages
 
@@ -65,7 +66,9 @@ There are ten hotbar sets, and each bar shows one of them (its own, to start).
 A paged bar's slot keys use whichever set it shows. Turn Paging off and the bar goes back to its own
 set.
 
-## A set for each job
+## Job locking: a set for each job
+
+The hotbars are locked to your job: change job and they change with you.
 
 **A set for each job and support job** (on to start) gives every main and support job pair its own
 hotbars. WAR/NIN and WAR/SAM each keep their own. A pair you play for the first time starts as a copy
@@ -77,11 +80,9 @@ of your main job's last set. Turn it off to have one set for every job.
 - **Copy from**: puts another job pair's hotbars onto the ones you're looking at now.
 - **Clear these hotbars**: empties every slot of the set you're looking at. It asks first.
 
-With that on, who an action belongs to: a spell, the jobs that learn it; a job ability, its job; a macro, the job you
-give it in its editor ([Tie it to a job](#tie-a-macro-to-a-job)); anything else, your main job.
-
-<!-- section to come: Job locking. The hotbar-layouts-and-per-job session is adding it; write what it locks,
-how to turn it on, and what happens when you change job, once it lands. -->
+With the support job option on, who an action belongs to: a spell, the jobs that learn it; a job
+ability, its job; a macro, the job you give it in its editor ([Tie a macro to a job](#tie-a-macro-to-a-job));
+anything else, your main job.
 
 ## Macros
 
@@ -137,7 +138,7 @@ In the editor:
 - **Job**: *Any job*, your main job, your support job, or any one job. A macro tied to a job shows that
   job on its tile.
 - With **Support job actions follow the support job** on, a macro tied to your support job moves with
-  that job, as its spells and abilities do. See [A set for each job](#a-set-for-each-job).
+  that job, as its spells and abilities do. See [Job locking](#job-locking-a-set-for-each-job).
 
 ### Light it up in skillchains
 
