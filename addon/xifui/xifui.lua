@@ -269,6 +269,7 @@ ashita.events.register('key_data', 'xifui_key_data', function (e)
     keys.key_data(e);
 end);
 ashita.events.register('key_state', 'xifui_key_state', function (e)
+    pcall(require('lib.keypass').key_state, e);   -- keys held before a window was clicked stay held
     chatmod.key_state(e);
     if e.data_raw and typingInWindow() then
         local p = ffi.cast('uint8_t*', e.data_raw);

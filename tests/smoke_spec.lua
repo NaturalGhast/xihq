@@ -175,6 +175,37 @@ test('a click on a window leaves held keys with the game; typing keeps them', fu
     rawset(imgui, 'SetNextFrameWantCaptureKeyboard', savedNext);
 end);
 
+test('keys held before a window is clicked stay with the game while it is held', function ()
+    local keypass = require('lib.keypass');
+    local ffi = require('ffi');
+    local savedIO, savedActive, savedPhys = imgui.GetIO, imgui.IsAnyItemActive, keypass.physical;
+    local io = { WantTextInput = false, WantCaptureMouse = false };
+    local active, down = false, { [0x11] = true };
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'IsAnyItemActive', function () return active; end);
+    keypass.physical = function (k) return down[k] == true; end;
+    local buf = ffi.new('uint8_t[256]');
+    local e = { data_raw = buf };
+    buf[0x11] = 0x80;
+    keypass.key_state(e);                       -- running, nothing clicked
+    eq(buf[0x11], 0x80, 'as it was');
+    active = true; buf[0x11] = 0;               -- a tab held: the key state comes without W
+    keypass.key_state(e);
+    eq(buf[0x11], 0x80, 'W put back');
+    buf[0x1E] = 0; keypass.key_state(e);
+    eq(buf[0x1E], 0, 'a key not held before stays as it is');
+    down[0x11] = nil; buf[0x11] = 0;            -- W let go during the click
+    keypass.key_state(e);
+    eq(buf[0x11], 0, 'let go: not put back');
+    down[0x11] = true; active = false; buf[0x11] = 0x80; keypass.key_state(e);
+    active = true; io.WantTextInput = true; buf[0x11] = 0;
+    keypass.key_state(e);
+    eq(buf[0x11], 0, 'typing in a text box: left alone');
+    rawset(imgui, 'GetIO', savedIO);
+    rawset(imgui, 'IsAnyItemActive', savedActive);
+    keypass.physical = savedPhys;
+end);
+
 test('frames draw without errors', function ()
     for k = 1, 3 do chat.draw(2.0); end
     eq(drawn.text > 0, true, 'text drawn');
