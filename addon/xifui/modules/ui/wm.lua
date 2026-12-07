@@ -421,6 +421,57 @@ local function drawHud(def, st, sw, sh)
     if not okWin then error(errWin, 0); end
 end
 
+-- ---------------------------------------------------------------- keeping places when sizes change
+-- A window's place is its top-left corner in screen pixels. When the base size, the default size or the
+-- screen changes, each window keeps where it is anchored, as FFXIV's: in the left third of the screen its
+-- left edge stays, in the right third its right edge, in the middle its centre (the same up and down), so
+-- a centred hotbar stays centred at 150% or 300%.
+
+---One axis: the new top-left for a box w0 long at p0 on a screen n0 long, now w1 long on a screen n1.
+function M.anchorAxis(p0, w0, n0, w1, n1)
+    local c = p0 + w0 / 2;
+    if c < n0 / 3 then return p0; end   -- left / top: its edge stays
+    if c > n0 * 2 / 3 then return n1 - (n0 - (p0 + w0)) - w1; end   -- right / bottom: its gap to the edge stays
+    return c * n1 / n0 - w1 / 2;   -- middle: its centre, at the same share of the screen
+end
+
+local function num(t, k) local v = t and rawget(t, k); return type(v) == 'number' and v or nil; end
+
+---Moves every placed window for a change of base size, default size or screen (from what they were
+---placed at, kept in the settings). Nothing while HUD Layout is open.
+function M.reanchor(sw, sh)
+    local S = M.S;
+    local base, scale = M.baseS, num(S, 'scale') or 1;
+    local b0, s0, w0, h0 = num(S, 'placed_base'), num(S, 'placed_scale'), num(S, 'placed_sw'), num(S, 'placed_sh');
+    if b0 == base and s0 == scale and w0 == sw and h0 == sh then return false; end
+    S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = base, scale, sw, sh;
+    if not (b0 and s0 and w0 and h0) or w0 <= 0 or h0 <= 0 then return false; end
+    for _, def in ipairs(M.list) do
+        local st = S.windows and S.windows[def.id];
+        local x, y = num(st, 'x'), num(st, 'y');
+        if x and y and not def.dock then
+            local bw0, bh0, bw1, bh1;
+            if def.hud then
+                local own = M.ownSize(st);
+                bw0, bh0 = M.hudBox(def, b0 * (own or s0));
+                bw1, bh1 = M.hudBox(def, base * (own or scale));
+            else
+                local ww, wh = num(st, 'w') or def.w or 0, num(st, 'h') or def.h or 0;
+                bw0, bh0, bw1, bh1 = ww * b0 * s0, wh * b0 * s0, ww * base * scale, wh * base * scale;
+            end
+            local nx = M.anchorAxis(x, bw0, w0, bw1, sw);
+            local ny = M.anchorAxis(y, bh0, h0, bh1, sh);
+            -- kept on the screen
+            nx = math.max(0, math.min(nx, sw - bw1));
+            ny = math.max(0, math.min(ny, sh - bh1));
+            st.x, st.y = math.floor(nx + 0.5), math.floor(ny + 0.5);
+            if not def.hud then moving[def.id] = true; end   -- ImGui is told the new place
+        end
+    end
+    if M.saved then pcall(M.saved); end
+    return true;
+end
+
 function M.draw(scale)
     M.frames = (M.frames or 0) + 1;
     local io = imgui.GetIO();
@@ -428,6 +479,7 @@ function M.draw(scale)
     M.baseS = M.base(scale);
     theme.s = M.baseS * (M.S.scale or 1);
     local ed = M.editor and M.editor.on and M.editor;
+    if not ed and sw > 0 and sh > 0 then pcall(M.reanchor, sw, sh); end
     M.popupOpen = imgui.IsPopupOpen('', ImGuiPopupFlags_AnyPopupId + ImGuiPopupFlags_AnyPopupLevel);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
     imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);

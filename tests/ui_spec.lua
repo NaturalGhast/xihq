@@ -3587,4 +3587,33 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
     sc.chains = {};
 end);
 
+test('sizes: a change of base size keeps a centred element centred, an edge one at its edge', function ()
+    local wm = ui.wm;
+    local S = wm.S;
+    local saved = {};
+    for id, st in pairs(S.windows) do saved[id] = { rawget(st, 'x'), rawget(st, 'y') }; end
+    local keepBase = wm.baseS;
+    S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
+    local hb = S.windows.hotbar1 or {}; S.windows.hotbar1 = hb;
+    local party = S.windows.party or {}; S.windows.party = party;
+    local own = wm.ownSize(hb) or (rawget(S, 'scale') or 1);
+    wm.baseS = 1;
+    local w1, h1 = wm.hudBox(wm.defs.hotbar1, own);
+    hb.x, hb.y = math.floor((1920 - w1) / 2), 1080 - 40 - h1;
+    party.x, party.y = 20, 300;
+    eq(wm.reanchor(1920, 1080), false, 'first: only noted');
+    wm.baseS = 2;   -- 150% to 300%
+    eq(wm.reanchor(1920, 1080), true, 'moved');
+    local w2, h2 = wm.hudBox(wm.defs.hotbar1, 2 * own);
+    eq(math.abs(hb.x + w2 / 2 - 960) <= 1, true, 'the hotbar stays centred');
+    eq(math.abs((1080 - (hb.y + h2)) - 40) <= 1, true, 'and as far from the bottom');
+    eq(party.x, 20, 'the party list keeps its left edge');
+    eq(wm.reanchor(1920, 1080), false, 'no change, no move');
+    eq(wm.anchorAxis(100, 200, 1920, 400, 3840), 100, 'left third: the edge');
+    eq(wm.anchorAxis(1620, 200, 1920, 400, 3840), 3840 - 100 - 400, 'right third: the gap to the edge');
+    wm.baseS = keepBase;
+    for id, xy in pairs(saved) do local st = S.windows[id]; st.x, st.y = xy[1], xy[2]; end
+    S.placed_base, S.placed_scale, S.placed_sw, S.placed_sh = nil, nil, nil, nil;
+end);
+
 return results;
