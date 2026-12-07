@@ -1,6 +1,6 @@
 # Hotbars
 
-Ten hotbars of twelve slots each, in FFXIV's look. Put spells, abilities, weapon skills, items and
+Ten hotbars of twelve slots each, in XIV's look. Put spells, abilities, weapon skills, items and
 macros on them. They can page through sets, keep a set for each job, and be locked so nothing is
 dragged off by mistake.
 
@@ -8,7 +8,7 @@ dragged off by mistake.
 
 ## What's on a hotbar
 
-- **Key label** at the top left of each slot, written as FFXIV does: `1`, `c1` (Ctrl+1), `a1` (Alt+1),
+- **Key label** at the top left of each slot, written as XIV does: `1`, `c1` (Ctrl+1), `a1` (Alt+1),
   `s1` (Shift+1).
 - An **MP cost** in pink at the bottom left, and an item's count (`x 12`) at the bottom right.
 - A **recast sweep** that clears clockwise, with the seconds left.
@@ -49,7 +49,7 @@ Move and size the hotbars in [HUD Layout](hud-layout.md).
 
 ### Pages
 
-Like FFXIV, there are ten hotbar sets, and each bar shows one of them (its own, to start).
+Like XIV, there are ten hotbar sets, and each bar shows one of them (its own, to start).
 
 1. Turn on **Paging** for a bar. Bar 1 has it on to start.
 2. Arrows and the set's number appear at the bar's left. Click them to step through the sets.

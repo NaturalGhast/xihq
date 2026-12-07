@@ -1,6 +1,6 @@
 # NPC dialogue and choices
 
-Talk to an NPC and their words show in a box at the bottom of the screen, as in FFXIV, instead of in
+Talk to an NPC and their words show in a box at the bottom of the screen, as in XIV, instead of in
 the chat log. When the NPC asks you something, the answers are listed above the box. Click one.
 Outside events, NPCs, trusts, pets and other players speak in speech balloons over their heads.
 

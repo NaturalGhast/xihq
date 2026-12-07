@@ -1,7 +1,7 @@
-# FFXIV UI reference notes
+# XIV UI reference notes
 
-Observed in FFXIV (the XIV Forever offline client, patch 7.58, 3840x2160, borderless) on 2026-12-06, to
-style-match xifui. Text only: no FFXIV images belong in this repo.
+Observed in XIV (the XIV Forever offline client, patch 7.58, 3840x2160, borderless) on 2026-12-06, to
+style-match xifui. Text only: no XIV images belong in this repo.
 
 ## Two kinds of UI
 

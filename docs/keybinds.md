@@ -51,8 +51,8 @@ If another control was on that key, it loses it, and a note under the preset say
 
 **Start from a layout**
 - **Start from** puts every control back on one layout's keys and clears your changes:
-  - **FFXI (the game's keys)**: A and D turn the character to run that way.
-  - **WoW / FFXIV style**: A and D turn, Q and E strafe, S backs up while still facing ahead.
+  - **XI (the game's keys)**: A and D turn the character to run that way.
+  - **WoW / XIV style**: A and D turn, Q and E strafe, S backs up while still facing ahead.
 - The same from chat: `/xifui keys game` or `/xifui keys wow`.
 
 **Turn speed**

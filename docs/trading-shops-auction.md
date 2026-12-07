@@ -1,7 +1,7 @@
 # Trading, shops and the auction house
 
 xifui has its own windows for trading items to NPCs, trading with players, buying and selling at NPC
-shops, bazaars, and the auction house. They look like FFXIV's and open where the game would open its
+shops, bazaars, and the auction house. They look like XIV's and open where the game would open its
 own menu.
 
 <!-- screenshot: Auction House, Browse tab, a category open with SINGLE / STACK counts and an item's LAST SALES -->

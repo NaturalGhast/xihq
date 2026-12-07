@@ -1,45 +1,44 @@
-# The FFXIV look: import, themes and typefaces
+# The XIV look: import, themes and typefaces
 
-Out of the box, xifui draws its windows itself, in FFXIV's colours and layout. If you have FFXIV
-installed, xifui can import FFXIV's own interface textures and typefaces from your copy, so its windows,
-bars, hotbars, maps and chat look like FFXIV's.
+Out of the box, xifui draws its windows itself, in XIV's colours and layout. If you have XIV
+installed, xifui can import XIV's own interface textures and typefaces from your copy, so its windows,
+bars, hotbars, maps and chat look like XIV's.
 
-<!-- screenshot: the same window twice, drawn look (no import) and imported look side by side -->
-<!-- screenshot: xifui Configuration, Windows page, the FFXIV look section with the import status under the button -->
+<!-- screenshot: xifui Configuration, Windows page, the XIV look section and the Theme picker, taken with XIV's look switched off (drawn look only) -->
 
 ## Why it's an import
 
-FFXIV's art and fonts belong to Square Enix. **xifui never ships any of it**: not in its source, not in
-its releases. The importer copies them from **your own** FFXIV install into your Ashita settings
+XIV's art and fonts aren't xifui's to give away, so **xifui never ships any of it**: not in its source,
+not in its releases. The importer copies them from **your own** XIV install into your Ashita settings
 folder, `Ashita\config\addons\xifui\xiv`, where only your copy of xifui reads them.
 
 Without the import, xifui works fully in its own drawn look.
 
 ## How to import
 
-1. `/xifui`, then the **Windows** page, down to **FFXIV look**.
-2. Press **Import from FFXIV**.
+1. `/xifui`, then the **Windows** page, down to **XIV look**.
+2. Press **Import from XIV**.
 3. The import runs in the background while you play. Its progress shows under the button.
 4. When it's done the look changes at once, with no reload. The section then says *Imported from your
-   FFXIV client*, and the button reads **Re-import**.
+   XIV client*, and the button reads **Re-import**.
 
-Import again after updating xifui, since newer versions may use more of FFXIV's pieces.
+Import again after updating xifui, since newer versions may use more of XIV's pieces.
 
-### If FFXIV isn't found
+### If XIV isn't found
 
-The importer looks for FFXIV by itself: XIVLauncher's setting, Windows' list of installed programs, the
-Square Enix and Steam installs and every Steam library, and the usual folders on each drive. On Linux it
+The importer looks for XIV by itself: XIVLauncher's setting, Windows' list of installed programs, the
+official and Steam installs and every Steam library, and the usual folders on each drive. On Linux it
 also looks in your home folder: Steam (native, Flatpak and Snap), XIVLauncher.Core, Lutris and Wine
 prefixes.
 
-If it says FFXIV wasn't found:
-1. Type the folder FFXIV is installed in (or its `game` folder, the one with `sqpack` in it) in
-   **FFXIV folder**. On Linux, a Linux path works too.
+If it says XIV wasn't found:
+1. Type the folder XIV is installed in (or its `game` folder, the one with `sqpack` in it) in
+   **XIV folder**. On Linux, a Linux path works too.
 2. Press the button again.
 
 ### If the button says the importer is missing
 
-The importer is a small program of xifui's own, `xifui-xivimport.exe`. It holds nothing from FFXIV.
+The importer is a small program of xifui's own, `xifui-xivimport.exe`. It holds nothing from XIV.
 `tools\install.ps1` builds it with [Rust](https://rustup.rs) the first time and puts it beside the
 add-on. Install Rust, run the install again, and the button works. See [Linux](linux.md) for Linux.
 
@@ -47,18 +46,18 @@ add-on. Install Rust, run the install again, and the button works. See [Linux](l
 
 Beside the button, each on its own:
 
-- **FFXIV's look**: windows, bars and buttons in the imported textures. Off (or not imported): xifui's
-  drawn look in FFXIV's colours. It switches at once, so you can compare the two.
-- **FFXIV's typefaces**: titles, labels, text and numbers in FFXIV's fonts. Off (or not imported): Segoe
+- **XIV's look**: windows, bars and buttons in the imported textures. Off (or not imported): xifui's
+  drawn look in XIV's colours. It switches at once, so you can compare the two.
+- **XIV's typefaces**: titles, labels, text and numbers in XIV's fonts. Off (or not imported): Segoe
   UI (on Linux, the system's sans). Either switch can be on without the other.
 
 ## Themes
 
-FFXIV's interface themes are all here: **Dark**, **Light**, **Classic FF**, **Clear Blue**, **Clear
+XIV's interface themes are all here: **Dark**, **Light**, **Classic FF**, **Clear Blue**, **Clear
 White**, **Clear Green**, and the two newer clear ones, which xifui calls **Clear Black** and **Clear
 Pink** by how they look. Pick one in **Theme**, under the two switches. It changes at once.
 
-- The import brings every theme your FFXIV client has. An import from an older xifui had only Dark:
+- The import brings every theme your XIV client has. An import from an older xifui had only Dark:
   press **Re-import** to get the rest.
 - Each theme comes with its colours: the window background, frames and accents of xifui's drawn look,
   and the text in windows (dark text on Light and Clear White). They apply with or without the import,
@@ -71,13 +70,13 @@ Pink** by how they look. Pick one in **Theme**, under the two switches. It chang
 Under **Your themes**, **Make one** starts a theme of your own from the one chosen, and picks it. Then:
 
 - **Name**: its name, also the name of its folder of pictures (letters, digits, spaces, `-` and `_`).
-- **Based on**: the FFXIV theme whose textures and colours it starts from.
+- **Based on**: the XIV theme whose textures and colours it starts from.
 - **Accent**, **Window background** (with how see-through it is), **Text**, **HP bar**, **MP bar**,
   **TP bar**: click a swatch to change it. Until you do, each is the base theme's. Accent, text and the
   bars apply to the HUD too; the window background only to windows.
 - **Reset colours** goes back to the base theme's. **Delete theme** removes it.
 
-Your themes are saved with xifui's settings, in `settings.ui`: `xiv_theme` is the one chosen (an FFXIV
+Your themes are saved with xifui's settings, in `settings.ui`: `xiv_theme` is the one chosen (a XIV
 theme's id, or `user:<name>`), and `xiv_themes` lists yours:
 
 ```lua
@@ -109,18 +108,19 @@ tools\import-xiv.ps1
 Then in game: `/addon reload xifui`. Options:
 - `-Theme light` (or `dark`, `classic`, `clearblue`, ...) imports that one theme alone, as the base.
   The default, `all`, imports every theme.
-- `-GameDir 'X:\...\FINAL FANTASY XIV - A Realm Reborn'` points it at FFXIV.
+- `-GameDir 'X:\path\to\XIV'` points it at XIV (the folder it's installed in, or its `game` folder).
 - On Linux, from `Ashita/addons/xifui/tools`, run `./import-xiv.sh`. It runs the importer with `wine`.
   Set `WINE` and `WINEPREFIX` to use Proton's, as the script's notes say.
-- The program itself: `xifui-xivimport.exe [--status <file>] <FFXIV folder | auto> <output folder> [theme]`.
-  `xifui-xivimport.exe --find` prints where it finds FFXIV.
+- The program itself: `xifui-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]`.
+  `xifui-xivimport.exe --find` prints where it finds XIV.
 
 ## Tips
 
-- Screenshots of xifui with the import on show Square Enix's art. Keep that in mind before posting them.
-- The import doesn't touch FFXIV's files. It only reads them.
+- Screenshots of xifui with the import on show XIV's own art. Keep those to yourself; switch **XIV's
+  look** and **XIV's typefaces** off before taking any you'll share.
+- The import doesn't touch XIV's files. It only reads them.
 
 ## Limits
 
-- You need an FFXIV install on the same PC. xifui can't download the art for you.
+- You need a XIV install on the same PC. xifui can't download the art for you.
 - The import, every theme with it, takes about 35 MB in `Ashita\config\addons\xifui\xiv`.

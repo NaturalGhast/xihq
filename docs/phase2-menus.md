@@ -1,6 +1,6 @@
 # Phase 2: the game's menus as xifui windows
 
-The user's list of FFXI main-menu pages that xifui doesn't cover yet (2026-12-06), sorted by where each
+The user's list of XI main-menu pages that xifui doesn't cover yet (2026-12-06), sorted by where each
 page's data comes from. That decides how much work it is: what the client already holds can be read every
 frame; what the server sends only on request needs a packet sent and its answer read; and what changes
 something on the server (trade, bazaar, synthesis, party search, ...) needs xifui to send the same packets
@@ -48,15 +48,15 @@ Ashita's IPlayer reads most of the Status pages straight from the client (checke
 | Search | 0x0E0-style search request and its result pages |
 | Party: Seek Party, Find Member, Request, View Request, Autogroup, Languages, Alarm Type | mostly server-side flags; several may not exist on this server |
 | Help Desk | GM calls: likely leave native |
-| Config: Gameplay, Chat Filters, Font Colors, Windows, Log, Misc 1-4, Effects, Mouse/Cam, Global, Gamepad | the client's own settings: need finding where it keeps them (and some are sent to the server). xifui's own settings first, in an FFXIV-style System Configuration window |
+| Config: Gameplay, Chat Filters, Font Colors, Windows, Log, Misc 1-4, Effects, Mouse/Cam, Global, Gamepad | the client's own settings: need finding where it keeps them (and some are sent to the server). xifui's own settings first, in a XIV-style System Configuration window |
 
 ## Suggested order
 
-1. **Status**: one FFXIV-style window with tabs (Profile, Jobs, Skills, Merits & Job Points, Unity), all
+1. **Status**: one XIV-style window with tabs (Profile, Jobs, Skills, Merits & Job Points, Unity), all
    from group A, so it can be built and checked quickly.
 2. **Key Items, Missions, Quests**: a Journal-like window (group A + the 0x056 cache).
 3. **Currencies**: tabs in Inventory (or a Currency window), from the 0x113/0x118 answers.
-4. **Config**: an FFXIV-style System Configuration holding xifui's own settings (replacing the plain
+4. **Config**: a XIV-style System Configuration holding xifui's own settings (replacing the plain
    settings window), then the game's own options as they are found.
 5. Group C one at a time (Trade, then Bazaar, Synthesis, Search, Party), each confirmed in game before the
    next.

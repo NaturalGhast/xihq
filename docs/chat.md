@@ -1,6 +1,6 @@
 # The chat window and tabs
 
-xifui replaces the game's chat log with a tabbed window in FFXIV's style. Each tab shows the channels
+xifui replaces the game's chat log with a tabbed window in XIV's style. Each tab shows the channels
 you pick. The window keeps the game's colours, fades when idle, and scrolls back as far as you like.
 
 <!-- screenshot: chat window with the General tab active, an unread pip on Tells, the channel name over the input line -->
@@ -10,13 +10,13 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
 - **Tabs** in one bar at the bottom, each with a pip: gold for the tab you're looking at, orange for new
   lines, pink for a new tell. Each tab is as wide as its name. When the bar runs out of room, the widest
   names are shortened with dots, and hovering shows the whole name.
-- **Up to four tabs**, General included, as in FFXIV. At four, **+** greys out. Tabs you made before
+- **Up to four tabs**, General included, as in XIV. At four, **+** greys out. Tabs you made before
   this limit are all kept, with their channels; **+** stays grey until you remove some.
 - **The channel** you're speaking in shows over the input line. The round button beside it picks
   another.
-- **Colours**: the game's colour codes are kept. Timestamps (FFXIV's `[12:57]` style), a text shadow,
+- **Colours**: the game's colour codes are kept. Timestamps (XIV's `[12:57]` style), a text shadow,
   and a background that fades when chat is idle are all optional.
-- **Scrolling**: a thin lit scrollbar runs down the log's left edge, as in FFXIV. Drag its thumb, click
+- **Scrolling**: a thin lit scrollbar runs down the log's left edge, as in XIV. Drag its thumb, click
   the track to jump there, or turn the wheel over it or the log. A **New lines** button jumps back to the
   newest line.
 - **Size and place**: drag the striped arrow in the log's upper-right corner to resize it. Its

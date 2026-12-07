@@ -1,19 +1,22 @@
 # xifui
 
-**An FFXIV-style interface and controls for Final Fantasy XI, as an Ashita v4 add-on.**
+**A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
-xifui replaces FFXI's menus, chat log, camera and keys with ones that feel like a modern MMO, FFXIV in
-particular: windows you open with a key and drag anywhere, hotbars, a mouselook camera, click targeting,
-a tabbed chat window, an NPC talk box, and a HUD you lay out yourself. One key, **Ctrl+Shift+X**, puts
+xifui replaces XI's menus, chat log, camera and keys with ones inspired by XIV: windows you open
+with a key and drag anywhere, hotbars, a mouselook camera, click targeting, a tabbed chat window, an NPC
+talk box, and a HUD you lay out yourself. One key, **Ctrl+Shift+X**, puts
 the game's own interface back at any time.
 
-It's made for [XI: Forever Offline](#requirements), an offline FFXI world on your own PC.
+It's made for [XI: Forever Offline](#requirements), an offline XI world on your own PC.
+
+xifui is an unofficial, non-commercial fan project. It contains no game files; the optional look import
+reads them from your own XIV installation.
 
 <!-- screenshot: hero shot: a town scene with the HUD (party list, target bar, hotbars, minimap, chat) and the Character window open -->
 
 ## Highlights
 
-- **FFXIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
+- **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
   Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House, plus
   a System menu on Esc. [More](docs/windows.md)
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
@@ -26,40 +29,40 @@ It's made for [XI: Forever Offline](#requirements), an offline FFXI world on you
 - **Key binds** for everything, with Ctrl, Alt and Shift. [More](docs/keybinds.md)
 - **Click and Tab targeting**, right-click to talk, attack or open a player's menu, F1 to F6 for your
   party. [More](docs/windows.md#targeting)
-- **A tabbed chat window** with channels you pick, copy and paste, and FFXIV's scrollbar.
+- **A tabbed chat window** with channels you pick, copy and paste, and XIV's scrollbar.
   [More](docs/chat.md)
 - **NPC dialogue** in a talk box, clickable choices, and speech balloons over heads.
   [More](docs/npc-dialogue.md)
 - **HUD Layout**: drag and size every part of the HUD, keep four layouts, sharp from 1080p to 4K.
   [More](docs/hud-layout.md)
 - **Party list** with HP, MP and TP gauges and everyone's status effects. [More](docs/party-list.md)
-- **The FFXIV look**, optional: import FFXIV's own textures and fonts from your own FFXIV install.
-  [More](docs/ffxiv-look.md)
+- **The XIV look**, optional: import XIV's own textures and fonts from your own XIV install.
+  [More](docs/xiv-look.md)
 - **Linux and Steam Deck** under Wine or Proton. [More](docs/linux.md)
 
 ## Requirements
 
-- **FFXI with [Ashita v4](https://www.ashitaxi.com/)**, on Windows, or on Linux under Wine or
+- **XI with [Ashita v4](https://www.ashitaxi.com/)**, on Windows, or on Linux under Wine or
   Proton.
 - **XI: Forever Offline.** xifui is built and played on it. A few parts lean on it: the jump only works
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
 - Optional:
-  - **FFXIV** installed on the same PC, for [the FFXIV look](docs/ffxiv-look.md).
-  - **[Rust](https://rustup.rs)**, to build the FFXIV importer the first time you install.
+  - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
+  - **[Rust](https://rustup.rs)**, to build the XIV importer the first time you install.
   - The **Craftzilla** add-on, for the Synthesis window's recipes.
 
 ## Install
 
 ### Windows
 
-1. Get xifui's source (clone or download this repository).
+1. Get xifui's source: clone `<repo-url>`, or download it as a zip.
 2. In PowerShell, from its folder:
 
    ```powershell
    tools\install.ps1 -AshitaDir 'C:\path\to\Ashita'
    ```
 
-   This copies the add-on to `Ashita\addons\xifui`. If Rust is installed, it also builds the FFXIV
+   This copies the add-on to `Ashita\addons\xifui`. If Rust is installed, it also builds the XIV
    importer. Without `-AshitaDir`, it looks for Ashita where the XI: Forever Offline launcher keeps it.
 3. In game: `/addon load xifui`. Load it after other add-ons that change or filter chat.
 
@@ -82,19 +85,19 @@ Give it the Linux path of the Ashita folder inside your Wine or Proton prefix. T
 If XIUI is loaded, turn off its party list, target bar and hotbars, or turn off xifui's
 (`/xifui ui off`).
 
-## The FFXIV look (optional)
+## The XIV look (optional)
 
-xifui draws its windows itself, in FFXIV's colours and layout. If you have FFXIV installed, it can
-import FFXIV's own interface textures and typefaces from **your copy**, for the full look:
+xifui draws its windows itself, in XIV's colours and layout. If you have XIV installed, it can
+import XIV's own interface textures and typefaces from **your copy**, for the full look:
 
-`/xifui`, the **Windows** page, **FFXIV look**, **Import from FFXIV**.
+`/xifui`, the **Windows** page, **XIV look**, **Import from XIV**.
 
-It's an import because FFXIV's art and fonts are Square Enix's. **xifui never ships any of them**, in
-its source or its releases. The importer copies them from your own FFXIV install into your Ashita
-settings folder, where only your copy of xifui reads them. Two switches turn the imported look and
-typefaces on and off, each on its own.
+It's an import because XIV's art and fonts aren't xifui's to give away. **xifui never ships any of
+them**, in its source or its releases. The importer copies them from your own XIV install into your
+Ashita settings folder, where only your copy of xifui reads them. Two switches turn the imported look
+and typefaces on and off, each on its own.
 
-Themes, finding FFXIV, running it by hand: [The FFXIV look](docs/ffxiv-look.md).
+Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 
 ## Quick start
 
@@ -128,7 +131,7 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 | `/xifui off` / `on` | Classic mode: the game's own interface and controls, and back |
 | `/xifui hudlayout` | Move and size the HUD |
 | `/xifui ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
-| `/xifui keys wow` | WoW / FFXIV-style movement (A/D turn, Q/E strafe) |
+| `/xifui keys wow` | WoW / XIV-style movement (A/D turn, Q/E strafe) |
 
 All of them: [Commands](docs/commands.md).
 
@@ -151,9 +154,9 @@ The key works even in the game's menus and events, so you can always get back.
 | Chat Colours | A colour for each channel (shared with the game's own font colours) |
 | Chat Tabs | Reset the tabs (edit them by right-clicking a tab) |
 | Camera | Mouselook, collision, battle and dialogue camera, sensitivity, angles, zoom |
-| Keybind | Every key, the WoW / FFXIV layout, turn speed |
+| Keybind | Every key, the WoW / XIV layout, turn speed |
 | Hotbars | Which hotbars show, their layout and paging, a set for each job, the lock |
-| Windows | Esc and `-`, targeting, shops / auction house / trading, NPC dialogue and balloons, zone changes, what's on screen, status effects, size, the FFXIV look |
+| Windows | Esc and `-`, targeting, shops / auction house / trading, NPC dialogue and balloons, zone changes, what's on screen, status effects, size, the XIV look |
 
 The game's own settings are in **System Configuration** (Esc, then System Configuration).
 
@@ -174,7 +177,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | [Trading, shops and the auction house](docs/trading-shops-auction.md) | NPC and player trades, shops, bazaars, the auction house |
 | [HUD Layout and scaling](docs/hud-layout.md) | Moving and sizing the HUD, layouts, base and default size |
 | [The party list](docs/party-list.md) | Gauges, status effects, party actions |
-| [The FFXIV look](docs/ffxiv-look.md) | The import, themes, typefaces |
+| [The XIV look](docs/xiv-look.md) | The import, themes, typefaces |
 | [Linux and the Steam Deck](docs/linux.md) | Install, fonts, the importer and mouselook under Wine |
 
 ## Troubleshooting
@@ -190,8 +193,8 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 - **A key or mouse button seems stuck:** `/xifui inputstate` reports what the game thinks is held.
 - **The jump says it's off:** it only works on XI: Forever Offline worlds. See
   [Camera and jump](docs/camera-and-jump.md#where-the-jump-works).
-- **Import from FFXIV says the importer is missing:** install Rust and run the install again. See
-  [The FFXIV look](docs/ffxiv-look.md#if-the-button-says-the-importer-is-missing).
+- **Import from XIV says the importer is missing:** install Rust and run the install again. See
+  [The XIV look](docs/xiv-look.md#if-the-button-says-the-importer-is-missing).
 - **Windows show in a plain font on Linux:** install Noto Sans. See [Linux](docs/linux.md#fonts).
 
 ## Not yet
@@ -213,11 +216,11 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 - **LandSandBoat**: the server data behind the generated tables (monster levels, spell durations,
   weapon skill properties, quest names) and the skillchain rules.
 - **Windower**'s packet notes.
-- FINAL FANTASY XI and FINAL FANTASY XIV are Square Enix's. xifui isn't made or endorsed by Square Enix,
-  and includes none of their files.
 
 For working on xifui itself (tests, the preview tool, generated data): [Development](docs/development.md).
 
 ## Licence
 
-Not chosen yet.
+xifui is free software under the [GNU General Public License](LICENSE), version 3 or (at your option)
+any later version: GPL-3.0-or-later, as XI: Forever Offline is. You may share and change it under those
+terms. It comes with no warranty.

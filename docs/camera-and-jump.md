@@ -1,6 +1,6 @@
 # Mouselook camera and jump
 
-A camera that handles like FFXIV's or WoW's, and a jump on Space.
+A camera that handles like XIV's or WoW's, and a jump on Space.
 
 <!-- screenshot: mid-jump while running, camera behind the character (animated GIF would suit this) -->
 
@@ -51,7 +51,7 @@ A camera that handles like FFXIV's or WoW's, and a jump on Space.
 
 ## Jump
 
-**Space** jumps. FFXI has no jump of its own, so xifui makes one: an arc up and down that lands where
+**Space** jumps. XI has no jump of its own, so xifui makes one: an arc up and down that lands where
 the game's own fall would put you, on rocks, boxes, slopes, or the ground below a ledge. It works
 standing and running.
 

@@ -1,7 +1,7 @@
 # Gear sets
 
 Save what you're wearing as a set, then put it all back on with a double-click, a hotbar slot or a
-macro. It works like FFXIV's Gear Set window. Sets are the game's own equip sets, so your old macros
+macro. It works like XIV's Gear Set window. Sets are the game's own equip sets, so your old macros
 still work.
 
 <!-- screenshot: Gear Set window with a few sets, one selected, its tooltip showing the glamour link -->
@@ -12,7 +12,7 @@ still work.
   missing.
 - **Set N here is the game's equip set N.** xifui reads the sets the game already keeps (up to 200), so
   `/equipset 3` in one of your macros still means set 3.
-- A set can link another set as its **glamour**, like FFXIV's glamour plates. Equipping the set then
+- A set can link another set as its **glamour**, like XIV's glamour plates. Equipping the set then
   locks your look to the linked set's gear, as `/lockstyleset` does.
 - If a piece has moved to another bag since you saved the set, xifui finds it by the item.
 

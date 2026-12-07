@@ -16,7 +16,7 @@ How to use xifui's features. Start with the [main README](../README.md) for inst
 - [Trading, shops and the auction house](trading-shops-auction.md)
 - [HUD Layout and scaling](hud-layout.md)
 - [The party list](party-list.md)
-- [The FFXIV look](ffxiv-look.md): the import, themes and typefaces
+- [The XIV look](xiv-look.md): the import, themes and typefaces
 - [Linux and the Steam Deck](linux.md)
 
 ## Reference
@@ -26,6 +26,6 @@ How to use xifui's features. Start with the [main README](../README.md) for inst
 
 ## Design notes
 
-- [FFXIV UI reference notes](xiv-ui-notes.md): what FFXIV's interface looks like, written down to
+- [XIV UI reference notes](xiv-ui-notes.md): what XIV's interface looks like, written down to
   match it
 - [Phase 2: the game's menus as xifui windows](phase2-menus.md): planning notes

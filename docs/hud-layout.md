@@ -1,6 +1,6 @@
 # HUD Layout and scaling
 
-Move and size everything that stays on screen, as in FFXIV's HUD Layout: the HP/MP/TP bars, the target
+Move and size everything that stays on screen, as in XIV's HUD Layout: the HP/MP/TP bars, the target
 bar, cast bars, party list, hotbars, menu bar and minimap. Keep up to four layouts and switch between
 them. Three layers of size keep everything sharp on any screen, from 1080p to 4K.
 
@@ -49,10 +49,10 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 
 ## Scaling
 
-Sizes come in three layers, as in FFXIV. The first two are on the settings' **Windows** page, under
+Sizes come in three layers, as in XIV. The first two are on the settings' **Windows** page, under
 **Size**:
 
-1. **Base size**: matches your screen, so the art stays sharp. **Auto (by screen height)**, or FFXIV's
+1. **Base size**: matches your screen, so the art stays sharp. **Auto (by screen height)**, or XIV's
    steps: **100% (HD)**, **150% (Full HD)**, **200% (WQHD)**, **300% (4K)**.
 2. **Default size** (60% to 160%): every window, and every HUD element without a size of its own.
 3. Each HUD element's own size, from HUD Layout.
@@ -60,7 +60,7 @@ Sizes come in three layers, as in FFXIV. The first two are on the settings' **Wi
 **Apply to every HUD element** clears the sizes set in HUD Layout, so all of it follows the default
 size.
 
-When the base size, default size or screen changes, elements keep their anchor, as in FFXIV. Something
+When the base size, default size or screen changes, elements keep their anchor, as in XIV. Something
 in the left third of the screen keeps its left edge, something in the right third keeps its gap to the
 right edge, and something in the middle stays centred.
 

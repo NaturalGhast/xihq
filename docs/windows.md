@@ -1,6 +1,6 @@
 # Windows, menus and the HUD
 
-xifui's own windows, in FFXIV's look, take the place of the game's menus. Every window can be dragged by
+xifui's own windows, in XIV's look, take the place of the game's menus. Every window can be dragged by
 its title bar and resized from the gold corner at its bottom right. **Esc** closes the one on top.
 
 <!-- screenshot: Character window with Armoury Chest open beside it, a slot lit up -->
@@ -44,7 +44,7 @@ a button beside the gil in the Inventory.
 
 - **xifui Configuration**: xifui's settings (also `/xifui`).
 - **System Configuration**: the game's own settings (sound, display, camera, effects, font colours and
-  more) in FFXIV's style. They're the game's own settings, so changes take effect as if made in its menu.
+  more) in XIV's style. They're the game's own settings, so changes take effect as if made in its menu.
 - **HUD Layout**: see [HUD Layout and scaling](hud-layout.md).
 - **Keybind**: see [Key binds](keybinds.md).
 - **Original Main Menu**: the game's own main menu.
@@ -57,7 +57,7 @@ a button beside the gil in the Inventory.
 - The **target bar**: name, a long thin HP bar, level (`Lv 12`, or `??` for notorious monsters), HP %,
   distance, whom it's after, its status effects with timers, and what it's casting above its right end.
 - The [party list](party-list.md), [hotbars](hotbars.md), the **menu bar** and the **minimap**.
-- The **minimap**: FFXIV's ring with the compass letters, the camera's cone, your party and markers, the
+- The **minimap**: XIV's ring with the compass letters, the camera's cone, your party and markers, the
   weather and Vana'diel's time. The cog locks the compass (north up, or turning with the camera).
 
 Show or hide each on the settings' **Windows** page, **On screen**. Move and size them in
@@ -78,7 +78,7 @@ Show or hide each on the settings' **Windows** page, **On screen**. Move and siz
 
 ## Zone changes
 
-As in FFXIV, the windows, HUD, hotbars and chat fade out as you leave a zone, and fade back once you're
+As in XIV, the windows, HUD, hotbars and chat fade out as you leave a zone, and fade back once you're
 in the next. Chat lines that arrive meanwhile are kept. On arrival, the zone's name rises in as a large
 title with its region above it ("Ronfaure" over "West Ronfaure"). A Mog House shows "Mog House".
 
@@ -87,7 +87,7 @@ changes**, or with `/xifui zone`. See [Commands](commands.md).
 
 ## Reputation
 
-The Character window's **Reputation** tab shows your fame in each area. FFXI never sends fame to the
+The Character window's **Reputation** tab shows your fame in each area. XI never sends fame to the
 client, so xifui asks the server for it. On XI: Forever Offline this needs the character editor's
 server module. Areas it can't learn show as not known.
 
@@ -107,4 +107,4 @@ server module. Areas it can't learn show as not known.
 | On screen | Show or hide each HUD element. |
 | Status effects | Only the ones you put on your target or party. |
 | Size | Base size, default size. See [HUD Layout and scaling](hud-layout.md). |
-| FFXIV look | See [The FFXIV look](ffxiv-look.md). |
+| XIV look | See [The XIV look](xiv-look.md). |

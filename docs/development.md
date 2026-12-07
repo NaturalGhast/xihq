@@ -10,9 +10,9 @@ Notes for working on xifui itself. Players don't need any of this.
 | `addon/xifui/xifui.lua` | Entry point: settings defaults, events, `/xifui` commands. |
 | `addon/xifui/modules/` | `chat`, `camera`, `keys`, `targeting`, `jump`, `ui` (windows, HUD, packets), `classic.lua` (the on/off switch). |
 | `addon/xifui/lib/` | Shared helpers and generated data tables. |
-| `addon/xifui/tools/` | The FFXIV import scripts that ship with the add-on. |
+| `addon/xifui/tools/` | The XIV import scripts that ship with the add-on. |
 | `tools/install.ps1`, `tools/install.sh` | Install for Windows and Linux. |
-| `tools/xivimport/` | The FFXIV importer program (Rust). |
+| `tools/xivimport/` | The XIV importer program (Rust). |
 | `tools/gen_*.py` | Generate the data tables in `lib/` from the server's own data. |
 | `tools/preview/` | Paints windows to a picture without the game. |
 | `tests/` | Tests under LuaJIT. |
@@ -34,24 +34,24 @@ Linux copies.
 ## Previewing windows
 
 `tools\preview\preview.py` draws xifui's windows without the game and paints them into a picture, with
-your imported FFXIV look, to check a change to how they look.
+your imported XIV look, to check a change to how they look.
 
 ```powershell
 .venv\Scripts\python.exe tools\preview\preview.py $env:TEMP\look.png character armoury --size 3840x2160
 ```
 
-**Keep those pictures to yourself.** They hold FFXIV's art, so never commit them or put them in a
+**Keep those pictures to yourself.** They hold XIV's art, so never commit them or put them in a
 build.
 
-## The FFXIV importer
+## The XIV importer
 
-`tools/xivimport` is a small Rust program, `xifui-xivimport.exe`. It reads your own FFXIV install and
+`tools/xivimport` is a small Rust program, `xifui-xivimport.exe`. It reads your own XIV install and
 writes the interface textures and fonts into `Ashita\config\addons\xifui\xiv`. `tools\install.ps1` builds
 it with `cargo build --release` when it's missing or older than its source, and copies it into the
 add-on's `tools` folder.
 
 ```
-xifui-xivimport.exe [--status <file>] <FFXIV folder | auto> <output folder> [theme]
+xifui-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
 xifui-xivimport.exe --find
 ```
 
@@ -72,5 +72,5 @@ data changes.
 
 ## Rules for the repo
 
-- Never commit anything from FFXIV: textures, fonts, or pictures that show them.
+- Never commit anything from XIV: textures, fonts, or pictures that show them.
 - Never put screenshots in the add-on (`addon/xifui`). Images for the README and docs live outside it.

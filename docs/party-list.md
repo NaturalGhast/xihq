@@ -1,6 +1,6 @@
 # The party list
 
-Your party, as FFXIV shows it: each member's job, name, HP, MP and TP gauges, and their status effects.
+Your party, as XIV shows it: each member's job, name, HP, MP and TP gauges, and their status effects.
 Click someone to target them, right-click for party actions, or press F1 to F6.
 
 <!-- screenshot: party list with three members, one TP gauge gold and glowing, status icons to the right of each row -->
@@ -9,7 +9,7 @@ Click someone to target them, right-click for party actions, or press F1 to F6.
 
 - A **PARTY** (or **FULL PARTY**) header, and the party leader marked **L**.
 - Each member's **job icon** in a frame of their role's colour: blue for tanks (PLD, RUN, NIN), green
-  for healers (WHM, SCH, RDM, GEO), red for the rest. With the FFXIV look imported it carries an FFXIV
+  for healers (WHM, SCH, RDM, GEO), red for the rest. With the XIV look imported it carries a XIV
   job glyph, otherwise the job's name.
 - Their **slot number**, **level** and **name**. Trusts' names are pale green. Members in another zone
   are dimmed.

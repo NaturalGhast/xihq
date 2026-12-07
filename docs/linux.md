@@ -1,6 +1,6 @@
 # Linux and the Steam Deck (Wine/Proton)
 
-On Linux and the Steam Deck, FFXI, Ashita and xifui all run inside Wine or Proton. xifui is the same
+On Linux and the Steam Deck, XI, Ashita and xifui all run inside Wine or Proton. xifui is the same
 add-on there: it makes Windows calls, and Wine answers them. There's nothing separate to download.
 
 ## Install
@@ -20,10 +20,10 @@ add-on there: it makes Windows calls, and Wine answers them. There's nothing sep
 Without the script, copy `addon/xifui` to `Ashita/addons/xifui` by hand. Replace the whole folder.
 Your settings live in `Ashita/config/addons/xifui` and are kept either way.
 
-## The FFXIV look on Linux
+## The XIV look on Linux
 
-The importer finds FFXIV under Wine too: Steam (native, Flatpak and Snap) and its libraries,
-XIVLauncher.Core, Lutris and Wine prefixes, and `$WINEPREFIX`. The in-game **Import from FFXIV** button
+The importer finds XIV under Wine too: Steam (native, Flatpak and Snap) and its libraries,
+XIVLauncher.Core, Lutris and Wine prefixes, and `$WINEPREFIX`. The in-game **Import from XIV** button
 runs the importer program directly, with no PowerShell, so it works under Wine and Proton.
 
 The importer program, `xifui-xivimport.exe`, has to be built first. `tools/install.sh` copies it into
@@ -33,12 +33,12 @@ can't run. xifui works fine without it, in its own drawn look.
 To run the import by hand, from `Ashita/addons/xifui/tools`:
 
 ```sh
-./import-xiv.sh                              # finds FFXIV by itself
-./import-xiv.sh /path/to/Ashita /path/to/FFXIV
+./import-xiv.sh                              # finds XIV by itself
+./import-xiv.sh /path/to/Ashita /path/to/XIV
 ```
 
 It uses `wine`. For Proton's Wine, set `WINE` and `WINEPREFIX` as the script's notes say. Then in game:
-`/addon reload xifui`. See [The FFXIV look](ffxiv-look.md).
+`/addon reload xifui`. See [The XIV look](xiv-look.md).
 
 ## Fonts
 
@@ -52,7 +52,7 @@ Proton, Tahoma in Wine). For the closest look, install Noto:
 | Arch, SteamOS | `noto-fonts` |
 | Fedora | `google-noto-sans-fonts` |
 
-FFXIV's typefaces, once imported, are used just as on Windows.
+XIV's typefaces, once imported, are used just as on Windows.
 
 ## Mouselook
 

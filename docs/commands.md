@@ -12,7 +12,7 @@ Every command starts with `/xifui` (or the short `/xui`). `/xifui help` lists th
 | `/xifui chat on` / `off` | The chat window. Off gives the game its chat log back. |
 | `/xifui native on` / `off` | Show or hide the game's own chat log while xifui's chat is on. |
 | `/xifui camera on` / `off` | Mouselook. |
-| `/xifui keys wow` / `game` | Movement keys: WoW / FFXIV style (A/D turn, Q/E strafe) or the game's own. |
+| `/xifui keys wow` / `game` | Movement keys: WoW / XIV style (A/D turn, Q/E strafe) or the game's own. |
 | `/xifui hudlayout [1-4]` | Opens HUD Layout. With a number, switches to that saved layout. `/xifui hud` works too. |
 | `/xifui win <name>` | Shows or hides one window: `character`, `inventory`, `actions`, `system`, `party`, `target`, `parameters`, `hotbar1` to `hotbar10`, `menubar`, and the others by their id. |
 | `/xifui zone [fade on\|off] [title on\|off\|show\|seconds]` | Zone changes: the fade out and in, and the zone name as you arrive. `title show` shows it for where you are now. |
