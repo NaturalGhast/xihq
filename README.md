@@ -26,7 +26,7 @@ reads them from your own XIV installation.
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
   skillchain and magic burst highlights. [More](docs/hotbars.md)
 - **Macros** in folders, with a tooltip, MP/TP cost, cooldown and job, in their own editor.
-  [More](docs/macros.md)
+  [More](docs/hotbars.md#macros)
 - **Gear sets** on the game's own equip sets, with glamour links. `/equipset` still works.
   [More](docs/gear-sets.md)
 - **Mouselook camera** with wall collision, plus a **jump** on Space. [More](docs/camera-and-jump.md)
@@ -155,7 +155,7 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 | `/xihq off` / `on` | Classic mode: the game's own interface and controls, and back |
 | `/xihq hudlayout` | Move and size the HUD |
 | `/xihq ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
-| `/xihq keys wow` | WoW / XIV-style movement (A/D turn, Q/E strafe) |
+| `/xihq keys wow` | A/D turn, Q/E strafe (`/xihq keys game`: the game's keys) |
 | `/xihq others` | Other add-ons that clash with XIHQ (XIUI, Minimap, ...): which are loaded, and the prompt |
 
 All of them: [Commands](docs/commands.md).
@@ -180,7 +180,7 @@ The key works even in the game's menus and events, so you can always get back.
 | Chat Colours | A colour for each channel (shared with the game's own font colours) |
 | Chat Tabs | Reset the tabs (edit them by right-clicking a tab) |
 | Camera | Mouselook, collision, battle and dialogue camera, sensitivity, angles, zoom |
-| Keybind | Every key, the WoW / XIV layout, turn speed |
+| Keybind | Every key, the layout to start from, turn speed |
 | Hotbars | Which hotbars show, their layout and paging, a set for each job, the lock |
 | Windows | Esc and `-`, targeting, shops / auction house / trading, NPC dialogue and balloons, zone changes, what's on screen, status effects, size, the XIV look |
 
@@ -195,8 +195,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | [Windows, menus and the HUD](docs/windows.md) | Every window, the menu bar, the System menu, targeting, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
-| [Hotbars](docs/hotbars.md) | Pages, a set for each job, the lock, skillchain highlights |
-| [Macros and the macro editor](docs/macros.md) | Folders, waits, tooltips, costs, cooldowns, jobs |
+| [Hotbars and macros](docs/hotbars.md) | Pages, a set for each job, the lock, skillchain highlights, macros and their editor |
 | [Gear sets](docs/gear-sets.md) | Saving sets, glamour links, `/equipset` |
 | [The chat window and tabs](docs/chat.md) | Tabs, channels, typing, copy and paste |
 | [NPC dialogue and choices](docs/npc-dialogue.md) | The talk box, choices, speech balloons, BattleTalk |

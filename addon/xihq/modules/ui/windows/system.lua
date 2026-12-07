@@ -24,7 +24,7 @@ function M.items()
         { 'XIHQ Configuration', settings() },
         { 'System Configuration', function () wm.open('sysconfig'); end },
         { 'HUD Layout', function () require('modules.ui.hudlayout').open(); end },
-        { 'Keybind', settings('Keybind') },
+        { 'Keybinds', settings('Keybind') },
         { 'Original Main Menu', function () if M.gameMenu then M.gameMenu(); end end },
         { 'Log Out', leave('logout') },
         { 'Exit Game', leave('shutdown') },

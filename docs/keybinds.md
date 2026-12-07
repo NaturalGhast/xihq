@@ -8,7 +8,7 @@ the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar 
 ## How to open it
 
 - `/xihq`, then the **Keybind** page.
-- Or **Esc** (with nothing open or targeted) for the System menu, then **Keybind**.
+- Or **Esc** (with nothing open or targeted) for the System menu, then **Keybinds**.
 
 ## Default keys
 
@@ -52,11 +52,11 @@ press to pick a bind does nothing else, in the game or in XIHQ, until you let it
 
 **Start from a layout**
 - **Start from** puts every control back on one layout's keys and clears your changes:
-  - **XI (the game's keys)**: A and D turn the character to run that way.
-  - **WoW / XIV style**: A and D turn, Q and E strafe, S backs up while still facing ahead.
+  - **The game's keys**: A and D turn the character to run that way.
+  - **A / D turn, Q / E strafe**: A and D turn, Q and E strafe, S backs up while still facing ahead.
 - The same from chat: `/xihq keys game` or `/xihq keys wow`.
-- The list shows the pair the layout uses: *Move left / right* for XI, *Turn left / right* for WoW / XIV
-  style. **Show every control** shows the other pair too (it also shows once you give either of it a key).
+- The list shows the pair the layout uses: *Move left / right* for the game's keys, *Turn left / right*
+  for the other. **Show every control** shows the other pair too (it also shows once you give either of it a key).
 
 **Turn speed**
 - How fast *Turn left* and *Turn right* turn you, in degrees a second.
