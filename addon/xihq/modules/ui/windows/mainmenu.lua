@@ -22,7 +22,9 @@ local function hud() return require('modules.ui.windows.hud'); end
 
 M.ICON, M.ICON_GAP = 30, 4;    -- at 1080p
 M.CATEGORY = { 'ActionMenu', 18 };   -- XIV's main menu category icons (1 Character, 2 Duty, 3 Items, ...)
-M.ICON_IDS = {};               -- imported icons for a button, by its id: XIV's icon id (in 'Icons'), when known
+-- XIV's own icon for a button (its main command's, in the import's 'Icons'), tried before the category icon.
+-- Party Members and System keep the category's (Social's faces, XIV's logo); Gear Set has none (XIV shows the job's).
+M.ICON_IDS = { character = 1, inventory = 2, armoury = 32, actions = 4, journal = 5, currency = 63, map = 7 };
 
 local function toggle(id) return function () wm().toggle(id); end; end
 
@@ -58,14 +60,14 @@ end
 
 ---The picture inside a button's ring: the imported icon cut round, else a red face with its glyph in gold.
 function M.face(dl, b, cx, cy, r, s)
-    local ref, index;
-    if M.ICON_IDS[b.id] then ref, index = { 'Icons', M.ICON_IDS[b.id] }, 1;
-    elseif b.cat then ref, index = M.CATEGORY, b.cat; end
-    local tex, u0, v0, u1, v1 = nil, 0, 0, 1, 1;
-    if ref then tex, u0, v0, u1, v1 = theme.raw(ref, index); end
+    -- its own icon, else its category's (an import from before the icons: only those), else drawn
+    local tex, u0, v0, u1, v1;
+    local inset = 0.05;   -- a main command icon: its thin edge
+    if M.ICON_IDS[b.id] then tex, u0, v0, u1, v1 = theme.raw({ 'Icons', M.ICON_IDS[b.id] }, 1); end
+    if not tex and b.cat then tex, u0, v0, u1, v1 = theme.raw(M.CATEGORY, b.cat); inset = 0.1; end   -- its thicker frame
     if tex then
-        -- the square icon's own frame left out (its outer tenth), the rest cut round
-        local iu, iv = (u1 - u0) * 0.1, (v1 - v0) * 0.1;
+        -- the square icon's own frame left out, the rest cut round
+        local iu, iv = (u1 - u0) * inset, (v1 - v0) * inset;
         local ok = pcall(dl.AddImageRounded, dl, tex.ptr, { cx - r, cy - r }, { cx + r, cy + r },
             { u0 + iu, v0 + iv }, { u1 - iu, v1 - iv }, 0xFFFFFFFF, r);
         if ok then return 'icon'; end

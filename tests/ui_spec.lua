@@ -6153,6 +6153,21 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     clickId = nil;
     eq(wm.isOpen('journal'), true, 'a click opens the Journal');
     eq(mm.drawButton(any, mm.BUTTONS[1], 0, 0, 30, false, false, 1), 'drawn', 'not imported: drawn in red and gold');
+    -- imported: its main command's icon, else (an older import) its category's, else drawn
+    local theme = require('modules.ui.theme');
+    local realRaw, asked = theme.raw, {};
+    local have = { Icons = true, ActionMenu = true };
+    theme.raw = function (ref, i)
+        asked[#asked + 1] = ref[1] .. ':' .. tostring(ref[2]);
+        if have[ref[1]] then return { ptr = 1 }, 0, 0, 1, 1, 40, 40; end
+    end
+    local function by(id) for _, b in ipairs(mm.BUTTONS) do if b.id == id then return b; end end end
+    eq(mm.face(any, by('armoury'), 0, 0, 10, 1), 'icon'); eq(asked[1], 'Icons:32', "the Armoury Chest's icon");
+    have.Icons, asked = nil, {};
+    eq(mm.face(any, by('character'), 0, 0, 10, 1), 'icon'); eq(asked[2], 'ActionMenu:18', 'no icon imported: the category');
+    eq(mm.face(any, by('armoury'), 0, 0, 10, 1), 'drawn', 'neither: drawn');
+    eq(mm.ICON_IDS.gearsets, nil, 'Gear Set: no icon of its own');
+    theme.raw = realRaw;
 
     -- the grid: the inventory's slots (2 of 30 used here), its count on hover; other bags on request
     mm.forget();
