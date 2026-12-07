@@ -1363,6 +1363,55 @@ test('walls: against a wall the camera holds still, then probes back out only by
     eq(widest < 0.05, true, ('never drawn more than a hair past the wall (%.3f)'):format(widest));
 end);
 
+test('walls: the game lagging a quick turn (a yalm sideways a frame) is no wall: never drawn into the character', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.O.dist = 4.77;
+    local _, f = getCam();
+    for i = 1, 120 do
+        clock = clock + 1 / 60;
+        camera.O.yaw = camera.O.yaw + 0.07;                    -- turning fast, the mouse in bursts
+        camera.update(); camera.beginScene(true);
+        local c = getCam();
+        local yaw, pitch, d = orbit.angles(c, f);
+        local lag = (i % 3 == 0) and 1.6 or 0.4;               -- the game: up to a yalm and a half behind, same distance
+        setCam(orbit.position(f, yaw - lag / math.max(d, 0.05), pitch, d), f);
+        camera.endScene(true);
+    end
+    eq(camera.O.near, nil, 'no wall taken');
+    near(select(3, drawn()), 4.77, 'drawn at the held distance', 0.3);
+end);
+
+test('walls: held in close and the game moving the camera well out: it comes out, standing still', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.O.dist = 4.77;
+    local _, f = getCam();
+    camera.update(); camera.beginScene(true);
+    setCam(orbit.position(f, camera.O.yaw, 0.3, 0.05), f); camera.endScene(true);   -- pulled to the head once
+    near(camera.O.near, 0.05, 'held at the head');
+    for _ = 1, 120 do                                          -- nothing turns or moves; the game puts it at 2.8
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        setCam(orbit.position(f, camera.O.yaw, 0.3, 2.8), f);
+        camera.endScene(true);
+    end
+    eq(select(3, drawn()) > 2.4, true, ('out of the character (%.2f)'):format(select(3, drawn())));
+end);
+
+test('the held distance never goes to nothing', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local good = camera.O.dist;
+    camera.O.dist = 0 / 0;
+    camera.update();
+    near(camera.O.dist, good, 'the last good one');
+    near(select(3, drawn()), good, 'drawn there', 0.3);
+end);
+
 test('keyboard turning turns the character and the camera together', function ()
     fresh(1, 0.3);
     player.yaw = camera.headingFor(1);

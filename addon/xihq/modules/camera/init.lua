@@ -658,6 +658,13 @@ local function apply(phase)
             local along = cx * ux + cy * uy + cz * uz;                       -- negative: in toward the head
             local px, py, pz = cx - along * ux, cy - along * uy, cz - along * uz;
             local across = math.sqrt(px * px + py * py + pz * pz);
+            -- How much nearer the head the game put it: its distance from the head, against the one written. Not the
+            -- move along the old line: in a quick turn the game moves the camera a yalm or so sideways in a frame,
+            -- and that read as a small pull in that grew as the camera came closer, until it was drawn inside the
+            -- character (a camtrace, 2026-12-07: 4.71 down to 0.05 in one turn).
+            local gx, gy, gz = cam.x - focal.x, cam.y - focal.y, cam.z - focal.z;
+            local gameDist = math.sqrt(gx * gx + gy * gy + gz * gz);
+            local pull = gameDist - wd;                                       -- negative: in toward the head
             -- A wall pulls it in a good way at once (camtraces: 2.23 to 1.92, 3.05 to 2.81). The game also nudges
             -- the camera every frame wherever it is: 0.02 in and 0.06 across in the open, 0.08 and 0.07 by a wall,
             -- 0.14 and 0.07 elsewhere, 0.01 and 0.16 by another wall. Taken for walls, those nudges held the camera
@@ -668,18 +675,29 @@ local function apply(phase)
             -- big pull says a wall)
             local wall;
             if O.nudge == nil then
-                wall = along < -BIG_PULL;
-                if not wall then O.nudge = math.min(along, 0); end
+                wall = pull < -BIG_PULL;
+                if not wall then O.nudge = math.min(pull, 0); end
             else
-                wall = along - O.nudge < -WALL_PULL;
-                if not wall then O.nudge = math.min(0, O.nudge + (along - O.nudge) * NUDGE_EASE); end
+                wall = pull - O.nudge < -WALL_PULL;
+                if not wall then O.nudge = math.min(0, O.nudge + (pull - O.nudge) * NUDGE_EASE); end
+            end
+            -- The game moving it well out from where it was held in: there is room there. It comes out to just short
+            -- of that and eases on from there, turned or not (it stayed at the head, the game pushing it out to 2.8
+            -- every frame, until the view changed).
+            if not wall and O.near and pull > BIG_PULL then
+                local room = math.min(O.dist, gameDist - WALL_NEAR);
+                if room > O.near then
+                    debug.log('collision: the game moved the camera out to %.2f: room there, out from %.2f', gameDist, O.near);
+                    O.near, O.wallAt, O.pullView = room, nil, nil;
+                end
             end
             if M.trace and M.sys.now() < M.trace then
-                debug.log('trace: wrote %.2f (held %.2f near %s) game in %+.3f across %.3f (nudge %+.3f)%s',
-                    wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', along, across, O.nudge or 0, wall and ' WALL' or '');
+                debug.log('trace: wrote %.2f (held %.2f near %s) game at %.2f (%+.3f) in %+.3f across %.3f (nudge %+.3f)%s',
+                    wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', gameDist, pull, along, across, O.nudge or 0,
+                    wall and ' WALL' or '');
             end
             if wall then
-                local gd = math.max(wd + along, NEAR_MIN);
+                local gd = math.max(gameDist, NEAR_MIN);
                 if debug.on and not O.near then debug.log('collision: the game pulled the camera in to %.2f (held %.2f)', gd, O.dist); end
                 O.near, O.pulledAt, O.growSpeed, O.wallAt = gd, M.sys.now(), 0, gd;
                 local px, py = playerXY();
@@ -687,6 +705,13 @@ local function apply(phase)
             end
         end
     end
+    -- never a distance that is no number: the last good one (or the game's own) instead
+    if type(O.dist) ~= 'number' or O.dist ~= O.dist or O.dist < NEAR_MIN then
+        local _, _, gd = orbit.angles(cam, focal);
+        O.dist = O.goodDist or ((gd == gd and gd >= NEAR_MIN) and gd or 6);
+        debug.log('camera: held distance was not usable: %.2f instead', O.dist);
+    end
+    O.goodDist = O.dist;
     local dist = (ours and S.give ~= false) and math.max(O.dist + F.lag, NEAR_MIN) or O.dist;   -- the give (FOLLOW_LAG)
     if S.collide then
         if O.near then dist = math.min(dist, O.near); end
