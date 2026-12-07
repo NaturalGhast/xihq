@@ -24,6 +24,7 @@ M.GRID = 8;    -- grid step at 1080p
 M.NAMES = {
     parameters = 'HP / MP / TP', target = 'Target', party = 'Party List', menubar = 'Menu Bar',
     minimap = 'Minimap', hotbar1 = 'Hotbar 1', hotbar2 = 'Hotbar 2',
+    castbar = 'Cast Bar', targetcast = 'Target Cast Bar',
 };
 
 local function S() return wm.S; end

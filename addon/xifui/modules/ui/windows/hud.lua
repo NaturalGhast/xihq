@@ -1,6 +1,6 @@
 --[[
-* xifui - what stays on screen: your HP/MP/TP and cast bar, your target, your party, and the menu bar.
-* HUD Layout (/xifui hudlayout) moves and sizes each of them.
+* xifui - what stays on screen: your HP/MP/TP, your cast bar, your target and its cast bar, your party, and
+* the menu bar. HUD Layout (/xifui hudlayout) moves and sizes each of them.
 --]]
 
 local imgui = require('imgui');
@@ -74,14 +74,81 @@ local function drawParams(win)
             W.tip({ { game.buffName(id), theme.C.title, 14, true } });
         end
     end
-    -- your cast bar
-    local cast = game.castProgress();
-    if cast then
-        local cy = y + 18 * s + h + 14 * s;
-        local cx, cw = win.x + win.w * 0.2, win.w * 0.6;
-        W.textCentre(dl, win.x + win.w / 2, cy - 2 * s, 'Casting', theme.C.cast, 12, true);
-        theme.gauge(dl, cx, cy + 16 * s, cx + cw, cy + 22 * s, cast, theme.C.cast);
+end
+
+-- ---------------------------------------------------------------- cast bars
+
+local casting = require('modules.ui.casting');
+M.CAST_COL = { 1.00, 0.46, 0.72, 1 };          -- FFXIV's pink fill
+M.CAST_NAME = { 0.98, 0.91, 0.72, 1 };
+M.CAST_GOLD = { 0.96, 0.84, 0.52, 1 };
+M.INTERRUPTED_COL = { 0.95, 0.32, 0.30, 1 };
+
+local function myServerId()
+    local ok, id = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0); end);
+    return ok and id or nil;
+end
+
+---Your cast now: { name, frac, left, cast } (cast: casting's entry, with what it is), or nil.
+function M.myCast()
+    local okP, frac = pcall(game.castProgress);
+    if not okP then frac = nil; end
+    local c = casting.of(myServerId());
+    if c and c.interrupted then
+        return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true };
     end
+    if not frac then return nil; end
+    if not c then return { name = 'Casting', frac = frac, left = nil }; end
+    return { name = c.name, frac = frac, left = casting.remaining(c, frac), cast = c };
+end
+
+---Your target's cast now: as myCast, or nil.
+function M.targetCast()
+    local e = game.entity(game.targetIndex());
+    local c = e and casting.of(e.serverId);
+    if not c then return nil; end
+    if c.interrupted then return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true }; end
+    return { name = c.name, frac = casting.progress(c), left = casting.remaining(c), cast = c };
+end
+
+-- The icon a hotbar would show for it: an item's picture, or the action's glyph.
+local function castIcon(dl, x0, y0, x1, y1, c)
+    local icon = c and c.kind == 'item' and gfx.item(c.id) or nil;
+    theme.slot(dl, x0, y0, x1, y1, icon, false);
+    if c and not icon then
+        local ok, a = pcall(game.resolve, { kind = c.kind == 'mob' and 'ws' or c.kind, id = c.id, name = c.name });
+        W.actionGlyph(dl, x0, y0, x1, y1, ok and a or { kind = c.kind, name = c.name, element = c.element });
+    end
+end
+
+-- The bar, the name above it, CASTING (or INTERRUPTED) under it at the left and the countdown at the right.
+local function castBar(dl, x, y, w, k, s, big)
+    local nameSize, numSize = big and 17 or 14, big and 26 or 19;
+    W.text(dl, x + 2 * s, y, k.name or '', k.interrupted and theme.C.dim or M.CAST_NAME, nameSize, true);
+    local gy = y + (nameSize + 6) * s;
+    local gh = (big and 12 or 9) * s;
+    theme.gauge(dl, x, gy, x + w, gy + gh, k.frac or 0, k.interrupted and M.INTERRUPTED_COL or M.CAST_COL);
+    local ly = gy + gh + 3 * s;
+    W.text(dl, x + 2 * s, ly + 2 * s, k.interrupted and 'INTERRUPTED' or 'CASTING',
+        k.interrupted and M.INTERRUPTED_COL or M.CAST_GOLD, big and 17 or 13, 'label');
+    if k.left then
+        W.textRight(dl, x + w, ly - 1 * s, casting.fmt(k.left), M.CAST_GOLD, numSize, 'number');
+    end
+end
+
+local function drawMyCast(win)
+    local k = M.myCast();
+    if not k then return; end
+    local s, dl = win.s, win.dl;
+    local size = 50 * s;
+    castIcon(dl, win.x, win.y + 6 * s, win.x + size, win.y + 4 * s + size, k.cast);
+    castBar(dl, win.x + size + 10 * s, win.y, win.w - size - 10 * s, k, s, true);
+end
+
+local function drawTargetCast(win)
+    local k = M.targetCast();
+    if not k then return; end
+    castBar(win.dl, win.x, win.y, win.w, k, win.s, false);
 end
 
 -- ---------------------------------------------------------------- target
@@ -323,6 +390,10 @@ function M.defs()
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 260, h = ROW, x = 0.015, y = 0.30, draw = drawParty,
           height = function () return ROW * math.max(1, #game.party()); end },
+        { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
+          draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },
+        { id = 'targetcast', label = 'Target Cast Bar', hud = true, w = 300, h = 52, x = 0.5, anchorX = 0.5, y = 0.115,
+          draw = drawTargetCast, visible = function () return M.targetCast() ~= nil; end },
         { id = 'menubar', label = 'Menu Bar', hud = true, w = M.barCount() * 46 - 6, h = 40, x = 0.985, anchorX = 1, y = 0.94, draw = drawMenuBar },
     };
 end

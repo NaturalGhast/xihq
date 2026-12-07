@@ -2619,7 +2619,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui C
         shown[#shown + 1] = it[1];
         eq(ui.wm.defs[it[1]] ~= nil and ui.wm.defs[it[1]].hud, true, it[1] .. ' is a HUD part');
     end
-    eq(table.concat(shown, ' '), 'parameters target party menubar minimap', 'shown / hidden in xifui Configuration');
+    eq(table.concat(shown, ' '), 'parameters castbar target targetcast party menubar minimap', 'shown / hidden in xifui Configuration');
     local asked;
     local realOpen = system.openSettings;
     system.openSettings = function (page) asked = page or 'first'; end
@@ -2951,6 +2951,88 @@ test('macros: a tooltip, MP / TP it needs and a cooldown, respected when pressed
     game.now, game.say = realNow, realSay;
     game.macroRan = {};
     S.macros, S.macro_next = savedM, savedN;
+end);
+
+test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon and countdown, your target\'s', function ()
+    local casting = require('modules.ui.casting');
+    local hud = require('modules.ui.windows.hud');
+    -- an action packet, bits low first
+    local function action(actor, cat, arg, target, value, message)
+        local b = {};
+        for i = 1, 40 do b[i] = 0; end
+        local function put(at, n, v)
+            for i = 0, n - 1 do
+                if math.floor(v / 2 ^ i) % 2 == 1 then
+                    local p = at + i;
+                    local k = math.floor(p / 8) + 1;
+                    b[k] = b[k] + 2 ^ (p % 8);
+                end
+            end
+        end
+        put(40, 32, actor); put(72, 6, 1); put(82, 4, cat); put(86, 32, arg);
+        put(150, 32, target); put(182, 4, 1); put(213, 17, value); put(230, 10, message or 327);
+        local out = {};
+        for i = 1, #b do out[i] = string.char(b[i]); end
+        return { id = 0x028, data = table.concat(out) };
+    end
+    local a = casting.parse(action(1000, 8, casting.START, 2000, 1).data);
+    eq(a.actor .. ' ' .. a.category .. ' ' .. a.arg .. ' ' .. a.target .. ' ' .. a.value, '1000 8 24931 2000 1', 'read back');
+    local now = 100;
+    local realClock, realSpell, realItem, realMove = casting.clock, casting.spellInfo, casting.itemInfo, casting.moveInfo;
+    casting.clock = function () return now; end
+    casting.spellInfo = function (id) return id == 1 and 'Cure' or 'Fire', 2, 0; end
+    casting.itemInfo = function () return 'Warp Ring', 8; end
+    casting.moveInfo = function (id) return 'Foot Kick', 'mob'; end
+    casting.casts = {};
+    -- you begin Cure: your bar has its name, its icon's action and a countdown from the game's own fraction
+    casting.packet_in(action(1000, 8, casting.START, 2000, 1));
+    local realProgress = game.castProgress;
+    game.castProgress = function () return 0.5; end
+    now = 101;
+    local k = hud.myCast();
+    eq(k.name, 'Cure', 'your cast');
+    eq(k.cast.kind .. ' ' .. k.cast.id, 'ma 1', 'what the icon shows');
+    eq(casting.fmt(k.left), '01.00', 'half done in a second: a second left');
+    -- it ends
+    casting.packet_in(action(1000, 4, 0, 2000, 1, 0));
+    eq(casting.of(1000), nil, 'done');
+    game.castProgress = function () return nil; end
+    eq(hud.myCast(), nil, 'no bar');
+    -- an enemy readies a move, then is interrupted: a red bar for a second
+    casting.packet_in(action(3000, 7, casting.START, 1000, 300));
+    eq(casting.of(3000).name, 'Foot Kick');
+    eq(casting.of(3000).kind, 'mob');
+    local realEntity = game.entity;
+    game.entity = function (i)
+        local e = realEntity(i) or realEntity(2) or realEntity(1) or { name = 'Goblin', dist = 5, hpp = 100 };
+        e.serverId = 3000;
+        return e;
+    end
+    now = 101.5;
+    local t = hud.targetCast();
+    eq(t.name, 'Foot Kick', "your target's cast");
+    eq(casting.fmt(t.left), '02.50', 'its countdown');
+    casting.packet_in(action(3000, 7, casting.START, 1000, 300, 0));
+    eq(hud.targetCast().interrupted, true, 'interrupted');
+    now = 103;
+    eq(hud.targetCast(), nil, 'gone after its flash');
+    -- an item; a cast that never ends is dropped
+    casting.packet_in(action(3000, 9, casting.START, 3000, 28540));
+    eq(casting.of(3000).name, 'Warp Ring');
+    now = 120;
+    eq(casting.of(3000), nil, 'dropped once long past its time');
+    -- both bars draw (and are HUD elements, in HUD Layout and Windows > On screen)
+    casting.packet_in(action(3000, 8, casting.START, 1000, 2));
+    casting.packet_in(action(1000, 9, casting.START, 1000, 4112));
+    game.castProgress = function () return 0.3; end
+    eq(ui.wm.defs.castbar.hud and ui.wm.defs.targetcast.hud, true, 'HUD elements');
+    eq(ui.wm.defs.castbar.visible() and ui.wm.defs.targetcast.visible(), true, 'shown while casting');
+    ui.wm.open('castbar'); ui.wm.open('targetcast');
+    frames(2);
+    noErrors();
+    casting.clock, casting.spellInfo, casting.itemInfo, casting.moveInfo = realClock, realSpell, realItem, realMove;
+    game.castProgress, game.entity = realProgress, realEntity;
+    casting.casts = {};
 end);
 
 return results;

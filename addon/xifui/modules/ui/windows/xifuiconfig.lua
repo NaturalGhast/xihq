@@ -411,8 +411,8 @@ local function hotbarsPage(ctx)
 end
 
 -- What can be shown or hidden on the Windows page (the hotbars have their own page).
-M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'target', 'Target' }, { 'party', 'Party list' },
-    { 'menubar', 'Menu bar' }, { 'minimap', 'Minimap' } };
+M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'castbar', 'Cast bar' }, { 'target', 'Target' },
+    { 'targetcast', "Target's cast bar" }, { 'party', 'Party list' }, { 'menubar', 'Menu bar' }, { 'minimap', 'Minimap' } };
 
 local function windowsPage(ctx)
     local s = theme.s;
