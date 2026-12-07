@@ -42,10 +42,10 @@ M.ACTIONS = {
     { id = 'autorun',      group = 'Movement', label = 'Auto-run',              native = { 0x47 }, key = 0x45 },   -- Num Lock (as in WoW)
     { id = 'jump',         group = 'Movement', label = 'Jump',                  own = true, key = 0x39 },   -- Space
 
-    { id = 'cam_left',     group = 'Camera',   label = 'Camera left',           native = { 0x24 } },
-    { id = 'cam_right',    group = 'Camera',   label = 'Camera right',          native = { 0x26 } },
-    { id = 'cam_up',       group = 'Camera',   label = 'Camera up',             native = { 0x17 }, key = 0 },   -- I is the Inventory (as in FFXIV): pick a key
-    { id = 'cam_down',     group = 'Camera',   label = 'Camera down',           native = { 0x25 } },
+    { id = 'cam_left',     group = 'Camera',   label = 'Camera left',           native = { 0x24 }, key = 0xCB },   -- the arrow keys turn the camera
+    { id = 'cam_right',    group = 'Camera',   label = 'Camera right',          native = { 0x26 }, key = 0xCD },
+    { id = 'cam_up',       group = 'Camera',   label = 'Camera up',             native = { 0x17 }, key = 0xC8 },   -- (I is the Inventory, as in FFXIV)
+    { id = 'cam_down',     group = 'Camera',   label = 'Camera down',           native = { 0x25 }, key = 0xD0 },
     { id = 'zoom_in',      group = 'Camera',   label = 'Zoom in',               native = { 0x33 } },
     { id = 'zoom_out',     group = 'Camera',   label = 'Zoom out',              native = { 0x34 } },
     { id = 'view',         group = 'Camera',   label = 'First person / third',  native = { 0x2F } },
