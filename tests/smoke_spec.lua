@@ -185,7 +185,7 @@ end);
 test('shift-jis converts to utf-8', function ()
     textIn(9, 'Bob : \130\160');   -- Shift-JIS for あ
     local last = chat.C.store.lines[#chat.C.store.lines];
-    eq(last.plain, 'Bob : あ');
+    eq(last.plain, 'Bob: あ');
 end);
 
 test('incoming tell sets reply target', function ()
@@ -1216,6 +1216,20 @@ test('the chat leaves ImGui\'s stacks whole each frame: idle, a split tab, typin
     if not ok then error(err, 0); end
     eq(#bad, 0, table.concat(bad, '; '));
     eq(#guard.problems, problems, 'nothing for the guard to put right: ' .. table.concat(guard.problems, '; ', problems + 1));
+end);
+
+test('npc speech in the log as "Name: words"; others listening get the game\'s own line', function ()
+    local heard;
+    chat.listeners.speakerTest = function (mode, plain) if mode == 142 then heard = plain; end end;
+    textIn(142, "Selele : Hmmm, that's quite a lot to cover...");
+    chat.listeners.speakerTest = nil;
+    local line = chat.C.store.lines[#chat.C.store.lines];
+    eq(line.plain, "Selele: Hmmm, that's quite a lot to cover...");
+    eq(line.sender, nil, 'npc: no sender');
+    eq(heard, "Selele : Hmmm, that's quite a lot to cover...", 'the listener');
+    textIn(9, 'Pal : hello there');
+    line = chat.C.store.lines[#chat.C.store.lines];
+    eq(line.plain, 'Pal: hello there'); eq(line.channel, 'say'); eq(line.sender, 'Pal', 'say: its sender still read');
 end);
 
 return results;

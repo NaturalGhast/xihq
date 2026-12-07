@@ -248,7 +248,13 @@ function M.text_in(e)
         M.lastNpc = { text = orig, at = t };
     end
     if #segs > 0 and not copy then
-        addLine({ time = os.time(), mode = mode, segs = segs, plain = plain, indent = e.indent });
+        -- who spoke is read first; the log then shows "Name: words" for XI's "Name : words" (others listening
+        -- below still get the game's own text)
+        local ch, mine = channels.classify(mode);
+        local sender = channels.sender(ch, plain);
+        local tsegs, tplain = channels.tidySpeaker(ch, segs, plain);
+        addLine({ time = os.time(), mode = mode, channel = ch, self = mine, sender = sender, segs = tsegs,
+            plain = tplain, indent = e.indent });
         for _, fn in pairs(M.listeners) do pcall(fn, mode, plain); end
     end
 
@@ -1956,7 +1962,7 @@ function M.loadFont()
     C.font = nil;
     if S.font_file and S.font_file ~= '' and ashita.fs.exists(S.font_file) then
         local ok, f = pcall(imgui.AddFontFromFileTTF, S.font_file, 32);
-        if ok and f then C.font = f; end
+        if ok and f then C.font = f; pcall(require('modules.ui.fontfallback').add, f); end
     end
 end
 

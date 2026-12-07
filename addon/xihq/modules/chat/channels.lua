@@ -74,16 +74,38 @@ end
 
 -- What the sender looks like at the start of a line, per channel (on text without colour codes).
 local senderPatterns = {
-    say        = { '^([%w_]+) : ' },
-    shout      = { '^([%w_]+) : ' },
-    yell       = { '^([%w_]+)%[[^%]]*%]: ', '^([%w_]+) : ' },
-    tell       = { '^([%w_]+)>> ', '^>>([%w_]+) : ' },
+    say        = { '^([%w_]+) ?: ' },
+    shout      = { '^([%w_]+) ?: ' },
+    yell       = { '^([%w_]+)%[[^%]]*%]: ', '^([%w_]+) ?: ' },
+    tell       = { '^([%w_]+)>> ', '^>>([%w_]+) ?: ' },
     party      = { '^%(([%w_]+)%) ' },
     linkshell1 = { '^<([%w_]+)> ' },
     linkshell2 = { '^%[2%]<([%w_]+)> ' },
     unity      = { '^{([%w_]+)} ' },
-    assist     = { '^%[[^%]]*%]%s*([%w_]+) : ', '^([%w_]+) : ' },
+    assist     = { '^%[[^%]]*%]%s*([%w_]+) ?: ', '^([%w_]+) ?: ' },
 };
+
+-- Channels whose lines start "Name : " in XI; the log shows "Name: ".
+M.SPEAKER = { say = true, shout = true, yell = true, tell = true, npc = true, assist = true };
+
+---A line's "Name : words" (at its start only) as "Name: words": the space taken out of the run that holds it.
+---segs are changed in place; returns them and the new plain text (as they were when there's no such name).
+function M.tidySpeaker(channel, segs, plain)
+    if not M.SPEAKER[channel] or type(plain) ~= 'string' or type(segs) ~= 'table' then return segs, plain; end
+    local name = plain:match('^([^:%s][^:\n]-) : ');
+    if not name or #name > 40 or name:find('%s$') then return segs, plain; end
+    local at, pos = 0, #name + 1;   -- the space before the colon
+    for _, seg in ipairs(segs) do
+        local t = seg.t or '';
+        if pos <= at + #t then
+            local i = pos - at;
+            seg.t = t:sub(1, i - 1) .. t:sub(i + 1);
+            return segs, plain:sub(1, pos - 1) .. plain:sub(pos + 1);
+        end
+        at = at + #t;
+    end
+    return segs, plain;
+end
 
 ---Finds who spoke a line, from its plain text.
 ---@return string|nil

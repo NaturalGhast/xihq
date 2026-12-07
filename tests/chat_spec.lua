@@ -400,4 +400,38 @@ test('where items may be named in a line', function ()
     eq(names('hello there'), '');
 end);
 
+-- ---------------------------------------------------------------- "Name : " as "Name: "
+test('a speaker\'s "Name : " shows as "Name: "; the rest of the line as it was', function ()
+    local function tidy(ch, text)
+        local segs, plain = parse.parse(text);
+        local s2, p2 = channels.tidySpeaker(ch, segs, plain);
+        local joined = {};
+        for _, seg in ipairs(s2) do joined[#joined + 1] = seg.t; end
+        eq(table.concat(joined), p2, 'segs and plain agree');
+        return p2;
+    end
+    eq(tidy('npc', "Selele : Hmmm, that's quite a lot to cover..."), "Selele: Hmmm, that's quite a lot to cover...");
+    eq(tidy('npc', 'Rainemard : Time : 12 : 00.'), 'Rainemard: Time : 12 : 00.', 'only the first, at the start');
+    eq(tidy('npc', 'Home Point #1 : Welcome.'), 'Home Point #1: Welcome.', 'a name with spaces');
+    eq(tidy('say', 'Pal : hi'), 'Pal: hi');
+    eq(tidy('tell', '>>Pal : on my way'), '>>Pal: on my way', 'a tell sent');
+    eq(tidy('tell', 'Pal>> hey'), 'Pal>> hey', 'a tell received: as it was');
+    eq(tidy('party', '(Pal) a : b'), '(Pal) a : b', 'party: as it was');
+    eq(tidy('linkshell1', '<Pal> a : b'), '<Pal> a : b', 'linkshell: as it was');
+    eq(tidy('npc', 'You obtain a Potion.'), 'You obtain a Potion.', 'no speaker');
+    eq(tidy('npc', ' : odd'), ' : odd', 'no name');
+    eq(tidy('npc', 'Pal: already'), 'Pal: already', 'already right');
+    -- the space in a later run of its own colour
+    local segs = { { t = 'Selele' }, { t = ' : Hi' } };
+    local s2, p2 = channels.tidySpeaker('npc', segs, 'Selele : Hi');
+    eq(s2[1].t, 'Selele'); eq(s2[2].t, ': Hi'); eq(p2, 'Selele: Hi');
+end);
+
+test('senders read from "Name : " and "Name: " alike', function ()
+    eq(channels.sender('say', 'Pal : hi'), 'Pal');
+    eq(channels.sender('say', 'Pal: hi'), 'Pal');
+    eq(channels.sender('tell', '>>Pal: hi'), 'Pal');
+    eq(channels.sender('assist', '[NA]Pal: hi'), 'Pal');
+end);
+
 return results;
