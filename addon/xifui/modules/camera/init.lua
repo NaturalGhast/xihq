@@ -774,9 +774,11 @@ local function stopAutoRun(why)
     af:SetFollowDeltaX(0); af:SetFollowDeltaY(0); af:SetFollowDeltaZ(0);
 end
 
-local function endFree()
+---Ends free look. keepRun: the right button takes over a run free look started, and steers it on with the
+---same auto-run (stopping it there played a frame of standing, then the game's auto-run start, a walk).
+local function endFree(keepRun)
     L.free, L.easing = nil, nil;
-    stopAutoRun();
+    if not keepRun then stopAutoRun(); end
 end
 M.endFree = endFree;
 
@@ -977,8 +979,10 @@ local function traceSteer(phase, dt)
                 local c = bit.band(bit.rshift(v, i * 8), 0xFF);
                 name[#name + 1] = (c >= 0x20 and c <= 0x7E) and string.char(c) or '.';
             end
-            debug.log("steer motion: '%s' %08X %08X %08X %08X", table.concat(name), ru(actor + 0x7DC), ru(actor + 0x7E0),
-                ru(actor + 0x7E4), ru(actor + 0x8B4));
+            debug.log("steer motion: '%s' %08X %08X %08X %08X%s", table.concat(name), ru(actor + 0x7DC), ru(actor + 0x7E0),
+                ru(actor + 0x7E4), ru(actor + 0x8B4),
+                L.runHeldFrom and (' (run held at %.3f from %.3f)'):format(L.runPlay or 0, L.runHeldFrom) or '');
+            L.runHeldFrom = nil;
         elseif actor ~= 0 and L.tracedActor ~= actor then
             -- not known as the model: where it holds the character's x and y (read only), once a pointer
             L.tracedActor = actor;
@@ -1020,6 +1024,34 @@ M.traceSteer = traceSteer;
 -- at the most it reached in this run (0.80 at a full run, as the game's key run plays it), before the game's
 -- update and before the frame is drawn, so a turn never slows it.
 local RUN_MOTION = 0x206E7572;   -- 'run ' as the model keeps it
+M.RUN_MOTION = RUN_MOTION;
+
+---The motion the character's model plays (its name as a number, as model+0x7D8 keeps it), or nil if unknown.
+function M.motionName()
+    local idx = playerIndex();
+    if not idx then return nil; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+    if actor == 0 or not M.isModel(ashita.memory.read_float, actor, ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx)) then return nil; end
+    return ashita.memory.read_uint32(actor + 0x7D8);
+end
+
+-- Auto-run started from standing begins as a walk (playback from 0.07) and takes over a second to reach a full
+-- run; the game's own forward key starts at a full run at once (a camtrace: 'idl ', then 'run ' at 0.80 the next
+-- frame). So steering from standing, forward alone, the key goes to the game until the model runs, then auto-run
+-- takes the run on (a handover from the key's run keeps its playback). Not for long: a run that never comes
+-- (as where the game walks) is left to auto-run after KEY_START seconds.
+local KEY_START = 0.3;
+
+local function startByKey(fwd, side)
+    if L.autoRun or fwd ~= 1 or side ~= 0 then L.keyStart = nil; return false; end
+    local name = M.motionName();
+    if not name or name == RUN_MOTION then L.keyStart = nil; return false; end
+    L.keyStart = L.keyStart or M.sys.now();
+    if M.sys.now() - L.keyStart < KEY_START then return true; end
+    L.keyStart = nil;
+    return false;
+end
 
 function M.holdRun()
     if not (L.steerRun and S and S.steer ~= 'keys') then L.runPlay = nil; return; end
@@ -1032,7 +1064,10 @@ function M.holdRun()
     local v = ashita.memory.read_float(actor + 0x7DC);
     if not (v == v and v > 0 and v < 2) then return; end
     if not L.runPlay or v > L.runPlay then L.runPlay = v;
-    elseif v < L.runPlay then ashita.memory.write_float(actor + 0x7DC, L.runPlay); end
+    elseif v < L.runPlay then
+        ashita.memory.write_float(actor + 0x7DC, L.runPlay);
+        L.runHeldFrom = v;
+    end
 end
 
 ---Just before a frame is drawn: while the right button steers, the character faces where the camera looks,
@@ -1101,7 +1136,7 @@ function M.update()
 
             -- The right button steers: the character goes where the camera looks.
             if S.rmb and held(VK_RBUTTON) then
-                if L.free then endFree(); end
+                if L.free then endFree(S.turn_char and S.steer ~= 'keys'); end
                 if S.turn_char then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
                 M.holdRun();
             end
@@ -1177,8 +1212,10 @@ function M.key_state(e)
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
         local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
         local tracing = M.trace and M.sys.now() < M.trace;
-        if M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
-            and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
+        local steer = M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0);
+        if steer and startByKey(fwd, side) then
+            if tracing then debug.log('steer keys: fwd %d side %d: the game starts the run', fwd, side); end
+        elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;
             L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before
@@ -1186,7 +1223,8 @@ function M.key_state(e)
                 debug.log('steer keys: fwd %d side %d: auto-run toward %.3f (camera yaw %.3f)', fwd, side,
                     wrapAngle(O.yaw + math.pi + math.atan2(-side, fwd)), O.yaw);
             end
-        elseif L.steerRun then
+        elseif L.steerRun or L.autoRun then
+            L.keyStart = nil;
             stopAutoRun(('keys fwd %d side %d, steering %s'):format(fwd, side, tostring(M.steering())));
         elseif tracing and (fwd ~= 0 or side ~= 0) then
             debug.log('steer keys: fwd %d side %d left to the game (steering %s, looking %s)', fwd, side,

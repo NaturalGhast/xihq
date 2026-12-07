@@ -405,6 +405,45 @@ test('steer autorun: the keys run with auto-run, exactly where the camera looks,
     S.steer = nil;
 end);
 
+test('steer autorun from standing: the game\'s own key starts the run, then auto-run takes it on', function ()
+    local A = 0x70000;
+    local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
+    for _, p in ipairs(camera.ACTOR_POS) do mem.f[A + p[1]], mem.f[A + p[2]] = 12.5, -40.25; end
+    entity.GetActorPointer = function () return A; end;
+    entity.GetLocalPositionX = function () return 12.5; end;
+    entity.GetLocalPositionY = function () return -40.25; end;
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = 0x206C6469, 1.0;      -- 'idl ': standing
+    S.steer = 'autorun';
+    fresh(2, 0.6);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    camera.update();
+    local k = keys({ 0x11 });
+    eq(k[0x11], 0x80, 'W goes to the game while the model stands');
+    eq(af.running, 0, 'no auto-run yet');
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = camera.RUN_MOTION, 0.8;   -- the game's key run, at once
+    k = keys({ 0x11 });
+    eq(k[0x11], 0, 'running: W kept from the game');
+    eq(af.running, 1, 'auto-run takes the run on');
+    keys({});
+    eq(af.running, 0, 'let go: stops');
+    -- a run that never comes is left to auto-run soon
+    mem.u32[A + 0x7D8] = 0x206B6C77;                              -- 'wlk '
+    eq(keys({ 0x11 })[0x11], 0x80, 'the game first');
+    clock = clock + 0.5;
+    eq(keys({ 0x11 })[0x11], 0, 'then auto-run');
+    eq(af.running, 1);
+    keys({});
+    -- sideways or back: auto-run at once
+    eq(keys({ 0x11, 0x20 })[0x11], 0, 'a diagonal runs with auto-run at once');
+    keys({});
+    buttons[2] = nil; mouse(0x205);
+    af.running = 0;
+    S.steer = nil;
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = nil, nil;
+    entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer = gx, gy, ga;
+end);
+
 test('steer autorun through a quick turn: the model faces the way the game is running it this frame', function ()
     S.steer = 'autorun';
     fresh(2, 0.9);
@@ -906,7 +945,7 @@ test('the right button during free look steers where the camera looks', function
     eq(mouse(0x204).blocked, true);
     camera.update();
     eq(camera.L.free, nil, 'free look over');
-    eq(af.running, 0, 'the auto-run of free look is over');
+    eq(af.running, 1, 'its auto-run runs on into steering (stopping it played a stand, then a walk)');
     eq(keys({ 0x11 })[0x11], 0, 'W runs with auto-run, as the right button steers');
     eq(af.running, 1);
     near(af.dx, math.cos(camera.O.yaw + math.pi), 'where the camera looks');
