@@ -578,6 +578,35 @@ test('hotbar: a dropped action lands in the slot, its key uses it, dragging off 
     noErrors();
 end);
 
+test('keys: F1 targets you, F2-F6 the party in its order; Shift+Tab cycles back', function ()
+    local ffi = require('ffi');
+    local function press(...)
+        local buf = ffi.new('uint8_t[256]');
+        for _, k in ipairs({ ... }) do buf[k] = 0x80; end
+        keys.key_state({ data_raw = buf });
+        local seen = buf[select(select('#', ...), ...)];
+        keys.key_state({ data_raw = ffi.new('uint8_t[256]') });
+        return seen;
+    end
+    local set, cycled = {}, {};
+    local realSet, realCycle = targeting.set, targeting.cycle;
+    targeting.set = function (i) set[#set + 1] = i; end
+    targeting.cycle = function (d) cycled[#cycled + 1] = d; end
+    keys.onAction = function (id, shift) ui.onAction(id, shift, targeting); end;
+    keys.ownActive = ui.owns;
+    keys.rebuild();
+    eq(press(0x3B), 0, 'F1 is not the game\'s');
+    eq(set[1], 1, 'F1: you');
+    press(0x3C);
+    eq(set[2], 2, 'F2: the second in the party');
+    press(0x3D);
+    eq(#set, 2, 'F3: nobody there');
+    press(0x0F);
+    press(0x2A, 0x0F);
+    eq(table.concat(cycled, ' '), '1 -1', 'Tab forward, Shift+Tab back');
+    targeting.set, targeting.cycle = realSet, realCycle;
+end);
+
 test("keys: C/B/P open windows; '-' opens xifui's menu while it is on, the game's when off", function ()
     local ffi = require('ffi');
     local function press(k)

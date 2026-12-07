@@ -89,6 +89,7 @@ HUD element's own size from HUD Layout. They are on the Windows tab of `/xifui`.
 - **Targeting:** click someone to target them at once. Clicking a player or NPC you have targeted acts
   on them as the game's second click does; clicking an enemy you have targeted does nothing (the game
   would open its command menu). **Tab** cycles enemies on screen, nearest first; **Shift+Tab** goes back.
+  **F1** targets you and **F2-F6** your party members, in the party list's order.
 - **Esc** closes a game menu first (the command menu included), then xifui's window on top, then drops
   your target. With nothing open or targeted it opens the System menu.
 

@@ -62,6 +62,13 @@ M.ACTIONS = {
     { id = 'lock',         group = 'Targeting', label = 'Lock on',              native = { 0x23 } },
     { id = 'confirm',      group = 'Targeting', label = 'Select / act',         native = { 0x1C } },
     { id = 'cancel',       group = 'Targeting', label = 'Cancel',               native = { 0x01 } },
+    -- F1 you, F2-F6 your party, in the party list's order (as FFXIV and the game's own F-keys)
+    { id = 'target_p1',    group = 'Targeting', label = 'Target yourself',      own = true, key = 0x3B },
+    { id = 'target_p2',    group = 'Targeting', label = 'Target party member 2', own = true, key = 0x3C },
+    { id = 'target_p3',    group = 'Targeting', label = 'Target party member 3', own = true, key = 0x3D },
+    { id = 'target_p4',    group = 'Targeting', label = 'Target party member 4', own = true, key = 0x3E },
+    { id = 'target_p5',    group = 'Targeting', label = 'Target party member 5', own = true, key = 0x3F },
+    { id = 'target_p6',    group = 'Targeting', label = 'Target party member 6', own = true, key = 0x40 },
 
     { id = 'menu',         group = 'Menus',    label = 'System menu',           native = { 0x0C }, own = 'dynamic' },
     { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C

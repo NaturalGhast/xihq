@@ -157,10 +157,18 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_party' then wm.toggle('party');
     elseif id == 'menu' then wm.toggle('system');
     elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);
+    elseif id:match('^target_p%d$') then M.targetMember(tonumber(id:sub(-1)), targeting);
     else
         local bar, n = id:match('^hb(%d)_(%d+)$');
         if bar then hotbar.use(tonumber(bar), tonumber(n)); end
     end
+end
+
+---F1-F6: targets the n-th in the party list (1: you), when they are in this zone.
+function M.targetMember(n, targeting)
+    local p = require('modules.ui.game').party()[n];
+    if p and p.here and p.index ~= 0 and targeting then targeting.set(p.index); return true; end
+    return false;
 end
 
 ---Esc: closes xifui's top window or menu. True when it did (the game doesn't get this Esc).
