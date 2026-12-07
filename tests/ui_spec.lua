@@ -48,6 +48,7 @@ local imgui = setmetatable({
     CalcTextSize = function (t) return #tostring(t) * 7, 16; end,
     GetColorU32 = function () return 0; end,
     GetWindowDrawList = function () return any; end,
+    IsItemVisible = function () return true; end,
     GetForegroundDrawList = function () return any; end,
     AddFontFromFileTTF = function () return {}; end,
     IsMouseDown = function () return mouse.down; end,
@@ -6598,30 +6599,35 @@ do
         end);
     end);
 
-    test('Actions: Show inactive is a setting, off by default; every category draws both ways; inactive ones are not used', function ()
+    test('Actions: Show inactive is a setting, off by default; every category draws both ways, as tiles and as a list; inactive ones are not used', function ()
         withLists(function ()
             local actions = require('modules.ui.windows.actions');
             local V = actions.view;
             eq(V.showInactive(), false, 'off by default');
             wm.open('actions');
-            for _, on in ipairs({ false, true }) do
-                S.actions_inactive = on or nil;
-                V.cache = nil;
-                frames(1);
-                local tree = V.cache;
-                for _, c in ipairs(tree) do
-                    for _, l in ipairs(c.kids or { c }) do
-                        V.cat = l.id;
-                        _G.lastIds = {};
+            for _, mode in ipairs({ 'grid', 'list' }) do
+                for _, on in ipairs({ false, true }) do
+                    S.actions_inactive = on or nil;
+                    V.cache = nil;
+                    V.mode = mode;
+                    frames(1);
+                    local tree = V.cache;
+                    for _, c in ipairs(tree) do
+                        for _, l in ipairs(c.kids or { c }) do
+                            V.cat = l.id;
+                            _G.lastIds = {};
+                            frames(1);
+                            noErrors();
+                            eq(_G.lastIds['##cat' .. c.id], true, 'listed: ' .. c.id);
+                            eq(V.mode, mode, 'still ' .. mode);
+                        end
+                        V.cat = c.id;
                         frames(1);
                         noErrors();
-                        eq(_G.lastIds['##cat' .. c.id], true, 'listed: ' .. c.id);
                     end
-                    V.cat = c.id;
-                    frames(1);
-                    noErrors();
                 end
             end
+            V.mode = 'grid';
             -- greyed: no use from its menu, but an icon can be set
             local fire = { kind = 'ma', id = 144, name = 'Fire', inactive = true };
             V.actionMenu(fire);
@@ -6638,6 +6644,62 @@ do
             noErrors();
             eq(V.cat, 'magic', 'back to Magic');
             wm.close('actions');
+        end);
+    end);
+
+    test('Actions: a long list draws only the actions in sight, each still in its place; the guard tells of a window near 65,536 vertices', function ()
+        withLists(function ()
+            local actions = require('modules.ui.windows.actions');
+            local guard = require('modules.ui.imguard');
+            local V = actions.view;
+            wm.open('actions');
+            S.actions_inactive = true;
+            V.cache, V.cat = nil, 'ja';
+            -- what the list child draws, and its actions' places
+            local inActs, drawn, places = false, 0, 0;
+            local counting = setmetatable({}, { __index = function () return function () if inActs then drawn = drawn + 1; end end; end });
+            local rDL, rBC, rEC, rIB, rVis = imgui.GetWindowDrawList, imgui.BeginChild, imgui.EndChild, imgui.InvisibleButton, imgui.IsItemVisible;
+            local rGuardDL = guard.real.GetWindowDrawList;
+            local ok, err = pcall(function ()
+                imgui.GetWindowDrawList = function () return counting; end
+                imgui.BeginChild = function (id, ...) if id == '##acts' then inActs = true; end return rBC(id, ...); end
+                imgui.EndChild = function (...) inActs = false; return rEC(...); end
+                imgui.InvisibleButton = function (id, ...)
+                    if inActs and tostring(id):match('^##a%l') then places = places + 1; end
+                    return rIB(id, ...);
+                end
+                local function run(vis, mode)
+                    V.mode = mode;
+                    imgui.IsItemVisible = function () return vis; end
+                    drawn, places = 0, 0;
+                    frames(1);
+                    return drawn, places;
+                end
+                for _, mode in ipairs({ 'grid', 'list' }) do
+                    local d1, p1 = run(true, mode);
+                    local d0, p0 = run(false, mode);
+                    eq(p1 >= 3, true, mode .. ': several actions (' .. p1 .. ')');
+                    eq(p0, p1, mode .. ': out of sight, each still takes its place (the list scrolls as far)');
+                    eq(d1 - d0 >= p1 * 4, true, ('%s: in sight each draws (%d), out of sight none (%d)'):format(mode, d1, d0));
+                end
+                noErrors();
+                -- a window's draw list near the limit: told, by its name
+                local n0 = #guard.problems;
+                guard.real.GetWindowDrawList = function () return { _VtxCurrentIdx = 70000 }; end
+                frames(1);
+                guard.real.GetWindowDrawList = rGuardDL;
+                eq(#guard.problems > n0, true, 'told');
+                eq((guard.problems[n0 + 1] or ''):find('vertices', 1, true) ~= nil, true, tostring(guard.problems[n0 + 1]));
+                for i = #guard.problems, n0 + 1, -1 do table.remove(guard.problems, i); end
+                guard.real.GetWindowDrawList = function () return { _VtxCurrentIdx = 1200 }; end
+                frames(1);
+                eq(#guard.problems, n0, 'a short list: nothing to tell');
+            end);
+            imgui.GetWindowDrawList, imgui.BeginChild, imgui.EndChild, imgui.InvisibleButton, imgui.IsItemVisible = rDL, rBC, rEC, rIB, rVis;
+            guard.real.GetWindowDrawList = rGuardDL;
+            V.mode, S.actions_inactive, V.cache = 'grid', nil, nil;
+            wm.close('actions');
+            if not ok then error(err, 0); end
         end);
     end);
 

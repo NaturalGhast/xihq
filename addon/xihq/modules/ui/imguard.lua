@@ -9,6 +9,8 @@
 *   cursor moved past its content by SetCursorScreenPos and no item after (W.reach, a layout ending on a set
 *   cursor, a fraction of a pixel). A zero-size item where the content starts grows nothing.
 * - M.frameEnd() closes anything still open when the frame is done.
+* - a window or child that drew near 65,536 vertices is told: its draw list has 16-bit indices and the game's
+*   renderer no vertex offset, so past that its shapes join the wrong points (smeared text and pictures).
 *
 * What it had to put right is kept in M.problems (the tests fail on any) and written to the debug log once.
 --]]
@@ -75,6 +77,19 @@ local function count(kind, upto)
     return n;
 end
 
+-- a window's draw list past this many vertices is told (65,536 is where its shapes smear)
+M.VTX_WARN = 60000;
+
+local function checkVertices(e)
+    local get = M.real.GetWindowDrawList;
+    if not get then return; end
+    local ok, n = pcall(function () local dl = get(); return dl and dl._VtxCurrentIdx; end);
+    if ok and type(n) == 'number' and n >= M.VTX_WARN then
+        problem(('%s drew %d+ vertices (65,536 at most: then it smears); draw only what is in sight'):format(
+            tostring(e.name), M.VTX_WARN));
+    end
+end
+
 -- closes the entry at index i with the real call
 local function closeAt(i)
     local e = table.remove(M.stack, i);
@@ -84,6 +99,7 @@ local function closeAt(i)
         local f = R[POP_OF[e.kind]];
         if f then pcall(f); end
     else
+        if e.kind == 'window' or e.kind == 'child' then checkVertices(e); end
         if (e.kind == 'window' or e.kind == 'child') and e.origin then
             pcall(R.SetCursorScreenPos, e.origin);
             pcall(R.Dummy, { 0, 0 });
@@ -172,7 +188,7 @@ end
 function M.install()
     if M.installed or rawget(imgui, '__xihq_guard') then M.installed = true; return; end
     local ok = pcall(function ()
-        for _, name in ipairs({ 'SetCursorScreenPos', 'Dummy', 'GetCursorScreenPos' }) do M.real[name] = imgui[name]; end
+        for _, name in ipairs({ 'SetCursorScreenPos', 'Dummy', 'GetCursorScreenPos', 'GetWindowDrawList' }) do M.real[name] = imgui[name]; end
         local all = {};
         for name in pairs(PUSH) do all[name] = true; end
         for name in pairs(POP) do all[name] = true; end

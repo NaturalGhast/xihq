@@ -89,6 +89,7 @@ local function row(a, w, me, right)
     local s = theme.s;
     local h = 40 * s;
     local x, y, hover = W.hit('##a' .. a.kind .. tostring(a.id), w, h);
+    if not W.shown() then return hover, after(a, hover); end
     local dl = imgui.GetWindowDrawList();
     if hover and not theme.piece(dl, theme.P.rowHover, x, y, x + w, y + h) then
         dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 4 * s);
@@ -135,6 +136,7 @@ local function tile(a, w, me)
     local s = theme.s;
     local h = 52 * s;
     local x, y, hover = W.hit('##a' .. a.kind .. tostring(a.id), w, h);
+    if not W.shown() then return hover, after(a, hover); end
     local dl = imgui.GetWindowDrawList();
     dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(hover and { 0.42, 0.41, 0.39 } or { 0.30, 0.30, 0.29 }, 0.72), 3 * s);
     dl:AddRect({ x, y }, { x + w, y + h }, theme.u32({ 1, 1, 1 }, hover and 0.20 or 0.07), 3 * s, 0, 1 * s);

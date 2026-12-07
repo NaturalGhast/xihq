@@ -98,6 +98,14 @@ local function hit(id, w, h)
 end
 W.hit = hit;
 
+---Whether the last item is in sight (inside its window's clip rect). A long list draws only what is: one
+---window's draw list holds at most 65,536 vertices (16-bit indices, and the game's renderer has no vertex
+---offset), and past that its shapes join the wrong points: smeared slices of text and pictures.
+function W.shown()
+    local ok, vis = pcall(imgui.IsItemVisible);
+    return not ok or vis ~= false;
+end
+
 ---A button with a label. Returns true when clicked. off: greyed, and takes no clicks.
 function W.button(id, label, w, h, off)
     local s = S();
