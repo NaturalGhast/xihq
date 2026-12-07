@@ -120,11 +120,11 @@ function M.init(settings, opts)
     require('modules.ui.windows.confirm').init(wm);
     require('modules.ui.confirm').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     wm.init(settings, opts.save);
-    -- zone changes: the UI fades out and back in, and the zone's name comes up on arrival
+    -- zone changes: the UI fades out and back in; the zone's name and a spinner over the loading screen
     require('modules.ui.zoning').S = settings;
     local zonetitle = require('modules.ui.zonetitle');
     zonetitle.init();
-    zonetitle.canShow = M.shown;
+    zonetitle.canShow = M.titleShown;
     debug.log('ui: XIV look %s', theme.imported and (theme.ready and 'imported' or 'imported, switched off (drawn colours)')
         or 'not imported (drawn colours)');
 end
@@ -305,6 +305,17 @@ function M.shown()
     return true;
 end
 
+---Whether the loading screen's title and spinner are drawn now: XIHQ on, not in screenshot mode, and once
+---in the zone, no event running (the windows' own rule, without the fade or a character in the world).
+function M.titleShown()
+    if not M.S or not M.S.enabled then return false; end
+    if gamestate.interfaceHidden() then return false; end
+    if not require('modules.ui.zoning').zoning() and M.S.hide_in_events ~= false and gamestate.event() then
+        return false;
+    end
+    return true;
+end
+
 -- The game hides the Windows cursor during an NPC's event (a shop opened by talking to its keeper, say).
 -- With a XIHQ window open, XIHQ draws the cursor itself then (ImGui's), as the choice box does; not
 -- while a button is held (mouselook hides it on purpose).
@@ -360,8 +371,8 @@ function M.draw(scale)
     end
     pcall(M.windowCursor);
     pcall(require('modules.ui.cursor').frame, M.S);   -- over the world: what a right-click there would do
-    -- the zone's name, arriving (over the scene, while the windows fade back in)
-    local okZ, errZ = pcall(require('modules.ui.zonetitle').draw, scale);
+    -- the loading screen: the zone's name and a spinner
+    local okZ, errZ = pcall(require('modules.ui.zonetitle').draw);
     if not okZ and not M.titleWarned then M.titleWarned = true; debug.log('zone title: %s', tostring(errZ)); end
     if not M.shown() then
         W.menu, W.drag, W.drop = nil, nil, nil;

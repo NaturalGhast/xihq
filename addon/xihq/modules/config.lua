@@ -365,9 +365,9 @@ local function windowsTab(u)
     check("Show the game's own HUD", 'native_hud', u);
     tip("Off: hidden where XIHQ has its own.");
     check('Fade out while changing zones', 'zone_fade', u);
-    check('Zone name as you arrive', 'zone_title', u);
+    check('Zone name while loading', 'zone_title', u);
     if u.zone_title ~= false then
-        sliderF('Seconds it stays', 'zone_title_secs', u, 1, 15, '%.1f s');
+        sliderF('Stays once in', 'zone_title_after', u, 0, 10, '%.1f s');
     end
     check('Lock hotbars (no dragging off)', 'lock', u);
     imgui.Separator();

@@ -454,9 +454,9 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
     heading(ctx, 'Zone changes');
     toggle(ctx, u, 'zone_fade', 'Fade out while changing zones', nil, nil, nil, true);
-    toggle(ctx, u, 'zone_title', 'Zone name as you arrive', nil, nil, nil, true);
+    toggle(ctx, u, 'zone_title', 'Zone name while loading', nil, nil, nil, true);
     if get(u, 'zone_title') ~= false then
-        slider(ctx, u, 'zone_title_secs', 'Seconds it stays', nil, 1, 15, 0.5,
+        slider(ctx, u, 'zone_title_after', 'Stays once in', nil, 0, 10, 0.5,
             function (v) return ('%.1f s'):format(v); end);
     end
     heading(ctx, 'On screen');

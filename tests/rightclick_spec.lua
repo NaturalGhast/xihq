@@ -321,66 +321,8 @@ test('hover cursor: every kind draws; FFXIV\'s imported cursors are used when th
     eq(cursor.drawCursor(dl, 'talk', 100, 100, 1), 'imported');
     eq(img[1], 7, 'the imported texture'); eq(img[2], 98, 'hotspot x'); eq(img[3], 97, 'hotspot y');
     eq(cursor.drawCursor(dl, 'attack', 100, 100, 1), 'drawn', 'not imported: drawn');
-    -- the import's own: 128 px at scale 2 (drawn 64), hotspot halved; gathering points get its interact cursor
-    f = io.open(path, 'w');
-    f:write("-- Written by xihq-xivimport" .. string.char(10) .. "return { talk = { file = 'talk.png', hot = { 64, 48 }, w = 128, h = 128, scale = 2 },"
-        .. " interact = { file = 'interact.png', hot = { 64, 48 }, w = 128, h = 128, scale = 2 } }");
-    f:close();
-    gfx.file = function (p) return { ptr = p:find('interact', 1, true) and 9 or 7 }; end
-    cursor.reload();
-    local box;
-    dl = setmetatable({ AddImage = function (_, ptr, p0, p1) box = { ptr, p0[1], p0[2], p1[1] - p0[1] }; end },
-        { __index = function () return function () end; end });
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 1), 'imported');
-    eq(box[2], 68, 'hotspot x / 2'); eq(box[3], 76, 'hotspot y / 2'); eq(box[4], 64, 'drawn at half size');
-    eq(cursor.drawCursor(dl, 'mining', 100, 100, 1), 'imported', 'no mining cursor in XIV');
-    eq(box[1], 9, 'its interact cursor');
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 1.5), 'imported'); eq(box[4], 96, "at XIHQ's size");
     gfx.file = realFile;
-    cursor.reload();
     os.remove(path);
-end);
-
-test("hover cursor: frames on another thread than the window's: shown and hidden from its mouse messages", function ()
-    local tick = 100;
-    local cursor = require('modules.ui.cursor');
-    local imgui = package.loaded['imgui'];
-    local io = { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false };
-    rawset(imgui, 'GetIO', function () return io; end);
-    rawset(imgui, 'GetMousePos', function () return 700, 300; end);
-    rawset(imgui, 'GetForegroundDrawList', function () return setmetatable({}, { __index = function () return function () end; end }); end);
-    local count = 0;
-    cursor.sys = {
-        showing = function () return count >= 0; end,
-        show = function (on) count = count + (on and 1 or -1); return count; end,
-        now = function () tick = tick + 1; return tick; end,
-        busy = function () return nil; end,
-        windowThread = function () return false; end,
-        cursorsFile = function () return 'Z:/nowhere/cursors.lua'; end,
-    };
-    cursor.onWindowThread = nil;
-    local realPeople, realAt = targeting.people, targeting.at;
-    targeting.people = function () return {}; end
-    targeting.at = function () return 7; end
-    interact.enabled = true;
-    cursor.frame({ enabled = true });
-    eq(cursor.onWindowThread, false, 'found out');
-    eq(count, 0, 'not from the frame');
-    cursor.mouse();
-    eq(count, -1, 'hidden from the mouse event');
-    targeting.at = function () return nil; end
-    cursor.frame({ enabled = true });
-    eq(count, -1, 'still hidden until a message');
-    cursor.mouse();
-    eq(count, 0, 'shown from the mouse event');
-    -- unload: at once
-    targeting.at = function () return 7; end
-    cursor.frame({ enabled = true }); cursor.mouse();
-    eq(count, -1);
-    cursor.unload();
-    eq(count, 0, 'unload shows it at once');
-    cursor.onWindowThread = nil;
-    targeting.people, targeting.at = realPeople, realAt;
 end);
 
 return results;

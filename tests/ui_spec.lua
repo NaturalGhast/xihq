@@ -5356,34 +5356,47 @@ test('regions: each zone\'s region, by the server\'s own table', function ()
     eq(n >= 240, true, 'every zone the server puts in a region');
 end);
 
-test('zone title: region over the zone, none when it would repeat, Mog House alone', function ()
+test('zone title: region in capitals over the zone, a Mog House under its zone; up while loading, out once in', function ()
     local zt = require('modules.ui.zonetitle');
     local realName = zt.zoneName;
-    local NAMES = { [100] = 'West Ronfaure', [62] = 'Halvung', [280] = 'Mog Garden' };
+    local NAMES = { [100] = 'West Ronfaure', [62] = 'Halvung', [280] = 'Mog Garden', [230] = "Southern San d'Oria" };
     zt.zoneName = function (id) return NAMES[id]; end
     local L = zt.lines({ zone = 100 });
-    eq(L.region, 'Ronfaure', 'region');
+    eq(L.region, 'RONFAURE', 'region, in capitals');
     eq(L.name, 'West Ronfaure', 'zone');
-    L = zt.lines({ zone = 62 });
-    eq(L.region, nil, 'Halvung in Halvung: once');
+    eq(zt.lines({ zone = 62 }).region, nil, 'Halvung in Halvung: once');
     L = zt.lines({ zone = 280 });
     eq(L.region, nil, 'no region');
     eq(L.name, 'Mog Garden', 'still named');
-    L = zt.lines({ zone = 100, place = 'Mog House' });
-    eq(L.name, 'Mog House', 'a place');
-    eq(L.small, true, 'smaller');
+    L = zt.lines({ zone = 230, place = 'Mog House' });
+    eq(L.region, "SOUTHERN SAN D'ORIA", 'a Mog House: its zone above');
+    eq(L.name, 'Mog House', 'and the place');
     eq(zt.lines({ zone = 9999 }), nil, 'a zone without a name: no title');
-    -- rises and fades in, holds, fades out, ends
-    local a, dy = zt.phase(0, 4);
-    eq(a, 0, 'waits a moment');
-    a, dy = zt.phase(zt.DELAY + zt.IN / 2, 4);
-    eq(a > 0 and a < 1 and dy > 0, true, 'rising in');
-    a, dy = zt.phase(zt.DELAY + zt.IN + 2, 4);
-    eq(a, 1, 'held');
+    -- comes in as the load starts, stays however long it takes, fades once in
+    local T = { at = 10 };
+    eq(zt.phase(T, 10, 1), 0, 'a moment first');
+    local a, dy = zt.phase(T, 10 + zt.DELAY + zt.IN / 2, 1);
+    eq(a > 0 and a < 1 and dy > 0, true, 'coming in');
+    a, dy = zt.phase(T, 40, 1);
+    eq(a, 1, 'a long load: still up');
     eq(dy, 0, 'in place');
-    a = zt.phase(zt.DELAY + zt.IN + 4 + zt.OUT / 2, 4);
-    eq(a > 0 and a < 1, true, 'fading out');
-    eq(zt.phase(zt.DELAY + zt.IN + 4 + zt.OUT + 0.01, 4), nil, 'over');
+    T.arrived = 40;
+    eq(zt.phase(T, 40.5, 1), 1, 'in: stays its second');
+    a = zt.phase(T, 41 + zt.OUT / 2, 1);
+    eq(a > 0 and a < 1, true, 'then fades');
+    eq(zt.phase(T, 41 + zt.OUT + 0.01, 1), nil, 'gone');
+    -- a quick load: up its least first
+    T = { at = 0, arrived = 0.3 };
+    local least = zt.DELAY + zt.IN + zt.MIN;
+    eq(zt.phase(T, least - 0.01, 1), 1, 'still up: not yet its least');
+    eq(zt.phase(T, least + zt.OUT + 0.01, 1), nil, 'gone after');
+    -- the gold: pale at the top of the letters, deeper at their foot
+    eq(zt.gold(0)[3] > zt.gold(1)[3], true, 'paler at the top');
+    -- letter spacing, and capitals laid out
+    local R = zt.layout('RONFAURE', 30, 10, false);
+    local plain = zt.layout('RONFAURE', 30, 0, false);
+    eq(#R.runs, 8, 'a letter each');
+    eq(math.abs(R.w - plain.w - 70) < 0.01, true, 'spaced: ' .. R.w .. ' / ' .. plain.w);
     zt.zoneName = realName;
 end);
 
@@ -5397,7 +5410,7 @@ local function zoneInPacket(zone, mog)
     return { id = 0x00A, data = table.concat(s) };
 end
 
-test('zoning: fades out on 0x00B, stays out through the load, back once the player is drawn', function ()
+test('zoning: fades out on 0x00B, the name up from 0x00A, back once the player is drawn', function ()
     local Z = require('modules.ui.zoning');
     local realShown = Z.playerShown;
     local shown = true;
@@ -5406,16 +5419,21 @@ test('zoning: fades out on 0x00B, stays out through the load, back once the play
     Z.S = {};
     Z.zone = 100;
     eq(Z.tick(5), 1, 'all there');
+    eq(Z.loading(), 0, 'no spinner');
     Z.zoneOut(10);
     local a = Z.tick(10 + Z.FADE_OUT / 2);
     eq(a > 0.4 and a < 0.6, true, 'half way out: ' .. a);
+    eq(Z.loading() > 0.4 and Z.loading() < 0.6, true, 'the spinner coming');
     eq(Z.tick(10 + Z.FADE_OUT), 0, 'out');
     eq(Z.hidden(), true, 'nothing drawn');
     eq(Z.zoning(), true, 'zoning');
-    -- the new zone: the old zone's player still drawn for a moment doesn't count
+    eq(Z.title, nil, 'the zone not known yet');
+    -- the new zone: its name at once; the old zone's player still drawn for a moment doesn't count
     Z.packet_in(zoneInPacket(101, false));
     eq(Z.state, 'loading', '0x00A: loading');
     eq(Z.pending.zone, 101, 'its zone, from 0x30');
+    eq(Z.title and Z.title.zone, 101, 'its name, over the load');
+    eq(Z.loading(), 1, 'the spinner up');
     local t0 = Z.inAt;
     Z.tick(t0 + 1);
     eq(Z.state, 'loading', 'still loading: the player not seen gone');
@@ -5425,21 +5443,24 @@ test('zoning: fades out on 0x00B, stays out through the load, back once the play
     shown = true;
     Z.tick(t0 + 2);
     eq(Z.state, 'in', 'drawn again: in');
-    eq(Z.title and Z.title.zone, 101, 'a new zone: its title');
+    eq(Z.arrivedAt, t0 + 2, 'when');
     eq(Z.zone, 101, 'the zone we are in');
     a = Z.tick(t0 + 2 + Z.FADE_IN / 2);
     eq(a > 0.4 and a < 0.6, true, 'fading back in: ' .. a);
     eq(Z.tick(t0 + 2 + Z.FADE_IN), 1, 'all back');
     eq(Z.state, 'idle', 'done');
     eq(Z.zoning(), false, 'not zoning');
-    -- a Mog House in the same zone: "Mog House"; out of it again: no title
+    eq(Z.loading(), 0, 'the spinner gone');
+    -- into a Mog House: "Mog House"; out again: the zone
     Z.title = nil;
-    Z.zoneOut(50); Z.zoneIn(101, true, 51); shown = false; Z.tick(51.2); shown = true; Z.tick(52);
+    Z.zoneOut(50); Z.zoneIn(101, true, 51);
     eq(Z.title and Z.title.place, 'Mog House', 'into the Mog House');
-    Z.title = nil;
-    Z.zoneOut(60); Z.zoneIn(101, false, 61); Z.tick(61 + Z.SETTLE);
+    shown = false; Z.tick(51.2); shown = true; Z.tick(52);
+    Z.zoneOut(60); Z.zoneIn(101, false, 61);
+    eq(Z.title and Z.title.zone, 101, 'out of it: the zone');
+    eq(Z.title.place, nil, 'no place');
+    Z.tick(61 + Z.SETTLE);
     eq(Z.state, 'in', 'still drawn after SETTLE seconds: in');
-    eq(Z.title, nil, 'out of the Mog House: no title');
     Z.playerShown = realShown;
     Z.reset();
 end);
@@ -5523,37 +5544,44 @@ test('fade: every colour drawn is scaled, the draw lists and colours are put bac
     imgui.GetWindowDrawList = gwdl;
 end);
 
-test('zone change in the windows: hidden while out, the title drawn on arrival without errors', function ()
+test('zone change in the windows: the windows out, the name and spinner over the load', function ()
     local Z = require('modules.ui.zoning');
     local zt = require('modules.ui.zonetitle');
-    local ui = require('modules.ui.init');
-    local realShown, realName, realClock = Z.playerShown, zt.zoneName, zt.clock;
+    local realShown, realName, realClock, realZClock = Z.playerShown, zt.zoneName, zt.clock, Z.clock;
+    local t = 0;
+    Z.clock = function () return t; end
+    zt.clock = function () return t; end
     Z.playerShown = function () return true; end
     zt.zoneName = function () return 'West Ronfaure'; end
     Z.reset();
     Z.S = ui.S;
     local wasShown = ui.shown();
-    Z.zoneOut(0); Z.tick(10);
+    local function step(at) t = at; Z.tick(); frames(1); end
+    Z.zoneOut();
+    step(1);
     eq(ui.shown(), false, 'faded out: the windows aren\'t drawn');
-    frames(1);
-    Z.zoneIn(100, false, 10); Z.tick(10 + Z.SETTLE);
-    eq(Z.title ~= nil, true, 'a title waiting');
-    local t = 1000;
-    zt.clock = function () return t; end
-    Z.tick(10 + Z.SETTLE + Z.FADE_IN);
-    eq(ui.shown(), wasShown, 'back');
-    local ok, err = pcall(zt.draw, 1);
-    eq(ok, true, 'the title draws: ' .. tostring(err));
-    eq(zt.now and zt.now.lines.region, 'Ronfaure', 'up, with its region');
-    t = t + zt.DELAY + zt.IN;
-    ok, err = pcall(zt.draw, 1);
-    eq(ok, true, 'held: ' .. tostring(err));
-    frames(2);
-    t = t + 60;
-    frames(1);
-    eq(zt.now, nil, 'gone after its time');
+    Z.zoneIn(100, false);
+    step(1 + zt.DELAY + zt.IN);
+    eq(zt.now and zt.now.lines.region, 'RONFAURE', 'the name up over the load, its region above');
+    eq(zt.now and zt.now.arrived, nil, 'still loading');
+    eq(Z.loading(), 1, 'the spinner up');
+    local ok, err = pcall(zt.draw);
+    eq(ok, true, 'draws: ' .. tostring(err));
+    step(1 + Z.SETTLE);
+    eq(Z.state, 'in', 'in');
+    eq(zt.now ~= nil, true, 'the name a moment longer');
+    step(t + Z.FADE_IN);
+    eq(ui.shown(), wasShown, 'the windows back');
+    step(t + 60);
+    eq(zt.now, nil, 'the name gone');
+    -- shown on demand
+    zt.show(100, false);
+    step(t + 1);
+    eq(zt.now and zt.now.lines.name, 'West Ronfaure', '/xihq zone title show');
+    step(t + 60);
+    eq(zt.now, nil, 'and gone');
     noErrors();
-    Z.playerShown, zt.zoneName, zt.clock = realShown, realName, realClock;
+    Z.playerShown, zt.zoneName, zt.clock, Z.clock = realShown, realName, realClock, realZClock;
     Z.reset();
 end);
 

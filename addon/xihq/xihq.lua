@@ -108,9 +108,9 @@ local defaults = T{
         click_target   = true,  -- a click on someone targets them at once
         hide_in_events = true,
         native_hud     = false, -- the game's own HUD pieces drawn too (off: hidden where XIHQ's own take their place)
-        zone_fade      = true,  -- the UI fades out as you leave a zone and back in once you're in the next
-        zone_title     = true,  -- the zone's name (and its region) as a title when you arrive, as in FFXIV
-        zone_title_secs = 4,    -- seconds the title stays
+        zone_fade      = true,  -- the UI (not the chat) fades out as you leave a zone, back once you're in the next
+        zone_title     = true,  -- the zone's name (and its region) and a spinner over the loading screen
+        zone_title_after = 1,   -- seconds the name stays once you're in
         esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
         hide_equipped  = false, -- the inventory leaves out what you're wearing
         talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
@@ -420,7 +420,6 @@ local buttons = require('modules.camera.buttons');
 buttons.sys.post = function (msg, x, y) targeting.post(msg, 0, x, y); end
 
 local function mouse(e)
-    pcall(require('modules.ui.cursor').mouse);   -- the hover cursor's ShowCursor, on the window's thread
     if rawget(xui.settings, 'classic') == true then return; end   -- XIHQ off: the mouse is the game's
     -- a click XIHQ gave the game itself (a right-click on a door: the game picks it) goes straight there
     local okPass, pass = pcall(targeting.passing, e);
@@ -479,11 +478,11 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     camera.update();
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
-    -- a zone change: the chat (its lines still kept), windows and settings fade out and back (modules/ui/zoning)
+    -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);
     local strength = zoning.strength();
-    fade.run(strength, chatmod.draw, scale);
+    pcall(chatmod.draw, scale);
     local okUi, errUi = pcall(ui.draw, scale);
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
     fade.run(strength, config.draw, scale);
@@ -596,8 +595,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
         if what == 'fade' and (v == 'on' or v == 'off') then u.zone_fade = (v == 'on'); save();
         elseif what == 'title' and (v == 'on' or v == 'off') then u.zone_title = (v == 'on'); save();
-        elseif what == 'title' and tonumber(v) and tonumber(v) >= 1 and tonumber(v) <= 15 then
-            u.zone_title_secs = tonumber(v); save();
+        elseif what == 'title' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 10 then
+            u.zone_title_after = tonumber(v); save();
         elseif what == 'title' and v == 'show' then
             local zoning = require('modules.ui.zoning');
             local zone = zoning.zone;
@@ -608,11 +607,11 @@ ashita.events.register('command', 'xihq_command', function (e)
             if zone then require('modules.ui.zonetitle').show(zone, zoning.mog); else say('Not in a zone yet.'); end
             return;
         elseif what ~= '' then
-            say('Usage: /xihq zone [fade on|off] [title on|off|show|1-15 seconds]');
+            say('Usage: /xihq zone [fade on|off] [title on|off|show|0-10 seconds]');
             return;
         end
-        say(('Zone changes: fade %s, title %s (%s s).'):format(rawget(u, 'zone_fade') == false and 'off' or 'on',
-            rawget(u, 'zone_title') == false and 'off' or 'on', tostring(tonumber(rawget(u, 'zone_title_secs')) or 4)));
+        say(('Zone changes: fade %s, title %s (%s s after).'):format(rawget(u, 'zone_fade') == false and 'off' or 'on',
+            rawget(u, 'zone_title') == false and 'off' or 'on', tostring(tonumber(rawget(u, 'zone_title_after')) or 1)));
     elseif args[2]:any('statuscheck') then
         for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); end
     elseif args[2]:any('win', 'window') and args[3] then

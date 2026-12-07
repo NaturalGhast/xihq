@@ -21,8 +21,6 @@ typedef struct { long x; long y; } xihq_cur_pt;
 typedef struct { uint32_t cbSize; uint32_t flags; void* hCursor; xihq_cur_pt pt; } xihq_cur_info;
 int xihq_cur_GetCursorInfo(xihq_cur_info* info) __asm__("GetCursorInfo");
 int xihq_cur_ShowCursor(int show) __asm__("ShowCursor");
-uint32_t xihq_cur_GetCurrentThreadId(void) __asm__("GetCurrentThreadId");
-uint32_t xihq_cur_GetWindowThreadProcessId(void* hwnd, uint32_t* pid) __asm__("GetWindowThreadProcessId");
 ]]);
 
 local function interact() return require('modules.ui.interact'); end
@@ -44,18 +42,11 @@ M.sys = {
         local gs = require('lib.gamestate');
         if not gs.loggedIn() then return 'not in the world'; end
         if gs.event() then return 'event'; end
-        local menu = gs.menu();
-        if not gs.noMenu(menu) or menu == 'playermo' then return 'game menu'; end   -- (its command menu counts)
+        if not gs.noMenu() then return 'game menu'; end
         local okC, cam = pcall(require, 'modules.camera.init');
         if okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking)) then return 'looking'; end
         if require('modules.ui.init').buttonHeld() then return 'button held'; end
         return nil;
-    end,
-    -- True when this thread is the game window's: ShowCursor's count is the calling thread's, so it's only
-    -- called where the window's messages are handled (else from M.mouse, on that thread).
-    windowThread = function ()
-        local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
-        return ffi.C.xihq_cur_GetCurrentThreadId() == ffi.C.xihq_cur_GetWindowThreadProcessId(hwnd, nil);
     end,
     -- The import's cursors file (nil: none).
     cursorsFile = function ()
@@ -65,55 +56,24 @@ M.sys = {
 
 -- ---------------------------------------------------------------- Windows' cursor
 
-M.want = false;           -- XIHQ wants Windows' cursor hidden (its own drawn)
-M.onWindowThread = nil;   -- frames run on the window's thread (nil: not known yet)
-
-local function sameThread()
-    if M.onWindowThread == nil then
-        local ok, same = pcall(M.sys.windowThread);
-        M.onWindowThread = not ok or same == true;
-        debug.log("cursor: frames are %s the window's thread%s", M.onWindowThread and 'on' or 'NOT on',
-            M.onWindowThread and '' or ": Windows' cursor shown and hidden from the mouse event");
-    end
-    return M.onWindowThread;
+---Hides Windows' cursor (while it shows; one step). Shown already hidden (the game's, the camera's): left so,
+---and XIHQ draws nothing.
+local function hideOs()
+    if M.hid and not M.sys.showing() then return true; end   -- still hidden by XIHQ
+    M.hid = false;                                           -- (shown again by someone: the camera's look ending)
+    if not M.sys.showing() then return false; end
+    M.sys.show(false);
+    M.hid = true;
+    return true;
 end
 
----Does what M.want says, on the window's thread: hides Windows' cursor while it shows (one step; already
----hidden by the game or the camera, it's left so), or gives back XIHQ's step (the count capped at 0, as the
----camera leaves it).
-function M.apply()
-    if M.want then
-        if M.hid and not M.sys.showing() then return; end   -- still hidden by XIHQ
-        M.hid = false;                                      -- (shown again by someone: the camera's look ending)
-        if not M.sys.showing() then return; end
-        M.sys.show(false);
-        M.hid = true;
-        return;
-    end
+---Gives Windows' cursor back, if XIHQ hid it (the count no higher than shown, as the camera leaves it).
+function M.release()
     if not M.hid then return; end
     M.hid = false;
     if M.sys.showing() then return; end
     local count = M.sys.show(true);
     if count > 0 then M.sys.show(false); end
-end
-
-local function want(on)
-    M.want = on;
-    if sameThread() then M.apply(); end
-end
-
----Hides Windows' cursor; true when XIHQ draws its own (it hid it).
-local function hideOs()
-    want(true);
-    return M.hid and not M.sys.showing();
-end
-
----Gives Windows' cursor back, if XIHQ hid it.
-function M.release() want(false); end
-
----The window's mouse messages (on its thread): where the cursor is shown and hidden when frames run on another.
-function M.mouse()
-    if M.onWindowThread == false then M.apply(); end
 end
 
 -- ---------------------------------------------------------------- who is under it
@@ -152,9 +112,8 @@ local function loadImported()
             local tex = gfx.file(dir .. e.file);
             if tex then
                 local hot = type(e.hot) == 'table' and e.hot or {};
-                local sc = math.max(tonumber(e.scale) or 1, 0.01);   -- 2: the PNG is twice XIV's size
-                out[kind] = { tex = tex, w = (tonumber(e.w) or 32) / sc, h = (tonumber(e.h) or 32) / sc,
-                    hx = (tonumber(hot[1] or hot.x) or 0) / sc, hy = (tonumber(hot[2] or hot.y) or 0) / sc };
+                out[kind] = { tex = tex, w = tonumber(e.w) or 32, h = tonumber(e.h) or 32,
+                    hx = tonumber(hot[1] or hot.x) or 0, hy = tonumber(hot[2] or hot.y) or 0 };
             end
         end
     end
@@ -228,14 +187,10 @@ end
 M.MARKS = MARKS;
 
 ---Draws a cursor of a kind with its point at x, y.
--- XIV has no gathering cursors: it shows its interact one there.
-M.IMPORTED_AS = { mining = 'interact', logging = 'interact', harvesting = 'interact' };
-
 function M.drawCursor(dl, kind, x, y, s)
-    local list = loadImported() or {};
-    local tex = list[kind] or list[M.IMPORTED_AS[kind] or ''];
+    local tex = (loadImported() or {})[kind];
     if tex then
-        local k = s;
+        local k = s * (tex.w <= 48 and 1 or 32 / tex.w);
         local x0, y0 = x - tex.hx * k, y - tex.hy * k;
         dl:AddImage(tex.tex.ptr, { x0, y0 }, { x0 + tex.w * k, y0 + tex.h * k }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
         return 'imported';
@@ -303,7 +258,6 @@ end
 function M.unload()
     setKind(nil, nil, 'unload');
     M.release();
-    M.apply();   -- now, whatever the thread: no mouse message comes after
 end
 
 return M;

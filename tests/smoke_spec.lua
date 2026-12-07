@@ -221,6 +221,21 @@ test('frames draw without errors', function ()
     eq(drawn.text > 0, true, 'text drawn');
 end);
 
+test('a zone change: the chat stays up through the load, between zones', function ()
+    local Z = require('modules.ui.zoning');
+    local realIdx = party.GetMemberTargetIndex;
+    party.GetMemberTargetIndex = function () return 0; end   -- between zones
+    Z.state = 'loading';
+    local before = drawn.text;
+    chat.draw(2.0);
+    eq(drawn.text > before, true, 'drawn while loading');
+    Z.state = 'idle';
+    before = drawn.text;
+    chat.draw(2.0);
+    eq(drawn.text, before, 'out of the world and not zoning: not drawn');
+    party.GetMemberTargetIndex = realIdx;
+end);
+
 test('hiding the log keeps the line and tabs, and showing it again works', function ()
     chat.setLogHidden(true);
     eq(settings.log_hidden, true, 'hidden');

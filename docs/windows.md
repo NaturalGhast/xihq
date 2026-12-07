@@ -96,12 +96,13 @@ gives the game everything back.
 
 ## Zone changes
 
-As in XIV, the windows, HUD, hotbars and chat fade out as you leave a zone, and fade back once you're
-in the next. Chat lines that arrive meanwhile are kept. On arrival, the zone's name rises in as a large
-title with its region above it ("Ronfaure" over "West Ronfaure"). A Mog House shows "Mog House".
+The windows, HUD and hotbars fade out as you leave a zone and fade back once you're in the next. The
+chat stays. Over the loading screen the zone's name shows in gold, with its region above it ("RONFAURE"
+over "West Ronfaure"), and a spinner turns in the lower right. The name fades as the zone appears. A Mog
+House shows its zone over "Mog House".
 
-Turn the fade or the title off, or set how long the title stays, on the **Windows** page under **Zone
-changes**, or with `/xihq zone`. See [Commands](commands.md).
+Turn the fade or the name off, or set how long the name stays once you're in, on the **Windows** page
+under **Zone changes**, or with `/xihq zone`. See [Commands](commands.md).
 
 ## Reputation
 
@@ -121,7 +122,7 @@ server module. Areas it can't learn show as not known.
 | Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
 | Hide during events and cutscenes | XIHQ's windows and HUD step aside while an event runs. |
-| Zone changes | The fade and the zone title. |
+| Zone changes | The fade, and the zone name while loading. |
 | On screen | Show or hide each HUD element. |
 | Status effects | Only the ones you put on your target or party. |
 | Size | Base size, default size. See [HUD Layout and scaling](hud-layout.md). |

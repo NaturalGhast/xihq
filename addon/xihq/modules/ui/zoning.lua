@@ -1,7 +1,7 @@
 --[[
-* XIHQ - zone changes, from the server's packets, as FFXIV handles them: the UI fades out as you leave,
-* stays away through the load, and fades back in once you're standing in the new zone; then the zone's
-* name comes up as a title (modules/ui/zonetitle).
+* XIHQ - zone changes, from the server's packets: the UI fades out as you leave, stays away through the
+* load, and fades back in once you're standing in the new zone. The chat stays. The zone's name shows over
+* the loading screen from the moment the new zone is known, with a spinner (modules/ui/zonetitle).
 *
 *   0x00B in    leaving the zone (the server's answer to walking into a zone line, a warp, a logout)
 *   0x00A in    the new zone: its id at 0x30 (u16), 1 at 0x80 in a Mog House
@@ -9,16 +9,16 @@
 * In the new zone means the client draws you again (your entity's render flag 0x200, as XIUI reads it),
 * having seen it gone first or after SETTLE seconds. It never stays hidden: a zone-out with no zone-in
 * after OUT_TIMEOUT, or a zone-in that doesn't finish within LOAD_TIMEOUT, brings the UI back.
-* The chat window keeps every line that came during the load: only its drawing waits.
 --]]
 
 local M = {
-    S        = nil,      -- ui settings: zone_fade, zone_title, zone_title_secs
+    S        = nil,      -- ui settings: zone_fade, zone_title, zone_title_after
     state    = 'idle',   -- 'idle', 'out' (leaving), 'loading' (the new zone loading), 'in' (fading back in)
     alpha    = 1,        -- how much of the UI shows (0-1), with zone_fade on
     zone     = nil,      -- the zone we're in (nil: not known yet)
     mog      = false,    -- in a Mog House
-    title    = nil,      -- the arrival to show: { zone, mog, place } (zonetitle takes it)
+    title    = nil,      -- the zone being loaded, to show: { zone, mog, place, at } (zonetitle takes it)
+    arrivedAt = nil,     -- when the last load ended (the title fades from then)
 };
 
 M.FADE_OUT     = 0.35;   -- seconds
@@ -67,28 +67,25 @@ function M.zoneOut(t)
     M.state, M.outAt, M.from = 'out', t, M.alpha;
 end
 
----The new zone came (zone: its id; mog: in a Mog House). The UI stays away until the player is in it.
+---The new zone came (zone: its id; mog: in a Mog House). The UI stays away until the player is in it; the
+---zone's name shows now, over the loading screen.
 function M.zoneIn(zone, mog, t)
     t = t or M.clock();
+    mog = mog == true;
     M.state, M.inAt, M.sawGone = 'loading', t, false;
-    M.pending = { zone = zone, mog = mog == true };
+    M.pending = { zone = zone, mog = mog };
+    if zone ~= nil then
+        M.title = { zone = zone, mog = mog, place = mog and 'Mog House' or nil, at = t };
+    end
 end
 
----In the new zone: the UI fades back in, and the title is decided. A new zone (or the first one) gets its
----name; going into a Mog House gets "Mog House"; coming out of one, or the same zone again, none.
+---In the new zone: the UI fades back in (and the title fades out, zonetitle).
 function M.arrive(t, why)
     t = t or M.clock();
     local p = M.pending or {};
     M.pending = nil;
-    M.state, M.fadeAt, M.why = 'in', t, why;
-    if p.zone ~= nil then
-        if p.zone ~= M.zone then
-            M.title = { zone = p.zone, mog = p.mog, at = t };
-        elseif p.mog and not M.mog then
-            M.title = { zone = p.zone, mog = true, place = 'Mog House', at = t };
-        end
-        M.zone, M.mog = p.zone, p.mog;
-    end
+    M.state, M.fadeAt, M.why, M.arrivedAt = 'in', t, why, t;
+    if p.zone ~= nil then M.zone, M.mog = p.zone, p.mog; end
 end
 
 ---Each frame: moves the fade along. Returns the UI's strength now (0-1).
@@ -99,7 +96,7 @@ function M.tick(t)
         M.alpha = k >= 1 and 0 or math.max(0, (M.from or 1) * (1 - k));
         if t - M.outAt >= M.OUT_TIMEOUT then
             M.pending = nil;
-            M.state, M.fadeAt, M.why = 'in', t, 'no zone-in came';
+            M.state, M.fadeAt, M.why, M.arrivedAt = 'in', t, 'no zone-in came', t;
         end
     elseif M.state == 'loading' then
         M.alpha = 0;
@@ -127,6 +124,12 @@ function M.strength()
     return M.alpha;
 end
 
+---How far into a load the screen is (0-1, whatever zone_fade says): the spinner's strength.
+function M.loading()
+    if M.state == 'idle' then return 0; end
+    return 1 - (M.alpha or 1);
+end
+
 ---True while the UI is all the way out (nothing of it to draw).
 function M.hidden()
     return M.strength() <= 0.01;
@@ -150,7 +153,7 @@ end
 
 ---Back to the start (tests, unload).
 function M.reset()
-    M.state, M.alpha, M.zone, M.mog, M.title, M.pending = 'idle', 1, nil, false, nil, nil;
+    M.state, M.alpha, M.zone, M.mog, M.title, M.pending, M.arrivedAt = 'idle', 1, nil, false, nil, nil, nil;
 end
 
 return M;
