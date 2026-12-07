@@ -87,7 +87,8 @@ local defaults = T{
         height       = 1.5,     -- yalms at the top
         rise         = 0.35,    -- seconds up (as long again down)
         land         = 'arc',   -- 'arc' or 'game' (moving at the top, the game's own fall lands you)
-        emote_anim   = false,   -- jumps play the game's /jump emote too (standing only; its hop held in place)
+        emote_anim   = true,    -- jumps play the game's /jump emote too (standing only; its hop held in place)
+        emote_set    = false,   -- emote_anim was chosen (/xihq jump emote on|off): an old default off is not
         lead         = 0,       -- seconds the arc waits after the emote (its wind-up)
     },
     keys = T{
@@ -298,6 +299,11 @@ ashita.events.register('load', 'xihq_load', function ()
     camera.bodyLift = jump.sink;   -- the camera follows the body while a jump holds the emote's hop in place
     jumpprobe.say = function (m) say('Jump test: ' .. m); end
     jump.say = say;
+    -- The emote is on by default now; a saved off from before is the old default unless it was chosen.
+    if rawget(xui.settings.jump, 'emote_set') ~= true and rawget(xui.settings.jump, 'emote_anim') == false then
+        xui.settings.jump.emote_anim = true;
+        save();
+    end
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
     chatmod.enterForGame = function () return targeting.current() ~= 0; end
@@ -703,7 +709,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         if what == 'height' and tonumber(v) and tonumber(v) > 0 and tonumber(v) <= 10 then j.height = tonumber(v);
         elseif what == 'time' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 2 then j.rise = tonumber(v);
         elseif what == 'land' and v and v:any('arc', 'game') then j.land = v:lower();
-        elseif what == 'emote' and v and v:any('on', 'off') then j.emote_anim = v:lower() == 'on';
+        elseif what == 'emote' and v and v:any('on', 'off') then j.emote_anim, j.emote_set = v:lower() == 'on', true;
         elseif what == 'lead' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 1 then j.lead = tonumber(v);
         elseif what ~= '' then
             say('Usage: /xihq jump [height yalms | time seconds-up | land arc|game | emote on|off | lead seconds]');

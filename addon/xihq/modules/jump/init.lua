@@ -28,7 +28,7 @@
 *     on the way up is ground rising underneath (running uphill, a step, a wall's foot): the jump rides
 *     it, up to RIDE in all. On the way down it means a floor above the arc (a box top): it lands there.
 *
-*   - Optionally (EMOTE, off by default) a jump also has the game play its own /jump emote (motion
+*   - Optionally (EMOTE, on by default) a jump also has the game play its own /jump emote (motion
 *     only; the game plays it only standing). The arc stays the same (a lower arc with it lost the
 *     jump's feel, in game 2026-12-06), and the emote's own lift is taken out of its motion data: in
 *     every 'jmp0' motion the hips' height track rises 1.3 above idle (decoded 2026-12-06, see
@@ -62,7 +62,7 @@ local M = {
     RISE   = 0.35,  -- seconds up; as long again down
     LAND   = 'arc', -- 'arc': come down along the arc to the starting height; 'game': moving at the top,
                     -- let go there so the game's own fall finds the floor below (a box top, a ledge)
-    EMOTE  = false, -- jumps play the game's /jump emote too (its hop adds to the height seen)
+    EMOTE  = true,  -- jumps play the game's /jump emote too (its hop adds to the height seen)
     LEAD   = 0,     -- seconds the arc waits after the emote is asked for (its wind-up)
 };
 

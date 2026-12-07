@@ -450,7 +450,16 @@ test("standing still with the game's fall test, a jump comes back down onto the 
     noGameFloor();
 end);
 
-test('the /jump emote, when on, plays with the same arc; lead holds it back; off by default', function ()
+test('the /jump emote is on by default', function ()
+    local mine = package.loaded['modules.jump.init'];
+    package.loaded['modules.jump.init'] = nil;
+    local ok, fresh = pcall(require, 'modules.jump.init');
+    package.loaded['modules.jump.init'] = mine;
+    eq(ok, true, 'loads');
+    eq(fresh.EMOTE, true, 'on');
+end);
+
+test('the /jump emote, when on, plays with the same arc; lead holds it back', function ()
     local sent = {};
     local cmd = J.command;
     J.command = function (c) sent[#sent + 1] = c; end
