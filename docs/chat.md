@@ -21,7 +21,11 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
   newest line.
 - **Size and place**: drag the striped arrow in the log's upper-right corner to resize it. Its
   bottom-left corner stays put. Double-click the arrow to stretch the log to most of the screen's height,
-  and again to put it back. Drag a tab to move the whole window.
+  and again to put it back. Drag the first tab to move the whole window.
+- **Tabs in their own windows**: drag any other tab out of the bar, or right-click it and pick
+  **Split into window**. Move it by its tab and resize it by its corner arrow. Its place is saved. To put
+  it back, drop its tab on the log's tabs, or right-click it and pick **Merge back**. One tab always
+  stays in the log.
 - **Japanese text** shows properly.
 - **Scaling**: text is drawn at its real size for your screen, not stretched. The size is set for 1080p
   and grows on bigger screens.
@@ -45,6 +49,10 @@ You start with four tabs:
 - `/t Name` switches to tells to Name. `/r` replies to your last tell.
 - **Up** / **Down** step through what you've sent. **Tab** completes names of people who spoke
   recently.
+- **Auto-translate**: type **{** and the start of a phrase, such as `{nice`. Matching phrases are listed
+  over the line. **Up** / **Down** pick one, and **Tab** or **Enter** puts it in (or click it). **{** alone
+  lists the categories. **Tab** on a word that isn't a name lists phrases too. Phrases show as
+  `{Nice to meet you.}` and are sent as the game's phrases, so others see them in their language.
 - In an event, **/** still opens the input line (for commands such as `!release`).
 
 ## Common tasks
@@ -54,8 +62,8 @@ You start with four tabs:
 2. Right-click the new tab to name it and tick its channels.
 
 **Change a tab**
-- Right-click it: type a **Name**, tick or untick channels, **Move left** / **Move right**, or
-  **Remove tab**.
+- Right-click it: type a **Name**, tick or untick channels, **Move left** / **Move right**,
+  **Split into window**, or **Remove tab**.
 - Settings, **Chat Tabs** page: **Reset to the defaults** brings back the four tabs above.
 
 **Act on a line**
@@ -91,5 +99,4 @@ You start with four tabs:
 
 ## Limits
 
-- You can't type auto-translate phrases yet. Lines that already have them show fine.
-- Tabs can't be split off into separate windows yet.
+- Auto-translate covers the game's phrase list, not item or key item names.

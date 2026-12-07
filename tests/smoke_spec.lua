@@ -797,4 +797,177 @@ test('tabs save as json', function ()
     eq(settings.tabs_json:find('"Battle"', 1, true) ~= nil, true);
 end);
 
+-- ---------------------------------------------------------------- auto-translate phrases
+do
+    local at = require('modules.chat.autotrans');
+    local function u32(n) return string.char(n % 256, math.floor(n / 256) % 256, 0, 0); end
+    local function block(g, name, list)
+        local body = {};
+        for i, p in ipairs(list) do body[#body + 1] = string.char(2, 2, g, i, #p + 1) .. p .. '\0'; end
+        body = table.concat(body);
+        return string.char(2, 2, g, 0) .. name .. ('\0'):rep(32 - #name) .. name .. ('\0'):rep(32 - #name)
+            .. u32(#list) .. u32(#body) .. body;
+    end
+    chat.C.atDb = at.parse(block(1, 'Greetings', { 'Hello!', 'Good night!' }) .. block(16, 'Jobs', { 'Red Mage', 'Black Mage' }));
+end
+
+-- The line typed so far, the cursor at its end; key: 'tab', 'up', 'down' or 'enter' pressed this frame.
+local function typeLine(text, key)
+    local C = chat.C;
+    C.input[1] = text;
+    C.cursor = #text;
+    frame.inputActive = true;
+    local over = {
+        InputTextWithHint = function (_, _, buf, _, _, cb)
+            local data = { BufTextLen = #buf[1], CursorPos = #buf[1],
+                DeleteChars = function () buf[1] = ''; end, InsertChars = function (_, _, t) buf[1] = t; end };
+            if key == 'tab' then
+                data.EventFlag = ImGuiInputTextFlags_CallbackCompletion; cb(data);
+            elseif key == 'up' or key == 'down' then
+                data.EventFlag = ImGuiInputTextFlags_CallbackHistory;
+                data.EventKey = key == 'up' and ImGuiKey_UpArrow or ImGuiKey_DownArrow;
+                cb(data);
+            elseif C.setText ~= nil then
+                data.EventFlag = ImGuiInputTextFlags_CallbackAlways; cb(data);
+            end
+            return key == 'enter';
+        end,
+        GetTextLineHeightWithSpacing = function () return 20; end,
+    };
+    with(over, function () chat.draw(2.0); end);
+    return C.input[1];
+end
+local function listed()
+    local a = chat.C.at;
+    local out = {};
+    for _, r in ipairs(a and (a.cats or a.items) or {}) do out[#out + 1] = r.name or r.text; end
+    return table.concat(out, '|');
+end
+local function closeLine()
+    frame.inputActive = false;
+    chat.C.input[1], chat.C.setText, chat.C.setCursor, chat.C.at = '', nil, nil, nil;
+    chat.draw(2.0);
+end
+
+test('after a {, the phrases that match are listed; Tab puts the one picked in', function ()
+    chat.C.state.channel = 'party';
+    typeLine('hi {he');
+    eq(listed(), 'Hello!');
+    eq(typeLine('hi {he', 'tab'), 'hi {Hello!} ');
+    eq(chat.C.at, nil, 'the list closes');
+    closeLine();
+end);
+
+test('Up and Down move in the list (not the history); Enter picks instead of sending', function ()
+    local before = #sent;
+    typeLine('{mage');
+    eq(listed(), 'Red Mage|Black Mage');
+    typeLine('{mage', 'down');
+    eq(chat.C.at.sel, 2);
+    eq(chat.C.histPos, 0, 'history untouched');
+    eq(typeLine('{mage', 'enter'), '{Black Mage} ', 'Enter picked');
+    eq(#sent, before, 'nothing sent');
+    closeLine();
+end);
+
+test('a { alone lists the categories; picking one lists its phrases', function ()
+    typeLine('{');
+    eq(listed(), 'Greetings|Jobs');
+    typeLine('{', 'down');
+    typeLine('{', 'tab');
+    eq(listed(), 'Red Mage|Black Mage', 'the category\'s');
+    eq(typeLine('{', 'tab'), '{Red Mage} ');
+    closeLine();
+end);
+
+test('Tab on a word no name completes lists the phrases for it', function ()
+    typeLine('good');
+    eq(listed(), '', 'no list while typing a plain word');
+    typeLine('good', 'tab');
+    eq(listed(), 'Good night!');
+    eq(typeLine('good', 'tab'), '{Good night!} ');
+    closeLine();
+end);
+
+test('phrases go out as the game\'s codes', function ()
+    chat.C.state.channel = 'party';
+    typeLine('{Hello!} all {Red Mage}', 'enter');
+    eq(sent[#sent], '/party \253\2\2\1\1\253 all \253\2\2\16\1\253');
+    closeLine();
+    typeLine('{nope} x', 'enter');
+    eq(sent[#sent], '/party {nope} x', 'braces that are no phrase are sent as typed');
+    closeLine();
+end);
+
+-- ---------------------------------------------------------------- tabs in windows of their own
+local function threeTabs()
+    local store = chat.C.store;
+    local saved = {};
+    for k, t in ipairs(store.tabs) do saved[k] = t; end
+    store.tabs = { saved[1], saved[2], saved[3] };   -- General, Battle, Party
+    for _, t in ipairs(store.tabs) do t.win, t.ws = nil, nil; end
+    store:setActive(saved[1]);
+    return saved, function ()
+        for _, t in ipairs(saved) do t.win, t.ws = nil, nil; end
+        store.tabs = saved;
+        store:setActive(saved[1]);
+        chat.C.pull = nil;
+    end;
+end
+
+test('Split into window: out of the bar, its place kept with the tabs; Merge back puts it in view', function ()
+    local saved, restore = threeTabs();
+    local store = chat.C.store;
+    store:setActive(saved[3]);
+    eq(chat.splitTab(saved[3], { x = 100, y = 80, w = 400, h = 250 }), true);
+    eq(saved[3].active, false, 'the split tab leaves the bar');
+    eq(saved[1].active, true, 'the bar shows the first left in it');
+    local defs = store:tabDefs();
+    eq(defs[3].win.w, 400, 'its place and size saved'); eq(defs[3].win.x, 100); eq(defs[1].win, nil);
+    chat.draw(2.0); chat.draw(1.0);
+    eq(saved[3].ws ~= nil and saved[3].ws.placed, true, 'drawn in its own window');
+    eq(chat.splitTab(saved[2]), true, 'a second one');
+    local ok, why = chat.splitTab(saved[1]);
+    eq(ok, false, 'the last tab in the bar stays'); eq(why ~= nil, true);
+    chat.draw(2.0);
+    eq(chat.mergeTab(saved[3]), true);
+    eq(saved[3].win, nil); eq(saved[3].active, true, 'back, and in view');
+    restore();
+end);
+
+test('dragging a tab out of the bar gives it a window that follows the mouse; let go over the bar, it goes back',
+    function ()
+    local saved, restore = threeTabs();
+    local lastId;
+    local mouse = { x = 200, y = 280, down = true };
+    local over = {
+        InvisibleButton = function (id) lastId = id; return false; end,
+        IsItemActive = function () return lastId == '##xihq_tab3'; end,
+        GetMousePos = function () return mouse.x, mouse.y; end,
+        IsMouseDown = function () return mouse.down; end,
+    };
+    with(over, function ()
+        chat.draw(2.0);                                   -- pressed on Party in the bar
+        eq(saved[3].win, nil, 'not yet');
+        mouse.y = 100; chat.draw(2.0);                    -- dragged up, out of the bar
+        eq(saved[3].win ~= nil, true, 'split');
+        eq(chat.C.pull ~= nil, true, 'following the mouse');
+        mouse.x, mouse.y = 260, 90; chat.draw(2.0);
+        mouse.x, mouse.y, mouse.down = 200, 280, false;   -- dropped back on the bar
+        chat.draw(2.0);
+        eq(saved[3].win, nil, 'back in the bar'); eq(saved[3].active, true);
+        eq(chat.C.pull, nil);
+    end);
+    -- the first tab moves the window instead
+    mouse.x, mouse.y, mouse.down = 200, 280, true;
+    over.IsItemActive = function () return lastId == '##xihq_tab1'; end;
+    with(over, function ()
+        chat.draw(2.0);
+        mouse.y = 100; chat.draw(2.0);
+        eq(saved[1].win, nil, 'General is not split');
+    end);
+    chat.C.moving = nil;
+    restore();
+end);
+
 return results;

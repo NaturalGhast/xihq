@@ -548,6 +548,155 @@ function M.key_state(e)
     end
 end
 
+-- ---------------------------------------------------------------- auto-translate phrases
+-- Typed as {Phrase}: after a { the game's phrases that match are listed over the line (Up/Down, then Tab or
+-- Enter, or a click, to pick one); Tab on a word that no name completes lists them too. Sent as the game's
+-- codes, so everyone sees them in their own language.
+
+local autotrans = require('modules.chat.autotrans');
+C.atPicked = {};   -- text -> the phrase picked for it (the same text can be in two categories)
+
+local function lineText() return ((C.input[1] or ''):match('^[^%z]*')); end
+
+---The game's phrases, read the first time they're wanted (nil when they can't be).
+local function phrases()
+    if C.atDb == nil then
+        local resolve = function (code) return chatManager():ParseAutoTranslate(code, false); end
+        local ok, db, why = pcall(autotrans.load, enc.sjis_to_utf8, M.cleanText, resolve);
+        C.atDb = (ok and db) or false;
+        dbg('auto-translate: %s', C.atDb and (#C.atDb.list .. ' phrases') or tostring(ok and why or db));
+    end
+    return C.atDb or nil;
+end
+M.phrases = phrases;
+
+local function atRows()
+    local a = C.at;
+    local rows = a and (a.cats or a.items);
+    return (rows and #rows > 0) and rows or nil;
+end
+M.atRows = atRows;
+
+---Keeps the list in step with the line (each frame).
+local function atUpdate()
+    if not C.typing then
+        if not C.openWith and not C.opening then C.at = nil; end
+        return;
+    end
+    local text = lineText();
+    local cur = C.cursor or #text;
+    local a = C.at;
+    local from, q, mode = autotrans.query(text, cur, a ~= nil and a.mode == 'word');
+    if not from then C.at = nil; return; end
+    if a and a.from == from and a.query == q and a.text == text then return; end
+    local db = phrases();
+    if not db then C.at = nil; return; end
+    local cat = (a and a.from == from) and a.cat or nil;
+    local n = { from = from, query = q, mode = mode, cat = cat, text = text, cursor = cur, sel = 1, follow = true };
+    if mode == 'brace' and q:match('^%s*$') and not cat then
+        n.cats = db.cats;
+    else
+        n.items = autotrans.find(db, q, cat);
+        if #n.items == 0 and mode == 'word' then C.at = nil; return; end
+    end
+    C.at = n;
+end
+M.atUpdate = atUpdate;
+
+---Picks row k (the one selected when nil). A category lists its phrases (nil back); a phrase goes in the line:
+---the new line and where the cursor goes.
+local function atPick(k)
+    local rows = atRows();
+    if not rows then return nil; end
+    local a = C.at;
+    k = k or a.sel;
+    if a.cats then
+        local cat = a.cats[k];
+        if not cat then return nil; end
+        a.cat, a.cats, a.sel, a.follow = cat, nil, 1, true;
+        a.items = autotrans.find(phrases(), a.query, cat);
+        return nil;
+    end
+    local e = a.items[k];
+    if not e then return nil; end
+    local text, cur = autotrans.insert(a.text, a.from, a.cursor, e);
+    C.atPicked[e.text] = e;
+    C.at = nil;
+    return text, cur;
+end
+M.atPick = atPick;
+
+---The input callback's keys while the list is open: Up/Down move, Tab picks. True when it took the key.
+local function atKeys(data, flag)
+    local rows = atRows();
+    if not rows then return false; end
+    local a = C.at;
+    if flag == ImGuiInputTextFlags_CallbackHistory then
+        local d = (data.EventKey == ImGuiKey_UpArrow and -1) or (data.EventKey == ImGuiKey_DownArrow and 1) or 0;
+        if d == 0 then return false; end
+        a.sel = (a.sel - 1 + d) % #rows + 1;
+        a.follow = true;
+        return true;
+    elseif flag == ImGuiInputTextFlags_CallbackCompletion then
+        local text, cur = atPick();
+        if text then C.setText, C.setCursor, C.input[1] = text, cur, text; end
+        return true;
+    end
+    return false;
+end
+
+---Tab on a word no name completes: the phrases for that word.
+local function atWord(data)
+    local okC, cur = pcall(function () return data.CursorPos; end);
+    if okC and tonumber(cur) then C.cursor = tonumber(cur); end
+    C.at = { mode = 'word' };
+    atUpdate();
+    if not atRows() then C.at = nil; end
+end
+
+---The list over the input line (x0, bottom y1, width w, no higher than top).
+local function drawPhrases(x0, y1, w, top, k)
+    local rows = C.typing and atRows();
+    if not rows then return; end
+    local a = C.at;
+    local rh = tonumber(imgui.GetTextLineHeightWithSpacing()) or 18;
+    local h = (math.min(#rows, 8) + (a.cat and 1 or 0)) * rh + 10 * k;
+    local y0 = math.max(top, y1 - h);
+    if y1 - y0 < rh then return; end
+    imgui.SetCursorScreenPos({ x0, y0 });
+    imgui.PushStyleColor(ImGuiCol_ChildBg, { 0.06, 0.06, 0.07, 0.94 });
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 6 * k, 4 * k });
+    local pick;
+    if imgui.BeginChild('##xihq_phrases', { w, y1 - y0 }, ImGuiChildFlags_Borders or ImGuiChildFlags_Border or 1,
+            ImGuiWindowFlags_NoMove or 0) then
+        if a.cat then imgui.TextDisabled(a.cat.name); end
+        for n, r in ipairs(rows) do
+            local label = a.cats and (r.name .. '  >') or ('{' .. r.text .. '}');
+            if imgui.Selectable(label .. '##ph' .. n, n == a.sel) then pick = n; end
+            if not a.cats and not a.cat then
+                imgui.SameLine();
+                imgui.TextDisabled(r.cat.name);
+            end
+            if n == a.sel and a.follow then imgui.SetScrollHereY(0.5); end
+        end
+        a.follow = false;
+    end
+    imgui.EndChild();
+    imgui.PopStyleVar();
+    imgui.PopStyleColor();
+    if pick then
+        -- the click took the keyboard from the line: it opens again, with the phrase (or the category's list)
+        local text, cur = atPick(pick);
+        if text then
+            M.open(text);
+            C.setCursor = cur;
+        else
+            M.open(a.text);
+            C.setCursor = a.cursor;
+        end
+    end
+end
+
 local function send(text)
     local cmd, err = compose.compose(text, C.state);
     if err then notice(err); end
@@ -558,14 +707,24 @@ local function send(text)
     C.histPos = 0;   -- Up starts again from the line just sent (the line can stay open after sending)
     if C.state.channel ~= S.channel then S.channel = C.state.channel; save(); end
     if cmd then
-        chatManager():QueueCommand(1, enc.utf8_to_sjis(cmd));
+        local out = enc.utf8_to_sjis(cmd);
+        if cmd:find('{', 1, true) then
+            local okT, s, n = pcall(autotrans.toGame, cmd, phrases(), enc.utf8_to_sjis, C.atPicked);
+            if okT then
+                out = s;
+                if n > 0 then dbg('sent with %d phrase(s)', n); end
+            end
+        end
+        chatManager():QueueCommand(1, out);
     end
 end
 
 -- The input line's callback: puts text in (history, completion, opening) and steps through history.
 local function inputCallback(data)
     local flag = data.EventFlag;
-    if flag == ImGuiInputTextFlags_CallbackHistory then
+    if atKeys(data, flag) then
+        -- the phrase list took the key
+    elseif flag == ImGuiInputTextFlags_CallbackHistory then
         local key = data.EventKey;
         if key == ImGuiKey_UpArrow and C.histPos < #C.history then
             C.histPos = C.histPos + 1;
@@ -586,6 +745,7 @@ local function inputCallback(data)
             for _, n in ipairs(partyNames()) do names[#names + 1] = n; end
             local m = compose.complete(text, names);
             C.complete = #m > 0 and { matches = m, k = 1 } or nil;
+            if not C.complete then atWord(data); end
         end
         if C.complete then C.setText = C.complete.matches[C.complete.k]; end
     end
@@ -697,47 +857,48 @@ end
 -- The striped arrow in the log's upper-right corner: drag it to resize the log (its bottom-left corner
 -- stays put, as FFXIV's does); double-click it to expand the log to most of the screen's height and back
 -- (FFXIV's Chat Log Expand).
-local function growArrow(dl, k)
+local function growArrow(dl, k, ws)
+    ws = ws or C;
     local wx, wy = imgui.GetWindowPos();
     local ww = imgui.GetWindowWidth();
     local s = math.floor(26 * k + 0.5);   -- FFXIV's piece is 28 px at 100%; its stripes fill about half
     local x0, y0 = wx + ww - s, wy;
     imgui.SetCursorScreenPos({ x0, y0 });
     imgui.InvisibleButton('##xihq_grow', { s, s });
-    local hover = imgui.IsItemHovered() or C.grip ~= nil;
+    local hover = imgui.IsItemHovered() or ws.grip ~= nil;
     local mx, my = imgui.GetMousePos();
-    local box, lim = C.lastBox, C.limits;
+    local box, lim = ws.lastBox, ws.limits;
     if box and lim then
         if imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0) then
-            if C.expandFrom then
-                C.setBox = M.growBox(box, box.w, C.expandFrom, lim);
-                C.expandFrom = nil;
+            if ws.expandFrom then
+                ws.setBox = M.growBox(box, box.w, ws.expandFrom, lim);
+                ws.expandFrom = nil;
             else
-                C.expandFrom = box.h;
-                C.setBox = M.growBox(box, box.w, math.max(box.h, math.floor(lim.sh * 0.85)), lim);
+                ws.expandFrom = box.h;
+                ws.setBox = M.growBox(box, box.w, math.max(box.h, math.floor(lim.sh * 0.85)), lim);
             end
-            C.grip = nil;
+            ws.grip = nil;
         elseif imgui.IsItemActive() then
-            if not C.grip then C.grip = { mx = mx, my = my, box = box }; end
-            local g = C.grip;
+            if not ws.grip then ws.grip = { mx = mx, my = my, box = box }; end
+            local g = ws.grip;
             if math.abs(mx - g.mx) + math.abs(my - g.my) > 2 then
-                C.setBox = M.growBox(g.box, g.box.w + (mx - g.mx), g.box.h - (my - g.my), lim);
-                C.expandFrom = nil;
+                ws.setBox = M.growBox(g.box, g.box.w + (mx - g.mx), g.box.h - (my - g.my), lim);
+                ws.expandFrom = nil;
             end
         else
-            C.grip = nil;
+            ws.grip = nil;
         end
     end
-    if imgui.IsItemHovered() and not C.grip then
+    if imgui.IsItemHovered() and not ws.grip then
         imgui.SetTooltip('Drag to resize. Double-click to expand.');
     end
-    look.grow(dl, x0, y0, x0 + s, y0 + s, hover, (C.hovered or C.grip) and 1 or 0.55);
+    look.grow(dl, x0, y0, x0 + s, y0 + s, hover, (ws.hovered or ws.grip) and 1 or 0.55);
 end
 
 -- Draws the log of one tab. Only the lines on screen are drawn. Selecting with the mouse happens here:
 -- drag across lines, double-click a word (or a timestamp: its line), triple-click a line; Shift+click
 -- extends the selection.
-local function drawLog(tab, fontSize, k)
+local function drawLog(tab, fontSize, k, ws)
     local avail = { imgui.GetContentRegionAvail() };
     local width = avail[1] - 8;
     local lh = look.xiv and math.floor(fontSize * 1.18 + 0.5) or (imgui.GetTextLineHeight() + 1);
@@ -796,7 +957,8 @@ local function drawLog(tab, fontSize, k)
     local dy = look.xiv and math.floor((lh - fontSize) / 2) or 0;
 
     -- ---- selecting
-    if C.sel and C.sel.tab ~= tab then C.sel = nil; end
+    -- a selection is one tab's (another tab, in its own window, leaves it be)
+    local function mine() return C.sel ~= nil and C.sel.tab == tab; end
     -- The place in the log under a point: { line, c }.
     local function placeAt(px, py)
         local view = tab.view;
@@ -826,14 +988,14 @@ local function drawLog(tab, fontSize, k)
             elseif clicks == 2 then
                 local a, b = clip.word(tsText(line):sub(1, line.tsLen or 0) .. line.plain, p.c);
                 C.sel = { tab = tab, a = { line = line, c = a }, b = { line = line, c = b } };
-            elseif C.sel and down(0x10) then
+            elseif mine() and down(0x10) then
                 C.sel.b, C.sel.drag = p, true;
             else
                 C.sel = { tab = tab, a = p, b = p, drag = true };
             end
         end
     end
-    if C.sel and C.sel.drag then
+    if mine() and C.sel.drag then
         if imgui.IsMouseDown(0) then
             local p = placeAt(mx, math.max(cwy, math.min(my, cwy + cwh - 1)) + (my < cwy and -lh or 0));
             if p then C.sel.b = p; end
@@ -847,7 +1009,7 @@ local function drawLog(tab, fontSize, k)
             C.sel.drag = nil;
         end
     end
-    local selecting = C.sel and C.sel.drag and clip.span(C.sel) ~= nil;
+    local selecting = mine() and C.sel.drag and clip.span(C.sel) ~= nil;
 
     for n = lo, #tab.view do
         local line = tab.view[n];
@@ -864,7 +1026,7 @@ local function drawLog(tab, fontSize, k)
         end
         -- the selection behind the text
         local sa, sb = nil, nil;
-        if C.sel then sa, sb = clip.lineRange(C.sel, line); end
+        if mine() then sa, sb = clip.lineRange(C.sel, line); end
         for r, row in ipairs(rows) do
             local y = top + (r - 1) * lh;
             if sa then
@@ -892,10 +1054,10 @@ local function drawLog(tab, fontSize, k)
         end
     end
 
-    growArrow(dl, k);
+    growArrow(dl, k, ws);
 
     -- Right-click a line (or the selection): copy, and actions for its sender.
-    local hasSel = C.sel ~= nil and clip.span(C.sel) ~= nil;
+    local hasSel = mine() and clip.span(C.sel) ~= nil;
     if (C.hoverLine or hasSel) and hovered and imgui.IsMouseClicked(1) then
         C.ctxLine = C.hoverLine;
         imgui.OpenPopup('##xihq_linectx');
@@ -935,9 +1097,10 @@ end
 
 -- The log's scrollbar, FFXIV's thin lit line at the log's left edge (cx; the track from y0 to y1). Drag the
 -- thumb, click the track to jump there, or turn the wheel over it.
-local function drawScrollbar(dl, tab, cx, y0, y1, k)
+local function drawScrollbar(dl, tab, cx, y0, y1, k, ws)
+    ws = ws or C;
     local sv = tab and tab.sv;
-    if not sv or sv.max <= 0.5 or y1 - y0 < 8 then C.sbDrag = nil; return; end
+    if not sv or sv.max <= 0.5 or y1 - y0 < 8 then ws.sbDrag = nil; return; end
     local trackH = y1 - y0;
     local minThumb = 24 * k;
     local top, th = layout.thumb(sv.view, sv.content, sv.y, trackH, minThumb);
@@ -947,17 +1110,17 @@ local function drawScrollbar(dl, tab, cx, y0, y1, k)
     local hover = imgui.IsItemHovered();
     local _, my = imgui.GetMousePos();
     if imgui.IsItemActive() then
-        if not C.sbDrag then
+        if not ws.sbDrag then
             local t0 = top;
             if my < y0 + top or my > y0 + top + th then
                 t0 = math.max(0, math.min(trackH - th, my - y0 - th / 2));   -- clicked the track: jump there
             end
-            C.sbDrag = { my = my, top = t0 };
+            ws.sbDrag = { my = my, top = t0 };
         end
-        local want = C.sbDrag.top + (my - C.sbDrag.my);
+        local want = ws.sbDrag.top + (my - ws.sbDrag.my);
         tab.scrollTo = layout.scrollFor(want, sv.view, sv.content, trackH, minThumb);
     else
-        C.sbDrag = nil;
+        ws.sbDrag = nil;
     end
     if hover then
         local okW, wheel = pcall(function () return imgui.GetIO().MouseWheel; end);
@@ -966,8 +1129,77 @@ local function drawScrollbar(dl, tab, cx, y0, y1, k)
             tab.scrollTo = math.max(0, math.min(sv.max, sv.y - wheel * sv.lh * 3));
         end
     end
-    local state = C.sbDrag and 'drag' or (hover and 'hover' or nil);
-    look.scrollbar(dl, cx, y0, y1, top, th, k, state, (C.hovered or C.sbDrag) and 1 or 0.7);
+    local state = ws.sbDrag and 'drag' or (hover and 'hover' or nil);
+    look.scrollbar(dl, cx, y0, y1, top, th, k, state, (ws.hovered or ws.sbDrag) and 1 or 0.7);
+end
+
+-- ---------------------------------------------------------------- tabs in windows of their own
+-- A tab split out of the bar gets a window of its own: tab.win is its place and size (saved with the tabs),
+-- tab.ws its state while drawn (box, drags). At least one tab stays in the bar.
+
+local function dockedCount()
+    local n = 0;
+    for _, t in ipairs(C.store.tabs) do if not t.win then n = n + 1; end end
+    return n;
+end
+
+local function firstDocked()
+    for _, t in ipairs(C.store.tabs) do if not t.win then return t; end end
+    return C.store.tabs[1];
+end
+M.firstDocked = firstDocked;
+
+C.nextUid = C.nextUid or 0;
+local function uid(tab)
+    if not tab.uid then C.nextUid = C.nextUid + 1; tab.uid = C.nextUid; end
+    return tab.uid;
+end
+
+---Puts a tab in a window of its own (box { x, y, w, h }: where; above the log when nil). False and why when
+---it can't be.
+function M.splitTab(tab, box)
+    if not tab or tab.win then return false; end
+    if dockedCount() <= 1 then return false, 'One tab stays in the log'; end
+    local b = C.lastBox or { x = 40, y = 400, w = 520, h = 300 };
+    box = box or { x = b.x + 30, y = b.y - math.floor(b.h * 0.6) - 10, w = math.floor(b.w * 0.8),
+        h = math.floor(b.h * 0.6) };
+    tab.win = Store.winBox({ x = math.max(0, box.x), y = math.max(0, box.y), w = box.w, h = box.h });
+    if not tab.win then return false; end
+    tab.ws = nil;
+    tab.unread, tab.unreadTell = 0, false;
+    if tab.active then
+        tab.active = false;
+        C.store:setActive(firstDocked());
+    end
+    saveTabs();
+    return true;
+end
+
+---Puts a split tab back in the bar, in view.
+function M.mergeTab(tab)
+    if not tab or not tab.win then return false; end
+    tab.win, tab.ws = nil, nil;
+    C.store:setActive(tab);
+    saveTabs();
+    return true;
+end
+
+---Whether a point is over the log's tab bar (a split tab dropped there goes back).
+local function overBar(mx, my)
+    local r = C.barRect;
+    return r ~= nil and mx >= r[1] and mx <= r[3] and my >= r[2] - 8 and my <= r[4] + 8;
+end
+M.overBar = overBar;
+
+---A drag moving the window ws (where it was last frame: ws.lastBox).
+local function dragMove(ws, k)
+    local mx, my = imgui.GetMousePos();
+    if not ws.moving then ws.moving = { mx = mx, my = my, x = ws.lastBox.x, y = ws.lastBox.y }; end
+    local m = ws.moving;
+    if m.dragged or math.abs(mx - m.mx) + math.abs(my - m.my) > 4 * k then
+        m.dragged = true;
+        ws.setBox = { x = m.x + mx - m.mx, y = m.y + my - m.my };
+    end
 end
 
 -- The tab's right-click menu: rename, channels, move, remove.
@@ -989,15 +1221,28 @@ local function tabMenu(k, tab)
         end
     end
     imgui.Separator();
-    if k > 1 and imgui.MenuItem('Move left') then
-        C.store.tabs[k], C.store.tabs[k - 1] = C.store.tabs[k - 1], C.store.tabs[k];
-        saveTabs();
+    local tabs = C.store.tabs;
+    if tab.win then
+        if imgui.MenuItem('Merge back') then M.mergeTab(tab); end
+    else
+        -- moving steps over tabs in windows of their own
+        local function near(d)
+            local j = k + d;
+            while tabs[j] and tabs[j].win do j = j + d; end
+            return tabs[j] and j or nil;
+        end
+        local l, r = near(-1), near(1);
+        if l and imgui.MenuItem('Move left') then
+            tabs[k], tabs[l] = tabs[l], tabs[k];
+            saveTabs();
+        end
+        if r and imgui.MenuItem('Move right') then
+            tabs[k], tabs[r] = tabs[r], tabs[k];
+            saveTabs();
+        end
+        if imgui.MenuItem('Split into window', nil, false, dockedCount() > 1) then M.splitTab(tab); end
     end
-    if k < #C.store.tabs and imgui.MenuItem('Move right') then
-        C.store.tabs[k], C.store.tabs[k + 1] = C.store.tabs[k + 1], C.store.tabs[k];
-        saveTabs();
-    end
-    if #C.store.tabs > 1 and imgui.MenuItem('Remove tab') then
+    if #tabs > 1 and (tab.win or dockedCount() > 1) and imgui.MenuItem('Remove tab') then
         C.store:removeTab(k);
         saveTabs();
     end
@@ -1117,6 +1362,12 @@ local function drawInputLine(x0, y0, x1, y1)
             tostring(okM and menu), tostring(M.gameInputOpen()), tostring(C.input[1]));
     end
     if was and not C.typing then inputClosed(); end
+    -- Enter with the phrase list open picks from it instead of sending
+    if entered and atRows() then
+        local text, cur = atPick();
+        if text then C.input[1], C.setText, C.setCursor = text, text, cur; end
+        entered = false;
+    end
     if entered then
         dbg('entered: sending');
         local text = C.input[1];
@@ -1163,6 +1414,9 @@ local function drawInput(dl, x0, x1, labelY, inY, k, px)
     channelPicker();
 
     drawInputLine(fx0 + 10 * k, inY, x1 - 10 * k, inY + inH);
+    atUpdate();
+    drawPhrases(fx0 + 10 * k, labelY, math.min(x1 - fx0 - 10 * k, 420 * k),
+        (C.lastBox and C.lastBox.y or 0) + ROW.pad * k, k);
 end
 
 ---Whether another tab can be added (and why not).
@@ -1189,31 +1443,44 @@ local function drawTabs(dl, x0, y0, x1, k, px)
     local function measure(t) return look.measure(t, tpx, 'body'); end
     local dots = (look.xiv and xivfont.measure('\226\128\166', tpx, 'body')) and '\226\128\166' or '...';
     local natural = {};
-    for n, tab in ipairs(tabs) do natural[n] = measure(tab.name) + 30 * k; end
+    local shown = {};   -- the tabs in the bar (not the ones in windows of their own), by their place in tabs
+    for n, tab in ipairs(tabs) do if not tab.win then shown[#shown + 1] = n; end end
+    for j, n in ipairs(shown) do natural[j] = measure(tabs[n].name) + 30 * k; end
     local room = (x1 - x0) - buttonsW - gap - lead - tail;
     local widths = layout.tabWidths(natural, room, 24 * k + measure('Wi' .. dots));
     local total = 0;
     for _, w in ipairs(widths) do total = total + w; end
     local barX1 = x0 + lead + total + tail;
     look.bar(dl, x0, y0, barX1, y0 + h, k);
+    C.barRect = { x0, y0, x1, y0 + h };
 
     local x = x0 + lead;
     local cy = y0 + h / 2;
-    for n, tab in ipairs(tabs) do
-        local w = widths[n];
+    for j, n in ipairs(shown) do
+        local tab = tabs[n];
+        local w = widths[j];
         imgui.SetCursorScreenPos({ x, y0 });
         imgui.InvisibleButton('##xihq_tab' .. n, { math.max(1, w), h });
         local hover = imgui.IsItemHovered();
         if imgui.IsItemClicked(0) and not tab.active then C.store:setActive(tab); end
         if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end
-        -- dragging a tab moves the whole window, as FFXIV's does
+        -- dragging the first tab moves the whole window; dragging another out of the bar gives it a window of
+        -- its own, which follows the mouse until let go
         if imgui.IsItemActive() and C.lastBox then
-            local mx, my = imgui.GetMousePos();
-            if not C.moving then C.moving = { mx = mx, my = my, x = C.lastBox.x, y = C.lastBox.y }; end
-            local m = C.moving;
-            if m.dragged or math.abs(mx - m.mx) + math.abs(my - m.my) > 4 * k then
-                m.dragged = true;
-                C.setBox = { x = m.x + mx - m.mx, y = m.y + my - m.my };
+            if j == 1 then
+                dragMove(C, k);
+            else
+                local mx, my = imgui.GetMousePos();
+                if not C.pullFrom then C.pullFrom = { mx = mx, my = my }; end
+                if math.abs(my - C.pullFrom.my) > h * 1.2 or math.abs(mx - C.pullFrom.mx) > h * 4 then
+                    local b = C.lastBox;
+                    local ww, wh = math.floor(b.w * 0.8), math.floor(b.h * 0.6);
+                    local dx, dy = 40 * k, wh - (ROW.tabs + ROW.pad) / 2 * k;
+                    if M.splitTab(tab, { x = mx - dx, y = my - dy, w = ww, h = wh }) then
+                        C.pull = { tab = tab, dx = dx, dy = dy };
+                    end
+                    C.pullFrom = nil;
+                end
             end
         end
         if hover then
@@ -1251,7 +1518,7 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         if not okM then error(errM, 0); end
     end
 
-    if C.moving and not imgui.IsMouseDown(0) then C.moving = nil; end
+    if not imgui.IsMouseDown(0) then C.moving, C.pullFrom = nil, nil; end
 
     -- +, settings, hide the log
     local bx, by = barX1 + gap * 2, y0 + (h - bs) / 2;
@@ -1284,6 +1551,131 @@ function M.setLogHidden(hide)
     save();
 end
 
+-- A split tab's one tab, under its log: drag it to move the window, drop it on the log's tabs to put it back,
+-- right-click it for its menu.
+local function splitTabBar(dl, n, tab, x0, y0, x1, k, px, ws)
+    local h = ROW.tabs * k;
+    local tpx = px * 1.12;
+    local function measure(t) return look.measure(t, tpx, 'body'); end
+    local dots = (look.xiv and xivfont.measure('\226\128\166', tpx, 'body')) and '\226\128\166' or '...';
+    local lead, tail = h * 0.30, h * 0.60;
+    local w = math.max(24 * k, math.min(measure(tab.name) + 30 * k, x1 - x0 - lead - tail));
+    look.bar(dl, x0, y0, x0 + lead + w + tail, y0 + h, k);
+    local x, cy = x0 + lead, y0 + h / 2;
+    imgui.SetCursorScreenPos({ x, y0 });
+    imgui.InvisibleButton('##xihq_stab', { math.max(1, w), h });
+    local hover = imgui.IsItemHovered();
+    if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end
+    if imgui.IsItemActive() and ws.lastBox then dragMove(ws, k); end
+    if ws.moving and not imgui.IsMouseDown(0) then
+        local dragged = ws.moving.dragged;
+        ws.moving = nil;
+        local mx, my = imgui.GetMousePos();
+        if dragged and overBar(mx, my) then M.mergeTab(tab); end
+    end
+    if hover then look.tabHover(dl, x + 2 * k, y0 + 3 * k, x + w - 2 * k, y0 + h - 3 * k, imgui.IsMouseDown(0)); end
+    look.pip(dl, x + 11 * k, cy, 3.2 * k, nil);
+    local label, cut = layout.ellipsize(tab.name, w - 24 * k, measure, dots);
+    imgui.PushClipRect({ x + 16 * k, y0 }, { x + w - 2 * k, y0 + h }, true);
+    look.text(dl, x + 18 * k, cy - tpx * 0.55, label, { 1, 1, 1 }, tpx, 'body', true);
+    imgui.PopClipRect();
+    if hover and not ws.moving then
+        local tip = 'Drag onto the log\'s tabs to merge.';
+        imgui.SetTooltip(cut and (tab.name .. '\n' .. tip) or tip);
+    end
+    local np = look.pushMenu();
+    local okM, errM = pcall(tabMenu, n, tab);
+    look.popMenu(np);
+    if not okM then error(errM, 0); end
+end
+
+-- A split tab's window: its log, scrollbar and corner arrow, and its tab under them.
+local function drawSplit(n, tab, fontSize, k, sw, sh, flags)
+    tab.ws = tab.ws or {};
+    local ws = tab.ws;
+    local pad = ROW.pad * k;
+    ws.limits = { minW = 160 * k, minH = (ROW.tabs + ROW.gap + ROW.pad) * k + 60 * k, sw = sw, sh = sh };
+    if not ws.placed then
+        local b = tab.win;
+        local w = math.max(ws.limits.minW, math.min(b.w, sw));
+        local h = math.max(ws.limits.minH, math.min(b.h, sh));
+        imgui.SetNextWindowPos({ math.max(0, math.min(b.x, sw - w)), math.max(0, math.min(b.y, sh - h)) }, ImGuiCond_Always);
+        imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
+        ws.placed = true;
+    end
+    if ws.setBox then
+        local b = ws.setBox;
+        imgui.SetNextWindowPos({ b.x, b.y }, ImGuiCond_Always);
+        if b.w then imgui.SetNextWindowSize({ b.w, b.h }, ImGuiCond_Always); end
+        ws.setBox = nil;
+    end
+    imgui.SetNextWindowSizeConstraints({ ws.limits.minW, ws.limits.minH }, { sw, sh });
+    local ok, err = true, nil;
+    if imgui.Begin(('XIHQ chat %d###xihq_split%d'):format(uid(tab), uid(tab)), { true }, flags) then
+        ok, err = pcall(function ()
+            ws.hovered = imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+            local x, y = imgui.GetWindowPos();
+            local w, h = imgui.GetWindowSize();
+            ws.lastBox = { x = x, y = y, w = w, h = h };
+            local dl = imgui.GetWindowDrawList();
+            local tabsY = y + h - ROW.tabs * k - pad / 2;
+            local logY1 = tabsY - ROW.gap * k;
+            look.shadow(dl, x, y, x + w, logY1, k, C.alpha);
+            imgui.PushStyleColor(ImGuiCol_ChildBg, { 0, 0, 0, 0 });
+            imgui.SetCursorScreenPos({ x + pad * 1.6, y + pad });
+            if tab.scrollTo then
+                pcall(imgui.SetNextWindowScroll, { -1, tab.scrollTo });
+                tab.scrollTo = nil;
+            end
+            local logFlags = bit.bor(ImGuiWindowFlags_NoScrollbar or 0, ImGuiWindowFlags_NoMove or 0);
+            if imgui.BeginChild('##xihq_log', { w - pad * 3.2, math.max(1, logY1 - y - pad) }, 0, logFlags) then
+                drawLog(tab, fontSize, k, ws);
+            end
+            imgui.EndChild();
+            imgui.PopStyleColor();
+            drawScrollbar(dl, tab, x + pad * 0.85, y + pad + 2 * k, logY1 - 4 * k, k, ws);
+            splitTabBar(dl, n, tab, x + pad * 0.4, tabsY, x + w - pad * 0.4, k, fontSize, ws);
+        end);
+    end
+    imgui.End();
+    -- moved or resized and let go: saved
+    local b = ws.lastBox;
+    if ok and b and tab.win and not imgui.IsMouseDown(0) then
+        local box, was = Store.winBox(b), tab.win;
+        if box and (box.x ~= was.x or box.y ~= was.y or box.w ~= was.w or box.h ~= was.h) then
+            tab.win = box;
+            saveTabs();
+        end
+    end
+    if not ok then error(err, 0); end
+end
+
+-- Every split tab's window. A tab just pulled out of the bar follows the mouse until let go (over the bar: back
+-- in it).
+local function drawSplits(fontSize, k, sw, sh, flags)
+    local p = C.pull;
+    if p then
+        local mx, my = imgui.GetMousePos();
+        if not p.tab.win then
+            C.pull = nil;
+        elseif imgui.IsMouseDown(0) then
+            p.tab.ws = p.tab.ws or {};
+            p.tab.ws.setBox = { x = mx - p.dx, y = my - p.dy };
+        else
+            C.pull = nil;
+            if overBar(mx, my) then M.mergeTab(p.tab); end
+        end
+    end
+    local hovered = false;
+    local list = {};
+    for n, tab in ipairs(C.store.tabs) do if tab.win then list[#list + 1] = { n, tab }; end end
+    for _, e in ipairs(list) do
+        drawSplit(e[1], e[2], fontSize, k, sw, sh, flags);
+        hovered = hovered or (e[2].ws ~= nil and e[2].ws.hovered == true);
+    end
+    C.splitHovered = hovered;
+end
+
 ---d3d_present: draws the window.
 function M.draw(scale)
     if not S.enabled then return; end
@@ -1299,7 +1691,7 @@ function M.draw(scale)
 
     -- Background: full while in use, faded when idle.
     local t = now();
-    local busy = C.typing or (t - C.lastLineAt) < S.fade_after or C.hovered;
+    local busy = C.typing or (t - C.lastLineAt) < S.fade_after or C.hovered or C.splitHovered;
     local target = busy and S.bg_alpha or S.idle_alpha;
     C.alpha = C.alpha or target;
     C.alpha = C.alpha + (target - C.alpha) * 0.15;
@@ -1365,8 +1757,8 @@ function M.draw(scale)
 
             local tabs = C.store.tabs;
             local active;
-            for _, tab in ipairs(tabs) do if tab.active then active = tab; end end
-            active = active or tabs[1];
+            for _, tab in ipairs(tabs) do if tab.active and not tab.win then active = tab; end end
+            active = active or firstDocked();
 
             if not S.log_hidden then
                 look.shadow(dl, x, y, x + w, inY + ROW.input * k * 0.5, k, C.alpha);
@@ -1398,12 +1790,16 @@ function M.draw(scale)
         end);
     end
     imgui.End();
+    -- tabs in windows of their own
+    local okS, errS = true, nil;
+    if okWin then okS, errS = pcall(drawSplits, fontSize, k, sw, sh, flags); end
     imgui.PopStyleColor(3);
     imgui.PopStyleVar(2);
     if pushed then imgui.PopFont(); end
     look.fontPx = nil;
     if hud then pcall(theme.forHud, false); end
     if not okWin then error(errWin, 0); end
+    if not okS then error(errS, 0); end
 end
 
 -- ---------------------------------------------------------------- set up
@@ -1439,7 +1835,7 @@ function M.init(settings, saveFn)
     C.state.channel = S.channel or 'say';
     if not compose.speak[C.state.channel] or C.state.channel == 'tell' then C.state.channel = 'say'; end
     loadTabs();
-    C.store:setActive(C.store.tabs[1]);
+    C.store:setActive(firstDocked());
     C.lastLineAt = now();
 end
 
@@ -1450,7 +1846,7 @@ function M.settingsChanged(settings)
     C.sel = nil;
     C.colorCache = {};
     loadTabs();
-    C.store:setActive(C.store.tabs[1]);
+    C.store:setActive(firstDocked());
     for _, line in ipairs(C.store.lines) do line.layKey = nil; end
 end
 

@@ -40,7 +40,40 @@ M.params = {};   -- the number parameters of the event that started last (S2C 0x
 ---packet_in: keeps the number parameters an event starts with (its text's 0A n numbers).
 M.updated = nil;   -- the last event update's numbers (S2C 0x05C, u32[8] from 0x04): for /xihq debug
 
+---An event's four 16-byte strings from at (0-based in data): each printable text, then NULs, or nil when a
+---block isn't that (then none is kept: a wrong name is worse than the game's menu).
+local function strings(data, at)
+    local out = {};
+    for n = 0, 3 do
+        local b = data:sub(at + 16 * n + 1, at + 16 * n + 16);
+        if #b < 16 then return nil; end
+        local t, rest = b:match('^([\32-\126]*)(.*)$');
+        if not rest:match('^%z*$') then return nil; end
+        out[n] = t ~= '' and t or nil;
+    end
+    return out;
+end
+
+local function u32le(data, at)   -- at: 0-based
+    local b1, b2, b3, b4 = data:byte(at + 1, at + 4);
+    return b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
+end
+
 function M.packet_in(e)
+    -- an event with strings (0x033: UniqueNo, ActIndex, EventNum, EventPara, Mode, String[4][16] at 0x10,
+    -- Data[8] at 0x50), and their update (0x05D: num[8] at 0x04, then the strings at 0x24)
+    if e.id == 0x033 and e.data and #e.data >= 0x70 then
+        M.strings = strings(e.data, 0x10) or {};
+        local p = {};
+        for i = 0, 7 do p[i] = u32le(e.data, 0x50 + i * 4); end
+        M.params = p;
+        return;
+    end
+    if e.id == 0x05D and e.data and #e.data >= 0x64 then
+        M.strings = strings(e.data, 0x24) or {};
+        return;
+    end
+    if e.id == 0x032 then M.strings = {}; return; end
     if e.id == 0x05C and e.data and #e.data >= 0x24 then
         local u = {};
         for i = 0, 7 do
@@ -59,6 +92,7 @@ function M.packet_in(e)
         p[i] = b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
     end
     M.params = p;
+    M.strings = {};
 end
 
 -- ---------------------------------------------------------------- the event engine
@@ -211,8 +245,8 @@ local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
 -- A placeholder XIHQ can't fill is marked in the text (M.UNREAD): a choice whose shown lines have one is
 -- left to the game's own menu (M.unread), rather than showing a blank. Found by going through every
 -- choice in the zones' dialogue files (149 zones, ~18,500 choices): the named things in M.NAMED are read;
--- other tables' names (01 05 35/40/84/86 .., 01 08 81/83 ..: key items counted, objectives, chocobos'
--- names), 19 n / 1C n (players' names), 7F 81/94/A0-A2/AB (linkshell, quest, Unity) are not.
+-- other tables' names (01 05 40: Unity objectives), 19 n / 1C n (players' names), 7F 81/94/A0-A2/AB
+-- (linkshell, quest, Unity) are not.
 -- EF n (icons), 1E n (colours) and 7F 80 / 7F 31 draw nothing in a list and are skipped.
 M.UNREAD = '\2';
 M.UNREAD_7F = { [0x81] = true, [0x94] = true, [0xA0] = true, [0xA1] = true, [0xA2] = true, [0xAB] = true };
@@ -231,8 +265,14 @@ M.UNREAD_7F = { [0x81] = true, [0x94] = true, [0xA0] = true, [0xA1] = true, [0xA
 --   12  a title                "Which title do you return to?", "The title you need is <12>."
 --   37  a zone by id           "the watch tower in <37 100>" (West Ronfaure)
 --   38  a zone                 a home point's lists
--- Not here, so the game's: 35 key items counted ("Use how many <35>?": traverser stones, no plural name to
--- be had), 40 and 01 08 81/83 (objectives), 84-87 (a chocobo's name, sex, words), 17/18 (weather).
+--   35  key items (plural)     "Use how many <35>?" (traverser stones: the server sends key item 1271)
+--   81, 83  an objective: a list (literal) and its id (slot), from file 55715 + list: 7 Crystal War
+--          quests, 8 WotG missions. "Attempt which objective?": (7, 19) Light in the Darkness, (8, 23)
+--          Distorter of Time, as the server's instance entrances send them
+--   84  a chocobo's name: the event's string n (not its work) "Retire <84 0>?": the trainer sends the name first
+--   86  a chocobo name word    "Choose a word.": file 55474, all 827 of the server's names in that order
+-- Not here, so the game's: 40 (Unity objectives: no Ethereal Junction script, Records of Eminence off),
+-- 85 and 87 (a chocobo's sex, a race: never in a choice), 17/18 (weather).
 -- A value names a slot of the event's work (the message's numbers, see value below); a table "by id" holds
 -- the id itself, as does any value past the work's 80 slots (24's 1454).
 M.NAMED = {
@@ -247,7 +287,124 @@ M.NAMED = {
     [0x12] = { kind = 'title' },
     [0x37] = { kind = 'zone', byId = true },
     [0x38] = { kind = 'zone' },
+    [0x35] = { kind = 'keyitems' },
+    [0x81] = { kind = 'objective', form = 'list' },
+    [0x83] = { kind = 'objective', form = 'list' },
+    [0x84] = { kind = 'chocobo', form = 'string' },
+    [0x86] = { kind = 'chocoword' },
 };
+
+-- ---------------------------------------------------------------- the game's name files (d_msg)
+
+-- "d_msg", u16 at 0x0A: 1 when the rest is XOR 0xFF; header size at 0x18, its index's size at 0x1C (0:
+-- fixed entries), an entry's size at 0x20, the count at 0x28. An index holds (offset, length) pairs. An
+-- entry: its field count, then (offset, type) pairs from its start; type 0 is a string 28 bytes on.
+local dmsgs = {};   -- file id -> parsed, or false
+
+local function u32(s, at, x)   -- at: 1-based
+    local b1, b2, b3, b4 = s:byte(at, at + 3);
+    if not b4 then return nil; end
+    if x then b1, b2, b3, b4 = bit.bxor(b1, 0xFF), bit.bxor(b2, 0xFF), bit.bxor(b3, 0xFF), bit.bxor(b4, 0xFF); end
+    return b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
+end
+
+local function dmsgFile(fid)
+    local d = dmsgs[fid];
+    if d ~= nil then return d or nil; end
+    local s = M.readFile(fid);
+    d = false;
+    if s and s:sub(1, 5) == 'd_msg' and #s >= 0x40 then
+        local lo, hi = s:byte(0x0B, 0x0C);
+        d = { s = s, x = (lo + hi * 256) == 1, hs = u32(s, 0x19), ts = u32(s, 0x1D), es = u32(s, 0x21),
+              n = u32(s, 0x29) };
+    end
+    dmsgs[fid] = d;
+    return d or nil;
+end
+
+local function entryAt(d, k)   -- k from 0: the entry's start (1-based) and its end
+    if k < 0 or k >= d.n then return nil; end
+    if d.es > 0 then
+        local at = 1 + d.hs + k * d.es;
+        return at, at + d.es - 1;
+    end
+    local off, len = u32(d.s, 1 + d.hs + 8 * k, d.x), u32(d.s, 5 + d.hs + 8 * k, d.x);
+    if not off or not len then return nil; end
+    local at = 1 + d.hs + d.ts + off;
+    return at, at + len - 1;
+end
+
+local function fieldsAt(d, at, stop)
+    local nf = u32(d.s, at, d.x);
+    if not nf or nf > 32 then return nil; end
+    local out = {};
+    for f = 1, nf do
+        local off, typ = u32(d.s, at + 4 + 8 * (f - 1), d.x), u32(d.s, at + 8 + 8 * (f - 1), d.x);
+        if not off or at + off > stop then return nil; end
+        if typ == 0 then
+            local b = {};
+            for p = at + off + 28, stop do
+                local c = d.s:byte(p);
+                if d.x then c = bit.bxor(c, 0xFF); end
+                if c == 0 then break; end
+                b[#b + 1] = string.char(c);
+            end
+            out[f] = M.toUtf8(table.concat(b));
+        else
+            out[f] = u32(d.s, at + off, d.x);
+        end
+    end
+    return out;
+end
+
+---A d_msg file's entry: by its index, or (byId) by its first field. Its fields (numbers and strings), or nil.
+function M.dmsgEntry(fid, key, byId)
+    local d = dmsgFile(fid);
+    if not d or not key then return nil; end
+    local k = key;
+    if byId then
+        if not d.ids then
+            d.ids = {};
+            for i = 0, d.n - 1 do
+                local at = entryAt(d, i);
+                local off = at and u32(d.s, at + 4, d.x);
+                local id = off and u32(d.s, at + off, d.x);
+                if id and d.ids[id] == nil then d.ids[id] = i; end
+            end
+        end
+        k = d.ids[key];
+        if not k then return nil; end
+    end
+    local at, stop = entryAt(d, k);
+    if not at or stop > #d.s then return nil; end
+    return fieldsAt(d, at, stop);
+end
+
+M.FILE_KEYITEMS, M.FILE_CHOCOBO_NAMES, M.FILE_OBJECTIVES = 55695, 55474, 55715;
+M.OBJECTIVE_LISTS = { [7] = true, [8] = true };   -- the lists seen in a choice, checked against the server
+
+---A key item's plural ("traverser stones").
+function M.keyItemPlural(id)
+    local f = M.dmsgEntry(M.FILE_KEYITEMS, id, true);
+    return f and type(f[6]) == 'string' and f[6] or nil;
+end
+
+---A chocobo name word by its number (the naming menu's).
+function M.chocoboWord(n)
+    local f = M.dmsgEntry(M.FILE_CHOCOBO_NAMES, n);
+    return f and type(f[1]) == 'string' and f[1] or nil;
+end
+
+---An objective's name: list 7 (Crystal War quests) or 8 (WotG missions), and its id.
+function M.objectiveName(list, id)
+    if not M.OBJECTIVE_LISTS[list] then return nil; end
+    local f = M.dmsgEntry(M.FILE_OBJECTIVES + list, id, true);
+    return f and type(f[2]) == 'string' and f[2] or nil;
+end
+
+---The running event's string n (0-3), from the server (S2C 0x033, its updates 0x05D).
+M.strings = {};
+function M.eventString(n) return M.strings[n]; end
 
 ---A named thing's table and values (raw from i, its 01). Nil when the bytes are not that shape.
 function M.namedValues(raw, i)
@@ -335,9 +492,10 @@ function M.decodeQuery(raw, ctx)
             -- a named thing (M.NAMED): a zone, an item, a key item or a title, by id or from the event's work
             local tbl, vals = M.namedValues(raw, i);
             local spec = tbl and M.NAMED[tbl];
-            local want = spec and (spec.form == 'count' and 2 or 1);
+            local want = spec and ((spec.form == 'count' or spec.form == 'list') and 2 or 1);
             if spec and #vals == want then
                 local function get(v)   -- a value: the id it holds (and where it came from, for the trace)
+                    if spec.form == 'string' then return v, 'string'; end
                     if spec.byId or v >= 80 then return v, 'id'; end
                     return value(v), ('slot %d (work %d)'):format(v, base + v);
                 end
@@ -346,12 +504,22 @@ function M.decodeQuery(raw, ctx)
                 if form == 'count' then
                     count = get(vals[1]);
                     form = count == 1 and 'singular' or 'plural';
+                elseif form == 'list' then
+                    count = vals[1];   -- the list, as written (shown in the trace as xN)
                 end
                 local okN, name = pcall(function ()
+                    if spec.kind == 'chocobo' then
+                        return (ctx.eventString or M.eventString)(id);
+                    end
+                    if spec.kind == 'chocoword' then   -- word 0 is "G": a real one
+                        return id and id >= 0 and id < 0x80000000 and (ctx.chocoboWord or M.chocoboWord)(id) or nil;
+                    end
                     if not id or id <= 0 or id >= 0x80000000 then return nil; end
                     if spec.kind == 'zone' then return ctx.zoneName and ctx.zoneName(id); end
                     if spec.kind == 'item' then return ctx.itemName and ctx.itemName(id, form); end
                     if spec.kind == 'keyitem' then return ctx.keyItemName and ctx.keyItemName(id); end
+                    if spec.kind == 'keyitems' then return (ctx.keyItemPlural or M.keyItemPlural)(id); end
+                    if spec.kind == 'objective' then return (ctx.objectiveName or M.objectiveName)(count, id); end
                     if spec.kind == 'title' then return ctx.titleName and ctx.titleName(id); end
                 end);
                 if not (okN and type(name) == 'string' and name:find('%w')) then name = nil; end   -- unused ids are "."
@@ -364,7 +532,7 @@ function M.decodeQuery(raw, ctx)
                 end
                 lit(name or M.UNREAD);
             else
-                -- another table's name (objectives, chocobos...: see M.NAMED's notes)
+                -- another table's name (Unity objectives...: see M.NAMED's notes)
                 lit(M.UNREAD);
                 if ctx.trace then
                     local b = {};

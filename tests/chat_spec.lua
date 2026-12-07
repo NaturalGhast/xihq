@@ -369,4 +369,20 @@ test('dragging the thumb gives the scroll back', function ()
     eq(layout.scrollFor(10, 100, 50, 200, 10), 0, 'nothing to scroll');
 end);
 
+-- ---------------------------------------------------------------- tabs in windows of their own
+test('a tab\'s own window is saved with it; lines to it are never unread', function ()
+    local st = Store.new(100);
+    local a = st:addTab({ name = 'A', channels = { 'say' } });
+    local b = st:addTab({ name = 'B', channels = { 'say' }, win = { x = 10.4, y = '20', w = 300, h = 200 } });
+    eq(a.win, nil); eq(b.win.x, 10); eq(b.win.y, 20);
+    st:setActive(a);
+    st:add({ channel = 'say', plain = 'hi', segs = {} });
+    eq(b.unread, 0, 'in view in its window');
+    local defs = st:tabDefs();
+    eq(defs[1].win, nil); eq(defs[2].win.w, 300);
+    eq(Store.winBox({ x = 1, y = 2, w = 0, h = 5 }), nil, 'no size: none');
+    eq(Store.winBox({ x = 'a', y = 2, w = 3, h = 5 }), nil, 'not a number: none');
+    eq(Store.winBox(nil), nil);
+end);
+
 return results;

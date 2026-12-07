@@ -1,0 +1,173 @@
+-- Tests for the choice box's names read from the game's d_msg files and the event's strings
+-- (lib/eventdata.lua). Run with: .venv\Scripts\python.exe tests\run.py
+local data = require('lib.eventdata');
+
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = pcall(fn);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+-- d_msg files laid out as the game's: fields (numbers or strings), fixed entries or an index, XOR 0xFF.
+local function u32(n) return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256); end
+local function entry(fields)
+    local head, body = u32(#fields), {};
+    local at = 4 + 8 * #fields;
+    for _, f in ipairs(fields) do
+        local b;
+        if type(f) == 'string' then
+            b = u32(1) .. string.rep('\0', 24) .. f .. '\0';
+            b = b .. string.rep('\0', (4 - #b % 4) % 4);
+        else
+            b = u32(f);
+        end
+        head = head .. u32(at) .. u32(type(f) == 'string' and 0 or 1);
+        body[#body + 1] = b;
+        at = at + #b;
+    end
+    return head .. table.concat(body);
+end
+local function xor(s)
+    return (s:gsub('.', function (c) return string.char(bit.bxor(c:byte(), 0xFF)); end));
+end
+local function dmsg(entries, fixed)
+    local toc, blob = {}, {};
+    local es = 0;
+    if fixed then for _, e in ipairs(entries) do es = math.max(es, #e); end end
+    local off = 0;
+    for _, e in ipairs(entries) do
+        if fixed then e = e .. string.rep('\0', es - #e); end
+        toc[#toc + 1] = u32(off) .. u32(#e);
+        blob[#blob + 1] = e;
+        off = off + #e;
+    end
+    local index = fixed and '' or table.concat(toc);
+    local rest = index .. table.concat(blob);
+    local header = 'd_msg\0\0\0' .. '\1\0' .. '\1\0' .. '\3\0' .. '\0\0' .. u32(3) .. u32(0x40 + #rest) .. u32(0x40)
+        .. u32(#index) .. u32(es) .. u32(#rest - #index) .. u32(#entries) .. u32(1);
+    return header .. string.rep('\0', 0x40 - #header) .. xor(rest);
+end
+
+local FILES = {
+    -- key items: id, a number, two blank strings, name, plural, description; not in id order
+    [55695] = dmsg({
+        entry({ 0, 3, '', '', 'in-text name', 'in-text names', 'English Description' }),
+        entry({ 2602, 2, '', '', 'Rala eudaemon', 'Rala eudaemons', '...' }),
+        entry({ 1271, 2, '', '', 'traverser stone', 'traverser stones', 'A magically imbued stone.' }),
+        entry({ 1272, 2, '', '', '.', '.', '' }),
+    }, true),
+    -- chocobo name words, by their order
+    [55474] = dmsg({ entry({ 'G' }), entry({ 'I' }), entry({ 'Q' }), entry({ 'Fat' }) }),
+    -- Crystal War quests (55715 + 7) and WotG missions (+ 8): id, name, description
+    [55722] = dmsg({ entry({ 0, 'Lost in Translocation', '...' }), entry({ 19, 'Light in the Darkness', '...' }),
+        entry({ 36, 'Fire in the Hole', '...' }) }),
+    [55723] = dmsg({ entry({ 0, 'Cavernous Maws', '...' }), entry({ 23, 'Distorter of Time', '...' }) }),
+    [55724] = dmsg({ entry({ 1, 'Smokescreen I (S)', '...' }) }),
+};
+data.readFile = function (id) return FILES[id]; end
+
+test('d_msg: entries by id (fixed size) and by order (an index)', function ()
+    eq(data.keyItemPlural(1271), 'traverser stones', 'plural, by id');
+    eq(data.keyItemPlural(2602), 'Rala eudaemons', 'another');
+    eq(data.keyItemPlural(9999), nil, 'missing id');
+    eq(data.chocoboWord(0), 'G', 'word 0');
+    eq(data.chocoboWord(3), 'Fat', 'word 3');
+    eq(data.chocoboWord(4), nil, 'past the end');
+    eq(data.objectiveName(7, 19), 'Light in the Darkness', 'list 7');
+    eq(data.objectiveName(8, 23), 'Distorter of Time', 'list 8');
+    eq(data.objectiveName(9, 1), nil, 'a list not checked');
+    eq(data.dmsgEntry(12345, 1), nil, 'no file');
+end)
+
+local function decode(raw, ctx)
+    ctx = ctx or {};
+    ctx.params = ctx.params or {};
+    local lines = {};
+    ctx.trace = function (l) lines[#lines + 1] = l; end
+    local q = data.decodeQuery(raw, ctx);
+    local list = data.visible(q, ctx.mask or 0);
+    return q, data.unread(q, list), list, table.concat(lines, '\n');
+end
+
+test('choice: counted key items (35) from a slot, plural', function ()
+    local work = { [0] = 1271, [1] = 1272 };
+    local q, un, _, tr = decode('Use how many \1\5\53\130\128\128\128?\11None for now.\7\0',
+        { work = function (n) return work[n]; end });
+    eq(q.question, 'Use how many traverser stones?', 'question');
+    eq(un, false, 'read');
+    assert(tr:find('keyitems (35) slot 0 (work 0) = 1271', 1, true), tr);
+    -- an unused id ("."), an empty slot: the game's menu
+    q, un = decode('Use \1\5\53\130\129\128\128?\11Yes.\7\0', { work = function (n) return work[n]; end });
+    eq(un, true, '"." is not a name');
+    q, un = decode('Use \1\5\53\130\130\128\128?\11Yes.\7\0', { work = function (n) return work[n]; end });
+    eq(un, true, 'empty slot');
+end)
+
+test('choice: objectives (01 08 81/83): a list, then a slot', function ()
+    -- Ruhotz entrance as the server starts it: (0, 0, 19); options with 0 are hidden by the mask
+    local raw = 'Attempt which objective?\7\11None.\7'
+        .. '\1\8\131\129\135\128\130\128\128\128.\7'      -- 83 (7, slot 0)
+        .. '\1\8\131\129\136\128\130\129\128\128.\7'      -- 83 (8, slot 1)
+        .. '\1\8\129\129\135\128\130\130\128\128.\7\0'    -- 81 (7, slot 2)
+    local p = { [0] = 0, [1] = 0, [2] = 19 };
+    local q, un, list = decode(raw, { params = p, mask = 6 });
+    eq(un, false, 'shown ones read');
+    eq(#list, 2, 'None and one objective');
+    eq(list[2][1], 'Light in the Darkness.', 'quest 19 of list 7');
+    p = { [0] = 0, [1] = 23, [2] = 0 };
+    q, un, list = decode(raw, { params = p, mask = 10 });
+    eq(list[2][1], 'Distorter of Time.', 'mission 23 of list 8');
+    -- a list not checked against the server: the game's
+    q, un = decode('Go?\11\1\8\129\129\137\128\130\128\128\128.\7\0', { params = { [0] = 1 } });
+    eq(un, true, 'list 9');
+end)
+
+test('choice: chocobo name words (86) and a chocobo\'s name (84) from the event\'s strings', function ()
+    local work = { [0] = 3, [1] = 0, [2] = 7 };
+    local q, un, list = decode('Choose a word.\11\1\5\134\130\128\128\128\7\1\5\134\130\129\128\128\7\0',
+        { work = function (n) return work[n]; end });
+    eq(un, false, 'read');
+    eq(list[1][1], 'Fat', 'word 3');
+    eq(list[2][1], 'G', 'word 0 is a word');
+    q, un = decode('Choose a word.\11\1\5\134\130\130\128\128\7\0', { work = function (n) return work[n]; end });
+    eq(un, true, 'past the list');
+
+    -- 0x033: strings at 0x10, numbers at 0x50
+    local function pad16(s) return s .. string.rep('\0', 16 - #s); end
+    local pk = string.rep('\0', 0x10) .. pad16('GFat') .. pad16('G') .. pad16('Fat') .. pad16('')
+        .. u32(5) .. string.rep('\0', 28);
+    data.packet_in({ id = 0x033, data = pk });
+    eq(data.eventString(0), 'GFat', 'string 0');
+    eq(data.eventString(3), nil, 'empty');
+    eq(data.params[0], 5, 'its numbers');
+    local RETIRE = 'Retire \1\5\132\130\128\128\128?\11Yes.\7Not yet!\7\0';
+    q, un = decode(RETIRE, { work = function () return 99; end });
+    eq(q.question, 'Retire GFat?', 'the name, not the work');
+    eq(un, false, 'read');
+    -- 0x05D: numbers at 0x04, strings at 0x24
+    local up = string.rep('\0', 0x24) .. pad16('IrisAudace') .. pad16('Iris') .. pad16('Audace') .. pad16('Audace');
+    data.packet_in({ id = 0x05D, data = up });
+    q = decode(RETIRE, {});
+    eq(q.question, 'Retire IrisAudace?', 'updated');
+    -- not text: nothing kept, the game's menu
+    data.packet_in({ id = 0x05D, data = string.rep('\0', 0x24) .. 'Ab\1cd' .. string.rep('\0', 59) });
+    q, un = decode(RETIRE, {});
+    eq(un, true, 'junk is no name');
+    -- a new event without strings drops them
+    data.packet_in({ id = 0x033, data = pk });
+    data.packet_in({ id = 0x034, data = string.rep('\0', 0x30) });
+    q, un = decode(RETIRE, {});
+    eq(un, true, 'dropped on 0x034');
+end)
+
+test('choice: Unity objectives (40) stay the game\'s', function ()
+    local q, un = decode('Which objective would you like to undertake?\11None for now.\7\1\5\64\130\128\128\128.\7\0',
+        { params = { [0] = 1 } });
+    eq(un, true, 'table 40');
+end)
+
+return results;

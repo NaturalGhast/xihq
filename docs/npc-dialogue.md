@@ -58,8 +58,8 @@ afterwards.
 
 ## Limits
 
-- Some choices still use the game's own menu: counted key items, Records of Eminence and Unity
-  objectives, chocobo names, and anything XIHQ can't name for certain.
+- Some choices still use the game's own menu: Unity objectives (not on this server) and anything XIHQ
+  can't name for certain.
 - Text with codes XIHQ doesn't know goes to the game's own window, to be safe.
 - While the talk box is up, XIHQ hides the game's own arrow and choice menu by changing a few bytes of
   the game's drawing code in memory. It puts them back when XIHQ unloads.

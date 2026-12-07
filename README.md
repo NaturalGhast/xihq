@@ -226,8 +226,6 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 
 ## Not yet
 
-- Typing auto-translate phrases (lines that contain them show fine).
-- Splitting chat tabs into separate windows.
 - The delivery box and Mog House menus still use the game's own.
 
 ## Credits

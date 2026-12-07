@@ -101,6 +101,9 @@ function M.load()
         end
         local p = {};
         for n = 0, 7 do p[#p + 1] = tostring(data.params[n]); end
+        local es = {};
+        for n = 0, 3 do es[#es + 1] = tostring(data.strings[n]); end
+        debug.log('choice: event strings %s', table.concat(es, ' | '));
         debug.log('choice: params %s; ExtData at +%X / +%X, counter %d', table.concat(p, ' '), data.EXT0, data.EXT1,
             data.mem().read_uint32(q.ev + 0x264));
         -- the engine's own fields past its request stack (+0x224..+0x267), and the code before the choice:
@@ -159,6 +162,11 @@ function M.selfCheck()
     for _, id in ipairs({ 3170, 275 }) do
         debug.log('choice:   keyitems.names %d = %s', id, q(function () return M.keyItemName(id); end));
     end
+    -- the game's own name files: traverser stones, words 3 and 830 (V, Firecracker), quest 19 and mission 23
+    debug.log('choice:   key item 1271 plural = %s; words 3, 830 = %s, %s; objectives 7/19, 8/23 = %s, %s',
+        q(function () return data.keyItemPlural(1271); end), q(function () return data.chocoboWord(3); end),
+        q(function () return data.chocoboWord(830); end), q(function () return data.objectiveName(7, 19); end),
+        q(function () return data.objectiveName(8, 23); end));
     for _, id in ipairs({ 4112, 1454 }) do
         debug.log('choice:   item %d: name %s, singular %s, plural %s', id, q(function () return M.itemName(id, 'name'); end),
             q(function () return M.itemName(id, 'singular'); end), q(function () return M.itemName(id, 'plural'); end));

@@ -30,7 +30,7 @@ function M:add(line)
         if tab.filter[line.channel] then
             tab.view[#tab.view + 1] = line;
             tab.rows = nil;          -- row counts change
-            if not tab.active then
+            if not tab.active and not tab.win then   -- (a tab in a window of its own is always in view)
                 tab.unread = (tab.unread or 0) + 1;
                 if line.channel == 'tell' and not line.self then tab.unreadTell = true; end
             end
@@ -47,9 +47,22 @@ function M:add(line)
     return line;
 end
 
----Adds a tab. def = { name, channels = { 'say', ... } }
+---A tab's own window: { x, y, w, h } (whole numbers), or nil for one that isn't.
+function M.winBox(w)
+    if type(w) ~= 'table' then return nil; end
+    local out = {};
+    for _, f in ipairs({ 'x', 'y', 'w', 'h' }) do
+        local v = tonumber(w[f]);
+        if not v or v ~= v or v == math.huge or v == -math.huge then return nil; end
+        out[f] = math.floor(v + 0.5);
+    end
+    if out.w <= 0 or out.h <= 0 then return nil; end
+    return out;
+end
+
+---Adds a tab. def = { name, channels = { 'say', ... }, win = { x, y, w, h } (in a window of its own) }
 function M:addTab(def)
-    local tab = { name = def.name, filter = {}, view = {}, unread = 0 };
+    local tab = { name = def.name, filter = {}, view = {}, unread = 0, win = M.winBox(def.win) };
     for _, ch in ipairs(def.channels or {}) do tab.filter[ch] = true; end
     self.tabs[#self.tabs + 1] = tab;
     self:rebuild(tab);
@@ -84,7 +97,7 @@ function M:tabDefs()
         for _, ch in ipairs(channels.order) do
             if tab.filter[ch] then chs[#chs + 1] = ch; end
         end
-        out[#out + 1] = { name = tab.name, channels = chs };
+        out[#out + 1] = { name = tab.name, channels = chs, win = M.winBox(tab.win) };
     end
     return out;
 end
