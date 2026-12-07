@@ -243,6 +243,29 @@ test('the camera orbits the character, not the look-at the game trails behind it
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test('locked on, the camera still orbits the character, not the target the game looks at', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    fresh(2, 0.3);
+    entity.GetLocalPositionX = function () return 0.6; end;
+    entity.GetLocalPositionY = function () return 0.2; end;
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5;
+    cursor.x = cursor.x + 30;
+    camera.update();
+    buttons[2] = nil; mouse(0x205);
+    af.lockedOn = 1;
+    local c0, f0 = getCam();
+    setCam(c0, { x = 10, y = 5, z = f0.z });                    -- the game looks at the target, 10 yalms off
+    camera.update();
+    camera.beginScene(true);
+    local c, f = getCam();
+    near(f.x, 0.6, 'look-at kept on the character'); near(f.y, 0.2);
+    local yaw, _, dist = orbit.angles(c, f);
+    near(dist, camera.O.dist, 'held distance, from the character');
+    near(yaw, camera.O.yaw, 'held yaw, around it');
+    af.lockedOn = 0;
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 test("a jump holding the emote's hop below the body: the camera orbits the body, and the lift never piles up", function ()
     local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
     fresh(2, 0.3);

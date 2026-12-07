@@ -143,6 +143,7 @@ end
 -- running speed (on the trace: 0.014 yalm off the character on average, 0.14 at most). The give reads its speed
 -- from the same filter, along the way the character runs, so a 180 doesn't make it dip either.
 local FOLLOW_REACH = 2;
+local LOOK_HEIGHT = 1.2;   -- yalms over the feet orbited while locked on, before the game's own was seen
 local FOLLOW_LAG = 0.08;
 local FOLLOW_EASE = 0.15;
 local PIVOT_SMOOTH = 0.1;   -- seconds, unless S.smooth says otherwise (0: pinned to the character)
@@ -267,6 +268,13 @@ local function readView(addr)
     local cam, focal = readCamera(addr);
     if S and S.pivot == 'game' then return cam, focal, false; end   -- /xifui camfeel pivot game: the game's own
     local x, y = track();
+    if x and M.lockedOnKept and M.lockedOnKept() then
+        -- locked on, the game looks at the target: xifui's camera stays on the character all the same (it
+        -- orbited the target, and the character could walk out of the view), at the height the game's look-at
+        -- sits over its feet standing still
+        local fz = feetZ();
+        return cam, { x = F.px, y = F.py, z = fz and (fz + bodyLift() + (F.rest or LOOK_HEIGHT)) or focal.z }, true;
+    end
     if x then
         local dx, dy = x - focal.x, y - focal.y;
         if dx * dx + dy * dy < FOLLOW_REACH * FOLLOW_REACH then
