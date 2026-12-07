@@ -568,9 +568,9 @@ end
 -- a shorter MP bar with the MP; to the right the statuses, and under them a thin TP gauge (as FFXIV's own
 -- list carried TP, in its Heavensward days). The other parties of an alliance follow, smaller.
 M.PARTY_HEAD = 22;      -- the header's strip
-M.PARTY_ROW = 48;
+M.PARTY_ROW = 54;
 M.PARTY_LEAD = 12;      -- room at the left for the targeted member's arrow
-M.PARTY_MAIN = 274;     -- the arrow, icon, name and HP / MP; the statuses and TP to the right of them
+M.PARTY_MAIN = 274;     -- the arrow, icon, name, HP / MP and TP under them; the statuses to the right
 M.ALLY_HEAD, M.ALLY_ROW = 20, 24;
 local ROW = M.PARTY_ROW;
 
@@ -740,20 +740,6 @@ local function targetArrow(dl, x, cy, s)
     dl:AddTriangle({ x + 2 * s, cy }, { x + w, cy - h + 3 * s }, { x + w, cy + h - 3 * s }, theme.u32({ 0.05, 0.20, 0.45 }), 1 * s);
 end
 
----MP as FFXIV writes it: the hundreds large, the last two digits small ("28" "00"). Returns big, small.
-function M.mpParts(mp)
-    mp = math.max(0, math.floor(tonumber(mp) or 0));
-    return tostring(math.floor(mp / 100)), ('%02d'):format(mp % 100);
-end
-
--- MP right-aligned at x: its big digits, then the small two.
-local function mpNumber(dl, x, y, mp, col)
-    local big, small = M.mpParts(mp);
-    local ws = W.measure(small, 11, true);
-    outlined(dl, x - ws, y + 4 * theme.s, small, col, 11, true);
-    rimRight(dl, x - ws - 1 * theme.s, y, big, col, 15, true);
-end
-
 -- FFXIV's name display, for the party list (settings.ui.party_names): Full Name, Surname Abbreviated,
 -- Forename Abbreviated, Initials.
 M.NAME_MODES = {
@@ -812,9 +798,10 @@ function M.partyTitle(n)
 end
 
 ---Where a row's pieces go, from its top-left (x, y) at size s, in a box w wide: { arrow = x, icon = { x0, y0,
----x1, y1 }, badge = { x, y }, name = x, hp = { x0, x1 }, mp, bars = { y0, y1 }, nums = y, statuses = { x, y,
----w }, tp = { x0, x1 }, tpBar = { y0, y1 }, tpNum = { x, y } }. The statuses' times go under them; the TP gauge
----under those, its number at its right.
+---x1, y1 }, badge = { x, y }, name = x, hp = { x0, x1 }, mp, bars = { y0, y1 }, nums = y, tp = { x0, x1 },
+---tpBar = { y0, y1 }, tpNum = { x, y }, statuses = { x, y, w } }. HP and MP under the name, their numbers
+---under their right ends; the thin TP gauge under those, its number at its right; the statuses to the right
+---(their times under them).
 function M.partyLayout(x, y, w, s)
     local main = math.min(w, M.PARTY_MAIN * s);
     local lx = x + M.PARTY_LEAD * s;
@@ -823,7 +810,6 @@ function M.partyLayout(x, y, w, s)
     local right = x + main - 4 * s;
     local sx = x + main + 8 * s;
     local sw = math.max(0, x + w - sx - 2 * s);
-    local numW = 38 * s;
     return {
         main = main,
         arrow = x,
@@ -834,10 +820,10 @@ function M.partyLayout(x, y, w, s)
         mp = { right - mpW, right },
         bars = { y + 24 * s, y + 29 * s },
         nums = y + 29 * s,
+        tp = { tx, right - 40 * s },
+        tpBar = { y + 47 * s, y + 50 * s },
+        tpNum = { right, y + 42 * s },
         statuses = { sx, y + 0 * s, sw },
-        tp = { sx, sx + math.max(0, sw - numW) },
-        tpBar = { y + 38 * s, y + 41 * s },
-        tpNum = { sx + sw, y + 32 * s },
     };
 end
 
@@ -887,13 +873,13 @@ local function drawRow(dl, win, p, i, y, cur, leader, aggro, s)
     partyBar(dl, L.hp[1], b0, L.hp[2], b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, a);
     partyBar(dl, L.mp[1], b0, L.mp[2], b1, p.mpp / 100, M.PARTY_MP, s, a);
     rimRight(dl, L.hp[2], L.nums, tostring(p.hp), { 1, 1, 1, a }, 15, true);
-    mpNumber(dl, L.mp[2], L.nums, p.mp, { 1, 1, 1, a });
-    -- the statuses (their times under them), and the TP gauge under those (ready: gold, glowing), its number
-    -- at its right
-    if L.tp[2] - L.tp[1] > 24 * s then
-        if p.here then
-            M.drawStatuses(dl, L.statuses[1], L.statuses[2], L.statuses[3], M.memberStatuses(p), M.PARTY_ICON, s);
-        end
+    rimRight(dl, L.mp[2], L.nums, tostring(p.mp), { 1, 1, 1, a }, 15, true);
+    -- the statuses to the right (their times under them)
+    if p.here and L.statuses[3] >= M.PARTY_ICON * s then
+        M.drawStatuses(dl, L.statuses[1], L.statuses[2], L.statuses[3], M.memberStatuses(p), M.PARTY_ICON, s);
+    end
+    -- the thin TP gauge under HP and MP (ready: gold, glowing), its number at its right
+    do
         local k = M.tpLook(p.tp);
         local t0, t1 = L.tpBar[1], L.tpBar[2];
         if k.ready then
@@ -907,7 +893,7 @@ local function drawRow(dl, win, p, i, y, cur, leader, aggro, s)
         end
         rimRight(dl, L.tpNum[1], L.tpNum[2], tostring(p.tp), { k.numCol[1], k.numCol[2], k.numCol[3], a }, k.ready and 14 or 12, k.ready);
         local mx, my = imgui.GetMousePos();
-        if mx >= L.tp[1] and mx <= L.tpNum[1] and my >= t0 - 8 * s and my <= y + (ROW - 2) * s then
+        if mx >= L.tp[1] and mx <= L.tpNum[1] and my >= t0 - 6 * s and my <= y + (ROW - 2) * s then
             W.tip({ { ('TP %d / %d'):format(p.tp, M.TP_MAX), theme.C.title, 14, true },
                 { k.ready and 'A weapon skill is ready.' or ('%d more for a weapon skill.'):format(M.TP_READY - p.tp),
                   k.ready and M.TP_READY_COL or theme.C.dim, 12 } });

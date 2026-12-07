@@ -2,9 +2,12 @@
 * XIHQ - the status effects on someone, for the target bar and the party list: what they are, who put them
 * there and how long they have left.
 *
-*   your own        the game's list (GetBuffs); timers from 0x063 (type 9: each status and when it ends)
+*   your own        the game's list (GetBuffs); timers from 0x063 (type 9: each status and when it ends), else
+*                   from the game's own timers (its memory: there even when XIHQ was loaded after the packet),
+*                   both read against the game's own clock
 *   party members   the game's party status memory (what 0x076 filled, even before XIHQ was loaded), else
-*                   0x076 itself (each member's list, 2 high bits and a low byte per status)
+*                   0x076 itself (each member's list, 2 high bits and a low byte per status). The server sends
+*                   no times for them: a time shows only where XIHQ saw the status land (as for anyone else).
 *   anyone else     what the action packets (0x028) said landed, until it wears off (0x029, 0x028), they die
 *                   or it runs out. A spell's status lasts as long as the server's base time (lib/spelldur);
 *                   anything else shows no timer.
@@ -17,6 +20,42 @@ local M = { on = {}, party = {}, self = {}, seq = 0 };
 M.clock = function () return os.clock(); end
 M.KEEP = 300;          -- seconds a status with no timer is kept with no word of it wearing off
 M.VANA_BASE = 0x3C307D70;
+M.NEVER = 0x7FFFFFFF;     -- a timer that never runs out
+M.CLOCK_SIG = '8B0D????????8B410C8B49108D04808D04808D04808D04C1C3';   -- the game's clock (its +0x0C: the time)
+
+-- The game's own clock, in seconds since 1970 as the server set it: the time its status timers count from
+-- (the PC's clock may differ). nil when it can't be found.
+local clockAt;
+function M.gameTime()
+    if clockAt == nil then
+        clockAt = false;
+        pcall(function ()
+            local p = ashita.memory.find('FFXiMain.dll', 0, M.CLOCK_SIG, 2, 0);
+            if not p or p == 0 then return; end
+            local a = ashita.memory.read_uint32(p);
+            if a and a ~= 0 then a = ashita.memory.read_uint32(a); end
+            if a and a ~= 0 then clockAt = a; end
+        end);
+    end
+    if not clockAt then return nil; end
+    local ok, v = pcall(ashita.memory.read_uint32, clockAt + 0x0C);
+    if ok and type(v) == 'number' and v > M.VANA_BASE then return v; end
+    return nil;
+end
+
+---Seconds left on a status timer as the game keeps it (sixtieths of a second since VANA_BASE), by the game's
+---clock (else the PC's): nil when it never runs out or can't be read.
+function M.timerLeft(raw, now)
+    raw = tonumber(raw);
+    if not raw or raw == 0 or raw == -1 then return nil; end
+    if raw < 0 then raw = raw + 0x100000000; end
+    if raw == M.NEVER or raw >= 0xFFFFFFFF then return nil; end
+    now = now or M.gameTime() or os.time();
+    local r = (raw - (now - M.VANA_BASE) * 60) % 0x100000000;
+    if r >= 0x80000000 then r = r - 0x100000000; end
+    if r <= 0 or r > 60 * 60 * 24 * 30 * 60 then return nil; end   -- run out (or not a time)
+    return r / 60;
+end
 
 local function set(list)
     local t = {};
@@ -172,18 +211,12 @@ function M.packet_in(e)
         M.party = party;
     elseif e.id == 0x063 and #s >= 0xC8 and s:byte(5) == 9 then
         -- your statuses (u16 each from 0x08) and when each ends (u32 each from 0x48, 1/60 s since VANA_BASE)
-        local now, wall = M.clock(), os.time();
+        local now, wall = M.clock(), M.gameTime() or os.time();
         local list = {};
         for i = 0, 31 do
             local id = u16(s, 0x08 + i * 2);
             if id ~= 0 and id ~= 0xFF then
-                local raw = u32(s, 0x48 + i * 4);
-                local left = nil;
-                if raw ~= 0x7FFFFFFF then
-                    local r = raw - (wall - M.VANA_BASE) * 60;
-                    while r < -2147483648 do r = r + 0x100000000; end
-                    if r > 0 and r < 60 * 60 * 24 * 60 then left = r / 60; end
-                end
+                local left = M.timerLeft(u32(s, 0x48 + i * 4), wall);
                 list[#list + 1] = { id = id, ends = left and (now + left) or nil };
             end
         end
@@ -263,14 +296,34 @@ function M.of(target, opts)
     return out;
 end
 
----Your own statuses (the game's list, in its order), with the time left where 0x063 told it:
+---Your statuses and their timers as the game keeps them: { { id, left }, ... } (left nil: no end), or {}.
+function M.memoryTimers()
+    local out = {};
+    pcall(function ()
+        local game = require('modules.ui.game');
+        local p = AshitaCore:GetMemoryManager():GetPlayer();
+        local ids = game.listValues(p:GetStatusIcons(), 32);
+        local raw = game.listValues(p:GetStatusTimers(), 32);
+        if not ids or not raw then return; end
+        local now = M.gameTime() or os.time();
+        for i = 1, 32 do
+            local id = tonumber(ids[i]);
+            if id and id > 0 and id ~= 255 and id < 0x400 then out[#out + 1] = { id = id, left = M.timerLeft(raw[i], now) }; end
+        end
+    end);
+    return out;
+end
+
+---Your own statuses (the game's list, in its order), with the time left where 0x063 told it (else the game's
+---own timers):
 ---{ { id, left, mine, from }, ... }. opts.mine: only those you put there.
 function M.mine(opts)
     local out = {};
     local me = M.myId();
     local tracked = (me ~= 0 and M.on[me]) or {};
     local now = M.clock();
-    local used = {};
+    local used, usedMem = {}, {};
+    local mem;
     for _, id in ipairs(require('modules.ui.game').buffs()) do
         local timer;
         for k, rec in ipairs(M.self) do
@@ -278,7 +331,15 @@ function M.mine(opts)
         end
         local e = entry(id, tracked[id], me);
         e.self = true;
-        if timer and timer.ends then e.left = math.max(0, timer.ends - now); end
+        if timer and timer.ends then
+            e.left = math.max(0, timer.ends - now);
+        elseif not timer then
+            -- no 0x063 for it since XIHQ loaded: the game's own timer
+            mem = mem or M.memoryTimers();
+            for k, rec in ipairs(mem) do
+                if not usedMem[k] and rec.id == id then usedMem[k] = true; e.left = rec.left; break; end
+            end
+        end
         if not (opts and opts.mine and not e.mine) then out[#out + 1] = e; end
     end
     return out;
@@ -300,7 +361,10 @@ function M.check()
             say(('%s: %s%s, from %s: %s'):format(fn, okR and type(raw) or ('error ' .. tostring(raw)),
                 vals and '' or ' (unreadable)', (okZ and z ~= nil) and '0' or '1', table.concat(shown, ' ')));
         end
-        say(('You: server id %s, %d timers from 0x063.'):format(tostring(M.myId()), #M.self));
+        local mem, timed = M.memoryTimers(), 0;
+        for _, r in ipairs(mem) do if r.left then timed = timed + 1; end end
+        say(('You: server id %s, %d timers from 0x063, %d of %d in game memory; game clock %s.'):format(
+            tostring(M.myId()), #M.self, timed, #mem, M.gameTime() and 'found' or 'not found (the PC clock used)'));
         for _, m in ipairs(game.party()) do
             local list = m.slot == 0 and M.mine() or M.of(m.serverId);
             local ids = {};

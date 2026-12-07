@@ -4415,23 +4415,24 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     eq(k.col, hud.TP_READY_COL, 'gold when ready');
     eq(hud.tpLook(500).col, hud.TP_COL, 'blue before');
     eq(hud.tpLook(3500).frac, 1, 'full at 3000');
-    -- a row as FFXIV's: the icon at the left; HP long and MP short under the name; statuses and TP to the right
+    -- a row as FFXIV's: the icon at the left; HP long and MP short under the name, a thin TP gauge under those;
+    -- the statuses to the right
     for _, sc in ipairs({ 1, 1.5 }) do
         local L = hud.partyLayout(100, 200, 500 * sc, sc);
         eq(L.arrow < L.icon[1], true, "room for the target's arrow at the left");
         eq(L.icon[3] < L.badge[1] and L.badge[1] == L.hp[1], true, "icon, then the slot badge over the HP bar's start");
         eq(L.hp[2] < L.mp[1] and L.mp[2] <= 100 + L.main, true, 'HP then MP, inside the main part');
         eq((L.hp[2] - L.hp[1]) > 2 * (L.mp[2] - L.mp[1]), true, 'HP the long one');
-        eq(L.tp[1] > L.mp[2] and L.statuses[1] == L.tp[1], true, 'statuses and TP to the right of MP');
-        eq(L.tp[2] < L.tpNum[1] and L.tpNum[1] <= 100 + 500 * sc, true, "TP's number at the gauge's right, in the box");
-        eq(L.statuses[2] + hud.PARTY_ICON * sc < L.tpNum[2] and L.tpNum[2] < L.tpBar[1], true,
-            'the icons, their times under them, then the TP gauge');
+        eq(L.statuses[1] > L.mp[2], true, 'the statuses to the right of MP');
+        eq(L.tp[1] == L.hp[1] and L.tp[2] < L.tpNum[1] and L.tpNum[1] == L.mp[2], true,
+            'TP under HP and MP, its number at its right, under MP\'s');
+        eq(L.tpBar[1] > L.nums and L.tpNum[2] > L.nums, true, 'under the HP and MP numbers');
         eq(L.tpBar[2] <= 200 + hud.PARTY_ROW * sc, true, 'inside the row');
         eq(math.floor((L.statuses[3] + 2 * sc) / ((hud.PARTY_ICON + 3) * sc)), 9, 'nine statuses fit in a row');
         eq(L.bars[1] < L.bars[2] and L.nums >= L.bars[2], true, 'the numbers under the bars');
     end
     local narrow = hud.partyLayout(0, 0, hud.PARTY_MAIN, 1);
-    eq(narrow.tp[2] - narrow.tp[1], 0, 'no room: no TP gauge or statuses');
+    eq(narrow.statuses[3] == 0 and narrow.tp[2] > narrow.tp[1], true, 'no room for statuses: TP still under HP and MP');
     -- roles: the frame's colour (tanks blue, healers green, the rest red)
     eq(hud.role(7) .. ' ' .. hud.role(22) .. ' ' .. hud.role(13), 'tank tank tank', 'PLD, RUN, NIN');
     eq(hud.role(3) .. ' ' .. hud.role(20) .. ' ' .. hud.role(5) .. ' ' .. hud.role(21), 'healer healer healer healer', 'WHM, SCH, RDM, GEO');
@@ -4464,11 +4465,6 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     eq(names('Natghast'), 'Natghast|Natghast|Natghast|N.', 'one word');
     eq(names('Shantotto II', true), 'Shantotto II|Shantotto II|Shantotto II|Shantotto II', 'a Trust');
     eq(hud.displayName('Pal', nil), 'Pal', 'no setting: whole');
-    -- MP as FFXIV writes it: the hundreds big, the last two small
-    local b1, s1 = hud.mpParts(10000);
-    local b2, s2 = hud.mpParts(2800);
-    local b3, s3 = hud.mpParts(7);
-    eq(b1 .. ' ' .. s1 .. ' | ' .. b2 .. ' ' .. s2 .. ' | ' .. b3 .. ' ' .. s3, '100 00 | 28 00 | 0 07', 'MP digits');
     -- drawn: each row's HP, MP and TP numbers and its icons
     local texts, images = {}, 0;
     local realDL = imgui.GetWindowDrawList;
@@ -4504,7 +4500,7 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     for t, n in pairs(before) do seen[t] = (seen[t] or 0) - n; end
     -- (outlined text is drawn five times: four rims and the text)
     eq(seen['1200'], 10, 'TP under each row');
-    eq(seen['30'], 10, "MP's last two digits under each row");
+    eq(seen['30'], 10, 'MP under each row, a plain number');
     eq(seen['80'], 10, 'HP under each row');
     eq(seen['PARTY'], 5, 'the header');
     eq(seen['1'] .. ' ' .. seen['2'], '2 2', 'the slot numbers (and their shadows)');
@@ -6728,5 +6724,55 @@ do
         eq(#od.parse(buf('|')), 0, 'nothing');
     end);
 end
+
+test("status timers: 0x063's by the game's clock, else the game's own; the same on your row and in Buffs", function ()
+    local st = require('modules.ui.statuses');
+    local hud = require('modules.ui.windows.hud');
+    local B = st.VANA_BASE;
+    local realGT, realClock, realSelf, realOn = st.gameTime, st.clock, st.self, st.on;
+    local keep = {};
+    for _, k in ipairs({ 'GetBuffs', 'GetStatusIcons', 'GetStatusTimers' }) do keep[k] = rawget(player, k); end
+    local ok, err = pcall(function ()
+    -- the game's clock far from the PC's: times still read against the game's
+    local now = B + 50000000;
+    st.gameTime = function () return now; end
+    st.clock = function () return 100; end
+    local function at(secs) return (now - B + secs) * 60; end
+    eq(st.fmt(st.timerLeft(at(7300), now)), '2h', '2h');
+    eq(st.fmt(st.timerLeft(at(3599), now)), '59m', '59m');
+    eq(st.fmt(st.timerLeft(at(45), now)), '45s', '45s');
+    eq(st.timerLeft(st.NEVER, now), nil, 'no end');
+    eq(st.timerLeft(-1, now) == nil and st.timerLeft(0, now) == nil, true, 'none');
+    eq(st.timerLeft(at(-30), now), nil, 'run out');
+    -- 0x063 (type 9): Signet (253) for 2h, Reraise (113) with no end
+    local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256); end
+    local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)); end
+    local d = { string.char(0x63, 0x64, 0, 0, 9, 0, 0, 0) };
+    local ids = { 253, 113 };
+    for i = 1, 32 do d[#d + 1] = u16(ids[i] or 0); end
+    local times = { at(7300), st.NEVER };
+    for i = 1, 32 do d[#d + 1] = u32(times[i] or 0); end
+    local pkt = table.concat(d);
+    pkt = pkt .. string.rep('\0', 0xC8 - #pkt);
+    st.packet_in({ id = 0x063, data = pkt });
+    player.GetBuffs = function () return { [0] = 253, [1] = 113, [2] = 255 }; end
+    local mine = st.mine();
+    eq(st.fmt(mine[1].left) .. '|' .. st.fmt(mine[2].left), '2h|', "Signet 2h from 0x063; Reraise blank (no end)");
+    -- loaded after the packet: none seen, so the game's own timers
+    st.self = {};
+    player.GetStatusIcons = function () return { [0] = 253, [1] = 113, [2] = -1 }; end
+    player.GetStatusTimers = function () return { [0] = at(3000), [1] = st.NEVER, [2] = 0 }; end
+    mine = st.mine();
+    eq(st.fmt(mine[1].left) .. '|' .. st.fmt(mine[2].left), '50m|', "from the game's memory");
+    -- your party row and the Buffs window read the same
+    local row = hud.memberStatuses({ slot = 0, serverId = st.myId() });
+    local win = hud.myStatuses('buffs');
+    eq(st.fmt(row[1].left) .. ' ' .. st.fmt(win[1].left), '50m 50m', 'the same time on your row and in Buffs');
+    eq(table.concat(st.check(), '\n'):find('game clock found', 1, true) ~= nil, true, 'statuscheck says where times come from');
+    end);
+    st.gameTime, st.clock, st.self, st.on = realGT, realClock, realSelf, realOn;
+    for _, k in ipairs({ 'GetBuffs', 'GetStatusIcons', 'GetStatusTimers' }) do player[k] = keep[k]; end
+    if not ok then error(err, 0); end
+end);
 
 return results;
