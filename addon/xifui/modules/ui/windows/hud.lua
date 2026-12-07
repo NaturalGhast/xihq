@@ -93,9 +93,9 @@ end
 local function landed(actor)
     local d = casting.done[actor];
     if not d then return nil; end
-    local since = casting.clock() - d.at;
-    if since < casting.SHOW_DONE then return { name = d.cast.name, frac = 1, left = 0, cast = d.cast, done = true }; end
-    if since < casting.LINGER then return false; end
+    local frac, left = casting.landing(d);
+    if frac then return { name = d.cast.name, frac = frac, left = left, cast = d.cast, done = true }; end
+    if casting.clock() - d.at < casting.LINGER then return false; end
     return nil;
 end
 
@@ -132,7 +132,8 @@ function M.targetCast()
         return l or nil;
     end
     if c.interrupted then return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true }; end
-    local left, shown = casting.remaining(c);
+    -- your own cast (you targeted yourself): the same clock as your cast bar
+    local left, shown = casting.remaining(c, nil, e.serverId == myServerId());
     return { name = c.name, frac = shown, left = left, cast = c };
 end
 

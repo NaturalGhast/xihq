@@ -3062,20 +3062,27 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     local k = hud.myCast();
     eq(k.name, 'Cure', 'your cast');
     eq(k.cast.kind .. ' ' .. k.cast.id, 'ma 1', 'what the icon shows');
-    eq(casting.fmt(k.left), '01.40', "listed 2 s and the lag, a second in: 1.4 s left (the game's bar is no guide)");
-    -- it lands: full for a moment, then gone (even while the game's own bar lingers)
+    eq(casting.fmt(k.left), '01.70', "listed 2 s and the lag, a second in: 1.7 s left (the game's bar is no guide)");
+    -- it lands early: the rest runs down quickly to full, stays a moment, then goes (even while the game's
+    -- own bar lingers)
     local realMyId, realTimer = casting.myId, casting.spellTimer;
     casting.myId = function () return 1000; end
     casting.spellTimer = function () return 0; end
     casting.packet_in(action(1000, 4, 1, 2000, 1, 0));
     eq(casting.of(1000), nil, 'done');
     local full = hud.myCast();
-    eq(full and full.frac .. ' ' .. casting.fmt(full.left) .. ' ' .. full.name, '1 00.00 Cure', 'full as it lands');
+    eq(full and ('%.2f %s %s'):format(full.frac, casting.fmt(full.left), full.name), '0.37 01.70 Cure', 'from where it was');
+    now = 101.075;
+    full = hud.myCast();
+    eq(('%.2f %s'):format(full.frac, casting.fmt(full.left)), '0.69 00.85', 'running down');
+    now = 101.2;
+    full = hud.myCast();
+    eq(full.frac .. ' ' .. casting.fmt(full.left), '1 00.00', 'full');
     now = 101.5;
     eq(hud.myCast(), nil, "gone, though the game's bar is still up");
     game.castProgress = function () return nil; end
     eq(hud.myCast(), nil, 'no bar');
-    eq(math.floor(casting.learned.ma1 * 100 + 0.5), 100, 'Cure took you a second: next time it is a second');
+    eq(math.floor(casting.learned.ma1[1] * 100 + 0.5), 100, 'Cure took you a second: next time it is a second');
     -- the server gave it no recast (as an avatar's summoning): the tooltip gives none
     now = 103;
     casting.tick();
@@ -3098,24 +3105,26 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
         lastLeft = m.left;
     end
     eq(uneven .. ' ' .. apart, '0 0', 'a second a second; bar and countdown agree');
-    now = t0 + 2.45;
+    now = t0 + 2.75;
     local held = hud.myCast();
     eq(held.frac .. ' ' .. casting.fmt(held.left), '1 00.00', 'not landed yet: holds, full');
     -- the game's bar goes before it lands: ours stays up
     game.castProgress = function () return nil; end
     eq(hud.myCast() ~= nil and hud.myCast().name, 'Fire', "stays up when the game's bar goes");
-    -- it lands at 2.5 s: next time Fire takes 2.5 s, and a spell not cast yet its listed time x 1.25
-    now = t0 + 2.5;
+    -- it lands at 2.8 s: next time Fire takes 2.8 s, and a spell not cast yet its listed time x 1.4
+    now = t0 + 2.8;
     casting.packet_in(action(1000, 4, 2, 2000, 1, 0));
-    eq(math.floor(casting.speed * 100 + 0.5), 125, 'your casts take 1.25 x their listed time');
+    eq(math.floor(casting.speed * 100 + 0.5), 140, 'your casts take 1.4 x their listed time');
     game.castProgress = function () return 0.1; end
     casting.packet_in(action(1000, 8, casting.START, 2000, 3));
-    eq(casting.fmt(hud.myCast().left), '02.50', 'one not cast yet: listed 2 s x 1.25');
+    eq(casting.fmt(hud.myCast().left), '02.80', 'one not cast yet: listed 2 s x 1.4');
     casting.packet_in(action(1000, 4, 3, 2000, 1, 0));
     casting.packet_in(action(1000, 8, casting.START, 2000, 2));
     now = now + 0.5;
-    eq(casting.fmt(hud.myCast().left), '02.00', 'as long as it took last time');
+    eq(casting.fmt(hud.myCast().left), '02.30', 'as long as it took last time');
+    now = now + 2.1;
     casting.packet_in(action(1000, 4, 2, 2000, 1, 0));
+    eq(('%.1f'):format(casting.length({ kind = 'ma', id = 2 })), '2.8', 'the longest of its last times (2.6 s, 2.8 s)');
     casting.learned, casting.speed, casting.done = {}, nil, {};
     casting.myId, casting.spellTimer, casting.seenRecast = realMyId, realTimer, {};
     now = 101;

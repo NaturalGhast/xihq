@@ -19,7 +19,8 @@ M.START, M.INTERRUPT = 24931, 28787;
 M.FLASH = 1.0;        -- seconds an interrupted bar stays (flashing)
 M.GRACE = 2.0;        -- seconds past its time a bar with no end is kept
 M.LINGER = 1.0;       -- seconds after a cast ends that the game's own bar may still be up
-M.SHOW_DONE = 0.3;    -- seconds a cast that landed stays up, full
+M.SHOW_DONE = 0.35;   -- seconds a cast that landed stays up (running to full, then full)
+M.FILL = 0.15;        -- seconds a landed cast's bar takes to run from where it was to full
 M.READY = 1.5;        -- a monster's move not in lib/mobskills: how long it readies
 
 M.clock = function () return os.clock(); end
@@ -124,8 +125,11 @@ function M.packet_in(e)
         local c = M.casts[a.actor];
         if c and not c.interrupted then
             M.casts[a.actor] = nil;
-            M.done[a.actor] = { at = M.clock(), cast = c };
-            if a.actor == M.myId() then M.learn(c); end
+            -- where its bar was as it landed: it runs from there to full (M.landing)
+            local mine = a.actor == M.myId();
+            local left, frac = M.remaining(c, nil, mine);
+            M.done[a.actor] = { at = M.clock(), cast = c, left = left, frac = frac };
+            if mine then M.learn(c); end
         end
         if cat == 4 and a.actor == M.myId() then
             -- your spell landed: watch the recast the server gives it (see M.tick)
@@ -186,28 +190,45 @@ function M.of(actor)
 end
 
 -- Your casts' length. The game's own bar is no guide: it runs a third longer than the listed cast time
--- (Ramuh, listed 5 s: the game's bar took 6.7 s, the spell landed at 5.4 s with it 81% full) and knows nothing
--- of fast cast. So a cast takes as long as it took you last time; one not cast yet takes its listed time,
--- scaled as your last cast went, or plus LAG (the server's tick and the trip) before any has.
-M.LAG = 0.4;
-M.speed = nil;       -- your last cast's real length / its listed time
+-- (Ramuh, listed 5 s: the game's bar took 6.7 s) and knows nothing of fast cast. The server ends a cast on
+-- its next check, so the same spell lands a quarter second sooner or later (Ramuh: 5.43 s, 5.66 s): the
+-- guess is the longest of the last few times, so a cast lands a little before the countdown ends (the
+-- last of it runs down quickly, M.landing) rather than sitting at 00.00. One not cast yet: its listed time
+-- scaled as your last cast went, or plus LAG before any has.
+M.LAG = 0.7;
+M.KEEP = 3;          -- how many of a spell's last times are kept
+M.speed = nil;       -- your last cast's real length (its longest) / its listed time
 
 ---One of your casts landed: how long it really took is how long that spell or item takes next time, and
 ---scales the guess for those not cast yet.
 function M.learn(c)
     local took = M.clock() - c.start;
     if took < 0.2 or not c.kind then return; end
-    M.learned[c.kind .. (c.id or 0)] = took;
-    if c.total and c.total > 0 then M.speed = took / c.total; end
+    local key = c.kind .. (c.id or 0);
+    local times = M.learned[key] or {};
+    table.insert(times, 1, took);
+    times[M.KEEP + 1] = nil;
+    M.learned[key] = times;
+    if c.total and c.total > 0 then M.speed = math.max(unpack(times)) / c.total; end
 end
 
 ---How long one of your casts should take (seconds).
 function M.length(c)
-    local learned = M.learned[(c.kind or '') .. (c.id or 0)];
-    if learned then return learned; end
+    local times = M.learned[(c.kind or '') .. (c.id or 0)];
+    if times and #times > 0 then return math.max(unpack(times)); end
     local listed = (c.total and c.total > 0) and c.total or M.READY;
     if M.speed then return listed * M.speed; end
     return listed + M.LAG;
+end
+
+---A cast that just landed, as its bar shows it: { frac, left } running from where it was to full over
+---FILL seconds, then full; nil once SHOW_DONE is over. d: M.done's entry.
+function M.landing(d)
+    local since = M.clock() - d.at;
+    if since >= M.SHOW_DONE then return nil; end
+    local t = math.min(1, since / M.FILL);
+    local from, left = d.frac or 1, d.left or 0;
+    return from + (1 - from) * t, left * (1 - t);
 end
 
 ---Seconds left, and the fraction done to draw, from one clock so the two agree and the countdown runs at
@@ -221,7 +242,7 @@ function M.remaining(c, frac, mine)
         c.est = c.est or M.length(c);
         total = c.est;
     else
-        total = (c.total and c.total > 0) and c.total or M.READY;
+        total = ((c.total and c.total > 0) and c.total or M.READY) + (c.kind == 'mob' and 0 or M.LAG);
     end
     return math.max(0, total - elapsed), math.min(1, elapsed / total);
 end
