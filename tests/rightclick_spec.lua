@@ -61,6 +61,7 @@ _G.ashita = { memory = { find = function () return 0; end }, fs = { exists = fun
 
 local targeting = require('modules.targeting.init');
 local interact  = require('modules.ui.interact');
+local realNear  = targeting.near;
 local posted = {};
 local clock = 0;
 targeting.sys = { post = function (msg, wp, x, y) posted[#posted + 1] = { msg, wp, x, y }; end, now = function () return clock; end };
@@ -76,6 +77,7 @@ end
 
 test('right-click a door (nobody XIHQ sees): the game picks it, then Enter opens it', function ()
     targeting.at = function () return nil; end
+    targeting.near = function () return 8; end   -- something there for the game's pick
     current, posted, taps = 7, {}, {};
     eq(interact.onRightClick(300, 200), true, 'taken');
     eq(#posted, 2, 'a left click for the game');
@@ -91,6 +93,7 @@ end);
 
 test('right-click empty ground, or the targeted door again: nothing more from XIHQ', function ()
     targeting.at = function () return nil; end
+    targeting.near = function () return 8; end   -- something there for the game's pick
     current, posted, taps = 8, {}, {};
     interact.WATCH = 0.05;
     eq(interact.onRightClick(10, 10), true, 'the game gets its click');
@@ -105,12 +108,43 @@ end);
 
 test('the game picks an enemy XIHQ missed: attack', function ()
     targeting.at = function () return nil; end
+    targeting.near = function () return 8; end   -- something there for the game's pick
     current, sent = 0, {};
     interact.onRightClick(50, 50);
     current = 5;
     interact.tick();
     wait(0.1);
     eq(sent[#sent], '/attack <t>', 'attacks');
+end);
+
+test('right-click on nothing near: no click for the game (it would open its command menu)', function ()
+    targeting.at = function () return nil; end
+    targeting.near = function () return nil; end
+    current, posted, taps = 7, {}, {};
+    eq(interact.onRightClick(5, 5), false, 'not taken');
+    eq(#posted, 0, 'nothing posted');
+    interact.tick();
+    eq(#taps, 0);
+end);
+
+test("near: an entity's loose box around the point, drawn or not; hidden ones and far ones don't count", function ()
+    local cam = { view = { _11 = 1, _12 = 0, _13 = 0, _21 = 0, _22 = 1, _23 = 0, _31 = 0, _32 = 0, _33 = 1, _41 = 0, _42 = 0, _43 = 0 },
+        proj = { _11 = 10, _12 = 0, _14 = 0, _21 = 0, _22 = -10, _24 = 0, _31 = 0, _32 = 0, _34 = 1, _41 = 0, _42 = 0, _44 = 0 },
+        vx = 0, vy = 0, vw = 1000, vh = 1000, kx = 1, ky = 1 };
+    local realCam, realGet = targeting.camera, rawget(entity, 'GetRenderFlags0');
+    local pos = { [8] = { 0, 10 }, [7] = { 0, 50 } };   -- the door in front; Perley 50 yalms off
+    local flags = { [8] = 0x40400200, [7] = 0x40400200, [5] = 0x40404000 };   -- 5: hidden
+    targeting.camera = function () return cam; end
+    rawset(entity, 'GetRenderFlags0', function (_, i) return flags[i] or 0; end);
+    rawset(entity, 'GetLocalPositionX', function (_, i) return pos[i] and pos[i][1] or 0; end);
+    rawset(entity, 'GetLocalPositionY', function (_, i) return pos[i] and pos[i][2] or (i == 5 and 10 or 0); end);
+    eq(realNear(500, 450), 8, 'the door');
+    eq(realNear(500 + 1200, 450), nil, 'far to the side: nothing');
+    flags[8] = 0;
+    eq(realNear(500, 450), nil, 'not there (no render flags)');
+    targeting.camera = realCam;
+    rawset(entity, 'GetRenderFlags0', realGet);
+    rawset(entity, 'GetLocalPositionX', nil); rawset(entity, 'GetLocalPositionY', nil);
 end);
 
 test('the posted click passes XIHQ by, once; stale ones expire', function ()
@@ -381,6 +415,31 @@ test("hover cursor: frames on another thread than the window's: shown and hidden
     eq(count, 0, 'unload shows it at once');
     cursor.onWindowThread = nil;
     targeting.people, targeting.at = realPeople, realAt;
+end);
+
+test('right-click an NPC, a door, an enemy: each acts (talk / open: the target and Enter; attack: /attack)', function ()
+    -- an NPC XIHQ sees: targeted, then Enter for the game (talk)
+    current, posted, taps, sent = 0, {}, {}, {};
+    targeting.at = function () return 7; end
+    eq(interact.onRightClick(400, 300), true, 'NPC: taken');
+    eq(current, 7, 'NPC targeted');
+    wait(0.1);
+    eq(taps[1], 0x1C, 'NPC: Enter for the game (talk)');
+    eq(#posted, 0, 'no click for the game');
+    -- a door XIHQ doesn't see: the game's pick, then Enter
+    current, posted, taps = 0, {}, {};
+    targeting.at = function () return nil; end
+    targeting.near = function () return 8; end
+    eq(interact.onRightClick(300, 200), true, 'door: taken');
+    current = 8; interact.tick(); wait(0.1);
+    eq(taps[1], 0x1C, 'door: Enter for the game (open)');
+    -- an enemy: attack, no key
+    current, taps, sent = 0, {}, {};
+    targeting.at = function () return 5; end
+    eq(interact.onRightClick(200, 200), true, 'enemy: taken');
+    wait(0.1);
+    eq(sent[#sent], '/attack <t>', 'enemy: /attack');
+    eq(#taps, 0, 'no Enter for an enemy');
 end);
 
 return results;
