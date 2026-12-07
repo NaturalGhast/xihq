@@ -348,12 +348,15 @@ local function hotbarsPage(ctx)
 
     heading(ctx, 'Hotbars');
     note(ctx, 'Show a hotbar, and lay it out: 12 slots in a row, or in 2, 3, 4, 6 or 12 rows. HUD Layout moves and sizes them.');
-    -- the table: Show, then the layouts
-    local showX = ctx.x + 150 * s;
-    local col0 = showX + 70 * s;
-    local colW = math.min(70 * s, (ctx.x + ctx.w - col0) / #hb.LAYOUTS);
+    note(ctx, "Paging, as FFXIV's: a hotbar with it has arrows at its left to step through the ten hotbar sets, and follows the Next / Previous hotbar page keys (Keybind). Its slot keys use the set it shows.");
+    -- the table: Show, Paging, then the layouts
+    local showX = ctx.x + 130 * s;
+    local pageX = showX + 62 * s;
+    local col0 = pageX + 70 * s;
+    local colW = math.min(64 * s, (ctx.x + ctx.w - col0) / #hb.LAYOUTS);
     local y = ctx.y;
     W.textCentre(dl, showX + 8 * s, y + 4 * s, 'Show', theme.C.dim, 13);
+    W.textCentre(dl, pageX + 8 * s, y + 4 * s, 'Paging', theme.C.dim, 13);
     for k, c in ipairs(hb.LAYOUTS) do
         W.textCentre(dl, col0 + (k - 0.5) * colW, y + 4 * s, hb.layoutName(c), theme.C.dim, 13);
     end
@@ -370,6 +373,13 @@ local function hotbarsPage(ctx)
         if now ~= on then
             if now then wm.open(id); else wm.close(id); end
             saveNow();
+        end
+        imgui.SetCursorScreenPos({ pageX, y + 5 * s });
+        local pg = hb.cycles(bar);
+        local nowPg = W.toggle('##xc_hbpg' .. bar, '', pg);
+        if nowPg ~= pg then hb.setCycles(bar, nowPg); end
+        if pg then
+            W.text(dl, pageX + 26 * s, y + 9 * s, ('shows %d'):format(hb.shown(bar)), theme.C.dim, 12);
         end
         local cur = hb.cols(bar);
         for k, c in ipairs(hb.LAYOUTS) do
@@ -410,7 +420,8 @@ local function hotbarsPage(ctx)
     toggle(ctx, o, 'skillchains', 'Light up skillchains and magic bursts',
         "A weapon skill that would close your target's skillchain pulses in the colour of what it makes, and says which (Fusion, Light...); a spell that would burst it pulses in its element's colour. Macros too, as set in their editor.",
         nil, nil, true);
-    toggle(ctx, u, 'lock', 'Lock hotbars', 'Nothing is dragged off them (dropping onto them still works).');
+    toggle(ctx, u, 'lock', 'Lock hotbars',
+        "Nothing is dragged off them or between slots; actions and items can still be dropped on from their windows. The lock left of hotbar 1 too.");
 end
 
 -- What can be shown or hidden on the Windows page (the hotbars have their own page).

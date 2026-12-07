@@ -160,8 +160,10 @@ function M.onAction(id, shift, targeting)
     elseif id == 'cycle' then targeting.cycle(shift and -1 or 1);
     elseif id:match('^target_p%d$') then M.targetMember(tonumber(id:sub(-1)), targeting);
     else
-        local bar, n = id:match('^hb(%d)_(%d+)$');
-        if bar then hotbar.use(tonumber(bar), tonumber(n)); end
+        local bar, n = id:match('^hb(%d+)_(%d+)$');
+        if bar then hotbar.use(tonumber(bar), tonumber(n));
+        elseif id == 'hb_next' then hotbar.data.stepAll(1);
+        elseif id == 'hb_prev' then hotbar.data.stepAll(-1); end
     end
 end
 

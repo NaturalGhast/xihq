@@ -2866,9 +2866,9 @@ test('settings the game and xifui share are one: chat colours and camera inversi
     xc.ctx, gc.ready, gc.set = realCtx, realReady, realSet;
 end);
 
-test('hotbars: six bars of twelve, each on or off and laid out 12x1 .. 1x12', function ()
+test('hotbars: ten bars of twelve, each on or off and laid out 12x1 .. 1x12', function ()
     local hb = require('modules.ui.hotbars');
-    eq(hb.BARS .. ' ' .. hb.SLOTS, '6 12', 'six bars of twelve');
+    eq(hb.BARS .. ' ' .. hb.SLOTS, '10 12', 'ten bars of twelve, as FFXIV');
     eq(ui.wm.isOpen('hotbar1') and ui.wm.isOpen('hotbar2'), true, 'bars 1 and 2 start on');
     eq(ui.wm.isOpen('hotbar3'), false, 'bar 3 starts off');
     local def = ui.wm.defs.hotbar1;
@@ -2889,7 +2889,8 @@ test('hotbars: six bars of twelve, each on or off and laid out 12x1 .. 1x12', fu
     noErrors();
     ui.wm.close('hotbar3');
     -- keys: 6 bars of 12; bar 1's first ten on 1-0
-    eq(keys.byId.hb6_12 ~= nil, true, 'a key for bar 6 slot 12');
+    eq(keys.byId.hb10_12 ~= nil, true, 'a key for bar 10 slot 12');
+    eq(keys.byId.hb_next ~= nil and keys.byId.hb_prev ~= nil, true, 'next / previous page keys');
     eq(keys.byId.hb1_10.key, 0x0B, 'bar 1 slot 10 on 0');
     eq(keys.byId.hb1_11.key, 0, 'bar 1 slot 11 on none');
 end);
@@ -3839,6 +3840,75 @@ test('cursor: the game hides it over an open xifui window (a shop from its keepe
     eq(io.MouseDrawCursor, false, 'no window: Windows\' again');
     choice.cursorShown, ui.buttonHeld = shownWas, heldWas;
     rawset(imgui, 'GetIO', realIO);
+end);
+
+test('hotbars: pages, as FFXIV: a bar with paging steps through the sets, its keys use the set it shows', function ()
+    local hb = require('modules.ui.hotbars');
+    local realS, realJobs = hb.S, hb.jobs;
+    local HS = {};
+    hb.S = HS;
+    hb.jobs = function () return nil; end   -- one set for every job: simple
+    eq(hb.shown(1) .. ' ' .. hb.shown(2), '1 2', 'each bar its own set to start');
+    eq(hb.cycles(1), true, 'bar 1 pages to start');
+    eq(hb.cycles(2), false, 'the others don\'t');
+    hotbar.put(3, 1, { kind = 'ma', id = 1, name = 'Cure' });
+    hb.step(1, 1); hb.step(1, 1);
+    eq(hb.shown(1), 3, 'bar 1 up twice: set 3');
+    sent = {};
+    eq(hotbar.use(1, 1), true, 'bar 1\'s first key now uses set 3\'s');
+    eq(sent[1], '/ma "Cure" <t>');
+    hb.step(1, -1); hb.step(1, -1); hb.step(1, -1);
+    eq(hb.shown(1), 10, 'down from 1: round to 10');
+    -- the page keys move every bar that pages
+    hb.setCycles(2, true);
+    eq(hb.stepAll(1), 2, 'two bars page');
+    eq(hb.shown(1) .. ' ' .. hb.shown(2), '1 3', 'both stepped');
+    ui.onAction('hb_prev', false, targeting);
+    eq(hb.shown(2), 2, 'Previous hotbar page');
+    ui.onAction('hb_next', false, targeting);
+    eq(hb.shown(2), 3);
+    -- paging off: back to its own set
+    hb.setCycles(2, false);
+    eq(hb.shown(2), 2, 'its own set again');
+    -- a key on bar 10 (two digits)
+    hotbar.put(10, 2, { kind = 'ma', id = 1, name = 'Cure' });
+    sent = {};
+    ui.onAction('hb10_2', false, targeting);
+    eq(sent[1], '/ma "Cure" <t>', 'hb10_2 reaches bar 10');
+    -- the side column: bar 1 has the lock and the arrows
+    local _, _, left = hotbar.box(1);
+    eq(left, hotbar.LOCK_W + hotbar.NUM_W, 'lock and page column');
+    local _, _, left2 = hotbar.box(2);
+    eq(left2, 0, 'bar 2: none');
+    ui.wm.open('hotbar1');
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##hblock'] and _G.lastIds['##hbup1'] and _G.lastIds['##hbdn1'], true, 'the lock and arrows drawn');
+    hb.S, hb.jobs = realS, realJobs;
+end);
+
+test("hotbars: the lock; the recast sweep's progress", function ()
+    local hb = require('modules.ui.hotbars');
+    local realS, realJobs, realLock = hb.S, hb.jobs, rawget(S, 'lock');
+    hb.jobs = function () return nil; end
+    hotbar.put(1, 1, { kind = 'ma', id = 1, name = 'Cure' });
+    S.lock = true;
+    eq(hotbar.locked(), true);
+    _G.lastIds = {};
+    frames(1);
+    noErrors();
+    -- the recast's sweep: how far through
+    local a = { kind = 'ma', id = 1, recastDelay = 10 };
+    eq(hotbar.recastDone(a, 10), 0, 'just used');
+    eq(hotbar.recastDone(a, 5), 0.5, 'half');
+    eq(hotbar.recastDone(a, 0), 1, 'ready');
+    local j = { kind = 'ja', id = 600 };
+    eq(hotbar.recastDone(j, 30), 0, 'an ability: the longest wait seen');
+    eq(hotbar.recastDone(j, 15), 0.5);
+    S.lock = realLock;
+    hotbar.put(1, 1, nil);
+    hb.jobs = realJobs;
 end);
 
 return results;

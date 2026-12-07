@@ -87,9 +87,11 @@ M.ACTIONS = {
 };
 -- Switch target is xifui's (cycles enemies) while its targeting is on.
 for _, a in ipairs(M.ACTIONS) do if a.id == 'cycle' then a.own = 'dynamic'; end end
--- Hotbar keys: bar 1's first ten on 1-0, the rest on none until you pick keys (6 bars of 12, as
--- modules/ui/hotbars.lua).
-for bar = 1, 6 do
+-- Hotbar keys: bar 1's first ten on 1-0, the rest on none until you pick keys (10 bars of 12, as
+-- modules/ui/hotbars.lua). A key is the bar's slot: it uses what the set the bar shows has there.
+M.ACTIONS[#M.ACTIONS + 1] = { id = 'hb_next', group = 'Hotbars', own = true, label = 'Next hotbar page', key = 0 };
+M.ACTIONS[#M.ACTIONS + 1] = { id = 'hb_prev', group = 'Hotbars', own = true, label = 'Previous hotbar page', key = 0 };
+for bar = 1, 10 do
     for n = 1, 12 do
         M.ACTIONS[#M.ACTIONS + 1] = { id = ('hb%d_%d'):format(bar, n), group = 'Hotbars', own = true,
             label = ('Hotbar %d, slot %d'):format(bar, n), key = (bar == 1 and n <= 10) and (n == 10 and 0x0B or n + 1) or 0 };

@@ -3,6 +3,10 @@
 *
 *   bars        M.BARS bars of M.SLOTS slots; each on or off (its HUD element), and laid out 12x1, 6x2, 4x3,
 *               3x4, 2x6 or 1x12 (S.hotbar_layout.bN = its columns)
+*   pages       as FFXIV's: there are M.BARS hotbar sets, and each bar shows one of them (its own to start,
+*               S.hotbar_page.bN). A bar with paging on (S.hotbar_cycle.bN; bar 1's to start) has arrows to
+*               step through the sets, and follows the next / previous page keys. Slots are kept by set
+*               (the 'bar' of get / put); hotbar.lua asks shown(bar) which set a bar has up.
 *   per job     (on unless S.hotbar_opts.per_job is false) each main / support job pair has its own set
 *               (S.hotbar_sets.WAR_NIN); a pair met for the first time starts as the main job's last set
 *   split       (S.hotbar_opts.split) a support job's actions are kept with the support job instead
@@ -17,10 +21,10 @@
 
 local M = { S = nil, saved = nil };
 
-M.BARS = 6;
+M.BARS = 10;
 M.SLOTS = 12;
 M.LAYOUTS = { 12, 6, 4, 3, 2, 1 };   -- columns: 12x1 .. 1x12
-M.DEFAULT_ON = { true, true, false, false, false, false };
+M.DEFAULT_ON = { true, true };       -- bars shown to start (the rest off)
 
 local function get(t, k) if type(t) ~= 'table' then return nil; end return rawget(t, k); end   -- false stays false
 local function game() return require('modules.ui.game'); end
@@ -75,6 +79,45 @@ end
 function M.setCols(bar, c)
     tbl('hotbar_layout')['b' .. bar] = c;
     save();
+end
+
+---The set (1..M.BARS) a bar shows now.
+function M.shown(bar)
+    local p = tonumber(get(get(M.S, 'hotbar_page'), 'b' .. bar));
+    if p and p >= 1 and p <= M.BARS and p == math.floor(p) then return p; end
+    return bar;
+end
+
+function M.setShown(bar, set)
+    tbl('hotbar_page')['b' .. bar] = ((set - 1) % M.BARS) + 1;
+    save();
+end
+
+---Whether a bar pages (has arrows, follows the page keys): bar 1 to start.
+function M.cycles(bar)
+    local v = get(get(M.S, 'hotbar_cycle'), 'b' .. bar);
+    if v == nil then return bar == 1; end
+    return v == true;
+end
+
+function M.setCycles(bar, on)
+    tbl('hotbar_cycle')['b' .. bar] = on and true or false;
+    if not on then tbl('hotbar_page')['b' .. bar] = nil; end   -- back to its own set
+    save();
+end
+
+---A bar to the next set (dir 1) or the one before (-1).
+function M.step(bar, dir)
+    M.setShown(bar, M.shown(bar) + (dir or 1));
+end
+
+---Every bar that pages, a set on (the page keys).
+function M.stepAll(dir)
+    local n = 0;
+    for bar = 1, M.BARS do
+        if M.cycles(bar) then M.step(bar, dir); n = n + 1; end
+    end
+    return n;
 end
 
 ---Where slot n of a bar is: its column and row from 0.
