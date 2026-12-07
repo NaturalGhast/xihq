@@ -559,6 +559,7 @@ local function help()
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
     say('/xihq inputstate - what the game thinks is held.');
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
+    say('/xihq cursor - bring a lost mouse cursor back.');
     say('/xihq camtrace [seconds] - log the camera every frame.');
     say('/xihq camfeel [pivot char|game] [give on|off] [steer autorun|keys] [smooth s] - camera follow and steering.');
     say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
@@ -665,6 +666,9 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
+    elseif args[2]:any('cursor') then
+        require('modules.ui.cursor').normalize(say);
+        say('Move the mouse over the game if it is still hidden.');
     elseif args[2]:any('unstick') then
         require('modules.camera.buttons').unstick();
         say('Mouse buttons released.');
