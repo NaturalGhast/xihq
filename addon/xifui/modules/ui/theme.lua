@@ -132,9 +132,25 @@ function M.piece(dl, ref, x0, y0, x1, y1, col, index, flip)
     return true;
 end
 
+---Draws a piece turned: its point (ox, oy), in the piece's own 100% pixels, lands on (ax, ay); k screen
+---pixels a piece pixel; angle in radians (clockwise on screen). False when the piece isn't there.
+function M.pieceAt(dl, ref, index, ax, ay, ox, oy, k, angle, col)
+    local tex, u0, v0, u1, v1, w, h = piece(ref, index);
+    if not tex then return false; end
+    local c, s = math.cos(angle or 0), math.sin(angle or 0);
+    local function at(px, py)
+        local dx, dy = (px - ox) * k, (py - oy) * k;
+        return { ax + dx * c - dy * s, ay + dx * s + dy * c };
+    end
+    dl:AddImageQuad(tex.ptr, at(0, 0), at(w, 0), at(w, h), at(0, h), { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 },
+        col or 0xFFFFFFFF);
+    return true;
+end
+
 ---Draws one piece as a 3x3 frame of itself: the outer edge (a fraction of the piece, 0..0.5) keeps its
 ---size, e px on screen, and the middle stretches (a soft shadow made bigger keeps its soft edge).
-function M.soft(dl, ref, x0, y0, x1, y1, edge, e, col)
+---fromRow: 2 leaves the top row out (a frame drawn again over what's inside it, its header kept).
+function M.soft(dl, ref, x0, y0, x1, y1, edge, e, col, fromRow)
     local tex, u0, v0, u1, v1 = piece(ref);
     if not tex then return false; end
     e = math.min(e, (x1 - x0) / 2, (y1 - y0) / 2);
@@ -142,7 +158,7 @@ function M.soft(dl, ref, x0, y0, x1, y1, edge, e, col)
     local xs, us = { x0, x0 + e, x1 - e, x1 }, { u0, u0 + du, u1 - du, u1 };
     local ys, vs = { y0, y0 + e, y1 - e, y1 }, { v0, v0 + dv, v1 - dv, v1 };
     col = col or 0xFFFFFFFF;
-    for r = 1, 3 do
+    for r = fromRow or 1, 3 do
         for c = 1, 3 do
             if xs[c + 1] > xs[c] and ys[r + 1] > ys[r] then
                 dl:AddImage(tex.ptr, { xs[c], ys[r] }, { xs[c + 1], ys[r + 1] }, { us[c], vs[r] }, { us[c + 1], vs[r + 1] }, col);

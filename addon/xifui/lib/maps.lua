@@ -120,6 +120,12 @@ end
 ---Map pixels per yalm.
 function M.pixelsPerYalm(row) return math.abs(row.scale) / 5; end
 
+---A point on the map as numbers, in FFXIV's manner: x across, y down, 1.0 at the grid's first square's
+---corner, a square each (so X 6.5 is the middle of column F).
+function M.coords(mx, my)
+    return (mx - 16) / 32 + 1, (my - 16) / 32 + 1;
+end
+
 ---The grid square of a point on the map, as the game writes it: column letter, row number.
 function M.grid(mx, my)
     local col = math.floor((mx - 16) / 32);

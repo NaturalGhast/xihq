@@ -168,7 +168,7 @@ test('every window draws without errors', function ()
     _G.buttons, _G.lastIds = 0, {};
     frames(3);
     noErrors();
-    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close', '##xifui_minimap', '##xifui_areamap', '##areas' }) do
+    for _, id in ipairs({ '##eq0', '##it0_1', '##hb1_1', '##pm1', '##mbcharacter', '##mmcharacter', '##aja16', '##close', '##xifui_minimap', '##xifui_areamap', '##am_areas' }) do
         eq(_G.lastIds[id], true, 'drawn: ' .. id);
     end
     for _, t in ipairs(errorsShown) do eq(t:find('world') == nil, true, 'window says: ' .. t); end
@@ -1517,8 +1517,9 @@ test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots
     mini.S = { };
     mini.draw({ x = 0, y = 0, w = 236, h = 286, s = 1, dl = dl });
     eq(quads, 64, 'the map in a ring of triangles');
-    -- ring back, 4 letters, and dots: party in reach, party at the edge, enemy (2 circles each); the far NPC not
-    eq(dots, 1 + 4 + 3 * 2, 'dots (far party member kept at the edge, far NPC left out)');
+    -- ring back, 4 letters, and dots: party in reach, enemy (2 circles each); the far party member is a chevron
+    -- at the edge, the far NPC not drawn
+    eq(dots, 1 + 4 + 2 * 2, 'dots (far party member a chevron at the edge, far NPC left out)');
     mini.S.minimap.show.party = false;
     dots = 0;
     mini.draw({ x = 0, y = 0, w = 236, h = 286, s = 1, dl = dl });
@@ -1575,12 +1576,13 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
     eq(area.V.zone .. '/' .. area.V.map, '100/0', 'your own map');
     eq(images, 1, 'the map drawn');
-    eq(dots, 4, 'party and alliance in the window (each with its shadow); one far off the map is not drawn');
+    -- (3 more: the zoom rail's +, - and knob, drawn without FFXIV's pieces)
+    eq(dots, 4 + 3, 'party and alliance in the window (each with its shadow); one far off the map is not drawn');
     area.V.partyAt = nil;
     mini.settings().show.alliance = false;
     dots = 0;
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
-    eq(dots, 2, 'alliance turned off');
+    eq(dots, 2 + 3, 'alliance turned off');
     mini.settings().show.alliance = true;
     -- markers from the right-click menu, at map point (312.5, 247.5): the world's 0, 0
     local row = maps.row(100, 0);
@@ -1610,10 +1612,45 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     eq(area.V.zone .. '/' .. area.V.map .. ' ' .. tostring(area.V.follow), '143/1 false', 'first map of another area');
     images, dots = 0, 0;
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
-    eq(images .. ' ' .. dots, '1 0', 'its map, nobody on it');
+    eq(images .. ' ' .. dots, '1 3', 'its map, nobody on it (the 3: the zoom rail)');
     imgui.GetWindowDrawList = real;
     maps.rowsRead, mini.zoneName, mini.here, mini.party, mini.cameraView, maps.current, maps.picture, mini.S = unpack(saved);
     area.list = nil;
+end);
+
+test('area map: opened again it is back on you; X / Y numbers; the minimap ring buttons', function ()
+    local area = require('modules.ui.windows.areamap');
+    local wm = ui.wm;
+    wm.open('areamap');
+    area.V.follow, area.V.cx, area.V.cy, area.V.zoom = false, 40, 50, 6;   -- dragged away and zoomed in
+    wm.close('areamap');
+    wm.open('areamap');
+    eq(tostring(area.V.follow) .. ' ' .. tostring(area.V.cx) .. ' ' .. area.V.zoom, 'true nil 1.6', 'reopened: on you');
+    area.V.follow = false;
+    wm.open('areamap');   -- already open: left as it is
+    eq(area.V.follow, false, 'open while open changes nothing');
+    wm.close('areamap');
+    -- XIV-style numbers: a grid square each, 1.0 at the first square's corner
+    local maps = require('lib.maps');
+    local x, y = maps.coords(16 + 32 * 5 + 16, 16 + 32 * 6);
+    eq(x .. ' ' .. y, '6.5 7', 'the middle of column F, the top of row 7');
+    eq(maps.grid(16 + 32 * 5 + 16, 16 + 32 * 6), 'F-7', 'the same square');
+    -- the zoom rail: places 0..1 and back
+    eq(math.floor(area.zoomOf(area.zoomAt(2.5)) * 1000 + 0.5) / 1000, 2.5, 'rail round trip');
+    eq(area.zoomOf(-1), area.ZOOM_MIN, 'rail bottom');
+    -- the minimap's ring buttons
+    local mini = require('modules.ui.windows.minimap');
+    local saved = mini.S;
+    mini.S = {};
+    local m = mini.settings();
+    local z = m.zoom;
+    mini.press('plus');
+    eq(m.zoom < z, true, 'plus: closer');
+    mini.press('minus');
+    eq(math.floor(m.zoom + 0.5), math.floor(z + 0.5), 'minus: back');
+    mini.press('lock');
+    eq(m.lock, true, 'north kept up');
+    mini.S = saved;
 end);
 
 test('minimap: party and alliance from the party list, wherever they are in the zone', function ()

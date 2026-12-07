@@ -2,9 +2,11 @@
 * xifui - a minimap in FFXIV's manner, in place of the game's compass (and the Minimap plugin): the zone's
 * own map in a ring, turning with the camera (or north up, locked), you in the middle with the way the
 * camera looks, dots for your party, alliance, other players, NPCs and enemies (each can be turned off),
-* your target ringed, and under it the zone, Vana'diel time and day, Earth time and the grid square.
+* your target ringed, and under it the zone, where you are (X / Y and the grid square), Vana'diel time and
+* day, and Earth time. With FFXIV's pieces imported it wears XIV's ring, letters, camera cone and buttons
+* (zoom in / out, what to show, keep north up); without them a drawn ring.
 *
-* Wheel over it: zoom. Right-click: what to show. HUD Layout: move or size it.
+* Wheel over it: zoom. Right-click or the cog: what to show. HUD Layout: move or size it.
 --]]
 
 local imgui = require('imgui');
@@ -40,7 +42,7 @@ local DAY_COL = { [0] = { 1.00, 0.42, 0.24 }, { 0.85, 0.64, 0.25 }, { 0.31, 0.64
 local BASE = 1009810800;   -- Earth 2002-01-01 00:00 JST: Vana'diel day 0, a Firesday (as the weather add-on has it)
 
 M.RADIUS = 100;     -- the ring's inner radius at 1080p
-M.W, M.H = 236, 286;
+M.W, M.H = 256, 312;
 M.ZOOM_MIN, M.ZOOM_MAX = 25, 400;   -- yalms from the middle to the ring
 
 -- Seams for tests.
@@ -234,8 +236,9 @@ function M.dots(t)
     return L.dots;
 end
 
----A marker (placed on the area map) at x, y on screen.
-function M.flagGlyph(dl, x, y, s)
+---A marker (placed on the area map) at x, y on screen: XIV's gold pin when imported.
+function M.flagGlyph(dl, x, y, s, big)
+    if theme.pieceAt(dl, { 'AreaMap', 3 }, 2, x, y + 6 * s, 16, 39, (big and 0.75 or 0.5) * s, 0) then return; end   -- the pin
     dl:AddLine({ x - 3 * s, y + 7 * s }, { x - 3 * s, y - 9 * s }, theme.u32({ 0, 0, 0 }, 0.8), 3.5 * s);
     dl:AddTriangleFilled({ x - 3 * s, y - 9 * s }, { x + 8 * s, y - 5 * s }, { x - 3 * s, y - 1 * s }, theme.u32({ 0, 0, 0 }, 0.8));
     dl:AddLine({ x - 3 * s, y + 6 * s }, { x - 3 * s, y - 8 * s }, theme.u32(theme.C.title), 1.5 * s);
@@ -275,6 +278,52 @@ local function menuItems()
 end
 M.menuItems = menuItems;
 
+-- FFXIV's minimap pieces (imported): the ring, its letters, the camera's cone, the buttons on the ring
+local NAVI = { 'NaviMap', 3 };
+M.PART = { ring = 1, letterX = 6, letterY = 7, N = 8, W = 9, E = 10, S = 11, cog = 12, minus = 14, plus = 15,
+    cone = 17, lockOn = 3, edge = { party = 21, alliance = 20, marker = 25 } };
+M.RING_HOLE = 73 / 88;   -- the map's radius, of the ring piece's half size
+local CONE_APEX, CONE_DIR = { 18, 78 }, -math.pi / 4;   -- where the cone piece's point is, and the way it opens
+
+---The buttons on the ring (XIV's): where, by angle (clockwise from east) and size. Click: what they do.
+M.BUTTONS = {
+    { key = 'plus',  part = 15, ang = math.rad(38), size = 26, tip = 'Zoom in' },
+    { key = 'minus', part = 14, ang = math.rad(56), size = 26, tip = 'Zoom out' },
+    { key = 'cog',   part = 12, ang = math.rad(130), size = 28, tip = 'What to show' },
+    { key = 'lock',  part = 3,  ang = math.rad(-45), size = 30, tip = 'Keep north up / turn with the camera' },
+};
+
+local function ringButtons(cx, cy, half)
+    local out = {};
+    for _, b in ipairs(M.BUTTONS) do
+        local d = half * 0.93;
+        out[#out + 1] = { b = b, x = cx + math.cos(b.ang) * d, y = cy + math.sin(b.ang) * d };
+    end
+    return out;
+end
+
+---A ring button clicked (by key): zoom, the menu, the north lock.
+function M.press(key)
+    local m = M.settings();
+    if key == 'plus' then m.zoom = math.max(M.ZOOM_MIN, m.zoom * 0.8);
+    elseif key == 'minus' then m.zoom = math.min(M.ZOOM_MAX, m.zoom / 0.8);
+    elseif key == 'lock' then m.lock = not m.lock;
+    elseif key == 'cog' then
+        local mx, my = imgui.GetMousePos();
+        M.menuAt = { mx, my };
+        W.openMenu('Minimap', menuItems());
+        return;
+    end
+    if M.saved then M.saved(); end
+end
+
+---A chevron at the ring's edge pointing out toward someone or something beyond it.
+local function edgeMark(dl, x, y, ang, part, col, s)
+    if theme.pieceAt(dl, NAVI, part, x, y, 12, 12, 0.85 * s, ang + math.pi / 2) then return; end
+    local function at(d, off) return { x + math.cos(ang + off) * d, y + math.sin(ang + off) * d }; end
+    dl:AddTriangleFilled(at(7 * s, 0), at(6 * s, 2.3), at(6 * s, -2.3), theme.u32(col));
+end
+
 function M.draw(win)
     local s, dl = win.s, win.dl;
     local m = M.settings();
@@ -282,12 +331,20 @@ function M.draw(win)
     if not me then return; end
     local t = os.clock();
     local r = M.RADIUS * s;
-    local cx, cy = win.x + win.w / 2, win.y + 26 * s + r;
+    local xiv = theme.ready and theme.size(NAVI, M.PART.ring) ~= nil;
+    local half = xiv and r / M.RING_HOLE or r + 6 * s;   -- the ring's box, half
+    local cx, cy = win.x + win.w / 2, win.y + 24 * s + half;
 
-    -- input: the whole ring is one button (wheel zooms, right-click opens the menu)
-    imgui.SetCursorScreenPos({ cx - r, cy - r });
-    imgui.InvisibleButton('##xifui_minimap', { r * 2, r * 2 });
+    -- input: the ring's box is one button (wheel zooms, right-click opens the menu, its buttons)
+    imgui.SetCursorScreenPos({ cx - half, cy - half });
+    imgui.InvisibleButton('##xifui_minimap', { half * 2, half * 2 });
     local hover = imgui.IsItemHovered();
+    local mxs, mys = imgui.GetMousePos();
+    local buttons = xiv and ringButtons(cx, cy, half) or {};
+    local onButton;
+    for _, b in ipairs(buttons) do
+        if hover and (mxs - b.x) ^ 2 + (mys - b.y) ^ 2 <= (b.b.size * s / 2) ^ 2 then onButton = b; end
+    end
     if hover then
         local wheel = imgui.GetIO().MouseWheel or 0;
         if wheel ~= 0 then
@@ -295,9 +352,10 @@ function M.draw(win)
             M.zoomChanged = true;
         end
         if imgui.IsItemClicked(1) then
-            local mx, my = imgui.GetMousePos();
-            M.menuAt = { mx, my };
+            M.menuAt = { mxs, mys };
             W.openMenu('Minimap', menuItems());
+        elseif onButton and imgui.IsItemClicked(0) then
+            M.press(onButton.b.key);
         end
     elseif M.zoomChanged then
         M.zoomChanged = false;
@@ -308,8 +366,8 @@ function M.draw(win)
     local view = M.cameraView();
     local a = M.rotation(view, m.lock);
 
-    -- the ring's back, the map, the ring
-    dl:AddCircleFilled({ cx, cy }, r + 6 * s, theme.u32(theme.C.bgDark, 0.92), SEGMENTS);
+    -- the back, the map
+    dl:AddCircleFilled({ cx, cy }, r + 2 * s, theme.u32(theme.C.bgDark, 0.92), SEGMENTS);
     local mx, my, k;
     if row then
         mx, my = maps.toMap(row, me.x, me.y);
@@ -319,14 +377,22 @@ function M.draw(win)
     else
         W.textCentre(dl, cx, cy - 8 * s, 'No map', theme.C.dim, 14);
     end
+    -- a soft shade inside the ring's edge, as XIV's
+    for i = 1, 4 do
+        dl:AddCircle({ cx, cy }, r - (i - 1) * 2.5 * s, theme.u32({ 0, 0, 0 }, 0.22 - i * 0.045), SEGMENTS, 2.5 * s);
+    end
 
-    -- the way the camera looks: a soft wedge up from you (or turned, north up)
+    -- the way the camera looks: XIV's cone from you (up, or turned when north is kept up)
     local look = (view and m.lock) and (-view) or (-math.pi / 2);
     if view then
-        local wedge = 0.55;
-        local p0 = { cx + math.cos(look - wedge) * r * 0.75, cy + math.sin(look - wedge) * r * 0.75 };
-        local p1 = { cx + math.cos(look + wedge) * r * 0.75, cy + math.sin(look + wedge) * r * 0.75 };
-        dl:AddTriangleFilled({ cx, cy }, p0, p1, theme.u32({ 1, 1, 1 }, 0.10));
+        local coneK = r * 0.62 / 78;
+        if not theme.pieceAt(dl, NAVI, M.PART.cone, cx, cy, CONE_APEX[1], CONE_APEX[2], coneK, look - CONE_DIR,
+                theme.u32({ 1, 1, 1 }, 0.85)) then
+            local wedge = 0.55;
+            local p0 = { cx + math.cos(look - wedge) * r * 0.75, cy + math.sin(look - wedge) * r * 0.75 };
+            local p1 = { cx + math.cos(look + wedge) * r * 0.75, cy + math.sin(look + wedge) * r * 0.75 };
+            dl:AddTriangleFilled({ cx, cy }, p0, p1, theme.u32({ 1, 1, 1 }, 0.10));
+        end
     end
 
     -- dots
@@ -344,11 +410,15 @@ function M.draw(win)
             if m.show[d.kind] then
                 local sx, sy, dist = place(d.x, d.y);
                 local keep = d.kind == 'party' or d.kind == 'alliance';
-                if dist > edge and keep then sx, sy = sx / dist * edge, sy / dist * edge; dist = edge; end
-                if dist <= edge then
-                    local col = d.col or (M.byKey[d.kind] and M.byKey[d.kind].col) or theme.C.text;
+                local col = d.col or (M.byKey[d.kind] and M.byKey[d.kind].col) or theme.C.text;
+                if dist > edge and keep then
+                    -- beyond the ring: XIV's chevron at its edge, pointing their way
+                    edgeMark(dl, cx + sx / dist * (r - 7 * s), cy + sy / dist * (r - 7 * s), math.atan2(sy, sx),
+                        M.PART.edge[d.kind], col, s);
+                elseif dist <= edge then
                     local rad = (keep and 4 or 3) * s;
-                    dl:AddCircleFilled({ cx + sx, cy + sy }, rad + 1 * s, theme.u32({ 0, 0, 0 }, 0.7), 12);
+                    dl:AddCircleFilled({ cx + sx, cy + sy }, rad + 1.2 * s,
+                        theme.u32(keep and { 1, 1, 1 } or { 0, 0, 0 }, keep and 0.9 or 0.7), 12);
                     dl:AddCircleFilled({ cx + sx, cy + sy }, rad, theme.u32(col), 12);
                 end
             end
@@ -359,62 +429,120 @@ function M.draw(win)
             if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
             dl:AddCircle({ cx + sx, cy + sy }, 7 * s, theme.u32(M.byKey.target.col), 16, 2 * s);
         end
-        -- markers (kept at the edge when far)
+        -- markers: the pin on the map, a chevron at the edge when far
         for _, f in ipairs(M.markersOn(row)) do
             local sx, sy, dist = place(f.x, f.y);
-            if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
-            M.flagGlyph(dl, cx + sx, cy + sy, s);
+            if dist > edge then
+                edgeMark(dl, cx + sx / dist * (r - 7 * s), cy + sy / dist * (r - 7 * s), math.atan2(sy, sx),
+                    M.PART.edge.marker, theme.C.accent, s);
+            else
+                M.flagGlyph(dl, cx + sx, cy + sy, s);
+            end
         end
     end
 
     -- you: an arrow the way you face (heading h faces (cos h, -sin h) in X/Y: east / south on the map)
     local fx, fy = turn(math.cos(me.heading), math.sin(me.heading), a);
-    arrow(dl, cx, cy, math.atan2(fy, fx), 9 * s, theme.C.title, s);
+    arrow(dl, cx, cy, math.atan2(fy, fx), 10 * s, M.ME, s);
 
-    -- the ring and its letters
-    dl:AddCircle({ cx, cy }, r + 1 * s, theme.u32(theme.C.gold), SEGMENTS, 3 * s);
-    dl:AddCircle({ cx, cy }, r + 5 * s, theme.u32({ 0, 0, 0 }, 0.8), SEGMENTS, 2 * s);
-    for i, letter in ipairs({ 'N', 'E', 'S', 'W' }) do
-        local ux, uy = ({ 0, 1, 0, -1 })[i], ({ -1, 0, 1, 0 })[i];
-        local lx, ly = turn(ux, uy, a);
-        local px, py = cx + lx * (r + 1 * s), cy + ly * (r + 1 * s);
-        dl:AddCircleFilled({ px, py }, 8 * s, theme.u32(theme.C.bgDark), 16);
-        local tw, th = W.measure(letter, 12, true);
-        W.text(dl, px - tw / 2, py - th / 2, letter, letter == 'N' and theme.C.bad or theme.C.accent, 12, true);
+    -- the ring, its letters (upright, where the compass points are) and its buttons
+    local letters = { { 'N', 0, -1 }, { 'E', 1, 0 }, { 'S', 0, 1 }, { 'W', -1, 0 } };
+    if xiv then
+        theme.piece(dl, NAVI, cx - half, cy - half, cx + half, cy + half, nil, M.PART.ring);
+        for _, l in ipairs(letters) do
+            local lx, ly = turn(l[2], l[3], a);
+            local w, h = theme.size(NAVI, M.PART[l[1]]);
+            local px, py = cx + lx * (r + 6 * s), cy + ly * (r + 6 * s);
+            local sc = (l[1] == 'N' and 0.95 or 0.75) * s;
+            theme.piece(dl, NAVI, px - w * sc / 2, py - h * sc / 2, px + w * sc / 2, py + h * sc / 2,
+                l[1] == 'N' and 0xFFFFFFFF or theme.u32({ 0.85, 0.85, 0.85 }), M.PART[l[1]]);
+        end
+        for _, b in ipairs(buttons) do
+            local sz = b.b.size * s / 2;
+            local lit = onButton == b or (b.b.key == 'lock' and m.lock);
+            theme.piece(dl, NAVI, b.x - sz, b.y - sz, b.x + sz, b.y + sz,
+                lit and 0xFFFFFFFF or theme.u32({ 0.80, 0.80, 0.80 }), b.b.part);
+        end
+    else
+        dl:AddCircle({ cx, cy }, r + 1 * s, theme.u32(theme.C.gold), SEGMENTS, 3 * s);
+        dl:AddCircle({ cx, cy }, r + 5 * s, theme.u32({ 0, 0, 0 }, 0.8), SEGMENTS, 2 * s);
+        for _, l in ipairs(letters) do
+            local lx, ly = turn(l[2], l[3], a);
+            local px, py = cx + lx * (r + 1 * s), cy + ly * (r + 1 * s);
+            dl:AddCircleFilled({ px, py }, 8 * s, theme.u32(theme.C.bgDark), 16);
+            local tw, th = W.measure(l[1], 12, true);
+            W.text(dl, px - tw / 2, py - th / 2, l[1], l[1] == 'N' and theme.C.bad or theme.C.accent, 12, true);
+        end
     end
-    if hover then
+    if onButton then
+        W.tip({ { onButton.b.tip, theme.C.title, 13 } });
+    elseif hover then
         W.tip({ { ('Zoom: %d yalms'):format(math.floor(m.zoom + 0.5)), theme.C.title, 13 },
             { 'Wheel: zoom.  Right-click: what to show.', theme.C.dim, 12 } });
     end
 
-    -- above: the zone; below: time, day, grid
+    -- above: the zone on a soft dark band; below: where you are (X / Y), the time and day
     if m.info.zone then
         local okZ, name = pcall(M.zoneName, me.zone);
-        if okZ and name and name ~= '' then W.textCentre(dl, cx, win.y, name, theme.C.title, 14, true); end
+        if okZ and name and name ~= '' then
+            local tw = W.measure(name, 15, true);
+            local bx0, bx1 = cx - tw / 2 - 26 * s, cx + tw / 2 + 26 * s;
+            dl:AddRectFilledMultiColor({ bx0, win.y }, { cx, win.y + 22 * s }, theme.u32({ 0, 0, 0 }, 0),
+                theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0));
+            dl:AddRectFilledMultiColor({ cx, win.y }, { bx1, win.y + 22 * s }, theme.u32({ 0, 0, 0 }, 0.6),
+                theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0.6));
+            W.textCentre(dl, cx, win.y + 2 * s, name, theme.C.title, 15, true, true);
+        end
     end
-    local y = cy + r + 12 * s;
+    local y = cy + half + 2 * s;
+    if m.info.grid and mx then
+        local gx, gy = maps.coords(mx, my);
+        local g = maps.grid(mx, my);
+        M.coordsLine(dl, cx, y, gx, gy, g, s);
+        y = y + 22 * s;
+    end
     local parts = {};
     if m.info.vana then
         local h, mi, wd = M.vana();
         parts[#parts + 1] = { ('%02d:%02d'):format(h, mi), theme.C.title };
         parts[#parts + 1] = { DAYS[wd], DAY_COL[wd] };
     end
-    if m.info.grid and mx then
-        local g = maps.grid(mx, my);
-        if g then parts[#parts + 1] = { '(' .. g .. ')', theme.C.text }; end
-    end
+    if m.info.earth then parts[#parts + 1] = { os.date('%H:%M') .. ' Earth', theme.C.dim }; end
     if #parts > 0 then
         local widths, total = {}, 0;
-        for i, p in ipairs(parts) do widths[i] = W.measure(p[1], 14, true); total = total + widths[i]; end
+        for i, p in ipairs(parts) do widths[i] = W.measure(p[1], 13, true); total = total + widths[i]; end
         local gap = 10 * s;
         total = total + gap * (#parts - 1);
         local x = cx - total / 2;
-        for i, p in ipairs(parts) do W.text(dl, x, y, p[1], p[2], 14, true); x = x + widths[i] + gap; end
-        y = y + 20 * s;
+        for i, p in ipairs(parts) do W.text(dl, x, y, p[1], p[2], 13, true, true); x = x + widths[i] + gap; end
     end
-    if m.info.earth then
-        W.textCentre(dl, cx, y, os.date('%H:%M') .. ' Earth', theme.C.dim, 12);
+end
+
+M.ME = { 1.00, 0.90, 0.62, 1 };   -- your arrow: XIV's pale gold
+
+---"X 6.4  Y 7.2  (F-7)" centred at cx, with XIV's X and Y letters when imported.
+function M.coordsLine(dl, cx, y, gx, gy, grid, s)
+    local xs, ys = ('%.1f'):format(gx), ('%.1f'):format(gy);
+    local gs = grid and ('(' .. grid .. ')') or '';
+    local glyph = theme.ready and theme.size(NAVI, M.PART.letterX) ~= nil;
+    local gw = glyph and 18 * s or W.measure('X ', 14, true);
+    local w1, w2, w3 = W.measure(xs, 14, true), W.measure(ys, 14, true), W.measure(gs, 12);
+    local gap = 8 * s;
+    local total = gw + w1 + gap + gw + w2 + (gs ~= '' and gap + w3 or 0);
+    local x = cx - total / 2;
+    local function letter(l, part)
+        if glyph then
+            theme.piece(dl, NAVI, x - 4 * s, y - 4 * s, x + 22 * s, y + 22 * s, nil, part);
+        else
+            W.text(dl, x, y, l, theme.C.accent, 14, true, true);
+        end
+        x = x + gw;
     end
+    letter('X', M.PART.letterX);
+    W.text(dl, x, y, xs, theme.C.title, 14, true, true); x = x + w1 + gap;
+    letter('Y', M.PART.letterY);
+    W.text(dl, x, y, ys, theme.C.title, 14, true, true); x = x + w2 + gap;
+    if gs ~= '' then W.text(dl, x, y + 2 * s, gs, theme.C.dim, 12, false, true); end
 end
 
 M.byKey = {};

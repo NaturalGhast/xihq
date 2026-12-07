@@ -55,7 +55,9 @@ end
 
 function M.open(id)
     if not M.defs[id] then return; end
+    local was = state(id).open;
     state(id).open = true;
+    if not was and M.defs[id].onOpen then pcall(M.defs[id].onOpen); end
     raise(id);
     M.focusNext = id;
     if M.saved then M.saved(); end
