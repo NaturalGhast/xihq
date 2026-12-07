@@ -854,6 +854,10 @@ end
 
 -- A plain left click on the world, before it goes to the game: true when xifui used it (set by xifui).
 M.onClick = function () return false; end
+-- A plain right click on the world (a press that never turned the camera), at the client point it was pressed
+-- (set by xifui). Its press and release stay kept from the game, as for any right drag.
+M.onRightClick = function () return false; end
+local RCLICK_TIME = 0.4;   -- seconds: a longer press is a look, even if it barely moved
 
 ---mouse: window mouse messages.
 function M.mouse(e)
@@ -876,9 +880,16 @@ function M.mouse(e)
         if not ok then debug.log('right button: no look (%s)', why); return; end
         L.pending = nil;
         begin('rmb');
+        L.rclick = { x = e.x, y = e.y, t = M.sys.now(), moved = 0 };
         if S.block_game then L.hiddenDown.r = true; e.blocked = true; end
     elseif msg == WM_RBUTTONUP then
+        local rc = L.rclick;
+        L.rclick = nil;
         buttonUp(e, 'r');
+        if rc and rc.moved < S.drag_px and M.sys.now() - rc.t < RCLICK_TIME then
+            local ok, err = pcall(M.onRightClick, rc.x, rc.y);
+            if not ok then debug.log('right click: %s', tostring(err)); end
+        end
     elseif msg == WM_LBUTTONDOWN then
         if L.looking then                       -- already turning (right button): this press is ours
             L.hiddenDown.l = true; e.blocked = true;
@@ -1118,6 +1129,7 @@ function M.update()
         if not (held(VK_RBUTTON) or held(VK_LBUTTON)) then stop('no button held');
         else
             local dx, dy = motion();
+            if L.rclick then L.rclick.moved = L.rclick.moved + math.sqrt(dx * dx + dy * dy); end
             local addr = cameraAddr();
             if not addr then stop('camera gone'); release('camera gone'); return; end
             if not O.active then takeOver(addr); end

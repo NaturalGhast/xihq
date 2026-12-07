@@ -936,6 +936,34 @@ test('letting go standing still leaves the camera; moving later brings it back b
     eq(keys({ 0x11 })[0x11], 0x80, 'W is the game\'s again');
 end);
 
+test('a right click that never turned the camera is given to onRightClick, where it was pressed', function ()
+    local got = {};
+    camera.onRightClick = function (x, y) got[#got + 1] = { x, y }; return true; end
+    fresh(1, 0.3);
+    buttons[2] = true;
+    eq(mouse(0x204, 640, 360).blocked, true, 'the press is kept from the game, as for any right drag');
+    camera.update();
+    buttons[2] = nil;
+    eq(mouse(0x205, 641, 361).blocked, true, 'and its release');
+    eq(#got, 1, 'a click');
+    eq(got[1][1], 640); eq(got[1][2], 360, 'at the client point it was pressed');
+    -- a drag turns the camera and is no click
+    buttons[2] = true; mouse(0x204, 640, 360);
+    cursor.x = cursor.x + 40; camera.update();
+    buttons[2] = nil; mouse(0x205);
+    eq(#got, 1, 'a drag is no click');
+    -- a long press is a look, not a click
+    buttons[2] = true; mouse(0x204, 640, 360);
+    camera.update(); clock = clock + 0.6; camera.update();
+    buttons[2] = nil; mouse(0x205);
+    eq(#got, 1, 'a long press is no click');
+    -- a hook that fails is only logged
+    camera.onRightClick = function () error('boom'); end
+    buttons[2] = true; mouse(0x204, 640, 360); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.onRightClick = function () return false; end
+end);
+
 test('the right button during free look steers where the camera looks', function ()
     fresh(1, 0.3);
     leftDrag(100);
