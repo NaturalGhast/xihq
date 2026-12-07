@@ -121,21 +121,24 @@ function M.resizable(def) return not def.hud and def.resizable ~= false; end
 M.GRIP = { 'AreaMap', 6 };
 M.GRIP_PART = 6;
 M.GRIP_SIZE = 30;   -- the piece's box at 1080p (the wedge fills about its lower right 16/28)
-M.GRIP_PAD = 6;     -- of 28: the piece's clear margin right of and below the wedge
-M.GRIP_EDGE = 3;    -- at 1080p: how far inside the window's outer corner the wedge's corner sits
-M.GRIP_HIT = 22;    -- at 1080p: the square, from the outer corner, that grabs it
+M.GRIP_PAD = { 6, 6.5 };   -- of 28: the piece's clear margin right of and below the solid wedge
+M.GRIP_HIT = 24;    -- at 1080p: the square, from the frame's corner, that grabs it
+-- where XIV's window frame (Inventory's WindowA pieces) has its outer bottom-right corner, inside the
+-- window's box (the rest is its drop shadow), at 1080p: right, bottom
+M.FRAME_EDGE = { normal = { 5.5, 13.5 }, focused = { 2, 10 } };
 M.sizing = nil;   -- { id, ox, oy }: the window whose corner is being dragged, and the grab's offset
 
 ---The resize corner at a window's bottom right: drawn, and dragged to size the window (st.w, st.h at
 ---1080p, within limits: minW, minH, maxW, maxH in screen px). The window is held still meanwhile.
-local function drawGrip(def, st, x, y, ww, wh, s, limits)
-    local cx, cy = x + ww, y + wh;   -- the window's outer corner
+local function drawGrip(def, st, x, y, ww, wh, s, limits, focused)
+    local e = theme.ready and M.FRAME_EDGE[focused and 'focused' or 'normal'] or { 0, 0 };
+    local cx, cy = x + ww - e[1] * s, y + wh - e[2] * s;   -- the frame's outer corner
     local hit = M.GRIP_HIT * s;
     local mx, my = imgui.GetMousePos();
     local on = mx >= cx - hit and mx <= cx and my >= cy - hit and my <= cy;
     if on and not M.sizing and imgui.IsMouseClicked(0)
             and imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows) then
-        M.sizing = { id = def.id, ox = cx - mx, oy = cy - my };
+        M.sizing = { id = def.id, ox = x + ww - mx, oy = y + wh - my };
     end
     local z = M.sizing;
     if z and z.id == def.id then
@@ -151,18 +154,18 @@ local function drawGrip(def, st, x, y, ww, wh, s, limits)
     local lit = on or (M.sizing ~= nil and M.sizing.id == def.id);
     local dl = imgui.GetWindowDrawList();
     local g = M.GRIP_SIZE * s;
-    local pad = g * M.GRIP_PAD / 28 - M.GRIP_EDGE * s;   -- the box runs past the corner by its clear margin
-    local x1, y1 = cx + pad, cy + pad;
-    dl:PushClipRect({ x1 - g, y1 - g }, { cx, cy }, false);
+    -- the box runs past the corner by its clear margin (clipped at the window's box)
+    local x1, y1 = cx + g * M.GRIP_PAD[1] / 28, cy + g * M.GRIP_PAD[2] / 28;
+    dl:PushClipRect({ x1 - g, y1 - g }, { x + ww, y + wh }, false);
     local drawn = theme.piece(dl, M.GRIP, x1 - g, y1 - g, x1, y1,
         theme.u32(lit and { 1, 1, 1 } or { 0.85, 0.85, 0.85 }, 1), M.GRIP_PART);
     dl:PopClipRect();
     if not drawn then
         local col = theme.u32(lit and theme.C.accent or theme.C.dim, lit and 1 or 0.8);
-        local e = M.GRIP_EDGE * s;
+        local i0 = 3 * s;
         for i = 1, 3 do
-            local d = (hit - e) * i / 3;
-            dl:AddLine({ cx - e - d, cy - e }, { cx - e, cy - e - d }, col, 1.5 * s);
+            local d = (hit - i0) * i / 3;
+            dl:AddLine({ cx - i0 - d, cy - i0 }, { cx - i0, cy - i0 - d }, col, 1.5 * s);
         end
     end
 end
@@ -312,7 +315,7 @@ local function drawFramed(def, st, sw, sh)
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
         end
         imgui.EndChild();
-        if resizable and not dh then drawGrip(def, st, x, y, ww, wh, s, limits); end
+        if resizable and not dh then drawGrip(def, st, x, y, ww, wh, s, limits, focused); end
     end
     end);
     imgui.End();
