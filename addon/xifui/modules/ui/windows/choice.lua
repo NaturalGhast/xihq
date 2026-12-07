@@ -104,6 +104,9 @@ function M.load()
     local text = data.decodeBest(raw, ctx);
     local list = data.visible(text, q.mask);
     if #list == 0 then return nil, ('message %d has no options'):format(q.msg); end
+    if data.unread(text, list) then
+        return nil, ('message %d names what xifui cannot read: the game\'s menu'):format(q.msg), true;
+    end
     local cur = 1;
     for pos, it in ipairs(list) do if it[2] == q.cursor then cur = pos; end end
     debug.log('choice: message %d (cursor %d, mask %X): "%s" -> %d options', q.msg, q.cursor, q.mask,
@@ -125,10 +128,10 @@ function M.tick(on)
     -- the game fills its choice in over a frame or two: try for half a second
     if not M.q and (M.tries or 0) < 30 then
         M.tries = (M.tries or 0) + 1;
-        local ok, q, why = pcall(M.load);
+        local ok, q, why, final = pcall(M.load);
         if ok and q then
             M.q = q;
-        elseif M.tries == 30 then
+        elseif M.tries == 30 or (ok and final) then
             M.leftToGame = true;   -- the game shows its own menu
             debug.log('choice: left to the game (%s)', ok and tostring(why) or tostring(q));
             if debug.on then

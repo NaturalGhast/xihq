@@ -208,8 +208,17 @@ local function isLead(b) return (b >= 0x81 and b <= 0x9F) or (b >= 0xE0 and b <=
 -- 7F codes that take a third byte (or a fourth).
 local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
 
+-- A placeholder xifui can't fill is marked in the text (M.UNREAD): a choice whose shown lines have one is
+-- left to the game's own menu (M.unread), rather than showing a blank. Found by going through every
+-- choice in the zones' dialogue files (149 zones, ~18,500 choices): zone names (01 05 38 82 ..) are read;
+-- other tables' names (01 05 12/23/24/25/30/33/35/36/40/84 82 .., 01 08/09 ..: titles, items, synergy
+-- and objective lists), 19 n / 1C n (players' names), 7F 81/94/A0-A2/AB (linkshell, quest, Unity) are not.
+-- EF n (icons), 1E n (colours) and 7F 80 / 7F 31 draw nothing in a list and are skipped.
+M.UNREAD = '\2';
+M.UNREAD_7F = { [0x81] = true, [0x94] = true, [0xA0] = true, [0xA1] = true, [0xA2] = true, [0xAB] = true };
+
 ---A choice's text: { question = text, options = { text, ... } } (UTF-8). ctx: player, npc names and the
----number parameters (params[n]); what is not known is left out.
+---number parameters (params[n]); what is not known is marked M.UNREAD.
 function M.decodeQuery(raw, ctx)
     ctx = ctx or {};
     local params = ctx.params or {};
@@ -279,15 +288,20 @@ function M.decodeQuery(raw, ctx)
                 local z = value(slot - 0x80);
                 local okZ, name = pcall(function () return z and ctx.zoneName and ctx.zoneName(z); end);
                 if okZ and name then ctx.zonesFound = ctx.zonesFound + 1; else ctx.zonesMissed = ctx.zonesMissed + 1; end
+                if not (okZ and name) then lit(M.UNREAD); end
                 if ctx.trace then
                     ctx.trace(('zone slot %d (work %d) = %s (%s) -> %s'):format(slot - 0x80, base + slot - 0x80, tostring(z),
                         z and ('%08X'):format(z) or '-', tostring(okZ and name)));
                 end
                 lit(okZ and name or '');
-            elseif ctx.trace then
-                local b = {};
-                for k = i, math.min(n, i + 1 + nx) do b[#b + 1] = ('%02X'):format(raw:byte(k)); end
-                ctx.trace('named thing not read: ' .. table.concat(b, ' '));
+            else
+                -- another table's name (titles, items, objectives...: see M.decodeQuery's notes)
+                lit(M.UNREAD);
+                if ctx.trace then
+                    local b = {};
+                    for k = i, math.min(n, i + 1 + nx) do b[#b + 1] = ('%02X'):format(raw:byte(k)); end
+                    ctx.trace('named thing not read: ' .. table.concat(b, ' '));
+                end
             end
             i = i + 2 + nx;
         elseif (b == 0x02 or b == 0x03) then
@@ -300,6 +314,8 @@ function M.decodeQuery(raw, ctx)
                 lit('\1' .. (ctx.female and '1' or '0') .. '\1');
                 i = i + 2;
             else
+                -- names xifui can't fill (a Unity leader, a quest, a linkshell's details): the game's
+                if M.UNREAD_7F[nx] then lit(M.UNREAD); end
                 i = i + (LONG7F[nx] or (nx >= 0x80 and 3) or 2);
             end
         elseif b == 0xEF or b == 0x1E or b == 0x1F then
@@ -307,6 +323,9 @@ function M.decodeQuery(raw, ctx)
         elseif b == 0xFD then
             local close = raw:find('\253', i + 1, true);
             i = close and close + 1 or n + 1;
+        elseif b == 0x19 or b == 0x1C then
+            lit(M.UNREAD);   -- a player's name from a list (Mog Gardens), a name being entered
+            i = i + 2;
         elseif b < 0x20 then
             i = i + 2;
         elseif isLead(b) and nx then
@@ -357,6 +376,19 @@ function M.visible(q, mask)
         if bit.band(bit.rshift(mask or 0, idx - 1), 1) == 0 then out[#out + 1] = { t, idx - 1 }; end
     end
     return out;
+end
+
+---Whether the question or a shown option has something xifui can't fill (then the game shows it), and
+---the text with the marks taken out.
+function M.unread(q, list)
+    local any = q.question:find(M.UNREAD, 1, true) ~= nil;
+    for _, it in ipairs(list) do
+        if it[1]:find(M.UNREAD, 1, true) then any = true; end
+        it[1] = it[1]:gsub(M.UNREAD, '');
+    end
+    q.question = q.question:gsub(M.UNREAD, '');
+    for i, t in ipairs(q.options) do q.options[i] = t:gsub(M.UNREAD, ''); end
+    return any;
 end
 
 return M;

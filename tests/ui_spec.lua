@@ -1156,6 +1156,21 @@ test('choice: the question and answers come from the zone dialogue file', functi
     rq, b = data.decodeBest(REGION, lctx);
     eq(b, 0, 'from slot 0 when that names the zones');
     eq(rq.options[3], 'Port Windurst.', 'second');
+    -- what xifui can't fill goes to the game's menu, but only when it is on a line that is shown
+    rq = data.decodeBest(REGION, zctx);
+    eq(data.unread(rq, data.visible(rq, 0xFFFFFFFC)), false, 'the blank zones are on hidden lines');
+    eq(rq.options[3], '.', 'marks taken out');
+    rq = data.decodeBest(REGION, zctx);
+    eq(data.unread(rq, data.visible(rq, 0)), true, 'a shown line with a zone not found: the game menu');
+    local TITLES = 'Which title do you return to?\7\11None.\7\1\5\18\130\129\128\128.\7\0';
+    rq = data.decodeBest(TITLES, zctx);
+    eq(data.unread(rq, data.visible(rq, 0)), true, 'titles: not read, the game menu');
+    local GARDEN = 'Visit whose Mog Garden?\7\11No one.\7\25\1 garden.\7\0';
+    rq = data.decodeBest(GARDEN, zctx);
+    eq(data.unread(rq, data.visible(rq, 0)), true, 'players names from a list: the game menu');
+    local ICONS = 'Confirm?\7\11Yes \239\31.\7No.\127\49\0\7';
+    rq = data.decodeBest(ICONS, zctx);
+    eq(data.unread(rq, data.visible(rq, 0)), false, 'icons and the prompt: nothing to fill');
 
     local read = data.readFile;
     data.readFile = function (id) return id == 6420 + 230 and dialogFile({ 'Hello.\0', 'Pick?\11Yes.\7No.\7\0' }) or nil; end
