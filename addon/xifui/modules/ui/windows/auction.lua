@@ -134,14 +134,42 @@ local function sales(dl, x, y, w, h, id, stack)
     end
     if hs.pending and #hs.sales == 0 then W.text(dl, x + 10 * s, cy, 'Asking...', theme.C.dim, 13); return; end
     if #hs.sales == 0 then W.text(dl, x + 10 * s, cy, 'No sales yet.', theme.C.dim, 13); return; end
+    -- one layout for every row: the date in a column after the widest price, the names after it, or
+    -- under each row when any would not fit beside it
+    local left, right, gap = x + 10 * s, x + w - 10 * s, 14 * s;
+    local rows, pw, ww = {}, 100 * s, 0;
     for k = #hs.sales, 1, -1 do
         local sale = hs.sales[k];
-        if cy > y + h - 40 * s then break; end
-        W.text(dl, x + 10 * s, cy, fmt(sale.price) .. ' gil', theme.C.accent, 14, 'number');
-        W.text(dl, x + 130 * s, cy + 1 * s, os.date('%Y-%m-%d', sale.date), theme.C.dim, 12, 'number');
-        W.textRight(dl, x + w - 10 * s, cy + 1 * s, ('%s > %s'):format(sale.seller, sale.buyer), theme.C.dim, 12);
-        cy = cy + 21 * s;
+        local r = { price = fmt(sale.price) .. ' gil', date = os.date('%Y-%m-%d', sale.date),
+            who = ('%s > %s'):format(sale.seller, sale.buyer) };
+        pw = math.max(pw, W.measure(r.price, 14, 'number'));
+        ww = math.max(ww, W.measure(r.who, 12));
+        rows[#rows + 1] = r;
     end
+    local dw = W.measure('0000-00-00', 12, 'number');
+    local dx = math.min(left + pw + gap, right - dw);
+    local under = dx + dw + gap + ww > right;
+    for _, r in ipairs(rows) do
+        if cy > y + h - (under and 58 or 40) * s then break; end
+        W.text(dl, left, cy, r.price, theme.C.accent, 14, 'number');
+        W.text(dl, dx, cy + 1 * s, r.date, theme.C.dim, 12, 'number');
+        if under then
+            cy = cy + 18 * s;
+            W.text(dl, left + 12 * s, cy, M.clip(r.who, right - left - 12 * s, 12), theme.C.dim, 12);
+            cy = cy + 23 * s;
+        else
+            W.textRight(dl, right, cy + 1 * s, r.who, theme.C.dim, 12);
+            cy = cy + 21 * s;
+        end
+    end
+end
+
+---Text cut to a width, with '...' when cut.
+function M.clip(text, width, size)
+    if W.measure(text, size) <= width then return text; end
+    local n = #text;
+    while n > 0 and W.measure(text:sub(1, n) .. '...', size) > width do n = n - 1; end
+    return text:sub(1, n) .. '...';
 end
 
 ---Lines of text wrapped to a width (all on one line when no width). Returns y under them.
