@@ -445,12 +445,22 @@ M.O = O;
 
 local function autoFollow() return AshitaCore:GetMemoryManager():GetAutoFollow(); end
 
+---True while the game's lock-on holds a target (as engaging does) and xifui keeps its camera through it
+---(S.battle_keep, on by default): the game's battle camera would take the mouselook, zoom and steering away.
+---The game keeps the character facing the target meanwhile.
+function M.lockedOnKept()
+    return S ~= nil and S.battle_keep ~= false and autoFollow():GetIsCameraLockedOn() ~= 0;
+end
+
 local function gameNeedsCamera()
     if not gamestate.loggedIn() then return 'not in the world'; end
     if gamestate.event() then return 'event'; end
     local af = autoFollow();
     if af:GetIsFirstPersonCamera() ~= 0 then return 'first person'; end
-    if af:GetIsCameraLockedOn() ~= 0 then return 'locked on'; end
+    if af:GetIsCameraLockedOn() ~= 0 then
+        if not M.lockedOnKept() then return 'locked on'; end
+        return nil;   -- its camera lock goes with it: kept too
+    end
     -- The game's strafe (Shift with a move key) locks its camera too. While a mouse button turns the
     -- camera, or while the strafe is xifui's own (Q/E, or A/D with the right button), xifui keeps it:
     -- giving it back each frame would drop the mouse's turning.
@@ -1241,7 +1251,9 @@ function M.key_state(e)
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
         local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
         local tracing = M.trace and M.sys.now() < M.trace;
-        local steer = M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0);
+        -- locked on, the game keeps the character facing the target and its keys move around it: left to it
+        local steer = M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
+            and autoFollow():GetIsCameraLockedOn() == 0;
         if steer and startByKey(fwd, side) then
             if tracing then debug.log('steer keys: fwd %d side %d: the game starts the run', fwd, side); end
         elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then

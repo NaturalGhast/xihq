@@ -73,6 +73,7 @@ local defaults = T{
         collide      = true,    -- keep the game's camera collision, and the camera above the ground
         pivot        = 'char',  -- the camera orbits the character ('char') or the game's own look-at ('game')
         give         = true,    -- the camera falls back a little with a run, and eases at starts and stops
+        battle_keep  = true,    -- keep xifui's camera while the game locks on (engaged); off: the game's battle camera
         steer        = 'autorun', -- right-button runs: with auto-run straight where it looks, or 'keys' (the game's)
         smooth       = 0.1,     -- seconds the point the camera orbits takes to follow the character's surges (0: pinned)
         zoom_min     = 1.5,

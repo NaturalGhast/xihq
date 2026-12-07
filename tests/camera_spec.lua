@@ -688,14 +688,39 @@ test('first person, lock-on and zoning give the camera back to the game', functi
     near((drawn()), 1, 'left to the game');
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
+    S.battle_keep = false;                                     -- the game's battle camera chosen
     af.lockedOn = 1; camera.update();
     eq(camera.O.active, false, 'locked on');
     af.lockedOn = 0;
+    S.battle_keep = nil;
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
     camera.packet_in({ id = 0x00A });
     eq(camera.O.active, false, 'zone');
     eq(camera.L.looking, nil, 'look ended');
+end);
+
+test('locked on (engaged), xifui keeps its camera: mouselook and zoom carry on, the game keeps the facing', function ()
+    S.steer = 'autorun';
+    fresh(1, 0.3);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5; camera.update();
+    af.lockedOn = 1; af.locked = 1;                            -- engaging locks on (and the camera with it)
+    player.locked = 1;
+    camera.update();
+    eq(camera.O.active, true, 'still held by xifui');
+    local before = player.yaw;
+    cursor.x = cursor.x + 50; camera.update();
+    near((drawn()), 1 - 50 * per, 'the mouse turns it');
+    near(player.yaw, before, 'the character is left facing the target');
+    local k = keys({ 0x11 });
+    eq(k[0x11], 0x80, 'W goes to the game: it moves around the target');
+    eq(af.running, 0, 'no auto-run');
+    buttons[2] = nil; mouse(0x205);
+    clock = clock + 2; camera.update(); camera.update();
+    eq(camera.O.active, true, 'let go: still held by xifui');
+    af.lockedOn, af.locked, player.locked = 0, 0, 0;
+    S.steer = nil;
 end);
 
 test('after first person xifui takes the camera back at once, at the zoom it had', function ()
