@@ -159,7 +159,8 @@ end
 -- while that one is up. Those without one go whenever XIHQ is on, as XIHQ does their job another way.
 M.NATIVE_HUD = {
     { by = 'minimap', names = minimap.COMPASS },                      -- the compass
-    { by = 'party',   names = { partywin = true, buff = true } },     -- the party list; your status icons (on your row)
+    { by = 'party',   names = { partywin = true } },                  -- the party list
+    { by = 'buffs',   names = { buff = true } },                      -- your status icons
     -- the target window; and gaugewin, the box over the command menu while you fight (its 128x44 layout sits
     -- there, it opens on engaging and closes on disengaging): your enemy's name and HP, which XIHQ's bar shows
     { by = 'target',  names = { targetwi = true, gaugewin = true } },

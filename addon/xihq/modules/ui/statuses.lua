@@ -277,6 +277,7 @@ function M.mine(opts)
             if not used[k] and rec.id == id then used[k] = true; timer = rec; break; end
         end
         local e = entry(id, tracked[id], me);
+        e.self = true;
         if timer and timer.ends then e.left = math.max(0, timer.ends - now); end
         if not (opts and opts.mine and not e.mine) then out[#out + 1] = e; end
     end
@@ -323,6 +324,27 @@ function M.fmt(left)
     if left >= 3600 then return ('%dh'):format(math.floor(left / 3600)); end
     if left >= 60 then return ('%dm'):format(math.floor(left / 60)); end
     return ('%ds'):format(math.ceil(left));
+end
+
+-- ---------------------------------------------------------------- buffs and debuffs
+
+-- The statuses that harm you (the game's resources don't say which): the ailments, damage over time, stats
+-- and gauges lowered, restrictions and the bard songs and spells foes put on you. Everything else is a buff.
+M.DEBUFFS = set { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 28, 29,
+    30, 31, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
+    148, 149, 155, 156, 157, 167, 168, 174, 175, 177, 186, 189, 192, 193, 194, 223, 259, 260, 261, 262, 263, 404,
+    572, 597 };
+
+function M.isDebuff(id) return M.DEBUFFS[id] == true; end
+
+---Your statuses split in two, each in the game's order with its time left: buffs, debuffs.
+function M.split()
+    local good, bad = {}, {};
+    for _, e in ipairs(M.mine()) do
+        local into = M.isDebuff(e.id) and bad or good;
+        into[#into + 1] = e;
+    end
+    return good, bad;
 end
 
 return M;

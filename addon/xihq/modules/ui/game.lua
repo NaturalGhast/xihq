@@ -166,7 +166,15 @@ function M.buffs()
     return out;
 end
 
+---A status's name ("Protect"), from the game's resources; '' when there is none.
 function M.buffName(id)
+    local ok, v = pcall(function () return res():GetString('buffs.names', id); end);
+    if ok and type(v) == 'string' and v ~= '' then return v; end
+    return '';
+end
+
+---What a status does ("Defense is enhanced."), from its icon's entry; '' when there is none.
+function M.buffDesc(id)
     local ok, icon = pcall(function () return res():GetStatusIconById(id); end);
     if ok and icon then return M.text(icon.Description); end
     return '';

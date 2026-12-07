@@ -1,6 +1,6 @@
 --[[
-* XIHQ - what stays on screen: your HP/MP/TP, your cast bar, your target and its cast bar, your party, and
-* the menu bar. HUD Layout (/xihq hudlayout) moves and sizes each of them.
+* XIHQ - what stays on screen: your HP/MP/TP, your EXP, your buffs and debuffs, your cast bar, your target
+* and its cast bar, your party, and the menu bar. HUD Layout (/xihq hudlayout) moves and sizes each of them.
 --]]
 
 local imgui = require('imgui');
@@ -49,47 +49,152 @@ function M.statusIconState(id)
     return 'not tried';
 end
 
-local function bar(dl, x, y, w, h, label, value, frac, col, s)
-    theme.gauge(dl, x, y + 18 * s, x + w, y + 18 * s + h, frac, col);
-    W.text(dl, x + 2 * s, y, label, theme.C.dim, 12, true);
-    W.textRight(dl, x + w - 2 * s, y - 2 * s, tostring(value), theme.C.title, 16, true);
+M.PARAM_GAP = 14;       -- between the bars
+M.PARAM_TAG = 19;       -- the tag's strip over the bars
+M.PARAM_BAR = 9;        -- a bar's height
+M.PARAM_NUM = 24;       -- the numbers' size
+M.PARAM_LABEL = 14;
+M.PARAM_TAG_COL = { 1.00, 0.62, 0.20, 1 };
+
+---The tag over the bars: your support job and its level ("/WHM37"); '' with none.
+function M.paramTag(me)
+    if not me or (me.sub or 0) == 0 then return ''; end
+    local j = game.job(me.sub);
+    if j == '' then return ''; end
+    return ('/%s%d'):format(j, me.subLevel or 0);
+end
+
+---Where the three bars go in a window w across (at 1080p): { x0, x1 } each, HP, MP, TP.
+function M.paramSlots(x, w, s)
+    local gap = M.PARAM_GAP * s;
+    local bw = (w - gap * 2) / 3;
+    local out = {};
+    for i = 0, 2 do out[#out + 1] = { x + (bw + gap) * i, x + (bw + gap) * i + bw }; end
+    return out;
+end
+
+M.PARAM_RIM = { 0.80, 0.62, 0.36, 1 };   -- the frame drawn when no pieces are imported
+
+-- A bar's gauge: the imported track and gold frame (else drawn), with a bright fill, lighter along its top.
+local function paramGauge(dl, x0, y0, x1, y1, frac, col, s)
+    local P, h = theme.P, y1 - y0;
+    frac = math.max(0, math.min(1, frac or 0));
+    local framed = theme.hpiece(dl, P.gaugeTrack, x0, y0, x1, y1);
+    if not framed then dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.05, 0.05, 0.05 }, 0.9), h / 2); end
+    if frac > 0 then
+        local fx = x0 + (x1 - x0) * frac;
+        local lit = { col[1] + (1 - col[1]) * 0.4, col[2] + (1 - col[2]) * 0.4, col[3] + (1 - col[3]) * 0.4, 1 };
+        local top, base = theme.u32(lit), theme.u32(col);
+        local mid = y0 + h * 0.5;
+        dl:AddRectFilledMultiColor({ x0 + 1 * s, y0 + 1 * s }, { fx, mid }, top, top, base, base);
+        dl:AddRectFilled({ x0 + 1 * s, mid }, { fx, y1 - 1 * s }, base);
+    end
+    if framed then
+        theme.hpiece(dl, P.gaugeFrame, x0 - h * 0.15, y0 - h * 0.25, x1 + h * 0.15, y1 + h * 0.25);
+    else
+        dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(M.PARAM_RIM), h / 2, 0, 1.2 * s);
+    end
+end
+
+-- One bar: thin and framed, its name small under its left end and the value large beside the name.
+-- ticks: marks across it (TP's 1000 and 2000).
+local function paramBar(dl, x0, x1, y, label, value, frac, col, s, ticks)
+    local h = M.PARAM_BAR * s;
+    paramGauge(dl, x0, y, x1, y + h, frac, col, s);
+    for k = 1, (ticks or 1) - 1 do
+        local tx = x0 + (x1 - x0) * k / ticks;
+        dl:AddLine({ tx, y + 1 * s }, { tx, y + h - 1 * s }, theme.u32({ 0, 0, 0 }, 0.75), 1.5 * s);
+    end
+    local ny = y + h + 2 * s;
+    W.text(dl, x0 + 4 * s, ny + (M.PARAM_NUM - M.PARAM_LABEL) * 0.62 * s, label, theme.C.text, M.PARAM_LABEL, 'number');
+    W.text(dl, x0 + 34 * s, ny, tostring(value), theme.C.title, M.PARAM_NUM, 'number');
 end
 
 local function drawParams(win)
     local s, dl = win.s, win.dl;
     local me = game.me();
     if not me then return; end
-    local gap = 12 * s;
-    local bw = (win.w - gap * 2) / 3;
-    local h = 8 * s;
-    local y = win.y + 28 * s;
-    bar(dl, win.x, y, bw, h, 'HP', me.hp, me.hpp / 100, me.hpp <= 25 and theme.C.bad or theme.C.hp, s);
-    bar(dl, win.x + bw + gap, y, bw, h, 'MP', me.mp, me.mpp / 100, theme.C.mp, s);
-    bar(dl, win.x + (bw + gap) * 2, y, bw, h, 'TP', me.tp, math.min(me.tp, 3000) / 3000, me.tp >= 1000 and theme.C.accent or theme.C.tp, s);
-    for k = 1, 2 do   -- TP thresholds
-        local tx = win.x + (bw + gap) * 2 + bw * k / 3;
-        dl:AddLine({ tx, y + 18 * s }, { tx, y + 18 * s + h }, theme.u32({ 0, 0, 0 }, 0.7), 1.5 * s);
+    local tag = M.paramTag(me);
+    if tag ~= '' then W.text(dl, win.x + 4 * s, win.y, tag, M.PARAM_TAG_COL, 13, true); end
+    local y = win.y + M.PARAM_TAG * s;
+    local at = M.paramSlots(win.x, win.w, s);
+    paramBar(dl, at[1][1], at[1][2], y, 'HP', me.hp, me.hpp / 100, me.hpp <= 25 and theme.C.bad or theme.C.hp, s);
+    paramBar(dl, at[2][1], at[2][2], y, 'MP', me.mp, me.mpp / 100, theme.C.mp, s);
+    paramBar(dl, at[3][1], at[3][2], y, 'TP', me.tp, math.min(me.tp, 3000) / 3000,
+        me.tp >= M.TP_READY and M.TP_READY_COL or M.TP_COL, s, 3);
+end
+
+-- ---------------------------------------------------------------- experience
+
+M.EXP_LO, M.EXP_HI = { 0.98, 0.42, 0.05, 1 }, { 1.00, 0.76, 0.28, 1 };
+M.LIMIT_LO, M.LIMIT_HI = { 0.10, 0.55, 0.95, 1 }, { 0.40, 0.90, 1.00, 1 };
+M.LIMIT_MAX = 10000;    -- limit points to a merit point
+
+---A number with thousands marked: 111404 -> "111,404".
+function M.commas(n)
+    local t = tostring(math.floor(tonumber(n) or 0));
+    local neg = t:sub(1, 1) == '-';
+    if neg then t = t:sub(2); end
+    local out = t:reverse():gsub('(%d%d%d)', '%1,'):reverse();
+    if out:sub(1, 1) == ',' then out = out:sub(2); end
+    return (neg and '-' or '') .. out;
+end
+
+---What the EXP bar shows: { job, level, label ('EXP' or 'LIMIT'), cur, need, frac, extra } or nil.
+---With limit points on (the game's Limit Mode): limit points to the next merit point, and your merits.
+function M.expInfo()
+    local me = game.me();
+    if not me then return nil; end
+    local p = AshitaCore:GetMemoryManager():GetPlayer();
+    local function num(fn)
+        local ok, v = pcall(function () return p[fn](p); end);
+        return (ok and type(v) == 'number') and v or 0;
     end
-    -- status effects above
-    local buffs = game.buffs();
-    local isz = 22 * s;
-    for i, id in ipairs(buffs) do
-        if i > 16 then break; end
-        local bx = win.x + (i - 1) * (isz + 3 * s);
-        local icon = statusIcon(id);
-        if icon then
-            dl:AddImage(icon.ptr, { bx, win.y }, { bx + isz, win.y + isz }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
-        else
-            dl:AddRectFilled({ bx, win.y }, { bx + isz, win.y + isz }, theme.u32({ 0.2, 0.2, 0.25 }, 0.9), 3 * s);
-        end
-        local mx, my = imgui.GetMousePos();
-        if mx >= bx and mx <= bx + isz and my >= win.y and my <= win.y + isz then
-            W.tip({ { game.buffName(id), theme.C.title, 14, true } });
-        end
+    local okM, mode = pcall(function () return p:GetIsLimitModeEnabled(); end);
+    local out = { job = game.job(me.job), level = me.level };
+    if okM and (mode == true or mode == 1) then
+        out.label, out.cur, out.need = 'LIMIT', num('GetLimitPoints'), M.LIMIT_MAX;
+        local merits, most = num('GetMeritPoints'), num('GetMeritPointsMax');
+        out.extra = most > 0 and ('Merits %d/%d'):format(merits, most) or ('Merits %d'):format(merits);
+    else
+        out.label, out.cur, out.need = 'EXP', num('GetExpCurrent'), num('GetExpNeeded');
+    end
+    out.frac = out.need > 0 and math.max(0, math.min(1, out.cur / out.need)) or 0;
+    return out;
+end
+
+local function drawExp(win)
+    local s, dl = win.s, win.dl;
+    local k = M.expInfo();
+    if not k then return; end
+    local x0, x1 = win.x, win.x + win.w;
+    local y0, y1 = win.y + 2 * s, win.y + 6 * s;
+    dl:AddRectFilled({ x0, y0 - 1 * s }, { x1, y1 + 1 * s }, theme.u32({ 0.04, 0.04, 0.05 }, 0.8), 2 * s);
+    if k.frac > 0 then
+        local lo, hi = k.label == 'LIMIT' and M.LIMIT_LO or M.EXP_LO, k.label == 'LIMIT' and M.LIMIT_HI or M.EXP_HI;
+        local fx = x0 + (x1 - x0) * k.frac;
+        dl:AddRectFilledMultiColor({ x0, y0 }, { fx, y1 }, theme.u32(lo), theme.u32(hi), theme.u32(hi), theme.u32(lo));
+    end
+    dl:AddRect({ x0, y0 - 1 * s }, { x1, y1 + 1 * s }, theme.u32({ 0, 0, 0 }, 0.8), 2 * s, 0, 1 * s);
+    local ty, x = y1 + 4 * s, x0 + 2 * s;
+    local function put(text, col, size, face, dy)
+        W.text(dl, x, ty + (dy or 0) * s, text, col, size, face);
+        x = x + W.measure(text, size, face) + 4 * s;
+    end
+    put(k.job, theme.C.title, 14, true);
+    put('Lv', theme.C.dim, 11, 'label', 2);
+    put(tostring(k.level), theme.C.title, 14, true);
+    x = x + 10 * s;
+    put(k.label, theme.C.dim, 11, 'label', 2);
+    put(('%s/%s'):format(M.commas(k.cur), M.commas(k.need)), theme.C.title, 14, true);
+    if k.extra then
+        x = x + 10 * s;
+        put(k.extra, theme.C.dim, 13);
     end
 end
 
 -- ---------------------------------------------------------------- cast bars
+
 
 local casting = require('modules.ui.casting');
 M.CAST_COL = { 1.00, 0.46, 0.72, 1 };          -- FFXIV's pink fill
@@ -209,6 +314,47 @@ local function setting(key)
 end
 M.setting = setting;
 
+---A status's tooltip: its name, then what it does (and "Yours" on someone else's that you put there).
+function M.statusTip(st)
+    local name, desc = game.buffName(st.id), game.buffDesc(st.id);
+    local lines = {};
+    if name ~= '' then lines[#lines + 1] = { name, theme.C.title, 15, true }; end
+    if desc ~= '' and desc ~= name then lines[#lines + 1] = { desc, theme.C.text, 13, wrap = true }; end
+    if #lines == 0 then lines[1] = { ('Status %d'):format(st.id), theme.C.title, 15, true }; end
+    if st.mine and not st.self then lines[#lines + 1] = { 'Yours', theme.C.dim, 12 }; end
+    return lines;
+end
+
+-- ---------------------------------------------------------------- your buffs and debuffs
+
+M.STATUS_SIZE, M.STATUS_PER_ROW = 28, 10;
+M.STATUS_ROW = M.STATUS_SIZE + 17;    -- an icon and its time under it
+M.STATUS_ROW_GAP = 3;
+
+---Your buffs or your debuffs ('buffs' / 'debuffs'), in the game's order with their time left.
+function M.myStatuses(which)
+    local good, bad = statuses.split();
+    return which == 'debuffs' and bad or good;
+end
+
+---How tall the Buffs or Debuffs window is with n statuses (at 1080p): a row for each ten, at least one.
+function M.statusWinHeight(n)
+    local rows = math.max(1, math.ceil((n or 0) / M.STATUS_PER_ROW));
+    return rows * M.STATUS_ROW + (rows - 1) * M.STATUS_ROW_GAP;
+end
+
+function M.statusWinWidth() return M.STATUS_PER_ROW * (M.STATUS_SIZE + 3) - 3; end
+
+local function drawStatusWin(win, which)
+    local list = M.myStatuses(which);
+    local per = M.STATUS_PER_ROW;
+    for r = 0, math.ceil(#list / per) - 1 do
+        local row = {};
+        for i = r * per + 1, math.min(#list, r * per + per) do row[#row + 1] = list[i]; end
+        M.drawStatuses(win.dl, win.x, win.y + r * (M.STATUS_ROW + M.STATUS_ROW_GAP) * win.s, win.w, row, M.STATUS_SIZE, win.s);
+    end
+end
+
 ---A row of status icons, the time left under each (FFXIV's "28s"); a tip with its name. Returns how many fit.
 ---inside: the time over the icon's foot instead (the party list's, with its TP gauge under the icons).
 function M.drawStatuses(dl, x, y, maxW, list, size, s, inside)
@@ -226,7 +372,8 @@ function M.drawStatuses(dl, x, y, maxW, list, size, s, inside)
             -- no picture for it: a tile with its name's first letters, so it still shows
             dl:AddRectFilled({ bx, y }, { bx + isz, y + isz }, theme.u32({ 0.2, 0.2, 0.25 }, 0.9), 3 * s);
             dl:AddRect({ bx, y }, { bx + isz, y + isz }, theme.u32(theme.C.line), 3 * s, 0, 1 * s);
-            local name = game.buffName(st.id) or '';
+            local name = game.buffName(st.id);
+            if name == '' then name = game.buffDesc(st.id); end
             W.textCentre(dl, bx + isz / 2, y + isz * 0.22, name ~= '' and name:sub(1, 2) or tostring(st.id), theme.C.title, 11, true);
         end
         local t = statuses.fmt(st.left);
@@ -240,9 +387,7 @@ function M.drawStatuses(dl, x, y, maxW, list, size, s, inside)
             W.textCentre(dl, bx + isz / 2, y + isz, t, M.STATUS_TIME, size >= 22 and 12 or 11, true);
         end
         if mx >= bx and mx <= bx + isz and my >= y and my <= y + isz then
-            local lines = { { game.buffName(st.id), theme.C.title, 14, true } };
-            if st.mine then lines[#lines + 1] = { 'Yours', theme.C.dim, 12 }; end
-            W.tip(lines);
+            W.tip(M.statusTip(st));
         end
         n = n + 1;
     end
@@ -969,8 +1114,19 @@ end
 
 function M.defs()
     return {
-        { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 420, h = 90, x = 0.5, anchorX = 0.5, y = 0.84, draw = drawParams,
-          stack = 'bottom', stackOrder = 100, stackGap = 10 },   -- just above the hotbars shown
+        { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 560, h = 56, x = 0.5, anchorX = 0.5, y = 0.84, draw = drawParams,
+          stack = 'bottom', stackOrder = 100, stackGap = 6 },    -- over the EXP bar
+        { id = 'exp', label = 'EXP Bar', hud = true, w = 600, h = 26, x = 0.5, anchorX = 0.5, y = 0.88, draw = drawExp,
+          stack = 'bottom', stackOrder = 99, stackGap = 6,       -- just above the hotbars shown
+          visible = function () return game.me() ~= nil; end },
+        { id = 'buffs', label = 'Buffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW, x = 0.82, anchorX = 1, y = 0.03,
+          draw = function (win) drawStatusWin(win, 'buffs'); end,
+          height = function () return M.statusWinHeight(#M.myStatuses('buffs')); end,
+          visible = function () return #M.myStatuses('buffs') > 0; end },
+        { id = 'debuffs', label = 'Debuffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW, x = 0.82, anchorX = 1, y = 0.19,
+          draw = function (win) drawStatusWin(win, 'debuffs'); end,
+          height = function () return M.statusWinHeight(#M.myStatuses('debuffs')); end,
+          visible = function () return #M.myStatuses('debuffs') > 0; end },
         { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.05, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.015, y = 0.30, draw = drawParty,

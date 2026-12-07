@@ -1515,7 +1515,7 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     local gamestate = require('lib.gamestate');
     local S, wm = ui.S, ui.wm;
     local was = {};
-    for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do was[id] = wm.isOpen(id); wm.open(id); end
+    for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar', 'buffs' }) do was[id] = wm.isOpen(id); wm.open(id); end
     local realE, realM = gamestate.event, gamestate.menu;
     gamestate.event = function () return false; end
     gamestate.menu = function () return ''; end
@@ -1528,8 +1528,11 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     end
     wm.close('party');
     h = ui.nativeHidden();
-    eq(h.partywin, nil, 'XIHQ\'s party list hidden: the game\'s shows'); eq(h.buff, nil, 'and its status icons');
+    eq(h.partywin, nil, 'XIHQ\'s party list hidden: the game\'s shows'); eq(h.buff, true, 'its status icons still hidden');
     eq(h.targetwi, true, 'the others still hidden');
+    wm.close('buffs');
+    eq(ui.nativeHidden().buff, nil, "XIHQ's Buffs hidden: the game's status icons show");
+    wm.open('buffs');
     wm.open('party');
     S.native_hud = true;
     eq(ui.nativeHidden(), nil, "Show the game's own HUD: none hidden");
@@ -2473,7 +2476,7 @@ test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until
     eq(hl.draft.parameters.y, 408, 'snapped y');
     eq(S.windows.parameters.x, 100, 'not saved: the bar stays where it was');
     hl.move('parameters', 5000, -50, 1920, 1080);
-    eq(hl.draft.parameters.x, 1920 - 420, 'kept on the screen (right)');
+    eq(hl.draft.parameters.x, 1920 - wm.defs.parameters.w, 'kept on the screen (right)');
     eq(hl.draft.parameters.y, 0, 'kept on the screen (top)');
     -- sizes step through FFXIV-like steps, keeping the middle
     eq(hl.step(1.0, 1), 1.1, 'one up');
@@ -2483,7 +2486,7 @@ test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until
     hl.move('parameters', 400, 400, 1920, 1080);
     hl.resize('parameters', 2.0, 1920, 1080);
     eq(hl.draft.parameters.size, 2.0, 'sized');
-    eq(hl.draft.parameters.x, 192, 'the middle stays put (x), on the grid');
+    eq(hl.draft.parameters.x, math.floor((400 - wm.defs.parameters.w / 2) / 8 + 0.5) * 8, 'the middle stays put (x), on the grid');
     -- the element is drawn at its own size
     local seen;
     local def = wm.defs.parameters;
@@ -2497,10 +2500,10 @@ test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until
     hl.draft.target.open = false;
     hl.save();
     eq(S.windows.parameters.size, 2.0, 'saved: size');
-    eq(S.windows.parameters.x, 192, 'saved: place');
+    eq(S.windows.parameters.x, math.floor((400 - wm.defs.parameters.w / 2) / 8 + 0.5) * 8, 'saved: place');
     eq(S.windows.target.open, false, 'saved: hidden');
     eq(S.hud_layout, 1, 'layout 1 in use');
-    eq(S.hud_layouts[1].parameters.x, 192, 'layout 1 kept');
+    eq(S.hud_layouts[1].parameters.x, S.windows.parameters.x, 'layout 1 kept');
     -- layout 2: starts as the one shown; saved apart from 1
     hl.pick(2);
     hl.default('parameters');
@@ -2661,9 +2664,12 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
         eq(math.abs(y1 + h1 - (sh - m)) <= 1, true, what .. ': hotbar 1 at the bottom');
         eq(math.abs(y2 + h2 - (y1 - g)) <= 1, true, what .. ': hotbar 2 just above it');
         eq(math.abs(y4 + h4 - (y2 - g)) <= 1, true, what .. ': then hotbar 4 (3 is hidden)');
+        local ex, ey, ew, eh = home('exp', sw, sh);
+        eq(math.abs(ex + ew / 2 - sw / 2) <= 1, true, what .. ': the EXP bar centred');
+        eq(math.abs(ey + eh - (y4 - g - 6 * b)) <= 1, true, what .. ': the EXP bar just above the hotbars shown');
         local px, py, pw, ph = home('parameters', sw, sh);
         eq(math.abs(px + pw / 2 - sw / 2) <= 1, true, what .. ': HP/MP/TP centred');
-        eq(math.abs(py + ph - (y4 - g - 10 * b)) <= 1, true, what .. ': HP/MP/TP just above the hotbars shown');
+        eq(math.abs(py + ph - (ey - g - 6 * b)) <= 1, true, what .. ': HP/MP/TP just above the EXP bar');
         local _, cy, _, ch = home('castbar', sw, sh);
         eq(math.abs(cy + ch - (py - g - 10 * b)) <= 1, true, what .. ': the cast bar above it');
         eq(y3 + h3 <= cy - g + 1, true, what .. ': the hidden hotbar above them all');
@@ -5826,6 +5832,118 @@ test('The game\'s Yes / No boxes: XIHQ\'s box asks the same, answered with the g
     noErrors();
     for k, v in pairs(real) do C[k] = v; end
     C.at = nil; C.reset();
+end);
+
+test('HUD: status names in tips; your buffs and debuffs in their own windows; the bars, their tag and the EXP bar', function ()
+    local hud = require('modules.ui.windows.hud');
+    local st = require('modules.ui.statuses');
+    local wm = ui.wm;
+    local NAMES = { [40] = 'Protect', [33] = 'Haste', [4] = 'Paralysis' };
+    local DESC = { [40] = 'Defense is enhanced.', [33] = 'Attack speed is increased.', [4] = 'Paralyzed.' };
+    local realIcon, realBuffs = resource.GetStatusIconById, player.GetBuffs;
+    local keep = {};
+    for _, k in ipairs({ 'GetSubJob', 'GetSubJobLevel', 'GetIsLimitModeEnabled', 'GetLimitPoints', 'GetMeritPoints', 'GetMeritPointsMax' }) do
+        keep[k] = rawget(player, k);
+    end
+    local realTip, realDL = W.tip, imgui.GetWindowDrawList;
+    local was = {};
+    for _, id in ipairs({ 'party', 'buffs', 'debuffs', 'parameters', 'exp' }) do was[id] = wm.isOpen(id); end
+    local ok, err = pcall(function ()
+    resource.GetString = function (_, t, id) if t == 'buffs.names' then return NAMES[id]; end return nil; end
+    resource.GetStatusIconById = function (_, id) return { Description = { DESC[id] or '' } }; end   -- no picture
+    -- the name from the game's status names; what it does from its icon's entry
+    eq(game.buffName(40), 'Protect', 'its name');
+    eq(game.buffDesc(40), 'Defense is enhanced.', 'what it does');
+    eq(game.buffName(999), '', 'none: empty');
+    local tip = hud.statusTip({ id = 40 });
+    eq(tip[1][1] .. ' | ' .. tip[2][1], 'Protect | Defense is enhanced.', 'the tip: its name, then what it does');
+    eq(tip[2].wrap, true, 'the description wraps');
+    eq(#hud.statusTip({ id = 40, mine = true, self = true }), 2, 'yours on you: no "Yours"');
+    eq(hud.statusTip({ id = 40, mine = true })[3][1], 'Yours', 'yours on someone else');
+    NAMES[40] = nil;
+    eq(hud.statusTip({ id = 40 })[1][1], 'Defense is enhanced.', 'no name: what it does alone');
+    NAMES[40] = 'Protect';
+
+    -- your statuses split: buffs and debuffs, each in the game's order
+    player.GetBuffs = function () return { [0] = 40, [1] = 4, [2] = 33, [3] = 255 }; end
+    local good, bad = st.split();
+    eq(#good .. ' ' .. #bad, '2 1', 'two buffs, one debuff');
+    eq(good[1].id .. ' ' .. good[2].id .. ' ' .. bad[1].id, '40 33 4', 'in order');
+    eq(st.isDebuff(2) and st.isDebuff(134) and not st.isDebuff(33), true, 'Sleep and Dia harm you; Haste does not');
+    eq(hud.statusWinHeight(0), hud.STATUS_ROW, 'one row at least');
+    eq(hud.statusWinHeight(11), hud.STATUS_ROW * 2 + hud.STATUS_ROW_GAP, 'a row for each ten');
+    eq(wm.defs.buffs ~= nil and wm.defs.debuffs ~= nil and wm.defs.exp ~= nil, true, 'Buffs, Debuffs and the EXP bar are HUD elements');
+    local listed = {};
+    for _, def in ipairs(require('modules.ui.hudlayout').elements()) do listed[def.id] = true; end
+    eq(listed.buffs and listed.debuffs and listed.exp, true, 'in HUD Layout');
+
+    -- drawn: the buffs in one window, the debuff in the other, none over the bars
+    local texts = {};
+    imgui.GetWindowDrawList = function ()
+        return setmetatable({ AddText = function (_, _, _, t) texts[#texts + 1] = t; end },
+            { __index = function () return function () end; end });
+    end
+    local function seen()
+        local n = {};
+        for _, t in ipairs(texts) do n[t] = (n[t] or 0) + 1; end
+        texts = {};
+        return n;
+    end
+    player.GetSubJob = function () return 3; end
+    player.GetSubJobLevel = function () return 37; end
+    wm.close('party');
+    for _, id in ipairs({ 'buffs', 'debuffs', 'parameters', 'exp' }) do wm.open(id); end
+    frames(1);
+    noErrors();
+    local n = seen();
+    eq((n['Pr'] or 0) > 0 and (n['Ha'] or 0) > 0 and (n['Pa'] or 0) > 0, true, 'each status drawn (a lettered tile: no picture)');
+    eq((n['/WHM37'] or 0) > 0, true, 'the tag over the bars: your support job');
+    eq((n['HP'] or 0) > 0 and (n['MP'] or 0) > 0 and (n['TP'] or 0) > 0, true, 'the bars\' names');
+    eq((n['80'] or 0) > 0 and (n['30'] or 0) > 0 and (n['1200'] or 0) > 0, true, 'HP, MP and TP');
+    eq((n['100/1,000'] or 0) > 0 and (n['EXP'] or 0) > 0 and (n['Lv'] or 0) > 0, true, 'the EXP bar');
+    wm.close('debuffs');
+    frames(1);
+    n = seen();
+    eq(n['Pa'], nil, 'the debuff is in the Debuffs window');
+    eq((n['Pr'] or 0) > 0, true, 'the buffs still shown');
+    wm.close('buffs');
+    frames(1);
+    n = seen();
+    eq(n['Pr'], nil, 'the buffs are in the Buffs window, not on the bars');
+    -- the tip by an icon
+    wm.open('buffs');
+    frames(1);
+    local at = wm.hudInfo.buffs;
+    local tipped;
+    W.tip = function (lines) tipped = lines; end
+    mouse.x, mouse.y = at.x + 4, at.y + 4;
+    frames(1);
+    mouse.x, mouse.y = 0, 0;
+    eq(tipped and tipped[1][1], 'Protect', 'hovering the first buff: its name');
+
+    -- EXP: thousands marked; Limit Mode: limit points to the next merit point
+    eq(hud.commas(111404) .. ' ' .. hud.commas(999) .. ' ' .. hud.commas(1000000), '111,404 999 1,000,000', 'commas');
+    local e = hud.expInfo();
+    eq(('%s %s %d/%d'):format(e.job, e.label, e.cur, e.need), 'WHM EXP 100/1000', 'EXP');
+    player.GetIsLimitModeEnabled = function () return true; end
+    player.GetLimitPoints = function () return 2345; end
+    player.GetMeritPoints = function () return 3; end
+    player.GetMeritPointsMax = function () return 30; end
+    e = hud.expInfo();
+    eq(('%s %d/%d %s'):format(e.label, e.cur, e.need, e.extra), 'LIMIT 2345/10000 Merits 3/30', 'limit points');
+    frames(1);
+    n = seen();
+    eq((n['2,345/10,000'] or 0) > 0 and (n['LIMIT'] or 0) > 0 and (n['Merits 3/30'] or 0) > 0, true, 'drawn');
+    noErrors();
+    end);
+    W.tip, imgui.GetWindowDrawList = realTip, realDL;
+    resource.GetString, resource.GetStatusIconById, player.GetBuffs = nil, realIcon, realBuffs;
+    for k, v in pairs(keep) do player[k] = v; end
+    for _, k in ipairs({ 'GetSubJob', 'GetSubJobLevel', 'GetIsLimitModeEnabled', 'GetLimitPoints', 'GetMeritPoints', 'GetMeritPointsMax' }) do
+        if keep[k] == nil then player[k] = nil; end
+    end
+    for id, open in pairs(was) do if open then wm.open(id); else wm.close(id); end end
+    if not ok then error(err, 0); end
 end);
 
 return results;
