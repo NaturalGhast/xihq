@@ -18,15 +18,17 @@ local function getDevice()
 end
 
 local D3DX_FILTER_NONE = 1;
+M.FILTER_SMOOTH = 4;   -- D3DX_FILTER_TRIANGLE: the picture scaled to fill the texture, smoothly
 
 ---A texture from image bytes. Sizes must already be powers of two for an exact copy (the importer pads them).
-local function fromMemory(data, size, colorKey, filter)
+---dim: the texture's width and height (the picture scaled to it; give a filter), else the picture's own.
+local function fromMemory(data, size, colorKey, filter, dim)
     if not okD3d then return nil; end
     local dev = getDevice() or AshitaCore:GetDirect3DDevice();
     if dev == nil or data == nil or size == nil or size <= 0 then return nil; end
     local raw = ffi.new('IDirect3DTexture8*[1]');
     local ok, result = pcall(ffi.C.D3DXCreateTextureFromFileInMemoryEx, ffi.cast('IDirect3DDevice8*', dev), data, size,
-        0xFFFFFFFF, 0xFFFFFFFF, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED,
+        dim or 0xFFFFFFFF, dim or 0xFFFFFFFF, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED,
         filter or D3DX_FILTER_NONE, filter or D3DX_FILTER_NONE, colorKey or 0, nil, nil, raw);
     if not ok or result ~= 0 or raw[0] == nil then return nil; end
     local image = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', raw[0]));

@@ -4,7 +4,7 @@
 * hotbars), its tooltip, its rules (the MP / TP it needs, a cooldown, waiting on its actions' recasts: a
 * hotbar or Actions won't run it before), what it does in a skillchain (so the hotbars light it up when it
 * would close one or burst one), and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
-* macro's icon onto a hotbar.
+* macro's icon onto a hotbar; click it to choose a picture of your own (modules/ui/windows/iconpick).
 --]]
 
 local imgui = require('imgui');
@@ -99,14 +99,24 @@ local function draw(win)
     local dl = imgui.GetWindowDrawList();
     local a = { kind = 'macro', id = M.id, name = (M.name[1] ~= '' and M.name[1]) or ('Macro ' .. M.id) };
 
-    -- the macro's icon: drag it onto a hotbar
+    -- the macro's icon: click for your own picture (the icon picker), drag it onto a hotbar
     local isz = 48 * s;
     imgui.SetCursorScreenPos({ x0, y0 });
     local _, _, hover = W.hit('##meicon', isz, isz);
     theme.slot(dl, x0, y0, x0 + isz, y0 + isz, nil, hover);
     W.actionGlyph(dl, x0, y0, x0 + isz, y0 + isz, a);
     W.dragSource(a);
-    if hover and not W.drag then W.tip({ { 'Drag onto a hotbar', theme.C.dim, 13 } }); end
+    local icons = require('modules.ui.icons');
+    if hover and not W.drag then
+        W.tip({ { 'Click: choose an icon  ·  Drag: onto a hotbar', theme.C.dim, 13 } });
+        if imgui.IsMouseClicked(1) and icons.path(a) then
+            W.openMenu(a.name, { { 'Set icon...', function () require('modules.ui.windows.iconpick').pick(a); end },
+                { 'Reset icon', function () icons.reset(a); end } });
+        end
+    end
+    if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then
+        require('modules.ui.windows.iconpick').pick(a);
+    end
 
     -- name and folder beside it
     local fx = x0 + isz + 12 * s;

@@ -247,6 +247,13 @@ local function drawBar(bar, win)
                 if rclick then
                     local items = { { 'Use', function () M.useSet(set, n); end } };
                     if not locked then items[#items + 1] = { 'Remove', function () M.put(set, n, nil); end }; end
+                    -- your own icon for it (not items: they have theirs)
+                    local icons = require('modules.ui.icons');
+                    if icons.canSet(a) then
+                        local own = { kind = a.kind, id = a.id, name = a.name };
+                        items[#items + 1] = { 'Set icon...', function () require('modules.ui.windows.iconpick').pick(own); end };
+                        if icons.path(own) then items[#items + 1] = { 'Reset icon', function () icons.reset(own); end }; end
+                    end
                     W.openMenu(a.name, items);
                 end
             end

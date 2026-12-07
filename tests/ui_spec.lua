@@ -143,6 +143,9 @@ local targeting = require('modules.targeting.init');
 local keys      = require('modules.keys.init');
 local W         = require('modules.ui.widgets');
 local hotbar    = require('modules.ui.windows.hotbar');
+-- your own icons: no real files touched (their folder would be under the fake install path)
+require('modules.ui.icons').fs = { list = function () return { dirs = {}, files = {} }; end, read = function () return nil; end,
+    mkdir = function () return true; end, kind = function () return nil; end, copy = function () return false; end };
 
 local keySettings = { enabled = true, preset = 'game', turn_rate = 180, binds = {} };
 keys.init(keySettings, function () end);
@@ -911,7 +914,7 @@ end);
 test('Actions: every category draws, magic says whose it is, search finds across them', function ()
     ui.wm.open('actions');
     local actions = require('modules.ui.windows.actions');
-    for _, cat in ipairs({ 'ja', 'ws', 'ma1', 'general', 'macros' }) do
+    for _, cat in ipairs({ 'ja', 'ws', 'magic', 'ma:t1', 'general', 'macros' }) do
         _G.lastIds = {};
         frames(1);
         noErrors();
@@ -6355,5 +6358,339 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     mm.forget();
     if not ok then error(err, 0); end
 end);
+
+-- ---------------------------------------------------------------- Actions' categories; your own icons
+do
+    local actcats = require('modules.ui.actcats');
+    local icons = require('modules.ui.icons');
+    local iconpick = require('modules.ui.windows.iconpick');
+    local wm = ui.wm;
+
+    -- the client's lists for these tests: spells of two skills, abilities of four jobs, weapon skills of two weapons
+    local SPELLS = {
+        [1] = { Name = { 'Cure' }, Description = { 'Restores HP.' }, Type = 1, Skill = 33, LevelRequired = { [4] = 1, [6] = 3 }, ManaCost = 8, Targets = 0x1F, Element = 6 },
+        [144] = { Name = { 'Fire' }, Description = { 'Fire damage.' }, Type = 2, Skill = 36, LevelRequired = { [5] = 1 }, ManaCost = 7, Targets = 0x20, Element = 0 },
+        [300] = { Name = { 'Unused' }, Type = 2, Skill = 36, LevelRequired = {} },   -- no job learns it
+    };
+    local ABILITIES = {
+        [0x210] = { Id = 0x10, Name = { 'Provoke' }, Type = 1, Targets = 0x20 },
+        [0x220] = { Id = 0x20, Name = { 'Benediction' }, Type = 1, Targets = 0x01 },
+        [0x230] = { Id = 0x30, Name = { 'Fire Shot' }, Type = 1, Targets = 0x20 },
+        [0x240] = { Id = 0x40, Name = { 'Searing Light' }, Type = 6, Targets = 0x01 },
+        [0x250] = { Id = 0x50, Name = { 'Resist Sleep' }, Type = 4 },
+        [32] = { Id = 32, Name = { 'Fast Blade' }, Type = 3, Targets = 0x20 },
+        [16] = { Id = 16, Name = { 'Wasp Sting' }, Type = 3, Targets = 0x20 },
+        [230] = { Id = 230, Name = { 'Requiescat' }, Type = 3, Targets = 0x20 },
+    };
+    local function withLists(fn)
+        local realS, realA = resource.GetSpellById, resource.GetAbilityById;
+        resource.GetSpellById = function (_, id) return SPELLS[id]; end
+        resource.GetAbilityById = function (_, id) return ABILITIES[id]; end
+        actcats.forget();
+        local ok, err = pcall(fn);
+        resource.GetSpellById, resource.GetAbilityById = realS, realA;
+        actcats.forget();
+        if not ok then error(err, 0); end
+    end
+    local function ids(list) local t = {}; for _, c in ipairs(list) do t[#t + 1] = c.id; end return table.concat(t, ','); end
+    local function names(list) local t = {}; for _, a in ipairs(list) do t[#t + 1] = a.name .. (a.inactive and '*' or ''); end return table.concat(t, ','); end
+
+    test('Actions: Magic by skill, Weapon Skills by weapon, Job Abilities by job; Show inactive adds the rest, greyed', function ()
+        withLists(function ()
+            local me = { job = 3, level = 10, sub = 0, subLevel = 0 };   -- a WHM
+            local K = { spells = { { kind = 'ma', id = 1, name = 'Cure', type = 1, job = 3, level = 1 } },
+                abilities = { { kind = 'ja', id = 0x20, name = 'Benediction' } },
+                ws = { { kind = 'ws', id = 32, name = 'Fast Blade' } }, mounts = {} };
+            local tree = actcats.tree(K, me, false);
+            eq(ids(tree), 'magic,ws,ja,general,macros', 'only what applies');
+            eq(ids(actcats.find(tree, 'magic').kids), 'ma:33', 'Healing Magic alone');
+            eq(actcats.find(tree, 'ma:33').label, 'Healing Magic');
+            eq(ids(actcats.find(tree, 'ws').kids), 'ws:2', 'the weapon in hand: Sword');
+            eq(ids(actcats.find(tree, 'ja').kids), 'ja:3', 'the main job: White Mage');
+            eq(actcats.find(tree, 'ja:3').label, 'White Mage');
+            eq(names(actcats.find(tree, 'ja:3').list), 'Benediction');
+
+            tree = actcats.tree(K, me, true);
+            eq(ids(tree), 'magic,ws,ja,pet,traits,general,macros', 'every category');
+            eq(ids(actcats.find(tree, 'magic').kids), 'ma:33,ma:36', 'Healing, then Elemental');
+            eq(actcats.find(tree, 'ma:36').active, false, 'Elemental is not for a WHM');
+            eq(names(actcats.find(tree, 'ma:36').list), 'Fire*', 'Fire greyed; a spell no job learns left out');
+            eq(names(actcats.find(tree, 'ma:33').list), 'Cure', 'Cure is yours: not greyed, not twice');
+            eq(ids(actcats.find(tree, 'ws').kids), 'ws:1,ws:2',
+                'every weapon with weapon skills');
+            eq(names(actcats.find(tree, 'ws:2').list), 'Fast Blade,Requiescat*', 'later weapon skills by name');
+            eq(names(actcats.find(tree, 'ws:1').list), 'Wasp Sting*');
+            eq(actcats.find(tree, 'ws:1').active, false);
+            local ja = actcats.find(tree, 'ja').kids;
+            eq(ja[1].id, 'ja:3', 'your main job first');
+            eq(names(actcats.find(tree, 'ja:1').list), 'Provoke*', 'Warrior');
+            eq(names(actcats.find(tree, 'ja:17').list), 'Fire Shot*', 'a shot: Corsair');
+            eq(names(actcats.find(tree, 'pet:15').list), 'Searing Light*', 'a blood pact: Summoner');
+            eq(names(actcats.find(tree, 'traits').list), 'Resist Sleep*', 'traits to read');
+
+            -- a support job: its list is active too
+            me.sub, me.subLevel = 1, 5;
+            tree = actcats.tree(K, me, false);
+            eq(actcats.find(tree, 'ja:1'), nil, 'nothing usable: not shown');
+            tree = actcats.tree(K, me, true);
+            eq(actcats.find(tree, 'ja').kids[2].id, 'ja:1', 'support job second');
+            eq(actcats.find(tree, 'ja:1').active, true);
+        end);
+    end);
+
+    test('Actions: Show inactive is a setting, off by default; every category draws both ways; inactive ones are not used', function ()
+        withLists(function ()
+            local actions = require('modules.ui.windows.actions');
+            local V = actions.view;
+            eq(V.showInactive(), false, 'off by default');
+            wm.open('actions');
+            for _, on in ipairs({ false, true }) do
+                S.actions_inactive = on or nil;
+                V.cache = nil;
+                frames(1);
+                local tree = V.cache;
+                for _, c in ipairs(tree) do
+                    for _, l in ipairs(c.kids or { c }) do
+                        V.cat = l.id;
+                        _G.lastIds = {};
+                        frames(1);
+                        noErrors();
+                        eq(_G.lastIds['##cat' .. c.id], true, 'listed: ' .. c.id);
+                    end
+                    V.cat = c.id;
+                    frames(1);
+                    noErrors();
+                end
+            end
+            -- greyed: no use from its menu, but an icon can be set
+            local fire = { kind = 'ma', id = 144, name = 'Fire', inactive = true };
+            V.actionMenu(fire);
+            eq(W.menu.items[1][1], 'Set icon...', 'no Use for what you cannot use');
+            V.actionMenu({ kind = 'ma', id = 1, name = 'Cure' });
+            eq(W.menu.items[1][1], 'Use');
+            eq(W.menu.items[2][1], 'Set icon...');
+            W.closeMenu();
+            -- a category gone with Show inactive off: back to its parent, or the first
+            S.actions_inactive = nil;
+            V.cat = 'ma:36';
+            V.cache = nil;
+            frames(1);
+            noErrors();
+            eq(V.cat, 'magic', 'back to Magic');
+            wm.close('actions');
+        end);
+    end);
+
+    -- files for the icon tests: { ['Magic/cure.png'] = 'bytes' }, folders made, copies done
+    local function fakeFiles(files)
+        local fs = { files = files, made = {}, copied = {} };
+        local root = icons.root();
+        local function rel(p) p = p:gsub('\\', '/'); local r = root:gsub('\\', '/'); return p:sub(1, #r) == r and p:sub(#r + 1) or nil; end
+        fs.read = function (p) local r = rel(p); return r and files[r] or nil; end
+        fs.kind = function (p) local r = rel(p); return r and files[r] and 'file' or nil; end
+        fs.mkdir = function (p) fs.made[#fs.made + 1] = rel(p) or p; return true; end
+        fs.copy = function (from, to) local r = rel(to); if not r or files[r] then return false; end files[r] = 'copy of ' .. from; fs.copied[#fs.copied + 1] = r; return true; end
+        fs.list = function (p)
+            local r = (rel(p) or ''):gsub('/$', '');
+            local out = { dirs = {}, files = {} };
+            local seen = {};
+            for f in pairs(files) do
+                local inside = r == '' and f or (f:sub(1, #r + 1) == r .. '/' and f:sub(#r + 2) or nil);
+                if inside then
+                    local first, more = inside:match('^([^/]+)(/?)');
+                    if more == '/' then if not seen[first] then seen[first] = true; out.dirs[#out.dirs + 1] = first; end
+                    else out.files[#out.files + 1] = first; end
+                end
+            end
+            return out;
+        end
+        return fs;
+    end
+    local function withFiles(files, fn)
+        local realFs, realMem = icons.fs, require('modules.ui.gfx').fromMemory;
+        local fs = fakeFiles(files);
+        icons.fs = fs;
+        require('modules.ui.gfx').fromMemory = function (data) return data:find('^not') == nil and { ptr = 7, data = data } or nil; end
+        icons.forget();
+        local ok, err = pcall(fn, fs);
+        icons.fs = realFs;
+        require('modules.ui.gfx').fromMemory = realMem;
+        icons.forget();
+        if not ok then error(err, 0); end
+    end
+
+    test('icons: set per action and per macro by path under the icons folder; reset; never outside it', function ()
+        eq(icons.root(), 'C:\\fake\\config\\addons\\xihq\\icons\\');
+        local cure = { kind = 'ma', id = 1, name = 'Cure' };
+        eq(icons.set(cure, 'Magic\\White\\cure.png'), true);
+        eq(rawget(S.action_icons, 'ma:1'), 'Magic/White/cure.png', 'kept by relative path, with /');
+        eq(icons.path(cure), 'Magic/White/cure.png');
+        eq(icons.full('Magic/White/cure.png'), 'C:\\fake\\config\\addons\\xihq\\icons\\Magic\\White\\cure.png');
+        eq(icons.set(cure, '../secret.png'), false, 'no way out of the folder');
+        eq(icons.set(cure, 'C:/x.png'), false, 'nor to a drive');
+        eq(icons.path(cure), 'Magic/White/cure.png', 'unchanged');
+        eq(icons.canSet({ kind = 'item', id = 4112 }), false, 'items have their own');
+        local id = game.newMacro(game.NO_FOLDER);
+        local mac = { kind = 'macro', id = id, name = 'M' };
+        eq(icons.set(mac, 'mine.jpg'), true);
+        eq(game.macro(id).icon, 'mine.jpg', 'a macro keeps its own');
+        eq(rawget(S.action_icons, 'macro:' .. id), nil);
+        eq(icons.reset(mac), true);
+        eq(icons.path(mac), nil);
+        eq(icons.reset(cure), true);
+        eq(icons.path(cure), nil);
+        game.deleteMacro(id);
+    end);
+
+    test('icons: hotbars, Actions and macros draw your picture; a file gone or not a picture draws the glyph', function ()
+        withFiles({ ['cure.png'] = 'png bytes', ['broken.png'] = 'not a picture' }, function ()
+            local drawn;
+            local dl = setmetatable({ AddImage = function (_, ptr) drawn = 'image ' .. tostring(ptr); end,
+                AddCircleFilled = function () drawn = drawn or 'glyph'; end }, { __index = function () return function () end; end });
+            local cure = { kind = 'ma', id = 1, name = 'Cure' };
+            local function draw() drawn = nil; W.actionGlyph(dl, 0, 0, 40, 40, cure); return drawn; end
+            eq(draw(), 'glyph', 'none set');
+            icons.set(cure, 'cure.png');
+            eq(draw(), 'image 7', 'the picture');
+            icons.set(cure, 'gone.png');
+            eq(draw(), 'glyph', 'missing file: the glyph');
+            icons.set(cure, 'broken.png');
+            eq(draw(), 'glyph', 'not a picture: the glyph');
+            -- the hotbar slot, Actions and the macro list all go through the glyph
+            icons.set(cure, 'cure.png');
+            hotbar.put(1, 1, { kind = 'ma', id = 1, name = 'Cure' });
+            wm.open('actions');
+            frames(2);
+            noErrors();
+            wm.close('actions');
+            icons.reset(cure);
+            hotbar.put(1, 1, nil);
+        end);
+    end);
+
+    test('icons: the picker lists folders and pictures; a click sets one; Import copies into the folder shown and sets the first', function ()
+        withFiles({ ['Magic/cure.png'] = 'a', ['Magic/White/regen.png'] = 'b', ['readme.txt'] = 'c', ['top.jpg'] = 'd' }, function (fs)
+            local cure = { kind = 'ma', id = 1, name = 'Cure' };
+            local L = icons.list('');
+            eq(table.concat(L.dirs, ','), 'Magic');
+            eq(table.concat(L.files, ','), 'top.jpg', 'pictures only');
+            L = icons.list('Magic');
+            eq(table.concat(L.dirs, ','), 'White');
+            eq(table.concat(L.files, ','), 'cure.png');
+            -- the window: opened on an action, drawn, every folder walked
+            local opened, answer;
+            iconpick.dialog = function ()
+                return { busy = function () return opened ~= nil and answer == nil; end,
+                    open = function (opts, done) opened = opts; answer = done; return true; end };
+            end
+            eq(iconpick.pick(cure), true);
+            eq(wm.isOpen('iconpick'), true);
+            frames(2);
+            noErrors();
+            iconpick.rel = 'Magic';
+            iconpick.refresh();
+            frames(1);
+            noErrors();
+            -- Import image...: the box's answer, copied in and set
+            iconpick.imported({ 'D:\\pics\\fire.png', 'D:\\pics\\cure.png', 'D:\\pics\\notes.txt' });
+            eq(fs.copied[1], 'Magic/fire.png');
+            eq(fs.copied[2], 'Magic/cure (2).png', 'a name already there gets (2)');
+            eq(icons.path(cure), 'Magic/fire.png', 'the first is set');
+            eq(iconpick.msg[1], 'Not copied: notes.txt');
+            -- picked again: it opens in the folder of the icon it has
+            iconpick.rel = '';
+            iconpick.pick(cure);
+            eq(iconpick.rel, 'Magic');
+            frames(1);
+            noErrors();
+            icons.reset(cure);
+            frames(1);
+            noErrors();
+            wm.close('iconpick');
+            iconpick.dialog = function () return require('lib.opendialog'); end
+        end);
+        eq(icons.safeName('a<b>:c?.png'), 'a_b__c_.png');
+    end);
+
+    test('hotbar and macro editor: Set icon... and Reset icon from the right-click menu; the macro icon opens the picker', function ()
+        withFiles({ ['x.png'] = 'x' }, function ()
+            hotbar.put(1, 1, { kind = 'ws', id = 32, name = 'Fast Blade' });
+            local realRight = W.slot;
+            -- a right-click on the slot: W.slot reports it
+            W.slot = function (id, size, icon, opts)
+                local r = { realRight(id, size, icon, opts) };
+                if id == '##hb1_1' then r[3] = true; end
+                return unpack(r, 1, 5);
+            end
+            W.menu = nil;
+            local ok, err = pcall(frames, 1);
+            W.slot = realRight;
+            if not ok then error(err, 0); end
+            local labels = {};
+            for _, it in ipairs(W.menu and W.menu.items or {}) do labels[#labels + 1] = it[1]; end
+            eq(table.concat(labels, ','):find('Set icon...', 1, true) ~= nil, true, 'menu: ' .. table.concat(labels, ','));
+            for _, it in ipairs(W.menu.items) do if it[1] == 'Set icon...' then it[2](); end end
+            eq(iconpick.target and iconpick.target.kind, 'ws', 'the picker is for the slot');
+            W.closeMenu();
+            wm.close('iconpick');
+            hotbar.put(1, 1, nil);
+        end);
+    end);
+
+    test('wide files and the Open box thread (Windows): a folder listed, a file read and copied; a thread polled to its end', function ()
+        local ffi = require('ffi');
+        if ffi.os ~= 'Windows' then return; end
+        local wfs = require('lib.wfs');
+        local tmp = os.getenv('TEMP') .. '\\xihq_icons_test_' .. tostring(os.time());
+        eq(wfs.mkdir(tmp .. '\\sub\\deeper'), true, 'folders made');
+        local f = io.open(tmp .. '\\a.png', 'wb'); f:write('PNGDATA'); f:close();
+        eq(wfs.read(tmp .. '\\a.png'), 'PNGDATA');
+        eq(wfs.copy(tmp .. '\\a.png', tmp .. '\\sub\\caf\195\169.png'), true, 'a copy, to a name with an accent');
+        eq(wfs.copy(tmp .. '\\a.png', tmp .. '\\sub\\caf\195\169.png'), false, 'never over one there');
+        local L = wfs.list(tmp .. '\\sub');
+        eq(L.dirs[1], 'deeper');
+        eq(L.files[1], 'caf\195\169.png', 'names come back as UTF-8');
+        eq(wfs.kind(tmp), 'dir');
+        eq(wfs.kind(tmp .. '\\nothing'), nil);
+        -- tidy up: the files and folders made
+        pcall(ffi.cdef, 'int xihq_t_DeleteFileW(const uint16_t* p) __asm__("DeleteFileW"); int xihq_t_RemoveDirectoryW(const uint16_t* p) __asm__("RemoveDirectoryW");');
+        os.remove(tmp .. '\\a.png');
+        ffi.C.xihq_t_DeleteFileW((wfs.wide(tmp .. '\\sub\\caf\195\169.png')));
+        for _, d in ipairs({ '\\sub\\deeper', '\\sub', '' }) do ffi.C.xihq_t_RemoveDirectoryW((wfs.wide(tmp .. d))); end
+        eq(wfs.kind(tmp), nil, 'all gone');
+        local od = require('lib.opendialog');
+        eq(ffi.sizeof('xihq_od_OFN'), ffi.abi('64bit') and 152 or 88, "OPENFILENAMEW's size");
+        -- the thread trick, with a call of the same shape that shows nothing: lstrlenW
+        local realProc = od.PROC;
+        od.PROC = { 'kernel32.dll', 'lstrlenW' };
+        local got;
+        eq(od.open({ title = 'x', filter = { { 'Pictures', '*.png' } } }, function (paths) got = paths; end), true);
+        eq(od.busy(), true);
+        local ok2, why = od.open({}, function () end);
+        eq(ok2, false, 'one box at a time: ' .. tostring(why));
+        local t0 = os.clock();
+        while od.busy() and os.clock() - t0 < 5 do od.poll(); end
+        od.PROC = realProc;
+        eq(od.busy(), false, 'the thread ended and was polled');
+        eq(type(got), 'table', 'done() was called');
+        eq(#got, 0, 'no file named');
+    end);
+
+    test('the Open box answer: one full path, or a folder and the names picked in it', function ()
+        local ffi = require('ffi');
+        if ffi.os ~= 'Windows' then return; end
+        local od = require('lib.opendialog');
+        local function buf(s)
+            local b = ffi.new('uint16_t[?]', #s + 2);
+            for i = 1, #s do b[i - 1] = s:byte(i) == 124 and 0 or s:byte(i); end   -- '|' stands for a 0
+            return b;
+        end
+        local one = od.parse(buf('C:\\pics\\a.png|'));
+        eq(#one, 1); eq(one[1], 'C:\\pics\\a.png');
+        local many = od.parse(buf('C:\\pics|a.png|b.jpg|'));
+        eq(#many, 2); eq(many[1], 'C:\\pics\\a.png'); eq(many[2], 'C:\\pics\\b.jpg');
+        eq(#od.parse(buf('|')), 0, 'nothing');
+    end);
+end
 
 return results;

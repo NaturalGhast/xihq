@@ -51,6 +51,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.gearsets').def);
     wm.register(require('modules.ui.windows.logout').def);
     wm.register(require('modules.ui.windows.confirm').def);
+    wm.register(require('modules.ui.windows.iconpick').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.

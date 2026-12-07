@@ -1,60 +1,88 @@
 --[[
-* XIHQ - Actions & Traits, as in FFXIV: categories down the side (job abilities, pet commands, weapon
-* skills, each kind of magic, general actions, your macros), the actions on the right. Magic can be shown
-* for your main job, your support job, or both. A search box looks through everything.
+* XIHQ - Actions & Traits: categories down the side, each with its lists under it (Magic by skill, Weapon
+* Skills by weapon, Job Abilities and Pet Commands by job; Traits, Mounts, General, your Macros: see
+* modules/ui/actcats), the actions on the right. Magic can be shown for your main job, your support job, or
+* both. A search box looks through everything. Show inactive (under the categories) adds the lists that
+* aren't for your jobs or weapon now, and what you can't use yet, greyed.
 *
 * Click one to use it on your target (or yourself, when it can only be used on you); drag one onto a
-* hotbar. Macros are written here: a name and lines of commands, with /wait between them.
+* hotbar; right-click for its icon (your own picture: modules/ui/icons). Macros are written here: a name
+* and lines of commands, with /wait between them.
 --]]
 
 local imgui = require('imgui');
 local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
+local actcats = require('modules.ui.actcats');
+local icons = require('modules.ui.icons');
 
 local V = { cat = 'ja', jobFilter = 0, mode = 'grid', search = { '' }, cache = nil, at = 0, key = '',
-    folderEdit = nil, lastFolder = nil };
+    folderEdit = nil, lastFolder = nil, closed = {} };
+
+local function saved() if game.saved then game.saved(); end end
+
+---Show inactive: lists not for your jobs or weapon now, and what you can't use yet (off by default).
+local function showInactive() return game.S ~= nil and rawget(game.S, 'actions_inactive') == true; end
+V.showInactive = showInactive;
 
 local fmtTime = W.fmtTime;
 
--- What you know, read again when your jobs or levels change (or every few seconds).
+-- What you know and the categories for it, made again when your jobs or levels change, Show inactive is
+-- switched (or every few seconds).
 local function known()
     local me = game.me();
-    local key = me and ('%d/%d/%d/%d'):format(me.job, me.level, me.sub, me.subLevel) or '';
+    local inactive = showInactive();
+    local key = (me and ('%d/%d/%d/%d'):format(me.job, me.level, me.sub, me.subLevel) or '') .. (inactive and '+' or '');
     local now = os.clock();
     if not V.cache or key ~= V.key or now - V.at > 5 then
-        local ab = game.abilities();
-        local ja, pet = {}, {};
-        for _, a in ipairs(ab) do if a.kind == 'pet' then pet[#pet + 1] = a; else ja[#ja + 1] = a; end end
-        local magic = {};
-        for _, sp in ipairs(game.spells()) do
-            magic[sp.type] = magic[sp.type] or {};
-            table.insert(magic[sp.type], sp);
-        end
-        V.cache = { ja = ja, pet = pet, ws = game.weaponSkills(), magic = magic };
+        local K = { spells = game.spells(), abilities = game.abilities(), ws = game.weaponSkills(), mounts = actcats.mounts() };
+        V.cache = actcats.tree(K, me, inactive);
         V.key, V.at = key, now;
     end
     return V.cache, me;
 end
 
----The categories down the side: { id, label, list }.
-local function categories(K)
-    local out = {};
-    out[#out + 1] = { id = 'ja', label = 'Job Abilities', list = K.ja };
-    if #K.pet > 0 then out[#out + 1] = { id = 'pet', label = 'Pet Commands', list = K.pet }; end
-    out[#out + 1] = { id = 'ws', label = 'Weapon Skills', list = K.ws };
-    for t = 1, 7 do
-        if K.magic[t] then out[#out + 1] = { id = 'ma' .. t, label = game.SPELL_TYPES[t], list = K.magic[t], magic = true }; end
+-- ---------------------------------------------------------------- an action's menu
+
+local iconpick = require('modules.ui.windows.iconpick');
+
+---What can be done with an action now (inactive ones and traits can't be used).
+local function canUse(a) return not a.inactive and a.kind ~= 'trait'; end
+
+---Right-click on an action: use it; its icon.
+local function actionMenu(a)
+    local items = {};
+    if canUse(a) then items[#items + 1] = { 'Use', function () game.use(a); end }; end
+    if a.kind ~= 'trait' and icons.canSet(a) then
+        items[#items + 1] = { 'Set icon...', function () iconpick.pick(a); end };
+        if icons.path(a) then items[#items + 1] = { 'Reset icon', function () icons.reset(a); end }; end
     end
-    out[#out + 1] = { id = 'general', label = 'General', list = game.GENERAL };
-    out[#out + 1] = { id = 'macros', label = 'Macros' };
-    return out;
+    if #items > 0 then W.openMenu(a.name, items); end
 end
+V.actionMenu = actionMenu;
 
 -- ---------------------------------------------------------------- an action's row
 
 local actiontip = require('modules.ui.windows.actiontip');
-local function actionTip(a) actiontip.tip(a, 'Click: use  ·  Drag: onto a hotbar'); end
+local function actionTip(a)
+    if a.kind == 'trait' then actiontip.tip(a, 'Trait'); return; end
+    actiontip.tip(a, a.inactive and 'Not usable now  ·  Drag: onto a hotbar' or 'Click: use  ·  Drag: onto a hotbar  ·  Right-click: more');
+end
+
+-- what follows an action's row or tile: dragging it, its tooltip, a click (use) and a right-click (menu)
+local function after(a, hover)
+    if a.kind ~= 'trait' then
+        W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, text = a.kind == 'cmd' and a.text or nil });
+    end
+    if hover and not W.drag then
+        actionTip(a);
+        if imgui.IsMouseClicked(1) then actionMenu(a); end
+    end
+    local used = imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and canUse(a);
+    if used then game.use(a); end
+    return used;
+end
 
 local facts;
 local function row(a, w, me, right)
@@ -68,8 +96,11 @@ local function row(a, w, me, right)
     local isz = h - 6 * s;
     theme.slot(dl, x + 3 * s, y + 3 * s, x + 3 * s + isz, y + 3 * s + isz, nil, false);
     W.actionGlyph(dl, x + 3 * s, y + 3 * s, x + 3 * s + isz, y + 3 * s + isz, a);
-    local recast = game.recast(a);
-    local short = (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
+    local recast = canUse(a) and game.recast(a) or 0;
+    local short = not canUse(a) or (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
+    if not canUse(a) then
+        dl:AddRectFilled({ x + 3 * s, y + 3 * s }, { x + 3 * s + isz, y + 3 * s + isz }, theme.u32({ 0, 0, 0 }, 0.5), 5 * s);
+    end
     if recast > 0 then
         dl:AddRectFilled({ x + 3 * s, y + 3 * s }, { x + 3 * s + isz, y + 3 * s + isz }, theme.u32({ 0, 0, 0 }, 0.6), 5 * s);
         W.textCentre(dl, x + 3 * s + isz / 2, y + h / 2 - 8 * s, fmtTime(recast), theme.C.title, 13, true);
@@ -77,11 +108,7 @@ local function row(a, w, me, right)
     W.text(dl, x + isz + 14 * s, y + h / 2 - 9 * s, a.name, short and theme.C.dim or (hover and theme.C.title or theme.C.text), 15);
     if not right then right = facts(a, me); end
     W.textRight(dl, x + w - 10 * s, y + h / 2 - 8 * s, right or '', theme.C.dim, 13);
-    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, text = a.kind == 'cmd' and a.text or nil });
-    if hover and not W.drag then actionTip(a); end
-    local used = imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped;
-    if used then game.use(a); end
-    return hover, used;
+    return hover, after(a, hover);
 end
 
 ---What an action costs or needs, in a few words (the second line of a tile, the right of a row).
@@ -95,6 +122,8 @@ function facts(a, me)
         return '1000 TP';
     elseif a.kind == 'cmd' then
         return a.text or '';
+    elseif a.kind == 'trait' then
+        return 'Trait';
     end
     if a.tp and a.tp > 0 then return a.tp .. ' TP'; end
     if a.mp and a.mp > 0 then return a.mp .. ' MP'; end
@@ -113,8 +142,9 @@ local function tile(a, w, me)
     local ix, iy = x + 5 * s, y + 5 * s;
     theme.slot(dl, ix, iy, ix + isz, iy + isz, nil, false);
     W.actionGlyph(dl, ix, iy, ix + isz, iy + isz, a);
-    local recast = game.recast(a);
-    local short = (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
+    local recast = canUse(a) and game.recast(a) or 0;
+    local short = not canUse(a) or (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
+    if not canUse(a) then dl:AddRectFilled({ ix, iy }, { ix + isz, iy + isz }, theme.u32({ 0, 0, 0 }, 0.5), 5 * s); end
     if recast > 0 then
         dl:AddRectFilled({ ix, iy }, { ix + isz, iy + isz }, theme.u32({ 0, 0, 0 }, 0.6), 5 * s);
         W.textCentre(dl, ix + isz / 2, iy + isz / 2 - 8 * s, fmtTime(recast), theme.C.title, 13, 'number');
@@ -122,11 +152,7 @@ local function tile(a, w, me)
     local tx = ix + isz + 10 * s;
     W.text(dl, tx, y + 7 * s, a.name, short and theme.C.dim or (hover and theme.C.title or theme.C.text), 15);
     W.text(dl, tx, y + 27 * s, facts(a, me), theme.C.dim, 13);
-    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, text = a.kind == 'cmd' and a.text or nil });
-    if hover and not W.drag then actionTip(a); end
-    local used = imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped;
-    if used then game.use(a); end
-    return hover, used;
+    return hover, after(a, hover);
 end
 
 ---Lays out actions as tiles, three to a row, or as rows (V.mode).
@@ -146,20 +172,26 @@ local function lay(list, w, me, rightOf)
     end
 end
 
--- One line about each category, under its header (as FFXIV's).
+-- One line about each category, under its header (as FFXIV's); lists under one go by its id.
 local ABOUT = {
+    magic = 'Spells for your jobs, by magic skill.',
     ja = 'Your jobs\' abilities.',
     pet = 'Commands for your pet.',
     ws = 'Weapon skills for the weapon in your hand.',
+    traits = 'What your jobs do on their own.',
+    mounts = 'Mounts you can call.',
     general = 'Things anyone can do: rest, check, assist, follow and more.',
     macros = 'Your own lists of commands, sent in turn.',
 };
 
+local function about(cat)
+    if cat.active == false then return 'Not for your jobs or weapon now: drag onto a hotbar for later.'; end
+    return ABOUT[cat.id] or ABOUT[cat.parent or ''] or '';
+end
+
 -- ---------------------------------------------------------------- macros
 
 local macroedit = require('modules.ui.windows.macroedit');
-
-local function saved() if game.saved then game.saved(); end end
 
 local function newMacro(folder)
     local id = game.newMacro(folder);
@@ -210,10 +242,13 @@ local function macroMenu(m)
             end };
         end
     end
+    local a = { kind = 'macro', id = m.id, name = m.name };
     local items = {
         { 'Edit', function () macroedit.edit(m.id); end },
         { 'Run', function () game.runMacro(m.text); end },
+        { 'Set icon...', function () iconpick.pick(a); end },
     };
+    if icons.path(a) then items[#items + 1] = { 'Reset icon', function () icons.reset(a); end }; end
     for _, it in ipairs(moves) do items[#items + 1] = it; end
     items[#items + 1] = { 'Delete', function ()
         W.openMenu(('Delete "%s"?'):format(m.name), {
@@ -313,49 +348,105 @@ end
 
 -- ---------------------------------------------------------------- the window
 
+-- One category (or a list under one) down the side; returns nothing. depth 1: a list under a category.
+local function sideRow(c, rw, depth, query)
+    local s = theme.s;
+    local rh = (depth == 0 and 30 or 25) * s;
+    local x, y, hover = W.hit('##cat' .. c.id, rw, rh);
+    local d = imgui.GetWindowDrawList();
+    local on = c.id == V.cat and query == '';
+    if on then
+        d:AddRectFilledMultiColor({ x, y }, { x + rw, y + rh }, theme.u32({ 0.62, 0.45, 0.22 }, 0.75),
+            theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0.75));
+    elseif hover then
+        d:AddRectFilledMultiColor({ x, y }, { x + rw, y + rh }, theme.u32({ 1, 1, 1 }, 0.10),
+            theme.u32({ 1, 1, 1 }, 0), theme.u32({ 1, 1, 1 }, 0), theme.u32({ 1, 1, 1 }, 0.10));
+    end
+    local dimmed = c.active == false;
+    if depth == 0 then
+        local col = dimmed and { 0.55, 0.50, 0.42, 0.8 } or (on and { 1.00, 0.93, 0.78, 1 } or theme.C.gold);
+        W.label(d, x + 8 * s, y + 4 * s, c.label, 18, col);
+        if c.kids then
+            -- open or closed: a small caret at the right
+            local cx, cy, k = x + rw - 14 * s, y + rh / 2, 4 * s;
+            local cc = theme.u32(hover and theme.C.title or theme.C.dim);
+            if V.closed[c.id] then
+                d:AddTriangleFilled({ cx - k * 0.6, cy - k }, { cx - k * 0.6, cy + k }, { cx + k * 0.8, cy }, cc);
+            else
+                d:AddTriangleFilled({ cx - k, cy - k * 0.6 }, { cx + k, cy - k * 0.6 }, { cx, cy + k * 0.8 }, cc);
+            end
+        end
+    else
+        local col = dimmed and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text);
+        W.text(d, x + 24 * s, y + 4 * s, c.label, col, 14);
+    end
+    if imgui.IsItemClicked(0) then
+        -- a category picked again (and shown already) opens or closes its lists
+        if c.kids and V.cat == c.id and query == '' then V.closed[c.id] = not V.closed[c.id] or nil;
+        else V.cat = c.id; if c.kids then V.closed[c.id] = nil; end end
+        V.search[1] = '';
+        V.jobFilter = 0;
+    end
+end
+
+-- Lays out a list (spells of a magic skill, ...), with only main or support job spells when picked.
+local function filtered(list, magic)
+    if V.jobFilter == 0 or not magic then return list; end
+    local out = {};
+    for _, a in ipairs(list) do
+        if a.job == V.jobFilter or (a.jobs and a.jobs[V.jobFilter]) then out[#out + 1] = a; end
+    end
+    return out;
+end
+
 local function draw(win)
     local s = win.s;
-    local K, me = known();
-    local cats = categories(K);
+    local tree, me = known();
     local dl = imgui.GetWindowDrawList();
     local x0, y0 = imgui.GetCursorScreenPos();
     local query = (V.search[1] or ''):lower();
     local footH = 40 * s;
     local bodyH = win.h - footH;
 
-    -- the categories, in gold small capitals
+    -- the categories, in gold small capitals, with their lists under them; Show inactive below
     local sideW = 190 * s;
+    local optH = 34 * s;
     imgui.SetCursorScreenPos({ x0, y0 });
-    imgui.BeginChild('##cats', { sideW, bodyH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##cats', { sideW, bodyH - optH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
-        for _, c in ipairs(cats) do
-            local rw, rh = sideW - 12 * s, 30 * s;
-            local x, y, hover = W.hit('##cat' .. c.id, rw, rh);
-            local d = imgui.GetWindowDrawList();
-            local on = c.id == V.cat and query == '';
-            local empty = c.list and #c.list == 0;
-            if on then
-                d:AddRectFilledMultiColor({ x, y }, { x + rw, y + rh }, theme.u32({ 0.62, 0.45, 0.22 }, 0.75),
-                    theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0), theme.u32({ 0.62, 0.45, 0.22 }, 0.75));
-            elseif hover then
-                d:AddRectFilledMultiColor({ x, y }, { x + rw, y + rh }, theme.u32({ 1, 1, 1 }, 0.10),
-                    theme.u32({ 1, 1, 1 }, 0), theme.u32({ 1, 1, 1 }, 0), theme.u32({ 1, 1, 1 }, 0.10));
+        local rw = sideW - 12 * s;
+        for _, c in ipairs(tree) do
+            sideRow(c, rw, 0, query);
+            if c.kids and not V.closed[c.id] then
+                for _, k in ipairs(c.kids) do sideRow(k, rw, 1, query); end
             end
-            local col = empty and { 0.55, 0.50, 0.42, 0.8 } or (on and { 1.00, 0.93, 0.78, 1 } or theme.C.gold);
-            W.label(d, x + 8 * s, y + 4 * s, c.label, 18, col);
-            if imgui.IsItemClicked(0) then V.cat = c.id; V.search[1] = ''; V.jobFilter = 0; end
         end
     end);
     imgui.EndChild();
     if not ok then error(err, 0); end
+    imgui.SetCursorScreenPos({ x0 + 6 * s, y0 + bodyH - optH + 6 * s });
+    local inactive = showInactive();
+    local nowI = W.toggle('##actinactive', 'Show inactive', inactive);
+    if imgui.IsItemHovered() and not W.drag then
+        W.tip({ { 'Show inactive', theme.C.title, 13 }, { 'Adds what your jobs and weapon can\'t use now, greyed.', theme.C.dim, 12 } });
+    end
+    if nowI ~= inactive and game.S then
+        game.S.actions_inactive = nowI or nil;
+        saved();
+        V.cache = nil;
+    end
     dl:AddLine({ x0 + sideW, y0 }, { x0 + sideW, y0 + bodyH }, theme.u32(theme.C.rule, 0.8), 1 * s);
 
     -- the header bar: the category's name, and the search box
     local cx = x0 + sideW + 10 * s;
     local cw = win.w - sideW - 14 * s;
-    local cat;
-    for _, c in ipairs(cats) do if c.id == V.cat then cat = c; end end
-    cat = cat or cats[1];
+    local cat = actcats.find(tree, V.cat);
+    if not cat then
+        -- gone (Show inactive switched off, a job changed): its category, else the first
+        local parentId = tostring(V.cat):match('^([^:]+):');
+        cat = (parentId and actcats.find(tree, parentId)) or tree[1];
+        V.cat = cat.id;
+    end
     local hh = 38 * s;
     dl:AddRectFilledMultiColor({ cx, y0 }, { cx + cw, y0 + hh }, theme.u32({ 0.20, 0.20, 0.20 }, 0.95),
         theme.u32({ 0.20, 0.20, 0.20 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95));
@@ -371,8 +462,7 @@ local function draw(win)
     query = (V.search[1] or ''):lower();
 
     -- the actions
-    local about = query ~= '' and 'Everything you know by that name.' or (ABOUT[cat.id] or (cat.magic and 'Spells you know for your jobs.' or ''));
-    W.text(dl, cx + 12 * s, y0 + hh + 8 * s, about, theme.C.text, 14);
+    W.text(dl, cx + 12 * s, y0 + hh + 8 * s, query ~= '' and 'Everything by that name.' or about(cat), theme.C.text, 14);
     local top = y0 + hh + 36 * s;
     imgui.SetCursorScreenPos({ cx, top });
     local listH = bodyH - (top - y0);
@@ -381,16 +471,18 @@ local function draw(win)
         local w = cw - 14 * s;
         if query ~= '' then
             local found = 0;
-            for _, c in ipairs(cats) do
-                if c.list then
-                    local hits = {};
-                    for _, a in ipairs(c.list) do
-                        if a.name:lower():find(query, 1, true) then hits[#hits + 1] = a; end
-                    end
-                    if #hits > 0 then
-                        W.heading(c.label, w);
-                        lay(hits, w, me);
-                        found = found + #hits;
+            for _, c in ipairs(tree) do
+                for _, l in ipairs(actcats.lists(c)) do
+                    if l.list then
+                        local hits = {};
+                        for _, a in ipairs(l.list) do
+                            if a.name:lower():find(query, 1, true) then hits[#hits + 1] = a; end
+                        end
+                        if #hits > 0 then
+                            W.heading(c.kids and (c.label .. '  ·  ' .. l.label) or l.label, w);
+                            lay(hits, w, me);
+                            found = found + #hits;
+                        end
                     end
                 end
             end
@@ -401,11 +493,13 @@ local function draw(win)
             return;
         end
         if cat.id == 'macros' then macros(w, listH - 8 * s); return; end
-        local list = cat.list or {};
+        local lists = actcats.lists(cat);
         -- magic: whose spells (main job, support job, both)
         if cat.magic and me and me.sub > 0 then
             local jobsHere = {};
-            for _, a in ipairs(list) do jobsHere[a.job or 0] = true; end
+            for _, l in ipairs(lists) do
+                for _, a in ipairs(l.list or {}) do if not a.inactive then jobsHere[a.job or 0] = true; end end
+            end
             if jobsHere[me.job] and jobsHere[me.sub] then
                 local labels = { 'Both', game.job(me.job), game.job(me.sub) };
                 local pick = V.jobFilter == me.job and 2 or (V.jobFilter == me.sub and 3 or 1);
@@ -413,12 +507,16 @@ local function draw(win)
                 V.jobFilter = (pick == 2 and me.job) or (pick == 3 and me.sub) or 0;
             end
         end
-        local shown = {};
-        for _, a in ipairs(list) do
-            if V.jobFilter == 0 or not cat.magic or a.job == V.jobFilter then shown[#shown + 1] = a; end
+        local total = 0;
+        for _, l in ipairs(lists) do
+            local shown = filtered(l.list or {}, cat.magic);
+            if #shown > 0 then
+                if #lists > 1 or cat.kids then W.heading(l.label, w); end
+                lay(shown, w, me);
+                total = total + #shown;
+            end
         end
-        lay(shown, w, me, cat.id == 'general' and function (a) return a.text; end or nil);
-        if #shown == 0 then
+        if total == 0 then
             local bx, by = imgui.GetCursorScreenPos();
             W.empty(imgui.GetWindowDrawList(), bx + w / 2, by + 60 * s, 'Nothing here for your jobs.');
         end
@@ -439,7 +537,7 @@ local function draw(win)
     local hints = V.cat == 'macros'
         and { 'Click: edit   ·   Drag: onto a hotbar or folder   ·   Right-click: more',
             'Click: edit   ·   Drag: onto a hotbar', 'Click: edit' }
-        or { 'Click: use   ·   Drag: onto a hotbar   ·   Hover: what it does',
+        or { 'Click: use   ·   Drag: onto a hotbar   ·   Right-click: icon',
             'Click: use   ·   Drag: onto a hotbar', 'Click: use' };
     for _, hint in ipairs(hints) do
         if W.measure(hint, 14) <= room then W.text(dl, hx, fy + 11 * s, hint, theme.C.dim, 14); break; end

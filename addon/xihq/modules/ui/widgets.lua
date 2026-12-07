@@ -357,9 +357,19 @@ W.ELEMENT = {
 };
 local KIND = { ja = { 0.92, 0.72, 0.35 }, ws = { 0.95, 0.50, 0.30 }, pet = { 0.60, 0.85, 0.60 }, cmd = { 0.70, 0.70, 0.75 }, macro = { 0.55, 0.75, 0.95 } };
 
----Draws an action as a glyph: a disc in its element's colour (or its kind's) with its initials.
+local okIcons, icons = nil, nil;
+
+---Draws an action as a glyph: a disc in its element's colour (or its kind's) with its initials; or, when the
+---player set a picture of their own on it (modules/ui/icons), that picture.
 function W.actionGlyph(dl, x0, y0, x1, y1, a)
     local s = S();
+    if okIcons == nil then okIcons, icons = pcall(require, 'modules.ui.icons'); end
+    local own = okIcons and a and icons.texture(a);
+    if own then
+        local k = (x1 - x0) * 0.04;
+        dl:AddImage(own.ptr, { x0 + k, y0 + k }, { x1 - k, y1 - k }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        return;
+    end
     local c = (a.kind == 'ma' and W.ELEMENT[a.element or -1]) or KIND[a.kind] or { 0.7, 0.7, 0.7 };
     local cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.40;
     dl:AddCircleFilled({ cx, cy }, r, theme.u32({ c[1] * 0.35, c[2] * 0.35, c[3] * 0.35 }, 0.95), 24);
@@ -838,6 +848,9 @@ end
 
 ---Start of a frame: a drag whose button is up is dropped now.
 function W.beginFrame()
+    -- the system's Open box, if one is up (Import image...): its answer, once it closes
+    local od = package.loaded['lib.opendialog'];
+    if type(od) == 'table' and od.job then pcall(od.poll); end
     if W.lastDropped and not W.lastDropped.taken and W.lastDropped.onMiss then
         pcall(W.lastDropped.onMiss);
     elseif W.lastDropped and not W.lastDropped.taken and W.onWorldDrop then
