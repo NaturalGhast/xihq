@@ -2197,4 +2197,209 @@ test('player trade: asked, accepted, items and gil offered, confirmed, done; the
     ptrade.entityByServer, ptrade.myServerId = realE, realId;
 end);
 
+
+-- ---------------------------------------------------------------- the Auction House
+
+local function unhex(h) local t = {}; for i = 1, #h, 2 do t[#t + 1] = tonumber(h:sub(i, i + 1), 16); end return t; end
+
+test("search server wrapping: MD5, and the server's own Blowfish (checked against its code)", function ()
+    local xc = require('lib.xicrypt');
+    eq(xc.hex(xc.md5({})), 'd41d8cd98f00b204e9800998ecf8427e', 'md5 of nothing');
+    eq(xc.hex(xc.md5({ 97, 98, 99 })), '900150983cd24fb0d6963f7d28e17f72', 'md5 of abc');
+    -- a history request with key bytes of 0x80 and more (the signed-key quirk): these bytes were accepted by
+    -- the server's own decrypt and check (LandSandBoat's search_handler, built and run on them)
+    local body = {};
+    for i = 1, 0x18 do body[i] = 0; end
+    body[0x0B + 1], body[0x12 + 1], body[0x13 + 1], body[0x14 + 1], body[0x17 + 1] = 0x05, 0x10, 0x10, 0xAB, 0xCD;
+    local req, akey = xc.request(body, { 0xF1, 0x82, 0x93, 0xA4 });
+    eq(xc.hex(req), '2c00000049584646bff8cf52c2d14bb96003a58004601d4575fc962a2faf733db5fecb3920078868f18293a4', 'the request');
+    -- and its answer, as the server's encrypt made it: one sale of 1500 gil
+    local ans = unhex('6400000049584646c46df245bc39315d7142a24de89bac887da4d9b0439729d90da89ffee228f678b30adac0fc5034547142a24de89bac88a6f29a7d76195f317142a24de89bac887142a24de89bac88dca9f02140fc24d1a12ba4a7d5aa418df18293a4');
+    local plain, ok = xc.answer(ans, akey);
+    eq(ok, true, 'its check holds');
+    local ahs = require('modules.ui.ahsearch');
+    local h = ahs.readHistory(plain, {});
+    eq(h.id, 4112); eq(h.stock, 7); eq(#h.sales, 1);
+    eq(h.sales[1].price, 1500); eq(h.sales[1].seller, 'Seller'); eq(h.sales[1].buyer, 'Buyer'); eq(h.sales[1].date, 1765000000);
+    eq(xc.hex(xc.wrapAnswer(plain, akey, { 0xF1, 0x82, 0x93, 0xA4 })), xc.hex(ans), 'wrapped as the server wraps');
+end);
+
+test('search server: a category asked over a socket, answered in pages of 20; history too', function ()
+    local xc = require('lib.xicrypt');
+    local ahs = require('modules.ui.ahsearch');
+    local realSock, realNow = ahs.socket, ahs.now;
+    local clock = 0;
+    ahs.now = function () return clock; end
+    local sentData, chunks, closed = {}, {}, 0;
+    local conn = {
+        settimeout = function () end,
+        connect = function () return 1; end,
+        send = function (_, d, i) sentData[#sentData + 1] = d:sub(i or 1); return #d; end,
+        receive = function () local c = table.remove(chunks, 1); if c then return nil, 'timeout', c; end return nil, 'timeout', ''; end,
+        close = function () closed = closed + 1; end,
+    };
+    ahs.socket = function () return { tcp = function () return conn; end, select = function () return nil, { conn }; end }; end
+    -- answers: 25 items in category 22, in two pages, as the server makes them
+    local function answerFor(req, pageItems, offset, total, last)
+        local key4 = { req:byte(#req - 3, #req) };
+        local key = {};
+        for i = 1, 16 do key[i] = xc.KEY[i]; end
+        for i = 1, 4 do key[16 + i] = key4[i]; end
+        local b = ahs.listRequest(22);
+        for i = 1, 4 do key[20 + i] = b[0x14 + i]; end
+        local akey = xc.md5(key, 0, 24);
+        local n = #pageItems;
+        local p = {};
+        for i = 1, 0x18 + 10 * n + 28 do p[i] = 0; end
+        local inner = 0x18 + 10 * n;
+        p[0x08 + 1], p[0x09 + 1] = inner % 256, math.floor(inner / 256);
+        p[0x0A + 1] = last and 0x80 or 0;
+        p[0x0B + 1] = 0x95;
+        p[0x0E + 1] = total;
+        for k, it in ipairs(pageItems) do
+            local o = 0x18 + (k - 1) * 10;
+            p[o + 1], p[o + 2] = it[1] % 256, math.floor(it[1] / 256);
+            p[o + 3] = it[2]; p[o + 7] = it[3];
+        end
+        local w = xc.wrapAnswer(p, akey, key4);
+        local c = {};
+        for i = 1, #w do c[i] = string.char(w[i]); end
+        return table.concat(c);
+    end
+    local got;
+    ahs.ask('list', 22, function (r, err) got = { r = r, err = err }; end);
+    ahs.tick();   -- connect
+    ahs.tick();   -- send
+    eq(#sentData, 1, 'the request went'); eq(#sentData[1], 0x2C, '0x2C bytes');
+    local page1, page2 = {}, {};
+    for k = 1, 20 do page1[k] = { 13000 + k, k % 3, 0 }; end
+    for k = 1, 5 do page2[k] = { 13100 + k, 0, 2 }; end
+    local a1, a2 = answerFor(sentData[1], page1, 0, 25, false), answerFor(sentData[1], page2, 20, 25, true);
+    -- they arrive split across reads, the second glued to the first's tail
+    chunks = { a1:sub(1, 50), a1:sub(51) .. a2:sub(1, 10), a2:sub(11) };
+    for _ = 1, 4 do ahs.tick(); end
+    eq(got ~= nil, true, 'answered'); eq(got.err, nil, 'no error');
+    eq(#got.r.items, 25, 'all 25'); eq(got.r.items[21].id, 13101); eq(got.r.items[21].stack, 2); eq(got.r.items[2].single, 2);
+    eq(closed, 1, 'closed after the last page');
+    -- nobody listening: an error, and the next one goes on
+    conn.connect = function () return nil, 'connection refused'; end
+    ahs.ask('history', { id = 4112, stack = true }, function (r, err) got = { r = r, err = err }; end);
+    ahs.tick();
+    eq(got.err, 'connection refused');
+    local hb = ahs.historyRequest(4112, true);
+    eq(hb[0x0B + 1], 0x06, 'stack history'); eq(hb[0x12 + 1] + hb[0x13 + 1] * 256, 4112); eq(hb[0x15 + 1], 1);
+    -- no answer in time
+    conn.connect = function () return 1; end
+    ahs.ask('list', 1, function (r, err) got = { r = r, err = err }; end);
+    ahs.tick(); ahs.tick();
+    clock = clock + 9; ahs.tick();
+    eq(got.err, 'no answer');
+    ahs.socket, ahs.now = realSock, realNow;
+end);
+
+test('auction: fee, listing, bids, your sales and taking back, as 0x04E; answers kept from the game', function ()
+    local auction = require('modules.ui.auction');
+    local clock = 10;
+    local realNow = auction.now;
+    auction.now = function () return clock; end
+    auction.sales, auction.waiting, auction.news, auction.salesAt, auction.fee = {}, {}, {}, nil, nil;
+    local function answer(what, slot, result, fields)
+        fields = fields or {};
+        fields[4], fields[5], fields[6] = { what, 1 }, { slot or 0xFF, 1 }, { result, 1 };
+        return inbound(0x04C, 0x3C, fields);
+    end
+    local out = sentPackets(function ()
+        eq(auction.askFee({ id = 4112, index = 1 }, 0), false, 'no price');
+        eq(auction.askFee({ id = 4112, index = 1 }, 900, false), true);
+        local a = answer(0x04, 0xFF, 1, { [8] = { 54, 4 }, [0x0C] = { 1, 2 }, [0x0E] = { 4112, 2 } });
+        auction.packet_in(a);
+        eq(a.blocked, true, 'the game does not see it');
+        eq(auction.fee.fee, 54, 'the fee');
+        eq(auction.list(), true);
+        auction.packet_in(answer(0x0B, 0xFF, 1));
+        local slot = answer(0x0C, 0, 1, { [0x14] = { 3, 1 }, [0x28] = { 4112, 2 }, [0x2A] = { 1, 1 }, [0x2C] = { 900, 4 } });
+        auction.packet_in(slot);
+        eq(slot.blocked, true); eq(auction.sales[0].id, 4112); eq(auction.sales[0].stack, false); eq(auction.sales[0].price, 900);
+        eq(auction.bid(16465, 1200, false), true);
+        auction.packet_in(answer(0x0E, 0, 1, { [8] = { 1200, 4 }, [0x0C] = { 16465, 2 } }));
+        eq(auction.news[1].text:find('You bought') ~= nil, true, auction.news[1].text);
+        eq(auction.bid(16465, 5, true), true);
+        auction.packet_in(answer(0x0E, 0, 0xC5));
+        eq(auction.news[1].ok, false, 'a bid too low');
+        clock = clock + 6;
+        eq(auction.refresh(), true);
+        eq(auction.refresh(), false, 'not again within 5 seconds');
+        auction.packet_in(answer(0x05, 0xFF, 1));
+        auction.packet_in(answer(0x0C, 2, 1, { [0x14] = { 3, 1 }, [0x28] = { 4112, 2 }, [0x2A] = { 0, 1 }, [0x2C] = { 9000, 4 } }));
+        eq(auction.sales[2].stack, true, 'a stack in slot 2');
+        eq(#auction.salesList(), 1, 'asked again: the list as the server has it');
+        eq(auction.take(5), false, 'nothing there');
+        eq(auction.take(2), true);
+        auction.packet_in(answer(0x0C, 2, 0));
+        eq(auction.sales[2], nil, 'taken back');
+    end);
+    local ids = {};
+    for k, o in ipairs(out) do ids[k] = o.id; eq(#o.t, 0x3C, '0x3C bytes'); end
+    eq(#out, 6, 'fee, list, two bids, sales, take');
+    local fee = out[1].t;
+    eq(fee[5], 0x04); eq(le(fee, 8, 4), 900, 'the price'); eq(le(fee, 0x0C, 2), 1, 'index'); eq(le(fee, 0x0E, 2), 4112); eq(le(fee, 0x10, 4), 1, 'one');
+    eq(out[2].t[5], 0x0B); eq(out[2].t[6], 0, 'slot 0'); eq(le(out[2].t, 8, 4), 900);
+    eq(out[3].t[5], 0x0E); eq(le(out[3].t, 8, 4), 1200); eq(le(out[3].t, 0x0C, 2), 16465); eq(le(out[3].t, 0x10, 4), 1, 'one');
+    eq(le(out[4].t, 0x10, 4), 0, 'a stack');
+    eq(out[5].t[5], 0x05); eq(out[5].t[6], 0xFF, 'no slot');
+    eq(out[6].t[5], 0x0C); eq(out[6].t[6], 2, 'slot 2');
+    -- an answer nobody here asked for (the game's own menu) is left to the game
+    local other = answer(0x0E, 0, 1);
+    clock = clock + 60;
+    auction.packet_in(other);
+    eq(other.blocked, false, 'the game\'s own');
+    auction.now = realNow;
+end);
+
+test('Auction House window: every tab draws; categories, items, history; an auction counter opens it', function ()
+    local aw = require('modules.ui.windows.auction');
+    local ahs = require('modules.ui.ahsearch');
+    local auction = require('modules.ui.auction');
+    local realAsk = ahs.ask;
+    local asked = {};
+    ahs.ask = function (kind, arg, done)
+        asked[#asked + 1] = kind;
+        if kind == 'list' then done({ items = { { id = 4112, single = 3, stack = 1 }, { id = 16465, single = 0, stack = 0 } }, total = 2 });
+        else done({ id = arg.id, stock = 3, sales = { { price = 120, date = 1765000000, seller = 'A', buyer = 'B' } } }); end
+    end
+    aw.lists, aw.hist = {}, {};
+    ui.wm.open('auction');
+    for t = 1, 3 do aw.V.tab = t; frames(2); noErrors(); end
+    aw.V.tab = 1;
+    aw.V.cat = 33; aw.loadCategory(33);
+    eq(#aw.rows(33), 2, 'both');
+    aw.V.stocked = true; eq(#aw.rows(33), 1, 'only those for sale'); aw.V.stocked = false;
+    aw.V.search[1] = 'pot'; eq(#aw.rows(33), 1, 'searched'); aw.V.search[1] = '';
+    aw.V.pick = 4112; frames(2); noErrors();
+    eq(aw.hist['41121'] ~= nil, true, 'its history asked');
+    aw.V.tab = 2; aw.V.sell = { id = 4112, index = 1 }; aw.V.price[1] = '500'; frames(2); noErrors();
+    auction.sales = { [0] = { id = 4112, stack = false, price = 500 } };
+    aw.V.tab = 3; frames(2); noErrors();
+    ui.wm.close('auction');
+    aw.V.tab, aw.V.cat, aw.V.pick, aw.V.sell = 1, nil, nil, nil;
+    auction.sales = {};
+    ahs.ask = realAsk;
+    -- the main menu lists it; an auction counter opens it
+    local hud = require('modules.ui.windows.hud');
+    local found = false;
+    for _, b in ipairs(hud.MENU) do if b.id == 'auction' then found = true; end end
+    eq(found, true, 'in the main menu');
+    local interact = require('modules.ui.interact');
+    local targeting = require('modules.targeting.init');
+    local realN, realF, realSet = entity.GetName, entity.GetSpawnFlags, targeting.set;
+    entity.GetName = function (_, i) return i == 9 and 'Auction Counter' or realN(_, i); end
+    entity.GetSpawnFlags = function (_, i) return i == 9 and 0x02 or realF(_, i); end
+    targeting.set = function () end
+    interact.wm = ui.wm;
+    eq(interact.act(9), true);
+    eq(ui.wm.isOpen('auction'), true, 'opened by the counter');
+    ui.wm.close('auction');
+    entity.GetName, entity.GetSpawnFlags, targeting.set = realN, realF, realSet;
+end);
+
 return results;

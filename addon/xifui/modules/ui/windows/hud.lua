@@ -240,6 +240,11 @@ local GLYPH = {
         dl:AddLine({ cx + r * 0.65, cy + r * 0.3 }, { cx - r * 0.65, cy + r * 0.3 }, c, 2 * s);
         dl:AddLine({ cx - r * 0.35, cy + r * 0.55 }, { cx - r * 0.65, cy + r * 0.3 }, c, 2 * s);
     end,
+    auction = function (dl, cx, cy, r, c, s)   -- a gavel over a block
+        dl:AddLine({ cx - r * 0.5, cy + r * 0.25 }, { cx + r * 0.1, cy - r * 0.35 }, c, 2.5 * s);
+        dl:AddQuadFilled({ cx - r * 0.05, cy - r * 0.75 }, { cx + r * 0.25, cy - r * 0.45 }, { cx + r * 0.0, cy - r * 0.2 }, { cx - r * 0.3, cy - r * 0.5 }, c);
+        dl:AddRectFilled({ cx - r * 0.1, cy + r * 0.45 }, { cx + r * 0.7, cy + r * 0.65 }, c);
+    end,
     settings = function (dl, cx, cy, r, c, s)
         dl:AddCircle({ cx, cy }, r * 0.3, c, 16, 2 * s);
         for k = 0, 7 do
@@ -267,6 +272,7 @@ M.MENU = {
     { id = 'search',    label = 'Search', act = function () M.wm.toggle('search'); end, bar = false },
     { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
     { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },
+    { id = 'auction',   label = 'Auction House', act = function () M.wm.toggle('auction'); end, bar = false },
     { id = 'menu',      label = 'Main Menu', act = function () M.wm.toggle('mainmenu'); end, key = 'menu' },
     { id = 'sysconfig', label = 'System Configuration', act = function () M.wm.toggle('sysconfig'); end },
     { id = 'settings',  label = 'xifui Settings', act = function () if M.openSettings then M.openSettings(); end end },

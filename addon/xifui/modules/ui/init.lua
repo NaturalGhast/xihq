@@ -43,6 +43,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.search').def);
     wm.register(require('modules.ui.windows.bazaar').def);
     wm.register(require('modules.ui.windows.ptrade').def);
+    wm.register(require('modules.ui.windows.auction').def);
 end
 
 -- Trading with players is xifui's while its windows are on.
@@ -89,6 +90,9 @@ function M.init(settings, opts)
     ptrade.onOpen = function () wm.open('ptrade'); end
     ptrade.tell = function (text) game.say(text); end
     ptradeOn(settings);
+    -- the search server: where the game's own is (settings.ah_host / ah_port when it is elsewhere)
+    local ahs = require('modules.ui.ahsearch');
+    ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     wm.init(settings, opts.save);
     debug.log('ui: FFXIV look %s', theme.ready and 'imported' or 'not imported (drawn colours)');
 end
@@ -180,6 +184,7 @@ function M.draw(scale)
     pcall(require('modules.ui.currency').tick); -- saves the currencies the server sent
     pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting
     pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
+    pcall(require('modules.ui.ahsearch').tick); -- the auction house's lists from the search server
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[xifui] talk: ' .. tostring(errT)); end

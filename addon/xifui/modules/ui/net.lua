@@ -1,13 +1,13 @@
 --[[
-* xifui - the windows' packets: Synthesis, bazaars and player trade each see what comes in and goes out.
-* One fails, the others still run.
+* xifui - the windows' packets: Synthesis, bazaars, player trade and the auction house each see what
+* comes in and goes out. One fails, the others still run.
 --]]
 
 local debug = require('lib.debug');
 
 local M = {};
 
-M.MODS = { 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade' };
+M.MODS = { 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade', 'modules.ui.auction' };
 
 local warned = {};
 local function each(fn, e)

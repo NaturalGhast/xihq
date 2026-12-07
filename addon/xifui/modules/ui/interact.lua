@@ -1,7 +1,8 @@
 --[[
 * xifui - acting on people in the world with the mouse, as in modern games.
 *
-*   right-click an NPC        target it and talk (the game's Enter on it)
+*   right-click an NPC        target it and talk (the game's Enter on it); an Auction Counter opens xifui's
+*                             Auction House
 *   right-click an enemy      target it and start attacking; again on the one you're attacking stops
 *   right-click a player      a menu: Send tell, Trade, View bazaar, Check, Follow, Assist, and Invite to party, or
 *                             for a party member (when you lead) Promote to leader / Kick from party
@@ -163,6 +164,9 @@ function M.menuFor(idx, kind, n)
     end
     if kind == 'npc' then
         add('Talk', function () M.talk(idx); end);
+        if M.wm and M.wm.defs and M.wm.defs.auction and n:find('Auction Counter', 1, true) then
+            add('Auction House', function () M.wm.open('auction'); end);
+        end
         add('Trade', function ()
             targeting().set(idx);
             if M.wm then require('modules.ui.windows.trade').open(M.wm); end
@@ -229,7 +233,16 @@ function M.act(idx, x, y)
     local kind = M.kind(idx);
     debug.log('interact: right-click on %d (%s, %s)', idx, name(idx), kind);
     if kind == 'self' then return false; end
-    if kind == 'npc' then M.talk(idx); return true; end
+    if kind == 'npc' then
+        -- an auction counter: xifui's Auction House instead of the game's menu
+        if M.wm and M.wm.defs and M.wm.defs.auction and name(idx):find('Auction Counter', 1, true) then
+            targeting().set(idx);
+            M.wm.open('auction');
+            return true;
+        end
+        M.talk(idx);
+        return true;
+    end
     if kind == 'enemy' then M.toggleAttack(idx); return true; end
     local list, n = M.menuFor(idx, kind);
     if #list == 0 then return false; end
