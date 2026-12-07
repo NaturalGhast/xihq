@@ -4,6 +4,8 @@
 --]]
 
 local imgui = require('imgui');
+-- ImGui's Begin/End and Push/Pop kept whole, before any window draws (modules/ui/imguard)
+require('modules.ui.imguard').install();
 local theme = require('modules.ui.theme');
 local xivfont = require('modules.ui.xivfont');
 
@@ -152,7 +154,9 @@ end
 
 ---Moves the cursor to (x, y) below a widget drawn by hand. A zero-size item there first, then the cursor put
 ---back on it: newer ImGui stops with an error when a window or child ends with the cursor moved past its last
----item, and this keeps the layout exactly as a bare SetCursorScreenPos would.
+---item, and this keeps the layout exactly as a bare SetCursorScreenPos would. Not enough on its own at the
+---very end of a window: ImGui rounds the item's bottom down, so a y with a fraction (a scale like 1.33) is
+---still past it. modules/ui/imguard ends every window and child on an item at its top-left for that.
 function W.reach(x, y)
     imgui.SetCursorScreenPos({ x, y });
     imgui.Dummy({ 0, 0 });

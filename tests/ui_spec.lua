@@ -56,6 +56,101 @@ local imgui = setmetatable({
 }, { __index = function () return function () return false; end; end });
 package.loaded['imgui'] = imgui;
 
+-- ImGui's own checks, as the stand-in can make them (newer ImGui stops on each): every Begin / BeginChild
+-- ended, every Push popped, within the frame; no window or child ended right after SetCursorScreenPos with no
+-- item after it; no two items with one ID in a window; no button of zero size. What breaks one is kept in
+-- imguiBad (the last test lists them all) and noErrors() fails on any new one.
+local imguiBad, imguiBadAt = {}, 0;
+local chk = { stack = {}, pushes = {}, ids = {} };
+local function bad(text) imguiBad[#imguiBad + 1] = text; end
+local function top() return chk.stack[#chk.stack]; end
+local function path()
+    local t = {};
+    for _, e in ipairs(chk.stack) do t[#t + 1] = tostring(e.name); end
+    return table.concat(t, '/');
+end
+local function idOf(label)
+    label = tostring(label);
+    local k = label:find('###', 1, true);
+    if k then return label:sub(k); end
+    return label;
+end
+local function item(label)
+    local w = top();
+    if not w then return; end   -- (a test drawing a piece on its own)
+    w.setpos = false;
+    if label then
+        local key = table.concat(chk.ids[w] or {}, '/') .. '|' .. idOf(label);
+        w.seen = w.seen or {};
+        if w.seen[key] then bad(('two items with the ID %q in %s'):format(idOf(label), path())); end
+        w.seen[key] = true;
+    end
+end
+local function begin(kind, name)
+    local parent = top();
+    if kind == 'child' and parent then
+        local key = idOf(name);
+        parent.seen = parent.seen or {};
+        if parent.seen['child|' .. key] then bad(('two children with the ID %q in %s'):format(key, path())); end
+        parent.seen['child|' .. key] = true;
+    end
+    chk.stack[#chk.stack + 1] = { kind = kind, name = idOf(name) };
+end
+local function finish(kind, fname)
+    local w = top();
+    if not w then bad(fname .. ' with nothing begun'); return; end
+    if w.kind ~= kind then bad(('%s while a %s (%s) is open'):format(fname, w.kind, path())); end
+    if w.setpos then bad(('%s right after SetCursorScreenPos with no item after it, in %s'):format(fname, path())); end
+    table.remove(chk.stack);
+    if kind == 'child' then item(); end   -- the child is an item of its parent
+end
+local function frameCheck()
+    for i = #chk.stack, 1, -1 do bad(('%s %s never ended'):format(chk.stack[i].kind, chk.stack[i].name)); end
+    for k, n in pairs(chk.pushes) do if n ~= 0 then bad(('Push%s / Pop%s: %d left pushed'):format(k, k, n)); end end
+    chk.stack, chk.pushes = {}, {};
+end
+do
+    local realBegin, realButton = imgui.Begin, imgui.InvisibleButton;
+    imgui.Begin = function (name, ...) begin('window', name); return realBegin(name, ...); end
+    imgui.End = function () finish('window', 'End'); end
+    imgui.BeginChild = function (name) begin('child', name); return true; end
+    imgui.EndChild = function () finish('child', 'EndChild'); end
+    imgui.InvisibleButton = function (id, size, ...)
+        if type(size) == 'table' and ((size[1] or 0) <= 0 or (size[2] or 0) <= 0) then
+            bad(('InvisibleButton %q of size %sx%s'):format(tostring(id), tostring(size[1]), tostring(size[2])));
+        end
+        item(id);
+        return realButton(id, size, ...);
+    end
+    local function cursor() local w = top(); if w then w.setpos = true; end end
+    imgui.SetCursorScreenPos = cursor;
+    imgui.SetCursorPos = cursor;
+    local realTextColored = imgui.TextColored;
+    imgui.TextColored = function (...) item(); return realTextColored(...); end
+    for _, name in ipairs({ 'Dummy', 'Text', 'TextDisabled', 'TextWrapped', 'Separator', 'Spacing', 'NewLine', 'Image',
+        'ProgressBar', 'BulletText', 'LabelText' }) do
+        imgui[name] = function () item(); return false; end
+    end
+    for _, name in ipairs({ 'Button', 'SmallButton', 'InputText', 'InputTextWithHint', 'InputTextMultiline', 'Selectable',
+        'Checkbox', 'SliderFloat', 'SliderInt', 'DragFloat', 'DragInt', 'RadioButton', 'ColorEdit3', 'ColorEdit4', 'ImageButton',
+        'Combo', 'InputInt', 'InputFloat', 'ArrowButton', 'CollapsingHeader' }) do
+        imgui[name] = function (label) item(label); return false; end
+    end
+    imgui.BeginCombo = function (label) item(label); return false; end
+    for _, kind in ipairs({ 'StyleColor', 'StyleVar', 'ID', 'ItemWidth', 'Font', 'ClipRect', 'TextWrapPos' }) do
+        imgui['Push' .. kind] = function (...)
+            chk.pushes[kind] = (chk.pushes[kind] or 0) + 1;
+            if kind == 'ID' then local w = top(); if w then chk.ids[w] = chk.ids[w] or {}; table.insert(chk.ids[w], tostring((...))); end end
+        end
+        imgui['Pop' .. kind] = function (n)
+            n = (kind == 'StyleColor' or kind == 'StyleVar') and (tonumber(n) or 1) or 1;
+            chk.pushes[kind] = (chk.pushes[kind] or 0) - n;
+            if chk.pushes[kind] < 0 then bad(('Pop%s(%d) with less pushed, in %s'):format(kind, n, path())); chk.pushes[kind] = 0; end
+            if kind == 'ID' then local w = top(); if w and chk.ids[w] then table.remove(chk.ids[w]); end end
+        end
+    end
+end
+
 local RES = {
     items = {
         [4112] = { Name = { 'Potion' }, Description = { 'Restores 50 HP.' }, Slots = 0, Jobs = 0, Level = 0, Targets = 0x01, Type = 7, Flags = 0x0400 },
@@ -155,9 +250,16 @@ ui.init(S, { keys = keys, targeting = targeting, save = function () end, openSet
     gameMenu = function () gameMenuAsked = gameMenuAsked + 1; end });
 
 local function frames(n)
-    for _ = 1, n or 3 do ui.draw(1); end
+    for _ = 1, n or 3 do ui.draw(1); frameCheck(); end
 end
 local function noErrors()
+    if #imguiBad > imguiBadAt then
+        local first = imguiBad[imguiBadAt + 1];
+        imguiBadAt = #imguiBad;
+        error('ImGui would stop: ' .. first, 2);
+    end
+    local guarded = require('modules.ui.imguard').problems;
+    if #guarded > 0 then error('ImGui stack put right by the guard: ' .. guarded[1], 2); end
     for _, t in ipairs(errorsShown) do
         if t:find('%.lua') then error('a window failed: ' .. t, 2); end
     end
@@ -6790,6 +6892,92 @@ test("status timers: 0x063's by the game's clock, else the game's own; the same 
     st.gameTime, st.clock, st.self, st.on = realGT, realClock, realSelf, realOn;
     for _, k in ipairs({ 'GetBuffs', 'GetStatusIcons', 'GetStatusTimers' }) do player[k] = keep[k]; end
     if not ok then error(err, 0); end
+end);
+
+test("every registered window, opened on its own, draws with ImGui's checks held", function ()
+    local was = {};
+    for _, def in ipairs(ui.wm.list) do was[def.id] = ui.wm.isOpen(def.id); end
+    for _, def in ipairs(ui.wm.list) do
+        if def.id ~= 'guardtest' then
+            ui.wm.open(def.id);
+            frames(2);
+            noErrors();
+            if not was[def.id] then ui.wm.close(def.id); end
+        end
+    end
+    frames(1);
+    noErrors();
+end);
+
+-- ---------------------------------------------------------------- ImGui's stacks kept whole (modules/ui/imguard)
+test("ImGui guard: an error mid-window closes what it left open; a set cursor at the end gets an item; misuse is put right and told", function ()
+    local guard = require('modules.ui.imguard');
+    local imgui = require('imgui');
+    local body;
+    ui.wm.register({ id = 'guardtest', title = 'Guard test', w = 300, h = 200, draw = function (win) body(win); end });
+    ui.wm.open('guardtest');
+    local function run(fn)
+        body = fn;
+        local before = #imguiBad;
+        frames(1);
+        return #imguiBad - before;
+    end
+    -- an error with a colour pushed, a child begun and an ID pushed: all closed, the frame whole
+    local recovered = #guard.recovered;
+    eq(run(function ()
+        imgui.PushStyleColor(1, { 1, 1, 1, 1 });
+        imgui.BeginChild('##g1', { 10, 10 });
+        imgui.PushID('x');
+        error('on purpose');
+    end), 0, 'nothing left open after the error');
+    eq(#guard.recovered > recovered, true, 'what it closed is kept');
+    eq(#guard.stack, 0, 'its stack empty');
+    -- a layout that ends by moving the cursor (W.reach): the window still ends on an item
+    eq(run(function (win) W.segmented('##gseg', { 'A', 'B' }, 1, 100); imgui.SetCursorScreenPos({ win.x, win.y + 500 }); end), 0,
+        'no End right after a set cursor');
+    -- misuse without an error: a child never ended, a pop too many; put right, and told
+    local problems = #guard.problems;
+    eq(run(function ()
+        imgui.BeginChild('##g2', { 10, 10 });
+        imgui.PushItemWidth(10);
+        imgui.PopStyleVar(2);
+    end), 0, 'the frame still whole');
+    eq(#guard.problems - problems, 3, 'three put right: ' .. table.concat(guard.problems, '; ', problems + 1));
+    for i = #guard.problems, problems + 1, -1 do table.remove(guard.problems, i); end
+    -- allowed: a colour pushed before a menu, popped inside it, another pushed there and popped after (chat's Tell)
+    local wasMenu = guard.real.BeginMenu;
+    guard.real.BeginMenu = function () return true; end
+    problems = #guard.problems;
+    eq(run(function ()
+        imgui.PushStyleColor(1, { 1, 1, 1, 1 });
+        if imgui.BeginMenu('Tell') then
+            imgui.PopStyleColor();
+            imgui.EndMenu();
+            imgui.PushStyleColor(1, { 1, 1, 1, 1 });
+        end
+        imgui.PopStyleColor();
+    end), 0);
+    eq(#guard.problems, problems, 'nothing to put right');
+    eq(#guard.stack, 0);
+    guard.real.BeginMenu = wasMenu;
+    ui.wm.close('guardtest');
+    noErrors();
+end);
+
+test("ImGui's checks held in every test: Begin/End and Push/Pop whole, an item after a set cursor, IDs unique", function ()
+    local count, order = {}, {};
+    for _, t in ipairs(imguiBad) do
+        if not count[t] then order[#order + 1] = t; count[t] = 0; end
+        count[t] = count[t] + 1;
+    end
+    for _, t in ipairs(require('modules.ui.imguard').problems) do
+        local k = 'guard: ' .. t;
+        if not count[k] then order[#order + 1] = k; count[k] = 0; end
+        count[k] = count[k] + 1;
+    end
+    local lines = {};
+    for _, t in ipairs(order) do lines[#lines + 1] = ('%dx %s'):format(count[t], t); end
+    eq(#lines, 0, 'kinds of problem:\n    ' .. table.concat(lines, '\n    '));
 end);
 
 return results;

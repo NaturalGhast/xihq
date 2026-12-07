@@ -190,7 +190,7 @@ end
 ---be used now: no lighting under the mouse). Returns clicked, hovered, right-clicked.
 function L.round(dl, id, which, x, y, size, dim)
     imgui.SetCursorScreenPos({ x, y });
-    imgui.InvisibleButton(id, { size, size });
+    imgui.InvisibleButton(id, { math.max(1, size), math.max(1, size) });   -- ImGui stops on a zero size
     local hover = imgui.IsItemHovered();
     local off = dim == 'off';
     local down = hover and imgui.IsMouseDown(0) and not off;

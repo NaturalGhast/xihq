@@ -427,7 +427,7 @@ function M.draw(win)
 
     -- input: the rest of the map is one button (drag moves, wheel zooms, right-click opens the menu)
     imgui.SetCursorScreenPos({ ax0, ay0 });
-    imgui.InvisibleButton('##xihq_areamap', { aw, ah });
+    imgui.InvisibleButton('##xihq_areamap', { math.max(1, aw), math.max(1, ah) });   -- a small window: never zero
     local hover = imgui.IsItemHovered();
     if hover then
         local wheel = imgui.GetIO().MouseWheel or 0;

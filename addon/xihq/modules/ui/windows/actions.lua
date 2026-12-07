@@ -546,6 +546,10 @@ local function draw(win)
     local pick = W.segmented('##mode', { 'Tiles', 'List' }, V.mode == 'list' and 2 or 1, bw);
     V.mode = pick == 2 and 'list' or 'grid';
     W.textRight(dl, x0 + win.w - bw - 18 * s, fy + 11 * s, 'DISPLAY MODE', theme.C.orange, 15, 'number');
+    -- the last widget left the cursor set below itself (W.reach): end on an item where the body starts, or
+    -- ImGui stops ("SetCursorPos() to extend window/parent boundaries")
+    imgui.SetCursorScreenPos({ x0, y0 });
+    imgui.Dummy({ 0, 0 });
 end
 
 local function levelRight(dl, xr, y)

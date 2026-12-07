@@ -7,6 +7,7 @@ local imgui = require('imgui');
 local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local debug = require('lib.debug');
+local guard = require('modules.ui.imguard');
 
 local M = { defs = {}, list = {}, stack = {}, S = nil };
 
@@ -326,7 +327,7 @@ local function drawFramed(def, st, sw, sh)
         local bw, bh = ww - (ins[1] + ins[3]) * s, wh - (ins[2] + ins[4]) * s;
         imgui.SetCursorScreenPos({ bx, by });
         if imgui.BeginChild('##body', { bw, bh }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
-            local ok, err = pcall(def.draw, { x = bx, y = by, w = bw, h = bh, s = s, own = own,
+            local ok, err = guard.pcall(def.draw, { x = bx, y = by, w = bw, h = bh, s = s, own = own,
                 win = { x = x, y = y, w = ww, h = wh } });
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
         end
@@ -490,7 +491,7 @@ local function drawHud(def, st, sw, sh)
     if began then
         local dl = imgui.GetWindowDrawList();
         if not ed or not def.visible or def.visible() then
-            local ok, err = pcall(def.draw, { x = x, y = y, w = w, h = h, s = s, dl = dl });
+            local ok, err = guard.pcall(def.draw, { x = x, y = y, w = w, h = h, s = s, dl = dl });
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); info.drawErr = tostring(err); end
             info.drew = ok;
         end

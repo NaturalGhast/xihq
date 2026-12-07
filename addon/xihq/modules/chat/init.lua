@@ -907,7 +907,7 @@ local function growArrow(dl, k, ws)
     local s = math.floor(26 * k + 0.5);   -- FFXIV's piece is 28 px at 100%; its stripes fill about half
     local x0, y0 = wx + ww - s, wy;
     imgui.SetCursorScreenPos({ x0, y0 });
-    imgui.InvisibleButton('##xihq_grow', { s, s });
+    imgui.InvisibleButton('##xihq_grow', { math.max(1, s), math.max(1, s) });
     local hover = imgui.IsItemHovered() or ws.grip ~= nil;
     local mx, my = imgui.GetMousePos();
     local box, lim = ws.lastBox, ws.limits;

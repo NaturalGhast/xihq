@@ -432,7 +432,7 @@ function M.dialogBody(x, y, w, h, s, sw, sh)
     if imgui.IsItemClicked(0) then M.tryClose(); end
     theme.closeButton(dl, x + w - cs - 10 * s, y + 8 * s, x + w - 10 * s, y + 8 * s + cs, ch);
     imgui.SetCursorScreenPos({ x, y });
-    imgui.InvisibleButton('##hldrag', { w - cs - 20 * s, 36 * s });
+    imgui.InvisibleButton('##hldrag', { math.max(1, w - cs - 20 * s), 36 * s });
     if imgui.IsItemActive() and imgui.IsMouseDragging(0, 1) then
         local dx, dy = wm.dragDelta();
         imgui.ResetMouseDragDelta(0);

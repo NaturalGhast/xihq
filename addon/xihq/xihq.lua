@@ -475,6 +475,10 @@ ashita.events.register('packet_out', 'xihq_packet_out', function (e)
 end);
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
+    -- ImGui's Begin/End and Push/Pop kept whole across XIHQ's drawing (modules/ui/imguard)
+    local guard = require('modules.ui.imguard');
+    guard.install();
+    guard.frameStart();
     local scale = uiScale();
     camera.update();
     pcall(jumpprobe.event, 'present');
@@ -492,6 +496,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- other add-ons that clash: a look every few seconds, and the prompt about them
     pcall(require('modules.others').tick);
     pcall(require('modules.ui.windows.others').sync);
+    guard.frameEnd();
 end);
 
 local function help()
