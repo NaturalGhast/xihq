@@ -18,7 +18,9 @@ function M.lines(a, hint)
         if a.job then facts[#facts + 1] = ('%s Lv.%d'):format(game.job(a.job), a.level or 0); end
         if a.mp and a.mp > 0 then facts[#facts + 1] = a.mp .. ' MP'; end
         if a.cast and a.cast > 0 then facts[#facts + 1] = ('Cast %.1fs'):format(a.cast); end
-        if a.recastDelay and a.recastDelay > 0 then facts[#facts + 1] = ('Recast %ss'):format(W.fmtTime(a.recastDelay)); end
+        -- the recast it really got when you last cast it, else the game's list's
+        local recast = require('modules.ui.casting').recastOf(a.id, a.recastDelay);
+        if recast and recast > 0 then facts[#facts + 1] = ('Recast %ss'):format(W.fmtTime(recast)); end
     elseif a.kind == 'ws' then
         facts[#facts + 1] = 'Weapon skill  ·  1000 TP';
     elseif a.kind == 'cmd' then

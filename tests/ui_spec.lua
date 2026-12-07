@@ -3030,6 +3030,37 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     eq(casting.of(1000), nil, 'done');
     game.castProgress = function () return nil; end
     eq(hud.myCast(), nil, 'no bar');
+    -- a cast the game's bar shows in steps, and fast cast makes it half its listed 2 s: the countdown only
+    -- goes down, the bar only fills, and the two agree (00.00 just as it fills)
+    casting.packet_in(action(1000, 8, casting.START, 2000, 1));
+    local t0 = now;
+    local lastLeft, lastFrac, backed, apart = 99, -1, 0, 0;
+    for f = 1, 54 do
+        now = t0 + f / 60;
+        local shown = math.floor((now - t0) * 20) / 20;
+        game.castProgress = function () return shown > 0 and shown or 0.01; end
+        local m = hud.myCast();
+        if m.left > lastLeft + 1e-9 or m.frac < lastFrac - 1e-9 then backed = backed + 1; end
+        local total = now - t0 + m.left;
+        if math.abs(m.frac - (now - t0) / total) > 1e-6 then apart = apart + 1; end
+        lastLeft, lastFrac = m.left, m.frac;
+    end
+    eq(backed .. ' ' .. apart, '0 0', 'never backs up; bar and countdown agree');
+    eq(lastLeft < 0.6, true, 'settles toward the real length (1 s), not the listed 2 s');
+    -- it lands while the game's own bar is still up a moment: gone, not a nameless "Casting" bar
+    local realMyId, realTimer = casting.myId, casting.spellTimer;
+    casting.myId = function () return 1000; end
+    casting.spellTimer = function () return 0; end
+    casting.packet_in(action(1000, 4, 1, 2000, 1, 0));
+    eq(hud.myCast(), nil, 'gone as it lands');
+    -- the server gave it no recast (as an avatar's summoning): the tooltip gives none
+    now = now + 2;
+    casting.tick();
+    eq(casting.recastOf(1, 5), 0, 'the recast it really got');
+    eq(casting.recastOf(2, 5), 5, 'one not cast yet: the listed');
+    casting.myId, casting.spellTimer, casting.seenRecast = realMyId, realTimer, {};
+    now = 101;
+    game.castProgress = function () return nil; end
     -- an enemy readies a move, then is interrupted: a red bar for a second
     casting.packet_in(action(3000, 7, casting.START, 1000, 300));
     eq(casting.of(3000).name, 'Foot Kick');

@@ -153,7 +153,11 @@ function M.castProgress()
     if not cb then return nil; end
     local pct = cb:GetPercent() or 0;
     local now = os.clock();
-    if pct ~= lastCast.pct then lastCast.pct, lastCast.at = pct, now; end
+    if pct ~= lastCast.pct then
+        lastCast.pct, lastCast.at = pct, now;
+        local dbg = require('lib.debug');
+        if dbg.on then dbg.log('castbar %.4f count %s max %s type %s', pct, tostring(cb:GetCount()), tostring(cb:GetMax()), tostring(cb:GetCastType())); end
+    end
     if pct > 0 and pct < 1 and now - lastCast.at < 0.6 then return pct; end
     return nil;
 end
@@ -786,6 +790,7 @@ end
 
 ---Sends the commands whose wait is over (every frame).
 function M.tick()
+    pcall(function () require('modules.ui.casting').tick(); end);   -- the recasts your spells really get
     if #M.pending == 0 then return; end
     local now, keep = os.clock(), {};
     for _, p in ipairs(M.pending) do

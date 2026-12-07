@@ -98,8 +98,14 @@ function M.myCast()
         return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true };
     end
     if not frac then return nil; end
-    if not c then return { name = 'Casting', frac = frac, left = nil }; end
-    return { name = c.name, frac = frac, left = casting.remaining(c, frac), cast = c };
+    if not c then
+        -- just ended (the game's bar lingers a moment): gone, not a nameless "Casting"
+        local ended = casting.done[myServerId()];
+        if ended and casting.clock() - ended < casting.LINGER then return nil; end
+        return { name = 'Casting', frac = frac, left = nil };
+    end
+    local left, shown = casting.remaining(c, frac);
+    return { name = c.name, frac = shown, left = left, cast = c };
 end
 
 ---Your target's cast now: as myCast, or nil.
@@ -108,7 +114,8 @@ function M.targetCast()
     local c = e and casting.of(e.serverId);
     if not c then return nil; end
     if c.interrupted then return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true }; end
-    return { name = c.name, frac = casting.progress(c), left = casting.remaining(c), cast = c };
+    local left, shown = casting.remaining(c);
+    return { name = c.name, frac = shown, left = left, cast = c };
 end
 
 -- The icon a hotbar would show for it: an item's picture, or the action's glyph.

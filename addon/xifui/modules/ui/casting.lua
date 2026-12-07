@@ -13,11 +13,12 @@
 *   ends     4 a spell, 5 an item, 3 a weapon skill, 11 a monster's move, 6 an ability
 --]]
 
-local M = { casts = {} };
+local M = { casts = {}, done = {} };   -- done: when each actor's last cast ended
 
 M.START, M.INTERRUPT = 24931, 28787;
 M.FLASH = 1.0;        -- seconds an interrupted bar stays (flashing)
 M.GRACE = 2.0;        -- seconds past its time a bar with no end is kept
+M.LINGER = 1.0;       -- seconds after a cast ends that the game's own bar may still be up
 M.READY = 1.5;        -- a monster's move not in lib/mobskills: how long it readies
 
 M.clock = function () return os.clock(); end
@@ -99,9 +100,14 @@ function M.packet_in(e)
     local a = M.parse(e.data);
     if not a or a.actor == 0 then return; end
     local cat = a.category;
+    local dbg = require('lib.debug');
+    if dbg.on and (cat == 8 or cat == 4) and a.actor == M.myId() then
+        dbg.log('cast %s cat %d arg %d value %d message %d', cat == 8 and 'start' or 'end', cat, a.arg, a.value, a.message);
+    end
     if cat == 8 or cat == 9 or cat == 7 then
         if a.arg == M.INTERRUPT or (cat == 7 and a.message == 0) then interrupt(a.actor); return; end
         local c = { kind = nil, id = a.value, target = a.target, start = M.clock() };
+        M.done[a.actor] = nil;
         if cat == 8 then
             c.kind = 'ma';
             c.name, c.total, c.element = M.spellInfo(a.value);
@@ -115,8 +121,51 @@ function M.packet_in(e)
         if c.name and c.name ~= '' then M.casts[a.actor] = c; end
     elseif ENDS[cat] then
         local c = M.casts[a.actor];
-        if c and not c.interrupted then M.casts[a.actor] = nil; end
+        if c and not c.interrupted then
+            M.casts[a.actor] = nil;
+            M.done[a.actor] = M.clock();
+        end
+        if cat == 4 and a.actor == M.myId() then
+            -- your spell landed: watch the recast the server gives it (see M.tick)
+            M.watch = { id = a.arg % 65536, till = M.clock() + M.WATCH, most = 0 };
+        end
     end
+end
+
+-- ---------------------------------------------------------------- the recasts spells really have
+
+-- The game's spell list gives each spell a recast; the server may give it another (or none, as for an
+-- avatar's summoning). After each spell of yours lands, its timer is watched for a moment: what it shows is
+-- the recast the tooltip gives from then on (this session).
+M.WATCH = 1.5;        -- seconds after a spell lands to watch its recast timer
+M.seenRecast = {};    -- [spell id] = seconds (0: none)
+
+M.myId = function ()
+    local ok, id = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0); end);
+    return ok and id or 0;
+end
+M.spellTimer = function (id)
+    local ok, t = pcall(function () return AshitaCore:GetMemoryManager():GetRecast():GetSpellTimer(id); end);
+    return ok and (t or 0) / 60 or 0;
+end
+
+---Each frame: reads the watched spell's recast timer; once the watch is over, keeps the longest it showed.
+function M.tick()
+    local w = M.watch;
+    if not w then return; end
+    local t = M.spellTimer(w.id);
+    if t > 0 and t < 3 * 3600 and t > w.most then w.most = t; end
+    if M.clock() >= w.till then
+        M.seenRecast[w.id] = math.floor(w.most + 0.5);
+        M.watch = nil;
+    end
+end
+
+---The recast a spell has: what was seen when you last cast it, else the listed one.
+function M.recastOf(id, listed)
+    local seen = M.seenRecast[id];
+    if seen ~= nil then return seen; end
+    return listed;
 end
 
 ---What an actor (server id) is casting now: { kind, id, name, total, start, target, interrupted, element },
@@ -134,16 +183,35 @@ function M.of(actor)
     return c;
 end
 
----Seconds left: from the game's own fraction done when given (yours), else the cast's time.
+M.SETTLE = 1.5;      -- how fast (per second) your cast's length estimate follows what the game's bar shows
+
+---Seconds left, and the fraction done to draw, from one clock so the two always agree (the countdown hits
+---00.00 just as the bar fills). Yours (frac: the game's own bar): the cast's length starts at its listed
+---cast time and settles smoothly toward what the game's bar shows (it moves in steps, and fast cast makes a
+---cast shorter than listed), so the countdown never jumps. Anyone else's: the listed time.
 function M.remaining(c, frac)
     local now = M.clock();
-    local elapsed = now - c.start;
-    if frac and frac > 0.1 and frac < 1 then
-        return math.max(0, elapsed * (1 - frac) / frac);
+    local elapsed = math.max(0, now - c.start);
+    local listed = (c.total and c.total > 0) and c.total or M.READY;
+    if not frac then
+        return math.max(0, listed - elapsed), math.min(1, elapsed / listed);
     end
-    local total = (c.total and c.total > 0) and c.total or M.READY;
-    if frac then return math.max(0, total * (1 - frac)); end
-    return math.max(0, total - elapsed);
+    if not c.est then
+        c.est = (c.total and c.total > 0) and c.total or (frac > 0.05 and elapsed / frac) or M.READY;
+        c.estAt = now;
+    end
+    -- the game's bar moves in steps: read its pace when it moves, not as it sits between steps
+    if frac ~= c.lastFrac then c.lastFrac, c.fracAt = frac, now; end
+    local at = c.fracAt - c.start;
+    if frac >= 0.1 and frac < 1 and at > 0 then
+        local dt = math.max(0, now - c.estAt);
+        local step = (at / frac - c.est) * math.min(1, dt * M.SETTLE);
+        -- longer, never faster than time passes: the countdown only goes down and the bar only fills
+        c.est = c.est + math.min(step, dt * 0.9);
+    end
+    c.estAt = now;
+    local total = math.max(c.est, elapsed);
+    return math.max(0, total - elapsed), math.min(1, elapsed / total);
 end
 
 ---"00.98": the countdown as FFXIV shows it.
