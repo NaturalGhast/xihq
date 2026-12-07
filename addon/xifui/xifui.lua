@@ -385,6 +385,11 @@ local function help()
 end
 
 ashita.events.register('command', 'xifui_command', function (e)
+    -- gear sets: /equipset N and /lockstyleset N (typed or a macro's) for a set changed in xifui's Gear Sets
+    if xui.settings.ui.enabled then
+        local ok, took = pcall(function () return require('modules.ui.gearsets').command(e.command); end);
+        if ok and took then e.blocked = true; return; end
+    end
     local args = e.command:args();
     if #args == 0 or not args[1]:any('/xifui', '/xui') then return; end
     e.blocked = true;

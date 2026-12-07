@@ -45,6 +45,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.ptrade').def);
     wm.register(require('modules.ui.windows.auction').def);
     wm.register(require('modules.ui.windows.shop').def);
+    wm.register(require('modules.ui.windows.gearsets').def);
 end
 
 -- Trading with players, the auction house and shops are xifui's while its windows are on.
@@ -82,6 +83,7 @@ function M.init(settings, opts)
     local currency = require('modules.ui.currency');
     currency.S, currency.saved = settings, opts.save;
     minimap.S, minimap.saved = settings, opts.save;
+    require('modules.ui.gearsets').init(settings, opts.save);
     if opts.cameraView then minimap.cameraView = opts.cameraView; end
     -- the game's compass goes while xifui's minimap is up
     talk.extraHide = function ()
@@ -114,6 +116,7 @@ function M.settingsChanged(settings)
     require('modules.ui.journal').S = settings;
     require('modules.ui.currency').S = settings;
     minimap.S = settings;
+    require('modules.ui.gearsets').S = settings;
     wm.S = settings;
     hotbar.S = settings;
     hotbar.data.S = settings;
@@ -149,6 +152,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_map' then wm.toggle('areamap');
     elseif id == 'win_journal' then wm.toggle('journal');
     elseif id == 'win_currency' then wm.toggle('currency');
+    elseif id == 'win_gearsets' then wm.toggle('gearsets');
     elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
     elseif id == 'win_party' then wm.toggle('party');
     elseif id == 'menu' then wm.toggle('system');

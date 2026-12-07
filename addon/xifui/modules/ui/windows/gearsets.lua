@@ -1,0 +1,260 @@
+--[[
+* xifui - Gear Set, as FFXIV's: your sets in a list, a line each (its number, job, name, the highest level its
+* gear needs, its glamour's number, and a warning when a piece isn't with you). Click to choose one,
+* double-click to put it on, right-click for the rest: Equip Set, Reassign Gear (to what you wear now), Move Set
+* Up / Down, Change / Remove Glamour Link, Change Set Name, Delete Set. + saves what you wear as a new set.
+*
+* The sets are the game's own equip sets (modules/ui/gearsets.lua): set 12 here is /equipset 12 in a macro.
+* A glamour link (FFXIV's glamour plate) is another set: putting this one on then locks your look to that one.
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local W     = require('modules.ui.widgets');
+local game  = require('modules.ui.game');
+local sets  = require('modules.ui.gearsets');
+
+local M = {};
+
+-- What the window is doing: the set chosen, a name being typed ({ n, buf, focus }), a set waiting for its
+-- glamour to be picked (the next set clicked is linked).
+local V = { sel = nil, rename = nil, pickGlam = nil, missing = {}, missingAt = -100 };
+M.V = V;
+
+M.ROW = 40;   -- 1080p
+
+---How many of each set's pieces aren't with you (worked out again every 2 seconds, not every frame).
+function M.missing(n)
+    local t = sets.now();
+    if t - V.missingAt > 2 then V.missing, V.missingAt = {}, t; end
+    if V.missing[n] == nil then
+        local set = sets.get(n);
+        local miss = {};
+        if set then local _; _, miss = sets.resolve(set); end
+        V.missing[n] = miss;
+    end
+    return V.missing[n];
+end
+
+local function changed() V.missingAt = -100; end
+
+local function itemName(id)
+    local r = game.itemRes(id);
+    return r and game.text(r.Name) or ('Item ' .. id);
+end
+
+---The tooltip of a set: its pieces, slot by slot (those not with you in red), and its glamour.
+function M.tipLines(set)
+    local lines = { { ('%d  %s'):format(set.n, set.name), theme.C.title, 16 } };
+    local miss = {};
+    for _, name in ipairs(M.missing(set.n)) do miss[name] = true; end
+    for slot = 0, 15 do
+        local it = set.items[slot];
+        if it then
+            local name = itemName(it.id);
+            lines[#lines + 1] = { ('%-6s %s'):format(game.SLOTS[slot].label, name), miss[name] and theme.C.bad or theme.C.text, 13 };
+        end
+    end
+    if set.glam then
+        local g = sets.get(set.glam);
+        lines[#lines + 1] = { ('Glamour: set %d%s'):format(set.glam, g and (' (' .. g.name .. ')') or ' (empty)'), theme.C.accent, 13 };
+    end
+    if #M.missing(set.n) > 0 then lines[#lines + 1] = { 'Red: not in your inventory or wardrobes.', theme.C.dim, 12 }; end
+    lines[#lines + 1] = { 'Double-click: equip  ·  Right-click: more', theme.C.dim, 12 };
+    return lines;
+end
+
+---Puts on set n.
+function M.equip(n)
+    sets.equip(n);
+    changed();
+end
+
+---Saves what you wear as a new set (the first free number). Returns its number.
+function M.add()
+    local n = sets.firstFree();
+    if not n then sets.say('All 200 gear sets are in use.'); return nil; end
+    sets.saveCurrent(n);
+    V.sel = n;
+    changed();
+    return n;
+end
+
+---The right-click menu of set n: { { label, fn, disabled } }.
+function M.menuItems(n, prev, nextN)
+    local set = sets.get(n);
+    return {
+        { 'Equip Set', function () M.equip(n); end },
+        { 'Reassign Gear (what you wear now)', function () sets.saveCurrent(n); changed(); end },
+        { 'Move Set Up', function () sets.swap(n, prev); V.sel = prev; changed(); end, not prev },
+        { 'Move Set Down', function () sets.swap(n, nextN); V.sel = nextN; changed(); end, not nextN },
+        { set and set.glam and 'Change Glamour Link' or 'Link Glamour', function () V.pickGlam = n; end },
+        { 'Remove Glamour Link', function () sets.setGlam(n, nil); end, not (set and set.glam) },
+        { 'Change Set Name', function () V.rename = { n = n, buf = { set and set.name or '' }, focus = true }; end },
+        { 'Delete Set', function ()
+            W.openMenu(('Delete set %d?'):format(n), {
+                { 'Delete', function () sets.delete(n); if V.sel == n then V.sel = nil; end changed(); end },
+                { 'Cancel', function () end },
+            });
+            return true;
+        end },
+    };
+end
+
+---A row was clicked: chooses it, or (picking a glamour) links it.
+function M.clicked(n)
+    if V.pickGlam then
+        if V.pickGlam ~= n then sets.setGlam(V.pickGlam, n); end
+        V.sel, V.pickGlam = V.pickGlam, nil;
+        return;
+    end
+    V.sel = n;
+end
+
+-- A small glamour plate: a framed square with the linked set's number.
+local function plate(dl, x, y, n, s)
+    local w = 30 * s;
+    dl:AddRect({ x, y }, { x + w, y + 20 * s }, theme.u32(theme.C.accent, 0.8), 3 * s, 0, 1.2 * s);
+    W.textCentre(dl, x + w / 2, y + 2 * s, tostring(n), theme.C.accent, 13, 'number');
+    return w;
+end
+
+-- A warning triangle (a piece is missing).
+local function warn(dl, x, y, s)
+    local c = theme.u32(theme.C.bad);
+    dl:AddTriangleFilled({ x + 9 * s, y }, { x + 18 * s, y + 16 * s }, { x, y + 16 * s }, c);
+    W.textCentre(dl, x + 9 * s, y + 2 * s, '!', { 0, 0, 0, 1 }, 13, true);
+end
+
+-- The name being typed: Enter, or clicking elsewhere once it was being typed in, keeps it.
+local function nameInput(r, x, y, w)
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.PushItemWidth(w);
+    if r.focus then imgui.SetKeyboardFocusHere(0); r.focus = nil; end
+    local enter = imgui.InputTextWithHint('##gsname', 'Set name', r.buf, 16, ImGuiInputTextFlags_EnterReturnsTrue);
+    local active = imgui.IsItemActive();
+    imgui.PopItemWidth();
+    if enter or (r.typing and not active) then
+        sets.rename(r.n, r.buf[1]);
+        V.rename = nil;
+    end
+    if active then r.typing = true; end
+end
+
+-- FFXIV's item-level star.
+local function star(dl, cx, cy, r, col)
+    local pts = {};
+    for k = 0, 9 do
+        local an = -math.pi / 2 + k * math.pi / 5;
+        local rr = (k % 2 == 0) and r or r * 0.45;
+        pts[#pts + 1] = { cx + math.cos(an) * rr, cy + math.sin(an) * rr };
+    end
+    for k = 1, 10, 2 do   -- the five points, each a triangle from the middle
+        dl:AddTriangleFilled({ cx, cy }, pts[k], pts[(k % 10) + 1], col);
+        dl:AddTriangleFilled({ cx, cy }, pts[k], pts[((k - 2) % 10) + 1], col);
+    end
+end
+
+local function row(dl, set, x, y, w, prev, nextN)
+    local s = theme.s;
+    local h = M.ROW * s;
+    imgui.SetCursorScreenPos({ x, y });
+    local _, _, hover = W.hit('##gs' .. set.n, w, h);
+    local click, rclick = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
+    local dbl = hover and imgui.IsMouseDoubleClicked(0);
+    local sel = V.sel == set.n;
+    if sel then   -- the chosen set lit, as FFXIV's list
+        if not theme.piece(dl, theme.P.rowHover, x, y, x + w, y + h) then
+            dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 4 * s);
+        end
+    elseif hover then
+        dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 4 * s);
+    end
+    if sets.last == set.n then   -- the set you put on last
+        dl:AddRect({ x, y }, { x + w, y + h }, theme.u32(theme.C.accent, 0.7), 4 * s, 0, 1.5 * s);
+    end
+    local ty = y + (h - 18 * s) / 2;
+    W.textRight(dl, x + 34 * s, ty, tostring(set.n), theme.C.dim, 15, 'number');
+    W.text(dl, x + 44 * s, ty + 1 * s, set.job and game.job(set.job) or '', theme.C.gold, 13, 'label');
+    local right = x + w - 8 * s;
+    -- from the right: the warning, the glamour plate, the level
+    local miss = M.missing(set.n);
+    if #miss > 0 then warn(dl, right - 18 * s, y + (h - 16 * s) / 2, s); end
+    right = right - 26 * s;
+    if set.glam then plate(dl, right - 30 * s, y + (h - 20 * s) / 2, set.glam, s); end
+    right = right - 38 * s;
+    local lv = sets.level(set);
+    if lv > 0 then
+        local tw = W.measure(tostring(lv), 15, 'number');
+        W.textRight(dl, right, ty, tostring(lv), theme.C.orange, 15, 'number');
+        star(dl, right - tw - 9 * s, ty + 9 * s, 7 * s, theme.u32(theme.C.orange));
+    end
+    local nx = x + 86 * s;
+    if V.rename and V.rename.n == set.n then
+        nameInput(V.rename, nx, y + (h - 26 * s) / 2, right - 56 * s - nx);
+    else
+        W.text(dl, nx, ty, set.name, sel and theme.C.title or theme.C.text, 16);
+    end
+
+    if click then M.clicked(set.n); end
+    if dbl and not V.pickGlam then M.equip(set.n); end
+    if rclick then
+        V.sel = set.n;
+        W.openMenu(('%d  %s'):format(set.n, set.name), M.menuItems(set.n, prev, nextN));
+    end
+    if hover and not W.menu then W.tip(M.tipLines(set)); end
+end
+
+local function draw(win)
+    local s = win.s;
+    local dl = imgui.GetWindowDrawList();
+    local x, y, w = win.x + 6 * s, win.y + 4 * s, win.w - 12 * s;
+    local list = sets.list();
+
+    -- the top: what to do, or the glamour being picked
+    if V.pickGlam then
+        W.text(dl, x + 4 * s, y + 6 * s, ('Choose the glamour for set %d.'):format(V.pickGlam), theme.C.accent, 15);
+        imgui.SetCursorScreenPos({ x + w - 90 * s, y });
+        if W.button('##gscancel', 'Cancel', 90 * s, 28 * s) then V.pickGlam = nil; end
+    else
+        W.text(dl, x + 4 * s, y + 6 * s, 'Your equip sets: /equipset N in a macro.', theme.C.dim, 13);
+        imgui.SetCursorScreenPos({ x + w - 40 * s, y });
+        if W.button('##gsadd', '+', 40 * s, 28 * s) then M.add(); end
+        if imgui.IsItemHovered() then W.tip({ 'Save what you are wearing as a new gear set.' }); end
+    end
+    y = y + 36 * s;
+
+    local footH = 44 * s;
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.BeginChild('##gslist', { w, math.max(60 * s, win.y + win.h - footH - y) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    local ok, err = pcall(function ()
+        local ldl = imgui.GetWindowDrawList();
+        local cx, cy = imgui.GetCursorScreenPos();
+        local rw = w - 14 * s;
+        if #list == 0 then
+            W.empty(ldl, cx + rw / 2, cy + 120 * s, 'No gear sets yet: + saves what you wear.');
+            return;
+        end
+        for i, set in ipairs(list) do
+            local prev = list[i - 1] and list[i - 1].n or (set.n > 1 and set.n - 1 or nil);
+            local nextN = list[i + 1] and list[i + 1].n or (set.n < sets.COUNT and set.n + 1 or nil);
+            row(ldl, set, cx, cy, rw, prev, nextN);
+            cy = cy + (M.ROW + 2) * s;
+        end
+        imgui.SetCursorScreenPos({ cx, cy });
+        imgui.Dummy({ 1, 1 });
+    end);
+    imgui.EndChild();
+    if not ok then error(err, 0); end
+
+    -- the foot: Equip Set and how many sets there are
+    local fy = win.y + win.h - footH + 8 * s;
+    imgui.SetCursorScreenPos({ x, fy });
+    if W.button('##gsequip', 'Equip Set', 130 * s, 28 * s) and V.sel then M.equip(V.sel); end
+    W.counter(dl, x + w - 4 * s, fy + 5 * s, ('%d/%d'):format(#list, sets.COUNT), 15);
+end
+
+M.def = { id = 'gearsets', title = 'Gear Set', w = 440, h = 600, x = 0.30, y = 0.15, minW = 380, minH = 300, draw = draw,
+    onClose = function () V.rename, V.pickGlam = nil, nil; end };
+
+return M;

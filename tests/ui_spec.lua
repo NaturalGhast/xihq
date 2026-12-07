@@ -2611,7 +2611,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; xifui C
     local hud = require('modules.ui.windows.hud');
     local more = {};
     for _, it in ipairs(hud.moreWindows()) do more[#more + 1] = it[1]; end
-    eq(table.concat(more, ', '), 'Party Members, Synthesis, Search, Bazaar, Trade, Auction House', 'More windows');
+    eq(table.concat(more, ', '), 'Party Members, Synthesis, Search, Bazaar, Trade, Auction House, Gear Set', 'More windows');
     eq(W.menu and W.menu.title, 'More windows', 'listed');
     W.menu = nil;
     local shown = {};
@@ -3139,6 +3139,165 @@ test('Character: the Reputation page draws, known or not', function ()
     ch.page = 1;
     fame.reset();
     ui.wm.close('character');
+end);
+
+-- ---------------------------------------------------------------- gear sets
+
+-- One of the game's equip-set files (es0.dat): a header, then 20 sets of a name and 16 slots.
+local function esFile(sets)
+    local b = {};
+    for i = 1, 0x18 + 20 * 80 do b[i] = 0; end
+    b[1] = 1;
+    for k, set in pairs(sets) do
+        local o = 0x18 + (k - 1) * 80;
+        for i = 1, #set.name do b[o + i] = set.name:byte(i); end
+        for slot, it in pairs(set.items) do
+            local q = o + 16 + slot * 4;
+            b[q + 1] = it.bag * 4 + 1; b[q + 2] = it.index; b[q + 3] = it.id % 256; b[q + 4] = math.floor(it.id / 256);
+        end
+    end
+    local c = {};
+    for i = 1, #b do c[i] = string.char(b[i]); end
+    return table.concat(c);
+end
+
+local function withGameSets(fn)
+    local gs = require('modules.ui.gearsets');
+    local pkt = require('modules.ui.pkt');
+    local was = { userDir = gs.userDir, readFile = gs.readFile, say = gs.say };
+    local file = esFile({
+        [1] = { name = 'SMNIdle', items = { [0] = { bag = 0, index = 7, id = 16465 }, [4] = { bag = 8, index = 5, id = 12345 } } },
+        [2] = { name = 'WARTP', items = { [0] = { bag = 0, index = 2, id = 16465 } } },
+        [20] = { name = 'Style', items = { [4] = { bag = 8, index = 5, id = 12345 } } },
+    });
+    gs.userDir = function () return 'U\\'; end
+    gs.readFile = function (path) return path == 'U\\es0.dat' and file or nil; end
+    local said, out = {}, {};
+    gs.say = function (text) said[#said + 1] = text; end
+    pkt.out = function (id, bytes) out[#out + 1] = { id = id, bytes = bytes }; end
+    S.gearsets = nil;
+    gs.last = nil;
+    gs.gameSets(true);
+    local ok, err = pcall(fn, gs, said, out, file);
+    gs.userDir, gs.readFile, gs.say = was.userDir, was.readFile, was.say;
+    pkt.out = nil;
+    S.gearsets = nil;
+    gs.gameSets(true);
+    if not ok then error(err, 0); end
+end
+
+test("gear sets: the game's equip-set files read, set N there is set N here", function ()
+    withGameSets(function (gs, _, _, file)
+        eq(#file, 1624, 'a file is 1624 bytes');
+        local parsed = gs.parse(file, 21);
+        eq(parsed[21].name, 'SMNIdle', 'its name'); eq(parsed[40].name, 'Style', 'the 20th');
+        eq(parsed[22].items[0].id, 16465, 'an item'); eq(parsed[21].items[4].bag, 8, 'its bag');
+        eq(parsed[21].items[4].index, 5, 'its place'); eq(parsed[23], nil, 'empty sets left out');
+        local list = gs.list();
+        eq(#list, 3, 'three sets'); eq(list[3].n, 20, 'numbered as the game numbers them');
+        eq(gs.get(1).from, 'game', "the game's");
+        eq(gs.mine(1), false, 'not changed in xifui');
+        eq(gs.firstFree(), 3, 'the first free number');
+        eq(gs.level(gs.get(2)), 1, 'the highest level its gear needs');
+    end);
+end);
+
+test("gear sets: xifui's changes (name, glamour, delete, move) laid over the game's", function ()
+    withGameSets(function (gs)
+        gs.rename(1, 'Summoner idle set!!');
+        eq(gs.get(1).name, 'Summoner idle s', '15 letters, as the game allows');
+        eq(gs.get(1).items[0].id, 16465, "still the game's gear");
+        eq(gs.mine(1), true, 'changed in xifui');
+        gs.setGlam(1, 20);
+        eq(gs.get(1).glam, 20, 'a glamour link');
+        gs.delete(20);
+        eq(gs.get(20), nil, 'deleted'); eq(#gs.list(), 2, 'not listed');
+        gs.swap(1, 2);
+        eq(gs.get(1).name, 'WARTP', 'moved up'); eq(gs.get(2).name, 'Summoner idle s', 'moved down');
+        eq(gs.get(2).glam, 20, 'its glamour went with it');
+        local s = gs.saveCurrent(5, 'Now');
+        eq(s.items[0].id, 16465, 'what you wear saved'); eq(s.items[0].index, 2, 'from where it is'); eq(s.from, 'xifui', "xifui's");
+    end);
+end);
+
+test('gear sets: a piece that moved is found again; the requests laid out as XiPackets has them', function ()
+    withGameSets(function (gs)
+        local pieces, missing = gs.resolve(gs.get(1));
+        eq(#pieces, 1, 'one with you'); eq(pieces[1].slot, 0, 'main'); eq(pieces[1].bag, 0, 'inventory');
+        eq(pieces[1].index, 2, 'found where it is now (saved at 7)');
+        eq(#missing, 1, 'one missing'); eq(missing[1], 'Item 12345', 'named');
+        local b = gs.equipBytes({ { slot = 4, bag = 8, index = 5, id = 12345 }, { slot = 0, bag = 0, index = 2, id = 16465 } });
+        eq(#b, 0x48, '0x051 is 0x48 bytes'); eq(b[1], 0x51, 'id'); eq(b[2], 0x48 / 4 * 2, 'size');
+        eq(b[0x04 + 1], 2, 'count'); eq(b[0x08 + 1], 5, 'place'); eq(b[0x08 + 2], 4, 'slot'); eq(b[0x08 + 3], 8, 'bag');
+        eq(b[0x0C + 1], 2, 'the second piece');
+        local l = gs.lockBytes({ { slot = 4, bag = 8, index = 5, id = 12345 } });
+        eq(#l, 0x88, '0x053 is 0x88 bytes'); eq(l[1], 0x53, 'id');
+        eq(l[0x04 + 1], 1, 'count'); eq(l[0x05 + 1], 3, 'mode 3: set');
+        eq(l[0x08 + 1], 5, 'place'); eq(l[0x08 + 2], 4, 'slot'); eq(l[0x08 + 3], 8, 'bag');
+        eq(l[0x0C + 1] + l[0x0C + 2] * 256, 12345, 'the item');
+    end);
+end);
+
+test("gear sets: /equipset N goes through xifui only for xifui's sets; a glamour link locks the look", function ()
+    withGameSets(function (gs, said, out)
+        eq(gs.command('/equipset 2'), false, "the game's own set: the game does it");
+        eq(gs.last, 2, 'but it is the set you wear');
+        eq(gs.command('/lockstyleset 2'), false, 'and its lockstyle');
+        eq(#out, 0, 'nothing sent');
+        gs.setGlam(1, 2);
+        eq(gs.command('/equipset 1'), true, "xifui's (a glamour link)");
+        eq(#out, 2, 'two requests'); eq(out[1].id, 0x051, 'equip'); eq(out[2].id, 0x053, 'then the look');
+        eq(said[1]:find('Item 12345') ~= nil, true, 'what is missing said');
+        eq(gs.command('/LockStyleSet 1'), true, 'any case');
+        eq(out[3].id, 0x053, 'lockstyle');
+        eq(gs.command('/equipset 300'), false, 'out of range');
+        eq(gs.command('/equipset one'), false, 'not a number');
+        eq(gs.command('/xifui help'), false, 'other commands');
+    end);
+end);
+
+test('gear sets: the Gear Set window lists, adds, renames, links a glamour, draws', function ()
+    withGameSets(function (gs, _, out)
+        local win = require('modules.ui.windows.gearsets');
+        local hud = require('modules.ui.windows.hud');
+        eq(hud.GLYPH.gearsets ~= nil, true, 'a glyph');
+        local act;
+        for _, a in ipairs(keys.ACTIONS) do if a.id == 'win_gearsets' then act = a; end end
+        eq(act ~= nil, true, 'a key to open it');
+        ui.onAction('win_gearsets');
+        eq(ui.wm.isOpen('gearsets'), true, 'opened by its key');
+        _G.lastIds = {};
+        frames(2);
+        noErrors();
+        eq(_G.lastIds['##gs1'] and _G.lastIds['##gs20'] and _G.lastIds['##gsadd'], true, 'its rows and +');
+        local labels = {};
+        for _, it in ipairs(win.menuItems(1, nil, 2)) do labels[#labels + 1] = it[1] .. (it[3] and ' (off)' or ''); end
+        eq(table.concat(labels, ', '), 'Equip Set, Reassign Gear (what you wear now), Move Set Up (off), Move Set Down, '
+            .. 'Link Glamour, Remove Glamour Link (off), Change Set Name, Delete Set', 'as FFXIV\'s menu');
+        -- a glamour: chosen from the menu, then the set clicked
+        win.menuItems(1, nil, 2)[5][2]();
+        eq(win.V.pickGlam, 1, 'picking');
+        frames(1);
+        noErrors();
+        win.clicked(20);
+        eq(gs.get(1).glam, 20, 'linked'); eq(win.V.pickGlam, nil, 'done');
+        local tip = win.tipLines(gs.get(1));
+        eq(tip[#tip - 2][1]:find('Glamour: set 20') ~= nil, true, 'in its tooltip');
+        -- a new set from what you wear
+        local n = win.add();
+        eq(n, 3, 'the first free'); eq(gs.get(3).items[0].id, 16465, 'what you wear');
+        -- renamed
+        win.menuItems(3, 2, 20)[7][2]();
+        eq(win.V.rename and win.V.rename.n, 3, 'typing a name');
+        frames(1);
+        noErrors();
+        win.V.rename = nil;
+        win.equip(3);
+        eq(out[#out].id, 0x051, 'equipped');
+        frames(1);
+        noErrors();
+        ui.wm.close('gearsets');
+    end);
 end);
 
 return results;
