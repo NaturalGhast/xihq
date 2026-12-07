@@ -2341,7 +2341,7 @@ test('minimap: XIV\'s layout: the sun behind the ring, four letters one height, 
         theme.ready, theme.size, theme.piece, theme.pieceAt, weather.current = unpack(saved);
 end);
 
-test('area map: the game\'s groups, a zone\'s maps, you and your party on it, and markers', function ()
+test('area map: regions, a zone\'s maps, you and your party on it, and markers', function ()
     local area = require('modules.ui.windows.areamap');
     local mini = require('modules.ui.windows.minimap');
     local maps = require('lib.maps');
@@ -2357,18 +2357,19 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     local NAMES = { [100] = 'West Ronfaure', [230] = "Southern San d'Oria", [143] = 'Palborough Mines', [220] = 'Ship bound for Selbina' };
     mini.zoneName = function (id) return NAMES[id] or ''; end
     area.list = nil;
-    local g = area.groups();
-    eq(#g, 3, 'three groups with named areas');
-    eq(g[1].name, "San d'Oria", 'a nation named');
-    eq(#g[1].zones, 2, 'its areas');
-    eq(g[2].name, 'Palborough Mines', 'else its first area');
-    eq(g[3].name, area.ELSEWHERE, 'areas the Map menu leaves out come last');
+    local g = area.regions();
+    local names = {};
+    for _, r in ipairs(g) do names[#names + 1] = r.name .. ':' .. #r.zones; end
+    eq(table.concat(names, ' '), "San d'Oria:1 Ronfaure:1 Gustaberg:1 " .. area.ELSEWHERE .. ':1',
+        'regions by continent, north to south; areas in none last');
+    eq(g[1].cont .. ' ' .. tostring(g[4].cont), 'middle nil', 'their continents');
     -- the region and area lists under the breadcrumb: a few rows tall, scrolled, kept on the screen
     local ri = area.regionItems();
-    eq(#ri .. ' ' .. ri[1].label, "3 San d'Oria", 'the regions');
-    local ai = area.areaItems(g[1], { zone = 230 }, true);
-    eq(ai[1].head .. '|' .. ai[2].label .. '|' .. tostring(ai[2].note) .. '|' .. tostring(ai[3].note),
-        "San d'Oria|West Ronfaure|nil|(you)", 'a region\'s areas under its name, yours marked');
+    eq(#ri .. ' ' .. ri[1].head .. ' ' .. ri[2].label .. ' ' .. ri[5].head, "6 The Middle Lands San d'Oria " .. area.OTHER_HEAD,
+        'the regions under their continents');
+    local ai = area.areaItems(g[2], { zone = 100 }, true);
+    eq(ai[1].head .. '|' .. ai[2].label .. '|' .. tostring(ai[2].note), 'Ronfaure|West Ronfaure|(you)',
+        'a region\'s areas under its name, yours marked');
     local many = {};
     for i = 1, 60 do many[i] = { key = i, label = 'Area ' .. i }; end
     local sw = imgui.GetIO().DisplaySize.x;
@@ -2440,6 +2441,39 @@ test('area map: the game\'s groups, a zone\'s maps, you and your party on it, an
     images, dots = 0, 0;
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
     eq(images .. ' ' .. dots, '1 5', 'its map, nobody on it (the 5: the zoom rail, the play marks)');
+    -- zoom out: the area's region (its areas), then its continent (the game's picture, its regions as dots), the top
+    area.home();
+    area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });   -- back on your map
+    eq(area.canZoomOut(), true, 'an area: a level above');
+    area.zoomOut();
+    eq(area.V.level .. ' ' .. area.V.region, 'region 0', 'Ronfaure, your region');
+    eq(area.def.titleText(), 'Ronfaure', 'titled with the region');
+    local pics = {};
+    maps.picture = function (id) pics[#pics + 1] = id; return { ptr = 1 }; end
+    area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
+    eq(table.concat(pics, ' '), '5312', 'the continent behind the region, from the game');
+    area.zoomOut();
+    eq(area.V.level .. ' ' .. area.V.cont .. ' ' .. tostring(area.canZoomOut()), 'continent middle false', 'the top');
+    eq(area.def.titleText(), 'The Middle Lands', 'titled with the continent');
+    area.zoomOut();
+    eq(area.V.level, 'continent', 'nothing above the top');
+    images, dots = 0, 0;
+    area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
+    local wmap = require('lib.worldmap');
+    local nDots = 0;
+    for _ in pairs(wmap.continent('middle').dots) do nDots = nDots + 1; end
+    -- each dot drawn with its edge; the top-right list: a dot per continent; your pin's head and eye; the play mark
+    eq(images .. ' ' .. dots, '1 ' .. (nDots * 2 + #wmap.CONTINENTS + 3 + 1), 'the picture, the regions, the list, you');
+    local hot = area.dotsOn(wmap.continent('middle'), 0, 0, 1, 1);
+    eq(#hot, nDots, 'a hotspot each');
+    -- Ulbuka: no dots; Lumoria and the like: listed
+    eq(wmap.continentOf(44).key .. ' ' .. wmap.continentOf(26).key .. ' ' .. tostring(wmap.continentOf(23)), 'ulbuka middle nil',
+        'continents of regions; Dynamis on none');
+    -- a region on no continent: the top there
+    area.openRegion(area.OTHER);
+    eq(area.canZoomOut(), false, 'Elsewhere: nothing above');
+    area.show(100);
+    eq(tostring(area.V.level), 'nil', 'an area again');
     imgui.GetWindowDrawList = real;
     maps.rowsRead, mini.zoneName, mini.here, mini.party, mini.cameraView, maps.current, maps.picture, mini.S = unpack(saved);
     area.list = nil;

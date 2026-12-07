@@ -1,29 +1,35 @@
 --[[
 * XIHQ - the area map (M) in FFXIV's manner: the zone's map in its own window, north up, with you, your
 * party and alliance wherever they are in the zone, and markers you place (shown on the minimap too). Any
-* other area's maps can be looked at too, from the game's own Map menu groups.
+* other area's maps can be looked at too.
 *
 * Drag: move the map.  Wheel or the rail: zoom.  Right-click: place or remove markers.  As XIV's: its frame,
-* a strip on top (a smaller / bigger map, close), buttons down the left (back to you, who to show, kept on
-* you, the zoom rail), the region / area / map at the top left (click for a list of the others), and X / Y
-* under it. Opening it again always starts on you.
+* a strip on top (a smaller / bigger map, close), buttons down the left (back to you, zoom out, who to show,
+* kept on you, the zoom rail), the region / area / map at the top left (click for a list of the others), and
+* X / Y under it. Opening it again always starts on you.
+*
+* Zoom out: an area, then its region (its areas, over the continent's map), then its continent (the game's
+* own continent map, the regions on it as dots: lib/worldmap). Where the game has no picture, a list.
 --]]
 
-local imgui = require('imgui');
-local theme = require('modules.ui.theme');
-local W     = require('modules.ui.widgets');
-local maps  = require('lib.maps');
-local mini  = require('modules.ui.windows.minimap');
+local imgui    = require('imgui');
+local theme    = require('modules.ui.theme');
+local W        = require('modules.ui.widgets');
+local maps     = require('lib.maps');
+local regions  = require('lib.regions');
+local worldmap = require('lib.worldmap');
+local mini     = require('modules.ui.windows.minimap');
 
 local M = {};
 
--- What is being looked at. follow: your own map, kept on you.
+-- What is being looked at. follow: your own map, kept on you. level: nil (an area), 'region' or 'continent'.
 local V = { follow = true, zoom = 1.6 };
 M.V = V;
 
 M.ZOOM_MIN, M.ZOOM_MAX = 0.8, 10;
-M.NATIONS = { [1] = "San d'Oria", [2] = 'Bastok', [3] = 'Windurst', [4] = 'Jeuno' };
+M.OTHER = -1;                -- the region of areas in none
 M.ELSEWHERE = 'Elsewhere';
+M.OTHER_HEAD = 'Other';      -- the region list's heading for regions on no continent
 
 M.KINDS = { party = true, alliance = true };   -- who is shown here (of the minimap's kinds)
 
@@ -33,40 +39,53 @@ local function zoneName(id)
     return nil;
 end
 
----The areas with maps, in the game's Map menu groups: { { id, name, zones = { { id, name } } } }.
-function M.groups()
+---The areas with maps, by region: { { id, name, cont (continent key or nil), zones = { { id, name } } } }.
+---Continent by continent (north to south), then regions on none, then areas in no region (Elsewhere).
+function M.regions()
     if M.list then return M.list; end
-    local byGroup, order = {}, {};
+    local byId, seen = {}, {};
     for _, r in ipairs(maps.rows()) do
-        if r.zone < 1000 then
-            local g = byGroup[r.group];
-            if not g then
-                g = { id = r.group, zones = {}, seen = {} };
-                byGroup[r.group] = g;
-                order[#order + 1] = g;
-            end
-            if not g.seen[r.zone] then
-                g.seen[r.zone] = true;
-                local n = zoneName(r.zone);
-                if n then g.zones[#g.zones + 1] = { id = r.zone, name = n }; end
+        if r.zone < 1000 and not seen[r.zone] then
+            local n = zoneName(r.zone);
+            if n then
+                seen[r.zone] = true;
+                local id = regions.of(r.zone) or M.OTHER;
+                local g = byId[id];
+                if not g then
+                    local c = worldmap.continentOf(id);
+                    g = { id = id, name = id == M.OTHER and M.ELSEWHERE or (regions.NAMES[id] or ('Region ' .. id)),
+                        cont = c and c.key, zones = {} };
+                    byId[id] = g;
+                end
+                g.zones[#g.zones + 1] = { id = r.zone, name = n };
             end
         end
     end
-    -- the Map menu's order, with the areas it doesn't list (group 0: ships and such) last
-    table.sort(order, function (a, b)
-        if (a.id == 0) ~= (b.id == 0) then return b.id == 0; end
-        return a.id < b.id;
-    end);
-    local list = {};
-    for _, g in ipairs(order) do
-        if #g.zones > 0 then
-            g.name = g.id == 0 and M.ELSEWHERE or (M.NATIONS[g.id] or g.zones[1].name);
-            g.seen = nil;
-            list[#list + 1] = g;
+    local list, used = {}, {};
+    for _, c in ipairs(worldmap.CONTINENTS) do
+        for _, id in ipairs(worldmap.regionsOf(c)) do
+            if byId[id] and not used[id] then list[#list + 1] = byId[id]; used[id] = true; end
         end
     end
+    local rest = {};
+    for id, g in pairs(byId) do if not used[id] and id ~= M.OTHER then rest[#rest + 1] = g; end end
+    table.sort(rest, function (a, b) return a.id < b.id; end);
+    for _, g in ipairs(rest) do list[#list + 1] = g; end
+    if byId[M.OTHER] then list[#list + 1] = byId[M.OTHER]; end
     if #list > 0 then M.list = list; end   -- kept once the names could be read
     return list;
+end
+
+local function regionById(id)
+    for _, g in ipairs(M.regions()) do if g.id == id then return g; end end
+    return nil;
+end
+M.regionById = regionById;
+
+---The region an area is in (Elsewhere when none).
+local function regionOfZone(zone)
+    if not zone then return nil; end
+    return regionById(regions.of(zone) or M.OTHER);
 end
 
 ---A zone's maps (floors), by map number.
@@ -85,14 +104,34 @@ function M.show(zone, map)
         local floors = M.floors(zone);
         map = mine and mini.L.map or (floors[1] and floors[1].map or 0);
     end
-    V.zone, V.map, V.cx, V.cy = zone, map, nil, nil;
+    V.zone, V.map, V.cx, V.cy, V.level = zone, map, nil, nil, nil;
     V.follow = mine and (mini.L.map or 0) == map;
     V.zoom = V.follow and 1.6 or 1;
 end
 
 ---Back to your own map, on you.
 function M.home()
-    V.follow, V.cx, V.cy, V.zoom, V.railDrag = true, nil, nil, 1.6, false;
+    V.follow, V.cx, V.cy, V.zoom, V.railDrag, V.level = true, nil, nil, 1.6, false, nil;
+end
+
+---A region's areas (the level above an area).
+function M.openRegion(id) V.level, V.region, V.scroll = 'region', id, 0; end
+
+---A continent's map (the top).
+function M.openContinent(key) V.level, V.cont, V.scroll = 'continent', key, 0; end
+
+---Whether there is a level above this one.
+function M.canZoomOut()
+    if V.level == 'continent' then return false; end
+    if V.level == 'region' then return worldmap.continentOf(V.region) ~= nil; end
+    return V.zone ~= nil;
+end
+
+---Up a level: an area to its region, a region to its continent.
+function M.zoomOut()
+    if not M.canZoomOut() then return; end
+    if V.level == 'region' then M.openContinent(worldmap.continentOf(V.region).key);
+    else M.openRegion(regions.of(V.zone) or M.OTHER); end
 end
 
 -- ---------------------------------------------------------------- the right-click menu
@@ -144,15 +183,25 @@ M.menuItems = menuItems;
 -- scrolled.
 M.LIST_ROWS = 14;
 
-local function groupById(id)
-    for _, g in ipairs(M.groups()) do if g.id == id then return g; end end
-    return nil;
+---The regions, as list items, under their continents' names.
+function M.regionItems()
+    local items, head = {}, nil;
+    for _, g in ipairs(M.regions()) do
+        local c = g.cont and worldmap.continent(g.cont);
+        local h = c and c.name or M.OTHER_HEAD;
+        if h ~= head then items[#items + 1] = { head = h }; head = h; end
+        items[#items + 1] = { key = g.id, label = g.name };
+    end
+    return items;
 end
 
----The regions, as list items.
-function M.regionItems()
+---The continents, as list items; yours marked.
+function M.continentItems(me)
+    local mine = me and worldmap.continentOf(regions.of(me.zone));
     local items = {};
-    for _, g in ipairs(M.groups()) do items[#items + 1] = { key = g.id, label = g.name }; end
+    for _, c in ipairs(worldmap.CONTINENTS) do
+        items[#items + 1] = { key = c.key, label = c.name, note = (mine and mine.key == c.key) and '(you)' or nil };
+    end
     return items;
 end
 
@@ -193,17 +242,20 @@ M.COORD_H = 26;      -- the X / Y line under the frame
 M.SMALL = { 520, 560 };   -- the small map (the strip's left button)
 
 ---A square XIV button with an icon (an imported piece), or a drawn one. Its input is taken now (before the
----map's, which would take the clicks); it's drawn by draw(). Returns { clicked, draw }.
-local function iconButton(id, part, x, y, size, tip, label)
+---map's, which would take the clicks); it's drawn by draw(). off: greyed, takes no clicks.
+---Returns { clicked, draw }.
+local function iconButton(id, part, x, y, size, tip, label, off)
     imgui.SetCursorScreenPos({ x, y });
     local _, _, hov, down = W.hit(id, size, size);
-    local clicked = imgui.IsItemClicked(0);
-    if hov then W.tip({ { tip, theme.C.title, 13 } }); end
+    local clicked = not off and imgui.IsItemClicked(0);
+    if hov then W.tip({ { tip, off and theme.C.dim or theme.C.title, 13 } }); end
+    if off then hov, down = false, false; end
     local function draw(dl)
-        local col = down and theme.u32({ 0.7, 0.7, 0.7 }) or (hov and 0xFFFFFFFF or theme.u32({ 0.86, 0.86, 0.86 }));
+        local col = off and theme.u32({ 0.45, 0.45, 0.45 }, 0.7)
+            or (down and theme.u32({ 0.7, 0.7, 0.7 }) or (hov and 0xFFFFFFFF or theme.u32({ 0.86, 0.86, 0.86 })));
         if not theme.piece(dl, AM, x, y, x + size, y + size, col, part) then
             theme.button(dl, x, y, x + size, y + size, down and 'down' or (hov and 'hover' or nil));
-            W.textCentre(dl, x + size / 2, y + size / 2 - 8 * theme.s, label, theme.C.text, 13, true);
+            W.textCentre(dl, x + size / 2, y + size / 2 - 8 * theme.s, label, off and theme.C.dim or theme.C.text, 13, true);
         end
     end
     return clicked, draw;
@@ -256,14 +308,6 @@ local function zoomAt(z) return math.log(z / M.ZOOM_MIN) / math.log(M.ZOOM_MAX /
 local function zoomOf(f) return M.ZOOM_MIN * (M.ZOOM_MAX / M.ZOOM_MIN) ^ math.max(0, math.min(1, f)); end
 M.zoomAt, M.zoomOf = zoomAt, zoomOf;
 
----The area's group (its region in the Map menu), and where in it.
-local function groupOf(zone)
-    for _, g in ipairs(M.groups()) do
-        for _, z in ipairs(g.zones) do if z.id == zone then return g; end end
-    end
-    return nil;
-end
-
 ---XIV's play button before a breadcrumb line.
 local function playMark(dl, cx, cy, r, s, hot)
     dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.12, 0.12, 0.12 }, 0.9), 18);
@@ -272,6 +316,325 @@ local function playMark(dl, cx, cy, r, s, hot)
     dl:AddTriangleFilled({ cx - t * 0.7, cy - t }, { cx - t * 0.7, cy + t }, { cx + t, cy },
         theme.u32(hot and { 1, 1, 1 } or { 0.85, 0.85, 0.85 }));
 end
+
+---The breadcrumb at the top left (XIV's): lines taken now (before the map's button), drawn later.
+local function newCrumbs(s, lx, ly)
+    local C = { lines = {}, boxes = {}, x = lx, y = ly, top = ly };
+    ---A line: clicked, its list opens under it (onClick(box)), or closes.
+    function C.add(id, text, size, play, onClick)
+        local tw = W.measure(text, size) + (play and 26 * s or 14 * s);
+        imgui.SetCursorScreenPos({ C.x, C.y });
+        local _, _, hov = W.hit(id, tw, size * 1.5 * s);
+        local box = { x = C.x, y = C.y, w = tw, h = size * 1.5 * s };
+        C.boxes[id] = box;
+        if imgui.IsItemClicked(0) then
+            if W.drop and W.drop.id == id then W.closeDrop(); else onClick(box); end
+        end
+        local open = W.drop ~= nil and W.drop.id == id;
+        C.lines[#C.lines + 1] = { text = text, x = C.x, y = C.y, size = size, play = play, hov = hov or open };
+        C.y = C.y + (size + 12) * s;
+    end
+    ---An open list stays under its line (the window may move); gone with it.
+    function C.keep()
+        local d = W.drop;
+        local b = d and C.boxes[d.id];
+        if b then d.drawn, d.x, d.y, d.fh = true, b.x, b.y, b.h; end
+    end
+    ---The band's height under the map's top.
+    function C.band(ay0) return C.y - ay0 + 26 * s; end
+    ---Its dark band, and its lines.
+    function C.draw(dl, ax0, ay0, ax1)
+        local bh = C.band(ay0);
+        dl:AddRectFilledMultiColor({ ax0, ay0 }, { ax1, ay0 + bh }, theme.u32({ 0, 0, 0 }, 0.65), theme.u32({ 0, 0, 0 }, 0.65),
+            theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0));
+        for _, l in ipairs(C.lines) do
+            local tx = l.x;
+            if l.play then
+                playMark(dl, tx + 9 * s, l.y + l.size * 0.62 * s, 9 * s, s, l.hov);
+                tx = tx + 24 * s;
+            else
+                tx = tx + 16 * s;
+            end
+            W.text(dl, tx, l.y, l.text, l.hov and theme.C.accent or (l.play and theme.C.title or theme.C.text), l.size, false, true);
+        end
+    end
+    return C;
+end
+
+-- the zoomed-out maps' marks: XIV's light teal names with a dark edge, orange-red dots, your blue pin
+M.TEAL = { 0.62, 0.93, 0.90 };
+M.TEAL_HOT = { 0.90, 1.00, 0.98 };
+M.EDGE = { 0.02, 0.09, 0.11, 0.9 };
+M.DOT = { 0.93, 0.36, 0.22 };
+M.PIN = { 0.30, 0.62, 1.00 };
+M.NAME_SIZE = 14;
+
+---Text with a dark edge all round.
+local function edged(dl, x, y, text, col, size, s)
+    local o = math.max(1, math.floor(s + 0.5));
+    for _, d in ipairs({ { -o, 0 }, { o, 0 }, { 0, -o }, { 0, o }, { -o, -o }, { o, -o }, { -o, o }, { o, o } }) do
+        W.text(dl, x + d[1], y + d[2], text, M.EDGE, size, true, false);
+    end
+    W.text(dl, x, y, text, col, size, true, false);
+end
+
+---Your place on a zoomed-out map: a blue pin, its point at x, y.
+function M.pin(dl, x, y, s)
+    local r = 6.5 * s;
+    local cy = y - 14 * s;
+    local white = theme.u32({ 1, 1, 1 }, 0.95);
+    dl:AddCircleFilled({ x, cy }, r + 1.6 * s, white, 18);
+    dl:AddTriangleFilled({ x - r * 0.95, cy + r * 0.45 }, { x + r * 0.95, cy + r * 0.45 }, { x, y + 1.2 * s }, white);
+    dl:AddCircleFilled({ x, cy }, r, theme.u32(M.PIN), 18);
+    dl:AddTriangleFilled({ x - r * 0.8, cy + r * 0.55 }, { x + r * 0.8, cy + r * 0.55 }, { x, y - 1 * s }, theme.u32(M.PIN));
+    dl:AddCircleFilled({ x, cy }, r * 0.4, white, 12);
+end
+
+---Where a dot's name goes: its top left, and its size.
+local function namePlace(x, y, side, tw, th, s)
+    if side == 'left' then return x - 8 * s - tw, y - th / 2; end
+    if side == 'above' then return x - tw / 2, y - 8 * s - th; end
+    if side == 'below' then return x - tw / 2, y + 6 * s; end
+    return x + 8 * s, y - th / 2;
+end
+
+---The regions on a continent's map: { id, x, y, name, nx, ny, nw, nh } on screen.
+function M.dotsOn(c, ox, oy, k, s)
+    local out = {};
+    for _, id in ipairs(worldmap.regionsOf(c)) do
+        local p = c.dots[id];
+        if p then
+            local name = worldmap.regionName(id) or '?';
+            local x, y = ox + p[1] * k, oy + p[2] * k;
+            local tw, th = W.measure(name, M.NAME_SIZE, true);
+            th = (th and th > 0) and th or M.NAME_SIZE * s;
+            local nx, ny = namePlace(x, y, p[3], tw, th, s);
+            out[#out + 1] = { id = id, x = x, y = y, name = name, nx = nx, ny = ny, nw = tw, nh = th };
+        end
+    end
+    return out;
+end
+
+---The zoomed-out levels: a region's areas or a continent's map, the continents at the top right.
+local function drawOut(win, me)
+    local s = win.s;
+    local dl = imgui.GetWindowDrawList();
+    local ax0, ay0, ax1, ay1 = win.x, win.y, win.x + win.w, win.y + win.h;
+    local aw, ah = ax1 - ax0, ay1 - ay0;
+    if aw < 40 * s or ah < 40 * s then return; end
+    local mx, my = imgui.GetMousePos();
+    local myRegion = me and (regions.of(me.zone) or M.OTHER) or nil;
+    local myCont = me and worldmap.continentOf(regions.of(me.zone)) or nil;
+    local cont, g;
+    if V.level == 'continent' then
+        cont = worldmap.continent(V.cont);
+        if not cont then V.level = nil; return; end
+    else
+        g = regionById(V.region);
+        cont = worldmap.continentOf(V.region);
+    end
+
+    -- the buttons down the left: back to you, zoom out (greyed at the top)
+    local bs, gap = M.BUTTON * s, 3 * s;
+    local bx, by = ax0 + 8 * s, ay0 + 8 * s;
+    local homeClicked, homeDraw = iconButton('##am_home', M.PART.locate, bx, by, bs, 'Your location', 'o');
+    local outClicked, outDraw = iconButton('##am_out', M.PART.areas, bx, by + bs + gap, bs, 'Zoom out', '^',
+        not M.canZoomOut());
+
+    -- the breadcrumb: the continent, the region
+    local C = newCrumbs(s, bx + bs + 14 * s, ay0 + 10 * s);
+    if cont then
+        C.add('##am_cont', cont.name, 20, true, function (box)
+            openList('##am_cont', box, M.continentItems(me), cont.key, M.openContinent);
+        end);
+    end
+    if V.level == 'region' then
+        C.add('##am_region', g and g.name or (worldmap.regionName(V.region) or M.ELSEWHERE), 20, true, function (box)
+            openList('##am_region', box, M.regionItems(), V.region, M.openRegion);
+        end);
+    end
+    C.keep();
+    local bandH = C.band(ay0);
+
+    -- the top-level maps at the top right (a gold dot on the one shown); on a continent, its regions with no dot
+    local tex = cont and maps.picture(cont.file);
+    local rows = {};
+    for _, c in ipairs(worldmap.CONTINENTS) do
+        rows[#rows + 1] = { label = c.name, on = cont and cont.key == c.key, pick = function () M.openContinent(c.key); end };
+    end
+    if V.level == 'continent' and tex then
+        local first = true;
+        for _, id in ipairs(cont.also) do
+            local rg = regionById(id);
+            if rg then
+                rows[#rows + 1] = { label = rg.name, region = true, gap = first, mine = myRegion == id,
+                    pick = function () M.openRegion(id); end };
+                first = false;
+            end
+        end
+    end
+    local rowH, pad = 24 * s, 8 * s;
+    local pw = 0;
+    for _, r in ipairs(rows) do pw = math.max(pw, W.measure(r.label, 14) + (r.mine and 22 or 0) * s); end
+    pw = pw + 34 * s;
+    local ph = pad * 2;
+    for _, r in ipairs(rows) do ph = ph + rowH + (r.gap and 8 * s or 0); end
+    local px1, py0 = ax1 - 10 * s, ay0 + 10 * s;
+    local px0, py1 = px1 - pw, py0 + ph;
+
+    -- the rest is one button: hover and clicks on dots, names, tiles and the list are worked out here
+    imgui.SetCursorScreenPos({ ax0, ay0 });
+    imgui.InvisibleButton('##xihq_areamap', { math.max(1, aw), math.max(1, ah) });
+    local hover = imgui.IsItemHovered();
+    local click = hover and imgui.IsItemClicked(0);
+    local wheel = hover and (imgui.GetIO().MouseWheel or 0) or 0;
+    local inList = hover and mx >= px0 and mx <= px1 and my >= py0 and my <= py1;
+    local free = hover and not inList;
+    local picked;
+
+    -- the continent's picture (dim behind a region's areas)
+    dl:AddRectFilled({ ax0, ay0 }, { ax1, ay1 }, theme.u32(theme.C.bgDark, 0.95));
+    local k = math.min(aw, ah) / worldmap.SIZE;
+    local ox, oy = ax0 + (aw - worldmap.SIZE * k) / 2, ay0 + (ah - worldmap.SIZE * k) / 2;
+    if tex then
+        dl:AddImage(tex.ptr, { ox, oy }, { ox + worldmap.SIZE * k, oy + worldmap.SIZE * k }, { 0, 0 }, { 1, 1 },
+            V.level == 'region' and theme.u32({ 0.36, 0.36, 0.36 }) or 0xFFFFFFFF);
+    end
+
+    -- a list of tiles (a region's areas, or a continent's regions where the game has no picture)
+    local function tiles(items)
+        local gx0, gx1 = bx + bs + 14 * s, px0 - 12 * s;
+        local gy0, gy1 = ay0 + bandH, ay1 - 12 * s;
+        if #items == 0 then
+            W.textCentre(dl, (gx0 + gx1) / 2, gy0 + 20 * s, 'No maps here', theme.C.dim, 15);
+            return;
+        end
+        local th, tg = 34 * s, 8 * s;
+        local tw = 220 * s;
+        local cols = math.max(1, math.floor((gx1 - gx0 + tg) / (tw + tg)));
+        tw = math.min(280 * s, (gx1 - gx0 - tg * (cols - 1)) / cols);
+        local full = math.ceil(#items / cols) * (th + tg) - tg;
+        local maxTop = math.max(0, full - (gy1 - gy0));
+        V.scroll = math.max(0, math.min(maxTop, (V.scroll or 0) - (free and wheel or 0) * (th + tg)));
+        dl:PushClipRect({ gx0 - 2 * s, gy0 }, { gx1 + 2 * s, gy1 }, true);
+        for i, it in ipairs(items) do
+            local x0 = gx0 + ((i - 1) % cols) * (tw + tg);
+            local y0 = gy0 + math.floor((i - 1) / cols) * (th + tg) - V.scroll;
+            local x1, y1 = x0 + tw, y0 + th;
+            if y1 > gy0 and y0 < gy1 then
+                local over = free and mx >= x0 and mx < x1 and my >= math.max(y0, gy0) and my < math.min(y1, gy1);
+                theme.button(dl, x0, y0, x1, y1, over and 'hover' or nil);
+                if it.cur then dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.gold), th / 2, 0, 1.5 * s); end
+                W.text(dl, x0 + 16 * s, y0 + (th - 15 * s) / 2 - 1 * s, it.label,
+                    over and theme.C.accent or theme.C.text, 15);
+                if it.pin then M.pin(dl, x1 - 16 * s, y0 + th - 7 * s, s * 0.8); end
+                if over then picked = it.pick; end
+            end
+        end
+        dl:PopClipRect();
+        if maxTop > 0 then   -- how far down
+            local rx = gx1 + 4 * s;
+            local span = gy1 - gy0;
+            local tH = math.max(20 * s, span * span / (full + 1));
+            local tY = gy0 + (span - tH) * (V.scroll / maxTop);
+            dl:AddRectFilled({ rx, gy0 }, { rx + 4 * s, gy1 }, theme.u32({ 0, 0, 0 }, 0.45), 2 * s);
+            dl:AddRectFilled({ rx, tY }, { rx + 4 * s, tY + tH }, theme.u32(theme.C.gold, 0.85), 2 * s);
+        end
+    end
+
+    local hot;
+    if V.level == 'region' then
+        -- the region's dot under its areas, and its areas
+        local p = cont and tex and cont.dots[V.region];
+        if p then
+            local x, y = ox + p[1] * k, oy + p[2] * k;
+            dl:AddCircleFilled({ x, y }, 6 * s, theme.u32(M.DOT), 16);
+            dl:AddCircle({ x, y }, 9 * s, theme.u32({ 1, 1, 1 }, 0.8), 18, 1.5 * s);
+        end
+        local items = {};
+        for _, z in ipairs(g and g.zones or {}) do
+            items[#items + 1] = { label = z.name, pin = me and me.zone == z.id, cur = z.id == V.zone,
+                pick = function () M.show(z.id); end };
+        end
+        tiles(items);
+    elseif tex then
+        -- the continent's regions as dots with their names; you, a pin on yours
+        local dots = M.dotsOn(cont, ox, oy, k, s);
+        for _, d in ipairs(dots) do
+            if free and ((mx - d.x) ^ 2 + (my - d.y) ^ 2 < (11 * s) ^ 2
+                    or (mx >= d.nx - 2 * s and mx <= d.nx + d.nw + 2 * s and my >= d.ny - 2 * s and my <= d.ny + d.nh + 2 * s)) then
+                hot = d;
+            end
+        end
+        for _, d in ipairs(dots) do
+            local on = hot == d;
+            dl:AddCircleFilled({ d.x, d.y }, (on and 6.5 or 4.5) * s + 1.5 * s, theme.u32(M.EDGE), 16);
+            dl:AddCircleFilled({ d.x, d.y }, (on and 6.5 or 4.5) * s, theme.u32(on and { 1, 0.55, 0.35 } or M.DOT), 16);
+            if on then dl:AddCircle({ d.x, d.y }, 10 * s, theme.u32({ 1, 1, 1 }, 0.85), 18, 1.5 * s); end
+            edged(dl, d.nx, d.ny, d.name, on and M.TEAL_HOT or M.TEAL, M.NAME_SIZE, s);
+        end
+        if myCont and myCont.key == cont.key and cont.dots[myRegion] then
+            local p = cont.dots[myRegion];
+            M.pin(dl, ox + p[1] * k, oy + p[2] * k, s);
+        end
+        if hot then
+            local rg = regionById(hot.id);
+            local n = rg and #rg.zones or 0;
+            W.tip({ { hot.name, theme.C.title, 14 }, { n == 1 and '1 area' or (n .. ' areas'), theme.C.dim, 12 } });
+            picked = function () M.openRegion(hot.id); end;
+        end
+    else
+        -- no picture: the continent's regions as a list
+        local items = {};
+        for _, id in ipairs(worldmap.regionsOf(cont)) do
+            local rg = regionById(id);
+            if rg then
+                items[#items + 1] = { label = rg.name, pin = myRegion == id, pick = function () M.openRegion(id); end };
+            end
+        end
+        tiles(items);
+    end
+
+    -- the frame's inner shade over the map's edges
+    local ww = win.win;
+    if win.own and ww then
+        theme.nineOf(dl, AM, M.PART.frame, ww.x, ww.y, ww.x + ww.w, ww.y + ww.h - M.COORD_H * s, M.FRAME_EDGES, s,
+            nil, { ax0, ay0, ax1, ay1 });
+    end
+
+    -- the list at the top right
+    dl:AddRectFilled({ px0, py0 }, { px1, py1 }, theme.u32({ 0.04, 0.04, 0.04 }, 0.78), 6 * s);
+    dl:AddRect({ px0, py0 }, { px1, py1 }, theme.u32(theme.C.line, 0.7), 6 * s, 0, 1 * s);
+    local ry = py0 + pad;
+    for _, r in ipairs(rows) do
+        if r.gap then
+            dl:AddLine({ px0 + 10 * s, ry + 4 * s }, { px1 - 10 * s, ry + 4 * s }, theme.u32(theme.C.rule), 1 * s);
+            ry = ry + 8 * s;
+        end
+        local over = inList and my >= ry and my < ry + rowH;
+        local dx, dy = px0 + 16 * s, ry + rowH / 2;
+        if r.region then
+            dl:AddCircleFilled({ dx, dy }, 4 * s, theme.u32(M.DOT), 12);
+        else
+            dl:AddCircleFilled({ dx, dy }, 4.5 * s, theme.u32(r.on and theme.C.accent or { 0.45, 0.45, 0.45 }), 12);
+        end
+        local tc = over and theme.C.accent or (r.region and M.TEAL or (r.on and theme.C.title or theme.C.dim));
+        W.text(dl, px0 + 28 * s, ry + (rowH - 15 * s) / 2, r.label, tc, 14);
+        if r.mine then M.pin(dl, px1 - 14 * s, ry + rowH - 3 * s, s * 0.7); end
+        if over then picked = r.pick; end
+        ry = ry + rowH;
+    end
+
+    -- the breadcrumb, the buttons
+    C.draw(dl, ax0, ay0, ax1);
+    homeDraw(dl);
+    outDraw(dl);
+
+    if click and picked then picked(); end
+    if homeClicked then M.home(); end
+    if outClicked then M.zoomOut(); end
+end
+M.drawOut = drawOut;
 
 function M.draw(win)
     local s = win.s;
@@ -285,6 +648,7 @@ function M.draw(win)
         if myRow then V.zone, V.map = myRow.zone, myRow.map;
         elseif me then V.zone, V.map = me.zone, 0; end
     end
+    if V.level then return drawOut(win, me); end
     if not V.zone then
         W.textCentre(dl, win.x + win.w / 2, win.y + win.h / 2, 'No map', theme.C.dim, 14);
         return;
@@ -333,6 +697,7 @@ function M.draw(win)
         return clicked;
     end
     if button('##am_home', M.PART.locate, 'Your location', 'o') then M.home(); end
+    local zoomedOut = button('##am_out', M.PART.areas, 'Zoom out', '^');
     local showAt = { bx + bs + 4 * s, by };
     if button('##am_show', M.PART.show, 'Who to show, markers', 'i') then
         M.menuAt = showAt;
@@ -368,27 +733,14 @@ function M.draw(win)
     cx, cy = clamp(V.follow and meX or V.cx, aw), clamp(V.follow and meY or V.cy, ah);
 
     -- the breadcrumb at the top left (XIV's): the region, the area, the area's map
-    local g = groupOf(V.zone);
-    local lx, ly = bx + bs + 14 * s, ay0 + 10 * s;
-    local lines = {};
-    local boxes = {};
-    local function crumb(id, text, size, play, onClick)
-        local tw = W.measure(text, size) + (play and 26 * s or 14 * s);
-        imgui.SetCursorScreenPos({ lx, ly });
-        local _, _, hov = W.hit(id, tw, size * 1.5 * s);
-        local box = { x = lx, y = ly, w = tw, h = size * 1.5 * s };
-        boxes[id] = box;
-        if imgui.IsItemClicked(0) then
-            if W.drop and W.drop.id == id then W.closeDrop(); else onClick(box); end
-        end
-        local open = W.drop ~= nil and W.drop.id == id;
-        lines[#lines + 1] = { text = text, x = lx, y = ly, size = size, play = play, hov = hov or open };
-        ly = ly + (size + 12) * s;
-    end
+    local g = regionOfZone(V.zone);
+    local C = newCrumbs(s, bx + bs + 14 * s, ay0 + 10 * s);
+    local crumb = C.add;
+    local boxes = C.boxes;
     local function showArea(zone) M.show(zone); end
     crumb('##am_region', g and g.name or (zoneName(V.zone) or '?'), 20, true, function (box)
         openList('##am_region', box, M.regionItems(), g and g.id, function (id)
-            local gg = groupById(id);
+            local gg = regionById(id);
             if not gg then return; end
             if #gg.zones == 1 then M.show(gg.zones[1].id); else V.pickRegion = id; end   -- then its areas
         end);
@@ -414,16 +766,11 @@ function M.draw(win)
     end
     -- a region just picked: its areas, under the area's line
     if V.pickRegion then
-        local gg = groupById(V.pickRegion);
+        local gg = regionById(V.pickRegion);
         V.pickRegion = nil;
         if gg then openList('##am_zone', boxes['##am_zone'], M.areaItems(gg, me, gg ~= g), V.zone, showArea); end
     end
-    -- an open list stays under its line (the window may move); gone with it
-    local d = W.drop;
-    if d and boxes[d.id] then
-        d.drawn, d.x, d.y, d.fh = true, boxes[d.id].x, boxes[d.id].y, boxes[d.id].h;
-    end
-    local bandH = ly - ay0 + 26 * s;
+    C.keep();
 
     -- input: the rest of the map is one button (drag moves, wheel zooms, right-click opens the menu)
     imgui.SetCursorScreenPos({ ax0, ay0 });
@@ -528,18 +875,7 @@ function M.draw(win)
     end
 
     -- the breadcrumb's dark band, and its lines
-    dl:AddRectFilledMultiColor({ ax0, ay0 }, { ax1, ay0 + bandH }, theme.u32({ 0, 0, 0 }, 0.65), theme.u32({ 0, 0, 0 }, 0.65),
-        theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0));
-    for _, l in ipairs(lines) do
-        local tx = l.x;
-        if l.play then
-            playMark(dl, tx + 9 * s, l.y + l.size * 0.62 * s, 9 * s, s, l.hov);
-            tx = tx + 24 * s;
-        else
-            tx = tx + 16 * s;
-        end
-        W.text(dl, tx, l.y, l.text, l.hov and theme.C.accent or (l.play and theme.C.title or theme.C.text), l.size, false, true);
-    end
+    C.draw(dl, ax0, ay0, ax1);
 
     -- the buttons down the left, and the zoom rail
     for _, d in ipairs(draws) do d(dl); end
@@ -587,12 +923,17 @@ function M.draw(win)
         local kind = mini.byKey[near.d.kind];
         W.tip({ { near.d.name or '?', theme.C.title, 14 }, { kind and kind.label or '', theme.C.dim, 12 } });
     end
+    if zoomedOut then M.zoomOut(); end
 end
 
 M.def = { id = 'areamap', title = 'Map', w = 760, h = 820, minW = 420, minH = 440, x = 0.30, y = 0.08,
     draw = M.draw,
     chrome = M.chrome,
-    titleText = function () return V.zone and zoneName(V.zone) or nil; end,   -- the area's name
+    titleText = function ()   -- the area's name, or the region's or continent's
+        if V.level == 'continent' then local c = worldmap.continent(V.cont); return c and c.name or nil; end
+        if V.level == 'region' then local g = regionById(V.region); return g and g.name or nil; end
+        return V.zone and zoneName(V.zone) or nil;
+    end,
     onOpen = function () M.home(); end };   -- opened again: back on you, wherever it was left
 
 return M;
