@@ -2,7 +2,11 @@
 * xifui - acting on people in the world with the mouse, as in modern games.
 *
 *   right-click an NPC        target it and talk (the game's Enter on it); an Auction Counter opens xifui's
-*                             Auction House
+*                             Auction House; a Mining / Logging / Harvesting / Excavation Point is traded the
+*                             tool for it (as the game wants) when it's in the Inventory
+*   right-click a door        (and gates, lifts, anything else drawn as part of the zone, or anyone xifui's
+*                             picking misses) the game picks it: a left click for the game there, which targets
+*                             it, then Enter (opens / talks); on your target already, the game's click opens it
 *   right-click an enemy      target it and start attacking; again on the one you're attacking stops
 *   right-click a player      a menu: Send tell, Trade, View bazaar, Check, Follow, Assist, and Invite to party, or
 *                             for a party member (when you lead) Promote to leader / Kick from party
@@ -12,8 +16,8 @@
 *   drop an item on an NPC    the Trade window, with the item offered
 *   Enter on an enemy target  start / stop attacking (the game's command menu doesn't open)
 *
-* Right-clicks come from the camera (a right press that didn't turn it) or, with mouselook off, straight
-* from the window's mouse messages (targeting.mouse). Talking is the game's own: the target is set, then
+* Right-clicks come from the camera (a right press that didn't turn it) or, with mouselook off, from the
+* window's mouse messages (targeting.mouse: a right press let go without moving). Talking is the game's own: the target is set, then
 * Enter is held for the game for a moment.
 --]]
 
@@ -28,6 +32,7 @@ local DIK_RETURN = 0x1C;
 
 local function mm() return AshitaCore:GetMemoryManager(); end
 local function targeting() return require('modules.targeting.init'); end
+local function name(idx) return (idx and idx ~= 0) and mm():GetEntity():GetName(idx) or ''; end
 
 -- ---------------------------------------------------------------- who
 
@@ -63,6 +68,7 @@ local function after(sec, fn) later[#later + 1] = { at = os.clock() + sec, fn = 
 
 ---Runs what waits (called every frame).
 function M.tick()
+    M.watching();
     if #later == 0 then return; end
     local now, keep = os.clock(), {};
     for _, l in ipairs(later) do
@@ -89,14 +95,41 @@ function M.talk(idx)
     end);
 end
 
+-- Gathering points want their tool traded to them (talking only says which tool): server helm data.
+M.TOOLS = {
+    ['Mining Point'] = 605, ['Excavation Point'] = 605,   -- Pickaxe
+    ['Logging Point'] = 1021,                             -- Hatchet
+    ['Harvesting Point'] = 1020,                          -- Sickle
+};
+
+---The Inventory item to trade to a gathering point (nil: not one, or no tool on you).
+function M.toolFor(idx)
+    local want = M.TOOLS[name(idx)];
+    if not want then return nil; end
+    for _, it in ipairs(game.bagItems(0)) do
+        if it.id == want and (it.flags or 0) == 0 then return it; end   -- not one put up in your bazaar
+    end
+    return nil;
+end
+
+---Trades one of an item to an NPC as the game's Trade does (xifui's Trade window keeps its own offer).
+function M.give(idx, it)
+    local trade = require('modules.ui.trade');
+    local offer, gil = trade.offer, trade.gil;
+    trade.offer, trade.gil = {}, 0;
+    trade.add(it, 1);
+    local ok, why = trade.send(game.entity(idx));
+    trade.offer, trade.gil = offer, gil;
+    if not ok then debug.log('interact: trade to %s: %s', name(idx), tostring(why)); end
+    return ok;
+end
+
 ---Starts attacking (targets it first), or stops when already attacking it.
 function M.toggleAttack(idx)
     if M.attacking(idx) then run('/attack off'); return; end
     targeting().set(idx);
     after(0.08, function () if targeting().current() == idx then run('/attack <t>'); end end);
 end
-
-local function name(idx) return (idx and idx ~= 0) and mm():GetEntity():GetName(idx) or ''; end
 
 -- ---------------------------------------------------------------- the party
 
@@ -241,6 +274,13 @@ function M.act(idx, x, y)
             M.wm.open('auction');
             return true;
         end
+        local tool = M.toolFor(idx);
+        if tool then
+            targeting().set(idx);
+            debug.log('interact: %s: trading it a %s', name(idx), tool.name);
+            after(0.08, function () if targeting().current() == idx then M.give(idx, tool); end end);
+            return true;
+        end
         M.talk(idx);
         return true;
     end
@@ -261,8 +301,44 @@ function M.onRightClick(x, y)
     if not M.enabled then return false; end
     local ok, idx = pcall(function () return targeting().at(x, y); end);
     if not ok then debug.log('interact: %s', tostring(idx)); return false; end
-    if not idx then debug.log('interact: nobody there'); return false; end
+    if not idx then return M.viaGame(x, y); end
     return M.act(idx, x, y);
+end
+
+-- ---------------------------------------------------------------- what xifui can't see
+
+M.WATCH = 0.4;   -- seconds to wait for the game's click to target something
+local watch;     -- { before, till, x, y }
+
+---Nobody xifui sees is at x, y. Doors, gates, lifts and the like are drawn as part of the zone (their entity
+---has no body where it stands), and some NPCs and enemies are bigger than xifui's boxes; the game's own click
+---knows their shapes. So the game gets a left click there: on something new, it targets it, and xifui then
+---acts on that as on anyone (a door or NPC: Enter, which opens it / talks; an enemy: attack; a player: the
+---menu). On your target already, the game's click acts on it itself (a door opens). On nothing, nothing.
+function M.viaGame(x, y)
+    if not (x and y) or not targeting().gameClick then return false; end
+    local before = targeting().current();
+    targeting().gameClick(x, y);
+    watch = { before = before, till = os.clock() + M.WATCH, x = x, y = y };
+    debug.log('interact: nobody xifui sees at %d,%d: a click for the game (target now %d)', x, y, before);
+    return true;
+end
+
+---Each frame while waiting on the game's click (from M.tick): acts on what it targeted.
+function M.watching()
+    if not watch then return; end
+    local cur = targeting().current();
+    if cur ~= 0 and cur ~= watch.before then
+        local w = watch;
+        watch = nil;
+        local ent = mm():GetEntity();
+        debug.log('interact: the game targeted %d (%s, render %08X, spawn %X): acting on it', cur, name(cur),
+            ent:GetRenderFlags0(cur) or 0, ent:GetSpawnFlags(cur) or 0);
+        M.act(cur, w.x, w.y);
+    elseif os.clock() > watch.till then
+        debug.log("interact: the game's click targeted nobody new (empty, or it acted on target %d itself)", cur);
+        watch = nil;
+    end
 end
 
 ---Enter with a target and no game menu open: on an enemy, attack on / off instead of the command menu.

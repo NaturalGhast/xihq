@@ -5,6 +5,11 @@
 *
 * A click on the one you already have targeted goes to the game, which acts on them (talks, attacks): the
 * same as the game's own second click.
+*
+* A right CLICK acts on someone (modules/ui/interact); a right DRAG turns the camera. With mouselook on the
+* camera tells the two apart; with it off, M.mouse does (the game gets a drag's press late, once it moved).
+* Where xifui's picking finds nobody (doors, gates, lifts: drawn as part of the zone) the game picks:
+* M.gameClick gives it a left click there, and M.passing lets that click by xifui's own mouse handling.
 --]]
 
 local imgui = require('imgui');
@@ -203,28 +208,90 @@ function M.onClick(px, py)
     return true;
 end
 
-local WM_LBUTTONDOWN, WM_LBUTTONUP = 0x201, 0x202;
+local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP = 0x200, 0x201, 0x202, 0x204, 0x205;
 local swallowUp = false;
 
----mouse, when mouselook is off: a press on someone targets them straight away.
+-- ---------------------------------------------------------------- messages xifui gives the game
+
+pcall(ffi.cdef, 'int PostMessageA(void* hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam);');
+
+M.sys = {
+    post = function (msg, wparam, x, y)
+        local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
+        local lp = bit.bor(bit.lshift(bit.band(y, 0xFFFF), 16), bit.band(x, 0xFFFF));
+        ffi.C.PostMessageA(hwnd, msg, wparam, lp);
+    end,
+    now = os.clock,
+};
+
+local passing = {};   -- { msg, x, y, till }: posted by xifui, to go straight to the game
+
+---Posts a mouse message to the game window at client point x, y, which xifui's own mouse handling lets by.
+function M.post(msg, wparam, x, y)
+    passing[#passing + 1] = { msg = msg, x = x, y = y, till = M.sys.now() + 1 };
+    M.sys.post(msg, wparam, x, y);
+end
+
+---A left click for the game at client point x, y: the game picks what's there (it targets it, or acts on
+---it when it's the target already).
+function M.gameClick(x, y)
+    M.post(WM_LBUTTONDOWN, 1, x, y);
+    M.post(WM_LBUTTONUP, 0, x, y);
+end
+
+---True for a message xifui posted itself (M.post): it goes to the game untouched (called first in xifui's
+---mouse event).
+function M.passing(e)
+    if #passing == 0 then return false; end
+    local now, hit = M.sys.now(), false;
+    for k = #passing, 1, -1 do
+        local p = passing[k];
+        if now > p.till then
+            table.remove(passing, k);
+        elseif not hit and p.msg == e.message and p.x == e.x and p.y == e.y then
+            table.remove(passing, k);
+            hit = true;
+        end
+    end
+    return hit;
+end
+
+M.DRAG_PX, M.RCLICK_TIME = 6, 0.4;   -- as the camera's: a right press that moves or is held is a drag
+local rpress;   -- a right press held from the game until it's clear whether it's a click or a drag
+
+---mouse, when mouselook is off: a press on someone targets them straight away; a right click acts on them.
 function M.mouse(e, free)
     if e.message == WM_LBUTTONUP and swallowUp then
         swallowUp = false;
         e.blocked = true;
         return;
     end
-    -- a right press on someone acts on them (talk, attack, a menu: modules/ui/interact)
-    if e.message == 0x205 and M.swallowRUp then   -- WM_RBUTTONUP
-        M.swallowRUp = false;
+    -- A right click acts on what's there (talk, open, attack, a menu: modules/ui/interact). Its press waits:
+    -- moved, it's the game's drag-to-spin and the game gets the press then; let go at once, it's a click.
+    if e.message == WM_RBUTTONDOWN then
+        rpress = nil;
+        if not M.enabled or not free then return; end
+        rpress = { x = e.x, y = e.y, t = M.sys.now() };
         e.blocked = true;
         return;
     end
-    if e.message == 0x204 and M.enabled and free then   -- WM_RBUTTONDOWN
-        local ok, taken = pcall(function () return require('modules.ui.interact').onRightClick(e.x, e.y); end);
-        if ok and taken then
-            e.blocked = true;
-            M.swallowRUp = true;
+    if e.message == WM_MOUSEMOVE and rpress then
+        local dx, dy = (e.x or rpress.x) - rpress.x, (e.y or rpress.y) - rpress.y;
+        if dx * dx + dy * dy >= M.DRAG_PX * M.DRAG_PX then
+            local p = rpress;
+            rpress = nil;
+            M.post(WM_RBUTTONDOWN, 2, p.x, p.y);   -- MK_RBUTTON: a drag, the game's
+            debug.log('target: right drag: given to the game');
         end
+        return;
+    end
+    if e.message == WM_RBUTTONUP and rpress then
+        local p = rpress;
+        rpress = nil;
+        e.blocked = true;
+        if M.sys.now() - p.t >= M.RCLICK_TIME then debug.log('target: right press held: not a click'); return; end
+        local ok, err = pcall(function () return require('modules.ui.interact').onRightClick(p.x, p.y); end);
+        if not ok then debug.log('target: right click: %s', tostring(err)); end
         return;
     end
     if e.message ~= WM_LBUTTONDOWN or not M.enabled or not free then return; end

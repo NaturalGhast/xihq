@@ -312,6 +312,9 @@ ashita.events.register('key_state', 'xifui_key_state', function (e)
 end);
 
 ashita.events.register('mouse', 'xifui_mouse', function (e)
+    -- a click xifui gave the game itself (a right-click on a door: the game picks it) goes straight there
+    local okPass, pass = pcall(targeting.passing, e);
+    if okPass and pass then return; end
     pcall(talk.choice.mouse, e);
     if e.blocked then return; end
     pcall(talk.mouse, e);
