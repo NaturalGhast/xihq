@@ -85,6 +85,11 @@ function M.tick(on)
         elseif M.tries == 30 then
             M.leftToGame = true;   -- the game shows its own menu
             debug.log('choice: left to the game (%s)', ok and tostring(why) or tostring(q));
+            if debug.on then
+                local okD, lines = pcall(data.dumpEngines, 8);
+                if okD then for _, l in ipairs(lines) do debug.log('  %s', l); end
+                else debug.log('  engines: %s', tostring(lines)); end
+            end
         end
     end
     if M.seq and #M.seq > 0 and t >= (M.nextAt or 0) then

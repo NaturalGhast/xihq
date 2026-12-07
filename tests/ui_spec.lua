@@ -1119,6 +1119,21 @@ test('choice: the event engine on a choice gives its message, cursor and mask', 
     eq(q and q.mask, 0, 'mask');
     w16(ev + 0x256, 12);
     eq(data.queryAt(ev), nil, 'not on a choice');
+    -- D4 00 (the map and a choice: a home point's favourites), as seen in game:
+    -- D4 00 21 80 0D 00 0C 00 [25]
+    for a = 0, 40 do bytes[code + a] = nil; end
+    local seq = { 0xD4, 0x00, 0x21, 0x80, 0x0D, 0x00, 0x0C, 0x00, 0x25 };
+    for i, b in ipairs(seq) do w8(code + 19 + i, b); end
+    w32(refs + 4 * 0x21, 11105); w32(ext + 4 * 0x0D, 2); w32(ext + 4 * 0x0C, 0xFFFFFFF0);
+    w16(ev + 0x256, 28);   -- on the 25
+    q = data.queryAt(ev);
+    eq(q and q.msg, 11105, 'D4 00: message');
+    eq(q and q.cursor, 2, 'D4 00: cursor');
+    eq(q and q.mask, 0xFFFFFFF0, 'D4 00: mask');
+    w16(ev + 0x256, 20);   -- on the D4 itself
+    eq(data.queryAt(ev) and data.queryAt(ev).msg, 11105, 'on the D4');
+    bytes[code + 21] = 0x01;   -- D4 01: something else
+    eq(data.queryAt(ev), nil, 'other D4 subs: not a choice');
     data.mem = mem;
 end);
 

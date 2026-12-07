@@ -63,19 +63,57 @@ function M.work(ev, v)
 end
 
 ---The choice an event engine is on (its 0x24, or the 0x25 waiting after it): { msg, cursor, mask }.
+---Also D4 00 / D4 02 ("open the map and ask", XiEvents 0x00D4): the same choice as 0x24 with the map
+---beside it (a home point's favourites), its operands two bytes on, 8 bytes in all.
 function M.queryAt(ev)
     local mem = M.mem();
     local code = mem.read_uint32(ev + 0x20);
     if code == 0 then return nil; end
     local exec = mem.read_uint16(ev + 0x256);
-    for _, back in ipairs({ 7, 0 }) do
-        local at = exec - back;
-        if at >= 0 and mem.read_uint8(code + at) == 0x24 and (back == 0 or mem.read_uint8(code + exec) == 0x25) then
-            local m, c, k = mem.read_uint16(code + at + 1), mem.read_uint16(code + at + 3), mem.read_uint16(code + at + 5);
-            return { msg = M.work(ev, m), cursor = M.work(ev, c) or 0, mask = M.work(ev, k) or 0, ops = { m, c, k } };
+    local function at(back, ops)   -- the operands start at ops (from the instruction's start)
+        local a = exec - back;
+        if a < 0 then return nil; end
+        local m, c, k = mem.read_uint16(code + a + ops), mem.read_uint16(code + a + ops + 2), mem.read_uint16(code + a + ops + 4);
+        return { msg = M.work(ev, m), cursor = M.work(ev, c) or 0, mask = M.work(ev, k) or 0, ops = { m, c, k } };
+    end
+    local waits = mem.read_uint8(code + exec) == 0x25;
+    -- 0x24: on it, or the 0x25 after it
+    if mem.read_uint8(code + exec) == 0x24 then return at(0, 1); end
+    if waits and exec >= 7 and mem.read_uint8(code + exec - 7) == 0x24 then return at(7, 1); end
+    -- D4 00 / D4 02: on it, or the 0x25 after it
+    local function d4(a)
+        if a < 0 or mem.read_uint8(code + a) ~= 0xD4 then return false; end
+        local sub = mem.read_uint8(code + a + 1);
+        return sub == 0x00 or sub == 0x02;
+    end
+    if d4(exec) then return at(0, 2); end
+    if waits and d4(exec - 8) then return at(8, 2); end
+    return nil;
+end
+
+---For /xifui debug, when a choice can't be read: every event engine with code, and the bytes around
+---where it is (the opcode it waits on). A list of lines.
+function M.dumpEngines(max)
+    local out = {};
+    local mem = M.mem();
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    for i = 0, 2303 do
+        local ok, ev = pcall(ent.GetEventPointer, ent, i);
+        if ok and ev and ev ~= 0 then
+            local code = mem.read_uint32(ev + 0x20);
+            if code ~= 0 then
+                local exec = mem.read_uint16(ev + 0x256);
+                local bytes = {};
+                for at = math.max(0, exec - 16), exec + 15 do
+                    bytes[#bytes + 1] = (at == exec and '[%02X]' or '%02X'):format(mem.read_uint8(code + at));
+                end
+                out[#out + 1] = ('engine %d (%s) exec %04X: %s'):format(i, tostring(ent:GetName(i)), exec,
+                    table.concat(bytes, ' '));
+                if #out >= (max or 8) then break; end
+            end
         end
     end
-    return nil;
+    return out;
 end
 
 ---Every entity's event engine, to find the one on a choice. Returns the choice and the entity's index.
