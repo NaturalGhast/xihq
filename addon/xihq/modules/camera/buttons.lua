@@ -378,7 +378,7 @@ function B.frame()
                     if not a.held then a.held = true; debug.log('buttons: the window click waits for the event to end'); end
                 else
                     B.actL = nil;
-                    giveClick(a.x, a.y, 'the click that brought the window back never reached it');
+                    giveClick(1, 1, 'the click that brought the window back never reached it');   -- at the corner, never on the target (a confirm)
                 end
             end
         end

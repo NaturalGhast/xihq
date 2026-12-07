@@ -581,7 +581,7 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     rawset(entity, 'GetServerId', realS);
 end);
 
-test("Enter or a click on your target: a player or you get XIHQ's menu, never the game's command menu", function ()
+test("Enter on your target: a player or you get XIHQ's menu; a left click on it is only kept (no menu, no confirm)", function ()
     local interact = require('modules.ui.interact');
     local targeting = require('modules.targeting.init');
     local realT, realSet, realMenu, realAt = target.GetTargetIndex, targeting.set, interact.gameMenu, targeting.at;
@@ -608,16 +608,16 @@ test("Enter or a click on your target: a player or you get XIHQ's menu, never th
     -- nothing targeted: not XIHQ's (chat opens)
     current = 0;
     eq(interact.enter(), false, 'nothing targeted');
-    -- a click on the player you have: XIHQ's menu at the cursor
+    -- a left click on the player you have: kept from the game, and nothing more (acting is a right-click)
     current = 2; W.menu = nil;
     targeting.at = function () return 2; end
-    eq(targeting.onClick(30, 40), true, 'a click on your player target: taken');
-    eq(W.menu ~= nil and W.menu.x == 30 and W.menu.y == 40, true, 'the menu where the click was');
+    eq(targeting.onClick(30, 40), true, 'a click on your player target: kept');
+    eq(W.menu, nil, 'no menu from a left click');
     -- on yourself
     current = 1; W.menu = nil;
     targeting.at = function () return 1; end
-    eq(targeting.onClick(30, 40), true, 'a click on yourself, targeted: taken');
-    eq(W.menu ~= nil, true, 'your menu');
+    eq(targeting.onClick(30, 40), true, 'a click on yourself, targeted: kept');
+    eq(W.menu, nil, 'no menu from a left click on yourself');
     -- interacting off (click targeting off): the game's
     W.menu = nil; interact.enabled = false;
     current = 2;
@@ -1125,7 +1125,7 @@ test('targeting: a point straight ahead projects to the middle of the screen', f
     eq(targeting.project(cam, 0, 0, -5), nil, 'behind the camera');
 end);
 
-test('targeting: a click on someone else targets them; on your target: an enemy kept, a player gets XIHQ\'s menu', function ()
+test('targeting: a click on someone else targets them; on your target it is only kept (enemy or player)', function ()
     targeted = {};
     local at = targeting.at;
     targeting.at = function () return 7; end
@@ -1138,8 +1138,8 @@ test('targeting: a click on someone else targets them; on your target: an enemy 
     target.GetTargetIndex = function () return 2; end   -- a player
     targeting.at = function () return 2; end
     W.menu = nil;
-    eq(targeting.onClick(10, 10), true, 'a player you have: XIHQ\'s menu, not the game\'s command menu');
-    eq(W.menu ~= nil, true, 'their menu');
+    eq(targeting.onClick(10, 10), true, 'a player you have: kept from the game (no confirm)');
+    eq(W.menu, nil, 'and no menu: acting is a right-click');
     W.menu = nil;
     target.GetTargetIndex = real;
     targeting.at = function () return nil; end

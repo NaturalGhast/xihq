@@ -466,6 +466,7 @@ buttons.sys.post = function (msg, x, y)   -- a press carries its button held (MK
     targeting.post(msg, (msg == 0x201 and 1) or (msg == 0x204 and 2) or 0, x, y);
 end
 
+local LEFT_MSG = { [0x201] = true, [0x202] = true, [0x203] = true };
 local function mouse(e)
     pcall(require('modules.ui.cursor').mouse);   -- the hover cursor's ShowCursor, on the window's thread
     if rawget(xui.settings, 'classic') == true then return; end   -- XIHQ off: the mouse is the game's
@@ -483,12 +484,26 @@ local function mouse(e)
     local overWindow = io ~= nil and io.WantCaptureMouse == true;
     pcall(require('modules.ui.widgets').worldMouse, e, overWindow);   -- a click off an open menu closes it
     if e.blocked then return; end
+    -- A left click only targets (acting is the right-click's). The camera holds back single presses; a double
+    -- click's second (the game may take it as confirm on its target) is kept here.
+    local cam = xui.settings.camera;
+    if cam.enabled then
+        local free = not overWindow and gamestate.loggedIn() and not keys.bypass() and not gamestate.event()
+            and gamestate.noMenu();
+        local okD, dbl = pcall(targeting.doubleClick, e, free);
+        if okD and dbl then return; end
+    end
     camera.mouse(e);
     if e.blocked then return; end
     -- (Ashita gives ImGui windows their clicks before the game; blocking here would take them from ImGui too.)
     -- Mouselook off: XIHQ's click targeting works on its own.
-    if not xui.settings.camera.enabled then
+    if not cam.enabled then
         local free = not overWindow and gamestate.loggedIn() and not keys.bypass();
+        targeting.mouse(e, free);
+    elseif not cam.lmb and LEFT_MSG[e.message] then
+        -- mouselook on without left-drag: the camera leaves left clicks be, so XIHQ's targeting takes them
+        local free = not overWindow and gamestate.loggedIn() and not keys.bypass() and not gamestate.event()
+            and gamestate.noMenu();
         targeting.mouse(e, free);
     end
 end

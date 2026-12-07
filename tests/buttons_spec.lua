@@ -186,7 +186,7 @@ local function comeBackWith(x, y, block)
     return send(WM_LBUTTONDOWN, x, y, block);
 end
 
-test('the click that brought the window back, kept whole from the game: it is given one there', function ()
+test('the click that brought the window back, kept whole from the game: it is given one, at the corner', function ()
     reset();
     comeBackWith(300, 400, true);               -- XIHQ kept it (a click on nobody, its window under it)
     held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
@@ -195,7 +195,7 @@ test('the click that brought the window back, kept whole from the game: it is gi
     B.frame();
     eq(#posted, 2, 'a whole click posted');
     eq(posted[1].msg, WM_LBUTTONDOWN, 'press'); eq(posted[2].msg, WM_LBUTTONUP, 'release');
-    eq(posted[1].x, 300, 'where it was pressed'); eq(posted[1].y, 400, 'where it was pressed');
+    eq(posted[1].x, 1, 'at the corner, never on the target (the game would take it as confirm)'); eq(posted[1].y, 1, 'at the corner');
     tick(10);
     eq(#posted, 2, 'once');
 end);

@@ -17,8 +17,8 @@
 *   Enter on an enemy target  start / stop attacking (the game's command menu doesn't open)
 *   Enter on a player / trust  their menu (as a right-click), mid-screen; on yourself, your own menu
 *   Enter on an NPC / door     the game's (talks, opens); an Auction Counter or a gathering point as a right-click
-*   a click on your target     a player, trust or yourself: the menu at the cursor (the game's would be its
-*                              command menu); an NPC or door: the game's (talks, opens)
+*   a left click               targets, and only that: on your target (a double click too) it is kept from the
+*                              game, which would take it as confirm (talk, open, attack, its command menu)
 *
 * Right-clicks come from the camera (a right press that didn't turn it) or, with mouselook off, from the
 * window's mouse messages (targeting.mouse: a right press let go without moving). Talking (to an NPC, a door, a
@@ -445,8 +445,8 @@ function M.enter()
     return true;   -- (no menu for them: still not the game's command menu)
 end
 
----A left click on the one you already have targeted (from targeting.onClick): a player, trust or yourself gets
----XIHQ's menu at the cursor instead of the game's command menu. True when taken.
+---A player, trust or yourself: XIHQ's menu at the cursor (as a right-click). No longer a left click's (that only
+---targets). True when taken.
 function M.clickTarget(idx, x, y)
     if not M.enabled or not idx or idx == 0 then return false; end
     local kind = M.kind(idx);

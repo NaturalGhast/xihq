@@ -459,4 +459,74 @@ test('right-click an NPC, a door, an enemy: each acts (talk / open: the target a
     eq(#taps, 0, 'no Enter for an enemy');
 end);
 
+test('a left click only targets: on the target it does nothing, a double click neither; a right click acts', function ()
+    targeting.enabled = true;
+    targeting.near = realNear;
+    local function nothing(what)
+        eq(#packets, 0, what .. ': no action packet'); eq(#posted, 0, what .. ': nothing posted to the game');
+        eq(#sent, 0, what .. ': no command'); eq(#taps, 0, what .. ': no key');
+    end
+    -- someone else: targeted, and nothing more
+    current, posted, taps, sent, packets = 7, {}, {}, {}, {};
+    targeting.at = function () return 5; end
+    local e = { message = 0x201, x = 400, y = 300 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'the press kept'); eq(current, 5, 'targeted');
+    e = { message = 0x202, x = 400, y = 300 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'its release kept');
+    wait(0.1); nothing('a click on someone new');
+    -- the target again (an NPC): kept from the game, which would take it as confirm (talk)
+    current = 7;
+    targeting.at = function () return 7; end
+    e = { message = 0x201, x = 400, y = 300 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'a click on the target: kept'); eq(current, 7, 'still the target');
+    e = { message = 0x202, x = 400, y = 300 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'its release kept');
+    wait(0.1); nothing('a click on the target');
+    -- a double click on it (mouselook off): the same
+    e = { message = 0x203, x = 400, y = 300 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'a double click: kept');
+    targeting.mouse({ message = 0x202, x = 400, y = 300 }, true);
+    wait(0.1); nothing('a double click on the target');
+    -- mouselook on: the double click is taken before the camera, the same way
+    e = { message = 0x203, x = 400, y = 300 };
+    eq(targeting.doubleClick(e, true), true, 'mouselook: the double click taken');
+    eq(e.blocked, true, 'and kept from the game'); eq(current, 7, 'target unchanged');
+    wait(0.1); nothing('a double click with mouselook');
+    eq(targeting.doubleClick({ message = 0x201, x = 1, y = 1 }, true), false, 'a single press is the camera\'s');
+    eq(targeting.doubleClick({ message = 0x203, x = 1, y = 1 }, false), false, 'over a window: ImGui\'s');
+    -- an enemy you have: the same (no attack from a left click)
+    current = 5;
+    targeting.at = function () return 5; end
+    e = { message = 0x201, x = 200, y = 200 };
+    targeting.mouse(e, true);
+    targeting.mouse({ message = 0x202, x = 200, y = 200 }, true);
+    eq(e.blocked, true, 'the enemy you have: kept');
+    wait(0.1); nothing('a click on the enemy you have');
+    -- nobody under it: kept as well (the game's pick could land on the target, or open its command menu)
+    targeting.at = function () return nil; end
+    e = { message = 0x201, x = 10, y = 10 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'a click on nobody: kept');
+    targeting.mouse({ message = 0x202, x = 10, y = 10 }, true);
+    wait(0.1); nothing('a click on nobody');
+    -- XIHQ off: the click is the game's
+    targeting.enabled = false;
+    targeting.at = function () return 7; end
+    e = { message = 0x201, x = 400, y = 300 };
+    targeting.mouse(e, false);
+    eq(e.blocked, nil, 'off: the game\'s');
+    targeting.mouse({ message = 0x202, x = 400, y = 300 }, false);
+    targeting.enabled = true;
+    -- a right click on the target still acts
+    current, packets = 7, {};
+    eq(interact.onRightClick(400, 300), true, 'right-click on the target: taken');
+    wait(0.1);
+    eq(#packets, 1, 'right-click: the talk action'); eq(packets[1].data[9], 7, 'on the target');
+end);
+
 return results;

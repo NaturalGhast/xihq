@@ -246,21 +246,10 @@ function M.onClick(px, py)
         return false;
     end
     if idx == M.current() then
-        -- The game answers a click on your target with its command menu. On an enemy that's in the way
-        -- (attack and act from the hotbars); a player, trust or you get XIHQ's menu instead (as a right-click);
-        -- on an NPC or door it's how you talk or open it, so it stays the game's.
-        local spawn = mm():GetEntity():GetSpawnFlags(idx) or 0;
-        if bit.band(spawn, SPAWN_MOB) ~= 0 then
-            debug.log('target: %d is the target already (an enemy): click kept from the game', idx);
-            return true;
-        end
-        local okI, took = pcall(function () return require('modules.ui.interact').clickTarget(idx, px, py); end);
-        if okI and took then
-            debug.log('target: %d is the target already: XIHQ\'s menu instead of the game\'s command menu', idx);
-            return true;
-        end
-        debug.log('target: %d is the target already: the click goes to the game', idx);
-        return false;
+        -- A left click only targets: the game takes a click on its target as confirm (talk, open, attack, its
+        -- command menu), and acting is the right-click's (modules/ui/interact). So it's kept from the game.
+        debug.log('target: %d is the target already: click kept from the game (acting is a right-click)', idx);
+        return true;
     end
     M.set(idx);
     debug.log('target: clicked %d', idx);
@@ -268,6 +257,7 @@ function M.onClick(px, py)
 end
 
 local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP = 0x200, 0x201, 0x202, 0x204, 0x205;
+local WM_LBUTTONDBLCLK = 0x203;
 local swallowUp = false;
 
 -- ---------------------------------------------------------------- messages XIHQ gives the game
@@ -356,11 +346,25 @@ function M.mouse(e, free)
         if not ok then debug.log('target: right click: %s', tostring(err)); end
         return;
     end
-    if e.message ~= WM_LBUTTONDOWN or not M.enabled or not free then return; end
-    if M.onClick(e.x, e.y) then
+    -- A left press (or a double click's second: the game may take it as confirm) targets, and only that. A
+    -- click on nobody XIHQ sees is kept too: the game's pick could land on its target (confirm), or on
+    -- nothing (its command menu).
+    if (e.message ~= WM_LBUTTONDOWN and e.message ~= WM_LBUTTONDBLCLK) or not M.enabled or not free then return; end
+    if M.onClick(e.x, e.y) or M.clickedNobody then
         e.blocked = true;
         swallowUp = true;
     end
+end
+
+---A double click's second press with mouselook on (the camera holds back single presses only): kept from the
+---game, which may take it as confirm on its target; it targets as a click does. Before the camera's handling.
+---True when taken.
+function M.doubleClick(e, free)
+    if e.message ~= WM_LBUTTONDBLCLK or not M.enabled or not free then return false; end
+    pcall(M.onClick, e.x, e.y);
+    e.blocked = true;
+    debug.log('target: a double click at %d,%d: only targets', e.x or 0, e.y or 0);
+    return true;
 end
 
 -- ---------------------------------------------------------------- Tab
