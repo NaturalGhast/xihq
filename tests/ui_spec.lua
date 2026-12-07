@@ -2284,6 +2284,21 @@ test("search server wrapping: MD5, and the server's own Blowfish (checked agains
     eq(xc.hex(xc.wrapAnswer(plain, akey, { 0xF1, 0x82, 0x93, 0xA4 })), xc.hex(ans), 'wrapped as the server wraps');
 end);
 
+test('search server: a stack count of -1 means the item is not sold in stacks', function ()
+    local ahs = require('modules.ui.ahsearch');
+    local p = {};
+    for i = 1, 0x18 + 20 do p[i] = 0; end
+    local function put(o, v, n) for i = 0, n - 1 do p[o + i + 1] = math.floor(v / 256 ^ i) % 256; end end
+    put(0x08, 0x18 + 20, 2); put(0x0E, 2, 2); p[0x0A + 1] = 0x80;
+    put(0x18, 16465, 2); put(0x1A, 2, 4); put(0x1E, 0xFFFFFFFF, 4);   -- Bronze Knife: 2 single, never stacks
+    put(0x22, 4112, 2); put(0x24, 0, 4); put(0x28, 3, 4);              -- Potion: 3 stacks
+    local r = ahs.readList(p, {});
+    eq(#r.items, 2, 'two items');
+    eq(r.items[1].single .. ' ' .. r.items[1].stack .. ' ' .. tostring(r.items[1].stacks), '2 0 false', '-1: no stacks');
+    eq(r.items[2].single .. ' ' .. r.items[2].stack .. ' ' .. tostring(r.items[2].stacks), '0 3 true', 'a real count');
+    eq(r.done, true, 'the last page');
+end);
+
 test('search server: a category asked over a socket, answered in pages of 20; history too', function ()
     local xc = require('lib.xicrypt');
     local ahs = require('modules.ui.ahsearch');

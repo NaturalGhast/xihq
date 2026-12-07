@@ -64,7 +64,15 @@ function M.historyRequest(id, stack)
     return b;
 end
 
----Reads a category answer into into = { total, items = { { id, single, stack } }, done }.
+---A count from a category answer: the server sends -1 (0xFFFFFFFF) for "not sold that way" (an item that
+---doesn't stack has no stack count). Returns the count (0 then) and whether it is sold that way.
+local function count(v)
+    if v >= 0x80000000 then return 0, false; end
+    return v, true;
+end
+
+---Reads a category answer into into = { total, items = { { id, single, stack, stacks } }, done }.
+---stacks: false when the item isn't sold in stacks at all.
 function M.readList(p, into)
     into.items = into.items or {};
     into.total = u16(p, 0x0E);
@@ -72,7 +80,11 @@ function M.readList(p, into)
     for k = 0, n - 1 do
         local o = 0x18 + k * 10;
         local id = u16(p, o);
-        if id ~= 0 then into.items[#into.items + 1] = { id = id, single = u32(p, o + 2), stack = u32(p, o + 6) }; end
+        if id ~= 0 then
+            local single = count(u32(p, o + 2));
+            local stack, stacks = count(u32(p, o + 6));
+            into.items[#into.items + 1] = { id = id, single = single, stack = stack, stacks = stacks };
+        end
     end
     if bit.band(p[0x0A + 1] or 0, 0x80) ~= 0 or #into.items >= into.total then into.done = true; end
     return into;

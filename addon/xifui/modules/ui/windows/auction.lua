@@ -102,7 +102,9 @@ function M.rows(cat)
     for _, it in ipairs(l.items or {}) do
         if not V.stocked or it.single + it.stack > 0 then
             local n = M.name(it.id);
-            if q == '' or n:lower():find(q, 1, true) then out[#out + 1] = { id = it.id, name = n, single = it.single, stack = it.stack }; end
+            if q == '' or n:lower():find(q, 1, true) then
+                out[#out + 1] = { id = it.id, name = n, single = it.single, stack = it.stack, stacks = it.stacks ~= false };
+            end
         end
     end
     table.sort(out, function (a, b) return a.name < b.name; end);
@@ -233,7 +235,9 @@ local function itemList(dl, x, y, w, h)
             local any = e.single + e.stack > 0;
             W.text(ldl, lx + 8 * s, ry + 6 * s, e.name, any and (V.pick == e.id and theme.C.title or theme.C.text) or theme.C.dim, 14);
             W.textRight(ldl, lx + lw - 70 * s, ry + 7 * s, tostring(e.single), e.single > 0 and theme.C.accent or theme.C.dim, 13, 'number');
-            W.textRight(ldl, lx + lw - 8 * s, ry + 7 * s, e.stack > 0 and (e.stack .. ' st') or '-', e.stack > 0 and theme.C.accent or theme.C.dim, 13, 'number');
+            if e.stacks then   -- items that don't stack have no stack column
+                W.textRight(ldl, lx + lw - 8 * s, ry + 7 * s, e.stack > 0 and (e.stack .. ' st') or '-', e.stack > 0 and theme.C.accent or theme.C.dim, 13, 'number');
+            end
             if hover then items.tip(game.itemRes(e.id)); end
             if imgui.IsItemClicked(0) then V.pick, V.bid[1] = e.id, ''; V.stack = e.single == 0 and e.stack > 0; end
             ry = ry + ROW * s;
@@ -254,10 +258,15 @@ local function bidPane(dl, x, y, w, h)
     local row;
     for _, it in ipairs((M.lists[V.cat] or {}).items or {}) do if it.id == id then row = it; end end
     local st = stackSize(id);
-    W.text(dl, x + size + 12 * s, y + 24 * s, row and ('For sale: %d single, %d stacks of %d'):format(row.single, row.stack, st) or '',
-        theme.C.dim, 13);
+    local stacks = st > 1 and not (row and row.stacks == false);
+    local forSale = '';
+    if row then
+        forSale = stacks and ('For sale: %d single, %d stacks of %d'):format(row.single, row.stack, st)
+            or ('For sale: %d'):format(row.single);
+    end
+    W.text(dl, x + size + 12 * s, y + 24 * s, forSale, theme.C.dim, 13);
     local cy = y + size + 12 * s;
-    if st > 1 then
+    if stacks then
         imgui.SetCursorScreenPos({ x, cy });
         V.stack = W.segmented('##ahbuystack', { 'Single', 'Stack of ' .. st }, V.stack and 2 or 1, 220 * s) == 2;
         cy = cy + 34 * s;
