@@ -7,7 +7,14 @@
 * yours is. Keys you haven't changed pass as they are.
 *
 * Left alone (the game gets the keyboard as it is): while a game menu or an event is open, and while Ctrl
-* or Alt is held (macro palettes and the game's Ctrl/Alt shortcuts).
+* or Alt is held (macro palettes and the game's Ctrl/Alt shortcuts), unless that is one of your binds.
+*
+* A bind can hold modifiers: Ctrl+, Alt+ and Shift+ a key (dik.SHIFT/CTRL/ALT bits over the key, Alt+X =
+* 0x42D). Ctrl/Alt binds need exactly those modifiers; a plain bind also works with Shift held (strafe,
+* Shift-clicks), unless Shift+that key is a bind of its own. The game never sees a bind's key; for one of
+* its own controls on a Ctrl/Alt/Shift bind it sees the control's key alone.
+*
+* "always" controls (xifui on / off) work while xifui's keys are off too, menus and events included.
 *
 * "Turn" is xifui's own control: it turns the character and the camera (as A/D do in WoW). While the
 * right button steers, it strafes instead.
@@ -67,6 +74,9 @@ M.ACTIONS = {
     { id = 'win_gearsets', group = 'Menus',    label = 'Gear Set',              own = true, key = 0 },
     { id = 'win_trade',    group = 'Menus',    label = 'Trade (to the targeted NPC)', own = true, key = 0 },
     { id = 'win_party',    group = 'Menus',    label = 'Party list (show/hide)', own = true, key = 0 },
+    -- everything of xifui off (the game's own UI, camera, keys and chat) and back: Ctrl+Shift+X
+    { id = 'xifui_toggle', group = 'Menus',    label = 'xifui on / off (classic UI)', own = true, always = true,
+      key = dik.CTRL + dik.SHIFT + 0x2D },
 };
 -- Switch target is xifui's (cycles enemies) while its targeting is on.
 for _, a in ipairs(M.ACTIONS) do if a.id == 'cycle' then a.own = 'dynamic'; end end
@@ -115,14 +125,15 @@ end
 
 -- ---------------------------------------------------------------- the rewrite
 
-local map = {};        -- { key = k, action = a }
-local managed = {};    -- keys whose byte xifui writes
+local map = {};        -- { key = bind, base = its key, mods = its modifiers, action = a, own = xifui's }
+local managed = {};    -- keys whose byte xifui writes (plain binds' and the game's own)
 M.changed = {};        -- keys whose meaning changed (their window/buffered events are kept from the game)
 
-local function outputs(pressed, steering)
+-- What the game sees for the binds hit (a list of map entries).
+local function outputs(hits, steering)
     local out, turn = {}, 0;
-    for _, m in ipairs(map) do
-        if pressed[m.key] then
+    for _, m in ipairs(hits) do
+        do
             local a = m.action;
             if m.own then
                 -- xifui's: the game sees nothing
@@ -150,13 +161,16 @@ function M.rebuild()
         for _, g in ipairs(a.native or a.steer or {}) do managed[g] = true; end
         local k = M.keyFor(a.id);
         if k and k ~= 0 then
-            managed[k] = true;
-            map[#map + 1] = { key = k, action = a, own = M.isOwn(a) };
+            local base, mods = dik.split(k);
+            if mods == 0 then managed[base] = true; end
+            map[#map + 1] = { key = k, base = base, mods = mods, action = a, own = M.isOwn(a) };
         end
     end
     -- A key whose output, pressed alone, is not itself has a new meaning.
     for k in pairs(managed) do
-        local out = outputs({ [k] = true }, false);
+        local hits = {};
+        for _, m in ipairs(map) do if m.key == k then hits[#hits + 1] = m; end end
+        local out = outputs(hits, false);
         local same = out[k] == true;
         for g in pairs(out) do if g ~= k then same = false; end end
         if not same then M.changed[k] = true; end
@@ -167,10 +181,17 @@ M.turnAxis = 0;
 M.steering = function () return false; end   -- set by xifui: true while the right button steers
 M.bypass = function () return false; end     -- set by xifui: true while a menu or an event has the keys
 
-local function modifierHeld(p)
-    for _, k in ipairs(dik.MODIFIERS) do if p[k] ~= 0 then return true; end end
-    return false;
+-- Binds with modifiers (Ctrl/Alt/Shift) whose key is down with exactly those held. only: a filter.
+local function comboHits(p, held, only)
+    local hits = {};
+    for _, m in ipairs(map) do
+        if m.mods ~= 0 and m.mods == held and p[m.base] >= 0x80 and (not only or only(m)) then
+            hits[#hits + 1] = m;
+        end
+    end
+    return hits;
 end
+local function always(m) return m.action.always == true; end
 
 local lastLog;
 local taps = {};       -- native key -> polls left to hold it (a press xifui makes for the game)
@@ -204,16 +225,67 @@ local function enterPressed()
     return enterFor == 'xifui';
 end
 
+-- Own binds hit: each fires once a press (ownDown), in the order hit.
+local function fireOwn(hits, shift, keep)
+    local fire, now = nil, {};
+    for _, m in ipairs(hits) do
+        if m.own then
+            now[m.key] = true;
+            -- Shift as a bind's own modifier is not "with Shift" (a plain bind's Shift-press)
+            if not ownDown[m.key] then fire = fire or {}; fire[#fire + 1] = { m.action.id, shift and m.mods == 0 }; end
+        end
+    end
+    for k in pairs(ownDown) do if not now[k] and not (keep and keep(k)) then ownDown[k] = nil; end end
+    for k in pairs(now) do ownDown[k] = true; end
+    if fire then
+        for _, f in ipairs(fire) do
+            local ok, err = pcall(M.onAction, f[1], f[2]);
+            if not ok then debug.log('keys: %s failed: %s', f[1], tostring(err)); end
+        end
+    end
+end
+
+local function clearMods(p)
+    for k in pairs(dik.IS_MOD) do p[k] = 0; end
+end
+
 ---key_state: rewrites the key state the game reads.
 function M.key_state(e)
     M.turnAxis, M.strafing = 0, false;
     if not e.data_raw or not S then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
     if M.capturing then M.capture(p); return; end
-    M.modHeld = modifierHeld(p);
-    if not S.enabled or M.bypass() or M.modHeld then
-        for k in pairs(ownDown) do ownDown[k] = p[k] >= 0x80 or nil; end
+    local held = dik.held(p);
+    M.heldMods = held;
+    M.modHeld = held >= dik.CTRL;   -- Ctrl or Alt
+    if not S.enabled or M.bypass() then
+        -- xifui's keys are off, or a menu or an event has them: only the "always" binds (xifui on / off)
+        local hits = comboHits(p, held, always);
+        for _, m in ipairs(hits) do p[m.base] = 0; end
+        fireOwn(hits, false, function (k) return p[k % 256] >= 0x80; end);
         applyTaps(p);
+        return;
+    end
+    local combos = comboHits(p, held);
+    if M.modHeld and #combos == 0 then
+        -- the game's own Ctrl/Alt shortcuts and macro palettes
+        for k in pairs(ownDown) do ownDown[k] = p[k % 256] >= 0x80 or nil; end
+        applyTaps(p);
+        return;
+    end
+    if M.modHeld then
+        -- a Ctrl/Alt bind: only it; its key (and, for one of the game's controls, the modifiers) kept
+        -- from the game
+        local game = false;
+        for _, m in ipairs(combos) do
+            p[m.base] = 0;
+            if not m.own then game = true; end
+        end
+        if game then clearMods(p); end
+        local out = outputs(combos, false);
+        for g in pairs(out) do p[g] = 0x80; end
+        applyTaps(p);
+        fireOwn(combos, false);
         return;
     end
     if p[DIK_ENTER] >= 0x80 or p[DIK_NUMENTER] >= 0x80 then
@@ -221,31 +293,32 @@ function M.key_state(e)
     else
         enterFor = nil;
     end
-    local shift = p[dik.LSHIFT] >= 0x80 or p[0x36] >= 0x80;
+    local shift = held == dik.SHIFT;
+    -- Shift+key binds (combos, here only Shift's) come before that key's plain bind
+    local taken = {};
+    local gameShift = false;
+    for _, m in ipairs(combos) do
+        taken[m.base] = true;
+        p[m.base] = 0;
+        if not m.own then gameShift = true; end
+    end
     local pressed = {};
     for k in pairs(managed) do
-        if p[k] >= 0x80 then pressed[k] = true; end
+        if p[k] >= 0x80 and not taken[k] then pressed[k] = true; end
         p[k] = 0;
     end
-    local fire;
+    local hits = {};
     for _, m in ipairs(map) do
-        if m.own then
-            if pressed[m.key] and not ownDown[m.key] then fire = fire or {}; fire[#fire + 1] = m.action.id; end
-        end
+        if m.mods == 0 and pressed[m.key] then hits[#hits + 1] = m; end
     end
-    for k in pairs(ownDown) do if not pressed[k] then ownDown[k] = nil; end end
-    for _, m in ipairs(map) do if m.own and pressed[m.key] then ownDown[m.key] = true; end end
-    local out, turn = outputs(pressed, M.steering());
+    for _, m in ipairs(combos) do hits[#hits + 1] = m; end
+    if gameShift then clearMods(p); end   -- one of the game's controls on Shift+key: its key alone
+    local out, turn = outputs(hits, M.steering());
     for g in pairs(out) do p[g] = 0x80; end
     M.turnAxis = turn;
     M.strafing = out[dik.LSHIFT] == true;
     applyTaps(p);
-    if fire then
-        for _, id in ipairs(fire) do
-            local ok, err = pcall(M.onAction, id, shift);
-            if not ok then debug.log('keys: %s failed: %s', id, tostring(err)); end
-        end
-    end
+    fireOwn(hits, shift);
     if debug.on then
         local s = {};
         for g in pairs(out) do s[#s + 1] = dik.name(g); end
@@ -255,9 +328,30 @@ function M.key_state(e)
     end
 end
 
+-- A bind with modifiers: its key's press (and that press's release) never reach the game as an event.
+local comboUps = { dik = {}, vk = {} };
+local function comboEvent(ch, base, down, free)
+    if down then
+        local held = M.heldMods or 0;
+        if held == 0 then return false; end
+        for _, m in ipairs(map) do
+            if m.mods ~= 0 and m.base == base and m.mods == held and (free or m.action.always) then
+                comboUps[ch][base] = true;
+                return true;
+            end
+        end
+        return false;
+    end
+    if comboUps[ch][base] then comboUps[ch][base] = nil; return true; end
+    return false;
+end
+
 ---key_data: a key whose meaning changed doesn't also reach the game as a buffered press.
 function M.key_data(e)
-    if not S or not S.enabled or M.bypass() then return; end
+    if not S then return; end
+    local free = S.enabled and not M.bypass();
+    if e.key and not M.capturing and comboEvent('dik', e.key, e.down, free) then e.blocked = true; return; end
+    if not free then return; end
     if M.capturing then e.blocked = true; return; end
     if (e.key == DIK_ENTER or e.key == DIK_NUMENTER) and not M.modHeld then
         if e.down then
@@ -274,10 +368,13 @@ end
 ---key (window messages): the same keys' WM_KEYDOWN/UP don't reach the game either, in case it reads a key
 ---there as well as from DirectInput. The scan code is the DirectInput key (extended keys + 0x80).
 function M.windowKey(e)
-    if not S or not S.enabled or M.capturing or M.modHeld or M.bypass() then return; end
+    if not S or M.capturing then return; end
     local lp = e.lparam or 0;
     local scan = bit.band(bit.rshift(lp, 16), 0xFF);
     if bit.band(lp, 0x01000000) ~= 0 then scan = scan + 0x80; end
+    local free = S.enabled and not M.bypass();
+    if scan ~= 0 and comboEvent('vk', scan, bit.band(lp, 0x80000000) == 0, free) then e.blocked = true; return; end
+    if not free or M.modHeld then return; end
     if scan ~= 0 and M.changed[scan] then e.blocked = true; end
     if scan == DIK_ENTER or scan == DIK_NUMENTER then
         local up = bit.band(lp, 0x80000000) ~= 0;
@@ -289,24 +386,33 @@ end
 -- ---------------------------------------------------------------- picking a key (the settings window)
 
 local before = {};
+local modOnly;   -- a modifier pressed with nothing else yet: let go alone, it is the key itself
 
 ---Starts listening for the next key press for a control.
 function M.startCapture(id)
     M.capturing, M.captureNote = id, nil;
-    before = {};
+    before, modOnly = {}, nil;
 end
 
+---The next key pressed, with the modifiers held (Ctrl+Alt+X); a modifier pressed and let go alone is
+---itself the key.
 function M.capture(p)
+    local held = dik.held(p);
     for k = 1, 255 do
         local down = p[k] >= 0x80;
+        local key;
         if down and before[k] == false then
+            if dik.IS_MOD[k] then modOnly = modOnly or k; else key = k; end
+        elseif not down and before[k] == true and k == modOnly then
+            key, held = k, 0;
+        end
+        if key then
             local id = M.capturing;
-            M.capturing = nil;
-            if k == dik.ESC then
+            M.capturing, modOnly = nil, nil;
+            if key == dik.ESC then
                 M.captureNote = 'Kept as it was.';
             else
-                local key = (k == dik.BACKSPACE or k == dik.DELETE) and 0 or k;
-                M.assign(id, key);
+                M.assign(id, (key == dik.BACKSPACE or key == dik.DELETE) and 0 or (key + held));
             end
             break;
         end

@@ -23,14 +23,48 @@ local NAMES = {
     [0xD1] = 'Page Down', [0xD2] = 'Insert', [0xD3] = 'Delete',
 };
 
----A key's name ('-' for none).
+-- A bind is a key plus the modifiers held with it: Shift 0x100, Ctrl 0x200, Alt 0x400 (Alt+X = 0x42D).
+M.SHIFT, M.CTRL, M.ALT = 0x100, 0x200, 0x400;
+
+---A bind's key and its modifiers.
+function M.split(v)
+    v = v or 0;
+    return v % 256, v - v % 256;
+end
+
+local function has(mods, m) return math.floor(mods / m) % 2 == 1; end
+
+---A key's name ('-' for none), its modifiers first: 'Ctrl+Alt+X'.
 function M.name(k)
     if not k or k == 0 then return '-'; end
-    return NAMES[k] or ('Key 0x%02X'):format(k);
+    local base, mods = M.split(k);
+    local pre = (has(mods, M.CTRL) and 'Ctrl+' or '') .. (has(mods, M.ALT) and 'Alt+' or '')
+        .. (has(mods, M.SHIFT) and 'Shift+' or '');
+    return pre .. (NAMES[base] or ('Key 0x%02X'):format(base));
+end
+
+---A short name for a hotbar slot (3 letters or so), as FFXIV's: 'c1' Ctrl+1, 'a1' Alt+1, 's1' Shift+1.
+function M.short(k)
+    if not k or k == 0 then return ''; end
+    local base, mods = M.split(k);
+    local pre = (has(mods, M.CTRL) and 'c' or '') .. (has(mods, M.ALT) and 'a' or '') .. (has(mods, M.SHIFT) and 's' or '');
+    local name = NAMES[base] or ('%02X'):format(base);
+    local room = math.max(1, 3 - #pre);
+    return pre .. (#name > room and name:sub(1, room) or name);
 end
 
 M.ESC, M.BACKSPACE, M.DELETE = 0x01, 0x0E, 0xD3;
 M.LSHIFT = 0x2A;
 M.MODIFIERS = { 0x1D, 0x9D, 0x38, 0xB8 };   -- Ctrl and Alt: held, the game's own combinations pass through
+M.IS_MOD = { [0x2A] = true, [0x36] = true, [0x1D] = true, [0x9D] = true, [0x38] = true, [0xB8] = true };
+
+---The modifiers held in a key state (bytes per key): Shift, Ctrl and Alt bits.
+function M.held(p)
+    local m = 0;
+    if p[0x2A] >= 0x80 or p[0x36] >= 0x80 then m = m + M.SHIFT; end
+    if p[0x1D] >= 0x80 or p[0x9D] >= 0x80 then m = m + M.CTRL; end
+    if p[0x38] >= 0x80 or p[0xB8] >= 0x80 then m = m + M.ALT; end
+    return m;
+end
 
 return M;

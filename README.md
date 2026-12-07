@@ -92,8 +92,14 @@ HUD element's own size from HUD Layout. They are on the Windows tab of `/xifui`.
 - **Esc** closes a game menu first (the command menu included), then xifui's window on top, then drops
   your target. With nothing open or targeted it opens the System menu.
 
-Keys are on the Keys tab of `/xifui`, and the rest on its Windows tab. To get the game's own menus
-back: `/xifui ui off`. If XIUI is loaded too, turn off its party list, target bar and hotbars.
+Keys are on the Keys tab of `/xifui`, and the rest on its Windows tab. A key can be bound with
+modifiers: hold Ctrl, Alt or Shift while picking it (Alt+X, Ctrl+1). Ctrl and Alt keys that aren't
+bound stay the game's (macro palettes). To get the game's own menus back: `/xifui ui off`. If XIUI is
+loaded too, turn off its party list, target bar and hotbars.
+
+**Ctrl+Shift+X** (or `/xifui off`) turns all of xifui off at once: the game's own menus, HUD, camera,
+keys and chat log, as without xifui, in case something goes wrong. It stays off across reloads until
+Ctrl+Shift+X again (or `/xifui on`) puts back what was on. The key can be changed with the others.
 
 ### The FFXIV look
 

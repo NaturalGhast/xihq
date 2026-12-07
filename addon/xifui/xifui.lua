@@ -29,6 +29,8 @@ local jumpprobe = require('modules.jump.probe');
 local jump     = require('modules.jump.init');
 
 local defaults = T{
+    classic      = false,   -- all of xifui off (Ctrl+Shift+X, /xifui off): the game's own UI, camera, keys, chat
+    classic_was  = T{},     -- what was on before, to turn back on
     chat = T{
         enabled      = true,
         hide_native  = true,    -- take lines out of the game's log
@@ -137,6 +139,41 @@ local function say(msg)
     print(chat.header(addon.name):append(chat.message(msg)));
 end
 
+-- ---------------------------------------------------------------- all of xifui off (classic UI) and on
+
+local PARTS = { 'chat', 'camera', 'keys', 'ui' };
+
+---Puts each part's settings into effect (after its 'enabled' changed).
+local function applyParts()
+    local s = xui.settings;   -- (the chat window reads its 'enabled' as it goes)
+    camera.settingsChanged(s.camera);
+    keys.rebuild();
+    targeting.enabled = s.ui.enabled and s.ui.click_target;
+    pcall(function () require('modules.ui.interact').enabled = targeting.enabled; end);
+    pcall(ui.ownWindows, s.ui);
+end
+
+---All of xifui off (true: the game's own menus, camera, keys and chat log, as without xifui) or back on
+---(each part as it was). Kept across reloads. The on/off key stays xifui's.
+function xui.setClassic(on)
+    local s = xui.settings;
+    if on == (rawget(s, 'classic') == true) then return; end
+    if on then
+        local was = T{};
+        for _, k in ipairs(PARTS) do was[k] = s[k].enabled ~= false; s[k].enabled = false; end
+        s.classic_was = was;
+    else
+        local was = rawget(s, 'classic_was') or {};
+        for _, k in ipairs(PARTS) do s[k].enabled = rawget(was, k) ~= false; end
+    end
+    s.classic = on;
+    applyParts();
+    save();
+    local key = require('modules.keys.dik').name(keys.keyFor('xifui_toggle'));
+    say(on and ('xifui off: the game\'s own UI, camera, keys and chat log. ' .. key .. ' or /xifui on brings it back.')
+        or ('xifui on. ' .. key .. ' or /xifui off for the game\'s own UI.'));
+end
+
 local function uiScale()
     local io = imgui.GetIO();
     local h = (io and io.DisplaySize and io.DisplaySize.y) or 1080;
@@ -187,6 +224,7 @@ ashita.events.register('load', 'xifui_load', function ()
     });
     keys.ownActive = ui.owns;
     keys.onAction = function (id, shift)
+        if id == 'xifui_toggle' then xui.setClassic(rawget(xui.settings, 'classic') ~= true); return; end
         if id == 'jump' then
             local ok, why = jump.press();
             if not ok then debug.log('jump: not now (%s)', tostring(why)); end
@@ -370,6 +408,7 @@ end);
 
 local function help()
     say('/xifui - opens the settings.');
+    say('/xifui off|on|toggle - all of xifui off (the game\'s own UI, camera, keys and chat) and back. Key: Ctrl+Shift+X.');
     say('/xifui chat on|off - turns the chat window on or off (off gives the game its log back).');
     say('/xifui native on|off - hides or shows the game\'s own chat log while the window is on.');
     say('/xifui menu - prints the open game menu\'s name (for troubleshooting).');
@@ -402,6 +441,12 @@ ashita.events.register('command', 'xifui_command', function (e)
         config.toggle();
     elseif args[2]:any('help') then
         help();
+    elseif #args == 2 and args[2]:any('off', 'classic') then
+        xui.setClassic(true);
+    elseif #args == 2 and args[2]:any('on') then
+        xui.setClassic(false);
+    elseif #args == 2 and args[2]:any('toggle') then
+        xui.setClassic(rawget(xui.settings, 'classic') ~= true);
     elseif args[2]:any('chat') and args[3] then
         s.enabled = args[3]:any('on', '1', 'true');
         save();
