@@ -84,11 +84,13 @@ test('right-click a door (nobody XIHQ sees): the game picks it, then Enter opens
     eq(posted[1][1], 0x201, 'down'); eq(posted[2][1], 0x202, 'up');
     eq(posted[1][3], 300, 'at the click'); eq(posted[1][4], 200);
     -- the game's click lands: it targets the door
+    packets = {};
     current = 8;
     interact.tick();
     wait(0.1);
     eq(current, 8, 'the door stays the target');
-    eq(taps[1], 0x1C, 'Enter for the game (opens the door)');
+    eq(packets[1] and packets[1].id, 0x1A, 'the game\'s talk action on it (opens the door), no Enter');
+    eq(#taps, 0, 'no key');
 end);
 
 test('right-click empty ground, or the targeted door again: nothing more from XIHQ', function ()
@@ -178,7 +180,7 @@ test('gathering points: right-click trades the tool; without one it talks', func
     packets = {};
     interact.onRightClick(1, 1);
     wait(0.1);
-    eq(#packets, 0, 'no trade'); eq(taps[1], 0x1C, 'talks');
+    eq(#packets, 1, 'no trade'); eq(packets[1].id, 0x1A, 'talks (the game\'s action)');
     trade.clear();
 end);
 
@@ -418,21 +420,36 @@ test("hover cursor: frames on another thread than the window's: shown and hidden
 end);
 
 test('right-click an NPC, a door, an enemy: each acts (talk / open: the target and Enter; attack: /attack)', function ()
-    -- an NPC XIHQ sees: targeted, then Enter for the game (talk)
-    current, posted, taps, sent = 0, {}, {}, {};
+    -- an NPC XIHQ sees: targeted, then the game's talk action (packet 0x01A, category 0): no key
+    current, posted, taps, sent, packets = 0, {}, {}, {}, {};
     targeting.at = function () return 7; end
     eq(interact.onRightClick(400, 300), true, 'NPC: taken');
     eq(current, 7, 'NPC targeted');
     wait(0.1);
-    eq(taps[1], 0x1C, 'NPC: Enter for the game (talk)');
+    eq(#packets, 1, 'NPC: one action'); eq(packets[1].id, 0x1A, 'the action packet');
+    local d = packets[1].data;
+    eq(d[1], 0x1A, 'id'); eq(d[2], 0x0E, 'size: 7 units (28 bytes)'); eq(#d, 28);
+    eq(d[5] + d[6] * 256 + d[7] * 65536 + d[8] * 16777216, 0x01000007, 'its server id');
+    eq(d[9] + d[10] * 256, 7, 'its index'); eq(d[11] + d[12] * 256, 0, 'category 0: talk');
+    eq(#taps, 0, 'no Enter (it could open the command menu)');
     eq(#posted, 0, 'no click for the game');
-    -- a door XIHQ doesn't see: the game's pick, then Enter
-    current, posted, taps = 0, {}, {};
+    -- a door XIHQ doesn't see: the game's pick, then the same action on what it picked
+    current, posted, taps, packets = 0, {}, {}, {};
     targeting.at = function () return nil; end
     targeting.near = function () return 8; end
     eq(interact.onRightClick(300, 200), true, 'door: taken');
     current = 8; interact.tick(); wait(0.1);
-    eq(taps[1], 0x1C, 'door: Enter for the game (open)');
+    eq(#packets, 1, 'door: the talk action'); eq(packets[1].data[9], 8, 'on the door');
+    eq(#taps, 0, 'door: no Enter');
+    -- no packet manager: Enter, as before (an NPC's Enter talks; it opens no menu)
+    current, taps = 0, {};
+    local realPm = AshitaCore.GetPacketManager;
+    AshitaCore.GetPacketManager = function () return nil; end
+    targeting.at = function () return 7; end
+    interact.onRightClick(400, 300);
+    wait(0.1);
+    AshitaCore.GetPacketManager = realPm;
+    eq(taps[1], 0x1C, 'fallback: Enter');
     -- an enemy: attack, no key
     current, taps, sent = 0, {}, {};
     targeting.at = function () return 5; end

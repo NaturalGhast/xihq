@@ -482,15 +482,20 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     entity.GetSpawnFlags = function (_, i) return i == 7 and 0x02 or realF(_, i); end
     rawset(entity, 'GetServerId', function (_, i) return i == 7 and 0x0101 or 0; end);
     eq(interact.kind(5), 'enemy'); eq(interact.kind(7), 'npc'); eq(interact.kind(2), 'player'); eq(interact.kind(1), 'self');
-    -- an NPC: targeted, then Enter held for the game a moment later
+    -- an NPC: targeted, then the game's talk action (packet 0x01A), no key
     local taps = {};
     interact.keys = { tap = function (k, n) taps[#taps + 1] = k; end };
+    local pkt = require('modules.ui.pkt');
+    local out = {};
+    pkt.out = function (id, t) out[#out + 1] = { id = id, t = t }; end
     targeting.at = function () return 7; end
     eq(interact.onRightClick(10, 10), true, 'taken');
     eq(current, 7, 'NPC targeted');
     local t0 = os.clock(); while os.clock() - t0 < 0.1 do end
     interact.tick();
-    eq(taps[1], 0x1C, 'Enter for the game');
+    pkt.out = nil;
+    eq(out[1] and out[1].id, 0x1A, 'the talk action'); eq(out[1].t[9], 7, 'on it');
+    eq(#taps, 0, 'no Enter');
     -- an enemy: attack
     local n0 = #sent;
     targeting.at = function () return 5; end

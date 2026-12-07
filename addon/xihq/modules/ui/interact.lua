@@ -21,8 +21,10 @@
 *                              command menu); an NPC or door: the game's (talks, opens)
 *
 * Right-clicks come from the camera (a right press that didn't turn it) or, with mouselook off, from the
-* window's mouse messages (targeting.mouse: a right press let go without moving). Talking is the game's own: the target is set, then
-* Enter is held for the game for a moment.
+* window's mouse messages (targeting.mouse: a right press let go without moving). Talking (to an NPC, a door, a
+* ???) is the game's own action, sent as the game sends it for an Enter on its target: the target is set and the
+* action packet (0x01A, category 0) goes to the server. No key is pressed for the game, so nothing can open its
+* command menu.
 --]]
 
 local debug = require('lib.debug');
@@ -91,9 +93,24 @@ local function run(cmd)
     game.run(cmd);
 end
 
----Talks to an NPC: targets it, then Enter for the game.
+M.TALK = 0;   -- the action packet's category for talking to / triggering an NPC (doors, ???, chests)
+
+---The game's action packet (0x01A) on someone: server id 0x04, index 0x08, category 0x0A (XiPackets).
+function M.actionPacket(idx, category)
+    local pkt = require('modules.ui.pkt');
+    local t = pkt.new(0x1A, 0x1C);
+    pkt.u32(t, 0x04, mm():GetEntity():GetServerId(idx) or 0);
+    pkt.u16(t, 0x08, idx);
+    pkt.u16(t, 0x0A, category);
+    return t;
+end
+
+---Talks to an NPC (opens a door, ...): targets it and sends the game's own action for it, no key. Only when
+---the packet can't be sent: Enter for the game a moment later (on an NPC that talks; it opens no menu).
 function M.talk(idx)
     targeting().set(idx);
+    local pkt = require('modules.ui.pkt');
+    if pkt.send(0x1A, M.actionPacket(idx, M.TALK), 'talk to ' .. name(idx)) then return; end
     after(0.08, function ()
         if targeting().current() == idx and M.keys then M.keys.tap(DIK_RETURN, 2); end
     end);
