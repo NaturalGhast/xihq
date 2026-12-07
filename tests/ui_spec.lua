@@ -1643,6 +1643,35 @@ test('windows: every framed one resizes by its corner, HUD pieces do not; the ma
     x, y = wm.place({ x = 0.2, y = 0.12 }, 600, 400, 1920, 1080);
     eq(x .. ',' .. math.floor(y + 0.5), '384,130', 'a small one where its def says');
     eq(wm.defs.auction.minW < wm.defs.auction.w and wm.defs.auction.minH < wm.defs.auction.h, true, 'the auction house can shrink');
+    -- dragging the corner sizes the window (xifui's own: ImGui's resizing is off), within its limits
+    local saved = { imgui.GetMousePos, imgui.IsMouseClicked, imgui.IsMouseDown, imgui.IsWindowHovered, wm.saved };
+    local mouse, down = { 990, 690 }, true;
+    imgui.GetMousePos = function () return mouse[1], mouse[2]; end
+    imgui.IsMouseClicked = function () return down; end
+    imgui.IsMouseDown = function () return down; end
+    imgui.IsWindowHovered = function () return true; end
+    local savedCount = 0;
+    wm.saved = function () savedCount = savedCount + 1; end
+    local st = {};
+    local lim = { minW = 400, minH = 300, maxW = 1200, maxH = 800 };
+    wm.sizing = nil;
+    wm.drawGrip({ id = 'g' }, st, 0, 0, 1000, 700, 1, lim);   -- pressed on the corner (10 px in)
+    eq(wm.sizing and wm.sizing.id, 'g', 'grabbed');
+    imgui.IsMouseClicked = function () return false; end
+    mouse = { 790, 590 };
+    wm.drawGrip({ id = 'g' }, st, 0, 0, 1000, 700, 1, lim);
+    eq(st.w .. 'x' .. st.h, '800x600', 'follows the mouse, the grab kept');
+    mouse = { 100, 100 };
+    wm.drawGrip({ id = 'g' }, st, 0, 0, 800, 600, 1, lim);
+    eq(st.w .. 'x' .. st.h, '400x300', 'never under its smallest');
+    mouse = { 5000, 5000 };
+    wm.drawGrip({ id = 'g' }, st, 0, 0, 400, 300, 1, lim);
+    eq(st.w .. 'x' .. st.h, '1200x800', 'never past the screen');
+    down = false;
+    wm.drawGrip({ id = 'g' }, st, 0, 0, 1200, 800, 1, lim);
+    eq(wm.sizing, nil, 'let go');
+    eq(savedCount, 1, 'saved once let go');
+    imgui.GetMousePos, imgui.IsMouseClicked, imgui.IsMouseDown, imgui.IsWindowHovered, wm.saved = unpack(saved);
     local area = require('modules.ui.windows.areamap');
     local mini = require('modules.ui.windows.minimap');
     local real = mini.zoneName;

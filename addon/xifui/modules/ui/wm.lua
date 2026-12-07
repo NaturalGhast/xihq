@@ -120,18 +120,33 @@ function M.resizable(def) return not def.hud and def.resizable ~= false; end
 -- dragged (XIV's own grey one is hard to see on the dark frame)
 M.GRIP = { 'ChatLog', 1 };
 M.GRIP_PART = 4;
-M.GRIP_SIZE = 28;   -- at 1080p
-local gripping;
+M.GRIP_SIZE = 24;   -- at 1080p
+M.GRIP_INSET = 13;  -- from the window's edge, inside its frame
+M.sizing = nil;   -- { id, ox, oy }: the window whose corner is being dragged, and the grab's offset
 
----The resize corner at a window's bottom right.
-local function drawGrip(def, x, y, ww, wh, s)
+---The resize corner at a window's bottom right: drawn, and dragged to size the window (st.w, st.h at
+---1080p, within limits: minW, minH, maxW, maxH in screen px). The window is held still meanwhile.
+local function drawGrip(def, st, x, y, ww, wh, s, limits)
     local g = M.GRIP_SIZE * s;
-    local x1, y1 = x + ww - 8 * s, y + wh - 8 * s;
+    local x1, y1 = x + ww - M.GRIP_INSET * s, y + wh - M.GRIP_INSET * s;
     local mx, my = imgui.GetMousePos();
-    local on = mx >= x1 - g and mx <= x1 + 6 * s and my >= y1 - g and my <= y1 + 6 * s;
-    if on and imgui.IsMouseClicked(0) then gripping = def.id; end
-    if gripping == def.id and not imgui.IsMouseDown(0) then gripping = nil; end
-    local lit = on or gripping == def.id;
+    local on = mx >= x1 - g and mx <= x1 + M.GRIP_INSET * s and my >= y1 - g and my <= y1 + M.GRIP_INSET * s;
+    if on and not M.sizing and imgui.IsMouseClicked(0)
+            and imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows) then
+        M.sizing = { id = def.id, ox = x + ww - mx, oy = y + wh - my };
+    end
+    local z = M.sizing;
+    if z and z.id == def.id then
+        if imgui.IsMouseDown(0) then
+            local nw = math.max(limits.minW, math.min(limits.maxW, mx + z.ox - x));
+            local nh = math.max(limits.minH, math.min(limits.maxH, my + z.oy - y));
+            st.w, st.h = nw / s, nh / s;
+        else
+            M.sizing = nil;
+            if M.saved then M.saved(); end
+        end
+    end
+    local lit = on or (M.sizing ~= nil and M.sizing.id == def.id);
     local dl = imgui.GetWindowDrawList();
     -- the piece's corner is at its top right: turned upside down for the bottom right
     if not theme.piece(dl, M.GRIP, x1 - g, y1 - g, x1, y1, theme.u32({ 1, 1, 1 }, lit and 1 or 0.5), M.GRIP_PART, 'v') then
@@ -174,36 +189,39 @@ local function drawFramed(def, st, sw, sh)
     local dx0, dy0, dh = nil, nil, nil;
     if def.dock then dx0, dy0, dh = def.dock(sw, sh); end
     if dh then h = dh; end
-    -- never bigger than the screen, and kept on it (a big window at a big size would run off it)
+    local sizing = M.sizing and M.sizing.id == def.id;
+    -- never bigger than the screen, never smaller than its own smallest, and kept on the screen
     local fitW, fitH = M.fit(sw, sh);
-    local force = false;
-    if w > fitW then w, force = fitW, true; end
-    if not dh and h > fitH then h, force = fitH, true; end
     local minW = math.min((def.minW or def.w) * s, fitW);
     local minH = math.min((def.minH or def.h) * s, fitH);
+    w = math.max(resizable and minW or 0, math.min(w, fitW));
+    if not dh then h = math.max(resizable and minH or 0, math.min(h, fitH)); end
     if dx0 then
         imgui.SetNextWindowPos({ dx0, dy0 }, ImGuiCond_Always);
     else
         local px, py, first = st.x, st.y, st.x == nil;
         if first then px, py = M.place(def, w, h, sw, sh); end
-        local cx, cy = M.keepOn(px, py, w, h, sw, sh);
+        -- kept on the screen when first placed, while dragged by its title, and once the mouse is let go
+        -- (not while ImGui moves it by an empty spot: that fought it)
+        local cx, cy = px, py;
+        if first or moving[def.id] or not imgui.IsMouseDown(0) then cx, cy = M.keepOn(px, py, w, h, sw, sh); end
         if cx ~= px or cy ~= py or first then st.x, st.y = cx, cy; moving[def.id] = true; end
+        if sizing then moving[def.id] = true; end   -- held still while its corner is dragged
         imgui.SetNextWindowPos({ st.x, st.y }, moving[def.id] and ImGuiCond_Always or ImGuiCond_Appearing);
     end
-    if resizable and dh then
-        imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
-        imgui.SetNextWindowSizeConstraints({ minW, h }, { fitW, h });
-    elseif resizable then
-        imgui.SetNextWindowSize({ w, h }, force and ImGuiCond_Always or ImGuiCond_Appearing);
-        imgui.SetNextWindowSizeConstraints({ minW, minH }, { fitW, fitH });
-    else
-        imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
+    -- the corner can't be dragged past the screen's right or bottom edge
+    local maxW, maxH = fitW, fitH;
+    if not dx0 and st.x then
+        maxW = math.max(minW, math.min(fitW, sw - M.MARGIN - st.x));
+        maxH = math.max(minH, math.min(fitH, sh - M.MARGIN - st.y));
     end
+    -- xifui sizes windows itself (by XIV's corner, drawGrip): ImGui's own resizing is off
+    imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     if M.focusNext == def.id then imgui.SetNextWindowFocus(); M.focusNext = nil; end
     moving[def.id] = nil;
+    local limits = { minW = minW, minH = minH, maxW = maxW, maxH = maxH };
 
-    local flags = WIN_FLAGS;
-    if not resizable then flags = bit.bor(flags, ImGuiWindowFlags_NoResize); end
+    local flags = bit.bor(WIN_FLAGS, ImGuiWindowFlags_NoResize);
     local open = { true };
     -- ImGui's own corner grip unseen: xifui draws XIV's
     for _, c in ipairs(GRIP_COLS) do imgui.PushStyleColor(c, { 0, 0, 0, 0 }); end
@@ -213,7 +231,6 @@ local function drawFramed(def, st, sw, sh)
     if began then
         local x, y = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
-        if resizable then st.w, st.h = ww / s, wh / s; end
         local focused = imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if focused and M.stack[#M.stack] ~= def.id then raise(def.id); end
         local dl = imgui.GetWindowDrawList();
@@ -272,7 +289,7 @@ local function drawFramed(def, st, sw, sh)
             M.saved();
         end
         -- moved another way (ImGui drags a window by any empty spot): keep where it is now, saved on release
-        if not moving[def.id] and not dx0 and (st.x ~= x or st.y ~= y) then
+        if not moving[def.id] and not sizing and not dx0 and (st.x ~= x or st.y ~= y) then
             st.x, st.y = x, y;
             M.unsaved = true;
         end
@@ -286,7 +303,7 @@ local function drawFramed(def, st, sw, sh)
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end
         end
         imgui.EndChild();
-        if resizable and not dh then drawGrip(def, x, y, ww, wh, s); end
+        if resizable and not dh then drawGrip(def, st, x, y, ww, wh, s, limits); end
     end
     end);
     imgui.End();
