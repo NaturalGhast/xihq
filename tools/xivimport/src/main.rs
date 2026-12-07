@@ -51,8 +51,8 @@ const ICONS: &[u32] = &[
     60215, 60216, 60217, 60218, 60222, 60232, // weather (Clear .. Auroras, Gloom; Darkness, Stellar Glare)
     65002, // gil
     // main commands: Character, Inventory, Actions & Traits, Journal, Map, Party Members, Armoury Chest,
-    // Currency, System Configuration, Character Configuration
-    1, 2, 4, 5, 7, 17, 32, 63, 29, 48,
+    // Currency, System Configuration, Character Configuration; the main menu's Social and Logs buttons
+    1, 2, 4, 5, 7, 17, 32, 63, 29, 48, 18, 21,
 ];
 
 fn icon_path(id: u32, hr: bool) -> String {
