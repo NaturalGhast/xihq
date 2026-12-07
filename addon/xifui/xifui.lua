@@ -339,6 +339,8 @@ ashita.events.register('d3d_present', 'xifui_present', function ()
     local okUi, errUi = pcall(ui.draw, scale);
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
     config.draw(scale);
+    -- a click on a window mustn't take held keys (W) from the game: only typing does
+    pcall(require('lib.keypass').afterDraw);
 end);
 
 local function help()

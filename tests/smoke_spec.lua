@@ -158,6 +158,19 @@ test('incoming tell sets reply target', function ()
     eq(chat.C.names[1], 'Zed');
 end);
 
+test('a click on a window leaves held keys with the game; typing keeps them', function ()
+    local keypass = require('lib.keypass');
+    local saved = imgui.GetIO;
+    local io = { WantCaptureKeyboard = true, WantTextInput = false };
+    rawset(imgui, 'GetIO', function () return io; end);
+    keypass.afterDraw();
+    eq(io.WantCaptureKeyboard, false, 'button held: keyboard back to the game');
+    io.WantCaptureKeyboard, io.WantTextInput = true, true;
+    keypass.afterDraw();
+    eq(io.WantCaptureKeyboard, true, 'typing: the text box keeps it');
+    rawset(imgui, 'GetIO', saved);
+end);
+
 test('frames draw without errors', function ()
     for k = 1, 3 do chat.draw(2.0); end
     eq(drawn.text > 0, true, 'text drawn');
