@@ -1140,6 +1140,22 @@ test('choice: the question and answers come from the zone dialogue file', functi
     pq = data.decodeQuery(GO, { params = { [1] = 230 },
         work = function () return nil; end, zoneName = function (z) return names[z]; end });
     eq(pq.options[1], 'To Southern San d\'Oria.', 'parameters without work');
+    -- a home point's "Current region" list, as logged in game: names and numbers from work slot 37 on
+    local REGION = 'Teleport where?\7\11Never mind.\7\1\5\56\130\129\128\128.\7\1\5\56\130\130\128\128.\7\0';
+    local logged = { [0] = 75497472, [4] = 26, [9] = 0xFFFFFFFC, [18] = 10, [20] = 4095, [37] = 1, [38] = 240,
+        [39] = 2, [40] = 9, [41] = 68, [42] = 240 };
+    local zctx = { params = {}, work = function (n) return logged[n]; end,
+        zoneName = function (z) return ({ [240] = 'Port Windurst', [26] = 'Tavnazian Safehold' })[z]; end };
+    local rq, b = data.decodeBest(REGION, zctx);
+    eq(b, 37, 'from slot 37');
+    eq(rq.options[2], 'Port Windurst.', 'the zone, not a blank');
+    -- where slot 0 on names more zones (no names past 37), it is used
+    local low = { [1] = 230, [2] = 240 };
+    local lctx = { params = {}, work = function (n) return low[n]; end,
+        zoneName = function (z) return ({ [230] = 'Southern San d\'Oria', [240] = 'Port Windurst' })[z]; end };
+    rq, b = data.decodeBest(REGION, lctx);
+    eq(b, 0, 'from slot 0 when that names the zones');
+    eq(rq.options[3], 'Port Windurst.', 'second');
 
     local read = data.readFile;
     data.readFile = function (id) return id == 6420 + 230 and dialogFile({ 'Hello.\0', 'Pick?\11Yes.\7No.\7\0' }) or nil; end

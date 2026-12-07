@@ -101,7 +101,7 @@ function M.load()
     end
     local raw = ctx.zone and data.message(ctx.zone, q.msg);
     if not raw then return nil, ('message %d of zone %s not read'):format(q.msg, tostring(ctx.zone)); end
-    local text = data.decodeQuery(raw, ctx);
+    local text = data.decodeBest(raw, ctx);
     local list = data.visible(text, q.mask);
     if #list == 0 then return nil, ('message %d has no options'):format(q.msg); end
     local cur = 1;

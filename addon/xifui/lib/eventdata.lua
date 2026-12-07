@@ -213,12 +213,16 @@ local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
 function M.decodeQuery(raw, ctx)
     ctx = ctx or {};
     local params = ctx.params or {};
-    -- a message's number n: the event's work slot n (it starts with the event's parameters in 0-7, and
-    -- the event changes them: a home point's favourites are worked out there), else the parameter
+    -- a message's number n: the event's work slot base + n. Seen in game: a home point's lists keep their
+    -- names and numbers from slot 37 on ("Current region": 38 = 240 Port Windurst, 39 = 2, its Home
+    -- Point #), so M.decodeBest tries 37 first; base 0 (the slot itself, else the parameter) otherwise.
+    local base = ctx.base or 0;
+    ctx.zonesFound, ctx.zonesMissed = 0, 0;
     local function value(n)
-        local w = ctx.work and ctx.work(n);
+        if base + n >= 80 then return nil; end
+        local w = ctx.work and ctx.work(base + n);
         if w ~= nil then return w; end
-        return params[n];
+        return base == 0 and params[n] or nil;
     end
     local parts, buf = {}, {};
     local cur = {};          -- the text being built (a list of strings, UTF-8)
@@ -274,8 +278,9 @@ function M.decodeQuery(raw, ctx)
             if nx == 5 and kind == 0x38 and tbl == 0x82 and slot and slot >= 0x80 then
                 local z = value(slot - 0x80);
                 local okZ, name = pcall(function () return z and ctx.zoneName and ctx.zoneName(z); end);
+                if okZ and name then ctx.zonesFound = ctx.zonesFound + 1; else ctx.zonesMissed = ctx.zonesMissed + 1; end
                 if ctx.trace then
-                    ctx.trace(('zone slot %d = %s (%s) -> %s'):format(slot - 0x80, tostring(z),
+                    ctx.trace(('zone slot %d (work %d) = %s (%s) -> %s'):format(slot - 0x80, base + slot - 0x80, tostring(z),
                         z and ('%08X'):format(z) or '-', tostring(okZ and name)));
                 end
                 lit(okZ and name or '');
@@ -319,6 +324,30 @@ function M.decodeQuery(raw, ctx)
         question = rest;
     end
     return { question = question, options = options };
+end
+
+M.MESSAGE_BASE = 37;   -- where a choice's names and numbers start in the event's work (see value above)
+
+---decodeQuery with the numbers' start found: work slot 37 on, unless slot 0 on names more zones (the
+---only check there is). ctx.trace, when set, follows the one chosen. Returns the text and the base.
+function M.decodeBest(raw, ctx, visibleMask)
+    local trace = ctx.trace;
+    ctx.trace = nil;
+    local function score(b)
+        ctx.base = b;
+        local t = M.decodeQuery(raw, ctx);
+        return t, ctx.zonesFound, ctx.zonesMissed;
+    end
+    local t37, f37 = score(M.MESSAGE_BASE);
+    local _, f0 = score(0);
+    local base = (f0 > f37) and 0 or M.MESSAGE_BASE;
+    ctx.trace, ctx.base = trace, base;
+    if trace then
+        trace(('numbers from work slot %d on (zone names found: %d from 37, %d from 0)'):format(base, f37, f0));
+        return M.decodeQuery(raw, ctx), base;
+    end
+    if base == M.MESSAGE_BASE then return t37, base; end
+    return M.decodeQuery(raw, ctx), base;
 end
 
 ---The options shown, with the mask's skipped ones left out: { { text, index }, ... } (index from 0).
