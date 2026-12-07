@@ -408,7 +408,7 @@ local function hotbarsPage(ctx)
     toggle(ctx, o, 'hide_empty', 'Hide empty slots', 'They show again while you drag something.');
     toggle(ctx, o, 'numbers', 'Show hotbar numbers', 'A hotbar\'s number at its left.');
     toggle(ctx, o, 'skillchains', 'Light up skillchains and magic bursts',
-        "A weapon skill that would close your target's skillchain pulses gold with what it makes (Fusion, Light...); a spell that would burst it pulses blue. Macros too, as set in their editor.",
+        "A weapon skill that would close your target's skillchain pulses in the colour of what it makes, and says which (Fusion, Light...); a spell that would burst it pulses in its element's colour. Macros too, as set in their editor.",
         nil, nil, true);
     toggle(ctx, u, 'lock', 'Lock hotbars', 'Nothing is dragged off them (dropping onto them still works).');
 end

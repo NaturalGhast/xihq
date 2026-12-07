@@ -152,7 +152,8 @@ function M.withElement(c, element)
     local name = M.ELEMENT_NAMES[element];
     for _, el in ipairs(M.BURST[c.made] or {}) do
         if el == name then
-            return { kind = 'mb', name = c.made, open = true, left = M.CLOSE - (M.clock() - c.at), step = c.step };
+            return { kind = 'mb', name = c.made, open = true, left = M.CLOSE - (M.clock() - c.at), step = c.step,
+                element = element };
         end
     end
     return nil;
@@ -183,6 +184,18 @@ function M.forAction(a, target)
         end
     end
     return nil;
+end
+
+---The elements (ids) a highlight is drawn in: a burst, its spell's; a skillchain, the one it makes (Light and
+---Darkness their own; Fusion and the other level 2 ones both of theirs, in turn).
+function M.elements(h)
+    if not h then return {}; end
+    if h.kind == 'mb' then return { h.element }; end
+    if h.name == 'Light' or h.name == 'Light II' then return { M.ELEMENT_OF.Light }; end
+    if h.name == 'Darkness' or h.name == 'Darkness II' then return { M.ELEMENT_OF.Dark }; end
+    local out = {};
+    for _, e in ipairs(M.BURST[h.name] or {}) do out[#out + 1] = M.ELEMENT_OF[e]; end
+    return out;
 end
 
 ---A line for an action's tooltip, or nil.

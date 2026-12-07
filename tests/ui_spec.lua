@@ -3378,6 +3378,15 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
     eq(sc.forAction({ kind = 'ma', id = 1, element = 6, targets = 0x01 }), nil, 'a Light heal on yourself doesn\'t');
     eq(sc.forAction({ kind = 'ma', id = 149, element = 1, targets = 0x20 }), nil, 'Ice doesn\'t burst Fusion');
     eq(sc.describe(h), 'Magic burst: Fusion (Fire, Light)');
+    -- colours: a burst in its spell's element, a skillchain in what it makes
+    eq(table.concat(sc.elements(h), ','), '0', 'the Fire spell: fire');
+    eq(table.concat(sc.elements({ kind = 'sc', name = 'Fusion' }), ','), '0,6', 'Fusion: fire and light, in turn');
+    eq(table.concat(sc.elements({ kind = 'sc', name = 'Darkness' }), ','), '7', 'Darkness: dark');
+    eq(table.concat(sc.elements({ kind = 'sc', name = 'Scission' }), ','), '3', 'Scission: earth');
+    local c0 = hotbar.highlightColour({ kind = 'sc', name = 'Fusion' }, 0);
+    eq(c0[1] == W.ELEMENT[0][1] and c0[2] == W.ELEMENT[0][2], true, 'starts as fire');
+    local c1 = hotbar.highlightColour({ kind = 'sc', name = 'Fusion' }, 0.9);
+    eq(c1[2] == W.ELEMENT[6][2], true, 'then light');
     -- and Fusion goes on: Fragmentation would make Light (Shoulder Tackle? no: Reverberation/Impaction makes nothing)
     eq(sc.forAction({ kind = 'ws', id = 2 }), nil, 'Reverberation / Impaction on Fusion: nothing');
     -- macros: as set in their editor

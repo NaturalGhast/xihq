@@ -139,12 +139,26 @@ local function drawBar(bar, win)
     end
 end
 
-M.SC_COLOUR = { 1.0, 0.78, 0.30 };   -- a skillchain: gold
-M.MB_COLOUR = { 0.45, 0.78, 1.0 };   -- a magic burst: blue
+M.SC_COLOUR = { 1.0, 0.78, 0.30 };   -- no element known: gold
 
----A slot that would make a skillchain or a magic burst now: a pulsing frame and what it makes, at its foot.
+---A highlight's colour now: its element's (W.ELEMENT), fading from one to the next when it has two.
+function M.highlightColour(hl, t)
+    local els = require('modules.ui.skillchain').elements(hl);
+    if #els == 0 then return M.SC_COLOUR; end
+    if #els == 1 then return W.ELEMENT[els[1]] or M.SC_COLOUR; end
+    local period = 0.9;
+    local k = math.floor(t / period);
+    local f = (t / period) - k;
+    f = f * f * (3 - 2 * f);
+    local a = W.ELEMENT[els[k % #els + 1]] or M.SC_COLOUR;
+    local b = W.ELEMENT[els[(k + 1) % #els + 1]] or M.SC_COLOUR;
+    return { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f };
+end
+
+---A slot that would make a skillchain or a magic burst now: a pulsing frame in its element's colour and what
+---it makes, at its foot.
 function M.highlight(dl, x0, y0, x1, y1, hl, s)
-    local col = hl.kind == 'mb' and M.MB_COLOUR or M.SC_COLOUR;
+    local col = M.highlightColour(hl, os.clock());
     local pulse = hl.open and (0.55 + 0.45 * math.sin(os.clock() * 7)) or 0.3;
     dl:AddRect({ x0 - 3 * s, y0 - 3 * s }, { x1 + 3 * s, y1 + 3 * s }, theme.u32(col, 0.35 * pulse), 7 * s, 0, 5 * s);
     dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(col, 0.5 + 0.5 * pulse), 6 * s, 0, 2 * s);
