@@ -5699,6 +5699,30 @@ test('balloons: the style of a line (say, shout, thought, narration) by simple r
     B.S = realS;
 end);
 
+test('balloons: gods, avatars and voices speak in the navy (otherworldly) box', function ()
+    local B = require('modules.ui.balloon');
+    local realS = B.S;
+    B.S = nil;
+    eq(B.otherworldly('Ifrit'), true, 'an avatar');
+    eq(B.otherworldly('Cait Sith'), true, 'two words');
+    eq(B.otherworldly('Shiva Prime'), true, 'a primal');
+    eq(B.otherworldly('Altana'), true, 'the goddess');
+    eq(B.otherworldly('Mysterious Voice'), true, 'any voice');
+    eq(B.otherworldly('???'), true, 'an unseen speaker');
+    eq(B.otherworldly('Ayame'), false, 'a person');
+    eq(B.otherworldly(''), false); eq(B.otherworldly(nil), false);
+    eq(B.style({ name = 'Carbuncle', text = 'Hee hee!' }), 'ethereal', 'its words, whatever they are');
+    eq(B.style({ name = 'Ifrit', text = 'MORTAL! BEGONE!!' }), 'ethereal', 'not a shout');
+    eq(B.style({ name = 'Voice', text = 'Hm.', kind = 'player' }), 'say', 'a player named so: plain');
+    eq(B.style({ name = '', text = 'The ground shakes.' }), 'narration', 'no speaker: still narration');
+    eq(B.ink('ethereal'), B.STAR, 'pale words on navy');
+    eq(B.ink('say') ~= B.STAR, true);
+    eq(B.corner('balloon', 'ethereal', 30, 1) > 0, true, 'a drawn balloon: its rounding');
+    B.S = { talk_styles = false };
+    eq(B.style({ name = 'Ifrit', text = 'Begone.' }), 'say', 'styles off: plain');
+    B.S = realS;
+end);
+
 test('balloons: who speaks (entity kind) and where the line shows', function ()
     local B = require('modules.ui.balloon');
     local realS = B.S;
@@ -6372,6 +6396,56 @@ test('The game\'s Yes / No boxes: XIHQ\'s box asks the same, answered with the g
     noErrors();
     for k, v in pairs(real) do C[k] = v; end
     C.at = nil; C.reset();
+end);
+
+test('balloons: only lines the game shows as spoken; hidden lines and your own commands make none', function ()
+    local B = require('modules.ui.balloon');
+    local talk = require('modules.ui.windows.talk');
+    local realNow, realFind, realEng, realWhere, realEv, realU = B.now, B.find, B.engaged, B.where, talk.inEvent, talk.toUtf8;
+    local realList, realBattle, realS = B.list, B.battle, B.S;
+    B.list, B.battle = {}, nil;
+    local clock = 300;
+    B.now = function () clock = clock + 2; return clock; end   -- 2 s apart: never taken for the game's copies
+    B.engaged = function () return false; end
+    B.where = function () return 900, 400; end
+    talk.inEvent = function () return false; end
+    talk.toUtf8 = function (x) return x; end
+    local who = { Me = { index = 0x400, kind = 'player' }, Pal = { index = 0x401, kind = 'player' } };
+    B.find = function (name) return who[name]; end
+
+    eq(B.command('!hcicons'), true, 'a server command');
+    eq(B.command('  /wave'), true, 'a / command');
+    eq(B.command('hello!'), false, 'speech');
+
+    -- the hcicons add-on sends "/say !hcicons", the game prints its copy and the add-on hides it
+    talk.text_in({ mode = 1, message = 'Me : !hcicons', blocked = true });
+    eq(#B.list, 0, 'hidden by another add-on: no balloon');
+    -- hidden before XIHQ's chat, which then hides the game's log too: XIHQ passes what it was before
+    talk.text_in({ mode = 1, message = 'Me : !hcicons', blocked = true }, true);
+    eq(#B.list, 0, 'hidden: none');
+    -- not hidden by anyone: the game's copy of a command you sent still makes none
+    talk.text_in({ mode = 1, message = 'Me : !hcicons', blocked = true }, false);
+    eq(#B.list, 0, 'your own ! command: none');
+    talk.text_in({ mode = 2, message = 'Me : !release', blocked = false });
+    eq(#B.list, 0, 'shouted, still a command');
+    -- XIHQ's chat hid the game's log of a real line (hide_native): it is still spoken
+    talk.text_in({ mode = 1, message = 'Me : hello there', blocked = true }, false);
+    eq(#B.list, 1, 'your own say: over your head');
+    eq(B.list[1].text, 'hello there');
+    talk.text_in({ mode = 9, message = 'Pal : !wow', blocked = false });
+    eq(#B.list, 2, "a line another player said: the server sent it, so it was spoken");
+    talk.text_in({ mode = 9, message = 'Pal : psst', blocked = true });
+    eq(B.list[2].text, '!wow', 'hidden from the log: no balloon');
+
+    -- the add-on passes the line's hidden state from before its own chat to the talk window
+    local src = '';
+    local fh = io.open(package.path:match('^(.-)/%?%.lua') .. '/xihq.lua', 'r');
+    if fh then src = fh:read('*a'); fh:close(); end
+    eq(src:find('local hidden = e.blocked;', 1, true) ~= nil and src:find('pcall(talk.text_in, e, hidden)', 1, true) ~= nil,
+        true, 'xihq.lua hands talk the state from before its chat');
+
+    B.now, B.find, B.engaged, B.where, talk.inEvent, talk.toUtf8 = realNow, realFind, realEng, realWhere, realEv, realU;
+    B.list, B.battle, B.S = realList, realBattle, realS;
 end);
 
 test('HUD: status names in tips; your buffs and debuffs in their own windows; the bars, their tag and the EXP bar', function ()

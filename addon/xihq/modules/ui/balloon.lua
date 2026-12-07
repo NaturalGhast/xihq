@@ -10,6 +10,7 @@
 *
 * Which style a line gets (M.style), in this order:
 *   1. no speaker (narration, the game telling you something)      -> narration (dark box, no balloon)
+*   1b. a god, an avatar or a voice (M.ETHEREAL, any name with "Voice")-> ethereal (FFXIV's navy box)
 *   2. a shout or yell (the channel)                                -> shout
 *   3. the whole line in ( ) - someone thinking                     -> thought
 *   4. "!!", or a "!" with its letters mostly capitals (4 or more)  -> shout
@@ -41,9 +42,33 @@ local M = { list = {}, battle = nil, S = nil, RANGE = 35, MAX = 8 };
 local THOUGHT_DOTS = { '^%.%.%.', '^\226\128\166' };   -- "..." and the one-character ellipsis
 
 ---The style of a line: 'say', 'shout', 'thought' or 'narration'. info: { name, text, channel }.
+-- Otherworldly speakers: the avatars, the gods and the voices heard in your head. They speak in FFXIV's navy box
+-- (its voice-in-your-head one), in the talk window, the BattleTalk window and balloons alike. Lower case.
+M.ETHEREAL = {};
+for _, n in ipairs({
+    -- avatars
+    'carbuncle', 'ifrit', 'shiva', 'garuda', 'titan', 'ramuh', 'leviathan', 'fenrir', 'diabolos', 'odin',
+    'alexander', 'atomos', 'cait sith', 'siren',
+    -- primals as you fight them, and the great wyrms
+    'ifrit prime', 'shiva prime', 'garuda prime', 'titan prime', 'ramuh prime', 'leviathan prime',
+    'bahamut', 'shinryu', 'kirin',
+    -- the goddess, the twilight god, and the crystals' voices
+    'altana', 'promathia', 'the mothercrystal', 'mothercrystal',
+}) do M.ETHEREAL[n] = true; end
+
+---True for an otherworldly speaker: one on M.ETHEREAL, or any "Voice" ("Mysterious Voice") or "???".
+function M.otherworldly(name)
+    if type(name) ~= 'string' or name == '' then return false; end
+    local n = name:lower():gsub('^%s+', ''):gsub('%s+$', '');
+    return M.ETHEREAL[n] == true or n:find('voice', 1, true) ~= nil or n == '???';
+end
+
 function M.style(info)
     local text = tostring(info.text or ''):gsub('^%s+', ''):gsub('%s+$', '');
     if not info.name or info.name == '' then return 'narration'; end
+    if info.kind ~= 'player' and M.otherworldly(info.name) and not (M.S and rawget(M.S, 'talk_styles') == false) then
+        return 'ethereal';
+    end
     if info.channel == 'shout' or info.channel == 'yell' then return 'shout'; end
     if M.S and rawget(M.S, 'talk_styles') == false then return 'say'; end
     if text:match('^%(.*%)$') then return 'thought'; end
@@ -206,7 +231,7 @@ function M.heard(name, text, channel)
     local where = M.route({ channel = channel, kind = who and who.kind, engaged = M.engaged() });
     if where == nil then return nil; end
     if where == 'balloon' and not who then return nil; end   -- nobody near to say it over
-    local b = { name = name, text = text, style = M.style({ name = name, text = text, channel = channel }),
+    local b = { name = name, text = text, style = M.style({ name = name, text = text, channel = channel, kind = who and who.kind }),
         born = t, life = M.duration(text), index = who and who.index, kind = who and who.kind };
     if where == 'battle' then
         M.battle = b;
@@ -241,12 +266,14 @@ M.P = {
         thought   = { 'Talk', 2, 2, e = { 70, 40, 70, 40 }, m = { 12, 17, 12, 27 } },
         narration = { 'Talk', 2, 3, e = { 40, 40, 40, 40 }, m = { 0, 22, 0, 27 } },
         shout     = { 'Talk', 3, 2, e = { 80, 45, 80, 45 }, m = { 21, 20, 14, 20 } },
+        ethereal  = { 'Talk', 3, 1, e = { 40, 30, 40, 30 }, m = { 21, 14, 21, 20 } },
     },
     battle    = {
         say       = { 'BattleTalk', 1, 1, e = { 24, 18, 24, 18 }, m = { 5, 3, 4, 10 } },
         mob       = { 'BattleTalk', 1, 2, e = { 24, 18, 24, 18 }, m = { 3, 1, 3, 6 } },
         narration = { 'BattleTalk', 1, 3, e = { 24, 18, 24, 18 }, m = { 3, 1, 3, 8 } },
         shout     = { 'Talk', 3, 2, e = { 80, 45, 80, 45 }, m = { 21, 20, 14, 20 } },
+        ethereal  = { 'BattleTalk', 1, 4, e = { 16, 14, 16, 16 }, m = { 4, 2, 4, 8 } },
     },
     namePlate = { 'Talk', 1, 1 },
     battleName = { 'BattleTalk', 3, 1 },
@@ -259,18 +286,23 @@ M.INK    = { 0.12, 0.10, 0.08, 1 };
 M.EDGE   = { 0.17, 0.15, 0.13, 1 };
 M.DARK   = { 0.07, 0.07, 0.07, 0.93 };
 M.ICE    = { 0.76, 0.80, 0.88, 0.97 };   -- an enemy's BattleTalk box
+M.NAVY   = { 0.01, 0.07, 0.19, 0.92 };   -- the otherworldly box (FFXIV's navy), its top lighter (NAVY_TOP)
+M.NAVY_TOP = { 0.04, 0.17, 0.40, 0.92 };
+M.RIM    = { 0.80, 0.85, 0.93, 1 };
+M.STAR   = { 0.93, 0.95, 1.00, 1 };      -- words on navy
 
 local function col(c, a) return theme.u32(c, a); end
 local function white(a) return bit.bor(bit.lshift(math.floor(255 * a + 0.5), 24), 0xFFFFFF); end
 
 ---The text colour on a style's box (narration: light on dark; the rest: dark on paper).
 function M.ink(style)
+    if style == 'ethereal' then return M.STAR; end
     return style == 'narration' and theme.C.title or M.INK;
 end
 
 ---A run's own colour (item names and such) made readable on paper.
 function M.runInk(c, style)
-    if not c or style == 'narration' then return c; end
+    if not c or style == 'narration' or style == 'ethereal' then return c; end
     return { c[1] * 0.55, c[2] * 0.55, c[3] * 0.55, c[4] or 1 };
 end
 
@@ -302,7 +334,10 @@ end
 M.BALLOON_H = 30;   -- a one-line balloon's height (100%): taller ones keep its ends, as a rounded box
 
 local function pieceOf(where, style, mob)
-    if where == 'balloon' then return style == 'thought' and M.P.thought or (style == 'shout' and M.P.talk.shout or M.P.balloon); end
+    if where == 'balloon' then
+        if style == 'ethereal' then return nil; end   -- FFXIV has no navy balloon: drawn in its colours
+        return style == 'thought' and M.P.thought or (style == 'shout' and M.P.talk.shout or M.P.balloon);
+    end
     if where == 'battle' then return (mob and style == 'say') and M.P.battle.mob or M.P.battle[style] or M.P.battle.say; end
     return M.P.talk[style] or M.P.talk.say;
 end
@@ -321,7 +356,7 @@ end
 ---How far a box's rounded ends reach in from its body's sides (px): the words start no nearer.
 function M.corner(where, style, h, s)
     local ref = pieceOf(where, style);
-    local k = pieceScale(where, ref, h, s);
+    local k = ref and pieceScale(where, ref, h, s);
     if k then return math.max(0, (ref.e[1] - ref.m[1]) * k); end
     if where == 'balloon' then return math.min(h / 2, 18 * s); end   -- drawn: its rounding
     return math.min(h / 2, 16 * s);
@@ -332,8 +367,8 @@ end
 function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
     local h = y1 - y0;
     local ref = pieceOf(where, style, mob);
-    local m = ref.m;
-    local k = pieceScale(where, ref, h, s);
+    local m = ref and ref.m;
+    local k = ref and pieceScale(where, ref, h, s);
     if k then
         k = math.min(k, (x1 - x0 + (m[1] + m[3]) * k) / (ref.e[1] + ref.e[3]));   -- a narrow box: smaller ends
         if theme.nineOf(dl, ref, ref[3], x0 - m[1] * k, y0 - m[2] * k, x1 + m[3] * k, y1 + m[4] * k, ref.e, k, white(a)) then
@@ -341,6 +376,16 @@ function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
         end
     end
     -- drawn in the same shapes and colours
+    if style == 'ethereal' then
+        local r = math.min(h / 2, (where == 'balloon' and 12 or 8) * s);
+        dl:AddRectFilled({ x0 + 2 * s, y0 + 3 * s }, { x1 + 2 * s, y1 + 3 * s }, col({ 0, 0, 0 }, 0.35 * a), r);
+        dl:AddRectFilled({ x0 - 1.5 * s, y0 - 1.5 * s }, { x1 + 1.5 * s, y1 + 1.5 * s }, col(M.RIM, 0.9 * a), r + 1.5 * s);
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, col(M.NAVY, a), r);
+        local top = M.NAVY_TOP;
+        dl:AddRectFilledMultiColor({ x0 + r * 0.3, y0 + 1 * s }, { x1 - r * 0.3, y0 + h * 0.55 },
+            col(top, a), col(top, a), col(top, 0), col(top, 0));
+        return false;
+    end
     if style == 'narration' then
         dl:AddRectFilled({ x0, y0 }, { x1, y1 }, col(M.DARK, a), 6 * s);
         dl:AddRectFilledMultiColor({ x0, y0 + 2 * s }, { x1, y0 + 3 * s }, col({ 1, 1, 1 }, 0), col({ 1, 1, 1 }, 0.5 * a),
@@ -392,11 +437,13 @@ function M.tail(dl, style, x, y, a, s)
         end
         return;
     end
+    local navy = style == 'ethereal';
     local w, h = theme.size(M.P.tail, 2);
-    if w and theme.piece(dl, M.P.tail, x - w * 0.6 * s, y - 5 * s, x + w * 0.6 * s, y - 5 * s + h * 1.2 * s, white(a), 2) then return; end
+    if not navy and w and theme.piece(dl, M.P.tail, x - w * 0.6 * s, y - 5 * s, x + w * 0.6 * s, y - 5 * s + h * 1.2 * s, white(a), 2) then return; end
     local hw, th = 7 * s, 11 * s;
-    dl:AddTriangleFilled({ x - hw - 2 * s, y - 3 * s }, { x + hw + 2 * s, y - 3 * s }, { x, y + th + 2 * s }, col(M.EDGE, a));
-    dl:AddTriangleFilled({ x - hw, y - 4 * s }, { x + hw, y - 4 * s }, { x, y + th }, col(M.PAPER, a));
+    dl:AddTriangleFilled({ x - hw - 2 * s, y - 3 * s }, { x + hw + 2 * s, y - 3 * s }, { x, y + th + 2 * s },
+        col(navy and M.RIM or M.EDGE, navy and 0.9 * a or a));
+    dl:AddTriangleFilled({ x - hw, y - 4 * s }, { x + hw, y - 4 * s }, { x, y + th }, col(navy and M.NAVY or M.PAPER, a));
 end
 
 -- ---------------------------------------------------------------- drawing
@@ -455,7 +502,7 @@ function M.drawBalloon(dl, b, hx, hy, a)
     local y0 = y1 - bh;
     M.box(dl, 'balloon', b.style, x0, y0, x0 + bw, y1, a, s);
     M.tail(dl, b.style, hx, y1, a, s);
-    words(dl, ls, x0 + padX, y0 + (bh - #ls * lh) / 2 - 1 * s, lh, M.INK, a, SIZE, { x0, y0, x0 + bw, y1 });
+    words(dl, ls, x0 + padX, y0 + (bh - #ls * lh) / 2 - 1 * s, lh, M.ink(b.style), a, SIZE, { x0, y0, x0 + bw, y1 });
 end
 
 ---The BattleTalk window: the speaker's name on its plate, the words in a box, near the top of the screen.
