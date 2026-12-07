@@ -1454,6 +1454,78 @@ test('nativehide: the stub skips the listed menus and runs the replaced bytes fo
     eq(code + (hideAt - 1) + 8 + rel, skipTo, 'to the end of the menu draw');
 end);
 
+test('nativehide: every slot\'s short jump reaches, and the stub fits its 256 bytes', function ()
+    local hide = require('lib.nativehide');
+    local orig = string.char(0xA1, 0x84, 0x93, 0x12, 0x05);
+    local base = 0x10000000;
+    local bytes, code = hide.stub(base, orig, 0x20000000);
+    eq(#bytes <= 256, true, 'fits the memory set aside');
+    local c = bytes:sub(code - base + 1);
+    for i = 0, hide.slots - 1 do
+        eq(c:byte(i * 8 + 8) <= 127, true, 'slot ' .. i .. ': je forward within a short jump');
+    end
+    eq(hide.slots >= 12, true, 'room for the event boxes, the log and the HUD pieces at once');
+end);
+
+test("the game's own HUD pieces are hidden while XIHQ's own take their places; all back when off", function ()
+    local gamestate = require('lib.gamestate');
+    local S, wm = ui.S, ui.wm;
+    local was = {};
+    for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do was[id] = wm.isOpen(id); wm.open(id); end
+    local realE = gamestate.event;
+    gamestate.event = function () return false; end
+    local h = ui.nativeHidden();
+    for _, n in ipairs({ 'partywin', 'buff', 'targetwi', 'casttime', 'compass' }) do
+        eq(h and h[n], true, n .. ' hidden');
+    end
+    for _, n in ipairs({ 'helpwind', 'netstat', 'titlewin', 'gaugewin', 'mcr2long', 'iteminfo', 'logwindo', 'inline',
+            'playermo', 'menuwind', 'comyn' }) do
+        eq(h[n], nil, n .. ' stays the game\'s');
+    end
+    wm.close('party');
+    h = ui.nativeHidden();
+    eq(h.partywin, nil, 'XIHQ\'s party list hidden: the game\'s shows'); eq(h.buff, nil, 'and its status icons');
+    eq(h.targetwi, true, 'the others still hidden');
+    wm.open('party');
+    S.native_hud = true;
+    eq(ui.nativeHidden(), nil, "Show the game's own HUD: none hidden");
+    S.native_hud = false;
+    S.enabled = false;
+    eq(ui.nativeHidden(), nil, 'XIHQ off (classic mode): none hidden');
+    S.enabled = true;
+    gamestate.event = function () return true; end
+    eq(ui.nativeHidden(), nil, 'an event: XIHQ\'s windows step aside, the game\'s come back');
+    gamestate.event = function () return false; end
+    -- through talk.hideNative: those menus go to the hider, with the event boxes and the log, all at once
+    local talk = require('modules.ui.windows.talk');
+    local saved, got = talk.hider, {};
+    local names = { 'helpwind', 'titlewin', 'partywin', 'netstat', 'logwindo', 'buff', 'targetwi', 'casttime', 'compass',
+        'rem4li2', 'query', 'inline' };
+    local open = {};
+    for i, n in ipairs(names) do open[i] = { entry = 0x1000 + i, name = n }; end
+    talk.hider = { slots = require('lib.nativehide').slots, menus = function () return open; end,
+        hide = function (m) got.menus = m; end, arrow = function () end, mute = function () end };
+    talk.choice.leftToGame = nil;
+    talk.keptHidden = {};
+    talk.hideNative(true, true, ui.nativeHidden());
+    local hidden = {};
+    for _, e in ipairs(got.menus) do hidden[e] = true; end
+    local want = { partywin = true, logwindo = true, buff = true, targetwi = true, casttime = true, compass = true,
+        rem4li2 = true, query = true };
+    for i, n in ipairs(names) do
+        eq(hidden[0x1000 + i] == true, want[n] == true, n .. (want[n] and ' hidden' or ' drawn'));
+    end
+    -- XIHQ off: nothing of the HUD hidden any more
+    S.enabled = false;
+    talk.keptHidden = {};
+    talk.hideNative(false, false, ui.nativeHidden());
+    eq(#got.menus, 0, 'all back');
+    S.enabled = true;
+    talk.hider, talk.keptHidden = saved, {};
+    gamestate.event = realE;
+    for id, on in pairs(was) do if on then wm.open(id); else wm.close(id); end end
+end);
+
 test('nativehide: hooks the menu draw and the arrow on a copy of their code, and puts them back', function ()
     local ffi = require('ffi');
     local hide = require('lib.nativehide');

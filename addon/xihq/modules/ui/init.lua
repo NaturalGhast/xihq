@@ -88,11 +88,8 @@ function M.init(settings, opts)
     minimap.S, minimap.saved = settings, opts.save;
     require('modules.ui.gearsets').init(settings, opts.save);
     if opts.cameraView then minimap.cameraView = opts.cameraView; end
-    -- the game's compass goes while XIHQ's minimap is up
-    talk.extraHide = function ()
-        if M.S and M.S.enabled and wm.isOpen('minimap') then return minimap.COMPASS; end
-        return nil;
-    end
+    -- the game's own HUD pieces go while XIHQ's own take their places (M.nativeHidden)
+    talk.extraHide = M.nativeHidden;
     talk.press = function () if opts.keys then opts.keys.tap(talk.DIK_RETURN, 3); end end;
     talk.choice.tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls or 1); end end;
     -- Synthesis, Party Members, Search, Bazaar, Trade
@@ -142,6 +139,32 @@ end
 function M.unload()
     pcall(require('modules.ui.ptrade').unload);
     pcall(require('modules.ui.bazaar').leave);
+end
+
+-- The game's own HUD pieces (its menu names), each with the XIHQ window that takes its place: not drawn while
+-- that one is up. What XIHQ has nothing for stays the game's: its help line (helpwind), the title (titlewin),
+-- the connection icon (netstat), gaugewin, the macro bar (mcr2long), item info (iteminfo).
+M.NATIVE_HUD = {
+    { by = 'minimap', names = minimap.COMPASS },                      -- the compass
+    { by = 'party',   names = { partywin = true, buff = true } },     -- the party list; your status icons (on your row)
+    { by = 'target',  names = { targetwi = true } },                  -- the target window
+    { by = 'castbar', names = { casttime = true } },                  -- the cast bar
+};
+
+---The game's HUD pieces not to draw now ({ name = true }, nil for none). None while XIHQ is off (classic mode),
+---with "Show the game's own HUD" on (native_hud), or while XIHQ's windows step aside for an event.
+function M.nativeHidden()
+    local S = M.S;
+    if not S or not S.enabled or rawget(S, 'native_hud') == true then return nil; end
+    if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return nil; end
+    local hide;
+    for _, h in ipairs(M.NATIVE_HUD) do
+        if wm.isOpen(h.by) then
+            hide = hide or {};
+            for n in pairs(h.names) do hide[n] = true; end
+        end
+    end
+    return hide;
 end
 
 ---True when XIHQ takes a game control over (keys.ownActive).

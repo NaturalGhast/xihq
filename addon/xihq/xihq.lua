@@ -107,6 +107,7 @@ local defaults = T{
         tab_target     = true,  -- Tab cycles enemies, nearest first
         click_target   = true,  -- a click on someone targets them at once
         hide_in_events = true,
+        native_hud     = false, -- the game's own HUD pieces drawn too (off: hidden where XIHQ's own take their place)
         zone_fade      = true,  -- the UI fades out as you leave a zone and back in once you're in the next
         zone_title     = true,  -- the zone's name (and its region) as a title when you arrive, as in FFXIV
         zone_title_secs = 4,    -- seconds the title stays

@@ -30,7 +30,8 @@ if okFfi then
     ]]);
 end
 
-local M = { slots = 8 };
+local M = { slots = 16 };   -- menus that can be hidden at once (event boxes, the log, the HUD pieces XIHQ replaces)
+M.OLD_SLOTS = { 8 };       -- slot counts of earlier versions, for a stub one of them left behind
 
 -- The menu draw routine's start; +0x1E is "mov eax, [global]" (A1 imm32), +0x33 the je to its end.
 M.SIG_DRAW = '83EC24535556578BE9E8????????668B455633FF663BC77E??48668945' ..
@@ -117,11 +118,14 @@ local function setupDraw()
     elseif first == 0xE8 then
         -- left hooked by an earlier load that didn't unload: its stub still holds the original bytes
         local old = hook + 5 + ffi.cast('int32_t*', hook + 1)[0];
-        local base = old - 12 - 4 * M.slots;
-        local okR, mark = pcall(read, base, 4);
-        if not okR or mark ~= MARK then debug.log('nativehide: menu draw already changed by something else'); return; end
+        local base, slots;
+        for _, n in ipairs({ M.slots, unpack(M.OLD_SLOTS) }) do
+            local okR, mark = pcall(read, old - 12 - 4 * n, 4);
+            if okR and mark == MARK then base, slots = old - 12 - 4 * n, n; break; end
+        end
+        if not base then debug.log('nativehide: menu draw already changed by something else'); return; end
         orig = read(base + 4, 5);
-        ffi.fill(ffi.cast('void*', base + 12), 4 * M.slots, 0);   -- nothing hidden by that one any more
+        ffi.fill(ffi.cast('void*', base + 12), 4 * slots, 0);   -- nothing hidden by that one any more
     else
         debug.log('nativehide: menu draw not as expected (%02X)', first);
         return;

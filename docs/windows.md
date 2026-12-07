@@ -63,6 +63,12 @@ a button beside the gil in the Inventory.
 Show or hide each on the settings' **Windows** page, **On screen**. Move and size them in
 [HUD Layout](hud-layout.md).
 
+While one of these is shown, the game's own piece it replaces isn't drawn: the party list (and your status
+icons, which are on your row), the target window, the cast bar and the compass. Hide XIHQ's and the game's
+comes back. **Show the game's own HUD** (same page) draws them all again, to compare. The game's help line,
+its connection icon and its macro bar have no XIHQ piece yet, so they stay. Classic mode (Ctrl+Shift+X)
+gives the game everything back.
+
 ## Targeting
 
 - **Click** someone to target them at once. Clicking an NPC you've already targeted acts on it, as the

@@ -370,6 +370,8 @@ local function windowsTab(u)
     check('NPC dialogue in its own box', 'talk', u);
     tip("During events, what NPCs say shows in a box at the bottom, as in XIV, instead of the game's log. Click it (or press Enter) to go on.");
     check('Hide during events and cutscenes', 'hide_in_events', u);
+    check("Show the game's own HUD", 'native_hud', u);
+    tip("The game's own party list, status icons, target window, cast bar and compass, under XIHQ's. Off: each is hidden while XIHQ's own takes its place.");
     check('Fade out while changing zones', 'zone_fade', u);
     tip('The windows, HUD, hotbars and chat fade out as you leave a zone and back in once you are in the next (chat lines that come meanwhile are kept).');
     check('Zone name as you arrive', 'zone_title', u);
