@@ -365,7 +365,7 @@ end);
 
 test('interact: right-click talks to NPCs, attacks enemies, opens menus for players; items dropped on NPCs trade', function ()
     local interact = require('modules.ui.interact');
-    local targeting = require('modules.targeting');
+    local targeting = require('modules.targeting.init');
     local realAt, realN, realF, realS, realT = targeting.at, entity.GetName, entity.GetSpawnFlags, rawget(entity, 'GetServerId'), target.GetTargetIndex;
     local current = 5;
     target.GetTargetIndex = function () return current; end
@@ -425,6 +425,29 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     targeting.at, targeting.set, target.GetTargetIndex = realAt, realSet, realT;
     entity.GetName, entity.GetSpawnFlags = realN, realF;
     rawset(entity, 'GetServerId', realS);
+end);
+
+test('folder modules are required by their init (Ashita\'s search path has no ?/init.lua)', function ()
+    local folders = {};
+    for _, f in ipairs({ 'targeting', 'chat', 'keys', 'camera', 'jump' }) do folders[f] = true; end
+    local bad = {};
+    local ADDON_DIR = package.path:match('^(.-)/%?%.lua'):gsub('/', '\\');
+    local p = io.popen('dir /s /b "' .. ADDON_DIR .. '\\*.lua" 2>nul');
+    for path in p:lines() do
+        local fh = io.open(path, 'r');
+        if fh then
+            local src = fh:read('*a'); fh:close();
+            local file = path:match('[^\\/]+$');
+            for name in src:gmatch("require%s*%(?%s*'modules%.([%w_]+)'") do
+                if folders[name] then bad[#bad + 1] = file .. ': modules.' .. name; end
+            end
+            for name in src:gmatch("pcall%(require,%s*'modules%.([%w_]+)'") do
+                if folders[name] then bad[#bad + 1] = file .. ': modules.' .. name; end
+            end
+        end
+    end
+    p:close();
+    eq(table.concat(bad, ', '), '', 'bare folder requires');
 end);
 
 test('Esc closes the window on top first, then the next; bars stay', function ()

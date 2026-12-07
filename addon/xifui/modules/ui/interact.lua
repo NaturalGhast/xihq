@@ -24,7 +24,7 @@ local SPAWN_PC, SPAWN_MOB = 0x01, 0x10;
 local DIK_RETURN = 0x1C;
 
 local function mm() return AshitaCore:GetMemoryManager(); end
-local function targeting() return require('modules.targeting'); end
+local function targeting() return require('modules.targeting.init'); end
 
 -- ---------------------------------------------------------------- who
 
@@ -108,7 +108,7 @@ function M.menuFor(idx, kind)
     local list = {};
     if kind == 'player' then
         list[#list + 1] = { 'Send tell', function ()
-            local ok, chat = pcall(require, 'modules.chat');
+            local ok, chat = pcall(require, 'modules.chat.init');
             if ok and chat.open then chat.open('/tell ' .. n .. ' '); end
         end };
         list[#list + 1] = { 'Trade', onTarget('/trade <t>') };
