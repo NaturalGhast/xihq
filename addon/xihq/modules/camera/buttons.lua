@@ -8,8 +8,9 @@
 *
 * So XIHQ keeps count of every press the game was let see (B.seen, after XIHQ's own mouse handling) and,
 * every frame, gives the game the release of any whose button is no longer held, or all of them when the
-* window is no longer in front. The click that brings the window back to the front is the window's, not the
-* game's: its press, its moves while held and its release are kept from the game (B.activation).
+* window is no longer in front. A right click that brings the window back to the front is the window's, not
+* the game's: its press, its moves while held and its release are kept from the game (B.activation). A left
+* one is a click like any other (kept from the game, or only half given, it left the game's cursor stuck).
 *
 * Keys the same: the game reads them through DirectInput's buffered presses and releases (key_data), and a
 * key let go while the window is in the background never gives it a release. Alt-Tab left the game holding
@@ -130,6 +131,8 @@ local function setFront(f)
     if f == B.front then return; end
     debug.log('buttons: window %s', f and 'in front' or 'in the background');
     B.front = f;
+    -- with /xihq debug on: what the game holds a second after it is back (a stuck state shows in the log)
+    if f and debug.on then B.snapAt = B.sys.now() + 1; end
     if not f then
         for b in pairs(B.down) do release(b, 'window in the background'); end
     else
@@ -193,9 +196,16 @@ function B.activation(e)
         -- Only a press that finds the window just come to the front: if it reads as in the background even
         -- now, the reading is wrong (some other window counted as in front) and clicks are left alone.
         if was or not B.front then return false; end
+        -- A left one is a click like any other (XIHQ's targeting, or a whole click for the game): kept from the
+        -- game, press and release, it left the game in its held-button state (98beacd); with only its release
+        -- given, the same (a log, 2026-12-07: its cursor changed 10 ms after that release, and stayed so until
+        -- the game was next given a whole click).
+        if d == 'l' then
+            debug.log('buttons: the press that brought the window to the front (l): a click as any other');
+            return false;
+        end
         B.eaten[d] = true;
         e.blocked = true;
-        if d == 'l' then B.clicked(); end   -- the game takes this one for a click even so (see B.clicked)
         debug.log('buttons: the press that brought the window to the front (%s) kept from the game', d);
         return true;
     end
@@ -203,11 +213,8 @@ function B.activation(e)
     local u = UP[msg];
     if u and B.eaten[u] then
         B.eaten[u] = nil;
-        -- A left one's release goes to the game: coming back with a left click left the game in its
-        -- held-button state (its other cursor, until it saw a left release), as if it took the activation
-        -- itself for the press. A release with no press is nothing to it otherwise.
-        if u == 'r' then e.blocked = true; end
-        debug.log('buttons: the release of that press %s', u == 'r' and 'kept from the game' or 'given to the game');
+        e.blocked = true;
+        debug.log('buttons: the release of that press kept from the game');
         return true;
     end
     -- Its moves while held: the game mustn't take them for a drag.
@@ -400,6 +407,10 @@ local frame = B.frame;
 function B.frame()
     frame();
     pcall(watchCursor);
+    if B.snapAt and B.sys.now() >= B.snapAt then
+        B.snapAt = nil;
+        if not reportTo then reportTo = function () end; end   -- the debug log only
+    end
     if reportTo then
         local say = reportTo;
         reportTo = nil;

@@ -110,24 +110,19 @@ test('a move over the window in the background counts as it going there', functi
     eq(B.front, false, 'in the background');
 end);
 
-test('the click that brings the window back is kept from the game, press, moves and release', function ()
+test('a left click that brings the window back is a click like any other (kept or half given, the game stuck)', function ()
     reset();
     inFront = false;
     B.frame();                  -- in the background
     send(WM_MOUSEMOVE);
     inFront = true;             -- the click activates it before its press arrives
     held[1] = true;
-    local down = send(WM_LBUTTONDOWN);
-    eq(down.blocked, true, 'press blocked');
-    eq(send(WM_MOUSEMOVE).blocked, true, 'its drag blocked');
+    eq(send(WM_LBUTTONDOWN).blocked, false, 'press not eaten (XIHQ click handling has it)');
+    eq(next(B.eaten), nil, 'nothing eaten');
+    eq(send(WM_MOUSEMOVE).blocked, false, 'moves not eaten');
     held[1] = nil;
-    eq(send(WM_LBUTTONUP).blocked, false, 'its release goes to the game (ends a hold it took up)');
+    eq(send(WM_LBUTTONUP).blocked, false, 'release not eaten');
     eq(next(B.down), nil, 'nothing owed to the game');
-    eq(send(WM_MOUSEMOVE).blocked, false, 'moves go through again');
-    held[1] = true;
-    eq(send(WM_LBUTTONDOWN).blocked, false, 'the next click is the game\'s');
-    held[1] = nil;
-    eq(send(WM_LBUTTONUP).blocked, false, 'and its release');
 end);
 
 test('the window back in front by keyboard: the next click is the game\'s', function ()
