@@ -48,6 +48,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.shop').def);
     wm.register(require('modules.ui.windows.gearsets').def);
     wm.register(require('modules.ui.windows.logout').def);
+    wm.register(require('modules.ui.windows.confirm').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.
@@ -109,9 +110,14 @@ function M.init(settings, opts)
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     -- the Log Out / Exit Game box: never up again on loading, only when asked
     local okW, wins = pcall(rawget, settings, 'windows');
-    local lo = okW and type(wins) == 'table' and rawget(wins, 'logout') or nil;
-    if type(lo) == 'table' then lo.open = false; end
+    for _, id in ipairs({ 'logout', 'confirm' }) do
+        local st = okW and type(wins) == 'table' and rawget(wins, id) or nil;
+        if type(st) == 'table' then st.open = false; end
+    end
     require('modules.ui.windows.logout').init(wm);
+    -- the game's Yes / No questions in XIHQ's box, answered with the game's own keys
+    require('modules.ui.windows.confirm').init(wm);
+    require('modules.ui.confirm').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     wm.init(settings, opts.save);
     -- zone changes: the UI fades out and back in, and the zone's name comes up on arrival
     require('modules.ui.zoning').S = settings;
@@ -175,9 +181,12 @@ M.MENU_HELP = { titlewin = true, helpwind = true };
 ---focus: the game's menu with the focus (gamestate.menu() when not given).
 function M.nativeHidden(focus)
     local S = M.S;
-    if not S or not S.enabled or rawget(S, 'native_hud') == true then return nil; end
-    if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return nil; end
-    local hide = {};
+    if not S or not S.enabled then return nil; end
+    -- the game's Yes / No box, while XIHQ's asks the same (modules/ui/confirm)
+    local asking = require('modules.ui.confirm').shown() and { comyn = true } or nil;
+    if rawget(S, 'native_hud') == true then return asking; end
+    if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return asking; end
+    local hide = asking or {};
     for _, h in ipairs(M.NATIVE_HUD) do
         if not h.by or wm.isOpen(h.by) then
             for n in pairs(h.names) do hide[n] = true; end
@@ -331,6 +340,10 @@ function M.draw(scale)
     local logout = require('modules.ui.logout');
     logout.enabled = M.S ~= nil and M.S.enabled == true;
     pcall(logout.tick);
+    -- the game's Yes / No questions: XIHQ's box while its windows are drawn
+    local confirm = require('modules.ui.confirm');
+    confirm.enabled = M.S ~= nil and M.S.enabled == true and M.shown();
+    pcall(confirm.tick);
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end

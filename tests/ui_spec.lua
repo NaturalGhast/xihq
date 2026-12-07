@@ -5543,4 +5543,128 @@ test('Log Out / Exit Game: FFXIV\'s box asks, then follows the game\'s 30 second
     L.reset();
 end);
 
+test('The game\'s Yes / No boxes: XIHQ\'s box asks the same, answered with the game\'s own keys', function ()
+    local C = require('modules.ui.confirm');
+    local box = require('modules.ui.windows.confirm');
+    eq(ui.shown(), true, 'windows drawn');
+    -- a stand-in game: the helper, its box, the question
+    local game = { cb = 0, cursor = 2, count = 2, cancel = 1, mode = 0, menu = 'comyn',
+        text = 'Throw away \30\2Potion\30\1?\0leftovers', moves = true, answered = nil };
+    local u32 = {
+        [0x0F00 + C.SIG_NAME] = 0x2100, [0x1000 + C.SIG_NAME] = 0x2000, [0x1000 + C.SIG_GLOBAL] = 0x3000,
+        [0x3000] = 0x4000, [0x4000 + C.BOX] = 0x7000, [0x4000 + C.TEXT] = 0x6000,
+    };
+    local strs = { [0x2000] = 'menu    comyn   ', [0x2100] = 'menu    shopbuy ' };
+    local real = { mem = C.mem, find = C.find, menu = C.menu, now = C.now, tap = C.tap, toUtf8 = C.toUtf8 };
+    C.mem = {
+        read32 = function (a)
+            if a == 0x4000 + C.CB then return game.cb; end
+            if a == 0x4000 + C.MODE then return game.mode; end
+            return u32[a] or 0;
+        end,
+        read16 = function (a)
+            if a == 0x7000 + C.CURSOR then return game.cursor; end
+            if a == 0x7000 + C.COUNT then return game.count; end
+            return 0;
+        end,
+        read8 = function (a) if a == 0x4000 + C.CANCEL then return game.cancel; end return 0; end,
+        str = function (a, n) if a == 0x6000 then return game.text; end return strs[a] or ''; end,
+    };
+    local finds = 0;
+    C.find = function (_, n) finds = finds + 1; return ({ [0] = 0x0F00, [1] = 0x1000 })[n] or 0; end
+    C.menu = function () return game.menu; end
+    C.toUtf8 = function (s) return s; end
+    local now = 50;
+    C.now = function () return now; end
+    local taps = {};
+    C.tap = function (dik)
+        taps[#taps + 1] = dik;
+        if not game.moves then return; end
+        if dik == 0xC8 or dik == 0xCB then game.cursor = 1;
+        elseif dik == 0xD0 or dik == 0xCD then game.cursor = 2;
+        elseif dik == 0x1C then game.answered = game.cursor == 1; game.cb = 0; end
+    end
+    C.at = nil; C.reset();
+    local function hidden() local h = ui.nativeHidden(); return h ~= nil and h.comyn == true; end
+    local function step(n) for _ = 1, n or 1 do now = now + C.STEP + 0.01; frames(1); end end
+
+    -- nothing asked
+    frames(1);
+    eq(C.global(), 0x3000, 'found by its name, past the other box made the same way');
+    eq(C.q, nil); eq(ui.wm.isOpen('confirm'), false); eq(hidden(), false);
+    -- the game asks: XIHQ's box, the game's not drawn
+    game.cb = 0x5000;
+    frames(1);
+    eq(C.q and C.q.text, 'Throw away Potion?', 'the question, its codes dropped');
+    eq(C.q.cursor, 2, 'the game\'s cursor (No, as it opens)');
+    eq(ui.wm.isOpen('confirm'), true, 'XIHQ\'s box up');
+    eq(hidden(), true, 'the game\'s box not drawn');
+    frames(2); noErrors();
+    -- the player's own keys move the game's cursor: XIHQ's follows
+    game.cursor = 1; frames(1);
+    eq(C.q.cursor, 1);
+    game.cursor = 2; frames(1);
+    -- Yes: the cursor up, then Enter, as a player would
+    eq(C.answer(true), true);
+    step(4);
+    eq(table.concat(taps, ','), tostring(0xC8) .. ',' .. tostring(0x1C), 'Up, then Enter');
+    eq(game.answered, true, 'the game took Yes');
+    eq(C.q, nil); eq(ui.wm.isOpen('confirm'), false, 'the box gone with the game\'s'); eq(hidden(), false);
+
+    -- No, from the button, cursor already there: Enter alone
+    taps = {}; game.cb, game.cursor, game.answered = 0x5000, 2, nil;
+    frames(1);
+    eq(ui.wm.isOpen('confirm'), true);
+    C.answer(false); step(3);
+    eq(table.concat(taps, ','), tostring(0x1C)); eq(game.answered, false, 'No');
+    -- the X is No
+    taps = {}; game.cb, game.cursor = 0x5000, 1;
+    frames(1);
+    ui.wm.close('confirm');
+    step(4);
+    eq(game.answered, false, 'the X answered No'); eq(table.concat(taps, ','), tostring(0xD0) .. ',' .. tostring(0x1C));
+
+    -- a game whose Up/Down don't move this box: Left/Right instead
+    taps = {}; game.cb, game.cursor = 0x5000, 2;
+    frames(1);
+    local realTap = C.tap;
+    C.tap = function (dik) if dik == 0xC8 or dik == 0xD0 then taps[#taps + 1] = dik; return; end realTap(dik); end
+    C.answer(true); step(8);
+    eq(game.answered, true, 'Yes, by Left');
+    C.tap = realTap;
+
+    -- an answer that doesn't take: the game's own box is left to the player, until it goes
+    taps = {}; game.cb, game.cursor, game.moves = 0x5000, 2, false;
+    frames(1);
+    C.answer(true);
+    now = now + C.GIVE_UP + 1; frames(1);
+    eq(C.q, nil, 'given up'); eq(hidden(), false, 'the game\'s box drawn again');
+    frames(2);
+    eq(ui.wm.isOpen('confirm'), false, 'and stays the game\'s');
+    game.cb = 0; frames(1);
+    game.cb, game.moves = 0x5000, true; frames(1);
+    eq(ui.wm.isOpen('confirm'), true, 'the next one is XIHQ\'s again');
+    game.cb = 0; frames(1);
+
+    -- left to the game: a mode that works with a target, not two answers, or another menu on top
+    game.cb, game.mode = 0x5000, 1; frames(1);
+    eq(C.q, nil, 'a mode other than 0'); eq(hidden(), false);
+    game.mode, game.count = 0, 3; frames(1);
+    eq(C.q, nil, 'not a Yes / No');
+    game.count, game.menu = 2, 'inventor'; frames(1);
+    eq(C.q, nil, 'not up');
+    game.menu = 'comyn'; frames(1);
+    eq(C.q ~= nil, true);
+    -- classic mode: the game's own
+    S.enabled = false; frames(1);
+    eq(C.q, nil); eq(ui.wm.isOpen('confirm'), false); eq(ui.nativeHidden(), nil, 'nothing hidden');
+    S.enabled = true; frames(1);
+    eq(ui.wm.isOpen('confirm'), true, 'back');
+    game.cb = 0; frames(1);
+    eq(box.def.visible(), false);
+    noErrors();
+    for k, v in pairs(real) do C[k] = v; end
+    C.at = nil; C.reset();
+end);
+
 return results;
