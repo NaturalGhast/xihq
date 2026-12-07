@@ -2787,6 +2787,8 @@ test('HUD Layout: the element is picked from a dropdown, in step with the screen
     eq(table.concat(heads, ','), 'System,Hotbars', 'grouped by kind');
     for _, def in ipairs(hl.elements()) do eq(at[def.id] ~= nil, true, 'listed: ' .. def.id); end
     eq(at.targetcast, nil, 'not the cast bar docked on the target');
+    eq(at.exp < at.parameters and at.debuffs < at.party and at.minimap < at.menuicons and at.invgrid < at.gil, true,
+        'by place: the bottom centre, the top, the corners');
     eq(at.parameters < at.target and at.target < at.party, true, 'the bars first');
     eq(at.party < at.hotbar1 and at.hotbar1 < at.hotbar2, true, 'the hotbars after, by number');
     eq(list[at.hotbar1].label, 'Hotbar 1', 'by display name');

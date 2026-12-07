@@ -44,7 +44,8 @@ function M.name(def) return def.label or M.NAMES[def.id] or def.id; end
 M.KINDS = { { 'system', 'System' }, { 'hotbars', 'Hotbars' } };
 
 -- The dropdown's order within a kind (the rest after these, by name; hotbars by number).
-M.ORDER = { parameters = 1, target = 2, castbar = 3, party = 4, chat = 5, minimap = 6, menubar = 7 };
+M.ORDER = { exp = 1, parameters = 2, castbar = 3, target = 4, buffs = 5, debuffs = 6, party = 7, chat = 8, minimap = 9,
+    menuicons = 10, invgrid = 11, gil = 12, menubar = 13 };
 
 function M.kind(def)
     return def.hudKind or (tostring(def.id):match('^hotbar%d') and 'hotbars') or 'system';
