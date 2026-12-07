@@ -3062,7 +3062,7 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     local k = hud.myCast();
     eq(k.name, 'Cure', 'your cast');
     eq(k.cast.kind .. ' ' .. k.cast.id, 'ma 1', 'what the icon shows');
-    eq(casting.fmt(k.left), '01.00', 'half done in a second: a second left');
+    eq(casting.fmt(k.left), '01.40', "listed 2 s and the lag, a second in: 1.4 s left (the game's bar is no guide)");
     -- it lands: full for a moment, then gone (even while the game's own bar lingers)
     local realMyId, realTimer = casting.myId, casting.spellTimer;
     casting.myId = function () return 1000; end
@@ -3081,38 +3081,42 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     casting.tick();
     eq(casting.recastOf(1, 5), 0, 'the recast it really got');
     eq(casting.recastOf(2, 5), 5, 'one not cast yet: the listed');
-    -- a spell not cast yet (Fire, listed 2 s), the game's bar in steps, fast cast making it 1 s: the
-    -- countdown only goes down, the bar only fills, the two agree (00.00 just as it fills)
-    casting.speed, casting.paceFix = nil, nil;
+    -- a spell not cast yet (Fire, listed 2 s), before any cast has landed: its listed time and the lag;
+    -- the countdown runs at the speed of time, whatever the game's own (slower) bar does
+    casting.learned, casting.speed = {}, nil;
     casting.packet_in(action(1000, 8, casting.START, 2000, 2));
     local t0 = now;
-    local lastLeft, lastFrac, backed, apart = 99, -1, 0, 0;
-    for f = 1, 54 do
+    local lastLeft, uneven, apart = nil, 0, 0;
+    for f = 1, 120 do
         now = t0 + f / 60;
-        local shown = math.floor((now - t0) * 20) / 20;
+        local shown = math.floor((now - t0) / 2.67 * 20) / 20;
         game.castProgress = function () return shown > 0 and shown or 0.01; end
         local m = hud.myCast();
-        if m.left > lastLeft + 1e-9 or m.frac < lastFrac - 1e-9 then backed = backed + 1; end
+        if lastLeft and m.left > 0 and math.abs((lastLeft - m.left) - 1 / 60) > 1e-6 then uneven = uneven + 1; end
         local total = now - t0 + m.left;
-        if math.abs(m.frac - (now - t0) / total) > 1e-6 then apart = apart + 1; end
-        lastLeft, lastFrac = m.left, m.frac;
+        if m.left > 0 and math.abs(m.frac - (now - t0) / total) > 1e-6 then apart = apart + 1; end
+        lastLeft = m.left;
     end
-    eq(backed .. ' ' .. apart, '0 0', 'never backs up; bar and countdown agree');
-    eq(lastLeft < 0.6, true, 'settles toward the real length (1 s), not the listed 2 s');
-    -- the game's bar goes before it lands: ours stays up on its own clock
+    eq(uneven .. ' ' .. apart, '0 0', 'a second a second; bar and countdown agree');
+    now = t0 + 2.45;
+    local held = hud.myCast();
+    eq(held.frac .. ' ' .. casting.fmt(held.left), '1 00.00', 'not landed yet: holds, full');
+    -- the game's bar goes before it lands: ours stays up
     game.castProgress = function () return nil; end
-    now = t0 + 0.95;
-    eq(hud.myCast() ~= nil and hud.myCast().name, 'Fire', "stays up when the game's bar goes early");
-    now = t0 + 1.0;
+    eq(hud.myCast() ~= nil and hud.myCast().name, 'Fire', "stays up when the game's bar goes");
+    -- it lands at 2.5 s: next time Fire takes 2.5 s, and a spell not cast yet its listed time x 1.25
+    now = t0 + 2.5;
     casting.packet_in(action(1000, 4, 2, 2000, 1, 0));
-    eq(casting.speed and math.floor(casting.speed * 100 + 0.5), 50, 'your casts take half their listed time');
-    -- the next Fire: a second from the start
-    casting.packet_in(action(1000, 8, casting.START, 2000, 2));
-    now = now + 0.25;
+    eq(math.floor(casting.speed * 100 + 0.5), 125, 'your casts take 1.25 x their listed time');
     game.castProgress = function () return 0.1; end
-    eq(casting.fmt(hud.myCast().left), '00.75', 'as long as it took last time');
+    casting.packet_in(action(1000, 8, casting.START, 2000, 3));
+    eq(casting.fmt(hud.myCast().left), '02.50', 'one not cast yet: listed 2 s x 1.25');
+    casting.packet_in(action(1000, 4, 3, 2000, 1, 0));
+    casting.packet_in(action(1000, 8, casting.START, 2000, 2));
+    now = now + 0.5;
+    eq(casting.fmt(hud.myCast().left), '02.00', 'as long as it took last time');
     casting.packet_in(action(1000, 4, 2, 2000, 1, 0));
-    casting.learned, casting.speed, casting.paceFix, casting.done = {}, nil, nil, {};
+    casting.learned, casting.speed, casting.done = {}, nil, {};
     casting.myId, casting.spellTimer, casting.seenRecast = realMyId, realTimer, {};
     now = 101;
     game.castProgress = function () return nil; end

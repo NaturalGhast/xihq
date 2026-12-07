@@ -185,54 +185,44 @@ function M.of(actor)
     return c;
 end
 
-M.SETTLE = 1.5;      -- how fast (per second) your cast's length estimate follows what the game's bar shows
-M.speed = nil;       -- your casts' real length / their listed time, as the last one went (fast cast)
-M.paceFix = nil;     -- your casts' real length / what the game's bar's pace said, as the last one went
+-- Your casts' length. The game's own bar is no guide: it runs a third longer than the listed cast time
+-- (Ramuh, listed 5 s: the game's bar took 6.7 s, the spell landed at 5.4 s with it 81% full) and knows nothing
+-- of fast cast. So a cast takes as long as it took you last time; one not cast yet takes its listed time,
+-- scaled as your last cast went, or plus LAG (the server's tick and the trip) before any has.
+M.LAG = 0.4;
+M.speed = nil;       -- your last cast's real length / its listed time
 
 ---One of your casts landed: how long it really took is how long that spell or item takes next time, and
----tunes the guess for those not cast yet.
+---scales the guess for those not cast yet.
 function M.learn(c)
     local took = M.clock() - c.start;
     if took < 0.2 or not c.kind then return; end
     M.learned[c.kind .. (c.id or 0)] = took;
     if c.total and c.total > 0 then M.speed = took / c.total; end
-    if c.pace and c.pace > 0 then M.paceFix = took / c.pace; end
 end
 
----Seconds left, and the fraction done to draw, from one clock so the two always agree (the countdown hits
----00.00 just as the bar fills). Anyone else's: the listed time. Yours (mine; frac: the game's own bar, when
----it is up): as long as that spell took you last time; one not cast yet starts at its listed time (scaled as
----your last cast went) and settles smoothly toward the game's bar's pace (it moves in steps), so the
----countdown never jumps.
+---How long one of your casts should take (seconds).
+function M.length(c)
+    local learned = M.learned[(c.kind or '') .. (c.id or 0)];
+    if learned then return learned; end
+    local listed = (c.total and c.total > 0) and c.total or M.READY;
+    if M.speed then return listed * M.speed; end
+    return listed + M.LAG;
+end
+
+---Seconds left, and the fraction done to draw, from one clock so the two agree and the countdown runs at
+---the speed of time. Yours (mine): as long as M.length says; it holds at 00.00, full, if the spell has not
+---landed yet. Anyone else's: the listed time.
 function M.remaining(c, frac, mine)
     local now = M.clock();
     local elapsed = math.max(0, now - c.start);
-    local listed = (c.total and c.total > 0) and c.total or M.READY;
-    if not mine then
-        return math.max(0, listed - elapsed), math.min(1, elapsed / listed);
+    local total;
+    if mine then
+        c.est = c.est or M.length(c);
+        total = c.est;
+    else
+        total = (c.total and c.total > 0) and c.total or M.READY;
     end
-    if not c.est then
-        local learned = M.learned[(c.kind or '') .. (c.id or 0)];
-        if learned then c.est, c.fixed = learned, true;
-        else c.est = listed * (M.speed or 1); end
-        c.estAt = now;
-    end
-    if frac then
-        -- the game's bar moves in steps: read its pace when it moves, not as it sits between steps
-        if frac ~= c.lastFrac then c.lastFrac, c.fracAt = frac, now; end
-        local at = c.fracAt - c.start;
-        if frac >= 0.1 and frac < 1 and at > 0 then
-            c.pace = at / frac;
-            if not c.fixed then
-                local dt = math.max(0, now - c.estAt);
-                local step = (c.pace * (M.paceFix or 1) - c.est) * math.min(1, dt * M.SETTLE);
-                -- longer, never faster than time passes: the countdown only goes down and the bar only fills
-                c.est = c.est + math.min(step, dt * 0.9);
-            end
-        end
-    end
-    c.estAt = now;
-    local total = math.max(c.est, elapsed);
     return math.max(0, total - elapsed), math.min(1, elapsed / total);
 end
 
