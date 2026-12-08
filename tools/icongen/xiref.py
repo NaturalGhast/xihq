@@ -9,6 +9,7 @@ Item DATs: FTABLE ids 0x49-0x4D (ROM/118/106-110), 0x1400-byte entries, each byt
 icon is a 32x32 8-bit bitmap (BITMAPINFOHEADER at 0x295, then a 256-colour BGRA palette, rows bottom-up).
 """
 import argparse
+import os
 import pathlib
 import re
 import struct
@@ -104,6 +105,10 @@ def cmd_items(args):
 
 RENDERS = pathlib.Path(r"J:\AITools\xiviewer\renders")
 DENOISE = {"render": 0.75, "item": 0.75, "layout": 0.88}
+# ICONGEN_DENOISE="render=0.6,item=0.7" overrides it per kind, for A/B tests
+for _kv in filter(None, os.environ.get("ICONGEN_DENOISE", "").split(",")):
+    _k, _v = _kv.split("=")
+    DENOISE[_k.strip()] = float(_v)
 
 
 def ref_image(ref, bg=(28, 24, 22)):
