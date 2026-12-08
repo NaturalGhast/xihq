@@ -26,7 +26,7 @@ XI:HQ checks GitHub's releases once a day and says when a new one is out. `/xihq
 
 ## Skillchains with pets
 - **Blood Pacts, Ready moves and automaton weapon skills** now open and continue skillchains, from your pet or a party member's. Your weapon skills light up to close a pact's chain, and pacts and pact macros light up as closers. A summoner can chain with their own avatar, either way round. Wyvern breaths never chain
-- **Burst** lights only on spells the server boosts on a burst: Cure only on undead targets, and never Curaga, Dia or Flash
+- **Burst** lights only on spells a burst boosts: nukes and Dia, and enfeebles and songs for their accuracy. Cure lights only on undead targets; Curaga and enhancing magic never do
 
 ## Pets
 - **Your pet in the party list**, under you: HP, MP, TP and its ability timers (Blood Pact: Rage and Ward, Ready and its charges, Spirit Link, Repair and Deploy). It shows when you're solo too. Party members' pets sit under them
