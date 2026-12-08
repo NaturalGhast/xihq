@@ -449,8 +449,7 @@ local function stackHome(def, s, sw, sh, placeOf)
     end
 end
 
--- def.beside = { id, gap, side }: at the left of that element (side 'below': under it, left edges level; where
--- it would be when it isn't showing), wherever it is (placed or at its home), tops level.
+-- def.beside = { id, gap }: at the left of that element, wherever it is (placed or at its home), tops level.
 local function besideHome(def, s, sw, sh, placeOf)
     local other;
     for _, d in ipairs(M.list) do if d.id == def.beside.id then other = d; break; end end
@@ -459,16 +458,6 @@ local function besideHome(def, s, sw, sh, placeOf)
     local os_ = (M.baseS or 1) * (M.ownSize(p) or (M.S and M.S.scale) or 1);
     local ox, oy;
     if p and p.x then ox, oy = p.x, p.y; else ox, oy = M.hudHome(other, os_, sw, sh, placeOf); end
-    if def.beside.side == 'below' then
-        local shown = not (p and p.open == false);
-        if shown and other.visible then
-            local ok, v = pcall(other.visible);
-            shown = not ok or v ~= false;
-        end
-        local _, oh = M.hudBox(other, os_);
-        local y = shown and oy + oh + (def.beside.gap or 0) * s or oy;
-        return math.floor(ox + 0.5), math.floor(y + 0.5);
-    end
     local w = M.hudBox(def, s);
     return math.floor(ox - (def.beside.gap or 0) * s - w + 0.5), math.floor(oy + 0.5);
 end

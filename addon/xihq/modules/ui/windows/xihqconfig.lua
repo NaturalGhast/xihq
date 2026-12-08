@@ -512,8 +512,7 @@ end
 
 -- What can be shown or hidden on the Windows page (the hotbars have their own page).
 M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'castbar', 'Cast bar' }, { 'target', 'Target' },
-    { 'targetcast', "Target's cast bar" }, { 'party', 'Party list' }, { 'pet', 'Pet' }, { 'menubar', 'Menu bar' },
-    { 'minimap', 'Minimap' } };
+    { 'targetcast', "Target's cast bar" }, { 'party', 'Party list' }, { 'menubar', 'Menu bar' }, { 'minimap', 'Minimap' } };
 
 local function windowsPage(ctx)
     local s = theme.s;
@@ -583,6 +582,7 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'tick_refresh', 'Refresh', 'On the MP bar.', nil, nil, true);
     toggle(ctx, u, 'tick_regain', 'Regain', 'On the TP bar.', nil, nil, true);
     heading(ctx, 'Party list');
+    toggle(ctx, u, 'party_pet', 'Your pet', 'Under you, with its ability timers.', nil, nil, true);
     local pmode, pcur, popts = get(u, 'party_names') or 'full', nil, {};
     for _, m in ipairs(require('modules.ui.windows.hud').NAME_MODES) do
         if m[1] == pmode then pcur = m[2]; end

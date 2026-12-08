@@ -1044,10 +1044,12 @@ local function drawAllyRow(dl, win, p, id, y, cur, s)
 end
 
 ---How tall the party list is now (at 100%): its header, its rows and the alliance's lists.
-function M.partyHeight(list, ally)
+function M.partyHeight(list, ally, pet)
+    if pet == nil and list == nil then pet = M.petSub(); end
     list = list or game.party();
     ally = ally or game.alliance();
     local h = (M.partyTitle(#list) ~= '' and M.PARTY_HEAD or 0) + ROW * math.max(1, #list);
+    if pet then h = h + M.PET_SUB; end
     for _, g in ipairs(ally) do h = h + 6 + M.ALLY_HEAD + M.ALLY_ROW * #g.members; end
     return h;
 end
@@ -1060,9 +1062,12 @@ function M.partyShown(list, ally)
 end
 
 -- ---------------------------------------------------------------- your pet
--- A row like the party list's for your pet (avatar, wyvern, automaton, jug pet or charmed mob): its initial,
--- name, HP and MP with their percentages, the thin TP gauge under them. Under the party list (where it would
--- be when you're alone); only while a pet is out. Click: target it. No statuses: the server sends none for it.
+-- Your pet (avatar, wyvern, automaton, jug pet or charmed mob) as a smaller row tucked under yours in the party
+-- list: its initial, name, HP and MP with their percentages, TP; to its right, while they recast, your pet
+-- abilities' timers (SMN Blood Pacts, BST Ready, DRG Spirit Link, PUP Repair and Deploy). With a pet out, the
+-- list shows even when you're alone. Click: target it. No statuses: the server sends none for it.
+
+M.PET_SUB = 36;   -- its row's height (1080p px)
 
 ---Your pet: { index, name, hpp, mpp, tp }, or nil. Which entity it is: the pet hotbar's reader (pethotbar.pet).
 function M.myPet()
@@ -1079,53 +1084,111 @@ function M.myPet()
     return out;
 end
 
-local function drawPet(win)
-    local s, dl = win.s, win.dl;
-    local p = M.myPet();
-    if not p then return; end
-    local cur = game.targetIndex();
-    local y = win.y;
-    local L = M.partyLayout(win.x, y, win.w, s);
-    local h = (ROW - 2) * s;
-    imgui.SetCursorScreenPos({ win.x, y });
-    local x, _, hover = W.hit('##xihq_pet', L.main, h);
+---Your pet when the party list shows it (settings.ui.party_pet, on unless turned off), else nil.
+function M.petSub()
+    local S = require('modules.ui.wm').S;
+    if type(S) == 'table' and rawget(S, 'party_pet') == false then return nil; end
+    return M.myPet();
+end
+
+-- The pet abilities timed on its row, by pet job: { ability, label }.
+M.PET_TIMERS = {
+    SMN = { { 'Blood Pact: Rage', 'Rage' }, { 'Blood Pact: Ward', 'Ward' } },
+    DRG = { { 'Spirit Link', 'Link' } },
+    PUP = { { 'Repair', 'Repair' }, { 'Deploy', 'Deploy' } },
+};
+
+---Your pet abilities recasting now: { { label, left, count } } (count: BST's Ready charges). Read as the pet
+---hotbar reads them (pethotbar.abilities, game.recast). Ready ones left out.
+function M.petTimers()
+    local out = {};
+    pcall(function ()
+        local ph = require('modules.ui.pethotbar');
+        local job = ph.petJob();
+        if job == 'BST' then
+            local e = ph.abilities().byName['Ready'] or ph.abilities().byName['Sic'];
+            local left = e and game.recast({ kind = 'pet', id = e.id, timer = e.timer }) or 0;
+            if left > 0 then
+                local charge = ph.READY_CHARGE or 30;
+                local next = left - math.floor((left - 0.001) / charge) * charge;
+                out[#out + 1] = { label = 'Ready', left = next, count = ph.readyCharges() };
+            end
+            return;
+        end
+        for _, t in ipairs(M.PET_TIMERS[job or ''] or {}) do
+            local e = ph.abilities().byName[t[1]];
+            local left = e and game.recast({ kind = 'pet', id = e.id, timer = e.timer }) or 0;
+            if left > 0 then out[#out + 1] = { label = t[2], left = left }; end
+        end
+    end);
+    return out;
+end
+
+---The time on a pet timer: "42s", "1:05".
+function M.petTime(left)
+    left = math.ceil(left or 0);
+    if left >= 60 then return ('%d:%02d'):format(math.floor(left / 60), left % 60); end
+    return ('%ds'):format(left);
+end
+
+-- Your pet's row, under yours (L: your row's layout): tucked in under your icon, joined to it by a line.
+local function drawPetSub(dl, win, p, y, cur, L, s)
+    local h = (M.PET_SUB - 2) * s;
+    local icx = (L.icon[1] + L.icon[3]) / 2;
+    local x0 = icx - 6 * s;                       -- the row starts under your icon
+    local w = L.main - (x0 - win.x);
+    imgui.SetCursorScreenPos({ x0, y });
+    local x, _, hover = W.hit('##xihq_petsub', w, h);
     local targeted = p.index == cur and cur ~= 0;
     if targeted then
-        if not theme.piece(dl, theme.P.rowSelect, x, y, x + L.main, y + h) then
-            dl:AddRectFilled({ x, y }, { x + L.main, y + h }, theme.u32(theme.C.select), 4 * s);
+        if not theme.piece(dl, theme.P.rowSelect, x, y, x + w, y + h) then
+            dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 4 * s);
         end
     elseif hover then
-        dl:AddRectFilled({ x, y }, { x + L.main, y + h }, theme.u32(theme.C.hover), 4 * s);
+        dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 4 * s);
     end
     local clicked = imgui.IsItemClicked(0);
-    local ic = L.icon;
-    if targeted then
-        targetGlow(dl, ic[1], ic[2], ic[3], ic[4], s);
-        targetArrow(dl, L.arrow, (ic[2] + ic[4]) / 2, s);
-    end
-    -- its initial on a tile where a member's job icon goes
-    dl:AddRectFilled({ ic[1], ic[2] }, { ic[3], ic[4] }, theme.u32({ 0.10, 0.09, 0.07 }, 0.85), 6 * s);
-    dl:AddRect({ ic[1], ic[2] }, { ic[3], ic[4] }, theme.u32(M.PARAM_RIM, 0.9), 6 * s, 0, 1.5 * s);
+    -- joined to your icon: down from it, then across to the pet's
+    local tz = 22 * s;
+    local tx0, ty0 = icx + 8 * s, y + 3 * s;
+    local line = theme.u32(M.PARAM_RIM, 0.6);
+    dl:AddLine({ icx, L.icon[4] + 2 * s }, { icx, ty0 + tz / 2 }, line, 1.5 * s);
+    dl:AddLine({ icx, ty0 + tz / 2 }, { tx0, ty0 + tz / 2 }, line, 1.5 * s);
+    if targeted then targetArrow(dl, x0 - 10 * s, ty0 + tz / 2, s); end
+    -- its initial on a small tile
+    dl:AddRectFilled({ tx0, ty0 }, { tx0 + tz, ty0 + tz }, theme.u32({ 0.10, 0.09, 0.07 }, 0.85), 5 * s);
+    dl:AddRect({ tx0, ty0 }, { tx0 + tz, ty0 + tz }, theme.u32(M.PARAM_RIM, 0.9), 5 * s, 0, 1.2 * s);
     local first = p.name:sub(1, 1);
-    local fw, fh = W.measure(first, 20, true);
-    outlined(dl, (ic[1] + ic[3]) / 2 - fw / 2, (ic[2] + ic[4]) / 2 - fh / 2, first, { 1.00, 0.95, 0.80, 1 }, 20, true);
-    local nx = L.badge[1];
-    outlined(dl, nx, y + 1 * s, M.fit(p.name, L.mp[2] - nx, 16, true), { 1, 1, 1, 1 }, 16, true);
-    -- HP and MP, their percentages under their right ends
-    local b0, b1 = L.bars[1], L.bars[2];
-    partyBar(dl, L.hp[1], b0, L.hp[2], b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, 1);
-    partyBar(dl, L.mp[1], b0, L.mp[2], b1, p.mpp / 100, M.PARTY_MP, s, 1);
-    rimRight(dl, L.hp[2], L.nums, p.hpp .. '%', { 1, 1, 1, 1 }, 15, true);
-    rimRight(dl, L.mp[2], L.nums, p.mpp .. '%', { 1, 1, 1, 1 }, 15, true);
-    -- the thin TP gauge under them, its number at its right
+    local fw, fh = W.measure(first, 14, true);
+    outlined(dl, tx0 + tz / 2 - fw / 2, ty0 + tz / 2 - fh / 2, first, { 1.00, 0.95, 0.80, 1 }, 14, true);
+    -- the name and TP on a line; HP and MP under, their percentages under their right ends
+    local nx, right = tx0 + tz + 6 * s, L.mp[2];
     local k = M.tpLook(p.tp);
-    local t0, t1 = L.tpBar[1], L.tpBar[2];
-    partyBar(dl, L.tp[1], t0, L.tp[2], t1, k.frac, k.col, s, 1);
-    for t = 1, 2 do
-        local tx = L.tp[1] + (L.tp[2] - L.tp[1]) * t / 3;
-        dl:AddLine({ tx, t0 }, { tx, t1 }, theme.u32({ 0, 0, 0 }, 0.6), 1.2 * s);
+    local tpText = 'TP ' .. p.tp;
+    local tpW = W.measure(tpText, 11, k.ready);
+    rimRight(dl, right, y + 2 * s, tpText, k.numCol, 11, k.ready);
+    outlined(dl, nx, y + 0 * s, M.fit(p.name, right - tpW - 6 * s - nx, 13, true), { 1, 1, 1, 1 }, 13, true);
+    local mpW, gap = 44 * s, 5 * s;
+    local b0, b1 = y + 17 * s, y + 21 * s;
+    partyBar(dl, nx, b0, right - mpW - gap, b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, 1);
+    partyBar(dl, right - mpW, b0, right, b1, p.mpp / 100, M.PARTY_MP, s, 1);
+    rimRight(dl, right - mpW - gap, b1 + 1 * s, p.hpp .. '%', { 1, 1, 1, 1 }, 11, true);
+    rimRight(dl, right, b1 + 1 * s, p.mpp .. '%', { 1, 1, 1, 1 }, 11, true);
+    -- its abilities' timers, to the right (where a member's statuses go)
+    local cx = L.statuses[1];
+    for _, t in ipairs(M.petTimers()) do
+        local label = t.count and ('%s %d'):format(t.label, t.count) or t.label;
+        local time = M.petTime(t.left);
+        local lw, tw = W.measure(label, 11, 'label'), W.measure(time, 13, 'number');
+        local cw = lw + tw + 14 * s;
+        if cx + cw > win.x + win.w then break; end
+        local cy0, cy1 = y + 4 * s, y + 24 * s;
+        dl:AddRectFilled({ cx, cy0 }, { cx + cw, cy1 }, theme.u32({ 0.04, 0.04, 0.05 }, 0.75), 10 * s);
+        dl:AddRect({ cx, cy0 }, { cx + cw, cy1 }, theme.u32(M.PARAM_RIM, 0.55), 10 * s, 0, 1 * s);
+        W.text(dl, cx + 6 * s, cy0 + 4 * s, label, M.PARAM_TAG_COL, 11, 'label');
+        W.text(dl, cx + 8 * s + lw, cy0 + 2 * s, time, { 1, 1, 1, 1 }, 13, 'number');
+        cx = cx + cw + 5 * s;
     end
-    rimRight(dl, L.tpNum[1], L.tpNum[2], tostring(p.tp), k.numCol, k.ready and 14 or 12, k.ready);
     if clicked then clickTarget(p.index); end
 end
 
@@ -1143,9 +1206,15 @@ local function drawParty(win)
     -- whom the enemy you have targeted is after (FFXIV's A; FFXI tells no more of its enmity)
     local foe = game.entity(cur);
     local after = foe and foe.isMob and foe.targets or 0;
+    local pet = M.petSub();
     for i, p in ipairs(list) do
         drawRow(dl, win, p, i, y, cur, leader ~= 0 and p.serverId == leader, after ~= 0 and p.index == after, s);
+        local L = M.partyLayout(win.x, y, win.w, s);
         y = y + ROW * s;
+        if pet and p.slot == 0 then   -- your pet, under you
+            drawPetSub(dl, win, pet, y, cur, L, s);
+            y = y + M.PET_SUB * s;
+        end
     end
     for _, g in ipairs(game.alliance()) do
         y = y + 6 * s;
@@ -1348,11 +1417,7 @@ function M.defs()
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.022, y = 0.096, draw = drawParty,
           height = function () return M.partyHeight(); end,
-          visible = function () return M.partyShown(); end },
-        -- your pet, under the party list
-        { id = 'pet', label = 'Pet', hud = true, w = M.PARTY_MAIN + 8, h = ROW, x = 0.022, y = 0.15,
-          beside = { id = 'party', side = 'below', gap = 6 }, draw = drawPet,
-          visible = function () return M.myPet() ~= nil; end },
+          visible = function () return M.partyShown() or M.petSub() ~= nil; end },   -- alone with a pet: you and it
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
           stack = 'bottom', stackOrder = 101, stackGap = 10,   -- above the hotbars shown
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },

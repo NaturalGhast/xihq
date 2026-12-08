@@ -3570,11 +3570,6 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
         eq(my + mh <= sh, true, what .. ': on the screen');
         local qx, qy = home('party', sw, sh);
         eq(math.abs(qx - 0.022 * sw) <= 1 and math.abs(qy - 0.096 * sh) <= 1, true, what .. ': party list by its top left');
-        local pex, pey = home('pet', sw, sh);
-        local _, _, _, qh = home('party', sw, sh);
-        local up = wm.defs.party.visible() ~= false;
-        eq(math.abs(pex - qx) <= 1 and math.abs(pey - (up and qy + qh + 6 * k or qy)) <= 1, true,
-            what .. ': the pet under the party list (where it would be alone)');
         -- top centre: buffs and debuffs side by side over the target bar
         local bx, by, bw, bh = home('buffs', sw, sh);
         local dx, dy, dw, dh = home('debuffs', sw, sh);
@@ -4430,7 +4425,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
         shown[#shown + 1] = it[1];
         eq(ui.wm.defs[it[1]] ~= nil and ui.wm.defs[it[1]].hud, true, it[1] .. ' is a HUD part');
     end
-    eq(table.concat(shown, ' '), 'parameters castbar target targetcast party pet menubar minimap', 'shown / hidden in XIHQ Configuration');
+    eq(table.concat(shown, ' '), 'parameters castbar target targetcast party menubar minimap', 'shown / hidden in XIHQ Configuration');
     local asked;
     local realOpen = system.openSettings;
     system.openSettings = function (page) asked = page or 'first'; end
