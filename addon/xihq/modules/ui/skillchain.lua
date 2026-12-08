@@ -188,11 +188,44 @@ M.target = function ()
     return ok and e and e.serverId or nil;
 end
 
--- an action that is targeted at enemies and has an element: it can burst
-local function bursts(a)
-    local T_ENEMY = 0x20;
-    return a.element and a.element >= 0 and a.element <= 7 and (a.targets == nil or math.floor((a.targets or 0) / T_ENEMY) % 2 == 1);
+-- which spells a burst raises the damage of (lib/burstspells, from the server's spell scripts): true, or 'blue'
+-- (only under Burst Affinity or Azure Lore). Healing, enhancing and enfeebling magic never light, whatever
+-- the server does with them (Cure on undead, Dia's damage, an enfeeble's accuracy).
+M.NO_BURST_SKILL = { [33] = true, [34] = true, [35] = true };
+M.NUKE_SKILL = { [32] = true, [36] = true, [37] = true, [39] = true, [43] = true };   -- without the list
+M.BLUE_BURST_BUFFS = { [163] = true, [165] = true };   -- Azure Lore, Burst Affinity
+function M.burstList()
+    if M.burstSpells == nil then
+        local ok, t = pcall(require, 'lib.burstspells');
+        M.burstSpells = ok and type(t) == 'table' and t or false;
+    end
+    return M.burstSpells or nil;
 end
+
+local function blueReady()
+    local ok, list = pcall(function () return require('modules.ui.game').buffs(); end);
+    for _, id in ipairs(ok and list or {}) do
+        if M.BLUE_BURST_BUFFS[id] then return true; end
+    end
+    return false;
+end
+
+---true when a spell ({ id, element, targets, skill } as game.resolve gives it) would burst a skillchain: an
+---element, aimed at enemies, and a spell whose damage a burst raises.
+function M.bursts(a)
+    local T_ENEMY = 0x20;
+    if not (a.element and a.element >= 0 and a.element <= 7) then return false; end
+    if a.targets ~= nil and math.floor(a.targets / T_ENEMY) % 2 ~= 1 then return false; end
+    if a.skill and M.NO_BURST_SKILL[a.skill] then return false; end
+    local list = M.burstList();
+    if list and a.id then
+        local b = list[a.id];
+        if b == 'blue' then return blueReady(); end
+        return b == true;
+    end
+    return a.skill == nil or M.NUKE_SKILL[a.skill] == true;
+end
+local bursts = function (a) return M.bursts(a); end
 
 ---What a skillchain property / element would do on the chain c: { kind = 'sc' | 'mb', name, open, left,
 ---window, since, step }: open, the window is open now; left, its seconds still to go (until it opens, when

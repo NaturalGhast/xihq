@@ -1080,7 +1080,7 @@ function M.resolve(slot)
     elseif slot.kind == 'ma' then
         local s = res():GetSpellById(slot.id);
         if s then
-            out.targets, out.element, out.mp, out.type = s.Targets, s.Element, s.ManaCost, s.Type;
+            out.targets, out.element, out.mp, out.type, out.skill = s.Targets, s.Element, s.ManaCost, s.Type, s.Skill;
             out.cast, out.recastDelay, out.desc = (s.CastTime or 0) / 4, (s.RecastDelay or 0) / 4, M.text(s.Description);
             -- the level your jobs learn it at, as Actions & Traits shows it
             local p = mm():GetPlayer();

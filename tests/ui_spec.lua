@@ -6129,6 +6129,42 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
     sc.chains = {};
 end);
 
+test('skillchains: only damaging spells light "Burst": Cure never, Banish and Fire on Fusion, not Flash or Dia', function ()
+    local sc = require('modules.ui.skillchain');
+    local rm = AshitaCore:GetResourceManager();
+    local realSpell, realClock, realTarget, realBuffs = rm.GetSpellById, sc.clock, sc.target, game.buffs;
+    -- as the game's spell resources have them (Cure can be cast on enemies: undead)
+    local SPELLS = {
+        [1] = { 'Cure', 33, 6, 0x3F }, [2] = { 'Cure II', 33, 6, 0x3F }, [3] = { 'Cure III', 33, 6, 0x3F },
+        [28] = { 'Banish', 32, 6, 0x20 }, [144] = { 'Fire', 36, 0, 0x20 }, [112] = { 'Flash', 32, 6, 0x20 },
+        [23] = { 'Dia', 35, 6, 0x20 }, [245] = { 'Drain', 37, 7, 0x20 }, [637] = { 'Firespit', 43, 0, 0x20 },
+    };
+    rm.GetSpellById = function (_, id)
+        local s = SPELLS[id];
+        return s and { Name = { s[1] }, Description = { '' }, Skill = s[2], Element = s[3], Targets = s[4], Type = 1, ManaCost = 1 } or nil;
+    end
+    sc.clock = function () return 100; end
+    sc.target = function () return 2000; end
+    sc.chains = { [2000] = { props = { 'Fusion' }, made = 'Fusion', at = 99, step = 2, dur = 9 } };
+    local function burst(id) local h = sc.forAction(game.resolve({ kind = 'ma', id = id })); return h and h.kind or 'none'; end
+    eq(game.resolve({ kind = 'ma', id = 1 }).skill, 33, 'the skill from the resources');
+    eq(burst(1) .. ' ' .. burst(2) .. ' ' .. burst(3), 'none none none', 'Cure, Cure II, Cure III never burst');
+    eq(burst(28), 'mb', 'Banish (Light) bursts Fusion');
+    eq(burst(144), 'mb', 'Fire bursts Fusion');
+    eq(burst(112), 'none', 'Flash: no damage to burst');
+    eq(burst(23), 'none', 'Dia: enfeebling');
+    eq(burst(245), 'none', 'Drain: Dark, not a Fusion element');
+    sc.chains[2000].made = 'Gravitation';
+    eq(burst(245), 'mb', 'Drain bursts Gravitation');
+    sc.chains[2000].made = 'Fusion';
+    game.buffs = function () return {}; end
+    eq(burst(637), 'none', 'blue magic: not without Burst Affinity');
+    game.buffs = function () return { 165 }; end
+    eq(burst(637), 'mb', 'blue magic under Burst Affinity');
+    rm.GetSpellById, sc.clock, sc.target, game.buffs = realSpell, realClock, realTarget, realBuffs;
+    sc.chains = {};
+end);
+
 test('sizes: a change of base size keeps a centred element centred, an edge one at its edge', function ()
     local wm = ui.wm;
     local S = wm.S;
