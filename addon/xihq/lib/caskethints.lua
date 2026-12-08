@@ -94,24 +94,36 @@ end
 
 M.hints = {};       -- the hints for the lock now
 M.key = nil;        -- which casket they are for (zone and entity index)
+M.at = nil;         -- where it stands (a new casket can take a despawned one's index)
+M.chances = nil;    -- its chances when last seen, less those spent since
 M.CASKET = 'Treasure Casket';
-M.where = function () return nil; end   -- set by XIHQ: the zone, and the player's target (index, name)
+M.where = function () return nil; end   -- set by XIHQ: the zone, the player's target (index, name), where it is
+
+-- Lines only a spent chance gives (a wrong guess, examining the lock). A range can be a Thief's Tools' (free).
+M.SPENDS = { guess = true, parity = true, digits = true, either = true };
 
 ---The casket the hints are for: a new one starts afresh (hints read before any was known are its own).
-function M.track(zone, index)
+---A casket in the same index is new when it stands elsewhere, or has more chances than the last one had left.
+function M.track(zone, index, chances, at)
     local key = tostring(zone) .. ':' .. tostring(index);
-    if M.key == nil then M.key = key; return; end
-    if key ~= M.key then M.key, M.hints = key, {}; end
+    local fresh = (M.key ~= nil and key ~= M.key)
+        or (at ~= nil and M.at ~= nil and at ~= M.at)
+        or (chances ~= nil and M.chances ~= nil and chances > M.chances);
+    if fresh then M.hints, M.at, M.chances = {}, nil, nil; end
+    M.key = key;
+    if at ~= nil then M.at = at; end
+    if chances ~= nil then M.chances = chances; end
 end
 
 ---A line of the game's: kept when it is the lock's (for the casket targeted, when one is).
 function M.line(text)
     local h = M.parse(text);
     if not h then return nil; end
-    local ok, zone, index, name = pcall(M.where);
-    if ok and index and name == M.CASKET then M.track(zone, index); end
-    if h.kind == 'done' then M.hints, M.key = {}, nil; return h; end
+    local ok, zone, index, name, at = pcall(M.where);
+    if ok and index and name == M.CASKET then M.track(zone, index, nil, at); end
+    if h.kind == 'done' then M.hints, M.key, M.at, M.chances = {}, nil, nil, nil; return h; end
     if h.kind ~= 'none' then M.hints[#M.hints + 1] = h; end
+    if M.SPENDS[h.kind] and M.chances then M.chances = M.chances - 1; end
     return h;
 end
 

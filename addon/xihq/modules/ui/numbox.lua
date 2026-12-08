@@ -4,7 +4,8 @@
 * typed there.
 *
 * A Treasure Casket's lock (two digits, 10 to 99) gets more: the chances left, every combination as a
-* button (those the hints rule out dimmed), the hints so far beside them (lib/caskethints), and Give Up
+* button (green: still possible; red: ruled out by the hints, still clickable), the hints so far beside them
+* (lib/caskethints), and Give Up
 * (nothing given: the server spends no chance on it).
 --]]
 
@@ -27,12 +28,21 @@ M.zone = function ()
     return ok and z or 0;
 end
 M.params = function () return require('lib.eventdata').params or {}; end
+-- Where an entity stands, to the yalm (a casket never moves; a new one in its index stands elsewhere).
+M.at = function (idx)
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    return ('%d,%d'):format(math.floor(ent:GetLocalPositionX(idx) + 0.5), math.floor(ent:GetLocalPositionY(idx) + 0.5));
+end
+local function spot(idx)
+    local ok, at = pcall(M.at, idx);
+    return ok and at or nil;
+end
 -- The hints' casket: the one targeted when a hint comes in.
 hints.where = function ()
     local mm = AshitaCore:GetMemoryManager();
     local idx = mm:GetTarget():GetTargetIndex(0);
     if not idx or idx == 0 then return M.zone(), nil, nil; end
-    return M.zone(), idx, mm:GetEntity():GetName(idx);
+    return M.zone(), idx, mm:GetEntity():GetName(idx), spot(idx);
 end
 
 ---Whether XIHQ's box is up (the game's is then not drawn).
@@ -52,9 +62,9 @@ function M.tick(on)
     local name = okA and idx and select(2, pcall(M.entityName, idx)) or nil;
     if st.max == 2 and type(name) == 'string' and name == ne.CASKET then
         q.casket = true;
-        hints.track(M.zone(), idx);
         local p = M.params()[0];
         q.chances = (type(p) == 'number' and p > 0 and p < 100) and p or nil;
+        hints.track(M.zone(), idx, q.chances, spot(idx));
     end
     M.q = q;
     debug.log('numbox: open (%d digits%s)', st.max, q.casket and ', a Treasure Casket' or '');
@@ -94,8 +104,16 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBac
 M.LOOK = {
     fill = { 0.09, 0.09, 0.10 }, fillA = 0.86, edge = { 1, 1, 1 }, edgeA = 0.32,
     title = { 1, 1, 1, 1 }, text = { 0.86, 0.86, 0.84, 1 }, dim = { 0.55, 0.55, 0.55, 1 },
-    cell = { 1, 1, 1 }, cellA = 0.10, cellOut = 0.03, hover = { 1, 1, 1 }, hoverA = 0.28,
+    liveA = 0.42, outA = 0.30, hoverA = 0.70,   -- a combination's fill: the theme's good (possible) or bad colour
 };
+
+---A combination's fill colour and alpha: the theme's good when still possible, bad when ruled out.
+function M.cellColour(live, hover)
+    local L = M.LOOK;
+    local C = theme.C or {};
+    local c = (live and C.good or C.bad) or (live and { 0.55, 0.85, 0.45, 1 } or { 0.95, 0.40, 0.35, 1 });
+    return c, hover and L.hoverA or (live and L.liveA or L.outA);
+end
 
 local function cell(dl, id, x, y, w, h, label, live)
     local L = M.LOOK;
@@ -103,7 +121,7 @@ local function cell(dl, id, x, y, w, h, label, live)
     imgui.SetCursorScreenPos({ x, y });
     imgui.InvisibleButton(id, { w, h });
     local hover = imgui.IsItemHovered();
-    local col = hover and theme.u32(L.hover, L.hoverA) or theme.u32(L.cell, live and L.cellA or L.cellOut);
+    local col = theme.u32(M.cellColour(live, hover));
     dl:AddRectFilled({ x, y }, { x + w, y + h }, col, 3 * s);
     local tw, th = W.measure(label, 13);
     W.text(dl, x + (w - (tw or 0)) / 2, y + (h - (th or 13)) / 2, label, live and L.title or L.dim, 13, false, false);

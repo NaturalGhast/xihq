@@ -119,6 +119,58 @@ test('the hints are kept for the casket targeted; another casket starts afresh',
     eq(#hints.hints, 0, 'another zone: none');
 end);
 
+test('a new casket in a despawned one\'s index starts afresh (test drive, check 17: index 569)', function ()
+    hints.hints, hints.key, hints.at, hints.chances = {}, nil, nil, nil;
+    local target = { 103, 569, 'Treasure Casket', '10,20' };
+    hints.where = function () return target[1], target[2], target[3], target[4]; end
+    hints.line(say(12, 0));                      -- Examine: "the first digit is even"
+    hints.track(103, 569, 4, '10,20');           -- its box: 4 chances left
+    hints.line('You have a hunch that the lock\'s combination is less than 31.');   -- 31 guessed: 3 left
+    eq(#hints.hints, 2, 'the first casket\'s two');
+    eq(hints.chances, 3, 'the guess spent one');
+    -- it despawns; a new casket takes index 569 somewhere else
+    hints.track(103, 569, 5, '14,26');
+    eq(#hints.hints, 0, 'elsewhere: none of the old hints');
+    -- the same spot, but more chances than the old one had left
+    target[4] = '14,26';
+    hints.line(say(12, 0));
+    hints.track(103, 569, 4, '14,26');
+    hints.line('You have a hunch that the lock\'s combination is less than 31.');
+    eq(#hints.hints, 2, 'its own two');
+    hints.track(103, 569, 4, '14,26');
+    eq(#hints.hints, 0, '4 chances where 3 were left: a new casket');
+    -- the same casket keeps them: a Thief's Tools' range spends nothing
+    hints.track(103, 569, 4, '14,26');
+    hints.line('You have a hunch that the combination is greater than 31 and less than 58.');
+    hints.track(103, 569, 4, '14,26');
+    eq(#hints.hints, 1, 'the same casket: kept');
+    hints.line('You have a hunch that the lock\'s combination is greater than 45.');
+    hints.track(103, 569, 3, '14,26');
+    eq(#hints.hints, 2, 'a guess, a chance less: kept');
+end);
+
+test('the grid: possible combinations in the theme\'s good colour, ruled out in its bad', function ()
+    local saved = {};
+    for _, k in ipairs({ 'imgui', 'modules.ui.theme', 'modules.ui.widgets', 'modules.ui.numbox' }) do saved[k] = package.loaded[k]; end
+    package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
+    local good, bad = { 0.2, 0.55, 0.15, 1 }, { 0.75, 0.2, 0.15, 1 };
+    package.loaded['modules.ui.theme'] = { s = 1, u32 = function () return 0; end, C = { good = good, bad = bad } };
+    package.loaded['modules.ui.widgets'] = { measure = function () return 10, 10; end, text = function () end };
+    package.loaded['modules.ui.numbox'] = nil;
+    local ok, err = pcall(function ()
+        local nb = require('modules.ui.numbox');
+        local c, a = nb.cellColour(true, false);
+        eq(c, good, 'possible: good');
+        local c2, a2 = nb.cellColour(false, false);
+        eq(c2, bad, 'ruled out: bad');
+        eq(a > 0.3 and a2 > 0.2, true, 'both tinted enough to read');
+        local _, ah = nb.cellColour(false, true);
+        eq(ah > a, true, 'hovered: brighter');
+    end);
+    for k, v in pairs(saved) do package.loaded[k] = v; end
+    if not ok then error(err, 0); end
+end);
+
 -- ------------------------------------------------------------ the game's number box
 
 -- FFXiMain's routines, as found (memory dump 2026-12-08), at made-up addresses.
