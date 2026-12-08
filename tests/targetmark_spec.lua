@@ -453,6 +453,37 @@ test('a wall between the camera and part of the ring (a fence) hides that part; 
     eq(n, M.SIGHT_N, 'once for both frames');
 end);
 
+test('a monster of no model size is as tall as its hitbox says (a rabbit about half a yalm)', function ()
+    local h = M.height({ spawn = 0x10, race = 0, size = -1, hitbox = 1.1 });
+    ok(h > 0.4 and h < 0.8, 'rabbit: ' .. h);
+    eq(M.height({ spawn = 0x02, race = 3, size = -1, hitbox = 0 }), 3.3, 'an Elvaan guard by race');
+end);
+
+test('the arrow fades out behind a wall; the lock ring is hidden by a body in front', function ()
+    reset({ target_ring = false });
+    imported();
+    M.main = 5;
+    M.WALL_EVERY = 0;
+    M.sys.hidden = function () return true; end
+    M.draw();
+    M.sys.now = function () return 1.5 + M.WALL_FADE; end
+    M.draw();
+    eq(M.dl.images, 0, 'gone behind the wall');
+    M.WALL_EVERY = 0.25;
+    reset({ target_ring = false });
+    imported();
+    lockedOn = true;
+    M.main = 5;
+    M.draw();
+    local alone = M.dl.used.cursor1 or 0;
+    eq(alone, 1, 'the lock ring');
+    nearList = { 8 };
+    M.nearCache = nil;
+    world[8].y = 6; world[8].x = 0;
+    M.draw();
+    eq(M.dl.used.cursor1, nil, 'behind the one in front');
+end);
+
 test('/xihq targetmark probe says what the target is taken for', function ()
     reset();
     eq(M.command({}, 'probe'), 'Target markers: nothing targeted.');

@@ -31,6 +31,26 @@ local SPAWN_MOB = 0x10;
 
 local function mm() return AshitaCore:GetMemoryManager(); end
 
+-- Where the drawn model stands: the model's own copy of its place (x, height, y at +0x34; the copy the game
+-- draws from, as found for the jump), taken only while it agrees with the entity's place. An NPC's place can
+-- be over the ground it is drawn on (a guard at a gate: 1.5 yalms).
+M.MODEL_POS = 0x34;
+local function place(ent, i)
+    local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
+    local ok, actor = pcall(function () return ent:GetActorPointer(i); end);
+    if ok and actor and actor ~= 0 then
+        local okR, mx, mz, my = pcall(function ()
+            local rf = ashita.memory.read_float;
+            return rf(actor + M.MODEL_POS), rf(actor + M.MODEL_POS + 4), rf(actor + M.MODEL_POS + 8);
+        end);
+        if okR and mx and mx == mx and mz == mz and my == my and math.abs(mx - x) < 1.5 and math.abs(my - y) < 1.5
+            and math.abs(mz - z) < 4 then
+            return mx, my, mz;
+        end
+    end
+    return x, y, z;
+end
+
 M.sys = {
     now = function () return os.clock(); end,
     targeting = function () return require('modules.targeting.init'); end,
@@ -54,7 +74,8 @@ M.sys = {
         local okH, hb = pcall(function () return ent:GetModelHitboxSize(i); end);
         local okR, race = pcall(function () return ent:GetRace(i); end);
         local okY, yaw = pcall(function () return ent:GetLocalPositionYaw(i); end);
-        return { x = ent:GetLocalPositionX(i), y = ent:GetLocalPositionY(i), z = ent:GetLocalPositionZ(i),
+        local x, y, z = place(ent, i);
+        return { x = x, y = y, z = z, posZ = ent:GetLocalPositionZ(i),
             spawn = ent:GetSpawnFlags(i) or 0, size = tonumber(ent:GetModelSize(i)) or 0,
             hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil };
     end,
@@ -88,7 +109,7 @@ M.sys = {
         if not ent then return nil; end
         local flags = ent:GetRenderFlags0(i) or 0;
         if bit.band(flags, 0x200) == 0 or bit.band(flags, 0x4000) ~= 0 then return nil; end
-        return ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
+        return place(ent, i);
     end,
     ---Whether a wall stands between the camera and e (head, middle and feet all hidden). False when unknown.
     walled = function (e, cam)
@@ -157,6 +178,7 @@ end
 -- The top of the head by race (the game's units, from the feet): measured in game, a Hume's head at 2.9 and
 -- the game's name over it at about 3.25; the others in proportion to theirs.
 M.RACE_H = { [1] = 3.0, [2] = 2.9, [3] = 3.3, [4] = 3.15, [5] = 1.75, [6] = 1.75, [7] = 2.8, [8] = 3.35 };
+M.HITBOX_H = 0.55;   -- monsters: their hitbox times this (a Wild Rabbit, hitbox 1.1, is about 0.5 tall)
 M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (a Mog House Moogle: about 2.6)
 
 ---Whether e is built as a person (one of the races), not a monster or a Moogle.
@@ -169,6 +191,8 @@ end
 function M.height(e)
     if M.person(e) then return M.RACE_H[e.race]; end
     if (e.size or 0) > 0 then return math.max(0.8, math.min(8, e.size * M.SIZE_H)); end
+    -- (the game gives model size -1 for everyone met so far: monsters go by their hitbox instead)
+    if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then return math.max(0.5, math.min(6, e.hitbox * M.HITBOX_H)); end
     return 2.0;
 end
 
@@ -259,11 +283,18 @@ M.walls = {};
 
 ---How much of idx's markers show for walls (M.WALL_A behind one, 1 not), looking every M.WALL_EVERY seconds.
 function M.seen(idx, e, cam, t)
-    local w = M.walls[idx];
-    if not w then w = {}; M.walls[idx] = w; end
+    local f = M.fade(idx, t, M.sys.walled, e, cam);
+    return M.WALL_A + (1 - M.WALL_A) * f;
+end
+
+---1 while test(...) says no wall, 0 while it says one, fading between over M.WALL_FADE seconds; test looked at
+---every M.WALL_EVERY seconds (key: whose).
+function M.fade(key, t, test, ...)
+    local w = M.walls[key];
+    if not w then w = {}; M.walls[key] = w; end
     if not w.at or t - w.at >= M.WALL_EVERY or t < w.at then
         w.at = t;
-        local ok, b = pcall(M.sys.walled, e, cam);
+        local ok, b = pcall(test, ...);
         b = ok and b == true;
         if b ~= (w.walled or false) then
             local k = w.since and math.min(1, (t - w.since) / M.WALL_FADE) or 1;
@@ -271,8 +302,7 @@ function M.seen(idx, e, cam, t)
         end
     end
     local k = w.since and math.max(0, math.min(1, (t - w.since) / M.WALL_FADE)) or 1;
-    local f = w.walled and 1 - k or k;
-    return M.WALL_A + (1 - M.WALL_A) * f;
+    return w.walled and 1 - k or k;
 end
 
 ---The ring's radius (yalms): the hitbox, else the model's size, else a person's.
@@ -355,7 +385,7 @@ function M.sight(key, cam, x, y, z, r, zf, t)
         g = { x = x, y = y, r = r, at = t, v = {}, any = false };
         for i = 0, M.SIGHT_N - 1 do
             local a = i / M.SIGHT_N * 2 * math.pi;
-            local gz = (zf and zf(a) or z) - 0.15;   -- (just over the ground)
+            local gz = (zf and zf(a) or z) - 0.35;   -- (over the ground: a ray along a slope grazes it)
             local ok, b = pcall(M.sys.hidden, cam, x + math.cos(a) * r, gz, y + math.sin(a) * r);
             g.v[i] = (ok and b == true) and 0 or 1;
             if g.v[i] == 0 then g.any = true; end
@@ -591,7 +621,7 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf, seen)
     local n = M.RING_N;
     local face = M.facing(e);
     local open = enemy and face ~= nil;
-    local bw = math.max(0.12, r * 0.14);
+    local bw = math.max(0.22, r * 0.24);
     local lines = M.circle(cam, project, e.x, e.y, e.z, r - bw / 2, r + bw / 2, n, face or 0, zf);
     local soft = glow and M.circle(cam, project, e.x, e.y, e.z, r - bw * 1.4, r + bw * 1.4, n, face or 0, zf);
     covers = reaching(soft or lines, n, covers);
@@ -611,8 +641,8 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf, seen)
             end
         end
     end
-    if soft then strip(soft, glow, tint, 0.55 * a); end
-    strip(lines, band, lit, 0.95 * a);
+    if soft then strip(soft, glow, tint, 0.8 * a); end
+    strip(lines, band, lit, a);
     if open then
         local fx, fy = math.cos(face), math.sin(face);
         local head, headGlow = M.sys.vfx(M.VFX.head), M.sys.vfx(M.VFX.headGlow);
@@ -666,9 +696,10 @@ function M.xivArrow(dl, px, py, w, tint, a, covers, d, sub)
 end
 
 ---Locked on, with XIV's art: TargetCursor's ring turning round the arrow. False when not imported.
-function M.xivLock(dl, cx, cy, rad, tint, a, t)
+function M.xivLock(dl, cx, cy, rad, tint, a, t, covers, d)
     local C = M.CURSOR;
     local ok = false;
+    a = a * (covers and M.shows(cx, cy, d, covers) or 1);
     for _, piece in ipairs({ { C.lockGlow, tint, 0.8 }, { C.lockLine, mix(tint, WHITE, 0.4), 1 } }) do
         local tex, u0, v0, u1, v1 = M.sys.cursor(piece[1]);
         if tex then
@@ -676,8 +707,10 @@ function M.xivLock(dl, cx, cy, rad, tint, a, t)
             local ang = t * 0.9;
             local c, s = math.cos(ang), math.sin(ang);
             local function at(x, y) return { cx + (x * c - y * s) * rad, cy + (x * s + y * c) * rad }; end
-            dl:AddImageQuad(tex.ptr, at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), { u0, v0 }, { u1, v0 }, { u1, v1 },
-                { u0, v1 }, col(piece[2], piece[3] * a));
+            if a > 0.02 then
+                dl:AddImageQuad(tex.ptr, at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), { u0, v0 }, { u1, v0 }, { u1, v1 },
+                    { u0, v1 }, col(piece[2], piece[3] * a));
+            end
         end
     end
     return ok;
@@ -724,16 +757,19 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         if not tx then tx, ty = hx, hy; end
         ty = math.min(ty, hy - 3 * s - 0.5 * w);   -- (the glow reaches half a width under the point)
         local px, py = tx, ty + bob;
-        if py > -margin and py < sh + margin and px > -margin and px < sw + margin then
+        -- behind a wall (the arrow's own place hidden from the camera) it fades out
+        local ax, az, ay = e.x, e.z - h - M.CLEAR, e.y;
+        local aa = a * M.fade('arrow' .. tostring(opts.idx or 'self'), t, M.sys.hidden, cam, ax, az, ay);
+        if aa > 0.02 and py > -margin and py < sh + margin and px > -margin and px < sw + margin then
             local covers = #others > 0 and others or nil;
-            local c = M.xivArrow(dl, px, py, w, tint, a, covers, tw, opts.kind == 'sub');
+            local c = M.xivArrow(dl, px, py, w, tint, aa, covers, tw, opts.kind == 'sub');
             if c then
-                if opts.locked and not M.xivLock(dl, c[1], c[2], 2.3 * w, M.COL.enemy, a, t) then
-                    M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t, covers, tw);
+                if opts.locked and not M.xivLock(dl, c[1], c[2], 2.3 * w, M.COL.enemy, aa, t, covers, tw) then
+                    M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, aa, t, covers, tw);
                 end
             else
-                c = M.arrow(dl, px, py, w, tint, a, covers, tw);
-                if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t, covers, tw); end
+                c = M.arrow(dl, px, py, w, tint, aa, covers, tw);
+                if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, aa, t, covers, tw); end
             end
         end
     end
@@ -823,9 +859,9 @@ function M.probe()
     if g and not g.none then
         for _, h in pairs(g.h) do lo, hi = math.min(lo or h, h), math.max(hi or h, h); end
     end
-    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s at %.2f; height %.2f, ring %.2f; ground %s.')
+    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s drawn at %.2f (position %.2f); height %.2f, ring %.2f; ground %s.')
         :format(main, e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
-            e.z or 0, M.height(e), M.radius(e), lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)');
+            e.z or 0, e.posZ or e.z or 0, M.height(e), M.radius(e), lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)');
 end
 
 ---/xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1].
