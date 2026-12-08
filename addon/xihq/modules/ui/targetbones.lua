@@ -12,6 +12,8 @@
 
 local ffi = require('ffi');
 local debug = require('lib.debug');
+local okBeat, beat = pcall(require, 'lib.beat');   -- /xihq debug beat: the search's frames show there
+if not okBeat then beat = nil; end
 
 local M = {};
 
@@ -24,6 +26,7 @@ M.LOCAL_XY, M.LOCAL_UP = 3.0, 6.0;
 M.KEEP = 12;               -- candidates logged
 M.BUDGET = 0.004;          -- seconds of searching a frame
 M.LIMIT = 20;              -- seconds before a search gives up
+M.FRAMES = 3000;           -- frames before it gives up, whatever the clock says
 
 M.SPAN, M.FIRST, M.SECOND, M.PLACES = 0x800, 0x2000, 0x200, 600;   -- bytes per place; the model; pointers read
 
@@ -181,11 +184,13 @@ end
 function M.step()
     if not job then return; end
     local j = job;
-    if M.sys.now() - j.t0 > M.LIMIT then
+    j.frames = (j.frames or 0) + 1;
+    if M.sys.now() - j.t0 > M.LIMIT or j.frames > M.FRAMES then
         job = nil;
         M.sys.say(('Target markers bones: %s: gave up after %d seconds.'):format(j.label, M.LIMIT));
         return;
     end
+    if beat then pcall(beat.mark, 'targetmark bones', j.frames); end
     local ok, res;
     if j.first then
         j.first = false;
