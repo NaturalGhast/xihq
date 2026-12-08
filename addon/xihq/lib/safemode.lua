@@ -8,6 +8,7 @@
 *   - the last load never settled: the game closed, froze or crashed before XIHQ had run SETTLE seconds in the
 *     world. A marker (config\addons\xihq\loading, holding the last step reached) is written as XIHQ loads and
 *     removed once it settles, or at unload. Found at the next load, it turns safe mode on (kept, as the file).
+* M.mark names something risky that can come at any time (XIHQ unloading another add-on) the same way.
 * Ashita older than 4.3 (ImGui before 1.92): XIHQ doesn't load at all (its fonts need 1.92's).
 *
 * No patches: config\addons\xihq\no-patches (/xihq patches off). XIHQ runs, but changes none of the game's code
@@ -174,6 +175,7 @@ end
 ---The step a load is on (kept in the marker until the load settles).
 function M.step(name)
     if M.active or M.settled then return; end
+    M.lastStep = name;
     M.log('load: %s', name);
     pcall(M.write, marker(), name);
 end
@@ -189,15 +191,32 @@ function M.frame(inWorld)
     if not inWorldAt then inWorldAt = now; M.step('in the world'); return; end
     if now - inWorldAt >= M.SETTLE then
         M.settled = true;
-        pcall(M.remove, marker());
+        if not M.marked then pcall(M.remove, marker()); end
         M.log('load: settled');
     end
+end
+
+---Something risky about to run at any time (another add-on's unload): the marker names it until M.clear, so a
+---game that hangs there starts the next load in safe mode, saying so.
+function M.mark(what)
+    if M.active then return; end
+    M.log('risky: %s', what);
+    pcall(M.write, marker(), what);
+    M.marked = true;
+end
+
+---The risky part is over: the marker goes again once the load has settled (before that, it keeps the step).
+function M.clear()
+    if not M.marked then return; end
+    M.marked = nil;
+    if M.settled then pcall(M.remove, marker()); else pcall(M.write, marker(), M.lastStep or 'start'); end
 end
 
 ---At unload: the marker goes (a load that ends on purpose did no harm).
 function M.unload()
     if M.active then return; end
-    if not M.settled then pcall(M.remove, marker()); end
+    if not M.settled or M.marked then pcall(M.remove, marker()); end
+    M.marked = nil;
     M.log('unload');
 end
 
@@ -249,7 +268,7 @@ function M.notice()
     local why = ({
         file  = 'safe mode is on',
         shift = 'Shift held',
-        crash = 'the last load never finished (at: ' .. tostring(M.last) .. ')',
+        crash = 'the game stopped last time, at: ' .. tostring(M.last),
     })[M.why] or tostring(M.why);
     return ('Safe mode (%s): XIHQ is not running. /xihq safe off, then /addon reload xihq.'):format(why);
 end

@@ -161,6 +161,35 @@ test('the load log is kept short', function ()
     eq(#files['C:\\A\\logs\\xihq.log'] < 1000, true);
 end);
 
+test('something risky after the load settled (an add-on unloaded): a hang there makes the next load safe', function ()
+    fresh();
+    sm.start();
+    sm.frame(true); clock = clock + sm.SETTLE; sm.frame(true);
+    eq(files[DIR .. 'loading'], nil, 'settled');
+    sm.mark('/addon unload tparty');
+    eq(files[DIR .. 'loading'], '/addon unload tparty');
+    sm.clear();
+    eq(files[DIR .. 'loading'], nil, 'came through: gone');
+    sm.mark('/addon unload distance');
+    -- (the game hangs: no clear, no unload)
+    sm.reset();
+    local s = sm.start();
+    eq(s.why, 'crash');
+    eq(sm.notice():find('/addon unload distance', 1, true) ~= nil, true, sm.notice());
+end);
+
+test('risky before the load settled: the step comes back after it', function ()
+    fresh();
+    sm.start();
+    sm.step('windows');
+    sm.mark('/addon unload xiui');
+    sm.clear();
+    eq(files[DIR .. 'loading'], 'windows');
+    sm.mark('/addon unload xiui');
+    sm.unload();
+    eq(files[DIR .. 'loading'], nil, 'unloaded on purpose: gone');
+end);
+
 -- ---------------------------------------------------------------- nativehide
 
 package.loaded['lib.nativehide'] = nil;

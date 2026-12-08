@@ -6,8 +6,19 @@
 * one by hand (/addon load name) to have it back; XIHQ then leaves it be.
 *
 * What is loaded comes from Ashita's own managers (the addons plugin's AddonManager, the plugin manager);
-* loading and unloading is the Ashita commands a player would type. Nothing Windows-only.
+* unloading is the Ashita command a player would type. Nothing Windows-only.
+*
+* A tester's game went black the moment they confirmed "Turn them off" (0.9.0, loaded in game), and two of our
+* own sessions hung right after XIHQ unloaded the Minimap plugin (2026-12-07). So:
+*   - plugins (Minimap) are never unloaded by XIHQ: they hook Direct3D. The player is told to take them out of
+*     the startup script instead;
+*   - add-ons are unloaded one at a time, GAP seconds apart, none sooner than START seconds after XIHQ loads,
+*     and Ashita's add-on and plugin lists aren't read while any is still to go;
+*   - each command is written to Ashita\logs\xihq.log before it runs (the last line says which one hung);
+*   - one still waiting when XIHQ unloads is dropped, never run inside XIHQ's own unload.
 --]]
+
+local safemode = require('lib.safemode');
 
 local M = {};
 
@@ -26,6 +37,8 @@ M.LIST = {
 };
 
 M.POLL = 2;     -- seconds between looks at what is loaded
+M.GAP = 1.5;    -- seconds between XIHQ's unloads (and from the click to the first)
+M.START = 3;    -- seconds after XIHQ loads before it unloads anything
 M.QUIET = 10;   -- seconds an unload or load XIHQ asked for is given to happen before what is loaded counts
 
 ---How XIHQ sees and changes Ashita (replaced in the tests).
@@ -94,20 +107,38 @@ M.api.clock = os.clock;
 
 local S, save, say = nil, function () end, function () end;
 
--- The loads and unloads wait for the next frame and go one a frame (M.flush, from M.tick): never from inside
--- the key press, command or prompt click that asked for them.
+-- The unloads wait for later frames and go GAP seconds apart (M.flush, from M.tick): never from inside the key
+-- press, command or prompt click that asked for them. { cmd, at = the earliest clock to run it }
 M.pending = {};
+local initAt, lastAt, lastRun;   -- XIHQ's load, the last command's turn, the last command run
 
-local function send(cmd) M.pending[#M.pending + 1] = cmd; end
+local function send(cmd)
+    local now = M.api.clock();
+    local at = math.max(now + M.GAP, (initAt or now) + M.START, lastAt and (lastAt + M.GAP) or 0);
+    lastAt = at;
+    M.pending[#M.pending + 1] = { cmd = cmd, at = at };
+end
 
----Runs the next waiting command (all: every one, as when XIHQ unloads and there is no next frame).
+local function runOne(item)
+    pcall(safemode.mark, item.cmd);   -- written before it runs: a hang here makes the next load safe, saying so
+    lastRun = M.api.clock();
+    local ok, err = pcall(M.api.run, item.cmd);
+    if not ok then say('Could not run ' .. item.cmd .. ': ' .. tostring(err)); end
+end
+
+---Runs the next waiting command once its turn has come (all: every one now; only the tests ask that).
 function M.flush(all)
-    repeat
-        local cmd = table.remove(M.pending, 1);
-        if cmd == nil then return; end
-        local ok, err = pcall(M.api.run, cmd);
-        if not ok then say('Could not run ' .. cmd .. ': ' .. tostring(err)); end
-    until not all
+    local now = M.api.clock();
+    while M.pending[1] and (all or now >= M.pending[1].at) do
+        runOne(table.remove(M.pending, 1));
+        if not all then return; end
+    end
+end
+
+---Whether XIHQ's unloads are still going (one waiting, or the last run less than GAP ago).
+function M.busy()
+    if #M.pending > 0 then return true; end
+    return lastRun ~= nil and M.api.clock() - lastRun < M.GAP;
 end
 
 M.asking = nil;   -- the clashing ones the prompt is asking about (a list of LIST entries, with the loaded name)
@@ -130,7 +161,7 @@ end
 function M.init(s, saveFn, sayFn)
     S, save, say = s, saveFn or save, sayFn or say;
     M.asking, M.off, M.order, M.kept, M.quiet, lastLook = nil, {}, {}, {}, {}, nil;
-    M.pending = {};
+    M.pending, initAt, lastAt, lastRun = {}, M.api.clock(), nil, nil;
     M.prefs();
 end
 
@@ -173,14 +204,32 @@ local function labels(list)
 end
 M.labels = labels;
 
----Unloads these, remembering each (one loaded again by hand is the player's, and kept).
+---The line for plugins XIHQ leaves loaded.
+function M.pluginLine(list)
+    local names = {};
+    for _, c in ipairs(list) do names[#names + 1] = '/load ' .. c.name:lower(); end
+    return ('%s left loaded: XIHQ doesn\'t unload plugins. To turn %s off, take %s out of Ashita\\scripts\\default.txt.')
+        :format(labels(list), #list == 1 and 'it' or 'them', table.concat(names, ', '));
+end
+
+---Unloads these add-ons, remembering each (one loaded again by hand is the player's, and kept). Plugins are left
+---loaded and said so (kept: not asked about again this load). Returns the add-ons and the plugins.
 function M.turnOff(list)
+    local addons, plugins = {}, {};
     for _, c in ipairs(list) do
         local k = key(c);
-        if not M.off[k] then M.off[k] = c; M.order[#M.order + 1] = k; end
-        M.quiet[k] = M.api.clock();
-        send(command(c, false));
+        if c.kind == 'plugin' then
+            M.kept[k] = true;
+            plugins[#plugins + 1] = c;
+        else
+            if not M.off[k] then M.off[k] = c; M.order[#M.order + 1] = k; end
+            M.quiet[k] = M.api.clock();
+            send(command(c, false));
+            addons[#addons + 1] = c;
+        end
     end
+    if #plugins > 0 then say(M.pluginLine(plugins)); end
+    return addons, plugins;
 end
 
 ---The prompt's answer. off: turn them off now (else keep them). dontAsk: don't ask again. always: turn them off
@@ -190,9 +239,9 @@ function M.answer(off, dontAsk, always)
     M.asking = nil;
     local p = M.prefs();
     if off then
-        M.turnOff(list);
+        local addons = M.turnOff(list);
         if always then p.always = true; end
-        if #list > 0 then say('Turned off ' .. labels(list) .. '.'); end
+        if #addons > 0 then say('Turning off ' .. labels(addons) .. '.'); end
     else
         for _, c in ipairs(list) do M.kept[key(c)] = true; end
     end
@@ -207,6 +256,8 @@ end
 ---off, the clashing ones loaded while XIHQ is on.
 function M.tick(force)
     M.flush();
+    if M.busy() then return; end   -- (Ashita's lists not read while XIHQ's unloads go on)
+    if lastRun then lastRun = nil; pcall(safemode.clear); end   -- they're done: the game came through
     local now = M.api.clock();
     if not force and lastLook and now - lastLook < M.POLL then return; end
     lastLook = now;
@@ -238,8 +289,8 @@ function M.tick(force)
         return;
     end
     if p.always then
-        M.turnOff(new);
-        say('Turned off ' .. labels(new) .. '.');
+        local addons = M.turnOff(new);
+        if #addons > 0 then say('Turning off ' .. labels(addons) .. '.'); end
         return;
     end
     if p.ask == false then
@@ -259,10 +310,11 @@ function M.classic()
     M.asking = nil;
 end
 
----XIHQ unloading: an unload still waiting is run; nothing is loaded again.
+---XIHQ unloading: an unload still waiting is dropped (never run inside XIHQ's own unload); nothing is loaded again.
 function M.unload()
     M.asking = nil;
-    M.flush(true);
+    for _, item in ipairs(M.pending) do pcall(safemode.log, 'others: dropped at unload: %s', item.cmd); end
+    M.pending = {};
 end
 
 ---/xihq others [ask on|off | always on|off]

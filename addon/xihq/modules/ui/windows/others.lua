@@ -32,6 +32,7 @@ local function draw(win)
         local keep = x;
         x = x + 12 * s; w = w - 12 * s;
         para(c.why, theme.C.dim, 13);
+        if c.kind == 'plugin' then para('A plugin: XIHQ leaves it loaded.', theme.C.dim, 13); end
         x = keep; w = w + 12 * s;
         y = y + 3 * s;
     end

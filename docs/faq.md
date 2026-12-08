@@ -92,8 +92,11 @@ tHotBar, tCrossBar, the Minimap plugin and minimapmon. When XI:HQ loads beside o
 - **Always turn them off when XIHQ loads**, for a startup script that loads them every time.
 - **Don't ask again**.
 
+**Turn them off** unloads the add-ons one at a time, a second or two apart. XI:HQ never unloads a
+plugin (Minimap): to turn it off, take `/load minimap` out of `Ashita\scripts\default.txt`.
+
 What XI:HQ turns off stays off, in classic mode and after XI:HQ unloads, until you load it again by hand
-(`/addon load xiui`, `/load minimap`). `/xihq others` lists them and asks again.
+(`/addon load xiui`). `/xihq others` lists them and asks again.
 
 ## Can I change the keys?
 
