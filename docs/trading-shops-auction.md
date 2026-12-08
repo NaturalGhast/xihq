@@ -68,7 +68,7 @@ From **Social**, **Bazaar** on the [Main Menu](windows.md#the-main-menu):
    stacks (**STACK**).
 2. Narrow the list:
    - **Search this category**, or tick **All browsed** to search every category you've opened.
-   - **Sort**: Name, Level, Level (high) or Stock.
+   - Click a column header (**ITEM**, **LV**, **SINGLE**, **STACK**) to sort by it. Click again to reverse.
    - **For sale only**.
    - For gear: **LV** from and to, **Job** (your job, or pick one) and **My race**. Items that aren't gear
      ignore these.

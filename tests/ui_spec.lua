@@ -4373,10 +4373,10 @@ test('Auction House window: every tab draws; categories, items, history; an auct
     aw.V.cat = 33; aw.loadCategory(33);
     eq(#aw.rows(33), 2, 'both');
     local af = aw.filters();
-    af.stocked = true; eq(#aw.rows(33), 1, 'only those for sale'); af.stocked = false;
+    af.for_sale = true; eq(#aw.rows(33), 1, 'only those for sale'); af.for_sale = false;
     -- a gear category draws its filters; searching all browsed finds items from both
-    aw.V.cat = 3; aw.loadCategory(3); af.job_on, af.min, af.sort = true, 10, 'level'; frames(2); noErrors();
-    af.all = true; aw.V.search[1] = 'pot'; eq(#aw.rows(3), 1, 'all browsed, once'); frames(2); noErrors();
+    aw.V.cat = 3; aw.loadCategory(3); af.job_on, af.lv_min, af.order, af.desc = true, 10, 'level', true; frames(2); noErrors();
+    af.all_cats = true; aw.V.search[1] = 'pot'; eq(#aw.rows(3), 1, 'all browsed, once'); frames(2); noErrors();
     require('modules.ui.ahfilter').reset(af); aw.V.search[1] = ''; aw.V.cat = 33;
     aw.V.search[1] = 'pot'; eq(#aw.rows(33), 1, 'searched'); aw.V.search[1] = '';
     aw.V.pick = 4112; frames(2); noErrors();

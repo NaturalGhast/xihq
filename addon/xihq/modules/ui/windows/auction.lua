@@ -113,7 +113,7 @@ M.me = ahfilter.me;   -- seam for tests
 
 ---Whether the search runs over every loaded category.
 local function searchingAll(f)
-    return f.all and (V.search[1] or '') ~= '';
+    return f.all_cats and (V.search[1] or '') ~= '';
 end
 
 ---How many categories are loaded.
@@ -281,32 +281,25 @@ local function filterBar(dl, x, y, w)
     local changed = false;
     if not V.lvSet then   -- the boxes from settings, once
         V.lvSet = true;
-        V.lvMin[1] = f.min > 0 and tostring(f.min) or '';
-        V.lvMax[1] = f.max > 0 and tostring(f.max) or '';
+        V.lvMin[1] = f.lv_min > 0 and tostring(f.lv_min) or '';
+        V.lvMax[1] = f.lv_max > 0 and tostring(f.lv_max) or '';
     end
     -- search, and over every loaded category or this one
     local allW = 24 * s + W.measure('All browsed', 13);
     imgui.SetCursorScreenPos({ x, y });
     imgui.PushItemWidth(w - allW - 10 * s);
     imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
-    imgui.InputTextWithHint('##ahsearch', f.all and ('Search %d browsed'):format(M.loaded()) or 'Search this category', V.search, 48);
+    imgui.InputTextWithHint('##ahsearch', f.all_cats and ('Search %d browsed'):format(M.loaded()) or 'Search this category', V.search, 48);
     imgui.PopStyleColor(1);
     imgui.PopItemWidth();
     imgui.SetCursorScreenPos({ x + w - allW, y + 1 * s });
-    local all = W.toggle('##ahall', 'All browsed', f.all);
-    if all ~= f.all then f.all, changed = all, true; end
-    -- sort, for sale only, reset
+    local all = W.toggle('##ahall', 'All browsed', f.all_cats);
+    if all ~= f.all_cats then f.all_cats, changed = all, true; end
+    -- for sale only, reset (the list sorts by its column headers)
     local ry = y + 32 * s;
-    local sortLabel = 'Name';
-    for _, o in ipairs(ahfilter.SORTS) do if o.key == f.sort then sortLabel = o.label; end end
-    local sorts = {};
-    for _, o in ipairs(ahfilter.SORTS) do sorts[#sorts + 1] = { key = o.key, label = o.label }; end
-    imgui.SetCursorScreenPos({ x, ry });
-    local sortW = 150 * s;
-    W.dropdown('##ahsort', 'Sort: ' .. sortLabel, sortW, sorts, f.sort, function (k) f.sort = k; saveFilters(); end);
-    imgui.SetCursorScreenPos({ x + sortW + 8 * s, ry + 1 * s });
-    local stocked = W.toggle('##ahstocked', 'For sale only', f.stocked);
-    if stocked ~= f.stocked then f.stocked, changed = stocked, true; end
+    imgui.SetCursorScreenPos({ x, ry + 1 * s });
+    local stocked = W.toggle('##ahstocked', 'For sale only', f.for_sale);
+    if stocked ~= f.for_sale then f.for_sale, changed = stocked, true; end
     local resetW = 56 * s;
     imgui.SetCursorScreenPos({ x + w - resetW, ry });
     local clean = ahfilter.isDefault(f) and (V.search[1] or '') == '';
@@ -317,19 +310,19 @@ local function filterBar(dl, x, y, w)
     end
     ry = ry + 32 * s;
     -- gear: level range, race, job
-    local gear = ahfilter.gearCat(V.cat) or f.all;
+    local gear = ahfilter.gearCat(V.cat) or f.all_cats;
     if gear then
         W.label(dl, x + 2 * s, ry + 6 * s, 'LV', 12);
         local bw = 40 * s;
         local v = levelBox('##ahlvmin', V.lvMin, x + 26 * s, ry, bw);
-        if v then f.min, changed = v, true; end
+        if v then f.lv_min, changed = v, true; end
         W.text(dl, x + 26 * s + bw + 5 * s, ry + 4 * s, '-', theme.C.dim, 14);
         v = levelBox('##ahlvmax', V.lvMax, x + 26 * s + bw + 16 * s, ry, bw);
-        if v then f.max, changed = v, true; end
+        if v then f.lv_max, changed = v, true; end
         local raceW = 24 * s + W.measure('My race', 13);
         imgui.SetCursorScreenPos({ x + w - raceW, ry + 1 * s });
-        local race = W.toggle('##ahrace', 'My race', f.race);
-        if race ~= f.race then f.race, changed = race, true; end
+        local race = W.toggle('##ahrace', 'My race', f.race_on);
+        if race ~= f.race_on then f.race_on, changed = race, true; end
         ry = ry + 32 * s;
         imgui.SetCursorScreenPos({ x, ry + 1 * s });
         local jobOn = W.toggle('##ahjob', 'Job', f.job_on);
@@ -337,15 +330,45 @@ local function filterBar(dl, x, y, w)
         local mine = game.job(me.job);
         local jobs = { { key = 0, label = 'My job', note = mine ~= '' and mine or nil } };
         for j = 1, #game.JOBS do jobs[#jobs + 1] = { key = j, label = game.JOB_NAMES[j], note = game.JOBS[j] }; end
-        local text = f.job > 0 and (game.JOB_NAMES[f.job] or '?') or ('My job' .. (mine ~= '' and (' (' .. mine .. ')') or ''));
+        local text = f.job_pick > 0 and (game.JOB_NAMES[f.job_pick] or '?') or ('My job' .. (mine ~= '' and (' (' .. mine .. ')') or ''));
         local jx = x + 24 * s + W.measure('Job', 13) + 12 * s;
         imgui.SetCursorScreenPos({ jx, ry });
-        W.dropdown('##ahjobpick', text, math.min(180 * s, x + w - jx), jobs, f.job,
-            function (k) f.job, f.job_on = k, true; saveFilters(); end);
+        W.dropdown('##ahjobpick', text, math.min(180 * s, x + w - jx), jobs, f.job_pick,
+            function (k) f.job_pick, f.job_on = k, true; saveFilters(); end);
         ry = ry + 32 * s;
     end
     if changed then saveFilters(); end
     return ry, gear;
+end
+
+---The columns' names over the list: the item, its level (gear), how many sold one at a time, and in stacks.
+---A click sorts by that column, again the other way; an arrow marks the one in use.
+local function headers(dl, x, y, w, gear, f)
+    local s = theme.s;
+    local cols = {
+        { 'name', 'ITEM', x + 8 * s, x + w - (gear and 180 or 140) * s, false },
+        gear and { 'level', 'LV', x + w - 180 * s, x + w - 140 * s, true } or nil,
+        { 'single', 'SINGLE', x + w - 140 * s, x + w - 82 * s, true },
+        { 'stack', 'STACK', x + w - 82 * s, x + w - 20 * s, true },
+    };
+    for _, c in pairs(cols) do
+        local key, label, x0, x1, right = c[1], c[2], c[3], c[4], c[5];
+        imgui.SetCursorScreenPos({ x0, y - 2 * s });
+        local _, _, hover = W.hit('##ahcol' .. key, x1 - x0, 18 * s);
+        local on = f.order == key;
+        local col = (hover or on) and theme.C.title or theme.C.head;
+        local tw = W.measure(label, 12, true);
+        local tx = right and (x1 - 8 * s - tw) or (x0 + 6 * s);
+        W.text(dl, tx, y, label, col, 12, true);
+        if on then   -- the arrow: up for A-Z / low first, down the other way
+            local ax = right and (tx - 8 * s) or (tx + tw + 8 * s);
+            local ay, r = y + 7 * s, 4 * s;
+            local c32 = theme.u32(theme.C.accent);
+            if f.desc then dl:AddTriangleFilled({ ax - r, ay - r * 0.6 }, { ax + r, ay - r * 0.6 }, { ax, ay + r * 0.8 }, c32);
+            else dl:AddTriangleFilled({ ax - r, ay + r * 0.6 }, { ax, ay - r * 0.8 }, { ax + r, ay + r * 0.6 }, c32); end
+        end
+        if imgui.IsItemClicked(0) then ahfilter.setOrder(f, key); saveFilters(); end
+    end
 end
 
 local function itemList(dl, x, y, w, h)
@@ -353,13 +376,10 @@ local function itemList(dl, x, y, w, h)
     local hy, gear = filterBar(dl, x, y, w);
     -- the columns' names, over the list: the item, its level (gear), how many sold one at a time, and in stacks
     hy = hy + 4 * s;
-    W.text(dl, x + 14 * s, hy, 'ITEM', theme.C.head, 12, true);
-    if gear then W.textRight(dl, x + w - 148 * s, hy, 'LV', theme.C.head, 12, true); end
-    W.textRight(dl, x + w - 90 * s, hy, 'SINGLE', theme.C.head, 12, true);
-    W.textRight(dl, x + w - 28 * s, hy, 'STACK', theme.C.head, 12, true);
+    local f = M.filters();
+    headers(dl, x, hy, w, gear, f);
     local ly = hy + 20 * s;
     panel(dl, x, ly, x + w, y + h);
-    local f = M.filters();
     local all = searchingAll(f);
     local l = V.cat and M.lists[V.cat];
     local list = (V.cat or all) and M.rows(V.cat) or {};

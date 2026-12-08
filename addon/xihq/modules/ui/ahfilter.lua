@@ -5,23 +5,25 @@
 *   job             gear your job can wear (job 0: your main job), or one picked
 *   race            gear your race can wear
 *   for sale only   singles or stacks listed
-*   sort            name, level (up or down), stock (most first)
-*   all             the search runs over every category already loaded, not only the one picked
+*   order           by a column: name, level, single, stack; desc flips it
+*   all_cats        the search runs over every category already loaded, not only the one picked
 *
 * Level, job and race only judge gear (an item with equipment slots); the rest always passes them.
 * From the item's resource (GetItemById): Level, ItemLevel, Jobs (bit n: job n), Races (bit n: race n,
 * 1 Hume male .. 8 Galka; 0x1FE all), Slots.
 *
-* Kept in settings.ui.ah_filter.
+* Kept in settings.ui.ah_filter. That is a T{} (Ashita's sugar table), whose metatable has min, max, sort,
+* all and more as methods, so the keys here are named apart from those and only rawget looks for them.
 --]]
 
 local bit = require('bit');
 
 local M = {};
 
-M.DEFAULTS = { min = 0, max = 0, job_on = false, job = 0, race = false, stocked = false, sort = 'name', all = false };
-M.SORTS = { { key = 'name', label = 'Name' }, { key = 'level', label = 'Level' },
-    { key = 'level_desc', label = 'Level (high)' }, { key = 'stock', label = 'Stock' } };
+M.DEFAULTS = { lv_min = 0, lv_max = 0, job_on = false, job_pick = 0, race_on = false, for_sale = false,
+    order = 'name', desc = false, all_cats = false };
+-- The columns to sort by, and which way a first click on each sorts: names A-Z, levels low first, most for sale first.
+M.ORDERS = { name = false, level = false, single = true, stack = true };
 M.MAX_LEVEL = 99;
 M.ALL_RACES = 0x1FE;
 
@@ -35,20 +37,31 @@ function M.gearCat(cat) return M.GEAR_CATS[cat] == true; end
 ---The filters kept in settings (S: settings.ui), made and filled out with the defaults as needed.
 function M.state(S)
     if not S then return nil; end
-    if type(S.ah_filter) ~= 'table' then S.ah_filter = {}; end
-    local f = S.ah_filter;
-    for k, v in pairs(M.DEFAULTS) do if f[k] == nil then f[k] = v; end end
+    local f = rawget(S, 'ah_filter');
+    if type(f) ~= 'table' then f = {}; S.ah_filter = f; end
+    for k, v in pairs(M.DEFAULTS) do
+        local have = rawget(f, k);
+        if type(have) ~= type(v) then rawset(f, k, v); end
+    end
+    if M.ORDERS[rawget(f, 'order')] == nil then rawset(f, 'order', 'name'); end
     return f;
 end
 
 ---Back to the defaults.
 function M.reset(f)
-    for k, v in pairs(M.DEFAULTS) do f[k] = v; end
+    for k, v in pairs(M.DEFAULTS) do rawset(f, k, v); end
+end
+
+---A column header clicked: that column, or the other way when it already is.
+function M.setOrder(f, key)
+    if M.ORDERS[key] == nil then return; end
+    if rawget(f, 'order') == key then rawset(f, 'desc', not rawget(f, 'desc'));
+    else rawset(f, 'order', key); rawset(f, 'desc', M.ORDERS[key]); end
 end
 
 ---Whether every filter is at its default.
 function M.isDefault(f)
-    for k, v in pairs(M.DEFAULTS) do if f[k] ~= v then return false; end end
+    for k, v in pairs(M.DEFAULTS) do if rawget(f, k) ~= v then return false; end end
     return true;
 end
 
@@ -88,21 +101,21 @@ end
 
 ---Whether the level, job or race filters are in use.
 function M.gearActive(f)
-    return (f.min or 0) > 0 or (f.max or 0) > 0 or f.job_on == true or f.race == true;
+    return (f.lv_min or 0) > 0 or (f.lv_max or 0) > 0 or f.job_on == true or f.race_on == true;
 end
 
 ---The job the job filter means (0: not known).
 function M.jobOf(f, me)
-    if f.job and f.job > 0 then return f.job; end
+    if f.job_pick and f.job_pick > 0 then return f.job_pick; end
     return me and me.job or 0;
 end
 
 ---Whether an item's resource passes the level, job and race filters. me = { job, race }.
 function M.passGear(f, r, me)
     if not M.isGear(r) then return true; end
-    if not M.levelOk(r.Level, f.min, f.max) then return false; end
+    if not M.levelOk(r.Level, f.lv_min, f.lv_max) then return false; end
     if f.job_on and not M.jobOk(r.Jobs, M.jobOf(f, me)) then return false; end
-    if f.race and not M.raceOk(r.Races, me and me.race) then return false; end
+    if f.race_on and not M.raceOk(r.Races, me and me.race) then return false; end
     return true;
 end
 
@@ -111,28 +124,28 @@ local function byName(a, b)
     return a.id < b.id;
 end
 
-local ORDER = {
-    name = byName,
-    level = function (a, b)
-        if a.level ~= b.level then return a.level < b.level; end
-        if a.ilevel ~= b.ilevel then return a.ilevel < b.ilevel; end
-        return byName(a, b);
-    end,
-    level_desc = function (a, b)
-        if a.level ~= b.level then return a.level > b.level; end
-        if a.ilevel ~= b.ilevel then return a.ilevel > b.ilevel; end
-        return byName(a, b);
-    end,
-    stock = function (a, b)
-        local x, y = a.single + a.stack, b.single + b.stack;
-        if x ~= y then return x > y; end
-        return byName(a, b);
-    end,
+-- each column's value; a tie goes by name (A-Z) whichever way the column runs
+local KEY = {
+    level = function (r) return r.level * 1000 + r.ilevel; end,
+    single = function (r) return r.single; end,
+    stack = function (r) return r.stacks and r.stack or -1; end,   -- not sold in stacks: after none for sale
 };
 
----Sorts rows ({ id, name, level, ilevel, single, stack }) by a key of M.SORTS (name when unknown).
-function M.sort(rows, key)
-    table.sort(rows, ORDER[key] or byName);
+---Sorts rows ({ id, name, level, ilevel, single, stack, stacks }) by a column of M.ORDERS (name when
+---unknown), desc the other way.
+function M.sort(rows, order, desc)
+    local key = KEY[order];
+    local cmp;
+    if not key then
+        cmp = desc and function (a, b) return byName(b, a); end or byName;
+    else
+        cmp = function (a, b)
+            local x, y = key(a), key(b);
+            if x ~= y then if desc then return x > y; end return x < y; end
+            return byName(a, b);
+        end;
+    end
+    table.sort(rows, cmp);
     return rows;
 end
 
@@ -144,7 +157,7 @@ function M.rows(o)
     local out, seen = {}, {};
     for _, src in ipairs(o.sources or {}) do
         for _, it in ipairs(src.items or {}) do
-            if not seen[it.id] and (not f.stocked or it.single + it.stack > 0) then
+            if not seen[it.id] and (not f.for_sale or it.single + it.stack > 0) then
                 local n = o.name(it.id);
                 if q == '' or n:lower():find(q, 1, true) then
                     local r = o.res and o.res(it.id);
@@ -159,7 +172,7 @@ function M.rows(o)
             end
         end
     end
-    return M.sort(out, f.sort);
+    return M.sort(out, f.order, f.desc);
 end
 
 ---You, for the filters: { job (main job), race } (0 each when it can't be read).
