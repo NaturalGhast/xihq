@@ -6,17 +6,18 @@
 you the game's own interface back at once. Please report bugs on the issue tracker (`<issues-url>`),
 with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
-**The goal is a full replacement of XI's interface.** XIHQ replaces XI's menus, HUD, chat log, camera
-and controls with ones inspired by XIV: windows you open with a key and drag anywhere, hotbars, a
-tabbed chat window, an NPC talk box, and a HUD you lay out yourself. One key, **Ctrl+Shift+X**, puts the
-game's own interface back at any time.
+**More than twenty years on, Vana'diel gets a new interface.** The goal is a full replacement of XI's:
+its menus, HUD, chat log, camera and controls give way to ones inspired by XIV, with windows you open
+with a key and drag anywhere, hotbars, a tabbed chat window, an NPC talk box, and a HUD you lay out
+yourself. One key, **Ctrl+Shift+X**, puts the game's own interface back at any time.
 
 **New controls:**
 - **WASD movement**, with A / D turn and Q / E strafe as a preset.
 - **Mouselook**: hold the right button to steer the camera and your character; drag the left to look
   around. The arrow keys turn and tilt the camera.
 - **Lock-on** (H) that stays on when you change target, with A / D strafing round it.
-- **Jump** with **Space**.
+- **Jump** with **Space**, and your feet leave Vana'diel's ground at last: up onto rocks and crates,
+  down off ledges.
 - **Every key rebindable**, with Ctrl, Alt and Shift, from two presets.
 - **Click targeting**: click to target, right-click to talk, attack or open.
 
@@ -35,9 +36,11 @@ reads them from your own XIV installation.
 
 ## Highlights
 
-- **Controls**: WASD movement, mouselook with right-button steering, lock-on, a jump on Space, and
-  every key rebindable from two presets. [Camera and jump](docs/camera-and-jump.md),
-  [Key binds](docs/keybinds.md)
+- **The whole interface, replaced**: the aim is that every window, menu and gauge between you and
+  Vana'diel is XIHQ's. Spot one of XI's own? [Help test](#help-test)
+- **Controls**: circle a Goblin under lock-on, or swing Ronfaure round you with the mouse. WASD
+  movement, mouselook with right-button steering, lock-on, a jump on Space, and every key rebindable
+  from two presets. [Camera and jump](docs/camera-and-jump.md), [Key binds](docs/keybinds.md)
 - **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
   Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House, plus
   a System menu on Esc. [More](docs/windows.md)
@@ -50,8 +53,9 @@ reads them from your own XIV installation.
   [More](docs/hotbars.md#macros)
 - **Gear sets** on the game's own equip sets, with glamour links. `/equipset` still works.
   [More](docs/gear-sets.md)
-- **Mouselook camera** with wall collision, lock-on, plus a **jump** on Space.
-  [More](docs/camera-and-jump.md)
+- **Mouselook camera** with wall collision and lock-on. [More](docs/camera-and-jump.md)
+- **Jump** on Space: leap onto a rock or a crate, or off a ledge to the ground below, and land where
+  the game's own fall puts you. XI: Forever Offline worlds only. [More](docs/camera-and-jump.md#jump)
 - **Key binds** for everything, with Ctrl, Alt and Shift. [More](docs/keybinds.md)
 - **Click and Tab targeting**, right-click to talk, attack or open a player's menu, F1 to F6 for your
   party. **Target markers**: an arrow over your target and a ring round it. **Enter** opens chat or
