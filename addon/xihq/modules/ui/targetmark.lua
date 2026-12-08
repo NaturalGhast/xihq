@@ -4,9 +4,9 @@
 * brackets turn round the arrow. An optional ring under yourself.
 *
 * Drawn behind XIHQ's windows and balloons, over the game. XIHQ draws over the finished frame (no depth), so
-* the ring is left out where the target's own legs and body cover it on screen, and shows through walls. The
-* arrow sits clear above the head and the game's name. Shapes are drawn, not textures: no ImGui pushes, about
-* a thousand vertices.
+* the ring is left out wherever someone's body (the target's or anyone standing nearer the camera) covers it
+* on screen, and both dim behind a wall (the zone's collision mesh, as balloons). The arrow sits clear above
+* the head and the game's name. Shapes are drawn, not textures: no ImGui pushes, about a thousand vertices.
 *
 * Settings (settings.ui): target_arrow, target_ring (on), target_self_ring (off), target_mark_size (1),
 * target_mark_alpha (0.9).
@@ -62,6 +62,33 @@ M.sys = {
         local ok, l = pcall(lock.sys.locked);
         return ok and l == true;
     end,
+    ---Everyone else drawn near you, who may stand between the camera and a ring: their indices.
+    nearby = function ()
+        local out = {};
+        for _, p in ipairs(require('modules.targeting.init').people(M.NEAR, false, false)) do
+            if not p.door then out[#out + 1] = p.index; end
+        end
+        return out;
+    end,
+    ---Where someone is now: x, y, z (nil: gone or not drawn).
+    where = function (i)
+        local ent = mm():GetEntity();
+        if not ent then return nil; end
+        local flags = ent:GetRenderFlags0(i) or 0;
+        if bit.band(flags, 0x200) == 0 or bit.band(flags, 0x4000) ~= 0 then return nil; end
+        return ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
+    end,
+    ---Whether a wall stands between the camera and e (head, middle and feet all hidden). False when unknown.
+    walled = function (e, cam)
+        local mesh = require('lib.ximesh').current();
+        if not mesh or not cam or not cam.view then return false; end
+        local ex, ey, ez = M.eye(cam.view);
+        local h = M.height(e);
+        for _, f in ipairs({ 0.9, 0.5, 0.08 }) do
+            if not mesh:blocked(ex, ey, ez, e.x, e.z - h * f, e.y) then return false; end
+        end
+        return true;
+    end,
     ---Whether XIHQ's UI is drawn now (classic mode, logged out, the HUD hidden, a zone change, ...).
     shown = function () return require('modules.ui.init').shown(); end,
     event = function () return require('lib.gamestate').event(); end,
@@ -98,32 +125,121 @@ end
 M.RACE_H = { [1] = 3.0, [2] = 2.9, [3] = 3.3, [4] = 3.15, [5] = 1.75, [6] = 1.75, [7] = 2.8, [8] = 3.35 };
 M.MOB_K = 1.35;   -- enemies: their model size's height (as targeting's click boxes) times this, as people are
 
----The top of someone's head (the game's units from the feet).
+---Whether e is built as a person (one of the races), not a monster or a Moogle.
+function M.person(e)
+    return bit.band(e.spawn or 0, SPAWN_MOB) == 0 and M.RACE_H[e.race or 0] ~= nil;
+end
+
+---The top of someone's head (the game's units from the feet). Monsters and NPCs of no race (a Moogle): by
+---their model's size.
 function M.height(e)
-    if bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 then
-        if (e.size or 0) > 0 then return math.max(1.4, math.min(8, e.size * 2.2)) * M.MOB_K; end
-        return 2.4 * M.MOB_K;
-    end
-    return M.RACE_H[e.race or 0] or 2.9;
+    if M.person(e) then return M.RACE_H[e.race]; end
+    if (e.size or 0) > 0 then return math.max(1.4, math.min(8, e.size * 2.2)) * M.MOB_K; end
+    if bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 then return 2.4 * M.MOB_K; end
+    return 2.9;
 end
 
 M.CLEAR = 0.45;   -- the arrow's point this far over the head: clear of the game's name
 
----Half the width of someone's legs (the game's units): where the ring passes behind them.
-function M.legs(e, r)
-    if bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 then return math.max(0.3, (r or 1) * 0.55); end
-    return 0.32 * M.height(e) / 2.9;
+-- A person's outline from the feet up, for a Hume's height: { up to this share of the height, half the
+-- width there }: boots, legs, hips and hands, chest and arms, head. Measured on players in game.
+M.BODY = { { 0.10, 0.26 }, { 0.45, 0.32 }, { 0.62, 0.66 }, { 0.86, 0.58 }, { 1.0, 0.26 } };
+
+---e's outline: { { share of the height, half width (units) }, ... } from the feet up.
+function M.bands(e)
+    if M.person(e) then
+        local k, out = M.height(e) / 2.9, {};
+        for i, b in ipairs(M.BODY) do out[i] = { b[1], b[2] * k }; end
+        return out;
+    end
+    return { { 1.0, math.max(0.3, (M.radius(e) - 0.15) * 0.6) } };
 end
 
----How much of a ring point at (x, y) shows, 0-1: none where the body's screen box covers it (cover: { x,
----half, top, bottom, feather }), fading out over feather pixels at its sides and foot.
-function M.shows(x, y, cover)
-    if not cover then return 1; end
-    if y < cover.top then return 1; end
-    local f = cover.feather;
-    local side = (math.abs(x - cover.x) - cover.half) / f;
-    local below = (y - cover.bottom) / f;
-    return math.max(0, math.min(1, math.max(side, below)));
+---How far e's body reaches toward the camera from where it stands (units).
+function M.depth(e)
+    if M.person(e) then return 0.3 * M.height(e) / 2.9; end
+    return math.max(0.3, (M.radius(e) - 0.15) * 0.6);
+end
+
+local function bandAt(bands, f)
+    for _, b in ipairs(bands) do if f <= b[1] then return b[2]; end end
+    return bands[#bands][2];
+end
+
+M.NEAR = 40;   -- yalms from you: anyone further never stands in front of a ring
+
+---The screen pixels a unit across at depth w (nil: unknown).
+function M.across(cam, w)
+    local p = cam and cam.proj;
+    if not p or not cam.vw or not w or w <= 0 then return nil; end
+    return math.abs(p._11) * cam.vw * 0.5 * (cam.kx or 1) / w;
+end
+
+---Where e's body covers the screen, for M.shows: nil when behind the camera.
+function M.cover(cam, project, e)
+    local h = M.height(e);
+    local fx, fy, fw = project(cam, e.x, e.z, e.y);
+    local hx, hy = project(cam, e.x, e.z - h, e.y);
+    if not fx or not hx then return nil; end
+    local k = math.max(1, (fy - hy) / h);
+    local kx = M.across(cam, fw) or k;
+    local bands = M.bands(e);
+    local wide = 0;
+    for _, b in ipairs(bands) do wide = math.max(wide, b[2]); end
+    local feather = math.max(3 * theme.s, 0.08 * kx);
+    local reach = wide * kx + feather;
+    return { fx = fx, fy = fy, hx = hx, hy = hy, kx = kx, bands = bands, feather = feather,
+        top = hy, bottom = fy + 0.2 * k, near = fw and (fw - M.depth(e)) or nil,
+        left = math.min(fx, hx) - reach, right = math.max(fx, hx) + reach };
+end
+
+---How much of a ring point at (x, y), d deep, shows, 0-1: none where a body nearer the camera than the
+---point covers it (covers: from M.cover), fading out over a few pixels at its edges.
+function M.shows(x, y, d, covers)
+    if not covers then return 1; end
+    local v = 1;
+    for _, c in ipairs(covers) do
+        if (not d or not c.near or d > c.near) and x > c.left and x < c.right
+            and y > c.top - c.feather and y < c.bottom + c.feather then
+            local span = c.fy - c.hy;
+            local f = span > 0 and (c.fy - y) / span or 0;
+            local cx = c.fx + (c.hx - c.fx) * math.max(0, math.min(1, f));
+            local half = bandAt(c.bands, f) * c.kx;
+            local m = math.max((math.abs(x - cx) - half) / c.feather, (y - c.bottom) / c.feather,
+                (c.top - y) / c.feather);
+            m = math.max(0, math.min(1, m));
+            if m < v then v = m; end
+        end
+    end
+    return v;
+end
+
+---The camera's place in the world (x, height, y, as targeting.project takes them), from its view matrix.
+function M.eye(v)
+    local tx, ty, tz = v._41, v._42, v._43;
+    return -(tx * v._11 + ty * v._12 + tz * v._13), -(tx * v._21 + ty * v._22 + tz * v._23),
+        -(tx * v._31 + ty * v._32 + tz * v._33);
+end
+
+M.WALL_EVERY, M.WALL_FADE, M.WALL_A = 0.25, 0.2, 0.25;   -- seconds between looks, to fade; how much shows
+M.walls = {};
+
+---How much of idx's markers show for walls (M.WALL_A behind one, 1 not), looking every M.WALL_EVERY seconds.
+function M.seen(idx, e, cam, t)
+    local w = M.walls[idx];
+    if not w then w = {}; M.walls[idx] = w; end
+    if not w.at or t - w.at >= M.WALL_EVERY or t < w.at then
+        w.at = t;
+        local ok, b = pcall(M.sys.walled, e, cam);
+        b = ok and b == true;
+        if b ~= (w.walled or false) then
+            local k = w.since and math.min(1, (t - w.since) / M.WALL_FADE) or 1;
+            w.walled, w.since = b, t - (1 - k) * M.WALL_FADE;
+        end
+    end
+    local k = w.since and math.max(0, math.min(1, (t - w.since) / M.WALL_FADE)) or 1;
+    local f = w.walled and 1 - k or k;
+    return M.WALL_A + (1 - M.WALL_A) * f;
 end
 
 ---The ring's radius (yalms): the hitbox, else the model's size, else a person's.
@@ -162,9 +278,9 @@ function M.circle(cam, project, x, y, z, r, r2, n, turn)
     for k = 0, n do
         local a = turn + k / n * 2 * math.pi;
         local c, s = math.cos(a), math.sin(a);
-        local ix, iy = project(cam, x + c * r, z, y + s * r);
+        local ix, iy, iw = project(cam, x + c * r, z, y + s * r);
         local ox, oy = project(cam, x + c * r2, z, y + s * r2);
-        pts[k] = (ix and ox) and { ix, iy, ox, oy } or false;
+        pts[k] = (ix and ox) and { ix, iy, ox, oy, iw } or false;
     end
     return pts;
 end
@@ -176,26 +292,59 @@ function M.inArc(k, n)
     return f < 1 - M.GAP;
 end
 
+---Only the covers that can reach the ring's points (pts: from M.circle).
+local function reaching(pts, n, covers)
+    if not covers or #covers == 0 then return nil; end
+    local l, rt, tp, bt, far = math.huge, -math.huge, math.huge, -math.huge, -math.huge;
+    for k = 0, n do
+        local q = pts[k];
+        if q then
+            l, rt = math.min(l, q[1], q[3]), math.max(rt, q[1], q[3]);
+            tp, bt = math.min(tp, q[2], q[4]), math.max(bt, q[2], q[4]);
+            if q[5] then far = math.max(far, q[5]); end
+        end
+    end
+    local out = {};
+    for _, c in ipairs(covers) do
+        if c.right > l and c.left < rt and c.bottom + c.feather > tp and c.top - c.feather < bt
+            and (not c.near or far == -math.huge or c.near < far) then
+            out[#out + 1] = c;
+        end
+    end
+    return #out > 0 and out or nil;
+end
+M.reaching = reaching;
+
 ---The ring round (x, y, z): arcs of a band with a soft glow round them and a bright inner edge, left out
----where cover (M.shows) hides it.
-function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, cover)
+---where a body nearer the camera covers it (covers: from M.cover).
+function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers)
     local n = M.RING_N;
     local turn = t * M.SPIN;
     local band = math.max(0.12, r * 0.13);
     local p = M.circle(cam, project, x, y, z, r, r + band, n, turn);
     local glow = M.circle(cam, project, x, y, z, r - band * 0.6, r + band * 2.2, n, turn);
+    covers = reaching(glow, n, covers);
     local lit = mix(tint, WHITE, 0.55);
     local pa = a * (pulse and (0.82 + 0.18 * math.sin(t * 3.2)) or 1);
+    local function mid(q0, q1) return (q0[1] + q1[1]) / 2, (q0[2] + q1[2]) / 2, q0[5] and q1[5] and (q0[5] + q1[5]) / 2; end
     for k = 0, n - 1 do
         local g0, g1 = glow[k], glow[k + 1];
-        local v = g0 and g1 and M.shows((g0[1] + g1[1]) / 2, (g0[2] + g1[2]) / 2, cover) or 0;
+        local v = 0;
+        if g0 and g1 then
+            local mx, my, md = mid(g0, g1);
+            v = M.shows(mx, my, md, covers);
+        end
         if v > 0.02 then
             dl:AddQuadFilled({ g0[1], g0[2] }, { g0[3], g0[4] }, { g1[3], g1[4] }, { g1[1], g1[2] }, col(tint, 0.13 * pa * v));
         end
     end
     for k = 0, n - 1 do
         local q0, q1 = p[k], p[k + 1];
-        local v = q0 and q1 and M.inArc(k, n) and M.shows((q0[1] + q1[1]) / 2, (q0[2] + q1[2]) / 2, cover) or 0;
+        local v = 0;
+        if q0 and q1 and M.inArc(k, n) then
+            local mx, my, md = mid(q0, q1);
+            v = M.shows(mx, my, md, covers);
+        end
         if v > 0.02 then
             dl:AddQuadFilled({ q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] }, col(tint, 0.55 * pa * v));
             dl:AddLine({ q0[1], q0[2] }, { q1[1], q1[2] }, col(lit, 0.95 * pa * v), 2 * theme.s);
@@ -268,10 +417,11 @@ end
 
 -- ---------------------------------------------------------------- each frame
 
----One target's markers. e: from sys.entity. sub: a sub target being picked. Returns true when drawn.
+---One target's markers. e: from sys.entity. opts.others: everyone else near (from M.others), whose bodies
+---may cover the ring. Returns true when drawn.
 function M.mark(dl, cam, project, e, opts, t, sw, sh)
     local tint = M.COL[opts.kind] or M.COL.friend;
-    local a = opts.alpha;
+    local a = opts.alpha * (opts.idx and M.seen(opts.idx, e, cam, t) or 1);
     local h = M.height(e);
     local fx, fy = project(cam, e.x, e.z, e.y);
     local hx, hy = project(cam, e.x, e.z - h, e.y);
@@ -283,10 +433,13 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     local k = math.max(1, (fy - hy) / h);   -- pixels a unit, there
     if opts.ring then
         local r = M.radius(e) * (opts.ringScale or 1);
-        local half = M.legs(e, r) * k;
-        -- the body's box on screen: the ring goes behind it (its feet reach a little in front of the point)
-        local cover = { x = fx, half = half, top = hy, bottom = fy + 0.2 * k, feather = math.max(3 * s, half * 0.3) };
-        M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, cover);
+        -- the ring goes behind the target's own body and anyone's standing nearer the camera
+        local covers = {};
+        covers[1] = M.cover(cam, project, e);
+        for _, o in ipairs(opts.others or {}) do
+            if o.idx ~= opts.idx then covers[#covers + 1] = M.cover(cam, project, o); end
+        end
+        M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers);
     end
     if opts.arrow then
         local size = M.size();
@@ -306,6 +459,28 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
 end
 
 M.drawn = 0;   -- markers drawn last frame (for tests and /xihq debug)
+M.NEAR_EVERY = 0.5;   -- seconds between looks for who is near (where each is: every frame)
+
+---Everyone near, as M.cover takes them: who from M.sys.nearby (looked for every M.NEAR_EVERY seconds),
+---where from M.sys.where (now).
+function M.others(t)
+    local c = M.nearCache;
+    if not c or t - c.at >= M.NEAR_EVERY or t < c.at then
+        c = { at = t, list = {} };
+        local ok, idxs = pcall(M.sys.nearby);
+        for _, i in ipairs(ok and idxs or {}) do
+            local e = M.sys.entity(i);
+            if e then e.idx = i; c.list[#c.list + 1] = e; end
+        end
+        M.nearCache = c;
+    end
+    local out = {};
+    for _, e in ipairs(c.list) do
+        local x, y, z = M.sys.where(e.idx);
+        if x then e.x, e.y, e.z = x, y, z; out[#out + 1] = e; end
+    end
+    return out;
+end
 
 function M.draw()
     M.drawn = 0;
@@ -323,9 +498,18 @@ function M.draw()
     local a = M.alpha() * fade;
     local main, sub = M.sys.targets();
     local me = M.sys.me();
+    local others;
+    local function near()
+        if not others then
+            local ok, o = pcall(M.others, t);
+            others = ok and o or {};
+        end
+        return others;
+    end
     if M.selfOn() and me ~= 0 then
         local e = M.sys.entity(me);
-        if e and M.mark(dl, cam, tg.project, e, { kind = 'friend', alpha = a * 0.6, ring = true }, t, sw, sh) then
+        if e and M.mark(dl, cam, tg.project, e, { kind = 'friend', alpha = a * 0.6, ring = true, idx = me,
+            others = near() }, t, sw, sh) then
             M.drawn = M.drawn + 1;
         end
     end
@@ -335,7 +519,9 @@ function M.draw()
         if not e then return; end
         local okL, locked = pcall(M.sys.locked, idx);
         local opts = { kind = M.kind(e.spawn, isSub), alpha = isSub and a * 0.85 or a, arrow = M.arrowOn(),
-            ring = M.ringOn() and not (idx == me and M.selfOn()), locked = not isSub and okL and locked == true };
+            ring = M.ringOn() and not (idx == me and M.selfOn()), locked = not isSub and okL and locked == true,
+            idx = idx };
+        if opts.ring then opts.others = near(); end
         if M.mark(dl, cam, tg.project, e, opts, t, sw, sh) then M.drawn = M.drawn + 1; end
     end
     one(main, false);

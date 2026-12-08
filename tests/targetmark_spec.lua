@@ -31,23 +31,35 @@ local function project(_, x, z, y)
     return 500 + x * 600 / y, 300 + z * 600 / y, y;
 end
 
-local world, shownNow, eventNow, lockedOn;
+local world, shownNow, eventNow, lockedOn, nearList, wallNow;
 local function reset(S)
     M.S = S or {};
     world = {
         [5]  = { x = 0, y = 10, z = 0, spawn = 0x10, size = 1, hitbox = 1.2 },    -- an enemy in front
-        [7]  = { x = 1, y = 12, z = 0, spawn = 0x01, size = 0, hitbox = 0 },      -- a player in front
+        [7]  = { x = 1, y = 12, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 },   -- a player in front
         [9]  = { x = 0, y = -10, z = 0, spawn = 0x10, size = 1, hitbox = 1 },     -- an enemy behind the camera
-        [1]  = { x = 0, y = 3, z = 0, spawn = 0x01, size = 0, hitbox = 0.5 },     -- you
+        [1]  = { x = 0, y = 3, z = 0, spawn = 0x01, size = 0, hitbox = 0.5, race = 2 },   -- you
+        [8]  = { x = 0, y = 7, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 },    -- someone nearer than 5
+        [10] = { x = 0, y = 20, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 },   -- someone behind 5
     };
-    shownNow, eventNow, lockedOn = true, false, false;
+    shownNow, eventNow, lockedOn, nearList, wallNow = true, false, false, {}, false;
+    M.nearCache, M.walls = nil, {};
     M.main, M.subIdx = 0, 0;
     M.sys = {
         now = function () return 1.5; end,
         targeting = function () return { camera = function () return cam; end, project = project }; end,
         targets = function () return M.main, M.subIdx; end,
         me = function () return 1; end,
-        entity = function (i) return world[i]; end,
+        entity = function (i)
+            local e = world[i];
+            if not e then return nil; end
+            local c = {};
+            for k, v in pairs(e) do c[k] = v; end
+            return c;
+        end,
+        nearby = function () return nearList; end,
+        where = function (i) local e = world[i]; if e then return e.x, e.y, e.z; end end,
+        walled = function () return wallNow; end,
         locked = function () return lockedOn; end,
         shown = function () return shownNow; end,
         event = function () return eventNow; end,
@@ -209,27 +221,83 @@ test('/xihq targetmark', function ()
     ok(now:find('size 150%%') and not ch2, now);
 end);
 
-test('the ring passes behind the legs: none of it inside the body box, all of it beside', function ()
-    local cover = { x = 500, half = 40, top = 100, bottom = 400, feather = 10 };
-    eq(M.shows(500, 380, cover), 0, 'over the boots');
-    eq(M.shows(500, 200, cover), 0, 'behind the legs');
-    eq(M.shows(600, 380, cover), 1, 'beside');
-    eq(M.shows(500, 450, cover), 1, 'in front of the feet');
-    eq(M.shows(500, 50, cover), 1, 'over the head');
-    ok(M.shows(545, 380, cover) > 0 and M.shows(545, 380, cover) < 1, 'a soft edge');
-    eq(M.shows(500, 380, nil), 1, 'no cover');
+local function box(near)
+    return { fx = 500, fy = 400, hx = 500, hy = 100, kx = 100, bands = { { 1.0, 0.4 } }, feather = 10,
+        top = 100, bottom = 400, near = near, left = 450, right = 550 };
+end
+
+test('a body hides the ring behind it, not the ring in front of it', function ()
+    local c = { box(10) };
+    eq(M.shows(500, 380, 12, c), 0, 'behind the legs');
+    eq(M.shows(500, 200, 12, c), 0, 'behind the chest');
+    eq(M.shows(500, 380, 8, c), 1, 'in front of the body');
+    eq(M.shows(600, 380, 12, c), 1, 'beside');
+    eq(M.shows(500, 450, 12, c), 1, 'below the feet');
+    eq(M.shows(500, 50, 12, c), 1, 'over the head');
+    local soft = M.shows(545, 380, 12, c);
+    ok(soft > 0 and soft < 1, 'a soft edge: ' .. soft);
+    eq(M.shows(500, 380, 12, nil), 1, 'no bodies');
+    eq(M.shows(500, 380, 12, { box(20), box(10) }), 0, 'the nearer of two');
 end);
 
-test('with a level camera the ring has a gap where the target stands', function ()
+test('a person is wider at the arms than the legs; a monster by its size', function ()
+    local b = M.bands({ spawn = 0x01, race = 2 });
+    ok(b[3][2] > b[2][2] * 1.5, 'hands and hips wider than legs');
+    local t = M.bands({ spawn = 0x01, race = 5 });
+    ok(t[3][2] < b[3][2], 'a Tarutaru narrower');
+    local m = M.bands({ spawn = 0x10, size = 2, hitbox = 3 });
+    eq(#m, 1);
+    ok(m[1][2] > 1, 'a big monster is wide');
+    ok(M.height({ spawn = 0x02, race = 0, size = 0.5 }) < 2, 'a Moogle (no race) by its size');
+end);
+
+local function ringEdges(main, S)
+    M.main = main;
+    M.draw();
+    return M.dl.lines;
+end
+
+test('the target ring: the back half goes behind it, the front half stays', function ()
     reset({ target_arrow = false });
-    M.main = 7;
-    M.draw();
-    local whole = M.dl.lines;
-    local legs = M.legs;
-    M.legs = function () return 0; end
-    M.draw();
-    M.legs = legs;
-    ok(M.dl.lines > whole, ('fewer edges with legs in front: %d vs %d'):format(whole, M.dl.lines));
+    local whole = ringEdges(7);
+    local bands = M.bands;
+    M.bands = function () return { { 1, 0 } }; end
+    local thin = ringEdges(7);
+    M.bands = bands;
+    ok(thin > whole, ('fewer edges with the body there: %d vs %d'):format(whole, thin));
+    -- the front half alone: nothing in front of the body is hidden
+    local depth = M.depth;
+    M.depth = function () return -100; end   -- the body as if far behind: hides nothing
+    local none = ringEdges(7);
+    M.depth = depth;
+    ok(none >= thin, 'no body, no gap');
+end);
+
+test('someone between the camera and the ring hides it; someone behind does not', function ()
+    reset({ target_arrow = false });
+    local alone = ringEdges(5);
+    nearList = { 10 };
+    M.nearCache = nil;
+    eq(ringEdges(5), alone, 'behind the target: no change');
+    nearList = { 8 };
+    M.nearCache = nil;
+    local hidden = ringEdges(5);
+    ok(hidden < alone, ('in front: fewer edges, %d vs %d'):format(hidden, alone));
+    -- they walk away: where they are is read each frame
+    world[8].x = 40;
+    ok(ringEdges(5) == alone, 'gone from in front');
+end);
+
+test('behind a wall the markers dim, and come back', function ()
+    reset();
+    M.WALL_EVERY = 0;
+    wallNow = true;
+    eq(M.seen(5, world[5], cam, 10), 1, 'fades from full');
+    ok(math.abs(M.seen(5, world[5], cam, 10 + M.WALL_FADE) - M.WALL_A) < 1e-6, 'dimmed');
+    wallNow = false;
+    M.seen(5, world[5], cam, 11);
+    ok(math.abs(M.seen(5, world[5], cam, 11 + M.WALL_FADE) - 1) < 1e-6, 'back');
+    M.WALL_EVERY = 0.25;
 end);
 
 test('the arrow sits over the head and the name: heights by race', function ()
