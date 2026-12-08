@@ -33,28 +33,20 @@ M.closing, M.gaveUp = nil, nil;
 
 local function log(...) if debug.on then debug.log(...); end end
 
----Whether XIHQ keeps an Enter (or numpad Enter) from the game. act: XIHQ's own Enter on a target
----(interact.enter, true when it acted); on: XIHQ on; menu, target, kind: the game's focused menu, your target
----and what it is. With XIHQ on an Enter that would open the command menu is kept: with nothing targeted, on
----the command menu itself (hidden: its choice would be made unseen), on anyone but an NPC (talking to one, or
----opening a door, stays the game's). Any other game menu with the focus has its Enter. own: whether the game
----has a target of its own with no index (a Mog House's door: its Enter is the door's "Heading outside?").
-function M.enterTaken(act, on, menu, target, kind, own)
-    local okA, took = pcall(act);
-    if okA and took then return true; end
+---Whether XIHQ keeps an Enter (or numpad Enter) from the game. on: XIHQ on; menu: the game's focused menu;
+---event: whether an event runs. With XIHQ on Enter never acts on the target (talk, attack, a door, the command
+---menu): that's a click's or right-click's. It opens chat (modules/chat) or nothing. The game keeps it only to
+---confirm on a menu with the focus (Yes / No, a shop, its chat line) or in an event (its text and choices).
+---The command menu itself (hidden) never gets it: its choice would be made unseen.
+function M.enterTaken(on, menu, event)
     if not on then return false; end
     local okM, m = pcall(menu);
     m = okM and m or '';
     if m == M.MENU then return true; end
     if m ~= '' then return false; end
-    if own then
-        local okO, o = pcall(own);
-        if okO and o == true then return false; end
-    end
-    local okT, idx = pcall(target);
-    if not okT or not idx or idx == 0 then return true; end
-    local okK, k = pcall(kind, idx);
-    return not (okK and k == 'npc');
+    local okE, ev = pcall(event or function () return false; end);
+    if okE and ev == true then return false; end
+    return true;
 end
 
 ---Every frame.

@@ -344,7 +344,8 @@ ashita.events.register('load', 'xihq_load', function ()
     end
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
-    chatmod.enterForGame = function () return targeting.current() ~= 0 or targeting.gameTargetOwn(); end   -- (a Mog House's door too)
+    -- Enter opens chat even with a target (XIHQ on: Enter never acts on it); classic, the game's on a target
+    chatmod.enterForGame = function () return xui.settings.ui.enabled ~= true and targeting.current() ~= 0; end
     -- Keys sent to the game as real presses (SendInput: the Esc that closes its command menu after a click on
     -- nothing, or its chat line) would reach XIHQ's own text boxes too: never while one has the keyboard.
     local btn = require('modules.camera.buttons');
@@ -374,10 +375,9 @@ ashita.events.register('load', 'xihq_load', function ()
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
     local interact = require('modules.ui.interact');
     camera.onRightClick = interact.onRightClick;
-    -- Enter: XIHQ's on a target (interact.enter); with XIHQ on it never opens the game's command menu
+    -- Enter: with XIHQ on never the target's (talk, attack, a door, the command menu): chat's, or a menu's
     keys.enterTarget = function ()
-        return cmdmenu.enterTaken(interact.enter, xui.settings.ui.enabled == true, gamestate.menu,
-            targeting.current, interact.kind, targeting.gameTargetOwn);   -- (a Mog House's door: the game's)
+        return cmdmenu.enterTaken(xui.settings.ui.enabled == true, gamestate.menu, gamestate.event);
     end
     interact.enabled = u.enabled and u.click_target;
     config.ui = ui;

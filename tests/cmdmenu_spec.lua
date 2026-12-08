@@ -106,43 +106,24 @@ test('the menu closed by something else first: no Esc after it', function ()
     eq(G.escs, 0, 'nothing open: nothing sent');
 end);
 
-test('Enter: never the game\'s command menu with XIHQ on; NPCs, doors and the game\'s other menus keep theirs', function ()
-    local menu, target, kinds, acted = '', 0, { [5] = 'enemy', [7] = 'player', [9] = 'npc', [1] = 'self' }, false;
-    local function act() return acted; end
+test('Enter: with XIHQ on never the target\'s (talk, attack, a door, the command menu); a game menu\'s, an event\'s', function ()
+    local menu, event = '', false;
     local function taken(on)
-        return cm.enterTaken(act, on, function () return menu; end, function () return target; end,
-            function (i) return kinds[i]; end);
+        return cm.enterTaken(on, function () return menu; end, function () return event; end);
     end
-    eq(taken(true), true, 'nothing targeted: kept (the game would open its menu)');
-    target = 9;
-    eq(taken(true), false, 'an NPC or door: the game\'s (talk, open)');
-    for _, t in ipairs({ 5, 7, 1 }) do
-        target = t;
-        eq(taken(true), true, kinds[t] .. ' (XIHQ didn\'t act, e.g. click targeting off): kept');
-    end
-    acted = true; target = 9;
-    eq(taken(true), true, 'XIHQ acted on it: kept');
-    acted = false;
+    eq(taken(true), true, 'no menu: kept (chat, or nothing), whatever is targeted');
     menu = 'playermo';
     eq(taken(true), true, 'on the (hidden) command menu: kept, no unseen choice');
-    for _, m in ipairs({ 'comyn', 'query', 'equip', 'shop' }) do
+    for _, m in ipairs({ 'comyn', 'query', 'equip', 'shop', 'inline' }) do
         menu = m;
         eq(taken(true), false, m .. ' has the focus: its Enter');
     end
-    menu, target = '', 0;
+    menu, event = '', true;
+    eq(taken(true), false, 'an event: its Enter');
+    event = false;
     eq(taken(false), false, 'classic mode: the game\'s');
-    eq(cm.enterTaken(function () error('boom'); end, true, function () return ''; end, function () return 0; end,
-        function () return nil; end), true, 'XIHQ\'s own Enter failing: still no game menu');
-    -- a Mog House's door: the game's own target (index 0): its Enter is the door's
-    local door = true;
-    local function own() return door; end
-    eq(cm.enterTaken(act, true, function () return ''; end, function () return 0; end,
-        function () return nil; end, own), false, 'the door targeted: the game\'s Enter');
-    door = false;
-    eq(cm.enterTaken(act, true, function () return ''; end, function () return 0; end,
-        function () return nil; end, own), true, 'no door: kept');
-    eq(cm.enterTaken(act, true, function () return ''; end, function () return 0; end,
-        function () return nil; end, function () error('boom'); end), true, 'its check failing: kept');
+    eq(cm.enterTaken(true, function () error('boom'); end, function () error('boom'); end), true,
+        'its checks failing: kept');
 end);
 
 return results;

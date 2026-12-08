@@ -456,13 +456,6 @@ end
 
 M.gameMenu = function () return require('lib.gamestate').menu(); end   -- the game's menu with the focus ('' none)
 
--- Talking to an NPC is the game's own Enter; these NPCs are XIHQ's (as a right-click on them).
-local function ownNpc(idx)
-    if M.wm and M.wm.defs and M.wm.defs.auction and require('modules.ui.auction').enabled
-        and name(idx):find('Auction Counter', 1, true) then return true; end
-    return M.toolFor(idx) ~= nil;
-end
-
 ---Your own menu (as the party list's on you) at x, y. True when there was one.
 function M.selfMenu(idx, x, y)
     local p;
@@ -470,37 +463,6 @@ function M.selfMenu(idx, x, y)
     if not M.menu(idx, p or { slot = 0, name = name(idx) }) then return false; end
     if x and y and W.menu then W.menu.x, W.menu.y = x, y; end
     return true;
-end
-
--- Mid-screen, a little below the centre (where an Enter's menu opens: the cursor may be hidden by mouselook).
-local function midScreen()
-    local ok, x, y = pcall(function ()
-        local d = require('imgui').GetIO().DisplaySize;
-        return d.x * 0.5, d.y * 0.55;
-    end);
-    if ok and x and y then return x, y; end
-    return nil, nil;
-end
-
----Enter with a target and no game menu open, instead of the game's command menu: an enemy, attack on / off;
----a player or trust, their menu; yourself, your own menu; an Auction Counter or gathering point, as a
----right-click. Other NPCs and doors are the game's (talking). True when taken (the game doesn't get it).
-function M.enter()
-    if not M.enabled then return false; end
-    local okM, m = pcall(M.gameMenu);
-    if okM and m ~= nil and m ~= '' then return false; end   -- a game menu has the focus: Enter is its
-    local idx = targeting().current();
-    if idx == 0 then return false; end
-    local kind = M.kind(idx);
-    if kind == 'enemy' then M.toggleAttack(idx); return true; end
-    local x, y = midScreen();
-    if kind == 'self' then M.selfMenu(idx, x, y); return true; end
-    if kind == 'npc' then
-        if ownNpc(idx) then return M.act(idx, x, y); end
-        return false;
-    end
-    M.act(idx, x, y);
-    return true;   -- (no menu for them: still not the game's command menu)
 end
 
 ---A player, trust or yourself: XIHQ's menu at the cursor (as a right-click). No longer a left click's (that only

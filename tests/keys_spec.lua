@@ -213,26 +213,26 @@ test('Enter XIHQ takes (attacking an enemy target) never reaches the game, relea
     keys.enterTarget = function () return false; end
 end);
 
-test("XIHQ's own Enter for the game (talking to an NPC, opening a door) gets through the command-menu guard", function ()
+test("XIHQ's own Enter for the game (a right-click's talk) gets through the Enter guard; yours on a target doesn't", function ()
     keys.usePreset('game');
     local cm = require('modules.ui.cmdmenu');
-    local target, kind = 9, 'npc';
+    local menu = '';
     keys.enterTarget = function ()
-        return cm.enterTaken(function () return false; end, true, function () return ''; end,
-            function () return target; end, function () return kind; end);
+        return cm.enterTaken(true, function () return menu; end, function () return false; end);
     end
     -- a right-click's talk: the NPC targeted, Enter tapped for the game for 2 polls
     keys.tap(0x1C, 2);
     only(frame({}), { 0x1C }, 'tapped Enter reaches the game');
     only(frame({}), { 0x1C }, 'and the next poll');
     only(frame({}), {}, 'then let go');
-    -- your own Enter on the NPC: the game's too (talk)
-    only(frame({ 0x1C }), { 0x1C }, 'your Enter on an NPC');
+    -- your own Enter, no menu up (an NPC, a door, a mob or nothing targeted): kept (chat's)
+    only(frame({ 0x1C }), {}, 'your Enter: kept');
     frame({});
-    -- with nothing targeted the game would open its command menu: kept
-    target = 0;
-    only(frame({ 0x1C }), {}, 'Enter on nothing: kept');
+    -- a game menu with the focus (Yes / No): its Enter
+    menu = 'comyn';
+    only(frame({ 0x1C }), { 0x1C }, 'Enter on Yes / No: the game\'s');
     frame({});
+    menu = '';
     -- a tap still goes (XIHQ only taps for an NPC or door it targeted)
     keys.tap(0x1C, 1);
     only(frame({}), { 0x1C }, 'tap always reaches the game');

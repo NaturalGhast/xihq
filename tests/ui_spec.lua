@@ -503,10 +503,6 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     t0 = os.clock(); while os.clock() - t0 < 0.1 do end
     interact.tick();
     eq(sent[#sent], '/attack <t>', 'attacks'); eq(#sent, n0 + 1);
-    -- Enter on the enemy target: taken
-    eq(interact.enter(), true, 'Enter on an enemy');
-    current = 7;
-    eq(interact.enter(), false, 'Enter on an NPC is the game\'s');
     local function labelsOf()
         local l = {};
         for _, it in ipairs(W.menu.items) do l[it[1]] = it; end
@@ -581,7 +577,7 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     rawset(entity, 'GetServerId', realS);
 end);
 
-test("Enter on your target: a player or you get XIHQ's menu; a left click on it is only kept (no menu, no confirm)", function ()
+test("a left click on your target is only kept (no menu, no confirm)", function ()
     local interact = require('modules.ui.interact');
     local targeting = require('modules.targeting.init');
     local realT, realSet, realMenu, realAt = target.GetTargetIndex, targeting.set, interact.gameMenu, targeting.at;
@@ -589,25 +585,6 @@ test("Enter on your target: a player or you get XIHQ's menu; a left click on it 
     target.GetTargetIndex = function () return current; end
     targeting.set = function (i) current = i; end
     interact.gameMenu = function () return ''; end
-    -- Enter on a player: their menu
-    W.menu = nil;
-    eq(interact.enter(), true, 'Enter on a player: taken');
-    eq(W.menu ~= nil, true, 'their menu');
-    -- Enter on yourself: your own menu
-    W.menu = nil; current = 1;
-    eq(interact.enter(), true, 'Enter on yourself: taken');
-    eq(W.menu ~= nil, true, 'your menu');
-    -- a game menu with the focus (the command menu, say): Enter is its, even on an enemy
-    W.menu = nil; current = 5;
-    interact.gameMenu = function () return 'playermo'; end
-    eq(interact.enter(), false, 'the game\'s menu has Enter');
-    current = 2;
-    eq(interact.enter(), false, 'on a player too');
-    eq(W.menu, nil, 'no menu of XIHQ\'s');
-    interact.gameMenu = function () return ''; end
-    -- nothing targeted: not XIHQ's (chat opens)
-    current = 0;
-    eq(interact.enter(), false, 'nothing targeted');
     -- a left click on the player you have: kept from the game, and nothing more (acting is a right-click)
     current = 2; W.menu = nil;
     targeting.at = function () return 2; end
@@ -621,7 +598,6 @@ test("Enter on your target: a player or you get XIHQ's menu; a left click on it 
     -- interacting off (click targeting off): the game's
     W.menu = nil; interact.enabled = false;
     current = 2;
-    eq(interact.enter(), false, 'off: Enter is the game\'s');
     eq(interact.clickTarget(2, 30, 40), false, 'off: the click is the game\'s');
     interact.enabled = true;
     W.menu = nil;
