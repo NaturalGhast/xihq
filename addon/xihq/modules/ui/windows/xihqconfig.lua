@@ -454,7 +454,7 @@ local function hotbarsPage(ctx)
     note(ctx, petNow and ('Showing: ' .. petNow) or 'Showing: nothing (no pet job).', theme.C.title);
     local NOPET = { summons = 'Summon list', dim = 'Last pet, dimmed', hide = 'Hide' };
     local modes = {};
-    for _, m in ipairs({ 'summons', 'dim', 'hide' }) do
+    for _, m in ipairs({ 'hide', 'summons', 'dim' }) do
         modes[#modes + 1] = { NOPET[m], function () pets.setNoPet(m); end };
     end
     choice(ctx, '##xc_petnone', 'With no pet out', nil, NOPET[pets.noPet()], modes);

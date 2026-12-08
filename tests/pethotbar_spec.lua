@@ -119,7 +119,11 @@ test('first pet job: the first bar that is off becomes the pet bar and is turned
     reset();
     tick();
     pets.update();
-    eq(pets.hidden(3), false, 'shown on SMN');
+    eq(pets.hidden(3), true, 'no pet out: hidden (the default)');
+    petIdx, petName = 0x700, 'Carbuncle';
+    tick();
+    eq(pets.hidden(3), false, 'a pet out: shown');
+    petIdx, petName = 0, '';
     eq(pets.isPetBar(3), true, 'bar 3 is the pet bar');
     eq(open.hotbar3, true, 'turned on');
     eq(said[1], 'Hotbar 3 is your pet bar.');
@@ -161,6 +165,24 @@ test('pet bars are rows in bar order; their set ids', function ()
     eq(hb.cycles(2), false, 'a pet bar does not page');
 end);
 
+test('no pet out: hidden by default; Summon list and dim show it', function ()
+    reset();
+    tick();
+    eq(pets.noPet(), 'hide');
+    eq(pets.hidden(1), false, 'an ordinary bar');
+    eq(pets.hidden(3), true, 'the pet bar');
+    eq(hb.get('pet1', 1), nil, 'and its slots are empty: its keys do nothing');
+    pets.setNoPet('summons'); tick();
+    eq(pets.hidden(3), false);
+    spellsKnown[296] = true;
+    tick();
+    eq(hb.get('pet1', 1).name, 'Carbuncle', 'summon list filled');
+    pets.setNoPet('dim'); tick();
+    eq(pets.hidden(3), false);
+    pets.setNoPet('hide'); tick();
+    eq(hb.get('pet1', 1), nil, 'hidden again: a filled summon list is not pressed by its keys');
+end);
+
 test('no pet job: pet bars hide; ordinary bars are untouched', function ()
     reset();
     main = 1;
@@ -171,8 +193,9 @@ test('no pet job: pet bars hide; ordinary bars are untouched', function ()
     eq(hb.get('pet1', 1), nil);
 end);
 
-test('SMN with no avatar: the summons you know', function ()
+test('SMN with no avatar: the summons you know (Summon list)', function ()
     reset();
+    pets.setNoPet('summons');
     spellsKnown[296], spellsKnown[298] = true, true;
     tick();
     eq(names('pet1'), 'Carbuncle,Ifrit,-,-,-,-,-,-,-,-,-,-');
@@ -208,8 +231,9 @@ test('a new pact later goes in the first empty slot, once; one you take off stay
     eq(names('pet1'), 'Assault,Burning Strike,Release,Punch,-,-,-,-,-,-,-,-', 'Retreat not put back');
 end);
 
-test('each avatar keeps its own layout; release shows the summons again', function ()
+test('each avatar keeps its own layout; release shows the summons again (Summon list)', function ()
     reset();
+    pets.setNoPet('summons');
     known[1] = true;
     spellsKnown[298] = true;
     petIdx, petName = 0x700, 'Ifrit';
@@ -255,6 +279,7 @@ end);
 test('BST: commands, then the jug pet\'s Ready moves; Ready charges', function ()
     reset();
     main = 9;
+    pets.setNoPet('summons');
     for _, id in ipairs({ 10, 11, 12, 13, 14, 15, 16, 17 }) do known[id] = true; end
     tick();
     eq(names('pet1'), 'Call Beast,Charm,-,-,-,-,-,-,-,-,-,-', 'no pet');
@@ -292,6 +317,7 @@ end);
 test('PUP: head and frame from 0x044 pick the layout; a new frame starts from that head\'s last', function ()
     reset();
     main = 18;
+    pets.setNoPet('summons');
     for _, id in ipairs({ 20, 21, 22, 23, 24, 25, 26 }) do known[id] = true; end
     local function pkt(head, frame)
         local b = { 0x44, 0, 0, 0, 18, 0, 0, 0, head, frame, 0, 0 };
@@ -320,6 +346,7 @@ end);
 test('DRG: one wyvern layout; no wyvern: Call Wyvern', function ()
     reset();
     main = 14;
+    pets.setNoPet('summons');
     for _, id in ipairs({ 30, 31, 32 }) do known[id] = true; end
     tick();
     eq(names('pet1'), 'Call Wyvern,-,-,-,-,-,-,-,-,-,-,-');

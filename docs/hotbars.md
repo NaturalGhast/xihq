@@ -97,11 +97,12 @@ it shows that pet's Ready moves. Each pet keeps its own layout.
   that's off becomes your pet bar and is turned on. The chat says which.
 - **Mark another**: tick **Pet** for a bar on the Hotbars page. A second pet bar shows the pet's second row,
   and so on. A pet bar uses its own bar's keys, place and layout.
-- **On other jobs** pet bars are hidden.
+- **With no pet out**, and on other jobs, pet bars are hidden. To keep a pet bar up with no pet, set
+  **With no pet out** on the Hotbars page to *Summon list* (the table below) or *Last pet, dimmed*.
 
 **What's on it to start**
 
-| Job | Pet out | No pet out |
+| Job | Pet out | No pet out (Summon list) |
 |---|---|---|
 | SMN | Assault, Retreat, Release, then the avatar's Blood Pacts | The avatars and spirits you can summon |
 | BST | Fight, Heel, Stay, Leave, Ready, Reward, then the pet's Ready moves | Call Beast, Bestial Loyalty, Charm |
@@ -120,8 +121,8 @@ on any bar. Clear these hotbars doesn't touch pet bars.
 - PUP: how many of each maneuver are up.
 - Pet actions grey out with no pet out, or when your pet doesn't have the move.
 
-**On the Hotbars page** (*Pet bars*): which pet's layout is showing, **With no pet out** (*Summon list*,
-*Last pet, dimmed* or *Hide*), **Copy from** another pet, and **Default** to start this pet's layout again.
+**On the Hotbars page** (*Pet bars*): which pet's layout is showing, **With no pet out** (*Hide*, *Summon list*
+or *Last pet, dimmed*), **Copy from** another pet, and **Default** to start this pet's layout again.
 
 The design and the reasons: [Pet hotbars: design](pet-hotbar.md).
 

@@ -9,8 +9,8 @@
 *               time they are needed: the pet's commands, then its own moves. A pet action not seen before
 *               (a new Blood Pact at a new level) goes in the first empty slot, once (S.pet_seen).
 *   switching   read each frame (throttled): your pet job (main, else support), your pet and its name. No pet
-*               job: pet bars hide. No pet: the no-pet layout, or (S.pet_opts.nopet) 'dim' the last pet's, or
-*               'hide'.
+*               job: pet bars hide. No pet: hidden, or (S.pet_opts.nopet) 'summons' the no-pet layout, or
+*               'dim' the last pet's.
 *   PUP         the automaton's head and frame from packet 0x044 (S.pet_pup), for its layout's key.
 *   first time  on your first pet job, the first hotbar that is off is marked Pet and turned on.
 --]]
@@ -89,11 +89,11 @@ end
 local function slotKey(row, n) return ('r%ds%d'):format(row, n); end
 local function actKey(a) return tostring(a.kind) .. ':' .. tostring(a.id); end
 
----What happens with no pet out: 'summons' (the no-pet layout), 'dim' or 'hide'.
+---What happens with no pet out: 'hide' (to start), 'summons' (the no-pet layout) or 'dim'.
 function M.noPet()
     local v = rget(rget(S(), 'pet_opts'), 'nopet');
-    if v == 'dim' or v == 'hide' then return v; end
-    return 'summons';
+    if v == 'dim' or v == 'summons' then return v; end
+    return 'hide';
 end
 
 function M.setNoPet(v)
@@ -473,6 +473,7 @@ end
 function M.get(set, n)
     local key = M.showingKey();
     if not key then return nil; end
+    if key == M.state.job .. ':none' and M.noPet() == 'hide' then return nil; end   -- hidden: its keys do nothing
     return rget(M.layout(key), slotKey(rowOf(set), n));
 end
 

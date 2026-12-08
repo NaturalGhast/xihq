@@ -38,7 +38,7 @@ Only actions you know now are placed. "Known" is the game's own lists: your job 
 abilities the server sends for the pet you have out (that is how a Blood Pact or Ready move appears only
 for the avatar or beast that has it).
 
-### With no pet out: the summon list
+### With no pet out: hidden, or the summon list
 
 | Job | Row 1 |
 |---|---|
@@ -47,9 +47,9 @@ for the avatar or beast that has it).
 | **PUP** | Activate, Deus Ex Automata |
 | **DRG** | Call Wyvern |
 
-The no-pet layout is a layout like any other: kept per job, editable, and it can be set to **Dim** (the
-last pet's layout, greyed) or **Hide** instead. The summon list is the default: the bar always has the
-thing you want to press next.
+With no pet out, pet bars are **hidden** to start (the user's call: no bar when there's no pet). **With no
+pet out** on the Hotbars page can show the **Summon list** above instead (a layout like any other: kept per
+job, editable), or the **last pet, dimmed**.
 
 ### When new abilities arrive
 
@@ -64,7 +64,7 @@ pet action it hasn't seen before goes in the first empty slot, once. Drag one of
 | **BST** | pet name | `BST:CourierCarrie`, `BST:Forest Hare` | A jug pet's name is its jug: one family, one set of Ready moves. A charmed pet's name is its monster, so each kind of monster keeps its own. |
 | **PUP** | head and frame | `PUP:Valoredge/Sharpshot` | The head and frame decide the role (melee, ranged, mage). A new head and frame starts from your last layout with that head |
 | **DRG** | the wyvern | `DRG:wyvern` | There is one |
-| each job | no pet | `SMN:none`, `BST:none` ... | The summon list |
+| each job | no pet | `SMN:none`, `BST:none` ... | The summon list (when shown) |
 
 The job in the key is the pet job you have: your main job, else your support job (WAR/BST charming, or
 /DRG). A /BST charm and a BST charm share `BST:<monster>`.
@@ -86,7 +86,7 @@ hotbars leaves them alone.
 | Event | What happens |
 |---|---|
 | Summon, call or charm a pet | The pet bars show that pet's layout (made the first time it is seen) |
-| Pet released, dies or despawns | The no-pet layout (or Dim / Hide) |
+| Pet released, dies or despawns | Pet bars hide (or the summon list, or the last pet dimmed) |
 | A pet's name shows up late (it spawns before its name loads) | Read each frame; switches when the name is known |
 | Job or support job change | Pet bars show or hide; the pet job may change (WAR/BST to SMN) |
 | Zoning | The pet is read again after the zone; nothing is lost |
