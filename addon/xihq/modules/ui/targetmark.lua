@@ -74,8 +74,20 @@ M.sys = {
         local okR, race = pcall(function () return ent:GetRace(i); end);
         local okY, yaw = pcall(function () return ent:GetLocalPositionYaw(i); end);
         local x, y, z = place(ent, i);
+        local spawn = ent:GetSpawnFlags(i) or 0;
+        local okN, name = pcall(function () return ent:GetName(i); end);
+        local job;
+        if bit.band(spawn, SPAWN_PET) ~= 0 then   -- a pet: its owner's main job, when the owner is in the party
+            pcall(function ()
+                local party = mm():GetParty();
+                for m = 0, 17 do
+                    local o = party:GetMemberTargetIndex(m) or 0;
+                    if o ~= 0 and (ent:GetPetTargetIndex(o) or 0) == i then job = party:GetMemberMainJob(m); break; end
+                end
+            end);
+        end
         return { x = x, y = y, z = z, posZ = ent:GetLocalPositionZ(i),
-            spawn = ent:GetSpawnFlags(i) or 0, size = tonumber(ent:GetModelSize(i)) or 0,
+            spawn = spawn, size = tonumber(ent:GetModelSize(i)) or 0, name = okN and name or nil, ownerJob = job,
             hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil };
     end,
     ---One of XIV's ground ring textures (imported into xiv\tex\vfx; nil when not, or XIV's look is off).
@@ -196,7 +208,16 @@ end
 M.RACE_H = { [1] = 1.7, [2] = 1.65, [3] = 1.9, [4] = 1.8, [5] = 1.0, [6] = 1.0, [7] = 1.6, [8] = 1.9 };
 M.CHEST = 0.68;   -- the lock-on ring's middle, as a share of the height
 M.HITBOX_H = 0.55;   -- monsters: their hitbox times this (a Wild Rabbit, hitbox 1.1, is about 0.5 tall)
-M.PET_H = 2.6;       -- pets: their hitbox times this (a hovering Wyvern, hitbox 0.8, tops out about 2.1 up)
+-- Pets, whose hitboxes are all alike (a Wyvern and Carbuncle both 0.8): an avatar or spirit by its name; a
+-- Dragoon's (a Wyvern, hovering) and a Puppetmaster's (an automaton) by the owner's job; others as monsters.
+-- Avatar heights are estimates, Carbuncle's measured.
+M.AVATAR_H = { Carbuncle = 0.75, ['Cait Sith'] = 1.1, Fenrir = 1.7, Ifrit = 2.7, Titan = 2.7, Leviathan = 2.6,
+    Garuda = 2.4, Shiva = 2.2, Ramuh = 2.5, Diabolos = 2.8, Siren = 2.2, Atomos = 1.6, Alexander = 3.2, Odin = 3.0,
+    ['Fire Spirit'] = 1.6, ['Ice Spirit'] = 1.6, ['Air Spirit'] = 1.6, ['Earth Spirit'] = 1.6,
+    ['Thunder Spirit'] = 1.6, ['Water Spirit'] = 1.6, ['Light Spirit'] = 1.6, ['Dark Spirit'] = 1.6 };
+M.WYVERN_H, M.WYVERN_LIFT = 2.1, 0.7;   -- a Wyvern's top, and how high its body hovers (its box starts there)
+M.AUTOMATON_H = 1.3;
+local DRG, PUP = 14, 18;
 M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (a Mog House Moogle: about 2.6)
 
 ---Whether e is built as a person (one of the races), not a monster or a Moogle.
@@ -209,9 +230,11 @@ end
 function M.height(e)
     if M.person(e) then return M.RACE_H[e.race]; end
     if (e.size or 0) > 0 then return math.max(0.8, math.min(8, e.size * M.SIZE_H)); end
-    if bit.band(e.spawn or 0, SPAWN_PET) ~= 0 and bit.band(e.spawn or 0, SPAWN_MOB) == 0 and (e.hitbox or 0) > 0.1
-        and e.hitbox < 15 then
-        return math.max(1.0, math.min(4, e.hitbox * M.PET_H));
+    if bit.band(e.spawn or 0, SPAWN_PET) ~= 0 and bit.band(e.spawn or 0, SPAWN_MOB) == 0 then
+        local name = e.name and tostring(e.name):gsub('%z.*', ''):gsub('^%s+', ''):gsub('%s+$', '');
+        if name and M.AVATAR_H[name] then return M.AVATAR_H[name]; end
+        if e.ownerJob == DRG then return M.WYVERN_H; end
+        if e.ownerJob == PUP then return M.AUTOMATON_H; end
     end
     -- (the game gives model size -1 for everyone met so far: monsters go by their hitbox instead)
     if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then return math.max(0.5, math.min(6, e.hitbox * M.HITBOX_H)); end
@@ -348,7 +371,9 @@ function M.solid(e)
     local face = M.facing(e);
     local a, b = M.SOLID.along * h, M.SOLID.across * h;
     if not face then a = math.max(a, b); b = a; face = 0; end
-    return { x = e.x, y = e.y, z = e.z - 0.05, top = e.z - M.SOLID.up * h, fx = math.cos(face), fy = math.sin(face),
+    -- a hovering Wyvern: its body from where it hovers up, not from the ground
+    local lift = (bit.band(e.spawn or 0, SPAWN_PET) ~= 0 and e.ownerJob == DRG) and M.WYVERN_LIFT or 0.05;
+    return { x = e.x, y = e.y, z = e.z - lift, top = e.z - M.SOLID.up * h, fx = math.cos(face), fy = math.sin(face),
         a = a, b = b };
 end
 
