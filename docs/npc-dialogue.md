@@ -21,8 +21,8 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 
 - The question sits on top with the answers indented below it. A gold star marks the one you're on.
   **Click an answer**, or use **Up** / **Down** and **Enter** as in the game.
-- XIHQ reads the answers from the game's own dialogue files. Names in them, such as zones, items, key
-  items and titles, are filled in for you (a home point's teleport list shows the real zone names).
+- The answers are the game's own text, names and numbers filled in (a home point's teleport list
+  shows the real zone names).
 - If XIHQ can't read a choice for certain, it leaves it to the game's own menu rather than show a
   blank or wrong answer.
 - The server's own menus (an NPC's custom menu, such as Boot Camp's "Start training!") use the same box.
@@ -69,8 +69,7 @@ afterwards.
 
 ## Limits
 
-- Some choices still use the game's own menu: Unity objectives (not on this server) and anything XIHQ
-  can't name for certain.
+- Some choices still use the game's own menu: ones XIHQ can't read for certain.
 - Text with codes XIHQ doesn't know goes to the game's own window, to be safe.
 - While the talk box is up, XIHQ hides the game's own arrow and choice menu by changing a few bytes of
   the game's drawing code in memory. It puts them back when XIHQ unloads.

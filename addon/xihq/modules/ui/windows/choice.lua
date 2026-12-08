@@ -3,10 +3,10 @@ pcall(function () require("ffi").cdef("uint32_t GetTickCount(void);"); end);
 * XIHQ - an event's choices, as FFXIV lists them: the question on top, the answers as rows. Click one (or
 * use the game's own keys, Up/Down and Enter, as before).
 *
-* The answers are read from the game (lib/eventdata): the running event's choice opcode names the message,
-* the zone's dialogue file holds its text. Answering moves the game's own cursor there with Up/Down and
-* presses Enter, so the game takes the answer as its own. When the text can't be read, the game's own
-* menu is all there is, as before.
+* The answers are read from the game: the text it wrote for its own menu, names filled in (lib/choicetext),
+* else the running event's choice opcode names the message and the zone's dialogue file holds its text
+* (lib/eventdata). Answering moves the game's own cursor there with Up/Down and presses Enter, so the game
+* takes the answer as its own. When the text can't be read, the game's own menu is all there is, as before.
 *
 * The server's own menus (the game's "gmtell": a title and options, as XI Forever's custom menus send them) go
 * in the same box, read from the game (lib/servermenu), answered the same way, with XIHQ on, in an event or not.
@@ -41,6 +41,7 @@ end
 M.menu = function () return gamestate.menu(); end
 M.tap = function () end   -- set by XIHQ: (dik, polls) presses a key for the game
 M.find = function () return data.findQuery(); end
+M.shown = function () return require('lib.choicetext').read(); end   -- the game's own text of the open choice
 M.zoneName = function (id)
     if not id or id <= 0 then return nil; end   -- zone 0 is Ashita's "unknown", never a destination
     local n = AshitaCore:GetResourceManager():GetString('zones.names', id);
@@ -138,6 +139,18 @@ function M.load()
     local raw = ctx.zone and data.message(ctx.zone, q.msg);
     if not raw then return nil, ('message %d of zone %s not read'):format(q.msg, tostring(ctx.zone)); end
     local text = data.decodeBest(raw, ctx);
+    -- the game's own text, names and numbers in, when it is this message's (as many options)
+    local okS, shown = pcall(M.shown);
+    if okS and shown then
+        local st = data.decodeQuery(shown, { player = ctx.player, npc = ctx.npc, female = ctx.female });
+        if #st.options == #text.options then
+            text = st;
+            debug.log("choice: the game's own text");
+        else
+            debug.log("choice: the game's text has %d options, message %d has %d: read from the message",
+                #st.options, q.msg, #text.options);
+        end
+    end
     local list = data.visible(text, q.mask);
     if #list == 0 then return nil, ('message %d has no options'):format(q.msg); end
     if data.unread(text, list) then

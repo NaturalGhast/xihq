@@ -221,4 +221,72 @@ test('choice box: a see-through panel under the middle, answers indented, a star
     eq(choice.box, nil, 'gone with the choice');
 end)
 
+-- the game's own text of the open choice (lib/choicetext): its routine's operands, the ready byte, the buffer
+test('choicetext: the game\'s text, only when ready and laid out as worked out', function ()
+    local ct = require('lib.choicetext');
+    local F, READY, TEXT = 0x1000, 0x5000 + 0x7F0, 0x5000;
+    local mem = { [F + ct.READY] = READY, [F + ct.TEXT] = TEXT };
+    local flag, buf = 1, 'Teleport where?\11Never mind.\7Port Windurst.\7\0junk';
+    ct.find = function (sig) eq(sig, ct.SIG, 'its signature'); return F; end
+    ct.r32 = function (a) return mem[a]; end
+    ct.r8 = function (a) eq(a, READY, 'the ready byte'); return flag; end
+    ct.rstr = function (a, n) eq(a, TEXT, 'the buffer'); eq(n, 0x7F0, 'its size'); return buf; end
+    ct.at = nil;
+    eq(ct.read(), 'Teleport where?\11Never mind.\7Port Windurst.\7', 'cut at its NUL');
+    flag = 0;
+    eq(ct.read(), nil, 'not ready: none');
+    flag, buf = 1, 'You obtain a potion.\7\0';
+    eq(ct.read(), nil, 'no question: not a choice');
+    mem[F + ct.READY] = READY + 4;
+    ct.at = nil;
+    eq(ct.read(), nil, 'another layout: never read');
+    ct.find = function () return 0; end
+    ct.at = nil;
+    eq(ct.read(), nil, 'not found: none');
+    ct.at = nil;
+end)
+
+local function dialogFile(msgs)
+    local offs, body, at = {}, {}, #msgs * 4;
+    for i, m in ipairs(msgs) do offs[i] = at; body[i] = m; at = at + #m; end
+    local plain = {};
+    for i = 1, #msgs do plain[#plain + 1] = u32(offs[i]); end
+    for i = 1, #msgs do plain[#plain + 1] = body[i]; end
+    plain = table.concat(plain);
+    local x = plain:gsub('.', function (c) return string.char(bit.bxor(c:byte(), 0x80)); end);
+    return u32(0x10000000 + #plain) .. x;
+end
+
+test('choice: the game\'s own text wins over the work slots (home point "Teleport where?")', function ()
+    local choice = require('modules.ui.windows.choice');
+    local saved = { choice.find, choice.context, choice.shown, choice.zoneName, data.readFile, data.workLocal };
+    local zone = '\1\5\56\130\129\128\128';   -- zone (38), slot 1
+    local zone2 = '\1\5\56\130\130\128\128';  -- slot 2
+    data.readFile = function () return dialogFile({ 'x\0',
+        'Teleport where?\7\11Never mind.\7' .. zone .. '.\7' .. zone2 .. '.\7Next page.\127\49\0\7' }); end
+    choice.find = function () return { msg = 1, cursor = 2, mask = 0xFFFFFFF8, ops = { 0x8000, 0, 0 }, ev = 1 }, 7; end
+    choice.context = function () return { zone = 230, player = 'Ghast', params = {} }; end
+    choice.zoneName = function (id) return ({ [240] = 'Port Windurst', [241] = 'Windurst Woods', [2] = 'Carpenters\' Landing' })[id]; end
+    -- the work as seen in game: slot 1 right by chance, slot 2 not the list's
+    data.workLocal = function (_, n) return ({ [38] = 240, [39] = 2 })[n]; end
+    choice.shown = function ()
+        return 'Teleport where?\7\11Never mind.\7Port Windurst.\7Windurst Woods.\7Next page.\127\49\0\7';
+    end
+    local q = choice.load();
+    eq(q and #q.list, 3, 'three shown');
+    eq(q.list[2][1], 'Port Windurst.', 'row 2');
+    eq(q.list[3][1], 'Windurst Woods.', 'row 3: the game\'s, not the slot\'s');
+    eq(q.cursor, 3, 'cursor on option 2');
+    eq(q.question, 'Teleport where?', 'question');
+    -- a text that isn't this message's (other options): the message's own reading
+    choice.shown = function () return 'Which?\11Yes.\7No.\7\0'; end
+    q = choice.load();
+    eq(q and q.list[3][1], 'Carpenters\' Landing.', 'from the message when the game\'s text differs');
+    -- none ready: the same
+    choice.shown = function () return nil; end
+    q = choice.load();
+    eq(q and #q.list, 3, 'none ready: the message');
+    choice.find, choice.context, choice.shown, choice.zoneName, data.readFile, data.workLocal = unpack(saved);
+end)
+
 return results;
