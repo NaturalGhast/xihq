@@ -51,7 +51,8 @@ reads them from your own XIV installation.
 - **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
   Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House,
   opened by key or from XIV's seven **Main Menu** buttons at the bottom right, plus a System menu on Esc.
-  Pick a quest or mission in the Journal for its details. [More](docs/windows.md)
+  Pick a quest or mission in the Journal for its details. A **Treasure Pool** opens when something
+  drops: each item's time left, the best lot, Lot, Pass and Pass All. [More](docs/windows.md)
 - **The Mog House Moogle** in XI:HQ's windows: **Storage** and the **Mog Safe** with drag and drop,
   **Change Jobs** with each job's level, and the **Delivery Box** (Receive and Send).
   [More](docs/windows.md#the-moogle)

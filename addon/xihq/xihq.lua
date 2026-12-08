@@ -652,6 +652,8 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
     pcall(require('modules.ui.cmdmenu').tick);   -- the game's command menu, opened anyway: closed
+    pcall(require('modules.ui.loot').tick);      -- the treasure pool read from the client; the game's own kept shut
+    pcall(require('modules.ui.windows.loot').tick);
     -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);

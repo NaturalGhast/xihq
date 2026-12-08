@@ -56,6 +56,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.moogle').def);
     wm.register(require('modules.ui.windows.mogstore').def);
     wm.register(require('modules.ui.windows.delivery').def);
+    wm.register(require('modules.ui.windows.loot').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.
@@ -132,6 +133,8 @@ function M.init(settings, opts)
     require('modules.ui.windows.moogle').init(wm);
     require('modules.ui.windows.mogstore').init(wm);
     require('modules.ui.windows.delivery').init(wm);
+    -- the treasure pool: XIHQ's window, opened by a drop (the game's own pool never shows)
+    require('modules.ui.windows.loot').init(settings);
     require('modules.ui.moogle').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     -- K.O.: XIHQ's box in place of the game's; Return to Home Point presses Enter for the game's K.O. menu
     local ko = require('modules.ui.windows.ko');
@@ -164,6 +167,7 @@ function M.settingsChanged(settings)
     settings.macro_folders = settings.macro_folders or {};
     require('modules.ui.game').S = settings;
     require('modules.ui.zoning').S = settings;
+    require('modules.ui.windows.loot').S = settings;
     ptradeOn(settings);
 end
 
@@ -215,6 +219,8 @@ function M.nativeHidden(focus)
     if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
     -- the game's K.O. menu (and its help line, as the focus): XIHQ's box takes its place
     if require('modules.ui.windows.ko').up() then base.dead = true; end
+    -- the game's treasure pool and its Lot / Pass box: XIHQ's Treasure Pool takes their place (modules/ui/loot)
+    for n in pairs(require('modules.ui.loot').NATIVE) do base[n] = true; end
     -- the game's number box (a Treasure Casket's lock): XIHQ's box asks it (modules/ui/numbox)
     if require('modules.ui.numbox').shown() then base[require('lib.numentry').MENU] = true; end
     -- the Mog House Moogle's menus: XIHQ's window shows them (modules/ui/moogle)

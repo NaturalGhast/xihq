@@ -1854,12 +1854,12 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     eq(ui.nativeHidden().buff, nil, "XIHQ's Buffs hidden: the game's status icons show");
     wm.open('buffs');
     wm.open('party');
-    -- (no HUD pieces: the command menu, never drawn while XIHQ is on (modules/ui/cmdmenu), and the server's
-    -- menu, asked in XIHQ's choice box)
+    -- (no HUD pieces: the command menu, never drawn while XIHQ is on (modules/ui/cmdmenu), the server's
+    -- menu, asked in XIHQ's choice box, and the treasure pool's two, XIHQ's Treasure Pool in their place)
     local function onlyCommandMenu(t)
         local n = 0;
         for _ in pairs(t or {}) do n = n + 1; end
-        return n == 2 and t.playermo == true and t.gmtell == true;
+        return n == 4 and t.playermo == true and t.gmtell == true and t.loot == true and t.lootope == true;
     end
     S.native_hud = true;
     local hn = ui.nativeHidden();
@@ -1956,7 +1956,8 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     local n = 0;
     for _ in pairs(h) do n = n + 1; end
     S.native_hud = false;
-    eq(n == 2 and h.playermo and h.gmtell, true, "Show the game's own HUD: all drawn (not the command or server menu)");
+    eq(n == 4 and h.playermo and h.gmtell and h.loot and h.lootope, true,
+        "Show the game's own HUD: all drawn (not the command or server menu, nor the treasure pool)");
     S.enabled = false;
     h = ui.nativeHidden();
     S.enabled = true;
@@ -8976,4 +8977,72 @@ test('talk: at the title screen and character select none of the game menus are 
     talk.keptHidden = {};
 end);
 
+
+test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass All only on clicks', function ()
+    local loot = require('modules.ui.loot');
+    local lw = require('modules.ui.windows.loot');
+    local net = require('modules.ui.net');
+    local P = require('modules.ui.pkt');
+    local wm = ui.wm;
+    local realClicked = imgui.IsItemClicked;
+    local clickId;
+    local function find(slot, id)
+        local b = {};
+        for k = 1, 0x40 do b[k] = 0; end
+        b[1], b[2] = 0xD2, 0x20;
+        b[0x10 + 1], b[0x11 + 1] = id % 256, math.floor(id / 256);
+        b[0x14 + 1] = slot;
+        net.packet_in({ id = 0x0D2, data = P.bytes(b) });
+    end
+    local function gone(slot)
+        local b = {};
+        for k = 1, 0x38 do b[k] = 0; end
+        b[1], b[2] = 0xD3, 0x1C;
+        b[0x14 + 1], b[0x15 + 1] = slot, 3;
+        net.packet_in({ id = 0x0D3, data = P.bytes(b) });
+    end
+    local ok, err = pcall(function ()
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    loot.reset();
+    lw.V.open = false;
+    S.loot_open = nil;
+    packets = {};
+    eq(require('modules.ui.hudlayout').name(wm.defs.loot), 'Treasure Pool', 'a HUD Layout element');
+    frames(1); noErrors();
+    eq(wm.hudInfo.loot.show, false, 'empty: not shown');
+    find(0, 4112); find(1, 16465);
+    eq(lw.V.open, true, 'a drop opens it');
+    frames(2); noErrors();
+    eq(wm.hudInfo.loot.show, true, 'shown');
+    eq(wm.hudInfo.loot.h, lw.height() * wm.hudInfo.loot.s, 'as tall as its rows');
+    eq(#packets, 0, 'nothing sent by itself');
+    clickId = '##lootlot0'; frames(1); clickId = nil; frames(1); noErrors();
+    eq(#packets, 1, 'one click, one lot');
+    eq(packets[1].id, 0x041); eq(packets[1].data[5], 0, 'slot 0');
+    clickId = '##lootpassall'; frames(1); clickId = nil; frames(1); noErrors();
+    eq(#packets, 2, 'Pass All: the one not lotted');
+    eq(packets[2].id, 0x042); eq(packets[2].data[5], 1, 'slot 1');
+    clickId = '##loothead'; frames(1); clickId = nil;
+    eq(lw.V.open, false, 'the title folds it');
+    frames(1); noErrors();
+    eq(wm.hudInfo.loot.show, true, 'folded: still a line');
+    -- the setting off: a drop leaves it folded
+    S.loot_open = false;
+    find(2, 4112);
+    eq(lw.V.open, false, 'not opened');
+    -- emptied: gone, and folded for the next drop
+    S.loot_open = nil;
+    lw.V.open = true;
+    gone(0); gone(1); gone(2);
+    lw.tick();
+    eq(lw.V.open, false, 'folded');
+    frames(1); noErrors();
+    eq(wm.hudInfo.loot.show, false, 'not shown');
+    eq(#packets, 2, 'no more sent');
+    end);
+    imgui.IsItemClicked = realClicked;
+    loot.reset();
+    lw.V.open, S.loot_open = false, nil;
+    if not ok then error(err, 0); end
+end);
 return results;

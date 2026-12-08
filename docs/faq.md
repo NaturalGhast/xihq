@@ -117,6 +117,11 @@ plugin (Minimap): to turn it off, take `/load minimap` out of `Ashita\scripts\de
 What XI:HQ turns off stays off, in classic mode and after XI:HQ unloads, until you load it again by hand
 (`/addon load xiui`). `/xihq others` lists them and asks again.
 
+## Does XI:HQ lot or pass for me?
+
+No. **Lot**, **Pass** and **Pass All** in the [Treasure Pool](windows.md#treasure-pool) send only when you
+click them. There's no automatic lotting.
+
 ## Can I change the keys?
 
 Yes, every one. `/xihq`, the **Keybind** page (or Esc, then **Keybinds**):

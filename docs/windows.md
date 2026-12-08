@@ -113,9 +113,29 @@ The rest of the game's HUD goes too while XI:HQ is on:
   targeted no longer reach the game at all.
 - its **K.O.** window: XI:HQ's box near the top shows the time left to be raised (from when you fell; not
   shown if XI:HQ was loaded after) and **Return to Home Point**, which asks first.
+- its **treasure pool** and its Lot / Pass box: never drawn, and closed if they come up. XI:HQ's
+  [Treasure Pool](#treasure-pool) takes their place.
 
 **Show the game's own HUD** (same page) draws them all again, to compare. Classic mode (Ctrl+Shift+X)
 gives the game everything back.
+
+## Treasure Pool
+
+When something drops, the **Treasure Pool** opens on its own and lists what's in the pool, oldest first:
+
+- each item's icon (hover it for the item's tooltip and who has lotted or passed), its name and a bar with
+  the time it has left. An item stays 5 minutes, or until everyone has lotted or passed.
+- your lot (or *Passed*) and the best lot so far, with who holds it.
+- **Lot** and **Pass** on each item, and **Pass All** for every item you haven't lotted or passed yet.
+  Lot is greyed for a Rare item you already have. Passing after lotting takes your lot back.
+- When the pool is full (10/10), the next drop pushes out the oldest item that isn't Rare or Ex. That item
+  shows *Out on next drop*.
+
+Click its title to fold it to one line: the count and the time left on the soonest item. Click again to
+open it. It goes when the pool is empty. Move and size it in [HUD Layout](hud-layout.md) (*Treasure Pool*).
+
+The game prints finds, lots and results in chat as usual. Nothing is lotted or passed unless you click.
+Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn show as `—`.
 
 ## Targeting
 
@@ -205,6 +225,7 @@ server module. Areas it can't learn show as not known.
 | Tab cycles enemies (Shift+Tab: back) | Off: Tab is the game's own. |
 | Click someone to target them | Off: clicks are the game's. |
 | Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
+| Open the Treasure Pool on a drop | Off: it stays a one-line notice until clicked. See [Treasure Pool](#treasure-pool). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
 | Hide during events and cutscenes | XI:HQ's windows and HUD step aside while an event runs. The game's own HUD stays hidden too. |
 | Zone changes | The fade, and the zone name while loading. |
