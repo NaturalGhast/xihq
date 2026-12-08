@@ -681,6 +681,7 @@ local function help()
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
     say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone change fade and title.');
+    say('/xihq stop - stop the macros running.');
     say('/xihq targetmark [on|off | arrow|ring|self on|off | size 0.5-2 | opacity 0.1-1 | probe] - target arrow and ring.');
     say('/xihq statuscheck - why a status effect is missing.');
     say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
@@ -724,6 +725,9 @@ ashita.events.register('command', 'xihq_command', function (e)
         pcall(require('modules.ui.zoning').comeBack);   -- and anything faded out, back
     elseif #args == 2 and args[2]:any('toggle') then
         xui.setClassic(rawget(xui.settings, 'classic') ~= true);
+    elseif #args == 2 and args[2]:any('stop') then
+        local n = require('modules.ui.macrolang').stopAll();
+        say(n > 0 and ('Stopped %d macro%s.'):format(n, n == 1 and '' or 's') or 'No macros running.');
     elseif args[2]:any('chat') and args[3] then
         s.enabled = args[3]:any('on', '1', 'true');
         save();

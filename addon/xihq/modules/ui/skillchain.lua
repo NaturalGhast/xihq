@@ -192,7 +192,7 @@ function M.forAction(a, target)
         if how == 'e' then return M.withElement(c, M.ELEMENT_OF[what]); end
         if how == 'lines' then
             local game = require('modules.ui.game');
-            for _, x in ipairs(game.macroActions(a.macroText or '')) do
+            for _, x in ipairs(a.id and game.macroNow(a.id).actions or game.macroActions(a.macroText or '')) do
                 if x.kind == 'ws' or x.kind == 'ma' then
                     local r = game.resolve(x);
                     return r and M.forAction(r, target) or nil;

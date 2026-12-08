@@ -220,6 +220,97 @@ In the editor:
 Choose *From its lines* (its first weapon skill or spell), a weapon skill property, or a spell element.
 *Off* turns it off.
 
+### Macro lines
+
+XI:HQ reads these lines itself, so the game never sees them. Any other line is sent to the game as written.
+Hover **?** beside *Commands* in the editor for a short list.
+
+| Line | Does |
+|---|---|
+| `/wait 2`, or `<wait 2>` at the end of a line | waits 2 seconds before the next line |
+| `/call Pact Punch` | runs the macro named *Pact*. Inside it, `$1` is `Punch`, `$2` the next word, `$*` all of them. Use quotes for a name with spaces |
+| `/slot 3 5`, `/slot pet 4`, `/slot pet2 4` | presses that hotbar slot, using whatever it shows now |
+| `/if ...` `/elif ...` `/else` `/end` | runs lines only when a condition holds. A condition is checked when its line is reached |
+| `/first Apogee \| Mana Cede` | sends the first one that's ready: learned, off recast, with the MP/TP it needs |
+| `/gear "BP Delay"`, `/gear 41`, `/gear before` | puts on a gear set by name or number. `before` is the set you wore before the macro started |
+| `/stop` | ends the macro here |
+
+**Conditions** can be combined with `and`, `or` and `not`. A list such as `pet=Ifrit,Ramuh` matches any of
+its names.
+
+- `pet` (any pet out), `pet=Ifrit`, `head=Valoredge`, `frame=Sharpshot`
+- `job=SMN`, `sub=WHM`, `level>=75`
+- `buff=Astral Flow`
+- `mp`, `mpp`, `tp`, `hp`, `hpp`, `pethpp`, `pettp`, compared with a number: `>=`, `>`, `<=`, `<`, `=`, `!=`
+- `ready=Apogee`, `charges>=2` (BST Ready charges), `maneuvers>=3`, `maneuvers.Fire<1`
+- `target=enemy`, `player`, `npc`, `pet`, `me` or `none`
+- `skillchain` (your target has a skillchain open), `skillchain=Fusion`, `burst=Fire`
+- `day=Firesday`, `weather=Fire`
+- `$1 is physical`, `magical`, `ward`, `heal`, `astral`, `rage` or `ready`: what kind of pet move it is
+
+**Placeholders** are filled in when their line runs:
+
+| Placeholder | Becomes |
+|---|---|
+| `<bp.rage.1>`, `<bp.ward.2>` | your avatar's first Blood Pact: Rage, second Ward... |
+| `<bp.rage.last>`, `<bp.ward.last>` | the newest one you've learned |
+| `<bp.astral>` | its Astral Flow pact |
+| `<ready.1>`, `<ready.last>` | your pet's Ready moves (BST) |
+| `<pet>` | your pet's name |
+| `<spirit.day>`, `<spirit.weather>` | the elemental spirit for today's day or the weather |
+| `{Carbuncle: Poison Nails \| Ifrit: Punch \| *: Assault}` | a choice by pet. `*` matches any other pet. An empty choice skips the line |
+
+Blood Pacts are numbered in the order each avatar learns them, and the numbers count pacts you haven't
+learned yet. So `<bp.rage.3>` is always Ifrit's Burning Strike. A position you haven't learned stops the
+macro.
+
+`{...}` works anywhere on a line, gear included:
+
+```
+/equip head {Carbuncle: "Glyphic Horn +1" | *: }
+/gear {Garuda, Ramuh: "BP Magical" | *: "BP Physical"}
+```
+
+A `/pet`, `/ja` or `/ma` line without a target gets one, the same way a hotbar slot picks it: `<t>` for a
+Rage, `<me>` for a Ward.
+
+**Example: one macro for every Blood Pact.** Name it *Pact*:
+
+```
+/gear "BP Delay"
+/pet $1 <wait 1>
+/if $1 is physical
+/gear "BP Physical" <wait 4>
+/elif $1 is magical
+/gear "BP Magical" <wait 6>
+/else
+/gear "BP Ward" <wait 2>
+/end
+/gear "Idle"
+```
+
+Then, on the Hotbars page under *Pet bars*, set **Blood Pact moves run through** to *Pact*. Every pact on
+your pet bars now runs through it. Or put `/call Pact <bp.rage.1>` on an ordinary hotbar slot, and it
+fires whichever avatar is out. *Ready moves run through* does the same for BST, and *Summons run through*
+for SMN's summon list, with the summon as `$1`.
+
+**The editor**:
+
+- **Problems** under the box are listed by line. A macro with an error won't run.
+- **Preview** shows what a press would send right now, with your current pet, buffs and target, and where
+  it would stop. It sends nothing.
+- On a hotbar, hovering a macro that uses these lines shows what it would send now. If it would stop (no
+  pet out, a pact not learned yet), it's greyed out.
+
+**Limits**:
+
+- One press runs the macro once. Nothing repeats, and nothing runs unless pressed.
+- Lines go out one per frame, in order.
+- A macro can call another up to 4 deep, and can't call itself.
+- One run sends at most 30 commands and lasts at most 60 seconds. At most 4 macros run at once, and a
+  macro still running ignores another press.
+- Zoning or being knocked out ends any running macro. `/xihq stop` ends them all.
+
 ## Your own icons
 
 Spells, abilities, weapon skills, general actions and macros can show a picture of your own instead of

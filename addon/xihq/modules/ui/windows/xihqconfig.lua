@@ -477,6 +477,23 @@ local function hotbarsPage(ctx)
         end
         choice(ctx, '##xc_petalign', 'Pet commands align', nil, ALIGN[pets.stripAlign()], aligns);
     end
+    -- pet moves (and SMN's summons) through a macro of yours: it gets the move's name as $1 (modules/ui/macrolang)
+    local petJob = pets.petJob();
+    if petJob == 'SMN' or petJob == 'BST' then
+        local ml, game = require('modules.ui.macrolang'), require('modules.ui.game');
+        local function macroChoice(id, text, help, what)
+            local cur = ml.through(petJob, what);
+            local m = cur and game.macro(cur);
+            local opts = { { 'None', function () ml.setThrough(petJob, what, nil); end } };
+            for _, mm in ipairs(game.macroList()) do
+                opts[#opts + 1] = { mm.name, function () ml.setThrough(petJob, what, mm.id); end };
+            end
+            choice(ctx, id, text, help, m and ((m.name ~= '' and m.name) or ('Macro ' .. cur)) or 'None', opts);
+        end
+        macroChoice('##xc_petmove', ('%s moves run through'):format(petJob == 'SMN' and 'Blood Pact' or 'Ready'),
+            'A macro of yours, with the move as $1.', 'move');
+        if petJob == 'SMN' then macroChoice('##xc_petsummon', 'Summons run through', 'A macro of yours, with the summon as $1.', 'summon'); end
+    end
     if petNow then
         local from = {};
         for _, k in ipairs(pets.keys()) do

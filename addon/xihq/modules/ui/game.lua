@@ -104,9 +104,16 @@ function M.use(a)
         if not m then return nil; end
         local why = M.macroBlocked(a.id);
         if why then M.say(why); return nil; end
+        if not require('modules.ui.macrolang').start(a.id, a.args) then return nil; end
         M.macroRan[a.id] = M.now();
-        M.runMacro(m.text);
         return m.name or 'macro';
+    end
+    -- a pet move (a Blood Pact, a Ready move) or a summon, through the macro the Hotbars page names for it
+    if not a.direct and (a.kind == 'pet' or a.kind == 'ma') then
+        local okT, through = pcall(function () return require('modules.ui.macrolang').throughFor(a); end);
+        if okT and through and M.macro(through) then
+            return M.use({ kind = 'macro', id = through, args = { a.name } }) and a.name or nil;
+        end
     end
     if a.kind == 'item' and a.id then
         local act, why = M.itemAction(a.id);
@@ -816,6 +823,45 @@ function M.macroActions(text)
     return out;
 end
 
+-- What each macro would do now (its lines resolved: modules/ui/macrolang), kept a moment: [id] = { at, actions,
+-- why (where it would stop), rows }.
+M.nowCache = {};
+M.NOW_FOR = 0.25;
+
+---What macro id would do if pressed now: { actions = { action, ... } (the spells and abilities it would use),
+---why (where it would stop, or nil), rows (Preview's) }.
+function M.macroNow(id)
+    local c = M.nowCache[id];
+    local t = M.now();
+    if c and t - c.at >= 0 and t - c.at < M.NOW_FOR then return c; end
+    local m = M.macro(id);
+    c = { at = t, actions = {}, rows = {} };
+    M.nowCache[id] = c;   -- (first: a macro calling back into this one, with its recasts followed, finds it)
+    if m then
+        local ml = require('modules.ui.macrolang');
+        local ok, p = pcall(ml.preview, m.text or '', (m.name ~= '' and m.name) or ('Macro ' .. id), id);
+        if ok and p then
+            c.why, c.rows = p.why, p.rows;
+            for _, r in ipairs(p.rows) do
+                local a = r.action;
+                if not a then
+                    local verb, rest = (r.cmd or ''):match('^/(%a+)%s+(.+)$');
+                    local class = verb and M.VERBS[verb:lower()];
+                    local name = class and (rest:match('^"([^"]+)"') or rest:match('^(.-)%s+<') or rest);
+                    a = name and M.actionByName(class, name);
+                    if not a and verb and verb:lower() == 'pet' and name then
+                        local okP, e = pcall(function () return require('modules.ui.pethotbar').abilities().byName[name]; end);
+                        if okP and e then a = { kind = 'pet', id = e.id, name = e.name, timer = e.timer }; end
+                    end
+                end
+                if a then c.actions[#c.actions + 1] = a; end
+            end
+        end
+    end
+    M.nowCache[id] = c;
+    return c;
+end
+
 ---Seconds until a macro can run again: its own cooldown, and (follow) its actions' recasts.
 function M.macroRecast(id)
     local m = M.macro(id);
@@ -825,7 +871,7 @@ function M.macroRecast(id)
     local ran = M.macroRan[id];
     if r.cooldown > 0 and ran then left = math.max(0, r.cooldown - (M.now() - ran)); end
     if r.follow then
-        for _, a in ipairs(M.macroActions(m.text)) do
+        for _, a in ipairs(M.macroNow(id).actions) do
             local ok, t = pcall(M.recast, a);
             if ok and t > left then left = t; end
         end
@@ -839,6 +885,8 @@ function M.macroBlocked(id)
     if not m then return nil; end
     local name = (m.name and m.name ~= '') and m.name or ('Macro ' .. id);
     local r = M.macroRules(m);
+    local prog = require('modules.ui.macrolang').parse(m.text);
+    if #prog.errors > 0 then return ('%s: line %d: %s.'):format(name, prog.errors[1].n, prog.errors[1].msg); end
     local wait = M.macroRecast(id);
     if wait > 0 then return ('%s is not ready (%s).'):format(name, require('modules.ui.widgets').fmtTime(wait)); end
     local me = (r.mp > 0 or r.tp > 0) and M.me() or nil;
@@ -906,6 +954,12 @@ function M.macroSteps(text)
     return steps;
 end
 
+---Runs a macro now, whatever its rules say (the editor's and Actions' Run).
+function M.runMacroId(id)
+    return require('modules.ui.macrolang').start(id);
+end
+
+---Sends a text's lines on their waits (no directives: XIHQ's own lines are macrolang's, by id).
 function M.runMacro(text)
     local now = os.clock();
     local steps = M.macroSteps(text);
@@ -918,6 +972,7 @@ end
 ---Sends the commands whose wait is over (every frame).
 function M.tick()
     pcall(function () require('modules.ui.casting').tick(); end);   -- the recasts your spells really get
+    pcall(function () require('modules.ui.macrolang').tick(); end);   -- macros running
     if #M.pending == 0 then return; end
     local now, keep = os.clock(), {};
     for _, p in ipairs(M.pending) do

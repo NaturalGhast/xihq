@@ -180,6 +180,26 @@ function M.lines(a, hint)
             add({ line, theme.C.text, 13 });
         end
     end
+    -- what it would send now, when its lines are XIHQ's (a /call, a placeholder...): and where it would stop
+    if a.kind == 'macro' and a.id then
+        local okN, now = pcall(game.macroNow, a.id);
+        local plain = true;
+        for _, line in ipairs(a.lines or {}) do
+            if line:find('[{$]') or line:find('<bp%.') or line:find('<ready%.') or line:find('<pet>') or line:find('<spirit%.')
+                or line:lower():match('^%s*/(%a+)') and ({ call = 1, slot = 1, ['if'] = 1, first = 1, gear = 1 })[line:lower():match('^%s*/(%a+)')] then
+                plain = false; break;
+            end
+        end
+        if okN and now and not plain then
+            add('');
+            add({ 'Now', theme.C.title, 13 });
+            for i, r in ipairs(now.rows or {}) do
+                if i > 6 then add({ ('... and %d more'):format(#now.rows - 6), theme.C.dim, 13 }); break; end
+                add({ r.cmd .. (r.note and ('  (' .. r.note .. ')') or ''), theme.C.text, 13 });
+            end
+            if now.why then add({ now.why, theme.C.bad, 13 }); end
+        end
+    end
     -- where it comes from: the job and level you have it at (green once yours), and every job that learns it
     local okP, mine, myLevel = pcall(function ()
         local p = AshitaCore:GetMemoryManager():GetPlayer();

@@ -3,7 +3,9 @@
 * folder, the job it belongs to (any, or one: your support job's macros can follow your support job on the
 * hotbars), its tooltip, its rules (the MP / TP it needs, a cooldown, waiting on its actions' recasts: a
 * hotbar or Actions won't run it before), what it does in a skillchain (so the hotbars light it up when it
-* would close one or burst one), and its commands, one a line. Changes are kept as you type; Run sends it, Delete removes it. Drag the
+* would close one or burst one), and its commands, one a line (XIHQ's own lines: modules/ui/macrolang; ? lists
+* them, the problems show under the box by line, Preview what a press would send now). Changes are kept as you
+* type; Run sends it, Delete removes it. Drag the
 * macro's icon onto a hotbar; click it to choose a picture of your own (modules/ui/windows/iconpick).
 --]]
 
@@ -13,12 +15,45 @@ local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 local wm    = require('modules.ui.wm');
 
-local M = { id = nil, name = { '' }, text = { '' }, tip = { '' }, mp = { '' }, tp = { '' }, cd = { '' } };
+local M = { id = nil, name = { '' }, text = { '' }, tip = { '' }, mp = { '' }, tp = { '' }, cd = { '' }, preview = false };
 
 local function shown(v) v = tonumber(v); return (v and v > 0) and tostring(v) or ''; end
 local function amount(buf) local v = tonumber(buf[1]); return (v and v > 0) and v or nil; end
 
-local HELP = 'One command a line. /wait 2 pauses for 2 seconds.';
+local HELP = 'One command a line. /wait 2 pauses for 2 seconds. Hover ? for the rest.';
+
+-- The cheat sheet (the ? by Commands).
+M.CHEAT = {
+    { 'Macro lines', 'title' },
+    { '/wait 2  ·  <wait 2> at a line\'s end' },
+    { '/call Pact <bp.rage.1>   run another macro ($1, $2... in it)' },
+    { '/slot 3 5  ·  /slot pet 4   press a hotbar slot' },
+    { '/if pet=Ifrit and mp>=100 ... /elif ... /else ... /end' },
+    { '/first <ready.3> | <ready.1> | Sic   the first that is ready' },
+    { '/gear "BP Delay"  ·  /gear before   a gear set' },
+    { '/stop   end here' },
+    { 'Conditions', 'title' },
+    { 'pet  pet=Ifrit,Ramuh  head=  frame=  job=SMN  sub=WHM  level>=75' },
+    { 'buff=Astral Flow  mp mpp tp hp hpp pethpp pettp >= < = ...' },
+    { 'ready=Apogee  charges>=2  maneuvers>=3  maneuvers.Fire<1' },
+    { 'target=enemy|player|npc|pet|me|none  skillchain  skillchain=Fusion' },
+    { 'burst=Fire  day=Firesday  weather=Fire  $1 is physical|magical|ward|heal|astral' },
+    { 'not ...  ... and ...  ... or ...' },
+    { 'Placeholders', 'title' },
+    { '<bp.rage.N> <bp.ward.N> <bp.rage.last> <bp.astral> <ready.N> <pet>' },
+    { '<spirit.day> <spirit.weather>  $1..$9 $*' },
+    { '{Carbuncle: Poison Nails | Ifrit: Punch | *: Assault}  (empty: line skipped)' },
+};
+
+-- Problems with the text, kept until it changes: { text, list }.
+local checked = { text = nil, list = {} };
+local function problems(text)
+    if checked.text ~= text or checked.id ~= M.id then
+        local ok, list = pcall(require('modules.ui.macrolang').check, text, M.id);
+        checked = { text = text, id = M.id, list = ok and list or {} };
+    end
+    return checked.list;
+end
 
 ---Opens the editor on macro id.
 function M.edit(id)
@@ -185,23 +220,69 @@ local function draw(win)
     -- the commands, filling the rest
     ty = ty + 38 * s;
     W.label(dl, x0, ty, 'Commands', 14);
+    -- ? : the cheat sheet
+    local qx = x0 + W.measure('Commands', 14) + 10 * s;
+    imgui.SetCursorScreenPos({ qx, ty - 2 * s });
+    W.button('##mehelp', '?', 22 * s, 20 * s);
+    if imgui.IsItemHovered() and not W.drag then
+        local lines = {};
+        for _, c in ipairs(M.CHEAT) do
+            lines[#lines + 1] = c[2] == 'title' and { c[1], theme.C.title, 13 } or { c[1], theme.C.text, 12 };
+        end
+        W.tip(lines);
+    end
     local footH = 40 * s;
     local help = W.wrap(HELP, w, 13);
     local helpH = #help * 17 * s + 6 * s;
+    -- below the box: its problems, by line; or (Preview) what a press would send now
+    local rowH = 17 * s;
+    local list = problems(M.text[1] or '');
+    local rows = {};
+    if M.preview then
+        local ml = require('modules.ui.macrolang');
+        local okP, p = pcall(ml.preview, M.text[1] or '', a.name, M.id);
+        rows[#rows + 1] = { 'Preview: what a press sends now (nothing is sent)', theme.C.title };
+        if okP and p then
+            for _, r in ipairs(p.rows) do
+                rows[#rows + 1] = { ('%5.1f  %s%s'):format(r.t, r.cmd, r.note and ('   (' .. r.note .. ')') or ''), theme.C.text };
+            end
+            if #p.rows == 0 and not p.why then rows[#rows + 1] = { 'Nothing.', theme.C.dim }; end
+            if p.why then rows[#rows + 1] = { 'Stops: ' .. p.why, theme.C.bad }; end
+        else
+            rows[#rows + 1] = { tostring(p), theme.C.bad };
+        end
+    else
+        for _, e in ipairs(list) do
+            rows[#rows + 1] = { ('Line %d: %s'):format(e.n, e.msg), e.warn and theme.C.orange or theme.C.bad };
+        end
+    end
+    local shownRows = math.min(#rows, 9);
+    local listH = shownRows > 0 and (shownRows * rowH + 6 * s) or 0;
     local boxY = ty + 20 * s;
-    local boxH = math.max(60 * s, win.h - (boxY - y0) - helpH - footH);
+    local boxH = math.max(60 * s, win.h - (boxY - y0) - helpH - listH - footH);
     imgui.SetCursorScreenPos({ x0, boxY });
     imgui.InputTextMultiline('##metext', M.text, 4096, { w, boxH });
     if imgui.IsItemEdited() then keep(false); end
     if imgui.IsItemDeactivatedAfterEdit() then keep(true); end
     imgui.PopStyleColor(1);
-    for i, line in ipairs(help) do W.text(dl, x0, boxY + boxH + 4 * s + (i - 1) * 17 * s, line, theme.C.dim, 13); end
+    local ly = boxY + boxH + 4 * s;
+    for i = 1, shownRows do
+        local r = rows[i];
+        local text = (i == shownRows and #rows > shownRows) and ('... and %d more'):format(#rows - shownRows + 1) or r[1];
+        W.text(dl, x0, ly + (i - 1) * rowH, text, r[2], 13);
+    end
+    for i, line in ipairs(help) do W.text(dl, x0, ly + listH + (i - 1) * 17 * s, line, theme.C.dim, 13); end
 
     -- the foot: Run, Delete, Close
     local fy = y0 + win.h - footH + 8 * s;
     theme.rule(dl, x0, x0 + w, fy - 6 * s);
     imgui.SetCursorScreenPos({ x0, fy });
-    if W.button('##merun', 'Run', 100 * s) then keep(true); game.runMacro(m.text); end
+    if W.button('##merun', 'Run', 100 * s) then keep(true); game.runMacroId(M.id); end
+    imgui.SameLine(0, 8 * s);
+    if W.button('##meprev', M.preview and 'Problems' or 'Preview', 100 * s) then M.preview = not M.preview; end
+    if imgui.IsItemHovered() and not W.drag then
+        W.tip({ { M.preview and 'Show its problems' or 'What a press sends now', theme.C.dim, 13 } });
+    end
     imgui.SameLine(0, 8 * s);
     if W.button('##medel', 'Delete', 100 * s) then
         W.openMenu(('Delete "%s"?'):format(a.name), {

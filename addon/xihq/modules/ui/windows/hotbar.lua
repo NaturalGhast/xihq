@@ -275,6 +275,8 @@ local function drawBar(bar, win)
                     local badge = pt.badge(a);   -- Ready charges, maneuvers up
                     if badge then W.textRight(dl, x1 - 4 * s, y0 + 1 * s, badge, theme.C.title, 12, true, true); end
                 end
+                -- a macro that would stop now (no pet, a pact not learned yet...): greyed
+                if a.kind == 'macro' and game.macroNow(a.id).why then none = true; end
                 if none then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.08, 0.08, 0.08 }, 0.66), 4 * s);
                 elseif short then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.12, 0, 0 }, 0.55), 4 * s); end
                 if recast > 0 then recastOver(dl, x0, y0, x1, y1, a, recast, s); else M.recastDone(a, 0); end

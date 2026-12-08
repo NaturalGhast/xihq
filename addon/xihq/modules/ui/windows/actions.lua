@@ -247,7 +247,7 @@ local function macroMenu(m)
     local a = { kind = 'macro', id = m.id, name = m.name };
     local items = {
         { 'Edit', function () macroedit.edit(m.id); end },
-        { 'Run', function () game.runMacro(m.text); end },
+        { 'Run', function () game.runMacroId(m.id); end },
         { 'Set icon...', function () iconpick.pick(a); end },
     };
     if icons.path(a) then items[#items + 1] = { 'Reset icon', function () icons.reset(a); end }; end

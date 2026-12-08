@@ -4605,6 +4605,8 @@ test('macros: a tooltip, MP / TP it needs and a cooldown, respected when pressed
     m.tp = nil;
     eq(game.use(a), 'Nuke', 'run');
     eq(sent[1], '/ma "Cure" <t>');
+    game.tick(); game.tick();   -- its next line goes the frame after (modules/ui/macrolang)
+    eq(sent[2], '/p Nuking!');
     -- the cooldown: the hotbar counts it down, a second press waits
     now = 110;
     eq(game.recast(a), 20, '20s left');
