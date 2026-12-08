@@ -76,7 +76,9 @@ reads them from your own XIV installation.
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
   skillchain and magic burst highlights. **Items**, **gear** and **gear sets** go on them too: items show
   their count, and gear equips (a Warp Ring equips, then is used). A spell or ability turns red while
-  your target is out of its reach. [More](docs/hotbars.md)
+  your target is out of its reach. **Coming from XIUI?** XI:HQ can bring your XIUI hotbars over: it
+  offers once on first load, or use **Settings > Hotbars > From XIUI**
+  ([`/xihq import xiui`](docs/hotbars.md#bring-over-your-xiui-hotbars)). [More](docs/hotbars.md)
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/520c848d-4886-4fc8-902d-90186cae2951" alt="A fight in East Ronfaure: a Paralyze cast bar, the Wild Rabbit's target bar, two hotbars and the Battle chat tab" width="100%"><br>
