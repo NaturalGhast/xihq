@@ -64,6 +64,8 @@ M.itemName = function (id, form)
     local field = ({ singular = 'LogNameSingular', plural = 'LogNamePlural' })[form] or 'Name';
     return text(r[field]) or text(r.Name);
 end
+-- An item's tooltip by the mouse, drawn at once (the item windows' own: modules/ui/windows/itemtip).
+M.itemTip = function (id) return require('modules.ui.windows.itemtip').hover(id); end
 ---An item's article kind (0 a, 1 an, 2 a pair of, 3 a suit of: lib/eventdata M.ARTICLES), or nil.
 M.itemArticle = function (id)
     local r = AshitaCore:GetResourceManager():GetItemById(id);
@@ -150,6 +152,7 @@ function M.load()
     if okS and shown then
         local st = data.decodeQuery(shown, { player = ctx.player, npc = ctx.npc, female = ctx.female });
         if #st.options == #text.options then
+            st.items = text.items;   -- the same options: their items (the game's text has only their names)
             text = st;
             debug.log("choice: the game's own text");
         else
@@ -383,6 +386,9 @@ function M.draw(scale)
         if over and not q.chosen then   -- XIV's pointing hand over an answer
             pcall(function () require('modules.ui.cursor').point('link'); end);
         end
+        -- an answer naming an item (a casket's "a potion.", a reward): its tooltip, as XIHQ's windows show it
+        local hoverItem = over and q.list[over] and q.list[over][3];
+        if hoverItem then pcall(M.itemTip, hoverItem); end
         if q.mouse and (q.mouse[1] ~= mx or q.mouse[2] ~= my) then q.keyed = nil; end
         q.mouse = { mx, my };
         local at = (not q.chosen and not q.keyed and over) or q.cursor;

@@ -295,6 +295,67 @@ test('a casket\'s items and chances: read from the event\'s slots, each item wit
     eq(data.article(nil, 'apple'), 'an', 'no article given: by the name');
 end);
 
+test('a casket\'s item rows carry their items, for their tooltips; other rows none', function ()
+    package.loaded['lib.eventdata'] = nil;
+    local data = require('lib.eventdata');
+    local names = { [4112] = 'potion', [12816] = 'scale cuisses' };
+    local work = { [0] = 4112, 12816, 0, 0, 0, 0, 0, 0 };
+    local ctx = { params = {}, work = function (n) return work[n] or 0; end,
+        itemName = function (id) return names[id]; end, itemArticle = function () return 0; end };
+    local q = data.decodeBest(PICK, ctx);
+    local list = data.visible(q, 0x1F8);
+    eq(#list, 3, 'none of them, two items');
+    eq(list[1][3], nil, '"None of them.": no item');
+    eq(list[2][3], 4112, 'a potion: 4112');
+    eq(list[3][3], 12816, 'scale cuisses: 12816');
+    q = data.decodeQuery(CHANCES, ctx);
+    eq(next(q.items), nil, 'no items in "Give up / Enter / Examine"');
+end);
+
+test('the choice box: an item row hovered shows that item\'s tooltip', function ()
+    local saved = {};
+    for _, k in ipairs({ 'imgui', 'modules.ui.theme', 'modules.ui.widgets', 'modules.ui.windows.choice', 'lib.gamestate', 'lib.debug' }) do
+        saved[k] = package.loaded[k];
+    end
+    local mouse = { -1, -1 };
+    local dl = setmetatable({}, { __index = function () return function () end; end });
+    package.loaded['imgui'] = setmetatable({
+        GetIO = function () return { DisplaySize = { x = 1920, y = 1080 } }; end,
+        GetMousePos = function () return mouse[1], mouse[2]; end,
+        Begin = function () return true; end,
+        GetWindowDrawList = function () return dl; end,
+    }, { __index = function () return function () end; end });
+    package.loaded['modules.ui.theme'] = { s = 1, u32 = function () return 0; end };
+    package.loaded['modules.ui.widgets'] = { measure = function () return 100, 14; end,
+        wrap = function (t) return { t }; end, text = function () end };
+    package.loaded['lib.gamestate'] = {};
+    package.loaded['lib.debug'] = { on = false, log = function () end };
+    package.loaded['modules.ui.windows.choice'] = nil;
+    local ok, err = pcall(function ()
+        local choice = require('modules.ui.windows.choice');
+        choice.cursorShown = function () return true; end
+        local tipped = {};
+        choice.itemTip = function (id) tipped[#tipped + 1] = id; return true; end
+        choice.q = { question = 'Which item will you obtain?', cursor = 1,
+            list = { { 'None of them.', 0 }, { 'a potion.', 1, 4112 }, { 'a pair of scale cuisses.', 2, 12816 } } };
+        choice.draw(1);
+        eq(#tipped, 0, 'not hovered: no tooltip');
+        local function over(pos)
+            local r = choice.rows[pos];
+            mouse = { (r[1] + r[3]) / 2, (r[2] + r[4]) / 2 };
+            choice.draw(1);
+        end
+        over(3);
+        eq(tipped[1], 12816, 'the scale cuisses\' tooltip');
+        over(1);
+        eq(#tipped, 1, '"None of them.": none');
+        over(2);
+        eq(tipped[2], 4112, 'the potion\'s');
+    end);
+    for k, v in pairs(saved) do package.loaded[k] = v; end
+    if not ok then error(err, 0); end
+end);
+
 -- ------------------------------------------------------------ XIHQ's box
 
 test('XIHQ\'s number box: a casket\'s, with its chances; gives what is typed or clicked', function ()
