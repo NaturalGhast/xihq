@@ -16,7 +16,7 @@ Attach: the pet in the party list image.
 # XI:HQ 0.9.1
 -# Beta update · XI: Forever Offline on Ashita v4
 
-**From 0.9.0:** download `xihq-0.9.1.zip` from <https://github.com/NaturalGhast/xihq/releases> and replace your `Ashita\addons\xihq` folder. Settings are kept. It's the last update by hand: from 0.9.1 on, XI:HQ updates itself.
+**From 0.9.0:** download `xihq-0.9.1.zip` from <https://github.com/NaturalGhast/xihq/releases> and replace your `Ashita\addons\xihq` folder, then `/addon reload xihq`. Settings are kept. Needs Ashita 4.3 or newer. It's the last update by hand: from 0.9.1 on, XI:HQ updates itself.
 
 ## Updates in game
 XI:HQ checks GitHub's releases once a day and says when a new one is out. `/xihq update` downloads it, checks its checksum, installs it and reloads. Settings are kept.

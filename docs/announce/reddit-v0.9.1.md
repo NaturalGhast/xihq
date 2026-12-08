@@ -13,13 +13,13 @@ Nothing is attached from the repo.
 ## Title
 
 ```text
-XI:HQ 0.9.1 beta: a XIV-style interface and controls for XI on Ashita v4. Testers wanted
+XI:HQ 0.9.1 beta: a new interface and controls for Final Fantasy XI (FFXI) on Ashita v4, modelled on Final Fantasy XIV. Testers wanted
 ```
 
 ## Body
 
 ````text
-**XI:HQ** is an Ashita v4 add-on that replaces XI's interface with one modelled on XIV's: windows you open with a key and drag anywhere, hotbars, a tabbed chat window, an NPC talk box and a HUD you lay out yourself, plus mouselook, WASD movement and a jump. **Ctrl+Shift+X** switches back to the game's own interface at any time.
+**XI:HQ** is an Ashita v4 add-on that replaces the interface of Final Fantasy XI (FFXI) with one modelled on Final Fantasy XIV's: windows you open with a key and drag anywhere, hotbars, a tabbed chat window, an NPC talk box and a HUD you lay out yourself, plus mouselook, WASD movement and a jump. **Ctrl+Shift+X** switches back to the game's own interface at any time.
 
 [Screenshot: town, Character and Inventory](https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c) · [GIF: running and jumping in North Gustaberg](https://github.com/user-attachments/assets/294cffcb-ea0e-417c-8ec4-0c9632ae33e7) · [Screenshot: a fight](https://github.com/user-attachments/assets/520c848d-4886-4fc8-902d-90186cae2951)
 

@@ -79,7 +79,7 @@ Open with Liquefaction, close with Impaction, burst the Fusion with Fire. XI:HQ 
 - **Macros that think**: `/if pet=Ifrit`, `/call`, `/first Apogee | Mana Cede`, `/gear "BP Physical"`, Blood Pacts by position (`<bp.rage.3>`)
 
 ## Install
--# Windows, or Linux and Steam Deck under Wine/Proton (not tried there yet).
+-# Ashita 4.3 or newer. Windows, or Linux and Steam Deck under Wine/Proton (not tried there yet).
 1. Download `xihq-0.9.1.zip` from <https://github.com/NaturalGhast/xihq/releases>
 2. Unzip it and put the `xihq` folder in `Ashita\addons\` (on Linux, inside your Wine/Proton prefix).
 3. In game: `/addon load xihq`. Load it after any add-on that changes or filters chat.
