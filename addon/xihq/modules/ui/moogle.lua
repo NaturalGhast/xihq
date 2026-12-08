@@ -105,6 +105,21 @@ M.focus = function () return require('lib.gamestate').menu(); end
 M.now = function () return os.clock(); end
 M.tap = function () end    -- set by XIHQ: (dik, polls) presses a key for the game
 M.send = function (id, t, what) return require('modules.ui.pkt').send(id, t, what); end
+-- XIHQ's window keys (Inventory, Character ...) on a plain key: { [dik] = action id }; and whether Ctrl/Alt/Shift
+-- is held now. keys.onAction opens the window.
+M.winKeys = function ()
+    local keys = require('modules.keys.init');
+    local out = {};
+    for _, a in ipairs(keys.ACTIONS) do
+        if a.id:sub(1, 4) == 'win_' and keys.isOwn(a) then
+            local k = keys.keyFor(a.id);
+            if k and k > 0 and k < 256 then out[k] = a.id; end
+        end
+    end
+    return out;
+end
+M.modsHeld = function () return (require('modules.keys.init').heldMods or 0) ~= 0; end
+M.fire = function (id) require('modules.keys.init').onAction(id, false); end
 M.bagSize = function (bag) return require('modules.ui.game').bagSize(bag); end
 M.jobs = function ()   -- { main, sub, levels = { [job] = level } }
     local p = AshitaCore:GetMemoryManager():GetPlayer();
@@ -325,15 +340,24 @@ end
 -- The menus whose rows open XIHQ's windows: their Enter is XIHQ's.
 M.OWN = { storage = true, post = true };
 
----The keys XIHQ keeps from the game now ({ dik = true }, nil for none): on the Storage list and the Delivery
----Box menu, Enter (it opens XIHQ's window, never the game's); with that window open, the arrows too (the list
----under it is hidden).
+---The keys XIHQ keeps from the game now ({ dik = true or a window's action id }, nil for none): on any of the
+---Moogle's menus, XIHQ's window keys (I opens Inventory, not the hidden menu's cursor); on the Storage list and
+---the Delivery Box menu, Enter (it opens XIHQ's window, never the game's); with that window open, the arrows too
+---(the list under it is hidden).
 function M.keys()
-    if not M.enabled or not M.at or not M.OWN[M.at.kind] then return nil; end
+    if not M.enabled or not M.at then return nil; end
     if M.focus() ~= M.at.name then return nil; end
-    local k = { [DIK_RETURN] = true, [DIK_NUMENTER] = true };
-    if M.bag or M.post then k[DIK_UP], k[DIK_DOWN], k[DIK_LEFT], k[DIK_RIGHT] = true, true, true, true; end
-    return k;
+    local k = {};
+    local okM, mods = pcall(M.modsHeld);
+    if not (okM and mods) then
+        local ok, win = pcall(M.winKeys);
+        if ok and win then for dik, id in pairs(win) do k[dik] = id; end end
+    end
+    if M.OWN[M.at.kind] then
+        k[DIK_RETURN], k[DIK_NUMENTER] = true, true;
+        if M.bag or M.post then k[DIK_UP], k[DIK_DOWN], k[DIK_LEFT], k[DIK_RIGHT] = true, true, true, true; end
+    end
+    return next(k) and k or nil;
 end
 
 M.held = {};
@@ -342,12 +366,14 @@ M.held = {};
 function M.keyState(p)
     local keep = M.keys();
     if not keep then M.held = {}; return; end
-    for dik in pairs(keep) do
+    for dik, what in pairs(keep) do
         if p[dik] >= 0x80 then
             p[dik] = 0;
             if not M.held[dik] then
                 M.held[dik] = true;
-                if (dik == DIK_RETURN or dik == DIK_NUMENTER) and not M.bag and not M.post and M.at then
+                if type(what) == 'string' then
+                    pcall(M.fire, what);
+                elseif (dik == DIK_RETURN or dik == DIK_NUMENTER) and not M.bag and not M.post and M.at then
                     M.choose(M.at.cursor);
                 end
             end

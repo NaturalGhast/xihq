@@ -174,6 +174,39 @@ test('Storage: Enter is kept from the game and opens the bag at its cursor; the 
     eq(p[0x1C], 0x80, 'the game\'s Enter');
 end);
 
+test('XIHQ\'s window keys open its windows on any Moogle menu, never move the hidden menu', function ()
+    reset();
+    local fired = {};
+    mg.winKeys = function () return { [0x17] = 'win_inventory' }; end
+    mg.modsHeld = function () return false; end
+    mg.fire = function (id) fired[#fired + 1] = id; end
+    open('myroom', window(7, 1));
+    open('storage', window(15, 3));
+    frames(1);
+    local p = {};
+    for k = 0, 255 do p[k] = 0; end
+    p[0x17] = 0x80;
+    mg.keyState(p);
+    eq(p[0x17], 0, 'I kept from the game'); eq(fired[1], 'win_inventory', 'Inventory opened');
+    mg.keyState(p);
+    eq(#fired, 1, 'held: once');
+    local e = { key = 0x17 };
+    eq(mg.keyData(e), true, 'key event kept');
+    -- the top menu too; with Ctrl held it's the game's
+    reset();
+    mg.winKeys = function () return { [0x17] = 'win_inventory' }; end
+    mg.fire = function (id) fired[#fired + 1] = id; end
+    open('myroom', window(7, 1));
+    frames(1);
+    p[0x17] = 0x80; mg.keyState(p);
+    eq(p[0x17], 0, 'kept on the top menu'); eq(#fired, 2, 'opened');
+    mg.held = {};
+    mg.modsHeld = function () return true; end
+    p[0x17] = 0x80; mg.keyState(p);
+    eq(p[0x17], 0x80, 'Ctrl+I: the game\'s');
+    mg.winKeys, mg.modsHeld = function () return {}; end, function () return false; end
+end);
+
 test('Esc: the bag window first (back to the list); then the game\'s', function ()
     reset();
     open('myroom', window(7, 1));
