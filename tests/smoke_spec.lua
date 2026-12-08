@@ -1334,4 +1334,32 @@ test('the tab limit counts tabs in windows of their own; their windows saved wit
     if not ok then error(err, 0); end
 end);
 
+test('classic mode: the chat leaves every line to the game\'s log, unblocked and unchanged; XIHQ\'s log still keeps '
+    .. 'them, and back on takes them again', function ()
+    local classic = require('modules.classic');
+    local s = { chat = settings, camera = { enabled = true }, keys = { enabled = true }, ui = { enabled = true } };
+    local heard = 0;
+    chat.listeners.classicTest = function () heard = heard + 1; end;
+    local ok, err = pcall(function ()
+        eq(classic.switch(s, true), true, 'off');
+        eq(settings.enabled, false);
+        local before = #chat.C.store.lines;
+        for _, l in ipairs({ { 123, 'You will be logged out in 30 seconds.' }, { 36, 'The Goblin hits you.' },
+            { 9, 'Pal : hello' }, { 13, '(Pal) words' }, { 12, 'Pal>> a tell' }, { 142, 'Selele : Hmm.' },
+            { 150, 'Halver : Welcome.' }, { 190, 'You are now selecting by region.' }, { 212, '{Rho} words' } }) do
+            local e = textIn(l[1], l[2]);
+            eq(e.blocked, false, l[2] .. ': blocked');
+            eq(e.message_modified, l[2], l[2] .. ': changed');
+        end
+        eq(#chat.C.store.lines > before, true, 'XIHQ\'s log kept them');
+        eq(chat.C.store.lines[#chat.C.store.lines].plain, '{Rho} words');
+        eq(heard, 0, 'nobody else told: XIHQ is off');
+        eq(classic.switch(s, false), true, 'on');
+        eq(textIn(9, 'Pal : back').blocked, true, 'on again: the game\'s log hidden again');
+    end);
+    chat.listeners.classicTest = nil;
+    settings.enabled = true;
+    if not ok then error(err, 0); end
+end);
+
 return results;

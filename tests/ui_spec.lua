@@ -7783,4 +7783,47 @@ test('balloons: tall ones keep a one-line balloon\'s ends; the words start past 
     theme.size = realSize;
 end);
 
+test('classic mode: the talk box leaves every line to the game\'s log, unblocked and unchanged, and hides nothing',
+    function ()
+    local classic = require('modules.classic');
+    local talk = require('modules.ui.windows.talk');
+    local fame = require('modules.ui.fame');
+    local s = { chat = { enabled = true, hide_native = true }, camera = { enabled = true }, keys = { enabled = true },
+        ui = { enabled = true, talk = true } };
+    local ev, conv, tS, hides, hide = talk.inEvent, talk.toUtf8, talk.S, talk.chatHidesLog, talk.hider.hide;
+    local okRun, errRun = pcall(function ()
+        talk.S = s.ui;
+        talk.toUtf8 = function (x) return x; end
+        talk.chatHidesLog = function () return s.chat.enabled ~= false and s.chat.hide_native ~= false; end
+        eq(classic.switch(s, true), true, 'off');
+        local P = string.char(0x7F, 0x31);
+        local lines = {
+            { 123, 'You will be logged out in 30 seconds.' }, { 36, 'The Goblin hits you.' }, { 9, 'Pal : hello' },
+            { 142, 'Selele : Hmm.' }, { 150, 'Halver : Welcome.' .. P }, { 151, 'A home point can be set.' },
+            { 190, 'You are now selecting by region.' }, { 151, 'Area 6 (ABYSSEA_KONSCHTAT): 90 (Level: 2)' },
+        };
+        for _, inEvent in ipairs({ false, true }) do
+            talk.inEvent = function () return inEvent; end
+            for _, l in ipairs(lines) do
+                local e = { mode = l[1], mode_modified = l[1], message = l[2], message_modified = l[2], blocked = false };
+                fame.text_in(e);
+                talk.text_in(e, e.blocked);
+                local what = ('mode %d%s: %s'):format(l[1], inEvent and ' (event)' or '', l[2]);
+                eq(e.blocked, false, what .. ': blocked');
+                eq(e.message_modified, l[2], what .. ': changed');
+            end
+        end
+        -- the game's own pieces, its log among them, all drawn
+        local hidden;
+        talk.hider.hide = function (list) hidden = list; end
+        talk.hideNative(false, talk.chatHidesLog(), nil);
+        eq(hidden ~= nil and #hidden, 0, 'nothing of the game\'s hidden');
+        eq(talk.chatHidesLog(), false, 'the log isn\'t XIHQ\'s to hide');
+        classic.switch(s, false);
+        eq(talk.chatHidesLog(), true, 'back on: it is again');
+    end);
+    talk.inEvent, talk.toUtf8, talk.S, talk.chatHidesLog, talk.hider.hide = ev, conv, tS, hides, hide;
+    if not okRun then error(errRun, 0); end
+end);
+
 return results;

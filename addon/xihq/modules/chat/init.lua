@@ -224,10 +224,11 @@ end
 -- Others who want each line as it comes (Search reads /sea's answer): name -> fn(mode, plain text).
 M.listeners = M.listeners or {};
 
----text_in: every line the game is about to put in its log.
+---text_in: every line the game is about to put in its log. XIHQ's chat off (classic mode): the line is still
+---kept in XIHQ's log, for when it's back, but the event is left as it came (the game's log gets it all).
 function M.text_in(e)
-    if not S.enabled then return; end
     if e.blocked then return; end   -- another add-on filtered it out
+    local off = not S.enabled;
 
     local mode = bit.band(e.mode_modified, 0xFF);
     local raw = S.use_original and e.message or e.message_modified;
@@ -255,10 +256,10 @@ function M.text_in(e)
         local tsegs, tplain = channels.tidySpeaker(ch, segs, plain);
         addLine({ time = os.time(), mode = mode, channel = ch, self = mine, sender = sender, segs = tsegs,
             plain = tplain, indent = e.indent });
-        for _, fn in pairs(M.listeners) do pcall(fn, mode, plain); end
+        if not off then for _, fn in pairs(M.listeners) do pcall(fn, mode, plain); end end
     end
 
-    if S.hide_native and not (S.native_npc and NPC_MODES[mode]) then
+    if not off and S.hide_native and not (S.native_npc and NPC_MODES[mode]) then
         e.blocked = true;
     end
 end
