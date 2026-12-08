@@ -692,27 +692,33 @@ test('a creature\'s box from its bones: a tail behind it hides the ring there, n
     M.shapes = {};
 end);
 
-test('a creature in front hides what is behind it by the box round its bones, softly at the edge', function ()
+test('a body in front hides what is behind it by its bones\' outline, softly at the edge, not past it', function ()
     local savedNow, savedBones = M.sys.now, M.sys.bones;
     M.sys.now = function () return 70; end
-    -- a beast 6 out from the camera, 1 tall, 1 long and 0.6 wide, facing across the view (+x)
+    -- a person 6 out from the camera: a spine up to 1.7 and the head, arms down at the sides 0.25 out
     local list = {};
-    for _, u in ipairs({ -0.4, 0.4 }) do for _, w in ipairs({ -0.2, 0.2 }) do
-        list[#list + 1] = { x = u, h = 0, y = 6 + w }; list[#list + 1] = { x = u, h = -0.95, y = 6 + w };
-    end end
+    for k = 0, 10 do list[#list + 1] = { x = 0, h = -1.7 * k / 10, y = 6 }; end
+    for k = 0, 4 do
+        list[#list + 1] = { x = -0.25, h = -0.8 - 0.15 * k, y = 6 };
+        list[#list + 1] = { x = 0.25, h = -0.8 - 0.15 * k, y = 6 };
+    end
     M.sys.bones = function () return list; end
-    M.shapes = {};
-    local beast = { idx = 11, spawn = 0x10, race = 0, size = -1, hitbox = 2, x = 0, y = 6, z = 0, yaw = 0 };
-    local c = M.cover(cam, project, beast);
-    ok(c and c.poly and #c.poly >= 4, 'a hull');
-    -- its middle (0, -0.5) on screen: 500, 250 at depth 6; something behind it (depth 10) there is hidden
-    eq(M.shows(500, 250, 10, { c }), 0, 'behind its middle');
-    eq(M.shows(500, 250, 3, { c }), 1, 'in front of it');
-    eq(M.shows(700, 250, 10, { c }), 1, 'beside it');
-    local edge = M.shows(c.right - 0.5 * c.feather, 250, 10, { c });
+    M.shapes, M.settled = {}, {};
+    local who = { idx = 11, spawn = 0x01, race = 1, size = -1, hitbox = 0.5, x = 0, y = 6, z = 0, yaw = 0 };
+    local c = M.cover(cam, project, who);
+    ok(c and c.slices, 'an outline from the bones');
+    -- its chest (0, -1.2) on screen: 500, 180; something behind it there is hidden, in front of it is not
+    eq(M.shows(500, 180, 10, { c }), 0, 'behind its chest');
+    eq(M.shows(500, 180, 3, { c }), 1, 'in front of it');
+    -- its head (0, -1.7): 500, 130; just over it (hair): hidden; well over it: shown
+    eq(M.shows(500, 130, 10, { c }), 0, 'behind its head');
+    eq(M.shows(500, 300 - 2.2 * 100, 10, { c }), 1, 'well over its head');
+    -- beside its legs (no arm there), past its pad: shown
+    eq(M.shows(500 + 0.5 * 100, 280, 10, { c }), 1, 'beside its legs');
+    local edge = M.shows(c.slices[5].r - 0.5 * c.feather, c.top + (c.bottom - c.top) * 0.45, 10, { c });
     ok(edge > 0 and edge < 1, 'soft at the edge: ' .. edge);
     M.sys.now, M.sys.bones = savedNow, savedBones;
-    M.shapes = {};
+    M.shapes, M.settled = {}, {};
 end);
 
 test('the ring is sized once from the middle of its first reads; the arrow ignores sway and passing poses', function ()

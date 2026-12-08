@@ -18,7 +18,7 @@ M.SKELETON = 0x6B8;   -- [model+SKELETON]: the skeleton's first instance
 M.MATRICES = 0x14;    -- [instance+MATRICES]: the bones' matrices
 M.STRIDE = 0x40;
 M.MAX = 256;          -- bones read at most
-M.EVERY = 0.25;       -- seconds an entity's bones are kept
+M.EVERY = 0.25;       -- seconds an entity's bones are kept (unless the asker wants them fresher)
 M.FAR = 12;           -- yalms: bones further than this from the entity's feet are not its own (none)
 M.REACH_SHARE = 0.9;  -- reach: as far out round the feet as this share of the bones (not a lone wing tip)
 
@@ -83,13 +83,13 @@ end
 
 M.kept = {};
 
----Entity i's bones now (kept M.EVERY seconds): list of { x, h, y }, nil when they can't be read or aren't
----round where it stands.
-function M.get(i)
+---Entity i's bones now (kept M.EVERY seconds, or every if given): list of { x, h, y }, nil when they can't be
+---read or aren't round where it stands.
+function M.get(i, every)
     if not i or i == 0 then return nil; end
     local t = M.sys.now();
     local c = M.kept[i];
-    if c and t - c.at < M.EVERY and t >= c.at then return c.bones; end
+    if c and t - c.at < (every or M.EVERY) and t >= c.at then return c.bones; end
     local bones;
     local okE, actor, x, y, z = pcall(M.sys.entity, i);
     if okE and actor and actor ~= 0 and x then

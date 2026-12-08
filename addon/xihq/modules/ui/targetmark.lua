@@ -93,7 +93,7 @@ M.sys = {
     ---The model of entity i (its address; 0: none).
     actor = function (i) return mm():GetEntity():GetActorPointer(i) or 0; end,
     ---Where entity i's bones are now: list of { x, h, y } (nil: not read).
-    bones = function (i) return require('lib.bones').get(i); end,   -- (kept a moment, shared with the click boxes)
+    bones = function (i) return require('lib.bones').get(i, M.fast[i] and M.FAST_EVERY or nil); end,
     ---One of XIV's ground ring textures (imported into xiv\tex\vfx; nil when not, or XIV's look is off).
     vfx = function (name)
         if not theme.ready then return nil; end
@@ -400,59 +400,79 @@ function M.across(cam, w)
     return math.abs(p._11) * cam.vw * 0.5 * (cam.kx or 1) / w;
 end
 
--- The convex hull of points { x, y } (screen), in order round it.
-local function hull(pts)
-    table.sort(pts, function (p, q) return p[1] < q[1] or (p[1] == q[1] and p[2] < q[2]); end);
-    local function cross(o, a, b) return (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1]); end
-    local lower, upper = {}, {};
-    for _, p in ipairs(pts) do
-        while #lower >= 2 and cross(lower[#lower - 1], lower[#lower], p) <= 0 do lower[#lower] = nil; end
-        lower[#lower + 1] = p;
-    end
-    for i = #pts, 1, -1 do
-        local p = pts[i];
-        while #upper >= 2 and cross(upper[#upper - 1], upper[#upper], p) <= 0 do upper[#upper] = nil; end
-        upper[#upper + 1] = p;
-    end
-    lower[#lower] = nil; upper[#upper] = nil;
-    for _, p in ipairs(upper) do lower[#lower + 1] = p; end
-    return lower;
-end
+-- A body on the screen, from its bones: the screen cut into M.SIL_N bands from its top to its bottom; in each, from
+-- its leftmost bone to its rightmost, M.SIL_PAD yalms more each side (flesh, clothes, hair round the bones), and
+-- how near the camera its nearest bone there is. Follows every pose (arms up, a lunge, a tail).
+M.SIL_N = 10;
+M.SIL_PAD = 0.1;    -- yalms round the bones
+M.SIL_HAIR = 0.1;   -- yalms more over the topmost bone (hair, a hat, ears)
 
----A creature's body on the screen, from its bones' box: the hull of the box's corners (nil: behind the camera).
-local function boxCover(cam, project, e, sh)
-    local face = M.facing(e) or 0;
-    local fx, fy = math.cos(face), math.sin(face);
-    local pts, near, depth = {}, math.huge, nil;
-    for _, u in ipairs({ sh.u0, sh.u1 }) do
-        for _, w in ipairs({ sh.w0, sh.w1 }) do
-            for _, up in ipairs({ sh.low, sh.top }) do
-                local px, py, pw = project(cam, e.x + u * fx - w * fy, e.z - up, e.y + u * fy + w * fx);
-                if not px then return nil; end
-                pts[#pts + 1] = { px, py };
-                if pw then near = math.min(near, pw); depth = depth or pw; end
+local PX, PY, PW = {}, {}, {};   -- (the bones on the screen: kept between calls, none made a frame)
+
+---e's body on the screen from its bones (nil: too few of them in front of the camera).
+function M.silhouette(cam, project, e, bones)
+    local np, top, bottom = 0, math.huge, -math.huge;
+    for _, b in ipairs(bones) do
+        local px, py, pw = project(cam, b.x, b.h, b.y);
+        if type(px) == 'number' and type(py) == 'number' and px == px and py == py then
+            np = np + 1;
+            PX[np], PY[np], PW[np] = px, py, (type(pw) == 'number' and pw == pw) and pw or false;
+            if py < top then top = py; end
+            if py > bottom then bottom = py; end
+        end
+    end
+    if np < 3 then return nil; end
+    local _, _, fw = project(cam, e.x, e.z, e.y);
+    local kx = M.across(cam, fw or (PW[1] or nil)) or 50;
+    local pad = M.SIL_PAD * kx;
+    top, bottom = top - pad - M.SIL_HAIR * kx, bottom + pad * 0.5;
+    local n, span = M.SIL_N, math.max(1, bottom - top);
+    local slices = {};
+    for k = 1, np do
+        local qx, qy, qw = PX[k], PY[k], PW[k] or nil;
+        local i = math.max(1, math.min(n, math.floor((qy - top) / span * n) + 1));
+        local sl = slices[i];
+        if not sl then sl = { l = qx, r = qx, near = qw }; slices[i] = sl;
+        else
+            if qx < sl.l then sl.l = qx; end
+            if qx > sl.r then sl.r = qx; end
+            if qw and (not sl.near or qw < sl.near) then sl.near = qw; end
+        end
+    end
+    -- a band with no bone in it (hair over the head, a gap between joints): as its nearest neighbours
+    for i = 1, n do
+        if not slices[i] then
+            local up, dn;
+            for j = i - 1, 1, -1 do if slices[j] and not slices[j].fill then up = slices[j]; break; end end
+            for j = i + 1, n do if slices[j] and not slices[j].fill then dn = slices[j]; break; end end
+            local a2, b2 = up or dn, dn or up;
+            if a2 then
+                slices[i] = { l = math.min(a2.l, b2.l), r = math.max(a2.r, b2.r),
+                    near = math.min(a2.near or math.huge, b2.near or math.huge), fill = true };
+                if slices[i].near == math.huge then slices[i].near = nil; end
             end
         end
     end
-    local poly = hull(pts);
-    if #poly < 3 then return nil; end
-    local left, right, top, bottom = math.huge, -math.huge, math.huge, -math.huge;
-    for _, p in ipairs(poly) do
-        left, right = math.min(left, p[1]), math.max(right, p[1]);
-        top, bottom = math.min(top, p[2]), math.max(bottom, p[2]);
+    local left, right, nearest = math.huge, -math.huge, math.huge;
+    for i = 1, n do
+        local sl = slices[i];
+        if sl then
+            sl.l, sl.r = sl.l - pad, sl.r + pad;
+            left, right = math.min(left, sl.l), math.max(right, sl.r);
+            if sl.near and sl.near < nearest then nearest = sl.near; end
+        end
     end
-    local _, _, fw = project(cam, e.x, e.z, e.y);
-    local kx = M.across(cam, fw or depth) or 50;
-    return { poly = poly, near = near < math.huge and near or nil, feather = math.max(2 * theme.s, 0.03 * kx),
-        left = left, right = right, top = top, bottom = bottom };
+    return { slices = slices, n = n, top = top, bottom = bottom, left = left, right = right,
+        near = nearest < math.huge and nearest or nil, feather = math.max(2 * theme.s, 0.03 * kx) };
 end
 
----Where e's body covers the screen, for M.shows: nil when behind the camera. A creature: the box round its
----bones; a person: their outline, as tall as their bones.
+---Where e's body covers the screen, for M.shows: nil when behind the camera. From its bones (M.silhouette);
+---without them, an outline by kind and height.
 function M.cover(cam, project, e)
-    if not M.person(e) then
-        local sh = M.shape(e);
-        if sh then return boxCover(cam, project, e, sh); end
+    if M.shape(e) then
+        local ok, bones = pcall(M.sys.bones, e.idx);
+        local c = ok and bones and M.silhouette(cam, project, e, bones);
+        if c then return c; end
     end
     local h = M.height(e);
     local fx, fy, fw = project(cam, e.x, e.z, e.y);
@@ -476,26 +496,14 @@ function M.shows(x, y, d, covers)
     if not covers then return 1; end
     local v = 1;
     for _, c in ipairs(covers) do
-        if c.poly then
-            if (not d or not c.near or d > c.near) and x > c.left and x < c.right and y > c.top and y < c.bottom then
-                -- inside the hull: how far in from its nearest edge, over the feather
-                local poly, inside = c.poly, math.huge;
-                local area = 0;
-                for i = 1, #poly do
-                    local a, b = poly[i], poly[i % #poly + 1];
-                    area = area + (a[1] * b[2] - b[1] * a[2]);
-                end
-                local sign = area >= 0 and 1 or -1;
-                for i = 1, #poly do
-                    local a, b = poly[i], poly[i % #poly + 1];
-                    local ex, ey = b[1] - a[1], b[2] - a[2];
-                    local len = math.sqrt(ex * ex + ey * ey);
-                    if len > 1e-6 then
-                        inside = math.min(inside, sign * (ex * (y - a[2]) - ey * (x - a[1])) / len);
-                    end
-                end
-                if inside > 0 then
-                    local m = math.max(0, math.min(1, 1 - inside / c.feather));
+        if c.slices then
+            if x > c.left and x < c.right and y > c.top and y < c.bottom then
+                local i = math.max(1, math.min(c.n, math.floor((y - c.top) / math.max(1, c.bottom - c.top) * c.n) + 1));
+                local sl = c.slices[i];
+                if sl and (not d or not sl.near or d > sl.near) then
+                    local m = 1 + math.max((sl.l - x) / c.feather, (x - sl.r) / c.feather, (c.top - y) / c.feather,
+                        (y - c.bottom) / c.feather);
+                    m = math.max(0, math.min(1, m));
                     if m < v then v = m; end
                 end
             end
@@ -1114,13 +1122,13 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local r = M.radius(e) * (opts.ringScale or 1);
         -- the target's own body: a person's outline; a creature's box is looked through in the world below
         local covers = {};
-        if M.person(e) or not M.shape(e) then covers[1] = M.cover(cam, project, e); end
+        covers[1] = M.cover(cam, project, e);
         for _, c in ipairs(others) do covers[#covers + 1] = c; end
         local zf = M.ground(opts.idx or 'self', e.x, e.y, e.z, r, t);
         -- a wall (a fence) between the camera and part of the ring hides that part
         local seen = M.sight(opts.idx or 'self', cam, e.x, e.y, e.z, r, zf, t);
         -- a creature's own body (a tail low along the ground) between the camera and part of the ring hides it
-        local body = M.SOLID.on and M.solid(e);
+        local body = M.SOLID.on and not M.shape(e) and M.solid(e);   -- (with bones: its silhouette, above)
         if body and cam.view then
             local ex, ez, ey = M.eye(cam.view);
             local walls = seen;
@@ -1175,6 +1183,7 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
 end
 
 M.drawn = 0;   -- markers drawn last frame (for tests and /xihq debug)
+M.fast, M.FAST_EVERY = {}, 0.1;   -- the targets and you: bones read this often (their outlines follow their poses)
 M.NEAR_EVERY = 0.5;   -- seconds between looks for who is near (where each is: every frame)
 
 ---Everyone near, as M.cover takes them: who from M.sys.nearby (looked for every M.NEAR_EVERY seconds),
@@ -1214,6 +1223,7 @@ function M.draw()
     local a = M.alpha() * fade;
     local main, sub = M.sys.targets();
     local me = M.sys.me();
+    M.fast = { [main] = true, [sub] = true, [me] = true };
     local others;
     local function near()
         if not others then
