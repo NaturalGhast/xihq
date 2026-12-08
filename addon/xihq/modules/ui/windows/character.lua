@@ -49,6 +49,98 @@ local function gearSetBar(dl, x, y, w, h)
     W.text(dl, tx, y + 14 * s, set and ('%d  %s'):format(n, set.name) or 'None', set and theme.C.text or theme.C.dim, 15);
 end
 
+-- An empty gear slot's picture: grey line art of what goes there (a hat for the head, ...), in a box of
+-- radius r about cx, cy.
+local SLOT_ART = {
+    [0] = function (dl, cx, cy, r, c, t)   -- main: a sword
+        dl:AddLine({ cx - r * 0.55, cy + r * 0.55 }, { cx + r * 0.6, cy - r * 0.6 }, c, t * 1.6);
+        dl:AddLine({ cx - r * 0.55, cy + r * 0.05 }, { cx - r * 0.05, cy + r * 0.55 }, c, t);
+        dl:AddLine({ cx - r * 0.55, cy + r * 0.55 }, { cx - r * 0.78, cy + r * 0.78 }, c, t * 1.6);
+    end,
+    [1] = function (dl, cx, cy, r, c, t)   -- sub: a shield
+        dl:AddBezierCubic({ cx - r * 0.6, cy - r * 0.55 }, { cx - r * 0.6, cy + r * 0.2 }, { cx - r * 0.3, cy + r * 0.55 }, { cx, cy + r * 0.75 }, c, t, 14);
+        dl:AddBezierCubic({ cx + r * 0.6, cy - r * 0.55 }, { cx + r * 0.6, cy + r * 0.2 }, { cx + r * 0.3, cy + r * 0.55 }, { cx, cy + r * 0.75 }, c, t, 14);
+        dl:AddBezierQuadratic({ cx - r * 0.6, cy - r * 0.55 }, { cx, cy - r * 0.8 }, { cx + r * 0.6, cy - r * 0.55 }, c, t, 12);
+    end,
+    [2] = function (dl, cx, cy, r, c, t)   -- ranged: a bow
+        dl:AddBezierQuadratic({ cx - r * 0.2, cy - r * 0.75 }, { cx + r * 0.75, cy }, { cx - r * 0.2, cy + r * 0.75 }, c, t * 1.3, 16);
+        dl:AddLine({ cx - r * 0.2, cy - r * 0.75 }, { cx - r * 0.2, cy + r * 0.75 }, c, t * 0.7);
+    end,
+    [3] = function (dl, cx, cy, r, c, t)   -- ammo: an arrow
+        dl:AddLine({ cx - r * 0.6, cy + r * 0.6 }, { cx + r * 0.55, cy - r * 0.55 }, c, t);
+        dl:AddTriangleFilled({ cx + r * 0.7, cy - r * 0.7 }, { cx + r * 0.2, cy - r * 0.5 }, { cx + r * 0.5, cy - r * 0.2 }, c);
+        dl:AddLine({ cx - r * 0.6, cy + r * 0.6 }, { cx - r * 0.6, cy + r * 0.25 }, c, t);
+        dl:AddLine({ cx - r * 0.6, cy + r * 0.6 }, { cx - r * 0.25, cy + r * 0.6 }, c, t);
+    end,
+    [4] = function (dl, cx, cy, r, c, t)   -- head: a hat
+        dl:AddBezierCubic({ cx - r * 0.45, cy + r * 0.25 }, { cx - r * 0.45, cy - r * 0.65 }, { cx + r * 0.45, cy - r * 0.65 }, { cx + r * 0.45, cy + r * 0.25 }, c, t, 16);
+        dl:AddLine({ cx - r * 0.75, cy + r * 0.3 }, { cx + r * 0.75, cy + r * 0.3 }, c, t);
+    end,
+    [5] = function (dl, cx, cy, r, c, t)   -- body: a tunic
+        local p = { { -0.3, -0.65 }, { -0.75, -0.35 }, { -0.55, 0.0 }, { -0.4, -0.12 }, { -0.4, 0.7 }, { 0.4, 0.7 },
+            { 0.4, -0.12 }, { 0.55, 0.0 }, { 0.75, -0.35 }, { 0.3, -0.65 }, { 0, -0.45 } };
+        for k = 1, #p do
+            local a, b = p[k], p[k % #p + 1];
+            dl:AddLine({ cx + a[1] * r, cy + a[2] * r }, { cx + b[1] * r, cy + b[2] * r }, c, t);
+        end
+    end,
+    [6] = function (dl, cx, cy, r, c, t)   -- hands: a glove
+        dl:AddRect({ cx - r * 0.35, cy - r * 0.1 }, { cx + r * 0.35, cy + r * 0.7 }, c, r * 0.15, 0, t);
+        for k = -1, 1 do dl:AddLine({ cx + k * r * 0.22, cy - r * 0.1 }, { cx + k * r * 0.22, cy - r * 0.65 }, c, t); end
+        dl:AddLine({ cx - r * 0.35, cy + r * 0.15 }, { cx - r * 0.65, cy - r * 0.2 }, c, t);
+    end,
+    [7] = function (dl, cx, cy, r, c, t)   -- legs: trousers
+        local p = { { -0.45, -0.65 }, { 0.45, -0.65 }, { 0.5, 0.7 }, { 0.12, 0.7 }, { 0, -0.15 }, { -0.12, 0.7 }, { -0.5, 0.7 } };
+        for k = 1, #p do
+            local a, b = p[k], p[k % #p + 1];
+            dl:AddLine({ cx + a[1] * r, cy + a[2] * r }, { cx + b[1] * r, cy + b[2] * r }, c, t);
+        end
+    end,
+    [8] = function (dl, cx, cy, r, c, t)   -- feet: a boot
+        local p = { { -0.35, -0.7 }, { 0.1, -0.7 }, { 0.1, 0.2 }, { 0.7, 0.35 }, { 0.7, 0.65 }, { -0.35, 0.65 } };
+        for k = 1, #p do
+            local a, b = p[k], p[k % #p + 1];
+            dl:AddLine({ cx + a[1] * r, cy + a[2] * r }, { cx + b[1] * r, cy + b[2] * r }, c, t);
+        end
+    end,
+    [9] = function (dl, cx, cy, r, c, t)   -- neck: a pendant on a chain
+        dl:AddBezierQuadratic({ cx - r * 0.55, cy - r * 0.6 }, { cx, cy + r * 0.35 }, { cx + r * 0.55, cy - r * 0.6 }, c, t, 14);
+        dl:AddQuadFilled({ cx, cy + r * 0.1 }, { cx + r * 0.2, cy + r * 0.38 }, { cx, cy + r * 0.66 }, { cx - r * 0.2, cy + r * 0.38 }, c);
+    end,
+    [10] = function (dl, cx, cy, r, c, t)   -- waist: a belt and buckle
+        dl:AddLine({ cx - r * 0.8, cy - r * 0.15 }, { cx + r * 0.8, cy - r * 0.15 }, c, t);
+        dl:AddLine({ cx - r * 0.8, cy + r * 0.2 }, { cx + r * 0.8, cy + r * 0.2 }, c, t);
+        dl:AddRect({ cx - r * 0.22, cy - r * 0.32 }, { cx + r * 0.22, cy + r * 0.37 }, c, 0, 0, t);
+    end,
+    [11] = function (dl, cx, cy, r, c, t)   -- ear: an earring
+        dl:AddCircle({ cx, cy - r * 0.35 }, r * 0.18, c, 12, t);
+        dl:AddLine({ cx, cy - r * 0.17 }, { cx, cy + r * 0.1 }, c, t);
+        dl:AddCircle({ cx, cy + r * 0.38 }, r * 0.28, c, 16, t);
+    end,
+    [13] = function (dl, cx, cy, r, c, t)   -- ring: a band and its stone
+        dl:AddCircle({ cx, cy + r * 0.15 }, r * 0.45, c, 20, t);
+        dl:AddQuadFilled({ cx, cy - r * 0.62 }, { cx + r * 0.2, cy - r * 0.42 }, { cx, cy - r * 0.22 }, { cx - r * 0.2, cy - r * 0.42 }, c);
+    end,
+    [15] = function (dl, cx, cy, r, c, t)   -- back: a cape
+        dl:AddLine({ cx - r * 0.3, cy - r * 0.65 }, { cx + r * 0.3, cy - r * 0.65 }, c, t);
+        dl:AddBezierQuadratic({ cx - r * 0.3, cy - r * 0.65 }, { cx - r * 0.55, cy }, { cx - r * 0.65, cy + r * 0.7 }, c, t, 12);
+        dl:AddBezierQuadratic({ cx + r * 0.3, cy - r * 0.65 }, { cx + r * 0.55, cy }, { cx + r * 0.65, cy + r * 0.7 }, c, t, 12);
+        dl:AddBezierQuadratic({ cx - r * 0.65, cy + r * 0.7 }, { cx, cy + r * 0.55 }, { cx + r * 0.65, cy + r * 0.7 }, c, t, 12);
+    end,
+};
+SLOT_ART[12], SLOT_ART[14] = SLOT_ART[11], SLOT_ART[13];
+M.SLOT_ART = SLOT_ART;
+
+---An empty gear slot: sunk into the panel, the slot's picture in faint grey.
+local function emptyGear(dl, slot, x0, y0, x1, y1, hover)
+    theme.emptySlot(dl, x0, y0, x1, y1, hover);
+    local art = SLOT_ART[slot];
+    if art then
+        local r = (x1 - x0) * 0.34;
+        art(dl, (x0 + x1) / 2, (y0 + y1) / 2, r, theme.u32({ 1, 1, 1 }, hover and 0.42 or 0.30), math.max(1, 1.6 * theme.s));
+    end
+end
+
 ---Something dropped on a gear slot: wear it there, if it goes there.
 local function dropOn(slot, d)
     if not d or d.kind ~= 'item' or not d.gear then return; end
@@ -67,7 +159,9 @@ local function dropOn(slot, d)
     game.equipItem(it, slot);
 end
 
-local function gearColumn(col, x, y, size, gap)
+local WORN_BAR = { 0.42, 0.78, 0.34 };   -- the green bar beside a slot with gear in it
+
+local function gearColumn(col, x, y, size, gap, side)
     local a = armoury();
     local picking = wm.isOpen('armoury');
     for row, slot in ipairs(col) do
@@ -76,11 +170,13 @@ local function gearColumn(col, x, y, size, gap)
         local icon = eq and gfx.item(eq.id) or nil;
         local hover, click, rclick, dbl, box = W.slot('##eq' .. slot, size, icon, {
             selected = picking and a.slot == slot,
-            draw = not icon and function (dl, x0, y0, x1, y1, hov)
-                theme.slot(dl, x0, y0, x1, y1, nil, hov);
-                W.textCentre(dl, (x0 + x1) / 2, (y0 + y1) / 2 - 8 * theme.s, game.SLOTS[slot].label, theme.C.dim, 11);
-            end or nil,
+            draw = not icon and function (dl, x0, y0, x1, y1, hov) emptyGear(dl, slot, x0, y0, x1, y1, hov); end or nil,
         });
+        if eq then   -- worn: a thin green bar on the column's outer side
+            local dl, s = imgui.GetWindowDrawList(), theme.s;
+            local bx = side == 'left' and box[1] - 6 * s or box[3] + 3 * s;
+            dl:AddRectFilled({ bx, box[2] + 3 * s }, { bx + 3 * s, box[4] - 3 * s }, theme.u32(WORN_BAR, 0.9), 1.5 * s);
+        end
         if eq then
             W.dragSource({ kind = 'item', id = eq.id, name = eq.name, icon = icon,
                 gear = { bag = eq.bag, index = eq.index, worn = slot, fromSlot = true } });
@@ -308,9 +404,11 @@ local function attributes(win, x, y, bottom)
     local size = math.max(36 * s, math.min(52 * s, (bottom - top - 7 * gap) / 8));   -- eight slots fit the height
     local colH = 8 * size + 7 * gap;
     local gy = top + math.max(0, (bottom - top - colH) / 2);
-    centrepiece(dl, me, gx + size + 10 * s, gy, gx + gw - size - 10 * s, gy + colH);
-    gearColumn(M.LEFT, gx, gy, size, gap);
-    gearColumn(M.RIGHT, gx + gw - size, gy, size, gap);
+    -- room on each outer side for the worn bars
+    local lx, rx = gx + 7 * s, gx + gw - size - 7 * s;
+    centrepiece(dl, me, lx + size + 10 * s, gy, rx - 10 * s, gy + colH);
+    gearColumn(M.LEFT, lx, gy, size, gap, 'left');
+    gearColumn(M.RIGHT, rx, gy, size, gap, 'right');
 end
 
 -- The pages, as FFXIV's Character window's tabs (FFXI's Status menu's contents).

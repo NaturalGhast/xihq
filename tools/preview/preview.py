@@ -54,8 +54,8 @@ class Painter:
 
     def layer(self, x0, y0, x1, y1, fn):
         """Draws fn onto a small layer over a box and blends it in."""
-        x0, y0 = int(math.floor(min(x0, x1))) - 2, int(math.floor(min(y0, y1))) - 2
-        x1, y1 = int(math.ceil(max(x0, x1))) + 2, int(math.ceil(max(y0, y1))) + 2
+        x0, y0, x1, y1 = (int(math.floor(min(x0, x1))) - 2, int(math.floor(min(y0, y1))) - 2,
+                          int(math.ceil(max(x0, x1))) + 2, int(math.ceil(max(y0, y1))) + 2)
         x0, y0 = max(0, x0), max(0, y0)
         x1, y1 = min(self.img.width, x1), min(self.img.height, y1)
         if x1 <= x0 or y1 <= y0:
@@ -101,6 +101,29 @@ class Painter:
         (x0, y0), (x1, y1) = pt(p0), pt(p1)
         self.layer(x0, y0, x1, y1, lambda d, l, ox, oy: d.line(
             (x0 - ox, y0 - oy, x1 - ox, y1 - oy), fill=col(c), width=max(1, int(round(th or 1)))))
+
+    def _curve(self, ps, c, th):
+        xs, ys = [p[0] for p in ps], [p[1] for p in ps]
+        self.layer(min(xs), min(ys), max(xs), max(ys), lambda d, l, ox, oy: d.line(
+            [(x - ox, y - oy) for x, y in ps], fill=col(c), width=max(1, int(round(th or 1))), joint="curve"))
+
+    def op_AddBezierCubic(self, _, p1, p2, p3, p4, c, th=1, *rest):
+        a, b, e, f = pt(p1), pt(p2), pt(p3), pt(p4)
+        ps = []
+        for i in range(17):
+            t = i / 16
+            u = 1 - t
+            ps.append(tuple(u**3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * e[k] + t**3 * f[k] for k in (0, 1)))
+        self._curve(ps, c, th)
+
+    def op_AddBezierQuadratic(self, _, p1, p2, p3, c, th=1, *rest):
+        a, b, e = pt(p1), pt(p2), pt(p3)
+        ps = []
+        for i in range(17):
+            t = i / 16
+            u = 1 - t
+            ps.append(tuple(u * u * a[k] + 2 * u * t * b[k] + t * t * e[k] for k in (0, 1)))
+        self._curve(ps, c, th)
 
     def op_AddCircleFilled(self, _, c0, r, c, *rest):
         cx, cy = pt(c0)

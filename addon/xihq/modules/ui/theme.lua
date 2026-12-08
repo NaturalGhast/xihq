@@ -670,6 +670,22 @@ function M.slot(dl, x0, y0, x1, y1, icon, hover)
     if hover then dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.accent), 5 * M.s, 0, 2 * M.s); end
 end
 
+---An empty slot: a rounded square sunk into the panel (darker, a faint shadow along its top and left), no
+---border. Gear, inventory and Armoury cells share it. hover: a faint light over it.
+function M.emptySlot(dl, x0, y0, x1, y1, hover)
+    local s = M.s;
+    local r = math.max(3 * s, (x1 - x0) * 0.09);
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 0.045, 0.043, 0.040 }, 0.88), r);
+    -- the inner shadow: dark strips fading inward from the top and left edges
+    local sh = math.max(2, (x1 - x0) * 0.09);
+    local dark, clear = M.u32({ 0, 0, 0 }, 0.55), M.u32({ 0, 0, 0 }, 0);
+    dl:AddRectFilledMultiColor({ x0 + r * 0.6, y0 }, { x1 - r * 0.6, y0 + sh }, dark, dark, clear, clear);
+    dl:AddRectFilledMultiColor({ x0, y0 + r * 0.6 }, { x0 + sh, y1 - r * 0.6 }, dark, clear, clear, dark);
+    -- a hair of light along the bottom: the panel's lip
+    dl:AddLine({ x0 + r, y1 - 0.5 * s }, { x1 - r, y1 - 0.5 * s }, M.u32({ 1, 1, 1 }, 0.06), 1 * s);
+    if hover then dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 1, 1, 1 }, 0.06), r); end
+end
+
 ---The close button's face.
 function M.closeButton(dl, x0, y0, x1, y1, hover)
     if not M.piece(dl, P.close, x0, y0, x1, y1, hover and 0xFFFFFFFF or 0xFFCCCCCC) then
