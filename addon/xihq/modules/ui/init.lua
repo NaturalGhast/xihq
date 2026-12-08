@@ -404,6 +404,11 @@ function M.draw(scale)
     moogle.enabled = M.S ~= nil and M.S.enabled == true and M.shown();
     local okMg, errMg = pcall(moogle.tick);
     if not okMg and not M.moogleWarned then M.moogleWarned = true; debug.log('moogle: %s', tostring(errMg)); end
+    -- auto-stack: part stacks merged by the server's own sort, when nothing else is going on (modules/ui/itemsort)
+    if M.S and M.S.enabled then
+        local okAs, errAs = pcall(require('modules.ui.itemsort').tick, M.S);
+        if not okAs and not M.stackWarned then M.stackWarned = true; debug.log('itemsort: %s', tostring(errAs)); end
+    end
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end

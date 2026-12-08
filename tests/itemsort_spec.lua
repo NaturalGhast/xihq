@@ -123,4 +123,96 @@ test('Sort: the Mog House bags only there or with a moogle\'s bag open; not Temp
     eq(#T.sent, 0, 'no packets');
 end);
 
+-- ---------------------------------------------------------------- auto-stack
+
+local A = { bags = {}, busy = {}, said = {} };
+sorter.items_of = function (b) return A.bags[b] or {}; end
+sorter.engaged = function () return A.busy.engaged == true; end
+sorter.zoning = function () return A.busy.zoning == true; end
+sorter.gameBusy = function () return A.busy.menu == true; end
+sorter.trading = function () return A.busy.trade == true; end
+sorter.windowOpen = function (id) return A.busy[id] == true; end
+sorter.say = function (t) A.said[#A.said + 1] = t; end
+local ore = { StackSize = 12 };
+local function arrive()
+    A.bags = { [0] = {
+        { bag = 0, index = 1, id = 640, count = 5, name = 'Copper Ore', res = ore },
+        { bag = 0, index = 2, id = 16465, count = 1, name = 'Bronze Knife', res = { StackSize = 1 } },
+        { bag = 0, index = 3, id = 640, count = 4, name = 'Copper Ore', res = ore },
+    } };
+end
+local function run(from, to)   -- ticks every half second
+    for t = from, to, 0.5 do T.clock = t; sorter.tick(A.S); end
+end
+local function resetA()
+    reset();
+    A.bags, A.busy, A.said, A.S = {}, {}, {}, { auto_stack = true };
+end
+
+test('auto-stack: part stacks of one item merged once the bag has stayed so; one packet; off: nothing', function ()
+    resetA();
+    eq(sorter.partials({ { id = 1, count = 12, res = ore }, { id = 1, count = 3, res = ore } }), '', 'a full stack and one part');
+    eq(sorter.partials({ { id = 1, count = 3, res = ore, flags = 5 }, { id = 1, count = 3, res = ore } }), '', 'one locked');
+    arrive();
+    run(100, 103);
+    eq(#T.sent, 0, 'not yet: the bag only just changed');
+    run(103.5, 106);
+    eq(#T.sent, 1, 'merged');
+    eq(T.sent[1].t[5], 0, 'the Inventory');
+    -- the server merged them: nothing more
+    A.bags[0][1].count, A.bags[0][3] = 9, nil;
+    run(106.5, 130);
+    eq(#T.sent, 1, 'once');
+    eq(sorter.stopped, false, 'still on');
+    -- off: never
+    resetA();
+    A.S.auto_stack = false;
+    arrive();
+    run(100, 130);
+    eq(#T.sent, 0, 'off');
+end);
+
+test('auto-stack: never while fighting, zoning, in a menu, a trade or a shop; counted again after', function ()
+    for _, k in ipairs({ 'engaged', 'zoning', 'menu', 'trade', 'shop', 'ptrade', 'synth', 'mogstore' }) do
+        resetA();
+        arrive();
+        A.busy[k] = true;
+        run(100, 120);
+        eq(#T.sent, 0, k);
+        A.busy[k] = nil;
+        run(120.5, 123);
+        eq(#T.sent, 0, k .. ': waits again once it is over');
+        run(123.5, 126);
+        eq(#T.sent, 1, k .. ': then merges');
+    end
+end);
+
+test('auto-stack: the server leaving them as they were stops it for the session; turning it on again restarts', function ()
+    resetA();
+    arrive();
+    run(100, 130);
+    eq(#T.sent, 1, 'one try, no more');
+    eq(sorter.stopped, true, 'stopped');
+    eq(#A.said, 1, 'said once');
+    local items = sorter.items(A.S);
+    eq(items[#items].note, 'Stopped', 'the dropdown says so');
+    sorter.setAuto(A.S, true);
+    eq(sorter.stopped, false, 'on again');
+end);
+
+test('auto-stack: a manual Sort holds it back for the cooldown; one bag at a time', function ()
+    resetA();
+    arrive();
+    A.bags[5] = { { bag = 5, index = 1, id = 640, count = 2, res = ore }, { bag = 5, index = 9, id = 640, count = 2, res = ore } };
+    T.clock = 99;
+    sorter.sort(6);
+    run(100, 104.5);
+    eq(#T.sent, 2, 'the manual one, then one bag');
+    eq(T.sent[2].t[5], 0, 'the Inventory first');
+    A.bags[0][1].count, A.bags[0][3] = 9, nil;   -- merged
+    run(105, 112);
+    eq(#T.sent, 3, 'then the Satchel');
+    eq(T.sent[3].t[5], 5, 'the Satchel');
+end);
+
 return results;

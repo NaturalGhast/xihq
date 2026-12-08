@@ -7,11 +7,20 @@
 * (map.lua LIGHTLUGGAGE_BLOCK), so one goes out per click, and none within COOLDOWN of the last.
 *
 * Packet (8 bytes): header, then the bag at 0x04 (XiPackets: u32 Category; the server reads its low byte).
+*
+* Auto-stack (setting auto_stack, off at first): when a bag that can be sorted holds two part stacks of one item,
+* and it has stayed as it is for QUIET seconds, the same packet goes out for it: never while fighting, zoning, in
+* an event, a game menu or a trade, shop, synthesis, bazaar, auction, Delivery Box or Moogle window. It shares
+* the Sort button's cooldown. If the server leaves those stacks as they were, Auto-stack stops for the session.
 --]]
 
 local M = {};
 
 M.COOLDOWN = 2.0;   -- seconds between two sorts, any bag
+M.AUTO = 'auto_stack';
+M.QUIET = 4.0;      -- auto-stack: seconds a bag stays the same before its stacks are merged
+M.POLL = 1.0;       -- auto-stack: how often the bags are looked at
+M.ANSWER = 5.0;     -- auto-stack: seconds the server has to merge them before it counts as refused
 M.SETTING = 'item_sort';
 M.DEFAULT = 'type';
 
@@ -118,7 +127,10 @@ function M.stamp(list)
     end
 end
 
-function M.reset() M.seen, M.firstAt, counter, M.last = {}, {}, 0, -1e9; end
+function M.reset()
+    M.seen, M.firstAt, counter, M.last = {}, {}, 0, -1e9;
+    M.stopped, M.watch, M.tried, M.lastPoll = false, {}, nil, -1e9;
+end
 
 -- ---------------------------------------------------------------- the orders
 
@@ -184,10 +196,135 @@ function M.apply(list, key)
 end
 
 ---The dropdown's items.
-function M.items()
+function M.items(S)
     local out = { { head = 'Order (view)' } };
     for _, o in ipairs(M.ORDERS) do out[#out + 1] = { key = o.key, label = o.label }; end
+    out[#out + 1] = { head = 'Stacks' };
+    out[#out + 1] = { key = 'autostack', label = 'Auto-stack',
+        note = M.stopped and 'Stopped' or (M.autoOn(S) and 'On' or 'Off'), dim = M.stopped };
     return out;
+end
+
+-- ---------------------------------------------------------------- auto-stack
+
+M.stopped = false;   -- the server refused once: no more auto-stacking this session
+M.watch = {};        -- bag -> { sig, since }: what it held when last looked at, and since when
+M.tried = nil;       -- the last auto-stack sent: { bag, sig, at }
+M.lastPoll = -1e9;
+M.BAGS = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 1, 9, 2, 4 };
+M.BUSY_WINDOWS = { 'trade', 'ptrade', 'shop', 'synth', 'bazaar', 'auction', 'delivery', 'moogle', 'mogstore' };
+
+-- Seams (tests set these).
+M.items_of = function (bag) return require('modules.ui.game').bagItems(bag); end
+M.engaged = function ()
+    local ok, r = pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local idx = mm:GetParty():GetMemberTargetIndex(0);
+        return idx ~= 0 and mm:GetEntity():GetStatus(idx) == 1;
+    end);
+    return ok and r == true;
+end
+M.zoning = function ()
+    local ok, z = pcall(require, 'modules.ui.zoning');
+    return ok and (z.state == 'out' or z.state == 'loading');
+end
+M.gameBusy = function ()   -- an event, or a game menu that isn't the chat line or the command menu
+    local ok, r = pcall(function ()
+        local gs = require('lib.gamestate');
+        return gs.event() or not gs.noMenu();
+    end);
+    return not ok or r == true;
+end
+M.windowOpen = function (id)
+    local ok, r = pcall(function () return require('modules.ui.wm').isOpen(id); end);
+    return ok and r == true;
+end
+M.trading = function ()
+    local ok, p = pcall(require, 'modules.ui.ptrade');
+    return ok and p.state ~= nil;
+end
+M.say = function (text) print('[XIHQ] ' .. text); end
+
+function M.autoOn(S) return S ~= nil and rawget(S, M.AUTO) == true; end
+
+function M.setAuto(S, on, saved)
+    if not S then return; end
+    S[M.AUTO] = on == true;
+    if on then M.stopped = false; end
+    if saved then saved(); end
+end
+
+---Why auto-stacking waits now (nil: it may go).
+function M.busy()
+    if not M.inWorld() then return 'not in the world'; end
+    if M.zoning() then return 'zoning'; end
+    if M.engaged() then return 'fighting'; end
+    if M.gameBusy() then return 'a menu'; end
+    if M.trading() then return 'trading'; end
+    for _, id in ipairs(M.BUSY_WINDOWS) do
+        if M.windowOpen(id) then return id; end
+    end
+    return nil;
+end
+
+---The part stacks in a list that the server would merge: a key naming them ('' when none).
+function M.partials(list)
+    local by = {};
+    for _, it in ipairs(list) do
+        local max = it.res and tonumber(it.res.StackSize) or 1;
+        if max > 1 and (it.count or 1) < max and (it.flags or 0) == 0 then
+            by[it.id] = by[it.id] or {};
+            local t = by[it.id];
+            t[#t + 1] = (it.index or 0) .. 'x' .. (it.count or 1);
+        end
+    end
+    local keys = {};
+    for id, t in pairs(by) do
+        if #t > 1 then table.sort(t); keys[#keys + 1] = id .. ':' .. table.concat(t, ','); end
+    end
+    table.sort(keys);
+    return table.concat(keys, ';');
+end
+
+---Each frame: looks at the bags now and then, and merges a bag's part stacks once it has stayed the same.
+function M.tick(S)
+    if not M.autoOn(S) or M.stopped then return; end
+    local t = M.now();
+    if t - M.lastPoll < M.POLL then return; end
+    M.lastPoll = t;
+    -- the last one sent: the server merged them (they changed), or it didn't (then no more this session)
+    local tried = M.tried;
+    if tried then
+        local now = M.partials(M.items_of(tried.bag));
+        if now ~= tried.sig then
+            M.tried = nil;
+        elseif t - tried.at >= M.ANSWER then
+            M.tried, M.stopped = nil, true;
+            M.say('Auto-stack stopped: the server didn\'t merge them.');
+            return;
+        else
+            return;
+        end
+    end
+    if M.busy() then
+        M.watch = {};   -- counted again from when it's over
+        return;
+    end
+    for _, bag in ipairs(M.BAGS) do
+        if M.canSort(bag) then
+            local sig = M.partials(M.items_of(bag));
+            local w = M.watch[bag];
+            if not w or w.sig ~= sig then
+                M.watch[bag] = { sig = sig, since = t };
+            elseif sig ~= '' and t - w.since >= M.QUIET and M.wait() == 0 then
+                if M.sort(bag) then
+                    M.tried = { bag = bag, sig = sig, at = t };
+                    M.watch[bag] = nil;
+                end
+                return;   -- one bag at a time
+            end
+        end
+    end
 end
 
 -- ---------------------------------------------------------------- the control: order dropdown, Sort button
@@ -212,7 +349,10 @@ function M.control(id, x, y, h, bag, S, saved)
     local dw, gap, bw = M.width();
     local key = M.order(S);
     imgui.SetCursorScreenPos({ x, y + (h - 26 * s) / 2 });
-    W.dropdown('##order' .. id, M.label(key), dw, M.items(), key, function (k) M.setOrder(S, k, saved); end);
+    W.dropdown('##order' .. id, M.label(key), dw, M.items(S), key, function (k)
+        if k == 'autostack' then M.setAuto(S, not M.autoOn(S) or M.stopped, saved); else M.setOrder(S, k, saved); end
+    end);
+    if W.drop and W.drop.id == '##order' .. id then W.drop.w = math.max(W.drop.w or 0, 170 * s); end   -- room for notes
     -- the button: grey while the server wouldn't take it
     local dl = imgui.GetWindowDrawList();
     local bx, bh = x + dw + gap, 22 * s;
