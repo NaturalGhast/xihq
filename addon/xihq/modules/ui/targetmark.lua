@@ -333,7 +333,7 @@ end
 
 -- A creature's body as a box on the ground, by its height: half as long as it is tall each way along the way
 -- it faces (head and tail), a fifth as wide each side, up to most of its height. People: their outline.
-M.SOLID = { along = 0.5, across = 0.22, up = 0.85 };
+M.SOLID = { along = 0.5, across = 0.22, up = 0.85, on = false };   -- (off: which way a creature faces is not yet known)
 
 ---e's body as a box (nil for people): middle x, y; feet z and top (height is negative up); facing (fx, fy);
 ---half length a and half width b.
@@ -848,7 +848,7 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         -- a wall (a fence) between the camera and part of the ring hides that part
         local seen = M.sight(opts.idx or 'self', cam, e.x, e.y, e.z, r, zf, t);
         -- a creature's own body (a tail low along the ground) between the camera and part of the ring hides it
-        local body = M.solid(e);
+        local body = M.SOLID.on and M.solid(e);
         if body and cam.view then
             local ex, ez, ey = M.eye(cam.view);
             local walls = seen;
@@ -983,13 +983,28 @@ function M.probe()
     -- the ground straight under, looked for further down (0 to 4.5 yalms under the feet)
     local okD, deep = pcall(M.sys.floor, e.x, (e.z or 0) + 2.25, e.y);
     deep = okD and tonumber(deep) or nil;
-    local okM, models = pcall(M.sys.models, main);
     local okP, me = pcall(M.sys.me);
     local mine = okP and me and me ~= 0 and M.sys.entity(me);
-    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s drawn at %.2f (position %.2f); height %.2f, ring %.2f; ground %s; under %s; you at %s; model %s.')
+    -- which way it faces from the camera's view (0: away from the camera), and the camera's place from it
+    local faces, from = '?', '?';
+    local okC, cam = pcall(function () return M.sys.targeting().camera(); end);
+    if okC and cam and cam.view then
+        local ex, ez, ey = M.eye(cam.view);
+        local dx, dy = e.x - ex, e.y - ey;
+        from = ('%.1f back, %.1f up'):format(math.sqrt(dx * dx + dy * dy), e.z - ez);
+        local f = M.facing(e);
+        if f then
+            local d = math.deg(f - math.atan2(dy, dx)) % 360;
+            if d > 180 then d = d - 360; end
+            faces = ('%.0f deg'):format(d);
+        end
+    end
+    local s = M.solid(e);
+    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
         :format(main, e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
-            e.z or 0, e.posZ or e.z or 0, M.height(e), M.radius(e), lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)',
-            deep and ('%.2f'):format(deep) or 'none', mine and ('%.2f'):format(mine.z) or '?', okM and tostring(models) or '?');
+            faces, from, M.height(e), M.radius(e), s and ('%.2f long, %.2f wide each way'):format(s.a, s.b) or 'outline',
+            e.z or 0, e.posZ or e.z or 0, lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)',
+            deep and ('%.2f'):format(deep) or 'none', mine and ('%.2f'):format(mine.z) or '?');
 end
 
 ---/xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1].

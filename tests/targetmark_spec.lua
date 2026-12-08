@@ -594,7 +594,7 @@ test('/xihq targetmark probe says what the target is taken for', function ()
     M.main = 5;
     M.draw();
     local line, changed = M.command({}, 'probe');
-    ok(line:find('size 1.00') and line:find('height') and line:find('ring') and not changed, line);
+    ok(line:find('size 1.00') and line:find('height') and line:find('ring') and line:find('faces') and not changed, line);
 end);
 
 return results;
