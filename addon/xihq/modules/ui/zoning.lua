@@ -186,6 +186,16 @@ function M.packet_in(e)
     end
 end
 
+---Everything back now (/xihq ui on): a fade left waiting for a zone-in that never came, or a session
+---counted lost. Out of a session for real (the title screen), it goes again by itself.
+function M.comeBack(t)
+    t = t or M.clock();
+    session.reset();
+    M.pending = nil;
+    if M.state ~= 'idle' then M.state, M.fadeAt, M.why, M.arrivedAt = 'in', t, 'asked back', t; end
+    M.away = 0;
+end
+
 ---Back to the start (tests, unload).
 function M.reset()
     M.state, M.alpha, M.zone, M.mog, M.title, M.pending, M.arrivedAt = 'idle', 1, nil, false, nil, nil, nil;

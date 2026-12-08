@@ -9,7 +9,7 @@ name before 0.9.0, still works through the beta.
 | --- | --- |
 | `/xihq` | Opens the settings (XIHQ Configuration). |
 | `/xihq off` / `on` / `toggle` | All of XIHQ off and back on: classic mode. Same as **Ctrl+Shift+X**. |
-| `/xihq ui on` / `off` | XIHQ's own windows and HUD. Off: the game's own menus. |
+| `/xihq ui on` / `off` | XIHQ's own windows and HUD. Off: the game's own menus. On also brings back a HUD left hidden. |
 | `/xihq chat on` / `off` | The chat window. Off gives the game its chat log back. |
 | `/xihq native on` / `off` | Show or hide the game's own chat log while XIHQ's chat is on. |
 | `/xihq camera on` / `off` | Mouselook. |

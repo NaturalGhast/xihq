@@ -7899,4 +7899,27 @@ test('Log Out / Exit Game: OK sends the command; the count follows the server; n
     L.reset();
 end);
 
+test('zone fade: /xihq ui on brings back a HUD faded out by a zone-out that no zone-in followed', function ()
+    local Z = require('modules.ui.zoning');
+    local realOn, realClock = Z.sessionOn, Z.clock;
+    Z.sessionOn = function () return true; end
+    Z.reset(); Z.S = ui.S;
+    local t = 100;
+    Z.zoneOut(t); Z.tick(t + 1);
+    eq(Z.hidden(), true, 'faded out (a logout\'s 0x00B)');
+    Z.tick(t + 5);
+    eq(Z.hidden(), true, 'still out, no zone-in');
+    Z.comeBack(t + 5);
+    Z.tick(t + 5 + Z.FADE_IN + 0.01);
+    eq(Z.hidden(), false, 'back');
+    eq(Z.strength(), 1);
+    eq(Z.zoning(), false, 'not between zones any more');
+    -- a session counted lost comes back too
+    Z.away = 1;
+    Z.comeBack(t + 6);
+    eq(Z.strength(), 1, 'the session hide undone');
+    Z.sessionOn, Z.clock = realOn, realClock;
+    Z.reset();
+end);
+
 return results;

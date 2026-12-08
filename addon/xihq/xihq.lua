@@ -633,6 +633,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         xui.setClassic(true);
     elseif #args == 2 and args[2]:any('on') then
         xui.setClassic(false);
+        pcall(require('modules.ui.zoning').comeBack);   -- and anything faded out, back
     elseif #args == 2 and args[2]:any('toggle') then
         xui.setClassic(rawget(xui.settings, 'classic') ~= true);
     elseif args[2]:any('chat') and args[3] then
@@ -666,6 +667,7 @@ ashita.events.register('command', 'xihq_command', function (e)
             " (the party list, F1 and <me> always do).");
     elseif args[2]:any('ui') and args[3] then
         xui.settings.ui.enabled = args[3]:any('on', '1', 'true');
+        if xui.settings.ui.enabled then pcall(require('modules.ui.zoning').comeBack); end   -- faded out: back now
         targeting.enabled = xui.settings.ui.enabled and xui.settings.ui.click_target;
         keys.rebuild();
         save();
