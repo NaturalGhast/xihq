@@ -37,8 +37,9 @@ local function log(...) if debug.on then debug.log(...); end end
 ---(interact.enter, true when it acted); on: XIHQ on; menu, target, kind: the game's focused menu, your target
 ---and what it is. With XIHQ on an Enter that would open the command menu is kept: with nothing targeted, on
 ---the command menu itself (hidden: its choice would be made unseen), on anyone but an NPC (talking to one, or
----opening a door, stays the game's). Any other game menu with the focus has its Enter.
-function M.enterTaken(act, on, menu, target, kind)
+---opening a door, stays the game's). Any other game menu with the focus has its Enter. own: whether the game
+---has a target of its own with no index (a Mog House's door: its Enter is the door's "Heading outside?").
+function M.enterTaken(act, on, menu, target, kind, own)
     local okA, took = pcall(act);
     if okA and took then return true; end
     if not on then return false; end
@@ -46,6 +47,10 @@ function M.enterTaken(act, on, menu, target, kind)
     m = okM and m or '';
     if m == M.MENU then return true; end
     if m ~= '' then return false; end
+    if own then
+        local okO, o = pcall(own);
+        if okO and o == true then return false; end
+    end
     local okT, idx = pcall(target);
     if not okT or not idx or idx == 0 then return true; end
     local okK, k = pcall(kind, idx);

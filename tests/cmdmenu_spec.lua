@@ -133,6 +133,16 @@ test('Enter: never the game\'s command menu with XIHQ on; NPCs, doors and the ga
     eq(taken(false), false, 'classic mode: the game\'s');
     eq(cm.enterTaken(function () error('boom'); end, true, function () return ''; end, function () return 0; end,
         function () return nil; end), true, 'XIHQ\'s own Enter failing: still no game menu');
+    -- a Mog House's door: the game's own target (index 0): its Enter is the door's
+    local door = true;
+    local function own() return door; end
+    eq(cm.enterTaken(act, true, function () return ''; end, function () return 0; end,
+        function () return nil; end, own), false, 'the door targeted: the game\'s Enter');
+    door = false;
+    eq(cm.enterTaken(act, true, function () return ''; end, function () return 0; end,
+        function () return nil; end, own), true, 'no door: kept');
+    eq(cm.enterTaken(act, true, function () return ''; end, function () return 0; end,
+        function () return nil; end, function () error('boom'); end), true, 'its check failing: kept');
 end);
 
 return results;

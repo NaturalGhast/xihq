@@ -377,7 +377,7 @@ ashita.events.register('load', 'xihq_load', function ()
     -- Enter: XIHQ's on a target (interact.enter); with XIHQ on it never opens the game's command menu
     keys.enterTarget = function ()
         return cmdmenu.enterTaken(interact.enter, xui.settings.ui.enabled == true, gamestate.menu,
-            targeting.current, interact.kind);
+            targeting.current, interact.kind, targeting.gameTargetOwn);   -- (a Mog House's door: the game's)
     end
     interact.enabled = u.enabled and u.click_target;
     config.ui = ui;
