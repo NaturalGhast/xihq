@@ -120,6 +120,7 @@ test('a server\'s commands (!squad attack) and lines with no / go out as typed',
     local list = ml.check('!squad attack\n!squad stop\ncamp setup', nil, W);
     eq(#list, 1, 'only the chat line is flagged');
     eq(list[1].n .. ' ' .. tostring(list[1].warn), '3 true', 'camp setup: a warning, not an error');
+    eq(ml.blocking('!squad attack\n!squad stop\ncamp setup', nil, W), nil, 'nothing red: it runs');
 end);
 
 test('plain lines parse as sends and waits', function ()
