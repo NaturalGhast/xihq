@@ -251,6 +251,14 @@ local function applyTaps(p)
 end
 
 M.onAction = function () end   -- set by XIHQ: called with (id, shift) when an own key is pressed
+-- set by XIHQ: whether a key (DirectInput) is down on the keyboard now (nil: can't tell). An own key's press counts
+-- once while it is: a window taking the focus for a moment (Tab) blanks the key state for a poll, and the same
+-- press fired twice (one Tab stepped the target twice, skipping one).
+M.physical = function () return nil; end
+local function stillDown(k)
+    local ok, down = pcall(M.physical, k % 256);
+    return ok and down == true;
+end
 
 -- Enter on the target: XIHQ may take it (attack an enemy instead of the game's command menu). Decided once a
 -- press, by whichever key event sees it first; a taken press and its release never reach the game.
@@ -364,7 +372,7 @@ function M.key_state(e)
     M.turnAxis = turn;
     M.strafing = out[dik.LSHIFT] == true;
     applyTaps(p);
-    fireOwn(hits, shift);
+    fireOwn(hits, shift, stillDown);
     if debug.on then
         local s = {};
         for g in pairs(out) do s[#s + 1] = dik.name(g); end

@@ -275,6 +275,7 @@ ashita.events.register('load', 'xihq_load', function ()
     end
     keys.steering = function () return camera.steering() or not xui.settings.camera.enabled; end
     keys.lockedOn = camera.lockedOn;   -- locked on, Turn strafes round the target
+    keys.physical = require('lib.keypass').physical;   -- an own key held counts once (keys.fireOwn)
     -- XIHQ's lock (Lock on / off, /xihq camfeel lock): kept on through a change of target with the game's own key
     lock.sys.press = function () keys.tap(0x23, 3); end
     lock.sys.busy = function () return keys.bypass(); end

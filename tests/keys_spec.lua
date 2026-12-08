@@ -100,6 +100,32 @@ test("Lock on / off is XIHQ's: its key reaches XIHQ, never the game", function (
     keys.onAction = was;
 end);
 
+test("one Tab press steps the target once, though a window's focus blanks it for a poll", function ()
+    keys.usePreset('game');
+    local fired = 0;
+    local was, own = keys.onAction, keys.ownActive;
+    keys.ownActive = function (id) return id == 'cycle'; end
+    keys.rebuild();
+    keys.onAction = function (id) if id == 'cycle' then fired = fired + 1; end end
+    local down = true;
+    keys.physical = function (k) if k == TAB then return down; end return false; end
+    frame({ TAB });
+    frame({});                                   -- ImGui took the focus: Tab blanked for a poll, still held
+    frame({ TAB });
+    eq(fired, 1, 'once');
+    down = false;
+    frame({});                                   -- let go
+    down = true;
+    frame({ TAB });
+    eq(fired, 2, 'the next press counts');
+    keys.physical = function () return nil; end
+    frame({}); frame({ TAB });
+    eq(fired, 3, "can't tell: each press as the key state has it");
+    frame({});
+    keys.onAction, keys.ownActive = was, own;
+    keys.rebuild();
+end);
+
 test('Ctrl, Alt, menus and the off switch leave the keyboard alone', function ()
     keys.usePreset('wow');
     only(frame({ LCTRL, A }), { LCTRL, A }, 'Ctrl+A (auto-attack)');
