@@ -470,6 +470,28 @@ test('checks: calls, cycles, gear names', function ()
     eq(#ml.check('/if pet\n/end\n/call A', 5, W), 0, 'fine');
 end);
 
+test('checks: what would never end, or the game would refuse, keeps a macro from running', function ()
+    reset();
+    macros[1] = { name = 'Loop', text = '/echo l\n/call Loop' };
+    local e = ml.blocking(macros[1].text, 1, W);
+    eq(e.n, 2); truthy(e.msg:find('calls back into this one'));
+    for i = 1, 6 do macros[10 + i] = { name = 'D' .. i, text = '/call D' .. (i + 1) }; end
+    e = ml.blocking('/call D1', 20, W);
+    truthy(e and e.msg:find('more than 4 deep (D1 > D2 > D3 > D4', 1, true), 'too deep: ' .. tostring(e and e.msg));
+    eq(ml.blocking('/call D4', 20, W), nil, 'D4 > D5 > D6: 3 deep, fine');
+    e = ml.blocking('/echo a\n/wait 61', nil, W);
+    eq(e.n, 2); truthy(e.msg:find('wait over 60'));
+    eq(ml.blocking('/echo a <wait 70>', nil, W).n, 1, 'a <wait N> too');
+    eq(ml.blocking('/echo ' .. ('x'):rep(300), nil, W).msg, 'longer than 255 characters');
+    eq(ml.blocking('/if pet\n/echo a', nil, W).msg, '/if without /end');
+    -- warnings: it runs
+    local list = ml.check('/jaa "Apogee" <me>\nhello\n/wait 40\n/wait 30', nil, W);
+    eq(#list, 3); truthy(list[1].warn and list[1].msg:find('not a game command'));
+    truthy(list[2].warn and list[2].msg:find('as chat')); truthy(list[3].warn and list[3].n == 4);
+    eq(ml.blocking('/jaa x\nhello', nil, W), nil);
+    eq(#ml.check('/ja "Apogee" <me>\n/pet $1 <t>\n/xihq stop\n/equip head {Carbuncle: "Glyphic Horn +1" | *: }', nil, W), 0);
+end);
+
 test("the game's pet moves are read by the pet bars' ids (the client's: the server's + 0x200)", function ()
     local saved = package.loaded['modules.ui.pethotbar'];
     local has = { [1024] = true, [1025] = true };   -- Healing Ruby, Poison Nails as the client has them

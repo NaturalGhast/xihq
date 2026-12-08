@@ -840,8 +840,10 @@ function M.macroNow(id)
     if m then
         local ml = require('modules.ui.macrolang');
         local ok, p = pcall(ml.preview, m.text or '', (m.name ~= '' and m.name) or ('Macro ' .. id), id);
+        local okB, e = pcall(ml.blocking, m.text or '', id);
+        if okB and e then c.why = ('line %d: %s.'):format(e.n, e.msg); end
         if ok and p then
-            c.why, c.rows = p.why, p.rows;
+            c.why, c.rows = c.why or p.why, p.rows;
             for _, r in ipairs(p.rows) do
                 local a = r.action;
                 if not a then
@@ -885,8 +887,8 @@ function M.macroBlocked(id)
     if not m then return nil; end
     local name = (m.name and m.name ~= '') and m.name or ('Macro ' .. id);
     local r = M.macroRules(m);
-    local prog = require('modules.ui.macrolang').parse(m.text);
-    if #prog.errors > 0 then return ('%s: line %d: %s.'):format(name, prog.errors[1].n, prog.errors[1].msg); end
+    local okB, e = pcall(require('modules.ui.macrolang').blocking, m.text or '', id);
+    if okB and e then return ('%s: line %d: %s.'):format(name, e.n, e.msg); end
     local wait = M.macroRecast(id);
     if wait > 0 then return ('%s is not ready (%s).'):format(name, require('modules.ui.widgets').fmtTime(wait)); end
     local me = (r.mp > 0 or r.tp > 0) and M.me() or nil;

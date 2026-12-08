@@ -253,6 +253,9 @@ local function draw(win)
         end
     else
         for _, e in ipairs(list) do
+            if not e.warn then rows[#rows + 1] = { "Won't run until the red lines are fixed.", theme.C.bad }; break; end
+        end
+        for _, e in ipairs(list) do
             rows[#rows + 1] = { ('Line %d: %s'):format(e.n, e.msg), e.warn and theme.C.orange or theme.C.bad };
         end
     end

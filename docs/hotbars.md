@@ -298,7 +298,11 @@ for SMN's summon list, with the summon as `$1`.
 
 **The editor**:
 
-- **Problems** under the box are listed by line. A macro with an error won't run.
+- **Problems** under the box are listed by line. Red ones keep the macro from running (its slot greys
+  out): a line the game would refuse (bad syntax, over 255 characters), a call to a missing macro, calls
+  that come back around (A calls B, B calls A) or go more than 4 deep, and a wait over 60 seconds. Orange
+  ones are warnings, and the macro still runs: a /command that isn't the game's (an add-on's, or a typo), a
+  line without a `/` (it goes out as chat), waits that add up past 60 seconds, and more than 30 commands.
 - **Preview** shows what a press would send right now, with your current pet, buffs and target, and where
   it would stop. It sends nothing.
 - On a hotbar, hovering a macro that uses these lines shows what it would send now. If it would stop (no

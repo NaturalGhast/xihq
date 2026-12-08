@@ -4732,6 +4732,28 @@ test('macros: edited from a hotbar slot (Edit macro on its menu, Ctrl+click)', f
     S.macros, S.macro_next = savedM, savedN;
 end);
 
+test('macros: one that would never end is kept from running (greyed, said why)', function ()
+    local savedM, savedN = S.macros, S.macro_next;
+    S.macros, S.macro_next = {}, nil;
+    local NL = string.char(10);
+    local id = game.newMacro(game.NO_FOLDER);
+    local m = game.macro(id);
+    m.name, m.text = 'Loop', '/echo L1' .. NL .. '/call Loop';
+    eq(game.macroBlocked(id), 'Loop: line 2: Loop calls back into this one (it would never end).');
+    game.nowCache = {};
+    eq(game.macroNow(id).why, 'line 2: Loop calls back into this one (it would never end).', 'greyed, with why');
+    m.text = '/echo L1' .. NL .. '/wait 90';
+    eq(game.macroBlocked(id), 'Loop: line 2: a wait over 60 seconds (a run stops at 60).');
+    m.text = '/echo L1' .. NL .. '/wait 2';
+    eq(game.macroBlocked(id), nil, 'fine');
+    local ml = require('modules.ui.macrolang');
+    for _, g in ipairs(game.GENERAL) do
+        if g.text then eq(#ml.check(g.text, nil), 0, g.name .. ': no problems'); end
+    end
+    S.macros, S.macro_next = savedM, savedN;
+    game.nowCache = {};
+end);
+
 test('macros: a tooltip, MP / TP it needs and a cooldown, respected when pressed', function ()
     local savedM, savedN = S.macros, S.macro_next;
     local realNow, realSay, realRecast, realByName = game.now, game.say, game.recast, game.actionByName;

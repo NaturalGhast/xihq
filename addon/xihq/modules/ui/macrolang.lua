@@ -21,6 +21,20 @@ M.MAX_SENT = 30;      -- commands a run sends
 M.MAX_TIME = 60;      -- seconds from the press to its last line
 M.MAX_RUNS = 4;       -- runs at once
 M.MAX_NEST = 8;       -- /if blocks inside each other
+M.MAX_LINE = 255;     -- characters a command line may have (the chat box's own limit)
+
+-- The game's text commands, and Ashita's (any other /command: an add-on's, or a typo; the editor warns).
+M.GAME_COMMANDS = {};
+for c in ([[say s shout sh yell yl tell t reply r party p linkshell l linkshell2 l2 unity u emote em echo
+    ja jobability ma magic ws weaponskill pet ra range shoot throw item song ninjutsu monsterskill ms trigger
+    equip equipset lockstyle lockstyleset target ta targetnpc targetbnpc targetpc assist as attack a attackoff
+    follow check c checkparam lockon heal sit sitchair kneel invite pcmd leave kick breakup decline join acceptraise
+    trade map wide logout shutdown camp search sea bazaar mount dismount recast clock playtime random dice hide blockaid anon away
+    macro returntrust refa retr lastsynth dig fish chatmode mutebgm localsettings displayhead ignore blacklist blist
+    amazed angry blush bow cheer clap comfort cry dance dance1 dance2 dance3 dance4 disgusted doubt doze farewell
+    fume goodbye grin hurray huh joy jump laugh muted no nod panic point poke praise psych salute shocked sigh slap
+    smile stagger stare sulk surprised think thank toss upset wave welcome yes bell
+    addon load unload reload ashita fps exec bind unbind alias xihq]]):gmatch('%S+') do M.GAME_COMMANDS[c] = true; end
 M.now = function () return os.clock(); end
 
 M.runs = {};
@@ -589,6 +603,7 @@ end
 
 -- Sends a command (counted); false when the run is at its limit.
 local function send(run, cmd, note)
+    if #cmd > M.MAX_LINE then stop(run, ('%s: a line is longer than %d characters.'):format(run.name, M.MAX_LINE)); return false; end
     if run.sent >= M.MAX_SENT then stop(run, ('%s: stopped at %d commands.'):format(run.name, M.MAX_SENT)); return false; end
     run.sent = run.sent + 1;
     dlog(run, 'sent "%s"%s', cmd, note and (' (' .. note .. ')') or '');
@@ -875,11 +890,67 @@ function M.check(text, id, w)
         end
         return false;
     end
+    -- how deep calls go from a macro (cycles aside): depth, the names on the way
+    local function deepest(start, path)
+        local best, via = 0, {};
+        if #path > M.MAX_DEPTH + 1 then return 0, {}; end
+        for _, c in ipairs(calls(w.macroText(start) or '')) do
+            local cid = w.findMacro(c.name);
+            local seen = cid == id;
+            for _, p0 in ipairs(path) do if p0 == cid then seen = true; end end
+            if cid and not seen then
+                path[#path + 1] = cid;
+                local d, v = deepest(cid, path);
+                path[#path] = nil;
+                if d + 1 > best then best, via = d + 1, { c.name }; for _, x in ipairs(v) do via[#via + 1] = x; end end
+            end
+        end
+        return best, via;
+    end
     for _, c in ipairs(calls(text)) do
         local cid, why = w.findMacro(c.name);
         if not cid then out[#out + 1] = { n = c.n, msg = (why or ''):gsub('%.$', '') };
         elseif cid == id or (id and cycle(cid, { [cid] = true }, 1)) then
-            out[#out + 1] = { n = c.n, msg = ('%s calls back into this one'):format(c.name) };
+            out[#out + 1] = { n = c.n, msg = ('%s calls back into this one (it would never end)'):format(c.name) };
+        else
+            local d, via = deepest(cid, { cid });
+            if d + 1 > M.MAX_DEPTH then
+                out[#out + 1] = { n = c.n, msg = ('calls go more than %d deep (%s > %s)'):format(M.MAX_DEPTH, c.name,
+                    table.concat(via, ' > ')) };
+            end
+        end
+    end
+    local total, sends = 0, 0;
+    local overTime, overSent = false, false;
+    for _, L in ipairs(prog.lines) do
+        for _, secs in ipairs({ L.op == 'wait' and L.secs or false, L.after or false }) do
+            if secs and secs > M.MAX_TIME then
+                out[#out + 1] = { n = L.n, msg = ('a wait over %d seconds (a run stops at %d)'):format(M.MAX_TIME, M.MAX_TIME) };
+            elseif secs then
+                total = total + secs;
+                if total > M.MAX_TIME and not overTime then
+                    overTime = true;
+                    out[#out + 1] = { n = L.n, msg = ('waits pass %d seconds by here (a run stops at %d)'):format(M.MAX_TIME, M.MAX_TIME), warn = true };
+                end
+            end
+        end
+        if L.op == 'send' or L.op == 'gear' or L.op == 'slot' or L.op == 'first' then
+            sends = sends + 1;
+            if sends > M.MAX_SENT and not overSent then
+                overSent = true;
+                out[#out + 1] = { n = L.n, msg = ('more than %d commands (a run stops at %d)'):format(M.MAX_SENT, M.MAX_SENT), warn = true };
+            end
+        end
+        if L.op == 'send' then
+            if #L.text > M.MAX_LINE then
+                out[#out + 1] = { n = L.n, msg = ('longer than %d characters'):format(M.MAX_LINE) };
+            end
+            local verb = L.text:match('^/(%S+)');
+            if not L.text:find('^/') then
+                if not L.text:find('^[%$<{]') then out[#out + 1] = { n = L.n, msg = 'no /: it goes out as chat', warn = true }; end
+            elseif verb and not verb:find('[%$<{]') and not M.GAME_COMMANDS[lower(verb)] then
+                out[#out + 1] = { n = L.n, msg = ("/%s is not a game command (an add-on's?)"):format(verb), warn = true };
+            end
         end
     end
     for _, L in ipairs(prog.lines) do
@@ -892,6 +963,12 @@ function M.check(text, id, w)
     end
     table.sort(out, function (a, b) return a.n < b.n; end);
     return out;
+end
+
+---The first problem that keeps a macro from running (not a warning): { n, msg }, or nil.
+function M.blocking(text, id, w)
+    for _, e in ipairs(M.check(text, id, w)) do if not e.warn then return e; end end
+    return nil;
 end
 
 ---The actions a macro would use now (its resolved lines): { { verb, name } } (for recasts and skillchains).
