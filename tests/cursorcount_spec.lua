@@ -84,6 +84,41 @@ test("the fix stays out of the game's own hiding: events, game menus, classic mo
     interact.enabled = was;
 end);
 
+test('the game hiding it again at once (following someone): shown once, then left hidden, no flicker', function ()
+    reset();
+    count = -1;
+    local shows = 0;
+    local show = cursor.sys.show;
+    cursor.sys.show = function (on) if on then shows = shows + 1; end return show(on); end
+    local shownAt;
+    for i = 1, 100 do                          -- 10 s; the game hides it again 0.2 s after it is shown
+        now = i * 0.1;
+        if count >= 0 then
+            shownAt = shownAt or now;
+            if now - shownAt >= 0.2 then count, shownAt = -1, nil; end
+        end
+        cursor.fixHidden();
+    end
+    eq(shows <= 2, true, 'shown at most once or twice, not every 0.3 s (' .. shows .. ')');
+    eq(cursor.gameHides, true, "left to the game");
+    count = 0;                                 -- the game shows it again (following ends)
+    now = 20; cursor.fixHidden();
+    eq(cursor.gameHides, false, 'back to normal');
+    count = -1;                                -- lost later, for good: shown again
+    for i = 1, 10 do now = 30 + i * 0.1; cursor.fixHidden(); end
+    eq(count, 0, 'a lost cursor still comes back');
+    cursor.sys.show = show;
+end);
+
+test('/xihq cursor: one short line', function ()
+    reset();
+    count = -2;
+    local said = {};
+    cursor.normalize(function (m) said[#said + 1] = m; end);
+    eq(#said, 1, 'one line'); eq(said[1], 'Cursor reset.');
+    eq(count, 0, 'count up to 0');
+end);
+
 test('/xihq unstick (restore): shown whatever the count', function ()
     reset();
     count = -3;

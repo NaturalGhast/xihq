@@ -203,6 +203,8 @@ M.want = false;           -- XIHQ wants Windows' cursor hidden (its own drawn)
 M.onWindowThread = nil;   -- frames run on the window's thread (nil: not known yet)
 M.fix = false;            -- Windows' cursor to be shown again (count up to 0) at the next apply
 M.HIDDEN_FIX = 0.3;       -- seconds hidden with nothing of XIHQ's drawn before it is shown again
+M.REHIDE = 1.0;           -- seconds: hidden again this soon after being shown, it is the game hiding it on purpose
+M.gameHides = false;      -- the game hides it (following, auto-run): left hidden until seen shown again
 
 local function inFront()
     if not M.sys.front then return true; end
@@ -288,39 +290,55 @@ function M.state()
         count, okT and (same and "the window's" or "NOT the window's") or '?', clip);
 end
 
----Windows' cursor made whole: the show count up to 0 (here, and on the window's thread at its next mouse message),
----no rectangle keeping it in, and the arrow if it has no shape. /xihq cursor; load and unload.
+-- The arrow, if Windows' cursor has no shape. SetCursor acts for the thread it runs on: the window's, to count.
+local function arrowIfNone()
+    local ci = ffi.new('xihq_cur_info'); ci.cbSize = ffi.sizeof('xihq_cur_info');
+    if ffi.C.xihq_cur_GetCursorInfo(ci) ~= 0 and ci.hCursor == nil then
+        ffi.C.xihq_cur_SetCursor(ffi.C.xihq_cur_LoadCursorA(nil, 32512));   -- IDC_ARROW
+    end
+end
+
+---Windows' cursor made whole: the show count up to 0, no rectangle keeping it in, the arrow if it has no shape;
+---here, and again on the window's thread at its next mouse message (the count and the shape are that thread's).
+---/xihq cursor (say: a line in the chat; the details go to the debug log); load and unload.
 function M.normalize(say)
-    say = say or function () end;
     local okB, before = pcall(M.state);
-    debug.log('cursor: before %s', tostring(before)); say('Cursor before: ' .. tostring(before));
-    M.want, M.hid, M.fixNext, M.hidSince = false, false, true, nil;
+    debug.log('cursor: before %s', tostring(before));
+    M.want, M.hid, M.fixNext, M.hidSince, M.gameHides, M.fixedAt = false, false, true, nil, false, nil;
     pcall(countToZero);
     pcall(ffi.C.xihq_cur_ClipCursor, nil);
-    pcall(function ()
-        local ci = ffi.new('xihq_cur_info'); ci.cbSize = ffi.sizeof('xihq_cur_info');
-        if ffi.C.xihq_cur_GetCursorInfo(ci) ~= 0 and ci.hCursor == nil then
-            ffi.C.xihq_cur_SetCursor(ffi.C.xihq_cur_LoadCursorA(nil, 32512));   -- IDC_ARROW
-        end
-    end);
+    pcall(arrowIfNone);
     local okA, after = pcall(M.state);
-    debug.log('cursor: after %s', tostring(after)); say('Cursor after: ' .. tostring(after));
+    debug.log("cursor: after %s (the window's thread at its next mouse message)", tostring(after));
+    if say then say('Cursor reset.'); end
 end
 
 ---Nothing of XIHQ's drawn and no look: Windows' cursor hidden over the game window in front for HIDDEN_FIX
 ---seconds is shown again (a step left over from somewhere).
+---Hidden again within REHIDE of being shown, it is the game hiding it (as it does following someone): it is left
+---hidden then, until seen shown again (showing it each time made it flicker).
 function M.fixHidden()
     local okC, cam = pcall(require, 'modules.camera.init');
     local looking = okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking));
     local io = imgui.GetIO();
+    if M.sys.showing() then
+        M.gameHides = false;                    -- shown by the game again (or XIHQ's showing it took)
+        if M.fixedAt then M.seenShown = true; end
+    end
     if M.want or looking or not inFront() or (io and io.MouseDrawCursor) or M.sys.showing() then
         M.hidSince = nil;
         return;
     end
+    if M.gameHides then return; end
     local now = M.sys.now();
+    if not M.hidSince and M.fixedAt and M.seenShown and now - M.fixedAt < M.REHIDE then
+        M.gameHides, M.fixedAt, M.seenShown = true, nil, nil;
+        debug.log("cursor: hidden again at once: the game's doing, left hidden");
+        return;
+    end
     M.hidSince = M.hidSince or now;
     if now - M.hidSince < M.HIDDEN_FIX then return; end
-    M.hidSince = nil;
+    M.hidSince, M.fixedAt, M.seenShown = nil, now, nil;
     debug.log("cursor: Windows' hidden with nothing of XIHQ's drawn: shown again");
     M.fix = true;
     if sameThread() then M.apply(); end
@@ -333,6 +351,7 @@ function M.mouse()
         if not M.want then
             pcall(countToZero);
             pcall(ffi.C.xihq_cur_ClipCursor, nil);
+            pcall(arrowIfNone);
         end
     end
     if M.onWindowThread == false then M.apply(); end

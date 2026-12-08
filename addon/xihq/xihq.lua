@@ -735,7 +735,6 @@ ashita.events.register('command', 'xihq_command', function (e)
         for _, line in ipairs(cur.describe(u)) do say(line); end
     elseif args[2]:any('cursor') then
         require('modules.ui.cursor').normalize(say);
-        say('Move the mouse over the game if it is still hidden.');
     elseif args[2]:any('unstick') then
         require('modules.camera.buttons').unstick();
         say('Mouse buttons released.');
