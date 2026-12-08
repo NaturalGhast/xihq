@@ -7573,6 +7573,19 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
     eq(line(k, full), 'SMN Lv 75 /WHM 37 LP 2,345/10,000 Merits 3/30', 'room for all');
     eq(line(k, full - 1), 'SMN Lv 75 /WHM 37 LP 2,345/10,000', 'a little narrow: no merits');
     eq(line(k, 10), 'SMN 75 /WHM 37 2,345/10,000', 'very narrow: jobs and numbers only');
+    -- the part still to earn: a dark, muted blue on every theme (the HUD keeps Dark's colours), apart from
+    -- every fill (EXP, limit points, capped)
+    local themes = require('modules.ui.themes');
+    local function lum(c) return 0.2126 * c[1] + 0.7152 * c[2] + 0.0722 * c[3]; end
+    for _, b in ipairs(themes.BUILTIN) do
+        local _, hudPal = themes.palettes(require('modules.ui.theme').DARK, b, nil);
+        local t = hudPal.expTrack;
+        eq(t ~= nil and t[3] > t[1] + 0.1 and t[3] > t[2] + 0.05 and t[3] < 0.5, true, b.name .. ': a dark blue track');
+        for _, f in ipairs({ hud.EXP_LO, hud.LIMIT_LO, hud.CAP_LO }) do
+            eq(lum(f) - lum(t) > 0.2, true, b.name .. ': the fill stands out from the track');
+        end
+    end
+    eq(hud.expTrack()[3] > hud.expTrack()[1], true, 'drawn blue');
     -- at the server's level cap with limit points off: a full bar, EXP -/-
     eq(hud.levelCap(), 99, "no server settings beside Ashita: 99");
     local realCap = hud.levelCap;

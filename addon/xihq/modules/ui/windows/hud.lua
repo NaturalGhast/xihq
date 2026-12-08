@@ -298,6 +298,11 @@ function M.expInfo()
     return out;
 end
 
+---The EXP bar's empty track (the part still to earn): the theme's dark, muted blue.
+function M.expTrack()
+    return theme.C.expTrack or { 0.11, 0.19, 0.33, 0.88 };
+end
+
 ---The EXP bar's fill, frac of x0..x1, shaded lo to hi across it; its ends round inside the bar's rim.
 function M.expFill(dl, x0, y0, x1, y1, frac, lo, hi, s)
     local fx = x0 + (x1 - x0) * math.max(0, math.min(1, frac or 0));
@@ -310,7 +315,8 @@ local function drawExp(win)
     if not k then return; end
     local x0, x1 = win.x, win.x + win.w;
     local y0, y1 = win.y + 2 * s, win.y + 6 * s;
-    dl:AddRectFilled({ x0, y0 - 1 * s }, { x1, y1 + 1 * s }, theme.u32({ 0.04, 0.04, 0.05 }, 0.8), 2 * s);
+    -- the part still to earn: the theme's muted blue track (theme.C.expTrack)
+    dl:AddRectFilled({ x0, y0 - 1 * s }, { x1, y1 + 1 * s }, theme.u32(M.expTrack()), 2 * s);
     if k.frac > 0 then
         local lo, hi = M.EXP_LO, M.EXP_HI;
         if k.capped then lo, hi = M.CAP_LO, M.CAP_HI; elseif k.label == 'LP' then lo, hi = M.LIMIT_LO, M.LIMIT_HI; end
