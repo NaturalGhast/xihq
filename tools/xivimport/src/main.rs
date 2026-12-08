@@ -2,7 +2,8 @@
 //! folder, so XIHQ can draw its windows with FFXIV's look.
 //!
 //! It reads the client's files (never changes them) and writes PNGs plus a `parts.lua` that says which
-//! rectangle of which texture each interface piece is, and XIV's mouse cursors into cursor\ (cursors.rs).
+//! rectangle of which texture each interface piece is, XIV's mouse cursors into cursor\ (cursors.rs), and the
+//! target ring's effect textures into tex\vfx\ (vfx.rs).
 //! The output goes to Ashita's config folder for XIHQ;
 //! it is not part of XIHQ and is never committed or shipped.
 //!
@@ -18,6 +19,7 @@
 
 mod cursors;
 mod detect;
+mod vfx;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -39,6 +41,7 @@ const DEFAULT_ADDONS: &[&str] = &[
     "Currency", "Macro", "ChatLog", "ChatLogPanel", "DTR", "Emote", "JobHudNotice", "ItemSearch",
     "LetterList", "ScenarioTree", "HudLayout", "RetainerList",
     "MiniTalk", "Talk", "BattleTalk",   // NPC speech balloons and boxes
+    "TargetCursor",                     // the arrow over the target (and the lock-on ring)
 ];
 
 /// Icons XIHQ draws: you on the maps and the weather (ui/icon/060000), the gil coin (065000), and the main
@@ -461,6 +464,9 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     status("running", "Copying the mouse cursors...");
     let cursor_count = cursors::export(&mut res, game, &out);
 
+    status("running", "Copying the target ring...");
+    let vfx_count = vfx::export(&mut res, &out);
+
     status("running", "Copying the typefaces...");
     export_fonts(&mut res, &out);
     fs::write(out.join("parts.lua"), lua).map_err(|e| format!("Can't write parts.lua: {e}"))?;
@@ -469,6 +475,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     println!("{found} interfaces read, {} textures written to {}", textures.len(), out.display());
     if !missing.is_empty() { println!("not in this client: {}", missing.join(", ")); }
     println!("{cursor_count} mouse cursors written to {}", out.join("cursor").display());
+    println!("{vfx_count} target ring textures written to {}", out.join("tex").join("vfx").display());
     let themes_said = if theme_count > 1 { format!(", {theme_count} themes") } else { String::new() };
     let cursors_said = if cursor_count > 0 { format!(", {cursor_count} cursors") } else { String::new() };
     Ok(format!("{found} interfaces read, {} textures written{themes_said}{cursors_said}", textures.len()))

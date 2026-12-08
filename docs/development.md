@@ -59,6 +59,12 @@ where the picture is solid (alpha at least half, its faint shadow left out), x1 
 them in its game program, as Windows cursors (a 64, a 128 and a 256 pixel group each), and
 `tools/xivimport/src/cursors.rs` reads them from there (Wine has the same calls).
 
+The target markers' ground ring comes from effect textures, not the interface: `xiv\tex\vfx\uitgl<NN>_o.png`
+(01, 02: the ring band, lines and glow; 05, 06: the front arrowhead; 08, 09: the flank arcs; 10, 11: the
+chevrons). They're written white with their light in alpha, alpha × max(r, g, b), so the drawing colour tints
+them. Not themed, not in `textures.lua`; `tools/xivimport/src/vfx.rs`. The arrow over the target is the
+interface `TargetCursor`, read like the others.
+
 ```
 xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
 xihq-xivimport.exe --find
