@@ -12,6 +12,12 @@
 * with the camera's alone (in game: no strafe round the new target until H was pressed off and on again). Such
 * a half lock is pressed again, as the player would: off, then on (TRIES).
 *
+* Both flags weren't enough either: locked on again after a click on someone new, the game's lock camera and
+* strafe kept going by the old target (in game: the camera pulled 3.6 yalms off each frame) until H went off and
+* on. The game's own lock index (AutoFollow's TargetIndex) is read for it: a lock XIHQ put on a new target is
+* checked once settled (CHECK), and pressed off and on again unless that index is the target, and is known to
+* follow the lock (seen so on a lock taken from nothing: M.tracks).
+*
 * sys: the game, as seams (tests replace them).
 --]]
 
@@ -22,6 +28,7 @@ local M = { on = false, target = 0 };
 local SETTLE  = 0.15;  -- seconds the game must show no lock on a new target before the key is pressed (it may lock by itself)
 local WAIT    = 0.6;   -- seconds to wait for the game to lock after a press
 local TRIES   = 3;     -- presses before giving up on a target (a half lock takes two more: off, then on)
+local CHECK   = 0.3;   -- seconds a lock must hold before its lock index is read
 -- seconds the game's lock may be off on the same target before that is the lock let go: on Tab the game drops its
 -- lock a frame or more before the new target shows (in game: "the game let go of the target" right after Tab)
 local LOST_GRACE = 0.5;
@@ -36,6 +43,8 @@ M.sys = {
         local tgt = bit.band(mm:GetTarget():GetLockedOnFlags() or 0, 1) == 1;
         return cam, tgt;
     end,
+    ---The game's own lock index (AutoFollow's TargetIndex; 0: none).
+    lockIndex = function () return AshitaCore:GetMemoryManager():GetAutoFollow():GetTargetIndex() or 0; end,
     ---The main target's index (0: none).
     target = function ()
         local idx = AshitaCore:GetMemoryManager():GetTarget():GetTargetIndex(0);
@@ -67,11 +76,22 @@ local halfSeen;       -- a half lock logged (once until it changes)
 local press;          -- { at = time pressed, n = presses } while XIHQ waits for the game to lock
 local away;           -- the time the game was first seen unlocked on the target to lock
 local lost;           -- the time the game's lock was first seen off on the same target
+local redo;           -- a lock XIHQ put on a new target, to check: { target, fullAt, offAt, cycled }
+local origin;         -- how the lock now came: 'fresh' (from nothing: the key, engaging) or 'retarget'
+local freshTarget;    -- the target a fresh lock was taken on
+local fullAt;         -- when the lock now was first seen full
+local lastState;      -- the flags and indexes last logged
+M.tracks = nil;       -- the game's lock index follows the lock (seen on a fresh lock); nil: not known yet
+
+local function lockIndex()
+    local ok, li = pcall(M.sys.lockIndex);
+    return ok and tonumber(li) or 0;
+end
 
 -- Off by itself (the target cleared or gone): quietly, unless a line is given.
 local function off(why, line)
     if not M.on then return; end
-    M.on, M.target, press, away, lost = false, 0, nil, nil, nil;
+    M.on, M.target, press, away, lost, redo = false, 0, nil, nil, nil, nil;
     debug.log('lock: off (%s)', why);
     if line then M.sys.say(line); end
 end
@@ -83,15 +103,16 @@ function M.set(want)
     local tgt = M.sys.target();
     if not want then
         if not M.on and not any then return; end
-        M.on, M.target, press, away = false, 0, nil, nil;
+        M.on, M.target, press, away, redo = false, 0, nil, nil, nil;
         if any then M.sys.press(); end
         debug.log('lock: off (asked)');
         M.sys.say('Lock off.');
         return;
     end
     if tgt == 0 then M.sys.say('Nothing targeted to lock on.'); return; end
-    M.on, M.target = true, tgt;
+    M.on, M.target, redo = true, tgt, nil;
     if not locked then
+        origin, freshTarget = 'fresh', tgt;
         M.sys.press();
         press, away = { at = M.sys.now(), n = 1 }, nil;
     end
@@ -105,24 +126,56 @@ function M.frame()
     local okT, tgt = pcall(M.sys.target);
     tgt = okT and tonumber(tgt) or 0;
     local t = M.sys.now();
-    local half = any and not locked;
-    if half ~= (halfSeen ~= nil) then
-        halfSeen = half or nil;
-        if half then
-            local _, cam = pcall(M.sys.flags);
-            debug.log('lock: half a lock on target %d (%s flag only)', tgt, cam and "the camera's" or "the target's");
+    local li = lockIndex();
+    if debug.on then
+        local okF, cam, tf = pcall(M.sys.flags);
+        local state = ('%s %s %d %d'):format(tostring(okF and cam), tostring(okF and tf), li, tgt);
+        if state ~= lastState then
+            lastState = state;
+            debug.log("lock: flags camera %s target %s, the game's lock index %d, target %d%s", tostring(okF and cam),
+                tostring(okF and tf), li, tgt, (any and not locked) and ' (half a lock)' or '');
         end
     end
     if locked then
         if not M.on and not was then
-            M.on = true;   -- the game locked by itself (engaging) or its own key: the lock is on
+            M.on, origin, freshTarget, redo = true, 'fresh', tgt, nil;   -- the game locked by itself (engaging) or its own key: the lock is on
             debug.log('lock: on with the game, target %d', tgt);
         end
-        if M.on then M.target, press, away, lost = tgt, nil, nil, nil; end
+        if not was then fullAt = t; end
         was = true;
+        if not M.on then return; end
+        if redo and redo.offAt and t - redo.offAt < WAIT then return; end   -- the off press still to take
+        M.target, away, lost = tgt, nil, nil;
+        press = nil;
+        if t - fullAt < CHECK then return; end
+        if origin == 'fresh' and not redo and tgt == freshTarget then
+            local tracks = li ~= 0 and li == tgt;
+            if M.tracks ~= tracks then
+                M.tracks = tracks;
+                debug.log("lock: the game's lock index %s the lock (%d, target %d)", tracks and 'follows' or 'does not follow', li, tgt);
+            end
+        end
+        if redo and redo.target == tgt then
+            if redo.cycled or (M.tracks == true and li == tgt) then
+                debug.log("lock: on target %d (the game's lock index %d)", tgt, li);
+                redo = nil;
+                return;
+            end
+            -- as the player would: off, then on again
+            local okB, busy = pcall(M.sys.busy);
+            if okB and busy then return; end
+            debug.log("lock: target %d locked, but the game's lock index is %d%s: off and on again", tgt, li,
+                M.tracks == nil and ' (not known to follow it)' or '');
+            M.sys.press();
+            redo.cycled, redo.offAt = true, t;
+            press, away = { at = t, n = 0 }, nil;
+        elseif redo then
+            redo = nil;
+        end
         return;
     end
     was = false;
+    if redo and redo.offAt and not press then press = { at = redo.offAt, n = 0 }; end
     if not M.on then return; end
     if tgt == 0 then off('target cleared'); return; end
     local okA, alive = pcall(M.sys.alive, tgt);
@@ -145,12 +198,14 @@ function M.frame()
     if okB and busy then return; end   -- a menu or an event would take the key: after it
     M.sys.press();
     press = { at = t, n = (press and press.n or 0) + 1 };
+    origin = 'retarget';
+    if not redo or redo.target ~= tgt then redo = { target = tgt }; end
     debug.log('lock: target %d, pressing the game\'s lock key (%d)', tgt, press.n);
 end
 
 ---Off without a word (XIHQ turned off, zoning).
 function M.reset()
-    M.on, M.target, press, away, was, lost, halfSeen = false, 0, nil, nil, false, nil, nil;
+    M.on, M.target, press, away, was, lost, halfSeen, redo, origin, lastState = false, 0, nil, nil, false, nil, nil, nil, nil, nil;
 end
 
 return M;

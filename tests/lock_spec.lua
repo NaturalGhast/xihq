@@ -33,7 +33,14 @@ _G.AshitaCore = {
                     SetTarget = function (_, idx) if idx ~= game.target then game.locked = false; end game.target = idx; end,
                 };
             end,
-            GetAutoFollow = function () return { GetIsCameraLockedOn = function () return game.locked and 1 or 0; end }; end,
+            -- the game's lock index: the target locked, unless stuck on an old one (staleNext: the next lock-on press
+            -- leaves it on the one before, as seen in game after a click on someone new; off and on clears it)
+            GetAutoFollow = function ()
+                return {
+                    GetIsCameraLockedOn = function () return game.locked and 1 or 0; end,
+                    GetTargetIndex = function () if game.stuck then return game.stuck; end return game.locked and game.target or 0; end,
+                };
+            end,
             GetEntity = function () return entity; end,
             GetParty = function () return { GetMemberTargetIndex = function () return 1; end }; end,
         };
@@ -57,15 +64,18 @@ local function frames(n, seconds)
                 game.locked, game.camOnly = false, false;
             elseif game.lockOnPress and game.target ~= 0 then
                 game.locked, game.camOnly, game.halfNext = true, game.halfNext, false;
+                if game.staleNext then game.stuck, game.staleNext = game.lastLocked, false; else game.stuck = nil; end
             end
         end
+        if game.locked then game.lastLocked = game.target; end
         lock.frame();
     end
 end
 local function fresh()
     lock.reset();
     game.target, game.locked, game.presses, game.dead, game.gone, game.lockOnPress = 0, false, 0, {}, {}, true;
-    game.camOnly, game.halfNext = false, false;
+    game.camOnly, game.halfNext, game.staleNext, game.stuck, game.lastLocked = false, false, false, nil, nil;
+    lock.tracks = nil;
     pending, said = false, {};
     frames(1);
 end
@@ -73,7 +83,7 @@ end
 test('engaging (the game locks on by itself) turns the lock on', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     eq(lock.on, true, 'on with the game');
     eq(game.presses, 0, 'nothing pressed');
 end);
@@ -81,7 +91,7 @@ end);
 test('Tab while locked: the lock moves to the new target and stays on', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     targeting.people = function ()
         return { { index = 7, dist = 3, x = 0, y = 0, z = 0, h = 1 }, { index = 9, dist = 6, x = 0, y = 0, z = 0, h = 1 } };
     end
@@ -100,7 +110,7 @@ end);
 test('Tab while locked, the game dropping its lock frames before the new target shows (as in game): the lock moves', function ()
     fresh();
     game.target, game.locked = 8, true;
-    frames(1);
+    frames(10);
     game.locked = false;                             -- the lock goes first...
     frames(3);
     eq(lock.on, true, 'not taken for the lock let go');
@@ -114,7 +124,7 @@ end);
 test('the game letting go of the same target for good (no new one): off, after a moment', function ()
     fresh();
     game.target, game.locked = 8, true;
-    frames(1);
+    frames(10);
     game.locked = false;
     frames(20);
     eq(lock.on, false, 'off');
@@ -124,7 +134,7 @@ end);
 test('a left click on someone new while locked: the lock moves to them', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     targeting.enabled = true;
     targeting.at = function () return 12; end
     eq(targeting.onClick(400, 300), true, 'the click targets');
@@ -137,7 +147,7 @@ end);
 test('a menu or an event has the keys: the lock key waits for it', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     local busy = true;
     lock.sys.busy = function () return busy; end
     targeting.set(8);
@@ -152,7 +162,7 @@ end);
 test('a new target the game locks by itself: no press (it would toggle the lock off)', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     targeting.set(8);
     game.locked = true;   -- the game moved its lock itself
     frames(20);
@@ -163,7 +173,7 @@ end);
 test('off: the key (and /xihq camfeel lock off), the target cleared, or the target dead or gone', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     lock.set();                                      -- the key
     eq(lock.on, false, 'off');
     frames(5);
@@ -194,7 +204,7 @@ end);
 test('a change of target leaving half a lock (the camera locked, not the target): pressed off and on, as the player would', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     game.halfNext = true;
     targeting.set(9);
     frames(10);
@@ -212,11 +222,41 @@ end);
 test('off with only half a lock up: the key still lets it go', function ()
     fresh();
     game.target, game.locked = 7, true;
-    frames(1);
+    frames(10);
     game.camOnly = true;
     lock.set(false);
     frames(2);
     eq(game.locked, false, 'let go');
+end);
+
+test("a change of target whose lock keeps the game's lock index on the old one: off and on again, then right", function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(10);
+    eq(lock.tracks, true, "the game's lock index learned to follow the lock");
+    game.staleNext = true;
+    targeting.set(9);
+    frames(10);
+    eq(game.presses, 1, 'locked on 9');
+    eq(game.stuck, 7, 'but the lock index still on 7');
+    frames(40);
+    eq(game.presses, 3, 'off, then on again');
+    eq(game.locked, true); eq(game.stuck, nil, 'the lock index on 9 now');
+    eq(lock.on, true); eq(lock.target, 9);
+    frames(30);
+    eq(game.presses, 3, 'and left there');
+end);
+
+test("the game's lock index not known to follow the lock: a change of target is pressed off and on once anyway", function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);                                       -- (too short a lock to learn from)
+    targeting.set(9);
+    frames(60);
+    eq(game.presses, 3, 'on, off, on');
+    eq(game.locked, true); eq(lock.on, true); eq(lock.target, 9);
+    frames(30);
+    eq(game.presses, 3, 'once');
 end);
 
 test('on with nothing targeted says so; a target the game will not lock gives up', function ()
