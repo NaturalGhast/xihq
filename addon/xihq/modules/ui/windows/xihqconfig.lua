@@ -458,6 +458,9 @@ local function hotbarsPage(ctx)
     action(ctx, '##xc_hbclear', 'Clear', nil, 'Clear these hotbars', function ()
         W.openMenu('Clear these hotbars?', { { 'Clear them', function () hb.clear(); end }, { 'Cancel', function () end } });
     end);
+    action(ctx, '##xc_hbxiui', 'From XIUI', 'Your XIUI hotbars, for every job.', 'Import', function ()
+        require('modules.ui.xiuiimport').open();
+    end);
 
     heading(ctx, 'Pet bars');
     note(ctx, 'Bars marked Pet follow your pet: each pet keeps its own.');

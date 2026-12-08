@@ -421,6 +421,9 @@ ashita.events.register('load', 'xihq_load', function ()
     -- the first load: XIV looked for, its import and a theme offered (modules/ui/welcome)
     require('modules.ui.welcome').init(xui.settings, save);
     require('modules.ui.windows.welcome').register(require('modules.ui.wm'));
+    -- XIUI's hotbars, offered once per character that has them (modules/ui/xiuiimport)
+    require('modules.ui.xiuiimport').init(say);
+    require('modules.ui.windows.xiuiimport').register(require('modules.ui.wm'));
     pcall(require('lib.update').init, xui.settings.updates, addon.version, say, save);
     safemode.step('loaded');
 end);
@@ -716,6 +719,8 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- the first load: XIV's look to import and a theme (modules/ui/welcome), after those
     pcall(require('modules.ui.welcome').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('welcome'));
     pcall(require('modules.ui.windows.welcome').sync);
+    pcall(require('modules.ui.xiuiimport').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('xiui'));
+    pcall(require('modules.ui.windows.xiuiimport').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     guard.frameEnd();
     beat.mark('present: done');
@@ -745,6 +750,7 @@ local function help()
     say('/xihq patches on|off - changes to the game\'s code (from the next load).');
     say('/xihq update [check | rollback | auto on|off | daily on|off | beta on|off] - install the newest release.');
     say('/xihq export actions - every action, to config\\addons\\xihq\\actions.json.');
+    say('/xihq import xiui - bring over the hotbars from XIUI.');
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
     say('/xihq inputstate - what the game thinks is held.');
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
@@ -835,6 +841,9 @@ ashita.events.register('command', 'xihq_command', function (e)
         require('lib.serverprofile').slash(args, say);
     elseif args[2]:any('controls') then
         gate.slash(args, xihqWindows());
+    elseif args[2]:any('import') and args[3] and args[3]:any('xiui') then
+        -- /xihq import xiui: XIUI's hotbars brought over (modules/ui/xiuiimport)
+        require('modules.ui.xiuiimport').open();
     elseif args[2]:any('welcome') then
         -- /xihq welcome reset: the first load's welcome again (it was answered)
         if args[3] and args[3]:any('reset') then

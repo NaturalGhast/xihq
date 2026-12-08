@@ -104,6 +104,24 @@ With the support job option on, who an action belongs to: a spell, the jobs that
 ability, its job; a macro, the job you give it in its editor ([Tie a macro to a job](#tie-a-macro-to-a-job));
 anything else, your main job.
 
+## Bring over your XIUI hotbars
+
+If you played with XIUI, XI:HQ can copy its hotbars over. The first time a character with XIUI hotbars
+loads in, XI:HQ offers it once. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`.
+
+- Every job and support job XIUI has bars for comes over to that job pair's set, bar for bar. A bar XIUI
+  keeps for any support job fills your other sets for that job too.
+- Spells, abilities, weapon skills, pet commands and items come over by name. `/equip` slots become the
+  item: XI:HQ equips gear itself.
+- XIUI macros become XI:HQ macros in a folder named XIUI. An action aimed at a special target (`<stpc>`,
+  `<p1>`, a name) becomes a one-line macro, so the target is kept.
+- A job pair you already have hotbars for asks first: **Merge** (fill empty slots only), **Replace** (clear
+  the set first) or **Skip**.
+- Not brought over, and listed when you import: the crossbar, pet palettes, XIUI palettes other than the
+  one it had up, and anything the game doesn't know by name.
+
+XI:HQ only reads XIUI's files and never changes them.
+
 ## Pet bars
 
 A hotbar marked **Pet** follows your pet: summon Ifrit and it shows Ifrit's Blood Pacts, call a jug pet and

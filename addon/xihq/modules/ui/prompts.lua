@@ -3,18 +3,20 @@
 *   others       add-ons that clash (modules/others): first, as its answer can unload them
 *   unsupported  movement and camera modes on another server (modules/unsupported)
 *   welcome      the first load's XIV import and theme (modules/ui/welcome)
+*   xiui         XIUI's hotbars to import, once per character (modules/ui/xiuiimport)
 * A later one waits (its window hidden, its question kept) while one before it is up.
 --]]
 
 local M = {};
 
-M.ORDER = { 'others', 'unsupported', 'welcome' };
+M.ORDER = { 'others', 'unsupported', 'welcome', 'xiui' };
 
 -- Whether each is asking now (seams: tests replace them).
 M.asking = {
     others      = function () return require('modules.others').asking ~= nil; end,
     unsupported = function () return require('modules.unsupported').asking ~= nil; end,
     welcome     = function () return require('modules.ui.welcome').asking ~= nil; end,
+    xiui        = function () return require('modules.ui.xiuiimport').asking ~= nil; end,
 };
 
 ---The prompt whose turn it is: the first in ORDER that is asking, or nil.
