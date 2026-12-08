@@ -34,7 +34,6 @@ local function atPage(id, set)
     return function () set(); wm().open(id); end;
 end
 local function charPage(n) return atPage('character', function () require('modules.ui.windows.character').page = n; end); end
-local function journalPage(n) return atPage('journal', function () require('modules.ui.windows.journal').V.page = n; end); end
 local function membersTab(n) return atPage('members', function () require('modules.ui.windows.members').V.tab = n; end); end
 
 -- XIV's seven buttons, each a list of what it opens in XI (entry: label, key = its keybind's id, win = the window
@@ -57,9 +56,7 @@ M.BUTTONS = {
         { label = 'Currency', key = 'win_currency', win = 'currency' },
     } },
     { id = 'duty', label = 'Duty', cat = 2, icon = 5, glyph = 'journal', entries = {
-        { label = 'Key Items', act = journalPage(1) },
         { label = 'Journal', key = 'win_journal', win = 'journal' },
-        { label = 'Missions', act = journalPage(3) },
         { label = 'Trust', act = membersTab(2) },
     } },
     { id = 'logs', label = 'Logs', cat = 3, icon = 21, glyph = 'synth', entries = {

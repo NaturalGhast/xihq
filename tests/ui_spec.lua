@@ -7103,7 +7103,7 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     local function labels(b) local t = {}; for _, it in ipairs(mm.items(b)) do t[#t + 1] = it[1]; end return table.concat(t, ', '); end
     eq(labels(by('character')), 'Actions & Traits [P], Character [C], Skills, Merits, Armoury Chest, Inventory [I], Gear Set, Currency',
         'Character: binds in brackets');
-    eq(labels(by('duty')), 'Key Items, Journal [J], Missions, Trust');
+    eq(labels(by('duty')), 'Journal [J], Trust', 'Duty: Key Items and Missions are tabs in the Journal');
     eq(labels(by('logs')), 'Reputation, Conquest, Synthesis [N]');
     eq(labels(by('travel')), 'Map [M]');
     eq(labels(by('party')), 'Party Members', 'Party: no Party List (closing it brought the game\'s back)');
@@ -7121,15 +7121,13 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(mm.items(by('social'))[2][3], nil, 'trading: Trade can be used');
     ptradeMod.state = keepState;
     -- an entry at a page: the window opens there
-    local charWin, journalWin = require('modules.ui.windows.character'), require('modules.ui.windows.journal');
-    local keepPage, keepJ = charWin.page, journalWin.V.page;
+    local charWin = require('modules.ui.windows.character');
+    local keepPage = charWin.page;
     wm.close('character');
     by('logs').entries[1].act();
     eq(wm.isOpen('character') and charWin.page, 6, 'Reputation: Character at its Reputation page');
-    by('duty').entries[3].act();
-    eq(wm.isOpen('journal') and journalWin.V.page, 3, 'Missions: the Journal at Missions');
-    charWin.page, journalWin.V.page = keepPage, keepJ;
-    wm.close('character'); wm.close('journal');
+    charWin.page = keepPage;
+    wm.close('character');
     -- Gear Set: docked to Character, so Character opens with it
     wm.close('gearsets');
     by('character').entries[7].act();
