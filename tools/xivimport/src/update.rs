@@ -100,6 +100,10 @@ fn allowed(url: &str) -> bool {
 /// GETs url into out (through out.part, so a broken download never looks finished).
 fn download(url: &str, out: &Path, max: u64, api: bool) -> Result<(), String> {
     if !allowed(url) { return Err(format!("net not a GitHub address: {url}")); }
+    // ureq is built without a crypto provider (Cargo.toml): ring's, once. (Deprecated only for having no
+    // post-quantum key exchange; GitHub takes X25519.)
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(Some(Duration::from_secs(if api { 45 } else { 240 })))
