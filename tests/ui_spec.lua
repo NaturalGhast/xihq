@@ -5819,6 +5819,42 @@ test('balloons: gods, avatars and voices speak in the navy (otherworldly) box', 
     B.S = realS;
 end);
 
+test('speakers: constructs and automatons in steel, gods in navy, by who speaks', function ()
+    local sp = require('lib.speakers');
+    local B = require('modules.ui.balloon');
+    local realS, realJob = B.S, B.job;
+    B.S = nil;
+    -- the generated list: each monster's family on the server
+    eq(sp.GEN['ace of batons'], 'mechanical', 'a cardian');
+    eq(sp.GEN['mammet-22 zeta'], 'mechanical', 'a mammet');
+    eq(sp.GEN['ifrit prime'], 'ethereal', 'an avatar');
+    eq(sp.GEN['joker'], 'mechanical', "Windurst's cardian, by its model");
+    eq(sp.GEN['goblin smithy'], nil, 'beastmen: none');
+    -- by name
+    eq(sp.of({ name = 'Alexander' }), 'mechanical', 'an automaton, though the server files it with the avatars');
+    eq(sp.of({ name = 'Ovjang', kind = 'npc' }), 'mechanical');
+    eq(sp.of({ name = 'Stone Golem', kind = 'mob' }), 'mechanical');
+    eq(sp.of({ name = "Selh'teus" }), 'ethereal');
+    eq(sp.of({ name = 'Mysterious Voice' }), 'ethereal', 'a voice');
+    eq(sp.of({ name = 'Ayame' }), nil, 'anyone else: the line decides');
+    eq(sp.of({ name = 'Joker', kind = 'player' }), nil, 'a player so named: none');
+    -- by the speaker: your own pet, by your job
+    eq(sp.of({ name = 'Sharpshot', kind = 'pet', mine = true, job = sp.PUP }), 'mechanical', 'your automaton');
+    eq(sp.of({ name = 'Sharpshot', kind = 'pet', mine = false, job = sp.PUP }), nil, "someone else's pet: by name");
+    eq(sp.of({ name = 'Carbuncle', kind = 'pet', mine = true, job = sp.SMN }), 'ethereal', 'your avatar');
+    -- the line's style
+    eq(B.style({ name = 'Two of Cups', text = 'HALT! INTRUDER!!' }), 'mechanical', 'not a shout');
+    B.job = function () return sp.PUP; end
+    eq(B.styleFor('Sharpshot', 'Whirr.', 'npc', { kind = 'pet', mine = true }), 'mechanical', 'found nearby: your pet');
+    eq(B.styleFor('Sharpshot', 'Whirr.', 'npc', nil), 'say', 'not found: by name only');
+    eq(B.ink('mechanical'), B.BOLT, 'dark words on steel');
+    eq(B.nameInk('mechanical')[3] > B.nameInk('say')[3] - 0.1, true);
+    eq(B.corner('balloon', 'mechanical', 30, 1) > 0, true);
+    B.S = { talk_styles = false };
+    eq(B.style({ name = 'Alexander', text = 'Obey.' }), 'say', 'styles off: plain');
+    B.S, B.job = realS, realJob;
+end);
+
 test('balloons: who speaks (entity kind) and where the line shows', function ()
     local B = require('modules.ui.balloon');
     local realS = B.S;

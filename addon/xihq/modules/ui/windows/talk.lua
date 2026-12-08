@@ -250,7 +250,8 @@ end
 ---A page's style (modules/ui/balloon's rules). A page that grows keeps a shout or thought it had.
 function M.styleOf(name, text, was)
     M.balloon.S = M.S;
-    local st = M.balloon.style({ name = name, text = text, channel = 'npc' });
+    local who = name and name ~= '' and M.balloon.find(name) or nil;
+    local st = M.balloon.styleFor(name, text, 'npc', who);
     if was and was ~= 'say' and st == 'say' then return was; end
     return st;
 end
@@ -474,7 +475,8 @@ function M.draw(scale)
                 dl:AddRectFilledMultiColor({ px0, py0 + 4 * s }, { px0 + nw, py0 + 30 * s }, theme.u32({ 0, 0, 0 }, 0.85 * a),
                     theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0), theme.u32({ 0, 0, 0 }, 0.85 * a));
             end
-            W.text(dl, px0 + 22 * s, py0 + 6 * s, p.name, { 1, 0.98, 0.94, a }, 18, 'title');
+            local ni = B.nameInk(style);
+            W.text(dl, px0 + 22 * s, py0 + 6 * s, p.name, { ni[1], ni[2], ni[3], a }, 18, 'title');
         end
 
         -- the words, written out

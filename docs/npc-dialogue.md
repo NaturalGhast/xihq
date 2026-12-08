@@ -34,8 +34,13 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 - Lines fade in and out, and stay up for 3 to 10 seconds depending on length.
 - Lines take a style: a spiked box for shouts, a soft one for thoughts (lines in parentheses, or
   starting with "..."), no name plate for narration.
-- Gods, avatars and unseen voices (Altana, Ifrit, Carbuncle, "Mysterious Voice", "???") speak in a
-  navy box, in the talk box, BattleTalk and balloons.
+- Who speaks picks the box too, in the talk box, BattleTalk and balloons:
+  - gods, avatars and unseen voices (Altana, Ifrit, Carbuncle, "Mysterious Voice", "???"): navy;
+  - constructs and automatons (Alexander, cardians, mammets, golems, gears, your puppetmaster's
+    automaton): steel.
+
+  The lists come from the server's monster families (`tools/gen_speakers.py`) and
+  `addon/xihq/lib/speakers.lua`.
 
 ## Settings
 
