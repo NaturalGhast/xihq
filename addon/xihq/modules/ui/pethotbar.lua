@@ -14,10 +14,9 @@
 *   PUP         the automaton's head and frame from packet 0x044 (S.pet_pup), for its layout's key.
 *   first time  on your first pet job, the first hotbar that is off is marked Pet and turned on.
 *   buttons     the commands every pet of a job shares (SMN: Assault, Retreat, Release, Astral Flow...) are
-*               small buttons above the first pet bar (S.pet_strip.SMN), never put on a pet bar for you. Each
-*               pet bar's buttons turn on and off (S.pet_opts.strip_bars.bN; the first on to start) and hold
-*               their own (set 'strip', 'strip2'...); S.pet_opts.strip_align: left, centre or right. Off: no
-*               buttons; you place the commands yourself.
+*               small buttons above a hotbar of your choice (S.pet_opts.strip_bar; the first pet bar to start,
+*               0: none), set 'strip' (S.pet_strip.SMN), never put on a pet bar for you.
+*               S.pet_opts.strip_align: left, centre or right. None: you place the commands yourself.
 *   categories  'Blood Pact: Rage' / 'Ward' and BST's 'Ready' are menus, not commands: never placed.
 --]]
 
@@ -120,32 +119,36 @@ function M.setNoPet(v)
     save();
 end
 
----Whether a pet bar has buttons above it: the first pet bar to start; each turns on and off on its own.
-function M.barStrip(bar)
-    if not M.isPetBar(bar) then return false; end
-    local v = rget(rget(rget(S(), 'pet_opts'), 'strip_bars'), 'b' .. tostring(bar));
-    if v ~= nil then return v == true; end
-    return M.row(bar) == 1 and rget(rget(S(), 'pet_opts'), 'strip') ~= false;   -- 'strip': one switch for them all
+---The hotbar the buttons sit above (S.pet_opts.strip_bar), 0 for none. To start: the first pet bar.
+function M.stripBar()
+    local o = rget(S(), 'pet_opts');
+    local v = tonumber(rget(o, 'strip_bar'));
+    if v then return (v >= 1 and v <= hb().BARS) and math.floor(v) or 0; end
+    local old = rget(o, 'strip_bars');   -- a switch on each pet bar (before the choice): the first one on
+    for b = 1, hb().BARS do
+        if M.isPetBar(b) and rget(old, 'b' .. b) == true then return b; end
+    end
+    if rget(o, 'strip') == false then return 0; end
+    for b = 1, hb().BARS do
+        if M.isPetBar(b) then return rget(old, 'b' .. b) == false and 0 or b; end
+    end
+    return 0;
 end
 
-function M.setBarStrip(bar, on)
-    local o = tbl('pet_opts');
-    if type(rget(o, 'strip_bars')) ~= 'table' then o.strip_bars = {}; end
-    o.strip_bars['b' .. bar] = on and true or false;
+---Puts the buttons above a hotbar (0: none).
+function M.setStripBar(bar)
+    tbl('pet_opts').strip_bar = tonumber(bar) or 0;
     save();
 end
 
----Whether any pet bar has buttons.
-function M.stripOn()
-    for b = 1, hb().BARS do if M.barStrip(b) then return true; end end
-    return false;
-end
+function M.barStrip(bar) return bar ~= nil and bar == M.stripBar(); end
+function M.stripOn() return M.stripBar() > 0; end
 
----Buttons over the first pet bar only (on), or over none (off).
+---Buttons over the first pet bar (on), or over none (off).
 function M.setStrip(on)
     local o = tbl('pet_opts');
-    o.strip = on and true or false;
-    o.strip_bars = nil;
+    o.strip, o.strip_bars = on and true or false, nil;
+    o.strip_bar = (not on) and 0 or nil;
     save();
 end
 
@@ -494,24 +497,10 @@ end
 
 local function strips() return tbl('pet_strip'); end
 
----The buttons' set over a bar: 'strip' over the first pet bar, 'strip2'... over the others.
-function M.stripSet(bar)
-    local r = M.row(bar);
-    if not r then return nil; end
-    return r == 1 and 'strip' or ('strip' .. r);
-end
-
-local function stripRow(set)
-    if set == 'strip' then return 1; end
-    return type(set) == 'string' and tonumber(set:match('^strip(%d+)$')) or nil;
-end
-function M.isStrip(set) return stripRow(set) ~= nil; end
-
--- the buttons over the first pet bar keep 's1'...; the others 'r2s1'...
-local function stripKey(set, n)
-    local r = stripRow(set) or 1;
-    return r == 1 and ('s' .. n) or ('r%ds%d'):format(r, n);
-end
+---The buttons' set over a bar ('strip'), or nil when they aren't above it.
+function M.stripSet(bar) return M.barStrip(bar) and 'strip' or nil; end
+function M.isStrip(set) return set == 'strip'; end
+local function stripKey(_, n) return 's' .. n; end
 
 ---The buttons of a job (made when first needed).
 function M.strip(job)
@@ -521,13 +510,10 @@ function M.strip(job)
     return t;
 end
 
----Puts the shared commands you know and the buttons haven't had yet on them (once each), on the buttons of the
----first pet bar that has them.
+---Puts the shared commands you know and the buttons haven't had yet on them (once each).
 function M.stripFill(job)
-    if not M.STRIP[job] then return; end
-    local set;
-    for b = 1, hb().BARS do if M.barStrip(b) then set = M.stripSet(b); break; end end
-    if not set then return; end
+    if not M.STRIP[job] or not M.stripOn() then return; end
+    local set = 'strip';
     local t = M.strip(job);
     local seen = seenOf('strip:' .. job);
     local changed = false;
@@ -545,16 +531,18 @@ function M.stripFill(job)
     if changed then save(); end
 end
 
----Whether a bar has buttons above it: a pet bar with its buttons on, on a pet job.
+---Whether a bar has buttons above it: the bar they're set above, on a pet job. Above a bar that isn't a pet bar
+---they hide with no pet out, as a pet bar does (unless With no pet out keeps pet bars up).
 function M.hasStrip(bar)
-    return M.barStrip(bar) and M.state.job ~= nil and M.STRIP[M.state.job] ~= nil;
+    if not M.barStrip(bar) or M.state.job == nil or M.STRIP[M.state.job] == nil then return false; end
+    return M.isPetBar(bar) or M.state.pet ~= nil or M.noPet() ~= 'hide';
 end
 
 ---How many buttons to lay out over a bar: up to the last one there (one more while something is dragged).
 function M.stripCount(dragging, bar)
     local job = M.state.job;
     if not job then return 0; end
-    local set = bar and M.stripSet(bar) or 'strip';
+    local set = 'strip';
     local t = rget(strips(), job);
     local last = 0;
     for k = 1, M.STRIP_SLOTS do if rget(t, stripKey(set, k)) ~= nil then last = k; end end

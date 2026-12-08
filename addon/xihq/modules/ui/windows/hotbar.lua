@@ -71,7 +71,7 @@ function M.box(bar)
     local left = (M.S and (data.cycles(bar) or data.opt('numbers', false) or (pt and pt.isPetBar(bar)))) and NUM_W or 0;
     local right = (bar == 1) and LOCK_W or 0;
     local pad = math.max(left, right);
-    -- a pet bar with buttons: the shared pet commands above its slots (windows/petstrip.lua)
+    -- the bar the pet buttons sit above: the shared pet commands above its slots (windows/petstrip.lua)
     local top = (pt and M.S) and require('modules.ui.windows.petstrip').height(bar, c * (SIZE + GAP) - GAP) or 0;
     return pad * 2 + c * (SIZE + GAP) - GAP, rows * (SIZE + GAP) - GAP + top, pad, left, right, top;
 end

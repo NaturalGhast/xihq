@@ -259,31 +259,36 @@ test('buttons off: none, and the commands are not put on the pet bar (you place 
     eq(names('pet1'), 'Punch,-,-,-,-,-,-,-,-,-,-,-', 'nothing moved back');
 end);
 
-test('buttons per pet bar: the first on to start; each turns on and off and holds its own; left to start', function ()
+test('the buttons above a hotbar of your choice: the first pet bar to start, any bar, or none; left to start', function ()
     reset();
     for _, id in ipairs({ 1, 2, 3 }) do known[id] = true; end
     pets.setPetBar(3, true); pets.setPetBar(4, true);
     petIdx, petName = 0x700, 'Ifrit';
     tick(); pets.update(); tick(); pets.update();
-    eq(pets.barStrip(3), true); eq(pets.barStrip(4), false, 'the second pet bar: off to start');
-    eq(pets.hasStrip(4), false); eq(pets.barStrip(1), false, 'not a pet bar');
-    eq(pets.stripSet(3), 'strip'); eq(pets.stripSet(4), 'strip2');
-    pets.setBarStrip(4, true);
-    eq(pets.hasStrip(4), true);
-    eq(pets.stripCount(false, 4), 0, 'its own: empty (the commands are on the first)');
-    eq(pets.stripCount(true, 4), 1, 'one to drop on while dragging');
-    hb.put('strip2', 1, hb.get('strip', 1)); hb.put('strip', 1, nil);
-    eq(hb.get('strip2', 1).name, 'Assault'); eq(hb.get('strip', 1), nil);
-    eq(pets.stripCount(false, 4), 1);
-    pets.setBarStrip(3, false);
-    eq(pets.hasStrip(3), false); eq(pets.hasStrip(4), true); eq(pets.stripOn(), true);
-    pets.setBarStrip(4, false);
-    eq(pets.stripOn(), false);
+    eq(pets.stripBar(), 3, 'the first pet bar');
+    eq(pets.hasStrip(3), true); eq(pets.hasStrip(4), false);
+    pets.setStripBar(4);
+    eq(pets.hasStrip(3), false); eq(pets.hasStrip(4), true, 'the second pet bar');
+    eq(strip(), 'Assault,Retreat,Release,-,-,-,-,-,-,-', 'the same buttons, over another bar');
+    pets.setStripBar(1);
+    eq(pets.hasStrip(1), true, 'a bar that is not a pet bar');
+    eq(pets.stripSet(1), 'strip'); eq(pets.stripSet(3), nil);
+    petIdx, petName = 0, '';
+    tick(); pets.update();
+    eq(pets.hasStrip(1), false, 'no pet out: hidden, as the pet bars');
+    pets.setNoPet('summons');
+    eq(pets.hasStrip(1), true, 'pet bars kept up: so are they');
+    pets.setStripBar(0);
+    eq(pets.stripOn(), false); eq(pets.hasStrip(1), false); eq(pets.hasStrip(3), false);
     eq(pets.stripAlign(), 'left');
     pets.setStripAlign('right'); eq(pets.stripAlign(), 'right');
     pets.setStripAlign('centre'); eq(pets.stripAlign(), 'centre');
     S.pet_opts = { setup = true, strip = false };   -- the one switch from before: off
-    eq(pets.barStrip(3), false);
+    eq(pets.stripBar(), 0);
+    S.pet_opts = { setup = true, strip_bars = { b4 = true } };   -- a switch on each pet bar: the first on
+    eq(pets.stripBar(), 4);
+    S.pet_opts = { setup = true, strip_bars = { b3 = false } };
+    eq(pets.stripBar(), 0);
 end);
 
 test('a layout from before the buttons: its shared commands and the menus taken off, once', function ()

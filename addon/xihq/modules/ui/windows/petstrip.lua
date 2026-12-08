@@ -1,11 +1,10 @@
 --[[
 * XIHQ - the pet commands every pet of your job shares (SMN: Assault, Retreat, Release, Astral Flow...), as
-* small buttons above a pet bar (the first to start; each pet bar's turn on and off), part of that bar's HUD
-* element (it moves and sizes with it), left, centre or right over its slots. What they hold is
-* modules/ui/pethotbar.lua's (per job; set 'strip' over the first pet bar, 'strip2'... over the others); this
-* draws them. Click to use, drag on and off and between them as hotbar slots, right-click for Use / Remove
-* (and Edit macro: Ctrl+click too).
-* No keys: turn the buttons off on the Hotbars page to place the commands on hotbar slots by hand (nothing is
+* small buttons above the hotbar you choose (the first pet bar to start), part of that bar's HUD element (it
+* moves and sizes with it), left, centre or right over its slots. What they hold is
+* modules/ui/pethotbar.lua's (per job, set 'strip'); this draws them. Click to use, drag on and off and
+* between them as hotbar slots, right-click for Use / Remove (and Edit macro: Ctrl+click too).
+* No keys: set them above None on the Hotbars page to place the commands on hotbar slots by hand (nothing is
 * moved for you).
 --]]
 

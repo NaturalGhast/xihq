@@ -32,10 +32,9 @@ they are a row of small buttons above the first pet bar, one set per job (the us
 that bar's HUD element, so they move and size with it. They line up with the slots' left edge to start;
 **Pet commands align** offers *Left*, *Centre* or *Right* (the user's call).
 
-Each pet bar has its own switch, **Pet commands above Hotbar N** (the first pet bar's on to start, the
-others' off). Every pet bar's buttons hold their own (sets `strip`, `strip2`...), so a second set of buttons
-starts empty and the player drags commands onto it; the job's commands are filled in once, onto the first
-pet bar that has buttons.
+**Pet commands above** picks the hotbar they sit above: any of the ten, or *None* (the user's call: a
+dropdown). The first pet bar to start. Above a bar that isn't a pet bar they hide with no pet out, as the
+pet bars do, unless **With no pet out** keeps pet bars up. One set of buttons per job, wherever they sit.
 
 | Job | Buttons |
 |---|---|
@@ -45,7 +44,7 @@ pet bar that has buttons.
 | **DRG** | Spirit Link, Steady Wing, Deep Breathing, Dismiss, Spirit Surge |
 
 Those you know are placed, once each; they drag on, off and between like hotbar slots. They have no keys.
-Turning a bar's buttons off is for players who want the commands on keys:
+*None* is for players who want the commands on keys:
 they then drag them onto any hotbar themselves. Nothing is moved onto the pet bar for them (the user's
 call). A pet layout made before the buttons existed loses its shared commands once, when the buttons are on.
 

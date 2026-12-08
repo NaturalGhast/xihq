@@ -18,7 +18,6 @@ local V = { page = 1, colour = nil, dirty = false };
 M.V = V;
 
 local ROW = 34;
-local petButtons = {};   -- the Pet bars rows' switches read this (pets.barStrip: a pet bar's buttons)
 M.TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
 M.STEPS = { { 0, 'Auto (by screen height)' }, { 100, '100%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
 
@@ -459,24 +458,22 @@ local function hotbarsPage(ctx)
         modes[#modes + 1] = { NOPET[m], function () pets.setNoPet(m); end };
     end
     choice(ctx, '##xc_petnone', 'With no pet out', nil, NOPET[pets.noPet()], modes);
-    -- the buttons above: on or off for each pet bar, and where they sit
-    for bar = 1, hb.BARS do
-        if pets.isPetBar(bar) then
-            local k = 'b' .. bar;
-            petButtons[k] = pets.barStrip(bar);
-            toggle(ctx, petButtons, k, ('Pet commands above Hotbar %d'):format(bar),
-                'Assault, Fight, Deploy...: buttons shared by every pet. Off: place them on slots yourself.',
-                function () pets.setBarStrip(bar, petButtons[k] == true); end);
-        end
+    -- the buttons above: which hotbar they sit above (any, or none), and where over it. Both rows always
+    -- shown, so the page doesn't move under the cursor.
+    local cur = pets.stripBar();
+    local bars = { { 'None', function () pets.setStripBar(0); end } };
+    local function barName(b)
+        return ('Hotbar %d'):format(b) .. (pets.isPetBar(b) and ' (Pet)' or '') .. (wm.isOpen('hotbar' .. b) and '' or ' (hidden)');
     end
-    if pets.stripOn() then
-        local ALIGN = { left = 'Left', centre = 'Centre', right = 'Right' };
-        local aligns = {};
-        for _, m in ipairs({ 'left', 'centre', 'right' }) do
-            aligns[#aligns + 1] = { ALIGN[m], function () pets.setStripAlign(m); end };
-        end
-        choice(ctx, '##xc_petalign', 'Pet commands align', nil, ALIGN[pets.stripAlign()], aligns);
+    for b = 1, hb.BARS do bars[#bars + 1] = { barName(b), function () pets.setStripBar(b); end }; end
+    choice(ctx, '##xc_petstrip', 'Pet commands above', 'Assault, Fight, Deploy...: shared by every pet. None: place them yourself.',
+        cur > 0 and barName(cur) or 'None', bars);
+    local ALIGN = { left = 'Left', centre = 'Centre', right = 'Right' };
+    local aligns = {};
+    for _, m in ipairs({ 'left', 'centre', 'right' }) do
+        aligns[#aligns + 1] = { ALIGN[m], function () pets.setStripAlign(m); end };
     end
+    choice(ctx, '##xc_petalign', 'Pet commands align', nil, ALIGN[pets.stripAlign()], aligns);
     -- pet moves (and SMN's summons) through a macro of yours: it gets the move's name as $1 (modules/ui/macrolang)
     local petJob = pets.petJob();
     if petJob == 'SMN' or petJob == 'BST' then
