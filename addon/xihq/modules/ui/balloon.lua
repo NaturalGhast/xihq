@@ -10,9 +10,11 @@
 *
 * Which style a line gets (M.style), in this order:
 *   1. no speaker (narration, the game telling you something)      -> narration (dark box, no balloon)
-*   1b. who speaks (lib/speakers.lua): a god, an avatar or a voice      -> ethereal (FFXIV's navy box)
-*       a construct or an automaton (Alexander, cardians, golems...) -> mechanical (the same navy box,
-*       its name in cyan)
+*   1b. who speaks (lib/speakers.lua):
+*       a god, an avatar, a primal, Promathia's servants             -> ethereal (FFXIV's rough-edged box)
+*       a voice heard, not seen ("Mysterious Voice", "???")         -> voice (FFXIV's dark pill: telepathy)
+*       a construct or an automaton (Alexander, cardians, golems...) -> mechanical (FFXIV's navy box, as its
+*       machines speak)
 *   2. a shout or yell (the channel)                                -> shout
 *   3. the whole line in ( ) - someone thinking                     -> thought
 *   4. "!!", or a "!" with its letters mostly capitals (4 or more)  -> shout
@@ -47,7 +49,8 @@ local THOUGHT_DOTS = { '^%.%.%.', '^\226\128\166' };   -- "..." and the one-char
 ---The style of a line: 'say', 'shout', 'thought' or 'narration'. info: { name, text, channel }.
 ---True for an otherworldly speaker (a god, an avatar, a voice: lib/speakers.lua), by name alone.
 function M.otherworldly(name)
-    return speakers.of({ name = name }) == 'ethereal';
+    local st = speakers.of({ name = name });
+    return st == 'ethereal' or st == 'voice';
 end
 
 ---info: { name, text, channel, kind, mine, job } (kind, mine, job: who speaks, lib/speakers.lua).
@@ -268,14 +271,18 @@ M.P = {
         thought   = { 'Talk', 2, 2, e = { 70, 40, 70, 40 }, m = { 12, 17, 12, 27 } },
         narration = { 'Talk', 2, 3, e = { 40, 40, 40, 40 }, m = { 0, 22, 0, 27 } },
         shout     = { 'Talk', 3, 2, e = { 80, 45, 80, 45 }, m = { 21, 20, 14, 20 } },
-        ethereal  = { 'Talk', 3, 1, e = { 40, 30, 40, 30 }, m = { 21, 14, 21, 20 } },
+        ethereal  = { 'Talk', 3, 4, e = { 60, 40, 60, 40 }, m = { 30, 15, 31, 26 } },
+        voice     = { 'Talk', 3, 6, e = { 60, 40, 60, 40 }, m = { 12, 20, 13, 26 } },
+        mechanical = { 'Talk', 3, 1, e = { 40, 30, 40, 30 }, m = { 21, 14, 21, 20 } },
     },
     battle    = {
         say       = { 'BattleTalk', 1, 1, e = { 24, 18, 24, 18 }, m = { 5, 3, 4, 10 } },
         mob       = { 'BattleTalk', 1, 2, e = { 24, 18, 24, 18 }, m = { 3, 1, 3, 6 } },
         narration = { 'BattleTalk', 1, 3, e = { 24, 18, 24, 18 }, m = { 3, 1, 3, 8 } },
         shout     = { 'Talk', 3, 2, e = { 80, 45, 80, 45 }, m = { 21, 20, 14, 20 } },
-        ethereal  = { 'BattleTalk', 1, 4, e = { 16, 14, 16, 16 }, m = { 4, 2, 4, 8 } },
+        ethereal  = { 'Talk', 3, 4, e = { 60, 40, 60, 40 }, m = { 30, 15, 31, 26 } },
+        voice     = { 'BattleTalk', 1, 3, e = { 24, 18, 24, 18 }, m = { 3, 1, 3, 8 } },
+        mechanical = { 'BattleTalk', 1, 4, e = { 16, 14, 16, 16 }, m = { 4, 2, 4, 8 } },
     },
     namePlate = { 'Talk', 1, 1 },
     battleName = { 'BattleTalk', 3, 1 },
@@ -296,26 +303,32 @@ M.STAR   = { 0.93, 0.95, 1.00, 1 };      -- words on navy
 local function col(c, a) return theme.u32(c, a); end
 local function white(a) return bit.bor(bit.lshift(math.floor(255 * a + 0.5), 24), 0xFFFFFF); end
 
----True for the styles in FFXIV's navy box: the otherworldly (ethereal) and constructs (mechanical).
+---True for the style in FFXIV's navy box: constructs and automatons (mechanical).
 function M.navy(style)
-    return style == 'ethereal' or style == 'mechanical';
+    return style == 'mechanical';
 end
 
----The text colour on a style's box (narration: light on dark; navy: pale; the rest: dark on paper).
+---True for the styles on a dark box (light words): narration, and voices heard, not seen.
+function M.dark(style)
+    return style == 'narration' or style == 'voice';
+end
+
+---The text colour on a style's box (dark boxes: light; navy: pale; the rest: dark on paper).
 function M.ink(style)
     if M.navy(style) then return M.STAR; end
-    return style == 'narration' and theme.C.title or M.INK;
+    return M.dark(style) and theme.C.title or M.INK;
 end
 
 ---A run's own colour (item names and such) made readable on paper.
 function M.runInk(c, style)
-    if not c or style == 'narration' or M.navy(style) then return c; end
+    if not c or M.dark(style) or M.navy(style) then return c; end
     return { c[1] * 0.55, c[2] * 0.55, c[3] * 0.55, c[4] or 1 };
 end
 
----The speaker's name on its plate, in the style's light (a construct's cyan tells it from a god's blue).
+---The speaker's name on its plate, in the style's light.
 function M.nameInk(style)
-    if style == 'ethereal' then return { 0.76, 0.87, 1.00, 1 }; end
+    if style == 'ethereal' then return { 1.00, 0.90, 0.66, 1 }; end
+    if style == 'voice' then return { 0.84, 0.80, 1.00, 1 }; end
     if style == 'mechanical' then return { 0.62, 0.93, 0.98, 1 }; end
     return { 1, 0.98, 0.94, 1 };
 end
@@ -350,13 +363,12 @@ M.BALLOON_H = 30;   -- a one-line balloon's height (100%): taller ones keep its 
 local function pieceOf(where, style, mob)
     if where == 'balloon' then
         if M.navy(style) then return nil; end   -- FFXIV has no navy balloon: drawn in its colours
+        if style == 'ethereal' or style == 'voice' then return M.P.talk[style]; end   -- its Talk box, small
         return style == 'thought' and M.P.thought or (style == 'shout' and M.P.talk.shout or M.P.balloon);
     end
     if where == 'battle' then
-        if style == 'mechanical' then return M.P.battle.ethereal; end
         return (mob and style == 'say') and M.P.battle.mob or M.P.battle[style] or M.P.battle.say;
     end
-    if style == 'mechanical' then return M.P.talk.ethereal; end
     return M.P.talk[style] or M.P.talk.say;
 end
 
@@ -404,6 +416,12 @@ function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
             col(top, a), col(top, a), col(top, 0), col(top, 0));
         return false;
     end
+    if style == 'voice' then   -- a dark pill
+        local r = math.min(h / 2, 22 * s);
+        dl:AddRectFilled({ x0 - 6 * s, y0 - 2 * s }, { x1 + 6 * s, y1 + 3 * s }, col({ 0, 0, 0 }, 0.25 * a), r + 4 * s);
+        dl:AddRectFilled({ x0 - 3 * s, y0 }, { x1 + 3 * s, y1 }, col(M.DARK, 0.9 * a), r);
+        return false;
+    end
     if style == 'narration' then
         dl:AddRectFilled({ x0, y0 }, { x1, y1 }, col(M.DARK, a), 6 * s);
         dl:AddRectFilledMultiColor({ x0, y0 + 2 * s }, { x1, y0 + 3 * s }, col({ 1, 1, 1 }, 0), col({ 1, 1, 1 }, 0.5 * a),
@@ -414,6 +432,29 @@ function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
     end
     local fill = (where == 'battle' and mob) and M.ICE or M.PAPER;
     local r = where == 'balloon' and math.min(h / 2, 18 * s) or math.min(h / 2, 16 * s);
+    if style == 'ethereal' then   -- rough edged: paper, flecks of it out past the edges
+        fill = M.PAPER;
+        paper(dl, x0, y0, x1, y1, r * 0.4, fill, a, s);
+        local function fleck(i, x, y, dx, dy)
+            local k = (i * 37 + 11) % 7;   -- the same flecks every frame, unevenly
+            if k == 0 or k == 3 then return; end
+            local rr = (1.3 + k * 0.45) * s;
+            dl:AddCircleFilled({ x + dx * (k % 3) * s, y + dy * (k % 3) * s }, rr, col(fill, a));
+        end
+        local n = math.max(4, math.floor((x1 - x0) / (9 * s)));
+        for i = 0, n do
+            local fx = x0 + (x1 - x0) * (i + ((i * 13) % 5) * 0.12) / (n + 0.5);
+            fleck(i, fx, y0, 0, -1);
+            fleck(i + 5, fx, y1, 0, 1);
+        end
+        local m = math.max(2, math.floor((y1 - y0) / (9 * s)));
+        for i = 0, m do
+            local fy = y0 + (y1 - y0) * i / m;
+            fleck(i + 2, x0, fy, -1, 0);
+            fleck(i + 9, x1, fy, 1, 0);
+        end
+        return false;
+    end
     if style == 'shout' then
         local sp = spikes(x0, y0, x1, y1, s);
         for _, t in ipairs(sp) do
@@ -456,6 +497,10 @@ function M.tail(dl, style, x, y, a, s)
         return;
     end
     local navy = M.navy(style);
+    if style == 'voice' then
+        dl:AddTriangleFilled({ x - 7 * s, y - 2 * s }, { x + 7 * s, y - 2 * s }, { x, y + 10 * s }, col(M.DARK, 0.9 * a));
+        return;
+    end
     local w, h = theme.size(M.P.tail, 2);
     if not navy and w and theme.piece(dl, M.P.tail, x - w * 0.6 * s, y - 5 * s, x + w * 0.6 * s, y - 5 * s + h * 1.2 * s, white(a), 2) then return; end
     local hw, th = 7 * s, 11 * s;

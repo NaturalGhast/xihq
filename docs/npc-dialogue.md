@@ -35,8 +35,9 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 - Lines take a style: a spiked box for shouts, a soft one for thoughts (lines in parentheses, or
   starting with "..."), no name plate for narration.
 - Who speaks picks the box too, in the talk box, BattleTalk and balloons:
-  - gods, avatars, Promathia's servants and unseen voices (Altana, Ifrit, Carbuncle, the Aern,
-    "Mysterious Voice", "???"): the navy box, the name in pale blue;
+  - gods, avatars, primals and Promathia's servants (Altana, Ifrit, Carbuncle, the Aern): the
+    rough-edged box, the name in gold;
+  - voices heard but not seen ("Mysterious Voice", "???"): the dark box, light words;
   - constructs and automatons (Alexander, cardians, mammets, golems, gears, your puppetmaster's
     automaton): the navy box, the name in cyan.
 

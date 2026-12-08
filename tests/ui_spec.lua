@@ -5795,7 +5795,7 @@ test('balloons: the style of a line (say, shout, thought, narration) by simple r
     B.S = realS;
 end);
 
-test('balloons: gods, avatars and voices speak in the navy (otherworldly) box', function ()
+test('balloons: gods, avatars and voices speak in their own (otherworldly) boxes', function ()
     local B = require('modules.ui.balloon');
     local realS = B.S;
     B.S = nil;
@@ -5811,9 +5811,11 @@ test('balloons: gods, avatars and voices speak in the navy (otherworldly) box', 
     eq(B.style({ name = 'Ifrit', text = 'MORTAL! BEGONE!!' }), 'ethereal', 'not a shout');
     eq(B.style({ name = 'Voice', text = 'Hm.', kind = 'player' }), 'say', 'a player named so: plain');
     eq(B.style({ name = '', text = 'The ground shakes.' }), 'narration', 'no speaker: still narration');
-    eq(B.ink('ethereal'), B.STAR, 'pale words on navy');
-    eq(B.ink('say') ~= B.STAR, true);
-    eq(B.corner('balloon', 'ethereal', 30, 1) > 0, true, 'a drawn balloon: its rounding');
+    eq(B.ink('ethereal'), B.INK, "dark words on the rough-edged paper");
+    eq(B.ink('mechanical'), B.STAR, 'pale words on navy');
+    eq(B.style({ name = 'Mysterious Voice', text = 'Hear...' }), 'voice', 'heard, not seen: the dark pill');
+    eq(B.dark('voice') and B.dark('narration') and not B.dark('ethereal'), true, 'light words on the dark ones');
+    eq(B.corner('balloon', 'ethereal', 30, 1) > 0, true, 'a balloon: its rounding');
     B.S = { talk_styles = false };
     eq(B.style({ name = 'Ifrit', text = 'Begone.' }), 'say', 'styles off: plain');
     B.S = realS;
@@ -5836,7 +5838,8 @@ test('speakers: constructs and automatons, gods and Promathia\'s servants, by wh
     eq(sp.of({ name = 'Ovjang', kind = 'npc' }), 'mechanical');
     eq(sp.of({ name = 'Stone Golem', kind = 'mob' }), 'mechanical');
     eq(sp.of({ name = "Selh'teus" }), 'ethereal');
-    eq(sp.of({ name = 'Mysterious Voice' }), 'ethereal', 'a voice');
+    eq(sp.of({ name = 'Mysterious Voice' }), 'voice', 'a voice');
+    eq(sp.of({ name = '???' }), 'voice', 'an unseen speaker');
     eq(sp.of({ name = 'Ayame' }), nil, 'anyone else: the line decides');
     eq(sp.of({ name = 'Joker', kind = 'player' }), nil, 'a player so named: none');
     -- by the speaker: your own pet, by your job
@@ -5848,8 +5851,8 @@ test('speakers: constructs and automatons, gods and Promathia\'s servants, by wh
     B.job = function () return sp.PUP; end
     eq(B.styleFor('Sharpshot', 'Whirr.', 'npc', { kind = 'pet', mine = true }), 'mechanical', 'found nearby: your pet');
     eq(B.styleFor('Sharpshot', 'Whirr.', 'npc', nil), 'say', 'not found: by name only');
-    eq(B.ink('mechanical'), B.STAR, "pale words: the navy box, as a god's");
-    eq(B.navy('mechanical') and B.navy('ethereal') and not B.navy('say'), true);
+    eq(B.ink('mechanical'), B.STAR, 'pale words: the navy box, as its machines speak');
+    eq(B.navy('mechanical') and not B.navy('ethereal') and not B.navy('say'), true);
     eq(B.nameInk('mechanical')[3] > B.nameInk('say')[3] - 0.1, true);
     eq(B.corner('balloon', 'mechanical', 30, 1) > 0, true);
     B.S = { talk_styles = false };

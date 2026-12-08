@@ -492,7 +492,7 @@ function M.draw(scale)
                 local n = math.min(left, #piece.cs);
                 local c = B.runInk(piece.c, style) or ink;
                 W.text(dl, bx + padX + piece.x, ty + (i - 1) * lh, n == #piece.cs and piece.t or table.concat(piece.cs, '', 1, n),
-                    { c[1], c[2], c[3], (c[4] or 1) * a }, size, false, style == 'narration');
+                    { c[1], c[2], c[3], (c[4] or 1) * a }, size, false, B.dark(style));
                 left = left - n;
             end
         end

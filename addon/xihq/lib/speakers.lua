@@ -1,6 +1,7 @@
 --[[
-* XIHQ - who speaks in a style of their own: the gods, avatars and voices ('ethereal': FFXIV's navy box)
-* and constructs and automatons ('mechanical': a steel box). Chosen by who speaks, in this order (M.of):
+* XIHQ - who speaks in a style of their own: the gods, avatars and primals ('ethereal': FFXIV's rough-edged
+* box), voices heard but not seen ('voice': its dark pill, as its telepathy) and constructs and automatons
+* ('mechanical': its navy box, as its machines speak). Chosen by who speaks, in this order (M.of):
 *   1. the speaker as XIHQ finds it: a player never; your own pet by your job (a puppetmaster's
 *      automaton: mechanical; a summoner's avatar: ethereal);
 *   2. the name: M.NAMES (by hand, each a name on the server's NPC or monster lists), then
@@ -23,7 +24,7 @@ M.NAMES = {
     ['altana'] = 'ethereal', ['promathia'] = 'ethereal', ["selh'teus"] = 'ethereal', ['selhteus'] = 'ethereal',
     ['bahamut'] = 'ethereal', ['shinryu'] = 'ethereal', ['kirin'] = 'ethereal', ['phoenix'] = 'ethereal',
     ['atomos'] = 'ethereal', ['diabolos'] = 'ethereal', ['odin'] = 'ethereal', ['siren'] = 'ethereal',
-    ['foreboding presence'] = 'ethereal', ['???'] = 'ethereal',
+    ['foreboding presence'] = 'voice', ['???'] = 'voice',
     -- automatons
     ['alexander'] = 'mechanical', ['ovjang'] = 'mechanical', ['mnejing'] = 'mechanical',
     ['automaton'] = 'mechanical',
@@ -31,7 +32,7 @@ M.NAMES = {
 
 -- Text found in a name (plain): any "Voice" ("Mysterious Voice") is heard, not seen.
 M.PATTERNS = {
-    { 'voice', 'ethereal' },
+    { 'voice', 'voice' },
 };
 
 function M.norm(name)
