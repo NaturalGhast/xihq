@@ -70,6 +70,13 @@ reads them from your own XIV installation.
   <sub>In a fight: the cast bar, the target bar and the hotbars.</sub>
 </p>
 
+- **Skillchains and magic bursts**: open on a Quadav with Liquefaction, and Impaction on your bar pulses
+  in Fusion's colour, ready to close the chain. XI:HQ follows the skillchain on your target from every
+  weapon skill that lands on it, a party member's too. The weapon skill that would close it glows in the
+  colour of what it makes, and once a skillchain is made, the spells that would burst it light up by
+  element. The timing is the server's own: a 3 s wait before the next step counts, a 10 s window that
+  shortens by a second each step, level 1 up to Light II and Darkness II. Macros can join in (*In a
+  skillchain*), and it can be turned off on the Hotbars page. [More](docs/hotbars.md#whats-on-a-hotbar)
 - **Pet bars**: a hotbar that follows your avatar, beast, automaton or wyvern, with a layout for each
   pet, hidden while no pet is out. [More](docs/hotbars.md#pet-bars)
 - **Macros** in folders, with a tooltip, MP/TP cost, cooldown and job, in their own editor.
