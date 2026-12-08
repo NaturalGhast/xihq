@@ -3,7 +3,7 @@
 * small buttons above the first pet bar, part of that bar's HUD element (it moves and sizes with it). What
 * they hold is modules/ui/pethotbar.lua's (per job); this draws them. Click to use, drag on and off and between
 * them as hotbar slots (set 'strip'), right-click for Use / Remove / icons. No keys: turn the buttons off on
-* the Hotbars page and the commands go on the pet bar's own slots instead.
+* the Hotbars page to place the commands on hotbar slots by hand (nothing is moved for you).
 --]]
 
 local imgui = require('imgui');
