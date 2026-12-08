@@ -35,16 +35,9 @@ M.readFile = function (id)
 end
 M.toUtf8 = function (s) return okEnc and enc.sjis_to_utf8(s) or s; end
 
----Full-width letters, digits and signs (U+FF01-FF5E, as in a message's "(Windurst Woods)") and the
----full-width space as plain ASCII: XIHQ's fonts have no glyphs for them.
-function M.ascii(s)
-    s = s:gsub('\239([\188\189])([\128-\191])', function (a, b)
-        local cp = 0xFF00 + (a:byte() - 0xBC) * 64 + (b:byte() - 0x80);
-        if cp < 0xFF01 or cp > 0xFF5E then return nil; end
-        return string.char(cp - 0xFEE0);
-    end);
-    return (s:gsub('\227\128\128', ' '));
-end
+---Full-width letters, digits and signs (U+FF01-FF5E, as in a message's "(Windurst Woods)"), the full-width
+---space and "・" in plain forms: XIHQ's fonts have no glyphs for them (lib/xichars.fold).
+M.ascii = function (s) return require('lib.xichars').fold(s); end
 
 M.params = {};   -- the number parameters of the event that started last (S2C 0x034)
 

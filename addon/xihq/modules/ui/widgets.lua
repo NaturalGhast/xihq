@@ -9,6 +9,9 @@ require('modules.ui.imguard').install();
 local theme = require('modules.ui.theme');
 local xivfont = require('modules.ui.xivfont');
 local fallback = require('modules.ui.fontfallback');
+-- The game's text as drawn: Shift-JIS left in it decoded, characters the fonts lack in plain forms
+local okEnc, enc = pcall(require, 'lib.encoding');
+local shown = okEnc and enc.display or function (s) return s; end
 
 local W = {};
 
@@ -23,6 +26,7 @@ local function xiv() return theme.xivFonts ~= false and xivfont.ready; end
 
 ---Text size at a font size (1080p px).
 function W.measure(text, size, bold)
+    text = shown(text);
     if xiv() then
         local w, h = xivfont.measure(text, (size or 15) * S(), face(bold));
         if w then return w, h; end
@@ -37,6 +41,7 @@ end
 
 ---Draws text at a point.
 function W.text(dl, x, y, text, col, size, bold, shadow)
+    text = shown(text);
     if xiv() then
         local px, f = (size or 15) * S(), face(bold);
         if xivfont.measure(text, px, f) then

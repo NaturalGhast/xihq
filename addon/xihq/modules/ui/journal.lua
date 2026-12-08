@@ -151,9 +151,11 @@ local scan = { at = -10, owned = {}, list = {}, first = true };
 
 local function rm() return AshitaCore:GetResourceManager(); end
 
+-- Ashita gives the game's Shift-JIS: as UTF-8 (lib/encoding.display), so the note of mounts' names matches.
+local okEnc, enc = pcall(require, 'lib.encoding');
 local function kiString(tbl, id)
     local ok, v = pcall(function () return rm():GetString(tbl, id); end);
-    if ok and type(v) == 'string' and v ~= '' then return v; end
+    if ok and type(v) == 'string' and v ~= '' then return okEnc and enc.display(v) or v; end
     return nil;
 end
 

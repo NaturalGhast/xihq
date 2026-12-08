@@ -339,7 +339,8 @@ test('choice text: full-width signs and letters as ASCII (the fonts have none)',
     eq(data.ascii('Teleport where?\239\188\136Windurst Woods\239\188\137'), 'Teleport where?(Windurst Woods)', 'parentheses');
     eq(data.ascii('\239\188\161\239\188\144\239\189\154'), 'A0z', 'letters and digits');
     eq(data.ascii('a\227\128\128b'), 'a b', 'the full-width space');
-    eq(data.ascii('\239\189\159\227\131\187'), '\239\189\159\227\131\187', 'others kept');
+    eq(data.ascii('\239\189\159'), '\239\189\159', 'others kept');
+    eq(data.ascii('a\227\131\187b'), 'a\194\183b', '"・" as "·"');
     local saved = data.toUtf8;
     data.toUtf8 = function (t) return (t:gsub('\129\105', '\239\188\136'):gsub('\129\106', '\239\188\137')); end
     local q = data.decodeQuery('Teleport where?\129\105Windurst Woods\129\106\11Nowhere.\7\0', {});

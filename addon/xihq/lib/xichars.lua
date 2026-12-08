@@ -4,6 +4,9 @@
 * (87 B0..BE), Windows-1252's symbols, Latin-1 and half-width kana (85 40..DE), and accented capitals and
 * small letters again (88 40..7F). From the game's tables as POLUtils (PlayOnline.FFXI) has them.
 * Pure Lua: the CP932 conversion is passed in.
+*
+* M.mend and M.fold make any text drawable: Shift-JIS left in it (Ashita's resource text: item and key item
+* names and descriptions) decoded, and the characters XIHQ's fonts lack as their plain forms.
 --]]
 
 local M = {};
@@ -27,6 +30,15 @@ run(0x859F, 0x85DE, 0x00C0);   -- Latin-1 À ... ÿ
 for b = 0x91, 0x9F do M.MAP[0x87B0 + b - 0x91] = CP1252[b]; end   -- 87 B0..BE: ‘ ’ “ ” • – — ˜ ™ š › œ ž Ÿ
 run(0x8840, 0x887F, 0x00C0);   -- Latin-1 À ... ÿ
 
+-- Codes drawn as text: the element icons of item descriptions (EF 1F..26: "Fire+20"), the auto-translate
+-- braces, and the campaign medals' mark (87 93, CP932's ∮: the game draws its own picture there).
+M.TEXT = {
+    [0xEF1F] = 'Fire', [0xEF20] = 'Ice', [0xEF21] = 'Wind', [0xEF22] = 'Earth',
+    [0xEF23] = 'Lightning', [0xEF24] = 'Water', [0xEF25] = 'Light', [0xEF26] = 'Dark',
+    [0xEF27] = '{', [0xEF28] = '}',
+    [0x8793] = '',
+};
+
 ---A code point as UTF-8.
 function M.utf8(cp)
     if cp < 0x80 then return string.char(cp); end
@@ -49,10 +61,12 @@ function M.decode(s, convert)
     while i <= n do
         local b = s:byte(i);
         if isLead(b) and i < n then
-            local cp = M.MAP[b * 256 + s:byte(i + 1)];
-            if cp then
+            local code = b * 256 + s:byte(i + 1);
+            local t = M.TEXT[code];
+            local cp = not t and M.MAP[code];
+            if t or cp then
                 if i > from then out[#out + 1] = convert(s:sub(from, i - 1)); end
-                out[#out + 1] = M.utf8(cp);
+                out[#out + 1] = t or M.utf8(cp);
                 from = i + 2;
             end
             i = i + 2;
@@ -63,6 +77,83 @@ function M.decode(s, convert)
     if from == 1 then return convert(s); end
     if from <= n then out[#out + 1] = convert(s:sub(from)); end
     return table.concat(out);
+end
+
+-- ---------------------------------------------------------------- text as it is drawn
+
+-- The length of the UTF-8 character (past ASCII) at i, or nil when none starts there.
+local function seqLen(s, i, n)
+    local b = s:byte(i);
+    local len;
+    if b >= 0xC2 and b <= 0xDF then len = 2;
+    elseif b >= 0xE0 and b <= 0xEF then len = 3;
+    elseif b >= 0xF0 and b <= 0xF4 then len = 4;
+    else return nil; end
+    if i + len - 1 > n then return nil; end
+    for k = 1, len - 1 do
+        local c = s:byte(i + k);
+        if c < 0x80 or c > 0xBF then return nil; end
+    end
+    local c = s:byte(i + 1);
+    if (b == 0xE0 and c < 0xA0) or (b == 0xED and c > 0x9F) or (b == 0xF0 and c < 0x90)
+        or (b == 0xF4 and c > 0x8F) then return nil; end
+    return len;
+end
+
+---Whether s is well-formed UTF-8.
+function M.isUtf8(s)
+    local i, n = 1, #s;
+    while i <= n do
+        if s:byte(i) < 0x80 then
+            i = i + 1;
+        else
+            local len = seqLen(s, i, n);
+            if not len then return false; end
+            i = i + len;
+        end
+    end
+    return true;
+end
+
+---UTF-8 text with the game's Shift-JIS in it (a resource's name, or one put in XIHQ's own text): UTF-8
+---characters kept, the bytes left decoded as Shift-JIS (a lead's second byte may be ASCII). Shift-JIS whose
+---pairs read as UTF-8 too (kanji, half-width kana) can come out wrong: not in English text.
+---@param decode function Shift-JIS -> UTF-8 (encoding.sjis_to_utf8)
+function M.mend(s, decode)
+    if type(s) ~= 'string' or not s:find('[\128-\255]') or M.isUtf8(s) then return s; end
+    local out, sj, i, n = {}, {}, 1, #s;
+    local function flush()
+        if #sj > 0 then out[#out + 1] = decode(table.concat(sj)); sj = {}; end
+    end
+    while i <= n do
+        local b = s:byte(i);
+        local len = b >= 0x80 and seqLen(s, i, n);
+        if b < 0x80 or len then
+            len = len or 1;
+            flush();
+            out[#out + 1] = s:sub(i, i + len - 1);
+            i = i + len;
+        else
+            local k = (isLead(b) and i < n) and 2 or 1;
+            sj[#sj + 1] = s:sub(i, i + k - 1);
+            i = i + k;
+        end
+    end
+    flush();
+    return table.concat(out);
+end
+
+---Characters XIHQ's typefaces lack (Segoe UI and FFXIV's alike) as their plain forms: full-width letters,
+---digits and signs as ASCII ("（" "～"), the full-width space as a space, "・" as "·".
+function M.fold(s)
+    if type(s) ~= 'string' or not s:find('[\227\239]') then return s; end
+    s = s:gsub('\239([\188\189])([\128-\191])', function (a, b)
+        local cp = 0xFF00 + (a:byte() - 0xBC) * 64 + (b:byte() - 0x80);
+        if cp < 0xFF01 or cp > 0xFF5E then return nil; end
+        return string.char(cp - 0xFEE0);
+    end);
+    s = s:gsub('\227\128\128', ' ');
+    return (s:gsub('\227\131\187', '\194\183'));
 end
 
 return M;
