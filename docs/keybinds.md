@@ -41,6 +41,9 @@ the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar
 Armoury Chest, Gear Set, Currency, Trade, the hotbar page keys and hotbars 2 to 10 have no
 key to start.
 
+A pet bar uses its own bar's slot keys (*Hotbar 3, slot 1* and so on, in the *Hotbars* group). The chat says
+which bar became your pet bar (hotbar 3 when it was off): give its slots keys there. See [Pet bars](hotbars.md#pet-bars).
+
 ## Common tasks
 
 **Change a key**

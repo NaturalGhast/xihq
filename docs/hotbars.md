@@ -86,6 +86,45 @@ With the support job option on, who an action belongs to: a spell, the jobs that
 ability, its job; a macro, the job you give it in its editor ([Tie a macro to a job](#tie-a-macro-to-a-job));
 anything else, your main job.
 
+## Pet bars
+
+A hotbar marked **Pet** follows your pet: summon Ifrit and it shows Ifrit's Blood Pacts, call a jug pet and
+it shows that pet's Ready moves. Each pet keeps its own layout.
+
+<!-- screenshot: hotbar 3 as a pet bar with Ifrit out: Assault, Retreat, Release and his Blood Pacts -->
+
+- **Your pet bar**: the first time you play SMN, BST, PUP or DRG (main or support job), the first hotbar
+  that's off becomes your pet bar and is turned on. The chat says which.
+- **Mark another**: tick **Pet** for a bar on the Hotbars page. A second pet bar shows the pet's second row,
+  and so on. A pet bar uses its own bar's keys, place and layout.
+- **On other jobs** pet bars are hidden.
+
+**What's on it to start**
+
+| Job | Pet out | No pet out |
+|---|---|---|
+| SMN | Assault, Retreat, Release, then the avatar's Blood Pacts | The avatars and spirits you can summon |
+| BST | Fight, Heel, Stay, Leave, Ready, Reward, then the pet's Ready moves | Call Beast, Bestial Loyalty, Charm |
+| PUP | Deploy, Retrieve, Deactivate, Repair, the maneuvers | Activate, Deus Ex Automata |
+| DRG | Spirit Link, Steady Wing, Restoring Breath, Dismiss | Call Wyvern |
+
+Only what you know is placed. A pet move you get later (a new Blood Pact) goes in the first empty slot,
+once: drag one off and it stays off.
+
+**A layout for each pet**: each avatar; each BST pet by name (a jug pet, or a kind of monster you charm);
+each automaton head and frame; the wyvern; and one for no pet out on each job. Drag and drop on a pet bar as
+on any bar. Clear these hotbars doesn't touch pet bars.
+
+**On the slots**
+- BST: the Ready charges left on Ready and each Ready move (3 at most, one each 30 s).
+- PUP: how many of each maneuver are up.
+- Pet actions grey out with no pet out, or when your pet doesn't have the move.
+
+**On the Hotbars page** (*Pet bars*): which pet's layout is showing, **With no pet out** (*Summon list*,
+*Last pet, dimmed* or *Hide*), **Copy from** another pet, and **Default** to start this pet's layout again.
+
+The design and the reasons: [Pet hotbars: design](pet-hotbar.md).
+
 ## Macros
 
 Macros are lists of commands, sent in turn. Make as many as you like, file them in folders, and drag

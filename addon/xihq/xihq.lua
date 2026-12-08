@@ -576,6 +576,7 @@ ashita.events.register('packet_in', 'xihq_packet_in', function (e)
     pcall(require('modules.ui.currency').packet_in, e);  -- currencies the server sent
     pcall(require('modules.ui.net').packet_in, e);       -- Synthesis, bazaars, trading with players
     pcall(jumpprobe.packet_in, e);
+    pcall(require('modules.ui.pethotbar').packet_in, e);   -- PUP: the automaton's head and frame
 end);
 
 ashita.events.register('d3d_beginscene', 'xihq_beginscene', function (backBuffer)

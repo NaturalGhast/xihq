@@ -378,11 +378,14 @@ local function hotbarsPage(ctx)
     -- the table: Show, Paging, then the layouts
     local showX = ctx.x + 130 * s;
     local pageX = showX + 62 * s;
-    local col0 = pageX + 70 * s;
+    local petX = pageX + 70 * s;   -- Pet: the bar follows your pet (modules/ui/pethotbar.lua)
+    local col0 = petX + 56 * s;
     local colW = math.min(64 * s, (ctx.x + ctx.w - col0) / #hb.LAYOUTS);
     local y = ctx.y;
     W.textCentre(dl, showX + 8 * s, y + 4 * s, 'Show', theme.C.dim, 13);
     W.textCentre(dl, pageX + 8 * s, y + 4 * s, 'Paging', theme.C.dim, 13);
+    W.textCentre(dl, petX + 8 * s, y + 4 * s, 'Pet', theme.C.dim, 13);
+    local pets = require('modules.ui.pethotbar');
     for k, c in ipairs(hb.LAYOUTS) do
         W.textCentre(dl, col0 + (k - 0.5) * colW, y + 4 * s, hb.layoutName(c), theme.C.dim, 13);
     end
@@ -400,10 +403,16 @@ local function hotbarsPage(ctx)
             if now then wm.open(id); else wm.close(id); end
             saveNow();
         end
-        imgui.SetCursorScreenPos({ pageX, y + 5 * s });
+        local pet = pets.isPetBar(bar);
+        imgui.SetCursorScreenPos({ petX, y + 5 * s });
+        local nowPet = W.toggle('##xc_hbpet' .. bar, '', pet);
+        if nowPet ~= pet then pets.setPetBar(bar, nowPet); end
         local pg = hb.cycles(bar);
-        local nowPg = W.toggle('##xc_hbpg' .. bar, '', pg);
-        if nowPg ~= pg then hb.setCycles(bar, nowPg); end
+        if not pet then
+            imgui.SetCursorScreenPos({ pageX, y + 5 * s });
+            local nowPg = W.toggle('##xc_hbpg' .. bar, '', pg);
+            if nowPg ~= pg then hb.setCycles(bar, nowPg); end
+        end
         if pg then
             W.text(dl, pageX + 26 * s, y + 9 * s, ('shows %d'):format(hb.shown(bar)), theme.C.dim, 12);
         end
@@ -438,6 +447,27 @@ local function hotbarsPage(ctx)
     action(ctx, '##xc_hbclear', 'Clear', nil, 'Clear these hotbars', function ()
         W.openMenu('Clear these hotbars?', { { 'Clear them', function () hb.clear(); end }, { 'Cancel', function () end } });
     end);
+
+    heading(ctx, 'Pet bars');
+    note(ctx, 'Bars marked Pet follow your pet: each pet keeps its own.');
+    local petNow = pets.showing();
+    note(ctx, petNow and ('Showing: ' .. petNow) or 'Showing: nothing (no pet job).', theme.C.title);
+    local NOPET = { summons = 'Summon list', dim = 'Last pet, dimmed', hide = 'Hide' };
+    local modes = {};
+    for _, m in ipairs({ 'summons', 'dim', 'hide' }) do
+        modes[#modes + 1] = { NOPET[m], function () pets.setNoPet(m); end };
+    end
+    choice(ctx, '##xc_petnone', 'With no pet out', nil, NOPET[pets.noPet()], modes);
+    if petNow then
+        local from = {};
+        for _, k in ipairs(pets.keys()) do
+            from[#from + 1] = { pets.label(k) .. ' (' .. k:match('^(%u+):') .. ')', function () pets.copyFrom(k); end };
+        end
+        if #from > 1 then choice(ctx, '##xc_petcopy', 'Copy from', nil, 'Choose a pet', from); end
+        action(ctx, '##xc_petreset', 'Default', nil, 'Reset this pet bar', function ()
+            W.openMenu('Reset this pet bar?', { { 'Reset it', function () pets.reset(); end }, { 'Cancel', function () end } });
+        end);
+    end
 
     heading(ctx, 'Look');
     toggle(ctx, o, 'hide_empty', 'Hide empty slots', 'Shown while dragging.');

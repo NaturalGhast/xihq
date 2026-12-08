@@ -19,6 +19,8 @@ local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 local dik   = require('modules.keys.dik');
 local data  = require('modules.ui.hotbars');
+-- pet bars (modules/ui/pethotbar.lua): hidden with no pet job; Ready charges and maneuvers; greyed with no pet
+local function pets() local ok, p = pcall(require, 'modules.ui.pethotbar'); return ok and p or nil; end
 
 local M = { S = nil, keys = nil, saved = nil, data = data, recastTotal = {} };
 -- A slot and the gap between, as XIV's at 100% UI / HUD size: its default hotbar 1 (150% UI, 80% HUD, 4K)
@@ -177,7 +179,8 @@ local function side(bar, win, h)
     local pages = data.cycles(bar);
     local cx = win.x + (pad - left / 2 - 1) * s;
     local cy = win.y + h / 2;
-    W.textCentre(dl, cx, cy - 7 * s, tostring(M.shown(bar)), theme.C.title, 12, true, true);
+    local shown = M.shown(bar);
+    W.textCentre(dl, cx, cy - 7 * s, type(shown) == 'string' and 'P' or tostring(shown), theme.C.title, 12, true, true);
     if not pages then return; end
     -- thin chevrons, as FFXIV's: an open caret above the number and one below
     local aw, ah = 9 * s, 4 * s;
@@ -197,6 +200,8 @@ local function side(bar, win, h)
 end
 
 local function drawBar(bar, win)
+    local pt = pets();
+    if pt and pt.hidden(bar) then return; end
     local s = win.s;
     local dl = win.dl;
     local me = game.me();
@@ -227,6 +232,7 @@ local function drawBar(bar, win)
                         onMiss = function () M.put(set, n, nil); end });
                 end
                 local recast = game.recast(a);
+                if pt and pt.hasCharge(a) then recast = 0; end   -- Ready: a charge left, the recast is the next one
                 local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
                     or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp);
                 local none = false;   -- an item you have none of (gear: not in your bags): greyed out
@@ -237,6 +243,12 @@ local function drawBar(bar, win)
                     end
                 elseif (a.mp or 0) > 0 then
                     W.text(dl, x0 + 3 * s, y1 - 16 * s, tostring(a.mp), M.MP_COLOUR, 12, true, true);
+                end
+                if pt then
+                    -- a pet action with no pet out, a move this pet lacks, no Ready charge: greyed
+                    if pt.unusable(a) then none = true; end
+                    local badge = pt.badge(a);   -- Ready charges, maneuvers up
+                    if badge then W.textRight(dl, x1 - 4 * s, y0 + 1 * s, badge, theme.C.title, 12, true, true); end
                 end
                 if none then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.08, 0.08, 0.08 }, 0.66), 4 * s);
                 elseif short then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.12, 0, 0 }, 0.55), 4 * s); end

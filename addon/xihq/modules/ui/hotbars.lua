@@ -28,6 +28,8 @@ M.DEFAULT_ON = { true, true };       -- bars shown to start (the rest off)
 
 local function get(t, k) if type(t) ~= 'table' then return nil; end return rawget(t, k); end   -- false stays false
 local function game() return require('modules.ui.game'); end
+-- pet bars (modules/ui/pethotbar.lua): a bar marked Pet shows a row of your pet's layout ('pet1' ...)
+local function pets() local ok, p = pcall(require, 'modules.ui.pethotbar'); return ok and p or nil; end
 
 local function tbl(name)
     local t = get(M.S, name);
@@ -83,6 +85,9 @@ end
 
 ---The set (1..M.BARS) a bar shows now.
 function M.shown(bar)
+    local pt = pets();
+    local pid = pt and pt.setId(bar);
+    if pid then return pid; end
     local p = tonumber(get(get(M.S, 'hotbar_page'), 'b' .. bar));
     if p and p >= 1 and p <= M.BARS and p == math.floor(p) then return p; end
     return bar;
@@ -95,6 +100,8 @@ end
 
 ---Whether a bar pages (has arrows, follows the page keys): bar 1 to start.
 function M.cycles(bar)
+    local pt = pets();
+    if pt and pt.isPetBar(bar) then return false; end
     local v = get(get(M.S, 'hotbar_cycle'), 'b' .. bar);
     if v == nil then return bar == 1; end
     return v == true;
@@ -260,6 +267,7 @@ function M.showing()
 end
 
 function M.get(bar, n)
+    if type(bar) == 'string' then local pt = pets(); return pt and pt.get(bar, n) or nil; end
     local k = key(bar, n);
     local t, st = current();
     if not t then return get(get(M.S, 'hotbar'), k); end
@@ -267,6 +275,7 @@ function M.get(bar, n)
 end
 
 function M.put(bar, n, what)
+    if type(bar) == 'string' then local pt = pets(); if pt then pt.put(bar, n, what); end return; end
     local k = key(bar, n);
     local t, st, main, sub = current();
     if not t then
