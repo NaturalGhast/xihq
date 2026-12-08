@@ -197,8 +197,8 @@ local function loadFile(path, isDisplay)
         local f = io.open(path, 'rb');
         if f then m = M.fontMetrics(f:read('*a')); f:close(); end
     end);
-    local ok, font = pcall(imgui.AddFontFromFileTTF, path, 48);
-    if not (ok and font) then return false; end
+    local font = require('modules.ui.fonts').add(path, 48);   -- removed at unload
+    if not font then return false; end
     metrics[font] = { cap = m and m.cap or 0.61, base = m and m.base or 0.81, display = isDisplay,
         file = path:match('[^\\/]+$') };
     loaded[path] = font;

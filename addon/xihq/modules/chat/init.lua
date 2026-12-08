@@ -2123,10 +2123,12 @@ end
 function M.loadFont()
     if C.fontFile == S.font_file then return; end
     C.fontFile = S.font_file;
+    local fonts = require('modules.ui.fonts');   -- removed at unload
+    if C.font then fonts.remove(C.font); end      -- the one chosen before
     C.font = nil;
     if S.font_file and S.font_file ~= '' and ashita.fs.exists(S.font_file) then
-        local ok, f = pcall(imgui.AddFontFromFileTTF, S.font_file, 32);
-        if ok and f then C.font = f; pcall(require('modules.ui.fontfallback').add, f); end
+        local f = fonts.add(S.font_file, 32);
+        if f then C.font = f; pcall(require('modules.ui.fontfallback').add, f); end
     end
 end
 

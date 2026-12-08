@@ -116,8 +116,7 @@ function M.init()
     setReady();
     local function font(file)
         if not ashita.fs.exists(file) then return nil; end
-        local ok, f = pcall(imgui.AddFontFromFileTTF, file, 32);
-        return ok and f or nil;
+        return require('modules.ui.fonts').add(file, 32);   -- removed at unload
     end
     xivfont.init(root);
     -- Segoe UI, or under Wine/Proton the Linux system's own sans (lib/sysfonts.lua).
