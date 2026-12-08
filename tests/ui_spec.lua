@@ -5591,7 +5591,7 @@ test('gear sets: the Gear Set window lists, adds, renames, links a glamour, draw
         local labels = {};
         for _, it in ipairs(win.menuItems(1, nil, 2)) do labels[#labels + 1] = it[1] .. (it[3] and ' (off)' or ''); end
         eq(table.concat(labels, ', '), 'Equip Set, Reassign Gear (what you wear now), Move Set Up (off), Move Set Down, '
-            .. 'Link Glamour, Remove Glamour Link (off), Change Set Name, Delete Set', 'as FFXIV\'s menu');
+            .. 'Link Glamour, Remove Glamour Link (off), Change Set Name, Change Icon, Delete Set', 'as FFXIV\'s menu');
         -- a glamour: chosen from the menu, then the set clicked
         win.menuItems(1, nil, 2)[5][2]();
         eq(win.V.pickGlam, 1, 'picking');
@@ -8355,6 +8355,62 @@ test('gear sets: dragged from the list onto a hotbar slot; its number shown, a c
         noErrors();
         eq(hbw.use(1, 1), false, 'nothing to put on');
         eq(said[#said], 'There is no gear set 2.', 'said');
+        data.put(1, 1, was);
+    end);
+end);
+
+test('gear sets: an icon chosen for a set (a piece, its job, a picture) shows on its hotbar slot and moves with it', function ()
+    withGameSets(function (gs)
+        local game = require('modules.ui.game');
+        local win = require('modules.ui.windows.gearsets');
+        local icons = require('modules.ui.icons');
+        local data = require('modules.ui.hotbars');
+        local function labels(n)
+            local out = {};
+            for _, it in ipairs(win.iconItems(n)) do out[#out + 1] = it[1] .. (it[3] and ' (off)' or ''); end
+            return out;
+        end
+        local l = labels(1);
+        eq(#l, 5, 'main weapon, job, its two pieces, a picture');
+        eq(l[1], 'Main Weapon  *', 'the default, marked'); eq(l[2], 'Job (off)', 'no job known');
+        eq(l[5], 'Picture...', 'a picture of your own');
+        local found = false;
+        for _, it in ipairs(win.menuItems(1, nil, 2)) do if it[1] == 'Change Icon' then found = true; end end
+        eq(found, true, 'in the right-click menu');
+        -- one of its pieces
+        win.iconItems(1)[4][2]();
+        eq(gs.get(1).icon, 'item:12345', 'chosen');
+        eq(labels(1)[4]:sub(-1), '*', 'marked');
+        eq(game.resolve({ kind = 'gs', id = 1 }).icon, 12345, 'its slot shows that piece');
+        -- moved with the set
+        gs.swap(1, 2);
+        eq(gs.get(2).icon, 'item:12345', 'moved with it'); eq(gs.get(1).icon, nil, 'not left behind');
+        gs.swap(1, 2);
+        -- its job
+        S.gearsets.s1.job = 15;
+        win.iconItems(1)[2][2]();
+        local a = game.resolve({ kind = 'gs', id = 1 });
+        eq(a.iconJob, 15, 'its job'); eq(a.icon, nil, 'no item');
+        -- a picture, through the Icon picker (kept with the set); reset gives the main weapon back
+        eq(icons.set({ kind = 'gs', id = 1 }, 'sets/smn.png'), true);
+        eq(gs.get(1).icon, 'pic:sets/smn.png', 'kept with the set');
+        eq(icons.path({ kind = 'gs', id = 1 }), 'sets/smn.png', 'the picker sees it');
+        eq(game.resolve({ kind = 'gs', id = 1 }).pic, 'sets/smn.png');
+        icons.reset({ kind = 'gs', id = 1 });
+        eq(gs.get(1).icon, nil, 'reset');
+        eq(game.resolve({ kind = 'gs', id = 1 }).icon, 16465, 'its main weapon again');
+        -- drawn: the list and a slot, with each kind of icon
+        local was = data.get(1, 1);
+        data.put(1, 1, { kind = 'gs', id = 1, name = 'SMNIdle' });
+        ui.wm.close('character');
+        ui.onAction('win_gearsets');
+        for _, spec in ipairs({ 'job', 'item:12345', 'pic:sets/smn.png' }) do
+            gs.setIcon(1, spec);
+            frames(1);
+            noErrors();
+        end
+        gs.setIcon(1, nil);
+        ui.wm.close('character');
         data.put(1, 1, was);
     end);
 end);

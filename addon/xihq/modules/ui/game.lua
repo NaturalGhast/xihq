@@ -1055,8 +1055,13 @@ function M.resolve(slot)
         -- a gear set (modules/ui/gearsets): its name now and the item it is shown by; gone when emptied
         local gs = require('modules.ui.gearsets');
         local ok, set = pcall(gs.get, tonumber(slot.id));
-        if ok and set then out.name, out.icon = set.name, gs.iconItem(set);
-        else out.gone = true; end
+        if ok and set then
+            out.name = set.name;
+            local how, v = gs.iconOf(set);   -- an item's icon, its job's, or a picture of your own
+            if how == 'item' then out.icon = v; elseif how == 'job' then out.iconJob = v; elseif how == 'pic' then out.pic = v; end
+        else
+            out.gone = true;
+        end
     end
     return out;
 end

@@ -160,6 +160,24 @@ function M.recastDone(a, left)
     return 1 - left / total;
 end
 
+---A gear set's picture (resolved): a picture of your own, else its item's icon; nil for its job / a glyph.
+function M.gsIcon(a)
+    if a.pic then
+        local t = require('modules.ui.icons').load(a.pic);
+        if t then return t; end
+    end
+    return a.icon and gfx.item(a.icon) or nil;
+end
+
+---A gear set's number in a slot's lower right, on a dark tab so it reads over any icon.
+function M.gsNumber(dl, x1, y1, n, s)
+    local txt = tostring(n);
+    local tw = W.measure(txt, 13, true);
+    local r, b = x1 - 4 * s, y1 - 4 * s;
+    dl:AddRectFilled({ r - tw - 6 * s, b - 16 * s }, { r, b }, theme.u32({ 0, 0, 0 }, 0.72), 3 * s);
+    W.textRight(dl, r - 3 * s, b - 16 * s, txt, theme.C.title, 13, true, false);
+end
+
 -- An empty slot, or the face of an action (its icon or glyph, FFXIV's frame over it).
 local function face(d, x0, y0, x1, y1, a, icon, hover)
     local s = theme.s;
@@ -174,6 +192,8 @@ local function face(d, x0, y0, x1, y1, a, icon, hover)
     end
     if icon then
         d:AddImage(icon.ptr, { x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+    elseif a.kind == 'gs' and a.iconJob then   -- a gear set shown by its job
+        require('modules.ui.windows.hud').jobIcon(d, x0 + inset, y0 + inset, (x1 - x0) - 2 * inset, a.iconJob, s);
     else
         W.actionGlyph(d, x0 + inset * 0.6, y0 + inset * 0.6, x1 - inset * 0.6, y1 - inset * 0.6, a);
     end
@@ -273,7 +293,7 @@ local function drawBar(bar, win)
         if not (hideEmpty and not slot) then
             imgui.SetCursorScreenPos({ x, y });
             local a = slot and game.resolve(slot);
-            local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and a.icon and gfx.item(a.icon))) or nil;
+            local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and M.gsIcon(a))) or nil;
             local hover, _, rclick, _, box = W.slot(('##hb%d_%d'):format(bar, n), SIZE * s, icon, {
                 draw = function (d, x0, y0, x1, y1, hov) face(d, x0, y0, x1, y1, a, icon, hov); end,
             });
@@ -293,9 +313,9 @@ local function drawBar(bar, win)
                     if not a.gear then
                         W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(game.itemCount(a.id)), theme.C.title, 12, true, true);
                     end
-                elseif a.kind == 'gs' then   -- a gear set: its number; greyed once emptied
+                elseif a.kind == 'gs' then   -- a gear set: its number on a dark tab; greyed once emptied
                     none = a.gone == true;
-                    W.textRight(dl, x1 - 3 * s, y1 - 16 * s, tostring(a.id), theme.C.title, 12, true, true);
+                    M.gsNumber(dl, x1, y1, a.id, s);
                 elseif (a.mp or 0) > 0 then
                     W.text(dl, x0 + 3 * s, y1 - 16 * s, tostring(a.mp), M.MP_COLOUR, 12, true, true);
                 end
@@ -329,7 +349,7 @@ local function drawBar(bar, win)
                     local items = M.slotItems(a, locked, function () M.useSet(set, n); end, function () M.put(set, n, nil); end);
                     -- your own icon for it (not items: they have theirs)
                     local icons = require('modules.ui.icons');
-                    if icons.canSet(a) and a.kind ~= 'gs' then
+                    if icons.canSet(a) then
                         local own = { kind = a.kind, id = a.id, name = a.name };
                         items[#items + 1] = { 'Set icon...', function () require('modules.ui.windows.iconpick').pick(own); end };
                         if icons.path(own) then items[#items + 1] = { 'Reset icon', function () icons.reset(own); end }; end

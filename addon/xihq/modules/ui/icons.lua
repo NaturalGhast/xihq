@@ -75,6 +75,10 @@ function M.path(a)
     if a.kind == 'macro' then
         local m = game.macro(a.id);
         p = type(m) == 'table' and rawget(m, 'icon') or nil;
+    elseif a.kind == 'gs' then   -- a gear set: kept with the set (modules/ui/gearsets)
+        local gs = require('modules.ui.gearsets');
+        local ok, set = pcall(gs.get, tonumber(a.id));
+        p = ok and set and (set.icon or ''):match('^pic:(.+)$') or nil;
     else
         local t = S() and rawget(S(), 'action_icons');
         p = type(t) == 'table' and rawget(t, k) or nil;
@@ -94,6 +98,12 @@ function M.set(a, rel)
         local m = game.macro(a.id);
         if type(m) ~= 'table' then return false; end
         m.icon = rel;
+    elseif a.kind == 'gs' then
+        local gs = require('modules.ui.gearsets');
+        local set = gs.get(tonumber(a.id));
+        if not set then return false; end
+        if rel == nil and not (set.icon or ''):match('^pic:') then return true; end   -- its other choice kept
+        return gs.setIcon(set.n, rel and ('pic:' .. rel) or nil);
     else
         local t = rawget(S(), 'action_icons');
         if type(t) ~= 'table' then t = {}; S().action_icons = t; end

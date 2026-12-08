@@ -144,8 +144,10 @@ function M.get(n)
             items = g.items;
             name = name or g.name;
         end
+        local icon = rawget(own, 'icon');
         return { n = n, name = name or ('Set %03d'):format(n), items = items, glam = tonumber(rawget(own, 'glam')),
-            job = tonumber(rawget(own, 'job')), from = rawget(own, 'items') and 'xihq' or 'game' };
+            job = tonumber(rawget(own, 'job')), icon = type(icon) == 'string' and icon or nil,
+            from = rawget(own, 'items') and 'xihq' or 'game' };
     end
     local g = M.gameSets()[n];
     if not g then return nil; end
@@ -159,6 +161,21 @@ function M.iconItem(set)
         local it = set.items[slot];
         if it and it.id then return it.id; end
     end
+    return nil;
+end
+
+---What a set is shown by: 'pic', a picture under the icons folder | 'job', its job | 'item', an item id; nil
+---when it has none. Its own choice (set.icon: 'pic:REL', 'job', 'item:ID'), else its main weapon / first piece.
+function M.iconOf(set)
+    if not set then return nil; end
+    local spec = set.icon or '';
+    local rel = spec:match('^pic:(.+)$');
+    if rel then return 'pic', rel; end
+    if spec == 'job' and set.job then return 'job', set.job; end
+    local id = tonumber(spec:match('^item:(%d+)$') or '');
+    if id then return 'item', id; end
+    local it = M.iconItem(set);
+    if it then return 'item', it; end
     return nil;
 end
 
@@ -222,6 +239,14 @@ function M.setGlam(n, m)
     return true;
 end
 
+---Sets what set n is shown by ('pic:REL', 'job', 'item:ID'; nil: its main weapon).
+function M.setIcon(n, spec)
+    if not M.get(n) then return false; end
+    own(n).icon = spec;
+    save();
+    return true;
+end
+
 ---Deletes set n (the game's own set n is hidden from here on, not changed).
 function M.delete(n)
     local t = mine();
@@ -236,7 +261,7 @@ function M.swap(a, b)
         if not s then M.delete(n); return; end
         local items = {};
         for slot, it in pairs(s.items) do items['s' .. slot] = { bag = it.bag, index = it.index, id = it.id }; end
-        mine()[key(n)] = { name = s.name, items = items, glam = s.glam, job = s.job };
+        mine()[key(n)] = { name = s.name, items = items, glam = s.glam, job = s.job, icon = s.icon };
     end
     store(a, sb);
     store(b, sa);

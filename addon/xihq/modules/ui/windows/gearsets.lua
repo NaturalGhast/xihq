@@ -130,6 +130,48 @@ function M.add()
     return n;
 end
 
+---Change Icon's choices for set n: its main weapon (the default), its job, any of its pieces, a picture.
+function M.iconItems(n)
+    local set = sets.get(n);
+    if not set then return {}; end
+    local cur = set.icon;
+    local function pick(spec) return function () sets.setIcon(n, spec); end; end
+    local function mark(label, on) return on and (label .. '  *') or label; end
+    local out = {
+        { mark('Main Weapon', cur == nil), pick(nil) },
+        { mark('Job', cur == 'job'), pick('job'), not set.job },
+    };
+    for slot = 0, 15 do
+        local it = set.items[slot];
+        if it and it.id then
+            local spec = 'item:' .. it.id;
+            out[#out + 1] = { mark(('%s: %s'):format(game.SLOTS[slot].label, itemName(it.id)), cur == spec), pick(spec) };
+        end
+    end
+    out[#out + 1] = { mark('Picture...', cur and cur:match('^pic:') ~= nil),
+        function () require('modules.ui.windows.iconpick').pick({ kind = 'gs', id = n, name = set.name }); end };
+    return out;
+end
+
+---A set's own icon choice drawn in a box (a picture, an item's icon or its job). False when it has none.
+function M.drawIcon(dl, set, x0, y0, size, s)
+    if not set or not set.icon then return false; end
+    local how, v = sets.iconOf(set);
+    if how == 'job' then require('modules.ui.windows.hud').jobIcon(dl, x0, y0, size, v, s); return true; end
+    local tex = (how == 'pic' and require('modules.ui.icons').load(v)) or (how == 'item' and require('modules.ui.gfx').item(v)) or nil;
+    if not tex then return false; end
+    dl:AddImage(tex.ptr, { x0, y0 }, { x0 + size, y0 + size }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+    return true;
+end
+
+---The picture a set is dragged with (its own choice or its main weapon), or nil (its job: a glyph).
+function M.dragIcon(set)
+    local how, v = sets.iconOf(set);
+    if how == 'pic' then return require('modules.ui.icons').load(v) or nil; end
+    if how == 'item' then return require('modules.ui.gfx').item(v); end
+    return nil;
+end
+
 ---The right-click menu of set n: { { label, fn, disabled } }.
 function M.menuItems(n, prev, nextN)
     local set = sets.get(n);
@@ -141,6 +183,7 @@ function M.menuItems(n, prev, nextN)
         { set and set.glam and 'Change Glamour Link' or 'Link Glamour', function () V.pickGlam = n; end },
         { 'Remove Glamour Link', function () sets.setGlam(n, nil); end, not (set and set.glam) },
         { 'Change Set Name', function () V.rename = { n = n, buf = { set and set.name or '' }, focus = true }; end },
+        { 'Change Icon', function () W.openMenu(('Icon: %d  %s'):format(n, set and set.name or ''), M.iconItems(n)); end },
         { 'Delete Set', function ()
             W.openMenu(('Delete set %d?'):format(n), {
                 { 'Delete', function () sets.delete(n); if V.sel == n then V.sel = nil; end changed(); end },
@@ -217,8 +260,7 @@ local function row(dl, set, x, y, w, prev, nextN)
     imgui.SetCursorScreenPos({ x, y });
     local _, _, hover = W.hit('##gs' .. set.n, w, h);
     -- dragged onto a hotbar slot: the slot puts it on
-    local iid = sets.iconItem(set);
-    W.dragSource({ kind = 'gs', id = set.n, name = set.name, icon = iid and require('modules.ui.gfx').item(iid) or nil });
+    W.dragSource({ kind = 'gs', id = set.n, name = set.name, icon = M.dragIcon(set) });
     local click, rclick = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
     local dbl = hover and imgui.IsMouseDoubleClicked(0);
     local sel = V.sel == set.n;
@@ -233,7 +275,10 @@ local function row(dl, set, x, y, w, prev, nextN)
     local ty = y + (h - 18 * s) / 2;
     W.textRight(dl, x + 46 * s, ty, tostring(set.n), sets.last == set.n and theme.C.accent or theme.C.dim, 15, 'number');
     local isz = 26 * s;
-    if set.job then require('modules.ui.windows.hud').jobIcon(dl, x + 54 * s, y + (h - isz) / 2, isz, set.job, s); end
+    -- its own icon if one was chosen, else its job's
+    if not M.drawIcon(dl, set, x + 54 * s, y + (h - isz) / 2, isz, s) and set.job then
+        require('modules.ui.windows.hud').jobIcon(dl, x + 54 * s, y + (h - isz) / 2, isz, set.job, s);
+    end
     local right = x + w - 8 * s;
     -- from the right: the warning, the glamour plate, the level
     local miss = M.missing(set.n);
