@@ -187,13 +187,30 @@ function M.width(text)
     return M.each(text, function () end);
 end
 
----The one font for a text box holding text: the fallback with what the font pushed now lacks, else nil.
+---The one font for a text box holding text: the fallback that has the most of what the font pushed now lacks
+---(all of it, when one does: Yu Gothic has ♪ ★ ※ ① and kana alike), else nil.
 function M.pick(text)
     if plain(text) then return nil; end
-    local runs = M.runs(text, imgui.GetFont());
+    local main = imgui.GetFont();
+    local runs = M.runs(text, main);
     if not runs then return nil; end
-    for _, r in ipairs(runs) do if r[2] ~= nil then return r[2]; end end
-    return nil;
+    local mainName = fontName(main);
+    local best, bestN = nil, -1;
+    for k, e in ipairs(M.extra) do
+        local n = 0;
+        for _, r in ipairs(runs) do
+            if r[2] ~= nil then
+                local i = 1;
+                while i <= #r[1] do
+                    local cp, len = decode(r[1], i);
+                    if cp >= 0x80 and not has(main, mainName, cp) and has(e, M.names[k], cp) then n = n + 1; end
+                    i = i + len;
+                end
+            end
+        end
+        if n > bestN then best, bestN = e, n; end
+    end
+    return bestN > 0 and best or nil;
 end
 
 function M.forget() cache, cached, glyphs = {}, 0, {}; end

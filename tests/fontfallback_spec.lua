@@ -21,7 +21,9 @@ local function newFont(name)
     local f = { name = name, sources = { name } };
     function f:GetDebugName() return self.name; end
     function f:IsGlyphInFont(c)
-        for _, s in ipairs(self.sources) do if (s == 'seguisym.ttf' and c == 0x266A) or (s == 'YuGothR.ttc' and c == 0x30C6) then return true; end end
+        for _, s in ipairs(self.sources) do
+            if (s == 'seguisym.ttf' and c == 0x266A) or (s == 'YuGothR.ttc' and (c == 0x30C6 or c == 0x266A)) then return true; end
+        end
         return false;
     end
     return f;
@@ -131,6 +133,9 @@ test('text the font lacks is drawn in runs, each in the font that has it', funct
     -- a text box: the one font for what it holds
     eq(fb2.pick('hello'), nil);
     eq(fb2.pick('hi ' .. te), fb2.extra[2]);
+    eq(fb2.pick('hi ' .. note), fb2.extra[1], 'symbols only: Segoe UI Symbol, the first');
+    eq(fb2.pick(note .. ' ' .. te), fb2.extra[2], 'symbols and kana: Yu Gothic, which has both (not ??? for the kana)');
+    eq(#pushedFonts, 0, 'nothing left pushed');
     -- a character no font has: the main font's own box
     local r2 = fb2.runs('\226\152\131', main);
     eq(r2, nil, 'nothing better: the main font');

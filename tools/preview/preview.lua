@@ -216,6 +216,9 @@ _G.AshitaCore = {
 };
 _G.ashita = { memory = { find = function () return 0; end },
     fs = { exists = function (p) local f = io.open(p, 'rb'); if f then f:close(); return true; end return false; end } };
+-- The preview never writes the game's debug log: its install path is the real Ashita, where /xihq debug's
+-- marker would turn the log on (lib/debug).
+package.loaded['lib.debug'] = { on = false, log = function () end, set = function () end };
 
 -- ---------------------------------------------------------------- run
 function P.setup(ashitaDir, measure)
