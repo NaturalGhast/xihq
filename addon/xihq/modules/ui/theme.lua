@@ -72,6 +72,7 @@ local P = {
     numButton   = { 'HudLayout', 14, 1 },      -- HUD Layout's numbered buttons (2: the one chosen)
     check       = { 'ActionMenu', 19, 1 },     -- a tick box, off (20: on)
     checkOn     = { 'ActionMenu', 20, 1 },
+    emptySlot   = { 'Character', 10, 22 },     -- an empty item or gear cell: sunk in, a light lip below
 };
 M.P = P;
 
@@ -675,6 +676,10 @@ end
 function M.emptySlot(dl, x0, y0, x1, y1, hover)
     local s = M.s;
     local r = math.max(3 * s, (x1 - x0) * 0.09);
+    if M.piece(dl, P.emptySlot, x0, y0, x1, y1, 0xD8FFFFFF) then
+        if hover then dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 1, 1, 1 }, 0.06), r); end
+        return;
+    end
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32({ 0.045, 0.043, 0.040 }, 0.88), r);
     -- the inner shadow: dark strips fading inward from the top and left edges
     local sh = math.max(2, (x1 - x0) * 0.09);

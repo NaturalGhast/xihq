@@ -288,7 +288,7 @@ local function draw(win)
                         elseif act == 'unequip' then game.unequip(w); end
                     end
                 else
-                    W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c2, e) theme.slot(d, a, b, c2, e, nil, false); end });
+                    W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c2, e, hov) theme.emptySlot(d, a, b, c2, e, hov); end });
                 end
             end
         end
