@@ -414,6 +414,28 @@ test('a 180 mid-run: the view goes on forward at the running speed, without carr
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test("steering, S walks back facing the way the camera looks (the game's back-up with Shift), not an auto-run backwards", function ()
+    S.steer = 'autorun';
+    fresh(2, 1.1);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    local k = keys({ 0x11 });
+    eq(af.running, 1, 'W runs with auto-run');
+    k = keys({ 0x1F });                                      -- S
+    eq(af.running, 0, 'S: no auto-run');
+    eq(k[0x1F], 0x80, 'S to the game');
+    eq(k[0x2A], 0x80, 'with Shift: it backs up, walking');
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'facing the way the camera looks');
+    k = keys({ 0x1F, 0x20 });                                -- S and D
+    eq(af.running, 0); eq(k[0x2A], 0x80, 'back and to the side: walking too');
+    buttons[2] = nil; mouse(0x205);
+    k = keys({ 0x1F });
+    eq(k[0x2A], 0, "button let go: S is the game's own again");
+    S.steer = nil;
+end);
+
 test('steer autorun: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()
     S.steer = 'autorun';
     fresh(2, 1.1);

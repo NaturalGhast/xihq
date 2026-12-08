@@ -1694,6 +1694,13 @@ function M.key_state(e)
         -- locked on, the game keeps the character facing the target and its keys move around it: left to it
         local steer = M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
             and autoFollow():GetIsCameraLockedOn() == 0;
+        -- Backing up walks back, facing the way it looks (as in WoW): left to the game with Shift held, its own
+        -- back-up, not auto-run turned round (which ran the character backwards at a full run).
+        if steer and fwd < 0 then
+            steer = false;
+            p[DIK_LSHIFT] = 0x80;
+            if tracing then debug.log('steer keys: fwd %d side %d: the game backs up (Shift)', fwd, side); end
+        end
         if steer and startByKey(fwd, side) then
             if tracing then debug.log('steer keys: fwd %d side %d: the game starts the run', fwd, side); end
         elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
