@@ -97,8 +97,8 @@ gives the game everything back.
   in your Inventory.
 - **Tab** cycles enemies on screen, nearest first. **Shift+Tab** goes back.
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
-- **Enter** on an enemy you've targeted attacks it. On a player or yourself it opens XIHQ's menu for them,
-  not the game's command menu. On an NPC it talks.
+- **Enter** opens chat, or confirms on an open menu. It never acts on your target: right-click to talk,
+  attack or open a door.
 - **Esc** closes a game menu first, then XIHQ's window on top, then drops your target.
 
 ## Zone changes

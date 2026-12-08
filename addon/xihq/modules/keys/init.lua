@@ -275,9 +275,9 @@ local function stillDown(k)
     return ok and down == true;
 end
 
--- Enter on the target: XIHQ may take it (attack an enemy instead of the game's command menu). Decided once a
--- press, by whichever key event sees it first; a taken press and its release never reach the game.
-M.enterTarget = function () return false; end   -- set by XIHQ: true when XIHQ acted on this Enter
+-- Enter: XIHQ may keep it from the game (with XIHQ on it never acts on the target: cmdmenu.enterTaken). Decided
+-- once a press, by whichever key event sees it first; a kept press and its release never reach the game.
+M.enterTarget = function () return false; end   -- set by XIHQ: true when the game doesn't get this Enter
 local DIK_ENTER, DIK_NUMENTER = 0x1C, 0x9C;
 local enterFor;   -- nil (up), 'xihq' or 'game'
 local enterUps = { dik = false, vk = false };   -- a taken press's releases still to swallow
