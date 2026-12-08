@@ -60,12 +60,29 @@ function M.targetFor(targets, current)
     return '<t>';
 end
 
+---Whether a target index is another player (PCs are 0x400..0x6FF; mobs and NPCs below, pets and trusts above).
+function M.isPlayerIndex(i)
+    return i ~= nil and i >= 0x400 and i < 0x700;
+end
+
+---The target to name for an item: an enemy only when it can be used on one, another player only when it can
+---be used on players and a player is targeted; otherwise you.
+function M.itemTarget(targets, current)
+    targets = targets or 0;
+    if bit.band(targets, M.T_ENEMY) ~= 0 then return '<t>'; end
+    local others = bit.bor(M.T_PLAYER, M.T_PARTY, M.T_ALLY);
+    if bit.band(targets, others) ~= 0 and M.isPlayerIndex(current) then return '<t>'; end
+    if bit.band(targets, M.T_NPC) ~= 0 and current and current ~= 0 and not M.isPlayerIndex(current) then return '<t>'; end
+    return '<me>';
+end
+
 ---The command that uses an action. a: { kind = 'ma'|'ja'|'ws'|'pet'|'item'|'cmd', name, targets, text }
 function M.command(a, current)
     if a.kind == 'cmd' then return a.text; end
     local verb = ({ ma = '/ma', ja = '/ja', ws = '/ws', pet = '/pet', item = '/item' })[a.kind];
     if not verb or not a.name or a.name == '' then return nil; end
-    local tgt = a.kind == 'ws' and '<t>' or M.targetFor(a.targets, current);
+    local tgt = (a.kind == 'ws' and '<t>') or (a.kind == 'item' and M.itemTarget(a.targets, current))
+        or M.targetFor(a.targets, current);
     return ('%s %s %s'):format(verb, M.q(a.name), tgt);
 end
 
@@ -78,6 +95,10 @@ function M.use(a)
         M.macroRan[a.id] = M.now();
         M.runMacro(m.text);
         return m.name or 'macro';
+    end
+    if a.kind == 'item' and a.id then
+        local why = M.itemBlocked(a.id);
+        if why then M.say(why); return nil; end
     end
     local cur = 0;
     pcall(function ()
@@ -514,10 +535,37 @@ end
 
 -- Item types (resource Type) that /item uses.
 local USABLE = { [7] = true };   -- usable items; medicines, food and scrolls are type 7 in the resources
+M.FLAG_CANUSE = 0x0200;          -- the items' "can use" flag (0x0400 is "can trade to an NPC")
 function M.usable(r)
     if not r then return false; end
     if USABLE[r.Type or 0] then return true; end
-    return (r.Flags and bit.band(r.Flags, 0x0400) ~= 0) or false;   -- "usable" flag
+    if r.Flags and bit.band(r.Flags, M.FLAG_CANUSE) ~= 0 then return true; end
+    return M.charged(r);
+end
+
+---Gear with charges (Warp Ring, Instant Reraise items...): used with /item while worn.
+function M.charged(r)
+    return r ~= nil and (r.MaxCharges or 0) > 0 and (r.Slots or 0) ~= 0;
+end
+
+---Whether you are wearing an item (by id).
+function M.wearing(id)
+    for slot = 0, 15 do
+        local e = M.equipped(slot);
+        if e and e.id == id then return true; end
+    end
+    return false;
+end
+
+---Why an item can't be used from a hotbar now (nil: it can): none left, or gear with charges not worn.
+function M.itemBlocked(id)
+    local r = M.itemRes(id);
+    if M.charged(r) then
+        if not M.wearing(id) then return 'Equip it first.'; end
+        return nil;
+    end
+    if M.itemCount(id) == 0 then return 'None left.'; end
+    return nil;
 end
 
 -- ---------------------------------------------------------------- what you know
@@ -915,17 +963,19 @@ function M.resolve(slot)
         if slot.kind == 'ws' then out.targets = 0x20; end
     elseif slot.kind == 'item' then
         local r = M.itemRes(slot.id);
-        if r then out.targets = r.Targets; end
+        if r then out.targets, out.charged = r.Targets, M.charged(r); end
     end
     return out;
 end
 
----How many of an item you carry (in bags you can use items from).
+---How many of an item you carry (in bags you can use items from; gear with charges: the bags you wear from).
 function M.itemCount(id)
     local inv = mm():GetInventory();
     local n = 0;
     if not inv then return 0; end
-    for _, bag in ipairs({ 0, 3 }) do
+    local bags = { 0, 3 };
+    if M.charged(M.itemRes(id)) then bags = { 0, 8, 10, 11, 12, 13, 14, 15, 16 }; end
+    for _, bag in ipairs(bags) do
         local max = inv:GetContainerCountMax(bag) or 0;
         for i = 1, max do
             local it = inv:GetContainerItem(bag, i);

@@ -8473,4 +8473,60 @@ test('gfx.white: a texture made white, its alpha kept (dark art drawn light)', f
     eq(gfx.white({ ptr = 1 }), false, 'not from a file: none');
 end);
 
+test('hotbars: items from the inventory: usable ones only, the count, used on you or a fitting target', function ()
+    RES.items[4116] = { Name = { 'Hi-Potion' }, Slots = 0, Targets = 0x01, Type = 7, Flags = 0x0600 };
+    RES.items[649] = { Name = { 'Bronze Ingot' }, Slots = 0, Targets = 0, Type = 1, Flags = 0x0400 };
+    RES.items[28540] = { Name = { 'Warp Ring' }, Slots = 0x6000, Targets = 0x01, Type = 5, Flags = 0x0C00, MaxCharges = 1 };
+    RES.items[5000] = { Name = { 'Bomb Arm' }, Slots = 0, Targets = 0x20, Type = 7, Flags = 0x0600 };
+    RES.items[5001] = { Name = { 'Party Drop' }, Slots = 0, Targets = 0x05, Type = 7, Flags = 0x0600 };
+    -- usable: the "can use" flag (0x200; 0x400 is "can trade to an NPC"), the usable type, gear with charges
+    eq(game.usable(RES.items[4112]), true, 'Potion');
+    eq(game.usable(RES.items[649]), false, 'a material: no');
+    eq(game.usable(RES.items[16465]), false, 'gear without charges: no');
+    eq(game.usable(RES.items[28540]), true, 'Warp Ring: gear with charges');
+    eq(hotbar.accepts({ kind = 'item', id = 4112 }), true, 'a Potion drops on');
+    eq(hotbar.accepts({ kind = 'item', id = 649 }), false, 'a material does not');
+    eq(hotbar.accepts({ kind = 'ma', id = 1 }), true, 'actions as before');
+    -- targets: you, unless it can go on an enemy or on the player you have targeted
+    eq(game.itemTarget(0x01, 5), '<me>', 'self only, a mob targeted: you');
+    eq(game.itemTarget(0x05, 5), '<me>', 'you or party, a mob targeted: you');
+    eq(game.itemTarget(0x05, 0x401), '<t>', 'you or party, a player targeted: them');
+    eq(game.itemTarget(0x20, 0), '<t>', 'enemy only: your target');
+    eq(game.itemTarget(0, 5), '<me>', 'no targets known: you');
+    -- counts, and what can't be used now
+    eq(game.itemCount(4112), 3, 'three Potions');
+    eq(game.itemBlocked(4112), nil, 'Potions to use');
+    eq(game.itemBlocked(4116), 'None left.', 'no Hi-Potions');
+    eq(game.itemBlocked(28540), 'Equip it first.', 'a Warp Ring not worn');
+    local realWearing = game.wearing;
+    game.wearing = function (id) return id == 28540; end
+    eq(game.itemBlocked(28540), nil, 'worn: usable');
+    game.wearing = realWearing;
+    -- from a hotbar slot: the key uses it; none left: nothing sent
+    local hb = require('modules.ui.hotbars');
+    local realJobs = hb.jobs;
+    hb.jobs = function () return nil; end
+    hotbar.put(1, 1, { kind = 'item', id = 4112, name = 'Potion' });
+    hotbar.put(1, 2, { kind = 'item', id = 4116, name = 'Hi-Potion' });
+    hotbar.put(1, 3, { kind = 'item', id = 5000, name = 'Bomb Arm' });
+    sent = {};
+    hotbar.use(1, 1);
+    eq(sent[1], '/item "Potion" <me>', 'a Potion on you (a mob targeted)');
+    sent = {};
+    eq(hotbar.use(1, 2) or nil, nil, 'not used');
+    eq(#sent, 0, 'no Hi-Potions: nothing sent');
+    local realCount = game.itemCount;
+    game.itemCount = function (id) if id == 5000 then return 2; end return realCount(id); end
+    sent = {};
+    hotbar.use(1, 3);
+    eq(sent[1], '/item "Bomb Arm" <t>', 'an enemy item on your target');
+    game.itemCount = realCount;
+    -- drawn: the count, no errors
+    ui.wm.open('hotbar1');
+    frames(2);
+    noErrors();
+    for n = 1, 3 do hotbar.put(1, n, nil); end
+    hb.jobs = realJobs;
+end);
+
 return results;

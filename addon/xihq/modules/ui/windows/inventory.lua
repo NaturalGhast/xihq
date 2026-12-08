@@ -68,7 +68,7 @@ local function itemMenu(it, worn)
         end };
     end
     if game.usable(it.res) then
-        list[#list + 1] = { 'Use', function () useItem(it); end, act ~= 'use' };
+        list[#list + 1] = { 'Use', function () useItem(it); end, act ~= 'use' and not (worn and game.charged(it.res)) };
     end
     if it.bag == 0 and not worn then
         local npc = require('modules.ui.trade').target();

@@ -49,6 +49,12 @@ function M.put(set, n, what)
     data.put(set, n, what);
 end
 
+---Whether a slot takes what is dropped on it: anything but an item that can't be used.
+function M.accepts(d)
+    if d.kind ~= 'item' or d.from then return true; end
+    return game.usable(game.itemRes(d.id));
+end
+
 ---The set a bar shows now.
 function M.shown(bar) return data.shown(bar); end
 
@@ -222,14 +228,17 @@ local function drawBar(bar, win)
                 local recast = game.recast(a);
                 local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
                     or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp);
+                local none = false;   -- an item you have none of (gear with charges: not worn): greyed out
                 if a.kind == 'item' then
-                    local c = game.itemCount(a.id);
-                    if c == 0 then short = true; end
-                    W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(c), theme.C.title, 12, true, true);
+                    none = game.itemBlocked(a.id) ~= nil;
+                    if not a.charged then
+                        W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(game.itemCount(a.id)), theme.C.title, 12, true, true);
+                    end
                 elseif (a.mp or 0) > 0 then
                     W.text(dl, x0 + 3 * s, y1 - 16 * s, tostring(a.mp), M.MP_COLOUR, 12, true, true);
                 end
-                if short then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.12, 0, 0 }, 0.55), 4 * s); end
+                if none then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.08, 0.08, 0.08 }, 0.66), 4 * s);
+                elseif short then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.12, 0, 0 }, 0.55), 4 * s); end
                 if recast > 0 then recastOver(dl, x0, y0, x1, y1, a, recast, s); else M.recastDone(a, 0); end
                 local hl = chainOn and sc.forAction(a, tgt);
                 if hl then M.highlight(dl, x0, y0, x1, y1, hl, s); end
@@ -263,6 +272,10 @@ local function drawBar(bar, win)
             if label ~= '' then W.text(dl, x0 + 4 * s, y0 + 1 * s, label, theme.C.title, 12, true, true); end
             -- something dropped here (from a window; from another slot only while unlocked)
             local d = W.dropTarget(box);
+            if d and not M.accepts(d) then
+                game.say("That can't be used.");
+                d = nil;
+            end
             if d and not (locked and d.from) then
                 if d.from then
                     local other = M.get(set, n);
