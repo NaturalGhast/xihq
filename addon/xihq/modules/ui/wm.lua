@@ -266,7 +266,43 @@ function M.probeClose(def, cx, cy, cs, hovered, clicked)
         clicked and ('ran: open now ' .. tostring(state(def.id).open)) or 'did not run');
 end
 
----xihq.lua's mouse handler, while debugging: a Windows left press on a window's X (ImGui gets it first).
+-- Per framed window, while debugging: whether ImGui had it hovered last frame and whether its Begin drew.
+M.hovWin = {};
+
+---The open framed windows as ImGui last drew them: id [x0,y0-x1,y1] hovered/began, and each X.
+function M.windowsSummary()
+    local out = {};
+    local f = M.frames or 0;
+    for id, r in pairs(M.framedAt) do
+        if state(id).open then
+            local h = M.hovWin[id] or {};
+            local x = M.xAt[id];
+            out[#out + 1] = ('%s [%d,%d-%d,%d]%s hovered %s began %s%s'):format(id, r[1], r[2], r[3], r[4],
+                r[5] >= f - 1 and '' or (' (drawn %d frames ago)'):format(f - r[5]), tostring(h.hov), tostring(h.began),
+                x and (' X [%d,%d-%d,%d]'):format(x[1], x[2], x[3], x[4]) or '');
+        end
+    end
+    for id, st in pairs(M.S and M.S.windows or {}) do
+        local def = M.defs[id];
+        if def and not def.hud and st.open and not M.framedAt[id] then out[#out + 1] = id .. ' open but never drawn'; end
+    end
+    return #out > 0 and table.concat(out, '; ') or 'no framed window open';
+end
+
+---ImGui's side of a left click, once a frame while debugging: where ImGui has the mouse and what it hovers.
+local function probeClick()
+    if not imgui.IsMouseClicked(0) then return; end
+    local io = imgui.GetIO();
+    local mx, my = imgui.GetMousePos();
+    local anyHov = imgui.IsWindowHovered(_G.ImGuiHoveredFlags_AnyWindow or 0);
+    debug.log('click: ImGui has it at %s,%s (screen %sx%s), wants mouse %s, a window hovered %s, under it: %s; windows: %s',
+        tostring(mx and math.floor(mx)), tostring(my and math.floor(my)),
+        tostring(io and io.DisplaySize and io.DisplaySize.x), tostring(io and io.DisplaySize and io.DisplaySize.y),
+        tostring(io and io.WantCaptureMouse), tostring(anyHov), mx and M.under(mx, my, nil) or '?', M.windowsSummary());
+end
+
+---xihq.lua's mouse handler, while debugging: every Windows left press (ImGui gets it first), with where
+---ImGui has the mouse and the open windows' rects, so a click no window takes shows why.
 function M.probeMouse(e)
     if not debug.on or not e or e.message ~= 0x201 then return; end
     local x, y = tonumber(e.x), tonumber(e.y);
@@ -277,6 +313,11 @@ function M.probeMouse(e)
             debug.log('close X: Windows left press at %d,%d on %s\'s X (blocked already %s)', x, y, id, tostring(e.blocked));
         end
     end
+    local io = imgui.GetIO();
+    local mx, my = imgui.GetMousePos();
+    debug.log('click: Windows left press at %d,%d (blocked already %s); ImGui mouse %s,%s, wants mouse %s; windows: %s',
+        x, y, tostring(e.blocked), tostring(mx and math.floor(mx)), tostring(my and math.floor(my)),
+        tostring(io and io.WantCaptureMouse), M.windowsSummary());
 end
 
 ---Once a frame while debugging: whether a window closed by its X is still closed the next frame.
@@ -337,6 +378,10 @@ local function drawFramed(def, st, sw, sh)
     for _, c in ipairs(GRIP_COLS) do imgui.PushStyleColor(c, { 0, 0, 0, 0 }); end
     local began = imgui.Begin(def.title .. '###xihq_win_' .. def.id, open, flags);
     imgui.PopStyleColor(#GRIP_COLS);
+    if debug.on then
+        M.hovWin[def.id] = { began = began and true or false, hov = imgui.IsWindowHovered(bit.bor(
+            _G.ImGuiHoveredFlags_RootAndChildWindows or 0, _G.ImGuiHoveredFlags_AllowWhenBlockedByActiveItem or 0)) };
+    end
     local okWin, errWin = pcall(function ()
     if began then
         local x, y = imgui.GetWindowPos();
@@ -738,7 +783,7 @@ end
 
 function M.draw(scale)
     M.frames = (M.frames or 0) + 1;
-    if debug.on then pcall(checkClosed); end
+    if debug.on then pcall(checkClosed); pcall(probeClick); end
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     M.baseS = M.base(scale);

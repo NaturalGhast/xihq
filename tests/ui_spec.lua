@@ -2964,8 +2964,10 @@ test('windows: Character closes by its X (Gear Set List docked) and /xihq debug 
     local lines = {};
     local realOn, realLog = dbg.on, dbg.log;
     local realBegin, realClicked, realHov = imgui.Begin, imgui.IsItemClicked, imgui.IsItemHovered;
+    local realMouseClicked = imgui.IsMouseClicked;
     local drawing, clickIn = nil, nil;
     imgui.Begin = function (name, ...) drawing = tostring(name); return realBegin(name, ...); end
+    imgui.IsMouseClicked = function (b) return b == 0 and clickIn ~= nil; end
     imgui.IsItemClicked = function (b)
         return b == 0 and clickIn ~= nil and drawing:find(clickIn, 1, true) ~= nil and _G.lastButton == '##close';
     end
@@ -2991,8 +2993,12 @@ test('windows: Character closes by its X (Gear Set List docked) and /xihq debug 
         eq(all:find('close X: character click at .- clicked true.-close ran: open now false') ~= nil, true, all);
         eq(all:find('character 1 frame%(s%) after its X: closed') ~= nil, true, 'still closed next frame');
         eq(all:find('OPEN again') == nil, true, 'not reopened');
+        eq(all:find('click: Windows left press at %d+,%d+ %(blocked already %a+%); ImGui mouse %d+,%d+, wants mouse .-'
+            .. 'character %[%d+,%d+%-%d+,%d+%] hovered .- began true X %[') ~= nil, true, 'every press: both sides and the rects\n' .. all);
+        eq(all:find('click: ImGui has it at %d+,%d+') ~= nil, true, 'ImGui\'s side of the click');
     end);
     imgui.Begin, imgui.IsItemClicked, imgui.IsItemHovered = realBegin, realClicked, realHov;
+    imgui.IsMouseClicked = realMouseClicked;
     dbg.on, dbg.log = realOn, realLog;
     mouse.x, mouse.y = 0, 0;
     wm.close('character');
