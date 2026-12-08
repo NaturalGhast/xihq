@@ -11,6 +11,11 @@
 *   0x084 out   asks what an Inventory item sells for: count u32 (0x04), item u16 (0x08), Inventory index u8 (0x0A)
 *   0x085 out   sells what was asked about: 1 u16 (0x04)
 *   0x03D in    price u32 (0x04), Inventory index u8 (0x08), 0 the price / 1 sold (0x09), count u32 (0x0C)
+*   0x009 in    message 232 (u16 at 0x0A): "you sell ...". This server says a sale went through this way, never
+*               with a 0x03D of 1
+*
+* The server never answers for an item it won't buy (the item's NoSale flag, 0x1000) nor sells one that is
+* locked (up in your bazaar, in a trade): XIHQ says why before asking, and says when no answer came.
 --]]
 
 local debug = require('lib.debug');
@@ -22,10 +27,15 @@ local M = {
     vendor = nil,      -- who runs it (the target when it opened)
     count = 0,         -- items the shop said it has
     items = {},        -- by the shop's index: { index, id, price, skill, rank }
-    appraisal = nil,   -- { index (Inventory), id, count, price }: the answer to "what does it sell for"
+    appraisal = nil,   -- { index (Inventory), id, count, price, at }: the answer to "what does it sell for"
+    selling = nil,     -- { id, count, price, at }: sold, waiting for the server to say so
     news = {},
     onOpen = nil,      -- the UI: open its window
 };
+
+M.NOSALE = 0x1000;     -- an item's flag: no shop buys it
+M.SOLD_MSG = 232;      -- 0x009's "you sell ..."
+M.WAIT = 3;            -- seconds without an answer: say so
 
 M.now = function () return os.clock(); end
 M.itemName = function (id)
@@ -69,11 +79,36 @@ function M.buy(index, n)
     return true;
 end
 
+---Why a shop won't take an Inventory item ({ id, flags, price, res }), or nil when it may.
+function M.unsellable(it)
+    if (it.price or 0) > 0 or (it.flags or 0) == 0x13 then return 'It is for sale in your bazaar.'; end
+    if (it.flags or 0) ~= 0 then return 'It is in use.'; end
+    local r = it.res;
+    if r == nil then
+        local ok, res = pcall(function () return require('modules.ui.game').itemRes(it.id); end);
+        r = ok and res or nil;
+    end
+    local flags = r and tonumber(r.Flags) or 0;
+    if bit.band(flags, M.NOSALE) ~= 0 then return 'Shops will not buy this.'; end
+    return nil;
+end
+
+---Where selling the item at Inventory index stands: 'price' (a.price known), 'asking', 'no answer', or nil.
+function M.priceState(index)
+    local a = M.appraisal;
+    if not a or a.index ~= index then return nil; end
+    if a.price then return 'price'; end
+    if M.now() - (a.at or 0) > M.WAIT then return 'no answer'; end
+    return 'asking';
+end
+
 ---Asks what n of an Inventory item ({ index, id }) sells for (the answer comes as M.appraisal).
 function M.appraise(it, n)
     if not M.open then return false, 'The shop is closed.'; end
+    local why = M.unsellable(it);
+    if why then M.appraisal = nil; return false, why; end
     n = math.max(1, math.floor(n or 1));
-    M.appraisal = { index = it.index, id = it.id, count = n, price = nil };
+    M.appraisal = { index = it.index, id = it.id, count = n, price = nil, at = M.now() };
     local t = pkt.new(0x084, 0x0C);
     pkt.u32(t, 0x04, n);
     pkt.u16(t, 0x08, it.id);
@@ -89,16 +124,40 @@ function M.sell()
     local t = pkt.new(0x085, 0x08);
     pkt.u16(t, 0x04, 1);
     pkt.send(0x085, t, ('shop: sell %d of %s for %d'):format(a.count, M.itemName(a.id), a.price));
+    M.selling = { id = a.id, count = a.count, price = a.price, at = M.now() };
+    M.appraisal = nil;
     return true;
+end
+
+local function sold(n, price)
+    local s = M.selling or {};
+    n, price = (n and n > 0) and n or s.count or 1, price or s.price;
+    local name = s.id and M.itemName(s.id) or 'it';
+    say(price and ('Sold %s%s for %d gil.'):format(n > 1 and (n .. ' ') or '', name, price)
+        or ('Sold %s%s.'):format(n > 1 and (n .. ' ') or '', name));
+    M.selling = nil;
+end
+
+---Every frame: a sale the server never confirmed is said to have failed.
+function M.tick()
+    local s = M.selling;
+    if s and M.now() - (s.at or 0) > M.WAIT then
+        M.selling = nil;
+        say(('The shop did not take the %s.'):format(M.itemName(s.id)), false);
+    end
 end
 
 ---The window was closed: the shop is done with.
 function M.close()
-    M.open, M.appraisal = false, nil;
+    M.open, M.appraisal, M.selling = false, nil, nil;
 end
 
 function M.packet_in(e)
     local id = e.id;
+    if id == 0x009 then
+        if M.selling and pkt.r16(e.data or '', 0x0A) == M.SOLD_MSG then sold(); end
+        return;
+    end
     if id ~= 0x03C and id ~= 0x03D and id ~= 0x03E and id ~= 0x03F then return; end
     local s = e.data or '';
     if id == 0x03E then
@@ -139,9 +198,8 @@ function M.packet_in(e)
                     pcall(function () require('modules.ui.windows.itemtip').sellPrice[a.id] = math.floor(price / a.count); end);
                 end
             end
-        else
-            say(('Sold %s%s for %d gil.'):format(n > 1 and (n .. ' ') or '', a and M.itemName(a.id) or 'it', price));
-            M.appraisal = nil;
+        elseif M.selling then
+            sold(n, price);
         end
     end
 end

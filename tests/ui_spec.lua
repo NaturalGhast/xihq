@@ -4714,6 +4714,80 @@ test('shop: the game shop packets open XIHQ Shop (its Buy / Sell menu kept shut)
     shop.onOpen, shop.vendorName, shop.enabled = realOpen, realVendor, realEnabled;
 end);
 
+test("shop: selling as this server answers (0x009's 232, never a 0x03D of 1); what can't be sold says why", function ()
+    local shop = require('modules.ui.shop');
+    local sw = require('modules.ui.windows.shop');
+    local pkt = require('modules.ui.pkt');
+    local function le(v, n) local o = {}; for i = 1, n do o[i] = string.char(v % 256); v = math.floor(v / 256); end return table.concat(o); end
+    local clock = 100;
+    local realNow, realName, realEnabled, realOpenCb = shop.now, shop.itemName, shop.enabled, shop.onOpen;
+    shop.now = function () return clock; end
+    shop.itemName = function (id) return ({ [4509] = 'Distilled Water', [12345] = 'Pearl' })[id] or ('Item ' .. id); end
+    shop.enabled, shop.onOpen, shop.news, shop.selling = true, nil, {}, nil;
+    shop.packet_in({ id = 0x03E, data = le(0, 4) .. le(2, 2) .. le(0, 2) });
+    local out = {};
+    pkt.out = function (id, b) out[#out + 1] = { id = id, b = b }; end
+    local water = { bag = 0, index = 5, id = 4509, count = 3, flags = 0, price = 0, res = { Flags = 0 } };
+    -- the server's own reply: its 0x03D has 0 at 0x09 and no count (the map server's GP_SERV_COMMAND_SHOP_SELL)
+    sw.pickSell(water);
+    eq(out[1].id, 0x084, 'its price asked');
+    eq(sw.sellLine(water), 'Asking its price...');
+    eq(sw.sellPicked(water), false, 'no price yet: not sold');
+    eq(shop.news[1].text, 'Wait for its price.');
+    shop.packet_in({ id = 0x03D, data = le(0, 4) .. le(15, 4) .. le(5, 1) .. le(0, 1) .. le(0, 2) .. le(0, 4) });
+    eq(sw.sellLine(water), 'Sells for 15 gil');
+    eq(sw.sellPicked(water), true, 'sold');
+    eq(out[2].id .. ' ' .. out[2].b[5], '133 1', '0x085');
+    eq(shop.selling ~= nil, true, 'waiting for the server');
+    -- the server says so in a message, 232, at 0x0A
+    local msg = { id = 0x009, data = le(0, 4) .. le(0, 4) .. le(0, 2) .. le(232, 2) .. le(0, 8) };
+    shop.packet_in(msg);
+    eq(shop.news[1].text, 'Sold Distilled Water for 15 gil.');
+    eq(shop.selling, nil);
+    shop.packet_in(msg);
+    eq(shop.news[1].text, 'Sold Distilled Water for 15 gil.', 'a 232 with nothing sold says nothing');
+    -- a sale the shop never took: said, after a while
+    sw.pickSell(water);
+    shop.packet_in({ id = 0x03D, data = le(0, 4) .. le(15, 4) .. le(5, 1) .. le(0, 1) .. le(0, 2) .. le(0, 4) });
+    sw.sellPicked(water);
+    clock = clock + 1; shop.tick();
+    eq(shop.selling ~= nil, true, 'still waiting');
+    clock = clock + shop.WAIT; shop.tick();
+    eq(shop.news[1].text, 'The shop did not take the Distilled Water.');
+    eq(shop.news[1].ok, false);
+    -- no answer to the price: said, and picking it again asks again
+    sw.pickSell(water);
+    clock = clock + shop.WAIT + 1;
+    eq(sw.sellLine(water), 'The shop named no price. Pick it again.');
+    local n = #out;
+    sw.pickSell(water);
+    eq(#out, n + 1, 'asked again');
+    eq(sw.sellLine(water), 'Asking its price...');
+    -- what no shop takes: never asked, says why
+    local pearl = { bag = 0, index = 6, id = 12345, count = 1, flags = 0, price = 0, res = { Flags = 0x1000 } };
+    local inBazaar = { bag = 0, index = 7, id = 4509, count = 1, flags = 0x13, price = 50, res = { Flags = 0 } };
+    local inUse = { bag = 0, index = 8, id = 4509, count = 1, flags = 0x19, price = 0, res = { Flags = 0 } };
+    n = #out;
+    sw.pickSell(pearl); sw.pickSell(inBazaar); sw.pickSell(inUse);
+    eq(#out, n, 'none of them asked about');
+    eq(sw.sellLine(pearl), 'Shops will not buy this.');
+    eq(sw.sellLine(inBazaar), 'It is for sale in your bazaar.');
+    eq(sw.sellLine(inUse), 'It is in use.');
+    eq(sw.sellPicked(pearl), false); eq(shop.news[1].text, 'Shops will not buy this.');
+    eq(#out, n, 'Sell sent nothing');
+    -- the window draws its Sell tab
+    local bag = require('modules.ui.game').bagItems;
+    require('modules.ui.game').bagItems = function () return { water, pearl, inBazaar }; end
+    sw.V.tab, sw.V.sell = 2, 6;
+    ui.wm.open('shop'); frames(2); noErrors();
+    ui.wm.close('shop');
+    require('modules.ui.game').bagItems = bag;
+    sw.V.tab, sw.V.sell = 1, nil;
+    pkt.out = nil;
+    shop.close();
+    shop.now, shop.itemName, shop.enabled, shop.onOpen, shop.news = realNow, realName, realEnabled, realOpenCb, {};
+end);
+
 test('settings the game and XIHQ share are one: chat colours and camera inversion follow each other', function ()
     local linked = require('modules.ui.linked');
     local gc = require('modules.ui.gameconfig');

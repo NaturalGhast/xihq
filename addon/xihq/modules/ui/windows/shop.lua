@@ -118,6 +118,36 @@ local function buyTab(dl, x, y, w, h)
     news(dl, x, fy + 38 * s);
 end
 
+---An Inventory item picked on Sell: its price is asked (unless no shop takes it).
+function M.pickSell(it)
+    V.sell, V.sn = it.index, 1;
+    shop.appraise(it, 1);
+end
+
+---The line by the count: its price, why it can't be sold, or that the shop is asked. Text, colour.
+function M.sellLine(it)
+    local why = shop.unsellable(it);
+    if why then return why, 'warn'; end
+    local st = shop.priceState(it.index);
+    if st == 'price' then return ('Sells for %s gil'):format(fmt(shop.appraisal.price)), 'title'; end
+    if st == 'no answer' then return 'The shop named no price. Pick it again.', 'warn'; end
+    return 'Asking its price...', 'dim';
+end
+
+---Sell pressed: sold, or said why not.
+function M.sellPicked(it)
+    local why = shop.unsellable(it);
+    local st = shop.priceState(it.index);
+    if not why and st ~= 'price' then
+        why = st == 'no answer' and 'The shop named no price. Pick it again.' or 'Wait for its price.';
+    end
+    if why then shop.say(why, false); return false; end
+    local ok, err = shop.sell();
+    if not ok then shop.say(err, false); return false; end
+    V.sell = nil;
+    return true;
+end
+
 local function sellTab(dl, x, y, w, h)
     local s = theme.s;
     local footer = 96 * s;
@@ -133,10 +163,9 @@ local function sellTab(dl, x, y, w, h)
             if not worn[it.bag * 1000 + it.index] and it.index ~= 0 then
                 local on = V.sell == it.index;
                 if on then chosen = it; end
-                if itemRow(ldl, '##shs' .. it.index, lx, ry, lw, it.id, it.name, nil, nil, on, it.count) then
-                    V.sell, V.sn = it.index, 1;
+                if itemRow(ldl, '##shs' .. it.index, lx, ry, lw, it.id, it.name, shop.unsellable(it), nil, on, it.count) then
+                    M.pickSell(it);
                     chosen = it;
-                    shop.appraise(it, 1);
                 end
                 ry = ry + ROW * s;
             end
@@ -153,15 +182,10 @@ local function sellTab(dl, x, y, w, h)
             V.sn = math.max(1, math.min(chosen.count, V.sn + d * (imgui.GetIO().KeyShift and 10 or 1)));
             shop.appraise(chosen, V.sn);
         end
-        local a = shop.appraisal;
-        local priced = a and a.index == chosen.index and a.price;
-        W.text(dl, x + 164 * s, fy + 5 * s, priced and ('Sells for %s gil'):format(fmt(a.price)) or 'Asking its price...',
-            priced and theme.C.title or theme.C.dim, 14);
+        local text, colour = M.sellLine(chosen);
+        W.text(dl, x + 164 * s, fy + 5 * s, text, colour == 'title' and theme.C.title or colour == 'warn' and theme.C.orange or theme.C.dim, 14);
         imgui.SetCursorScreenPos({ x + w - 130 * s, fy - 2 * s });
-        if W.button('##shsellb', 'Sell', 130 * s, 30 * s) and priced then
-            local ok, why = shop.sell();
-            if not ok then shop.say(why, false); else V.sell = nil; end
-        end
+        if W.button('##shsellb', 'Sell', 130 * s, 30 * s) then M.sellPicked(chosen); end
     else
         W.text(dl, x, fy + 5 * s, 'Choose something to sell.', theme.C.dim, 14);
     end

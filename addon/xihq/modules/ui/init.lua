@@ -411,6 +411,7 @@ function M.draw(scale)
     pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
     pcall(require('modules.ui.ahsearch').tick); -- the auction house's lists from the search server
     pcall(require('modules.ui.bazaar').tick);   -- someone's bazaar: they left, or you walked away
+    pcall(require('modules.ui.shop').tick);     -- a sale the shop never took
     -- logging out: XIHQ's box while its windows are on (not in classic mode); the count, or its end
     local logout = require('modules.ui.logout');
     logout.enabled = M.S ~= nil and M.S.enabled == true;
