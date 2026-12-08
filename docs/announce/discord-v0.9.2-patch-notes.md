@@ -28,6 +28,6 @@ Offered once per character on the first load. Later: **Settings > Hotbars > From
 - **From 0.9.1 or 0.9.1.1:** `/xihq update` in game. It reloads XI:HQ by itself
 - **From 0.9.0:** download `xihq-0.9.2.zip` from <https://github.com/NaturalGhast/xihq/releases>, replace `Ashita\addons\xihq` with its `xihq` folder, then `/addon reload xihq`
 
--# Controllers aren't officially supported yet: XI:HQ is keyboard and mouse first.
+-# Controllers: XI:HQ is made for keyboard and mouse. A gamepad isn't officially supported yet.
 Bugs: <https://github.com/NaturalGhast/xihq/issues> (**Bug report** or **Old XI UI showing**)
 ````

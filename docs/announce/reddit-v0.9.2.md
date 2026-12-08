@@ -24,7 +24,7 @@ XI:HQ 0.9.2 beta: a new interface and controls for Final Fantasy XI (FFXI) on As
 - **Built for XI: Forever Offline (XI:FO).** It's designed and played on XI:FO, an offline XI world on your own PC. **It has not been tested on any other server.**
 - **Other servers:** XI:HQ picks a rule set from the server address: LandSandBoat, 75 era, HorizonXI or retail-like (skillchain windows, regen ticks, level cap). **These are untested.** There, mouselook and the A/D-turn movement start off, and the jump doesn't work. A server may not allow those controls; turning them on is at your own risk. Reports from other servers are welcome.
 - **Renderer:** designed and tested with **XIris**, the D3D12 renderer. It may not work on the standard DirectX 8 client. That needs testing.
-- **Keyboard and mouse first.** Controller play is untested and not officially supported yet; it's being looked at.
+- **Controllers:** XI:HQ is made for keyboard and mouse. Playing with a gamepad isn't tested and isn't officially supported yet.
 - **Beta (0.9.x).** Expect rough edges.
 
 ## What it does
@@ -58,7 +58,7 @@ If you use XIUI, XI:HQ offers to bring its hotbars over on the first load. With 
 - **Other servers:** does it load, and do the skillchain windows and ticks match?
 - **The standard DirectX 8 client:** does it draw and click correctly?
 - **Linux and Steam Deck:** not tried at all yet.
-- **Controllers:** not officially supported yet, but reports are welcome.
+- **Controllers:** not officially supported yet. If you try one and something breaks, Ctrl+Shift+X gives you the game's own interface back. Please report it.
 - **Pets** (SMN, BST, PUP) and their skillchains, macros, the Treasure Pool and the Auction House: these have had the least play.
 
 **Report** on [GitHub Issues](https://github.com/NaturalGhast/xihq/issues) with the **Bug report** or **Old XI UI showing** template. For a log: `/xihq debug`, make the bug happen, `/xihq debug` again, then attach `Ashita\logs\xihq-debug.log`. Read it first: it can hold names, chat and dialogue.

@@ -104,7 +104,7 @@ Much of this has **barely been played**. Please try:
 - **Updates**: `/xihq update check`
 - **XIUI import**: your bars, macros and icons, on first load or `/xihq import xiui`
 - **Linux / Steam Deck**: not tried at all yet
-- **Controllers**: not officially supported yet (keyboard and mouse first); reports welcome
+- **Controllers**: made for keyboard and mouse; a gamepad isn't officially supported yet. Tried one? Please report it
 
 **Report** at <https://github.com/NaturalGhast/xihq/issues> with the **Bug report** form: what you did, expected and got; your resolution; Windows or Linux.
 1. `/xihq debug` to start logging
