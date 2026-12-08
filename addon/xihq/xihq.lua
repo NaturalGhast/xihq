@@ -722,6 +722,15 @@ ashita.events.register('command', 'xihq_command', function (e)
         local line, changed = require('modules.ui.targetmark').command(xui.settings.ui, args[3], args[4]);
         if changed then save(); end
         say(line);
+    elseif args[2]:any('entities') then
+        -- /xihq entities [yalms]: every entity slot near you, to the log (and how many here)
+        local lines = targeting.dump(args[3]);
+        local dbg = require('lib.debug');
+        local was = dbg.on;
+        dbg.on = true;   -- written whether /xihq debug is on or not
+        for _, l in ipairs(lines) do dbg.log('entities: %s', l); end
+        dbg.on = was;
+        say(('%d entities within %s yalms: written to the debug log.'):format(#lines, args[3] or '15'));
     elseif args[2]:any('statuscheck') then
         for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); end
     elseif args[2]:any('win', 'window') and args[3] then

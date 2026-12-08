@@ -250,6 +250,30 @@ function M.doorNear(px, py)
     return nil;
 end
 
+---/xihq entities [yalms]: every entity slot within reach that holds anything (a name, render or spawn flags),
+---whatever XIHQ's clicks make of it: to find what a click misses (a door that's no ordinary NPC). Lines.
+function M.dump(range)
+    range = tonumber(range) or 15;
+    local ent, me = mm():GetEntity(), M.myIndex();
+    local out = {};
+    if not ent or me == 0 then return out; end
+    local mx, my, mz = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me), ent:GetLocalPositionZ(me);
+    for i = 0, LAST do
+        local n = ent:GetName(i);
+        local flags, spawn = ent:GetRenderFlags0(i) or 0, ent:GetSpawnFlags(i) or 0;
+        if i ~= me and ((n and n ~= '') or flags ~= 0 or spawn ~= 0) then
+            local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
+            local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
+            if d <= range then
+                local okS, sid = pcall(function () return ent:GetServerId(i); end);
+                out[#out + 1] = ('%d (0x%03X) "%s": %.1f yalms (height %+.1f), render %08X, spawn %X, server id %08X'):format(
+                    i, i, tostring(n), d, (z or 0) - (mz or 0), flags, spawn, okS and sid or 0);
+            end
+        end
+    end
+    return out;
+end
+
 function M.set(index)
     local t = mm():GetTarget();
     if t and index then t:SetTarget(index, true); end
