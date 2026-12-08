@@ -86,6 +86,12 @@ function M.command(a, current)
     return ('%s %s %s'):format(verb, M.q(a.name), tgt);
 end
 
+-- /xihq debug: what an item or gear slot sent, and on what (the game makes the packet from the command).
+local function logUse(cmd, cur)
+    local ok, dbg = pcall(require, 'lib.debug');
+    if ok and dbg and dbg.on then pcall(dbg.log, 'use: %s (target index %s)', tostring(cmd), tostring(cur)); end
+end
+
 function M.use(a)
     if a.kind == 'macro' then
         local m = M.macro(a.id);
@@ -98,10 +104,11 @@ function M.use(a)
     end
     if a.kind == 'item' and a.id then
         local act, why = M.itemAction(a.id);
-        if not act then M.say(why); return nil; end
+        if not act then M.say(why); logUse('none: ' .. tostring(why), 0); return nil; end
         if act == 'equip' then
             local cmd = M.equipCommand(M.slotFor(M.itemRes(a.id)), a.name or '');
             if cmd then M.run(cmd); end
+            logUse(cmd, 0);
             return cmd;
         end
     end
@@ -112,6 +119,7 @@ function M.use(a)
     end);
     local cmd = M.command(a, cur);
     if cmd then M.run(cmd); end
+    if a.kind == 'item' then logUse(cmd, cur); end
     return cmd;
 end
 

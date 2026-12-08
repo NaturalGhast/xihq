@@ -8496,6 +8496,17 @@ test('hotbars: items from the inventory: usable ones and gear, the count, used o
     eq(game.itemTarget(0x05, 0x401), '<t>', 'you or party, a player targeted: them');
     eq(game.itemTarget(0x20, 0), '<t>', 'enemy only: your target');
     eq(game.itemTarget(0, 5), '<me>', 'no targets known: you');
+    eq(game.itemTarget(0x01, 0x400), '<me>', 'self only, yourself targeted: <me>');
+    -- a Potion from a slot is the typed command alone (the game makes the use packet); at full HP the
+    -- server's Potion script answers "Unable to use item." (its onItemCheck), the same as typed by hand
+    local realGT = target.GetTargetIndex;
+    local before = #packets;
+    target.GetTargetIndex = function () return 0x400; end
+    sent = {};
+    game.use({ kind = 'item', id = 4112, name = 'Potion', targets = 0x01 });
+    eq(table.concat(sent, ' | '), '/item "Potion" <me>', 'yourself targeted: one command, on you');
+    eq(#packets, before, 'no packet of its own');
+    target.GetTargetIndex = realGT;
     -- counts, and what can't be used now
     eq(game.itemCount(4112), 3, 'three Potions');
     eq(game.itemBlocked(4112), nil, 'Potions to use');
