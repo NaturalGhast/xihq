@@ -129,6 +129,19 @@ test('first pet job: the first bar that is off becomes the pet bar and is turned
     eq(pets.isPetBar(3), false, 'not marked again once you choose');
 end);
 
+test('first pet job, as drawn: bar 1 asked if hidden marks the pet bar (no pet bar yet)', function ()
+    reset();
+    tick();
+    eq(pets.hidden(1), false, 'bar 1 shown');
+    eq(pets.isPetBar(3), true, 'bar 3 marked from the draw of bar 1');
+    eq(open.hotbar3, true, 'and turned on');
+    main = 1;
+    reset(); main = 1;
+    tick();
+    eq(pets.hidden(1), false);
+    eq(pets.isPetBar(3), false, 'not on a job with no pet');
+end);
+
 test('a bar the user already shows is never taken', function ()
     reset();
     open.hotbar3 = true;

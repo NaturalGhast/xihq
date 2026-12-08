@@ -485,10 +485,12 @@ function M.put(set, n, what)
     save();
 end
 
----Whether a bar is hidden: a pet bar with no pet job, or no pet with 'hide'.
+---Whether a bar is hidden: a pet bar with no pet job, or no pet with 'hide'. (Asked by every bar drawn: it is
+---also what reads your pet, and marks your first pet bar, before any bar is one.)
 function M.hidden(bar)
+    local ok, key = pcall(M.update);
+    if not ok then key = M.state.key; end
     if not M.isPetBar(bar) then return false; end
-    local key = M.update();
     if not key then return true; end
     return key == M.state.job .. ':none' and M.noPet() == 'hide';
 end
