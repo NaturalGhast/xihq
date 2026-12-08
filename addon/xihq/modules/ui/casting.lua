@@ -8,9 +8,13 @@
 *   (3)  189 kind (2)  191 animation (12)  203 info (5)  208 scale (5)  213 value (17: the spell, item or
 *   move)  230 message (10)
 *
-*   begins   8 a spell, 9 an item, 7 a weapon skill or a monster's move (message 0: it was interrupted);
-*            a monster's move takes as long to ready as the server's mob_skills says (lib/mobskills)
-*   ends     4 a spell, 5 an item, 3 a weapon skill, 11 a monster's move, 6 an ability
+*   begins   8 a spell, 9 an item, 12 a ranged attack, 7 a weapon skill or a monster's move (message 0:
+*            it was interrupted); a monster's move takes as long to ready as the server's mob_skills says
+*            (lib/mobskills)
+*   ends     4 a spell, 5 an item, 2 a ranged attack, 3 a weapon skill, 11 a monster's move, 6 an ability
+*
+* What you ask the server for (0x037 use an item, 0x01A cast / shoot / weapon skill / ability) names your bar
+* when the game's own bar is up and no packet above has said what it is.
 --]]
 
 local M = { casts = {}, done = {}, learned = {} };   -- done: each actor's last cast that ended, and when
@@ -81,7 +85,7 @@ function M.parse(s)
     };
 end
 
-local ENDS = { [3] = true, [4] = true, [5] = true, [6] = true, [11] = true };
+local ENDS = { [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [11] = true };
 
 local function interrupt(actor)
     local c = M.casts[actor];
@@ -106,10 +110,11 @@ function M.packet_in(e)
     if not a or a.actor == 0 then return; end
     local cat = a.category;
     local dbg = require('lib.debug');
-    if dbg.on and (cat == 8 or cat == 4) and a.actor == M.myId() then
-        dbg.log('cast %s cat %d arg %d value %d message %d', cat == 8 and 'start' or 'end', cat, a.arg, a.value, a.message);
+    if dbg.on and cat ~= 1 and a.actor == M.myId() then
+        dbg.log('action cat %d arg %d (low %d) value %d message %d target %d', cat, a.arg, a.arg % 65536, a.value,
+            a.message, a.target);
     end
-    if cat == 8 or cat == 9 or cat == 7 then
+    if cat == 8 or cat == 9 or cat == 7 or cat == 12 then
         if a.arg % 65536 == M.INTERRUPT or (cat == 7 and a.message == 0) then interrupt(a.actor); return; end
         local c = { kind = nil, id = a.value, target = a.target, start = M.clock() };
         M.done[a.actor] = nil;
@@ -119,6 +124,8 @@ function M.packet_in(e)
         elseif cat == 9 then
             c.kind = 'item';
             c.name, c.total = M.itemInfo(a.value);
+        elseif cat == 12 then
+            c.kind, c.id, c.name = 'ra', 0, 'Ranged Attack';
         else
             c.name, c.kind, c.total = M.moveInfo(a.value);
             if not c.total or c.total <= 0.3 then return; end   -- at once: no bar
@@ -139,6 +146,66 @@ function M.packet_in(e)
             M.watch = { id = a.arg % 65536, till = M.clock() + M.WATCH, most = 0 };
         end
     end
+end
+
+-- ---------------------------------------------------------------- what you asked for
+
+M.ASKED = 3.0;        -- seconds what you asked for may name the game's bar
+
+local function u16(s, at)
+    local a, b = s:byte(at + 1, at + 2);
+    return (a or 0) + (b or 0) * 256;
+end
+
+---The item in a bag's slot (a seam for tests).
+M.bagItem = function (bag, slot)
+    local ok, id = pcall(function ()
+        local it = AshitaCore:GetMemoryManager():GetInventory():GetContainerItem(bag, slot);
+        return it and it.Id;
+    end);
+    return ok and id or nil;
+end
+
+---What you asked the server for (outgoing): { kind, id, name, total, at }, kept in M.asked.
+function M.packet_out(e)
+    local s = e.data;
+    if type(s) ~= 'string' then return; end
+    local ask;
+    if e.id == 0x037 and #s >= 0x11 then
+        -- use an item: its slot (0x0E) in a bag (0x10)
+        local id = M.bagItem(s:byte(0x11), s:byte(0x0F));
+        if id and id > 0 and id < 65535 then
+            local name, total = M.itemInfo(id);
+            ask = { kind = 'item', id = id, name = name, total = total };
+        end
+    elseif e.id == 0x01A and #s >= 0x0E then
+        -- an action: its category (0x0A) and what (0x0C)
+        local cat, param = u16(s, 0x0A), u16(s, 0x0C);
+        if cat == 0x03 then
+            local name, total, element = M.spellInfo(param);
+            ask = { kind = 'ma', id = param, name = name, total = total, element = element };
+        elseif cat == 0x10 then
+            ask = { kind = 'ra', id = 0, name = 'Ranged Attack' };
+        elseif cat == 0x07 then
+            ask = { kind = 'ws', id = param, name = (M.moveInfo(param)) };
+        elseif cat == 0x09 then
+            local ok, a = pcall(function () return res():GetAbilityById(param + 0x200); end);
+            ask = { kind = 'ja', id = param + 0x200, name = ok and a and text(a.Name) or nil };
+        end
+    end
+    if ask and ask.name and ask.name ~= '' then
+        ask.at = M.clock();
+        M.asked = ask;
+        local dbg = require('lib.debug');
+        if dbg.on then dbg.log('asked 0x%03X: %s %s %s', e.id, ask.kind, tostring(ask.id), ask.name); end
+    end
+end
+
+---What you asked for in the last few seconds, or nil.
+function M.recentAsk()
+    local a = M.asked;
+    if a and M.clock() - a.at <= M.ASKED then return a; end
+    return nil;
 end
 
 -- ---------------------------------------------------------------- the recasts spells really have
@@ -242,6 +309,10 @@ function M.remaining(c, frac, mine)
     local elapsed = math.max(0, now - c.start);
     local total;
     if mine then
+        if c.kind == 'ra' and not M.learned.ra0 then
+            if frac then return nil, frac; end
+            return nil, M.progress(c);
+        end
         c.est = c.est or M.length(c);
         total = c.est;
     else

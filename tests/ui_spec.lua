@@ -4630,6 +4630,40 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     eq(hud.myCast().interrupted, true, "gone for longer than a moment: cut short");
     now = now + 2;
     eq(hud.myCast(), nil, 'and gone');
+    -- an item (0x028 category 9, the item in the result): its name and icon, over its use time
+    now = now + 3;
+    casting.learned, casting.speed = {}, nil;
+    casting.packet_in(action(1000, 9, casting.START + 0x6D690000, 1000, 4112));
+    game.castProgress = function () return 0.3; end
+    local it = hud.myCast();
+    eq(it.name .. ' ' .. it.cast.kind .. ' ' .. it.cast.id .. ' ' .. casting.fmt(it.left), 'Warp Ring item 4112 08.70',
+        'an item: its name, its icon, its use time');
+    casting.packet_in(action(1000, 5, 4112, 1000, 0, 0));
+    now = now + 2;
+    -- the game's bar is up but no packet said what for: what you just asked for names it (0x037: slot 5, bag 0)
+    local realBag = casting.bagItem;
+    casting.bagItem = function (bag, slot) return (bag == 0 and slot == 5) and 4112 or nil; end
+    local use = { string.char(0x37, 0x0A, 0, 0), string.rep('\0', 10), string.char(5, 0, 0, 0) };
+    casting.packet_out({ id = 0x037, data = table.concat(use) });
+    game.castProgress = function () return 0.3; end
+    local asked = hud.myCast();
+    eq(asked.name .. ' ' .. asked.cast.kind .. ' ' .. tostring(asked.left), 'Warp Ring item nil', 'named by what you asked for');
+    now = now + 4;
+    eq(hud.myCast().name, 'Casting', 'long after: unnamed');
+    casting.bagItem = realBag;
+    game.castProgress = function () return nil; end
+    -- a ranged attack (12 begins, 2 ends): its bar while the game shows one; once one has landed, its length
+    casting.packet_in(action(1000, 12, casting.START, 2000, 0));
+    eq(hud.myCast(), nil, 'no bar of the game: none');
+    game.castProgress = function () return 0.4; end
+    local ra = hud.myCast();
+    eq(ra.name .. ' ' .. ra.frac .. ' ' .. tostring(ra.left), 'Ranged Attack 0.4 nil', "the game's bar, no countdown yet");
+    now = now + 1.2;
+    casting.packet_in(action(1000, 2, 0, 2000, 30, 352));
+    casting.packet_in(action(1000, 12, casting.START, 2000, 0));
+    eq(casting.fmt(hud.myCast().left), '01.20', 'the next one: as long as the last');
+    casting.packet_in(action(1000, 2, 0, 2000, 30, 352));
+    game.castProgress = function () return nil; end
     casting.learned, casting.speed, casting.done = {}, nil, {};
     casting.myId, casting.spellTimer, casting.seenRecast = realMyId, realTimer, {};
     now = 101;

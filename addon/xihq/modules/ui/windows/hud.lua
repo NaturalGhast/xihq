@@ -331,6 +331,7 @@ function M.myCast()
             end
         end
         local left, shown = casting.remaining(c, frac, true);
+        if c.kind == 'ra' and not c.est and not frac then return nil; end   -- a ranged attack: while the game shows one
         if frac or casting.clock() - c.start < (c.est or 0) + casting.GRACE then
             return { name = c.name, frac = shown, left = left, cast = c };
         end
@@ -339,6 +340,9 @@ function M.myCast()
     local l = landed(me);
     if l ~= nil then return l or nil; end
     if not frac then return nil; end
+    -- the game's bar is up and no packet said what for: what you just asked for (an item, say)
+    local ask = casting.recentAsk();
+    if ask then return { name = ask.name, frac = frac, left = nil, cast = ask }; end
     return { name = 'Casting', frac = frac, left = nil };
 end
 
