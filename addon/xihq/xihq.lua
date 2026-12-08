@@ -564,6 +564,7 @@ end
 
 local LEFT_MSG = { [0x201] = true, [0x202] = true, [0x203] = true };
 local function mouse(e)
+    pcall(require('modules.ui.wm').probeMouse, e);   -- /xihq debug: a press on a window's X
     pcall(require('modules.ui.cursor').mouse);   -- the hover cursor's ShowCursor, on the window's thread
     if rawget(xui.settings, 'classic') == true then return; end   -- XIHQ off: the mouse is the game's
     -- a click XIHQ gave the game itself (a right-click on a door: the game picks it) goes straight there

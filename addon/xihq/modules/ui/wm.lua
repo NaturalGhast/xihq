@@ -61,6 +61,12 @@ end
 function M.open(id)
     if not M.defs[id] then return; end
     local was = state(id).open;
+    local cx = M.closedByX;
+    if debug.on and cx and cx.id == id and not was and (M.frames or 0) - cx.at <= 2 then
+        local okT, tb = pcall(function () return _G.debug.traceback('', 2); end);   -- (debug here is lib.debug)
+        debug.log('close X: %s opened again %d frame(s) after its X, by:%s', id, (M.frames or 0) - cx.at,
+            okT and tb and (tb:gsub('\n', '\n    ')) or ' (no traceback)');
+    end
     state(id).open = true;
     if not was and M.defs[id].onOpen then pcall(M.defs[id].onOpen); end
     raise(id);
@@ -196,6 +202,86 @@ function M.keepOn(px, py, w, h, sw, sh)
     return px, py;
 end
 
+-- ---------------------------------------------------------------- /xihq debug: the close button
+-- Each window's X as drawn ({ x0, y0, x1, y1, frame }), the last close by an X ({ id, at }), and the last
+-- Windows left press on an X (from xihq.lua's mouse handler), so the log says whether a click on the X
+-- reached Windows, reached ImGui, was taken by something over it, closed the window, or was undone.
+M.xAt = {};
+M.closedByX = nil;
+M.xPress = nil;
+
+local function inRect(r, mx, my) return mx >= r[1] and mx < r[3] and my >= r[2] and my < r[4]; end
+
+---What else is under a point: other open windows, HUD elements, a menu or a dropdown.
+function M.under(mx, my, self)
+    local out = {};
+    local f = M.frames or 0;
+    for id, r in pairs(M.framedAt) do
+        if id ~= self and r[5] >= f - 1 and state(id).open and inRect(r, mx, my) then
+            local at = 0;
+            for k, sid in ipairs(M.stack) do if sid == id then at = k; end end
+            out[#out + 1] = ('%s (stack %d)'):format(id, at);
+        end
+    end
+    for id, h in pairs(M.hudInfo) do
+        if h.show and h.x and h.w and inRect({ h.x, h.y, h.x + h.w, h.y + h.h }, mx, my) then out[#out + 1] = 'hud ' .. id; end
+    end
+    if W.menu then out[#out + 1] = 'a menu'; end
+    if W.drop then out[#out + 1] = 'a dropdown'; end
+    return #out > 0 and table.concat(out, ', ') or 'nothing';
+end
+
+---Called on a window's X each frame while debugging: a left click on it is logged with what took it.
+function M.probeClose(def, cx, cy, cs, hovered, clicked)
+    local r = { cx, cy, cx + cs, cy + cs, M.frames or 0 };
+    M.xAt[def.id] = r;
+    if clicked then M.closedByX = { id = def.id, at = M.frames or 0 }; end
+    if not (imgui.IsMouseClicked(0) or clicked) then return; end
+    local mx, my = imgui.GetMousePos();
+    if not mx then return; end
+    if not clicked and not inRect(r, mx, my) then return; end
+    local H = function (name) return _G[name] or 0; end
+    local winHov = imgui.IsWindowHovered(bit.bor(H('ImGuiHoveredFlags_RootAndChildWindows'),
+        H('ImGuiHoveredFlags_AllowWhenBlockedByActiveItem')));
+    local anyHov = imgui.IsWindowHovered(H('ImGuiHoveredFlags_AnyWindow'));
+    local io = imgui.GetIO();
+    local press = M.xPress;
+    local pressed = press and ('Windows press at %d,%d %d frame(s) ago'):format(press.x, press.y, (M.frames or 0) - press.at)
+        or 'no Windows press seen on it';
+    debug.log('close X: %s click at %d,%d, X at %d,%d-%d,%d: X hovered %s, clicked %s; %s hovered %s, any window %s, '
+        .. 'item active %s, ImGui wants mouse %s, popup %s, focused %s; %s; also under it: %s; close %s',
+        def.id, mx, my, cx, cy, cx + cs, cy + cs, tostring(hovered), tostring(clicked), def.id, tostring(winHov),
+        tostring(anyHov), tostring(imgui.IsAnyItemActive()), tostring(io and io.WantCaptureMouse),
+        tostring(M.popupOpen), tostring(M.stack[#M.stack] == def.id), pressed, M.under(mx, my, def.id),
+        clicked and ('ran: open now ' .. tostring(state(def.id).open)) or 'did not run');
+end
+
+---xihq.lua's mouse handler, while debugging: a Windows left press on a window's X (ImGui gets it first).
+function M.probeMouse(e)
+    if not debug.on or not e or e.message ~= 0x201 then return; end
+    local x, y = tonumber(e.x), tonumber(e.y);
+    if not x then return; end
+    for id, r in pairs(M.xAt) do
+        if r[5] >= (M.frames or 0) - 1 and state(id).open and inRect(r, x, y) then
+            M.xPress = { x = x, y = y, at = M.frames or 0 };
+            debug.log('close X: Windows left press at %d,%d on %s\'s X (blocked already %s)', x, y, id, tostring(e.blocked));
+        end
+    end
+end
+
+---Once a frame while debugging: whether a window closed by its X is still closed the next frame.
+local function checkClosed()
+    local c = M.closedByX;
+    if not c then return; end
+    local after = (M.frames or 0) - c.at;
+    if after == 1 or after == 2 then
+        local st = state(c.id);
+        debug.log('close X: %s %d frame(s) after its X: %s', c.id, after, st.open and 'OPEN again' or 'closed');
+    elseif after > 2 then
+        M.closedByX = nil;
+    end
+end
+
 local function drawFramed(def, st, sw, sh)
     local s = theme.s;
     local resizable = M.resizable(def);
@@ -273,7 +359,9 @@ local function drawFramed(def, st, sw, sh)
             imgui.SetCursorScreenPos({ cx, cy });
             imgui.InvisibleButton('##close', { cs, cs });
             local closeHover = imgui.IsItemHovered();
-            if imgui.IsItemClicked(0) then M.close(def.id); end
+            local closeClick = imgui.IsItemClicked(0);
+            if closeClick then M.close(def.id); end
+            if debug.on then M.probeClose(def, cx, cy, cs, closeHover, closeClick); end
             if own and ch.closeLook then ch.closeLook(dl, cx, cy, cx + cs, cy + cs, closeHover);
             else theme.closeButton(dl, cx, cy, cx + cs, cy + cs, closeHover); end
         end
@@ -625,6 +713,7 @@ end
 
 function M.draw(scale)
     M.frames = (M.frames or 0) + 1;
+    if debug.on then pcall(checkClosed); end
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     M.baseS = M.base(scale);

@@ -2955,6 +2955,48 @@ test('Home Point map: the zone\'s map beside "Teleport where?", on the Home Poin
     hpmap.zoneName, maps.rowsRead, maps.picture, choice.q, choice.box, choice.rows = unpack(saved);
 end);
 
+test('windows: Character closes by its X (Gear Set List docked) and /xihq debug logs the click', function ()
+    local wm = ui.wm;
+    local dbg = require('lib.debug');
+    local lines = {};
+    local realOn, realLog = dbg.on, dbg.log;
+    local realBegin, realClicked, realHov = imgui.Begin, imgui.IsItemClicked, imgui.IsItemHovered;
+    local drawing, clickIn = nil, nil;
+    imgui.Begin = function (name, ...) drawing = tostring(name); return realBegin(name, ...); end
+    imgui.IsItemClicked = function (b)
+        return b == 0 and clickIn ~= nil and drawing:find(clickIn, 1, true) ~= nil and _G.lastButton == '##close';
+    end
+    imgui.IsItemHovered = function () return clickIn ~= nil and _G.lastButton == '##close'; end
+    local ok, err = pcall(function ()
+        dbg.on = true;
+        dbg.log = function (fmt, ...) lines[#lines + 1] = fmt:format(...); end
+        require('modules.ui.windows.gearsets').show();
+        frames(2);
+        eq(wm.isOpen('character') and wm.isOpen('gearsets'), true, 'both open');
+        local x = wm.xAt.character;
+        eq(x ~= nil, true, 'its X kept while debugging');
+        wm.probeMouse({ message = 0x201, x = x[1] + 2, y = x[2] + 2 });
+        mouse.x, mouse.y = x[1] + 2, x[2] + 2;
+        clickIn = '###xihq_win_character';
+        frames(1);
+        clickIn = nil;
+        frames(3);
+        eq(wm.isOpen('character'), false, 'closed by its X');
+        eq(wm.isOpen('gearsets'), false, 'the Gear Set List with it');
+        local all = table.concat(lines, '\n');
+        eq(all:find('Windows left press at %d+,%d+ on character\'s X') ~= nil, true, 'the press logged');
+        eq(all:find('close X: character click at .- clicked true.-close ran: open now false') ~= nil, true, all);
+        eq(all:find('character 1 frame%(s%) after its X: closed') ~= nil, true, 'still closed next frame');
+        eq(all:find('OPEN again') == nil, true, 'not reopened');
+    end);
+    imgui.Begin, imgui.IsItemClicked, imgui.IsItemHovered = realBegin, realClicked, realHov;
+    dbg.on, dbg.log = realOn, realLog;
+    mouse.x, mouse.y = 0, 0;
+    wm.close('character');
+    if not ok then error(err, 0); end
+    noErrors();
+end);
+
 test('windows: the HUD takes no clicks over an open window, so its close button is never covered', function ()
     local wm = ui.wm;
     local wasFlag = rawget(_G, 'ImGuiWindowFlags_NoInputs');
