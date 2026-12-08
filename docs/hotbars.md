@@ -297,7 +297,8 @@ Rage, `<me>` for a Ward.
 Then, on the Hotbars page under *Pet bars*, set **Blood Pact moves run through** to *Pact*. Every pact on
 your pet bars now runs through it. Or put `/call Pact <bp.rage.1>` on an ordinary hotbar slot, and it
 fires whichever avatar is out. *Ready moves run through* does the same for BST, and *Summons run through*
-for SMN's summon list, with the summon as `$1`.
+for SMN's summon list, with the summon as `$1`. These lists scroll; type to search them, and use Up / Down and
+Enter to pick.
 
 **The editor**:
 

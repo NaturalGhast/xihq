@@ -4838,6 +4838,50 @@ test('macros: edited from a hotbar slot (Edit macro on its menu, Ctrl+click)', f
     S.macros, S.macro_next = savedM, savedN;
 end);
 
+test('a dropdown with a Search field: filters anywhere in a name, None pinned; the wheel, Up / Down and Enter', function ()
+    local items = { { key = 'none', label = 'None', pin = true } };
+    for i, n in ipairs({ 'AF', 'Broken', 'Long', 'Loop', 'LoopA', 'LoopB', 'Many', 'Nest9', 'Pact', 'PR', 'PW', 'Siphon', 'Summon' }) do
+        items[#items + 1] = { key = i, label = n };
+    end
+    local picked, d;
+    local real = imgui.InputTextWithHint;
+    imgui.InputTextWithHint = function (id, hint, buf, size, flags, cb)
+        if id == '##ddfind' then
+            _G.lastIds[id] = true;
+            if d and d.key then cb({ EventFlag = ImGuiInputTextFlags_CallbackHistory, EventKey = d.key }); d.key = nil; end
+            if d and d.enter then d.enter = nil; return true; end
+            return false;
+        end
+        return real(id, hint, buf, size, flags, cb);
+    end
+    W.drop = { id = '##tsearch', fresh = true, drawn = true, items = items, current = 'none', pick = function (k) picked = k; end,
+        search = true, find = { '' }, focus = true, rows = 10, x = 100, y = 100, fh = 26, w = 240 };
+    _G.lastIds = {};
+    W.drawDrop();
+    eq(_G.lastIds['##ddfind'], true, 'the Search field');
+    eq(_G.lastIds['##dd1'], true, 'None');
+    d = W.drop;
+    eq(d.drawnAt[4] < 26 * 14, true, 'at most 10 rows tall: ' .. d.drawnAt[4]);
+    -- typing: rows with it anywhere in the name (any case), None still first
+    d.find[1] = 'OOP'; d.drawn = true; _G.lastIds = {};
+    W.drawDrop();
+    eq(_G.lastIds['##dd4'] ~= nil and _G.lastIds['##dd5'] == nil, true, 'None, Loop, LoopA, LoopB');
+    eq(d.sel, 2, 'the first match ready for Enter');
+    -- Down, then Enter picks LoopA
+    local up, down = ImGuiKey_UpArrow, ImGuiKey_DownArrow;
+    ImGuiKey_UpArrow, ImGuiKey_DownArrow = 515, 516;
+    d.key = 516; d.drawn = true;
+    W.drawDrop();
+    ImGuiKey_UpArrow, ImGuiKey_DownArrow = up, down;
+    eq(d.sel, 3, 'Down');
+    d.enter = true; d.drawn = true;
+    W.drawDrop();
+    imgui.InputTextWithHint = real;
+    eq(picked, 5, 'Enter picked LoopA');
+    eq(W.drop, nil, 'and closed');
+    W.drop = nil;
+end);
+
 test('macros: renamed in the editor, the calls to it follow', function ()
     local savedM, savedN = S.macros, S.macro_next;
     S.macros, S.macro_next = {}, nil;

@@ -809,8 +809,10 @@ W.drop = nil;   -- the list open under a dropdown: { id, x, y, w, items, current
 ---A dropdown, width across: a field showing text; a click opens the list of items under it, over everything.
 ---items: { { key = , label = , dim = true (greyed, still picked), note = 'on the right' } }, and headings
 ---{ head = 'Group' } that aren't picked. current: the key chosen. pick(key) is called when one is chosen.
----Returns true while its list is open.
-function W.dropdown(id, text, width, items, current, pick)
+---Returns true while its list is open. opts: { search = true (a Search field over the list: typing filters it,
+---anywhere in a name; Up / Down and Enter pick; items with pin = true always shown), rows = N (at most N rows
+---tall, the wheel scrolls the rest) }.
+function W.dropdown(id, text, width, items, current, pick, opts)
     local s = S();
     local h = 26 * s;
     local x, y, hover = hit(id, width, h);
@@ -821,6 +823,8 @@ function W.dropdown(id, text, width, items, current, pick)
             W.drop, open = nil, false;
         else
             d = { id = id, fresh = true };
+            if opts and opts.search then d.search, d.find, d.focus = true, { '' }, true; end
+            if opts and opts.rows then d.rows = opts.rows; end
             W.drop, open = d, true;
         end
     end
@@ -848,12 +852,32 @@ function W.drawDrop()
     local s = S();
     local rowH, headH, pad = 26 * s, 24 * s, 6 * s;
     local function rh(it) return it.head and headH or rowH; end
-    local full = pad * 2;
-    for _, it in ipairs(d.items) do full = full + rh(it); end
+    -- a Search field: the rows whose name has what's typed (pinned ones always); headings only unfiltered
+    local findH = d.search and 32 * s or 0;
+    local items = d.items;
+    local q = d.search and tostring(d.find[1] or ''):lower() or '';
+    if q ~= '' then
+        items = {};
+        for _, it in ipairs(d.items) do
+            if not it.head and (it.pin or tostring(it.label or ''):lower():find(q, 1, true)) then items[#items + 1] = it; end
+        end
+    end
+    -- the row Up / Down / Enter work on (d.sel, an index into items): the first match once something's typed
+    if d.search then
+        if d.lastQ ~= q then
+            d.lastQ, d.sel = q, nil;
+            for i, it in ipairs(items) do
+                if not it.head and ((q ~= '' and not it.pin) or (q == '' and it.key == d.current)) then d.sel = i; break; end
+            end
+            if q ~= '' then d.top = 0; end
+        end
+    end
+    local full = pad * 2 + findH;
+    for _, it in ipairs(items) do full = full + rh(it); end
     local io = imgui.GetIO();
     local sh = io and io.DisplaySize and io.DisplaySize.y or 1080;
     local sw = io and io.DisplaySize and io.DisplaySize.x or 1920;
-    local cap = d.rows and (pad * 2 + d.rows * rowH) or full;   -- d.rows: at most that many rows tall, scrolled
+    local cap = d.rows and (pad * 2 + findH + d.rows * rowH) or full;   -- d.rows: at most that many rows tall, scrolled
     local below, above = sh - (d.y + d.fh + 2 * s) - 4 * s, d.y - 2 * s - 4 * s;
     local h, y;
     if math.min(full, cap) <= below or below >= above then
@@ -871,8 +895,8 @@ function W.drawDrop()
     local maxTop = math.max(0, full - h);
     if d.top == nil then
         d.top = 0;
-        local at = pad;
-        for _, it in ipairs(d.items) do
+        local at = pad + findH;
+        for _, it in ipairs(items) do
             if not it.head and it.key == d.current then d.top = math.max(0, math.min(maxTop, at - h / 2)); end
             at = at + rh(it);
         end
@@ -889,10 +913,38 @@ function W.drawDrop()
             local wheel = io and io.MouseWheel or 0;
             if wheel ~= 0 then d.top = math.max(0, math.min(maxTop, d.top - wheel * rowH * 2)); end
         end
+        -- the Search field, at the top (takes the keyboard when the list opens)
+        local picked;
+        if d.search then
+            imgui.SetCursorScreenPos({ x + 8 * s, y + pad + 2 * s });
+            imgui.PushItemWidth(w - 16 * s);
+            if d.focus then imgui.SetKeyboardFocusHere(0); d.focus = nil; end
+            local flags = bit.bor(ImGuiInputTextFlags_EnterReturnsTrue, ImGuiInputTextFlags_CallbackHistory);
+            local okF, entered = pcall(imgui.InputTextWithHint, '##ddfind', 'Search', d.find, 64, flags, function (data)
+                if data.EventFlag == ImGuiInputTextFlags_CallbackHistory then
+                    d.move = data.EventKey == ImGuiKey_UpArrow and -1 or 1;
+                end
+                return 0;
+            end);
+            imgui.PopItemWidth();
+            -- Up / Down: the next pickable row, kept in view
+            if d.move then
+                local i = d.sel or 0;
+                repeat i = i + d.move; until i < 1 or i > #items or not items[i].head;
+                if i >= 1 and i <= #items then d.sel = i; end
+                d.move = nil;
+                local at = pad + findH;
+                for j = 1, (d.sel or 1) - 1 do at = at + rh(items[j]); end
+                local vis = h - pad * 2 - findH;
+                if at - pad - findH < d.top then d.top = at - pad - findH;
+                elseif at + rowH - pad - findH > d.top + vis then d.top = at + rowH - pad - findH - vis; end
+            end
+            if okF and entered and d.sel and items[d.sel] then picked = items[d.sel]; end
+        end
         -- the scrollbar: a thumb on a thin rail, dragged or clicked to
         if bar > 0 then
-            local rx, ry0, ry1 = x + w - bar - 2 * s, y + pad, y + h - pad;
-            local th = math.max(18 * s, (ry1 - ry0) * h / full);
+            local rx, ry0, ry1 = x + w - bar - 2 * s, y + pad + findH, y + h - pad;
+            local th = math.max(18 * s, (ry1 - ry0) * (h - findH) / math.max(1, full - findH));
             imgui.SetCursorScreenPos({ rx, ry0 });
             imgui.InvisibleButton('##ddbar', { bar, math.max(1, ry1 - ry0) });
             if imgui.IsItemActive() then
@@ -908,11 +960,11 @@ function W.drawDrop()
         end
         d.top = math.max(0, math.min(maxTop, d.top or 0));
         -- rows clipped inside the frame's padding, so nothing shows past its rounded corners
-        local clipY0, clipY1 = y + pad, y + h - pad;
+        local clipY0, clipY1 = y + pad + findH, y + h - pad;
         imgui.PushClipRect({ x, clipY0 }, { x + w, clipY1 }, true);
-        local cy = y + pad - d.top;
-        local picked;
-        for i, it in ipairs(d.items) do
+        local cy = y + pad + findH - d.top;
+        if d.search and #items == 0 then W.text(dl, x + 22 * s, cy + 5 * s, 'No match.', theme.C.dim, 14); end
+        for i, it in ipairs(items) do
             local ih = rh(it);
             if cy + ih > clipY0 and cy < clipY1 then
                 local rx1 = x + w - 4 * s - bar;
@@ -923,7 +975,7 @@ function W.drawDrop()
                     imgui.SetCursorScreenPos({ x + 4 * s, math.max(cy, clipY0) });
                     local vis = math.min(cy + ih, clipY1) - math.max(cy, clipY0);
                     imgui.InvisibleButton('##dd' .. i, { rx1 - x - 4 * s, math.max(1, vis) });
-                    local hover = imgui.IsItemHovered();
+                    local hover = imgui.IsItemHovered() or (d.search and d.sel == i);
                     local on = it.key == d.current;
                     if on or hover then theme.listRow(dl, x + 4 * s, cy, rx1, cy + ih, on); end
                     W.text(dl, x + 22 * s, cy + 5 * s, it.label, it.dim and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text), 14);

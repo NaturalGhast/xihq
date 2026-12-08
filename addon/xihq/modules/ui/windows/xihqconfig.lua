@@ -138,6 +138,17 @@ local function choice(ctx, id, text, help, current, options)
     ctx.y = y + ROW * s;
 end
 
+---A dropdown row (W.dropdown) with a Search field over its list, at most 10 rows tall: for long lists.
+---items: { { key, label, pin, note } }; pick(key).
+local function searchChoice(ctx, id, text, help, current, items, curKey, pick)
+    local s = theme.s;
+    local y = label(ctx, text, help);
+    imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
+    W.dropdown(id, current, math.min(ctx.cw, 240 * s), items, curKey, pick, { search = true, rows = 10 });
+    ctx.y = y + ROW * s;
+end
+M.searchChoice = searchChoice;
+
 ---A row with a button on the right (or under the label when wide).
 local function action(ctx, id, text, help, button, fn)
     local s = theme.s;
@@ -481,12 +492,13 @@ local function hotbarsPage(ctx)
         local function macroChoice(id, text, help, what)
             local cur = ml.through(petJob, what);
             local m = cur and game.macro(cur);
-            local opts = { { 'None', function () ml.setThrough(petJob, what, nil); end } };
+            local items = { { key = 'none', label = 'None', pin = true } };
             for _, mm in ipairs(game.macroList()) do
                 local okB, bad = pcall(ml.blocking, mm.text, mm.id);
-                opts[#opts + 1] = { mm.name .. ((okB and bad) and " (won't run)" or ''), function () ml.setThrough(petJob, what, mm.id); end };
+                items[#items + 1] = { key = mm.id, label = mm.name, note = (okB and bad) and "won't run" or nil };
             end
-            choice(ctx, id, text, help, m and ((m.name ~= '' and m.name) or ('Macro ' .. cur)) or 'None', opts);
+            searchChoice(ctx, id, text, help, m and ((m.name ~= '' and m.name) or ('Macro ' .. cur)) or 'None', items,
+                m and cur or 'none', function (k) ml.setThrough(petJob, what, k ~= 'none' and k or nil); end);
         end
         macroChoice('##xc_petmove', ('%s moves run through'):format(petJob == 'SMN' and 'Blood Pact' or 'Ready'),
             'A macro of yours, with the move as $1.', 'move');
