@@ -20,16 +20,40 @@ its title bar and resized from the gold corner at its bottom right. **Esc** clos
 | - | **System menu**. See below. |
 
 Tooltips say what a double-click will do, or why it can't (wrong job, level too low, in the wrong bag).
+Item and key item names and descriptions show the game's own symbols (an element reads as a word:
+Fire+20).
+
+## The Main Menu
+
+At the bottom right, as in XIV: seven round buttons, the **inventory grid** and your **gil**. Click a
+button for its list, each entry with its key. A button with one entry opens it at once.
+
+| Button | Its list |
+| --- | --- |
+| Character | Actions & Traits, Character, Skills, Merits, Armoury Chest, Inventory, Gear Set, Currency |
+| Duty | Journal, Trust |
+| Logs | Reputation, Conquest, Synthesis |
+| Travel | Map |
+| Party | Party Members |
+| Social | Search, Trade (while a trade is open), Bazaar, Auction House |
+| System | The [System menu](#the-system-menu)'s entries |
+
+- **Inventory grid**: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
+  Hover for how full it is, click for the Inventory, right-click to pick which bags it shows.
+- **Gil**: click for Currency.
+
+With the XIV look imported, the buttons, icons and digits are XIV's.
 
 ## The menu bar
 
-At the bottom right: Character, Inventory, Armoury Chest, Actions & Traits, Journal, Currency, Map,
+XI:HQ's older menu bar is hidden to start: show it on the settings' **Windows** page, **On screen**,
+**Menu bar**. Its buttons: Character, Inventory, Armoury Chest, Actions & Traits, Journal, Currency, Map,
 **More windows**, System Configuration and XIHQ Settings. Hover over a button for its key.
 
 **More windows** lists the windows without a button of their own:
 
 - **Party Members**: the party with jobs, HP/MP and zones, invite by name, leave or break up, dismiss
-  trusts, and a **Trusts** page to call them.
+  trusts, and a **Trusts** page to call them (also **Duty**, **Trust** on the Main Menu).
 - **Synthesis**: recipes by craft with your skill, materials from the Inventory (and what's in other
   bags), results and repeats. Recipes come from the Craftzilla add-on.
 - **Search**: players near you, and `/sea` from a form.
@@ -53,11 +77,17 @@ a button beside the gil in the Inventory.
 
 ## On screen
 
-- **HP / MP / TP** and your **cast bar**, which counts down your spell and learns how long your casts
-  really take.
+- **HP / MP / TP**, with the **tick timers** to their left: a ring each for **Rest**, **Regen**,
+  **Refresh** and **Regain**, counting down to the next tick, shown while it ticks. They're timed from
+  your HP, MP and TP coming up, as nothing tells the game when a tick is due. Move or hide them in
+  [HUD Layout](hud-layout.md) (*Tick Timers*).
+- Your **cast bar**, which counts down your spell and learns how long your casts really take. An item
+  shows its name and icon; a ranged attack shows *Ranged Attack*. A use or action the server refuses
+  shows no bar.
 - The **target bar**: name, a long thin HP bar, level (`Lv 12`, or `??` for notorious monsters), HP %,
   distance, whom it's after, its status effects with timers, and what it's casting above its right end.
-- The [party list](party-list.md), [hotbars](hotbars.md), the **menu bar** and the **minimap**.
+- The [party list](party-list.md) (hidden while you're alone), [hotbars](hotbars.md), the
+  [Main Menu](#the-main-menu) and the **minimap**.
 - The **minimap**: XIV's ring with the compass letters, the camera's cone, your party and markers, the
   weather and Vana'diel's time. The cog locks the compass (north up, or turning with the camera).
 

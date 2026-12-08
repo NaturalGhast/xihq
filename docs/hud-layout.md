@@ -1,7 +1,8 @@
 # HUD Layout and scaling
 
-Move and size everything that stays on screen, as in XIV's HUD Layout: the HP/MP/TP bars, the target
-bar, cast bars, party list, hotbars, menu bar, minimap and chat window. Keep up to four layouts and switch between
+Move and size everything that stays on screen, as in XIV's HUD Layout: the HP/MP/TP bars and tick
+timers, the target bar, cast bars, party list, hotbars, Main Menu, inventory grid, gil, minimap and chat
+window. Keep up to four layouts and switch between
 them. Three layers of size keep everything sharp on any screen, from 1080p to 4K.
 
 <!-- screenshot: HUD Layout open: the dimmed grid, every element outlined with its name, one selected in orange, the dialog with layouts 1-4 and the element dropdown -->
@@ -52,7 +53,7 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 - **Default** puts the selected element back in its default place and size. **Default All** puts
   everything back, after asking. Nothing changes on screen or in your saved layouts until **Save**.
 - Default places follow XIV's default layout. Along the bottom, centred and piled up from the bottom
-  edge: the EXP bar, HP/MP/TP over it, then the hotbars (the shown ones first), then the cast bar. The
+  edge: the EXP bar, HP/MP/TP over it (the tick timers to its left), then the hotbars (the shown ones first), then the cast bar. The
   gaps grow with your sizes. Buffs and debuffs at the top centre over the target bar; the party list at
   the top left; the minimap at the top right; the chat at the bottom left; the inventory grid, main
   menu and gil at the bottom right.
@@ -98,6 +99,7 @@ right edge, and something in the middle stays centred.
 - Four layouts.
 - No Duty filter: XI:HQ has no duty elements yet.
 - The chat window has no **Shown** tick in HUD Layout: turn it off in its own settings. Its place
-  and size can still be set there, or by dragging its tabs and corner as usual.
+  and size can still be set there, or by dragging its tab bar's empty parts and its corner arrow as
+  usual.
 - The target's cast bar sits on the target bar and moves with it. Show or hide it on the settings'
   **Windows** page, **On screen**.

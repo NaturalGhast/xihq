@@ -3,7 +3,7 @@
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the menu bar" width="100%">
+  <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
 
 **Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
@@ -49,8 +49,9 @@ reads them from your own XIV installation.
   movement, mouselook with right-button steering, lock-on, a jump on Space, and every key rebindable
   from two presets. [Camera and jump](docs/camera-and-jump.md), [Key binds](docs/keybinds.md)
 - **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
-  Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House, plus
-  a System menu on Esc. [More](docs/windows.md)
+  Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House,
+  opened by key or from XIV's seven **Main Menu** buttons at the bottom right, plus a System menu on Esc.
+  Pick a quest or mission in the Journal for its details. [More](docs/windows.md)
 - **The Mog House Moogle** in XI:HQ's windows: **Storage** and the **Mog Safe** with drag and drop,
   **Change Jobs** with each job's level, and the **Delivery Box** (Receive and Send).
   [More](docs/windows.md#the-moogle)
@@ -61,13 +62,16 @@ reads them from your own XIV installation.
 </p>
 
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
-  skillchain and magic burst highlights. [More](docs/hotbars.md)
+  skillchain and magic burst highlights. **Items and gear** go on them too: items show their count, and
+  gear equips (a Warp Ring equips, then is used). [More](docs/hotbars.md)
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/520c848d-4886-4fc8-902d-90186cae2951" alt="A fight in East Ronfaure: a Paralyze cast bar, the Wild Rabbit's target bar, two hotbars and the Battle chat tab" width="100%"><br>
   <sub>In a fight: the cast bar, the target bar and the hotbars.</sub>
 </p>
 
+- **Pet bars**: a hotbar that follows your avatar, beast, automaton or wyvern, with a layout for each
+  pet, hidden while no pet is out. [More](docs/hotbars.md#pet-bars)
 - **Macros** in folders, with a tooltip, MP/TP cost, cooldown and job, in their own editor.
   [More](docs/hotbars.md#macros)
 - **Gear sets** on the game's own equip sets, with glamour links. `/equipset` still works.
@@ -81,13 +85,17 @@ reads them from your own XIV installation.
   confirms a menu, and never acts on your target. [More](docs/windows.md#targeting)
 - **Zone changes**: the HUD fades out and back, and the zone's name shows while it loads.
   [More](docs/windows.md#zone-changes)
-- **A tabbed chat window** with channels you pick, copy and paste, and XIV's scrollbar.
-  [More](docs/chat.md)
+- **A tabbed chat window** with channels you pick, copy and paste, and XIV's scrollbar. The game's own
+  symbols and Japanese text show properly, in chat and in item names. [More](docs/chat.md)
 - **NPC dialogue** in a talk box, clickable choices, and speech balloons over heads.
   [More](docs/npc-dialogue.md)
 - **HUD Layout**: drag and size every part of the HUD, keep four layouts, sharp from 1080p to 4K.
   [More](docs/hud-layout.md)
-- **Party list** with HP, MP and TP gauges and everyone's status effects. [More](docs/party-list.md)
+- **HP / MP / TP** with **tick timers** beside them, counting down to your next Rest, Regen, Refresh
+  and Regain tick, and a **cast bar** that names the spell, item or ranged attack.
+  [More](docs/windows.md#on-screen)
+- **Party list** with HP, MP and TP gauges and everyone's status effects, hidden while you're alone.
+  The game's own party window never shows. [More](docs/party-list.md)
 - **The XIV look**, optional: import XIV's own textures and fonts from your own XIV install.
   [More](docs/xiv-look.md)
 - **Linux and Steam Deck** under Wine or Proton. [More](docs/linux.md)
@@ -253,10 +261,10 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | Guide | Covers |
 | --- | --- |
 | [FAQ](docs/faq.md) | Other servers, the XIV look, classic mode, other UI add-ons, keys, jump, Linux, reporting bugs |
-| [Windows, menus and the HUD](docs/windows.md) | Every window, the menu bar, the System menu, the Mog House Moogle, targeting and markers, zone changes |
+| [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Mog House Moogle, targeting and markers, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
-| [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, skillchain highlights, macros and their editor |
+| [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, items and gear, pet bars, skillchain highlights, macros and their editor |
 | [Your own action icons](docs/icons.md) | Pictures for spells, abilities and macros, the icons folder, importing |
 | [Gear sets](docs/gear-sets.md) | Saving sets, glamour links, `/equipset` |
 | [The chat window and tabs](docs/chat.md) | Tabs, channels, typing, copy and paste |
@@ -292,7 +300,7 @@ See also the [FAQ](docs/faq.md).
 
 ## Not yet
 
-- Gardening, furniture layout and remodelling still use the game's own screens.
+- **Gardening**, **Layout** and **Remodel** in the Mog House still open the game's own screens.
 
 ## Credits
 

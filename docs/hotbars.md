@@ -8,7 +8,8 @@ them. They page through sets, keep a set for each job, and lock so nothing is dr
 ## What's on a hotbar
 
 - **Key label** at the top left of each slot: `1`, `c1` (Ctrl+1), `a1` (Alt+1), `s1` (Shift+1).
-- An **MP cost** in pink at the bottom left, and an item's count (`x 12`) at the bottom right.
+- An **MP cost** in pink at the bottom left, and an item's count (`x 12`) at the bottom right. With none
+  left the slot greys out.
 - A **recast sweep** that clears clockwise, with the seconds left.
 - A **skillchain glow**: a weapon skill that would close your target's skillchain pulses in the colour of
   what it makes (Fusion, Light...), and a spell that would magic burst it pulses in its element's colour.
@@ -34,6 +35,15 @@ the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Defa
   gear) or the macro editor, and drop it on a slot.
 - To set up another job's bars, tick **Show inactive** under the categories in Actions & Traits. Actions
   you can't use now show greyed, and drag onto hotbars all the same.
+
+**Items and gear**
+- Drag an item from the Inventory or another bag's window (the Armoury Chest, the Character window, the
+  Moogle's Storage) onto a slot. Only items you can use go on; others say *That can't be used.*
+- An item is used on you, unless it can go on an enemy (your target) or on a player you've targeted.
+- With none left the slot greys out and its key does nothing.
+- **Gear** equips when pressed, in the first slot it fits. It greys out while it isn't in your
+  Inventory or wardrobes.
+- **Gear with charges** (a Warp Ring): the first press equips it, the next uses it while worn.
 
 **Use a slot**
 - Click it, or press its key. Hotbar 1's first ten slots are on **1** to **0**. Every other slot has no
@@ -231,6 +241,7 @@ in the Icon window copies them in. All of it: [Your own action icons](icons.md).
 ## Limits
 
 - Only bar 1 has slot keys to start. Bars 2 to 10 need keys from the Keybind page.
+- Gear with charges shows no charges or reuse time on its slot.
 - XI:HQ's macros are separate from the game's macro books. They're kept in XI:HQ's settings, not the
   game's files.
 - Skillchain windows follow the server's rules (a 10 second window that shortens with each step), but

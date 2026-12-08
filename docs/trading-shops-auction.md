@@ -51,7 +51,7 @@ instead of the game's Buy / Sell menu. The vendor's name is in the title.
 
 ## Bazaars
 
-From the menu bar's **More windows**, **Bazaar**:
+From **Social**, **Bazaar** on the [Main Menu](windows.md#the-main-menu):
 - **Your bazaar**: type prices for your items, then **Save prices**. You can see who's looking and what
   sold. **Take all off sale** clears it.
 - **Browse** another player's bazaar: right-click them, then **View bazaar**. **Buy**, then **Leave** or
@@ -60,7 +60,7 @@ From the menu bar's **More windows**, **Bazaar**:
 ## The auction house
 
 **Open it**
-- Right-click an **Auction Counter** in a town. It's also in **More windows**, but the server only
+- Right-click an **Auction Counter** in a town. It's also under **Social** on the Main Menu, but the server only
   answers in a town with an auction house.
 
 **Browse**

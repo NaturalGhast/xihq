@@ -18,7 +18,7 @@ the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar
 | Space | Jump |
 | X | Heal: rest, again to stand (/heal) |
 | Num Lock | Auto-run |
-| Arrow keys | Turn the camera |
+| Arrow keys | Turn and tilt the camera |
 | , and . | Zoom in and out (the game's own) |
 | V | First person / third person (the game's own) |
 | Tab / Shift+Tab | Next / previous enemy on screen, nearest first |

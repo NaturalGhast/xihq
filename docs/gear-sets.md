@@ -18,7 +18,7 @@ still work.
 
 ## How to open it
 
-- The menu bar's **More windows** button, then **Gear Set**.
+- **Character**, then **Gear Set**, on the [Main Menu](windows.md#the-main-menu).
 - Or a key: **Keybind** page, *Menus*, **Gear Set**. It has no key until you give it one.
 
 ## Common tasks

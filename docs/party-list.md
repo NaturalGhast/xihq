@@ -3,6 +3,9 @@
 Your party, as XIV shows it: each member's job, name, HP, MP and TP gauges, and their status effects.
 Click someone to target them, right-click for party actions, or press F1 to F6.
 
+It's hidden while you're alone, and shows once anyone joins, a Trust too. The game's own party window
+never shows while XI:HQ is on.
+
 <!-- screenshot: party list with three members, one TP gauge gold and glowing, status icons to the right of each row -->
 
 ## What's on it
@@ -37,8 +40,8 @@ Right-click a row:
 
 **Move, size, show or hide it**
 - Move and size it in [HUD Layout](hud-layout.md).
-- Show or hide it on the settings' **Windows** page, **On screen**, **Party list**. You can also give
-  **Party list (show/hide)** a key on the Keybind page.
+- Show or hide it on the settings' **Windows** page, **On screen**, **Party list**. HUD Layout shows its
+  box even while you're alone.
 
 **Only your own status effects**
 - **Party list: only yours** (Windows page, *Status effects*): each row shows only the effects you gave
@@ -46,9 +49,9 @@ Right-click a row:
 
 ## More party tools
 
-**More windows**, **Party Members** on the menu bar lists the party with jobs, HP/MP and zones. It also
-lets you invite by name, leave or break up the party, dismiss trusts, and call trusts from its
-**Trusts** page.
+**Party** on the [Main Menu](windows.md#the-main-menu) opens **Party Members**: the party with jobs,
+HP/MP and zones. It also lets you invite by name, leave or break up the party, dismiss trusts, and call
+trusts from its **Trusts** page (**Duty**, **Trust** on the Main Menu opens that page).
 
 ## Tips
 

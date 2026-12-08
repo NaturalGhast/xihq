@@ -132,6 +132,9 @@ showing while XI:HQ is on is a bug. Please report it on the [issue tracker](http
 - the zone,
 - a screenshot, if you can.
 
+Known already: **Gardening**, **Layout** and **Remodel** in the Mog House still open the game's own
+screens.
+
 ## Where do I report bugs?
 
 On the [issue tracker](https://github.com/NaturalGhast/xihq/issues), with the **Bug report** template (or **Old XI UI showing** for any of

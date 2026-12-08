@@ -6,8 +6,8 @@ How to use XI:HQ's features. Start with the [main README](../README.md) for inst
 
 - [FAQ](faq.md): other servers, the XIV look, classic mode, other UI add-ons, keys, jump, Linux,
   reporting bugs
-- [Windows, menus and the HUD](windows.md): every window, the menu bar, the System menu, the Mog
-  House Moogle, targeting and markers, zone changes
+- [Windows, menus and the HUD](windows.md): every window, the Main Menu, the System menu, the HUD,
+  the Mog House Moogle, targeting and markers, zone changes
 - [Mouselook camera and jump](camera-and-jump.md)
 - [Key binds](keybinds.md): the default keys, binds with Ctrl, Alt and Shift
 - [Hotbars and macros](hotbars.md): pages, job locking, edit mode and the lock, macros and their editor
