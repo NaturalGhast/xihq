@@ -659,6 +659,7 @@ local function help()
     say('/xihq statuscheck - why a status effect is missing.');
     say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
+    say('/xihq export actions - every action, to config\\addons\\xihq\\actions.json.');
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
     say('/xihq inputstate - what the game thinks is held.');
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
@@ -886,6 +887,13 @@ ashita.events.register('command', 'xihq_command', function (e)
             say('Lines the game waits on now reach it as 7F ' .. code .. (code == '31' and ' (its own).' or ' (a test).'));
         else
             say('Now 7F ' .. talk.prompt .. '. Try: /xihq talkprompt 31|32|33|37|34');
+        end
+    elseif args[2]:any('export') and args[3] and args[3]:any('actions') then
+        local ok, path, n = pcall(require('modules.ui.actexport').write);
+        if ok and path then
+            say(('Wrote %s (%d actions).'):format(path, n));
+        else
+            say('Export failed: ' .. tostring(ok and n or path));
         end
     elseif args[2]:any('menu') then
         say(('Open menu: "%s"'):fmt(require('lib.gamestate').menu()));

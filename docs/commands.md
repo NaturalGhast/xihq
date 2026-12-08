@@ -42,6 +42,7 @@ These are the game's own commands. XI:HQ answers them for sets you've changed in
 | `/xihq hudcheck` | What each HUD element did last frame, to find why one is missing. |
 | `/xihq entities [yalms]` | Every entity slot near you (15 yalms unless given): name, render and spawn flags, to the debug log. To find what a click misses. |
 | `/xihq statuscheck` | The status effects XI:HQ sees on you and your party. |
+| `/xihq export actions` | Writes every spell, ability, weapon skill, trait, general action and your mounts to `Ashita\config\addons\xihq\actions.json`, each with the key its icon is kept by. For the icon tools. |
 | `/xihq inputstate` | What the game believes is held (mouse buttons, keys, cursor), for a stuck input. |
 | `/xihq menu` | Prints the name of the game menu that's open. |
 | `/xihq camtrace [seconds]` | Logs what the game does to the camera every frame. |
