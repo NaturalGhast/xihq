@@ -768,6 +768,9 @@ function W.drawMenu()
             imgui.InvisibleButton('##mi' .. i, { w - 8 * s, rowH });
             local hover = imgui.IsItemHovered() and not it[3];
             if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
+            if hover and not m.hover then   -- XIV's pointing hand over a row
+                pcall(function () require('modules.ui.cursor').point('link'); end);
+            end
             if hover and not theme.piece(dl, theme.P.rowHover, x + 4 * s, cy, x + w - 4 * s, cy + rowH) then
                 dl:AddRectFilled({ x + 4 * s, cy }, { x + w - 4 * s, cy + rowH }, theme.u32(theme.C.select), 4 * s);
             end

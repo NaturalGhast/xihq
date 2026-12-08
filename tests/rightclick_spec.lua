@@ -242,7 +242,7 @@ test('hover: the cursor kind is what a right-click would do', function ()
     eq(interact.hoverKind(9), 'mining', 'a Mining Point');
     eq(interact.hoverKind(10), 'logging', 'a Logging Point');
     eq(interact.hoverKind(1), nil, 'yourself');
-    eq(interact.hoverKind(2), nil, 'a player: the menu, the plain cursor');
+    eq(interact.hoverKind(2), 'examine', "a player: XIV's lens (a right-click: their menu)");
     eq(interact.hoverKind(nil), nil, 'nobody');
     eq(targeting.doorLike('_6t2'), true); eq(targeting.doorLike('Perley'), false); eq(targeting.doorLike(''), true);
 end);
@@ -338,7 +338,7 @@ test('hover cursor: every kind draws; FFXIV\'s imported cursors are used when th
     local cursor = require('modules.ui.cursor');
     local calls = 0;
     local dl = setmetatable({}, { __index = function () return function () calls = calls + 1; end; end });
-    for _, kind in ipairs({ 'talk', 'interact', 'attack', 'mining', 'logging', 'harvesting' }) do
+    for _, kind in ipairs({ 'talk', 'interact', 'attack', 'examine', 'mining', 'logging', 'harvesting' }) do
         calls = 0;
         eq(cursor.drawCursor(dl, kind, 10, 10, 1), 'drawn', kind);
         eq(calls > 5, true, kind .. ' marks');
@@ -681,6 +681,51 @@ test("a door its box misses (a Mog House's double door): left click targets it, 
     eq(targeting.onClick(300, 200), false, 'not a door: nobody');
     eq(current, 0, 'not targeted');
     targeting.near = realNear;
+end);
+
+test("pointing hand: a row asks for it; in an event (ImGui's cursor drawn) XIV's takes its place, given back after", function ()
+    local cursor = require('modules.ui.cursor');
+    local imgui = package.loaded['imgui'];
+    local realSys, realIO, realPos, realDL = cursor.sys, rawget(imgui, 'GetIO'), rawget(imgui, 'GetMousePos'),
+        rawget(imgui, 'GetForegroundDrawList');
+    local realWanted = cursor.imguiCursorWanted;
+    local io = { DisplaySize = { x = 1920, y = 1080 }, MouseDrawCursor = true, WantCaptureMouse = true };
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return 400, 300; end);
+    local images = 0;
+    local dl = setmetatable({ AddImage = function () images = images + 1; end }, { __index = function () return function () end; end });
+    rawset(imgui, 'GetForegroundDrawList', function () return dl; end);
+    local path = os.tmpname();
+    local f = _G.io.open(path, 'w');   -- (io here is ImGui's)
+    f:write("return { link = { file = 'link.png', hot = { 64, 48 }, w = 128, h = 128 } }");
+    f:close();
+    local gfx = require('modules.ui.gfx');
+    local realFile = gfx.file;
+    gfx.file = function () return { ptr = 3 }; end
+    cursor.sys = setmetatable({ cursorsFile = function () return path; end, now = function () return 3000; end,
+        front = function () return true; end, showing = function () return false; end,
+        show = function () return -1; end, busy = function () return 'event'; end },
+        { __index = realSys });
+    cursor.reload();
+    cursor.imguiCursorWanted = function () return true; end   -- the choice box wants ImGui's drawn
+    -- a row of the choice box asks for the hand
+    cursor.point('link');
+    cursor.frame({ enabled = true });
+    eq(images, 1, "XIV's hand drawn");
+    eq(io.MouseDrawCursor, false, "ImGui's left out this frame");
+    -- the mouse leaves the row: ImGui's cursor back
+    cursor.frame({ enabled = true });
+    eq(io.MouseDrawCursor, true, "ImGui's back");
+    eq(images, 1, 'no hand');
+    -- hover_cursor off: ImGui's stays
+    cursor.point('link');
+    cursor.frame({ enabled = true, hover_cursor = false });
+    eq(io.MouseDrawCursor, true, 'off: ImGui\'s stays'); eq(images, 1);
+    gfx.file = realFile;
+    os.remove(path);
+    cursor.reload();
+    cursor.sys, cursor.imguiCursorWanted = realSys, realWanted;
+    rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
 end);
 
 return results;

@@ -332,6 +332,7 @@ function M.hoverKind(idx)
     if not idx or idx == 0 then return nil; end
     local kind = M.kind(idx);
     if kind == 'enemy' then return 'attack'; end
+    if kind == 'player' or kind == 'trust' then return 'examine'; end   -- XIV's lens (a right-click: their menu)
     if kind ~= 'npc' then return nil; end
     local n = name(idx);
     if M.GATHER[n] then return M.GATHER[n]; end

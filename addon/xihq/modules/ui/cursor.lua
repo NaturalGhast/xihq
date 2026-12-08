@@ -575,6 +575,11 @@ function MARKS.harvesting(dl, cx, cy, s, fg, dark, accent)
         { cx + 6 * s, cy - 1 * s }, fg, 2.2 * s);
     dl:AddLine({ cx - 2 * s, cy + 1 * s }, { cx - 6 * s, cy + 7 * s }, accent, 2.4 * s);
 end
+function MARKS.examine(dl, cx, cy, s, fg, dark, accent)
+    -- a lens
+    dl:AddCircle({ cx + 1.5 * s, cy - 1.5 * s }, 4.6 * s, fg, 20, 2.2 * s);
+    dl:AddLine({ cx - 1.8 * s, cy + 1.8 * s }, { cx - 6.5 * s, cy + 6.5 * s }, accent, 2.6 * s);
+end
 M.MARKS = MARKS;
 
 ---Draws a cursor of a kind with its point at x, y.
@@ -646,7 +651,18 @@ local function asked(S)
     local list = loadImported();
     if not (list and list[a.kind]) then return false; end
     local io = imgui.GetIO();
-    if not io or io.MouseDrawCursor then return false; end   -- XIHQ draws ImGui's cursor (an event)
+    if not io then return false; end
+    if io.MouseDrawCursor then
+        -- the game hid Windows' cursor (an event: the choice box) and XIHQ draws ImGui's: XIV's in its place,
+        -- ImGui's left out this frame (given back at the next, M.frame)
+        local x, y = imgui.GetMousePos();
+        if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
+        if not x or not y then return false; end
+        io.MouseDrawCursor = false;
+        M.tookImgui = true;
+        M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
+        return true;
+    end
     local okC, cam = pcall(require, 'modules.camera.init');
     if okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking)) then return false; end
     if require('modules.ui.init').buttonHeld() then return false; end
@@ -670,8 +686,21 @@ function M.frame(S)
     pcall(M.fixHidden);
 end
 
+---Whether XIHQ wants ImGui's own cursor drawn (the game hid Windows'): its windows' or the choice box's.
+local function imguiCursorWanted()
+    local okU, ui = pcall(require, 'modules.ui.init');
+    local okT, talk = pcall(require, 'modules.ui.windows.talk');
+    return (okU and ui.drawsCursor == true) or (okT and talk.choice and talk.choice.drawsCursor == true) or false;
+end
+M.imguiCursorWanted = imguiCursorWanted;
+
 frame = function (S)
     M.frames = M.frames + 1;
+    if M.tookImgui then   -- ImGui's cursor, left out last frame for XIV's: back as its owner wants it
+        M.tookImgui = false;
+        local io = imgui.GetIO();
+        if io then io.MouseDrawCursor = M.imguiCursorWanted(); end
+    end
     if asked(S) then setKind(nil, nil, 'a XIHQ control'); return; end
     if not inFront() then setKind(nil, nil, 'window in the background'); M.release(); return; end
     if not M.on(S) then setKind(nil, nil, 'off'); M.release(); return; end

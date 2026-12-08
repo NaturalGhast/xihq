@@ -374,6 +374,9 @@ function M.draw(scale)
             if mx >= r[1] and mx <= r[3] and my >= r[2] and my <= r[4] then over = pos; end
         end
         if over and not q.chosen and over ~= q.hover then q.hover = over; end
+        if over and not q.chosen then   -- XIV's pointing hand over an answer
+            pcall(function () require('modules.ui.cursor').point('link'); end);
+        end
         if q.mouse and (q.mouse[1] ~= mx or q.mouse[2] ~= my) then q.keyed = nil; end
         q.mouse = { mx, my };
         local at = (not q.chosen and not q.keyed and over) or q.cursor;
