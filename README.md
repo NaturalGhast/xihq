@@ -148,7 +148,7 @@ reads them from your own XIV installation.
 ## Requirements
 
 - **XI with [Ashita v4](https://www.ashitaxi.com/)** 4.3 or newer, on Windows, or on Linux under Wine or
-  Proton.
+  Proton (not tried yet: [Linux](docs/linux.md)).
 - **XI: Forever Offline.** XI:HQ is built and played on it. A few parts lean on it: the jump only works
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
 - **Other servers:** movement mode (A / D turn, Q / E strafe) and camera mode (mouselook) start off.
@@ -162,7 +162,7 @@ reads them from your own XIV installation.
 
 ## Install
 
-### From a release (Windows, Linux, Steam Deck)
+### From a release (Windows; Linux and Steam Deck untried)
 
 1. Download the latest release, `xihq-0.9.1.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
@@ -350,6 +350,11 @@ See also the [FAQ](docs/faq.md).
 
 ## Not yet
 
+- Built and tested on XI: Forever Offline with XIris, the D3D12 renderer. The standard DirectX 8 client
+  and other servers are untested: see [Playing on another server](docs/servers.md).
+- Linux and the Steam Deck aren't tried yet: see [Linux](docs/linux.md).
+- Some NPC choices XI:HQ can't read for certain still use the game's own menu: see
+  [NPC dialogue](docs/npc-dialogue.md#limits).
 - In the Mog House, placing furniture, the item lists for furniture, seeds and feed, and the exit door's menu
   are still the game's own.
 
@@ -363,8 +368,10 @@ See also the [FAQ](docs/faq.md).
 - **Balloon**: the idea of showing the game's own words in the talk box.
 - **Craftzilla**: the recipes in the Synthesis window.
 - **Remapster**: sharper maps, used when installed.
-- **LandSandBoat**: the server data behind the generated tables (monster levels, spell durations,
-  weapon skill properties, quest names) and the skillchain rules.
+- **LandSandBoat**: the server data behind the generated tables (weapon skill and pet move skillchain
+  properties, which spells a burst helps, which monsters are undead, monster levels and move times, spell
+  durations, ability levels and recasts, pet moves, quest names, Home Points, zone lines and regions,
+  monster families in the talk box) and the skillchain rules.
 - **Windower**'s packet notes.
 
 For working on XI:HQ itself (tests, the preview tool, generated data): [Development](docs/development.md).
