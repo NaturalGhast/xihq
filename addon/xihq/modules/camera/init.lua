@@ -460,9 +460,12 @@ end
 -- such as Moonlight, automation) puts the cursor back where it points at its next move: sent to the centre, the
 -- cursor came back to where it was, and that read as a move of the whole way (in game: +717 px a few times a
 -- second, and the camera spun round). Seen back within SNAP_NEAR of where it was, SNAP_TIME after a move to the
--- centre, it is such a pointer: the move is measured from there, and the cursor is left where it is for the rest
--- of the look (L.absolute: it may stop at the screen's edge).
-local SNAP_NEAR, SNAP_TIME = 150, 0.5;
+-- centre, it is such a pointer: the move is measured from there, and after SNAPS of them the cursor is left where
+-- it is for the rest of the look (L.absolute: it may stop at the screen's edge). A fast swipe of a mouse can land
+-- near where it was too (reach 270, two frames of 170 px: in game the look stopped at the screen's edge): it is a
+-- put back only when measured from there the move goes on as the last frame's did, better than measured from the
+-- centre.
+local SNAP_NEAR, SNAP_TIME, SNAPS = 150, 0.5, 2;
 local JUMP = 1.5;   -- a frame's move past this many times the reach is no move (see motion)
 
 ---Keeps the cursor near the centre: sends it there from x, y.
@@ -501,13 +504,16 @@ local function motion()
     else
         dx, dy = x - L.last[1], y - L.last[2];
         local s = L.snap;
+        local p = L.prev or { 0, 0 };
         if s and M.sys.now() < s.till and dist2(x, y, s) <= SNAP_NEAR * SNAP_NEAR
-            and dx * dx + dy * dy > (L.reach / 2) ^ 2 then
+            and dx * dx + dy * dy > (L.reach / 2) ^ 2
+            and dist2(x - s[1], y - s[2], p) < dist2(dx, dy, p) then
             -- put back where it was: a pointer that says where it is (above)
             dx, dy = x - s[1], y - s[2];
-            if not L.absolute then
+            L.snaps = (L.snaps or 0) + 1;
+            if L.snaps >= SNAPS and not L.absolute then
                 L.absolute = true;
-                debug.log('cursor: put back where it was after a move to the centre (%d,%d): a pointer that says where it is; left where it is for this look', x, y);
+                debug.log('cursor: put back where it was after a move to the centre (%d,%d), %d times: a pointer that says where it is; left where it is for this look', x, y, L.snaps);
             end
         end
     end
@@ -517,7 +523,7 @@ local function motion()
         dx, dy = 0, 0;
     end
     if L.snap and (L.absolute or M.sys.now() >= L.snap.till) then L.snap = nil; end
-    L.last = { x, y };
+    L.last, L.prev = { x, y }, { dx, dy };
     if not L.absolute and dist2(x, y, L.centre) > L.reach * L.reach then recentre(x, y); end
     return dx, dy;
 end
@@ -1164,7 +1170,7 @@ local function begin(which)
     L.click = { x, y };
     local cx, cy, reach = M.sys.centre(x, y);
     L.centre, L.reach = { cx, cy }, reach;
-    L.last, L.warpFrom, L.snap, L.absolute = { x, y }, nil, nil, nil;
+    L.last, L.warpFrom, L.snap, L.absolute, L.snaps, L.prev = { x, y }, nil, nil, nil, nil, nil;
     L.logged = {};
     hideCursor();
     -- Start from the middle, so the cursor has room every way.
@@ -1190,7 +1196,7 @@ local function stop(why)
     if not held(VK_LBUTTON) then L.hiddenDown.l = nil; end
     if not held(VK_RBUTTON) then L.hiddenDown.r = nil; end
     if L.click then warp(L.click[1], L.click[2]); end
-    L.click, L.last, L.warpFrom, L.snap, L.absolute = nil, nil, nil, nil, nil;
+    L.click, L.last, L.warpFrom, L.snap, L.absolute, L.snaps, L.prev = nil, nil, nil, nil, nil, nil, nil;
     if was == 'lmb' and M.lockView.on then
         -- locked on: the camera stays where the left button left it until the character moves (M.update), then
         -- the lock's framing comes back; the lock itself stays on

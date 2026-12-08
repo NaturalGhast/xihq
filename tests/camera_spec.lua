@@ -1442,6 +1442,31 @@ test('the same pointer with a way that moves the cursor later (SendInput, as in 
     camera.sys.move = savedMove;
 end);
 
+test('a fast mouse swipe landing near where it was sent from is no pointer put back: the turn never stops', function ()
+    -- (a tester's log: reach 270, frames of 140-180 px with SendInput, and the look stopped at the screen's edge)
+    local pending;
+    local savedMove = camera.sys.move;
+    camera.sys.move = { { name = 'queued', later = true, fn = function (x, y) pending = { x, y }; end } };
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    cursor.x = 1000;
+    buttons[2] = true; mouse(0x204);
+    local was, turned = drawn(), 0;
+    for _ = 1, 24 do
+        if pending then cursor.x, cursor.y = pending[1], pending[2]; pending = nil; end   -- the queued move gets there
+        cursor.x = cursor.x + 170;                             -- then the mouse's own move, from there
+        camera.update();
+        local now = drawn();
+        turned = turned + math.atan2(math.sin(now - was), math.cos(now - was));
+        was = now;
+    end
+    eq(camera.L.absolute, nil, 'still kept near the centre');
+    eq(math.abs(cursor.x - 1000) <= 300 + 170, true, 'near the centre, not at the edge');
+    near(turned, -24 * 170 * per, 'turned by every px it moved', 1e-3);
+    buttons[2] = nil; mouse(0x205);
+    camera.sys.move = savedMove;
+end);
+
 test('a jump no hand makes in a frame is left out', function ()
     camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
     fresh(0, 0.3);
