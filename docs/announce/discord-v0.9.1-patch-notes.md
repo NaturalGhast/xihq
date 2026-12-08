@@ -1,0 +1,90 @@
+# Discord post: XI:HQ 0.9.1 patch notes (draft)
+
+> **Post this once the 0.9.1 release is up** at github.com/NaturalGhast/xihq/releases. The links don't work
+> while the repo is private.
+
+Three messages, posted in a row. Each is under Discord's 2000-character limit. Copy what's inside each fence.
+
+Pictures come from the promo-media session. Attach each to the message it's listed under. They are never
+committed to the repo.
+
+## Message 1
+
+Attach: the skillchain GIF (a weapon skill on the hotbar glowing, then the skillchain made).
+
+````text
+# XI:HQ 0.9.1
+-# Beta update · XI: Forever Offline on Ashita v4
+
+**From 0.9.0:** download `xihq-0.9.1.zip` from <https://github.com/NaturalGhast/xihq/releases> and replace your `Ashita\addons\xihq` folder. Settings are kept. It's the last update by hand: from 0.9.1 on, XI:HQ updates itself.
+
+## Updates in game
+XI:HQ checks GitHub's releases once a day and says when a new one is out. `/xihq update` downloads it, checks its checksum, installs it and reloads. Settings are kept.
+- `/xihq update rollback` puts the last version back, even in safe mode
+- `/xihq update auto on` installs by itself, never in a fight or a cutscene. Off by default
+- `/xihq update daily off`: XI:HQ never goes online
+
+## Skillchains
+- **Summoners chain with their avatar**: open with a weapon skill, and a Blood Pact macro set to its skillchain property glows when it would close. Once the chain is made, the spells that burst it light up
+- Macros read the chain: `/if skillchain=Scission`, `/if burst=Fire`
+- On other servers the window follows that server's rules (`/xihq server`)
+
+## Pets
+- **Your pet in the party list**, under you: HP, MP, TP and its ability timers (Blood Pact: Rage and Ward, Ready and its charges, Spirit Link, Repair and Deploy). Party members' pets sit under them
+- **Pet hotbars**: the shared pet commands (Assault, Retreat, Fight, Heel, Deploy...) as buttons above the hotbar you pick
+- Blood Pacts and Ready moves can run through a macro, the move as `$1`
+````
+
+## Message 2
+
+Attach: the Treasure Pool image, the casket number box image, the Auction House filters image.
+
+````text
+## Smarter macros
+- New lines: `/if` `/elif` `/else` `/end`, `/call` another macro with arguments, `/first A | B` (the first one that's ready), `/gear "Set"`, `/slot 3 5`, `/stop`
+- Conditions on pet, gear, job, level, buffs, MP, TP, HP, Ready charges, maneuvers, target, distance, skillchain, day and weather
+- Blood Pacts by position (`<bp.rage.3>`), a choice by pet (`{Ifrit: Punch | *: Assault}`), `<spirit.day>`
+- A **Range** rule, and colour in tooltips: `[fire]Flaming Crush[/]`
+- The editor marks problems by line (click one to go to it) and shows what a press would send now. Renaming a macro renames the calls to it
+- Ctrl+click a hotbar slot to edit its macro
+
+## Loot
+- **Treasure Pool** in XI:HQ's own window: each item's time left, the best lot and who holds it, Lot and Pass, **Lot All** and **Pass All**. Esc folds it to one line. Nothing is lotted unless you click
+- **Treasure Caskets**: XI:HQ's own number box, every combination from 10 to 99 on a grid. The lock's hints rule combinations out in red; chances left and Give Up beside it. The item choice is XI:HQ's too
+
+## Auction House
+Browse filters by level, job and **My race**, and for sale only. Click a column to sort. **All browsed** searches every category you've opened. The filters are kept.
+````
+
+## Message 3
+
+Attach: the pet in the party list image (optional).
+
+````text
+## Also new
+- **Mog House**: Remodel, Gardening and Layout menus in XI:HQ's Moogle window
+- **Raise and Tractor** offers in XI:HQ's box, with who cast it
+- **Party invites**: Accept or Decline in a box; one you put away waits in Party Members
+- **Inventory**: order by type, name, level, stack or newest; **Sort** merges part stacks; Auto-stack if you want it
+- **Gear sets on hotbars**: drag one from the Gear Set List, and give it an icon
+- A hotbar slot turns red while your target is out of its reach
+- Regen, Refresh and Regain ticks sweep along their bars
+- Each party member's cast on their row
+- Your name over your head: shown, hidden in cutscenes, or hidden. Everyone's can hide in cutscenes
+- Target markers sized to each body, and hidden behind creatures and low scenery
+- Esc in a fight: disengage, then drop the lock, then the target
+- First load offers the XIV look import and a theme
+- `/xihq server`: rules for other servers' timings
+
+## Changed
+- The jump's height and timing are set by design. `/xihq jump` only turns the emote on or off
+- XI:HQ no longer unloads plugins (Minimap). Take them out of your startup script instead
+- Needs Ashita 4.3 or later
+
+## Safer loading
+- **Safe mode**: if a load freezes, the next one starts safe and says where it stopped. Or hold Shift as it loads
+- `/xihq patches off` runs XI:HQ without changing the game's code
+- Each load is logged in `Ashita\logs\xihq.log`
+
+Report bugs: <https://github.com/NaturalGhast/xihq/issues>
+````
