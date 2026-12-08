@@ -104,7 +104,28 @@ end
 
 M.interrupt = function (actor) interrupt(actor); end
 
+-- Messages (0x029) the server answers an item use or an action with when it refuses it: no cast starts.
+local REFUSED = {};
+for _, m in ipairs({ 4, 5, 16, 17, 18, 34, 40, 47, 48, 49, 55, 56, 71, 72, 78, 87, 88, 89, 90, 92, 128, 154, 155,
+    190, 191, 192, 193, 198, 217, 219, 313, 316, 328, 338, 445, 446, 517, 579, 580, 801 }) do REFUSED[m] = true; end
+
+local function u32(s, at)
+    local a, b, c, d = s:byte(at + 1, at + 4);
+    return (a or 0) + (b or 0) * 256 + (c or 0) * 65536 + (d or 0) * 16777216;
+end
+
 function M.packet_in(e)
+    if e.id == 0x029 and type(e.data) == 'string' and #e.data >= 0x1A then
+        -- refused ("Unable to use item.", say): the game's bar may still show; nothing is cast
+        local s = e.data;
+        local msg = s:byte(0x19) + s:byte(0x1A) * 256;
+        if REFUSED[msg] and u32(s, 0x04) == M.myId() then
+            M.asked, M.refused = nil, { at = M.clock() };
+            local dbg = require('lib.debug');
+            if dbg.on then dbg.log('refused: message %d', msg); end
+        end
+        return;
+    end
     if e.id ~= 0x028 then return; end
     local a = M.parse(e.data);
     if not a or a.actor == 0 then return; end
@@ -118,6 +139,7 @@ function M.packet_in(e)
         if a.arg % 65536 == M.INTERRUPT or (cat == 7 and a.message == 0) then interrupt(a.actor); return; end
         local c = { kind = nil, id = a.value, target = a.target, start = M.clock() };
         M.done[a.actor] = nil;
+        if a.actor == M.myId() then M.refused = nil; end
         if cat == 8 then
             c.kind = 'ma';
             c.name, c.total, c.element = M.spellInfo(a.value);
@@ -199,6 +221,16 @@ function M.packet_out(e)
         local dbg = require('lib.debug');
         if dbg.on then dbg.log('asked 0x%03X: %s %s %s', e.id, ask.kind, tostring(ask.id), ask.name); end
     end
+end
+
+---Whether the server just refused what you asked for: true while the game's bar (frac) still shows for it,
+---or for a few seconds if the bar has not shown yet.
+function M.wasRefused(frac)
+    local r = M.refused;
+    if not r then return false; end
+    if frac then r.saw = true; return true; end
+    if r.saw or M.clock() - r.at > M.ASKED then M.refused = nil; return false; end
+    return true;
 end
 
 ---What you asked for in the last few seconds, or nil.

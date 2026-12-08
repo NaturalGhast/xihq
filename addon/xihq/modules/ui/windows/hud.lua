@@ -339,7 +339,7 @@ function M.myCast()
     end
     local l = landed(me);
     if l ~= nil then return l or nil; end
-    if not frac then return nil; end
+    if casting.wasRefused(frac) or not frac then return nil; end   -- refused: no bar
     -- the game's bar is up and no packet said what for: what you just asked for (an item, say)
     local ask = casting.recentAsk();
     if ask then return { name = ask.name, frac = frac, left = nil, cast = ask }; end

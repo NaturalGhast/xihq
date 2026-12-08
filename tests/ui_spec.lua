@@ -4650,6 +4650,30 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     eq(asked.name .. ' ' .. asked.cast.kind .. ' ' .. tostring(asked.left), 'Warp Ring item nil', 'named by what you asked for');
     now = now + 4;
     eq(hud.myCast().name, 'Casting', 'long after: unnamed');
+    -- refused (0x029 from you, "Unable to use item."): no bar while the game's own still shows
+    casting.packet_out({ id = 0x037, data = table.concat(use) });
+    local function refusal(actor, msg)
+        local function le(n, w) local t = {}; for i = 1, w do t[i] = string.char(n % 256); n = math.floor(n / 256); end return table.concat(t); end
+        return { id = 0x029, data = string.char(0x29, 0x0E, 0, 0) .. le(actor, 4) .. le(actor, 4) .. le(4112, 4) .. le(0, 4)
+            .. le(0, 2) .. le(0, 2) .. le(msg, 2) .. le(0, 2) };
+    end
+    casting.packet_in(refusal(2000, 55));
+    eq(hud.myCast().name, 'Warp Ring', "someone else's refusal: yours still named");
+    casting.packet_in(refusal(1000, 55));
+    eq(hud.myCast(), nil, 'refused: no bar');
+    game.castProgress = function () return nil; end
+    eq(hud.myCast(), nil, "and the game's bar gone");
+    game.castProgress = function () return 0.2; end
+    eq(hud.myCast().name, 'Casting', 'a later bar: shown');
+    game.castProgress = function () return nil; end
+    casting.packet_out({ id = 0x037, data = table.concat(use) });
+    casting.packet_in(refusal(1000, 56));
+    now = now + 0.5;
+    casting.packet_in(action(1000, 9, casting.START + 0x6D690000, 1000, 4112));
+    game.castProgress = function () return 0.1; end
+    eq(hud.myCast().name, 'Warp Ring', 'used after all: shown');
+    casting.packet_in(action(1000, 5, 4112, 1000, 0, 0));
+    now = now + 4;
     casting.bagItem = realBag;
     game.castProgress = function () return nil; end
     -- a ranged attack (12 begins, 2 ends): its bar while the game shows one; once one has landed, its length
