@@ -18,7 +18,8 @@ local cm = require('modules.ui.cmdmenu');
 -- a stand-in game: its focused menu, the clock, Escs sent
 local G;
 local function reset()
-    G = { now = 100, menu = '', on = true, front = true, busy = false, escs = 0, refuse = false, closes = true };
+    G = { now = 100, menu = '', on = true, front = true, busy = false, escs = 0, refuse = false, closes = true, engaged = false };
+    cm.sys.engaged = function () return G.engaged; end
     cm.sys.now = function () return G.now; end
     cm.sys.menu = function () return G.menu; end
     cm.sys.on = function () return G.on; end
@@ -124,6 +125,36 @@ test('Enter: with XIHQ on never the target\'s (talk, attack, a door, the command
     eq(taken(false), false, 'classic mode: the game\'s');
     eq(cm.enterTaken(true, function () error('boom'); end, function () error('boom'); end), true,
         'its checks failing: kept');
+end);
+
+-- In game: engaged, the command menu (Switch Target ... Disengage) stays up all the fight and Esc doesn't close it:
+-- three Escs every 10 s, and the player's own Escs went to it.
+test('while you fight the command menu is left be: no Esc, and none after the fight', function ()
+    reset();
+    G.closes = false;
+    G.engaged = true;
+    G.menu = 'playermo';
+    frames(400);
+    eq(G.escs, 0, 'no Esc all the fight');
+    G.engaged = false; G.menu = '';          -- disengaged: the game closes it
+    frames(5);
+    eq(cm.closing, nil, 'nothing left to close');
+    G.closes = true;
+    G.menu = 'playermo'; frames(1);          -- opened afterwards (a click): closed as before
+    eq(G.escs, 1, 'closed as before');
+end);
+
+test("Esc while you fight: the command menu is not a menu for it to go to", function ()
+    _G.ashita = _G.ashita or { memory = { find = function () return 0; end } };
+    local gs = require('lib.gamestate');
+    local was = gs.engaged;
+    gs.engaged = function () return true; end
+    eq(gs.openPiece('playermo', false), nil, 'fighting: nothing open');
+    eq(gs.openPiece('playermo', true), 'its chat line', 'its chat line still first');
+    eq(gs.openPiece('comyn', false), 'menu "comyn"', 'another menu still first');
+    gs.engaged = function () return false; end
+    eq(gs.openPiece('playermo', false), 'menu "playermo"', 'not fighting: the command menu first');
+    gs.engaged = was;
 end);
 
 return results;

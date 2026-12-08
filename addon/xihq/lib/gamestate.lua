@@ -38,11 +38,23 @@ M.FREE_MENUS = { [''] = true, inline = true, playermo = true, chatctrl = true };
 -- The game's own chat line and its mode picker: the keyboard is the line's while either is up.
 M.TYPING = { inline = true, chatctrl = true };
 
+---True while you fight (engaged: your status 1).
+function M.engaged()
+    local ok, r = pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local idx = mm:GetParty():GetMemberTargetIndex(0);
+        return idx ~= 0 and mm:GetEntity():GetStatus(idx) == 1;
+    end);
+    return ok and r == true;
+end
+
 ---The game's own piece that Esc should go to first (nil when none): an event, any menu with the focus (the
----command menu and the chat line included), or the chat line (inputOpen: Ashita says it is open).
+---command menu and the chat line included), or the chat line (inputOpen: Ashita says it is open). Not the
+---command menu while you fight: it is up all the while (Switch Target ... Disengage), and Esc doesn't close it.
 function M.openPiece(name, inputOpen)
     if M.event() then return 'an event'; end
     name = name or M.menu();
+    if name == 'playermo' and M.engaged() then name = ''; end
     if name ~= '' then return M.TYPING[name] and 'its chat line' or ('menu "' .. name .. '"'); end
     if inputOpen then return 'its chat line'; end
     return nil;

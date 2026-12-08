@@ -10,6 +10,8 @@
 *     it) and closed: an Esc the game reads (buttons.sys.keyTap, refused while a XIHQ text box has the keyboard:
 *     then it waits, no try counted). A few tries, 0.3 s apart; a menu that won't close is tried again later.
 *   - Classic mode (XIHQ off) leaves the game's menu as it is.
+*   - While you fight it is left be (hidden): the game keeps it up until you disengage, and Esc doesn't close it
+*     (in game: three Escs every 10 s, all the fight long).
 --]]
 
 local debug = require('lib.debug');
@@ -27,6 +29,7 @@ M.sys = {
     front = function () return true; end,              -- the game's window has the keyboard
     busy = function () return false; end,              -- something else is closing the menu already
     esc = function () error('no key tap'); end,        -- an Esc the game reads as a key press
+    engaged = function () return require('lib.gamestate').engaged(); end,   -- you fight
 };
 
 M.closing, M.gaveUp = nil, nil;
@@ -61,6 +64,13 @@ function M.tick()
         M.closing, M.gaveUp = nil, nil;
         return;
     end
+    local okE, engaged = pcall(s.engaged);
+    if okE and engaged == true then
+        if M.closing ~= 'fight' then log('cmdmenu: up while you fight: left be (hidden)'); end
+        M.closing, M.gaveUp = 'fight', nil;
+        return;
+    end
+    if M.closing == 'fight' then M.closing = nil; end
     if M.gaveUp and now - M.gaveUp < M.AGAIN then return; end
     if not M.closing then
         M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0, since = now }, nil;

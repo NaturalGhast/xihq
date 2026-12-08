@@ -1137,6 +1137,8 @@ end);
 
 test("Esc: the game's own pieces first (its menus, the command menu, its chat line), then XIHQ's windows, then the System menu", function ()
     local gamestate = require('lib.gamestate');
+    local wasEngaged = gamestate.engaged;
+    gamestate.engaged = function () return false; end   -- (fighting, the command menu is no piece: cmdmenu_spec)
     eq(gamestate.menuOpen('playermo'), true, 'command menu');
     eq(gamestate.menuOpen('inline'), true, 'its chat line');
     eq(gamestate.menuOpen('chatctrl'), true, 'the chat line\'s mode picker');
@@ -1164,6 +1166,7 @@ test("Esc: the game's own pieces first (its menus, the command menu, its chat li
     eq(ui.wm.isOpen('system'), true);
     eq(ui.escPress(nil, false), true, 'and Esc closes it again');
     eq(ui.wm.isOpen('system'), false);
+    gamestate.engaged = wasEngaged;
 end);
 
 test("with the game's own chat line open, XIHQ's keys don't act on what's typed (jump, windows, movement)", function ()

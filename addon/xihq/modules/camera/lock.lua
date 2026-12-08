@@ -9,6 +9,7 @@
 *
 * Esc: the game doesn't untarget a locked target (in game: Esc after Esc did nothing while locked on). So Esc with
 * the game locked on drops the lock first (its key), then the target (an Esc passed on once the game let go).
+* Fighting, only the lock: the game keeps the target you fight.
 *
 * The game keeps two lock flags: the camera's (AutoFollow) and the target's (Target LockedOnFlags bit 0, the
 * one its strafe and facing go by). A lock counts only with both: after a change of target the game was seen
@@ -64,6 +65,7 @@ M.sys = {
     end,
     press = function () end,   -- set by XIHQ: presses the game's lock key once
     untarget = function () end,   -- set by XIHQ: an Esc for the game (clears the target)
+    engaged = function () return require('lib.gamestate').engaged(); end,   -- you fight: the target stays
     busy = function () return false; end,   -- set by XIHQ: true while a game menu or an event has the keys (no press then)
     say = function () end,     -- set by XIHQ: a line in the chat
 };
@@ -158,7 +160,13 @@ function M.frame()
     if untarget then
         if not any then
             untarget = nil;
-            if tgt ~= 0 then M.sys.untarget(); debug.log('lock: the game let go: Esc for the target'); end
+            local okE, engaged = pcall(M.sys.engaged);
+            if okE and engaged == true then
+                debug.log('lock: the game let go (you fight: the target stays)');
+            elseif tgt ~= 0 then
+                M.sys.untarget();
+                debug.log('lock: the game let go: Esc for the target');
+            end
         elseif t - untarget.at > WAIT then
             untarget = nil;
             debug.log('lock: Esc: the game kept its lock');

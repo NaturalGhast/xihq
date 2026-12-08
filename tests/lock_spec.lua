@@ -350,4 +350,20 @@ test('Esc while locked, the game keeping its lock: no Esc sent, given up quietly
     lock.sys.untarget = function () end
 end);
 
+test('Esc while locked on and fighting: only the lock goes (the game keeps the target you fight)', function ()
+    fresh();
+    local escs = 0;
+    lock.sys.untarget = function () escs = escs + 1; gameEsc(); end
+    lock.sys.engaged = function () return true; end
+    game.target, game.locked = 7, true;
+    frames(10);
+    eq(lock.escape(), true, 'Esc taken');
+    frames(5);
+    eq(game.locked, false, 'lock off');
+    eq(escs, 0, 'no Esc for the target');
+    eq(game.target, 7, 'still targeted');
+    lock.sys.engaged = function () return false; end
+    lock.sys.untarget = function () end
+end);
+
 return results;
