@@ -331,6 +331,54 @@ function M.radius(e)
     return math.max(0.5, math.min(9, r)) + 0.15;
 end
 
+-- A creature's body as a box on the ground, by its height: half as long as it is tall each way along the way
+-- it faces (head and tail), a fifth as wide each side, up to most of its height. People: their outline.
+M.SOLID = { along = 0.5, across = 0.22, up = 0.85 };
+
+---e's body as a box (nil for people): middle x, y; feet z and top (height is negative up); facing (fx, fy);
+---half length a and half width b.
+function M.solid(e)
+    if M.person(e) then return nil; end
+    local h = M.height(e);
+    local face = M.facing(e);
+    local a, b = M.SOLID.along * h, M.SOLID.across * h;
+    if not face then a = math.max(a, b); b = a; face = 0; end
+    return { x = e.x, y = e.y, z = e.z - 0.05, top = e.z - M.SOLID.up * h, fx = math.cos(face), fy = math.sin(face),
+        a = a, b = b };
+end
+
+-- Whether the segment from the eye (ex, ez, ey) to (px, pz, py) passes through box s grown by g (0..1).
+local function cuts(s, g, ex, ez, ey, px, pz, py)
+    local function loc(x, z, y)
+        local dx, dy = x - s.x, y - s.y;
+        return dx * s.fx + dy * s.fy, -dx * s.fy + dy * s.fx, z;
+    end
+    local au, aw, az = loc(ex, ez, ey);
+    local bu, bw, bz = loc(px, pz, py);
+    local top = s.z + (s.top - s.z) * g;   -- (grown or shrunk from the ground up: a tail lies low)
+    local t0, t1 = 0, 1;
+    for _, ax in ipairs({ { au, bu, -s.a * g, s.a * g }, { aw, bw, -s.b * g, s.b * g }, { az, bz, top, s.z } }) do
+        local p0, d, lo, hi = ax[1], ax[2] - ax[1], ax[3], ax[4];
+        if math.abs(d) < 1e-9 then
+            if p0 < lo or p0 > hi then return false; end
+        else
+            local ta, tb = (lo - p0) / d, (hi - p0) / d;
+            if ta > tb then ta, tb = tb, ta; end
+            t0, t1 = math.max(t0, ta), math.min(t1, tb);
+            if t0 > t1 then return false; end
+        end
+    end
+    return t0 < 0.999;
+end
+
+---How much of a ring point (px, pz, py) shows past body s seen from the eye: 0 behind its core, 0.5 behind
+---its edge, 1 clear.
+function M.through(s, ex, ez, ey, px, pz, py)
+    if not s then return 1; end
+    if not cuts(s, 1, ex, ez, ey, px, pz, py) then return 1; end
+    return cuts(s, 0.85, ex, ez, ey, px, pz, py) and 0 or 0.5;
+end
+
 ---Whether markers are drawn now: XIHQ's UI shown, no event or cutscene, not faded out.
 function M.visible()
     if not M.arrowOn() and not M.ringOn() and not M.selfOn() then return false; end
@@ -799,6 +847,17 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local zf = M.ground(opts.idx or 'self', e.x, e.y, e.z, r, t);
         -- a wall (a fence) between the camera and part of the ring hides that part
         local seen = M.sight(opts.idx or 'self', cam, e.x, e.y, e.z, r, zf, t);
+        -- a creature's own body (a tail low along the ground) between the camera and part of the ring hides it
+        local body = M.solid(e);
+        if body and cam.view then
+            local ex, ez, ey = M.eye(cam.view);
+            local walls = seen;
+            seen = function (ang)
+                local gz = zf and zf(ang) or e.z;
+                return M.through(body, ex, ez, ey, e.x + math.cos(ang) * r, gz - 0.02, e.y + math.sin(ang) * r)
+                    * (walls and walls(ang) or 1);
+            end;
+        end
         if not M.xivRing(dl, cam, project, e, r, tint, a, covers, opts.kind == 'enemy', zf, seen) then
             M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers, zf, seen);
         end

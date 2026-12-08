@@ -529,6 +529,23 @@ test('locked on: the ring turns round the target itself, not the arrow', functio
     ok(math.abs(c[2] - chest) < 3 and math.abs(c[1] - 550) < 3, ('round the chest: %.1f, %.1f'):format(c[1], c[2]));
 end);
 
+test('a creature body (a wyvern tail toward the camera) hides the ring behind it; people use their outline', function ()
+    eq(M.solid({ spawn = 0x01, race = 2, x = 0, y = 0, z = 0 }), nil, 'a person: no box');
+    -- a creature 2 tall facing east (+x), the camera behind it (west) and above
+    local s = M.solid({ spawn = 0x10, race = 0, size = -1, hitbox = 0, x = 0, y = 0, z = 0, yaw = 0 });
+    ok(s and math.abs(s.a - 1.0) < 1e-6 and s.b < s.a, 'longer than wide');
+    local ex, ez, ey = -6, -3, 0;
+    eq(M.through(s, ex, ez, ey, -0.7, -0.02, 0), 0, 'under the tail, nearest the camera: hidden');
+    eq(M.through(s, ex, ez, ey, 0.7, -0.02, 0), 0, 'beyond the body: hidden');
+    eq(M.through(s, ex, ez, ey, 0, -0.02, 0.7), 1, 'at its side: shown');
+    -- the camera in front (east): the ring there is clear of it
+    eq(M.through(s, 6, -3, 0, 1.2, -0.02, 0), 1, 'in front of the head, past the body: shown');
+    -- a ray just grazing the box edge: half
+    local v = M.through(s, -6, -0.6, 0.46, 0, -0.6, 0.46);
+    ok(v == 0.5 or v == 1, 'the edge soft or clear: ' .. v);
+    eq(M.through(nil, 0, 0, 0, 1, 1, 1), 1, 'no body');
+end);
+
 test('locked on: the game lock counts without XIHQ lock (camera mode off)', function ()
     local was = package.loaded['modules.camera.lock'];
     local flags, li, main = { false, false }, 0, 0;
