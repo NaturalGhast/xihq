@@ -792,20 +792,42 @@ test("the game's camera up / down (the arrow keys, as its I / K) tilts the held 
     local yaw0, pitch0 = camera.O.yaw, camera.O.pitch;
     local c, f = getCam();
     local _, _, d = orbit.angles(c, f);
-    setCam(orbit.position(f, yaw0, pitch0 + 0.2, d), f);     -- the game moved it, no key held (its ground nudge)
+    setCam(orbit.position(f, yaw0, pitch0 + 0.1, d), f);     -- the game moved it, no key held (its ground nudge)
     keys({});
     camera.update();
     near(camera.O.pitch, pitch0, 'not kept');
     c, f = getCam();
     _, _, d = orbit.angles(c, f);
-    setCam(orbit.position(f, yaw0, pitch0 - 0.2, d), f);     -- K held: the game tilts its camera
+    setCam(orbit.position(f, yaw0, pitch0 - 0.1, d), f);     -- K held: the game tilts its camera
     keys({ 0x25 });
     camera.update();
-    near(camera.O.pitch, pitch0 - 0.2, 'kept');
-    near(select(2, drawn()), pitch0 - 0.2, 'drawn there');
+    near(camera.O.pitch, pitch0 - 0.1, 'kept');
+    near(select(2, drawn()), pitch0 - 0.1, 'drawn there');
     keys({});
     camera.update();
-    near(camera.O.pitch, pitch0 - 0.2, 'stays');
+    near(camera.O.pitch, pitch0 - 0.1, 'stays');
+end);
+
+test("the game's camera up / down tilting between XIHQ's writes (begin to end, as in game) is kept too", function ()
+    clock = clock + 1.5; camera.update();
+    local pitch0 = camera.O.pitch;
+    keys({ 0x17 });                                            -- I held (the up arrow)
+    for _ = 1, 5 do
+        camera.update();
+        camera.beginScene(true);
+        local c, f = getCam();                                 -- the game's camera code: up a little
+        local yaw, p, d = orbit.angles(c, f);
+        setCam(orbit.position(f, yaw, p + 0.02, d), f);
+        camera.endScene(true);
+    end
+    near(camera.O.pitch, pitch0 + 0.1, 'five frames of 0.02 kept', 1e-3);
+    keys({});
+    camera.update(); camera.beginScene(true);
+    local c, f = getCam();
+    local yaw, p, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw, p + 0.02, d), f);            -- the game nudging it with no key held
+    camera.endScene(true);
+    near(camera.O.pitch, pitch0 + 0.1, 'not kept', 1e-3);
 end);
 
 test('first person, lock-on and zoning give the camera back to the game', function ()

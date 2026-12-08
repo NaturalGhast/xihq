@@ -769,15 +769,18 @@ local function apply(phase)
             local yaw = orbit.angles(cam, focal);
             local turned = orbit.angleDiff(yaw, O.wroteYaw);
             if math.abs(turned) > 0.001 then O.yaw = O.yaw + turned; end
-            -- and its camera up / down (the arrow keys, as the game's I / K), only while they're held: otherwise the
-            -- game's own nudges over the ground would creep the pitch (in game: a steep pitch held after a reload,
-            -- that only a mouse look could level)
-            if L.camKeys and O.wrotePitch then
-                local _, pitch = orbit.angles(cam, focal);
-                local tilted = pitch - O.wrotePitch;
-                if math.abs(tilted) > 0.001 then O.pitch = clampPitch(O.pitch + tilted); end
-            end
         end
+    end
+    -- The game's camera up / down (the arrow keys, as its I / K) tilt the held camera too: the game moves its camera
+    -- up or down by them between XIHQ's writes (in game: 0.056 a frame, between begin and end), so the tilt is the
+    -- angle the camera is at now against the one written, both seen from the point orbited now. Only while those
+    -- keys are held: the game also nudges the camera up and down over the ground, which would creep the pitch (in
+    -- game: a steep pitch held after a reload, that only a mouse look could level).
+    if (phase == 'present' or phase == 'end') and O.adopt and L.camKeys and O.wrote then
+        local _, now = orbit.angles(cam, focal);
+        local _, wrote = orbit.angles(O.wrote, focal);
+        local tilted = now - wrote;
+        if math.abs(tilted) > 0.001 and math.abs(tilted) < 0.2 then O.pitch = clampPitch(O.pitch + tilted); end
     end
     -- camtrace while steering: which way the game's camera looks after its own code ran (its heading),
     -- against ours, and how far it moved the camera sideways across the ground (+ left of the view).
@@ -901,7 +904,7 @@ local function apply(phase)
     writePosition(addr, pos);
     if own then writeFocal(addr, focal); end
     O.wroteFocal = own and { x = focal.x, y = focal.y, z = focal.z } or nil;
-    O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist, O.wrotePitch = yaw, pos, phase, dist, O.pitch;
+    O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = yaw, pos, phase, dist;
 end
 
 ---/xihq camtrace: logs what the game does to the camera every frame for a few seconds.
