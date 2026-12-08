@@ -1,4 +1,4 @@
--- Target markers, research: the search for a model's bones (runs of points round the feet at a steady stride).
+-- Target markers, research: a model's bones, read where the game keeps them ([model+0x6B8] -> +0x14 -> matrices).
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
     local ok, err = xpcall(fn, debug.traceback);
@@ -9,86 +9,66 @@ local function ok(v, what) if not v then error(what or 'expected true', 2); end 
 
 package.loaded['lib.debug'] = { log = function () end };
 local B = require('modules.ui.targetbones');
-local realFloats = B.sys.floats;
+local realMatrix = B.sys.matrix;
 
--- a place of 4x4 matrices (stride 0x40), the bone's place at +0x30, round feet at (10, height -5, 20)
-local function skeleton(n, tall)
-    local f, size = {}, 0x40 * (n + 2);
-    for i = 0, size / 4 - 1 do f[i] = 0.5; end   -- filler: rotations and such
+-- a fake memory: model 0x1000, instance 0x5000, matrices at 0x9000; n bones up a 1.8 tall body, then junk
+local function memory(n, readableTo)
+    local u, mats = {}, {};
+    u[0x1000 + 0x6B8] = 0x5000;
+    u[0x5000 + 0x14] = 0x9000;
     for b = 0, n - 1 do
-        local base = (0x40 + b * 0x40) / 4;
-        f[base + 12], f[base + 13], f[base + 14] = 10 + 0.1 * (b % 3), -5 - tall * b / (n - 1), 20 - 0.05 * b;
+        local m = { [0] = 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10 + 0.1 * b, -5 - 1.8 * b / (n - 1), 20, 1 };
+        mats[0x9000 + b * 0x40] = m;
     end
-    return f, size;
+    mats[0x9000 + n * 0x40] = { [0] = 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 };
+    B.sys.readable = function (a, len) return a >= 0x1000 and a + len <= (readableTo or 0x100000); end
+    B.sys.u32 = function (a) return u[a] or 0; end
+    B.sys.matrix = function (a) return mats[a] or { [0] = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }; end
 end
 
-local said;
-B.sys.say = function (m) said = m; end
-local clock = 0;
-B.sys.now = function () clock = clock + 0.001; return clock; end   -- each look at the clock: a little time goes by
-
----Start a search and step it till it is done (as frames would). Returns the line said at the end and the frames taken.
-local function run(e, label)
-    said = nil; clock = 0;
-    local first = B.start(0x1000, e, label);
-    ok(first:find('searching'), first);
-    local frames = 0;
-    while B.busy() do
-        B.step(); frames = frames + 1;
-        ok(frames < 10000, 'never ends');
-    end
-    return said or '', frames;
-end
-
-test('a skeleton in the world is found, with its height and width, over several frames', function ()
-    local f, size = skeleton(20, 1.8);
-    B.sys.places = function (_, tick) for _ = 1, 20 do tick(); end return { { addr = 0x1000, size = size, name = '[model+674]' } }; end
-    B.sys.floats = function () return f; end
-    local line, frames = run({ x = 10, y = 20, z = -5 }, 'Test');
-    ok(line:find('in the world %[model%+674%]%+70 stride 40, 20 points'), line);   -- (the first bone's place)
-    ok(line:find('up 0.00..1.80'), line);
-    ok(frames > 1, 'all in one frame');
+test('the bones are read up to the first block that is not a matrix', function ()
+    memory(20);
+    local bones = B.read(0x1000);
+    ok(bones and #bones == 20, tostring(bones and #bones));
+    ok(math.abs(bones[20].h - -6.8) < 1e-6 and math.abs(bones[1].x - 10) < 1e-6);
+    local line = B.report(0x1000, { x = 10, y = 20, z = -5 }, 'Test');
+    ok(line:find('20 bones; x 10.00..11.90, height %-6.80..%-5.00, y 20.00..20.00; it stands at 10.00 %-5.00 20.00'), line);
 end);
 
-test('nothing round the feet: no world run', function ()
-    local f, size = skeleton(20, 1.8);
-    B.sys.places = function () return { { addr = 0x1000, size = size, name = 'x' } }; end
-    B.sys.floats = function () return f; end
-    local line = run({ x = 500, y = 500, z = 0 }, 'Far');
-    ok(line:find('in the world none') or line:find('no runs'), line);
+test('never more than MAX bones', function ()
+    memory(400);
+    ok(#B.read(0x1000) == B.MAX);
 end);
 
-test('an unreadable model says so', function ()
-    B.sys.places = function () return {}; end
-    ok(run({ x = 0, y = 0, z = 0 }, 'None'):find('not readable'), said);
+test('memory that cannot be read ends the bones there', function ()
+    memory(20, 0x9000 + 5 * 0x40);
+    ok(#B.read(0x1000) == 5);
 end);
 
-test('one search at a time; a long one gives up', function ()
-    B.sys.places = function (_, tick) while true do tick(); end end;
-    said = nil; clock = 0;
-    B.start(0x1000, { x = 0, y = 0, z = 0 }, 'Slow');
-    ok(B.start(0x1000, { x = 0, y = 0, z = 0 }, 'Again'):find('already'), 'second search started');
-    local frames = 0;
-    while B.busy() do B.step(); frames = frames + 1; ok(frames < 100000, 'never gives up'); end
-    ok(said and said:find('gave up'), tostring(said));
+test('no model, no skeleton, no bones: said', function ()
+    memory(20);
+    ok(B.report(0, { x = 0, y = 0, z = 0 }, 'A'):find('no model'));
+    B.sys.u32 = function () return 0; end
+    ok(B.report(0x1000, { x = 0, y = 0, z = 0 }, 'B'):find('no skeleton'));
 end);
 
-test('an error in the search is said, and ends it', function ()
-    B.sys.places = function () error('boom'); end
-    ok(run({ x = 0, y = 0, z = 0 }, 'Bad'):find('failed'), said);
-    ok(not B.busy());
+test('a matrix: 0 0 0 1 down the last column, rows of a sane size', function ()
+    ok(B.isMatrix({ [0] = 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1 }));
+    ok(not B.isMatrix({ [0] = 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 0 }));
+    ok(not B.isMatrix({ [0] = 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1 }));
+    ok(not B.isMatrix({ [0] = 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1e30, 4, 5, 1 }));
 end);
 
 test('NaN and infinity in memory are read as big numbers, never as other Lua values', function ()
     local ffi = require('ffi');
-    local bits = { 0xFFFFFFFF, 0x7FC00000, 0xFF800000, 0x7F800000, 0xFFFE0001, 0x3F800000 };
-    local buf = ffi.new('uint32_t[?]', 600);
-    for i = 0, 599 do buf[i] = bits[i % #bits + 1]; end
-    local f;
-    for _ = 1, 200 do f = realFloats(tonumber(ffi.cast('uintptr_t', buf)), 600); end   -- (often enough to be compiled)
-    for i = 0, 599 do ok(type(f[i]) == 'number', ('f[%d] is %s'):format(i, tostring(f[i]))); end
-    ok(f[5] == 1 and f[0] == 1e30, tostring(f[0]) .. ' ' .. tostring(f[5]));
-    B.runs(f, 600, function () return true; end, function () return 0; end);   -- no error
+    local bits = { 0xFFFFFFFF, 0x7FC00000, 0xFF800000, 0x7F800000, 0xFFFE0001, 0x3F800000, 0, 0 };
+    local buf = ffi.new('uint32_t[?]', 16);
+    for i = 0, 15 do buf[i] = bits[i % #bits + 1]; end
+    local m;
+    for _ = 1, 300 do m = realMatrix(tonumber(ffi.cast('uintptr_t', buf))); end   -- (often enough to be compiled)
+    for i = 0, 15 do ok(type(m[i]) == 'number', ('m[%d] is %s'):format(i, tostring(m[i]))); end
+    ok(m[0] == 1e30 and m[5] == 1, tostring(m[0]) .. ' ' .. tostring(m[5]));
+    ok(not B.isMatrix(m));
 end);
 
 return results;

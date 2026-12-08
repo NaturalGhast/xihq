@@ -974,8 +974,6 @@ end
 
 function M.draw()
     M.drawn = 0;
-    local tb = package.loaded['modules.ui.targetbones'];   -- a bones search under way: a little more of it
-    if tb then pcall(tb.step); end
     if not M.visible() then return; end
     local okF, fade = pcall(M.sys.strength);
     fade = okF and tonumber(fade) or 1;
@@ -1060,7 +1058,7 @@ function M.probe()
             deep and ('%.2f'):format(deep) or 'none', mine and ('%.2f'):format(mine.z) or '?');
 end
 
----/xihq targetmark bones: look for the target's bones in its model (research; reads only; see targetbones).
+---/xihq targetmark bones: the target's bones, read from its model (research; reads only; see targetbones).
 function M.bones()
     local ok, main = pcall(M.sys.targets);
     if not ok or not main or main == 0 then return 'Target markers bones: nothing targeted.'; end
@@ -1069,7 +1067,7 @@ function M.bones()
     local okA, actor = pcall(M.sys.actor, main);
     if not okA or not actor or actor == 0 then return 'Target markers bones: no model.'; end
     local name = e.name and tostring(e.name):gsub('%z.*', '') or tostring(main);
-    return require('modules.ui.targetbones').start(actor, e, ('%s (%d, height taken %.2f)'):format(name, main, M.height(e)));
+    return require('modules.ui.targetbones').report(actor, e, ('%s (%d, height taken %.2f)'):format(name, main, M.height(e)));
 end
 
 ---/xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1].
