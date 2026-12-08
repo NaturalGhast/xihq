@@ -595,4 +595,117 @@ test('the event\'s NPC leaving the world: its choice cancelled with Esc, XIHQ\'s
     if not ok then error(err, 0); end
 end);
 
+-- An event's start packet as the server sends it: UniqueNo at 0x04, ActIndex at 0x08 (0x032, 0x033) or at
+-- 0x28 after the eight numbers (0x034).
+local function u32(n) return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256); end
+local function u16(n) return string.char(n % 256, math.floor(n / 256) % 256); end
+local function startPacket(id, sid, idx)
+    if id == 0x034 then
+        return '\52\26\0\0' .. u32(sid) .. u32(4) .. string.rep('\0', 28) .. u16(idx) .. string.rep('\0', 10);
+    end
+    return string.char(id) .. '\0\0\0' .. u32(sid) .. u16(idx) .. string.rep('\0', 10);
+end
+
+test('the event\'s NPC is kept from its start packet, when it stood in the world then', function ()
+    package.loaded['lib.eventdata'] = nil;
+    local data = require('lib.eventdata');
+    local world = { [651] = 17199755 };
+    data.inWorld = function (idx, id) return world[idx] == id; end
+    data.entityName = function (idx) return idx == 651 and 'Treasure Casket' or 'Natghast'; end
+    data.packet_in({ id = 0x034, data = startPacket(0x034, 17199755, 651) });
+    local id, name = data.startedBy(651);
+    eq(id, 17199755, '0x034: its id'); eq(name, 'Treasure Casket', 'its name');
+    eq(data.params[0], 4, 'the numbers still read');
+    eq(data.startedBy(652), nil, 'another index: none');
+    data.packet_in({ id = 0x032, data = startPacket(0x032, 17199756, 652) });
+    eq(data.startedBy(652), nil, 'not in the world when it started (an event\'s own entity): none');
+    world[653] = 17199757;
+    data.packet_in({ id = 0x032, data = startPacket(0x032, 17199757, 653) });
+    eq(data.startedBy(653), 17199757, '0x032');
+end);
+
+test('a choice back after its NPC left (a casket despawned under the game\'s chat line): Esc at once', function ()
+    local saved = {};
+    for _, k in ipairs({ 'imgui', 'modules.ui.theme', 'modules.ui.widgets', 'modules.ui.windows.choice', 'lib.gamestate', 'lib.debug' }) do
+        saved[k] = package.loaded[k];
+    end
+    package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
+    package.loaded['modules.ui.theme'] = { s = 1, u32 = function () return 0; end };
+    package.loaded['modules.ui.widgets'] = { measure = function () return 100, 14; end };
+    package.loaded['lib.gamestate'] = {};
+    package.loaded['lib.debug'] = { on = false, log = function () end };
+    package.loaded['modules.ui.windows.choice'] = nil;
+    local ok, err = pcall(function ()
+        local choice = require('modules.ui.windows.choice');
+        local now, sid, was, taps = 0, nil, 17199755, {};
+        choice.now = function () return now; end
+        choice.presence = function () return sid; end
+        choice.startedBy = function (idx) if idx == 651 and was then return was, 'Treasure Casket'; end end
+        choice.menu = function () return choice.MENU; end
+        choice.serverOn = function () return false; end
+        choice.tap = function (k) taps[#taps + 1] = k; end
+        -- what load finds for the NPC
+        local id, goneAt, name = choice.asker(651);
+        eq(id, 17199755, 'watched by the id it started with'); eq(goneAt, -math.huge, 'gone already');
+        eq(name, 'Treasure Casket', 'its name (the casket\'s hints go)');
+        sid = 17199999;
+        id, goneAt = choice.asker(651);
+        eq(id, 17199755, 'its index another\'s: the event\'s NPC'); eq(goneAt, -math.huge, 'gone already');
+        sid = 17199755;
+        id, goneAt = choice.asker(651);
+        eq(id, 17199755, 'there'); eq(goneAt, nil, 'not gone');
+        was, sid = nil, nil;
+        id = choice.asker(651);
+        eq(id, nil, 'never in the world: nothing to watch');
+        -- the box loaded with its NPC gone: Esc the same frame, never drawn
+        was, sid = 17199755, nil;
+        hints.forget();
+        hints.where = function () return 103, 651, 'Treasure Casket', '10,20'; end
+        hints.line(say(12, 0));
+        local s2, g2, n2 = choice.asker(651);
+        choice.q = { question = 'Which item will you obtain?', cursor = 1, npc = n2, npcAt = 651, sid = s2, goneAt = g2,
+            list = { { 'A potion.', 0 } } };
+        now = 4893;
+        choice.tick(true);
+        eq(taps[1], 0x01, 'Esc at once');
+        eq(choice.q.gone ~= nil, true, 'XIHQ\'s box gone');
+        eq(#hints.hints, 0, 'the casket\'s hints gone');
+    end);
+    for k, v in pairs(saved) do package.loaded[k] = v; end
+    if not ok then error(err, 0); end
+end);
+
+test('a number box opened with its asker gone already: nothing given at once', function ()
+    local saved = {};
+    for _, k in ipairs({ 'imgui', 'modules.ui.theme', 'modules.ui.widgets', 'modules.ui.numbox' }) do saved[k] = package.loaded[k]; end
+    package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
+    package.loaded['modules.ui.theme'] = { s = 1, u32 = function () return 0; end };
+    package.loaded['modules.ui.widgets'] = { measure = function () return 10, 10; end, text = function () end };
+    package.loaded['modules.ui.numbox'] = nil;
+    local ok, err = pcall(function ()
+        local nb = require('modules.ui.numbox');
+        local open, given = true, {};
+        nb.state = function () return open and { obj = 1, kind = 2, max = 2, numeric = true } or nil; end
+        nb.answer = function (t) given[#given + 1] = t; open = false; return true; end
+        nb.asker = function () return 651; end
+        nb.entityName = function () return ''; end   -- gone: no name left
+        nb.zone = function () return 103; end
+        nb.params = function () return { [0] = 4 }; end
+        nb.at = function () return '10,20'; end
+        nb.now = function () return 5; end
+        nb.presence = function () return nil; end
+        nb.startedBy = function () return 17199755, 'Treasure Casket'; end
+        hints.forget();
+        hints.where = function () return 103, 651, 'Treasure Casket', '10,20'; end
+        hints.line(say(12, 0));
+        nb.tick(true);
+        eq(given[1], '', 'nothing given, the frame it opens');
+        eq(#hints.hints, 0, 'the casket\'s hints gone');
+        nb.tick(true);
+        eq(nb.shown(), false, 'the box closed');
+    end);
+    for k, v in pairs(saved) do package.loaded[k] = v; end
+    if not ok then error(err, 0); end
+end);
+
 return results;

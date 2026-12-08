@@ -7,8 +7,8 @@
 * button (green: still possible; red: ruled out by the hints, still clickable), the hints so far beside them
 * (lib/caskethints), and Give Up.
 *
-* The asker leaving the world (a casket despawning) gives the box nothing, as Give Up does: the game's box
-* and XIHQ's close, and the casket's hints go.
+* The asker leaving the world (a casket despawning), or gone already when the box opens, gives the box nothing,
+* as Give Up does: the game's box and XIHQ's close, and the casket's hints go.
 * (nothing given: the server spends no chance on it).
 --]]
 
@@ -38,6 +38,7 @@ M.presence = function (idx)
     if ent:GetRawEntity(idx) == nil or (tonumber(ent:GetRenderFlags0(idx)) or 0) == 0 then return nil; end
     return tonumber(ent:GetServerId(idx)) or 0;
 end
+M.startedBy = function (idx) return require('lib.eventdata').startedBy(idx); end   -- the event's NPC, as started
 M.GONE_WAIT = 0.5;   -- seconds an NPC must stay gone (not a frame's flicker)
 -- Where an entity stands, to the yalm (a casket never moves; a new one in its index stands elsewhere).
 M.at = function (idx)
@@ -79,6 +80,11 @@ function M.tick(on)
         q.sid = okP and sid or nil;   -- nil: not in the world to begin with (nothing to watch)
     end
     local name = okA and idx and select(2, pcall(M.entityName, idx)) or nil;
+    -- the NPC that started the event gone already (or its index another's): closed at once
+    local okW, was, wasName = pcall(M.startedBy, idx);
+    if okA and idx and okW and was and q.sid ~= was then
+        q.sid, q.goneAt, name = was, -math.huge, wasName or name;
+    end
     if st.max == 2 and type(name) == 'string' and name == ne.CASKET then
         q.casket = true;
         local p = M.params()[0];
@@ -87,6 +93,7 @@ function M.tick(on)
     end
     M.q = q;
     debug.log('numbox: open (%d digits%s)', st.max, q.casket and ', a Treasure Casket' or '');
+    if q.goneAt then M.watch(q); end
 end
 
 ---The asker gone from the world (or its index another's): nothing given, the casket's hints forgotten.

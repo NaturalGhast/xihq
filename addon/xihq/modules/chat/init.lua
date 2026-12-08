@@ -276,8 +276,9 @@ end
 -- ---------------------------------------------------------------- input
 
 ---True when it's safe to take a key press to open the input line (and, when not, why).
--- The event's own message boxes: open while it talks; '/' may still open the line over them.
-local EVENT_BOXES = { rem4line = true, rem4li2 = true };
+-- The event's own message boxes and its choice: open while it talks or asks; '/' may still open the line over
+-- them (over a choice the game's own line would come up, and XIHQ's choice box close).
+local EVENT_BOXES = { rem4line = true, rem4li2 = true, query = true };
 -- The game's command menu (on a target, or from a click on nothing): '/' opens XIHQ's line over it, as the game
 -- opens its own there (refused, the '/' reached the game and its own chat line came up). Enter stays the
 -- menu's. It has no text box, so nothing typed there is taken from it.

@@ -435,12 +435,18 @@ test('in an event only / opens the line (for !release), over the event\'s messag
     local sl = { key = 0x35, down = true, blocked = false };
     chat.key_data(sl);
     eq(sl.blocked, true, '/ taken'); eq(chat.C.openWith, '/', 'opens with a slash');
-    -- another game menu in the event (its choices): not even /
+    -- the event's choice: XIHQ's line too (the game's own would come up over it), the choice left open
     chat.C.openWith = nil; chat.C.suppress = false;
     gs.menu = function () return 'query'; end
     sl = { key = 0x35, down = true, blocked = false };
     chat.key_data(sl);
-    eq(chat.C.openWith, nil, 'not over a choice');
+    eq(sl.blocked, true, '/ kept from the game over a choice'); eq(chat.C.openWith, '/', 'XIHQ\'s line over a choice');
+    -- another game menu in the event (a number box): not even /
+    chat.C.openWith = nil; chat.C.suppress = false;
+    gs.menu = function () return 'passinpu'; end
+    sl = { key = 0x35, down = true, blocked = false };
+    chat.key_data(sl);
+    eq(sl.blocked, false, 'the number box keeps its keys'); eq(chat.C.openWith, nil, 'not over a number box');
     gs.event, gs.menu = realE, realM;
     chat.C.openWith = saved;
 end);

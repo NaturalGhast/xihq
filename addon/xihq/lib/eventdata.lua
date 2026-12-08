@@ -41,6 +41,23 @@ M.ascii = function (s) return require('lib.xichars').fold(s); end
 
 M.params = {};   -- the number parameters of the event that started last (S2C 0x034)
 
+M.actor = nil;   -- the event's NPC as its start packet (0x032/0x033/0x034) names it: id, index, name, seen
+-- Seams: whether idx holds server id id in the world; an entity's name.
+M.inWorld = function (idx, id)
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    return ent:GetRawEntity(idx) ~= nil and (tonumber(ent:GetRenderFlags0(idx)) or 0) ~= 0
+        and tonumber(ent:GetServerId(idx)) == id;
+end
+M.entityName = function (idx) return AshitaCore:GetMemoryManager():GetEntity():GetName(idx); end
+
+---The NPC that started the running event at idx, when it was in the world then: its server id and name.
+---nil for another index, or one never in the world (an event's own entity: nothing to watch).
+function M.startedBy(idx)
+    local a = M.actor;
+    if a and a.seen and a.index == idx then return a.id, a.name; end
+    return nil;
+end
+
 ---packet_in: keeps the number parameters an event starts with (its text's 0A n numbers).
 M.updated = nil;   -- the last event update's numbers (S2C 0x05C, u32[8] from 0x04): for /xihq debug
 
@@ -63,6 +80,15 @@ local function u32le(data, at)   -- at: 0-based
     return b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
 end
 
+-- An event's start: its NPC (UniqueNo at 0x04, ActIndex at idxAt), and whether it stands in the world now.
+local function started(data, idxAt)
+    local b1, b2 = data:byte(idxAt + 1, idxAt + 2);
+    local id, idx = u32le(data, 0x04), b1 + b2 * 0x100;
+    local okW, seen = pcall(M.inWorld, idx, id);
+    local okN, name = pcall(M.entityName, idx);
+    M.actor = { id = id, index = idx, seen = okW and seen == true, name = okN and name or nil };
+end
+
 function M.packet_in(e)
     -- an event with strings (0x033: UniqueNo, ActIndex, EventNum, EventPara, Mode, String[4][16] at 0x10,
     -- Data[8] at 0x50), and their update (0x05D: num[8] at 0x04, then the strings at 0x24)
@@ -71,13 +97,18 @@ function M.packet_in(e)
         local p = {};
         for i = 0, 7 do p[i] = u32le(e.data, 0x50 + i * 4); end
         M.params = p;
+        started(e.data, 0x08);
         return;
     end
     if e.id == 0x05D and e.data and #e.data >= 0x64 then
         M.strings = strings(e.data, 0x24) or {};
         return;
     end
-    if e.id == 0x032 then M.strings = {}; return; end
+    if e.id == 0x032 then
+        M.strings = {};
+        if e.data and #e.data >= 0x0A then started(e.data, 0x08); end
+        return;
+    end
     if e.id == 0x05C and e.data and #e.data >= 0x24 then
         local u = {};
         for i = 0, 7 do
@@ -97,6 +128,7 @@ function M.packet_in(e)
     end
     M.params = p;
     M.strings = {};
+    if #e.data >= 0x2A then started(e.data, 0x28); end
 end
 
 -- ---------------------------------------------------------------- the event engine
