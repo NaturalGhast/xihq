@@ -66,8 +66,9 @@ int xihq_cur_GetSystemMetrics(int i) __asm__("GetSystemMetrics");
 unsigned xihq_cur_GetDpiForWindow(void* hwnd) __asm__("GetDpiForWindow");
 ]]);
 
--- A cursor's visible pixels: drawn on white and on black, a pixel that differs from either is part of it.
--- { w, h (visible), size (its picture), hx, hy }, or nil.
+-- A cursor's solid pixels, as the import's box counts XIV's (alpha at least half; a faint shadow left out):
+-- drawn on white and on black, a pixel's alpha is 1 - (on white - on black) / 255; inverted ones count too.
+-- { w, h (solid), size (its picture), hx, hy }, or nil.
 local function measureCursor(hc)
     if hc == nil then return nil; end
     local ii = ffi.new('xihq_cur_iconinfo');
@@ -100,7 +101,10 @@ local function measureCursor(hc)
     for y = 0, h - 1 do
         for x = 0, w - 1 do
             local i = y * w + x;
-            if bit.band(px[1][i], 0xFFFFFF) ~= 0xFFFFFF or bit.band(px[2][i], 0xFFFFFF) ~= 0 then
+            local wp, bp = px[1][i], px[2][i];
+            local diff = 0;   -- (on white - on black), summed over the three channels
+            for sh = 0, 16, 8 do diff = diff + bit.band(bit.rshift(wp, sh), 0xFF) - bit.band(bit.rshift(bp, sh), 0xFF); end
+            if diff <= 3 * 127 then   -- alpha >= half (an inverted pixel is negative)
                 if x < x0 then x0 = x; end
                 if x > x1 then x1 = x; end
                 if y < y0 then y0 = y; end
@@ -367,13 +371,21 @@ local function loadImported()
     local out = {};
     for kind, e in pairs(list) do
         if type(e) == 'table' and type(e.file) == 'string' then
-            local tex = gfx.file(dir .. e.file);
-            if tex then
-                local hot = type(e.hot) == 'table' and e.hot or {};
-                local box = type(e.box) == 'table' and e.box or nil;   -- { x0, y0, x1, y1 }: its visible pixels
-                out[kind] = { tex = tex, w = tonumber(e.w) or 32, h = tonumber(e.h) or 32,
-                    hx = tonumber(hot[1] or hot.x) or 0, hy = tonumber(hot[2] or hot.y) or 0,
-                    artH = box and (tonumber(box[4]) or 0) - (tonumber(box[2]) or 0) or nil };
+            local sets = {};
+            for _, v in ipairs({ e, type(e.small) == 'table' and e.small or nil }) do
+                local tex = type(v.file) == 'string' and gfx.file(dir .. v.file) or nil;
+                if tex then
+                    local hot = type(v.hot) == 'table' and v.hot or {};
+                    local box = type(v.box) == 'table' and v.box or nil;   -- { x0, y0, x1, y1 }: its solid pixels
+                    local w, h = tonumber(v.w) or 32, tonumber(v.h) or 32;
+                    sets[#sets + 1] = { tex = tex, w = w, h = h, size = tonumber(v.size) or h,
+                        hx = tonumber(hot[1] or hot.x) or 0, hy = tonumber(hot[2] or hot.y) or 0,
+                        artH = box and (tonumber(box[4]) or 0) - (tonumber(box[2]) or 0) or nil };
+                end
+            end
+            if #sets > 0 then
+                table.sort(sets, function (a, b) return a.size < b.size; end);
+                out[kind] = sets;
             end
         end
     end
@@ -387,20 +399,38 @@ function M.reload() imported, triedAt = nil, -100; end
 
 -- ---------------------------------------------------------------- size
 
--- XIV's arrow fills this much of its picture's height (measured: 80 of 128), when the import gives no box.
-M.ART_FRAC = 0.625;
+-- XIV's arrow is solid over this much of its picture's height (66 of 128), when the import gives no box.
+M.ART_FRAC = 66 / 128;
 M.DRAWN_H = 25;      -- the drawn arrow's height, in its own units (-2 .. 23)
 M.ARROW_H = 19;      -- Windows' standard arrow (32 px cursor at 100%) when it can't be measured
 
----The height of the imported cursors' arrow art, in their pictures' pixels: one figure for all, so the
----cursors keep XIV's sizes to one another.
-local function artHeight(list)
-    local a = list.arrow;
-    if a and a.artH and a.artH > 0 then return a.artH; end
-    if a then return a.h * M.ART_FRAC; end
-    for _, e in pairs(list) do return (e.artH and e.artH > 0) and e.artH or e.h * M.ART_FRAC; end
-    return 80;
+---The height of XIV's arrow art in a picture size's pixels (64, 128): its box, else as the size gives. One
+---figure for all kinds of that size, so the cursors keep XIV's sizes to one another.
+local function artHeight(list, size)
+    local best;
+    for _, set in ipairs(list.arrow or {}) do
+        if set.size == size and set.artH and set.artH > 0 then return set.artH; end
+        if set.artH and set.artH > 0 and not best then best = set.artH * size / set.size; end
+    end
+    return best or size * M.ART_FRAC;
 end
+
+---The picture size to draw from for an arrow h tall: the smallest whose arrow is at least that tall (scaled
+---down, never up, while one is), else the largest.
+local function pickSize(list, h)
+    local sizes, seen = {}, {};
+    for _, sets in pairs(list) do
+        for _, set in ipairs(sets) do
+            if not seen[set.size] then seen[set.size] = true; sizes[#sizes + 1] = set.size; end
+        end
+    end
+    table.sort(sizes);
+    for _, sz in ipairs(sizes) do
+        if artHeight(list, sz) >= h then return sz; end
+    end
+    return sizes[#sizes];
+end
+M.pickSize = function (h) return pickSize(loadImported() or {}, h); end
 
 local lastSaid;
 ---Windows' arrow height, in the game's drawing pixels (ImGui's): what it is on screen, taken into the size the
@@ -527,9 +557,12 @@ M.IMPORTED_AS = { mining = 'interact', logging = 'interact', harvesting = 'inter
 ---h: the arrow's height to match (M.size); every kind is drawn at the scale that gives its arrow that height.
 function M.drawCursor(dl, kind, x, y, h)
     local list = loadImported() or {};
-    local tex = list[kind] or list[M.IMPORTED_AS[kind] or ''];
-    if tex then
-        local k = h / artHeight(list);
+    local sets = list[kind] or list[M.IMPORTED_AS[kind] or ''];
+    if sets then
+        local want = pickSize(list, h);
+        local tex = sets[#sets];
+        for _, set in ipairs(sets) do if set.size >= want then tex = set; break; end end
+        local k = h / artHeight(list, tex.size);
         local x0, y0 = x - tex.hx * k, y - tex.hy * k;
         dl:AddImage(tex.tex.ptr, { x0, y0 }, { x0 + tex.w * k, y0 + tex.h * k }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
         return 'imported';

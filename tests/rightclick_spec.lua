@@ -355,11 +355,11 @@ test('hover cursor: every kind draws; FFXIV\'s imported cursors are used when th
     local img;
     dl = setmetatable({ AddImage = function (_, ptr, p0) img = { ptr, p0[1], p0[2] }; end },
         { __index = function () return function () end; end });
-    -- (no box: the art is taken as 0.625 of the picture, 20 of 32; drawn for an arrow 20 tall: at 1:1)
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 20), 'imported');
+    -- (no box: the art is taken as 66/128 of the picture, 16.5 of 32; drawn for an arrow 16.5 tall: at 1:1)
+    eq(cursor.drawCursor(dl, 'talk', 100, 100, 16.5), 'imported');
     eq(img[1], 7, 'the imported texture'); eq(img[2], 98, 'hotspot x'); eq(img[3], 97, 'hotspot y');
-    eq(cursor.drawCursor(dl, 'attack', 100, 100, 20), 'drawn', 'not imported: drawn');
-    -- the import's own: 128 px pictures, the art 80 of them: for an arrow 40 tall, drawn at half; gathering
+    eq(cursor.drawCursor(dl, 'attack', 100, 100, 16.5), 'drawn', 'not imported: drawn');
+    -- the import's own: 128 px pictures, the art 66 of them: for an arrow 33 tall, drawn at half; gathering
     -- points get its interact cursor
     f = io.open(path, 'w');
     f:write("-- Written by xihq-xivimport" .. string.char(10) .. "return { talk = { file = 'talk.png', hot = { 64, 48 }, w = 128, h = 128, scale = 2 },"
@@ -370,11 +370,11 @@ test('hover cursor: every kind draws; FFXIV\'s imported cursors are used when th
     local box;
     dl = setmetatable({ AddImage = function (_, ptr, p0, p1) box = { ptr, p0[1], p0[2], p1[1] - p0[1] }; end },
         { __index = function () return function () end; end });
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 40), 'imported');
+    eq(cursor.drawCursor(dl, 'talk', 100, 100, 33), 'imported');
     eq(box[2], 68, 'hotspot x / 2'); eq(box[3], 76, 'hotspot y / 2'); eq(box[4], 64, 'drawn at half size');
-    eq(cursor.drawCursor(dl, 'mining', 100, 100, 40), 'imported', 'no mining cursor in XIV');
+    eq(cursor.drawCursor(dl, 'mining', 100, 100, 33), 'imported', 'no mining cursor in XIV');
     eq(box[1], 9, 'its interact cursor');
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 60), 'imported'); eq(box[4], 96, 'for a taller arrow');
+    eq(cursor.drawCursor(dl, 'talk', 100, 100, 49.5), 'imported'); eq(box[4], 96, 'for a taller arrow');
     gfx.file = realFile;
     cursor.reload();
     os.remove(path);
@@ -606,6 +606,52 @@ test('click to target self: off, a click on you lands on whoever is behind you; 
     local _, idx = cursor.under(50, 50);
     eq(idx, nil, 'no hover cursor over yourself');
     targeting.camera, targeting.boxes, targeting.myIndex, targeting.selfClick = realCam, realBoxes, realMe, realSelf;
+end);
+
+test("hover cursor size: XIV's 64 px pictures below their arrow's height, the 128 px ones above; hotspots exact", function ()
+    local cursor = require('modules.ui.cursor');
+    local realSys = cursor.sys;
+    local path = os.tmpname();
+    local f = io.open(path, 'w');
+    f:write("return { arrow = { file = 'arrow.png', hot = { 64, 48 }, w = 128, h = 128, size = 128, box = { 63, 45, 99, 111 },"
+        .. " small = { file = 'arrow_64.png', hot = { 32, 24 }, w = 64, h = 64, size = 64, box = { 31, 21, 49, 54 } } },"
+        .. " attack = { file = 'attack.png', hot = { 64, 48 }, w = 128, h = 128, size = 128,"
+        .. " small = { file = 'attack_64.png', hot = { 32, 24 }, w = 64, h = 64, size = 64 } },"
+        .. " talk = { file = 'talk.png', hot = { 64, 48 }, w = 128, h = 128, size = 128 } }");
+    f:close();
+    local gfx = require('modules.ui.gfx');
+    local realFile = gfx.file;
+    gfx.file = function (p) return { ptr = p:find('_64', 1, true) and 64 or 128 }; end
+    cursor.sys = setmetatable({ cursorsFile = function () return path; end, now = function () return 2000; end },
+        { __index = realSys });
+    cursor.reload();
+    local got;
+    local dl = setmetatable({ AddImage = function (_, ptr, p0, p1) got = { ptr, p0[1], p0[2], p1[1] - p0[1] }; end },
+        { __index = function () return function () end; end });
+    -- Windows' arrow 19 tall: the 64 px set (its arrow 33 solid), scaled down
+    eq(cursor.pickSize(19), 64, 'small set for 19');
+    cursor.drawCursor(dl, 'attack', 500, 300, 19);
+    local k = 19 / 33;
+    eq(got[1], 64, 'the 64 px picture');
+    eq(math.abs(got[4] - 64 * k) < 1e-9, true, 'its width');
+    eq(math.abs(got[2] + 32 * k - 500) < 1e-9 and math.abs(got[3] + 24 * k - 300) < 1e-9, true, 'hotspot on the point');
+    -- 50 tall: more than the small arrow, so the 128 px set (its arrow 66), scaled down
+    eq(cursor.pickSize(50), 128, 'big set for 50');
+    cursor.drawCursor(dl, 'attack', 500, 300, 50);
+    k = 50 / 66;
+    eq(got[1], 128, 'the 128 px picture');
+    eq(math.abs(got[2] + 64 * k - 500) < 1e-9 and math.abs(got[3] + 48 * k - 300) < 1e-9, true, 'hotspot on the point (128)');
+    -- taller than both: the biggest, scaled up
+    eq(cursor.pickSize(90), 128, 'the biggest for 90');
+    -- a kind with no small picture: its 128 one, at the 128 set's scale
+    cursor.drawCursor(dl, 'talk', 500, 300, 19);
+    k = 19 / 66;
+    eq(got[1], 128, 'talk: only 128');
+    eq(math.abs(got[4] - 128 * k) < 1e-9, true, 'talk: at the same size as the arrow would be');
+    gfx.file = realFile;
+    os.remove(path);
+    cursor.reload();
+    cursor.sys = realSys;
 end);
 
 return results;
