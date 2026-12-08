@@ -343,8 +343,60 @@ function M.across(cam, w)
     return math.abs(p._11) * cam.vw * 0.5 * (cam.kx or 1) / w;
 end
 
----Where e's body covers the screen, for M.shows: nil when behind the camera.
+-- The convex hull of points { x, y } (screen), in order round it.
+local function hull(pts)
+    table.sort(pts, function (p, q) return p[1] < q[1] or (p[1] == q[1] and p[2] < q[2]); end);
+    local function cross(o, a, b) return (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1]); end
+    local lower, upper = {}, {};
+    for _, p in ipairs(pts) do
+        while #lower >= 2 and cross(lower[#lower - 1], lower[#lower], p) <= 0 do lower[#lower] = nil; end
+        lower[#lower + 1] = p;
+    end
+    for i = #pts, 1, -1 do
+        local p = pts[i];
+        while #upper >= 2 and cross(upper[#upper - 1], upper[#upper], p) <= 0 do upper[#upper] = nil; end
+        upper[#upper + 1] = p;
+    end
+    lower[#lower] = nil; upper[#upper] = nil;
+    for _, p in ipairs(upper) do lower[#lower + 1] = p; end
+    return lower;
+end
+
+---A creature's body on the screen, from its bones' box: the hull of the box's corners (nil: behind the camera).
+local function boxCover(cam, project, e, sh)
+    local face = M.facing(e) or 0;
+    local fx, fy = math.cos(face), math.sin(face);
+    local pts, near, depth = {}, math.huge, nil;
+    for _, u in ipairs({ sh.u0, sh.u1 }) do
+        for _, w in ipairs({ sh.w0, sh.w1 }) do
+            for _, up in ipairs({ sh.low, sh.top }) do
+                local px, py, pw = project(cam, e.x + u * fx - w * fy, e.z - up, e.y + u * fy + w * fx);
+                if not px then return nil; end
+                pts[#pts + 1] = { px, py };
+                if pw then near = math.min(near, pw); depth = depth or pw; end
+            end
+        end
+    end
+    local poly = hull(pts);
+    if #poly < 3 then return nil; end
+    local left, right, top, bottom = math.huge, -math.huge, math.huge, -math.huge;
+    for _, p in ipairs(poly) do
+        left, right = math.min(left, p[1]), math.max(right, p[1]);
+        top, bottom = math.min(top, p[2]), math.max(bottom, p[2]);
+    end
+    local _, _, fw = project(cam, e.x, e.z, e.y);
+    local kx = M.across(cam, fw or depth) or 50;
+    return { poly = poly, near = near < math.huge and near or nil, feather = math.max(2 * theme.s, 0.03 * kx),
+        left = left, right = right, top = top, bottom = bottom };
+end
+
+---Where e's body covers the screen, for M.shows: nil when behind the camera. A creature: the box round its
+---bones; a person: their outline, as tall as their bones.
 function M.cover(cam, project, e)
+    if not M.person(e) then
+        local sh = M.shape(e);
+        if sh then return boxCover(cam, project, e, sh); end
+    end
     local h = M.height(e);
     local fx, fy, fw = project(cam, e.x, e.z, e.y);
     local hx, hy = project(cam, e.x, e.z - h, e.y);
@@ -367,7 +419,30 @@ function M.shows(x, y, d, covers)
     if not covers then return 1; end
     local v = 1;
     for _, c in ipairs(covers) do
-        if (not d or not c.near or d > c.near) and x > c.left and x < c.right
+        if c.poly then
+            if (not d or not c.near or d > c.near) and x > c.left and x < c.right and y > c.top and y < c.bottom then
+                -- inside the hull: how far in from its nearest edge, over the feather
+                local poly, inside = c.poly, math.huge;
+                local area = 0;
+                for i = 1, #poly do
+                    local a, b = poly[i], poly[i % #poly + 1];
+                    area = area + (a[1] * b[2] - b[1] * a[2]);
+                end
+                local sign = area >= 0 and 1 or -1;
+                for i = 1, #poly do
+                    local a, b = poly[i], poly[i % #poly + 1];
+                    local ex, ey = b[1] - a[1], b[2] - a[2];
+                    local len = math.sqrt(ex * ex + ey * ey);
+                    if len > 1e-6 then
+                        inside = math.min(inside, sign * (ex * (y - a[2]) - ey * (x - a[1])) / len);
+                    end
+                end
+                if inside > 0 then
+                    local m = math.max(0, math.min(1, 1 - inside / c.feather));
+                    if m < v then v = m; end
+                end
+            end
+        elseif (not d or not c.near or d > c.near) and x > c.left and x < c.right
             and y > c.top and y < c.bottom then
             local span = c.fy - c.hy;
             local f = span > 0 and (c.fy - y) / span or 0;
@@ -965,7 +1040,9 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     end
     if opts.ring then
         local r = M.radius(e) * (opts.ringScale or 1);
-        local covers = { M.cover(cam, project, e) };
+        -- the target's own body: a person's outline; a creature's box is looked through in the world below
+        local covers = {};
+        if M.person(e) or not M.shape(e) then covers[1] = M.cover(cam, project, e); end
         for _, c in ipairs(others) do covers[#covers + 1] = c; end
         local zf = M.ground(opts.idx or 'self', e.x, e.y, e.z, r, t);
         -- a wall (a fence) between the camera and part of the ring hides that part

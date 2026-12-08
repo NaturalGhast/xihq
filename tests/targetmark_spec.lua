@@ -685,4 +685,27 @@ test('a creature\'s box from its bones: a tail behind it hides the ring there, n
     M.shapes = {};
 end);
 
+test('a creature in front hides what is behind it by the box round its bones, softly at the edge', function ()
+    local savedNow, savedBones = M.sys.now, M.sys.bones;
+    M.sys.now = function () return 70; end
+    -- a beast 6 out from the camera, 1 tall, 1 long and 0.6 wide, facing across the view (+x)
+    local list = {};
+    for _, u in ipairs({ -0.4, 0.4 }) do for _, w in ipairs({ -0.2, 0.2 }) do
+        list[#list + 1] = { x = u, h = 0, y = 6 + w }; list[#list + 1] = { x = u, h = -0.95, y = 6 + w };
+    end end
+    M.sys.bones = function () return list; end
+    M.shapes = {};
+    local beast = { idx = 11, spawn = 0x10, race = 0, size = -1, hitbox = 2, x = 0, y = 6, z = 0, yaw = 0 };
+    local c = M.cover(cam, project, beast);
+    ok(c and c.poly and #c.poly >= 4, 'a hull');
+    -- its middle (0, -0.5) on screen: 500, 250 at depth 6; something behind it (depth 10) there is hidden
+    eq(M.shows(500, 250, 10, { c }), 0, 'behind its middle');
+    eq(M.shows(500, 250, 3, { c }), 1, 'in front of it');
+    eq(M.shows(700, 250, 10, { c }), 1, 'beside it');
+    local edge = M.shows(c.right - 0.5 * c.feather, 250, 10, { c });
+    ok(edge > 0 and edge < 1, 'soft at the edge: ' .. edge);
+    M.sys.now, M.sys.bones = savedNow, savedBones;
+    M.shapes = {};
+end);
+
 return results;
