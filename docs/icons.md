@@ -40,3 +40,6 @@ yourself.
 
 In XI:HQ's settings, by the file's path under the icons folder: a macro keeps its own, the rest are kept
 per action. Moving or renaming a file there means setting it again.
+
+Icons brought over from XIUI (see [Hotbars](hotbars.md)) go in its `XIUI` folder. An item's icon from
+XIUI shows as the game's own picture of that item.

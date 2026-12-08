@@ -21,6 +21,12 @@
 * macros in a folder 'XIUI'; an action aimed at an unusual target (<stpc>, <p1>, a name) as a one-line macro.
 * Left out, and listed: the crossbar, pet palettes, other palettes, names the game doesn't know.
 *
+* A slot's own icon (customIconType / customIconId / customIconPath, on the slot or its macro; the macro's
+* first, as XIUI draws it) comes over as the action's or the macro's XIHQ icon (modules/ui/icons): a spell's
+* or ability's picture and a custom picture are copied from XIUI's folder into XIHQ's icons folder
+* (icons\XIUI\...), an item's is the game's own ('item:<id>'). An action or macro with an icon of its own in
+* XIHQ keeps it; items show their own picture (listed); a file that's gone is listed.
+*
 * Each pair: 'new' (nothing there), 'merge' (fills empty slots only), 'replace' or 'skip'. Nothing is written
 * until apply().
 --]]
@@ -49,6 +55,7 @@ M.character = function ()
 end
 
 local function game() return require('modules.ui.game'); end
+local function icons() return require('modules.ui.icons'); end
 local function hotbars() return require('modules.ui.hotbars'); end
 
 -- ------------------------------------------------------------------ reading XIUI's files
@@ -156,6 +163,71 @@ function M.bindOf(us, slot, jobId)
     end
     if slot.actionType then return slot; end
     return nil;
+end
+
+-- ------------------------------------------------------------------ icons
+
+---A slot's own icon in XIUI, from the first of the binds given that has one: { type = 'spell' | 'ability' |
+---'item' | 'custom' | other, id, path }, or nil.
+function M.iconSpec(...)
+    for i = 1, select('#', ...) do
+        local b = select(i, ...);
+        local t = type(b) == 'table' and b.customIconType or nil;
+        if t == 'spell' or t == 'ability' or t == 'item' then
+            if b.customIconId ~= nil then return { type = t, id = b.customIconId }; end
+        elseif t == 'custom' then
+            if type(b.customIconPath) == 'string' and b.customIconPath ~= '' then return { type = t, path = b.customIconPath }; end
+        elseif t ~= nil then
+            return { type = tostring(t) };
+        end
+    end
+    return nil;
+end
+
+M.xiuiAddon = function () return M.root() .. 'addons\\xiui\\'; end
+
+---Where an icon comes from: the XIHQ icon (a path under its icons folder, or 'item:<id>') and the XIUI file to
+---copy there (nil for an item's), or nil, nil, why.
+function M.iconSource(spec)
+    local dir = M.xiuiAddon();
+    if spec.type == 'item' then
+        local id = tonumber(spec.id);
+        if id and id > 0 and id < 65535 then return 'item:' .. math.floor(id), nil; end
+        return nil, nil, 'an odd item';
+    elseif spec.type == 'spell' or spec.type == 'ability' then
+        local key = tonumber(spec.id) and ('%05d'):format(tonumber(spec.id)) or tostring(spec.id);
+        if not key:match('^[%w_%-]+$') then return nil, nil, 'an odd ' .. spec.type; end
+        local sub = spec.type == 'spell' and 'spells' or 'abilities';
+        return ('XIUI/%s/%s.png'):format(sub, key), ('%sassets\\hotbar\\%s\\%s.png'):format(dir, sub, key);
+    elseif spec.type == 'custom' then
+        local p = spec.path:gsub('/', '\\');
+        for part in p:gmatch('[^\\]+') do
+            if part == '..' or part == '.' or part:find(':') then return nil, nil, 'a picture outside XIUI'; end
+        end
+        if p:find('^\\') then return nil, nil, 'a picture outside XIUI'; end
+        if not icons().isPicture(p) then return nil, nil, 'not a picture'; end
+        local rest = p:match('^[Ss][Uu][Bb][Mm][Oo][Dd][Uu][Ll][Ee][Ss]\\[Xx][Ii][Uu][Ii]%-[Ii][Cc][Oo][Nn][Ss]\\(.+)$');
+        if rest then
+            return 'XIUI/xiui-icons/' .. rest:gsub('\\', '/'), dir .. 'submodules\\xiui-icons\\XIUI\\assets\\hotbar\\' .. rest;
+        end
+        return 'XIUI/custom/' .. p:gsub('\\', '/'), dir .. 'assets\\hotbar\\custom\\' .. p;
+    end
+    return nil, nil, 'a kind XIHQ has no icon for';
+end
+
+---Copies a XIUI picture into XIHQ's icons folder (never over a file there: one already brought over is used
+---again). True, or why not.
+M.copyIcon = function (src, rel)
+    local ic = icons();
+    local fs = ic.fs;
+    if not fs then return 'no file access'; end
+    local dest = ic.full(rel);
+    if fs.kind(dest) == 'file' then return true; end
+    if fs.fromAnsi then src = fs.fromAnsi(src); end
+    if fs.kind(src) ~= 'file' then return 'file missing'; end
+    ic.ensure(rel:match('^(.*)/[^/]+$') or '');
+    if fs.copy(src, dest) then ic.tex[rel] = nil; return true; end
+    return "couldn't copy";
 end
 
 -- ------------------------------------------------------------------ the game's names
@@ -351,6 +423,7 @@ function M.read(us, names)
                 local slot;
                 if b then slot, why = M.convert(b, names); end
                 if slot then
+                    slot.icon = M.iconSpec(b, slotOf(slots, s));
                     entry.slots[('b%ds%d'):format(bar, s)] = slot;
                     entry.count = entry.count + 1;
                 elseif why then
@@ -423,6 +496,34 @@ local function macroFor(slot, made)
     return id, true;
 end
 
+-- An imported slot's XIUI icon onto its XIHQ action or macro (a). ctx: this import's { copied, set, left }.
+local function carryIcon(slot, a, res, ctx)
+    local spec = slot.icon;
+    if not spec then return; end
+    local ic = icons();
+    local function miss(why)
+        local line = ('%s: icon (%s).'):format(slot.name, why);
+        if not ctx.left[line] then ctx.left[line] = true; res.iconsLeft[#res.iconsLeft + 1] = line; end
+    end
+    if not ic.canSet(a) then
+        if a.kind == 'item' and spec.type == 'item' and tonumber(spec.id) == a.id then return; end   -- its own
+        return miss('items show their own');
+    end
+    local value, src, why = M.iconSource(spec);
+    if not value then return miss(why); end
+    local k = ic.key(a);
+    local now = ic.path(a);
+    if now == value then return; end
+    if ctx.set[k] then return; end            -- the first of this import's for it stays
+    if now then res.iconsKept = res.iconsKept + 1; ctx.set[k] = true; return; end   -- your own: kept
+    if src then
+        local ok = ctx.copied[value];
+        if ok == nil then ok = M.copyIcon(src, value); ctx.copied[value] = ok; end
+        if ok ~= true then return miss(ok); end
+    end
+    if ic.set(a, value) then res.icons = res.icons + 1; ctx.set[k] = true; end
+end
+
 local JOB_ID = {};
 local function jobId(n)
     if not next(JOB_ID) then for id, j in pairs(game().JOBS) do JOB_ID[j] = id; end end
@@ -457,8 +558,9 @@ end
 ---first, 'skip'). One set for every job (per job off): the pair you are on now (else its job's) only, into
 ---that set. Returns { sets = n, slots = n, kept = slots left as they were, macros = made }.
 function M.apply(data, plan, S)
-    local res = { sets = 0, slots = 0, kept = 0, macros = 0 };
+    local res = { sets = 0, slots = 0, kept = 0, macros = 0, icons = 0, iconsKept = 0, iconsLeft = {} };
     local made = {};
+    local ctx = { copied = {}, set = {}, left = {} };
     local opts = rawget(S, 'hotbar_opts');
     local perJob = not (type(opts) == 'table' and rawget(opts, 'per_job') == false);
     local oneFor;
@@ -501,6 +603,8 @@ function M.apply(data, plan, S)
                         else
                             t[k] = { kind = slot.kind, id = slot.id, name = slot.name };
                         end
+                        local ok, err = pcall(carryIcon, slot, t[k], res, ctx);
+                        if not ok then res.iconsLeft[#res.iconsLeft + 1] = ('%s: icon (%s).'):format(slot.name, tostring(err)); end
                         res.slots = res.slots + 1;
                         wrote = true;
                     end
@@ -595,6 +699,7 @@ function M.answer(import)
     if not q or not import then M.asking = nil; M.save(); return nil; end
     local res = M.apply(q.data, q.plan, S);
     q.result = res;
+    for _, line in ipairs(res.iconsLeft or {}) do q.data.skipped[#q.data.skipped + 1] = line; end
     M.save();
     -- the bars that got slots for the job you are on now: shown
     local ok, main, sub = pcall(function () return hotbars().jobs(); end);
@@ -620,7 +725,11 @@ function M.summary(res)
     local out = ('XIUI hotbars: %d slot%s in %d set%s.'):format(res.slots, res.slots == 1 and '' or 's', res.sets,
         res.sets == 1 and '' or 's');
     if res.macros > 0 then out = out .. (' %d macro%s (folder %s).'):format(res.macros, res.macros == 1 and '' or 's', M.FOLDER); end
+    if (res.icons or 0) > 0 then out = out .. (' %d icon%s.'):format(res.icons, res.icons == 1 and '' or 's'); end
     if res.kept > 0 then out = out .. (' %d slot%s already set: kept.'):format(res.kept, res.kept == 1 and '' or 's'); end
+    if (res.iconsKept or 0) > 0 then
+        out = out .. (' %d icon%s of your own kept.'):format(res.iconsKept, res.iconsKept == 1 and '' or 's');
+    end
     return out;
 end
 

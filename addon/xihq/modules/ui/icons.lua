@@ -2,8 +2,9 @@
 * XIHQ - your own icons for actions and macros. Pictures go in Ashita\config\addons\xihq\icons (folders inside
 * it for sorting); any spell, ability, weapon skill, general action or macro can show one instead of its glyph.
 *
-* Kept by the file's path under that folder ('Magic/cure.png'): a macro's in its own .icon, the rest in
-* S.action_icons['ma:1'] (kind:id). A file that's gone or isn't a picture just draws the glyph again.
+* Kept by the file's path under that folder ('Magic/cure.png'), or 'item:<id>' for an item's own picture from
+* the game: a macro's in its own .icon, the rest in S.action_icons['ma:1'] (kind:id). A file that's gone or
+* isn't a picture just draws the glyph again.
 * PNG, JPG and BMP (Direct3D's loader reads them), drawn at 128 x 128 at most.
 --]]
 
@@ -50,6 +51,20 @@ function M.full(rel)
     return M.root() .. (rel:gsub('/', '\\'));
 end
 
+---The item id of an icon kept as a game item's picture ('item:4096'), or nil.
+function M.itemOf(rel)
+    local id = type(rel) == 'string' and rel:match('^item:(%d+)$');
+    return id and tonumber(id) or nil;
+end
+
+---An icon as words: its path, or 'Item: <name>'.
+function M.describe(rel)
+    local id = M.itemOf(rel);
+    if not id then return rel; end
+    local ok, name = pcall(function () return game.text(AshitaCore:GetResourceManager():GetItemById(id).Name); end);
+    return 'Item: ' .. ((ok and name and name ~= '') and name or tostring(id));
+end
+
 function M.isPicture(name)
     local ext = tostring(name):match('%.([%w]+)$');
     return ext ~= nil and M.EXT[ext:lower()] == true;
@@ -86,11 +101,11 @@ function M.path(a)
     return (type(p) == 'string' and p ~= '') and p or nil;
 end
 
----Sets an action's icon (rel: under the icons folder), or takes it off (rel nil). True when done.
+---Sets an action's icon (rel: under the icons folder, or 'item:<id>'), or takes it off (rel nil). True when done.
 function M.set(a, rel)
     local k = M.key(a);
     if not k or not S() then return false; end
-    if rel ~= nil then
+    if rel ~= nil and not M.itemOf(rel) then
         rel = M.clean(rel);
         if not rel or rel == '' then return false; end
     end
@@ -103,7 +118,7 @@ function M.set(a, rel)
         local set = gs.get(tonumber(a.id));
         if not set then return false; end
         if rel == nil and not (set.icon or ''):match('^pic:') then return true; end   -- its other choice kept
-        return gs.setIcon(set.n, rel and ('pic:' .. rel) or nil);
+        return gs.setIcon(set.n, rel and (M.itemOf(rel) and rel or ('pic:' .. rel)) or nil);
     else
         local t = rawget(S(), 'action_icons');
         if type(t) ~= 'table' then t = {}; S().action_icons = t; end
@@ -139,6 +154,8 @@ end
 function M.texture(a)
     local rel = M.path(a);
     if not rel then return nil; end
+    local item = M.itemOf(rel);
+    if item then return gfx.item(item) or nil; end
     return M.load(rel) or nil;
 end
 

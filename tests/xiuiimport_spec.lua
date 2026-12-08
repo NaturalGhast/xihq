@@ -257,6 +257,85 @@ test('the first load: offered once per character with XIUI hotbars; Import, then
     eq(said[1], 'No XIUI settings for Nobody.');
 end);
 
+test('icons: a slot\'s own (or its macro\'s) onto the action or macro; pictures copied, items the game\'s', function ()
+    local icons = require('modules.ui.icons');
+    local realFs, realInstall = icons.fs, icons.installPath;
+    local disk, copies = {}, {};
+    local XA = 'C:\\fake\\addons\\xiui\\assets\\hotbar\\';
+    disk[XA .. 'abilities\\00528.png'] = 'file';
+    disk[XA .. 'spells\\00001.png'] = 'file';
+    disk[XA .. 'custom\\Weapons\\sword.png'] = 'file';
+    icons.fs = {
+        kind = function (p) return disk[p]; end,
+        mkdir = function (p) disk[(p:gsub('\\+$', ''))] = 'dir'; return true; end,
+        copy = function (a, b)
+            if disk[a] ~= 'file' or disk[b] then return false; end
+            disk[b] = 'file'; copies[#copies + 1] = b; return true;
+        end,
+        list = function () return { dirs = {}, files = {} }; end,
+    };
+    icons.installPath = function () return 'C:\\fake\\'; end
+    -- where each kind comes from
+    local v, src = xi.iconSource({ type = 'ability', id = 528 });
+    eq(v .. ' ' .. src, 'XIUI/abilities/00528.png ' .. XA .. 'abilities\\00528.png', 'an ability\'s picture');
+    v, src = xi.iconSource({ type = 'custom', path = 'submodules\\xiui-icons\\Jobs\\war.png' });
+    eq(v .. ' ' .. src, 'XIUI/xiui-icons/Jobs/war.png C:\\fake\\addons\\xiui\\submodules\\xiui-icons\\XIUI\\assets\\hotbar\\Jobs\\war.png',
+        'one of the xiui-icons set');
+    v, src = xi.iconSource({ type = 'item', id = 4112 });
+    eq(tostring(v) .. ' ' .. tostring(src), 'item:4112 nil', 'an item: the game\'s own picture');
+    local _, _, why = xi.iconSource({ type = 'custom', path = '..\\..\\evil.png' });
+    eq(why, 'a picture outside XIUI');
+    _, _, why = xi.iconSource({ type = 'custom', path = 'C:\\evil.png' });
+    eq(why, 'a picture outside XIUI', 'a drive');
+    -- a profile with icons
+    local us = fixture();
+    local d = us.hotbarBar1.slotActions['1:0:palette:Default'];
+    d[1].customIconType, d[1].customIconId = 'ability', 528;                  -- Provoke
+    d['2'].customIconType, d['2'].customIconPath = 'custom', 'gone.png';      -- Fast Blade: file missing
+    d[3].customIconType, d[3].customIconId = 'spell', 1;                      -- the slot's own; the macro's wins
+    us.macroDB[1][1].customIconType, us.macroDB[1][1].customIconPath = 'custom', 'Weapons/sword.png';
+    d[4].customIconType, d[4].customIconId = 'spell', 1;                      -- Cure <stpc>: a macro
+    d[6].customIconType, d[6].customIconId = 'spell', 1;                      -- Potion: items show their own
+    d[7].customIconType, d[7].customIconId = 'item', 16465;                   -- Bronze Knife: its own, quietly
+    us.hotbarBar4.slotActions.global[12].customIconType = 'item';
+    us.hotbarBar4.slotActions.global[12].customIconId = 4112;                 -- Sit
+    us.hotbarBar1.slotActions['1:13'][1].customIconType = 'spell';
+    us.hotbarBar1.slotActions['1:13'][1].customIconId = 1;                    -- Fire: you have your own
+    local S = fakeS();
+    S.action_icons = { ['ma:144'] = 'Mine/fire.png' };
+    S.hotbar_sets.WAR_NIN = {};
+    game.S = S;
+    local data = xi.read(us, NAMES);
+    local res = xi.apply(data, xi.plan(data, S), S);
+    local W = S.hotbar_sets.WAR_none;
+    eq(S.action_icons['ja:16'], 'XIUI/abilities/00528.png', 'Provoke: its icon');
+    eq(disk['C:\\fake\\config\\addons\\xihq\\icons\\XIUI\\abilities\\00528.png'], 'file', 'copied into XIHQ\'s icons folder');
+    eq(disk[XA .. 'abilities\\00528.png'], 'file', 'XIUI\'s left as it was');
+    eq(game.macro(W.b1s3.id).icon, 'XIUI/custom/Weapons/sword.png', 'the macro: its own icon, on the macro');
+    eq(game.macro(W.b1s4.id).icon, 'XIUI/spells/00001.png', 'Cure <stpc>: on its macro');
+    eq(game.macro(W.b4s12.id).icon, 'item:4112', 'Sit: a game item\'s picture');
+    eq(S.action_icons['ma:144'], 'Mine/fire.png', 'Fire: yours kept');
+    eq(res.icons, 4, 'Provoke, Pull, Cure, Sit');
+    eq(res.iconsKept, 1);
+    local left = table.concat(res.iconsLeft, '\n');
+    eq(left:find('Fast Blade: icon (file missing).', 1, true) ~= nil, true, left);
+    eq(left:find('Potion: icon (items show their own).', 1, true) ~= nil, true, left);
+    eq(left:find('Bronze Knife', 1, true), nil, 'an item shown by its own picture: not listed');
+    eq(#res.iconsLeft, 2, 'each once: ' .. left);
+    eq(xi.summary(res):find('4 icons.', 1, true) ~= nil, true, xi.summary(res));
+    -- again: nothing copied twice, nothing counted
+    local n = #copies;
+    local res2 = xi.apply(data, xi.plan(data, S), S);
+    eq(#copies, n, 'no second copies');
+    eq(res2.icons, 0);
+    -- the icon store takes an item's picture
+    eq(icons.itemOf('item:4112'), 4112);
+    eq(icons.set({ kind = 'ma', id = 1 }, 'item:4112'), true);
+    eq(S.action_icons['ma:1'], 'item:4112');
+    eq(icons.itemOf('Magic/cure.png'), nil);
+    icons.fs, icons.installPath = realFs, realInstall;
+end);
+
 test('the real XIUI settings on this PC, read only, when there', function ()
     local root = 'D:\\XIForeverOffline\\Ashita\\';
     local f = io.open(root .. 'config\\addons\\xiui\\profiles\\profilelist.lua', 'rb');

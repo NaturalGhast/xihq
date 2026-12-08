@@ -20,7 +20,7 @@ function M.pick(a)
     M.target = { kind = a.kind, id = a.id, name = a.name };
     -- start in the folder of the icon it has now, if any
     local cur = icons.path(M.target);
-    if cur then M.rel = cur:match('^(.*)/[^/]+$') or ''; end
+    if cur and not icons.itemOf(cur) then M.rel = cur:match('^(.*)/[^/]+$') or ''; end
     M.refresh();
     M.msg = nil;
     wm.open('iconpick');
@@ -107,8 +107,8 @@ local function draw(win)
     if a then W.actionGlyph(dl, x0, y0, x0 + isz, y0 + isz, a); end
     W.text(dl, x0 + isz + 12 * s, y0 + 2 * s, a and a.name or 'Nothing chosen', theme.C.title, 16);
     local cur = a and icons.path(a);
-    local curText = cur and cur or 'No icon of your own';
-    if cur and not icons.texture(a) then curText = cur .. '  (missing)'; end
+    local curText = cur and icons.describe(cur) or 'No icon of your own';
+    if cur and not icons.texture(a) then curText = curText .. '  (missing)'; end
     W.text(dl, x0 + isz + 12 * s, y0 + 24 * s, curText, theme.C.dim, 13);
 
     -- the folder shown, as a path to click back along; the buttons

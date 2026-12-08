@@ -115,10 +115,13 @@ loads in, XI:HQ offers it once. Later: **Settings > Hotbars > From XIUI**, or `/
   item: XI:HQ equips gear itself.
 - XIUI macros become XI:HQ macros in a folder named XIUI. An action aimed at a special target (`<stpc>`,
   `<p1>`, a name) becomes a one-line macro, so the target is kept.
+- A slot's own icon in XIUI comes too, set on the action or the macro, so it shows wherever that is
+  placed. Pictures are copied into `Ashita\config\addons\xihq\icons\XIUI`; an item's icon is the game's.
+  An action or macro with an icon of yours keeps it. Item slots show their own picture.
 - A job pair you already have hotbars for asks first: **Merge** (fill empty slots only), **Replace** (clear
   the set first) or **Skip**.
 - Not brought over, and listed when you import: the crossbar, pet palettes, XIUI palettes other than the
-  one it had up, and anything the game doesn't know by name.
+  one it had up, anything the game doesn't know by name, and icons that can't come over.
 
 XI:HQ only reads XIUI's files and never changes them.
 
