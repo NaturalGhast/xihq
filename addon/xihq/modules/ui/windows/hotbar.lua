@@ -67,7 +67,8 @@ function M.shown(bar) return data.shown(bar); end
 function M.box(bar)
     local c = data.cols(bar);
     local rows = data.SLOTS / c;
-    local left = (M.S and (data.cycles(bar) or data.opt('numbers', false))) and NUM_W or 0;
+    local pt = pets();
+    local left = (M.S and (data.cycles(bar) or data.opt('numbers', false) or (pt and pt.isPetBar(bar)))) and NUM_W or 0;
     local right = (bar == 1) and LOCK_W or 0;
     local pad = math.max(left, right);
     return pad * 2 + c * (SIZE + GAP) - GAP, rows * (SIZE + GAP) - GAP, pad, left, right;

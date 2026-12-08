@@ -115,6 +115,7 @@ end
 
 ---A bar to the next set (dir 1) or the one before (-1).
 function M.step(bar, dir)
+    if type(M.shown(bar)) ~= 'number' then return; end   -- a pet bar doesn't page
     M.setShown(bar, M.shown(bar) + (dir or 1));
 end
 
