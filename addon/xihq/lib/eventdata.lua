@@ -35,6 +35,17 @@ M.readFile = function (id)
 end
 M.toUtf8 = function (s) return okEnc and enc.sjis_to_utf8(s) or s; end
 
+---Full-width letters, digits and signs (U+FF01-FF5E, as in a message's "(Windurst Woods)") and the
+---full-width space as plain ASCII: XIHQ's fonts have no glyphs for them.
+function M.ascii(s)
+    s = s:gsub('\239([\188\189])([\128-\191])', function (a, b)
+        local cp = 0xFF00 + (a:byte() - 0xBC) * 64 + (b:byte() - 0x80);
+        if cp < 0xFF01 or cp > 0xFF5E then return nil; end
+        return string.char(cp - 0xFEE0);
+    end);
+    return (s:gsub('\227\128\128', ' '));
+end
+
 M.params = {};   -- the number parameters of the event that started last (S2C 0x034)
 
 ---packet_in: keeps the number parameters an event starts with (its text's 0A n numbers).
@@ -473,7 +484,7 @@ function M.decodeQuery(raw, ctx)
     local question, options = nil, {};
     local pick;              -- a selector's choice for the next [a/b] list
     local function flushSjis()
-        if #buf > 0 then cur[#cur + 1] = M.toUtf8(table.concat(buf)); buf = {}; end
+        if #buf > 0 then cur[#cur + 1] = M.ascii(M.toUtf8(table.concat(buf))); buf = {}; end
     end
     local function lit(t) flushSjis(); cur[#cur + 1] = t; end
     local function finish()
