@@ -113,6 +113,16 @@ installed (a free font), else a serif.
 Turn the fade or the name off, or set how long the name stays once you're in, on the **Windows** page
 under **Zone changes**, or with `/xihq zone`. See [Commands](commands.md).
 
+## The Moogle
+
+Talk to the Moogle in your Mog House and its menu opens in a XIHQ window. Click a row, or use the arrow keys
+and Enter. Esc goes back a level; the X closes the menu.
+
+- **Storage** lists your bags with how full each is. Pick one and it opens beside the list: the bag on the
+  left, your Inventory on the right. Double-click an item, or right-click it, to move the stack across.
+- **Change Jobs** lists Main Job and Support Job, then the jobs with their levels.
+- **Delivery Box**, **Gardening**, **Layout** and **Remodel** still open the game's own screens.
+
 ## Reputation
 
 The Character window's **Reputation** tab shows your fame in each area. XI never sends fame to the

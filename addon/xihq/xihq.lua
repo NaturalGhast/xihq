@@ -460,6 +460,9 @@ local function keyData(e)
     chatmod.key_data(e);
     if e.blocked then return; end
     if typingInWindow() then e.blocked = true; return; end
+    -- the Moogle's Storage list: its Enter (and the arrows, under XIHQ's bag window) kept from the game
+    local okMg, keptMg = pcall(require('modules.ui.moogle').keyData, e);
+    if okMg and keptMg then return; end
     if e.key == DIK_ESC then
         if e.down then
             if escPressed() then e.blocked = true; end
@@ -484,6 +487,9 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
         for k = 0, 255 do p[k] = 0; end   -- typing in a window's text box: the character stays put
     end
     keys.key_state(e);
+    if e.data_raw and not typingInWindow() then   -- the Moogle's Storage list: Enter opens XIHQ's bag window
+        pcall(require('modules.ui.moogle').keyState, ffi.cast('uint8_t*', e.data_raw));
+    end
     if e.data_raw then
         local p = ffi.cast('uint8_t*', e.data_raw);
         if not typingInWindow() and talk.enterState(p[0x1C] >= 0x80 or p[0x9C] >= 0x80) then p[0x1C], p[0x9C] = 0, 0; end

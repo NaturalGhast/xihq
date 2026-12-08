@@ -1,0 +1,406 @@
+--[[
+* XIHQ - the Mog House Moogle's menus in XIHQ's windows: the game's "myroom" menu (Storage, Delivery Box,
+* Change Jobs, Gardening, Layout, Open Mog House, Remodel), its Storage list ("storage") and Change Jobs
+* ("jobchang", then the job list "jobcsel"). The game's own menus stay open underneath and do the work; XIHQ
+* shows them and answers them as a player would. The bags themselves (Mog Safe, Satchel, Wardrobe ...) open in
+* XIHQ's own window, which moves items with the game's item-move packet (windows/mogstore).
+*
+* Worked out from FFXiMain.dll's code (memory dump, 2026-12-07; RVAs):
+*   - Each of these menus is a game window (the entry gamestate / nativehide find): its cursor is the row
+*     under it, a u16 at +0x4C (rows count from 1), how many rows at +0x58. Its rows are items in a list at
+*     +0x14 (node: +0 next, +0x10 the item, +0x14 set when dropped); an item: u16 +0 its kind (1 = a row),
+*     u16 +0x3A its number, +0x10 its state and +0x18 its resting state (5 = greyed: Enter only buzzes).
+*   - Moving the cursor (0x11A320): the row left gets +0x24 = 0 and (unless greyed) its resting state back
+*     (+0x10 = +0x18, u16 +0x28 = 0); the row reached gets +0x24 = 1 and (unless greyed) state 3, +0x28 = 0;
+*     then +0x4C. Enter (0x119825) passes the row at +0x4C to the menu's own handler; Esc closes it.
+*   - "myroom" (handler 0x146860): row 1 opens "storage", 2 "mogpost" (Delivery Box), 3 "jobchang",
+*     4 /garden, 5 /layout, 6 opens or closes the house to your party, 7 "roomlist" (Remodel).
+*   - "storage" (0x147270): rows 1-15 open Mog Safe, Mog Safe 2, Storage, Mog Locker, Satchel, Sack, Case,
+*     Wardrobe 1-8 (bags 1, 9, 2, 4, 5, 6, 7, 8, 10-16). Its look-only form (14 rows, no Storage) is the same
+*     menu object under "storage2".
+*   - "jobchang" (0x146DD0): row 1 Main Job, 2 Support Job, both opening "jobcsel" (or "jobcselu"), whose rows
+*     are the jobs by number (1-23); Enter on one is the game's own job change (0x146E90).
+* XIHQ reads all that, writes the cursor as the game's own move does, and presses Enter. Its bag windows
+* replace the game's item windows; Enter on the Storage list opens them too, never the game's.
+* Anything that doesn't read as expected is left to the game's own menu, drawn as before.
+--]]
+
+local debug = require('lib.debug');
+
+local M = {
+    enabled = false,   -- XIHQ's windows on and drawn: ui sets it each frame
+    at = nil,          -- the menu shown: { name, entry, title, line, rows = { { id, label, help, off, bag, right } }, cursor }
+    open = {},         -- the Moogle's menus open now: name -> entry
+    leftToGame = {},   -- name -> entry: one XIHQ couldn't read, drawn by the game until it closes
+    pending = nil,     -- an answer on its way: { entry, row, t }
+    bag = nil,         -- the bag whose window is open (windows/mogstore), or nil
+    closing = nil,     -- closing them all (the window's X): { t, tries }
+    note = nil,        -- a line for the bag window: { text, t, bad }
+};
+
+local DIK_ESC, DIK_RETURN, DIK_NUMENTER = 0x01, 0x1C, 0x9C;
+local DIK_UP, DIK_DOWN, DIK_LEFT, DIK_RIGHT = 0xC8, 0xD0, 0xCB, 0xCD;
+M.STEP = 0.35;    -- after an Enter: no other answer until then
+M.ESC_STEP = 0.3; -- closing them all: between Escs
+M.ESC_TRIES = 6;
+
+-- The game's window (see above).
+M.CURSOR, M.COUNT, M.LIST = 0x4C, 0x58, 0x14;
+M.ROW_KIND, M.ROW_ID, M.ROW_STATE, M.ROW_REST, M.ROW_LIT, M.ROW_ANIM = 0x00, 0x3A, 0x10, 0x18, 0x24, 0x28;
+M.GREY, M.LIT = 5, 3;
+
+M.MOGHOUSE = {
+    { 'Storage', 'Check all items in your Mog Safe and other storage systems.' },
+    { 'Delivery Box', 'Use the delivery system.' },
+    { 'Change Jobs', 'Change jobs.' },
+    { 'Gardening', 'Grow plants in flowerpots.' },
+    { 'Layout', 'Rearrange the furniture in your Mog House.' },
+    { 'Open Mog House', 'Open your Mog House to party and alliance members.' },
+    { 'Remodel', 'Change house style.' },
+};
+-- Storage rows: { bag, label, help }
+local SAFE = 'Leave items in the care of your moogle.';
+local KEEP = function (what) return 'Remove or store items in your ' .. what .. '.'; end
+M.STORAGE = {
+    { 1, 'Mog Safe', SAFE }, { 9, 'Mog Safe 2', SAFE },
+    { 2, 'Storage', 'Leave items in the extra storage space of your Mog House furniture.' },
+    { 4, 'Mog Locker', 'View content of Mog Locker.' },
+    { 5, 'Mog Satchel', KEEP('Mog Satchel') }, { 6, 'Mog Sack', KEEP('Mog Sack') }, { 7, 'Mog Case', KEEP('Mog Case') },
+};
+for k, bag in ipairs({ 8, 10, 11, 12, 13, 14, 15, 16 }) do
+    M.STORAGE[#M.STORAGE + 1] = { bag, k == 1 and 'Mog Wardrobe' or ('Mog Wardrobe ' .. k), KEEP('Mog Wardrobe') };
+end
+-- The look-only form: no Storage row.
+M.STORAGE2 = {};
+for _, r in ipairs(M.STORAGE) do if r[1] ~= 2 then M.STORAGE2[#M.STORAGE2 + 1] = r; end end
+M.JOBCHANGE = { { 'Main Job', 'Set your main job.' }, { 'Support Job', 'Set your support job.' } };
+
+-- name -> what it is
+M.MENUS = {
+    myroom   = { kind = 'top', title = 'Mog House', line = 'I\'ll look after your items, kupo!' },
+    storage  = { kind = 'storage', title = 'Storage', rows = M.STORAGE },
+    storage2 = { kind = 'storage', title = 'Storage', rows = M.STORAGE2 },
+    jobchang = { kind = 'jobs', title = 'Change Jobs', line = 'Chaaange...job! Kupopopooo!' },
+    jobcsel  = { kind = 'joblist' },
+    jobcselu = { kind = 'joblist' },
+};
+
+-- Seams (the game; tests replace them).
+M.mem = {
+    r8  = function (a) return ashita.memory.read_uint8(a); end,
+    r16 = function (a) return ashita.memory.read_uint16(a); end,
+    r32 = function (a) return ashita.memory.read_uint32(a); end,
+    w8  = function (a, v) ashita.memory.write_uint8(a, v); end,
+    w16 = function (a, v) ashita.memory.write_uint16(a, v); end,
+    w32 = function (a, v) ashita.memory.write_uint32(a, v); end,
+};
+M.menus = function () return require('lib.nativehide').menus(); end   -- open menus, bottom first: { entry, name }
+M.focus = function () return require('lib.gamestate').menu(); end
+M.now = function () return os.clock(); end
+M.tap = function () end    -- set by XIHQ: (dik, polls) presses a key for the game
+M.send = function (id, t, what) return require('modules.ui.pkt').send(id, t, what); end
+M.bagSize = function (bag) return require('modules.ui.game').bagSize(bag); end
+M.jobs = function ()   -- { main, sub, levels = { [job] = level } }
+    local p = AshitaCore:GetMemoryManager():GetPlayer();
+    local out = { main = p:GetMainJob(), sub = p:GetSubJob(), levels = {} };
+    for j = 1, 23 do out.levels[j] = p:GetJobLevel(j); end
+    return out;
+end
+M.jobName = function (id)
+    local n = require('modules.ui.game').JOB_NAMES[id];
+    if n then return n; end
+    local ok, s = pcall(function () return AshitaCore:GetResourceManager():GetString('jobs.names', id); end);
+    return (ok and type(s) == 'string' and s ~= '') and s or nil;
+end
+M.onShow, M.onHide = nil, nil;            -- the Moogle's window (windows/moogle)
+M.onBag, M.onBagClose = nil, nil;         -- the bag window (windows/mogstore)
+
+local function log(...) if debug.on then debug.log(...); end end
+
+-- ---------------------------------------------------------------- reading the game's window
+
+---The rows of a game window: { [id] = item address }, in order of their numbers ({ ids }).
+function M.rows(entry)
+    local mem = M.mem;
+    local items, ids = {}, {};
+    local node, n = mem.r32(entry + M.LIST), 0;
+    while node and node ~= 0 and n < 256 do
+        n = n + 1;
+        if mem.r8(node + 0x14) == 0 then
+            local it = mem.r32(node + 0x10);
+            if it and it ~= 0 and mem.r16(it + M.ROW_KIND) == 1 then
+                local id = mem.r16(it + M.ROW_ID);
+                if not items[id] then items[id] = it; ids[#ids + 1] = id; end
+            end
+        end
+        node = mem.r32(node);
+    end
+    table.sort(ids);
+    return items, ids;
+end
+
+---Whether a row is greyed.
+function M.greyed(it)
+    return M.mem.r32(it + M.ROW_REST) == M.GREY or M.mem.r32(it + M.ROW_STATE) == M.GREY;
+end
+
+---Reads one of the Moogle's menus: the view XIHQ shows, or nil and why (then it's the game's).
+function M.read(name, entry)
+    local def = M.MENUS[name];
+    if not def then return nil, 'not the Moogle\'s'; end
+    local mem = M.mem;
+    local count = mem.r16(entry + M.COUNT);
+    local cursor = mem.r16(entry + M.CURSOR);
+    local items, ids = M.rows(entry);
+    if #ids == 0 then return nil, 'no rows'; end
+    local v = { name = name, entry = entry, title = def.title, line = def.line, cursor = cursor, rows = {}, kind = def.kind };
+    local function row(id, label, help, extra)
+        local it = items[id];
+        if not it then return; end
+        local r = { id = id, label = label, help = help, off = M.greyed(it) };
+        for k, x in pairs(extra or {}) do r[k] = x; end
+        v.rows[#v.rows + 1] = r;
+    end
+    if def.kind == 'top' then
+        if count ~= #M.MOGHOUSE then return nil, ('%d rows, not %d'):format(count, #M.MOGHOUSE); end
+        for id, r in ipairs(M.MOGHOUSE) do row(id, r[1], r[2]); end
+    elseif def.kind == 'storage' then
+        if count ~= #def.rows then return nil, ('%d rows, not %d'):format(count, #def.rows); end
+        for id, r in ipairs(def.rows) do
+            local n, max = M.bagSize(r[1]);
+            row(id, r[2], r[3], { bag = r[1], right = max > 0 and ('%d/%d'):format(n, max) or nil });
+        end
+    elseif def.kind == 'jobs' then
+        if count ~= #M.JOBCHANGE then return nil, ('%d rows, not %d'):format(count, #M.JOBCHANGE); end
+        for id, r in ipairs(M.JOBCHANGE) do row(id, r[1], r[2]); end
+    elseif def.kind == 'joblist' then
+        local which = M.open.jobchang and mem.r16(M.open.jobchang + M.CURSOR) or 1;
+        v.sub = which == 2;
+        v.title = v.sub and 'Support Job' or 'Main Job';
+        local okJ, J = pcall(M.jobs);
+        J = okJ and J or { levels = {} };
+        for _, id in ipairs(ids) do
+            local label = M.jobName(id);
+            if label then
+                local lv = J.levels[id] or 0;
+                local now = (id == J.main and 'Main') or (id == J.sub and 'Support') or nil;
+                row(id, label, nil, { right = lv > 0 and ('Lv. %d'):format(lv) or nil, now = now });
+            end
+        end
+        if #v.rows == 0 then return nil, 'no job names'; end
+    end
+    if #v.rows == 0 then return nil, 'its rows not found'; end
+    return v;
+end
+
+-- ---------------------------------------------------------------- answering
+
+---Puts the game's cursor on a row, as its own move does (see above). True when it is there.
+function M.point(entry, id)
+    local mem = M.mem;
+    local items = M.rows(entry);
+    local to = items[id];
+    if not to then return false; end
+    local cur = mem.r16(entry + M.CURSOR);
+    if cur == id then return true; end
+    local from = items[cur];
+    if from then
+        mem.w8(from + M.ROW_LIT, 0);
+        if mem.r32(from + M.ROW_STATE) ~= M.GREY then
+            mem.w16(from + M.ROW_ANIM, 0);
+            mem.w32(from + M.ROW_STATE, mem.r32(from + M.ROW_REST));
+        end
+    end
+    mem.w8(to + M.ROW_LIT, 1);
+    if mem.r32(to + M.ROW_STATE) ~= M.GREY then
+        mem.w32(to + M.ROW_STATE, M.LIT);
+        mem.w16(to + M.ROW_ANIM, 0);
+    end
+    mem.w16(entry + M.CURSOR, id);
+    return mem.r16(entry + M.CURSOR) == id;
+end
+
+---A row chosen in XIHQ's window (by its number). Storage's rows open XIHQ's bag window; the rest go to the
+---game: its cursor there, then Enter.
+function M.choose(id)
+    local v = M.at;
+    if not v or M.pending or M.closing then return false; end
+    local r;
+    for _, x in ipairs(v.rows) do if x.id == id then r = x; end end
+    if not r or r.off then return false; end
+    if v.kind == 'storage' then
+        pcall(M.point, v.entry, id);   -- the game's cursor follows (its Enter would open the same)
+        M.openBag(r.bag);
+        return true;
+    end
+    if not M.point(v.entry, id) then
+        log('moogle: couldn\'t put the cursor on %s row %d', v.name, id);
+        return false;
+    end
+    M.tap(DIK_RETURN, 1);
+    M.pending = { entry = v.entry, row = id, t = M.now() };
+    log('moogle: %s: %s', v.name, r.label);
+    return true;
+end
+
+---Opens XIHQ's window for a bag (from Storage).
+function M.openBag(bag)
+    if M.bag ~= bag then log('moogle: bag %d', bag); end
+    M.bag = bag;
+    M.lookOnly = M.at ~= nil and M.at.name == 'storage2';   -- the look-only Storage list
+    M.note = nil;
+    if M.onBag then pcall(M.onBag, bag); end
+end
+
+---Closes the bag window (back to the Storage list).
+function M.closeBag()
+    if not M.bag then return; end
+    M.bag = nil;
+    if M.onBagClose then pcall(M.onBagClose); end
+end
+
+---Closes all of the Moogle's menus (the window's X): an Esc each, until none is left.
+function M.closeAll()
+    M.closeBag();
+    if next(M.open) then M.closing = { t = -1, tries = 0 }; end
+end
+
+---Esc while XIHQ shows the Moogle's menus: the bag window closes first (back to the list). True when taken.
+function M.escape()
+    if M.enabled and M.bag then M.closeBag(); return true; end
+    return false;
+end
+
+-- ---------------------------------------------------------------- moving items
+
+---An item from one bag to another, the whole stack (or n), into any free slot: the game's item-move packet
+---0x029 (count u32 +4, from bag +8, to bag +9, from slot +0xA, to slot +0xB; 0x52 = wherever there's room).
+function M.move(it, to, n)
+    local pkt = require('modules.ui.pkt');
+    local t = pkt.new(0x29, 12);
+    pkt.u32(t, 4, n or it.count or 1);
+    pkt.u8(t, 8, it.bag);
+    pkt.u8(t, 9, to);
+    pkt.u8(t, 10, it.index);
+    pkt.u8(t, 11, 0x52);
+    return M.send(0x29, t, ('move %s x%d, bag %d -> %d'):format(it.name or '?', n or it.count or 1, it.bag, to));
+end
+
+-- ---------------------------------------------------------------- keys
+
+---The keys XIHQ keeps from the game now ({ dik = true }, nil for none): on the Storage list, Enter (it opens
+---XIHQ's bag window, never the game's); with the bag window open, the arrows too (the list is hidden).
+function M.keys()
+    if not M.enabled or not M.at or M.at.kind ~= 'storage' then return nil; end
+    if M.focus() ~= M.at.name then return nil; end
+    local k = { [DIK_RETURN] = true, [DIK_NUMENTER] = true };
+    if M.bag then k[DIK_UP], k[DIK_DOWN], k[DIK_LEFT], k[DIK_RIGHT] = true, true, true, true; end
+    return k;
+end
+
+M.held = {};
+---The game's key state (DirectInput, 256 bytes): the keys XIHQ keeps are cleared; Enter's press opens the bag
+---at the game's cursor.
+function M.keyState(p)
+    local keep = M.keys();
+    if not keep then M.held = {}; return; end
+    for dik in pairs(keep) do
+        if p[dik] >= 0x80 then
+            p[dik] = 0;
+            if not M.held[dik] then
+                M.held[dik] = true;
+                if (dik == DIK_RETURN or dik == DIK_NUMENTER) and not M.bag and M.at then
+                    M.choose(M.at.cursor);
+                end
+            end
+        else
+            M.held[dik] = nil;
+        end
+    end
+end
+
+---A key event (key_data): blocked when XIHQ keeps that key.
+function M.keyData(e)
+    local keep = M.keys();
+    if keep and keep[e.key] then e.blocked = true; return true; end
+    return false;
+end
+
+-- ---------------------------------------------------------------- each frame
+
+---The game's menus XIHQ shows (not to be drawn): { name = true }, or nil.
+function M.hidden()
+    if not M.enabled then return nil; end
+    local out;
+    for name, entry in pairs(M.open) do
+        if M.leftToGame[name] ~= entry then out = out or {}; out[name] = true; end
+    end
+    return out;
+end
+
+local function show(v)
+    local was = M.at;
+    M.at = v;
+    if v and not was then
+        log('moogle: %s up (%d rows, cursor %d)', v.name, #v.rows, v.cursor);
+        if M.onShow then pcall(M.onShow); end
+    elseif not v and was then
+        log('moogle: %s gone', was.name);
+        if M.onHide then pcall(M.onHide); end
+    elseif v and was and v.name ~= was.name then
+        log('moogle: %s up (%d rows, cursor %d)', v.name, #v.rows, v.cursor);
+        if M.onShow then pcall(M.onShow); end
+    end
+end
+
+---Back to nothing.
+function M.reset()
+    M.closeBag();
+    show(nil);
+    M.open, M.leftToGame, M.pending, M.closing = {}, {}, nil, nil;
+end
+
+function M.tick()
+    if not M.enabled then
+        if M.at or M.bag or next(M.open) then M.reset(); end
+        return;
+    end
+    local okL, list = pcall(M.menus);
+    local open = {};
+    for _, m in ipairs(okL and list or {}) do
+        if M.MENUS[m.name] then open[m.name] = m.entry; end
+    end
+    M.open = open;
+    for name, entry in pairs(M.leftToGame) do
+        if open[name] ~= entry then M.leftToGame[name] = nil; end
+    end
+    if not open.storage and not open.storage2 then M.closeBag(); end
+    local now = M.now();
+    if M.pending and now - M.pending.t > M.STEP then M.pending = nil; end
+    -- closing them all: an Esc at a time while one is up
+    local c = M.closing;
+    if c then
+        if not next(open) or c.tries >= M.ESC_TRIES then
+            M.closing = nil;
+        elseif now - c.t >= M.ESC_STEP then
+            c.t, c.tries = now, c.tries + 1;
+            M.tap(DIK_ESC, 1);
+        end
+    end
+    local okF, focus = pcall(M.focus);
+    focus = okF and focus or '';
+    local entry = open[focus];
+    local v;
+    if entry and M.leftToGame[focus] ~= entry then
+        local okR, got, why = pcall(M.read, focus, entry);
+        if okR and got then
+            v = got;
+        else
+            M.leftToGame[focus] = entry;
+            debug.log('moogle: "%s" left to the game (%s)', focus, okR and tostring(why) or tostring(got));
+        end
+    end
+    show(v);
+end
+
+return M;

@@ -232,7 +232,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 
 ## Not yet
 
-- The delivery box and Mog House menus still use the game's own.
+- The delivery box, gardening, furniture layout and remodelling still use the game's own screens.
 
 ## Credits
 

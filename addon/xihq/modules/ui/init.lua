@@ -53,6 +53,8 @@ local function registerAll()
     wm.register(require('modules.ui.windows.confirm').def);
     wm.register(require('modules.ui.windows.ko').def);
     wm.register(require('modules.ui.windows.iconpick').def);
+    wm.register(require('modules.ui.windows.moogle').def);
+    wm.register(require('modules.ui.windows.mogstore').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.
@@ -117,7 +119,7 @@ function M.init(settings, opts)
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     -- the Log Out / Exit Game box: never up again on loading, only when asked
     local okW, wins = pcall(rawget, settings, 'windows');
-    for _, id in ipairs({ 'logout', 'confirm', 'ko' }) do
+    for _, id in ipairs({ 'logout', 'confirm', 'ko', 'moogle', 'mogstore' }) do
         local st = okW and type(wins) == 'table' and rawget(wins, id) or nil;
         if type(st) == 'table' then st.open = false; end
     end
@@ -125,6 +127,10 @@ function M.init(settings, opts)
     -- the game's Yes / No questions in XIHQ's box, answered with the game's own keys
     require('modules.ui.windows.confirm').init(wm);
     require('modules.ui.confirm').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
+    -- the Mog House Moogle's menus in XIHQ's windows, answered with the game's own cursor and Enter
+    require('modules.ui.windows.moogle').init(wm);
+    require('modules.ui.windows.mogstore').init(wm);
+    require('modules.ui.moogle').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     -- K.O.: XIHQ's box in place of the game's; Return to Home Point presses Enter for the game's K.O. menu
     local ko = require('modules.ui.windows.ko');
     ko.init(wm);
@@ -207,6 +213,9 @@ function M.nativeHidden(focus)
     if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
     -- the game's K.O. menu (and its help line, as the focus): XIHQ's box takes its place
     if require('modules.ui.windows.ko').up() then base.dead = true; end
+    -- the Mog House Moogle's menus: XIHQ's window shows them (modules/ui/moogle)
+    local okMg, mog = pcall(function () return require('modules.ui.moogle').hidden(); end);
+    if okMg and mog then for n in pairs(mog) do base[n] = true; end end
     if rawget(S, 'native_hud') == true then return base; end
     local event = gamestate.event();
     local hide = base;
@@ -304,6 +313,9 @@ end
 ---window on top; then, with nothing targeted (targeted: Esc would untarget, the game's), the System menu.
 ---Returns true when XIHQ took this Esc, and why.
 function M.escPress(gamePiece, targeted)
+    -- the Moogle's bag window: closed first, back to its Storage list (the game's, open under it)
+    local okMg, mog = pcall(function () return require('modules.ui.moogle').escape(); end);
+    if okMg and mog then return true, 'closed the Moogle\'s bag window'; end
     if gamePiece then return false, 'to the game: ' .. gamePiece .. ' is open'; end
     if M.escape() then return true, 'closed a XIHQ window'; end
     if not targeted and M.escMenu() then
@@ -386,6 +398,11 @@ function M.draw(scale)
     local ko = require('modules.ui.windows.ko');
     ko.enabled = M.S ~= nil and M.S.enabled == true and M.shown();
     pcall(ko.tick);
+    -- the Mog House Moogle's menus: XIHQ's window while its windows are drawn
+    local moogle = require('modules.ui.moogle');
+    moogle.enabled = M.S ~= nil and M.S.enabled == true and M.shown();
+    local okMg, errMg = pcall(moogle.tick);
+    if not okMg and not M.moogleWarned then M.moogleWarned = true; debug.log('moogle: %s', tostring(errMg)); end
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end
