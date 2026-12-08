@@ -226,13 +226,13 @@ M.target = function ()
     return ok and e and e.serverId or nil;
 end
 
--- which spells a burst raises the damage of (lib/burstspells, from the server's spell scripts): true, or 'blue'
--- (only under Burst Affinity or Azure Lore). Healing magic lights only on an undead target (lib/undead), where
--- the server's Cure deals damage, burst and all; enhancing and enfeebling magic never (Dia's damage, an
--- enfeeble's accuracy).
+-- which spells a burst does something for (lib/burstspells, from the server's spell scripts): true (more damage),
+-- 'macc' (enfeebles: more magic accuracy), 'blue' (only under Burst Affinity or Azure Lore). Healing magic lights
+-- only on an undead target (lib/undead), where the server's Cure deals damage, burst and all; enhancing magic
+-- never.
 M.HEALING = 33;
-M.NO_BURST_SKILL = { [34] = true, [35] = true };
-M.NUKE_SKILL = { [32] = true, [36] = true, [37] = true, [39] = true, [43] = true };   -- without the list
+M.NO_BURST_SKILL = { [34] = true };
+M.NUKE_SKILL = { [32] = true, [35] = true, [36] = true, [37] = true, [39] = true, [40] = true, [43] = true };   -- without the list
 M.BLUE_BURST_BUFFS = { [163] = true, [165] = true };   -- Azure Lore, Burst Affinity
 function M.burstList()
     if M.burstSpells == nil then
@@ -282,7 +282,7 @@ local function blueReady()
 end
 
 ---true when a spell ({ id, element, targets, skill } as game.resolve gives it) would burst a skillchain on a
----target (server id): an element, aimed at enemies, and a spell whose damage a burst raises there.
+---target (server id): an element, aimed at enemies, and a spell a burst does something for there.
 function M.bursts(a, target)
     local T_ENEMY = 0x20;
     if not (a.element and a.element >= 0 and a.element <= 7) then return false; end
@@ -293,7 +293,7 @@ function M.bursts(a, target)
     if list and a.id then
         local b = list[a.id];
         if b == 'blue' then return blueReady(); end
-        return b == true;
+        return b == true or b == 'macc';
     end
     return a.skill == nil or M.NUKE_SKILL[a.skill] == true;
 end

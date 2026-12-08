@@ -6129,7 +6129,7 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
     sc.chains = {};
 end);
 
-test('skillchains: only damaging spells light "Burst": Cure only on the undead, Banish and Fire on Fusion, not Flash or Dia', function ()
+test('skillchains: spells light "Burst" where the server bursts them: Cure only on the undead, Banish, Fire, Flash and Dia on Fusion', function ()
     local sc = require('modules.ui.skillchain');
     local rm = AshitaCore:GetResourceManager();
     local realSpell, realClock, realTarget, realBuffs = rm.GetSpellById, sc.clock, sc.target, game.buffs;
@@ -6139,7 +6139,7 @@ test('skillchains: only damaging spells light "Burst": Cure only on the undead, 
     local SPELLS = {
         [1] = { 'Cure', 33, 6, 0x3F }, [2] = { 'Cure II', 33, 6, 0x3F }, [3] = { 'Cure III', 33, 6, 0x3F },
         [28] = { 'Banish', 32, 6, 0x20 }, [144] = { 'Fire', 36, 0, 0x20 }, [112] = { 'Flash', 32, 6, 0x20 },
-        [23] = { 'Dia', 35, 6, 0x20 }, [245] = { 'Drain', 37, 7, 0x20 }, [637] = { 'Firespit', 43, 0, 0x20 },
+        [23] = { 'Dia', 35, 6, 0x20 }, [245] = { 'Drain', 37, 7, 0x20 }, [254] = { 'Blind', 35, 7, 0x20 }, [637] = { 'Firespit', 43, 0, 0x20 },
     };
     rm.GetSpellById = function (_, id)
         local s = SPELLS[id];
@@ -6155,12 +6155,13 @@ test('skillchains: only damaging spells light "Burst": Cure only on the undead, 
     sc.chains[2005] = sc.chains[2000];
     eq(sc.isUndead(2005) and not sc.isUndead(2000) and sc.isUndead(1995), true, 'undead by server id');
     eq(burst(1) .. ' ' .. burst(2) .. ' ' .. burst(3), 'mb mb mb', 'on the undead they deal damage: Cure, Cure II, Cure III burst');
-    eq(burst(23), 'none', 'Dia still does not');
+    eq(burst(23), 'mb', 'Dia too');
     sc.target = function () return 2000; end
     eq(burst(28), 'mb', 'Banish (Light) bursts Fusion');
     eq(burst(144), 'mb', 'Fire bursts Fusion');
-    eq(burst(112), 'none', 'Flash: no damage to burst');
-    eq(burst(23), 'none', 'Dia: enfeebling');
+    eq(burst(112), 'mb', 'Flash: a burst lends an enfeeble accuracy');
+    eq(burst(23), 'mb', "Dia: its damage bursts");
+    eq(burst(254), 'none', 'Blind: Dark, not a Fusion element');
     eq(burst(245), 'none', 'Drain: Dark, not a Fusion element');
     sc.chains[2000].made = 'Gravitation';
     eq(burst(245), 'mb', 'Drain bursts Gravitation');

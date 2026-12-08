@@ -1,4 +1,4 @@
-"""Writes addon/xihq/lib/burstspells.lua: the spells whose damage a magic burst raises, by spell id, from the
+"""Writes addon/xihq/lib/burstspells.lua: the spells a magic burst does something for, by spell id, from the
 server's own scripts (actions/spells/**/<spell>.lua):
 
   xi.spells.damage.useDamageSpell     nukes, Banish, Holy, Bio, Dia (and Cure on undead)  -> true
@@ -6,10 +6,13 @@ server's own scripts (actions/spells/**/<spell>.lua):
   xi.spells.blue.useMagicalSpell      blue magic's magical, drain and breath spells: only  -> 'blue'
   xi.spells.blue.useDrainSpell        under Burst Affinity or Azure Lore
   xi.spells.blue.useBreathSpell
+  xi.spells.blue.useEnfeeblingSpell
+  xi.spells.enfeebling.useEnfeeblingSpell   enfeebles and songs: +100 magic accuracy on a  -> 'macc'
+  xi.spells.enfeebling.useEnfeeblingSong    burst (combat/basic/magic_hit_rate.lua), no
+                                            change to duration or potency
 
-Enfeebles also check for a burst on the server, but only for accuracy: they are left out. The hotbars drop
-enhancing and enfeebling magic by skill, and light healing magic only on an undead target (lib/undead), where
-Cure deals damage (modules/ui/skillchain.lua): Dia never lights, Cure only on the undead.
+The hotbars drop enhancing magic by skill, and light healing magic only on an undead target (lib/undead), where
+Cure deals damage (modules/ui/skillchain.lua).
 The ids come from enum/magic.lua (xi.magic.spell).
 
     python tools/gen_burstspells.py [out.lua] [path to the server's scripts folder]
@@ -27,7 +30,8 @@ block = block[:block.find('\n}')]
 ids = {name: int(v) for name, v in re.findall(r'^\s*([A-Z0-9_]+)\s*=\s*(\d+)', block, re.M)}
 
 DAMAGE = re.compile(r'xi\.spells\.(damage\.useDamageSpell|absorb\.doDrainingSpell)\b')
-BLUE = re.compile(r'xi\.spells\.blue\.(useMagicalSpell|useDrainSpell|useBreathSpell)\b')
+BLUE = re.compile(r'xi\.spells\.blue\.(useMagicalSpell|useDrainSpell|useBreathSpell|useEnfeeblingSpell)\b')
+MACC = re.compile(r'xi\.spells\.enfeebling\.(useEnfeeblingSpell|useEnfeeblingSong)\b')
 
 burst = {}
 for folder, _dirs, files in os.walk(os.path.join(root, 'actions/spells')):
@@ -40,10 +44,13 @@ for folder, _dirs, files in os.walk(os.path.join(root, 'actions/spells')):
             burst[ids[name]] = 'true'
         elif BLUE.search(src):
             burst[ids[name]] = "'blue'"
+        elif MACC.search(src):
+            burst[ids[name]] = "'macc'"
 
 lines = ['--[[',
-         "* XIHQ - the spells whose damage a magic burst raises, by spell id: true, or 'blue' (only under Burst",
-         "* Affinity or Azure Lore). Made by tools/gen_burstspells.py from the server's spell scripts.",
+         "* XIHQ - the spells a magic burst does something for, by spell id: true (more damage), 'macc' (more",
+         "* magic accuracy: enfeebles), 'blue' (only under Burst Affinity or Azure Lore). Made by",
+         "* tools/gen_burstspells.py from the server's spell scripts.",
          '--]]', '', 'return {']
 row = []
 for k in sorted(burst):
