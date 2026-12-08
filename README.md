@@ -6,7 +6,7 @@
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
 
-**Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+**Status: beta test (0.9.1).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues)
 (**Bug report** template), with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
@@ -51,11 +51,24 @@ reads them from your own XIV installation.
 - **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
   Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House,
   opened by key or from XIV's seven **Main Menu** buttons at the bottom right, plus a System menu on Esc.
-  Pick a quest or mission in the Journal for its details. A **Treasure Pool** opens when something
-  drops: each item's time left, the best lot, Lot, Pass, Lot All and Pass All. [More](docs/windows.md)
+  Pick a quest or mission in the Journal for its details. [More](docs/windows.md)
+
+<!-- IMG: journal. Swap <journal-url> for its GitHub attachment link, then remove these comment marks.
+<p align="center">
+  <img src="<journal-url>" alt="The Journal's Quests page: quests by area on the left, the picked quest's client and summary on the right" width="100%"><br>
+  <sub>The Journal: pick a quest or mission for its details.</sub>
+</p>
+-->
+
+- **Loot**: a **Treasure Pool** opens when something drops, with each item's time left, the best lot and
+  who holds it, Lot, Pass, **Lot All** and **Pass All**. A Treasure Casket gets a number box with every
+  combination as a button, the ones its hints rule out in red. [More](docs/windows.md#treasure-pool)
 - **The Mog House Moogle** in XI:HQ's windows: **Storage** and the **Mog Safe** with drag and drop,
-  **Change Jobs** with each job's level, and the **Delivery Box** (Receive and Send).
-  [More](docs/windows.md#the-moogle)
+  **Change Jobs** with each job's level, the **Delivery Box** (Receive and Send), and the **Remodel**,
+  **Gardening** and **Layout** menus. [More](docs/windows.md#the-moogle)
+- **Inventory**: sort by type, name, level, stack or newest; **Sort** merges part stacks, and
+  **Auto-stack** does it for you. The **Auction House** filters gear by level, job and race and sorts by
+  any column. [More](docs/windows.md#windows-on-keys)
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/93b7dfe6-8769-4483-bead-a8b563aced1f" alt="The Mog House Moogle in XI:HQ's windows: Storage and the Mog Safe beside the Inventory, and the Delivery Box with an item to take" width="100%"><br>
@@ -63,8 +76,9 @@ reads them from your own XIV installation.
 </p>
 
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
-  skillchain and magic burst highlights. **Items and gear** go on them too: items show their count, and
-  gear equips (a Warp Ring equips, then is used). [More](docs/hotbars.md)
+  skillchain and magic burst highlights. **Items**, **gear** and **gear sets** go on them too: items show
+  their count, and gear equips (a Warp Ring equips, then is used). A spell or ability turns red while
+  your target is out of its reach. [More](docs/hotbars.md)
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/520c848d-4886-4fc8-902d-90186cae2951" alt="A fight in East Ronfaure: a Paralyze cast bar, the Wild Rabbit's target bar, two hotbars and the Battle chat tab" width="100%"><br>
@@ -78,10 +92,28 @@ reads them from your own XIV installation.
   element. The timing is the server's own: a 3 s wait before the next step counts, a 10 s window that
   shortens by a second each step, level 1 up to Light II and Darkness II. Macros can join in (*In a
   skillchain*), and it can be turned off on the Hotbars page. [More](docs/hotbars.md#whats-on-a-hotbar)
+
+<!-- IMG: skillchain. Swap <skillchain-url> for its GitHub attachment link, then remove these comment marks.
+<p align="center">
+  <img src="<skillchain-url>" alt="A weapon skill on the hotbar glowing in the colour of the skillchain it would close, and burst spells lit by element" width="100%"><br>
+  <sub>A skillchain ready to close, and the spells that would burst it.</sub>
+</p>
+-->
+
+<!-- IMG: skillchain-gif. Swap <skillchain-gif-url> for its GitHub attachment link, then remove these comment marks.
+<p align="center">
+  <img src="<skillchain-gif-url>" alt="A hotbar during a fight: a weapon skill lights up as the window to close the chain opens, then the burst spells light up" width="100%"><br>
+  <sub>Open, close, burst: the hotbar follows the chain.</sub>
+</p>
+-->
+
 - **Pet bars**: a hotbar that follows your avatar, beast, automaton or wyvern, with a layout for each
-  pet, hidden while no pet is out. [More](docs/hotbars.md#pet-bars)
-- **Macros** in folders, with a tooltip, MP/TP cost, cooldown and job, in their own editor.
-  [More](docs/hotbars.md#macros)
+  pet, hidden while no pet is out, and your pet's commands as buttons above it.
+  [More](docs/hotbars.md#pet-bars)
+- **Macros that think**: `/call` another macro with arguments, `/if` your pet, buffs, MP, TP, distance or
+  an open skillchain, `/first` of a list that can go, `/gear` for a set, and your pet's moves by name or
+  place. The editor marks problems by line and shows what a press would send. Folders, tooltips, costs,
+  cooldowns and a job per macro, as before. [More](docs/hotbars.md#macros)
 - **Gear sets** on the game's own equip sets, with glamour links. `/equipset` still works.
   [More](docs/gear-sets.md)
 - **Mouselook camera** with wall collision and lock-on. [More](docs/camera-and-jump.md)
@@ -89,8 +121,11 @@ reads them from your own XIV installation.
   the game's own fall puts you. XI: Forever Offline worlds only. [More](docs/camera-and-jump.md#jump)
 - **Key binds** for everything, with Ctrl, Alt and Shift. [More](docs/keybinds.md)
 - **Click and Tab targeting**, right-click to talk, attack or open a player's menu, F1 to F6 for your
-  party. **Target markers**: an arrow over your target and a ring round it. **Enter** opens chat or
-  confirms a menu, and never acts on your target. [More](docs/windows.md#targeting)
+  party. **Target markers**: an arrow over your target and a ring round it. Both, and what a click can
+  land on, are sized from each model's bones, tails and wings included. **Enter** opens chat or confirms
+  a menu, and never acts on your target. [More](docs/windows.md#targeting)
+- **Names over heads**: hide your own, always or in cutscenes, and everyone else's in cutscenes.
+  [More](docs/windows.md#settings-on-the-windows-page)
 - **Zone changes**: the HUD fades out and back, and the zone's name shows while it loads.
   [More](docs/windows.md#zone-changes)
 - **A tabbed chat window** with channels you pick, copy and paste, and XIV's scrollbar. The game's own
@@ -99,25 +134,32 @@ reads them from your own XIV installation.
   [More](docs/npc-dialogue.md)
 - **HUD Layout**: drag and size every part of the HUD, keep four layouts, sharp from 1080p to 4K.
   [More](docs/hud-layout.md)
-- **HP / MP / TP** with **tick timers** beside them, counting down to your next Rest, Regen, Refresh
-  and Regain tick, and a **cast bar** that names the spell, item or ranged attack.
-  [More](docs/windows.md#on-screen)
-- **Party list** with HP, MP and TP gauges and everyone's status effects, hidden while you're alone.
-  The game's own party window never shows. [More](docs/party-list.md)
-- **The XIV look**, optional: import XIV's own textures and fonts from your own XIV install.
-  [More](docs/xiv-look.md)
+- **HP / MP / TP** with your next Regen, Refresh and Regain tick sweeping along each bar and a ring for
+  resting, a **cast bar** that names the spell, item or ranged attack, and an **EXP line** with your
+  support job. [More](docs/windows.md#on-screen)
+- **Party list** with HP, MP and TP gauges and everyone's status effects, what each member is casting,
+  and pets under their owners (yours with its ability timers). Hidden while you're alone, unless your pet
+  is out. The game's own party window never shows. [More](docs/party-list.md)
+- **Prompts in XI:HQ's style**: a party invite asks **Accept** or **Decline**, and so does a Raise,
+  naming who cast it. [More](docs/party-list.md#more-party-tools)
+- **The XIV look**, optional: import XIV's own textures and fonts from your own XIV install. XI:HQ offers
+  it the first time it loads. [More](docs/xiv-look.md)
+- **Updates in game**: `/xihq update` downloads, checks and installs the newest release, and
+  `/xihq update rollback` takes it back. [More](docs/faq.md#how-do-i-update-xihq)
+- **Rules per server**: skillchain windows, ticks and the level cap follow the server you play on.
+  [More](docs/servers.md)
 - **Linux and Steam Deck** under Wine or Proton. [More](docs/linux.md)
 
 ## Requirements
 
-- **XI with [Ashita v4](https://www.ashitaxi.com/)**, on Windows, or on Linux under Wine or
+- **XI with [Ashita v4](https://www.ashitaxi.com/)** 4.3 or newer, on Windows, or on Linux under Wine or
   Proton.
 - **XI: Forever Offline.** XI:HQ is built and played on it. A few parts lean on it: the jump only works
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
 - **Other servers:** movement mode (A / D turn, Q / E strafe) and camera mode (mouselook) start off.
   You can turn them on, but the server may not allow them and could act against your account. You use
   them at your own risk; XI:HQ and its author accept no liability.
-  [More](docs/camera-and-jump.md#on-other-servers)
+  [More](docs/camera-and-jump.md#on-other-servers). Timings follow the server: [Servers](docs/servers.md).
 - Optional:
   - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
   - **[Rust](https://rustup.rs)**, only when installing from source, to build the XIV importer.
@@ -127,7 +169,7 @@ reads them from your own XIV installation.
 
 ### From a release (Windows, Linux, Steam Deck)
 
-1. Download the latest release, `xihq-0.9.0.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.1.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
@@ -135,9 +177,9 @@ reads them from your own XIV installation.
 The zip holds the XIV importer, ready to run, so **Import from XIV** works straight away. Nothing else
 needs installing.
 
-To load XI:HQ every time, add `/addon load xihq` to your Ashita startup script. To update, replace the
-`xihq` folder with the new one, then `/addon reload xihq`. Your settings live in
-`Ashita\config\addons\xihq` and are kept.
+To load XI:HQ every time, add `/addon load xihq` to your Ashita startup script. To update, type
+`/xihq update` in game. From 0.9.0, which has no updater, replace the `xihq` folder with the new one,
+then `/addon reload xihq`. Your settings live in `Ashita\config\addons\xihq` and are kept.
 
 **Coming from xifui?** XI:HQ was called xifui before this beta. On its first load XI:HQ copies your
 settings from `Ashita\config\addons\xifui` (each character's hotbars, macros, gear sets and layouts, the
@@ -270,25 +312,28 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 
 | Guide | Covers |
 | --- | --- |
-| [FAQ](docs/faq.md) | Other servers, the XIV look, classic mode, other UI add-ons, keys, jump, Linux, reporting bugs |
-| [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Mog House Moogle, targeting and markers, zone changes |
+| [FAQ](docs/faq.md) | Other servers, the XIV look, classic mode, a freeze on load, other UI add-ons, keys, jump, Linux, updating, reporting bugs |
+| [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Journal, the Treasure Pool, the Mog House Moogle, targeting and markers, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
-| [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, items and gear, pet bars, skillchain highlights, macros and their editor |
+| [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, items, gear and gear sets, pet bars, skillchain highlights, macros, their lines and their editor |
 | [Your own action icons](docs/icons.md) | Pictures for spells, abilities and macros, the icons folder, importing |
 | [Gear sets](docs/gear-sets.md) | Saving sets, glamour links, `/equipset` |
 | [The chat window and tabs](docs/chat.md) | Tabs, channels, typing, copy and paste |
 | [NPC dialogue and choices](docs/npc-dialogue.md) | The talk box, choices, speech balloons, BattleTalk |
 | [Trading, shops and the auction house](docs/trading-shops-auction.md) | NPC and player trades, shops, bazaars, the auction house |
 | [HUD Layout and scaling](docs/hud-layout.md) | Moving and sizing the HUD, layouts, base and default size |
-| [The party list](docs/party-list.md) | Gauges, status effects, party actions |
+| [The party list](docs/party-list.md) | Gauges, status effects, casts, pets, party actions, invites |
 | [The XIV look](docs/xiv-look.md) | The import, themes, typefaces |
 | [Linux and the Steam Deck](docs/linux.md) | Install, fonts, the importer and mouselook under Wine |
+| [Playing on another server](docs/servers.md) | The rules per server, what's learned in play, profile files |
 
 ## Troubleshooting
 
 See also the [FAQ](docs/faq.md).
 
+- **The game froze or went black as XI:HQ loaded:** the next load starts in safe mode and says where the
+  last one stopped. See the [FAQ](docs/faq.md#what-if-the-game-froze-or-went-black-when-xihq-loaded).
 - **You see XI's own window, menu or HUD piece while XI:HQ is on:** that's a bug. Report it with what you
   were doing, the zone, and a screenshot if you can ([Help test](#help-test)).
 - **Something's wrong and you need the game back:** press **Ctrl+Shift+X** (or `/xihq off`). Everything

@@ -11,6 +11,8 @@ them. They page through sets, keep a set for each job, and lock so nothing is dr
 - An **MP cost** in pink at the bottom left, and an item's count (`x 12`) at the bottom right. With none
   left the slot greys out.
 - A **recast sweep** that clears clockwise, with the seconds left.
+- A **red tint** while it can't be used: short of MP or TP, or your target is beyond a spell's or
+  ability's reach (ranged weapon skills too; melee ones aren't checked).
 - A **skillchain glow**: a weapon skill that would close your target's skillchain pulses in the colour of
   what it makes (Fusion, Light...), and a spell that would magic burst it pulses in its element's colour.
   Hover to see which and how long is left.
@@ -44,6 +46,7 @@ the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Defa
 - **Gear** equips when pressed, in the first slot it fits. It greys out while it isn't in your
   Inventory or wardrobes.
 - **Gear with charges** (a Warp Ring): the first press equips it, the next uses it while worn.
+- **Gear sets**: drag one from the Gear Set List. See [Gear sets](gear-sets.md).
 
 **Use a slot**
 - Click it, or press its key. Hotbar 1's first ten slots are on **1** to **0**. Every other slot has no

@@ -1,11 +1,13 @@
 # FAQ
 
 - [Can I use XI:HQ on another server?](#can-i-use-xihq-on-another-server)
-- [Playing on another server](#playing-on-another-server)
+- [Which rules does XI:HQ use on another server?](#which-rules-does-xihq-use-on-another-server)
 - [How do I get the XIV look?](#how-do-i-get-the-xiv-look)
 - [Does XI:HQ include any XIV files?](#does-xihq-include-any-xiv-files)
 - [How do I get the normal XI interface back?](#how-do-i-get-the-normal-xi-interface-back)
+- [What if the game froze or went black when XI:HQ loaded?](#what-if-the-game-froze-or-went-black-when-xihq-loaded)
 - [What if I'm using XIUI, Minimap or other UI add-ons?](#what-if-im-using-xiui-minimap-or-other-ui-add-ons)
+- [Does XI:HQ lot or pass for me?](#does-xihq-lot-or-pass-for-me)
 - [Can I change the keys?](#can-i-change-the-keys)
 - [How do I jump?](#how-do-i-jump)
 - [Does it work on Linux and the Steam Deck?](#does-it-work-on-linux-and-the-steam-deck)
@@ -31,7 +33,7 @@ The **jump** never works there: it only works on XI: Forever Offline worlds.
 
 More: [Camera and jump](camera-and-jump.md#on-other-servers).
 
-## Playing on another server
+## Which rules does XI:HQ use on another server?
 
 Skillchain windows, resting and regen ticks, and a few other timings can differ between servers. XI:HQ keeps
 a set of rules for each one, and picks them from the address the game was started with:
@@ -89,7 +91,7 @@ chat log and controls, as without XI:HQ. Ctrl+Shift+X again, or `/xihq on`, brin
 - To turn off just one part instead: `/xihq ui off` (windows and HUD), `/xihq chat off`, or
   `/xihq camera off`.
 
-## The game froze or went black when XI:HQ loaded
+## What if the game froze or went black when XI:HQ loaded?
 
 XI:HQ keeps track of how far each load gets. If a load freezes or crashes the game, the next load starts in
 **safe mode**: XI:HQ loads but runs nothing, and says where the last load stopped. You can also hold

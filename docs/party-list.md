@@ -3,7 +3,9 @@
 Your party, as XIV shows it: each member's job, name, HP, MP and TP gauges, and their status effects.
 Click someone to target them, right-click for party actions, or press F1 to F6.
 
-It's hidden while you're alone, and shows once anyone joins, a Trust too. The game's own party window
+It's hidden while you're alone, and shows once anyone joins, a Trust too, or while your pet is out
+(**Solo with a pet**, on to start). **Pets** turns the pet rows off. Both are on the **Windows** page, under
+**Party list**. The game's own party window
 never shows while XI:HQ is on.
 
 <!-- screenshot: party list with three members, one TP gauge gold and glowing, status icons to the right of each row -->
@@ -21,6 +23,12 @@ never shows while XI:HQ is on.
   can't be loaded shows as a lettered tile.
 - A thin **TP gauge** under the statuses, with its thirds marked (1000, 2000). At 1000 it turns gold and
   glows: a weapon skill is ready. Hover over it to see how far off one is.
+- **What they're casting**, on the right of their name's line over a thin gauge: the spell, item or
+  weapon skill, red *Interrupted* when cut short. Only for members near you: the server sends no one
+  else's.
+- **Pets** under their owners: the pet's name and HP. Your own pet also shows MP and TP, and its ability
+  timers (Blood Pact: Rage and Ward, Ready and its charges, Repair, Spirit Link...) while they recast.
+  With no pet out while one recasts, a dim *No pet* row holds them. Click a pet's row to target it.
 - The member you've targeted has a glowing icon.
 - In an alliance, the other parties show below as small lists (**ALLIANCE B**, **C**).
 

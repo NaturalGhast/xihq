@@ -11,7 +11,7 @@ its title bar and resized from the gold corner at its bottom right. **Esc** clos
 | Key | Window |
 | --- | --- |
 | C | **Character**. Your attributes on a panel to the left. Your gear in two columns on the right, either side of your job's crest, race, nation, rank, title and weapon. Click a slot for other gear for it, double-click to take a piece off, or drag a piece to another slot, to the Inventory or Armoury (takes it off) or onto a hotbar. Drop gear on a slot to wear it. Tabs for **Profile**, **Classes/Jobs**, **Skills**, **Merits** and **Reputation**. |
-| I | **Inventory**. Bags as tabs, items as icons. Double-click to use or equip, right-click for more, search every bag. Gear you're wearing has an **E** (or hide it with *Hide equipped*). |
+| I | **Inventory**. Bags as tabs, items as icons. Double-click to use or equip, right-click for more, search every bag. Gear you're wearing has an **E** (or hide it with *Hide equipped*). The order dropdown shows items by **Type**, **Name**, **Level**, **Stack** or **Newest** (a view: nothing moves), and **Sort** has the server merge part stacks in the open bag. **Auto-stack** (in the same dropdown, off to start) merges them when two part stacks of an item turn up, never in a fight, an event or a trade. The Mog Safe, Storage and Locker sort only in the Mog House. |
 | None | **Armoury Chest**. A panel beside Character listing everything in your Inventory and wardrobes for the slot you clicked there, under a heading for each bag, what you wear first. Double-click to wear a piece, or drag it onto a slot in Character. Gear is worn from the bag it's in, and stays there when taken off. It opens with Character. |
 | P | **Actions & Traits**. Categories down the side, each with its lists: Magic by skill, Weapon Skills by weapon, Job Abilities and Pet Commands by job, then Traits, Mounts, General and [macros](hotbars.md#macros). **Show inactive** (under the categories, off to start) adds what your jobs and weapon can't use now, greyed: drag it onto a hotbar for later. Magic for your main job, support job or both, and a search across all. Click to use, drag onto a hotbar, right-click to set [your own icon](icons.md). |
 | M | **Map**. The zone's map, north up, kept on you. Your party and markers on it. Wheel to zoom, drag to move, the breadcrumb at the top for other areas. Right-click places a marker, removes the one under the mouse, or clears the map. |
@@ -78,10 +78,12 @@ a button beside the gil in the Inventory.
 
 ## On screen
 
-- **HP / MP / TP**, with the **tick timers** to their left: a ring each for **Rest**, **Regen**,
-  **Refresh** and **Regain**, counting down to the next tick, shown while it ticks. They're timed from
-  your HP, MP and TP coming up, as nothing tells the game when a tick is due. Move or hide them in
-  [HUD Layout](hud-layout.md) (*Tick Timers*).
+- **HP / MP / TP**, with the **tick timers**: Regen, Refresh and Regain sweep along the HP, MP and TP
+  bars toward the next tick and glow as it lands; resting has a ring to the left of the bars. They're
+  timed from your HP, MP and TP coming up, as nothing tells the game when a tick is due. Turn each on or
+  off on the **Windows** page, **Tick timers**; move the ring in [HUD Layout](hud-layout.md) (*Tick Timers*).
+- The **EXP line** under the bars: your job and level, your support job (`SMN Lv 75 /WHM37`), and EXP or
+  limit points. Under SJ Restriction the support job stays, dimmed.
 - Your **cast bar**, which counts down your spell and learns how long your casts really take. An item
   shows its name and icon; a ranged attack shows *Ranged Attack*. A use or action the server refuses
   shows no bar.
@@ -159,6 +161,10 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
   friendly, red for an enemy, gold for a sub-target being picked. Locked on, a small ring turns round its
   chest. With the XIV look imported and on, they're drawn in XIV's art. The **Target markers** settings
   (Windows page) turn the arrow and ring on or off, add a ring under yourself, and set size and opacity.
+  The arrow sits over the top of the model and the ring fits round its body, both read from its bones,
+  tails and wings included. A creature in front of your target hides the markers it covers.
+- **What a click lands on** is sized from the same bones, so a Wyvern, a Moogle or a large monster is
+  clicked where it's drawn.
 - **Enter** opens chat, or confirms on an open menu. It never acts on your target: right-click to talk,
   attack or open a door.
 - **Esc** closes a game menu first, then XI:HQ's window on top, then drops your target. Fighting or locked on, the same Esc disengages and drops the lock first.

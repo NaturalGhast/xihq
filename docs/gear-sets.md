@@ -34,6 +34,14 @@ still work.
 **Update a set after changing gear**
 - Right-click the set, then **Reassign Gear (what you wear now)**.
 
+**Put a set on a hotbar**
+- Drag it from the list onto a slot. The slot shows the set's icon with its number; a click or its key
+  equips it. Its tooltip names the set and any missing pieces.
+
+**Pick a set's icon**
+- Right-click it, then **Change Icon**: its main weapon (the default), its job, any of its pieces, or a
+  picture of your own. The icon shows in the list and on hotbar slots.
+
 **Rename, reorder or delete**
 - Right-click it: **Change Set Name**, **Move Set Up** / **Move Set Down**, **Delete Set** (it asks
   first).

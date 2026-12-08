@@ -26,6 +26,16 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 - If XI:HQ can't read a choice for certain, it leaves it to the game's own menu rather than show a
   blank or wrong answer.
 - The server's own menus (an NPC's custom menu, such as Boot Camp's "Start training!") use the same box.
+- An answer that names an item (a reward, a casket's "Which item will you obtain?") shows the item's
+  tooltip on hover. The item you picked keeps its tooltip by the next question ("Obtain this item?").
+- A box closes when its NPC leaves the world (a casket that despawns).
+
+## Treasure Caskets
+
+"Enter a combination." opens XI:HQ's number box: every combination from 10 to 99 as a button, the
+chances left, and the hints so far. Combinations the hints rule out turn red (still clickable); the rest
+stay green. **Give Up** spends no chance. Other events that ask for a number get a plain box with a field
+and **OK**.
 
 ## Speech balloons and BattleTalk
 
