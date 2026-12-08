@@ -1070,6 +1070,76 @@ function M.partyShown(list, ally)
     return #list >= 2 or #ally > 0;
 end
 
+-- ---------------------------------------------------------------- your pet
+-- A row like the party list's for your pet (avatar, wyvern, automaton, jug pet or charmed mob): its initial,
+-- name, HP and MP with their percentages, the thin TP gauge under them. Under the party list (where it would
+-- be when you're alone); only while a pet is out. Click: target it. No statuses: the server sends none for it.
+
+---Your pet: { index, name, hpp, mpp, tp }, or nil. Which entity it is: the pet hotbar's reader (pethotbar.pet).
+function M.myPet()
+    local ok, pet = pcall(function () return require('modules.ui.pethotbar').pet(); end);
+    if not ok or not pet or (pet.name or '') == '' then return nil; end
+    local out = { index = pet.index, name = pet.name, hpp = 0, mpp = 0, tp = 0 };
+    pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        out.hpp = tonumber(mm:GetEntity():GetHPPercent(pet.index)) or 0;
+        local pl = mm:GetPlayer();
+        out.mpp = tonumber(pl:GetPetMPPercent()) or 0;
+        out.tp = tonumber(pl:GetPetTP()) or 0;
+    end);
+    return out;
+end
+
+local function drawPet(win)
+    local s, dl = win.s, win.dl;
+    local p = M.myPet();
+    if not p then return; end
+    local cur = game.targetIndex();
+    local y = win.y;
+    local L = M.partyLayout(win.x, y, win.w, s);
+    local h = (ROW - 2) * s;
+    imgui.SetCursorScreenPos({ win.x, y });
+    local x, _, hover = W.hit('##xihq_pet', L.main, h);
+    local targeted = p.index == cur and cur ~= 0;
+    if targeted then
+        if not theme.piece(dl, theme.P.rowSelect, x, y, x + L.main, y + h) then
+            dl:AddRectFilled({ x, y }, { x + L.main, y + h }, theme.u32(theme.C.select), 4 * s);
+        end
+    elseif hover then
+        dl:AddRectFilled({ x, y }, { x + L.main, y + h }, theme.u32(theme.C.hover), 4 * s);
+    end
+    local clicked = imgui.IsItemClicked(0);
+    local ic = L.icon;
+    if targeted then
+        targetGlow(dl, ic[1], ic[2], ic[3], ic[4], s);
+        targetArrow(dl, L.arrow, (ic[2] + ic[4]) / 2, s);
+    end
+    -- its initial on a tile where a member's job icon goes
+    dl:AddRectFilled({ ic[1], ic[2] }, { ic[3], ic[4] }, theme.u32({ 0.10, 0.09, 0.07 }, 0.85), 6 * s);
+    dl:AddRect({ ic[1], ic[2] }, { ic[3], ic[4] }, theme.u32(M.PARAM_RIM, 0.9), 6 * s, 0, 1.5 * s);
+    local first = p.name:sub(1, 1);
+    local fw, fh = W.measure(first, 20, true);
+    outlined(dl, (ic[1] + ic[3]) / 2 - fw / 2, (ic[2] + ic[4]) / 2 - fh / 2, first, { 1.00, 0.95, 0.80, 1 }, 20, true);
+    local nx = L.badge[1];
+    outlined(dl, nx, y + 1 * s, M.fit(p.name, L.mp[2] - nx, 16, true), { 1, 1, 1, 1 }, 16, true);
+    -- HP and MP, their percentages under their right ends
+    local b0, b1 = L.bars[1], L.bars[2];
+    partyBar(dl, L.hp[1], b0, L.hp[2], b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, 1);
+    partyBar(dl, L.mp[1], b0, L.mp[2], b1, p.mpp / 100, M.PARTY_MP, s, 1);
+    rimRight(dl, L.hp[2], L.nums, p.hpp .. '%', { 1, 1, 1, 1 }, 15, true);
+    rimRight(dl, L.mp[2], L.nums, p.mpp .. '%', { 1, 1, 1, 1 }, 15, true);
+    -- the thin TP gauge under them, its number at its right
+    local k = M.tpLook(p.tp);
+    local t0, t1 = L.tpBar[1], L.tpBar[2];
+    partyBar(dl, L.tp[1], t0, L.tp[2], t1, k.frac, k.col, s, 1);
+    for t = 1, 2 do
+        local tx = L.tp[1] + (L.tp[2] - L.tp[1]) * t / 3;
+        dl:AddLine({ tx, t0 }, { tx, t1 }, theme.u32({ 0, 0, 0 }, 0.6), 1.2 * s);
+    end
+    rimRight(dl, L.tpNum[1], L.tpNum[2], tostring(p.tp), k.numCol, k.ready and 14 or 12, k.ready);
+    if clicked then clickTarget(p.index); end
+end
+
 local function drawParty(win)
     local s, dl = win.s, win.dl;
     local list = game.party();
@@ -1290,6 +1360,10 @@ function M.defs()
         { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.022, y = 0.096, draw = drawParty,
           height = function () return M.partyHeight(); end,
           visible = function () return M.partyShown(); end },
+        -- your pet, under the party list
+        { id = 'pet', label = 'Pet', hud = true, w = M.PARTY_MAIN + 8, h = ROW, x = 0.022, y = 0.15,
+          beside = { id = 'party', side = 'below', gap = 6 }, draw = drawPet,
+          visible = function () return M.myPet() ~= nil; end },
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
           stack = 'bottom', stackOrder = 101, stackGap = 10,   -- above the hotbars shown
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },
