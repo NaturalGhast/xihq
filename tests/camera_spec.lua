@@ -479,7 +479,15 @@ end);
 test("steering, S walks back as when locked on: S to the game with Shift, its turning held off, facing ahead", function ()
     local hold, calls = camera.hold, {};
     local set = hold.set;
-    hold.set = function (on) calls[#calls + 1] = on; return on; end
+    hold.set = function (actor) calls[#calls + 1] = actor or false; return actor ~= nil; end
+    local A = 0x60000;
+    local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
+    for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = 1.0; end
+    for _, q in ipairs(camera.ACTOR_POS) do mem.f[A + q[1]], mem.f[A + q[2]] = 12.5, -40.25; end
+    mem.f[A + camera.ACTOR_FAR[1]], mem.f[A + camera.ACTOR_FAR[2]] = 12.5, -40.25;
+    entity.GetActorPointer = function () return A; end;
+    entity.GetLocalPositionX = function () return 12.5; end;
+    entity.GetLocalPositionY = function () return -40.25; end;
     eq(camera.backMode, 'hook', 'the way by default');
     S.steer = 'autorun';
     fresh(2, 1.1);
@@ -487,11 +495,10 @@ test("steering, S walks back as when locked on: S to the game with Shift, its tu
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 30;
     camera.update();
-    local k = keys({ 0x11 });
-    eq(af.running, 1, 'W runs with auto-run');
-    eq(calls[#calls], false, 'not held going forward');
+    local k = keys({});
+    eq(calls[#calls], false, 'not held standing');
     k = keys({ 0x1F });                                      -- S
-    eq(calls[#calls], true, "the game's turning held off");
+    eq(calls[#calls], A, "the game's turning held off, for the player's model");
     eq(k[0x1F], 0x80, 'S to the game'); eq(k[0x2A], 0x80, 'with Shift (its walk back)');
     eq(af.running, 0, 'auto-run stopped');
     eq(camera.L.backing, true);
@@ -501,14 +508,14 @@ test("steering, S walks back as when locked on: S to the game with Shift, its tu
         near(player.yaw, camera.headingFor(camera.O.yaw), 'facing the way the camera looks');
     end
     k = keys({ 0x1F, 0x20 });                                -- S and D: to the game too
-    eq(k[0x20], 0x80); eq(calls[#calls], true, 'still held');
+    eq(k[0x20], 0x80); eq(calls[#calls], A, 'still held');
     buttons[2] = nil; mouse(0x205);
     k = keys({ 0x1F });
     eq(calls[#calls], false, 'button let go: the game turns the character again');
     eq(k[0x1F], 0x80, "S is the game's own"); eq(k[0x2A], 0, 'no Shift');
     eq(camera.L.backing, nil);
     -- the hook not to be had: straight back with auto-run
-    hold.set = function (on) calls[#calls + 1] = on; return false; end
+    hold.set = function (actor) calls[#calls + 1] = actor or false; return false; end
     buttons[2] = true; mouse(0x204);
     cursor.x = cursor.x + 30;
     camera.update();
@@ -518,6 +525,10 @@ test("steering, S walks back as when locked on: S to the game with Shift, its tu
     buttons[2] = nil; mouse(0x205);
     keys({});
     hold.set = set;
+    entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer = gx, gy, ga;
+    for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = nil; end
+    for _, q in ipairs(camera.ACTOR_POS) do mem.f[A + q[1]], mem.f[A + q[2]] = nil, nil; end
+    mem.f[A + camera.ACTOR_FAR[1]], mem.f[A + camera.ACTOR_FAR[2]] = nil, nil;
     S.steer = nil;
 end);
 

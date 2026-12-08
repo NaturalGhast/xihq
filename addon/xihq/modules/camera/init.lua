@@ -691,7 +691,7 @@ M.ZONE_SETTLE = ZONE_SETTLE;
 local function release(why)
     if not O.active then return; end
     O.active = false;
-    hold.set(false);
+    hold.set(nil);
     -- the game wants it for a while (an event, first person...): take it back after, at this zoom; after an
     -- event (talking to an NPC) at this angle too, not the one the game's event camera left it at
     L.resume = (why == 'event' or why == 'first person' or why == 'locked on' or why == 'camera locked')
@@ -1039,6 +1039,15 @@ function M.steerFacing() return (L.steerRun and L.runYawNow) or O.yaw; end
 ---facing written). /xihq camfeel back; not saved.
 M.backMode = 'hook';
 M.hold = hold;
+
+---The player's actor (the model), or nil.
+local function playerActor()
+    local idx = playerIndex();
+    if not idx then return nil; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local a = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+    return a ~= 0 and a or nil;
+end
 
 ---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
 ---right button steers, the keys run it that way too (with auto-run: see M.key_state).
@@ -1736,8 +1745,8 @@ function M.key_state(e)
             L.probeFrame = 0;
             debug.log(backing and ('backing up (%s)'):format(M.backMode) or 'backing up: done');
         end
-        local holding = backing and M.backMode == 'hook' and hold.set(true);
-        if not holding then hold.set(false); end
+        local holding = backing and M.backMode == 'hook' and hold.set(playerActor());
+        if not holding then hold.set(nil); end
         if holding or (backing and M.backMode == 'game') then
             steer = false;
             p[DIK_LSHIFT] = 0x80;
@@ -1760,7 +1769,7 @@ function M.key_state(e)
                 tostring(M.steering()), tostring(L.looking));
         end
     end
-    if L.free then L.backing = nil; hold.set(false); end   -- (a left look took over)
+    if L.free then L.backing = nil; hold.set(nil); end   -- (a left look took over)
     if L.backing then traceBacking('input'); end
     -- the game's own back-step (locked on, S to the game): probed too, to learn how it keeps the facing
     local lockBack = debug.on and p[DIK_S] >= 0x80 and not L.backing and M.lockedOn();
