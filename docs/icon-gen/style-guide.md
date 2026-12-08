@@ -8,7 +8,7 @@ where prose and the block disagree, the block wins and the prose is a bug. Items
 in §12, taken on the recommendation while the user was away; the art is tuned as though the XI:HQ code changes
 listed there already exist.
 
-Style version: `icon-style-7` (2026-12-08, the user's review: every icon starts from an XI reference picture). Any change to §10's STYLE text or to §11 bumps it (it goes into each seed and the
+Style version: `icon-style-8` (2026-12-08, the end-to-end test of AltanaViewer references). Any change to §10's STYLE text or to §11 bumps it (it goes into each seed and the
 manifest, plan §4). **Shipped icons are stable**: once released, an icon changes only for a real fault, and every
 changed icon is listed in the release notes (players learn icons by shape; U18).
 
@@ -492,11 +492,22 @@ Motif brief (for the lines in `actions.csv`; the pilot showed each of these goin
 Every prompt is `MOTIF + STYLE + CATEGORY + ELEMENT`, joined with single spaces (the motif first: icon-style-5).
 
 ```
-STYLE (icon-style-7) =
+STYLE (icon-style-8) =
 "Close-up fantasy painting, hand-painted digital art with clean soft shading, rich saturated colour. It fills most
 of the picture as one bold clear shape that reads at a very small size, lit by a strong coloured rim light. Behind
 it a smooth dark gradient."
 ```
+
+**icon-style-8 (2026-12-08, end-to-end test of AltanaViewer references).** Spells, abilities and blood pacts now
+start from XI's own effects played in AltanaViewer, and weapon skills from the character animations (one race per
+weapon). The test showed the weapon-skill line's `{ws_arc}` materials (stone, lightning) overriding the capture: Fast
+Blade drew rock debris and Heavy Swing purple lightning. XI shows every weapon skill with the same flash: a white-gold
+trail, tall shafts of golden light and amber sparks. The line now describes that flash and no longer uses `ws_arc`
+(the skillchain element belongs to the skillchain, not the weapon skill). A follow-up test of
+0.6 / 0.65 / 0.7 set the denoise per reference kind: 0.65 for Blender renders of XI's models (0.7 drifted Titan's
+colours), 0.7 for AltanaViewer captures (`capture:` references; 0.6 kept the reference too closely), item icons
+stay at 0.75. Effect references have the target taken out (effect-only picture, cropped to the effect), and blood pacts
+put the effect over the avatar's own pose.
 
 **icon-style-7 (2026-12-08, pilot of the reference run).** The pilot from XI references kept people: a silhouette
 behind light magic (Cure, Raise, Banish, Benediction) and a wielder behind weapon skills. STYLE's "the subject"
@@ -545,7 +556,7 @@ draw. What to avoid is left to the checks (text detector, corners, coverage) and
 | spell, non-elemental | Magic spell art, silver-white glow. Background: dark pewter grey radial gradient. |
 | ja | Combat ability art. Background: deep burnt amber radial gradient. |
 | pet | Creature command art featuring {pet_subject}, shown in side profile or by its attacking part. Background: dark moss olive radial gradient. |
-| ws | Weapon technique art: a lone {weapon} floating on a diagonal, with a large {motion_pattern} motion arc made of {ws_arc}, joined to the weapon. Background: smoked steel radial gradient with a warm ember tint. |
+| ws | Weapon technique art: a lone {weapon} floating on a diagonal, trailed by a large {motion_pattern} of bright white-gold light joined to the weapon, with tall shafts of golden light rising behind it and amber sparks drifting around them. Background: smoked steel radial gradient with a warm ember tint. |
 | cmd | Simple utility art, one plain symbolic object. Background: dark slate blue radial gradient. |
 | mount | Mount art: the head and neck of {mount_subject} in side profile. Background: dark slate blue radial gradient. |
 | trust | Keepsake art. Background: deep teal radial gradient. |
@@ -569,7 +580,7 @@ and rim light, a small touch of thin straight rays from one bright point and a f
 
 ```yaml
 icon_style:
-  version: icon-style-7
+  version: icon-style-8
   canvas: {size: 128, generate: 768, trim_pct: 1.5, resample: lanczos}
   finish:
     sharpen: {radius: 0.6, percent: 40, threshold: 2}

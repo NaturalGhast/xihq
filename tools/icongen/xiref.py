@@ -104,7 +104,9 @@ def cmd_items(args):
 
 
 RENDERS = pathlib.Path(r"J:\AITools\xiviewer\renders")
-DENOISE = {"render": 0.75, "item": 0.75, "layout": 0.88}
+# e2e test 2026-12-08: 0.6 kept the reference too closely, 0.75 drifted from XI's models; model renders hold best at
+# 0.65, AltanaViewer captures (effects, weapon skills) read best as icons at 0.7
+DENOISE = {"render": 0.65, "capture": 0.7, "item": 0.75, "layout": 0.88}
 # ICONGEN_DENOISE="render=0.6,item=0.7" overrides it per kind, for A/B tests
 for _kv in filter(None, os.environ.get("ICONGEN_DENOISE", "").split(",")):
     _k, _v = _kv.split("=")
@@ -112,7 +114,8 @@ for _kv in filter(None, os.environ.get("ICONGEN_DENOISE", "").split(",")):
 
 
 def ref_image(ref, bg=(28, 24, 22)):
-    """A reference ("render:avatars/Carbuncle_(Summon)", "item:5493", "layout:fire") as a 768 px start picture
+    """A reference ("render:avatars/Carbuncle_(Summon)", "capture:altana_suite/effect/Black_Magic/000_Fire/ref",
+    "item:5493", "layout:fire") as a 768 px start picture
     under HOME\\xiref\\init; returns (path, denoise), or (None, 1.0) when there is none."""
     from PIL import Image, ImageFilter
     if not ref or ":" not in ref:
@@ -122,7 +125,7 @@ def ref_image(ref, bg=(28, 24, 22)):
     init.mkdir(parents=True, exist_ok=True)
     out = init / (re.sub(r"[^A-Za-z0-9_-]", "_", ref) + ".png")
     if not out.exists():
-        if kind == "render":
+        if kind in ("render", "capture"):     # Blender renders of XI models / AltanaViewer captures
             src = RENDERS / (val if val.endswith(".png") else val + ".png")
             if not src.exists():
                 return None, 1.0
