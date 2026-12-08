@@ -501,6 +501,19 @@ test("steering, S goes straight back with auto-run, facing the way the camera lo
     eq(af.running, 0, 'button let go: auto-run stops');
     eq(k[0x1F], 0x80, "S is the game's own again"); eq(k[0x2A], 0);
     eq(camera.L.backing, nil);
+    -- the probe switch: S to the game with Shift, the facing written each frame (as 8446327)
+    camera.backMode = 'game';
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;                                -- held and moved: a steer, not a click
+    camera.update();
+    k = keys({ 0x1F });
+    eq(k[0x1F], 0x80, 'game: S to the game'); eq(k[0x2A], 0x80, 'with Shift'); eq(af.running, 0, 'no auto-run');
+    player.yaw = 0.9;
+    keys({ 0x1F });
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'the facing written');
+    keys({});
+    buttons[2] = nil; mouse(0x205);
+    camera.backMode = 'autorun';
     S.steer = nil;
 end);
 
@@ -2048,14 +2061,25 @@ test('with /xihq debug on, a whole session of looking, free look, zoom and drift
         S.steer = nil;
         local frames, dumps = 0, 0;
         for _, l in ipairs(lines) do
-            if l:find('^backprobe f%d+: ours') then frames = frames + 1; end
+            if l:find('^backprobe f%d+ rmb: ours') then frames = frames + 1; end
             if l:find('^backprobe f%d+ entity') or l:find('^backprobe f%d+ actor') then dumps = dumps + 1; end
         end
         eq(frames, 35, 'a probe line each frame backing up');
-        eq(lines[#lines - 1] ~= nil, true);
         local way = 0;
         for _, l in ipairs(lines) do if l:find('way %-?%d') then way = way + 1; end end
         eq(way > 0, true, 'with the auto-run way');
+        -- the game's own back-step, locked on: probed too
+        lines = {};
+        dbg.log = function (fmt, ...) lines[#lines + 1] = fmt:format(...); end
+        af.lockedOn = 1;
+        for _ = 1, 4 do keys({ 0x1F }); end
+        keys({});
+        af.lockedOn = 0;
+        dbg.log = log;
+        local locks = 0;
+        for _, l in ipairs(lines) do if l:find('^backprobe f%d+ lock:') then locks = locks + 1; end end
+        eq(locks, 4, 'a probe line each frame of the lock-on back-step');
+        eq(lines[#lines - 1] ~= nil, true);
     end);
     dbg.on = false;
     AshitaCore.GetInstallPath = install;
