@@ -1,7 +1,8 @@
 --[[
 * XIHQ - a bag opened from the Moogle's Storage list (Mog Safe, Satchel, a Wardrobe ...), in place of the game's
-* item windows: the bag on the left, your Inventory on the right. Double-click an item (or right-click it) to
-* move the stack across. The moves are the game's own item-move packets (modules/ui/moogle).
+* item windows: the bag on the left, your Inventory on the right. Double-click an item, right-click it, or drag it
+* to the other side (or from XIHQ's Inventory window onto the bag) to move the stack across. The moves are the
+* game's own item-move packets (modules/ui/moogle).
 --]]
 
 local imgui  = require('imgui');
@@ -42,6 +43,40 @@ function M.move(it, to, worn)
     if moogle.move(it, to) then say(('%s%s'):format(it.name, (it.count or 1) > 1 and (' x' .. it.count) or ''), false); end
 end
 
+---The item at bag/index now, or nil.
+function M.find(bag, index)
+    for _, it in ipairs(game.bagItems(bag)) do
+        if it.index == index then return it; end
+    end
+    return nil;
+end
+
+---Where a dragged thing would come from, for a side showing `bag`: the item and where it goes, nil when the
+---drag isn't one this side takes (a drag from the same side, or no item). Bag side: Inventory items (from this
+---window's Inventory side or XIHQ's Inventory window). Inventory side: this bag's items.
+function M.source(d, bag)
+    if not d or d.kind ~= 'item' then return nil; end
+    if bag ~= M.INV then
+        local g = d.gear;
+        if g and g.bag == M.INV and not g.fromSlot then return M.INV, g.index, g.worn; end
+    elseif d.store and d.store.bag ~= M.INV then
+        return d.store.bag, d.store.index, nil;
+    end
+    return nil;
+end
+
+---Something let go over a side showing `bag`: moves it into that bag. True when it was one this side takes.
+function M.drop(d, bag)
+    local from, index, worn = M.source(d, bag);
+    if not from then return false; end
+    local it = M.find(from, index);
+    if not it then say('That item moved.', true); return true; end
+    M.move(it, bag, worn);
+    return true;
+end
+
+local HOVER = bit.bor(ImGuiHoveredFlags_ChildWindows or 0, ImGuiHoveredFlags_AllowWhenBlockedByActiveItem or 0);
+
 -- one side: a heading with its count, then the grid. Returns nothing.
 local function side(dl, id, x, y, w, h, bag, to, worn)
     local s = theme.s;
@@ -68,9 +103,16 @@ local function side(dl, id, x, y, w, h, bag, to, worn)
                 local wslot = worn and worn[it.bag * 1000 + it.index];
                 local hover, _, rclick, dbl = W.slot('##' .. id .. it.index, size, gfx.item(it.id),
                     { count = it.count, worn = wslot ~= nil, dim = wslot ~= nil });
-                if hover then
+                if bag == M.INV then   -- as XIHQ's Inventory window drags it (hotbar, gear, NPCs take it too)
+                    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+                        gear = { bag = it.bag, index = it.index, worn = wslot } });
+                else
+                    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+                        store = { bag = it.bag, index = it.index } });
+                end
+                if hover and not W.drag then
                     items.tip(it.res, { count = it.count, bag = it.bag, index = it.index, worn = wslot ~= nil,
-                        hint = not moogle.lookOnly and (bag == M.INV and 'Double-click: store' or 'Double-click: retrieve') or nil });
+                        hint = not moogle.lookOnly and (bag == M.INV and 'Double-click or drag: store' or 'Double-click or drag: retrieve') or nil });
                 end
                 if dbl then M.move(it, to, wslot); end
                 if rclick and not moogle.lookOnly then
@@ -85,6 +127,17 @@ local function side(dl, id, x, y, w, h, bag, to, worn)
     end);
     imgui.EndChild();
     if not ok then error(err, 0); end
+    -- drag and drop: a mark on the side while it would take what's dragged; let go over it, it moves
+    if moogle.lookOnly then return; end
+    local box = { x, y, x + w, y + h };
+    if W.drag and M.source(W.drag, bag) then
+        local m = 3 * s;
+        dl:AddRect({ box[1] - m, box[2] - m }, { box[3] + m, box[4] + m }, theme.u32(theme.C.accent, 0.55), 4 * s, 0, 1.5 * s);
+    end
+    if W.dropped and M.source(W.dropped, bag) and imgui.IsWindowHovered(HOVER) then
+        local d = W.dropTarget(box);
+        if d then M.drop(d, bag); end
+    end
 end
 
 local function draw(win)

@@ -119,7 +119,8 @@ Talk to the Moogle in your Mog House and its menu opens in a XIHQ window. Click 
 and Enter. Esc goes back a level; the X closes the menu.
 
 - **Storage** lists your bags with how full each is. Pick one and it opens beside the list: the bag on the
-  left, your Inventory on the right. Double-click an item, or right-click it, to move the stack across.
+  left, your Inventory on the right. Double-click an item, right-click it, or drag it to the other side to
+  move the stack across. Items dragged from the Inventory window onto the bag are stored too.
 - **Change Jobs** lists Main Job and Support Job, then the jobs with their levels.
 - **Delivery Box** has Receive and Send. Each opens the box's eight cells beside your Inventory.
   - Receive: pick a cell, then **Take**, **Drop** or **Return** it to its sender. Drop and Return ask once more.

@@ -73,11 +73,12 @@ local function draw(win)
         local _, th = W.measure(r.label, 14);
         local ty = ry + (rh - 2 * s - th) / 2;
         W.text(dl, rx + 10 * s, ty, r.label, col, 14);
-        if r.now then
-            W.textRight(dl, rx + cw - 8 * s, ty, r.now, theme.C.accent, 13);
-        elseif r.right then
-            W.textRight(dl, rx + cw - 8 * s, ty, r.right, r.off and theme.C.dim or theme.C.dim, 13, 'number');
+        local ex = rx + cw - 8 * s;
+        if r.right then
+            W.textRight(dl, ex, ty, r.right, theme.C.dim, 13, 'number');
+            ex = ex - W.measure(r.right, 13, 'number') - 10 * s;
         end
+        if r.now then W.textRight(dl, ex, ty, r.now, theme.C.accent, 13); end
         if hover then helpOf = r; end
         if hover and not busy and imgui.IsItemClicked(0) then moogle.choose(r.id); end
     end
