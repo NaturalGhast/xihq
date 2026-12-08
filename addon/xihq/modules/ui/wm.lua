@@ -273,7 +273,8 @@ local function drawFramed(def, st, sw, sh)
             imgui.InvisibleButton('##close', { cs, cs });
             local closeHover = imgui.IsItemHovered();
             if imgui.IsItemClicked(0) then M.close(def.id); end
-            theme.closeButton(dl, cx, cy, cx + cs, cy + cs, closeHover);
+            if own and ch.closeLook then ch.closeLook(dl, cx, cy, cx + cs, cy + cs, closeHover);
+            else theme.closeButton(dl, cx, cy, cx + cs, cy + cs, closeHover); end
         end
         -- the title bar's right: a name in gold (Character: yours)
         local sub = def.subtitle and def.subtitle();
