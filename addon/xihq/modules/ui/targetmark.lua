@@ -32,8 +32,7 @@ local SPAWN_MOB = 0x10;
 local function mm() return AshitaCore:GetMemoryManager(); end
 
 -- Where the drawn model stands: the model's own copy of its place (x, height, y at +0x34; the copy the game
--- draws from, as found for the jump), taken only while it agrees with the entity's place. An NPC's place can
--- be over the ground it is drawn on (a guard at a gate: 1.5 yalms).
+-- draws from, as found for the jump), taken only while it agrees with the entity's place.
 M.MODEL_POS = 0x34;
 local function place(ent, i)
     local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
@@ -187,9 +186,9 @@ function M.kind(spawn, sub)
     return 'friend';
 end
 
--- The top of the head by race (the game's units, from the feet): measured in game, a Hume's head at 2.9 and
--- the game's name over it at about 3.25; the others in proportion to theirs.
-M.RACE_H = { [1] = 3.0, [2] = 2.9, [3] = 3.3, [4] = 3.15, [5] = 1.75, [6] = 1.75, [7] = 2.8, [8] = 3.35 };
+-- The top of the head by race (yalms, from the feet): an Elvaan guard about 2.0 in game, a Hume about 1.75;
+-- the others in proportion.
+M.RACE_H = { [1] = 1.8, [2] = 1.75, [3] = 2.0, [4] = 1.9, [5] = 1.05, [6] = 1.05, [7] = 1.7, [8] = 2.0 };
 M.HITBOX_H = 0.55;   -- monsters: their hitbox times this (a Wild Rabbit, hitbox 1.1, is about 0.5 tall)
 M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (a Mog House Moogle: about 2.6)
 
@@ -210,15 +209,15 @@ end
 
 M.CLEAR = 0.2;    -- the arrow's point this far over the head (in yalms, so the gap shrinks with distance)
 
--- A person's outline from the feet up, for a Hume's height: { up to this share of the height, half the
--- width there }: boots, legs, hips and hands, chest and arms, head. Measured on players in game.
-M.BODY = { { 0.10, 0.42 }, { 0.45, 0.42 }, { 0.62, 0.70 }, { 0.86, 0.60 }, { 1.0, 0.28 } };   -- (legs apart)
+-- A person's outline from the feet up: { up to this share of the height, half the width there as a share
+-- of the height }: boots, legs, hips and hands, chest and arms, head.
+M.BODY = { { 0.10, 0.145 }, { 0.45, 0.145 }, { 0.62, 0.21 }, { 0.86, 0.19 }, { 1.0, 0.09 } };   -- (legs apart)
 
 ---e's outline: { { share of the height, half width (units) }, ... } from the feet up.
 function M.bands(e)
     if M.person(e) then
-        local k, out = M.height(e) / 2.9, {};
-        for i, b in ipairs(M.BODY) do out[i] = { b[1], b[2] * k }; end
+        local h, out = M.height(e), {};
+        for i, b in ipairs(M.BODY) do out[i] = { b[1], b[2] * h }; end
         return out;
     end
     return { { 1.0, math.max(0.3, (M.radius(e) - 0.15) * 0.6) } };
@@ -226,7 +225,7 @@ end
 
 ---How far e's body reaches toward the camera from where it stands (units).
 function M.depth(e)
-    if M.person(e) then return 0.3 * M.height(e) / 2.9; end
+    if M.person(e) then return 0.1 * M.height(e); end
     return math.max(0.3, (M.radius(e) - 0.15) * 0.6);
 end
 
@@ -255,26 +254,26 @@ function M.cover(cam, project, e)
     local bands = M.bands(e);
     local wide = 0;
     for _, b in ipairs(bands) do wide = math.max(wide, b[2]); end
-    local feather = math.max(3 * theme.s, 0.08 * kx);
-    local reach = wide * kx + feather;
+    local feather = math.max(2 * theme.s, 0.03 * kx);   -- (inside the outline: nothing past it is hidden)
+    local reach = wide * kx;
     return { fx = fx, fy = fy, hx = hx, hy = hy, kx = kx, bands = bands, feather = feather,
-        top = hy, bottom = fy + 0.2 * k, near = fw and (fw - M.depth(e)) or nil,
+        top = hy, bottom = fy + 0.1 * k, near = fw and (fw - M.depth(e)) or nil,
         left = math.min(fx, hx) - reach, right = math.max(fx, hx) + reach };
 end
 
 ---How much of a ring point at (x, y), d deep, shows, 0-1: none where a body nearer the camera than the
----point covers it (covers: from M.cover), fading out over a few pixels at its edges.
+---point covers it (covers: from M.cover), fading out over a few pixels just inside its outline.
 function M.shows(x, y, d, covers)
     if not covers then return 1; end
     local v = 1;
     for _, c in ipairs(covers) do
         if (not d or not c.near or d > c.near) and x > c.left and x < c.right
-            and y > c.top - c.feather and y < c.bottom + c.feather then
+            and y > c.top and y < c.bottom then
             local span = c.fy - c.hy;
             local f = span > 0 and (c.fy - y) / span or 0;
             local cx = c.fx + (c.hx - c.fx) * math.max(0, math.min(1, f));
             local half = bandAt(c.bands, f) * c.kx;
-            local m = math.max((math.abs(x - cx) - half) / c.feather, (y - c.bottom) / c.feather,
+            local m = 1 + math.max((math.abs(x - cx) - half) / c.feather, (y - c.bottom) / c.feather,
                 (c.top - y) / c.feather);
             m = math.max(0, math.min(1, m));
             if m < v then v = m; end
@@ -462,7 +461,7 @@ local function reaching(pts, n, covers)
     local l, rt, tp, bt, far = math.huge, -math.huge, math.huge, -math.huge, -math.huge;
     for k = 0, n do
         local q = pts[k];
-        if q then
+        if q and q[1] and q[2] and q[3] and q[4] then
             l, rt = math.min(l, q[1], q[3]), math.max(rt, q[1], q[3]);
             tp, bt = math.min(tp, q[2], q[4]), math.max(bt, q[2], q[4]);
             if q[5] then far = math.max(far, q[5]); end

@@ -244,15 +244,17 @@ test('a body hides the ring behind it, not the ring in front of it', function ()
     eq(M.shows(600, 380, 12, c), 1, 'beside');
     eq(M.shows(500, 450, 12, c), 1, 'below the feet');
     eq(M.shows(500, 50, 12, c), 1, 'over the head');
-    local soft = M.shows(545, 380, 12, c);
+    local soft = M.shows(535, 380, 12, c);
     ok(soft > 0 and soft < 1, 'a soft edge: ' .. soft);
+    eq(M.shows(541, 380, 12, c), 1, 'nothing hidden past the outline');
+    eq(M.shows(500, 99, 12, c), 1, 'nor just over the head');
     eq(M.shows(500, 380, 12, nil), 1, 'no bodies');
     eq(M.shows(500, 380, 12, { box(20), box(10) }), 0, 'the nearer of two');
 end);
 
 test('a person is wider at the arms than the legs; a monster by its size', function ()
     local b = M.bands({ spawn = 0x01, race = 2 });
-    ok(b[3][2] > b[2][2] * 1.5, 'hands and hips wider than legs');
+    ok(b[3][2] > b[2][2] * 1.3, 'hands and hips wider than legs');
     local t = M.bands({ spawn = 0x01, race = 5 });
     ok(t[3][2] < b[3][2], 'a Tarutaru narrower');
     local m = M.bands({ spawn = 0x10, size = 2, hitbox = 3 });
@@ -332,8 +334,8 @@ test('the arrow sits just over the head, near or far', function ()
         world[11] = { x = 0, y = far, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 };
         M.main = 11;
         M.draw();
-        local hy = 300 - 2.9 * 600 / far;
-        local tall = 2.9 * 600 / far;
+        local hy = 300 - M.RACE_H[2] * 600 / far;
+        local tall = M.RACE_H[2] * 600 / far;
         local gap = hy - M.dl.lowest;
         ok(gap > 0 and gap < math.max(10, tall * 0.2), ('at %d: %.1f px over a head %.0f px tall'):format(far, gap, tall));
     end
@@ -405,9 +407,9 @@ test('XIV look: a body in front still hides the ring and the arrow', function ()
 end);
 
 test('the arrow sits over the head and the name: heights by race', function ()
-    eq(M.height({ spawn = 0x01, race = 2 }), 2.9, 'a Hume');
-    ok(M.height({ spawn = 0x01, race = 5 }) < 2, 'a Tarutaru is short');
-    ok(M.height({ spawn = 0x01, race = 8 }) > 3, 'a Galka is tall');
+    eq(M.height({ spawn = 0x01, race = 2 }), 1.75, 'a Hume');
+    ok(M.height({ spawn = 0x01, race = 5 }) < 1.2, 'a Tarutaru is short');
+    ok(M.height({ spawn = 0x01, race = 8 }) > M.height({ spawn = 0x01, race = 2 }), 'a Galka is tall');
     eq(M.height({ spawn = 0x02, race = 0 }), 2.0, 'an NPC with no race or size');
     ok(M.height({ spawn = 0x10, size = 1 }) > 1.2, 'an enemy');
     ok(math.abs(M.height({ spawn = 0x02, race = 0, size = 1.5 }) - 2.55) < 0.01, 'a Moogle of size 1.5: about 2.6');
@@ -458,7 +460,7 @@ end);
 test('a monster of no model size is as tall as its hitbox says (a rabbit about half a yalm)', function ()
     local h = M.height({ spawn = 0x10, race = 0, size = -1, hitbox = 1.1 });
     ok(h > 0.4 and h < 0.8, 'rabbit: ' .. h);
-    eq(M.height({ spawn = 0x02, race = 3, size = -1, hitbox = 0 }), 3.3, 'an Elvaan guard by race');
+    eq(M.height({ spawn = 0x02, race = 3, size = -1, hitbox = 0 }), 2.0, 'an Elvaan guard by race');
 end);
 
 test('the arrow fades out behind a wall; the lock ring is hidden by a body in front', function ()
@@ -494,8 +496,8 @@ test('locked on: the ring turns round the target itself, not the arrow', functio
     M.draw();
     local c = M.dl.at.cursor1;
     ok(c, 'the lock ring');
-    -- the player at (1, 12): feet at y 300, head 2.9 up at y 155; its middle about y 228
-    ok(math.abs(c[2] - 227.5) < 3 and math.abs(c[1] - 550) < 3, ('round the middle: %.1f, %.1f'):format(c[1], c[2]));
+    -- the player at (1, 12): feet at y 300, head 1.75 up at y 212.5; its middle about y 256
+    ok(math.abs(c[2] - 256.25) < 3 and math.abs(c[1] - 550) < 3, ('round the middle: %.1f, %.1f'):format(c[1], c[2]));
 end);
 
 test('bumpy ground hiding only the lowest look does not hide the ring', function ()
