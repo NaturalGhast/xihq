@@ -69,7 +69,8 @@ afterwards.
 
 ## Limits
 
-- Some choices still use the game's own menu: ones XIHQ can't read for certain.
+- Some choices still use the game's own menu: ones XIHQ can't read for certain. While it's up, XIHQ's
+  chat steps aside so it can be read (it comes back as you type).
 - Text with codes XIHQ doesn't know goes to the game's own window, to be safe.
 - While the talk box is up, XIHQ hides the game's own arrow and choice menu by changing a few bytes of
   the game's drawing code in memory. It puts them back when XIHQ unloads.
