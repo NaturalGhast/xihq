@@ -745,9 +745,12 @@ test('the ring is sized once from the middle of its first reads; the arrow ignor
     end
     ok(moves <= 1, 'the arrow still: ' .. moves);
     ok(hs < 0.95, 'not at the summon height: ' .. hs);
-    -- arms raised a while: the arrow follows a moment later; the ring doesn't
+    local body = M.bodyHeight(carby);
+    ok(body < 0.95, "the lock ring's height from the rest pose: " .. body);
+    -- arms raised a while: the arrow follows a moment later; the ring and the lock ring don't
     for _ = 1, 12 do h, r = step(1.5, 0.6); end
     ok(math.abs(h - (1.5 + M.SHAPE_TOP)) < 1e-6 and r == rest, ('raised: %.2f, ring %.2f'):format(h, r));
+    eq(M.bodyHeight(carby), body, 'the lock ring stays put');
     -- someone else in the slot: sized afresh
     carby.name = 'Ifrit';
     for _ = 1, 8 do h, r = step(3.0, 1.2); end

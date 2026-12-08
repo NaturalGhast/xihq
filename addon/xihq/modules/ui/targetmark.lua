@@ -296,17 +296,24 @@ function M.steady(e, sh, t)
     end
     -- the ring: the middle of the first reads, then kept
     if not s.ringDone then
-        s.ring[#s.ring + 1] = { across = sh.across, reach = sh.reach };
-        s.across, s.reach = middle(s.ring, 'across'), middle(s.ring, 'reach');
+        s.ring[#s.ring + 1] = { across = sh.across, reach = sh.reach, top = sh.top };
+        s.across, s.reach, s.body = middle(s.ring, 'across'), middle(s.ring, 'reach'), middle(s.ring, 'top');
         if t - s.from >= M.RING_WINDOW then s.ringDone, s.ring = true, nil; end
     end
-    sh.across, sh.reach = s.across, s.reach;
+    sh.across, sh.reach, sh.body = s.across, s.reach, s.body;
     -- the arrow: the middle of the last few seconds, moved only past a little
     s.tops[#s.tops + 1] = { at = t, top = sh.top };
     while #s.tops > 1 and t - s.tops[1].at > M.TOP_WINDOW do table.remove(s.tops, 1); end
     local mid = middle(s.tops, 'top');
     if not s.top or math.abs(mid - s.top) >= M.TOP_STILL then s.top = mid; end
     sh.top = s.top;
+end
+
+---How tall someone is for the lock-on ring (its place and size): taken once, as the ring's size is (the arrow's
+---height may move with an emote; the lock ring stays put).
+function M.bodyHeight(e)
+    local sh = M.shape(e);
+    return sh and sh.body or M.height(e);
 end
 
 ---How much of someone's ring shows as it is first sized (0 to 1 over M.RING_WINDOW).
@@ -1136,11 +1143,12 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     end
     if opts.locked then
         -- locked on: a small ring turning round the target's chest, in its colour, hidden by bodies in front
-        local cx, cy, cw = project(cam, e.x, e.z - h * M.CHEST, e.y);
+        local hb = M.bodyHeight(e);   -- (taken once: the lock ring neither moves nor resizes with idle sway)
+        local cx, cy, cw = project(cam, e.x, e.z - hb * M.CHEST, e.y);
         if not cx then cx, cy = (fx + hx) / 2, (fy + hy) / 2; end
         local _, _, fw = project(cam, e.x, e.z, e.y);
         local kx = M.across(cam, cw or fw) or k;
-        local rad = math.max(8 * s, h * (M.person(e) and 0.24 or 0.35) * kx);
+        local rad = math.max(8 * s, hb * (M.person(e) and 0.24 or 0.35) * kx);
         local covers = #others > 0 and others or nil;
         local la = a * M.fade('lock' .. tostring(opts.idx or 'self'), t, M.sys.walled, e, cam);
         if la > 0.02 and not M.xivLock(dl, cx, cy, rad, tint, la, t, covers, fw) then
