@@ -1252,10 +1252,11 @@ end
 
 -- ---------------------------------------------------------------- look on / off
 
-local function begin(which)
+---(at: where on the screen the press was, when the look begins later: put back there at the end)
+local function begin(which, at)
     L.looking = which;
     local x, y = cursorPos();
-    L.click = { x, y };
+    L.click = at or { x, y };
     local cx, cy, reach = M.sys.centre(x, y);
     L.centre, L.reach = { cx, cy }, reach;
     L.last, L.warpFrom, L.snap, L.absolute, L.snaps, L.prev = { x, y }, nil, nil, nil, nil, nil;
@@ -1273,8 +1274,8 @@ local function begin(which)
     end
     if L.free then L.free.waiting = nil; end
     L.easing, L.lockHeld = nil, nil;
-    debug.log('look on (%s) at %d,%d; centre %d,%d reach %d; moving the cursor with %s', which, x, y, cx, cy, reach,
-        M.sys.move[W.method] and M.sys.move[W.method].name or 'nothing');
+    debug.log('look on (%s) at %d,%d (pressed at %d,%d); centre %d,%d reach %d; moving the cursor with %s', which, x, y,
+        L.click[1], L.click[2], cx, cy, reach, M.sys.move[W.method] and M.sys.move[W.method].name or 'nothing');
 end
 
 local function stop(why)
@@ -1374,7 +1375,7 @@ function M.mouse(e)
         -- A left press over the world is held back until it is clear whether it is a click (targeting)
         -- or a drag (turning the camera): released without moving, it is given to the game then.
         if S.lmb and canLook() then
-            L.pending = { e.x, e.y };
+            L.pending = { e.x, e.y, at = { cursorPos() } };
             e.blocked = true;
         end
     elseif msg == WM_LBUTTONUP then
@@ -1403,9 +1404,10 @@ function M.mouse(e)
             -- A left click becomes a camera drag once it moves a little; a plain click stays a click.
             local dx, dy = e.x - L.pending[1], e.y - L.pending[2];
             if dx * dx + dy * dy >= S.drag_px * S.drag_px then
+                local at = L.pending.at;   -- (the look begins here, the drag already under way: put back where pressed)
                 L.pending = nil;
                 L.hiddenDown.l = true;   -- its press never reached the game; nor will its release
-                begin('lmb');
+                begin('lmb', at);
                 e.blocked = true;
             end
         end

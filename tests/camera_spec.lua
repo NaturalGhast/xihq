@@ -1510,6 +1510,20 @@ test('a jump no hand makes in a frame is left out', function ()
     buttons[2] = nil; mouse(0x205);
 end);
 
+-- In game: a left drag whose look began 263 px from the press (a pointer that jumps) was put back where the look
+-- began, not where the button went down.
+test('a left drag is put back where the button went down, not where the look began', function ()
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    cursor.x, cursor.y = 1100, 650;
+    buttons[1] = true; mouse(0x201);
+    cursor.x = 1363; mouse(0x200);                             -- the drag's first move: far past drag_px
+    eq(camera.L.looking, 'lmb');
+    for _ = 1, 3 do cursor.x = cursor.x + 20; camera.update(); end
+    buttons[1] = nil; mouse(0x202);
+    eq(cursor.x, 1100, 'back where pressed (x)'); eq(cursor.y, 650, '(y)');
+end);
+
 -- In game (30 fps): swipes of 600-900 px a frame were left out as jumps, and the turn stalled.
 test('at 30 fps a swipe a frame holds is a move, not a jump', function ()
     camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
