@@ -929,7 +929,12 @@ end
 
 function M.beginScene(backBuffer) if backBuffer then apply('begin'); M.holdFacing(); end end
 
-function M.endScene(backBuffer) if backBuffer then apply('end'); end end
+function M.endScene(backBuffer)
+    if backBuffer then
+        apply('end');
+        if L.backing and M.traceBacking then M.traceBacking('end'); end
+    end
+end
 
 -- ---------------------------------------------------------------- the character
 
@@ -1024,7 +1029,14 @@ function M.steerPitch() return (S and S.steer == 'keys') and O.pitch or nil; end
 -- and the game played its feet coming together before running on (a clip, 0.45 s, after a 180), though it
 -- never stopped moving. So while steering runs it, the model faces the way it is being run this frame.
 ---The camera yaw the character faces while the right button steers.
-function M.steerFacing() return (L.steerRun and L.runYawNow) or O.yaw; end
+-- Backing up, the game turns the character a tenth of the way toward where auto-run takes it each frame, after
+-- XIHQ's last write and before the frame is drawn (a debug log: 0.21 off, a run straight back), and the shorter
+-- way round: faced along the camera a frame behind the run, the side it took flipped with each turn of the mouse
+-- (in game: snaps left and right). So the facing is the yaw the run was sent with (BACK_LEAN keeps the side).
+function M.steerFacing()
+    if L.backing and L.steerRun and L.runYawSent then return L.runYawSent; end
+    return (L.steerRun and L.runYawNow) or O.yaw;
+end
 
 ---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
 ---right button steers, the keys run it that way too (with auto-run: see M.key_state).
@@ -1074,6 +1086,8 @@ local function traceBacking(when)
         debug.log('backing up (%s): the game has the facing at %.3f, %+.3f off ours %.3f', when, was, off, L.lastHeading);
     end
 end
+
+M.traceBacking = traceBacking;
 
 local function characterHeading()
     local idx = playerIndex();
@@ -1423,6 +1437,11 @@ function M.motionName()
     return ashita.memory.read_uint32(actor + 0x7D8);
 end
 
+-- Backing up, the run leans this far off straight back, so the game always turns the character the same way
+-- toward it (see M.steerFacing).
+local BACK_LEAN = 0.03;
+M.BACK_LEAN = BACK_LEAN;
+
 -- Auto-run started from standing begins as a walk (playback from 0.07) and takes over a second to reach a full
 -- run; the game's own forward key starts at a full run at once (a camtrace: 'idl ', then 'run ' at 0.80 the next
 -- frame). So steering from standing, forward alone, the key goes to the game until the model runs, then auto-run
@@ -1718,7 +1737,7 @@ function M.key_state(e)
         end
         if steer and startByKey(fwd, side) then
             if tracing then debug.log('steer keys: fwd %d side %d: the game starts the run', fwd, side); end
-        elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
+        elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd) + (backing and BACK_LEAN or 0)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;
             L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before

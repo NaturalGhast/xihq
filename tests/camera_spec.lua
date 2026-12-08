@@ -483,10 +483,11 @@ test("steering, S goes straight back with auto-run, facing the way the camera lo
     camera.update();
     local k = keys({ 0x11 });
     eq(af.running, 1, 'W runs with auto-run');
-    local back = camera.O.yaw;                               -- toward the camera
+    local back = camera.O.yaw + camera.BACK_LEAN;            -- toward the camera (leaning a little, always one way)
     k = keys({ 0x1F });                                      -- S
     eq(af.running, 1, 'S: auto-run too');
     near(af.dx, math.cos(back), 'straight back'); near(af.dy, math.sin(back));
+    eq(camera.BACK_LEAN > 0 and camera.BACK_LEAN < 0.05, true, 'a lean too small to see');
     eq(k[0x1F], 0, "S kept from the game (it turns the character round)");
     eq(k[0x2A], 0, 'no Shift');
     eq(camera.L.backing, true);
@@ -494,6 +495,22 @@ test("steering, S goes straight back with auto-run, facing the way the camera lo
     k = keys({ 0x1F, 0x20 });                                -- S and D: back and to the right
     near(af.dx, math.cos(back + math.pi / 4), 'a diagonal back'); near(af.dy, math.sin(back + math.pi / 4));
     near(player.yaw, camera.headingFor(camera.O.yaw), 'still facing ahead');
+    -- the mouse turning: the facing is the yaw the run was sent with, until the next is sent (the game turns the
+    -- character toward the run, the shorter way: a frame behind, it took the other side with each turn)
+    local function off(a, b) return math.abs(math.atan2(math.sin(a - b), math.cos(a - b))); end
+    for i = 1, 6 do
+        k = keys({ 0x1F });
+        local sent = math.atan2(af.dy, af.dx) - camera.BACK_LEAN;   -- (straight back is toward the camera: its yaw)
+        eq(off(player.yaw, camera.headingFor(sent)) < 1e-6, true, "faced along the run sent");
+        cursor.x = cursor.x + (i % 2 == 0 and 12 or -12);    -- turning one way, then the other
+        camera.update();
+        eq(off(player.yaw, camera.headingFor(sent)) < 1e-6, true, 'a mouse turn waits for the run that follows it');
+        camera.beginScene(true);
+        eq(off(player.yaw, camera.headingFor(sent)) < 1e-6, true, 'as drawn');
+        camera.endScene(true);
+    end
+    k = keys({ 0x1F });
+    eq(off(player.yaw, camera.headingFor(camera.O.yaw)) < 1e-6, true, 'then turned with the camera');
     buttons[2] = nil; mouse(0x205);
     k = keys({ 0x1F });
     eq(af.running, 0, 'button let go: auto-run stops');
