@@ -95,10 +95,13 @@ M.myId = function ()
     return ok and id or 0;
 end
 
----Base seconds the status a spell leaves lasts (lib/spelldur), or nil.
+---Base seconds the status a spell leaves lasts (lib/spelldur), or nil (also on a server it may not fit:
+---lib/serverprofile).
 function M.spellDur(id)
     if not M.durations then
-        local ok, t = pcall(require, 'lib.spelldur');
+        local okP, fits = pcall(function () return require('lib.serverprofile').trust('spelldur'); end);
+        local ok, t = false, nil;
+        if not okP or fits ~= false then ok, t = pcall(require, 'lib.spelldur'); end
         M.durations = ok and t or {};
     end
     return M.durations[id];

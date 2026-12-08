@@ -30,6 +30,12 @@ M.READY = 1.5;        -- a monster's move not in lib/mobskills: how long it read
 
 M.clock = function () return os.clock(); end
 
+-- The server's rules (lib/serverprofile).
+local function profile()
+    local ok, sp = pcall(require, 'lib.serverprofile');
+    return ok and sp or nil;
+end
+
 local function res() return AshitaCore:GetResourceManager(); end
 local function text(t) return require('modules.ui.game').text(t); end
 
@@ -60,7 +66,9 @@ function M.readyTime(id)
         local ok, t = pcall(require, 'lib.mobskills');
         M.mobskills = ok and t or { default = M.READY * 1000, ready = {} };
     end
-    local ms = M.mobskills.ready[id] or M.mobskills.default;
+    local sp = profile();
+    local ok, fits = pcall(function () return not sp or sp.trust('mobskills') ~= false; end);
+    local ms = ((not ok or fits) and M.mobskills.ready[id]) or M.mobskills.default;
     return ms / 1000;
 end
 
@@ -92,6 +100,7 @@ local function interrupt(actor)
     if c and not c.interrupted then
         c.interrupted = M.clock();
         c.stopped = M.progress(c);
+        if actor == M.myId() then M.record('cut'); end
     end
 end
 
@@ -298,7 +307,25 @@ end
 -- guess is the longest of the last few times, so a cast lands a little before the countdown ends (the
 -- last of it runs down quickly, M.landing) rather than sitting at 00.00. One not cast yet: its listed time
 -- scaled as your last cast went, or plus LAG before any has.
+--
+-- Each of your casts that lands is also kept per server (lib/serverprofile): on another server than XI: Forever
+-- Offline, a spell's earlier casts there are its length before you cast it this session, and LAG is the
+-- server's profile's.
 M.LAG = 0.7;
+
+---How late a cast lands after its listed time, before yours are learned (the server's profile).
+function M.lag()
+    local sp = profile();
+    if not sp then return M.LAG; end
+    local ok, v = pcall(sp.rule, 'cast_lag', M.LAG);
+    return ok and tonumber(v) or M.LAG;
+end
+
+---A cast of yours seen to its end (kind 'cast', key, seconds) or cut short ('cut'), for the server's profile.
+M.record = function (kind, key, v)
+    local sp = profile();
+    if sp then pcall(sp.record, kind, key, v); end
+end
 M.KEEP = 3;          -- how many of a spell's last times are kept
 M.speed = nil;       -- your last cast's real length (its longest) / its listed time
 
@@ -313,6 +340,7 @@ function M.learn(c)
     times[M.KEEP + 1] = nil;
     M.learned[key] = times;
     if c.total and c.total > 0 then M.speed = math.max(unpack(times)) / c.total; end
+    if c.kind == 'ma' or c.kind == 'item' then M.record('cast', key, took); end
 end
 
 ---How long one of your casts should take (seconds).
@@ -320,8 +348,13 @@ function M.length(c)
     local times = M.learned[(c.kind or '') .. (c.id or 0)];
     if times and #times > 0 then return math.max(unpack(times)); end
     local listed = (c.total and c.total > 0) and c.total or M.READY;
+    local sp = profile();
+    if sp then
+        local ok, kept = pcall(sp.castLength, (c.kind or '') .. (c.id or 0), listed);
+        if ok and kept then return kept; end
+    end
     if M.speed then return listed * M.speed; end
-    return listed + M.LAG;
+    return listed + M.lag();
 end
 
 ---A cast that just landed, as its bar shows it: { frac, left } running from where it was to full over
@@ -349,7 +382,7 @@ function M.remaining(c, frac, mine)
         c.est = c.est or M.length(c);
         total = c.est;
     else
-        total = ((c.total and c.total > 0) and c.total or M.READY) + (c.kind == 'mob' and 0 or M.LAG);
+        total = ((c.total and c.total > 0) and c.total or M.READY) + (c.kind == 'mob' and 0 or M.lag());
     end
     return math.max(0, total - elapsed), math.min(1, elapsed / total);
 end

@@ -49,6 +49,9 @@ M.STALE = 120;       -- the page asks again when it opens after this long
 
 -- Seams for tests.
 M.clock = os.clock;
+-- XI Forever's character editor answers here (lib/serverprofile): elsewhere nothing is asked, typed or sent.
+M.available = function () return require('lib.serverprofile').feature('xifedit'); end
+M.UNAVAILABLE = 'Not on this server.';
 M.type = function (cmd) AshitaCore:GetChatManager():QueueCommand(1, cmd); end
 
 M.known = {};        -- area id -> { points, level, src = 'xifedit' | 'getfame' }
@@ -104,6 +107,8 @@ end
 function M.ask()
     local now = M.clock();
     if M.askedAt and now - M.askedAt < 2 then return false; end
+    local okA, here = pcall(M.available);
+    if okA and here == false then M.askedAt, M.note = now, M.UNAVAILABLE; return false; end
     M.askedAt, M.editorDone, M.editorHeard, M.gotFame, M.note = now, false, false, false, nil;
     askEditor('query fame');
     if not M.typed then M.channel('!getfame'); end

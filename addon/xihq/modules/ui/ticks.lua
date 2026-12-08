@@ -14,6 +14,9 @@
 * beat apart start one when none is known. Before the first heal of a rest the time is counted from when you sat
 * down. A regen kind shows while its status is on, or (gear, food) while its ticks are seen: two equal rises a
 * beat apart.
+*
+* Other servers: the delays come from the server's profile (lib/serverprofile); XI: Forever Offline's from its
+* own map.lua, as above. The gaps seen between ticks are recorded there, and learned in place of the profile's.
 ]]--
 
 local M = {};
@@ -35,15 +38,38 @@ M.KINDS = {
 
 M.clock = function () return os.clock(); end
 
+local function profile()
+    local ok, sp = pcall(require, 'lib.serverprofile');
+    return ok and sp or nil;
+end
+
+---A rule of this server's (lib/serverprofile), else def.
+function M.rule(name, def)
+    local sp = profile();
+    if not sp then return def; end
+    local ok, v = pcall(sp.rule, name, def);
+    return ok and v or def;
+end
+
+---A gap seen between two ticks (kind 'rest' or 'regen'), for the server's profile to learn.
+M.record = function (kind, gap)
+    local sp = profile();
+    if sp then pcall(sp.record, kind, nil, gap); end
+end
+
 function M.reset()
-    M.prev, M.rest, M.ids = nil, nil, {};
-    M.regen = { period = M.REGEN_DEFAULT, cand = {}, last = {}, seen = {}, pulse = {} };
+    M.prev, M.rest, M.ids, M.seenAt = nil, nil, {}, {};
+    M.regen = { period = M.rule('regen_tick', M.REGEN_DEFAULT), cand = {}, last = {}, seen = {}, pulse = {} };
 end
 M.reset();
 
--- The server's seconds between resting ticks, read once (HEALING_TICK_DELAY), else 10.
+-- The server's seconds between resting ticks: on XI: Forever Offline read once from its map.lua
+-- (HEALING_TICK_DELAY), else 10; elsewhere the profile's (or what was learned there).
 local restRead;
 function M.restDelay()
+    local sp = profile();
+    local okF, files = pcall(function () return sp.active().serverFiles; end);
+    if sp and okF and not files then return M.rule('rest_tick', M.REST_DEFAULT); end
     if restRead == nil then
         restRead = false;
         pcall(function ()
@@ -68,6 +94,8 @@ function M.nextTick(at, period, now, minN)
 end
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)); end
+local function regenLo() return M.rule('regen_min', 2.5); end
+local function regenHi() return M.rule('regen_max', 4); end
 
 -- A regen tick of stat seen: two equal ones a beat apart show its kind (gear, food) without a status.
 local function noteRegen(G, stat, d, now)
@@ -93,7 +121,9 @@ local function rise(stat, d, now, beatOnly)
         local n = math.floor((now - G.at) / G.period + 0.5);
         if math.abs(now - (G.at + n * G.period)) <= M.TOL then
             if n >= 1 then
-                if n <= 3 then G.period = clamp(G.period + ((now - G.at) / n - G.period) * 0.5, 2.5, 4); end
+                if n <= 3 then
+                    G.period = clamp(G.period + ((now - G.at) / n - G.period) * 0.5, regenLo(), regenHi());
+                end
                 G.at = now;
             end
             if n ~= 0 or not G.last[stat] or G.last[stat].t < now - 0.5 then noteRegen(G, stat, d, now); end
@@ -112,8 +142,8 @@ local function rise(stat, d, now, beatOnly)
     end
     -- two rises of stat a regen beat apart start a beat
     local c = G.cand[stat];
-    if c and now - c.t >= 2.4 and now - c.t <= 4.0 then
-        if not G.at then G.period = clamp(now - c.t, 2.5, 4); end
+    if c and now - c.t >= regenLo() - 0.1 and now - c.t <= regenHi() then
+        if not G.at then G.period = clamp(now - c.t, regenLo(), regenHi()); end
         G.at, G.cand[stat] = now, nil;
         G.last[stat] = c;
         noteRegen(G, stat, d, now);
@@ -128,8 +158,9 @@ M.rise = rise;
 ---One frame: s = { hp, mp, tp, resting, engaged, ids = { [statusId] = true } } (nil: not in the world).
 function M.update(now, s)
     if not s then M.prev, M.rest = nil, nil; return; end
+    if not s.resting then M.seenAt.rest = nil; end
     if s.resting then
-        if not M.rest then M.rest = { since = now, at = now, period = M.restDelay(), minN = 2 }; end
+        if not M.rest then M.rest = { since = now, at = now, period = M.restDelay(), minN = M.rule('rest_first', 2) }; end
     else
         M.rest = nil;
     end
@@ -139,10 +170,37 @@ function M.update(now, s)
         for _, stat in ipairs({ 'hp', 'mp', 'tp' }) do
             local d = (s[stat] or 0) - (p[stat] or 0);
             -- HP from 0 is a raise, not a tick; TP while engaged comes from hits too: only on a known beat
-            if d > 0 and not (stat == 'hp' and (p.hp or 0) == 0) then rise(stat, d, now, stat == 'tp' and s.engaged); end
+            if d > 0 and not (stat == 'hp' and (p.hp or 0) == 0) then
+                local was = rise(stat, d, now, stat == 'tp' and s.engaged);
+                M.gap(stat, was, now, s);
+            end
         end
     end
     M.prev = { hp = s.hp, mp = s.mp, tp = s.tp };
+end
+
+-- The gaps between rises, as they came (not as the beat expected them), for the server's profile to learn its
+-- delays from: resting, HP or MP up and not a regen tick (HP and MP the same tick count once); with a Regen,
+-- Refresh or Regain status on and not resting, each stat's own. One missed (full HP) or a cure between is an
+-- outlier the profile leaves out.
+function M.gap(stat, was, now, s)
+    local key;
+    if s.resting then
+        if stat == 'tp' or was == 'regen' then return; end
+        key = 'rest';
+    else
+        if stat == 'tp' and s.engaged then return; end
+        local on = false;
+        for _, k in ipairs(M.KINDS) do
+            if k.stat == stat then for id in pairs(k.ids) do if M.ids[id] then on = true; end end end
+        end
+        if not on then M.seenAt[stat] = nil; return; end
+        key = stat;
+    end
+    local last = M.seenAt[key];
+    if last and now - last <= 0.25 then return; end
+    if last then M.record(key == 'rest' and 'rest' or 'regen', now - last); end
+    M.seenAt[key] = now;
 end
 
 ---What's ticking: { { key, label, stat, left (nil: beat unknown), frac (0..1 toward the tick), sure,

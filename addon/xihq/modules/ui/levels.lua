@@ -3,7 +3,8 @@
 *
 *   a monster    what /check said (0x029: messages 170-178 carry its level; 249, "impossible to gauge", is ??),
 *                else what widescan listed (0x0F4), else the levels the server spawns it at (lib/moblevels, made
-*                by tools/gen_moblevels.py: "Lv 10-12"). A notorious monster's level is hidden: ??.
+*                by tools/gen_moblevels.py: "Lv 10-12"; on XI: Forever Offline only, lib/serverprofile). A
+*                notorious monster's level is hidden: ??.
 *   your party   their main job's level.
 *   anyone else  not known: nothing.
 --]]
@@ -28,7 +29,9 @@ function M.block(b)
     if runs then return runs; end
     runs = {};
     if M.data == nil then
-        local ok, t = pcall(require, 'lib.moblevels');
+        local okP, fits = pcall(function () return require('lib.serverprofile').trust('moblevels'); end);
+        local ok, t = false, nil;
+        if not okP or fits == true then ok, t = pcall(require, 'lib.moblevels'); end
         M.data = ok and type(t) == 'table' and t or false;
     end
     local text = M.data and M.data[b];

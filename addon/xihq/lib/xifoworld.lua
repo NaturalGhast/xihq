@@ -69,32 +69,48 @@ function M.coopHost()
 end
 
 local cached;   -- { ok, why }: the command line doesn't change while the game runs
+local ident;    -- { host, kind }
+
+---The server the game was started for: { host (nil: no --server), kind = 'none' | 'loopback' (this PC) |
+---'coop' (the launcher's co-op visit) | 'remote' (any other) }. Worked out once a load (lib/serverprofile).
+function M.identity()
+    if ident then return ident; end
+    local okLine, line = pcall(M.commandLine);
+    local host = okLine and M.serverIn(line) or nil;
+    local kind;
+    if not host then
+        kind = 'none';
+    elseif M.isLoopback(host) then
+        kind = 'loopback';
+    else
+        local coop = M.coopHost();
+        kind = (coop and coop == host) and 'coop' or 'remote';
+    end
+    ident = { host = host, kind = kind };
+    return ident;
+end
 
 ---true and where, or false and why not. Worked out once a load.
 function M.check()
     if cached then return cached[1], cached[2]; end
-    local okLine, line = pcall(M.commandLine);
-    local host = okLine and M.serverIn(line) or nil;
+    local kind = M.identity().kind;
     local ok, why;
-    if not host then
+    if kind == 'none' then
         ok, why = false, 'the game was not started with a --server address (the live game starts without one), ' ..
             'so this is not an XI: Forever Offline world';
-    elseif M.isLoopback(host) then
+    elseif kind == 'loopback' then
         ok, why = true, 'your own world on this PC';
+    elseif kind == 'coop' then
+        ok, why = true, 'a co-op visit set up by the XI: Forever Offline launcher';
     else
-        local coop = M.coopHost();
-        if coop and coop == host then
-            ok, why = true, 'a co-op visit set up by the XI: Forever Offline launcher';
-        else
-            ok, why = false, 'this game plays on another server, not your own XI: Forever Offline world or a co-op ' ..
-                'visit set up by its launcher';
-        end
+        ok, why = false, 'this game plays on another server, not your own XI: Forever Offline world or a co-op ' ..
+            'visit set up by its launcher';
     end
     cached = { ok, why };
     return ok, why;
 end
 
 ---Forgets the answer (tests; a reload of the add-on starts fresh anyway).
-function M.reset() cached = nil; end
+function M.reset() cached, ident = nil, nil; end
 
 return M;

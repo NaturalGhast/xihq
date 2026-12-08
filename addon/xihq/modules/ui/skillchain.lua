@@ -19,12 +19,29 @@
 *   - which: the first pair that makes something, the opener's properties in order, then the closer's
 *   - a magic burst: while a made skillchain's effect is on, by its elements (skillchainElementTable)
 * The effect wears off on the server's status tick, so its end can be a little later than counted here.
+*
+* Other servers' windows differ: the times and level 4 chains come from the server's profile
+* (lib/serverprofile; XI: Forever Offline's are the ones above), and each weapon skill that closes, or fails to
+* close, a predicted chain is recorded there against the window.
 --]]
 
 local M = { chains = {} };
 
 M.OPEN, M.CLOSE, M.STEP = 3, 10, 1;   -- seconds: the wait before a chain goes on, the effect, less per step
 M.clock = function () return os.clock(); end
+M.last = {};   -- [target] = { at, props, step }: its last step, kept past the window (to learn how long it is)
+
+local function profile()
+    local ok, sp = pcall(require, 'lib.serverprofile');
+    return ok and sp or nil;
+end
+
+---The window on this server: open, close, step (seconds).
+function M.timing()
+    local sp = profile();
+    if not sp then return M.OPEN, M.CLOSE, M.STEP; end
+    return sp.rule('sc_open', M.OPEN), sp.rule('sc_close', M.CLOSE), sp.rule('sc_step', M.STEP);
+end
 
 M.LEVEL = {
     Transfixion = 1, Compression = 1, Liquefaction = 1, Scission = 1, Reverberation = 1, Detonation = 1,
@@ -89,16 +106,20 @@ function M.wsProps(id)
         local ok, t = pcall(require, 'lib.wsprops');
         M.ws = ok and t or {};
     end
+    local sp = profile();
+    if sp and sp.trust('wsprops') == false then return nil; end
     return M.ws[tonumber(id) or -1];
 end
 
 ---The skillchain an opener's properties and a closer's make, or nil: as the server picks it, the first pair
 ---that makes one, the opener's properties in order, then the closer's.
 function M.combine(opener, closer)
+    local sp = profile();
+    local level4 = not sp or sp.rule('sc_level4', true) ~= false;
     for _, o in ipairs(opener or {}) do
         for _, c in ipairs(closer or {}) do
             local r = M.COMBOS[o .. '>' .. c];
-            if r then return r; end
+            if r and (level4 or M.LEVEL[r] ~= 4) then return r; end
         end
     end
     return nil;
@@ -115,24 +136,48 @@ function M.packet_in(e)
     if target == 0 then return; end
     local made = bits(s, 271, 1) == 1 and M.MESSAGES[bits(s, 299, 10)] or nil;
     local now = M.clock();
+    local _, CLOSE, STEP = M.timing();
     if made then
         local was = M.on(target);
-        local dur = (was and was.dur or M.CLOSE) - M.STEP;
+        local dur = (was and was.dur or CLOSE) - STEP;
         M.chains[target] = { props = { made }, made = made, at = now, step = (was and was.step or 1) + 1,
-            dur = math.max(M.STEP, dur) };
+            dur = math.max(STEP, dur) };
+        if cat == 3 then M.learn(target, true, now); end
+        M.last[target] = { at = now, props = { made }, step = M.chains[target].step, dur = M.chains[target].dur };
         return;
     end
     if cat ~= 3 then return; end
     if bits(s, 230, 10) == 188 then return; end   -- missed: nothing on the target
     local props = M.wsProps(bits(s, 86, 32));
-    if props then M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32), dur = M.CLOSE }; end
+    if props then
+        M.learn(target, false, now, props);
+        M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32), dur = CLOSE };
+        M.last[target] = { at = now, props = props, step = 1, dur = CLOSE };
+    end
+end
+
+---A weapon skill landed on a target with a step before it: made a skillchain, or made none though the pair
+---would and the window was open as predicted (missed): recorded against the time since that step
+---(lib/serverprofile learns the window from it).
+function M.learn(target, made, now, props)
+    local l = M.last[target];
+    if not l then return; end
+    local t = now - l.at;
+    if t > 30 then M.last[target] = nil; return; end
+    if not made then
+        local OPEN = M.timing();
+        if t <= OPEN or t > (l.dur or M.CLOSE) or not M.combine(l.props, props) then return; end
+    end
+    local sp = profile();
+    if sp then pcall(sp.record, made and 'scmade' or 'scmiss', nil, { t, l.step }); end
 end
 
 ---The chain on a target (server id) while it can still be closed or burst, or nil.
 function M.on(target)
     local c = target and M.chains[target];
     if not c then return nil; end
-    if M.clock() - c.at > (c.dur or M.CLOSE) then M.chains[target] = nil; return nil; end
+    local _, CLOSE = M.timing();
+    if M.clock() - c.at > (c.dur or CLOSE) then M.chains[target] = nil; return nil; end
     return c;
 end
 
@@ -157,10 +202,11 @@ function M.withProps(c, props)
     local r = M.combine(c.props, props);
     if not r then return nil; end
     local t = M.clock() - c.at;
-    local dur = c.dur or M.CLOSE;
-    local open = t > M.OPEN;
-    return { kind = 'sc', name = r, open = open, left = open and (dur - t) or (M.OPEN - t), window = dur - M.OPEN,
-        since = t - M.OPEN, step = c.step + 1 };
+    local OPEN, CLOSE = M.timing();
+    local dur = c.dur or CLOSE;
+    local open = t > OPEN;
+    return { kind = 'sc', name = r, open = open, left = open and (dur - t) or (OPEN - t), window = dur - OPEN,
+        since = t - OPEN, step = c.step + 1, likely = M.likely() };
 end
 function M.withElement(c, element)
     if not c or not c.made or not element then return nil; end
@@ -168,7 +214,11 @@ function M.withElement(c, element)
     for _, el in ipairs(M.BURST[c.made] or {}) do
         if el == name then
             local t = M.clock() - c.at;
-            local dur = c.dur or M.CLOSE;
+            local _, CLOSE = M.timing();
+            local dur = c.dur or CLOSE;
+            local sp = profile();
+            local mb = sp and sp.rule('mb_window', false);
+            if mb then dur = math.min(dur, mb); if t > dur then return nil; end end
             return { kind = 'mb', name = c.made, open = true, left = dur - t, window = dur, since = t, step = c.step,
                 element = element };
         end
@@ -215,9 +265,19 @@ function M.elements(h)
     return out;
 end
 
+---true when this server's weapon skill data may be wrong: skillchains are shown as likely.
+function M.likely()
+    local sp = profile();
+    return sp ~= nil and sp.trust('wsprops') == 'soft' or nil;
+end
+
 ---A line for an action's tooltip, or nil.
 function M.describe(h)
     if not h then return nil; end
+    if h.likely then
+        local line = M.describe({ kind = h.kind, name = h.name, open = h.open, left = h.left, step = h.step });
+        return line and line:gsub('^Skillchain:', 'Skillchain (likely):') or nil;
+    end
     if h.kind == 'mb' then
         return ('Magic burst: %s (%s), %.1fs left'):format(h.name, table.concat(M.BURST[h.name] or {}, ', '), math.max(0, h.left));
     end

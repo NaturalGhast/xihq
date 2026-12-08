@@ -771,6 +771,9 @@ M.PAGES = {
     { name = 'Keybind', draw = keysPage },
     { name = 'Hotbars', draw = hotbarsPage },
     { name = 'Windows', draw = windowsPage },
+    { name = 'Server', draw = function (ctx)
+          require('modules.ui.serverpage').draw(ctx, { heading = heading, note = note, action = action, choice = choice });
+      end },
     { name = 'Updates', mark = function () return require('modules.ui.updatespage').mark(); end,
       draw = function (ctx)
           require('modules.ui.updatespage').draw(ctx, { heading = heading, note = note, toggle = toggle, action = action },

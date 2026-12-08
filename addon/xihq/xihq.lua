@@ -422,6 +422,7 @@ end);
 ashita.events.register('unload', 'xihq_unload', function ()
     pcall(safemode.unload);
     pcall(require('lib.update').unload);
+    pcall(function () require('lib.serverprofile').save(); end);   -- what was learned on this server
     pcall(require('modules.others').unload);   -- an unload still waiting runs; what XIHQ turned off stays off
     chatmod.unload();
     camera.unload();
@@ -630,6 +631,7 @@ end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(safemode.frame, gamestate.loggedIn());   -- the load settles after a while in the world
+    pcall(function () require('lib.serverprofile').tick(); end);   -- saves what's learned now and then
     -- ImGui's Begin/End and Push/Pop kept whole across XIHQ's drawing (modules/ui/imguard)
     local guard = require('modules.ui.imguard');
     guard.install();
@@ -677,6 +679,7 @@ local function help()
     say('/xihq camera on|off - mouselook.');
     say('/xihq keys wow|game - A/D turn and Q/E strafe, or the game\'s keys.');
     say('/xihq controls [movement|camera on|off] - those modes on another server.');
+    say('/xihq server [reset | auto | list | <profile>] - this server\'s rules and what XIHQ learned.');
     say('/xihq ui on|off - XIHQ\'s windows and HUD.');
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
@@ -772,6 +775,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         if args[3]:lower() == 'wow' and not gate.allowed('movement') then
             gate.slash({ 'xihq', 'controls', 'movement', 'on' }, xihqWindows());
         end
+    elseif args[2]:any('server') then
+        require('lib.serverprofile').slash(args, say);
     elseif args[2]:any('controls') then
         gate.slash(args, xihqWindows());
     elseif args[2]:any('target') and args[3] and args[3]:any('self') then

@@ -241,9 +241,15 @@ M.LIMIT_MAX = 10000;    -- limit points to a merit point
 M.CAP_DEFAULT = 99;
 
 -- The server's level cap, read once: MAX_LEVEL in its settings (server\settings\main.lua, beside the Ashita
--- folder), else 99. The game itself is never told it.
+-- folder), else 99. The game itself is never told it. Another server than XI: Forever Offline: its profile's
+-- (lib/serverprofile).
 local capRead;
 function M.levelCap()
+    local okP, files, cap = pcall(function ()
+        local sp = require('lib.serverprofile');
+        return sp.active().serverFiles, sp.rule('level_cap', M.CAP_DEFAULT);
+    end);
+    if okP and not files and tonumber(cap) then return tonumber(cap); end
     if capRead == nil then
         capRead = false;
         pcall(function ()

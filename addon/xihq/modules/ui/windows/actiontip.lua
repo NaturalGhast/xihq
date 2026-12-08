@@ -53,11 +53,14 @@ local function yalms(v)
     return (v == math.floor(v) and ('%dy'):format(v) or ('%.1fy'):format(v));
 end
 
--- A job ability's level and recast (lib/abilityinfo, from the server's data): { level, recast } or nil.
+-- A job ability's level and recast (lib/abilityinfo, from the server's data): { level, recast } or nil (also
+-- on a server it may not fit: lib/serverprofile).
 M.abilityInfo = function (a)
     if a.kind ~= 'ja' and a.kind ~= 'pet' then return nil; end
     if M.info == nil then
-        local ok, t = pcall(require, 'lib.abilityinfo');
+        local okP, fits = pcall(function () return require('lib.serverprofile').trust('abilityinfo'); end);
+        local ok, t = false, nil;
+        if not okP or fits ~= false then ok, t = pcall(require, 'lib.abilityinfo'); end
         M.info = ok and t or false;
     end
     local i = require('modules.ui.actcats').resIndex(a.id);
