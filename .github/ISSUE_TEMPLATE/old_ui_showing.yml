@@ -1,0 +1,35 @@
+name: Old XI UI showing
+description: A menu or window of the game's own UI showed with XI:HQ on.
+labels: [native-ui]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What showed
+      description: Which menu or window, and a screenshot of it (drag it here).
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did just before
+      placeholder: Talked to the Moogle in my Mog House, picked "Storage".
+    validations:
+      required: true
+  - type: input
+    id: zone
+    attributes:
+      label: Zone
+  - type: input
+    id: version
+    attributes:
+      label: XI:HQ version
+      description: "`/addon list` shows it."
+      placeholder: 0.9.0
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Debug log
+      description: 'Optional: `/xihq debug`, make it show again, then drag `Ashita\logs\xihq-debug.log` here.'

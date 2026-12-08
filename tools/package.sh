@@ -4,7 +4,7 @@
 # program built from tools/xivimport and put in its tools folder, so Import from XIV works out of the box.
 # Unzip its xihq folder into Ashita/addons.
 #
-#   tools/package.sh                 (dist/xihq-<version>.zip; version from git describe)
+#   tools/package.sh                 (dist/xihq-<version>.zip; version: addon.version in xihq.lua)
 #   tools/package.sh 2.1.0 /some/dir
 #
 # The importer is a Windows program (it runs under Wine with the game): on Linux it is cross-built for
@@ -19,7 +19,9 @@ repo="$(cd "$here/.." && pwd)"
 version="${1:-}"
 out="${2:-$repo/dist}"
 if [ -z "$version" ]; then
-    version="$(git -C "$repo" describe --tags --always --dirty=-local 2>/dev/null || date +%Y%m%d)"
+    # the committed addon.version (what /addon list shows), so the zip's name matches the add-on inside it
+    version="$(git -C "$repo" show HEAD:addon/xihq/xihq.lua 2>/dev/null | sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" | head -n 1)"
+    [ -n "$version" ] || version="$(date +%Y%m%d)"
 fi
 version="$(printf '%s' "$version" | tr -c 'A-Za-z0-9._\n-' '-')"
 

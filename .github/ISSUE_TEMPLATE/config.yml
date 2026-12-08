@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: FAQ
+    url: https://github.com/NaturalGhast/xihq/blob/master/docs/faq.md
+    about: Install, the XIV look, Linux, and common questions.

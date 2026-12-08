@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in XI:HQ doesn't work or looks wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      description: The steps, in order.
+      placeholder: "1. Opened the Inventory (I)\n2. Dragged a Potion onto hotbar 1\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What you got
+      description: Any error in the chat log too, word for word.
+    validations:
+      required: true
+  - type: input
+    id: zone
+    attributes:
+      label: Zone
+      placeholder: Southern San d'Oria
+  - type: input
+    id: resolution
+    attributes:
+      label: Game resolution
+      placeholder: 2560x1440
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - Windows
+        - Linux (Wine / Proton)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: XI:HQ version
+      description: "`/addon list` shows it."
+      placeholder: 0.9.0
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Debug log
+      description: '`/xihq debug`, repeat the steps, then drag `Ashita\logs\xihq-debug.log` here. Screenshots help too.'

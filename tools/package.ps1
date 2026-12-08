@@ -2,7 +2,7 @@
 # or local goes in), with the XIV importer program built from tools/xivimport and put in its tools folder,
 # so Import from XIV works out of the box. Unzip its xihq folder into Ashita\addons.
 #
-#   tools\package.ps1                      (dist\xihq-<version>.zip; version from git describe)
+#   tools\package.ps1                      (dist\xihq-<version>.zip; version: addon.version in xihq.lua)
 #   tools\package.ps1 -Version 2.1.0 -OutDir C:\somewhere
 #   tools\package.ps1 -Check some.zip     (only checks a zip, made here or not)
 #
@@ -59,7 +59,9 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $git = @('-c', "safe.directory=$($repo -replace '\\', '/')", '-C', $repo)
 if (-not $OutDir) { $OutDir = Join-Path $repo 'dist' }
 if (-not $Version) {
-    $Version = (& git @git describe --tags --always --dirty=-local 2>$null)
+    # the committed addon.version (what /addon list shows), so the zip's name matches the add-on inside it
+    $head = (& git @git show HEAD:addon/xihq/xihq.lua 2>$null) -join "`n"
+    if ($head -match "addon\.version\s*=\s*'([^']+)'") { $Version = $Matches[1] }
     if (-not $Version) { $Version = Get-Date -Format 'yyyyMMdd' }
 }
 $Version = $Version.Trim() -replace '[^\w.\-]', '-'
