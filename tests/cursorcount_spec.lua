@@ -125,6 +125,27 @@ test('a showing that never takes (the game keeps it hidden, standing or running)
     cursor.sys.show = show;
 end);
 
+-- A tester: "I don't seem to have a visible mouse at all." Shown with no shape (SetCursor(NULL)) is nothing on screen.
+test('a cursor shown with no shape, nothing of XIHQ\'s drawn: the arrow back after a moment', function ()
+    reset();
+    local shape = false;
+    cursor.sys.shapeless = function () return count >= 0 and not shape; end
+    cursor.sys.setArrow = function () shape = true; end
+    cursor.fixHidden();
+    now = 0.2; cursor.fixHidden();
+    eq(shape, false, 'not at once');
+    now = 0.4; cursor.fixHidden();
+    eq(shape, true, 'the arrow set');
+    eq(count, 0, 'the count left at 0');
+    -- the game blanking it again at once, every time: tried once, then left to the game (no flicker)
+    reset();
+    local sets = 0;
+    cursor.sys.shapeless = function () return true; end
+    cursor.sys.setArrow = function () sets = sets + 1; end
+    for i = 1, 100 do now = i * 0.1; cursor.fixHidden(); end
+    eq(sets <= 2, true, 'tried once or twice, not every 0.3 s (' .. sets .. ')');
+end);
+
 test('/xihq cursor: one short line', function ()
     reset();
     count = -2;

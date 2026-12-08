@@ -128,6 +128,14 @@ M.sys = {
         if ffi.C.xihq_cur_GetCursorInfo(ci) == 0 then return true; end
         return bit.band(ci.flags, 1) ~= 0;
     end,
+    -- True while Windows shows the cursor with no shape (SetCursor(NULL)): shown, but nothing on screen.
+    shapeless = function ()
+        local ci = ffi.new('xihq_cur_info'); ci.cbSize = ffi.sizeof('xihq_cur_info');
+        if ffi.C.xihq_cur_GetCursorInfo(ci) == 0 then return false; end
+        return bit.band(ci.flags, 1) ~= 0 and ci.hCursor == nil;
+    end,
+    -- The arrow, if Windows' cursor has no shape (set below: arrowIfNone).
+    setArrow = function () end,
     -- ShowCursor: returns the new show count.
     show = function (on) return ffi.C.xihq_cur_ShowCursor(on and 1 or 0); end,
     -- True while the window in front is the game's (its process).
@@ -235,7 +243,12 @@ end
 function M.apply()
     if M.fix then
         M.fix = false;
-        if not M.want then M.hid = false; countToZero(); return; end
+        if not M.want then
+            M.hid = false;
+            countToZero();
+            if M.sys.setArrow then pcall(M.sys.setArrow); end   -- shown with no shape: the arrow
+            return;
+        end
     end
     if M.want then
         if M.hid and not M.sys.showing() then return; end   -- still hidden by XIHQ
@@ -297,6 +310,7 @@ local function arrowIfNone()
         ffi.C.xihq_cur_SetCursor(ffi.C.xihq_cur_LoadCursorA(nil, 32512));   -- IDC_ARROW
     end
 end
+M.sys.setArrow = arrowIfNone;
 
 ---Windows' cursor made whole: the show count up to 0, no rectangle keeping it in, the arrow if it has no shape;
 ---here, and again on the window's thread at its next mouse message (the count and the shape are that thread's).
@@ -321,11 +335,15 @@ function M.fixHidden()
     local okC, cam = pcall(require, 'modules.camera.init');
     local looking = okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking));
     local io = imgui.GetIO();
-    if M.sys.showing() then
+    -- seen: shown, with a shape (shown with none, SetCursor(NULL), is nothing on screen: a tester's "no visible
+    -- mouse at all"; the arrow is set with the count)
+    local okS, none = pcall(function () return M.sys.shapeless and M.sys.shapeless(); end);
+    local seen = M.sys.showing() and not (okS and none == true);
+    if seen then
         M.gameHides = false;                    -- shown by the game again (or XIHQ's showing it took)
         if M.fixedAt then M.seenShown = true; end
     end
-    if M.want or looking or not inFront() or (io and io.MouseDrawCursor) or M.sys.showing() then
+    if M.want or looking or not inFront() or (io and io.MouseDrawCursor) or seen then
         M.hidSince = nil;
         return;
     end
@@ -346,7 +364,7 @@ function M.fixHidden()
     M.hidSince = M.hidSince or now;
     if now - M.hidSince < M.HIDDEN_FIX then return; end
     M.hidSince, M.fixedAt, M.seenShown = nil, now, nil;
-    debug.log("cursor: Windows' hidden with nothing of XIHQ's drawn: shown again");
+    debug.log("cursor: Windows' %s with nothing of XIHQ's drawn: shown again", (okS and none == true) and 'shown with no shape' or 'hidden');
     M.fix = true;
     if sameThread() then M.apply(); end
 end
