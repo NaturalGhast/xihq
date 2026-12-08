@@ -70,7 +70,7 @@ Attach: the skillchain GIF.
 ## Skillchains, lit up
 Open with Liquefaction, close with Impaction, burst the Fusion with Fire. XI:HQ watches the chain on your target and lights the way on your hotbar: the weapon skill that would close it glows in the colour of what it makes, and the spells that would magic burst it glow by element. No counting seconds in your head.
 - Every weapon skill on your target counts: yours, your party's, your trusts'
-- **Summoners chain with their avatar**: a Blood Pact macro set to its property glows when it would close your weapon skill's chain
+- **Summoners**: a skillchain your avatar makes lights the spells that burst it
 - The server's own timing, every level up to **Light II** and **Darkness II**; hover a glowing slot for the time left
 
 ## Hotbars, pets and macros

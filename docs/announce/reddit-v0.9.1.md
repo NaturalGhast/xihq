@@ -1,0 +1,70 @@
+# Reddit post: XI:HQ 0.9.1, testers wanted (draft)
+
+> **Post this only after the repo is public and the 0.9.1 release is up.** The GitHub links don't work
+> while the repo is private.
+
+Reddit markdown (no Discord syntax). Paste the title into the title field and everything inside the fence
+into the body, in the Markdown editor.
+
+Images: the links below are the README's GitHub-hosted images. Three are placeholders until the user uploads
+them: `<journal-url>`, `<skillchain-url>` and `<skillchain-gif-url>`, the same ones the README waits on.
+Nothing is attached from the repo.
+
+## Title
+
+```text
+XI:HQ 0.9.1 beta: a XIV-style interface and controls for XI on Ashita v4. Testers wanted
+```
+
+## Body
+
+````text
+**XI:HQ** is an Ashita v4 add-on that replaces XI's interface with one modelled on XIV's: windows you open with a key and drag anywhere, hotbars, a tabbed chat window, an NPC talk box and a HUD you lay out yourself, plus mouselook, WASD movement and a jump. **Ctrl+Shift+X** switches back to the game's own interface at any time.
+
+[Screenshot: town, Character and Inventory](https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c) · [GIF: running and jumping in North Gustaberg](https://github.com/user-attachments/assets/294cffcb-ea0e-417c-8ec4-0c9632ae33e7) · [Screenshot: a fight](https://github.com/user-attachments/assets/520c848d-4886-4fc8-902d-90186cae2951)
+
+## Scope: please read first
+
+- **Built for XI: Forever Offline (XI:FO).** It's designed and played on XI:FO, an offline XI world on your own PC. **It has not been tested on any other server.**
+- **Other servers:** XI:HQ picks a rule set from the server address: LandSandBoat, 75 era, HorizonXI or retail-like (skillchain windows, regen ticks, level cap). **These are untested.** There, mouselook and the A/D-turn movement start off, and the jump doesn't work. A server may not allow those controls; turning them on is at your own risk. Reports from other servers are welcome.
+- **Renderer:** designed and tested with **XIris**, the D3D12 renderer. It may not work on the standard DirectX 8 client. That needs testing.
+- **Beta (0.9.x).** Expect rough edges.
+
+## What it does
+
+- **Controls:** WASD, or A/D turn and Q/E strafe. Hold the right mouse button to steer, drag the left to look around. Lock-on (H) with strafing round the target. The arrow keys turn and tilt the camera. Every key can be rebound.
+- **Jump:** Space, standing or running. You land where the game's own fall would put you. XI:FO worlds only.
+- **Windows:** Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map, Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop, the Auction House (with level, job and race filters), the Treasure Pool, the Treasure Casket number box, and the Mog House Moogle menu with Storage, the Mog Safe and the Delivery Box.
+- **Journal:** quests by area and your current mission in each storyline, with the game's own log text. [Screenshot](<journal-url>)
+- **Hotbars:** 10 bars of 12, a set for each job and support job. Spells, abilities, items, gear and gear sets. Recast sweeps; a slot turns red while your target is out of reach. Pet hotbars follow your summoned pet.
+- **Skillchains:** the weapon skill that would close your target's skillchain glows in that skillchain's colour; once one is made, the spells that would burst it light up by element. [Screenshot](<skillchain-url>) · [GIF](<skillchain-gif-url>)
+- **Macros:** folders, tooltips, MP/TP cost, cooldowns, and lines such as `/if`, `/call`, `/first` and `/gear`, with conditions on pet, buffs, MP, TP, distance and more.
+- **Chat:** tabs you can split off into windows, auto-translate on Tab, item tooltips.
+- **HUD:** party list with status effects, casts and pets; target bar; Rest, Regen, Refresh and Regain tick timers; four saved layouts, 1080p to 4K.
+- **Updates in game:** `/xihq update`, with `/xihq update rollback`.
+- **XIV look (optional):** with XIV installed on the same PC, an importer copies its window art and fonts from **your own install** into your Ashita settings, for your copy only. XI:HQ ships no XIV files.
+
+## Install
+
+Needs Ashita v4.3 or newer. Windows; Linux and Steam Deck under Wine or Proton should work but haven't been tried.
+
+1. Download `xihq-0.9.1.zip` from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+2. Put its `xihq` folder in `Ashita\addons\`.
+3. In game: `/addon load xihq`.
+
+If you use XIUI, Minimap or other UI add-ons, XI:HQ asks on load whether to turn them off. Settings live in `Ashita\config\addons\xihq`.
+
+## Feedback wanted
+
+- **Anywhere the game's own UI still shows** with XI:HQ on. That's a bug: say what you were doing, the zone, and add a screenshot.
+- **Other servers:** does it load, and do the skillchain windows and ticks match?
+- **The standard DirectX 8 client:** does it draw and click correctly?
+- **Linux and Steam Deck:** not tried at all yet.
+- **Pets** (SMN, BST, PUP), macros, the Treasure Pool and the Auction House: these have had the least play.
+
+**Report** on [GitHub Issues](https://github.com/NaturalGhast/xihq/issues) with the **Bug report** or **Old XI UI showing** template. For a log: `/xihq debug`, make the bug happen, `/xihq debug` again, then attach `Ashita\logs\xihq-debug.log`. Read it first: it can hold names, chat and dialogue.
+
+[GitHub](https://github.com/NaturalGhast/xihq) · [FAQ](https://github.com/NaturalGhast/xihq/blob/master/docs/faq.md)
+
+*XI:HQ is an unofficial, non-commercial fan project under the GPL (3.0 or later). It contains no game files.*
+````
