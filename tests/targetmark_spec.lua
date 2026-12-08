@@ -615,4 +615,74 @@ test('/xihq targetmark probe says what the target is taken for', function ()
     ok(line:find('size 1.00') and line:find('height') and line:find('ring') and line:find('faces') and not changed, line);
 end);
 
+-- bones for a shape: a body 1.7 tall standing at (10, 20) on height -5, its hands 0.35 out, one wing tip far out
+local function bonesAt(x, y, z, tall, out, tip)
+    local list = {};
+    for i = 0, 19 do
+        local f = i / 19;
+        local ang = i * 0.7;
+        local r = (i % 4 == 0) and out or out * 0.3;
+        list[#list + 1] = { x = x + math.cos(ang) * r, h = z - tall * f, y = y + math.sin(ang) * r };
+    end
+    if tip then list[#list + 1] = { x = x + tip, h = z - tall * 0.5, y = y }; end
+    return list;
+end
+
+test('everyone\'s height, ring and box come from their bones; the tables only when they can\'t be read', function ()
+    local now, reads = 10, 0;
+    local savedNow, savedBones = M.sys.now, M.sys.bones;
+    M.sys.now = function () return now; end
+    local bones = bonesAt(10, 20, -5, 1.7, 0.35);
+    M.sys.bones = function (i) reads = reads + 1; return i == 3 and bones or nil; end
+    M.shapes = {};
+    local hare = { idx = 3, spawn = 0x10, race = 0, size = -1, hitbox = 1.1, x = 10, y = 20, z = -5, yaw = 0 };
+    ok(math.abs(M.height(hare) - (1.7 + M.SHAPE_TOP)) < 1e-6, 'height from the bones: ' .. M.height(hare));
+    local r = M.radius(hare);
+    ok(r >= M.RING_MIN and r <= 0.35 + M.SHAPE_PAD + 1e-6, 'ring just past the bones: ' .. r);
+    M.height(hare); M.radius(hare); M.solid(hare);
+    eq(reads, 1, 'bones read once while kept');
+    now = now + M.SHAPE_EVERY;
+    M.height(hare);
+    eq(reads, 2, 'and again after');
+    -- one far wing tip does not grow the ring
+    bones = bonesAt(10, 20, -5, 1.7, 0.35, 3.0);
+    now = now + M.SHAPE_EVERY;
+    ok(M.radius(hare) < 1, 'a lone tip: ' .. M.radius(hare));
+    -- no bones: the tables
+    local other = { idx = 4, spawn = 0x02, race = 3, size = -1, hitbox = 0, x = 0, y = 0, z = 0 };
+    eq(M.height(other), 1.9, 'the race table');
+    -- bones that are not this one's (far from its feet): the tables
+    M.sys.bones = function () return bonesAt(100, 20, -5, 1.7, 0.35); end
+    now = now + M.SHAPE_EVERY;
+    ok(math.abs(M.height(hare) - 1.1 * M.HITBOX_H) < 1e-6, 'far bones ignored: ' .. M.height(hare));
+    M.sys.now, M.sys.bones = savedNow, savedBones;
+    M.shapes = {};
+end);
+
+test('a creature\'s box from its bones: a tail behind it hides the ring there, not in front', function ()
+    local savedNow, savedBones = M.sys.now, M.sys.bones;
+    M.sys.now = function () return 50; end
+    -- a beast facing east (+x): body 0..1 tall, from 0.6 ahead to a tail 1.6 behind, 0.3 to each side
+    local list = {};
+    for _, u in ipairs({ -1.6, -0.8, 0, 0.6 }) do
+        for _, w in ipairs({ -0.3, 0.3 }) do
+            list[#list + 1] = { x = u, h = -0.1, y = w };
+            list[#list + 1] = { x = u, h = -1.0, y = w };
+        end
+    end
+    M.sys.bones = function () return list; end
+    M.shapes = {};
+    local beast = { idx = 9, spawn = 0x10, race = 0, size = -1, hitbox = 3, x = 0, y = 0, z = 0, yaw = 0 };
+    local s = M.solid(beast);
+    ok(s and math.abs(s.u0 - (-1.6 - M.SHAPE_PAD)) < 1e-6 and math.abs(s.u1 - (0.6 + M.SHAPE_PAD)) < 1e-6,
+        'along: ' .. tostring(s and s.u0) .. '..' .. tostring(s and s.u1));
+    -- the camera behind it (west) and a little above: the ring past the tail's far side is hidden
+    eq(M.through(s, -8, -1.2, 0, -1.2, -0.02, 0), 0, 'under the tail');
+    -- the camera ahead (east): the ring ahead of the head is clear
+    eq(M.through(s, 8, -1.2, 0, 1.3, -0.02, 0), 1, 'ahead of the head');
+    local line = M.command({}, 'probe');
+    M.sys.now, M.sys.bones = savedNow, savedBones;
+    M.shapes = {};
+end);
+
 return results;

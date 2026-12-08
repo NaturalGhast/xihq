@@ -64,10 +64,12 @@ function M.read(actor)
     if inst == 0 or not s.readable(inst + M.MATRICES, 4) then return nil, 'no skeleton'; end
     local mats = s.u32(inst + M.MATRICES);
     if mats == 0 or not s.readable(mats, M.STRIDE) then return nil, 'no bones'; end
-    local out = {};
+    local out, ok = {}, false;
     for n = 0, M.MAX - 1 do
         local a = mats + n * M.STRIDE;
-        if not s.readable(a, M.STRIDE) then break; end
+        -- (checked 16 bones at a time; one at a time where a block of 16 runs past what can be read)
+        if n % 16 == 0 then ok = s.readable(a, 16 * M.STRIDE); end
+        if not ok and not s.readable(a, M.STRIDE) then break; end
         local m = s.matrix(a);
         if not M.isMatrix(m) then break; end
         out[#out + 1] = { x = m[12], h = m[13], y = m[14] };

@@ -86,12 +86,18 @@ M.sys = {
                 end
             end);
         end
-        return { x = x, y = y, z = z, posZ = ent:GetLocalPositionZ(i),
+        return { idx = i, x = x, y = y, z = z, posZ = ent:GetLocalPositionZ(i),
             spawn = spawn, size = tonumber(ent:GetModelSize(i)) or 0, name = okN and name or nil, ownerJob = job,
             hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil };
     end,
     ---The model of entity i (its address; 0: none).
     actor = function (i) return mm():GetEntity():GetActorPointer(i) or 0; end,
+    ---Where entity i's bones are now: list of { x, h, y } (nil: not read).
+    bones = function (i)
+        local actor = mm():GetEntity():GetActorPointer(i) or 0;
+        if actor == 0 then return nil; end
+        return (require('modules.ui.targetbones').read(actor));
+    end,
     ---One of XIV's ground ring textures (imported into xiv\tex\vfx; nil when not, or XIV's look is off).
     vfx = function (name)
         if not theme.ready then return nil; end
@@ -224,6 +230,58 @@ M.MOOGLE_H = 1.4;   -- the top of a Moogle's pom (measured in a Mog House)
 local DRG, PUP = 14, 18;
 M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (when the game gives one)
 
+-- ---------------------------------------------------------------- its shape, from its bones
+
+-- Everyone's shape comes from their bones (read where the game keeps them, see targetbones): how tall, how far
+-- out round the feet, where the body lies along and across the way it faces, and how high it hovers. The tables
+-- above are only for when the bones can't be read.
+M.SHAPE_EVERY = 0.25;   -- seconds a shape is kept
+M.SHAPE_TOP = 0.05;     -- yalms over the topmost bone (the skin over the head's bone)
+M.SHAPE_PAD = 0.1;      -- yalms past the outermost bones, round the body
+M.SHAPE_FAR = 12;       -- yalms: bones further from the feet than this are not this one's (no shape)
+M.REACH_SHARE = 0.9;    -- the ring reaches as far out as this share of the bones (not a lone wing tip)
+M.HOVER = 0.35;         -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
+M.shapes = {};
+
+---e's shape from its bones, nil when they can't be read: { top, low (yalms over the feet), u0, u1 (behind and
+---ahead, along the way it faces), w0, w1 (to its right and left), reach (out round the feet) }.
+function M.shapeOf(e, bones)
+    if not bones or #bones < 4 then return nil; end
+    local face = M.facing(e) or 0;
+    local fx, fy = math.cos(face), math.sin(face);
+    local sh = { top = -1e9, low = 1e9, u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9 };
+    local dist = {};
+    for _, b in ipairs(bones) do
+        local dx, dy, up = b.x - e.x, b.y - e.y, e.z - b.h;
+        local u, w = dx * fx + dy * fy, -dx * fy + dy * fx;
+        if math.abs(u) > M.SHAPE_FAR or math.abs(w) > M.SHAPE_FAR or math.abs(up) > M.SHAPE_FAR then return nil; end
+        sh.top, sh.low = math.max(sh.top, up), math.min(sh.low, up);
+        sh.u0, sh.u1, sh.w0, sh.w1 = math.min(sh.u0, u), math.max(sh.u1, u), math.min(sh.w0, w), math.max(sh.w1, w);
+        dist[#dist + 1] = math.sqrt(dx * dx + dy * dy);
+    end
+    if sh.top < 0.2 then return nil; end
+    table.sort(dist);
+    sh.reach = dist[math.max(1, math.ceil(#dist * M.REACH_SHARE))];
+    sh.top = sh.top + M.SHAPE_TOP;
+    sh.low = sh.low < M.HOVER and 0 or sh.low;
+    sh.u0, sh.u1, sh.w0, sh.w1 = sh.u0 - M.SHAPE_PAD, sh.u1 + M.SHAPE_PAD, sh.w0 - M.SHAPE_PAD, sh.w1 + M.SHAPE_PAD;
+    return sh;
+end
+
+---e's shape (kept M.SHAPE_EVERY seconds), nil when its bones can't be read.
+function M.shape(e)
+    if not e or not e.idx then return nil; end
+    local t = M.sys.now();
+    local c = M.shapes[e.idx];
+    if not c or t - c.at >= M.SHAPE_EVERY or t < c.at then
+        local ok, bones = pcall(M.sys.bones, e.idx);
+        local okS, sh = pcall(M.shapeOf, e, ok and bones or nil);
+        c = { at = t, sh = okS and sh or nil };
+        M.shapes[e.idx] = c;
+    end
+    return c.sh;
+end
+
 ---Whether e is built as a person (one of the races), not a monster or a Moogle.
 function M.person(e)
     return bit.band(e.spawn or 0, SPAWN_MOB) == 0 and M.RACE_H[e.race or 0] ~= nil;
@@ -232,6 +290,8 @@ end
 ---The top of someone's head (the game's units from the feet). Monsters and NPCs of no race (a Moogle): by
 ---their model's size.
 function M.height(e)
+    local sh = M.shape(e);
+    if sh then return sh.top; end
     if M.person(e) then return M.RACE_H[e.race]; end
     if (e.size or 0) > 0 then return math.max(0.8, math.min(8, e.size * M.SIZE_H)); end
     local name = e.name and tostring(e.name):gsub('%z.*', ''):gsub('^%s+', ''):gsub('%s+$', '');
@@ -357,9 +417,12 @@ function M.fade(key, t, test, ...)
 end
 
 M.RING_K = 0.6;   -- the ring's radius: this share of the hitbox (or a person's 0.55), plus 0.15
+M.RING_MIN = 0.4;   -- the smallest ring (from bones: just past them)
 
 ---The ring's radius (yalms): the hitbox, else the model's size, else a person's.
 function M.radius(e)
+    local sh = M.shape(e);
+    if sh then return math.max(M.RING_MIN, math.min(6, sh.reach + M.SHAPE_PAD)); end
     local r;
     if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then r = e.hitbox;
     elseif bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 and (e.size or 0) > 0 then r = e.size * 0.9;
@@ -376,6 +439,12 @@ M.SOLID = { along = 0.5, across = 0.22, up = 0.85, on = true };
 ---half length a and half width b.
 function M.solid(e)
     if M.person(e) then return nil; end
+    local sh = M.shape(e);
+    if sh then
+        local face = M.facing(e) or 0;
+        return { x = e.x, y = e.y, z = e.z - math.max(0.05, sh.low), top = e.z - sh.top,
+            fx = math.cos(face), fy = math.sin(face), u0 = sh.u0, u1 = sh.u1, w0 = sh.w0, w1 = sh.w1 };
+    end
     local h = M.height(e);
     local face = M.facing(e);
     local a, b = M.SOLID.along * h, M.SOLID.across * h;
@@ -395,8 +464,11 @@ local function cuts(s, g, ex, ez, ey, px, pz, py)
     local au, aw, az = loc(ex, ez, ey);
     local bu, bw, bz = loc(px, pz, py);
     local top = s.z + (s.top - s.z) * g;   -- (grown or shrunk from the ground up: a tail lies low)
+    local u0, u1, w0, w1 = s.u0 or -s.a, s.u1 or s.a, s.w0 or -s.b, s.w1 or s.b;
+    local uc, wc = (u0 + u1) / 2, (w0 + w1) / 2;   -- (grown or shrunk round its middle)
+    local uh, wh = (u1 - u0) / 2 * g, (w1 - w0) / 2 * g;
     local t0, t1 = 0, 1;
-    for _, ax in ipairs({ { au, bu, -s.a * g, s.a * g }, { aw, bw, -s.b * g, s.b * g }, { az, bz, top, s.z } }) do
+    for _, ax in ipairs({ { au, bu, uc - uh, uc + uh }, { aw, bw, wc - wh, wc + wh }, { az, bz, top, s.z } }) do
         local p0, d, lo, hi = ax[1], ax[2] - ax[1], ax[3], ax[4];
         if math.abs(d) < 1e-9 then
             if p0 < lo or p0 > hi then return false; end
@@ -1051,9 +1123,13 @@ function M.probe()
         end
     end
     local s = M.solid(e);
+    local sh = M.shape(e);
+    local body = s and (s.u0 and ('%.2f..%.2f along, %.2f..%.2f across'):format(s.u0, s.u1, s.w0, s.w1)
+        or ('%.2f long, %.2f wide each way'):format(s.a, s.b)) or 'outline';
+    body = body .. (sh and ' (bones)' or ' (no bones: tables)');
     return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
         :format(main, e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
-            faces, from, M.height(e), M.radius(e), s and ('%.2f long, %.2f wide each way'):format(s.a, s.b) or 'outline',
+            faces, from, M.height(e), M.radius(e), body,
             e.z or 0, e.posZ or e.z or 0, lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)',
             deep and ('%.2f'):format(deep) or 'none', mine and ('%.2f'):format(mine.z) or '?');
 end
