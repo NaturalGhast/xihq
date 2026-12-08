@@ -261,6 +261,8 @@ Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 | H | Lock on / off |
 | F1, F2 to F6 | Target yourself, your party |
 | 1 to 0 | Hotbar 1 |
+| Shift+1 to 0 | Hotbar 2 |
+| Ctrl+1 to 0 | Hotbar 3 |
 | C, I, N, P, M, J | Character, Inventory, Synthesis, Actions & Traits, Map, Journal |
 | Esc or - | System menu (Esc closes windows and drops your target first) |
 | Enter or / | Type in chat (Enter confirms an open menu instead) |
