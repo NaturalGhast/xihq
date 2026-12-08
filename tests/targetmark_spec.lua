@@ -783,12 +783,14 @@ test("a creature's lock ring comes from its body down the middle, not its raised
     for _ = 1, 8 do M.shape(wyvern); now = now + M.SHAPE_EVERY; end
     local hb = M.bodyHeight(wyvern);
     ok(math.abs(hb - (2.1 + M.SHAPE_TOP)) < 1e-6, 'the body, not the wings: ' .. hb);
+    ok(math.abs(M.bodyLow(wyvern) - 0.7) < 0.2, 'from its belly, where it hovers: ' .. M.bodyLow(wyvern));
     ok(M.shape(wyvern).top > 3, 'the arrow still clears the wings');
     -- a person with arms raised out to the sides keeps the lock ring from the top
     M.shapes, M.settled = {}, {};
     local who = { idx = 14, spawn = 0x01, race = 1, size = -1, hitbox = 0.5, x = 0, y = 0, z = 0, yaw = 0, name = 'A' };
     for _ = 1, 8 do M.shape(who); now = now + M.SHAPE_EVERY; end
     ok(M.bodyHeight(who) > 3, 'a person: the top');
+    eq(M.bodyLow(who), 0, 'a person: from the ground');
     M.sys.now, M.sys.bones = savedNow, savedBones;
     M.shapes, M.settled = {}, {};
 end);

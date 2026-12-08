@@ -301,12 +301,12 @@ function M.steady(e, sh, t)
     end
     -- the ring: the middle of the first reads, then kept
     if not s.ringDone then
-        s.ring[#s.ring + 1] = { across = sh.across, reach = sh.reach, top = sh.top, core = sh.core };
+        s.ring[#s.ring + 1] = { across = sh.across, reach = sh.reach, top = sh.top, core = sh.core, low = sh.low };
         s.across, s.reach, s.body = middle(s.ring, 'across'), middle(s.ring, 'reach'), middle(s.ring, 'top');
-        s.core = middle(s.ring, 'core');
+        s.core, s.low = middle(s.ring, 'core'), middle(s.ring, 'low');
         if t - s.from >= M.RING_WINDOW then s.ringDone, s.ring = true, nil; end
     end
-    sh.across, sh.reach, sh.body, sh.core = s.across, s.reach, s.body, s.core;
+    sh.across, sh.reach, sh.body, sh.core, sh.bodyLow = s.across, s.reach, s.body, s.core, s.low;
     -- the arrow: the middle of the last few seconds, moved only past a little
     s.tops[#s.tops + 1] = { at = t, top = sh.top };
     while #s.tops > 1 and t - s.tops[1].at > M.TOP_WINDOW do table.remove(s.tops, 1); end
@@ -321,6 +321,13 @@ function M.bodyHeight(e)
     local sh = M.shape(e);
     if sh and sh.core and not M.person(e) then return math.min(sh.core, sh.body or sh.core); end
     return sh and sh.body or M.height(e);
+end
+
+---Where someone's body starts over the ground for the lock-on ring (a hovering Wyvern's, its belly): taken once.
+function M.bodyLow(e)
+    if M.person(e) then return 0; end
+    local sh = M.shape(e);
+    return sh and sh.bodyLow or 0;
 end
 
 ---How much of someone's ring shows as it is first sized (0 to 1 over M.RING_WINDOW).
@@ -1172,11 +1179,13 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     if opts.locked then
         -- locked on: a small ring turning round the target's chest, in its colour, hidden by bodies in front
         local hb = M.bodyHeight(e);   -- (taken once: the lock ring neither moves nor resizes with idle sway)
-        local cx, cy, cw = project(cam, e.x, e.z - hb * M.CHEST, e.y);
+        local lo = math.min(M.bodyLow(e), 0.8 * hb);   -- (one that hovers: its body, from its belly up)
+        local tall = hb - lo;
+        local cx, cy, cw = project(cam, e.x, e.z - lo - tall * M.CHEST, e.y);
         if not cx then cx, cy = (fx + hx) / 2, (fy + hy) / 2; end
         local _, _, fw = project(cam, e.x, e.z, e.y);
         local kx = M.across(cam, cw or fw) or k;
-        local rad = math.max(8 * s, hb * (M.person(e) and 0.24 or 0.35) * kx);
+        local rad = math.max(8 * s, tall * (M.person(e) and 0.24 or 0.35) * kx);
         local covers = #others > 0 and others or nil;
         local la = a * M.fade('lock' .. tostring(opts.idx or 'self'), t, M.sys.walled, e, cam);
         -- a target behind someone (you, the camera behind you): the ring would seem to ring their head, not the
