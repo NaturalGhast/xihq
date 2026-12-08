@@ -4575,6 +4575,45 @@ test('macros: a macro can belong to a job; with the split on, a support job macr
     S.macros, S.macro_next = savedM, savedN;
 end);
 
+test('macros: edited from a hotbar slot (Edit macro on its menu, Ctrl+click)', function ()
+    local savedM, savedN = S.macros, S.macro_next;
+    S.macros, S.macro_next = {}, nil;
+    local hbw = require('modules.ui.windows.hotbar');
+    local editor = require('modules.ui.windows.macroedit');
+    local id = game.newMacro(game.NO_FOLDER);
+    local m = game.macro(id);
+    local NL = string.char(10);
+    m.name, m.text = 'Pact', '/gear "BP Delay"' .. NL .. '/pet $1' .. NL .. '/if $1 is physical' .. NL .. '/gear "BP Physical"' .. NL .. '/end';
+    local a = { kind = 'macro', id = id, name = 'Pact' };
+    local function none() end
+    local items = hbw.slotItems(a, false, none, none);
+    eq(items[1][1] .. '/' .. items[2][1] .. '/' .. items[3][1], 'Use/Edit macro/Remove', 'its menu');
+    eq(#hbw.slotItems(a, true, none, none), 2, 'locked: Use, Edit macro');
+    eq(#hbw.slotItems({ kind = 'ja', id = 1, name = 'Provoke' }, false, none, none), 2, 'an ability: Use, Remove');
+    eq(hbw.hint(a, false):find('Ctrl+click: edit', 1, true) ~= nil, true, 'the tooltip says so');
+    eq(hbw.hint({ kind = 'ja' }, false):find('Ctrl', 1, true), nil, 'not for an ability');
+    -- Edit macro opens the editor on it
+    ui.wm.close('macroedit');
+    items[2][2]();
+    eq(ui.wm.isOpen('macroedit'), true, 'open');
+    eq(editor.id, id, 'on this macro');
+    eq(editor.text[1], m.text, 'its lines, the new ones too');
+    -- another window in front: Ctrl+click brings the editor back to the front, on this macro
+    ui.wm.open('actions');
+    eq(hbw.editClick(a, false), false, 'a plain click uses it');
+    eq(hbw.editClick(a, true), true, 'Ctrl+click edits');
+    eq(ui.wm.stack[#ui.wm.stack], 'macroedit', 'in front');
+    eq(hbw.editClick({ kind = 'ja', id = 1, name = 'Provoke' }, true), false, 'not a macro: used');
+    eq(hbw.editClick({ kind = 'macro', id = 999 }, true), false, 'a deleted macro: nothing to edit');
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##metext'] or _G.lastIds['##mename'] or _G.lastIds['##merun'], true, 'the editor draws');
+    ui.wm.close('macroedit');
+    ui.wm.close('actions');
+    S.macros, S.macro_next = savedM, savedN;
+end);
+
 test('macros: a tooltip, MP / TP it needs and a cooldown, respected when pressed', function ()
     local savedM, savedN = S.macros, S.macro_next;
     local realNow, realSay, realRecast, realByName = game.now, game.say, game.recast, game.actionByName;

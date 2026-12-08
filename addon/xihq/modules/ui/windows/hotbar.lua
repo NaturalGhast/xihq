@@ -98,8 +98,38 @@ local function keyLabel(bar, n)
     return dik.short(k);   -- FFXIV's: '1', 'c1' (Ctrl), 'a1' (Alt), 's1' (Shift)
 end
 
+-- A macro's slot: Ctrl+click opens it in the editor (windows/macroedit), as does Edit macro on its menu.
+
+---What a slot's tooltip says to do with it.
+function M.hint(a, locked)
+    local edit = (a and a.kind == 'macro') and '  ·  Ctrl+click: edit' or '';
+    return (locked and 'Click: use' .. edit .. '  ·  Hotbars locked') or ('Click: use' .. edit .. '  ·  Drag off: remove');
+end
+
+---A click on a macro's slot with Ctrl held: its editor opens (or comes to the front). True when it did.
+function M.editClick(a, ctrl)
+    if not a or a.kind ~= 'macro' or not game.macro(a.id) then return false; end
+    if ctrl == nil then
+        local ok, io = pcall(imgui.GetIO);
+        ctrl = ok and io and io.KeyCtrl == true;
+    end
+    if not ctrl then return false; end
+    require('modules.ui.windows.macroedit').edit(a.id);
+    return true;
+end
+
+---A slot's right-click menu: Use, Edit macro (a macro), Remove (unlocked). use / remove: what they do.
+function M.slotItems(a, locked, use, remove)
+    local items = { { 'Use', use } };
+    if a.kind == 'macro' and game.macro(a.id) then
+        items[#items + 1] = { 'Edit macro', function () require('modules.ui.windows.macroedit').edit(a.id); end };
+    end
+    if not locked then items[#items + 1] = { 'Remove', remove }; end
+    return items;
+end
+
 local function slotTip(a)
-    local hint = M.locked() and 'Click: use  ·  Hotbars locked' or 'Click: use  ·  Drag off: remove';
+    local hint = M.hint(a, M.locked());
     if a.kind == 'item' then
         local r = game.itemRes(a.id);
         require('modules.ui.windows.itemtip').tip(r, { count = game.itemCount(a.id), hint = hint });
@@ -292,10 +322,11 @@ local function drawBar(bar, win)
                     else M.flash = nil; end
                 end
                 if hover and not W.drag then slotTip(a); end
-                if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then M.useSet(set, n); end
+                if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and not M.editClick(a) then
+                    M.useSet(set, n);
+                end
                 if rclick then
-                    local items = { { 'Use', function () M.useSet(set, n); end } };
-                    if not locked then items[#items + 1] = { 'Remove', function () M.put(set, n, nil); end }; end
+                    local items = M.slotItems(a, locked, function () M.useSet(set, n); end, function () M.put(set, n, nil); end);
                     -- your own icon for it (not items: they have theirs)
                     local icons = require('modules.ui.icons');
                     if icons.canSet(a) and a.kind ~= 'gs' then

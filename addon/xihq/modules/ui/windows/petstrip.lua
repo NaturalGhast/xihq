@@ -3,7 +3,8 @@
 * small buttons above a pet bar (the first to start; each pet bar's turn on and off), part of that bar's HUD
 * element (it moves and sizes with it), left, centre or right over its slots. What they hold is
 * modules/ui/pethotbar.lua's (per job; set 'strip' over the first pet bar, 'strip2'... over the others); this
-* draws them. Click to use, drag on and off and between them as hotbar slots, right-click for Use / Remove.
+* draws them. Click to use, drag on and off and between them as hotbar slots, right-click for Use / Remove
+* (and Edit macro: Ctrl+click too).
 * No keys: turn the buttons off on the Hotbars page to place the commands on hotbar slots by hand (nothing is
 * moved for you).
 --]]
@@ -72,13 +73,13 @@ function M.draw(bar, win, slotsX, slotsW, hotbar)
                 if badge then W.textRight(dl, x1 - 3 * s, y0, badge, theme.C.title, 11, true, true); end
                 if recast > 0 then hotbar.recastOver(dl, x0, y0, x1, y1, a, recast, s, 13); end
                 if hover and not W.drag then
-                    require('modules.ui.windows.actiontip').tip(a, locked and 'Click: use  ·  Hotbars locked'
-                        or 'Click: use  ·  Drag off: remove');
+                    require('modules.ui.windows.actiontip').tip(a, hotbar.hint(a, locked));
                 end
-                if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then game.use(a); end
+                if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and not hotbar.editClick(a) then
+                    game.use(a);
+                end
                 if rclick then
-                    local items = { { 'Use', function () game.use(a); end } };
-                    if not locked then items[#items + 1] = { 'Remove', function () pets.put(set, k, nil); end }; end
+                    local items = hotbar.slotItems(a, locked, function () game.use(a); end, function () pets.put(set, k, nil); end);
                     W.openMenu(a.name, items);
                 end
             end

@@ -191,6 +191,10 @@ to wait after that line.
 **On a hotbar**: drag the macro's tile from the Macros page onto a slot, or drag the icon at the top of
 the editor.
 
+**Edit it from a hotbar**: right-click its slot and pick **Edit macro**, or Ctrl+click it. Pet bars and the
+pet command buttons work the same way. The editor opens on that macro, or comes to the front if it's already
+open.
+
 ### Folders
 
 - **+ New folder** adds one. Right-click a folder's heading to **Rename** it, **Move up** / **Move down**,
