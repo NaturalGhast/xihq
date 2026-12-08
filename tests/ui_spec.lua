@@ -6340,7 +6340,7 @@ test('Log Out / Exit Game: FFXIV\'s box asks, then follows the game\'s 30 second
     eq(L.ok(), true);
     eq(sent[#sent], '/logout', 'the game\'s own command');
     eq(L.phase, 'waiting');
-    eq(L.counter(), '30/30', 'shown from the start');
+    eq(L.counter(), nil, 'no count until the server starts one');
     frames(2); noErrors();
     -- the server starts it (message 7, 30 s), then ticks; the box counts each second between
     msg(7, 30);
@@ -6368,7 +6368,7 @@ test('Log Out / Exit Game: FFXIV\'s box asks, then follows the game\'s 30 second
     frames(1);
     eq(L.phase, 'counting', 'not sat down yet: still going');
     status = L.HEALING; frames(1);
-    status = 0; frames(1);
+    status = 0; frames(1); now = now + L.STAND; frames(1);
     eq(L.phase, nil, 'stood up: the game cancelled it');
     eq(ui.wm.isOpen('logout'), false, 'the box closes');
     eq(canceled(), 1, 'nothing more sent');
@@ -7829,6 +7829,74 @@ test('classic mode: the talk box leaves every line to the game\'s log, unblocked
     end);
     talk.inEvent, talk.toUtf8, talk.S, talk.chatHidesLog, talk.hider.hide = ev, conv, tS, hides, hide;
     if not okRun then error(errRun, 0); end
+end);
+
+test('Log Out / Exit Game: OK sends the command; the count follows the server; no count for an instant logout', function ()
+    local L = require('modules.ui.logout');
+    local system = require('modules.ui.windows.system');
+    local net = require('modules.ui.net');
+    local pkt = require('modules.ui.pkt');
+    local now = 500;
+    local realClock, realStatus = L.clock, L.status;
+    L.clock = function () return now; end
+    local status = 0;
+    L.status = function () return status; end
+    local out = {};
+    pkt.out = function (id, b) out[#out + 1] = { id = id, b = b }; end
+    local function msg(id, secs)
+        local b = pkt.new(0x053, 0x10);
+        pkt.u32(b, 0x04, secs); pkt.u16(b, 0x0C, id);
+        net.packet_in({ id = 0x053, data = pkt.bytes(b) });
+    end
+    local function zoneOut() net.packet_in({ id = 0x00B, data = string.rep('\0', 0x30) }); end
+    L.reset();
+
+    -- Exit Game, OK: the game's own /shutdown; "Exiting..." until the server's first word, not a count
+    system.items()[7][2]();
+    eq(L.ok(), true);
+    eq(sent[#sent], '/shutdown', 'Exit Game sends /shutdown');
+    eq(L.counter(), nil, 'no count before the server starts one');
+    eq(L.waitingText(), 'Exiting...');
+    frames(2); noErrors();
+    -- a GM (or in a Mog House): the server logs out at once, no messages: the box goes with the zone-out
+    now = now + 1; zoneOut();
+    eq(L.phase, nil, 'logged out at once');
+    eq(#out, 0, 'nothing cancelled');
+
+    -- Log Out, OK, the server's 30 seconds: the box stays through every tick until the zone-out
+    system.items()[6][2](); L.ok();
+    eq(sent[#sent], '/logout', 'Log Out sends /logout');
+    eq(L.waitingText(), 'Logging out...');
+    msg(7, 30); status = L.HEALING; frames(1);
+    for left = 25, 5, -5 do
+        now = now + 5; msg(7, left); frames(1);
+        eq(L.phase, 'counting', 'still up at ' .. left);
+        eq(L.counter(), left .. '/30');
+    end
+    now = now + 2; frames(1);
+    eq(L.counter(), '3/30', 'between ticks, each second');
+    -- a blink out of healing (an animation, a status update) doesn't close it
+    status = 0; now = now + 0.5; frames(1);
+    eq(L.phase, 'counting', 'a blink');
+    status = L.HEALING; now = now + 0.5; frames(1);
+    eq(L.phase, 'counting');
+    now = now + 3; zoneOut();
+    eq(L.phase, nil, 'gone with the logout');
+    eq(#out, 0, 'never cancelled');
+
+    -- standing up for good: the game cancelled it
+    msg(7, 30); status = L.HEALING; frames(1);
+    status = 0; now = now + 0.2; frames(1);
+    eq(L.phase, 'counting');
+    now = now + L.STAND; frames(1);
+    eq(L.phase, nil, 'stood up: closed');
+    eq(#out, 0, 'the game cancelled it, not XIHQ');
+    -- Cancel: the game told to stop healing
+    msg(35, 30); L.cancel();
+    eq(#out, 1); eq(out[1].id, 0x0E8); eq(out[1].b[5], 2, 'stop healing (off)');
+    noErrors();
+    L.clock, L.status, pkt.out = realClock, realStatus, nil;
+    L.reset();
 end);
 
 return results;

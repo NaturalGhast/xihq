@@ -14,6 +14,9 @@
 *                             "/heal off"), which is how the game itself stops it.
 * So the box starts at the server's message (typed /logout and macros too: no second question, the player
 * already chose) and goes when you stand up, or when the server stops ticking.
+*   No countdown at all       a GM, or anyone in a Mog House, is logged out at once (the server's leavegame
+*                             script): no message, only the zone-out. Until the server's first word the box
+*                             says "Logging out..." rather than a count that wouldn't move.
 --]]
 
 local debug = require('lib.debug');
@@ -26,11 +29,13 @@ local M = {
     deadline = nil,     -- when the server's timer runs out (M.clock)
     heard    = nil,     -- the server's last word (its message, or when OK was pressed)
     sat      = false,   -- seen healing (sat down) since the count began
+    stood    = nil,     -- when the player was first seen not healing again (M.clock)
 };
 
 M.TOTAL  = 30;    -- the game's timer, in seconds
 M.WAIT   = 4;     -- OK with no answer from the server in this long: it refused (its own line says why)
 M.QUIET  = 9;     -- counting, but no tick for this long (they come each 5 s): it ended
+M.STAND  = 1.5;   -- standing (not healing) this long after sitting: the game cancelled it (a blink isn't)
 M.HEALING = 33;   -- the player's status while healing (resting)
 
 M.MSG = { [7] = 'logout', [35] = 'shutdown' };
@@ -65,7 +70,7 @@ local function down() if M.hide then pcall(M.hide); end end
 ---Back to nothing, the box down.
 function M.reset()
     local was = M.phase;
-    M.phase, M.deadline, M.heard, M.sat = nil, nil, nil, false;
+    M.phase, M.deadline, M.heard, M.sat, M.stood = nil, nil, nil, false, nil;
     if was then down(); end
 end
 
@@ -85,7 +90,7 @@ end
 ---OK: the game's own /logout or /shutdown, the count shown from now (until the server says how long).
 function M.ok()
     if M.phase ~= 'confirm' then return false; end
-    M.phase, M.heard, M.sat, M.deadline = 'waiting', M.clock(), false, nil;
+    M.phase, M.heard, M.sat, M.deadline, M.stood = 'waiting', M.clock(), false, nil, nil;
     debug.log('logout: %s', M.CMD[M.kind]);
     M.run(M.CMD[M.kind]);
     return true;
@@ -114,7 +119,8 @@ end
 function M.started(kind, secs)
     if not M.enabled then return; end
     local now = M.clock();
-    if M.phase ~= 'counting' then M.sat = false; end
+    if M.phase ~= 'counting' then M.sat, M.stood = false, nil; end
+    debug.log('logout: the server: %s in %s s', kind or M.kind, tostring(secs));
     M.kind = kind or M.kind;
     M.phase = 'counting';
     M.deadline = now + math.max(0, math.min(tonumber(secs) or M.TOTAL, M.TOTAL));
@@ -128,8 +134,14 @@ function M.left()
     return math.max(0, math.min(M.TOTAL, math.ceil(M.deadline - M.clock() - 1e-6)));
 end
 
----What the box's counter says: "17/30".
-function M.counter() return ('%d/%d'):format(M.left(), M.TOTAL); end
+---What the box's counter says: "17/30" (nil until the server has started the count).
+function M.counter()
+    if M.phase ~= 'counting' then return nil; end
+    return ('%d/%d'):format(M.left(), M.TOTAL);
+end
+
+---What the box says while OK'd and the server hasn't answered yet.
+function M.waitingText() return M.kind == 'shutdown' and 'Exiting...' or 'Logging out...'; end
 
 ---Each frame: the game stopped it (stood up, or no tick for a while), or the server never started it.
 function M.tick()
@@ -148,11 +160,14 @@ function M.tick()
     elseif M.phase == 'counting' then
         local st = M.status();
         if st == M.HEALING then
-            M.sat = true;
+            M.sat, M.stood = true, nil;
         elseif M.sat and st ~= nil then
-            debug.log('logout: stood up (status %s): the game cancelled it', tostring(st));
-            M.reset();
-            return;
+            M.stood = M.stood or now;
+            if now - M.stood >= M.STAND then
+                debug.log('logout: stood up (status %s): the game cancelled it', tostring(st));
+                M.reset();
+                return;
+            end
         end
         if now - (M.heard or now) > M.QUIET then
             debug.log('logout: no tick from the server for %ds: ended', M.QUIET);
@@ -173,7 +188,7 @@ function M.packet_in(e)
         local kind = M.MSG[u16(s, 0x0C)];
         if kind then M.started(kind, u32(s, 0x04)); end
     elseif e.id == 0x00B and (M.phase == 'counting' or M.phase == 'waiting') then
-        debug.log('logout: gone (zone-out)');
+        debug.log('logout: gone (zone-out)%s', M.phase == 'waiting' and ', at once: no countdown (a GM, or in a Mog House)' or '');
         M.reset();
     end
 end

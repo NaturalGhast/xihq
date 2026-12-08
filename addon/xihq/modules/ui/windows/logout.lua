@@ -54,7 +54,12 @@ local function draw(win)
     W.text(dl, win.x + 4 * s, win.y, logout.ASK[logout.kind] or logout.ASK.logout, theme.C.text, 18);
     local going = logout.phase == 'waiting' or logout.phase == 'counting';
     if going then
-        W.textCentre(dl, win.x + win.w / 2, win.y + 36 * s, logout.counter(), theme.C.orange, 30, 'counter');
+        local count = logout.counter();
+        if count then
+            W.textCentre(dl, win.x + win.w / 2, win.y + 36 * s, count, theme.C.orange, 30, 'counter');
+        else   -- OK'd, the server's count not started (or none: logged out at once)
+            W.textCentre(dl, win.x + win.w / 2, win.y + 44 * s, logout.waitingText(), theme.C.dim, 18);
+        end
     end
     local bw, bh, gap = M.BW * s, M.BH * s, M.GAP * s;
     local bx = win.x + (win.w - 2 * bw - gap) / 2;
