@@ -217,8 +217,9 @@ M.AVATAR_H = { Carbuncle = 0.75, ['Cait Sith'] = 1.1, Fenrir = 1.7, Ifrit = 2.7,
     ['Thunder Spirit'] = 1.6, ['Water Spirit'] = 1.6, ['Light Spirit'] = 1.6, ['Dark Spirit'] = 1.6 };
 M.WYVERN_H, M.WYVERN_LIFT = 2.1, 0.7;   -- a Wyvern's top, and how high its body hovers (its box starts there)
 M.AUTOMATON_H = 1.3;
+M.MOOGLE_H = 0.9;   -- a Moogle's pom (it floats about knee-high to a Hume)
 local DRG, PUP = 14, 18;
-M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (a Mog House Moogle: about 2.6)
+M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (when the game gives one)
 
 ---Whether e is built as a person (one of the races), not a monster or a Moogle.
 function M.person(e)
@@ -230,12 +231,14 @@ end
 function M.height(e)
     if M.person(e) then return M.RACE_H[e.race]; end
     if (e.size or 0) > 0 then return math.max(0.8, math.min(8, e.size * M.SIZE_H)); end
+    local name = e.name and tostring(e.name):gsub('%z.*', ''):gsub('^%s+', ''):gsub('%s+$', '');
     if bit.band(e.spawn or 0, SPAWN_PET) ~= 0 and bit.band(e.spawn or 0, SPAWN_MOB) == 0 then
-        local name = e.name and tostring(e.name):gsub('%z.*', ''):gsub('^%s+', ''):gsub('%s+$', '');
         if name and M.AVATAR_H[name] then return M.AVATAR_H[name]; end
         if e.ownerJob == DRG then return M.WYVERN_H; end
         if e.ownerJob == PUP then return M.AUTOMATON_H; end
     end
+    -- a Moogle (a Mog House's, a Nomad Moogle): small, its pom the top
+    if name and bit.band(e.spawn or 0, SPAWN_MOB) == 0 and name:find('Moogle$') then return M.MOOGLE_H; end
     -- (the game gives model size -1 for everyone met so far: monsters go by their hitbox instead)
     if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then return math.max(0.5, math.min(6, e.hitbox * M.HITBOX_H)); end
     return 2.0;

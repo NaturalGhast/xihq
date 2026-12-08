@@ -412,6 +412,8 @@ test('the arrow sits over the head and the name: heights by race', function ()
     ok(M.height({ spawn = 0x01, race = 5 }) < 1.2, 'a Tarutaru is short');
     ok(M.height({ spawn = 0x01, race = 8 }) > M.height({ spawn = 0x01, race = 2 }), 'a Galka is tall');
     eq(M.height({ spawn = 0x02, race = 0 }), 2.0, 'an NPC with no race or size');
+    eq(M.height({ spawn = 0x02, race = 0, size = -1, name = 'Moogle' }), M.MOOGLE_H, 'a Mog House Moogle');
+    ok(M.MOOGLE_H < 1.2, 'small');
     ok(M.height({ spawn = 0x10, size = 1 }) > 1.2, 'an enemy');
     ok(math.abs(M.height({ spawn = 0x02, race = 0, size = 1.5 }) - 2.55) < 0.01, 'a Moogle of size 1.5: about 2.6');
 end);
