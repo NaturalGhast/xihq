@@ -32,7 +32,7 @@ test('the bones are read up to the first block that is not a matrix', function (
     ok(bones and #bones == 20, tostring(bones and #bones));
     ok(math.abs(bones[20].h - -6.8) < 1e-6 and math.abs(bones[1].x - 10) < 1e-6);
     local line = B.report(0x1000, { x = 10, y = 20, z = -5 }, 'Test');
-    ok(line:find('20 bones; x 10.00..11.90, height %-6.80..%-5.00, y 20.00..20.00; it stands at 10.00 %-5.00 20.00'), line);
+    ok(line:find('Test stands at 10.00 %-5.00 20.00%. Box: .*Bones: 20, x 10.00..11.90, height %-6.80..%-5.00, y 20.00..20.00'), line);
 end);
 
 test('never more than MAX bones', function ()
@@ -69,6 +69,26 @@ test('NaN and infinity in memory are read as big numbers, never as other Lua val
     for i = 0, 15 do ok(type(m[i]) == 'number', ('m[%d] is %s'):format(i, tostring(m[i]))); end
     ok(m[0] == 1e30 and m[5] == 1, tostring(m[0]) .. ' ' .. tostring(m[5]));
     ok(not B.isMatrix(m));
+end);
+
+test('the box: 8 corners at model+0x918', function ()
+    memory(20);
+    local corners = {};
+    for i = 0, 7 do
+        local up = i >= 4 and 1.9 or 0;
+        corners[#corners + 1] = { 10 + (i % 2) * 0.5, -5 - up, 20 + (math.floor(i / 2) % 2) * 0.3, 1 };
+    end
+    local m1, m2 = {}, {};
+    for i = 0, 3 do for k = 1, 4 do m1[i * 4 + k - 1] = corners[i + 1][k]; m2[i * 4 + k - 1] = corners[i + 5][k]; end end
+    local mats = B.sys.matrix;
+    B.sys.matrix = function (a)
+        if a == 0x1000 + 0x918 then return m1; elseif a == 0x1000 + 0x958 then return m2; end
+        return mats(a);
+    end
+    local box = B.box(0x1000);
+    ok(box and #box == 8 and box[8].h == -6.9, tostring(box and box[8].h));
+    local line = B.report(0x1000, { x = 10, y = 20, z = -5 }, 'Box');
+    ok(line:find('Box: x 10.00..10.50, height %-6.90..%-5.00, y 20.00..20.30%.'), line);
 end);
 
 return results;
