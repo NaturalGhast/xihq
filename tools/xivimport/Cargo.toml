@@ -8,3 +8,7 @@ publish = false
 [dependencies]
 physis = { git = "https://github.com/redstrate/physis", rev = "bf38d280816ab07b43084428c610c7c1ed3f073c", default-features = false }
 png = "0.17"
+# --update (update.rs): HTTPS with rustls and its own root certificates (the same under Wine), SHA-256, unzip
+ureq = "3"
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

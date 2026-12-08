@@ -1,0 +1,456 @@
+-- Tests for lib/update: version order, picking a release from GitHub's list, the checksum and zip checks, the swap
+-- and its undo, rollback, and the check -> download -> install flow with the program and the files stood in for
+-- (no network, no processes).
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+package.loaded['lib.update'] = nil;
+local up = require('lib.update');
+
+-- ---------------------------------------------------------------- versions
+
+test('versions: numbers compare as numbers, a v is ignored, missing parts are 0', function ()
+    eq(up.compare('0.9.1', '0.9.0'), 1);
+    eq(up.compare('0.9.0', '0.9.1'), -1);
+    eq(up.compare('0.10.0', '0.9.9'), 1, '10 > 9');
+    eq(up.compare('v1.0.0', '1.0.0'), 0);
+    eq(up.compare('1.0', '1.0.0'), 0);
+    eq(up.compare('1.0.0.1', '1.0.0'), 1);
+end);
+
+test('versions: a pre-release is below its release; pre-release parts in order', function ()
+    eq(up.compare('0.9.1-beta', '0.9.1'), -1);
+    eq(up.compare('0.9.1', '0.9.1-beta'), 1);
+    eq(up.compare('0.9.1-beta', '0.9.0'), 1);
+    eq(up.compare('0.9.1-beta.2', '0.9.1-beta.10'), -1, 'numbers as numbers');
+    eq(up.compare('0.9.1-alpha', '0.9.1-beta'), -1);
+    eq(up.compare('0.9.1-beta', '0.9.1-beta.1'), -1, 'fewer parts first');
+    eq(up.compare('0.9.1-1', '0.9.1-beta'), -1, 'numbers before words');
+end);
+
+test('versions: junk is below anything real', function ()
+    eq(up.parseVersion('banana'), nil);
+    eq(up.parseVersion('1..2'), nil);
+    eq(up.compare('banana', '0.0.1'), -1);
+    eq(up.compare('0.0.1', ''), 1);
+end);
+
+-- ---------------------------------------------------------------- picking
+
+local BASE = 'https://github.com/NaturalGhast/xihq/releases/download/';
+local function rel(tag, opts)
+    opts = opts or {};
+    local ver = tag:gsub('^v', '');
+    local assets = {};
+    if not opts.nozip then assets[#assets + 1] = { name = 'xihq-' .. ver .. '.zip', browser_download_url = (opts.base or BASE) .. tag .. '/xihq-' .. ver .. '.zip' }; end
+    if not opts.nosha then assets[#assets + 1] = { name = 'xihq-' .. ver .. '.zip.sha256', browser_download_url = BASE .. tag .. '/xihq-' .. ver .. '.zip.sha256' }; end
+    return { tag_name = tag, name = 'XI:HQ ' .. ver, prerelease = opts.pre == true, draft = opts.draft == true, assets = assets };
+end
+
+test('pick: the newest above the current one', function ()
+    local r = up.pick({ rel('v0.9.0', { pre = true }), rel('v0.9.2'), rel('v0.9.1') }, '0.9.0', true);
+    eq(r.version, '0.9.2');
+    eq(r.zip, BASE .. 'v0.9.2/xihq-0.9.2.zip');
+    eq(r.sha, BASE .. 'v0.9.2/xihq-0.9.2.zip.sha256');
+end);
+
+test('pick: nothing newer -> nil; the same version is not an update', function ()
+    eq(up.pick({ rel('v0.9.0', { pre = true }) }, '0.9.0', true), nil);
+    eq(up.pick({}, '0.9.0', true), nil);
+    eq(up.pick(nil, '0.9.0', true), nil);
+    eq(up.pick({ message = 'Not Found' }, '0.9.0', true), nil, 'an error object');
+end);
+
+test('pick: pre-releases only when asked; drafts never', function ()
+    local list = { rel('v0.9.2', { pre = true }), rel('v0.9.1'), rel('v0.9.3', { draft = true }) };
+    eq(up.pick(list, '0.9.0', true).version, '0.9.2');
+    eq(up.pick(list, '0.9.0', false).version, '0.9.1');
+    eq(up.pick({ rel('v0.9.2', { pre = true }) }, '0.9.0', false), nil);
+end);
+
+test('pick: a release without both files, or with files elsewhere, is passed over', function ()
+    eq(up.pick({ rel('v0.9.2', { nosha = true }), rel('v0.9.1') }, '0.9.0', true).version, '0.9.1');
+    eq(up.pick({ rel('v0.9.2', { nozip = true }) }, '0.9.0', true), nil);
+    eq(up.pick({ rel('v0.9.2', { base = 'https://evil.example/' }) }, '0.9.0', true), nil);
+    eq(up.pick({ rel('v0.9.2', { base = BASE .. '" --x ' }) }, '0.9.0', true), nil, 'no quotes or spaces');
+end);
+
+-- ---------------------------------------------------------------- checks
+
+local H = ('ab'):rep(32);
+test('hash: the .sha256 file against what the program measured', function ()
+    eq(up.hashOk(H .. '  xihq-0.9.1.zip\r\n', H), true);
+    eq(up.hashOk(H:upper() .. '  xihq-0.9.1.zip', H), true, 'case');
+    eq(up.hashOk('\239\187\191' .. H, H), true, 'a BOM');
+    eq(up.hashOk(H, ('cd'):rep(32)), false, 'differs');
+    eq(up.hashOk('', H), false);
+    eq(up.hashOk(nil, H), false);
+    eq(up.hashOk(H:sub(1, 60), H:sub(1, 60)), false, 'too short');
+end);
+
+test('staged: needs xihq.lua, the program, and the version asked for', function ()
+    local files = { 'lib/a.lua', 'tools/xihq-xivimport.exe', 'xihq.lua' };
+    eq(up.checkStaged(files, "addon.version = '0.9.1';", '0.9.1'), true);
+    local ok, why = up.checkStaged({ 'xihq.lua' }, "addon.version = '0.9.1';", '0.9.1');
+    eq(ok, false); eq(why, 'the zip has no tools/xihq-xivimport.exe');
+    ok, why = up.checkStaged(files, "addon.version = '0.9.0';", '0.9.1');
+    eq(ok, false); eq(why, 'the zip holds 0.9.0, not 0.9.1');
+    eq(up.checkStaged(files, 'nothing', '0.9.1'), false);
+    eq(up.checkStaged({}, '', '0.9.1'), false);
+end);
+
+test('lists: lines, back to forward slashes; nothing that climbs out', function ()
+    local l = up.parseList('xihq.lua\r\nlib\\a.lua\n\n../evil.lua\nC:/x.lua\n/abs.lua\n');
+    eq(#l, 2); eq(l[1], 'xihq.lua'); eq(l[2], 'lib/a.lua');
+end);
+
+test('status and failures in words', function ()
+    local st = up.parseStatus('failed\n123\nrate 0\n');
+    eq(st.state, 'failed'); eq(st.message, 'rate 0');
+    eq(up.why({ message = 'net dns error' }), 'no connection to GitHub.');
+    eq(up.why({ message = 'http 404' }), 'GitHub answered 404.');
+    eq(up.why({ message = 'rate 0' }), "GitHub's limit reached.");
+    eq(up.why({ message = 'hash x y' }):find('checksum') ~= nil, true);
+    eq(up.why(nil, 3), 'the updater stopped (exit 3).');
+end);
+
+-- ---------------------------------------------------------------- files stood in for
+
+local files, said, reloads, spawned, procs, clock, now, busy, importing, failRename;
+local ROOT = 'C:\\A\\';
+local ADDON, WORK = ROOT .. 'addons\\xihq\\', ROOT .. 'addons\\xihq-update\\';
+local function fresh()
+    files, said, reloads, spawned, procs, clock, now, busy, importing, failRename = {}, {}, 0, {}, {}, 0, 1000000, false, false, nil;
+    up.root = function () return ROOT; end
+    up.fs = {
+        exists = function (p)
+            if files[p] then return true; end
+            local pre = p .. '\\';
+            for k in pairs(files) do if k:sub(1, #pre) == pre then return true; end end
+            return false;
+        end,
+        read = function (p) return files[p]; end,
+        write = function (p, t) files[p] = t; return true; end,
+        remove = function (p) local had = files[p] ~= nil; files[p] = nil; return had; end,
+        rename = function (a, b)
+            if failRename and a:find(failRename, 1, true) then return false; end
+            if files[b] then return false; end
+            if files[a] then files[b], files[a] = files[a], nil; return true; end
+            -- a folder: everything under it
+            local pre, moved = a .. '\\', false;
+            for k in pairs(files) do
+                if k:sub(1, #pre) == pre then files[b .. '\\' .. k:sub(#pre + 1)], files[k] = files[k], nil; moved = true; end
+            end
+            return moved;
+        end,
+        mkdirs = function () end,
+    };
+    up.clock = function () return clock; end
+    up.now = function () return now; end
+    up.say = function (m) said[#said + 1] = m; end
+    up.reload = function () reloads = reloads + 1; end
+    up.busy = function () return busy; end
+    up.importing = function () return importing; end
+    up.spawn = function (program, args)
+        spawned[#spawned + 1] = { program = program, args = args };
+        local h = { n = #spawned };
+        procs[h] = 'running';
+        return h;
+    end
+    up.poll = function (h) local c = procs[h]; if c == 'running' then return nil; end return c; end
+    up.kill = function (h) procs[h] = 1; end
+    up.close = function () end
+    up.decode = function (t) return load('return ' .. t)(); end   -- the "JSON" here is a Lua table
+    files[ADDON .. 'tools\\xihq-xivimport.exe'] = 'exe-0.9.0';
+    files[ADDON .. 'xihq.lua'] = "addon.version = '0.9.0';";
+    files[ADDON .. 'lib\\a.lua'] = 'a-0.9.0';
+    files[ADDON .. 'lib\\old.lua'] = 'old-0.9.0';
+    files[ROOT .. 'config\\addons\\xihq\\settings.lua'] = 'mine';
+end
+local function said_has(s)
+    for _, m in ipairs(said) do if m:find(s, 1, true) then return true; end end
+    return false;
+end
+-- the program finishing: its status file, and anything else it wrote
+local function finish(code, state, msg, extra)
+    local h; for k, v in pairs(procs) do if v == 'running' then h = k; end end
+    files[WORK .. 'status.txt'] = ('%s\n%d\n%s'):format(state, now, msg);
+    for k, v in pairs(extra or {}) do files[k] = v; end
+    procs[h] = code;
+    clock = clock + 1;
+    up.tick();
+end
+local RELEASES = ([[{ { tag_name = 'v0.9.1', prerelease = true, assets = {
+    { name = 'xihq-0.9.1.zip', browser_download_url = '%sv0.9.1/xihq-0.9.1.zip' },
+    { name = 'xihq-0.9.1.zip.sha256', browser_download_url = '%sv0.9.1/xihq-0.9.1.zip.sha256' } } },
+  { tag_name = 'v0.9.0', prerelease = true, assets = {} } }]]):format(BASE, BASE);
+local function staged091()
+    return {
+        [WORK .. 'download\\update.zip.sha256'] = H .. '  xihq-0.9.1.zip\n',
+        [WORK .. 'staging.txt'] = 'lib/a.lua\nlib/new.lua\ntools/xihq-xivimport.exe\nxihq.lua\n',
+        [WORK .. 'current.txt'] = 'lib/a.lua\nlib/old.lua\ntools/xihq-xivimport.exe\nxihq.lua\n',
+        [WORK .. 'staging\\xihq.lua'] = "addon.version = '0.9.1';",
+        [WORK .. 'staging\\lib\\a.lua'] = 'a-0.9.1',
+        [WORK .. 'staging\\lib\\new.lua'] = 'new-0.9.1',
+        [WORK .. 'staging\\tools\\xihq-xivimport.exe'] = 'exe-0.9.1',
+    };
+end
+
+-- ---------------------------------------------------------------- the swap
+
+test('swap: old files out, new ones in; a file in the way goes out too', function ()
+    fresh();
+    files[WORK .. 'st\\xihq.lua'], files[WORK .. 'st\\lib\\new.lua'] = 'x-new', 'n-new';
+    local ok, out = up.swap(ADDON, { 'xihq.lua' }, WORK .. 'st\\', { 'xihq.lua', 'lib/new.lua' }, WORK .. 'bk\\');
+    eq(ok, true);
+    eq(files[ADDON .. 'xihq.lua'], 'x-new');
+    eq(files[ADDON .. 'lib\\new.lua'], 'n-new');
+    eq(files[WORK .. 'bk\\xihq.lua'], "addon.version = '0.9.0';");
+    eq(#out, 1);
+end);
+
+test('swap: a file that will not move puts everything back', function ()
+    fresh();
+    files[WORK .. 'st\\xihq.lua'], files[WORK .. 'st\\tools\\xihq-xivimport.exe'] = 'x-new', 'exe-new';
+    failRename = 'st\\tools';
+    local ok, bad = up.swap(ADDON, { 'lib/a.lua', 'lib/old.lua', 'tools/xihq-xivimport.exe', 'xihq.lua' },
+        WORK .. 'st\\', { 'xihq.lua', 'tools/xihq-xivimport.exe' }, WORK .. 'bk\\');
+    eq(ok, false); eq(bad, 'tools/xihq-xivimport.exe');
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';", 'old one back');
+    eq(files[ADDON .. 'tools\\xihq-xivimport.exe'], 'exe-0.9.0');
+    eq(files[ADDON .. 'lib\\old.lua'], 'old-0.9.0');
+    eq(files[WORK .. 'st\\xihq.lua'], 'x-new', 'new one back in staging');
+    eq(files[WORK .. 'bk\\xihq.lua'], nil);
+end);
+
+test('swap: the program in use (old one would not move): nothing changes', function ()
+    fresh();
+    files[WORK .. 'st\\xihq.lua'] = 'x-new';
+    failRename = ADDON .. 'tools';
+    local ok = up.swap(ADDON, { 'xihq.lua', 'tools/xihq-xivimport.exe' }, WORK .. 'st\\', { 'xihq.lua' }, WORK .. 'bk\\');
+    eq(ok, false);
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';");
+end);
+
+-- ---------------------------------------------------------------- the whole flow
+
+test('load: checks once, a while after load, then not again that day', function ()
+    fresh();
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.tick();
+    eq(#spawned, 0, 'not straight away');
+    clock = up.DELAY; up.tick();
+    eq(#spawned, 1);
+    local a = spawned[1].args;
+    eq(spawned[1].program, ADDON .. 'tools\\xihq-xivimport.exe');
+    eq(a[3], '--update'); eq(a[4], 'check');
+    eq(a[5], 'https://api.github.com/repos/NaturalGhast/xihq/releases?per_page=10', 'all releases, not latest');
+    clock = clock + 1; up.tick();
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    eq(up.available.version, '0.9.1');
+    eq(said[1], '0.9.1 is out. /xihq update to install.');
+    eq(#said, 1);
+    -- reload the same day: no check, no line, the mark kept
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    clock = clock + 100; up.tick();
+    eq(#spawned, 1, 'not the same day');
+    eq(up.available.version, '0.9.1');
+    now = now + up.DAY; up.tick();
+    eq(#spawned, 2, 'next day');
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    eq(#said, 1, 'told once per version');
+end);
+
+test('load: checking off: never runs', function ()
+    fresh();
+    up.init({ check = false }, '0.9.0');
+    clock = 1000; up.tick();
+    eq(#spawned, 0);
+end);
+
+test('check: no network, rate limit, a broken answer, a hang: said only when asked, retried later', function ()
+    fresh();
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    clock = up.DELAY; up.tick();
+    finish(1, 'failed', 'net dns error');
+    eq(#said, 0, 'quiet when automatic');
+    eq(up.state.next, now + 3600, 'an hour later');
+    up.check(true);
+    finish(1, 'failed', 'rate ' .. (now + 600));
+    eq(said_has("GitHub's limit reached"), true);
+    eq(up.state.next, now + 660);
+    up.check(true);
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = 'not json(' });
+    eq(said_has("answer could not be read"), true);
+    up.check(true);
+    clock = clock + up.LIMIT.check + 1; up.tick();
+    eq(up.job, nil, 'stopped');
+    eq(said_has('no connection'), true);
+    up.check(true);
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = '{}' });
+    eq(said_has('Up to date (0.9.0).'), true);
+end);
+
+test('install: downloads, checks, swaps, keeps a backup, reloads; settings untouched', function ()
+    fresh();
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.slash({ '/xihq', 'update' });
+    eq(spawned[1].args[4], 'check');
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    eq(spawned[2].args[4], 'fetch');
+    eq(spawned[2].args[5], BASE .. 'v0.9.1/xihq-0.9.1.zip');
+    eq(spawned[2].args[7], 'C:\\A\\addons\\xihq-update', 'no trailing backslash (it would escape the quote)');
+    eq(spawned[2].args[8], 'C:\\A\\addons\\xihq');
+    finish(0, 'done', H, staged091());
+    eq(reloads, 1);
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.1';");
+    eq(files[ADDON .. 'lib\\a.lua'], 'a-0.9.1');
+    eq(files[ADDON .. 'lib\\new.lua'], 'new-0.9.1');
+    eq(files[ADDON .. 'tools\\xihq-xivimport.exe'], 'exe-0.9.1');
+    eq(files[ADDON .. 'lib\\old.lua'], nil, 'gone from the add-on');
+    local bk = WORK .. up.state.backup_dir .. '\\';
+    eq(files[bk .. 'lib\\old.lua'], 'old-0.9.0', 'kept in the backup');
+    eq(files[bk .. 'xihq.lua'], "addon.version = '0.9.0';");
+    eq(files[ROOT .. 'config\\addons\\xihq\\settings.lua'], 'mine');
+    eq(up.state.backup, '0.9.0'); eq(up.state.installed, '0.9.1');
+    eq(said_has('Updating to 0.9.1. Reloading.'), true);
+    -- the reload: one line
+    said = {};
+    up.init({ check = true }, '0.9.1');
+    eq(said[1], 'Updated 0.9.0 -> 0.9.1. /xihq update rollback to undo.');
+    eq(files[WORK .. 'updated.txt'], nil);
+end);
+
+test('install: a checksum that differs, or a zip without its files: nothing changes', function ()
+    fresh();
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.slash({ '/xihq', 'update' });
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    finish(0, 'done', ('cd'):rep(32), staged091());
+    eq(reloads, 0);
+    eq(said_has('checksum differs'), true);
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';");
+    -- the program's own hash check failing
+    up.slash({ '/xihq', 'update' });
+    finish(1, 'failed', 'hash ' .. ('cd'):rep(32) .. ' ' .. H);
+    eq(reloads, 0);
+    -- a zip missing the program
+    up.slash({ '/xihq', 'update' });
+    local s = staged091();
+    s[WORK .. 'staging.txt'] = 'lib/a.lua\nxihq.lua\n';
+    finish(0, 'done', H, s);
+    eq(said_has('the zip has no tools/xihq-xivimport.exe. Nothing changed.'), true);
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';");
+    eq(reloads, 0);
+end);
+
+test('install: not while an import runs; the updater missing says so', function ()
+    fresh();
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.available = up.pick(up.decode(RELEASES), '0.9.0', true);
+    importing = true;
+    up.slash({ '/xihq', 'update' });
+    eq(#spawned, 0);
+    eq(said_has('an import is running'), true);
+    importing = false;
+    files[ADDON .. 'tools\\xihq-xivimport.exe'] = nil;
+    up.slash({ '/xihq', 'update' });
+    eq(#spawned, 0);
+    eq(said_has('the updater is missing'), true);
+end);
+
+test('auto: installs by itself, but not in a fight', function ()
+    fresh();
+    up.init({ check = true, prerelease = true, auto = true }, '0.9.0');
+    clock = up.DELAY; up.tick();
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    eq(spawned[2].args[4], 'fetch');
+    busy = true;
+    finish(0, 'done', H, staged091());
+    clock = clock + 5; up.tick();
+    eq(reloads, 0, 'waits');
+    busy = false; up.tick();
+    eq(reloads, 1);
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.1';");
+end);
+
+test('auto: pre-releases off: a beta is not offered', function ()
+    fresh();
+    up.init({ check = true, prerelease = false, auto = true }, '0.9.0');
+    clock = up.DELAY; up.tick();
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    eq(#spawned, 1);
+    eq(up.available, nil);
+end);
+
+test('rollback: the backup back in, the newer one kept, and not put back by itself', function ()
+    fresh();
+    up.init({ check = true, prerelease = true, auto = true }, '0.9.0');
+    up.slash({ '/xihq', 'update' });
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    finish(0, 'done', H, staged091());
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.1';");
+    up.init({ check = true, prerelease = true, auto = true }, '0.9.1');
+    said = {};
+    up.slash({ '/xihq', 'update', 'rollback' });
+    eq(reloads, 2);
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';");
+    eq(files[ADDON .. 'lib\\old.lua'], 'old-0.9.0');
+    eq(files[ADDON .. 'lib\\new.lua'], nil);
+    eq(files[ADDON .. 'tools\\xihq-xivimport.exe'], 'exe-0.9.0');
+    eq(up.state.backup, '0.9.1');
+    eq(files[WORK .. up.state.backup_dir .. '\\lib\\new.lua'], 'new-0.9.1');
+    eq(said_has('Rolling back to 0.9.0'), true);
+    -- next day, auto on: 0.9.1 is offered, not installed
+    up.init({ check = true, prerelease = true, auto = true }, '0.9.0');
+    eq(said_has('Back on 0.9.0.'), true);
+    now = now + up.DAY; clock = clock + up.DELAY; up.tick();
+    local n = #spawned;
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    eq(#spawned, n, 'no download');
+    eq(up.available.version, '0.9.1');
+    -- and rolling back again swaps forward
+    up.slash({ '/xihq', 'update', 'rollback' });
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.1';");
+end);
+
+test('rollback: nothing kept says so; in safe mode it asks for a reload instead', function ()
+    fresh();
+    up.init({ check = true }, '0.9.0');
+    eq(up.rollback(), false);
+    eq(said_has('no earlier version kept'), true);
+    up.slash({ '/xihq', 'update' });
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    finish(0, 'done', H, staged091());
+    -- safe mode: XIHQ didn't load, so nothing is in memory but the files
+    up.state, up.settings, up.current = {}, nil, '0.0.0';
+    said = {};
+    eq(up.rollback(true), true, 'state read from the file');
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';");
+    eq(reloads, 1, 'no reload in safe mode');
+    eq(said[#said], 'Rolled back to 0.9.0. /addon reload xihq');
+end);
+
+test('slash: switches and the usage line', function ()
+    fresh();
+    local s, saved = { check = true }, 0;
+    up.init(s, '0.9.0', nil, function () saved = saved + 1; end);
+    up.say = function (m) said[#said + 1] = m; end
+    up.slash({ '/xihq', 'update', 'auto', 'on' });
+    eq(s.auto, true); eq(saved, 1);
+    up.slash({ '/xihq', 'update', 'beta', 'off' });
+    eq(s.prerelease, false);
+    up.slash({ '/xihq', 'update', 'daily', 'off' });
+    eq(s.check, false);
+    up.slash({ '/xihq', 'update', 'what' });
+    eq(said_has('Usage: /xihq update'), true);
+end);
+
+return results;

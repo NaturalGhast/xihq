@@ -734,6 +734,11 @@ M.PAGES = {
     { name = 'Keybind', draw = keysPage },
     { name = 'Hotbars', draw = hotbarsPage },
     { name = 'Windows', draw = windowsPage },
+    { name = 'Updates', mark = function () return require('modules.ui.updatespage').mark(); end,
+      draw = function (ctx)
+          require('modules.ui.updatespage').draw(ctx, { heading = heading, note = note, toggle = toggle, action = action },
+              rawget(M.ctx.settings, 'updates') or {});
+      end },
 };
 
 ---Opens at a page (by name), or where it was.
@@ -768,6 +773,7 @@ local function draw(win)
             end
         end
         W.text(dl, x + 12 * s, cy + 6 * s, p.name, chosen and theme.C.title or theme.C.text, 15);
+        if p.mark and p.mark() then dl:AddCircleFilled({ x + lw - 16 * s, cy + 15 * s }, 4 * s, theme.u32(theme.C.good)); end
         if imgui.IsItemClicked(0) then V.page = n; V.colour = nil; end
         cy = cy + 30 * s;
     end

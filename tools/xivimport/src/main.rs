@@ -16,11 +16,13 @@
 //!   xihq-xivimport --find: prints where FFXIV is.
 //!   xihq-xivimport --icons <ffxiv folder | auto> <folder> <from>-<to> ...: icons by id range, <id>.png each,
 //!          for the default-icon tools' similarity check (stays on this PC).
+//!   xihq-xivimport --update check|fetch ...: XIHQ's in-game updater's downloads (update.rs).
 //!
 //! It is a plain Windows program, so it also runs under Wine or Proton (Linux, Steam Deck) with the game.
 
 mod cursors;
 mod detect;
+mod update;
 mod vfx;
 
 use std::collections::BTreeMap;
@@ -423,6 +425,8 @@ fn main() {
         status("failed", &format!("The importer stopped: {msg}"));
         default_hook(info);
     }));
+    // --update check|fetch ...: XIHQ's in-game updater, run hidden in the background (update.rs)
+    if args.first().map(String::as_str) == Some("--update") { std::process::exit(update::run(&args[1..])); }
     // --find: where FFXIV is (its game folder), for scripts and to check
     if args.first().map(String::as_str) == Some("--find") {
         match detect::find() {

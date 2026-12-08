@@ -126,6 +126,7 @@ local defaults = T{
         zone_title_after = 1,   -- seconds the name stays once you're in
         esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
         hide_equipped  = false, -- the inventory leaves out what you're wearing
+        ah_filter      = T{},   -- the Auction House's Browse filters (modules/ui/ahfilter)
         talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
         xiv_fonts      = true,  -- text in FFXIV's typefaces, when imported from your FFXIV client
         xiv_look       = true,  -- windows in FFXIV's own textures, when imported (off: drawn in its colours)
@@ -153,6 +154,12 @@ local defaults = T{
         asked    = false,   -- the prompt was answered
         movement = false,   -- turned on there, warned
         camera   = false,
+    },
+    -- updates from GitHub's releases (lib/update)
+    updates = T{
+        check      = true,    -- once a day, a while after load
+        auto       = false,   -- installed by itself
+        prerelease = true,    -- betas count (on while XIHQ is in beta)
     },
 };
 
@@ -408,11 +415,13 @@ ashita.events.register('load', 'xihq_load', function ()
     require('modules.others').init(xui.settings, save, say);
     require('modules.ui.windows.others').register(require('modules.ui.wm'));
     require('modules.ui.windows.unsupported').register(require('modules.ui.wm'));
+    pcall(require('lib.update').init, xui.settings.updates, addon.version, say, save);
     safemode.step('loaded');
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
     pcall(safemode.unload);
+    pcall(require('lib.update').unload);
     pcall(require('modules.others').unload);   -- an unload still waiting runs; what XIHQ turned off stays off
     chatmod.unload();
     camera.unload();
@@ -654,6 +663,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- another server: the first time, the prompt about movement and camera modes (modules/unsupported)
     pcall(gate.tick, xihqWindows() and gamestate.loggedIn());
     pcall(require('modules.ui.windows.unsupported').sync);
+    pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     guard.frameEnd();
 end);
 
@@ -677,6 +687,7 @@ local function help()
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
     say('/xihq safe on|off - XIHQ doesn\'t run from the next load (or hold Shift as it loads).');
     say('/xihq patches on|off - changes to the game\'s code (from the next load).');
+    say('/xihq update [check | rollback | auto on|off | daily on|off | beta on|off] - install the newest release.');
     say('/xihq export actions - every action, to config\\addons\\xihq\\actions.json.');
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
     say('/xihq inputstate - what the game thinks is held.');
@@ -734,6 +745,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         end
         safemode.setPatches(v == 'on');
         say('Patches ' .. v .. ' from the next load. /addon reload xihq');
+    elseif args[2]:any('update') then
+        require('lib.update').slash(args);
     elseif args[2]:any('debug') then
         debug.set(not debug.on);
         say('Debugging ' .. (debug.on and 'on, until /xihq debug again: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));

@@ -9,6 +9,7 @@
 - [How do I jump?](#how-do-i-jump)
 - [Does it work on Linux and the Steam Deck?](#does-it-work-on-linux-and-the-steam-deck)
 - [What happens to my settings if I used xifui?](#what-happens-to-my-settings-if-i-used-xifui)
+- [How do I update XI:HQ?](#how-do-i-update-xihq)
 - [Where do I report the old XI interface showing?](#where-do-i-report-the-old-xi-interface-showing)
 - [Where do I report bugs?](#where-do-i-report-bugs)
 
@@ -137,6 +138,19 @@ More: [Linux and the Steam Deck](linux.md).
 XI:HQ was called xifui before this beta. On its first load XI:HQ copies your settings from
 `Ashita\config\addons\xifui`; the old folder is left as it was. Remove the old `Ashita\addons\xifui`
 folder so only XI:HQ loads.
+
+## How do I update XI:HQ?
+
+Type `/xihq update` in game. XI:HQ downloads the newest release from GitHub, checks its checksum,
+installs it and reloads itself. Your settings in `Ashita\config\addons\xihq` aren't touched.
+
+- XI:HQ checks once a day and says when there's a new version. To turn that off, use `/xihq update daily off`.
+- Changed your mind? `/xihq update rollback` puts back the version you had. It also works in safe mode.
+- The download and unpacking are done by `tools\xihq-xivimport.exe`, in the background, so the game
+  keeps going. It works under Wine and Proton too.
+- Downloads and backups are kept in `Ashita\addons\xihq-update`. You can delete that folder, but the
+  rollback goes with it.
+- Updating from 0.9.0: that version has no updater, so install the new zip by hand once.
 
 ## Where do I report the old XI interface showing?
 

@@ -285,6 +285,13 @@ function M.inert()
             M.say('Safe mode off. /addon reload xihq to load XIHQ.');
             return;
         end
+        if args[2] and args[2]:any('update') and args[3] and args[3]:any('rollback') then
+            local up = require('lib.update');
+            up.say = M.say;
+            local ok, err = pcall(up.rollback, true);
+            if not ok then M.say('Rollback failed: ' .. tostring(err)); end
+            return;
+        end
         M.say(M.notice());
     end);
 end

@@ -25,6 +25,20 @@ name before 0.9.0, still works through the beta.
 | `/xihq cursor size [n\|auto]` | Hover cursors (talk, attack, interact...): Auto draws them at the size of Windows' arrow, `150` at 150% of it. Alone: the size and the arrow it comes from. Also in Configuration, Windows: Size. |
 | `/xihq camfeel [pivot game\|char] [give on\|off] [steer autorun\|keys] [smooth s] [height y] [lock on\|off]` | How the camera follows and steers: orbit the game's look-at (the default) or the character, a little give when you start and stop running, steer with auto-run or the game's keys, how smoothly it follows (0 to 0.5 s), how far the camera is raised or lowered (-1 to 1.5 yalms; also the Camera height slider), and the lock-on (also H). |
 
+## Updates
+
+XI:HQ checks GitHub's releases once a day and says when a newer one is out. It installs only when you
+ask, unless you turn on automatic installs. Also in Configuration, Updates.
+
+| Command | Does |
+| --- | --- |
+| `/xihq update` | Downloads the newest release, checks its checksum, installs it and reloads XI:HQ. Your settings are kept. |
+| `/xihq update check` | Checks now. |
+| `/xihq update rollback` | Puts back the version you had before the last update. Works in safe mode too. |
+| `/xihq update auto on\|off` | Installs updates by itself, though never in a fight or a cutscene. Off by default. |
+| `/xihq update daily on\|off` | The daily check. Off: XI:HQ never goes online. |
+| `/xihq update beta on\|off` | Whether pre-releases count. On during the beta. |
+
 ## Gear sets
 
 These are the game's own commands. XI:HQ answers them for sets you've changed in its Gear Set window.
