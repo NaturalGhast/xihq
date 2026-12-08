@@ -441,6 +441,8 @@ function M.record(kind, key, v)
         push(st[kind], v, M.KEEP);
     elseif kind == 'scmade' or kind == 'scmiss' then
         if type(v) ~= 'table' or type(v[1]) ~= 'number' or v[1] < 0 or v[1] > 30 then return; end
+        -- no weapon skill closes a chain this soon after the step before: the same one seen twice
+        if kind == 'scmade' and v[1] < 0.5 then return; end
         push(st[kind], { v[1], tonumber(v[2]) or 1 }, M.KEEP);
     else
         return;
@@ -469,15 +471,17 @@ local function learnedRule(name, P)
         return math.max(P.rules.regen_max, v * 1.15);
     elseif name == 'sc_open' or name == 'sc_close' then
         if #st.scmade < M.MIN then return nil; end
-        local lo, hi = math.huge, 0;
+        local at, upto = {}, {};
         local step = P.rules.sc_step or 1;
-        for _, m in ipairs(st.scmade) do
-            lo = math.min(lo, m[1]);
-            hi = math.max(hi, m[1] + ((m[2] or 1) - 1) * step);
+        for i, m in ipairs(st.scmade) do
+            at[i], upto[i] = m[1], m[1] + ((m[2] or 1) - 1) * step;
         end
-        -- open: a chain is never made before it opens; close: one made later than the effect lasts shows it
-        -- lasts longer (none made late shows nothing)
-        if name == 'sc_open' then return clamp(math.floor(lo * 10) / 10, 0.5, 8); end
+        table.sort(at);
+        table.sort(upto);
+        -- open: a chain is never made before it opens; close: made later than the effect lasts shows it lasts
+        -- longer (none made late shows nothing). The second earliest and latest: one odd sample doesn't move it
+        if name == 'sc_open' then return clamp(math.floor(at[2] * 10) / 10, 0.5, 8); end
+        local hi = upto[#upto - 1];
         return hi > P.rules.sc_close and math.min(20, hi) or nil;
     end
     return nil;

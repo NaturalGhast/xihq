@@ -190,11 +190,15 @@ end);
 test('learning: skillchains made show where the window really is', function ()
     disk = {};
     on('pol.exe --server 10.2.2.2');
+    SP.record('scmade', nil, { 0.1, 1 });
+    eq(#SP.store().scmade, 0, 'made 0.1 s after the step before: the same one twice, not kept');
     for _, t in ipairs({ 1.4, 2.0, 4.5, 5.8, 1.2 }) do SP.record('scmade', nil, { t, 1 }); end
-    near(SP.rule('sc_open'), 1.2, 'opens by the first made');
+    near(SP.rule('sc_open'), 1.4, 'opens by the second made: one odd early one does not move it');
     eq(SP.rule('sc_close'), 10, 'none made late: the profile\'s end');
     SP.record('scmade', nil, { 11.5, 1 });
-    near(SP.rule('sc_close'), 11.5, 'one made later: lasts longer');
+    eq(SP.rule('sc_close'), 10, 'one made late: not yet');
+    SP.record('scmade', nil, { 11.8, 1 });
+    near(SP.rule('sc_close'), 11.5, 'two made later: lasts longer');
     SP.forget();
     for _ = 1, 7 do SP.record('scmiss', nil, { 5, 1 }); end
     eq(SP.trust('wsprops'), 'soft', 'most predicted chains missed: shown as likely');
