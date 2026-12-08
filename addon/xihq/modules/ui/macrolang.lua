@@ -298,7 +298,7 @@ local function choose(body, w)
 end
 
 -- A pet move's name (the game's, else the server's).
-local function moveName(w, m) return (w.moveName and w.moveName(m.id)) or m.name; end
+local function moveName(w, m) return (w.moveName and w.moveName(m)) or m.name; end
 
 local function placeholder(tag, w)
     local t = lower(tag);
@@ -318,14 +318,14 @@ local function placeholder(tag, w)
         local list = M.pacts(p.name, cls);
         local label = cls == 'rage' and 'Rage' or 'Ward';
         if which == 'last' then
-            for i = #list, 1, -1 do if w.petHas(list[i].id) then return moveName(w, list[i]); end end
+            for i = #list, 1, -1 do if w.hasMove(list[i]) then return moveName(w, list[i]); end end
             return nil, ('%s: no %s learned yet.'):format(p.name, label);
         end
         local n = tonumber(which);
         if not n then return nil; end
         local m = list[n];
         if not m then return nil, ('%s has no %s %d.'):format(p.name, label, n); end
-        if not w.petHas(m.id) then return nil, ('%s: %s %d not learned yet.'):format(p.name, label, n); end
+        if not w.hasMove(m) then return nil, ('%s: %s %d not learned yet.'):format(p.name, label, n); end
         return moveName(w, m);
     end
     local r = t:match('^ready%.(%w+)$');
@@ -335,7 +335,7 @@ local function placeholder(tag, w)
         local list = {};
         for id in pairs(petmoves()) do
             local m = M.move(id);
-            if m.class == 'ready' and w.petHas(id) then list[#list + 1] = m; end
+            if m.class == 'ready' and w.hasMove(m) then list[#list + 1] = m; end
         end
         table.sort(list, function (a, b) return a.id < b.id; end);
         local m = (r == 'last') and list[#list] or list[tonumber(r) or 0];
@@ -912,7 +912,7 @@ local function readyAction(a)
     if not a then return false; end
     local g = game();
     if a.kind == 'pet' then
-        local m = M.move(a.id);
+        local m = M.moveByName(a.name or '');
         if m and not pets().petHas(a.id) then return false; end
         if m and m.class == 'ready' and (ok(pets().readyCharges) or 0) < math.max(1, m.charges or 1) then return false; end
         if not m and not pets().knows(a.id) and not (pets().PET_VERBS[a.name or '']) then return false; end
@@ -955,12 +955,33 @@ function M.defaultWorld()
     end
     W.blocked = function (id) return game().macroBlocked(id); end
     W.pet = function () return ok(pets().pet); end
-    W.petHas = function (id) return ok(pets().petHas, id) == true; end
-    W.moveName = function (id)
-        for _, e in ipairs(ok(function () return pets().abilities().list; end) or {}) do
-            if e.id == id then return e.name; end
-        end
+    -- A move of lib/petmoves as the client has it: its entry in the pet bars' list of abilities (by name), whose
+    -- id is the one the server's pet command list (HasPetCommand) is read by. lib/petmoves keeps the server's
+    -- abilityId, which is 0x200 below it.
+    local function clientMove(m)
+        local list = ok(function () return pets().abilities(); end);
+        if not list then return nil; end
+        local e = list.byName[m.name];
+        if e then return e; end
+        for n, v in pairs(list.byName) do if lower(n) == lower(m.name) then return v; end end
         return nil;
+    end
+    W.clientMove = clientMove;
+    ---Whether your pet has a move now (the server's list for the pet out).
+    W.hasMove = function (m)
+        local e = clientMove(m);
+        local has;
+        if e then has = ok(pets().petHas, e.id) == true;
+        else has = ok(pets().petHas, m.id + 0x200) == true or ok(pets().petHas, m.id) == true; end
+        if not has then
+            M.log(('macro: %s not in the pet list (id %s)'):format(m.name, e and tostring(e.id) or (m.id + 0x200 .. '/' .. m.id)));
+        end
+        return has;
+    end
+    W.petHas = function (id) return ok(pets().petHas, id) == true; end
+    W.moveName = function (m)
+        local e = clientMove(m);
+        return e and e.name or nil;
     end
     W.head = function ()
         local p = ok(function () return rawget(rawget(pets().S and pets().S() or {}, 'pet_pup') or {}, 'head'); end);
@@ -1134,7 +1155,7 @@ function M.throughFor(a)
     if not a then return nil; end
     local job = M.petJob();
     if not job then return nil; end
-    if a.kind == 'pet' and M.move(a.id) then return M.through(job, 'move'); end
+    if a.kind == 'pet' and M.moveByName(a.name or '') then return M.through(job, 'move'); end
     if a.kind == 'ma' and job == 'SMN' and M.isSummon(a.id) then return M.through(job, 'summon'); end
     return nil;
 end

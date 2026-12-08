@@ -41,6 +41,7 @@ local function world()
     w.blocked = function (id) return macros[id] and macros[id].blocked or nil; end
     w.pet = function () return state.pet and { name = state.pet, index = 1800 } or nil; end
     w.petHas = function (id) return state.knows[id] == true; end
+    w.hasMove = function (m) return state.knows[m.id] == true; end
     w.moveName = function () return nil; end
     w.head = function () return state.head; end
     w.frame = function () return state.frame; end
@@ -438,6 +439,21 @@ test('checks: calls, cycles, gear names', function ()
     eq(list[1].n, 2); truthy(list[1].msg:find('No macro named Nope'));
     eq(list[2].n, 3); truthy(list[2].warn, 'a gear name is a warning');
     eq(#ml.check('/if pet\n/end\n/call A', 5, W), 0, 'fine');
+end);
+
+test("the game's pet moves are read by the pet bars' ids (the client's: the server's + 0x200)", function ()
+    local saved = package.loaded['modules.ui.pethotbar'];
+    local has = { [1024] = true, [1025] = true };   -- Healing Ruby, Poison Nails as the client has them
+    package.loaded['modules.ui.pethotbar'] = {
+        abilities = function () return { byName = { ['Healing Ruby'] = { id = 1024, name = 'Healing Ruby' } }, list = {} }; end,
+        petHas = function (id) return has[id] == true; end,
+    };
+    local w = ml.defaultWorld();
+    truthy(w.hasMove(ml.moveByName('Healing Ruby')), 'by its name in the pet bar list');
+    truthy(w.hasMove(ml.moveByName('Poison Nails')), 'not in the list: the server id + 0x200');
+    truthy(not w.hasMove(ml.moveByName('Meteorite')), 'not learned');
+    eq(w.moveName(ml.moveByName('Healing Ruby')), 'Healing Ruby');
+    package.loaded['modules.ui.pethotbar'] = saved;
 end);
 
 -- ---------------------------------------------------------------- the debug log
