@@ -3,7 +3,7 @@
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
 **Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
-you the game's own interface back at once. Please report bugs on the issue tracker (`<issues-url>`),
+you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues),
 with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
 **More than twenty years on, Vana'diel gets a new interface.** The goal is a full replacement of XI's:
@@ -24,7 +24,7 @@ yourself. One key, **Ctrl+Shift+X**, puts the game's own interface back at any t
 ### Help test
 
 The aim is that none of XI's own windows, menus or HUD pieces show while XIHQ is on. If you see one,
-please report it on the issue tracker (`<issues-url>`) with what you were doing, the zone, and a
+please report it on the [issue tracker](https://github.com/NaturalGhast/xihq/issues) with what you were doing, the zone, and a
 screenshot if you can.
 
 It's made for [XI: Forever Offline](#requirements), an offline XI world on your own PC.
@@ -255,7 +255,7 @@ See also the [FAQ](docs/faq.md).
   (chat), `/xihq camera off` (mouselook), or **Use these keys** off on the Keybind page (key remapping).
 - **Logs for a bug report:** `/xihq debug` turns on logging to `Ashita\logs\xihq-debug.log`. Do what
   goes wrong, then `/xihq debug` again to stop. Debug stays on across a reload until you stop it. Attach the log to a
-  bug report on the issue tracker (`<issues-url>`). Read it first: it can hold names and lines of
+  bug report on the [issue tracker](https://github.com/NaturalGhast/xihq/issues). Read it first: it can hold names and lines of
   dialogue and chat.
 - **A HUD element is missing:** `/xihq hudcheck` says what each one did last frame.
 - **A status effect is missing:** `/xihq statuscheck`.

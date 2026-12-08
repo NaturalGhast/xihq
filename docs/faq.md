@@ -133,7 +133,7 @@ showing while XIHQ is on is a bug. Please report it (see [below](#where-do-i-rep
 
 ## Where do I report bugs?
 
-On the issue tracker: `<issues-url>`.
+On the [issue tracker](https://github.com/NaturalGhast/xihq/issues).
 
 With a log if you can: `/xihq debug` starts logging to `Ashita\logs\xihq-debug.log`; do what goes
 wrong, then `/xihq debug` again to stop. Read the log before you send it: it can hold names and lines
