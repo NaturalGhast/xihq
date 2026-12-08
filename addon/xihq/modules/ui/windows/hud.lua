@@ -50,18 +50,23 @@ function M.statusIconState(id)
 end
 
 M.PARAM_GAP = 14;       -- between the bars
-M.PARAM_TAG = 19;       -- the tag's strip over the bars
+M.PARAM_TAG = 19;       -- the strip over the bars (the tick sweeps and glows)
 M.PARAM_BAR = 9;        -- a bar's height
 M.PARAM_NUM = 24;       -- the numbers' size
 M.PARAM_LABEL = 14;
 M.PARAM_TAG_COL = { 1.00, 0.62, 0.20, 1 };
 
----The tag over the bars: your support job and its level ("/WHM37"); '' with none.
-function M.paramTag(me)
-    if not me or (me.sub or 0) == 0 then return ''; end
+M.SJ_RESTRICTION = 157;   -- the status that turns your support job off
+
+---Your support job, for the EXP line: { job = 'WHM', level = 37, dim }, or nil with none. Dimmed while it's
+---restricted: SJ Restriction on you, or the game giving it no level. buffs: your status ids (game.buffs()).
+function M.subJob(me, buffs)
+    if not me or (me.sub or 0) == 0 then return nil; end
     local j = game.job(me.sub);
-    if j == '' then return ''; end
-    return ('/%s%d'):format(j, me.subLevel or 0);
+    if j == '' then return nil; end
+    local dim = (me.subLevel or 0) <= 0;
+    for _, id in ipairs(buffs or {}) do if id == M.SJ_RESTRICTION then dim = true; end end
+    return { job = j, level = me.subLevel or 0, dim = dim };
 end
 
 ---Where the three bars go in a window w across (at 1080p): { x0, x1 } each, HP, MP, TP.
@@ -111,8 +116,6 @@ local function drawParams(win)
     local s, dl = win.s, win.dl;
     local me = game.me();
     if not me then return; end
-    local tag = M.paramTag(me);
-    if tag ~= '' then W.text(dl, win.x + 4 * s, win.y, tag, M.PARAM_TAG_COL, 13, true); end
     local y = win.y + M.PARAM_TAG * s;
     local at = M.paramSlots(win.x, win.w, s);
     paramBar(dl, at[1][1], at[1][2], y, 'HP', me.hp, me.hpp / 100, me.hpp <= 25 and theme.C.bad or theme.C.hp, s);
@@ -263,7 +266,8 @@ function M.commas(n)
     return (neg and '-' or '') .. out;
 end
 
----What the EXP bar shows: { job, level, label ('EXP' or 'LP'), cur, need, frac, extra, capped } or nil.
+---What the EXP bar shows: { job, level, sub, label ('EXP' or 'LP'), cur, need, frac, extra, capped } or nil
+---(sub: M.subJob's).
 ---With limit points on (the game's Limit Mode): limit points to the next merit point, and your merits.
 ---At the level cap with them off: capped (a full bar, "EXP -/-").
 function M.expInfo()
@@ -276,6 +280,7 @@ function M.expInfo()
     end
     local okM, mode = pcall(function () return p:GetIsLimitModeEnabled(); end);
     local out = { job = game.job(me.job), level = me.level };
+    pcall(function () out.sub = M.subJob(me, game.buffs()); end);
     if okM and (mode == true or mode == 1) then
         out.label, out.cur, out.need = 'LP', num('GetLimitPoints'), M.LIMIT_MAX;
         local merits, most = num('GetMeritPoints'), num('GetMeritPointsMax');
@@ -313,20 +318,59 @@ local function drawExp(win)
     end
     dl:AddRect({ x0, y0 - 1 * s }, { x1, y1 + 1 * s }, theme.u32({ 0, 0, 0 }, 0.8), 2 * s, 0, 1 * s);
     local ty, x = y1 + 4 * s, x0 + 2 * s;
-    local function put(text, col, size, face, dy)
-        W.text(dl, x, ty + (dy or 0) * s, text, col, size, face);
-        x = x + W.measure(text, size, face) + 4 * s;
+    local parts = M.expParts(k, x1 - x0 - 4 * s, s);
+    for _, p in ipairs(parts) do
+        x = x + (p.gap or 0) * s;
+        W.text(dl, x, ty + (p.dy or 0) * s, p.text, p.col, p.size, p.face);
+        x = x + W.measure(p.text, p.size, p.face) + (p.tight and 1 or 4) * s;
     end
-    put(k.job, theme.C.title, 14, true);
-    put('Lv', theme.C.dim, 11, 'label', 2);
-    put(tostring(k.level), theme.C.title, 14, true);
-    x = x + 10 * s;
-    put(k.label, theme.C.dim, 11, 'label', 2);
-    put(k.capped and '-/-' or ('%s/%s'):format(M.commas(k.cur), M.commas(k.need)), theme.C.title, 14, true);
-    if k.extra then
-        x = x + 10 * s;
-        put(k.extra, theme.C.dim, 13);
+end
+
+-- How dim a restricted support job is drawn.
+M.SUB_DIM = 0.4;
+
+---The EXP line's pieces, left to right, fitting in w (screen px at size s): { text, col, size, face, dy, gap,
+---tight }. "SMN Lv 75 /WHM37  EXP 36,799/44,000  Merits 3/30"; the support job after the main (dimmed while
+---restricted). Too narrow: the merits go first, then the "Lv" and "EXP" / "LP" labels.
+function M.expParts(k, w, s)
+    s = s or 1;
+    local sub = k.sub;
+    local subCol = M.PARAM_TAG_COL;
+    if sub and sub.dim then subCol = { subCol[1], subCol[2], subCol[3], M.SUB_DIM }; end
+    local function build(lv, label, extra)
+        local out = {};
+        local function add(p) out[#out + 1] = p; end
+        add({ text = k.job, col = theme.C.title, size = 14, face = true });
+        if lv then add({ text = 'Lv', col = theme.C.dim, size = 11, face = 'label', dy = 2 }); end
+        add({ text = tostring(k.level), col = theme.C.title, size = 14, face = true });
+        if sub then
+            add({ text = '/' .. sub.job, col = subCol, size = 13, face = true, dy = 1, gap = 2, tight = true });
+            add({ text = tostring(sub.level), col = subCol, size = 13, face = true, dy = 1 });
+        end
+        local nums = k.capped and '-/-' or ('%s/%s'):format(M.commas(k.cur), M.commas(k.need));
+        if label then
+            add({ text = k.label, col = theme.C.dim, size = 11, face = 'label', dy = 2, gap = 10 });
+            add({ text = nums, col = theme.C.title, size = 14, face = true });
+        else
+            add({ text = nums, col = theme.C.title, size = 14, face = true, gap = 10 });
+        end
+        if extra and k.extra then add({ text = k.extra, col = theme.C.dim, size = 13, gap = 10 }); end
+        return out;
     end
+    local function width(parts)
+        local total = 0;
+        for _, p in ipairs(parts) do
+            total = total + (p.gap or 0) * s + W.measure(p.text, p.size, p.face) + (p.tight and 1 or 4) * s;
+        end
+        return total;
+    end
+    local tries = { { true, true, true }, { true, true, false }, { false, true, false }, { false, false, false } };
+    local parts;
+    for _, t in ipairs(tries) do
+        parts = build(t[1], t[2], t[3]);
+        if not w or width(parts) <= w then return parts, width(parts); end
+    end
+    return parts, width(parts);
 end
 
 -- ---------------------------------------------------------------- cast bars

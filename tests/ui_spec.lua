@@ -7510,7 +7510,7 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
     noErrors();
     local n = seen();
     eq((n['Pr'] or 0) > 0 and (n['Ha'] or 0) > 0 and (n['Pa'] or 0) > 0, true, 'each status drawn (a lettered tile: no picture)');
-    eq((n['/WHM37'] or 0) > 0, true, 'the tag over the bars: your support job');
+    eq(n['/WHM37'] == nil and (n['/WHM'] or 0) > 0 and (n['37'] or 0) > 0, true, 'your support job: on the EXP line, not over the bars');
     eq((n['HP'] or 0) > 0 and (n['MP'] or 0) > 0 and (n['TP'] or 0) > 0, true, 'the bars\' names');
     eq((n['80'] or 0) > 0 and (n['30'] or 0) > 0 and (n['1200'] or 0) > 0, true, 'HP, MP and TP');
     eq((n['100/1,000'] or 0) > 0 and (n['EXP'] or 0) > 0 and (n['Lv'] or 0) > 0, true, 'the EXP bar');
@@ -7547,6 +7547,32 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
     frames(1);
     n = seen();
     eq((n['2,345/10,000'] or 0) > 0 and (n['LP'] or 0) > 0 and (n['Merits 3/30'] or 0) > 0, true, 'drawn');
+    eq((n['/WHM'] or 0) > 0 and (n['37'] or 0) > 0, true, 'limit points: the support job still after the main');
+    -- the support job on the EXP line: after the main job; none: nothing; restricted: dimmed
+    local function line(k, w)
+        local out = {};
+        for _, p in ipairs((hud.expParts(k, w, 1))) do out[#out + 1] = p.text; end
+        return table.concat(out, ' ');
+    end
+    local k = { job = 'SMN', level = 75, label = 'EXP', cur = 36799, need = 44000,
+        sub = hud.subJob({ sub = 3, subLevel = 37 }, {}) };
+    eq(line(k), 'SMN Lv 75 /WHM 37 EXP 36,799/44,000', 'after the main job');
+    eq(hud.subJob({ sub = 0, subLevel = 0 }, {}), nil, 'none');
+    k.sub = nil;
+    eq(line(k), 'SMN Lv 75 EXP 36,799/44,000', 'none: nothing');
+    eq(hud.subJob({ sub = 3, subLevel = 37 }, {}).dim, false, 'not restricted');
+    eq(hud.subJob({ sub = 3, subLevel = 37 }, { 40, hud.SJ_RESTRICTION }).dim, true, 'SJ Restriction: dimmed');
+    eq(hud.subJob({ sub = 3, subLevel = 0 }, {}).dim, true, 'no level: dimmed');
+    k.sub = hud.subJob({ sub = 3, subLevel = 37 }, { hud.SJ_RESTRICTION });
+    local parts = hud.expParts(k);
+    eq(parts[4].text == '/WHM' and parts[4].col[4] < 1 and parts[1].col[4] == 1, true, 'restricted: drawn dim');
+    -- narrow: the merits go first, then the labels; the jobs and numbers stay
+    k = { job = 'SMN', level = 75, label = 'LP', cur = 2345, need = 10000, extra = 'Merits 3/30',
+        sub = hud.subJob({ sub = 3, subLevel = 37 }, {}) };
+    local _, full = hud.expParts(k);
+    eq(line(k, full), 'SMN Lv 75 /WHM 37 LP 2,345/10,000 Merits 3/30', 'room for all');
+    eq(line(k, full - 1), 'SMN Lv 75 /WHM 37 LP 2,345/10,000', 'a little narrow: no merits');
+    eq(line(k, 10), 'SMN 75 /WHM 37 2,345/10,000', 'very narrow: jobs and numbers only');
     -- at the server's level cap with limit points off: a full bar, EXP -/-
     eq(hud.levelCap(), 99, "no server settings beside Ashita: 99");
     local realCap = hud.levelCap;
