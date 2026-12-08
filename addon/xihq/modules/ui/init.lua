@@ -59,6 +59,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.mogstore').def);
     wm.register(require('modules.ui.windows.delivery').def);
     wm.register(require('modules.ui.windows.loot').def);
+    wm.register(require('modules.ui.windows.duty').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.

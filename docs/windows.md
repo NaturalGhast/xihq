@@ -200,6 +200,18 @@ The text is read from your game's files, so it's the game's own. Where there is 
 *No description.* The server sends your quest and mission logs when you change zones. Until then a page
 says *Not received yet*.
 
+## The Duty List
+
+On the right side of the screen, under the minimap: your current mission and the quests under way in one area.
+
+- Each entry shows its name in the accent colour, with what to do under it.
+- For Promathia, Adoulin and Rhapsodies, the mission's step is also shown.
+- The arrows on each heading switch the storyline and the area. Only storylines you've begun and areas with
+  quests under way are listed. Your picks are kept.
+- Click an entry to open it in the Journal. Its **W** button looks it up on the wiki.
+- **XIHQ Settings**, **Windows**, **Quests in the Duty List**: how many quests are shown, from 0 to 5.
+- Move it, size it or hide it in [HUD Layout](hud-layout.md), under **Duty**.
+
 ## The Moogle
 
 Talk to the Moogle in your Mog House and its menu opens in a XI:HQ window. Click a row, or use the arrow keys

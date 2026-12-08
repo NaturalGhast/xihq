@@ -391,4 +391,17 @@ end
 
 M.def = { id = 'journal', title = 'Journal', w = 980, h = 600, x = 0.22, y = 0.12, draw = draw };
 
+---Opens on a quest ({ log, id, done }) or a mission (its storyline's name), picked (the Duty List's clicks).
+function M.show(what)
+    if what.quest then
+        local q = what.quest;
+        for n, a in ipairs(journal.AREAS) do if a.log == q.log then V.area = n; end end
+        V.page, V.done, V.quest = 2, q.done and 2 or 1, questKey(q);
+    elseif what.mission then
+        V.page, V.mission = 3, what.mission;
+    end
+    V.move, V.side, V.follow = 0, 0, true;
+    require('modules.ui.wm').open('journal');
+end
+
 return M;

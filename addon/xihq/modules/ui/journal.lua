@@ -59,6 +59,19 @@ local dirtyAt;
 local function changed()
     dirtyAt = dirtyAt or os.clock();
 end
+M.changed = changed;
+
+---The Duty List's part of the settings: { story (the storyline shown), area (the quest area's log),
+---quests (how many shown, 0-5) }.
+M.DUTY_QUESTS = 5;
+function M.duty()
+    local S = M.S;
+    if not S then return { quests = M.DUTY_QUESTS }; end
+    local d = rawget(S, 'duty');
+    if type(d) ~= 'table' then d = {}; S.duty = d; end
+    if tonumber(rawget(d, 'quests')) == nil then d.quests = M.DUTY_QUESTS; end
+    return d;
+end
 
 ---Saves a moment after the last change (a zone-in brings a burst of logs).
 function M.tick()
@@ -178,6 +191,20 @@ function M.blocks(text)
     end
     flush();
     return out;
+end
+
+---What to do, in a line or two: the text after the first label (Summary, Mission Orders, Objective,
+---Assignment), else the first text. Nil when there is none.
+function M.objective(blocks)
+    local first, afterLabel;
+    for _, b in ipairs(blocks or {}) do
+        if b.label then afterLabel = true;
+        elseif b.text then
+            if afterLabel then return b.text; end
+            first = first or b.text;
+        end
+    end
+    return first;
 end
 
 local function questName(log, id)

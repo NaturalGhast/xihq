@@ -1,8 +1,8 @@
 # HUD Layout and scaling
 
 Move and size everything that stays on screen, as in XIV's HUD Layout: the HP/MP/TP bars and tick
-timers, the target bar, cast bars, party list, hotbars, Main Menu, inventory grid, gil, minimap and chat
-window. Keep up to four layouts and switch between
+timers, the target bar, cast bars, party list, hotbars, Main Menu, inventory grid, gil, minimap, chat
+window and Duty List. Keep up to four layouts and switch between
 them. Three layers of size keep everything sharp on any screen, from 1080p to 4K.
 
 <!-- screenshot: HUD Layout open: the dimmed grid, every element outlined with its name, one selected in orange, the dialog with layouts 1-4 and the element dropdown -->
@@ -21,7 +21,8 @@ them. Three layers of size keep everything sharp on any screen, from 1080p to 4K
 - A dialog with:
   - **1 to 4**: the layout you're editing (the one in use is gold). A layout not saved yet starts as
     the one shown. The gear beside them turns **Snap to the grid** and **Show the grid** on or off.
-  - **System** and **Hotbars**: which kinds of element are shown. Untick one and its elements leave
+  - **System**, **Hotbars** and **Duty**: which kinds of element are shown. Duty holds the
+    [Duty List](windows.md#the-duty-list). Untick one and its elements leave
     the screen and the list, so you can't pick them by mistake.
   - **Current UI Element**: a dropdown with the selected element. Click it for a list of every
     element, grouped by kind. Hidden ones are greyed and marked *hidden*. Picking one selects it, the

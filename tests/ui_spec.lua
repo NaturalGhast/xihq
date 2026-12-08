@@ -487,6 +487,128 @@ test('journal: quests and missions picked for the game\'s own log text, by mouse
     jw.V.page = 1;
 end);
 
+test('Duty List: the current mission and an area\'s quests on the HUD, switched, opened, sized by a setting', function ()
+    local journal = require('modules.ui.journal');
+    local duty = require('modules.ui.windows.duty');
+    local jw = require('modules.ui.windows.journal');
+    local hl = require('modules.ui.hudlayout');
+    local files = {
+        [55706] = { { 0, "A Sentry's Peril", "Client: Glenne\nSummary:\n Take ointment to Aaveleon." },
+                    { 1, 'Waters of the Cheval', 'Client: Miageau\nSummary:\n Bring water from the river.' },
+                    { 2, 'Rosel the Armorer', '' } },
+        [55716] = { { 3, 'The Crystal Line', 'Mission Orders:\n Take the crystal to Cid.' } },
+        [55719] = { { 101, 'Ancient Flames Beckon', '\n' },
+                    { 325, '__The Road Forks', 'Mission Orders:\n Choose a path.' },
+                    { 330, '____Emerald Waters', '' },
+                    { 331, '______Vicissitudes', 'Mission Orders:\n Find Louverance.' } },
+    };
+    local realEntry = journal.entry;
+    journal.entry = function (fid, k) return files[fid] and files[fid][k + 1]; end
+    journal.forget();
+    local saved = rawget(S, 'duty'); S.duty = nil;
+    local function pkt(kind, bytes)
+        local body = {};
+        for i = 1, 32 do body[i] = string.char(bytes[i] or 0); end
+        journal.packet_in({ id = 0x056, data = string.char(0x56, 0x14, 0, 0) .. table.concat(body) .. string.char(kind % 256, math.floor(kind / 256), 0, 0) });
+    end
+    for _, a in ipairs(journal.AREAS) do pkt(a.cur, {}); end
+    -- Bastok mission 3, Zilart none, CoP 331; quests 0-2 under way in San d'Oria, 0 in Jeuno
+    pkt(0xFFFF, { [1] = 1, [5] = 3, [9] = 0xFF, [10] = 0xFF, [13] = 331 % 256, [14] = 1, [25] = 110, [29] = 108 });
+    pkt(0x0050, { [1] = 0x07 });
+    pkt(0x0068, { [1] = 0x01 });
+    duty.cache = nil;
+
+    -- storylines: the ones begun (Zilart isn't), the first shown, the arrows wrap round and are kept
+    local st, at = duty.stories();
+    for _, it in ipairs(st) do eq(it.story ~= 'Rise of the Zilart', true, 'Zilart not begun: left out'); end
+    eq(st[at].story, 'Bastok Missions', 'the first');
+    duty.step('story', 1);
+    eq(rawget(S.duty, 'story'), st[2].story, 'Next: kept in the settings');
+    eq(select(2, duty.stories()), 2);
+    duty.step('story', -1); duty.step('story', -1);
+    eq(rawget(S.duty, 'story'), st[#st].story, 'Previous from the first: the last');
+    S.duty.story = 'Chains of Promathia'; duty.cache = nil;
+    local l = duty.layout();
+    eq(l.mission.entry.title, 'The Road Forks', 'the mission');
+    eq(l.mission.entry.step, 'Vicissitudes', 'its step');
+    eq(l.mission.entry.lines[1], 'Find Louverance.', 'its orders');
+    -- areas: those with quests under way
+    local ar = duty.areas();
+    eq(#ar, 2, "San d'Oria and Jeuno");
+    eq(l.area.name, "San d'Oria"); eq(#l.area.entries, 3, 'three quests');
+    eq(l.area.entries[1].lines[1], 'Take ointment to Aaveleon.', 'the summary, not the client');
+    local function byTitle(t) for _, e in ipairs(duty.layout().area.entries) do if e.title == t then return e; end end end
+    eq(l.area.entries[2].title, 'Rosel the Armorer', 'by name');
+    eq(#byTitle('Rosel the Armorer').lines, 0, 'no text: the title alone');
+    duty.step('area', 1); duty.cache = nil;
+    eq(rawget(S.duty, 'area'), 3, 'Jeuno kept (its log)');
+    eq(duty.layout().area.name, 'Jeuno');
+    duty.step('area', 1); duty.cache = nil;
+    eq(duty.layout().area.name, "San d'Oria", 'round again');
+    -- how many: the setting, 0 to 5
+    S.duty.quests = 2; duty.cache = nil;
+    eq(#duty.layout().area.entries, 2, 'two shown');
+    S.duty.quests = 0; duty.cache = nil;
+    eq(duty.layout().area, nil, 'none: no quest heading');
+    S.duty.quests = 9; eq(duty.count(), 5, 'at most five');
+    S.duty.quests = 5; duty.cache = nil;
+    -- a long objective: cut to its lines with "..."
+    local long = journal.objective(journal.blocks('Summary:\n ' .. string.rep('word ', 200)));
+    local cut = W.wrap(long, 100, 13);
+    eq(#cut > 3, true, 'long enough to cut');
+    files[55706][2][3] = 'Summary:\n ' .. string.rep('word ', 200);
+    journal.forget(); duty.cache = nil;
+    local e2 = byTitle('Waters of the Cheval');
+    eq(#e2.lines, duty.QUEST_LINES, 'two lines at most');
+    eq(e2.lines[#e2.lines]:sub(-3), '...', 'cut');
+    eq(duty.height() > duty.HEAD, true, 'its height from what it holds');
+
+    -- a HUD element of the Duty kind
+    eq(hl.kind(require('modules.ui.wm').defs.duty), 'duty');
+    local kinds = {};
+    for _, k in ipairs(hl.KINDS) do kinds[#kinds + 1] = k[2]; end
+    eq(table.concat(kinds, ','), 'System,Hotbars,Duty');
+
+    -- drawn; a click opens the entry in the Journal; the wiki button, when there's a helper
+    local realClicked, realWiki = imgui.IsItemClicked, duty.wiki;
+    local clickId;
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    duty.wiki = function () return nil; end
+    _G.lastIds = {};
+    ui.wm.close('journal');
+    frames(2); noErrors();
+    eq(_G.lastIds['##dutym'], true, 'the mission drawn');
+    eq(_G.lastIds['##dutyq1wiki'], nil, 'no wiki helper: no button');
+    clickId = '##dutyq2';
+    frames(1); clickId = nil; noErrors();
+    eq(ui.wm.isOpen('journal'), true, 'the Journal opened');
+    eq(jw.V.page, 2); eq(jw.V.quest, '0:2:c', 'on that quest (the second by name)');
+    clickId = '##dutym';
+    frames(1); clickId = nil;
+    eq(jw.V.page, 3); eq(jw.V.mission, 'Chains of Promathia', 'on that storyline');
+    local asked;
+    duty.wiki = function () return { slash = function (title) asked = title; end }; end
+    frames(1);
+    clickId = '##dutyq1wiki';
+    frames(1); clickId = nil; noErrors();
+    eq(asked, "A Sentry's Peril", 'its wiki page asked for by name');
+    clickId = '##dutynstory';
+    frames(1); clickId = nil;
+    eq(rawget(S.duty, 'story') ~= 'Chains of Promathia', true, 'the arrow switched the storyline');
+    -- nothing to show: hidden
+    journal.forget();
+    for _, a in ipairs(journal.AREAS) do pkt(a.cur, {}); end
+    S.journal.logs.FFFF = nil; S.journal.logs.FFFE = nil;
+    duty.cache = nil;
+    eq(duty.visible(), false, 'nothing under way: hidden');
+    frames(1); noErrors();
+
+    imgui.IsItemClicked = realClicked;
+    duty.wiki = realWiki;
+    journal.entry = realEntry; journal.forget();
+    S.duty = saved; ui.wm.close('journal'); jw.V.page = 1;
+end);
+
 test('currency: the server\'s 0x113/0x118 read and kept, the window draws', function ()
     local currency = require('modules.ui.currency');
     local cw = require('modules.ui.windows.currency');
@@ -3660,7 +3782,7 @@ test('HUD Layout: the element is picked from a dropdown, in step with the screen
     -- the list: every element by its name, under its kind; the target's cast bar (drawn on the target bar) left out
     local list, at, heads = hl.choices(), {}, {};
     for i, it in ipairs(list) do if it.head then heads[#heads + 1] = it.head; else at[it.key] = i; end end
-    eq(table.concat(heads, ','), 'System,Hotbars', 'grouped by kind');
+    eq(table.concat(heads, ','), 'System,Hotbars,Duty', 'grouped by kind');
     for _, def in ipairs(hl.elements()) do eq(at[def.id] ~= nil, true, 'listed: ' .. def.id); end
     eq(at.targetcast, nil, 'not the cast bar docked on the target');
     eq(at.exp < at.parameters and at.debuffs < at.party and at.minimap < at.menuicons and at.invgrid < at.gil, true,

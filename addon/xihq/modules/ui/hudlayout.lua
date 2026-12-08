@@ -15,7 +15,7 @@ local W     = require('modules.ui.widgets');
 local wm    = require('modules.ui.wm');
 
 local M = { on = false, draft = {}, sel = nil, layout = 1, dirty = false, snap = true, grid = true,
-    drag = nil, dialog = nil, filter = { system = true, hotbars = true } };
+    drag = nil, dialog = nil, filter = { system = true, hotbars = true, duty = true } };
 wm.editor = M;
 
 M.LAYOUTS = 4;
@@ -40,8 +40,8 @@ end
 
 function M.name(def) return def.label or M.NAMES[def.id] or def.id; end
 
--- The kinds of element, as FFXIV's filters (it has Duty too; XIHQ has no duty elements yet).
-M.KINDS = { { 'system', 'System' }, { 'hotbars', 'Hotbars' } };
+-- The kinds of element, as FFXIV's filters.
+M.KINDS = { { 'system', 'System' }, { 'hotbars', 'Hotbars' }, { 'duty', 'Duty' } };
 
 -- The dropdown's order within a kind (the rest after these, by name; hotbars by number).
 M.ORDER = { exp = 1, parameters = 2, castbar = 3, target = 4, buffs = 5, debuffs = 6, party = 7, chat = 8, minimap = 9,
