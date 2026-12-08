@@ -11,6 +11,7 @@
 local imgui   = require('imgui');
 local theme   = require('modules.ui.theme');
 local xivfont = require('modules.ui.xivfont');
+local fallback = require('modules.ui.fontfallback');
 
 local L = { xiv = false };
 
@@ -52,7 +53,7 @@ function L.measure(t, px, face)
         local w = xivfont.measure(t, px, face or 'body');
         if w then return w; end
     end
-    return withFont(px, function () return (imgui.CalcTextSize(t)) or 0; end);
+    return withFont(px, function () return fallback.width(t) or 0; end);   -- (its runs in the fallbacks)
 end
 
 ---Draws text with its top-left at x, y (with a shadow when asked).
@@ -66,8 +67,11 @@ function L.text(dl, x, y, t, col, px, face, shadow, alpha)
         if xivfont.draw(dl, x, y, t, u32(col, alpha), px, face or 'body') then return; end
     end
     withFont(px, function ()
-        if shadow then dl:AddText({ x + 1, y + 1 }, u32({ 0, 0, 0 }, 0.85 * alpha), t); end
-        dl:AddText({ x, y }, u32(col, alpha), t);
+        local sh, c = u32({ 0, 0, 0 }, 0.85 * alpha), u32(col, alpha);
+        fallback.each(t, function (piece, dx)   -- symbols and Japanese the font lacks: in the fallbacks
+            if shadow then dl:AddText({ x + dx + 1, y + 1 }, sh, piece); end
+            dl:AddText({ x + dx, y }, c, piece);
+        end);
     end);
 end
 

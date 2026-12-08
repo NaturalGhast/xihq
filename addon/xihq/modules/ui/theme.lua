@@ -129,6 +129,7 @@ function M.init()
         pcall(fb.add, M.font);
         M.fontBold = M.fontBold or (bold and bold ~= regular and font(bold)) or M.font;
         pcall(fb.add, M.fontBold);
+        pcall(fb.load);   -- the fallbacks as fonts of their own, for text in runs (Ashita can't merge them)
     end
 end
 

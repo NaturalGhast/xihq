@@ -1546,8 +1546,13 @@ local function drawInputLine(x0, y0, x1, y1)
     -- and the typing go as before. ImGui 1.92 (Ashita's): an item flag; older: PushTabStop / PushAllowKeyboardFocus.
     local idle = not C.typing and C.opening == nil and not C.focusing;
     local stop = idle and M.noTabStop() or nil;
+    -- symbols or Japanese in the line that the chat font lacks: the whole line in the fallback that has them
+    -- (a text box takes one font; the log's lines draw each run in its own, modules/ui/fontfallback)
+    local fbFont = require('modules.ui.fontfallback').pick(C.input[1]);
+    local fbPushed = fbFont ~= nil and pcall(imgui.PushFont, fbFont, imgui.GetFontSize());
     local okIn, entered = pcall(imgui.InputTextWithHint, '##xihq_input' .. C.inputGen, hint(), C.input, 256, flags,
         inputCallback);
+    if fbPushed then imgui.PopFont(); end
     if stop == 'flag' then imgui.PopItemFlag(); elseif stop == 'tab' then imgui.PopTabStop();
     elseif stop == 'focus' then imgui.PopAllowKeyboardFocus(); end
     if not okIn then

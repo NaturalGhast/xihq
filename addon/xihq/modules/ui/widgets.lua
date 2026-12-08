@@ -8,6 +8,7 @@ local imgui = require('imgui');
 require('modules.ui.imguard').install();
 local theme = require('modules.ui.theme');
 local xivfont = require('modules.ui.xivfont');
+local fallback = require('modules.ui.fontfallback');
 
 local W = {};
 
@@ -29,6 +30,7 @@ function W.measure(text, size, bold)
     local w, h = 0, 0;
     theme.withFont(size or 15, bold, function ()
         w, h = imgui.CalcTextSize(text);
+        w = fallback.width(text);   -- symbols and Japanese the font lacks: in the fallbacks
     end);
     return w or 0, h or 0;
 end
@@ -47,8 +49,11 @@ function W.text(dl, x, y, text, col, size, bold, shadow)
         end
     end
     theme.withFont(size or 15, bold, function ()
-        if shadow ~= false then dl:AddText({ x + 1, y + 1 }, theme.u32({ 0, 0, 0 }, 0.75), text); end
-        dl:AddText({ x, y }, theme.u32(col or theme.C.text), text);
+        local sh, c = theme.u32({ 0, 0, 0 }, 0.75), theme.u32(col or theme.C.text);
+        fallback.each(text, function (t, dx)   -- symbols and Japanese the font lacks: in the fallbacks
+            if shadow ~= false then dl:AddText({ x + dx + 1, y + 1 }, sh, t); end
+            dl:AddText({ x + dx, y }, c, t);
+        end);
     end);
 end
 

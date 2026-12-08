@@ -74,72 +74,66 @@ test('the fallbacks go into the font asked for, and the log says they took', fun
     atlas.AddFontFromFileTTF = add;
 end);
 
-test('no ImFontConfig, no trial marker: nothing borrowed, nothing merged, no error', function ()
+test('no ImFontConfig (Ashita): nothing merged, nothing borrowed, no error', function ()
     _G.ImFontConfig = nil;
-    fb.borrow = false;
     local font = atlas:AddFontFromFileTTF('plain.ttf', 32);
-    font.Sources = { newproxy(true) };
     eq(fb.add(font), 0, 'left alone');
-    eq(#font.sources, 1, 'no fallback in it');
-    ok(lines[#lines - 1]:find('on trial'), 'the log says why: ' .. lines[#lines - 1]);
-    fb.borrow = nil;
+    eq(#font.sources, 1, 'its sources untouched');
     _G.ImFontConfig = {};
 end);
 
-test('the trial: the font\'s own source is borrowed, and put back where it is after the call', function ()
-    _G.ImFontConfig = nil;
-    fb.borrow = true;
-    -- sol's usertype stand-in: a userdata whose fields live in a table
-    local function source(fields)
-        local u = newproxy(true);
-        getmetatable(u).__index = fields;
-        getmetatable(u).__newindex = fields;
-        return u, fields;
-    end
-    local seen = {};
-    local add = atlas.AddFontFromFileTTF;
-    atlas.AddFontFromFileTTF = function (self, file, size, cfg)
-        local copy;
-        if cfg then
-            copy = {};
-            for k, v in pairs(getmetatable(cfg).__index) do copy[k] = v; end   -- copied as the call begins
-            seen[#seen + 1] = copy;
-        end
-        local f = add(self, file, size, copy);
-        if not cfg then
-            f.Sources = { (source({ MergeMode = false, FontNo = 0, Name = file })) };
-        else
-            -- the atlas's list grew and moved: the font's source is a new place now, the old one freed
-            local dst = copy.DstFont;
-            local old = getmetatable(dst.Sources[1]).__index;
-            local moved = {};
-            for k, v in pairs(old) do moved[k] = v; end
-            dst.Sources = { (source(moved)) };
-            getmetatable(cfg).__newindex = function () error('written after it moved'); end
-            getmetatable(cfg).__index = function () error('read after it moved'); end
-        end
-        return f;
-    end;
-    local font = atlas:AddFontFromFileTTF('segoeui.ttf', 32);
-    getmetatable(font.Sources[1]).__index.DstFont = font;
-    eq(fb.add(font), 2, 'both merged');
-    eq(font.sources[2], 'seguisym.ttf');
-    eq(font.sources[3], 'YuGothR.ttc');
-    ok(seen[1].MergeMode == true and seen[1].DstFont == font and seen[1].FontNo == 0, 'the call got a merge aimed at the font');
-    local src = getmetatable(font.Sources[1]).__index;
-    eq(src.MergeMode, false, 'its source, where it is now, put back: not merging');
-    eq(src.DstFont, font, 'its source put back: its own font');
-    for _, l in ipairs(lines) do ok(not l:find('moved'), 'nothing written to the old place: ' .. l); end
-    ok(lines[#lines]:find('note true') and lines[#lines]:find('te true'), 'the log: ' .. lines[#lines]);
-    -- a font with no sources: left alone, the next font still tried
-    local bare = add(atlas, 'other.ttf', 32);
-    eq(fb.add(bare), 0, 'nothing to merge with');
-    local font2 = atlas:AddFontFromFileTTF('chat.ttf', 32);
-    getmetatable(font2.Sources[1]).__index.DstFont = font2;
-    eq(fb.add(font2), 2, 'one failure doesn\'t stop the next font');
-    atlas.AddFontFromFileTTF = add;
-    fb.borrow = nil;
-    _G.ImFontConfig = {};
+-- ---------------------------------------------------------------- runs
+-- ImGui while text draws: the font pushed now, its size, and widths (8 px a character of a piece).
+local pushedFonts = {};
+local main = newFont('segoeui.ttf');
+local function current() return pushedFonts[#pushedFonts] or main; end
+local function setImgui()
+    package.loaded['imgui'] = {
+        GetIO = function () return { Fonts = atlas }; end,
+        GetFont = current,
+        GetFontSize = function () return 20; end,
+        PushFont = function (f, px) pushedFonts[#pushedFonts + 1] = f; end,
+        PopFont = function () table.remove(pushedFonts); end,
+        CalcTextSize = function (t)
+            local n = 0; for _ in t:gmatch('[^\128-\191]') do n = n + 1; end
+            return n * 8, 20;
+        end,
+    };
+    package.loaded['modules.ui.fonts'] = { add = function (file) return newFont(file); end };
+    package.loaded['modules.ui.fontfallback'] = nil;
+    return require('modules.ui.fontfallback');
+end
+
+test('text the font lacks is drawn in runs, each in the font that has it', function ()
+    local fb2 = setImgui();
+    eq(fb2.runs('plain text', main), nil, 'ASCII: no runs before the fallbacks are even loaded');
+    fb2.load({ 'seguisym.ttf', 'YuGothR.ttc' });
+    eq(#fb2.extra, 2, 'both loaded on their own');
+    -- the stand-in fonts: Segoe UI Symbol has ♪, Yu Gothic テ
+    eq(fb2.runs('plain text', main), nil, 'ASCII: one run, the main font');
+    eq(fb2.runs('caf\195\169', main), nil, 'é: no fallback has it either: the main font');
+    local note, te = '\226\153\170', '\227\131\134';
+    local r = fb2.runs('a' .. note .. 'b' .. te .. te .. 'c', main);
+    eq(#r, 5, 'a | ♪ | b | テテ | c');
+    eq(r[1][1], 'a'); eq(r[1][2], nil);
+    eq(r[2][1], note); eq(r[2][2], fb2.extra[1]);
+    eq(r[4][1], te .. te); eq(r[4][2], fb2.extra[2]);
+    eq(r[5][1], 'c'); eq(r[5][2], nil);
+    -- drawn piece by piece, each with its font pushed, at its offset
+    local drawn = {};
+    local w = fb2.each('a' .. note .. 'b', function (t, dx) drawn[#drawn + 1] = { t, dx, current() }; end);
+    eq(#drawn, 3);
+    eq(drawn[2][1], note); eq(drawn[2][2], 8, 'after a'); eq(drawn[2][3], fb2.extra[1], 'in Segoe UI Symbol');
+    eq(drawn[3][2], 16); eq(drawn[3][3], main, 'back to the main font');
+    eq(w, 24, 'the width of all three');
+    eq(#pushedFonts, 0, 'every push popped');
+    eq(fb2.width('x' .. te), 16);
+    -- a text box: the one font for what it holds
+    eq(fb2.pick('hello'), nil);
+    eq(fb2.pick('hi ' .. te), fb2.extra[2]);
+    -- a character no font has: the main font's own box
+    local r2 = fb2.runs('\226\152\131', main);
+    eq(r2, nil, 'nothing better: the main font');
 end);
 
 test('theme.lua merges each font before it adds the next', function ()
