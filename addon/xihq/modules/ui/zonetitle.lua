@@ -26,10 +26,12 @@ M.RISE  = 8;                              -- px (at 1080) it rises as it comes i
 M.SHOW  = 3;                              -- seconds /xihq zone title show keeps it up
 
 -- Where and how large, as shares of the screen's height.
-M.NAME_CAP   = 0.100;   -- the zone name's capitals
-M.REGION_CAP = 0.031;   -- the region's
-M.REGION_BASE = 0.208;  -- the region's baseline
-M.NAME_BASE  = 0.369;   -- the name's, with no region above
+M.NAME_CAP   = 0.062;   -- the zone name's capitals
+M.REGION_CAP = 0.024;   -- the region's
+M.REGION_BASE = 0.226;  -- the region's baseline
+M.NAME_BASE  = 0.350;   -- the name's, with no region above
+M.EDGE_W, M.EDGE_A = 0.010, 0.40; -- the dark outline: its width (of the capitals' height), strength
+M.SHADOW     = 0.026;   -- the bevel's shadow below, of the capitals' height
 M.TRACK      = 0.80;    -- the region's letter spacing, in its capital height
 M.SMALL      = 0.83;    -- small capitals, of a capital (as Jupiter's; drawn ones without it)
 
@@ -344,11 +346,11 @@ function M.goldLine(dl, L, cx, base, a, k, sw)
         local ring = r[1] > 0.5 and RING12 or RING8;
         for _, d in ipairs(ring) do once(dl, L, x + d[1] * glowR * r[1], base + d[2] * glowR * r[1], col); end
     end
-    local edge = math.max(1, cap * 0.018);
-    local ec = theme.u32(M.EDGE, 0.55 * a);
+    local edge = math.max(1, cap * M.EDGE_W);
+    local ec = theme.u32(M.EDGE, M.EDGE_A * a);
     for _, d in ipairs(RING8) do once(dl, L, x + d[1] * edge, base + d[2] * edge, ec); end
     -- the bevel: dark below and right, lit above and left, the gold over both
-    local sh = math.max(1.5, cap * 0.035);
+    local sh = math.max(1.5, cap * M.SHADOW);
     once(dl, L, x + sh * 0.5, base + sh, theme.u32(M.EDGE, 0.8 * a));
     local lit = math.max(1, cap * 0.012);
     once(dl, L, x - lit, base - lit, theme.u32(M.LIGHT, 0.85 * a));
