@@ -497,6 +497,15 @@ test('checks: what would never end, or the game would refuse, keeps a macro from
     eq(#ml.check('/ja "Apogee" <me>\n/pet $1 <t>\n/xihq stop\n/equip head {Carbuncle: "Glyphic Horn +1" | *: }', nil, W), 0);
 end);
 
+test('distance: your target, in yalms; no target never holds', function ()
+    reset();
+    state.stats.distance = 15;
+    truthy(ml.cond('distance<=20', W)); eq(ml.cond('distance>20', W), false);
+    state.stats.distance = nil;
+    eq(ml.cond('distance<=20', W), false, 'no target');
+    eq(ml.parseCond('distance<=far'), nil, 'a number');
+end);
+
 test('a rename: calls to the old name call the new one', function ()
     local NL = string.char(10);
     local text = '/echo Pact' .. NL .. '/call Pact <bp.rage.1>' .. NL .. '/CALL pact x <wait 2>' .. NL

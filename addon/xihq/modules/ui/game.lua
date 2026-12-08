@@ -818,7 +818,7 @@ end
 ---A macro's rules: { mp, tp, cooldown, follow, tip } (0 / false / nil: none).
 function M.macroRules(m)
     local tip = type(m) == 'table' and rawget(m, 'tip');
-    return { mp = amount(m, 'mp'), tp = amount(m, 'tp'), cooldown = amount(m, 'cooldown'),
+    return { mp = amount(m, 'mp'), tp = amount(m, 'tp'), cooldown = amount(m, 'cooldown'), range = amount(m, 'range'),
         follow = type(m) == 'table' and rawget(m, 'follow') == true, tip = (type(tip) == 'string' and tip ~= '') and tip or nil };
 end
 
@@ -894,6 +894,22 @@ function M.macroNow(id)
     return c;
 end
 
+---Your target's distance in yalms, or nil with none.
+function M.targetDistance()
+    local okE, e = pcall(function () return M.entity(M.targetIndex()); end);
+    return okE and e and e.dist or nil;
+end
+
+---Whether a macro's Range rule rules out your target now (none: not out of range): distance, range.
+function M.macroOutOfRange(id)
+    local m = M.macro(id);
+    local r = m and M.macroRules(m);
+    if not r or r.range <= 0 then return nil; end
+    local d = M.targetDistance();
+    if d and d > r.range then return d, r.range; end
+    return nil;
+end
+
 ---Seconds until a macro can run again: its own cooldown, and (follow) its actions' recasts.
 function M.macroRecast(id)
     local m = M.macro(id);
@@ -924,6 +940,7 @@ function M.macroBlocked(id)
     local me = (r.mp > 0 or r.tp > 0) and M.me() or nil;
     if me and r.mp > 0 and (me.mp or 0) < r.mp then return ('Not enough MP for %s (%d).'):format(name, r.mp); end
     if me and r.tp > 0 and (me.tp or 0) < r.tp then return ('Not enough TP for %s (%d).'):format(name, r.tp); end
+    if M.macroOutOfRange(id) then return ('Target out of range for %s.'):format(name); end
     return nil;
 end
 
@@ -1047,6 +1064,7 @@ function M.resolve(slot)
         out.name = m.name ~= '' and m.name or ('Macro ' .. slot.id);
         local r = M.macroRules(m);
         out.mp, out.tp, out.cooldown, out.follow, out.desc = r.mp, r.tp, r.cooldown, r.follow, r.tip;
+        out.range = r.range;
         out.sc, out.macroText = rawget(m, 'sc'), m.text;
         out.lines = {};
         for line in tostring(m.text or ''):gmatch('[^\r\n]+') do out.lines[#out.lines + 1] = line; end

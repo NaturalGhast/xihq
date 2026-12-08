@@ -15,7 +15,7 @@ local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 local wm    = require('modules.ui.wm');
 
-local M = { id = nil, name = { '' }, text = { '' }, tip = { '' }, mp = { '' }, tp = { '' }, cd = { '' }, preview = false };
+local M = { id = nil, name = { '' }, text = { '' }, tip = { '' }, mp = { '' }, tp = { '' }, cd = { '' }, rg = { '' }, preview = false };
 
 local function shown(v) v = tonumber(v); return (v and v > 0) and tostring(v) or ''; end
 local function amount(buf) local v = tonumber(buf[1]); return (v and v > 0) and v or nil; end
@@ -34,7 +34,7 @@ M.CHEAT = {
     { '/stop   end here' },
     { 'Conditions', 'title' },
     { 'pet  pet=Ifrit,Ramuh  head=  frame=  job=SMN  sub=WHM  level>=75' },
-    { 'buff=Astral Flow  mp mpp tp hp hpp pethpp pettp >= < = ...' },
+    { 'buff=Astral Flow  mp mpp tp hp hpp pethpp pettp distance >= < = ...' },
     { 'ready=Apogee  charges>=2  maneuvers>=3  maneuvers.Fire<1' },
     { 'target=enemy|player|npc|pet|me|none  skillchain  skillchain=Fusion' },
     { 'burst=Fire  day=Firesday  weather=Fire  $1 is physical|magical|ward|heal|astral' },
@@ -43,6 +43,8 @@ M.CHEAT = {
     { '<bp.rage.N> <bp.ward.N> <bp.rage.last> <bp.astral> <ready.N> <pet>' },
     { '<spirit.day> <spirit.weather>  $1..$9 $*' },
     { '{Carbuncle: Poison Nails | Ifrit: Punch | *: Assault}  (empty: line skipped)' },
+    { 'Tooltip', 'title' },
+    { '[red]words[/]  [#ff8800]words[/]  [fire]words[/]  [br] new line' },
 };
 
 -- Problems with the text, kept until it changes: { text, list }.
@@ -101,6 +103,7 @@ function M.edit(id)
     M.nameWas = M.name[1];
     M.tip[1] = type(rawget(m, 'tip')) == 'string' and m.tip or '';
     M.mp[1], M.tp[1], M.cd[1] = shown(rawget(m, 'mp')), shown(rawget(m, 'tp')), shown(rawget(m, 'cooldown'));
+    M.rg[1] = shown(rawget(m, 'range'));
     wm.open('macroedit');
 end
 
@@ -111,7 +114,7 @@ local function keep(write)
     if not m then return; end
     m.name, m.text = M.name[1] or '', M.text[1] or '';
     m.tip = (M.tip[1] or '') ~= '' and M.tip[1] or nil;
-    m.mp, m.tp, m.cooldown = amount(M.mp), amount(M.tp), amount(M.cd);
+    m.mp, m.tp, m.cooldown, m.range = amount(M.mp), amount(M.tp), amount(M.cd), amount(M.rg);
     if write and game.saved then game.saved(); end
 end
 
@@ -240,7 +243,8 @@ local function draw(win)
     number('##memp', 'MP', M.mp, x0, 70 * s, 'none');
     number('##metp', 'TP', M.tp, x0 + 80 * s, 70 * s, 'none');
     number('##mecd', 'Cooldown (s)', M.cd, x0 + 160 * s, 96 * s, 'none');
-    imgui.SetCursorScreenPos({ x0 + 270 * s, ty + 19 * s });
+    number('##merange', 'Range', M.rg, x0 + 266 * s, 70 * s, 'any');
+    imgui.SetCursorScreenPos({ x0 + 346 * s, ty + 19 * s });
     local follow = rawget(m, 'follow') == true;
     local nowF = W.toggle('##mefollow', "Wait on its actions' recasts", follow);
     if nowF ~= follow then m.follow = nowF or nil; if game.saved then game.saved(); end end

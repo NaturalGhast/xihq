@@ -101,7 +101,7 @@ M.KEYS = {
     pet = 'name', head = 'name', frame = 'name', job = 'name', sub = 'name', buff = 'name', ready = 'name',
     target = 'name', skillchain = 'name', burst = 'name', day = 'name', weather = 'name',
     level = 'number', mp = 'number', mpp = 'number', tp = 'number', hp = 'number', hpp = 'number',
-    pethpp = 'number', pettp = 'number', charges = 'number', maneuvers = 'number',
+    pethpp = 'number', pettp = 'number', charges = 'number', maneuvers = 'number', distance = 'number',
 };
 M.BARE = { pet = true, skillchain = true };   -- keys that may stand alone
 M.KINDS = { physical = true, magical = true, ward = true, heal = true, astral = true, rage = true, ready = true };
@@ -1154,6 +1154,7 @@ function M.defaultWorld()
         return false;
     end
     W.stat = function (k)
+        if k == 'distance' then return ok(game().targetDistance); end   -- your target's, in yalms
         local me = game().me();
         if not me then return nil; end
         if k == 'level' then return me.level; elseif k == 'hp' then return me.hp; elseif k == 'hpp' then return me.hpp;

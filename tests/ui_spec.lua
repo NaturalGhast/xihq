@@ -4882,6 +4882,38 @@ test('a dropdown with a Search field: filters anywhere in a name, None pinned; t
     W.drop = nil;
 end);
 
+test('macros: colour tags in a tooltip; a Range rule', function ()
+    local tt = require('modules.ui.tiptext');
+    local theme = require('modules.ui.theme');
+    eq(tt.hasMarkup('plain words'), false); eq(tt.hasMarkup('a [red]b[/]'), true);
+    eq(tt.hasMarkup('[x] not a tag'), false, 'unknown: as typed');
+    local rows = tt.markup('Big [red]heal[/], [#ff8000]then[/] [fire]Fire[/][br][[1] done');
+    eq(#rows, 2, '[br]: two lines');
+    eq(rows[1][1][1] .. '|' .. rows[1][2][1] .. '|' .. rows[1][4][1], 'Big |heal|then');
+    eq(rows[1][2][2], theme.C.bad, 'red'); eq(rows[1][1][2], theme.C.text, 'plain');
+    eq(string.format('%.2f', rows[1][4][2][2]), '0.50', '#ff8000');
+    eq(rows[2][1][1], '[1] done', '[[ a bracket');
+    local savedM, savedN = S.macros, S.macro_next;
+    S.macros, S.macro_next = {}, nil;
+    local id = game.newMacro(game.NO_FOLDER);
+    local m = game.macro(id);
+    m.name, m.text, m.tip, m.range = 'Far', '/echo f', 'A [green]safe[/] one', 20;
+    local a = game.resolve({ kind = 'macro', id = id });
+    eq(a.range, 20);
+    local tip = W.tipText((require('modules.ui.windows.actiontip').lines(a)));
+    eq(tip:find('A safe one', 1, true) ~= nil and tip:find('Range 20', 1, true) ~= nil, true, 'the tags gone, its range: ' .. tip);
+    local realD = game.targetDistance;
+    game.targetDistance = function () return 25; end
+    eq(game.macroBlocked(id), 'Target out of range for Far.');
+    game.targetDistance = function () return 12; end
+    eq(game.macroBlocked(id), nil, 'in range');
+    game.targetDistance = function () return nil; end
+    eq(game.macroBlocked(id), nil, 'no target: runs');
+    game.targetDistance = realD;
+    S.macros, S.macro_next = savedM, savedN;
+    game.nowCache = {};
+end);
+
 test('macros: renamed in the editor, the calls to it follow', function ()
     local savedM, savedN = S.macros, S.macro_next;
     S.macros, S.macro_next = {}, nil;

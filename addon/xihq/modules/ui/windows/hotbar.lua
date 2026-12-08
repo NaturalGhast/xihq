@@ -307,7 +307,8 @@ local function drawBar(bar, win)
                 local recast = game.recast(a);
                 if pt and pt.hasCharge(a) then recast = 0; end   -- Ready: a charge left, the recast is the next one
                 local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
-                    or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp);
+                    or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp)
+                    or (a.kind == 'macro' and (a.range or 0) > 0 and game.macroOutOfRange(a.id) ~= nil);
                 local none = false;   -- an item you have none of (gear: not in your bags): greyed out
                 if a.kind == 'item' then
                     none = game.itemBlocked(a.id) ~= nil;

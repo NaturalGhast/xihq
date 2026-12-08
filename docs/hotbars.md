@@ -205,10 +205,15 @@ open.
 ### Tooltip, cost and cooldown
 
 In the editor:
-- **Tooltip**: a line saying what the macro does. It shows when you hover over it on a hotbar.
+- **Tooltip**: a line saying what the macro does. It shows when you hover over it on a hotbar. Colour
+  words with tags: `[red]Big heal[/]`, `[#ff8800]any colour[/]`, `[fire]an element's colour[/]`. Names:
+  red, green, blue, yellow, gold, orange, pink, purple, white, grey, and the eight elements. `[br]` starts a
+  new line; `[[` is a plain bracket.
 - **MP** / **TP**: what it needs. On a hotbar it dims when you're short, and pressing it then does
   nothing (the chat says why).
 - **Cooldown (s)**: seconds after it runs before it can run again. The hotbar counts it down.
+- **Range**: yalms. With your target farther than that, the slot is tinted red and pressing it does
+  nothing (the chat says why). With no target it runs. For a range inside the lines, use `distance`.
 - **Wait on its actions' recasts**: it won't run while a spell or ability it uses (`/ma`, `/ja`, `/pet`,
   `/ws`) is still recasting.
 
@@ -247,6 +252,7 @@ its names.
 - `job=SMN`, `sub=WHM`, `level>=75`
 - `buff=Astral Flow`
 - `mp`, `mpp`, `tp`, `hp`, `hpp`, `pethpp`, `pettp`, compared with a number: `>=`, `>`, `<=`, `<`, `=`, `!=`
+- `distance` (to your target, in yalms; no target: never holds): `/if distance<=20`
 - `ready=Apogee`, `charges>=2` (BST Ready charges), `maneuvers>=3`, `maneuvers.Fire<1`
 - `target=enemy`, `player`, `npc`, `pet`, `me` or `none`
 - `skillchain` (your target has a skillchain open), `skillchain=Fusion`, `burst=Fire`

@@ -111,6 +111,7 @@ function M.lines(a, hint)
         if okG and range then reach[#reach + 1] = 'Range ' .. yalms(range); end
         if (r.AreaRange or 0) > 0 then reach[#reach + 1] = 'Radius ' .. yalms(r.AreaRange); end
     end
+    if a.kind == 'macro' and (a.range or 0) > 0 then reach[#reach + 1] = 'Range ' .. yalms(a.range); end
     add({ rich = 'head', glyph = a, name = a.name or '', sub = sub, right = #reach > 0 and table.concat(reach, '   ') or nil });
     -- the numbers: cast, recast (its bar filling while it runs), cost
     local left = game.recast(a);
@@ -142,7 +143,9 @@ function M.lines(a, hint)
     if a.kind == 'cmd' and a.text then add({ a.text, theme.C.gold, 13 }); end
     -- the description: a paragraph, then its labelled lines
     local scProps;
-    if a.desc and a.desc ~= '' then
+    if a.desc and a.desc ~= '' and a.kind == 'macro' and tiptext.hasMarkup(a.desc) then
+        for _, r in ipairs(tiptext.markup(a.desc)) do add(r); end
+    elseif a.desc and a.desc ~= '' then
         local okD, rows, props = pcall(tiptext.rows, a.desc, a.name);
         if okD then
             for _, r in ipairs(rows) do add(r); end

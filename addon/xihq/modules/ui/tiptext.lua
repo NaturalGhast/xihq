@@ -242,6 +242,62 @@ function M.makeRows(desc, skip, size)
     return rows, d.sc;
 end
 
+-- ---------------------------------------------------------------- your own tooltips: colour tags
+
+-- [red]words[/] in a colour, [#ff8800]words[/] in any, [br] a new line ([[ a bracket). Names: these, and the
+-- elements (fire ice wind earth lightning water light dark) in their colours.
+M.MARKUP = {
+    red = 'bad', green = 'good', gold = 'gold', orange = 'orange', white = 'title', grey = 'dim', gray = 'dim',
+    dim = 'dim', blue = 'tp', pink = 'mp', purple = 'mental', yellow = M.STATUS,
+};
+
+local function markColour(tag)
+    tag = tag:lower();
+    local hex = tag:match('^#(%x%x%x%x%x%x)$');
+    if hex then
+        return { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 1 };
+    end
+    local c = M.MARKUP[tag];
+    if type(c) == 'string' then return theme.C[c]; end
+    if c then return c; end
+    local el = M.ELEMENT_WORDS[tag];
+    if el then local e = M.elementColour(el); return { e[1], e[2], e[3], 1 }; end
+    return nil;
+end
+
+---Whether a text has colour tags.
+function M.hasMarkup(text)
+    for tag in tostring(text or ''):gmatch('%[([^%]]*)%]') do
+        if tag == '/' or tag:lower() == 'br' or markColour(tag) then return true; end
+    end
+    return false;
+end
+
+---A text with colour tags as tooltip rows ('spans', one for each [br] line; an empty line is a gap).
+function M.markup(text, size)
+    size = size or 14;
+    text = tostring(text or ''):gsub('%[%[', '\1');
+    local rows = {};
+    for line in (text:gsub('%[[bB][rR]%]', '\n') .. '\n'):gmatch('(.-)\n') do
+        local row, stack, pos = { rich = 'spans', size = size }, {}, 1;
+        local function put(s)
+            if s == '' then return; end
+            row[#row + 1] = { (s:gsub('\1', '[')), stack[#stack] or theme.C.text };
+        end
+        while true do
+            local a, b, tag = line:find('%[([^%]]*)%]', pos);
+            if not a then put(line:sub(pos)); break; end
+            local c = tag ~= '/' and markColour(tag);
+            if tag == '/' then put(line:sub(pos, a - 1)); stack[#stack] = nil;
+            elseif c then put(line:sub(pos, a - 1)); stack[#stack + 1] = c;
+            else put(line:sub(pos, b)); end   -- not a tag: as typed
+            pos = b + 1;
+        end
+        rows[#rows + 1] = #row > 0 and row or '';
+    end
+    return rows;
+end
+
 ---One line of text read the same way (an item's "Additional effect: ..." line), as a 'spans' row.
 function M.line(text, size)
     local key = tostring(text) .. '|' .. tostring(size);
