@@ -830,18 +830,7 @@ local function apply(phase)
     end
     -- (not in an event: the game's event camera moves the camera itself, and a Home Point's map read as a wall
     -- that drew the camera into the head, there after the menu closed)
-    -- Backing up (S with the right button: the game's own back-up, with Shift), the game takes its camera where it
-    -- wants it between XIHQ's writes, and doesn't take XIHQ's: written back each frame, the view flicked between the
-    -- two (in game: "very jittery", the game's up to 9 yalms off, and its moves read as walls drew XIHQ's in). So
-    -- meanwhile the camera is the game's, read at end: its angle, height and distance (the mouse still turns the
-    -- character, which the game's camera follows); no walls read. The zoom it had comes back after.
-    if phase == 'end' and L.backing then
-        local gy, gp, gd = orbit.angles(cam, focal);
-        if gy == gy and gp == gp then O.yaw, O.pitch = gy, clampPitch(gp); end
-        if gd == gd and gd >= NEAR_MIN then O.dist = math.max(S.zoom_min, math.min(S.zoom_max, gd)); end
-        O.near = nil;
-    end
-    if phase == 'end' and S.collide and O.wrote and O.wroteDist and not gamestate.event() and not L.backing then
+    if phase == 'end' and S.collide and O.wrote and O.wroteDist and not gamestate.event() then
         -- What the game did to the camera we wrote, measured from where the head is now (so the character
         -- moving meanwhile is not taken for a pull). A wall brings the camera in along the line to the head;
         -- the game also nudges it up or sideways (its own height over the ground), which is not a wall.
@@ -1728,13 +1717,9 @@ function M.key_state(e)
             p[DIK_LSHIFT] = 0x80;
             if tracing then debug.log('steer keys: fwd %d side %d: the game backs up (Shift)', fwd, side); end
         end
-        if backing and not L.backing then
-            L.backing = { dist = O.dist };
-            debug.log("backing up: the camera follows the game's");
-        elseif not backing and L.backing then
-            if O.active then O.dist = L.backing.dist; end   -- the zoom it had
-            L.backing = nil;
-            debug.log('backing up: done');
+        if backing ~= (L.backing == true) then
+            L.backing = backing or nil;   -- (the facing is the game's meanwhile: see M.update)
+            debug.log(backing and 'backing up' or 'backing up: done');
         end
         if steer and startByKey(fwd, side) then
             if tracing then debug.log('steer keys: fwd %d side %d: the game starts the run', fwd, side); end
@@ -1754,10 +1739,7 @@ function M.key_state(e)
                 tostring(M.steering()), tostring(L.looking));
         end
     end
-    if L.free and L.backing then   -- (a left look took over)
-        if O.active then O.dist = L.backing.dist; end
-        L.backing = nil;
-    end
+    if L.free then L.backing = nil; end   -- (a left look took over)
     if L.backing then traceBacking('input');
     elseif S.turn_char and M.steering() then
         turnCharacter(M.steerFacing(), 'input', M.steerPitch());
