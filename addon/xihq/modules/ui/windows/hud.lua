@@ -58,15 +58,37 @@ M.PARAM_TAG_COL = { 1.00, 0.62, 0.20, 1 };
 
 M.SJ_RESTRICTION = 157;   -- the status that turns your support job off
 
----Your support job, for the EXP line: { job = 'WHM', level = 37, dim }, or nil with none. Dimmed while it's
----restricted: SJ Restriction on you, or the game giving it no level. buffs: your status ids (game.buffs()).
-function M.subJob(me, buffs)
-    if not me or (me.sub or 0) == 0 then return nil; end
-    local j = game.job(me.sub);
+-- Your support job as last seen working, by main job: { sub, level }. Under SJ Restriction the game can say
+-- you have none (job 0, level 0); this tells which it was.
+local lastSub = {};
+function M.forgetSub() lastSub = {}; end
+
+---Your support job, for the EXP line: { job = 'WHM', level = 37 (0: not known), dim }, or nil with none.
+---Shown by the job alone (its level can read 0); dimmed while it's restricted: SJ Restriction on you, or no
+---level. Under SJ Restriction with the job read as none: the one last seen on this main job, its level then
+---(else from jobLevel(id), the job's own level, as far as half your main's). buffs: your status ids
+---(game.buffs()).
+function M.subJob(me, buffs, jobLevel)
+    if not me then return nil; end
+    local restricted = false;
+    for _, id in ipairs(buffs or {}) do if id == M.SJ_RESTRICTION then restricted = true; end end
+    local sub, level = me.sub or 0, me.subLevel or 0;
+    local main = me.job or 0;
+    if sub ~= 0 and level > 0 and not restricted then
+        lastSub[main] = { sub = sub, level = level };
+    elseif sub == 0 and restricted and lastSub[main] then
+        sub, level = lastSub[main].sub, lastSub[main].level;
+    end
+    if sub == 0 then return nil; end
+    local j = game.job(sub);
     if j == '' then return nil; end
-    local dim = (me.subLevel or 0) <= 0;
-    for _, id in ipairs(buffs or {}) do if id == M.SJ_RESTRICTION then dim = true; end end
-    return { job = j, level = me.subLevel or 0, dim = dim };
+    if level <= 0 and lastSub[main] and lastSub[main].sub == sub then level = lastSub[main].level; end
+    if level <= 0 and jobLevel then
+        local ok, own = pcall(jobLevel, sub);
+        own = ok and tonumber(own) or 0;
+        if own > 0 then level = math.min(own, math.max(1, math.floor((me.level or 0) / 2))); end
+    end
+    return { job = j, level = level, dim = restricted or (me.subLevel or 0) <= 0 };
 end
 
 ---Where the three bars go in a window w across (at 1080p): { x0, x1 } each, HP, MP, TP.
@@ -280,7 +302,7 @@ function M.expInfo()
     end
     local okM, mode = pcall(function () return p:GetIsLimitModeEnabled(); end);
     local out = { job = game.job(me.job), level = me.level };
-    pcall(function () out.sub = M.subJob(me, game.buffs()); end);
+    pcall(function () out.sub = M.subJob(me, game.buffs(), function (j) return p:GetJobLevel(j); end); end);
     if okM and (mode == true or mode == 1) then
         out.label, out.cur, out.need = 'LP', num('GetLimitPoints'), M.LIMIT_MAX;
         local merits, most = num('GetMeritPoints'), num('GetMeritPointsMax');
@@ -350,8 +372,9 @@ function M.expParts(k, w, s)
         if lv then add({ text = 'Lv', col = theme.C.dim, size = 11, face = 'label', dy = 2 }); end
         add({ text = tostring(k.level), col = theme.C.title, size = 14, face = true });
         if sub then
-            add({ text = '/' .. sub.job, col = subCol, size = 13, face = true, dy = 1, gap = 2, tight = true });
-            add({ text = tostring(sub.level), col = subCol, size = 13, face = true, dy = 1 });
+            local known = (sub.level or 0) > 0;
+            add({ text = '/' .. sub.job, col = subCol, size = 13, face = true, dy = 1, gap = 2, tight = known });
+            if known then add({ text = tostring(sub.level), col = subCol, size = 13, face = true, dy = 1 }); end
         end
         local nums = k.capped and '-/-' or ('%s/%s'):format(M.commas(k.cur), M.commas(k.need));
         if label then

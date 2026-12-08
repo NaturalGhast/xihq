@@ -7563,6 +7563,29 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
     eq(hud.subJob({ sub = 3, subLevel = 37 }, {}).dim, false, 'not restricted');
     eq(hud.subJob({ sub = 3, subLevel = 37 }, { 40, hud.SJ_RESTRICTION }).dim, true, 'SJ Restriction: dimmed');
     eq(hud.subJob({ sub = 3, subLevel = 0 }, {}).dim, true, 'no level: dimmed');
+    -- under SJ Restriction: the job set, level 0 -> shown dimmed with its level as last seen, not hidden; the
+    -- game reading no job at all -> the one last seen on this main job
+    hud.forgetSub();
+    local sj = { hud.SJ_RESTRICTION };
+    local wl = function () return 0; end
+    local r = hud.subJob({ job = 15, level = 75, sub = 3, subLevel = 0 }, sj, wl);
+    eq(r and ('%s %d %s'):format(r.job, r.level, tostring(r.dim)), 'WHM 0 true', 'level 0, never seen: dimmed, no level');
+    k = { job = 'SMN', level = 75, label = 'EXP', cur = 36799, need = 44000, sub = r };
+    eq(line(k), 'SMN Lv 75 /WHM EXP 36,799/44,000', 'no level known: "/WHM" alone');
+    r = hud.subJob({ job = 15, level = 75, sub = 3, subLevel = 0 }, sj, function (j) return j == 3 and 60 or 0; end);
+    eq(r.level, 37, "level 0: the job's own level, as far as half the main's");
+    hud.subJob({ job = 15, level = 75, sub = 3, subLevel = 37 }, {}, wl);   -- seen working
+    r = hud.subJob({ job = 15, level = 75, sub = 3, subLevel = 0 }, sj, wl);
+    eq(('%s %d %s'):format(r.job, r.level, tostring(r.dim)), 'WHM 37 true', 'level 0 under restriction: dimmed, its level as last seen');
+    r = hud.subJob({ job = 15, level = 75, sub = 0, subLevel = 0 }, sj, wl);
+    eq(r and ('%s %d %s'):format(r.job, r.level, tostring(r.dim)), 'WHM 37 true', 'read as none under restriction: the last seen, dimmed');
+    k.sub = r;
+    eq(line(k), 'SMN Lv 75 /WHM 37 EXP 36,799/44,000', 'on the line');
+    eq(hud.subJob({ job = 15, level = 75, sub = 0, subLevel = 0 }, {}, wl), nil, 'none, not restricted: nothing');
+    eq(hud.subJob({ job = 1, level = 75, sub = 0, subLevel = 0 }, sj, wl), nil, 'another main job, none seen: nothing');
+    r = hud.subJob({ job = 15, level = 75, sub = 3, subLevel = 37 }, {}, wl);
+    eq(r.dim, false, 'lifted: as it was');
+    hud.forgetSub();
     k.sub = hud.subJob({ sub = 3, subLevel = 37 }, { hud.SJ_RESTRICTION });
     local parts = hud.expParts(k);
     eq(parts[4].text == '/WHM' and parts[4].col[4] < 1 and parts[1].col[4] == 1, true, 'restricted: drawn dim');
