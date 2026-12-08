@@ -86,6 +86,7 @@ local clock = 0;
 ml.now = function () return clock; end
 local function reset()
     macros, sent, said = {}, {}, {};
+    ml.said = {};
     state = { knows = {}, buffs = {}, stats = { mp = 500, tp = 0, hpp = 100, mpp = 100, level = 75 }, ready = {}, man = {},
         sets = { ['bp delay'] = 41, ['bp physical'] = 42, ['bp magical'] = 43, ['bp ward'] = 44, idle = 40 }, slots = {} };
     clock = 0;
@@ -106,6 +107,7 @@ local function runText(text, args, upto)
         while #sent > before do before = before + 1; out[#out + 1] = { t = clock, cmd = sent[before] }; end
         if run.done then break; end
     end
+    ml.flushSaid();   -- what it said: the frame after
     return out, run;
 end
 local function cmds(out) local t = {}; for _, r in ipairs(out) do t[#t + 1] = r.cmd; end return table.concat(t, ' ; '); end
@@ -306,7 +308,12 @@ test('calls nest 4 deep, never back into themselves', function ()
     macros[2] = { name = 'B', text = '/echo b\n/call A' };
     local r = ml.newRun('/call A', 'Top', nil, nil, W, 0);
     for t = 0, 10 do ml.step(r, t / 10); end
-    eq(r.why, 'A calls itself.');
+    eq(r.why, 'A calls back into itself (via B).');
+    reset();
+    macros[1] = { name = 'Self', text = '/echo s\n/call Self' };
+    local r2 = ml.newRun('/call Self', 'Top', nil, nil, W, 0);
+    for t = 0, 10 do ml.step(r2, t / 10); end
+    eq(r2.why, 'Self calls itself.');
 end);
 
 test('a missing or doubled macro, a blocked one', function ()
@@ -383,7 +390,7 @@ end);
 test('at most 60 seconds a run', function ()
     reset();
     local out, run = runText('/echo a\n/wait 70\n/echo b', nil, 80);
-    eq(cmds(out), '/echo a'); truthy(run.why:find('60 seconds'));
+    eq(cmds(out), '/echo a'); eq(run.why, 'Test: stopped, a wait would pass 60 seconds.');
 end);
 
 test('a macro still running is not started again; 4 at once', function ()
@@ -395,6 +402,17 @@ test('a macro still running is not started again; 4 at once', function ()
     eq(select(1, ml.start(5)), false); eq(said[#said], 'Too many macros running.');
     eq(ml.stopAll(), 4);
     truthy(ml.start(5), 'room again');
+end);
+
+test('what a run says comes the frame after what it sent', function ()
+    reset();
+    macros[1] = { name = 'Say', text = '/echo first\n/pet <bp.rage.1>' };
+    ml.start(1);
+    local n = #said;
+    clock = 0.1; ml.tick();
+    eq(sent[#sent], '/echo first'); eq(#said, n, 'not yet');
+    clock = 0.2; ml.tick();
+    eq(said[#said], 'No pet.', 'said a frame later');
 end);
 
 test('zoning or a KO ends the runs', function ()

@@ -515,11 +515,26 @@ local function ended(run, how)
     M.log(('macro: %s %s (%d sent, %.2f s)'):format(run.name, how, run.sent, (run.t or run.started) - run.started));
 end
 
+-- What a run says waits a frame, so it comes after the commands it sent before (those wait their turn in the
+-- game's command queue): { { w, text } }, said by M.tick (M.flushSaid).
+M.said = {};
+local function sayLater(run, text)
+    if run.quiet or not text then return; end
+    M.said[#M.said + 1] = { run.w, text };
+end
+
+---Says what runs had to say (the frame after).
+function M.flushSaid()
+    local list = M.said;
+    M.said = {};
+    for _, x in ipairs(list) do pcall(x[1].say, x[2]); end
+end
+
 local function stop(run, why)
     run.done = true;
     run.why = why;
     ended(run, 'stopped: ' .. tostring(why));
-    if why and not run.quiet then run.w.say(why); end
+    sayLater(run, why);
 end
 
 local function frame(prog, args, id, name)
@@ -535,7 +550,16 @@ end
 local function call(run, id, name, args, after)
     local w = run.w;
     if #run.frames > M.MAX_DEPTH then stop(run, ('Too many nested calls (%s).'):format(name)); return; end
-    if onStack(run, id) then stop(run, ('%s calls itself.'):format(name)); return; end
+    if onStack(run, id) then
+        -- straight back into itself, or round through others (A -> B -> A)
+        local via, seen = {}, false;
+        for _, f in ipairs(run.frames) do
+            if f.id == id then seen = true; elseif seen then via[#via + 1] = f.name; end
+        end
+        if #via == 0 then stop(run, ('%s calls itself.'):format(name));
+        else stop(run, ('%s calls back into itself (via %s).'):format(name, table.concat(via, ', '))); end
+        return;
+    end
     local text = w.macroText(id);
     if not text then stop(run, ('No macro %s.'):format(name)); return; end
     local why = w.blocked(id);
@@ -586,7 +610,7 @@ function M.step(run, now)
     if run.done then return; end
     if now < (run.wakeAt or 0) then return; end
     run.t = now;
-    if now - run.started > M.MAX_TIME then stop(run, ('%s: stopped after %d seconds.'):format(run.name, M.MAX_TIME)); return; end
+    if now - run.started > M.MAX_TIME then stop(run, ('%s: stopped at %d seconds.'):format(run.name, M.MAX_TIME)); return; end
     local w = run.w;
     local sentNow = false;   -- one command a frame: the next waits for the next frame
     for _ = 1, 500 do
@@ -602,7 +626,7 @@ function M.step(run, now)
                 if secs and secs > 0 then
                     run.wakeAt = now + secs;
                     if run.wakeAt - run.started > M.MAX_TIME then
-                        stop(run, ('%s: stopped after %d seconds.'):format(run.name, M.MAX_TIME));
+                        stop(run, ('%s: stopped, a wait would pass %d seconds.'):format(run.name, M.MAX_TIME));
                     end
                     return true;
                 end
@@ -693,7 +717,7 @@ function M.step(run, now)
                     call(run, x, name, args, L.after);
                     if run.done then return; end
                 else
-                    w.say('Nothing ready.');
+                    sayLater(run, 'Nothing ready.');
                 end
             else
                 f.pc = f.pc + 1;
@@ -759,6 +783,7 @@ end
 
 ---Every frame: runs' lines that are due; runs end on zoning or a KO.
 function M.tick()
+    if #M.said > 0 then M.flushSaid(); end
     if #M.runs == 0 then return; end
     local w = M.world();
     if w.cancelNow and w.cancelNow() then M.stopAll('zoning or KO'); return; end
