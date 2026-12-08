@@ -323,7 +323,7 @@ ashita.events.register('load', 'xihq_load', function ()
     end
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
-    chatmod.enterForGame = function () return targeting.current() ~= 0; end
+    chatmod.enterForGame = function () return targeting.current() ~= 0 or targeting.gameTargetOwn(); end   -- (a Mog House's door too)
     -- Keys sent to the game as real presses (SendInput: the Esc that closes its command menu after a click on
     -- nothing, or its chat line) would reach XIHQ's own text boxes too: never while one has the keyboard.
     local btn = require('modules.camera.buttons');
@@ -417,7 +417,7 @@ local function escPressed()
         local okP, piece = pcall(gamestate.openPiece, nil, chatmod.gameInputOpen());
         if not okP then piece = 'something (' .. tostring(piece) .. ')'; end
         if not piece and keys.bypass() then piece = 'something with the keyboard'; end
-        local mine, why = ui.escPress(piece, targeting.current() ~= 0);
+        local mine, why = ui.escPress(piece, targeting.current() ~= 0 or targeting.gameTargetOwn());   -- (a Mog House's door too)
         escFor = mine and 'xihq' or 'game';
         debug.log('Esc: %s', why);
     end

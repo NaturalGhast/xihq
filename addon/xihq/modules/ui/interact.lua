@@ -79,8 +79,10 @@ local function mogPicked()
     local p = t.mogPick;
     if not p then return; end
     local cur = t.current();
-    if cur ~= p.before or os.clock() > p.till then
+    local door = t.gameTargetOwn and t.gameTargetOwn();
+    if cur ~= p.before or door or os.clock() > p.till then
         t.mogPick = nil;
+        if door then debug.log("target: Mog House: the game's pick has the door (no index; its target window up)"); return; end
         local ent = mm():GetEntity();
         debug.log("target: Mog House: the game's pick: target %d -> %d (%s, render %08X, spawn %X, server id %08X)",
             p.before, cur, name(cur), ent:GetRenderFlags0(cur) or 0, ent:GetSpawnFlags(cur) or 0, ent:GetServerId(cur) or 0);
@@ -393,10 +395,10 @@ function M.viaGame(x, y)
     if not (x and y) or not targeting().gameClick then return false; end
     -- In a Mog House its exit door is no entity: the game's pick is the only way to it.
     local mog = targeting().inMogHouse and targeting().inMogHouse();
-    if mog and targeting().known and not targeting().known(targeting().current()) and targeting().current() ~= 0 then
-        -- the game's own target (the door) is had already: its confirm opens it (its exit menu)
-        debug.log('interact: Mog House: the game\'s target %d: Enter for it', targeting().current());
-        if M.keys then M.keys.tap(DIK_RETURN, 2); end
+    if mog and targeting().gameTargetOwn and targeting().gameTargetOwn() then
+        -- the door is the game's target already: a click on it is its confirm (its "Heading outside?")
+        debug.log('interact: Mog House: the door is the game\'s target: its confirm click at %d,%d', x, y);
+        targeting().gameClick(x, y);
         return true;
     end
     -- nothing anywhere near: the game's click would land on nothing (its command menu), so none is sent
@@ -407,7 +409,7 @@ function M.viaGame(x, y)
     end
     local before = targeting().current();
     targeting().gameClick(x, y);
-    watch = { before = before, till = os.clock() + M.WATCH, x = x, y = y };
+    watch = { before = before, till = os.clock() + M.WATCH, x = x, y = y, mog = mog };
     debug.log('interact: nobody XIHQ sees at %d,%d: a click for the game (target now %d)', x, y, before);
     return true;
 end
@@ -416,6 +418,15 @@ end
 function M.watching()
     if not watch then return; end
     local cur = targeting().current();
+    if watch.mog and targeting().gameTargetOwn and targeting().gameTargetOwn() then
+        -- the game's pick targeted the Mog House's door (no index; its target window up): the second click
+        -- that opens it, as the game takes a click on its target
+        local w = watch;
+        watch = nil;
+        debug.log("interact: Mog House: the game's pick has the door: its confirm click at %d,%d", w.x, w.y);
+        targeting().gameClick(w.x, w.y);
+        return;
+    end
     if cur ~= 0 and cur ~= watch.before then
         local w = watch;
         watch = nil;

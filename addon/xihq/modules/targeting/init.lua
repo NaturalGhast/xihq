@@ -289,6 +289,15 @@ function M.known(idx)
     return ok and ((n ~= nil and n ~= '') or (tonumber(sid) or 0) ~= 0);
 end
 
+---Whether the game has a target of its own that isn't an entity: in a Mog House, its door. Its target index
+---stays 0, but its target window (targetwi) is up. (In game: 2026-12-07.)
+M.gameMenu = function () return require('lib.gamestate').menu(); end
+function M.gameTargetOwn()
+    if not M.inMogHouse() or M.current() ~= 0 then return false; end
+    local ok, m = pcall(M.gameMenu);
+    return ok and m == 'targetwi';
+end
+
 function M.set(index)
     local t = mm():GetTarget();
     if t and index then t:SetTarget(index, true); end
@@ -311,6 +320,10 @@ function M.onClick(px, py)
         -- the Mog House's door is no entity: the game's pick targets it. Not when the game's target is already
         -- one of its own (the door): a click there would be its confirm, which is the right-click's.
         local cur = M.current();
+        if M.gameTargetOwn() then
+            debug.log('target: Mog House: the door is the game\'s target already: click kept (open it with a right-click)');
+            return true;
+        end
         if cur == 0 or M.known(cur) then
             debug.log('target: Mog House: nobody XIHQ sees at %d,%d: the game picks (its door); target now %d', px, py, cur);
             M.gameClick(px, py);
