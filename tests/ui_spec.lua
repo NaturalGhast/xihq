@@ -9409,4 +9409,56 @@ test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass
     lw.V.open, S.loot_open = false, nil;
     if not ok then error(err, 0); end
 end);
+test('party invite: XIHQ asks (Accept / Decline), Party Members too; answered, typed, zoned or replaced, it goes', function ()
+    local pinvite = require('modules.ui.pinvite');
+    local mw = require('modules.ui.windows.members');
+    pinvite.pending = nil;
+    eq(pinvite.enabled, true, 'on with the windows');
+    local function invite(name, kind)
+        local e = inbound(0x0DC, 0x20, { [4] = { 1001, 4 }, [8] = { 7, 2 }, [0x0B] = { kind or 0, 1 }, [0x0C] = { name } });
+        pinvite.packet_in(e);
+        eq(e.blocked, false, 'the game still sees it (its /join)');
+    end
+    invite('Petpal');
+    eq(pinvite.text(), 'Petpal invites you to join a party.');
+    eq(ui.wm.isOpen('pinvite'), true, 'XIHQ asks');
+    ui.wm.open('members');
+    frames(2); noErrors();
+    -- Accept: /join, and it's gone
+    eq(pinvite.accept(), true);
+    eq(sent[#sent], '/join', 'joins');
+    eq(pinvite.pending, nil); eq(ui.wm.isOpen('pinvite'), false, 'the box goes');
+    eq(pinvite.accept(), false, 'nothing to answer');
+    -- Decline
+    invite('Petpal');
+    eq(pinvite.decline(), true); eq(sent[#sent], '/decline', 'declines');
+    eq(ui.wm.isOpen('pinvite'), false);
+    -- /join typed: its answer going out takes it away
+    invite('Petpal');
+    local n = #sent;
+    pinvite.packet_out({ id = 0x074, data = require('modules.ui.pkt').bytes({ 0x74, 0x04, 0, 0, 1, 0, 0, 0 }) });
+    eq(pinvite.pending, nil, 'answered by hand'); eq(#sent, n, 'nothing more sent');
+    -- zoned: gone
+    invite('Petpal');
+    pinvite.packet_in(inbound(0x00A, 0x10, {}));
+    eq(pinvite.pending, nil, 'zoned');
+    -- an alliance invite; a newer one replaces it
+    invite('Leader', 5);
+    eq(pinvite.text(), 'Leader invites your party to join an alliance.');
+    invite('Other');
+    eq(pinvite.pending.name, 'Other', 'the newest');
+    frames(1); noErrors();
+    -- the X only puts the box away: the invite waits in Party Members
+    ui.wm.close('pinvite');
+    eq(pinvite.pending ~= nil, true, 'still waiting');
+    frames(1); noErrors();
+    pinvite.decline();
+    ui.wm.close('members');
+    -- classic mode: no box
+    pinvite.enabled = false;
+    invite('Petpal');
+    eq(ui.wm.isOpen('pinvite'), false, 'off: no box');
+    pinvite.pending, pinvite.enabled = nil, true;
+end);
+
 return results;

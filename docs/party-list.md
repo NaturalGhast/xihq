@@ -53,6 +53,10 @@ Right-click a row:
 HP/MP and zones. It also lets you invite by name, leave or disband the party, dismiss trusts, and call
 trusts from its **Trusts** page (**Duty**, **Trust** on the Main Menu opens that page).
 
+**Invites**
+- A party or alliance invite opens a box with **Accept** and **Decline**. Its X puts the box away;
+  the invite then waits at the top of Party Members. Typing `/join` or `/decline` works too.
+
 ## Tips
 
 - If a status is missing, `/xihq statuscheck` lists the effects XI:HQ sees on you and your party.

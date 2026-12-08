@@ -47,6 +47,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.search').def);
     wm.register(require('modules.ui.windows.bazaar').def);
     wm.register(require('modules.ui.windows.ptrade').def);
+    wm.register(require('modules.ui.windows.pinvite').def);
     wm.register(require('modules.ui.windows.auction').def);
     wm.register(require('modules.ui.windows.shop').def);
     wm.register(require('modules.ui.windows.gearsets').def);
@@ -64,6 +65,8 @@ end
 local function ptradeOn(settings)
     local on = settings ~= nil and settings.enabled == true;
     require('modules.ui.ptrade').enabled = on and settings.own_trade ~= false;
+    -- party and alliance invites: XIHQ's Accept / Decline
+    require('modules.ui.pinvite').enabled = on;
     -- the same for the auction house: an Auction Counter opens XIHQ's window
     require('modules.ui.auction').enabled = on and settings.own_auction ~= false;
     -- and NPC shops (the AFK bazaar sellers too): XIHQ's Shop window instead of the game's Buy / Sell
@@ -122,13 +125,14 @@ function M.init(settings, opts)
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     -- the Log Out / Exit Game box: never up again on loading, only when asked
     local okW, wins = pcall(rawget, settings, 'windows');
-    for _, id in ipairs({ 'logout', 'confirm', 'ko', 'moogle', 'mogstore', 'delivery' }) do
+    for _, id in ipairs({ 'logout', 'confirm', 'pinvite', 'ko', 'moogle', 'mogstore', 'delivery' }) do
         local st = okW and type(wins) == 'table' and rawget(wins, id) or nil;
         if type(st) == 'table' then st.open = false; end
     end
     require('modules.ui.windows.logout').init(wm);
     -- the game's Yes / No questions in XIHQ's box, answered with the game's own keys
     require('modules.ui.windows.confirm').init(wm);
+    require('modules.ui.windows.pinvite').init(wm);
     require('modules.ui.confirm').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     -- the Mog House Moogle's menus in XIHQ's windows, answered with the game's own cursor and Enter
     require('modules.ui.windows.moogle').init(wm);

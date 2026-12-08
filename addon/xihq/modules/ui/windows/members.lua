@@ -1,7 +1,8 @@
 --[[
 * XIHQ - Party Members, as FFXIV's: everyone in your party with job, level, HP and MP and where they are;
 * right-click one for their menu (tell, trade, promote, kick...). Below: invite someone by name, leave or
-* disband the party. The Trusts page lists the trusts you know; click one to call it.
+* disband the party; an invite waiting for you, with Accept and Decline. The Trusts page lists the trusts you
+* know; click one to call it.
 --]]
 
 local imgui    = require('imgui');
@@ -111,7 +112,7 @@ local function members(dl, x, y, w, h)
             if imgui.IsItemClicked(1) then interact().menu(p.index, p); end
             ry = ry + ROW * s;
         end
-        if #list <= 1 then
+        if #list <= 1 and not require('modules.ui.pinvite').pending then
             W.text(ldl, lx + 8 * s, ry + 4 * s, 'You are not in a party. Invite someone below, or call a trust.', theme.C.dim, 14);
             ry = ry + 26 * s;
         end
@@ -122,9 +123,28 @@ local function members(dl, x, y, w, h)
     return #list;
 end
 
+---An invite waiting for you (modules/ui/pinvite): what it says, Accept and Decline. Its height (0: none).
+local function invited(dl, x, y, w)
+    local pinvite = require('modules.ui.pinvite');
+    if not pinvite.pending then return 0; end
+    local s = theme.s;
+    local h = 44 * s;
+    panel(dl, x, y, x + w, y + h);
+    local bw = 96 * s;
+    W.text(dl, x + 12 * s, y + 12 * s, pinvite.text(), theme.C.title, 15);
+    imgui.SetCursorScreenPos({ x + w - 2 * bw - 18 * s, y + 8 * s });
+    if W.button('##pminvacc', 'Accept', bw, 28 * s) then pinvite.accept(); end
+    imgui.SetCursorScreenPos({ x + w - bw - 8 * s, y + 8 * s });
+    if W.button('##pminvdec', 'Decline', bw, 28 * s) then pinvite.decline(); end
+    return h + 8 * s;
+end
+M.invited = invited;
+
 local function partyPage(dl, x, y, w, h)
     local s = theme.s;
     local footer = 84 * s;
+    local top = invited(dl, x, y, w);
+    y, h = y + top, h - top;
     panel(dl, x, y, x + w, y + h - footer);
     local count = members(dl, x + 6 * s, y + 6 * s, w - 12 * s, h - footer - 12 * s);
     -- invite
