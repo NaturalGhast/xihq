@@ -4967,6 +4967,9 @@ test('macros: colour tags in a tooltip; a Range rule', function ()
     eq(rows[1][2][2], theme.C.bad, 'red'); eq(rows[1][1][2], theme.C.text, 'plain');
     eq(string.format('%.2f', rows[1][4][2][2]), '0.50', '#ff8000');
     eq(rows[2][1][1], '[1] done', '[[ a bracket');
+    local two = tt.markup('[red]red[/] [fire]fire[/]')[1];
+    eq(two[2][1], ' fire', 'the space between two tags kept');
+    eq(W.tipText({ two }), 'red fire', 'and drawn');
     local savedM, savedN = S.macros, S.macro_next;
     S.macros, S.macro_next = {}, nil;
     local id = game.newMacro(game.NO_FOLDER);

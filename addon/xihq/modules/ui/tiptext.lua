@@ -281,9 +281,12 @@ function M.markup(text, size)
     local rows = {};
     for line in (text:gsub('%[[bB][rR]%]', '\n') .. '\n'):gmatch('(.-)\n') do
         local row, stack, pos = { rich = 'spans', size = size }, {}, 1;
+        local gap = '';   -- spaces alone between two tags: put on the next words (wrapping drops a span of only spaces)
         local function put(s)
             if s == '' then return; end
-            row[#row + 1] = { (s:gsub('\1', '[')), stack[#stack] or theme.C.text };
+            if not s:find('%S') then gap = gap .. s; return; end
+            row[#row + 1] = { gap .. (s:gsub('\1', '[')), stack[#stack] or theme.C.text };
+            gap = '';
         end
         while true do
             local a, b, tag = line:find('%[([^%]]*)%]', pos);
