@@ -47,7 +47,7 @@ local function reset(S)
         [10] = { x = 0, y = 20, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 },   -- someone behind 5
     };
     shownNow, eventNow, lockedOn, nearList, wallNow, art = true, false, false, {}, false, nil;
-    M.nearCache, M.walls, M.grounds = nil, {}, {};
+    M.nearCache, M.walls, M.grounds, M.sights = nil, {}, {}, {};
     M.main, M.subIdx = 0, 0;
     M.sys = {
         now = function () return 1.5; end,
@@ -65,6 +65,7 @@ local function reset(S)
         where = function (i) local e = world[i]; if e then return e.x, e.y, e.z; end end,
         walled = function () return wallNow; end,
         floor = function () return nil; end,
+        hidden = function () return false; end,
         vfx = function (name) return art and art.vfx[name] and { ptr = name } or nil; end,
         cursor = function (n) if art and art.cursor[n] then return { ptr = 'cursor' .. n }, 0, 0, 1, 1, 72, 124; end end,
         locked = function () return lockedOn; end,
@@ -426,6 +427,30 @@ test('on a slope the ring lies on the ground: higher uphill, at the feet with no
     M.grounds = {};
     M.draw(); M.draw();
     eq(n, M.GROUND_N, 'once for both frames');
+end);
+
+test('a wall between the camera and part of the ring (a fence) hides that part; the arrow stays', function ()
+    reset();
+    M.main = 7;
+    M.draw();
+    local whole, arrow = M.dl.lines, M.dl.quads;
+    -- a fence in front: the near half of the ring (toward the camera, y < 12) is behind it
+    M.sys.hidden = function (_, x, z, y) return y < 12; end
+    M.sights = {};
+    M.draw();
+    ok(M.dl.lines < whole * 0.75 and M.dl.lines > 0, ('near half hidden: %d of %d'):format(M.dl.lines, whole));
+    -- all of it behind the fence
+    M.sys.hidden = function () return true; end
+    M.sights = {};
+    M.draw();
+    eq(M.dl.lines, 0, 'none of it');
+    ok(M.dl.quads > 0, 'the arrow still drawn');
+    -- looked at again only after a while
+    local n = 0;
+    M.sys.hidden = function () n = n + 1; return false; end
+    M.sights = {};
+    M.draw(); M.draw();
+    eq(n, M.SIGHT_N, 'once for both frames');
 end);
 
 test('/xihq targetmark probe says what the target is taken for', function ()

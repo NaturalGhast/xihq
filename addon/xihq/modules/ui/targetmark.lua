@@ -116,6 +116,13 @@ M.sys = {
         end
         return (lo + hi) / 2;
     end,
+    ---Whether a wall stands between the camera and the point (x, height z, y). False when unknown.
+    hidden = function (cam, x, z, y)
+        local mesh = require('lib.ximesh').current();
+        if not mesh or not cam or not cam.view then return false; end
+        local ex, ey, ez = M.eye(cam.view);
+        return mesh:blocked(ex, ey, ez, x, z, y);
+    end,
     ---Whether XIHQ's UI is drawn now (classic mode, logged out, the HUD hidden, a zone change, ...).
     shown = function () return require('modules.ui.init').shown(); end,
     event = function () return require('lib.gamestate').event(); end,
@@ -334,6 +341,37 @@ function M.ground(key, x, y, z, r, t)
     end;
 end
 
+M.SIGHT_N = 24;        -- points round a ring looked at from the camera for walls (a fence in front of it)
+M.SIGHT_EVERY = 0.2;   -- seconds between looks
+M.sights = {};
+
+---How much of a ring shows past walls, by angle: a function from an angle to 0..1, from M.SIGHT_N points on it
+---(each hidden when the zone mesh stands between the camera and it), looked at again every M.SIGHT_EVERY
+---seconds. nil when nothing hides it.
+function M.sight(key, cam, x, y, z, r, zf, t)
+    local g = M.sights[key];
+    if not g or t - g.at >= M.SIGHT_EVERY or t < g.at or g.r ~= r
+        or math.abs(g.x - x) + math.abs(g.y - y) > 0.15 then
+        g = { x = x, y = y, r = r, at = t, v = {}, any = false };
+        for i = 0, M.SIGHT_N - 1 do
+            local a = i / M.SIGHT_N * 2 * math.pi;
+            local gz = (zf and zf(a) or z) - 0.15;   -- (just over the ground)
+            local ok, b = pcall(M.sys.hidden, cam, x + math.cos(a) * r, gz, y + math.sin(a) * r);
+            g.v[i] = (ok and b == true) and 0 or 1;
+            if g.v[i] == 0 then g.any = true; end
+        end
+        M.sights[key] = g;
+    end
+    if not g.any then return nil; end
+    local n, v = M.SIGHT_N, g.v;
+    return function (a)
+        local f = (a / (2 * math.pi)) % 1 * n;
+        local i = math.floor(f);
+        local w = f - i;
+        return v[i % n] * (1 - w) + v[(i + 1) % n] * w;
+    end;
+end
+
 ---Screen points round a circle on the ground: { { ix, iy, ox, oy, depth } per step } for the inner (r) and
 ---outer (r2) edge, nil where one falls behind the camera. project: targeting.project. zf: the ground's height
 ---at an angle (M.ground; nil: flat at z).
@@ -382,7 +420,7 @@ M.reaching = reaching;
 
 ---The ring round (x, y, z): arcs of a band with a soft glow round them and a bright inner edge, left out
 ---where a body nearer the camera covers it (covers: from M.cover).
-function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf)
+function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf, seen)
     local n = M.RING_N;
     local turn = t * M.SPIN;
     local band = math.max(0.12, r * 0.13);
@@ -397,7 +435,7 @@ function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf)
         local v = 0;
         if g0 and g1 then
             local mx, my, md = mid(g0, g1);
-            v = M.shows(mx, my, md, covers);
+            v = M.shows(mx, my, md, covers) * (seen and seen(turn + (k + 0.5) / n * 2 * math.pi) or 1);
         end
         if v > 0.02 then
             dl:AddQuadFilled({ g0[1], g0[2] }, { g0[3], g0[4] }, { g1[3], g1[4] }, { g1[1], g1[2] }, col(tint, 0.13 * pa * v));
@@ -408,7 +446,7 @@ function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf)
         local v = 0;
         if q0 and q1 and M.inArc(k, n) then
             local mx, my, md = mid(q0, q1);
-            v = M.shows(mx, my, md, covers);
+            v = M.shows(mx, my, md, covers) * (seen and seen(turn + (k + 0.5) / n * 2 * math.pi) or 1);
         end
         if v > 0.02 then
             dl:AddQuadFilled({ q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] }, col(tint, 0.55 * pa * v));
@@ -529,6 +567,7 @@ end
 ---A picture lying on the ground at (cx, cy, z): its right (+u) along (ux, uy), its top along (vx, vy), hs
 ---yalms from its middle to each side. Hidden as the ring is (covers).
 local function decal(dl, tex, cam, project, cx, cy, z, ux, uy, vx, vy, hs, c, alpha, covers)
+    if alpha <= 0.02 then return; end
     local function at(fu, fv)   -- fu, fv: -1..1 from the middle (fv 1: the top)
         return project(cam, cx + (ux * fu + vx * fv) * hs, z, cy + (uy * fu + vy * fv) * hs);
     end
@@ -546,7 +585,7 @@ end
 
 ---The ring with XIV's art: its band (lines over a glow) round the target; an enemy's open behind it, with
 ---the arrowhead where it faces and chevrons at its sides. False when the art isn't there (draw M.ring).
-function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf)
+function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf, seen)
     local band, glow = M.sys.vfx(M.VFX.band), M.sys.vfx(M.VFX.bandGlow);
     if not band then return false; end
     local n = M.RING_N;
@@ -562,7 +601,8 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf)
         for k = 0, n - 1 do
             local q0, q1 = pts[k], pts[k + 1];
             if q0 and q1 and not (open and k >= lo and k < hi) then
-                local v = M.shows((q0[1] + q1[1]) / 2, (q0[2] + q1[2]) / 2, q0[5] and q1[5] and (q0[5] + q1[5]) / 2, covers);
+                local v = M.shows((q0[1] + q1[1]) / 2, (q0[2] + q1[2]) / 2, q0[5] and q1[5] and (q0[5] + q1[5]) / 2, covers)
+                    * (seen and seen((face or 0) + (k + 0.5) / n * 2 * math.pi) or 1);
                 if v > 0.02 then
                     -- across the band: the strip's width; along it, only the strip's middle (its ends are capped)
                     dl:AddImageQuad(tex.ptr, { q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] },
@@ -579,16 +619,18 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf)
         local hs = math.max(0.3, r * 0.3);
         local cx, cy = e.x + fx * (r + hs * 0.55), e.y + fy * (r + hs * 0.55);
         local hz = zf and zf(face) or e.z;
-        if headGlow then decal(dl, headGlow, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs * 1.15, tint, 0.6 * a, covers); end
-        if head then decal(dl, head, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs, lit, a, covers); end
+        local hv = seen and seen(face) or 1;
+        if headGlow then decal(dl, headGlow, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs * 1.15, tint, 0.6 * a * hv, covers); end
+        if head then decal(dl, head, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs, lit, a * hv, covers); end
         local chev, chevGlow = M.sys.vfx(M.VFX.chev), M.sys.vfx(M.VFX.chevGlow);
         for _, side in ipairs({ -1, 1 }) do
             local ox, oy = -fy * side, fx * side;   -- out from the flank
             local hc = math.max(0.2, r * 0.18);
             local qx, qy = e.x + ox * (r + hc * 0.9), e.y + oy * (r + hc * 0.9);
             local qz = zf and zf(math.atan2(oy, ox)) or e.z;
-            if chevGlow then decal(dl, chevGlow, cam, project, qx, qy, qz, ox, oy, fx, fy, hc * 1.15, tint, 0.6 * a, covers); end
-            if chev then decal(dl, chev, cam, project, qx, qy, qz, ox, oy, fx, fy, hc, lit, a, covers); end
+            local qv = seen and seen(math.atan2(oy, ox)) or 1;
+            if chevGlow then decal(dl, chevGlow, cam, project, qx, qy, qz, ox, oy, fx, fy, hc * 1.15, tint, 0.6 * a * qv, covers); end
+            if chev then decal(dl, chev, cam, project, qx, qy, qz, ox, oy, fx, fy, hc, lit, a * qv, covers); end
         end
     end
     return true;
@@ -667,8 +709,10 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local covers = { M.cover(cam, project, e) };
         for _, c in ipairs(others) do covers[#covers + 1] = c; end
         local zf = M.ground(opts.idx or 'self', e.x, e.y, e.z, r, t);
-        if not M.xivRing(dl, cam, project, e, r, tint, a, covers, opts.kind == 'enemy', zf) then
-            M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers, zf);
+        -- a wall (a fence) between the camera and part of the ring hides that part
+        local seen = M.sight(opts.idx or 'self', cam, e.x, e.y, e.z, r, zf, t);
+        if not M.xivRing(dl, cam, project, e, r, tint, a, covers, opts.kind == 'enemy', zf, seen) then
+            M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers, zf, seen);
         end
     end
     if opts.arrow then
