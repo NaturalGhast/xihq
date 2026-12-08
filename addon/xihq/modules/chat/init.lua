@@ -439,10 +439,36 @@ function M.gameLineText()
     return M.cleanText(okU and text or raw);
 end
 
+---Whether the chat is on screen: on, in the world (or between zones), the interface not hidden.
+function M.shown()
+    if not S.enabled then return false; end
+    local zoning = package.loaded['modules.ui.zoning'];
+    local between = zoning and zoning.betweenZones and zoning.betweenZones();
+    if not (gamestate.loggedIn() or between) or gamestate.interfaceHidden() then return false; end
+    return true;
+end
+
+---The input line held while the chat isn't on screen (logged out, say): it could never be typed in or
+---closed, so it's dropped and the keyboard goes back to the game.
+function M.letGo()
+    if not (C.typing or C.openWith ~= nil or C.opening ~= nil or C.suppress) then return false; end
+    if M.shown() then return false; end
+    C.typing, C.openWith, C.opening, C.suppress, C.closeAt = false, nil, nil, false, nil;
+    C.inputGen = (C.inputGen or 0) + 1;
+    dbg('the chat isn\'t shown: its input line dropped, the keys back to the game');
+    return true;
+end
+
 ---Each frame: the game's own chat line, open while XIHQ's chat is on, is handed over to XIHQ's.
 function M.takeGameLine()
     local open = M.gameInputOpen();
     local t = M.takeover;
+    -- the chat not on screen: the game's line is the game's
+    if not M.shown() then
+        M.takeover = nil;
+        M.letGo();
+        return;
+    end
     if not open then
         local okM, m = pcall(gamestate.menu);
         M.before = okM and m or '';
@@ -556,6 +582,7 @@ end
 
 function M.key_state(e)
     if not e.data_raw then return; end
+    M.letGo();
     local p = ffi.cast('uint8_t*', e.data_raw);
     if not owned() then
         if M.closedJustNow() then
@@ -1928,10 +1955,8 @@ end
 
 ---d3d_present: draws the window.
 function M.draw(scale)
-    if not S.enabled then return; end
     -- up through a zone change too (the loading screen), when the character is between zones
-    local zoningNow = package.loaded['modules.ui.zoning'] and package.loaded['modules.ui.zoning'].betweenZones();
-    if not (gamestate.loggedIn() or zoningNow) or gamestate.interfaceHidden() then return; end
+    if not M.shown() then M.letGo(); return; end
     -- Over the world like the HUD: its colours stay readable on any theme (put back after drawing).
     local hud = theme.forHud ~= nil and pcall(theme.forHud, true);
 

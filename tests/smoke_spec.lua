@@ -262,6 +262,41 @@ test('a zone change: the chat stays up through the load, between zones', functio
     party.GetMemberTargetIndex = realIdx;
 end);
 
+test('out of the world, the chat never holds the keys: no takeover, a held line let go, Esc and W reach the game', function ()
+    local ffi = require('ffi');
+    local Z = require('modules.ui.zoning');
+    local realIdx, realOpen = party.GetMemberTargetIndex, chatManager.IsInputOpen;
+    local savedState = Z.state;
+    party.GetMemberTargetIndex = function () return 0; end   -- not in the world
+    Z.state = 'idle';
+    -- the game's own line opens ("/"): left to the game, and nothing of XIHQ's opens after
+    local open = 17;
+    chatManager.IsInputOpen = function () return open; end
+    local escs = 0;
+    local realClose = chat.closeGameLine;
+    chat.closeGameLine = function () escs = escs + 1; end
+    chat.C.openWith, chat.C.typing, chat.C.suppress, chat.C.opening = nil, false, false, nil;
+    chat.takeover = nil;
+    chat.takeGameLine();
+    eq(escs, 0, 'the game\'s line left alone');
+    open = 0;
+    chat.takeGameLine();
+    eq(chat.C.openWith, nil, 'no XIHQ line opened');
+    -- a line held anyway (opened just before leaving the world): let go, the keys go through
+    chat.C.openWith, chat.C.suppress = '/', true;
+    local buf = ffi.new('uint8_t[256]');
+    buf[0x11], buf[0x01] = 0x80, 0x80;   -- W, Esc
+    chat.key_state({ data_raw = buf });
+    eq(chat.C.openWith, nil, 'the line dropped');
+    eq(chat.C.suppress, false, 'not holding the keyboard');
+    eq(buf[0x11], 0x80, 'W reaches the game');
+    eq(buf[0x01], 0x80, 'Esc reaches the game');
+    chat.closeGameLine = realClose;
+    party.GetMemberTargetIndex, chatManager.IsInputOpen = realIdx, realOpen;
+    Z.state = savedState;
+    chat.takeover = nil;
+end);
+
 test('hiding the log keeps the line and tabs, and showing it again works', function ()
     chat.setLogHidden(true);
     eq(settings.log_hidden, true, 'hidden');
