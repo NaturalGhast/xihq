@@ -97,8 +97,9 @@ local origin;         -- how the lock now came: 'fresh' (from nothing: the key, 
 local freshTarget;    -- the target a fresh lock was taken on
 local fullAt;         -- when the lock now was first seen full
 local lastState;      -- the flags and indexes last logged
-local esc;            -- Esc's steps: { step = 'disengage' | 'lock' | 'target', at = time the step began }
+local esc;            -- Esc's steps: { step = 'disengage' | 'release' | 'lock' | 'target', at = time the step began }
 local ESC_DISENGAGE = 3;   -- seconds the game may take to disengage
+local ESC_RELEASE = 0.5;   -- seconds after it the game may take to let go of its lock by itself
 M.tracks = nil;       -- the game's lock index follows the lock (seen on a fresh lock); nil: not known yet
 
 local function lockIndex()
@@ -184,11 +185,21 @@ local function escSteps(t, any, tgt)
             return;
         end
         debug.log('lock: Esc: disengaged (%.2f s)', t - esc.at);
-        if any and M.allowed() then
-            M.sys.press();
-            esc = { step = 'lock', at = t };
-            debug.log('lock: Esc: the lock off');
-            return;
+        esc = { step = 'release', at = t };
+    end
+    -- the game lets go of its lock as the fight ends, over a few frames (in game: half a lock the frame it
+    -- disengaged): its key pressed then put the lock back on. Pressed only if it holds on past ESC_RELEASE.
+    if esc.step == 'release' then
+        if any then
+            if t - esc.at < ESC_RELEASE then return; end
+            if M.allowed() then
+                M.sys.press();
+                esc = { step = 'lock', at = t };
+                debug.log('lock: Esc: the game kept its lock after the fight: the lock off');
+                return;
+            end
+        else
+            debug.log('lock: Esc: the game let go of its lock with the fight');
         end
         esc.step = 'target';
     end

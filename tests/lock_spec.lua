@@ -385,8 +385,8 @@ test('Esc fighting, locked on: one Esc disengages, then the lock and the target 
     eq(lock.escape(), true, 'Esc taken');
     eq(f.disengages, 1, '/attackoff');
     eq(game.presses, 0, 'the lock not yet');
-    f.step(10);
-    eq(game.presses, 1, 'disengaged: the lock key (off)');
+    f.step(30);
+    eq(game.presses, 1, 'disengaged, the game still locked: the lock key (off)');
     eq(game.locked, false, 'lock off');
     eq(f.escs, 1, 'then an Esc for the target');
     eq(game.target, 0, 'untargeted');
@@ -414,6 +414,51 @@ test('Esc fighting with no lock (or an attack that hangs: the command menu stuck
     eq(f.disengages, 1);
     f.step(5);
     eq(game.presses, 0); eq(f.escs, 1); eq(game.target, 0, 'untargeted');
+    fightDone();
+end);
+
+-- In game (5376.98): the game's own lock from engaging went half off the frame it disengaged; the lock key pressed
+-- then put it back on ("the game kept its lock", then "on with the game") and the target stayed.
+test("Esc fighting with the game's own lock: it lets go over a few frames, and its key is never pressed into that", function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    local f = fightSetup(false);
+    frames(10);
+    eq(lock.on, true, 'on with the game');
+    local release, relocked = nil, false;
+    local pressWas = lock.sys.press;
+    lock.sys.press = function () game.presses = game.presses + 1; if release then relocked = true; end end
+    lock.escape();
+    for _ = 1, 40 do
+        if f.pendingOff then
+            f.pendingOff, f.fighting = false, false;
+            game.camOnly, release = true, 4;                  -- half a lock, for a few frames
+        elseif release then
+            release = release - 1;
+            if release == 0 then release = nil; game.locked, game.camOnly = relocked, false; end
+        end
+        frames(1);
+    end
+    eq(relocked, false, 'no lock key while the game let go');
+    eq(game.presses, 0, 'no lock key at all');
+    eq(game.locked, false, 'the lock off');
+    eq(game.target, 0, 'untargeted');
+    eq(lock.on, false, 'the lock not back on');
+    lock.sys.press = pressWas;
+    fightDone();
+end);
+
+test('Esc fighting, the game keeping its lock after the fight: the lock key once it settled, then the target', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    local f = fightSetup(false);
+    frames(10);
+    lock.escape();
+    f.step(5);
+    eq(game.presses, 0, 'not at once: the game may let go by itself');
+    f.step(20);
+    eq(game.presses, 1, 'then pressed');
+    eq(game.locked, false); eq(game.target, 0, 'untargeted');
     fightDone();
 end);
 
