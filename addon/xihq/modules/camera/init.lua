@@ -784,11 +784,17 @@ local function apply(phase)
     -- angle the camera is at now against the one written, both seen from the point orbited now. Only while those
     -- keys are held: the game also nudges the camera up and down over the ground, which would creep the pitch (in
     -- game: a steep pitch held after a reload, that only a mouse look could level).
-    if (phase == 'present' or phase == 'end') and O.adopt and L.camKeys and O.wrote then
-        local _, now = orbit.angles(cam, focal);
-        local _, wrote = orbit.angles(O.wrote, focal);
+    -- So do its camera left / right (the arrow keys, as its J / L): the turn it makes there is taken at end too (at
+    -- present it's already undone; in game Left didn't turn the camera at all).
+    if (phase == 'present' or phase == 'end') and O.adopt and (L.camKeys or L.camTurnKeys) and O.wrote then
+        local yawNow, now = orbit.angles(cam, focal);
+        local yawWrote, wrote = orbit.angles(O.wrote, focal);
         local tilted = now - wrote;
-        if math.abs(tilted) > 0.001 and math.abs(tilted) < 0.2 then O.pitch = clampPitch(O.pitch + tilted); end
+        if L.camKeys and math.abs(tilted) > 0.001 and math.abs(tilted) < 0.2 then O.pitch = clampPitch(O.pitch + tilted); end
+        local turned = orbit.angleDiff(yawNow, yawWrote);
+        if phase == 'end' and L.camTurnKeys and math.abs(turned) > 0.001 and math.abs(turned) < 0.3 then
+            O.yaw = math.atan2(math.sin(O.yaw + turned), math.cos(O.yaw + turned));
+        end
     end
     -- camtrace while steering: which way the game's camera looks after its own code ran (its heading),
     -- against ours, and how far it moved the camera sideways across the ground (+ left of the view).
@@ -1079,6 +1085,7 @@ local EASE_TIME = 0.12;   -- seconds for the camera to come about two thirds of 
 local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
 local DIK_LSHIFT, DIK_RSHIFT = 0x2A, 0x36;
 local DIK_CAM_UP, DIK_CAM_DOWN = 0x17, 0x25;   -- the game's camera up / down (I, K)
+local DIK_CAM_LEFT, DIK_CAM_RIGHT = 0x24, 0x26;   -- and left / right (J, L)
 
 local function stopAutoRun(why)
     L.steerRun, L.runYawNow, L.runYawSent = nil, nil, nil;
@@ -1645,6 +1652,7 @@ function M.key_state(e)
     L.moveKeys = p[DIK_W] >= 0x80 or p[DIK_S] >= 0x80 or p[DIK_A] >= 0x80 or p[DIK_D] >= 0x80;
     -- the game's camera up / down held (its I / K: the arrow keys reach it so; XIHQ's own keys never do)
     L.camKeys = p[DIK_CAM_UP] >= 0x80 or p[DIK_CAM_DOWN] >= 0x80;
+    L.camTurnKeys = p[DIK_CAM_LEFT] >= 0x80 or p[DIK_CAM_RIGHT] >= 0x80;
     -- During free look a strafe (Shift with a movement key: XIHQ's Q/E, its back-up, the game's own) and any move
     -- while locked on stay the game's: run with auto-run they turned the character to run that way (it ran
     -- "forward" instead of sideways, and off its circle round the target).

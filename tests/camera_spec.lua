@@ -830,6 +830,28 @@ test("the game's camera up / down tilting between XIHQ's writes (begin to end, a
     near(camera.O.pitch, pitch0 + 0.1, 'not kept', 1e-3);
 end);
 
+test("the game's camera left / right (the arrow keys, as its J / L) turning between XIHQ's writes is kept; without them not", function ()
+    clock = clock + 1.5; camera.update();
+    local yaw0 = camera.O.yaw;
+    keys({ 0x24 });                                            -- J held (the left arrow)
+    for _ = 1, 5 do
+        camera.update();
+        camera.beginScene(true);
+        local c, f = getCam();                                 -- the game's camera code: round a little
+        local yaw, p, d = orbit.angles(c, f);
+        setCam(orbit.position(f, yaw + 0.03, p, d), f);
+        camera.endScene(true);
+    end
+    near(camera.O.yaw, yaw0 + 0.15, 'five frames of 0.03 kept', 1e-3);
+    keys({});
+    camera.update(); camera.beginScene(true);
+    local c, f = getCam();
+    local yaw, p, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw + 0.03, p, d), f);            -- the game's own swing, no key held
+    camera.endScene(true);
+    near(camera.O.yaw, yaw0 + 0.15, 'not kept', 1e-3);
+end);
+
 test('first person, lock-on and zoning give the camera back to the game', function ()
     eq(camera.O.active, true);
     af.firstPerson = 1;
