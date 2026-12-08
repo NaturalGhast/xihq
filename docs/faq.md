@@ -4,12 +4,12 @@
 - [How do I get the XIV look?](#how-do-i-get-the-xiv-look)
 - [Does XIHQ include any XIV files?](#does-xihq-include-any-xiv-files)
 - [How do I get the normal XI interface back?](#how-do-i-get-the-normal-xi-interface-back)
-- [What about XIUI and other UI add-ons?](#what-about-xiui-and-other-ui-add-ons)
+- [What if I'm using XIUI, Minimap or other UI add-ons?](#what-if-im-using-xiui-minimap-or-other-ui-add-ons)
 - [Can I change the keys?](#can-i-change-the-keys)
 - [How do I jump?](#how-do-i-jump)
 - [Does it work on Linux and the Steam Deck?](#does-it-work-on-linux-and-the-steam-deck)
-- [I used xifui. What happens to my settings?](#i-used-xifui-what-happens-to-my-settings)
-- [I saw part of the old XI interface. Where do I report it?](#i-saw-part-of-the-old-xi-interface-where-do-i-report-it)
+- [What happens to my settings if I used xifui?](#what-happens-to-my-settings-if-i-used-xifui)
+- [Where do I report the old XI interface showing?](#where-do-i-report-the-old-xi-interface-showing)
 - [Where do I report bugs?](#where-do-i-report-bugs)
 
 ## Can I use XIHQ on another server?
@@ -70,7 +70,7 @@ chat log and controls, as without XIHQ. Ctrl+Shift+X again, or `/xihq on`, bring
 - To turn off just one part instead: `/xihq ui off` (windows and HUD), `/xihq chat off`, or
   `/xihq camera off`.
 
-## What about XIUI and other UI add-ons?
+## What if I'm using XIUI, Minimap or other UI add-ons?
 
 Some add-ons draw what XIHQ draws or use the same keys: XIUI, HXUI, ConsolidatedUI, tparty, distance,
 tHotBar, tCrossBar, the Minimap plugin and minimapmon. When XIHQ loads beside one, it asks:
@@ -116,13 +116,13 @@ been played on Linux yet**: the mouse, keys and jump are the parts most likely t
 
 More: [Linux and the Steam Deck](linux.md).
 
-## I used xifui. What happens to my settings?
+## What happens to my settings if I used xifui?
 
 XIHQ was called xifui before this beta. On its first load XIHQ copies your settings from
 `Ashita\config\addons\xifui`; the old folder is left as it was. Remove the old `Ashita\addons\xifui`
 folder so only XIHQ loads.
 
-## I saw part of the old XI interface. Where do I report it?
+## Where do I report the old XI interface showing?
 
 XIHQ aims to replace XI's interface completely, so any of the game's own windows, menus or HUD pieces
 showing while XIHQ is on is a bug. Please report it (see [below](#where-do-i-report-bugs)) with:
