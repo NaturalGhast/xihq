@@ -377,16 +377,18 @@ local function edged(dl, x, y, text, col, size, s)
     end
     W.text(dl, x, y, text, col, size, true, false);
 end
+M.edged = edged;
 
----Your place on a zoomed-out map: a blue pin, its point at x, y.
-function M.pin(dl, x, y, s)
+---Your place on a zoomed-out map: a blue pin (or col), its point at x, y.
+function M.pin(dl, x, y, s, col)
     local r = 6.5 * s;
     local cy = y - 14 * s;
     local white = theme.u32({ 1, 1, 1 }, 0.95);
+    local fill = theme.u32(col or M.PIN);
     dl:AddCircleFilled({ x, cy }, r + 1.6 * s, white, 18);
     dl:AddTriangleFilled({ x - r * 0.95, cy + r * 0.45 }, { x + r * 0.95, cy + r * 0.45 }, { x, y + 1.2 * s }, white);
-    dl:AddCircleFilled({ x, cy }, r, theme.u32(M.PIN), 18);
-    dl:AddTriangleFilled({ x - r * 0.8, cy + r * 0.55 }, { x + r * 0.8, cy + r * 0.55 }, { x, y - 1 * s }, theme.u32(M.PIN));
+    dl:AddCircleFilled({ x, cy }, r, fill, 18);
+    dl:AddTriangleFilled({ x - r * 0.8, cy + r * 0.55 }, { x + r * 0.8, cy + r * 0.55 }, { x, y - 1 * s }, fill);
     dl:AddCircleFilled({ x, cy }, r * 0.4, white, 12);
 end
 

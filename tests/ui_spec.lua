@@ -2684,6 +2684,41 @@ test('area map: regions, a zone\'s maps, you and your party on it, and markers',
     area.list = nil;
 end);
 
+test('Home Point map: the zone\'s map beside "Teleport where?", on the Home Point of the row you\'re on', function ()
+    local hpmap = require('modules.ui.hpmap');
+    local choice = require('modules.ui.windows.choice');
+    local maps = require('lib.maps');
+    local hps = require('lib.homepoints');
+    local saved = { hpmap.zoneName, maps.rowsRead, maps.picture, choice.q, choice.box, choice.rows };
+    hpmap.zoneName = function (id) return ({ [241] = 'Windurst Woods', [230] = "Southern San d'Oria" })[id]; end
+    eq(hpmap.zoneOf('Teleport where?(Windurst Woods)'), 241, 'the zone in the brackets');
+    eq(hpmap.zoneOf('Teleport where?'), nil, 'no zone named');
+    eq(hpmap.number('Home Point #2') .. ' ' .. tostring(hpmap.number('Nowhere')), '2 nil', 'a row\'s number');
+    eq(hps.find(241, 2).x .. ',' .. hps.find(241, 2).y, '107,-56', 'the server\'s Windurst Woods #2 (x, z)');
+    local q = { question = 'Teleport where?(Windurst Woods)', cursor = 2, keyed = true,
+        list = { { 'Nowhere', 0 }, { 'Home Point #2', 1 }, { 'Home Point #4', 3 } } };
+    local tg = hpmap.target(q, 2);
+    eq(tg.zone .. ' ' .. tg.n .. ' ' .. #tg.others, '241 2 1', 'Home Point #2, #4 the other');
+    eq(hpmap.target(q, 1), nil, 'Nowhere: no map');
+    eq(hpmap.target({ question = 'Which one?', list = q.list }, 2), nil, 'not a Home Point question');
+    -- drawn beside the box, on the map with the Home Point
+    maps.rowsRead = { { zone = 241, map = 0, kind = 0, scale = 4, group = 3, image = 177, offX = -256, offY = -288 } };
+    maps.picture = function () return { ptr = 1 }; end
+    choice.q, choice.box, choice.rows = q, { 100, 100, 400, 300 }, { { 106, 140, 394, 164 }, { 106, 164, 394, 188 }, { 106, 188, 394, 212 } };
+    hpmap.draw();
+    eq(hpmap.shown and (hpmap.shown.zone .. ' ' .. hpmap.shown.n .. ' ' .. hpmap.shown.map), '241 2 0', 'the map of #2');
+    eq(hpmap.shown.at[1] > 400, true, 'right of the box');
+    q.cursor = 3;
+    hpmap.draw();
+    eq(hpmap.shown.n, 4, 'moved down to #4: on it');
+    q.cursor = 1;
+    hpmap.draw();
+    eq(hpmap.shown, nil, 'on Nowhere: none');
+    local x = hpmap.place({ 1500, 100, 1900, 300 }, 1920, 1080, 440, 1);
+    eq(x < 1500, true, 'no room on the right: on the left');
+    hpmap.zoneName, maps.rowsRead, maps.picture, choice.q, choice.box, choice.rows = unpack(saved);
+end);
+
 test('windows: every framed one resizes by its corner, HUD pieces do not; the map is titled with its area', function ()
     local wm = ui.wm;
     local framed = 0;

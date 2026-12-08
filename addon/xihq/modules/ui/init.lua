@@ -402,6 +402,9 @@ function M.draw(scale)
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end
         if not ok and not M.talkWarned then M.talkWarned = true; print('[XIHQ] talk: ' .. tostring(err)); end
+        -- a Home Point's "Teleport where?": the map on the Home Point the choice is on
+        local okH, errH = pcall(require('modules.ui.hpmap').draw);
+        if not okH and not M.hpWarned then M.hpWarned = true; debug.log('home point map: %s', tostring(errH)); end
     end
     pcall(M.windowCursor);
     pcall(require('modules.ui.cursor').frame, M.S);   -- over the world: what a right-click there would do
