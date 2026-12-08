@@ -19,7 +19,8 @@ from common import ELEMENTS, HOME, style
 XIVREF = HOME / "xivref"
 ANCHORS = HOME / "anchors"
 WEIGHTS = {"align": 0.45, "style": 0.30, "read": 0.25}
-DEFAULT_READ = {"contrast_min": 3.0, "coverage_min": 0.25, "coverage_max": 0.65, "blobs_max": 5}
+DEFAULT_READ = {"contrast_min": 3.0, "coverage_min": 0.25, "coverage_max": 0.65, "blobs_max": 5, "dim_min": 1.4,
+                "dominance_min": 0.50}
 
 
 def read_rules():
@@ -36,6 +37,9 @@ def read_rules():
         r["coverage_min"], r["coverage_max"] = float(cov[0]), float(cov[1])
     if (t.get("components") or {}).get("hard_max"):
         r["blobs_max"] = int(t["components"]["hard_max"])
+    cal = HOME / "calibration.json"   # gates set from the pilot's reviewed picks (the guide's "set from the pilot")
+    if cal.exists():
+        r.update({k: v for k, v in json.loads(cal.read_text("utf-8")).items() if k in r})
     return r
 
 
@@ -48,37 +52,50 @@ def _lum(rgb):
     return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
 
 
+SUBJECT_T = 0.30   # colour distance (0-1) from the outer ring's median that counts as subject (pilot-set)
+
+
+def subject_mask(a40):
+    """The subject at 40 px: what differs from the background, taken as the median colour of the outer 3 px ring
+    (the style guide's least_outer_ring rule). Includes the subject's glow, which reads as part of it at 40 px."""
+    import numpy as np
+    ring = np.concatenate([a40[:3].reshape(-1, 3), a40[-3:].reshape(-1, 3), a40[:, :3].reshape(-1, 3),
+                           a40[:, -3:].reshape(-1, 3)])
+    d = np.sqrt(((a40 - np.median(ring, axis=0)) ** 2).sum(-1)) / 255.0
+    return d > SUBJECT_T
+
+
+def frame_sides(path, depth=10, ref=16, step=0.05, share=0.7):
+    """How many sides carry a drawn frame: a line within 10 px of the edge, brighter than the art 16 px in, along
+    at least 70 % of the side (at 128 px). A frame or a rounded tile lights 3-4 sides; clean art 0-1."""
+    import numpy as np
+    from PIL import Image
+    L = _lum(np.asarray(Image.open(path).convert("RGB"), dtype=np.float64))
+    n = L.shape[0]
+    count = 0
+    for S in (L, L[::-1], L.T, L.T[::-1]):
+        inner = S[ref, 8:n - 8]
+        if max(float(((S[d, 8:n - 8] - inner) > step).mean()) for d in range(1, depth)) >= share:
+            count += 1
+    return count
+
+
 def readability(path: pathlib.Path, rules=None):
-    """At 40 px: contrast ratio subject vs. background (Otsu split on luminance), subject coverage, blob count."""
+    """At 40 px: WCAG contrast between the subject and the rest, subject coverage, blob count; and frames."""
     import numpy as np
     from PIL import Image
     rules = rules or read_rules()
     im = Image.open(path).convert("RGB").resize((40, 40), Image.LANCZOS)
-    L = _lum(np.asarray(im, dtype=np.float64))
-    hist, edges = np.histogram(L, bins=64, range=(0, 1))
-    best, t = -1, 0.5
-    total = L.size
-    for i in range(1, 64):
-        w0, w1 = hist[:i].sum() / total, hist[i:].sum() / total
-        if w0 == 0 or w1 == 0:
-            continue
-        m0 = (hist[:i] * edges[:i]).sum() / max(1, hist[:i].sum())
-        m1 = (hist[i:] * edges[i:-1]).sum() / max(1, hist[i:].sum())
-        v = w0 * w1 * (m0 - m1) ** 2
-        if v > best:
-            best, t = v, edges[i]
-    hi, lo = L[L >= t], L[L < t]
-    lh, ll = (hi.mean() if hi.size else 1.0), (lo.mean() if lo.size else 0.0)
-    contrast = (lh + 0.05) / (ll + 0.05)
-    # the subject is the part unlike the border
-    border = np.concatenate([L[0], L[-1], L[:, 0], L[:, -1]]).mean()
-    subject = (L >= t) if border < t else (L < t)
+    a = np.asarray(im, dtype=np.float64)
+    L = _lum(a)
+    subject = subject_mask(a)
+    contrast = _ratio(L, subject) if subject.any() and (~subject).any() else 1.0
     coverage = float(subject.mean())
     blobs = _blobs(subject)
-    ok = contrast >= rules["contrast_min"] and rules["coverage_min"] <= coverage <= rules["coverage_max"] \
-        and blobs <= rules["blobs_max"]
-    norm = min(1.0, contrast / 7.0) * 0.6 + (1 - abs(coverage - 0.45) / 0.45) * 0.4
-    return {"contrast": round(float(contrast), 2), "coverage": round(coverage, 3), "blobs": blobs,
+    frames = frame_sides(path)
+    ok = contrast >= rules["contrast_min"] and rules["coverage_min"] <= coverage <= rules["coverage_max"]         and blobs <= rules["blobs_max"] and frames < 3
+    norm = min(1.0, contrast / 7.0) * 0.6 + max(0.0, 1 - abs(coverage - 0.30) / 0.30) * 0.4
+    return {"contrast": round(float(contrast), 2), "coverage": round(coverage, 3), "blobs": blobs, "frames": frames,
             "read_ok": bool(ok), "read": round(float(max(0.0, norm)), 3)}
 
 
@@ -142,7 +159,7 @@ def pixel_checks(path: pathlib.Path, kind="", tiered=False, zones=None):
     a128 = np.asarray(im, dtype=np.float64)
     a40 = np.asarray(im.resize((40, 40), Image.LANCZOS), dtype=np.float64)
     L = _lum(a40)
-    mask = _otsu_mask(L)
+    mask = subject_mask(a40)
     out = {}
     worst = 99.0
     for name, (rgb, alpha) in DIMS.items():
@@ -424,6 +441,11 @@ def _anchor_centroid():
     return c / np.linalg.norm(c)
 
 
+def _read_ok(s, rules):
+    """Readability against the current gates (they may have moved since the candidate was scored)."""
+    return s.get("contrast", 0) >= rules["contrast_min"] and         rules["coverage_min"] <= s.get("coverage", 0) <= rules["coverage_max"] and         s.get("blobs", 99) <= rules["blobs_max"] and s.get("frames", 0) < 3
+
+
 def pick_all(con, repick=False):
     """Per action: the best candidate passing the hard checks; those that also pass the ranked checks (cue,
     corners) come first. None pass -> reroll."""
@@ -431,6 +453,7 @@ def pick_all(con, repick=False):
     allc = sorted(json.loads(sc).get("align_cos", 0) for (sc,) in
                   con.execute("SELECT scores FROM cand WHERE scores IS NOT NULL"))
     centroid = _anchor_centroid()
+    rules = read_rules()
 
     def pct(v):
         if not allc:
@@ -445,7 +468,8 @@ def pick_all(con, repick=False):
         cands = []
         for idx, sc in con.execute("SELECT idx, scores FROM cand WHERE key=? AND round=?", (key, rnd)):
             s = json.loads(sc or "{}")
-            if not s or not s.get("read_ok") or not s.get("dims_ok", True) or s.get("xiv_reject") or s.get("text")                     or s.get("dominance", 1.0) < 0.50:
+            dims = [v for k2, v in s.items() if k2.startswith("dim_")]
+            if not s or not _read_ok(s, rules) or (dims and min(dims) < rules["dim_min"]) or s.get("xiv_reject")                     or s.get("text") or s.get("dominance", 1.0) < rules["dominance_min"]:
                 continue
             sty = 0.0
             if centroid is not None:
@@ -468,3 +492,26 @@ def pick_all(con, repick=False):
             n_re += 1
     con.commit()
     print(f"picked {n_pick}, reroll {n_re}")
+    apply_reviews(con)
+
+
+def apply_reviews(con):
+    """The reviewed choices beat the scorer: the art director's verdicts, then the user's clicks (decisions.json).
+    A verdict applies to the round it was given on (its "round", or 0)."""
+    n = 0
+    for f in (HOME / "review" / "ad-verdicts.json", HOME / "review" / "decisions.json"):
+        if not f.exists():
+            continue
+        for key, v in json.loads(f.read_text("utf-8")).items():
+            row = con.execute("SELECT round FROM action WHERE key=?", (key,)).fetchone()
+            if not row or row[0] != int(v.get("round", 0)):
+                continue
+            verdict = str(v.get("verdict", v.get("action", ""))).upper()
+            if v.get("pick") is not None and verdict in ("ACCEPT", "FIX", "PICK", ""):
+                con.execute("UPDATE action SET picked=?, status='picked/reviewed' WHERE key=?", (int(v["pick"]), key))
+                n += 1
+            elif verdict == "REROLL":
+                con.execute("UPDATE action SET picked=NULL, status='reroll' WHERE key=?", (key,))
+    con.commit()
+    if n:
+        print(f"{n} picks from reviews")

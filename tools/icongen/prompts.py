@@ -16,6 +16,8 @@ from common import ACTIONS_CSV, ELEMENTS, STYLE_GUIDE, style
 # section 10's category column -> the kind it is for
 CATEGORY_KEYS = {"spell": "ma", "spell, non-elemental": "ma_none", "ja": "ja", "pet": "pet", "ws": "ws",
                  "cmd": "cmd", "mount": "mount", "trust": "trust", "trait": "trait"}
+# spell skills whose spells do no damage: their element's shape stays small (style guide D7)
+NON_DAMAGE = {"Healing Magic", "Enhancing Magic", "Enfeebling Magic", "Singing", "Songs", "Geomancy", "Summoning Magic"}
 PET_SUBJECT = {"BST": "a beast companion", "SMN": "a summoned avatar", "PUP": "an automaton", "DRG": "a small wyvern"}
 
 
@@ -98,6 +100,10 @@ def build(r, st, note=""):
     if r["accent"] and kind != "trust":
         a = element(st, r["accent"])
         cue = r.get("cue") or a.get("cue")
+        if kind == "ws":   # the arc already carries the element's shape (CATEGORY line): the short ELEMENT line
+            cue = ""
+        if cue and kind == "ma" and r["category"] in NON_DAMAGE:   # D7: the element's shape kept small
+            cue = "a small touch of " + cue
         parts.append(f"Accent: {a.get('accent_words', r['accent'].lower())} glow and rim light" + (f", {cue}." if cue else "."))
     else:
         c = st["categories"].get(kind if kind in st["categories"] else r["kind"], {})

@@ -29,6 +29,59 @@ def _smooth(t):
     return t * t * (3 - 2 * t)
 
 
+last_detile = {}
+
+
+def detile(im, cfg=None):
+    """Style guide 2, step 1b: crop off a painted tile. Per side, in the band 2-16 % inset, the row with the
+    strongest mean gradient is a line when that gradient is >= 3x the band's median. Three or more sides with lines
+    at insets within 2 % of each other: crop a centred square just inside the innermost plus 1 %, unless the
+    subject's bounding box would then exceed 90 % of the canvas (left framed for the scorer to reject)."""
+    import numpy as np
+    global last_detile
+    cfg = cfg or {}
+    lo, hi = cfg.get("band") or [0.02, 0.16]
+    ratio, need = float(cfg.get("edge_ratio", 3.0)), int(cfg.get("min_sides", 3))
+    tol, pad, bbox_max = float(cfg.get("inset_tol", 0.02)), float(cfg.get("pad", 0.01)), float(cfg.get("max_subject_bbox", 0.90))
+    g = np.asarray(im.convert("L"), dtype=np.float64) / 255.0
+    n = g.shape[0]
+    a, b = max(1, int(lo * n)), int(hi * n)
+    m0, m1 = int(0.15 * n), int(0.85 * n)   # along the side, leave the corners out
+    lines = []
+    for S in (g, g[::-1], g.T, g.T[::-1]):
+        grad = np.abs(np.diff(S[a - 1:b + 1, m0:m1], axis=0)).mean(axis=1)   # grad[i]: between rows a-1+i and a+i
+        i = int(grad.argmax())
+        if grad[i] >= ratio * max(1e-6, float(np.median(grad))):
+            lines.append((a + i) / n)
+    last_detile = {"sides": len(lines), "cropped": False, "framed": False}
+    if len(lines) < need:
+        return im
+    lines.sort()
+    best = None
+    for j in range(len(lines) - need + 1):   # the tightest group of `need` insets
+        grp = lines[j:j + need]
+        if grp[-1] - grp[0] <= 2 * tol and (best is None or grp[-1] - grp[0] < best[-1] - best[0]):
+            best = grp
+    if best is None:
+        return im
+    inset = max(best) + pad
+    k = int(round(inset * n))
+    if k <= 0 or 2 * k >= n - 8:
+        return im
+    out = im.crop((k, k, n - k, n - k))
+    # the subject's bounding box after the crop (what differs from the outer ring's median colour)
+    sm = np.asarray(out.resize((40, 40)).convert("RGB"), dtype=np.float64)
+    ring = np.concatenate([sm[:3].reshape(-1, 3), sm[-3:].reshape(-1, 3), sm[:, :3].reshape(-1, 3), sm[:, -3:].reshape(-1, 3)])
+    mask = np.sqrt(((sm - np.median(ring, axis=0)) ** 2).sum(-1)) / 255.0 > 0.45   # the solid subject, not its glow
+    if mask.any():
+        ys, xs = np.nonzero(mask)
+        if max(ys.max() - ys.min() + 1, xs.max() - xs.min() + 1) / 40.0 > bbox_max:
+            last_detile.update(framed=True)
+            return im
+    last_detile.update(cropped=True, inset=round(inset, 3))
+    return out
+
+
 def finish(src: pathlib.Path, dst: pathlib.Path, s=None):
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
     canvas, f = s or settings()
@@ -38,7 +91,9 @@ def finish(src: pathlib.Path, dst: pathlib.Path, s=None):
     side = min(w, h)
     trim = int(side * float(canvas.get("trim_pct", 0)) / 100)
     x0, y0 = (w - side) // 2 + trim, (h - side) // 2 + trim
-    im = im.crop((x0, y0, x0 + side - 2 * trim, y0 + side - 2 * trim)).resize((n, n), Image.LANCZOS)
+    im = im.crop((x0, y0, x0 + side - 2 * trim, y0 + side - 2 * trim))
+    im = detile(im, f.get("detile"))
+    im = im.resize((n, n), Image.LANCZOS)
     sh = f.get("sharpen") or {}
     im = im.filter(ImageFilter.UnsharpMask(radius=float(sh.get("radius", 0.6)), percent=int(sh.get("percent", 40)),
                                            threshold=int(sh.get("threshold", 2))))

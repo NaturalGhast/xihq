@@ -94,8 +94,9 @@ class Comfy:
         cmd = [str(py), "-s", str(COMFY / "ComfyUI" / "main.py"), "--windows-standalone-build", "--port", str(self.port),
                "--disable-auto-launch", "--output-directory", str(HOME / "comfy-out"),
                "--temp-directory", str(HOME / "comfy-temp")]
-        # dynamic VRAM streams weights from disk while sampling and failed here once (hostbuf_file_reader_read)
-        cmd += os.environ.get("ICONGEN_COMFY_ARGS", "--disable-dynamic-vram").split()
+        # Qwen-Image's copy-on-write weight maps run Windows out of commit (not RAM) when other apps hold a lot of
+        # it: load from the file instead, unpinned. Override with ICONGEN_COMFY_ARGS.
+        cmd += os.environ.get("ICONGEN_COMFY_ARGS", "--fast-disk --disable-pinned-memory").split()
         log.info("starting ComfyUI on %s", self.port)
         out = open(LOGS / "comfyui.log", "ab")
         self.proc = subprocess.Popen(cmd, cwd=str(COMFY), stdout=out, stderr=subprocess.STDOUT)
