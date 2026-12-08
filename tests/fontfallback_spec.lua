@@ -74,6 +74,47 @@ test('the fallbacks go into the font asked for, and the log says they took', fun
     atlas.AddFontFromFileTTF = add;
 end);
 
+test('with no ImFontConfig to make (Ashita): the font\'s own source is borrowed, then put back', function ()
+    _G.ImFontConfig = nil;
+    -- sol's usertype stand-in: a userdata whose fields live in a table; the atlas copies the config as it begins
+    local function source(fields)
+        local u = newproxy(true);
+        getmetatable(u).__index = fields;
+        getmetatable(u).__newindex = fields;
+        return u, fields;
+    end
+    local seen = {};
+    local add = atlas.AddFontFromFileTTF;
+    atlas.AddFontFromFileTTF = function (self, file, size, cfg)
+        local copy;
+        if cfg then
+            copy = {};
+            for k, v in pairs(getmetatable(cfg).__index) do copy[k] = v; end
+            seen[#seen + 1] = copy;
+        end
+        local f = add(self, file, size, copy);
+        if not cfg then f.Sources = { (source({ MergeMode = false, FontNo = 0, Name = file })) }; end
+        return f;
+    end;
+    local font = atlas:AddFontFromFileTTF('segoeui.ttf', 32);
+    local _, src = getmetatable(font.Sources[1]).__index, getmetatable(font.Sources[1]).__index;
+    src.DstFont = font;
+    eq(fb.add(font), 2, 'both merged');
+    eq(font.sources[2], 'seguisym.ttf');
+    eq(font.sources[3], 'YuGothR.ttc');
+    ok(seen[1].MergeMode == true and seen[1].DstFont == font and seen[1].FontNo == 0, 'the call got a merge aimed at the font');
+    eq(src.MergeMode, false, 'its source put back: not merging');
+    eq(src.DstFont, font, 'its source put back: its own font');
+    ok(lines[#lines]:find('note true') and lines[#lines]:find('te true'), 'the log: ' .. lines[#lines]);
+    -- a font with no sources: left alone, the next font still tried
+    local bare = add(atlas, 'other.ttf', 32);
+    eq(fb.add(bare), 0, 'nothing to merge with');
+    local font2 = atlas:AddFontFromFileTTF('chat.ttf', 32);
+    eq(fb.add(font2), 2, 'one failure doesn\'t stop the next font');
+    atlas.AddFontFromFileTTF = add;
+    _G.ImFontConfig = {};
+end);
+
 test('theme.lua merges each font before it adds the next', function ()
     local f = io.open('addon/xihq/modules/ui/theme.lua', 'rb') or io.open('../addon/xihq/modules/ui/theme.lua', 'rb');
     ok(f, 'theme.lua');

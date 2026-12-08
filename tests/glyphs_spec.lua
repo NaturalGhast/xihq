@@ -98,15 +98,14 @@ test('fallback typefaces merged into a font, each with MergeMode and that font a
     rawset(_G, 'ImFontConfig', realCfg);
 end);
 
-test('no ImFontConfig in this Ashita: nothing merged, no error, not tried again', function ()
+test('no ImFontConfig to make and no source to borrow: nothing merged, no error', function ()
     package.loaded['imgui'] = { GetIO = function () return { Fonts = { AddFontFromFileTTF = function () error('no'); end } }; end };
     package.loaded['modules.ui.fontfallback'] = nil;
     local realCfg = rawget(_G, 'ImFontConfig');
     rawset(_G, 'ImFontConfig', nil);
     local fb = require('modules.ui.fontfallback');
     eq(fb.add({}, { 'a.ttf' }), 0);
-    eq(fb.failed, true);
-    eq(fb.add({}, { 'a.ttf' }), 0, 'not again');
+    eq(fb.add({ Sources = {} }, { 'a.ttf' }), 0, 'a font with no sources');
     rawset(_G, 'ImFontConfig', realCfg);
     package.loaded['imgui'] = nil;
     package.loaded['modules.ui.fontfallback'] = nil;
