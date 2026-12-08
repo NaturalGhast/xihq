@@ -440,6 +440,42 @@ test('checks: calls, cycles, gear names', function ()
     eq(#ml.check('/if pet\n/end\n/call A', 5, W), 0, 'fine');
 end);
 
+-- ---------------------------------------------------------------- the debug log
+test('/xihq debug: each command sent, with its depth and time; branches, picks, the end', function ()
+    reset();
+    local NL = string.char(10);
+    local log = {};
+    local realLog = ml.log;
+    ml.log = function (line) log[#log + 1] = line; end
+    macros[1] = { name = 'Pact', text = PACT };
+    know(544);
+    state.pet = 'Ifrit';
+    runText('/call Pact <bp.rage.1>');
+    local all = table.concat(log, NL);
+    truthy(all:find('macro: Test d0 call Pact Punch +0.00', 1, true), 'the call: ' .. all);
+    truthy(all:find('macro: Test d1 sent "/pet "Punch" <t>" +0.10', 1, true), 'a send, a frame later: ' .. all);
+    truthy(all:find('macro: Test d1 line 3 /if: took line 3 ($1 is physical) +1.10', 1, true), 'the branch: ' .. all);
+    truthy(all:find('macro: Test d1 sent "/equipset 42" (BP Physical) +1.10', 1, true), 'after the wait: ' .. all);
+    truthy(all:find('macro: Test done (4 sent, 5.10 s)', 1, true), 'the end: ' .. all);
+    log = {};
+    runText('/first Apogee | Mana Cede');
+    truthy(table.concat(log, NL):find('/first: nothing ready', 1, true), 'a /first');
+    log = {};
+    state.pet = nil;
+    runText('/pet <bp.rage.1>');
+    truthy(table.concat(log, NL):find('macro: Test stopped: No pet. (0 sent', 1, true), 'a stop');
+    log = {};
+    macros[2] = { name = 'Long', text = '/echo a' .. NL .. '/wait 5' .. NL .. '/echo b' };
+    ml.start(2);
+    ml.stopAll();
+    local s2 = table.concat(log, NL);
+    truthy(s2:find('macro: Long start', 1, true) and s2:find('macro: Long stopped: /xihq stop (1 sent', 1, true), s2);
+    log = {};
+    ml.preview('/echo quiet', 'P');
+    eq(#log, 0, 'Preview logs nothing');
+    ml.log = realLog;
+end);
+
 -- ---------------------------------------------------------------- pet moves through a macro
 test('pet moves and summons run through the macros named for the job', function ()
     reset();

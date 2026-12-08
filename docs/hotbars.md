@@ -314,6 +314,8 @@ for SMN's summon list, with the summon as `$1`.
 - One run sends at most 30 commands and lasts at most 60 seconds. At most 4 macros run at once, and a
   macro still running ignores another press.
 - Zoning or being knocked out ends any running macro. `/xihq stop` ends them all.
+- With `/xihq debug` on, `xihq-debug.log` gets a line for each command a macro sends (call depth and seconds
+  since the press), each `/if` branch and `/first` pick, and how the run ended.
 
 ## Your own icons
 

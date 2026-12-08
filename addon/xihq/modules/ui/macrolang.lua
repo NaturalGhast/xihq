@@ -497,9 +497,28 @@ end
 
 -- ------------------------------------------------------------------ a run
 
+-- /xihq debug: a line for each command a run sends, each /if branch and /first pick, and how it ended
+-- (xihq-debug.log). M.log is a seam for the tests.
+M.log = function (line)
+    local okD, d = pcall(require, 'lib.debug');
+    if okD and d and d.on then d.log('%s', line); end
+end
+local function dlog(run, fmt, ...)
+    if run.quiet then return; end
+    local okF, line = pcall(string.format, fmt, ...);
+    if okF then M.log(('macro: %s d%d %s +%.2f'):format(run.name, math.max(0, #run.frames - 1), line,
+        (run.t or run.started) - run.started)); end
+end
+local function ended(run, how)
+    if run.quiet or run.logged then return; end
+    run.logged = true;
+    M.log(('macro: %s %s (%d sent, %.2f s)'):format(run.name, how, run.sent, (run.t or run.started) - run.started));
+end
+
 local function stop(run, why)
     run.done = true;
     run.why = why;
+    ended(run, 'stopped: ' .. tostring(why));
     if why and not run.quiet then run.w.say(why); end
 end
 
@@ -524,6 +543,7 @@ local function call(run, id, name, args, after)
     local prog = M.parse(text);
     if #prog.errors > 0 then stop(run, ('%s: line %d: %s.'):format(name, prog.errors[1].n, prog.errors[1].msg)); return; end
     w.ran(id);
+    dlog(run, 'call %s%s', name, #args > 0 and (' ' .. table.concat(args, ' | ')) or '');
     local f = frame(prog, args, id, name);
     f.after = after;
     run.frames[#run.frames + 1] = f;
@@ -533,6 +553,7 @@ end
 local function send(run, cmd, note)
     if run.sent >= M.MAX_SENT then stop(run, ('%s: stopped at %d commands.'):format(run.name, M.MAX_SENT)); return false; end
     run.sent = run.sent + 1;
+    dlog(run, 'sent "%s"%s', cmd, note and (' (' .. note .. ')') or '');
     run.w.send(cmd, note, run);
     return true;
 end
@@ -564,12 +585,13 @@ end
 function M.step(run, now)
     if run.done then return; end
     if now < (run.wakeAt or 0) then return; end
+    run.t = now;
     if now - run.started > M.MAX_TIME then stop(run, ('%s: stopped after %d seconds.'):format(run.name, M.MAX_TIME)); return; end
     local w = run.w;
     local sentNow = false;   -- one command a frame: the next waits for the next frame
     for _ = 1, 500 do
         local f = run.frames[#run.frames];
-        if not f then run.done = true; return; end
+        if not f then run.done = true; ended(run, 'done'); return; end
         local L = f.prog.lines[f.pc];
         if not L then
             table.remove(run.frames);
@@ -594,8 +616,12 @@ function M.step(run, now)
                 local j = f.pc;
                 while true do
                     local B = f.prog.lines[j];
-                    if B.op == 'else' or B.op == 'end' then f.pc = j + 1; break; end
-                    if M.cond(B.cond, w, f.args) then w.branch(L.n, B.n, f, run); f.pc = j + 1; break; end
+                    if B.op == 'else' then dlog(run, 'line %d /if: took /else (line %d)', L.n, B.n); f.pc = j + 1; break; end
+                    if B.op == 'end' then dlog(run, 'line %d /if: no branch', L.n); f.pc = j + 1; break; end
+                    if M.cond(B.cond, w, f.args) then
+                        dlog(run, 'line %d /if: took line %d (%s)', L.n, B.n, tostring(B.cond));
+                        w.branch(L.n, B.n, f, run); f.pc = j + 1; break;
+                    end
                     j = B.next;
                 end
             elseif op == 'elif' or op == 'else' then
@@ -604,6 +630,7 @@ function M.step(run, now)
                 f.pc = f.pc + 1;
             elseif op == 'stop' then
                 run.done = true;
+                ended(run, ('done at /stop (line %d)'):format(L.n));
                 return;
             elseif (op == 'send' or op == 'gear' or op == 'slot' or op == 'first') and sentNow then
                 return;
@@ -648,6 +675,7 @@ function M.step(run, now)
                 else
                     if run.sent >= M.MAX_SENT then stop(run, ('%s: stopped at %d commands.'):format(run.name, M.MAX_SENT)); return; end
                     run.sent = run.sent + 1;
+                    dlog(run, 'sent "(press) %s" (/slot %s %d)', tostring(a.name or a.kind), tostring(L.bar), L.slot);
                     w.use(a, run);
                     sentNow = true;
                     if wait(L.after) then return; end
@@ -655,6 +683,8 @@ function M.step(run, now)
             elseif op == 'first' then
                 f.pc = f.pc + 1;
                 local what, x, name, args = firstReady(run, L.alts, f.args);
+                dlog(run, 'line %d /first: %s', L.n, what == 'send' and ('picked "' .. x .. '"')
+                    or what == 'call' and ('picked /call ' .. tostring(name)) or 'nothing ready');
                 if what == 'send' then
                     if not send(run, x) then return; end
                     sentNow = true;
@@ -710,15 +740,19 @@ function M.start(id, args, text, name)
     for _, r in ipairs(M.runs) do if not r.done then live = live + 1; end end
     if live >= M.MAX_RUNS then w.say('Too many macros running.'); return false; end
     local run = M.newRun(text, name, id, args, w);
+    M.log(('macro: %s start%s'):format(name, (args and #args > 0) and (' ' .. table.concat(args, ' | ')) or ''));
     M.runs[#M.runs + 1] = run;
     M.step(run, M.now());   -- its first lines now, as a native macro's
     return true;
 end
 
----Ends every run; how many were running.
-function M.stopAll()
+---Ends every run (why: for the debug log); how many were running.
+function M.stopAll(why)
     local n = 0;
-    for _, r in ipairs(M.runs) do if not r.done then n = n + 1; r.done = true; end end
+    local t = M.now();
+    for _, r in ipairs(M.runs) do
+        if not r.done then n = n + 1; r.done = true; r.t = t; ended(r, 'stopped: ' .. (why or '/xihq stop')); end
+    end
     M.runs = {};
     return n;
 end
@@ -727,7 +761,7 @@ end
 function M.tick()
     if #M.runs == 0 then return; end
     local w = M.world();
-    if w.cancelNow and w.cancelNow() then M.stopAll(); return; end
+    if w.cancelNow and w.cancelNow() then M.stopAll('zoning or KO'); return; end
     local now, keep = M.now(), {};
     for _, r in ipairs(M.runs) do
         M.step(r, now);
