@@ -360,6 +360,7 @@ function M.hoverKind(idx)
     if kind == 'player' or kind == 'trust' then return 'examine'; end   -- XIV's lens (a right-click: their menu)
     if kind ~= 'npc' then return nil; end
     local n = name(idx);
+    if not targeting().named(n) then return nil; end   -- none (blanks): no target of XIHQ's
     if M.GATHER[n] then return M.GATHER[n]; end
     if targeting().doorLike(n) then return 'interact'; end
     for _, pat in ipairs(M.OBJECTS) do

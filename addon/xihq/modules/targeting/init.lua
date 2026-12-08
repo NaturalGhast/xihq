@@ -100,9 +100,15 @@ M.UNSEEN = 8;   -- yalms: NPCs the game doesn't draw (an Auction Counter is part
 M.DOOR_H = 3.2;   -- yalms: a door's box (door-like NPCs are drawn as part of the zone; see M.doorLike)
 
 ---Whether an NPC's name is a door's, gate's or lift's: the zone's own pieces are named _xyz (the client
----shows their own names), and some have a name of blanks.
+---shows their own names). Not a name of blanks: those are scenery and the like (Southern San d'Oria's 1822, at
+---a tree), no target of XIHQ's clicks (M.named).
 function M.doorLike(name)
-    return type(name) == 'string' and (name:sub(1, 1) == '_' or name:match('^%s*$') ~= nil);
+    return type(name) == 'string' and name:sub(1, 1) == '_';
+end
+
+---Whether a name is one XIHQ's clicks may target: anything but empty or blanks.
+function M.named(name)
+    return type(name) == 'string' and name:match('%S') ~= nil;
 end
 
 ---Everyone drawn and targetable within reach: { index, x, y, z, h, dist, spawn, unseen }. unseen: also
@@ -123,8 +129,8 @@ function M.people(maxDist, mobsOnly, unseen)
             local isMob = bit.band(spawn, SPAWN_MOB) ~= 0;
             if (not mobsOnly or isMob) and bit.band(spawn, SPAWN_PC + SPAWN_NPC + SPAWN_MOB) ~= 0 then
                 local name = ent:GetName(i);
-                -- (a drawn NPC with no name at all: a door, as the Mog House's exit is)
-                if name and (name ~= '' or (npc and drawn)) then
+                -- (none with no name or one of blanks: scenery and the like; the Mog House's exit is no entity)
+                if M.named(name) then
                     local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
                     local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
                     local alive = not isMob or ((ent:GetHPPercent(i) or 0) > 0 and (ent:GetStatus(i) or 0) ~= 2 and (ent:GetStatus(i) or 0) ~= 3);
@@ -207,8 +213,9 @@ M.NEAR_DIST, M.NEAR_PX = 30, 40;   -- yalms, and pixels of slack: M.near's reach
 ---Whether anyone or anything is near a point of the window, loosely: any named entity the game has (drawn
 ---or not, but not hidden) within M.NEAR_DIST yalms whose door-sized box, widened by M.NEAR_PX, holds it.
 ---A click the game picks with lands on nothing otherwise (its command menu): interact.viaGame asks first.
----Returns the nearest such index, or nil.
-function M.near(px, py)
+---Returns the nearest such index, or nil. slack: pixels of slack (M.NEAR_PX unless given).
+function M.near(px, py, slack)
+    slack = slack or M.NEAR_PX;
     local cam = M.camera();
     if not cam then return nil; end
     local ent, me = mm():GetEntity(), M.myIndex();
@@ -226,8 +233,8 @@ function M.near(px, py)
                     local hx, hy = M.project(cam, x, z - math.max(M.DOOR_H, height(ent, i, ent:GetSpawnFlags(i) or 0)), y);
                     if fx and hx then
                         local tall = math.max(fy - hy, 18);
-                        local half = math.max(tall * 0.6, 12) + M.NEAR_PX;
-                        if px >= fx - half and px <= fx + half and py >= fy - tall - M.NEAR_PX and py <= fy + M.NEAR_PX
+                        local half = math.max(tall * 0.6, 12) + slack;
+                        if px >= fx - half and px <= fx + half and py >= fy - tall - slack and py <= fy + slack
                             and (not bestDepth or depth < bestDepth) then
                             best, bestDepth = i, depth;
                         end
@@ -239,11 +246,11 @@ function M.near(px, py)
     return best;
 end
 
----A door (gate, lift) loosely around a point where XIHQ's own box missed: a door is drawn as part of the zone,
----where its entity's spot may not be the middle of what's drawn (a Mog House's double door: two blank-named
----ones). M.near's box, door-like names only. Index or nil.
+---A door (gate, lift: an _xyz name) a little around a point where XIHQ's own box missed: a door is drawn as part
+---of the zone, where its entity's spot may not be the middle of what's drawn. M.near's box with no slack (a click
+---on open ground beside it isn't on it). Index or nil.
 function M.doorNear(px, py)
-    local ok, idx = pcall(M.near, px, py);
+    local ok, idx = pcall(M.near, px, py, 0);
     if not ok or not idx then return nil; end
     local okN, n = pcall(function () return mm():GetEntity():GetName(idx); end);
     if okN and M.doorLike(n) then return idx; end

@@ -235,7 +235,7 @@ test('hover: the cursor kind is what a right-click would do', function ()
     eq(interact.hoverKind(5), 'attack', 'an enemy');
     eq(interact.hoverKind(7), 'talk', 'an NPC');
     eq(interact.hoverKind(8), 'interact', 'a door (_xyz)');
-    eq(interact.hoverKind(13), 'interact', 'a blank-named thing');
+    eq(interact.hoverKind(13), nil, 'a blank-named thing: nothing (scenery, no target)');
     eq(interact.hoverKind(11), 'interact', '???');
     eq(interact.hoverKind(12), 'interact', 'a Home Point');
     eq(interact.hoverKind(14), 'interact', 'the Auction Counter');
@@ -244,7 +244,8 @@ test('hover: the cursor kind is what a right-click would do', function ()
     eq(interact.hoverKind(1), nil, 'yourself');
     eq(interact.hoverKind(2), 'examine', "a player: XIV's lens (a right-click: their menu)");
     eq(interact.hoverKind(nil), nil, 'nobody');
-    eq(targeting.doorLike('_6t2'), true); eq(targeting.doorLike('Perley'), false); eq(targeting.doorLike(''), true);
+    eq(targeting.doorLike('_6t2'), true); eq(targeting.doorLike('Perley'), false); eq(targeting.doorLike(''), false);
+    eq(targeting.doorLike('   '), false, 'blanks: no door');
 end);
 
 test('hover: doors get a door-sized box that gives way to anyone in it', function ()
@@ -728,22 +729,25 @@ test("pointing hand: a row asks for it; in an event (ImGui's cursor drawn) XIV's
     rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
 end);
 
-test("a nameless drawn NPC (the Mog House's exit door) is a door: in the click list with a door's box; the hand over it", function ()
-    local realR, realName = rawget(entity, 'GetRenderFlags0'), NAMES[20];
-    NAMES[20] = '';
-    rawset(entity, 'GetRenderFlags0', function (_, i) return (i == 1 or i == 20 or i == 21) and 0x40400200 or 0; end);
-    SPAWN[21] = 0x01;   -- 21: a nameless player slot: not a door
+test("a drawn NPC with no name or one of blanks (scenery: San d'Oria's 1822 at a tree) is no target: not listed, no door near, no hand", function ()
+    local realR, realName, realName22 = rawget(entity, 'GetRenderFlags0'), NAMES[20], NAMES[22];
+    NAMES[20], NAMES[22] = '', '        ';
+    rawset(entity, 'GetRenderFlags0', function (_, i) return (i == 1 or i == 20 or i == 21 or i == 22) and 0x40400200 or 0; end);
+    SPAWN[21] = 0x01;   -- 21: a nameless player slot
+    SPAWN[22] = 0x02;
     local list = targeting.people(50, false, true);
-    local found, found21;
-    for _, e in ipairs(list) do
-        if e.index == 20 then found = e; end
-        if e.index == 21 then found21 = e; end
-    end
-    eq(found ~= nil, true, 'listed');
-    eq(found and found.door, true, "a door's box");
-    eq(found21, nil, 'a nameless player slot: not listed');
-    eq(interact.hoverKind(20), 'interact', 'the hand');
-    rawset(entity, 'GetRenderFlags0', realR); NAMES[20] = realName; SPAWN[21] = nil;
+    local found = {};
+    for _, e in ipairs(list) do found[e.index] = true; end
+    eq(found[20], nil, 'no name: not listed');
+    eq(found[21], nil, 'a nameless player slot: not listed');
+    eq(found[22], nil, 'blanks: not listed');
+    eq(interact.hoverKind(20), nil, 'no hand');
+    eq(interact.hoverKind(22), nil, 'no hand (blanks)');
+    -- a click near it on open ground: no "door near"
+    targeting.near = function () return 22; end
+    eq(targeting.doorNear(100, 100), nil, 'blanks: no door near');
+    targeting.near = realNear;
+    rawset(entity, 'GetRenderFlags0', realR); NAMES[20], NAMES[22] = realName, realName22; SPAWN[21], SPAWN[22] = nil, nil;
 end);
 
 test("Mog House: its door is no entity: the game's pick targets it (index 0, its target window up); a right click opens it", function ()
