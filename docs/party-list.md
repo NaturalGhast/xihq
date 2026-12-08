@@ -33,7 +33,7 @@ never shows while XI:HQ is on.
 
 **Party actions**
 Right-click a row:
-- **Yourself**: Leave party, Break up party (when you lead), Dismiss all trusts.
+- **Yourself**: Leave party, Disband (when you lead), Dismiss all trusts.
 - **A member**: Send tell, Trade, View bazaar, Check, Follow, Assist, and Promote to leader and Kick
   from party when you lead.
 - **A trust**: Check, Follow, Assist, Dismiss.
@@ -50,7 +50,7 @@ Right-click a row:
 ## More party tools
 
 **Party** on the [Main Menu](windows.md#the-main-menu) opens **Party Members**: the party with jobs,
-HP/MP and zones. It also lets you invite by name, leave or break up the party, dismiss trusts, and call
+HP/MP and zones. It also lets you invite by name, leave or disband the party, dismiss trusts, and call
 trusts from its **Trusts** page (**Duty**, **Trust** on the Main Menu opens that page).
 
 ## Tips

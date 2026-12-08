@@ -231,7 +231,7 @@ function M.menuFor(idx, kind, n)
         end
         if people > 0 then
             add('Leave party', function () run('/pcmd leave'); end);
-            if lead then add('Break up party', function () run('/pcmd breakup'); end); end
+            if lead then add('Disband', function () run('/pcmd breakup'); end); end
         end
         if trusts > 0 then add('Dismiss all trusts', function () run('/refa all'); end); end
         if here then add('Check', onTarget('/check <t>')); end

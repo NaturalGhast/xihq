@@ -680,7 +680,7 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     labels = labelsOf();
     labels['Leave party'][2]();
     eq(sent[#sent], '/pcmd leave', 'leave');
-    eq(labels['Break up party'] ~= nil, true, 'the leader may break it up');
+    eq(labels['Disband'] ~= nil, true, 'the leader may disband it');
     -- a member in another zone (no index): tell, kick, no trade
     W.menu = nil;
     eq(interact.menu(0, { slot = 1, name = 'Faraway', index = 0 }), true, 'far member');

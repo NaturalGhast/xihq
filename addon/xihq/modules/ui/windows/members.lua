@@ -1,7 +1,7 @@
 --[[
 * XIHQ - Party Members, as FFXIV's: everyone in your party with job, level, HP and MP and where they are;
 * right-click one for their menu (tell, trade, promote, kick...). Below: invite someone by name, leave or
-* break up the party. The Trusts page lists the trusts you know; click one to call it.
+* disband the party. The Trusts page lists the trusts you know; click one to call it.
 --]]
 
 local imgui    = require('imgui');
@@ -140,7 +140,7 @@ local function partyPage(dl, x, y, w, h)
     if W.button('##pminvb', 'Invite', 120 * s, 28 * s) or entered then
         if M.invite(V.invite[1]) then V.invite[1] = ''; end
     end
-    -- leave / break up / trusts
+    -- leave / disband / trusts
     local by = fy + 38 * s;
     local bw = (w - 20 * s) / 3;
     local lead = interact().isLeader();
@@ -153,7 +153,7 @@ local function partyPage(dl, x, y, w, h)
     imgui.SetCursorScreenPos({ x, by });
     if W.button('##pmleave', 'Leave party', bw, 28 * s) and count > 1 then game.run('/pcmd leave'); end
     imgui.SetCursorScreenPos({ x + bw + 10 * s, by });
-    if W.button('##pmbreak', 'Break up party', bw, 28 * s) and lead and count > 1 then game.run('/pcmd breakup'); end
+    if W.button('##pmbreak', 'Disband', bw, 28 * s) and lead and count > 1 then game.run('/pcmd breakup'); end
     imgui.SetCursorScreenPos({ x + 2 * (bw + 10 * s), by });
     if W.button('##pmtrusts', 'Dismiss trusts', bw, 28 * s) and trusts > 0 then game.run('/refa all'); end
 end

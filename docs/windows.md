@@ -52,7 +52,7 @@ XI:HQ's older menu bar is hidden to start: show it on the settings' **Windows** 
 
 **More windows** lists the windows without a button of their own:
 
-- **Party Members**: the party with jobs, HP/MP and zones, invite by name, leave or break up, dismiss
+- **Party Members**: the party with jobs, HP/MP and zones, invite by name, leave or disband, dismiss
   trusts, and a **Trusts** page to call them (also **Duty**, **Trust** on the Main Menu).
 - **Synthesis**: recipes by craft with your skill, materials from the Inventory (and what's in other
   bags), results and repeats. Recipes come from the Craftzilla add-on.
