@@ -5,7 +5,10 @@
 *
 * A Treasure Casket's lock (two digits, 10 to 99) gets more: the chances left, every combination as a
 * button (green: still possible; red: ruled out by the hints, still clickable), the hints so far beside them
-* (lib/caskethints), and Give Up
+* (lib/caskethints), and Give Up.
+*
+* The asker leaving the world (a casket despawning) gives the box nothing, as Give Up does: the game's box
+* and XIHQ's close, and the casket's hints go.
 * (nothing given: the server spends no chance on it).
 --]]
 
@@ -28,6 +31,14 @@ M.zone = function ()
     return ok and z or 0;
 end
 M.params = function () return require('lib.eventdata').params or {}; end
+M.now = os.clock;
+-- An entity in the world: its server id, or nil when its index holds nothing in the world (despawned).
+M.presence = function (idx)
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    if ent:GetRawEntity(idx) == nil or (tonumber(ent:GetRenderFlags0(idx)) or 0) == 0 then return nil; end
+    return tonumber(ent:GetServerId(idx)) or 0;
+end
+M.GONE_WAIT = 0.5;   -- seconds an NPC must stay gone (not a frame's flicker)
 -- Where an entity stands, to the yalm (a casket never moves; a new one in its index stands elsewhere).
 M.at = function (idx)
     local ent = AshitaCore:GetMemoryManager():GetEntity();
@@ -56,9 +67,17 @@ function M.tick(on)
         M.q = nil;
         return;
     end
-    if M.q then return; end
+    if M.q then
+        M.watch(M.q);
+        return;
+    end
     local q = { max = st.max, text = { '' }, focus = true };
     local okA, idx = pcall(M.asker);
+    if okA and idx then
+        q.asker = idx;
+        local okP, sid = pcall(M.presence, idx);
+        q.sid = okP and sid or nil;   -- nil: not in the world to begin with (nothing to watch)
+    end
     local name = okA and idx and select(2, pcall(M.entityName, idx)) or nil;
     if st.max == 2 and type(name) == 'string' and name == ne.CASKET then
         q.casket = true;
@@ -68,6 +87,19 @@ function M.tick(on)
     end
     M.q = q;
     debug.log('numbox: open (%d digits%s)', st.max, q.casket and ', a Treasure Casket' or '');
+end
+
+---The asker gone from the world (or its index another's): nothing given, the casket's hints forgotten.
+function M.watch(q)
+    if q.given or not q.sid then return; end
+    local okP, sid = pcall(M.presence, q.asker);
+    if okP and sid == q.sid then q.goneAt = nil; return; end
+    local t = M.now();
+    q.goneAt = q.goneAt or t;
+    if t - q.goneAt < M.GONE_WAIT then return; end
+    debug.log('numbox: the asker (%d) left the world: closed, nothing given', q.asker);
+    if q.casket then hints.forget(); end
+    M.give('');
 end
 
 ---Gives n (text or number) as the answer.
@@ -104,15 +136,18 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBac
 M.LOOK = {
     fill = { 0.09, 0.09, 0.10 }, fillA = 0.86, edge = { 1, 1, 1 }, edgeA = 0.32,
     title = { 1, 1, 1, 1 }, text = { 0.86, 0.86, 0.84, 1 }, dim = { 0.55, 0.55, 0.55, 1 },
-    liveA = 0.42, outA = 0.30, hoverA = 0.70,   -- a combination's fill: the theme's good (possible) or bad colour
+    liveA = 0.50, outA = 0.38, hoverA = 0.75,   -- a combination's fill: the theme's good (possible) or bad colour
+    cellBase = { 0.07, 0.07, 0.08 },             -- ... mixed into this, solid (busy scenes don't show through)
 };
 
----A combination's fill colour and alpha: the theme's good when still possible, bad when ruled out.
+---A combination's fill: the theme's good when still possible, bad when ruled out; solid. Colour, alpha.
 function M.cellColour(live, hover)
     local L = M.LOOK;
     local C = theme.C or {};
     local c = (live and C.good or C.bad) or (live and { 0.55, 0.85, 0.45, 1 } or { 0.95, 0.40, 0.35, 1 });
-    return c, hover and L.hoverA or (live and L.liveA or L.outA);
+    local a = hover and L.hoverA or (live and L.liveA or L.outA);
+    local b = L.cellBase;
+    return { b[1] + (c[1] - b[1]) * a, b[2] + (c[2] - b[2]) * a, b[3] + (c[3] - b[3]) * a, 1 }, 1;
 end
 
 local function cell(dl, id, x, y, w, h, label, live)

@@ -26,11 +26,11 @@ M.SERVER = 'gmtell';   -- the server's menu
 M.serverOn = function () return false; end   -- set by XIHQ: true while XIHQ is on (its box takes server menus)
 M.findServer = function () return require('lib.servermenu').read(); end
 M.toUtf8 = function (s) return s; end         -- set by XIHQ: the game's text as UTF-8
-local DIK_UP, DIK_DOWN, DIK_RETURN = 0xC8, 0xD0, 0x1C;
+local DIK_UP, DIK_DOWN, DIK_RETURN, DIK_ESC = 0xC8, 0xD0, 0x1C, 0x01;
 local STEP = 0.12;   -- seconds between key presses
 -- How many of the game's key reads each press lasts: Enter only one, or the game's next line (which can
 -- come within two frames) takes it too and is skipped.
-local HOLD = { [DIK_UP] = 2, [DIK_DOWN] = 2, [DIK_RETURN] = 1 };
+local HOLD = { [DIK_UP] = 2, [DIK_DOWN] = 2, [DIK_RETURN] = 1, [DIK_ESC] = 1 };
 
 -- Seams for tests.
 local okFfi, ffi = pcall(require, 'ffi');
@@ -170,7 +170,39 @@ function M.load()
     debug.log('choice: message %d (cursor %d, mask %X): "%s" -> %d options', q.msg, q.cursor, q.mask,
         text.question:sub(1, 60), #list);
     for pos, it in ipairs(list) do debug.log('  %d: %s', pos, it[1]); end
-    return { question = text.question, list = list, cursor = cur, npc = ctx.npc };
+    local okP, sid = pcall(M.presence, entIndex);
+    return { question = text.question, list = list, cursor = cur, npc = ctx.npc, npcAt = entIndex,
+        sid = okP and sid or nil };   -- sid nil: not in the world to begin with (nothing to watch)
+end
+
+-- An entity in the world: its server id, or nil when its index holds nothing in the world (despawned).
+M.presence = function (idx)
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    if ent:GetRawEntity(idx) == nil or (tonumber(ent:GetRenderFlags0(idx)) or 0) == 0 then return nil; end
+    return tonumber(ent:GetServerId(idx)) or 0;
+end
+M.GONE_WAIT = 0.5;   -- seconds an NPC must stay gone (not a frame's flicker)
+M.GIVE_BACK = 2;     -- seconds after the Esc: the game's choice still up (no cancel): XIHQ's box back
+
+---The event's NPC gone from the world (a casket despawned, its index another's): the game's choice cancelled
+---as its Esc does, XIHQ's box closed (a casket's hints forgotten). A choice Esc doesn't close comes back.
+function M.watch(q, t)
+    if q.chosen or not q.sid then return; end
+    if q.gone then
+        if t - q.gone >= M.GIVE_BACK then
+            q.gone, q.sid = nil, nil;
+            debug.log('choice: still up after Esc: shown again');
+        end
+        return;
+    end
+    local okP, sid = pcall(M.presence, q.npcAt);
+    if okP and sid == q.sid then q.goneAt = nil; return; end
+    q.goneAt = q.goneAt or t;
+    if t - q.goneAt < M.GONE_WAIT then return; end
+    q.gone = t;
+    M.seq, M.nextAt = { DIK_ESC }, 0;
+    if q.npc == 'Treasure Casket' then pcall(function () require('lib.caskethints').forget(); end); end
+    debug.log('choice: %s (%s) left the world: Esc', tostring(q.npc), tostring(q.npcAt));
 end
 
 ---Reads the server's open menu (gmtell). Returns it, or nil and why.
@@ -244,6 +276,7 @@ function M.tick(on)
             end
         end
     end
+    if M.q then M.watch(M.q, t); end
     if M.seq and #M.seq > 0 and t >= (M.nextAt or 0) then
         local k = table.remove(M.seq, 1);
         M.tap(k, HOLD[k] or 1);
@@ -335,6 +368,7 @@ end
 function M.draw(scale)
     local q = M.q;
     local io = imgui.GetIO();
+    if q and q.gone then q = nil; end   -- its NPC left: the box goes
     if not q then
         M.box, M.rows = nil, nil;
         if M.drawsCursor then ownCursor(io, false); end

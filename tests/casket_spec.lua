@@ -160,12 +160,17 @@ test('the grid: possible combinations in the theme\'s good colour, ruled out in 
     local ok, err = pcall(function ()
         local nb = require('modules.ui.numbox');
         local c, a = nb.cellColour(true, false);
-        eq(c, good, 'possible: good');
+        eq(a, 1, 'solid');
+        eq(c[4], 1, 'solid colour');
+        eq(c[2] > c[1] and c[2] > c[3], true, 'possible: the theme\'s green');
         local c2, a2 = nb.cellColour(false, false);
-        eq(c2, bad, 'ruled out: bad');
-        eq(a > 0.3 and a2 > 0.2, true, 'both tinted enough to read');
-        local _, ah = nb.cellColour(false, true);
-        eq(ah > a, true, 'hovered: brighter');
+        eq(a2, 1, 'solid too');
+        eq(c2[1] > c2[2] and c2[1] > c2[3], true, 'ruled out: the theme\'s red');
+        local ch = nb.cellColour(false, true);
+        eq(ch[1] > c2[1], true, 'hovered: brighter');
+        package.loaded['modules.ui.theme'].C = { good = { 0.55, 0.85, 0.45, 1 }, bad = { 0.95, 0.40, 0.35, 1 } };
+        local c3 = nb.cellColour(true, false);
+        eq(c3[2] > c[2], true, 'follows the theme');
     end);
     for k, v in pairs(saved) do package.loaded[k] = v; end
     if not ok then error(err, 0); end
@@ -472,6 +477,119 @@ test('XIHQ\'s number box: a casket\'s, with its chances; gives what is typed or 
         eq(nb.q.casket, nil, 'another\'s number: the plain box');
         eq(nb.label({ kind = 'range', lo = 31, hi = 58 }), '31 to 58', 'a range');
         eq(nb.label({ kind = 'guess', guess = 50, more = false }), 'Below 50', 'a guess');
+    end);
+    for k, v in pairs(saved) do package.loaded[k] = v; end
+    if not ok then error(err, 0); end
+end);
+
+test('the asker leaving the world: the number box gives nothing (Give Up) and the hints go', function ()
+    local saved = {};
+    for _, k in ipairs({ 'imgui', 'modules.ui.theme', 'modules.ui.widgets', 'modules.ui.numbox' }) do saved[k] = package.loaded[k]; end
+    package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
+    package.loaded['modules.ui.theme'] = { s = 1, u32 = function () return 0; end };
+    package.loaded['modules.ui.widgets'] = { measure = function () return 10, 10; end, text = function () end };
+    package.loaded['modules.ui.numbox'] = nil;
+    local ok, err = pcall(function ()
+        local nb = require('modules.ui.numbox');
+        local open, given, now, sid = true, {}, 0, 17199673;
+        nb.state = function () return open and { obj = 1, kind = 2, max = 2, numeric = true } or nil; end
+        nb.answer = function (t) given[#given + 1] = t; open = false; return true; end
+        nb.asker = function () return 569; end
+        nb.entityName = function () return 'Treasure Casket'; end
+        nb.zone = function () return 103; end
+        nb.params = function () return { [0] = 4 }; end
+        nb.at = function () return '10,20'; end
+        nb.now = function () return now; end
+        nb.presence = function () return sid; end
+        hints.forget();
+        hints.where = function () return 103, 569, 'Treasure Casket', '10,20'; end
+        nb.tick(true);
+        hints.line(say(12, 0));
+        eq(#hints.hints, 1, 'a hint');
+        nb.tick(true);
+        eq(#given, 0, 'there: nothing given');
+        sid = nil; now = 0.1;
+        nb.tick(true);
+        eq(#given, 0, 'a moment gone: waits');
+        sid = 17199673; now = 0.2;
+        nb.tick(true);
+        sid = nil; now = 0.3;
+        nb.tick(true);
+        now = 0.9;
+        nb.tick(true);
+        eq(given[1], '', 'gone half a second: nothing given (no chance spent)');
+        eq(#hints.hints, 0, 'its hints gone');
+        nb.tick(true);
+        eq(nb.shown(), false, 'the box closed');
+        -- another casket in the index (a new server id)
+        open, sid, now = true, 17199673, 1;
+        nb.tick(true);
+        sid = 17199674; now = 2;
+        nb.tick(true); now = 3; nb.tick(true);
+        eq(given[2], '', 'its index another\'s: closed too');
+        -- not in the world when asked (an event's own entity): never closed for it
+        open, sid, now = true, nil, 4;
+        nb.tick(true); now = 9; nb.tick(true);
+        eq(#given, 2, 'nothing to watch');
+    end);
+    for k, v in pairs(saved) do package.loaded[k] = v; end
+    if not ok then error(err, 0); end
+end);
+
+test('the event\'s NPC leaving the world: its choice cancelled with Esc, XIHQ\'s box gone', function ()
+    local saved = {};
+    for _, k in ipairs({ 'imgui', 'modules.ui.theme', 'modules.ui.widgets', 'modules.ui.windows.choice', 'lib.gamestate', 'lib.debug' }) do
+        saved[k] = package.loaded[k];
+    end
+    package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
+    package.loaded['modules.ui.theme'] = { s = 1, u32 = function () return 0; end };
+    package.loaded['modules.ui.widgets'] = { measure = function () return 100, 14; end };
+    package.loaded['lib.gamestate'] = {};
+    package.loaded['lib.debug'] = { on = false, log = function () end };
+    package.loaded['modules.ui.windows.choice'] = nil;
+    local ok, err = pcall(function ()
+        local choice = require('modules.ui.windows.choice');
+        local now, sid, taps, menu = 0, 17199673, {}, nil;
+        choice.now = function () return now; end
+        choice.presence = function () return sid; end
+        choice.menu = function () return menu; end
+        choice.serverOn = function () return false; end
+        choice.tap = function (k) taps[#taps + 1] = k; end
+        menu = choice.MENU;
+        local function ask()
+            choice.q = { question = 'Give up / Enter / Examine', cursor = 1, npc = 'Treasure Casket', npcAt = 569,
+                sid = 17199673, list = { { 'Give up.', 0 }, { 'Enter a combination.', 1 } } };
+        end
+        ask();
+        hints.forget();
+        hints.where = function () return 103, 569, 'Treasure Casket', '10,20'; end
+        hints.line(say(12, 0));
+        choice.tick(true);
+        eq(#taps, 0, 'there: nothing');
+        sid = nil; now = 0.6;
+        choice.tick(true);
+        now = 1.2;
+        choice.tick(true);
+        now = 1.4;
+        choice.tick(true);
+        eq(taps[1], 0x01, 'gone: Esc, the game\'s own cancel');
+        eq(#hints.hints, 0, 'the casket\'s hints gone');
+        eq(choice.q.gone ~= nil, true, 'XIHQ\'s box gone');
+        menu = nil;
+        choice.tick(true);
+        eq(choice.q, nil, 'the game\'s choice closed: done');
+        -- a choice Esc doesn't close: XIHQ's box back, not watched again
+        menu = choice.MENU; ask(); taps = {};
+        sid = 5; now = 10; choice.tick(true); now = 11; choice.tick(true);
+        eq(taps[1], 0x01, 'its NPC replaced: Esc');
+        now = 14; choice.tick(true);
+        eq(choice.q.gone, nil, 'still up after Esc: shown again');
+        now = 20; choice.tick(true);
+        eq(#taps, 1, 'once');
+        -- an answer on its way: left alone
+        ask(); choice.q.chosen = true; taps = {}; choice.seq = nil;
+        sid = nil; now = 30; choice.tick(true); now = 31; choice.tick(true);
+        eq(#taps, 0, 'answered: no Esc');
     end);
     for k, v in pairs(saved) do package.loaded[k] = v; end
     if not ok then error(err, 0); end

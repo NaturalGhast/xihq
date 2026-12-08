@@ -115,13 +115,16 @@ function M.track(zone, index, chances, at)
     if chances ~= nil then M.chances = chances; end
 end
 
+---Forgets the lock (it was opened or failed, or its casket left).
+function M.forget() M.hints, M.key, M.at, M.chances = {}, nil, nil, nil; end
+
 ---A line of the game's: kept when it is the lock's (for the casket targeted, when one is).
 function M.line(text)
     local h = M.parse(text);
     if not h then return nil; end
     local ok, zone, index, name, at = pcall(M.where);
     if ok and index and name == M.CASKET then M.track(zone, index, nil, at); end
-    if h.kind == 'done' then M.hints, M.key, M.at, M.chances = {}, nil, nil, nil; return h; end
+    if h.kind == 'done' then M.forget(); return h; end
     if h.kind ~= 'none' then M.hints[#M.hints + 1] = h; end
     if M.SPENDS[h.kind] and M.chances then M.chances = M.chances - 1; end
     return h;
