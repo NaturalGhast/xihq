@@ -58,6 +58,8 @@ Beside the button, each on its own:
 - **XIV's typefaces**: titles, labels, text and numbers in XIV's fonts. Off (or not imported): Segoe
   UI (on Linux, the system's sans). Either switch can be on without the other.
 
+Once imported, XI:HQ's mouse cursor is XIV's arrow.
+
 ## Themes
 
 XIV's interface themes are all here: **Dark**, **Light**, **Classic FF**, **Clear Blue**, **Clear
