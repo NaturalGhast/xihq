@@ -139,7 +139,7 @@ function M.height(e)
     return 2.9;
 end
 
-M.CLEAR = 0.45;   -- the arrow's point this far over the head: clear of the game's name
+M.CLEAR = 0.2;    -- the arrow's point this far over the head (in yalms, so the gap shrinks with distance)
 
 -- A person's outline from the feet up, for a Hume's height: { up to this share of the height, half the
 -- width there }: boots, legs, hips and hands, chest and arms, head. Measured on players in game.
@@ -380,30 +380,61 @@ function M.crest(px, py, w, grow)
     local S = M.SPIKE;
     local p = {};
     for k, v in ipairs(S) do p[k] = at(v[1], v[2]); end
-    out.quads[#out.quads + 1] = { p[1], p[2], p[3], p[5] };
-    out.tris[#out.tris + 1] = { p[5], p[3], p[4] };
+    -- in short pieces, so a body in front can hide part of it
+    local function lerp(a, b, f) return { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f }; end
+    for i = 0, 2 do
+        local f0, f1 = i / 3, (i + 1) / 3;
+        out.quads[#out.quads + 1] = { lerp(p[1], p[5], f0), lerp(p[2], p[3], f0), lerp(p[2], p[3], f1), lerp(p[1], p[5], f1) };
+    end
+    local m5, m3 = lerp(p[5], p[4], 0.5), lerp(p[3], p[4], 0.5);
+    out.quads[#out.quads + 1] = { p[5], p[3], m3, m5 };
+    out.tris[#out.tris + 1] = { m5, m3, p[4] };
     return out;
 end
 
-local function fill(dl, shape, c)
-    for _, q in ipairs(shape.quads) do dl:AddQuadFilled(q[1], q[2], q[3], q[4], c); end
-    for _, tr in ipairs(shape.tris) do dl:AddTriangleFilled(tr[1], tr[2], tr[3], c); end
+---How much of a piece (its corners) shows past the bodies in front of it (covers, d: as M.shows).
+local function piece(pts, covers, d)
+    if not covers then return 1; end
+    local x, y = 0, 0;
+    for _, q in ipairs(pts) do x, y = x + q[1], y + q[2]; end
+    return M.shows(x / #pts, y / #pts, d, covers);
 end
 
----The arrow, its point at (px, py), w: half its width.
-function M.arrow(dl, px, py, w, tint, a)
-    fill(dl, M.crest(px, py, w, 1.32), col(tint, 0.12 * a));
-    fill(dl, M.crest(px, py, w, 1.14), col(tint, 0.22 * a));
-    fill(dl, M.crest(px, py, w, 1), col(mix(tint, WHITE, 0.35), 0.92 * a));
-    -- a white core down the spike
+local function fill(dl, shape, tint, a, covers, d)
+    for _, q in ipairs(shape.quads) do
+        local v = piece(q, covers, d);
+        if v > 0.02 then dl:AddQuadFilled(q[1], q[2], q[3], q[4], col(tint, a * v)); end
+    end
+    for _, tr in ipairs(shape.tris) do
+        local v = piece(tr, covers, d);
+        if v > 0.02 then dl:AddTriangleFilled(tr[1], tr[2], tr[3], col(tint, a * v)); end
+    end
+end
+
+---The arrow, its point at (px, py), w: half its width; left out where a body nearer the camera than d (the
+---arrow's depth) covers it (covers: from M.cover).
+function M.arrow(dl, px, py, w, tint, a, covers, d)
+    fill(dl, M.crest(px, py, w, 1.32), tint, 0.12 * a, covers, d);
+    fill(dl, M.crest(px, py, w, 1.14), tint, 0.22 * a, covers, d);
+    fill(dl, M.crest(px, py, w, 1), mix(tint, WHITE, 0.35), 0.92 * a, covers, d);
+    -- a white core down the spike, in three pieces
     local c = { px, py + M.MID_Y * w };
-    dl:AddTriangleFilled({ px - 0.08 * w, py - 1.95 * w }, { px + 0.08 * w, py - 1.95 * w }, { px, py - 0.3 * w },
-        col(WHITE, 0.75 * a));
+    local top, bot = py - 1.95 * w, py - 0.3 * w;
+    local function at(f) return py - 1.95 * w + (bot - top) * f; end
+    local function half(f) return 0.08 * w * (1 - f); end
+    local core = { quads = {}, tris = {} };
+    for i = 0, 1 do
+        local f0, f1 = i / 3, (i + 1) / 3;
+        core.quads[#core.quads + 1] = { { px - half(f0), at(f0) }, { px + half(f0), at(f0) },
+            { px + half(f1), at(f1) }, { px - half(f1), at(f1) } };
+    end
+    core.tris[1] = { { px - half(2 / 3), at(2 / 3) }, { px + half(2 / 3), at(2 / 3) }, { px, bot } };
+    fill(dl, core, WHITE, 0.75 * a, covers, d);
     return c;
 end
 
 ---Locked on: four brackets turning round the arrow, pointing in.
-function M.brackets(dl, cx, cy, r, tint, a, t)
+function M.brackets(dl, cx, cy, r, tint, a, t, covers, d)
     local turn = t * 1.1;
     for k = 0, 3 do
         local ang = turn + k * math.pi / 2;
@@ -411,7 +442,9 @@ function M.brackets(dl, cx, cy, r, tint, a, t)
         local tx, ty = cx + c * r, cy + s * r;   -- the point, nearest the arrow
         local bx, by = cx + c * (r + 0.42 * r), cy + s * (r + 0.42 * r);
         local nx, ny = -s * 0.26 * r, c * 0.26 * r;
-        dl:AddTriangleFilled({ bx + nx, by + ny }, { tx, ty }, { bx - nx, by - ny }, col(mix(tint, WHITE, 0.3), 0.9 * a));
+        local tri = { { bx + nx, by + ny }, { tx, ty }, { bx - nx, by - ny } };
+        local v = piece(tri, covers, d);
+        if v > 0.02 then dl:AddTriangleFilled(tri[1], tri[2], tri[3], col(mix(tint, WHITE, 0.3), 0.9 * a * v)); end
     end
 end
 
@@ -431,28 +464,30 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         or (fy < -margin and hy < -margin) or (fy > sh + margin and hy > sh + margin) then return false; end
     local s = theme.s;
     local k = math.max(1, (fy - hy) / h);   -- pixels a unit, there
+    -- anyone else's body standing nearer the camera hides both; the target's own, the ring behind it
+    local others = {};
+    for _, o in ipairs(opts.others or {}) do
+        if o.idx ~= opts.idx then others[#others + 1] = M.cover(cam, project, o); end
+    end
     if opts.ring then
         local r = M.radius(e) * (opts.ringScale or 1);
-        -- the ring goes behind the target's own body and anyone's standing nearer the camera
-        local covers = {};
-        covers[1] = M.cover(cam, project, e);
-        for _, o in ipairs(opts.others or {}) do
-            if o.idx ~= opts.idx then covers[#covers + 1] = M.cover(cam, project, o); end
-        end
+        local covers = { M.cover(cam, project, e) };
+        for _, c in ipairs(others) do covers[#covers + 1] = c; end
         M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers);
     end
     if opts.arrow then
         local size = M.size();
-        local w = math.max(12 * s, math.min(30 * s, 0.32 * k)) * size;
-        local bob = math.sin(t * 2.4) * 3 * s;
-        -- the point: M.CLEAR over the head, and never nearer the head than the game's name is tall
-        local tx, ty = project(cam, e.x, e.z - h - M.CLEAR, e.y);
+        -- sized and placed by the target's size on screen: just over the head, near or far
+        local w = math.max(7 * s, math.min(30 * s, 0.32 * k)) * size;
+        local bob = math.sin(t * 2.4) * 0.15 * w;
+        local tx, ty, tw = project(cam, e.x, e.z - h - M.CLEAR, e.y);
         if not tx then tx, ty = hx, hy; end
-        ty = math.min(ty, hy - 26 * s);
+        ty = math.min(ty, hy - 3 * s - 0.5 * w);   -- (the glow reaches half a width under the point)
         local px, py = tx, ty + bob;
         if py > -margin and py < sh + margin and px > -margin and px < sw + margin then
-            local c = M.arrow(dl, px, py, w, tint, a);
-            if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t); end
+            local covers = #others > 0 and others or nil;
+            local c = M.arrow(dl, px, py, w, tint, a, covers, tw);
+            if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t, covers, tw); end
         end
     end
     return true;
@@ -521,7 +556,7 @@ function M.draw()
         local opts = { kind = M.kind(e.spawn, isSub), alpha = isSub and a * 0.85 or a, arrow = M.arrowOn(),
             ring = M.ringOn() and not (idx == me and M.selfOn()), locked = not isSub and okL and locked == true,
             idx = idx };
-        if opts.ring then opts.others = near(); end
+        if opts.ring or opts.arrow then opts.others = near(); end
         if M.mark(dl, cam, tg.project, e, opts, t, sw, sh) then M.drawn = M.drawn + 1; end
     end
     one(main, false);

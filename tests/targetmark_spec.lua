@@ -16,9 +16,10 @@ package.loaded['modules.ui.theme'] = { s = 1, u32 = function (c, a) return { c[1
 local M = require('modules.ui.targetmark');
 
 local function recorder()
-    local dl = { quads = 0, tris = 0, lines = 0, verts = 0, colours = {} };
-    function dl:AddQuadFilled(a, b, c, d, col) self.quads = self.quads + 1; self.verts = self.verts + 4; self.colours[#self.colours + 1] = col; end
-    function dl:AddTriangleFilled(a, b, c, col) self.tris = self.tris + 1; self.verts = self.verts + 3; self.colours[#self.colours + 1] = col; end
+    local dl = { quads = 0, tris = 0, lines = 0, verts = 0, colours = {}, lowest = -math.huge };
+    local function low(self, ...) for _, p in ipairs({ ... }) do self.lowest = math.max(self.lowest, p[2]); end end
+    function dl:AddQuadFilled(a, b, c, d, col) self.quads = self.quads + 1; self.verts = self.verts + 4; self.colours[#self.colours + 1] = col; low(self, a, b, c, d); end
+    function dl:AddTriangleFilled(a, b, c, col) self.tris = self.tris + 1; self.verts = self.verts + 3; self.colours[#self.colours + 1] = col; low(self, a, b, c); end
     function dl:AddLine(a, b, col) self.lines = self.lines + 1; self.verts = self.verts + 4; end
     return dl;
 end
@@ -298,6 +299,35 @@ test('behind a wall the markers dim, and come back', function ()
     M.seen(5, world[5], cam, 11);
     ok(math.abs(M.seen(5, world[5], cam, 11 + M.WALL_FADE) - 1) < 1e-6, 'back');
     M.WALL_EVERY = 0.25;
+end);
+
+test('someone between the camera and the target hides the arrow too', function ()
+    reset({ target_ring = false });
+    M.main = 5;
+    M.draw();
+    local alone = M.dl.quads + M.dl.tris;
+    nearList = { 8 };
+    M.nearCache = nil;
+    M.draw();
+    local hidden = M.dl.quads + M.dl.tris;
+    ok(hidden < alone, ('fewer pieces: %d vs %d'):format(hidden, alone));
+    nearList = { 10 };
+    M.nearCache = nil;
+    M.draw();
+    eq(M.dl.quads + M.dl.tris, alone, 'someone behind: all of it');
+end);
+
+test('the arrow sits just over the head, near or far', function ()
+    for _, far in ipairs({ 6, 60 }) do
+        reset({ target_ring = false });
+        world[11] = { x = 0, y = far, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 };
+        M.main = 11;
+        M.draw();
+        local hy = 300 - 2.9 * 600 / far;
+        local tall = 2.9 * 600 / far;
+        local gap = hy - M.dl.lowest;
+        ok(gap > 0 and gap < math.max(10, tall * 0.2), ('at %d: %.1f px over a head %.0f px tall'):format(far, gap, tall));
+    end
 end);
 
 test('the arrow sits over the head and the name: heights by race', function ()
