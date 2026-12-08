@@ -237,12 +237,13 @@ M.SHAPE_PAD = 0.1;      -- yalms past the outermost bones, round the body
 M.SHAPE_FAR = 12;       -- yalms: bones further from the feet than this are not this one's (no shape)
 M.REACH_SHARE = 0.9;    -- reach: as far out as this share of the bones (not a lone wing tip)
 M.HOVER = 0.35;         -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
--- The ring's size is taken once, from the first read of someone's bones, and never changes while they are there.
--- The arrow's height holds still: the first M.SETTLE seconds it grows as the bones are read; after, it is the
--- most over the last M.HOLD seconds, changing only when a stretch ends, or at once when a read is M.JUMP more
--- (arms raised in an emote). An idle tail, ears or wings swaying move neither. The box that hides the ring
--- follows the bones as read.
-M.SETTLE, M.HOLD, M.JUMP = 2, 20, 0.3;
+-- The ring's size: the middle of what the bones read over someone's first M.RING_WINDOW seconds (a summon's or
+-- a cast's pose that comes and goes doesn't set it), the ring fading in meanwhile; then it never changes while
+-- they are there. The arrow's height: the middle of the last M.TOP_WINDOW seconds, moved only when that is
+-- M.TOP_STILL or more from where it is (an idle tail, ears or wings swaying don't move it; arms raised in an
+-- emote, a summon's rise and fall, do, a moment later). The box that hides the ring follows the bones as read.
+M.RING_WINDOW = 1.5;
+M.TOP_WINDOW, M.TOP_STILL = 2, 0.15;
 M.settled = {};
 M.shapes = {};
 
@@ -277,38 +278,42 @@ function M.shapeOf(e, bones)
     return sh;
 end
 
----Hold sh's ring (across, reach) and top still (see M.SETTLE): sh changed in place.
+local function middle(list, k)
+    local v = {};
+    for _, x in ipairs(list) do if x[k] then v[#v + 1] = x[k]; end end
+    if #v == 0 then return nil; end
+    table.sort(v);
+    return v[math.floor((#v + 1) / 2)];
+end
+
+---Hold sh's ring (across, reach) and top still (see M.RING_WINDOW): sh changed in place.
 function M.steady(e, sh, t)
     local owner = tostring(e.name) .. ':' .. tostring(e.spawn);
     local s = M.settled[e.idx];
-    if not s or s.owner ~= owner or t < (s.from or t) then
-        s = { owner = owner, from = t, len = M.SETTLE };
+    if not s or s.owner ~= owner or t < s.from then
+        s = { owner = owner, from = t, ring = {}, tops = {} };
         M.settled[e.idx] = s;
     end
-    -- the ring: once
-    if not s.ring then s.ring = { across = sh.across, reach = sh.reach }; end
-    sh.across, sh.reach = s.ring.across, s.ring.reach;
-    local keys = { 'top' };
-    local w = s.window or {};
-    s.window = w;
-    for _, k in ipairs(keys) do
-        if sh[k] then w[k] = math.max(w[k] or sh[k], sh[k]); end
+    -- the ring: the middle of the first reads, then kept
+    if not s.ringDone then
+        s.ring[#s.ring + 1] = { across = sh.across, reach = sh.reach };
+        s.across, s.reach = middle(s.ring, 'across'), middle(s.ring, 'reach');
+        if t - s.from >= M.RING_WINDOW then s.ringDone, s.ring = true, nil; end
     end
-    local first = not s.shown;
-    if first then s.shown = {}; end
-    for _, k in ipairs(keys) do
-        local v = sh[k];
-        if v then
-            -- the first stretch: grow as read; after: at once only for a big rise
-            if first or s.len == M.SETTLE then s.shown[k] = math.max(s.shown[k] or v, v);
-            elseif v > (s.shown[k] or 0) + M.JUMP then s.shown[k] = v; end
-        end
-    end
-    if t - s.from >= s.len then   -- a stretch over: the most it reached, held for the next
-        for _, k in ipairs(keys) do if w[k] then s.shown[k] = w[k]; end end
-        s.from, s.len, s.window = t, M.HOLD, nil;
-    end
-    for _, k in ipairs(keys) do if sh[k] and s.shown[k] then sh[k] = s.shown[k]; end end
+    sh.across, sh.reach = s.across, s.reach;
+    -- the arrow: the middle of the last few seconds, moved only past a little
+    s.tops[#s.tops + 1] = { at = t, top = sh.top };
+    while #s.tops > 1 and t - s.tops[1].at > M.TOP_WINDOW do table.remove(s.tops, 1); end
+    local mid = middle(s.tops, 'top');
+    if not s.top or math.abs(mid - s.top) >= M.TOP_STILL then s.top = mid; end
+    sh.top = s.top;
+end
+
+---How much of someone's ring shows as it is first sized (0 to 1 over M.RING_WINDOW).
+function M.ringIn(e)
+    local s = e and e.idx and M.settled[e.idx];
+    if not s or s.ringDone then return 1; end
+    return math.max(0, math.min(1, (M.sys.now() - s.from) / M.RING_WINDOW));
 end
 
 ---e's shape (kept M.SHAPE_EVERY seconds), nil when its bones can't be read.
@@ -1105,8 +1110,9 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
                     * (walls and walls(ang) or 1);
             end;
         end
-        if not M.xivRing(dl, cam, project, e, r, tint, a, covers, opts.kind == 'enemy', zf, seen) then
-            M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers, zf, seen);
+        local ra = a * M.ringIn(e);   -- (fading in while its size is first taken)
+        if not M.xivRing(dl, cam, project, e, r, tint, ra, covers, opts.kind == 'enemy', zf, seen) then
+            M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, ra, t, true, covers, zf, seen);
         end
     end
     if opts.arrow then

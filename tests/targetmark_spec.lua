@@ -715,7 +715,7 @@ test('a creature in front hides what is behind it by the box round its bones, so
     M.shapes = {};
 end);
 
-test('the arrow and ring hold still while an idle tail sways; they settle on the most it reached', function ()
+test('the ring is sized once from the middle of its first reads; the arrow ignores sway and passing poses', function ()
     local savedNow, savedBones = M.sys.now, M.sys.bones;
     local now, tall, wide = 100, 0.7, 0.3;
     M.sys.now = function () return now; end
@@ -723,35 +723,35 @@ test('the arrow and ring hold still while an idle tail sways; they settle on the
     M.shapes, M.settled = {}, {};
     local carby = { idx = 12, spawn = 0x102, race = 0, size = -1, hitbox = 0.8, x = 0, y = 0, z = 0, yaw = 0,
         name = 'Carbuncle' };
-    local seen = {};
     local function step(t2, w2)
         tall, wide = t2, w2; now = now + M.SHAPE_EVERY;
-        local h, r = M.height(carby), M.radius(carby);
-        seen[#seen + 1] = { h, r };
-        return h, r;
+        return M.height(carby), M.radius(carby);
     end
-    -- the first seconds: the arrow grows to the most; the ring is the first read's, for good
-    local _, r0 = step(0.7, 0.3);
-    step(0.78, 0.36);
-    local h1, r1 = step(0.72, 0.32);
-    ok(math.abs(h1 - (0.78 + M.SHAPE_TOP)) < 1e-6, 'grown to the most: ' .. h1);
-    eq(r1, r0, 'the ring as first read');
-    -- then swaying for a long while: never moves except when a stretch ends
-    local changes, lastH, lastR = 0, h1, r1;
-    for i = 1, math.floor(3 * M.HOLD / M.SHAPE_EVERY) do
-        local h, r = step(0.68 + 0.1 * (i % 2), 0.3 + 0.06 * (i % 3) / 2);
-        if h ~= lastH or r ~= lastR then changes = changes + 1; end
-        lastH, lastR = h, r;
+    -- just summoned: a big pose for the first half second, then at rest
+    step(2.2, 0.9);
+    ok(M.ringIn(carby) < 0.5, 'fading in');
+    step(2.2, 0.9);
+    local h, r;
+    for _ = 1, 6 do h, r = step(0.7 + 0.04 * (_ % 2), 0.3 + 0.02 * (_ % 2)); end
+    eq(M.ringIn(carby), 1, 'shown');
+    local rest = r;
+    ok(rest < 0.5, 'the ring from the rest pose, not the summon: ' .. rest);
+    -- idling a long while: the ring never changes, the arrow holds still
+    local hs, moves = h, 0;
+    for i = 1, 200 do
+        local hh, rr = step(0.7 + 0.1 * (i % 2), 0.3 + 0.05 * (i % 3) / 2);
+        eq(rr, rest, 'the ring never changes');
+        if hh ~= hs then moves = moves + 1; hs = hh; end
     end
-    ok(changes <= 4, 'held still: ' .. changes .. ' changes');
-    for _, v in ipairs(seen) do eq(v[2], r0, 'the ring never changes'); end
-    -- arms raised (a big rise): at once
-    local h = step(1.4, 0.3);
-    ok(math.abs(h - (1.4 + M.SHAPE_TOP)) < 1e-6, 'a big rise at once: ' .. h);
-    -- someone else in the slot: starts over
+    ok(moves <= 1, 'the arrow still: ' .. moves);
+    ok(hs < 0.95, 'not at the summon height: ' .. hs);
+    -- arms raised a while: the arrow follows a moment later; the ring doesn't
+    for _ = 1, 12 do h, r = step(1.5, 0.6); end
+    ok(math.abs(h - (1.5 + M.SHAPE_TOP)) < 1e-6 and r == rest, ('raised: %.2f, ring %.2f'):format(h, r));
+    -- someone else in the slot: sized afresh
     carby.name = 'Ifrit';
-    h = step(3.0, 1.2);
-    ok(math.abs(h - (3.0 + M.SHAPE_TOP)) < 1e-6, 'new one: ' .. h);
+    for _ = 1, 8 do h, r = step(3.0, 1.2); end
+    ok(r > 1 and math.abs(h - (3.0 + M.SHAPE_TOP)) < 1e-6, ('new one: %.2f, %.2f'):format(h, r));
     M.sys.now, M.sys.bones = savedNow, savedBones;
     M.shapes, M.settled = {}, {};
 end);
