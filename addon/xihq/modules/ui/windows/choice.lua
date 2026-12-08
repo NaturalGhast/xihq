@@ -261,6 +261,7 @@ function M.cursorKey(dir)
     if not q or q.chosen then return; end
     local n = #q.list;
     q.cursor = ((q.cursor - 1 + dir) % n) + 1;
+    q.keyed = true;   -- the band follows the keys until the mouse moves
 end
 
 -- ---------------------------------------------------------------- drawing
@@ -296,25 +297,20 @@ local function ownCursor(io, on)
 end
 
 -- The box's look (FFXIV's submenu): a dark see-through panel, a thin light edge, the question on top in
--- white, the answers indented under it, a small gold star before the one the cursor is on.
+-- white, the answers indented under it, a light band across the one you're on (fading out to the right).
 M.LOOK = {
     fill = { 0.09, 0.09, 0.10 }, fillA = 0.78, edge = { 1, 1, 1 }, edgeA = 0.32,
     question = { 1, 1, 1, 1 }, answer = { 0.86, 0.86, 0.84, 1 }, chosen = { 1, 1, 1, 1 },
+    band = { 1, 1, 1 }, bandA = 0.13, bandFade = 0.30,   -- the band; the part of it that fades out
 };
 
----A small five-point star (the marker), centred on cx, cy.
-local function star(dl, cx, cy, r, col)
-    local outer, inner = {}, {};
-    for k = 0, 4 do
-        local a = -math.pi / 2 + k * 2 * math.pi / 5;
-        outer[k] = { cx + r * math.cos(a), cy + r * math.sin(a) };
-        local b = a + math.pi / 5;
-        inner[k] = { cx + r * 0.45 * math.cos(b), cy + r * 0.45 * math.sin(b) };
-    end
-    for k = 0, 4 do dl:AddTriangleFilled(outer[k], inner[(k + 4) % 5], inner[k], col); end
-    for k = 1, 3 do dl:AddTriangleFilled(inner[0], inner[k], inner[k + 1], col); end
+---The band across the row you're on: from the question's edge, solid, then fading out to the right.
+local function band(dl, x0, y0, x1, y1, L)
+    local solid, clear = theme.u32(L.band, L.bandA), theme.u32(L.band, 0);
+    local xf = x1 - (x1 - x0) * L.bandFade;
+    dl:AddRectFilled({ x0, y0 }, { xf, y1 }, solid);
+    dl:AddRectFilledMultiColor({ xf, y0 }, { x1, y1 }, solid, clear, clear, solid);
 end
-M.star = star;
 
 ---Where the box goes (screen size, its size, scale): just under the screen's middle and a little left of
 ---it, by the NPC; kept above the talk box and on the screen.
@@ -341,7 +337,7 @@ function M.draw(scale)
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
 
     local QS, AS = 16, 15;                    -- text sizes: question, answers
-    local pad, indent = 16 * s, 40 * s;       -- the edge; where answers start (the star sits in it)
+    local pad, indent = 16 * s, 40 * s;       -- the edge; where answers start
     local qh, rh = 23 * s, 24 * s;            -- a question line, an answer row
     local widest = 0;
     for _, it in ipairs(q.list) do widest = math.max(widest, (W.measure(it[1], AS)) or 0); end
@@ -370,17 +366,24 @@ function M.draw(scale)
         y = y + head;
         local mx, my = imgui.GetMousePos();
         M.rows = {};
-        for pos, it in ipairs(q.list) do
-            local r = { bx + 6 * s, y, bx + bw - 6 * s, y + rh };
+        -- the row you're on: the one under the mouse (a click picks it), else the game's cursor
+        local over;
+        for pos = 1, #q.list do
+            local r = { bx + 6 * s, y + (pos - 1) * rh, bx + bw - 6 * s, y + pos * rh };
             M.rows[pos] = r;
-            local hover = mx >= r[1] and mx <= r[3] and my >= r[2] and my <= r[4];
-            if hover and not q.chosen and pos ~= q.hover then q.hover = pos; end
-            local on = pos == q.cursor;
-            if hover then dl:AddRectFilled({ r[1], r[2] }, { r[3], r[4] }, theme.u32(theme.C.hover), 4 * s); end
-            if on then star(dl, bx + indent - 13 * s, (r[2] + r[4]) / 2, 6.5 * s, theme.u32(theme.C.accent)); end
-            W.text(dl, bx + indent, r[2] + 3 * s, it[1], on and L.chosen or L.answer, AS, false, true);
-            y = y + rh;
+            if mx >= r[1] and mx <= r[3] and my >= r[2] and my <= r[4] then over = pos; end
         end
+        if over and not q.chosen and over ~= q.hover then q.hover = over; end
+        if q.mouse and (q.mouse[1] ~= mx or q.mouse[2] ~= my) then q.keyed = nil; end
+        q.mouse = { mx, my };
+        local at = (not q.chosen and not q.keyed and over) or q.cursor;
+        for pos, it in ipairs(q.list) do
+            local r = M.rows[pos];
+            local on = pos == at;
+            if on then band(dl, bx + pad * 0.6, r[2] + 1 * s, bx + bw - pad * 1.5, r[4] - 1 * s, L); end
+            W.text(dl, bx + indent, r[2] + 3 * s, it[1], on and L.chosen or L.answer, AS, false, true);
+        end
+        y = y + #q.list * rh;
         M.box = { bx, by, bx + bw, by + bh };
         imgui.SetCursorScreenPos({ bx, by });
         imgui.InvisibleButton('##choice', { math.max(1, bw), math.max(1, bh) });

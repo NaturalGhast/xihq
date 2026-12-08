@@ -5,7 +5,7 @@ the chat log. When the NPC asks you something, the answers show in a small box j
 of the screen. Click one.
 Outside events, NPCs, trusts, pets and other players speak in speech balloons over their heads.
 
-<!-- screenshot: talk box with a speaker's name plate and the waiting arrow, and a choice box under the middle of the screen with a star on one answer -->
+<!-- screenshot: talk box with a speaker's name plate and the waiting arrow, and a choice box under the middle of the screen with a band across one answer -->
 <!-- screenshot: a speech balloon over an NPC in town, and a BattleTalk line near the top during a fight -->
 
 ## The talk box
@@ -19,7 +19,7 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 
 ## Choices
 
-- The question sits on top with the answers indented below it. A gold star marks the one you're on.
+- The question sits on top with the answers indented below it. A light band marks the one you're on.
   **Click an answer**, or use **Up** / **Down** and **Enter** as in the game.
 - The answers are the game's own text, names and numbers filled in (a home point's teleport list
   shows the real zone names).

@@ -171,17 +171,19 @@ test('choice: Unity objectives (40) stay the game\'s', function ()
 end)
 
 -- The box's drawing, with ImGui, the theme and the widgets stubbed (what is drawn is recorded).
-test('choice box: a see-through panel under the middle, answers indented, a star on the cursor', function ()
-    local drawn = { rects = {}, edges = {}, tris = 0, texts = {} };
+test('choice box: a see-through panel under the middle, answers indented, a band across the cursor\'s row', function ()
+    local drawn = { rects = {}, edges = {}, tris = 0, texts = {}, fades = {} };
     local dl = {
         AddRectFilled = function (_, a, b) drawn.rects[#drawn.rects + 1] = { a[1], a[2], b[1], b[2] }; end,
         AddRect = function (_, a, b) drawn.edges[#drawn.edges + 1] = { a[1], a[2], b[1], b[2] }; end,
         AddTriangleFilled = function (_, a) drawn.tris = drawn.tris + 1; drawn.lastTri = a; end,
+        AddRectFilledMultiColor = function (_, a, b) drawn.fades[#drawn.fades + 1] = { a[1], a[2], b[1], b[2] }; end,
     };
     local io = { DisplaySize = { x = 1920, y = 1080 } };
+    local mouse = { 0, 0 };
     package.loaded['imgui'] = setmetatable({
         GetIO = function () return io; end, Begin = function () return true; end,
-        GetWindowDrawList = function () return dl; end, GetMousePos = function () return 0, 0; end,
+        GetWindowDrawList = function () return dl; end, GetMousePos = function () return mouse[1], mouse[2]; end,
     }, { __index = function () return function () end; end });
     package.loaded['modules.ui.theme'] = { s = 1, C = { hover = { 1, 1, 1, 0.07 }, accent = { 1, 0.84, 0.54, 1 } },
         u32 = function () return 0; end };
@@ -207,10 +209,33 @@ test('choice box: a see-through panel under the middle, answers indented, a star
     eq(drawn.texts[2].t, 'Aethernet.', 'then the answers');
     assert(drawn.texts[2].x - drawn.texts[1].x >= 20, 'indented under the question');
     eq(drawn.texts[2].x, drawn.texts[4].x, 'all at one indent');
-    eq(drawn.tris, 8, 'one star');
+    eq(drawn.tris, 0, 'no star');
+    -- the band: the panel, then one solid part and one fading part, on the cursor's row
     local r = choice.rows[2];
-    assert(drawn.lastTri[2] > r[2] - 8 and drawn.lastTri[2] < r[4] + 8, 'the star by the cursor\'s row');
-    assert(drawn.lastTri[1] < drawn.texts[3].x, 'before its text');
+    eq(#drawn.rects, 2, 'the panel and the band\'s solid part');
+    eq(#drawn.fades, 1, 'and its fade');
+    local solid, fade = drawn.rects[2], drawn.fades[1];
+    assert(solid[2] >= r[2] and solid[4] <= r[4], 'across the cursor\'s row');
+    assert(solid[1] < drawn.texts[3].x, 'from before its text');
+    eq(fade[1], solid[3], 'fading out where the solid part ends');
+    assert(fade[3] < b[3], 'inside the box');
+    -- the mouse over a row: the band goes there (a click picks it)
+    local r3 = choice.rows[3];
+    mouse = { (r3[1] + r3[3]) / 2, (r3[2] + r3[4]) / 2 };
+    drawn.rects, drawn.fades = {}, {};
+    choice.draw(1);
+    assert(drawn.rects[2][2] >= r3[2] and drawn.rects[2][4] <= r3[4], 'band under the mouse');
+    eq(#drawn.fades, 1, 'one band only');
+    -- Up pressed with the mouse still: the band follows the game's cursor (row 1) until the mouse moves
+    choice.cursorKey(-1);
+    drawn.rects = {};
+    choice.draw(1);
+    assert(drawn.rects[2][2] >= choice.rows[1][2] and drawn.rects[2][4] <= choice.rows[1][4], 'band on the keys\' row');
+    mouse = { mouse[1] + 3, mouse[2] };
+    drawn.rects = {};
+    choice.draw(1);
+    assert(drawn.rects[2][2] >= r3[2], 'the mouse moved: under it again');
+    mouse = { 0, 0 };
     -- a long list stays above the talk box and on the screen
     local x, y = choice.place(1920, 1080, 400, 700, 1);
     assert(y + 700 <= 1080 - 300 and y >= 40, 'kept up: ' .. y);
