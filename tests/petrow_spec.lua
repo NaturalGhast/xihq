@@ -95,7 +95,7 @@ local ok, err = pcall(function ()
     for _, d in ipairs(hud.defs()) do if d.id == 'party' then def = d; end end
 
     test('alone: the list shows with a pet out, not without', function ()
-        pet = nil;
+        pet, job = nil, 'WAR';   -- no pet abilities recasting
         eq(def.visible(), false, 'alone, no pet');
         eq(hud.partyHeight(), hud.PARTY_ROW, 'one row');
         pet = { index = 9, name = '' };
@@ -113,6 +113,7 @@ local ok, err = pcall(function ()
         S.party_solo_pet = nil;
         eq(def.visible(), true, 'both on');
         eq(hud.partyHeight({ {} }, {}), hud.PARTY_ROW, 'a list given: as given');
+        job = 'SMN';
     end);
 
     test('its name, HP / MP % and TP', function ()
@@ -154,7 +155,7 @@ local ok, err = pcall(function ()
         hud.targeting, W.hit = realT, realHit;
         if not okDraw then error(e, 0); end
         eq(texts['Carbuncle'] and texts['64%'] and texts['80%'] and texts['TP 1250'] and true, true, 'name, HP %, MP %, TP');
-        eq(texts['Rage'] and texts['42s'] and true, true, 'the Rage timer');
+        eq(texts['Rage'] and texts['42'] and texts['s'] and texts['42s'] == nil and true, true, 'the Rage timer: 42, then a small s');
         eq(targeted[9], true, 'clicked: targeted');
     end);
 
@@ -246,8 +247,8 @@ local ok, err = pcall(function ()
         eq(theirs(), 'none', 'released');
         petOf[2] = 21;
         eq(theirs(), 'Wyvern', 'called again after release');
-        -- the drawn list: the row goes, and the height with it (you without a pet)
-        pet = nil;
+        -- the drawn list: the row goes, and the height with it (you without a pet, nothing recasting)
+        pet, job = nil, 'WAR';
         flags[21] = 0;
         eq(hud.partyHeight(), hud.PARTY_ROW * 2 + (hud.partyTitle(2) ~= '' and hud.PARTY_HEAD or 0), 'no pet rows: dismissed');
         flags[21] = nil;
@@ -260,7 +261,108 @@ local ok, err = pcall(function ()
         hpOf[9] = 0;
         eq(hud.myPet(), nil, 'yours: HP 0');
         hpOf[9] = nil;
-        members, petOf, petName[21] = 1, {}, nil;
+        members, petOf, petName[21], job = 1, {}, nil, 'SMN';
+    end);
+
+    test("every pet job's timers; shared recasts once; no pet out: a stand-in row for them; two rows of chips", function ()
+        local more = {
+            ['Apogee'] = { id = 10, timer = 108 }, ['Mana Cede'] = { id = 11, timer = 71 },
+            ['Reward'] = { id = 12, timer = 103 }, ['Call Beast'] = { id = 13, timer = 104 },
+            ['Bestial Loyalty'] = { id = 14, timer = 104 },
+            ['Call Wyvern'] = { id = 15, timer = 163 }, ['Deep Breathing'] = { id = 16, timer = 164 },
+            ['Steady Wing'] = { id = 17, timer = 70 }, ['Spirit Link'] = { id = 18, timer = 162 },
+            ['Activate'] = { id = 19, timer = 205 }, ['Deus Ex Automata'] = { id = 20, timer = 205 },
+            ['Deactivate'] = { id = 21, timer = 208 }, ['Retrieve'] = { id = 22, timer = 209 },
+            ['Repair'] = { id = 23, timer = 206 }, ['Deploy'] = { id = 24, timer = 207 },
+        };
+        for k, v in pairs(more) do byName[k] = v; end
+        local realRecast = AshitaCore.GetMemoryManager;
+        local running = {};
+        local ids = {};
+        local function set(t) running, ids = t, {}; for id in pairs(t) do ids[#ids + 1] = id; end end
+        AshitaCore.GetMemoryManager = function (self)
+            local m = realRecast(self);
+            m.GetRecast = function ()
+                return { GetAbilityTimerId = function (_, slot) return ids[slot + 1] or 0; end,
+                    GetAbilityTimer = function (_, slot) return (running[ids[slot + 1] or 0] or 0) * 60; end,
+                    GetSpellTimer = function () return 0; end };
+            end
+            return m;
+        end
+        local function labels()
+            local out = {};
+            for _, t in ipairs(hud.petTimers()) do out[#out + 1] = t.label .. ' ' .. hud.petTime(t.left); end
+            return table.concat(out, ', ');
+        end
+        job = 'SMN';
+        set({ [173] = 42, [174] = 65, [108] = 30, [71] = 300 });
+        eq(labels(), 'Rage 42s, Ward 1:05, Apogee 30s, Cede 5:00', 'SMN');
+        job = 'BST';
+        set({ [102] = 75, [103] = 50, [104] = 200 });
+        eq(labels(), 'Ready 15s, Reward 50s, Call 3:20', 'BST: Call Beast and Bestial Loyalty share a recast: once');
+        job = 'DRG';
+        set({ [162] = 10, [163] = 1100, [164] = 20, [70] = 9 });
+        eq(labels(), 'Link 10s, Call 18:20, Breath 20s, Wing 9s', 'DRG');
+        job = 'PUP';
+        set({ [205] = 900, [206] = 40, [208] = 60, [209] = 5 });
+        eq(labels(), 'Repair 40s, Activate 15:00, Deactivate 1:00, Retrieve 5s', 'PUP: Activate and Deus Ex Automata once');
+        set({});
+        eq(labels(), '', 'nothing recasting');
+        -- the wyvern gone, Call Wyvern recasting: a stand-in row under you, its timer on it; alone: the list shows
+        job, pet = 'DRG', nil;
+        set({ [163] = 1100 });
+        local stand = hud.noPetRow();
+        eq(stand and stand.none and stand.name, 'No pet', 'a stand-in row');
+        eq(def.visible(), true, 'alone, Call Wyvern recasting: shown');
+        eq(hud.partyHeight(), hud.PARTY_ROW + hud.PET_SUB, 'you and the stand-in');
+        S.party_pet = false;
+        eq(def.visible(), false, 'pets off: not shown alone');
+        S.party_pet = nil;
+        set({});
+        eq(hud.noPetRow(), nil, 'nothing recasting: none');
+        eq(def.visible(), false, 'nothing recasting: hidden alone');
+        pet = { index = 9, name = 'Carbuncle' };
+        set({ [163] = 1100 });
+        eq(hud.noPetRow(), nil, 'a pet out: its own row, not a stand-in');
+        -- drawn: no bars, no click target; the timer with a small s
+        pet = nil;
+        set({ [163] = 1100, [164] = 20 });
+        local texts = {};
+        local dl = setmetatable({ AddText = function (_, _, _, t) texts[t] = true; end },
+            { __index = function () return function () end; end });
+        local W = require('modules.ui.widgets');
+        local realHit = W.hit;
+        W.hit = function () return 0, 0, false; end
+        local realT = hud.targeting;
+        local targeted = {};
+        hud.targeting = { set = function (i) targeted[i] = true; end };
+        clicked = true;
+        local okDraw, e = pcall(def.draw, { x = 10, y = 10, w = def.w, h = hud.partyHeight(), s = 1, dl = dl });
+        clicked = false;
+        hud.targeting, W.hit = realT, realHit;
+        if not okDraw then error(e, 0); end
+        eq(texts['No pet'] and texts['Call'] and texts['18:20'] and texts['Breath'] and texts['20'] and texts['s'] and true, true, 'drawn');
+        eq(texts['0%'], nil, 'no HP bar');
+        eq(targeted[0], nil, 'the stand-in: nothing to target');
+        -- chips: left to right, then a second row; what doesn't fit left out
+        local many = {};
+        for i = 1, 12 do many[i] = { label = 'Deactivate', left = 3599 }; end
+        local chips = hud.petChips(many, 300, 0, 510, 1);
+        local rows, perRow = {}, {};
+        for _, c in ipairs(chips) do
+            rows[c[2]] = true;
+            perRow[c[2]] = (perRow[c[2]] or 0) + 1;
+            eq(c[3] <= 510, true, 'inside the list');
+        end
+        local nRows = 0;
+        for _ in pairs(rows) do nRows = nRows + 1; end
+        eq(nRows, 2, 'two rows');
+        eq(#chips < 12 and #chips >= 2, true, 'the rest left out');
+        eq(chips[1][4] <= chips[#chips][2] or chips[1][2] == chips[#chips][2], true, 'the second under the first');
+        eq(chips[#chips][4] <= hud.PET_SUB, true, 'within the pet row');
+        AshitaCore.GetMemoryManager = realRecast;
+        for k in pairs(more) do byName[k] = nil; end
+        job, pet = 'SMN', nil;
     end);
 end);
 if not ok then results.fail[#results.fail + 1] = 'setup: ' .. tostring(err); end

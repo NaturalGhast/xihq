@@ -1219,7 +1219,7 @@ end
 function M.soloPetShown()
     local S = require('modules.ui.wm').S;
     if type(S) == 'table' and rawget(S, 'party_solo_pet') == false then return false; end
-    return M.myPet() ~= nil;
+    return M.myPet() ~= nil or M.petsOn() and M.noPetRow() ~= nil;
 end
 
 ---Your pet when the party list shows pets, else nil.
@@ -1260,15 +1260,43 @@ function M.partyPets(list)
     local out = {};
     if not M.petsOn() then return out; end
     for _, p in ipairs(list or game.party()) do out[p.slot] = M.memberPet(p); end
+    if out[0] == nil then out[0] = M.noPetRow(); end
     return out;
 end
 
--- The pet abilities timed on its row, by pet job: { ability, label }.
+---With no pet out while your pet abilities recast (Call Wyvern, Call Beast, Activate, Apogee...): a stand-in
+---row under you for their timers, { none = true, name = 'No pet', index = 0 }; else nil.
+function M.noPetRow()
+    if M.myPet() ~= nil or #M.petTimers() == 0 then return nil; end
+    return { none = true, name = 'No pet', index = 0, hpp = 0 };
+end
+
+-- The abilities timed on your pet's row, by pet job, in this order: { { names }, label, charges }. Names that
+-- share one recast (Call Beast and Bestial Loyalty) go together; a recast already shown is not shown again.
+-- charges: BST's Ready, by its charges.
 M.PET_TIMERS = {
-    SMN = { { 'Blood Pact: Rage', 'Rage' }, { 'Blood Pact: Ward', 'Ward' } },
-    DRG = { { 'Spirit Link', 'Link' } },
-    PUP = { { 'Repair', 'Repair' }, { 'Deploy', 'Deploy' } },
+    SMN = { { { 'Blood Pact: Rage' }, 'Rage' }, { { 'Blood Pact: Ward' }, 'Ward' }, { { 'Apogee' }, 'Apogee' },
+        { { 'Mana Cede' }, 'Cede' } },
+    BST = { { { 'Ready', 'Sic' }, 'Ready', true }, { { 'Reward' }, 'Reward' },
+        { { 'Call Beast', 'Bestial Loyalty' }, 'Call' } },
+    PUP = { { { 'Repair' }, 'Repair' }, { { 'Deploy' }, 'Deploy' }, { { 'Activate', 'Deus Ex Automata' }, 'Activate' },
+        { { 'Deactivate' }, 'Deactivate' }, { { 'Retrieve' }, 'Retrieve' } },
+    DRG = { { { 'Spirit Link' }, 'Link' }, { { 'Call Wyvern' }, 'Call' }, { { 'Deep Breathing' }, 'Breath' },
+        { { 'Steady Wing' }, 'Wing' } },
 };
+
+-- The recast timers running now: { [timer id] = true }, from the game's ability recast slots.
+local function runningTimers()
+    local on = {};
+    pcall(function ()
+        local r = AshitaCore:GetMemoryManager():GetRecast();
+        for slot = 0, 31 do
+            local id = r:GetAbilityTimerId(slot);
+            if id and (r:GetAbilityTimer(slot) or 0) > 0 then on[id] = true; end
+        end
+    end);
+    return on;
+end
 
 ---Your pet abilities recasting now: { { label, left, count } } (count: BST's Ready charges). Read as the pet
 ---hotbar reads them (pethotbar.abilities, game.recast). Ready ones left out.
@@ -1276,21 +1304,24 @@ function M.petTimers()
     local out = {};
     pcall(function ()
         local ph = require('modules.ui.pethotbar');
-        local job = ph.petJob();
-        if job == 'BST' then
-            local e = ph.abilities().byName['Ready'] or ph.abilities().byName['Sic'];
-            local left = e and game.recast({ kind = 'pet', id = e.id, timer = e.timer }) or 0;
-            if left > 0 then
+        local by = ph.abilities().byName;
+        local on, shown = runningTimers(), {};
+        for _, t in ipairs(M.PET_TIMERS[ph.petJob() or ''] or {}) do
+            local left = 0;
+            for _, name in ipairs(t[1]) do
+                local e = by[name];
+                if e and e.timer and on[e.timer] and not shown[e.timer] then
+                    shown[e.timer] = true;
+                    left = math.max(left, game.recast({ kind = 'pet', id = e.id, timer = e.timer }) or 0);
+                end
+            end
+            if left > 0 and t[3] then
                 local charge = ph.READY_CHARGE or 30;
                 local next = left - math.floor((left - 0.001) / charge) * charge;
-                out[#out + 1] = { label = 'Ready', left = next, count = ph.readyCharges() };
+                out[#out + 1] = { label = t[2], left = next, count = ph.readyCharges() };
+            elseif left > 0 then
+                out[#out + 1] = { label = t[2], left = left };
             end
-            return;
-        end
-        for _, t in ipairs(M.PET_TIMERS[job or ''] or {}) do
-            local e = ph.abilities().byName[t[1]];
-            local left = e and game.recast({ kind = 'pet', id = e.id, timer = e.timer }) or 0;
-            if left > 0 then out[#out + 1] = { label = t[2], left = left }; end
         end
     end);
     return out;
@@ -1298,9 +1329,37 @@ end
 
 ---The time on a pet timer: "42s", "1:05".
 function M.petTime(left)
+    local n, unit = M.petTimeParts(left);
+    return n .. unit;
+end
+
+---The time on a pet timer in its parts: the number ("42", "1:05") and its unit ("s", or '' with minutes).
+function M.petTimeParts(left)
     left = math.ceil(left or 0);
-    if left >= 60 then return ('%d:%02d'):format(math.floor(left / 60), left % 60); end
-    return ('%ds'):format(left);
+    if left >= 60 then return ('%d:%02d'):format(math.floor(left / 60), left % 60), ''; end
+    return tostring(left), 's';
+end
+
+M.PET_CHIP_H = 15;   -- a timer chip's height: two rows of them fit beside a pet's row
+
+---Where your pet's timer chips go, from x0 (y: the pet row's top) to xMax: { { x0, y0, x1, y1, t, label,
+---num, unit } }, left to right, then a second row under; what doesn't fit is left out.
+function M.petChips(timers, x0, y, xMax, s)
+    local out = {};
+    local h, gap = M.PET_CHIP_H * s, 4 * s;
+    local rowY = { y + 1 * s, y + 1 * s + h + 2 * s };
+    local row, cx = 1, x0;
+    for _, t in ipairs(timers) do
+        local label = t.count and ('%s %d'):format(t.label, t.count) or t.label;
+        local num, unit = M.petTimeParts(t.left);
+        local cw = W.measure(label, 10, 'label') + W.measure(num, 12, 'number')
+            + (unit ~= '' and W.measure(unit, 11, true) or 0) + 13 * s;
+        if cx + cw > xMax and cx > x0 then row, cx = row + 1, x0; end
+        if row > 2 or cx + cw > xMax then break; end
+        out[#out + 1] = { cx, rowY[row], cx + cw, rowY[row] + h, t, label, num, unit };
+        cx = cx + cw + gap;
+    end
+    return out;
 end
 
 -- A pet's row, under its owner's (L: the owner's row's layout; slot: the owner's): tucked in under the owner's
@@ -1320,7 +1379,7 @@ local function drawPetSub(dl, win, p, y, cur, L, s, slot)
     elseif hover then
         dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.hover), 4 * s);
     end
-    local clicked = imgui.IsItemClicked(0);
+    local clicked = imgui.IsItemClicked(0) and not p.none;
     -- joined to your icon: down from it, then across to the pet's
     local tz = 22 * s;
     local tx0, ty0 = icx + 8 * s, y + 3 * s;
@@ -1331,9 +1390,9 @@ local function drawPetSub(dl, win, p, y, cur, L, s, slot)
     -- its initial on a small tile
     dl:AddRectFilled({ tx0, ty0 }, { tx0 + tz, ty0 + tz }, theme.u32({ 0.10, 0.09, 0.07 }, 0.85), 5 * s);
     dl:AddRect({ tx0, ty0 }, { tx0 + tz, ty0 + tz }, theme.u32(M.PARAM_RIM, 0.9), 5 * s, 0, 1.2 * s);
-    local first = p.name:sub(1, 1);
+    local first = p.none and '-' or p.name:sub(1, 1);
     local fw, fh = W.measure(first, 14, true);
-    outlined(dl, tx0 + tz / 2 - fw / 2, ty0 + tz / 2 - fh / 2, first, { 1.00, 0.95, 0.80, 1 }, 14, true);
+    outlined(dl, tx0 + tz / 2 - fw / 2, ty0 + tz / 2 - fh / 2, first, { 1.00, 0.95, 0.80, p.none and 0.5 or 1 }, 14, true);
     -- the name and TP on a line; HP and MP under, their percentages under their right ends (no TP or MP
     -- where the game sends none: the HP bar takes the width)
     local nx, right = tx0 + tz + 6 * s, L.mp[2];
@@ -1344,29 +1403,27 @@ local function drawPetSub(dl, win, p, y, cur, L, s, slot)
         tpW = W.measure(tpText, 11, k.ready) + 6 * s;
         rimRight(dl, right, y + 2 * s, tpText, k.numCol, 11, k.ready);
     end
-    outlined(dl, nx, y + 0 * s, M.fit(p.name, right - tpW - nx, 13, true), { 1, 1, 1, 1 }, 13, true);
+    outlined(dl, nx, y + (p.none and 6 or 0) * s, M.fit(p.name, right - tpW - nx, 13, true), { 1, 1, 1, p.none and 0.5 or 1 }, 13, true);
     local mpW, gap = p.mpp and 44 * s or 0, p.mpp and 5 * s or 0;
     local b0, b1 = y + 17 * s, y + 21 * s;
-    partyBar(dl, nx, b0, right - mpW - gap, b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, 1);
-    rimRight(dl, right - mpW - gap, b1 + 1 * s, p.hpp .. '%', { 1, 1, 1, 1 }, 11, true);
+    if not p.none then
+        partyBar(dl, nx, b0, right - mpW - gap, b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, 1);
+        rimRight(dl, right - mpW - gap, b1 + 1 * s, p.hpp .. '%', { 1, 1, 1, 1 }, 11, true);
+    end
     if p.mpp then
         partyBar(dl, right - mpW, b0, right, b1, p.mpp / 100, M.PARTY_MP, s, 1);
         rimRight(dl, right, b1 + 1 * s, p.mpp .. '%', { 1, 1, 1, 1 }, 11, true);
     end
-    -- your abilities' timers, to the right (where a member's statuses go)
-    local cx = L.statuses[1];
-    for _, t in ipairs(slot == 0 and M.petTimers() or {}) do
-        local label = t.count and ('%s %d'):format(t.label, t.count) or t.label;
-        local time = M.petTime(t.left);
-        local lw, tw = W.measure(label, 11, 'label'), W.measure(time, 13, 'number');
-        local cw = lw + tw + 14 * s;
-        if cx + cw > win.x + win.w then break; end
-        local cy0, cy1 = y + 4 * s, y + 24 * s;
-        dl:AddRectFilled({ cx, cy0 }, { cx + cw, cy1 }, theme.u32({ 0.04, 0.04, 0.05 }, 0.75), 10 * s);
-        dl:AddRect({ cx, cy0 }, { cx + cw, cy1 }, theme.u32(M.PARAM_RIM, 0.55), 10 * s, 0, 1 * s);
-        W.text(dl, cx + 6 * s, cy0 + 4 * s, label, M.PARAM_TAG_COL, 11, 'label');
-        W.text(dl, cx + 8 * s + lw, cy0 + 2 * s, time, { 1, 1, 1, 1 }, 13, 'number');
-        cx = cx + cw + 5 * s;
+    -- your abilities' timers, to the right (where a member's statuses go), two rows of them at most; the
+    -- digits in the number face, the unit ("s") beside them in the text face (the number face has no small s)
+    for _, c in ipairs(slot == 0 and M.petChips(M.petTimers(), L.statuses[1], y, win.x + win.w - 2 * s, s) or {}) do
+        local cx, cy0, cx1, cy1, label, num, unit = c[1], c[2], c[3], c[4], c[6], c[7], c[8];
+        dl:AddRectFilled({ cx, cy0 }, { cx1, cy1 }, theme.u32({ 0.04, 0.04, 0.05 }, 0.75), 7 * s);
+        dl:AddRect({ cx, cy0 }, { cx1, cy1 }, theme.u32(M.PARAM_RIM, 0.55), 7 * s, 0, 1 * s);
+        W.text(dl, cx + 5 * s, cy0 + 2.5 * s, label, M.PARAM_TAG_COL, 10, 'label');
+        local nx2 = cx + 8 * s + W.measure(label, 10, 'label');
+        W.text(dl, nx2, cy0 + 1 * s, num, { 1, 1, 1, 1 }, 12, 'number');
+        if unit ~= '' then W.text(dl, nx2 + W.measure(num, 12, 'number') + 0.5 * s, cy0 + 1.5 * s, unit, { 1, 1, 1, 1 }, 11, true); end
     end
     if clicked then clickTarget(p.index); end
 end
