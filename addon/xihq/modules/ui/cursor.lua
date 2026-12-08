@@ -331,10 +331,17 @@ function M.fixHidden()
     end
     if M.gameHides then return; end
     local now = M.sys.now();
-    if not M.hidSince and M.fixedAt and M.seenShown and now - M.fixedAt < M.REHIDE then
-        M.gameHides, M.fixedAt, M.seenShown = true, nil, nil;
-        debug.log("cursor: hidden again at once: the game's doing, left hidden");
-        return;
+    if M.fixedAt then
+        -- shown and hidden again at once, or never shown at all after a REHIDE: the game hides it (or nothing
+        -- XIHQ does shows it): one try, then left alone until it is seen shown (/xihq cursor still forces it)
+        local soon = now - M.fixedAt < M.REHIDE;
+        if (M.seenShown and soon) or (not M.seenShown and not soon) then
+            M.gameHides, M.fixedAt, M.seenShown = true, nil, nil;
+            debug.log("cursor: still hidden after showing it: the game's doing, left hidden");
+            return;
+        end
+        if not M.seenShown then return; end   -- the showing waits for the window's next mouse message
+        M.fixedAt, M.seenShown = nil, nil;      -- shown a while: that one took
     end
     M.hidSince = M.hidSince or now;
     if now - M.hidSince < M.HIDDEN_FIX then return; end

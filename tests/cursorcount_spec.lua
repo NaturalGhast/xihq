@@ -21,6 +21,7 @@ local count, otherApp, front, now;
 local function reset()
     count, otherApp, front, now = 0, false, true, 0;
     cursor.want, cursor.hid, cursor.fix, cursor.hidSince, cursor.onWindowThread = false, false, false, nil, true;
+    cursor.fixedAt, cursor.seenShown, cursor.gameHides = nil, nil, false;
     cursor.sys = {
         -- GetCursorInfo: another app's cursor when the mouse is over it, else the game thread's count
         showing = function () if otherApp then return true; end return count >= 0; end,
@@ -107,6 +108,20 @@ test('the game hiding it again at once (following someone): shown once, then lef
     count = -1;                                -- lost later, for good: shown again
     for i = 1, 10 do now = 30 + i * 0.1; cursor.fixHidden(); end
     eq(count, 0, 'a lost cursor still comes back');
+    cursor.sys.show = show;
+end);
+
+test('a showing that never takes (the game keeps it hidden, standing or running): tried once, not every 0.3 s', function ()
+    reset();
+    count = -5;
+    local shows = 0;
+    local show = cursor.sys.show;
+    cursor.sys.show = function (on) if on then shows = shows + 1; end local c = show(on); count = -5; return c; end
+    for i = 1, 100 do now = i * 0.1; cursor.fixHidden(); end
+    eq(cursor.gameHides, true, 'left alone');
+    local tried = shows;
+    for i = 101, 200 do now = i * 0.1; cursor.fixHidden(); end
+    eq(shows, tried, 'no more tries');
     cursor.sys.show = show;
 end);
 

@@ -617,6 +617,7 @@ local function takeOver(addr)
     local cam, focal = readView(addr);
     O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
     O.pitch = clampPitch(O.pitch);
+    O.dist = math.max(S.zoom_min, math.min(S.zoom_max, O.dist));   -- never a zoom past the limits (the game's camera far off)
     O.active, O.wroteYaw = true, nil;
     O.near, O.pulledAt, O.growSpeed, O.wrote, O.wroteDist = nil, nil, 0, nil, nil;   -- walls seen before no longer apply
     O.pullView, O.nudge, O.wallAt = nil, nil, nil;
@@ -1479,13 +1480,17 @@ function M.update()
         if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
     end
     -- back from an event (or first person, lock-on): the camera is XIHQ's again at once, at the zoom it had
-    if L.resume and not O.active and not L.looking and S.enabled then
+    if L.resume and not O.active and not L.looking and S.enabled and not (L.resume.after and t < L.resume.after) then
         local addr = cameraAddr();
         local okNeed, why = pcall(gameNeedsCamera);
-        if addr and okNeed and not why then
+        if addr and okNeed and not why and (not L.resume.zone or playerXY()) then
             takeOver(addr);
             local dist = math.max(S.zoom_min, math.min(S.zoom_max, L.resume.dist or O.dist));
-            if L.resume.yaw then
+            if L.resume.zone then
+                -- after a zone: behind the character, at the zoom and angle from before (the game's camera may be
+                -- anywhere yet)
+                O.yaw, O.pitch, O.dist = M.behindCharacter(), clampPitch(L.resume.pitch or O.pitch), dist;
+            elseif L.resume.yaw then
                 -- after a cutscene: eased back from where the game left it to the angle and zoom from before
                 L.resumeEase = { t0 = t, yaw = O.yaw, pitch = O.pitch, dist = O.dist,
                     toYaw = L.resume.yaw, toPitch = clampPitch(L.resume.pitch), toDist = dist };
@@ -1602,12 +1607,23 @@ function M.key_state(e)
     end
 end
 
----packet_in: zoning hands the camera back.
+-- Seconds after the zone-in packet before XIHQ takes the camera back: the game puts its camera behind the
+-- character once the zone is in. Taken at once, it was read from the old zone (31 yalms off); not taken back at
+-- all, the game's camera stayed at the zone line while the character ran on.
+local ZONE_SETTLE = 1.0;
+M.ZONE_SETTLE = ZONE_SETTLE;
+
+---packet_in: zoning hands the camera back, and XIHQ takes it again behind the character once the zone is in, at
+---the zoom and height angle it had.
 function M.packet_in(e)
     if e.id == 0x00A or e.id == 0x00B then
+        local held = O.active and { dist = O.dist, pitch = O.pitch } or (L.resume and L.resume.zone and L.resume);
         stop('zone');
         endFree();
         release('zone');
+        if held then
+            L.resume = { dist = held.dist, pitch = held.pitch, zone = true, after = M.sys.now() + ZONE_SETTLE };
+        end
     end
 end
 

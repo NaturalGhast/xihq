@@ -791,6 +791,36 @@ test('first person, lock-on and zoning give the camera back to the game', functi
     eq(camera.L.looking, nil, 'look ended');
 end);
 
+test('after a zone, XIHQ takes the camera back behind the character once the zone is in, at the zoom it had', function ()
+    fresh(0, 0.3);
+    player.yaw = camera.headingFor(2);                          -- the character faces away from yaw 2
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.O.dist, camera.O.pitch = 8, 0.4;
+    camera.packet_in({ id = 0x00B });                           -- zoning out
+    camera.packet_in({ id = 0x00A });                           -- in
+    eq(camera.O.active, false, 'the game has it while zoning');
+    local _, f = getCam();
+    setCam(orbit.position(f, 0.5, 0.1, 31), f);                 -- the game's camera still far off at the zone line
+    camera.update();
+    eq(camera.O.active, false, 'not at once: the zone is still coming in');
+    clock = clock + camera.ZONE_SETTLE + 0.1;
+    camera.update();
+    eq(camera.O.active, true, 'taken back without a click');
+    near(camera.O.dist, 8, 'at the zoom it had, not 31');
+    near(camera.O.pitch, 0.4, 'and its angle');
+    near(camera.O.yaw, camera.behindCharacter(), 'behind the character');
+    near(select(3, drawn()), 8, 'drawn there', 0.3);
+end);
+
+test('a camera taken from the game far off keeps a zoom within the limits', function ()
+    fresh(0, 0.3);
+    local _, f = getCam();
+    setCam(orbit.position(f, 0.5, 0.1, 50), f);
+    mouse(0x20A, nil, nil, -120);                               -- the wheel takes it
+    eq(camera.O.dist <= S.zoom_max, true, 'within the farthest zoom: ' .. camera.O.dist);
+end);
+
 test('locked on (engaged), XIHQ keeps its camera: mouselook and zoom carry on, the game keeps the facing', function ()
     S.steer = 'autorun';
     fresh(1, 0.3);
