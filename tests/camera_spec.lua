@@ -1393,6 +1393,37 @@ test('when a way of moving the cursor is blocked, the next one is tried, and not
     moveWorks[1] = true;
 end);
 
+-- In game: SetCursorPos, proven, stopped moving the cursor in a long right-button look: it ran to the screen's edge
+-- (the turn stopping there), and the release came there too.
+test('a way that worked stopping mid-look: the next is tried; let go, the cursor is back where the press began', function ()
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    cursor.x, cursor.y = 1300, 500;
+    buttons[2] = true; mouse(0x204);
+    eq(cursor.x, 1000, 'sent to the centre');
+    moveWorks[1] = false;                                      -- it stops working
+    for _ = 1, 30 do cursor.x = cursor.x + 40; camera.update(); end
+    eq(camera.W.method ~= 1, true, 'moved on from the way that stopped');
+    eq(math.abs(cursor.x - 1000) <= 400, true, 'kept near the centre again: ' .. cursor.x);
+    buttons[2] = nil; mouse(0x205);
+    eq(cursor.x, 1300, 'back where the press began (x)'); eq(cursor.y, 500, '(y)');
+    moveWorks[1] = true;
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+end);
+
+test('let go while the way in use fails: put back by another way all the same', function ()
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    cursor.x, cursor.y = 1200, 650;
+    buttons[2] = true; mouse(0x204);
+    for _ = 1, 3 do cursor.x = cursor.x + 30; camera.update(); end
+    moveWorks[1] = false;
+    buttons[2] = nil; mouse(0x205);
+    eq(cursor.x, 1200, 'back where the press began'); eq(cursor.y, 650);
+    moveWorks[1] = true;
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+end);
+
 test('a pointer that says where it is (a stream, a pen) puts the cursor back: no spin, and the way that moves it kept', function ()
     camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
     fresh(0, 0.3);

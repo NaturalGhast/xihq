@@ -437,6 +437,8 @@ end
 
 ---Sends the cursor to x, y. 'moved': seen there at once; 'sent': by a way that gets there later (checked next
 ---frame, in motion); nil: it didn't move (blocked), or no way works.
+local LOST = 3;   -- a proven way failing this many times in a row has stopped working
+
 local function warp(x, y)
     local m = M.sys.move[W.method];
     if not m then return nil; end
@@ -452,8 +454,32 @@ local function warp(x, y)
         return 'moved';
     end
     W.fails = W.fails + 1;
-    if not W.proven and W.fails >= 2 then nextMethod(); end
+    if not W.proven and W.fails >= 2 then
+        nextMethod();
+    elseif W.proven and W.fails >= LOST then
+        -- a way that worked stopped (in game: SetCursorPos, proven, then the cursor ran to the screen's edge in a
+        -- long right-button look, and came back there): the others tried in turn
+        debug.log('cursor: %s stopped moving it (%d times): trying the next way', m.name, W.fails);
+        W.method, W.fails, W.proven = W.method % #M.sys.move + 1, 0, false;
+    end
     return nil;
+end
+
+---Puts the cursor at x, y (the end of a look: where the press began), by any way that does it.
+local function putBack(x, y)
+    if warp(x, y) then return true; end
+    for i, m in ipairs(M.sys.move) do
+        if i ~= W.method then
+            m.fn(x, y);
+            local nx, ny = cursorPos();
+            if m.later or dist2(nx, ny, { x, y }) <= 4 then
+                debug.log('cursor: put back at %d,%d by %s', x, y, m.name);
+                return true;
+            end
+        end
+    end
+    debug.log('cursor: could not put it back at %d,%d', x, y);
+    return false;
 end
 
 -- A pointer that says where it is, not how far it moved (a pen or touch screen, a remote desktop or game stream
@@ -476,6 +502,11 @@ local function recentre(x, y)
         L.last = { L.centre[1], L.centre[2] };
     elseif r == 'sent' then
         L.warpFrom = { x, y };
+    elseif not (L.logged and L.logged.recentre) then
+        L.logged = L.logged or {};
+        L.logged.recentre = true;
+        debug.log('cursor: not brought back to the centre from %d,%d (%s)', x, y,
+            M.sys.move[W.method] and M.sys.move[W.method].name or 'no way works');
     end
 end
 
@@ -498,7 +529,12 @@ local function motion()
         else
             dx, dy = x - L.warpFrom[1], y - L.warpFrom[2];
             W.fails = W.fails + 1;
-            if not W.proven and W.fails >= 2 then nextMethod(); end
+            if not W.proven and W.fails >= 2 then
+                nextMethod();
+            elseif W.proven and W.fails >= LOST then
+                debug.log('cursor: %s stopped moving it (%d times): trying the next way', M.sys.move[W.method].name, W.fails);
+                W.method, W.fails, W.proven = W.method % #M.sys.move + 1, 0, false;
+            end
         end
         L.warpFrom = nil;
     else
@@ -1217,11 +1253,12 @@ local function stop(why)
     debug.log('look off (%s)', why);
     local was = L.looking;
     L.looking = nil;
+    -- back where the press began, before it shows (it never seems to have moved)
+    if L.click then putBack(L.click[1], L.click[2]); end
     showCursor();
     -- a button let go where its release never came here: its release is no longer to keep from the game
     if not held(VK_LBUTTON) then L.hiddenDown.l = nil; end
     if not held(VK_RBUTTON) then L.hiddenDown.r = nil; end
-    if L.click then warp(L.click[1], L.click[2]); end
     L.click, L.last, L.warpFrom, L.snap, L.absolute, L.snaps, L.prev = nil, nil, nil, nil, nil, nil, nil;
     if was == 'lmb' and M.lockView.on then
         -- locked on: the camera stays where the left button left it until the character moves (M.update), then
