@@ -141,4 +141,36 @@ test('movement mode off: the A / D turn layout is the game\'s keys, binds and la
     ks.binds.turn_left = nil;
 end);
 
+test('/xihq controls pretend other: acts as another server this session, the saved answers untouched', function ()
+    local S = fresh(true);
+    local xifo = require('lib.xifoworld');
+    local check = xifo.check;
+    xifo.check = function () return true; end              -- (Jump and the rest ask the world themselves)
+    S.unsupported.asked, S.unsupported.movement, S.unsupported.camera = true, true, true;
+    gate.slash({ 'xihq', 'controls', 'pretend', 'other' });
+    eq(gate.pretending, true);
+    eq(changes, 1, 'put into effect');
+    eq(gate.allowed('movement'), false); eq(gate.allowed('camera'), false);
+    gate.tick(true);
+    eq(gate.asking and gate.asking.first, true, 'the first prompt again');
+    gate.answer(true, { camera = true });
+    eq(gate.allowed('camera'), true); eq(gate.allowed('movement'), false);
+    eq(saves, 0, 'nothing saved');
+    eq(S.unsupported.movement, true, 'the saved answer kept'); eq(S.unsupported.asked, true);
+    gate.tick(true);
+    eq(gate.asking, nil, 'asked once');
+    gate.slash({ 'xihq', 'controls', 'pretend', 'other' });
+    gate.tick(true);
+    eq(gate.asking and gate.asking.first, true, 'pretend other again: asked again');
+    gate.answer(false);
+    eq(xifo.check(), true, 'the world check itself unchanged');
+    gate.slash({ 'xihq', 'controls', 'pretend', 'off' });
+    eq(gate.pretending, false);
+    eq(gate.allowed('movement'), true, 'home again');
+    gate.slash({ 'xihq', 'controls', 'pretend', 'other' });
+    gate.init(S);                                          -- a reload
+    eq(gate.pretending, false, 'gone on reload');
+    xifo.check = check;
+end);
+
 return results;

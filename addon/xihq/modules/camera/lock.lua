@@ -96,8 +96,12 @@ local function off(why, line)
     if line then M.sys.say(line); end
 end
 
+-- Seam (XIHQ: camera mode on). Off, the lock is the game's own: nothing pressed, nothing kept.
+M.allowed = function () return true; end
+
 ---Turns the lock on or off (XIHQ's key, /xihq camfeel lock). want: true / false; nil toggles.
 function M.set(want)
+    if not M.allowed() then return; end
     if want == nil then want = not M.on; end
     local locked, any = M.locked();
     local tgt = M.sys.target();
@@ -122,6 +126,10 @@ end
 
 ---Once a frame (XIHQ on): follows the game's lock, and puts it back on a new target.
 function M.frame()
+    if not M.allowed() then
+        if M.on then M.reset(); end
+        return;
+    end
     local locked, any = M.locked();
     local okT, tgt = pcall(M.sys.target);
     tgt = okT and tonumber(tgt) or 0;

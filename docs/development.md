@@ -93,6 +93,14 @@ data changes.
 | `gen_spelldur.py` | `lib/spelldur.lua` | spell scripts |
 | `gen_wsprops.py` | `lib/wsprops.lua` | `weapon_skills.yaml` |
 
+## Trying the other-server gate
+
+`/xihq controls pretend other` makes movement and camera modes act as on another server (`modules/unsupported`),
+so the first-load prompt, the warning and the off state can be seen on an XI: Forever Offline world. The saved
+answers are set aside for the session, so the prompt comes again; running it again asks again. Nothing is saved,
+and `/xihq controls pretend off` or a reload ends it. Jump and anything else using `lib/xifoworld` are unchanged.
+It is left out of `/xihq help` and the player docs.
+
 ## Rules for the repo
 
 - Never commit anything from XIV: textures, fonts, or pictures that show them.

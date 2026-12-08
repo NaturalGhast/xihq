@@ -201,6 +201,66 @@ test('camera mode not allowed (another server): mouselook is off, its setting ke
 end);
 
 
+test("camera mode turned off mid-hold: drag, wheel, RMB+S, the arrow keys, lock-on and the facing are all the game's", function ()
+    S.steer = 'autorun';
+    fresh(2, 0.3);
+    af.running, af.lockedOn = 0, 0;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    eq(camera.O.active, true, 'held to begin with');
+    camera.allowed = function () return false; end
+    camera.settingsChanged(S);
+    eq(camera.O.active, false, 'handed back');
+    eq(camera.L.looking, nil, 'the look ended');
+    local set = entity.SetLocalPositionYaw;
+    local writes = 0;
+    entity.SetLocalPositionYaw = function (e, i, v) writes = writes + 1; set(e, i, v); end;
+    player.yaw = 0.7;
+    -- drag: the right button held, the mouse moving
+    eq(mouse(0x204).blocked, false, "the press is the game's");
+    local cx = cursor.x + 80;
+    cursor.x = cx;
+    camera.update();
+    eq(cursor.x, cx, 'the cursor left where it is');
+    eq(mouse(0x200).blocked, false, "moves are the game's");
+    eq(camera.L.looking, nil, 'no look');
+    -- the wheel
+    eq(mouse(0x20A, nil, nil, -120).blocked, false, "the wheel is the game's");
+    -- S and W with the right button
+    local k = keys({ 0x1F });
+    eq(k[0x1F], 0x80, 'S as it is'); eq(k[0x2A], 0, 'no Shift added'); eq(af.running, 0, 'no auto-run');
+    eq(camera.L.backing, nil, 'no back-up of ours');
+    k = keys({ 0x11 });
+    eq(k[0x11], 0x80, 'W as it is'); eq(af.running, 0, 'no auto-run');
+    -- the arrow keys: the game turns and tilts its camera, nothing written over it
+    keys({ 0x17, 0x24 });
+    camera.update();
+    camera.beginScene(true);
+    local c, f = getCam();
+    local y, p = orbit.angles(c, f);
+    setCam(orbit.position(f, y + 0.2, p + 0.1, 12), f);
+    camera.endScene(true);
+    camera.update();
+    camera.beginScene(true);
+    local y2, p2, d2 = gameAngles();
+    near(y2, y + 0.2, "the game's turn kept", 1e-3); near(p2, p + 0.1, "its tilt", 1e-3); near(d2, 12, 'its zoom', 1e-3);
+    eq(camera.O.active, false, 'never taken');
+    -- lock-on
+    af.lockedOn = 1;
+    camera.update();
+    eq(camera.lockView.on, false, 'no lock framing of ours');
+    af.lockedOn = 0;
+    keys({});
+    eq(writes, 0, 'the facing never written');
+    near(player.yaw, 0.7, "the game's facing");
+    entity.SetLocalPositionYaw = set;
+    buttons[2] = nil; mouse(0x205);
+    camera.allowed = function () return true; end
+    camera.settingsChanged(S);
+    S.steer = nil;
+end);
+
 test('the right button turns the camera by the mouse movement', function ()
     fresh(0, 0.3);
     buttons[2] = true;

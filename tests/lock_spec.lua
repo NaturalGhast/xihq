@@ -271,4 +271,20 @@ test('on with nothing targeted says so; a target the game will not lock gives up
     eq(said[#said], "Couldn't lock on.");
 end);
 
+test("camera mode off: the lock is the game's own (no presses on Tab, none from the lock key)", function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(10);
+    eq(lock.on, true, 'on to begin with');
+    lock.allowed = function () return false; end
+    frames(1);
+    eq(lock.on, false, 'let go of');
+    game.target, game.locked = 9, false;                  -- a new target: the game dropped its lock
+    frames(30);
+    eq(game.presses, 0, 'nothing pressed');
+    lock.set(true);
+    eq(game.presses, 0, 'the lock key presses nothing of ours'); eq(lock.on, false);
+    lock.allowed = function () return true; end
+end);
+
 return results;

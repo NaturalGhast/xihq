@@ -297,6 +297,7 @@ ashita.events.register('load', 'xihq_load', function ()
     lock.sys.press = function () keys.tap(0x23, 3); end
     lock.sys.busy = function () return keys.bypass(); end
     lock.sys.say = say;
+    lock.allowed = function () return camera.on(); end   -- camera mode (modules/unsupported) and mouselook
     camera.strafing = function () return keys.strafing == true; end
     -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them. So does
     -- the game's own chat line: typed into, a key mustn't open XIHQ's windows, use a hotbar or jump.

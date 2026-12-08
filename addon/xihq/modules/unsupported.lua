@@ -11,6 +11,7 @@
 
 local M = {
     asking = nil,   -- the warning up: { list = { 'movement', 'camera' }, first = true when the load's prompt, done }
+    pretending = false,   -- /xihq controls pretend other: acts as on another server (this session only)
 };
 
 M.TITLE = 'Unsupported controls';
@@ -22,6 +23,7 @@ M.LABEL = { movement = 'Movement mode', camera = 'Camera mode' };
 M.WHAT = { movement = 'A / D turn, Q / E strafe', camera = 'Mouselook, camera height, lock-on' };
 
 local S, save, say = nil, function () end, function () end;
+local pretendPrefs = nil;   -- while pretending, the answers in place of the saved ones (never saved)
 
 -- Seams (tests replace them).
 M.world = function () return require('lib.xifoworld').check(); end   -- true on an XI: Forever Offline world
@@ -29,12 +31,17 @@ M.onChange = function () end   -- set by XIHQ: puts a mode's change into effect 
 
 ---On an XI: Forever Offline world (everything allowed).
 function M.home()
+    if M.pretending then return false; end
     local ok, here = pcall(M.world);
     return ok and here == true;
 end
 
 ---The settings: { asked, movement, camera }.
 function M.prefs()
+    if M.pretending then
+        pretendPrefs = pretendPrefs or { asked = false, movement = false, camera = false };
+        return pretendPrefs;
+    end
     local p = S and rawget(S, 'unsupported');
     if p == nil and S then S.unsupported = { asked = false, movement = false, camera = false }; p = S.unsupported; end
     return p or { asked = false, movement = false, camera = false };
@@ -49,6 +56,7 @@ end
 function M.init(s, saveFn, sayFn)
     S, save, say = s, saveFn or save, sayFn or say;
     M.asking = nil;
+    M.pretending, pretendPrefs = false, nil;
     M.prefs();
 end
 
@@ -56,6 +64,7 @@ end
 function M.settingsChanged(s)
     S = s;
     M.asking = nil;
+    pretendPrefs = nil;
     M.prefs();
     pcall(M.onChange);
 end
@@ -85,7 +94,7 @@ function M.answer(enable, chosen)
         end
     end
     if q.first then p.asked = true; end
-    save();
+    if not M.pretending then save(); end
     pcall(M.onChange);
     if #on > 0 then
         say(names(on) .. ' on.');
@@ -101,7 +110,7 @@ function M.set(which, on)
         local p = M.prefs();
         if rawget(p, which) == true then
             p[which] = false;
-            save();
+            if not M.pretending then save(); end
             pcall(M.onChange);
             say(M.LABEL[which] .. ' off.');
         end
@@ -118,10 +127,21 @@ function M.tick(active)
     M.asking = { list = { 'movement', 'camera' }, first = true };
 end
 
+---/xihq controls pretend other|off (a test switch, not in the help): acts as on another server until off or a
+---reload, with no answers yet (so the first prompt comes), the saved ones untouched. Jump and the rest go on
+---checking the world themselves.
+local function pretend(v)
+    if v ~= 'other' and v ~= 'off' then say('Usage: /xihq controls pretend other|off'); return; end
+    M.pretending, pretendPrefs, M.asking = v == 'other', nil, nil;
+    pcall(M.onChange);
+    say(M.pretending and 'Pretending another server (this session).' or 'Pretend off.');
+end
+
 ---/xihq controls [movement|camera on|off [yes]]: the modes here, or one turned on or off (on needs "yes" when
 ---the warning can't be shown).
 function M.slash(args, canShow)
     local which, v = (args[3] or ''):lower(), (args[4] or ''):lower();
+    if which == 'pretend' then pretend(v); return; end
     if (which == 'movement' or which == 'camera') and (v == 'on' or v == 'off') then
         if v == 'off' or M.allowed(which) then
             M.set(which, v == 'on');
@@ -141,8 +161,8 @@ function M.slash(args, canShow)
     end
     if which ~= '' then say('Usage: /xihq controls [movement|camera on|off]'); return; end
     if M.home() then say('Movement and camera modes: on (XI: Forever Offline world).'); return; end
-    say(('Movement mode %s, camera mode %s.'):format(M.allowed('movement') and 'on' or 'off',
-        M.allowed('camera') and 'on' or 'off'));
+    say(('Movement mode %s, camera mode %s.%s'):format(M.allowed('movement') and 'on' or 'off',
+        M.allowed('camera') and 'on' or 'off', M.pretending and ' (pretend)' or ''));
 end
 
 return M;
