@@ -68,9 +68,9 @@ Attach: the skillchain GIF.
 
 ````text
 ## Skillchains, lit up
-Open with Liquefaction, close with Impaction, burst the Fusion with Fire. XI:HQ watches the chain on your target and lights the way on your hotbar: the weapon skill that would close it glows in the colour of what it makes, and the spells the server would boost on a magic burst glow by element. No counting seconds in your head.
+Open with Liquefaction, close with Impaction, burst the Fusion with Fire. XI:HQ watches the chain on your target and lights the way on your hotbar: the weapon skill that would close it glows in the colour of what it makes, and the spells a magic burst helps glow by element. No counting seconds in your head.
 - Every weapon skill on your target counts: yours, your party's, your trusts'
-- **Pets chain too**: Blood Pacts, Ready moves and automaton weapon skills open and close chains, yours or a party member's. A summoner can chain with their own avatar, either way round
+- **Pets chain too**: Blood Pacts, Ready moves and automaton weapon skills open and close chains, from your pet or a party member's, so a summoner chains with their avatar either way
 - The server's own timing, every level up to **Light II** and **Darkness II**; hover a glowing slot for the time left
 
 ## Hotbars, pets and macros

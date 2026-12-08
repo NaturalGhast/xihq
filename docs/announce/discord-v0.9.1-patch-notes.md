@@ -25,8 +25,8 @@ XI:HQ checks GitHub's releases once a day and says when a new one is out. `/xihq
 - `/xihq update daily off`: XI:HQ never goes online
 
 ## Skillchains with pets
-- **Blood Pacts, Ready moves and automaton weapon skills** now open and continue skillchains, from your pet or a party member's. Your weapon skills light up to close a pact's chain, and pacts and pact macros light up as closers. A summoner can chain with their own avatar, either way round. Wyvern breaths never chain
-- **Burst** lights only on spells a burst boosts: nukes and Dia, and enfeebles and songs for their accuracy. Cure lights only on undead targets; Curaga and enhancing magic never do
+- **Blood Pacts, Ready moves and automaton weapon skills** now open and close chains, from your pet or a party member's. Your weapon skills light to close a pact's chain, and pacts on the pet bar and in macros light as closers, so a summoner chains with their avatar either way. Wyvern breaths don't chain
+- **Burst** lights only on spells a burst helps: damage spells, and enfeebles (more accuracy). Cure I–VI light only on an undead target; Curaga and enhancing magic never do
 
 ## Pets
 - **Your pet in the party list**, under you: HP, MP, TP and its ability timers (Blood Pact: Rage and Ward, Ready and its charges, Spirit Link, Repair and Deploy). It shows when you're solo too. Party members' pets sit under them
@@ -73,7 +73,7 @@ Browse filters by level, job and **My race**, and for sale only. Click a column 
 - Target markers and click areas sized to each body, tails, wings and pets included
 - Esc in a fight: disengage, then drop the lock, then the target
 - First load offers the XIV look import and a theme
-- `/xihq server`: rules for other servers: skillchain windows, ticks, level cap
+- `/xihq server`: rules for other servers: skillchain windows, ticks, level cap. The undead list for Cure bursts is built in for XI: Forever Offline; elsewhere a profile can bring its own
 
 ## Changed
 - The jump's height and timing are set by design. `/xihq jump` only turns the emote on or off
