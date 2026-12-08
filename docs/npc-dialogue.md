@@ -25,6 +25,7 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
   items and titles, are filled in for you (a home point's teleport list shows the real zone names).
 - If XIHQ can't read a choice for certain, it leaves it to the game's own menu rather than show a
   blank or wrong answer.
+- The server's own menus (an NPC's custom menu, such as Boot Camp's "Start training!") use the same box.
 
 ## Speech balloons and BattleTalk
 

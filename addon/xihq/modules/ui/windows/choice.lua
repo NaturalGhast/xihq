@@ -7,6 +7,9 @@ pcall(function () require("ffi").cdef("uint32_t GetTickCount(void);"); end);
 * the zone's dialogue file holds its text. Answering moves the game's own cursor there with Up/Down and
 * presses Enter, so the game takes the answer as its own. When the text can't be read, the game's own
 * menu is all there is, as before.
+*
+* The server's own menus (the game's "gmtell": a title and options, as XI Forever's custom menus send them) go
+* in the same box, read from the game (lib/servermenu), answered the same way, with XIHQ on, in an event or not.
 --]]
 
 local imgui     = require('imgui');
@@ -19,6 +22,10 @@ local data      = require('lib.eventdata');
 local M = { q = nil };
 
 M.MENU = 'query';
+M.SERVER = 'gmtell';   -- the server's menu
+M.serverOn = function () return false; end   -- set by XIHQ: true while XIHQ is on (its box takes server menus)
+M.findServer = function () return require('lib.servermenu').read(); end
+M.toUtf8 = function (s) return s; end         -- set by XIHQ: the game's text as UTF-8
 local DIK_UP, DIK_DOWN, DIK_RETURN = 0xC8, 0xD0, 0x1C;
 local STEP = 0.12;   -- seconds between key presses
 -- How many of the game's key reads each press lasts: Enter only one, or the game's next line (which can
@@ -144,6 +151,17 @@ function M.load()
     return { question = text.question, list = list, cursor = cur, npc = ctx.npc };
 end
 
+---Reads the server's open menu (gmtell). Returns it, or nil and why.
+function M.loadServer()
+    local m = M.findServer();
+    if not m then return nil, 'server menu not read'; end
+    if #m.options == 0 then return nil, 'server menu has no options'; end
+    local list = {};
+    for k, o in ipairs(m.options) do list[k] = { M.toUtf8(o), k - 1 }; end
+    debug.log('choice: server menu "%s" -> %d options', m.title:sub(1, 60), #list);
+    return { question = M.toUtf8(m.title), list = list, cursor = 1, server = true };
+end
+
 ---Each frame: reads a choice the game opens, drops it when the game closes it, and plays the keys of
 ---an answer one at a time.
 ---/xihq debug, once a load: which of Ashita's name tables answer, so a choice's titles, items and key
@@ -179,7 +197,10 @@ function M.tick(on)
         pcall(M.selfCheck);
     end
     local t = M.now();
-    local open = on and M.menu() == M.MENU;
+    local menu = M.menu();
+    local server = menu == M.SERVER and M.serverOn();
+    local open = (on and menu == M.MENU) or server;
+    if open and M.q and (M.q.server == true) ~= server then open = false; end   -- the other kind: start again
     if not open then
         if M.q or M.tries then debug.log('choice: closed'); end
         M.q, M.tries, M.seq, M.box, M.rows, M.leftToGame = nil, nil, nil, nil, nil, nil;
@@ -188,7 +209,7 @@ function M.tick(on)
     -- the game fills its choice in over a frame or two: try for half a second
     if not M.q and (M.tries or 0) < 30 then
         M.tries = (M.tries or 0) + 1;
-        local ok, q, why, final = pcall(M.load);
+        local ok, q, why, final = pcall(server and M.loadServer or M.load);
         if ok and q then
             M.q = q;
         elseif M.tries == 30 or (ok and final) then

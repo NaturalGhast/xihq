@@ -97,6 +97,9 @@ function M.init(settings, opts)
     talk.extraHide = M.nativeHidden;
     talk.press = function () if opts.keys then opts.keys.tap(talk.DIK_RETURN, 3); end end;
     talk.choice.tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls or 1); end end;
+    -- the server's menus (gmtell) in XIHQ's choice box while XIHQ is on
+    talk.choice.serverOn = function () return M.S ~= nil and M.S.enabled == true; end
+    talk.choice.toUtf8 = function (s) local ok, u = pcall(talk.toUtf8, s); return ok and u or s; end
     -- Synthesis, Party Members, Search, Bazaar, Trade
     require('modules.ui.windows.members').targeting = opts.targeting;
     local search = require('modules.ui.windows.search');
@@ -193,6 +196,8 @@ function M.nativeHidden(focus)
     -- the game's command menu (and its battle form): never drawn while XIHQ is on (modules/ui/cmdmenu)
     local base = { [require('modules.ui.cmdmenu').MENU] = true };
     if asking then base.comyn = true; end
+    -- the server's menu: XIHQ's choice box asks it (the game's shows only when XIHQ couldn't read it)
+    if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
     if rawget(S, 'native_hud') == true then return base; end
     if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return base; end
     local hide = base;

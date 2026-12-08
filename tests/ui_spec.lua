@@ -1691,11 +1691,12 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     eq(ui.nativeHidden().buff, nil, "XIHQ's Buffs hidden: the game's status icons show");
     wm.open('buffs');
     wm.open('party');
-    -- (the command menu is no HUD piece: never drawn while XIHQ is on, modules/ui/cmdmenu)
+    -- (no HUD pieces: the command menu, never drawn while XIHQ is on (modules/ui/cmdmenu), and the server's
+    -- menu, asked in XIHQ's choice box)
     local function onlyCommandMenu(t)
         local n = 0;
         for _ in pairs(t or {}) do n = n + 1; end
-        return n == 1 and t.playermo == true;
+        return n == 2 and t.playermo == true and t.gmtell == true;
     end
     S.native_hud = true;
     local hn = ui.nativeHidden();
@@ -1791,7 +1792,7 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     local n = 0;
     for _ in pairs(h) do n = n + 1; end
     S.native_hud = false;
-    eq(n == 1 and h.playermo, true, "Show the game's own HUD: all drawn (not the command menu: no HUD piece)");
+    eq(n == 2 and h.playermo and h.gmtell, true, "Show the game's own HUD: all drawn (not the command or server menu)");
     S.enabled = false;
     h = ui.nativeHidden();
     S.enabled = true;
@@ -1801,7 +1802,7 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     gamestate.event = function () return false; end
     n = 0;
     for _ in pairs(h) do n = n + 1; end
-    eq(n == 1 and h.playermo, true, 'an event: all drawn (not the command menu)');
+    eq(n == 2 and h.playermo and h.gmtell, true, 'an event: all drawn (not the command or server menu)');
     -- the most the hider may be asked for at once (everything XIHQ hides open together) fits its slots
     for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do wm.open(id); end
     local talk = require('modules.ui.windows.talk');
