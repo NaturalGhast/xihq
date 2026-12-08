@@ -292,12 +292,19 @@ function M.known(idx)
 end
 
 ---Whether the game has a target of its own that isn't an entity: in a Mog House, its door. Its target index
----stays 0, but its target window (targetwi) is up. (In game: 2026-12-07.)
+---stays 0, but its target window (targetwi) is open: among its menus, never the one with the focus (XIHQ
+---doesn't draw it). (In game: 2026-12-07.)
 M.gameMenu = function () return require('lib.gamestate').menu(); end
+M.targetWindowUp = function ()
+    for _, m in ipairs(require('lib.nativehide').menus()) do
+        if m.name == 'targetwi' then return true; end
+    end
+    return false;
+end
 function M.gameTargetOwn()
     if not M.inMogHouse() or M.current() ~= 0 then return false; end
-    local ok, m = pcall(M.gameMenu);
-    return ok and m == 'targetwi';
+    local ok, up = pcall(M.targetWindowUp);
+    return ok and up == true;
 end
 
 function M.set(index)

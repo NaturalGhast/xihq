@@ -748,10 +748,10 @@ end);
 
 test("Mog House: its door is no entity: the game's pick targets it (index 0, its target window up); a right click opens it", function ()
     local zoning = require('modules.ui.zoning');
-    local realMog, realMenu = zoning.mog, targeting.gameMenu;
+    local realMog, realUp = zoning.mog, targeting.targetWindowUp;
     local menu = '';
     zoning.mog = true;
-    targeting.gameMenu = function () return menu; end
+    targeting.targetWindowUp = function () return menu == 'targetwi'; end
     targeting.enabled = true;
     targeting.at = function () return nil; end
     targeting.near = function () return nil; end
@@ -782,6 +782,14 @@ test("Mog House: its door is no entity: the game's pick targets it (index 0, its
     menu = 'targetwi';
     interact.tick();
     eq(#posted, 4, 'then its confirm click'); eq(posted[3][3], 2900, 'at the same spot'); eq(#taps, 0, 'no Enter');
+    -- right click with someone else targeted (its target window up for them): the pick, then the confirm
+    current, menu, posted = 1024, 'targetwi', {};
+    eq(targeting.gameTargetOwn(), false, 'someone targeted: not the door');
+    eq(interact.onRightClick(2900, 520), true, 'right click: taken');
+    eq(#posted, 2, "a click for the game's pick");
+    current = 0;   -- the game took the door
+    interact.tick();
+    eq(#posted, 4, 'then its confirm click'); eq(#taps, 0, 'no Enter');
     interact.WATCH = 0.4;
     -- out of the Mog House: nothing near, no click (its command menu)
     zoning.mog, menu = false, '';
@@ -789,7 +797,7 @@ test("Mog House: its door is no entity: the game's pick targets it (index 0, its
     eq(targeting.onClick(2900, 520), false, 'not taken'); eq(#posted, 0, 'no click');
     eq(interact.onRightClick(2900, 520), false, 'right: not taken'); eq(#posted, 0, 'no click');
     eq(targeting.gameTargetOwn(), false, 'not in a Mog House');
-    zoning.mog, targeting.gameMenu = realMog, realMenu;
+    zoning.mog, targeting.targetWindowUp = realMog, realUp;
     targeting.near = realNear;
 end);
 
