@@ -782,9 +782,11 @@ function M.start(id, args, text, name)
         if not text then return false; end
     end
     name = name or 'Macro';
-    local prog = M.parse(text);
-    if #prog.errors > 0 then
-        local why = ('%s: line %d: %s.'):format(name, prog.errors[1].n, prog.errors[1].msg);
+    -- its own red problems first (a cycle is named from here: Run in LoopB's editor says LoopB's line)
+    local okB, e = pcall(M.blocking, text, id, w);
+    if okB and e then
+        local why = ('%s: line %d: %s.'):format(name, e.n, e.msg);
+        M.log(('macro: %s refused: %s'):format(name, why));
         w.say(why);
         return false, why;
     end

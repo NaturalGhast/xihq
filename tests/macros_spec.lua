@@ -479,6 +479,11 @@ test('checks: what would never end, or the game would refuse, keeps a macro from
     e = ml.blocking('/call D1', 20, W);
     truthy(e and e.msg:find('more than 4 deep (D1 > D2 > D3 > D4', 1, true), 'too deep: ' .. tostring(e and e.msg));
     eq(ml.blocking('/call D4', 20, W), nil, 'D4 > D5 > D6: 3 deep, fine');
+    macros[2] = { name = 'LoopA', text = '/call LoopB' };
+    macros[3] = { name = 'LoopB', text = '/call LoopA' };
+    local okS, why = ml.start(3);
+    eq(okS, false); eq(why, 'LoopB: line 1: LoopA calls back into this one (it would never end).', 'named from the one run');
+    eq(said[#said], why);
     e = ml.blocking('/echo a\n/wait 61', nil, W);
     eq(e.n, 2); truthy(e.msg:find('wait over 60'));
     eq(ml.blocking('/echo a <wait 70>', nil, W).n, 1, 'a <wait N> too');
