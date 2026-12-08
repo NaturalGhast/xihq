@@ -27,6 +27,7 @@ M.FADE_IN      = 0.60;
 M.SETTLE       = 3.0;    -- after a zone-in, a player still drawn counts as in after this long
 M.MIN_LOAD     = 0.5;    -- and never sooner than this
 M.OUT_TIMEOUT  = 30;     -- a zone-out with no zone-in: the UI comes back
+M.STAY         = 8;      -- a zone-out with you drawn all along and no zone-in: not leaving after all
 M.LOAD_TIMEOUT = 25;     -- a zone-in that never finishes: the UI comes back
 
 M.clock = function () return os.clock(); end
@@ -69,7 +70,7 @@ end
 function M.zoneOut(t)
     t = t or M.clock();
     if M.state == 'out' or M.state == 'loading' then return; end
-    M.state, M.outAt, M.from = 'out', t, M.alpha;
+    M.state, M.outAt, M.from, M.outGone = 'out', t, M.alpha, false;
 end
 
 ---The new zone came (zone: its id; mog: in a Mog House). The UI stays away until the player is in it; the
@@ -97,6 +98,10 @@ end
 -- once in one again.
 local function tickAway(t)
     local on, why = M.sessionOn();
+    -- a logout's 0x00B: at the title nothing is loading (the session rule keeps the UI away)
+    if M.state == 'out' and session.atTitle() then
+        M.state, M.alpha, M.pending, M.why = 'idle', 1, nil, 'logged out';
+    end
     if on ~= M.wasOn then
         M.wasOn = on;
         pcall(function ()
@@ -124,9 +129,15 @@ function M.tick(t)
     if M.state == 'out' then
         local k = M.FADE_OUT > 0 and (t - M.outAt) / M.FADE_OUT + 1e-9 or 1;
         M.alpha = k >= 1 and 0 or math.max(0, (M.from or 1) * (1 - k));
+        -- a real zone change takes you off the screen; drawn the whole time, you never left
+        local shown = M.playerShown();
+        if shown == false then M.outGone = true; end
         if t - M.outAt >= M.OUT_TIMEOUT then
             M.pending = nil;
             M.state, M.fadeAt, M.why, M.arrivedAt = 'in', t, 'no zone-in came', t;
+        elseif not M.outGone and shown == true and t - M.outAt >= M.STAY then
+            M.pending = nil;
+            M.state, M.fadeAt, M.why, M.arrivedAt = 'in', t, 'still in the world', t;
         end
     elseif M.state == 'loading' then
         M.alpha = 0;

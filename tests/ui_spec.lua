@@ -6222,6 +6222,45 @@ test('zone change in the windows: the windows out, the name and spinner over the
     Z.reset();
 end);
 
+test('zoning: a 0x00B that isn\'t a zone change: a logout settles at once; still drawn, the UI comes back', function ()
+    local Z = require('modules.ui.zoning');
+    local Sn = require('lib.session');
+    local realShown, realStatus = Z.playerShown, Sn.loginStatus;
+    local shown, st = true, 2;
+    Z.playerShown = function () return shown; end
+    Sn.loginStatus = function () return st; end
+    Sn.reset();
+    Z.reset();
+    Z.S = {};
+    -- you stay in the world, drawn all along (an instant logout the server didn't carry out, say)
+    Z.zoneOut(10);
+    Z.tick(10 + Z.STAY - 1);
+    eq(Z.state, 'out', 'a while: still out');
+    Z.tick(10 + Z.STAY);
+    eq(Z.state, 'in', 'drawn all along: back');
+    eq(Z.why, 'still in the world', 'and why');
+    -- a real zone change takes you off the screen: it waits for the zone-in
+    Z.reset();
+    Z.zoneOut(20);
+    shown = false;
+    Z.tick(21);
+    shown = true;
+    Z.tick(20 + Z.STAY + 1);
+    eq(Z.state, 'out', 'gone from the screen once: still waiting on the zone-in');
+    -- a logout: the title screen
+    Z.reset();
+    Z.zoneOut(40);
+    st = 0;
+    Z.tick(40.1);
+    Z.tick(40.3);
+    eq(Z.state, 'idle', 'at the title: nothing loading');
+    eq(Z.loading(), 0, 'no spinner');
+    eq(Z.strength() < 1, true, 'the UI away (the session rule)');
+    Z.playerShown, Sn.loginStatus = realShown, realStatus;
+    Sn.reset();
+    Z.reset();
+end);
+
 test('session: logged out or the server gone quiet, the windows fade and keys go to the game; back in, back', function ()
     local Z = require('modules.ui.zoning');
     local Sn = require('lib.session');
