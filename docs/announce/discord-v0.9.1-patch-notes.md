@@ -54,6 +54,11 @@ Attach: the Treasure Pool image, the casket number box image, the Auction House 
 
 ## Auction House
 Browse filters by level, job and **My race**, and for sale only. Click a column to sort. **All browsed** searches every category you've opened. The filters are kept.
+
+## Safer loading
+- **Safe mode**: if a load freezes, the next one starts safe and says where it stopped. Or hold Shift as it loads
+- `/xihq patches off` runs XI:HQ without changing the game's code
+- Each load is logged in `Ashita\logs\xihq.log`
 ````
 
 ## Message 3
@@ -70,7 +75,7 @@ Browse filters by level, job and **My race**, and for sale only. Click a column 
 - Each party member's cast on their row
 - The EXP line shows your support job
 - Your name over your head: shown, hidden in cutscenes, or hidden. Everyone's can hide in cutscenes
-- Target markers and click areas sized to each body, tails, wings and pets included
+- Target markers and click areas sized to each body, tails, wings and pets included. Anyone in front of your target, you too, hides the markers they cover. The lock ring fades out while its target is mostly hidden, and goes round a creature's body, not its wings
 - Esc in a fight: disengage, then drop the lock, then the target
 - First load offers the XIV look import and a theme
 - `/xihq server`: rules for other servers: skillchain windows, ticks, level cap. The undead list for Cure bursts is built in for XI: Forever Offline; elsewhere a profile can bring its own
@@ -79,11 +84,6 @@ Browse filters by level, job and **My race**, and for sale only. Click a column 
 - The jump's height and timing are set by design. `/xihq jump` only turns the emote on or off
 - XI:HQ no longer unloads plugins (Minimap). Take them out of your startup script instead
 - Needs Ashita 4.3 or later
-
-## Safer loading
-- **Safe mode**: if a load freezes, the next one starts safe and says where it stopped. Or hold Shift as it loads
-- `/xihq patches off` runs XI:HQ without changing the game's code
-- Each load is logged in `Ashita\logs\xihq.log`
 
 ## Fixes
 - Mouselook no longer stops at the screen's edge on a fast swipe
