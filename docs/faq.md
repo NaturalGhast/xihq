@@ -138,7 +138,7 @@ More: [Key binds](keybinds.md).
 ## How do I jump?
 
 Press **Space**. It works standing and running, and lands where the game's own fall would put you: on
-rocks, boxes, slopes, or the ground below a ledge. `/xihq jump` changes its height and timing.
+rocks, boxes, slopes, or the ground below a ledge.
 
 It only works on XI: Forever Offline worlds (your own, or a co-op visit the launcher set up). Elsewhere,
 Space says once that the jump is off.

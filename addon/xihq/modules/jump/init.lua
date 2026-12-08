@@ -57,14 +57,17 @@ local navfloor = require('lib.navfloor');
 local debug = require('lib.debug');
 local world = require('lib.xifoworld');
 
+-- The jump's shape is designer-tuned, not a player setting: saved settings never change it. /xihq jumptest tune
+-- tries other values for research (until a reload).
 local M = {
     HEIGHT = 1.5,   -- yalms at the top (about FFXIV's)
     RISE   = 0.35,  -- seconds up; as long again down
     LAND   = 'arc', -- 'arc': come down along the arc to the starting height; 'game': moving at the top,
                     -- let go there so the game's own fall finds the floor below (a box top, a ledge)
-    EMOTE  = true,  -- jumps play the game's /jump emote too (its hop adds to the height seen)
+    EMOTE  = true,  -- jumps play the game's /jump emote too (its hop adds to the height seen); a player setting
     LEAD   = 0,     -- seconds the arc waits after the emote is asked for (its wind-up)
 };
+M.TUNED = { HEIGHT = M.HEIGHT, RISE = M.RISE, LAND = M.LAND, LEAD = M.LEAD };
 
 M.EMOTE_CMD = '/jump motion'
 
@@ -81,13 +84,10 @@ M.command = function (cmd)
 end
 
 
----Takes the jump settings (height, rise, land) from XIHQ's settings.
+---Takes the player's jump setting (the emote) from XIHQ's settings. Height, rise, land and lead in an older
+---settings file are not read: the jump's shape is fixed (M.TUNED).
 function M.configure(s)
     if not s then return; end
-    M.HEIGHT = tonumber(rawget(s, 'height')) or M.HEIGHT;
-    M.RISE = tonumber(rawget(s, 'rise')) or M.RISE;
-    local land = rawget(s, 'land');
-    if land == 'arc' or land == 'game' then M.LAND = land; end
     local emote = rawget(s, 'emote_anim');
     if type(emote) == 'boolean' and emote ~= M.EMOTE then
         M.EMOTE = emote;
@@ -97,7 +97,25 @@ function M.configure(s)
             debug.log('jump: the emote turned off: %d jump motions put back', n);
         end
     end
-    M.LEAD = tonumber(rawget(s, 'lead')) or M.LEAD;
+end
+
+---Research only (/xihq jumptest tune): tries another height, time up, landing or lead until a reload (never
+---saved), or 'reset' puts the designed values back. Returns what it says.
+function M.tune(what, v)
+    what = (what or ''):lower();
+    local n = tonumber(v or '');
+    if what == 'height' and n and n > 0 and n <= 10 then M.HEIGHT = n;
+    elseif what == 'time' and n and n >= 0.1 and n <= 2 then M.RISE = n;
+    elseif what == 'land' and (v == 'arc' or v == 'game') then M.LAND = v;
+    elseif what == 'lead' and n and n >= 0 and n <= 1 then M.LEAD = n;
+    elseif what == 'reset' then for k, d in pairs(M.TUNED) do M[k] = d; end
+    elseif what ~= '' then
+        return 'tune [height y (0-10) | time s (0.1-2) | land arc|game | lead s (0-1) | reset] (until a reload)';
+    end
+    local changed = M.HEIGHT ~= M.TUNED.HEIGHT or M.RISE ~= M.TUNED.RISE or M.LAND ~= M.TUNED.LAND
+        or M.LEAD ~= M.TUNED.LEAD;
+    return ('%.2f yalms up in %.2f s, land %s, lead %.2f s%s'):format(M.HEIGHT, M.RISE, M.LAND, M.LEAD,
+        changed and ' (tuned until a reload)' or ' (as designed)');
 end
 
 -- Statuses a jump starts from: standing, fighting, on a chocobo.

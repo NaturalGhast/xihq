@@ -95,13 +95,9 @@ local defaults = T{
         zoom_max     = 30,
         version      = 1,       -- settings layout (camera.init brings older ones up to date)
     },
-    jump = T{
-        height       = 1.5,     -- yalms at the top
-        rise         = 0.35,    -- seconds up (as long again down)
-        land         = 'arc',   -- 'arc' or 'game' (moving at the top, the game's own fall lands you)
+    jump = T{   -- (the jump's height, timing and landing are designer-tuned in modules/jump, not settings)
         emote_anim   = true,    -- jumps play the game's /jump emote too (standing only; its hop held in place)
         emote_set    = false,   -- emote_anim was chosen (/xihq jump emote on|off): an old default off is not
-        lead         = 0,       -- seconds the arc waits after the emote (its wind-up)
     },
     keys = T{
         enabled      = true,
@@ -365,6 +361,7 @@ ashita.events.register('load', 'xihq_load', function ()
         xui.settings.jump.emote_anim = true;
         save();
     end
+    for _, k in ipairs({ 'height', 'rise', 'land', 'lead' }) do rawset(xui.settings.jump, k, nil); end   -- fixed now
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
     -- Enter opens chat even with a target (XIHQ on: Enter never acts on it); classic, the game's on a target
@@ -734,8 +731,8 @@ local function help()
     say('/xihq cursor size <n|auto> - hover cursors at n% of the arrow, or Auto (the arrow\'s size).');
     say('/xihq camtrace [seconds] - log the camera every frame.');
     say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] [lock on|off] - camera follow, steering and the lock-on.');
-    say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
-    say('/xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
+    say('/xihq jump [emote on|off] - whether Space jumps with the /jump emote.');
+    say('/xihq jumptest [tune ...|find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
 end
 
 ashita.events.register('command', 'xihq_command', function (e)
@@ -951,23 +948,19 @@ ashita.events.register('command', 'xihq_command', function (e)
         say(camera.faceTest());
     elseif args[2]:any('jump') then
         local j = xui.settings.jump;
-        local what, v = (args[3] or ''):lower(), args[4];
-        if what == 'height' and tonumber(v) and tonumber(v) > 0 and tonumber(v) <= 10 then j.height = tonumber(v);
-        elseif what == 'time' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 2 then j.rise = tonumber(v);
-        elseif what == 'land' and v and v:any('arc', 'game') then j.land = v:lower();
-        elseif what == 'emote' and v and v:any('on', 'off') then j.emote_anim, j.emote_set = v:lower() == 'on', true;
-        elseif what == 'lead' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 1 then j.lead = tonumber(v);
+        local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
+        if what == 'emote' and v:any('on', 'off') then
+            j.emote_anim, j.emote_set = v == 'on', true;
+            jump.configure(j);
+            save();
         elseif what ~= '' then
-            say('Usage: /xihq jump [height yalms | time seconds-up | land arc|game | emote on|off | lead seconds]');
+            say('Usage: /xihq jump [emote on|off]');
             return;
         end
-        jump.configure(j);
-        save();
-        say(('Jump: %.2f yalms up in %.2f s, landing: %s; %s.'):format(j.height, j.rise,
-            j.land == 'game' and "the game's fall from the top when moving" or 'along the arc',
-            rawget(j, 'emote_anim') == true
-                and ('with the /jump emote, the arc %.2f s after it'):format(tonumber(rawget(j, 'lead')) or 0)
-                or 'without the emote'));
+        say(rawget(j, 'emote_anim') == true and 'Jump: with the /jump emote.' or 'Jump: without the emote.');
+    elseif args[2]:any('jumptest') and args[3] and args[3]:any('tune') then
+        if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
+        say('Jump test: ' .. jump.tune(args[4], args[5] and args[5]:lower()));
     elseif args[2]:any('jumptest') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
         local _, msg = pcall(jumpprobe.command, args);

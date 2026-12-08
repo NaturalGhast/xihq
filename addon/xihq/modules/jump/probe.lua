@@ -1556,7 +1556,7 @@ function M.command(args)
         return M.hop(a ~= '' and a or nil, b ~= '' and b or nil);
     end
     if sub == 'stop' then test = nil; M.watchStop('asked'); return 'stopped'; end
-    return 'Usage: /xihq jumptest [find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop]';
+    return 'Usage: /xihq jumptest [tune ...|find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop]';
 end
 
 return M;

@@ -61,17 +61,8 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 the game's own fall would put you, on rocks, boxes, slopes, or the ground below a ledge. It works
 standing and running.
 
-`/xihq jump` changes it:
-
-| Command | Does |
-| --- | --- |
-| `/xihq jump height 1.5` | How high, in yalms (up to 10). |
-| `/xihq jump time 0.35` | Seconds up (as long again down), 0.1 to 2. |
-| `/xihq jump land arc` / `land game` | Land along the arc, or (moving at the top) let the game's own fall land you. |
-| `/xihq jump emote on` / `off` | Also play the game's `/jump` emote, held in place. Standing only. On by default. |
-| `/xihq jump lead 0.2` | Seconds the arc waits after the emote starts. |
-
-`/xihq jump` alone says how it's set now.
+Its height and timing are fixed. `/xihq jump emote on` / `off` turns the game's `/jump` emote on or off
+(on by default).
 
 ### Where the jump works
 

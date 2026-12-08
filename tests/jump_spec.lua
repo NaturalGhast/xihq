@@ -463,7 +463,7 @@ test('the /jump emote, when on, plays with the same arc; lead holds it back', fu
     local sent = {};
     local cmd = J.command;
     J.command = function (c) sent[#sent + 1] = c; end
-    J.configure({ emote_anim = true, lead = 0 });
+    J.configure({ emote_anim = true }); J.tune('reset');
     reset(); clock = 130;
     J.press();
     eq(sent[1], '/jump motion', 'emote asked for');
@@ -478,7 +478,7 @@ test('the /jump emote, when on, plays with the same arc; lead holds it back', fu
     eq(#sent, 2, 'emote while running too');
     clock = 132 + 2 * J.RISE + 0.01; J.frame();
     -- lead: the arc starts later
-    J.configure({ lead = 0.2 });
+    J.tune('lead', '0.2');
     reset(); clock = 134;
     J.press();
     clock = 134.1; J.frame();
@@ -486,7 +486,7 @@ test('the /jump emote, when on, plays with the same arc; lead holds it back', fu
     clock = 134.2 + J.RISE; J.frame();
     near(entPos.h, H - J.HEIGHT, 'top RISE after the wind-up');
     clock = 134.2 + 2 * J.RISE + 0.01; J.frame();
-    J.configure({ lead = 0, emote_anim = false });
+    J.tune('reset'); J.configure({ emote_anim = false });
     reset(); clock = 137;
     J.press();
     eq(#sent, 3, 'no emote when off');
@@ -582,16 +582,23 @@ test('a jump ended in the air by a push from the game is settled onto the floor 
     noGameFloor();
 end);
 
-test('settings change the jump; T-style tables read raw', function ()
-    local s = setmetatable({ height = 2, rise = 0.4, land = 'game' }, { __index = function () return function () end; end });
+test("saved settings never change the jump's shape; jumptest tune does, until reset", function ()
+    local s = setmetatable({ height = 2, rise = 0.4, land = 'game', lead = 0.5 },
+        { __index = function () return function () end; end });
     J.configure(s);
-    eq(J.HEIGHT, 2, 'height'); eq(J.RISE, 0.4, 'rise'); eq(J.LAND, 'game', 'land');
-    J.configure({ land = 'sideways' });
-    eq(J.LAND, 'game', 'bad land kept');
+    eq(J.HEIGHT, 1.5, 'height'); eq(J.RISE, 0.35, 'rise'); eq(J.LAND, 'arc', 'land'); eq(J.LEAD, 0, 'lead');
+    J.tune('height', '2'); J.tune('time', '0.4'); J.tune('land', 'game'); J.tune('lead', '0.5');
+    eq(J.HEIGHT, 2, 'tuned height'); eq(J.RISE, 0.4, 'tuned rise'); eq(J.LAND, 'game', 'tuned land'); eq(J.LEAD, 0.5);
+    J.tune('land', 'sideways'); J.tune('height', '99');
+    eq(J.LAND, 'game', 'bad land kept'); eq(J.HEIGHT, 2, 'out of range kept');
+    eq(J.tune():find('tuned until a reload') ~= nil, true, 'says it is tuned');
+    J.tune('reset');
+    eq(J.HEIGHT, 1.5); eq(J.RISE, 0.35); eq(J.LAND, 'arc'); eq(J.LEAD, 0);
+    eq(J.tune():find('as designed') ~= nil, true, 'says it is as designed');
 end);
 
 test("land 'game': moving at the top lets go there; standing still comes down the arc", function ()
-    J.configure({ height = 1.5, rise = 0.35, land = 'game' });
+    J.tune('land', 'game');
     reset(); clock = 30;
     J.press();
     clock = 30.34; J.frame();                -- nearly at the top
@@ -608,7 +615,7 @@ test("land 'game': moving at the top lets go there; standing still comes down th
     eq(J.jumping(), true, 'still in the air');
     clock = 40 + 0.71; J.frame();
     near(entPos.h, H, 'down'); eq(J.jumping(), false, 'landed');
-    J.configure({ height = 1.5, rise = 0.35, land = 'arc' });
+    J.tune('reset');
 end);
 
 test('ground rising above the arc ends the jump on it', function ()
