@@ -726,6 +726,14 @@ local function apply(phase)
             local yaw = orbit.angles(cam, focal);
             local turned = orbit.angleDiff(yaw, O.wroteYaw);
             if math.abs(turned) > 0.001 then O.yaw = O.yaw + turned; end
+            -- and its camera up / down (the arrow keys, as the game's I / K), only while they're held: otherwise the
+            -- game's own nudges over the ground would creep the pitch (in game: a steep pitch held after a reload,
+            -- that only a mouse look could level)
+            if L.camKeys and O.wrotePitch then
+                local _, pitch = orbit.angles(cam, focal);
+                local tilted = pitch - O.wrotePitch;
+                if math.abs(tilted) > 0.001 then O.pitch = clampPitch(O.pitch + tilted); end
+            end
         end
     end
     -- camtrace while steering: which way the game's camera looks after its own code ran (its heading),
@@ -850,7 +858,7 @@ local function apply(phase)
     writePosition(addr, pos);
     if own then writeFocal(addr, focal); end
     O.wroteFocal = own and { x = focal.x, y = focal.y, z = focal.z } or nil;
-    O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = yaw, pos, phase, dist;
+    O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist, O.wrotePitch = yaw, pos, phase, dist, O.pitch;
 end
 
 ---/xihq camtrace: logs what the game does to the camera every frame for a few seconds.
@@ -1016,6 +1024,7 @@ local EASE_TIME = 0.12;   -- seconds for the camera to come about two thirds of 
 
 local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
 local DIK_LSHIFT, DIK_RSHIFT = 0x2A, 0x36;
+local DIK_CAM_UP, DIK_CAM_DOWN = 0x17, 0x25;   -- the game's camera up / down (I, K)
 
 local function stopAutoRun(why)
     L.steerRun, L.runYawNow, L.runYawSent = nil, nil, nil;
@@ -1580,6 +1589,8 @@ function M.key_state(e)
     end
 
     L.moveKeys = p[DIK_W] >= 0x80 or p[DIK_S] >= 0x80 or p[DIK_A] >= 0x80 or p[DIK_D] >= 0x80;
+    -- the game's camera up / down held (its I / K: the arrow keys reach it so; XIHQ's own keys never do)
+    L.camKeys = p[DIK_CAM_UP] >= 0x80 or p[DIK_CAM_DOWN] >= 0x80;
     -- During free look a strafe (Shift with a movement key: XIHQ's Q/E, its back-up, the game's own) and any move
     -- while locked on stay the game's: run with auto-run they turned the character to run that way (it ran
     -- "forward" instead of sideways, and off its circle round the target).

@@ -787,6 +787,27 @@ test('a turn the game makes itself (its camera keys) is kept', function ()
     near(camera.O.yaw, yaw0 + 0.3, 'held there');
 end);
 
+test("the game's camera up / down (the arrow keys, as its I / K) tilts the held camera; a tilt without them is not kept", function ()
+    clock = clock + 1.5; camera.update();
+    local yaw0, pitch0 = camera.O.yaw, camera.O.pitch;
+    local c, f = getCam();
+    local _, _, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw0, pitch0 + 0.2, d), f);     -- the game moved it, no key held (its ground nudge)
+    keys({});
+    camera.update();
+    near(camera.O.pitch, pitch0, 'not kept');
+    c, f = getCam();
+    _, _, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw0, pitch0 - 0.2, d), f);     -- K held: the game tilts its camera
+    keys({ 0x25 });
+    camera.update();
+    near(camera.O.pitch, pitch0 - 0.2, 'kept');
+    near(select(2, drawn()), pitch0 - 0.2, 'drawn there');
+    keys({});
+    camera.update();
+    near(camera.O.pitch, pitch0 - 0.2, 'stays');
+end);
+
 test('first person, lock-on and zoning give the camera back to the game', function ()
     eq(camera.O.active, true);
     af.firstPerson = 1;
