@@ -113,6 +113,15 @@ end
 local function cmds(out) local t = {}; for _, r in ipairs(out) do t[#t + 1] = r.cmd; end return table.concat(t, ' ; '); end
 
 -- ---------------------------------------------------------------- reading
+test('a server\'s commands (!squad attack) and lines with no / go out as typed', function ()
+    reset();
+    local out = runText('!squad attack\n!squad stop <wait 1>\ncamp setup');
+    eq(cmds(out), '!squad attack ; !squad stop ; camp setup', 'each line as it is');
+    local list = ml.check('!squad attack\n!squad stop\ncamp setup', nil, W);
+    eq(#list, 1, 'only the chat line is flagged');
+    eq(list[1].n .. ' ' .. tostring(list[1].warn), '3 true', 'camp setup: a warning, not an error');
+end);
+
 test('plain lines parse as sends and waits', function ()
     local p = ml.parse('/ma "Cure" <t>\n/wait 2\n/ja Provoke <t> <wait 1>\n');
     eq(#p.errors, 0, 'errors');

@@ -297,6 +297,31 @@ test('XIUI macros of their own lines come over, on a bar or only in a palette (/
     eq(why, 'No XIUI hotbars or macros for Tester (profile Default).');
 end);
 
+test('XIUI Global macros of server commands (!squad attack) come over as typed, on a bar or not', function ()
+    local us = fixture();
+    us.macroDB.global = {
+        { id = 1, actionType = 'macro', displayName = 'Squad attack', macroText = '!squad attack' },
+        { id = 2, actionType = 'macro', displayName = 'Squad stop', macroText = '!squad stop' },
+        { id = 3, actionType = 'macro', displayName = 'Camp', macroText = '!camp setup\n/wait 2\ncamp setup' },
+    };
+    us.hotbarBar5 = { jobSpecific = false, slotActions = { global = { [1] = { macroRef = 1, macroPaletteKey = 'global' } } } };
+    local data = xi.read(us, NAMES);
+    eq(data.pairs.WAR_none.slots.b5s1.text, '!squad attack', 'on a bar for every job');
+    eq(data.pairs.WAR_NIN.slots.b5s1.text, '!squad attack');
+    local skipped = table.concat(data.skipped, '\n');
+    eq(skipped:find('quad', 1, true), nil, 'none of them left out: ' .. skipped);
+    eq(skipped:find('Camp', 1, true), nil, skipped);
+    local S = fakeS();
+    game.S = S;
+    xi.apply(data, xi.plan(data, S), S);
+    local got = {};
+    for _, m in ipairs(game.macroList()) do if m.folder == 'XIUI' then got[m.name] = m.text; end end
+    eq(got['Squad attack'], '!squad attack');
+    eq(got['Squad stop'], '!squad stop');
+    eq(got['Camp'], '!camp setup\n/wait 2\ncamp setup', 'lines as they are');
+    eq(game.macro(S.hotbar_sets.WAR_none.b5s1.id).text, '!squad attack', 'the bar slot: the same macro');
+end);
+
 test('icons: a slot\'s own (or its macro\'s) onto the action or macro; pictures copied, items the game\'s', function ()
     local icons = require('modules.ui.icons');
     local realFs, realInstall = icons.fs, icons.installPath;

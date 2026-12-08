@@ -1,7 +1,7 @@
 --[[
 * XIHQ - what a macro's lines mean, and running them (docs/hotbars.md#macros, docs/macros-design.md).
 *
-*   lines        any line is sent as typed, except XIHQ's own: /wait, /call, /slot, /if /elif /else /end,
+*   lines        any line is sent as typed ('!squad attack', a server's command, too), except XIHQ's own: /wait, /call, /slot, /if /elif /else /end,
 *                /first, /gear, /stop. A line may end with <wait N>.
 *   placeholders $1..$9 and $* (a /call's arguments), {Pet: a | Other: b | *: c} (a choice by pet),
 *                <bp.rage.N> <bp.ward.N> <bp.rage.last> <bp.ward.last> <bp.astral> <ready.N> <ready.last>
@@ -949,7 +949,8 @@ function M.check(text, id, w)
             end
             local verb = L.text:match('^/(%S+)');
             if not L.text:find('^/') then
-                if not L.text:find('^[%$<{]') then out[#out + 1] = { n = L.n, msg = 'no /: it goes out as chat', warn = true }; end
+                -- ('!' starts a server's command: sent as chat, which is how the server reads it)
+                if not L.text:find('^[%$<{!]') then out[#out + 1] = { n = L.n, msg = 'no /: it goes out as chat', warn = true }; end
             elseif verb and not verb:find('[%$<{]') and not M.GAME_COMMANDS[lower(verb)] then
                 out[#out + 1] = { n = L.n, msg = ("/%s is not a game command (an add-on's?)"):format(verb), warn = true };
             end
