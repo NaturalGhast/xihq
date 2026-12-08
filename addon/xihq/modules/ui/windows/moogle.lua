@@ -1,7 +1,8 @@
 --[[
 * XIHQ - the Mog House Moogle's menu: its rows as a list (the one the game's cursor is on lit), what the Moogle
 * says over them, the row's help under them. Click a row, or use the game's own keys as before; Esc backs out
-* a level (the game's menus do), the X closes them all. What it shows and how it answers: modules/ui/moogle.
+* a level (the game's menus do), the X closes them all. In the game's Layout / Gardening picker (no menu up)
+* it's just a title and a line; Esc there is the game's. What it shows and how it answers: modules/ui/moogle.
 --]]
 
 local imgui  = require('imgui');
@@ -88,7 +89,7 @@ local function draw(win)
     if not helpOf then for _, r in ipairs(v.rows) do if r.id == v.cursor then helpOf = r; end end end
     local hy = y + per * rh + 8 * s;
     theme.rule(dl, x0, x0 + win.w, hy - 4 * s);
-    local help = helpOf and (helpOf.help or (helpOf.right and (helpOf.label .. '  ' .. helpOf.right))) or nil;
+    local help = helpOf and (helpOf.help or (helpOf.right and (helpOf.label .. '  ' .. helpOf.right))) or v.help;
     local refused = moogle.refused;
     local said = refused and moogle.now() - refused.t < M.REFUSED_FOR;
     if said then help = refused.text; end

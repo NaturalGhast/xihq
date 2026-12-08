@@ -208,10 +208,12 @@ and Enter. Esc goes back a level; the X closes the menu.
   one asks Yes or No first.
 - **Gardening**: pick a flowerpot and its menu opens in the same window. Examine, Plant Seeds, Feed, Dry,
   Uproot and Harvest, as the pot allows. Dry, Uproot and Harvest ask Yes or No first.
-- **Layout**: the menus (Take Out, Rearrange, Move, Put Away, Check, Exit) and the Mog Safe choice open in the
-  same window. Placing furniture is still the game's own.
+- **Layout**: its menus (Layout, Remove All, Back; for a piece, Move, Remove) and the Mog Safe choice open in
+  the same window. Remove All asks Yes or No first. Picking and placing furniture is still the game's own, with
+  a short line in the window; Esc there leaves Layout.
+- **Open Mog House** opens your house to party and alliance members, and then reads **Close Mog House**.
 - Away from your own Mog House, the Moogle's menu (Storage, Delivery Box, Change Jobs) opens the same way.
-- Still the game's: the item lists that Take Out, Plant Seeds and Feed open, and the exit door's menu.
+- Still the game's: the item lists that Layout, Plant Seeds and Feed open, and the exit door's menu.
 
 ## Reputation
 

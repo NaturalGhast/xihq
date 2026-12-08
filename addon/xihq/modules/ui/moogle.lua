@@ -34,10 +34,15 @@
 *     "plnt1"-"plnt6" (a flowerpot, by what's in it; handlers 0x208260-0x208650): Examine (packet 0x0FD),
 *     Plant / Feed (pick a Mog Safe, then the item), Dry (0x0FF), Uproot (0x0FE, +8 = 1), Harvest (0x0FE,
 *     +8 = 0), the last row closes. Dry, Uproot and Harvest ask Yes / No first.
-*     "rmlo1" (0x1F5D20: Take Out, Exit, Rearrange), "rmlo2" (a piece picked: Move, Put Away, Take Out, Exit),
-*     "rmlo4" (one that can be checked: Check, then as rmlo2). Exit asks Yes / No.
-*     "bankmenu" (0x1D82E0): Mog Safe (bag 1) or Mog Safe 2 (bag 9), for Take Out, Plant and Feed.
-*   Their rows are pictures in the game (no text to read): the labels are XIHQ's.
+*     "rmlo1" (0x1F5D20: Layout, Remove All, Back), "rmlo2" (a piece picked: Move, Remove, Layout, Remove All),
+*     "rmlo4" (a mannequin: its equipment, then as rmlo2). Remove All asks Yes / No. Esc on rmlo1 leaves the
+*     game in its furniture picker (no menu; the house controller's mode still 1); Esc there leaves Layout.
+*     "bankmenu" (0x1D82E0): Mog Safe (bag 1) or Mog Safe 2 (bag 9), for Layout, Plant and Feed.
+*   The house controller (global found by HOUSE): u16 +0x1C its mode, 1 Layout, 3 Gardening, else 0.
+*   Row 6 of "myroom" opens the house (packet 0x0CB) when byte +0x40CF0 of the player's object (OPENED) is
+*   clear, else closes it; open, Layout and Remodel are greyed.
+*   Their rows are pictures in the game (no text to read): the labels are XIHQ's. The help texts are the
+*   game's (ROM/165/75.DAT; each row's id is in its menu, ROM/0/1.DAT).
 * XIHQ reads all that, writes the cursor as the game's own move does, and presses Enter. Its bag windows
 * replace the game's item windows; Enter on the Storage list opens them too, never the game's.
 * Anything that doesn't read as expected is left to the game's own menu, drawn as before.
@@ -66,6 +71,7 @@ M.STEP = 0.35;    -- after an Enter: no other answer until then
 M.NOT_HERE = 'Not available here.';   -- a greyed row chosen (the help line says so)
 M.ESC_STEP = 0.3; -- closing them all: between Escs
 M.ESC_TRIES = 6;
+M.PICKER_AFTER = 0.25;   -- the game's picker: up this long before its window shows
 
 -- The game's window (see above).
 M.CURSOR, M.COUNT, M.LIST = 0x4C, 0x58, 0x14;
@@ -78,9 +84,10 @@ M.MOGHOUSE = {
     { 'Change Jobs', 'Change jobs.' },
     { 'Gardening', 'Grow plants in flowerpots.' },
     { 'Layout', 'Rearrange the furniture in your Mog House.' },
-    { 'Open Mog House', 'Open your Mog House to party and alliance members.' },
+    { 'Open Mog House', 'Open your Mog House to party and alliance members.' },   -- (or M.CLOSE_HOUSE)
     { 'Remodel', 'Change house style.' },
 };
+M.CLOSE_HOUSE = { 'Close Mog House', 'Close your Mog House to visitors.' };
 -- Storage rows: { bag, label, help }
 local SAFE = 'Leave items in the care of your moogle.';
 local KEEP = function (what) return 'Remove or store items in your ' .. what .. '.'; end
@@ -99,15 +106,15 @@ for _, r in ipairs(M.STORAGE) do if r[1] ~= 2 then M.STORAGE2[#M.STORAGE2 + 1] =
 M.JOBCHANGE = { { 'Main Job', 'Set your main job.' }, { 'Support Job', 'Set your support job.' } };
 -- Menus with fixed rows: { label, help }
 M.MOGEXT = { M.MOGHOUSE[1], M.MOGHOUSE[2], M.MOGHOUSE[3] };
-M.SAFES = { { 'Mog Safe', 'Take it from your Mog Safe.' }, { 'Mog Safe 2', 'Take it from your Mog Safe 2.' } };
+M.SAFES = { { 'Mog Safe', 'Select furnishing from your Mog Safe.' }, { 'Mog Safe 2', 'Select furnishing from your Mog Safe 2.' } };
 local P = {
-    examine = { 'Examine', 'Check on the plant.' },
-    plant   = { 'Plant Seeds', 'Plant seeds from a Mog Safe.' },
-    feed    = { 'Feed', 'Feed the plant from a Mog Safe.' },
-    dry     = { 'Dry', 'Dry the plant.' },
-    uproot  = { 'Uproot', 'Pull the plant up.' },
-    harvest = { 'Harvest', 'Harvest the plant.' },
-    cancel  = { 'Cancel', nil },
+    examine = { 'Examine', 'Check on how this plant is growing.' },
+    plant   = { 'Plant Seeds', 'Sow seeds into this flowerpot.' },
+    feed    = { 'Feed', 'Nourish this plant with a crystal.' },
+    dry     = { 'Dry', 'Dry the plants and flowers growing in this flowerpot.' },
+    uproot  = { 'Uproot', 'Abandon current attempt at gardening and dispose of flowerpot\'s contents.' },
+    harvest = { 'Harvest', 'Gather this plant\'s yields.' },
+    cancel  = { 'Back', 'Return.' },
 };
 M.PLANTS = {
     plnt1 = { P.examine, P.plant, P.cancel },
@@ -118,17 +125,22 @@ M.PLANTS = {
     plnt6 = { P.examine, P.uproot, P.cancel },
 };
 local L = {
-    take   = { 'Take Out', 'Place furniture from a Mog Safe.' },
-    exit   = { 'Exit', 'Leave layout.' },
-    pick   = { 'Rearrange', 'Pick furniture in the room.' },
-    move   = { 'Move', 'Move this piece.' },
-    away   = { 'Put Away', 'Put this piece away.' },
-    check  = { 'Check', 'Check this piece.' },
+    place  = { 'Layout', 'Place a piece of furniture in your Mog House.' },
+    clear  = { 'Remove All', 'Clear away all furnishings from this floor of your Mog House.' },
+    back   = { 'Back', 'Quit rearranging the furniture.' },
+    move   = { 'Move', 'Move furniture.' },
+    remove = { 'Remove', 'Clear away furniture.' },
+    equip  = { 'Equipment', 'Change the equipment on your mannequin.' },
 };
 M.LAYOUT = {
-    rmlo1 = { L.take, L.exit, L.pick },
-    rmlo2 = { L.move, L.away, L.take, L.exit },
-    rmlo4 = { L.check, L.move, L.away, L.take, L.exit },
+    rmlo1 = { L.place, L.clear, L.back },
+    rmlo2 = { L.move, L.remove, L.place, L.clear },
+    rmlo4 = { L.equip, L.move, L.remove, L.place, L.clear },
+};
+-- The game's pickers (no menu up; the house controller's mode): { title, help }
+M.PICKERS = {
+    [1] = { 'Layout', 'Select furniture to place in your room.' },
+    [3] = { 'Gardening', 'Select a flowerpot.' },
 };
 M.POST = { { 'Receive', 'Receive items.' }, { 'Send', 'Send items.' } };
 
@@ -153,6 +165,11 @@ for name, rows in pairs(M.LAYOUT) do M.MENUS[name] = { kind = 'fixed', title = '
 M.REMODEL = { sig = '6A64E8????????83C4043BC3740E8BC8E8????????A3????????EB06891D????????391D????????75276A18E8',
     global = 0x16, window = 0x08, scroll = 0x1E, can = 0x51, count = 0x58, entries = 0x5C,
     size = 0x54, text = 0x28, colour = 0x08, value = 0x48, GREY = 0x80404040 };
+-- The house controller ("mov eax, [global] / test / jz / cmp word [eax+0x1C], 1 / jnz"); +1 the global.
+M.HOUSE = { sig = 'A1????????85C0741B6683781C017514', global = 0x01, mode = 0x1C };
+-- Whether the house is open to visitors (0xF9820: "mov eax, [esp+4] / ... / mov eax, [player] / ...
+-- mov dl, [eax+0x40CF0]"); +9 the player's global.
+M.OPENED = { sig = '8B44240485C07509A1????????85C074108A90F00C0400', global = 0x09, flag = 0x40CF0 };
 
 -- Seams (the game; tests replace them).
 M.mem = {
@@ -233,6 +250,46 @@ function M.greyed(it)
     return M.mem.r32(it + M.ROW_REST) == M.GREY or M.mem.r32(it + M.ROW_STATE) == M.GREY;
 end
 
+local found = {};
+---A global's address from a signature (found once; nil when not).
+local function global(def)
+    if found[def] == nil then
+        found[def] = false;
+        local ok, f = pcall(M.find, def.sig);
+        if ok and f and f ~= 0 then found[def] = M.mem.r32(f + def.global); end
+    end
+    return found[def] or nil;
+end
+M.resetFound = function () found = {}; M.remodelAt = nil; end
+
+---The house controller's mode: 1 Layout, 3 Gardening, 0 neither; nil when there's none.
+function M.houseMode()
+    local g = global(M.HOUSE);
+    if not g or g == 0 then return nil; end
+    local h = M.mem.r32(g);
+    if not h or h == 0 then return nil; end
+    return M.mem.r16(h + M.HOUSE.mode);
+end
+
+---Whether the house is open to visitors (nil when it can't be read).
+function M.houseOpen()
+    local g = global(M.OPENED);
+    if not g or g == 0 then return nil; end
+    local p = M.mem.r32(g);
+    if not p or p == 0 then return nil; end
+    return M.mem.r8(p + M.OPENED.flag) ~= 0;
+end
+
+---The game's picker up now (Layout or Gardening, no menu): its { title, help, mode }, or nil.
+function M.picker()
+    if next(M.open) then return nil; end
+    local okF, focus = pcall(M.focus);
+    if not okF or (focus or '') ~= '' then return nil; end
+    local okH, mode = pcall(M.houseMode);
+    local p = okH and mode and M.PICKERS[mode];
+    return p and { title = p[1], help = p[2], mode = mode } or nil;
+end
+
 ---Remodel's helper (the game's object behind "roomlist"), found once; nil when not.
 M.remodelAt = nil;
 function M.remodelHelper()
@@ -294,7 +351,11 @@ function M.read(name, entry)
     end
     if def.kind == 'top' then
         if count ~= #M.MOGHOUSE then return nil, ('%d rows, not %d'):format(count, #M.MOGHOUSE); end
-        for id, r in ipairs(M.MOGHOUSE) do row(id, r[1], r[2]); end
+        local okO, opened = pcall(M.houseOpen);
+        for id, r in ipairs(M.MOGHOUSE) do
+            if id == 6 and okO and opened then r = M.CLOSE_HOUSE; end
+            row(id, r[1], r[2]);
+        end
     elseif def.kind == 'storage' then
         if count ~= #def.rows then return nil, ('%d rows, not %d'):format(count, #def.rows); end
         for id, r in ipairs(def.rows) do
@@ -435,7 +496,13 @@ end
 function M.closeAll()
     M.closeBag();
     M.closePost();
-    if next(M.open) then M.closing = { t = -1, tries = 0 }; end
+    if next(M.open) then M.closing = { t = -1, tries = 0 };
+    elseif M.at and M.at.kind == 'picker' then M.tap(DIK_ESC, 1); end   -- the picker: its Esc leaves it
+end
+
+---Whether Esc is the game's picker's (Layout, Gardening: no menu up): XIHQ leaves it to the game.
+function M.escToGame()
+    return M.enabled and M.at ~= nil and M.at.kind == 'picker';
 end
 
 ---Esc while XIHQ shows the Moogle's menus: the bag window closes first (back to the list). True when taken.
@@ -591,6 +658,16 @@ function M.tick()
             M.leftToGame[focus] = entry;
             debug.log('moogle: "%s" left to the game (%s)', focus, okR and tostring(why) or tostring(got));
         end
+    end
+    -- the game's picker: shown once it's been up a moment (not between one menu and the next)
+    local p = not v and M.picker() or nil;
+    if p then
+        M.pickerSince = M.pickerSince or now;
+        if now - M.pickerSince >= M.PICKER_AFTER or (M.at and M.at.kind == 'picker') then
+            v = { name = 'picker', kind = 'picker', title = p.title, help = p.help, mode = p.mode, rows = {}, cursor = 0 };
+        end
+    else
+        M.pickerSince = nil;
     end
     show(v);
 end

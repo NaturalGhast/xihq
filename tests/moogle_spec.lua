@@ -75,6 +75,8 @@ local function reset()
     mg.jobs = function () return { main = 1, sub = 4, levels = { [1] = 30, [3] = 10, [4] = 15 } }; end
     mg.jobName = function (id) return ({ 'Warrior', 'Monk', 'White Mage', 'Black Mage' })[id]; end
     mg.onShow, mg.onHide, mg.onBag, mg.onBagClose = nil, nil, nil, nil;
+    mg.find = function () return 0; end
+    mg.resetFound();
     mg.enabled = true;
     mg.reset();
     mg.enabled = true;
@@ -340,7 +342,62 @@ test('the Moogle away from home, the Mog Safe choice and the layout menus read a
     reset();
     open('rmlo4', window(5, 1));
     frames(1);
-    eq(mg.at.rows[1].label, 'Check', 'row 1'); eq(mg.at.rows[5].label, 'Exit', 'row 5');
+    eq(mg.at.rows[1].label, 'Equipment', 'row 1'); eq(mg.at.rows[5].label, 'Remove All', 'row 5');
+    reset();
+    open('rmlo1', window(3, 1));
+    frames(1);
+    eq(mg.at.rows[1].label, 'Layout', 'row 1'); eq(mg.at.rows[3].label, 'Back', 'row 3');
+    eq(mg.at.rows[1].help, 'Place a piece of furniture in your Mog House.', 'the game\'s help');
+end);
+
+-- The house: its controller (mode at +0x1C) and the player's object (open to visitors at +0x40CF0).
+local function house(mode, opened)
+    local hs, hg, h = alloc(0x20), alloc(4), alloc(0x40);
+    w32(hs + 1, hg); w32(hg, h); w16(h + 0x1C, mode or 0);
+    local ps, pg, pl = alloc(0x20), alloc(4), 0x100000;
+    w32(ps + 9, pg); w32(pg, pl); w8(pl + 0x40CF0, opened and 1 or 0);
+    mg.find = function (sig)
+        if sig == mg.HOUSE.sig then return hs; end
+        if sig == mg.OPENED.sig then return ps; end
+        return 0;
+    end
+    mg.resetFound();
+    return h, pl;
+end
+
+test('Open Mog House: the row says Close once the house is open', function ()
+    reset();
+    local _, pl = house(0, false);
+    open('myroom', window(7, 1));
+    frames(1);
+    eq(mg.at.rows[6].label, 'Open Mog House', 'closed');
+    w8(pl + 0x40CF0, 1);
+    frames(1);
+    eq(mg.at.rows[6].label, 'Close Mog House', 'open'); eq(mg.at.rows[6].help, 'Close your Mog House to visitors.', 'help');
+end);
+
+test('the game\'s Layout picker (no menu up): a title and a line once it\'s been up a moment; Esc is the game\'s', function ()
+    reset();
+    local h = house(1);
+    frames(1);
+    eq(mg.at, nil, 'not at once');
+    frames(6);
+    eq(mg.at.kind, 'picker', 'shown'); eq(mg.at.title, 'Layout', 'title'); eq(#mg.at.rows, 0, 'no rows');
+    eq(mg.escToGame(), true, 'Esc to the game');
+    mg.closeAll();
+    eq(G.taps[1], 0x01, 'the X: one Esc');
+    -- a menu up (rmlo1): that menu, not the picker
+    open('rmlo1', window(3, 1));
+    frames(1);
+    eq(mg.at.name, 'rmlo1', 'the menu'); eq(mg.escToGame(), false, 'Esc as before');
+    -- another game menu focused (an item list): no picker
+    G.list, G.focus = {}, 'itemlist';
+    frames(10);
+    eq(mg.at, nil, 'not over another menu');
+    -- out of Layout
+    G.focus = ''; w16(h + 0x1C, 0);
+    frames(10);
+    eq(mg.at, nil, 'gone'); eq(mg.escToGame(), false, 'Esc as before');
 end);
 
 -- Remodel: the game's list helper, found through its signature; its rows' text, colour and style.

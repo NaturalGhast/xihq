@@ -331,6 +331,9 @@ function M.escPress(gamePiece, targeted)
     -- the Moogle's bag window: closed first, back to its Storage list (the game's, open under it)
     local okMg, mog = pcall(function () return require('modules.ui.moogle').escape(); end);
     if okMg and mog then return true, 'closed the Moogle\'s bag window'; end
+    -- the game's Layout / Gardening picker (no menu up): its Esc leaves it
+    local okPk, pick = pcall(function () return require('modules.ui.moogle').escToGame(); end);
+    if okPk and pick then return false, 'to the game: its Layout / Gardening picker'; end
     if gamePiece then return false, 'to the game: ' .. gamePiece .. ' is open'; end
     if M.escape() then return true, 'closed a XIHQ window'; end
     if not targeted and M.escMenu() then
