@@ -273,6 +273,10 @@ local EVENT_BOXES = { rem4line = true, rem4li2 = true };
 -- opens its own there (refused, the '/' reached the game and its own chat line came up). Enter stays the
 -- menu's. It has no text box, so nothing typed there is taken from it.
 local OVER_MENUS = { playermo = true };
+-- The game's own pieces that leave the keyboard to chat, as nothing open does: K.O.'s bar ("dead", Return to
+-- Home Point). Any opening key opens XIHQ's line over them (the game's own would come up).
+local OPEN_OVER = { dead = true };
+M.OPEN_OVER = OPEN_OVER;
 
 ---which: what the key opens with. In an event only '/' opens it (a command such as !release, as the
 ---game's own line allows); Enter and Space are the event's.
@@ -283,7 +287,8 @@ local function canOpen(which)
     local inEvent = gamestate.event();
     if inEvent and which ~= '/' then return false, 'event running'; end
     local menu = gamestate.menu();
-    local over = (inEvent and EVENT_BOXES[menu]) or (not inEvent and which == '/' and OVER_MENUS[menu]);
+    local over = (inEvent and EVENT_BOXES[menu]) or (not inEvent and which == '/' and OVER_MENUS[menu])
+        or (not inEvent and OPEN_OVER[menu]);
     if menu ~= '' and not over then return false, 'menu open: ' .. menu; end
     if M.gameInputOpen() then return false, 'game chat line open'; end
     return true;
@@ -428,7 +433,7 @@ M.takeTimes = {};
 M.takeover = nil;   -- { text, at, tries } while the game's line is being closed; 'left' once given up
 -- What had the focus just before the line opened: only a line opened over nothing or the command menu is
 -- taken over (one a game menu opens for its own typing stays that menu's).
-M.TAKE_FROM = { [''] = true, playermo = true };
+M.TAKE_FROM = { [''] = true, playermo = true, dead = true };
 M.before = '';
 
 ---The text in the game's chat line ('' when it can't be read).

@@ -1496,4 +1496,38 @@ test('Tab (ImGui\'s own focus) never opens the input line; the line is no Tab st
     chat.C.suppress, chat.C.closeAt = false, nil;
 end);
 
+test('K.O. (the game\'s "dead" bar): Enter and / open XIHQ\'s line, and the game\'s own, opened anyway, is taken over',
+    function ()
+    local gs = require('lib.gamestate');
+    local realE, realM, realOpen, realParsed = gs.event, gs.menu, chatManager.IsInputOpen, chatManager.GetInputTextParsed;
+    local saved = chat.C.openWith;
+    local ok, err = pcall(function ()
+        gs.event = function () return false; end
+        gs.menu = function () return 'dead'; end
+        for _, k in ipairs({ { 0x39, '' }, { 0x35, '/' } }) do   -- (Space here: Enter opens only when set to)
+            chat.C.openWith, chat.C.typing, chat.C.suppress, chat.C.opening = nil, false, false, nil;
+            local e = { key = k[1], down = true, blocked = false };
+            chat.key_data(e);
+            eq(e.blocked, true, ('0x%X kept from the game'):format(k[1]));
+            eq(chat.C.openWith, k[2], 'XIHQ\'s line opens');
+        end
+        -- the game's line, opened anyway over it: handed to XIHQ's
+        chat.C.openWith, chat.takeover = nil, nil;
+        local open, escs = 0, 0;
+        chatManager.IsInputOpen = function () return open; end
+        chatManager.GetInputTextParsed = function () return 'hi'; end
+        local realClose = chat.closeGameLine;
+        chat.closeGameLine = function () escs = escs + 1; end
+        chat.takeGameLine();          -- closed, over "dead"
+        open = 17;
+        gs.menu = function () return 'inline'; end
+        chat.takeGameLine();
+        eq(escs, 1, 'taken over (an Esc for it)');
+        chat.closeGameLine = realClose;
+    end);
+    gs.event, gs.menu, chatManager.IsInputOpen, chatManager.GetInputTextParsed = realE, realM, realOpen, realParsed;
+    chat.C.openWith, chat.takeover, chat.C.suppress, chat.C.opening = saved, nil, false, nil;
+    if not ok then error(err, 0); end
+end);
+
 return results;
