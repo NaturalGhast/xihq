@@ -13,9 +13,14 @@ them. They page through sets, keep a set for each job, and lock so nothing is dr
 - A **recast sweep** that clears clockwise, with the seconds left.
 - A **red tint** while it can't be used: short of MP or TP, or your target is beyond a spell's or
   ability's reach (ranged weapon skills too; melee ones aren't checked).
-- A **skillchain glow**: a weapon skill that would close your target's skillchain pulses in the colour of
-  what it makes (Fusion, Light...), and a spell that would magic burst it pulses in its element's colour.
-  Hover to see which and how long is left.
+- A **skillchain glow**: a weapon skill or pet move that would close your target's skillchain pulses in
+  the colour of what it makes (Fusion, Light...), and a spell that would magic burst it pulses in its
+  element's colour. Hover to see which and how long is left.
+  - Pet moves open and close chains too: Blood Pacts, Ready moves and automaton weapon skills, from your
+    pet or a party member's. Wyvern breaths don't chain.
+  - Only spells a burst makes stronger light up. Cure I–VI light only on an undead target, on servers
+    with an [undead list](servers.md#your-servers-undead-list); Curaga, Dia and Flash never do. Blue
+    magic lights only under Burst Affinity or Azure Lore.
 - Hover over a slot for the action's tooltip: what it is, its cost, cast and recast times, and its
   description.
 
@@ -230,7 +235,7 @@ In the editor:
 ### Light it up in skillchains
 
 **In a skillchain** tells the hotbars when this macro would close your target's skillchain or burst it.
-Choose *From its lines* (its first weapon skill or spell), a weapon skill property, or a spell element.
+Choose *From its lines* (its first weapon skill, pet move or spell), a weapon skill property, or a spell element.
 *Off* turns it off.
 
 ### Macro lines

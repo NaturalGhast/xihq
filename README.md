@@ -87,9 +87,10 @@ reads them from your own XIV installation.
 
 - **Skillchains and magic bursts**: open on a Quadav with Liquefaction, and Impaction on your bar pulses
   in Fusion's colour, ready to close the chain. XI:HQ follows the skillchain on your target from every
-  weapon skill that lands on it, a party member's too. The weapon skill that would close it glows in the
-  colour of what it makes, and once a skillchain is made, the spells that would burst it light up by
-  element. The timing is the server's own: a 3 s wait before the next step counts, a 10 s window that
+  weapon skill and pet move that lands on it (Blood Pacts, Ready moves, automaton weapon skills), a party
+  member's too, so a summoner chains with their avatar either way. The weapon skill or pact that would
+  close it glows in the colour of what it makes, and once a skillchain is made, the spells a burst would
+  make stronger light up by element. The timing is the server's own: a 3 s wait before the next step counts, a 10 s window that
   shortens by a second each step, level 1 up to Light II and Darkness II. Macros can join in (*In a
   skillchain*), and it can be turned off on the Hotbars page. [More](docs/hotbars.md#whats-on-a-hotbar)
 

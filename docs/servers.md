@@ -6,9 +6,11 @@ XI:HQ was built for XI: Forever Offline, and it counts some things the way that 
 - **Resting and regen**: how often a heal or a Regen, Refresh or Regain tick comes.
 - **Cast bars**: how much later than its listed time a spell lands.
 - **The level cap** on the EXP bar.
-- **Tables made from the server's files**: weapon skill properties, monster levels, spell durations,
-  ability levels and recasts, monster move times, which monsters are undead.
+- **Tables made from the server's files**: weapon skill and pet move properties, monster levels, spell
+  durations, ability levels and recasts, monster move times, which monsters are undead.
 - **Cure on undead**: Cure damages an undead target and can burst, so the hotbars light it for a burst.
+  Only XI: Forever Offline's undead list is built in; elsewhere a profile
+  [brings its own](#your-servers-undead-list).
 
 Other servers can differ. XI:HQ keeps these as a set of rules for each server, called a profile.
 
