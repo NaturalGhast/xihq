@@ -8589,4 +8589,13 @@ test('hotbars: items from the inventory: usable ones and gear, the count, used o
     hb.jobs = realJobs;
 end);
 
+test("hotbar slots: a job ability's resource is at its id + 0x200 (its targets, recast timer)", function ()
+    local a = game.resolve({ kind = 'ja', id = 0x10, name = 'Provoke' });
+    eq(a.targets, 0x20, "Provoke's targets, not weapon skill 16's");
+    eq(a.timer, 5, 'its recast timer');
+    local w = game.resolve({ kind = 'ws', id = 1, name = 'Fast Blade' });
+    eq(w.desc, 'Two hits.', 'a weapon skill by its own id');
+    eq(game.resolve({ kind = 'pet', id = 0x10, name = 'Provoke' }).timer, 5, 'pet commands the same');
+end);
+
 return results;

@@ -977,7 +977,11 @@ function M.resolve(slot)
             end
         end
     elseif slot.kind == 'ja' or slot.kind == 'pet' or slot.kind == 'ws' then
-        local a = res():GetAbilityById(slot.id);
+        -- weapon skills by id; job abilities and pet commands are kept by their own id (a.Id) and their
+        -- resource is at id + 0x200 (below that is the weapon skills')
+        local rid = slot.id;
+        if slot.kind ~= 'ws' and rid and rid < 0x200 then rid = rid + 0x200; end
+        local a = rid and res():GetAbilityById(rid);
         if a then
             out.targets, out.element, out.timer, out.tp = a.Targets, a.Element, a.RecastTimerId, a.TPCost;
             out.mp, out.desc = a.ManaCost, M.text(a.Description);
