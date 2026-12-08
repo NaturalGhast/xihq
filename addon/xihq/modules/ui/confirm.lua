@@ -10,9 +10,9 @@
 *     box itself (a menu: the cursor at +0x4C, 1 = Yes, 2 = No; Yes/No count at +0x58), +0x39 set when
 *     Esc may answer No, +0x40 a mode (0: plain Yes / No; others work with a target and stay the game's).
 *   - Enter answers "the cursor is on Yes"; Esc answers No when the box allows it. Nothing else.
-* So XIHQ reads the question and the cursor, and answers by moving the game's own cursor (Up/Down) and
+* So XIHQ reads the question and the cursor, and answers by moving the game's own cursor (Left/Right) and
 * pressing Enter, as a player would. Nothing is written. The game's box isn't drawn meanwhile (its keys
-* still work: Up/Down/Enter/Esc go to it as before, and XIHQ's box follows its cursor). When anything
+* still work: Left/Right/Enter/Esc go to it as before, and XIHQ's box follows its cursor). When anything
 * doesn't read as expected, or the answer doesn't take, the game's own box is left as it is.
 --]]
 

@@ -1,7 +1,7 @@
 --[[
 * XIHQ - the game's Yes / No questions in XIHQ's box, in XIV's look: a dark charcoal panel, the question at
 * its top left, Yes and No side by side under it (the one the game's cursor is on lighter, with a soft glow),
-* a plain X (No). Up/Down, Enter and Esc still work as in the game's own box.
+* a plain X (No). Left/Right, Enter and Esc still work as in the game's own box.
 * What it shows and how it answers: modules/ui/confirm.
 --]]
 
