@@ -1,6 +1,7 @@
 --[[
 * XIHQ - Inventory: your bags as tabs, items as a grid of icons. Hover for details, double-click to use or
-* equip, right-click for more, drag one onto a hotbar. A search box narrows every bag at once.
+* equip, right-click for more, drag one onto a hotbar. A search box narrows every bag at once. Items show in
+* the order picked beside it (a view: modules/ui/itemsort); its Sort button is the server's, merging stacks.
 --]]
 
 local imgui = require('imgui');
@@ -10,6 +11,7 @@ local W     = require('modules.ui.widgets');
 local game  = require('modules.ui.game');
 local items = require('modules.ui.windows.itemtip');
 local wm    = require('modules.ui.wm');
+local sorter = require('modules.ui.itemsort');
 
 local V = { tab = 1, sub = {}, search = { '' } };
 
@@ -206,7 +208,11 @@ local function draw(win)
     local rowY, rowH = cy + 7 * s, 26 * s;
     local hideLabel = 'Hide equipped';
     local hideW = 16 * s + 8 * s + W.measure(hideLabel, 13);
-    local sw = math.max(120 * s, right - x0 - hideW - 18 * s);
+    -- the order and Sort: beside the search when there's room for both, else on a row of their own under it
+    local dw, dgap, bw = sorter.width();
+    local sortW = dw + dgap + bw;
+    local inline = right - x0 - hideW - sortW - 28 * s >= 140 * s;
+    local sw = math.max(120 * s, right - x0 - hideW - 18 * s - (inline and (sortW + 10 * s) or 0));
     -- the search field: a dark capsule, the field itself laid in it with no frame of its own
     dl:AddRectFilled({ x0, rowY }, { x0 + sw, rowY + rowH }, theme.u32({ 0.04, 0.04, 0.04 }, 0.85), rowH / 2);
     dl:AddLine({ x0 + rowH / 2, rowY + rowH - 0.5 * s }, { x0 + sw - rowH / 2, rowY + rowH - 0.5 * s },
@@ -223,7 +229,14 @@ local function draw(win)
     local query = (V.search[1] or ''):lower();
     local hide = check(dl, '##hideeq', right - hideW, rowY, rowH, hideLabel, wm.S and wm.S.hide_equipped == true);
     if wm.S and hide ~= (wm.S.hide_equipped == true) then wm.S.hide_equipped = hide; if wm.saved then wm.saved(); end end
-    cy = rowY + rowH + 8 * s;
+    local order;
+    if inline then
+        order = sorter.control('inv', x0 + sw + 10 * s, rowY, rowH, bag.id, wm.S, wm.saved);
+        cy = rowY + rowH + 8 * s;
+    else
+        order = sorter.control('inv', right - sortW, rowY + rowH + 6 * s, rowH, bag.id, wm.S, wm.saved);
+        cy = rowY + 2 * rowH + 14 * s;
+    end
 
     local shown = {};
     if query ~= '' then
@@ -243,6 +256,7 @@ local function draw(win)
         for _, it in ipairs(shown) do if not worn[it.bag * 1000 + it.index] then keep[#keep + 1] = it; end end
         shown = keep;
     end
+    shown = sorter.apply(shown, order);
 
     -- the grid: the only part that scrolls, its bar beside it; only rows in sight are drawn
     local size, gap = 44 * s, 6 * s;

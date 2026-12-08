@@ -1044,6 +1044,51 @@ test('inventory: the Wardrobes and the Mog House bags sit behind one tab each; o
     if not ok then error(err, 0); end
 end);
 
+test('inventory: items show in the order picked; Sort sends one 0x03A for the bag, then waits', function ()
+    local sorter = require('modules.ui.itemsort');
+    local pkt = require('modules.ui.pkt');
+    local realButton, realClicked = imgui.InvisibleButton, imgui.IsItemClicked;
+    local seen, clickId, out = {}, nil, {};
+    local ok, err = pcall(function ()
+        imgui.InvisibleButton = function (id, ...)
+            if id:find('^##it0_') then seen[#seen + 1] = id; end
+            return realButton(id, ...);
+        end
+        imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+        pkt.out = function (id, t) out[#out + 1] = { id = id, t = t }; end
+        sorter.reset();
+        ui.wm.open('inventory');
+        S.item_sort = nil;
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##orderinv'], true, 'the order dropdown');
+        eq(_G.lastIds['##sortinv'], true, 'the Sort button');
+        eq(table.concat(seen, ' '), '##it0_1 ##it0_2', 'type: by id');
+        S.item_sort = 'name';
+        seen = {};
+        frames(1);
+        eq(table.concat(seen, ' '), '##it0_2 ##it0_1', 'name: Bronze Knife first');
+        S.item_sort = 'count';
+        seen = {};
+        frames(1);
+        eq(table.concat(seen, ' '), '##it0_1 ##it0_2', 'stack: the 3 potions first');
+        -- one click, one packet; a second straight after is held back
+        clickId = '##sortinv';
+        frames(1);
+        frames(1);
+        clickId = nil;
+        eq(#out, 1, 'one sort');
+        eq(out[1].id, 0x3A, 'item stack');
+        eq(table.concat(out[1].t, ','), '58,4,0,0,0,0,0,0', 'the Inventory');
+        noErrors();
+    end);
+    imgui.InvisibleButton, imgui.IsItemClicked, pkt.out = realButton, realClicked, nil;
+    S.item_sort = nil;
+    sorter.reset();
+    ui.wm.close('inventory');
+    if not ok then error(err, 0); end
+end);
+
 test('a window dragged by its title bar moves and stays, with the bars drawn after it', function ()
     ui.wm.open('character');
     frames(2);

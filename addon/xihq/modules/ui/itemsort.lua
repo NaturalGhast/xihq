@@ -1,0 +1,238 @@
+--[[
+* XIHQ - item order in the bag windows, and the bag's Sort button.
+*
+* The server's sort (the client's 0x03A, LandSandBoat's GP_CLI_COMMAND_ITEM_STACK) only merges part stacks
+* of one item into one another, in that bag; it never moves items. So every order here is XIHQ's view of the
+* bag: the items stay in their slots. The server also drops a player who sends 4 of them inside a second
+* (map.lua LIGHTLUGGAGE_BLOCK), so one goes out per click, and none within COOLDOWN of the last.
+*
+* Packet (8 bytes): header, then the bag at 0x04 (XiPackets: u32 Category; the server reads its low byte).
+--]]
+
+local M = {};
+
+M.COOLDOWN = 2.0;   -- seconds between two sorts, any bag
+M.SETTING = 'item_sort';
+M.DEFAULT = 'type';
+
+M.ORDERS = {
+    { key = 'type',   label = 'Type' },
+    { key = 'name',   label = 'Name' },
+    { key = 'level',  label = 'Level' },
+    { key = 'count',  label = 'Stack' },
+    { key = 'newest', label = 'Newest' },
+};
+local VALID = {};
+for _, o in ipairs(M.ORDERS) do VALID[o.key] = o; end
+
+-- Bags the server sorts from anywhere; the Mog House's own only there (or with a moogle's bag window open).
+M.ANYWHERE = { [0] = true, [5] = true, [6] = true, [7] = true, [8] = true, [10] = true, [11] = true, [12] = true,
+    [13] = true, [14] = true, [15] = true, [16] = true };
+M.MOG = { [1] = true, [2] = true, [4] = true, [9] = true };
+
+-- Seams (tests set these).
+M.now = function () return os.clock(); end
+M.send = function (id, t, what) return require('modules.ui.pkt').send(id, t, what); end
+M.inMogHouse = function ()
+    local ok, z = pcall(require, 'modules.ui.zoning');
+    return ok and z.mog == true;
+end
+M.mogBag = function ()   -- the bag a moogle's window has open, and whether it's look-only
+    local ok, m = pcall(require, 'modules.ui.moogle');
+    if not ok then return nil, false; end
+    return m.bag, m.lookOnly == true;
+end
+M.inWorld = function () return require('modules.ui.game').me() ~= nil; end
+
+M.last = -1e9;   -- when the last sort went out
+
+---The chosen order's key, from the settings (a valid one; the default when unset).
+function M.order(S)
+    local v = S and rawget(S, M.SETTING);
+    return VALID[v] and v or M.DEFAULT;
+end
+
+function M.label(key) return (VALID[key] or VALID[M.DEFAULT]).label; end
+
+---Keeps a new order in the settings.
+function M.setOrder(S, key, saved)
+    if not S or not VALID[key] then return; end
+    if rawget(S, M.SETTING) == key then return; end
+    S[M.SETTING] = key;
+    if saved then saved(); end
+end
+
+---Whether the server would sort this bag now. False with a short reason.
+function M.canSort(bag)
+    if not M.inWorld() then return false, 'Not in the world.'; end
+    if M.ANYWHERE[bag] then return true; end
+    if M.MOG[bag] then
+        local open, look = M.mogBag();
+        if open == bag and look then return false, 'Look only.'; end
+        if M.inMogHouse() or open == bag then return true; end
+        return false, 'Only in your Mog House.';
+    end
+    return false, 'Can\'t be sorted.';
+end
+
+---Seconds left before the next sort may go out (0: now).
+function M.wait()
+    return math.max(0, M.COOLDOWN - (M.now() - M.last));
+end
+
+---The server's sort for a bag: one packet, never within COOLDOWN of the last. True when sent; else false, why.
+function M.sort(bag)
+    local ok, why = M.canSort(bag);
+    if not ok then return false, why; end
+    if M.wait() > 0 then return false, 'Wait a moment.'; end
+    local pkt = require('modules.ui.pkt');
+    local t = pkt.new(0x3A, 8);
+    pkt.u8(t, 4, bag);
+    M.last = M.now();
+    if not M.send(0x3A, t, 'sort') then return false, 'Not sent.'; end
+    return true;
+end
+
+-- ---------------------------------------------------------------- newest: when XIHQ first saw each item
+
+M.seen = {};      -- 'bag:index:id' -> number, higher newer (0: there when the bag was first read)
+M.firstAt = {};   -- bag -> when it was first read
+M.SETTLE = 10;    -- seconds after a bag's first read that items still count as already there (it loads in parts)
+local counter = 0;
+
+---Notes when each item in list was first seen.
+function M.stamp(list)
+    local t = M.now();
+    for _, it in ipairs(list) do
+        local bag = it.bag or 0;
+        M.firstAt[bag] = M.firstAt[bag] or t;
+        local k = bag .. ':' .. (it.index or 0) .. ':' .. (it.id or 0);
+        if not M.seen[k] then
+            if t - M.firstAt[bag] < M.SETTLE then
+                M.seen[k] = 0;
+            else
+                counter = counter + 1;
+                M.seen[k] = counter;
+            end
+        end
+    end
+end
+
+function M.reset() M.seen, M.firstAt, counter, M.last = {}, {}, 0, -1e9; end
+
+-- ---------------------------------------------------------------- the orders
+
+local function level(it)
+    local r = it.res;
+    if not r or (r.Slots or 0) == 0 then return 0; end
+    local il = tonumber(r.ItemLevel) or 0;
+    if il > 0 then return 1000 + il; end   -- item level above any plain level
+    return tonumber(r.Level) or 0;
+end
+
+local function newer(it)
+    return M.seen[(it.bag or 0) .. ':' .. (it.index or 0) .. ':' .. (it.id or 0)] or 0;
+end
+
+-- The game's own order is the items' ids (they're numbered by kind); then bigger stacks first.
+local function byType(a, b)
+    if a.id ~= b.id then return (a.id or 0) < (b.id or 0); end
+    if (a.count or 1) ~= (b.count or 1) then return (a.count or 1) > (b.count or 1); end
+    return nil;
+end
+
+local LESS = {
+    type = byType,
+    name = function (a, b)
+        local x, y = (a.name or ''):lower(), (b.name or ''):lower();
+        if x ~= y then return x < y; end
+        return byType(a, b);
+    end,
+    level = function (a, b)
+        local x, y = level(a), level(b);
+        if x ~= y then return x > y; end
+        return byType(a, b);
+    end,
+    count = function (a, b)
+        local x, y = a.count or 1, b.count or 1;
+        if x ~= y then return x > y; end
+        return byType(a, b);
+    end,
+    newest = function (a, b)
+        local x, y = newer(a), newer(b);
+        if x ~= y then return x > y; end
+        -- both there from the start: by bag, then the later slot first (a consistent order, bags mixed or not)
+        if (a.bag or 0) ~= (b.bag or 0) then return (a.bag or 0) < (b.bag or 0); end
+        if (a.index or 0) ~= (b.index or 0) then return (a.index or 0) > (b.index or 0); end
+        return nil;
+    end,
+};
+
+---A copy of list in an order (stable: ties keep bag, then slot).
+function M.apply(list, key)
+    M.stamp(list);   -- always, so Newest knows what came in before it was picked
+    local less = LESS[key] or LESS[M.DEFAULT];
+    local out = {};
+    for i, it in ipairs(list) do out[i] = it; end
+    table.sort(out, function (a, b)
+        local r = less(a, b);
+        if r ~= nil then return r; end
+        if (a.bag or 0) ~= (b.bag or 0) then return (a.bag or 0) < (b.bag or 0); end
+        return (a.index or 0) < (b.index or 0);
+    end);
+    return out;
+end
+
+---The dropdown's items.
+function M.items()
+    local out = { { head = 'Order (view)' } };
+    for _, o in ipairs(M.ORDERS) do out[#out + 1] = { key = o.key, label = o.label }; end
+    return out;
+end
+
+-- ---------------------------------------------------------------- the control: order dropdown, Sort button
+
+---How wide the control is (dropdown, gap, button).
+function M.width()
+    local theme = require('modules.ui.theme');
+    local W = require('modules.ui.widgets');
+    local s = theme.s;
+    local dw = 0;
+    for _, o in ipairs(M.ORDERS) do dw = math.max(dw, W.measure(o.label, 14)); end
+    return dw + 34 * s, 6 * s, W.measure('Sort', 13) + 26 * s;
+end
+
+---The order dropdown and the Sort button at x, y, h high (26 at 100%). id: unique per window. bag: the bag
+---Sort merges. Returns the order's key and the width used.
+function M.control(id, x, y, h, bag, S, saved)
+    local imgui = require('imgui');
+    local theme = require('modules.ui.theme');
+    local W = require('modules.ui.widgets');
+    local s = theme.s;
+    local dw, gap, bw = M.width();
+    local key = M.order(S);
+    imgui.SetCursorScreenPos({ x, y + (h - 26 * s) / 2 });
+    W.dropdown('##order' .. id, M.label(key), dw, M.items(), key, function (k) M.setOrder(S, k, saved); end);
+    -- the button: grey while the server wouldn't take it
+    local dl = imgui.GetWindowDrawList();
+    local bx, bh = x + dw + gap, 22 * s;
+    local by = y + (h - bh) / 2;
+    local ok, why = M.canSort(bag);
+    local wait = M.wait();
+    imgui.SetCursorScreenPos({ bx, by });
+    local _, _, hover, down = W.hit('##sort' .. id, bw, bh);
+    local live = ok and wait == 0;
+    theme.pill(dl, bx, by, bx + bw, by + bh, live and (down and 'down' or (hover and 'hover' or nil)) or 'down');
+    local lw, lh = W.measure('Sort', 13);
+    W.text(dl, bx + (bw - lw) / 2, by + (bh - lh) / 2, 'Sort',
+        live and (hover and theme.C.title or theme.C.text) or theme.C.dim, 13);
+    if hover then
+        local name = require('modules.ui.game').bagName(bag);
+        W.tip({ { 'Sort', theme.C.title, 13 },
+            { ok and ('Merges stacks in ' .. name .. '.') or why, ok and theme.C.dim or theme.C.bad, 12 } });
+    end
+    if imgui.IsItemClicked(0) and live then M.sort(bag); end
+    return key, dw + gap + bw;
+end
+
+return M;

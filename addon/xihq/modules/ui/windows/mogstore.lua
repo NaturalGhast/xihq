@@ -2,7 +2,8 @@
 * XIHQ - a bag opened from the Moogle's Storage list (Mog Safe, Satchel, a Wardrobe ...), in place of the game's
 * item windows: the bag on the left, your Inventory on the right. Double-click an item, right-click it, or drag it
 * to the other side (or from XIHQ's Inventory window onto the bag) to move the stack across. The moves are the
-* game's own item-move packets (modules/ui/moogle).
+* game's own item-move packets (modules/ui/moogle). Both sides show in the order picked in the footer (a view:
+* modules/ui/itemsort); its Sort button merges the bag's stacks.
 --]]
 
 local imgui  = require('imgui');
@@ -12,6 +13,7 @@ local W      = require('modules.ui.widgets');
 local game   = require('modules.ui.game');
 local items  = require('modules.ui.windows.itemtip');
 local moogle = require('modules.ui.moogle');
+local sorter = require('modules.ui.itemsort');
 
 local M = { wm = nil };
 M.INV = 0;
@@ -78,14 +80,14 @@ end
 local HOVER = bit.bor(ImGuiHoveredFlags_ChildWindows or 0, ImGuiHoveredFlags_AllowWhenBlockedByActiveItem or 0);
 
 -- one side: a heading with its count, then the grid. Returns nothing.
-local function side(dl, id, x, y, w, h, bag, to, worn)
+local function side(dl, id, x, y, w, h, bag, to, worn, order)
     local s = theme.s;
     local n, max = game.bagSize(bag);
     local name = bag == M.INV and 'Inventory' or game.bagName(bag);
     W.text(dl, x + 2 * s, y, name, theme.C.title, 15);
     W.counter(dl, x + w - 4 * s, y - 2 * s, ('%d/%d'):format(n, max), 15);
     local gy = y + 26 * s;
-    local list = game.bagItems(bag);
+    local list = sorter.apply(game.bagItems(bag), order);
     imgui.SetCursorScreenPos({ x, gy });
     imgui.BeginChild('##ms' .. id, { w, h - 26 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
@@ -145,16 +147,20 @@ local function draw(win)
     if not bag then return; end
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
-    local foot = 30 * s;
+    local foot = 34 * s;
+    local S = M.wm and M.wm.S;
+    local order = sorter.order(S);
     local gap = 18 * s;
     local half = (win.w - gap) / 2;
     local h = win.h - foot;
     local worn = game.equippedSet();
-    side(dl, 'b', win.x, win.y, half, h, bag, M.INV, nil);
-    side(dl, 'i', win.x + half + gap, win.y, half, h, M.INV, bag, worn);
+    side(dl, 'b', win.x, win.y, half, h, bag, M.INV, nil, order);
+    side(dl, 'i', win.x + half + gap, win.y, half, h, M.INV, bag, worn, order);
     dl:AddLine({ win.x + half + gap / 2, win.y }, { win.x + half + gap / 2, win.y + h }, theme.u32(theme.C.rule), 1 * s);
     local fy = win.y + win.h - foot + 6 * s;
     theme.rule(dl, win.x, win.x + win.w, fy - 4 * s);
+    local dw, dgap, bw = sorter.width();
+    sorter.control('ms', win.x + win.w - dw - dgap - bw - 2 * s, fy - 1 * s, 26 * s, bag, S, M.wm and M.wm.saved);
     local note = moogle.note;
     if note and moogle.now() - note.t < M.NOTE_FOR then
         W.text(dl, win.x + 2 * s, fy + 2 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);
