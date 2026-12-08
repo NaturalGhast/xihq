@@ -8407,4 +8407,19 @@ test('Character: empty gear slots sunk in with a picture of what goes there; wor
     ui.wm.close('character');
 end);
 
+test("Character's empty gear slots: XIV's own silhouette for every XI slot, line art when not imported", function ()
+    local ch = require('modules.ui.windows.character');
+    local silhouettes = { [18] = 1, [19] = 1, [20] = 1, [21] = 1, [22] = 1, [23] = 1, [24] = 1, [25] = 1,
+        [26] = 1, [27] = 1, [28] = 1, [29] = 1 };
+    for slot = 0, 15 do
+        local n = ch.XIV_SLOT[slot];
+        eq(silhouettes[n], 1, 'slot ' .. slot .. ': one of Character\'s silhouettes (18-29), got ' .. tostring(n));
+        eq(type(ch.SLOT_ART[slot]), 'function', 'slot ' .. slot .. ': its line art');
+    end
+    eq(ch.XIV_SLOT[4], 20, 'head: the hat');
+    eq(ch.XIV_SLOT[10], 23, 'waist: the belt');
+    eq(ch.XIV_SLOT[12], ch.XIV_SLOT[11], 'both earrings alike');
+    eq(ch.XIV_SLOT[14], ch.XIV_SLOT[13], 'both rings alike');
+end);
+
 return results;

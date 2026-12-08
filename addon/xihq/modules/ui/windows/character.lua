@@ -131,9 +131,26 @@ local SLOT_ART = {
 SLOT_ART[12], SLOT_ART[14] = SLOT_ART[11], SLOT_ART[13];
 M.SLOT_ART = SLOT_ART;
 
----An empty gear slot: sunk into the panel, the slot's picture in faint grey.
+-- XIV's own empty-slot silhouettes (Character's part list 12: 18 weapon, 19 shield, 20 head, 21 body,
+-- 22 hands, 23 waist, 24 legs, 25 feet, 26 earring, 27 neck, 28 wrists, 29 ring), by XI's slot. XI's slots
+-- XIV hasn't got take the nearest: ranged and ammo the weapon, back the body.
+local XIV_SLOT = {
+    [0] = 18, [1] = 19, [2] = 18, [3] = 18, [4] = 20, [5] = 21, [6] = 22, [7] = 24, [8] = 25,
+    [9] = 27, [10] = 23, [11] = 26, [12] = 26, [13] = 29, [14] = 29, [15] = 21,
+};
+M.XIV_SLOT = XIV_SLOT;
+M.XIV_SLOT_SIZE = 0.67;   -- the silhouette's share of the slot (32 in XIV's 48)
+
+---An empty gear slot: sunk into the panel, the slot's picture in faint grey (XIV's own, when imported).
 local function emptyGear(dl, slot, x0, y0, x1, y1, hover)
     theme.emptySlot(dl, x0, y0, x1, y1, hover);
+    local n = XIV_SLOT[slot];
+    if n then
+        local half = (x1 - x0) * M.XIV_SLOT_SIZE / 2;
+        local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2;
+        if theme.piece(dl, { 'Character', 12, n }, cx - half, cy - half, cx + half, cy + half,
+            hover and 0xFFFFFFFF or 0xE6FFFFFF) then return; end
+    end
     local art = SLOT_ART[slot];
     if art then
         local r = (x1 - x0) * 0.34;
