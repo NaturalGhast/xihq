@@ -90,6 +90,8 @@ M.sys = {
             spawn = spawn, size = tonumber(ent:GetModelSize(i)) or 0, name = okN and name or nil, ownerJob = job,
             hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil };
     end,
+    ---The model of entity i (its address; 0: none).
+    actor = function (i) return mm():GetEntity():GetActorPointer(i) or 0; end,
     ---One of XIV's ground ring textures (imported into xiv\tex\vfx; nil when not, or XIV's look is off).
     vfx = function (name)
         if not theme.ready then return nil; end
@@ -1041,6 +1043,18 @@ function M.probe()
             deep and ('%.2f'):format(deep) or 'none', mine and ('%.2f'):format(mine.z) or '?');
 end
 
+---/xihq targetmark bones: look for the target's bones in its model (research; reads only; see targetbones).
+function M.bones()
+    local ok, main = pcall(M.sys.targets);
+    if not ok or not main or main == 0 then return 'Target markers bones: nothing targeted.'; end
+    local e = M.sys.entity(main);
+    if not e then return ('Target markers bones: %d is not drawn.'):format(main); end
+    local okA, actor = pcall(M.sys.actor, main);
+    if not okA or not actor or actor == 0 then return 'Target markers bones: no model.'; end
+    local name = e.name and tostring(e.name):gsub('%z.*', '') or tostring(main);
+    return require('modules.ui.targetbones').scan(actor, e, ('%s (%d, height taken %.2f)'):format(name, main, M.height(e)));
+end
+
 ---/xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1].
 ---u: settings.ui. Returns the line to say, and whether anything changed.
 function M.command(u, what, v)
@@ -1055,6 +1069,7 @@ function M.command(u, what, v)
     elseif what == 'size' and tonumber(v) and tonumber(v) >= 0.5 and tonumber(v) <= 2 then u.target_mark_size = tonumber(v);
     elseif what == 'opacity' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 1 then u.target_mark_alpha = tonumber(v);
     elseif what == 'probe' then return M.probe(), false;
+    elseif what == 'bones' then return M.bones(), false;   -- (research: where the game keeps the bones)
     elseif what == '' then changed = false;
     else
         return 'Usage: /xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1 | probe]', false;
