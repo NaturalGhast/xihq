@@ -13,11 +13,11 @@ release is up at github.com/NaturalGhast/xihq/releases.
 Coming from XIUI? XI:HQ now brings your XIUI hotbars over. It reads XIUI's saved settings and never changes them.
 - **Every job and support job** XIUI has bars for goes to that job pair's set, bar for bar. Spells, abilities, weapon skills, pet commands and items by name; `/equip` slots as the item
 - **XIUI macros** become XI:HQ macros in a folder named XIUI. An action aimed at `<stpc>`, `<p1>` or a name becomes a one-line macro, so the target is kept
-- **Icons come too**, each slot's or macro's own picture. Icons you set in XI:HQ are kept
+- **Icons come too**, each slot's or macro's own picture. Items show the game's picture. Icons you set in XI:HQ are kept
 - Where you already have hotbars, each job pair asks **Merge** (fill empty slots), **Replace** or **Skip**
-- Not brought over, and listed: the crossbar, pet palettes, palettes other than the one XIUI had up, names the game doesn't know
+- Not brought over, and listed: the crossbar, pet palettes, palettes other than the one XIUI had up, names the game doesn't know, and icons that can't come over
 
-Offered once per character on the first load. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`.
+Offered once per character on the first load. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`. More: <https://github.com/NaturalGhast/xihq/blob/master/docs/hotbars.md#bring-over-your-xiui-hotbars>
 
 ## Fixed in 0.9.1.1, in case you missed it
 - Mouse look no longer lets the cursor run to the screen's edges or onto another monitor when the game is slow to move it (30 fps, the DirectX 8 client)
