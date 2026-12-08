@@ -91,8 +91,13 @@ M.sys = {
     locked = function (idx)
         local lock = require('modules.camera.lock');
         if lock.on and lock.target == idx then return true; end
-        local ok, l = pcall(lock.sys.locked);
-        return ok and l == true;
+        -- the game's own lock (XIHQ's is off without camera mode): its flags, on its lock target or the main one
+        local ok, cam, tgt = pcall(lock.sys.flags);
+        if not ok or not (cam or tgt) then return false; end
+        local okI, li = pcall(lock.sys.lockIndex);
+        if okI and tonumber(li) and li ~= 0 then return li == idx; end
+        local okT, ti = pcall(lock.sys.target);
+        return okT and ti == idx;
     end,
     ---Everyone else drawn near you, who may stand between the camera and a ring: their indices.
     nearby = function ()

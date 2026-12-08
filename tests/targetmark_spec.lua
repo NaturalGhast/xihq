@@ -14,6 +14,7 @@ local function ok(v, what) if not v then error(what or 'expected true', 2); end 
 package.loaded['imgui'] = {};
 package.loaded['modules.ui.theme'] = { s = 1, u32 = function (c, a) return { c[1], c[2], c[3], a }; end };
 local M = require('modules.ui.targetmark');
+local realLocked = M.sys.locked;
 
 local function recorder()
     local dl = { quads = 0, tris = 0, lines = 0, verts = 0, colours = {}, lowest = -math.huge };
@@ -526,6 +527,24 @@ test('locked on: the ring turns round the target itself, not the arrow', functio
     -- the player at (1, 12): feet at y 300, 50 px a yalm there; the ring round the chest
     local chest = 300 - M.height(world[7]) * M.CHEST * 50;
     ok(math.abs(c[2] - chest) < 3 and math.abs(c[1] - 550) < 3, ('round the chest: %.1f, %.1f'):format(c[1], c[2]));
+end);
+
+test('locked on: the game lock counts without XIHQ lock (camera mode off)', function ()
+    local was = package.loaded['modules.camera.lock'];
+    local flags, li, main = { false, false }, 0, 0;
+    package.loaded['modules.camera.lock'] = { on = false, target = 0, sys = {
+        flags = function () return flags[1], flags[2]; end,
+        lockIndex = function () return li; end,
+        target = function () return main; end } };
+    eq(realLocked(5), false, 'no lock');
+    flags, li, main = { true, true }, 5, 5;
+    eq(realLocked(5), true, 'the game locked on 5');
+    eq(realLocked(6), false, 'not on 6');
+    flags, li, main = { false, true }, 0, 5;
+    eq(realLocked(5), true, 'its target flag, on the main target');
+    package.loaded['modules.camera.lock'] = { on = true, target = 7, sys = {} };
+    eq(realLocked(7), true, 'XIHQ lock');
+    package.loaded['modules.camera.lock'] = was;
 end);
 
 test('locked on: the ring is small, and in the target kind colour', function ()
