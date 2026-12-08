@@ -351,6 +351,9 @@ function M.tiled(dl, ref, x0, y0, x1, y1, s, rx, ry, col, index)
     col = col or 0xFFFFFFFF;
     local tw = rx and math.max(4, w * s) or (x1 - x0);
     local th = ry and math.max(4, h * s) or (y1 - y0);
+    if not (x1 - x0 > 0.01 and y1 - y0 > 0.01) then return true; end   -- nothing to cover (or not a number)
+    -- a box too big for tiles: none (the loops below could go on for ever)
+    if not ((x1 - x0) / tw * ((y1 - y0) / th) <= 16384) then return false; end
     local y = y0;
     while y < y1 - 0.01 do
         local yb = math.min(y + th, y1);

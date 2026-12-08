@@ -388,10 +388,10 @@ function M.ground(key, x, y, z, r, t)
         for i = 0, n - 1 do
             if not raw[i] and not g.none then
                 local b, f = 1, 1;
-                while not raw[(i - b) % n] do b = b + 1; end
-                while not raw[(i + f) % n] do f = f + 1; end
+                while not raw[(i - b) % n] and b < n do b = b + 1; end
+                while not raw[(i + f) % n] and f < n do f = f + 1; end
                 local hb, hf = raw[(i - b) % n], raw[(i + f) % n];
-                g.h[i] = hb + (hf - hb) * b / (b + f);
+                if hb and hf then g.h[i] = hb + (hf - hb) * b / (b + f); end
             end
             g.h[i] = g.h[i] or z;
         end

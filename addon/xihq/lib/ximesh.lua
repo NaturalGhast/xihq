@@ -141,12 +141,19 @@ local function meets(ox, oy, oz, dx, dy, dz, tmax, lo, hi)
     return true;
 end
 
+-- The longest segment looked along (yalms): past it, or with an end that isn't a number, a segment is taken as
+-- not blocked. An endless or huge end (a camera's eye read from a bad matrix) made the walk along its cells
+-- below go on for ever.
+M.MAX_LEN = 400;
+local function finite(v) return v == v and v > -1e7 and v < 1e7; end
+
 ---The cells the segment's ground track passes, and those around them (wide: how many around).
 function Mesh:cells(ax, az, bx, bz)
     local C, w, h, r = M.CELL, self.w, self.h, self.wide;
     local seen, out = {}, {};
     local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2);
-    local steps = math.max(1, math.ceil(len / (C / 2)));
+    if not finite(len) then return out; end
+    local steps = math.min(math.max(1, math.ceil(len / (C / 2))), math.ceil(2 * M.MAX_LEN / (C / 2)) + 1);
     for s = 0, steps do
         local x, z = ax + (bx - ax) * s / steps, az + (bz - az) * s / steps;
         local cx, cz = math.floor(x / C) + math.floor(w / 2), math.floor(z / C) + math.floor(h / 2);
@@ -161,10 +168,11 @@ function Mesh:cells(ax, az, bx, bz)
 end
 
 function Mesh:blocked(ax, ay, az, bx, by, bz)
+    if not (finite(ax) and finite(ay) and finite(az) and finite(bx) and finite(by) and finite(bz)) then return false; end
     local p, n = self.p, self.n;
     local dxw, dyw, dzw = bx - ax, by - ay, bz - az;
     local len = math.sqrt(dxw * dxw + dyw * dyw + dzw * dzw);
-    if len <= M.NEAR then return false; end
+    if len <= M.NEAR or len > M.MAX_LEN then return false; end
     local tmax = 1 - M.NEAR / len;
     local done = {};
     for _, k in ipairs(self:cells(ax, az, bx, bz)) do

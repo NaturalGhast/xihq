@@ -8831,6 +8831,16 @@ test('ximesh: a wall between two points blocks; beside, over, just short of the 
     eq(t:blocked(1, -1.5, -3, 1, -1.5, 3), true, 'turned: across the world\'s z');
     eq(t:blocked(-3, -1.5, 1, 4, -1.5, 1), false, 'turned: along it');
     eq(X.parse(ffi.new('uint8_t[8]'), 8), nil, 'too short: none');
+    -- an end that isn't a number, endless, or far past any zone: not blocked, at once (it walked for ever)
+    local inf = math.huge;
+    local t0 = os.clock();
+    eq(m:blocked(-3, -1.5, 0, inf, -1.5, 0), false, 'an endless end');
+    eq(m:blocked(-inf, -1.5, 0, 4, -1.5, 0), false, 'an endless start');
+    eq(m:blocked(0 / 0, -1.5, 0, 4, -1.5, 0), false, 'not a number');
+    eq(m:blocked(-3, -1.5, 0, 1e9, -1.5, 0), false, 'a billion yalms');
+    eq(m:blocked(-3, -1.5, 0, 4000, -1.5, 3000), false, 'past the longest looked along');
+    eq(#m:cells(0, 0, inf, 0), 0, 'no cells along an endless track');
+    eq(os.clock() - t0 < 1, true, 'and quickly');
 end);
 
 test('ximesh: the zone\'s mesh by id, loaded over frames; Southern San d\'Oria\'s walls around Hantileon', function ()

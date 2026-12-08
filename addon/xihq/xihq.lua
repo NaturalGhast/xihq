@@ -33,6 +33,7 @@ local ffi      = require('ffi');
 local gamestate = require('lib.gamestate');
 local config   = require('modules.config');
 local debug    = require('lib.debug');
+local beat     = require('lib.beat');   -- /xihq debug beat: each part's name as it starts, for a hang
 local jumpprobe = require('modules.jump.probe');
 local jump     = require('modules.jump.init');
 local gate     = require('modules.unsupported');
@@ -450,6 +451,7 @@ ashita.events.register('text_in', 'xihq_text_in', function (e)
 end);
 
 ashita.events.register('key', 'xihq_key', function (e)
+    beat.mark('key');
     if keys.pickWindowKey(e) then return; end   -- a key being picked in the settings: nobody's but the picker's
     local lp = e.lparam or 0;
     local scan = bit.band(bit.rshift(lp, 16), 0xFF) + (bit.band(lp, 0x01000000) ~= 0 and 0x80 or 0);
@@ -508,11 +510,13 @@ local function keyData(e)
     keys.key_data(e);
 end
 ashita.events.register('key_data', 'xihq_key_data', function (e)
+    beat.mark('key_data');
     local ok, err = pcall(keyData, e);
     pcall(require('modules.camera.buttons').keyData, e);   -- keys the game saw: each gets its release (Alt-Tab)
     if not ok then error(err, 0); end
 end);
 ashita.events.register('key_state', 'xihq_key_state', function (e)
+    beat.mark('key_state');
     pcall(require('lib.keypass').key_state, e);   -- keys held before a window was clicked stay held
     keys.pickState(e);   -- a key being picked in the settings: the game and XIHQ see no key (keys.key_state knows)
     chatmod.key_state(e);
@@ -520,7 +524,9 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
         local p = ffi.cast('uint8_t*', e.data_raw);
         for k = 0, 255 do p[k] = 0; end   -- typing in a window's text box: the character stays put
     end
+    beat.mark('key_state: keys and camera');
     keys.key_state(e);
+    beat.mark('key_state: rest');
     if e.data_raw and not typingInWindow() then   -- the Moogle's Storage list: Enter opens XIHQ's bag window
         pcall(require('modules.ui.moogle').keyState, ffi.cast('uint8_t*', e.data_raw));
         pcall(require('modules.ui.windows.journal').keyState, ffi.cast('uint8_t*', e.data_raw));
@@ -598,11 +604,13 @@ local function mouse(e)
     end
 end
 ashita.events.register('mouse', 'xihq_mouse', function (e)
+    beat.mark('mouse', e.message);
     local ok, err = pcall(mouse, e);
     pcall(buttons.seen, e);   -- what reached the game
     if not ok then error(err, 0); end
 end);
 ashita.events.register('packet_in', 'xihq_packet_in', function (e)
+    beat.mark('packet_in', e.id);
     camera.packet_in(e);
     pcall(require('lib.eventdata').packet_in, e);
     pcall(talk.packet_in, e);   -- NPC words sent with no speaker shown: over that NPC
@@ -614,14 +622,19 @@ ashita.events.register('packet_in', 'xihq_packet_in', function (e)
 end);
 
 ashita.events.register('d3d_beginscene', 'xihq_beginscene', function (backBuffer)
+    beat.mark('begin: camera');
     camera.beginScene(backBuffer);
+    beat.mark('begin: jump');
     local okJump, errJump = pcall(jump.frame);
     if not okJump then debug.log('jump: %s', tostring(errJump)); end
     pcall(jumpprobe.event, 'begin');
+    beat.mark('begin: done');
 end);
 ashita.events.register('d3d_endscene', 'xihq_endscene', function (backBuffer)
+    beat.mark('end: camera');
     camera.endScene(backBuffer);
     pcall(jumpprobe.event, 'end');
+    beat.mark('end: done');
 end);
 ashita.events.register('packet_out', 'xihq_packet_out', function (e)
     pcall(jumpprobe.packet_out, e);
@@ -635,6 +648,8 @@ local function xihqWindows()
 end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
+    beat.tick();
+    beat.mark('present');
     pcall(safemode.frame, gamestate.loggedIn());   -- the load settles after a while in the world
     pcall(function () require('lib.serverprofile').tick(); end);   -- saves what's learned now and then
     -- ImGui's Begin/End and Push/Pop kept whole across XIHQ's drawing (modules/ui/imguard)
@@ -642,13 +657,16 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     guard.install();
     guard.frameStart();
     local scale = uiScale();
+    beat.mark('present: camera');
     camera.update();
+    beat.mark('present: lock');
     if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() and camera.on() then
         local okL, errL = pcall(lock.frame);
         if not okL then debug.log('lock: %s', tostring(errL)); end
     elseif lock.on then
         lock.reset();   -- mouselook off (or XIHQ): H is the game's own lock-on
     end
+    beat.mark('present: game menus');
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
     pcall(require('modules.ui.cmdmenu').tick);   -- the game's command menu, opened anyway: closed
@@ -660,8 +678,11 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     local strength = zoning.strength();
     -- the game asking something itself (a choice XIHQ couldn't read, its Yes / No): the chat, which sits where
     -- the game draws it, steps aside unless it's being typed in
+    beat.mark('present: chat');
     if not talk.gameAsking or chatmod.busy() then pcall(chatmod.draw, scale); end
+    beat.mark('present: windows');
     local okUi, errUi = pcall(ui.draw, scale);
+    beat.mark('present: fade and the rest');
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
     fade.run(strength, config.draw, scale);
     -- a click on a window mustn't take held keys (W) from the game: only typing does
@@ -678,6 +699,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.welcome').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     guard.frameEnd();
+    beat.mark('present: done');
 end);
 
 local function help()
@@ -765,6 +787,10 @@ ashita.events.register('command', 'xihq_command', function (e)
         say('Patches ' .. v .. ' from the next load. /addon reload xihq');
     elseif args[2]:any('update') then
         require('lib.update').slash(args);
+    elseif args[2]:any('debug') and args[3] and args[3]:any('beat') then
+        local on = beat.set(not (args[4] and args[4]:any('off')));
+        say(on and 'Heartbeat on: writing Ashita\\logs\\xihq-beat.log every frame. /xihq debug beat off to stop.'
+            or 'Heartbeat off.');
     elseif args[2]:any('debug') then
         debug.set(not debug.on);
         say('Debugging ' .. (debug.on and 'on, until /xihq debug again: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));

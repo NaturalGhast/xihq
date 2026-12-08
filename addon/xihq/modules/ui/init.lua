@@ -13,6 +13,7 @@ local wm        = require('modules.ui.wm');
 local W         = require('modules.ui.widgets');
 local gamestate = require('lib.gamestate');
 local debug     = require('lib.debug');
+local beat      = require('lib.beat');
 local talk      = require('modules.ui.windows.talk');
 local minimap   = require('modules.ui.windows.minimap');
 local hud       = require('modules.ui.windows.hud');
@@ -432,7 +433,9 @@ function M.draw(scale)
         -- the target's arrow and ring (under the balloons and windows)
         local marks = require('modules.ui.targetmark');
         marks.S = M.S;
+        beat.mark('windows: target markers');
         local okM, errM = pcall(marks.draw);
+        beat.mark('windows: talk and balloons');
         if not okM and not M.markWarned then M.markWarned = true; debug.log('target markers: %s', tostring(errM)); end
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end

@@ -302,15 +302,16 @@ function M.drawBack(sw, sh)
     local bg = imgui.GetBackgroundDrawList();
     bg:AddRectFilled({ 0, 0 }, { sw, sh }, theme.u32({ 0, 0, 0 }, 0.45));
     local g = grid();
+    if not (g >= 4) then g = 4; end   -- (a step of 0 or not a number never ended the lines)
     local n = 0;
     local x = M.grid and 0 or sw + 1;
-    while x <= sw do
+    while x <= sw and n < 4096 do
         bg:AddLine({ x, 0 }, { x, sh }, theme.u32({ 1, 1, 1 }, n % 4 == 0 and 0.08 or 0.035), 1);
         x, n = x + g, n + 1;
     end
     n = 0;
     local y = M.grid and 0 or sh + 1;
-    while y <= sh do
+    while y <= sh and n < 4096 do
         bg:AddLine({ 0, y }, { sw, y }, theme.u32({ 1, 1, 1 }, n % 4 == 0 and 0.08 or 0.035), 1);
         y, n = y + g, n + 1;
     end
