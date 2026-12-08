@@ -8168,4 +8168,129 @@ test('balloons: lines that come together are shown in turn; a cut name is made w
     B.now, B.find, B.engaged, B.list, B.battle, B.S, B.talkedTo = realNow, realFind, realEng, realList, realBattle, realS, realTalked;
 end);
 
+test('inflate: stored, fixed and dynamic Huffman zlib data come out whole; bad data is an error', function ()
+    local ffi = require('ffi');
+    local I = require('lib.inflate');
+    local function un(z) local out, n = I.zlib(z); return ffi.string(out, n); end
+    eq(un("\120\1\1\7\0\248\255\99\104\111\99\111\98\111\11\99\2\222"), 'chocobo', 'a stored block');
+    eq(un("\120\218\203\72\205\201\201\87\200\64\39\1\104\3\8\177"), 'hello hello hello hello', 'fixed codes, a copy back');
+    -- dynamic codes: 400 letters from a small generator (the same in tools: zlib level 9)
+    local A, x, want = 'aaaaeeeettnnoisr hHl!', 1, {};
+    for i = 1, 400 do
+        x = (x * 75 + 74) % 65537;
+        local k = x % #A + 1;
+        want[i] = A:sub(k, k);
+    end
+    eq(un("\120\218\29\80\81\10\68\65\8\186\202\116\155\174\225\135\80\16\5\213\253\217\222\126\12\200\104\102\98\204\161\16\73\130\240\122\189\102\171\173\163\93\142\200\52\18\249\146\45\53\5\25\3\196\97\77\239\27\209\30\108\6\216\171\148\60\228\134\76\229\11\162\184\196\52\72\238\11\121\229\43\8\205\130\109\206\224\21\245\184\49\1\186\23\181\45\209\92\156\31\125\242\197\205\99\141\155\10\191\63\208\48\47\55\63\190\42\185\27\251\105\224\65\97\218\199\44\244\118\51\227\195\140\151\89\22\247\246\29\181\10\214\9\118\238\220\189\212\185\7\46\132\61\215\65\238\25\3\188\64\76\216\241\28\241\250\107\182\174\138\221\30\141\140\57\129\243\90\185\109\31\25\53\115\105\37\229\238\185\70\82\245\18\232\201\175\22\50\208\240\175\225\241\153\115\254\238\14\140\114\216\69\207\119\14\42\35\252\1\240\44\153\234"),
+        table.concat(want), 'dynamic codes');
+    eq(pcall(I.zlib, 'not zlib at all'), false, 'not zlib: an error');
+    eq(pcall(I.zlib, "\120\218\203\72\205"), false, 'cut short: an error');
+end);
+
+test('ximesh: a wall between two points blocks; beside, over, just short of the end or a barrier does not', function ()
+    local ffi = require('ffi');
+    local X = require('lib.ximesh');
+    -- a 4 x 4 grid (16 yalms, centred on 0, 0), every cell holding one wall: in its own space the plane x = 0,
+    -- z -2..2, height 0..3 (y 0..-3); placed at x = 1, turned a quarter (its x along the world's z) if asked
+    local function mesh(o)
+        local buf = ffi.new('uint8_t[?]', 1024);
+        local function w16(at, v) ffi.cast('uint16_t*', buf + at)[0] = v; end
+        local function w32(at, v) ffi.cast('uint32_t*', buf + at)[0] = v; end
+        local function f32(at, v) ffi.cast('float*', buf + at)[0] = v; end
+        w16(0, 4); w16(2, 4); w32(16, 0);
+        local cell, block, place = 100, 200, 400;
+        for k = 0, 15 do w32(20 + k * 4, cell); end
+        w16(cell + 4, 1); w32(cell + 6, block); w32(cell + 10, place);
+        w16(block, 4); w16(block + 2, 2); w16(block + 4, o.barrier and 1 or 0);
+        local v = { 0, 0, -2,  0, 0, 2,  0, -3, 2,  0, -3, -2 };
+        for i, c in ipairs(v) do f32(block + 8 + (i - 1) * 4, c); end
+        local ix = { 0, 1, 2,  0, 2, 3 };
+        for i, c in ipairs(ix) do w16(block + 56 + (i - 1) * 2, c); end
+        buf[block + 68], buf[block + 69] = o.barrier and 0x10 or 0, o.barrier and 0x10 or 0;
+        local R = o.turn and { 0, 0, 1,  0, 1, 0,  -1, 0, 0 } or { 1, 0, 0,  0, 1, 0,  0, 0, 1 };
+        for i, c in ipairs(R) do f32(place + 4 + (i - 1) * 4, c); end
+        f32(place + 40, 1); f32(place + 44, 0); f32(place + 48, 0);
+        return assert(X.parse(buf, 1024));
+    end
+    local m = mesh({});
+    eq(m:blocked(-3, -1.5, 0, 4, -1.5, 0), true, 'through the wall');
+    eq(m:blocked(4, -1.5, 0, -3, -1.5, 0), true, 'through it the other way');
+    eq(m:blocked(-3, -1.5, 5, 4, -1.5, 5), false, 'beside it');
+    eq(m:blocked(-3, -4, 0, 4, -4, 0), false, 'over it');
+    eq(m:blocked(-3, -1.5, 0, 0, -1.5, 0), false, 'short of it');
+    eq(m:blocked(-3, -1.5, 0, 1.2, -1.5, 0), false, 'just past it at the end: the speaker\'s own surroundings');
+    eq(mesh({ barrier = true }):blocked(-3, -1.5, 0, 4, -1.5, 0), false, 'an invisible barrier');
+    local t = mesh({ turn = true });
+    eq(t:blocked(1, -1.5, -3, 1, -1.5, 3), true, 'turned: across the world\'s z');
+    eq(t:blocked(-3, -1.5, 1, 4, -1.5, 1), false, 'turned: along it');
+    eq(X.parse(ffi.new('uint8_t[8]'), 8), nil, 'too short: none');
+end);
+
+test('ximesh: the zone\'s mesh by id, loaded over frames; Southern San d\'Oria\'s walls around Hantileon', function ()
+    local X = require('lib.ximesh');
+    local dir = 'D:/XIForeverOffline/server/ximeshes/';
+    local f = io.open(dir .. 'Southern_San_dOria.ximesh', 'rb');
+    if not f then return; end   -- (no server here)
+    f:close();
+    eq(X.names()[230], 'Southern_San_dOria', 'zone 230');
+    local realZone, realDir = X.zone, X.dir;
+    X.zone, X.dir = function () return 230; end, function () return dir; end;
+    X.reset();
+    local m;
+    for _ = 1, 500 do m = X.current(); if m then break; end end
+    X.zone, X.dir = realZone, realDir;
+    X.reset();
+    assert(m, 'loaded');
+    local hx, hy, hz = -2.675, -0.100, -105.287;   -- Hantileon (server x, y, z), upstairs at the stables
+    eq(m:blocked(hx, hy - 2, hz, hx, hy + 1, hz), true, 'a floor under him');
+    eq(m:blocked(hx, hy - 1.5, hz, hx, hy - 30, hz), true, 'a roof over him');
+    eq(m:blocked(hx + 20, hy - 2.5, hz, hx, hy - 1.9, hz), true, 'a wall east of the stall');
+    local a = 5 * math.pi / 8;
+    eq(m:blocked(hx + 20 * math.cos(a), hy - 2.5, hz + 20 * math.sin(a), hx, hy - 1.9, hz), false, 'the open side');
+end);
+
+test('balloons: a speaker behind a wall has none (fading); seen again, it comes back', function ()
+    local B = require('modules.ui.balloon');
+    local clock = 100;
+    local realNow, realWhere, realWalled, realDraw, realList, realBattle = B.now, B.where, B.walled, B.drawBalloon, B.list, B.battle;
+    local walled, drawn = false, 0;
+    B.now = function () return clock; end
+    B.where = function () return 900, 400; end
+    B.walled = function () return walled; end
+    B.drawBalloon = function () drawn = drawn + 1; end
+    B.list, B.battle = { { name = 'Ghisdeau', text = 'Hi', style = 'say', born = clock - 1, life = 20, index = 0x401 } }, nil;
+    local b = B.list[1];
+    eq(B.seen(b, clock), 1, 'in sight');
+    walled = true;
+    eq(B.seen(b, clock + 0.1), 1, 'looks again only every so often');
+    eq(B.seen(b, clock + 0.3), 1, 'behind a wall: starts to fade');
+    eq(B.seen(b, clock + 0.4) < 1 and B.seen(b, clock + 0.4) > 0, true, 'fading');
+    clock = clock + 0.6;
+    eq(B.seen(b, clock), 0, 'gone');
+    drawn = 0;
+    B.draw();
+    eq(drawn, 0, 'not drawn');
+    walled = false;
+    clock = clock + 0.3;
+    B.draw();
+    clock = clock + 0.3;
+    eq(B.seen(b, clock), 1, 'back');
+    drawn = 0;
+    B.draw();
+    eq(drawn, 1, 'drawn again');
+    B.now, B.where, B.walled, B.drawBalloon, B.list, B.battle = realNow, realWhere, realWalled, realDraw, realList, realBattle;
+end);
+
+test('balloons: the camera\'s place from its view matrix', function ()
+    local B = require('modules.ui.balloon');
+    -- a camera at (3, -2, 7) turned a quarter: its view matrix is [R 0; -eye * R 1]
+    local R = { { 0, 0, -1 }, { 0, 1, 0 }, { 1, 0, 0 } };
+    local e = { 3, -2, 7 };
+    local v = {};
+    for i = 1, 3 do for j = 1, 3 do v['_' .. i .. j] = R[i][j]; end end
+    for k = 1, 3 do v['_4' .. k] = -(e[1] * R[1][k] + e[2] * R[2][k] + e[3] * R[3][k]); end
+    local x, y, z = B.eye(v);
+    eq(math.abs(x - 3) < 1e-9 and math.abs(y + 2) < 1e-9 and math.abs(z - 7) < 1e-9, true, 'the eye');
+end);
+
 return results;

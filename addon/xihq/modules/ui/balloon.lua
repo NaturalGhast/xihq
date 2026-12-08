@@ -26,6 +26,8 @@
 *   an NPC, trust or pet speaking while you fight (engaged): the BattleTalk window;
 *   anyone else (NPCs, trusts, pets, players' say / shout / yell): a balloon over their head, while they
 *   are on screen within M.RANGE yalms. Not found nearby: only the log has it.
+*   A balloon whose speaker is behind a wall (the zone's collision mesh, lib/ximesh.lua) fades out until
+*   they can be seen again.
 * A line stays M.duration(text) seconds (longer lines longer), fading in and out. Lines that come together
 * (within M.TOGETHER seconds: the server sends a speech as several lines at once) are shown in turn, each for
 * its own time; a line that comes later replaces what was said.
@@ -591,6 +593,13 @@ local function words(dl, ls, x, y, lh, c, a, size, clip)
     if clipped then pcall(dl.PopClipRect, dl); end
 end
 
+---How tall someone is (yalms): where their balloon's tail points.
+local function height(ent, b)
+    if b.kind ~= 'mob' then return 2.15; end
+    local size = tonumber(ent:GetModelSize(b.index)) or 0;
+    return size > 0 and math.max(1.6, math.min(8, size * 2.3)) or 2.6;
+end
+
 ---Where someone's head is on the screen: x, y (nil when off screen or behind the camera). A seam for tests.
 M.where = function (b)
     local targeting = require('modules.targeting.init');
@@ -598,13 +607,53 @@ M.where = function (b)
     if not cam or not b.index then return nil; end
     local ent = mm():GetEntity();
     if not ent or (ent:GetRenderFlags0(b.index) or 0) == 0 then return nil; end
-    local h = 2.15;
-    if b.kind == 'mob' then
-        local size = tonumber(ent:GetModelSize(b.index)) or 0;
-        h = size > 0 and math.max(1.6, math.min(8, size * 2.3)) or 2.6;
-    end
+    local h = height(ent, b);
     local x, y = targeting.project(cam, ent:GetLocalPositionX(b.index), ent:GetLocalPositionZ(b.index) - h, ent:GetLocalPositionY(b.index));
     return x, y;
+end
+
+---The camera's place in the world (x, height, y, as targeting.project takes them), from its view matrix.
+function M.eye(v)
+    local tx, ty, tz = v._41, v._42, v._43;
+    return -(tx * v._11 + ty * v._12 + tz * v._13), -(tx * v._21 + ty * v._22 + tz * v._23),
+        -(tx * v._31 + ty * v._32 + tz * v._33);
+end
+
+M.WALLS_EVERY = 0.25;   -- seconds between looks for a wall
+M.WALLS_FADE = 0.2;     -- seconds a balloon takes to go or come back
+
+---Whether a wall stands between the camera and the speaker (the zone's collision mesh): neither their head nor
+---their chest can be seen. False when it can't tell. A seam for tests.
+M.walled = function (b)
+    if not b.index then return false; end
+    local mesh = require('lib.ximesh').current();
+    if not mesh then return false; end
+    local cam = require('modules.targeting.init').camera();
+    local ent = mm():GetEntity();
+    if not cam or not ent then return false; end
+    local ex, ey, ez = M.eye(cam.view);
+    local x, y, z = ent:GetLocalPositionX(b.index), ent:GetLocalPositionZ(b.index), ent:GetLocalPositionY(b.index);
+    local h = height(ent, b);
+    for _, k in ipairs({ 0.9, 0.55 }) do
+        if not mesh:blocked(ex, ey, ez, x, y - h * k, z) then return false; end
+    end
+    return true;
+end
+
+---How much of a balloon shows for walls (0 hidden, 1 not), looking again every M.WALLS_EVERY seconds.
+function M.seen(b, t)
+    if not b.wallAt or t - b.wallAt >= M.WALLS_EVERY then
+        b.wallAt = t;
+        local ok, w = pcall(M.walled, b);
+        w = ok and w == true;
+        if w ~= (b.walled or false) then
+            -- fading the other way part way: start from where it is
+            local k = b.wallSince and math.min(1, (t - b.wallSince) / M.WALLS_FADE) or 1;
+            b.walled, b.wallSince = w, t - (1 - k) * M.WALLS_FADE;
+        end
+    end
+    local k = b.wallSince and math.min(1, (t - b.wallSince) / M.WALLS_FADE) or 1;
+    return b.walled and 1 - k or k;
 end
 
 ---One balloon, its tail's point at (hx, hy).
@@ -667,7 +716,8 @@ function M.draw()
         else
             local okW, hx, hy = pcall(M.where, b);
             if okW and hx and hx > -100 and hx < sw + 100 and hy > 0 and hy < sh + 50 then
-                M.drawBalloon(dl, b, hx, hy, a);
+                a = a * M.seen(b, t);   -- behind a wall: none
+                if a > 0.01 then M.drawBalloon(dl, b, hx, hy, a); end
             end
         end
     end
