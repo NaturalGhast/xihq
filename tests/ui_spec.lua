@@ -9619,4 +9619,43 @@ test('party invite: XIHQ asks (Accept / Decline), Party Members too; answered, t
     pinvite.pending, pinvite.enabled = nil, true;
 end);
 
+test('hotbars: a spell or ability is tinted while your target is beyond its reach', function ()
+    local rm = AshitaCore:GetResourceManager();
+    local realSR, realAR = rm.GetSpellRange, rm.GetAbilityRange;
+    local calls = 0;
+    rm.GetSpellRange = function () calls = calls + 1; return 20.4; end
+    rm.GetAbilityRange = function (_, id) if id == 1 then return 3.4; end return 18; end   -- Fast Blade: melee
+    hotbar.reachCache = {};
+    local cure = game.resolve({ kind = 'ma', id = 1, name = 'Cure' });
+    eq(hotbar.outOfRange(cure, 30, 0), true, 'Cure at 30y: beyond 20.4y');
+    eq(hotbar.outOfRange(cure, 18, 0), false, 'at 18y: in reach');
+    eq(hotbar.outOfRange(cure, 21.5, 1.5), false, "within reach and the target's hitbox");
+    eq(hotbar.outOfRange(cure, nil), false, 'no target: no tint');
+    hotbar.outOfRange(cure, 40, 0);
+    eq(calls, 1, 'the reach read once, then kept');
+    local provoke = game.resolve({ kind = 'ja', id = 0x10, name = 'Provoke' });
+    eq(hotbar.outOfRange(provoke, 25, 0), true, 'Provoke (18y) at 25y');
+    eq(hotbar.outOfRange({ kind = 'ja', id = 0x23, name = 'Berserk', targets = 0x01 }, 25, 0), false, 'self only: never');
+    eq(hotbar.outOfRange(game.resolve({ kind = 'ws', id = 1, name = 'Fast Blade' }), 25, 0), false, 'a melee weapon skill: not checked');
+    rm.GetSpellRange = nil;
+    hotbar.reachCache = {};
+    eq(hotbar.outOfRange(cure, 30, 0), false, "Ashita can't tell: no tint");
+    -- drawn with a target far off: no errors
+    local realDist = game.targetDistance;
+    game.targetDistance = function () return 30; end
+    rm.GetSpellRange = function () return 20.4; end
+    hotbar.reachCache = {};
+    local hb = require('modules.ui.hotbars');
+    local realJobs = hb.jobs;
+    hb.jobs = function () return nil; end
+    hotbar.put(1, 1, { kind = 'ma', id = 1, name = 'Cure' });
+    ui.wm.open('hotbar1');
+    frames(2);
+    noErrors();
+    hotbar.put(1, 1, nil);
+    hb.jobs, game.targetDistance = realJobs, realDist;
+    rm.GetSpellRange, rm.GetAbilityRange = realSR, realAR;
+    hotbar.reachCache = {};
+end);
+
 return results;

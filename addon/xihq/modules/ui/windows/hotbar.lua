@@ -51,6 +51,51 @@ function M.put(set, n, what)
     data.put(set, n, what);
 end
 
+-- ---------------------------------------------------------------- range
+-- A spell or ability whose reach your target is beyond is tinted as one you can't use. The reach is read once
+-- per action (Ashita's GetSpellRange / GetAbilityRange, through actiontip.range) and kept; the target's distance
+-- and hitbox once per frame. No target, a self-only action, or a reach Ashita can't tell: no tint.
+
+M.reachCache = {};
+M.MELEE_WS = 5;   -- a weapon skill reaching less than this is melee: its reach is both bodies', not checked
+
+---An action's reach in yalms (nil: none known, or not checked).
+function M.reach(a)
+    if a.kind ~= 'ma' and a.kind ~= 'ja' and a.kind ~= 'pet' and a.kind ~= 'ws' then return nil; end
+    local key = a.kind .. ':' .. tostring(a.id);
+    local v = M.reachCache[key];
+    if v == nil then
+        local tip = require('modules.ui.windows.actiontip');
+        local okR, r = pcall(tip.resource, a);
+        local okG, range = false, nil;
+        if okR and r then okG, range = pcall(tip.range, a, r); end
+        v = (okG and type(range) == 'number' and range > 0) and range or false;
+        if v and a.kind == 'ws' and v < M.MELEE_WS then v = false; end
+        M.reachCache[key] = v;
+    end
+    return v or nil;
+end
+
+---Your target's distance and hitbox now (nil: no target).
+function M.targetSpan()
+    local idx = game.targetIndex();
+    if not idx or idx == 0 then return nil; end
+    local d = game.targetDistance();
+    if not d then return nil; end
+    local okH, hb = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetModelHitboxSize(idx); end);
+    return d, (okH and tonumber(hb)) or 0;
+end
+
+---Whether your target is beyond an action's reach. span: { dist, hitbox } from targetSpan, or nil.
+function M.outOfRange(a, dist, hitbox)
+    if not dist then return false; end
+    local t = a.targets or 0;
+    if t ~= 0 and bit.band(t, bit.bnot(game.T_SELF)) == 0 then return false; end   -- self only
+    local reach = M.reach(a);
+    if not reach then return false; end
+    return dist > reach + (hitbox or 0);
+end
+
 ---Whether a slot takes what is dropped on it: anything but an item that can't be used or worn.
 function M.accepts(d)
     if d.kind ~= 'item' or d.from then return true; end
@@ -273,6 +318,7 @@ local function drawBar(bar, win)
     local s = win.s;
     local dl = win.dl;
     local me = game.me();
+    local tDist, tHitbox = M.targetSpan();   -- for the out-of-range tint
     local w, h, left, _, _, top = M.box(bar);   -- left: where the slots start (the pad); top: the pet buttons
     if top > 0 then
         require('modules.ui.windows.petstrip').draw(bar, win, left, w - left * 2, M);
@@ -308,7 +354,8 @@ local function drawBar(bar, win)
                 if pt and pt.hasCharge(a) then recast = 0; end   -- Ready: a charge left, the recast is the next one
                 local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
                     or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp)
-                    or (a.kind == 'macro' and (a.range or 0) > 0 and game.macroOutOfRange(a.id) ~= nil);
+                    or (a.kind == 'macro' and (a.range or 0) > 0 and game.macroOutOfRange(a.id) ~= nil)
+                    or M.outOfRange(a, tDist, tHitbox);
                 local none = false;   -- an item you have none of (gear: not in your bags): greyed out
                 if a.kind == 'item' then
                     none = game.itemBlocked(a.id) ~= nil;
