@@ -29,6 +29,7 @@ import uuid
 
 from common import ACTIONS_CSV, HOME, seed
 import prompts
+import xiref
 
 HERE = pathlib.Path(__file__).resolve().parent
 COMFY = pathlib.Path(r"J:\AITools\ComfyUI\ComfyUI_windows_portable")
@@ -113,6 +114,21 @@ class Comfy:
             self.proc = None
         self.start()
 
+    def upload(self, path) -> str:
+        """Puts a reference picture in ComfyUI's input folder (POST /upload/image); returns its name there."""
+        path = pathlib.Path(path)
+        boundary = uuid.uuid4().hex
+        crlf = "\r\n"
+        head = "".join(f"--{boundary}{crlf}Content-Disposition: form-data; name=\"{k}\"{crlf}{crlf}{v}{crlf}"
+                       for k, v in (("overwrite", "true"), ("subfolder", "icongen")))
+        head += (f"--{boundary}{crlf}Content-Disposition: form-data; name=\"image\"; filename=\"{path.name}\"{crlf}"
+                 f"Content-Type: image/png{crlf}{crlf}")
+        body = head.encode() + path.read_bytes() + f"{crlf}--{boundary}--{crlf}".encode()
+        req = urllib.request.Request(self.base + "/upload/image", body,
+                                     {"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        r = json.loads(urllib.request.urlopen(req, timeout=60).read())
+        return (r.get("subfolder", "") + "/" + r["name"]).lstrip("/")
+
     def run(self, workflow, timeout=TIMEOUT) -> list:
         body = json.dumps({"prompt": workflow, "client_id": self.client}).encode()
         req = urllib.request.Request(self.base + "/prompt", body, {"Content-Type": "application/json"})
@@ -135,13 +151,24 @@ class Comfy:
         raise TimeoutError(f"no result in {timeout} s")
 
 
-def workflow(prompt, negative, seed_, prefix):
+def workflow(prompt, negative, seed_, prefix, init=None, denoise=1.0):
+    """init: a reference picture's name in ComfyUI's input folder (Comfy.upload). With it, the batch starts from
+    that picture (img2img) and denoise says how far from it the picture may go."""
     wf = json.loads((HERE / "workflow_qwen.json").read_text("utf-8"))
     wf["6"]["inputs"]["text"] = prompt
     wf["7"]["inputs"]["text"] = negative
     wf["9"]["inputs"]["seed"] = seed_
     wf["8"]["inputs"]["batch_size"] = BATCH
     wf["11"]["inputs"]["filename_prefix"] = prefix
+    if init:
+        wf["20"] = {"class_type": "LoadImage", "inputs": {"image": init}}
+        wf["21"] = {"class_type": "ImageScale", "inputs": {"image": ["20", 0], "upscale_method": "lanczos",
+                                                          "width": 768, "height": 768, "crop": "center"}}
+        wf["22"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["21", 0], "vae": ["5", 0]}}
+        wf["23"] = {"class_type": "RepeatLatentBatch", "inputs": {"samples": ["22", 0], "amount": BATCH}}
+        wf["9"]["inputs"]["latent_image"] = ["23", 0]
+        wf["9"]["inputs"]["denoise"] = denoise
+        del wf["8"]
     return wf
 
 
@@ -174,8 +201,8 @@ def work(rows, args, con):
                 out.append((r, last + 1, note))
         return out
     sel = [r for r in rows if r["motif"]]
-    listed = HOME / "pilot.txt"   # an explicit pilot set (one key per line) wins over the automatic spread
-    if args.pilot and listed.exists():
+    listed = pathlib.Path(args.keys) if args.keys else HOME / "pilot.txt"   # an explicit set wins
+    if args.keys or (args.pilot and listed.exists()):
         want = [k.strip() for k in listed.read_text("utf-8").split() if k.strip()]
         byk = {r["key"]: r for r in sel}
         return [(byk[k], 0, "") for k in want if k in byk]
@@ -244,6 +271,7 @@ def generate(args, rows):
     comfy.run(workflow("a plain dark square", "", 1, "icongen/warmup"), timeout=1200)
     stop = stop_time(args.stop_at)
     t0, n = time.time(), 0
+    uploaded = {}
     for r, rnd, note in todo:
         if stop and dt.datetime.now() >= stop:
             log.info("stop time reached")
@@ -252,11 +280,16 @@ def generate(args, rows):
             continue
         p, neg = prompts.build(*as_motif(r, note)[:1], st, as_motif(r, note)[1])
         s = seed_for(r, st, rnd)
+        init, denoise = xiref.ref_image(r.get("ref", ""))
+        if init:
+            if init not in uploaded:
+                uploaded[init] = comfy.upload(init)
+            init = uploaded[init]
         out = RAW / r["kind"] / str(r["id"])
         out.mkdir(parents=True, exist_ok=True)
         for attempt in range(3):
             try:
-                images = comfy.run(workflow(p, neg, s, f"icongen/{r['kind']}_{r['id']}_r{rnd}"))
+                images = comfy.run(workflow(p, neg, s, f"icongen/{r['kind']}_{r['id']}_r{rnd}", init, denoise))
                 break
             except (OSError, RuntimeError, TimeoutError) as e:
                 log.warning("%s: %s (attempt %d)", r["key"], e, attempt + 1)
@@ -290,12 +323,24 @@ def main(argv=None):
     ap.add_argument("--only", help="comma list of steps: generate,score,pick,finish,sheet")
     ap.add_argument("--stop-at", help="HH:MM: stop generating then, leaving time to score and build the sheet")
     ap.add_argument("--port", type=int, default=8190)
+    ap.add_argument("--keys", help="a file of action keys (one per line): only these, in this order")
+    ap.add_argument("--refs", help="JSON {key: {ref, motif}}: each action's XI reference and motif (xiref.py)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--dry-run", action="store_true", help="print prompts and seeds; touch nothing")
     args = ap.parse_args(argv)
 
     with ACTIONS_CSV.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
+    refs = HOME / "xiref" / "refs.json"
+    refs = pathlib.Path(args.refs) if args.refs else refs
+    if refs.exists():   # each action's XI reference picture and its motif written from it
+        rj = json.loads(refs.read_text("utf-8"))
+        for r in rows:
+            e = rj.get(r["key"])
+            if e:
+                r["ref"] = e.get("ref", "")
+                if e.get("motif"):
+                    r["motif"] = e["motif"]
     steps = (args.only or "generate,score,pick,finish,sheet").split(",")
     if args.dry_run:
         generate(args, rows)

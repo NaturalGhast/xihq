@@ -8,7 +8,7 @@ where prose and the block disagree, the block wins and the prose is a bug. Items
 in §12, taken on the recommendation while the user was away; the art is tuned as though the XI:HQ code changes
 listed there already exist.
 
-Style version: `icon-style-5` (2026-12-08, after the art-director review of the era picks, `J:\AITools\icon-gen\review\era-ad-review-*.md`). Any change to §10's STYLE text or to §11 bumps it (it goes into each seed and the
+Style version: `icon-style-7` (2026-12-08, the user's review: every icon starts from an XI reference picture). Any change to §10's STYLE text or to §11 bumps it (it goes into each seed and the
 manifest, plan §4). **Shipped icons are stable**: once released, an icon changes only for a real fault, and every
 changed icon is listed in the release notes (players learn icons by shape; U18).
 
@@ -178,7 +178,7 @@ shape: filled wedges, one line, open curves, blocks, round forms, rays, soft smo
 | Thunder | one jagged **line** | **one continuous line** turning ≥ 3 times at sharp corners, white core, branches thinner than the trunk | a cluster of separate straight spikes; filled wedges; round forms |
 | Water | **round** forms | a smooth teardrop (round bottom) and/or a cresting wave curl, plus 2–4 round bubbles | points (except the drop's tip), ragged edges, straight lines |
 | Light | **rays** from a point | ≥ 6 thin straight rays from one bright point, plus one four-point star glint; lines of light, no facets, no fill | facets, wedges, zigzags, curls |
-| Dark | soft **smoke** | billowing smoke tendrils with soft edges curling around a hollow void with a bright rim | hard lines, bolts, facets |
+| Dark | soft **smoke** | billowing violet smoke tendrils with soft edges | hard lines, bolts, facets |
 
 ### Collapse pairs and what separates them
 
@@ -492,12 +492,28 @@ Motif brief (for the lines in `actions.csv`; the pilot showed each of these goin
 Every prompt is `MOTIF + STYLE + CATEGORY + ELEMENT`, joined with single spaces (the motif first: icon-style-5).
 
 ```
-STYLE (icon-style-5) =
-"Close-up fantasy painting, hand-painted digital art with clean soft shading. It floats alone in mid-air, large
-and centred, with a bold clear shape that reads at a very small size and a strong coloured rim light. Behind it
-only a smooth dark gradient of colour, glowing softly around it and fading into deep shadow toward the outside of
-the picture."
+STYLE (icon-style-7) =
+"Close-up fantasy painting, hand-painted digital art with clean soft shading, rich saturated colour. It fills most
+of the picture as one bold clear shape that reads at a very small size, lit by a strong coloured rim light. Behind
+it a smooth dark gradient."
 ```
+
+**icon-style-7 (2026-12-08, pilot of the reference run).** The pilot from XI references kept people: a silhouette
+behind light magic (Cure, Raise, Banish, Benediction) and a wielder behind weapon skills. STYLE's "the subject"
+reads as a person being painted, and the weapon-skill line's "mid-strike" asks for someone striking. STYLE now says
+"it fills ... as one bold clear shape" and the line says "a lone {weapon} floating on a diagonal". A test on the
+eight worst actions at fixed seeds: people in nearly every candidate before, 1 of 32 after.
+
+**icon-style-6 (2026-12-08, the user's review of the first run).** The user rejected the whole first set: a
+one-eyed dark blob in many icons, too many subjects inside glass bubbles and rings, and no Vana'diel in them: they
+did not reference the jobs or how XI draws its summons, puppets, wyverns and spells. Every icon now starts from an
+XI reference picture (img2img, `tools/icongen/xiref.py`): a render of XI's own model from the user's DATs (Noesis
+export, Blender render) for pets and avatars, XI's own item icon for objects (weapons, dice, instruments, ninja
+tools), or a composed element layout for magic with no object. Denoise 0.75 for renders and items, 0.88 for layouts
+(a test at 0.6 / 0.75 / 0.88 kept XI's Carbuncle and die at 0.75 and lost them at 0.88). Motifs are rewritten
+from the references in XI's terms. STYLE drops "glowing softly around it" (it drew bubbles); the Trust line drops
+its ring and the Dark cue its rimmed void for the same reason. The reference pictures are Square Enix's art: they
+stay on the user's drive (`J:\AITools\icon-gen\xiref`, `J:\AITools\xiviewer`) and are never committed.
 
 **icon-style-5 (2026-12-08, after the era review; taken by the run's session while the user was away).** Four
 art-direction reviews of the 1,302 era picks rerolled 399 (31 %), and the accessibility audit had 3 BLOCKING
@@ -529,10 +545,10 @@ draw. What to avoid is left to the checks (text detector, corners, coverage) and
 | spell, non-elemental | Magic spell art, silver-white glow. Background: dark pewter grey radial gradient. |
 | ja | Combat ability art. Background: deep burnt amber radial gradient. |
 | pet | Creature command art featuring {pet_subject}, shown in side profile or by its attacking part. Background: dark moss olive radial gradient. |
-| ws | Weapon technique art: a {weapon} on a diagonal, mid-strike, with a large {motion_pattern} motion arc made of {ws_arc}, joined to the weapon. Background: smoked steel radial gradient with a warm ember tint. |
+| ws | Weapon technique art: a lone {weapon} floating on a diagonal, with a large {motion_pattern} motion arc made of {ws_arc}, joined to the weapon. Background: smoked steel radial gradient with a warm ember tint. |
 | cmd | Simple utility art, one plain symbolic object. Background: dark slate blue radial gradient. |
 | mount | Mount art: the head and neck of {mount_subject} in side profile. Background: dark slate blue radial gradient. |
-| trust | Keepsake art, set over a pale aqua glowing ring. Background: deep teal radial gradient. |
+| trust | Keepsake art. Background: deep teal radial gradient. |
 | trait | Passive trait art, one still symbolic object at rest, calm, muted colours. Background: muted dark taupe brown radial gradient. |
 
 ```
@@ -553,7 +569,7 @@ and rim light, a small touch of thin straight rays from one bright point and a f
 
 ```yaml
 icon_style:
-  version: icon-style-5
+  version: icon-style-7
   canvas: {size: 128, generate: 768, trim_pct: 1.5, resample: lanczos}
   finish:
     sharpen: {radius: 0.6, percent: 40, threshold: 2}
@@ -576,7 +592,7 @@ icon_style:
     4: {name: thunder, accent: "#C780FA", bg: "#543669", corner: "#1C1223", accent_words: electric violet,   bg_words: deep violet-indigo,    cue: "one continuous jagged lightning bolt with sharp corners, a white core and thin branches"}
     5: {name: water,   accent: "#4D8CFA", bg: "#203B69", corner: "#0B1423", accent_words: vivid azure blue,  bg_words: deep ocean blue,       cue: "a smooth round water droplet or cresting wave with round bubbles"}
     6: {name: light,   accent: "#FAF2BF", bg: "#6E6648", corner: "#242218", accent_words: warm ivory white,  bg_words: muted dusky gold,      cue: "thin straight rays from one bright point and a four-point star glint"}
-    7: {name: dark,    accent: "#8C59B3", bg: "#3B254B", corner: "#130C19", accent_words: dusky purple,      bg_words: near-black plum,       cue: "soft billowing smoke tendrils curling around a hollow void with a bright rim"}
+    7: {name: dark,    accent: "#8C59B3", bg: "#3B254B", corner: "#130C19", accent_words: dusky purple,      bg_words: near-black plum,       cue: "soft billowing violet smoke tendrils"}
     none: {name: non-elemental, accent: "#D8DCE6", bg: "#45474E", corner: "#17171A", accent_words: silver-white, bg_words: dark pewter grey}
   collapse_pairs:   # from palette-cvd.md (CIEDE2000 < 10); cue rank must beat each partner
     - [0, 5]
