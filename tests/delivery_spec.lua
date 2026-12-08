@@ -156,9 +156,28 @@ test('closing: one close request; another box asked for closes the first', funct
     for c = 0, 7 do answer(0x01, 1, c, 1); end
     answer(0x05, 1, nil, 1, { p2 = 0 });
     d.open(2);
-    eq(cmdOf(last()), 0x0F, 'close sent first');
-    answer(0x0F, 1, nil, 1);
-    eq(cmdOf(last()), 0x0D, 'then open outgoing');
+    eq(cmdOf(G.sent[#G.sent - 1]), 0x0F, 'close sent first');
+    eq(cmdOf(last()), 0x0D, 'then open outgoing, no wait for the close');
+end);
+
+test('a close waits for no answer; a late one is still kept from the client', function ()
+    reset();
+    d.open(1); answer(0x0E, 1, nil, 1);
+    for c = 0, 7 do answer(0x01, 1, c, 1); end
+    answer(0x05, 1, nil, 1, { p2 = 0 });
+    d.close();
+    eq(cmdOf(last()), 0x0F, 'close sent');
+    eq(d.active(), false, 'nothing waits');
+    G.now = G.now + 10;
+    d.tick();
+    eq(d.note, nil, 'no "no answer"');
+    reset();
+    d.open(1); answer(0x0E, 1, nil, 1);
+    for c = 0, 7 do answer(0x01, 1, c, 1); end
+    answer(0x05, 1, nil, 1, { p2 = 0 });
+    d.close();
+    eq(answer(0x0F, 1, nil, 1).blocked, true, 'late close answer kept');
+    eq(answer(0x05, 1, nil, 1, { p2 = 1 }).blocked, nil, 'anything else is the game\'s');
 end);
 
 return results;

@@ -75,6 +75,11 @@ local function pump()
     if not M.send(0x4D, M.bytes(r), r.what or ('delivery %02X'):format(r.cmd)) then
         M.asked = nil;
         say('Couldn\'t reach the server.', true);
+    elseif r.cmd == M.CMD.close then
+        -- the server may not answer a close: nothing waits on it (an answer that comes is still kept from the
+        -- client for a while)
+        M.asked, M.closedAt = nil, r.t;
+        pump();
     end
 end
 
@@ -105,7 +110,7 @@ end
 ---Back to nothing at once (a zone change: the server forgets the box too).
 function M.reset()
     M.box, M.want, M.asked, M.queue, M.cells, M.loaded, M.waiting = nil, nil, nil, {}, {}, false, 0;
-    M.recipient, M.note, M.stalled = nil, nil, false;
+    M.recipient, M.note, M.stalled, M.closedAt = nil, nil, false, nil;
 end
 
 local function work(box) ask({ cmd = M.CMD.work, box = box, what = 'cells' }); end
@@ -289,9 +294,11 @@ end
 ---packet_in: the server's delivery answers (kept from the client while XIHQ's box is open).
 function M.packet_in(e)
     if e.id ~= 0x04B then return; end
-    if not M.active() then return; end
-    e.blocked = true;
+    local closing = M.closedAt ~= nil and M.now() - M.closedAt < M.TIMEOUT;
+    if not M.active() and not closing then return; end
     local ok, r = pcall(M.parse, e.data);
+    if not M.active() and not (ok and r.cmd == M.CMD.close) then return; end
+    e.blocked = true;
     if not ok then return; end
     log('delivery: answer %02X box %d cell %d result %02X%s', r.cmd, r.box, r.cell, r.result,
         r.long and (' item %d x%d %s'):format(r.id or 0, r.count or 0, r.name or '') or '');
