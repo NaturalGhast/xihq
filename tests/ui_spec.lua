@@ -6281,7 +6281,7 @@ test('zoning: a 0x00B that isn\'t a zone change: a logout settles at once; still
     Z.reset();
 end);
 
-test('session: logged out or the server gone quiet, the windows fade and keys go to the game; back in, back', function ()
+test('session: logged out, the windows fade and keys go to the game; back in, back; a quiet server is no logout', function ()
     local Z = require('modules.ui.zoning');
     local Sn = require('lib.session');
     local gs = require('lib.gamestate');
@@ -6313,27 +6313,16 @@ test('session: logged out or the server gone quiet, the windows fade and keys go
     run(3, 4);
     eq(Z.strength(), 1, 'back');
     eq(ui.shown(), true, 'the windows back');
-    -- the server goes quiet: the game's time-out
+    -- the server quiet a long while (an idle Mog House): still on, the windows stay
     now = 100;
     Sn.packet_in();
-    now = 100 + Sn.SILENT - 1;
-    eq(Sn.active(), true, 'quiet a while: still on');
-    now = 100 + Sn.SILENT;
-    eq(Sn.active(), false, 'quiet too long: lost');
-    eq(gs.loggedIn(), false, 'keys to the game (its dialog)');
+    now = 100 + 600;
+    eq(Sn.active(), true, 'quiet ten minutes: still on');
+    eq(gs.loggedIn(), true, 'still logged in');
     run(30, 31);
-    eq(ui.shown(), false, 'the windows gone');
-    now = 300;
-    eq(Sn.active(), false, 'stays lost');
+    eq(ui.shown(), true, 'the windows stay');
     Sn.packet_in();
-    eq(Sn.active(), true, 'the server again: on');
-    -- lost, then the title (OK on the game's dialog): the next session starts afresh
-    now = 400;
-    eq(Sn.active(), false, 'lost again');
-    st = 0;
-    Sn.active();
-    st = 2;
-    eq(Sn.active(), true, 'logged in again: on');
+    eq(Sn.quiet, false, 'the server again');
     -- with the fade off: at once
     Z.S = { zone_fade = false };
     st = 0;
