@@ -332,6 +332,15 @@ function M.tip(r, o)
     W.tip(M.lines(r, o));
 end
 
+---An item's tooltip (its id) drawn at once at x, y (where it doesn't fit: ending left of `left`). True when shown.
+function M.pin(id, x, y, left)
+    local r = game.itemRes(id);
+    if not r or M.altHeld() then return false; end
+    W.tip(M.lines(r), { at = { x, y, left } });
+    W.drawTip();
+    return true;
+end
+
 ---For the chat log: the tooltip of an item (its id) hovered there, drawn at once. True when shown.
 function M.hover(id, o)
     local r = game.itemRes(id);

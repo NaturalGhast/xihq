@@ -104,7 +104,9 @@ The rest of the game's HUD goes too while XI:HQ is on:
 
 - its **macro palette** (Ctrl / Alt): the hotbars take its place. Ctrl / Alt + a number still runs the
   game's own macros.
-- its **item info** strip under its own item lists: XI:HQ shows the item's tooltip by the mouse instead.
+- its **item info** strip under its own item lists: XI:HQ shows the item's tooltip by the mouse instead. In
+  an event that asks about an item (a casket's "Obtain this item?"), the item's tooltip sits beside XI:HQ's
+  choice box; with a choice left to the game, the game's own strip shows.
 - the **title and help line** at the top: only while one of the game's own menus has the focus (its main
   menu, an NPC's trade), as they explain that menu.
 - its **connection icon**: the server runs on your PC; if it stops, the game says so in its own box.

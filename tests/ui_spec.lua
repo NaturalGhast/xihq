@@ -1382,6 +1382,26 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     talk.choice.q = nil;
     talk.choice.draw(1);
     eq(talk.choice.drawsCursor, false, 'back to Windows when the choice goes');
+    -- a casket: the item picked; the next question ("Obtain this item?") with the game's item info: its tooltip
+    -- pinned by the box (the game's not drawn); the event over: forgotten
+    local C = talk.choice;
+    local realPin, realInfo, pinned = C.itemPin, C.infoOpen, nil;
+    C.itemPin = function (id) pinned = id; return true; end
+    C.infoOpen = function () return true; end
+    C.q = { question = 'Which item will you obtain?', list = { { 'None of them.', 0 }, { 'A beehive chip.', 1, 912 } }, cursor = 1 };
+    C.choose(2);
+    eq(C.picked, 912, 'the item picked');
+    C.q = { question = 'Obtain this item?', list = { { 'Yes.', 0 }, { 'No.', 1 } }, cursor = 1 };
+    C.draw(1);
+    eq(pinned, 912, 'its tooltip by the box');
+    pinned = nil;
+    C.infoOpen = function () return false; end
+    C.draw(1);
+    eq(pinned, nil, 'not without the game\'s item info');
+    C.seq, C.q = nil, nil;
+    C.tick(false);
+    eq(C.picked, nil, 'the event over: forgotten');
+    C.itemPin, C.infoOpen = realPin, realInfo;
     talk.choice.q = realQ;
     clock = clock + 1;
     talk.text_in({ mode_modified = 151, message_modified = 'You may change the method.' });
@@ -2045,9 +2065,16 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     eq(h, nil, 'classic mode: all drawn');
     gamestate.event = function () return true; end
     h = ui.nativeHidden();
+    local talkM = require('modules.ui.windows.talk');
+    talkM.choice.leftToGame = true;
+    local hLeft = ui.nativeHidden();
+    talkM.choice.leftToGame = nil;
+    local hBox = ui.nativeHidden('rem4li2');
     gamestate.event = function () return false; end
     eq(h.netstat and h.mcr2long, true, 'an event: still hidden');
-    eq(h.iteminfo, nil, 'but item info: an event\'s own item lists');
+    eq(h.iteminfo, true, 'item info too, while XIHQ asks the event (its item by XIHQ\'s choice box)');
+    eq(hLeft.iteminfo, nil, 'but with a choice left to the game: the game\'s item info');
+    eq(hBox.helpwind and hBox.titlewin, true, 'the event\'s wait box focused: no top bar');
     -- the most the hider may be asked for at once (everything XIHQ hides open together) fits its slots
     for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do wm.open(id); end
     local talk = require('modules.ui.windows.talk');

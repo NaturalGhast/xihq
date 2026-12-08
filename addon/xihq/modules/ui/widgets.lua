@@ -689,6 +689,7 @@ function W.drawTip()
     local io = imgui.GetIO();
     local mx, my = imgui.GetMousePos();
     local x, y = mx + 18 * s, my + 18 * s;
+    if opts.at then mx, x, y = opts.at[3] or opts.at[1], opts.at[1], opts.at[2]; end   -- pinned: { x, y, left of }
     if x + w + pad * 2 > io.DisplaySize.x then x = mx - w - pad * 2 - 8 * s; end
     if y + h + pad * 2 + footH > io.DisplaySize.y then y = io.DisplaySize.y - h - pad * 2 - footH; end
     x, y = math.max(0, x), math.max(0, y);

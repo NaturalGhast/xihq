@@ -66,6 +66,9 @@ M.itemName = function (id, form)
 end
 -- An item's tooltip by the mouse, drawn at once (the item windows' own: modules/ui/windows/itemtip).
 M.itemTip = function (id) return require('modules.ui.windows.itemtip').hover(id); end
+M.itemPin = function (id, x, y, left) return require('modules.ui.windows.itemtip').pin(id, x, y, left); end
+-- The game's item info open (an event shows the item it asks about, as a casket's "Obtain this item?").
+M.infoOpen = function () local o = require('modules.ui.windows.talk').openNames; return o ~= nil and o.iteminfo == true; end
 ---An item's article kind (0 a, 1 an, 2 a pair of, 3 a suit of: lib/eventdata M.ARTICLES), or nil.
 M.itemArticle = function (id)
     local r = AshitaCore:GetResourceManager():GetItemById(id);
@@ -255,6 +258,7 @@ function M.tick(on)
     local server = menu == M.SERVER and M.serverOn();
     local open = (on and menu == M.MENU) or server;
     if open and M.q and (M.q.server == true) ~= server then open = false; end   -- the other kind: start again
+    if not on and M.picked then M.picked = nil; end   -- the event over: its item forgotten
     if not open then
         if M.q or M.tries then debug.log('choice: closed'); end
         M.q, M.tries, M.seq, M.box, M.rows, M.leftToGame = nil, nil, nil, nil, nil, nil;
@@ -294,6 +298,8 @@ function M.choose(pos)
     seq[#seq + 1] = DIK_RETURN;
     M.seq, M.nextAt = seq, 0;
     q.cursor, q.chosen = pos, true;
+    -- an answer naming an item: the item a following question asks about ("Obtain this item?")
+    if q.list[pos][3] then M.picked = q.list[pos][3]; end
     debug.log('choice: answering %d (%s): %d moves, then Enter', pos, q.list[pos][1], math.abs(d));
 end
 
@@ -423,6 +429,14 @@ function M.draw(scale)
         -- an answer naming an item (a casket's "a potion.", a reward): its tooltip, as XIHQ's windows show it
         local hoverItem = over and q.list[over] and q.list[over][3];
         if hoverItem then pcall(M.itemTip, hoverItem); end
+        -- the game's item info up with a question of no items of its own: the item picked before, pinned
+        -- beside the box (in the game's place; its own isn't drawn)
+        local okI, info = pcall(M.infoOpen);
+        if not hoverItem and M.picked and okI and info then
+            local anyItem = false;
+            for _, it in ipairs(q.list) do if it[3] then anyItem = true; end end
+            if not anyItem then pcall(M.itemPin, M.picked, bx + bw + 12 * s, by, bx - 12 * s); end
+        end
         if q.mouse and (q.mouse[1] ~= mx or q.mouse[2] ~= my) then q.keyed = nil; end
         q.mouse = { mx, my };
         local at = (not q.chosen and not q.keyed and over) or q.cursor;

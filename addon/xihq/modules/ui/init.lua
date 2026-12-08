@@ -199,8 +199,9 @@ M.NATIVE_HUD = {
     -- the connection icon at the top right: only drawn when the game hears nothing from the server, which runs
     -- on this PC; if it stops the game says so in its own box (not hidden) and puts you back at the title
     { names = { netstat = true } },
-    -- the description strip under the game's own item lists: XIHQ shows the item's tooltip instead (M.itemInfo)
-    -- (in events too: XIHQ's windows step aside, the game's stay hidden; but an event's own item lists keep it)
+    -- the description strip under the game's own item lists: XIHQ shows the item's tooltip instead (M.itemInfo);
+    -- in events (a casket's "Obtain this item?") only while XIHQ asks the event's choices (nativeHidden), the
+    -- item's tooltip by XIHQ's choice box
     { names = { iteminfo = true }, events = false },
 };
 -- The top bar: the title of the game menu in use (titlewin) and the help line explaining its choices (helpwind).
@@ -240,10 +241,15 @@ function M.nativeHidden(focus)
             for n in pairs(h.names) do hide[n] = true; end
         end
     end
+    -- the game's item info in an event: hidden while XIHQ asks its choices (talk on, none left to the game)
+    local xihqTalks = event and talk.enabled() and not talk.choice.leftToGame;
+    if xihqTalks then hide.iteminfo = true; end
     -- the top bar: with no game menu of its own up (the chat line and command menu don't count), or with one
-    -- XIHQ keeps from being drawn (a macro palette while Ctrl / Alt is held, an event's choice XIHQ asks)
+    -- XIHQ keeps from being drawn (a macro palette while Ctrl / Alt is held, an event's choice XIHQ asks, the
+    -- event's wait box while XIHQ has its words)
     focus = focus or gamestate.menu();
-    local asked = focus == talk.choice.MENU and talk.choice.q ~= nil and not talk.choice.leftToGame;
+    local asked = (focus == talk.choice.MENU and talk.choice.q ~= nil and not talk.choice.leftToGame)
+        or (xihqTalks and talk.EVENT_BOXES[focus] == true);
     if gamestate.noMenu(focus) or hide[focus] or asked then
         for n in pairs(M.MENU_HELP) do hide[n] = true; end
     end
@@ -254,6 +260,7 @@ end
 ---the item's tooltip by the mouse. Only with the game's item info open (its own item lists: the main menu's
 ---Items and Equipment, an NPC's trade), and not over a XIHQ window with a tooltip of its own (that one wins).
 function M.itemInfo()
+    if gamestate.event() then return nil; end   -- an event's item: by XIHQ's choice box (choice.picked)
     local hidden = M.nativeHidden();
     if not hidden or not hidden.iteminfo then return nil; end
     local open = talk.openNames;
