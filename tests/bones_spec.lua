@@ -1,0 +1,80 @@
+-- lib.bones: an entity's bones, kept a moment for everyone; and the click boxes they size.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function ok(v, what) if not v then error(what or 'expected true', 2); end end
+
+local B = require('lib.bones');
+
+-- a fake memory: entity 7's model at 0x1000, its bones (n of them) round (x, y) from height z up
+local reads;
+local function world(n, x, y, z, from, to)
+    local u, mats = {}, {};
+    u[0x1000 + 0x6B8] = 0x5000;
+    u[0x5000 + 0x14] = 0x9000;
+    for b = 0, n - 1 do
+        local h = z - (from + (to - from) * b / (n - 1));
+        mats[0x9000 + b * 0x40] = { [0] = 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x + 0.2 * math.cos(b), h, y + 0.2 * math.sin(b), 1 };
+    end
+    reads = 0;
+    B.sys.readable = function (a, len) return a >= 0x1000; end
+    B.sys.u32 = function (a) return u[a] or 0; end
+    B.sys.matrix = function (a) reads = reads + 1; return mats[a] or { [0] = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }; end
+    B.sys.entity = function (i) if i == 7 then return 0x1000, x, y, z; end return 0, 0, 0, 0; end
+    B.kept = {};
+end
+
+test('bones are kept a moment, then read again; none when not round the entity', function ()
+    local t = 5;
+    B.sys.now = function () return t; end
+    world(20, 10, 20, -5, 0, 1.7);
+    ok(#B.get(7) == 20);
+    local first = reads;
+    B.get(7); B.get(7);
+    ok(reads == first, 'kept');
+    t = t + B.EVERY;
+    B.get(7);
+    ok(reads > first, 'read again');
+    ok(B.get(8) == nil, 'no model');
+    -- the bones somewhere else: not this one's
+    B.sys.entity = function () return 0x1000, 200, 20, -5; end
+    t = t + B.EVERY;
+    ok(B.get(7) == nil, 'far bones');
+end);
+
+test('extents: top, a hovering body\'s low, reach', function ()
+    world(20, 10, 20, -5, 0.8, 2.1);   -- a Wyvern: its body from 0.8 up to 2.1
+    B.sys.now = function () return 50; end
+    local ex = B.extents(B.get(7), 10, 20, -5);
+    ok(math.abs(ex.top - 2.1) < 1e-6 and math.abs(ex.low - 0.8) < 1e-6, ('%.2f %.2f'):format(ex.top, ex.low));
+    ok(ex.reach > 0.15 and ex.reach <= 0.2 + 1e-6, 'reach ' .. ex.reach);
+    world(20, 10, 20, -5, 0.05, 1.7);   -- standing: from the ground
+    B.kept = {};
+    ex = B.extents(B.get(7), 10, 20, -5);
+    ok(ex.low == 0, 'on the ground');
+end);
+
+test('a click box round a hovering body, not the ground under it; a tall one its full height', function ()
+    package.loaded['imgui'] = package.loaded['imgui'] or {};
+    local T = require('modules.targeting.init');
+    local cam = {};
+    local saved = T.project;
+    -- screen x = 500 + x * 600 / y, y = 300 + height * 600 / y, depth y
+    T.project = function (_, x, z, y) if y <= 0.1 then return nil; end return 500 + x * 600 / y, 300 + z * 600 / y, y; end
+    world(20, 0, 6, 0, 0.8, 2.1);
+    B.sys.now = function () return 80; end
+    local sh = T.shape(7, 0, 6, 0);
+    ok(sh and sh.low > 0.6 and sh.top > 2.1, 'hovering');
+    local box = T.boxes(cam, { { index = 7, x = 0, y = 6, z = 0, h = sh.top, low = sh.low, reach = sh.reach } })[1];
+    -- its body: 0.7 to 2.25 up = screen 230 to 75; the ground (300) is not in it
+    ok(box.b < 300 - 0.6 * 100 + 7 and box.t < 300 - 2.1 * 100, ('%.0f..%.0f'):format(box.t, box.b));
+    -- no bones: from the ground, as before
+    local plain = T.boxes(cam, { { index = 3, x = 0, y = 6, z = 0, h = 2.0 } })[1];
+    ok(plain.b >= 300, 'from the ground');
+    T.project = saved;
+end);
+
+return results;

@@ -93,11 +93,7 @@ M.sys = {
     ---The model of entity i (its address; 0: none).
     actor = function (i) return mm():GetEntity():GetActorPointer(i) or 0; end,
     ---Where entity i's bones are now: list of { x, h, y } (nil: not read).
-    bones = function (i)
-        local actor = mm():GetEntity():GetActorPointer(i) or 0;
-        if actor == 0 then return nil; end
-        return (require('modules.ui.targetbones').read(actor));
-    end,
+    bones = function (i) return require('lib.bones').get(i); end,   -- (kept a moment, shared with the click boxes)
     ---One of XIV's ground ring textures (imported into xiv\tex\vfx; nil when not, or XIV's look is off).
     vfx = function (name)
         if not theme.ready then return nil; end

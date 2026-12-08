@@ -84,7 +84,21 @@ function M.myIndex()
     return party and party:GetMemberTargetIndex(0) or 0;
 end
 
----Height of someone, for the box a click must land in (yalms).
+M.BONES_TOP = 0.15;   -- yalms over the topmost bone a click box reaches (the head's bone is under hair, a hat)
+M.BONES_LOW = 0.1;    -- yalms under the lowest bone of something hovering
+
+---Where someone's body is from their bones (lib.bones): top, low (yalms over the feet), reach; nil when the
+---bones can't be read.
+function M.shape(i, x, y, z)
+    local ok, ex = pcall(function ()
+        local B = require('lib.bones');
+        return B.extents(B.get(i), x, y, z);
+    end);
+    if not ok or not ex then return nil; end
+    return { top = ex.top + M.BONES_TOP, low = ex.low > 0 and math.max(0, ex.low - M.BONES_LOW) or 0, reach = ex.reach };
+end
+
+---Height of someone, for the box a click must land in (yalms), when their bones can't be read.
 local function height(ent, i, spawn)
     if bit.band(spawn, SPAWN_MOB) ~= 0 then
         local size = tonumber(ent:GetModelSize(i)) or 0;
@@ -136,7 +150,12 @@ function M.people(maxDist, mobsOnly, unseen)
                     local alive = not isMob or ((ent:GetHPPercent(i) or 0) > 0 and (ent:GetStatus(i) or 0) ~= 2 and (ent:GetStatus(i) or 0) ~= 3);
                     if d <= (drawn and maxDist or math.min(maxDist, M.UNSEEN)) and alive then
                         local door = npc and M.doorLike(name) or nil;
-                        list[#list + 1] = { index = i, x = x, y = y, z = z, h = door and M.DOOR_H or height(ent, i, spawn),
+                        -- the box round the body: from the bones (one hovering, a tall one, all alike); else
+                        -- by kind, from the ground
+                        local sh = not door and drawn and M.shape(i, x, y, z) or nil;
+                        list[#list + 1] = { index = i, x = x, y = y, z = z,
+                            h = door and M.DOOR_H or (sh and sh.top) or height(ent, i, spawn),
+                            low = sh and sh.low or nil, reach = sh and sh.reach or nil,
                             dist = d, spawn = spawn, unseen = not drawn or nil, door = door };
                     end
                 end
@@ -159,15 +178,20 @@ function M.choose(boxes, px, py)
     return best and best.index or nil;
 end
 
----Screen boxes of the people given (their feet to the top of their head, a little wider than them).
+---Screen boxes of the people given (the bottom of their body, their feet unless they hover, to its top; a little
+---wider than them, or as wide as their bones reach).
 function M.boxes(cam, people)
     local out = {};
     for _, e in ipairs(people) do
-        local fx, fy, depth = M.project(cam, e.x, e.z, e.y);
+        local low = e.low or 0;
+        local fx, fy, depth = M.project(cam, e.x, e.z - low, e.y);
         local hx, hy = M.project(cam, e.x, e.z - e.h, e.y);
         if fx and hx then
             local tall = math.max(fy - hy, 18);
             local half = math.max(tall * (e.door and 0.45 or 0.32), 12);
+            if e.reach then   -- (a long, low creature: as wide as its bones reach)
+                half = math.max(half, e.reach * math.max(0, fy - hy) / math.max(0.1, e.h - low));
+            end
             -- a door's box gives way to anyone standing in it (unseen: loses to the drawn)
             out[#out + 1] = { index = e.index, l = fx - half, r = fx + half, t = fy - tall - 4, b = fy + 6, depth = depth,
                 sx = fx, sy = fy, unseen = (e.unseen or e.door) and true or nil };
