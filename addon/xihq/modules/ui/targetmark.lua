@@ -210,8 +210,9 @@ M.CHEST = 0.68;   -- the lock-on ring's middle, as a share of the height
 M.HITBOX_H = 0.55;   -- monsters: their hitbox times this (a Wild Rabbit, hitbox 1.1, is about 0.5 tall)
 -- Pets, whose hitboxes are all alike (a Wyvern and Carbuncle both 0.8): an avatar or spirit by its name; a
 -- Dragoon's (a Wyvern, hovering) and a Puppetmaster's (an automaton) by the owner's job; others as monsters.
--- Avatar heights are estimates, Carbuncle's measured.
-M.AVATAR_H = { Carbuncle = 0.75, ['Cait Sith'] = 1.1, Fenrir = 1.7, Ifrit = 2.7, Titan = 2.7, Leviathan = 2.6,
+-- Avatar heights are estimates; Carbuncle's is its upright tail's top (its head about 0.75), so its arrow clears
+-- the tail and its box covers it.
+M.AVATAR_H = { Carbuncle = 1.25, ['Cait Sith'] = 1.1, Fenrir = 1.7, Ifrit = 2.7, Titan = 2.7, Leviathan = 2.6,
     Garuda = 2.4, Shiva = 2.2, Ramuh = 2.5, Diabolos = 2.8, Siren = 2.2, Atomos = 1.6, Alexander = 3.2, Odin = 3.0,
     ['Fire Spirit'] = 1.6, ['Ice Spirit'] = 1.6, ['Air Spirit'] = 1.6, ['Earth Spirit'] = 1.6,
     ['Thunder Spirit'] = 1.6, ['Water Spirit'] = 1.6, ['Light Spirit'] = 1.6, ['Dark Spirit'] = 1.6 };

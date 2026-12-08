@@ -493,7 +493,7 @@ test('a monster of no model size is as tall as its hitbox says (a rabbit about h
     eq(M.height({ spawn = 0x02, race = 3, size = -1, hitbox = 0 }), 1.9, 'an Elvaan guard by race');
     local wyvern = { spawn = 0x102, race = 0, size = -1, hitbox = 0.8, ownerJob = 14, name = 'Crackle', x = 0, y = 0, z = 0 };
     eq(M.height(wyvern), M.WYVERN_H, 'a Dragoon pet: a Wyvern');
-    eq(M.height({ spawn = 0x102, race = 0, size = -1, hitbox = 0.8, ownerJob = 15, name = 'Carbuncle' }), 0.75,
+    eq(M.height({ spawn = 0x102, race = 0, size = -1, hitbox = 0.8, ownerJob = 15, name = 'Carbuncle' }), 1.25,
         'Carbuncle by name, though its hitbox is the Wyvern one');
     eq(M.height({ spawn = 0x102, race = 0, size = -1, hitbox = 0.8, name = 'Ifrit\0\0' }), 2.7, 'a name padded with nulls');
     eq(M.height({ spawn = 0x102, race = 0, size = -1, hitbox = 0.8, ownerJob = 18 }), M.AUTOMATON_H, 'an automaton');
