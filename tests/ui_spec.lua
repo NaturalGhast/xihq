@@ -6174,6 +6174,74 @@ test('skillchains: only damaging spells light "Burst": Cure only on the undead, 
     sc.chains = {};
 end);
 
+test('skillchains: pet moves open and close chains: a Blood Pact, a Ready move, an automaton weapon skill', function ()
+    local sc = require('modules.ui.skillchain');
+    local realClock, realTarget = sc.clock, sc.target;
+    local now = 100;
+    sc.clock = function () return now; end
+    sc.target = function () return 3000; end
+    sc.chains, sc.last = {}, {};
+    -- an action packet, bits low first; proc: the added effect's message
+    local function action(cat, arg, target, message, proc)
+        local b = {};
+        for i = 1, 48 do b[i] = 0; end
+        local function put(at, n, v)
+            for i = 0, n - 1 do
+                if math.floor(v / 2 ^ i) % 2 == 1 then
+                    local p = at + i;
+                    local k = math.floor(p / 8) + 1;
+                    b[k] = b[k] + 2 ^ (p % 8);
+                end
+            end
+        end
+        put(40, 32, 1500); put(72, 6, 1); put(82, 4, cat); put(86, 32, arg);
+        put(150, 32, target); put(182, 4, 1); put(230, 10, message or 317);
+        if proc then put(271, 1, 1); put(299, 10, proc); end
+        local out = {};
+        for i = 1, #b do out[i] = string.char(b[i]); end
+        return { id = 0x028, data = table.concat(out) };
+    end
+    eq(sc.petProps(544)[1], 'Liquefaction', 'Punch (the server\'s pet_skills)');
+    eq(sc.petFinish(11, 3840)[1], 'Reverberation', 'Foot Kick, by its mob skill id');
+    eq(sc.petFinish(11, 1940)[1], 'Detonation', 'Chimera Ripper (automaton)');
+    -- Ifrit's Punch (13, 544) opens Liquefaction: your Combo (Impaction) would make Fusion
+    sc.packet_in(action(13, 544, 3000));
+    eq(sc.on(3000) and sc.on(3000).props[1], 'Liquefaction', 'a Blood Pact opens a chain');
+    now = 104;
+    local h = sc.forAction({ kind = 'ws', id = 1, name = 'Combo' });
+    eq(h and h.name .. ' ' .. tostring(h.open), 'Fusion true', 'the weapon skill that closes it lights');
+    -- the other way: Burning Blade (Liquefaction) opens, Burning Strike (546, Impaction) on the pet bar closes it
+    sc.chains = {};
+    now = 200;
+    sc.packet_in(action(3, 33, 3000, 185));
+    now = 204;
+    h = sc.forAction({ kind = 'pet', id = 546, name = 'Burning Strike' });
+    eq(h and h.kind .. ' ' .. h.name, 'sc Fusion', 'a Blood Pact that closes it lights');
+    eq(sc.forAction({ kind = 'pet', id = 512, name = 'Healing Ruby' }), nil, 'a ward: nothing');
+    local realActions, realResolve = game.macroActions, game.resolve;
+    game.macroActions = function () return { { kind = 'pet', id = 546, name = 'Burning Strike' } }; end
+    game.resolve = function (x) return x; end
+    eq(sc.forAction({ kind = 'macro', sc = 'lines', macroText = '/pet "Burning Strike" <t>' }).name, 'Fusion', 'a pact macro: from its lines');
+    game.macroActions, game.resolve = realActions, realResolve;
+    -- a Ready move (11, by its mob skill id) continues it; a missed pact opens nothing
+    sc.chains = {};
+    sc.packet_in(action(11, 3840, 3000));
+    eq(sc.on(3000) and sc.on(3000).props[1], 'Reverberation', 'Foot Kick opens Reverberation');
+    sc.chains = {};
+    sc.packet_in(action(13, 544, 3000, 324));
+    eq(sc.on(3000), nil, 'a missed pact opens nothing');
+    sc.packet_in(action(11, 1940, 3000));
+    eq(sc.on(3000) and sc.on(3000).props[2], 'Induration', 'an automaton weapon skill opens one');
+    sc.packet_in(action(11, 9999, 3001));
+    eq(sc.on(3001), nil, 'a monster\'s own move: nothing');
+    -- a pact that closes one: Fusion made, by its added effect
+    now = now + 4;
+    sc.packet_in(action(13, 546, 3000, 317, 293));
+    eq(sc.on(3000).made, 'Fusion', 'a pact closing it makes Fusion');
+    sc.clock, sc.target = realClock, realTarget;
+    sc.chains, sc.last = {}, {};
+end);
+
 test('sizes: a change of base size keeps a centred element centred, an edge one at its edge', function ()
     local wm = ui.wm;
     local S = wm.S;

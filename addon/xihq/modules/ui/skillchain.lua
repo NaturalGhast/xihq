@@ -5,10 +5,15 @@
 * From the game's action packet (0x028, bits as modules/ui/casting.lua reads them):
 *   category 3   a weapon skill landed: its id at bit 86; the first target at 150, its message at 230 (188:
 *                it missed); its added effect, when bit 271 is set, has its message at 299 (10 bits)
+*   category 13  a pet's move landed (Blood Pacts): its id at bit 86, the rest as a weapon skill's
+*   category 11  a pet's move by its mob skill id (Ready moves, automaton weapon skills)
 *   any category whose added effect is a skillchain (messages 288-301 and 385-398, 767-770 the level 4
 *                ones): a skillchain was made on that target
 * A weapon skill opens a chain with its properties (lib/wsprops, from the server's weapon_skills.yaml); the
-* next one closes it when the pair makes something (M.COMBOS).
+* next one closes it when the pair makes something (M.COMBOS). A pet's move does the same with its own
+* (lib/petsc, from the server's pet_skills and mob_skills): the server runs both through GetSkillChainEffect
+* (CPetEntity::OnPetSkillFinished, CBattleEntity::OnMobSkillFinished), so a summoner chains with their avatar
+* either way round, and anyone's pet counts as anyone's weapon skill does.
 *
 * The rules are the server's (LandSandBoat, src/map/utils/battleutils.cpp, GetSkillChainEffect and
 * FormSkillchain; magic bursts: scripts/combat/basic/magic_burst.lua):
@@ -111,6 +116,32 @@ function M.wsProps(id)
     return M.ws[tonumber(id) or -1];
 end
 
+local function petData()
+    if M.pets == nil then
+        local ok, t = pcall(require, 'lib.petsc');
+        M.pets = ok and type(t) == 'table' and t or false;
+    end
+    local sp = profile();
+    if not M.pets or (sp and sp.trust('wsprops') == false) then return nil; end
+    return M.pets;
+end
+
+---A pet move's properties ({ 'Liquefaction', ... }), by the id the pet bars and macros have it (Punch: 544), or
+---nil.
+function M.petProps(id)
+    local t = petData();
+    return t and t.moves and t.moves[tonumber(id) or -1] or nil;
+end
+
+---A pet move's properties by its action packet's category (13 or 11) and id, or nil.
+function M.petFinish(cat, id)
+    local t = petData();
+    return t and t[cat] and t[cat][tonumber(id) or -1] or nil;
+end
+
+-- a move that missed (or was parried) opens nothing: the server's skillchain step wants it to land
+M.MISSED = { [188] = true, [158] = true, [324] = true, [282] = true, [32] = true, [70] = true, [658] = true };
+
 ---The skillchain an opener's properties and a closer's make, or nil: as the server picks it, the first pair
 ---that makes one, the opener's properties in order, then the closer's.
 function M.combine(opener, closer)
@@ -142,16 +173,23 @@ function M.packet_in(e)
         local dur = (was and was.dur or CLOSE) - STEP;
         M.chains[target] = { props = { made }, made = made, at = now, step = (was and was.step or 1) + 1,
             dur = math.max(STEP, dur) };
-        if cat == 3 then M.learn(target, true, now); end
+        if cat == 3 or ((cat == 11 or cat == 13) and M.petFinish(cat, bits(s, 86, 32))) then M.learn(target, true, now); end
         M.last[target] = { at = now, props = { made }, step = M.chains[target].step, dur = M.chains[target].dur };
         return;
     end
-    if cat ~= 3 then return; end
-    if bits(s, 230, 10) == 188 then return; end   -- missed: nothing on the target
-    local props = M.wsProps(bits(s, 86, 32));
+    local props, pet;
+    if cat == 3 then
+        props = M.wsProps(bits(s, 86, 32));
+    elseif cat == 11 or cat == 13 then
+        props = M.petFinish(cat, bits(s, 86, 32));
+        pet = props ~= nil or nil;
+    else
+        return;
+    end
+    if M.MISSED[bits(s, 230, 10)] then return; end   -- missed: nothing on the target
     if props then
         M.learn(target, false, now, props);
-        M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32), dur = CLOSE };
+        M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32), pet = pet, dur = CLOSE };
         M.last[target] = { at = now, props = props, step = 1, dur = CLOSE };
     end
 end
@@ -302,6 +340,7 @@ function M.forAction(a, target)
     local c = M.on(target);
     if not c then return nil; end
     if a.kind == 'ws' then return M.withProps(c, M.wsProps(a.id)); end
+    if a.kind == 'pet' then return M.withProps(c, M.petProps(a.id)); end
     if a.kind == 'ma' then return bursts(a, target) and M.withElement(c, a.element) or nil; end
     if a.kind == 'macro' and a.sc then
         local how, what = tostring(a.sc):match('^(%a+):?(.*)$');
@@ -310,7 +349,7 @@ function M.forAction(a, target)
         if how == 'lines' then
             local game = require('modules.ui.game');
             for _, x in ipairs(a.id and game.macroNow(a.id).actions or game.macroActions(a.macroText or '')) do
-                if x.kind == 'ws' or x.kind == 'ma' then
+                if x.kind == 'ws' or x.kind == 'ma' or (x.kind == 'pet' and M.petProps(x.id)) then
                     local r = game.resolve(x);
                     return r and M.forAction(r, target) or nil;
                 end
