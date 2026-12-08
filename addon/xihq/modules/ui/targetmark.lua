@@ -350,6 +350,7 @@ M.SPIN = 0.35;                       -- radians a second
 
 M.GROUND_N = 16;       -- heights round a ring, laid on the ground between them (a slope, steps)
 M.GROUND_SPAN = 1.5;   -- yalms up and down from the feet the ground is looked for
+M.GROUND_SLOPE = 0.7;  -- the most the ground rises or falls a yalm out from the feet (heights past it: none)
 M.GROUND_EVERY = 1;    -- seconds a ring's ground is kept while its target stands still
 M.grounds = {};
 
@@ -361,16 +362,34 @@ function M.ground(key, x, y, z, r, t)
     if not g or math.abs(g.x - x) + math.abs(g.y - y) > 0.15 or math.abs(g.z - z) > 0.15 or g.r ~= r
         or t - g.at >= M.GROUND_EVERY or t < g.at then
         g = { x = x, y = y, z = z, r = r, at = t, h = {} };
-        local found = 0;
-        for i = 0, M.GROUND_N - 1 do
-            local a = i / M.GROUND_N * 2 * math.pi;
+        local n, raw, found = M.GROUND_N, {}, 0;
+        -- a height at the search's edge (nothing found nearer) or steeper than ground goes: none
+        local far = math.min(M.GROUND_SPAN - 0.1, math.max(0.4, r * M.GROUND_SLOPE));
+        for i = 0, n - 1 do
+            local a = i / n * 2 * math.pi;
             local ok, h = pcall(M.sys.floor, x + math.cos(a) * r, z, y + math.sin(a) * r);
             h = ok and tonumber(h) or nil;
+            if h and math.abs(h - z) > far then h = nil; end
+            raw[i] = h;
             if h then found = found + 1; end
-            g.h[i] = h;
         end
         g.none = found == 0;
-        for i = 0, M.GROUND_N - 1 do g.h[i] = g.h[i] or z; end   -- a gap (a ledge's edge): the feet's height
+        -- one height off from both neighbours, which agree: theirs
+        for i = 0, n - 1 do
+            local h, p, q = raw[i], raw[(i - 1) % n], raw[(i + 1) % n];
+            g.h[i] = (h and p and q and math.abs(p - q) < 0.3 and math.abs(h - (p + q) / 2) > 0.4) and (p + q) / 2 or h;
+        end
+        -- a gap: between the nearest heights found on either side
+        for i = 0, n - 1 do
+            if not raw[i] and not g.none then
+                local b, f = 1, 1;
+                while not raw[(i - b) % n] do b = b + 1; end
+                while not raw[(i + f) % n] do f = f + 1; end
+                local hb, hf = raw[(i - b) % n], raw[(i + f) % n];
+                g.h[i] = hb + (hf - hb) * b / (b + f);
+            end
+            g.h[i] = g.h[i] or z;
+        end
         M.grounds[key] = g;
     end
     if g.none then return nil; end

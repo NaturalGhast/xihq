@@ -433,6 +433,33 @@ test('on a slope the ring lies on the ground: higher uphill, at the feet with no
     eq(n, M.GROUND_N, 'once for both frames');
 end);
 
+test('a ground height far below the slope (the search missing) does not pull the ring down', function ()
+    local function at(fn, edge)
+        M.sys.floor = function (x, z, y)
+            local a = math.atan2(y - 12, x - 1) % (2 * math.pi);
+            return fn(a, z);
+        end
+        M.grounds = {};
+        return M.ground('k', 1, 12, 0, 1, 0);
+    end
+    -- two points at the search's edge (1.5 under), the rest on a gentle slope
+    local slope = function (a, z) return z + math.cos(a) * 0.2; end
+    local zf = at(function (a, z)
+        if math.abs(a - math.pi / 2) < 0.3 then return z + 1.49; end
+        return slope(a, z);
+    end);
+    ok(math.abs(zf(math.pi / 2) - slope(math.pi / 2, 0)) < 0.1, 'edge readings left out: ' .. zf(math.pi / 2));
+    -- one point well off while its neighbours agree
+    zf = at(function (a, z)
+        if math.abs(a - math.pi) < 0.1 then return z - 0.6; end
+        return z;
+    end);
+    ok(math.abs(zf(math.pi)) < 0.05, 'a lone spike smoothed: ' .. zf(math.pi));
+    -- a real slope is kept
+    zf = at(slope);
+    ok(math.abs(zf(0) - 0.2) < 0.01, 'the slope kept');
+end);
+
 test('a wall between the camera and part of the ring (a fence) hides that part; the arrow stays', function ()
     reset();
     M.main = 7;
