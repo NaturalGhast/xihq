@@ -361,14 +361,9 @@ M.sys = {
         ffi.C.GetCursorPos(p);
         return tonumber(p.x), tonumber(p.y);
     end,
-    -- The ways of moving the cursor, tried in this order until one works.
+    -- The ways of moving the cursor, tried in this order until one works. SendInput first: in game it is the one
+    -- that works (a day's log: SendInput worked 45 times in 50, SetCursorPos 7 in 62).
     move = {
-        { name = 'SetCursorPos', fn = function (x, y)
-            if ffi.C.SetCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
-        end },
-        { name = 'SetPhysicalCursorPos', fn = function (x, y)
-            if ffi.C.SetPhysicalCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
-        end },
         { name = 'SendInput', later = true, fn = function (x, y)   -- (queued: the cursor gets there later)
             -- An absolute move over the whole virtual desktop, in 0..65535.
             local vx, vy = ffi.C.GetSystemMetrics(76), ffi.C.GetSystemMetrics(77);
@@ -379,6 +374,12 @@ M.sys = {
             i.dy = math.floor((y - vy) * 65535 / math.max(vh - 1, 1) + 0.5);
             i.dwFlags = 0x0001 + 0x8000 + 0x4000;   -- MOVE | ABSOLUTE | VIRTUALDESK
             if ffi.C.SendInput(1, i, ffi.sizeof('xihq_input')) ~= 1 then return ffi.C.GetLastError(); end
+        end },
+        { name = 'SetCursorPos', fn = function (x, y)
+            if ffi.C.SetCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
+        end },
+        { name = 'SetPhysicalCursorPos', fn = function (x, y)
+            if ffi.C.SetPhysicalCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
         end },
     },
     -- The middle of the monitor a point is on, and how far from it the cursor may stray.
@@ -429,11 +430,30 @@ M.W = W;
 
 local function dist2(x, y, p) local dx, dy = x - p[1], y - p[2]; return dx * dx + dy * dy; end
 
-local function nextMethod()
-    debug.log('cursor: %s did not move it', M.sys.move[W.method].name);
+-- None working is never for good: in game every way missed in the first half second of a look (a fast mouse, 30
+-- fps), and every look after had none (the cursor ran to the ends of the screens until a reload). They are all
+-- tried again at the next look, and RETRY after giving up in this one.
+local RETRY = 1;
+
+---(where: sent to x, y; read at rx, ry)
+local function nextMethod(x, y, rx, ry)
+    debug.log('cursor: %s did not move it (sent to %d,%d, read %d,%d, %d ms into the look)', M.sys.move[W.method].name,
+        x, y, rx, ry, L.began and math.floor((M.sys.now() - L.began) * 1000 + 0.5) or -1);
     W.method, W.fails = W.method + 1, 0;
-    if not M.sys.move[W.method] then debug.log('cursor: no way of moving it works; it may stop at the screen edge'); end
+    if not M.sys.move[W.method] then
+        W.gaveUp = M.sys.now();
+        debug.log('cursor: no way of moving it works; it may stop at the screen edge (tried again in %ds, and next look)', RETRY);
+    end
 end
+
+---All the ways again, after none worked (now: at the start of a look; else once RETRY has passed).
+local function tryAgain(now)
+    if M.sys.move[W.method] or not W.gaveUp then return; end
+    if not now and M.sys.now() - W.gaveUp < RETRY then return; end
+    W.method, W.fails, W.proven, W.gaveUp = 1, 0, false, nil;
+    debug.log('cursor: trying every way of moving it again');
+end
+M.tryAgain = tryAgain;
 
 ---Sends the cursor to x, y. 'moved': seen there at once; 'sent': by a way that gets there later (checked next
 ---frame, in motion); nil: it didn't move (blocked), or no way works.
@@ -455,7 +475,7 @@ local function warp(x, y)
     end
     W.fails = W.fails + 1;
     if not W.proven and W.fails >= 2 then
-        nextMethod();
+        nextMethod(x, y, nx, ny);
     elseif W.proven and W.fails >= LOST then
         -- a way that worked stopped (in game: SetCursorPos, proven, then the cursor ran to the screen's edge in a
         -- long right-button look, and came back there): the others tried in turn
@@ -492,10 +512,11 @@ end
 -- put back only when measured from there the move goes on as the last frame's did, better than measured from the
 -- centre.
 local SNAP_NEAR, SNAP_TIME, SNAPS = 150, 0.5, 2;
-local JUMP = 1.5;   -- a frame's move past this many times the reach is no move (see motion)
+local JUMP, JUMP_SLOW = 1.5, 4;   -- a 60th of a second's move past this many times the reach is no move (see motion)
 
 ---Keeps the cursor near the centre: sends it there from x, y.
 local function recentre(x, y)
+    tryAgain();
     local r = warp(L.centre[1], L.centre[2]);
     if r == 'moved' then
         L.snap = { x, y, till = M.sys.now() + SNAP_TIME };
@@ -530,7 +551,7 @@ local function motion()
             dx, dy = x - L.warpFrom[1], y - L.warpFrom[2];
             W.fails = W.fails + 1;
             if not W.proven and W.fails >= 2 then
-                nextMethod();
+                nextMethod(L.centre[1], L.centre[2], x, y);
             elseif W.proven and W.fails >= LOST then
                 debug.log('cursor: %s stopped moving it (%d times): trying the next way', M.sys.move[W.method].name, W.fails);
                 W.method, W.fails, W.proven = W.method % #M.sys.move + 1, 0, false;
@@ -554,7 +575,12 @@ local function motion()
         end
     end
     -- A move no hand makes in a frame: the cursor put somewhere (a pointer, another program), not moved. Left out.
-    if dx * dx + dy * dy > (L.reach * JUMP) ^ 2 then
+    -- A slow frame holds more of a swipe (at 30 fps a swipe was 600-900 px a frame, and left out): the limit is a
+    -- 60th of a second's, up to JUMP_SLOW times it.
+    local now = M.sys.now();
+    local long = math.min(math.max((now - (L.at or now)) * 60, 1), JUMP_SLOW);
+    L.at = now;
+    if dx * dx + dy * dy > (L.reach * JUMP * long) ^ 2 then
         debug.log('cursor: a jump of %+d,%+d in a frame, left out', dx, dy);
         dx, dy = 0, 0;
     end
@@ -1234,6 +1260,9 @@ local function begin(which)
     L.centre, L.reach = { cx, cy }, reach;
     L.last, L.warpFrom, L.snap, L.absolute, L.snaps, L.prev = { x, y }, nil, nil, nil, nil, nil;
     L.logged = {};
+    L.began = M.sys.now();
+    L.at = L.began;
+    tryAgain(true);
     hideCursor();
     -- Start from the middle, so the cursor has room every way.
     if dist2(x, y, L.centre) > 4 then recentre(x, y); end

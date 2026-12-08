@@ -1510,6 +1510,57 @@ test('a jump no hand makes in a frame is left out', function ()
     buttons[2] = nil; mouse(0x205);
 end);
 
+-- In game (30 fps): swipes of 600-900 px a frame were left out as jumps, and the turn stalled.
+test('at 30 fps a swipe a frame holds is a move, not a jump', function ()
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    clock = clock + 1 / 30; camera.update();
+    local y0 = drawn();
+    cursor.x = cursor.x + 700;                                 -- past the 60 fps limit (1.5 x reach 300)
+    clock = clock + 1 / 30; camera.update();
+    near((drawn()), y0 - 700 * per, 'turned by the swipe', 1e-3);
+    local y1 = drawn();
+    cursor.x = cursor.x + 700;
+    clock = clock + 0.01; camera.update();                     -- the same in a 100th of a second: a jump
+    near((drawn()), y1, 'left out');
+    buttons[2] = nil; mouse(0x205);
+end);
+
+-- In game: every way missed early in a look (a fast mouse at 30 fps), and every look after ran to the screen's ends.
+test('no way of moving the cursor working is never for good: tried again next look, and later in this one', function ()
+    camera.W.method, camera.W.fails, camera.W.proven, camera.W.gaveUp = 1, 0, false, nil;
+    moveWorks[1], moveWorks[2], moveWorks[3] = false, false, false;
+    fresh(0, 0.3);
+    cursor.x = 1500;
+    buttons[2] = true; mouse(0x204);
+    for _ = 1, 8 do cursor.x = cursor.x + 10; camera.update(); end
+    eq(camera.sys.move[camera.W.method], nil, 'none worked');
+    -- later in the same look: one works again
+    moveWorks[2] = true;
+    cursor.x = cursor.x + 10; camera.update();
+    eq(camera.sys.move[camera.W.method], nil, 'not tried again at once');
+    clock = clock + 1.1;
+    for _ = 1, 4 do cursor.x = cursor.x + 10; camera.update(); end
+    eq(camera.W.method, 2, 'tried again: the second way');
+    eq(math.abs(cursor.x - 1000) <= 300, true, 'kept near the centre again: ' .. cursor.x);
+    buttons[2] = nil; mouse(0x205);
+    -- none again, then a new look starts over at once
+    moveWorks[2] = false;
+    buttons[2] = true; mouse(0x204);
+    for _ = 1, 8 do cursor.x = cursor.x + 400; camera.update(); cursor.x = 1500; end
+    eq(camera.sys.move[camera.W.method], nil, 'none worked');
+    buttons[2] = nil; mouse(0x205);
+    moveWorks[1] = true;
+    cursor.x = 1500;
+    buttons[2] = true; mouse(0x204);
+    eq(camera.W.method, 1, 'the next look tries them all again');
+    eq(cursor.x, 1000, 'and the cursor goes to the centre');
+    buttons[2] = nil; mouse(0x205);
+    moveWorks[1], moveWorks[2], moveWorks[3] = true, true, true;
+    camera.W.method, camera.W.fails, camera.W.proven, camera.W.gaveUp = 1, 0, true, nil;
+end);
+
 -- ---------------------------------------------------------------- left button
 test('a left press is held back: a plain click is given to the game after, a drag never reaches it', function ()
     fresh(0, 0.3);
