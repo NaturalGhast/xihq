@@ -105,18 +105,22 @@ end);
 
 -- Frames every 1/20 s; true ticks every `period` from `first`, each seen `late` seconds after (a varying
 -- delay); HP and MP up on each. Calls look(t, timers by key) each frame.
-local function simulate(period, first, until_, look, lates)
+-- mpAfter: MP comes that much after HP on each tick (its own packet).
+local function simulate(period, first, until_, look, lates, mpAfter)
     T.reset();
     local ids = { [42] = true, [43] = true };
     local hp, mp, k, seed = 300, 20, 0, 7;
     local function rnd() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; end
     local nextSeen = first + (lates and lates(0) or 0.05 + 0.45 * rnd());
+    local mpDue;
     for i = 0, math.floor(until_ * 20) do
         local t = i / 20;
         if t >= nextSeen then
-            hp, mp, k = hp + 5, mp + 2, k + 1;
+            hp, k = hp + 5, k + 1;
+            if mpAfter then mpDue = t + mpAfter; else mp = mp + 2; end
             nextSeen = first + k * period + (lates and lates(k) or 0.05 + 0.45 * rnd());
         end
+        if mpDue and t >= mpDue then mp, mpDue = mp + 2, nil; end
         T.update(t, { hp = hp, mp = mp, tp = 0, ids = ids });
         local by = {};
         for _, e in ipairs(T.timers(t)) do by[e.key] = e; end
@@ -133,14 +137,44 @@ test('regen: late, uneven rises never run the sweep on into the next beat', func
                 if last and e.frac < last - 0.02 then
                     -- the sweep starts over only when a tick lands
                     if not (e.pulse and e.pulse < 0.06) then back = back + 1; end
-                    if last < 0.9 then jumps = jumps + 1; end
+                    if last < 0.8 then jumps = jumps + 1; end   -- a rise earlier than usual cuts it a little short
                 end
                 last = e.frac;
             end
         end);
         eq(back, 0, ('period %.1f: no restart without a tick'):format(period));
-        eq(jumps <= 1, true, ('period %.1f: (nearly) full when each tick lands (%d not)'):format(period, jumps));
+        eq(jumps, 0, ('period %.1f: nearly full when each tick lands (%d not)'):format(period, jumps));
     end
+end);
+
+-- How long each sweep sat full before its tick landed, from frame to frame, after the first few ticks.
+local function holds(period, mpAfter, key)
+    local out, since, wasFull = {}, nil, false;
+    simulate(period, 1.0, 90, function (t, by)
+        local e = by[key];
+        if t <= 15 or not e or not e.frac then return; end
+        local full = e.frac >= 0.999;
+        if full and not wasFull then since = t; end
+        if not full and wasFull and e.pulse and e.pulse < 0.01 then out[#out + 1] = t - 0.05 - since; end
+        if not full and not wasFull and e.pulse and e.pulse < 0.01 then out[#out + 1] = 0; end
+        wasFull = full;
+    end, nil, mpAfter);
+    table.sort(out);
+    return out[math.floor((#out + 1) / 2)] or 99, out[#out] or 99, #out;
+end
+
+test('regen: the sweep ends when the number usually changes, not before', function ()
+    for _, period in ipairs({ 3.0, 3.2 }) do
+        local med, worst, n = holds(period, nil, 'refresh');
+        eq(n >= 20, true, 'ticks seen');
+        eq(med <= 0.05, true, ('period %.1f: median time full %.2f s'):format(period, med));
+        eq(worst <= 0.5, true, ('period %.1f: longest %.2f s'):format(period, worst));
+    end
+    -- MP in its own packet, 0.3 s after HP: MP's sweep aimed at MP's own change
+    local med = holds(3.2, 0.3, 'refresh');
+    eq(med <= 0.05, true, ('MP after HP: median time full %.2f s'):format(med));
+    med = holds(3.2, 0.3, 'regen');
+    eq(med <= 0.05, true, ('HP: median time full %.2f s'):format(med));
 end);
 
 test('regen: the period fitted from uneven rises', function ()
