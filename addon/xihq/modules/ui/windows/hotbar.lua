@@ -300,7 +300,8 @@ local function drawBar(bar, win)
             local x0, y0, x1, y1 = box[1], box[2], box[3], box[4];
             if a then
                 if not locked then
-                    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, icon = icon, from = { set, n },
+                    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, icon = icon, iconJob = a.iconJob,
+                        from = { set, n },
                         onMiss = function () M.put(set, n, nil); end });
                 end
                 local recast = game.recast(a);

@@ -260,7 +260,8 @@ local function row(dl, set, x, y, w, prev, nextN)
     imgui.SetCursorScreenPos({ x, y });
     local _, _, hover = W.hit('##gs' .. set.n, w, h);
     -- dragged onto a hotbar slot: the slot puts it on
-    W.dragSource({ kind = 'gs', id = set.n, name = set.name, icon = M.dragIcon(set) });
+    local how, v = sets.iconOf(set);
+    W.dragSource({ kind = 'gs', id = set.n, name = set.name, icon = M.dragIcon(set), iconJob = how == 'job' and v or nil });
     local click, rclick = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
     local dbl = hover and imgui.IsMouseDoubleClicked(0);
     local sel = V.sel == set.n;

@@ -1008,6 +1008,8 @@ function W.endFrame()
         local dl = imgui.GetForegroundDrawList();
         if d.icon then
             theme.slot(dl, x, y, x + 40 * s, y + 40 * s, d.icon, false);
+        elseif d.iconJob then   -- a gear set shown by its job
+            require('modules.ui.windows.hud').jobIcon(dl, x, y, 40 * s, d.iconJob, s);
         else
             W.actionGlyph(dl, x, y, x + 40 * s, y + 40 * s, d);
         end

@@ -8569,6 +8569,15 @@ test('gear sets: an icon chosen for a set (a piece, its job, a picture) shows on
         noErrors();
         eq(W.menu and W.menu.title, 'Icon: 1  SMNIdle', 'the icon menu open');
         W.closeMenu();
+        -- dragged while shown by its job: the job's icon follows the cursor (not a bare glyph)
+        local hudw = require('modules.ui.windows.hud');
+        local realJob, drew = hudw.jobIcon, nil;
+        hudw.jobIcon = function (_, _, _, _, job) drew = job; end
+        W.drag = { kind = 'gs', id = 1, name = 'SMNIdle', iconJob = 15 };
+        local okD, errD = pcall(W.endFrame);
+        hudw.jobIcon, W.drag = realJob, nil;
+        if not okD then error(errD, 0); end
+        eq(drew, 15, 'the job icon drawn at the cursor');
         ui.wm.close('character');
         data.put(1, 1, was);
     end);
