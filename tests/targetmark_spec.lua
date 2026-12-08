@@ -772,4 +772,14 @@ test('a ring point that projects to something not a number is left out, not draw
     eq(bad, 1, 'one left out');
 end);
 
+test('a target mostly behind someone in front: its lock ring fades out (it would seem to ring their head)', function ()
+    local covers = { M.cover(cam, project, { x = 0, y = 7, z = 0, spawn = 0x01, race = 2 }) };
+    local hare = { x = 0, y = 9, z = 0, spawn = 0x10, race = 0, size = -1, hitbox = 1.1 };
+    local hidden = M.inView(cam, project, hare, 0.7, 9, covers);
+    ok(hidden < 0.3, 'a hare right behind a person: ' .. hidden);
+    local aside = { x = 2, y = 9, z = 0, spawn = 0x10, race = 0, size = -1, hitbox = 1.1 };
+    eq(M.inView(cam, project, aside, 0.7, 9, covers), 1, 'beside them: all of it');
+    eq(M.inView(cam, project, hare, 0.7, 5, covers), 1, 'in front of them: all of it');
+end);
+
 return results;

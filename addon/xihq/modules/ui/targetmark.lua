@@ -1081,6 +1081,16 @@ end
 
 -- ---------------------------------------------------------------- each frame
 
+---How much of e shows past the bodies in front of it (covers), 0-1: points up its middle, feet to top (hb).
+function M.inView(cam, project, e, hb, d, covers)
+    local seen, n = 0, 0;
+    for _, f in ipairs({ 0.1, 0.3, 0.5, 0.7, 0.9 }) do
+        local px, py = project(cam, e.x, e.z - hb * f, e.y);
+        if px then seen, n = seen + M.shows(px, py, d, covers), n + 1; end
+    end
+    return n > 0 and seen / n or 1;
+end
+
 ---One target's markers. e: from sys.entity. opts.others: everyone else near (from M.others), whose bodies
 ---may cover the ring. Returns true when drawn.
 function M.mark(dl, cam, project, e, opts, t, sw, sh)
@@ -1154,6 +1164,9 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local rad = math.max(8 * s, hb * (M.person(e) and 0.24 or 0.35) * kx);
         local covers = #others > 0 and others or nil;
         local la = a * M.fade('lock' .. tostring(opts.idx or 'self'), t, M.sys.walled, e, cam);
+        -- a target behind someone (you, the camera behind you): the ring would seem to ring their head, not the
+        -- target; it fades out as the target goes behind them (gone when most of it is hidden)
+        if covers then la = la * math.min(1, 2 * M.inView(cam, project, e, hb, fw, covers)); end
         if la > 0.02 and not M.xivLock(dl, cx, cy, rad, tint, la, t, covers, fw) then
             M.brackets(dl, cx, cy, rad * 0.8, tint, la, t, covers, fw);
         end
