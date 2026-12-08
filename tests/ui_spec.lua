@@ -2223,6 +2223,28 @@ test('talk: the game draws no arrow, text box or choice menu while XIHQ shows th
     eq(#got.menus, 0, 'out of the event and closed: all back');
     eq(talk.gameAsking, false, 'closed: the chat back');
     eq(got.arrow, false, 'arrow back');
+    -- a home point's "Teleport where?" for a zone: the game opens its map beside the choice
+    open = { { entry = 0x300, name = 'query' }, { entry = 0x301, name = 'mapframe' } };
+    talk.keptHidden = {};
+    talk.hideNative(true);
+    eq(table.concat(got.menus, ','), tostring(0x300) .. ',' .. tostring(0x301), 'XIHQ asks: the game\'s map not drawn');
+    talk.choice.leftToGame = true;
+    talk.hideNative(true);
+    eq(#got.menus, 0, 'the choice left to the game: its map shows with it');
+    talk.choice.leftToGame = nil;
+    talk.keptHidden = {};
+    open = { { entry = 0x301, name = 'mapframe' } };
+    talk.hideNative(false);
+    eq(#got.menus, 0, 'out of events: the map you open is the game\'s');
+    -- the top bar (title, help line) of the choice XIHQ asks: not drawn
+    local gq = talk.choice.q;
+    talk.choice.q = { question = 'Teleport where?', list = { { 'Nowhere.', 0 } }, cursor = 1 };
+    local h = ui.nativeHidden('query');
+    eq(h.helpwind and h.titlewin, true, 'XIHQ asks the choice: no game top bar');
+    talk.choice.leftToGame = true;
+    h = ui.nativeHidden('query');
+    eq(h.helpwind, nil, 'left to the game: its top bar shows');
+    talk.choice.leftToGame, talk.choice.q = nil, gq;
     talk.hider = saved;
 end);
 

@@ -317,7 +317,8 @@ function M.hideNative(on, log, extra)
             -- from the moment they open until they have closed, their animations too: an event box or
             -- choice hidden once stays hidden after the event ends (answering a choice can end it, and the
             -- menu's closing animation would show in the corner)
-            local eventMenu = M.EVENT_BOXES[m.name] or (m.name == M.choice.MENU and not M.choice.leftToGame);
+            local eventMenu = M.EVENT_BOXES[m.name]
+                or ((m.name == M.choice.MENU or m.name == M.MAP) and not M.choice.leftToGame);
             if (on and eventMenu) or (kept[m.entry] == m.name and eventMenu)
                 or (log and m.name == M.LOG) or (extra and extra[m.name]) then
                 hide[#hide + 1] = m.entry;
@@ -351,6 +352,9 @@ end
 
 -- The game's text boxes of an event, empty while XIHQ has the words.
 M.EVENT_BOXES = { rem4li2 = true, rem4line = true };
+-- The game's map, opened by an event beside its choice (a home point's "Teleport where?" for a zone): not drawn
+-- while XIHQ asks the choice; with the choice left to the game, the game's map shows with it.
+M.MAP = 'mapframe';
 M.keptHidden = {};   -- event menus hidden while they were open: entry -> name, until they are gone
 -- The game's chat log: in events it grows to make room for the (empty) line it waits on, and shrinks
 -- back only after. Not drawn while XIHQ's chat has its place (its drawing is all it does; the waiting is

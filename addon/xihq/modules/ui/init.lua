@@ -209,9 +209,10 @@ function M.nativeHidden(focus)
         end
     end
     -- the top bar: with no game menu of its own up (the chat line and command menu don't count), or with one
-    -- XIHQ keeps from being drawn (a macro palette while Ctrl / Alt is held)
+    -- XIHQ keeps from being drawn (a macro palette while Ctrl / Alt is held, an event's choice XIHQ asks)
     focus = focus or gamestate.menu();
-    if gamestate.noMenu(focus) or hide[focus] then
+    local asked = focus == talk.choice.MENU and talk.choice.q ~= nil and not talk.choice.leftToGame;
+    if gamestate.noMenu(focus) or hide[focus] or asked then
         for n in pairs(M.MENU_HELP) do hide[n] = true; end
     end
     return hide;
