@@ -27,7 +27,7 @@ the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar
 | F8 | Target nearest (the game's own) |
 | H | Lock on / off. Stays on when you change target (Tab, a click, an assist). With mouselook off, the game's own lock-on |
 | Enter | Chat, or confirm on an open menu (Yes / No, a XI:HQ window). Never acts on your target: click or right-click for that |
-| Esc | Close the game's own open menu or chat line, then the top window, then drop your target, then open the System menu |
+| Esc | Close the game's own open menu or chat line, then the top window, then drop your target (disengaging and dropping the lock first), then open the System menu |
 | - | System menu |
 | C | Character |
 | I | Inventory |

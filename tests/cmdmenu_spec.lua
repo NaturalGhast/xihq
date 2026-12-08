@@ -30,7 +30,7 @@ local function reset()
         G.escs = G.escs + 1;
         if G.closes then G.menu = ''; end
     end
-    cm.closing, cm.gaveUp = nil, nil;
+    cm.closing, cm.leftBe = nil, nil;
 end
 local function frames(n) for _ = 1, n or 1 do cm.tick(); G.now = G.now + 0.05; end end
 
@@ -63,14 +63,22 @@ test('classic mode (XIHQ off): the game\'s menu as it is', function ()
     eq(G.escs, 0, 'no Esc'); eq(G.menu, 'playermo', 'still open');
 end);
 
-test('a menu that won\'t close: a few tries, a rest, a few more (never an Esc storm)', function ()
+-- In game: /attack on a hare out of sight, far off: the command menu came up in its fight form, the server never
+-- took the attack up (not engaged), and Esc wouldn't close it (three Escs every 10 s; the player's Escs went to it).
+test("a menu that won't close (an attack asked for, not taken up): a few tries, then left be for Esc to disengage", function ()
     reset();
     G.closes = false;
     G.menu = 'playermo';
     frames(100);   -- 5 s
     eq(G.escs, cm.TRIES, 'TRIES Escs, ' .. cm.RETRY .. ' s apart');
-    frames(140);   -- past AGAIN
-    eq(G.escs, 2 * cm.TRIES, 'tried again after a rest');
+    eq(cm.battle(), true, 'its fight form: Esc disengages');
+    frames(600);   -- 30 s
+    eq(G.escs, cm.TRIES, 'no more: no Esc every 10 s');
+    G.menu = ''; frames(1);   -- /attackoff closed it
+    eq(cm.battle(), false); eq(cm.leftBe, nil, 'nothing left');
+    G.closes = true;
+    G.menu = 'playermo'; frames(1);
+    eq(G.escs, cm.TRIES + 1, 'the next one closed as before');
 end);
 
 test('XIHQ\'s own text has the keyboard: the Esc waits (it would drop the text), then goes', function ()
@@ -136,6 +144,7 @@ test('while you fight the command menu is left be: no Esc, and none after the fi
     G.menu = 'playermo';
     frames(400);
     eq(G.escs, 0, 'no Esc all the fight');
+    eq(cm.battle(), true, 'its fight form');
     G.engaged = false; G.menu = '';          -- disengaged: the game closes it
     frames(5);
     eq(cm.closing, nil, 'nothing left to close');
@@ -150,6 +159,11 @@ test("Esc while you fight: the command menu is not a menu for it to go to", func
     local was = gs.engaged;
     gs.engaged = function () return true; end
     eq(gs.openPiece('playermo', false), nil, 'fighting: nothing open');
+    gs.engaged = function () return false; end
+    cm.leftBe = 'stuck';
+    eq(gs.openPiece('playermo', false), nil, 'an attack hanging (the menu left be): nothing open');
+    cm.leftBe = nil;
+    gs.engaged = function () return true; end
     eq(gs.openPiece('playermo', true), 'its chat line', 'its chat line still first');
     eq(gs.openPiece('comyn', false), 'menu "comyn"', 'another menu still first');
     gs.engaged = function () return false; end

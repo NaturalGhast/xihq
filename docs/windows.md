@@ -159,7 +159,7 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
   (Windows page) turn the arrow and ring on or off, add a ring under yourself, and set size and opacity.
 - **Enter** opens chat, or confirms on an open menu. It never acts on your target: right-click to talk,
   attack or open a door.
-- **Esc** closes a game menu first, then XI:HQ's window on top, then drops your target.
+- **Esc** closes a game menu first, then XI:HQ's window on top, then drops your target. Fighting or locked on, the same Esc disengages and drops the lock first.
 
 ## Zone changes
 

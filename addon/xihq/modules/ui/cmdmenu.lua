@@ -8,18 +8,19 @@
 *   - XIHQ keeps those inputs from the game where it can (keys.enterTarget in xihq.lua, targeting.onClick).
 *   - Whatever opens it anyway is never drawn (modules/ui nativeHidden: hidden from the first frame XIHQ sees
 *     it) and closed: an Esc the game reads (buttons.sys.keyTap, refused while a XIHQ text box has the keyboard:
-*     then it waits, no try counted). A few tries, 0.3 s apart; a menu that won't close is tried again later.
+*     then it waits, no try counted). A few tries, 0.3 s apart.
 *   - Classic mode (XIHQ off) leaves the game's menu as it is.
-*   - While you fight it is left be (hidden): the game keeps it up until you disengage, and Esc doesn't close it
-*     (in game: three Escs every 10 s, all the fight long).
+*   - Its fight form is left be (hidden): the game keeps it up until you disengage, and Esc doesn't close it (in
+*     game: three Escs every 10 s, all the fight long). Up while you fight, or not closed by its tries: then it is
+*     an attack asked for that the server never took up (/attack on a hare out of sight, far off). Esc then
+*     disengages (lock.escape: /attackoff closed it, in game).
 --]]
 
 local debug = require('lib.debug');
 
 local M = {};
 M.MENU = 'playermo';
-M.RETRY, M.TRIES, M.WAIT, M.AGAIN = 0.3, 3, 15, 10;   -- Esc every RETRY s, TRIES at most; WAIT s for typing;
-                                                      -- one that wouldn't close: tried again after AGAIN s
+M.RETRY, M.TRIES = 0.3, 3;   -- Esc every RETRY s, TRIES at most
 
 -- Seams (tests): set by XIHQ.
 M.sys = {
@@ -32,7 +33,14 @@ M.sys = {
     engaged = function () return require('lib.gamestate').engaged(); end,   -- you fight
 };
 
-M.closing, M.gaveUp = nil, nil;
+M.closing, M.leftBe = nil, nil;   -- leftBe: 'fight' (you fight) or 'stuck' (it wouldn't close: an attack pending)
+
+---True while the command menu is up in its fight form, left be (you fight, or an attack pending): Esc disengages.
+function M.battle()
+    if M.leftBe == nil then return false; end
+    local okM, m = pcall(M.sys.menu);
+    return okM and m == M.MENU;
+end
 
 local function log(...) if debug.on then debug.log(...); end end
 
@@ -58,28 +66,31 @@ function M.tick()
     local now = s.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
-    if not s.on() then M.closing, M.gaveUp = nil, nil; return; end
+    if not s.on() then M.closing, M.leftBe = nil, nil; return; end
     if m ~= M.MENU then
-        if M.closing then log('cmdmenu: closed'); end
-        M.closing, M.gaveUp = nil, nil;
+        if M.closing or M.leftBe then log('cmdmenu: closed'); end
+        M.closing, M.leftBe = nil, nil;
         return;
     end
     local okE, engaged = pcall(s.engaged);
     if okE and engaged == true then
-        if M.closing ~= 'fight' then log('cmdmenu: up while you fight: left be (hidden)'); end
-        M.closing, M.gaveUp = 'fight', nil;
+        if M.leftBe ~= 'fight' then log('cmdmenu: up while you fight: left be (hidden)'); end
+        M.closing, M.leftBe = nil, 'fight';
         return;
     end
-    if M.closing == 'fight' then M.closing = nil; end
-    if M.gaveUp and now - M.gaveUp < M.AGAIN then return; end
+    if M.leftBe == 'stuck' then return; end
+    if M.leftBe == 'fight' then
+        M.leftBe = nil;   -- the fight over, the menu still up: closed now
+        log('cmdmenu: the fight over, the command menu still up: closing it');
+    end
     if not M.closing then
-        M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0, since = now }, nil;
-        log('cmdmenu: the game\'s command menu opened: closing it');
+        M.closing = { t = now - M.RETRY - 1, tries = 0 };
+        log("cmdmenu: the game's command menu opened: closing it");
     end
     local c = M.closing;
-    if c.tries >= M.TRIES or now - c.since > M.WAIT then
-        log('cmdmenu: would not close (tried again in %d s)', M.AGAIN);
-        M.closing, M.gaveUp = nil, now;
+    if c.tries >= M.TRIES then
+        log("cmdmenu: won't close (an attack asked for, not taken up?): left be; Esc disengages");
+        M.closing, M.leftBe = nil, 'stuck';
     elseif now - c.t >= M.RETRY and s.front() and not s.busy() then
         c.t = now;
         local ok, err = pcall(s.esc);

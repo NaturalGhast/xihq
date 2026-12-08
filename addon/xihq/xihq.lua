@@ -315,6 +315,8 @@ ashita.events.register('load', 'xihq_load', function ()
     lock.sys.press = function () keys.tap(0x23, 3); end
     lock.sys.busy = function () return keys.bypass(); end
     lock.sys.say = say;
+    lock.sys.on = function () return xui.settings.ui.enabled == true; end
+    lock.sys.disengage = function () AshitaCore:GetChatManager():QueueCommand(1, '/attackoff'); end
     lock.allowed = function () return camera.on(); end   -- camera mode (modules/unsupported) and mouselook
     camera.strafing = function () return keys.strafing == true; end
     -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them. So does
@@ -477,7 +479,7 @@ local function escPressed()
         local mine, why = ui.escPress(piece, targeting.current() ~= 0 or targeting.gameTargetOwn());   -- (a Mog House's door too)
         if not mine and why == 'to the game' then
             local okL, took = pcall(lock.escape);
-            if okL and took then mine, why = true, 'locked on: the lock first, then the target'; end
+            if okL and took then mine, why = true, 'XIHQ: disengage, the lock, then the target (lock.escape)'; end
         end
         escFor = mine and 'xihq' or 'game';
         debug.log('Esc: %s', why);

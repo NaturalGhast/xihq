@@ -7,9 +7,12 @@
 * /xihq camfeel lock on, and off with that key, /xihq camfeel lock off, the target cleared, or the target gone
 * (dead or out of the world: the lock ends with it, rather than jumping to another enemy unasked).
 *
-* Esc: the game doesn't untarget a locked target (in game: Esc after Esc did nothing while locked on). So Esc with
-* the game locked on drops the lock first (its key), then the target (an Esc passed on once the game let go).
-* Fighting, only the lock: the game keeps the target you fight.
+* Esc (XIHQ's windows closed first, as ever), one press, each step once the game has taken the one before:
+*   - fighting, or an attack asked for and not taken up (the command menu stuck: modules/ui/cmdmenu): disengage
+*     (/attackoff; in game the stuck menu kept every Esc), then as below;
+*   - locked on: the lock off (its key: the game doesn't untarget a locked target), then the target (an Esc
+*     passed on to the game once it let go);
+*   - only a target, or nothing: the game's Esc (it untargets; nothing targeted, XIHQ's System menu).
 *
 * The game keeps two lock flags: the camera's (AutoFollow) and the target's (Target LockedOnFlags bit 0, the
 * one its strafe and facing go by). A lock counts only with both: after a change of target the game was seen
@@ -65,7 +68,14 @@ M.sys = {
     end,
     press = function () end,   -- set by XIHQ: presses the game's lock key once
     untarget = function () end,   -- set by XIHQ: an Esc for the game (clears the target)
-    engaged = function () return require('lib.gamestate').engaged(); end,   -- you fight: the target stays
+    disengage = function () end,  -- set by XIHQ: /attackoff
+    on = function () return true; end,   -- set by XIHQ: XIHQ on (not classic mode)
+    ---You fight, or an attack asked for hangs (the command menu up in its fight form, left be).
+    fighting = function ()
+        if require('lib.gamestate').engaged() then return true; end
+        local ok, cm = pcall(require, 'modules.ui.cmdmenu');
+        return ok and cm.battle() == true;
+    end,
     busy = function () return false; end,   -- set by XIHQ: true while a game menu or an event has the keys (no press then)
     say = function () end,     -- set by XIHQ: a line in the chat
 };
@@ -87,7 +97,8 @@ local origin;         -- how the lock now came: 'fresh' (from nothing: the key, 
 local freshTarget;    -- the target a fresh lock was taken on
 local fullAt;         -- when the lock now was first seen full
 local lastState;      -- the flags and indexes last logged
-local untarget;       -- Esc: { at = time the lock key was pressed } until the game lets go, then the target goes
+local esc;            -- Esc's steps: { step = 'disengage' | 'lock' | 'target', at = time the step began }
+local ESC_DISENGAGE = 3;   -- seconds the game may take to disengage
 M.tracks = nil;       -- the game's lock index follows the lock (seen on a fresh lock); nil: not known yet
 
 local function lockIndex()
@@ -131,46 +142,80 @@ function M.set(want)
     M.sys.say('Lock on.');
 end
 
----Esc (nothing else of the game's or XIHQ's open to close): with the game locked on (either flag) and a target,
----the lock goes (its key) and, once the game let go, the target (M.frame). True when it took this Esc.
+local function fighting()
+    local ok, f = pcall(M.sys.fighting);
+    return ok and f == true;
+end
+
+---Esc (nothing of the game's or XIHQ's open for it to close): fighting, disengage; locked on, the lock; then the
+---target (each step in M.frame, once the game took the last). True when XIHQ took this Esc (false: the game's).
 function M.escape()
-    if not M.allowed() then return false; end
+    local okO, on = pcall(M.sys.on);
+    if not okO or on ~= true then return false; end
+    local t = M.sys.now();
+    if fighting() then
+        M.on, M.target, press, away, lost, redo = false, 0, nil, nil, nil, nil;
+        esc = { step = 'disengage', at = t };
+        M.sys.disengage();
+        debug.log('lock: Esc: fighting: disengaging (/attackoff), then the lock and the target');
+        return true;
+    end
+    if not M.allowed() then return false; end   -- camera mode off: the lock is the game's own
     local _, any = M.locked();
     if not any then return false; end
     local okT, tgt = pcall(M.sys.target);
     if not okT or (tonumber(tgt) or 0) == 0 then return false; end
     M.on, M.target, press, away, lost, redo = false, 0, nil, nil, nil, nil;
     M.sys.press();
-    untarget = { at = M.sys.now() };
-    debug.log('lock: off (Esc), the target next');
+    esc = { step = 'lock', at = t };
+    debug.log('lock: Esc: off, the target next');
     return true;
+end
+
+-- Esc's steps, once a frame.
+local function escSteps(t, any, tgt)
+    if not esc then return; end
+    if esc.step == 'disengage' then
+        if fighting() then
+            if t - esc.at > ESC_DISENGAGE then
+                debug.log('lock: Esc: still fighting %.1f s after /attackoff: given up', t - esc.at);
+                esc = nil;
+            end
+            return;
+        end
+        debug.log('lock: Esc: disengaged (%.2f s)', t - esc.at);
+        if any and M.allowed() then
+            M.sys.press();
+            esc = { step = 'lock', at = t };
+            debug.log('lock: Esc: the lock off');
+            return;
+        end
+        esc.step = 'target';
+    end
+    if esc.step == 'lock' then
+        if any then
+            if t - esc.at > WAIT then esc = nil; debug.log('lock: Esc: the game kept its lock'); end
+            return;
+        end
+        esc.step = 'target';
+    end
+    esc = nil;
+    if tgt ~= 0 then
+        M.sys.untarget();
+        debug.log('lock: Esc: the game let go: Esc for the target');
+    end
 end
 
 ---Once a frame (XIHQ on): follows the game's lock, and puts it back on a new target.
 function M.frame()
-    if not M.allowed() then
-        if M.on then M.reset(); end
-        untarget = nil;
-        return;
-    end
     local locked, any = M.locked();
     local okT, tgt = pcall(M.sys.target);
     tgt = okT and tonumber(tgt) or 0;
     local t = M.sys.now();
-    if untarget then
-        if not any then
-            untarget = nil;
-            local okE, engaged = pcall(M.sys.engaged);
-            if okE and engaged == true then
-                debug.log('lock: the game let go (you fight: the target stays)');
-            elseif tgt ~= 0 then
-                M.sys.untarget();
-                debug.log('lock: the game let go: Esc for the target');
-            end
-        elseif t - untarget.at > WAIT then
-            untarget = nil;
-            debug.log('lock: Esc: the game kept its lock');
-        end
+    escSteps(t, any, tgt);
+    if not M.allowed() then
+        if M.on then M.reset(); end
+        return;
     end
     local li = lockIndex();
     if debug.on then
@@ -252,7 +297,7 @@ end
 ---Off without a word (XIHQ turned off, zoning).
 function M.reset()
     M.on, M.target, press, away, was, lost, halfSeen, redo, origin, lastState = false, 0, nil, nil, false, nil, nil, nil, nil, nil;
-    untarget = nil;
+    esc = nil;
 end
 
 return M;

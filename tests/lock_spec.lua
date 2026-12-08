@@ -350,20 +350,96 @@ test('Esc while locked, the game keeping its lock: no Esc sent, given up quietly
     lock.sys.untarget = function () end
 end);
 
-test('Esc while locked on and fighting: only the lock goes (the game keeps the target you fight)', function ()
+-- Fighting (or an attack asked for and hanging): Esc disengages first (/attackoff), then the lock, then the target.
+-- In game /attackoff also dropped the lock.
+local function fightSetup(dropsLock)
+    local f = { fighting = true, disengages = 0, escs = 0 };
+    lock.sys.fighting = function () return f.fighting; end
+    lock.sys.disengage = function ()
+        f.disengages = f.disengages + 1;
+        f.pendingOff = true;
+    end
+    lock.sys.untarget = function () f.escs = f.escs + 1; gameEsc(); end
+    f.step = function (n)
+        for _ = 1, n do
+            if f.pendingOff and not f.stuck then
+                f.pendingOff, f.fighting = false, false;
+                if dropsLock then game.locked = false; end
+            end
+            frames(1);
+        end
+    end
+    return f;
+end
+local function fightDone()
+    lock.sys.fighting = function () return false; end
+    lock.sys.disengage = function () end
+    lock.sys.untarget = function () end
+end
+
+test('Esc fighting, locked on: one Esc disengages, then the lock and the target go', function ()
     fresh();
-    local escs = 0;
-    lock.sys.untarget = function () escs = escs + 1; gameEsc(); end
-    lock.sys.engaged = function () return true; end
     game.target, game.locked = 7, true;
+    local f = fightSetup(false);
     frames(10);
     eq(lock.escape(), true, 'Esc taken');
-    frames(5);
+    eq(f.disengages, 1, '/attackoff');
+    eq(game.presses, 0, 'the lock not yet');
+    f.step(10);
+    eq(game.presses, 1, 'disengaged: the lock key (off)');
     eq(game.locked, false, 'lock off');
-    eq(escs, 0, 'no Esc for the target');
-    eq(game.target, 7, 'still targeted');
-    lock.sys.engaged = function () return false; end
-    lock.sys.untarget = function () end
+    eq(f.escs, 1, 'then an Esc for the target');
+    eq(game.target, 0, 'untargeted');
+    eq(lock.on, false);
+    fightDone();
+end);
+
+test('Esc fighting, the lock dropped with the fight (as in game): disengage, then the target', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    local f = fightSetup(true);
+    frames(10);
+    eq(lock.escape(), true);
+    f.step(10);
+    eq(game.presses, 0, 'no lock key: the game dropped it');
+    eq(f.escs, 1); eq(game.target, 0, 'untargeted');
+    fightDone();
+end);
+
+test('Esc fighting with no lock (or an attack that hangs: the command menu stuck): disengage, then the target', function ()
+    fresh();
+    game.target = 7;
+    local f = fightSetup(false);
+    eq(lock.escape(), true, 'taken even without a lock');
+    eq(f.disengages, 1);
+    f.step(5);
+    eq(game.presses, 0); eq(f.escs, 1); eq(game.target, 0, 'untargeted');
+    fightDone();
+end);
+
+test('Esc fighting, the game never disengaging: given up after a while, nothing else sent', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    local f = fightSetup(false);
+    f.stuck = true;
+    frames(10);
+    lock.escape();
+    f.step(100);   -- 5 s
+    eq(f.disengages, 1, 'one /attackoff');
+    eq(game.presses, 0); eq(f.escs, 0, 'no Esc');
+    eq(game.target, 7);
+    fightDone();
+end);
+
+test('Esc fighting, classic mode (XIHQ off): the game has it', function ()
+    fresh();
+    game.target = 7;
+    local f = fightSetup(false);
+    lock.sys.on = function () return false; end
+    eq(lock.escape(), false);
+    eq(f.disengages, 0);
+    lock.sys.on = function () return true; end
+    fightDone();
 end);
 
 return results;
