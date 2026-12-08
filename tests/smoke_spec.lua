@@ -1530,8 +1530,8 @@ test('K.O. (the game\'s "dead" bar): Enter and / open XIHQ\'s line, and the game
     if not ok then error(err, 0); end
 end);
 
-test('the input line is kept out of ImGui\'s Tab focusing with 1.92\'s item flag (no Tab stop, no navigation)',
-    function ()
+test('closed, the input line is kept out of ImGui\'s Tab focusing with 1.92\'s item flag; opened by XIHQ or '
+    .. 'typed in, it is not (its focusing goes by navigation)', function ()
     local had = rawget(_G, 'ImGuiItemFlags_NoTabStop');
     _G.ImGuiItemFlags_NoTabStop, _G.ImGuiItemFlags_NoNav = 1, 2;
     local pushed, popped, order = {}, 0, {};
@@ -1543,13 +1543,31 @@ test('the input line is kept out of ImGui\'s Tab focusing with 1.92\'s item flag
     }, function ()
         chat.draw(2.0);
     end);
-    _G.ImGuiItemFlags_NoTabStop, _G.ImGuiItemFlags_NoNav = had, nil;
     eq(#pushed >= 1, true, 'pushed');
-    eq(pushed[1][1], 3, 'NoTabStop and NoNav'); eq(pushed[1][2], true);
+    eq(pushed[1][1], 1, 'NoTabStop only (NoNav keeps SetKeyboardFocusHere off it)'); eq(pushed[1][2], true);
     eq(popped, #pushed, 'popped as often');
     local s = table.concat(order, ',');
     eq(s:find('push,input,pop', 1, true) ~= nil, true, 'around the line: ' .. s);
     eq(lastId:find('##xihq_input', 1, true) ~= nil, true);
+    -- '/' pressed: the frame it is focused, and the frames it takes to come up, and typing: no flag
+    local function flagged(setup)
+        pushed = {};
+        with({
+            PushItemFlag = function (f, on) pushed[#pushed + 1] = { f, on }; end,
+            PopItemFlag = function () end,
+            InputTextWithHint = function () return false; end,
+        }, function () setup(); chat.draw(2.0); end);
+        return #pushed > 0;
+    end
+    eq(flagged(function () chat.C.openWith = '/'; end), false, 'the frame XIHQ focuses it');
+    eq(flagged(function () chat.C.opening = 3; end), false, 'while it comes up');
+    chat.C.opening = nil; frame.inputActive = true; chat.draw(2.0);   -- active: typing from now
+    eq(flagged(function () end), false, 'typing');
+    frame.inputActive = false;
+    chat.draw(2.0);
+    eq(flagged(function () chat.C.typing, chat.C.opening, chat.C.openWith = false, nil, nil; end), true, 'closed again');
+    _G.ImGuiItemFlags_NoTabStop, _G.ImGuiItemFlags_NoNav = had, nil;
+    chat.C.input[1], chat.C.suppress, chat.C.closeAt = '', false, nil;
 end);
 
 return results;

@@ -1501,9 +1501,9 @@ end
 ---Keeps the next item out of ImGui's Tab focusing (and navigation): what was pushed ('flag', 'tab', 'focus'), or
 ---nil when this ImGui has none of them. The caller pops it.
 function M.noTabStop()
-    local flags = bit.bor(ImGuiItemFlags_NoTabStop or 1, ImGuiItemFlags_NoNav or 2);
+    -- (NoTabStop alone: NoNav would keep SetKeyboardFocusHere from the line too, which goes by navigation in 1.92)
     if rawget(_G, 'ImGuiItemFlags_NoTabStop') ~= nil and imgui.PushItemFlag and imgui.PopItemFlag
-        and pcall(imgui.PushItemFlag, flags, true) then
+        and pcall(imgui.PushItemFlag, ImGuiItemFlags_NoTabStop, true) then
         return 'flag';
     end
     if imgui.PushTabStop and pcall(imgui.PushTabStop, false) then return 'tab'; end
@@ -1517,6 +1517,7 @@ local function drawInputLine(x0, y0, x1, y1)
     imgui.SetCursorScreenPos({ x0, y0 + math.floor((y1 - y0 - fh) / 2) });
     imgui.SetNextItemWidth(x1 - x0);
 
+    C.focusing = C.openWith ~= nil;
     if C.openWith then
         imgui.SetKeyboardFocusHere(0);
         C.setText = C.openWith;
@@ -1540,10 +1541,11 @@ local function drawInputLine(x0, y0, x1, y1)
     local io = imgui.GetIO();
     local keep = io.ConfigInputTextEnterKeepActive;
     pcall(function () io.ConfigInputTextEnterKeepActive = true; end);
-    -- Not a stop for ImGui's own Tab focusing, nor its navigation: Tab with the window focused would give the
-    -- line the keyboard (Tab targets). ImGui 1.92 (Ashita's): an item flag; older: PushTabStop /
-    -- PushAllowKeyboardFocus.
-    local stop = M.noTabStop();
+    -- Closed, it is no stop for ImGui's own Tab focusing: Tab with the window focused would give the line the
+    -- keyboard (Tab targets). Only while closed and not being opened: XIHQ's own focusing (SetKeyboardFocusHere)
+    -- and the typing go as before. ImGui 1.92 (Ashita's): an item flag; older: PushTabStop / PushAllowKeyboardFocus.
+    local idle = not C.typing and C.opening == nil and not C.focusing;
+    local stop = idle and M.noTabStop() or nil;
     local okIn, entered = pcall(imgui.InputTextWithHint, '##xihq_input' .. C.inputGen, hint(), C.input, 256, flags,
         inputCallback);
     if stop == 'flag' then imgui.PopItemFlag(); elseif stop == 'tab' then imgui.PopTabStop();
