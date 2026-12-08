@@ -103,6 +103,76 @@ test('Regain: TP from hits while engaged is not a tick; with the status, it is',
     near(by.regain.left, 2, 'on the beat');
 end);
 
+-- Frames every 1/20 s; true ticks every `period` from `first`, each seen `late` seconds after (a varying
+-- delay); HP and MP up on each. Calls look(t, timers by key) each frame.
+local function simulate(period, first, until_, look, lates)
+    T.reset();
+    local ids = { [42] = true, [43] = true };
+    local hp, mp, k, seed = 300, 20, 0, 7;
+    local function rnd() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; end
+    local nextSeen = first + (lates and lates(0) or 0.05 + 0.45 * rnd());
+    for i = 0, math.floor(until_ * 20) do
+        local t = i / 20;
+        if t >= nextSeen then
+            hp, mp, k = hp + 5, mp + 2, k + 1;
+            nextSeen = first + k * period + (lates and lates(k) or 0.05 + 0.45 * rnd());
+        end
+        T.update(t, { hp = hp, mp = mp, tp = 0, ids = ids });
+        local by = {};
+        for _, e in ipairs(T.timers(t)) do by[e.key] = e; end
+        look(t, by);
+    end
+end
+
+test('regen: late, uneven rises never run the sweep on into the next beat', function ()
+    for _, period in ipairs({ 3.0, 3.2, 3.4 }) do
+        local last, back, jumps = nil, 0, 0;
+        simulate(period, 1.0, 60, function (t, by)
+            local e = by.refresh;
+            if t > 12 and e and e.frac then
+                if last and e.frac < last - 0.02 then
+                    -- the sweep starts over only when a tick lands
+                    if not (e.pulse and e.pulse < 0.06) then back = back + 1; end
+                    if last < 0.9 then jumps = jumps + 1; end
+                end
+                last = e.frac;
+            end
+        end);
+        eq(back, 0, ('period %.1f: no restart without a tick'):format(period));
+        eq(jumps <= 1, true, ('period %.1f: (nearly) full when each tick lands (%d not)'):format(period, jumps));
+    end
+end);
+
+test('regen: the period fitted from uneven rises', function ()
+    for _, period in ipairs({ 3.0, 3.2, 3.6 }) do
+        simulate(period, 1.0, 45, function () end);
+        near(T.regen.period, period, ('period %.1f'):format(period), 0.06);
+    end
+end);
+
+test('regen: due and held full, then a guess once a beat goes by unseen', function ()
+    local regen = { [42] = true };
+    local f = { { 0, 400, 50, 0, false, false, regen } };
+    local hp = 400;
+    for i = 0, 4 do hp = hp + 5; f[#f + 1] = { 1 + i * 3.2 + 0.1, hp, 50, 0, false, false, regen }; end   -- last at 13.9
+    local by = play(f, 17.4);   -- the next due ~17.0: no rise yet
+    eq(by.regen.frac == 1 and by.regen.due == true and by.regen.left == 0, true, 'held full while due');
+    by = play(f, 18.5);
+    eq(by.regen.due, nil, 'given up after a second');
+    eq(by.regen.sure, false, 'a guess now');
+    eq(by.regen.frac < 0.5, true, 'on toward the next beat');
+end);
+
+test('resting: the heal due holds the ring full until it lands', function ()
+    local by = play({ { 0, 400, 50, 0 }, { 0.1, 400, 50, 0, true } }, 20.6);
+    eq(by.rest.frac == 1 and by.rest.due == true, true, 'due at 20 s');
+    by = play({ { 0, 400, 50, 0 }, { 0.1, 400, 50, 0, true }, { 20.9, 420, 62, 0, true } }, 21.0);
+    eq(by.rest.frac < 0.05, true, 'starts over when it lands');
+    -- a late heal doesn't push the beat later; an earlier one pulls it in
+    by = play({ { 0, 400, 50, 0 }, { 0.1, 400, 50, 0, true }, { 20.3, 420, 62, 0, true }, { 30.8, 441, 75, 0, true } }, 31);
+    near(T.rest.at, 30.3, 'kept at the earliest');
+end);
+
 test('a raise is not a tick', function ()
     local by = play({ { 0, 0, 0, 0 }, { 1, 120, 0, 0 }, { 4, 240, 0, 0 } }, 5);
     eq(by.regen, nil, 'HP from 0');

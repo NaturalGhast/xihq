@@ -10,8 +10,10 @@
 *             together. So every source on a bar ticks on one beat.
 *
 * Nothing tells the client when a tick is due, so the times are synced to what it does see: your HP, MP and TP
-* coming up. A rise on the expected beat re-anchors the beat (and, for regen, refines its period); two rises a
-* beat apart start one when none is known. Before the first heal of a rest the time is counted from when you sat
+* coming up. They come a little after the server's tick, late by a varying amount, so regen's beat is fitted
+* to the last few ticks (their period, and the earliest each could have been): a rise from a little early to
+* a second late on it is a tick. The sweep waits full at the beat until the rise lands (or a second passes),
+* so it never runs on into the next beat and jumps back. Two rises a beat apart start one when none is known. Before the first heal of a rest the time is counted from when you sat
 * down. A regen kind shows while its status is on, or (gear, food) while its ticks are seen: two equal rises a
 * beat apart.
 *
@@ -25,8 +27,12 @@ M.REST_STATUS = 33;       -- the entity status while resting
 M.ENGAGED_STATUS = 1;     -- engaged: TP comes from hits, so its rises aren't ticks
 M.REST_DEFAULT = 10;
 M.REGEN_DEFAULT = 3;
-M.TOL = 0.45;             -- a regen rise this near its beat is a tick (seconds)
+M.TOL = 0.45;             -- two equal regen rises this near a beat apart: gear or food regen
+M.EARLY, M.LATE = 0.35, 1.0;   -- a regen rise this early / late on its beat is a tick (seconds)
+M.HOLD = 1.0;             -- the sweep waits full this long past a beat for its rise
+M.HIST = 8;               -- regen ticks the beat is fitted to
 M.REST_TOL = 1.0;
+M.REST_HOLD = 1.5;
 M.STALE = 30;             -- no tick seen this long: the beat is a guess
 
 M.KINDS = {
@@ -59,7 +65,7 @@ end
 
 function M.reset()
     M.prev, M.rest, M.ids, M.seenAt = nil, nil, {}, {};
-    M.regen = { period = M.rule('regen_tick', M.REGEN_DEFAULT), cand = {}, last = {}, seen = {}, pulse = {} };
+    M.regen = { period = M.rule('regen_tick', M.REGEN_DEFAULT), cand = {}, last = {}, seen = {}, pulse = {}, hist = {} };
 end
 M.reset();
 
@@ -97,6 +103,35 @@ local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)); end
 local function regenLo() return M.rule('regen_min', 2.5); end
 local function regenHi() return M.rule('regen_max', 4); end
 
+-- A line in Ashita\logs\xihq-debug.log while /xihq debug is on.
+local function dlog(fmt, ...)
+    local args = { ... };
+    pcall(function ()
+        local dbg = require('lib.debug');
+        if dbg.on then dbg.log('ticks: ' .. fmt:format(unpack(args))); end
+    end);
+end
+
+-- The regen beat from the ticks seen (G.hist, oldest first): its period by least squares once they span three
+-- beats or more (else as it was), and its anchor the earliest the last tick could have been on that period
+-- (rises only ever come late).
+local function fitBeat(G)
+    local h, n = G.hist, #G.hist;
+    if n == 0 then return; end
+    local k = { 0 };
+    for i = 2, n do k[i] = k[i - 1] + math.max(1, math.floor((h[i] - h[i - 1]) / G.period + 0.5)); end
+    if k[n] >= 3 then
+        local sk, st, skk, skt = 0, 0, 0, 0;
+        for i = 1, n do sk, st, skk, skt = sk + k[i], st + h[i], skk + k[i] * k[i], skt + k[i] * h[i]; end
+        local den = n * skk - sk * sk;
+        if den > 0 then G.period = clamp((n * skt - sk * st) / den, regenLo(), regenHi()); end
+    end
+    local at = h[n];
+    for i = 1, n do at = math.min(at, h[i] + (k[n] - k[i]) * G.period); end
+    G.at = at;
+end
+M.fitBeat = fitBeat;
+
 -- A regen tick of stat seen: two equal ones a beat apart show its kind (gear, food) without a status.
 local function noteRegen(G, stat, d, now)
     local p = G.last[stat];
@@ -112,22 +147,26 @@ local function rise(stat, d, now, beatOnly)
         if R.synced and math.abs(now - R.at) <= 0.25 then return 'rest'; end   -- the other of HP / MP, same tick
         local n = math.floor((now - R.at) / R.period + 0.5);
         if n >= R.minN and math.abs(now - (R.at + n * R.period)) <= M.REST_TOL then
-            R.at, R.minN, R.synced, R.cand, R.pulse = now, 1, true, nil, now;
+            -- its beat is fixed from when it began: once synced, kept at the earliest a heal has come
+            local at = R.synced and math.min(now, R.at + n * R.period) or now;
+            R.at, R.minN, R.synced, R.cand, R.pulse = at, 1, true, nil, now;
+            dlog('rest %s +%d at %.2f, beat %.2f', stat, d, now, at);
             return 'rest';
         end
     end
     -- regen: on its beat
     if G.at then
-        local n = math.floor((now - G.at) / G.period + 0.5);
-        if math.abs(now - (G.at + n * G.period)) <= M.TOL then
+        local n = math.floor((now - G.at + M.EARLY) / G.period);
+        local off = now - (G.at + n * G.period);
+        if off <= M.LATE then
             if n >= 1 then
-                if n <= 3 then
-                    G.period = clamp(G.period + ((now - G.at) / n - G.period) * 0.5, regenLo(), regenHi());
-                end
-                G.at = now;
+                G.hist[#G.hist + 1] = now;
+                while #G.hist > M.HIST do table.remove(G.hist, 1); end
+                fitBeat(G);
             end
             if n ~= 0 or not G.last[stat] or G.last[stat].t < now - 0.5 then noteRegen(G, stat, d, now); end
             G.pulse[stat] = now;
+            dlog('regen %s +%d at %.2f, %+.2f off its beat; beat %.2f, period %.3f', stat, d, now, off, G.at, G.period);
             return 'regen';
         end
     end
@@ -144,7 +183,9 @@ local function rise(stat, d, now, beatOnly)
     local c = G.cand[stat];
     if c and now - c.t >= regenLo() - 0.1 and now - c.t <= regenHi() then
         if not G.at then G.period = clamp(now - c.t, regenLo(), regenHi()); end
-        G.at, G.cand[stat] = now, nil;
+        G.cand[stat], G.hist = nil, { c.t, now };
+        fitBeat(G);
+        dlog('regen %s +%d at %.2f: a new beat; beat %.2f, period %.3f', stat, d, now, G.at, G.period);
         G.last[stat] = c;
         noteRegen(G, stat, d, now);
         G.pulse[stat] = now;
@@ -209,11 +250,17 @@ function M.timers(now)
     local out = {};
     local R, G = M.rest, M.regen;
     if R then
-        local nx = M.nextTick(R.at, R.period, now, R.minN);
-        local span = (R.minN > 1 and nx <= R.at + R.minN * R.period + 1e-6) and R.minN * R.period or R.period;
-        local left = nx - now;
-        out[#out + 1] = { key = 'rest', label = 'Rest', left = left, frac = clamp(1 - left / span, 0, 1), sure = true,
-            pulse = R.pulse and now - R.pulse or nil };
+        local e = { key = 'rest', label = 'Rest', sure = true, pulse = R.pulse and now - R.pulse or nil };
+        local n = math.floor((now - R.at) / R.period);
+        if n >= R.minN and now - (R.at + n * R.period) <= M.REST_HOLD then
+            e.left, e.frac, e.due = 0, 1, true;   -- the heal is due: full until it lands
+        else
+            local nx = M.nextTick(R.at, R.period, now, R.minN);
+            local span = (R.minN > 1 and nx <= R.at + R.minN * R.period + 1e-6) and R.minN * R.period or R.period;
+            e.left = nx - now;
+            e.frac = clamp(1 - e.left / span, 0, 1);
+        end
+        out[#out + 1] = e;
     end
     for _, k in ipairs(M.KINDS) do
         local on = false;
@@ -222,10 +269,15 @@ function M.timers(now)
         if on or (seen and now - seen <= 2 * G.period + 0.5) then
             local e = { key = k.key, label = k.label, stat = k.stat, pulse = G.pulse[k.stat] and now - G.pulse[k.stat] or nil };
             if G.at then
-                local nx = M.nextTick(G.at, G.period, now, 1);
-                e.left = nx - now;
-                e.frac = clamp(1 - e.left / G.period, 0, 1);
-                e.sure = now - G.at <= M.STALE;
+                local n = math.max(0, math.floor((now - G.at) / G.period));
+                local beat = G.at + n * G.period;
+                if n >= 1 and now - beat <= M.HOLD then
+                    e.left, e.frac, e.due = 0, 1, true;   -- due: full until its rise lands, not on into the next
+                else
+                    e.left = beat + G.period - now;
+                    e.frac = clamp(1 - e.left / G.period, 0, 1);
+                end
+                e.sure = (n == 0 or e.due == true) and now - G.at <= M.STALE;   -- a beat went by unseen (full): a guess
             end
             out[#out + 1] = e;
         end
