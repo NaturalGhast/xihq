@@ -1,5 +1,6 @@
 -- Tests for K.O.: XIHQ's box in place of the game's "dead" menu (modules/ui/windows/ko): when it's up, the
--- time left, Return to Home Point (Enter for the game's K.O. menu, only while it has the focus).
+-- time left, Return to Home Point (Enter for the game's K.O. menu, only while it has the focus); a raise or
+-- tractor answered from it (the game's "resynus": its cursor moved, then Enter, only while it has the focus).
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
     local ok, err = xpcall(fn, debug.traceback);
@@ -17,14 +18,16 @@ package.loaded['modules.ui.widgets'] = {};
 local ko = require('modules.ui.windows.ko');
 
 -- the game and the windows, stood in for
-local clock, status, open, focus, taps;
+local clock, status, open, focus, taps, raising, secs;
 local wins;
 local function fresh()
-    clock, status, open, focus, taps = 1000, 0, false, '', {};
+    clock, status, open, focus, taps, raising, secs = 1000, 0, false, '', {}, false, 0;
     wins = { open = {} };
     ko.now = function () return clock; end
     ko.status = function () return status; end
     ko.open = function () return open; end
+    ko.raiseOpen = function () return raising; end
+    ko.clock = function () return secs; end
     ko.focus = function () return focus; end
     ko.tap = function (k) taps[#taps + 1] = k; end
     ko.wm = {
@@ -33,7 +36,7 @@ local function fresh()
         close = function (id) wins.open[id] = nil; end,
         state = function () return {}; end,
     };
-    ko.fellAt, ko.wasDead, ko.seen, ko.enabled = nil, false, nil, true;
+    ko.fellAt, ko.wasDead, ko.seen, ko.enabled, ko.raise, ko.kind = nil, false, nil, true, nil, nil;
 end
 
 test('up with XIHQ on while the game\'s K.O. menu is open; the time counted from the fall', function ()
@@ -85,6 +88,86 @@ test('Return to Home Point: Enter for the game\'s K.O. menu, only while it has t
     eq(#taps, 1, 'no second Enter (it would answer the question)');
     focus = 'inline';
     eq(ko.home(), false, 'the chat line has the focus: not sent');
+end);
+
+-- runs the frames an answer takes (its keys a step apart)
+local function frames(n) for _ = 1, n do ko.tick(); secs = secs + ko.STEP; end end
+local UP, DOWN, ENTER = tostring(0xC8), tostring(0xD0), tostring(0x1C);
+
+test('a raise: offered in the box; Accept: Enter (the cursor starts on Yes); only while its menu has the focus', function ()
+    fresh();
+    status, open, focus = 2, true, 'dead';
+    ko.tick();
+    eq(ko.offered(), false, 'no raise yet');
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.offered(), true, 'offered');
+    eq(ko.ask(), ko.ASK, 'asks revival');
+    focus = 'comyn';
+    eq(ko.answer(true), false, 'another menu has the focus: not answered');
+    eq(#taps, 0, 'no key');
+    focus = 'resynus';
+    eq(ko.home(), false, 'Return to Home Point: the K.O. menu hasn\'t the focus');
+    eq(ko.answer(true), true, 'accepted');
+    eq(ko.offered(), false, 'asked no more');
+    eq(ko.answer(false), false, 'answered once');
+    frames(3);
+    eq(table.concat(taps, ','), ENTER, 'Enter only');
+    -- raised: the menus close
+    raising, open, status, focus = false, false, 0, '';
+    ko.tick();
+    eq(wins.open.ko, nil, 'gone');
+    eq(ko.raise, nil, 'forgotten');
+end);
+
+test('Decline: Down then Enter; the plain box after; a second raise asks again; the cursor followed', function ()
+    fresh();
+    status, open, focus, raising = 2, true, 'resynus', true;
+    ko.tick();
+    eq(ko.answer(false), true, 'declined');
+    frames(1);
+    eq(table.concat(taps, ','), DOWN, 'Down first');
+    frames(1);
+    eq(table.concat(taps, ','), DOWN .. ',' .. ENTER, 'then Enter, a step later');
+    raising, focus = false, 'dead';
+    ko.tick();
+    eq(ko.offered(), false, 'the plain box');
+    eq(wins.open.ko, true, 'still up');
+    -- a second offer; the player moved the game's cursor to No first
+    taps = {};
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.offered(), true, 'asked again');
+    ko.cursorKey(1);
+    eq(ko.raise.cursor, ko.NO, 'followed to No');
+    ko.cursorKey(1);
+    eq(ko.raise.cursor, ko.YES, 'round to Yes');
+    ko.cursorKey(-1);
+    eq(ko.answer(true), true);
+    frames(3);
+    eq(table.concat(taps, ','), UP .. ',' .. ENTER, 'Up to Yes, then Enter');
+end);
+
+test('the focus lost mid-answer: no more keys; a tractor asks as one; XIHQ off: the game\'s menu', function ()
+    fresh();
+    status, open, focus, raising = 2, true, 'resynus', true;
+    ko.tick();
+    ko.answer(false);
+    frames(1);
+    focus = 'inline';
+    frames(2);
+    eq(table.concat(taps, ','), DOWN, 'no Enter for the chat line');
+    eq(ko.offered(), true, 'asked again');
+    raising, focus = false, 'dead';
+    ko.tick();
+    -- a tractor: the server's packet, then its menu
+    ko.packet_in({ id = 0x0F9, data = ('\0'):rep(0x0A) .. '\1\0' });
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), ko.ASK_TRACTOR, 'tractor');
+    ko.enabled = false;
+    eq(ko.offered(), false, 'classic: not asked');
+    eq(ko.up(), false, 'classic: the game\'s');
 end);
 
 return results;

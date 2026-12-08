@@ -6,6 +6,13 @@
 * Return to Home Point presses Enter for the game's K.O. menu, as the player would there (it has the one
 * button); only while that menu has the game's focus. The time: the server gives an hour from the moment you
 * fall; XIHQ counts it from when it saw you fall (loaded while K.O.: not known, not shown).
+*
+* A raise (the game's "resynus": "Allow yourself to be revived? Yes / No", its cursor on Yes when it opens):
+* the box asks Accept revival? with Accept and Decline, answered with the game's keys (its cursor moved to
+* the answer with Up / Down, then Enter), only while that menu has the focus. Up / Down pressed meanwhile
+* move the game's cursor (two rows, round): XIHQ follows. The game's menu and its help line aren't drawn.
+* A Tractor offer opens the same menu; the server's packet for it (0x0F9: 0x0A 0 raise, 1 tractor) says
+* which. Who cast it isn't sent with it.
 --]]
 
 local imgui = require('imgui');
@@ -16,13 +23,19 @@ local debug = require('lib.debug');
 local M = { wm = nil, enabled = false, fellAt = nil, wasDead = false };
 
 M.MENU = 'dead';          -- the game's K.O. menu
+M.RAISE = 'resynus';      -- the game's "Allow yourself to be revived?" (Yes / No)
+M.YES, M.NO = 1, 2;
+M.STEP = 0.12;            -- seconds between the keys of an answer
 M.LIMIT = 3600;           -- seconds to be raised in, from the fall
 M.STATUS_DEAD = { [2] = true, [3] = true };   -- the player's status while K.O.
-local DIK_RETURN = 0x1C;
+local DIK_RETURN, DIK_UP, DIK_DOWN = 0x1C, 0xC8, 0xD0;
 
 -- Seams (the game, for tests).
 M.now = function () return os.time(); end
-M.open = function () local o = require('modules.ui.windows.talk').openNames; return o ~= nil and o[M.MENU] == true; end
+M.clock = function () return os.clock(); end
+M.openNames = function () return require('modules.ui.windows.talk').openNames; end
+M.open = function () local o = M.openNames(); return o ~= nil and o[M.MENU] == true; end
+M.raiseOpen = function () local o = M.openNames(); return o ~= nil and o[M.RAISE] == true; end
 M.focus = function () return require('lib.gamestate').menu(); end
 M.status = function ()
     local mm = AshitaCore:GetMemoryManager();
@@ -33,7 +46,12 @@ M.tap = function () end   -- set by XIHQ: (dik, polls) presses a key for the gam
 
 ---Whether XIHQ's K.O. box is up (and the game's not drawn): XIHQ on, the game's K.O. menu open.
 function M.up()
-    return M.enabled == true and M.open();
+    return M.enabled == true and (M.open() or M.raiseOpen());
+end
+
+---Whether the box asks a raise now (the game's menu open, not yet answered).
+function M.offered()
+    return M.enabled == true and M.raiseOpen() and M.raise ~= nil and not M.raise.answered;
 end
 
 ---Each frame: notes the fall, and puts the box up or away.
@@ -48,6 +66,29 @@ function M.tick()
         debug.log('ko: up again');
     end
     if okS then M.wasDead, M.seen = dead, true; end
+    -- a raise offered: the game's cursor starts on Yes; gone once its menu closes (a second one asks again)
+    local okR, raising = pcall(M.raiseOpen);
+    raising = okR and raising == true;
+    if raising and not M.raise then
+        M.raise = { cursor = M.YES, kind = M.kind };
+        debug.log('ko: a %s offered', M.kind or 'raise (kind not sent)');
+        M.kind = nil;
+    elseif not raising and M.raise then
+        debug.log('ko: the raise menu closed');
+        M.raise = nil;
+    end
+    local r = M.raise;
+    if r and r.seq and #r.seq > 0 and M.clock() >= (r.nextAt or 0) then
+        local ok, f = pcall(M.focus);
+        if ok and f == M.RAISE then
+            local k = table.remove(r.seq, 1);
+            M.tap(k, 2);
+            r.nextAt = M.clock() + M.STEP;
+        else
+            debug.log('ko: the game\'s focus is "%s", not its raise menu: answer stopped', tostring(f));
+            r.seq, r.answered = nil, nil;
+        end
+    end
     local want = M.up();
     if M.wm then
         local isOpen = M.wm.isOpen('ko');
@@ -76,6 +117,46 @@ function M.home()
     return true;
 end
 
+---The server's raise / tractor packet: which one the menu opening asks.
+function M.packet_in(e)
+    if e.id ~= 0x0F9 or not e.data or #e.data < 0x0B then return; end
+    local t = e.data:byte(0x0A + 1);
+    M.kind = (t == 0 and 'raise') or (t == 1 and 'tractor') or nil;
+    debug.log('ko: raise / tractor packet: type %d', t);
+end
+
+---What the box asks.
+function M.ask()
+    return M.raise and M.raise.kind == 'tractor' and M.ASK_TRACTOR or M.ASK;
+end
+
+---Answers the raise: the game's cursor to Yes or No, then Enter. False when its menu doesn't have the focus.
+function M.answer(yes)
+    local r = M.raise;
+    if not r or r.answered then return false; end
+    local ok, f = pcall(M.focus);
+    if not ok or f ~= M.RAISE then
+        debug.log('ko: raise: the game\'s focus is "%s", not its raise menu: no key sent', tostring(f));
+        return false;
+    end
+    local want = yes and M.YES or M.NO;
+    local seq = {};
+    if r.cursor ~= want then seq[1] = want == M.NO and DIK_DOWN or DIK_UP; end
+    seq[#seq + 1] = DIK_RETURN;
+    r.seq, r.nextAt, r.answered, r.cursor = seq, 0, true, want;
+    debug.log('ko: raise: %s (%d move%s, then Enter)', yes and 'accepted' or 'declined', #seq - 1, #seq == 2 and '' or 's');
+    return true;
+end
+
+---Up or Down pressed while the game's raise menu has the focus (it moves its cursor; XIHQ follows).
+function M.cursorKey(dir)
+    local r = M.raise;
+    if not r or r.answered then return; end
+    local ok, f = pcall(M.focus);
+    if not ok or f ~= M.RAISE then return; end
+    r.cursor = ((r.cursor - 1 + dir) % 2) + 1;
+end
+
 -- ---------------------------------------------------------------- the box
 
 function M.show()
@@ -102,9 +183,25 @@ local function draw(win)
     local left = M.left();
     if left then W.textCentre(dl, cx, win.y + 52 * s, 'Time left  ' .. left, theme.C.orange, 18, 'ko_left'); end
     local bw, bh = 220 * s, 30 * s;
-    imgui.SetCursorScreenPos({ cx - bw / 2, win.y + win.h - bh });
-    if W.button('##ko_home', 'Return to Home Point', bw, bh) then M.home(); end
+    local by = win.y + win.h - bh;
+    if M.offered() then
+        -- a raise: Accept / Decline over Return to Home Point
+        local aw, gap = 140 * s, 16 * s;
+        local ay = by - bh - 34 * s;
+        W.textCentre(dl, cx, ay - 24 * s, M.ask(), theme.C.text, 16);
+        imgui.SetCursorScreenPos({ cx - aw - gap / 2, ay });
+        if W.button('##ko_accept', 'Accept', aw, bh) then M.answer(true); end
+        imgui.SetCursorScreenPos({ cx + gap / 2, ay });
+        if W.button('##ko_decline', 'Decline', aw, bh) then M.answer(false); end
+    end
+    imgui.SetCursorScreenPos({ cx - bw / 2, by });
+    local okF, f = pcall(M.focus);
+    local home = okF and f == M.MENU;   -- with the raise asked, the game's K.O. menu hasn't the focus
+    if W.button('##ko_home', 'Return to Home Point', bw, bh, not home) and home then M.home(); end
 end
+
+M.ASK, M.ASK_TRACTOR = 'Accept revival?', 'Accept Tractor?';
+M.H, M.H_RAISE = 130, 210;   -- the box's height: plain, with a raise offered
 
 M.def = {
     id = 'ko', title = 'K.O.', w = 420, h = 130, x = 0.39, y = 0.16, resizable = false,
@@ -115,6 +212,7 @@ M.def = {
         frame = function (dl, x0, y0, x1, y1) theme.panel(dl, x0, y0, x1, y1); return true; end,
     },
     draw = draw,
+    height = function () return M.offered() and M.H_RAISE or M.H; end,
     fixed = true,   -- no X, not closed by Esc: it goes when you're raised or back home
     visible = function () return M.up(); end,
 };

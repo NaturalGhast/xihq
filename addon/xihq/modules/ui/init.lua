@@ -223,7 +223,8 @@ function M.nativeHidden(focus)
     -- the server's menu: XIHQ's choice box asks it (the game's shows only when XIHQ couldn't read it)
     if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
     -- the game's K.O. menu (and its help line, as the focus): XIHQ's box takes its place
-    if require('modules.ui.windows.ko').up() then base.dead = true; end
+    local ko = require('modules.ui.windows.ko');
+    if ko.up() then base.dead = true; base[ko.RAISE] = true; end   -- and its raise menu (resynus)
     -- the game's treasure pool and its Lot / Pass box: XIHQ's Treasure Pool takes their place (modules/ui/loot)
     for n in pairs(require('modules.ui.loot').NATIVE) do base[n] = true; end
     -- the game's number box (a Treasure Casket's lock): XIHQ's box asks it (modules/ui/numbox)

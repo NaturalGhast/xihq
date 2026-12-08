@@ -539,8 +539,8 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
         xui.enterDown = enter;
         -- the game's choice: its cursor keys, for XIHQ's list to follow
         local up, down = p[0xC8] >= 0x80, p[0xD0] >= 0x80;
-        if up and not xui.upDown then talk.choice.cursorKey(-1); end
-        if down and not xui.downDown then talk.choice.cursorKey(1); end
+        if up and not xui.upDown then talk.choice.cursorKey(-1); pcall(require('modules.ui.windows.ko').cursorKey, -1); end
+        if down and not xui.downDown then talk.choice.cursorKey(1); pcall(require('modules.ui.windows.ko').cursorKey, 1); end
         xui.upDown, xui.downDown = up, down;
     end
     if e.data_raw then
@@ -619,6 +619,7 @@ ashita.events.register('packet_in', 'xihq_packet_in', function (e)
     pcall(require('modules.ui.currency').packet_in, e);  -- currencies the server sent
     pcall(require('modules.ui.net').packet_in, e);       -- Synthesis, bazaars, trading with players
     pcall(jumpprobe.packet_in, e);
+    pcall(require('modules.ui.windows.ko').packet_in, e);   -- a raise or a tractor offered
     pcall(require('modules.ui.pethotbar').packet_in, e);   -- PUP: the automaton's head and frame
 end);
 

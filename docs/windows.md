@@ -113,7 +113,9 @@ The rest of the game's HUD goes too while XI:HQ is on:
   right-click and XI:HQ's menus do all of it. A left click on empty ground and an Enter with nothing
   targeted no longer reach the game at all.
 - its **K.O.** window: XI:HQ's box near the top shows the time left to be raised (from when you fell; not
-  shown if XI:HQ was loaded after) and **Return to Home Point**, which asks first.
+  shown if XI:HQ was loaded after) and **Return to Home Point**, which asks first. A Raise or Tractor
+  offered shows in it too, with **Accept** and **Decline**; the game's own Yes / No box and its help line
+  aren't drawn. Declined, the box goes back to waiting; the next offer asks again.
 - its **treasure pool** and its Lot / Pass box: never drawn, and closed if they come up. XI:HQ's
   [Treasure Pool](#treasure-pool) takes their place.
 
