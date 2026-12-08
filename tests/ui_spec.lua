@@ -4706,7 +4706,10 @@ test('shop: the game shop packets open XIHQ Shop (its Buy / Sell menu kept shut)
     shop.packet_in({ id = 0x03D, data = le(0, 4) .. le(45, 4) .. le(5, 1) .. le(0, 1) .. le(0, 2) .. le(3, 4) });
     eq(shop.appraisal.price, 45, 'its price came');
     eq(shop.sell(), true, 'sold');
-    eq(out[3].id .. ' ' .. out[3].b[5], '133 1', '0x085: confirm');
+    eq(out[3].id .. ' ' .. out[3].b[5] .. ' ' .. (out[3].b[9] + out[3].b[10] * 256) .. ' ' .. out[3].b[11], '132 3 4509 5',
+        'asked again at once: the server takes a 0x085 only straight after a 0x084');
+    eq(out[4].id .. ' ' .. out[4].b[5], '133 1', '0x085: confirm');
+    eq(#out, 4, 'nothing between them');
     shop.packet_in({ id = 0x03D, data = le(0, 4) .. le(45, 4) .. le(5, 1) .. le(1, 1) .. le(0, 2) .. le(3, 4) });
     eq(shop.news[1].text:find('Sold 3', 1, true) ~= nil, true, 'said');
     pkt.out = nil;
@@ -4737,7 +4740,8 @@ test("shop: selling as this server answers (0x009's 232, never a 0x03D of 1); wh
     shop.packet_in({ id = 0x03D, data = le(0, 4) .. le(15, 4) .. le(5, 1) .. le(0, 1) .. le(0, 2) .. le(0, 4) });
     eq(sw.sellLine(water), 'Sells for 15 gil');
     eq(sw.sellPicked(water), true, 'sold');
-    eq(out[2].id .. ' ' .. out[2].b[5], '133 1', '0x085');
+    eq(out[2].id .. ' ' .. out[3].id, '132 133', '0x084 then 0x085, side by side');
+    eq(out[3].b[5], 1, '0x085');
     eq(shop.selling ~= nil, true, 'waiting for the server');
     -- the server says so in a message, 232, at 0x0A
     local msg = { id = 0x009, data = le(0, 4) .. le(0, 4) .. le(0, 2) .. le(232, 2) .. le(0, 8) };

@@ -121,6 +121,13 @@ end
 function M.sell()
     local a = M.appraisal;
     if not M.open or not a or not a.price then return false, 'Ask its price first.'; end
+    -- the server takes a 0x085 only straight after a 0x084 ("Expected prior packet 0x084"), and with the
+    -- game's own menu shut the game sends its position (0x015) in between: ask again, then sell at once
+    local q = pkt.new(0x084, 0x0C);
+    pkt.u32(q, 0x04, a.count);
+    pkt.u16(q, 0x08, a.id);
+    pkt.u8(q, 0x0A, a.index);
+    pkt.send(0x084, q, ('shop: selling %d of %s'):format(a.count, M.itemName(a.id)));
     local t = pkt.new(0x085, 0x08);
     pkt.u16(t, 0x04, 1);
     pkt.send(0x085, t, ('shop: sell %d of %s for %d'):format(a.count, M.itemName(a.id), a.price));
