@@ -661,6 +661,7 @@ local function asked(S)
         io.MouseDrawCursor = false;
         M.tookImgui = true;
         M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
+        M.saidAsked(a.kind, "in place of ImGui's");
         return true;
     end
     local okC, cam = pcall(require, 'modules.camera.init');
@@ -671,7 +672,15 @@ local function asked(S)
     if not x or not y then return false; end
     if not hideOs() then return true; end   -- the game hid it itself: hidden it stays
     M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
+    M.saidAsked(a.kind, "in place of Windows'");
     return true;
+end
+
+---Logs (/xihq debug) a control's cursor once each time it starts showing; nil: none now.
+function M.saidAsked(kind, how)
+    if kind == M.askedShown then return; end
+    M.askedShown = kind;
+    if kind then debug.log("cursor: %s over a XIHQ control (XIV's, %s)", kind, how or ''); end
 end
 
 ---Each frame (from the UI's draw). S: the ui settings.
@@ -702,6 +711,7 @@ frame = function (S)
         if io then io.MouseDrawCursor = M.imguiCursorWanted(); end
     end
     if asked(S) then setKind(nil, nil, 'a XIHQ control'); return; end
+    M.saidAsked(nil);
     if not inFront() then setKind(nil, nil, 'window in the background'); M.release(); return; end
     if not M.on(S) then setKind(nil, nil, 'off'); M.release(); return; end
     local io = imgui.GetIO();
