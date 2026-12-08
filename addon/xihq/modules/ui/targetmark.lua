@@ -237,6 +237,7 @@ M.SHAPE_PAD = 0.1;      -- yalms past the outermost bones, round the body
 M.SHAPE_FAR = 12;       -- yalms: bones further from the feet than this are not this one's (no shape)
 M.REACH_SHARE = 0.9;    -- the ring reaches as far out as this share of the bones (not a lone wing tip)
 M.HOVER = 0.35;         -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
+M.TOP_FALL = 0.4;       -- yalms a second the top may fall (it rises at once)
 M.shapes = {};
 
 ---e's shape from its bones, nil when they can't be read: { top, low (yalms over the feet), u0, u1 (behind and
@@ -245,13 +246,14 @@ function M.shapeOf(e, bones)
     if not bones or #bones < 4 then return nil; end
     local face = M.facing(e) or 0;
     local fx, fy = math.cos(face), math.sin(face);
-    local sh = { top = -1e9, low = 1e9, u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9 };
-    local dist = {};
+    local sh = { top = -1e9, u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9 };
+    local dist, ups = {}, {};
     for _, b in ipairs(bones) do
         local dx, dy, up = b.x - e.x, b.y - e.y, e.z - b.h;
         local u, w = dx * fx + dy * fy, -dx * fy + dy * fx;
         if math.abs(u) > M.SHAPE_FAR or math.abs(w) > M.SHAPE_FAR or math.abs(up) > M.SHAPE_FAR then return nil; end
-        sh.top, sh.low = math.max(sh.top, up), math.min(sh.low, up);
+        sh.top = math.max(sh.top, up);
+        ups[#ups + 1] = up;
         sh.u0, sh.u1, sh.w0, sh.w1 = math.min(sh.u0, u), math.max(sh.u1, u), math.min(sh.w0, w), math.max(sh.w1, w);
         dist[#dist + 1] = math.sqrt(dx * dx + dy * dy);
     end
@@ -259,7 +261,10 @@ function M.shapeOf(e, bones)
     table.sort(dist);
     sh.reach = dist[math.max(1, math.ceil(#dist * M.REACH_SHARE))];
     sh.top = sh.top + M.SHAPE_TOP;
-    sh.low = sh.low < M.HOVER and 0 or sh.low;
+    -- (as lib.bones: low where a tenth of the bones lie under; a hovering Wyvern's root bone is alone at the ground)
+    table.sort(ups);
+    local low = ups[math.max(1, math.ceil(#ups * 0.1))];
+    sh.low = low < M.HOVER and 0 or low;
     sh.u0, sh.u1, sh.w0, sh.w1 = sh.u0 - M.SHAPE_PAD, sh.u1 + M.SHAPE_PAD, sh.w0 - M.SHAPE_PAD, sh.w1 + M.SHAPE_PAD;
     return sh;
 end
@@ -272,7 +277,10 @@ function M.shape(e)
     if not c or t - c.at >= M.SHAPE_EVERY or t < c.at then
         local ok, bones = pcall(M.sys.bones, e.idx);
         local okS, sh = pcall(M.shapeOf, e, ok and bones or nil);
-        c = { at = t, sh = okS and sh or nil };
+        sh = okS and sh or nil;
+        -- the top falls back slowly (wings flapping, an emote's arms up don't bob the arrow); it rises at once
+        if sh and c and c.sh and t >= c.at then sh.top = math.max(sh.top, c.sh.top - M.TOP_FALL * (t - c.at)); end
+        c = { at = t, sh = sh };
         M.shapes[e.idx] = c;
     end
     return c.sh;

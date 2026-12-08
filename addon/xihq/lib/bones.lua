@@ -109,17 +109,21 @@ end
 
 ---How bones lie round feet at (x, y, z): top and low (yalms over the feet; low 0 when under hover), reach (out
 ---round the feet). nil without bones.
-M.HOVER = 0.35;   -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
+M.HOVER = 0.35;      -- yalms: a body whose low bones are under this stands on the ground; over it, it hovers
+M.LOW_SHARE = 0.1;   -- low: where this share of the bones lie under (a hovering Wyvern's root bone is at the
+                     -- ground, alone)
 function M.extents(bones, x, y, z)
     if not bones or #bones < 4 then return nil; end
-    local top, low, dist = -1e9, 1e9, {};
+    local top, ups, dist = -1e9, {}, {};
     for _, b in ipairs(bones) do
         local up = z - b.h;
         if up > top then top = up; end
-        if up < low then low = up; end
+        ups[#ups + 1] = up;
         dist[#dist + 1] = math.sqrt((b.x - x) ^ 2 + (b.y - y) ^ 2);
     end
     table.sort(dist);
+    table.sort(ups);
+    local low = ups[math.max(1, math.ceil(#ups * M.LOW_SHARE))];
     return { top = top, low = low < M.HOVER and 0 or low,
         reach = dist[math.max(1, math.ceil(#dist * M.REACH_SHARE))] };
 end

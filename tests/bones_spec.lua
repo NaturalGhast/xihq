@@ -49,7 +49,11 @@ test('extents: top, a hovering body\'s low, reach', function ()
     world(20, 10, 20, -5, 0.8, 2.1);   -- a Wyvern: its body from 0.8 up to 2.1
     B.sys.now = function () return 50; end
     local ex = B.extents(B.get(7), 10, 20, -5);
-    ok(math.abs(ex.top - 2.1) < 1e-6 and math.abs(ex.low - 0.8) < 1e-6, ('%.2f %.2f'):format(ex.top, ex.low));
+    ok(math.abs(ex.top - 2.1) < 1e-6 and ex.low >= 0.8 and ex.low < 0.95, ('%.2f %.2f'):format(ex.top, ex.low));
+    -- its root bone alone at the ground under it: still hovering
+    local list = B.get(7);
+    table.insert(list, 1, { x = 10, h = -5, y = 20 });
+    ok(B.extents(list, 10, 20, -5).low >= 0.8, 'the root bone alone at the ground');
     ok(ex.reach > 0.15 and ex.reach <= 0.2 + 1e-6, 'reach ' .. ex.reach);
     world(20, 10, 20, -5, 0.05, 1.7);   -- standing: from the ground
     B.kept = {};

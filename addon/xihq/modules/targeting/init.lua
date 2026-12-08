@@ -152,9 +152,9 @@ function M.people(maxDist, mobsOnly, unseen)
                         local door = npc and M.doorLike(name) or nil;
                         -- the box round the body: from the bones (one hovering, a tall one, all alike); else
                         -- by kind, from the ground
-                        local sh = not door and drawn and M.shape(i, x, y, z) or nil;
+                        local sh = drawn and M.shape(i, x, y, z) or nil;
                         list[#list + 1] = { index = i, x = x, y = y, z = z,
-                            h = door and M.DOOR_H or (sh and sh.top) or height(ent, i, spawn),
+                            h = (sh and sh.top) or (door and M.DOOR_H) or height(ent, i, spawn),
                             low = sh and sh.low or nil, reach = sh and sh.reach or nil,
                             dist = d, spawn = spawn, unseen = not drawn or nil, door = door };
                     end
@@ -254,7 +254,8 @@ function M.near(px, py, slack)
                 local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
                 if (x - mx) ^ 2 + (y - my) ^ 2 <= M.NEAR_DIST ^ 2 then
                     local fx, fy, depth = M.project(cam, x, z, y);
-                    local hx, hy = M.project(cam, x, z - math.max(M.DOOR_H, height(ent, i, ent:GetSpawnFlags(i) or 0)), y);
+                    local sh = M.shape(i, x, y, z);
+                    local hx, hy = M.project(cam, x, z - math.max(M.DOOR_H, sh and sh.top or height(ent, i, ent:GetSpawnFlags(i) or 0)), y);
                     if fx and hx then
                         local tall = math.max(fy - hy, 18);
                         local half = math.max(tall * 0.6, 12) + slack;

@@ -708,4 +708,21 @@ test('a creature in front hides what is behind it by the box round its bones, so
     M.shapes = {};
 end);
 
+test('the top rises at once and falls back slowly (wings flapping don\'t bob the arrow)', function ()
+    local savedNow, savedBones = M.sys.now, M.sys.bones;
+    local now, tall = 100, 2.8;
+    M.sys.now = function () return now; end
+    M.sys.bones = function () return bonesAt(0, 0, 0, tall, 0.3); end
+    M.shapes = {};
+    local wy = { idx = 12, spawn = 0x102, race = 0, size = -1, hitbox = 0.8, x = 0, y = 0, z = 0, yaw = 0 };
+    local high = M.height(wy);
+    tall = 2.0; now = now + M.SHAPE_EVERY;
+    local after = M.height(wy);
+    ok(math.abs(after - (high - M.TOP_FALL * M.SHAPE_EVERY)) < 1e-6, ('falls slowly: %.3f -> %.3f'):format(high, after));
+    tall = 3.2; now = now + M.SHAPE_EVERY;
+    ok(math.abs(M.height(wy) - (3.2 + M.SHAPE_TOP)) < 1e-6, 'rises at once');
+    M.sys.now, M.sys.bones = savedNow, savedBones;
+    M.shapes = {};
+end);
+
 return results;
