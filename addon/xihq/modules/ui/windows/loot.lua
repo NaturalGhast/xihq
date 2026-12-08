@@ -18,8 +18,8 @@ local M = { S = nil };
 local V = { open = false, gen = 0 };   -- open: the list shown (else the one-line notice); gen: its ImGui window
 M.V = V;
 
-M.W, M.HEAD, M.ROW, M.FOOT = 400, 32, 50, 40;
-M.ICON, M.BTN_W, M.BTN_H = 40, 54, 24;
+M.W, M.HEAD, M.ROW, M.FOOT = 400, 30, 41, 34;
+M.ICON, M.BTN_W, M.BTN_H = 34, 54, 22;
 M.NOTE_FOR = 5;
 
 ---With XIHQ on, and its window wanted on a drop (settings.ui.loot_open, on unless turned off).
@@ -70,10 +70,10 @@ local function header(dl, x, y, w)
     local col = theme.u32(theme.C.accent);
     if V.open then dl:AddTriangleFilled({ cx - r, cy - r * 0.5 }, { cx + r, cy - r * 0.5 }, { cx, cy + r * 0.6 }, col);
     else dl:AddTriangleFilled({ cx - r * 0.5, cy - r }, { cx - r * 0.5, cy + r }, { cx + r * 0.6, cy }, col); end
-    W.text(dl, x + 26 * s, y + 7 * s, 'Treasure Pool', theme.C.title, 15);
+    W.text(dl, x + 26 * s, y + 6 * s, 'Treasure Pool', theme.C.title, 15);
     local n = loot.count();
     local right = x + w - 10 * s;
-    W.counter(dl, right, y + 7 * s, ('%d/%d'):format(n, loot.SLOTS), 14);
+    W.counter(dl, right, y + 6 * s, ('%d/%d'):format(n, loot.SLOTS), 14);
     if not V.open and n > 0 then
         -- folded: the soonest to go
         local soon;
@@ -83,7 +83,7 @@ local function header(dl, x, y, w)
         end
         if soon then
             local tx = right - W.measure('10/10', 14, 'counter') - 14 * s;
-            W.textRight(dl, tx, y + 8 * s, fmtLeft(soon), urgent(soon) and theme.C.orange or theme.C.dim, 13, 'number');
+            W.textRight(dl, tx, y + 7 * s, fmtLeft(soon), urgent(soon) and theme.C.orange or theme.C.dim, 13, 'number');
         end
     end
     if hover then W.tip({ { V.open and 'Click: fold' or 'Click: open', theme.C.dim } }); end
@@ -114,14 +114,14 @@ local function row(dl, it, x, y, w, now, out, me)
     -- the name, the time bar, the lots
     local tx = x + pad + icon + 10 * s;
     local tw = bx - 10 * s - tx;
-    W.text(dl, tx, y + 4 * s, shorten(name, tw, 14), theme.C.title, 14);
+    W.text(dl, tx, y + 2 * s, shorten(name, tw, 14), theme.C.title, 14);
     local left = loot.left(it, now);
     local going = out == it;
     local timeCol = (going or urgent(left)) and theme.C.orange or theme.C.dim;
     local tt = fmtLeft(left);
     local tsw = W.measure('0:00', 12, 'number') + 4 * s;
     local barW = tw - tsw - 6 * s;
-    local barY = y + 25 * s;
+    local barY = y + 21 * s;
     dl:AddRectFilled({ tx, barY }, { tx + barW, barY + 4 * s }, theme.u32({ 0, 0, 0 }, 0.5), 2 * s);
     if left then
         local frac = math.max(0, math.min(1, left / loot.LIFE));
@@ -129,7 +129,7 @@ local function row(dl, it, x, y, w, now, out, me)
     end
     W.textRight(dl, tx + tw, barY - 6 * s, tt, timeCol, 12, 'number');
     -- yours, then the best (or that it goes on the next drop)
-    local ly = y + 33 * s;
+    local ly = y + 27 * s;
     local mine, mineCol;
     if it.mine == loot.PASSED then mine, mineCol = 'Passed', theme.C.dim;
     elseif it.mine then mine, mineCol = 'Lot ' .. it.mine, theme.C.good;
@@ -179,14 +179,16 @@ local function draw(win)
     if W.button('##lootpassall', 'Pass All', bw, bh, loot.undecided() == 0) then loot.passAll(); end
     local note = loot.note;
     if note and loot.now() - note.t < M.NOTE_FOR then
-        W.text(dl, win.x + 10 * s, fy + 12 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);
+        W.text(dl, win.x + 10 * s, fy + 9 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);
     end
 end
 
 M.def = {
     id = 'loot', label = 'Treasure Pool', hud = true, w = M.W, h = M.HEAD,
-    -- right, under the minimap: ten rows clear the hotbars and the Main Menu
-    x = 0.985, anchorX = 1, y = 0.27, anchorY = 0,
+    -- under the minimap (its zone and clock lines too), right edges lined up: ten rows end above the Main Menu
+    x = 0.985, anchorX = 1, y = 0.37, anchorY = 0, below = { id = 'minimap', gap = 12 },
+    -- a click brings it in front of what covers it (another add-on's window)
+    raise = true,
     height = M.height,
     draw = draw,
     visible = function () return loot.count() > 0; end,

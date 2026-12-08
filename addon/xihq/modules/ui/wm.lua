@@ -35,7 +35,8 @@ local PAD   = 14;
 ---       closeWith = id (closes when that window does),
 ---       escape = fn() -> true when it took an Esc (a HUD element that folds: after the framed windows),
 ---       imguiId = fn() -> its ImGui name (a HUD element that comes above the others: a new name makes a new
----       window, which ImGui puts on top) }
+---       window, which ImGui puts on top), raise = true (a HUD element a click brings to the front),
+---       below = { id, gap } (its home: under that element, right edges lined up) }
 function M.register(def)
     M.defs[def.id] = def;
     M.list[#M.list + 1] = def;
@@ -560,12 +561,26 @@ local function besideHome(def, s, sw, sh, placeOf)
     return math.floor(ox - (def.beside.gap or 0) * s - w + 0.5), math.floor(oy + 0.5);
 end
 
+-- Under another element (def.below): right edges lined up, gap (1080p px) between.
+local function belowHome(def, s, sw, sh, placeOf)
+    local other = M.defs[def.below.id];
+    if not other then return nil; end
+    local p = placeOf(other.id);
+    local os_ = (M.baseS or 1) * (M.ownSize(p) or (M.S and M.S.scale) or 1);
+    local ox, oy;
+    if p and p.x then ox, oy = p.x, p.y; else ox, oy = M.hudHome(other, os_, sw, sh, placeOf); end
+    local ow, oh = M.hudBox(other, os_);
+    local w = M.hudBox(def, s);
+    return math.floor(ox + ow - w + 0.5), math.floor(oy + oh + (def.below.gap or 0) * s + 0.5);
+end
+
 ---Where a HUD element goes when it isn't placed: x, y (its top-left). s: its size factor; placeOf(id): where
 ---the elements are kept (the windows' states, or the layout HUD Layout is editing), for a stack's sizes.
 function M.hudHome(def, s, sw, sh, placeOf)
     local w, h = M.hudBox(def, s);
     local x, y;
     if def.beside then x, y = besideHome(def, s, sw, sh, placeOf or state); end
+    if not x and def.below then x, y = belowHome(def, s, sw, sh, placeOf or state); end
     if not x and def.stack then x, y = stackHome(def, s, sw, sh, placeOf or state); end
     if not x then
         local fx, fy = def.x or 0.5, def.y or 0.5;
@@ -616,6 +631,7 @@ local function drawHud(def, st, sw, sh)
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;
+    if def.raise and not ed then flags = bit.band(flags, bit.bnot(ImGuiWindowFlags_NoBringToFrontOnFocus)); end
     if not ed and M.overFramed() then flags = bit.bor(flags, ImGuiWindowFlags_NoInputs); end   -- the window's click
     local info = M.hudInfo[def.id] or {};
     info.x, info.y, info.w, info.h, info.s = x, y, w, h, s;

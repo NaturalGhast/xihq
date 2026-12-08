@@ -9386,6 +9386,20 @@ test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass
     find(4, 4112);
     eq(lw.V.gen, gen + 1, 'drawn as a new window');
     eq(wm.defs.loot.imguiId(), 'loot' .. lw.V.gen);
+    -- its home: under the minimap, right edges lined up; ten rows end above the inventory grid
+    local s1 = wm.baseS * (S.scale or 1);
+    local mst = wm.state('minimap');
+    local mx, my = rawget(mst, 'x'), rawget(mst, 'y');
+    mst.x, mst.y = nil, nil;
+    local hx, hy = wm.hudHome(wm.defs.loot, s1, 1920, 1080);
+    local nx, ny = wm.hudHome(wm.defs.minimap, s1, 1920, 1080);
+    local nw, nh = wm.hudBox(wm.defs.minimap, s1);
+    eq(hx + wm.hudBox(wm.defs.loot, s1), nx + nw, 'right edges lined up');
+    eq(hy >= ny + nh, true, 'under the minimap');
+    local tall = lw.HEAD + 10 * lw.ROW + lw.FOOT;
+    local gx, gy = wm.hudHome(wm.defs.invgrid, s1, 1920, 1080);
+    eq(hy + tall * s1 <= gy, true, 'ten rows above the inventory grid');
+    mst.x, mst.y = mx, my;
     lw.V.open = false;
     gone(4);
     frames(1); noErrors();
