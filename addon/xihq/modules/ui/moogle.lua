@@ -23,9 +23,26 @@
 *   - "mogpost" (0x147020): row 1 Receive (the game's /mailbox), row 2 Send (/sendpost).
 *   - "jobchang" (0x146DD0): row 1 Main Job, 2 Support Job, both opening "jobcsel" (or "jobcselu"), whose rows
 *     are the jobs by number (1-23); Enter on one is the game's own job change (0x146E90).
+*   - "mogext" (0x146B60): the Moogle away from your own house: row 1 the look-only Storage ("storage2"),
+*     2 "mogpost", 3 "jobchang".
+*   - "roomlist" (Remodel; a list window, helper 0x1D7D10, kept in a global the signature REMODEL finds): its
+*     rows are entries at helper +0x5C (0x54 bytes each; count +0x58): +0x28 the row's text (the game's, from
+*     its string table 12), +0x08 its colour (0x80404040 greyed), +0x48 -> u16 +2 the house style (0: as it
+*     is). The helper's window is at +8, scrolled by u16 +0x1E. Enter on a style the house can't take (byte
+*     +0x51 clear) buzzes; otherwise the game asks Yes / No (modules/ui/confirm shows that).
+*   - Gardening (/garden) and Layout (/layout) are modes of the game's house controller; their menus:
+*     "plnt1"-"plnt6" (a flowerpot, by what's in it; handlers 0x208260-0x208650): Examine (packet 0x0FD),
+*     Plant / Feed (pick a Mog Safe, then the item), Dry (0x0FF), Uproot (0x0FE, +8 = 1), Harvest (0x0FE,
+*     +8 = 0), the last row closes. Dry, Uproot and Harvest ask Yes / No first.
+*     "rmlo1" (0x1F5D20: Take Out, Exit, Rearrange), "rmlo2" (a piece picked: Move, Put Away, Take Out, Exit),
+*     "rmlo4" (one that can be checked: Check, then as rmlo2). Exit asks Yes / No.
+*     "bankmenu" (0x1D82E0): Mog Safe (bag 1) or Mog Safe 2 (bag 9), for Take Out, Plant and Feed.
+*   Their rows are pictures in the game (no text to read): the labels are XIHQ's.
 * XIHQ reads all that, writes the cursor as the game's own move does, and presses Enter. Its bag windows
 * replace the game's item windows; Enter on the Storage list opens them too, never the game's.
 * Anything that doesn't read as expected is left to the game's own menu, drawn as before.
+* Still the game's: the furniture placement itself (3D), the item lists Take Out / Plant / Feed open, and the
+* exit door's menu ("mogdoor").
 --]]
 
 local debug = require('lib.debug');
@@ -78,6 +95,39 @@ end
 M.STORAGE2 = {};
 for _, r in ipairs(M.STORAGE) do if r[1] ~= 2 then M.STORAGE2[#M.STORAGE2 + 1] = r; end end
 M.JOBCHANGE = { { 'Main Job', 'Set your main job.' }, { 'Support Job', 'Set your support job.' } };
+-- Menus with fixed rows: { label, help }
+M.MOGEXT = { M.MOGHOUSE[1], M.MOGHOUSE[2], M.MOGHOUSE[3] };
+M.SAFES = { { 'Mog Safe', 'Take it from your Mog Safe.' }, { 'Mog Safe 2', 'Take it from your Mog Safe 2.' } };
+local P = {
+    examine = { 'Examine', 'Check on the plant.' },
+    plant   = { 'Plant Seeds', 'Plant seeds from a Mog Safe.' },
+    feed    = { 'Feed', 'Feed the plant from a Mog Safe.' },
+    dry     = { 'Dry', 'Dry the plant.' },
+    uproot  = { 'Uproot', 'Pull the plant up.' },
+    harvest = { 'Harvest', 'Harvest the plant.' },
+    cancel  = { 'Cancel', nil },
+};
+M.PLANTS = {
+    plnt1 = { P.examine, P.plant, P.cancel },
+    plnt2 = { P.examine, P.dry, P.uproot, P.cancel },
+    plnt3 = { P.examine, P.feed, P.dry, P.uproot, P.cancel },
+    plnt4 = { P.examine, P.harvest, P.dry, P.uproot, P.cancel },
+    plnt5 = { P.examine, P.harvest, P.cancel },
+    plnt6 = { P.examine, P.uproot, P.cancel },
+};
+local L = {
+    take   = { 'Take Out', 'Place furniture from a Mog Safe.' },
+    exit   = { 'Exit', 'Leave layout.' },
+    pick   = { 'Rearrange', 'Pick furniture in the room.' },
+    move   = { 'Move', 'Move this piece.' },
+    away   = { 'Put Away', 'Put this piece away.' },
+    check  = { 'Check', 'Check this piece.' },
+};
+M.LAYOUT = {
+    rmlo1 = { L.take, L.exit, L.pick },
+    rmlo2 = { L.move, L.away, L.take, L.exit },
+    rmlo4 = { L.check, L.move, L.away, L.take, L.exit },
+};
 M.POST = { { 'Receive', 'Receive items.' }, { 'Send', 'Send items.' } };
 
 -- name -> what it is
@@ -89,7 +139,18 @@ M.MENUS = {
     jobchang = { kind = 'jobs', title = 'Change Jobs', line = 'Chaaange...job! Kupopopooo!' },
     jobcsel  = { kind = 'joblist' },
     jobcselu = { kind = 'joblist' },
+    mogext   = { kind = 'fixed', title = 'Mog House', line = 'I\'ll look after your items, kupo!', rows = M.MOGEXT },
+    bankmenu = { kind = 'fixed', title = 'Take From', rows = M.SAFES },
+    roomlist = { kind = 'remodel', title = 'Remodel' },
 };
+for name, rows in pairs(M.PLANTS) do M.MENUS[name] = { kind = 'fixed', title = 'Flowerpot', rows = rows }; end
+for name, rows in pairs(M.LAYOUT) do M.MENUS[name] = { kind = 'fixed', title = 'Layout', rows = rows }; end
+
+-- Remodel's list (see above): where its helper is kept ("push 0x64 / call new / ... / call ctor / mov [global],
+-- eax / ... / then the Yes / No helper's, push 0x18"); +0x16 the global.
+M.REMODEL = { sig = '6A64E8????????83C4043BC3740E8BC8E8????????A3????????EB06891D????????391D????????75276A18E8',
+    global = 0x16, window = 0x08, scroll = 0x1E, can = 0x51, count = 0x58, entries = 0x5C,
+    size = 0x54, text = 0x28, colour = 0x08, value = 0x48, GREY = 0x80404040 };
 
 -- Seams (the game; tests replace them).
 M.mem = {
@@ -100,6 +161,9 @@ M.mem = {
     w16 = function (a, v) ashita.memory.write_uint16(a, v); end,
     w32 = function (a, v) ashita.memory.write_uint32(a, v); end,
 };
+M.mem.str = function (a, n) return ashita.memory.read_string(a, n); end
+M.find = function (sig) return ashita.memory.find('FFXiMain.dll', 0, sig, 0, 0); end
+M.decode = function (s) return require('lib.encoding').sjis_to_utf8(s); end
 M.menus = function () return require('lib.nativehide').menus(); end   -- open menus, bottom first: { entry, name }
 M.focus = function () return require('lib.gamestate').menu(); end
 M.now = function () return os.clock(); end
@@ -167,6 +231,48 @@ function M.greyed(it)
     return M.mem.r32(it + M.ROW_REST) == M.GREY or M.mem.r32(it + M.ROW_STATE) == M.GREY;
 end
 
+---Remodel's helper (the game's object behind "roomlist"), found once; nil when not.
+M.remodelAt = nil;
+function M.remodelHelper()
+    if M.remodelAt == nil then
+        M.remodelAt = false;
+        local ok, f = pcall(M.find, M.REMODEL.sig);
+        if ok and f and f ~= 0 then M.remodelAt = M.mem.r32(f + M.REMODEL.global); end
+    end
+    if not M.remodelAt or M.remodelAt == 0 then return nil; end
+    local h = M.mem.r32(M.remodelAt);
+    return (h and h ~= 0) and h or nil;
+end
+
+---Remodel's rows as the game has them: { { id, label, off, style } }, or nil and why.
+function M.remodelRows(entry)
+    local R, mem = M.REMODEL, M.mem;
+    local h = M.remodelHelper();
+    if not h then return nil, 'its list not found'; end
+    if mem.r32(h + R.window) ~= entry then return nil, 'not its window'; end
+    if mem.r16(h + R.scroll) ~= 0 then return nil, 'scrolled'; end
+    local n = mem.r32(h + R.count);
+    local base = mem.r32(h + R.entries);
+    if not n or n < 1 or n > 16 or not base or base == 0 then return nil, 'no entries'; end
+    local can = mem.r8(h + R.can) ~= 0;
+    local out = {};
+    for i = 0, n - 1 do
+        local e = base + i * R.size;
+        local tp = mem.r32(e + R.text);
+        local raw = (tp and tp ~= 0) and mem.str(tp, 64) or nil;
+        if not raw then return nil, 'a row without text'; end
+        raw = raw:gsub('%z.*', '');
+        local okD, label = pcall(M.decode, raw);
+        label = (okD and label or raw):gsub('^%s+', ''):gsub('%s+$', '');
+        if label == '' then return nil, 'a row without text'; end
+        local vp = mem.r32(e + R.value);
+        local style = (vp and vp ~= 0) and mem.r16(vp + 2) or 0;
+        local off = mem.r32(e + R.colour) == R.GREY or (style ~= 0 and not can);
+        out[#out + 1] = { id = i + 1, label = label, off = off, style = style };
+    end
+    return out;
+end
+
 ---Reads one of the Moogle's menus: the view XIHQ shows, or nil and why (then it's the game's).
 function M.read(name, entry)
     local def = M.MENUS[name];
@@ -199,6 +305,17 @@ function M.read(name, entry)
     elseif def.kind == 'jobs' then
         if count ~= #M.JOBCHANGE then return nil, ('%d rows, not %d'):format(count, #M.JOBCHANGE); end
         for id, r in ipairs(M.JOBCHANGE) do row(id, r[1], r[2]); end
+    elseif def.kind == 'fixed' then
+        if count ~= #def.rows then return nil, ('%d rows, not %d'):format(count, #def.rows); end
+        for id, r in ipairs(def.rows) do row(id, r[1], r[2]); end
+    elseif def.kind == 'remodel' then
+        local list, why = M.remodelRows(entry);
+        if not list then return nil, why; end
+        if #list ~= count then return nil, ('%d rows, %d styles'):format(count, #list); end
+        for _, r in ipairs(list) do
+            row(r.id, r.label, r.style == 0 and 'Keep the house as it is.' or 'Change to this style.', { style = r.style });
+            if r.off and v.rows[#v.rows] then v.rows[#v.rows].off = true; end
+        end
     elseif def.kind == 'joblist' then
         local which = M.open.jobchang and mem.r16(M.open.jobchang + M.CURSOR) or 1;
         v.sub = which == 2;

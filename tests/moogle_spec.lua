@@ -24,7 +24,17 @@ local function r16(a) return r8(a) + r8(a + 1) * 256; end
 local function w16(a, v) w8(a, v); w8(a + 1, math.floor(v / 256)); end
 local function r32(a) return r16(a) + r16(a + 2) * 65536; end
 local function w32(a, v) w16(a, v % 65536); w16(a + 2, math.floor(v / 65536)); end
-mg.mem = { r8 = r8, r16 = r16, r32 = r32, w8 = w8, w16 = w16, w32 = w32 };
+local function rstr(a, n)
+    local out = {};
+    for k = 0, (n or 64) - 1 do
+        local c = r8(a + k);
+        if c == 0 then break; end
+        out[#out + 1] = string.char(c);
+    end
+    return table.concat(out);
+end
+mg.mem = { r8 = r8, r16 = r16, r32 = r32, w8 = w8, w16 = w16, w32 = w32, str = rstr };
+mg.decode = function (s) return s; end
 
 local nextAddr;
 local function alloc(n) local a = nextAddr; nextAddr = nextAddr + n + 0x10; return a; end
@@ -298,6 +308,96 @@ test('Delivery Box: Receive / Send read from the game menu; a row opens the XIHQ
     frames(1);
     eq(mg.post, nil, 'gone'); eq(asked[#asked], 'close', 'closed');
     mg.delivery = function () return require('modules.ui.delivery'); end
+end);
+
+test('a flowerpot: its rows, Enter on one through the game; a different count is left to the game', function ()
+    reset();
+    open('plnt4', window(5, 1));
+    frames(1);
+    eq(mg.at.title, 'Flowerpot', 'title');
+    eq(mg.at.rows[2].label, 'Harvest', 'row 2'); eq(mg.at.rows[4].label, 'Uproot', 'row 4');
+    eq(mg.hidden().plnt4, true, 'not drawn');
+    eq(mg.choose(4), true, 'chosen');
+    eq(r16(mg.at.entry + 0x4C), 4, 'the game\'s cursor'); eq(G.taps[1], 0x1C, 'Enter for the game');
+    reset();
+    open('plnt4', window(4, 1));
+    frames(1);
+    eq(mg.at, nil, 'not shown');
+    eq(mg.hidden(), nil, 'the game draws it');
+end);
+
+test('the Moogle away from home, the Mog Safe choice and the layout menus read as fixed rows', function ()
+    reset();
+    open('mogext', window(3, 2));
+    frames(1);
+    eq(mg.at.title, 'Mog House', 'title'); eq(mg.at.rows[3].label, 'Change Jobs', 'row 3'); eq(mg.at.cursor, 2, 'cursor');
+    reset();
+    open('rmlo1', window(3, 1));
+    open('bankmenu', window(2, 1));
+    frames(1);
+    eq(mg.at.name, 'bankmenu', 'the focused one'); eq(mg.at.rows[2].label, 'Mog Safe 2', 'row 2');
+    eq(mg.hidden().rmlo1 and mg.hidden().bankmenu, true, 'both hidden');
+    reset();
+    open('rmlo4', window(5, 1));
+    frames(1);
+    eq(mg.at.rows[1].label, 'Check', 'row 1'); eq(mg.at.rows[5].label, 'Exit', 'row 5');
+end);
+
+-- Remodel: the game's list helper, found through its signature; its rows' text, colour and style.
+local function remodel(n, cur, o)
+    o = o or {};
+    local e = window(n, cur);
+    local sig, glob, h, base = alloc(0x40), alloc(4), alloc(0x80), alloc(0x54 * n);
+    w32(sig + 0x16, glob); w32(glob, h);
+    w32(h + 0x08, o.other or e); w16(h + 0x1E, o.scroll or 0); w8(h + 0x51, o.can == false and 0 or 1);
+    w32(h + 0x58, n); w32(h + 0x5C, base);
+    for i = 0, n - 1 do
+        local en = base + i * 0x54;
+        local txt = alloc(32);
+        local name = (o.names or {})[i + 1] or ('Style ' .. i);
+        for k = 1, #name do w8(txt + k - 1, name:byte(k)); end
+        w32(en + 0x28, txt);
+        w32(en + 0x08, (o.grey and o.grey[i + 1]) and 0x80404040 or 0x80808080);
+        local vp = alloc(4); w16(vp + 2, i == 0 and 0 or 0x266 + i); w32(en + 0x48, vp);
+    end
+    mg.find = function () return sig; end
+    mg.remodelAt = nil;
+    return e;
+end
+
+test('Remodel: the game\'s own row text; a style the house can\'t take, or a greyed one, is off', function ()
+    reset();
+    local e = remodel(5, 1, { names = { 'Leave as is', 'Bastok', 'San d\'Oria', 'Windurst', 'Jeuno' }, grey = { [5] = true } });
+    open('roomlist', e);
+    frames(1);
+    eq(mg.at.title, 'Remodel', 'title');
+    eq(mg.at.rows[2].label, 'Bastok', 'row 2'); eq(mg.at.rows[5].off, true, 'greyed');
+    eq(mg.at.rows[3].off, false, 'can');
+    eq(mg.choose(3), true, 'chosen');
+    eq(r16(e + 0x4C), 3, 'the game\'s cursor'); eq(G.taps[1], 0x1C, 'Enter: the game asks Yes / No');
+    -- the house can't take a new style: only "as it is"
+    reset();
+    open('roomlist', remodel(5, 1, { can = false }));
+    frames(1);
+    eq(mg.at.rows[1].off, false, 'as it is'); eq(mg.at.rows[2].off, true, 'a style');
+end);
+
+test('Remodel: another window, a scrolled list or no helper is left to the game', function ()
+    reset();
+    open('roomlist', remodel(5, 1, { other = 0x1234 }));
+    frames(1);
+    eq(mg.at, nil, 'other window');
+    reset();
+    open('roomlist', remodel(5, 1, { scroll = 1 }));
+    frames(1);
+    eq(mg.at, nil, 'scrolled');
+    reset();
+    local e = remodel(5, 1);
+    mg.find = function () return 0; end
+    mg.remodelAt = nil;
+    open('roomlist', e);
+    frames(1);
+    eq(mg.at, nil, 'no helper'); eq(mg.hidden(), nil, 'drawn by the game');
 end);
 
 return results;

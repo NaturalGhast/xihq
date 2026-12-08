@@ -308,7 +308,8 @@ See also the [FAQ](docs/faq.md).
 
 ## Not yet
 
-- **Gardening**, **Layout** and **Remodel** in the Mog House still open the game's own screens.
+- In the Mog House, placing furniture, the item lists for furniture, seeds and feed, and the exit door's menu
+  are still the game's own.
 
 ## Credits
 

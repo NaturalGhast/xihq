@@ -180,7 +180,14 @@ and Enter. Esc goes back a level; the X closes the menu.
   - Send: enter the recipient's name and press **OK**. Then double-click items in your Inventory, or enter an
     amount of gil and press **Put in**, and press **Send**. A cell not sent yet can be taken back; a sent one can
     be canceled until it's received.
-- **Gardening**, **Layout** and **Remodel** still open the game's own screens.
+- **Remodel** lists the house styles by the game's own names. A style the house can't take is greyed. Picking
+  one asks Yes or No first.
+- **Gardening**: pick a flowerpot and its menu opens in the same window. Examine, Plant Seeds, Feed, Dry,
+  Uproot and Harvest, as the pot allows. Dry, Uproot and Harvest ask Yes or No first.
+- **Layout**: the menus (Take Out, Rearrange, Move, Put Away, Check, Exit) and the Mog Safe choice open in the
+  same window. Placing furniture is still the game's own.
+- Away from your own Mog House, the Moogle's menu (Storage, Delivery Box, Change Jobs) opens the same way.
+- Still the game's: the item lists that Take Out, Plant Seeds and Feed open, and the exit door's menu.
 
 ## Reputation
 
