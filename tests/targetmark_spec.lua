@@ -759,4 +759,17 @@ test('the ring is sized once from the middle of its first reads; the arrow ignor
     M.shapes, M.settled = {}, {};
 end);
 
+test('a ring point that projects to something not a number is left out, not drawn', function ()
+    local calls = 0;
+    local odd = function (_, x, z, y)
+        calls = calls + 1;
+        if calls == 3 then return true, 5, 1; end
+        return 500 + x * 10, 300 + z * 10, 6;
+    end
+    local pts = M.circle(cam, odd, 0, 6, 0, 1, 1.2, 8, 0, nil);
+    local bad = 0;
+    for k = 0, 8 do if pts[k] == false then bad = bad + 1; end end
+    eq(bad, 1, 'one left out');
+end);
+
 return results;

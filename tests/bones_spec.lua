@@ -81,4 +81,14 @@ test('a click box round a hovering body, not the ground under it; a tall one its
     T.project = saved;
 end);
 
+test('a camera matrix with a NaN (or what LuaJIT turns one into) is no camera', function ()
+    local T = require('modules.targeting.init');
+    local m = {};
+    for _, r in ipairs({ 1, 2, 3, 4 }) do for _, c in ipairs({ 1, 2, 3, 4 }) do m['_' .. r .. c] = (r == c) and 1 or 0; end end
+    ok(T.sane(m), 'identity');
+    m._42 = 0 / 0; ok(not T.sane(m), 'NaN');
+    m._42 = true; ok(not T.sane(m), 'true');
+    m._42 = nil; ok(not T.sane(m), 'nil');
+end);
+
 return results;

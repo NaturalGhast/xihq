@@ -773,7 +773,10 @@ function M.circle(cam, project, x, y, z, r, r2, n, turn, zf)
         local gz = zf and zf(a) or z;
         local ix, iy, iw = project(cam, x + c * r, gz, y + s * r);
         local ox, oy = project(cam, x + c * r2, gz, y + s * r2);
-        pts[k] = (ix and ox) and { ix, iy, ox, oy, iw } or false;
+        -- (only real numbers: a NaN can come back from the game as another Lua value)
+        local okP = type(ix) == 'number' and type(iy) == 'number' and type(ox) == 'number' and type(oy) == 'number'
+            and ix == ix and iy == iy and ox == ox and oy == oy;
+        pts[k] = okP and { ix, iy, ox, oy, type(iw) == 'number' and iw == iw and iw or nil } or false;
     end
     return pts;
 end

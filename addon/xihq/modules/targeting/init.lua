@@ -38,6 +38,18 @@ local function getDevice()
 end
 local function pick(a, b) if type(a) == 'number' and b ~= nil then return b; end return a; end
 
+local CELLS = { '_11', '_12', '_13', '_14', '_21', '_22', '_23', '_24', '_31', '_32', '_33', '_34',
+    '_41', '_42', '_43', '_44' };
+---Whether a matrix holds only real numbers. (A NaN read from the game can come back as some other Lua value
+---under LuaJIT, true or nil, and break whatever does sums with it later.)
+function M.sane(m)
+    for _, k in ipairs(CELLS) do
+        local v = m[k];
+        if type(v) ~= 'number' or v ~= v or v > 1e15 or v < -1e15 then return false; end
+    end
+    return true;
+end
+
 ---The camera's matrices and the screen size, read once per use (nil when not available).
 function M.camera()
     local dev = getDevice();
@@ -46,6 +58,7 @@ function M.camera()
     local proj = pick(dev:GetTransform(ffi.C.D3DTS_PROJECTION));
     local vp = pick(dev:GetViewport());
     if view == nil or proj == nil or vp == nil then return nil; end
+    if not M.sane(view) or not M.sane(proj) then return nil; end   -- (a frame with a NaN in them: none this frame)
     local io = imgui.GetIO();
     local cw, ch = io.DisplaySize.x, io.DisplaySize.y;
     return { view = view, proj = proj, vx = vp.X, vy = vp.Y, vw = vp.Width, vh = vp.Height,
