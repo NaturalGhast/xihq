@@ -1495,8 +1495,13 @@ local function drawInputLine(x0, y0, x1, y1)
     local io = imgui.GetIO();
     local keep = io.ConfigInputTextEnterKeepActive;
     pcall(function () io.ConfigInputTextEnterKeepActive = true; end);
+    -- not a stop for ImGui's own Tab focusing: Tab with the window focused would open the line (Tab targets)
+    local stop = imgui.PushTabStop and 'tab' or (imgui.PushAllowKeyboardFocus and 'focus') or nil;
+    if stop == 'tab' and not pcall(imgui.PushTabStop, false) then stop = nil; end
+    if stop == 'focus' and not pcall(imgui.PushAllowKeyboardFocus, false) then stop = nil; end
     local entered = imgui.InputTextWithHint('##xihq_input' .. C.inputGen, hint(), C.input, 256, flags,
         inputCallback);
+    if stop == 'tab' then imgui.PopTabStop(); elseif stop == 'focus' then imgui.PopAllowKeyboardFocus(); end
     -- (the buffer comes back NUL-padded: read as it, the padding was "cleaned" every frame, which put the line
     -- back to what it opened with, "/", over whatever was typed)
     C.input[1] = M.bufText(C.input[1]);
@@ -1504,6 +1509,13 @@ local function drawInputLine(x0, y0, x1, y1)
     imgui.PopStyleColor(caret and 6 or 5);
     local was = C.typing;
     C.typing = imgui.IsItemActive();
+    -- active with Tab down, though XIHQ didn't open it and it wasn't clicked: ImGui's own Tab focusing took it.
+    -- Dropped: Tab is the game's (it targets).
+    if C.typing and not was and C.opening == nil and down(0x09) and not imgui.IsMouseDown(0) then
+        C.typing = false;
+        C.inputGen = C.inputGen + 1;
+        dbg('input line taken by ImGui\'s focus (not opened by XIHQ, not clicked): dropped');
+    end
     if imgui.IsItemHovered() and imgui.IsMouseClicked(1) then imgui.OpenPopup('##xihq_inctx'); end
     if C.typing then cleanInput(); end
     if debug.on and C.input[1] ~= C.lastLogged then C.lastLogged = C.input[1]; dbg('input: %q', tostring(C.input[1])); end

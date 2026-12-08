@@ -1431,4 +1431,34 @@ test('few lines sit at the bottom of a tall log; a log at its bottom stays there
     tab.stick, tab.wasView, tab.holdStick = true, nil, nil;
 end);
 
+test('Tab (ImGui\'s own focus) never opens the input line; the line is no Tab stop', function ()
+    local stops = {};
+    local savedKey = chat.keyDown;
+    chat.keyDown = function (vk) return vk == 0x09; end   -- Tab held
+    with({
+        PushTabStop = function (on) stops[#stops + 1] = on; end,
+        IsItemActive = function () return true; end,   -- ImGui handed the line the keyboard on its own
+    }, function ()
+        chat.C.typing, chat.C.openWith, chat.C.opening = false, nil, nil;
+        local gen = chat.C.inputGen;
+        chat.draw(2.0);
+        eq(chat.C.typing, false, 'not typing');
+        eq(chat.C.inputGen ~= gen, true, 'the line dropped');
+        local off = false;
+        for _, v in ipairs(stops) do if v == false then off = true; end end
+        eq(off, true, 'no Tab stop');
+    end);
+    chat.keyDown = savedKey;
+    -- opened by XIHQ (Enter, /, Space), it is the line's
+    with({ IsItemActive = function () return true; end }, function ()
+        chat.C.typing, chat.C.opening = false, 3;
+        chat.draw(2.0);
+        eq(chat.C.typing, true, 'opened: typing');
+    end);
+    chat.C.typing, chat.C.opening, chat.C.input[1] = false, nil, '';
+    frame.inputActive = false;
+    chat.draw(2.0);
+    chat.C.suppress, chat.C.closeAt = false, nil;
+end);
+
 return results;
