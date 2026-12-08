@@ -8766,4 +8766,34 @@ test("hotbar slots: a job ability's resource is at its id + 0x200 (its targets, 
     eq(game.resolve({ kind = 'pet', id = 0x10, name = 'Provoke' }).timer, 5, 'pet commands the same');
 end);
 
+test('pet bars: the first pet bar draws its pet command buttons above its slots, taller by them', function ()
+    local pets = require('modules.ui.pethotbar');
+    local hb = require('modules.ui.hotbars');
+    local realJob, realPet = pets.petJob, pets.pet;
+    local u = hb.S;
+    local was = { bars = u.pet_bars, opts = u.pet_opts, strip = u.pet_strip };
+    u.pet_bars, u.pet_opts = { b3 = true }, { setup = true, nopet = 'hide' };
+    u.pet_strip = { SMN = { s1 = { kind = 'pet', id = 1, name = 'Assault' }, s2 = { kind = 'ja', id = 2, name = 'Astral Flow' } } };
+    pets.petJob = function () return 'SMN'; end;
+    pets.pet = function () return { index = 0x700, name = 'Ifrit' }; end;
+    pets.state.at = -1;
+    pets.update();
+    local _, h0 = hotbar.box(1);
+    local _, h3, _, _, _, top = hotbar.box(3);
+    eq(top > 0 and h3 == h0 + top, true, 'the buttons above: the bar taller by them');
+    eq(hb.shown(3), 'pet1');
+    ui.wm.open('hotbar3');
+    frames(2);
+    noErrors();
+    pets.pet = function () return nil; end;   -- no pet: hidden
+    pets.state.at = -1;
+    eq(pets.hidden(3), true);
+    frames(1);
+    noErrors();
+    ui.wm.close('hotbar3');
+    pets.petJob, pets.pet = realJob, realPet;
+    u.pet_bars, u.pet_opts, u.pet_strip = was.bars, was.opts, was.strip;
+    pets.state.at = -1;
+end);
+
 return results;

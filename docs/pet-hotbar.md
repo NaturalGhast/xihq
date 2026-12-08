@@ -23,16 +23,37 @@ existing hotbars as pet hotbars", and it covers the other two:
 ## What each pet bar holds
 
 Each layout is two rows of 12 (24 slots). The first pet bar shows row 1. When a pet's layout is first made,
-its commands go first, then its own moves; what doesn't fit in row 1 goes in row 2.
+its own moves go in; what doesn't fit in row 1 goes in row 2.
+
+### The pet commands: buttons above the bar
+
+The commands every pet of a job shares are the same for every avatar or beast, so they aren't kept per pet:
+they are a row of small buttons above the first pet bar, one set per job (the user's call). They are part of
+that bar's HUD element, so they move and size with it.
+
+| Job | Buttons |
+|---|---|
+| **SMN** | Assault, Retreat, Release, Astral Flow, Divine Seal (/WHM), Avatar's Favor, Apogee, Mana Cede, Elemental Siphon |
+| **BST** | Fight, Heel, Stay, Leave, Sic, Reward, Familiar, Snarl, Spur, Run Wild |
+| **PUP** | Deploy, Retrieve, Deactivate, Repair, Overdrive, Maintenance, Role Reversal, Ventriloquy, Tactical Switch, Cooldown |
+| **DRG** | Spirit Link, Steady Wing, Deep Breathing, Dismiss, Spirit Surge |
+
+Those you know are placed, once each; they drag on, off and between like hotbar slots. They have no keys.
+**Pet commands above the pet bar** (on to start) turns them off, for players who want the commands on keys:
+they then drag them onto any hotbar themselves. Nothing is moved onto the pet bar for them (the user's
+call). A pet layout made before the buttons existed loses its shared commands once, when the buttons are on.
 
 ### With a pet out
 
-| Job | Row 1, in order | Notes |
-|---|---|---|
-| **SMN** (an avatar or spirit) | Assault, Retreat, Release, then its Blood Pacts: Rage, then Ward, by level | Avatar's Favor, Apogee, Mana Cede when known |
-| **BST** (jug pet or charmed) | Fight, Heel, Stay, Leave, Sic (or Ready), Reward, then the pet's Ready moves | Snarl, Spur, Run Wild when known |
-| **PUP** (automaton) | Deploy, Retrieve, Deactivate, Repair, the eight maneuvers | Overdrive, Role Reversal, Ventriloquy, Tactical Switch, Cooldown, Maintenance when known (row 2). Activate and Deus Ex Automata are on the no-pet layout |
-| **DRG** (wyvern) | Spirit Link, Steady Wing, Restoring Breath, Smiting Breath, Deep Breathing, Dismiss | Those you know |
+| Job | Row 1, in order |
+|---|---|
+| **SMN** (an avatar or spirit) | Its Blood Pacts: Rage, then Ward, by level |
+| **BST** (jug pet or charmed) | The pet's Ready moves |
+| **PUP** (automaton) | The eight maneuvers |
+| **DRG** (wyvern) | Restoring Breath, Smiting Breath |
+
+*Blood Pact: Rage*, *Blood Pact: Ward* and BST's *Ready* are menus the game files with the abilities, not
+commands: they are never placed, and are taken off a layout that has them.
 
 Only actions you know now are placed. "Known" is the game's own lists: your job abilities, and the pet
 abilities the server sends for the pet you have out (that is how a Blood Pact or Ready move appears only
@@ -96,7 +117,7 @@ The bars read the pet once a frame (a few calls). No packet is needed for SMN, B
 
 ## On each slot
 
-- **Ready charges** (BST): the number of charges at the slot's top right on Sic, Ready and every Ready
+- **Ready charges** (BST): the number of charges at the slot's top right on Sic and every Ready
   move, from Ready's recast (each charge 30 s, 3 at most). Zero: the slot dims.
 - **Maneuvers** (PUP): how many of that element's maneuver are up (1 to 3) on its slot.
 - **No pet**: a pet move (Blood Pact, Ready move, a command) dims while no pet is out or the pet doesn't
@@ -129,5 +150,6 @@ ability id) show on them when they arrive, and **Set icon...** works now.
 
 `modules/ui/pethotbar.lua` holds all of the above: which bars are pet bars, the layouts, the defaults, the
 switching, badges and dimming. The hotbar files call it in a few places (`hotbars.lua`: a pet bar's set and
-its slots; `windows/hotbar.lua`: hide, badge, dim; the Hotbars page: the Pet switch and the pet block).
-Tests: `tests/pethotbar_spec.lua`.
+its slots; `windows/hotbar.lua`: hide, badge, dim, the buttons' room above the first pet bar; the Hotbars
+page: the Pet switch and the pet block). `windows/petstrip.lua` draws the buttons. Tests:
+`tests/pethotbar_spec.lua`, and a draw test in `tests/ui_spec.lua`.

@@ -13,6 +13,10 @@
 *               'dim' the last pet's.
 *   PUP         the automaton's head and frame from packet 0x044 (S.pet_pup), for its layout's key.
 *   first time  on your first pet job, the first hotbar that is off is marked Pet and turned on.
+*   buttons     (S.pet_opts.strip, on to start) the commands every pet of a job shares (SMN: Assault, Retreat,
+*               Release, Astral Flow...) are small buttons above the first pet bar (S.pet_strip.SMN), never put
+*               on a pet bar for you. Off: no buttons; you place the commands yourself.
+*   categories  'Blood Pact: Rage' / 'Ward' and BST's 'Ready' are menus, not commands: never placed.
 --]]
 
 local M = {};
@@ -32,15 +36,28 @@ M.PET_JOBS = { [9] = 'BST', [14] = 'DRG', [15] = 'SMN', [18] = 'PUP' };
 local MANEUVERS = {};
 for _, e in ipairs(M.ELEMENTS) do MANEUVERS[#MANEUVERS + 1] = e .. ' Maneuver'; end
 
--- With a pet out: the commands, in order (those you know). The pet's own moves follow.
+-- With a pet out: what goes on the pet bar before the pet's own moves (those you know). The commands every
+-- pet shares are the buttons' (M.STRIP), never put here for you.
 M.COMMANDS = {
-    SMN = { 'Assault', 'Retreat', 'Release', "Avatar's Favor", 'Apogee', 'Mana Cede' },
-    BST = { 'Fight', 'Heel', 'Stay', 'Leave', 'Sic', 'Ready', 'Reward', 'Snarl', 'Spur', 'Run Wild' },
-    PUP = { 'Deploy', 'Retrieve', 'Deactivate', 'Repair', MANEUVERS[1], MANEUVERS[2], MANEUVERS[3], MANEUVERS[4],
-        MANEUVERS[5], MANEUVERS[6], MANEUVERS[7], MANEUVERS[8],
-        'Overdrive', 'Role Reversal', 'Ventriloquy', 'Tactical Switch', 'Cooldown', 'Maintenance' },
-    DRG = { 'Spirit Link', 'Steady Wing', 'Restoring Breath', 'Smiting Breath', 'Deep Breathing', 'Dismiss' },
+    SMN = {},
+    BST = {},
+    PUP = MANEUVERS,
+    DRG = { 'Restoring Breath', 'Smiting Breath' },
 };
+-- The menus the game files with the abilities: not commands, never placed (and taken off a layout).
+M.CATEGORIES = { ['Blood Pact: Rage'] = true, ['Blood Pact: Ward'] = true, ['Ready'] = true };
+
+-- The buttons above the first pet bar: what every pet of the job shares (those you know), in order.
+M.STRIP_SLOTS = 10;
+M.STRIP = {
+    SMN = { 'Assault', 'Retreat', 'Release', 'Astral Flow', 'Divine Seal', "Avatar's Favor", 'Apogee', 'Mana Cede',
+        'Elemental Siphon' },
+    BST = { 'Fight', 'Heel', 'Stay', 'Leave', 'Sic', 'Reward', 'Familiar', 'Snarl', 'Spur', 'Run Wild' },
+    PUP = { 'Deploy', 'Retrieve', 'Deactivate', 'Repair', 'Overdrive', 'Maintenance', 'Role Reversal', 'Ventriloquy',
+        'Tactical Switch', 'Cooldown' },
+    DRG = { 'Spirit Link', 'Steady Wing', 'Deep Breathing', 'Dismiss', 'Spirit Surge' },
+};
+
 -- With no pet out (SMN: the summons you know, then these).
 M.NOPET = {
     SMN = {},
@@ -98,6 +115,16 @@ end
 
 function M.setNoPet(v)
     tbl('pet_opts').nopet = v;
+    save();
+end
+
+---Whether the shared commands are buttons above the pet bar (on to start), or slots on it.
+function M.stripOn()
+    return rget(rget(S(), 'pet_opts'), 'strip') ~= false;
+end
+
+function M.setStrip(on)
+    tbl('pet_opts').strip = on and true or false;
     save();
 end
 
@@ -334,15 +361,19 @@ function M.defaults(job, withPet)
         return out;
     end
     local cmds = {};
+    local onStrip = {};   -- the buttons' commands: never placed on a pet bar for you
+    for _, n in ipairs(M.STRIP[job] or {}) do onStrip[n] = true; cmds[n] = true; end
     for _, n in ipairs(M.COMMANDS[job] or {}) do
         cmds[n] = true;
         local a = ability(n);
-        if a and M.knows(a.id) then add(a); end
+        if a and not onStrip[n] and M.knows(a.id) then add(a); end
     end
     -- the pet's own moves: Blood Pacts (Rage, then Ward), Ready moves; by kind, then level (id)
     local moves = {};
     for _, e in ipairs(M.abilities().list) do
-        if not cmds[e.name] and not placed[e.name] and M.petHas(e.id) then moves[#moves + 1] = e; end
+        if not cmds[e.name] and not placed[e.name] and not M.CATEGORIES[e.name] and M.petHas(e.id) then
+            moves[#moves + 1] = e;
+        end
     end
     table.sort(moves, function (a, b) if a.type ~= b.type then return a.type < b.type; end return a.id < b.id; end);
     for _, e in ipairs(moves) do add({ kind = 'pet', id = e.id, name = e.name }); end
@@ -394,7 +425,8 @@ function M.fill(key, job, withPet)
     local seen = seenOf(key);
     local head = key:match('^PUP:([^/]+)/');
     if head then tbl('pet_last')['PUP_head_' .. head] = key; end
-    local changed = false;
+    local changed = M.tidy(t, seen, job);
+    if withPet then M.stripFill(job); end
     for _, a in ipairs(M.defaults(job, withPet)) do
         local k = actKey(a);
         if not seen[k] then
@@ -405,6 +437,71 @@ function M.fill(key, job, withPet)
         end
     end
     if changed then save(); end
+end
+
+---A layout put right: the menus (Blood Pact: Rage...) taken off; and, once, the shared commands placed before
+---there were buttons (they are on the buttons now). True when it changed.
+function M.tidy(t, seen, job)
+    local changed = false;
+    local strip = {};
+    local once = M.stripOn() and not seen['strip:moved'];
+    for _, n in ipairs(M.STRIP[job] or {}) do strip[n] = true; end
+    for k, v in pairs(t) do
+        local name = type(v) == 'table' and rawget(v, 'name') or nil;
+        if name and (M.CATEGORIES[name] or (once and strip[name])) then
+            t[k] = nil;
+            changed = true;
+        end
+    end
+    if once then seen['strip:moved'] = true; changed = true; end
+    return changed;
+end
+
+-- ------------------------------------------------------------------ the buttons above the pet bar
+
+local function strips() return tbl('pet_strip'); end
+
+---The buttons of a job (made when first needed).
+function M.strip(job)
+    local all = strips();
+    local t = rget(all, job);
+    if type(t) ~= 'table' then t = {}; all[job] = t; end
+    return t;
+end
+
+---Puts the shared commands you know and the buttons haven't had yet on them (once each).
+function M.stripFill(job)
+    if not M.stripOn() or not M.STRIP[job] then return; end
+    local t = M.strip(job);
+    local seen = seenOf('strip:' .. job);
+    local changed = false;
+    for _, n in ipairs(M.STRIP[job]) do
+        local a = ability(n);
+        if a and not seen[actKey(a)] and M.knows(a.id) then
+            seen[actKey(a)] = true;
+            changed = true;
+            for k = 1, M.STRIP_SLOTS do
+                if rget(t, 's' .. k) == nil then t['s' .. k] = copy(a); break; end
+            end
+        end
+    end
+    if changed then save(); end
+end
+
+---Whether a bar has the buttons above it: the first pet bar, buttons on, a pet job.
+function M.hasStrip(bar)
+    return M.stripOn() and M.row(bar) == 1 and M.state.job ~= nil and M.STRIP[M.state.job] ~= nil;
+end
+
+---How many buttons to lay out: up to the last one there (one more while something is dragged).
+function M.stripCount(dragging)
+    local job = M.state.job;
+    if not job then return 0; end
+    local t = rget(strips(), job);
+    local last = 0;
+    for k = 1, M.STRIP_SLOTS do if rget(t, 's' .. k) ~= nil then last = k; end end
+    if dragging then last = math.min(M.STRIP_SLOTS, last + 1); end
+    return last;
 end
 
 ---Builds a layout's defaults again (the one the pet bars show now unless key is given).
@@ -471,6 +568,10 @@ end
 
 ---What is in a pet bar's slot (set 'pet1', ...).
 function M.get(set, n)
+    if set == 'strip' then
+        local job = M.state.job;
+        return job and rget(rget(strips(), job), 's' .. n) or nil;
+    end
     local key = M.showingKey();
     if not key then return nil; end
     if key == M.state.job .. ':none' and M.noPet() == 'hide' then return nil; end   -- hidden: its keys do nothing
@@ -478,6 +579,14 @@ function M.get(set, n)
 end
 
 function M.put(set, n, what)
+    if set == 'strip' then
+        local job = M.state.job;
+        if not job then return; end
+        M.strip(job)['s' .. n] = copy(what);
+        if what then seenOf('strip:' .. job)[actKey(what)] = true; end
+        save();
+        return;
+    end
     local key = M.showingKey();
     if not key then return; end
     local t = M.layout(key);
@@ -504,7 +613,7 @@ end
 
 ---Ready charges now (BST): 0 .. M.READY_MAX, or nil when there is no Ready.
 M.readyCharges = function ()
-    local e = M.abilities().byName['Ready'] or M.abilities().byName['Sic'];
+    local e = M.abilities().byName['Sic'] or M.abilities().byName['Ready'];
     if not e then return nil; end
     local left = game().recast({ kind = 'pet', id = e.id, timer = e.timer });
     return math.max(0, M.READY_MAX - math.ceil(left / M.READY_CHARGE));
@@ -512,7 +621,7 @@ end
 
 local function usesCharge(a)
     if a.kind ~= 'pet' or NO_CHARGE[a.name or ''] then return false; end
-    if a.name == 'Sic' or a.name == 'Ready' then return true; end
+    if a.name == 'Sic' then return true; end
     return M.state.job == 'BST' and not M.PET_VERBS[a.name or ''];
 end
 

@@ -91,7 +91,7 @@ anything else, your main job.
 A hotbar marked **Pet** follows your pet: summon Ifrit and it shows Ifrit's Blood Pacts, call a jug pet and
 it shows that pet's Ready moves. Each pet keeps its own layout.
 
-<!-- screenshot: hotbar 3 as a pet bar with Ifrit out: Assault, Retreat, Release and his Blood Pacts -->
+<!-- screenshot: hotbar 3 as a pet bar with Ifrit out: Assault, Retreat, Release, Astral Flow as buttons above, his Blood Pacts on the bar -->
 
 - **Your pet bar**: the first time you play SMN, BST, PUP or DRG (main or support job), the first hotbar
   that's off becomes your pet bar and is turned on. The chat says which.
@@ -100,14 +100,30 @@ it shows that pet's Ready moves. Each pet keeps its own layout.
 - **With no pet out**, and on other jobs, pet bars are hidden. To keep a pet bar up with no pet, set
   **With no pet out** on the Hotbars page to *Summon list* (the table below) or *Last pet, dimmed*.
 
-**What's on it to start**
+**Pet commands above the bar**
+
+The commands every pet of your job shares are small buttons above your first pet bar. They're the same for
+every avatar or beast, and move and size with the bar.
+
+| Job | Buttons (those you know) |
+|---|---|
+| SMN | Assault, Retreat, Release, Astral Flow, Divine Seal (/WHM), Avatar's Favor, Apogee, Mana Cede, Elemental Siphon |
+| BST | Fight, Heel, Stay, Leave, Sic, Reward, Familiar, Snarl, Spur, Run Wild |
+| PUP | Deploy, Retrieve, Deactivate, Repair, Overdrive, Maintenance, Role Reversal, Ventriloquy, Tactical Switch, Cooldown |
+| DRG | Spirit Link, Steady Wing, Deep Breathing, Dismiss, Spirit Surge |
+
+Click one to use it. Drag them on, off and between, as hotbar slots. They have no keys: to press them with
+keys, turn off **Pet commands above the pet bar** on the Hotbars page and drag the commands onto any hotbar
+yourself (they aren't put on the pet bar for you).
+
+**What's on the pet bar to start**
 
 | Job | Pet out | No pet out (Summon list) |
 |---|---|---|
-| SMN | Assault, Retreat, Release, then the avatar's Blood Pacts | The avatars and spirits you can summon |
-| BST | Fight, Heel, Stay, Leave, Ready, Reward, then the pet's Ready moves | Call Beast, Bestial Loyalty, Charm |
-| PUP | Deploy, Retrieve, Deactivate, Repair, the maneuvers | Activate, Deus Ex Automata |
-| DRG | Spirit Link, Steady Wing, Restoring Breath, Dismiss | Call Wyvern |
+| SMN | The avatar's Blood Pacts: Rage, then Ward | The avatars and spirits you can summon |
+| BST | The pet's Ready moves | Call Beast, Bestial Loyalty, Charm |
+| PUP | The maneuvers | Activate, Deus Ex Automata |
+| DRG | Restoring Breath, Smiting Breath | Call Wyvern |
 
 Only what you know is placed. A pet move you get later (a new Blood Pact) goes in the first empty slot,
 once: drag one off and it stays off.
@@ -117,12 +133,13 @@ each automaton head and frame; the wyvern; and one for no pet out on each job. D
 on any bar. Clear these hotbars doesn't touch pet bars.
 
 **On the slots**
-- BST: the Ready charges left on Ready and each Ready move (3 at most, one each 30 s).
+- BST: the Ready charges left on Sic and each Ready move (3 at most, one each 30 s).
 - PUP: how many of each maneuver are up.
 - Pet actions grey out with no pet out, or when your pet doesn't have the move.
 
 **On the Hotbars page** (*Pet bars*): which pet's layout is showing, **With no pet out** (*Hide*, *Summon list*
-or *Last pet, dimmed*), **Copy from** another pet, and **Default** to start this pet's layout again.
+or *Last pet, dimmed*), **Pet commands above the pet bar**, **Copy from** another pet, and **Default** to start
+this pet's layout again.
 
 The design and the reasons: [Pet hotbars: design](pet-hotbar.md).
 

@@ -458,6 +458,10 @@ local function hotbarsPage(ctx)
         modes[#modes + 1] = { NOPET[m], function () pets.setNoPet(m); end };
     end
     choice(ctx, '##xc_petnone', 'With no pet out', nil, NOPET[pets.noPet()], modes);
+    if type(get(u, 'pet_opts')) ~= 'table' then u.pet_opts = {}; end
+    toggle(ctx, get(u, 'pet_opts'), 'strip', 'Pet commands above the pet bar',
+        'Assault, Fight, Deploy...: buttons shared by every pet. Off: on the pet bar, for its keys.',
+        function () pets.setStrip(get(get(u, 'pet_opts'), 'strip') ~= false); end, nil, true);
     if petNow then
         local from = {};
         for _, k in ipairs(pets.keys()) do

@@ -23,6 +23,7 @@ local ABIL = {
     [20] = { 'Deploy', 2 }, [21] = { 'Retrieve', 2 }, [22] = { 'Deactivate', 2 }, [23] = { 'Repair', 1 },
     [24] = { 'Fire Maneuver', 1 }, [25] = { 'Ice Maneuver', 1 }, [26] = { 'Activate', 1 },
     [30] = { 'Call Wyvern', 1 }, [31] = { 'Spirit Link', 1 }, [32] = { 'Dismiss', 1 },
+    [40] = { 'Blood Pact: Rage', 6 }, [41] = { 'Blood Pact: Ward', 9 }, [42] = { 'Astral Flow', 1 },
     [100] = { 'Punch', 6 }, [101] = { 'Fire II', 6 }, [102] = { 'Healing Ruby', 9 }, [103] = { 'Burning Strike', 6 },
     [110] = { 'Foot Kick', 10 }, [111] = { 'Whirl Claws', 10 },
 };
@@ -201,34 +202,89 @@ test('SMN with no avatar: the summons you know (Summon list)', function ()
     eq(names('pet1'), 'Carbuncle,Ifrit,-,-,-,-,-,-,-,-,-,-');
 end);
 
-test('SMN: an avatar gets its commands, then its pacts (Rage, then Ward), after the server lists them', function ()
+local function strip()
+    local out = {};
+    for n = 1, 10 do local v = hb.get('strip', n); out[n] = v and v.name or '-'; end
+    return table.concat(out, ',');
+end
+
+test('SMN: the pacts on the pet bar (Rage, then Ward), after the server lists them; the menus never', function ()
     reset();
-    for _, id in ipairs({ 1, 2, 3 }) do known[id] = true; end
+    for _, id in ipairs({ 1, 2, 3, 42 }) do known[id] = true; end
     tick();
     petIdx, petName = 0x700, 'Ifrit';
-    for _, id in ipairs({ 100, 101, 102 }) do petKnown[id] = true; end
+    for _, id in ipairs({ 40, 41, 100, 101, 102 }) do petKnown[id] = true; end
     tick(0.3);
     hb.get('pet1', 1);
     eq(pets.state.key, 'SMN:Ifrit');
     eq(names('pet1'), '-,-,-,-,-,-,-,-,-,-,-,-', 'nothing yet: the moves follow the pet');
     tick(2);
-    eq(names('pet1'), 'Assault,Retreat,Release,Punch,Fire II,Healing Ruby,-,-,-,-,-,-');
-    eq(hb.get('pet1', 4).kind, 'pet', 'a pact is sent with /pet');
+    eq(names('pet1'), 'Punch,Fire II,Healing Ruby,-,-,-,-,-,-,-,-,-', 'no Blood Pact: Rage / Ward, no commands');
+    eq(hb.get('pet1', 1).kind, 'pet', 'a pact is sent with /pet');
+end);
+
+test('the buttons above the pet bar: what every pet of the job shares, once each', function ()
+    reset();
+    for _, id in ipairs({ 1, 2, 3, 42 }) do known[id] = true; end
+    petIdx, petName = 0x700, 'Ifrit';
+    tick(); pets.update(); tick(); pets.update();
+    eq(strip(), 'Assault,Retreat,Release,Astral Flow,-,-,-,-,-,-');
+    eq(pets.hasStrip(3), true, 'over the first pet bar');
+    eq(pets.stripCount(false), 4); eq(pets.stripCount(true), 5, 'one more while dragging');
+    eq(hb.get('strip', 1).kind, 'pet', 'Assault: /pet'); eq(hb.get('strip', 4).kind, 'ja', 'Astral Flow: /ja');
+    hb.put('strip', 2, nil);
+    tick(); pets.update();
+    eq(strip(), 'Assault,-,Release,Astral Flow,-,-,-,-,-,-', 'one taken off stays off');
+    petIdx, petName = 0x701, 'Garuda';
+    tick(); pets.update(); tick(); pets.update();
+    eq(strip(), 'Assault,-,Release,Astral Flow,-,-,-,-,-,-', 'the same for every avatar');
+    hb.put(1, 1, hb.get('strip', 1)); hb.put('strip', 1, nil);
+    eq(hb.get(1, 1).name, 'Assault', 'dragged to a job bar');
+end);
+
+test('buttons off: none, and the commands are not put on the pet bar (you place them)', function ()
+    reset();
+    for _, id in ipairs({ 1, 2, 3 }) do known[id] = true; end
+    pets.setStrip(false);
+    petIdx, petName = 0x700, 'Ifrit';
+    petKnown[100] = true;
+    tick(); pets.update(); tick(); pets.update();
+    eq(pets.hasStrip(3), false);
+    eq(names('pet1'), 'Punch,-,-,-,-,-,-,-,-,-,-,-');
+    pets.setStrip(true);
+    tick(); pets.update();
+    eq(pets.hasStrip(3), true);
+    pets.setStrip(false);
+    tick(); pets.update();
+    eq(names('pet1'), 'Punch,-,-,-,-,-,-,-,-,-,-,-', 'nothing moved back');
+end);
+
+test('a layout from before the buttons: its shared commands and the menus taken off, once', function ()
+    reset();
+    S.pet_opts = { setup = true }; S.pet_bars = { b3 = true };
+    S.pet_layouts = { ['SMN:Carbuncle'] = {
+        r1s1 = { kind = 'pet', id = 1, name = 'Assault' }, r1s2 = { kind = 'pet', id = 40, name = 'Blood Pact: Rage' },
+        r1s3 = { kind = 'pet', id = 100, name = 'Punch' } } };
+    petIdx, petName = 0x700, 'Carbuncle';
+    tick(); pets.update(); tick(); pets.update();
+    eq(names('pet1'), '-,-,Punch,-,-,-,-,-,-,-,-,-');
+    hb.put('pet1', 1, { kind = 'pet', id = 1, name = 'Assault' });
+    tick(); pets.update();
+    eq(hb.get('pet1', 1).name, 'Assault', 'put back by you: kept');
 end);
 
 test('a new pact later goes in the first empty slot, once; one you take off stays off', function ()
     reset();
-    for _, id in ipairs({ 1, 2, 3 }) do known[id] = true; end
     petIdx, petName = 0x700, 'Ifrit';
-    petKnown[100] = true;
+    petKnown[100], petKnown[101] = true, true;
     tick(); hb.get('pet1', 1); tick();
-    eq(names('pet1'), 'Assault,Retreat,Release,Punch,-,-,-,-,-,-,-,-');
-    hb.put('pet1', 2, nil);   -- Retreat off
+    eq(names('pet1'), 'Punch,Fire II,-,-,-,-,-,-,-,-,-,-');
+    hb.put('pet1', 1, nil);   -- Punch off
     petKnown[103] = true;     -- Burning Strike, a level later
     tick();
-    eq(names('pet1'), 'Assault,Burning Strike,Release,Punch,-,-,-,-,-,-,-,-');
+    eq(names('pet1'), 'Burning Strike,Fire II,-,-,-,-,-,-,-,-,-,-');
     tick();
-    eq(names('pet1'), 'Assault,Burning Strike,Release,Punch,-,-,-,-,-,-,-,-', 'Retreat not put back');
+    eq(names('pet1'), 'Burning Strike,Fire II,-,-,-,-,-,-,-,-,-,-', 'Punch not put back');
 end);
 
 test('each avatar keeps its own layout; release shows the summons again (Summon list)', function ()
@@ -261,14 +317,13 @@ end);
 
 test('no pet: dim shows the last pet greyed, hide hides', function ()
     reset();
-    known[1] = true;
     petIdx, petName = 0x700, 'Ifrit';
     petKnown[100] = true;
     tick(); hb.get('pet1', 1); tick(); pets.update();
     petIdx, petName = 0, '';
     pets.setNoPet('dim');
     tick();
-    eq(hb.get('pet1', 1).name, 'Assault', 'the last pet');
+    eq(hb.get('pet1', 1).name, 'Punch', 'the last pet');
     eq(pets.dimmed(), true);
     eq(pets.unusable(game.resolve(hb.get('pet1', 1))), true, 'no pet: greyed');
     pets.setNoPet('hide');
@@ -276,7 +331,7 @@ test('no pet: dim shows the last pet greyed, hide hides', function ()
     eq(pets.hidden(3), true);
 end);
 
-test('BST: commands, then the jug pet\'s Ready moves; Ready charges', function ()
+test('BST: the jug pet\'s Ready moves on the bar, its commands on the buttons; Ready charges', function ()
     reset();
     main = 9;
     pets.setNoPet('summons');
@@ -284,14 +339,15 @@ test('BST: commands, then the jug pet\'s Ready moves; Ready charges', function (
     tick();
     eq(names('pet1'), 'Call Beast,Charm,-,-,-,-,-,-,-,-,-,-', 'no pet');
     petIdx, petName = 0x700, 'CourierCarrie';
-    petKnown[110], petKnown[111] = true, true;
+    petKnown[14], petKnown[110], petKnown[111] = true, true, true;
     tick(); hb.get('pet1', 1); tick();
-    eq(names('pet1'), 'Fight,Heel,Stay,Leave,Ready,Reward,Foot Kick,Whirl Claws,-,-,-,-');
+    eq(names('pet1'), 'Foot Kick,Whirl Claws,-,-,-,-,-,-,-,-,-,-', 'no Ready (a menu)');
+    eq(strip(), 'Fight,Heel,Stay,Leave,Reward,-,-,-,-,-');
     eq(pets.state.key, 'BST:CourierCarrie');
     readyLeft = 40;   -- 3 charges of 30 s: 40 s to full is one left
-    local kick = game.resolve(hb.get('pet1', 7));
+    local kick = game.resolve(hb.get('pet1', 1));
     eq(pets.badge(kick), '1', 'charges');
-    eq(pets.badge(game.resolve(hb.get('pet1', 1))), nil, 'Fight uses none');
+    eq(pets.badge(game.resolve(hb.get('strip', 1))), nil, 'Fight uses none');
     eq(pets.hasCharge(kick), true, 'a charge left: no recast sweep');
     readyLeft = 75;
     eq(pets.unusable(kick), true, 'no charge');
@@ -300,7 +356,7 @@ test('BST: commands, then the jug pet\'s Ready moves; Ready charges', function (
     eq(pets.badge(kick), '3');
     eq(pets.unusable(kick), false);
     petKnown[111] = nil;
-    eq(pets.unusable(game.resolve(hb.get('pet1', 8))), true, 'a move this pet lacks');
+    eq(pets.unusable(game.resolve(hb.get('pet1', 2))), true, 'a move this pet lacks');
 end);
 
 test('a support job pet: WAR/BST charms into the BST layouts', function ()
@@ -332,15 +388,16 @@ test('PUP: head and frame from 0x044 pick the layout; a new frame starts from th
     tick(); hb.get('pet1', 1); tick();
     eq(pets.state.key, 'PUP:Valoredge/Sharpshot');
     eq(pets.label(pets.state.key), 'Valoredge / Sharpshot');
-    eq(names('pet1'), 'Deploy,Retrieve,Deactivate,Repair,Fire Maneuver,Ice Maneuver,-,-,-,-,-,-');
+    eq(names('pet1'), 'Fire Maneuver,Ice Maneuver,-,-,-,-,-,-,-,-,-,-');
+    eq(strip(), 'Deploy,Retrieve,Deactivate,Repair,-,-,-,-,-,-');
     hb.put('pet1', 12, { kind = 'ma', id = 1, name = 'Cure' });
     pkt(2, 0x20);
     tick(); hb.get('pet1', 1);
     eq(pets.state.key, 'PUP:Valoredge/Frame 32');
     eq(hb.get('pet1', 12).name, 'Cure', 'from the last Valoredge layout');
     buffs = { 300, 300, 301 };
-    eq(pets.badge(game.resolve(hb.get('pet1', 5))), '2', 'two Fire Maneuvers up');
-    eq(pets.badge(game.resolve(hb.get('pet1', 6))), '1');
+    eq(pets.badge(game.resolve(hb.get('pet1', 1))), '2', 'two Fire Maneuvers up');
+    eq(pets.badge(game.resolve(hb.get('pet1', 2))), '1');
 end);
 
 test('DRG: one wyvern layout; no wyvern: Call Wyvern', function ()
@@ -353,17 +410,17 @@ test('DRG: one wyvern layout; no wyvern: Call Wyvern', function ()
     petIdx, petName = 0x700, 'Puff';
     tick(); hb.get('pet1', 1); tick();
     eq(pets.state.key, 'DRG:wyvern');
-    eq(names('pet1'), 'Spirit Link,Dismiss,-,-,-,-,-,-,-,-,-,-');
+    eq(names('pet1'), '-,-,-,-,-,-,-,-,-,-,-,-');
+    eq(strip(), 'Spirit Link,Dismiss,-,-,-,-,-,-,-,-');
 end);
 
 test('a second pet bar shows row 2: what did not fit in row 1', function ()
     reset();
     S.pet_opts = { setup = true };
     pets.setPetBar(3, true); pets.setPetBar(4, true);
-    known[1] = true;
     petIdx, petName = 0x700, 'Ifrit';
     tick(); hb.get('pet1', 1); tick();
-    for n = 2, 12 do hb.put('pet1', n, { kind = 'ma', id = 1, name = 'Cure' }); end
+    for n = 1, 12 do hb.put('pet1', n, { kind = 'ma', id = 1, name = 'Cure' }); end
     petKnown[100] = true;
     tick();
     eq(hb.get('pet2', 1).name, 'Punch', 'row 1 full: row 2');
@@ -371,12 +428,12 @@ end);
 
 test('reset builds the defaults again; copy from puts another pet\'s layout on', function ()
     reset();
-    known[1] = true;
+    petKnown[100] = true;
     petIdx, petName = 0x700, 'Ifrit';
     tick(); hb.get('pet1', 1); tick();
     hb.put('pet1', 1, nil);
     pets.reset();
-    eq(hb.get('pet1', 1).name, 'Assault');
+    eq(hb.get('pet1', 1).name, 'Punch');
     petIdx, petName = 0x701, 'Garuda';
     tick(); hb.get('pet1', 1); tick();
     hb.put('pet1', 5, { kind = 'ma', id = 1, name = 'Cure' });
@@ -389,23 +446,23 @@ end);
 
 test('a pet slot dragged onto a job bar and back: the two sets swap', function ()
     reset();
-    known[1] = true;
+    petKnown[100] = true;
     petIdx, petName = 0x700, 'Ifrit';
     tick(); hb.get('pet1', 1); tick();
     local a = hb.get('pet1', 1);
     local other = hb.get(1, 1);
     hb.put(1, 1, a); hb.put('pet1', 1, other);
-    eq(hb.get(1, 1).name, 'Assault', 'on the job bar');
+    eq(hb.get(1, 1).name, 'Punch', 'on the job bar');
     eq(hb.get('pet1', 1), nil, 'gone from the pet bar');
 end);
 
 test('the job sets never hold pet slots, and Clear leaves the pet layouts', function ()
     reset();
-    known[1] = true;
+    petKnown[100] = true;
     petIdx, petName = 0x700, 'Ifrit';
     tick(); hb.get('pet1', 1); tick();
     hb.clear();
-    eq(hb.get('pet1', 1).name, 'Assault');
+    eq(hb.get('pet1', 1).name, 'Punch');
 end);
 
 return results;

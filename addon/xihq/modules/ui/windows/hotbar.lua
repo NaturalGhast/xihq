@@ -71,7 +71,9 @@ function M.box(bar)
     local left = (M.S and (data.cycles(bar) or data.opt('numbers', false) or (pt and pt.isPetBar(bar)))) and NUM_W or 0;
     local right = (bar == 1) and LOCK_W or 0;
     local pad = math.max(left, right);
-    return pad * 2 + c * (SIZE + GAP) - GAP, rows * (SIZE + GAP) - GAP, pad, left, right;
+    -- the first pet bar: the shared pet commands as buttons above its slots (windows/petstrip.lua)
+    local top = (pt and M.S) and require('modules.ui.windows.petstrip').height(bar, c * (SIZE + GAP) - GAP) or 0;
+    return pad * 2 + c * (SIZE + GAP) - GAP, rows * (SIZE + GAP) - GAP + top, pad, left, right, top;
 end
 
 ---Uses what is in a bar's slot (its key or a click): the slot of the set the bar shows.
@@ -139,14 +141,16 @@ local function face(d, x0, y0, x1, y1, a, icon, hover)
 end
 
 -- The recast: FFXIV's sweep (dark, clearing clockwise) and the seconds left.
-local function recastOver(dl, x0, y0, x1, y1, a, left, s)
+local function recastOver(dl, x0, y0, x1, y1, a, left, s, size)
     local done = M.recastDone(a, left);
     local k = math.max(1, math.min(81, 1 + math.floor(done * 80)));
     if not theme.piece(dl, M.PIECE.recast, x0, y0, x1, y1, nil, k) then
         dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.6), 6 * s);
     end
-    W.textCentre(dl, (x0 + x1) / 2, (y0 + y1) / 2 - 10 * s, W.fmtTime(left), theme.C.title, 17, true, true);
+    size = size or 17;
+    W.textCentre(dl, (x0 + x1) / 2, (y0 + y1) / 2 - size * 0.6 * s, W.fmtTime(left), theme.C.title, size, true, true);
 end
+M.face, M.recastOver = face, recastOver;   -- the pet buttons' (windows/petstrip.lua)
 
 -- The extras: (paging) a slim chevron pair with the page shown between, or (numbers) the page alone, just
 -- left of the slots; bar 1's lock just right of them, centred on the bar's height.
@@ -206,8 +210,12 @@ local function drawBar(bar, win)
     local s = win.s;
     local dl = win.dl;
     local me = game.me();
-    local _, h, left = M.box(bar);   -- left: where the slots start (the pad)
-    side(bar, win, h * s);
+    local w, h, left, _, _, top = M.box(bar);   -- left: where the slots start (the pad); top: the pet buttons
+    if top > 0 then
+        require('modules.ui.windows.petstrip').draw(bar, win, left, w - left * 2, M);
+        win = { x = win.x, y = win.y + top * s, w = win.w, h = win.h, s = s, dl = dl };
+    end
+    side(bar, win, (h - top) * s);
     local set = M.shown(bar);
     local locked = M.locked();
     local hideEmpty = data.opt('hide_empty', false) and not W.drag;
