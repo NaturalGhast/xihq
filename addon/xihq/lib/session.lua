@@ -35,14 +35,14 @@ function M.packet_in()
     M.lastIn, M.quiet = t, false;
 end
 
----Whether a session is on now; when not, why ('login': not in the world). With the login state
+---Whether a session is on now; when not, why ('login N': not in the world, N the login state). With the login state
 ---unreadable it counts as on.
 function M.active()
     local st = M.loginStatus();
     if st == nil then return true; end
     if st ~= 2 then
         M.lastIn, M.quiet = nil, false;   -- the next session starts afresh
-        return false, 'login';
+        return false, 'login ' .. st;
     end
     if not M.quiet and M.lastIn and M.clock() - M.lastIn >= M.QUIET then
         M.quiet = true;

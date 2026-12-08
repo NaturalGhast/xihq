@@ -6239,14 +6239,33 @@ test('zoning: through a zone line (0x05E) the name goes up at the zone-out and t
     Z.title = nil;
     Z.zoneIn(231, false, Z.outAt + 2);
     eq(Z.title and Z.title.zone, 231, 'a different zone: its name');
-    -- a Mog House door leads back into the zone: nothing up until the zone-in
+    -- a Mog House door ("zm.." back into the zone): "Mog House" up at the zone-out, kept at the zone-in
     Z.reset(); Z.S = {};
     Z.packet_out(line('zmr0'));
-    eq(Z.heading, nil, 'same zone: not guessed');
-    Z.zoneOut(5);
-    eq(Z.title, false, 'nothing up');
-    Z.zoneIn(100, true, 6);
-    eq(Z.title and Z.title.place, 'Mog House', 'the zone-in says');
+    eq(Z.heading and Z.heading.mog, true, 'a Mog House door');
+    Z.zoneOut(Z.heading.at + 0.2);
+    eq(Z.title and Z.title.place, 'Mog House', 'its name up at the zone-out');
+    eq(Z.title.zone, 100, 'over its zone');
+    Z.title = nil;
+    Z.zoneIn(100, true, Z.outAt + 3);
+    eq(Z.title, nil, 'kept at the zone-in');
+    -- the way out ("zmrq"): 0x17 0 is out into its own zone; another area waits for the zone-in
+    local function exitLine(n)
+        local d = string.char(0x5E, 0x0A, 0, 0) .. 'zmrq' .. string.rep('\0', 0x20);
+        return { id = 0x05E, data = d:sub(1, 0x17) .. string.char(n) .. d:sub(0x19) };
+    end
+    Z.reset(); Z.S = {};
+    Z.packet_out(exitLine(0));
+    eq(Z.heading and Z.heading.zone, 100, 'out into its own zone');
+    eq(Z.heading.mog, false, 'not the Mog House');
+    Z.packet_out(exitLine(3));
+    eq(Z.heading, nil, 'to another area: not known');
+    -- a Mog House known at the zone-out, the zone-in not one: its own name
+    Z.packet_out(line('zmr0'));
+    Z.zoneOut(Z.heading.at + 0.2);
+    Z.title = nil;
+    Z.zoneIn(100, false, Z.outAt + 2);
+    eq(Z.title and Z.title.place, nil, 'not the Mog House after all: the zone');
     -- a zone line long ago, then a warp: not that line's zone
     Z.reset(); Z.S = {};
     Z.packet_out(line('z2s0'));
@@ -6300,6 +6319,59 @@ test('zone title: up through the black screen from the zone-out; a zone-out with
     Z.playerShown, zt.zoneName, zt.clock, Z.clock, Z.currentZone, zl.TO =
         realShown, realName, realClock, realZClock, realZone, realTO;
     Z.reset();
+end);
+
+test('zone title: Cinzel when installed, its metrics from the file, the lower case smaller, a long name fitted', function ()
+    local zt = require('modules.ui.zonetitle');
+    -- a font file's tables: head (units per em), hhea (ascent, descent), OS/2 (capital height)
+    local function be16(v) if v < 0 then v = v + 65536; end return string.char(math.floor(v / 256) % 256, v % 256); end
+    local function be32(v)
+        return string.char(math.floor(v / 16777216) % 256, math.floor(v / 65536) % 256, math.floor(v / 256) % 256, v % 256);
+    end
+    local head = string.rep('\0', 18) .. be16(1000) .. string.rep('\0', 32);
+    local hhea = string.rep('\0', 4) .. be16(1000) .. be16(-200) .. string.rep('\0', 28);
+    local os2 = be16(4) .. string.rep('\0', 86) .. be16(700) .. string.rep('\0', 6);
+    local d0 = 12 + 3 * 16;
+    local file = be32(0x00010000) .. be16(3) .. string.rep('\0', 6)
+        .. 'head' .. be32(0) .. be32(d0) .. be32(#head)
+        .. 'hhea' .. be32(0) .. be32(d0 + #head) .. be32(#hhea)
+        .. 'OS/2' .. be32(0) .. be32(d0 + #head + #hhea) .. be32(#os2)
+        .. head .. hhea .. os2;
+    local m = zt.fontMetrics(file);
+    eq(m and math.abs(m.cap - 700 / 1200) < 1e-9, true, 'capital height of the line');
+    eq(m and math.abs(m.base - 1000 / 1200) < 1e-9, true, 'baseline of the line');
+    eq(zt.fontMetrics('junk'), nil, 'not a font');
+    -- installed: the name in Cinzel Decorative, the region in Cinzel
+    local realExists, realDirs = ashita.fs.exists, zt.displayDirs;
+    local fonts = {};
+    local realAdd, realPush, realPop, realCalc = imgui.AddFontFromFileTTF, imgui.PushFont, imgui.PopFont, imgui.CalcTextSize;
+    local px = 16;
+    imgui.PushFont = function (_, size) px = size or 16; end
+    imgui.PopFont = function () end
+    imgui.CalcTextSize = function (t) return #tostring(t) * px * 0.6, px; end
+    imgui.AddFontFromFileTTF = function (path) fonts[path] = fonts[path] or { path = path }; return fonts[path]; end
+    zt.displayDirs = function () return { 'X:\\f\\' }; end
+    ashita.fs.exists = function (path) return path == 'X:\\f\\CinzelDecorative-Bold.otf' or path == 'X:\\f\\Cinzel-Bold.otf'; end
+    zt.resetFonts();
+    local N = zt.layout('New Gridania', 100, nil, true, 'name');
+    eq(zt.faceName(N.how), 'CinzelDecorative-Bold.otf', 'the name in Cinzel Decorative');
+    eq(N.runs[1].t, 'N', 'a capital as it is');
+    eq(N.runs[2].t, 'e', 'the lower case kept (its plain capital)');
+    eq(math.abs(N.runs[2].px - N.runs[1].px * zt.DISPLAY_SMALL) < 1e-9, true, 'drawn smaller');
+    local R = zt.layout('GRIDANIA', 30, 24, false, 'region');
+    eq(zt.faceName(R.how), 'Cinzel-Bold.otf', 'the region in Cinzel');
+    -- too wide for the screen: smaller to fit
+    local F = zt.fitted('New Gridania', 100, nil, true, 'name', N.w);
+    eq(F.w <= N.w * zt.FIT * 1.02, true, 'fits (to a whole pixel size)');
+    eq(F.cap < 100, true, 'smaller');
+    -- not installed: Jupiter or a serif, as before
+    ashita.fs.exists = function () return false; end
+    zt.resetFonts();
+    local J = zt.layout('New Gridania', 100, nil, true, 'name');
+    eq(zt.faceName(J.how) ~= 'CinzelDecorative-Bold.otf', true, 'no Cinzel');
+    ashita.fs.exists, zt.displayDirs, imgui.AddFontFromFileTTF = realExists, realDirs, realAdd;
+    imgui.PushFont, imgui.PopFont, imgui.CalcTextSize = realPush, realPop, realCalc;
+    zt.resetFonts();
 end);
 
 test('zoning: never left hidden (a zone that fails, a load that never ends), and off means no fade', function ()

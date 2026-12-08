@@ -3,7 +3,8 @@
 * load, and fades back in once you're standing in the new zone. The chat stays. The zone's name shows over
 * the loading screen from the moment the new zone is known (modules/ui/zonetitle).
 *
-*   0x05E out   walking into a zone line: its four-character id at 0x04 (lib/zonelines: where it leads)
+*   0x05E out   walking into a zone line: its four-character id at 0x04 (lib/zonelines: where it leads);
+*               "zm.." a Mog House door, "zmrq" its way out (0x17: 0 out into its own zone)
 *   0x00B in    leaving the zone (the server's answer to a zone line, a warp, a logout)
 *   0x00A in    the new zone: its id at 0x30 (u16), 1 at 0x80 in a Mog House
 *
@@ -23,8 +24,8 @@ local M = {
     mog      = false,    -- in a Mog House
     title    = nil,      -- the zone being loaded, to show: { zone, mog, place, at } (zonetitle takes it);
                          -- false: the one on screen goes
-    heading  = nil,      -- the zone line just walked into: { zone (where it leads), from, at }
-    shown    = nil,      -- the zone whose name went up at the zone-out (the zone-in keeps it)
+    heading  = nil,      -- the zone line just walked into: { zone (where it leads), mog, from, at }
+    shown    = nil,      -- the name that went up at the zone-out: { zone, mog } (the zone-in keeps it)
     arrivedAt = nil,     -- when the last load ended (the title fades from then)
     away     = 0,        -- out of a game session (lib/session): 0 in one, 1 out, fading between
 };
@@ -42,6 +43,11 @@ M.clock = function () return os.clock(); end
 
 local session = require('lib.session');
 local zonelines = require('lib.zonelines');
+
+local function dlog(fmt, ...)
+    local args = { ... };
+    pcall(function () require('lib.debug').log(fmt, unpack(args)); end);
+end
 ---Whether a game session is on (and why not): logged in, the server talking.
 M.sessionOn = function () return session.active(); end
 
@@ -82,14 +88,23 @@ end
 
 -- ---------------------------------------------------------------- what happens
 
----Walked into a zone line (line: its four-character id): where it leads, for the zone-out.
-function M.heads(line, t)
+---Walked into a zone line (line: its four-character id; exit: byte 0x17, the way out of a Mog House):
+---where it leads, for the zone-out.
+function M.heads(line, t, exit)
     t = t or M.clock();
     local from = M.currentZone();
     local to = zonelines.to(from, line) or zonelines.to(from, line:reverse());
-    -- one that leads back into the same zone (a Mog House door): the zone-in says which
-    if to and to ~= from then M.heading = { zone = to, from = from, at = t };
+    local mog = false;
+    if line == 'zmrq' or line == 'qrmz' then
+        -- out of the Mog House: 0 is out into its own zone; another area isn't known until the zone-in
+        if exit == 0 then to = from; end
+    elseif to ~= nil and to == from and (line:match('^zm') or line:match('mz$')) then
+        mog = true;   -- a Mog House door
+    end
+    if to then M.heading = { zone = to, mog = mog, from = from, at = t };
     else M.heading = nil; end
+    dlog('zone line "%s" (exit %s) in %s: %s', line, tostring(exit), tostring(from),
+        to and (tostring(to) .. (mog and ', Mog House' or '')) or 'not known');
 end
 
 ---Leaving the zone: the UI fades out. Through a zone line, the new zone's name goes up now.
@@ -100,9 +115,12 @@ function M.zoneOut(t)
     local h = M.heading;
     M.heading = nil;
     if h and t - h.at >= 0 and t - h.at <= M.HEADING_FOR then
-        M.title, M.shown = { zone = h.zone, mog = false, at = t }, h.zone;
+        M.title = { zone = h.zone, mog = h.mog, place = h.mog and 'Mog House' or nil, at = t };
+        M.shown = { zone = h.zone, mog = h.mog };
+        dlog('zone out: the name up (%d%s)', h.zone, h.mog and ', Mog House' or '');
     else
         M.title, M.shown = false, nil;
+        dlog('zone out: the new zone not known yet');
     end
 end
 
@@ -114,8 +132,9 @@ function M.zoneIn(zone, mog, t)
     M.state, M.inAt, M.sawGone = 'loading', t, false;
     M.pending = { zone = zone, mog = mog };
     -- the name already up since the zone-out: it stays
-    local kept = M.shown ~= nil and M.shown == zone and not mog;
+    local kept = M.shown ~= nil and M.shown.zone == zone and M.shown.mog == mog;
     M.shown = nil;
+    dlog('zone in: %s%s%s', tostring(zone), mog and ', Mog House' or '', kept and ' (its name already up)' or '');
     if zone ~= nil and not kept then
         M.title = { zone = zone, mog = mog, place = mog and 'Mog House' or nil, at = t };
     end
@@ -134,12 +153,17 @@ end
 -- once in one again.
 local function tickAway(t)
     local on, why = M.sessionOn();
+    if not on and why ~= M.wasWhy then
+        M.wasWhy = why;
+        if M.wasOn == false then dlog('session: off (%s)', tostring(why)); end
+    end
     -- a logout's 0x00B: at the title nothing is loading (the session rule keeps the UI away)
     if M.state == 'out' and session.atTitle() then
         M.state, M.alpha, M.pending, M.why = 'idle', 1, nil, 'logged out';
     end
     if on ~= M.wasOn then
         M.wasOn = on;
+        if on then M.wasWhy = nil; end
         pcall(function ()
             require('lib.debug').log('session: %s', on and 'on' or ('off (' .. tostring(why) .. ')'));
         end);
@@ -225,7 +249,7 @@ end
 function M.packet_out(e)
     if e.id == 0x05E then
         local s = e.data;
-        if type(s) == 'string' and #s >= 8 then M.heads(s:sub(5, 8)); end
+        if type(s) == 'string' and #s >= 8 then M.heads(s:sub(5, 8), nil, s:byte(0x17 + 1)); end
     end
 end
 
@@ -254,7 +278,7 @@ end
 function M.reset()
     M.state, M.alpha, M.zone, M.mog, M.title, M.pending, M.arrivedAt = 'idle', 1, nil, false, nil, nil, nil;
     M.heading, M.shown = nil, nil;
-    M.away, M.awayT, M.wasOn = 0, nil, nil;
+    M.away, M.awayT, M.wasOn, M.wasWhy = 0, nil, nil, nil;
 end
 
 return M;
