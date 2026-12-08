@@ -18,9 +18,9 @@ them. They page through sets, keep a set for each job, and lock so nothing is dr
   element's colour. Hover to see which and how long is left.
   - Pet moves open and close chains too: Blood Pacts, Ready moves and automaton weapon skills, from your
     pet or a party member's. Wyvern breaths don't chain.
-  - Only spells a burst makes stronger light up. Cure I–VI light only on an undead target, on servers
-    with an [undead list](servers.md#your-servers-undead-list); Curaga, Dia and Flash never do. Blue
-    magic lights only under Burst Affinity or Azure Lore.
+  - Only spells a burst helps light up: damage spells, and enfeebles (more accuracy on a burst). Cure I–VI
+    light only on an undead target, on servers with an [undead list](servers.md#your-servers-undead-list);
+    Curaga and enhancing magic never do. Blue magic lights only under Burst Affinity or Azure Lore.
 - Hover over a slot for the action's tooltip: what it is, its cost, cast and recast times, and its
   description.
 
