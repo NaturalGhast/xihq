@@ -55,6 +55,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.iconpick').def);
     wm.register(require('modules.ui.windows.moogle').def);
     wm.register(require('modules.ui.windows.mogstore').def);
+    wm.register(require('modules.ui.windows.delivery').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.
@@ -119,7 +120,7 @@ function M.init(settings, opts)
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     -- the Log Out / Exit Game box: never up again on loading, only when asked
     local okW, wins = pcall(rawget, settings, 'windows');
-    for _, id in ipairs({ 'logout', 'confirm', 'ko', 'moogle', 'mogstore' }) do
+    for _, id in ipairs({ 'logout', 'confirm', 'ko', 'moogle', 'mogstore', 'delivery' }) do
         local st = okW and type(wins) == 'table' and rawget(wins, id) or nil;
         if type(st) == 'table' then st.open = false; end
     end
@@ -130,6 +131,7 @@ function M.init(settings, opts)
     -- the Mog House Moogle's menus in XIHQ's windows, answered with the game's own cursor and Enter
     require('modules.ui.windows.moogle').init(wm);
     require('modules.ui.windows.mogstore').init(wm);
+    require('modules.ui.windows.delivery').init(wm);
     require('modules.ui.moogle').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     -- K.O.: XIHQ's box in place of the game's; Return to Home Point presses Enter for the game's K.O. menu
     local ko = require('modules.ui.windows.ko');

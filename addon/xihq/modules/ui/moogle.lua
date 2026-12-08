@@ -1,9 +1,11 @@
 --[[
 * XIHQ - the Mog House Moogle's menus in XIHQ's windows: the game's "myroom" menu (Storage, Delivery Box,
 * Change Jobs, Gardening, Layout, Open Mog House, Remodel), its Storage list ("storage") and Change Jobs
-* ("jobchang", then the job list "jobcsel"). The game's own menus stay open underneath and do the work; XIHQ
-* shows them and answers them as a player would. The bags themselves (Mog Safe, Satchel, Wardrobe ...) open in
-* XIHQ's own window, which moves items with the game's item-move packet (windows/mogstore).
+* ("jobchang", then the job list "jobcsel") and Delivery Box ("mogpost": Receive / Send). The game's own menus
+* stay open underneath and do the work; XIHQ shows them and answers them as a player would. The bags themselves
+* (Mog Safe, Satchel, Wardrobe ...) open in XIHQ's own window, which moves items with the game's item-move packet
+* (windows/mogstore); Receive and Send open XIHQ's Delivery Box, which speaks to the server itself
+* (modules/ui/delivery, windows/delivery). The game's own item and delivery windows never open.
 *
 * Worked out from FFXiMain.dll's code (memory dump, 2026-12-07; RVAs):
 *   - Each of these menus is a game window (the entry gamestate / nativehide find): its cursor is the row
@@ -18,6 +20,7 @@
 *   - "storage" (0x147270): rows 1-15 open Mog Safe, Mog Safe 2, Storage, Mog Locker, Satchel, Sack, Case,
 *     Wardrobe 1-8 (bags 1, 9, 2, 4, 5, 6, 7, 8, 10-16). Its look-only form (14 rows, no Storage) is the same
 *     menu object under "storage2".
+*   - "mogpost" (0x147020): row 1 Receive (the game's /mailbox), row 2 Send (/sendpost).
 *   - "jobchang" (0x146DD0): row 1 Main Job, 2 Support Job, both opening "jobcsel" (or "jobcselu"), whose rows
 *     are the jobs by number (1-23); Enter on one is the game's own job change (0x146E90).
 * XIHQ reads all that, writes the cursor as the game's own move does, and presses Enter. Its bag windows
@@ -34,6 +37,7 @@ local M = {
     leftToGame = {},   -- name -> entry: one XIHQ couldn't read, drawn by the game until it closes
     pending = nil,     -- an answer on its way: { entry, row, t }
     bag = nil,         -- the bag whose window is open (windows/mogstore), or nil
+    post = nil,        -- the Delivery Box open: 1 Receive, 2 Send (windows/delivery), or nil
     closing = nil,     -- closing them all (the window's X): { t, tries }
     note = nil,        -- a line for the bag window: { text, t, bad }
 };
@@ -74,12 +78,14 @@ end
 M.STORAGE2 = {};
 for _, r in ipairs(M.STORAGE) do if r[1] ~= 2 then M.STORAGE2[#M.STORAGE2 + 1] = r; end end
 M.JOBCHANGE = { { 'Main Job', 'Set your main job.' }, { 'Support Job', 'Set your support job.' } };
+M.POST = { { 'Receive', 'Receive items.' }, { 'Send', 'Send items.' } };
 
 -- name -> what it is
 M.MENUS = {
     myroom   = { kind = 'top', title = 'Mog House', line = 'I\'ll look after your items, kupo!' },
     storage  = { kind = 'storage', title = 'Storage', rows = M.STORAGE },
     storage2 = { kind = 'storage', title = 'Storage', rows = M.STORAGE2 },
+    mogpost  = { kind = 'post', title = 'Delivery Box' },
     jobchang = { kind = 'jobs', title = 'Change Jobs', line = 'Chaaange...job! Kupopopooo!' },
     jobcsel  = { kind = 'joblist' },
     jobcselu = { kind = 'joblist' },
@@ -114,6 +120,8 @@ M.jobName = function (id)
 end
 M.onShow, M.onHide = nil, nil;            -- the Moogle's window (windows/moogle)
 M.onBag, M.onBagClose = nil, nil;         -- the bag window (windows/mogstore)
+M.onPost, M.onPostClose = nil, nil;       -- the Delivery Box (windows/delivery)
+M.delivery = function () return require('modules.ui.delivery'); end
 
 local function log(...) if debug.on then debug.log(...); end end
 
@@ -170,6 +178,9 @@ function M.read(name, entry)
             local n, max = M.bagSize(r[1]);
             row(id, r[2], r[3], { bag = r[1], right = max > 0 and ('%d/%d'):format(n, max) or nil });
         end
+    elseif def.kind == 'post' then
+        if count ~= #M.POST then return nil, ('%d rows, not %d'):format(count, #M.POST); end
+        for id, r in ipairs(M.POST) do row(id, r[1], r[2]); end
     elseif def.kind == 'jobs' then
         if count ~= #M.JOBCHANGE then return nil, ('%d rows, not %d'):format(count, #M.JOBCHANGE); end
         for id, r in ipairs(M.JOBCHANGE) do row(id, r[1], r[2]); end
@@ -233,6 +244,11 @@ function M.choose(id)
         M.openBag(r.bag);
         return true;
     end
+    if v.kind == 'post' then
+        pcall(M.point, v.entry, id);
+        M.openPost(id);
+        return true;
+    end
     if not M.point(v.entry, id) then
         log('moogle: couldn\'t put the cursor on %s row %d', v.name, id);
         return false;
@@ -259,15 +275,33 @@ function M.closeBag()
     if M.onBagClose then pcall(M.onBagClose); end
 end
 
+---Opens XIHQ's Delivery Box (1 Receive, 2 Send).
+function M.openPost(box)
+    if M.post ~= box then log('moogle: delivery box %s', box == 1 and 'Receive' or 'Send'); end
+    M.post = box;
+    pcall(function () M.delivery().open(box); end);
+    if M.onPost then pcall(M.onPost, box); end
+end
+
+---Closes the Delivery Box (back to its menu).
+function M.closePost()
+    if not M.post then return; end
+    M.post = nil;
+    pcall(function () M.delivery().close(); end);
+    if M.onPostClose then pcall(M.onPostClose); end
+end
+
 ---Closes all of the Moogle's menus (the window's X): an Esc each, until none is left.
 function M.closeAll()
     M.closeBag();
+    M.closePost();
     if next(M.open) then M.closing = { t = -1, tries = 0 }; end
 end
 
 ---Esc while XIHQ shows the Moogle's menus: the bag window closes first (back to the list). True when taken.
 function M.escape()
     if M.enabled and M.bag then M.closeBag(); return true; end
+    if M.enabled and M.post then M.closePost(); return true; end
     return false;
 end
 
@@ -288,13 +322,17 @@ end
 
 -- ---------------------------------------------------------------- keys
 
----The keys XIHQ keeps from the game now ({ dik = true }, nil for none): on the Storage list, Enter (it opens
----XIHQ's bag window, never the game's); with the bag window open, the arrows too (the list is hidden).
+-- The menus whose rows open XIHQ's windows: their Enter is XIHQ's.
+M.OWN = { storage = true, post = true };
+
+---The keys XIHQ keeps from the game now ({ dik = true }, nil for none): on the Storage list and the Delivery
+---Box menu, Enter (it opens XIHQ's window, never the game's); with that window open, the arrows too (the list
+---under it is hidden).
 function M.keys()
-    if not M.enabled or not M.at or M.at.kind ~= 'storage' then return nil; end
+    if not M.enabled or not M.at or not M.OWN[M.at.kind] then return nil; end
     if M.focus() ~= M.at.name then return nil; end
     local k = { [DIK_RETURN] = true, [DIK_NUMENTER] = true };
-    if M.bag then k[DIK_UP], k[DIK_DOWN], k[DIK_LEFT], k[DIK_RIGHT] = true, true, true, true; end
+    if M.bag or M.post then k[DIK_UP], k[DIK_DOWN], k[DIK_LEFT], k[DIK_RIGHT] = true, true, true, true; end
     return k;
 end
 
@@ -309,7 +347,7 @@ function M.keyState(p)
             p[dik] = 0;
             if not M.held[dik] then
                 M.held[dik] = true;
-                if (dik == DIK_RETURN or dik == DIK_NUMENTER) and not M.bag and M.at then
+                if (dik == DIK_RETURN or dik == DIK_NUMENTER) and not M.bag and not M.post and M.at then
                     M.choose(M.at.cursor);
                 end
             end
@@ -356,6 +394,7 @@ end
 ---Back to nothing.
 function M.reset()
     M.closeBag();
+    M.closePost();
     show(nil);
     M.open, M.leftToGame, M.pending, M.closing = {}, {}, nil, nil;
 end
@@ -375,6 +414,8 @@ function M.tick()
         if open[name] ~= entry then M.leftToGame[name] = nil; end
     end
     if not open.storage and not open.storage2 then M.closeBag(); end
+    if not open.mogpost then M.closePost(); end
+    pcall(function () M.delivery().tick(); end);
     local now = M.now();
     if M.pending and now - M.pending.t > M.STEP then M.pending = nil; end
     -- closing them all: an Esc at a time while one is up

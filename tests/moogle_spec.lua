@@ -241,4 +241,30 @@ test('XIHQ off: nothing shown, nothing hidden, no keys kept', function ()
     eq(mg.at, nil, 'not shown'); eq(mg.hidden(), nil, 'nothing hidden'); eq(mg.keys(), nil, 'keys the game\'s');
 end);
 
+test('Delivery Box: Receive / Send read from the game menu; a row opens the XIHQ box, no Enter; Esc closes it first', function ()
+    reset();
+    local asked = {};
+    mg.delivery = function () return { open = function (b) asked[#asked + 1] = 'open' .. b; end,
+        close = function () asked[#asked + 1] = 'close'; end, tick = function () end }; end
+    open('myroom', window(7, 2));
+    open('mogpost', window(2, 1));
+    frames(1);
+    eq(mg.at.title, 'Delivery Box', 'title'); eq(mg.at.rows[2].label, 'Send', 'row 2');
+    eq(mg.hidden().mogpost, true, 'not drawn');
+    local p = {};
+    for k = 0, 255 do p[k] = 0; end
+    p[0x1C] = 0x80;
+    mg.keyState(p);
+    eq(p[0x1C], 0, 'Enter kept'); eq(mg.post, 1, 'Receive'); eq(asked[1], 'open1', 'box opened');
+    eq(#G.taps, 0, 'no key for the game');
+    eq(mg.escape(), true, 'Esc: the box'); eq(mg.post, nil, 'closed'); eq(asked[2], 'close', 'box closed');
+    mg.choose(2);
+    eq(mg.post, 2, 'Send');
+    -- the game's menu goes: the box with it
+    table.remove(G.list); G.focus = 'myroom';
+    frames(1);
+    eq(mg.post, nil, 'gone'); eq(asked[#asked], 'close', 'closed');
+    mg.delivery = function () return require('modules.ui.delivery'); end
+end);
+
 return results;

@@ -121,7 +121,13 @@ and Enter. Esc goes back a level; the X closes the menu.
 - **Storage** lists your bags with how full each is. Pick one and it opens beside the list: the bag on the
   left, your Inventory on the right. Double-click an item, or right-click it, to move the stack across.
 - **Change Jobs** lists Main Job and Support Job, then the jobs with their levels.
-- **Delivery Box**, **Gardening**, **Layout** and **Remodel** still open the game's own screens.
+- **Delivery Box** has Receive and Send. Each opens the box's eight cells beside your Inventory.
+  - Receive: pick a cell, then **Take**, **Drop** or **Return** it to its sender. Drop and Return ask once more.
+    Items waiting past the eight cells move in as cells empty.
+  - Send: enter the recipient's name and press **OK**. Then double-click items in your Inventory, or enter an
+    amount of gil and press **Put in**, and press **Send**. A cell not sent yet can be taken back; a sent one can
+    be canceled until it's received.
+- **Gardening**, **Layout** and **Remodel** still open the game's own screens.
 
 ## Reputation
 
