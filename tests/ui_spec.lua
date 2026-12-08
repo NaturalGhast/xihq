@@ -3989,6 +3989,12 @@ test('Party Members: invite by name, trusts called, both pages draw; in the main
     ui.wm.open('members');
     for n = 1, 2 do mw.V.tab = n; frames(2); noErrors(); end
     mw.V.tab = 1;
+    frames(1);
+    -- what can't be done is greyed out, with why
+    eq(mw.why ~= nil, true, 'the party page drew');
+    local alone = #require('modules.ui.game').party() <= 1;
+    eq(mw.why.leave, alone and 'You are not in a party.' or nil, 'Leave party');
+    if alone then eq(mw.why.disband, 'You are not in a party.', 'Disband'); end
     ui.wm.close('members');
     mw.trustSpells = realT;
     local hud = require('modules.ui.windows.hud');

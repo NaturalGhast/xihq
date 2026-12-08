@@ -170,12 +170,22 @@ local function partyPage(dl, x, y, w, h)
             if p.index ~= 0 and interact().kind(p.index) == 'trust' then trusts = trusts + 1; else people = people + 1; end
         end
     end
-    imgui.SetCursorScreenPos({ x, by });
-    if W.button('##pmleave', 'Leave party', bw, 28 * s) and count > 1 then game.run('/pcmd leave'); end
-    imgui.SetCursorScreenPos({ x + bw + 10 * s, by });
-    if W.button('##pmbreak', 'Disband', bw, 28 * s) and lead and count > 1 then game.run('/pcmd breakup'); end
-    imgui.SetCursorScreenPos({ x + 2 * (bw + 10 * s), by });
-    if W.button('##pmtrusts', 'Dismiss trusts', bw, 28 * s) and trusts > 0 then game.run('/refa all'); end
+    -- each greyed out, with why, when it can't be done
+    local alone = count <= 1;
+    local why = {
+        leave = alone and 'You are not in a party.' or nil,
+        disband = alone and 'You are not in a party.' or (not lead and 'Only the leader can disband.' or nil),
+        trusts = trusts == 0 and 'No trusts called.' or nil,
+    };
+    M.why = why;
+    local function button(id, label, bx, off, cmd)
+        imgui.SetCursorScreenPos({ bx, by });
+        if W.button(id, label, bw, 28 * s, off ~= nil) then game.run(cmd); end
+        if off and imgui.IsItemHovered() then W.tip({ { off, theme.C.dim, 12 } }); end
+    end
+    button('##pmleave', 'Leave party', x, why.leave, '/pcmd leave');
+    button('##pmbreak', 'Disband', x + bw + 10 * s, why.disband, '/pcmd breakup');
+    button('##pmtrusts', 'Dismiss trusts', x + 2 * (bw + 10 * s), why.trusts, '/refa all');
 end
 
 local function trustPage(dl, x, y, w, h)
