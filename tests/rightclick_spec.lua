@@ -746,4 +746,42 @@ test("a nameless drawn NPC (the Mog House's exit door) is a door: in the click l
     rawset(entity, 'GetRenderFlags0', realR); NAMES[20] = realName; SPAWN[21] = nil;
 end);
 
+test("Mog House: its door is no entity: clicks on nothing go to the game's pick; its target confirmed with Enter", function ()
+    local zoning = require('modules.ui.zoning');
+    local realMog, realSid = zoning.mog, rawget(entity, 'GetServerId');
+    zoning.mog = true;
+    rawset(entity, 'GetServerId', function (_, i) return i == 900 and 0 or 0x01000000 + i; end);   -- 900: the door
+    targeting.enabled = true;
+    targeting.at = function () return nil; end
+    targeting.near = function () return nil; end
+    -- left click on nothing XIHQ sees: the game's pick (its door), the press itself kept
+    current, posted, taps, packets = 0, {}, {}, {};
+    eq(targeting.onClick(2900, 520), true, 'taken');
+    eq(#posted, 2, "a click for the game's pick"); eq(posted[1][3], 2900, 'where it was');
+    eq(targeting.clickedNobody, false, 'not nobody');
+    current = 900; interact.tick();
+    eq(targeting.mogPick, nil, 'what it picked: logged');
+    -- again, the door the game's target: kept (a click would be its confirm)
+    posted = {};
+    eq(targeting.onClick(2900, 520), true, 'kept'); eq(#posted, 0, 'no click for the game');
+    -- right click on it, the door targeted: the game's confirm (Enter), no click
+    eq(interact.onRightClick(2900, 520), true, 'right click: taken');
+    eq(#posted, 0, 'no click'); eq(taps[1], 0x1C, 'Enter'); eq(#packets, 0, 'no talk packet for a door no entity');
+    -- right click with nothing targeted: the game's pick (even with nothing near), then Enter on what it picked
+    current, posted, taps = 0, {}, {};
+    interact.WATCH = 0.2;
+    eq(interact.onRightClick(2900, 520), true, 'right click: taken');
+    eq(#posted, 2, "a click for the game's pick");
+    current = 900; interact.tick();
+    eq(taps[1], 0x1C, 'Enter on the door it picked'); eq(#packets, 0, 'no talk packet');
+    interact.WATCH = 0.4;
+    -- out of the Mog House: nothing near, no click (its command menu)
+    zoning.mog = false;
+    current, posted = 0, {};
+    eq(targeting.onClick(2900, 520), false, 'not taken'); eq(#posted, 0, 'no click');
+    eq(interact.onRightClick(2900, 520), false, 'right: not taken'); eq(#posted, 0, 'no click');
+    zoning.mog = realMog; rawset(entity, 'GetServerId', realSid);
+    targeting.near = realNear;
+end);
+
 return results;

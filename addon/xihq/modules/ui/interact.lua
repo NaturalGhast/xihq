@@ -73,7 +73,22 @@ local later = {};   -- { at, fn }: a moment after the target is set
 local function after(sec, fn) later[#later + 1] = { at = os.clock() + sec, fn = fn }; end
 
 ---Runs what waits (called every frame).
+---What the game's pick for a left click in a Mog House targeted (logged: targeting.mogPick).
+local function mogPicked()
+    local t = targeting();
+    local p = t.mogPick;
+    if not p then return; end
+    local cur = t.current();
+    if cur ~= p.before or os.clock() > p.till then
+        t.mogPick = nil;
+        local ent = mm():GetEntity();
+        debug.log("target: Mog House: the game's pick: target %d -> %d (%s, render %08X, spawn %X, server id %08X)",
+            p.before, cur, name(cur), ent:GetRenderFlags0(cur) or 0, ent:GetSpawnFlags(cur) or 0, ent:GetServerId(cur) or 0);
+    end
+end
+
 function M.tick()
+    pcall(mogPicked);
     M.watching();
     if #later == 0 then return; end
     local now, keep = os.clock(), {};
@@ -376,9 +391,17 @@ local watch;     -- { before, till, x, y }
 ---is near (targeting.near): a click on nothing would open the game's command menu.
 function M.viaGame(x, y)
     if not (x and y) or not targeting().gameClick then return false; end
+    -- In a Mog House its exit door is no entity: the game's pick is the only way to it.
+    local mog = targeting().inMogHouse and targeting().inMogHouse();
+    if mog and targeting().known and not targeting().known(targeting().current()) and targeting().current() ~= 0 then
+        -- the game's own target (the door) is had already: its confirm opens it (its exit menu)
+        debug.log('interact: Mog House: the game\'s target %d: Enter for it', targeting().current());
+        if M.keys then M.keys.tap(DIK_RETURN, 2); end
+        return true;
+    end
     -- nothing anywhere near: the game's click would land on nothing (its command menu), so none is sent
     local okN, near = pcall(function () return targeting().near and targeting().near(x, y); end);
-    if okN and not near then
+    if okN and not near and not mog then
         debug.log("interact: nothing at %d,%d, XIHQ's or the game's: no click for the game", x, y);
         return false;
     end
@@ -399,6 +422,12 @@ function M.watching()
         local ent = mm():GetEntity();
         debug.log('interact: the game targeted %d (%s, render %08X, spawn %X): acting on it', cur, name(cur),
             ent:GetRenderFlags0(cur) or 0, ent:GetSpawnFlags(cur) or 0);
+        if targeting().known and not targeting().known(cur) then
+            -- none XIHQ knows (the Mog House's door): the game's own confirm on it, as Enter does
+            debug.log('interact: %d is the game\'s own: Enter for it', cur);
+            if M.keys then M.keys.tap(DIK_RETURN, 2); end
+            return;
+        end
         M.act(cur, w.x, w.y);
     elseif os.clock() > watch.till then
         debug.log("interact: the game's click targeted nobody new (empty, or it acted on target %d itself)", cur);

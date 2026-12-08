@@ -274,6 +274,21 @@ function M.dump(range)
     return out;
 end
 
+---Whether you're in a Mog House (the zone-in said so: modules/ui/zoning). Its exit door is no entity: only the
+---game's own pick finds it.
+function M.inMogHouse()
+    local ok, z = pcall(require, 'modules.ui.zoning');
+    return ok and z.mog == true;
+end
+
+---Whether an index is something XIHQ knows as an entity (a name or a server id): not the game's own picks,
+---such as the Mog House's door.
+function M.known(idx)
+    if not idx or idx == 0 then return false; end
+    local ok, n, sid = pcall(function () local e = mm():GetEntity(); return e:GetName(idx), e:GetServerId(idx); end);
+    return ok and ((n ~= nil and n ~= '') or (tonumber(sid) or 0) ~= 0);
+end
+
 function M.set(index)
     local t = mm():GetTarget();
     if t and index then t:SetTarget(index, true); end
@@ -291,6 +306,19 @@ function M.onClick(px, py)
     if not idx then
         idx = M.doorNear(px, py);
         if idx then debug.log('target: a door near %d,%d: %d', px, py, idx); end
+    end
+    if not idx and M.inMogHouse() then
+        -- the Mog House's door is no entity: the game's pick targets it. Not when the game's target is already
+        -- one of its own (the door): a click there would be its confirm, which is the right-click's.
+        local cur = M.current();
+        if cur == 0 or M.known(cur) then
+            debug.log('target: Mog House: nobody XIHQ sees at %d,%d: the game picks (its door); target now %d', px, py, cur);
+            M.gameClick(px, py);
+            M.mogPick = { before = cur, till = os.clock() + 0.5 };
+            return true;
+        end
+        debug.log('target: Mog House: the game\'s own target (%d) is had already: click kept (open it with a right-click)', cur);
+        return true;
     end
     if not idx then
         debug.log('target: nobody at %d,%d', px, py);
