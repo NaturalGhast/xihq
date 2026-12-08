@@ -49,10 +49,11 @@ function M.put(set, n, what)
     data.put(set, n, what);
 end
 
----Whether a slot takes what is dropped on it: anything but an item that can't be used.
+---Whether a slot takes what is dropped on it: anything but an item that can't be used or worn.
 function M.accepts(d)
     if d.kind ~= 'item' or d.from then return true; end
-    return game.usable(game.itemRes(d.id));
+    local r = game.itemRes(d.id);
+    return game.usable(r) or game.slotFor(r) ~= nil;
 end
 
 ---The set a bar shows now.
@@ -228,10 +229,10 @@ local function drawBar(bar, win)
                 local recast = game.recast(a);
                 local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
                     or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp);
-                local none = false;   -- an item you have none of (gear with charges: not worn): greyed out
+                local none = false;   -- an item you have none of (gear: not in your bags): greyed out
                 if a.kind == 'item' then
                     none = game.itemBlocked(a.id) ~= nil;
-                    if not a.charged then
+                    if not a.gear then
                         W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(game.itemCount(a.id)), theme.C.title, 12, true, true);
                     end
                 elseif (a.mp or 0) > 0 then
@@ -273,7 +274,7 @@ local function drawBar(bar, win)
             -- something dropped here (from a window; from another slot only while unlocked)
             local d = W.dropTarget(box);
             if d and not M.accepts(d) then
-                game.say("That can't be used.");
+                game.say("That can't be used or worn.");
                 d = nil;
             end
             if d and not (locked and d.from) then

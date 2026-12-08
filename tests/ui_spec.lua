@@ -8473,7 +8473,7 @@ test('gfx.white: a texture made white, its alpha kept (dark art drawn light)', f
     eq(gfx.white({ ptr = 1 }), false, 'not from a file: none');
 end);
 
-test('hotbars: items from the inventory: usable ones only, the count, used on you or a fitting target', function ()
+test('hotbars: items from the inventory: usable ones and gear, the count, used on you or a fitting target', function ()
     RES.items[4116] = { Name = { 'Hi-Potion' }, Slots = 0, Targets = 0x01, Type = 7, Flags = 0x0600 };
     RES.items[649] = { Name = { 'Bronze Ingot' }, Slots = 0, Targets = 0, Type = 1, Flags = 0x0400 };
     RES.items[28540] = { Name = { 'Warp Ring' }, Slots = 0x6000, Targets = 0x01, Type = 5, Flags = 0x0C00, MaxCharges = 1 };
@@ -8486,6 +8486,7 @@ test('hotbars: items from the inventory: usable ones only, the count, used on yo
     eq(game.usable(RES.items[28540]), true, 'Warp Ring: gear with charges');
     eq(hotbar.accepts({ kind = 'item', id = 4112 }), true, 'a Potion drops on');
     eq(hotbar.accepts({ kind = 'item', id = 649 }), false, 'a material does not');
+    eq(hotbar.accepts({ kind = 'item', id = 16465 }), true, 'gear does (it equips)');
     eq(hotbar.accepts({ kind = 'ma', id = 1 }), true, 'actions as before');
     -- targets: you, unless it can go on an enemy or on the player you have targeted
     eq(game.itemTarget(0x01, 5), '<me>', 'self only, a mob targeted: you');
@@ -8497,11 +8498,23 @@ test('hotbars: items from the inventory: usable ones only, the count, used on yo
     eq(game.itemCount(4112), 3, 'three Potions');
     eq(game.itemBlocked(4112), nil, 'Potions to use');
     eq(game.itemBlocked(4116), 'None left.', 'no Hi-Potions');
-    eq(game.itemBlocked(28540), 'Equip it first.', 'a Warp Ring not worn');
-    local realWearing = game.wearing;
+    eq(game.itemBlocked(28540), 'Not in your inventory or wardrobes.', 'a Warp Ring you do not have');
+    -- gear equips: /equip, not /item; gear with charges equips, then is used while worn
+    eq(game.itemAction(16465), 'equip', 'a Bronze Knife');
+    sent = {};
+    game.use({ kind = 'item', id = 16465, name = 'Bronze Knife' });
+    eq(sent[1], '/equip main "Bronze Knife"', 'equipped, not used');
+    local realCount0, realWearing = game.itemCount, game.wearing;
+    game.itemCount = function (id) if id == 28540 then return 1; end return realCount0(id); end
+    game.wearing = function () return false; end
+    sent = {};
+    game.use({ kind = 'item', id = 28540, name = 'Warp Ring' });
+    eq(sent[1], '/equip ring1 "Warp Ring"', 'a Warp Ring not worn: put on');
     game.wearing = function (id) return id == 28540; end
-    eq(game.itemBlocked(28540), nil, 'worn: usable');
-    game.wearing = realWearing;
+    sent = {};
+    game.use({ kind = 'item', id = 28540, name = 'Warp Ring', targets = 0x01 });
+    eq(sent[1], '/item "Warp Ring" <me>', 'worn: its charge used');
+    game.itemCount, game.wearing = realCount0, realWearing;
     -- from a hotbar slot: the key uses it; none left: nothing sent
     local hb = require('modules.ui.hotbars');
     local realJobs = hb.jobs;

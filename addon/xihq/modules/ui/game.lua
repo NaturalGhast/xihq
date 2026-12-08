@@ -97,8 +97,13 @@ function M.use(a)
         return m.name or 'macro';
     end
     if a.kind == 'item' and a.id then
-        local why = M.itemBlocked(a.id);
-        if why then M.say(why); return nil; end
+        local act, why = M.itemAction(a.id);
+        if not act then M.say(why); return nil; end
+        if act == 'equip' then
+            local cmd = M.equipCommand(M.slotFor(M.itemRes(a.id)), a.name or '');
+            if cmd then M.run(cmd); end
+            return cmd;
+        end
     end
     local cur = 0;
     pcall(function ()
@@ -543,7 +548,7 @@ function M.usable(r)
     return M.charged(r);
 end
 
----Gear with charges (Warp Ring, Instant Reraise items...): used with /item while worn.
+---Gear with charges (Warp Ring, Instant Reraise items...): equipped first, then used with /item while worn.
 function M.charged(r)
     return r ~= nil and (r.MaxCharges or 0) > 0 and (r.Slots or 0) ~= 0;
 end
@@ -557,15 +562,24 @@ function M.wearing(id)
     return false;
 end
 
----Why an item can't be used from a hotbar now (nil: it can): none left, or gear with charges not worn.
-function M.itemBlocked(id)
+---What a hotbar slot with an item does: 'equip' (gear; gear with charges until it is worn), 'use' (/item), or
+---nil and why not (none left; gear not in your inventory or wardrobes).
+function M.itemAction(id)
     local r = M.itemRes(id);
-    if M.charged(r) then
-        if not M.wearing(id) then return 'Equip it first.'; end
-        return nil;
+    if M.slotFor(r) then
+        if M.charged(r) and M.wearing(id) then return 'use'; end
+        if M.itemCount(id) == 0 then return nil, 'Not in your inventory or wardrobes.'; end
+        return 'equip';
     end
-    if M.itemCount(id) == 0 then return 'None left.'; end
-    return nil;
+    if M.itemCount(id) == 0 then return nil, 'None left.'; end
+    return 'use';
+end
+
+---Why an item on a hotbar can't be used now (nil: it can).
+function M.itemBlocked(id)
+    local act, why = M.itemAction(id);
+    if act then return nil; end
+    return why;
 end
 
 -- ---------------------------------------------------------------- what you know
@@ -963,18 +977,18 @@ function M.resolve(slot)
         if slot.kind == 'ws' then out.targets = 0x20; end
     elseif slot.kind == 'item' then
         local r = M.itemRes(slot.id);
-        if r then out.targets, out.charged = r.Targets, M.charged(r); end
+        if r then out.targets, out.charged, out.gear = r.Targets, M.charged(r), M.slotFor(r) ~= nil; end
     end
     return out;
 end
 
----How many of an item you carry (in bags you can use items from; gear with charges: the bags you wear from).
+---How many of an item you carry (in bags you can use items from; gear: the bags you wear from).
 function M.itemCount(id)
     local inv = mm():GetInventory();
     local n = 0;
     if not inv then return 0; end
     local bags = { 0, 3 };
-    if M.charged(M.itemRes(id)) then bags = { 0, 8, 10, 11, 12, 13, 14, 15, 16 }; end
+    if M.slotFor(M.itemRes(id)) then bags = { 0, 8, 10, 11, 12, 13, 14, 15, 16 }; end
     for _, bag in ipairs(bags) do
         local max = inv:GetContainerCountMax(bag) or 0;
         for i = 1, max do
