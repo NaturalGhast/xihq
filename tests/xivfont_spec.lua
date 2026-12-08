@@ -56,5 +56,20 @@ test('a glyph sheet that didn\'t load: neither measured nor drawn here (both go 
     sheetOk = true;
 end);
 
+test('the typeface a face draws in: Jupiter where it has the text, AXIS where it falls back', function ()
+    sheetOk = true;
+    xf.use(face());
+    eq(xf.familyOf('Ab', 16, 'label'), 'AXIS', 'no Jupiter: AXIS');
+    local t = face();
+    local g = {};
+    for cp = 32, 140 do g[cp] = { 0, 0, 0, 5, 9, 6, 0 }; end
+    g[66] = nil;   -- no "B"
+    t.Jupiter_20 = { size = 20, ascent = 16, tw = 256, th = 256, g = g };
+    xf.use(t);
+    eq(xf.familyOf('Ab', 16, 'label'), 'Jupiter', 'Jupiter');
+    eq(xf.familyOf('AB', 16, 'label'), 'AXIS', 'a letter it lacks: AXIS');
+    eq(xf.familyOf('\1', 16, 'label'), nil, 'in neither');
+end);
+
 for k, v in pairs(saved) do package.loaded[k] = v; end
 return results;

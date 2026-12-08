@@ -158,6 +158,14 @@ function M.measure(text, px, faceName)
     return l.w, l.h;
 end
 
+---The typeface a face draws the text in ('Jupiter'; 'AXIS' where it falls back), or nil as M.measure.
+function M.familyOf(text, px, faceName)
+    if not M.ready then return nil; end
+    local l = layout(tostring(text), px, M.FACES[faceName] and faceName or 'body');
+    if not l or not drawable(l) then return nil; end
+    return l.font.name and l.font.name:match('^(.-)_%d+$');
+end
+
 ---Draws text with its top-left at x, y. Returns false when it can't (draw it another way).
 function M.draw(dl, x, y, text, col, px, faceName)
     if not M.ready then return false; end

@@ -6364,6 +6364,16 @@ test('zone title: Cinzel when installed, its metrics from the file, the lower ca
     local F = zt.fitted('New Gridania', 100, nil, true, 'name', N.w);
     eq(F.w <= N.w * zt.FIT * 1.02, true, 'fits (to a whole pixel size)');
     eq(F.cap < 100, true, 'smaller');
+    -- the XIV look imported: Jupiter over Cinzel; where Jupiter lacks a letter (AXIS would draw it): Cinzel
+    local xf = require('modules.ui.xivfont');
+    local realFamily, realMeasure = xf.familyOf, xf.measure;
+    xf.familyOf = function () return 'Jupiter'; end
+    xf.measure = function (t, p) return #t * p * 0.5, p; end
+    eq(zt.faceName(zt.layout('New Gridania', 100, nil, true, 'name').how), 'Jupiter', 'the name in Jupiter');
+    eq(zt.faceName(zt.layout('GRIDANIA', 30, 24, false, 'region').how), 'Jupiter', 'the region in Jupiter');
+    xf.familyOf = function () return 'AXIS'; end
+    eq(zt.faceName(zt.layout('New Gridania', 100, nil, true, 'name').how), 'CinzelDecorative-Bold.otf', 'not AXIS');
+    xf.familyOf, xf.measure = realFamily, realMeasure;
     -- not installed: Jupiter or a serif, as before
     ashita.fs.exists = function () return false; end
     zt.resetFonts();
@@ -8087,6 +8097,7 @@ test('balloons: tall ones keep a one-line balloon\'s ends; the words start past 
     eq(one > 14 and one < 24, true, 'about a line high (' .. one .. ')');
     theme.size = realSize;
 end);
+
 
 test('classic mode: the talk box leaves every line to the game\'s log, unblocked and unchanged, and hides nothing',
     function ()

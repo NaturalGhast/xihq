@@ -4,9 +4,9 @@
 * thin gold rule ("RONFAURE" over "West Ronfaure"), in bevelled gold with a soft warm glow. The name fades
 * as the zone appears (settings.ui.zone_title_after seconds after you're in).
 *
-* The type is Cinzel Decorative for the name and Cinzel for the region when they're installed (free fonts,
-* not part of XIHQ): swashed capitals, the lower case as smaller capitals. Without them FFXIV's Jupiter
-* when imported (modules/ui/xivfont, its 'label' face: its lower case is small capitals), else a serif the
+* The type is FFXIV's Jupiter when imported (modules/ui/xivfont, its 'label' face: its lower case is small
+* capitals). Without it Cinzel Decorative for the name and Cinzel for the region when they're installed
+* (free fonts, not part of XIHQ): swashed capitals, the lower case as smaller capitals. Else a serif the
 * system has (Georgia; DejaVu, Liberation or Noto Serif under Wine), or XIHQ's own typeface.
 --]]
 
@@ -251,12 +251,12 @@ function M.init()
     pcall(serifFont);
 end
 
----How text is drawn: the line's display face; 'xiv' (Jupiter) when it has every character; else an
----ImGui font.
+---How text is drawn: 'xiv' (Jupiter) when imported and it has every character; else the line's display
+---face; else an ImGui font.
 local function typeFor(text, line)
+    if theme.xivFonts ~= false and xivfont.familyOf(text, 40, 'label') == 'Jupiter' then return 'xiv'; end
     local d = line and displayFont(line);
     if d then return d; end
-    if theme.xivFonts ~= false and xivfont.measure(text, 40, 'label') then return 'xiv'; end
     return serifFont() or theme.font;
 end
 
