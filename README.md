@@ -92,7 +92,7 @@ reads them from your own XIV installation.
 
 ### From a release (Windows, Linux, Steam Deck)
 
-1. Download the latest `xihq-<version>.zip` from the repository's Releases page (`<repo-url>`).
+1. Download the latest `xihq-<version>.zip` from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
@@ -111,7 +111,7 @@ folder so only XI:HQ loads. `/xifui` still works as a command through the beta.
 
 ### From source
 
-For the latest changes, or to work on XI:HQ. Clone `<repo-url>`, then:
+For the latest changes, or to work on XI:HQ. Clone `https://github.com/NaturalGhast/xihq.git`, then:
 
 - **Windows**, in PowerShell from its folder:
 
