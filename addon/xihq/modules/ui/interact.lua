@@ -350,7 +350,15 @@ function M.onRightClick(x, y)
     if not M.enabled then return false; end
     local ok, idx = pcall(function () return targeting().at(x, y); end);
     if not ok then debug.log('interact: %s', tostring(idx)); return false; end
-    if not idx then return M.viaGame(x, y); end
+    if not idx then
+        -- a door near (its box missed): opened as one XIHQ sees; else the game picks
+        local okD, door = pcall(function () return targeting().doorNear and targeting().doorNear(x, y); end);
+        if okD and door then
+            debug.log('interact: a door near %d,%d: %d', x, y, door);
+            return M.act(door, x, y);
+        end
+        return M.viaGame(x, y);
+    end
     return M.act(idx, x, y);
 end
 

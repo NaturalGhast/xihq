@@ -377,6 +377,7 @@ function M.under(x, y)
         people, peopleAt = targeting().people(50, false, true), now;
     end
     local idx = targeting().at(x, y, people, true);
+    if not idx and targeting().doorNear then idx = targeting().doorNear(x, y); end   -- as the clicks do
     return interact().hoverKind(idx), idx;
 end
 

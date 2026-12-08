@@ -76,9 +76,9 @@ end
 
 -- ---------------------------------------------------------------- tests
 
-test('right-click a door (nobody XIHQ sees): the game picks it, then Enter opens it', function ()
+test('right-click something XIHQ has no box for: the game picks it, then its talk action', function ()
     targeting.at = function () return nil; end
-    targeting.near = function () return 8; end   -- something there for the game's pick
+    targeting.near = function () return 7; end   -- something there for the game's pick (not a door)
     current, posted, taps = 7, {}, {};
     eq(interact.onRightClick(300, 200), true, 'taken');
     eq(#posted, 2, 'a left click for the game');
@@ -111,7 +111,7 @@ end);
 
 test('the game picks an enemy XIHQ missed: attack', function ()
     targeting.at = function () return nil; end
-    targeting.near = function () return 8; end   -- something there for the game's pick
+    targeting.near = function () return 7; end   -- something there for the game's pick
     current, sent = 0, {};
     interact.onRightClick(50, 50);
     current = 5;
@@ -652,6 +652,35 @@ test("hover cursor size: XIV's 64 px pictures below their arrow's height, the 12
     os.remove(path);
     cursor.reload();
     cursor.sys = realSys;
+end);
+
+test("a door its box misses (a Mog House's double door): left click targets it, right click opens it, the cursor shows", function ()
+    targeting.enabled = true;
+    targeting.at = function () return nil; end
+    targeting.near = function () return 8; end   -- '_6t2': door-like, loosely there
+    -- left click: targeted, kept from the game
+    current, posted, taps, packets, sent = 0, {}, {}, {}, {};
+    eq(targeting.onClick(300, 200), true, 'left click: taken');
+    eq(current, 8, 'the door targeted'); eq(#posted, 0, 'no click for the game');
+    eq(targeting.clickedNobody, false, 'not nobody');
+    -- again, on the target: kept, nothing more (acting is the right-click's)
+    eq(targeting.onClick(300, 200), true, 'again: kept'); eq(#packets, 0, 'no action');
+    -- right click: the talk action on it, no game click
+    current, packets = 0, {};
+    eq(interact.onRightClick(300, 200), true, 'right click: taken');
+    wait(0.1);
+    eq(current, 8, 'targeted'); eq(#posted, 0, 'no click for the game');
+    eq(#packets, 1, 'one action'); eq(packets[1].data[9], 8, 'on the door'); eq(packets[1].data[11], 0, 'talk');
+    -- the hover cursor: the hand there
+    local cursor = require('modules.ui.cursor');
+    local kind, idx = cursor.under(300, 200);
+    eq(idx, 8, 'hover: the door'); eq(kind, 'interact', 'the hand');
+    -- a loose box round an NPC isn't taken: only doors
+    targeting.near = function () return 7; end
+    current = 0;
+    eq(targeting.onClick(300, 200), false, 'not a door: nobody');
+    eq(current, 0, 'not targeted');
+    targeting.near = realNear;
 end);
 
 return results;

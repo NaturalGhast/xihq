@@ -238,6 +238,17 @@ function M.near(px, py)
     return best;
 end
 
+---A door (gate, lift) loosely around a point where XIHQ's own box missed: a door is drawn as part of the zone,
+---where its entity's spot may not be the middle of what's drawn (a Mog House's double door: two blank-named
+---ones). M.near's box, door-like names only. Index or nil.
+function M.doorNear(px, py)
+    local ok, idx = pcall(M.near, px, py);
+    if not ok or not idx then return nil; end
+    local okN, n = pcall(function () return mm():GetEntity():GetName(idx); end);
+    if okN and M.doorLike(n) then return idx; end
+    return nil;
+end
+
 function M.set(index)
     local t = mm():GetTarget();
     if t and index then t:SetTarget(index, true); end
@@ -252,6 +263,10 @@ function M.onClick(px, py)
     if not M.enabled then return false; end
     local ok, idx = pcall(M.at, px, py);
     if not ok then debug.log('target: click failed: %s', tostring(idx)); return false; end
+    if not idx then
+        idx = M.doorNear(px, py);
+        if idx then debug.log('target: a door near %d,%d: %d', px, py, idx); end
+    end
     if not idx then
         debug.log('target: nobody at %d,%d', px, py);
         M.clickedNobody = true;   -- (the game would take it as Enter: its command menu)
