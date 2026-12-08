@@ -148,27 +148,55 @@ function M.sellPicked(it)
     return true;
 end
 
+---Hide what no shop takes (settings.ui.shop_hide_unsellable, remembered).
+function M.hideUnsellable()
+    local S = require('modules.ui.wm').S;
+    return type(S) == 'table' and rawget(S, 'shop_hide_unsellable') == true;
+end
+function M.setHideUnsellable(on)
+    local S = require('modules.ui.wm').S;
+    if type(S) ~= 'table' then return; end
+    S.shop_hide_unsellable = on == true;
+    local wm = require('modules.ui.wm');
+    if wm.saved then wm.saved(); end
+end
+
+---The Inventory items the Sell tab lists: not worn, and (with Hide unsellable) ones a shop takes.
+function M.sellList()
+    local worn = game.equippedSet();
+    local hide = M.hideUnsellable();
+    local out = {};
+    for _, it in ipairs(game.bagItems(0)) do
+        if not worn[it.bag * 1000 + it.index] and it.index ~= 0 and not (hide and shop.unsellable(it)) then
+            out[#out + 1] = it;
+        end
+    end
+    return out;
+end
+
 local function sellTab(dl, x, y, w, h)
     local s = theme.s;
     local footer = 96 * s;
+    imgui.SetCursorScreenPos({ x, y });
+    local hide = M.hideUnsellable();
+    local now = W.toggle('##shhide', 'Hide unsellable', hide);
+    if now ~= hide then M.setHideUnsellable(now); end
+    y, h = y + 30 * s, h - 30 * s;
     panel(dl, x, y, x + w, y + h - footer);
-    local worn = game.equippedSet();
     imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
     local chosen;
     if imgui.BeginChild('##shsell', { w - 12 * s, h - footer - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 26 * s;
-        for _, it in ipairs(game.bagItems(0)) do
-            if not worn[it.bag * 1000 + it.index] and it.index ~= 0 then
-                local on = V.sell == it.index;
-                if on then chosen = it; end
-                if itemRow(ldl, '##shs' .. it.index, lx, ry, lw, it.id, it.name, shop.unsellable(it), nil, on, it.count) then
-                    M.pickSell(it);
-                    chosen = it;
-                end
-                ry = ry + ROW * s;
+        for _, it in ipairs(M.sellList()) do
+            local on = V.sell == it.index;
+            if on then chosen = it; end
+            if itemRow(ldl, '##shs' .. it.index, lx, ry, lw, it.id, it.name, shop.unsellable(it), nil, on, it.count) then
+                M.pickSell(it);
+                chosen = it;
             end
+            ry = ry + ROW * s;
         end
         W.reach(lx, ry);
         imgui.Dummy({ 1, 1 });

@@ -4784,6 +4784,20 @@ test("shop: selling as this server answers (0x009's 232, never a 0x03D of 1); wh
     require('modules.ui.game').bagItems = function () return { water, pearl, inBazaar }; end
     sw.V.tab, sw.V.sell = 2, 6;
     ui.wm.open('shop'); frames(2); noErrors();
+    -- Hide unsellable: remembered in the settings; leaves out what no shop takes
+    local wmS, wmSaved = ui.wm.S, ui.wm.saved;
+    local saves = 0;
+    ui.wm.S, ui.wm.saved = {}, function () saves = saves + 1; end;
+    eq(sw.hideUnsellable(), false, 'off to start');
+    eq(#sw.sellList(), 3, 'all listed');
+    sw.setHideUnsellable(true);
+    eq(tostring(rawget(ui.wm.S, 'shop_hide_unsellable')) .. ' ' .. saves, 'true 1', 'kept and saved');
+    local shown = sw.sellList();
+    eq(#shown .. ' ' .. shown[1].id, '1 4509', 'only what a shop takes');
+    frames(2); noErrors();
+    sw.setHideUnsellable(false);
+    eq(#sw.sellList(), 3, 'back');
+    ui.wm.S, ui.wm.saved = wmS, wmSaved;
     ui.wm.close('shop');
     require('modules.ui.game').bagItems = bag;
     sw.V.tab, sw.V.sell = 1, nil;

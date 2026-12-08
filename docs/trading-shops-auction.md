@@ -47,7 +47,8 @@ instead of the game's Buy / Sell menu. The vendor's name is in the title.
 
 - **Buy**: pick an item, set how many, **Buy**. Guild shops show the rank an item needs.
 - **Sell**: pick an Inventory item and how many. Its price is asked from the shop at once. Then
-  **Sell**. Items no shop buys, or ones up in your bazaar, say so under their name.
+  **Sell**. Items no shop buys, or ones up in your bazaar, say so under their name; tick **Hide
+  unsellable** to leave them out of the list (remembered).
 
 ## Bazaars
 
