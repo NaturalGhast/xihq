@@ -103,8 +103,9 @@ gives the game everything back.
 
 The windows, HUD and hotbars fade out as you leave a zone and fade back once you're in the next. The
 chat stays. Over the loading screen the zone's name shows in gold, with its region above it ("RONFAURE"
-over "West Ronfaure"), and a spinner turns in the lower right. The name fades as the zone appears. A Mog
-House shows its zone over "Mog House".
+over "West Ronfaure"). Through a zone line it fades in as the screen goes black; after a warp or a
+teleport, once the new zone is known. The name fades as the zone appears. A Mog House shows its zone
+over "Mog House".
 
 Turn the fade or the name off, or set how long the name stays once you're in, on the **Windows** page
 under **Zone changes**, or with `/xihq zone`. See [Commands](commands.md).

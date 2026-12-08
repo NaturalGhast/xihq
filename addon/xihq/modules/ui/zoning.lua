@@ -1,10 +1,14 @@
 --[[
 * XIHQ - zone changes, from the server's packets: the UI fades out as you leave, stays away through the
 * load, and fades back in once you're standing in the new zone. The chat stays. The zone's name shows over
-* the loading screen from the moment the new zone is known, with a spinner (modules/ui/zonetitle).
+* the loading screen from the moment the new zone is known (modules/ui/zonetitle).
 *
-*   0x00B in    leaving the zone (the server's answer to walking into a zone line, a warp, a logout)
+*   0x05E out   walking into a zone line: its four-character id at 0x04 (lib/zonelines: where it leads)
+*   0x00B in    leaving the zone (the server's answer to a zone line, a warp, a logout)
 *   0x00A in    the new zone: its id at 0x30 (u16), 1 at 0x80 in a Mog House
+*
+* Through a zone line the new zone is known at the zone-out, so its name comes in with the black screen;
+* after a warp or a teleport, at the zone-in.
 *
 * In the new zone means the client draws you again (your entity's render flag 0x200, as XIUI reads it),
 * having seen it gone first or after SETTLE seconds. It never stays hidden: a zone-out with no zone-in
@@ -17,7 +21,10 @@ local M = {
     alpha    = 1,        -- how much of the UI shows (0-1), with zone_fade on
     zone     = nil,      -- the zone we're in (nil: not known yet)
     mog      = false,    -- in a Mog House
-    title    = nil,      -- the zone being loaded, to show: { zone, mog, place, at } (zonetitle takes it)
+    title    = nil,      -- the zone being loaded, to show: { zone, mog, place, at } (zonetitle takes it);
+                         -- false: the one on screen goes
+    heading  = nil,      -- the zone line just walked into: { zone (where it leads), from, at }
+    shown    = nil,      -- the zone whose name went up at the zone-out (the zone-in keeps it)
     arrivedAt = nil,     -- when the last load ended (the title fades from then)
     away     = 0,        -- out of a game session (lib/session): 0 in one, 1 out, fading between
 };
@@ -29,10 +36,12 @@ M.MIN_LOAD     = 0.5;    -- and never sooner than this
 M.OUT_TIMEOUT  = 30;     -- a zone-out with no zone-in: the UI comes back
 M.STAY         = 8;      -- a zone-out with you drawn all along and no zone-in: not leaving after all
 M.LOAD_TIMEOUT = 25;     -- a zone-in that never finishes: the UI comes back
+M.HEADING_FOR  = 5;      -- a zone line walked into counts for the zone-out this long after
 
 M.clock = function () return os.clock(); end
 
 local session = require('lib.session');
+local zonelines = require('lib.zonelines');
 ---Whether a game session is on (and why not): logged in, the server talking.
 M.sessionOn = function () return session.active(); end
 
@@ -55,6 +64,13 @@ local function setting(key, def)
     return v;
 end
 
+---The zone the player is in now (nil when it can't be told).
+M.currentZone = function ()
+    local ok, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+    if ok and type(z) == 'number' and z > 0 then return z; end
+    return M.zone;
+end
+
 ---Fading on (settings.ui.zone_fade).
 function M.fadeOn() return setting('zone_fade', true) ~= false; end
 
@@ -66,11 +82,28 @@ end
 
 -- ---------------------------------------------------------------- what happens
 
----Leaving the zone: the UI fades out.
+---Walked into a zone line (line: its four-character id): where it leads, for the zone-out.
+function M.heads(line, t)
+    t = t or M.clock();
+    local from = M.currentZone();
+    local to = zonelines.to(from, line) or zonelines.to(from, line:reverse());
+    -- one that leads back into the same zone (a Mog House door): the zone-in says which
+    if to and to ~= from then M.heading = { zone = to, from = from, at = t };
+    else M.heading = nil; end
+end
+
+---Leaving the zone: the UI fades out. Through a zone line, the new zone's name goes up now.
 function M.zoneOut(t)
     t = t or M.clock();
     if M.state == 'out' or M.state == 'loading' then return; end
     M.state, M.outAt, M.from, M.outGone = 'out', t, M.alpha, false;
+    local h = M.heading;
+    M.heading = nil;
+    if h and t - h.at >= 0 and t - h.at <= M.HEADING_FOR then
+        M.title, M.shown = { zone = h.zone, mog = false, at = t }, h.zone;
+    else
+        M.title, M.shown = false, nil;
+    end
 end
 
 ---The new zone came (zone: its id; mog: in a Mog House). The UI stays away until the player is in it; the
@@ -80,7 +113,10 @@ function M.zoneIn(zone, mog, t)
     mog = mog == true;
     M.state, M.inAt, M.sawGone = 'loading', t, false;
     M.pending = { zone = zone, mog = mog };
-    if zone ~= nil then
+    -- the name already up since the zone-out: it stays
+    local kept = M.shown ~= nil and M.shown == zone and not mog;
+    M.shown = nil;
+    if zone ~= nil and not kept then
         M.title = { zone = zone, mog = mog, place = mog and 'Mog House' or nil, at = t };
     end
 end
@@ -133,10 +169,10 @@ function M.tick(t)
         local shown = M.playerShown();
         if shown == false then M.outGone = true; end
         if t - M.outAt >= M.OUT_TIMEOUT then
-            M.pending = nil;
+            M.pending, M.title, M.shown = nil, false, nil;
             M.state, M.fadeAt, M.why, M.arrivedAt = 'in', t, 'no zone-in came', t;
         elseif not M.outGone and shown == true and t - M.outAt >= M.STAY then
-            M.pending = nil;
+            M.pending, M.title, M.shown = nil, false, nil;
             M.state, M.fadeAt, M.why, M.arrivedAt = 'in', t, 'still in the world', t;
         end
     elseif M.state == 'loading' then
@@ -165,7 +201,7 @@ function M.strength()
     return a * (1 - (M.away or 0));
 end
 
----How far into a load the screen is (0-1, whatever zone_fade says): the spinner's strength.
+---How far into a load the screen is (0-1, whatever zone_fade says).
 function M.loading()
     if M.state == 'idle' then return 0; end
     return 1 - (M.alpha or 1);
@@ -184,6 +220,13 @@ end
 ---True while between zones, not at the title screen (a logout's 0x00B isn't a zone change).
 function M.betweenZones()
     return M.zoning() and not session.atTitle();
+end
+
+function M.packet_out(e)
+    if e.id == 0x05E then
+        local s = e.data;
+        if type(s) == 'string' and #s >= 8 then M.heads(s:sub(5, 8)); end
+    end
 end
 
 function M.packet_in(e)
@@ -210,6 +253,7 @@ end
 ---Back to the start (tests, unload).
 function M.reset()
     M.state, M.alpha, M.zone, M.mog, M.title, M.pending, M.arrivedAt = 'idle', 1, nil, false, nil, nil, nil;
+    M.heading, M.shown = nil, nil;
     M.away, M.awayT, M.wasOn = 0, nil, nil;
 end
 

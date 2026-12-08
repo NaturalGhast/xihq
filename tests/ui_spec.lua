@@ -6102,11 +6102,11 @@ test('zoning: fades out on 0x00B, the name up from 0x00A, back once the player i
     Z.zoneOut(10);
     local a = Z.tick(10 + Z.FADE_OUT / 2);
     eq(a > 0.4 and a < 0.6, true, 'half way out: ' .. a);
-    eq(Z.loading() > 0.4 and Z.loading() < 0.6, true, 'the spinner coming');
+    eq(Z.loading() > 0.4 and Z.loading() < 0.6, true, 'the load coming');
     eq(Z.tick(10 + Z.FADE_OUT), 0, 'out');
     eq(Z.hidden(), true, 'nothing drawn');
     eq(Z.zoning(), true, 'zoning');
-    eq(Z.title, nil, 'the zone not known yet');
+    eq(Z.title, false, 'the zone not known yet: the old name goes');
     -- the new zone: its name at once; the old zone's player still drawn for a moment doesn't count
     Z.packet_in(zoneInPacket(101, false));
     eq(Z.state, 'loading', '0x00A: loading');
@@ -6144,6 +6144,101 @@ test('zoning: fades out on 0x00B, the name up from 0x00A, back once the player i
     Z.reset();
 end);
 
+test('zoning: through a zone line (0x05E) the name goes up at the zone-out and the zone-in keeps it', function ()
+    local Z = require('modules.ui.zoning');
+    local zl = require('lib.zonelines');
+    local realShown, realZone, realTO = Z.playerShown, Z.currentZone, zl.TO;
+    Z.playerShown = function () return false; end
+    local here = 100;
+    Z.currentZone = function () return here; end
+    zl.TO = { [100] = { z2s0 = 230, zmr0 = 100 } };
+    Z.reset();
+    Z.S = {};
+    local function line(id)
+        return { id = 0x05E, data = string.char(0x5E, 0x0A, 0, 0) .. id .. string.rep('\0', 12) };
+    end
+    -- walked into a zone line, the server answers with 0x00B: the name up at once, before the 0x00A
+    Z.packet_out(line('z2s0'));
+    eq(Z.heading and Z.heading.zone, 230, 'where the line leads');
+    Z.zoneOut(Z.heading.at + 0.5);
+    eq(Z.title and Z.title.zone, 230, 'the name up at the zone-out');
+    local at = Z.title.at;
+    Z.title = nil;                                   -- (zonetitle took it)
+    Z.zoneIn(230, false, at + 3);
+    eq(Z.title, nil, 'the zone-in keeps the one up');
+    Z.tick(at + 3 + Z.SETTLE + 1);
+    -- the id the other way round
+    Z.reset(); Z.S = {};
+    Z.packet_out(line('0s2z'));
+    eq(Z.heading and Z.heading.zone, 230, 'read either way round');
+    -- the zone-in somewhere else: its own name
+    Z.zoneOut(Z.heading.at + 0.2);
+    Z.title = nil;
+    Z.zoneIn(231, false, Z.outAt + 2);
+    eq(Z.title and Z.title.zone, 231, 'a different zone: its name');
+    -- a Mog House door leads back into the zone: nothing up until the zone-in
+    Z.reset(); Z.S = {};
+    Z.packet_out(line('zmr0'));
+    eq(Z.heading, nil, 'same zone: not guessed');
+    Z.zoneOut(5);
+    eq(Z.title, false, 'nothing up');
+    Z.zoneIn(100, true, 6);
+    eq(Z.title and Z.title.place, 'Mog House', 'the zone-in says');
+    -- a zone line long ago, then a warp: not that line's zone
+    Z.reset(); Z.S = {};
+    Z.packet_out(line('z2s0'));
+    Z.zoneOut(Z.heading.at + Z.HEADING_FOR + 1);
+    eq(Z.title, false, 'a stale zone line counts for nothing');
+    -- an unknown line, a short packet: nothing
+    Z.reset(); Z.S = {};
+    Z.packet_out(line('qqqq'));
+    eq(Z.heading, nil, 'unknown line');
+    Z.packet_out({ id = 0x05E, data = 'ab' });
+    eq(Z.heading, nil, 'short packet');
+    Z.playerShown, Z.currentZone, zl.TO = realShown, realZone, realTO;
+    Z.reset();
+end);
+
+test('zone title: up through the black screen from the zone-out; a zone-out with no known zone takes the old one down', function ()
+    local Z = require('modules.ui.zoning');
+    local zt = require('modules.ui.zonetitle');
+    local zl = require('lib.zonelines');
+    local realShown, realName, realClock, realZClock, realZone, realTO =
+        Z.playerShown, zt.zoneName, zt.clock, Z.clock, Z.currentZone, zl.TO;
+    local t = 0;
+    Z.clock = function () return t; end
+    zt.clock = function () return t; end
+    Z.playerShown = function () return false; end
+    Z.currentZone = function () return 100; end
+    zl.TO = { [100] = { z2s0 = 230 } };
+    zt.zoneName = function (id) return id == 230 and 'Southern San d\'Oria' or 'West Ronfaure'; end
+    Z.reset();
+    Z.S = ui.S;
+    t = 10;
+    Z.packet_out({ id = 0x05E, data = string.char(0x5E, 0x0A, 0, 0) .. 'z2s0' .. string.rep('\0', 12) });
+    Z.packet_in({ id = 0x00B, data = string.rep('\0', 0x30) });
+    zt.draw();
+    eq(zt.now and zt.now.zone, 230, 'taken at the zone-out');
+    eq((zt.phase(zt.now, t, 1)), 0, 'not yet: the screen going black');
+    t = 10 + zt.DELAY + zt.IN;
+    Z.tick(); zt.draw();
+    eq(Z.state, 'out', 'still leaving, no zone-in yet');
+    eq((zt.phase(zt.now, t, 1)), 1, 'all the way in, before the zone-in');
+    Z.zoneIn(230, false);
+    zt.draw();
+    eq(zt.now and zt.now.at, 10, 'the same one, not started again');
+    -- a warp later: the old name, if still up, goes at the zone-out
+    zt.now.arrived = nil;
+    Z.state = 'idle';
+    t = 40;
+    Z.zoneOut();
+    zt.draw();
+    eq(zt.now, nil, 'gone at a zone-out with no known zone');
+    Z.playerShown, zt.zoneName, zt.clock, Z.clock, Z.currentZone, zl.TO =
+        realShown, realName, realClock, realZClock, realZone, realTO;
+    Z.reset();
+end);
+
 test('zoning: never left hidden (a zone that fails, a load that never ends), and off means no fade', function ()
     local Z = require('modules.ui.zoning');
     local realShown = Z.playerShown;
@@ -6156,7 +6251,7 @@ test('zoning: never left hidden (a zone that fails, a load that never ends), and
     Z.tick(100 + Z.OUT_TIMEOUT);
     eq(Z.state, 'in', 'no zone-in: back');
     eq(Z.tick(100 + Z.OUT_TIMEOUT + Z.FADE_IN), 1, 'all of it');
-    eq(Z.title, nil, 'no title for a zone not reached');
+    eq(Z.title, false, 'no title for a zone not reached');
     Z.zoneOut(200); Z.zoneIn(7, false, 201);
     Z.tick(201 + Z.LOAD_TIMEOUT - 1);
     eq(Z.state, 'loading', 'still loading');
@@ -6223,7 +6318,7 @@ test('fade: every colour drawn is scaled, the draw lists and colours are put bac
     imgui.GetWindowDrawList = gwdl;
 end);
 
-test('zone change in the windows: the windows out, the name and spinner over the load', function ()
+test('zone change in the windows: the windows out, the name over the load', function ()
     local Z = require('modules.ui.zoning');
     local zt = require('modules.ui.zonetitle');
     local realShown, realName, realClock, realZClock = Z.playerShown, zt.zoneName, zt.clock, Z.clock;

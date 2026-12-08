@@ -1,8 +1,8 @@
 --[[
 * XIHQ - the loading screen: the zone's name, large and centred over it from the moment the new zone is
-* known, the region above in small spaced capitals over a thin gold rule ("RONFAURE" over "West Ronfaure"),
-* gold with a soft warm glow; a small spinner in the lower right. The name fades as the zone appears
-* (settings.ui.zone_title_after seconds after you're in).
+* known (through a zone line, as the screen goes black), the region above in small spaced capitals over a
+* thin gold rule ("RONFAURE" over "West Ronfaure"), in bevelled gold with a soft warm glow. The name fades
+* as the zone appears (settings.ui.zone_title_after seconds after you're in).
 *
 * The type is FFXIV's Jupiter when imported (modules/ui/xivfont, its 'label' face: its lower case is small
 * capitals); without it a serif the system has (Georgia; DejaVu, Liberation or Noto Serif under Wine), or
@@ -17,7 +17,7 @@ local regions = require('lib.regions');
 
 local M = { now = nil };   -- now: the title on screen { zone, place, at, arrived, lines }
 
-M.DELAY, M.IN, M.OUT = 0.1, 0.6, 0.9;    -- seconds: before it shows, fading in, fading out
+M.DELAY, M.IN, M.OUT = 0.4, 0.9, 0.9;    -- seconds: before it shows (the screen going black), in, out
 M.MIN   = 1.2;                            -- seconds it's fully up at least (a quick load)
 M.AFTER = 1;                              -- seconds it stays once you're in (zone_title_after)
 M.RISE  = 8;                              -- px (at 1080) it rises as it comes in
@@ -40,7 +40,7 @@ M.GOLD = {
 };
 M.GLOW    = { 0.50, 0.36, 0.13 };   -- warm, around the letters
 M.EDGE    = { 0.10, 0.06, 0.01 };   -- their dark edge and shadow
-M.SPINNER = { 0.92, 0.92, 0.92 };
+M.LIGHT   = { 1.00, 0.97, 0.86 };   -- the bevel's lit edge (top left)
 
 M.clock = function () return zoning.clock(); end
 
@@ -233,7 +233,11 @@ function M.goldLine(dl, L, cx, base, a, k, sw)
     local edge = math.max(1, cap * 0.018);
     local ec = theme.u32(M.EDGE, 0.55 * a);
     for _, d in ipairs(RING8) do once(dl, L, x + d[1] * edge, base + d[2] * edge, ec); end
-    once(dl, L, x, base + math.max(1.5, cap * 0.035), theme.u32(M.EDGE, 0.8 * a));
+    -- the bevel: dark below and right, lit above and left, the gold over both
+    local sh = math.max(1.5, cap * 0.035);
+    once(dl, L, x + sh * 0.5, base + sh, theme.u32(M.EDGE, 0.8 * a));
+    local lit = math.max(1, cap * 0.012);
+    once(dl, L, x - lit, base - lit, theme.u32(M.LIGHT, 0.85 * a));
     -- the gold: bands from the top of the capitals to their foot
     local top, bands = base - cap, 12;
     local bh = cap / bands;
@@ -282,54 +286,39 @@ function M.drawLines(dl, lines, sw, sh, a, dy)
     M.goldLine(dl, N, cx, nameBase, a, k, sw);
 end
 
----The spinner in the lower right at strength a (t: seconds, for its turn).
-function M.drawSpinner(dl, sw, sh, a, t)
-    local k = sh / 1080;
-    local r = 17 * k;
-    local cx, cy = sw - 0.04 * sh - r, sh - 0.042 * sh - r;
-    local n = 12;
-    local head = math.floor((t or 0) * n) % n;   -- a step a twelfth of a turn, a turn a second
-    for i = 0, n - 1 do
-        local ang = (i / n) * 2 * math.pi - math.pi / 2;
-        local behind = (head - i) % n;
-        local lit = 0.22 + 0.78 * (1 - behind / n) ^ 2;
-        local c, s = math.cos(ang), math.sin(ang);
-        dl:AddLine({ cx + c * r * 0.52, cy + s * r * 0.52 }, { cx + c * r, cy + s * r },
-            theme.u32(M.SPINNER, lit * a), math.max(1.5, 2.6 * k));
-    end
-end
-
 ---Whether the title may be up now (XIHQ on, not in screenshot mode; once in, no event running).
 M.canShow = function () return true; end
 
----Each frame: takes the zone being loaded, and draws the title and spinner while they last.
+---Each frame: takes the zone being loaded, and draws the title while it lasts.
 function M.draw()
-    if zoning.title then
-        M.now = zoning.title;
+    if zoning.title ~= nil then
+        M.now = zoning.title or nil;   -- false: leaving with the new zone not known yet
         zoning.title = nil;
-        M.now.lines = M.lines(M.now);
-        if not M.now.lines then M.now = nil; end
+        if M.now then
+            M.now.lines = M.lines(M.now);
+            if not M.now.lines then M.now = nil; end
+        end
+        if M.now then
+            local L = M.now.lines;
+            pcall(function ()
+                require('lib.debug').log('zone title: %s / %s, in %s', tostring(L.region), L.name,
+                    (typeFor(L.name) == 'xiv') and 'Jupiter' or 'a system serif');
+            end);
+        end
     end
     if not M.on() then M.now = nil; return; end
+    local T = M.now;
+    if not T then return; end
     local io = imgui.GetIO();
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     local t = M.clock();
-    local dl;
-    local spin = zoning.loading();
-    if spin > 0.01 and M.canShow() then
-        dl = imgui.GetForegroundDrawList();
-        M.drawSpinner(dl, sw, sh, spin, t);
-    end
-    local T = M.now;
-    if not T then return; end
-    if zoning.state == 'out' then M.now = nil; return; end   -- leaving again: this one's gone
     if not T.arrived and not zoning.zoning() then
         T.arrived = (zoning.arrivedAt and zoning.arrivedAt >= T.at) and zoning.arrivedAt or t;
     end
     local a, dy = M.phase(T, t, M.after());
     if not a then M.now = nil; return; end
     if a <= 0.01 or not M.canShow() then return; end
-    M.drawLines(dl or imgui.GetForegroundDrawList(), T.lines, sw, sh, a, dy);
+    M.drawLines(imgui.GetForegroundDrawList(), T.lines, sw, sh, a, dy);
 end
 
 return M;
