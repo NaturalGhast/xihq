@@ -16,6 +16,7 @@ the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar 
 | --- | --- |
 | W A S D | Move (the game's own) |
 | Space | Jump |
+| X | Heal: rest, again to stand (/heal) |
 | Num Lock | Auto-run |
 | Arrow keys | Turn the camera |
 | , and . | Zoom in and out (the game's own) |

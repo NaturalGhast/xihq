@@ -7,6 +7,11 @@
 * /xihq camfeel lock on, and off with that key, /xihq camfeel lock off, the target cleared, or the target gone
 * (dead or out of the world: the lock ends with it, rather than jumping to another enemy unasked).
 *
+* The game keeps two lock flags: the camera's (AutoFollow) and the target's (Target LockedOnFlags bit 0, the
+* one its strafe and facing go by). A lock counts only with both: after a change of target the game was seen
+* with the camera's alone (in game: no strafe round the new target until H was pressed off and on again). Such
+* a half lock is pressed again, as the player would: off, then on (TRIES).
+*
 * sys: the game, as seams (tests replace them).
 --]]
 
@@ -16,7 +21,7 @@ local M = { on = false, target = 0 };
 
 local SETTLE  = 0.15;  -- seconds the game must show no lock on a new target before the key is pressed (it may lock by itself)
 local WAIT    = 0.6;   -- seconds to wait for the game to lock after a press
-local TRIES   = 2;     -- presses before giving up on a target
+local TRIES   = 3;     -- presses before giving up on a target (a half lock takes two more: off, then on)
 -- seconds the game's lock may be off on the same target before that is the lock let go: on Tab the game drops its
 -- lock a frame or more before the new target shows (in game: "the game let go of the target" right after Tab)
 local LOST_GRACE = 0.5;
@@ -24,7 +29,13 @@ M.LOST_GRACE = LOST_GRACE;
 
 M.sys = {
     now = function () return os.clock(); end,
-    locked = function () return AshitaCore:GetMemoryManager():GetAutoFollow():GetIsCameraLockedOn() ~= 0; end,
+    ---The camera's lock flag and the target's (bit 0 of its lock flags).
+    flags = function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local cam = mm:GetAutoFollow():GetIsCameraLockedOn() ~= 0;
+        local tgt = bit.band(mm:GetTarget():GetLockedOnFlags() or 0, 1) == 1;
+        return cam, tgt;
+    end,
     ---The main target's index (0: none).
     target = function ()
         local idx = AshitaCore:GetMemoryManager():GetTarget():GetTargetIndex(0);
@@ -44,7 +55,15 @@ M.sys = {
     say = function () end,     -- set by XIHQ: a line in the chat
 };
 
+---Locked on (both flags), and either flag up (a half lock too).
+function M.locked()
+    local ok, cam, tgt = pcall(M.sys.flags);
+    if not ok then return false, false; end
+    return cam == true and tgt == true, cam == true or tgt == true;
+end
+
 local was = false;    -- the game locked last frame
+local halfSeen;       -- a half lock logged (once until it changes)
 local press;          -- { at = time pressed, n = presses } while XIHQ waits for the game to lock
 local away;           -- the time the game was first seen unlocked on the target to lock
 local lost;           -- the time the game's lock was first seen off on the same target
@@ -60,11 +79,12 @@ end
 ---Turns the lock on or off (XIHQ's key, /xihq camfeel lock). want: true / false; nil toggles.
 function M.set(want)
     if want == nil then want = not M.on; end
-    local locked, tgt = M.sys.locked(), M.sys.target();
+    local locked, any = M.locked();
+    local tgt = M.sys.target();
     if not want then
-        if not M.on and not locked then return; end
+        if not M.on and not any then return; end
         M.on, M.target, press, away = false, 0, nil, nil;
-        if locked then M.sys.press(); end
+        if any then M.sys.press(); end
         debug.log('lock: off (asked)');
         M.sys.say('Lock off.');
         return;
@@ -81,10 +101,18 @@ end
 
 ---Once a frame (XIHQ on): follows the game's lock, and puts it back on a new target.
 function M.frame()
-    local okL, locked = pcall(M.sys.locked);
+    local locked, any = M.locked();
     local okT, tgt = pcall(M.sys.target);
-    locked, tgt = okL and locked == true, okT and tonumber(tgt) or 0;
+    tgt = okT and tonumber(tgt) or 0;
     local t = M.sys.now();
+    local half = any and not locked;
+    if half ~= (halfSeen ~= nil) then
+        halfSeen = half or nil;
+        if half then
+            local _, cam = pcall(M.sys.flags);
+            debug.log('lock: half a lock on target %d (%s flag only)', tgt, cam and "the camera's" or "the target's");
+        end
+    end
     if locked then
         if not M.on and not was then
             M.on = true;   -- the game locked by itself (engaging) or its own key: the lock is on
@@ -122,7 +150,7 @@ end
 
 ---Off without a word (XIHQ turned off, zoning).
 function M.reset()
-    M.on, M.target, press, away, was, lost = false, 0, nil, nil, false, nil;
+    M.on, M.target, press, away, was, lost, halfSeen = false, 0, nil, nil, false, nil, nil;
 end
 
 return M;

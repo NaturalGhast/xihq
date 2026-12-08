@@ -48,6 +48,7 @@ M.ACTIONS = {
     { id = 'walk',         group = 'Movement', label = 'Walk / run',            native = { 0x13 } },
     { id = 'autorun',      group = 'Movement', label = 'Auto-run',              native = { 0x47 }, key = 0x45 },   -- Num Lock (as in WoW)
     { id = 'jump',         group = 'Movement', label = 'Jump',                  own = true, key = 0x39 },   -- Space
+    { id = 'heal',         group = 'Movement', label = 'Heal (rest / stand)',   own = true, key = 0x2D },   -- X: /heal
 
     { id = 'cam_left',     group = 'Camera',   label = 'Camera left',           native = { 0x24 }, key = 0xCB },   -- the arrow keys turn the camera
     { id = 'cam_right',    group = 'Camera',   label = 'Camera right',          native = { 0x26 }, key = 0xCD },

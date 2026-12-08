@@ -253,11 +253,11 @@ end);
 test('binds with modifiers: Alt+X, Ctrl+1, Shift+key; picking one; their names', function ()
     keys.usePreset('game');
     local dik = require('modules.keys.dik');
-    local LALT, X, ONE, RSHIFT = 0x38, 0x2D, 0x02, 0x36;
+    local LALT, X, ONE, RSHIFT = 0x38, 0x2C, 0x02, 0x36;   -- (X here is Z: X is Heal)
     local fired = {};
     keys.onAction = function (id, shift) fired[#fired + 1] = id .. (shift and '+shift' or ''); end
     keys.assign('win_map', dik.ALT + X);
-    eq(dik.name(keys.keyFor('win_map')), 'Alt+X', 'its name');
+    eq(dik.name(keys.keyFor('win_map')), 'Alt+Z', 'its name');
     eq(dik.short(dik.CTRL + ONE), 'c1', 'short, for a hotbar slot');
     eq(dik.short(ONE), '1', 'short, plain');
     only(frame({ X }), { X }, 'X alone is still X');
@@ -305,13 +305,29 @@ test('binds with modifiers: Alt+X, Ctrl+1, Shift+key; picking one; their names',
     keys.startCapture('win_journal');
     frame({}); frame({ LCTRL }); frame({ LCTRL, LALT }); frame({ LCTRL, LALT, X });
     eq(keys.keyFor('win_journal'), dik.CTRL + dik.ALT + X, 'Ctrl+Alt+X');
-    eq(dik.name(keys.keyFor('win_journal')), 'Ctrl+Alt+X', 'named');
+    eq(dik.name(keys.keyFor('win_journal')), 'Ctrl+Alt+Z', 'named');
     eq(keys.keyFor('win_map'), dik.ALT + X, 'Alt+X is still the map');
     keys.startCapture('walk');
     frame({}); frame({ LSHIFT }); frame({});
     eq(keys.keyFor('walk'), LSHIFT, 'Left Shift alone');
     keys.onAction = function () end
     keys.usePreset('game');
+end);
+
+test("X is Heal: XIHQ's, the game never sees it; Ctrl+Shift+X stays the on / off key", function ()
+    keys.usePreset('game');
+    local X = 0x2D;
+    eq(keys.keyFor('heal'), X, 'X');
+    for _, a in ipairs(keys.ACTIONS) do
+        if a.id ~= 'heal' then eq(keys.keyFor(a.id) == X, false, a.id .. ' not on X'); end
+    end
+    local got;
+    local was = keys.onAction;
+    keys.onAction = function (id) got = id; end
+    only(frame({ X }), {}, 'X kept from the game');
+    eq(got, 'heal', 'Heal');
+    frame({});
+    keys.onAction = was;
 end);
 
 test('XIHQ on / off: Ctrl+Shift+X, even with xihq\'s keys off and in menus', function ()
@@ -435,7 +451,7 @@ end);
 test('picking a key: the press, its repeats and release reach neither the game nor XIHQ, modifiers too', function ()
     keys.usePreset('game');
     local dik = require('modules.keys.dik');
-    local X, SLASH = 0x2D, 0x35;
+    local X, SLASH = 0x2C, 0x35;   -- (Z: X is Heal)
     local fired = {};
     keys.onAction = function (id) fired[#fired + 1] = id; end
     local function ev(k, down) local e = { key = k, down = down, blocked = false }; keys.key_data(e); return e.blocked; end

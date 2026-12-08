@@ -14,7 +14,8 @@ package.loaded['lib.debug'] = { on = false, log = function () end };
 package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
 
 -- The game: a target, its lock (dropped when the target changes, as the game does), entities alive or dead.
-local game = { target = 0, locked = false, presses = 0, dead = {}, gone = {}, lockOnPress = true };
+-- camOnly: the camera's lock flag without the target's (a half lock); halfNext: the next press gives one.
+local game = { target = 0, locked = false, presses = 0, dead = {}, gone = {}, lockOnPress = true, camOnly = false, halfNext = false };
 local entity = {
     GetRenderFlags0 = function (_, i) return game.gone[i] and 0 or 0x200; end,
     GetSpawnFlags = function () return 0x10; end,
@@ -28,6 +29,7 @@ _G.AshitaCore = {
                 return {
                     GetTargetIndex = function (_, sub) return sub == 0 and game.target or 0; end,
                     GetIsSubTargetActive = function () return 0; end,
+                    GetLockedOnFlags = function () return (game.locked and not game.camOnly) and 1 or 0; end,
                     SetTarget = function (_, idx) if idx ~= game.target then game.locked = false; end game.target = idx; end,
                 };
             end,
@@ -51,7 +53,11 @@ local function frames(n, seconds)
         clock = clock + (seconds or 0.05);
         if pending then
             pending = false;
-            if game.lockOnPress then game.locked = not game.locked and game.target ~= 0; end
+            if game.locked then
+                game.locked, game.camOnly = false, false;
+            elseif game.lockOnPress and game.target ~= 0 then
+                game.locked, game.camOnly, game.halfNext = true, game.halfNext, false;
+            end
         end
         lock.frame();
     end
@@ -59,6 +65,7 @@ end
 local function fresh()
     lock.reset();
     game.target, game.locked, game.presses, game.dead, game.gone, game.lockOnPress = 0, false, 0, {}, {}, true;
+    game.camOnly, game.halfNext = false, false;
     pending, said = false, {};
     frames(1);
 end
@@ -184,6 +191,34 @@ test('off: the key (and /xihq camfeel lock off), the target cleared, or the targ
     eq(lock.on, false, 'target gone: off');
 end);
 
+test('a change of target leaving half a lock (the camera locked, not the target): pressed off and on, as the player would', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    game.halfNext = true;
+    targeting.set(9);
+    frames(10);
+    eq(game.presses, 1, 'the first press');
+    eq(game.locked and game.camOnly, true, 'half a lock');
+    eq(select(1, lock.locked()), false, 'not taken for a lock');
+    frames(40);
+    eq(game.presses, 3, 'off, then on again');
+    eq(game.locked and not game.camOnly, true, 'locked on, both flags');
+    eq(lock.on, true); eq(lock.target, 9);
+    frames(30);
+    eq(game.presses, 3, 'and left there');
+end);
+
+test('off with only half a lock up: the key still lets it go', function ()
+    fresh();
+    game.target, game.locked = 7, true;
+    frames(1);
+    game.camOnly = true;
+    lock.set(false);
+    frames(2);
+    eq(game.locked, false, 'let go');
+end);
+
 test('on with nothing targeted says so; a target the game will not lock gives up', function ()
     fresh();
     lock.set(true);
@@ -192,7 +227,7 @@ test('on with nothing targeted says so; a target the game will not lock gives up
     lock.set(true);
     frames(60);
     eq(lock.on, false, 'given up');
-    eq(game.presses, 2, 'two tries');
+    eq(game.presses, 3, 'three tries');
     eq(said[#said], "Couldn't lock on.");
 end);
 
