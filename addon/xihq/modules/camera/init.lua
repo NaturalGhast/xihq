@@ -1029,14 +1029,7 @@ function M.steerPitch() return (S and S.steer == 'keys') and O.pitch or nil; end
 -- and the game played its feet coming together before running on (a clip, 0.45 s, after a 180), though it
 -- never stopped moving. So while steering runs it, the model faces the way it is being run this frame.
 ---The camera yaw the character faces while the right button steers.
--- Backing up, the game turns the character a tenth of the way toward where auto-run takes it each frame, after
--- XIHQ's last write and before the frame is drawn (a debug log: 0.21 off, a run straight back), and the shorter
--- way round: faced along the camera a frame behind the run, the side it took flipped with each turn of the mouse
--- (in game: snaps left and right). So the facing is the yaw the run was sent with (BACK_LEAN keeps the side).
-function M.steerFacing()
-    if L.backing and L.steerRun and L.runYawSent then return L.runYawSent; end
-    return (L.steerRun and L.runYawNow) or O.yaw;
-end
+function M.steerFacing() return (L.steerRun and L.runYawNow) or O.yaw; end
 
 ---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
 ---right button steers, the keys run it that way too (with auto-run: see M.key_state).
@@ -1085,6 +1078,7 @@ local function traceBacking(when)
     if math.abs(off) > 0.005 then
         debug.log('backing up (%s): the game has the facing at %.3f, %+.3f off ours %.3f', when, was, off, L.lastHeading);
     end
+    if M.backProbe then pcall(M.backProbe, when, idx); end
 end
 
 M.traceBacking = traceBacking;
@@ -1437,11 +1431,6 @@ function M.motionName()
     return ashita.memory.read_uint32(actor + 0x7D8);
 end
 
--- Backing up, the run leans this far off straight back, so the game always turns the character the same way
--- toward it (see M.steerFacing).
-local BACK_LEAN = 0.03;
-M.BACK_LEAN = BACK_LEAN;
-
 -- Auto-run started from standing begins as a walk (playback from 0.07) and takes over a second to reach a full
 -- run; the game's own forward key starts at a full run at once (a camtrace: 'idl ', then 'run ' at 0.80 the next
 -- frame). So steering from standing, forward alone, the key goes to the game until the model runs, then auto-run
@@ -1460,7 +1449,7 @@ local function startByKey(fwd, side)
 end
 
 function M.holdRun()
-    if not (L.steerRun and S and S.steer ~= 'keys') or L.backing then L.runPlay = nil; return; end
+    if not (L.steerRun and S and S.steer ~= 'keys') then L.runPlay = nil; return; end
     local idx = playerIndex();
     if not idx then return; end
     local ent = AshitaCore:GetMemoryManager():GetEntity();
@@ -1727,17 +1716,18 @@ function M.key_state(e)
         -- locked on, the game keeps the character facing the target and its keys move around it: left to it
         local steer = M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
             and autoFollow():GetIsCameraLockedOn() == 0;
-        -- Backing up goes straight back with auto-run, facing the way the camera looks (as in WoW), and is not held
-        -- at a full run (M.holdRun): the game's own S, Shift or not, turns the character round to run at the camera
-        -- (in game: written back each frame, it tilted left and right; let be, it turned round).
+        -- Backing up goes straight back with auto-run, facing the way the camera looks (as in WoW): the game's own
+        -- S, Shift or not, turns the character round to run at the camera (in game: written back each frame, it
+        -- tilted left and right; let be, it turned round). With /xihq debug, M.backProbe logs the first frames.
         local backing = steer and fwd < 0;
         if backing ~= (L.backing == true) then
             L.backing = backing or nil;
+            L.probeFrame = 0;
             debug.log(backing and 'backing up' or 'backing up: done');
         end
         if steer and startByKey(fwd, side) then
             if tracing then debug.log('steer keys: fwd %d side %d: the game starts the run', fwd, side); end
-        elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd) + (backing and BACK_LEAN or 0)) then
+        elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;
             L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before
@@ -1834,6 +1824,63 @@ local function entityBase(idx)
     end);
     return ok and addr or nil;
 end
+-- Backing up with /xihq debug, the first PROBE_FRAMES frames: what the game turns the character toward. Reads only.
+-- Each frame (as the game reads the keys, before XIHQ writes the facing): ours, the game's facing, the entity's
+-- heading, the auto-run way and the heading that faces along it (toward), the run playback, and every float of the
+-- entity and the model within 0.01 of that heading. Every PROBE_ALL frames, all their floats that could be angles.
+local PROBE_FRAMES, PROBE_ALL = 120, 30;
+local function probeNear(name, base, size, want, out)
+    if not base or base == 0 then return; end
+    for off = 0, size - 4, 4 do
+        local v = ashita.memory.read_float(base + off);
+        if v == v and math.abs(wrapAngle(v - want)) < 0.01 and math.abs(v) <= math.pi + 0.01 then
+            out[#out + 1] = ('%s+0x%03X=%.4f'):format(name, off, v);
+        end
+    end
+end
+local function probeAll(name, base, size, f)
+    if not base or base == 0 then return; end
+    local parts = {};
+    for off = 0, size - 4, 4 do
+        local v = ashita.memory.read_float(base + off);
+        if v == v and v ~= 0 and math.abs(v) <= math.pi + 0.01 and math.abs(v) > 1e-4 then
+            parts[#parts + 1] = ('%03X=%.4f'):format(off, v);
+        end
+        if #parts == 24 or (off == size - 4 and #parts > 0) then
+            debug.log('backprobe f%d %s: %s', f, name, table.concat(parts, ' '));
+            parts = {};
+        end
+    end
+end
+function M.backProbe(when, idx)
+    if when ~= 'input' or not debug.on then return; end
+    L.probeFrame = (L.probeFrame or 0) + 1;
+    local f = L.probeFrame;
+    if f > PROBE_FRAMES then return; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local okD, dx, dy = pcall(function () return autoFollow():GetFollowDeltaX(), autoFollow():GetFollowDeltaY(); end);
+    local way = (okD and dx and dy and (dx ~= 0 or dy ~= 0)) and math.atan2(dy, dx) or nil;
+    local toward = way and wrapAngle(-way) or nil;   -- the heading that faces along it
+    local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+    local model = actor ~= 0 and M.isModel(ashita.memory.read_float, actor, ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx));
+    local eb = entityBase(idx);
+    local near = {};
+    if toward then
+        probeNear('entity', eb, 0x400, toward, near);
+        if model then probeNear('actor', actor, 0xC00, toward, near); end
+    end
+    debug.log('backprobe f%d: ours %s game %.4f heading %.4f way %s toward %s camera %.4f motion %s play %s | near toward: %s',
+        f, L.lastHeading and ('%.4f'):format(L.lastHeading) or '-', ent:GetLocalPositionYaw(idx), ent:GetHeading(idx),
+        way and ('%.4f'):format(way) or '-', toward and ('%.4f'):format(toward) or '-', O.yaw,
+        model and ('0x%08X'):format(ashita.memory.read_uint32(actor + 0x7D8)) or '-',
+        model and ('%.3f'):format(ashita.memory.read_float(actor + 0x7DC)) or '-',
+        #near > 0 and table.concat(near, ' ') or 'none');
+    if f == 1 or f % PROBE_ALL == 0 then
+        probeAll('entity', eb, 0x400, f);
+        if model then probeAll('actor', actor, 0xC00, f); end
+    end
+end
+
 function M.faceTest()
     local idx = playerIndex();
     if not idx then return 'no character'; end

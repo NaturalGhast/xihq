@@ -98,6 +98,8 @@ local autoFollow = {
     GetIsAutoRunning = function () return af.running; end,
     SetIsAutoRunning = function (_, v) af.running = v; end,
     SetFollowDeltaX = function (_, v) af.dx = v; end,
+    GetFollowDeltaX = function () return af.dx; end,
+    GetFollowDeltaY = function () return af.dy; end,
     SetFollowDeltaY = function (_, v) af.dy = v; end,
     SetFollowDeltaZ = function (_, v) af.dz = v; end,
     SetFollowDeltaW = function (_, v) af.dw = v; end,
@@ -483,11 +485,10 @@ test("steering, S goes straight back with auto-run, facing the way the camera lo
     camera.update();
     local k = keys({ 0x11 });
     eq(af.running, 1, 'W runs with auto-run');
-    local back = camera.O.yaw + camera.BACK_LEAN;            -- toward the camera (leaning a little, always one way)
+    local back = camera.O.yaw;                               -- toward the camera
     k = keys({ 0x1F });                                      -- S
     eq(af.running, 1, 'S: auto-run too');
     near(af.dx, math.cos(back), 'straight back'); near(af.dy, math.sin(back));
-    eq(camera.BACK_LEAN > 0 and camera.BACK_LEAN < 0.05, true, 'a lean too small to see');
     eq(k[0x1F], 0, "S kept from the game (it turns the character round)");
     eq(k[0x2A], 0, 'no Shift');
     eq(camera.L.backing, true);
@@ -495,22 +496,6 @@ test("steering, S goes straight back with auto-run, facing the way the camera lo
     k = keys({ 0x1F, 0x20 });                                -- S and D: back and to the right
     near(af.dx, math.cos(back + math.pi / 4), 'a diagonal back'); near(af.dy, math.sin(back + math.pi / 4));
     near(player.yaw, camera.headingFor(camera.O.yaw), 'still facing ahead');
-    -- the mouse turning: the facing is the yaw the run was sent with, until the next is sent (the game turns the
-    -- character toward the run, the shorter way: a frame behind, it took the other side with each turn)
-    local function off(a, b) return math.abs(math.atan2(math.sin(a - b), math.cos(a - b))); end
-    for i = 1, 6 do
-        k = keys({ 0x1F });
-        local sent = math.atan2(af.dy, af.dx) - camera.BACK_LEAN;   -- (straight back is toward the camera: its yaw)
-        eq(off(player.yaw, camera.headingFor(sent)) < 1e-6, true, "faced along the run sent");
-        cursor.x = cursor.x + (i % 2 == 0 and 12 or -12);    -- turning one way, then the other
-        camera.update();
-        eq(off(player.yaw, camera.headingFor(sent)) < 1e-6, true, 'a mouse turn waits for the run that follows it');
-        camera.beginScene(true);
-        eq(off(player.yaw, camera.headingFor(sent)) < 1e-6, true, 'as drawn');
-        camera.endScene(true);
-    end
-    k = keys({ 0x1F });
-    eq(off(player.yaw, camera.headingFor(camera.O.yaw)) < 1e-6, true, 'then turned with the camera');
     buttons[2] = nil; mouse(0x205);
     k = keys({ 0x1F });
     eq(af.running, 0, 'button let go: auto-run stops');
@@ -519,7 +504,7 @@ test("steering, S goes straight back with auto-run, facing the way the camera lo
     S.steer = nil;
 end);
 
-test("backing up: the facing held ahead every frame (the game's turn undone before drawing), not held at a full run, the wheel zooms", function ()
+test("backing up: the facing held ahead every frame, the run held as all steering holds it, the wheel zooms", function ()
     local A = 0x60000;
     local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
     for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = 1.0; end
@@ -544,7 +529,7 @@ test("backing up: the facing held ahead every frame (the game's turn undone befo
         camera.beginScene(true);
         near(player.yaw, ahead, 'facing ahead when drawn', 1e-6);
         for _, off in ipairs(camera.ACTOR_YAW) do near(mem.f[A + off], ahead, 'the model too', 1e-6); end
-        near(mem.f[A + 0x7DC], 0.3, 'not held at a full run');
+        near(mem.f[A + 0x7DC], 0.8, 'held at the run it reached (as before 8446327)');
         camera.endScene(true);
         keys({ 0x1F });
         near(player.yaw, ahead, 'and as the game reads the keys', 1e-6);
@@ -2049,6 +2034,28 @@ test('with /xihq debug on, a whole session of looking, free look, zoom and drift
         for _ = 1, 5 do clock = clock + 0.05; camera.update(); end
         mouse(0x20A, nil, nil, 120); camera.update();
         camera.faceTest(); camera.faceTest();
+        -- backing up: the probe logs its frames, reading only
+        S.steer = 'autorun';
+        local log, lines = dbg.log, {};
+        dbg.log = function (fmt, ...) lines[#lines + 1] = fmt:format(...); end
+        fresh(2, 0.4);
+        buttons[2] = true; mouse(0x204); cursor.x = cursor.x + 30; camera.update();
+        keys({ 0x11 });
+        for _ = 1, 35 do keys({ 0x1F }); camera.update(); camera.beginScene(true); camera.endScene(true); end
+        keys({});
+        buttons[2] = nil; mouse(0x205);
+        dbg.log = log;
+        S.steer = nil;
+        local frames, dumps = 0, 0;
+        for _, l in ipairs(lines) do
+            if l:find('^backprobe f%d+: ours') then frames = frames + 1; end
+            if l:find('^backprobe f%d+ entity') or l:find('^backprobe f%d+ actor') then dumps = dumps + 1; end
+        end
+        eq(frames, 35, 'a probe line each frame backing up');
+        eq(lines[#lines - 1] ~= nil, true);
+        local way = 0;
+        for _, l in ipairs(lines) do if l:find('way %-?%d') then way = way + 1; end end
+        eq(way > 0, true, 'with the auto-run way');
     end);
     dbg.on = false;
     AshitaCore.GetInstallPath = install;
