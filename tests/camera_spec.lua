@@ -436,6 +436,38 @@ test("steering, S walks back facing the way the camera looks (the game's back-up
     S.steer = nil;
 end);
 
+test("backing up with the right button, the camera is the game's (no flicker between the two), the zoom kept after", function ()
+    S.steer = 'autorun';
+    fresh(2, 0.4);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    local dist0 = camera.O.dist;
+    keys({ 0x1F });                                          -- S: backing up
+    local gyaw;
+    for _ = 1, 5 do
+        camera.update();
+        camera.beginScene(true);
+        local c, f = getCam();                               -- the game's own camera, put where it wants it
+        local yaw, p = orbit.angles(c, f);
+        gyaw = yaw + 0.4;
+        setCam(orbit.position(f, gyaw, p, 14), f);
+        camera.endScene(true);
+        keys({ 0x1F });
+    end
+    near(camera.O.yaw, gyaw, "the game's angle followed", 1e-3);
+    near(camera.O.dist, 14, 'and its distance', 1e-3);
+    camera.update(); camera.beginScene(true);
+    local y, _, d = gameAngles();
+    near(y, gyaw, 'written as the game has it: no flick back', 1e-3); near(d, 14, 'nor in', 1e-3);
+    eq(camera.O.near, nil, 'no wall read meanwhile');
+    keys({});                                                -- S let go
+    near(camera.O.dist, dist0, 'the zoom it had back');
+    buttons[2] = nil; mouse(0x205);
+    S.steer = nil;
+end);
+
 test('steer autorun: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()
     S.steer = 'autorun';
     fresh(2, 1.1);
