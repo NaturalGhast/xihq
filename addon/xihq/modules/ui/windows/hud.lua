@@ -412,6 +412,18 @@ function M.targetCast()
     return { name = c.name, frac = shown, left = left, cast = c };
 end
 
+---A party member's cast now (as myCast: yours is your cast bar's), or nil.
+function M.memberCast(p)
+    if p.slot == 0 then return M.myCast(); end
+    local id = p.serverId;
+    if not id or id == 0 then return nil; end
+    local c = casting.of(id);
+    if not c then return landed(id) or nil; end
+    if c.interrupted then return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true }; end
+    local left, shown = casting.remaining(c, nil, false);
+    return { name = c.name, frac = shown, left = left, cast = c };
+end
+
 -- The icon a hotbar would show for it: an item's picture, or the action's glyph.
 local function castIcon(dl, x0, y0, x1, y1, c)
     local icon = c and c.kind == 'item' and gfx.item(c.id) or nil;
@@ -690,6 +702,7 @@ M.PARTY_ROW = 54;
 M.PARTY_LEAD = 12;      -- room at the left for the targeted member's arrow
 M.PARTY_MAIN = 274;     -- the arrow, icon, name, HP / MP and TP under them; the statuses to the right
 M.ALLY_HEAD, M.ALLY_ROW = 20, 24;
+M.PARTY_CAST_AT = 0.45;  -- a member's cast: from this far along HP-to-MP, on the name's line
 local ROW = M.PARTY_ROW;
 
 ---A party member's statuses as the party list shows them (only yours, if so set). Your own row: your list,
@@ -985,7 +998,17 @@ local function drawRow(dl, win, p, i, y, cur, leader, aggro, s)
         nx = nx + W.measure(lv, 15, true) + 5 * s;
     end
     local nameCol = p.trust and { 0.80, 0.92, 0.80, a } or { 1, 1, 1, a };
-    outlined(dl, nx, y + 1 * s, M.fit(M.displayName(p.name, nameMode(), p.trust), L.mp[2] - nx, 16, true), nameCol, 16, true);
+    -- casting: what, over a thin gauge, on the right of the name's line (the name keeps the left)
+    local k = p.here and M.memberCast(p) or nil;
+    local castL = k and L.hp[1] + (L.mp[2] - L.hp[1]) * M.PARTY_CAST_AT or nil;
+    outlined(dl, nx, y + 1 * s, M.fit(M.displayName(p.name, nameMode(), p.trust), (castL and castL - 6 * s or L.mp[2]) - nx, 16, true), nameCol, 16, true);
+    if k then
+        local label = k.interrupted and 'Interrupted' or (k.name or '');
+        rimRight(dl, L.mp[2], y + 1 * s, M.fit(label, L.mp[2] - castL, 13, true),
+            k.interrupted and M.INTERRUPTED_COL or M.CAST_NAME, 13, true);
+        partyBar(dl, castL, y + 17 * s, L.mp[2], y + 19.5 * s, k.frac or 0,
+            k.interrupted and M.INTERRUPTED_COL or M.CAST_COL, s, a);
+    end
     -- HP and MP, their numbers under their right ends
     local b0, b1 = L.bars[1], L.bars[2];
     partyBar(dl, L.hp[1], b0, L.hp[2], b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, a);
