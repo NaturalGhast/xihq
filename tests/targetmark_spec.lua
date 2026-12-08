@@ -21,6 +21,9 @@ local function recorder()
     function dl:AddQuadFilled(a, b, c, d, col) self.quads = self.quads + 1; self.verts = self.verts + 4; self.colours[#self.colours + 1] = col; low(self, a, b, c, d); end
     function dl:AddTriangleFilled(a, b, c, col) self.tris = self.tris + 1; self.verts = self.verts + 3; self.colours[#self.colours + 1] = col; low(self, a, b, c); end
     function dl:AddLine(a, b, col) self.lines = self.lines + 1; self.verts = self.verts + 4; end
+    dl.images, dl.used = 0, {};
+    function dl:AddImageQuad(tex, a, b, c, d) self.images = self.images + 1; self.verts = self.verts + 4; self.used[tex] = (self.used[tex] or 0) + 1; low(self, a, b, c, d); end
+    function dl:AddImage(tex, a, b) self.images = self.images + 1; self.verts = self.verts + 4; self.used[tex] = (self.used[tex] or 0) + 1; low(self, b); end
     return dl;
 end
 
@@ -32,7 +35,7 @@ local function project(_, x, z, y)
     return 500 + x * 600 / y, 300 + z * 600 / y, y;
 end
 
-local world, shownNow, eventNow, lockedOn, nearList, wallNow;
+local world, shownNow, eventNow, lockedOn, nearList, wallNow, art;
 local function reset(S)
     M.S = S or {};
     world = {
@@ -43,7 +46,7 @@ local function reset(S)
         [8]  = { x = 0, y = 7, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 },    -- someone nearer than 5
         [10] = { x = 0, y = 20, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 },   -- someone behind 5
     };
-    shownNow, eventNow, lockedOn, nearList, wallNow = true, false, false, {}, false;
+    shownNow, eventNow, lockedOn, nearList, wallNow, art = true, false, false, {}, false, nil;
     M.nearCache, M.walls = nil, {};
     M.main, M.subIdx = 0, 0;
     M.sys = {
@@ -61,6 +64,8 @@ local function reset(S)
         nearby = function () return nearList; end,
         where = function (i) local e = world[i]; if e then return e.x, e.y, e.z; end end,
         walled = function () return wallNow; end,
+        vfx = function (name) return art and art.vfx[name] and { ptr = name } or nil; end,
+        cursor = function (n) if art and art.cursor[n] then return { ptr = 'cursor' .. n }, 0, 0, 1, 1, 72, 124; end end,
         locked = function () return lockedOn; end,
         shown = function () return shownNow; end,
         event = function () return eventNow; end,
@@ -328,6 +333,71 @@ test('the arrow sits just over the head, near or far', function ()
         local gap = hy - M.dl.lowest;
         ok(gap > 0 and gap < math.max(10, tall * 0.2), ('at %d: %.1f px over a head %.0f px tall'):format(far, gap, tall));
     end
+end);
+
+local function imported()
+    art = { vfx = {}, cursor = {} };
+    for _, n in pairs(M.VFX) do art.vfx[n] = true; end
+    for _, n in pairs(M.CURSOR) do art.cursor[n] = true; end
+end
+
+test('XIV look imported: the ring and arrow are drawn with its art, nothing drawn by hand', function ()
+    reset();
+    imported();
+    world[5].yaw = math.pi / 2;   -- facing the camera: its sides left and right
+    M.main = 5;
+    M.draw();
+    eq(M.drawn, 1);
+    eq(M.dl.lines, 0, 'no drawn ring edge');
+    eq(M.dl.quads + M.dl.tris, 0, 'no drawn arrow');
+    ok((M.dl.used.uitgl01_o or 0) > 0 and (M.dl.used.uitgl02_o or 0) > 0, 'the band and its glow');
+    eq(M.dl.used.uitgl05_o, 1, "the enemy's arrowhead");
+    eq(M.dl.used.uitgl10_o, 2, 'a chevron each side');
+    ok((M.dl.used.cursor3 or 0) > 0 and (M.dl.used.cursor4 or 0) > 0, 'the arrow: glow and lines');
+end);
+
+test('XIV look: an enemy ring is open behind it; a friend gets the whole band and no arrowhead', function ()
+    reset();
+    imported();
+    world[5].yaw = math.pi / 2;
+    M.main = 5;
+    M.draw();
+    local enemyBand = M.dl.used.uitgl01_o;
+    ok(enemyBand < M.RING_N, 'open behind: ' .. enemyBand);
+    world[5].spawn = 0x02;
+    M.draw();
+    eq(M.dl.used.uitgl05_o, nil, 'no arrowhead');
+    ok(M.dl.used.uitgl01_o > enemyBand, 'the whole band');
+end);
+
+test('XIV look: a sub target gets the V arrow, a lock the turning ring; partly imported, drawn by hand', function ()
+    reset();
+    imported();
+    M.main, M.subIdx = 5, 7;
+    lockedOn = true;
+    M.draw();
+    ok((M.dl.used.cursor5 or 0) > 0 and (M.dl.used.cursor6 or 0) > 0, 'the V arrow');
+    eq(M.dl.used.cursor1, 1, 'the lock ring');
+    -- no ring art (an import from before): the ring drawn by hand, the arrow still XIV's
+    reset();
+    imported();
+    art.vfx = {};
+    M.main = 5;
+    M.draw();
+    ok(M.dl.lines > 0, 'drawn ring');
+    ok((M.dl.used.cursor4 or 0) > 0, "XIV's arrow");
+end);
+
+test('XIV look: a body in front still hides the ring and the arrow', function ()
+    reset({ target_ring = false });
+    imported();
+    M.main = 5;
+    M.draw();
+    eq(M.dl.images, 2, 'alone: glow and lines whole');
+    nearList = { 8 };
+    M.nearCache = nil;
+    M.draw();
+    ok(M.dl.images < 8, ('some of the 8 pieces hidden: %d'):format(M.dl.images));
 end);
 
 test('the arrow sits over the head and the name: heights by race', function ()

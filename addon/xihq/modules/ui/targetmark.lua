@@ -6,7 +6,9 @@
 * Drawn behind XIHQ's windows and balloons, over the game. XIHQ draws over the finished frame (no depth), so
 * the ring is left out wherever someone's body (the target's or anyone standing nearer the camera) covers it
 * on screen, and both dim behind a wall (the zone's collision mesh, as balloons). The arrow sits clear above
-* the head and the game's name. Shapes are drawn, not textures: no ImGui pushes, about a thousand vertices.
+* the head and the game's name. With XIV's look imported and on, both are drawn with XIV's own art (the
+* TargetCursor interface for the arrow; its ground ring's effect textures, in xiv\tex\vfx); otherwise shapes
+* are drawn. No ImGui pushes, about a thousand vertices.
 *
 * Settings (settings.ui): target_arrow, target_ring (on), target_self_ring (off), target_mark_size (1),
 * target_mark_alpha (0.9).
@@ -51,10 +53,20 @@ M.sys = {
         if bit.band(flags, 0x200) == 0 or bit.band(flags, 0x4000) ~= 0 then return nil; end
         local okH, hb = pcall(function () return ent:GetModelHitboxSize(i); end);
         local okR, race = pcall(function () return ent:GetRace(i); end);
+        local okY, yaw = pcall(function () return ent:GetLocalPositionYaw(i); end);
         return { x = ent:GetLocalPositionX(i), y = ent:GetLocalPositionY(i), z = ent:GetLocalPositionZ(i),
             spawn = ent:GetSpawnFlags(i) or 0, size = tonumber(ent:GetModelSize(i)) or 0,
-            hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0 };
+            hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil };
     end,
+    ---One of XIV's ground ring textures (imported into xiv\tex\vfx; nil when not, or XIV's look is off).
+    vfx = function (name)
+        if not theme.ready then return nil; end
+        local t = require('modules.ui.gfx').file(AshitaCore:GetInstallPath() .. 'config\\addons\\xihq\\xiv\\tex\\vfx\\'
+            .. name .. '.png');
+        return t or nil;
+    end,
+    ---A piece of XIV's TargetCursor interface: tex, u0, v0, u1, v1, w, h (nil when not imported or the look off).
+    cursor = function (n) return theme.raw({ 'TargetCursor', 1, n }); end,
     ---True while locked on to idx (XIHQ's lock, or the game's own).
     locked = function (idx)
         local lock = require('modules.camera.lock');
@@ -448,6 +460,132 @@ function M.brackets(dl, cx, cy, r, tint, a, t, covers, d)
     end
 end
 
+-- ---------------------------------------------------------------- XIV's art
+
+M.VFX = { band = 'uitgl01_o', bandGlow = 'uitgl02_o', head = 'uitgl05_o', headGlow = 'uitgl06_o',
+    chev = 'uitgl10_o', chevGlow = 'uitgl11_o' };
+M.CURSOR = { glow = 3, line = 4, subGlow = 5, subLine = 6, lockLine = 1, lockGlow = 2 };
+M.REAR = 0.25;   -- the share of an enemy's ring left open behind it
+
+---The way e faces on the ground, as an angle in x, y (nil: unknown). The game's heading turns clockwise.
+function M.facing(e)
+    if not e.yaw then return nil; end
+    return -e.yaw;
+end
+
+---A picture lying on the ground at (cx, cy, z): its right (+u) along (ux, uy), its top along (vx, vy), hs
+---yalms from its middle to each side. Hidden as the ring is (covers).
+local function decal(dl, tex, cam, project, cx, cy, z, ux, uy, vx, vy, hs, c, alpha, covers)
+    local function at(fu, fv)   -- fu, fv: -1..1 from the middle (fv 1: the top)
+        return project(cam, cx + (ux * fu + vx * fv) * hs, z, cy + (uy * fu + vy * fv) * hs);
+    end
+    local ax, ay = at(-1, 1);
+    local bx, by = at(1, 1);
+    local qx, qy = at(1, -1);
+    local dx, dy = at(-1, -1);
+    local mx, my, mw = project(cam, cx, z, cy);
+    if not (ax and bx and qx and dx and mx) then return; end
+    local v = M.shows(mx, my, mw, covers);
+    if v <= 0.02 then return; end
+    dl:AddImageQuad(tex.ptr, { ax, ay }, { bx, by }, { qx, qy }, { dx, dy }, { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 },
+        col(c, alpha * v));
+end
+
+---The ring with XIV's art: its band (lines over a glow) round the target; an enemy's open behind it, with
+---the arrowhead where it faces and chevrons at its sides. False when the art isn't there (draw M.ring).
+function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy)
+    local band, glow = M.sys.vfx(M.VFX.band), M.sys.vfx(M.VFX.bandGlow);
+    if not band then return false; end
+    local n = M.RING_N;
+    local face = M.facing(e);
+    local open = enemy and face ~= nil;
+    local bw = math.max(0.12, r * 0.14);
+    local lines = M.circle(cam, project, e.x, e.y, e.z, r - bw / 2, r + bw / 2, n, face or 0);
+    local soft = glow and M.circle(cam, project, e.x, e.y, e.z, r - bw * 1.4, r + bw * 1.4, n, face or 0);
+    covers = reaching(soft or lines, n, covers);
+    local lit = mix(tint, WHITE, 0.45);
+    local lo, hi = math.floor(n * (0.5 - M.REAR / 2)), math.ceil(n * (0.5 + M.REAR / 2));
+    local function strip(pts, tex, c, alpha)
+        for k = 0, n - 1 do
+            local q0, q1 = pts[k], pts[k + 1];
+            if q0 and q1 and not (open and k >= lo and k < hi) then
+                local v = M.shows((q0[1] + q1[1]) / 2, (q0[2] + q1[2]) / 2, q0[5] and q1[5] and (q0[5] + q1[5]) / 2, covers);
+                if v > 0.02 then
+                    -- across the band: the strip's width; along it, only the strip's middle (its ends are capped)
+                    dl:AddImageQuad(tex.ptr, { q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] },
+                        { 0, 0.45 }, { 1, 0.45 }, { 1, 0.55 }, { 0, 0.55 }, col(c, alpha * v));
+                end
+            end
+        end
+    end
+    if soft then strip(soft, glow, tint, 0.55 * a); end
+    strip(lines, band, lit, 0.95 * a);
+    if open then
+        local fx, fy = math.cos(face), math.sin(face);
+        local head, headGlow = M.sys.vfx(M.VFX.head), M.sys.vfx(M.VFX.headGlow);
+        local hs = math.max(0.3, r * 0.3);
+        local cx, cy = e.x + fx * (r + hs * 0.55), e.y + fy * (r + hs * 0.55);
+        if headGlow then decal(dl, headGlow, cam, project, cx, cy, e.z, -fy, fx, fx, fy, hs * 1.15, tint, 0.6 * a, covers); end
+        if head then decal(dl, head, cam, project, cx, cy, e.z, -fy, fx, fx, fy, hs, lit, a, covers); end
+        local chev, chevGlow = M.sys.vfx(M.VFX.chev), M.sys.vfx(M.VFX.chevGlow);
+        for _, side in ipairs({ -1, 1 }) do
+            local ox, oy = -fy * side, fx * side;   -- out from the flank
+            local hc = math.max(0.2, r * 0.18);
+            local qx, qy = e.x + ox * (r + hc * 0.9), e.y + oy * (r + hc * 0.9);
+            if chevGlow then decal(dl, chevGlow, cam, project, qx, qy, e.z, ox, oy, fx, fy, hc * 1.15, tint, 0.6 * a, covers); end
+            if chev then decal(dl, chev, cam, project, qx, qy, e.z, ox, oy, fx, fy, hc, lit, a, covers); end
+        end
+    end
+    return true;
+end
+
+---A piece drawn in bands top to bottom, each hidden as the arrow is: its middle bottom at (px, py), hgt
+---pixels tall. ang: turned about (rx, ry) (lock-on ring).
+local function cursorPiece(dl, n, px, py, hgt, c, alpha, covers, d)
+    local tex, u0, v0, u1, v1, w, h = M.sys.cursor(n);
+    if not tex then return false; end
+    local wid = hgt * w / h;
+    local bands = covers and 4 or 1;
+    for i = 0, bands - 1 do
+        local f0, f1 = i / bands, (i + 1) / bands;
+        local y0, y1 = py - hgt + hgt * f0, py - hgt + hgt * f1;
+        local va, vb = v0 + (v1 - v0) * f0, v0 + (v1 - v0) * f1;
+        local v = covers and M.shows(px, (y0 + y1) / 2, d, covers) or 1;
+        if v > 0.02 then
+            dl:AddImage(tex.ptr, { px - wid / 2, y0 }, { px + wid / 2, y1 }, { u0, va }, { u1, vb }, col(c, alpha * v));
+        end
+    end
+    return true;
+end
+
+---The arrow with XIV's art (TargetCursor): glow under lines, its point at (px, py), w: the drawn arrow's
+---half width (it stands as tall). sub: the V-shaped arrow. Returns its middle, or nil when not imported.
+function M.xivArrow(dl, px, py, w, tint, a, covers, d, sub)
+    local C = M.CURSOR;
+    local hgt = 3.4 * w;
+    if not cursorPiece(dl, sub and C.subGlow or C.glow, px, py, hgt, tint, 0.9 * a, covers, d) then return nil; end
+    cursorPiece(dl, sub and C.subLine or C.line, px, py, hgt, mix(tint, WHITE, 0.5), a, covers, d);
+    return { px, py - hgt * 0.55 };
+end
+
+---Locked on, with XIV's art: TargetCursor's ring turning round the arrow. False when not imported.
+function M.xivLock(dl, cx, cy, rad, tint, a, t)
+    local C = M.CURSOR;
+    local ok = false;
+    for _, piece in ipairs({ { C.lockGlow, tint, 0.8 }, { C.lockLine, mix(tint, WHITE, 0.4), 1 } }) do
+        local tex, u0, v0, u1, v1 = M.sys.cursor(piece[1]);
+        if tex then
+            ok = true;
+            local ang = t * 0.9;
+            local c, s = math.cos(ang), math.sin(ang);
+            local function at(x, y) return { cx + (x * c - y * s) * rad, cy + (x * s + y * c) * rad }; end
+            dl:AddImageQuad(tex.ptr, at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), { u0, v0 }, { u1, v0 }, { u1, v1 },
+                { u0, v1 }, col(piece[2], piece[3] * a));
+        end
+    end
+    return ok;
+end
+
 -- ---------------------------------------------------------------- each frame
 
 ---One target's markers. e: from sys.entity. opts.others: everyone else near (from M.others), whose bodies
@@ -473,7 +611,9 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local r = M.radius(e) * (opts.ringScale or 1);
         local covers = { M.cover(cam, project, e) };
         for _, c in ipairs(others) do covers[#covers + 1] = c; end
-        M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers);
+        if not M.xivRing(dl, cam, project, e, r, tint, a, covers, opts.kind == 'enemy') then
+            M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers);
+        end
     end
     if opts.arrow then
         local size = M.size();
@@ -486,8 +626,15 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local px, py = tx, ty + bob;
         if py > -margin and py < sh + margin and px > -margin and px < sw + margin then
             local covers = #others > 0 and others or nil;
-            local c = M.arrow(dl, px, py, w, tint, a, covers, tw);
-            if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t, covers, tw); end
+            local c = M.xivArrow(dl, px, py, w, tint, a, covers, tw, opts.kind == 'sub');
+            if c then
+                if opts.locked and not M.xivLock(dl, c[1], c[2], 2.3 * w, M.COL.enemy, a, t) then
+                    M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t, covers, tw);
+                end
+            else
+                c = M.arrow(dl, px, py, w, tint, a, covers, tw);
+                if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t, covers, tw); end
+            end
         end
     end
     return true;
