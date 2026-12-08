@@ -9,6 +9,7 @@ local function ok(v, what) if not v then error(what or 'expected true', 2); end 
 
 package.loaded['lib.debug'] = { log = function () end };
 local B = require('modules.ui.targetbones');
+local realFloats = B.sys.floats;
 
 -- a place of 4x4 matrices (stride 0x40), the bone's place at +0x30, round feet at (10, height -5, 20)
 local function skeleton(n, tall)
@@ -76,6 +77,18 @@ test('an error in the search is said, and ends it', function ()
     B.sys.places = function () error('boom'); end
     ok(run({ x = 0, y = 0, z = 0 }, 'Bad'):find('failed'), said);
     ok(not B.busy());
+end);
+
+test('NaN and infinity in memory are read as big numbers, never as other Lua values', function ()
+    local ffi = require('ffi');
+    local bits = { 0xFFFFFFFF, 0x7FC00000, 0xFF800000, 0x7F800000, 0xFFFE0001, 0x3F800000 };
+    local buf = ffi.new('uint32_t[?]', 600);
+    for i = 0, 599 do buf[i] = bits[i % #bits + 1]; end
+    local f;
+    for _ = 1, 200 do f = realFloats(tonumber(ffi.cast('uintptr_t', buf)), 600); end   -- (often enough to be compiled)
+    for i = 0, 599 do ok(type(f[i]) == 'number', ('f[%d] is %s'):format(i, tostring(f[i]))); end
+    ok(f[5] == 1 and f[0] == 1e30, tostring(f[0]) .. ' ' .. tostring(f[5]));
+    B.runs(f, 600, function () return true; end, function () return 0; end);   -- no error
 end);
 
 return results;

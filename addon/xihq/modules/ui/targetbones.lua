@@ -11,6 +11,7 @@
 --]]
 
 local ffi = require('ffi');
+local bit = require('bit');
 local debug = require('lib.debug');
 local okBeat, beat = pcall(require, 'lib.beat');   -- /xihq debug beat: the search's frames show there
 if not okBeat then beat = nil; end
@@ -60,18 +61,22 @@ end
 M.sys = {
     ---Places to search: { { addr, size, name }, ... } (readable).
     places = function (actor, tick) return collect(actor, tick); end,
-    ---n floats from a (a readable place), 0-based.
+    ---n floats from a (a readable place), 0-based. NaN and infinity come back as 1e30: a NaN read straight into a
+    ---table can turn into some other Lua value (true, nil) under LuaJIT, so the bits are looked at first.
     floats = function (a, n)
+        local u = ffi.cast('const uint32_t*', a);
         local p = ffi.cast('const float*', a);
         local out = {};
-        for i = 0, n - 1 do out[i] = p[i]; end
+        for i = 0, n - 1 do
+            if bit.band(u[i], 0x7F800000) == 0x7F800000 then out[i] = 1e30; else out[i] = tonumber(p[i]); end
+        end
         return out;
     end,
     now = function () return os.clock(); end,
     say = function (m) require('lib.safemode').say(m); end,
 };
 
-local function finite(v) return v == v and v > -1e6 and v < 1e6; end
+local function finite(v) return type(v) == 'number' and v == v and v > -1e6 and v < 1e6; end
 
 ---Runs of points (a, b, c) at a steady stride in floats f (0-based, n of them), each passing test; only their
 ---sums are kept: { start = byte offset, stride, count, moves (points unlike the one before), lo, hi (of b),
