@@ -13,9 +13,11 @@
 *               'dim' the last pet's.
 *   PUP         the automaton's head and frame from packet 0x044 (S.pet_pup), for its layout's key.
 *   first time  on your first pet job, the first hotbar that is off is marked Pet and turned on.
-*   buttons     (S.pet_opts.strip, on to start) the commands every pet of a job shares (SMN: Assault, Retreat,
-*               Release, Astral Flow...) are small buttons above the first pet bar (S.pet_strip.SMN), never put
-*               on a pet bar for you. Off: no buttons; you place the commands yourself.
+*   buttons     the commands every pet of a job shares (SMN: Assault, Retreat, Release, Astral Flow...) are
+*               small buttons above the first pet bar (S.pet_strip.SMN), never put on a pet bar for you. Each
+*               pet bar's buttons turn on and off (S.pet_opts.strip_bars.bN; the first on to start) and hold
+*               their own (set 'strip', 'strip2'...); S.pet_opts.strip_align: left, centre or right. Off: no
+*               buttons; you place the commands yourself.
 *   categories  'Blood Pact: Rage' / 'Ward' and BST's 'Ready' are menus, not commands: never placed.
 --]]
 
@@ -118,13 +120,44 @@ function M.setNoPet(v)
     save();
 end
 
----Whether the shared commands are buttons above the pet bar (on to start), or slots on it.
-function M.stripOn()
-    return rget(rget(S(), 'pet_opts'), 'strip') ~= false;
+---Whether a pet bar has buttons above it: the first pet bar to start; each turns on and off on its own.
+function M.barStrip(bar)
+    if not M.isPetBar(bar) then return false; end
+    local v = rget(rget(rget(S(), 'pet_opts'), 'strip_bars'), 'b' .. tostring(bar));
+    if v ~= nil then return v == true; end
+    return M.row(bar) == 1 and rget(rget(S(), 'pet_opts'), 'strip') ~= false;   -- 'strip': one switch for them all
 end
 
+function M.setBarStrip(bar, on)
+    local o = tbl('pet_opts');
+    if type(rget(o, 'strip_bars')) ~= 'table' then o.strip_bars = {}; end
+    o.strip_bars['b' .. bar] = on and true or false;
+    save();
+end
+
+---Whether any pet bar has buttons.
+function M.stripOn()
+    for b = 1, hb().BARS do if M.barStrip(b) then return true; end end
+    return false;
+end
+
+---Buttons over the first pet bar only (on), or over none (off).
 function M.setStrip(on)
-    tbl('pet_opts').strip = on and true or false;
+    local o = tbl('pet_opts');
+    o.strip = on and true or false;
+    o.strip_bars = nil;
+    save();
+end
+
+---Where the buttons sit over the bar: 'left' (to start), 'centre' or 'right'.
+function M.stripAlign()
+    local v = rget(rget(S(), 'pet_opts'), 'strip_align');
+    if v == 'centre' or v == 'right' then return v; end
+    return 'left';
+end
+
+function M.setStripAlign(v)
+    tbl('pet_opts').strip_align = v;
     save();
 end
 
@@ -461,6 +494,25 @@ end
 
 local function strips() return tbl('pet_strip'); end
 
+---The buttons' set over a bar: 'strip' over the first pet bar, 'strip2'... over the others.
+function M.stripSet(bar)
+    local r = M.row(bar);
+    if not r then return nil; end
+    return r == 1 and 'strip' or ('strip' .. r);
+end
+
+local function stripRow(set)
+    if set == 'strip' then return 1; end
+    return type(set) == 'string' and tonumber(set:match('^strip(%d+)$')) or nil;
+end
+function M.isStrip(set) return stripRow(set) ~= nil; end
+
+-- the buttons over the first pet bar keep 's1'...; the others 'r2s1'...
+local function stripKey(set, n)
+    local r = stripRow(set) or 1;
+    return r == 1 and ('s' .. n) or ('r%ds%d'):format(r, n);
+end
+
 ---The buttons of a job (made when first needed).
 function M.strip(job)
     local all = strips();
@@ -469,9 +521,13 @@ function M.strip(job)
     return t;
 end
 
----Puts the shared commands you know and the buttons haven't had yet on them (once each).
+---Puts the shared commands you know and the buttons haven't had yet on them (once each), on the buttons of the
+---first pet bar that has them.
 function M.stripFill(job)
-    if not M.stripOn() or not M.STRIP[job] then return; end
+    if not M.STRIP[job] then return; end
+    local set;
+    for b = 1, hb().BARS do if M.barStrip(b) then set = M.stripSet(b); break; end end
+    if not set then return; end
     local t = M.strip(job);
     local seen = seenOf('strip:' .. job);
     local changed = false;
@@ -481,25 +537,27 @@ function M.stripFill(job)
             seen[actKey(a)] = true;
             changed = true;
             for k = 1, M.STRIP_SLOTS do
-                if rget(t, 's' .. k) == nil then t['s' .. k] = copy(a); break; end
+                local sk = stripKey(set, k);
+                if rget(t, sk) == nil then t[sk] = copy(a); break; end
             end
         end
     end
     if changed then save(); end
 end
 
----Whether a bar has the buttons above it: the first pet bar, buttons on, a pet job.
+---Whether a bar has buttons above it: a pet bar with its buttons on, on a pet job.
 function M.hasStrip(bar)
-    return M.stripOn() and M.row(bar) == 1 and M.state.job ~= nil and M.STRIP[M.state.job] ~= nil;
+    return M.barStrip(bar) and M.state.job ~= nil and M.STRIP[M.state.job] ~= nil;
 end
 
----How many buttons to lay out: up to the last one there (one more while something is dragged).
-function M.stripCount(dragging)
+---How many buttons to lay out over a bar: up to the last one there (one more while something is dragged).
+function M.stripCount(dragging, bar)
     local job = M.state.job;
     if not job then return 0; end
+    local set = bar and M.stripSet(bar) or 'strip';
     local t = rget(strips(), job);
     local last = 0;
-    for k = 1, M.STRIP_SLOTS do if rget(t, 's' .. k) ~= nil then last = k; end end
+    for k = 1, M.STRIP_SLOTS do if rget(t, stripKey(set, k)) ~= nil then last = k; end end
     if dragging then last = math.min(M.STRIP_SLOTS, last + 1); end
     return last;
 end
@@ -568,9 +626,9 @@ end
 
 ---What is in a pet bar's slot (set 'pet1', ...).
 function M.get(set, n)
-    if set == 'strip' then
+    if M.isStrip(set) then
         local job = M.state.job;
-        return job and rget(rget(strips(), job), 's' .. n) or nil;
+        return job and rget(rget(strips(), job), stripKey(set, n)) or nil;
     end
     local key = M.showingKey();
     if not key then return nil; end
@@ -579,10 +637,10 @@ function M.get(set, n)
 end
 
 function M.put(set, n, what)
-    if set == 'strip' then
+    if M.isStrip(set) then
         local job = M.state.job;
         if not job then return; end
-        M.strip(job)['s' .. n] = copy(what);
+        M.strip(job)[stripKey(set, n)] = copy(what);
         if what then seenOf('strip:' .. job)[actKey(what)] = true; end
         save();
         return;

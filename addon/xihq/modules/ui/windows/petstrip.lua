@@ -1,9 +1,11 @@
 --[[
 * XIHQ - the pet commands every pet of your job shares (SMN: Assault, Retreat, Release, Astral Flow...), as
-* small buttons above the first pet bar, part of that bar's HUD element (it moves and sizes with it). What
-* they hold is modules/ui/pethotbar.lua's (per job); this draws them. Click to use, drag on and off and between
-* them as hotbar slots (set 'strip'), right-click for Use / Remove / icons. No keys: turn the buttons off on
-* the Hotbars page to place the commands on hotbar slots by hand (nothing is moved for you).
+* small buttons above a pet bar (the first to start; each pet bar's turn on and off), part of that bar's HUD
+* element (it moves and sizes with it), left, centre or right over its slots. What they hold is
+* modules/ui/pethotbar.lua's (per job; set 'strip' over the first pet bar, 'strip2'... over the others); this
+* draws them. Click to use, drag on and off and between them as hotbar slots, right-click for Use / Remove.
+* No keys: turn the buttons off on the Hotbars page to place the commands on hotbar slots by hand (nothing is
+* moved for you).
 --]]
 
 local imgui = require('imgui');
@@ -21,29 +23,34 @@ local function cols(slotsW) return math.max(1, math.floor((slotsW + M.GAP) / (M.
 ---The height the buttons take above a bar whose slots are slotsW wide (unscaled), 0 when it has none.
 function M.height(bar, slotsW)
     if not pets.hasStrip(bar) then return 0; end
-    local n = pets.stripCount(W.drag ~= nil);
+    local n = pets.stripCount(W.drag ~= nil, bar);
     if n == 0 then return 0; end
     local rows = math.ceil(n / cols(slotsW));
     return rows * (M.SIZE + M.GAP) - M.GAP + M.UNDER;
 end
 
----Draws the buttons: centred over the slots (slotsX, slotsW: where they are, unscaled, from the bar's left).
+---Draws the buttons: aligned over the slots (slotsX, slotsW: where they are, unscaled, from the bar's left).
 ---hotbar: windows/hotbar.lua (its face, recast sweep, lock and use).
 function M.draw(bar, win, slotsX, slotsW, hotbar)
     if not pets.hasStrip(bar) then return; end
     local s, dl = win.s, win.dl;
     local dragging = W.drag ~= nil;
-    local n = pets.stripCount(dragging);
+    local n = pets.stripCount(dragging, bar);
     if n == 0 then return; end
+    local set = pets.stripSet(bar);
     local per = cols(slotsW);
     local locked = hotbar.locked();
+    local align = pets.stripAlign();
     for k = 1, n do
         local col, row = (k - 1) % per, math.floor((k - 1) / per);
         local inRow = math.min(per, n - row * per);
         local rowW = inRow * (M.SIZE + M.GAP) - M.GAP;
-        local x = win.x + (slotsX + (slotsW - rowW) / 2 + col * (M.SIZE + M.GAP)) * s;
+        local left = slotsX;
+        if align == 'centre' then left = slotsX + (slotsW - rowW) / 2;
+        elseif align == 'right' then left = slotsX + slotsW - rowW; end
+        local x = win.x + (left + col * (M.SIZE + M.GAP)) * s;
         local y = win.y + row * (M.SIZE + M.GAP) * s;
-        local slot = pets.get('strip', k);
+        local slot = pets.get(set, k);
         if slot or dragging then
             imgui.SetCursorScreenPos({ x, y });
             local a = slot and game.resolve(slot);
@@ -53,8 +60,8 @@ function M.draw(bar, win, slotsX, slotsW, hotbar)
             local x0, y0, x1, y1 = box[1], box[2], box[3], box[4];
             if a then
                 if not locked then
-                    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, from = { 'strip', k },
-                        onMiss = function () pets.put('strip', k, nil); end });
+                    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, from = { set, k },
+                        onMiss = function () pets.put(set, k, nil); end });
                 end
                 local recast = game.recast(a);
                 if pets.hasCharge(a) then recast = 0; end
@@ -71,7 +78,7 @@ function M.draw(bar, win, slotsX, slotsW, hotbar)
                 if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then game.use(a); end
                 if rclick then
                     local items = { { 'Use', function () game.use(a); end } };
-                    if not locked then items[#items + 1] = { 'Remove', function () pets.put('strip', k, nil); end }; end
+                    if not locked then items[#items + 1] = { 'Remove', function () pets.put(set, k, nil); end }; end
                     W.openMenu(a.name, items);
                 end
             end
@@ -79,11 +86,11 @@ function M.draw(bar, win, slotsX, slotsW, hotbar)
             local d = W.dropTarget(box);
             if d and not (locked and d.from) then
                 if d.from then
-                    local other = pets.get('strip', k);
-                    pets.put('strip', k, d);
-                    if d.from[1] ~= 'strip' or d.from[2] ~= k then hotbar.put(d.from[1], d.from[2], other); end
+                    local other = pets.get(set, k);
+                    pets.put(set, k, d);
+                    if d.from[1] ~= set or d.from[2] ~= k then hotbar.put(d.from[1], d.from[2], other); end
                 else
-                    pets.put('strip', k, d);
+                    pets.put(set, k, d);
                 end
             end
         end

@@ -259,6 +259,33 @@ test('buttons off: none, and the commands are not put on the pet bar (you place 
     eq(names('pet1'), 'Punch,-,-,-,-,-,-,-,-,-,-,-', 'nothing moved back');
 end);
 
+test('buttons per pet bar: the first on to start; each turns on and off and holds its own; left to start', function ()
+    reset();
+    for _, id in ipairs({ 1, 2, 3 }) do known[id] = true; end
+    pets.setPetBar(3, true); pets.setPetBar(4, true);
+    petIdx, petName = 0x700, 'Ifrit';
+    tick(); pets.update(); tick(); pets.update();
+    eq(pets.barStrip(3), true); eq(pets.barStrip(4), false, 'the second pet bar: off to start');
+    eq(pets.hasStrip(4), false); eq(pets.barStrip(1), false, 'not a pet bar');
+    eq(pets.stripSet(3), 'strip'); eq(pets.stripSet(4), 'strip2');
+    pets.setBarStrip(4, true);
+    eq(pets.hasStrip(4), true);
+    eq(pets.stripCount(false, 4), 0, 'its own: empty (the commands are on the first)');
+    eq(pets.stripCount(true, 4), 1, 'one to drop on while dragging');
+    hb.put('strip2', 1, hb.get('strip', 1)); hb.put('strip', 1, nil);
+    eq(hb.get('strip2', 1).name, 'Assault'); eq(hb.get('strip', 1), nil);
+    eq(pets.stripCount(false, 4), 1);
+    pets.setBarStrip(3, false);
+    eq(pets.hasStrip(3), false); eq(pets.hasStrip(4), true); eq(pets.stripOn(), true);
+    pets.setBarStrip(4, false);
+    eq(pets.stripOn(), false);
+    eq(pets.stripAlign(), 'left');
+    pets.setStripAlign('right'); eq(pets.stripAlign(), 'right');
+    pets.setStripAlign('centre'); eq(pets.stripAlign(), 'centre');
+    S.pet_opts = { setup = true, strip = false };   -- the one switch from before: off
+    eq(pets.barStrip(3), false);
+end);
+
 test('a layout from before the buttons: its shared commands and the menus taken off, once', function ()
     reset();
     S.pet_opts = { setup = true }; S.pet_bars = { b3 = true };

@@ -18,6 +18,7 @@ local V = { page = 1, colour = nil, dirty = false };
 M.V = V;
 
 local ROW = 34;
+local petButtons = {};   -- the Pet bars rows' switches read this (pets.barStrip: a pet bar's buttons)
 M.TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
 M.STEPS = { { 0, 'Auto (by screen height)' }, { 100, '100%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
 
@@ -458,10 +459,24 @@ local function hotbarsPage(ctx)
         modes[#modes + 1] = { NOPET[m], function () pets.setNoPet(m); end };
     end
     choice(ctx, '##xc_petnone', 'With no pet out', nil, NOPET[pets.noPet()], modes);
-    if type(get(u, 'pet_opts')) ~= 'table' then u.pet_opts = {}; end
-    toggle(ctx, get(u, 'pet_opts'), 'strip', 'Pet commands above the pet bar',
-        'Assault, Fight, Deploy...: buttons shared by every pet. Off: on the pet bar, for its keys.',
-        function () pets.setStrip(get(get(u, 'pet_opts'), 'strip') ~= false); end, nil, true);
+    -- the buttons above: on or off for each pet bar, and where they sit
+    for bar = 1, hb.BARS do
+        if pets.isPetBar(bar) then
+            local k = 'b' .. bar;
+            petButtons[k] = pets.barStrip(bar);
+            toggle(ctx, petButtons, k, ('Pet commands above Hotbar %d'):format(bar),
+                'Assault, Fight, Deploy...: buttons shared by every pet. Off: place them on slots yourself.',
+                function () pets.setBarStrip(bar, petButtons[k] == true); end);
+        end
+    end
+    if pets.stripOn() then
+        local ALIGN = { left = 'Left', centre = 'Centre', right = 'Right' };
+        local aligns = {};
+        for _, m in ipairs({ 'left', 'centre', 'right' }) do
+            aligns[#aligns + 1] = { ALIGN[m], function () pets.setStripAlign(m); end };
+        end
+        choice(ctx, '##xc_petalign', 'Pet commands align', nil, ALIGN[pets.stripAlign()], aligns);
+    end
     if petNow then
         local from = {};
         for _, k in ipairs(pets.keys()) do

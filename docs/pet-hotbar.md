@@ -29,7 +29,13 @@ its own moves go in; what doesn't fit in row 1 goes in row 2.
 
 The commands every pet of a job shares are the same for every avatar or beast, so they aren't kept per pet:
 they are a row of small buttons above the first pet bar, one set per job (the user's call). They are part of
-that bar's HUD element, so they move and size with it.
+that bar's HUD element, so they move and size with it. They line up with the slots' left edge to start;
+**Pet commands align** offers *Left*, *Centre* or *Right* (the user's call).
+
+Each pet bar has its own switch, **Pet commands above Hotbar N** (the first pet bar's on to start, the
+others' off). Every pet bar's buttons hold their own (sets `strip`, `strip2`...), so a second set of buttons
+starts empty and the player drags commands onto it; the job's commands are filled in once, onto the first
+pet bar that has buttons.
 
 | Job | Buttons |
 |---|---|
@@ -39,7 +45,7 @@ that bar's HUD element, so they move and size with it.
 | **DRG** | Spirit Link, Steady Wing, Deep Breathing, Dismiss, Spirit Surge |
 
 Those you know are placed, once each; they drag on, off and between like hotbar slots. They have no keys.
-**Pet commands above the pet bar** (on to start) turns them off, for players who want the commands on keys:
+Turning a bar's buttons off is for players who want the commands on keys:
 they then drag them onto any hotbar themselves. Nothing is moved onto the pet bar for them (the user's
 call). A pet layout made before the buttons existed loses its shared commands once, when the buttons are on.
 

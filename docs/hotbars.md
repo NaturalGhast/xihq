@@ -112,8 +112,8 @@ it shows that pet's Ready moves. Each pet keeps its own layout.
 
 **Pet commands above the bar**
 
-The commands every pet of your job shares are small buttons above your first pet bar. They're the same for
-every avatar or beast, and move and size with the bar.
+The commands every pet of your job shares are small buttons above your first pet bar, lined up with its
+left edge. They're the same for every avatar or beast, and move and size with the bar.
 
 | Job | Buttons (those you know) |
 |---|---|
@@ -123,8 +123,12 @@ every avatar or beast, and move and size with the bar.
 | DRG | Spirit Link, Steady Wing, Deep Breathing, Dismiss, Spirit Surge |
 
 Click one to use it. Drag them on, off and between, as hotbar slots. They have no keys: to press them with
-keys, turn off **Pet commands above the pet bar** on the Hotbars page and drag the commands onto any hotbar
+keys, turn off **Pet commands above Hotbar N** on the Hotbars page and drag the commands onto any hotbar
 yourself (they aren't put on the pet bar for you).
+
+Each pet bar has its own **Pet commands above Hotbar N** switch: the first pet bar's is on to start, the
+others' off. Turn one on and its buttons start empty: drag commands onto them (the drop space shows while
+you drag). **Pet commands align** sets *Left*, *Centre* or *Right* over the slots.
 
 **What's on the pet bar to start**
 
@@ -148,7 +152,8 @@ on any bar. Clear these hotbars doesn't touch pet bars.
 - Pet actions grey out with no pet out, or when your pet doesn't have the move.
 
 **On the Hotbars page** (*Pet bars*): which pet's layout is showing, **With no pet out** (*Hide*, *Summon list*
-or *Last pet, dimmed*), **Pet commands above the pet bar**, **Copy from** another pet, and **Default** to start
+or *Last pet, dimmed*), **Pet commands above Hotbar N** for each pet bar, **Pet commands align**, **Copy
+from** another pet, and **Default** to start
 this pet's layout again.
 
 The design and the reasons: [Pet hotbars: design](pet-hotbar.md).
