@@ -2911,6 +2911,33 @@ test('maps: pictures in use are kept, and dropped ones are held a while before r
     maps.path, maps.readFile, maps.toDds, maps.texture, maps.clock, maps.cache, maps.order, maps.retired = unpack(saved);
 end);
 
+test('maps: a texture that could not be made is tried again a while later; a missing file is not', function ()
+    local maps = require('lib.maps');
+    local saved = { maps.path, maps.readFile, maps.toDds, maps.texture, maps.clock, maps.cache, maps.order, maps.retired, maps.failed };
+    local now, calls, works = 0, 0, false;
+    maps.cache, maps.order, maps.retired, maps.failed = {}, {}, {}, {};
+    maps.clock = function () return now; end
+    maps.path = function (id) return id ~= 9 and ('f' .. id) or nil; end
+    maps.readFile = function () return 'x'; end
+    maps.toDds = function () return 'dds', 3; end
+    maps.texture = function () calls = calls + 1; if works then return { ptr = 5 }; end return nil, 'D3DX 8007000e'; end
+    eq(maps.picture(1), false, 'failed');
+    eq(calls, 2, 'tried again at once, after a collect');
+    maps.picture(1);
+    eq(calls, 2, 'not every frame');
+    now = maps.RETRY_AFTER;
+    works = true;
+    eq(maps.picture(1).ptr, 5, 'made a while later');
+    eq(maps.failed[1], nil, 'its failures forgotten');
+    works, now = false, 0;
+    maps.cache, maps.failed = {}, {};
+    for i = 1, maps.TRIES + 2 do maps.picture(2); now = now + maps.RETRY_AFTER; end
+    eq(calls, 3 + 2 * maps.TRIES, 'tried no more than its tries');
+    eq(maps.picture(9), false, 'no file');
+    eq(maps.failed[9], nil, 'a missing file is not tried again');
+    maps.path, maps.readFile, maps.toDds, maps.texture, maps.clock, maps.cache, maps.order, maps.retired, maps.failed = unpack(saved);
+end);
+
 test("FFXIV typefaces: sizes picked, kerning, falling back by face and to Segoe", function ()
     local xf = require('modules.ui.xivfont');
     local gfx = require('modules.ui.gfx');

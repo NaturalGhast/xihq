@@ -332,11 +332,19 @@ local function prune()
     M.retired = keep;
 end
 
+-- A texture that couldn't be made (the game's memory short for a moment: a big picture's buffers not yet
+-- collected) is tried again a few times, a while apart; a file that isn't there or can't be read is not.
+M.RETRY_AFTER, M.TRIES = 2, 4;
+M.failed = {};
+
 function M.picture(id)
     local t = M.cache[id];
     if t ~= nil then
-        if M.order and M.order[#M.order] ~= id then used(id); end
-        return t;
+        local f = t == false and M.failed[id];
+        if not (f and f.n < M.TRIES and M.clock() - f.at >= M.RETRY_AFTER) then
+            if M.order and M.order[#M.order] ~= id then used(id); end
+            return t;
+        end
     end
     t = false;
     local path = M.path(id);
@@ -344,8 +352,22 @@ function M.picture(id)
     if d then
         local okD, dds, size = pcall(M.toDds, d);
         if okD and dds then
-            t = M.texture(dds, size) or false;
-            debug.log('maps: picture %d from %s: %s', id, path, t and 'made' or 'texture failed');
+            local why;
+            t, why = M.texture(dds, size);
+            if not t then
+                collectgarbage('collect');   -- the buffers of pictures made before, then once more
+                t, why = M.texture(dds, size);
+            end
+            if t then
+                M.failed[id] = nil;
+            else
+                local f = M.failed[id] or { n = 0 };
+                f.n, f.at = f.n + 1, M.clock();
+                M.failed[id] = f;
+                t = false;
+            end
+            debug.log('maps: picture %d from %s: %s', id, path,
+                t and 'made' or ('texture failed (%s), try %d of %d'):format(tostring(why), M.failed[id].n, M.TRIES));
         else
             debug.log('maps: picture %d from %s: %s', id, path, tostring(size or dds));
         end
