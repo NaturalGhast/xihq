@@ -813,6 +813,35 @@ test('after a zone, XIHQ takes the camera back behind the character once the zon
     near(select(3, drawn()), 8, 'drawn there', 0.3);
 end);
 
+test('a zone through a door (out of the world before the zone packet): the camera is taken back the same way', function ()
+    fresh(0, 0.3);
+    player.yaw = camera.headingFor(2);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.O.dist, camera.O.pitch = 2.22, 0.4;
+    local gs = require('lib.gamestate');
+    local was = gs.loggedIn;
+    local inWorld = false;
+    gs.loggedIn = function () return inWorld; end
+    camera.update();
+    eq(camera.O.active, false, 'out of the world: the game has it');
+    camera.packet_in({ id = 0x00B });
+    for _ = 1, 20 do clock = clock + 0.1; camera.update(); end
+    eq(camera.O.active, false, 'still loading');
+    camera.packet_in({ id = 0x00A });
+    inWorld = true;
+    local _, f = getCam();
+    setCam(orbit.position(f, 0.5, 0.1, 3.16), f);              -- the game's own zoom
+    camera.update();
+    eq(camera.O.active, false, 'not at once');
+    clock = clock + camera.ZONE_SETTLE + 0.1;
+    camera.update();
+    eq(camera.O.active, true, 'taken back');
+    near(camera.O.dist, 2.22, 'at the zoom from before, not the game zoom');
+    near(camera.O.yaw, camera.behindCharacter(), 'behind the character');
+    gs.loggedIn = was;
+end);
+
 test('a camera taken from the game far off keeps a zoom within the limits', function ()
     fresh(0, 0.3);
     local _, f = getCam();

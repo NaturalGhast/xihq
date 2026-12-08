@@ -624,6 +624,12 @@ local function takeOver(addr)
     debug.log('camera held: yaw %.3f pitch %.3f dist %.2f', O.yaw, O.pitch, O.dist);
 end
 
+-- Seconds in the world after a zone before XIHQ takes the camera back: the game puts its camera behind the
+-- character once the zone is in. Taken at once, it was read from the old zone (31 yalms off); not taken back at
+-- all, the game's camera stayed at the zone line while the character ran on.
+local ZONE_SETTLE = 1.0;
+M.ZONE_SETTLE = ZONE_SETTLE;
+
 local function release(why)
     if not O.active then return; end
     O.active = false;
@@ -632,6 +638,10 @@ local function release(why)
     L.resume = (why == 'event' or why == 'first person' or why == 'locked on' or why == 'camera locked')
         and { dist = O.dist } or nil;
     if why == 'event' then L.resume.yaw, L.resume.pitch = O.yaw, O.pitch; end
+    -- out of the world (a door to another zone: the session drops before the zone packet comes): as a zone
+    if why == 'not in the world' or why == 'zone' then
+        L.resume = { dist = O.dist, pitch = O.pitch, zone = true };
+    end
     debug.log('camera back to the game (%s)', why);
 end
 M.release = release;
@@ -1480,10 +1490,16 @@ function M.update()
         if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
     end
     -- back from an event (or first person, lock-on): the camera is XIHQ's again at once, at the zoom it had
-    if L.resume and not O.active and not L.looking and S.enabled and not (L.resume.after and t < L.resume.after) then
+    if L.resume and not O.active and not L.looking and S.enabled then
         local addr = cameraAddr();
         local okNeed, why = pcall(gameNeedsCamera);
-        if addr and okNeed and not why and (not L.resume.zone or playerXY()) then
+        -- after a zone, in the world again for ZONE_SETTLE first (the game puts its camera behind the character)
+        local ready = not L.resume.zone or (okNeed and not why and playerXY() ~= nil);
+        if L.resume.zone then
+            if not ready then L.resume.inSince = nil; else L.resume.inSince = L.resume.inSince or t; end
+            ready = ready and t - L.resume.inSince >= ZONE_SETTLE;
+        end
+        if addr and okNeed and not why and ready then
             takeOver(addr);
             local dist = math.max(S.zoom_min, math.min(S.zoom_max, L.resume.dist or O.dist));
             if L.resume.zone then
@@ -1607,12 +1623,6 @@ function M.key_state(e)
     end
 end
 
--- Seconds after the zone-in packet before XIHQ takes the camera back: the game puts its camera behind the
--- character once the zone is in. Taken at once, it was read from the old zone (31 yalms off); not taken back at
--- all, the game's camera stayed at the zone line while the character ran on.
-local ZONE_SETTLE = 1.0;
-M.ZONE_SETTLE = ZONE_SETTLE;
-
 ---packet_in: zoning hands the camera back, and XIHQ takes it again behind the character once the zone is in, at
 ---the zoom and height angle it had.
 function M.packet_in(e)
@@ -1622,7 +1632,7 @@ function M.packet_in(e)
         endFree();
         release('zone');
         if held then
-            L.resume = { dist = held.dist, pitch = held.pitch, zone = true, after = M.sys.now() + ZONE_SETTLE };
+            L.resume = { dist = held.dist, pitch = held.pitch, zone = true };   -- (in the world again: M.update)
         end
     end
 end
