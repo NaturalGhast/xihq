@@ -31,7 +31,7 @@ others.api.run = run;
 others.api.clock = function () return now; end
 -- Loads and unloads wait for later frames (others.flush, from tick). Here they run straight after the call that
 -- asked for them, so each test reads what was run; the test of the waiting uses the raw calls.
-local raw = { classic = others.classic, tick = others.tick };
+local raw = { classic = others.classic, tick = others.tick, answer = others.answer, turnOff = others.turnOff };
 for _, name in ipairs({ 'answer', 'classic', 'slash', 'turnOff', 'tick' }) do
     local fn = others[name];
     others[name] = function (...) fn(...); others.flush(true); end
@@ -187,15 +187,15 @@ test('turned off, then loaded again by hand: the player wants it, so it is kept'
     ran = {};
     later(3);
     eq(others.asking, nil, 'not asked');
-    others.flush(true);
     eq(#ran, 0, 'not unloaded');
-    others.classic(true);
-    others.flush(true);
-    eq(table.concat(ran, ';'), '/load Minimap;/addon load distance', 'loaded back: XIUI, loaded by hand, is not XIHQ\'s to load');
+    S.classic = true; others.classic(true);
+    S.classic = false; others.classic(false);
+    later(3); later(20);
+    eq(#ran, 0, 'classic mode on and off: still the player\'s');
 end);
 
 -- ---------------------------------------------------------------- classic mode and unloading
-test('classic mode loads them again (plugins first), XIHQ on again turns them off again', function ()
+test('what XIHQ turned off stays off: classic mode, XIHQ on again and unloading load nothing', function ()
     fresh();
     others.tick();
     others.answer(true, false, false);
@@ -203,56 +203,53 @@ test('classic mode loads them again (plugins first), XIHQ on again turns them of
     ran = {};
     S.classic = true;
     others.classic(true);
-    others.flush(true);
-    eq(table.concat(ran, ';'), '/load Minimap;/addon load XIUI;/addon load distance');
-    eq(has(addons, 'xiui') ~= nil and has(plugins, 'minimap') ~= nil, true, 'loaded');
     later(20);
+    eq(#ran, 0, 'classic mode loads nothing');
+    eq(has(addons, 'xiui'), nil, 'XIUI still off');
+    eq(has(plugins, 'minimap'), nil, 'Minimap still off');
     eq(others.asking, nil, 'not asked in classic mode');
-    ran = {};
     S.classic = false;
     others.classic(false);
-    others.flush(true);
-    eq(table.concat(ran, ';'), '/addon unload XIUI;/addon unload distance;/unload Minimap');
     later(3); later(20);
-    eq(others.asking, nil, 'not asked about what XIHQ turned off');
+    eq(#ran, 0, 'XIHQ on again: nothing to turn off');
+    eq(others.asking, nil, 'not asked');
+    others.unload();
+    eq(#ran, 0, 'unloading XIHQ loads nothing');
+    -- XIHQ loaded again: they are not loaded, so nothing is asked or run
+    fresh();
+    addons = { 'distance', 'fps', 'xiris' }; plugins = { 'addons', 'Nameplate' };
+    others.tick();
+    eq(others.asking, nil, 'reloaded: nothing to ask about');
+    eq(#ran, 0, 'reloaded: nothing run');
 end);
 
-test('loads and unloads run from later frames, one a frame, never inside the call that asked (Ctrl+Shift+X froze the game)', function ()
+test('unloads run from later frames, one a frame, never inside the call that asked (Ctrl+Shift+X froze the game)', function ()
     fresh();
     others.tick();
-    others.answer(true, false, false);
-    others.flush(true);
-    later(20);
-    ran = {};
-    S.classic = true;
-    raw.classic(true);
-    eq(#ran, 0, 'nothing run inside the key press');
+    local wrapped = others.turnOff;
+    others.turnOff = raw.turnOff;   -- (the answer's own unloads, unflushed)
+    raw.answer(true, false, false);
+    others.turnOff = wrapped;
+    eq(#ran, 0, 'nothing run inside the click');
     raw.tick();
-    eq(table.concat(ran, ';'), '/load Minimap', 'the next frame: one');
+    eq(table.concat(ran, ';'), '/addon unload XIUI', 'the next frame: one');
     raw.tick();
     raw.tick();
-    eq(table.concat(ran, ';'), '/load Minimap;/addon load XIUI;/addon load distance', 'then one a frame');
+    eq(table.concat(ran, ';'), '/addon unload XIUI;/addon unload distance;/unload Minimap', 'then one a frame');
     raw.tick();
     eq(#ran, 3, 'no more');
 end);
 
-test('unloading XIHQ loads them again; after classic mode, not twice', function ()
+test('XIHQ unloading with an unload still waiting: it runs then', function ()
     fresh();
     others.tick();
-    others.answer(true, false, false);
-    ran = {};
+    local wrapped = others.turnOff;
+    others.turnOff = raw.turnOff;
+    raw.answer(true, false, false);
+    others.turnOff = wrapped;
+    eq(#ran, 0, 'waiting');
     others.unload();
-    others.flush(true);
-    eq(table.concat(ran, ';'), '/load Minimap;/addon load XIUI;/addon load distance');
-    fresh();
-    others.tick();
-    others.answer(true, false, false);
-    S.classic = true;
-    others.classic(true);
-    ran = {};
-    others.unload();
-    others.flush(true);
-    eq(#ran, 0, 'classic mode already loaded them');
+    eq(table.concat(ran, ';'), '/addon unload XIUI;/addon unload distance;/unload Minimap');
 end);
 
 test('nothing turned off: classic mode and unloading load nothing', function ()

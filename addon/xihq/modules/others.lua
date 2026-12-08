@@ -1,8 +1,9 @@
 --[[
 * XIHQ - other add-ons and plugins that draw what XIHQ replaces, or fight it for the keys (XIUI's party
 * list and hotbars, the Minimap plugin, ...). Loaded beside XIHQ, they are asked about: turned off for now,
-* kept, or always turned off. Classic mode (Ctrl+Shift+X) loads again what XIHQ turned off, so the game's
-* own UI is whole; XIHQ back on turns them off again; XIHQ unloaded loads them again.
+* kept, or always turned off. What XIHQ turned off stays off: classic mode (Ctrl+Shift+X), unloading or
+* reloading XIHQ load nothing again (each load and unload cycle cost XIUI's own ~35 MB leak). The player loads
+* one by hand (/addon load name) to have it back; XIHQ then leaves it be.
 *
 * What is loaded comes from Ashita's own managers (the addons plugin's AddonManager, the plugin manager);
 * loading and unloading is the Ashita commands a player would type. Nothing Windows-only.
@@ -172,7 +173,7 @@ local function labels(list)
 end
 M.labels = labels;
 
----Unloads these, remembering each so classic mode and unloading XIHQ can load it again.
+---Unloads these, remembering each (one loaded again by hand is the player's, and kept).
 function M.turnOff(list)
     for _, c in ipairs(list) do
         local k = key(c);
@@ -180,22 +181,6 @@ function M.turnOff(list)
         M.quiet[k] = M.api.clock();
         send(command(c, false));
     end
-end
-
----Loads again what XIHQ turned off (plugins first: an add-on may drive one, as minimapmon does Minimap).
-local function loadBack()
-    local done = {};
-    for pass = 1, 2 do
-        for _, k in ipairs(M.order) do
-            local c = M.off[k];
-            if c and (c.kind == 'plugin') == (pass == 1) then
-                M.quiet[k] = M.api.clock();
-                send(command(c, true));
-                done[#done + 1] = c;
-            end
-        end
-    end
-    return done;
 end
 
 ---The prompt's answer. off: turn them off now (else keep them). dontAsk: don't ask again. always: turn them off
@@ -268,32 +253,15 @@ function M.tick(force)
     M.asking = list;
 end
 
----Classic mode turned on (off = true: load again what XIHQ turned off) or off (turn them off again).
-function M.classic(off)
+---Classic mode on or off: the prompt goes away; what XIHQ turned off stays off (and one the player loaded by
+---hand meanwhile stays theirs).
+function M.classic()
     M.asking = nil;
-    if off then
-        local done = loadBack();
-        if #done > 0 then say('Loaded ' .. labels(done) .. ' again.'); end
-        return;
-    end
-    local list = {};
-    local here = {};
-    for _, c in ipairs(M.loaded()) do here[key(c)] = c; end
-    for _, k in ipairs(M.order) do
-        local c = M.off[k];
-        if c then list[#list + 1] = here[k] or c; end
-    end
-    if #list > 0 then
-        M.turnOff(list);
-        say('Turned off ' .. labels(list) .. ' again.');
-    end
 end
 
----XIHQ unloading: what it turned off is loaded again (unless classic mode already did).
+---XIHQ unloading: an unload still waiting is run; nothing is loaded again.
 function M.unload()
     M.asking = nil;
-    if S and rawget(S, 'classic') == true then M.flush(true); return; end
-    loadBack();
     M.flush(true);
 end
 

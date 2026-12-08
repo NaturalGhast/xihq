@@ -109,8 +109,9 @@ Then in game: `/addon load xihq`. Fonts and mouselook under Wine: see [Linux](do
 Some add-ons draw what XIHQ draws, or use the same keys: XIUI, the Minimap plugin, tparty, distance
 and a few more. When XIHQ loads beside one, it asks: **Turn them off** (for now), **Keep them**, or tick
 **Always turn them off when XIHQ loads** (the XI: Forever Offline startup script loads them on every
-launch) or **Don't ask again**. Classic mode (Ctrl+Shift+X) and unloading XIHQ load again what it
-turned off. `/xihq others` lists them and asks again. To keep XIUI instead, turn off its party list,
+launch) or **Don't ask again**. What XIHQ turns off stays off, in classic mode (Ctrl+Shift+X) and after
+unloading XIHQ too, until you load it by hand (`/addon load xiui`, `/load minimap`). `/xihq others` lists
+them and asks again. To keep XIUI instead, turn off its party list,
 target bar and hotbars, or XIHQ's (`/xihq ui off`).
 
 ## The XIV look (optional)
@@ -169,8 +170,8 @@ All of them: [Commands](docs/commands.md).
 **Ctrl+Shift+X** (or `/xihq off`) turns all of XIHQ off at once: the game's own menus, HUD, camera,
 chat log and controls, exactly as without XIHQ. Space, Tab, the F-keys and the movement keys do what
 the game does with them, and the mouse is the game's. Other UI add-ons XIHQ turned off, such as XIUI
-and Minimap, are loaded again. It stays off across reloads until Ctrl+Shift+X again (or `/xihq on`)
-puts back what was on, and turns those add-ons off again.
+and Minimap, stay off. It stays off across reloads until Ctrl+Shift+X again (or `/xihq on`) puts back
+what was on.
 
 The key works even in the game's menus and events, so you can always get back.
 

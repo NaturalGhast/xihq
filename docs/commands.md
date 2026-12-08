@@ -15,7 +15,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq camera on` / `off` | Mouselook. |
 | `/xihq keys wow` / `game` | Movement keys: A/D turn and Q/E strafe, or the game's own. |
 | `/xihq controls [movement\|camera on\|off]` | Movement and camera modes on a server other than XI: Forever Offline's (off until turned on, warned). Alone: how they're set. [More](camera-and-jump.md#on-other-servers) |
-| `/xihq others [ask on\|off \| always on\|off]` | Other add-ons that draw what XIHQ draws (XIUI, Minimap, tparty, distance, ...). Alone: which are loaded and which XIHQ turned off, and the prompt about them. `ask off`: never ask. `always on`: turn them off whenever XIHQ loads. Classic mode and unloading XIHQ load them again. |
+| `/xihq others [ask on\|off \| always on\|off]` | Other add-ons that draw what XIHQ draws (XIUI, Minimap, tparty, distance, ...). Alone: which are loaded and which XIHQ turned off, and the prompt about them. `ask off`: never ask. `always on`: turn them off whenever XIHQ loads. What XIHQ turned off stays off (classic mode and unloading XIHQ too) until loaded by hand. |
 | `/xihq hudlayout [1-4]` | Opens HUD Layout. With a number, switches to that saved layout. `/xihq hud` works too. |
 | `/xihq win <name>` | Shows or hides one window: `character`, `inventory`, `actions`, `system`, `party`, `target`, `parameters`, `hotbar1` to `hotbar10`, `menubar`, and the others by their id. |
 | `/xihq zone [fade on\|off] [title on\|off\|show\|seconds]` | Zone changes: the fade out and in, and the zone name while loading. `title 2` keeps it 2 seconds once you're in; `title show` shows it for where you are now. |

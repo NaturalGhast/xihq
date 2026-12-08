@@ -233,7 +233,7 @@ function xui.setClassic(on)
     lock.reset();
     applyParts();
     debug.log('classic: other add-ons');
-    pcall(require('modules.others').classic, on);   -- other UI add-ons XIHQ turned off: back for the game's UI, or off again
+    pcall(require('modules.others').classic, on);   -- the prompt about other UI add-ons goes; what XIHQ turned off stays off
     debug.log('classic: saving');
     save();
     local key = require('modules.keys.dik').name(keys.keyFor('xihq_toggle'));
@@ -396,7 +396,7 @@ ashita.events.register('load', 'xihq_load', function ()
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
-    pcall(require('modules.others').unload);   -- what XIHQ turned off is loaded again
+    pcall(require('modules.others').unload);   -- an unload still waiting runs; what XIHQ turned off stays off
     chatmod.unload();
     camera.unload();
     pcall(jumpprobe.unload);

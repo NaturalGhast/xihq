@@ -36,7 +36,7 @@ local function draw(win)
         y = y + 3 * s;
     end
     y = y + 4 * s;
-    para('Ctrl+Shift+X brings them back.', theme.C.dim, 13);
+    para('They stay off until loaded by hand (/addon load name).', theme.C.dim, 13);
     y = y + 6 * s;
     imgui.SetCursorScreenPos({ x, y });
     M.dontAsk = W.toggle('##others_dontask', 'Don\'t ask again', M.dontAsk);
