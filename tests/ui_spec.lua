@@ -8680,7 +8680,7 @@ test('balloons: the camera\'s place from its view matrix', function ()
     eq(math.abs(x - 3) < 1e-9 and math.abs(y + 2) < 1e-9 and math.abs(z - 7) < 1e-9, true, 'the eye');
 end);
 
-test('Character: empty gear slots sunk in with a picture of what goes there; worn ones get a bar', function ()
+test('Character: empty gear slots sunk in with a picture of what goes there', function ()
     local ch = require('modules.ui.windows.character');
     for slot = 0, 15 do eq(type(ch.SLOT_ART[slot]), 'function', 'a picture for slot ' .. slot); end
     eq(type(require('modules.ui.theme').emptySlot), 'function', 'the shared empty slot');

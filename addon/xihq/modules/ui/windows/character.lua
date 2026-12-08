@@ -183,9 +183,7 @@ local function dropOn(slot, d)
     game.equipItem(it, slot);
 end
 
-local WORN_BAR = { 0.42, 0.78, 0.34 };   -- the green bar beside a slot with gear in it
-
-local function gearColumn(col, x, y, size, gap, side)
+local function gearColumn(col, x, y, size, gap)
     local a = armoury();
     local picking = wm.isOpen('armoury');
     for row, slot in ipairs(col) do
@@ -196,11 +194,6 @@ local function gearColumn(col, x, y, size, gap, side)
             selected = picking and a.slot == slot,
             draw = not icon and function (dl, x0, y0, x1, y1, hov) emptyGear(dl, slot, x0, y0, x1, y1, hov); end or nil,
         });
-        if eq then   -- worn: a thin green bar on the column's outer side
-            local dl, s = imgui.GetWindowDrawList(), theme.s;
-            local bx = side == 'left' and box[1] - 6 * s or box[3] + 3 * s;
-            dl:AddRectFilled({ bx, box[2] + 3 * s }, { bx + 3 * s, box[4] - 3 * s }, theme.u32(WORN_BAR, 0.9), 1.5 * s);
-        end
         if eq then
             W.dragSource({ kind = 'item', id = eq.id, name = eq.name, icon = icon,
                 gear = { bag = eq.bag, index = eq.index, worn = slot, fromSlot = true } });
@@ -428,11 +421,10 @@ local function attributes(win, x, y, bottom)
     local size = math.max(36 * s, math.min(52 * s, (bottom - top - 7 * gap) / 8));   -- eight slots fit the height
     local colH = 8 * size + 7 * gap;
     local gy = top + math.max(0, (bottom - top - colH) / 2);
-    -- room on each outer side for the worn bars
-    local lx, rx = gx + 7 * s, gx + gw - size - 7 * s;
+    local lx, rx = gx, gx + gw - size;
     centrepiece(dl, me, lx + size + 10 * s, gy, rx - 10 * s, gy + colH);
-    gearColumn(M.LEFT, lx, gy, size, gap, 'left');
-    gearColumn(M.RIGHT, rx, gy, size, gap, 'right');
+    gearColumn(M.LEFT, lx, gy, size, gap);
+    gearColumn(M.RIGHT, rx, gy, size, gap);
 end
 
 -- The pages, as FFXIV's Character window's tabs (FFXI's Status menu's contents).
