@@ -286,6 +286,7 @@ test('binds with modifiers: Alt+X, Ctrl+1, Shift+key; picking one; their names',
     only(frame({ F }), { F }, 'F alone passes');
 
     -- Shift+1 before 1's own bind; 1 with Shift held still slot 1 when Shift+1 is not a bind
+    keys.assign('hb2_1', 0);
     fired = {};
     frame({});
     only(frame({ LSHIFT, ONE }), { LSHIFT }, 'Shift+1 (no bind): slot 1, Shift seen');
@@ -312,6 +313,48 @@ test('binds with modifiers: Alt+X, Ctrl+1, Shift+key; picking one; their names',
     eq(keys.keyFor('walk'), LSHIFT, 'Left Shift alone');
     keys.onAction = function () end
     keys.usePreset('game');
+end);
+
+test('bar 2 on Shift+1-0 and bar 3 on Ctrl+1-0 to start; your own keys win; the game sees neither', function ()
+    local dik = require('modules.keys.dik');
+    keys.usePreset('game');
+    local ONE, ZERO = 0x02, 0x0B;
+    eq(keys.keyFor('hb2_1'), dik.SHIFT + ONE, 'bar 2 slot 1: Shift+1');
+    eq(keys.keyFor('hb2_10'), dik.SHIFT + ZERO, 'bar 2 slot 10: Shift+0');
+    eq(keys.keyFor('hb3_1'), dik.CTRL + ONE, 'bar 3 slot 1: Ctrl+1');
+    eq(keys.keyFor('hb3_10'), dik.CTRL + ZERO, 'bar 3 slot 10: Ctrl+0');
+    eq(keys.keyFor('hb2_11') .. ' ' .. keys.keyFor('hb3_12') .. ' ' .. keys.keyFor('hb4_1'), '0 0 0', 'the rest: none');
+    eq(dik.name(keys.keyFor('hb3_1')), 'Ctrl+1', 'named');
+    -- pressed: the slot, and the game never sees the digit (its Ctrl macro palette doesn't fire)
+    local got = {};
+    keys.onAction = function (id) got[#got + 1] = id; end
+    frame({});
+    only(frame({ 0x1D, ONE }), { 0x1D }, 'Ctrl+1: Ctrl alone reaches the game');
+    eq(got[1], 'hb3_1', 'Ctrl+1: bar 3 slot 1');
+    frame({});
+    only(frame({ 0x2A, ONE }), { 0x2A }, 'Shift+1: Shift alone reaches the game');
+    eq(got[2], 'hb2_1', 'Shift+1: bar 2 slot 1');
+    frame({});
+    only(frame({ 0x2A, 0x11 }), { 0x2A, 0x11 }, 'Shift held: W still moves');
+    frame({});
+    keys.onAction = function () end
+    -- no two controls start on one key
+    local seen = {};
+    for _, a in ipairs(keys.ACTIONS) do
+        local k = keys.keyFor(a.id);
+        if k ~= 0 and a.own then
+            eq(seen[k], nil, ('%s and %s both on %s'):format(tostring(seen[k]), a.id, dik.name(k)));
+            seen[k] = a.id;
+        end
+    end
+    -- a key of yours: the default gives way; your own bind on the slot stays
+    keys.assign('win_journal', dik.SHIFT + ONE);
+    eq(keys.keyFor('hb2_1'), 0, 'Shift+1 is yours for the Journal');
+    eq(keys.keyFor('win_journal'), dik.SHIFT + ONE);
+    keys.assign('hb3_2', dik.ALT + ONE);
+    eq(keys.keyFor('hb3_2'), dik.ALT + ONE, 'a slot you set keeps its key');
+    keys.usePreset('game');
+    eq(keys.keyFor('hb2_1'), dik.SHIFT + ONE, 'Start from: the defaults again');
 end);
 
 test("X is Heal: XIHQ's, the game never sees it; Ctrl+Shift+X stays the on / off key", function ()

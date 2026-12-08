@@ -36,13 +36,15 @@ the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar
 | M | Map |
 | J | Journal |
 | 1 to 0 | Hotbar 1, slots 1 to 10 |
+| Shift+1 to Shift+0 | Hotbar 2, slots 1 to 10 |
+| Ctrl+1 to Ctrl+0 | Hotbar 3, slots 1 to 10 |
 | Ctrl+Shift+X | All of XI:HQ off and on (classic mode) |
 
-Armoury Chest, Gear Set, Currency, Trade, the hotbar page keys and hotbars 2 to 10 have no
-key to start.
+Armoury Chest, Gear Set, Currency, Trade, the hotbar page keys, slots 11 and 12, and hotbars 4 to 10
+have no key to start. Keys you set yourself stay as you set them.
 
 A pet bar uses its own bar's slot keys (*Hotbar 3, slot 1* and so on, in the *Hotbars* group). The chat says
-which bar became your pet bar (hotbar 3 when it was off): give its slots keys there. See [Pet bars](hotbars.md#pet-bars).
+which bar became your pet bar (hotbar 3, on Ctrl+1 to 0, when it was off); any other bar needs keys there. See [Pet bars](hotbars.md#pet-bars).
 
 ## Common tasks
 
@@ -68,7 +70,8 @@ press to pick a bind does nothing else, in the game or in XI:HQ, until you let i
 ## How modifiers work
 
 - A **Ctrl** or **Alt** bind needs exactly those modifiers held. Ctrl+1 doesn't fire on Ctrl+Alt+1.
-- Ctrl and Alt keys you haven't bound stay the game's, so its macro palettes and shortcuts still work.
+- Ctrl and Alt keys that aren't bound stay the game's: its shortcuts and its Alt macro palette. Ctrl+1 to 0
+  are hotbar 3's to start; clear them on the Keybind page to give the game its Ctrl palette back.
 - A plain bind still works with Shift held (for strafing and Shift-clicks), unless Shift plus that key
   is a bind of its own.
 - The game never sees a bind's key. If you put one of the game's controls on a combination, the game

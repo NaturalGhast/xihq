@@ -104,8 +104,8 @@ with XI:HQ's hidden or while you're alone.
 
 The rest of the game's HUD goes too while XI:HQ is on:
 
-- its **macro palette** (Ctrl / Alt): the hotbars take its place. Ctrl / Alt + a number still runs the
-  game's own macros.
+- its **macro palette** (Ctrl / Alt): the hotbars take its place. Alt + a number still runs the game's
+  own macros. Ctrl + a number is hotbar 3 to start (clear those keys to give the game its Ctrl macros back).
 - its **item info** strip under its own item lists: XI:HQ shows the item's tooltip by the mouse instead. In
   an event that asks about an item (a casket's "Obtain this item?"), the item's tooltip sits beside XI:HQ's
   choice box; with a choice left to the game, the game's own strip shows.

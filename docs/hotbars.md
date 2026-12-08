@@ -54,8 +54,9 @@ the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Defa
 - **Gear sets**: drag one from the Gear Set List. See [Gear sets](gear-sets.md).
 
 **Use a slot**
-- Click it, or press its key. Hotbar 1's first ten slots are on **1** to **0**. Every other slot has no
-  key until you give it one on the **Keybind** page (*Hotbars* group).
+- Click it, or press its key. The first ten slots of hotbar 1 are on **1** to **0**, of hotbar 2 on
+  **Shift+1** to **0**, of hotbar 3 on **Ctrl+1** to **0**. Every other slot has no key until you give it
+  one on the **Keybind** page (*Hotbars* group).
 
 **Remove or move a slot**
 - Drag it off the bar to remove it, or onto another slot to move it.
@@ -381,11 +382,12 @@ in the Icon window copies them in. All of it: [Your own action icons](icons.md).
 - **Run** in the macro editor always runs the macro, even when it's short of MP or on cooldown. Use it
   to test.
 - A deleted macro's number is never reused, so a hotbar slot never turns into a different macro.
-- The game's own macro palettes still work: Ctrl and Alt keys that aren't bound in XI:HQ go to the game.
+- The game's own macro palettes: Ctrl+1 to 0 are hotbar 3's to start, so only its Alt palette (and Ctrl
+  keys you clear on the Keybind page) still reach the game.
 
 ## Limits
 
-- Only bar 1 has slot keys to start. Bars 2 to 10 need keys from the Keybind page.
+- Only bars 1 to 3 have slot keys to start (slots 1 to 10). The rest need keys from the Keybind page.
 - Gear with charges shows no charges or reuse time on its slot.
 - XI:HQ's macros are separate from the game's macro books. They're kept in XI:HQ's settings, not the
   game's files.

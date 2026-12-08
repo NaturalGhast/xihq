@@ -4865,6 +4865,8 @@ test('hotbars: ten bars of twelve, each on or off and laid out 12x1 .. 1x12', fu
     eq(keys.byId.hb_next ~= nil and keys.byId.hb_prev ~= nil, true, 'next / previous page keys');
     eq(keys.byId.hb1_10.key, 0x0B, 'bar 1 slot 10 on 0');
     eq(keys.byId.hb1_11.key, 0, 'bar 1 slot 11 on none');
+    eq(keys.byId.hb2_1.key, require('modules.keys.dik').SHIFT + 0x02, 'bar 2 slot 1 on Shift+1');
+    eq(keys.byId.hb3_10.key, require('modules.keys.dik').CTRL + 0x0B, 'bar 3 slot 10 on Ctrl+0');
 end);
 
 test('hotbars: a set for each job pair; a new pair starts as the main job\'s last, the first set from the old bars', function ()
