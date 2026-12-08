@@ -13,7 +13,10 @@
 * move the game's cursor (two rows, round): XIHQ follows. The game's menu and its help line aren't drawn.
 * A Tractor offer opens the same menu; the server's packet for it says which (0x0F9, "RES": 0x0A u16, 1 Raise,
 * 2 Tractor, 0 back to the plain K.O. menu; XiPackets and the server's own source agree). The server sends it
-* twice; one is noted. Who cast it isn't sent with it.
+* twice; one is noted. Who cast it isn't sent with it: while K.O., the last raise-family spell (or an item)
+* someone else finished on you (the action packet, 0x028) is noted, and an offer opening within M.WITHIN
+* seconds of it says who: "Petpal wishes to cast Raise III on you." Otherwise (a GM's !raise): Accept revival?
+* The server may send the offer before the cast's packet: one arriving while the offer is up, unnamed, names it.
 --]]
 
 local imgui = require('imgui');
@@ -63,7 +66,7 @@ function M.tick()
         -- seen falling now (not on loading while K.O.: then the time isn't known)
         if M.seen then M.fellAt = M.now(); debug.log('ko: fell (status %s)', tostring(st)); end
     elseif not dead and M.wasDead then
-        M.fellAt = nil;
+        M.fellAt, M.cast = nil, nil;
         debug.log('ko: up again');
     end
     if okS then M.wasDead, M.seen = dead, true; end
@@ -71,8 +74,11 @@ function M.tick()
     local okR, raising = pcall(M.raiseOpen);
     raising = okR and raising == true;
     if raising and not M.raise then
-        M.raise = { cursor = M.YES };
-        debug.log('ko: a %s offered', M.kind or 'raise (kind not sent)');
+        -- who offers it: the cast noted just before, if it was one of this kind
+        local c = M.cast;
+        local by = c and (M.now() - c.at) <= M.WITHIN and (c.kind == nil or M.kind == nil or c.kind == M.kind) and c or nil;
+        M.raise, M.cast = { cursor = M.YES, by = by }, nil;
+        debug.log('ko: a %s offered%s', M.kind or 'raise (kind not sent)', by and (' by ' .. by.who) or '');
     elseif not raising and M.raise then
         debug.log('ko: the raise menu closed');
         M.raise = nil;
@@ -120,8 +126,49 @@ end
 
 M.KINDS = { [1] = 'raise', [2] = 'tractor' };   -- 0x0F9's type (0: the plain K.O. menu again)
 
+-- The action packet (0x028): a spell finished (category 4, its id) or an item used (5) on you by someone else.
+M.SPELLS = { [12] = 'raise', [13] = 'raise', [140] = 'raise', [494] = 'raise', [264] = 'tractor' };
+M.CAT_SPELL, M.CAT_ITEM = 4, 5;
+M.WITHIN = 10;   -- seconds from it to the offer
+M.myId = function () return AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0); end
+M.spellName = function (id) return (require('modules.ui.casting').spellInfo(id)); end
+M.itemName = function (id) return (require('modules.ui.casting').itemInfo(id)); end
+M.nameOf = function (sid)
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    for i = 0, 0x8FF do
+        if ent:GetServerId(i) == sid then local n = ent:GetName(i); return n ~= '' and n or nil; end
+    end
+    return nil;
+end
+
+---A raise (or tractor) cast on you while K.O.: who and what, for the offer that follows.
+local function action(e)
+    if not M.wasDead then return; end
+    local a = require('modules.ui.statuses').actions(e.data);
+    if not a or (a.category ~= M.CAT_SPELL and a.category ~= M.CAT_ITEM) then return; end
+    local kind = a.category == M.CAT_SPELL and M.SPELLS[a.param] or (a.category == M.CAT_ITEM and 'item') or nil;
+    if not kind then return; end
+    local me = M.myId();
+    if not me or me == 0 or a.actor == me then return; end
+    local onMe = false;
+    for _, t in ipairs(a.targets) do if t.id == me then onMe = true; end end
+    if not onMe then return; end
+    local okW, who = pcall(M.nameOf, a.actor);
+    local okN, what = pcall(a.category == M.CAT_SPELL and M.spellName or M.itemName, a.param);
+    if not (okW and who and okN and what and what ~= '') then return; end
+    local c = { who = who, what = what, use = a.category == M.CAT_ITEM, kind = kind ~= 'item' and kind or nil, at = M.now() };
+    debug.log('ko: %s %s %s on you', who, c.use and 'used' or 'cast', what);
+    local r = M.raise;
+    if r and not r.by and not r.answered and (c.kind == nil or M.kind == nil or c.kind == M.kind) then
+        r.by = c;   -- the offer came first
+    else
+        M.cast = c;
+    end
+end
+
 ---The server's raise / tractor packet: which one the menu asks.
 function M.packet_in(e)
+    if e.id == 0x028 and type(e.data) == 'string' then action(e); return; end
     if e.id ~= 0x0F9 or not e.data or #e.data < 0x0C then return; end
     local t = e.data:byte(0x0A + 1) + e.data:byte(0x0B + 1) * 0x100;
     local kind = M.KINDS[t];
@@ -130,8 +177,10 @@ function M.packet_in(e)
     debug.log('ko: raise / tractor packet: type %d (%s)', t, kind or 'the plain K.O. menu');
 end
 
----What the box asks (a Tractor only when the server said so; anything else asks revival).
+---What the box asks: who offers it when known; else a Tractor only when the server said so, anything else revival.
 function M.ask()
+    local by = M.raise and M.raise.by;
+    if by then return (by.use and M.ASK_USE or M.ASK_CAST):format(by.who, by.what); end
     return M.kind == 'tractor' and M.ASK_TRACTOR or M.ASK;
 end
 
@@ -207,6 +256,7 @@ local function draw(win)
 end
 
 M.ASK, M.ASK_TRACTOR = 'Accept revival?', 'Accept Tractor?';
+M.ASK_CAST, M.ASK_USE = '%s wishes to cast %s on you.', '%s wishes to use %s on you.';
 M.H, M.H_RAISE = 130, 220;   -- the box's height: plain, with a raise offered
 
 M.def = {

@@ -15,6 +15,8 @@ package.loaded['lib.debug'] = { on = false, log = function () end };
 package.loaded['imgui'] = setmetatable({}, { __index = function () return function () end; end });
 package.loaded['modules.ui.theme'] = { s = 1, C = {}, u32 = function () return 0; end };
 package.loaded['modules.ui.widgets'] = {};
+local act;   -- the action packet as statuses reads it
+package.loaded['modules.ui.statuses'] = { actions = function () return act; end };
 local ko = require('modules.ui.windows.ko');
 
 -- the game and the windows, stood in for
@@ -28,6 +30,11 @@ local function fresh()
     ko.open = function () return open; end
     ko.raiseOpen = function () return raising; end
     ko.clock = function () return secs; end
+    ko.myId = function () return 100; end
+    ko.nameOf = function (sid) return ({ [200] = 'Petpal', [300] = 'Mob' })[sid]; end
+    ko.spellName = function (id) return ({ [140] = 'Raise III', [264] = 'Tractor', [1] = 'Cure' })[id]; end
+    ko.itemName = function () return 'Scroll of Raise'; end
+    ko.cast, act = nil, nil;
     ko.focus = function () return focus; end
     ko.tap = function (k) taps[#taps + 1] = k; end
     ko.wm = {
@@ -180,6 +187,69 @@ test('the focus lost mid-answer: no more keys; a tractor asks as one; XIHQ off: 
     ko.enabled = false;
     eq(ko.offered(), false, 'classic: not asked');
     eq(ko.up(), false, 'classic: the game\'s');
+end);
+
+-- an action on you (statuses.actions' shape): category, its id, actor, targets
+local function acted(cat, id, actor, target)
+    act = { actor = actor, category = cat, param = id, targets = { { id = target or 100, results = {} } } };
+    ko.packet_in({ id = 0x028, data = 'x' });
+end
+
+test('who offers it: the cast just before, named; a GM\'s (none) or an old one: Accept revival?', function ()
+    fresh();
+    status, open, focus = 2, true, 'dead';
+    ko.tick();
+    acted(4, 1, 200);           -- a Cure: not a raise
+    acted(4, 140, 200, 999);    -- on someone else
+    acted(4, 140, 100);         -- your own
+    eq(ko.cast, nil, 'none of those');
+    acted(4, 140, 200);
+    ko.packet_in({ id = 0x0F9, data = ('\0'):rep(0x0A) .. string.char(1, 0) });
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), 'Petpal wishes to cast Raise III on you.', 'named');
+    raising, focus = false, 'dead';
+    ko.tick();
+    -- a GM's !raise: no cast before it
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), ko.ASK, 'unnamed');
+    raising, focus = false, 'dead';
+    ko.tick();
+    -- one too long before
+    acted(4, 140, 200);
+    clock = clock + ko.WITHIN + 1;
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), ko.ASK, 'too old');
+    raising, focus = false, 'dead';
+    ko.tick();
+    -- a tractor, and an item
+    acted(4, 264, 200);
+    ko.packet_in({ id = 0x0F9, data = ('\0'):rep(0x0A) .. string.char(2, 0) });
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), 'Petpal wishes to cast Tractor on you.', 'tractor');
+    raising, focus = false, 'dead';
+    ko.tick();
+    acted(5, 4321, 200);
+    ko.packet_in({ id = 0x0F9, data = ('\0'):rep(0x0A) .. string.char(1, 0) });
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), 'Petpal wishes to use Scroll of Raise on you.', 'an item');
+    raising, focus = false, 'dead';
+    ko.tick();
+    -- the offer before the cast's packet
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), ko.ASK, 'not yet');
+    acted(4, 140, 200);
+    eq(ko.ask(), 'Petpal wishes to cast Raise III on you.', 'named after');
+    -- standing: nothing noted
+    raising, open, status, focus = false, false, 0, '';
+    ko.tick();
+    acted(4, 140, 200);
+    eq(ko.cast, nil, 'not K.O.: not noted');
 end);
 
 return results;
