@@ -69,6 +69,28 @@ M.itemTip = function (id) return require('modules.ui.windows.itemtip').hover(id)
 M.itemPin = function (id, x, y, left) return require('modules.ui.windows.itemtip').pin(id, x, y, left); end
 -- The game's item info open (an event shows the item it asks about, as a casket's "Obtain this item?").
 M.infoOpen = function () local o = require('modules.ui.windows.talk').openNames; return o ~= nil and o.iteminfo == true; end
+M.PICK_KEEP = 20;   -- seconds an answer's item waits for the question about it
+
+---An answer's item (M.picked): noted when the game opens its item info for it (it may close again before the
+---question about it is up); a question naming no items of its own, asked within M.PICK_KEEP of the answer
+---with the item info seen, is about that item (its tooltip pinned by the box until it's answered or closes).
+function M.notePick(t)
+    local p = M.picked;
+    if not p then return; end
+    if t - p.at > M.PICK_KEEP then M.picked = nil; return; end
+    if not p.info then
+        local ok, info = pcall(M.infoOpen);
+        if ok and info then p.info = true; debug.log('choice: the game\'s item info for item %d', p.id); end
+    end
+end
+
+function M.pinFor(q)
+    local p = M.picked;
+    if not q or not p or not p.info then return; end
+    for _, it in ipairs(q.list) do if it[3] then return; end end   -- items of its own: their tooltips
+    q.pin = p.id;
+    debug.log('choice: item %d pinned by the box', p.id);
+end
 ---An item's article kind (0 a, 1 an, 2 a pair of, 3 a suit of: lib/eventdata M.ARTICLES), or nil.
 M.itemArticle = function (id)
     local r = AshitaCore:GetResourceManager():GetItemById(id);
@@ -258,8 +280,9 @@ function M.tick(on)
     local server = menu == M.SERVER and M.serverOn();
     local open = (on and menu == M.MENU) or server;
     if open and M.q and (M.q.server == true) ~= server then open = false; end   -- the other kind: start again
-    if not on and M.picked then M.picked = nil; end   -- the event over: its item forgotten
+    M.notePick(t);
     if not open then
+        if M.q and M.q.pin then M.picked = nil; end   -- the question about it gone: the item forgotten
         if M.q or M.tries then debug.log('choice: closed'); end
         M.q, M.tries, M.seq, M.box, M.rows, M.leftToGame = nil, nil, nil, nil, nil, nil;
         return;
@@ -270,6 +293,7 @@ function M.tick(on)
         local ok, q, why, final = pcall(server and M.loadServer or M.load);
         if ok and q then
             M.q = q;
+            M.pinFor(q);
         elseif M.tries == 30 or (ok and final) then
             M.leftToGame, M.tries = true, 30;   -- the game shows its own menu (no more tries)
             debug.log('choice: left to the game (%s)', ok and tostring(why) or tostring(q));
@@ -299,7 +323,8 @@ function M.choose(pos)
     M.seq, M.nextAt = seq, 0;
     q.cursor, q.chosen = pos, true;
     -- an answer naming an item: the item a following question asks about ("Obtain this item?")
-    if q.list[pos][3] then M.picked = q.list[pos][3]; end
+    if q.list[pos][3] then M.picked = { id = q.list[pos][3], at = M.now() };
+    elseif q.pin then M.picked = nil; end
     debug.log('choice: answering %d (%s): %d moves, then Enter', pos, q.list[pos][1], math.abs(d));
 end
 
@@ -429,14 +454,9 @@ function M.draw(scale)
         -- an answer naming an item (a casket's "a potion.", a reward): its tooltip, as XIHQ's windows show it
         local hoverItem = over and q.list[over] and q.list[over][3];
         if hoverItem then pcall(M.itemTip, hoverItem); end
-        -- the game's item info up with a question of no items of its own: the item picked before, pinned
-        -- beside the box (in the game's place; its own isn't drawn)
-        local okI, info = pcall(M.infoOpen);
-        if not hoverItem and M.picked and okI and info then
-            local anyItem = false;
-            for _, it in ipairs(q.list) do if it[3] then anyItem = true; end end
-            if not anyItem then pcall(M.itemPin, M.picked, bx + bw + 12 * s, by, bx - 12 * s); end
-        end
+        -- a question about the item picked before (M.pinFor): its tooltip beside the box, in the place of the
+        -- game's item info (not drawn), until it's answered
+        if q.pin and not q.chosen then pcall(M.itemPin, q.pin, bx + bw + 12 * s, by, bx - 12 * s); end
         if q.mouse and (q.mouse[1] ~= mx or q.mouse[2] ~= my) then q.keyed = nil; end
         q.mouse = { mx, my };
         local at = (not q.chosen and not q.keyed and over) or q.cursor;

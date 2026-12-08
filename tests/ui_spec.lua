@@ -1388,19 +1388,34 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     local realPin, realInfo, pinned = C.itemPin, C.infoOpen, nil;
     C.itemPin = function (id) pinned = id; return true; end
     C.infoOpen = function () return true; end
+    local realNow = C.now;
+    local tNow = 100;
+    C.now = function () return tNow; end
     C.q = { question = 'Which item will you obtain?', list = { { 'None of them.', 0 }, { 'A beehive chip.', 1, 912 } }, cursor = 1 };
     C.choose(2);
-    eq(C.picked, 912, 'the item picked');
-    C.q = { question = 'Obtain this item?', list = { { 'Yes.', 0 }, { 'No.', 1 } }, cursor = 1 };
-    C.draw(1);
-    eq(pinned, 912, 'its tooltip by the box');
-    pinned = nil;
+    eq(C.picked and C.picked.id, 912, 'the item picked');
+    C.notePick(tNow);             -- the game opens its item info for it...
     C.infoOpen = function () return false; end
+    C.notePick(tNow + 0.5);       -- ...and closes it again (before or just after the question is up)
+    local yes = { question = 'Obtain this item?', list = { { 'Yes.', 0 }, { 'No.', 1 } }, cursor = 1 };
+    C.pinFor(yes);
+    C.q = yes;
     C.draw(1);
-    eq(pinned, nil, 'not without the game\'s item info');
+    eq(pinned, 912, 'its tooltip by the box, the game\'s item info closed or not');
+    yes.chosen = true;
+    pinned = nil;
+    C.draw(1);
+    eq(pinned, nil, 'answered: gone');
+    -- an item the game showed no info for, or one too long ago: no tooltip
+    C.picked = { id = 913, at = tNow };
+    local q2 = { question = 'Anything else?', list = { { 'Yes.', 0 } }, cursor = 1 };
+    C.pinFor(q2);
+    eq(q2.pin, nil, 'no item info seen: none');
+    C.infoOpen = function () return true; end
+    C.notePick(tNow + C.PICK_KEEP + 1);
+    eq(C.picked, nil, 'too long ago: forgotten');
+    C.now = realNow;
     C.seq, C.q = nil, nil;
-    C.tick(false);
-    eq(C.picked, nil, 'the event over: forgotten');
     C.itemPin, C.infoOpen = realPin, realInfo;
     talk.choice.q = realQ;
     clock = clock + 1;
