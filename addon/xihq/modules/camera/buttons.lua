@@ -22,7 +22,9 @@
 * state (98beacd), and only a later whole click got it out. So if the game didn't get it, it is given one at
 * that point (B.frame). /xihq unstick gives it one by hand. That click waits while the game would act on it: in an
 * event (its Enter), and while it has a target or a sub-target (a click on nothing is a confirm on the target: a
-* log, 2026-12-08, the click at the corner started an NPC's dialogue).
+* log, 2026-12-08, the click at the corner started an NPC's dialogue). In an event or with a game menu up, that
+* click itself never reaches the game either (in game: with a casket's "Obtain this item?" up, it went to the game
+* at the window's foot and its chat line opened): kept, it is given whole at the corner once both are gone.
 *
 * Keys the same: the game reads them through DirectInput's buffered presses and releases (key_data), and a
 * key let go while the window is in the background never gives it a release. Alt-Tab left the game holding
@@ -229,6 +231,17 @@ function B.activation(e)
         -- given, the same (a log, 2026-12-07: its cursor changed 10 ms after that release, and stayed so until
         -- the game was next given a whole click).
         if d == 'l' then
+            local busy = B.gameBusy();
+            if busy then
+                -- in an event or a game menu it would act there (an Enter, a Yes / No, its chat line): kept whole,
+                -- and given at the corner once that's over (B.frame)
+                B.actL = { x = 1, y = 1, gave = false, held = busy };
+                B.eaten[d] = true;
+                e.blocked = true;
+                debug.log('buttons: the press that brought the window to the front (l) at %d,%d kept from the game (%s up): a whole click once it is over',
+                    e.x or 0, e.y or 0, busy);
+                return true;
+            end
             B.actL = { x = e.x or 0, y = e.y or 0, gave = false };
             debug.log('buttons: the press that brought the window to the front (l) at %d,%d: the game must get it whole',
                 B.actL.x, B.actL.y);
@@ -289,12 +302,24 @@ function B.seen(e)
 end
 
 local ACT_FRAMES = 5;   -- frames after its release for the game to have had the activation click
+local MENU = 'playermo';   -- the game's command menu
 
 ---Why a whole click given to the game now would act (nil: it wouldn't): in an event it is the event's Enter, and
 ---with a target (or a sub-target) a click on nothing is a confirm on it. A target that can't be read counts.
-local function clickWait()
+local function gameBusy()
     local okH, ev = pcall(B.sys.holdClick);
     if okH and ev then return 'the event'; end
+    local okM, m = pcall(B.sys.menu);
+    -- (the command menu is XIHQ's to close, or left be while you fight: modules/ui/cmdmenu)
+    if okM and type(m) == 'string' and m ~= '' and m ~= MENU then return ("the game's menu \"%s\""):format(m); end
+    return nil;
+end
+
+B.gameBusy = gameBusy;   -- (B.activation, above, calls it)
+
+local function clickWait()
+    local busy = gameBusy();
+    if busy then return busy; end
     local okT, tgt = pcall(B.sys.target);
     if not okT or (tgt or 0) ~= 0 then return 'the target'; end
     return nil;
@@ -336,7 +361,7 @@ end
 -- and from the click that brings the window back (that one even with its press kept from the game). So the
 -- menu, opening within CLICK_MENU seconds of a left click the game got with its target not changed to someone
 -- new, is closed (Esc). Opened any other way (Enter on a player, the game's own keys) it stays.
-local CLICK_MENU, MENU = 0.75, 'playermo';
+local CLICK_MENU = 0.75;
 local CLOSE_WAIT = 15;   -- seconds the Esc may wait on XIHQ's own typing before the menu is left be
 B.click = nil;        -- { t, target }: the last left click the game got
 B.lastMenu = '';

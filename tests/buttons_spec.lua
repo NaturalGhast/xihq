@@ -524,4 +524,52 @@ test('the click that brought the window back, kept during an event: given only o
     B.sys.holdClick = function () return false; end
 end);
 
+-- In game: a casket's "Obtain this item?" up, the click that brought the window back went to the game at the
+-- window's foot (1846,1741) and its chat line opened. In an event or a game menu it never reaches the game.
+test('the click that brought the window back, in an event: kept whole, given at the corner once it is over', function ()
+    reset();
+    local event = true;
+    B.sys.holdClick = function () return event; end
+    local e = comeBackWith(1846, 1741);         -- nothing of XIHQ's keeps it
+    eq(e.blocked, true, 'kept from the game: it would be the Yes / No (or open its chat line)');
+    held[1] = nil;
+    local up = send(WM_LBUTTONUP, 1846, 1741);
+    eq(up.blocked, true, 'its release too');
+    tick(20);
+    eq(#posted, 0, 'nothing while the event is on');
+    event = false;
+    B.frame();
+    eq(#posted, 2, 'a whole click once the event is over');
+    eq(posted[1].x, 1, 'at the corner'); eq(posted[1].y, 1);
+    tick(10);
+    eq(#posted, 2, 'once');
+    B.sys.holdClick = function () return false; end
+end);
+
+test('the click that brought the window back, with a game menu up (a Yes / No, its chat line): kept the same', function ()
+    for _, m in ipairs({ 'query', 'comyn', 'inline' }) do
+        reset();
+        menu = m;
+        local e = comeBackWith(1846, 1741);
+        eq(e.blocked, true, m .. ': kept');
+        held[1] = nil; send(WM_LBUTTONUP, 1846, 1741);
+        tick(20);
+        eq(#posted, 0, m .. ': nothing while it is up');
+        menu = '';
+        B.frame();
+        eq(#posted, 2, m .. ': a whole click at the corner once it is gone');
+        eq(posted[1].x, 1, m .. ': at the corner');
+    end
+end);
+
+test('the click that brought the window back, the command menu up: as before (XIHQ closes that menu)', function ()
+    reset();
+    menu = 'playermo';
+    local e = comeBackWith(300, 400);
+    eq(e.blocked, false, 'to the game, whole');
+    held[1] = nil; send(WM_LBUTTONUP, 300, 400);
+    tick(10);
+    eq(#posted, 0, 'it had it: nothing more');
+end);
+
 return results;
