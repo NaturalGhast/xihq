@@ -20,7 +20,9 @@
 * The click that brings the window back must reach the game whole: kept from it (XIHQ's targeting, the guard
 * that keeps clicks on nothing from opening its command menu, a XIHQ window under it), the game stayed in that
 * state (98beacd), and only a later whole click got it out. So if the game didn't get it, it is given one at
-* that point (B.frame). /xihq unstick gives it one by hand.
+* that point (B.frame). /xihq unstick gives it one by hand. That click waits while the game would act on it: in an
+* event (its Enter), and while it has a target or a sub-target (a click on nothing is a confirm on the target: a
+* log, 2026-12-08, the click at the corner started an NPC's dialogue).
 *
 * Keys the same: the game reads them through DirectInput's buffered presses and releases (key_data), and a
 * key let go while the window is in the background never gives it a release. Alt-Tab left the game holding
@@ -286,6 +288,19 @@ function B.seen(e)
     end
 end
 
+local ACT_FRAMES = 5;   -- frames after its release for the game to have had the activation click
+
+---Why a whole click given to the game now would act (nil: it wouldn't): in an event it is the event's Enter, and
+---with a target (or a sub-target) a click on nothing is a confirm on it. A target that can't be read counts.
+local function clickWait()
+    local okH, ev = pcall(B.sys.holdClick);
+    if okH and ev then return 'the event'; end
+    local okT, tgt = pcall(B.sys.target);
+    if not okT or (tgt or 0) ~= 0 then return 'the target'; end
+    return nil;
+end
+B.clickWait = clickWait;
+
 ---A whole left click for the game at client point x, y (press and release), as a click there would be.
 local function giveClick(x, y, why)
     local okD, errD = pcall(B.sys.post, 0x201, x, y);
@@ -295,13 +310,22 @@ local function giveClick(x, y, why)
 end
 
 ---/xihq unstick: the game out of its held-button state by hand. Every press it is owed a release for gets it,
----and it is given a whole click at the window's corner (a click on nothing: the command menu that opens is closed).
----Windows' cursor is shown again too, whatever hid it.
+---and it is given a whole click at the window's corner (a click on nothing: the command menu that opens is closed),
+---once nothing is targeted and no event is on (clickWait). Windows' cursor is shown again too, whatever hid it.
+---Returns what it waits for, or nil.
 function B.unstick()
     pcall(function () require('modules.ui.cursor').restore(); end);
     for b in pairs(B.down) do release(b, '/xihq unstick'); end
+    local wait = clickWait();
+    if wait and B.on then
+        B.actL = { x = 1, y = 1, gave = false, up = ACT_FRAMES, held = wait, why = '/xihq unstick' };
+        debug.log('buttons: /xihq unstick: the click waits for %s', wait);
+        return wait;
+    end
     B.actL = nil;
+    if wait then return wait; end   -- (classic mode: nothing pending)
     giveClick(1, 1, '/xihq unstick');
+    return nil;
 end
 
 -- ---------------------------------------------------------------- the command menu from a click on nothing
@@ -366,7 +390,6 @@ local UP_FRAMES = 3;
 
 ---Every frame: the game gets the release of each press it saw whose button has been up a few frames (let go
 ---somewhere it didn't see), and of every one as the window goes to the background.
-local ACT_FRAMES = 5;   -- frames after its release for the game to have had the activation click
 
 function B.frame()
     setFront(front());
@@ -379,13 +402,13 @@ function B.frame()
             if a.gave then
                 B.actL = nil;
             elseif a.up >= ACT_FRAMES then
-                local okH, hold = pcall(B.sys.holdClick);
-                if okH and hold then
-                    -- in an event the game takes a click as its Enter: given once the event is over
-                    if not a.held then a.held = true; debug.log('buttons: the window click waits for the event to end'); end
+                local wait = clickWait();
+                if wait then
+                    -- it would act (an event's Enter, a confirm on the target): given once that's over
+                    if a.held ~= wait then a.held = wait; debug.log('buttons: the window click waits for %s', wait); end
                 else
                     B.actL = nil;
-                    giveClick(1, 1, 'the click that brought the window back never reached it');   -- at the corner, never on the target (a confirm)
+                    giveClick(1, 1, a.why or 'the click that brought the window back never reached it');   -- (at the corner)
                 end
             end
         end

@@ -226,6 +226,48 @@ test('/xihq unstick: owed releases, and a whole click at the corner', function (
     eq(posted[2].msg, WM_LBUTTONDOWN, 'press'); eq(posted[3].msg, WM_LBUTTONUP, 'release');
 end);
 
+test('the click that brought the window back, with something targeted: held until nothing is (a confirm on it)', function ()
+    reset();
+    target = 42;                                -- an NPC targeted: a click on nothing would talk to it
+    comeBackWith(300, 400, true);
+    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
+    tick(30);
+    eq(#posted, 0, 'never while targeted');
+    target = 0;                                 -- Esc
+    B.frame();
+    eq(#posted, 2, 'a whole click once nothing is targeted');
+    eq(posted[1].x, 1, 'at the corner');
+    tick(10);
+    eq(#posted, 2, 'once');
+end);
+
+test('the click that brought the window back, targeted, then a whole click reaches the game: nothing more', function ()
+    reset();
+    target = 42;
+    comeBackWith(300, 400, true);
+    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
+    tick(10);
+    held[1] = true; send(WM_LBUTTONDOWN, 50, 60); held[1] = nil; send(WM_LBUTTONUP, 50, 60);   -- one the game got
+    target = 0;
+    tick(10);
+    eq(#posted, 0, 'that click did it');
+end);
+
+test('/xihq unstick with something targeted: the releases now, the click once nothing is targeted', function ()
+    reset();
+    target = 42;
+    held[2] = true; send(WM_RBUTTONDOWN, 5, 5); held[2] = nil;
+    eq(B.unstick(), 'the target', 'says what it waits for');
+    eq(#posted, 1, 'only the owed release');
+    eq(posted[1].msg, WM_RBUTTONUP);
+    tick(20);
+    eq(#posted, 1, 'no click while targeted');
+    target = 0;
+    B.frame();
+    eq(#posted, 3, 'the click once nothing is targeted');
+    eq(posted[2].msg, WM_LBUTTONDOWN); eq(posted[2].x, 1);
+end);
+
 test('the window back in front by keyboard: the next click is the game\'s', function ()
     reset();
     inFront = false;

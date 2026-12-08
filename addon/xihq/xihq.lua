@@ -884,8 +884,10 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('cursor') then
         require('modules.ui.cursor').normalize(say);
     elseif args[2]:any('unstick') then
-        require('modules.camera.buttons').unstick();
-        say('Mouse buttons released.');
+        local wait = require('modules.camera.buttons').unstick();
+        say(wait == 'the target' and 'Mouse buttons released. The rest follows once nothing is targeted (Esc).'
+            or wait == 'the event' and 'Mouse buttons released. The rest follows once the event ends.'
+            or 'Mouse buttons released.');
     elseif args[2]:any('inputstate') then
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
         require('modules.camera.buttons').report(say);
