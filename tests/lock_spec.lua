@@ -287,4 +287,67 @@ test("camera mode off: the lock is the game's own (no presses on Tab, none from 
     lock.allowed = function () return true; end
 end);
 
+-- Esc: the game doesn't untarget a locked target (in game: Esc after Esc did nothing while locked on).
+local function gameEsc() if not game.locked then game.target = 0; end end
+test('Esc while locked on: the lock goes, then the target', function ()
+    fresh();
+    local escs = 0;
+    lock.sys.untarget = function () escs = escs + 1; gameEsc(); end
+    game.target, game.locked = 7, true;
+    frames(10);
+    eq(lock.on, true, 'locked on');
+    eq(lock.escape(), true, 'Esc taken');
+    eq(lock.on, false, 'the lock off at once');
+    eq(game.presses, 1, "the game's lock key pressed (off)");
+    frames(5);
+    eq(game.locked, false, 'the game let go');
+    eq(escs, 1, 'then one Esc for the game');
+    eq(game.target, 0, 'untargeted');
+    frames(20);
+    eq(game.presses, 1, 'the lock not put back');
+    eq(#said, 0, 'nothing said');
+    lock.sys.untarget = function () end
+end);
+
+test('Esc with the game locked on by itself (XIHQ lock off) also drops it and the target', function ()
+    fresh();
+    local escs = 0;
+    lock.sys.untarget = function () escs = escs + 1; gameEsc(); end
+    game.target, game.locked = 7, true;
+    frames(1);
+    lock.on = false;
+    eq(lock.escape(), true, 'Esc taken');
+    frames(5);
+    eq(escs, 1); eq(game.target, 0, 'untargeted');
+    lock.sys.untarget = function () end
+end);
+
+test('Esc not locked on, or nothing targeted, or camera mode off: the game has it', function ()
+    fresh();
+    game.target = 7;
+    eq(lock.escape(), false, 'a target but no lock');
+    game.target, game.locked = 0, true;
+    eq(lock.escape(), false, 'nothing targeted');
+    game.target = 7;
+    lock.allowed = function () return false; end
+    eq(lock.escape(), false, "camera mode off: the lock is the game's");
+    lock.allowed = function () return true; end
+    eq(game.presses, 0, 'nothing pressed');
+end);
+
+test('Esc while locked, the game keeping its lock: no Esc sent, given up quietly', function ()
+    fresh();
+    local escs = 0;
+    lock.sys.untarget = function () escs = escs + 1; end
+    game.target, game.locked = 7, true;
+    frames(10);
+    lock.sys.press = function () game.presses = game.presses + 1; end   -- the key does nothing
+    lock.escape();
+    frames(30);
+    eq(escs, 0, 'no Esc while it holds');
+    eq(lock.on, false, 'the lock off all the same');
+    lock.sys.press = function () game.presses = game.presses + 1; pending = true; end
+    lock.sys.untarget = function () end
+end);
+
 return results;

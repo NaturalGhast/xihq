@@ -763,6 +763,12 @@ local OUT_FRAMES = 20;    -- frames of it
 local NEAR_MIN   = 0.05;  -- the game puts the camera at the head in a doorway: follow it there
 local NEAR_HOLD  = 0.25;  -- seconds the camera stays where the game pulled it before moving back out
 local NEAR_ACCEL = 20;    -- yalms a second, each second, it speeds up moving back out
+-- seconds after the game's lock-on goes on or off in which its moving the camera is its lock camera, not a wall (in
+-- game: a lock-on swung the camera 16 yalms in a frame, read as a wall at 8.75: the view pulled in over the
+-- character, looking steeply down on a hare at its feet). Locked on, the game then moves the camera every frame
+-- (1.7 yalms, where in the open it moved it not at all): learnt meanwhile as its nudge, so only more is a wall.
+local LOCK_SWING = 0.3;
+M.LOCK_SWING = LOCK_SWING;
 local NEAR_SPEED = 10;    -- and no faster than this
 local VIEW_TURN  = 0.01;  -- radians of turn, yalms of zoom or of the character moving that change the view
 M.VIEW_TURN = VIEW_TURN;
@@ -850,6 +856,11 @@ local function apply(phase)
     end
     -- (not in an event: the game's event camera moves the camera itself, and a Home Point's map read as a wall
     -- that drew the camera into the head, there after the menu closed)
+    local lockNow = M.lockedOn();
+    if lockNow ~= (O.lockWas == true) then
+        O.lockWas, O.lockSwing = lockNow, M.sys.now() + LOCK_SWING;
+    end
+    local lockSwing = O.lockSwing ~= nil and M.sys.now() < O.lockSwing;
     if phase == 'end' and S.collide and O.wrote and O.wroteDist and not gamestate.event() then
         -- What the game did to the camera we wrote, measured from where the head is now (so the character
         -- moving meanwhile is not taken for a pull). A wall brings the camera in along the line to the head;
@@ -878,7 +889,10 @@ local function apply(phase)
             -- (only inward nudges count: one up a slope moves it out; the first frame held learns it, unless a
             -- big pull says a wall)
             local wall;
-            if O.nudge == nil then
+            if lockSwing then
+                wall = false;   -- the game's lock camera: its pull learnt as the nudge
+                O.nudge = O.nudge and math.min(0, O.nudge + (pull - O.nudge) * NUDGE_EASE) or math.min(pull, 0);
+            elseif O.nudge == nil then
                 wall = pull < -BIG_PULL;
                 if not wall then O.nudge = math.min(pull, 0); end
             else

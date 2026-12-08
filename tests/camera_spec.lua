@@ -1809,6 +1809,40 @@ test('walls: up close, the game nudging the camera a little in and sideways is n
     near(select(3, drawn()), 10, 'at the held distance', 0.3);
 end);
 
+-- In game: a lock-on swung the camera 16 yalms in a frame, read as a wall (held in at 8.75, looking steeply down
+-- on a hare at the feet); locked on, the game then moved the camera 1.7 yalms every frame.
+test("walls: the game's lock camera on lock-on, and moving the camera every frame after, is no wall", function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.update(); camera.beginScene(true); camera.endScene(true);
+    af.lockedOn = 1;
+    local held;
+    for i = 1, 60 do
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        local c, f = getCam();
+        local yaw, pitch, d = orbit.angles(c, f);
+        if i == 1 then
+            setCam(orbit.position(f, yaw, pitch + 0.8, d * 0.7), f);   -- the swing: up and in
+        else
+            setCam(orbit.position(f, yaw, pitch, d - 1.7), f);         -- then 1.7 in, every frame
+        end
+        camera.endScene(true);
+        held = held or (camera.O.near and i);
+    end
+    eq(held, nil, 'never held in by it');
+    camera.update(); camera.beginScene(true);
+    local c, f = getCam();
+    local yaw, pitch, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw, pitch, d - 4), f);                  -- a wall, locked on
+    camera.endScene(true);
+    eq(camera.O.near ~= nil, true, 'a wall locked on is still one');
+    af.lockedOn = 0;
+    camera.O.near, camera.O.pullView, camera.O.wallAt = nil, nil, nil;
+    camera.O.nudge, camera.O.lockWas, camera.O.lockSwing = nil, nil, nil;
+end);
+
 test('walls: zoomed out past a steady game nudge (0.14 in, 0.07 across), the camera comes out', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();

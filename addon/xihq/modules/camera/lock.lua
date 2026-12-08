@@ -7,6 +7,9 @@
 * /xihq camfeel lock on, and off with that key, /xihq camfeel lock off, the target cleared, or the target gone
 * (dead or out of the world: the lock ends with it, rather than jumping to another enemy unasked).
 *
+* Esc: the game doesn't untarget a locked target (in game: Esc after Esc did nothing while locked on). So Esc with
+* the game locked on drops the lock first (its key), then the target (an Esc passed on once the game let go).
+*
 * The game keeps two lock flags: the camera's (AutoFollow) and the target's (Target LockedOnFlags bit 0, the
 * one its strafe and facing go by). A lock counts only with both: after a change of target the game was seen
 * with the camera's alone (in game: no strafe round the new target until H was pressed off and on again). Such
@@ -60,6 +63,7 @@ M.sys = {
         return not mob or (ent:GetHPPercent(idx) or 0) > 0;
     end,
     press = function () end,   -- set by XIHQ: presses the game's lock key once
+    untarget = function () end,   -- set by XIHQ: an Esc for the game (clears the target)
     busy = function () return false; end,   -- set by XIHQ: true while a game menu or an event has the keys (no press then)
     say = function () end,     -- set by XIHQ: a line in the chat
 };
@@ -81,6 +85,7 @@ local origin;         -- how the lock now came: 'fresh' (from nothing: the key, 
 local freshTarget;    -- the target a fresh lock was taken on
 local fullAt;         -- when the lock now was first seen full
 local lastState;      -- the flags and indexes last logged
+local untarget;       -- Esc: { at = time the lock key was pressed } until the game lets go, then the target goes
 M.tracks = nil;       -- the game's lock index follows the lock (seen on a fresh lock); nil: not known yet
 
 local function lockIndex()
@@ -124,16 +129,41 @@ function M.set(want)
     M.sys.say('Lock on.');
 end
 
+---Esc (nothing else of the game's or XIHQ's open to close): with the game locked on (either flag) and a target,
+---the lock goes (its key) and, once the game let go, the target (M.frame). True when it took this Esc.
+function M.escape()
+    if not M.allowed() then return false; end
+    local _, any = M.locked();
+    if not any then return false; end
+    local okT, tgt = pcall(M.sys.target);
+    if not okT or (tonumber(tgt) or 0) == 0 then return false; end
+    M.on, M.target, press, away, lost, redo = false, 0, nil, nil, nil, nil;
+    M.sys.press();
+    untarget = { at = M.sys.now() };
+    debug.log('lock: off (Esc), the target next');
+    return true;
+end
+
 ---Once a frame (XIHQ on): follows the game's lock, and puts it back on a new target.
 function M.frame()
     if not M.allowed() then
         if M.on then M.reset(); end
+        untarget = nil;
         return;
     end
     local locked, any = M.locked();
     local okT, tgt = pcall(M.sys.target);
     tgt = okT and tonumber(tgt) or 0;
     local t = M.sys.now();
+    if untarget then
+        if not any then
+            untarget = nil;
+            if tgt ~= 0 then M.sys.untarget(); debug.log('lock: the game let go: Esc for the target'); end
+        elseif t - untarget.at > WAIT then
+            untarget = nil;
+            debug.log('lock: Esc: the game kept its lock');
+        end
+    end
     local li = lockIndex();
     if debug.on then
         local okF, cam, tf = pcall(M.sys.flags);
@@ -214,6 +244,7 @@ end
 ---Off without a word (XIHQ turned off, zoning).
 function M.reset()
     M.on, M.target, press, away, was, lost, halfSeen, redo, origin, lastState = false, 0, nil, nil, false, nil, nil, nil, nil, nil;
+    untarget = nil;
 end
 
 return M;

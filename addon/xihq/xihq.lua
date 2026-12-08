@@ -465,7 +465,8 @@ ashita.events.register('key', 'xihq_key', function (e)
 end);
 -- Esc: the game's own open pieces first (its menus, its chat line, confirm boxes, events), then XIHQ's window
 -- on top, then (nothing targeted) XIHQ's System menu; anything else (untargeting) is the game's
--- (ui.escPress). Decided once per press, by whichever of the two key events sees it first.
+-- (ui.escPress). Locked on, the game won't untarget: the lock goes first, then an Esc of XIHQ's untargets
+-- (lock.escape). Decided once per press, by whichever of the two key events sees it first.
 local DIK_ESC = 0x01;
 local escFor;      -- nil (up), 'xihq' or 'game'
 local function escPressed()
@@ -474,11 +475,17 @@ local function escPressed()
         if not okP then piece = 'something (' .. tostring(piece) .. ')'; end
         if not piece and keys.bypass() then piece = 'something with the keyboard'; end
         local mine, why = ui.escPress(piece, targeting.current() ~= 0 or targeting.gameTargetOwn());   -- (a Mog House's door too)
+        if not mine and why == 'to the game' then
+            local okL, took = pcall(lock.escape);
+            if okL and took then mine, why = true, 'locked on: the lock first, then the target'; end
+        end
         escFor = mine and 'xihq' or 'game';
         debug.log('Esc: %s', why);
     end
     return escFor == 'xihq';
 end
+-- the lock let go after an Esc (lock.escape): an Esc for the game, to untarget
+lock.sys.untarget = function () escFor = 'game'; keys.tap(DIK_ESC, 3); end
 
 local function typingInWindow()
     local io = imgui.GetIO();
