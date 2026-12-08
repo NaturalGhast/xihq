@@ -38,8 +38,33 @@ end
 
 M.fromMemory = fromMemory;
 
+-- Textures let go of, held a while: { { tex, at }, ... }, oldest first. Lua's collector releases a texture
+-- (its Direct3D object) whenever it runs, mid-frame too, and a draw list made this frame may still point at
+-- it: freed before Present, the game dies.
+M.retired = {};
+M.RETIRE_AFTER = 3;   -- seconds
+M.clock = os.clock;
+
+local function prune()
+    local r = M.retired;
+    if #r == 0 or M.clock() - r[1].at < M.RETIRE_AFTER then return; end
+    local now, keep = M.clock(), {};
+    for _, e in ipairs(r) do if now - e.at < M.RETIRE_AFTER then keep[#keep + 1] = e; end end
+    M.retired = keep;
+end
+
+---Holds textures let go of (a list of them; false entries skipped) for a few seconds before they may be
+---released. Each call adds to what is held.
+function M.retire(list)
+    local now = M.clock();
+    for _, t in ipairs(list) do
+        if t then M.retired[#M.retired + 1] = { tex = t, at = now }; end
+    end
+end
+
 ---A PNG file as a texture (false when it can't be loaded; tried once).
 function M.file(path)
+    prune();
     local t = M.files[path];
     if t ~= nil then return t; end
     t = false;
@@ -54,7 +79,7 @@ function M.file(path)
 end
 
 ---Lets go of the textures loaded from under a folder, so the next M.file reads them anew (after an import
----rewrote them). The last ones let go are kept a while longer: a draw list made this frame may still use them.
+---rewrote them). They are held a few seconds more (M.retire): a draw list made this frame may still use them.
 function M.forget(prefix)
     local old = {};
     for path, t in pairs(M.files) do
@@ -63,7 +88,8 @@ function M.forget(prefix)
             M.files[path] = nil;
         end
     end
-    M.retired = old;
+    M.retire(old);
+    prune();
 end
 
 ---An item's own icon from the game's files (false when it has none).

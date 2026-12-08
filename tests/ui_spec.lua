@@ -5695,16 +5695,31 @@ end);
 
 test('a re-import lets go of the old textures (read anew), keeping the last ones a while', function ()
     local gfx = require('modules.ui.gfx');
-    local realFiles, realRetired = gfx.files, gfx.retired;
-    local old = { ptr = 1 };
+    local realFiles, realRetired, realClock = gfx.files, gfx.retired, gfx.clock;
+    local now = 100;
+    gfx.clock = function () return now; end
+    gfx.retired = {};
+    local old, theme = { ptr = 1 }, { ptr = 3 };
     gfx.files = { ['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\a.png'] = old, ['C:\\fake\\other.png'] = { ptr = 2 },
-        ['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\b.png'] = false };
+        ['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\b.png'] = false,
+        ['C:\\fake\\config\\addons\\xihq\\themes\\c.png'] = theme };
     gfx.forget('C:\\fake\\config\\addons\\xihq\\xiv\\');
     eq(gfx.files['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\a.png'], nil, 'dropped');
     eq(gfx.files['C:\\fake\\config\\addons\\xihq\\xiv\\tex\\b.png'], nil, 'a failed one is tried again');
     eq(gfx.files['C:\\fake\\other.png'] ~= nil, true, 'others kept');
-    eq(gfx.retired[1], old, 'held a while');
-    gfx.files, gfx.retired = realFiles, realRetired;
+    eq(gfx.retired[1].tex, old, 'held a while');
+    -- theme.init forgets the xiv folder, then the themes folder: the second must not let go of the first's
+    -- (they were freed mid-frame, and the game died at Present)
+    gfx.forget('C:\\fake\\config\\addons\\xihq\\themes\\');
+    eq(#gfx.retired, 2, 'both forgets held');
+    eq(gfx.retired[1].tex, old, 'the first still held');
+    now = 101;
+    gfx.file('C:\\fake\\other.png');
+    eq(#gfx.retired, 2, 'a second on: still held');
+    now = 100 + gfx.RETIRE_AFTER + 0.1;
+    gfx.file('C:\\fake\\other.png');
+    eq(#gfx.retired, 0, 'released a few seconds on');
+    gfx.files, gfx.retired, gfx.clock = realFiles, realRetired, realClock;
 end);
 
 -- the themes: put back as the other tests expect

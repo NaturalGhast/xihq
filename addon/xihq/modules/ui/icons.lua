@@ -137,7 +137,7 @@ end
 function M.forget()
     local old = {};
     for _, t in pairs(M.tex) do if t then old[#old + 1] = t; end end
-    M.retired = old;
+    gfx.retire(old);   -- (each forget adds to what is held: two in a row no longer free the first's)
     M.tex = {};
 end
 
