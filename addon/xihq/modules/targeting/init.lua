@@ -123,7 +123,8 @@ function M.people(maxDist, mobsOnly, unseen)
             local isMob = bit.band(spawn, SPAWN_MOB) ~= 0;
             if (not mobsOnly or isMob) and bit.band(spawn, SPAWN_PC + SPAWN_NPC + SPAWN_MOB) ~= 0 then
                 local name = ent:GetName(i);
-                if name and name ~= '' then
+                -- (a drawn NPC with no name at all: a door, as the Mog House's exit is)
+                if name and (name ~= '' or (npc and drawn)) then
                     local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
                     local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
                     local alive = not isMob or ((ent:GetHPPercent(i) or 0) > 0 and (ent:GetStatus(i) or 0) ~= 2 and (ent:GetStatus(i) or 0) ~= 3);
@@ -189,7 +190,7 @@ function M.at(px, py, people, quiet)
         local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
         for i = 0, LAST do
             local n = ent:GetName(i);
-            if n and n ~= '' and i ~= me then
+            if n and (n ~= '' or (ent:GetRenderFlags0(i) or 0) ~= 0) and i ~= me then   -- nameless ones too
                 local d = math.sqrt((ent:GetLocalPositionX(i) - mx) ^ 2 + (ent:GetLocalPositionY(i) - my) ^ 2);
                 if d <= 10 then
                     debug.log('target: near %d %s: %.1f yalms, render %08X, spawn %X', i, n, d,
@@ -218,7 +219,7 @@ function M.near(px, py)
         local flags = ent:GetRenderFlags0(i) or 0;
         if i ~= me and flags ~= 0 and bit.band(flags, HIDDEN) == 0 then
             local n = ent:GetName(i);
-            if n and n ~= '' then
+            if n and (n ~= '' or bit.band(ent:GetSpawnFlags(i) or 0, SPAWN_PC + SPAWN_MOB) == 0) then   -- a nameless NPC: a door
                 local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
                 if (x - mx) ^ 2 + (y - my) ^ 2 <= M.NEAR_DIST ^ 2 then
                     local fx, fy, depth = M.project(cam, x, z, y);

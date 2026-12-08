@@ -728,4 +728,22 @@ test("pointing hand: a row asks for it; in an event (ImGui's cursor drawn) XIV's
     rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
 end);
 
+test("a nameless drawn NPC (the Mog House's exit door) is a door: in the click list with a door's box; the hand over it", function ()
+    local realR, realName = rawget(entity, 'GetRenderFlags0'), NAMES[20];
+    NAMES[20] = '';
+    rawset(entity, 'GetRenderFlags0', function (_, i) return (i == 1 or i == 20 or i == 21) and 0x40400200 or 0; end);
+    SPAWN[21] = 0x01;   -- 21: a nameless player slot: not a door
+    local list = targeting.people(50, false, true);
+    local found, found21;
+    for _, e in ipairs(list) do
+        if e.index == 20 then found = e; end
+        if e.index == 21 then found21 = e; end
+    end
+    eq(found ~= nil, true, 'listed');
+    eq(found and found.door, true, "a door's box");
+    eq(found21, nil, 'a nameless player slot: not listed');
+    eq(interact.hoverKind(20), 'interact', 'the hand');
+    rawset(entity, 'GetRenderFlags0', realR); NAMES[20] = realName; SPAWN[21] = nil;
+end);
+
 return results;
