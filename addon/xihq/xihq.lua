@@ -690,8 +690,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         save();
         say('The game\'s chat log is ' .. (s.hide_native and 'hidden.' or 'shown.'));
     elseif args[2]:any('debug') then
-        debug.on = not debug.on;
-        say('Debugging ' .. (debug.on and 'on: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));
+        debug.set(not debug.on);
+        say('Debugging ' .. (debug.on and 'on, until /xihq debug again: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));
         debug.log('debug on');
         if debug.on then camera.debugStarted(); end
     elseif args[2]:any('others', 'addons') then

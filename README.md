@@ -217,7 +217,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 - **Only one part misbehaves:** turn just that off. `/xihq ui off` (windows and HUD), `/xihq chat off`
   (chat), `/xihq camera off` (mouselook), or **Use these keys** off on the Keybind page (key remapping).
 - **Logs for a bug report:** `/xihq debug` turns on logging to `Ashita\logs\xihq-debug.log`. Do what
-  goes wrong, then `/xihq debug` again to stop. Debug turns itself off on reload. Attach the log to a
+  goes wrong, then `/xihq debug` again to stop. Debug stays on across a reload until you stop it. Attach the log to a
   bug report on the issue tracker (`<issues-url>`). Read it first: it can hold names and lines of
   dialogue and chat.
 - **A HUD element is missing:** `/xihq hudcheck` says what each one did last frame.

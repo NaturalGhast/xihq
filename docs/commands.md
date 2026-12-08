@@ -38,7 +38,7 @@ These are the game's own commands. XIHQ answers them for sets you've changed in 
 
 | Command | Does |
 | --- | --- |
-| `/xihq debug` | Turns logging on or off: keys, camera, event dialogue, packets. Writes `Ashita\logs\xihq-debug.log`. |
+| `/xihq debug` | Turns logging on or off: keys, camera, event dialogue, packets, fonts. Writes `Ashita\logs\xihq-debug.log`. Stays on across a reload until turned off. |
 | `/xihq hudcheck` | What each HUD element did last frame, to find why one is missing. |
 | `/xihq entities [yalms]` | Every entity slot near you (15 yalms unless given): name, render and spawn flags, to the debug log. To find what a click misses. |
 | `/xihq statuscheck` | The status effects XIHQ sees on you and your party. |

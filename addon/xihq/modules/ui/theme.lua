@@ -122,10 +122,13 @@ function M.init()
     -- Segoe UI, or under Wine/Proton the Linux system's own sans (lib/sysfonts.lua).
     if not M.font then
         local regular, bold = require('lib.sysfonts').find(ashita.fs.exists);
+        -- each font's fallbacks (♪ ★ and such, Japanese) merged before the next font is added: a merge with
+        -- no target goes into the font added last
+        local fb = require('modules.ui.fontfallback');
         M.font = regular and font(regular) or nil;
+        pcall(fb.add, M.font);
         M.fontBold = M.fontBold or (bold and bold ~= regular and font(bold)) or M.font;
-        local fb = require('modules.ui.fontfallback');   -- ♪ ★ and such from a symbols typeface
-        pcall(fb.add, M.font); pcall(fb.add, M.fontBold);
+        pcall(fb.add, M.fontBold);
     end
 end
 

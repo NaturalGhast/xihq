@@ -25,6 +25,19 @@ local function newConfig()
 end
 M.newConfig = newConfig;
 
+-- What the log says of a font: its name, and whether it has ♪ (a symbol) and テ (Japanese).
+local PROBES = { { 0x266A, 'note' }, { 0x30C6, 'te' } };
+local function describe(font)
+    local okN, name = pcall(function () return font:GetDebugName(); end);
+    local has = {};
+    for _, p in ipairs(PROBES) do
+        local okG, yes = pcall(function () return font:IsGlyphInFont(p[1]); end);
+        has[#has + 1] = ('%s %s'):format(p[2], okG and tostring(yes) or '?');
+    end
+    return ('%s (%s)'):format(okN and tostring(name) or '?', table.concat(has, ', '));
+end
+M.describe = describe;
+
 ---Merges the fallbacks into font (once per font). Returns how many were merged.
 ---@param font userdata An ImFont from AddFontFromFileTTF.
 ---@param files string[]? the fallback files (lib/sysfonts.fallbacks by default)
@@ -33,8 +46,9 @@ function M.add(font, files)
     M.done[font] = true;
     local okIO, io = pcall(imgui.GetIO);
     local atlas = okIO and io and io.Fonts;
-    if not atlas then return 0; end
+    if not atlas then debug.log('fonts: no font atlas; nothing merged'); return 0; end
     files = files or require('lib.sysfonts').fallbacks();
+    debug.log('fonts: merging %d fallback(s) [%s] into %s', #files, table.concat(files, '; '), describe(font));
     local n = 0;
     for _, file in ipairs(files) do
         local cfg = newConfig();
@@ -50,7 +64,7 @@ function M.add(font, files)
         end);
         if ok then n = n + 1; else debug.log('fonts: %s not merged: %s', file, tostring(err)); end
     end
-    debug.log('fonts: %d fallback typeface(s) merged', n);
+    debug.log('fonts: %d fallback typeface(s) merged; now %s', n, describe(font));
     return n;
 end
 
