@@ -36,7 +36,7 @@ local function fresh()
         close = function (id) wins.open[id] = nil; end,
         state = function () return {}; end,
     };
-    ko.fellAt, ko.wasDead, ko.seen, ko.enabled, ko.raise, ko.kind = nil, false, nil, true, nil, nil;
+    ko.fellAt, ko.wasDead, ko.seen, ko.enabled, ko.raise, ko.kind, ko.kindType = nil, false, nil, true, nil, nil, nil;
 end
 
 test('up with XIHQ on while the game\'s K.O. menu is open; the time counted from the fall', function ()
@@ -160,11 +160,23 @@ test('the focus lost mid-answer: no more keys; a tractor asks as one; XIHQ off: 
     eq(ko.offered(), true, 'asked again');
     raising, focus = false, 'dead';
     ko.tick();
-    -- a tractor: the server's packet, then its menu
-    ko.packet_in({ id = 0x0F9, data = ('\0'):rep(0x0A) .. '\1\0' });
+    -- the server's packet (0x0F9: 0x0A u16, 1 Raise, 2 Tractor), sent twice, then its menu
+    local function res(t) return { id = 0x0F9, data = ('\0'):rep(0x0A) .. string.char(t, 0) }; end
+    ko.packet_in(res(1)); ko.packet_in(res(1));
+    eq(ko.kind, 'raise', 'a raise');
+    raising, focus = true, 'resynus';
+    ko.tick();
+    eq(ko.ask(), ko.ASK, 'asks revival');
+    eq(ko.def.h, ko.H_RAISE, 'the box grown');
+    raising, focus = false, 'dead';
+    ko.tick();
+    eq(ko.def.h, ko.H, 'back to its size');
+    ko.packet_in(res(2)); ko.packet_in(res(2));
     raising, focus = true, 'resynus';
     ko.tick();
     eq(ko.ask(), ko.ASK_TRACTOR, 'tractor');
+    ko.packet_in(res(0));
+    eq(ko.ask(), ko.ASK, 'the plain menu again: nothing said of a tractor');
     ko.enabled = false;
     eq(ko.offered(), false, 'classic: not asked');
     eq(ko.up(), false, 'classic: the game\'s');

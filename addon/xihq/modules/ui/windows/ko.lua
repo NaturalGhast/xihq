@@ -11,8 +11,9 @@
 * the box asks Accept revival? with Accept and Decline, answered with the game's keys (its cursor moved to
 * the answer with Up / Down, then Enter), only while that menu has the focus. Up / Down pressed meanwhile
 * move the game's cursor (two rows, round): XIHQ follows. The game's menu and its help line aren't drawn.
-* A Tractor offer opens the same menu; the server's packet for it (0x0F9: 0x0A 0 raise, 1 tractor) says
-* which. Who cast it isn't sent with it.
+* A Tractor offer opens the same menu; the server's packet for it says which (0x0F9, "RES": 0x0A u16, 1 Raise,
+* 2 Tractor, 0 back to the plain K.O. menu; XiPackets and the server's own source agree). The server sends it
+* twice; one is noted. Who cast it isn't sent with it.
 --]]
 
 local imgui = require('imgui');
@@ -70,9 +71,8 @@ function M.tick()
     local okR, raising = pcall(M.raiseOpen);
     raising = okR and raising == true;
     if raising and not M.raise then
-        M.raise = { cursor = M.YES, kind = M.kind };
+        M.raise = { cursor = M.YES };
         debug.log('ko: a %s offered', M.kind or 'raise (kind not sent)');
-        M.kind = nil;
     elseif not raising and M.raise then
         debug.log('ko: the raise menu closed');
         M.raise = nil;
@@ -90,6 +90,7 @@ function M.tick()
         end
     end
     local want = M.up();
+    M.def.h = M.offered() and M.H_RAISE or M.H;   -- the window's height (wm reads def.h each frame)
     if M.wm then
         local isOpen = M.wm.isOpen('ko');
         if want and not isOpen then M.show();
@@ -117,17 +118,21 @@ function M.home()
     return true;
 end
 
----The server's raise / tractor packet: which one the menu opening asks.
+M.KINDS = { [1] = 'raise', [2] = 'tractor' };   -- 0x0F9's type (0: the plain K.O. menu again)
+
+---The server's raise / tractor packet: which one the menu asks.
 function M.packet_in(e)
-    if e.id ~= 0x0F9 or not e.data or #e.data < 0x0B then return; end
-    local t = e.data:byte(0x0A + 1);
-    M.kind = (t == 0 and 'raise') or (t == 1 and 'tractor') or nil;
-    debug.log('ko: raise / tractor packet: type %d', t);
+    if e.id ~= 0x0F9 or not e.data or #e.data < 0x0C then return; end
+    local t = e.data:byte(0x0A + 1) + e.data:byte(0x0B + 1) * 0x100;
+    local kind = M.KINDS[t];
+    if kind == M.kind and M.kindType == t then return; end   -- the same one again
+    M.kind, M.kindType = kind, t;
+    debug.log('ko: raise / tractor packet: type %d (%s)', t, kind or 'the plain K.O. menu');
 end
 
----What the box asks.
+---What the box asks (a Tractor only when the server said so; anything else asks revival).
 function M.ask()
-    return M.raise and M.raise.kind == 'tractor' and M.ASK_TRACTOR or M.ASK;
+    return M.kind == 'tractor' and M.ASK_TRACTOR or M.ASK;
 end
 
 ---Answers the raise: the game's cursor to Yes or No, then Enter. False when its menu doesn't have the focus.
@@ -185,10 +190,11 @@ local function draw(win)
     local bw, bh = 220 * s, 30 * s;
     local by = win.y + win.h - bh;
     if M.offered() then
-        -- a raise: Accept / Decline over Return to Home Point
+        -- a raise: the question and Accept / Decline under the time, over Return to Home Point (the box is
+        -- M.H_RAISE tall meanwhile)
         local aw, gap = 140 * s, 16 * s;
-        local ay = by - bh - 34 * s;
-        W.textCentre(dl, cx, ay - 24 * s, M.ask(), theme.C.text, 16);
+        local ay = by - bh - 16 * s;
+        W.textCentre(dl, cx, ay - 26 * s, M.ask(), theme.C.text, 16);
         imgui.SetCursorScreenPos({ cx - aw - gap / 2, ay });
         if W.button('##ko_accept', 'Accept', aw, bh) then M.answer(true); end
         imgui.SetCursorScreenPos({ cx + gap / 2, ay });
@@ -201,7 +207,7 @@ local function draw(win)
 end
 
 M.ASK, M.ASK_TRACTOR = 'Accept revival?', 'Accept Tractor?';
-M.H, M.H_RAISE = 130, 210;   -- the box's height: plain, with a raise offered
+M.H, M.H_RAISE = 130, 220;   -- the box's height: plain, with a raise offered
 
 M.def = {
     id = 'ko', title = 'K.O.', w = 420, h = 130, x = 0.39, y = 0.16, resizable = false,
@@ -212,7 +218,6 @@ M.def = {
         frame = function (dl, x0, y0, x1, y1) theme.panel(dl, x0, y0, x1, y1); return true; end,
     },
     draw = draw,
-    height = function () return M.offered() and M.H_RAISE or M.H; end,
     fixed = true,   -- no X, not closed by Esc: it goes when you're raised or back home
     visible = function () return M.up(); end,
 };
