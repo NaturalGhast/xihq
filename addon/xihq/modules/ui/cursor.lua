@@ -1,17 +1,18 @@
 --[[
-* XIHQ - the mouse cursor over the world shows what a right-click there would do (interact.hoverKind): a
+* XIHQ - the mouse cursor. XIHQ draws its own over the game: an arrow (XIHQ's, or FFXIV's own when the import
+* has it: xiv\cursor\cursors.lua), and over the world what a right-click there would do (interact.hoverKind): a
 * speech bubble over someone to talk to, a hand over a door, ???, chest or crystal, a sword over an enemy, a
-* pick, axe or sickle over a gathering point. Anywhere else the cursor is Windows' (the game's) as always.
+* pick, axe or sickle over a gathering point. The game's own cursor comes from its DATs (a cursor mod's here); a
+* stock client showed none at all (a tester's report), so XIHQ's is the default. ui.game_cursor = true: the
+* game's own cursor instead (for cursor mods), with the hover cursors only over what they're for.
 *
-* While one shows, Windows' cursor is hidden (one ShowCursor step, given back the same way, as the camera's
-* look does) and XIHQ draws its own: FFXIV's when the import has them (xiv\cursor\cursors.lua), else drawn.
-* Never while a look turns the camera (it hides the cursor itself), over a XIHQ window, in an event or a game
-* menu, with a button held, or with XIHQ off (classic mode). Settings: ui.hover_cursor = false turns it off.
+* While XIHQ's shows, Windows' cursor is hidden (one ShowCursor step, given back the same way, as the camera's
+* look does). Not while a look turns the camera (it hides the cursor itself), in an event or a game menu, with
+* a button held, or with XIHQ off (classic mode): the game's then. Over a XIHQ window it is XIHQ's arrow while
+* ImGui asks for the arrow (a text box's or a resize cursor is Windows'). ui.hover_cursor = false: no hover ones.
 *
-* Size: every hover cursor is drawn at the size of Windows' arrow as it shows on screen (ui.cursor_size: 0 or
-* none = that; a percent = that much of it), so going from the arrow to one doesn't jump. The arrow is measured
-* from the cursor itself (its visible pixels), and taken into the game's drawing size (it draws at its own
-* resolution, which Windows stretches to the window): a 4K picture in a 4K window at 100% is 19 px.
+* Size: fixed with the HUD (BASE_H at 100%, 1080p), times ui.cursor_size (0 or none: 100%; else a percent).
+* Drawn last, on the foreground draw list, its hotspot (the arrow's tip) on the mouse.
 *
 * Windows' show count is the game thread's, but whether the cursor shows (GetCursorInfo) is whoever's window
 * has it: from another app it read as shown, XIHQ forgot its step without giving it back, and back in the game
@@ -504,34 +505,46 @@ function M.arrowHeight()
     return px, a, win;
 end
 
----ui.cursor_size as a factor of Windows' arrow (Auto: 1).
+---ui.cursor_size as a factor (Auto: 1).
 function M.sizeFactor(S)
     local v = type(S) == 'table' and tonumber(rawget(S, 'cursor_size')) or nil;
     if not v or v <= 0 then return 1; end
     return math.max(0.25, math.min(v / 100, 5));
 end
 
----The arrow height hover cursors are drawn at (ImGui pixels).
+-- The arrow's height at the HUD's 100% (1080p): XIHQ's cursors are sized with the HUD, not from Windows' arrow (a
+-- cursor mod's, or none at all on a client whose own cursor isn't drawn, measured 0).
+M.BASE_H = 24;
+
+---The arrow height XIHQ's cursors are drawn at (ImGui pixels): BASE_H at the HUD's size.
 function M.size(S)
-    return M.arrowHeight() * M.sizeFactor(S);
+    local okT, theme = pcall(require, 'modules.ui.theme');
+    local s = okT and tonumber(theme.s) or 1;
+    if not s or s <= 0 then s = 1; end
+    return M.BASE_H * s * M.sizeFactor(S);
+end
+
+---Whether XIHQ draws its own arrow over the game (ui.game_cursor = true: the game's own instead, for cursor mods).
+---Without it a client whose own cursor isn't drawn showed none at all (a tester: "no visible mouse at all").
+function M.own(S)
+    return type(S) == 'table' and S.enabled ~= false and rawget(S, 'game_cursor') ~= true;
+end
+
+-- ImGui's cursor asked for over its windows: the arrow (0) can be XIHQ's; another (a text box's, a resize) is
+-- Windows' (ImGui gives it its shape).
+local function imguiArrow()
+    local ok, c = pcall(imgui.GetMouseCursor);
+    return ok and c == 0;
 end
 
 ---For /xihq cursor size: what it is and where that comes from.
 function M.describe(S)
-    local px, a, win = M.arrowHeight();
     local v = type(S) == 'table' and tonumber(rawget(S, 'cursor_size')) or nil;
-    local lines = {
-        ('Cursor size: %s.'):format((v and v > 0) and (('%d%% of the arrow'):format(v)) or 'Auto (as the arrow)'),
-        a and ("Windows' arrow: %dx%d px (%s)."):format(a.w, a.h, a.system and 'the standard arrow' or 'set by the game or an add-on')
-            or ("Windows' arrow: not measured."),
+    return {
+        ('Cursor: %s, %s.'):format(M.own(S) and "XI:HQ's" or "the game's",
+            (v and v > 0) and ('%d%%'):format(v) or 'Auto (with the HUD)'),
+        ('Drawn %d px tall.'):format(math.floor(M.size(S) + 0.5)),
     };
-    local io = imgui.GetIO();
-    if win and io and io.DisplaySize then
-        lines[#lines + 1] = ('Game window %dx%d at %d dpi, drawn at %dx%d.'):format(win.w, win.h, win.dpi,
-            io.DisplaySize.x, io.DisplaySize.y);
-    end
-    lines[#lines + 1] = ('Hover cursors: %d px tall in the game\'s pixels.'):format(math.floor(px * M.sizeFactor(S) + 0.5));
-    return lines;
 end
 
 -- ---------------------------------------------------------------- drawn cursors
@@ -707,7 +720,7 @@ function M.frame(S)
     frame(S);
     -- the lost-cursor fix only where XIHQ hides it: XIHQ on, in the world, no event, game menu, look or held
     -- button (the game hides it on purpose in cutscenes and key-driven menus; classic mode leaves it alone)
-    if M.want or not M.on(S) then M.hidSince = nil; return; end
+    if M.want or not (M.on(S) or M.own(S)) then M.hidSince = nil; return; end
     local okB, busy = pcall(M.sys.busy);
     if okB and busy then M.hidSince = nil; return; end
     pcall(M.fixHidden);
@@ -731,25 +744,41 @@ frame = function (S)
     if asked(S) then setKind(nil, nil, 'a XIHQ control'); return; end
     M.saidAsked(nil);
     if not inFront() then setKind(nil, nil, 'window in the background'); M.release(); return; end
-    if not M.on(S) then setKind(nil, nil, 'off'); M.release(); return; end
+    local hover, own = M.on(S), M.own(S);
+    if not hover and not own then setKind(nil, nil, 'off'); M.release(); return; end
     local io = imgui.GetIO();
-    if not io or io.WantCaptureMouse or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.release(); return; end
+    if not io or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.release(); return; end
     local busy = M.sys.busy();
     if busy then setKind(nil, nil, busy); M.release(); return; end
     local x, y = imgui.GetMousePos();
     if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     if not x or not y or x < 0 or y < 0 or x >= sw or y >= sh then setKind(nil, nil, 'off the window'); M.release(); return; end
-    local now = M.sys.now();
-    if x ~= last.x or y ~= last.y or now - last.at >= M.PICK_EVERY then
-        last.x, last.y, last.at = x, y, now;
-        local ok, kind, idx = pcall(M.under, x, y);
-        if not ok then debug.log('cursor: %s', tostring(kind)); kind, idx = nil, nil; end
-        setKind(kind, idx);
+    local kind;
+    if io.WantCaptureMouse then
+        -- over a XIHQ window: XIHQ's arrow while ImGui asks for the arrow; its other shapes are Windows'
+        setKind(nil, nil, 'a window');
+        if not (own and imguiArrow()) then M.release(); return; end
+        kind = 'arrow';
+    else
+        if hover then
+            local now = M.sys.now();
+            if x ~= last.x or y ~= last.y or now - last.at >= M.PICK_EVERY then
+                last.x, last.y, last.at = x, y, now;
+                local ok, k, idx = pcall(M.under, x, y);
+                if not ok then debug.log('cursor: %s', tostring(k)); k, idx = nil, nil; end
+                setKind(k, idx);
+            end
+        else
+            setKind(nil, nil, 'hover cursors off');
+        end
+        kind = M.kind or (own and 'arrow' or nil);
     end
-    if not M.kind then M.release(); return; end
-    if not hideOs() then return; end   -- the game hid it itself: hidden it stays
-    M.drawCursor(imgui.GetForegroundDrawList(), M.kind, x, y, M.size(S));
+    if not kind then M.release(); return; end
+    -- XIHQ's own cursor: drawn whatever the game did with Windows' (a stock client may hide it, or give it no
+    -- shape). The game's (ui.game_cursor): where the game hid it itself, hidden it stays.
+    if not hideOs() and not own then return; end
+    M.drawCursor(imgui.GetForegroundDrawList(), kind, x, y, M.size(S));
 end
 
 ---XIHQ going (unload) or off: Windows' cursor back.

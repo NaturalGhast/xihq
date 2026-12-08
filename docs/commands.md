@@ -26,7 +26,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq jump [emote on\|off]` | Whether Space jumps with the `/jump` emote. See [Camera and jump](camera-and-jump.md). |
 | `/xihq target self on\|off` | Whether a left or right click in the world can land on your own character. Off (the default): it goes to whoever is behind you. The party list, F1 and `<me>` always target you. Also in Configuration, Windows. |
 | `/xihq cursor` | Puts the mouse cursor back when it's missing or blank. |
-| `/xihq cursor size [n\|auto]` | Hover cursors (talk, attack, interact...): Auto draws them at the size of Windows' arrow, `150` at 150% of it. Alone: the size and the arrow it comes from. Also in Configuration, Windows: Size. |
+| `/xihq cursor size [n\|auto]` | The mouse cursor's size: Auto sizes it with the HUD, `150` at 150% of that. Alone: the size now. Also in Configuration, Windows: Size, with **Game's cursor** to use the game's own instead (for cursor mods). |
 | `/xihq camfeel [pivot game\|char] [give on\|off] [steer autorun\|keys] [smooth s] [height y] [lock on\|off]` | How the camera follows and steers: orbit the game's look-at (the default) or the character, a little give when you start and stop running, steer with auto-run or the game's keys, how smoothly it follows (0 to 0.5 s), how far the camera is raised or lowered (-1 to 1.5 yalms; also the Camera height slider), and the lock-on (also H). |
 
 ## Updates

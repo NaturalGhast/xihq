@@ -284,51 +284,51 @@ test('hover cursor: Windows\' hidden once over an NPC, drawn by XIHQ, given back
     targeting.people = function () return {}; end
     targeting.at = function (_, _, _, quiet) eq(quiet, true, 'no debug dump each frame'); return under; end
     interact.enabled = true;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(cursor.kind, 'talk', 'talk over the NPC');
     eq(count, -1, 'Windows\' hidden');
     eq(#drawn > 0, true, 'XIHQ draws its own');
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, -1, 'hidden once only');
     -- a look starts: the camera hides it further and XIHQ lets go of its step
     count = count - 1; busy = 'looking';
     drawn = {};
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, -1, 'XIHQ\'s step given back'); eq(#drawn, 0, 'nothing drawn while looking');
     count = 0; busy = nil;   -- the look ends: the camera shows it
     mx = 401;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, -1, 'hidden again, still over the NPC');
     -- off the NPC: back to Windows'
     under = nil; mx = 600;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(cursor.kind, nil); eq(count, 0, 'shown');
     -- over an enemy: a sword
     under = 5; mx = 610;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(cursor.kind, 'attack');
     -- over a XIHQ window: Windows'
     io.WantCaptureMouse = true;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, 0, 'a window: shown'); eq(cursor.kind, nil);
     io.WantCaptureMouse = false;
     -- the game hid the cursor itself: left hidden, nothing drawn, nothing to give back
     count = -1; drawn = {}; mx = 620;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(#drawn, 0, 'nothing drawn over the game\'s hiding'); eq(count, -1);
     count = 0;
     -- turned off (classic mode, or ui.hover_cursor = false): Windows' at once
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, -1);
     interact.enabled = false;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, 0, 'off: shown'); eq(cursor.kind, nil);
     interact.enabled = true;
-    cursor.frame({ enabled = true, hover_cursor = false });
+    cursor.frame({ enabled = true, game_cursor = true, hover_cursor = false });
     eq(count, 0, 'hover_cursor off');
     -- unload gives it back
     mx = 630;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, -1);
     cursor.unload();
     eq(count, 0, 'unload: shown');
@@ -403,23 +403,98 @@ test("hover cursor: frames on another thread than the window's: shown and hidden
     targeting.people = function () return {}; end
     targeting.at = function () return 7; end
     interact.enabled = true;
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(cursor.onWindowThread, false, 'found out');
     eq(count, 0, 'not from the frame');
     cursor.mouse();
     eq(count, -1, 'hidden from the mouse event');
     targeting.at = function () return nil; end
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(count, -1, 'still hidden until a message');
     cursor.mouse();
     eq(count, 0, 'shown from the mouse event');
     -- unload: at once
     targeting.at = function () return 7; end
-    cursor.frame({ enabled = true }); cursor.mouse();
+    cursor.frame({ enabled = true, game_cursor = true }); cursor.mouse();
     eq(count, -1);
     cursor.unload();
     eq(count, 0, 'unload shows it at once');
     cursor.onWindowThread = nil;
+    targeting.people, targeting.at = realPeople, realAt;
+end);
+
+-- A tester on a stock client: "I don't seem to have a visible mouse at all." XIHQ's own arrow by default.
+test("XIHQ's own arrow by default: over the world, over its windows' arrow, drawn even where the game hid Windows'", function ()
+    local cursor = require('modules.ui.cursor');
+    local imgui = package.loaded['imgui'];
+    local io = { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false };
+    local mx, my = 400, 300;
+    local drawn, imguiCursor = {}, 0;
+    local dl = setmetatable({}, { __index = function (_, k) return function () drawn[#drawn + 1] = k; end; end });
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return mx, my; end);
+    rawset(imgui, 'GetForegroundDrawList', function () return dl; end);
+    rawset(imgui, 'GetMouseCursor', function () return imguiCursor; end);
+    local count, busy = 0, nil;
+    cursor.sys = {
+        showing = function () return count >= 0; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        now = function () return 0; end,
+        busy = function () return busy; end,
+        windowThread = function () return true; end,
+        cursorsFile = function () return 'Z:\\nowhere\\cursors.lua'; end,
+    };
+    cursor.onWindowThread = true;
+    local realPeople, realAt = targeting.people, targeting.at;
+    targeting.people = function () return {}; end
+    targeting.at = function () return nil; end
+    interact.enabled = true;
+    local S = { enabled = true };
+    cursor.frame(S);
+    eq(cursor.kind, nil, 'nothing under it');
+    eq(count, -1, "Windows' hidden");
+    eq(#drawn > 0, true, "XIHQ's arrow drawn");
+    -- the hotspot: the arrow's tip on the mouse
+    local tip;
+    dl = setmetatable({ AddTriangleFilled = function (_, a) tip = tip or a; end },
+        { __index = function () return function () end; end });
+    eq(cursor.drawCursor(dl, 'arrow', 400, 300, 25), 'drawn');
+    eq(tip[1] < 400 and tip[2] < 300 and tip[1] > 398 and tip[2] > 297, true, 'its dark edge just up-left of the point');
+    -- over a XIHQ window asking for the arrow: XIHQ's; asking for another shape: Windows'
+    dl = setmetatable({}, { __index = function (_, k) return function () drawn[#drawn + 1] = k; end; end });
+    io.WantCaptureMouse = true; drawn = {};
+    cursor.frame(S);
+    eq(count, -1, 'still hidden over a window'); eq(#drawn > 0, true, 'the arrow over a window');
+    imguiCursor = 1; drawn = {};
+    cursor.frame(S);
+    eq(count, 0, "a text box's cursor: Windows'"); eq(#drawn, 0);
+    io.WantCaptureMouse, imguiCursor = false, 0;
+    -- the game hid Windows' itself (a stock client): XIHQ's drawn all the same
+    cursor.frame(S); count = count - 1; drawn = {};
+    cursor.frame(S);
+    eq(#drawn > 0, true, 'drawn over the game hiding it');
+    count = count + 1;
+    -- a look, an event, a game menu: the game's
+    busy = 'looking'; drawn = {};
+    cursor.frame(S);
+    eq(count, 0, 'given back while looking'); eq(#drawn, 0);
+    busy = nil;
+    -- the game's own cursor (ui.game_cursor, for cursor mods): Windows' over the world
+    cursor.frame({ enabled = true, game_cursor = true });
+    eq(count, 0, "the game's cursor: Windows' shown");
+    -- classic mode
+    cursor.frame(S); eq(count, -1);
+    cursor.frame({ enabled = false });
+    eq(count, 0, "classic: the game's");
+    -- sized with the HUD
+    local theme = require('modules.ui.theme');
+    local was = theme.s;
+    theme.s = 2;
+    eq(cursor.size({ enabled = true }), cursor.BASE_H * 2, 'twice at a 200% HUD');
+    eq(cursor.size({ enabled = true, cursor_size = 150 }), cursor.BASE_H * 3, 'and the size setting');
+    theme.s = was;
+    cursor.unload();
+    rawset(imgui, 'GetMouseCursor', nil);
     targeting.people, targeting.at = realPeople, realAt;
 end);
 
@@ -544,9 +619,14 @@ test("hover cursor size: Windows' arrow as it shows, in the game's pixels; hotsp
         { __index = realSys });
     -- 4K drawn in a 4K window at 100%: the arrow is 19 px, and so are the hover cursors
     eq(cursor.arrowHeight(), 19, '4K in 4K');
-    eq(cursor.size({}), 19, 'Auto: as the arrow');
-    eq(cursor.size({ cursor_size = 0 }), 19, '0 is Auto');
-    eq(cursor.size({ cursor_size = 150 }), 28.5, '150% of it');
+    -- XIHQ's cursors are sized with the HUD, not from Windows' arrow (a cursor mod's, or none on a stock client)
+    local theme = require('modules.ui.theme');
+    local wasS = theme.s;
+    theme.s = 1;
+    eq(cursor.size({}), cursor.BASE_H, 'Auto: the HUD at 100%');
+    eq(cursor.size({ cursor_size = 0 }), cursor.BASE_H, '0 is Auto');
+    eq(cursor.size({ cursor_size = 150 }), cursor.BASE_H * 1.5, '150% of it');
+    theme.s = wasS;
     -- 4K drawn in a window half that: Windows stretches it down, so the arrow is twice as many of its pixels
     win = { w = 1920, h = 1080, dpi = 96 };
     eq(cursor.arrowHeight(), 38, 'drawn at twice the window');
@@ -711,16 +791,16 @@ test("pointing hand: a row asks for it; in an event (ImGui's cursor drawn) XIV's
     cursor.imguiCursorWanted = function () return true; end   -- the choice box wants ImGui's drawn
     -- a row of the choice box asks for the hand
     cursor.point('link');
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(images, 1, "XIV's hand drawn");
     eq(io.MouseDrawCursor, false, "ImGui's left out this frame");
     -- the mouse leaves the row: ImGui's cursor back
-    cursor.frame({ enabled = true });
+    cursor.frame({ enabled = true, game_cursor = true });
     eq(io.MouseDrawCursor, true, "ImGui's back");
     eq(images, 1, 'no hand');
     -- hover_cursor off: ImGui's stays
     cursor.point('link');
-    cursor.frame({ enabled = true, hover_cursor = false });
+    cursor.frame({ enabled = true, game_cursor = true, hover_cursor = false });
     eq(io.MouseDrawCursor, true, 'off: ImGui\'s stays'); eq(images, 1);
     gfx.file = realFile;
     os.remove(path);
