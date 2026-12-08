@@ -14,6 +14,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq native on` / `off` | Show or hide the game's own chat log while XIHQ's chat is on. |
 | `/xihq camera on` / `off` | Mouselook. |
 | `/xihq keys wow` / `game` | Movement keys: A/D turn and Q/E strafe, or the game's own. |
+| `/xihq controls [movement\|camera on\|off]` | Movement and camera modes on a server other than XI: Forever Offline's (off until turned on, warned). Alone: how they're set. [More](camera-and-jump.md#on-other-servers) |
 | `/xihq others [ask on\|off \| always on\|off]` | Other add-ons that draw what XIHQ draws (XIUI, Minimap, tparty, distance, ...). Alone: which are loaded and which XIHQ turned off, and the prompt about them. `ask off`: never ask. `always on`: turn them off whenever XIHQ loads. Classic mode and unloading XIHQ load them again. |
 | `/xihq hudlayout [1-4]` | Opens HUD Layout. With a number, switches to that saved layout. `/xihq hud` works too. |
 | `/xihq win <name>` | Shows or hides one window: `character`, `inventory`, `actions`, `system`, `party`, `target`, `parameters`, `hotbar1` to `hotbar10`, `menubar`, and the others by their id. |

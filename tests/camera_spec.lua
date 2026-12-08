@@ -181,6 +181,26 @@ test('a cursor an earlier load left hidden comes back, and a shown one keeps its
 end);
 
 
+test('camera mode not allowed (another server): mouselook is off, its setting kept; allowed again, back on', function ()
+    fresh(0, 0.3);
+    camera.allowed = function () return false; end
+    camera.settingsChanged(S);
+    eq(camera.on(), false, 'off');
+    eq(S.enabled, true, 'the setting kept');
+    buttons[2] = true;
+    local down = mouse(0x204);
+    eq(down.blocked, false, "the press is the game's");
+    eq(camera.L.looking, nil, 'no look');
+    cursor.x = cursor.x + 50;
+    camera.update();
+    eq(camera.L.looking, nil, 'still none');
+    buttons[2] = nil; mouse(0x205);
+    camera.allowed = function () return true; end
+    camera.settingsChanged(S);
+    eq(camera.on(), true, 'on again');
+end);
+
+
 test('the right button turns the camera by the mouse movement', function ()
     fresh(0, 0.3);
     buttons[2] = true;

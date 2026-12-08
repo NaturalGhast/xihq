@@ -65,6 +65,12 @@ end)();
 local M = {};
 local S;
 
+-- Camera mode may be held off by XIHQ on another server (modules/unsupported); 'enabled' itself is kept as set.
+M.allowed = function () return true; end
+---Mouselook on: enabled, and allowed here.
+local function on() return S ~= nil and S.enabled == true and M.allowed() == true; end
+M.on = on;
+
 local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEWHEEL =
     0x200, 0x201, 0x202, 0x204, 0x205, 0x20A;
 local VK_LBUTTON, VK_RBUTTON = 0x01, 0x02;
@@ -470,7 +476,7 @@ end
 local FREE_MENUS = gamestate.FREE_MENUS;
 
 local function canLook()
-    if not S.enabled then return false, 'camera off'; end
+    if not on() then return false, 'camera off'; end
     if not gamestate.loggedIn() then return false, 'not in the world'; end
     if gamestate.event() then return false, 'event running'; end
     local menu = gamestate.menu();
@@ -1124,7 +1130,7 @@ local RCLICK_TIME = 0.4;   -- seconds: a longer press is a look, even if it bare
 
 ---mouse: window mouse messages.
 function M.mouse(e)
-    if not S or not S.enabled then return; end
+    if not on() then return; end
     local msg = e.message;
 
     -- A click XIHQ held back and has now sent: let it through to the game.
@@ -1237,7 +1243,7 @@ end
 
 ---True while the right button steers (the key editor makes Turn strafe then, as in WoW).
 function M.steering()
-    return S ~= nil and S.enabled and L.looking ~= nil and S.rmb and held(VK_RBUTTON) and not M.rightPending();
+    return on() and L.looking ~= nil and S.rmb and held(VK_RBUTTON) and not M.rightPending();
 end
 
 ---/xihq camtrace while the right button steers: per frame, how fast and which way the character really
@@ -1432,7 +1438,7 @@ function M.update()
     if not okB then debug.log('buttons: %s', tostring(errB)); end
     -- the window gone to the background (Alt-Tab, the Win key) with a button still down: the look ends there
     if L.looking and buttons.front == false then stop('window in the background'); end
-    if S and S.enabled then reach.set(S.zoom_max + 1); end   -- follows the Farthest zoom slider
+    if on() then reach.set(S.zoom_max + 1); end   -- follows the Farthest zoom slider
     local t = now();
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
     L.lastT = t;
@@ -1494,7 +1500,7 @@ function M.update()
         end
     end
     -- the mouse turning the camera always wins over Turn left / Turn right (they strafe meanwhile)
-    local rate = (S.enabled and not M.steering()) and M.turnInput() or 0;
+    local rate = (on() and not M.steering()) and M.turnInput() or 0;
     if rate ~= 0 and dt > 0 then keyTurn(-rate * dt); end
     if O.near and t - (O.pulledAt or 0) >= NEAR_HOLD and M.viewChanged() then
         O.growSpeed = math.min((O.growSpeed or 0) + NEAR_ACCEL * dt, NEAR_SPEED);
@@ -1505,7 +1511,7 @@ function M.update()
         if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
     end
     -- back from an event (or first person, lock-on): the camera is XIHQ's again at once, at the zoom it had
-    if L.resume and not O.active and not L.looking and S.enabled then
+    if L.resume and not O.active and not L.looking and on() then
         local addr = cameraAddr();
         local okNeed, why = pcall(gameNeedsCamera);
         -- after a zone, in the world again for ZONE_SETTLE first (the game puts its camera behind the character)
@@ -1533,7 +1539,7 @@ function M.update()
         end
     end
     -- a camera height set: it is XIHQ's camera that has it, so it is held from the start, not only once turned
-    if heightOff() ~= 0 and not O.active and not L.resume and not L.looking and S.enabled then
+    if heightOff() ~= 0 and not O.active and not L.resume and not L.looking and on() then
         local addr = cameraAddr();
         local okNeed, why = pcall(gameNeedsCamera);
         if addr and okNeed and not why then
@@ -1668,9 +1674,9 @@ local function migrate(settings)
 end
 
 local function syncPush()
-    if S.enabled and S.collide then push.install(); else push.remove(); end
+    if on() and S.collide then push.install(); else push.remove(); end
     -- The game's own pull toward its farthest zoom would read as a wall: let it reach XIHQ's.
-    if S.enabled then reach.install(S.zoom_max + 1); else reach.remove(); end
+    if on() then reach.install(S.zoom_max + 1); else reach.remove(); end
 end
 
 function M.init(settings)
@@ -1686,7 +1692,7 @@ end
 function M.settingsChanged(settings)
     S = settings;
     migrate(S);
-    if not S.enabled then stop('turned off'); endFree(); release('turned off'); end
+    if not on() then stop('turned off'); endFree(); release('turned off'); end
     syncPush();
 end
 

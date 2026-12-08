@@ -147,6 +147,20 @@ local function action(ctx, id, text, help, button, fn)
     ctx.y = y + ROW * s;
 end
 
+---Movement or camera mode's row, on another server only (modules/unsupported): on shows the warning first.
+local function modeRow(ctx, which, help)
+    local gate = require('modules.unsupported');
+    if gate.home() then return; end
+    local s = theme.s;
+    local y = label(ctx, gate.LABEL[which], help);
+    local on = gate.allowed(which);
+    imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
+    local now = W.toggle('##xc_mode_' .. which, on and 'On' or 'Off', on);
+    if now ~= on then gate.set(which, now); end
+    ctx.y = y + ROW * s;
+end
+M.modeRow = modeRow;
+
 local function pct(v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end
 
 -- Hover cursors' size: 0 is Auto (Windows' arrow), else a percent of it (ui.cursor_size; /xihq cursor size).
@@ -261,6 +275,7 @@ end
 local function cameraPage(ctx)
     local c = M.ctx.settings.camera;
     heading(ctx, 'Mouselook');
+    modeRow(ctx, 'camera', "Off: the game's own camera. This server may not allow it.");
     toggle(ctx, c, 'enabled', 'Mouselook', "Off: the game's own camera.");
     toggle(ctx, c, 'rmb', 'Hold the right button to turn the camera');
     toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks.', nil, true);
@@ -293,11 +308,16 @@ local function keysPage(ctx)
     local k = M.ctx.settings.keys;
     local keys = require('modules.keys.init');
     heading(ctx, 'Keys');
+    modeRow(ctx, 'movement', "Off: A / D, Q / E and S are the game's. This server may not allow it.");
     toggle(ctx, k, 'enabled', 'Use these keys', "Off: the game's own keys.", keys.rebuild);
     local preset = keys.PRESETS[get(k, 'preset')] or keys.PRESETS.game;
     local opts = {};
     for _, name in ipairs(keys.PRESET_ORDER) do
-        opts[#opts + 1] = { keys.PRESETS[name].label, function () keys.usePreset(name); end };
+        opts[#opts + 1] = { keys.PRESETS[name].label, function ()
+            keys.usePreset(name);
+            local gate = require('modules.unsupported');
+            if name == 'wow' and not gate.allowed('movement') then gate.set('movement', true); end   -- warned
+        end };
     end
     choice(ctx, '##xc_preset', 'Start from', 'Clears your changes.',
         preset.label, opts);
@@ -319,8 +339,10 @@ local function keysPage(ctx)
                     extra = ('game: %s%s'):format(a.shift and 'Shift+' or '', dik.name(native));
                 end
                 imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
+                local held = keys.movementHeld(a.id);   -- movement mode off on this server: the game's key
+                if held then extra = 'movement mode off'; end
                 local text = keys.capturing == a.id and 'Press a key...' or dik.name(keys.keyFor(a.id));
-                if W.button('##xckey_' .. a.id, text, 140 * s, 28 * s) then keys.startCapture(a.id); end
+                if W.button('##xckey_' .. a.id, text, 140 * s, 28 * s) and not held then keys.startCapture(a.id); end
                 if extra then W.text(dl, ctx.cx + 150 * s, y + 9 * s, extra, theme.C.dim, 12); end
                 ctx.y = y + ROW * s;
             end

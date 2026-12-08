@@ -50,6 +50,10 @@ reads them from your own XIV installation.
   Proton.
 - **XI: Forever Offline.** XIHQ is built and played on it. A few parts lean on it: the jump only works
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
+- **Other servers:** movement mode (A / D turn, Q / E strafe) and camera mode (mouselook) start off.
+  You can turn them on, but the server may not allow them and could act against your account. You use
+  them at your own risk; XIHQ and its author accept no liability.
+  [More](docs/camera-and-jump.md#on-other-servers)
 - Optional:
   - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
   - **[Rust](https://rustup.rs)**, only when installing from source, to build the XIV importer.

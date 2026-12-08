@@ -116,6 +116,14 @@ M.PRESETS = {
 };
 M.PRESET_ORDER = { 'game', 'wow' };
 
+-- Movement mode (the A / D turn layout's controls) may be held off by XIHQ on another server (modules/unsupported):
+-- these controls are then on the game's own keys, whatever the layout or your binds say (both kept as set).
+M.movementOk = function () return true; end
+M.MOVEMENT = {};
+for id in pairs(M.PRESETS.wow.keys) do M.MOVEMENT[id] = true; end
+local function gated(id) return M.MOVEMENT[id] == true and M.movementOk() ~= true; end
+M.movementHeld = gated;
+
 -- Move left / right (the game's A / D: the character turns to run that way) and Turn left / right (XIHQ turns it
 -- in place) are two ways to use the same keys: each layout uses one pair and leaves the other without keys, so
 -- the list of keys shows the pair in use (both kept: the XI layout needs Move left / right).
@@ -128,6 +136,7 @@ function M.listed(a, showAll)
     local pair = M.PAIRS[a.id];
     if not pair or showAll then return true; end
     local preset = S and rawget(S, 'preset') or 'game';
+    if M.movementOk() ~= true then preset = 'game'; end
     if pair == (M.PRESET_PAIR[preset] or 'move') then return true; end
     local b = S and rawget(S, 'binds');
     for id, p in pairs(M.PAIRS) do
@@ -138,6 +147,12 @@ end
 
 ---The key a control is on now (0: none).
 function M.keyFor(id)
+    if gated(id) then
+        local g = M.PRESETS.game.keys[id];
+        if g ~= nil then return g; end
+        local a = M.byId[id];
+        return a.native and a.native[1] or 0;
+    end
     local own = S and S.binds and S.binds[id];
     if own ~= nil then return own; end
     local preset = M.PRESETS[S and S.preset or 'game'] or M.PRESETS.game;

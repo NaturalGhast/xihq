@@ -80,6 +80,19 @@ up. Anywhere else, Space says once that the jump is off.
 In co-op, others see your height through the position the game sends. With the emote on, they need
 XIHQ too for it to look right.
 
+## On other servers
+
+On a server other than an XI: Forever Offline world (the same check the jump makes), **movement mode**
+(A / D turn, Q / E strafe, S backs up) and **camera mode** (mouselook, camera height, the lock-on and
+its framing) start off: the game's own keys, camera and lock-on (H). The first time XIHQ is on there,
+it asks whether to turn them on; later, use *Camera mode* (Settings > Camera), *Movement mode*
+(Settings > Keys) or `/xihq controls`. Turning one on shows this warning first:
+
+> This server may not allow these controls. Using them could lead to action against your account. You
+> use them at your own risk; XIHQ and its author accept no liability.
+
+The answer is kept with each character's settings. Ctrl+Shift+X still turns all of XIHQ off.
+
 ## Credits
 
 The camera's distance limit and wall push use memory locations documented by

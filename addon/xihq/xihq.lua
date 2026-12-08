@@ -28,6 +28,7 @@ local config   = require('modules.config');
 local debug    = require('lib.debug');
 local jumpprobe = require('modules.jump.probe');
 local jump     = require('modules.jump.init');
+local gate     = require('modules.unsupported');
 
 local defaults = T{
     classic      = false,   -- all of XIHQ off (Ctrl+Shift+X, /xihq off): the game's own UI, camera, keys, chat
@@ -140,6 +141,12 @@ local defaults = T{
         ask    = true,    -- asked about when XIHQ loads beside them
         always = false,   -- turned off whenever XIHQ loads, without asking
     },
+    -- movement and camera modes on another server than XI: Forever Offline's (modules/unsupported)
+    unsupported = T{
+        asked    = false,   -- the prompt was answered
+        movement = false,   -- turned on there, warned
+        camera   = false,
+    },
 };
 
 -- Before 0.9.0 XIHQ was xifui: its settings folder is copied over (never moved) before they're read.
@@ -160,6 +167,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
     if s ~= nil then
         pcall(rename.renameKeys, s);   -- names inside the settings from before 0.9.0 (lib/rename)
         xui.settings = s;
+        pcall(gate.settingsChanged, s);   -- (its modes: before the camera and keys take theirs)
         chatmod.settingsChanged(s.chat);
         camera.settingsChanged(s.camera);
         keys.settingsChanged(s.keys);
@@ -266,6 +274,15 @@ ashita.events.register('load', 'xihq_load', function ()
         local c = xui.settings.chat;
         return c.enabled ~= false and c.hide_native ~= false;
     end
+    -- Movement and camera modes: on another server off until turned on, warned (modules/unsupported)
+    gate.init(xui.settings, save, say);
+    camera.allowed = function () return gate.allowed('camera'); end
+    keys.movementOk = function () return gate.allowed('movement'); end
+    gate.onChange = function ()
+        camera.settingsChanged(xui.settings.camera);
+        keys.rebuild();
+        if not camera.on() then lock.reset(); end
+    end
     if camera.init(xui.settings.camera) then save(); end
     keys.init(xui.settings.keys, save);
     -- Keyboard turning goes through the camera; the right button makes Turn strafe instead. With mouselook
@@ -273,7 +290,7 @@ ashita.events.register('load', 'xihq_load', function ()
     camera.turnInput = function ()
         return keys.turnAxis * math.rad(xui.settings.keys.turn_rate or 180);
     end
-    keys.steering = function () return camera.steering() or not xui.settings.camera.enabled; end
+    keys.steering = function () return camera.steering() or not camera.on(); end
     keys.lockedOn = camera.lockedOn;   -- locked on, Turn strafes round the target
     keys.physical = require('lib.keypass').physical;   -- an own key held counts once (keys.fireOwn)
     -- XIHQ's lock (Lock on / off, /xihq camfeel lock): kept on through a change of target with the game's own key
@@ -309,7 +326,11 @@ ashita.events.register('load', 'xihq_load', function ()
             if not ok then debug.log('jump: not now (%s)', tostring(why)); end
             return;
         end
-        if id == 'lock' then lock.set(); return; end
+        if id == 'lock' then
+            -- camera mode off: the game's own lock-on
+            if camera.on() then lock.set(); else keys.tap(0x23, 3); end
+            return;
+        end
         ui.onAction(id, shift, targeting);
     end;
     jump.busy = keys.bypass;
@@ -371,6 +392,7 @@ ashita.events.register('load', 'xihq_load', function ()
     -- other add-ons that draw what XIHQ draws (XIUI, Minimap, ...): asked about (modules/others)
     require('modules.others').init(xui.settings, save, say);
     require('modules.ui.windows.others').register(require('modules.ui.wm'));
+    require('modules.ui.windows.unsupported').register(require('modules.ui.wm'));
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
@@ -513,7 +535,7 @@ local function mouse(e)
     -- A left click only targets (acting is the right-click's). The camera holds back single presses; a double
     -- click's second (the game may take it as confirm on its target) is kept here.
     local cam = xui.settings.camera;
-    if cam.enabled then
+    if camera.on() then
         local free = not overWindow and gamestate.loggedIn() and not keys.bypass() and not gamestate.event()
             and gamestate.noMenu();
         local okD, dbl = pcall(targeting.doubleClick, e, free);
@@ -523,7 +545,7 @@ local function mouse(e)
     if e.blocked then return; end
     -- (Ashita gives ImGui windows their clicks before the game; blocking here would take them from ImGui too.)
     -- Mouselook off: XIHQ's click targeting works on its own.
-    if not cam.enabled then
+    if not camera.on() then
         local free = not overWindow and gamestate.loggedIn() and not keys.bypass();
         targeting.mouse(e, free);
     elseif not cam.lmb and LEFT_MSG[e.message] then
@@ -564,6 +586,11 @@ ashita.events.register('packet_out', 'xihq_packet_out', function (e)
     pcall(require('modules.ui.net').packet_out, e);
 end);
 
+---XIHQ on with its windows (they can ask something).
+local function xihqWindows()
+    return rawget(xui.settings, 'classic') ~= true and xui.settings.ui.enabled ~= false;
+end
+
 ashita.events.register('d3d_present', 'xihq_present', function ()
     -- ImGui's Begin/End and Push/Pop kept whole across XIHQ's drawing (modules/ui/imguard)
     local guard = require('modules.ui.imguard');
@@ -571,9 +598,11 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     guard.frameStart();
     local scale = uiScale();
     camera.update();
-    if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() then
+    if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() and camera.on() then
         local okL, errL = pcall(lock.frame);
         if not okL then debug.log('lock: %s', tostring(errL)); end
+    elseif lock.on then
+        lock.reset();   -- mouselook off (or XIHQ): H is the game's own lock-on
     end
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
@@ -593,6 +622,9 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- other add-ons that clash: a look every few seconds, and the prompt about them
     pcall(require('modules.others').tick);
     pcall(require('modules.ui.windows.others').sync);
+    -- another server: the first time, the prompt about movement and camera modes (modules/unsupported)
+    pcall(gate.tick, xihqWindows() and gamestate.loggedIn());
+    pcall(require('modules.ui.windows.unsupported').sync);
     guard.frameEnd();
 end);
 
@@ -605,6 +637,7 @@ local function help()
     say('/xihq menu - the open game menu\'s name.');
     say('/xihq camera on|off - mouselook.');
     say('/xihq keys wow|game - A/D turn and Q/E strafe, or the game\'s keys.');
+    say('/xihq controls [movement|camera on|off] - those modes on another server.');
     say('/xihq ui on|off - XIHQ\'s windows and HUD.');
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
@@ -668,9 +701,17 @@ ashita.events.register('command', 'xihq_command', function (e)
         camera.settingsChanged(xui.settings.camera);
         save();
         say('Mouselook ' .. (xui.settings.camera.enabled and 'on.' or 'off.'));
+        if xui.settings.camera.enabled and not gate.allowed('camera') then
+            gate.slash({ 'xihq', 'controls', 'camera', 'on' }, xihqWindows());
+        end
     elseif args[2]:any('keys') and args[3] and args[3]:any('wow', 'game') then
         keys.usePreset(args[3]:lower());
         say('Keys: ' .. keys.PRESETS[args[3]:lower()].label .. '.');
+        if args[3]:lower() == 'wow' and not gate.allowed('movement') then
+            gate.slash({ 'xihq', 'controls', 'movement', 'on' }, xihqWindows());
+        end
+    elseif args[2]:any('controls') then
+        gate.slash(args, xihqWindows());
     elseif args[2]:any('target') and args[3] and args[3]:any('self') then
         -- /xihq target self on|off: whether a click in the world can target your own character
         local u = xui.settings.ui;
@@ -776,6 +817,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         elseif what == 'height' and tonumber(v) and tonumber(v) >= camera.HEIGHT_MIN and tonumber(v) <= camera.HEIGHT_MAX then
             c.height = tonumber(v);
         elseif what == 'lock' and (v == 'on' or v == 'off') then
+            if not camera.on() then say("Mouselook is off; H is the game's own lock-on."); return; end
             lock.set(v == 'on');   -- not a setting: the lock now (also the Lock on / off key)
             return;
         elseif what ~= '' then
