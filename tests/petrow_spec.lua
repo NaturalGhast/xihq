@@ -1,6 +1,7 @@
 -- Pets under their owners in the party list (windows/hud.lua): the list shows alone with your pet; its name,
 -- HP / MP % and TP; its abilities' timers (Blood Pacts, Ready); party members' pets with only their HP; click:
--- target it; turned off by settings.ui.party_pet.
+-- target it; turned off by settings.ui.party_pet. Alone with your pet out the list shows unless
+-- settings.ui.party_solo_pet is off.
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
     local ok, err = xpcall(fn, debug.traceback);
@@ -96,9 +97,14 @@ local ok, err = pcall(function ()
         eq(def.visible(), true, 'alone with Carbuncle');
         eq(hud.partyHeight(), hud.PARTY_ROW + hud.PET_SUB, 'you, then it');
         S.party_pet = false;
-        eq(def.visible(), false, 'turned off');
+        eq(def.visible(), true, 'pets off: still shown alone with one (you only)');
         eq(hud.partyHeight(), hud.PARTY_ROW, 'no pet row');
+        S.party_solo_pet = false;
+        eq(def.visible(), false, 'both off: hidden');
         S.party_pet = nil;
+        eq(def.visible(), false, 'solo with a pet off: hidden, pets or not');
+        S.party_solo_pet = nil;
+        eq(def.visible(), true, 'both on');
         eq(hud.partyHeight({ {} }, {}), hud.PARTY_ROW, 'a list given: as given');
     end);
 

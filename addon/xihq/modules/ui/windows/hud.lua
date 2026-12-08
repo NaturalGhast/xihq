@@ -1118,6 +1118,14 @@ function M.petsOn()
     return not (type(S) == 'table' and rawget(S, 'party_pet') == false);
 end
 
+---Whether the party list shows when you're alone with a pet out (settings.ui.party_solo_pet, on unless turned
+---off): you, and your pet under you if pets show.
+function M.soloPetShown()
+    local S = require('modules.ui.wm').S;
+    if type(S) == 'table' and rawget(S, 'party_solo_pet') == false then return false; end
+    return M.myPet() ~= nil;
+end
+
 ---Your pet when the party list shows pets, else nil.
 function M.petSub()
     if not M.petsOn() then return nil; end
@@ -1483,7 +1491,7 @@ function M.defs()
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.022, y = 0.096, draw = drawParty,
           height = function () return M.partyHeight(); end,
-          visible = function () return M.partyShown() or M.petSub() ~= nil; end },   -- alone with a pet: you and it
+          visible = function () return M.partyShown() or M.soloPetShown(); end },   -- alone with a pet: you and it
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
           stack = 'bottom', stackOrder = 101, stackGap = 10,   -- above the hotbars shown
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },

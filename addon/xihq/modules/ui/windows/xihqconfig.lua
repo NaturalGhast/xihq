@@ -583,6 +583,7 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'tick_regain', 'Regain', 'On the TP bar.', nil, nil, true);
     heading(ctx, 'Party list');
     toggle(ctx, u, 'party_pet', 'Pets', "Under their owners. Yours with its ability timers.", nil, nil, true);
+    toggle(ctx, u, 'party_solo_pet', 'Solo with a pet', 'Show the list when alone with your pet out.', nil, nil, true);
     local pmode, pcur, popts = get(u, 'party_names') or 'full', nil, {};
     for _, m in ipairs(require('modules.ui.windows.hud').NAME_MODES) do
         if m[1] == pmode then pcur = m[2]; end
