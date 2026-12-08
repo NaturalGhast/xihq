@@ -173,20 +173,9 @@ function M.load()
     debug.log('choice: message %d (cursor %d, mask %X): "%s" -> %d options', q.msg, q.cursor, q.mask,
         text.question:sub(1, 60), #list);
     for pos, it in ipairs(list) do debug.log('  %d: %s', pos, it[1]); end
-    local sid, goneAt, wasName = M.asker(entIndex);
-    return { question = text.question, list = list, cursor = cur, npc = wasName or ctx.npc,
-        npcAt = entIndex, sid = sid, goneAt = goneAt };
-end
-
----The event's NPC at idx, to watch: its server id (nil: never in the world, nothing to watch). When the NPC
----that started the event is gone already (the choice back after a casket despawned) or its index another's,
----also -math.huge (gone: cancelled at once) and its name.
-function M.asker(idx)
-    local okP, sid = pcall(M.presence, idx);
-    sid = okP and sid or nil;
-    local okW, was, wasName = pcall(M.startedBy, idx);
-    if okW and was and sid ~= was then return was, -math.huge, wasName; end
-    return sid;
+    local okP, sid = pcall(M.presence, entIndex);
+    return { question = text.question, list = list, cursor = cur, npc = ctx.npc, npcAt = entIndex,
+        sid = okP and sid or nil };   -- sid nil: not in the world to begin with (nothing to watch)
 end
 
 -- An entity in the world: its server id, or nil when its index holds nothing in the world (despawned).
@@ -195,13 +184,11 @@ M.presence = function (idx)
     if ent:GetRawEntity(idx) == nil or (tonumber(ent:GetRenderFlags0(idx)) or 0) == 0 then return nil; end
     return tonumber(ent:GetServerId(idx)) or 0;
 end
-M.startedBy = function (idx) return data.startedBy(idx); end   -- the event's NPC, as its start packet named it
 M.GONE_WAIT = 0.5;   -- seconds an NPC must stay gone (not a frame's flicker)
 M.GIVE_BACK = 2;     -- seconds after the Esc: the game's choice still up (no cancel): XIHQ's box back
 
 ---The event's NPC gone from the world (a casket despawned, its index another's): the game's choice cancelled
 ---as its Esc does, XIHQ's box closed (a casket's hints forgotten). A choice Esc doesn't close comes back.
----A choice that opens with its NPC gone already goes at once.
 function M.watch(q, t)
     if q.chosen or not q.sid then return; end
     if q.gone then
