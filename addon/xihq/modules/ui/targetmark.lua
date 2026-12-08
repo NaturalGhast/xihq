@@ -237,6 +237,7 @@ M.SHAPE_PAD = 0.1;      -- yalms past the outermost bones, round the body
 M.SHAPE_FAR = 12;       -- yalms: bones further from the feet than this are not this one's (no shape)
 M.REACH_SHARE = 0.9;    -- reach: as far out as this share of the bones (not a lone wing tip)
 M.HOVER = 0.35;         -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
+M.CORE_W = 0.3;         -- yalms to each side of the middle: the body; wings and arms out past it aren't (lock ring)
 -- The ring's size: the middle of what the bones read over someone's first M.RING_WINDOW seconds (a summon's or
 -- a cast's pose that comes and goes doesn't set it), the ring fading in meanwhile; then it never changes while
 -- they are there. The arrow's height: the middle of the last M.TOP_WINDOW seconds, moved only when that is
@@ -255,11 +256,13 @@ function M.shapeOf(e, bones)
     local fx, fy = math.cos(face), math.sin(face);
     local sh = { top = -1e9, u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9 };
     local dist, ups = {}, {};
+    local core = -1e9;
     for _, b in ipairs(bones) do
         local dx, dy, up = b.x - e.x, b.y - e.y, e.z - b.h;
         local u, w = dx * fx + dy * fy, -dx * fy + dy * fx;
         if math.abs(u) > M.SHAPE_FAR or math.abs(w) > M.SHAPE_FAR or math.abs(up) > M.SHAPE_FAR then return nil; end
         sh.top = math.max(sh.top, up);
+        if math.abs(w) <= M.CORE_W then core = math.max(core, up); end
         ups[#ups + 1] = up;
         sh.u0, sh.u1, sh.w0, sh.w1 = math.min(sh.u0, u), math.max(sh.u1, u), math.min(sh.w0, w), math.max(sh.w1, w);
         dist[#dist + 1] = math.sqrt(dx * dx + dy * dy);
@@ -269,6 +272,8 @@ function M.shapeOf(e, bones)
     sh.reach = dist[math.max(1, math.ceil(#dist * M.REACH_SHARE))];
     -- how wide it is to each side of the way it faces (a tail or a snout behind or ahead doesn't widen it)
     sh.across = M.facing(e) and math.max(-sh.w0, sh.w1) or nil;
+    -- the body's own top, down its middle (a Wyvern's raised wings out to the sides aren't)
+    sh.core = M.facing(e) and core > 0.2 and core + M.SHAPE_TOP or nil;
     sh.top = sh.top + M.SHAPE_TOP;
     -- (as lib.bones: low where a tenth of the bones lie under; a hovering Wyvern's root bone is alone at the ground)
     table.sort(ups);
@@ -296,11 +301,12 @@ function M.steady(e, sh, t)
     end
     -- the ring: the middle of the first reads, then kept
     if not s.ringDone then
-        s.ring[#s.ring + 1] = { across = sh.across, reach = sh.reach, top = sh.top };
+        s.ring[#s.ring + 1] = { across = sh.across, reach = sh.reach, top = sh.top, core = sh.core };
         s.across, s.reach, s.body = middle(s.ring, 'across'), middle(s.ring, 'reach'), middle(s.ring, 'top');
+        s.core = middle(s.ring, 'core');
         if t - s.from >= M.RING_WINDOW then s.ringDone, s.ring = true, nil; end
     end
-    sh.across, sh.reach, sh.body = s.across, s.reach, s.body;
+    sh.across, sh.reach, sh.body, sh.core = s.across, s.reach, s.body, s.core;
     -- the arrow: the middle of the last few seconds, moved only past a little
     s.tops[#s.tops + 1] = { at = t, top = sh.top };
     while #s.tops > 1 and t - s.tops[1].at > M.TOP_WINDOW do table.remove(s.tops, 1); end
@@ -310,9 +316,10 @@ function M.steady(e, sh, t)
 end
 
 ---How tall someone is for the lock-on ring (its place and size): taken once, as the ring's size is (the arrow's
----height may move with an emote; the lock ring stays put).
+---height may move with an emote; the lock ring stays put). Not a person: its body down the middle, without wings.
 function M.bodyHeight(e)
     local sh = M.shape(e);
+    if sh and sh.core and not M.person(e) then return math.min(sh.core, sh.body or sh.core); end
     return sh and sh.body or M.height(e);
 end
 

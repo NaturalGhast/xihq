@@ -765,6 +765,34 @@ test('the ring is sized once from the middle of its first reads; the arrow ignor
     M.shapes, M.settled = {}, {};
 end);
 
+test("a creature's lock ring comes from its body down the middle, not its raised wings; a person's from the top", function ()
+    local savedNow, savedBones = M.sys.now, M.sys.bones;
+    local now = 200;
+    M.sys.now = function () return now; end
+    -- a Wyvern facing +x: its root at the ground, its body hovering 0.7 to 2.1, wings raised to 3.1 out to each side
+    local list = { { x = 0, h = 0, y = 0 } };
+    for k = 0, 10 do list[#list + 1] = { x = 0.4 - 0.08 * k, h = -0.7 - 1.4 * k / 10, y = 0.05 * (k % 2) }; end
+    for k = 1, 6 do
+        list[#list + 1] = { x = 0, h = -1.8 - 0.22 * k, y = 0.25 + 0.2 * k };
+        list[#list + 1] = { x = 0, h = -1.8 - 0.22 * k, y = -0.25 - 0.2 * k };
+    end
+    M.sys.bones = function () return list; end
+    M.shapes, M.settled = {}, {};
+    local wyvern = { idx = 13, spawn = 0x102, race = 0, size = -1, hitbox = 0.8, ownerJob = 14, name = 'Crackle',
+        x = 0, y = 0, z = 0, yaw = 0 };
+    for _ = 1, 8 do M.shape(wyvern); now = now + M.SHAPE_EVERY; end
+    local hb = M.bodyHeight(wyvern);
+    ok(math.abs(hb - (2.1 + M.SHAPE_TOP)) < 1e-6, 'the body, not the wings: ' .. hb);
+    ok(M.shape(wyvern).top > 3, 'the arrow still clears the wings');
+    -- a person with arms raised out to the sides keeps the lock ring from the top
+    M.shapes, M.settled = {}, {};
+    local who = { idx = 14, spawn = 0x01, race = 1, size = -1, hitbox = 0.5, x = 0, y = 0, z = 0, yaw = 0, name = 'A' };
+    for _ = 1, 8 do M.shape(who); now = now + M.SHAPE_EVERY; end
+    ok(M.bodyHeight(who) > 3, 'a person: the top');
+    M.sys.now, M.sys.bones = savedNow, savedBones;
+    M.shapes, M.settled = {}, {};
+end);
+
 test('a ring point that projects to something not a number is left out, not drawn', function ()
     local calls = 0;
     local odd = function (_, x, z, y)
