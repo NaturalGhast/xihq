@@ -10,6 +10,7 @@
 - [Can I bring my XIUI hotbars over?](#can-i-bring-my-xiui-hotbars-over)
 - [Does XI:HQ lot or pass for me?](#does-xihq-lot-or-pass-for-me)
 - [Can I change the keys?](#can-i-change-the-keys)
+- [Can I use a controller?](#can-i-use-a-controller)
 - [How do I jump?](#how-do-i-jump)
 - [Does it work on Linux and the Steam Deck?](#does-it-work-on-linux-and-the-steam-deck)
 - [What happens to my settings if I used xifui?](#what-happens-to-my-settings-if-i-used-xifui)
@@ -145,6 +146,13 @@ control** shows the other pair too.
 
 More: [Key binds](keybinds.md).
 
+## Can I use a controller?
+
+Not officially yet. XI:HQ is made for keyboard and mouse, and playing with a gamepad hasn't been tested.
+The right stick always turns the camera: once you use it, the camera is the game's until you turn it with
+the mouse again. If you try one and something breaks, **Ctrl+Shift+X** gives you the game's own interface back. Please
+[report it](#where-do-i-report-bugs).
+
 ## How do I jump?
 
 Press **Space**. It works standing and running, and lands where the game's own fall would put you: on
@@ -204,5 +212,4 @@ On the [issue tracker](https://github.com/NaturalGhast/xihq/issues), with the **
 XI's own interface on screen).
 
 Each load's steps are always in `Ashita\logs\xihq.log`. For more, `/xihq debug` starts logging to `Ashita\logs\xihq-debug.log`; do what goes
-wrong, then `/xihq debug` again to stop. Read the log before you send it: it can hold names and lines
-of dialogue and chat.
+w

@@ -86,5 +86,7 @@ press to pick a bind does nothing else, in the game or in XI:HQ, until you let i
 ## Limits
 
 - Mouse buttons can't be bound here. The mouse is set up on the **Camera** page.
+- Controller buttons can't be bound. XI:HQ is made for keyboard and mouse; controllers aren't officially
+  supported yet.
 - Turn left and Turn right are XI:HQ's own controls. While you steer with the right mouse button, they
   strafe instead.

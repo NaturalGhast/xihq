@@ -158,6 +158,7 @@ reads them from your own XIV installation.
   You can turn them on, but the server may not allow them and could act against your account. You use
   them at your own risk; XI:HQ and its author accept no liability.
   [More](docs/camera-and-jump.md#on-other-servers). Timings follow the server: [Servers](docs/servers.md).
+- **Keyboard and mouse.** Controllers aren't officially supported yet.
 - Optional:
   - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
   - **[Rust](https://rustup.rs)**, only when installing from source, to build the XIV importer.
@@ -360,6 +361,8 @@ See also the [FAQ](docs/faq.md).
 - Built and tested on XI: Forever Offline with XIris, the D3D12 renderer. The standard DirectX 8 client
   and other servers are untested: see [Playing on another server](docs/servers.md).
 - Linux and the Steam Deck aren't tried yet: see [Linux](docs/linux.md).
+- Controllers: XI:HQ is made for keyboard and mouse. Playing with a gamepad isn't tested and isn't
+  officially supported yet.
 - Some NPC choices XI:HQ can't read for certain still use the game's own menu: see
   [NPC dialogue](docs/npc-dialogue.md#limits).
 - In the Mog House, placing furniture, the item lists for furniture, seeds and feed, and the exit door's menu
