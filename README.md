@@ -53,12 +53,10 @@ reads them from your own XIV installation.
   opened by key or from XIV's seven **Main Menu** buttons at the bottom right, plus a System menu on Esc.
   Pick a quest or mission in the Journal for its details. [More](docs/windows.md)
 
-<!-- IMG: journal. Swap <journal-url> for its GitHub attachment link, then remove these comment marks.
 <p align="center">
-  <img src="<journal-url>" alt="The Journal's Quests page: quests by area on the left, the picked quest's client and summary on the right" width="100%"><br>
+  <img src="https://github.com/user-attachments/assets/e085068e-4efd-401b-867a-3e50a0734b6c" alt="The Journal's Quests page: quests by area on the left, the picked quest's client and summary on the right" width="100%"><br>
   <sub>The Journal: pick a quest or mission for its details.</sub>
 </p>
--->
 
 - **Loot**: a **Treasure Pool** opens when something drops, with each item's time left, the best lot and
   who holds it, Lot, Pass, **Lot All** and **Pass All**. A Treasure Casket gets a number box with every
@@ -94,19 +92,15 @@ reads them from your own XIV installation.
   counts, a 10 s window that shortens by a second each step, level 1 up to Light II and Darkness II.
   Macros can join in (*In a skillchain*), and it can be turned off on the Hotbars page. [More](docs/hotbars.md#whats-on-a-hotbar)
 
-<!-- IMG: skillchain. Swap <skillchain-url> for its GitHub attachment link, then remove these comment marks.
 <p align="center">
-  <img src="<skillchain-url>" alt="A weapon skill on the hotbar glowing in the colour of the skillchain it would close, and burst spells lit by element" width="100%"><br>
-  <sub>A skillchain ready to close, and the spells that would burst it.</sub>
+  <img src="https://github.com/user-attachments/assets/10d01afc-2951-4e16-b141-f99a9cc5f733" alt="Fusion made on a Forest Hare: Banish and Banish II on the hotbar light up to burst it, while the Cures stay dark" width="100%"><br>
+  <sub>A skillchain made, and the spells that would burst it.</sub>
 </p>
--->
 
-<!-- IMG: skillchain-gif. Swap <skillchain-gif-url> for its GitHub attachment link, then remove these comment marks.
 <p align="center">
-  <img src="<skillchain-gif-url>" alt="A hotbar during a fight: a weapon skill lights up as the window to close the chain opens, then the burst spells light up" width="100%"><br>
+  <img src="https://github.com/user-attachments/assets/aa65e64d-a1c7-4f1c-9a3b-a55e28fca6d8" alt="A hotbar during a fight: Full Swing opens a chain, Rock Crusher glows to close it in Fusion, then Banish and Banish II light up to burst it" width="660"><br>
   <sub>Open, close, burst: the hotbar follows the chain.</sub>
 </p>
--->
 
 - **Pet bars**: a hotbar that follows your avatar, beast, automaton or wyvern, with a layout for each
   pet, hidden while no pet is out, and your pet's commands as buttons above it.
