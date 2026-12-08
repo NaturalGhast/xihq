@@ -13,7 +13,7 @@ you the game's own interface back at once. Please report bugs on the [issue trac
 **More than twenty years on, Vana'diel gets a new interface.** The goal is a full replacement of XI's:
 its menus, HUD, chat log, camera and controls give way to ones inspired by XIV, with windows you open
 with a key and drag anywhere, hotbars, a tabbed chat window, an NPC talk box, and a HUD you lay out
-yourself. One key, **Ctrl+Shift+X**, puts the game's own interface back at any time.
+yourself. One shortcut, **Ctrl+Shift+X**, puts the game's own interface back at any time.
 
 **New controls:**
 - **WASD movement**, with A / D turn and Q / E strafe as a preset.
