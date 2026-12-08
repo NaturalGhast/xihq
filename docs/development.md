@@ -1,6 +1,6 @@
 # Development
 
-Notes for working on XIHQ itself. Players don't need any of this.
+Notes for working on XI:HQ itself. Players don't need any of this.
 
 ## Layout
 
@@ -33,7 +33,7 @@ Linux copies.
 
 ## Previewing windows
 
-`tools\preview\preview.py` draws XIHQ's windows without the game and paints them into a picture, with
+`tools\preview\preview.py` draws XI:HQ's windows without the game and paints them into a picture, with
 your imported XIV look, to check a change to how they look.
 
 ```powershell
@@ -74,7 +74,7 @@ xihq-xivimport.exe --find
 
 `tools/package.ps1` (Windows) and `tools/package.sh` (Linux) make `dist/xihq-<version>.zip`: the add-on
 as committed (`git archive` of `addon/xihq`), with the importer built and put in its `tools` folder.
-Each file in the zip is checked against what XIHQ is made of, so nothing from XIV and no screenshot can
+Each file in the zip is checked against what XI:HQ is made of, so nothing from XIV and no screenshot can
 slip in. On Linux the importer is cross-built for `x86_64-pc-windows-gnu`. The scripts only make the
 zip; publishing it is up to you.
 

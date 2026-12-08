@@ -23,7 +23,7 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
   **Click an answer**, or use **Up** / **Down** and **Enter** as in the game.
 - The answers are the game's own text, names and numbers filled in (a home point's teleport list
   shows the real zone names).
-- If XIHQ can't read a choice for certain, it leaves it to the game's own menu rather than show a
+- If XI:HQ can't read a choice for certain, it leaves it to the game's own menu rather than show a
   blank or wrong answer.
 - The server's own menus (an NPC's custom menu, such as Boot Camp's "Start training!") use the same box.
 
@@ -34,7 +34,7 @@ Outside events, NPCs, trusts, pets and other players speak in speech balloons ov
 - Enemies (and allies while you fight) speak in a **BattleTalk** window near the top of the screen.
 - Lines fade in and out, and stay up for 3 to 10 seconds depending on length.
 - Several lines said at once show one after another, each for its own time.
-- A balloon fades out while a wall hides its speaker, and comes back when they are in sight. XIHQ reads
+- A balloon fades out while a wall hides its speaker, and comes back when they are in sight. XI:HQ reads
   the walls from the server's zone files (`server/ximeshes`). Without them, balloons show through walls.
 - Lines take a style: a spiked box for shouts, a soft one for thoughts (lines in parentheses, or
   starting with "..."), no name plate for narration.
@@ -59,7 +59,7 @@ All on the **Windows** page of `/xihq`:
 | Players' say, shout and yell in balloons | Players' lines (yours too) in balloons as well. |
 | Enemies speak in the BattleTalk window | Off: enemies speak in balloons. |
 | Shouts and thoughts in their own styles | Off: every line plain. |
-| Hide during events and cutscenes | Hides XIHQ's HUD and windows while an event runs. The game's own HUD stays hidden too. |
+| Hide during events and cutscenes | Hides XI:HQ's HUD and windows while an event runs. The game's own HUD stays hidden too. |
 
 On the **Camera** page, **Keep XIHQ's camera in NPC dialogues** (on to start) stops a plain
 conversation from swinging the view. Cutscenes still use the game's camera, and the view eases back
@@ -72,8 +72,8 @@ afterwards.
 
 ## Limits
 
-- Some choices still use the game's own menu: ones XIHQ can't read for certain. While it's up, XIHQ's
+- Some choices still use the game's own menu: ones XI:HQ can't read for certain. While it's up, XI:HQ's
   chat steps aside so it can be read (it comes back as you type).
-- Text with codes XIHQ doesn't know goes to the game's own window, to be safe.
-- While the talk box is up, XIHQ hides the game's own arrow and choice menu by changing a few bytes of
-  the game's drawing code in memory. It puts them back when XIHQ unloads.
+- Text with codes XI:HQ doesn't know goes to the game's own window, to be safe.
+- While the talk box is up, XI:HQ hides the game's own arrow and choice menu by changing a few bytes of
+  the game's drawing code in memory. It puts them back when XI:HQ unloads.

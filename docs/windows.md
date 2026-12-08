@@ -1,6 +1,6 @@
 # Windows, menus and the HUD
 
-XIHQ's own windows, in XIV's look, take the place of the game's menus. Every window can be dragged by
+XI:HQ's own windows, in XIV's look, take the place of the game's menus. Every window can be dragged by
 its title bar and resized from the gold corner at its bottom right. **Esc** closes the one on top.
 
 <!-- screenshot: Character window with Armoury Chest open beside it, a slot lit up -->
@@ -43,7 +43,7 @@ a button beside the gil in the Inventory.
 
 **Esc** (with nothing open or targeted) or **-** opens it:
 
-- **XIHQ Configuration**: XIHQ's settings (also `/xihq`).
+- **XIHQ Configuration**: XI:HQ's settings (also `/xihq`).
 - **System Configuration**: the game's own settings (sound, display, camera, effects, font colours and
   more) in XIV's style. They're the game's own settings, so changes take effect as if made in its menu.
 - **HUD Layout**: see [HUD Layout and scaling](hud-layout.md).
@@ -66,22 +66,22 @@ Show or hide each on the settings' **Windows** page, **On screen**. Move and siz
 
 While one of these is shown, the game's own piece it replaces isn't drawn: the party list (and your status
 icons, which are on your row), the target window (and the box over its command menu with your enemy's HP
-while you fight), the cast bar and the compass. Hide XIHQ's and the game's comes back.
+while you fight), the cast bar and the compass. Hide XI:HQ's and the game's comes back.
 
-The rest of the game's HUD goes too while XIHQ is on:
+The rest of the game's HUD goes too while XI:HQ is on:
 
 - its **macro palette** (Ctrl / Alt): the hotbars take its place. Ctrl / Alt + a number still runs the
   game's own macros.
-- its **item info** strip under its own item lists: XIHQ shows the item's tooltip by the mouse instead.
+- its **item info** strip under its own item lists: XI:HQ shows the item's tooltip by the mouse instead.
 - the **title and help line** at the top: only while one of the game's own menus has the focus (its main
   menu, an NPC's trade), as they explain that menu.
 - its **connection icon**: the server runs on your PC; if it stops, the game says so in its own box.
 - its **command menu**, in any form (Chat / Magic / ... with nothing targeted, Attack / Check on a target,
   Switch Target ... Disengage while you fight): never drawn, and closed as it comes up. The hotbars,
-  right-click and XIHQ's menus do all of it. A left click on empty ground and an Enter with nothing
+  right-click and XI:HQ's menus do all of it. A left click on empty ground and an Enter with nothing
   targeted no longer reach the game at all.
-- its **K.O.** window: XIHQ's box near the top shows the time left to be raised (from when you fell; not
-  shown if XIHQ was loaded after) and **Return to Home Point**, which asks first.
+- its **K.O.** window: XI:HQ's box near the top shows the time left to be raised (from when you fell; not
+  shown if XI:HQ was loaded after) and **Return to Home Point**, which asks first.
 
 **Show the game's own HUD** (same page) draws them all again, to compare. Classic mode (Ctrl+Shift+X)
 gives the game everything back.
@@ -90,7 +90,7 @@ gives the game everything back.
 
 - **Click** someone to target them at once. Clicking an NPC you've already targeted acts on it, as the
   game's second click does (talk, open). Clicking a player or yourself when already targeted opens
-  XIHQ's menu for them. Clicking an enemy you've targeted does nothing (the game would open its command
+  XI:HQ's menu for them. Clicking an enemy you've targeted does nothing (the game would open its command
   menu).
 - **Right-click** acts: talk to an NPC, attack an enemy (again to stop), open a door, a player's menu
   (tell, trade, bazaar, check, follow, assist, invite). Gathering points get their tool traded when it's
@@ -103,7 +103,7 @@ gives the game everything back.
   (Windows page) turn the arrow and ring on or off, add a ring under yourself, and set size and opacity.
 - **Enter** opens chat, or confirms on an open menu. It never acts on your target: right-click to talk,
   attack or open a door.
-- **Esc** closes a game menu first, then XIHQ's window on top, then drops your target.
+- **Esc** closes a game menu first, then XI:HQ's window on top, then drops your target.
 
 ## Zone changes
 
@@ -119,7 +119,7 @@ under **Zone changes**, or with `/xihq zone`. See [Commands](commands.md).
 
 ## The Moogle
 
-Talk to the Moogle in your Mog House and its menu opens in a XIHQ window. Click a row, or use the arrow keys
+Talk to the Moogle in your Mog House and its menu opens in a XI:HQ window. Click a row, or use the arrow keys
 and Enter. Esc goes back a level; the X closes the menu.
 
 - **Storage** lists your bags with how full each is. Pick one and it opens beside the list: the bag on the
@@ -137,21 +137,21 @@ and Enter. Esc goes back a level; the X closes the menu.
 ## Reputation
 
 The Character window's **Reputation** tab shows your fame in each area. XI never sends fame to the
-client, so XIHQ asks the server for it. On XI: Forever Offline this needs the character editor's
+client, so XI:HQ asks the server for it. On XI: Forever Offline this needs the character editor's
 server module. Areas it can't learn show as not known.
 
 ## Settings on the Windows page
 
 | Setting | Does |
 | --- | --- |
-| XIHQ's windows | Off: the game's own menus. Also `/xihq ui off`. |
+| XI:HQ's windows | Off: the game's own menus. Also `/xihq ui off`. |
 | Esc opens the System menu | When nothing is open or targeted. Off: Esc is the game's then. |
 | '-' opens the System menu | Off: '-' is the game's main menu again. |
 | Tab cycles enemies (Shift+Tab: back) | Off: Tab is the game's own. |
 | Click someone to target them | Off: clicks are the game's. |
 | Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
-| Hide during events and cutscenes | XIHQ's windows and HUD step aside while an event runs. The game's own HUD stays hidden too. |
+| Hide during events and cutscenes | XI:HQ's windows and HUD step aside while an event runs. The game's own HUD stays hidden too. |
 | Zone changes | The fade, and the zone name while loading. |
 | On screen | Show or hide each HUD element. |
 | Status effects | Only the ones you put on your target or party. |

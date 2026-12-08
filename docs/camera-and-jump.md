@@ -16,14 +16,14 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 - **Arrow keys** turn the camera too.
 - **Collision**: the camera comes in front of walls, follows you into doorways, and slides along the
   ground behind your feet instead of going under it.
-- **In battle** (with *Keep XIHQ's camera in battle* on) the camera stays XIHQ's through lock-on. It
+- **In battle** (with *Keep XIHQ's camera in battle* on) the camera stays XI:HQ's through lock-on. It
   comes round behind you, facing the target, and keeps you in view when the target is far away. A / D
   strafe around the target.
 - **Lock on** (H, or `/xihq camfeel lock on|off`) stays on when you change target, and moves to the new
   one. It goes off when you press H again, clear your target, or the target dies.
 - **In conversations** (with *Keep XIHQ's camera in NPC dialogues* on) the view stays put. Cutscenes
   use the game's camera, then ease back to where you were.
-- First person is the game's own camera. XIHQ takes the camera back as soon as you leave it, at the
+- First person is the game's own camera. XI:HQ takes the camera back as soon as you leave it, at the
   zoom you had.
 
 ### Camera settings
@@ -55,7 +55,7 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 
 ## Jump
 
-**Space** jumps. XI has no jump of its own, so XIHQ makes one: an arc up and down that lands where
+**Space** jumps. XI has no jump of its own, so XI:HQ makes one: an arc up and down that lands where
 the game's own fall would put you, on rocks, boxes, slopes, or the ground below a ledge. It works
 standing and running.
 
@@ -78,23 +78,23 @@ XI: Forever Offline worlds**: the world on your own PC, hosting or not, or a co-
 up. Anywhere else, Space says once that the jump is off.
 
 In co-op, others see your height through the position the game sends. With the emote on, they need
-XIHQ too for it to look right.
+XI:HQ too for it to look right.
 
 ## On other servers
 
 On a server other than an XI: Forever Offline world (the same check the jump makes), **movement mode**
 (A / D turn, Q / E strafe, S backs up) and **camera mode** (mouselook, camera height, the lock-on and
-its framing) start off: the game's own keys, camera and lock-on (H). The first time XIHQ is on there,
+its framing) start off: the game's own keys, camera and lock-on (H). The first time XI:HQ is on there,
 it asks whether to turn them on; later, use *Camera mode* (Settings > Camera), *Movement mode*
 (Settings > Keys) or `/xihq controls`. Turning one on shows this warning first:
 
 > This server may not allow these controls. Using them could lead to action against your account. You
-> use them at your own risk; XIHQ and its author accept no liability.
+> use them at your own risk; XI:HQ and its author accept no liability.
 
-The answer is kept with each character's settings. Ctrl+Shift+X still turns all of XIHQ off.
+The answer is kept with each character's settings. Ctrl+Shift+X still turns all of XI:HQ off.
 
 ## Credits
 
 The camera's distance limit and wall push use memory locations documented by
-XICamera (Hokuten85, BSD licence). XIHQ leaves them alone when
+XICamera (Hokuten85, BSD licence). XI:HQ leaves them alone when
 another camera tool such as VanaCam already holds them, and puts them back when it unloads.

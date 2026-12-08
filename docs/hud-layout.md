@@ -68,7 +68,7 @@ Sizes come in three layers, as in XIV. The first two are on the settings' **Wind
 
 1. **Base size**: **Auto (by screen height)** grows with your screen: 100% at 1080p, 200% at 4K. Or
    pick a step, **100%**, **150%**, **200%** or **300%**, read as XIV's UI scale: XIV at 150% looks
-   like XIHQ at 150%.
+   like XI:HQ at 150%.
 2. **Default size** (60% to 160%): every window, and every HUD element without a size of its own.
 3. Each HUD element's own size, from HUD Layout.
 
@@ -96,7 +96,7 @@ right edge, and something in the middle stays centred.
 ## Limits
 
 - Four layouts.
-- No Duty filter: XIHQ has no duty elements yet.
+- No Duty filter: XI:HQ has no duty elements yet.
 - The chat window has no **Shown** tick in HUD Layout: turn it off in its own settings. Its place
   and size can still be set there, or by dragging its tabs and corner as usual.
 - The target's cast bar sits on the target bar and moves with it. Show or hide it on the settings'

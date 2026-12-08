@@ -1,6 +1,6 @@
 # Linux and the Steam Deck (Wine/Proton)
 
-On Linux and the Steam Deck, XI, Ashita and XIHQ all run inside Wine or Proton. XIHQ is the same
+On Linux and the Steam Deck, XI, Ashita and XI:HQ all run inside Wine or Proton. XI:HQ is the same
 add-on there: it makes Windows calls, and Wine answers them. There's nothing separate to download.
 
 ## Install
@@ -20,7 +20,7 @@ straight away.
 1. Find your Ashita folder's Linux path, inside the Wine or Proton prefix. For example:
    - Wine: `~/.wine/drive_c/.../Ashita`
    - Proton (Steam): `~/.steam/steam/steamapps/compatdata/<app id>/pfx/drive_c/.../Ashita`
-2. From a copy of XIHQ's source, run:
+2. From a copy of XI:HQ's source, run:
 
    ```sh
    tools/install.sh /path/to/Ashita
@@ -40,7 +40,7 @@ runs the importer program directly, with no PowerShell, so it works under Wine a
 
 Release zips include the importer program, `xihq-xivimport.exe`. From source, `tools/install.sh`
 copies it into the add-on only if you've built it (in `tools/xivimport/target/`). If not, it says so,
-and the button can't run until you build it or install from a release. XIHQ works fine without it, in
+and the button can't run until you build it or install from a release. XI:HQ works fine without it, in
 its own drawn look.
 
 To run the import by hand, from `Ashita/addons/xihq/tools`:
@@ -55,7 +55,7 @@ It uses `wine`. For Proton's Wine, set `WINE` and `WINEPREFIX` as the script's n
 
 ## Fonts
 
-Windows' Segoe UI isn't there under Wine, so XIHQ uses the Linux system's own sans: Noto Sans, DejaVu
+Windows' Segoe UI isn't there under Wine, so XI:HQ uses the Linux system's own sans: Noto Sans, DejaVu
 Sans or Liberation Sans, read through Wine's `Z:` drive. Failing that, whatever the prefix has (Arial in
 Proton, Tahoma in Wine). For the closest look, install Noto:
 
@@ -75,7 +75,7 @@ escapes the window, try an X11 session, or the game fullscreen.
 
 ## Limits
 
-- **Not yet tried on Linux.** XIHQ has only been played on Windows so far. The mouse, keys and jump are
+- **Not yet tried on Linux.** XI:HQ has only been played on Windows so far. The mouse, keys and jump are
   the parts most likely to behave differently under Wine. Reports welcome.
 - From source, `tools/install.sh` doesn't build the importer. It needs a Windows build of
   `tools/xivimport`, made with Rust on Windows or cross-compiled for `x86_64-pc-windows-gnu` (as

@@ -1,4 +1,4 @@
-# XIHQ
+# XI:HQ
 
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
@@ -23,13 +23,13 @@ yourself. One key, **Ctrl+Shift+X**, puts the game's own interface back at any t
 
 ### Help test
 
-The aim is that none of XI's own windows, menus or HUD pieces show while XIHQ is on. If you see one,
+The aim is that none of XI's own windows, menus or HUD pieces show while XI:HQ is on. If you see one,
 please report it on the [issue tracker](https://github.com/NaturalGhast/xihq/issues) with what you were doing, the zone, and a
 screenshot if you can.
 
 It's made for [XI: Forever Offline](#requirements), an offline XI world on your own PC.
 
-XIHQ is an unofficial, non-commercial fan project. It contains no game files; the optional look import
+XI:HQ is an unofficial, non-commercial fan project. It contains no game files; the optional look import
 reads them from your own XIV installation.
 
 <!-- screenshot: hero shot: a town scene with the HUD (party list, target bar, hotbars, minimap, chat) and the Character window open -->
@@ -37,14 +37,14 @@ reads them from your own XIV installation.
 ## Highlights
 
 - **The whole interface, replaced**: the aim is that every window, menu and gauge between you and
-  Vana'diel is XIHQ's. Spot one of XI's own? [Help test](#help-test)
+  Vana'diel is XI:HQ's. Spot one of XI's own? [Help test](#help-test)
 - **Controls**: circle a Goblin under lock-on, or swing Ronfaure round you with the mouse. WASD
   movement, mouselook with right-button steering, lock-on, a jump on Space, and every key rebindable
   from two presets. [Camera and jump](docs/camera-and-jump.md), [Key binds](docs/keybinds.md)
 - **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
   Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House, plus
   a System menu on Esc. [More](docs/windows.md)
-- **The Mog House Moogle** in XIHQ's windows: **Storage** and the **Mog Safe** with drag and drop,
+- **The Mog House Moogle** in XI:HQ's windows: **Storage** and the **Mog Safe** with drag and drop,
   **Change Jobs** with each job's level, and the **Delivery Box** (Receive and Send).
   [More](docs/windows.md#the-moogle)
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
@@ -77,11 +77,11 @@ reads them from your own XIV installation.
 
 - **XI with [Ashita v4](https://www.ashitaxi.com/)**, on Windows, or on Linux under Wine or
   Proton.
-- **XI: Forever Offline.** XIHQ is built and played on it. A few parts lean on it: the jump only works
+- **XI: Forever Offline.** XI:HQ is built and played on it. A few parts lean on it: the jump only works
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
 - **Other servers:** movement mode (A / D turn, Q / E strafe) and camera mode (mouselook) start off.
   You can turn them on, but the server may not allow them and could act against your account. You use
-  them at your own risk; XIHQ and its author accept no liability.
+  them at your own risk; XI:HQ and its author accept no liability.
   [More](docs/camera-and-jump.md#on-other-servers)
 - Optional:
   - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
@@ -100,18 +100,18 @@ reads them from your own XIV installation.
 The zip holds the XIV importer, ready to run, so **Import from XIV** works straight away. Nothing else
 needs installing.
 
-To load XIHQ every time, add `/addon load xihq` to your Ashita startup script. To update, replace the
+To load XI:HQ every time, add `/addon load xihq` to your Ashita startup script. To update, replace the
 `xihq` folder with the new one, then `/addon reload xihq`. Your settings live in
 `Ashita\config\addons\xihq` and are kept.
 
-**Coming from xifui?** XIHQ was called xifui before this beta. On its first load XIHQ copies your
+**Coming from xifui?** XI:HQ was called xifui before this beta. On its first load XI:HQ copies your
 settings from `Ashita\config\addons\xifui` (each character's hotbars, macros, gear sets and layouts, the
 imported look, your themes); the old folder is left as it was. Remove the old `Ashita\addons\xifui`
-folder so only XIHQ loads. `/xifui` still works as a command through the beta.
+folder so only XI:HQ loads. `/xifui` still works as a command through the beta.
 
 ### From source
 
-For the latest changes, or to work on XIHQ. Clone `<repo-url>`, then:
+For the latest changes, or to work on XI:HQ. Clone `<repo-url>`, then:
 
 - **Windows**, in PowerShell from its folder:
 
@@ -135,24 +135,24 @@ Then in game: `/addon load xihq`. Fonts and mouselook under Wine: see [Linux](do
 
 ### Using another UI add-on too?
 
-Some add-ons draw what XIHQ draws, or use the same keys: XIUI, the Minimap plugin, tparty, distance
-and a few more. When XIHQ loads beside one, it asks: **Turn them off** (for now), **Keep them**, or tick
+Some add-ons draw what XI:HQ draws, or use the same keys: XIUI, the Minimap plugin, tparty, distance
+and a few more. When XI:HQ loads beside one, it asks: **Turn them off** (for now), **Keep them**, or tick
 **Always turn them off when XIHQ loads** (the XI: Forever Offline startup script loads them on every
-launch) or **Don't ask again**. What XIHQ turns off stays off, in classic mode (Ctrl+Shift+X) and after
-unloading XIHQ too, until you load it by hand (`/addon load xiui`, `/load minimap`). `/xihq others` lists
+launch) or **Don't ask again**. What XI:HQ turns off stays off, in classic mode (Ctrl+Shift+X) and after
+unloading XI:HQ too, until you load it by hand (`/addon load xiui`, `/load minimap`). `/xihq others` lists
 them and asks again. To keep XIUI instead, turn off its party list,
-target bar and hotbars, or XIHQ's (`/xihq ui off`).
+target bar and hotbars, or XI:HQ's (`/xihq ui off`).
 
 ## The XIV look (optional)
 
-XIHQ draws its windows itself, in XIV's colours and layout. If you have XIV installed, it can
+XI:HQ draws its windows itself, in XIV's colours and layout. If you have XIV installed, it can
 import XIV's own interface textures and typefaces from **your copy**, for the full look:
 
 `/xihq`, the **Windows** page, **XIV look**, **Import from XIV**.
 
-It's an import because XIV's art and fonts aren't XIHQ's to give away. **XIHQ never ships any of
+It's an import because XIV's art and fonts aren't XI:HQ's to give away. **XI:HQ never ships any of
 them**, in its source or its releases. The importer copies them from your own XIV install into your
-Ashita settings folder, where only your copy of XIHQ reads them. Two switches turn the imported look
+Ashita settings folder, where only your copy of XI:HQ reads them. Two switches turn the imported look
 and typefaces on and off, each on its own.
 
 Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
@@ -178,7 +178,7 @@ Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 | C, I, N, P, M, J | Character, Inventory, Synthesis, Actions & Traits, Map, Journal |
 | Esc or - | System menu (Esc closes windows and drops your target first) |
 | Enter or / | Type in chat (Enter confirms an open menu instead) |
-| **Ctrl+Shift+X** | **All of XIHQ off and on (classic mode)** |
+| **Ctrl+Shift+X** | **All of XI:HQ off and on (classic mode)** |
 
 Every key can be changed: [Key binds](docs/keybinds.md).
 
@@ -192,15 +192,15 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 | `/xihq hudlayout` | Move and size the HUD |
 | `/xihq ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
 | `/xihq keys wow` | A/D turn, Q/E strafe (`/xihq keys game`: the game's keys) |
-| `/xihq others` | Other add-ons that clash with XIHQ (XIUI, Minimap, ...): which are loaded, and the prompt |
+| `/xihq others` | Other add-ons that clash with XI:HQ (XIUI, Minimap, ...): which are loaded, and the prompt |
 
 All of them: [Commands](docs/commands.md).
 
 ### Classic mode: Ctrl+Shift+X
 
-**Ctrl+Shift+X** (or `/xihq off`) turns all of XIHQ off at once: the game's own menus, HUD, camera,
-chat log and controls, exactly as without XIHQ. Space, Tab, the F-keys and the movement keys do what
-the game does with them, and the mouse is the game's. Other UI add-ons XIHQ turned off, such as XIUI
+**Ctrl+Shift+X** (or `/xihq off`) turns all of XI:HQ off at once: the game's own menus, HUD, camera,
+chat log and controls, exactly as without XI:HQ. Space, Tab, the F-keys and the movement keys do what
+the game does with them, and the mouse is the game's. Other UI add-ons XI:HQ turned off, such as XIUI
 and Minimap, stay off. It stays off across reloads until Ctrl+Shift+X again (or `/xihq on`) puts back
 what was on.
 
@@ -247,10 +247,10 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 
 See also the [FAQ](docs/faq.md).
 
-- **You see XI's own window, menu or HUD piece while XIHQ is on:** that's a bug. Report it with what you
+- **You see XI's own window, menu or HUD piece while XI:HQ is on:** that's a bug. Report it with what you
   were doing, the zone, and a screenshot if you can ([Help test](#help-test)).
 - **Something's wrong and you need the game back:** press **Ctrl+Shift+X** (or `/xihq off`). Everything
-  of XIHQ's goes, controls included. Press it again to come back.
+  of XI:HQ's goes, controls included. Press it again to come back.
 - **Only one part misbehaves:** turn just that off. `/xihq ui off` (windows and HUD), `/xihq chat off`
   (chat), `/xihq camera off` (mouselook), or **Use these keys** off on the Keybind page (key remapping).
 - **Logs for a bug report:** `/xihq debug` turns on logging to `Ashita\logs\xihq-debug.log`. Do what
@@ -284,10 +284,10 @@ See also the [FAQ](docs/faq.md).
   weapon skill properties, quest names) and the skillchain rules.
 - **Windower**'s packet notes.
 
-For working on XIHQ itself (tests, the preview tool, generated data): [Development](docs/development.md).
+For working on XI:HQ itself (tests, the preview tool, generated data): [Development](docs/development.md).
 
 ## Licence
 
-XIHQ is free software under the [GNU General Public License](LICENSE), version 3 or (at your option)
+XI:HQ is free software under the [GNU General Public License](LICENSE), version 3 or (at your option)
 any later version: GPL-3.0-or-later, as XI: Forever Offline is. You may share and change it under those
 terms. It comes with no warranty.

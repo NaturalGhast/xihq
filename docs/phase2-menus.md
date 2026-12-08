@@ -1,9 +1,9 @@
-# Phase 2: the game's menus as XIHQ windows
+# Phase 2: the game's menus as XI:HQ windows
 
-The user's list of XI main-menu pages that XIHQ doesn't cover yet (2026-12-06), sorted by where each
+The user's list of XI main-menu pages that XI:HQ doesn't cover yet (2026-12-06), sorted by where each
 page's data comes from. That decides how much work it is: what the client already holds can be read every
 frame; what the server sends only on request needs a packet sent and its answer read; and what changes
-something on the server (trade, bazaar, synthesis, party search, ...) needs XIHQ to send the same packets
+something on the server (trade, bazaar, synthesis, party search, ...) needs XI:HQ to send the same packets
 the game's menu sends, in the same order.
 
 Ashita's IPlayer reads most of the Status pages straight from the client (checked in plugins\sdk\Ashita.h).
@@ -48,7 +48,7 @@ Ashita's IPlayer reads most of the Status pages straight from the client (checke
 | Search | 0x0E0-style search request and its result pages |
 | Party: Seek Party, Find Member, Request, View Request, Autogroup, Languages, Alarm Type | mostly server-side flags; several may not exist on this server |
 | Help Desk | GM calls: likely leave native |
-| Config: Gameplay, Chat Filters, Font Colors, Windows, Log, Misc 1-4, Effects, Mouse/Cam, Global, Gamepad | the client's own settings: need finding where it keeps them (and some are sent to the server). XIHQ's own settings first, in a XIV-style System Configuration window |
+| Config: Gameplay, Chat Filters, Font Colors, Windows, Log, Misc 1-4, Effects, Mouse/Cam, Global, Gamepad | the client's own settings: need finding where it keeps them (and some are sent to the server). XI:HQ's own settings first, in a XIV-style System Configuration window |
 
 ## Suggested order
 
@@ -56,7 +56,7 @@ Ashita's IPlayer reads most of the Status pages straight from the client (checke
    from group A, so it can be built and checked quickly.
 2. **Key Items, Missions, Quests**: a Journal-like window (group A + the 0x056 cache).
 3. **Currencies**: tabs in Inventory (or a Currency window), from the 0x113/0x118 answers.
-4. **Config**: a XIV-style System Configuration holding XIHQ's own settings (replacing the plain
+4. **Config**: a XIV-style System Configuration holding XI:HQ's own settings (replacing the plain
    settings window), then the game's own options as they are found.
 5. Group C one at a time (Trade, then Bazaar, Synthesis, Search, Party), each confirmed in game before the
    next.

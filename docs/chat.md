@@ -1,6 +1,6 @@
 # The chat window and tabs
 
-XIHQ replaces the game's chat log with a tabbed window in XIV's style. Each tab shows the channels
+XI:HQ replaces the game's chat log with a tabbed window in XIV's style. Each tab shows the channels
 you pick. The window keeps the game's colours, fades when idle, and scrolls back as far as you like.
 
 <!-- screenshot: chat window with the General tab active, an unread pip on Tells, the channel name over the input line -->
@@ -30,7 +30,7 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
   back**. One tab always stays in the log, and the four-tab limit counts every window.
 - **Japanese text** shows properly.
 - **Scaling**: text is drawn at its real size for your screen, not stretched. The size is set for 1080p
-  and grows on bigger screens. The window follows XIHQ's **Base size** and **Default size**, and its own
+  and grows on bigger screens. The window follows XI:HQ's **Base size** and **Default size**, and its own
   size in HUD Layout, like the rest of the HUD.
 
 You start with four tabs:
@@ -95,11 +95,11 @@ You start with four tabs:
 
 ## Tips
 
-- Load XIHQ after other add-ons that change or filter chat, so it shows what they leave.
+- Load XI:HQ after other add-ons that change or filter chat, so it shows what they leave.
 - **Show lines as the game sent them** (on to start) ignores what other add-ons do to chat lines, such
   as adding their own timestamps.
 - To give the game its own chat log back: `/xihq chat off`. To show both: `/xihq native on`.
-- NPC dialogue during events goes to XIHQ's talk box. See [NPC dialogue and choices](npc-dialogue.md).
+- NPC dialogue during events goes to XI:HQ's talk box. See [NPC dialogue and choices](npc-dialogue.md).
 
 ## Limits
 

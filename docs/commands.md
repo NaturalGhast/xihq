@@ -8,14 +8,14 @@ name before 0.9.0, still works through the beta.
 | Command | Does |
 | --- | --- |
 | `/xihq` | Opens the settings (XIHQ Configuration). |
-| `/xihq off` / `on` / `toggle` | All of XIHQ off and back on: classic mode. Same as **Ctrl+Shift+X**. |
-| `/xihq ui on` / `off` | XIHQ's own windows and HUD. Off: the game's own menus. On also brings back a HUD left hidden. |
+| `/xihq off` / `on` / `toggle` | All of XI:HQ off and back on: classic mode. Same as **Ctrl+Shift+X**. |
+| `/xihq ui on` / `off` | XI:HQ's own windows and HUD. Off: the game's own menus. On also brings back a HUD left hidden. |
 | `/xihq chat on` / `off` | The chat window. Off gives the game its chat log back. |
-| `/xihq native on` / `off` | Show or hide the game's own chat log while XIHQ's chat is on. |
+| `/xihq native on` / `off` | Show or hide the game's own chat log while XI:HQ's chat is on. |
 | `/xihq camera on` / `off` | Mouselook. |
 | `/xihq keys wow` / `game` | Movement keys: A/D turn and Q/E strafe, or the game's own. |
 | `/xihq controls [movement\|camera on\|off]` | Movement and camera modes on a server other than XI: Forever Offline's (off until turned on, warned). Alone: how they're set. [More](camera-and-jump.md#on-other-servers) |
-| `/xihq others [ask on\|off \| always on\|off]` | Other add-ons that draw what XIHQ draws (XIUI, Minimap, tparty, distance, ...). Alone: which are loaded and which XIHQ turned off, and the prompt about them. `ask off`: never ask. `always on`: turn them off whenever XIHQ loads. What XIHQ turned off stays off (classic mode and unloading XIHQ too) until loaded by hand. |
+| `/xihq others [ask on\|off \| always on\|off]` | Other add-ons that draw what XI:HQ draws (XIUI, Minimap, tparty, distance, ...). Alone: which are loaded and which XI:HQ turned off, and the prompt about them. `ask off`: never ask. `always on`: turn them off whenever XI:HQ loads. What XI:HQ turned off stays off (classic mode and unloading XI:HQ too) until loaded by hand. |
 | `/xihq hudlayout [1-4]` | Opens HUD Layout. With a number, switches to that saved layout. `/xihq hud` works too. |
 | `/xihq win <name>` | Shows or hides one window: `character`, `inventory`, `actions`, `system`, `party`, `target`, `parameters`, `hotbar1` to `hotbar10`, `menubar`, and the others by their id. |
 | `/xihq zone [fade on\|off] [title on\|off\|show\|seconds]` | Zone changes: the fade out and in, and the zone name while loading. `title 2` keeps it 2 seconds once you're in; `title show` shows it for where you are now. |
@@ -27,7 +27,7 @@ name before 0.9.0, still works through the beta.
 
 ## Gear sets
 
-These are the game's own commands. XIHQ answers them for sets you've changed in its Gear Set window.
+These are the game's own commands. XI:HQ answers them for sets you've changed in its Gear Set window.
 
 | Command | Does |
 | --- | --- |
@@ -41,7 +41,7 @@ These are the game's own commands. XIHQ answers them for sets you've changed in 
 | `/xihq debug` | Turns logging on or off: keys, camera, event dialogue, packets, fonts. Writes `Ashita\logs\xihq-debug.log`. Stays on across a reload until turned off. |
 | `/xihq hudcheck` | What each HUD element did last frame, to find why one is missing. |
 | `/xihq entities [yalms]` | Every entity slot near you (15 yalms unless given): name, render and spawn flags, to the debug log. To find what a click misses. |
-| `/xihq statuscheck` | The status effects XIHQ sees on you and your party. |
+| `/xihq statuscheck` | The status effects XI:HQ sees on you and your party. |
 | `/xihq inputstate` | What the game believes is held (mouse buttons, keys, cursor), for a stuck input. |
 | `/xihq menu` | Prints the name of the game menu that's open. |
 | `/xihq camtrace [seconds]` | Logs what the game does to the camera every frame. |

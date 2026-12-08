@@ -1,8 +1,8 @@
 # FAQ
 
-- [Can I use XIHQ on another server?](#can-i-use-xihq-on-another-server)
+- [Can I use XI:HQ on another server?](#can-i-use-xihq-on-another-server)
 - [How do I get the XIV look?](#how-do-i-get-the-xiv-look)
-- [Does XIHQ include any XIV files?](#does-xihq-include-any-xiv-files)
+- [Does XI:HQ include any XIV files?](#does-xihq-include-any-xiv-files)
 - [How do I get the normal XI interface back?](#how-do-i-get-the-normal-xi-interface-back)
 - [What if I'm using XIUI, Minimap or other UI add-ons?](#what-if-im-using-xiui-minimap-or-other-ui-add-ons)
 - [Can I change the keys?](#can-i-change-the-keys)
@@ -12,14 +12,14 @@
 - [Where do I report the old XI interface showing?](#where-do-i-report-the-old-xi-interface-showing)
 - [Where do I report bugs?](#where-do-i-report-bugs)
 
-## Can I use XIHQ on another server?
+## Can I use XI:HQ on another server?
 
 It's built for XI: Forever Offline. On another server it loads, but two things start off:
 
 - **Movement mode**: A / D turn, Q / E strafe, S backs up.
-- **Camera mode**: mouselook, camera height, XIHQ's lock-on.
+- **Camera mode**: mouselook, camera height, XI:HQ's lock-on.
 
-You get the game's own keys, camera and lock-on until you turn them on. XIHQ asks the first time it's on
+You get the game's own keys, camera and lock-on until you turn them on. XI:HQ asks the first time it's on
 there; later, use *Movement mode* (Settings, Keys), *Camera mode* (Settings, Camera) or
 `/xihq controls`. Turning one on shows a warning first: the server may not allow these controls, and
 using them could lead to action against your account. You use them at your own risk. The answer is kept
@@ -54,16 +54,16 @@ On Linux, **XIV folder** takes a Linux path too.
 
 More: [The XIV look](xiv-look.md), [Linux](linux.md#the-xiv-look-on-linux).
 
-## Does XIHQ include any XIV files?
+## Does XI:HQ include any XIV files?
 
-No. XIHQ's source and its release zips hold no XIV art, fonts or other files. The importer copies them
-from **your own** XIV install into `Ashita\config\addons\xihq\xiv`, where only your copy of XIHQ reads
-them. Without the import, XIHQ draws its own look.
+No. XI:HQ's source and its release zips hold no XIV art, fonts or other files. The importer copies them
+from **your own** XIV install into `Ashita\config\addons\xihq\xiv`, where only your copy of XI:HQ reads
+them. Without the import, XI:HQ draws its own look.
 
 ## How do I get the normal XI interface back?
 
 Press **Ctrl+Shift+X**, or type `/xihq off`. That's classic mode: the game's own menus, HUD, camera,
-chat log and controls, as without XIHQ. Ctrl+Shift+X again, or `/xihq on`, brings XIHQ back as it was.
+chat log and controls, as without XI:HQ. Ctrl+Shift+X again, or `/xihq on`, brings XI:HQ back as it was.
 
 - The key works in the game's menus and events too.
 - Classic mode is kept per character, across reloads.
@@ -72,14 +72,14 @@ chat log and controls, as without XIHQ. Ctrl+Shift+X again, or `/xihq on`, bring
 
 ## What if I'm using XIUI, Minimap or other UI add-ons?
 
-Some add-ons draw what XIHQ draws or use the same keys: XIUI, HXUI, ConsolidatedUI, tparty, distance,
-tHotBar, tCrossBar, the Minimap plugin and minimapmon. When XIHQ loads beside one, it asks:
+Some add-ons draw what XI:HQ draws or use the same keys: XIUI, HXUI, ConsolidatedUI, tparty, distance,
+tHotBar, tCrossBar, the Minimap plugin and minimapmon. When XI:HQ loads beside one, it asks:
 
 - **Turn them off** or **Keep them**.
 - **Always turn them off when XIHQ loads**, for a startup script that loads them every time.
 - **Don't ask again**.
 
-What XIHQ turns off stays off, in classic mode and after XIHQ unloads, until you load it again by hand
+What XI:HQ turns off stays off, in classic mode and after XI:HQ unloads, until you load it again by hand
 (`/addon load xiui`, `/load minimap`). `/xihq others` lists them and asks again.
 
 ## Can I change the keys?
@@ -118,14 +118,14 @@ More: [Linux and the Steam Deck](linux.md).
 
 ## What happens to my settings if I used xifui?
 
-XIHQ was called xifui before this beta. On its first load XIHQ copies your settings from
+XI:HQ was called xifui before this beta. On its first load XI:HQ copies your settings from
 `Ashita\config\addons\xifui`; the old folder is left as it was. Remove the old `Ashita\addons\xifui`
-folder so only XIHQ loads.
+folder so only XI:HQ loads.
 
 ## Where do I report the old XI interface showing?
 
-XIHQ aims to replace XI's interface completely, so any of the game's own windows, menus or HUD pieces
-showing while XIHQ is on is a bug. Please report it (see [below](#where-do-i-report-bugs)) with:
+XI:HQ aims to replace XI's interface completely, so any of the game's own windows, menus or HUD pieces
+showing while XI:HQ is on is a bug. Please report it (see [below](#where-do-i-report-bugs)) with:
 
 - what you were doing,
 - the zone,

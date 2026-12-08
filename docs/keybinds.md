@@ -1,7 +1,7 @@
 # Key binds
 
-Every control XIHQ knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
-the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar slots and jump.
+Every control XI:HQ knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
+the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar slots and jump.
 
 <!-- screenshot: XIHQ Configuration, Keybind page, a key button reading "Press a key..." and the note under the preset -->
 
@@ -26,7 +26,7 @@ the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar 
 | F2 to F6 | Target party members, in the party list's order |
 | F8 | Target nearest (the game's own) |
 | H | Lock on / off. Stays on when you change target (Tab, a click, an assist). With mouselook off, the game's own lock-on |
-| Enter | Chat, or confirm on an open menu (Yes / No, a XIHQ window). Never acts on your target: click or right-click for that |
+| Enter | Chat, or confirm on an open menu (Yes / No, a XI:HQ window). Never acts on your target: click or right-click for that |
 | Esc | Close the game's own open menu or chat line, then the top window, then drop your target, then open the System menu |
 | - | System menu |
 | C | Character |
@@ -36,7 +36,7 @@ the game's own movement, camera and targeting keys, plus XIHQ's windows, hotbar 
 | M | Map |
 | J | Journal |
 | 1 to 0 | Hotbar 1, slots 1 to 10 |
-| Ctrl+Shift+X | All of XIHQ off and on (classic mode) |
+| Ctrl+Shift+X | All of XI:HQ off and on (classic mode) |
 
 Armoury Chest, Gear Set, Currency, Trade, the party list's show/hide, the hotbar page keys and hotbars 2 to 10 have no
 key to start.
@@ -49,7 +49,7 @@ key to start.
 3. **Esc** keeps the old key. **Backspace** or **Delete** clears it, so the control has no key.
 
 If another control was on that key, it loses it, and a note under the preset says which. The key you
-press to pick a bind does nothing else, in the game or in XIHQ, until you let it go.
+press to pick a bind does nothing else, in the game or in XI:HQ, until you let it go.
 
 **Start from a layout**
 - **Start from** puts every control back on one layout's keys and clears your changes:
@@ -74,14 +74,14 @@ press to pick a bind does nothing else, in the game or in XIHQ, until you let it
 ## Tips
 
 - **Use these keys** (off) gives the game the keyboard exactly as it is, without turning off the rest of
-  XIHQ.
+  XI:HQ.
 - In the game's own menus and in events, every key is the game's. The arrow keys move its cursor there.
-- **Ctrl+Shift+X** works even with XIHQ's keys off, in menus and in events, so you can always get back.
+- **Ctrl+Shift+X** works even with XI:HQ's keys off, in menus and in events, so you can always get back.
 - Where a control has moved off the game's key, the Keybind page shows the game's key beside it
   (`game: J`).
 
 ## Limits
 
 - Mouse buttons can't be bound here. The mouse is set up on the **Camera** page.
-- Turn left and Turn right are XIHQ's own controls. While you steer with the right mouse button, they
+- Turn left and Turn right are XI:HQ's own controls. While you steer with the right mouse button, they
   strafe instead.

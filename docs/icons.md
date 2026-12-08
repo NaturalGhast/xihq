@@ -1,7 +1,7 @@
 # Your own action icons
 
 Spells, abilities, weapon skills, general actions and macros can show a picture of your own instead of
-their round glyph. XIHQ comes with none: bring your own.
+their round glyph. XI:HQ comes with none: bring your own.
 
 Your picture shows on the hotbars, in Actions & Traits and in the macro list. If its file is gone or
 isn't a picture, the glyph comes back.
@@ -38,5 +38,5 @@ yourself.
 
 ## Where it's kept
 
-In XIHQ's settings, by the file's path under the icons folder: a macro keeps its own, the rest are kept
+In XI:HQ's settings, by the file's path under the icons folder: a macro keeps its own, the rest are kept
 per action. Moving or renaming a file there means setting it again.

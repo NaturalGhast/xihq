@@ -1,6 +1,6 @@
-# XIHQ guides
+# XI:HQ guides
 
-How to use XIHQ's features. Start with the [main README](../README.md) for install and the quick start.
+How to use XI:HQ's features. Start with the [main README](../README.md) for install and the quick start.
 
 ## Guides
 
@@ -30,4 +30,4 @@ How to use XIHQ's features. Start with the [main README](../README.md) for insta
 
 - [XIV UI reference notes](xiv-ui-notes.md): what XIV's interface looks like, written down to
   match it
-- [Phase 2: the game's menus as XIHQ windows](phase2-menus.md): planning notes
+- [Phase 2: the game's menus as XI:HQ windows](phase2-menus.md): planning notes

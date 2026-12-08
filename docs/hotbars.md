@@ -169,12 +169,12 @@ in the Icon window copies them in. All of it: [Your own action icons](icons.md).
 - **Run** in the macro editor always runs the macro, even when it's short of MP or on cooldown. Use it
   to test.
 - A deleted macro's number is never reused, so a hotbar slot never turns into a different macro.
-- The game's own macro palettes still work: Ctrl and Alt keys that aren't bound in XIHQ go to the game.
+- The game's own macro palettes still work: Ctrl and Alt keys that aren't bound in XI:HQ go to the game.
 
 ## Limits
 
 - Only bar 1 has slot keys to start. Bars 2 to 10 need keys from the Keybind page.
-- XIHQ's macros are separate from the game's macro books. They're kept in XIHQ's settings, not the
+- XI:HQ's macros are separate from the game's macro books. They're kept in XI:HQ's settings, not the
   game's files.
 - Skillchain windows follow the server's rules (a 10 second window that shortens with each step), but
   the timing can be off by a fraction of a second.
