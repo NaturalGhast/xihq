@@ -2,7 +2,9 @@
 * XIHQ - the Auction House, in the manner of FFXIV's Market Board:
 *
 *   Browse      the categories as the game groups them; a category's items with how many are for sale
-*               (one at a time, and stacks); the chosen item's last sales; bid on one or a stack
+*               (one at a time, and stacks); the chosen item's last sales; bid on one or a stack. Filters
+*               (modules/ui/ahfilter): level range, job, race, for sale only, sort; search over all browsed
+*               categories (only those already loaded: asking the server for all ~60 at once is too much)
 *   Sell        your Inventory; the chosen item's last sales; a price, then List (asks the fee, then lists)
 *   Your sales  your 7 sale slots; take one back
 *
@@ -18,6 +20,7 @@ local game     = require('modules.ui.game');
 local items    = require('modules.ui.windows.itemtip');
 local auction  = require('modules.ui.auction');
 local ahsearch = require('modules.ui.ahsearch');
+local ahfilter = require('modules.ui.ahfilter');
 
 local M = {};
 
@@ -43,8 +46,8 @@ M.GROUPS = {
 };
 
 local V = {
-    tab = 1, open = { [1] = true }, cat = nil, search = { '' }, stocked = false,
-    pick = nil, stack = false, bid = { '' },
+    tab = 1, open = { [1] = true }, cat = nil, search = { '' }, lvMin = { '' }, lvMax = { '' }, lvSet = false,
+    pick = nil, pickCat = nil, stack = false, bid = { '' },
     sell = nil, sellStack = false, price = { '' },
 };
 M.V = V;
@@ -93,22 +96,48 @@ function M.loadHistory(id, stack, force)
     return M.hist[key];
 end
 
----A category's items to show: search text and "only for sale" applied, by name.
+-- the Browse filters (modules/ui/ahfilter), kept in settings.ui.ah_filter (here when there are no settings)
+M.loose = {};
+function M.filters() return ahfilter.state(require('modules.ui.wm').S or M.loose); end
+local function saveFilters()
+    local wm = require('modules.ui.wm');
+    if wm.saved then wm.saved(); end
+end
+
+local resOf = {};
+local function res(id)
+    if resOf[id] == nil then resOf[id] = game.itemRes(id) or false; end
+    return resOf[id] or nil;
+end
+M.me = ahfilter.me;   -- seam for tests
+
+---Whether the search runs over every loaded category.
+local function searchingAll(f)
+    return f.all and (V.search[1] or '') ~= '';
+end
+
+---How many categories are loaded.
+function M.loaded()
+    local n = 0;
+    for _, l in pairs(M.lists) do if l.items and #l.items > 0 then n = n + 1; end end
+    return n;
+end
+
+---The items to show: the category's (or, searching all, every loaded category's), filtered and sorted.
 function M.rows(cat)
-    local l = M.lists[cat];
-    if not l then return {}; end
-    local q = (V.search[1] or ''):lower();
-    local out = {};
-    for _, it in ipairs(l.items or {}) do
-        if not V.stocked or it.single + it.stack > 0 then
-            local n = M.name(it.id);
-            if q == '' or n:lower():find(q, 1, true) then
-                out[#out + 1] = { id = it.id, name = n, single = it.single, stack = it.stack, stacks = it.stacks ~= false };
+    local f = M.filters();
+    local sources = {};
+    if searchingAll(f) then
+        for _, grp in ipairs(M.GROUPS) do
+            for _, c in ipairs(grp[2]) do
+                local l = M.lists[c[1]];
+                if l then sources[#sources + 1] = { cat = c[1], items = l.items }; end
             end
         end
+    elseif cat and M.lists[cat] then
+        sources[1] = { cat = cat, items = M.lists[cat].items };
     end
-    table.sort(out, function (a, b) return a.name < b.name; end);
-    return out;
+    return ahfilter.rows({ sources = sources, query = (V.search[1] or ''):lower(), f = f, me = M.me(), res = res, name = M.name });
 end
 
 local function stackSize(id)
@@ -211,7 +240,7 @@ local function categories(dl, x, y, w, h)
             rowBack(ldl, lx, ry, lw, 26 * s, chosen, hover);
             W.text(ldl, lx + 8 * s, ry + 4 * s, (single and '' or (V.open[g] and '- ' or '+ ')) .. grp[1], chosen and theme.C.title or theme.C.text, 15);
             if imgui.IsItemClicked(0) then
-                if single then V.cat, V.pick = grp[2][1][1], nil; M.loadCategory(V.cat); else V.open[g] = not V.open[g]; end
+                if single then V.cat, V.pick, V.pickCat = grp[2][1][1], nil, nil; M.loadCategory(V.cat); else V.open[g] = not V.open[g]; end
             end
             ry = ry + 28 * s;
             if V.open[g] and not single then
@@ -220,7 +249,7 @@ local function categories(dl, x, y, w, h)
                     local _, _, hv = W.hit('##ahc' .. c[1], lw, 24 * s);
                     rowBack(ldl, lx, ry, lw, 24 * s, V.cat == c[1], hv);
                     W.text(ldl, lx + 26 * s, ry + 4 * s, c[2], V.cat == c[1] and theme.C.title or theme.C.dim, 14);
-                    if imgui.IsItemClicked(0) then V.cat, V.pick = c[1], nil; M.loadCategory(V.cat); end
+                    if imgui.IsItemClicked(0) then V.cat, V.pick, V.pickCat = c[1], nil, nil; M.loadCategory(V.cat); end
                     ry = ry + 25 * s;
                 end
             end
@@ -231,25 +260,109 @@ local function categories(dl, x, y, w, h)
     imgui.EndChild();
 end
 
-local function itemList(dl, x, y, w, h)
-    local s = theme.s;
+---A small box for a level (1-99, empty: none); returns the level when it changed.
+local function levelBox(id, buf, x, y, w)
     imgui.SetCursorScreenPos({ x, y });
-    imgui.PushItemWidth(w - 130 * s);
+    imgui.PushItemWidth(w);
     imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
-    imgui.InputTextWithHint('##ahsearch', 'Search this category', V.search, 48);
+    local before = buf[1];
+    imgui.InputTextWithHint(id, '-', buf, 3, ImGuiInputTextFlags_CharsDecimal or 0);
     imgui.PopStyleColor(1);
     imgui.PopItemWidth();
-    imgui.SetCursorScreenPos({ x + w - 122 * s, y + 1 * s });
-    V.stocked = W.toggle('##ahstocked', 'For sale only', V.stocked);
-    -- the columns' names, over the list: the item, how many sold one at a time, and in stacks
-    local hy = y + 38 * s;
+    if buf[1] ~= before then return ahfilter.parseLevel(buf[1]); end
+    return nil;
+end
+
+---The search and filters over the item list. Returns the y under them, and whether gear filters show.
+local function filterBar(dl, x, y, w)
+    local s = theme.s;
+    local f = M.filters();
+    local me = M.me();
+    local changed = false;
+    if not V.lvSet then   -- the boxes from settings, once
+        V.lvSet = true;
+        V.lvMin[1] = f.min > 0 and tostring(f.min) or '';
+        V.lvMax[1] = f.max > 0 and tostring(f.max) or '';
+    end
+    -- search, and over every loaded category or this one
+    local allW = 24 * s + W.measure('All browsed', 13);
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.PushItemWidth(w - allW - 10 * s);
+    imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
+    imgui.InputTextWithHint('##ahsearch', f.all and ('Search %d browsed'):format(M.loaded()) or 'Search this category', V.search, 48);
+    imgui.PopStyleColor(1);
+    imgui.PopItemWidth();
+    imgui.SetCursorScreenPos({ x + w - allW, y + 1 * s });
+    local all = W.toggle('##ahall', 'All browsed', f.all);
+    if all ~= f.all then f.all, changed = all, true; end
+    -- sort, for sale only, reset
+    local ry = y + 32 * s;
+    local sortLabel = 'Name';
+    for _, o in ipairs(ahfilter.SORTS) do if o.key == f.sort then sortLabel = o.label; end end
+    local sorts = {};
+    for _, o in ipairs(ahfilter.SORTS) do sorts[#sorts + 1] = { key = o.key, label = o.label }; end
+    imgui.SetCursorScreenPos({ x, ry });
+    local sortW = 150 * s;
+    W.dropdown('##ahsort', 'Sort: ' .. sortLabel, sortW, sorts, f.sort, function (k) f.sort = k; saveFilters(); end);
+    imgui.SetCursorScreenPos({ x + sortW + 8 * s, ry + 1 * s });
+    local stocked = W.toggle('##ahstocked', 'For sale only', f.stocked);
+    if stocked ~= f.stocked then f.stocked, changed = stocked, true; end
+    local resetW = 56 * s;
+    imgui.SetCursorScreenPos({ x + w - resetW, ry });
+    local clean = ahfilter.isDefault(f) and (V.search[1] or '') == '';
+    if W.button('##ahreset', 'Reset', resetW, 26 * s, clean) then
+        ahfilter.reset(f);
+        V.search[1], V.lvMin[1], V.lvMax[1] = '', '', '';
+        changed = true;
+    end
+    ry = ry + 32 * s;
+    -- gear: level range, race, job
+    local gear = ahfilter.gearCat(V.cat) or f.all;
+    if gear then
+        W.label(dl, x + 2 * s, ry + 6 * s, 'LV', 12);
+        local bw = 40 * s;
+        local v = levelBox('##ahlvmin', V.lvMin, x + 26 * s, ry, bw);
+        if v then f.min, changed = v, true; end
+        W.text(dl, x + 26 * s + bw + 5 * s, ry + 4 * s, '-', theme.C.dim, 14);
+        v = levelBox('##ahlvmax', V.lvMax, x + 26 * s + bw + 16 * s, ry, bw);
+        if v then f.max, changed = v, true; end
+        local raceW = 24 * s + W.measure('My race', 13);
+        imgui.SetCursorScreenPos({ x + w - raceW, ry + 1 * s });
+        local race = W.toggle('##ahrace', 'My race', f.race);
+        if race ~= f.race then f.race, changed = race, true; end
+        ry = ry + 32 * s;
+        imgui.SetCursorScreenPos({ x, ry + 1 * s });
+        local jobOn = W.toggle('##ahjob', 'Job', f.job_on);
+        if jobOn ~= f.job_on then f.job_on, changed = jobOn, true; end
+        local mine = game.job(me.job);
+        local jobs = { { key = 0, label = 'My job', note = mine ~= '' and mine or nil } };
+        for j = 1, #game.JOBS do jobs[#jobs + 1] = { key = j, label = game.JOB_NAMES[j], note = game.JOBS[j] }; end
+        local text = f.job > 0 and (game.JOB_NAMES[f.job] or '?') or ('My job' .. (mine ~= '' and (' (' .. mine .. ')') or ''));
+        local jx = x + 24 * s + W.measure('Job', 13) + 12 * s;
+        imgui.SetCursorScreenPos({ jx, ry });
+        W.dropdown('##ahjobpick', text, math.min(180 * s, x + w - jx), jobs, f.job,
+            function (k) f.job, f.job_on = k, true; saveFilters(); end);
+        ry = ry + 32 * s;
+    end
+    if changed then saveFilters(); end
+    return ry, gear;
+end
+
+local function itemList(dl, x, y, w, h)
+    local s = theme.s;
+    local hy, gear = filterBar(dl, x, y, w);
+    -- the columns' names, over the list: the item, its level (gear), how many sold one at a time, and in stacks
+    hy = hy + 4 * s;
     W.text(dl, x + 14 * s, hy, 'ITEM', theme.C.head, 12, true);
+    if gear then W.textRight(dl, x + w - 148 * s, hy, 'LV', theme.C.head, 12, true); end
     W.textRight(dl, x + w - 90 * s, hy, 'SINGLE', theme.C.head, 12, true);
     W.textRight(dl, x + w - 28 * s, hy, 'STACK', theme.C.head, 12, true);
-    local ly = y + 58 * s;
+    local ly = hy + 20 * s;
     panel(dl, x, ly, x + w, y + h);
+    local f = M.filters();
+    local all = searchingAll(f);
     local l = V.cat and M.lists[V.cat];
-    local list = V.cat and M.rows(V.cat) or {};
+    local list = (V.cat or all) and M.rows(V.cat) or {};
     imgui.SetCursorScreenPos({ x + 6 * s, ly + 6 * s });
     if imgui.BeginChild('##ahitems', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
@@ -257,10 +370,12 @@ local function itemList(dl, x, y, w, h)
         local ry0 = ry;
         local lw = w - 26 * s;
         local msg;
-        if not V.cat then msg = 'Choose a category.';
+        if all then
+            if #list == 0 then msg = 'No matches.'; end
+        elseif not V.cat then msg = 'Choose a category.';
         elseif l and l.err then msg = 'The search server did not answer (' .. tostring(l.err) .. ').';
         elseif l and l.pending and #list == 0 then msg = 'Asking...';
-        elseif #list == 0 then msg = 'Nothing here.'; end
+        elseif #list == 0 then msg = (l and #(l.items or {}) > 0) and 'No matches.' or 'Nothing here.'; end
         if msg then
             for _, line in ipairs(W.wrap(msg, lw, 14)) do W.text(ldl, lx + 4 * s, ry, line, theme.C.dim, 14); ry = ry + 21 * s; end
         end
@@ -275,13 +390,17 @@ local function itemList(dl, x, y, w, h)
             local _, _, hover = W.hit('##ahi' .. n, lw, ROW * s);
             rowBack(ldl, lx, ry, lw, ROW * s, V.pick == e.id, hover);
             local any = e.single + e.stack > 0;
-            W.text(ldl, lx + 8 * s, ry + 6 * s, e.name, any and (V.pick == e.id and theme.C.title or theme.C.text) or theme.C.dim, 14);
+            W.text(ldl, lx + 8 * s, ry + 6 * s, M.clip(e.name, lw - (gear and 150 or 100) * s, 14),
+                any and (V.pick == e.id and theme.C.title or theme.C.text) or theme.C.dim, 14);
+            if gear and e.gear then
+                W.textRight(ldl, lx + lw - 128 * s, ry + 7 * s, e.level > 0 and tostring(e.level) or '-', theme.C.dim, 13, 'number');
+            end
             W.textRight(ldl, lx + lw - 70 * s, ry + 7 * s, e.single > 0 and tostring(e.single) or '-', e.single > 0 and theme.C.accent or theme.C.dim, 13, 'number');
             if e.stacks then   -- items that don't stack: nothing under Stack
                 W.textRight(ldl, lx + lw - 8 * s, ry + 7 * s, e.stack > 0 and tostring(e.stack) or '-', e.stack > 0 and theme.C.accent or theme.C.dim, 13, 'number');
             end
             if hover then items.tip(game.itemRes(e.id)); end
-            if imgui.IsItemClicked(0) then V.pick, V.bid[1] = e.id, ''; V.stack = e.single == 0 and e.stack > 0; end
+            if imgui.IsItemClicked(0) then V.pick, V.pickCat, V.bid[1] = e.id, e.cat, ''; V.stack = e.single == 0 and e.stack > 0; end
             ry = ry + ROW * s;
         end
         W.reach(lx, math.max(ry, ry0 + #list * ROW * s));
@@ -298,7 +417,7 @@ local function bidPane(dl, x, y, w, h)
     theme.slot(dl, x, y, x + size, y + size, gfx.item(id), false);
     W.text(dl, x + size + 12 * s, y + 2 * s, M.name(id), theme.C.title, 17);
     local row;
-    for _, it in ipairs((M.lists[V.cat] or {}).items or {}) do if it.id == id then row = it; end end
+    for _, it in ipairs((M.lists[V.pickCat or V.cat] or {}).items or {}) do if it.id == id then row = it; end end
     local st = stackSize(id);
     local stacks = st > 1 and not (row and row.stacks == false);
     local forSale = '';

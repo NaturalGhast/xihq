@@ -66,7 +66,15 @@ From **Social**, **Bazaar** on the [Main Menu](windows.md#the-main-menu):
 **Browse**
 1. Pick a category on the left. Items list with how many are for sale, singly (**SINGLE**) and in
    stacks (**STACK**).
-2. **Search this category** and **For sale only** narrow the list.
+2. Narrow the list:
+   - **Search this category**, or tick **All browsed** to search every category you've opened.
+   - **Sort**: Name, Level, Level (high) or Stock.
+   - **For sale only**.
+   - For gear: **LV** from and to, **Job** (your job, or pick one) and **My race**. Items that aren't gear
+     ignore these.
+   - **Reset** puts them all back.
+
+   The filters are kept between sessions.
 3. Pick an item to see its **LAST SALES**. Switch between Single and Stack.
 4. Type **YOUR BID** and press **Bid**.
 
@@ -91,5 +99,7 @@ Turn one off to get the game's own menu back for it.
 
 - The auction house's lists come from the game's search server, which XI:HQ asks directly. If that
   server isn't reachable, Browse stays empty.
+- **All browsed** searches only the categories already opened. Loading all of them takes about 60
+  requests to the search server, so XI:HQ doesn't.
 - Trades and bids go through the same requests the game's own menus send. If the game's own `/trade`
   was used first, the two can disagree. Finish or cancel one before starting the other.
