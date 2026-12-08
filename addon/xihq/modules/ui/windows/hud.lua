@@ -310,11 +310,14 @@ end
 
 ---Your cast now: { name, frac, left, cast } (cast: casting's entry, with what it is), or nil. It stays up
 ---until the spell lands (or is interrupted), on its own clock, even if the game's own bar stalls or goes.
+local bareSince;   -- when the game's bar came up with no cast the server started
+
 function M.myCast()
     local okP, frac = pcall(game.castProgress);
     if not okP then frac = nil; end
     local me = myServerId();
     local c = casting.of(me);
+    if c or not frac then bareSince = nil; end
     if c and c.interrupted then
         return { name = c.name, frac = c.stopped or 0, left = 0, cast = c, interrupted = true };
     end
@@ -340,6 +343,9 @@ function M.myCast()
     local l = landed(me);
     if l ~= nil then return l or nil; end
     if casting.wasRefused(frac) or not frac then return nil; end   -- refused: no bar
+    -- the game shows its bar as you ask, before the server starts the cast or refuses it: wait for its word
+    bareSince = bareSince or casting.clock();
+    if casting.clock() - bareSince < casting.HOLD then return nil; end
     -- the game's bar is up and no packet said what for: what you just asked for (an item, say)
     local ask = casting.recentAsk();
     if ask then return { name = ask.name, frac = frac, left = nil, cast = ask }; end

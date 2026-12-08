@@ -4777,6 +4777,8 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     local use = { string.char(0x37, 0x0A, 0, 0), string.rep('\0', 10), string.char(5, 0, 0, 0) };
     casting.packet_out({ id = 0x037, data = table.concat(use) });
     game.castProgress = function () return 0.3; end
+    eq(hud.myCast(), nil, "the game's bar as you ask: none until the server says (or refuses)");
+    now = now + casting.HOLD;
     local asked = hud.myCast();
     eq(asked.name .. ' ' .. asked.cast.kind .. ' ' .. tostring(asked.left), 'Warp Ring item nil', 'named by what you asked for');
     now = now + 4;
@@ -4795,7 +4797,18 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     game.castProgress = function () return nil; end
     eq(hud.myCast(), nil, "and the game's bar gone");
     game.castProgress = function () return 0.2; end
-    eq(hud.myCast().name, 'Casting', 'a later bar: shown');
+    eq(hud.myCast(), nil, 'a later bar: held a moment');
+    now = now + casting.HOLD;
+    eq(hud.myCast().name, 'Casting', 'then shown');
+    game.castProgress = function () return nil; end
+    eq(hud.myCast(), nil, 'gone');
+    casting.packet_out({ id = 0x037, data = table.concat(use) });
+    game.castProgress = function () return 0.05; end
+    eq(hud.myCast(), nil, 'asked: the game shows its bar at once; none yet');
+    now = now + 0.2;
+    casting.packet_in(refusal(1000, 55));
+    now = now + casting.HOLD;
+    eq(hud.myCast(), nil, 'refused while held: never shown');
     game.castProgress = function () return nil; end
     casting.packet_out({ id = 0x037, data = table.concat(use) });
     casting.packet_in(refusal(1000, 56));

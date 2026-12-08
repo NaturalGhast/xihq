@@ -173,6 +173,7 @@ end
 -- ---------------------------------------------------------------- what you asked for
 
 M.ASKED = 3.0;        -- seconds what you asked for may name the game's bar
+M.HOLD = 0.5;         -- seconds the game's bar shows before the server says what for (or refuses it): no bar yet
 
 local function u16(s, at)
     local a, b = s:byte(at + 1, at + 2);
