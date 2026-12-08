@@ -3,8 +3,10 @@
 * target's colour (blue for anyone friendly, red for an enemy, gold for a sub target being picked). Locked on,
 * brackets turn round the arrow. An optional ring under yourself.
 *
-* Drawn behind XIHQ's windows and balloons, over the game. XIHQ draws over the finished frame, so the ring
-* shows through walls. Shapes are drawn, not textures: no ImGui pushes, a few hundred vertices.
+* Drawn behind XIHQ's windows and balloons, over the game. XIHQ draws over the finished frame (no depth), so
+* the ring is left out where the target's own legs and body cover it on screen, and shows through walls. The
+* arrow sits clear above the head and the game's name. Shapes are drawn, not textures: no ImGui pushes, about
+* a thousand vertices.
 *
 * Settings (settings.ui): target_arrow, target_ring (on), target_self_ring (off), target_mark_size (1),
 * target_mark_alpha (0.9).
@@ -48,9 +50,10 @@ M.sys = {
         local flags = ent:GetRenderFlags0(i) or 0;
         if bit.band(flags, 0x200) == 0 or bit.band(flags, 0x4000) ~= 0 then return nil; end
         local okH, hb = pcall(function () return ent:GetModelHitboxSize(i); end);
+        local okR, race = pcall(function () return ent:GetRace(i); end);
         return { x = ent:GetLocalPositionX(i), y = ent:GetLocalPositionY(i), z = ent:GetLocalPositionZ(i),
             spawn = ent:GetSpawnFlags(i) or 0, size = tonumber(ent:GetModelSize(i)) or 0,
-            hitbox = okH and tonumber(hb) or 0 };
+            hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0 };
     end,
     ---True while locked on to idx (XIHQ's lock, or the game's own).
     locked = function (idx)
@@ -90,13 +93,37 @@ function M.kind(spawn, sub)
     return 'friend';
 end
 
----Height of someone's head (yalms), as targeting's click boxes have it.
+-- The top of the head by race (the game's units, from the feet): measured in game, a Hume's head at 2.9 and
+-- the game's name over it at about 3.25; the others in proportion to theirs.
+M.RACE_H = { [1] = 3.0, [2] = 2.9, [3] = 3.3, [4] = 3.15, [5] = 1.75, [6] = 1.75, [7] = 2.8, [8] = 3.35 };
+M.MOB_K = 1.35;   -- enemies: their model size's height (as targeting's click boxes) times this, as people are
+
+---The top of someone's head (the game's units from the feet).
 function M.height(e)
     if bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 then
-        if (e.size or 0) > 0 then return math.max(1.4, math.min(8, e.size * 2.2)); end
-        return 2.4;
+        if (e.size or 0) > 0 then return math.max(1.4, math.min(8, e.size * 2.2)) * M.MOB_K; end
+        return 2.4 * M.MOB_K;
     end
-    return 2.1;
+    return M.RACE_H[e.race or 0] or 2.9;
+end
+
+M.CLEAR = 0.45;   -- the arrow's point this far over the head: clear of the game's name
+
+---Half the width of someone's legs (the game's units): where the ring passes behind them.
+function M.legs(e, r)
+    if bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 then return math.max(0.3, (r or 1) * 0.55); end
+    return 0.32 * M.height(e) / 2.9;
+end
+
+---How much of a ring point at (x, y) shows, 0-1: none where the body's screen box covers it (cover: { x,
+---half, top, bottom, feather }), fading out over feather pixels at its sides and foot.
+function M.shows(x, y, cover)
+    if not cover then return 1; end
+    if y < cover.top then return 1; end
+    local f = cover.feather;
+    local side = (math.abs(x - cover.x) - cover.half) / f;
+    local below = (y - cover.bottom) / f;
+    return math.max(0, math.min(1, math.max(side, below)));
 end
 
 ---The ring's radius (yalms): the hitbox, else the model's size, else a person's.
@@ -124,7 +151,7 @@ local WHITE = { 1, 1, 1 };
 
 -- ---------------------------------------------------------------- the ring
 
-M.RING_N = 48;                       -- points round the circle
+M.RING_N = 96;                       -- points round the circle (fine enough to pass behind legs)
 M.ARCS, M.GAP = 3, 0.16;             -- arcs, and the share of each third left as a gap
 M.SPIN = 0.35;                       -- radians a second
 
@@ -149,8 +176,9 @@ function M.inArc(k, n)
     return f < 1 - M.GAP;
 end
 
----The ring round (x, y, z): arcs of a band with a soft glow round them and a bright inner edge.
-function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse)
+---The ring round (x, y, z): arcs of a band with a soft glow round them and a bright inner edge, left out
+---where cover (M.shows) hides it.
+function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, cover)
     local n = M.RING_N;
     local turn = t * M.SPIN;
     local band = math.max(0.12, r * 0.13);
@@ -160,15 +188,17 @@ function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse)
     local pa = a * (pulse and (0.82 + 0.18 * math.sin(t * 3.2)) or 1);
     for k = 0, n - 1 do
         local g0, g1 = glow[k], glow[k + 1];
-        if g0 and g1 then
-            dl:AddQuadFilled({ g0[1], g0[2] }, { g0[3], g0[4] }, { g1[3], g1[4] }, { g1[1], g1[2] }, col(tint, 0.13 * pa));
+        local v = g0 and g1 and M.shows((g0[1] + g1[1]) / 2, (g0[2] + g1[2]) / 2, cover) or 0;
+        if v > 0.02 then
+            dl:AddQuadFilled({ g0[1], g0[2] }, { g0[3], g0[4] }, { g1[3], g1[4] }, { g1[1], g1[2] }, col(tint, 0.13 * pa * v));
         end
     end
     for k = 0, n - 1 do
         local q0, q1 = p[k], p[k + 1];
-        if q0 and q1 and M.inArc(k, n) then
-            dl:AddQuadFilled({ q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] }, col(tint, 0.55 * pa));
-            dl:AddLine({ q0[1], q0[2] }, { q1[1], q1[2] }, col(lit, 0.95 * pa), 2 * theme.s);
+        local v = q0 and q1 and M.inArc(k, n) and M.shows((q0[1] + q1[1]) / 2, (q0[2] + q1[2]) / 2, cover) or 0;
+        if v > 0.02 then
+            dl:AddQuadFilled({ q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] }, col(tint, 0.55 * pa * v));
+            dl:AddLine({ q0[1], q0[2] }, { q1[1], q1[2] }, col(lit, 0.95 * pa * v), 2 * theme.s);
         end
     end
 end
@@ -249,15 +279,24 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     local margin = 200;
     if (fx < -margin and hx < -margin) or (fx > sw + margin and hx > sw + margin)
         or (fy < -margin and hy < -margin) or (fy > sh + margin and hy > sh + margin) then return false; end
-    if opts.ring then M.ring(dl, cam, project, e.x, e.y, e.z, M.radius(e) * (opts.ringScale or 1), tint, a, t, true); end
+    local s = theme.s;
+    local k = math.max(1, (fy - hy) / h);   -- pixels a unit, there
+    if opts.ring then
+        local r = M.radius(e) * (opts.ringScale or 1);
+        local half = M.legs(e, r) * k;
+        -- the body's box on screen: the ring goes behind it (its feet reach a little in front of the point)
+        local cover = { x = fx, half = half, top = hy, bottom = fy + 0.2 * k, feather = math.max(3 * s, half * 0.3) };
+        M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, cover);
+    end
     if opts.arrow then
-        local s = theme.s;
-        local k = math.max(1, (fy - hy) / h);   -- pixels a yalm at the head
         local size = M.size();
         local w = math.max(12 * s, math.min(30 * s, 0.32 * k)) * size;
-        local lift = math.max(22 * s, math.min(64 * s, 0.75 * k)) * size;
         local bob = math.sin(t * 2.4) * 3 * s;
-        local px, py = hx, hy - lift + bob;
+        -- the point: M.CLEAR over the head, and never nearer the head than the game's name is tall
+        local tx, ty = project(cam, e.x, e.z - h - M.CLEAR, e.y);
+        if not tx then tx, ty = hx, hy; end
+        ty = math.min(ty, hy - 26 * s);
+        local px, py = tx, ty + bob;
         if py > -margin and py < sh + margin and px > -margin and px < sw + margin then
             local c = M.arrow(dl, px, py, w, tint, a);
             if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, a, t); end

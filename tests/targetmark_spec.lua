@@ -209,4 +209,35 @@ test('/xihq targetmark', function ()
     ok(now:find('size 150%%') and not ch2, now);
 end);
 
+test('the ring passes behind the legs: none of it inside the body box, all of it beside', function ()
+    local cover = { x = 500, half = 40, top = 100, bottom = 400, feather = 10 };
+    eq(M.shows(500, 380, cover), 0, 'over the boots');
+    eq(M.shows(500, 200, cover), 0, 'behind the legs');
+    eq(M.shows(600, 380, cover), 1, 'beside');
+    eq(M.shows(500, 450, cover), 1, 'in front of the feet');
+    eq(M.shows(500, 50, cover), 1, 'over the head');
+    ok(M.shows(545, 380, cover) > 0 and M.shows(545, 380, cover) < 1, 'a soft edge');
+    eq(M.shows(500, 380, nil), 1, 'no cover');
+end);
+
+test('with a level camera the ring has a gap where the target stands', function ()
+    reset({ target_arrow = false });
+    M.main = 7;
+    M.draw();
+    local whole = M.dl.lines;
+    local legs = M.legs;
+    M.legs = function () return 0; end
+    M.draw();
+    M.legs = legs;
+    ok(M.dl.lines > whole, ('fewer edges with legs in front: %d vs %d'):format(whole, M.dl.lines));
+end);
+
+test('the arrow sits over the head and the name: heights by race', function ()
+    eq(M.height({ spawn = 0x01, race = 2 }), 2.9, 'a Hume');
+    ok(M.height({ spawn = 0x01, race = 5 }) < 2, 'a Tarutaru is short');
+    ok(M.height({ spawn = 0x01, race = 8 }) > 3, 'a Galka is tall');
+    eq(M.height({ spawn = 0x02, race = 0 }), 2.9, 'an NPC with no race');
+    ok(M.height({ spawn = 0x10, size = 1 }) > 2.2, 'an enemy');
+end);
+
 return results;
