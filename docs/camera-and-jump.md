@@ -2,7 +2,9 @@
 
 A camera that handles like XIV's or WoW's, and a jump on Space.
 
-<!-- screenshot: mid-jump while running, camera behind the character (animated GIF would suit this) -->
+<p align="center">
+  <img src="<R3-url>" alt="At the top of a jump over a rock in North Gustaberg, the HUD in its default places" width="100%">
+</p>
 
 ## Mouselook
 

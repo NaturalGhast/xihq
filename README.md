@@ -2,6 +2,10 @@
 
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
+<p align="center">
+  <img src="<R1-url>" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the menu bar" width="100%">
+</p>
+
 **Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues),
 with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
@@ -21,6 +25,11 @@ yourself. One key, **Ctrl+Shift+X**, puts the game's own interface back at any t
 - **Every key rebindable**, with Ctrl, Alt and Shift, from two presets.
 - **Click targeting**: click to target, right-click to talk, attack or open.
 
+<p align="center">
+  <img src="<G1-url>" alt="Running across North Gustaberg and jumping up onto the rocks, the camera steered with the mouse" width="100%"><br>
+  <sub>Space to jump, the right mouse button to steer. North Gustaberg.</sub>
+</p>
+
 ### Help test
 
 The aim is that none of XI's own windows, menus or HUD pieces show while XI:HQ is on. If you see one,
@@ -31,8 +40,6 @@ It's made for [XI: Forever Offline](#requirements), an offline XI world on your 
 
 XI:HQ is an unofficial, non-commercial fan project. It contains no game files; the optional look import
 reads them from your own XIV installation.
-
-<!-- screenshot: hero shot: a town scene with the HUD (party list, target bar, hotbars, minimap, chat) and the Character window open -->
 
 ## Highlights
 
@@ -47,8 +54,20 @@ reads them from your own XIV installation.
 - **The Mog House Moogle** in XI:HQ's windows: **Storage** and the **Mog Safe** with drag and drop,
   **Change Jobs** with each job's level, and the **Delivery Box** (Receive and Send).
   [More](docs/windows.md#the-moogle)
+
+<p align="center">
+  <img src="<R4-url>" alt="The Mog House Moogle in XI:HQ's windows: Storage and the Mog Safe beside the Inventory, and the Delivery Box with an item to take" width="100%"><br>
+  <sub>Storage and the Mog Safe (left), the Delivery Box (right).</sub>
+</p>
+
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
   skillchain and magic burst highlights. [More](docs/hotbars.md)
+
+<p align="center">
+  <img src="<R2-url>" alt="A fight in East Ronfaure: a Paralyze cast bar, the Wild Rabbit's target bar, two hotbars and the Battle chat tab" width="100%"><br>
+  <sub>In a fight: the cast bar, the target bar and the hotbars.</sub>
+</p>
+
 - **Macros** in folders, with a tooltip, MP/TP cost, cooldown and job, in their own editor.
   [More](docs/hotbars.md#macros)
 - **Gear sets** on the game's own equip sets, with glamour links. `/equipset` still works.
@@ -154,6 +173,11 @@ It's an import because XIV's art and fonts aren't XI:HQ's to give away. **XI:HQ 
 them**, in its source or its releases. The importer copies them from your own XIV install into your
 Ashita settings folder, where only your copy of XI:HQ reads them. Two switches turn the imported look
 and typefaces on and off, each on its own.
+
+<p align="center">
+  <img src="<R6-url>" alt="The same scene as the top image with the XIV look on: XIV's window art and typefaces on the Character and Inventory windows and the HUD" width="100%"><br>
+  <sub>Optional: the XIV look, imported from your own XIV install.</sub>
+</p>
 
 Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 
