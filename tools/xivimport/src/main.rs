@@ -208,6 +208,7 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
     lua.push_str("return {\n");
     let mut sheets_used = std::collections::BTreeSet::new();
     let mut fonts_done = 0;
+    let mut big = BigSource::default();   // Jupiter_46, the source of the large Jupiter
     for name in FONTS {
         let Ok(b) = res.read(&format!("common/font/{name}.fdt")) else { continue };
         if b.get(0..8) != Some(b"fcsv0100") { continue; }
@@ -221,6 +222,8 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
         let size = f32::from_le_bytes(b[fth + 20..fth + 24].try_into().unwrap());
         let line = u32_at(&b, fth + 24).unwrap_or(0);
         let ascent = u32_at(&b, fth + 28).unwrap_or(0);
+        let is_big = *name == BIG_FROM;
+        if is_big { big.size = size; big.line = line; big.ascent = ascent; }
         let _ = writeln!(lua, "  [{}] = {{ size = {size}, line = {line}, ascent = {ascent}, tw = {tex_w}, th = {tex_h}, g = {{", lua_str(name));
         let mut o = fth + 0x20;   // the glyph table follows the 0x20-byte header
         for _ in 0..count.min(20000) {
@@ -231,6 +234,7 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
             let Some(cp) = utf8_packed(cu) else { continue };
             if !wanted(cp) { continue; }
             sheets_used.insert(ti);
+            if is_big && cp < 0x250 { big.glyphs.push((cp, ti, x, y, w, h, w as i32 + adv as i32, oy as i32)); }
             let _ = writeln!(lua, "    [{cp}] = {{ {ti}, {x}, {y}, {w}, {h}, {}, {oy} }},", w as i32 + adv as i32);
         }
         lua.push_str("  }, k = {");
@@ -244,13 +248,13 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
                 let (Some(lc), Some(rc)) = (utf8_packed(l), utf8_packed(r)) else { continue };
                 if wanted(lc) && wanted(rc) && off != 0 {
                     let _ = write!(lua, " [{}] = {},", lc as u64 * 65536 + rc as u64, off as i32);
+                    if is_big { big.kerning.push((lc as u64 * 65536 + rc as u64, off as i32)); }
                 }
             }
         }
         lua.push_str(" } },\n");
         fonts_done += 1;
     }
-    lua.push_str("}\n");
     // each sheet index: texture file = index / 4 (font1.tex ...), plane = index % 4
     let files: std::collections::BTreeSet<u16> = sheets_used.iter().map(|ti| ti / 4).collect();
     let mut planes_written = 0;
@@ -273,12 +277,118 @@ fn export_fonts(res: &mut ResourceResolver, out: &Path) {
                 let v = u16::from_le_bytes([px[i * 2], px[i * 2 + 1]]);
                 img[i * 4 + 3] = ((v >> shift) & 0xF) as u8 * 17;
             }
+            let ti = f * 4 + plane;
+            if big.glyphs.iter().any(|g| g.1 == ti) {
+                big.planes.insert(ti, (w, h, img.iter().skip(3).step_by(4).copied().collect()));
+            }
             if write_png(&dir.join(format!("font{}_{}.png", f + 1, plane)), w, h, &img).is_ok() { planes_written += 1; }
         }
     }
+    let big_sheets = write_big(&big, &dir, &mut lua);
+    if big_sheets > 0 { fonts_done += 1; planes_written += big_sheets; }
+    lua.push_str("}\n");
     if fs::write(out.join("fonts.lua"), lua).is_ok() {
         println!("{fonts_done} fonts, {planes_written} glyph sheets written");
     }
+}
+
+// The client's largest Jupiter with every letter is 46; drawn as tall as a zone's name on a 4K screen
+// it is blown up nearly four times and blurs. So a large Jupiter is made from it: each glyph enlarged
+// smoothly (Catmull-Rom), its edge sharpened again, packed into sheets of its own.
+const BIG_FROM: &str = "Jupiter_46";
+const BIG_SCALE: u32 = 4;
+const BIG_SHEET: u32 = 2048;
+const BIG_FIRST: u16 = 400;   // its sheets' indices: fonts/font<index / 4 + 1>_<index % 4>.png (font101_0.png ...)
+
+#[derive(Default)]
+struct BigSource {
+    size: f32, line: u32, ascent: u32,
+    glyphs: Vec<(u32, u16, u16, u16, u8, u8, i32, i32)>,   // code point, sheet, x, y, w, h, advance, y offset
+    kerning: Vec<(u64, i32)>,
+    planes: std::collections::HashMap<u16, (u32, u32, Vec<u8>)>,   // sheet -> (w, h, coverage)
+}
+
+fn catmull(p0: f32, p1: f32, p2: f32, p3: f32, t: f32) -> f32 {
+    0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
+}
+
+/// A glyph cell enlarged s times, sharpened: (its width, height, coverage).
+fn enlarge(cov: &[u8], sw: u32, x: u32, y: u32, w: u32, h: u32, s: u32) -> (u32, u32, Vec<u8>) {
+    let at = |cx: i64, cy: i64| -> f32 {
+        if cx < 0 || cy < 0 || cx >= w as i64 || cy >= h as i64 { return 0.0; }
+        cov[((y as i64 + cy) * sw as i64 + x as i64 + cx) as usize] as f32 / 255.0
+    };
+    let (ow, oh) = (w * s, h * s);
+    let half = 1.0 / s as f32;   // the edge's softness, in coverage: about a pixel at the new size
+    let (lo, hi) = (0.5 - half, 0.5 + half);
+    let mut out = vec![0u8; (ow * oh) as usize];
+    for oy in 0..oh {
+        let fy = (oy as f32 + 0.5) / s as f32 - 0.5;
+        let (iy, ty) = (fy.floor() as i64, fy - fy.floor());
+        for ox in 0..ow {
+            let fx = (ox as f32 + 0.5) / s as f32 - 0.5;
+            let (ix, tx) = (fx.floor() as i64, fx - fx.floor());
+            let mut col = [0f32; 4];
+            for (j, c) in col.iter_mut().enumerate() {
+                let yy = iy - 1 + j as i64;
+                *c = catmull(at(ix - 1, yy), at(ix, yy), at(ix + 1, yy), at(ix + 2, yy), tx);
+            }
+            let a = catmull(col[0], col[1], col[2], col[3], ty);
+            let t = ((a - lo) / (hi - lo)).clamp(0.0, 1.0);
+            out[(oy * ow + ox) as usize] = (t * t * (3.0 - 2.0 * t) * 255.0 + 0.5) as u8;
+        }
+    }
+    (ow, oh, out)
+}
+
+/// Writes the large Jupiter's sheets and its entry in fonts.lua; the number of sheets written.
+fn write_big(big: &BigSource, dir: &Path, lua: &mut String) -> u32 {
+    if big.glyphs.len() < 100 || big.size <= 0.0 { return 0; }
+    let s = BIG_SCALE;
+    let mut sheets: Vec<Vec<u8>> = vec![];
+    let (mut px, mut py, mut row_h) = (0u32, 0u32, 0u32);
+    let mut entries = String::new();
+    for &(cp, ti, x, y, w, h, adv, oy) in &big.glyphs {
+        let Some((sw, _, cov)) = big.planes.get(&ti) else { continue };
+        let (gw, gh, mut g) = if w == 0 || h == 0 { (0, 0, vec![]) } else { enlarge(cov, *sw, x as u32, y as u32, w as u32, h as u32, s) };
+        // only the rows with ink (and a pixel either side) go in the sheet
+        let ink = |r: u32| (0..gw).any(|c| g[(r * gw + c) as usize] > 0);
+        let top = (0..gh).find(|&r| ink(r)).map_or(0, |r| r.saturating_sub(1));
+        let bottom = (0..gh).rev().find(|&r| ink(r)).map_or(0, |r| (r + 2).min(gh));
+        let th = bottom.saturating_sub(top);
+        if th > 0 { g = g[(top * gw) as usize..(bottom * gw) as usize].to_vec(); }
+        let (cw, ch) = if th > 0 { (gw, th) } else { (0, 0) };
+        if px + cw + 1 > BIG_SHEET { px = 0; py += row_h + 1; row_h = 0; }
+        if sheets.is_empty() || py + ch + 1 > BIG_SHEET {
+            sheets.push(vec![0u8; (BIG_SHEET * BIG_SHEET) as usize]);
+            px = 0; py = 0; row_h = 0;
+        }
+        let sheet = sheets.last_mut().unwrap();
+        for r in 0..ch {
+            let d = ((py + r) * BIG_SHEET + px) as usize;
+            sheet[d..d + cw as usize].copy_from_slice(&g[(r * cw) as usize..((r + 1) * cw) as usize]);
+        }
+        let index = BIG_FIRST + sheets.len() as u16 - 1;
+        let _ = writeln!(entries, "    [{cp}] = {{ {index}, {px}, {py}, {cw}, {ch}, {}, {} }},", adv * s as i32, oy * s as i32 + top as i32);
+        px += cw + 1;
+        row_h = row_h.max(ch);
+    }
+    let mut written = 0;
+    for (i, sheet) in sheets.iter().enumerate() {
+        let index = BIG_FIRST as u32 + i as u32;
+        let mut img = vec![255u8; (BIG_SHEET * BIG_SHEET * 4) as usize];
+        for (p, &a) in sheet.iter().enumerate() { img[p * 4 + 3] = a; }
+        let name = format!("font{}_{}.png", index / 4 + 1, index % 4);
+        if write_png(&dir.join(name), BIG_SHEET, BIG_SHEET, &img).is_ok() { written += 1; }
+    }
+    if written as usize != sheets.len() { return 0; }
+    let _ = writeln!(lua, "  [\"Jupiter_{}\"] = {{ size = {}, line = {}, ascent = {}, tw = {BIG_SHEET}, th = {BIG_SHEET}, g = {{",
+        (big.size * s as f32).round() as u32, big.size * s as f32, big.line * s, big.ascent * s);
+    lua.push_str(&entries);
+    lua.push_str("  }, k = {");
+    for &(k, off) in &big.kerning { let _ = write!(lua, " [{k}] = {},", off * s as i32); }
+    lua.push_str(" } },\n");
+    written
 }
 
 // ---------------------------------------------------------------- how it is going

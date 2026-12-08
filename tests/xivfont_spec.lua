@@ -69,6 +69,11 @@ test('the typeface a face draws in: Jupiter where it has the text, AXIS where it
     eq(xf.familyOf('Ab', 16, 'label'), 'Jupiter', 'Jupiter');
     eq(xf.familyOf('AB', 16, 'label'), 'AXIS', 'a letter it lacks: AXIS');
     eq(xf.familyOf('\1', 16, 'label'), nil, 'in neither');
+    -- a large one (as the import makes from Jupiter_46): drawn from at a large size, not the small one blown up
+    t.Jupiter_80 = { size = 80, ascent = 64, tw = 256, th = 256, g = g };
+    xf.use(t);
+    eq(select(2, xf.familyOf('Ab', 100, 'label')), 'Jupiter_80', 'large: the large one');
+    eq(select(2, xf.familyOf('Ab', 16, 'label')), 'Jupiter_20', 'small: the small one');
 end);
 
 for k, v in pairs(saved) do package.loaded[k] = v; end

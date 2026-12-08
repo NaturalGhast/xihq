@@ -426,8 +426,14 @@ function M.draw()
         if M.now then
             local L = M.now.lines;
             pcall(function ()
-                require('lib.debug').log('zone title: %s / %s, in %s', tostring(L.region), L.name,
-                    M.faceName(typeFor(L.name, 'name')));
+                local how = typeFor(L.name, 'name');
+                local face = M.faceName(how);
+                if how == 'xiv' then   -- which size of it (Jupiter_184: the large one the import makes)
+                    local sh = imgui.GetIO().DisplaySize.y;
+                    local _, font = xivfont.familyOf(L.name, pxFor(M.NAME_CAP * sh, how), 'label');
+                    if font then face = face .. ' (' .. font .. ')'; end
+                end
+                require('lib.debug').log('zone title: %s / %s, in %s', tostring(L.region), L.name, face);
             end);
         end
     end
