@@ -108,8 +108,32 @@ function M.ext(ev, which)
     return e;
 end
 
----An operand's value: a reference (0x8000 | n) or a local work slot (below 80). Nil when it is the
----zone's work (its place is not known).
+-- The game's own event variables, as its operand reader (FFXiMain.dll, memory dump 2026-12-07) reads them:
+-- 0x1000 + n (n < 0x60), 0x1100 + n (n < 0x40) and 0x1700 + n (n < 0x20) are u32 tables of their own; the
+-- reader's instructions hold each table's address (+0x18, +0x4C, +0x80 from VARS_SIG's start).
+M.VARS_SIG = '3D001100007D2D0500F0FFFF83F8607D0F85C07C0B8B0485????????5EC208005068????????E8????????83C40833C05EC20800'
+    .. '3D001200007D2D0500EFFFFF83F8407D0F85C07C0B8B0485????????5EC208005068????????E8????????83C40833C05EC20800'
+    .. '3D001800007D2D0500E9FFFF83F8207D0F85C07C0B8B0485????????';
+M.VARS = { { 0x1000, 0x60, 0x18 }, { 0x1100, 0x40, 0x4C }, { 0x1700, 0x20, 0x80 } };
+M.findVars = function () return ashita.memory.find('FFXiMain.dll', 0, M.VARS_SIG, 0, 0); end
+M.vars = nil;   -- { { first, count, table }, ... } once found; false when not
+local function vars()
+    if M.vars ~= nil then return M.vars; end
+    M.vars = false;
+    local ok, f = pcall(M.findVars);
+    if not ok or not f or f == 0 then return false; end
+    local mem, out = M.mem(), {};
+    for _, v in ipairs(M.VARS) do
+        local t = mem.read_uint32(f + v[3]);
+        if not t or t == 0 then return false; end
+        out[#out + 1] = { v[1], v[2], t };
+    end
+    M.vars = out;
+    return out;
+end
+
+---An operand's value: a reference (0x8000 | n), a local work slot (below 80) or one of the game's event
+---variables (above). Nil when it is none of those (the zone's work: its place is not known).
 function M.work(ev, v)
     local mem = M.mem();
     if v >= 0x8000 then
@@ -119,6 +143,9 @@ function M.work(ev, v)
     if v < 80 then
         local ext = M.ext(ev);
         return ext ~= 0 and mem.read_uint32(ext + 4 * v) or nil;
+    end
+    for _, t in ipairs(vars() or {}) do
+        if v >= t[1] and v < t[1] + t[2] then return mem.read_uint32(t[3] + 4 * (v - t[1])); end
     end
     return nil;
 end

@@ -289,4 +289,25 @@ test('choice: the game\'s own text wins over the work slots (home point "Telepor
     choice.find, choice.context, choice.shown, choice.zoneName, data.readFile, data.workLocal = unpack(saved);
 end)
 
+-- an operand in the game's event variables (the chocobo word menu's mask is 0x1701)
+test('event operands: the game\'s variables 0x1000, 0x1100 and 0x1700', function ()
+    local F = 0x9000;
+    local m = { [F + 0x18] = 0x20000, [F + 0x4C] = 0x30000, [F + 0x80] = 0x40000,
+        [0x20000 + 4 * 5] = 11, [0x30000 + 4 * 2] = 22, [0x40000 + 4 * 1] = 0x7800 };
+    local saved = { data.mem, data.findVars };
+    data.mem = function () return { read_uint32 = function (a) return m[a] or 0; end }; end
+    data.findVars = function () return F; end
+    data.vars = nil;
+    eq(data.work(1, 0x1005), 11, '0x1000 + 5');
+    eq(data.work(1, 0x1102), 22, '0x1100 + 2');
+    eq(data.work(1, 0x1701), 0x7800, '0x1700 + 1');
+    eq(data.work(1, 0x1720), nil, 'past its table');
+    eq(data.work(1, 0x1800), nil, 'the zone\'s: not known');
+    data.findVars = function () return 0; end
+    data.vars = nil;
+    eq(data.work(1, 0x1701), nil, 'not found: not read');
+    data.mem, data.findVars = unpack(saved);
+    data.vars = nil;
+end)
+
 return results;
