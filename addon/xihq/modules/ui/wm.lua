@@ -245,6 +245,7 @@ local function drawFramed(def, st, sw, sh)
     if began then
         local x, y = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
+        M.framedAt[def.id] = { x, y, x + ww, y + wh, M.frames or 0 };
         local focused = imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if focused and M.stack[#M.stack] ~= def.id then raise(def.id); end
         local dl = imgui.GetWindowDrawList();
@@ -483,6 +484,26 @@ end
 -- What each HUD element did last frame, for /xihq hudcheck.
 M.hudInfo = {};
 
+-- Where each framed window was drawn ({ x0, y0, x1, y1, frame }). Windows are meant to sit over the HUD, but
+-- ImGui keeps a HUD element made after a window was last focused above it (they never come to the front), so
+-- one over a window's corner took the clicks meant for its close button.
+M.framedAt = {};
+
+---True when the mouse is on a framed window open now (as drawn last frame): the HUD takes no clicks there.
+function M.overFramed()
+    if M.overAt == M.frames then return M.over; end
+    M.overAt, M.over = M.frames, false;
+    local mx, my = imgui.GetMousePos();
+    if not mx then return false; end
+    for id, r in pairs(M.framedAt) do
+        if r[5] >= (M.frames or 0) - 1 and state(id).open and mx >= r[1] and mx < r[3] and my >= r[2] and my < r[4] then
+            M.over = true;
+            break;
+        end
+    end
+    return M.over;
+end
+
 local function drawHud(def, st, sw, sh)
     local ed = M.editor and M.editor.on and M.editor;
     local base = M.baseS;
@@ -498,6 +519,7 @@ local function drawHud(def, st, sw, sh)
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;
+    if not ed and M.overFramed() then flags = bit.bor(flags, ImGuiWindowFlags_NoInputs); end   -- the window's click
     local info = M.hudInfo[def.id] or {};
     info.x, info.y, info.w, info.h, info.s = x, y, w, h, s;
     local began = imgui.Begin('###xihq_hud_' .. def.id, { true }, flags);

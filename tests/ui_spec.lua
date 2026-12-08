@@ -2955,6 +2955,48 @@ test('Home Point map: the zone\'s map beside "Teleport where?", on the Home Poin
     hpmap.zoneName, maps.rowsRead, maps.picture, choice.q, choice.box, choice.rows = unpack(saved);
 end);
 
+test('windows: the HUD takes no clicks over an open window, so its close button is never covered', function ()
+    local wm = ui.wm;
+    local wasFlag = rawget(_G, 'ImGuiWindowFlags_NoInputs');
+    rawset(_G, 'ImGuiWindowFlags_NoInputs', 0x200);
+    local realBegin = imgui.Begin;
+    local hud = {};
+    imgui.Begin = function (name, ...)
+        if tostring(name):find('^###xihq_hud_') then hud[name] = select(2, ...); end
+        return realBegin(name, ...);
+    end
+    local ok, err = pcall(function ()
+        wm.open('character');
+        frames(1);
+        local r = wm.framedAt.character;
+        eq(r ~= nil, true, 'where it was drawn kept');
+        local function blocked()
+            hud = {};
+            frames(1);
+            local n, b = 0, 0;
+            for _, f in pairs(hud) do n = n + 1; if bit.band(f or 0, 0x200) ~= 0 then b = b + 1; end end
+            return n, b;
+        end
+        mouse.x, mouse.y = r[3] - 20, r[2] + 15;   -- on its close button
+        local n, b = blocked();
+        eq(n > 0, true, 'HUD drawn'); eq(b, n, 'none of it takes the click');
+        mouse.x, mouse.y = r[1] - 50, r[2] - 50;   -- off the window
+        n, b = blocked();
+        eq(b, 0, 'off the window: the HUD takes clicks');
+        wm.close('character');
+        mouse.x, mouse.y = r[3] - 20, r[2] + 15;
+        frames(1);
+        n, b = blocked();
+        eq(b, 0, 'window closed: the HUD takes clicks there again');
+    end);
+    imgui.Begin = realBegin;
+    rawset(_G, 'ImGuiWindowFlags_NoInputs', wasFlag);
+    mouse.x, mouse.y = 0, 0;
+    wm.close('character');
+    if not ok then error(err, 0); end
+    noErrors();
+end);
+
 test('windows: every framed one resizes by its corner, HUD pieces do not; the map is titled with its area', function ()
     local wm = ui.wm;
     local framed = 0;
