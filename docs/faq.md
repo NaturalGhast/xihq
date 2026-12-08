@@ -1,6 +1,7 @@
 # FAQ
 
 - [Can I use XI:HQ on another server?](#can-i-use-xihq-on-another-server)
+- [Playing on another server](#playing-on-another-server)
 - [How do I get the XIV look?](#how-do-i-get-the-xiv-look)
 - [Does XI:HQ include any XIV files?](#does-xihq-include-any-xiv-files)
 - [How do I get the normal XI interface back?](#how-do-i-get-the-normal-xi-interface-back)
@@ -29,6 +30,22 @@ per character.
 The **jump** never works there: it only works on XI: Forever Offline worlds.
 
 More: [Camera and jump](camera-and-jump.md#on-other-servers).
+
+## Playing on another server
+
+Skillchain windows, resting and regen ticks, and a few other timings can differ between servers. XI:HQ keeps
+a set of rules for each one, and picks them from the address the game was started with:
+
+- your own world or a co-op visit: XI: Forever Offline's,
+- another private server: LandSandBoat's defaults,
+- the live game: retail-like.
+
+To pick other rules (75 era, HorizonXI, ...), open Settings, then **Server**, or type `/xihq server`.
+
+While you play, XI:HQ also measures your casts, the ticks and the skillchains you make, and uses what it
+measured once it has enough. `/xihq server reset` forgets it.
+
+More, and how to write rules for your server: [Playing on another server](servers.md).
 
 ## How do I get the XIV look?
 

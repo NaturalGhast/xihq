@@ -15,6 +15,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq camera on` / `off` | Mouselook. |
 | `/xihq keys wow` / `game` | Movement keys: A/D turn and Q/E strafe, or the game's own. |
 | `/xihq controls [movement\|camera on\|off]` | Movement and camera modes on a server other than XI: Forever Offline's (off until turned on, warned). Alone: how they're set. [More](camera-and-jump.md#on-other-servers) |
+| `/xihq server [reset \| auto \| list \| <profile>]` | The server XI:HQ sees, the rules it uses there and what it learned. `reset`: forget what was learned. A profile name or `auto`: pick the rules. [More](servers.md) |
 | `/xihq others [ask on\|off \| always on\|off]` | Other add-ons that draw what XI:HQ draws (XIUI, Minimap, tparty, distance, ...). Alone: which are loaded and which XI:HQ turned off, and the prompt about them. `ask off`: never ask. `always on`: turn them off whenever XI:HQ loads. What XI:HQ turned off stays off (classic mode and unloading XI:HQ too) until loaded by hand. Plugins (Minimap) are never unloaded: take them out of the startup script. |
 | `/xihq hudlayout [1-4]` | Opens HUD Layout. With a number, switches to that saved layout. `/xihq hud` works too. |
 | `/xihq win <name>` | Shows or hides one window: `character`, `inventory`, `actions`, `system`, `party`, `target`, `parameters`, `hotbar1` to `hotbar10`, `menubar`, and the others by their id. |
