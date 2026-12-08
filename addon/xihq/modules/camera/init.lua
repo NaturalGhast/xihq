@@ -462,6 +462,7 @@ end
 -- centre, it is such a pointer: the move is measured from there, and the cursor is left where it is for the rest
 -- of the look (L.absolute: it may stop at the screen's edge).
 local SNAP_NEAR, SNAP_TIME = 150, 0.5;
+local JUMP = 1.5;   -- a frame's move past this many times the reach is no move (see motion)
 
 ---Keeps the cursor near the centre: sends it there from x, y.
 local function recentre(x, y)
@@ -483,6 +484,8 @@ local function motion()
         -- where it was (the move was blocked). Measure from whichever it is.
         if dist2(x, y, L.centre) <= dist2(x, y, L.warpFrom) then
             dx, dy = x - L.centre[1], y - L.centre[2];
+            -- (got there: a pointer may still put it back, as after SetCursorPos; in game SendInput was the way in use)
+            L.snap = { L.warpFrom[1], L.warpFrom[2], till = M.sys.now() + SNAP_TIME };
             if not W.proven then
                 W.proven = true;
                 debug.log('cursor: %s works', M.sys.move[W.method].name);
@@ -506,6 +509,11 @@ local function motion()
                 debug.log('cursor: put back where it was after a move to the centre (%d,%d): a pointer that says where it is; left where it is for this look', x, y);
             end
         end
+    end
+    -- A move no hand makes in a frame: the cursor put somewhere (a pointer, another program), not moved. Left out.
+    if dx * dx + dy * dy > (L.reach * JUMP) ^ 2 then
+        debug.log('cursor: a jump of %+d,%+d in a frame, left out', dx, dy);
+        dx, dy = 0, 0;
     end
     if L.snap and (L.absolute or M.sys.now() >= L.snap.till) then L.snap = nil; end
     L.last = { x, y };

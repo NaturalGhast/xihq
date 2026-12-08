@@ -1191,6 +1191,41 @@ test('a pointer that says where it is (a stream, a pen) puts the cursor back: no
     buttons[2] = nil; mouse(0x205);
 end);
 
+test('the same pointer with a way that moves the cursor later (SendInput, as in game): no spin', function ()
+    local pending;
+    local savedMove = camera.sys.move;
+    camera.sys.move = { { name = 'queued', later = true, fn = function (x, y) pending = { x, y }; end } };
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    local px = 1500;
+    cursor.x = px;
+    buttons[1] = true; mouse(0x201);                           -- a left drag
+    for _ = 1, 3 do cursor.x = cursor.x + 3; mouse(0x200); camera.update(); end
+    px = cursor.x;
+    local y0 = drawn();
+    for i = 1, 12 do
+        px = px + 10;
+        if pending then cursor.x, cursor.y = pending[1], pending[2]; pending = nil; end   -- the queued move gets there
+        if i % 3 == 0 then cursor.x = px; end                  -- the pointer's own move: back where it points
+        camera.update();
+    end
+    near((drawn()), y0 - 120 * per, 'turned by the 120 px it moved, not the jumps back', 1e-3);
+    buttons[1] = nil; mouse(0x202);
+    camera.sys.move = savedMove;
+end);
+
+test('a jump no hand makes in a frame is left out', function ()
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204);
+    camera.update();
+    local y0 = drawn();
+    camera.L.last = { 1000 - 900, 600 };                       -- (as if the cursor had been put 900 px away)
+    camera.update();
+    near((drawn()), y0, 'no turn');
+    buttons[2] = nil; mouse(0x205);
+end);
+
 -- ---------------------------------------------------------------- left button
 test('a left press is held back: a plain click is given to the game after, a drag never reaches it', function ()
     fresh(0, 0.3);
