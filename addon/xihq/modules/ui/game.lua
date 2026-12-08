@@ -93,6 +93,12 @@ local function logUse(cmd, cur)
 end
 
 function M.use(a)
+    if a.kind == 'gs' then   -- a gear set: put on as the Gear Set List does
+        local n = tonumber(a.id);
+        if not n then return nil; end
+        if not require('modules.ui.windows.gearsets').equip(n) then return nil; end
+        return a.name or ('gear set ' .. n);
+    end
     if a.kind == 'macro' then
         local m = M.macro(a.id);
         if not m then return nil; end
@@ -990,6 +996,12 @@ function M.resolve(slot)
     elseif slot.kind == 'item' then
         local r = M.itemRes(slot.id);
         if r then out.targets, out.charged, out.gear = r.Targets, M.charged(r), M.slotFor(r) ~= nil; end
+    elseif slot.kind == 'gs' then
+        -- a gear set (modules/ui/gearsets): its name now and the item it is shown by; gone when emptied
+        local gs = require('modules.ui.gearsets');
+        local ok, set = pcall(gs.get, tonumber(slot.id));
+        if ok and set then out.name, out.icon = set.name, gs.iconItem(set);
+        else out.gone = true; end
     end
     return out;
 end

@@ -152,6 +152,16 @@ function M.get(n)
     return { n = n, name = g.name, items = g.items, from = 'game' };
 end
 
+---The item a set is shown by (its icon on a hotbar): its main weapon, else its first piece. An id, or nil.
+function M.iconItem(set)
+    if not set or type(set.items) ~= 'table' then return nil; end
+    for slot = 0, 15 do
+        local it = set.items[slot];
+        if it and it.id then return it.id; end
+    end
+    return nil;
+end
+
 ---Every set there is, by number.
 function M.list()
     local out = {};

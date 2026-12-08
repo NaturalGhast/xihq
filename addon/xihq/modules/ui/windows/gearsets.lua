@@ -1,8 +1,9 @@
 --[[
 * XIHQ - Gear Set, as FFXIV's: your sets in a list, a line each (its number, job, name, the highest level its
 * gear needs, its glamour's number, and a warning when a piece isn't with you). Click to choose one,
-* double-click to put it on, right-click for the rest: Equip Set, Reassign Gear (to what you wear now), Move Set
-* Up / Down, Change / Remove Glamour Link, Change Set Name, Delete Set. + saves what you wear as a new set.
+* double-click to put it on (or drag it onto a hotbar slot), right-click for the rest: Equip Set, Reassign
+* Gear (to what you wear now), Move Set Up / Down, Change / Remove Glamour Link, Change Set Name, Delete Set.
+* + saves what you wear as a new set.
 *
 * The sets are the game's own equip sets (modules/ui/gearsets.lua): set 12 here is /equipset 12 in a macro.
 * A glamour link (FFXIV's glamour plate) is another set: putting this one on then locks your look to that one.
@@ -112,10 +113,11 @@ function M.current()
     return sets.last or V.sel;
 end
 
----Puts on set n.
+---Puts on set n. True when asked of the server.
 function M.equip(n)
-    sets.equip(n);
+    local ok = sets.equip(n);
     changed();
+    return ok;
 end
 
 ---Saves what you wear as a new set (the first free number). Returns its number.
@@ -214,6 +216,9 @@ local function row(dl, set, x, y, w, prev, nextN)
     local h = M.ROW * s;
     imgui.SetCursorScreenPos({ x, y });
     local _, _, hover = W.hit('##gs' .. set.n, w, h);
+    -- dragged onto a hotbar slot: the slot puts it on
+    local iid = sets.iconItem(set);
+    W.dragSource({ kind = 'gs', id = set.n, name = set.name, icon = iid and require('modules.ui.gfx').item(iid) or nil });
     local click, rclick = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
     local dbl = hover and imgui.IsMouseDoubleClicked(0);
     local sel = V.sel == set.n;
@@ -255,7 +260,7 @@ local function row(dl, set, x, y, w, prev, nextN)
         V.sel = set.n;
         W.openMenu(('%d  %s'):format(set.n, set.name), M.menuItems(set.n, prev, nextN));
     end
-    if hover and not W.menu then W.tip(M.tipLines(set)); end
+    if hover and not W.menu and not W.drag then W.tip(M.tipLines(set)); end
 end
 
 local function draw(win)

@@ -8132,6 +8132,65 @@ test('gear sets: the Gear Set List docks to Character, opened from its button; o
     end);
 end);
 
+test('gear sets: dragged from the list onto a hotbar slot; its number shown, a click or its key puts it on', function ()
+    withGameSets(function (gs, said, out)
+        local game = require('modules.ui.game');
+        local data = require('modules.ui.hotbars');
+        local hbw = require('modules.ui.windows.hotbar');
+        -- shown by the set's main weapon (else its first piece), named as the set is now
+        local a = game.resolve({ kind = 'gs', id = 2, name = 'old name' });
+        eq(a.name, 'WARTP', "the set's name now"); eq(a.icon, 16465, 'its main weapon');
+        eq(gs.iconItem(gs.get(20)), 12345, 'else its first piece');
+        -- a row of the Gear Set List dragged
+        ui.wm.close('character');
+        ui.onAction('win_gearsets');
+        local realActive, realDragging = imgui.IsItemActive, imgui.IsMouseDragging;
+        imgui.IsItemActive = function () return _G.lastButton == '##gs2'; end
+        imgui.IsMouseDragging = function () return true; end
+        W.drag = nil;
+        frames(1);
+        imgui.IsItemActive, imgui.IsMouseDragging = realActive, realDragging;
+        noErrors();
+        eq(W.drag and W.drag.kind, 'gs', 'a gear set dragged'); eq(W.drag and W.drag.id, 2, 'set 2');
+        ui.wm.close('character');
+        eq(ui.wm.isOpen('gearsets'), false, 'list shut');
+        -- let go over the hotbar: its first slot (the first drawn under the cursor) takes it
+        local was = data.get(1, 1);
+        data.put(1, 1, nil);
+        mouse.x, mouse.y, mouse.down = 120, 150, false;
+        frames(2);
+        noErrors();
+        local slot = data.get(1, 1);
+        eq(slot and slot.kind, 'gs', 'on the bar'); eq(slot and slot.id, 2, 'set 2');
+        -- used (a click or its key): put on as the list does
+        local n = #out;
+        eq(hbw.use(1, 1), true, 'used');
+        eq(#out, n + 1, 'one request'); eq(out[#out].id, 0x051, 'equip'); eq(gs.last, 2, 'worn now');
+        -- a pet bar's slot takes it too (a pet layout showing)
+        local pets = require('modules.ui.pethotbar');
+        local realKey, realJob = pets.showingKey, pets.state.job;
+        pets.showingKey = function () return 'SMN:Test', false; end
+        pets.state.job = 'SMN';
+        local okP, errP = pcall(function ()
+            data.put('pet1', 12, { kind = 'gs', id = 1, name = 'SMNIdle' });
+            local p = data.get('pet1', 12);
+            eq(p and p.kind == 'gs' and p.id, 1, 'on a pet bar');
+        end);
+        pets.showingKey, pets.state.job = realKey, realJob;
+        if type(rawget(S, 'pet_layouts')) == 'table' then S.pet_layouts['SMN:Test'] = nil; end
+        if not okP then error(errP, 0); end
+        -- the set emptied: greyed, its tooltip says so, using it says there is none
+        gs.delete(2);
+        local g = game.resolve(data.get(1, 1));
+        eq(g.gone, true, 'gone');
+        frames(1);
+        noErrors();
+        eq(hbw.use(1, 1), false, 'nothing to put on');
+        eq(said[#said], 'There is no gear set 2.', 'said');
+        data.put(1, 1, was);
+    end);
+end);
+
 test('talk box: a click or Enter while the page is written out shows it whole; the next one goes on', function ()
     local talk = require('modules.ui.windows.talk');
     local realNow, realEv, realU, realPage, realBox, realMsg = talk.now, talk.inEvent, talk.toUtf8, talk.page, talk.box, talk.msg;

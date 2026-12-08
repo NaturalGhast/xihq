@@ -1,9 +1,9 @@
 --[[
 * XIHQ - hotbars, in FFXIV's look: slots for actions and items, used by key (bar 1 on 1-0 to start) or
-* click. Drag actions (from Actions) and items (from Inventory) onto them; drag one off to take it away, or
-* onto another slot to swap. HUD Layout moves and sizes a bar; XIHQ Configuration's Hotbars page turns bars
-* on and off, lays them out (12x1 .. 1x12) and says which page (have arrows to step through the hotbar sets).
-* What is on them is kept per job (modules/ui/hotbars.lua).
+* click. Drag actions (from Actions), items (from Inventory) and gear sets (from the Gear Set List) onto them;
+* drag one off to take it away, or onto another slot to swap. HUD Layout moves and sizes a bar; XIHQ
+* Configuration's Hotbars page turns bars on and off, lays them out (12x1 .. 1x12) and says which page (have
+* arrows to step through the hotbar sets). What is on them is kept per job (modules/ui/hotbars.lua).
 *
 * Drawn with FFXIV's own ActionBar pieces when imported (IconA_Frame: the slot, its frame, the pressed glow,
 * the drop marks; IconA_Recast: the recast sweep; ActionBar: the lock), in colours of its own otherwise. A
@@ -103,6 +103,19 @@ local function slotTip(a)
     if a.kind == 'item' then
         local r = game.itemRes(a.id);
         require('modules.ui.windows.itemtip').tip(r, { count = game.itemCount(a.id), hint = hint });
+        return;
+    end
+    if a.kind == 'gs' then
+        local lines = { { a.gone and ('Gear Set %s'):format(tostring(a.id)) or a.name, theme.C.title, 15 } };
+        if a.gone then
+            lines[#lines + 1] = { 'Empty set', theme.C.bad, 13 };
+        else
+            lines[#lines + 1] = { ('Gear Set %s'):format(tostring(a.id)), theme.C.dim, 13 };
+            local miss = require('modules.ui.windows.gearsets').missing(tonumber(a.id));
+            if #miss > 0 then lines[#lines + 1] = { 'Missing: ' .. table.concat(miss, ', '), theme.C.bad, 13 }; end
+        end
+        lines[#lines + 1] = { (hint:gsub('use', 'equip', 1)), theme.C.dim, 12 };
+        W.tip(lines);
         return;
     end
     require('modules.ui.windows.actiontip').tip(a, hint);
@@ -230,7 +243,7 @@ local function drawBar(bar, win)
         if not (hideEmpty and not slot) then
             imgui.SetCursorScreenPos({ x, y });
             local a = slot and game.resolve(slot);
-            local icon = a and a.kind == 'item' and gfx.item(a.id) or nil;
+            local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and a.icon and gfx.item(a.icon))) or nil;
             local hover, _, rclick, _, box = W.slot(('##hb%d_%d'):format(bar, n), SIZE * s, icon, {
                 draw = function (d, x0, y0, x1, y1, hov) face(d, x0, y0, x1, y1, a, icon, hov); end,
             });
@@ -250,6 +263,9 @@ local function drawBar(bar, win)
                     if not a.gear then
                         W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(game.itemCount(a.id)), theme.C.title, 12, true, true);
                     end
+                elseif a.kind == 'gs' then   -- a gear set: its number; greyed once emptied
+                    none = a.gone == true;
+                    W.textRight(dl, x1 - 3 * s, y1 - 16 * s, tostring(a.id), theme.C.title, 12, true, true);
                 elseif (a.mp or 0) > 0 then
                     W.text(dl, x0 + 3 * s, y1 - 16 * s, tostring(a.mp), M.MP_COLOUR, 12, true, true);
                 end
@@ -280,7 +296,7 @@ local function drawBar(bar, win)
                     if not locked then items[#items + 1] = { 'Remove', function () M.put(set, n, nil); end }; end
                     -- your own icon for it (not items: they have theirs)
                     local icons = require('modules.ui.icons');
-                    if icons.canSet(a) then
+                    if icons.canSet(a) and a.kind ~= 'gs' then
                         local own = { kind = a.kind, id = a.id, name = a.name };
                         items[#items + 1] = { 'Set icon...', function () require('modules.ui.windows.iconpick').pick(own); end };
                         if icons.path(own) then items[#items + 1] = { 'Reset icon', function () icons.reset(own); end }; end
