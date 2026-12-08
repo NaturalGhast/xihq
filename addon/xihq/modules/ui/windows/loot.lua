@@ -1,7 +1,7 @@
 --[[
 * XIHQ - the Treasure Pool: what's in the pool, oldest first, each with its icon (its tooltip on hover), the time
-* it has left, your lot and the best lot so far; Lot and Pass on each, Pass All under them. A HUD element (moved
-* and sized in HUD Layout), shown while the pool has something. It opens by itself when something drops (unless
+* it has left, your lot and the best lot so far; Lot and Pass on each, Lot All and Pass All under them. A HUD
+* element (moved and sized in HUD Layout), shown while the pool has something. It opens by itself when something drops (unless
 * that's turned off: then it stays a one-line notice, clicked to open), and its title bar folds it back to that.
 * The pool and the clicks are modules/ui/loot's; the game prints the results in chat.
 --]]
@@ -165,11 +165,14 @@ local function draw(win)
     for _, it in ipairs(loot.list()) do
         y = row(dl, it, win.x, y, win.w, now, out, okMe and me or 0);
     end
-    -- Pass All, and why a click did nothing
+    -- Lot All and Pass All, and why a click did nothing
     local fy = win.y + win.h - M.FOOT * s;
     theme.rule(dl, win.x + 8 * s, win.x + win.w - 8 * s, fy);
     local bw, bh = 96 * s, M.BTN_H * s;
-    imgui.SetCursorScreenPos({ win.x + win.w - 8 * s - bw, fy + (M.FOOT * s - bh) / 2 });
+    local by = fy + (M.FOOT * s - bh) / 2;
+    imgui.SetCursorScreenPos({ win.x + win.w - 8 * s - 2 * bw - 6 * s, by });
+    if W.button('##lootlotall', 'Lot All', bw, bh, loot.lottable() == 0) then loot.lotAll(); end
+    imgui.SetCursorScreenPos({ win.x + win.w - 8 * s - bw, by });
     if W.button('##lootpassall', 'Pass All', bw, bh, loot.undecided() == 0) then loot.passAll(); end
     local note = loot.note;
     if note and loot.now() - note.t < M.NOTE_FOR then

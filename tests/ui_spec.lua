@@ -9326,7 +9326,7 @@ test('talk: at the title screen and character select none of the game menus are 
 end);
 
 
-test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass All only on clicks', function ()
+test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass All, Lot All only on clicks', function ()
     local loot = require('modules.ui.loot');
     local lw = require('modules.ui.windows.loot');
     local net = require('modules.ui.net');
@@ -9370,6 +9370,10 @@ test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass
     clickId = '##lootpassall'; frames(1); clickId = nil; frames(1); noErrors();
     eq(#packets, 2, 'Pass All: the one not lotted');
     eq(packets[2].id, 0x042); eq(packets[2].data[5], 1, 'slot 1');
+    find(3, 4112);
+    clickId = '##lootlotall'; frames(1); clickId = nil; frames(1); noErrors();
+    eq(#packets, 3, 'Lot All: the one not decided');
+    eq(packets[3].id, 0x041); eq(packets[3].data[5], 3, 'slot 3');
     clickId = '##loothead'; frames(1); clickId = nil;
     eq(lw.V.open, false, 'the title folds it');
     frames(1); noErrors();
@@ -9381,12 +9385,12 @@ test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass
     -- emptied: gone, and folded for the next drop
     S.loot_open = nil;
     lw.V.open = true;
-    gone(0); gone(1); gone(2);
+    gone(0); gone(1); gone(2); gone(3);
     lw.tick();
     eq(lw.V.open, false, 'folded');
     frames(1); noErrors();
     eq(wm.hudInfo.loot.show, false, 'not shown');
-    eq(#packets, 2, 'no more sent');
+    eq(#packets, 3, 'no more sent');
     end);
     imgui.IsItemClicked = realClicked;
     loot.reset();

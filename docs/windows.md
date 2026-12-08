@@ -126,8 +126,9 @@ When something drops, the **Treasure Pool** opens on its own and lists what's in
 - each item's icon (hover it for the item's tooltip and who has lotted or passed), its name and a bar with
   the time it has left. An item stays 5 minutes, or until everyone has lotted or passed.
 - your lot (or *Passed*) and the best lot so far, with who holds it.
-- **Lot** and **Pass** on each item, and **Pass All** for every item you haven't lotted or passed yet.
-  Lot is greyed for a Rare item you already have. Passing after lotting takes your lot back.
+- **Lot** and **Pass** on each item. **Lot All** and **Pass All** do the same for every item you haven't
+  lotted or passed yet (Lot All leaves a Rare item you already have). Lot is greyed for a Rare item you
+  already have. Passing after lotting takes your lot back.
 - When the pool is full (10/10), the next drop pushes out the oldest item that isn't Rare or Ex. That item
   shows *Out on next drop*.
 

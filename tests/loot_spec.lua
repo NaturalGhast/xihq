@@ -193,6 +193,29 @@ test('Pass All: every item not lotted or passed yet, nothing else', function ()
     eq(loot.passAll(), 0, 'waiting for answers: none again');
 end);
 
+test('Lot All: every item not lotted or passed yet that can be lotted, nothing else', function ()
+    reset();
+    find(0, 4112); find(1, 17440); find(2, 1126); find(3, 13014); find(4, 4112);
+    G.owned[1126] = 1;   -- a Rare one you have: left
+    lot(1, { curId = ME, cur = 300, curName = 'Tester' });
+    lot(4, { curId = ME, cur = 0xFFFF, curName = 'Tester' });
+    eq(loot.lottable(), 2, 'two can be lotted');
+    eq(loot.lotAll(), 2, 'two lotted');
+    local slots = {};
+    for _, p in ipairs(G.sent) do eq(p.id, 0x041, 'lots only'); slots[#slots + 1] = p.t[5]; end
+    table.sort(slots);
+    eq(table.concat(slots, ','), '0,3', 'the undecided ones you can lot');
+    eq(loot.lotAll(), 0, 'waiting for answers: none again');
+    eq(loot.lottable(), 0);
+    -- only the Rare one left: nothing sent, and why
+    reset();
+    find(0, 1126);
+    G.owned[1126] = 1;
+    eq(loot.lotAll(), 0);
+    eq(#G.sent, 0, 'nothing sent');
+    eq(loot.note.text, 'Rare: you have one', 'said why');
+end);
+
 test('the pool full: the oldest that is neither Rare nor Ex goes on the next drop', function ()
     reset();
     eq(loot.nextOut(), nil, 'not full');

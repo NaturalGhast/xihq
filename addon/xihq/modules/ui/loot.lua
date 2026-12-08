@@ -350,6 +350,31 @@ function M.tick()
     M.closeNative();
 end
 
+---Lot on every item not lotted or passed yet that can be lotted (a click on Lot All). How many were sent;
+---a Rare item you already have is left (and said, when it's all there was).
+function M.lotAll()
+    local n, skipped = 0, 0;
+    for _, it in ipairs(M.list()) do
+        if it.mine == nil then
+            local ok, why = M.canLot(it);
+            if ok then
+                if M.lot(it.slot) then n = n + 1; end
+            elseif why then
+                skipped = skipped + 1;
+            end
+        end
+    end
+    if n == 0 and skipped > 0 then say('Rare: you have one', true); end
+    return n;
+end
+
+---Items Lot All would lot now.
+function M.lottable()
+    local n = 0;
+    for _, it in pairs(M.items) do if it.mine == nil and M.canLot(it) then n = n + 1; end end
+    return n;
+end
+
 ---Items not lotted or passed yet.
 function M.undecided()
     local n = 0;

@@ -119,8 +119,8 @@ What XI:HQ turns off stays off, in classic mode and after XI:HQ unloads, until y
 
 ## Does XI:HQ lot or pass for me?
 
-No. **Lot**, **Pass** and **Pass All** in the [Treasure Pool](windows.md#treasure-pool) send only when you
-click them. There's no automatic lotting.
+No. **Lot**, **Pass**, **Lot All** and **Pass All** in the [Treasure Pool](windows.md#treasure-pool)
+send only when you click them. There's no automatic lotting.
 
 ## Can I change the keys?
 
