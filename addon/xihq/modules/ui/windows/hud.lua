@@ -1097,10 +1097,33 @@ end
 
 M.PET_SUB = 36;   -- its row's height (1080p px)
 
----Your pet: { index, name, hpp, mpp, tp }, or nil. Which entity it is: the pet hotbar's reader (pethotbar.pet).
+M.PET_RANGE = 50;   -- yalms: a member's pet farther than this from them is not theirs (a stale index)
+
+---Whether the pet entity at idx is still in the world: there, drawn (render flag 0x200), alive (HP above 0, not
+---dead: status 2 / 3), and, given its owner's index (owner), within PET_RANGE of them. An owner's pet index
+---can outlive the pet: another player's isn't cleared when it's dismissed.
+function M.petLive(ent, idx, owner)
+    if (idx or 0) == 0 then return false; end
+    if ent.GetRawEntity and ent:GetRawEntity(idx) == nil then return false; end
+    if bit.band(tonumber(ent:GetRenderFlags0(idx)) or 0, 0x200) == 0 then return false; end
+    if (tonumber(ent:GetHPPercent(idx)) or 0) <= 0 then return false; end
+    local st = tonumber(ent:GetStatus(idx)) or 0;
+    if st == 2 or st == 3 then return false; end
+    if owner and owner ~= 0 and bit.band(tonumber(ent:GetRenderFlags0(owner)) or 0, 0x200) ~= 0 then
+        local dx = (tonumber(ent:GetLocalPositionX(idx)) or 0) - (tonumber(ent:GetLocalPositionX(owner)) or 0);
+        local dy = (tonumber(ent:GetLocalPositionY(idx)) or 0) - (tonumber(ent:GetLocalPositionY(owner)) or 0);
+        if dx * dx + dy * dy > M.PET_RANGE * M.PET_RANGE then return false; end
+    end
+    return true;
+end
+
+---Your pet: { index, name, hpp, mpp, tp }, or nil. Which entity it is: the pet hotbar's reader (pethotbar.pet);
+---only while that entity is still in the world (M.petLive).
 function M.myPet()
     local ok, pet = pcall(function () return require('modules.ui.pethotbar').pet(); end);
     if not ok or not pet or (pet.name or '') == '' then return nil; end
+    local live, isLive = pcall(function () return M.petLive(AshitaCore:GetMemoryManager():GetEntity(), pet.index); end);
+    if live and not isLive then return nil; end
     local out = { index = pet.index, name = pet.name, hpp = 0, mpp = 0, tp = 0 };
     pcall(function ()
         local mm = AshitaCore:GetMemoryManager();
@@ -1132,18 +1155,28 @@ function M.petSub()
     return M.myPet();
 end
 
+-- Each member's pet as first seen at its index: { idx, sid }, by the member's server id. Another entity given
+-- that index later (a new server id while their pet index stays the same) is not their pet.
+local petSeen = {};
+
 ---A party member's pet: { index, name, hpp } (yours: M.myPet, with mpp and tp), or nil. Found from their
----entity (its pet's index); only while they're in your zone. MP and TP are left out: the game sends them for
----your own pet only.
+---entity (its pet's index); only while they're in your zone and the pet is still in the world (M.petLive: their
+---pet index isn't cleared when it's dismissed), and while that index holds the entity first seen there. MP and
+---TP are left out: the game sends them for your own pet only.
 function M.memberPet(p)
     if p.slot == 0 then return M.myPet(); end
     if not p.here or (p.index or 0) == 0 then return nil; end
+    local key = p.serverId ~= 0 and p.serverId or p.name;
     local ok, r = pcall(function ()
         local ent = AshitaCore:GetMemoryManager():GetEntity();
         local idx = tonumber(ent:GetPetTargetIndex(p.index)) or 0;
-        if idx == 0 then return nil; end
+        if idx == 0 then petSeen[key] = nil; return nil; end
         local name = ent:GetName(idx) or '';
-        if name == '' then return nil; end
+        if name == '' or not M.petLive(ent, idx, p.index) then return nil; end
+        local sid = tonumber(ent:GetServerId(idx)) or 0;
+        local seen = petSeen[key];
+        if seen and seen.idx == idx and seen.sid ~= sid then return nil; end   -- the index given to another
+        if not seen or seen.idx ~= idx then petSeen[key] = { idx = idx, sid = sid }; end
         return { index = idx, name = name, hpp = tonumber(ent:GetHPPercent(idx)) or 0 };
     end);
     return ok and r or nil;

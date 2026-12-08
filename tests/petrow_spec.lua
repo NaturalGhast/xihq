@@ -46,6 +46,8 @@ local timers = { [173] = 42, [174] = 0, [102] = 75 };   -- seconds left by recas
 local members = 1;                                       -- how many in your party (you: slot 0, index 1)
 local petOf = {};                                        -- a member's entity index -> their pet's
 local petName = { [9] = 'Carbuncle' };
+-- an entity's state by index (unset: there, drawn, alive, at the origin)
+local gone, flags, hpOf, statusOf, posX, sidOf = {}, {}, {}, {}, {}, {};
 local function member(k, i)
     if k == 'GetMemberIsActive' then return i < members and 1 or 0; end
     if k == 'GetMemberName' then return i < members and ('Member' .. i) or ''; end
@@ -56,9 +58,14 @@ AshitaCore = {
     GetMemoryManager = function ()
         return {
             GetEntity = function ()
-                return setmetatable({ GetHPPercent = function (_, i) return i == 9 and 64 or (i >= 20 and 30 + i or 100); end,
+                return setmetatable({ GetHPPercent = function (_, i) return hpOf[i] or (i == 9 and 64 or (i >= 20 and 30 + i or 100)); end,
                     GetName = function (_, i) return petName[i] or 'Natghast'; end,
-                    GetPetTargetIndex = function (_, i) return petOf[i] or 0; end },
+                    GetPetTargetIndex = function (_, i) return petOf[i] or 0; end,
+                    GetRawEntity = function (_, i) if gone[i] then return nil; end return {}; end,
+                    GetRenderFlags0 = function (_, i) return flags[i] or 0x200; end,
+                    GetStatus = function (_, i) return statusOf[i] or 0; end,
+                    GetLocalPositionX = function (_, i) return posX[i] or 0; end,
+                    GetServerId = function (_, i) return sidOf[i] or (0x1000000 + i); end },
                     { __index = function () return function () return 0; end; end });
             end,
             GetPlayer = function ()
@@ -203,6 +210,57 @@ local ok, err = pcall(function ()
         eq(nSub, 6, 'six pet rows, each its own');
         eq(targeted[9] and targeted[21] and targeted[25] and true, true, 'clicked: each targeted');
         members, petOf = 1, {};
+    end);
+
+    test('a pet gone from the world: no row, though its index stays (dismissed, dead, far, reused)', function ()
+        members = 2;
+        petOf[2], petName[21] = 21, 'Wyvern';
+        local function theirs()
+            local list = require('modules.ui.game').party();
+            local p = hud.memberPet(list[2]);
+            return p and p.name or 'none';
+        end
+        eq(theirs(), 'Wyvern', 'called');
+        flags[21] = 0;
+        eq(theirs(), 'none', 'dismissed: its index kept, the entity no longer drawn');
+        flags[21] = nil;
+        gone[21] = true;
+        eq(theirs(), 'none', 'no entity there');
+        gone[21] = nil;
+        hpOf[21] = 0;
+        eq(theirs(), 'none', 'HP 0');
+        hpOf[21] = nil;
+        statusOf[21] = 2;
+        eq(theirs(), 'none', 'dead');
+        statusOf[21] = nil;
+        posX[21] = 80;
+        eq(theirs(), 'none', '80 yalms from its owner: not theirs');
+        posX[21] = 30;
+        eq(theirs(), 'Wyvern', '30 yalms: theirs');
+        posX[21] = nil;
+        eq(theirs(), 'Wyvern', 'called again');
+        sidOf[21] = 0x1000999;
+        eq(theirs(), 'none', 'the index given to another entity');
+        sidOf[21] = nil;
+        petOf[2] = nil;
+        eq(theirs(), 'none', 'released');
+        petOf[2] = 21;
+        eq(theirs(), 'Wyvern', 'called again after release');
+        -- the drawn list: the row goes, and the height with it (you without a pet)
+        pet = nil;
+        flags[21] = 0;
+        eq(hud.partyHeight(), hud.PARTY_ROW * 2 + (hud.partyTitle(2) ~= '' and hud.PARTY_HEAD or 0), 'no pet rows: dismissed');
+        flags[21] = nil;
+        -- yours too
+        pet = { index = 9, name = 'Carbuncle' };
+        eq(hud.myPet() ~= nil, true, 'yours: out');
+        flags[9] = 0;
+        eq(hud.myPet(), nil, 'yours: no longer drawn');
+        flags[9] = nil;
+        hpOf[9] = 0;
+        eq(hud.myPet(), nil, 'yours: HP 0');
+        hpOf[9] = nil;
+        members, petOf, petName[21] = 1, {}, nil;
     end);
 end);
 if not ok then results.fail[#results.fail + 1] = 'setup: ' .. tostring(err); end
