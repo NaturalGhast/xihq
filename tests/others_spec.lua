@@ -217,7 +217,7 @@ test('what XIHQ turned off stays off: classic mode, XIHQ on again and unloading 
     eq(#ran, 0, 'unloading XIHQ loads nothing');
     -- XIHQ loaded again: they are not loaded, so nothing is asked or run
     fresh();
-    addons = { 'distance', 'fps', 'xiris' }; plugins = { 'addons', 'Nameplate' };
+    addons = { 'fps', 'xiris' }; plugins = { 'addons', 'Nameplate' };
     others.tick();
     eq(others.asking, nil, 'reloaded: nothing to ask about');
     eq(#ran, 0, 'reloaded: nothing run');
