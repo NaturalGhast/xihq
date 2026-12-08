@@ -119,16 +119,25 @@ local function drawParams(win)
     paramBar(dl, at[2][1], at[2][2], y, 'MP', me.mp, me.mpp / 100, theme.C.mp, s);
     paramBar(dl, at[3][1], at[3][2], y, 'TP', me.tp, math.min(me.tp, 3000) / 3000,
         me.tp >= M.TP_READY and M.TP_READY_COL or M.TP_COL, s, 3);
+    -- Regen / Refresh / Regain: each on its own bar
+    local bars = { hp = at[1], mp = at[2], tp = at[3] };
+    for _, t in ipairs(M.tickTimers()) do
+        local b = bars[t.stat];
+        if b then M.barTick(dl, b[1], b[2], y, M.PARAM_BAR * s, t, M.tickCol(t.key), s); end
+    end
 end
 
 -- ---------------------------------------------------------------- tick timers
--- Left of HP: when the next resting and Regen / Refresh / Regain ticks land (ticks.lua), a ring filling toward
--- each, the seconds left in it, its name over it. Hidden when nothing ticks.
+-- When the next ticks land (ticks.lua). Regen, Refresh and Regain on their bars: a thin line over the bar
+-- sweeping toward the next tick, a short glow round the bar when it lands (every source on a bar shares the
+-- server's one beat). Resting: a ring left of the bars (its own HUD element). Each can be turned off
+-- (settings.ui.tick_rest / tick_regen / tick_refresh / tick_regain).
 
 local ticks = require('modules.ui.ticks');
-M.TICK_ITEM, M.TICK_R = 46, 13;     -- each one's width; its ring's radius (1080p px)
-M.TICK_N = 4;
+M.TICK_ITEM, M.TICK_R = 46, 13;     -- the rest ring's box width; its radius (1080p px)
 M.TICK_REST_COL = { 1.00, 0.88, 0.55, 1 };
+M.TICK_LINE = 2;                    -- the sweep's thickness
+M.TICK_PULSE = 0.6;                 -- how long a tick's glow lasts (s)
 
 ---Each kind's colour: rest gold, the rest their bar's (HP, MP, TP).
 function M.tickCol(key)
@@ -138,10 +147,50 @@ function M.tickCol(key)
     return M.TICK_REST_COL;
 end
 
+---Whether a kind's indicator is on (settings.ui.tick_<key>; on unless turned off).
+function M.tickOn(key)
+    local S = require('modules.ui.wm').S;
+    return not (type(S) == 'table' and rawget(S, 'tick_' .. key) == false);
+end
+
+---What's ticking, those turned off left out.
+function M.tickTimers()
+    local out = {};
+    for _, t in ipairs(ticks.poll()) do if M.tickOn(t.key) then out[#out + 1] = t; end end
+    return out;
+end
+
+---The rest timer, when resting and it's on.
+function M.restTimer()
+    for _, t in ipairs(M.tickTimers()) do if t.key == 'rest' then return t; end end
+    return nil;
+end
+
 ---The seconds left as shown in the ring: "7", "1" (up), "" when not known.
 function M.tickText(left)
     if not left then return ''; end
     return tostring(math.max(1, math.ceil(left - 0.05)));
+end
+
+---A bar's tick: a thin line just over its frame, from its left toward the next tick (frac of its width), and
+---for a moment after a tick a glow round the bar. The numbers under the bar are left clear.
+function M.barTick(dl, x0, x1, y, h, t, col, s)
+    local frame = h * 0.25;                       -- the imported frame stands this far above the bar
+    local ly1 = y - frame - 1 * s;
+    local ly0 = ly1 - M.TICK_LINE * s;
+    if t.left and t.frac then
+        local a = t.sure and 0.8 or 0.35;
+        local lit = { col[1] + (1 - col[1]) * 0.35, col[2] + (1 - col[2]) * 0.35, col[3] + (1 - col[3]) * 0.35 };
+        dl:AddRectFilled({ x0, ly0 }, { x1, ly1 }, theme.u32({ 0, 0, 0 }, 0.35), M.TICK_LINE * s);
+        local fx = x0 + (x1 - x0) * math.max(0, math.min(1, t.frac));
+        if fx > x0 + 0.5 then dl:AddRectFilled({ x0, ly0 }, { fx, ly1 }, theme.u32(lit, a), M.TICK_LINE * s); end
+    end
+    if t.pulse and t.pulse >= 0 and t.pulse < M.TICK_PULSE then
+        local k = 1 - t.pulse / M.TICK_PULSE;
+        local g = 2 * s * (1 + (1 - k));
+        dl:AddRect({ x0 - g, y - frame - g * 0.5 }, { x1 + g, y + h + frame + g * 0.5 }, theme.u32(col, 0.55 * k),
+            (h + 2 * frame) / 2 + g, 0, 2 * s);
+    end
 end
 
 ---A ring at cx, cy filled frac of the way round from the top, clockwise.
@@ -162,23 +211,24 @@ function M.tickRing(dl, cx, cy, r, frac, col, sure, s)
     end
 end
 
-local function drawTicks(win)
+-- Resting: "Rest" over a ring filling toward the next heal, the seconds left in it.
+local function drawRest(win)
     local s, dl = win.s, win.dl;
-    local list = ticks.poll();
-    local item, r = M.TICK_ITEM * s, M.TICK_R * s;
-    local right = win.x + win.w;
-    for i, t in ipairs(list) do
-        if i > M.TICK_N then break; end
-        local cx = right - (i - 0.5) * item;   -- from the HP bar outward
-        local col = M.tickCol(t.key);
-        W.textCentre(dl, cx, win.y + 2 * s, t.label, col, 12, 'label');
-        local cy = win.y + (M.PARAM_TAG + 17) * s;
-        M.tickRing(dl, cx, cy, r, t.frac, col, t.sure, s);
-        local txt = M.tickText(t.left);
-        if txt ~= '' then
-            local tw, th = W.measure(txt, 14, 'number');
-            W.text(dl, cx - tw / 2, cy - th / 2, txt, { 1, 1, 1, t.sure and 1 or 0.6 }, 14, 'number');
-        end
+    local t = M.restTimer();
+    if not t then return; end
+    local cx = win.x + win.w / 2;
+    local col = M.tickCol('rest');
+    W.textCentre(dl, cx, win.y + 2 * s, t.label, col, 12, 'label');
+    local cy = win.y + (M.PARAM_TAG + 17) * s;
+    M.tickRing(dl, cx, cy, M.TICK_R * s, t.frac, col, t.sure, s);
+    if t.pulse and t.pulse < M.TICK_PULSE then
+        dl:AddCircle({ cx, cy }, (M.TICK_R + 2 + 3 * t.pulse / M.TICK_PULSE) * s,
+            theme.u32(col, 0.6 * (1 - t.pulse / M.TICK_PULSE)), 32, 2 * s);
+    end
+    local txt = M.tickText(t.left);
+    if txt ~= '' then
+        local tw, th = W.measure(txt, 14, 'number');
+        W.text(dl, cx - tw / 2, cy - th / 2, txt, { 1, 1, 1, 1 }, 14, 'number');
     end
 end
 
@@ -1214,10 +1264,10 @@ function M.defs()
           visible = function () return game.me() ~= nil; end },
         { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 560, h = 56, x = 0.5, anchorX = 0.5, y = 0.92, draw = drawParams,
           stack = 'bottom', stackOrder = -1 },
-        -- left of HP: the next resting and Regen / Refresh / Regain ticks
-        { id = 'ticks', label = 'Tick Timers', hud = true, w = M.TICK_N * M.TICK_ITEM, h = 56,
-          x = 0.5, anchorX = 1, y = 0.92, beside = { id = 'parameters', gap = 8 }, draw = drawTicks,
-          visible = function () return #ticks.poll() > 0; end },
+        -- left of HP: the next resting tick (Regen / Refresh / Regain are on the bars)
+        { id = 'ticks', label = 'Rest Tick', hud = true, w = M.TICK_ITEM, h = 56,
+          x = 0.5, anchorX = 1, y = 0.92, beside = { id = 'parameters', gap = 8 }, draw = drawRest,
+          visible = function () return M.restTimer() ~= nil; end },
         -- top centre, over the target bar: buffs left of the middle, debuffs right of it; more rows go up
         { id = 'buffs', label = 'Buffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW,
           x = 0.495, anchorX = 1, y = 0.072, anchorY = 1,

@@ -5,8 +5,9 @@
 *   resting   /heal starts a "healing" effect that ticks every HEALING_TICK_DELAY seconds (server\settings\map.lua,
 *             10 by default) from when it began; the first tick heals nothing, so HP and MP first come up after
 *             two of them (20 s), then on each one.
-*   regen     Regen, Refresh and Regain (spells, gear, food, Auto-Regen...) are all the same thing to the server:
-*             one clock per character, every 3 s or a little more, adding HP, MP and TP together.
+*   regen     Regen, Refresh and Regain (spells, songs, Meditate, gear, food, Auto-Regen...) are all the same
+*             thing to the server: one clock per character, every 3 s or a little more, adding HP, MP and TP
+*             together. So every source on a bar ticks on one beat.
 *
 * Nothing tells the client when a tick is due, so the times are synced to what it does see: your HP, MP and TP
 * coming up. A rise on the expected beat re-anchors the beat (and, for regen, refines its period); two rises a
@@ -26,16 +27,17 @@ M.REST_TOL = 1.0;
 M.STALE = 30;             -- no tick seen this long: the beat is a guess
 
 M.KINDS = {
-    { key = 'regen', stat = 'hp', label = 'Regen', ids = { [42] = true, [233] = true, [539] = true } },
-    { key = 'refresh', stat = 'mp', label = 'Refresh', ids = { [43] = true, [234] = true, [541] = true } },
-    { key = 'regain', stat = 'tp', label = 'Regain', ids = { [170] = true } },
+    -- the statuses that add it (Paeon, Ballad and Meditate too); gear, food and the rest: seen ticking
+    { key = 'regen', stat = 'hp', label = 'Regen', ids = { [42] = true, [195] = true, [233] = true, [539] = true } },
+    { key = 'refresh', stat = 'mp', label = 'Refresh', ids = { [43] = true, [196] = true, [234] = true, [541] = true } },
+    { key = 'regain', stat = 'tp', label = 'Regain', ids = { [170] = true, [801] = true } },
 };
 
 M.clock = function () return os.clock(); end
 
 function M.reset()
     M.prev, M.rest, M.ids = nil, nil, {};
-    M.regen = { period = M.REGEN_DEFAULT, cand = {}, last = {}, seen = {} };
+    M.regen = { period = M.REGEN_DEFAULT, cand = {}, last = {}, seen = {}, pulse = {} };
 end
 M.reset();
 
@@ -75,14 +77,14 @@ local function noteRegen(G, stat, d, now)
 end
 
 -- HP / MP / TP came up by d: a rest tick, a regen tick, or neither.
-local function rise(stat, d, now)
+local function rise(stat, d, now, beatOnly)
     local R, G = M.rest, M.regen;
     -- resting: HP and MP come up on its beat
     if R and stat ~= 'tp' then
         if R.synced and math.abs(now - R.at) <= 0.25 then return 'rest'; end   -- the other of HP / MP, same tick
         local n = math.floor((now - R.at) / R.period + 0.5);
         if n >= R.minN and math.abs(now - (R.at + n * R.period)) <= M.REST_TOL then
-            R.at, R.minN, R.synced, R.cand = now, 1, true, nil;
+            R.at, R.minN, R.synced, R.cand, R.pulse = now, 1, true, nil, now;
             return 'rest';
         end
     end
@@ -95,13 +97,15 @@ local function rise(stat, d, now)
                 G.at = now;
             end
             if n ~= 0 or not G.last[stat] or G.last[stat].t < now - 0.5 then noteRegen(G, stat, d, now); end
+            G.pulse[stat] = now;
             return 'regen';
         end
     end
+    if beatOnly then return nil; end
     -- resting, off the beat (loaded mid-rest, or it slipped): two rises a rest beat apart re-anchor it
     if R and stat ~= 'tp' then
         if R.cand and math.abs(now - R.cand - R.period) <= M.REST_TOL then
-            R.at, R.minN, R.synced, R.cand = now, 1, true, nil;
+            R.at, R.minN, R.synced, R.cand, R.pulse = now, 1, true, nil, now;
             return 'rest';
         end
         if not R.cand or now - R.cand > 0.25 then R.cand = now; end
@@ -113,6 +117,7 @@ local function rise(stat, d, now)
         G.at, G.cand[stat] = now, nil;
         G.last[stat] = c;
         noteRegen(G, stat, d, now);
+        G.pulse[stat] = now;
         return 'regen';
     end
     G.cand[stat] = { t = now, d = d };
@@ -133,15 +138,15 @@ function M.update(now, s)
     if p then
         for _, stat in ipairs({ 'hp', 'mp', 'tp' }) do
             local d = (s[stat] or 0) - (p[stat] or 0);
-            -- (HP from 0 is a raise, not a tick)
-            if d > 0 and not (stat == 'tp' and s.engaged) and not (stat == 'hp' and (p.hp or 0) == 0) then rise(stat, d, now); end
+            -- HP from 0 is a raise, not a tick; TP while engaged comes from hits too: only on a known beat
+            if d > 0 and not (stat == 'hp' and (p.hp or 0) == 0) then rise(stat, d, now, stat == 'tp' and s.engaged); end
         end
     end
     M.prev = { hp = s.hp, mp = s.mp, tp = s.tp };
 end
 
----What's ticking: { { key, label, stat, left (nil: beat unknown), frac (0..1 toward the tick), sure }, ... };
----rest first, then Regen, Refresh, Regain.
+---What's ticking: { { key, label, stat, left (nil: beat unknown), frac (0..1 toward the tick), sure,
+---pulse (seconds since its last tick was seen, nil: none) }, ... }; rest first, then Regen, Refresh, Regain.
 function M.timers(now)
     local out = {};
     local R, G = M.rest, M.regen;
@@ -149,14 +154,15 @@ function M.timers(now)
         local nx = M.nextTick(R.at, R.period, now, R.minN);
         local span = (R.minN > 1 and nx <= R.at + R.minN * R.period + 1e-6) and R.minN * R.period or R.period;
         local left = nx - now;
-        out[#out + 1] = { key = 'rest', label = 'Rest', left = left, frac = clamp(1 - left / span, 0, 1), sure = true };
+        out[#out + 1] = { key = 'rest', label = 'Rest', left = left, frac = clamp(1 - left / span, 0, 1), sure = true,
+            pulse = R.pulse and now - R.pulse or nil };
     end
     for _, k in ipairs(M.KINDS) do
         local on = false;
         for id in pairs(k.ids) do if M.ids[id] then on = true; break; end end
         local seen = G.seen[k.stat];
         if on or (seen and now - seen <= 2 * G.period + 0.5) then
-            local e = { key = k.key, label = k.label, stat = k.stat };
+            local e = { key = k.key, label = k.label, stat = k.stat, pulse = G.pulse[k.stat] and now - G.pulse[k.stat] or nil };
             if G.at then
                 local nx = M.nextTick(G.at, G.period, now, 1);
                 e.left = nx - now;

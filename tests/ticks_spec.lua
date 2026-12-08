@@ -119,9 +119,26 @@ test('rest and regen together: each on its own beat', function ()
     near(by.regen.left, 1, 'regen still on its beat');
 end);
 
-test('the shown seconds and the ring', function ()
+test('a tick lands: its pulse; a new beat from TP only off the field', function ()
+    local regen = { [42] = true };
+    local f = { { 0, 400, 50, 0, false, false, regen }, { 1, 405, 50, 0, false, false, regen }, { 4, 410, 50, 0, false, false, regen } };
+    local by = play(f, 4.25);
+    near(by.regen.pulse, 0.25, 'just ticked');
+    -- Meditate while engaged: TP on the beat is a tick, but TP off it (a hit) starts nothing
+    local med = { [801] = true };
+    by = play({ { 0, 400, 50, 0, false, true, med }, { 1, 400, 50, 60, false, true, med }, { 4, 400, 50, 120, false, true, med } }, 5);
+    eq(by.regain ~= nil and by.regain.left == nil, true, 'Meditate shown, no beat from hits');
+    by = play({ { 0, 400, 50, 0, false, true, med }, { 1, 405, 50, 0, false, true, med }, { 4, 410, 50, 0, false, true, med },
+        { 7, 415, 50, 200, false, true, med } }, 7.2);
+    near(by.regain.pulse, 0.2, 'TP on the beat while engaged: a tick');
+    -- Paeon and Ballad count as Regen and Refresh
+    by = play({ { 0, 400, 50, 0, false, false, { [195] = true, [196] = true } } }, 1);
+    eq(by.regen ~= nil and by.refresh ~= nil, true, 'songs');
+end);
+
+test('the bars, the rest ring and their toggles', function ()
     local saved = {};
-    local names = { 'imgui', 'modules.ui.gfx', 'modules.ui.xivfont', 'modules.ui.theme', 'modules.ui.windows.hud' };
+    local names = { 'imgui', 'modules.ui.gfx', 'modules.ui.xivfont', 'modules.ui.theme', 'modules.ui.windows.hud', 'modules.ui.wm' };
     for _, k in ipairs(names) do saved[k] = package.loaded[k]; end
     package.loaded['imgui'] = setmetatable({ GetColorU32 = function (c) return 0; end },
         { __index = function () return function () return false; end; end });
@@ -129,6 +146,9 @@ test('the shown seconds and the ring', function ()
     package.loaded['modules.ui.xivfont'] = setmetatable({}, { __index = function () return function () end; end });
     package.loaded['modules.ui.theme'] = nil;
     package.loaded['modules.ui.windows.hud'] = nil;
+    local S = {};
+    package.loaded['modules.ui.wm'] = { S = S };
+    local realPoll = T.poll;
     local ok, err = pcall(function ()
     local hud = require('modules.ui.windows.hud');
     eq(hud.tickText(2.3) .. '|' .. hud.tickText(0.2) .. '|' .. hud.tickText(9.98) .. '|' .. hud.tickText(nil), '3|1|10|', 'seconds');
@@ -147,7 +167,45 @@ test('the shown seconds and the ring', function ()
     lines = {};
     hud.tickRing(dl, 100, 50, 12, 0, { 1, 1, 1, 1 }, true, 1);
     eq(#lines, 0, 'empty');
+
+    -- a bar's sweep: over the frame, from the left, frac of the way; the numbers under it left clear
+    local rects, outlines = {}, {};
+    dl = setmetatable({
+        AddRectFilled = function (_, a, b) rects[#rects + 1] = { a[1], a[2], b[1], b[2] }; end,
+        AddRect = function (_, a, b) outlines[#outlines + 1] = { a[1], a[2], b[1], b[2] }; end,
+    }, { __index = function () return function () end; end });
+    local x0, x1, y, h = 100, 277, 50, 9;
+    hud.barTick(dl, x0, x1, y, h, { left = 2, frac = 0.25, sure = true }, { 0.5, 0.8, 0.4, 1 }, 1);
+    eq(#rects, 2, 'a track and its fill');
+    local fill = rects[2];
+    near(fill[1], x0, 'from the left'); near(fill[3], x0 + (x1 - x0) * 0.25, 'a quarter of the way');
+    eq(fill[4] <= y - h * 0.25 and fill[2] >= y - h * 0.25 - 4, true, 'just over the frame');
+    eq(#outlines, 0, 'no glow between ticks');
+    rects, outlines = {}, {};
+    hud.barTick(dl, x0, x1, y, h, { left = 2.9, frac = 0.03, sure = true, pulse = 0.1 }, { 0.5, 0.8, 0.4, 1 }, 1);
+    eq(#outlines, 1, 'a glow just after a tick');
+    eq(outlines[1][4] <= y + h + h * 0.25 + 3, true, 'round the bar, not over the numbers');
+    rects, outlines = {}, {};
+    hud.barTick(dl, x0, x1, y, h, { label = 'Regen' }, { 0.5, 0.8, 0.4, 1 }, 1);
+    eq(#rects + #outlines, 0, 'no beat known: nothing');
+
+    -- toggles: on unless turned off; the rest ring only while resting
+    T.poll = function () return { { key = 'rest', left = 5, frac = 0.5 }, { key = 'regen', stat = 'hp', left = 1, frac = 0.6 },
+        { key = 'refresh', stat = 'mp', left = 1, frac = 0.6 } }; end
+    local function keys() local o = {}; for _, t in ipairs(hud.tickTimers()) do o[#o + 1] = t.key; end return table.concat(o, ','); end
+    eq(keys(), 'rest,regen,refresh', 'all on');
+    S.tick_regen, S.tick_rest = false, false;
+    eq(keys(), 'refresh', 'Regen and Rest off');
+    eq(hud.restTimer(), nil, 'no rest ring');
+    S.tick_rest = nil;
+    eq(hud.restTimer() ~= nil, true, 'rest ring back');
+    local restDef;
+    for _, d in ipairs(hud.defs()) do if d.id == 'ticks' then restDef = d; end end
+    eq(restDef.visible(), true, 'its element shows while resting');
+    T.poll = function () return { { key = 'regen', stat = 'hp', left = 1, frac = 0.6 } }; end
+    eq(restDef.visible(), false, 'not resting: hidden');
     end);
+    T.poll = realPoll;
     for _, k in ipairs(names) do package.loaded[k] = saved[k]; end
     if not ok then error(err, 0); end
 end);

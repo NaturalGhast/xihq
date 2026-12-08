@@ -545,6 +545,11 @@ local function windowsPage(ctx)
     heading(ctx, 'Status effects');
     toggle(ctx, u, 'status_mine_only', 'Target: only yours');
     toggle(ctx, u, 'party_status_mine_only', 'Party list: only yours');
+    heading(ctx, 'Tick timers');
+    toggle(ctx, u, 'tick_rest', 'Resting', 'A ring left of the bars.', nil, nil, true);
+    toggle(ctx, u, 'tick_regen', 'Regen', 'On the HP bar.', nil, nil, true);
+    toggle(ctx, u, 'tick_refresh', 'Refresh', 'On the MP bar.', nil, nil, true);
+    toggle(ctx, u, 'tick_regain', 'Regain', 'On the TP bar.', nil, nil, true);
     heading(ctx, 'Party list');
     local pmode, pcur, popts = get(u, 'party_names') or 'full', nil, {};
     for _, m in ipairs(require('modules.ui.windows.hud').NAME_MODES) do
