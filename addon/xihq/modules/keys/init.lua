@@ -84,7 +84,6 @@ M.ACTIONS = {
     { id = 'win_currency', group = 'Menus',    label = 'Currency',              own = true, key = 0 },
     { id = 'win_gearsets', group = 'Menus',    label = 'Gear Set',              own = true, key = 0 },
     { id = 'win_trade',    group = 'Menus',    label = 'Trade (to the targeted NPC)', own = true, key = 0 },
-    { id = 'win_party',    group = 'Menus',    label = 'Party list (show/hide)', own = true, key = 0 },
     -- everything of XIHQ off (the game's own UI, camera, keys and chat) and back: Ctrl+Shift+X
     { id = 'xihq_toggle', group = 'Menus',    label = 'XIHQ on / off (classic UI)', own = true, always = true,
       key = dik.CTRL + dik.SHIFT + 0x2D },

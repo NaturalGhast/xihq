@@ -38,7 +38,7 @@ the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar
 | 1 to 0 | Hotbar 1, slots 1 to 10 |
 | Ctrl+Shift+X | All of XI:HQ off and on (classic mode) |
 
-Armoury Chest, Gear Set, Currency, Trade, the party list's show/hide, the hotbar page keys and hotbars 2 to 10 have no
+Armoury Chest, Gear Set, Currency, Trade, the hotbar page keys and hotbars 2 to 10 have no
 key to start.
 
 ## Common tasks

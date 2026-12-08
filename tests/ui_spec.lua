@@ -7086,7 +7086,8 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(labels(by('duty')), 'Key Items, Journal [J], Missions, Trust');
     eq(labels(by('logs')), 'Reputation, Conquest, Synthesis [N]');
     eq(labels(by('travel')), 'Map [M]');
-    eq(labels(by('party')), 'Party Members, Party List');
+    eq(labels(by('party')), 'Party Members', 'Party: no Party List (closing it brought the game\'s back)');
+    eq(require('modules.keys.init').byId.win_party, nil, 'nor a key for it');
     eq(labels(by('social')), 'Search, Trade, Bazaar, Auction House');
     local sysLabels = {};
     for _, it in ipairs(require('modules.ui.windows.system').items()) do sysLabels[#sysLabels + 1] = it[1]; end

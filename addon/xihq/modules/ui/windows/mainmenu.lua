@@ -72,7 +72,6 @@ M.BUTTONS = {
     } },
     { id = 'party', label = 'Party', cat = 5, icon = 17, glyph = 'members', entries = {
         { label = 'Party Members', act = membersTab(1) },
-        { label = 'Party List', key = 'win_party', win = 'party' },
     } },
     { id = 'social', label = 'Social', cat = 6, icon = 18, glyph = 'search', entries = {
         { label = 'Search', win = 'search' },
