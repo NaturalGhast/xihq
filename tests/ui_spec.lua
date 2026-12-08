@@ -5298,6 +5298,25 @@ test('cast bars: 0x028 casts begin, end and are interrupted; yours with its icon
     casting.casts = {};
 end);
 
+test('cast bar: a packet the game sends again (the same sync, not yet acknowledged) is asked once', function ()
+    local casting = require('modules.ui.casting');
+    local realBag, realClock = casting.bagItem, casting.clock;
+    local t = 100;
+    casting.clock = function () return t; end
+    casting.bagItem = function (bag, slot) return (bag == 0 and slot == 5) and 4112 or nil; end
+    local function use(sync) return string.char(0x37, 0x0A, sync, 0x12) .. string.rep(' ', 10) .. string.char(5, 0, 0, 0); end
+    casting.asked, casting.lastOut = nil, nil;
+    casting.packet_out({ id = 0x037, data = use(0x34) });
+    eq(casting.asked.at, 100, 'asked');
+    t = 100.43;
+    casting.packet_out({ id = 0x037, data = use(0x34) });
+    eq(casting.asked.at, 100, 'sent again: the same ask');
+    casting.packet_out({ id = 0x037, data = use(0x35) });
+    eq(casting.asked.at, 100.43, 'another press (another sync): a new ask');
+    casting.asked, casting.lastOut = nil, nil;
+    casting.bagItem, casting.clock = realBag, realClock;
+end);
+
 test('statuses: what lands on the target (0x028) with timers, wears off (0x029), party lists (0x076), only yours', function ()
     local st = require('modules.ui.statuses');
     local casting = require('modules.ui.casting');

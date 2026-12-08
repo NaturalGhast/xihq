@@ -129,7 +129,7 @@ function M.packet_in(e)
         local s = e.data;
         local msg = s:byte(0x19) + s:byte(0x1A) * 256;
         if REFUSED[msg] and u32(s, 0x04) == M.myId() then
-            M.asked, M.refused = nil, { at = M.clock() };
+            M.asked, M.refused, M.lastOut = nil, { at = M.clock() }, nil;
             local dbg = require('lib.debug');
             if dbg.on then dbg.log('refused: message %d', msg); end
         end
@@ -183,6 +183,7 @@ end
 
 M.ASKED = 3.0;        -- seconds what you asked for may name the game's bar
 M.HOLD = 0.5;         -- seconds the game's bar shows before the server says what for (or refuses it): no bar yet
+M.RESEND = 1.0;       -- seconds the game sends a packet again while the server hasn't acknowledged it (~0.43 s)
 
 local function u16(s, at)
     local a, b = s:byte(at + 1, at + 2);
@@ -198,10 +199,14 @@ M.bagItem = function (bag, slot)
     return ok and id or nil;
 end
 
----What you asked the server for (outgoing): { kind, id, name, total, at }, kept in M.asked.
+---What you asked the server for (outgoing): { kind, id, name, total, at }, kept in M.asked. The game sends a
+---packet again (the same sync, 0x02) until the server acknowledges it: one ask, seen once.
 function M.packet_out(e)
     local s = e.data;
     if type(s) ~= 'string' then return; end
+    if e.id ~= 0x037 and e.id ~= 0x01A then return; end
+    local seen = M.lastOut;
+    if seen and seen.data == s and M.clock() - seen.at < M.RESEND then return; end
     local ask;
     if e.id == 0x037 and #s >= 0x11 then
         -- use an item: its slot (0x0E) in a bag (0x10)
@@ -227,9 +232,9 @@ function M.packet_out(e)
     end
     if ask and ask.name and ask.name ~= '' then
         ask.at = M.clock();
-        M.asked = ask;
+        M.asked, M.lastOut = ask, { data = s, at = ask.at };
         local dbg = require('lib.debug');
-        if dbg.on then dbg.log('asked 0x%03X: %s %s %s', e.id, ask.kind, tostring(ask.id), ask.name); end
+        if dbg.on then dbg.log('asked 0x%03X: %s %s %s (sync %d)', e.id, ask.kind, tostring(ask.id), ask.name, u16(s, 0x02)); end
     end
 end
 
