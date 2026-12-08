@@ -1,0 +1,374 @@
+--[[
+* XIHQ - test driver (debug only: not in release zips, tools/package.*).
+*
+* Runs step files from Ashita\config\addons\xihq\testdrive\*.txt so a test can play in-game steps without
+* anyone's mouse or keyboard: commands, keys held, waits, chat waits, targets, screenshots (modules/testdrive/
+* steps for the steps). Off at every load; /xihq testdrive on for this run of the game.
+*
+* A file <name>.txt is picked up (oldest name first), renamed <name>.running while it runs, then <name>.done,
+* with <name>.result beside it: one line a step and the end ("testdrive <id> end pass|fail ..."). The same lines
+* go to Ashita\logs\xihq-debug.log, whether /xihq debug is on or not.
+*
+* Keys: `key` puts its keys in the key state before XIHQ reads it, as the keyboard does, so XIHQ's binds, the
+* camera, the jump see them; `gamekey` puts them in after, for the game only. Mouse and cursor handling (right-drag
+* steering, cursor recentring, clicks on windows) are not driven: they need real input (testdrive-how-to.md).
+--]]
+
+local steps = require('modules.testdrive.steps');
+
+local M = { on = false, POLL = 0.5, KEY_WAIT = 3, TARGET_WAIT = 2, SHOT_WAIT = 5, TARGET_RANGE = 50 };
+
+local function install() return AshitaCore:GetInstallPath(); end
+
+-- the world, through Ashita (tests put stand-ins in)
+M.sys = {
+    now = function () return os.clock(); end,
+    dir = function () return install() .. 'config\\addons\\xihq\\testdrive\\'; end,
+    shotDir = function () return install() .. 'screenshots\\'; end,
+    ---file names in a folder ending in ext (no path)
+    list = function (dir, ext)
+        local ok, names = pcall(ashita.fs.get_directory, dir, '.*');
+        local out = {};
+        if ok and type(names) == 'table' then
+            for _, n in pairs(names) do
+                if n:sub(-#ext):lower() == ext then out[#out + 1] = n; end
+            end
+        end
+        return out;
+    end,
+    makeDir = function (dir) pcall(function () if not ashita.fs.exists(dir) then ashita.fs.create_dir(dir); end end); end,
+    read = function (path)
+        local f = io.open(path, 'rb');
+        if not f then return nil; end
+        local s = f:read('*a');
+        f:close();
+        return s;
+    end,
+    write = function (path, text)
+        local f = io.open(path, 'wb');
+        if not f then return false; end
+        f:write(text);
+        f:close();
+        return true;
+    end,
+    rename = function (a, b) os.remove(b); return os.rename(a, b); end,
+    queue = function (line) AshitaCore:GetChatManager():QueueCommand(1, line); end,
+    loggedIn = function () return require('lib.gamestate').loggedIn(); end,
+    player = function () return require('lib.gamestate').playerName(); end,
+    ---the nearest entity by that name (case ignored): index, distance; nil when none within range
+    find = function (name, range)
+        local mm = AshitaCore:GetMemoryManager();
+        local ent, party = mm:GetEntity(), mm:GetParty();
+        local me = party:GetMemberTargetIndex(0) or 0;
+        if me == 0 then return nil; end
+        local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+        local want = name:lower();
+        local best, bestD;
+        for i = 0, 0x8FF do
+            local flags = ent:GetRenderFlags0(i);
+            if flags and flags ~= 0 and bit.band(flags, 0x200) ~= 0 and bit.band(flags, 0x4000) == 0 then
+                local n = ent:GetName(i);
+                if n and n:lower() == want then
+                    local d = math.sqrt((ent:GetLocalPositionX(i) - mx) ^ 2 + (ent:GetLocalPositionY(i) - my) ^ 2);
+                    if d <= range and (not bestD or d < bestD) then best, bestD = i, d; end
+                end
+            end
+        end
+        return best, bestD;
+    end,
+    setTarget = function (index) require('modules.targeting.init').set(index); end,
+    target = function () return require('modules.targeting.init').current(); end,
+    state = function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local party, ent = mm:GetParty(), mm:GetEntity();
+        local me = party:GetMemberTargetIndex(0) or 0;
+        local t = require('modules.targeting.init').current();
+        local menu = require('lib.gamestate').menu();
+        return ('zone %d pos %.2f %.2f %.2f target %d%s menu "%s"'):format(party:GetMemberZone(0) or 0,
+            ent:GetLocalPositionX(me) or 0, ent:GetLocalPositionY(me) or 0, ent:GetLocalPositionZ(me) or 0, t,
+            t ~= 0 and (' (' .. tostring(ent:GetName(t)) .. ')') or '', menu or '');
+    end,
+    log = function (line)
+        local dbg = require('lib.debug');
+        local was = dbg.on;
+        dbg.on = true;   -- written whether /xihq debug is on or not
+        dbg.log('%s', line);
+        dbg.on = was;
+    end,
+    say = function () end,   -- set by XIHQ: a line in the chat
+};
+
+local run;            -- the run going on: { id, stem, steps, i, lines, t0, fails, cur = { step, ... } }
+local nextLook = 0;   -- when the folder is looked at next
+
+local function line(text)
+    local id = run and run.id or '-';
+    local l = ('testdrive %s %s'):format(id, text);
+    if run then run.lines[#run.lines + 1] = l; end
+    pcall(M.sys.log, l);
+end
+
+-- ---------------------------------------------------------------- keys
+
+---key_state, before XIHQ reads the keys: a `key` step's keys are down, as the keyboard's.
+function M.keyStateBefore(p)
+    local c = run and run.cur;
+    if not c or c.step.op ~= 'key' then return; end
+    c.polls = c.polls + 1;
+    if c.releasing then return; end
+    for _, k in ipairs(c.step.keys) do p[k] = 0x80; end
+end
+
+---key_state, after XIHQ: a `gamekey` step's keys are down for the game.
+function M.keyStateAfter(p)
+    local c = run and run.cur;
+    if not c or c.step.op ~= 'gamekey' then return; end
+    c.polls = c.polls + 1;
+    if c.releasing then return; end
+    for _, k in ipairs(c.step.keys) do p[k] = 0x80; end
+end
+
+-- ---------------------------------------------------------------- chat
+
+local function plain(s)
+    s = s:gsub('[\30\31].', ''):gsub('\127.', ''):gsub('[%z\1-\31]', '');
+    return s;
+end
+
+---text_in: chat lines during a run, for waitchat.
+function M.text_in(e)
+    if not run then return; end
+    local chat = run.chat;
+    chat[#chat + 1] = plain(tostring(e.message_modified or e.message or ''));
+    if #chat > 500 then table.remove(chat, 1); run.chatBase = run.chatBase + 1; end
+end
+
+-- ---------------------------------------------------------------- steps
+
+local function sameChar()
+    if not M.sys.loggedIn() then return false, 'not logged in'; end
+    local who = M.sys.player() or '';
+    if who:lower() ~= run.char:lower() then
+        return false, ('logged in as "%s", the file is for "%s"'):format(who, run.char);
+    end
+    return true;
+end
+
+-- each op: start(c) and poll(c) -> nil (going on), or true/false and what happened
+local OPS = {};
+
+OPS.char = {
+    start = function (c) return sameChar(); end,
+};
+OPS.id = { start = function (c) return true, 'run id ' .. run.id; end };
+OPS.log = { start = function (c) return true, c.step.text; end };
+OPS.state = { start = function (c) return true, M.sys.state(); end };
+
+OPS.cmd = {
+    start = function (c)
+        local ok, why = sameChar();
+        if not ok then return false, why; end
+        M.sys.queue(c.step.text);
+        return true, 'queued';
+    end,
+};
+
+OPS.wait = { poll = function (c) if c.age >= c.step.secs then return true, ''; end end };
+
+-- (lines since the step before began: a command's answer may come before its waitchat starts)
+OPS.waitchat = {
+    poll = function (c)
+        local want = c.step.text:lower();
+        local chat = run.chat;
+        for i = math.max(1, run.prevMark - run.chatBase + 1), #chat do
+            if chat[i]:lower():find(want, 1, true) then return true, ('"%s"'):format(chat[i]); end
+        end
+        if c.age >= c.step.secs then return false, ('no chat line with "%s" in %g s'):format(c.step.text, c.step.secs); end
+    end,
+};
+
+local function holdPoll(c)
+    if not c.releasing then
+        if c.age >= c.step.hold and c.polls >= 2 then
+            c.releasing, c.heldPolls, c.polls, c.releasedAt = true, c.polls, 0, c.age;
+        elseif c.age >= c.step.hold + M.KEY_WAIT then
+            return false, ('the game read the keys %d times in %.1f s (it may not read them while in the background)')
+                :format(c.polls, c.age);
+        end
+        return nil;
+    end
+    if c.polls >= 1 then   -- the game has seen them let go
+        return true, ('%s held %.2f s over %d polls'):format(c.step.names, c.releasedAt, c.heldPolls);
+    end
+    if c.age >= c.releasedAt + M.KEY_WAIT then return false, 'the game read no keys after letting go'; end
+end
+OPS.key = { start = function (c) c.polls = 0; end, poll = holdPoll };
+OPS.gamekey = OPS.key;
+
+OPS.target = {
+    start = function (c)
+        local i, d = M.sys.find(c.step.text, M.TARGET_RANGE);
+        if not i then return false, ('nobody named "%s" within %d yalms'):format(c.step.text, M.TARGET_RANGE); end
+        c.index, c.dist = i, d;
+        M.sys.setTarget(i);
+    end,
+    poll = function (c)
+        if M.sys.target() == c.index then return true, ('index %d, %.1f yalms'):format(c.index, c.dist); end
+        if c.age >= M.TARGET_WAIT then return false, ('index %d set, but the target is %d'):format(c.index, M.sys.target()); end
+    end,
+};
+
+OPS.shot = {
+    start = function (c)
+        c.before = {};
+        for _, n in ipairs(M.sys.list(M.sys.shotDir(), '.png')) do c.before[n] = true; end
+        M.sys.queue('/screenshot png' .. (c.step.hide and ' hide' or ''));
+    end,
+    poll = function (c)
+        for _, n in ipairs(M.sys.list(M.sys.shotDir(), '.png')) do
+            if not c.before[n] then return true, M.sys.shotDir() .. n; end
+        end
+        if c.age >= M.SHOT_WAIT then
+            return false, 'no new picture in Ashita\\screenshots (the plugin loaded? /load screenshot)';
+        end
+    end,
+};
+
+-- ---------------------------------------------------------------- runs
+
+local function finish(result, why)
+    local r = run;
+    r.cur = nil;
+    local done = 0;
+    for _ in pairs(r.okSteps) do done = done + 1; end
+    line(('end %s (%d/%d steps, %.1f s)%s'):format(result, done, #r.steps, M.sys.now() - r.t0, why and (': ' .. why) or ''));
+    local dir = M.sys.dir();
+    M.sys.write(dir .. r.stem .. '.result', table.concat(r.lines, '\n') .. '\n');
+    M.sys.rename(dir .. r.stem .. '.running', dir .. r.stem .. '.done');
+    pcall(M.sys.say, ('Test drive %s: %s.'):format(r.id, result));
+    run = nil;
+end
+
+local function beginStep()
+    local step = run.steps[run.i];
+    local c = { step = step, t0 = M.sys.now(), age = 0 };
+    run.cur = c;
+    run.prevMark, run.mark = run.mark, run.chatBase + #run.chat;   -- chat lines seen before this step and the one before
+    local op = OPS[step.op];
+    if op.start then
+        local ok, why = op.start(c);
+        if ok ~= nil then return ok, why; end
+    end
+    if not op.poll then return true, ''; end
+    return nil;
+end
+
+local function stepDone(ok, why)
+    local c = run.cur;
+    line(('#%d %s -> %s%s (%.2f s)'):format(run.i, c.step.src, ok and 'ok' or 'FAIL', (why and why ~= '') and (': ' .. why) or '',
+        M.sys.now() - c.t0));
+    if not ok then
+        finish('fail', ('step %d'):format(run.i));
+        return;
+    end
+    run.okSteps[run.i] = true;
+    run.i = run.i + 1;
+    run.cur = nil;
+    if run.i > #run.steps then finish('pass'); end
+end
+
+---Starts a step file (its name in the drop folder, ending .txt).
+function M.start(name)
+    local dir = M.sys.dir();
+    local stem = name:gsub('%.txt$', '');
+    local text = M.sys.read(dir .. name);
+    if not text or not M.sys.rename(dir .. name, dir .. stem .. '.running') then return false; end
+    run = { stem = stem, lines = {}, i = 1, okSteps = {}, t0 = M.sys.now(), steps = {}, chat = {}, chatBase = 0, mark = 0,
+        prevMark = 0,
+        id = ('%s-%s'):format(stem, os.date('%H%M%S')) };
+    local list, errs = steps.parse(text);
+    if not list then
+        for _, e in ipairs(errs) do line('parse ' .. e); end
+        finish('fail', 'the file has errors, nothing run');
+        return true;
+    end
+    run.steps = list;
+    run.char = list[1].text;
+    for _, s in ipairs(list) do if s.op == 'id' then run.id = s.text:gsub('%s+', '_'); end end
+    line(('begin %s, %d steps, for %s'):format(name, #list, run.char));
+    return true;
+end
+
+---Every frame (d3d_present): the step going on, or the next file.
+function M.tick()
+    if not M.on then return; end
+    local now = M.sys.now();
+    if not run then
+        if now < nextLook then return; end
+        nextLook = now + M.POLL;
+        local names = M.sys.list(M.sys.dir(), '.txt');
+        table.sort(names);
+        if names[1] then M.start(names[1]); end
+        return;
+    end
+    -- one step's change a frame at most, so keys and commands have a frame to land
+    if not run.cur then
+        local ok, why = beginStep();
+        if ok ~= nil then stepDone(ok, why); end
+        return;
+    end
+    local c = run.cur;
+    c.age = now - c.t0;
+    local ok, why = OPS[c.step.op].poll(c);
+    if ok ~= nil then stepDone(ok, why); end
+end
+
+---Stops the run going on (its keys let go).
+function M.stop(why)
+    if not run then return false; end
+    if run.cur then line(('#%d %s -> stopped'):format(run.i, run.cur.step.src)); end
+    finish('stopped', why);
+    return true;
+end
+
+---Files left .running by a run that never ended (XIHQ reloaded): done, with a result saying so.
+local function sweep()
+    local dir = M.sys.dir();
+    for _, n in ipairs(M.sys.list(dir, '.running')) do
+        local stem = n:gsub('%.running$', '');
+        local old = M.sys.read(dir .. stem .. '.result') or '';
+        M.sys.write(dir .. stem .. '.result', old .. ('testdrive - end interrupted (XIHQ was unloaded mid-run)\n'));
+        M.sys.rename(dir .. n, dir .. stem .. '.done');
+    end
+end
+
+---/xihq testdrive on|off|stop|status
+function M.slash(args, say)
+    local what = (args[3] or 'status'):lower();
+    if what == 'on' then
+        M.on = true;
+        M.sys.makeDir(M.sys.dir());
+        sweep();
+        nextLook = 0;
+        say('Test drive on (until unload): step files in ' .. M.sys.dir());
+    elseif what == 'off' then
+        M.stop('turned off');
+        M.on = false;
+        say('Test drive off.');
+    elseif what == 'stop' then
+        say(M.stop('stopped by hand') and 'Test drive: run stopped.' or 'Test drive: nothing running.');
+    elseif what == 'steps' then
+        for _, u in ipairs(steps.USAGE) do say(u); end
+    else
+        say(('Test drive %s%s.'):format(M.on and 'on' or 'off',
+            run and (', running %s step %d/%d'):format(run.id, run.i, #run.steps) or ''));
+    end
+end
+
+---The run going on (tests).
+function M.current() return run; end
+
+---Forgets the run going on and looks at the folder at once (tests).
+function M.reset() run, nextLook = nil, 0; end
+
+return M;

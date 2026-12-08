@@ -38,6 +38,7 @@ function Test-ReleaseZip([string]$zip) {
             }
             if ($allowedExt -notcontains $ext) { $bad.Add("$n (not one of XIHQ's own kinds of file)"); continue }
             if ($n -match '(?i)(^|/)xiv/|screenshot|screen_shot|capture') { $bad.Add("$n (looks like an import or a screenshot)"); continue }
+            if ($n -match '(?i)/testdrive/') { $bad.Add("$n (the test driver is debug only)"); continue }
             if ($ext -eq '.lua') {
                 $r = New-Object IO.StreamReader($e.Open())
                 try { $head = $r.ReadLine() } finally { $r.Dispose() }
@@ -92,7 +93,8 @@ foreach ($p in @($HOME, $cargoHome, $repo)) {
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $zip = Join-Path $OutDir "xihq-$Version.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-& git @git archive --format=zip --prefix=xihq/ -o $zip HEAD:addon/xihq
+# (the test driver, modules/testdrive, is debug only: never in a release)
+& git @git archive --format=zip --prefix=xihq/ -o $zip HEAD:addon/xihq -- . ':(exclude)modules/testdrive'
 if ($LASTEXITCODE -ne 0) { throw 'git archive failed.' }
 
 # 3. the importer into xihq/tools

@@ -199,6 +199,10 @@ local function say(msg)
     print(chat.header('XIHQ'):append(chat.message(msg)));
 end
 
+-- the test driver (modules/testdrive): debug only, left out of release zips, so it may not be here
+local okTd, testdrive = pcall(require, 'modules.testdrive.init');
+if not okTd then testdrive = nil; else testdrive.sys.say = say; end
+
 -- Classic mode is kept per character across reloads, so XIHQ can load switched off with nothing of its own
 -- on screen. Said once for each character's settings it comes up off in.
 local noticed;
@@ -450,6 +454,7 @@ ashita.events.register('text_in', 'xihq_text_in', function (e)
     if not okF then debug.log('fame: %s', tostring(errF)); end
     local hidden = e.blocked;   -- hidden by another add-on (XIHQ's chat then hides the game's log itself)
     pcall(require('lib.caskethints').line, e.message);   -- a Treasure Casket's hints, for XIHQ's number box
+    if testdrive then pcall(testdrive.text_in, e); end   -- a test drive's waitchat
     chatmod.text_in(e);
     local ok, err = pcall(talk.text_in, e, hidden);   -- NPC dialogue during events: to the talk box; balloons
     if not ok then debug.log('talk: %s', tostring(err)); end
@@ -529,6 +534,7 @@ ashita.events.register('key_data', 'xihq_key_data', function (e)
 end);
 ashita.events.register('key_state', 'xihq_key_state', function (e)
     beat.mark('key_state');
+    if testdrive and e.data_raw then pcall(testdrive.keyStateBefore, ffi.cast('uint8_t*', e.data_raw)); end   -- as the keyboard
     pcall(require('lib.keypass').key_state, e);   -- keys held before a window was clicked stay held
     keys.pickState(e);   -- a key being picked in the settings: the game and XIHQ see no key (keys.key_state knows)
     chatmod.key_state(e);
@@ -565,6 +571,7 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
     end
     camera.key_state(e);
     pcall(require('modules.camera.buttons').keyState, e);   -- what the game reads held (/xihq inputstate)
+    if testdrive and e.data_raw then pcall(testdrive.keyStateAfter, ffi.cast('uint8_t*', e.data_raw)); end   -- the game's only
 end);
 
 -- The game's view of the buttons: every press it sees gets its release (modules/camera/buttons).
@@ -731,6 +738,10 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.xiuiimport').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('xiui'));
     pcall(require('modules.ui.windows.xiuiimport').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
+    if testdrive then
+        local okT, errT = pcall(testdrive.tick);
+        if not okT then debug.log('testdrive: %s', tostring(errT)); end
+    end
     guard.frameEnd();
     beat.mark('present: done');
 end);
@@ -1028,6 +1039,9 @@ ashita.events.register('command', 'xihq_command', function (e)
         else
             say('Export failed: ' .. tostring(ok and n or path));
         end
+    elseif args[2]:any('testdrive') then
+        -- /xihq testdrive on|off|stop|status|steps: step files run in game (debug builds only)
+        if testdrive then testdrive.slash(args, say); else say('No test driver in this build.'); end
     elseif args[2]:any('menu') then
         say(('Open menu: "%s"'):fmt(require('lib.gamestate').menu()));
     else

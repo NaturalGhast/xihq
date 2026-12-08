@@ -1,0 +1,294 @@
+-- Tests for the test driver: step files parsed, run in order, keys held for the game, results written.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+local function has(s, part, what)
+    if not tostring(s):find(part, 1, true) then error(('%s: %q not in %q'):format(what or 'text', part, tostring(s)), 2); end
+end
+
+_G.AshitaCore = { GetInstallPath = function () return '.\\'; end };
+local ffi = require('ffi');
+local steps = require('modules.testdrive.steps');
+local td = require('modules.testdrive.init');
+
+-- ---------------------------------------------------------------- parsing
+
+test('keys by name, with modifiers', function ()
+    local k = steps.keys('ctrl+1');
+    eq(#k, 2, 'two keys'); eq(k[1], 0x1D, 'ctrl'); eq(k[2], 0x02, '1');
+    eq(steps.keys('W')[1], 0x11, 'W');
+    eq(steps.keys('space')[1], 0x39, 'space');
+    eq(steps.keys('shift+tab')[2], 0x0F, 'tab');
+    eq(steps.keys('numenter')[1], 0x9C, 'num enter');
+    eq(steps.keys('numplus')[1], 0x4E, 'num +');
+    eq(steps.keys('esc')[1], 0x01, 'esc');
+    eq(steps.keys('f1')[1], 0x3B, 'f1');
+    eq(steps.keys('up')[1], 0xC8, 'up');
+    local none, why = steps.keys('ctrl+nope');
+    eq(none, nil, 'unknown'); has(why, 'nope');
+end);
+
+test('lines become steps', function ()
+    local s = steps.line('cmd !pos 0 0 0');
+    eq(s.op, 'cmd'); eq(s.text, '!pos 0 0 0');
+    s = steps.line('key w 2');
+    eq(s.op, 'key'); eq(s.keys[1], 0x11); eq(s.hold, 2);
+    s = steps.line('  gamekey enter  ');
+    eq(s.op, 'gamekey'); eq(s.hold, 0.12, 'a tap');
+    s = steps.line('waitchat 5 Moved to');
+    eq(s.secs, 5); eq(s.text, 'Moved to');
+    eq(steps.line('shot hide').hide, true);
+    eq(steps.line('target Moogle').text, 'Moogle');
+    eq(steps.line('# a note'), nil, 'comment');
+    eq(steps.line('   '), nil, 'blank');
+end);
+
+test('bad lines say why', function ()
+    local _, why = steps.line('cmd pos 0 0 0');
+    has(why, 'starts with / or !');
+    _, why = steps.line('wait forever'); has(why, 'wait');
+    _, why = steps.line('wait 9999'); has(why, 'seconds');
+    _, why = steps.line('jump around'); has(why, 'unknown step');
+    _, why = steps.line('shot now'); has(why, 'hide');
+end);
+
+test('a file must name its character first', function ()
+    local list, errs = steps.parse('cmd /xihq\n');
+    eq(list, nil); has(errs[1], 'char');
+    list, errs = steps.parse('# for Natghast\r\nchar Natghast\r\nwait 1\r\nbogus\r\n');
+    eq(list, nil); has(errs[1], 'line 4');
+    list = steps.parse('# for Natghast\r\nchar Natghast\r\nwait 1\r\n');
+    eq(#list, 2); eq(list[1].n, 2, 'line number'); eq(list[2].src, 'wait 1', 'source without CR');
+    list, errs = steps.parse('char A\nchar B\n');
+    eq(list, nil); has(errs[1], 'only one char');
+end);
+
+-- ---------------------------------------------------------------- running
+
+-- a world of stand-ins: files in a table, a clock, the commands queued, the target
+local W;
+local function world(files)
+    W = { files = files or {}, now = 0, queued = {}, log = {}, said = {}, player = 'Natghast', logged = true,
+        target = 0, entities = { Moogle = { 42, 3.5 } }, shots = {} };
+    local sys = td.sys;
+    sys.now = function () return W.now; end
+    sys.dir = function () return 'td\\'; end
+    sys.shotDir = function () return 'shots\\'; end
+    sys.list = function (dir, ext)
+        local out = {};
+        local src = dir == 'shots\\' and W.shots or W.files;
+        for n in pairs(src) do if n:sub(-#ext) == ext then out[#out + 1] = n:gsub('^.*\\', ''); end end
+        return out;
+    end
+    sys.makeDir = function () end
+    sys.read = function (p) return W.files[p:gsub('^td\\', '')]; end
+    sys.write = function (p, t) W.files[p:gsub('^td\\', '')] = t; return true; end
+    sys.rename = function (a, b)
+        a, b = a:gsub('^td\\', ''), b:gsub('^td\\', '');
+        if not W.files[a] then return false; end
+        W.files[b], W.files[a] = W.files[a], nil;
+        return true;
+    end
+    sys.queue = function (l)
+        W.queued[#W.queued + 1] = l;
+        if l:find('^/screenshot') then W.shots['Natghast_shot.png'] = true; end
+    end
+    sys.loggedIn = function () return W.logged; end
+    sys.player = function () return W.player; end
+    sys.find = function (name)
+        for n, e in pairs(W.entities) do if n:lower() == name:lower() then return e[1], e[2]; end end
+    end
+    sys.setTarget = function (i) W.target = i; end
+    sys.target = function () return W.target; end
+    sys.state = function () return 'zone 1 pos 0 0 0'; end
+    sys.log = function (l) W.log[#W.log + 1] = l; end
+    sys.say = function (m) W.said[#W.said + 1] = m; end
+    td.on = true;
+    td.reset();
+end
+
+-- frames: each advances the clock dt and gives the game a key poll (what it reads back)
+local function frame(dt)
+    W.now = W.now + (dt or 1 / 60);
+    local p = ffi.new('uint8_t[256]');
+    td.keyStateBefore(p);
+    local before = {};
+    for k = 0, 255 do if p[k] ~= 0 then before[k] = true; end end
+    td.keyStateAfter(p);
+    local after = {};
+    for k = 0, 255 do if p[k] ~= 0 then after[k] = true; end end
+    td.tick();
+    return before, after;
+end
+local function frames(n, dt) for _ = 1, n do frame(dt); end end
+local function result(stem) return W.files[stem .. '.result'] or ''; end
+
+test('nothing runs while off', function ()
+    world({ ['a.txt'] = 'char Natghast\ncmd /xihq\n' });
+    td.on = false;
+    frames(60);
+    eq(#W.queued, 0, 'no command');
+    eq(W.files['a.txt'] ~= nil, true, 'file left');
+end);
+
+test('a run: commands, waits, a pass', function ()
+    world({ ['a.txt'] = 'char Natghast\nid smoke\ncmd !pos 1 2 3\nwait 0.5\nlog done\nstate\n' });
+    frames(5);
+    eq(W.files['a.txt'], nil, 'picked up');
+    eq(W.files['a.running'] ~= nil, true, 'running');
+    eq(W.queued[1], '!pos 1 2 3', 'command queued');
+    frames(60);
+    eq(W.files['a.done'] ~= nil, true, 'done');
+    local r = result('a');
+    has(r, 'testdrive smoke begin a.txt, 6 steps, for Natghast');
+    has(r, 'testdrive smoke #3 cmd !pos 1 2 3 -> ok: queued');
+    has(r, '#4 wait 0.5 -> ok');
+    has(r, '#5 log done -> ok: done');
+    has(r, '#6 state -> ok: zone 1');
+    has(r, 'end pass (6/6 steps');
+    eq(W.log[#W.log]:find('end pass') ~= nil, true, 'in the debug log too');
+    has(W.said[#W.said], 'smoke: pass');
+end);
+
+test('the wrong character: nothing sent', function ()
+    world({ ['b.txt'] = 'char Natghast\ncmd !additem 4096\n' });
+    W.player = 'Someone';
+    frames(10);
+    eq(#W.queued, 0, 'no command');
+    local r = result('b');
+    has(r, '#1 char Natghast -> FAIL: logged in as "Someone"');
+    has(r, 'end fail (0/2 steps');
+end);
+
+test('not logged in: nothing sent', function ()
+    world({ ['b.txt'] = 'char Natghast\ncmd /xihq\n' });
+    W.logged = false;
+    frames(10);
+    eq(#W.queued, 0, 'no command');
+    has(result('b'), 'not logged in');
+end);
+
+test('a file with errors runs nothing', function ()
+    world({ ['c.txt'] = 'char Natghast\ncmd /xihq\nfly 3\n' });
+    frames(10);
+    eq(#W.queued, 0, 'no command');
+    local r = result('c');
+    has(r, 'parse line 3: unknown step "fly"');
+    has(r, 'end fail');
+    eq(W.files['c.done'] ~= nil, true, 'done');
+end);
+
+test('key: held as the keyboard (before XIHQ), then let go', function ()
+    world({ ['k.txt'] = 'char Natghast\nkey ctrl+1 0.5\n' });
+    frames(3);   -- picked up, char, the key step begun
+    local before, after = frame();
+    eq(before[0x1D] and before[0x02], true, 'ctrl+1 in the key state XIHQ reads');
+    eq(after[0x02], true, 'still there after');
+    frames(40);   -- 0.5 s and more
+    before = frame();
+    eq(before[0x02], nil, 'let go');
+    frames(5);
+    has(result('k'), '#2 key ctrl+1 0.5 -> ok: ctrl+1 held');
+    has(result('k'), 'end pass');
+end);
+
+test('gamekey: only after XIHQ', function ()
+    world({ ['g.txt'] = 'char Natghast\ngamekey enter\n' });
+    frames(3);
+    local before, after = frame();
+    eq(before[0x1C], nil, 'not in what XIHQ reads');
+    eq(after[0x1C], true, 'in what the game reads');
+    frames(20);
+    has(result('g'), 'end pass');
+end);
+
+test('key: a game that reads no keys fails the step', function ()
+    world({ ['n.txt'] = 'char Natghast\nkey w 0.1\ncmd /never\n' });
+    for _ = 1, 400 do W.now = W.now + 1 / 60; td.tick(); end   -- frames with no key poll (in the background)
+    local r = result('n');
+    has(r, '#2 key w 0.1 -> FAIL: the game read the keys 0 times');
+    eq(#W.queued, 0, 'the run stopped there');
+end);
+
+test('a key held for its time even when polls come fast', function ()
+    world({ ['h.txt'] = 'char Natghast\nkey w 1\n' });
+    frames(3);
+    local held = 0;
+    for _ = 1, 50 do local b = frame(); if b[0x11] then held = held + 1; end end   -- 0.83 s
+    eq(held, 50, 'held all along');
+    frames(30);
+    has(result('h'), 'end pass');
+end);
+
+test('waitchat: a line that came while the command ran counts', function ()
+    world({ ['w.txt'] = 'char Natghast\ncmd !pos 0 0 0\nwaitchat 3 moved to\n' });
+    frames(2);   -- picked up, char
+    frame();     -- cmd
+    td.text_in({ message = '\30\2Moved to position.\30\1' });   -- before waitchat began
+    frames(3);
+    has(result('w'), '#3 waitchat 3 moved to -> ok: "Moved to position."');
+end);
+
+test('waitchat: times out', function ()
+    world({ ['w.txt'] = 'char Natghast\nwaitchat 1 never\n' });
+    td.text_in({ message = 'something else' });
+    frames(80);
+    has(result('w'), 'FAIL: no chat line with "never" in 1 s');
+end);
+
+test('target: the nearest by that name', function ()
+    world({ ['t.txt'] = 'char Natghast\ntarget moogle\ntarget Nobody\n' });
+    frames(10);
+    eq(W.target, 42, 'targeted');
+    local r = result('t');
+    has(r, '#2 target moogle -> ok: index 42, 3.5 yalms');
+    has(r, '#3 target Nobody -> FAIL: nobody named "Nobody"');
+end);
+
+test('shot: the new picture\'s path', function ()
+    world({ ['s.txt'] = 'char Natghast\nshot hide\n' });
+    W.shots['old.png'] = true;
+    frames(10);
+    eq(W.queued[1], '/screenshot png hide', 'the plugin\'s command');
+    has(result('s'), '#2 shot hide -> ok: shots\\Natghast_shot.png');
+end);
+
+test('files run one at a time, in name order', function ()
+    world({ ['2.txt'] = 'char Natghast\ncmd /two\n', ['1.txt'] = 'char Natghast\ncmd /one\nwait 0.2\n' });
+    frames(5);
+    eq(W.queued[1], '/one', 'first by name');
+    eq(W.queued[2], nil, 'the second waits');
+    frames(60);
+    eq(W.queued[2], '/two', 'then the second');
+end);
+
+test('stop: keys let go, result says stopped', function ()
+    world({ ['x.txt'] = 'char Natghast\nkey w 5\n' });
+    frames(4);
+    eq(td.stop('by hand'), true, 'stopped');
+    local before = frame();
+    eq(before[0x11], nil, 'W let go');
+    has(result('x'), 'end stopped');
+    eq(td.current(), nil, 'no run');
+end);
+
+test('slash: on sweeps runs left by an unload', function ()
+    world({ ['old.running'] = 'char Natghast\n' });
+    td.on = false;
+    local said = {};
+    td.slash({ '/xihq', 'testdrive', 'on' }, function (m) said[#said + 1] = m; end);
+    eq(td.on, true, 'on');
+    eq(W.files['old.done'] ~= nil, true, 'swept');
+    has(result('old'), 'interrupted');
+    td.slash({ '/xihq', 'testdrive', 'off' }, function (m) said[#said + 1] = m; end);
+    eq(td.on, false, 'off');
+end);
+
+td.on = false;
+return results;

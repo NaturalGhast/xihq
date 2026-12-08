@@ -53,7 +53,8 @@ done
 # 2. the add-on as committed, with the importer in xihq/tools
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-git -C "$repo" archive --format=tar --prefix=xihq/ HEAD:addon/xihq | tar -x -C "$stage"
+# (the test driver, modules/testdrive, is debug only: never in a release)
+git -C "$repo" archive --format=tar --prefix=xihq/ HEAD:addon/xihq -- . ':(exclude)modules/testdrive' | tar -x -C "$stage"
 mkdir -p "$stage/xihq/tools"
 cp "$exe" "$stage/xihq/tools/xihq-xivimport.exe"
 
@@ -68,6 +69,7 @@ bad="$(cd "$stage" && find xihq -type f | while IFS= read -r f; do
     esac
     case "$f" in
         */xiv/*|*[Ss]creenshot*|*[Ss]creen_shot*|*[Cc]apture*) echo "$f (looks like an import or a screenshot)"; continue ;;
+        */testdrive/*) echo "$f (the test driver is debug only)"; continue ;;
     esac
     case "$f" in
         *.lua) if head -n 1 "$f" | grep -Eq 'Written by (xihq|xifui)-xivimport'; then echo "$f (written by the importer from XIV)"; fi ;;
