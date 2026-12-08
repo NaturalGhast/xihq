@@ -400,4 +400,15 @@ test('Remodel: another window, a scrolled list or no helper is left to the game'
     eq(mg.at, nil, 'no helper'); eq(mg.hidden(), nil, 'drawn by the game');
 end);
 
+test('a greyed row chosen: nothing for the game, and why for the help line', function ()
+    reset();
+    open('myroom', window(7, 1, { [5] = true, [6] = true, [7] = true }));
+    frames(1);
+    eq(mg.at.rows[5].off, true, 'Layout greyed');
+    eq(mg.choose(5), false, 'refused');
+    eq(#G.taps, 0, 'no Enter'); eq(r16(mg.at.entry + 0x4C), 1, 'cursor stays');
+    eq(mg.refused.text, 'Not available here.', 'said');
+    eq(mg.choose(2), true, 'Delivery Box still works'); eq(mg.refused, nil, 'cleared');
+end);
+
 return results;

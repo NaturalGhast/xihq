@@ -57,11 +57,13 @@ local M = {
     post = nil,        -- the Delivery Box open: 1 Receive, 2 Send (windows/delivery), or nil
     closing = nil,     -- closing them all (the window's X): { t, tries }
     note = nil,        -- a line for the bag window: { text, t, bad }
+    refused = nil,     -- a greyed row just chosen: { id, t, text }
 };
 
 local DIK_ESC, DIK_RETURN, DIK_NUMENTER = 0x01, 0x1C, 0x9C;
 local DIK_UP, DIK_DOWN, DIK_LEFT, DIK_RIGHT = 0xC8, 0xD0, 0xCB, 0xCD;
 M.STEP = 0.35;    -- after an Enter: no other answer until then
+M.NOT_HERE = 'Not available here.';   -- a greyed row chosen (the help line says so)
 M.ESC_STEP = 0.3; -- closing them all: between Escs
 M.ESC_TRIES = 6;
 
@@ -370,7 +372,13 @@ function M.choose(id)
     if not v or M.pending or M.closing then return false; end
     local r;
     for _, x in ipairs(v.rows) do if x.id == id then r = x; end end
-    if not r or r.off then return false; end
+    if not r then return false; end
+    if r.off then
+        M.refused = { id = id, t = M.now(), text = M.NOT_HERE };
+        log('moogle: %s: %s is greyed', v.name, r.label);
+        return false;
+    end
+    M.refused = nil;
     if v.kind == 'storage' then
         pcall(M.point, v.entry, id);   -- the game's cursor follows (its Enter would open the same)
         M.openBag(r.bag);

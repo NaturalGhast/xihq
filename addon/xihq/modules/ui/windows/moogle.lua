@@ -12,6 +12,8 @@ local moogle = require('modules.ui.moogle');
 local M = { wm = nil };
 
 M.W, M.W2, M.ROW, M.LINE, M.HELP, M.SPLIT = 340, 540, 26, 30, 42, 15;   -- at 1080p; SPLIT: more rows: two columns
+M.OFF = { 0.48, 0.48, 0.48, 0.55 };   -- a greyed row (the game's own greyed rows: it buzzes on them)
+M.REFUSED_FOR = 3;   -- seconds the why stays in the help line
 local TITLE, PAD = 38, 14;   -- wm's frame
 
 local quiet = false;   -- closing it ourselves (the game's menu went): not the X
@@ -69,13 +71,13 @@ local function draw(win)
         local _, _, hover = W.hit('##mg' .. r.id, cw, rh - 2 * s);
         local on = r.id == v.cursor or (v.kind == 'storage' and moogle.bag ~= nil and r.bag == moogle.bag);
         if on or (hover and not r.off) then theme.listRow(dl, rx, ry, rx + cw, ry + rh - 2 * s, on); end
-        local col = r.off and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text);
+        local col = r.off and M.OFF or ((on or hover) and theme.C.title or theme.C.text);
         local _, th = W.measure(r.label, 14);
         local ty = ry + (rh - 2 * s - th) / 2;
         W.text(dl, rx + 10 * s, ty, r.label, col, 14);
         local ex = rx + cw - 8 * s;
         if r.right then
-            W.textRight(dl, ex, ty, r.right, theme.C.dim, 13, 'number');
+            W.textRight(dl, ex, ty, r.right, r.off and M.OFF or theme.C.dim, 13, 'number');
             ex = ex - W.measure(r.right, 13, 'number') - 10 * s;
         end
         if r.now then W.textRight(dl, ex, ty, r.now, theme.C.accent, 13); end
@@ -87,10 +89,13 @@ local function draw(win)
     local hy = y + per * rh + 8 * s;
     theme.rule(dl, x0, x0 + win.w, hy - 4 * s);
     local help = helpOf and (helpOf.help or (helpOf.right and (helpOf.label .. '  ' .. helpOf.right))) or nil;
+    local refused = moogle.refused;
+    local said = refused and moogle.now() - refused.t < M.REFUSED_FOR;
+    if said then help = refused.text; end
     if help then
         for k, l in ipairs(W.wrap(help, win.w - 4 * s, 13)) do
             if k > 2 then break; end
-            W.text(dl, x0 + 2 * s, hy + 2 * s + (k - 1) * 18 * s, l, theme.C.dim, 13);
+            W.text(dl, x0 + 2 * s, hy + 2 * s + (k - 1) * 18 * s, l, said and theme.C.orange or theme.C.dim, 13);
         end
     end
 end
