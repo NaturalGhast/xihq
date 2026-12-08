@@ -3503,6 +3503,80 @@ test('HUD Layout: drag with the grid, sizes, four layouts, nothing changes until
     S.windows.parameters.size = nil;
 end);
 
+test('XIHQ Configuration: the run-through pickers list every macro, search them, None pinned; Esc closes', function ()
+    local xc = require('modules.ui.windows.xihqconfig');
+    local pets = require('modules.ui.pethotbar');
+    local realCtx, realJob = xc.ctx, pets.petJob;
+    local realClicked = imgui.IsItemClicked;
+    local savedM, savedN = S.macros, S.macro_next;
+    S.macros, S.macro_next = {}, nil;
+    local names = { 'AF', 'Broken', 'Long', 'Loop', 'LoopA', 'LoopB', 'Many', 'Nest9', 'Pact', 'PR', 'PW', 'Summon', 'T1' };
+    local ids = {};
+    for _, n in ipairs(names) do
+        local id = game.newMacro(game.NO_FOLDER);
+        game.macro(id).name, game.macro(id).text = n, '/echo ' .. n;
+        ids[n] = id;
+    end
+    local clickId;
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    local function click(id) clickId = id; frames(1); clickId = nil; end
+    local ok, err = pcall(function ()
+        pets.petJob = function () return 'SMN'; end
+        xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
+        xc.show(ui.wm, 'Hotbars');
+        frames(2);
+        _G.lastIds = {};
+        click('##xc_petmove');
+        eq(W.drop ~= nil and W.drop.id, '##xc_petmove', 'the list is open');
+        eq(#W.drop.items, 1 + #names, 'None and every macro');
+        eq(W.drop.items[1].label, 'None', 'None first');
+        _G.lastIds = {};
+        frames(1);
+        local shown = 0;
+        for i = 1, 20 do if _G.lastIds['##dd' .. i] then shown = shown + 1; end end
+        eq(shown >= 10, true, 'ten rows drawn: ' .. shown);
+        -- typing: None and the matches
+        W.drop.find[1] = 'oop';
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##dd4'] ~= nil and _G.lastIds['##dd5'] == nil, true, 'None, Loop, LoopA, LoopB');
+        -- a row picks it
+        click('##dd3');
+        eq(require('modules.ui.macrolang').through('SMN', 'move'), ids.LoopA, 'LoopA picked');
+        eq(W.drop, nil, 'closed');
+        -- Esc closes an open list: XIHQ's Esc, or Esc in its Search field
+        click('##xc_petmove');
+        eq(W.drop ~= nil, true, 'open again');
+        eq(ui.escape(), true, 'Esc taken');
+        eq(W.drop, nil, 'Esc closed it');
+        click('##xc_petmove');
+        local realKey = imgui.IsKeyPressed;
+        imgui.IsKeyPressed = function (k) return k == ImGuiKey_Escape; end
+        frames(1);
+        imgui.IsKeyPressed = realKey;
+        eq(W.drop, nil, 'Esc in the Search field closed it');
+        -- a padded buffer (NULs after the text) still filters
+        click('##xc_petmove');
+        W.drop.find[1] = 'oop' .. string.rep(string.char(0), 61);
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##dd4'] ~= nil and _G.lastIds['##dd5'] == nil, true, 'padded: None, Loop, LoopA, LoopB');
+        W.drop.find[1] = string.rep(string.char(0), 64);
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##dd10'] ~= nil, true, 'padded empty: all');
+        ui.escape();
+        require('modules.ui.macrolang').setThrough('SMN', 'move', nil);
+    end);
+    imgui.IsItemClicked = realClicked;
+    pets.petJob = realJob;
+    ui.wm.close('xihqconfig');
+    xc.ctx = realCtx;
+    S.macros, S.macro_next = savedM, savedN;
+    W.drop = nil;
+    if not ok then error(err, 0); end
+end);
+
 test('HUD Layout: the element is picked from a dropdown, in step with the screen', function ()
     local wm = ui.wm;
     local hl = require('modules.ui.hudlayout');

@@ -854,8 +854,16 @@ function W.drawDrop()
     local function rh(it) return it.head and headH or rowH; end
     -- a Search field: the rows whose name has what's typed (pinned ones always); headings only unfiltered
     local findH = d.search and 32 * s or 0;
-    local items = d.items;
-    local q = d.search and tostring(d.find[1] or ''):lower() or '';
+    local items = d.items or {};
+    -- what's typed (up to a NUL: a text box's buffer may come back padded), trimmed
+    local q = d.search and tostring(d.find[1] or ''):gsub('%z.*$', ''):gsub('^%s+', ''):gsub('%s+$', ''):lower() or '';
+    if d.search and d.loggedQ ~= q then
+        d.loggedQ = q;
+        local okD, dbg = pcall(require, 'lib.debug');
+        if okD and dbg and dbg.on then
+            dbg.log('dropdown %s: %d items, search "%s" (%d bytes typed)', tostring(d.id), #items, q, #tostring(d.find[1] or ''));
+        end
+    end
     if q ~= '' then
         items = {};
         for _, it in ipairs(d.items) do
@@ -940,6 +948,9 @@ function W.drawDrop()
                 elseif at + rowH - pad - findH > d.top + vis then d.top = at + rowH - pad - findH - vis; end
             end
             if okF and entered and d.sel and items[d.sel] then picked = items[d.sel]; end
+            -- Esc: the text box takes it (XIHQ's own Esc never sees it), so it closes the list here
+            local okK, esc = pcall(imgui.IsKeyPressed, ImGuiKey_Escape, false);
+            if okK and esc then d.escaped = true; end
         end
         -- the scrollbar: a thumb on a thin rail, dragged or clicked to
         if bar > 0 then
@@ -986,7 +997,9 @@ function W.drawDrop()
             cy = cy + ih;
         end
         imgui.PopClipRect();
-        if picked then
+        if d.escaped then
+            W.drop, picked = nil, nil;
+        elseif picked then
             W.drop = nil;
             if d.pick then
                 local ok, err = pcall(d.pick, picked.key);
