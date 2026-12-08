@@ -64,9 +64,10 @@ a button beside the gil in the Inventory.
 Show or hide each on the settings' **Windows** page, **On screen**. Move and size them in
 [HUD Layout](hud-layout.md).
 
-While one of these is shown, the game's own piece it replaces isn't drawn: the party list (and your status
-icons, which are on your row), the target window (and the box over its command menu with your enemy's HP
-while you fight), the cast bar and the compass. Hide XI:HQ's and the game's comes back.
+While one of these is shown, the game's own piece it replaces isn't drawn: your status icons, the target
+window (and the box over its command menu with your enemy's HP while you fight), the cast bar and the
+compass. Hide XI:HQ's and the game's comes back. The game's party list never shows while XI:HQ is on, even
+with XI:HQ's hidden or while you're alone.
 
 The rest of the game's HUD goes too while XI:HQ is on:
 

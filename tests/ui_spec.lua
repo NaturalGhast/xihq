@@ -1661,7 +1661,18 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     eq(h.playermo, true, 'the command menu: never drawn with XIHQ on (modules/ui/cmdmenu)');
     wm.close('party');
     h = ui.nativeHidden();
-    eq(h.partywin, nil, 'XIHQ\'s party list hidden: the game\'s shows'); eq(h.buff, true, 'its status icons still hidden');
+    eq(h.partywin, true, 'XIHQ\'s party list hidden: the game\'s still hidden (XIHQ is the UI)');
+    eq(h.buff, true, 'its status icons still hidden');
+    wm.open('party');
+    local hudW = require('modules.ui.windows.hud');
+    local realShown = hudW.partyShown;
+    hudW.partyShown = function () return false; end   -- alone: XIHQ's list not drawn
+    eq(ui.nativeHidden().partywin, true, 'alone: the game\'s hidden too');
+    hudW.partyShown = realShown;
+    S.enabled = false;
+    eq(ui.nativeHidden(), nil, 'classic mode: the game\'s party list back');
+    S.enabled = true;
+    wm.close('party');
     eq(h.targetwi, true, 'the others still hidden');
     wm.close('buffs');
     eq(ui.nativeHidden().buff, nil, "XIHQ's Buffs hidden: the game's status icons show");
