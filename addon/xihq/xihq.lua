@@ -824,7 +824,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         elseif what == 'smooth' and tonumber(v) and tonumber(v) >= 0 and tonumber(v) <= 0.5 then c.smooth = tonumber(v);
         elseif what == 'height' and tonumber(v) and tonumber(v) >= camera.HEIGHT_MIN and tonumber(v) <= camera.HEIGHT_MAX then
             c.height = tonumber(v);
-        elseif what == 'back' and (v == 'game' or v == 'autorun') then
+        elseif what == 'back' and (v == 'hook' or v == 'game' or v == 'autorun') then
             camera.backMode = v;   -- a probe switch (not saved, not in the usage)
             say('Backing up: ' .. v .. '.');
             return;

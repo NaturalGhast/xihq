@@ -476,7 +476,53 @@ test('a 180 mid-run: the view goes on forward at the running speed, without carr
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
-test("steering, S goes straight back with auto-run, facing the way the camera looks (the game's S turns round)", function ()
+test("steering, S walks back as when locked on: S to the game with Shift, its turning held off, facing ahead", function ()
+    local hold, calls = camera.hold, {};
+    local set = hold.set;
+    hold.set = function (on) calls[#calls + 1] = on; return on; end
+    eq(camera.backMode, 'hook', 'the way by default');
+    S.steer = 'autorun';
+    fresh(2, 1.1);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    local k = keys({ 0x11 });
+    eq(af.running, 1, 'W runs with auto-run');
+    eq(calls[#calls], false, 'not held going forward');
+    k = keys({ 0x1F });                                      -- S
+    eq(calls[#calls], true, "the game's turning held off");
+    eq(k[0x1F], 0x80, 'S to the game'); eq(k[0x2A], 0x80, 'with Shift (its walk back)');
+    eq(af.running, 0, 'auto-run stopped');
+    eq(camera.L.backing, true);
+    for _ = 1, 3 do
+        player.yaw = camera.headingFor(camera.O.yaw) + 0.3;  -- (were the game to turn it)
+        keys({ 0x1F });
+        near(player.yaw, camera.headingFor(camera.O.yaw), 'facing the way the camera looks');
+    end
+    k = keys({ 0x1F, 0x20 });                                -- S and D: to the game too
+    eq(k[0x20], 0x80); eq(calls[#calls], true, 'still held');
+    buttons[2] = nil; mouse(0x205);
+    k = keys({ 0x1F });
+    eq(calls[#calls], false, 'button let go: the game turns the character again');
+    eq(k[0x1F], 0x80, "S is the game's own"); eq(k[0x2A], 0, 'no Shift');
+    eq(camera.L.backing, nil);
+    -- the hook not to be had: straight back with auto-run
+    hold.set = function (on) calls[#calls + 1] = on; return false; end
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    k = keys({ 0x1F });
+    eq(af.running, 1, 'no hook: auto-run'); eq(k[0x1F], 0, 'S kept from the game'); eq(k[0x2A], 0, 'no Shift');
+    keys({});
+    buttons[2] = nil; mouse(0x205);
+    keys({});
+    hold.set = set;
+    S.steer = nil;
+end);
+
+test("steering, S with backMode autorun goes straight back with auto-run, facing the way the camera looks", function ()
+    camera.backMode = 'autorun';
     S.steer = 'autorun';
     fresh(2, 1.1);
     af.running = 0;
@@ -513,7 +559,7 @@ test("steering, S goes straight back with auto-run, facing the way the camera lo
     near(player.yaw, camera.headingFor(camera.O.yaw), 'the facing written');
     keys({});
     buttons[2] = nil; mouse(0x205);
-    camera.backMode = 'autorun';
+    camera.backMode = 'hook';
     S.steer = nil;
 end);
 
@@ -528,6 +574,7 @@ test("backing up: the facing held ahead every frame, the run held as all steerin
     entity.GetLocalPositionY = function () return -40.25; end;
     mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = 0x206E7572, 0.8;      -- 'run '
     S.steer = 'autorun';
+    camera.backMode = 'autorun';
     fresh(2, 0.4);
     af.running = 0;
     buttons[2] = true; mouse(0x204); clock = clock + 0.5;
@@ -557,6 +604,7 @@ test("backing up: the facing held ahead every frame, the run held as all steerin
     keys({});
     buttons[2] = nil; mouse(0x205);
     S.steer = nil;
+    camera.backMode = 'hook';
     mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = nil, nil;
     entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer = gx, gy, ga;
 end);
@@ -2049,6 +2097,7 @@ test('with /xihq debug on, a whole session of looking, free look, zoom and drift
         camera.faceTest(); camera.faceTest();
         -- backing up: the probe logs its frames, reading only
         S.steer = 'autorun';
+        camera.backMode = 'autorun';
         local log, lines = dbg.log, {};
         dbg.log = function (fmt, ...) lines[#lines + 1] = fmt:format(...); end
         fresh(2, 0.4);
@@ -2068,6 +2117,7 @@ test('with /xihq debug on, a whole session of looking, free look, zoom and drift
         local way = 0;
         for _, l in ipairs(lines) do if l:find('way %-?%d') then way = way + 1; end end
         eq(way > 0, true, 'with the auto-run way');
+        camera.backMode = 'hook';
         -- the game's own back-step, locked on: probed too
         lines = {};
         dbg.log = function (fmt, ...) lines[#lines + 1] = fmt:format(...); end

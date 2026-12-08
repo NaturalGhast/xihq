@@ -26,6 +26,7 @@ local debug     = require('lib.debug');
 local buttons   = require('modules.camera.buttons');
 local push      = require('modules.camera.push');
 local reach     = require('modules.camera.reach');
+local hold      = require('lib.facinghold');
 
 pcall(ffi.cdef, [[
 typedef struct { long x; long y; } xihq_point;
@@ -690,6 +691,7 @@ M.ZONE_SETTLE = ZONE_SETTLE;
 local function release(why)
     if not O.active then return; end
     O.active = false;
+    hold.set(false);
     -- the game wants it for a while (an event, first person...): take it back after, at this zoom; after an
     -- event (talking to an NPC) at this angle too, not the one the game's event camera left it at
     L.resume = (why == 'event' or why == 'first person' or why == 'locked on' or why == 'camera locked')
@@ -1031,9 +1033,12 @@ function M.steerPitch() return (S and S.steer == 'keys') and O.pitch or nil; end
 ---The camera yaw the character faces while the right button steers.
 function M.steerFacing() return (L.steerRun and L.runYawNow) or O.yaw; end
 
----How the right button and S back up: 'autorun' (straight back) or, to probe, 'game' (S to the game with Shift,
----the facing written each frame, as 8446327 did). /xihq camfeel back; not saved.
-M.backMode = 'autorun';
+---How the right button and S back up: 'hook' (S to the game with Shift, its turning held off by lib/facinghold
+---as when locked on: it walks back, facing the way the camera looks), 'autorun' (runs straight back; also when the
+---hook can't be made) or, to probe, 'game' (as 'hook' without it: the game turns the character round against the
+---facing written). /xihq camfeel back; not saved.
+M.backMode = 'hook';
+M.hold = hold;
 
 ---Turns the character to face where the camera looks (standing still: the game may turn it back). While the
 ---right button steers, the keys run it that way too (with auto-run: see M.key_state).
@@ -1720,16 +1725,20 @@ function M.key_state(e)
         -- locked on, the game keeps the character facing the target and its keys move around it: left to it
         local steer = M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
             and autoFollow():GetIsCameraLockedOn() == 0;
-        -- Backing up goes straight back with auto-run, facing the way the camera looks (as in WoW): the game's own
-        -- S, Shift or not, turns the character round to run at the camera (in game: written back each frame, it
-        -- tilted left and right; let be, it turned round). With /xihq debug, M.backProbe logs the first frames.
+        -- Backing up walks back facing the way the camera looks, as the game does locked on: S goes to the game with
+        -- Shift (its walk back), and lib/facinghold keeps the game from turning the character toward the way it
+        -- walks (left to it, S turned the character round to run at the camera; written back each frame, it tilted
+        -- left and right). The facing is written below. Without the hook it runs straight back with auto-run.
+        -- With /xihq debug, M.backProbe logs the first frames.
         local backing = steer and fwd < 0;
         if backing ~= (L.backing == true) then
             L.backing = backing or nil;
             L.probeFrame = 0;
             debug.log(backing and ('backing up (%s)'):format(M.backMode) or 'backing up: done');
         end
-        if backing and M.backMode == 'game' then   -- (to probe: S to the game with Shift, as 8446327 did)
+        local holding = backing and M.backMode == 'hook' and hold.set(true);
+        if not holding then hold.set(false); end
+        if holding or (backing and M.backMode == 'game') then
             steer = false;
             p[DIK_LSHIFT] = 0x80;
         end
@@ -1751,7 +1760,7 @@ function M.key_state(e)
                 tostring(M.steering()), tostring(L.looking));
         end
     end
-    if L.free then L.backing = nil; end   -- (a left look took over)
+    if L.free then L.backing = nil; hold.set(false); end   -- (a left look took over)
     if L.backing then traceBacking('input'); end
     -- the game's own back-step (locked on, S to the game): probed too, to learn how it keeps the facing
     local lockBack = debug.on and p[DIK_S] >= 0x80 and not L.backing and M.lockedOn();
@@ -1959,6 +1968,7 @@ function M.unload()
     stop('unload');
     endFree();
     release('unload');
+    hold.restore();
     push.remove();
     reach.remove();
 end
