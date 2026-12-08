@@ -92,11 +92,13 @@ test('colours: enemies red, everyone else blue, a sub target gold', function ()
 end);
 
 test('ring radius: the hitbox, else the model size, within bounds', function ()
-    eq(M.radius({ spawn = 0x10, size = 2, hitbox = 3 }), 3.15);
-    eq(M.radius({ spawn = 0x10, size = 2, hitbox = 0 }), 1.8 + 0.15);
-    eq(M.radius({ spawn = 0x01, size = 0, hitbox = 0 }), 0.55 + 0.15);
-    eq(M.radius({ spawn = 0x10, size = 0, hitbox = 999 }), 0.55 + 0.15, 'a wild hitbox is ignored');
-    eq(M.radius({ spawn = 0x10, size = 50, hitbox = 0 }), 9.15, 'capped');
+    local function near(a, b, what) ok(math.abs(a - b) < 1e-9, ('%s: %s vs %s'):format(what or 'value', a, b)); end
+    near(M.radius({ spawn = 0x10, size = 2, hitbox = 3 }), 3 * M.RING_K + 0.15, 'an Ifrit-size hitbox, well inside it');
+    near(M.radius({ spawn = 0x10, size = 2, hitbox = 0 }), 1.8 * M.RING_K + 0.15);
+    near(M.radius({ spawn = 0x01, size = 0, hitbox = 0 }), 0.55 * M.RING_K + 0.15);
+    near(M.radius({ spawn = 0x10, size = 0, hitbox = 999 }), 0.55 * M.RING_K + 0.15, 'a wild hitbox is ignored');
+    eq(M.radius({ spawn = 0x10, size = 50, hitbox = 0 }), 6, 'capped');
+    ok(M.radius({ spawn = 0x10, hitbox = 0.1 }) >= 0.45, 'at least');
 end);
 
 test('the ring has three arcs with gaps', function ()
@@ -589,15 +591,19 @@ test('locked on: the ring is small, and in the target kind colour', function ()
     eq(used.tint, M.COL[M.kind(world[7].spawn)], 'its kind colour');
 end);
 
-test('bumpy ground hiding only the lowest look does not hide the ring', function ()
+test('the ground right round a ring point does not hide it; something low in front does', function ()
     reset({ target_arrow = false });
     M.main = 7;
     M.draw();
     local whole = M.dl.lines;
-    M.sys.hidden = function (_, x, z, y) return z > -0.5; end   -- only rays to points under half a yalm up
+    M.sys.hidden = function (_, x, z, y) return z > -0.1; end   -- only rays ending right at the ground
     M.sights = {};
     M.draw();
-    eq(M.dl.lines, whole, 'all of it');
+    eq(M.dl.lines, whole, 'all of it: the look stops short of the point, off the ground');
+    M.sys.hidden = function (_, x, z, y) return z > -0.6; end   -- a crate half a yalm high in front of it all
+    M.sights = {};
+    M.draw();
+    ok(M.dl.lines < whole, ('a low crate hides it: %d of %d'):format(M.dl.lines, whole));
 end);
 
 test('/xihq targetmark probe says what the target is taken for', function ()

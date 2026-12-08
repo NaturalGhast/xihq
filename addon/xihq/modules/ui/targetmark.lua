@@ -356,13 +356,16 @@ function M.fade(key, t, test, ...)
     return w.walled and 1 - k or k;
 end
 
+M.RING_K = 0.6;   -- the ring's radius: this share of the hitbox (or a person's 0.55), plus 0.15
+
 ---The ring's radius (yalms): the hitbox, else the model's size, else a person's.
 function M.radius(e)
     local r;
     if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then r = e.hitbox;
     elseif bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 and (e.size or 0) > 0 then r = e.size * 0.9;
     else r = 0.55; end
-    return math.max(0.5, math.min(9, r)) + 0.15;
+    -- (the hitbox reaches well past the body: an Ifrit's 3.0, a Carbuncle's 0.8)
+    return math.max(0.45, math.min(6, r * M.RING_K + 0.15));
 end
 
 -- A creature's body as a box on the ground, by its height: half as long as it is tall each way along the way
@@ -493,6 +496,8 @@ end
 
 M.SIGHT_N = 24;        -- points round a ring looked at from the camera for walls (a fence in front of it)
 M.SIGHT_EVERY = 0.2;   -- seconds between looks
+M.SIGHT_LOW = { 0.12, 0.35 };   -- yalms over the ground a ring point is looked at (hidden only when both are)
+M.SIGHT_SKIP = 0.6;    -- yalms short of the point the look stops (its own ground)
 M.sights = {};
 
 ---How much of a ring shows past walls, by angle: a function from an angle to 0..1, from M.SIGHT_N points on it
@@ -506,16 +511,26 @@ function M.sight(key, cam, x, y, z, r, zf, t)
     end
     if not g.at or t - g.at >= M.SIGHT_EVERY or t < g.at or math.abs(g.x - x) + math.abs(g.y - y) > 0.15 then
         g.at, g.x, g.y = t, x, y;
+        local ex, ez, ey;
+        if cam and cam.view then ex, ez, ey = M.eye(cam.view); end
         for i = 0, M.SIGHT_N - 1 do
             local a = i / M.SIGHT_N * 2 * math.pi;
             local px, py, gz = x + math.cos(a) * r, y + math.sin(a) * r, zf and zf(a) or z;
-            -- hidden only when a wall hides it at two heights over the ground: a ray brushing bumpy ground
-            -- hides the low one alone
+            -- looked at low (a rock or a crate hides it too), but the last M.SIGHT_SKIP of the way to it left out:
+            -- the ground right round a point brushes a low ray without standing in front of it
             local function hid(up)
-                local ok, b = pcall(M.sys.hidden, cam, px, gz - up, py);
+                local bx, bz, by = px, gz - up, py;
+                if ex then
+                    local dx, dz, dy = ex - bx, ez - bz, ey - by;
+                    local len = math.sqrt(dx * dx + dz * dz + dy * dy);
+                    if len <= M.SIGHT_SKIP + 0.1 then return false; end
+                    local f = M.SIGHT_SKIP / len;
+                    bx, bz, by = bx + dx * f, bz + dz * f, by + dy * f;
+                end
+                local ok, b = pcall(M.sys.hidden, cam, bx, bz, by);
                 return ok and b == true;
             end
-            local want = (hid(0.35) and hid(0.9)) and 0 or 1;
+            local want = (hid(M.SIGHT_LOW[1]) and hid(M.SIGHT_LOW[2])) and 0 or 1;
             g.want[i] = want;
             if g.cur[i] == nil then g.cur[i] = want; end
         end
