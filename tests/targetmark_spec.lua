@@ -644,10 +644,16 @@ test('everyone\'s height, ring and box come from their bones; the tables only wh
     now = now + M.SHAPE_EVERY;
     M.height(hare);
     eq(reads, 2, 'and again after');
-    -- one far wing tip does not grow the ring
+    -- a long tail behind (along the way it faces) does not grow the ring: its width does
+    bones = bonesAt(10, 20, -5, 1.7, 0.35);
+    for k = 1, 30 do bones[#bones + 1] = { x = 10 - 0.05 * k, h = -5.2, y = 20 }; end
+    now = now + M.SHAPE_EVERY;
+    ok(M.radius(hare) < 0.5, 'a tail: ' .. M.radius(hare));
+    -- facing unknown: as far out as nine in ten of the bones
+    local noYaw = { idx = 3, spawn = 0x10, race = 0, size = -1, hitbox = 1.1, x = 10, y = 20, z = -5 };
     bones = bonesAt(10, 20, -5, 1.7, 0.35, 3.0);
     now = now + M.SHAPE_EVERY;
-    ok(M.radius(hare) < 1, 'a lone tip: ' .. M.radius(hare));
+    ok(M.radius(noYaw) < 1, 'a lone tip: ' .. M.radius(noYaw));
     -- no bones: the tables
     local other = { idx = 4, spawn = 0x02, race = 3, size = -1, hitbox = 0, x = 0, y = 0, z = 0 };
     eq(M.height(other), 1.9, 'the race table');

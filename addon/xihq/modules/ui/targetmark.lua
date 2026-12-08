@@ -235,7 +235,7 @@ M.SHAPE_EVERY = 0.25;   -- seconds a shape is kept
 M.SHAPE_TOP = 0.05;     -- yalms over the topmost bone (the skin over the head's bone)
 M.SHAPE_PAD = 0.1;      -- yalms past the outermost bones, round the body
 M.SHAPE_FAR = 12;       -- yalms: bones further from the feet than this are not this one's (no shape)
-M.REACH_SHARE = 0.9;    -- the ring reaches as far out as this share of the bones (not a lone wing tip)
+M.REACH_SHARE = 0.9;    -- reach: as far out as this share of the bones (not a lone wing tip)
 M.HOVER = 0.35;         -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
 M.TOP_FALL = 0.4;       -- yalms a second the top may fall (it rises at once)
 M.shapes = {};
@@ -260,6 +260,8 @@ function M.shapeOf(e, bones)
     if sh.top < 0.2 then return nil; end
     table.sort(dist);
     sh.reach = dist[math.max(1, math.ceil(#dist * M.REACH_SHARE))];
+    -- how wide it is to each side of the way it faces (a tail or a snout behind or ahead doesn't widen it)
+    sh.across = M.facing(e) and math.max(-sh.w0, sh.w1) or nil;
     sh.top = sh.top + M.SHAPE_TOP;
     -- (as lib.bones: low where a tenth of the bones lie under; a hovering Wyvern's root bone is alone at the ground)
     table.sort(ups);
@@ -498,10 +500,12 @@ end
 M.RING_K = 0.6;   -- the ring's radius: this share of the hitbox (or a person's 0.55), plus 0.15
 M.RING_MIN = 0.4;   -- the smallest ring (from bones: just past them)
 
----The ring's radius (yalms): the hitbox, else the model's size, else a person's.
+---The ring's radius (yalms): from the bones; without them the hitbox, else the model's size, else a person's.
 function M.radius(e)
     local sh = M.shape(e);
-    if sh then return math.max(M.RING_MIN, math.min(6, sh.reach + M.SHAPE_PAD)); end
+    -- from the bones: as wide as the body is to each side (Carbuncle's tail, a hare's ears don't grow it);
+    -- facing unknown, as far as most of them reach
+    if sh then return math.max(M.RING_MIN, math.min(6, (sh.across or sh.reach) + M.SHAPE_PAD)); end
     local r;
     if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then r = e.hitbox;
     elseif bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 and (e.size or 0) > 0 then r = e.size * 0.9;
