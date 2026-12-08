@@ -1530,4 +1530,26 @@ test('K.O. (the game\'s "dead" bar): Enter and / open XIHQ\'s line, and the game
     if not ok then error(err, 0); end
 end);
 
+test('the input line is kept out of ImGui\'s Tab focusing with 1.92\'s item flag (no Tab stop, no navigation)',
+    function ()
+    local had = rawget(_G, 'ImGuiItemFlags_NoTabStop');
+    _G.ImGuiItemFlags_NoTabStop, _G.ImGuiItemFlags_NoNav = 1, 2;
+    local pushed, popped, order = {}, 0, {};
+    local lastId;
+    with({
+        PushItemFlag = function (f, on) pushed[#pushed + 1] = { f, on }; order[#order + 1] = 'push'; end,
+        PopItemFlag = function () popped = popped + 1; order[#order + 1] = 'pop'; end,
+        InputTextWithHint = function (id) lastId = id; order[#order + 1] = 'input'; return false; end,
+    }, function ()
+        chat.draw(2.0);
+    end);
+    _G.ImGuiItemFlags_NoTabStop, _G.ImGuiItemFlags_NoNav = had, nil;
+    eq(#pushed >= 1, true, 'pushed');
+    eq(pushed[1][1], 3, 'NoTabStop and NoNav'); eq(pushed[1][2], true);
+    eq(popped, #pushed, 'popped as often');
+    local s = table.concat(order, ',');
+    eq(s:find('push,input,pop', 1, true) ~= nil, true, 'around the line: ' .. s);
+    eq(lastId:find('##xihq_input', 1, true) ~= nil, true);
+end);
+
 return results;

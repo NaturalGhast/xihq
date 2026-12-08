@@ -1498,6 +1498,19 @@ function M.typedColor(text)
     return { c[1], c[2], c[3] };
 end
 
+---Keeps the next item out of ImGui's Tab focusing (and navigation): what was pushed ('flag', 'tab', 'focus'), or
+---nil when this ImGui has none of them. The caller pops it.
+function M.noTabStop()
+    local flags = bit.bor(ImGuiItemFlags_NoTabStop or 1, ImGuiItemFlags_NoNav or 2);
+    if rawget(_G, 'ImGuiItemFlags_NoTabStop') ~= nil and imgui.PushItemFlag and imgui.PopItemFlag
+        and pcall(imgui.PushItemFlag, flags, true) then
+        return 'flag';
+    end
+    if imgui.PushTabStop and pcall(imgui.PushTabStop, false) then return 'tab'; end
+    if imgui.PushAllowKeyboardFocus and pcall(imgui.PushAllowKeyboardFocus, false) then return 'focus'; end
+    return nil;
+end
+
 -- The input line itself, in the box given.
 local function drawInputLine(x0, y0, x1, y1)
     local fh = tonumber(imgui.GetFrameHeight()) or (y1 - y0);
@@ -1527,13 +1540,19 @@ local function drawInputLine(x0, y0, x1, y1)
     local io = imgui.GetIO();
     local keep = io.ConfigInputTextEnterKeepActive;
     pcall(function () io.ConfigInputTextEnterKeepActive = true; end);
-    -- not a stop for ImGui's own Tab focusing: Tab with the window focused would open the line (Tab targets)
-    local stop = imgui.PushTabStop and 'tab' or (imgui.PushAllowKeyboardFocus and 'focus') or nil;
-    if stop == 'tab' and not pcall(imgui.PushTabStop, false) then stop = nil; end
-    if stop == 'focus' and not pcall(imgui.PushAllowKeyboardFocus, false) then stop = nil; end
-    local entered = imgui.InputTextWithHint('##xihq_input' .. C.inputGen, hint(), C.input, 256, flags,
+    -- Not a stop for ImGui's own Tab focusing, nor its navigation: Tab with the window focused would give the
+    -- line the keyboard (Tab targets). ImGui 1.92 (Ashita's): an item flag; older: PushTabStop /
+    -- PushAllowKeyboardFocus.
+    local stop = M.noTabStop();
+    local okIn, entered = pcall(imgui.InputTextWithHint, '##xihq_input' .. C.inputGen, hint(), C.input, 256, flags,
         inputCallback);
-    if stop == 'tab' then imgui.PopTabStop(); elseif stop == 'focus' then imgui.PopAllowKeyboardFocus(); end
+    if stop == 'flag' then imgui.PopItemFlag(); elseif stop == 'tab' then imgui.PopTabStop();
+    elseif stop == 'focus' then imgui.PopAllowKeyboardFocus(); end
+    if not okIn then
+        pcall(function () io.ConfigInputTextEnterKeepActive = keep; end);
+        imgui.PopStyleColor(caret and 6 or 5);
+        error(entered, 0);
+    end
     -- (the buffer comes back NUL-padded: read as it, the padding was "cleaned" every frame, which put the line
     -- back to what it opened with, "/", over whatever was typed)
     C.input[1] = M.bufText(C.input[1]);
