@@ -10,23 +10,25 @@ release is up at github.com/NaturalGhast/xihq/releases.
 -# Beta update · XI: Forever Offline on Ashita v4
 
 ## Bring your XIUI hotbars over
-Coming from XIUI? XI:HQ now brings your XIUI hotbars over. It reads XIUI's saved settings and never changes them.
+Coming from XIUI? XI:HQ now brings your XIUI hotbars over (it never changes XIUI's settings).
 - **Every job and support job** XIUI has bars for goes to that job pair's set, bar for bar. Spells, abilities, weapon skills, pet commands and items by name; `/equip` slots as the item
 - **XIUI macros** become XI:HQ macros in a folder named XIUI. An action aimed at `<stpc>`, `<p1>` or a name becomes a one-line macro, so the target is kept
-- **Icons come too**, each slot's or macro's own picture. Items show the game's picture. Icons you set in XI:HQ are kept
+- **Icons come too**, each slot's or macro's own picture. Icons you set in XI:HQ are kept
 - Where you already have hotbars, each job pair asks **Merge** (fill empty slots), **Replace** or **Skip**
 - Not brought over, and listed: the crossbar, pet palettes, palettes other than the one XIUI had up, names the game doesn't know, and icons that can't come over
 
-Offered once per character on the first load. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`. More: <https://github.com/NaturalGhast/xihq/blob/master/docs/hotbars.md#bring-over-your-xiui-hotbars>
+Offered once per character on the first load. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`.
 
-## Fixed in 0.9.1.1, in case you missed it
-- Mouse look no longer lets the cursor run to the screen's edges or onto another monitor when the game is slow to move it (30 fps, the DirectX 8 client)
-- At low frame rates a big, fast swipe keeps turning the camera
-- Letting go of a left-button drag puts the cursor back where you pressed
+## Shop
+**Hide unsellable** on the Shop's Sell tab leaves out what no shop takes. Remembered.
+
+## Fixes
+- Selling to an NPC shop from XI:HQ's Shop works: the server dropped every sale. A sale now says Sold, and an item a shop won't take says why
+- From 0.9.1.1: mouse look keeps the cursor on the screen at low frame rates and on the DirectX 8 client; big swipes keep turning; a left drag puts the cursor back
 
 ## Get it
-- **From 0.9.1 or 0.9.1.1:** `/xihq update` in game. It reloads XI:HQ by itself
-- **From 0.9.0:** download `xihq-0.9.2.zip` from <https://github.com/NaturalGhast/xihq/releases>, replace `Ashita\addons\xihq` with its `xihq` folder, then `/addon reload xihq`
+- **From 0.9.1 or 0.9.1.1:** `/xihq update`
+- **From 0.9.0:** `xihq-0.9.2.zip` from <https://github.com/NaturalGhast/xihq/releases>: replace `Ashita\addons\xihq`, then `/addon reload xihq`
 
 -# Controllers: XI:HQ is made for keyboard and mouse. A gamepad isn't officially supported yet.
 Bugs: <https://github.com/NaturalGhast/xihq/issues> (**Bug report** or **Old XI UI showing**)
