@@ -161,16 +161,22 @@ local function setFront(f)
             if not (okH and isHeld) then
                 B.keys[dik] = nil;
                 B.owed[dik] = { frames = 0, tries = 0 };
-                debug.log('buttons: the game never saw key 0x%02X let go: its release is owed', dik);
             end
         end
     end
 end
 
--- A release sent at the moment the window came back never reached the game (no key_data for it): the game
--- takes its keyboard back (DirectInput) a little later. So it is sent KEY_WAIT frames on, and again every
--- KEY_WAIT frames until the game reports it (B.keyData), KEY_TRIES times at most.
-local KEY_WAIT, KEY_TRIES = 10, 4;
+-- The game takes its keyboard back (DirectInput) a little after the window comes back, so the release is sent
+-- KEY_WAIT frames on, once. In practice DirectInput never reports it (25 of 25 in a 2026-12-07 log): taken back,
+-- it starts from the keys as they are, with the key already up, and the game read nothing held afterwards (its
+-- Alt macro palette closes by itself as the window goes to the background). More tries only sent Windows more
+-- lone Alt releases. KEY_WAIT frames after it, the debug log says so only if the game still reads it held.
+local KEY_WAIT, KEY_TRIES = 10, 1;
+
+local function readsHeld(dik)
+    for _, k in ipairs(B.diKeys or {}) do if k == dik then return true; end end
+    return false;
+end
 
 local function sendOwed()
     for dik, o in pairs(B.owed) do
@@ -179,12 +185,13 @@ local function sendOwed()
             o.frames = 0;
             if o.tries >= KEY_TRIES then
                 B.owed[dik] = nil;
-                debug.log('buttons: key 0x%02X: the game never took its release (%d tries)', dik, o.tries);
+                if readsHeld(dik) then
+                    debug.log('buttons: key 0x%02X let go in the background: the game still reads it held', dik);
+                end
             else
                 o.tries = o.tries + 1;
                 local ok, err = pcall(B.sys.keyUp, dik);
-                debug.log('buttons: key 0x%02X: release sent (try %d)%s', dik, o.tries,
-                    ok and '' or (': ' .. tostring(err)));
+                if not ok then debug.log('buttons: key 0x%02X: release not sent: %s', dik, tostring(err)); end
             end
         end
     end

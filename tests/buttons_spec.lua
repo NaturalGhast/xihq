@@ -302,11 +302,9 @@ test('Alt-Tab: the game gets the Alt release when the window comes back', functi
     for _ = 1, 9 do B.frame(); end
     eq(#keysUp, 1, 'one release, ten frames on');
     eq(keysUp[1], DIK_LALT, 'the Alt one');
-    for _ = 1, 10 do B.frame(); end
-    eq(#keysUp, 2, 'sent again: the game never reported it');
-    key(DIK_LALT, false);          -- now it did
     for _ = 1, 40 do B.frame(); end
-    eq(#keysUp, 2, 'no more once the game has it');
+    eq(#keysUp, 1, 'once: DirectInput, taken back, already has it up');
+    eq(next(B.owed), nil, 'nothing owed any more');
 end);
 
 test('a key still held when the window comes back keeps going', function ()
@@ -352,12 +350,12 @@ test('no Windows call declared under its own name (the other module declarations
     eq(type(B.sys.keyHeld(0x38)), 'boolean', 'its own calls work');
 end);
 
-test('a release the game never takes is given up after a few tries', function ()
+test('a release the game never takes: sent once, then let be', function ()
     reset();
     key(DIK_LALT, true);
     inFront = false; B.frame(); inFront = true;
     for _ = 1, 100 do B.frame(); end
-    eq(#keysUp, 4, 'four tries');
+    eq(#keysUp, 1, 'one release');
     eq(next(B.owed), nil, 'nothing owed any more');
 end);
 
