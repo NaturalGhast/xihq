@@ -186,9 +186,10 @@ function M.kind(spawn, sub)
     return 'friend';
 end
 
--- The top of the head by race (yalms, from the feet): an Elvaan guard about 2.0 in game, a Hume about 1.75;
--- the others in proportion.
-M.RACE_H = { [1] = 1.8, [2] = 1.75, [3] = 2.0, [4] = 1.9, [5] = 1.05, [6] = 1.05, [7] = 1.7, [8] = 2.0 };
+-- The top of the head by race (yalms, from the feet): an Elvaan guard measured about 1.87 in game; the
+-- others in proportion.
+M.RACE_H = { [1] = 1.7, [2] = 1.65, [3] = 1.9, [4] = 1.8, [5] = 1.0, [6] = 1.0, [7] = 1.6, [8] = 1.9 };
+M.CHEST = 0.68;   -- the lock-on ring's middle, as a share of the height
 M.HITBOX_H = 0.55;   -- monsters: their hitbox times this (a Wild Rabbit, hitbox 1.1, is about 0.5 tall)
 M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (a Mog House Moogle: about 2.6)
 
@@ -798,15 +799,16 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         end
     end
     if opts.locked then
-        -- locked on: a ring turning round the target itself (its middle), hidden by bodies in front of it
-        local cx, cy = (fx + hx) / 2, (fy + hy) / 2;
+        -- locked on: a small ring turning round the target's chest, in its colour, hidden by bodies in front
+        local cx, cy, cw = project(cam, e.x, e.z - h * M.CHEST, e.y);
+        if not cx then cx, cy = (fx + hx) / 2, (fy + hy) / 2; end
         local _, _, fw = project(cam, e.x, e.z, e.y);
-        local kx = M.across(cam, fw) or k;
-        local rad = math.max(10 * s, (fy - hy) * 0.62, (M.radius(e) - 0.15) * kx);
+        local kx = M.across(cam, cw or fw) or k;
+        local rad = math.max(8 * s, h * (M.person(e) and 0.24 or 0.35) * kx);
         local covers = #others > 0 and others or nil;
         local la = a * M.fade('lock' .. tostring(opts.idx or 'self'), t, M.sys.walled, e, cam);
-        if la > 0.02 and not M.xivLock(dl, cx, cy, rad, M.COL.enemy, la, t, covers, fw) then
-            M.brackets(dl, cx, cy, rad * 0.8, M.COL.enemy, la, t, covers, fw);
+        if la > 0.02 and not M.xivLock(dl, cx, cy, rad, tint, la, t, covers, fw) then
+            M.brackets(dl, cx, cy, rad * 0.8, tint, la, t, covers, fw);
         end
     end
     return true;

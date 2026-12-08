@@ -407,7 +407,7 @@ test('XIV look: a body in front still hides the ring and the arrow', function ()
 end);
 
 test('the arrow sits over the head and the name: heights by race', function ()
-    eq(M.height({ spawn = 0x01, race = 2 }), 1.75, 'a Hume');
+    eq(M.height({ spawn = 0x01, race = 2 }), 1.65, 'a Hume');
     ok(M.height({ spawn = 0x01, race = 5 }) < 1.2, 'a Tarutaru is short');
     ok(M.height({ spawn = 0x01, race = 8 }) > M.height({ spawn = 0x01, race = 2 }), 'a Galka is tall');
     eq(M.height({ spawn = 0x02, race = 0 }), 2.0, 'an NPC with no race or size');
@@ -460,7 +460,7 @@ end);
 test('a monster of no model size is as tall as its hitbox says (a rabbit about half a yalm)', function ()
     local h = M.height({ spawn = 0x10, race = 0, size = -1, hitbox = 1.1 });
     ok(h > 0.4 and h < 0.8, 'rabbit: ' .. h);
-    eq(M.height({ spawn = 0x02, race = 3, size = -1, hitbox = 0 }), 2.0, 'an Elvaan guard by race');
+    eq(M.height({ spawn = 0x02, race = 3, size = -1, hitbox = 0 }), 1.9, 'an Elvaan guard by race');
 end);
 
 test('the arrow fades out behind a wall; the lock ring is hidden by a body in front', function ()
@@ -496,8 +496,22 @@ test('locked on: the ring turns round the target itself, not the arrow', functio
     M.draw();
     local c = M.dl.at.cursor1;
     ok(c, 'the lock ring');
-    -- the player at (1, 12): feet at y 300, head 1.75 up at y 212.5; its middle about y 256
-    ok(math.abs(c[2] - 256.25) < 3 and math.abs(c[1] - 550) < 3, ('round the middle: %.1f, %.1f'):format(c[1], c[2]));
+    -- the player at (1, 12): feet at y 300, 50 px a yalm there; the ring round the chest
+    local chest = 300 - M.height(world[7]) * M.CHEST * 50;
+    ok(math.abs(c[2] - chest) < 3 and math.abs(c[1] - 550) < 3, ('round the chest: %.1f, %.1f'):format(c[1], c[2]));
+end);
+
+test('locked on: the ring is small, and in the target kind colour', function ()
+    reset({ target_ring = false });
+    lockedOn = true;
+    M.main = 7;
+    local used = {};
+    local brackets = M.brackets;
+    M.brackets = function (dl, cx, cy, r, tint) used.r, used.tint = r, tint; end
+    M.draw();
+    M.brackets = brackets;
+    ok(used.r and used.r < M.height(world[7]) * 50 * 0.3, 'about the chest: ' .. tostring(used.r));
+    eq(used.tint, M.COL[M.kind(world[7].spawn)], 'its kind colour');
 end);
 
 test('bumpy ground hiding only the lowest look does not hide the ring', function ()
