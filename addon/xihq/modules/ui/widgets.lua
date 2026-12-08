@@ -792,8 +792,9 @@ function W.drawMenu()
             end
             cy = cy + rowH;
         end
-        -- a click anywhere else closes it
-        if not m.fresh and (imgui.IsMouseClicked(0) or imgui.IsMouseClicked(1)) and not imgui.IsWindowHovered() then
+        -- a click anywhere else closes it (not a menu a row just opened: the row pressed is the active item, so
+        -- the window reads as not hovered this frame)
+        if W.menu == m and not m.fresh and (imgui.IsMouseClicked(0) or imgui.IsMouseClicked(1)) and not imgui.IsWindowHovered() then
             W.menu = nil;
         end
         m.fresh = false;

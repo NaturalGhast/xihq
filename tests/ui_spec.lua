@@ -8464,6 +8464,19 @@ test('gear sets: an icon chosen for a set (a piece, its job, a picture) shows on
             noErrors();
         end
         gs.setIcon(1, nil);
+        -- Change Icon clicked in the right-click menu opens the icon menu (a row opening a menu keeps it open)
+        W.openMenu('1  SMNIdle', win.menuItems(1, nil, 2));
+        frames(1);
+        eq(win.menuItems(1, nil, 2)[8][1], 'Change Icon');
+        local realMouse, realItem = imgui.IsMouseClicked, imgui.IsItemClicked;
+        imgui.IsMouseClicked = function (b) return b == 0; end
+        imgui.IsItemClicked = function (b) return b == 0 and _G.lastButton == '##mi8'; end
+        local okM, errM = pcall(frames, 1);
+        imgui.IsMouseClicked, imgui.IsItemClicked = realMouse, realItem;
+        if not okM then error(errM, 0); end
+        noErrors();
+        eq(W.menu and W.menu.title, 'Icon: 1  SMNIdle', 'the icon menu open');
+        W.closeMenu();
         ui.wm.close('character');
         data.put(1, 1, was);
     end);

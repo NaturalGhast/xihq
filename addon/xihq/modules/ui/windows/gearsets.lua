@@ -153,9 +153,9 @@ function M.iconItems(n)
     return out;
 end
 
----A set's own icon choice drawn in a box (a picture, an item's icon or its job). False when it has none.
+---What a set is shown by drawn in a box (its own choice, else its main weapon). False when there is nothing.
 function M.drawIcon(dl, set, x0, y0, size, s)
-    if not set or not set.icon then return false; end
+    if not set then return false; end
     local how, v = sets.iconOf(set);
     if how == 'job' then require('modules.ui.windows.hud').jobIcon(dl, x0, y0, size, v, s); return true; end
     local tex = (how == 'pic' and require('modules.ui.icons').load(v)) or (how == 'item' and require('modules.ui.gfx').item(v)) or nil;
@@ -275,7 +275,7 @@ local function row(dl, set, x, y, w, prev, nextN)
     local ty = y + (h - 18 * s) / 2;
     W.textRight(dl, x + 46 * s, ty, tostring(set.n), sets.last == set.n and theme.C.accent or theme.C.dim, 15, 'number');
     local isz = 26 * s;
-    -- its own icon if one was chosen, else its job's
+    -- what it is shown by (as on a hotbar: its own choice, else its main weapon), else its job's
     if not M.drawIcon(dl, set, x + 54 * s, y + (h - isz) / 2, isz, s) and set.job then
         require('modules.ui.windows.hud').jobIcon(dl, x + 54 * s, y + (h - isz) / 2, isz, set.job, s);
     end
