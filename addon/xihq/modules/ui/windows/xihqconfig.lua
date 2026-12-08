@@ -543,6 +543,15 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'talk_styles', 'Shouts and thoughts in their own styles',
         'Off: every line plain.', nil, nil, true);
     toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
+    heading(ctx, 'Names over heads');
+    local OWN = { { 'always', 'Shown' }, { 'cutscenes', 'Hidden in cutscenes' }, { 'never', 'Hidden' } };
+    local ownNow, ownOpts = OWN[1][2], {};
+    for _, o in ipairs(OWN) do
+        if get(u, 'own_name') == o[1] then ownNow = o[2]; end
+        ownOpts[#ownOpts + 1] = { o[2], function () u.own_name = o[1]; saveNow(); end };
+    end
+    choice(ctx, '##xc_ownname', 'Your name', nil, ownNow, ownOpts);
+    toggle(ctx, u, 'cutscene_names', "Others' names in cutscenes", 'NPCs, players and pets.', nil, nil, true);
     heading(ctx, 'Zone changes');
     toggle(ctx, u, 'zone_fade', 'Fade out while changing zones', nil, nil, nil, true);
     toggle(ctx, u, 'zone_title', 'Zone name while loading', nil, nil, nil, true);

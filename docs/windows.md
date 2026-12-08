@@ -228,6 +228,8 @@ server module. Areas it can't learn show as not known.
 | Open the Treasure Pool on a drop | Off: it stays a one-line notice until clicked. See [Treasure Pool](#treasure-pool). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
 | Hide during events and cutscenes | XI:HQ's windows and HUD step aside while an event runs. The game's own HUD stays hidden too. |
+| Your name | Over your head: shown, hidden in cutscenes, or hidden. |
+| Others' names in cutscenes | NPCs', players' and pets' names over their heads. Off: hidden in cutscenes. |
 | Zone changes | The fade, and the zone name while loading. |
 | On screen | Show or hide each HUD element. |
 | Status effects | Only the ones you put on your target or party. |

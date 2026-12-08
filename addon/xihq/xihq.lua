@@ -117,6 +117,8 @@ local defaults = T{
         click_target   = true,  -- a click on someone targets them at once
         click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
         hide_in_events = true,
+        own_name       = 'always',  -- your name over your head: 'always', 'cutscenes' (hidden in them) or 'never'
+        cutscene_names = true,  -- NPCs', players' and pets' names over their heads in cutscenes (false: hidden)
         native_hud     = false, -- the game's own HUD pieces drawn too (off: hidden where XIHQ's own take their place)
         zone_fade      = true,  -- the UI (not the chat) fades out as you leave a zone, back once you're in the next
         zone_title     = true,  -- the zone's name (and its region) and a spinner over the loading screen
@@ -431,6 +433,7 @@ ashita.events.register('unload', 'xihq_unload', function ()
     pcall(jumpprobe.unload);
     pcall(jump.unload);
     pcall(require('modules.ui.windows.talk').unload);
+    pcall(require('modules.names').restore);   -- names over heads as the game has them
     pcall(ui.unload);   -- a trade going on is canceled
     settings.save();
 end);
@@ -667,6 +670,14 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
     pcall(require('modules.ui.cmdmenu').tick);   -- the game's command menu, opened anyway: closed
+    do   -- names over heads: yours, and everyone's in cutscenes (classic mode: the game's)
+        local names = require('modules.names');
+        names.S = xui.settings.ui;
+        names.on = function () return rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn(); end
+        names.cutscene = camera.cutscene;
+        local okN, errN = pcall(names.tick);
+        if not okN and not xui.namesWarned then xui.namesWarned = true; debug.log('names: %s', tostring(errN)); end
+    end
     pcall(require('modules.ui.loot').tick);      -- the treasure pool read from the client; the game's own kept shut
     pcall(require('modules.ui.windows.loot').tick);
     -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays

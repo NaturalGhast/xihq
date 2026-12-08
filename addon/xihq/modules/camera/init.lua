@@ -624,23 +624,35 @@ end
 -- look-at over CUTSCENE_AWAY yalms off); once seen, the rest of that event is the game's.
 local CUTSCENE_AWAY = 8;
 
+---Why the event running looks like a cutscene (nil: a plain dialogue, as far as can be told).
+local function cutsceneWhy()
+    if gamestate.interfaceHidden() then return 'interface hidden'; end
+    local ok, d = pcall(function ()
+        local addr = cameraAddr();
+        local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
+        if not addr or not idx or idx == 0 then return nil; end
+        local _, raw = readCamera(addr);
+        local ent = AshitaCore:GetMemoryManager():GetEntity();
+        local dx, dy = raw.x - ent:GetLocalPositionX(idx), raw.y - ent:GetLocalPositionY(idx);
+        return math.sqrt(dx * dx + dy * dy);
+    end);
+    if ok and d and d > CUTSCENE_AWAY then return ('the game looks %.1f yalms from the character'):format(d); end
+    return nil;
+end
+
+---Whether a cutscene runs: an event that looked like one (above) at any point so far. For anyone (names over
+---heads), whether or not XIHQ keeps its camera in dialogues.
+local cutSeen = false;
+function M.cutscene()
+    if not gamestate.event() then cutSeen = false; return false; end
+    if cutSeen or L.cutscene then return true; end
+    if cutsceneWhy() then cutSeen = true; end
+    return cutSeen;
+end
+
 local function eventKept()
     if not S or S.event_keep == false or L.cutscene then return false; end
-    local why;
-    if gamestate.interfaceHidden() then
-        why = 'interface hidden';
-    else
-        local ok, d = pcall(function ()
-            local addr = cameraAddr();
-            local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
-            if not addr or not idx or idx == 0 then return nil; end
-            local _, raw = readCamera(addr);
-            local ent = AshitaCore:GetMemoryManager():GetEntity();
-            local dx, dy = raw.x - ent:GetLocalPositionX(idx), raw.y - ent:GetLocalPositionY(idx);
-            return math.sqrt(dx * dx + dy * dy);
-        end);
-        if ok and d and d > CUTSCENE_AWAY then why = ('the game looks %.1f yalms from the character'):format(d); end
-    end
+    local why = cutsceneWhy();
     if why then
         L.cutscene = true;
         debug.log('event: a cutscene (%s): the game has the camera', why);
