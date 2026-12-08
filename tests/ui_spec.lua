@@ -4769,6 +4769,22 @@ test('macros: edited from a hotbar slot (Edit macro on its menu, Ctrl+click)', f
     frames(2);
     noErrors();
     eq(_G.lastIds['##metext'] or _G.lastIds['##mename'] or _G.lastIds['##merun'], true, 'the editor draws');
+    -- a problem clicked: the cursor goes to its line
+    local NL0 = string.char(10);
+    editor.text[1] = '/echo B1' .. NL0 .. '/else' .. NL0 .. '/echo B3';
+    eq(editor.lineStart(editor.text[1], 1), 0); eq(editor.lineStart(editor.text[1], 3), 15);
+    local realClicked = imgui.IsItemClicked;
+    imgui.IsItemClicked = function (b) return b == 0 and _G.lastButton == '##meprob2'; end
+    _G.lastIds = {};
+    frames(1);
+    imgui.IsItemClicked = realClicked;
+    eq(_G.lastIds['##meprob2'], true, 'the problem, under the red heading, is clickable');
+    eq(editor.gotoPos, 9, 'line 2 starts at 9');
+    local data = { CursorPos = 0, SelectionStart = 0, SelectionEnd = 24 };
+    editor.textCallback(data);
+    eq(data.CursorPos .. ',' .. data.SelectionStart .. ',' .. data.SelectionEnd, '9,9,9', 'the cursor there');
+    editor.textCallback({}); eq(editor.gotoPos, nil, 'then left alone');
+    editor.text[1] = m.text;
     ui.wm.close('macroedit');
     ui.wm.close('actions');
     S.macros, S.macro_next = savedM, savedN;

@@ -301,7 +301,7 @@ for SMN's summon list, with the summon as `$1`.
 
 **The editor**:
 
-- **Problems** under the box are listed by line. Red ones keep the macro from running (its slot greys
+- **Problems** under the box are listed by line; click one to go to its line. Red ones keep the macro from running (its slot greys
   out): a line the game would refuse (bad syntax, over 255 characters), a call to a missing macro, calls
   that come back around (A calls B, B calls A) or go more than 4 deep, and a wait over 60 seconds. Orange
   ones are warnings, and the macro still runs: a /command that isn't the game's (an add-on's, or a typo), a

@@ -67,6 +67,30 @@ local function renamed()
 end
 M.renamed = renamed;
 
+-- A problem's line clicked: the box takes the keyboard (M.focus) and its cursor goes to the line's start
+-- (M.gotoPos, a byte offset, set by the box's callback the next frames it runs).
+function M.lineStart(text, n)
+    local pos = 0;
+    for _ = 2, n do
+        local e = text:find(string.char(10), pos + 1, true);
+        if not e then break; end
+        pos = e;
+    end
+    return pos;
+end
+function M.goLine(n)
+    M.gotoPos, M.gotoFrames, M.focus = M.lineStart(M.text[1] or '', n), 2, true;
+end
+function M.textCallback(data)
+    if M.gotoPos then
+        local pos = M.gotoPos;
+        pcall(function () data.CursorPos = pos; data.SelectionStart = pos; data.SelectionEnd = pos; end);
+        M.gotoFrames = (M.gotoFrames or 1) - 1;
+        if M.gotoFrames <= 0 then M.gotoPos = nil; end
+    end
+    return 0;
+end
+
 ---Opens the editor on macro id.
 function M.edit(id)
     local m = game.macro(id);
@@ -271,7 +295,7 @@ local function draw(win)
             if not e.warn then rows[#rows + 1] = { "Won't run until the red lines are fixed.", theme.C.bad }; break; end
         end
         for _, e in ipairs(list) do
-            rows[#rows + 1] = { ('Line %d: %s'):format(e.n, e.msg), e.warn and theme.C.orange or theme.C.bad };
+            rows[#rows + 1] = { ('Line %d: %s'):format(e.n, e.msg), e.warn and theme.C.orange or theme.C.bad, n = e.n };
         end
     end
     local shownRows = math.min(#rows, 9);
@@ -279,7 +303,11 @@ local function draw(win)
     local boxY = ty + 20 * s;
     local boxH = math.max(60 * s, win.h - (boxY - y0) - helpH - listH - footH);
     imgui.SetCursorScreenPos({ x0, boxY });
-    imgui.InputTextMultiline('##metext', M.text, 4096, { w, boxH });
+    if M.focus then imgui.SetKeyboardFocusHere(0); M.focus = nil; end
+    -- (with its callback, for the cursor; without, if this ImGui's binding takes none)
+    if not pcall(imgui.InputTextMultiline, '##metext', M.text, 4096, { w, boxH }, ImGuiInputTextFlags_CallbackAlways, M.textCallback) then
+        imgui.InputTextMultiline('##metext', M.text, 4096, { w, boxH });
+    end
     if imgui.IsItemEdited() then keep(false); end
     if imgui.IsItemDeactivatedAfterEdit() then keep(true); end
     imgui.PopStyleColor(1);
@@ -288,6 +316,13 @@ local function draw(win)
         local r = rows[i];
         local text = (i == shownRows and #rows > shownRows) and ('... and %d more'):format(#rows - shownRows + 1) or r[1];
         W.text(dl, x0, ly + (i - 1) * rowH, text, r[2], 13);
+        -- a problem: a click goes to its line
+        if r.n and not (i == shownRows and #rows > shownRows) then
+            imgui.SetCursorScreenPos({ x0, ly + (i - 1) * rowH });
+            imgui.InvisibleButton('##meprob' .. i, { w, rowH });
+            if imgui.IsItemHovered() then pcall(imgui.SetMouseCursor, ImGuiMouseCursor_Hand); end
+            if imgui.IsItemClicked(0) then M.goLine(r.n); end
+        end
     end
     for i, line in ipairs(help) do W.text(dl, x0, ly + listH + (i - 1) * 17 * s, line, theme.C.dim, 13); end
 
