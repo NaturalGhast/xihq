@@ -11,7 +11,7 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
   attack, open a door, a player's menu).
 - **Left button**: drag to look around while your character keeps going its own way. Let go while moving
   (or start moving later) and the camera eases back behind you. A plain left click still targets.
-- **Both buttons** run forward. Holding the right button, S walks back, still facing where the camera looks.
+- **Both buttons** run forward. Holding the right button, S backs straight up, still facing where the camera looks.
 - The **wheel** zooms, up to 30 yalms.
 - **Arrow keys** turn the camera too.
 - **Collision**: the camera comes in front of walls, follows you into doorways, and slides along the

@@ -474,7 +474,7 @@ test('a 180 mid-run: the view goes on forward at the running speed, without carr
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
-test("steering, S walks back facing the way the camera looks (the game's back-up with Shift), not an auto-run backwards", function ()
+test("steering, S goes straight back with auto-run, facing the way the camera looks (the game's S turns round)", function ()
     S.steer = 'autorun';
     fresh(2, 1.1);
     af.running = 0;
@@ -483,59 +483,67 @@ test("steering, S walks back facing the way the camera looks (the game's back-up
     camera.update();
     local k = keys({ 0x11 });
     eq(af.running, 1, 'W runs with auto-run');
+    local back = camera.O.yaw;                               -- toward the camera
     k = keys({ 0x1F });                                      -- S
-    eq(af.running, 0, 'S: no auto-run');
-    eq(k[0x1F], 0x80, 'S to the game');
-    eq(k[0x2A], 0x80, 'with Shift: it backs up, walking');
+    eq(af.running, 1, 'S: auto-run too');
+    near(af.dx, math.cos(back), 'straight back'); near(af.dy, math.sin(back));
+    eq(k[0x1F], 0, "S kept from the game (it turns the character round)");
+    eq(k[0x2A], 0, 'no Shift');
+    eq(camera.L.backing, true);
     near(player.yaw, camera.headingFor(camera.O.yaw), 'facing the way the camera looks');
-    k = keys({ 0x1F, 0x20 });                                -- S and D
-    eq(af.running, 0); eq(k[0x2A], 0x80, 'back and to the side: walking too');
+    k = keys({ 0x1F, 0x20 });                                -- S and D: back and to the right
+    near(af.dx, math.cos(back + math.pi / 4), 'a diagonal back'); near(af.dy, math.sin(back + math.pi / 4));
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'still facing ahead');
     buttons[2] = nil; mouse(0x205);
     k = keys({ 0x1F });
-    eq(k[0x2A], 0, "button let go: S is the game's own again");
+    eq(af.running, 0, 'button let go: auto-run stops');
+    eq(k[0x1F], 0x80, "S is the game's own again"); eq(k[0x2A], 0);
+    eq(camera.L.backing, nil);
     S.steer = nil;
 end);
 
-test("backing up, the facing is the game's: turned only by the mouse (no left-right wobble between the two)", function ()
+test("backing up: the facing held ahead every frame (the game's turn undone before drawing), not held at a full run, the wheel zooms", function ()
+    local A = 0x60000;
+    local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
+    for _, off in ipairs(camera.ACTOR_YAW) do mem.f[A + off] = 1.0; end
+    for _, q in ipairs(camera.ACTOR_POS) do mem.f[A + q[1]], mem.f[A + q[2]] = 12.5, -40.25; end
+    mem.f[A + camera.ACTOR_FAR[1]], mem.f[A + camera.ACTOR_FAR[2]] = 12.5, -40.25;
+    entity.GetActorPointer = function () return A; end;
+    entity.GetLocalPositionX = function () return 12.5; end;
+    entity.GetLocalPositionY = function () return -40.25; end;
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = 0x206E7572, 0.8;      -- 'run '
     S.steer = 'autorun';
     fresh(2, 0.4);
     af.running = 0;
-    buttons[2] = true; mouse(0x204);
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5;
     cursor.x = cursor.x + 30;
     camera.update();
     keys({ 0x1F });                                          -- S: backing up
-    local set = entity.SetLocalPositionYaw;
-    local writes = 0;
-    entity.SetLocalPositionYaw = function (e, i, v) writes = writes + 1; set(e, i, v); end;
+    local ahead = camera.headingFor(camera.O.yaw);
     local function frame()
         camera.update();
+        player.yaw = ahead + 0.25;                           -- the game turns it toward where it runs
+        mem.f[A + 0x7DC] = 0.3;                              -- and slows the run
         camera.beginScene(true);
-        local c, f = getCam();                               -- the game's back-up puts its camera at its own distance
-        local yaw, p = orbit.angles(c, f);
-        setCam(orbit.position(f, yaw, p, 25), f);
+        near(player.yaw, ahead, 'facing ahead when drawn', 1e-6);
+        for _, off in ipairs(camera.ACTOR_YAW) do near(mem.f[A + off], ahead, 'the model too', 1e-6); end
+        near(mem.f[A + 0x7DC], 0.3, 'not held at a full run');
         camera.endScene(true);
         keys({ 0x1F });
+        near(player.yaw, ahead, 'and as the game reads the keys', 1e-6);
     end
-    for _ = 1, 5 do
-        player.yaw = 0.7;                                    -- the game's back-up sets its own facing
-        frame();
-        near(player.yaw, 0.7, 'kept as the game has it');
-    end
-    eq(writes, 0, 'no facing written while the mouse is still');
-    cursor.x = cursor.x + 20;                                -- the mouse turns
-    camera.update();
-    eq(writes, 1, 'a mouse turn turns the character, once');
-    near(player.yaw, camera.headingFor(camera.O.yaw), 'to where the camera looks');
+    for _ = 1, 5 do frame(); end
     local d0 = camera.O.dist;
     mouse(0x20A, nil, nil, -120);                            -- the wheel zooms out, backing up too
     frame(); frame();
     eq(camera.O.dist > d0 + 0.1, true, ('zoomed out: %.2f from %.2f'):format(camera.O.dist, d0));
     local _, _, d = drawn();
     near(d, camera.O.dist, 'and drawn there', 1e-3);
-    entity.SetLocalPositionYaw = set;
     keys({});
     buttons[2] = nil; mouse(0x205);
     S.steer = nil;
+    mem.u32[A + 0x7D8], mem.f[A + 0x7DC] = nil, nil;
+    entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer = gx, gy, ga;
 end);
 
 test('steer autorun: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()

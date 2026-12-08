@@ -1062,7 +1062,8 @@ local function turnCharacter(yaw, when, pitch)
     L.lastHeading = h;
 end
 
----Backing up, for /xihq debug: the game turning the character away from the facing XIHQ wrote last.
+---Backing up, for /xihq debug: the game turning the character away from the facing XIHQ wrote last (each frame:
+---how far it gets between XIHQ's writes).
 local function traceBacking(when)
     if not debug.on or not L.lastHeading then return; end
     local idx = playerIndex();
@@ -1440,7 +1441,7 @@ local function startByKey(fwd, side)
 end
 
 function M.holdRun()
-    if not (L.steerRun and S and S.steer ~= 'keys') then L.runPlay = nil; return; end
+    if not (L.steerRun and S and S.steer ~= 'keys') or L.backing then L.runPlay = nil; return; end
     local idx = playerIndex();
     if not idx then return; end
     local ent = AshitaCore:GetMemoryManager():GetEntity();
@@ -1468,7 +1469,8 @@ function M.holdFacing()
                     L.lastHeading and ('%.3f'):format(L.lastHeading) or '-');
             end
         end
-        if L.backing then traceBacking('begin'); else turnCharacter(M.steerFacing(), 'begin', M.steerPitch()); end
+        if L.backing then traceBacking('begin'); end
+        turnCharacter(M.steerFacing(), 'begin', M.steerPitch());
     end
     M.holdRun();
 end
@@ -1560,10 +1562,7 @@ function M.update()
             -- The right button steers: the character goes where the camera looks.
             if M.steering() then
                 if L.free then endFree(S.turn_char and S.steer ~= 'keys'); end
-                -- backing up, only a mouse turn turns it: the game's back-up sets the facing too, and written
-                -- every frame the two alternated (in game: the character tilting left, right and back)
-                if L.backing then traceBacking('present'); end
-                if S.turn_char and (not L.backing or dx ~= 0) then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
+                if S.turn_char then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
                 M.holdRun();
             end
         end
@@ -1709,16 +1708,12 @@ function M.key_state(e)
         -- locked on, the game keeps the character facing the target and its keys move around it: left to it
         local steer = M.steering() and S.turn_char and S.steer ~= 'keys' and (fwd ~= 0 or side ~= 0)
             and autoFollow():GetIsCameraLockedOn() == 0;
-        -- Backing up walks back, facing the way it looks (as in WoW): left to the game with Shift held, its own
-        -- back-up, not auto-run turned round (which ran the character backwards at a full run).
+        -- Backing up goes straight back with auto-run, facing the way the camera looks (as in WoW), and is not held
+        -- at a full run (M.holdRun): the game's own S, Shift or not, turns the character round to run at the camera
+        -- (in game: written back each frame, it tilted left and right; let be, it turned round).
         local backing = steer and fwd < 0;
-        if backing then
-            steer = false;
-            p[DIK_LSHIFT] = 0x80;
-            if tracing then debug.log('steer keys: fwd %d side %d: the game backs up (Shift)', fwd, side); end
-        end
         if backing ~= (L.backing == true) then
-            L.backing = backing or nil;   -- (the facing is the game's meanwhile: see M.update)
+            L.backing = backing or nil;
             debug.log(backing and 'backing up' or 'backing up: done');
         end
         if steer and startByKey(fwd, side) then
@@ -1740,8 +1735,8 @@ function M.key_state(e)
         end
     end
     if L.free then L.backing = nil; end   -- (a left look took over)
-    if L.backing then traceBacking('input');
-    elseif S.turn_char and M.steering() then
+    if L.backing then traceBacking('input'); end
+    if S.turn_char and M.steering() then
         turnCharacter(M.steerFacing(), 'input', M.steerPitch());
     end
 end
