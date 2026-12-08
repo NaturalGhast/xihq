@@ -257,6 +257,46 @@ test('the first load: offered once per character with XIUI hotbars; Import, then
     eq(said[1], 'No XIUI settings for Nobody.');
 end);
 
+test('XIUI macros of their own lines come over, on a bar or only in a palette (/squad and the like)', function ()
+    local us = fixture();
+    us.macroDB.global = {
+        { id = 8, actionType = 'macro', displayName = 'Squad up', macroText = '/squad add Shantotto\n/squad add Ayame' },
+        { id = 9, actionType = 'macro', displayName = 'Blank', macroText = '   ' },
+        { id = 10, actionType = 'ma', action = 'Cure', displayName = 'Cure' },
+    };
+    us.macroDB['15:avatar:Carbuncle'] = { [1] = { id = 11, actionType = 'macro', displayName = 'Party chat', macroText = 'hello all' } };
+    local data = xi.read(us, NAMES);
+    local names = {};
+    for _, m in ipairs(data.macros) do names[#names + 1] = m.name; end
+    eq(table.concat(names, ','), 'Pull,Party chat,Squad up', 'each XIUI macro once (Pull is on a bar too)');
+    eq(data.macros[3].text, '/squad add Shantotto\n/squad add Ayame', 'its lines as they are');
+    local skipped = table.concat(data.skipped, '\n');
+    eq(skipped:find('Macro Blank: a macro with no lines.', 1, true) ~= nil, true, skipped);
+    eq(skipped:find('Macro Cure', 1, true), nil, 'a palette entry for a game action: not a macro of its own');
+    local S = fakeS();
+    game.S = S;
+    local res = xi.apply(data, xi.plan(data, S), S);
+    eq(res.macros, 5, 'Pull, Cure <stpc>, Sit on bars; Squad up and Party chat from the palettes');
+    local found;
+    for _, m in ipairs(game.macroList()) do if m.name == 'Squad up' then found = m; end end
+    eq(found and found.folder, 'XIUI', 'in the XIUI folder');
+    eq(found.text, '/squad add Shantotto\n/squad add Ayame');
+    -- again: nothing new; with every job skipped the macros still come (used again)
+    local plan = xi.plan(data, S);
+    for _, p in ipairs(plan) do p.mode = 'skip'; end
+    eq(xi.apply(data, plan, S).macros, 0, 'used again, not made twice');
+    -- a character with macros and no hotbar slots: still something to import
+    local only = { macroDB = { global = { { id = 1, actionType = 'macro', displayName = 'Squad up', macroText = '/squad add Ayame' } } } };
+    setFiles(only);
+    xi.character = function () return 'Tester', 42; end
+    local r = xi.look(S);
+    eq(r ~= nil, true, 'offered for the macros');
+    eq(#r.data.order .. ' ' .. #r.data.macros, '0 1');
+    setFiles({});
+    local _, why = xi.look(S);
+    eq(why, 'No XIUI hotbars or macros for Tester (profile Default).');
+end);
+
 test('icons: a slot\'s own (or its macro\'s) onto the action or macro; pictures copied, items the game\'s', function ()
     local icons = require('modules.ui.icons');
     local realFs, realInstall = icons.fs, icons.installPath;

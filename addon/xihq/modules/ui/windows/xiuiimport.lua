@@ -58,6 +58,10 @@ local function draw(win)
             y = y + 28 * s;
         end
         if any then para(M.HELP, theme.C.dim, 12); end
+        local nm = #(q.data.macros or {});
+        if nm > 0 then
+            para(('Macros: %d (folder %s).'):format(nm, xi.FOLDER), theme.C.text, 13);
+        end
         if #q.data.skipped > 0 then
             y = y + 4 * s;
             para("Can't come over:", theme.C.text, 13);

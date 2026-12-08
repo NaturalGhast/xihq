@@ -19,6 +19,8 @@
 * else 'Default') comes over. Spells, abilities, weapon skills, pet commands and items by name (from the
 * game's own data, not the jobs you have now); /equip slots as items (XIHQ equips gear); macros as XIHQ
 * macros in a folder 'XIUI'; an action aimed at an unusual target (<stpc>, <p1>, a name) as a one-line macro.
+* Every macro of XIUI's own lines in macroDB (on a bar or only in its palettes) comes over too, lines as they
+* are (add-on and server commands included).
 * Left out, and listed: the crossbar, pet palettes, other palettes, names the game doesn't know.
 *
 * A slot's own icon (customIconType / customIconId / customIconPath, on the slot or its macro; the macro's
@@ -283,7 +285,7 @@ function M.convert(b, names)
     local kind, name = b.actionType, tostring(b.action or '');
     if kind == 'macro' then
         local text = b.macroText or b.action;
-        if type(text) ~= 'string' or not text:find('/') then return nil, 'a macro with no commands'; end
+        if type(text) ~= 'string' or not text:find('%S') then return nil, 'a macro with no lines'; end
         local label = (type(b.displayName) == 'string' and b.displayName ~= '') and b.displayName or nil;
         return { kind = 'macro', text = text, name = label or (text:match('"([^"]+)"') or 'XIUI macro') };
     end
@@ -434,6 +436,46 @@ function M.read(us, names)
         if entry.count > 0 then
             out.pairs[pname] = entry;
             out.order[#out.order + 1] = pname;
+        end
+    end
+    out.macros = M.paletteMacros(us, names, skip);
+    return out;
+end
+
+local function byKey(a, b)
+    local na, nb = tonumber(a), tonumber(b);
+    if na and nb then return na < nb; end
+    if na or nb then return na ~= nil; end
+    return tostring(a) < tostring(b);
+end
+
+---Every macro of its own lines in XIUI's palettes (macroDB), on a bar or not: { { kind = 'macro', name, text,
+---icon }, ... }, each name and lines once. skip(text): for one that can't come over.
+function M.paletteMacros(us, names, skip)
+    local out, seen = {}, {};
+    local db = type(us) == 'table' and type(us.macroDB) == 'table' and us.macroDB or {};
+    local keys = {};
+    for k, list in pairs(db) do if type(list) == 'table' then keys[#keys + 1] = k; end end
+    table.sort(keys, byKey);
+    for _, k in ipairs(keys) do
+        local list, idx = db[k], {};
+        for i in pairs(list) do idx[#idx + 1] = i; end
+        table.sort(idx, byKey);
+        for _, i in ipairs(idx) do
+            local m = list[i];
+            if type(m) == 'table' and m.actionType == 'macro' then
+                local slot, why = M.convert(m, names);
+                if slot then
+                    local key = slot.name .. '|' .. slot.text;
+                    if not seen[key] then
+                        seen[key] = true;
+                        slot.icon = M.iconSpec(m);
+                        out[#out + 1] = slot;
+                    end
+                elseif skip then
+                    skip(('Macro %s: %s.'):format(tostring(m.displayName or m.id or '?'), why));
+                end
+            end
         end
     end
     return out;
@@ -619,6 +661,13 @@ function M.apply(data, plan, S)
             end
         end
     end
+    -- XIUI's macros, on a bar or not (those placed above are used again)
+    for _, slot in ipairs(data.macros or {}) do
+        local id, new = macroFor(slot, made);
+        if new then res.macros = res.macros + 1; end
+        local ok, err = pcall(carryIcon, slot, { kind = 'macro', id = id }, res, ctx);
+        if not ok then res.iconsLeft[#res.iconsLeft + 1] = ('%s: icon (%s).'):format(slot.name, tostring(err)); end
+    end
     return res;
 end
 
@@ -632,7 +681,9 @@ function M.look(S)
     if not okN then return nil, 'Game data not ready.'; end
     local ok, data = pcall(M.read, us, names);
     if not ok then return nil, 'XIUI settings for ' .. tostring(who) .. ': unreadable.'; end
-    if #data.order == 0 then return nil, 'No XIUI hotbars for ' .. tostring(who) .. '.', data; end
+    if #data.order == 0 and #(data.macros or {}) == 0 then
+        return nil, 'No XIUI hotbars or macros for ' .. tostring(who) .. '.', data;
+    end
     return { data = data, plan = M.plan(data, S), who = who };
 end
 

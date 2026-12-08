@@ -113,7 +113,8 @@ loads in, XI:HQ offers it once. Later: **Settings > Hotbars > From XIUI**, or `/
   keeps for any support job fills your other sets for that job too.
 - Spells, abilities, weapon skills, pet commands and items come over by name. `/equip` slots become the
   item: XI:HQ equips gear itself.
-- XIUI macros become XI:HQ macros in a folder named XIUI. An action aimed at a special target (`<stpc>`,
+- Every XIUI macro, on a bar or only in XIUI's macro palette, becomes an XI:HQ macro in a folder named
+  XIUI, its lines as they are (add-on and server commands such as `/squad` included). An action aimed at a special target (`<stpc>`,
   `<p1>`, a name) becomes a one-line macro, so the target is kept.
 - A slot's own icon in XIUI comes too, set on the action or the macro, so it shows wherever that is
   placed. Pictures are copied into `Ashita\config\addons\xihq\icons\XIUI`; an item's icon is the game's.
