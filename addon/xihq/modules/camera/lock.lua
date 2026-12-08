@@ -17,6 +17,10 @@ local M = { on = false, target = 0 };
 local SETTLE  = 0.15;  -- seconds the game must show no lock on a new target before the key is pressed (it may lock by itself)
 local WAIT    = 0.6;   -- seconds to wait for the game to lock after a press
 local TRIES   = 2;     -- presses before giving up on a target
+-- seconds the game's lock may be off on the same target before that is the lock let go: on Tab the game drops its
+-- lock a frame or more before the new target shows (in game: "the game let go of the target" right after Tab)
+local LOST_GRACE = 0.5;
+M.LOST_GRACE = LOST_GRACE;
 
 M.sys = {
     now = function () return os.clock(); end,
@@ -43,11 +47,12 @@ M.sys = {
 local was = false;    -- the game locked last frame
 local press;          -- { at = time pressed, n = presses } while XIHQ waits for the game to lock
 local away;           -- the time the game was first seen unlocked on the target to lock
+local lost;           -- the time the game's lock was first seen off on the same target
 
 -- Off by itself (the target cleared or gone): quietly, unless a line is given.
 local function off(why, line)
     if not M.on then return; end
-    M.on, M.target, press, away = false, 0, nil, nil;
+    M.on, M.target, press, away, lost = false, 0, nil, nil, nil;
     debug.log('lock: off (%s)', why);
     if line then M.sys.say(line); end
 end
@@ -85,7 +90,7 @@ function M.frame()
             M.on = true;   -- the game locked by itself (engaging) or its own key: the lock is on
             debug.log('lock: on with the game, target %d', tgt);
         end
-        if M.on then M.target, press, away = tgt, nil, nil; end
+        if M.on then M.target, press, away, lost = tgt, nil, nil, nil; end
         was = true;
         return;
     end
@@ -99,8 +104,13 @@ function M.frame()
         if press.n >= TRIES then off('the game did not lock on', "Couldn't lock on."); return; end
     end
     -- a new target: once the game has shown no lock on it for a moment, press (again, after a press that didn't take)
-    if tgt ~= M.target then M.target, away, press = tgt, t, nil; end
-    if not away and not press then off('the game let go of the target'); return; end
+    if tgt ~= M.target then M.target, away, press, lost = tgt, t, nil, nil; end
+    if not away and not press then
+        lost = lost or t;
+        if t - lost < LOST_GRACE then return; end   -- a new target may be on its way (Tab)
+        off('the game let go of the target');
+        return;
+    end
     away = away or t;
     if t - away < SETTLE then return; end
     local okB, busy = pcall(M.sys.busy);
@@ -112,7 +122,7 @@ end
 
 ---Off without a word (XIHQ turned off, zoning).
 function M.reset()
-    M.on, M.target, press, away, was = false, 0, nil, nil, false;
+    M.on, M.target, press, away, was, lost = false, 0, nil, nil, false, nil;
 end
 
 return M;

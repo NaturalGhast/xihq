@@ -90,6 +90,30 @@ test('Tab while locked: the lock moves to the new target and stays on', function
     eq(game.presses, 1, 'and only once');
 end);
 
+test('Tab while locked, the game dropping its lock frames before the new target shows (as in game): the lock moves', function ()
+    fresh();
+    game.target, game.locked = 8, true;
+    frames(1);
+    game.locked = false;                             -- the lock goes first...
+    frames(3);
+    eq(lock.on, true, 'not taken for the lock let go');
+    game.target = 9;                                 -- ...the new target shows a few frames later
+    frames(10);
+    eq(game.presses, 1, "the game's lock key pressed for it");
+    eq(game.locked, true, 'locked on the new target');
+    eq(lock.on, true); eq(lock.target, 9);
+end);
+
+test('the game letting go of the same target for good (no new one): off, after a moment', function ()
+    fresh();
+    game.target, game.locked = 8, true;
+    frames(1);
+    game.locked = false;
+    frames(20);
+    eq(lock.on, false, 'off');
+    eq(game.presses, 0, 'nothing pressed');
+end);
+
 test('a left click on someone new while locked: the lock moves to them', function ()
     fresh();
     game.target, game.locked = 7, true;
