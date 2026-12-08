@@ -183,7 +183,8 @@ target bar and hotbars, or XI:HQ's (`/xihq ui off`).
 XI:HQ draws its windows itself, in XIV's colours and layout. If you have XIV installed, it can
 import XIV's own interface textures and typefaces from **your copy**, for the full look:
 
-`/xihq`, the **Windows** page, **XIV look**, **Import from XIV**.
+XI:HQ offers it the first time it loads, when it finds XIV. Or later: `/xihq`, the **Windows** page,
+**XIV look**, **Import from XIV**.
 
 It's an import because XIV's art and fonts aren't XI:HQ's to give away. **XI:HQ never ships any of
 them**, in its source or its releases. The importer copies them from your own XIV install into your

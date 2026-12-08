@@ -54,7 +54,7 @@ end
 
 M.def = {
     id = 'unsupported', title = gate.TITLE, w = 440, h = 260, x = 0.36, y = 0.24, resizable = false, draw = draw,
-    visible = function () return gate.asking ~= nil; end,
+    visible = function () return gate.asking ~= nil and require('modules.ui.prompts').mayShow('unsupported'); end,
 };
 
 ---Each frame: opened when asked, closed when not. Closed by the player (X, Esc) while asking: kept off.

@@ -16,6 +16,10 @@ Without the import, XI:HQ works fully in its own drawn look.
 
 ## How to import
 
+The first time XI:HQ loads, it looks for XIV on this PC (nothing is copied yet) and asks once: **Import XIV
+look** or **Not now**, and which theme to start with. The theme is set for the character you're playing.
+Either answer is kept, and it doesn't ask again. Later, or after **Not now**:
+
 1. `/xihq`, then the **Windows** page, down to **XIV look**.
 2. Press **Import from XIV**.
 3. The import runs in the background while you play. Its progress shows under the button.

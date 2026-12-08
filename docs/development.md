@@ -68,7 +68,13 @@ interface `TargetCursor`, read like the others.
 ```
 xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
 xihq-xivimport.exe --find
+xihq-xivimport.exe --status <file> --detect
 ```
+
+`--detect` only looks: it writes `found`, the time and XIV's game folder (or `missing`) to the status file
+and copies nothing. XI:HQ runs it hidden on its first load (`modules/ui/welcome.lua`) to offer the import;
+the answer is kept in `config\addons\xihq\welcome-done`, once per install. `/xihq welcome reset` brings
+the welcome back.
 
 ## Release zips
 

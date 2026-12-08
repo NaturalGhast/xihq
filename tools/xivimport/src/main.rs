@@ -14,6 +14,8 @@
 //!   addon: interface names to read (each is ui/uld/<name>.uld); a built-in list when none are given.
 //!   --status: a file to say how it is going in, for XIHQ's settings (they run this in the background).
 //!   xihq-xivimport --find: prints where FFXIV is.
+//!   xihq-xivimport --status <file> --detect: says in the status file whether FFXIV is here ("found" and its
+//!   game folder, or "missing"); copies nothing. XIHQ runs it hidden on its first load.
 //!   xihq-xivimport --icons <ffxiv folder | auto> <folder> <from>-<to> ...: icons by id range, <id>.png each,
 //!          for the default-icon tools' similarity check (stays on this PC).
 //!   xihq-xivimport --update check|fetch ...: XIHQ's in-game updater's downloads (update.rs).
@@ -408,7 +410,7 @@ fn status(state: &str, message: &str) {
     let _ = fs::write(path, format!("{state}\n{now}\n{message}"));
 }
 
-const USAGE: &str = "usage: xihq-xivimport [--status <file>] <xiv folder | auto> <output folder> [all|dark|light|classic|clearblue|...] [addon ...]\n       xihq-xivimport --find";
+const USAGE: &str = "usage: xihq-xivimport [--status <file>] <xiv folder | auto> <output folder> [all|dark|light|classic|clearblue|...] [addon ...]\n       xihq-xivimport --find\n       xihq-xivimport --status <file> --detect";
 const NOT_FOUND: &str = "XIV wasn't found on this PC. If it is installed, give its folder (the one with game\\sqpack in it): XIV folder in XIHQ's settings.";
 
 fn main() {
@@ -427,6 +429,15 @@ fn main() {
     }));
     // --update check|fetch ...: XIHQ's in-game updater, run hidden in the background (update.rs)
     if args.first().map(String::as_str) == Some("--update") { std::process::exit(update::run(&args[1..])); }
+    // --detect: whether XIV is here, said in the status file only ("found" and its game folder, or "missing");
+    // nothing copied. XIHQ runs it hidden on its first load, to offer the import.
+    if args.first().map(String::as_str) == Some("--detect") {
+        match detect::find() {
+            Some(g) => { status("found", &g.display().to_string()); println!("{}", g.display()); }
+            None => { status("missing", ""); std::process::exit(1); }
+        }
+        return;
+    }
     // --find: where FFXIV is (its game folder), for scripts and to check
     if args.first().map(String::as_str) == Some("--find") {
         match detect::find() {

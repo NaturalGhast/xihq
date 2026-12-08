@@ -49,7 +49,8 @@ More, and how to write rules for your server: [Playing on another server](server
 
 ## How do I get the XIV look?
 
-You need XIV installed on the same PC. Then:
+You need XIV installed on the same PC. The first time XI:HQ loads, it looks for XIV and offers
+**Import XIV look**, with a theme to start with. Press it, and you're done. Chose **Not now**? Then:
 
 1. `/xihq`, the **Windows** page, down to **XIV look**.
 2. Press **Import from XIV**. It runs in the background; the look changes when it's done.

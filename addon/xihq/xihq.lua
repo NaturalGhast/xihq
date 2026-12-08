@@ -191,6 +191,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         xui.applyClassic();
         classicNotice();   -- another character's settings: off there too, say so
         pcall(require('modules.others').settingsChanged, s);
+        pcall(require('modules.ui.welcome').settingsChanged, s);
     end
     settings.save();
 end);
@@ -415,6 +416,9 @@ ashita.events.register('load', 'xihq_load', function ()
     require('modules.others').init(xui.settings, save, say);
     require('modules.ui.windows.others').register(require('modules.ui.wm'));
     require('modules.ui.windows.unsupported').register(require('modules.ui.wm'));
+    -- the first load: XIV looked for, its import and a theme offered (modules/ui/welcome)
+    require('modules.ui.welcome').init(xui.settings, save);
+    require('modules.ui.windows.welcome').register(require('modules.ui.wm'));
     pcall(require('lib.update').init, xui.settings.updates, addon.version, say, save);
     safemode.step('loaded');
 end);
@@ -663,8 +667,12 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.others').tick);
     pcall(require('modules.ui.windows.others').sync);
     -- another server: the first time, the prompt about movement and camera modes (modules/unsupported)
-    pcall(gate.tick, xihqWindows() and gamestate.loggedIn());
+    local prompts = require('modules.ui.prompts');   -- (the load's prompts one at a time: clash, controls, welcome)
+    pcall(gate.tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('unsupported'));
     pcall(require('modules.ui.windows.unsupported').sync);
+    -- the first load: XIV's look to import and a theme (modules/ui/welcome), after those
+    pcall(require('modules.ui.welcome').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('welcome'));
+    pcall(require('modules.ui.windows.welcome').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     guard.frameEnd();
 end);
@@ -779,6 +787,14 @@ ashita.events.register('command', 'xihq_command', function (e)
         require('lib.serverprofile').slash(args, say);
     elseif args[2]:any('controls') then
         gate.slash(args, xihqWindows());
+    elseif args[2]:any('welcome') then
+        -- /xihq welcome reset: the first load's welcome again (it was answered)
+        if args[3] and args[3]:any('reset') then
+            require('modules.ui.welcome').reset();
+            say('The welcome comes again in a moment.');
+        else
+            say('Usage: /xihq welcome reset');
+        end
     elseif args[2]:any('target') and args[3] and args[3]:any('self') then
         -- /xihq target self on|off: whether a click in the world can target your own character
         local u = xui.settings.ui;
