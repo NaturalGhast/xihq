@@ -74,9 +74,22 @@ test('the fallbacks go into the font asked for, and the log says they took', fun
     atlas.AddFontFromFileTTF = add;
 end);
 
-test('with no ImFontConfig to make (Ashita): the font\'s own source is borrowed, then put back', function ()
+test('no ImFontConfig, no trial marker: nothing borrowed, nothing merged, no error', function ()
     _G.ImFontConfig = nil;
-    -- sol's usertype stand-in: a userdata whose fields live in a table; the atlas copies the config as it begins
+    fb.borrow = false;
+    local font = atlas:AddFontFromFileTTF('plain.ttf', 32);
+    font.Sources = { newproxy(true) };
+    eq(fb.add(font), 0, 'left alone');
+    eq(#font.sources, 1, 'no fallback in it');
+    ok(lines[#lines - 1]:find('on trial'), 'the log says why: ' .. lines[#lines - 1]);
+    fb.borrow = nil;
+    _G.ImFontConfig = {};
+end);
+
+test('the trial: the font\'s own source is borrowed, and put back where it is after the call', function ()
+    _G.ImFontConfig = nil;
+    fb.borrow = true;
+    -- sol's usertype stand-in: a userdata whose fields live in a table
     local function source(fields)
         local u = newproxy(true);
         getmetatable(u).__index = fields;
@@ -89,29 +102,43 @@ test('with no ImFontConfig to make (Ashita): the font\'s own source is borrowed,
         local copy;
         if cfg then
             copy = {};
-            for k, v in pairs(getmetatable(cfg).__index) do copy[k] = v; end
+            for k, v in pairs(getmetatable(cfg).__index) do copy[k] = v; end   -- copied as the call begins
             seen[#seen + 1] = copy;
         end
         local f = add(self, file, size, copy);
-        if not cfg then f.Sources = { (source({ MergeMode = false, FontNo = 0, Name = file })) }; end
+        if not cfg then
+            f.Sources = { (source({ MergeMode = false, FontNo = 0, Name = file })) };
+        else
+            -- the atlas's list grew and moved: the font's source is a new place now, the old one freed
+            local dst = copy.DstFont;
+            local old = getmetatable(dst.Sources[1]).__index;
+            local moved = {};
+            for k, v in pairs(old) do moved[k] = v; end
+            dst.Sources = { (source(moved)) };
+            getmetatable(cfg).__newindex = function () error('written after it moved'); end
+            getmetatable(cfg).__index = function () error('read after it moved'); end
+        end
         return f;
     end;
     local font = atlas:AddFontFromFileTTF('segoeui.ttf', 32);
-    local _, src = getmetatable(font.Sources[1]).__index, getmetatable(font.Sources[1]).__index;
-    src.DstFont = font;
+    getmetatable(font.Sources[1]).__index.DstFont = font;
     eq(fb.add(font), 2, 'both merged');
     eq(font.sources[2], 'seguisym.ttf');
     eq(font.sources[3], 'YuGothR.ttc');
     ok(seen[1].MergeMode == true and seen[1].DstFont == font and seen[1].FontNo == 0, 'the call got a merge aimed at the font');
-    eq(src.MergeMode, false, 'its source put back: not merging');
+    local src = getmetatable(font.Sources[1]).__index;
+    eq(src.MergeMode, false, 'its source, where it is now, put back: not merging');
     eq(src.DstFont, font, 'its source put back: its own font');
+    for _, l in ipairs(lines) do ok(not l:find('moved'), 'nothing written to the old place: ' .. l); end
     ok(lines[#lines]:find('note true') and lines[#lines]:find('te true'), 'the log: ' .. lines[#lines]);
     -- a font with no sources: left alone, the next font still tried
     local bare = add(atlas, 'other.ttf', 32);
     eq(fb.add(bare), 0, 'nothing to merge with');
     local font2 = atlas:AddFontFromFileTTF('chat.ttf', 32);
+    getmetatable(font2.Sources[1]).__index.DstFont = font2;
     eq(fb.add(font2), 2, 'one failure doesn\'t stop the next font');
     atlas.AddFontFromFileTTF = add;
+    fb.borrow = nil;
     _G.ImFontConfig = {};
 end);
 
