@@ -1,17 +1,17 @@
-# Discord post: XI:HQ beta, updated for 0.9.1 (draft)
-
-> **Post this only after the repo is public.** The releases, issues and FAQ links below go to
-> github.com/NaturalGhast/xihq and don't work while it's private.
+# Discord post: XI:HQ beta, updated for 0.9.2 (draft)
 
 Five messages, the same five as the 0.9.0 post: edit each posted message to the new text, **Message 1 replaces
 message 1**, 2 replaces 2, and so on. Each is under Discord's 2000-character limit. Copy what's inside each fence.
-The 0.9.1 patch notes are their own post: [discord-v0.9.1-patch-notes.md](discord-v0.9.1-patch-notes.md).
+The patch notes are their own posts: [0.9.1](discord-v0.9.1-patch-notes.md), [0.9.2](discord-v0.9.2-patch-notes.md).
 
 What moved since the 0.9.0 post:
 - Message 2 adds the Journal, the Auction House filters, loot and the Mog House menus; hotbars and macros move to 3.
 - Message 3 adds summoner skillchains and a "Hotbars, pets and macros" section; the commands move to 5.
 - Message 4's test list covers 0.9.1; the known issues drop Gardening, Layout and Remodel.
 - Message 5 adds the commands, the update question and the Minimap plugin note.
+
+For 0.9.2: the version and zip name; the XIUI hotbar import in message 3's hotbars, message 4's test list and
+message 5's add-on answer.
 
 Pictures come from the promo-media session and are never committed to the repo. Attach each to the message it's
 listed under.
@@ -22,7 +22,7 @@ Attach: the main promo image (town, full HUD).
 
 ````text
 # XI:HQ beta: a full UI and control overhaul for XI
--# For XI: Forever Offline on Ashita v4 · version 0.9.1 · beta
+-# For XI: Forever Offline on Ashita v4 · version 0.9.2 · beta
 
 **Vana'diel, with a new interface from top to bottom.** XI:HQ's goal is a full replacement of XI's UI. Menus, HUD, chat log, NPC dialogue, camera and controls are rebuilt as one modern, XIV-style interface that fits together: one look, one set of keys, one settings page. Not one more add-on for one more window. Only Mog House furniture placement and a few of its item lists still use the game's screens.
 **Ctrl+Shift+X** (or `/xihq off`) brings the classic interface back at any time.
@@ -74,13 +74,13 @@ Open with Liquefaction, close with Impaction, burst the Fusion with Fire. XI:HQ 
 - The server's own timing, every level up to **Light II** and **Darkness II**; hover a glowing slot for the time left
 
 ## Hotbars, pets and macros
-- **10 hotbars of 12**, a set for each job and support job: spells, items, gear and gear sets. A slot turns red while your target is out of reach
+- **10 hotbars of 12**, a set for each job and support job: spells, items, gear and gear sets. A slot turns red while your target is out of reach. Coming from XIUI? Your bars come over
 - **Your pet** under you in the party list with its ability timers. **Pet hotbars** follow your summoned pet, a layout for each, the pet commands as buttons above
 - **Macros that think**: `/if pet=Ifrit`, `/call`, `/first Apogee | Mana Cede`, `/gear "BP Physical"`, Blood Pacts by position (`<bp.rage.3>`)
 
 ## Install
 -# Ashita 4.3 or newer. Windows, or Linux and Steam Deck under Wine/Proton (not tried there yet).
-1. Download `xihq-0.9.1.zip` from <https://github.com/NaturalGhast/xihq/releases>
+1. Download `xihq-0.9.2.zip` from <https://github.com/NaturalGhast/xihq/releases>
 2. Unzip it and put the `xihq` folder in `Ashita\addons\` (on Linux, inside your Wine/Proton prefix).
 3. In game: `/addon load xihq`. Load it after any add-on that changes or filters chat.
 -# From then on, `/xihq update` keeps it current. Settings live in `Ashita\config\addons\xihq` and survive updates.
@@ -102,6 +102,7 @@ Much of this has **barely been played**. Please try:
 - **Camera and jump**: steering, lock-on, landing on rocks and ledges
 - **Keybinds and chat**: new keys and combos; auto-translate, split tabs
 - **Updates**: `/xihq update check`
+- **XIUI import**: your bars, macros and icons, on first load or `/xihq import xiui`
 - **Linux / Steam Deck**: not tried at all yet
 
 **Report** at <https://github.com/NaturalGhast/xihq/issues> with the **Bug report** form: what you did, expected and got; your resolution; Windows or Linux.
@@ -135,10 +136,10 @@ Have XIV installed on the same PC. The first load offers **Import XIV look**; la
 > XI:HQ never ships any XIV files. The importer only **reads** your own install and copies what it needs into your Ashita settings folder, for your copy alone.
 
 **What if I'm using XIUI, Minimap or other UI add-ons?**
-XI:HQ asks on load whether to turn them off, and they stay off until you load them again. It never unloads a plugin (Minimap): take it out of your startup script. `/xihq others` asks again.
+Bring your XIUI hotbars, macros and icons over: XI:HQ offers it on the first load, or `/xihq import xiui`. It also asks on load whether to turn the others off, and they stay off until you load them again. It never unloads a plugin (Minimap): take it out of your startup script. `/xihq others` asks again.
 
 **How do I update?**
-`/xihq update`. Coming from 0.9.0, download 0.9.1 once by hand: 0.9.0 has no updater.
+`/xihq update`. Coming from 0.9.0, download the latest once by hand: 0.9.0 has no updater.
 
 **Full FAQ:** <https://github.com/NaturalGhast/xihq/blob/master/docs/faq.md>
 -# XI:HQ is an unofficial, non-commercial fan project under the GPL (3.0 or later). It contains no game files.

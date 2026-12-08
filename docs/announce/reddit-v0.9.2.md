@@ -1,7 +1,4 @@
-# Reddit post: XI:HQ 0.9.1, testers wanted (draft)
-
-> **Post this only after the repo is public and the 0.9.1 release is up.** The GitHub links don't work
-> while the repo is private.
+# Reddit post: XI:HQ 0.9.2, testers wanted (draft)
 
 Reddit markdown (no Discord syntax). Paste the title into the title field and everything inside the fence
 into the body, in the Markdown editor.
@@ -12,7 +9,7 @@ attached from the repo.
 ## Title
 
 ```text
-XI:HQ 0.9.1 beta: a new interface and controls for Final Fantasy XI (FFXI) on Ashita v4, modelled on Final Fantasy XIV. Testers wanted
+XI:HQ 0.9.2 beta: a new interface and controls for Final Fantasy XI (FFXI) on Ashita v4, modelled on Final Fantasy XIV. Testers wanted
 ```
 
 ## Body
@@ -36,6 +33,7 @@ XI:HQ 0.9.1 beta: a new interface and controls for Final Fantasy XI (FFXI) on As
 - **Windows:** Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map, Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop, the Auction House (with level, job and race filters), the Treasure Pool, the Treasure Casket number box, and the Mog House Moogle menu with Storage, the Mog Safe and the Delivery Box.
 - **Journal:** quests by area and your current mission in each storyline, with the game's own log text. Screenshots: [Quests](https://github.com/user-attachments/assets/e085068e-4efd-401b-867a-3e50a0734b6c) · [Missions](https://github.com/user-attachments/assets/bae965b9-a99f-4d97-9a73-bea14de900a8)
 - **Hotbars:** 10 bars of 12, a set for each job and support job. Spells, abilities, items, gear and gear sets. Recast sweeps; a slot turns red while your target is out of reach. Pet hotbars follow your summoned pet.
+- **Coming from XIUI:** your XIUI hotbars come over, job by job, with their macros and icons. Offered on the first load, or `/xihq import xiui`.
 - **Skillchains:** the weapon skill that would close your target's skillchain glows in that skillchain's colour; once one is made, the spells a burst helps (damage spells and enfeebles) light up by element. Blood Pacts, Ready moves and automaton weapon skills open and close chains too, from your pet or a party member's, so a summoner chains with their avatar either way. [Screenshot](https://github.com/user-attachments/assets/10d01afc-2951-4e16-b141-f99a9cc5f733) · [GIF](https://github.com/user-attachments/assets/aa65e64d-a1c7-4f1c-9a3b-a55e28fca6d8)
 - **Macros:** folders, tooltips, MP/TP cost, cooldowns, and lines such as `/if`, `/call`, `/first` and `/gear`, with conditions on pet, buffs, MP, TP, distance and more.
 - **Chat:** tabs you can split off into windows, auto-translate on Tab, item tooltips.
@@ -47,11 +45,11 @@ XI:HQ 0.9.1 beta: a new interface and controls for Final Fantasy XI (FFXI) on As
 
 Needs Ashita v4.3 or newer. Windows; Linux and Steam Deck under Wine or Proton should work but haven't been tried.
 
-1. Download `xihq-0.9.1.zip` from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download `xihq-0.9.2.zip` from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Put its `xihq` folder in `Ashita\addons\`.
 3. In game: `/addon load xihq`.
 
-If you use XIUI, Minimap or other UI add-ons, XI:HQ asks on load whether to turn them off. Settings live in `Ashita\config\addons\xihq`.
+If you use XIUI, XI:HQ offers to bring its hotbars over on the first load. With XIUI, Minimap or other UI add-ons loaded, it asks whether to turn them off. Settings live in `Ashita\config\addons\xihq`.
 
 ## Feedback wanted
 
