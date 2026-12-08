@@ -240,31 +240,17 @@ M.CAP_LO, M.CAP_HI = { 0.13, 0.62, 0.62, 1 }, { 0.30, 0.85, 0.80, 1 };   -- at t
 M.LIMIT_MAX = 10000;    -- limit points to a merit point
 M.CAP_DEFAULT = 99;
 
--- The server's level cap, read once: MAX_LEVEL in its settings (server\settings\main.lua, beside the Ashita
--- folder), else 99. The game itself is never told it. Another server than XI: Forever Offline: its profile's
--- (lib/serverprofile).
-local capRead;
+-- The top level: 99, or what the server's profile sets where XIHQ can't read the server's files
+-- (lib/serverprofile: an era server's 75). XI: Forever Offline's own MAX_LEVEL is not it: that only shuts the
+-- limit break quests, and a character whose limit is higher still levels past it (the game sends the EXP to
+-- the next level, as the Character window shows).
 function M.levelCap()
-    local okP, files, cap = pcall(function ()
+    local ok, files, cap = pcall(function ()
         local sp = require('lib.serverprofile');
         return sp.active().serverFiles, sp.rule('level_cap', M.CAP_DEFAULT);
     end);
-    if okP and not files and tonumber(cap) then return tonumber(cap); end
-    if capRead == nil then
-        capRead = false;
-        pcall(function ()
-            local root = tostring(AshitaCore:GetInstallPath()):gsub('[\\/]+$', '');
-            local dir = root:match('^(.*)[\\/][^\\/]+$');
-            if not dir then return; end
-            local f = io.open(dir .. '\\server\\settings\\main.lua', 'r');
-            if not f then return; end
-            local text = f:read('*a');
-            f:close();
-            local n = tonumber(text:match('\n%s*MAX_LEVEL%s*=%s*(%d+)') or '');
-            if n and n > 0 then capRead = n; end
-        end);
-    end
-    return capRead or M.CAP_DEFAULT;
+    if ok and not files and tonumber(cap) then return tonumber(cap); end
+    return M.CAP_DEFAULT;
 end
 
 ---A number with thousands marked: 111404 -> "111,404".
@@ -294,11 +280,14 @@ function M.expInfo()
         out.label, out.cur, out.need = 'LP', num('GetLimitPoints'), M.LIMIT_MAX;
         local merits, most = num('GetMeritPoints'), num('GetMeritPointsMax');
         out.extra = most > 0 and ('Merits %d/%d'):format(merits, most) or ('Merits %d'):format(merits);
-    elseif me.level >= M.levelCap() then
-        out.label, out.cur, out.need, out.capped, out.frac = 'EXP', 0, 0, true, 1;
-        return out;
     else
+        -- the game's own numbers (the Character window's); capped when it sends no EXP to a next level, or at
+        -- the top level
         out.label, out.cur, out.need = 'EXP', num('GetExpCurrent'), num('GetExpNeeded');
+        if out.need <= 0 or me.level >= M.levelCap() then
+            out.cur, out.need, out.capped, out.frac = 0, 0, true, 1;
+            return out;
+        end
     end
     out.frac = out.need > 0 and math.max(0, math.min(1, out.cur / out.need)) or 0;
     return out;

@@ -7442,6 +7442,27 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
     hud.levelCap = function () return 11; end
     eq(hud.expInfo().capped, nil, 'under the cap: EXP as it is');
     hud.levelCap = realCap;
+    -- the game's numbers decide, as in the Character window: 75 with 44,000 to go is not capped (MAX_LEVEL 75
+    -- shuts only the limit break quests); no EXP to a next level is
+    local keepLv = { player.GetMainJobLevel, player.GetExpCurrent, player.GetExpNeeded };
+    player.GetMainJobLevel = function () return 75; end
+    player.GetExpCurrent = function () return 36799; end
+    player.GetExpNeeded = function () return 44000; end
+    e = hud.expInfo();
+    eq(('%d %s %d/%d %s'):format(e.level, e.label, e.cur, e.need, tostring(e.capped)), '75 EXP 36799/44000 nil', 'level 75, 44,000 to go');
+    player.GetExpNeeded = function () return 0; end
+    e = hud.expInfo();
+    eq(e.capped and e.frac == 1 and e.label == 'EXP', true, 'none to a next level: capped');
+    player.GetMainJobLevel, player.GetExpCurrent, player.GetExpNeeded = keepLv[1], keepLv[2], keepLv[3];
+    -- the cap: a profile's where the server's files aren't read; never XI: Forever Offline's MAX_LEVEL
+    local realSP = package.loaded['lib.serverprofile'];
+    local files = true;
+    package.loaded['lib.serverprofile'] = { active = function () return { serverFiles = files }; end,
+        rule = function () return 75; end };
+    eq(hud.levelCap(), 99, 'our server: its MAX_LEVEL is not the cap');
+    files = false;
+    eq(hud.levelCap(), 75, "another server's profile: its cap");
+    package.loaded['lib.serverprofile'] = realSP;
     noErrors();
     end);
     W.tip, imgui.GetWindowDrawList = realTip, realDL;
