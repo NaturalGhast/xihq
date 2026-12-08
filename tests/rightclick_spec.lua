@@ -62,6 +62,7 @@ _G.ashita = { memory = { find = function () return 0; end }, fs = { exists = fun
 local targeting = require('modules.targeting.init');
 local interact  = require('modules.ui.interact');
 local realNear  = targeting.near;
+local realAt    = targeting.at;
 local posted = {};
 local clock = 0;
 targeting.sys = { post = function (msg, wp, x, y) posted[#posted + 1] = { msg, wp, x, y }; end, now = function () return clock; end };
@@ -582,6 +583,29 @@ test("hover cursor size: Windows' arrow as it shows, in the game's pixels; hotsp
     cursor.reload();
     cursor.sys = realSys;
     rawset(imgui, 'GetIO', realIO);
+end);
+
+test('click to target self: off, a click on you lands on whoever is behind you; on, on you', function ()
+    local realCam, realBoxes, realMe, realSelf = targeting.camera, targeting.boxes, targeting.myIndex, targeting.selfClick;
+    targeting.at = realAt;
+    targeting.camera = function () return {}; end
+    targeting.myIndex = function () return 1; end
+    -- you (1) in front, an NPC (7) behind you, both under the point
+    targeting.boxes = function () return {
+        { index = 1, l = 0, r = 100, t = 0, b = 100, depth = 5 },
+        { index = 7, l = 0, r = 100, t = 0, b = 100, depth = 9 } }; end
+    targeting.selfClick = function () return false; end
+    eq(targeting.at(50, 50, {}), 7, 'off: the NPC behind you');
+    targeting.boxes = function () return { { index = 1, l = 0, r = 100, t = 0, b = 100, depth = 5 } }; end
+    eq(targeting.at(50, 50, {}, true), nil, 'off, nobody behind: nobody');
+    targeting.selfClick = function () return true; end
+    eq(targeting.at(50, 50, {}), 1, 'on: you');
+    -- the hover cursor asks the same way
+    targeting.selfClick = function () return false; end
+    local cursor = require('modules.ui.cursor');
+    local _, idx = cursor.under(50, 50);
+    eq(idx, nil, 'no hover cursor over yourself');
+    targeting.camera, targeting.boxes, targeting.myIndex, targeting.selfClick = realCam, realBoxes, realMe, realSelf;
 end);
 
 return results;

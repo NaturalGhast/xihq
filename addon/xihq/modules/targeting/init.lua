@@ -19,6 +19,9 @@ local okD3d, d3d8 = pcall(require, 'd3d8');
 
 local M = { range = 30, enabled = true };
 
+---Whether a click in the world may land on your own character (xihq.lua reads ui.click_self).
+function M.selfClick() return true; end
+
 local VISIBLE, HIDDEN = 0x200, 0x4000;
 local SPAWN_PC, SPAWN_NPC, SPAWN_MOB = 0x01, 0x02, 0x10;
 local LAST = 0x8FF;
@@ -168,10 +171,19 @@ end
 
 ---Who is under a point of the window (nil: nobody). people: a list from M.people to use (the hover cursor
 ---keeps one a moment); quiet: no "near" lines in the debug log on a miss.
+---
+---Your own character is skipped unless M.selfClick() (ui.click_self): a click there lands on whoever is behind
+---you. The party list, F1, <me> and Tab don't come here.
 function M.at(px, py, people, quiet)
     local cam = M.camera();
     if not cam then return nil; end
-    local idx = M.choose(M.boxes(cam, people or M.people(50, false, true)), px, py);
+    local boxes = M.boxes(cam, people or M.people(50, false, true));
+    local okS, mine = pcall(M.selfClick);
+    if okS and not mine then
+        local me = M.myIndex();
+        for k = #boxes, 1, -1 do if boxes[k].index == me then table.remove(boxes, k); end end
+    end
+    local idx = M.choose(boxes, px, py);
     if not idx and debug.on and not quiet then   -- what was near: NPCs within 10 yalms and their flags
         local ent, me = mm():GetEntity(), M.myIndex();
         local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);

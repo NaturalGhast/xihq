@@ -110,6 +110,7 @@ local defaults = T{
         hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
         tab_target     = true,  -- Tab cycles enemies, nearest first
         click_target   = true,  -- a click on someone targets them at once
+        click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
         hide_in_events = true,
         native_hud     = false, -- the game's own HUD pieces drawn too (off: hidden where XIHQ's own take their place)
         zone_fade      = true,  -- the UI (not the chat) fades out as you leave a zone, back once you're in the next
@@ -331,6 +332,7 @@ ashita.events.register('load', 'xihq_load', function ()
     cmdmenu.sys.busy = function () return btn.closing ~= nil; end
     cmdmenu.sys.esc = function () btn.sys.keyTap(0x01); end
     targeting.enabled = u.enabled and u.click_target;
+    targeting.selfClick = function () return rawget(xui.settings.ui, 'click_self') == true; end
     camera.onClick = targeting.onClick;
     camera.keepClick = function () return targeting.clickedNobody == true; end   -- no command menu for it
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
@@ -596,6 +598,7 @@ local function help()
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
     say('/xihq inputstate - what the game thinks is held.');
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
+    say('/xihq target self on|off - whether a click in the world can target your own character.');
     say('/xihq cursor - bring a lost mouse cursor back.');
     say('/xihq cursor size <n|auto> - hover cursors at n% of the arrow, or Auto (the arrow\'s size).');
     say('/xihq camtrace [seconds] - log the camera every frame.');
@@ -649,6 +652,12 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('keys') and args[3] and args[3]:any('wow', 'game') then
         keys.usePreset(args[3]:lower());
         say('Keys: ' .. keys.PRESETS[args[3]:lower()].label .. '.');
+    elseif args[2]:any('target') and args[3] and args[3]:any('self') then
+        -- /xihq target self on|off: whether a click in the world can target your own character
+        local u = xui.settings.ui;
+        if args[4] then u.click_self = args[4]:any('on', '1', 'true'); save(); end
+        say('Click to target self: ' .. (rawget(u, 'click_self') == true and 'on' or 'off') ..
+            " (the party list, F1 and <me> always do).");
     elseif args[2]:any('ui') and args[3] then
         xui.settings.ui.enabled = args[3]:any('on', '1', 'true');
         targeting.enabled = xui.settings.ui.enabled and xui.settings.ui.click_target;

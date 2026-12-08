@@ -360,6 +360,8 @@ local function windowsTab(u)
     check('Tab cycles enemies (Shift+Tab: back)', 'tab_target', u, changed);
     tip('Nearest first.');
     check('Click someone to target them', 'click_target', u, changed);
+    check('Click to target self', 'click_self', u, changed);
+    tip('Off: the click goes to whoever is behind you. The party list and F1 still do.');
     check('NPC dialogue in its own box', 'talk', u);
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check("Show the game's own HUD", 'native_hud', u);

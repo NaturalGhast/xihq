@@ -442,6 +442,7 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: the game's main menu.", uiChanged);
     toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', 'Nearest first.', uiChanged);
     toggle(ctx, u, 'click_target', 'Click someone to target them', nil, uiChanged);
+    toggle(ctx, u, 'click_self', 'Click to target self', 'Off: the click goes to whoever is behind you. The party list and F1 still do.');
     local function ownChanged() pcall(function () require('modules.ui.init').ownWindows(u); end); end
     toggle(ctx, u, 'own_shop', "Shops in XIHQ's window", nil, ownChanged, nil, true);
     toggle(ctx, u, 'own_auction', "Auction House in XIHQ's window", nil, ownChanged, nil, true);
