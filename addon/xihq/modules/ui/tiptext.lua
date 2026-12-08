@@ -249,6 +249,7 @@ end
 M.MARKUP = {
     red = 'bad', green = 'good', gold = 'gold', orange = 'orange', white = 'title', grey = 'dim', gray = 'dim',
     dim = 'dim', blue = 'tp', pink = 'mp', purple = 'mental', yellow = M.STATUS,
+    fire = { 1.00, 0.52, 0.16, 1 },   -- (the element's own red is too near red at a tooltip's size)
 };
 
 local function markColour(tag)

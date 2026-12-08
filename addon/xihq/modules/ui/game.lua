@@ -40,6 +40,11 @@ end
 
 ---A short note in the chat log.
 function M.say(msg)
+    local okC, chat = pcall(require, 'chat');   -- Ashita's: the XIHQ tag in its colour, as /xihq's own lines
+    if okC and type(chat) == 'table' and chat.header then
+        local okP = pcall(function () print(chat.header('XIHQ'):append(chat.message(tostring(msg)))); end);
+        if okP then return; end
+    end
     print('[XIHQ] ' .. tostring(msg));
 end
 
