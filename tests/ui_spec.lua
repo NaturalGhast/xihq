@@ -3509,6 +3509,11 @@ test('XIHQ Configuration: the run-through pickers list every macro, search them,
     local realCtx, realJob = xc.ctx, pets.petJob;
     local realClicked = imgui.IsItemClicked;
     local savedM, savedN = S.macros, S.macro_next;
+    -- SMN is faked below: with the pet setup marked done, pethotbar.update (when its throttle lets it run)
+    -- doesn't make bar 3 your pet bar and open it, which later tests would see
+    local u = require('modules.ui.hotbars').S;
+    local wasPet = { bars = u.pet_bars, opts = u.pet_opts };
+    u.pet_opts = { setup = true };
     S.macros, S.macro_next = {}, nil;
     local names = { 'AF', 'Broken', 'Long', 'Loop', 'LoopA', 'LoopB', 'Many', 'Nest9', 'Pact', 'PR', 'PW', 'Summon', 'T1' };
     local ids = {};
@@ -3570,6 +3575,8 @@ test('XIHQ Configuration: the run-through pickers list every macro, search them,
     end);
     imgui.IsItemClicked = realClicked;
     pets.petJob = realJob;
+    u.pet_bars, u.pet_opts = wasPet.bars, wasPet.opts;
+    pets.state.at = -1;
     ui.wm.close('xihqconfig');
     xc.ctx = realCtx;
     S.macros, S.macro_next = savedM, savedN;
