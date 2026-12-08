@@ -489,6 +489,8 @@ test('a monster of no model size is as tall as its hitbox says (a rabbit about h
     local h = M.height({ spawn = 0x10, race = 0, size = -1, hitbox = 1.1 });
     ok(h > 0.4 and h < 0.8, 'rabbit: ' .. h);
     eq(M.height({ spawn = 0x02, race = 3, size = -1, hitbox = 0 }), 1.9, 'an Elvaan guard by race');
+    local wy = M.height({ spawn = 0x102, race = 0, size = -1, hitbox = 0.8 });
+    ok(wy > 1.9 and wy < 2.3, 'a pet Wyvern, hovering: ' .. wy);
 end);
 
 test('the arrow fades out behind a wall; the lock ring is hidden by a body in front', function ()

@@ -25,7 +25,7 @@ M.COL = {
     sub    = { 1.00, 0.82, 0.36 },   -- a sub target being picked (<st>)
 };
 
-local SPAWN_MOB = 0x10;
+local SPAWN_MOB, SPAWN_PET = 0x10, 0x100;
 
 -- ---------------------------------------------------------------- the game, as seams (tests replace them)
 
@@ -196,6 +196,7 @@ end
 M.RACE_H = { [1] = 1.7, [2] = 1.65, [3] = 1.9, [4] = 1.8, [5] = 1.0, [6] = 1.0, [7] = 1.6, [8] = 1.9 };
 M.CHEST = 0.68;   -- the lock-on ring's middle, as a share of the height
 M.HITBOX_H = 0.55;   -- monsters: their hitbox times this (a Wild Rabbit, hitbox 1.1, is about 0.5 tall)
+M.PET_H = 2.6;       -- pets: their hitbox times this (a hovering Wyvern, hitbox 0.8, tops out about 2.1 up)
 M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (a Mog House Moogle: about 2.6)
 
 ---Whether e is built as a person (one of the races), not a monster or a Moogle.
@@ -208,6 +209,10 @@ end
 function M.height(e)
     if M.person(e) then return M.RACE_H[e.race]; end
     if (e.size or 0) > 0 then return math.max(0.8, math.min(8, e.size * M.SIZE_H)); end
+    if bit.band(e.spawn or 0, SPAWN_PET) ~= 0 and bit.band(e.spawn or 0, SPAWN_MOB) == 0 and (e.hitbox or 0) > 0.1
+        and e.hitbox < 15 then
+        return math.max(1.0, math.min(4, e.hitbox * M.PET_H));
+    end
     -- (the game gives model size -1 for everyone met so far: monsters go by their hitbox instead)
     if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then return math.max(0.5, math.min(6, e.hitbox * M.HITBOX_H)); end
     return 2.0;
@@ -333,7 +338,7 @@ end
 
 -- A creature's body as a box on the ground, by its height: half as long as it is tall each way along the way
 -- it faces (head and tail), a fifth as wide each side, up to most of its height. People: their outline.
-M.SOLID = { along = 0.5, across = 0.22, up = 0.85, on = false };   -- (off: which way a creature faces is not yet known)
+M.SOLID = { along = 0.5, across = 0.22, up = 0.85, on = true };
 
 ---e's body as a box (nil for people): middle x, y; feet z and top (height is negative up); facing (fx, fy);
 ---half length a and half width b.
