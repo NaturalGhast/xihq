@@ -237,10 +237,11 @@ M.SHAPE_PAD = 0.1;      -- yalms past the outermost bones, round the body
 M.SHAPE_FAR = 12;       -- yalms: bones further from the feet than this are not this one's (no shape)
 M.REACH_SHARE = 0.9;    -- reach: as far out as this share of the bones (not a lone wing tip)
 M.HOVER = 0.35;         -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
--- The arrow's height and the ring's size hold still: the most they reached over a while (an idle tail, ears or
--- wings swaying don't move them). The first M.SETTLE seconds they grow as the bones are read; after, each is the
+-- The ring's size is taken once, from the first read of someone's bones, and never changes while they are there.
+-- The arrow's height holds still: the first M.SETTLE seconds it grows as the bones are read; after, it is the
 -- most over the last M.HOLD seconds, changing only when a stretch ends, or at once when a read is M.JUMP more
--- (arms raised in an emote). The box that hides the ring follows the bones as read.
+-- (arms raised in an emote). An idle tail, ears or wings swaying move neither. The box that hides the ring
+-- follows the bones as read.
 M.SETTLE, M.HOLD, M.JUMP = 2, 20, 0.3;
 M.settled = {};
 M.shapes = {};
@@ -276,7 +277,7 @@ function M.shapeOf(e, bones)
     return sh;
 end
 
----Hold sh's top, across and reach still (see M.SETTLE): sh changed in place.
+---Hold sh's ring (across, reach) and top still (see M.SETTLE): sh changed in place.
 function M.steady(e, sh, t)
     local owner = tostring(e.name) .. ':' .. tostring(e.spawn);
     local s = M.settled[e.idx];
@@ -284,7 +285,10 @@ function M.steady(e, sh, t)
         s = { owner = owner, from = t, len = M.SETTLE };
         M.settled[e.idx] = s;
     end
-    local keys = { 'top', 'across', 'reach' };
+    -- the ring: once
+    if not s.ring then s.ring = { across = sh.across, reach = sh.reach }; end
+    sh.across, sh.reach = s.ring.across, s.ring.reach;
+    local keys = { 'top' };
     local w = s.window or {};
     s.window = w;
     for _, k in ipairs(keys) do

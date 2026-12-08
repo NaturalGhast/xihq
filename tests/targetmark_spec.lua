@@ -730,10 +730,12 @@ test('the arrow and ring hold still while an idle tail sways; they settle on the
         seen[#seen + 1] = { h, r };
         return h, r;
     end
-    -- the first seconds: grows to the most
-    step(0.7, 0.3); step(0.78, 0.36);
+    -- the first seconds: the arrow grows to the most; the ring is the first read's, for good
+    local _, r0 = step(0.7, 0.3);
+    step(0.78, 0.36);
     local h1, r1 = step(0.72, 0.32);
     ok(math.abs(h1 - (0.78 + M.SHAPE_TOP)) < 1e-6, 'grown to the most: ' .. h1);
+    eq(r1, r0, 'the ring as first read');
     -- then swaying for a long while: never moves except when a stretch ends
     local changes, lastH, lastR = 0, h1, r1;
     for i = 1, math.floor(3 * M.HOLD / M.SHAPE_EVERY) do
@@ -742,6 +744,7 @@ test('the arrow and ring hold still while an idle tail sways; they settle on the
         lastH, lastR = h, r;
     end
     ok(changes <= 4, 'held still: ' .. changes .. ' changes');
+    for _, v in ipairs(seen) do eq(v[2], r0, 'the ring never changes'); end
     -- arms raised (a big rise): at once
     local h = step(1.4, 0.3);
     ok(math.abs(h - (1.4 + M.SHAPE_TOP)) < 1e-6, 'a big rise at once: ' .. h);
