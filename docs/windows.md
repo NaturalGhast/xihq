@@ -97,6 +97,10 @@ gives the game everything back.
   in your Inventory.
 - **Tab** cycles enemies on screen, nearest first. **Shift+Tab** goes back.
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
+- **Target markers**: an arrow over your target's head and a ring on the ground round it, blue for anyone
+  friendly, red for an enemy, gold for a sub-target being picked. Locked on, a small ring turns round its
+  chest. With the XIV look imported and on, they're drawn in XIV's art. The **Target markers** settings
+  (Windows page) turn the arrow and ring on or off, add a ring under yourself, and set size and opacity.
 - **Enter** opens chat, or confirms on an open menu. It never acts on your target: right-click to talk,
   attack or open a door.
 - **Esc** closes a game menu first, then XIHQ's window on top, then drops your target.
@@ -107,7 +111,7 @@ The windows, HUD and hotbars fade out as you leave a zone and fade back once you
 chat stays. Over the loading screen the zone's name shows in gold, with its region above it ("RONFAURE"
 over "West Ronfaure"). Through a zone line it fades in as the screen goes black; after a warp or a
 teleport, once the new zone is known. The name fades as the zone appears. A Mog House shows its zone
-over "Mog House". The name is in FFXIV's Jupiter when imported, else in Cinzel Decorative when it's
+over "Mog House". The name is in XIV's Jupiter when imported, else in Cinzel Decorative when it's
 installed (a free font), else a serif.
 
 Turn the fade or the name off, or set how long the name stays once you're in, on the **Windows** page

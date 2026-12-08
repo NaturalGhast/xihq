@@ -1,0 +1,140 @@
+# FAQ
+
+- [Can I use XIHQ on another server?](#can-i-use-xihq-on-another-server)
+- [How do I get the XIV look?](#how-do-i-get-the-xiv-look)
+- [Does XIHQ include any XIV files?](#does-xihq-include-any-xiv-files)
+- [How do I get the normal XI interface back?](#how-do-i-get-the-normal-xi-interface-back)
+- [What about XIUI and other UI add-ons?](#what-about-xiui-and-other-ui-add-ons)
+- [Can I change the keys?](#can-i-change-the-keys)
+- [How do I jump?](#how-do-i-jump)
+- [Does it work on Linux and the Steam Deck?](#does-it-work-on-linux-and-the-steam-deck)
+- [I used xifui. What happens to my settings?](#i-used-xifui-what-happens-to-my-settings)
+- [I saw part of the old XI interface. Where do I report it?](#i-saw-part-of-the-old-xi-interface-where-do-i-report-it)
+- [Where do I report bugs?](#where-do-i-report-bugs)
+
+## Can I use XIHQ on another server?
+
+It's built for XI: Forever Offline. On another server it loads, but two things start off:
+
+- **Movement mode**: A / D turn, Q / E strafe, S backs up.
+- **Camera mode**: mouselook, camera height, XIHQ's lock-on.
+
+You get the game's own keys, camera and lock-on until you turn them on. XIHQ asks the first time it's on
+there; later, use *Movement mode* (Settings, Keys), *Camera mode* (Settings, Camera) or
+`/xihq controls`. Turning one on shows a warning first: the server may not allow these controls, and
+using them could lead to action against your account. You use them at your own risk. The answer is kept
+per character.
+
+The **jump** never works there: it only works on XI: Forever Offline worlds.
+
+More: [Camera and jump](camera-and-jump.md#on-other-servers).
+
+## How do I get the XIV look?
+
+You need XIV installed on the same PC. Then:
+
+1. `/xihq`, the **Windows** page, down to **XIV look**.
+2. Press **Import from XIV**. It runs in the background; the look changes when it's done.
+
+The importer finds XIV by itself. If it can't, type the folder XIV is installed in under **XIV folder**
+and press the button again.
+
+On Linux and the Steam Deck it looks in your home folder:
+
+| Install | Where it looks |
+| --- | --- |
+| XIVLauncher.Core | The game path in `~/.xlcore/launcher.ini`, then `~/.xlcore/ffxiv` |
+| Steam | `~/.steam/steam`, `~/.steam/root`, `~/.local/share/Steam`, `~/.steam/debian-installation`, and their libraries |
+| Steam (Flatpak) | `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`, `~/.var/app/com.valvesoftware.Steam/data/Steam` |
+| Steam (Snap) | `~/snap/steam/common/.local/share/Steam` |
+| Lutris | The prefixes in `~/Games` and `~/.local/share/lutris/prefixes` |
+| Wine | `$WINEPREFIX`, `~/.wine`, and the prefixes in `~/.local/share/wineprefixes` |
+
+On Linux, **XIV folder** takes a Linux path too.
+
+More: [The XIV look](xiv-look.md), [Linux](linux.md#the-xiv-look-on-linux).
+
+## Does XIHQ include any XIV files?
+
+No. XIHQ's source and its release zips hold no XIV art, fonts or other files. The importer copies them
+from **your own** XIV install into `Ashita\config\addons\xihq\xiv`, where only your copy of XIHQ reads
+them. Without the import, XIHQ draws its own look.
+
+## How do I get the normal XI interface back?
+
+Press **Ctrl+Shift+X**, or type `/xihq off`. That's classic mode: the game's own menus, HUD, camera,
+chat log and controls, as without XIHQ. Ctrl+Shift+X again, or `/xihq on`, brings XIHQ back as it was.
+
+- The key works in the game's menus and events too.
+- Classic mode is kept per character, across reloads.
+- To turn off just one part instead: `/xihq ui off` (windows and HUD), `/xihq chat off`, or
+  `/xihq camera off`.
+
+## What about XIUI and other UI add-ons?
+
+Some add-ons draw what XIHQ draws or use the same keys: XIUI, HXUI, ConsolidatedUI, tparty, distance,
+tHotBar, tCrossBar, the Minimap plugin and minimapmon. When XIHQ loads beside one, it asks:
+
+- **Turn them off** or **Keep them**.
+- **Always turn them off when XIHQ loads**, for a startup script that loads them every time.
+- **Don't ask again**.
+
+What XIHQ turns off stays off, in classic mode and after XIHQ unloads, until you load it again by hand
+(`/addon load xiui`, `/load minimap`). `/xihq others` lists them and asks again.
+
+## Can I change the keys?
+
+Yes, every one. `/xihq`, the **Keybind** page (or Esc, then **Keybinds**):
+
+1. Click a control's key, then press the new one. Ctrl, Alt and Shift combinations work.
+2. **Esc** keeps the old key; **Backspace** or **Delete** clears it.
+
+**Start from** puts every key back on a layout: **The game's keys** (A / D turn to run that way) or
+**A / D turn, Q / E strafe**. The list shows the move or turn pair your layout uses; **Show every
+control** shows the other pair too.
+
+More: [Key binds](keybinds.md).
+
+## How do I jump?
+
+Press **Space**. It works standing and running, and lands where the game's own fall would put you: on
+rocks, boxes, slopes, or the ground below a ledge. `/xihq jump` changes its height and timing.
+
+It only works on XI: Forever Offline worlds (your own, or a co-op visit the launcher set up). Elsewhere,
+Space says once that the jump is off.
+
+More: [Camera and jump](camera-and-jump.md#jump).
+
+## Does it work on Linux and the Steam Deck?
+
+It's made to run under Wine and Proton, and the release zip is the same on every system. But it **hasn't
+been played on Linux yet**: the mouse, keys and jump are the parts most likely to differ. Reports welcome.
+
+- Fonts: install Noto Sans for the closest look.
+- Mouselook needs Wine to move the pointer: if the view stops turning on Wayland, try an X11 session or
+  the game fullscreen.
+
+More: [Linux and the Steam Deck](linux.md).
+
+## I used xifui. What happens to my settings?
+
+XIHQ was called xifui before this beta. On its first load XIHQ copies your settings from
+`Ashita\config\addons\xifui`; the old folder is left as it was. Remove the old `Ashita\addons\xifui`
+folder so only XIHQ loads.
+
+## I saw part of the old XI interface. Where do I report it?
+
+XIHQ aims to replace XI's interface completely, so any of the game's own windows, menus or HUD pieces
+showing while XIHQ is on is a bug. Please report it (see [below](#where-do-i-report-bugs)) with:
+
+- what you were doing,
+- the zone,
+- a screenshot, if you can.
+
+## Where do I report bugs?
+
+On the issue tracker: `<issues-url>`.
+
+With a log if you can: `/xihq debug` starts logging to `Ashita\logs\xihq-debug.log`; do what goes
+wrong, then `/xihq debug` again to stop. Read the log before you send it: it can hold names and lines
+of dialogue and chat.

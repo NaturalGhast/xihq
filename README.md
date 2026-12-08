@@ -4,12 +4,27 @@
 
 **Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the issue tracker (`<issues-url>`),
-with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting).
+with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
-XIHQ replaces XI's menus, chat log, camera and keys with ones inspired by XIV: windows you open
-with a key and drag anywhere, hotbars, a mouselook camera, click targeting, a tabbed chat window, an NPC
-talk box, and a HUD you lay out yourself. One key, **Ctrl+Shift+X**, puts
-the game's own interface back at any time.
+**The goal is a full replacement of XI's interface.** XIHQ replaces XI's menus, HUD, chat log, camera
+and controls with ones inspired by XIV: windows you open with a key and drag anywhere, hotbars, a
+tabbed chat window, an NPC talk box, and a HUD you lay out yourself. One key, **Ctrl+Shift+X**, puts the
+game's own interface back at any time.
+
+**New controls:**
+- **WASD movement**, with A / D turn and Q / E strafe as a preset.
+- **Mouselook**: hold the right button to steer the camera and your character; drag the left to look
+  around. The arrow keys turn and tilt the camera.
+- **Lock-on** (H) that stays on when you change target, with A / D strafing round it.
+- **Jump** with **Space**.
+- **Every key rebindable**, with Ctrl, Alt and Shift, from two presets.
+- **Click targeting**: click to target, right-click to talk, attack or open.
+
+### Help test
+
+The aim is that none of XI's own windows, menus or HUD pieces show while XIHQ is on. If you see one,
+please report it on the issue tracker (`<issues-url>`) with what you were doing, the zone, and a
+screenshot if you can.
 
 It's made for [XI: Forever Offline](#requirements), an offline XI world on your own PC.
 
@@ -20,19 +35,29 @@ reads them from your own XIV installation.
 
 ## Highlights
 
+- **Controls**: WASD movement, mouselook with right-button steering, lock-on, a jump on Space, and
+  every key rebindable from two presets. [Camera and jump](docs/camera-and-jump.md),
+  [Key binds](docs/keybinds.md)
 - **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
   Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House, plus
   a System menu on Esc. [More](docs/windows.md)
+- **The Mog House Moogle** in XIHQ's windows: **Storage** and the **Mog Safe** with drag and drop,
+  **Change Jobs** with each job's level, and the **Delivery Box** (Receive and Send).
+  [More](docs/windows.md#the-moogle)
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
   skillchain and magic burst highlights. [More](docs/hotbars.md)
 - **Macros** in folders, with a tooltip, MP/TP cost, cooldown and job, in their own editor.
   [More](docs/hotbars.md#macros)
 - **Gear sets** on the game's own equip sets, with glamour links. `/equipset` still works.
   [More](docs/gear-sets.md)
-- **Mouselook camera** with wall collision, plus a **jump** on Space. [More](docs/camera-and-jump.md)
+- **Mouselook camera** with wall collision, lock-on, plus a **jump** on Space.
+  [More](docs/camera-and-jump.md)
 - **Key binds** for everything, with Ctrl, Alt and Shift. [More](docs/keybinds.md)
 - **Click and Tab targeting**, right-click to talk, attack or open a player's menu, F1 to F6 for your
-  party. [More](docs/windows.md#targeting)
+  party. **Target markers**: an arrow over your target and a ring round it. **Enter** opens chat or
+  confirms a menu, and never acts on your target. [More](docs/windows.md#targeting)
+- **Zone changes**: the HUD fades out and back, and the zone's name shows while it loads.
+  [More](docs/windows.md#zone-changes)
 - **A tabbed chat window** with channels you pick, copy and paste, and XIV's scrollbar.
   [More](docs/chat.md)
 - **NPC dialogue** in a talk box, clickable choices, and speech balloons over heads.
@@ -136,17 +161,19 @@ Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 | --- | --- |
 | W A S D, Space | Move, jump |
 | Num Lock | Auto-run |
+| X | Heal (rest, again to stand) |
 | Right mouse (hold) | Turn the camera and your character |
 | Left mouse (drag) | Look around |
 | Both buttons | Run forward |
-| Arrow keys | Turn the camera |
+| Arrow keys | Turn and tilt the camera |
 | Click / right-click | Target / act on (talk, attack, open, a player's menu) |
 | Tab, Shift+Tab | Next / previous enemy |
+| H | Lock on / off |
 | F1, F2 to F6 | Target yourself, your party |
 | 1 to 0 | Hotbar 1 |
-| C, I, N, P, M, J | Character, Inventory, Armoury Chest, Actions & Traits, Map, Journal |
+| C, I, N, P, M, J | Character, Inventory, Synthesis, Actions & Traits, Map, Journal |
 | Esc or - | System menu (Esc closes windows and drops your target first) |
-| Enter or / | Type in chat |
+| Enter or / | Type in chat (Enter confirms an open menu instead) |
 | **Ctrl+Shift+X** | **All of XIHQ off and on (classic mode)** |
 
 Every key can be changed: [Key binds](docs/keybinds.md).
@@ -197,7 +224,8 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 
 | Guide | Covers |
 | --- | --- |
-| [Windows, menus and the HUD](docs/windows.md) | Every window, the menu bar, the System menu, targeting, zone changes |
+| [FAQ](docs/faq.md) | Other servers, the XIV look, classic mode, other UI add-ons, keys, jump, Linux, reporting bugs |
+| [Windows, menus and the HUD](docs/windows.md) | Every window, the menu bar, the System menu, the Mog House Moogle, targeting and markers, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
 | [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, skillchain highlights, macros and their editor |
@@ -213,6 +241,10 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 
 ## Troubleshooting
 
+See also the [FAQ](docs/faq.md).
+
+- **You see XI's own window, menu or HUD piece while XIHQ is on:** that's a bug. Report it with what you
+  were doing, the zone, and a screenshot if you can ([Help test](#help-test)).
 - **Something's wrong and you need the game back:** press **Ctrl+Shift+X** (or `/xihq off`). Everything
   of XIHQ's goes, controls included. Press it again to come back.
 - **Only one part misbehaves:** turn just that off. `/xihq ui off` (windows and HUD), `/xihq chat off`
