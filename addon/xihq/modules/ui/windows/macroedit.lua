@@ -55,12 +55,26 @@ local function problems(text)
     return checked.list;
 end
 
+-- A rename done (the name box left): the other macros' /call lines follow it.
+M.nameWas = nil;
+local function renamed()
+    local now = M.name[1] or '';
+    if M.id and M.nameWas and now ~= M.nameWas then
+        local n = game.renameMacroCalls(M.nameWas, now, M.id);
+        if n > 0 then game.say(('%d %s now call %s.'):format(n, n == 1 and 'line' or 'lines', now)); end
+    end
+    M.nameWas = now;
+end
+M.renamed = renamed;
+
 ---Opens the editor on macro id.
 function M.edit(id)
     local m = game.macro(id);
     if not m then return; end
+    if M.id ~= id then renamed(); end
     M.id = id;
     M.name[1], M.text[1] = m.name or '', m.text or '';
+    M.nameWas = M.name[1];
     M.tip[1] = type(rawget(m, 'tip')) == 'string' and m.tip or '';
     M.mp[1], M.tp[1], M.cd[1] = shown(rawget(m, 'mp')), shown(rawget(m, 'tp')), shown(rawget(m, 'cooldown'));
     wm.open('macroedit');
@@ -163,6 +177,7 @@ local function draw(win)
     imgui.InputTextWithHint('##mename', 'Macro ' .. M.id, M.name, 32);
     if imgui.IsItemEdited() then keep(false); end
     if imgui.IsItemDeactivatedAfterEdit() then keep(true); end
+    if not imgui.IsItemActive() and M.nameWas ~= M.name[1] then renamed(); end
     imgui.PopItemWidth();
     local bx = fx + fw * 0.46 + 10 * s;
     local jx = fx + fw * 0.76 + 10 * s;

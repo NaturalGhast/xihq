@@ -4737,6 +4737,33 @@ test('macros: edited from a hotbar slot (Edit macro on its menu, Ctrl+click)', f
     S.macros, S.macro_next = savedM, savedN;
 end);
 
+test('macros: renamed in the editor, the calls to it follow', function ()
+    local savedM, savedN = S.macros, S.macro_next;
+    S.macros, S.macro_next = {}, nil;
+    local editor = require('modules.ui.windows.macroedit');
+    local pact = game.newMacro(game.NO_FOLDER);
+    local pr = game.newMacro(game.NO_FOLDER);
+    local twin = game.newMacro(game.NO_FOLDER);
+    game.macro(pact).name, game.macro(pact).text = 'Pact', '/pet $1 <t>';
+    game.macro(pr).name, game.macro(pr).text = 'PR', '/call Pact <bp.rage.1>';
+    game.macro(twin).name = 'Other';
+    editor.edit(pact);
+    editor.name[1] = 'Pact2';
+    game.macro(pact).name = 'Pact2';
+    editor.renamed();
+    eq(game.macro(pr).text, '/call Pact2 <bp.rage.1>', 'the call follows');
+    eq(game.macroBlocked(pr), nil, 'and PR runs');
+    -- another macro still named the old name: its calls stay
+    game.macro(twin).name = 'Pact2';
+    editor.name[1] = 'Pact3';
+    game.macro(pact).name = 'Pact3';
+    editor.renamed();
+    eq(game.macro(pr).text, '/call Pact2 <bp.rage.1>', 'Pact2 is still a macro');
+    ui.wm.close('macroedit');
+    S.macros, S.macro_next = savedM, savedN;
+    game.nowCache = {};
+end);
+
 test('macros: one that would never end is kept from running (greyed, said why)', function ()
     local savedM, savedN = S.macros, S.macro_next;
     S.macros, S.macro_next = {}, nil;

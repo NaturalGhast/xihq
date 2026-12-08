@@ -967,6 +967,40 @@ function M.check(text, id, w)
     return out;
 end
 
+-- One /call piece ("/call Name args", leading spaces kept) with old renamed new: piece, 1 / piece, 0.
+local function renameCall(seg, old, new)
+    local pre, rest = seg:match('^(%s*/[cC][aA][lL][lL]%s+)(.*)$');
+    if not pre then return seg, 0; end
+    local name, tail;
+    if rest:sub(1, 1) == '"' then name, tail = rest:match('^"([^"]*)"(.*)$');
+    else name, tail = rest:match('^(%S+)(.*)$'); end
+    if not name or lower(name) ~= lower(old) then return seg, 0; end
+    return pre .. (new:find('%s') and ('"' .. new .. '"') or new) .. tail, 1;
+end
+
+---A macro's text with its calls to old calling new (/call lines and /first choices): text, how many.
+function M.renameCalls(text, old, new)
+    local out, n, pos = {}, 0, 1;
+    text = tostring(text or '');
+    while true do
+        local e = text:find('\n', pos, true);
+        local line = text:sub(pos, e and e - 1 or #text);
+        local pre, rest = line:match('^(%s*/[fF][iI][rR][sS][tT]%s+)(.*)$');
+        if pre then
+            rest = rest:gsub('[^|]+', function (seg) local v, k = renameCall(seg, old, new); n = n + k; return v; end);
+            line = pre .. rest;
+        else
+            local k;
+            line, k = renameCall(line, old, new);
+            n = n + k;
+        end
+        out[#out + 1] = line;
+        if not e then break; end
+        pos = e + 1;
+    end
+    return table.concat(out, '\n'), n;
+end
+
 ---The first problem that keeps a macro from running (not a warning): { n, msg }, or nil.
 function M.blocking(text, id, w)
     for _, e in ipairs(M.check(text, id, w)) do if not e.warn then return e; end end

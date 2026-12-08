@@ -483,7 +483,8 @@ local function hotbarsPage(ctx)
             local m = cur and game.macro(cur);
             local opts = { { 'None', function () ml.setThrough(petJob, what, nil); end } };
             for _, mm in ipairs(game.macroList()) do
-                opts[#opts + 1] = { mm.name, function () ml.setThrough(petJob, what, mm.id); end };
+                local okB, bad = pcall(ml.blocking, mm.text, mm.id);
+                opts[#opts + 1] = { mm.name .. ((okB and bad) and " (won't run)" or ''), function () ml.setThrough(petJob, what, mm.id); end };
             end
             choice(ctx, id, text, help, m and ((m.name ~= '' and m.name) or ('Macro ' .. cur)) or 'None', opts);
         end

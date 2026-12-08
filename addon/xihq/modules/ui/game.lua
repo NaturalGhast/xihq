@@ -735,6 +735,31 @@ function M.macroFolders()
 end
 
 ---Every macro: { id, name, text, folder }, by folder (in folder order), then by name.
+---A macro renamed: the other macros' calls to old now call new (none when another macro still has the old
+---name). How many lines changed.
+function M.renameMacroCalls(old, new, selfId)
+    old, new = tostring(old or ''), tostring(new or '');
+    if old == '' or new == '' or old:lower() == new:lower() then return 0; end
+    local list = M.macroList();
+    for _, m in ipairs(list) do
+        if m.id ~= selfId and m.name:lower() == old:lower() then return 0; end
+    end
+    local ml = require('modules.ui.macrolang');
+    local total = 0;
+    for _, e in ipairs(list) do
+        local m = e.id ~= selfId and M.macro(e.id);
+        if m and m.text then
+            local text, k = ml.renameCalls(m.text, old, new);
+            if k > 0 then m.text = text; total = total + k; end
+        end
+    end
+    if total > 0 then
+        M.nowCache = {};
+        if M.saved then M.saved(); end
+    end
+    return total;
+end
+
 function M.macroList()
     local order = {};
     for i, f in ipairs(M.macroFolders()) do order[f] = i; end

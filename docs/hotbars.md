@@ -189,6 +189,9 @@ to wait after that line.
 **On a hotbar**: drag the macro's tile from the Macros page onto a slot, or drag the icon at the top of
 the editor.
 
+**Renaming** a macro renames the `/call` lines in your other macros that call it (unless another macro
+still has the old name).
+
 **Edit it from a hotbar**: right-click its slot and pick **Edit macro**, or Ctrl+click it. Pet bars and the
 pet command buttons work the same way. The editor opens on that macro, or comes to the front if it's already
 open.
