@@ -103,8 +103,13 @@ function M.use(a)
         local m = M.macro(a.id);
         if not m then return nil; end
         local why = M.macroBlocked(a.id);
-        if why then M.say(why); return nil; end
-        if not require('modules.ui.macrolang').start(a.id, a.args) then return nil; end
+        local ml = require('modules.ui.macrolang');
+        if why then
+            ml.log(('macro: %s refused: %s'):format((m.name and m.name ~= '') and m.name or ('Macro ' .. a.id), why));
+            M.say(why);
+            return nil;
+        end
+        if not ml.start(a.id, a.args) then return nil; end
         M.macroRan[a.id] = M.now();
         return m.name or 'macro';
     end

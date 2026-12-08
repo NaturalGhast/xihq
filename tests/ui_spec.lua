@@ -4769,6 +4769,12 @@ test('macros: one that would never end is kept from running (greyed, said why)',
     eq(game.macroBlocked(id), 'Loop: line 2: Loop calls back into this one (it would never end).');
     game.nowCache = {};
     eq(game.macroNow(id).why, 'line 2: Loop calls back into this one (it would never end).', 'greyed, with why');
+    local ml0 = require('modules.ui.macrolang');
+    local log, savedLog = {}, ml0.log;
+    ml0.log = function (line) log[#log + 1] = line; end
+    eq(game.use({ kind = 'macro', id = id }), nil, 'a press: refused');
+    ml0.log = savedLog;
+    eq(log[1], 'macro: Loop refused: Loop: line 2: Loop calls back into this one (it would never end).', 'in the debug log');
     m.text = '/echo L1' .. NL .. '/wait 90';
     eq(game.macroBlocked(id), 'Loop: line 2: a wait over 60 seconds (a run stops at 60).');
     m.text = '/echo L1' .. NL .. '/wait 2';
