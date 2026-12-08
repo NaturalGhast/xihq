@@ -7,7 +7,8 @@ XI:HQ was built for XI: Forever Offline, and it counts some things the way that 
 - **Cast bars**: how much later than its listed time a spell lands.
 - **The level cap** on the EXP bar.
 - **Tables made from the server's files**: weapon skill properties, monster levels, spell durations,
-  ability levels and recasts, monster move times.
+  ability levels and recasts, monster move times, which monsters are undead.
+- **Cure on undead**: Cure damages an undead target and can burst, so the hotbars light it for a burst.
 
 Other servers can differ. XI:HQ keeps these as a set of rules for each server, called a profile.
 
@@ -29,7 +30,7 @@ that server. **Auto** goes back to the detected rules.
 | Profile | Changes |
 | --- | --- |
 | `forever` | XI: Forever Offline's. The rest and level cap come from its own settings files. |
-| `lsb` | LandSandBoat's defaults. Monster levels come from `/check` only, and fame isn't asked. |
+| `lsb` | LandSandBoat's defaults. Monster levels come from `/check` only, Cure never lights for a burst (no undead list), and fame isn't asked. |
 | `era` | Like `lsb`, with a level cap of 75. Skillchain tips say "likely". Ability levels, listed recasts and spell durations are hidden. |
 | `horizon` | Like `era`, with HorizonXI's skillchain window: 1 to 6 seconds after the last weapon skill. |
 | `retail` | Like `lsb`, without spell durations: gear and job points change most of them. |
@@ -77,6 +78,7 @@ return {
         regen_min = 2.5, regen_max = 4, -- the regen beat is learned between these
         level_cap = 75,
         cast_lag = 0.7,                 -- seconds a cast lands after its listed time
+        cure_undead = true,             -- Cure on an undead target damages it and can burst
     },
     data = {                            -- true, 'soft' (shown as likely) or false (hidden)
         wsprops = true,                 -- weapon skill properties
@@ -84,6 +86,7 @@ return {
         spelldur = false,               -- spell durations
         abilityinfo = false,            -- ability levels and recasts
         moblevels = false,              -- monster spawn levels
+        undead = false,                 -- which monsters are undead (for Cure bursts)
     },
     uncertain = { 'sc_step' },          -- shown as "Not confirmed here"
     source = 'Where the values come from.',
@@ -91,6 +94,19 @@ return {
 ```
 
 Leave out anything that matches the base. The file can only hold values: it can't run anything.
+
+### Your server's undead list
+
+Cure lights for a burst only on monsters XI:HQ knows are undead. Monster ids differ between servers, so
+XI:HQ's own list is used on XI: Forever Offline only. For a LandSandBoat server whose files you have, make its
+list with Python, from the XI:HQ repository, naming the profile and the server's folder:
+
+```
+python tools/gen_undead.py "Ashita\config\addons\xihq\servers\data\myserver\undead.lua" "C:\path\to\server"
+```
+
+It reads only `data\ecosystems.yaml` and the zones' `mobs.yaml`. Then `/addon reload xihq`. `/xihq server`
+shows where the undead list comes from, and whether Cure bursts on undead.
 
 A file named like a built-in profile (`lsb.lua`) changes that one.
 

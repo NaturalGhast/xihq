@@ -205,12 +205,10 @@ function M.burstList()
 end
 
 ---true when a monster (server id) is undead: from lib/undead (made by tools/gen_undead.py from the server's
----ecosystems and spawns), on servers whose spawn tables XIHQ trusts (lib/serverprofile: moblevels).
+---ecosystems and spawns) where it fits, or the server's own list (lib/serverprofile: table 'undead').
 function M.isUndead(serverId)
     if M.undead == nil then
-        local okP, fits = pcall(function () return require('lib.serverprofile').trust('moblevels'); end);
-        local ok, t = false, nil;
-        if not okP or fits == true then ok, t = pcall(require, 'lib.undead'); end
+        local ok, t = pcall(function () return require('lib.serverprofile').table('undead'); end);
         M.undead = ok and type(t) == 'table' and t or false;
         M.undeadRuns = {};
     end
@@ -231,6 +229,12 @@ function M.isUndead(serverId)
     return false;
 end
 
+---Whether Cure on an undead target bursts on this server (lib/serverprofile: cure_undead).
+function M.cureBursts()
+    local sp = profile();
+    return not sp or sp.rule('cure_undead', true) ~= false;
+end
+
 local function blueReady()
     local ok, list = pcall(function () return require('modules.ui.game').buffs(); end);
     for _, id in ipairs(ok and list or {}) do
@@ -246,7 +250,7 @@ function M.bursts(a, target)
     if not (a.element and a.element >= 0 and a.element <= 7) then return false; end
     if a.targets ~= nil and math.floor(a.targets / T_ENEMY) % 2 ~= 1 then return false; end
     if a.skill and M.NO_BURST_SKILL[a.skill] then return false; end
-    if a.skill == M.HEALING and not M.isUndead(target) then return false; end
+    if a.skill == M.HEALING and not (M.cureBursts() and M.isUndead(target)) then return false; end
     local list = M.burstList();
     if list and a.id then
         local b = list[a.id];

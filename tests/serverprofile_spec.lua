@@ -375,6 +375,72 @@ test('tables: monster levels, durations and ability info only where they fit; fa
     SP.forget();
 end);
 
+test('undead list: XIHQ\'s on Forever, off on unknown servers, a server\'s own list, Cure bursting per profile', function ()
+    disk = {};
+    on('pol.exe --server 127.0.0.1');
+    local list, from = SP.table('undead');
+    eq(type(list), 'table', 'Forever: the list'); eq(from, 'xihq');
+    eq(SP.rule('cure_undead'), true);
+    eq(SP.undeadLine(), "Undead list: XIHQ's. Cure bursts on undead: on.");
+    on('pol.exe --server 10.7.7.7');
+    eq(SP.table('undead'), nil, 'unknown server: off');
+    eq(SP.trust('undead'), false);
+    eq(SP.undeadLine(), 'Undead list: off. Cure bursts on undead: off.');
+    -- the server's own list, made by tools/gen_undead.py for its profile
+    disk[DIR .. [[data\lsb\undead.lua]]] = 'return { [4097] = "14 20-22" }';
+    SP.reset();
+    list, from = SP.table('undead');
+    eq(from, 'own'); eq(list[4097], '14 20-22');
+    eq(SP.trust('undead'), true);
+    eq(SP.undeadLine(), [[Undead list: servers\data\lsb\undead.lua. Cure bursts on undead: on.]]);
+    -- a profile where Cure on undead doesn't burst
+    disk[DIR .. 'nocure.lua'] = 'return { base = "lsb", rules = { cure_undead = false } }';
+    disk[DIR .. [[data\nocure\undead.lua]]] = 'return { [4097] = "14" }';
+    SP.reset();
+    SP.pick('nocure');
+    eq(SP.rule('cure_undead'), false);
+    eq(SP.undeadLine(), [[Undead list: servers\data\nocure\undead.lua. Cure bursts on undead: off.]]);
+    eq(SP.build('era').uncertain[1] ~= nil, true);
+    local unc = table.concat(SP.build('retail').uncertain, ',');
+    eq(unc:find('cure_undead', 1, true) ~= nil, true, 'retail: not confirmed');
+    SP.pick('auto');
+    disk = {};
+    SP.reset();
+end);
+
+test('skillchain: undead targets and Cure follow the profile', function ()
+    package.loaded['modules.ui.skillchain'] = nil;
+    local SC = require('modules.ui.skillchain');
+    local ghoul = 4097 * 4096 + 14;
+    local cure = { id = 1, element = 6, targets = 0x3F, skill = 33 };
+    SC.burstList = function () return { [1] = true }; end
+    disk = {};
+    on('pol.exe --server 127.0.0.1');
+    SC.undead = nil;
+    eq(SC.isUndead(ghoul), SC.isUndead(ghoul), 'Forever: from XIHQ\'s list');
+    SC.undead = { [4097] = '14' };
+    SC.undeadRuns = {};
+    eq(SC.isUndead(ghoul), true);
+    eq(SC.bursts(cure, ghoul), true, 'Cure on undead: bursts');
+    on('pol.exe --server 10.7.7.7');
+    SP.onChange();
+    eq(SC.isUndead(ghoul), false, 'unknown server: none undead');
+    eq(SC.bursts(cure, ghoul), false, 'Cure stays unlit');
+    disk[DIR .. [[data\lsb\undead.lua]]] = 'return { [4097] = "14" }';
+    SP.reset();
+    SP.onChange();
+    eq(SC.isUndead(ghoul), true, 'the server\'s own list');
+    eq(SC.bursts(cure, ghoul), true);
+    disk[DIR .. 'lsb.lua'] = 'return { rules = { cure_undead = false } }';
+    SP.reset();
+    SP.onChange();
+    eq(SC.isUndead(ghoul), true);
+    eq(SC.bursts(cure, ghoul), false, 'cure_undead off: unlit');
+    disk = {};
+    SP.reset();
+    SP.onChange();
+end);
+
 test('/xihq server: says the server, rules and learned; reset and pick', function ()
     disk = {};
     on('pol.exe --server 127.0.0.1');

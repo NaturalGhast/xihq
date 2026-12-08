@@ -48,10 +48,11 @@ M.RULES = {
     regen_max = 4,
     level_cap = 99,       -- main.lua MAX_LEVEL
     cast_lag = 0.7,       -- seconds a cast lands after its listed time, before yours are learned
+    cure_undead = true,   -- Cure on an undead target deals damage and can burst (cure*.lua: isUndead)
 };
 
 -- The generated tables (lib/*), each true (fits), 'soft' (shown as likely) or false (not used).
-M.DATA = { 'wsprops', 'mobskills', 'spelldur', 'abilityinfo', 'moblevels' };
+M.DATA = { 'wsprops', 'mobskills', 'spelldur', 'abilityinfo', 'moblevels', 'undead' };
 
 M.PROFILES = {
     forever = {
@@ -59,15 +60,17 @@ M.PROFILES = {
         exact = true,         -- its rules are its own server's: learning is shown, not used
         serverFiles = true,   -- HEALING_TICK_DELAY and MAX_LEVEL read from the server beside Ashita
         rules = {},
-        data = { wsprops = true, mobskills = true, spelldur = true, abilityinfo = true, moblevels = true },
+        data = { wsprops = true, mobskills = true, spelldur = true, abilityinfo = true, moblevels = true, undead = true },
         features = { xifedit = true },
         source = "This server's own files; the tables were made from them.",
     },
     lsb = {
         label = 'LandSandBoat',
         rules = {},
-        -- monster levels: servers change spawns; /check and widescan still give them
-        data = { wsprops = true, mobskills = true, spelldur = true, abilityinfo = true, moblevels = false },
+        -- monster levels and the undead list: by server id, and servers change spawns; /check and widescan still
+        -- give levels. A server's own undead list can be made for its profile (M.table)
+        data = { wsprops = true, mobskills = true, spelldur = true, abilityinfo = true, moblevels = false,
+            undead = false },
         features = { xifedit = false },
         uncertain = { 'spelldur', 'abilityinfo' },
         source = 'LandSandBoat defaults.',
@@ -78,7 +81,7 @@ M.PROFILES = {
         rules = { level_cap = 75 },
         -- later updates changed some weapon skills' properties, ability levels and recasts, spell durations
         data = { wsprops = 'soft', abilityinfo = false, spelldur = false },
-        uncertain = { 'sc_open', 'sc_close', 'sc_step', 'sc_level4', 'wsprops', 'mobskills' },
+        uncertain = { 'sc_open', 'sc_close', 'sc_step', 'sc_level4', 'wsprops', 'mobskills', 'cure_undead' },
         source = 'LandSandBoat defaults, level cap 75.',
     },
     horizon = {
@@ -94,7 +97,7 @@ M.PROFILES = {
         rules = {},
         -- durations: gear and job points change most of them
         data = { spelldur = false },
-        uncertain = { 'sc_open', 'sc_close', 'sc_step', 'mb_window', 'abilityinfo' },
+        uncertain = { 'sc_open', 'sc_close', 'sc_step', 'mb_window', 'abilityinfo', 'cure_undead' },
         source = 'LandSandBoat follows retail; bg-wiki: a 3-10 s window.',
     },
 };
@@ -141,6 +144,8 @@ M.onChange = function ()
     if type(lv) == 'table' then lv.data, lv.blocks = nil, {}; end
     if type(st) == 'table' then st.durations = nil; end
     if type(tip) == 'table' then tip.info = nil; end
+    local sc = L['modules.ui.skillchain'];
+    if type(sc) == 'table' then sc.undead, sc.undeadRuns = nil, {}; end
 end
 
 local function dir() return (tostring(M.installPath()):gsub('[\\/]+$', '')) .. '\\config\\addons\\xihq\\servers\\'; end
@@ -318,6 +323,8 @@ end
 
 local ident, store, active, dirty, savedAt;
 local ruleCache, cacheFor, cacheStore = {}, nil, nil;   -- rules worked out, for this profile and store
+local fromFiles = {};   -- Forever's own settings read (serverSetting)
+local ownData = {};     -- profiles' own copies of tables (own)
 
 ---This game's server (worked out once a load).
 function M.server()
@@ -363,7 +370,7 @@ end
 ---Forgets what was worked out (tests; the settings' pick).
 function M.reset()
     ident, store, active, files, dirty, savedAt = nil, nil, nil, nil, false, nil;
-    fromFiles = {};
+    fromFiles, ownData = {}, {};
 end
 
 ---Picks the profile for this server ('auto' or a name). False when there is none so named.
@@ -479,7 +486,6 @@ end
 -- XI: Forever Offline's own settings, beside the Ashita folder (server\settings\<file>.lua): what
 -- modules/ui/ticks and the HUD read there themselves. [rule] = { file, setting }.
 M.SERVER_FILES = { rest_tick = { 'map', 'HEALING_TICK_DELAY' }, level_cap = { 'main', 'MAX_LEVEL' } };
-local fromFiles = {};
 local function serverSetting(name)
     local where = M.SERVER_FILES[name];
     if not where then return nil; end
@@ -517,10 +523,41 @@ function M.rule(name, fallback)
     return c[1];
 end
 
----Whether a generated table fits this server: true, 'soft' (shown as likely) or false. Weapon skills turn soft
----when most chains predicted here were not made.
+-- A profile's own copy of a generated table, made for its server (tools/gen_undead.py and the like):
+-- Ashita\config\addons\xihq\servers\data\<profile>\<name>.lua. [profile .. '/' .. name] = table or false.
+
+---Where a profile's own copy of a table is looked for.
+function M.dataPath(name, profile)
+    return dir() .. 'data\\' .. (profile or M.active().name) .. '\\' .. name .. '.lua';
+end
+
+local function own(name)
+    local P = M.active();
+    local k = P.name .. '/' .. name;
+    if ownData[k] == nil then
+        local t = nil;
+        pcall(function () t = loadTable(M.readFile(M.dataPath(name, P.name)), '@data\\' .. name); end);
+        ownData[k] = t or false;
+    end
+    return ownData[k] or nil;
+end
+
+---A generated table for this server: the profile's own copy when there is one ('own'), else XIHQ's
+---(lib/<name>, 'xihq') when it fits here (M.trust); nil when neither.
+function M.table(name)
+    local mine = own(name);
+    if mine then return mine, 'own'; end
+    if M.trust(name) == false then return nil; end
+    local ok, lib = pcall(require, 'lib.' .. name);
+    if ok and type(lib) == 'table' then return lib, 'xihq'; end
+    return nil;
+end
+
+---Whether a generated table fits this server: true, 'soft' (shown as likely) or false; true also when the
+---profile has its own copy. Weapon skills turn soft when most chains predicted here were not made.
 function M.trust(name)
     local P = M.active();
+    if own(name) then return true; end
     local v = P.data[name];
     if v == nil then v = true; end
     if name == 'wsprops' and v == true and not P.exact then
@@ -609,6 +646,17 @@ function M.rulesLine()
         secs(r('rest_tick')), secs(r('regen_tick')), r('level_cap'));
 end
 
+---Where the undead list comes from, and whether Cure bursts on undead targets, in a line.
+function M.undeadLine()
+    local list, from = M.table('undead');
+    local where = 'off';
+    if list then
+        where = from == 'own' and ('servers\\data\\' .. M.active().name .. '\\undead.lua') or "XIHQ's";
+    end
+    local cure = list ~= nil and M.rule('cure_undead') ~= false;
+    return ('Undead list: %s. Cure bursts on undead: %s.'):format(where, cure and 'on' or 'off');
+end
+
 ---/xihq server [reset | auto | <profile> | list]
 function M.slash(args, say)
     local v = (args[3] or ''):lower();
@@ -637,6 +685,7 @@ function M.slash(args, say)
         if t ~= true then off[#off + 1] = k .. (t == 'soft' and ' (likely)' or ' (off)'); end
     end
     if #off > 0 then say('Tables: ' .. table.concat(off, ', ') .. '.'); end
+    say(M.undeadLine());
     say('Learned: ' .. M.learnedLine() .. (M.learning() and '' or " Shown only: this server's rules are exact."));
     say('/xihq server reset clears it. /xihq server <profile|auto> picks the rules.');
 end

@@ -8,6 +8,10 @@ The server's Cure I-VI cast on an undead target deals damage through its nuke pa
 (actions/spells/white/cure*.lua: target:isUndead()), so the hotbars light Cure for a burst only on these.
 
     python tools/gen_undead.py [out.lua] [path to the server]
+
+For another LandSandBoat server, write its list for its XIHQ profile (lib/serverprofile reads it there):
+
+    python tools/gen_undead.py Ashita/config/addons/xihq/servers/data/<profile>/undead.lua <its server folder>
 """
 import glob
 import os
@@ -159,6 +163,7 @@ lines = ['--[[',
 for block in sorted(blocks):
     lines.append('[%d]="%s",' % (block, ' '.join(str(a) if a == b else '%d-%d' % (a, b) for a, b in blocks[block])))
 lines.append('};')
+os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 open(out, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 print(len(UNDEAD), 'undead species,', len(ids), 'monsters,', sum(len(r) for r in blocks.values()), 'runs,',
       len(roots), 'module roots')
