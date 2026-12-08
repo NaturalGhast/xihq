@@ -9,7 +9,8 @@ server's own data (what each monster is, not what its name sounds like):
                                                   with that model is of the one style), or NPC_MODELS's
 
 Families (M.FAMILIES below) map to 'ethereal' (the gods, the avatars) or 'mechanical' (constructs and
-automatons). A name found in families of two styles is left out. Read line by line (no YAML library).
+automatons). A name found in families of two styles is left out.
+Both are drawn in FFXIV's navy box; the name on the plate tells them apart. Read line by line (no YAML library).
 
     python tools/gen_speakers.py [out.lua] [path to the server]
 """
@@ -25,6 +26,9 @@ server = sys.argv[2] if len(sys.argv) > 2 else 'D:/XIForeverOffline/server'
 FAMILIES = {
     ('elemental', 'avatar'): 'ethereal',
     ('supreme_beings', None): 'ethereal',
+    ('luminian', None): 'ethereal',   # Promathia's servants: Aern, Euvhi, Hpemde, Phuabo, Xzomit, Yovra...
+    ('luminion', None): 'ethereal',   # Ghrah, Zdei
+    ('empty', None): 'ethereal',      # the Emptiness: cravers, gorgers, seethers, thinkers, wanderers, weepers
     ('supreme_beings', 'automaton'): 'mechanical',
     ('arcana', 'cardian'): 'mechanical',
     ('arcana', 'golem'): 'mechanical',

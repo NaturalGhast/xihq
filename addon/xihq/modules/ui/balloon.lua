@@ -11,7 +11,8 @@
 * Which style a line gets (M.style), in this order:
 *   1. no speaker (narration, the game telling you something)      -> narration (dark box, no balloon)
 *   1b. who speaks (lib/speakers.lua): a god, an avatar or a voice      -> ethereal (FFXIV's navy box)
-*       a construct or an automaton (Alexander, cardians, golems...) -> mechanical (a steel box)
+*       a construct or an automaton (Alexander, cardians, golems...) -> mechanical (the same navy box,
+*       its name in cyan)
 *   2. a shout or yell (the channel)                                -> shout
 *   3. the whole line in ( ) - someone thinking                     -> thought
 *   4. "!!", or a "!" with its letters mostly capitals (4 or more)  -> shout
@@ -277,7 +278,6 @@ M.P = {
         ethereal  = { 'BattleTalk', 1, 4, e = { 16, 14, 16, 16 }, m = { 4, 2, 4, 8 } },
     },
     namePlate = { 'Talk', 1, 1 },
-    -- (mechanical: FFXIV has no steel box; its plain ones, tinted M.STEEL, with M.circuit over them)
     battleName = { 'BattleTalk', 3, 1 },
     arrow     = { 'Talk', 1, 2 },
 };
@@ -292,59 +292,32 @@ M.NAVY   = { 0.01, 0.07, 0.19, 0.92 };   -- the otherworldly box (FFXIV's navy),
 M.NAVY_TOP = { 0.04, 0.17, 0.40, 0.92 };
 M.RIM    = { 0.80, 0.85, 0.93, 1 };
 M.STAR   = { 0.93, 0.95, 1.00, 1 };      -- words on navy
-M.STEEL  = { 0.70, 0.84, 0.96, 1 };      -- the tint that makes FFXIV's paper steel (mechanical)
-M.STEEL_PAPER = { 0.66, 0.74, 0.80, 0.97 };   -- the same, drawn
-M.WIRE   = { 0.45, 0.90, 1.00, 1 };      -- the lit lines on steel
-M.BOLT   = { 0.05, 0.10, 0.14, 1 };      -- words on steel
 
 local function col(c, a) return theme.u32(c, a); end
 local function white(a) return bit.bor(bit.lshift(math.floor(255 * a + 0.5), 24), 0xFFFFFF); end
 
----The text colour on a style's box (narration: light on dark; the rest: dark on paper).
+---True for the styles in FFXIV's navy box: the otherworldly (ethereal) and constructs (mechanical).
+function M.navy(style)
+    return style == 'ethereal' or style == 'mechanical';
+end
+
+---The text colour on a style's box (narration: light on dark; navy: pale; the rest: dark on paper).
 function M.ink(style)
-    if style == 'ethereal' then return M.STAR; end
-    if style == 'mechanical' then return M.BOLT; end
+    if M.navy(style) then return M.STAR; end
     return style == 'narration' and theme.C.title or M.INK;
 end
 
 ---A run's own colour (item names and such) made readable on paper.
 function M.runInk(c, style)
-    if not c or style == 'narration' or style == 'ethereal' then return c; end
+    if not c or style == 'narration' or M.navy(style) then return c; end
     return { c[1] * 0.55, c[2] * 0.55, c[3] * 0.55, c[4] or 1 };
 end
 
----The speaker's name on its plate, in the style's light.
+---The speaker's name on its plate, in the style's light (a construct's cyan tells it from a god's blue).
 function M.nameInk(style)
     if style == 'ethereal' then return { 0.76, 0.87, 1.00, 1 }; end
     if style == 'mechanical' then return { 0.62, 0.93, 0.98, 1 }; end
     return { 1, 0.98, 0.94, 1 };
-end
-
----A piece's tint: the steel one for mechanical, else none.
-function M.tint(style, a)
-    if style == 'mechanical' then return col(M.STEEL, a); end
-    return white(a);
-end
-
----Over a steel box: faint scan lines and a lit line along its top and bottom (r: kept clear at the ends).
-function M.circuit(dl, x0, y0, x1, y1, a, s, r)
-    local h = y1 - y0;
-    r = math.min(r or 12 * s, (x1 - x0) / 3);
-    local y = y0 + 3 * s;
-    while y < y1 - 2 * s do
-        dl:AddLine({ x0 + r * 0.5, y }, { x1 - r * 0.5, y }, col({ 0.02, 0.12, 0.18 }, 0.07 * a), 1);
-        y = y + 3 * s;
-    end
-    local w = M.WIRE;
-    dl:AddRectFilledMultiColor({ x0 + r, y0 + 1.5 * s }, { (x0 + x1) / 2, y0 + 3 * s }, col(w, 0), col(w, 0.75 * a),
-        col(w, 0.75 * a), col(w, 0));
-    dl:AddRectFilledMultiColor({ (x0 + x1) / 2, y0 + 1.5 * s }, { x1 - r, y0 + 3 * s }, col(w, 0.75 * a), col(w, 0),
-        col(w, 0), col(w, 0.75 * a));
-    dl:AddRectFilledMultiColor({ x0 + r, y1 - 2.5 * s }, { x1 - r, y1 - 1.5 * s }, col(w, 0.35 * a), col(w, 0.35 * a),
-        col(w, 0.35 * a), col(w, 0.35 * a));
-    if h > 40 * s then   -- a small lit mark at the top left, as on a panel
-        dl:AddCircleFilled({ x0 + r * 0.55, y0 + 7 * s }, 2.2 * s, col(w, 0.8 * a));
-    end
 end
 
 -- A drawn rounded box with an outline and a soft shadow.
@@ -376,15 +349,14 @@ M.BALLOON_H = 30;   -- a one-line balloon's height (100%): taller ones keep its 
 
 local function pieceOf(where, style, mob)
     if where == 'balloon' then
-        if style == 'ethereal' then return nil; end   -- FFXIV has no navy balloon: drawn in its colours
-        if style == 'mechanical' then return M.P.balloon; end
+        if M.navy(style) then return nil; end   -- FFXIV has no navy balloon: drawn in its colours
         return style == 'thought' and M.P.thought or (style == 'shout' and M.P.talk.shout or M.P.balloon);
     end
     if where == 'battle' then
-        if style == 'mechanical' then return M.P.battle.say; end
+        if style == 'mechanical' then return M.P.battle.ethereal; end
         return (mob and style == 'say') and M.P.battle.mob or M.P.battle[style] or M.P.battle.say;
     end
-    if style == 'mechanical' then return M.P.talk.say; end
+    if style == 'mechanical' then return M.P.talk.ethereal; end
     return M.P.talk[style] or M.P.talk.say;
 end
 
@@ -417,13 +389,12 @@ function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
     local k = ref and pieceScale(where, ref, h, s);
     if k then
         k = math.min(k, (x1 - x0 + (m[1] + m[3]) * k) / (ref.e[1] + ref.e[3]));   -- a narrow box: smaller ends
-        if theme.nineOf(dl, ref, ref[3], x0 - m[1] * k, y0 - m[2] * k, x1 + m[3] * k, y1 + m[4] * k, ref.e, k, M.tint(style, a)) then
-            if style == 'mechanical' then M.circuit(dl, x0, y0, x1, y1, a, s, M.corner(where, style, h, s)); end
+        if theme.nineOf(dl, ref, ref[3], x0 - m[1] * k, y0 - m[2] * k, x1 + m[3] * k, y1 + m[4] * k, ref.e, k, white(a)) then
             return true;
         end
     end
     -- drawn in the same shapes and colours
-    if style == 'ethereal' then
+    if M.navy(style) then
         local r = math.min(h / 2, (where == 'balloon' and 12 or 8) * s);
         dl:AddRectFilled({ x0 + 2 * s, y0 + 3 * s }, { x1 + 2 * s, y1 + 3 * s }, col({ 0, 0, 0 }, 0.35 * a), r);
         dl:AddRectFilled({ x0 - 1.5 * s, y0 - 1.5 * s }, { x1 + 1.5 * s, y1 + 1.5 * s }, col(M.RIM, 0.9 * a), r + 1.5 * s);
@@ -441,7 +412,7 @@ function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
             col({ 1, 1, 1 }, 0), col({ 1, 1, 1 }, 0.5 * a));
         return false;
     end
-    local fill = style == 'mechanical' and M.STEEL_PAPER or ((where == 'battle' and mob) and M.ICE or M.PAPER);
+    local fill = (where == 'battle' and mob) and M.ICE or M.PAPER;
     local r = where == 'balloon' and math.min(h / 2, 18 * s) or math.min(h / 2, 16 * s);
     if style == 'shout' then
         local sp = spikes(x0, y0, x1, y1, s);
@@ -471,7 +442,6 @@ function M.box(dl, where, style, x0, y0, x1, y1, a, s, mob)
         dl:AddRectFilled({ x0 + r * 0.5, y0 + 2 * s }, { x1 - r * 0.5, y1 - 2 * s }, col(fill, a), r * 0.5);
     else
         paper(dl, x0, y0, x1, y1, r, fill, a, s);
-        if style == 'mechanical' then M.circuit(dl, x0, y0, x1, y1, a, s, r); end
     end
     return false;
 end
@@ -485,14 +455,14 @@ function M.tail(dl, style, x, y, a, s)
         end
         return;
     end
-    local navy = style == 'ethereal';
+    local navy = M.navy(style);
     local w, h = theme.size(M.P.tail, 2);
-    if not navy and w and theme.piece(dl, M.P.tail, x - w * 0.6 * s, y - 5 * s, x + w * 0.6 * s, y - 5 * s + h * 1.2 * s, M.tint(style, a), 2) then return; end
+    if not navy and w and theme.piece(dl, M.P.tail, x - w * 0.6 * s, y - 5 * s, x + w * 0.6 * s, y - 5 * s + h * 1.2 * s, white(a), 2) then return; end
     local hw, th = 7 * s, 11 * s;
     dl:AddTriangleFilled({ x - hw - 2 * s, y - 3 * s }, { x + hw + 2 * s, y - 3 * s }, { x, y + th + 2 * s },
         col(navy and M.RIM or M.EDGE, navy and 0.9 * a or a));
     dl:AddTriangleFilled({ x - hw, y - 4 * s }, { x + hw, y - 4 * s }, { x, y + th },
-        col(navy and M.NAVY or (style == 'mechanical' and M.STEEL_PAPER or M.PAPER), a));
+        col(navy and M.NAVY or M.PAPER, a));
 end
 
 -- ---------------------------------------------------------------- drawing

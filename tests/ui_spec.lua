@@ -5819,7 +5819,7 @@ test('balloons: gods, avatars and voices speak in the navy (otherworldly) box', 
     B.S = realS;
 end);
 
-test('speakers: constructs and automatons in steel, gods in navy, by who speaks', function ()
+test('speakers: constructs and automatons, gods and Promathia\'s servants, by who speaks', function ()
     local sp = require('lib.speakers');
     local B = require('modules.ui.balloon');
     local realS, realJob = B.S, B.job;
@@ -5830,6 +5830,7 @@ test('speakers: constructs and automatons in steel, gods in navy, by who speaks'
     eq(sp.GEN['ifrit prime'], 'ethereal', 'an avatar');
     eq(sp.GEN['joker'], 'mechanical', "Windurst's cardian, by its model");
     eq(sp.GEN['goblin smithy'], nil, 'beastmen: none');
+    eq(sp.GEN['jailer of hope'], 'ethereal', "Promathia's servants");
     -- by name
     eq(sp.of({ name = 'Alexander' }), 'mechanical', 'an automaton, though the server files it with the avatars');
     eq(sp.of({ name = 'Ovjang', kind = 'npc' }), 'mechanical');
@@ -5847,7 +5848,8 @@ test('speakers: constructs and automatons in steel, gods in navy, by who speaks'
     B.job = function () return sp.PUP; end
     eq(B.styleFor('Sharpshot', 'Whirr.', 'npc', { kind = 'pet', mine = true }), 'mechanical', 'found nearby: your pet');
     eq(B.styleFor('Sharpshot', 'Whirr.', 'npc', nil), 'say', 'not found: by name only');
-    eq(B.ink('mechanical'), B.BOLT, 'dark words on steel');
+    eq(B.ink('mechanical'), B.STAR, "pale words: the navy box, as a god's");
+    eq(B.navy('mechanical') and B.navy('ethereal') and not B.navy('say'), true);
     eq(B.nameInk('mechanical')[3] > B.nameInk('say')[3] - 0.1, true);
     eq(B.corner('balloon', 'mechanical', 30, 1) > 0, true);
     B.S = { talk_styles = false };
