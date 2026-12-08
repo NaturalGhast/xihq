@@ -6,9 +6,8 @@
 Reddit markdown (no Discord syntax). Paste the title into the title field and everything inside the fence
 into the body, in the Markdown editor.
 
-Images: the links below are the README's GitHub-hosted images. Three are placeholders until the user uploads
-them: `<journal-url>`, `<skillchain-url>` and `<skillchain-gif-url>`, the same ones the README waits on.
-Nothing is attached from the repo.
+Images: the links below go to images hosted on GitHub (user attachments), as the README's do. Nothing is
+attached from the repo.
 
 ## Title
 
@@ -35,9 +34,9 @@ XI:HQ 0.9.1 beta: a new interface and controls for Final Fantasy XI (FFXI) on As
 - **Controls:** WASD, or A/D turn and Q/E strafe. Hold the right mouse button to steer, drag the left to look around. Lock-on (H) with strafing round the target. The arrow keys turn and tilt the camera. Every key can be rebound.
 - **Jump:** Space, standing or running. You land where the game's own fall would put you. XI:FO worlds only.
 - **Windows:** Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map, Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop, the Auction House (with level, job and race filters), the Treasure Pool, the Treasure Casket number box, and the Mog House Moogle menu with Storage, the Mog Safe and the Delivery Box.
-- **Journal:** quests by area and your current mission in each storyline, with the game's own log text. [Screenshot](<journal-url>)
+- **Journal:** quests by area and your current mission in each storyline, with the game's own log text. Screenshots: [Quests](https://github.com/user-attachments/assets/e085068e-4efd-401b-867a-3e50a0734b6c) · [Missions](https://github.com/user-attachments/assets/bae965b9-a99f-4d97-9a73-bea14de900a8)
 - **Hotbars:** 10 bars of 12, a set for each job and support job. Spells, abilities, items, gear and gear sets. Recast sweeps; a slot turns red while your target is out of reach. Pet hotbars follow your summoned pet.
-- **Skillchains:** the weapon skill that would close your target's skillchain glows in that skillchain's colour; once one is made, the spells a burst helps (damage spells and enfeebles) light up by element. Blood Pacts, Ready moves and automaton weapon skills open and close chains too, from your pet or a party member's, so a summoner chains with their avatar either way. [Screenshot](<skillchain-url>) · [GIF](<skillchain-gif-url>)
+- **Skillchains:** the weapon skill that would close your target's skillchain glows in that skillchain's colour; once one is made, the spells a burst helps (damage spells and enfeebles) light up by element. Blood Pacts, Ready moves and automaton weapon skills open and close chains too, from your pet or a party member's, so a summoner chains with their avatar either way. [Screenshot](https://github.com/user-attachments/assets/10d01afc-2951-4e16-b141-f99a9cc5f733) · [GIF](https://github.com/user-attachments/assets/aa65e64d-a1c7-4f1c-9a3b-a55e28fca6d8)
 - **Macros:** folders, tooltips, MP/TP cost, cooldowns, and lines such as `/if`, `/call`, `/first` and `/gear`, with conditions on pet, buffs, MP, TP, distance and more.
 - **Chat:** tabs you can split off into windows, auto-translate on Tab, item tooltips.
 - **HUD:** party list with status effects, casts and pets; target bar; Rest, Regen, Refresh and Regain tick timers; four saved layouts, 1080p to 4K.

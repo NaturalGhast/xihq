@@ -64,7 +64,7 @@ For over twenty years, your adventurer has crossed Vana'diel with both feet on t
 
 ## Message 3 (replaces message 3)
 
-Attach: the skillchain GIF.
+Attach: the hotbar skillchain GIF (uploaded at https://github.com/user-attachments/assets/aa65e64d-a1c7-4f1c-9a3b-a55e28fca6d8; save it and attach the file, or paste the link under the message).
 
 ````text
 ## Skillchains, lit up
