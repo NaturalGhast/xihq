@@ -3,7 +3,7 @@
 A camera that handles like XIV's or WoW's, and a jump on Space.
 
 <p align="center">
-  <img src="<R3-url>" alt="At the top of a jump over a rock in North Gustaberg, the HUD in its default places" width="100%">
+  <img src="https://github.com/user-attachments/assets/c48180e2-fdaf-4228-bc9f-ee3084e67dbe" alt="At the top of a jump over a rock in North Gustaberg, the HUD in its default places" width="100%">
 </p>
 
 ## Mouselook

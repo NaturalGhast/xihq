@@ -3,7 +3,7 @@
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
 <p align="center">
-  <img src="<R1-url>" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the menu bar" width="100%">
+  <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the menu bar" width="100%">
 </p>
 
 **Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
@@ -26,7 +26,7 @@ yourself. One key, **Ctrl+Shift+X**, puts the game's own interface back at any t
 - **Click targeting**: click to target, right-click to talk, attack or open.
 
 <p align="center">
-  <img src="<G1-url>" alt="Running across North Gustaberg and jumping up onto the rocks, the camera steered with the mouse" width="100%"><br>
+  <img src="https://github.com/user-attachments/assets/294cffcb-ea0e-417c-8ec4-0c9632ae33e7" alt="Running across North Gustaberg and jumping up onto the rocks, the camera steered with the mouse" width="100%"><br>
   <sub>Space to jump, the right mouse button to steer. North Gustaberg.</sub>
 </p>
 
@@ -56,7 +56,7 @@ reads them from your own XIV installation.
   [More](docs/windows.md#the-moogle)
 
 <p align="center">
-  <img src="<R4-url>" alt="The Mog House Moogle in XI:HQ's windows: Storage and the Mog Safe beside the Inventory, and the Delivery Box with an item to take" width="100%"><br>
+  <img src="https://github.com/user-attachments/assets/93b7dfe6-8769-4483-bead-a8b563aced1f" alt="The Mog House Moogle in XI:HQ's windows: Storage and the Mog Safe beside the Inventory, and the Delivery Box with an item to take" width="100%"><br>
   <sub>Storage and the Mog Safe (left), the Delivery Box (right).</sub>
 </p>
 
@@ -64,7 +64,7 @@ reads them from your own XIV installation.
   skillchain and magic burst highlights. [More](docs/hotbars.md)
 
 <p align="center">
-  <img src="<R2-url>" alt="A fight in East Ronfaure: a Paralyze cast bar, the Wild Rabbit's target bar, two hotbars and the Battle chat tab" width="100%"><br>
+  <img src="https://github.com/user-attachments/assets/520c848d-4886-4fc8-902d-90186cae2951" alt="A fight in East Ronfaure: a Paralyze cast bar, the Wild Rabbit's target bar, two hotbars and the Battle chat tab" width="100%"><br>
   <sub>In a fight: the cast bar, the target bar and the hotbars.</sub>
 </p>
 
@@ -175,7 +175,7 @@ Ashita settings folder, where only your copy of XI:HQ reads them. Two switches t
 and typefaces on and off, each on its own.
 
 <p align="center">
-  <img src="<R6-url>" alt="The same scene as the top image with the XIV look on: XIV's window art and typefaces on the Character and Inventory windows and the HUD" width="100%"><br>
+  <img src="https://github.com/user-attachments/assets/e1d6ba89-d313-47b6-8c93-65dd1b2b99cd" alt="The same scene as the top image with the XIV look on: XIV's window art and typefaces on the Character and Inventory windows and the HUD" width="100%"><br>
   <sub>Optional: the XIV look, imported from your own XIV install.</sub>
 </p>
 
