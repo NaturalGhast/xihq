@@ -121,6 +121,67 @@ local function drawParams(win)
         me.tp >= M.TP_READY and M.TP_READY_COL or M.TP_COL, s, 3);
 end
 
+-- ---------------------------------------------------------------- tick timers
+-- Left of HP: when the next resting and Regen / Refresh / Regain ticks land (ticks.lua), a ring filling toward
+-- each, the seconds left in it, its name over it. Hidden when nothing ticks.
+
+local ticks = require('modules.ui.ticks');
+M.TICK_ITEM, M.TICK_R = 46, 13;     -- each one's width; its ring's radius (1080p px)
+M.TICK_N = 4;
+M.TICK_REST_COL = { 1.00, 0.88, 0.55, 1 };
+
+---Each kind's colour: rest gold, the rest their bar's (HP, MP, TP).
+function M.tickCol(key)
+    if key == 'regen' then return theme.C.hp; end
+    if key == 'refresh' then return theme.C.mp; end
+    if key == 'regain' then return M.TP_COL; end
+    return M.TICK_REST_COL;
+end
+
+---The seconds left as shown in the ring: "7", "1" (up), "" when not known.
+function M.tickText(left)
+    if not left then return ''; end
+    return tostring(math.max(1, math.ceil(left - 0.05)));
+end
+
+---A ring at cx, cy filled frac of the way round from the top, clockwise.
+function M.tickRing(dl, cx, cy, r, frac, col, sure, s)
+    local n = 32;
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.03, 0.03, 0.03 }, 0.72), n);
+    dl:AddCircle({ cx, cy }, r, theme.u32({ 0.35, 0.30, 0.22 }, 0.9), n, 1.6 * s);
+    frac = math.max(0, math.min(1, frac or 0));
+    if frac <= 0 then return; end
+    local c = theme.u32(col, sure and 1 or 0.45);
+    local segs = math.max(1, math.ceil(n * frac));
+    local px, py;
+    for i = 0, segs do
+        local a = -math.pi / 2 + 2 * math.pi * frac * (i / segs);
+        local x, y = cx + math.cos(a) * r, cy + math.sin(a) * r;
+        if px then dl:AddLine({ px, py }, { x, y }, c, 2.6 * s); end
+        px, py = x, y;
+    end
+end
+
+local function drawTicks(win)
+    local s, dl = win.s, win.dl;
+    local list = ticks.poll();
+    local item, r = M.TICK_ITEM * s, M.TICK_R * s;
+    local right = win.x + win.w;
+    for i, t in ipairs(list) do
+        if i > M.TICK_N then break; end
+        local cx = right - (i - 0.5) * item;   -- from the HP bar outward
+        local col = M.tickCol(t.key);
+        W.textCentre(dl, cx, win.y + 2 * s, t.label, col, 12, 'label');
+        local cy = win.y + (M.PARAM_TAG + 17) * s;
+        M.tickRing(dl, cx, cy, r, t.frac, col, t.sure, s);
+        local txt = M.tickText(t.left);
+        if txt ~= '' then
+            local tw, th = W.measure(txt, 14, 'number');
+            W.text(dl, cx - tw / 2, cy - th / 2, txt, { 1, 1, 1, t.sure and 1 or 0.6 }, 14, 'number');
+        end
+    end
+end
+
 -- ---------------------------------------------------------------- experience
 
 M.EXP_LO, M.EXP_HI = { 0.98, 0.42, 0.05, 1 }, { 1.00, 0.76, 0.28, 1 };
@@ -1143,6 +1204,10 @@ function M.defs()
           visible = function () return game.me() ~= nil; end },
         { id = 'parameters', label = 'HP / MP / TP', hud = true, w = 560, h = 56, x = 0.5, anchorX = 0.5, y = 0.92, draw = drawParams,
           stack = 'bottom', stackOrder = -1 },
+        -- left of HP: the next resting and Regen / Refresh / Regain ticks
+        { id = 'ticks', label = 'Tick Timers', hud = true, w = M.TICK_N * M.TICK_ITEM, h = 56,
+          x = 0.5, anchorX = 1, y = 0.92, beside = { id = 'parameters', gap = 8 }, draw = drawTicks,
+          visible = function () return #ticks.poll() > 0; end },
         -- top centre, over the target bar: buffs left of the middle, debuffs right of it; more rows go up
         { id = 'buffs', label = 'Buffs', hud = true, w = M.statusWinWidth(), h = M.STATUS_ROW,
           x = 0.495, anchorX = 1, y = 0.072, anchorY = 1,

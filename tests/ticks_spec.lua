@@ -1,0 +1,155 @@
+-- Rest and regen tick timers (modules/ui/ticks.lua): synced to your HP / MP / TP coming up.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %s, got %s'):format(what or '?', tostring(b), tostring(a)), 2); end
+end
+local function near(a, b, what, tol)
+    if not a or math.abs(a - b) > (tol or 0.01) then error(('%s: expected %s, got %s'):format(what or '?', tostring(b), tostring(a)), 2); end
+end
+
+package.loaded['modules.ui.ticks'] = nil;
+local T = require('modules.ui.ticks');
+T.restDelay = function () return 10; end
+
+-- A run of frames: { t, hp, mp, tp, resting, engaged, ids }; returns the timers by key at the end.
+local function play(frames, at)
+    T.reset();
+    for _, f in ipairs(frames) do
+        T.update(f[1], { hp = f[2], mp = f[3], tp = f[4], resting = f[5], engaged = f[6], ids = f[7] or {} });
+    end
+    local by = {};
+    for _, e in ipairs(T.timers(at)) do by[e.key] = e; end
+    return by;
+end
+
+test('nothing ticking: no timers', function ()
+    local by = play({ { 0, 500, 100, 0 }, { 5, 500, 100, 0 } }, 6);
+    eq(next(by), nil, 'none');
+end);
+
+test('resting: the first heal 20 s after sitting, then every 10 s, synced to the heal', function ()
+    local by = play({ { 0, 400, 50, 0 }, { 0.1, 400, 50, 0, true } }, 5.1);
+    near(by.rest.left, 15, 'first heal at 20 s');
+    near(by.rest.frac, 0.25, 'a quarter of the way');
+    -- the heal lands a little late: the beat follows it
+    by = play({ { 0, 400, 50, 0 }, { 0.1, 400, 50, 0, true }, { 20.4, 420, 62, 0, true } }, 21.4);
+    near(by.rest.left, 9, 'the next 10 s after the heal');
+    near(by.rest.frac, 0.1, 'from the heal');
+    -- MP coming up a frame later is the same tick
+    by = play({ { 0, 400, 50, 0 }, { 0.1, 400, 50, 0, true }, { 20.4, 420, 50, 0, true }, { 20.45, 420, 62, 0, true } }, 21.4);
+    near(by.rest.left, 9, 'one tick');
+    -- full HP and MP: no heal to see, the beat goes on from sitting
+    by = play({ { 0, 500, 100, 0 }, { 0.1, 500, 100, 0, true } }, 32);
+    near(by.rest.left, 8.1, 'on the beat from sitting');
+    -- standing up: gone
+    by = play({ { 0, 400, 50, 0 }, { 0.1, 400, 50, 0, true }, { 3, 400, 50, 0, false } }, 4);
+    eq(by.rest, nil, 'stood up');
+end);
+
+test('resting, loaded mid-rest: two heals 10 s apart find the beat', function ()
+    local by = play({ { 0, 400, 50, 0, true }, { 7, 420, 62, 0, true }, { 17, 441, 75, 0, true } }, 18);
+    near(by.rest.left, 9, 'the next after the second heal');
+end);
+
+test('Regen: synced to HP coming up, its period learned', function ()
+    local regen = { [42] = true };
+    -- the status on, no rise yet: shown, the time not known
+    local by = play({ { 0, 400, 50, 0, false, false, regen } }, 1);
+    eq(by.regen ~= nil and by.regen.left == nil, true, 'shown, no time yet');
+    -- two rises 3.2 s apart: a beat of 3.2 s
+    by = play({ { 0, 400, 50, 0, false, false, regen }, { 1, 405, 50, 0, false, false, regen },
+        { 4.2, 410, 50, 0, false, false, regen } }, 5.2);
+    near(by.regen.left, 2.2, 'next 3.2 s after the last', 0.02);
+    eq(by.regen.sure, true, 'sure');
+    -- a third on the beat keeps it
+    by = play({ { 0, 400, 50, 0, false, false, regen }, { 1, 405, 50, 0, false, false, regen },
+        { 4.2, 410, 50, 0, false, false, regen }, { 7.45, 415, 50, 0, false, false, regen } }, 8.0);
+    eq(by.regen.left > 2.4 and by.regen.left < 2.8, true, 'the next ~3.2 s after 7.45');
+    -- a Cure off the beat: ignored
+    by = play({ { 0, 400, 50, 0, false, false, regen }, { 1, 405, 50, 0, false, false, regen },
+        { 4.2, 410, 50, 0, false, false, regen }, { 5.6, 700, 50, 0, false, false, regen } }, 6.0);
+    near(by.regen.left, 1.4, 'still on the beat', 0.02);
+    -- long since a tick was seen: a guess
+    by = play({ { 0, 400, 50, 0, false, false, regen }, { 1, 405, 50, 0, false, false, regen },
+        { 4.2, 410, 50, 0, false, false, regen } }, 60);
+    eq(by.regen.sure, false, 'not sure');
+end);
+
+test('gear and food: shown while equal rises come on the beat', function ()
+    local by = play({ { 0, 400, 50, 0 }, { 1, 401, 51, 0 }, { 4, 402, 52, 0 }, { 7, 403, 53, 0 } }, 7.5);
+    eq(by.regen ~= nil and by.refresh ~= nil, true, 'Regen and Refresh seen');
+    near(by.regen.left, 2.5, 'on the beat');
+    eq(by.regen.label .. '|' .. by.refresh.label, 'Regen|Refresh', 'labels');
+    -- HP full: no more rises, gone after a couple of beats
+    by = play({ { 0, 400, 50, 0 }, { 1, 401, 51, 0 }, { 4, 402, 52, 0 }, { 7, 403, 53, 0 } }, 15);
+    eq(by.regen, nil, 'no longer seen');
+    -- two Cures 3 s apart, different amounts: not Regen
+    by = play({ { 0, 400, 50, 0 }, { 1, 500, 50, 0 }, { 4, 620, 50, 0 } }, 4.5);
+    eq(by.regen, nil, 'Cures are not Regen');
+end);
+
+test('Regain: TP from hits while engaged is not a tick; with the status, it is', function ()
+    local by = play({ { 0, 400, 50, 0, false, true }, { 1, 400, 50, 60, false, true }, { 4, 400, 50, 120, false, true },
+        { 7, 400, 50, 180, false, true } }, 7.5);
+    eq(by.regain, nil, 'hits');
+    local regain = { [170] = true };
+    by = play({ { 0, 400, 50, 0, false, false, regain }, { 1, 400, 50, 30, false, false, regain },
+        { 4, 400, 50, 60, false, false, regain } }, 5);
+    near(by.regain.left, 2, 'on the beat');
+end);
+
+test('a raise is not a tick', function ()
+    local by = play({ { 0, 0, 0, 0 }, { 1, 120, 0, 0 }, { 4, 240, 0, 0 } }, 5);
+    eq(by.regen, nil, 'HP from 0');
+end);
+
+test('rest and regen together: each on its own beat', function ()
+    local regen = { [42] = true };
+    local f = { { 0, 300, 50, 0, false, false, regen }, { 0.5, 300, 50, 0, true, false, regen } };
+    local hp = 300;
+    for t = 1.0, 19.0, 3 do hp = hp + 5; f[#f + 1] = { t, hp, 50, 0, true, false, regen }; end   -- regen 1, 4 ... 19
+    hp = hp + 30; f[#f + 1] = { 20.6, hp, 62, 0, true, false, regen };                            -- the first heal
+    local by = play(f, 21);
+    near(by.rest.left, 9.6, 'rest synced to its heal');
+    near(by.regen.left, 1, 'regen still on its beat');
+end);
+
+test('the shown seconds and the ring', function ()
+    local saved = {};
+    local names = { 'imgui', 'modules.ui.gfx', 'modules.ui.xivfont', 'modules.ui.theme', 'modules.ui.windows.hud' };
+    for _, k in ipairs(names) do saved[k] = package.loaded[k]; end
+    package.loaded['imgui'] = setmetatable({ GetColorU32 = function (c) return 0; end },
+        { __index = function () return function () return false; end; end });
+    package.loaded['modules.ui.gfx'] = { file = function () return nil; end, forget = function () end };
+    package.loaded['modules.ui.xivfont'] = setmetatable({}, { __index = function () return function () end; end });
+    package.loaded['modules.ui.theme'] = nil;
+    package.loaded['modules.ui.windows.hud'] = nil;
+    local ok, err = pcall(function ()
+    local hud = require('modules.ui.windows.hud');
+    eq(hud.tickText(2.3) .. '|' .. hud.tickText(0.2) .. '|' .. hud.tickText(9.98) .. '|' .. hud.tickText(nil), '3|1|10|', 'seconds');
+    local lines, circles = {}, 0;
+    local dl = setmetatable({
+        AddLine = function (_, a, b) lines[#lines + 1] = { a, b }; end,
+        AddCircle = function () circles = circles + 1; end,
+    }, { __index = function () return function () end; end });
+    hud.tickRing(dl, 100, 50, 12, 0.25, { 1, 1, 1, 1 }, true, 1);
+    eq(circles, 1, 'the ring');
+    for _, l in ipairs(lines) do
+        for _, p in ipairs(l) do near(math.sqrt((p[1] - 100) ^ 2 + (p[2] - 50) ^ 2), 12, 'on the ring', 1e-6); end
+    end
+    near(lines[1][1][1], 100, 'from the top'); near(lines[1][1][2], 38, 'from the top');
+    near(lines[#lines][2][1], 112, 'a quarter round: at the right'); near(lines[#lines][2][2], 50, 'at the right');
+    lines = {};
+    hud.tickRing(dl, 100, 50, 12, 0, { 1, 1, 1, 1 }, true, 1);
+    eq(#lines, 0, 'empty');
+    end);
+    for _, k in ipairs(names) do package.loaded[k] = saved[k]; end
+    if not ok then error(err, 0); end
+end);
+
+return results;

@@ -3302,6 +3302,8 @@ test('HUD Layout: Default puts an element home; homes fit any screen and size; D
         local px, py, pw, ph = home('parameters', sw, sh);
         eq(math.abs(px + pw / 2 - sw / 2) <= 1, true, what .. ': HP/MP/TP centred');
         eq(math.abs(py + ph - (ey - G.parameters * k)) <= 1, true, what .. ': HP/MP/TP just above the EXP bar');
+        local tx, ty0, tw = home('ticks', sw, sh);
+        eq(math.abs(tx + tw - (px - 8 * k)) <= 1 and math.abs(ty0 - py) <= 1, true, what .. ': tick timers left of HP, level with it');
         local x1, y1, w1, h1 = home('hotbar1', sw, sh);
         local x2, y2, w2, h2 = home('hotbar2', sw, sh);
         local _, y4, _, h4 = home('hotbar4', sw, sh);

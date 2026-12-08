@@ -449,12 +449,26 @@ local function stackHome(def, s, sw, sh, placeOf)
     end
 end
 
+-- def.beside = { id, gap }: at the left of that element, wherever it is (placed or at its home), tops level.
+local function besideHome(def, s, sw, sh, placeOf)
+    local other;
+    for _, d in ipairs(M.list) do if d.id == def.beside.id then other = d; break; end end
+    if not other then return nil; end
+    local p = placeOf(other.id);
+    local os_ = (M.baseS or 1) * (M.ownSize(p) or (M.S and M.S.scale) or 1);
+    local ox, oy;
+    if p and p.x then ox, oy = p.x, p.y; else ox, oy = M.hudHome(other, os_, sw, sh, placeOf); end
+    local w = M.hudBox(def, s);
+    return math.floor(ox - (def.beside.gap or 0) * s - w + 0.5), math.floor(oy + 0.5);
+end
+
 ---Where a HUD element goes when it isn't placed: x, y (its top-left). s: its size factor; placeOf(id): where
 ---the elements are kept (the windows' states, or the layout HUD Layout is editing), for a stack's sizes.
 function M.hudHome(def, s, sw, sh, placeOf)
     local w, h = M.hudBox(def, s);
     local x, y;
-    if def.stack then x, y = stackHome(def, s, sw, sh, placeOf or state); end
+    if def.beside then x, y = besideHome(def, s, sw, sh, placeOf or state); end
+    if not x and def.stack then x, y = stackHome(def, s, sw, sh, placeOf or state); end
     if not x then
         local fx, fy = def.x or 0.5, def.y or 0.5;
         local ax, ay = def.anchorX or M.thirdAnchor(fx), def.anchorY or M.thirdAnchor(fy);
