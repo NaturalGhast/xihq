@@ -135,24 +135,24 @@ def cmd_palette(args):
 
 
 def cmd_grids(args):
+    import numpy as np
     from PIL import Image
     src = pathlib.Path(args.dir)
     out = src / "simulated"
     out.mkdir(exist_ok=True)
-    for p in sorted(src.glob("*.png")):
-        im = Image.open(p).convert("RGB")
+    pats = args.glob or "*.png"
+    for p in sorted(src.glob(pats)):
+        a = np.asarray(Image.open(p).convert("RGB"), dtype=np.float64) / 255
+        lin_ = np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
         for kind in ("protanopia", "deuteranopia", "tritanopia", "greyscale"):
-            lut = {}
-            px = im.load()
-            sim = Image.new("RGB", im.size)
-            spx = sim.load()
-            for y in range(im.size[1]):
-                for x in range(im.size[0]):
-                    c = px[x, y]
-                    if c not in lut:
-                        lut[c] = tuple(round(v * 255) for v in simulate(tuple(v / 255 for v in c), kind))
-                    spx[x, y] = lut[c]
-            sim.save(out / f"{p.stem}-{kind}.png")
+            if kind == "greyscale":
+                y = lin_ @ np.array([0.2126, 0.7152, 0.0722])
+                s_ = np.repeat(y[..., None], 3, axis=2)
+            else:
+                s_ = lin_ @ np.array(MACHADO[kind]).T
+            s_ = np.clip(s_, 0, 1)
+            g = np.where(s_ <= 0.0031308, 12.92 * s_, 1.055 * s_ ** (1 / 2.4) - 0.055)
+            Image.fromarray((g * 255 + 0.5).astype("uint8")).save(out / f"{p.stem}-{kind}.png")
     print(f"simulated grids -> {out}")
 
 
@@ -163,6 +163,7 @@ def main(argv=None):
     p.add_argument("--out")
     g = sub.add_parser("grids")
     g.add_argument("dir", nargs="?", default=str(HOME / "review" / "grids"))
+    g.add_argument("--glob", help="which sheets, e.g. era-*.png")
     args = ap.parse_args(argv)
     {"palette": cmd_palette, "grids": cmd_grids}[args.cmd](args)
 

@@ -8,7 +8,7 @@ where prose and the block disagree, the block wins and the prose is a bug. Items
 in §12, taken on the recommendation while the user was away; the art is tuned as though the XI:HQ code changes
 listed there already exist.
 
-Style version: `icon-style-4` (2026-12-08, after the art-director pilot review, `J:\AITools\icon-gen\review\pilot-ad-review.md`). Any change to §10's STYLE text or to §11 bumps it (it goes into each seed and the
+Style version: `icon-style-5` (2026-12-08, after the art-director review of the era picks, `J:\AITools\icon-gen\review\era-ad-review-*.md`). Any change to §10's STYLE text or to §11 bumps it (it goes into each seed and the
 manifest, plan §4). **Shipped icons are stable**: once released, an icon changes only for a real fault, and every
 changed icon is listed in the release notes (players learn icons by shape; U18).
 
@@ -178,7 +178,7 @@ shape: filled wedges, one line, open curves, blocks, round forms, rays, soft smo
 | Thunder | one jagged **line** | **one continuous line** turning ≥ 3 times at sharp corners, white core, branches thinner than the trunk | a cluster of separate straight spikes; filled wedges; round forms |
 | Water | **round** forms | a smooth teardrop (round bottom) and/or a cresting wave curl, plus 2–4 round bubbles | points (except the drop's tip), ragged edges, straight lines |
 | Light | **rays** from a point | ≥ 6 thin straight rays from one bright point, plus one four-point star glint; lines of light, no facets, no fill | facets, wedges, zigzags, curls |
-| Dark | soft **smoke** | billowing smoke tendrils with soft edges around a crescent or a hollow void with a bright rim | hard lines, bolts, facets |
+| Dark | soft **smoke** | billowing smoke tendrils with soft edges curling around a hollow void with a bright rim | hard lines, bolts, facets |
 
 ### Collapse pairs and what separates them
 
@@ -482,20 +482,33 @@ Motif brief (for the lines in `actions.csv`; the pilot showed each of these goin
 10. **Cue words belong to their element.** Outside its own element a motif never uses another element's shape
    words: "crackling" or "lightning" (Thunder), "flaring", "blazing", "flames" (Fire), "faceted", "crystal",
    "frost" (Ice). Non-elemental abilities use "aura", "glow", "pulse", "shockwave ring".
+11. **No person in a possessive.** "a soldier's axe", "a knight's sword", "a dancer's chakram" paint the soldier,
+   the knight, the dancer. Name the object and its features: "a war axe with a bronze cog on its blade".
 
 ---
 
 ## 10. Prompt text
 
-Every prompt is `STYLE + CATEGORY + MOTIF + ELEMENT`, joined with single spaces.
+Every prompt is `MOTIF + STYLE + CATEGORY + ELEMENT`, joined with single spaces (the motif first: icon-style-5).
 
 ```
-STYLE (icon-style-4) =
-"Close-up fantasy painting, hand-painted digital art with clean soft shading. One single subject floating in
-mid-air, large and centred, with a bold clear shape that reads at a very small size, a strong coloured rim light
-and a bright glowing core. Behind it only a smooth dark gradient of colour, glowing softly around the subject and
-fading into deep shadow toward the outside of the picture."
+STYLE (icon-style-5) =
+"Close-up fantasy painting, hand-painted digital art with clean soft shading. It floats alone in mid-air, large
+and centred, with a bold clear shape that reads at a very small size and a strong coloured rim light. Behind it
+only a smooth dark gradient of colour, glowing softly around it and fading into deep shadow toward the outside of
+the picture."
 ```
+
+**icon-style-5 (2026-12-08, after the era review; taken by the run's session while the user was away).** Four
+art-direction reviews of the 1,302 era picks rerolled 399 (31 %), and the accessibility audit had 3 BLOCKING
+findings. Two causes ran through most of it. (1) With the motif last, "one single subject ... a bright glowing core"
+was drawn first as a generic subject: a dark blob or hooded head with one glowing eye, the motif's object a thin
+prop beside it (job abilities, traits, commands, axe skills; heads inside the ring on spells). (2) Possessive person
+nouns ("a soldier's war axe", "a knight's great sword") paint the person. The motif now leads the prompt, STYLE
+says "it floats alone" and drops the glowing core, and §9 rule 11 bans possessive person nouns. An A/B test on
+eight actions at fixed seeds (`J:\AITools\icon-gen\cache\tmp\ab\ab2.png`) removed the blob and the people in
+all eight. The Trust line drops "Companion pact" (it drew the companion). The Dark cue drops the crescent: every
+Dark Magic pick had become the same crescent (accessibility BLOCKING 2). Picks accepted at icon-style-4 are kept.
 
 **icon-style-4 (2026-12-08, art-director pilot review).** The icon-style-3 pilot still came back framed: about
 nine in ten candidates had a tile ring 2–13 % inside the edge. The words that describe a canvas ("square", "four
@@ -519,7 +532,7 @@ draw. What to avoid is left to the checks (text detector, corners, coverage) and
 | ws | Weapon technique art: a {weapon} on a diagonal, mid-strike, with a large {motion_pattern} motion arc made of {ws_arc}, joined to the weapon. Background: smoked steel radial gradient with a warm ember tint. |
 | cmd | Simple utility art, one plain symbolic object. Background: dark slate blue radial gradient. |
 | mount | Mount art: the head and neck of {mount_subject} in side profile. Background: dark slate blue radial gradient. |
-| trust | Companion pact art: {trust_object} over a pale aqua glowing ring. Background: deep teal radial gradient. |
+| trust | Keepsake art, set over a pale aqua glowing ring. Background: deep teal radial gradient. |
 | trait | Passive trait art, one still symbolic object at rest, calm, muted colours. Background: muted dark taupe brown radial gradient. |
 
 ```
@@ -530,8 +543,8 @@ ELEMENT = "Accent: {accent_words} glow and rim light, a small touch of {cue_phra
 MOTIF   = the action's line from actions.csv, with its intensity word (§8) in front of the effect.
 ```
 
-Example (a healing spell, tier 3 of 6): STYLE + "Magic spell art. Background: muted dusky gold radial
-gradient." + "Two cupped hands releasing a strong glowing mote of healing light." + "Accent: warm ivory white glow
+Example (a healing spell, tier 3 of 6): "Two cupped hands releasing a strong glowing mote of healing light." +
+STYLE + "Magic spell art. Background: muted dusky gold radial gradient." + "Accent: warm ivory white glow
 and rim light, a small touch of thin straight rays from one bright point and a four-point star glint."
 
 ---
@@ -540,7 +553,7 @@ and rim light, a small touch of thin straight rays from one bright point and a f
 
 ```yaml
 icon_style:
-  version: icon-style-4
+  version: icon-style-5
   canvas: {size: 128, generate: 768, trim_pct: 1.5, resample: lanczos}
   finish:
     sharpen: {radius: 0.6, percent: 40, threshold: 2}
@@ -563,7 +576,7 @@ icon_style:
     4: {name: thunder, accent: "#C780FA", bg: "#543669", corner: "#1C1223", accent_words: electric violet,   bg_words: deep violet-indigo,    cue: "one continuous jagged lightning bolt with sharp corners, a white core and thin branches"}
     5: {name: water,   accent: "#4D8CFA", bg: "#203B69", corner: "#0B1423", accent_words: vivid azure blue,  bg_words: deep ocean blue,       cue: "a smooth round water droplet or cresting wave with round bubbles"}
     6: {name: light,   accent: "#FAF2BF", bg: "#6E6648", corner: "#242218", accent_words: warm ivory white,  bg_words: muted dusky gold,      cue: "thin straight rays from one bright point and a four-point star glint"}
-    7: {name: dark,    accent: "#8C59B3", bg: "#3B254B", corner: "#130C19", accent_words: dusky purple,      bg_words: near-black plum,       cue: "soft billowing smoke tendrils around a crescent with a bright rim"}
+    7: {name: dark,    accent: "#8C59B3", bg: "#3B254B", corner: "#130C19", accent_words: dusky purple,      bg_words: near-black plum,       cue: "soft billowing smoke tendrils curling around a hollow void with a bright rim"}
     none: {name: non-elemental, accent: "#D8DCE6", bg: "#45474E", corner: "#17171A", accent_words: silver-white, bg_words: dark pewter grey}
   collapse_pairs:   # from palette-cvd.md (CIEDE2000 < 10); cue rank must beat each partner
     - [0, 5]

@@ -1,4 +1,4 @@
-"""Prompts: STYLE + CATEGORY + MOTIF + ELEMENT (docs/icon-gen/style-guide.md, sections 10 and 11).
+"""Prompts: MOTIF + STYLE + CATEGORY + ELEMENT (docs/icon-gen/style-guide.md, sections 10 and 11).
 
     python tools\\icongen\\prompts.py KEY [KEY ...]     print the prompts of some actions (e.g. ma:1 ws:32)
 
@@ -93,10 +93,11 @@ def build(r, st, note=""):
                        motion_pattern=r.get("motion") or "single slash arc",
                        pet_subject=subject or PET_SUBJECT.get(r["jobs"].split(" ")[0] if r["jobs"] else "", "a creature"),
                        mount_subject=subject or "a riding beast", trust_object=subject or "a companion's emblem")
-    parts = [st["style"], line]
+    parts = []
     motif = r["motif"].rstrip(".")
-    if motif:
+    if motif:   # the motif first (icon-style-5): last, a generic subject was drawn before it
         parts.append(motif[0].upper() + motif[1:] + ".")
+    parts += [st["style"], line]
     if r["accent"] and kind != "trust":
         a = element(st, r["accent"])
         cue = r.get("cue") or a.get("cue")

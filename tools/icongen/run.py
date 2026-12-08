@@ -47,7 +47,7 @@ log = logging.getLogger("icongen")
 # ---------------------------------------------------------------- state
 
 def db():
-    con = sqlite3.connect(STATE)
+    con = sqlite3.connect(STATE, timeout=60)   # the scorer and the generator may run at once
     con.execute("""CREATE TABLE IF NOT EXISTS cand (key TEXT, round INT, idx INT, seed INT, path TEXT, prompt TEXT,
                    style TEXT, scores TEXT, ok INT, ts TEXT, PRIMARY KEY (key, round, idx))""")
     con.execute("""CREATE TABLE IF NOT EXISTS action (key TEXT PRIMARY KEY, round INT, status TEXT, picked INT,
@@ -158,17 +158,20 @@ def work(rows, args, con):
             if p.exists():
                 for k, v in json.loads(p.read_text("utf-8")).items():
                     if v.get("verdict", v.get("action")) in ("REROLL", "reroll"):
-                        keys[k] = v.get("note", "")
+                        keys[k] = (v.get("note", ""), int(v.get("round", 0)))
                     elif k in keys:
                         del keys[k]
         for k, rnd in con.execute("SELECT key, round FROM action WHERE status='reroll'"):
             if rnd < 1 and k not in keys:   # nothing passed the hard checks: one more round, automatically
-                keys[k] = ""
+                keys[k] = ("", rnd)
         out = []
         for r in rows:
             if r["key"] in keys:
+                note, given = keys[r["key"]]
                 last = con.execute("SELECT MAX(round) FROM cand WHERE key=?", (r["key"],)).fetchone()[0] or 0
-                out.append((r, last + 1, keys[r["key"]]))
+                if last > given:   # the verdict was on an older round: already rerolled
+                    continue
+                out.append((r, last + 1, note))
         return out
     sel = [r for r in rows if r["motif"]]
     listed = HOME / "pilot.txt"   # an explicit pilot set (one key per line) wins over the automatic spread
@@ -200,6 +203,14 @@ def work(rows, args, con):
 
 # ---------------------------------------------------------------- main
 
+def as_motif(r, note):
+    """A review note that is a whole picture (6 words or more) replaces the motif: appended, the old motif's
+    words (a wielder's verb, a setting) still get drawn. A short note is appended."""
+    if len(note.split()) >= 6:
+        return dict(r, motif=note), ""
+    return r, note
+
+
 def seed_for(r, st, round_):
     """Family members share one seed so their pictures match (style guide 8, tiers.seed: family)."""
     fam = (st.get("tiers") or {}).get("seed") == "family"
@@ -223,7 +234,7 @@ def generate(args, rows):
     st = prompts.load()
     if args.dry_run:
         for r, rnd, note in todo:
-            p, neg = prompts.build(r, st, note)
+            p, neg = prompts.build(*as_motif(r, note)[:1], st, as_motif(r, note)[1])
             print(f"{r['key']:12} seed {seed_for(r, st, rnd):10}  {p}")
         print(f"{len(todo)} actions")
         return
@@ -239,7 +250,7 @@ def generate(args, rows):
             break
         if done(con, r["key"], rnd):
             continue
-        p, neg = prompts.build(r, st, note)
+        p, neg = prompts.build(*as_motif(r, note)[:1], st, as_motif(r, note)[1])
         s = seed_for(r, st, rnd)
         out = RAW / r["kind"] / str(r["id"])
         out.mkdir(parents=True, exist_ok=True)
