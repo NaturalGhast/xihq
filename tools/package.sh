@@ -26,6 +26,12 @@ version="$(printf '%s' "$version" | tr -c 'A-Za-z0-9._\n-' '-')"
 # 1. the importer program, built in release mode (for Windows)
 command -v cargo >/dev/null 2>&1 || { echo "Packaging builds the XIV importer, which needs Rust (https://rustup.rs)." >&2; exit 1; }
 cd "$repo/tools/xivimport"
+# Rust keeps source paths in the program (panic messages). Map this PC's to neutral names so none of the
+# builder's folders or user name goes out in it. The last matching mapping wins, so the most specific is last.
+winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+home_p="$(winpath "$HOME")"; cargo_p="$(winpath "${CARGO_HOME:-$HOME/.cargo}")"; repo_p="$(winpath "$repo")"
+CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s\037%s' "--remap-path-prefix=$home_p=/home" "--remap-path-prefix=$cargo_p=/cargo" "--remap-path-prefix=$repo_p=/xihq")"
+export CARGO_ENCODED_RUSTFLAGS
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
         cargo build --release
@@ -35,6 +41,12 @@ case "$(uname -s)" in
         exe="$repo/tools/xivimport/target/x86_64-pc-windows-gnu/release/xihq-xivimport.exe" ;;
 esac
 [ -f "$exe" ] || { echo "The importer wasn't built ($exe)." >&2; exit 1; }
+lower() { LC_ALL=C tr 'A-Z' 'a-z'; }   # (grep -i -F aborts on some builds, Git Bash's among them)
+for p in "$home_p" "$cargo_p" "$repo_p"; do
+    if lower < "$exe" | LC_ALL=C grep -a -q -F -- "$(printf '%s' "$p" | lower)"; then
+        echo "The importer holds a path from this PC ($p); nothing was made." >&2; exit 1
+    fi
+done
 
 # 2. the add-on as committed, with the importer in xihq/tools
 stage="$(mktemp -d)"

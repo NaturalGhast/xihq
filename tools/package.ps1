@@ -70,10 +70,21 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
 }
 $tool = Join-Path $repo 'tools\xivimport'
 Write-Host 'Building the XIV importer...'
+# Rust keeps source paths in the program (panic messages). Map this PC's to neutral names so none of the
+# builder's folders or user name goes out in it. The last matching mapping wins, so the most specific is last.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+$remap = @("--remap-path-prefix=$HOME=/home", "--remap-path-prefix=$cargoHome=/cargo", "--remap-path-prefix=$repo=/xihq")
+$oldFlags = $env:CARGO_ENCODED_RUSTFLAGS
+$env:CARGO_ENCODED_RUSTFLAGS = $remap -join [char]0x1f
 Push-Location $tool
-try { cargo build --release; if ($LASTEXITCODE -ne 0) { throw 'The importer did not build.' } } finally { Pop-Location }
+try { cargo build --release; if ($LASTEXITCODE -ne 0) { throw 'The importer did not build.' } }
+finally { Pop-Location; $env:CARGO_ENCODED_RUSTFLAGS = $oldFlags }
 $exe = Join-Path $tool 'target\release\xihq-xivimport.exe'
 if (-not (Test-Path $exe)) { throw "The importer wasn't built ($exe)." }
+$exeText = [IO.File]::ReadAllText($exe, [Text.Encoding]::GetEncoding(28591))
+foreach ($p in @($HOME, $cargoHome, $repo)) {
+    if ($exeText.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "The importer holds a path from this PC ($p); nothing was made." }
+}
 
 # 2. the add-on as committed, under xihq/ in the zip
 New-Item -ItemType Directory -Force $OutDir | Out-Null
