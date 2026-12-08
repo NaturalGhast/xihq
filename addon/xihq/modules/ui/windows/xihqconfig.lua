@@ -149,6 +149,9 @@ end
 
 local function pct(v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end
 
+-- Hover cursors' size: 0 is Auto (Windows' arrow), else a percent of it (ui.cursor_size; /xihq cursor size).
+M.CURSOR_SIZES = { { 0, 'Auto' }, { 125, '125%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
+
 -- ---------------------------------------------------------------- pages
 
 local function chatPage(ctx)
@@ -496,6 +499,14 @@ local function windowsPage(ctx)
         curName, opts);
     slider(ctx, u, 'scale', 'Default size', 'For anything not sized in HUD Layout.', 0.6, 1.6, 0.05,
         function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
+    local csz = tonumber(get(u, 'cursor_size')) or 0;
+    local cname, copts = nil, {};
+    for _, c in ipairs(M.CURSOR_SIZES) do
+        if c[1] == csz then cname = c[2]; end
+        copts[#copts + 1] = { c[2], function () u.cursor_size = c[1]; saveNow(); end };
+    end
+    choice(ctx, '##xc_cursize', 'Hover cursors', "Auto: the size of Windows' arrow.",
+        cname or ('%d%%'):format(csz), copts);
     action(ctx, '##xc_hudall', 'HUD sizes', 'Clears sizes set in HUD Layout.',
         'Apply to every HUD element', function ()
             for _, st in pairs(get(u, 'windows') or {}) do if type(st) == 'table' then st.size = nil; end end

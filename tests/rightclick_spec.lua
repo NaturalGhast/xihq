@@ -354,10 +354,12 @@ test('hover cursor: every kind draws; FFXIV\'s imported cursors are used when th
     local img;
     dl = setmetatable({ AddImage = function (_, ptr, p0) img = { ptr, p0[1], p0[2] }; end },
         { __index = function () return function () end; end });
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 1), 'imported');
+    -- (no box: the art is taken as 0.625 of the picture, 20 of 32; drawn for an arrow 20 tall: at 1:1)
+    eq(cursor.drawCursor(dl, 'talk', 100, 100, 20), 'imported');
     eq(img[1], 7, 'the imported texture'); eq(img[2], 98, 'hotspot x'); eq(img[3], 97, 'hotspot y');
-    eq(cursor.drawCursor(dl, 'attack', 100, 100, 1), 'drawn', 'not imported: drawn');
-    -- the import's own: 128 px at scale 2 (drawn 64), hotspot halved; gathering points get its interact cursor
+    eq(cursor.drawCursor(dl, 'attack', 100, 100, 20), 'drawn', 'not imported: drawn');
+    -- the import's own: 128 px pictures, the art 80 of them: for an arrow 40 tall, drawn at half; gathering
+    -- points get its interact cursor
     f = io.open(path, 'w');
     f:write("-- Written by xihq-xivimport" .. string.char(10) .. "return { talk = { file = 'talk.png', hot = { 64, 48 }, w = 128, h = 128, scale = 2 },"
         .. " interact = { file = 'interact.png', hot = { 64, 48 }, w = 128, h = 128, scale = 2 } }");
@@ -367,11 +369,11 @@ test('hover cursor: every kind draws; FFXIV\'s imported cursors are used when th
     local box;
     dl = setmetatable({ AddImage = function (_, ptr, p0, p1) box = { ptr, p0[1], p0[2], p1[1] - p0[1] }; end },
         { __index = function () return function () end; end });
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 1), 'imported');
+    eq(cursor.drawCursor(dl, 'talk', 100, 100, 40), 'imported');
     eq(box[2], 68, 'hotspot x / 2'); eq(box[3], 76, 'hotspot y / 2'); eq(box[4], 64, 'drawn at half size');
-    eq(cursor.drawCursor(dl, 'mining', 100, 100, 1), 'imported', 'no mining cursor in XIV');
+    eq(cursor.drawCursor(dl, 'mining', 100, 100, 40), 'imported', 'no mining cursor in XIV');
     eq(box[1], 9, 'its interact cursor');
-    eq(cursor.drawCursor(dl, 'talk', 100, 100, 1.5), 'imported'); eq(box[4], 96, "at XIHQ's size");
+    eq(cursor.drawCursor(dl, 'talk', 100, 100, 60), 'imported'); eq(box[4], 96, 'for a taller arrow');
     gfx.file = realFile;
     cursor.reload();
     os.remove(path);
@@ -527,6 +529,59 @@ test('a left click only targets: on the target it does nothing, a double click n
     eq(interact.onRightClick(400, 300), true, 'right-click on the target: taken');
     wait(0.1);
     eq(#packets, 1, 'right-click: the talk action'); eq(packets[1].data[9], 7, 'on the target');
+end);
+
+test("hover cursor size: Windows' arrow as it shows, in the game's pixels; hotspots exact at every size", function ()
+    local cursor = require('modules.ui.cursor');
+    local imgui = package.loaded['imgui'];
+    local realSys, realIO = cursor.sys, rawget(imgui, 'GetIO');
+    local dio = { DisplaySize = { x = 3840, y = 2160 } };
+    rawset(imgui, 'GetIO', function () return dio; end);
+    local arrowNow, win = { w = 12, h = 19, size = 32, system = true, handle = '1' }, { w = 3840, h = 2160, dpi = 96 };
+    cursor.sys = setmetatable({ arrow = function () return arrowNow; end, window = function () return win; end },
+        { __index = realSys });
+    -- 4K drawn in a 4K window at 100%: the arrow is 19 px, and so are the hover cursors
+    eq(cursor.arrowHeight(), 19, '4K in 4K');
+    eq(cursor.size({}), 19, 'Auto: as the arrow');
+    eq(cursor.size({ cursor_size = 0 }), 19, '0 is Auto');
+    eq(cursor.size({ cursor_size = 150 }), 28.5, '150% of it');
+    -- 4K drawn in a window half that: Windows stretches it down, so the arrow is twice as many of its pixels
+    win = { w = 1920, h = 1080, dpi = 96 };
+    eq(cursor.arrowHeight(), 38, 'drawn at twice the window');
+    -- a bigger Windows pointer: bigger cursors
+    win = { w = 3840, h = 2160, dpi = 96 }; arrowNow = { w = 24, h = 38, size = 64, system = true, handle = '2' };
+    eq(cursor.arrowHeight(), 38, 'pointer size 64');
+    -- not measurable: Windows' standard 19
+    cursor.sys = setmetatable({ arrow = function () error('no'); end, window = function () return nil; end },
+        { __index = realSys });
+    eq(cursor.arrowHeight(), 19, 'fallback');
+    -- XIV's arrow art: the import's box when it has one; one scale for every kind (XIV's sizes to each other)
+    local path = os.tmpname();
+    local f = io.open(path, 'w');
+    f:write("return { arrow = { file = 'arrow.png', hot = { 64, 48 }, w = 128, h = 128, box = { 59, 41, 109, 121 } },"
+        .. " attack = { file = 'attack.png', hot = { 64, 48 }, w = 128, h = 128 } }");
+    f:close();
+    local gfx = require('modules.ui.gfx');
+    local realFile = gfx.file;
+    gfx.file = function () return { ptr = 5 }; end
+    cursor.sys = setmetatable({ cursorsFile = function () return path; end, now = function () return 1000; end },
+        { __index = realSys });
+    cursor.reload();
+    local box;
+    local dl = setmetatable({ AddImage = function (_, _, p0, p1) box = { p0[1], p0[2], p1[1] - p0[1], p1[2] - p0[2] }; end },
+        { __index = function () return function () end; end });
+    for _, h in ipairs({ 19, 38, 57 }) do
+        eq(cursor.drawCursor(dl, 'attack', 500, 300, h), 'imported', 'attack at ' .. h);
+        local k = h / 80;   -- the arrow art is 80 px of the picture (121 - 41)
+        eq(math.abs(box[3] - 128 * k) < 1e-9, true, 'width at ' .. h);
+        -- the hotspot lands on the point: picture x 64, y 48 at the scale
+        eq(math.abs(box[1] + 64 * k - 500) < 1e-9 and math.abs(box[2] + 48 * k - 300) < 1e-9, true, 'hotspot at ' .. h);
+    end
+    gfx.file = realFile;
+    os.remove(path);
+    cursor.reload();
+    cursor.sys = realSys;
+    rawset(imgui, 'GetIO', realIO);
 end);
 
 return results;

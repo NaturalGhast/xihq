@@ -8,6 +8,11 @@
 * Never while a look turns the camera (it hides the cursor itself), over a XIHQ window, in an event or a game
 * menu, with a button held, or with XIHQ off (classic mode). Settings: ui.hover_cursor = false turns it off.
 *
+* Size: every hover cursor is drawn at the size of Windows' arrow as it shows on screen (ui.cursor_size: 0 or
+* none = that; a percent = that much of it), so going from the arrow to one doesn't jump. The arrow is measured
+* from the cursor itself (its visible pixels), and taken into the game's drawing size (it draws at its own
+* resolution, which Windows stretches to the window): a 4K picture in a 4K window at 100% is 19 px.
+*
 * Windows' show count is the game thread's, but whether the cursor shows (GetCursorInfo) is whoever's window
 * has it: from another app it read as shown, XIHQ forgot its step without giving it back, and back in the game
 * the cursor was gone (a log, 2026-12-07). So XIHQ's step is always given back by count, never on that reading,
@@ -37,6 +42,76 @@ int xihq_cur_GetClipCursor(xihq_cur_rect* r) __asm__("GetClipCursor");
 void* xihq_cur_SetCursor(void* cursor) __asm__("SetCursor");
 void* xihq_cur_LoadCursorA(void* instance, uintptr_t name) __asm__("LoadCursorA");
 ]]);
+pcall(ffi.cdef, [[
+typedef struct { int fIcon; uint32_t xHotspot; uint32_t yHotspot; void* hbmMask; void* hbmColor; } xihq_cur_iconinfo;
+typedef struct { long bmType; long bmWidth; long bmHeight; long bmWidthBytes; uint16_t bmPlanes; uint16_t bmBitsPixel;
+    void* bmBits; } xihq_cur_bitmap;
+typedef struct { uint32_t biSize; int32_t biWidth; int32_t biHeight; uint16_t biPlanes; uint16_t biBitCount;
+    uint32_t biCompression; uint32_t biSizeImage; int32_t biXPelsPerMeter; int32_t biYPelsPerMeter; uint32_t biClrUsed;
+    uint32_t biClrImportant; } xihq_cur_bih;
+int xihq_cur_GetIconInfo(void* icon, xihq_cur_iconinfo* info) __asm__("GetIconInfo");
+int xihq_cur_GetObjectA(void* obj, int size, void* out) __asm__("GetObjectA");
+int xihq_cur_DeleteObject(void* obj) __asm__("DeleteObject");
+void* xihq_cur_GetDC(void* hwnd) __asm__("GetDC");
+int xihq_cur_ReleaseDC(void* hwnd, void* dc) __asm__("ReleaseDC");
+void* xihq_cur_CreateCompatibleDC(void* dc) __asm__("CreateCompatibleDC");
+int xihq_cur_DeleteDC(void* dc) __asm__("DeleteDC");
+void* xihq_cur_CreateCompatibleBitmap(void* dc, int w, int h) __asm__("CreateCompatibleBitmap");
+void* xihq_cur_SelectObject(void* dc, void* obj) __asm__("SelectObject");
+int xihq_cur_PatBlt(void* dc, int x, int y, int w, int h, uint32_t rop) __asm__("PatBlt");
+int xihq_cur_DrawIconEx(void* dc, int x, int y, void* icon, int w, int h, unsigned step, void* brush, unsigned flags) __asm__("DrawIconEx");
+int xihq_cur_GetDIBits(void* dc, void* bmp, unsigned start, unsigned lines, void* bits, xihq_cur_bih* bi, unsigned usage) __asm__("GetDIBits");
+int xihq_cur_GetClientRect(void* hwnd, xihq_cur_rect* r) __asm__("GetClientRect");
+int xihq_cur_GetSystemMetrics(int i) __asm__("GetSystemMetrics");
+unsigned xihq_cur_GetDpiForWindow(void* hwnd) __asm__("GetDpiForWindow");
+]]);
+
+-- A cursor's visible pixels: drawn on white and on black, a pixel that differs from either is part of it.
+-- { w, h (visible), size (its picture), hx, hy }, or nil.
+local function measureCursor(hc)
+    if hc == nil then return nil; end
+    local ii = ffi.new('xihq_cur_iconinfo');
+    if ffi.C.xihq_cur_GetIconInfo(hc, ii) == 0 then return nil; end
+    local bm = ffi.new('xihq_cur_bitmap');
+    local pic = ii.hbmColor ~= nil and ii.hbmColor or ii.hbmMask;
+    local okO = pic ~= nil and ffi.C.xihq_cur_GetObjectA(pic, ffi.sizeof(bm), bm) ~= 0;
+    local w, h = tonumber(bm.bmWidth), tonumber(bm.bmHeight);
+    if ii.hbmColor == nil then h = math.floor(h / 2); end   -- a mask only: its AND and XOR halves
+    if ii.hbmMask ~= nil then ffi.C.xihq_cur_DeleteObject(ii.hbmMask); end
+    if ii.hbmColor ~= nil then ffi.C.xihq_cur_DeleteObject(ii.hbmColor); end
+    if not okO or w <= 0 or h <= 0 or w > 1024 or h > 1024 then return nil; end
+    local screen = ffi.C.xihq_cur_GetDC(nil);
+    local dc = ffi.C.xihq_cur_CreateCompatibleDC(screen);
+    local bmp = ffi.C.xihq_cur_CreateCompatibleBitmap(screen, w, h);
+    local bi = ffi.new('xihq_cur_bih');
+    bi.biSize, bi.biWidth, bi.biHeight, bi.biPlanes, bi.biBitCount = ffi.sizeof(bi), w, -h, 1, 32;
+    local px = { ffi.new('uint32_t[?]', w * h), ffi.new('uint32_t[?]', w * h) };
+    for k, rop in ipairs({ 0x00FF0062, 0x00000042 }) do   -- WHITENESS, BLACKNESS
+        local old = ffi.C.xihq_cur_SelectObject(dc, bmp);
+        ffi.C.xihq_cur_PatBlt(dc, 0, 0, w, h, rop);
+        ffi.C.xihq_cur_DrawIconEx(dc, 0, 0, hc, w, h, 0, nil, 3);   -- DI_NORMAL
+        ffi.C.xihq_cur_SelectObject(dc, old);
+        ffi.C.xihq_cur_GetDIBits(dc, bmp, 0, h, px[k], bi, 0);
+    end
+    ffi.C.xihq_cur_DeleteObject(bmp);
+    ffi.C.xihq_cur_DeleteDC(dc);
+    ffi.C.xihq_cur_ReleaseDC(nil, screen);
+    local x0, y0, x1, y1 = w, h, -1, -1;
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            local i = y * w + x;
+            if bit.band(px[1][i], 0xFFFFFF) ~= 0xFFFFFF or bit.band(px[2][i], 0xFFFFFF) ~= 0 then
+                if x < x0 then x0 = x; end
+                if x > x1 then x1 = x; end
+                if y < y0 then y0 = y; end
+                if y > y1 then y1 = y; end
+            end
+        end
+    end
+    if x1 < 0 then return nil; end
+    return { w = x1 - x0 + 1, h = y1 - y0 + 1, size = h, hx = tonumber(ii.xHotspot), hy = tonumber(ii.yHotspot) };
+end
+M.measureCursor = measureCursor;
 
 local function interact() return require('modules.ui.interact'); end
 local function targeting() return require('modules.targeting.init'); end
@@ -77,6 +152,40 @@ M.sys = {
     windowThread = function ()
         local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
         return ffi.C.xihq_cur_GetCurrentThreadId() == ffi.C.xihq_cur_GetWindowThreadProcessId(hwnd, nil);
+    end,
+    -- Windows' arrow as it shows now: { w, h (visible px), size, system (the standard arrow), handle }, or nil.
+    -- Its current cursor while one shows (the game's, or anything that set one), else the standard arrow.
+    arrow = function ()
+        local std = ffi.C.xihq_cur_LoadCursorA(nil, 32512);   -- IDC_ARROW
+        local ci = ffi.new('xihq_cur_info'); ci.cbSize = ffi.sizeof('xihq_cur_info');
+        local hc = nil;
+        local okF, front = pcall(M.sys.front);
+        if okF and front and ffi.C.xihq_cur_GetCursorInfo(ci) ~= 0 and bit.band(ci.flags, 1) ~= 0 and ci.hCursor ~= nil then
+            hc = ci.hCursor;
+        end
+        if hc == nil then   -- hidden (by XIHQ too), or another app's: the last one the game showed
+            if M.lastArrow then return M.lastArrow; end
+            hc = std;
+        end
+        local key = tostring(ffi.cast('uintptr_t', hc));
+        M.measured = M.measured or {};
+        local m = M.measured[key];
+        if m == nil then
+            m = measureCursor(hc) or false;
+            if m then m.system = hc == std; m.handle = key; end
+            M.measured[key] = m;
+        end
+        if m then M.lastArrow = m; end
+        return m or M.lastArrow;
+    end,
+    -- The game window's client size (as Windows gives it to the game), its DPI, Windows' cursor size.
+    window = function ()
+        local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
+        local r = ffi.new('xihq_cur_rect');
+        if ffi.C.xihq_cur_GetClientRect(hwnd, r) == 0 then return nil; end
+        local okD, dpi = pcall(function () return tonumber(ffi.C.xihq_cur_GetDpiForWindow(hwnd)); end);
+        return { w = tonumber(r.r - r.l), h = tonumber(r.b - r.t), dpi = okD and dpi or 96,
+            cursor = tonumber(ffi.C.xihq_cur_GetSystemMetrics(14)) };   -- SM_CYCURSOR
     end,
     -- The import's cursors file (nil: none).
     cursorsFile = function ()
@@ -261,9 +370,10 @@ local function loadImported()
             local tex = gfx.file(dir .. e.file);
             if tex then
                 local hot = type(e.hot) == 'table' and e.hot or {};
-                local sc = math.max(tonumber(e.scale) or 1, 0.01);   -- 2: the PNG is twice XIV's size
-                out[kind] = { tex = tex, w = (tonumber(e.w) or 32) / sc, h = (tonumber(e.h) or 32) / sc,
-                    hx = (tonumber(hot[1] or hot.x) or 0) / sc, hy = (tonumber(hot[2] or hot.y) or 0) / sc };
+                local box = type(e.box) == 'table' and e.box or nil;   -- { x0, y0, x1, y1 }: its visible pixels
+                out[kind] = { tex = tex, w = tonumber(e.w) or 32, h = tonumber(e.h) or 32,
+                    hx = tonumber(hot[1] or hot.x) or 0, hy = tonumber(hot[2] or hot.y) or 0,
+                    artH = box and (tonumber(box[4]) or 0) - (tonumber(box[2]) or 0) or nil };
             end
         end
     end
@@ -274,6 +384,80 @@ end
 
 ---Forgets the imported cursors (after an import), so they're read again.
 function M.reload() imported, triedAt = nil, -100; end
+
+-- ---------------------------------------------------------------- size
+
+-- XIV's arrow fills this much of its picture's height (measured: 80 of 128), when the import gives no box.
+M.ART_FRAC = 0.625;
+M.DRAWN_H = 25;      -- the drawn arrow's height, in its own units (-2 .. 23)
+M.ARROW_H = 19;      -- Windows' standard arrow (32 px cursor at 100%) when it can't be measured
+
+---The height of the imported cursors' arrow art, in their pictures' pixels: one figure for all, so the
+---cursors keep XIV's sizes to one another.
+local function artHeight(list)
+    local a = list.arrow;
+    if a and a.artH and a.artH > 0 then return a.artH; end
+    if a then return a.h * M.ART_FRAC; end
+    for _, e in pairs(list) do return (e.artH and e.artH > 0) and e.artH or e.h * M.ART_FRAC; end
+    return 80;
+end
+
+local lastSaid;
+---Windows' arrow height, in the game's drawing pixels (ImGui's): what it is on screen, taken into the size the
+---game draws at. info: what it came from.
+function M.arrowHeight()
+    local io = imgui.GetIO();
+    local dh = io and io.DisplaySize and io.DisplaySize.y or 0;
+    local okA, a = pcall(M.sys.arrow);
+    local okW, win = pcall(M.sys.window);
+    a = okA and a or nil; win = okW and win or nil;
+    local h = a and a.h or M.ARROW_H;
+    local k = (win and win.h > 0 and dh > 0) and dh / win.h or 1;
+    local px = h * k;
+    if debug.on then
+        local said = ('%s|%s|%s'):format(a and a.handle or '-', win and (win.w .. 'x' .. win.h) or '-', dh);
+        if said ~= lastSaid then
+            lastSaid = said;
+            debug.log("cursor: Windows' arrow %s; game window %s (%d dpi, cursor size %s), drawn at %dx%d: %.1f px there",
+                a and ('%dx%d px of its %d px picture (%s)'):format(a.w, a.h, a.size,
+                    a.system and "Windows' standard arrow" or "a cursor of the game's or an add-on's")
+                    or ('not measured: %d px taken'):format(M.ARROW_H),
+                win and (win.w .. 'x' .. win.h) or '?', win and win.dpi or 0, win and tostring(win.cursor) or '?',
+                io and io.DisplaySize and io.DisplaySize.x or 0, dh, px);
+        end
+    end
+    return px, a, win;
+end
+
+---ui.cursor_size as a factor of Windows' arrow (Auto: 1).
+function M.sizeFactor(S)
+    local v = type(S) == 'table' and tonumber(rawget(S, 'cursor_size')) or nil;
+    if not v or v <= 0 then return 1; end
+    return math.max(0.25, math.min(v / 100, 5));
+end
+
+---The arrow height hover cursors are drawn at (ImGui pixels).
+function M.size(S)
+    return M.arrowHeight() * M.sizeFactor(S);
+end
+
+---For /xihq cursor size: what it is and where that comes from.
+function M.describe(S)
+    local px, a, win = M.arrowHeight();
+    local v = type(S) == 'table' and tonumber(rawget(S, 'cursor_size')) or nil;
+    local lines = {
+        ('Cursor size: %s.'):format((v and v > 0) and (('%d%% of the arrow'):format(v)) or 'Auto (as the arrow)'),
+        a and ("Windows' arrow: %dx%d px (%s)."):format(a.w, a.h, a.system and 'the standard arrow' or 'set by the game or an add-on')
+            or ("Windows' arrow: not measured."),
+    };
+    local io = imgui.GetIO();
+    if win and io and io.DisplaySize then
+        lines[#lines + 1] = ('Game window %dx%d at %d dpi, drawn at %dx%d.'):format(win.w, win.h, win.dpi,
+            io.DisplaySize.x, io.DisplaySize.y);
+    end
+    lines[#lines + 1] = ('Hover cursors: %d px tall in the game\'s pixels.'):format(math.floor(px * M.sizeFactor(S) + 0.5));
+    return lines;
+end
 
 -- ---------------------------------------------------------------- drawn cursors
 
@@ -340,16 +524,18 @@ M.MARKS = MARKS;
 -- XIV has no gathering cursors: it shows its interact one there.
 M.IMPORTED_AS = { mining = 'interact', logging = 'interact', harvesting = 'interact' };
 
-function M.drawCursor(dl, kind, x, y, s)
+---h: the arrow's height to match (M.size); every kind is drawn at the scale that gives its arrow that height.
+function M.drawCursor(dl, kind, x, y, h)
     local list = loadImported() or {};
     local tex = list[kind] or list[M.IMPORTED_AS[kind] or ''];
     if tex then
-        local k = s;
+        local k = h / artHeight(list);
         local x0, y0 = x - tex.hx * k, y - tex.hy * k;
         dl:AddImage(tex.tex.ptr, { x0, y0 }, { x0 + tex.w * k, y0 + tex.h * k }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
         return 'imported';
     end
     local C = require('modules.ui.theme').C;
+    local s = h / M.DRAWN_H;
     arrow(dl, x, y, s);
     local mark = MARKS[kind];
     if mark then
@@ -408,7 +594,7 @@ local function asked(S)
     if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
     if not x or not y then return false; end
     if not hideOs() then return true; end   -- the game hid it itself: hidden it stays
-    M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, require('modules.ui.theme').s or 1);
+    M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
     return true;
 end
 
@@ -446,8 +632,7 @@ frame = function (S)
     end
     if not M.kind then M.release(); return; end
     if not hideOs() then return; end   -- the game hid it itself: hidden it stays
-    local s = require('modules.ui.theme').s or 1;
-    M.drawCursor(imgui.GetForegroundDrawList(), M.kind, x, y, s);
+    M.drawCursor(imgui.GetForegroundDrawList(), M.kind, x, y, M.size(S));
 end
 
 ---XIHQ going (unload) or off: Windows' cursor back.

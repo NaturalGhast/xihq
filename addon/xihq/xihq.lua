@@ -597,6 +597,7 @@ local function help()
     say('/xihq inputstate - what the game thinks is held.');
     say('/xihq unstick - get the game out of a stuck mouse button (its arrow cursor).');
     say('/xihq cursor - bring a lost mouse cursor back.');
+    say('/xihq cursor size <n|auto> - hover cursors at n% of the arrow, or Auto (the arrow\'s size).');
     say('/xihq camtrace [seconds] - log the camera every frame.');
     say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] [lock on|off] - camera follow, steering and the lock-on.');
     say('/xihq jump [height y | time s | land arc|game | emote on|off | lead s] - how Space jumps.');
@@ -703,6 +704,14 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
+    elseif args[2]:any('cursor') and args[3] and args[3]:any('size') then
+        -- /xihq cursor size [n|auto]: hover cursors at n% of Windows' arrow, or Auto (as the arrow)
+        local u, cur = xui.settings.ui, require('modules.ui.cursor');
+        local v = args[4] and args[4]:lower();
+        if v == 'auto' then u.cursor_size = 0; save();
+        elseif v and tonumber(v) and tonumber(v) >= 25 and tonumber(v) <= 500 then u.cursor_size = math.floor(tonumber(v)); save();
+        elseif v then say('Use /xihq cursor size <25-500|auto>.'); return; end
+        for _, line in ipairs(cur.describe(u)) do say(line); end
     elseif args[2]:any('cursor') then
         require('modules.ui.cursor').normalize(say);
         say('Move the mouse over the game if it is still hidden.');
