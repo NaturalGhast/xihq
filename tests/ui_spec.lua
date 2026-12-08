@@ -8087,4 +8087,49 @@ test('zone fade: /xihq ui on brings back a HUD faded out by a zone-out that no z
     Z.reset();
 end);
 
+test('balloons: lines that come together are shown in turn; a cut name is made whole', function ()
+    local B = require('modules.ui.balloon');
+    local realNow, realFind, realEng, realList, realBattle, realS, realTalked = B.now, B.find, B.engaged, B.list, B.battle, B.S, B.talkedTo;
+    local clock = 100;
+    B.now = function () return clock; end
+    B.find = function () return { index = 0x55, kind = 'npc', dist = 3 }; end
+    B.engaged = function () return false; end
+    B.list, B.battle, B.S = {}, nil, nil;
+    local n = 'Whispering Tortoise';
+    B.heard(n, 'Smilebringers must be quick on their feet!', 'npc');
+    B.heard(n, 'Talk to all 10, then report to me in under 9:00.', 'npc');
+    B.heard(n, 'First finish of the day earns a Jeunoan Tree.', 'npc');
+    B.heard(n, 'Talk to all 10, then report to me in under 9:00.', 'npc');   -- the game's copy: once
+    eq(#B.list, 1, 'one balloon');
+    local b = B.list[1];
+    eq(b.text, 'Smilebringers must be quick on their feet!', 'the first line first');
+    eq(#(b.queue or {}), 2, 'the rest after it');
+    clock = clock + b.life - 0.1;
+    eq(B.next(b, clock), false, 'not before its time');
+    clock = clock + 0.2;
+    eq(B.next(b, clock), true);
+    eq(b.text, 'Talk to all 10, then report to me in under 9:00.', 'then the second, for its own time');
+    eq(b.born, clock); eq(b.layout, nil);
+    -- a line long after: what they say now
+    clock = clock + 2;
+    B.heard(n, 'Off you go!', 'npc');
+    eq(#B.list, 1); eq(B.list[1].text, 'Off you go!', 'a later line replaces');
+    eq(B.list[1].queue, nil);
+    -- the packet's 15-byte name, made whole
+    B.talkedTo = function () return n; end
+    eq(B.fullName('Whispering Tort', 'Whispering Tort'), n, 'the NPC you talked to');
+    eq(B.fullName('Moogle', 'Moogle'), 'Moogle', 'a short name is whole');
+    B.talkedTo = function () return nil; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local real = {};
+    for _, k in ipairs({ 'GetName', 'GetRenderFlags0', 'GetLocalPositionX', 'GetLocalPositionY' }) do real[k] = rawget(ent, k); end
+    ent.GetName = function (_, i) return i == 0x77 and n or ''; end
+    ent.GetRenderFlags0 = function (_, i) return i == 0x77 and 0x200 or 0; end
+    ent.GetLocalPositionX = function () return 0; end
+    ent.GetLocalPositionY = function () return 0; end
+    eq(B.fullName('Whispering Tort', 'Whispering Tort'), n, 'else the one nearby whose name starts so');
+    for k, f in pairs(real) do ent[k] = f; end
+    B.now, B.find, B.engaged, B.list, B.battle, B.S, B.talkedTo = realNow, realFind, realEng, realList, realBattle, realS, realTalked;
+end);
+
 return results;

@@ -96,7 +96,7 @@ function M.escape()
     if M.popupOpen then return false; end   -- ImGui closes its own menus on Esc
     for k = #M.stack, 1, -1 do
         local id = M.stack[k];
-        if M.isOpen(id) and not M.defs[id].hud then
+        if M.isOpen(id) and not M.defs[id].hud and not M.defs[id].fixed then
             M.close(id);
             return true;
         end
@@ -264,15 +264,17 @@ local function drawFramed(def, st, sw, sh)
             theme.titleRule(dl, x + PAD * s * 0.6, x + ww - PAD * s * 0.6, y + (TITLE - 3) * s);
         end
 
-        -- close button
+        -- close button (none on a box that goes by itself: def.fixed)
         local cs = 24 * s;
         local cx, cy = x + ww - cs - 10 * s, y + 8 * s;
         if own and ch.close then cx, cy = x + ww - cs - ch.close[1] * s, y + ch.close[2] * s; end
-        imgui.SetCursorScreenPos({ cx, cy });
-        imgui.InvisibleButton('##close', { cs, cs });
-        local closeHover = imgui.IsItemHovered();
-        if imgui.IsItemClicked(0) then M.close(def.id); end
-        theme.closeButton(dl, cx, cy, cx + cs, cy + cs, closeHover);
+        if not def.fixed then
+            imgui.SetCursorScreenPos({ cx, cy });
+            imgui.InvisibleButton('##close', { cs, cs });
+            local closeHover = imgui.IsItemHovered();
+            if imgui.IsItemClicked(0) then M.close(def.id); end
+            theme.closeButton(dl, cx, cy, cx + cs, cy + cs, closeHover);
+        end
         -- the title bar's right: a name in gold (Character: yours)
         local sub = def.subtitle and def.subtitle();
         if sub and sub ~= '' then

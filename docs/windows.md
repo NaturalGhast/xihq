@@ -80,6 +80,8 @@ The rest of the game's HUD goes too while XIHQ is on:
   Switch Target ... Disengage while you fight): never drawn, and closed as it comes up. The hotbars,
   right-click and XIHQ's menus do all of it. A left click on empty ground and an Enter with nothing
   targeted no longer reach the game at all.
+- its **K.O.** window: XIHQ's box near the top shows the time left to be raised (from when you fell; not
+  shown if XIHQ was loaded after) and **Return to Home Point**, which asks first.
 
 **Show the game's own HUD** (same page) draws them all again, to compare. Classic mode (Ctrl+Shift+X)
 gives the game everything back.

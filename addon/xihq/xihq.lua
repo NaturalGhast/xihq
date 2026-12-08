@@ -339,7 +339,16 @@ ashita.events.register('load', 'xihq_load', function ()
     targeting.enabled = u.enabled and u.click_target;
     targeting.selfClick = function () return rawget(xui.settings.ui, 'click_self') == true; end
     camera.onClick = targeting.onClick;
-    camera.keepClick = function () return targeting.clickedNobody == true; end   -- no command menu for it
+    -- no command menu for it; but a game menu up that's drawn (one XIHQ left to the game) gets the click
+    camera.keepClick = function ()
+        if targeting.clickedNobody ~= true then return false; end
+        local focus = gamestate.menu();
+        if gamestate.noMenu(focus) then return true; end
+        local okH, hidden = pcall(ui.nativeHidden, focus);
+        if okH and hidden and hidden[focus] then return true; end   -- one XIHQ shows in its own box
+        local choice = require('modules.ui.windows.talk').choice;
+        return focus == choice.MENU and choice.q ~= nil and not choice.leftToGame;
+    end
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
     local interact = require('modules.ui.interact');
     camera.onRightClick = interact.onRightClick;

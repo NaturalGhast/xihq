@@ -51,6 +51,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.gearsets').def);
     wm.register(require('modules.ui.windows.logout').def);
     wm.register(require('modules.ui.windows.confirm').def);
+    wm.register(require('modules.ui.windows.ko').def);
     wm.register(require('modules.ui.windows.iconpick').def);
 end
 
@@ -116,7 +117,7 @@ function M.init(settings, opts)
     ahs.host, ahs.port = rawget(settings, 'ah_host') or ahs.host, tonumber(rawget(settings, 'ah_port')) or ahs.port;
     -- the Log Out / Exit Game box: never up again on loading, only when asked
     local okW, wins = pcall(rawget, settings, 'windows');
-    for _, id in ipairs({ 'logout', 'confirm' }) do
+    for _, id in ipairs({ 'logout', 'confirm', 'ko' }) do
         local st = okW and type(wins) == 'table' and rawget(wins, id) or nil;
         if type(st) == 'table' then st.open = false; end
     end
@@ -124,6 +125,10 @@ function M.init(settings, opts)
     -- the game's Yes / No questions in XIHQ's box, answered with the game's own keys
     require('modules.ui.windows.confirm').init(wm);
     require('modules.ui.confirm').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
+    -- K.O.: XIHQ's box in place of the game's; Return to Home Point presses Enter for the game's K.O. menu
+    local ko = require('modules.ui.windows.ko');
+    ko.init(wm);
+    ko.tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     require('modules.ui.windows.mainmenu').init(settings);   -- the first time: the Main Menu in the Menu Bar's place
     wm.init(settings, opts.save);
     -- zone changes: the UI fades out and back in; the zone's name and a spinner over the loading screen
@@ -200,6 +205,8 @@ function M.nativeHidden(focus)
     if asking then base.comyn = true; end
     -- the server's menu: XIHQ's choice box asks it (the game's shows only when XIHQ couldn't read it)
     if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
+    -- the game's K.O. menu (and its help line, as the focus): XIHQ's box takes its place
+    if require('modules.ui.windows.ko').up() then base.dead = true; end
     if rawget(S, 'native_hud') == true then return base; end
     local event = gamestate.event();
     local hide = base;
@@ -375,6 +382,10 @@ function M.draw(scale)
     local confirm = require('modules.ui.confirm');
     confirm.enabled = M.S ~= nil and M.S.enabled == true and M.shown();
     pcall(confirm.tick);
+    -- K.O.: XIHQ's box while its windows are drawn
+    local ko = require('modules.ui.windows.ko');
+    ko.enabled = M.S ~= nil and M.S.enabled == true and M.shown();
+    pcall(ko.tick);
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end
