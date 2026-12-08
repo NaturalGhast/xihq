@@ -404,6 +404,17 @@ test('a macro still running is not started again; 4 at once', function ()
     truthy(ml.start(5), 'room again');
 end);
 
+test('a name of more than one word goes quoted', function ()
+    eq(ml.quoteName('/pet Healing Ruby <me>'), '/pet "Healing Ruby" <me>');
+    eq(ml.quoteName('/ma Cure II'), '/ma "Cure II"');
+    eq(ml.quoteName('/pet "Healing Ruby" <me>'), '/pet "Healing Ruby" <me>');
+    eq(ml.quoteName('/ja Provoke <t>'), '/ja Provoke <t>');
+    eq(ml.quoteName('/echo two words'), '/echo two words');
+    reset();
+    macros[1] = { name = 'Pact', text = '/pet $1 <me>' };
+    eq(cmds(runText('/call Pact "Healing Ruby"')), '/pet "Healing Ruby" <me>');
+end);
+
 test('what a run says comes the frame after what it sent', function ()
     reset();
     macros[1] = { name = 'Say', text = '/echo first\n/pet <bp.rage.1>' };

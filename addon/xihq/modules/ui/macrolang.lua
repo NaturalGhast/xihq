@@ -477,8 +477,22 @@ end
 M.ACTION_VERBS = { pet = true, ja = true, ma = true, ws = true, magic = true, jobability = true, weaponskill = true,
     song = true, ninjutsu = true, item = true };
 
----A command with its target filled in when it names none (/pet "Punch" -> /pet "Punch" <t>).
+---An action command with a name of more than one word quoted, as the game needs it
+---(/pet Healing Ruby <me> -> /pet "Healing Ruby" <me>).
+function M.quoteName(line)
+    local verb, rest = line:match('^/(%a+)%s+(.+)$');
+    if not verb or not M.ACTION_VERBS[lower(verb)] or rest:find('"', 1, true) then return line; end
+    local name, tgt = rest:match('^(.-)%s+(<[^>]*>)%s*$');
+    if not name then name = rest; end
+    name = trim(name);
+    if not name:find('%s') then return line; end
+    return ('/%s "%s"%s'):format(verb, name, tgt and (' ' .. tgt) or '');
+end
+
+---A command with its target filled in when it names none (/pet "Punch" -> /pet "Punch" <t>); a name of more than
+---one word quoted.
 function M.withTarget(line, w)
+    line = M.quoteName(line);
     local verb, rest = line:match('^/(%a+)%s+(.+)$');
     if not verb or not M.ACTION_VERBS[lower(verb)] or rest:find('<') then return line; end
     local name = unquote(rest);
