@@ -7,7 +7,7 @@ add-on there: it makes Windows calls, and Wine answers them. There's nothing sep
 
 ### From a release
 
-1. Download the latest `xihq-<version>.zip` from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.0-beta.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it and put its `xihq` folder in `Ashita/addons/` inside your Wine or Proton prefix, replacing
    any older one.
 3. In game: `/addon load xihq`.

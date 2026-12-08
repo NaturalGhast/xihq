@@ -6,9 +6,9 @@
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the menu bar" width="100%">
 </p>
 
-**Status: beta test (0.9.0).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
-you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues),
-with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
+**Status: beta test (0.9.0-beta).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues)
+(**Bug report** template), with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
 **More than twenty years on, Vana'diel gets a new interface.** The goal is a full replacement of XI's:
 its menus, HUD, chat log, camera and controls give way to ones inspired by XIV, with windows you open
@@ -33,8 +33,8 @@ yourself. One key, **Ctrl+Shift+X**, puts the game's own interface back at any t
 ### Help test
 
 The aim is that none of XI's own windows, menus or HUD pieces show while XI:HQ is on. If you see one,
-please report it on the [issue tracker](https://github.com/NaturalGhast/xihq/issues) with what you were doing, the zone, and a
-screenshot if you can.
+please report it on the [issue tracker](https://github.com/NaturalGhast/xihq/issues) with the **Old XI UI showing** template: what you
+were doing, the zone, and a screenshot if you can.
 
 It's made for [XI: Forever Offline](#requirements), an offline XI world on your own PC.
 
@@ -111,7 +111,7 @@ reads them from your own XIV installation.
 
 ### From a release (Windows, Linux, Steam Deck)
 
-1. Download the latest `xihq-<version>.zip` from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.0-beta.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
@@ -279,7 +279,7 @@ See also the [FAQ](docs/faq.md).
   (chat), `/xihq camera off` (mouselook), or **Use these keys** off on the Keybind page (key remapping).
 - **Logs for a bug report:** `/xihq debug` turns on logging to `Ashita\logs\xihq-debug.log`. Do what
   goes wrong, then `/xihq debug` again to stop. Debug stays on across a reload until you stop it. Attach the log to a
-  bug report on the [issue tracker](https://github.com/NaturalGhast/xihq/issues). Read it first: it can hold names and lines of
+  **Bug report** on the [issue tracker](https://github.com/NaturalGhast/xihq/issues). Read it first: it can hold names and lines of
   dialogue and chat.
 - **A HUD element is missing:** `/xihq hudcheck` says what each one did last frame.
 - **A status effect is missing:** `/xihq statuscheck`.

@@ -1,7 +1,7 @@
 # Commands
 
 Every command starts with `/xihq` (or the short `/xui`). `/xihq help` lists them in game. `/xifui`, the
-name before 0.9.0, still works through the beta.
+name before 0.9.0-beta, still works through the beta.
 
 ## Everyday
 
