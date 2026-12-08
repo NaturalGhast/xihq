@@ -7,7 +7,7 @@
 *   1F nn   colour from table 2 (a chat mode's colour)
 *   EF 1F..26  element icons; EF 27 / EF 28 the auto-translate braces
 *   FD .. FD   an unexpanded auto-translate phrase (6 bytes)
-*   7F nn   text-box control codes (dropped)
+*   7F nn   text-box control codes (dropped; 7F 34 / 35 / 36 with the byte after them)
 *   07, 0A, 0D line breaks
 --]]
 
@@ -80,7 +80,7 @@ function M.parse(raw, to_utf8)
             literal('{?}');
             i = close and close + 1 or n + 1;
         elseif b == 0x7F then
-            i = i + 2;
+            i = i + ((nx == 0x34 or nx == 0x35 or nx == 0x36) and 3 or 2);
         elseif b == 0x07 or b == 0x0A or b == 0x0D then
             literal('\n');
             i = i + 1;

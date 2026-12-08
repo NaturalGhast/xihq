@@ -46,6 +46,11 @@ test('control codes dropped, breaks kept, trailing break trimmed', function ()
     eq(plain, 'Line one\nLine two');
 end);
 
+test('a timing code\'s byte is no text (7F 34 0A is not a break)', function ()
+    local _, plain = parse.parse('Docking.\127\52\10 Soon\127\54\65.\127\49');
+    eq(plain, 'Docking. Soon.');
+end);
+
 test('crlf is one break', function ()
     local _, plain = parse.parse('a\r\nb');
     eq(plain, 'a\nb');

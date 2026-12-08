@@ -7,8 +7,10 @@
 * Enter. The line still goes to the game with that code (so the event waits as always) but none of its
 * words; XIHQ shows the words, and a click on the box presses Enter for you (on the game's event window,
 * as atom0s's stepdialog does, or with an Enter tap). The game's arrow and its event menus are not drawn
-* meanwhile (lib/nativehide). Lines with other text-box codes (ones XIHQ doesn't know) are left to the
-* game's window as they were, to be safe; it shows again for them.
+* meanwhile (lib/nativehide). Every NPC line of the event is the box's: the game's window never shows
+* mid-event (its earlier lines would be blank). The line's timing codes go to the game with the wait (7F 34 n
+* closes it after n seconds, 7F 35 n / 7F 36 n pause), so it keeps its own time; a line with a code XIHQ
+* doesn't know goes to the game as it came, words and all, unseen (its windows aren't drawn).
 --]]
 
 local imgui     = require('imgui');
@@ -60,22 +62,31 @@ function M.enabled()
     return M.S ~= nil and M.S.enabled ~= false and M.S.talk ~= false;
 end
 
----The text-box codes in a line (7F nn), as a list of the nn bytes.
+-- Text-box codes XIHQ knows, and how many bytes follow each: 7F 31 waits for Enter; 7F 34 n closes the line
+-- by itself after n seconds; 7F 35 n and 7F 36 n pause n seconds (36 mid-line, as "Is it true?..." does).
+M.CODE_ARGS = { [0x31] = 0, [0x34] = 1, [0x35] = 1, [0x36] = 1 };
+local TIMING = { [0x34] = true, [0x35] = true, [0x36] = true };
+
+---The text-box codes in a line (7F nn), as a list of the nn bytes; and the timing ones (7F 34 / 35 / 36 with
+---their byte), in order, as the game gets them.
 function M.codes(raw)
-    local out = {};
+    local out, timing = {}, {};
     local i, n = 1, #raw;
     while i <= n do
         local b = raw:byte(i);
         if b == 0x7F and i < n then
-            out[#out + 1] = raw:byte(i + 1);
-            i = i + 2;
+            local c = raw:byte(i + 1);
+            out[#out + 1] = c;
+            local args = M.CODE_ARGS[c] or 0;
+            if TIMING[c] then timing[#timing + 1] = raw:sub(i, i + 1 + args); end
+            i = i + 2 + args;
         elseif ((b >= 0x81 and b <= 0x9F) or (b >= 0xE0 and b <= 0xFC)) and i < n then
             i = i + 2;   -- a Shift-JIS pair: its second byte is never a code
         else
             i = i + 1;
         end
     end
-    return out;
+    return out, table.concat(timing);
 end
 
 ---Splits "Name : words" (the game's way of saying who speaks). No name: narration.
@@ -99,18 +110,12 @@ function M.text_in(e, hidden)
     if not M.NPC_MODES[mode] then return; end
     -- the game's own line: other add-ons' changes (timestamps and such) are for the log, not this box
     local raw = e.message or e.message_modified or '';
-    local codes = M.codes(raw);
+    local codes, timing = M.codes(raw);
     local waits, other = false, nil;
     for _, c in ipairs(codes) do
-        if c == 0x31 then waits = true; else other = other or c; end
+        if c == 0x31 then waits = true; elseif not M.CODE_ARGS[c] then other = other or c; end
     end
     if debug.on then debug.log('talk: raw %s', M.hex(raw)); end
-    if other then
-        debug.log('talk: mode %d has code 7F %02X: left to the game\'s log', mode, other);
-        M.native = true;   -- the game's window shows this one
-        return;
-    end
-    M.native = false;
     local name, runs, text = M.clean(raw);
     if text == '' and not waits then return; end
     -- A line the game doesn't wait on, once it reaches the game, comes back as copies in other modes
@@ -125,8 +130,13 @@ function M.text_in(e, hidden)
     end
     M.add(name, runs, text, waits);
     e.blocked = false;
-    if waits then
-        e.message_modified = M.PROMPTS[M.prompt] or PROMPT;   -- the game still waits on it; its log shows no words
+    if waits and other then
+        -- a code XIHQ doesn't know (nor what follows it): the game gets the line as it came, to act on it as
+        -- always; its windows aren't drawn, so the words show once, in the box
+        debug.log('talk: mode %d has code 7F %02X: the line goes to the game as it came', mode, other);
+    elseif waits then
+        -- the game still waits on it (and keeps its timing codes); its log shows no words
+        e.message_modified = timing .. (M.PROMPTS[M.prompt] or PROMPT);
     end
     -- A line not waited on still goes to the game as it is: the event goes on only once its window has
     -- written the line out (a home point's last line before its menu: kept from the game, the event never
@@ -267,9 +277,11 @@ function M.advance()
     end
 end
 
----A line's bytes as hex (for /xihq debug).
+---A line's bytes as hex (for /xihq debug): its start, and its end (where its codes are) when it is long.
 function M.hex(raw)
-    return (raw:sub(1, 120):gsub('.', function (c) return ('%02X '):format(c:byte()); end));
+    local function hx(s) return (s:gsub('.', function (c) return ('%02X '):format(c:byte()); end)); end
+    if #raw <= 120 then return hx(raw); end
+    return hx(raw:sub(1, 96)) .. '.. ' .. hx(raw:sub(-24));
 end
 
 ---Each frame: keeps the game's event window hidden while the box has its words, presses Enter when the
@@ -288,16 +300,15 @@ function M.tick()
     if not okC then debug.log('talk: choice: %s', tostring(errC)); end
     if M.page and M.choice.q then M.page.closed = true; end
     -- the event's menus kept hidden while they close: only once the event is over. XIHQ off (classic mode)
-    -- or a line left to the game mid-event: the game's own menus show again at once
-    if M.inEvent() and (not M.enabled() or M.native) then M.keptHidden = {}; end
-    if not on then M.native = false; end
-    -- the game's log: not drawn while XIHQ's chat has its place, but for event lines left to the game
-    local log = M.chatHidesLog() and (on and not M.native or not M.inEvent());
+    -- mid-event: the game's own menus show again at once
+    if M.inEvent() and not M.enabled() then M.keptHidden = {}; end
+    -- the game's log: not drawn while XIHQ's chat has its place
+    local log = M.chatHidesLog() and (on or not M.inEvent());
     local okE, extra = pcall(M.extraHide);
     -- the title screen and character select: the game's own menus, none of them hidden
     local okT, title = pcall(M.atTitle);
     if okT and title then on, log, okE, M.keptHidden = false, false, false, {}; end
-    local okH, errH = pcall(M.hideNative, on and not M.native, log, okE and extra or nil);
+    local okH, errH = pcall(M.hideNative, on, log, okE and extra or nil);
     if not okH then debug.log('talk: hiding the game\'s pieces: %s', tostring(errH)); end
     if debug.on then M.probe(on); end
 end
@@ -361,7 +372,7 @@ M.MAP = 'mapframe';
 M.keptHidden = {};   -- event menus hidden while they were open: entry -> name, until they are gone
 -- The game's chat log: in events it grows to make room for the (empty) line it waits on, and shrinks
 -- back only after. Not drawn while XIHQ's chat has its place (its drawing is all it does; the waiting is
--- done elsewhere), except in an event whose lines are left to the game.
+-- done elsewhere).
 M.LOG = 'logwindo';
 M.COMPASS = 'compass';   -- in extra: the game's compass, clock and grid line not drawn (lib/nativehide)
 M.chatHidesLog = function () return false; end   -- set by XIHQ from the chat settings

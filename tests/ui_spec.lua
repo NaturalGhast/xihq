@@ -1385,12 +1385,13 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
     eq(talk.page.text, 'You may change the method.', 'a new page after the choice');
     talk.page = nil;
 
-    -- lines with codes XIHQ doesn't know are left to the game
-    local odd = 'Halver : Choose.' .. string.char(0x7F, 0x92);
+    -- a line with a code XIHQ doesn't know: in the box all the same; the game gets it as it came
+    local odd = 'Halver : Choose.' .. string.char(0x7F, 0x92) .. P;
     local e4 = { mode_modified = 150, message_modified = odd, blocked = false };
     talk.text_in(e4);
-    eq(e4.message_modified, odd, 'untouched');
-    eq(talk.page, nil, 'not in the box');
+    eq(e4.message_modified, odd, 'untouched for the game');
+    eq(talk.page and talk.page.text, 'Choose.', 'in the box');
+    talk.page = nil;
 
     -- outside events: chat as before
     inEvent = false;
@@ -1408,6 +1409,83 @@ test('talk: NPC lines in an event go to the box; the game still waits, with no w
 
     ui.wm.close('character');
     talk.now, talk.inEvent, talk.press, talk.toUtf8 = now, ev, press, toU;
+    talk.page = nil;
+end);
+
+test('talk: a cutscene with timed lines stays in the box; the game\'s window never shows half blank', function ()
+    -- Kaede (Port Bastok, "Ayame and Kaede"): a beta tester saw the box close and the game's log open with
+    -- blank lines. Any line with a timing code (7F 34 / 35 / 36) was left to the game's window mid-event:
+    -- that window showed the lines before it, whose words the box had, and the box went.
+    local talk = require('modules.ui.windows.talk');
+    local clock = 70;
+    local now, ev, toU, hide, chatHides = talk.now, talk.inEvent, talk.toUtf8, talk.hideNative, talk.chatHidesLog;
+    local shown = {};
+    talk.now = function () return clock; end
+    talk.inEvent = function () return true; end
+    talk.toUtf8 = function (x) return x; end
+    talk.chatHidesLog = function () return true; end
+    talk.hideNative = function (on, log) shown[#shown + 1] = { on = on, log = log }; end
+    talk.page = nil;
+    local P = string.char(0x7F, 0x31);
+    local function say(line)
+        local e = { mode_modified = 150, message = line, message_modified = line, blocked = true };
+        talk.text_in(e);
+        talk.tick();
+        return e;
+    end
+    local function allHidden(what)
+        for i, s in ipairs(shown) do
+            eq(s.on, true, what .. ': the game\'s event window not drawn (frame ' .. i .. ')');
+            eq(s.log, true, what .. ': the game\'s log not drawn (frame ' .. i .. ')');
+        end
+        shown = {};
+    end
+
+    local e1 = say('Kaede : Hey. Have you heard of my sister Ayame?' .. P);
+    eq(e1.message_modified, P, 'a plain line: the wait alone');
+    eq(talk.page.text, 'Hey. Have you heard of my sister Ayame?');
+    allHidden('a plain line');
+    talk.enterPressed();
+    clock = clock + 0.2;
+
+    -- a pause mid-line, then the wait: the game keeps both, in order; the box has the words
+    local e2 = say('Ensetsu : Is it true?' .. string.char(0x7F, 0x36, 0x01) .. '\nYou really defeated a prime avatar!?' .. P);
+    eq(e2.message_modified, string.char(0x7F, 0x36, 0x01) .. P, 'the pause and the wait, no words');
+    eq(talk.page.name, 'Ensetsu', 'in the box');
+    eq(talk.page.text, 'Is it true? You really defeated a prime avatar!?', 'the pause\'s byte is no text');
+    eq(talk.page.waits, true);
+    allHidden('a paused line');
+    talk.enterPressed();
+    clock = clock + 0.2;
+
+    -- a line held a time before Enter (a home point's), its byte a line break's: no break in the words
+    local e3 = say('Kaede : Docking.' .. string.char(0x7F, 0x34, 0x0A) .. P);
+    eq(e3.message_modified, string.char(0x7F, 0x34, 0x0A) .. P, 'the time and the wait');
+    eq(talk.page.text, 'Docking.', 'words only');
+    allHidden('a timed line');
+    talk.enterPressed();
+    clock = clock + 0.2;
+
+    -- a line that closes by itself: goes to the game as it came (it goes on once written), the box shows it
+    local timed = 'Kaede : I hate you!' .. string.char(0x7F, 0x34, 0x02);
+    local e4 = say(timed);
+    eq(e4.message_modified, timed, 'as it came');
+    eq(e4.blocked, false, 'the game has it');
+    eq(talk.page.text, 'I hate you!', 'in the box');
+    eq(talk.page.waits, false, 'not waited on');
+    eq(talk.visible(), true, 'up');
+    allHidden('a line that closes itself');
+
+    -- a code XIHQ doesn't know, waited on: as it came to the game, the words in the box, nothing of the game's shown
+    clock = clock + 5;
+    local odd = 'Ensetsu : Mom!' .. string.char(0x7F, 0x92) .. P;
+    local e5 = say(odd);
+    eq(e5.message_modified, odd, 'as it came');
+    eq(talk.page.text, 'Mom!', 'in the box');
+    eq(talk.visible(), true, 'up while it waits');
+    allHidden('an unknown code');
+
+    talk.now, talk.inEvent, talk.toUtf8, talk.hideNative, talk.chatHidesLog = now, ev, toU, hide, chatHides;
     talk.page = nil;
 end);
 
@@ -2349,10 +2427,8 @@ test('talk: the game draws no arrow, text box or choice menu while XIHQ shows th
     talk.tick();
     eq(table.concat(got.menus, ','), tostring(0x200), 'tick: log hidden outside events');
     talk.inEvent = function () return true; end
-    talk.native = true;
     talk.tick();
-    eq(#got.menus, 0, 'tick: event lines left to the game keep the game log');
-    talk.native = false;
+    eq((','.. table.concat(got.menus, ',') .. ','):find(',' .. 0x200 .. ',') ~= nil, true, 'tick: the log hidden in events too (no line is left to the game log)');
     -- XIHQ turned off (classic mode) mid-menu: the game's choice and text box show again at once
     talk.chatHidesLog = function () return false; end
     talk.tick();
@@ -2364,10 +2440,6 @@ test('talk: the game draws no arrow, text box or choice menu while XIHQ shows th
     talk.enabled = function () return true; end
     talk.tick();
     eq(#got.menus, 2, 'back on: hidden again');
-    talk.native = true;
-    talk.tick();
-    eq(#got.menus, 0, 'a line left to the game mid-event: its box shows');
-    talk.native = false;
     talk.keptHidden = {};
     talk.inEvent, talk.enabled = ev0, en;
     talk.chatHidesLog = hidesLog;
