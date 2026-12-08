@@ -22,7 +22,8 @@ local function recorder()
     function dl:AddTriangleFilled(a, b, c, col) self.tris = self.tris + 1; self.verts = self.verts + 3; self.colours[#self.colours + 1] = col; low(self, a, b, c); end
     function dl:AddLine(a, b, col) self.lines = self.lines + 1; self.verts = self.verts + 4; end
     dl.images, dl.used = 0, {};
-    function dl:AddImageQuad(tex, a, b, c, d) self.images = self.images + 1; self.verts = self.verts + 4; self.used[tex] = (self.used[tex] or 0) + 1; low(self, a, b, c, d); end
+    dl.at = {};
+    function dl:AddImageQuad(tex, a, b, c, d) self.at[tex] = { (a[1] + c[1]) / 2, (a[2] + c[2]) / 2 }; self.images = self.images + 1; self.verts = self.verts + 4; self.used[tex] = (self.used[tex] or 0) + 1; low(self, a, b, c, d); end
     function dl:AddImage(tex, a, b) self.images = self.images + 1; self.verts = self.verts + 4; self.used[tex] = (self.used[tex] or 0) + 1; low(self, b); end
     return dl;
 end
@@ -66,6 +67,7 @@ local function reset(S)
         walled = function () return wallNow; end,
         floor = function () return nil; end,
         hidden = function () return false; end,
+        models = function () return '+038 0.00'; end,
         vfx = function (name) return art and art.vfx[name] and { ptr = name } or nil; end,
         cursor = function (n) if art and art.cursor[n] then return { ptr = 'cursor' .. n }, 0, 0, 1, 1, 72, 124; end end,
         locked = function () return lockedOn; end,
@@ -482,6 +484,29 @@ test('the arrow fades out behind a wall; the lock ring is hidden by a body in fr
     world[8].y = 6; world[8].x = 0;
     M.draw();
     eq(M.dl.used.cursor1, nil, 'behind the one in front');
+end);
+
+test('locked on: the ring turns round the target itself, not the arrow', function ()
+    reset({ target_ring = false });
+    imported();
+    lockedOn = true;
+    M.main = 7;
+    M.draw();
+    local c = M.dl.at.cursor1;
+    ok(c, 'the lock ring');
+    -- the player at (1, 12): feet at y 300, head 2.9 up at y 155; its middle about y 228
+    ok(math.abs(c[2] - 227.5) < 3 and math.abs(c[1] - 550) < 3, ('round the middle: %.1f, %.1f'):format(c[1], c[2]));
+end);
+
+test('bumpy ground hiding only the lowest look does not hide the ring', function ()
+    reset({ target_arrow = false });
+    M.main = 7;
+    M.draw();
+    local whole = M.dl.lines;
+    M.sys.hidden = function (_, x, z, y) return z > -0.5; end   -- only rays to points under half a yalm up
+    M.sights = {};
+    M.draw();
+    eq(M.dl.lines, whole, 'all of it');
 end);
 
 test('/xihq targetmark probe says what the target is taken for', function ()

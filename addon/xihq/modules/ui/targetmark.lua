@@ -137,6 +137,18 @@ M.sys = {
         end
         return (lo + hi) / 2;
     end,
+    ---For the probe: the heights the model keeps (where the jump found copies of a character's place), as text.
+    models = function (i)
+        local ent = mm():GetEntity();
+        local ok, actor = pcall(function () return ent:GetActorPointer(i); end);
+        if not ok or not actor or actor == 0 then return 'no model'; end
+        local out = {};
+        for _, o in ipairs({ 0x038, 0x0C8, 0x0D8, 0x5C8, 0x600, 0x650, 0x67C, 0x9CC, 0x9DC, 0xA58, 0xA78, 0xA98 }) do
+            local okR, v = pcall(ashita.memory.read_float, actor + o);
+            out[#out + 1] = ('+%03X %s'):format(o, (okR and v == v) and ('%.2f'):format(v) or '?');
+        end
+        return table.concat(out, ' ');
+    end,
     ---Whether a wall stands between the camera and the point (x, height z, y). False when unknown.
     hidden = function (cam, x, z, y)
         local mesh = require('lib.ximesh').current();
@@ -380,20 +392,39 @@ M.sights = {};
 ---seconds. nil when nothing hides it.
 function M.sight(key, cam, x, y, z, r, zf, t)
     local g = M.sights[key];
-    if not g or t - g.at >= M.SIGHT_EVERY or t < g.at or g.r ~= r
-        or math.abs(g.x - x) + math.abs(g.y - y) > 0.15 then
-        g = { x = x, y = y, r = r, at = t, v = {}, any = false };
-        for i = 0, M.SIGHT_N - 1 do
-            local a = i / M.SIGHT_N * 2 * math.pi;
-            local gz = (zf and zf(a) or z) - 0.35;   -- (over the ground: a ray along a slope grazes it)
-            local ok, b = pcall(M.sys.hidden, cam, x + math.cos(a) * r, gz, y + math.sin(a) * r);
-            g.v[i] = (ok and b == true) and 0 or 1;
-            if g.v[i] == 0 then g.any = true; end
-        end
+    if not g or g.r ~= r or math.abs(g.x - x) + math.abs(g.y - y) > 1 then
+        g = { x = x, y = y, r = r, want = {}, cur = {} };
         M.sights[key] = g;
     end
-    if not g.any then return nil; end
-    local n, v = M.SIGHT_N, g.v;
+    if not g.at or t - g.at >= M.SIGHT_EVERY or t < g.at or math.abs(g.x - x) + math.abs(g.y - y) > 0.15 then
+        g.at, g.x, g.y = t, x, y;
+        for i = 0, M.SIGHT_N - 1 do
+            local a = i / M.SIGHT_N * 2 * math.pi;
+            local px, py, gz = x + math.cos(a) * r, y + math.sin(a) * r, zf and zf(a) or z;
+            -- hidden only when a wall hides it at two heights over the ground: a ray brushing bumpy ground
+            -- hides the low one alone
+            local function hid(up)
+                local ok, b = pcall(M.sys.hidden, cam, px, gz - up, py);
+                return ok and b == true;
+            end
+            local want = (hid(0.35) and hid(0.9)) and 0 or 1;
+            g.want[i] = want;
+            if g.cur[i] == nil then g.cur[i] = want; end
+        end
+    end
+    -- each point eases to what it should be (no flicker as the camera moves)
+    local dt = g.last and math.max(0, t - g.last) or 0;
+    g.last = t;
+    local step = math.min(1, dt / M.WALL_FADE);
+    local any = false;
+    for i = 0, M.SIGHT_N - 1 do
+        local c = g.cur[i];
+        c = c + (g.want[i] - c) * step;
+        g.cur[i] = c;
+        if c < 0.99 then any = true; end
+    end
+    if not any then return nil; end
+    local n, v = M.SIGHT_N, g.cur;
     return function (a)
         local f = (a / (2 * math.pi)) % 1 * n;
         local i = math.floor(f);
@@ -762,15 +793,21 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local aa = a * M.fade('arrow' .. tostring(opts.idx or 'self'), t, M.sys.hidden, cam, ax, az, ay);
         if aa > 0.02 and py > -margin and py < sh + margin and px > -margin and px < sw + margin then
             local covers = #others > 0 and others or nil;
-            local c = M.xivArrow(dl, px, py, w, tint, aa, covers, tw, opts.kind == 'sub');
-            if c then
-                if opts.locked and not M.xivLock(dl, c[1], c[2], 2.3 * w, M.COL.enemy, aa, t, covers, tw) then
-                    M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, aa, t, covers, tw);
-                end
-            else
-                c = M.arrow(dl, px, py, w, tint, aa, covers, tw);
-                if opts.locked then M.brackets(dl, c[1], c[2], 2.1 * w, M.COL.enemy, aa, t, covers, tw); end
+            if not M.xivArrow(dl, px, py, w, tint, aa, covers, tw, opts.kind == 'sub') then
+                M.arrow(dl, px, py, w, tint, aa, covers, tw);
             end
+        end
+    end
+    if opts.locked then
+        -- locked on: a ring turning round the target itself (its middle), hidden by bodies in front of it
+        local cx, cy = (fx + hx) / 2, (fy + hy) / 2;
+        local _, _, fw = project(cam, e.x, e.z, e.y);
+        local kx = M.across(cam, fw) or k;
+        local rad = math.max(10 * s, (fy - hy) * 0.62, (M.radius(e) - 0.15) * kx);
+        local covers = #others > 0 and others or nil;
+        local la = a * M.fade('lock' .. tostring(opts.idx or 'self'), t, M.sys.walled, e, cam);
+        if la > 0.02 and not M.xivLock(dl, cx, cy, rad, M.COL.enemy, la, t, covers, fw) then
+            M.brackets(dl, cx, cy, rad * 0.8, M.COL.enemy, la, t, covers, fw);
         end
     end
     return true;
@@ -859,9 +896,16 @@ function M.probe()
     if g and not g.none then
         for _, h in pairs(g.h) do lo, hi = math.min(lo or h, h), math.max(hi or h, h); end
     end
-    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s drawn at %.2f (position %.2f); height %.2f, ring %.2f; ground %s.')
+    -- the ground straight under, looked for further down (0 to 4.5 yalms under the feet)
+    local okD, deep = pcall(M.sys.floor, e.x, (e.z or 0) + 2.25, e.y);
+    deep = okD and tonumber(deep) or nil;
+    local okM, models = pcall(M.sys.models, main);
+    local okP, me = pcall(M.sys.me);
+    local mine = okP and me and me ~= 0 and M.sys.entity(me);
+    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s drawn at %.2f (position %.2f); height %.2f, ring %.2f; ground %s; under %s; you at %s; model %s.')
         :format(main, e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
-            e.z or 0, e.posZ or e.z or 0, M.height(e), M.radius(e), lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)');
+            e.z or 0, e.posZ or e.z or 0, M.height(e), M.radius(e), lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)',
+            deep and ('%.2f'):format(deep) or 'none', mine and ('%.2f'):format(mine.z) or '?', okM and tostring(models) or '?');
 end
 
 ---/xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1].
