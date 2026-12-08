@@ -1073,6 +1073,18 @@ local function turnCharacter(yaw, when, pitch)
     L.lastHeading = h;
 end
 
+---Backing up, for /xihq debug: the game turning the character away from the facing XIHQ wrote last.
+local function traceBacking(when)
+    if not debug.on or not L.lastHeading then return; end
+    local idx = playerIndex();
+    if not idx then return; end
+    local was = AshitaCore:GetMemoryManager():GetEntity():GetLocalPositionYaw(idx);
+    local off = wrapAngle(was - L.lastHeading);
+    if math.abs(off) > 0.005 then
+        debug.log('backing up (%s): the game has the facing at %.3f, %+.3f off ours %.3f', when, was, off, L.lastHeading);
+    end
+end
+
 local function characterHeading()
     local idx = playerIndex();
     if not idx then return nil; end
@@ -1467,7 +1479,7 @@ function M.holdFacing()
                     L.lastHeading and ('%.3f'):format(L.lastHeading) or '-');
             end
         end
-        turnCharacter(M.steerFacing(), 'begin', M.steerPitch());
+        if L.backing then traceBacking('begin'); else turnCharacter(M.steerFacing(), 'begin', M.steerPitch()); end
     end
     M.holdRun();
 end
@@ -1559,7 +1571,10 @@ function M.update()
             -- The right button steers: the character goes where the camera looks.
             if M.steering() then
                 if L.free then endFree(S.turn_char and S.steer ~= 'keys'); end
-                if S.turn_char then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
+                -- backing up, only a mouse turn turns it: the game's back-up sets the facing too, and written
+                -- every frame the two alternated (in game: the character tilting left, right and back)
+                if L.backing then traceBacking('present'); end
+                if S.turn_char and (not L.backing or dx ~= 0) then turnCharacter(M.steerFacing(), 'present', M.steerPitch()); end
                 M.holdRun();
             end
         end
@@ -1743,7 +1758,8 @@ function M.key_state(e)
         if O.active then O.dist = L.backing.dist; end
         L.backing = nil;
     end
-    if S.turn_char and M.steering() then
+    if L.backing then traceBacking('input');
+    elseif S.turn_char and M.steering() then
         turnCharacter(M.steerFacing(), 'input', M.steerPitch());
     end
 end

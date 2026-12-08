@@ -468,6 +468,39 @@ test("backing up with the right button, the camera is the game's (no flicker bet
     S.steer = nil;
 end);
 
+test("backing up, the facing is the game's: turned only by the mouse (no left-right wobble between the two)", function ()
+    S.steer = 'autorun';
+    fresh(2, 0.4);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204);
+    cursor.x = cursor.x + 30;
+    camera.update();
+    keys({ 0x1F });                                          -- S: backing up
+    local set = entity.SetLocalPositionYaw;
+    local writes = 0;
+    entity.SetLocalPositionYaw = function (e, i, v) writes = writes + 1; set(e, i, v); end;
+    local function frame()
+        camera.update();
+        camera.beginScene(true);
+        camera.endScene(true);
+        keys({ 0x1F });
+    end
+    for _ = 1, 5 do
+        player.yaw = 0.7;                                    -- the game's back-up sets its own facing
+        frame();
+        near(player.yaw, 0.7, 'kept as the game has it');
+    end
+    eq(writes, 0, 'no facing written while the mouse is still');
+    cursor.x = cursor.x + 20;                                -- the mouse turns
+    camera.update();
+    eq(writes, 1, 'a mouse turn turns the character, once');
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'to where the camera looks');
+    entity.SetLocalPositionYaw = set;
+    keys({});
+    buttons[2] = nil; mouse(0x205);
+    S.steer = nil;
+end);
+
 test('steer autorun: the keys run with auto-run, exactly where the camera looks, and go back to the game after', function ()
     S.steer = 'autorun';
     fresh(2, 1.1);
