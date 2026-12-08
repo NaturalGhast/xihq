@@ -1709,7 +1709,8 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     gamestate.event = function () return true; end
     hn = ui.nativeHidden();
     gamestate.event = function () return false; end
-    eq(onlyCommandMenu(hn), true, 'an event: XIHQ\'s windows step aside, the game\'s come back');
+    eq(hn.partywin and hn.buff and hn.targetwi and hn.casttime and hn.compass, true,
+        'an event (a cutscene too): XIHQ\'s windows step aside, the game\'s stay hidden');
     -- through talk.hideNative: those menus go to the hider, with the event boxes and the log, all at once
     local talk = require('modules.ui.windows.talk');
     local saved, got = talk.hider, {};
@@ -1800,9 +1801,8 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     gamestate.event = function () return true; end
     h = ui.nativeHidden();
     gamestate.event = function () return false; end
-    n = 0;
-    for _ in pairs(h) do n = n + 1; end
-    eq(n == 2 and h.playermo and h.gmtell, true, 'an event: all drawn (not the command or server menu)');
+    eq(h.netstat and h.mcr2long, true, 'an event: still hidden');
+    eq(h.iteminfo, nil, 'but item info: an event\'s own item lists');
     -- the most the hider may be asked for at once (everything XIHQ hides open together) fits its slots
     for _, id in ipairs({ 'minimap', 'party', 'target', 'castbar' }) do wm.open(id); end
     local talk = require('modules.ui.windows.talk');

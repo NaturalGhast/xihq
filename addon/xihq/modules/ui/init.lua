@@ -178,15 +178,17 @@ M.NATIVE_HUD = {
     -- on this PC; if it stops the game says so in its own box (not hidden) and puts you back at the title
     { names = { netstat = true } },
     -- the description strip under the game's own item lists: XIHQ shows the item's tooltip instead (M.itemInfo)
-    { names = { iteminfo = true } },
+    -- (in events too: XIHQ's windows step aside, the game's stay hidden; but an event's own item lists keep it)
+    { names = { iteminfo = true }, events = false },
 };
 -- The top bar: the title of the game menu in use (titlewin) and the help line explaining its choices (helpwind).
 -- Only drawn while one of the game's own menus has the focus (one you opened: its main menu through the System
 -- menu, an NPC's trade); with only XIHQ's windows up there's nothing of the game's for them to explain.
 M.MENU_HELP = { titlewin = true, helpwind = true };
 
----The game's HUD pieces not to draw now ({ name = true }, nil for none). None while XIHQ is off (classic mode),
----with "Show the game's own HUD" on (native_hud), or while XIHQ's windows step aside for an event.
+---The game's HUD pieces not to draw now ({ name = true }, nil for none). None while XIHQ is off (classic mode)
+---or with "Show the game's own HUD" on (native_hud). In events (cutscenes too) they stay hidden while XIHQ's
+---windows step aside.
 ---focus: the game's menu with the focus (gamestate.menu() when not given).
 function M.nativeHidden(focus)
     local S = M.S;
@@ -199,10 +201,10 @@ function M.nativeHidden(focus)
     -- the server's menu: XIHQ's choice box asks it (the game's shows only when XIHQ couldn't read it)
     if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
     if rawget(S, 'native_hud') == true then return base; end
-    if rawget(S, 'hide_in_events') ~= false and gamestate.event() then return base; end
+    local event = gamestate.event();
     local hide = base;
     for _, h in ipairs(M.NATIVE_HUD) do
-        if not h.by or wm.isOpen(h.by) then
+        if (not h.by or wm.isOpen(h.by)) and not (event and h.events == false) then
             for n in pairs(h.names) do hide[n] = true; end
         end
     end

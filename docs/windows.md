@@ -126,7 +126,7 @@ server module. Areas it can't learn show as not known.
 | Click someone to target them | Off: clicks are the game's. |
 | Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
-| Hide during events and cutscenes | XIHQ's windows and HUD step aside while an event runs. |
+| Hide during events and cutscenes | XIHQ's windows and HUD step aside while an event runs. The game's own HUD stays hidden too. |
 | Zone changes | The fade, and the zone name while loading. |
 | On screen | Show or hide each HUD element. |
 | Status effects | Only the ones you put on your target or party. |

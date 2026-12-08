@@ -56,7 +56,7 @@ All on the **Windows** page of `/xihq`:
 | Players' say, shout and yell in balloons | Players' lines (yours too) in balloons as well. |
 | Enemies speak in the BattleTalk window | Off: enemies speak in balloons. |
 | Shouts and thoughts in their own styles | Off: every line plain. |
-| Hide during events and cutscenes | Hides XIHQ's HUD and windows while an event runs. |
+| Hide during events and cutscenes | Hides XIHQ's HUD and windows while an event runs. The game's own HUD stays hidden too. |
 
 On the **Camera** page, **Keep XIHQ's camera in NPC dialogues** (on to start) stops a plain
 conversation from swinging the view. Cutscenes still use the game's camera, and the view eases back
