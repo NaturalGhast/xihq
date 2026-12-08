@@ -52,10 +52,12 @@ add-on's `tools` folder.
 
 It also copies XIV's mouse cursors into `xiv\cursor`: one PNG per kind (`arrow`, `talk`, `interact`,
 `attack`, `walk`, `examine`, `link`, `grab`, `grabbing`, the four `resize_*`, `text`, `drop`, `speech`, `no`,
-and the menu's pointing hand, `menu`) at twice their standard size, and `cursors.lua`:
-`{ [kind] = { file, hot = { x, y }, w, h, scale = 2 } }`, the hotspot in the PNG's pixels. XIV keeps them
-in its game program, as Windows cursors, and `tools/xivimport/src/cursors.rs` reads them
-from there (Wine has the same calls).
+and the menu's pointing hand, `menu`) at twice their standard size, `<kind>_64.png` at the standard size,
+and `cursors.lua`: `{ [kind] = { file, hot = { x, y }, w, h, size = 128, scale = 2, box = { x0, y0, x1, y1 },
+small = { file, hot, w, h, size = 64, scale = 1, box } } }`. The hotspot is in the PNG's pixels; `box` is
+where the picture is solid (alpha at least half, its faint shadow left out), x1 and y1 exclusive. XIV keeps
+them in its game program, as Windows cursors (a 64, a 128 and a 256 pixel group each), and
+`tools/xivimport/src/cursors.rs` reads them from there (Wine has the same calls).
 
 ```
 xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
