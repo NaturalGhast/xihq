@@ -1510,6 +1510,59 @@ test('a jump no hand makes in a frame is left out', function ()
     buttons[2] = nil; mouse(0x205);
 end);
 
+-- ---------------------------------------------------------------- a gamepad
+-- A tester broke the right stick's camera: XIHQ's held camera was written every frame, undoing the stick's turn.
+local function xstate(rx, ry)
+    local s = ffi.new('xihq_xinput_state');
+    s.Gamepad.sThumbRX, s.Gamepad.sThumbRY = rx, ry or 0;
+    return { state = s };
+end
+
+test("a pad's right stick gives the held camera back to the game, and it stays the game's until the mouse takes it", function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    cursor.x = cursor.x + 40; camera.update();
+    buttons[2] = nil; mouse(0x205); camera.update();
+    eq(camera.O.active, true, 'held after a look');
+    camera.xinput_state(xstate(3000));
+    eq(camera.O.active, true, 'a stick at rest changes nothing');
+    camera.xinput_state(xstate(-30000));
+    eq(camera.O.active, false, 'the stick: the game has it');
+    -- the game turns its camera by the stick: nothing undoes it, nor takes it back for a height setting
+    local focal = { x = 0, y = 0, z = 0 };
+    setCam(orbit.position(focal, 1.0, 0.3, 10), focal);
+    S.height = 0.5;
+    for _ = 1, 5 do clock = clock + 0.1; camera.update(); camera.beginScene(true); camera.endScene(true); end
+    near((gameAngles()), 1.0, 'the turn stands', 1e-3);
+    eq(camera.O.active, false, 'not taken back for the height setting');
+    S.height = nil;
+    buttons[2] = true; mouse(0x204); camera.update();
+    eq(camera.O.active, true, 'a mouse look takes it again');
+    camera.xinput_state(xstate(30000));
+    eq(camera.O.active, true, 'the stick during a look: the look keeps it');
+    buttons[2] = nil; mouse(0x205);
+end);
+
+test('a DirectInput pad: its right stick pushed gives the camera back; drift and the left stick do not', function ()
+    fresh(0, 0.3);
+    camera.L.di = nil;
+    mouse(0x20A, nil, nil, 120);                               -- a wheel zoom holds the camera
+    eq(camera.O.active, true, 'held by the zoom');
+    camera.dinput_button({ button = 20, state = 32767 });      -- the first: where it is
+    camera.dinput_button({ button = 20, state = 32900 });
+    clock = clock + 0.5;
+    camera.dinput_button({ button = 20, state = 32700 });
+    camera.dinput_button({ button = 0, state = 0 });           -- the left stick
+    camera.dinput_button({ button = 4, state = 65535 });
+    eq(camera.O.active, true, 'drift and the left stick: still held');
+    camera.dinput_button({ button = 20, state = 40000 });
+    camera.dinput_button({ button = 20, state = 50000 });
+    eq(camera.O.active, false, 'pushed: the game has it');
+    mouse(0x20A, nil, nil, 120);
+    eq(camera.O.active, true, 'the wheel takes it again');
+    camera.L.di = nil;
+end);
+
 -- In game: a left drag whose look began 263 px from the press (a pointer that jumps) was put back where the look
 -- began, not where the button went down.
 test('a left drag is put back where the button went down, not where the look began', function ()

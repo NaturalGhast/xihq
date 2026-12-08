@@ -622,6 +622,15 @@ ashita.events.register('mouse', 'xihq_mouse', function (e)
     pcall(buttons.seen, e);   -- what reached the game
     if not ok then error(err, 0); end
 end);
+-- A gamepad's right stick turns the game's camera: it gives the camera back to the game (camera.padStick).
+ashita.events.register('xinput_state', 'xihq_xinput_state', function (e)
+    local ok, err = pcall(camera.xinput_state, e);
+    if not ok then error(err, 0); end
+end);
+ashita.events.register('dinput_button', 'xihq_dinput_button', function (e)
+    local ok, err = pcall(camera.dinput_button, e);
+    if not ok then error(err, 0); end
+end);
 ashita.events.register('packet_in', 'xihq_packet_in', function (e)
     beat.mark('packet_in', e.id);
     camera.packet_in(e);

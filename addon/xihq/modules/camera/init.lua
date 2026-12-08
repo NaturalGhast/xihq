@@ -785,6 +785,82 @@ local function release(why)
 end
 M.release = release;
 
+-- ---------------------------------------------------------------- a gamepad's right stick
+-- The game turns its camera by a pad's right stick, but the camera XIHQ holds is written every frame: the stick's
+-- turn was undone, and the stick did nothing until a reload (a tester: "very good at somehow breaking the right
+-- stick camera control"; held after a mouse look, a wheel zoom, a camera height setting). The stick gives the camera
+-- back to the game, and it stays the game's (not taken back for a height setting or after an event) until the mouse
+-- or the turn keys take it (L.pad).
+local PAD_DEAD = 12000;        -- of 32767: an XInput right stick pushed this far is in use
+local PAD_TRAVEL = 8192;       -- a DirectInput axis moved this far (of 65535) within PAD_TIME is in use
+local PAD_TIME = 0.25;
+local DI_AXES = { [8] = 'Z', [12] = 'Rx', [16] = 'Ry', [20] = 'Rz' };   -- the right stick's (and an Xbox pad's triggers: Z)
+M.PAD_DEAD, M.PAD_TRAVEL = PAD_DEAD, PAD_TRAVEL;
+
+pcall(ffi.cdef, [[
+typedef struct { uint16_t wButtons; uint8_t bLeftTrigger; uint8_t bRightTrigger;
+    int16_t sThumbLX; int16_t sThumbLY; int16_t sThumbRX; int16_t sThumbRY; } xihq_xinput_gamepad;
+typedef struct { uint32_t dwPacketNumber; xihq_xinput_gamepad Gamepad; } xihq_xinput_state;
+]]);
+
+---The right stick is in use (how: which pad, for the log): the camera is the game's.
+function M.padStick(how)
+    if L.looking then return; end   -- the mouse has it
+    L.resume, L.resumeEase = nil, nil;
+    if not L.pad then
+        L.pad = true;
+        debug.log("camera: a gamepad's right stick (%s): the camera is the game's until the mouse takes it", how);
+    end
+    if O.active then release('right stick'); end
+end
+
+---The mouse or the turn keys take the camera again.
+local function padDone() L.pad = nil; end
+
+local function padState(s)
+    local gp;
+    if type(s) == 'cdata' then
+        local ok, g = pcall(function () return s.Gamepad; end);
+        if ok and g then gp = g; end
+    end
+    gp = gp or ffi.cast('xihq_xinput_state*', s).Gamepad;
+    return tonumber(gp.sThumbRX), tonumber(gp.sThumbRY);
+end
+
+---xinput_state (every frame an XInput pad is read).
+function M.xinput_state(e)
+    if not on() or e == nil or e.state == nil then return; end
+    local ok, rx, ry = pcall(padState, e.state);
+    if not ok or not rx then
+        if not L.padBad then L.padBad = true; debug.log('camera: an XInput state not read: %s', tostring(rx)); end
+        return;
+    end
+    if math.abs(rx) > PAD_DEAD or math.abs(ry) > PAD_DEAD then M.padStick(('XInput %d,%d'):format(rx, ry)); end
+end
+
+---dinput_button (a DirectInput pad's change: e.button is the field's offset, e.state its value).
+function M.dinput_button(e)
+    if not on() or e == nil then return; end
+    local axis = DI_AXES[tonumber(e.button)];
+    local v = tonumber(e.state);
+    if not axis or not v then return; end
+    L.di = L.di or {};
+    local a = L.di[axis];
+    local t = M.sys.now();
+    if not a then
+        L.di[axis] = { v = v, t = t, travel = 0, logged = 0 };
+        debug.log('camera: a DirectInput pad: axis %s at %d', axis, v);
+        return;
+    end
+    a.travel = a.travel * math.exp(-math.max(t - a.t, 0) / PAD_TIME) + math.abs(v - a.v);
+    a.v, a.t = v, t;
+    if debug.on and a.logged < 5 and a.travel >= PAD_TRAVEL / 4 then
+        a.logged = a.logged + 1;
+        debug.log('camera: DirectInput axis %s at %d (moved %d)', axis, v, math.floor(a.travel));
+    end
+    if a.travel >= PAD_TRAVEL then M.padStick(('DirectInput %s'):format(axis)); end
+end
+
 -- The ground the character stands on (Z up), so the camera can be kept above it.
 local function floorZ()
     local z = feetZ();
@@ -1264,6 +1340,7 @@ local function begin(which, at)
     L.began = M.sys.now();
     L.at = L.began;
     tryAgain(true);
+    padDone();
     hideCursor();
     -- Start from the middle, so the cursor has room every way.
     if dist2(x, y, L.centre) > 4 then recentre(x, y); end
@@ -1415,6 +1492,7 @@ function M.mouse(e)
         local delta = tonumber(e.delta) or 0;
         if delta == 0 or not canLook() then return; end
         local addr = cameraAddr();
+        padDone();
         if not O.active then takeOver(addr); end
         local steps = delta / 120;
         if math.abs(steps) < 0.01 then steps = delta > 0 and 1 or -1; end
@@ -1605,6 +1683,7 @@ end
 local function keyTurn(d)
     local addr = cameraAddr();
     if not addr or gameNeedsCamera() then return; end
+    padDone();
     if L.free then
         -- Looking around with the left button: the character turns, the camera stays where it looks. The look over,
         -- turning is moving: the camera comes back behind the character (as a run brings it), turning with it.
@@ -1721,7 +1800,7 @@ function M.update()
         if O.near >= O.dist then O.near, O.growSpeed = nil, 0; end
     end
     -- back from an event (or first person, lock-on): the camera is XIHQ's again at once, at the zoom it had
-    if L.resume and not O.active and not L.looking and on() then
+    if L.resume and not O.active and not L.looking and not L.pad and on() then
         local addr = cameraAddr();
         local okNeed, why = pcall(gameNeedsCamera);
         -- after a zone, in the world again for ZONE_SETTLE first (the game puts its camera behind the character)
@@ -1749,7 +1828,7 @@ function M.update()
         end
     end
     -- a camera height set: it is XIHQ's camera that has it, so it is held from the start, not only once turned
-    if heightOff() ~= 0 and not O.active and not L.resume and not L.looking and on() then
+    if heightOff() ~= 0 and not O.active and not L.resume and not L.looking and not L.pad and on() then
         local addr = cameraAddr();
         local okNeed, why = pcall(gameNeedsCamera);
         if addr and okNeed and not why then

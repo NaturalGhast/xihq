@@ -150,8 +150,8 @@ More: [Key binds](keybinds.md).
 
 Not officially yet. XI:HQ is made for keyboard and mouse, and playing with a gamepad hasn't been tested.
 The right stick always turns the camera: once you use it, the camera is the game's until you turn it with
-the mouse again. If you try one and something breaks, **Ctrl+Shift+X** gives you the game's own interface back. Please
-[report it](#where-do-i-report-bugs).
+the mouse again. If you try one and something breaks, **Ctrl+Shift+X** gives you the game's own interface
+back. Please [report it](#where-do-i-report-bugs).
 
 ## How do I jump?
 
@@ -212,4 +212,5 @@ On the [issue tracker](https://github.com/NaturalGhast/xihq/issues), with the **
 XI's own interface on screen).
 
 Each load's steps are always in `Ashita\logs\xihq.log`. For more, `/xihq debug` starts logging to `Ashita\logs\xihq-debug.log`; do what goes
-w
+wrong, then `/xihq debug` again to stop. Read the log before you send it: it can hold names and lines
+of dialogue and chat.
