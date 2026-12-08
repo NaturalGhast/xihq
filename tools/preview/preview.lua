@@ -229,9 +229,18 @@ function P.setup(ashitaDir, measure)
         if not f then return false; end
         f:close();
         P.textures[#P.textures + 1] = path;
-        local t = { ptr = #P.textures };
+        local t = { ptr = #P.textures, path = path };
         gfx.files[path] = t;
         return t;
+    end
+    gfx.white = function (tex)
+        if not tex or not tex.path then return false; end
+        local key = tex.path .. '|white';
+        if gfx.files[key] == nil then
+            P.textures[#P.textures + 1] = key;
+            gfx.files[key] = { ptr = #P.textures, path = key };
+        end
+        return gfx.files[key];
     end
     gfx.item = function () return false; end
     P.ui = require('modules.ui.init');

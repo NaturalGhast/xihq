@@ -74,7 +74,46 @@ function M.file(path)
         f:close();
         if data and #data > 0 then t = fromMemory(data, #data) or false; end
     end
+    if t then t.path = path; end
     M.files[path] = t;
+    return t;
+end
+
+---Makes a texture's pixels white, keeping their alpha (Direct3D 8: a managed A8R8G8B8 texture, locked).
+M.whitenTexture = function (image)
+    local okD, res, desc = pcall(function () return image:GetLevelDesc(0); end);
+    if not okD or res ~= 0 or not desc then return false; end
+    local okL, lr, lock = pcall(function () return image:LockRect(0, nil, 0); end);
+    if not okL or lr ~= 0 or not lock then return false; end
+    local w, h, pitch = desc.Width, desc.Height, lock.Pitch;
+    local bits = ffi.cast('uint8_t*', lock.pBits);
+    for y = 0, h - 1 do
+        local row = bits + y * pitch;
+        for x = 0, w - 1 do
+            local p = row + x * 4;   -- B, G, R, A
+            p[0], p[1], p[2] = 255, 255, 255;
+        end
+    end
+    image:UnlockRect(0);
+    return true;
+end
+
+---A white copy of a texture from M.file, its alpha kept: dark art (XIV's black silhouettes) drawn in any
+---colour. False when it can't be made. Read anew with the file after M.forget.
+function M.white(tex)
+    if not tex or not tex.path then return false; end
+    local key = tex.path .. '|white';
+    local t = M.files[key];
+    if t ~= nil then return t; end
+    t = false;
+    local f = io.open(tex.path, 'rb');
+    if f then
+        local data = f:read('*a');
+        f:close();
+        local w = data and #data > 0 and fromMemory(data, #data) or nil;
+        if w and M.whitenTexture(w.image) then t = w; end
+    end
+    M.files[key] = t;
     return t;
 end
 

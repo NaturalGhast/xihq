@@ -49,7 +49,11 @@ class Painter:
         if path is None:
             return None
         if path not in self.cache:
-            self.cache[path] = Image.open(path).convert("RGBA")
+            white = path.endswith("|white")   # gfx.white: the picture white, its alpha kept
+            im = Image.open(path[:-6] if white else path).convert("RGBA")
+            if white:
+                im = Image.merge("RGBA", (*[Image.new("L", im.size, 255)] * 3, im.getchannel("A")))
+            self.cache[path] = im
         return self.cache[path]
 
     def layer(self, x0, y0, x1, y1, fn):

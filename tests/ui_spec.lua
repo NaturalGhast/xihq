@@ -8407,19 +8407,51 @@ test('Character: empty gear slots sunk in with a picture of what goes there; wor
     ui.wm.close('character');
 end);
 
-test("Character's empty gear slots: XIV's own silhouette for every XI slot, line art when not imported", function ()
+test("Character's empty gear slots: XIV's own silhouette where XIV has one, line art for the rest", function ()
     local ch = require('modules.ui.windows.character');
     local silhouettes = { [18] = 1, [19] = 1, [20] = 1, [21] = 1, [22] = 1, [23] = 1, [24] = 1, [25] = 1,
         [26] = 1, [27] = 1, [28] = 1, [29] = 1 };
+    local own = { [2] = 'ranged', [3] = 'ammo', [15] = 'back' };
+    local used = {};
     for slot = 0, 15 do
         local n = ch.XIV_SLOT[slot];
-        eq(silhouettes[n], 1, 'slot ' .. slot .. ': one of Character\'s silhouettes (18-29), got ' .. tostring(n));
+        if own[slot] then
+            eq(n, nil, own[slot] .. ': no XIV picture of its own, so XIHQ\'s (not a borrowed one)');
+        else
+            eq(silhouettes[n], 1, 'slot ' .. slot .. ': one of Character\'s silhouettes (18-29), got ' .. tostring(n));
+            used[n] = (used[n] or 0) + 1;
+        end
         eq(type(ch.SLOT_ART[slot]), 'function', 'slot ' .. slot .. ': its line art');
     end
     eq(ch.XIV_SLOT[4], 20, 'head: the hat');
     eq(ch.XIV_SLOT[10], 23, 'waist: the belt');
-    eq(ch.XIV_SLOT[12], ch.XIV_SLOT[11], 'both earrings alike');
-    eq(ch.XIV_SLOT[14], ch.XIV_SLOT[13], 'both rings alike');
+    eq(ch.XIV_SLOT[12], ch.XIV_SLOT[11], 'both earrings alike, as in XIV');
+    eq(ch.XIV_SLOT[14], ch.XIV_SLOT[13], 'both rings alike, as in XIV');
+    for n, k in pairs(used) do
+        eq(k == 1 or n == 26 or n == 29, true, 'silhouette ' .. n .. ' used by one slot only');
+    end
+end);
+
+test('gfx.white: a texture made white, its alpha kept (dark art drawn light)', function ()
+    local gfx = require('modules.ui.gfx');
+    local ffi = require('ffi');
+    local px = ffi.new('uint8_t[16]', { 0, 0, 0, 120, 10, 20, 30, 0, 0, 0, 0, 255, 1, 2, 3, 4 });
+    local unlocked = false;
+    local image = {
+        GetLevelDesc = function () return 0, { Width = 2, Height = 2 }; end,
+        LockRect = function () return 0, { Pitch = 8, pBits = px }; end,
+        UnlockRect = function () unlocked = true; end,
+    };
+    eq(gfx.whitenTexture(image), true, 'made');
+    for i = 0, 3 do
+        eq(px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2], 765, 'pixel ' .. i .. ' white');
+    end
+    eq(px[3], 120); eq(px[7], 0); eq(px[11], 255); eq(px[15], 4);
+    eq(unlocked, true, 'unlocked');
+    image.LockRect = function () return -1, nil; end
+    eq(gfx.whitenTexture(image), false, 'a texture that won\'t lock: none');
+    eq(gfx.white(nil), false);
+    eq(gfx.white({ ptr = 1 }), false, 'not from a file: none');
 end);
 
 return results;
