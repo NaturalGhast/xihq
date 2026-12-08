@@ -21,11 +21,11 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
   newest line.
 - **Size and place**: drag the striped arrow in the log's upper-right corner to resize it. Its
   bottom-left corner stays put. Double-click the arrow to stretch the log to most of the screen's height,
-  and again to put it back. To move the whole window, drag the small grip at its top-left, or drag the
-  first tab.
+  and again to put it back. To move the whole window, drag any empty part of the tab bar (its ends, the
+  space past the tabs, the gaps by the buttons), or drag the first tab.
 - **Tabs in their own windows**: drag any other tab a few pixels off the tab bar, or right-click it and
   pick **Split into window**. While you drag, a ghost of the tab follows the mouse. Move the new window by
-  its grip or its tab, and resize it by its corner arrow. Its place is saved per character. To put it back,
+  the empty part of its bar, or by its tab, and resize it by its corner arrow. Its place is saved per character. To put it back,
   drop it on the log's tabs (they light up when it would go back), or right-click it and pick **Merge
   back**. One tab always stays in the log, and the four-tab limit counts every window.
 - **Japanese text** shows properly.

@@ -1355,37 +1355,20 @@ local function dragMove(ws, k)
     end
 end
 
--- The small grip at a log's top-left: drag it to move the window (a tab's window let go over the log's tabs goes
--- back in them). A child of its own over the log, as the corner arrow is.
-local function moveHandle(k, ws, x0, y0)
-    local hw, hh = math.floor(44 * k + 0.5), math.max(5, math.floor(8 * k + 0.5));
-    local bx, by = x0 + math.floor(10 * k + 0.5), y0 + math.floor(2 * k + 0.5);
-    local cx0, cw, ch = bx - 3 * k, hw + 6 * k, hh + 5 * k;   -- a little more than the pill, to catch it
-    imgui.SetCursorScreenPos({ cx0, y0 });
-    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
-    local cflags = bit.bor(ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoScrollbar or 0,
-        ImGuiWindowFlags_NoScrollWithMouse or 0, ImGuiWindowFlags_NoBackground or 0);
-    local ok, err = true, nil;
-    if imgui.BeginChild('##xihq_movec', { cw, ch }, 0, cflags) then
-        ok, err = pcall(function ()
-            local dl = imgui.GetWindowDrawList();
-            imgui.SetCursorScreenPos({ cx0, y0 });
-            imgui.InvisibleButton('##xihq_move', { math.max(1, cw), math.max(1, ch) });
-            local over = imgui.IsItemHovered();
-            local held = imgui.IsItemActive();
-            if held and ws.lastBox then dragMove(ws, k); end
-            if over or held then
-                pcall(imgui.SetMouseCursor, ImGuiMouseCursor_ResizeAll or 2);
-                if over and not held then imgui.SetTooltip('Drag to move.'); end
-            end
-            ws.handleBox = { bx, by, bx + hw, by + hh };
-            look.handle(dl, bx, by, bx + hw, by + hh, over or held, (ws.hovered or held) and 1 or 0.75);
-        end);
+-- The empty parts of a window's bottom bar (its round ends, past the tabs, between and after the buttons): drag
+-- them to move the window. Drawn after the tabs and buttons, so those keep their own clicks (ImGui gives the
+-- mouse to the first item under it). A move from here never puts a tab's window back in the log.
+local function barMove(id, k, ws, x0, y0, x1, y1)
+    imgui.SetCursorScreenPos({ x0, y0 });
+    imgui.InvisibleButton(id, { math.max(1, x1 - x0), math.max(1, y1 - y0) });
+    if imgui.IsItemActive() and ws.lastBox then
+        local fresh = ws.moving == nil;
+        dragMove(ws, k);
+        if fresh then ws.moving.blank = true; end
+        if ws.moving.dragged then pcall(imgui.SetMouseCursor, ImGuiMouseCursor_ResizeAll or 2); end
     end
-    imgui.EndChild();
-    imgui.PopStyleVar();
-    if not ok then error(err, 0); end
 end
+M.barMove = barMove;
 
 -- The tab's right-click menu: rename, channels, move, remove.
 local function tabMenu(k, tab)
@@ -1806,6 +1789,7 @@ local function drawTabs(dl, x0, y0, x1, k, px)
     bx = bx + bs + gap;
     if look.round(dl, '##xihq_hidelog', 'close', bx, by, bs, S.log_hidden) then M.setLogHidden(not S.log_hidden); end
     if imgui.IsItemHovered() then imgui.SetTooltip(S.log_hidden and 'Show the log' or 'Hide the log'); end
+    barMove('##xihq_barmove', k, C, x0, y0, x1, y0 + h);
 end
 
 -- The height under the log: the channel's name, the input line and the tabs.
@@ -1851,10 +1835,10 @@ local function splitTabBar(dl, n, tab, x0, y0, x1, k, px, ws)
     if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end
     if imgui.IsItemActive() and ws.lastBox then dragMove(ws, k); end
     if ws.moving and not imgui.IsMouseDown(0) then
-        local dragged = ws.moving.dragged;
+        local dragged, blank = ws.moving.dragged, ws.moving.blank;
         ws.moving = nil;
         local mx, my = imgui.GetMousePos();
-        if dragged and overBar(mx, my) then M.mergeTab(tab); end
+        if dragged and not blank and overBar(mx, my) then M.mergeTab(tab); end
     end
     if hover then look.tabHover(dl, x + 2 * k, y0 + 3 * k, x + w - 2 * k, y0 + h - 3 * k, imgui.IsMouseDown(0)); end
     look.pip(dl, x + 11 * k, cy, 3.2 * k, nil);
@@ -1870,6 +1854,7 @@ local function splitTabBar(dl, n, tab, x0, y0, x1, k, px, ws)
     local okM, errM = pcall(tabMenu, n, tab);
     look.popMenu(np);
     if not okM then error(errM, 0); end
+    barMove('##xihq_sbarmove', k, ws, x0, y0, x1, y0 + h);
 end
 
 -- A split tab's window: its log, scrollbar and corner arrow, and its tab under them.
@@ -1918,7 +1903,6 @@ local function drawSplit(n, tab, fontSize, k, sw, sh, flags)
             imgui.PopStyleColor();
             drawScrollbar(dl, tab, x + pad * 0.85, y + pad + 2 * k, logY1 - 4 * k, k, ws);
             growArrow(k, ws, x + w, y);
-            moveHandle(k, ws, x, y);
             splitTabBar(dl, n, tab, x + pad * 0.4, tabsY, x + w - pad * 0.4, k, fontSize, ws);
         end);
     end
@@ -1950,14 +1934,15 @@ local function drawSplits(fontSize, k, sw, sh, flags, f)
         end
     end
     C.splitF = f;
-    -- a tab's window dragged (out of the strip, by its tab or its grip) with the mouse over the strip
+    -- a tab's window dragged by its tab (or pulled out of the strip) with the mouse over the strip
     C.dropTab = nil;
     if imgui.IsMouseDown(0) then
         local mx, my = imgui.GetMousePos();
         if overBar(mx, my) then
             if C.pull and C.pull.tab.win then C.dropTab = C.pull.tab; end
             for _, tab in ipairs(C.store.tabs) do
-                if tab.win and tab.ws and tab.ws.moving and tab.ws.moving.dragged then C.dropTab = tab; end
+                local m = tab.win and tab.ws and tab.ws.moving;
+                if m and m.dragged and not m.blank then C.dropTab = tab; end
             end
         end
     end
@@ -2098,7 +2083,6 @@ function M.draw(scale)
                 imgui.PopStyleColor();
                 drawScrollbar(dl, active, x + pad * 0.85, y + pad + 2 * k, labelY - 4 * k, k);
                 growArrow(k, C, x + w, y);
-                moveHandle(k, C, x, y);
             end
 
             drawInput(dl, x + pad * 0.4, x + w - pad * 0.4, labelY, inY, k, fontSize);

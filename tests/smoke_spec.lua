@@ -1312,38 +1312,81 @@ test('a tab dragged along the strip shows its ghost; a few px off the strip, its
     if not ok then error(err, 0); end
 end);
 
-test('the grip at a log\'s top-left moves the window, the log\'s and a tab window\'s', function ()
+test('no grip: the empty parts of a window\'s bottom bar move it, the log\'s and a tab window\'s', function ()
     local saved, restore = threeTabs();
-    local lastId, cursor;
+    local lastId, cursor, cur;
+    local rects, ids = {}, {};
     local mouse = { x = 0, y = 0, down = false };
     local placed = {};
     local ok, err = pcall(function ()
         chat.splitTab(saved[3], { x = 100, y = 80, w = 400, h = 200 });
-        chat.draw(2.0); chat.draw(2.0);
-        local hb = chat.C.handleBox;
-        eq(hb ~= nil, true, 'drawn');
-        local b = chat.C.lastBox;
-        eq(hb[1] > b.x and hb[1] < b.x + 40, true, 'at the left'); eq(hb[2] >= b.y and hb[2] < b.y + 10, true, 'at the top');
-        eq(saved[3].ws.handleBox ~= nil, true, 'the tab window\'s too');
-        mouse.x, mouse.y, mouse.down = (hb[1] + hb[3]) / 2, (hb[2] + hb[4]) / 2, true;
+        local function frame()
+            placed, ids = {}, {};
+            chat.draw(2.0);
+        end
+        local function hit(id)
+            local r = rects[id];
+            return r and mouse.x >= r[1] and mouse.x <= r[3] and mouse.y >= r[2] and mouse.y <= r[4];
+        end
+        local active, want = nil, '##xihq_barmove';   -- (the stand-in windows all sit at 0, 0: one bar at a time)
         with({
-            InvisibleButton = function (id) lastId = id; return false; end,
-            IsItemActive = function () return lastId == '##xihq_move' and mouse.down; end,
-            IsItemHovered = function () return lastId == '##xihq_move'; end,
+            SetCursorScreenPos = function (pos) cur = { pos[1], pos[2] }; end,
+            InvisibleButton = function (id, size)
+                lastId = id; ids[#ids + 1] = id;
+                if cur then rects[id] = { cur[1], cur[2], cur[1] + size[1], cur[2] + size[2] }; end
+                if mouse.down and active == nil and hit(id) and id == want then
+                    active = id;
+                end
+                if not mouse.down then active = nil; end
+                return false;
+            end,
+            IsItemActive = function () return lastId == active; end,
+            IsItemHovered = function () return hit(lastId) or false; end,
             SetMouseCursor = function (c) cursor = c; end,
             GetMousePos = function () return mouse.x, mouse.y; end,
             IsMouseDown = function () return mouse.down; end,
             SetNextWindowPos = function (pos) placed[#placed + 1] = { pos[1], pos[2] }; end,
         }, function ()
-            chat.draw(2.0);
+            frame(); frame();
+            eq(chat.C.handleBox, nil, 'no grip');
+            local all = table.concat(ids, ' ');
+            eq(all:find('##xihq_move', 1, true), nil, 'no grip button: ' .. all);
+            local r = rects['##xihq_barmove'];
+            eq(r ~= nil, true, 'the log\'s bar');
+            local br = chat.C.barRect;
+            eq(r[1], br[1], 'from the bar\'s left end'); eq(r[3], br[3], 'to its right');
+            eq(rects['##xihq_sbarmove'] ~= nil, true, 'the tab window\'s bar');
+            -- the log, by its bar's round left end
+            local b = chat.C.lastBox;
+            mouse.x, mouse.y, mouse.down = r[1] + 2, (r[2] + r[4]) / 2, true;
+            frame();
             mouse.x, mouse.y = mouse.x + 60, mouse.y + 30;
-            chat.draw(2.0); chat.draw(2.0);
+            frame(); frame();
+            eq(cursor, ImGuiMouseCursor_ResizeAll or 2, 'the move cursor');
+            local moved = false;
+            for _, q in ipairs(placed) do if q[1] == b.x + 60 and q[2] == b.y + 30 then moved = true; end end
+            eq(moved, true, 'the log moved with the mouse');
+            mouse.down = false; frame(); frame();
+            eq(chat.C.moving, nil, 'let go');
+            -- the tab's window, by its bar's right end, let go over the log's tabs: moved, not merged
+            local sr = rects['##xihq_sbarmove'];
+            want = '##xihq_sbarmove';
+            local sb = saved[3].ws.lastBox;
+            mouse.x, mouse.y, mouse.down = sr[3] - 2, (sr[2] + sr[4]) / 2, true;
+            frame();
+            br = chat.C.barRect;
+            local tx, ty = (br[1] + br[3]) / 2, (br[2] + br[4]) / 2;
+            local dx, dy = tx - mouse.x, ty - mouse.y;
+            mouse.x, mouse.y = tx, ty;
+            frame();
+            eq(chat.C.dropTab, nil, 'the log\'s tabs not lit');
+            frame();   -- (the move applies as the window begins, next frame)
+            moved = false;
+            for _, q in ipairs(placed) do if q[1] == sb.x + dx and q[2] == sb.y + dy then moved = true; end end
+            eq(moved, true, 'the tab window moved with the mouse');
+            mouse.down = false; frame();
+            eq(saved[3].win ~= nil, true, 'not merged back');
         end);
-        eq(cursor, ImGuiMouseCursor_ResizeAll or 2, 'the move cursor');
-        local moved = false;
-        for _, q in ipairs(placed) do if q[1] == b.x + 60 and q[2] == b.y + 30 then moved = true; end end
-        eq(moved, true, 'the log moved with the mouse');
-        eq(saved[3].win ~= nil, true, 'the tab window not merged by it');
     end);
     chat.C.moving = nil;
     for _, t in ipairs(saved) do if t.ws then t.ws.moving = nil; end end
