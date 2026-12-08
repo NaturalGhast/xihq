@@ -162,7 +162,9 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
   chest. With the XIV look imported and on, they're drawn in XIV's art. The **Target markers** settings
   (Windows page) turn the arrow and ring on or off, add a ring under yourself, and set size and opacity.
   The arrow sits over the top of the model and the ring fits round its body, both read from its bones,
-  tails and wings included. A creature in front of your target hides the markers it covers.
+  tails and wings included. Anyone in front of your target, you too, hides the markers they cover, by the
+  outline of their pose. The lock ring fades out while most of its target is hidden. On a creature it
+  goes round the body, not the wings, and on one that hovers, from its belly up.
 - **What a click lands on** is sized from the same bones, so a Wyvern, a Moogle or a large monster is
   clicked where it's drawn.
 - **Enter** opens chat, or confirms on an open menu. It never acts on your target: right-click to talk,
