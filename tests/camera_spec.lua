@@ -1327,6 +1327,46 @@ test('walls: the distance the game pushes the camera in to while drawing is used
     near(select(3, drawn()), 10, 'at the held distance');
 end);
 
+test("walls: held at the head, the game easing it out a little every frame is room: it comes out (Home Point map)", function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local _, f = getCam();
+    camera.update(); camera.beginScene(true);
+    setCam(orbit.position(f, 0, 0.3, 0.07), f); camera.endScene(true);   -- drawn into the head
+    near(camera.O.near, 0.07, 'held at the head');
+    for _ = 1, 240 do                                          -- the view never changes; the game eases it out
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        local c = getCam();
+        local _, _, d = orbit.angles(c, f);
+        setCam(orbit.position(f, 0, 0.3, d + 0.08), f);
+        camera.endScene(true);
+    end
+    eq(camera.O.near == nil or camera.O.near > 3, true, 'out again: ' .. tostring(camera.O.near));
+end);
+
+test('walls: the game moving the camera in an event is no wall', function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    local gs = require('lib.gamestate');
+    local was = gs.event;
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    entity.GetLocalPositionX = function () return 0; end;
+    entity.GetLocalPositionY = function () return 0; end;
+    gs.event = function () return true; end
+    local _, f = getCam();
+    camera.update(); camera.beginScene(true);
+    eq(camera.O.active, true, 'XIHQ keeps its camera in the dialogue');
+    setCam(orbit.position(f, 0, 0.3, 0.07), f); camera.endScene(true);
+    eq(camera.O.active, true, 'still');
+    eq(camera.O.near, nil, 'not held there');
+    gs.event = was;
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+    camera.O.near, camera.O.pullView, camera.O.wallAt = nil, nil, nil;
+end);
+
 -- A doorway: the game puts the camera right at the head. It must stay there, not grow back out through
 -- the building while the game keeps pulling it in.
 test('walls: in a doorway the camera stays at the head the game pulls it to', function ()

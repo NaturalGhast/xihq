@@ -681,6 +681,8 @@ local BIG_PULL   = 0.5;   -- yalms in that make a wall before the game's nudge i
 local NUDGE_EASE = 0.3;   -- how quickly the measure of the game's nudge follows it, a frame
 local WALL_NEAR  = 0.6;   -- yalms past where a wall last held the camera that it eases out slowly
 local WALL_SPEED = 1.5;   -- yalms a second there
+local OUT_NUDGE  = 0.05;  -- yalms out a frame the game moves a held camera that, frame after frame, says room
+local OUT_FRAMES = 20;    -- frames of it
 local NEAR_MIN   = 0.05;  -- the game puts the camera at the head in a doorway: follow it there
 local NEAR_HOLD  = 0.25;  -- seconds the camera stays where the game pulled it before moving back out
 local NEAR_ACCEL = 20;    -- yalms a second, each second, it speeds up moving back out
@@ -752,7 +754,9 @@ local function apply(phase)
                 phase, moved, O.wrotePhase or '?', dx, dy, dz, gd, O.dist);
         end
     end
-    if phase == 'end' and S.collide and O.wrote and O.wroteDist then
+    -- (not in an event: the game's event camera moves the camera itself, and a Home Point's map read as a wall
+    -- that drew the camera into the head, there after the menu closed)
+    if phase == 'end' and S.collide and O.wrote and O.wroteDist and not gamestate.event() then
         -- What the game did to the camera we wrote, measured from where the head is now (so the character
         -- moving meanwhile is not taken for a pull). A wall brings the camera in along the line to the head;
         -- the game also nudges it up or sideways (its own height over the ground), which is not a wall.
@@ -790,6 +794,17 @@ local function apply(phase)
             -- The game moving it well out from where it was held in: there is room there. It comes out to just short
             -- of that and eases on from there, turned or not (it stayed at the head, the game pushing it out to 2.8
             -- every frame, until the view changed).
+            -- The game moving it out a little frame after frame from where it is held: no wall there either (it
+            -- stayed in the head, the game easing it out 0.08 a frame, until the view changed). It eases out.
+            if not wall and O.near and pull > OUT_NUDGE then
+                O.outFrames = (O.outFrames or 0) + 1;
+                if O.outFrames >= OUT_FRAMES and O.pullView then
+                    debug.log('collision: the game keeps moving the camera out from %.2f: room there', O.near);
+                    O.pullView = nil;
+                end
+            else
+                O.outFrames = 0;
+            end
             if not wall and O.near and pull > BIG_PULL then
                 local room = math.min(O.dist, gameDist - WALL_NEAR);
                 if room > O.near then
