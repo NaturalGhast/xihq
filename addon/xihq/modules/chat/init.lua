@@ -1063,6 +1063,14 @@ local function drawLog(tab, fontSize, k, ws)
     -- the log resized (its corner arrow, the window): one at its bottom stays there, for a frame or two after too
     if tab.wasView and math.abs(tab.wasView - viewH) > 0.5 then tab.holdStick = 2; end
     tab.wasView = viewH;
+    -- Another tab shown in this log: the scroll is still the last tab's. At its bottom when it was left there (or
+    -- new), else where the reader left it.
+    local holder = ws or C;
+    if holder.logTab ~= tab then
+        holder.logTab = tab;
+        tab.holdStick = math.max(tab.holdStick or 0, 2);
+        if not tab.stick and tab.keptY then tab.scrollTo = tab.keptY; end
+    end
     if tab.wasTotal ~= total then
         if tab.stick then imgui.SetScrollHereY(1.0); else tab.newLines = (tab.newLines or 0) + 1; end
         tab.wasTotal = total;
@@ -1072,6 +1080,7 @@ local function drawLog(tab, fontSize, k, ws)
     else
         tab.stick = scrollY >= maxY - lh * 0.5;
         if tab.stick then tab.newLines = 0; end
+        tab.keptY = scrollY;
     end
     -- for the scrollbar, drawn outside this child
     tab.sv = { y = scrollY, max = maxY, view = viewH, content = total * lh, lh = lh };

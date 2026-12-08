@@ -1524,6 +1524,50 @@ test('few lines sit at the bottom of a tall log; a log at its bottom stays there
     tab.stick, tab.wasView, tab.holdStick = true, nil, nil;
 end);
 
+test('switching tabs: a tab left at its bottom comes back at its bottom; one scrolled up, where it was left',
+    function ()
+    local saved, restore = threeTabs();
+    local gen, bat = saved[1], saved[2];
+    local scroll = { y = 0, max = 0 };
+    local down = 0;
+    local ok, err = pcall(function ()
+        with({
+            GetContentRegionAvail = function () return 600, 100; end,
+            GetScrollY = function () return scroll.y; end,
+            GetScrollMaxY = function () return scroll.max; end,
+            SetScrollHereY = function () down = down + 1; scroll.y = scroll.max; end,
+            SetNextWindowScroll = function (v) if v[2] >= 0 then scroll.y = math.min(v[2], scroll.max); end end,
+        }, function ()
+            local function show(tab, y, max)
+                chat.C.store:setActive(tab);
+                scroll.y, scroll.max = y, max;   -- the log's scroll is still the last tab's
+                for _ = 1, 4 do chat.draw(2.0); end
+            end
+            show(gen, 400, 400);
+            eq(gen.stick, true, 'General at its bottom');
+            show(bat, 400, 60);                      -- Battle: fewer lines
+            eq(bat.stick, true, 'Battle at its bottom');
+            down = 0;
+            show(gen, 60, 400);                      -- back: Battle's scroll, near General's top
+            eq(down > 0, true, 'scrolled down');
+            eq(gen.stick, true, 'General at its bottom again'); eq(scroll.y, 400);
+            eq(gen.newLines or 0, 0, 'no "new lines"');
+            -- scrolled up in General, away and back: where it was left
+            scroll.y = 150;
+            for _ = 1, 3 do chat.draw(2.0); end
+            eq(gen.stick, false, 'reading back');
+            show(bat, 150, 60);
+            down = 0;
+            show(gen, 60, 400);
+            eq(down, 0, 'not pulled down');
+            eq(scroll.y, 150, 'where it was left'); eq(gen.stick, false);
+        end);
+    end);
+    for _, t in ipairs(saved) do t.holdStick, t.keptY, t.scrollTo = nil, nil, nil; t.stick = true; end
+    restore();
+    if not ok then error(err, 0); end
+end);
+
 test('Tab (ImGui\'s own focus) never opens the input line; the line is no Tab stop', function ()
     local stops = {};
     local savedKey = chat.keyDown;
