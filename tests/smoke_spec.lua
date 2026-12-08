@@ -696,6 +696,7 @@ test('dragging across a line selects it; Ctrl+C copies it without the timestamp'
         chat.draw(2.0);                                   -- lays the line out
         local line = selTab.view[1];
         eq(line.tsLen, #os.date('[%H:%M]', line.time), 'the timestamp counts in the line');
+        m.y = 30 + (selTab.short or 0);                   -- (few lines sit at the bottom of the log)
         m.click, m.down = true, true;                      -- press at the line's left edge
         chat.draw(2.0);
         m.click = false; m.x = 10 + 8 * 200;               -- drag past the line's end
@@ -730,6 +731,7 @@ test('double-click selects a word; triple-click the line', function ()
         local ts = line.tsLen;
         -- "green" starts after "[hh:mm]{Rho} sell me the " : 8 px a character in this test
         m.x = 10 + 8 * (ts + #'{Rho} sell me the ' + 2);
+        m.y = 30 + (selTab.short or 0);
         m.click, m.count = true, 2;
         chat.draw(2.0);
         m.click = false;
@@ -1088,7 +1090,7 @@ test('an item named in a line shows its tooltip when hovered', function ()
     with({ GetMousePos = function () return m.x, m.y; end }, function ()
         chat.draw(2.0);
         m.x = 10 + 8 * ((line.tsLen or 0) + 3);   -- over "Potion"
-        m.y = 10 + 21 * tab.rows.starts[#tab.view] + 5;   -- on its row (rows 21 px here)
+        m.y = 10 + (tab.short or 0) + 21 * tab.rows.starts[#tab.view] + 5;   -- on its row (rows 21 px here)
         chat.draw(2.0);
         eq(shown, 4112, 'its tooltip');
         eq(chat.C.hoverItem and chat.C.hoverItem.name, 'Potion');
@@ -1360,6 +1362,73 @@ test('classic mode: the chat leaves every line to the game\'s log, unblocked and
     chat.listeners.classicTest = nil;
     settings.enabled = true;
     if not ok then error(err, 0); end
+end);
+
+test('Esc that closes the input line is that line\'s: its press, read late, reaches neither the game nor the System '
+    .. 'menu', function ()
+    chat.C.typing = true;
+    chat.standDown();                                   -- the line closes (as Esc in it does)
+    chat.C.suppress = false;                            -- a quick tap: the key state showed it up already
+    local press = { key = 0x01, down = true, blocked = false };
+    chat.key_data(press);
+    eq(press.blocked, true, 'the press, read after the line closed');
+    local wm = { wparam = 0x1B, lparam = 0x00010001, blocked = false };
+    chat.key(wm);
+    eq(wm.blocked, true, 'its window message too');
+    local release = { key = 0x01, down = false, blocked = false };
+    chat.key_data(release);
+    eq(release.blocked, true, 'and its release');
+    -- a moment later, Esc is a new press: the game's (or the System menu's)
+    chat.C.closedAt = os.clock() - 1;
+    local later = { key = 0x01, down = true, blocked = false };
+    chat.key_data(later);
+    eq(later.blocked, false, 'a later Esc');
+    chat.key_data({ key = 0x01, down = false, blocked = false });
+    chat.C.vkHeld[0x1B], chat.C.vkHeld[0x0D], chat.C.closedAt = nil, nil, nil;
+end);
+
+test('few lines sit at the bottom of a tall log; a log at its bottom stays there when resized', function ()
+    local tab;
+    for _, t in ipairs(chat.C.store.tabs) do if t.active and not t.win then tab = t; end end
+    local view = { w = 600, h = 2000 };
+    local dummies, scrolledDown = {}, 0;
+    local scroll = { y = 0, max = 0 };
+    with({
+        GetContentRegionAvail = function () return view.w, view.h; end,
+        Dummy = function (sz) dummies[#dummies + 1] = sz[2]; end,
+        GetScrollY = function () return scroll.y; end,
+        GetScrollMaxY = function () return scroll.max; end,
+        SetScrollHereY = function () scrolledDown = scrolledDown + 1; end,
+    }, function ()
+        chat.draw(2.0); chat.draw(2.0);
+        eq(tab.short > 0, true, 'room left over');
+        local tall = false;
+        for _, h in ipairs(dummies) do if h == 2000 then tall = true; end end
+        eq(tall, true, 'the lines pushed down to the bottom: content as tall as the log');
+        -- many lines, at the bottom; then the log made shorter: still at the bottom
+        view.h = 100; scroll.y, scroll.max = 400, 400;
+        chat.draw(2.0); chat.draw(2.0);
+        eq(tab.short, 0, 'no room left over');
+        eq(tab.stick, true, 'at the bottom');
+        scrolledDown = 0;
+        view.h = 60; scroll.max = 440;                -- shrunk: the same scroll is no longer the bottom
+        chat.draw(2.0);
+        eq(tab.stick, true, 'still at the bottom');
+        eq(scrolledDown > 0, true, 'scrolled down to it');
+        eq(tab.newLines or 0, 0, 'no "new lines" shown');
+        scroll.y = 440;
+        chat.draw(2.0); chat.draw(2.0); chat.draw(2.0);
+        eq(tab.stick, true, 'and after');
+        -- scrolled up by the reader, then resized: left where they put it
+        scroll.y = 100;
+        chat.draw(2.0); chat.draw(2.0); chat.draw(2.0);
+        eq(tab.stick, false, 'reading back');
+        scrolledDown = 0;
+        view.h = 80; scroll.max = 420;
+        chat.draw(2.0);
+        eq(scrolledDown, 0, 'not pulled down');
+    end);
+    tab.stick, tab.wasView, tab.holdStick = true, nil, nil;
 end);
 
 return results;

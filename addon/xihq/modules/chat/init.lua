@@ -367,6 +367,11 @@ function M.key(e)
     local repeated = bit.band(lp, 0x40000000) ~= 0;
     local vk = e.wparam;
     if vk and C.vkHeld[vk] then
+        if not released and M.closedJustNow() then
+            e.blocked = true;   -- the press that closed the line, seen late: its release is still to come
+            dbg('swallowed the late press of vk 0x%X (it closed the input line)', vk);
+            return;
+        end
         C.vkHeld[vk] = nil;
         if released then
             e.blocked = true;
@@ -393,6 +398,10 @@ end
 local function owned() return C.typing or C.openWith ~= nil or C.opening ~= nil or C.suppress; end
 C.held = {};   -- DirectInput keys whose next release the game must not see
 C.vkHeld = {}; -- the same, for window key messages
+M.LATE = 0.25; -- seconds after the line closes in which the closing key's own press can still come in
+
+---Whether the input line closed a moment ago (M.LATE).
+function M.closedJustNow() return C.closedAt ~= nil and now() - C.closedAt < M.LATE; end
 
 -- The input line just closed. While it was open Ashita gave every key to it, so the press of the key that
 -- closed it (Enter or Esc) was never seen here; its release is still to come and the game would act on it
@@ -400,6 +409,7 @@ C.vkHeld = {}; -- the same, for window key messages
 -- clears the mark.
 local function inputClosed()
     C.suppress = true;
+    C.closedAt = now();
     for _, k in ipairs({ DIK_RETURN, DIK_NUMPADENTER, 0x01 }) do C.held[k] = true; end
     for _, vk in ipairs({ VK_RETURN, 0x1B }) do C.vkHeld[vk] = true; end
     dbg('input line closed');
@@ -525,6 +535,13 @@ function M.key_data(e)
         dbg('swallowed the late release of 0x%X', k);
         return;
     end
+    -- The press of the key that closed the line, read after it closed (a quick tap: the key state showed it up
+    -- already): that same press, not one for the game (Esc would open the System menu).
+    if k and e.down and C.held[k] and M.closedJustNow() then
+        e.blocked = true;
+        dbg('swallowed the late press of 0x%X (it closed the input line)', k);
+        return;
+    end
     -- A fresh press the game sees: any old mark on this key is stale (so its release isn't swallowed).
     if k and e.down then C.held[k] = nil; end
     if not S.enabled or not e.down then return; end
@@ -541,6 +558,9 @@ function M.key_state(e)
     if not e.data_raw then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
     if not owned() then
+        if M.closedJustNow() then
+            for k in pairs(C.held) do if p[k] ~= 0 then p[k] = 0; end end
+        end
         -- The game can also see a press in the key state; catch the opening keys there too.
         if not S.enabled then return; end
         local which = opener(p[DIK_SPACE] ~= 0, p[DIK_SLASH] ~= 0 or p[DIK_DIVIDE] ~= 0,
@@ -989,15 +1009,25 @@ local function drawLog(tab, fontSize, k, ws)
     local starts, total = tab.rows.starts, tab.rows.total;
 
     local x0, y0 = imgui.GetCursorScreenPos();
-    imgui.Dummy({ math.max(width, 1), math.max(total * lh, 1) });
+    local viewH = avail[2];
+    -- fewer lines than room: they sit at the bottom, the newest just over the input line
+    local short = math.max(0, math.floor(viewH - total * lh));
+    y0 = y0 + short;
+    tab.short = short;
+    imgui.Dummy({ math.max(width, 1), math.max(total * lh + short, 1) });
 
     local scrollY = imgui.GetScrollY();
-    local viewH = avail[2];
     local maxY = imgui.GetScrollMaxY();
     if tab.stick == nil then tab.stick = true; end
+    -- the log resized (its corner arrow, the window): one at its bottom stays there, for a frame or two after too
+    if tab.wasView and math.abs(tab.wasView - viewH) > 0.5 then tab.holdStick = 2; end
+    tab.wasView = viewH;
     if tab.wasTotal ~= total then
         if tab.stick then imgui.SetScrollHereY(1.0); else tab.newLines = (tab.newLines or 0) + 1; end
         tab.wasTotal = total;
+    elseif (tab.holdStick or 0) > 0 then
+        tab.holdStick = tab.holdStick - 1;
+        if tab.stick then imgui.SetScrollHereY(1.0); tab.newLines = 0; end
     else
         tab.stick = scrollY >= maxY - lh * 0.5;
         if tab.stick then tab.newLines = 0; end
