@@ -634,7 +634,7 @@ test('everyone\'s height, ring and box come from their bones; the tables only wh
     M.sys.now = function () return now; end
     local bones = bonesAt(10, 20, -5, 1.7, 0.35);
     M.sys.bones = function (i) reads = reads + 1; return i == 3 and bones or nil; end
-    M.shapes = {};
+    M.shapes, M.settled = {}, {};
     local hare = { idx = 3, spawn = 0x10, race = 0, size = -1, hitbox = 1.1, x = 10, y = 20, z = -5, yaw = 0 };
     ok(math.abs(M.height(hare) - (1.7 + M.SHAPE_TOP)) < 1e-6, 'height from the bones: ' .. M.height(hare));
     local r = M.radius(hare);
@@ -649,7 +649,8 @@ test('everyone\'s height, ring and box come from their bones; the tables only wh
     for k = 1, 30 do bones[#bones + 1] = { x = 10 - 0.05 * k, h = -5.2, y = 20 }; end
     now = now + M.SHAPE_EVERY;
     ok(M.radius(hare) < 0.5, 'a tail: ' .. M.radius(hare));
-    -- facing unknown: as far out as nine in ten of the bones
+    -- facing unknown: as far out as nine in ten of the bones (a fresh start: what it held is forgotten)
+    M.settled = {};
     local noYaw = { idx = 3, spawn = 0x10, race = 0, size = -1, hitbox = 1.1, x = 10, y = 20, z = -5 };
     bones = bonesAt(10, 20, -5, 1.7, 0.35, 3.0);
     now = now + M.SHAPE_EVERY;
@@ -714,21 +715,42 @@ test('a creature in front hides what is behind it by the box round its bones, so
     M.shapes = {};
 end);
 
-test('the top rises at once and falls back slowly (wings flapping don\'t bob the arrow)', function ()
+test('the arrow and ring hold still while an idle tail sways; they settle on the most it reached', function ()
     local savedNow, savedBones = M.sys.now, M.sys.bones;
-    local now, tall = 100, 2.8;
+    local now, tall, wide = 100, 0.7, 0.3;
     M.sys.now = function () return now; end
-    M.sys.bones = function () return bonesAt(0, 0, 0, tall, 0.3); end
-    M.shapes = {};
-    local wy = { idx = 12, spawn = 0x102, race = 0, size = -1, hitbox = 0.8, x = 0, y = 0, z = 0, yaw = 0 };
-    local high = M.height(wy);
-    tall = 2.0; now = now + M.SHAPE_EVERY;
-    local after = M.height(wy);
-    ok(math.abs(after - (high - M.TOP_FALL * M.SHAPE_EVERY)) < 1e-6, ('falls slowly: %.3f -> %.3f'):format(high, after));
-    tall = 3.2; now = now + M.SHAPE_EVERY;
-    ok(math.abs(M.height(wy) - (3.2 + M.SHAPE_TOP)) < 1e-6, 'rises at once');
+    M.sys.bones = function () return bonesAt(0, 0, 0, tall, wide); end
+    M.shapes, M.settled = {}, {};
+    local carby = { idx = 12, spawn = 0x102, race = 0, size = -1, hitbox = 0.8, x = 0, y = 0, z = 0, yaw = 0,
+        name = 'Carbuncle' };
+    local seen = {};
+    local function step(t2, w2)
+        tall, wide = t2, w2; now = now + M.SHAPE_EVERY;
+        local h, r = M.height(carby), M.radius(carby);
+        seen[#seen + 1] = { h, r };
+        return h, r;
+    end
+    -- the first seconds: grows to the most
+    step(0.7, 0.3); step(0.78, 0.36);
+    local h1, r1 = step(0.72, 0.32);
+    ok(math.abs(h1 - (0.78 + M.SHAPE_TOP)) < 1e-6, 'grown to the most: ' .. h1);
+    -- then swaying for a long while: never moves except when a stretch ends
+    local changes, lastH, lastR = 0, h1, r1;
+    for i = 1, math.floor(3 * M.HOLD / M.SHAPE_EVERY) do
+        local h, r = step(0.68 + 0.1 * (i % 2), 0.3 + 0.06 * (i % 3) / 2);
+        if h ~= lastH or r ~= lastR then changes = changes + 1; end
+        lastH, lastR = h, r;
+    end
+    ok(changes <= 4, 'held still: ' .. changes .. ' changes');
+    -- arms raised (a big rise): at once
+    local h = step(1.4, 0.3);
+    ok(math.abs(h - (1.4 + M.SHAPE_TOP)) < 1e-6, 'a big rise at once: ' .. h);
+    -- someone else in the slot: starts over
+    carby.name = 'Ifrit';
+    h = step(3.0, 1.2);
+    ok(math.abs(h - (3.0 + M.SHAPE_TOP)) < 1e-6, 'new one: ' .. h);
     M.sys.now, M.sys.bones = savedNow, savedBones;
-    M.shapes = {};
+    M.shapes, M.settled = {}, {};
 end);
 
 return results;

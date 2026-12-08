@@ -237,7 +237,12 @@ M.SHAPE_PAD = 0.1;      -- yalms past the outermost bones, round the body
 M.SHAPE_FAR = 12;       -- yalms: bones further from the feet than this are not this one's (no shape)
 M.REACH_SHARE = 0.9;    -- reach: as far out as this share of the bones (not a lone wing tip)
 M.HOVER = 0.35;         -- yalms: a lowest bone under this stands on the ground (ankles); over it, it hovers
-M.TOP_FALL = 0.4;       -- yalms a second the top may fall (it rises at once)
+-- The arrow's height and the ring's size hold still: the most they reached over a while (an idle tail, ears or
+-- wings swaying don't move them). The first M.SETTLE seconds they grow as the bones are read; after, each is the
+-- most over the last M.HOLD seconds, changing only when a stretch ends, or at once when a read is M.JUMP more
+-- (arms raised in an emote). The box that hides the ring follows the bones as read.
+M.SETTLE, M.HOLD, M.JUMP = 2, 20, 0.3;
+M.settled = {};
 M.shapes = {};
 
 ---e's shape from its bones, nil when they can't be read: { top, low (yalms over the feet), u0, u1 (behind and
@@ -271,6 +276,37 @@ function M.shapeOf(e, bones)
     return sh;
 end
 
+---Hold sh's top, across and reach still (see M.SETTLE): sh changed in place.
+function M.steady(e, sh, t)
+    local owner = tostring(e.name) .. ':' .. tostring(e.spawn);
+    local s = M.settled[e.idx];
+    if not s or s.owner ~= owner or t < (s.from or t) then
+        s = { owner = owner, from = t, len = M.SETTLE };
+        M.settled[e.idx] = s;
+    end
+    local keys = { 'top', 'across', 'reach' };
+    local w = s.window or {};
+    s.window = w;
+    for _, k in ipairs(keys) do
+        if sh[k] then w[k] = math.max(w[k] or sh[k], sh[k]); end
+    end
+    local first = not s.shown;
+    if first then s.shown = {}; end
+    for _, k in ipairs(keys) do
+        local v = sh[k];
+        if v then
+            -- the first stretch: grow as read; after: at once only for a big rise
+            if first or s.len == M.SETTLE then s.shown[k] = math.max(s.shown[k] or v, v);
+            elseif v > (s.shown[k] or 0) + M.JUMP then s.shown[k] = v; end
+        end
+    end
+    if t - s.from >= s.len then   -- a stretch over: the most it reached, held for the next
+        for _, k in ipairs(keys) do if w[k] then s.shown[k] = w[k]; end end
+        s.from, s.len, s.window = t, M.HOLD, nil;
+    end
+    for _, k in ipairs(keys) do if sh[k] and s.shown[k] then sh[k] = s.shown[k]; end end
+end
+
 ---e's shape (kept M.SHAPE_EVERY seconds), nil when its bones can't be read.
 function M.shape(e)
     if not e or not e.idx then return nil; end
@@ -280,8 +316,7 @@ function M.shape(e)
         local ok, bones = pcall(M.sys.bones, e.idx);
         local okS, sh = pcall(M.shapeOf, e, ok and bones or nil);
         sh = okS and sh or nil;
-        -- the top falls back slowly (wings flapping, an emote's arms up don't bob the arrow); it rises at once
-        if sh and c and c.sh and t >= c.at then sh.top = math.max(sh.top, c.sh.top - M.TOP_FALL * (t - c.at)); end
+        if sh then M.steady(e, sh, t); end
         c = { at = t, sh = sh };
         M.shapes[e.idx] = c;
     end
