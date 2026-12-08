@@ -1562,6 +1562,76 @@ test('locked on a far target: the camera comes round behind the character, keeps
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+test('a strafe during a left look stays a strafe (it ran forward), locked on or not; the left button alone never moves', function ()
+    local LSHIFT, A, W = 0x2A, 0x1E, 0x11;
+    for _, locked in ipairs({ 0, 1 }) do
+        fresh(1, 0.3);
+        af.running, af.lockedOn = 0, locked;
+        player.yaw = camera.headingFor(1);
+        leftDrag(100);
+        eq(camera.L.looking, 'lmb', 'looking');
+        local k = keys({});
+        eq(af.running, 0, 'the left button alone: no move');
+        k = keys({ A, LSHIFT });                                   -- Q (or A locked on): A with the game's strafe
+        eq(k[A], 0x80, 'locked ' .. locked .. ': A reaches the game');
+        eq(k[LSHIFT], 0x80, 'with its Shift');
+        eq(af.running, 0, 'no auto-run turning the character to run that way');
+        if locked == 1 then
+            k = keys({ W });
+            eq(k[W], 0x80, "locked on: W too is the game's, round the target");
+            eq(af.running, 0);
+        else
+            k = keys({ W });
+            eq(k[W], 0, 'not locked, no strafe: free look runs it the way it was going');
+            eq(af.running, 1, 'with auto-run');
+            k = keys({ W, LSHIFT });
+            eq(k[W], 0x80, 'Shift held: the game moves it, keeping its facing');
+            eq(af.running, 0, 'auto-run let go');
+        end
+        keys({});
+        buttons[1] = nil; mouse(0x202);
+        af.lockedOn = 0;
+    end
+end);
+
+test('locked on, a left look let go stays where it was left until the character moves; the lock stays on', function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    local px = 0.6;
+    entity.GetLocalPositionX = function () return px; end;
+    entity.GetLocalPositionY = function () return 0.2; end;
+    fresh(1.5, 0.3);
+    camera.lockTarget = function () return 20.6, 0.2; end
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5;
+    cursor.x = cursor.x + 30; camera.update();
+    buttons[2] = nil; mouse(0x205);
+    af.lockedOn = 1;
+    for _ = 1, 40 do clock = clock + 0.05; camera.update(); end
+    near(camera.O.yaw, math.pi, 'framed by the lock', 0.02);
+    leftDrag(200);
+    buttons[1] = nil; mouse(0x202);
+    local left = camera.O.yaw;
+    eq(math.abs(orbit.angleDiff(left, math.pi)) > 0.3, true, 'turned away by the look');
+    for _ = 1, 40 do clock = clock + 0.05; camera.update(); end
+    near(camera.O.yaw, left, 'standing: stays where it was left');
+    eq(camera.lockView.on, true, 'still locked on');
+    keys({ 0x11 });                                            -- moving
+    for _ = 1, 40 do clock = clock + 0.05; keys({ 0x11 }); camera.update(); end
+    keys({});
+    near(camera.O.yaw, math.pi, 'moving: the lock frames it again', 0.02);
+    -- the same with the character moved some other way (pushed, the game's auto-run)
+    leftDrag(200);
+    buttons[1] = nil; mouse(0x202);
+    left = camera.O.yaw;
+    for _ = 1, 10 do clock = clock + 0.05; camera.update(); end
+    near(camera.O.yaw, left, 'stays');
+    px = 1.6;
+    for _ = 1, 40 do clock = clock + 0.05; camera.update(); end
+    near(camera.O.yaw, math.pi, 'moved: framed again', 0.02);
+    af.lockedOn = 0;
+    camera.lockTarget = function () return nil; end
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+end);
+
 -- Every debug line runs (a bad format string there unloads the add-on in game).
 test('with /xihq debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
     local dbg = require('lib.debug');

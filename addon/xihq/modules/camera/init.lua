@@ -543,7 +543,7 @@ function M.lockFrame(dt)
             local lean = math.min(d * LOCK_LEAN, LOCK_LEAN_MAX, O.dist * 0.5);
             bx, by = dx / d * lean, dy / d * lean;
             back = math.max(0, math.min(LOCK_BACK_MAX, (d - LOCK_FAR) * LOCK_BACK));
-            if not L.looking then
+            if not L.looking and not L.lockHeld then
                 local y = O.yaw + orbit.angleDiff(math.atan2(-dy, -dx), O.yaw) * a;   -- behind, toward it
                 O.yaw = math.atan2(math.sin(y), math.cos(y));
             end
@@ -983,6 +983,7 @@ end
 local EASE_TIME = 0.12;   -- seconds for the camera to come about two thirds of the way back
 
 local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
+local DIK_LSHIFT, DIK_RSHIFT = 0x2A, 0x36;
 
 local function stopAutoRun(why)
     L.steerRun, L.runYawNow, L.runYawSent = nil, nil, nil;
@@ -1033,7 +1034,7 @@ local function begin(which)
         L.free = { runYaw = O.yaw };
     end
     if L.free then L.free.waiting = nil; end
-    L.easing = nil;
+    L.easing, L.lockHeld = nil, nil;
     debug.log('look on (%s) at %d,%d; centre %d,%d reach %d; moving the cursor with %s', which, x, y, cx, cy, reach,
         M.sys.move[W.method] and M.sys.move[W.method].name or 'nothing');
 end
@@ -1041,6 +1042,7 @@ end
 local function stop(why)
     if not L.looking then return; end
     debug.log('look off (%s)', why);
+    local was = L.looking;
     L.looking = nil;
     showCursor();
     -- a button let go where its release never came here: its release is no longer to keep from the game
@@ -1048,7 +1050,13 @@ local function stop(why)
     if not held(VK_RBUTTON) then L.hiddenDown.r = nil; end
     if L.click then warp(L.click[1], L.click[2]); end
     L.click, L.last, L.warpFrom = nil, nil, nil;
-    if L.free then
+    if was == 'lmb' and M.lockView.on then
+        -- locked on: the camera stays where the left button left it until the character moves (M.update), then
+        -- the lock's framing comes back; the lock itself stays on
+        endFree();
+        local x, y = playerXY();
+        L.lockHeld = { at = x and { x = x, y = y } or nil };
+    elseif L.free then
         if not S.ease_back then
             endFree();
         elseif L.autoRun then
@@ -1382,13 +1390,12 @@ end
 -- How far the character may be moved after a look, standing (a nudge, a slope), before that is moving.
 local MOVED_AFTER_LOOK = 0.1;
 
----True when the character moves after a look let go standing still, other than by the movement keys (M.key_state
----sees those): the game's auto-run, a jump, being moved.
-local function movedSinceLook()
+---True when the character moves after a look let go standing still (at: where it stood then), other than by the
+---movement keys (M.key_state sees those): the game's auto-run, a jump, being moved.
+local function movedSinceLook(at)
     local okR, running = pcall(function () return autoFollow():GetIsAutoRunning() ~= 0; end);
     if okR and running and not L.autoRun then return true; end
     if bodyLift() ~= 0 then return true; end
-    local at = L.free.at;
     local x, y = playerXY();
     return at ~= nil and x ~= nil and (x - at.x) ^ 2 + (y - at.y) ^ 2 > MOVED_AFTER_LOOK * MOVED_AFTER_LOOK;
 end
@@ -1404,6 +1411,12 @@ function M.update()
     local dt = L.lastT and math.min(math.max(t - L.lastT, 0), 0.1) or 0;
     L.lastT = t;
     follow(dt, O.active and O.yaw or nil);
+    -- locked on, a left look let go: held where it was left until the character moves (keys, turning, auto-run, a
+    -- jump, being moved) or the lock ends
+    if L.lockHeld and (not M.lockView.on or L.moveKeys or M.turnInput() ~= 0 or movedSinceLook(L.lockHeld.at)) then
+        L.lockHeld = nil;
+        debug.log('locked on: moving, the lock frames the view again');
+    end
     M.lockFrame(dt);
     traceSteer('present', dt);
 
@@ -1440,7 +1453,7 @@ function M.update()
     elseif M.lockView.on then
         -- locked on: the lock brings the camera round (M.lockFrame), and the game moves the character round the target
         if L.free then endFree(); end
-    elseif L.free and L.free.waiting and movedSinceLook() then
+    elseif L.free and L.free.waiting and movedSinceLook(L.free.at) then
         L.free.waiting = nil;
         L.free.runYaw = M.behindCharacter();
         L.easing = L.free.runYaw;
@@ -1524,7 +1537,18 @@ function M.key_state(e)
         p[DIK_W] = 0x80;
     end
 
-    if L.free then
+    L.moveKeys = p[DIK_W] >= 0x80 or p[DIK_S] >= 0x80 or p[DIK_A] >= 0x80 or p[DIK_D] >= 0x80;
+    -- During free look a strafe (Shift with a movement key: XIHQ's Q/E, its back-up, the game's own) and any move
+    -- while locked on stay the game's: run with auto-run they turned the character to run that way (it ran
+    -- "forward" instead of sideways, and off its circle round the target).
+    local gameMoves = L.free and (M.lockedOn() or M.strafing() or p[DIK_LSHIFT] >= 0x80 or p[DIK_RSHIFT] >= 0x80);
+    if gameMoves then
+        if L.free.waiting and L.moveKeys then
+            L.free.waiting = nil;
+            if not M.lockView.on then L.free.runYaw = M.behindCharacter(); L.easing = L.free.runYaw; end
+        end
+        if L.autoRun then stopAutoRun('free look: a strafe or the lock moves the character'); end
+    elseif L.free then
         local fwd = (p[DIK_W] >= 0x80 and 1 or 0) - (p[DIK_S] >= 0x80 and 1 or 0);
         local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
         p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
