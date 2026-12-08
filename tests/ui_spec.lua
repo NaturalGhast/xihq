@@ -9376,6 +9376,18 @@ test('Treasure Pool: shown while the pool has items, opened by a drop; Lot, Pass
     eq(packets[3].id, 0x041); eq(packets[3].data[5], 3, 'slot 3');
     clickId = '##loothead'; frames(1); clickId = nil;
     eq(lw.V.open, false, 'the title folds it');
+    -- Esc folds it too, once no framed window is left to close
+    lw.V.open = true;
+    for _, d in ipairs(wm.list) do if not d.hud and wm.isOpen(d.id) then wm.close(d.id); end end
+    eq(wm.escape(), true, 'Esc taken');
+    eq(lw.V.open, false, 'Esc folds it');
+    -- a drop: a new ImGui window, so it is above the hotbars
+    local gen = lw.V.gen;
+    find(4, 4112);
+    eq(lw.V.gen, gen + 1, 'drawn as a new window');
+    eq(wm.defs.loot.imguiId(), 'loot' .. lw.V.gen);
+    lw.V.open = false;
+    gone(4);
     frames(1); noErrors();
     eq(wm.hudInfo.loot.show, true, 'folded: still a line');
     -- the setting off: a drop leaves it folded

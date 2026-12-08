@@ -32,7 +32,10 @@ local PAD   = 14;
 ---       the title bar, left of the close button; titleReserve: their width at 1080p, kept from dragging),
 ---       hud = true (no frame or title: a bar, list or gauge that stays up; not closed by Esc),
 ---       dock = fn(sw, sh) -> x, y, h or nil (kept against another window; dragging it moves that one: dockTo),
----       closeWith = id (closes when that window does) }
+---       closeWith = id (closes when that window does),
+---       escape = fn() -> true when it took an Esc (a HUD element that folds: after the framed windows),
+---       imguiId = fn() -> its ImGui name (a HUD element that comes above the others: a new name makes a new
+---       window, which ImGui puts on top) }
 function M.register(def)
     M.defs[def.id] = def;
     M.list[#M.list + 1] = def;
@@ -105,6 +108,12 @@ function M.escape()
         if M.isOpen(id) and not M.defs[id].hud and not M.defs[id].fixed then
             M.close(id);
             return true;
+        end
+    end
+    for _, def in ipairs(M.list) do
+        if def.hud and def.escape and M.isOpen(def.id) and (not def.visible or def.visible()) then
+            local ok, took = pcall(def.escape);
+            if ok and took then return true; end
         end
     end
     return false;
@@ -610,7 +619,7 @@ local function drawHud(def, st, sw, sh)
     if not ed and M.overFramed() then flags = bit.bor(flags, ImGuiWindowFlags_NoInputs); end   -- the window's click
     local info = M.hudInfo[def.id] or {};
     info.x, info.y, info.w, info.h, info.s = x, y, w, h, s;
-    local began = imgui.Begin('###xihq_hud_' .. def.id, { true }, flags);
+    local began = imgui.Begin('###xihq_hud_' .. (def.imguiId and def.imguiId() or def.id), { true }, flags);
     info.began = began;
     local saveS = theme.s;
     theme.s = s;

@@ -15,10 +15,10 @@ local items = require('modules.ui.windows.itemtip');
 local loot  = require('modules.ui.loot');
 
 local M = { S = nil };
-local V = { open = false };   -- open: the list shown (else the one-line notice)
+local V = { open = false, gen = 0 };   -- open: the list shown (else the one-line notice); gen: its ImGui window
 M.V = V;
 
-M.W, M.HEAD, M.ROW, M.FOOT = 400, 32, 56, 40;
+M.W, M.HEAD, M.ROW, M.FOOT = 400, 32, 50, 40;
 M.ICON, M.BTN_W, M.BTN_H = 40, 54, 24;
 M.NOTE_FOR = 5;
 
@@ -129,7 +129,7 @@ local function row(dl, it, x, y, w, now, out, me)
     end
     W.textRight(dl, tx + tw, barY - 6 * s, tt, timeCol, 12, 'number');
     -- yours, then the best (or that it goes on the next drop)
-    local ly = y + 34 * s;
+    local ly = y + 33 * s;
     local mine, mineCol;
     if it.mine == loot.PASSED then mine, mineCol = 'Passed', theme.C.dim;
     elseif it.mine then mine, mineCol = 'Lot ' .. it.mine, theme.C.good;
@@ -155,6 +155,9 @@ end
 local function draw(win)
     local s = win.s;
     local dl = win.dl or imgui.GetWindowDrawList();
+    -- solid under the panel: nothing beneath shows through
+    dl:AddRectFilled({ win.x + 2 * s, win.y + 2 * s }, { win.x + win.w - 2 * s, win.y + win.h - 2 * s },
+        theme.u32(theme.C.bgDark, 0.97), 6 * s);
     theme.panel(dl, win.x, win.y, win.x + win.w, win.y + win.h);
     local y = header(dl, win.x, win.y, win.w);
     if not V.open then return; end
@@ -182,18 +185,25 @@ end
 
 M.def = {
     id = 'loot', label = 'Treasure Pool', hud = true, w = M.W, h = M.HEAD,
-    x = 0.80, y = 0.36, anchorY = 0,
+    -- right, under the minimap: ten rows clear the hotbars and the Main Menu
+    x = 0.985, anchorX = 1, y = 0.27, anchorY = 0,
     height = M.height,
     draw = draw,
     visible = function () return loot.count() > 0; end,
+    -- Esc folds it (the list goes; the line stays)
+    escape = function () if V.open then V.open = false; return true; end return false; end,
+    -- above the HUD: a new ImGui window each time something drops
+    imguiId = function () return 'loot' .. V.gen; end,
 };
+
+local function toFront() V.gen = V.gen + 1; end
 
 ---settings: XIHQ's ui settings. A drop opens the list (unless turned off); the pool emptied folds it again.
 function M.init(settings)
     M.S = settings;
-    loot.onDrop = function () if M.autoOpen() then V.open = true; end end
+    loot.onDrop = function () toFront(); if M.autoOpen() then V.open = true; end end
     -- the game's own pool came up anyway (closed): XIHQ's list instead
-    loot.onNative = function () V.open = true; end
+    loot.onNative = function () toFront(); V.open = true; end
 end
 
 ---Every frame: an empty pool folds the list, so the next drop follows the setting.

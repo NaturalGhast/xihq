@@ -533,7 +533,7 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'own_shop', "Shops in XIHQ's window", nil, ownChanged, nil, true);
     toggle(ctx, u, 'own_auction', "Auction House in XIHQ's window", nil, ownChanged, nil, true);
     toggle(ctx, u, 'own_trade', "Trading in XIHQ's window", nil, ownChanged, nil, true);
-    toggle(ctx, u, 'loot_open', 'Open the Treasure Pool on a drop', 'Off: a one-line notice.', nil, nil, true);
+    toggle(ctx, u, 'loot_open', 'Open the Treasure Pool on a drop', 'Off: it stays folded.', nil, nil, true);
     toggle(ctx, u, 'talk', 'NPC dialogue in its own box');
     toggle(ctx, u, 'balloons', 'Speech balloons over heads',
         'NPCs, trusts and pets, outside events.', nil, nil, true);

@@ -132,8 +132,8 @@ When something drops, the **Treasure Pool** opens on its own and lists what's in
 - When the pool is full (10/10), the next drop pushes out the oldest item that isn't Rare or Ex. That item
   shows *Out on next drop*.
 
-Click its title to fold it to one line: the count and the time left on the soonest item. Click again to
-open it. It goes when the pool is empty. Move and size it in [HUD Layout](hud-layout.md) (*Treasure Pool*).
+Click its title, or press Esc, to fold it to one line: the count and the time left on the soonest item.
+Click the title again to open it. It goes when the pool is empty. Move and size it in [HUD Layout](hud-layout.md) (*Treasure Pool*).
 
 The game prints finds, lots and results in chat as usual. Nothing is lotted or passed unless you click.
 Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn show as `—`.
@@ -226,7 +226,7 @@ server module. Areas it can't learn show as not known.
 | Tab cycles enemies (Shift+Tab: back) | Off: Tab is the game's own. |
 | Click someone to target them | Off: clicks are the game's. |
 | Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
-| Open the Treasure Pool on a drop | Off: it stays a one-line notice until clicked. See [Treasure Pool](#treasure-pool). |
+| Open the Treasure Pool on a drop | Off: it stays folded to one line until clicked. See [Treasure Pool](#treasure-pool). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
 | Hide during events and cutscenes | XI:HQ's windows and HUD step aside while an event runs. The game's own HUD stays hidden too. |
 | Your name | Over your head: shown, hidden in cutscenes, or hidden. |
