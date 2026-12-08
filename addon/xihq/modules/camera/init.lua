@@ -368,7 +368,7 @@ M.sys = {
         { name = 'SetPhysicalCursorPos', fn = function (x, y)
             if ffi.C.SetPhysicalCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
         end },
-        { name = 'SendInput', fn = function (x, y)
+        { name = 'SendInput', later = true, fn = function (x, y)   -- (queued: the cursor gets there later)
             -- An absolute move over the whole virtual desktop, in 0..65535.
             local vx, vy = ffi.C.GetSystemMetrics(76), ffi.C.GetSystemMetrics(77);
             local vw, vh = ffi.C.GetSystemMetrics(78), ffi.C.GetSystemMetrics(79);
@@ -426,15 +426,53 @@ end
 local W = { method = 1, fails = 0, proven = false };
 M.W = W;
 
-local function warp(x, y)
-    local m = M.sys.move[W.method];
-    if not m then return false; end
-    local err = m.fn(x, y);
-    if err and debug.on then debug.log('cursor: %s failed (error %d)', m.name, err); end
-    return true;
+local function dist2(x, y, p) local dx, dy = x - p[1], y - p[2]; return dx * dx + dy * dy; end
+
+local function nextMethod()
+    debug.log('cursor: %s did not move it', M.sys.move[W.method].name);
+    W.method, W.fails = W.method + 1, 0;
+    if not M.sys.move[W.method] then debug.log('cursor: no way of moving it works; it may stop at the screen edge'); end
 end
 
-local function dist2(x, y, p) local dx, dy = x - p[1], y - p[2]; return dx * dx + dy * dy; end
+---Sends the cursor to x, y. 'moved': seen there at once; 'sent': by a way that gets there later (checked next
+---frame, in motion); nil: it didn't move (blocked), or no way works.
+local function warp(x, y)
+    local m = M.sys.move[W.method];
+    if not m then return nil; end
+    local err = m.fn(x, y);
+    if err and debug.on then debug.log('cursor: %s failed (error %d)', m.name, err); end
+    if m.later then return 'sent'; end
+    -- Checked at once: a pointer that puts the cursor back later (below) mustn't make a way that works look blocked
+    -- (in game it did: SetCursorPos was given up after the cursor was put back twice).
+    local nx, ny = cursorPos();
+    if dist2(nx, ny, { x, y }) <= 4 then
+        if not W.proven then W.proven = true; debug.log('cursor: %s works', m.name); end
+        W.fails = 0;
+        return 'moved';
+    end
+    W.fails = W.fails + 1;
+    if not W.proven and W.fails >= 2 then nextMethod(); end
+    return nil;
+end
+
+-- A pointer that says where it is, not how far it moved (a pen or touch screen, a remote desktop or game stream
+-- such as Moonlight, automation) puts the cursor back where it points at its next move: sent to the centre, the
+-- cursor came back to where it was, and that read as a move of the whole way (in game: +717 px a few times a
+-- second, and the camera spun round). Seen back within SNAP_NEAR of where it was, SNAP_TIME after a move to the
+-- centre, it is such a pointer: the move is measured from there, and the cursor is left where it is for the rest
+-- of the look (L.absolute: it may stop at the screen's edge).
+local SNAP_NEAR, SNAP_TIME = 150, 0.5;
+
+---Keeps the cursor near the centre: sends it there from x, y.
+local function recentre(x, y)
+    local r = warp(L.centre[1], L.centre[2]);
+    if r == 'moved' then
+        L.snap = { x, y, till = M.sys.now() + SNAP_TIME };
+        L.last = { L.centre[1], L.centre[2] };
+    elseif r == 'sent' then
+        L.warpFrom = { x, y };
+    end
+end
 
 ---How far the mouse moved since last frame; keeps the cursor near the centre.
 local function motion()
@@ -453,20 +491,25 @@ local function motion()
         else
             dx, dy = x - L.warpFrom[1], y - L.warpFrom[2];
             W.fails = W.fails + 1;
-            if not W.proven and W.fails >= 2 then
-                debug.log('cursor: %s did not move it', M.sys.move[W.method].name);
-                W.method, W.fails = W.method + 1, 0;
-                if not M.sys.move[W.method] then debug.log('cursor: no way of moving it works; it may stop at the screen edge'); end
-            end
+            if not W.proven and W.fails >= 2 then nextMethod(); end
         end
         L.warpFrom = nil;
     else
         dx, dy = x - L.last[1], y - L.last[2];
+        local s = L.snap;
+        if s and M.sys.now() < s.till and dist2(x, y, s) <= SNAP_NEAR * SNAP_NEAR
+            and dx * dx + dy * dy > (L.reach / 2) ^ 2 then
+            -- put back where it was: a pointer that says where it is (above)
+            dx, dy = x - s[1], y - s[2];
+            if not L.absolute then
+                L.absolute = true;
+                debug.log('cursor: put back where it was after a move to the centre (%d,%d): a pointer that says where it is; left where it is for this look', x, y);
+            end
+        end
     end
+    if L.snap and (L.absolute or M.sys.now() >= L.snap.till) then L.snap = nil; end
     L.last = { x, y };
-    if dist2(x, y, L.centre) > L.reach * L.reach and warp(L.centre[1], L.centre[2]) then
-        L.warpFrom = { x, y };
-    end
+    if not L.absolute and dist2(x, y, L.centre) > L.reach * L.reach then recentre(x, y); end
     return dx, dy;
 end
 
@@ -1064,11 +1107,11 @@ local function begin(which)
     L.click = { x, y };
     local cx, cy, reach = M.sys.centre(x, y);
     L.centre, L.reach = { cx, cy }, reach;
-    L.last, L.warpFrom = { x, y }, nil;
+    L.last, L.warpFrom, L.snap, L.absolute = { x, y }, nil, nil, nil;
     L.logged = {};
     hideCursor();
     -- Start from the middle, so the cursor has room every way.
-    if dist2(x, y, L.centre) > 4 and warp(cx, cy) then L.warpFrom = { x, y }; end
+    if dist2(x, y, L.centre) > 4 then recentre(x, y); end
     local addr = cameraAddr();
     if addr and not O.active then takeOver(addr); end
     if which == 'lmb' and S.lmb_free and not L.free then
@@ -1090,7 +1133,7 @@ local function stop(why)
     if not held(VK_LBUTTON) then L.hiddenDown.l = nil; end
     if not held(VK_RBUTTON) then L.hiddenDown.r = nil; end
     if L.click then warp(L.click[1], L.click[2]); end
-    L.click, L.last, L.warpFrom = nil, nil, nil;
+    L.click, L.last, L.warpFrom, L.snap, L.absolute = nil, nil, nil, nil, nil;
     if was == 'lmb' and M.lockView.on then
         -- locked on: the camera stays where the left button left it until the character moves (M.update), then
         -- the lock's framing comes back; the lock itself stays on

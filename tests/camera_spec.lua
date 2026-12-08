@@ -1143,6 +1143,32 @@ test('when a way of moving the cursor is blocked, the next one is tried, and not
     moveWorks[1] = true;
 end);
 
+test('a pointer that says where it is (a stream, a pen) puts the cursor back: no spin, and the way that moves it kept', function ()
+    camera.W.method, camera.W.fails, camera.W.proven = 1, 0, true;
+    fresh(0, 0.3);
+    local px = 1500;                                           -- where the pointer is
+    cursor.x = px;
+    buttons[2] = true; mouse(0x204);
+    eq(cursor.x, 1000, 'sent to the centre');
+    local y0 = drawn();
+    for i = 1, 12 do
+        px = px + 10;
+        if i % 3 == 0 then cursor.x = px; end                  -- its moves come every few frames: the cursor back where it points
+        camera.update();
+    end
+    near((drawn()), y0 - 120 * per, 'turned by the 120 px it moved, not the jump back');
+    eq(cursor.x, px, 'left where it points for this look');
+    eq(camera.W.method, 1, 'SetCursorPos kept: it works');
+    buttons[2] = nil; mouse(0x205);
+    -- a mouse again: the next look sends it to the centre as before
+    cursor.x = 1500;
+    buttons[2] = true; mouse(0x204);
+    eq(cursor.x, 1000, 'sent to the centre again');
+    for _ = 1, 10 do cursor.x = cursor.x + 50; camera.update(); end
+    eq(math.abs(cursor.x - 1000) <= 300, true, 'kept near the centre');
+    buttons[2] = nil; mouse(0x205);
+end);
+
 -- ---------------------------------------------------------------- left button
 test('a left press is held back: a plain click is given to the game after, a drag never reaches it', function ()
     fresh(0, 0.3);
