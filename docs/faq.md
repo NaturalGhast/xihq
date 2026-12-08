@@ -7,6 +7,7 @@
 - [How do I get the normal XI interface back?](#how-do-i-get-the-normal-xi-interface-back)
 - [What if the game froze or went black when XI:HQ loaded?](#what-if-the-game-froze-or-went-black-when-xihq-loaded)
 - [What if I'm using XIUI, Minimap or other UI add-ons?](#what-if-im-using-xiui-minimap-or-other-ui-add-ons)
+- [Can I bring my XIUI hotbars over?](#can-i-bring-my-xiui-hotbars-over)
 - [Does XI:HQ lot or pass for me?](#does-xihq-lot-or-pass-for-me)
 - [Can I change the keys?](#can-i-change-the-keys)
 - [How do I jump?](#how-do-i-jump)
@@ -118,6 +119,13 @@ plugin (Minimap): to turn it off, take `/load minimap` out of `Ashita\scripts\de
 
 What XI:HQ turns off stays off, in classic mode and after XI:HQ unloads, until you load it again by hand
 (`/addon load xiui`). `/xihq others` lists them and asks again.
+
+## Can I bring my XIUI hotbars over?
+
+Yes: every job pair's bars, with their macros and icons. XI:HQ offers it once, the first time a character
+with XIUI hotbars loads. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`. Where you
+already have hotbars, it asks **Merge**, **Replace** or **Skip**. The crossbar and pet palettes don't come
+over. See [Bring over your XIUI hotbars](hotbars.md#bring-over-your-xiui-hotbars).
 
 ## Does XI:HQ lot or pass for me?
 

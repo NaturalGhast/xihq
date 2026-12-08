@@ -6,7 +6,7 @@
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
 
-**Status: beta test (0.9.1.1).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+**Status: beta test (0.9.2).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues)
 (**Bug report** template), with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
@@ -76,9 +76,10 @@ reads them from your own XIV installation.
 - **Hotbars**: ten bars of twelve, pages, a set for each job and support job, a lock, recast sweeps, and
   skillchain and magic burst highlights. **Items**, **gear** and **gear sets** go on them too: items show
   their count, and gear equips (a Warp Ring equips, then is used). A spell or ability turns red while
-  your target is out of its reach. **Coming from XIUI?** XI:HQ can bring your XIUI hotbars over: it
-  offers once on first load, or use **Settings > Hotbars > From XIUI**
-  ([`/xihq import xiui`](docs/hotbars.md#bring-over-your-xiui-hotbars)). [More](docs/hotbars.md)
+  your target is out of its reach. [More](docs/hotbars.md)
+- **Coming from XIUI?** XI:HQ brings your XIUI hotbars over: every job pair's bars, with their macros and
+  icons. It offers once on first load; later, **Settings > Hotbars > From XIUI** or `/xihq import xiui`.
+  [More](docs/hotbars.md#bring-over-your-xiui-hotbars)
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/520c848d-4886-4fc8-902d-90186cae2951" alt="A fight in East Ronfaure: a Paralyze cast bar, the Wild Rabbit's target bar, two hotbars and the Battle chat tab" width="100%"><br>
@@ -166,7 +167,7 @@ reads them from your own XIV installation.
 
 ### From a release (Windows; Linux and Steam Deck untried)
 
-1. Download the latest release, `xihq-0.9.1.1.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.2.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
@@ -217,6 +218,9 @@ out of `Ashita\scripts\default.txt`. What XI:HQ turns off stays off, in classic 
 unloading XI:HQ too, until you load it by hand (`/addon load xiui`). `/xihq others` lists
 them and asks again. To keep XIUI instead, turn off its party list,
 target bar and hotbars, or XI:HQ's (`/xihq ui off`).
+
+Switching from XIUI? XI:HQ offers to bring its hotbars over on the first load:
+[Bring over your XIUI hotbars](docs/hotbars.md#bring-over-your-xiui-hotbars).
 
 ## The XIV look (optional)
 
@@ -274,6 +278,7 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 | `/xihq ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
 | `/xihq keys wow` | A/D turn, Q/E strafe (`/xihq keys game`: the game's keys) |
 | `/xihq others` | Other add-ons that clash with XI:HQ (XIUI, Minimap, ...): which are loaded, and the prompt |
+| `/xihq import xiui` | Bring your XIUI hotbars over |
 
 All of them: [Commands](docs/commands.md).
 
@@ -313,7 +318,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Journal, the Treasure Pool, the Mog House Moogle, targeting and markers, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
-| [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, items, gear and gear sets, pet bars, skillchain highlights, macros, their lines and their editor |
+| [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, items, gear and gear sets, pet bars, skillchain highlights, macros, their lines and their editor, XIUI hotbars brought over |
 | [Your own action icons](docs/icons.md) | Pictures for spells, abilities and macros, the icons folder, importing |
 | [Gear sets](docs/gear-sets.md) | Saving sets, glamour links, `/equipset` |
 | [The chat window and tabs](docs/chat.md) | Tabs, channels, typing, copy and paste |

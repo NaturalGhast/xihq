@@ -12,7 +12,7 @@ How to use XI:HQ's features. Start with the [main README](../README.md) for inst
 - [Mouselook camera and jump](camera-and-jump.md)
 - [Key binds](keybinds.md): the default keys, binds with Ctrl, Alt and Shift
 - [Hotbars and macros](hotbars.md): pages, job locking, edit mode and the lock, items and gear sets, pet
-  bars, macros, their lines and their editor
+  bars, macros, their lines and their editor, bringing XIUI hotbars over
 - [Your own action icons](icons.md): pictures for spells, abilities and macros, the icons folder, importing
 - [Gear sets](gear-sets.md): glamour links, `/equipset`
 - [The chat window and tabs](chat.md)
