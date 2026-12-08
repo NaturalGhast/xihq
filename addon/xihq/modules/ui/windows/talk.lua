@@ -287,6 +287,9 @@ function M.tick()
     local okC, errC = pcall(M.choice.tick, on);
     if not okC then debug.log('talk: choice: %s', tostring(errC)); end
     if M.page and M.choice.q then M.page.closed = true; end
+    -- the event's menus kept hidden while they close: only once the event is over. XIHQ off (classic mode)
+    -- or a line left to the game mid-event: the game's own menus show again at once
+    if M.inEvent() and (not M.enabled() or M.native) then M.keptHidden = {}; end
     if not on then M.native = false; end
     -- the game's log: not drawn while XIHQ's chat has its place, but for event lines left to the game
     local log = M.chatHidesLog() and (on and not M.native or not M.inEvent());
@@ -300,7 +303,7 @@ end
 ---are not drawn (their keys still work); nor is the game's log while log is set. Anything XIHQ doesn't
 ---show stays the game's.
 function M.hideNative(on, log, extra)
-    local hide, quiet, listed, names = {}, {}, {}, {};
+    local hide, quiet, listed, names, seen = {}, {}, {}, {}, {};
     local kept = M.keptHidden;
     M.openNames = nil;
     if on or log or extra or next(kept) or (M.hider.muted and next(M.hider.muted)) then
@@ -309,6 +312,7 @@ function M.hideNative(on, log, extra)
         for _, m in ipairs(M.hider.menus()) do
             listed[m.entry] = true;
             names[#names + 1] = m.name;
+            seen[#seen + 1] = m;
             open[m.name] = true;
             -- from the moment they open until they have closed, their animations too: an event box or
             -- choice hidden once stays hidden after the event ends (answering a choice can end it, and the
@@ -324,6 +328,13 @@ function M.hideNative(on, log, extra)
         M.keptHidden = still;
     end
     while #hide > M.hider.slots do table.remove(hide); end
+    -- a game menu that asks (a choice, Yes / No, the server's menu) drawn by the game itself, not XIHQ
+    local hidden, asking = {}, false;
+    for _, e in ipairs(hide) do hidden[e] = true; end
+    for _, m in ipairs(seen) do
+        if M.ASKING[m.name] and not hidden[m.entry] then asking = true; end
+    end
+    M.gameAsking = asking;
     M.hider.hide(hide);
     M.hider.mute(quiet, listed);
     M.hider.arrow(on);
@@ -349,6 +360,10 @@ M.COMPASS = 'compass';   -- in extra: the game's compass, clock and grid line no
 M.chatHidesLog = function () return false; end   -- set by XIHQ from the chat settings
 M.extraHide = function () return nil; end        -- set by XIHQ: more of the game's menus not to draw ({ name = true })
 M.openNames = nil;   -- the game's menus open at the last look ({ name = true }; nil when it didn't look)
+-- The game's menus that ask something, at the bottom left where XIHQ's chat sits: a choice, Yes / No, the
+-- server's menu. M.gameAsking: one of them is drawn by the game now (XIHQ couldn't ask it), so the chat steps aside.
+M.ASKING = { query = true, comyn = true, gmtell = true };
+M.gameAsking = false;
 
 ---With /xihq debug: logs the menus an event opens.
 function M.probe(on)

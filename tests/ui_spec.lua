@@ -2189,20 +2189,39 @@ test('talk: the game draws no arrow, text box or choice menu while XIHQ shows th
     talk.tick();
     eq(#got.menus, 0, 'tick: event lines left to the game keep the game log');
     talk.native = false;
+    -- XIHQ turned off (classic mode) mid-menu: the game's choice and text box show again at once
+    talk.chatHidesLog = function () return false; end
+    talk.tick();
+    eq(table.concat(got.menus, ','), tostring(0xABC) .. ',' .. tostring(0xDEF), '(XIHQ on: hidden)');
+    talk.enabled = function () return false; end
+    talk.tick();
+    eq(#got.menus, 0, 'XIHQ off mid-event: the game\'s menus drawn again');
+    eq(got.arrow, false, 'and its arrow');
+    talk.enabled = function () return true; end
+    talk.tick();
+    eq(#got.menus, 2, 'back on: hidden again');
+    talk.native = true;
+    talk.tick();
+    eq(#got.menus, 0, 'a line left to the game mid-event: its box shows');
+    talk.native = false;
+    talk.keptHidden = {};
     talk.inEvent, talk.enabled = ev0, en;
     talk.chatHidesLog = hidesLog;
     talk.hideNative(true);
     eq(got.quiet[1], 0xABC, 'the choice is kept quiet');
     eq(got.listed[0x100], true, 'every open menu listed');
     eq(got.arrow, true, 'arrow hidden');
+    eq(talk.gameAsking, false, 'XIHQ asks the choice: the game asks nothing (the chat stays)');
     talk.choice.leftToGame = true;
     talk.hideNative(true);
     eq(#got.menus, 1, 'a choice XIHQ could not read is the game\'s');
+    eq(talk.gameAsking, true, 'the game asks it itself: the chat steps aside');
     eq(#got.quiet, 0, 'with its sounds');
     talk.choice.leftToGame = nil;
     open = { { entry = 0x100, name = 'inline' }, { entry = 0x200, name = 'logwindo' } };
     talk.hideNative(false);
     eq(#got.menus, 0, 'out of the event and closed: all back');
+    eq(talk.gameAsking, false, 'closed: the chat back');
     eq(got.arrow, false, 'arrow back');
     talk.hider = saved;
 end);

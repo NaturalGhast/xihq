@@ -226,7 +226,7 @@ function M.tick(on)
         if ok and q then
             M.q = q;
         elseif M.tries == 30 or (ok and final) then
-            M.leftToGame = true;   -- the game shows its own menu
+            M.leftToGame, M.tries = true, 30;   -- the game shows its own menu (no more tries)
             debug.log('choice: left to the game (%s)', ok and tostring(why) or tostring(q));
             if debug.on then
                 local okD, lines = pcall(data.dumpEngines, 8);

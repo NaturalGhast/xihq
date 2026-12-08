@@ -572,7 +572,9 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);
     local strength = zoning.strength();
-    pcall(chatmod.draw, scale);
+    -- the game asking something itself (a choice XIHQ couldn't read, its Yes / No): the chat, which sits where
+    -- the game draws it, steps aside unless it's being typed in
+    if not talk.gameAsking or chatmod.busy() then pcall(chatmod.draw, scale); end
     local okUi, errUi = pcall(ui.draw, scale);
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
     fade.run(strength, config.draw, scale);
