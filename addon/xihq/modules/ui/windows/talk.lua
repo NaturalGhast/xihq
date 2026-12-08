@@ -170,7 +170,7 @@ function M.packet_in(e)
     for i, sg in ipairs(parse.parse(raw, M.toUtf8)) do all[i] = sg.t; end
     local text = table.concat(all):gsub('%s*\n%s*', ' '):gsub('^%s+', ''):gsub('%s+$', '');
     if text == '' then return; end
-    name = (name and name ~= '') and M.toUtf8(name) or B.talkedTo();
+    name = (name and name ~= '') and B.fullName(name, M.toUtf8(name)) or B.talkedTo();
     if M.inEvent() then
         if M.enabled() then M.add(name, { { t = text } }, text, false); end
         return;

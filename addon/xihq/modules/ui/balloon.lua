@@ -26,7 +26,9 @@
 *   an NPC, trust or pet speaking while you fight (engaged): the BattleTalk window;
 *   anyone else (NPCs, trusts, pets, players' say / shout / yell): a balloon over their head, while they
 *   are on screen within M.RANGE yalms. Not found nearby: only the log has it.
-* A line stays M.duration(text) seconds (longer lines longer), fading in and out.
+* A line stays M.duration(text) seconds (longer lines longer), fading in and out. Lines that come together
+* (within M.TOGETHER seconds: the server sends a speech as several lines at once) are shown in turn, each for
+* its own time; a line that comes later replaces what was said.
 * Only what the game shows as spoken makes a balloon: a line another add-on hid from the log makes none, nor
 * does the game's own copy of a command you sent ("!" server commands, "/" commands; M.command).
 *
@@ -188,6 +190,32 @@ function M.packet_out(e)
     M.lastTalk = { index = d:byte(0x09) + d:byte(0x0A) * 256, t = M.now() };
 end
 
+M.NAME_MAX = 15;   -- the bytes a chat packet has for a name: longer names come cut ("Whispering Tort")
+
+---The whole name of one whose name a packet cut short (raw: the packet's bytes; name: them as text): the NPC
+---you just talked to, else the nearest one whose name starts so. Shorter names are whole as they are.
+function M.fullName(raw, name)
+    if type(name) ~= 'string' or name == '' or #tostring(raw or name) < M.NAME_MAX then return name; end
+    local t = M.talkedTo();
+    if t and #t > #name and t:sub(1, #name) == name then return t; end
+    local ok, r = pcall(function ()
+        local ent, party = mm():GetEntity(), mm():GetParty();
+        local me = party and party:GetMemberTargetIndex(0) or 0;
+        if not ent or me == 0 then return nil; end
+        local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+        local best, bestD;
+        for i = 0, 0x8FF do
+            local n = ent:GetName(i);
+            if type(n) == 'string' and #n > #name and n:sub(1, #name) == name and (ent:GetRenderFlags0(i) or 0) ~= 0 then
+                local d = (ent:GetLocalPositionX(i) - mx) ^ 2 + (ent:GetLocalPositionY(i) - my) ^ 2;
+                if not bestD or d < bestD then best, bestD = n, d; end
+            end
+        end
+        return best;
+    end);
+    return ok and r or name;
+end
+
 ---The name of the NPC you just talked to, or nil.
 function M.talkedTo()
     local lt = M.lastTalk;
@@ -228,19 +256,41 @@ function M.heard(name, text, channel)
     if M.S and (M.S.enabled == false) then return nil; end
     local t = M.now();
     -- the game sends some lines twice (copies in other modes): once is enough
-    for _, b in ipairs(M.list) do
-        if b.name == name and b.text == text and t - b.born < 1.5 then return nil; end
+    local function said(b)
+        if b.name ~= name then return false; end
+        if b.text == text and t - b.born < 1.5 then return true; end
+        for _, q in ipairs(b.queue or {}) do
+            if q.text == text then return true; end
+        end
+        return false;
     end
-    if M.battle and M.battle.name == name and M.battle.text == text and t - M.battle.born < 1.5 then return nil; end
+    for _, b in ipairs(M.list) do
+        if said(b) then return nil; end
+    end
+    if M.battle and said(M.battle) then return nil; end
     local who = M.find(name);
     local where = M.route({ channel = channel, kind = who and who.kind, engaged = M.engaged() });
     if where == nil then return nil; end
     if where == 'balloon' and not who then return nil; end   -- nobody near to say it over
     local b = { name = name, text = text, style = M.styleFor(name, text, channel, who),
-        born = t, life = M.duration(text), index = who and who.index, kind = who and who.kind };
+        born = t, life = M.duration(text), index = who and who.index, kind = who and who.kind, came = t };
+    -- lines that come together: after the one up now, in turn
+    local function together(o)
+        if not o or o.name ~= name or t - (o.came or o.born) >= M.TOGETHER then return nil; end
+        o.queue = o.queue or {};
+        o.queue[#o.queue + 1] = { text = text, style = b.style };
+        o.came = t;
+        return o.queue[#o.queue];
+    end
     if where == 'battle' then
+        local q = together(M.battle);
+        if q then return q; end
         M.battle = b;
     else
+        for _, o in ipairs(M.list) do
+            local q = together(o);
+            if q then return q; end
+        end
         for i = #M.list, 1, -1 do   -- one balloon each: what they say now replaces what they said
             if M.list[i].name == name then table.remove(M.list, i); end
         end
@@ -251,6 +301,16 @@ function M.heard(name, text, channel)
 end
 
 ---How visible an entry is now (0..1): fading in for 0.2 s, out over its last 0.4 s; nil when it's over.
+M.TOGETHER = 1.0;   -- seconds: lines this close are one speech, shown in turn
+
+---An entry whose line is over goes on to the next that came with it: true when it did.
+function M.next(b, t)
+    if not b.queue or #b.queue == 0 or t - b.born < b.life then return false; end
+    local q = table.remove(b.queue, 1);
+    b.text, b.style, b.born, b.life, b.layout = q.text, q.style, t, M.duration(q.text), nil;
+    return true;
+end
+
 function M.alpha(b, t)
     local age = t - b.born;
     if age >= b.life then return nil; end
@@ -600,6 +660,7 @@ function M.draw()
     if not dl then return; end
     for i = #M.list, 1, -1 do
         local b = M.list[i];
+        M.next(b, t);
         local a = M.alpha(b, t);
         if not a then
             table.remove(M.list, i);
@@ -612,6 +673,7 @@ function M.draw()
     end
     local bt = M.battle;
     if bt then
+        M.next(bt, t);
         local a = M.alpha(bt, t);
         if not a then M.battle = nil; else M.drawBattle(dl, bt, a, sw, sh); end
     end
