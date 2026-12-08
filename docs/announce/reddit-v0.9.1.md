@@ -37,7 +37,7 @@ XI:HQ 0.9.1 beta: a new interface and controls for Final Fantasy XI (FFXI) on As
 - **Windows:** Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map, Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop, the Auction House (with level, job and race filters), the Treasure Pool, the Treasure Casket number box, and the Mog House Moogle menu with Storage, the Mog Safe and the Delivery Box.
 - **Journal:** quests by area and your current mission in each storyline, with the game's own log text. [Screenshot](<journal-url>)
 - **Hotbars:** 10 bars of 12, a set for each job and support job. Spells, abilities, items, gear and gear sets. Recast sweeps; a slot turns red while your target is out of reach. Pet hotbars follow your summoned pet.
-- **Skillchains:** the weapon skill that would close your target's skillchain glows in that skillchain's colour; once one is made, the spells that would burst it light up by element. [Screenshot](<skillchain-url>) · [GIF](<skillchain-gif-url>)
+- **Skillchains:** the weapon skill that would close your target's skillchain glows in that skillchain's colour; once one is made, the spells the server would boost on a burst light up by element. Blood Pacts, Ready moves and automaton weapon skills open and close chains too, so a summoner can chain with their own avatar. [Screenshot](<skillchain-url>) · [GIF](<skillchain-gif-url>)
 - **Macros:** folders, tooltips, MP/TP cost, cooldowns, and lines such as `/if`, `/call`, `/first` and `/gear`, with conditions on pet, buffs, MP, TP, distance and more.
 - **Chat:** tabs you can split off into windows, auto-translate on Tab, item tooltips.
 - **HUD:** party list with status effects, casts and pets; target bar; Rest, Regen, Refresh and Regain tick timers; four saved layouts, 1080p to 4K.
@@ -60,7 +60,7 @@ If you use XIUI, Minimap or other UI add-ons, XI:HQ asks on load whether to turn
 - **Other servers:** does it load, and do the skillchain windows and ticks match?
 - **The standard DirectX 8 client:** does it draw and click correctly?
 - **Linux and Steam Deck:** not tried at all yet.
-- **Pets** (SMN, BST, PUP), macros, the Treasure Pool and the Auction House: these have had the least play.
+- **Pets** (SMN, BST, PUP) and their skillchains, macros, the Treasure Pool and the Auction House: these have had the least play.
 
 **Report** on [GitHub Issues](https://github.com/NaturalGhast/xihq/issues) with the **Bug report** or **Old XI UI showing** template. For a log: `/xihq debug`, make the bug happen, `/xihq debug` again, then attach `Ashita\logs\xihq-debug.log`. Read it first: it can hold names, chat and dialogue.
 

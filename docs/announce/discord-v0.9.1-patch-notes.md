@@ -24,6 +24,10 @@ XI:HQ checks GitHub's releases once a day and says when a new one is out. `/xihq
 - `/xihq update auto on` installs by itself, never in a fight or a cutscene. Off by default
 - `/xihq update daily off`: XI:HQ never goes online
 
+## Skillchains with pets
+- **Blood Pacts, Ready moves and automaton weapon skills** now open and continue skillchains, from your pet or a party member's. Your weapon skills light up to close a pact's chain, and pacts and pact macros light up as closers. A summoner can chain with their own avatar, either way round. Wyvern breaths never chain
+- **Burst** lights only on spells the server boosts on a burst: Cure only on undead targets, and never Curaga, Dia or Flash
+
 ## Pets
 - **Your pet in the party list**, under you: HP, MP, TP and its ability timers (Blood Pact: Rage and Ward, Ready and its charges, Spirit Link, Repair and Deploy). It shows when you're solo too. Party members' pets sit under them
 - **Pet hotbars**: the shared pet commands (Assault, Retreat, Fight, Heel, Deploy...) as buttons above the hotbar you pick

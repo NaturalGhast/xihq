@@ -68,9 +68,9 @@ Attach: the skillchain GIF.
 
 ````text
 ## Skillchains, lit up
-Open with Liquefaction, close with Impaction, burst the Fusion with Fire. XI:HQ watches the chain on your target and lights the way on your hotbar: the weapon skill that would close it glows in the colour of what it makes, and the spells that would magic burst it glow by element. No counting seconds in your head.
+Open with Liquefaction, close with Impaction, burst the Fusion with Fire. XI:HQ watches the chain on your target and lights the way on your hotbar: the weapon skill that would close it glows in the colour of what it makes, and the spells the server would boost on a magic burst glow by element. No counting seconds in your head.
 - Every weapon skill on your target counts: yours, your party's, your trusts'
-- **Summoners**: a skillchain your avatar makes lights the spells that burst it
+- **Pets chain too**: Blood Pacts, Ready moves and automaton weapon skills open and close chains, yours or a party member's. A summoner can chain with their own avatar, either way round
 - The server's own timing, every level up to **Light II** and **Darkness II**; hover a glowing slot for the time left
 
 ## Hotbars, pets and macros
@@ -97,7 +97,7 @@ Much of this has **barely been played**. Please try:
 - **Auction House**: Browse filters, bids, sales; bazaars and player trades
 - **Pets**: SMN, BST and PUP; the pet row, the bars switching with your pet, Blood Pact macros
 - **Macros**: `/if`, `/call`, `/first`, `/gear`
-- **Skillchains**: the glows with a party and trusts, and the timing
+- **Skillchains**: the glows with pets, a party and trusts, and the timing
 - **Raise and party invite boxes**, Yes/No boxes and Log Out
 - **Camera and jump**: steering, lock-on, landing on rocks and ledges
 - **Keybinds and chat**: new keys and combos; auto-translate, split tabs
