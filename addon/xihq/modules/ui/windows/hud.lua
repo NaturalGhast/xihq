@@ -1044,12 +1044,16 @@ local function drawAllyRow(dl, win, p, id, y, cur, s)
 end
 
 ---How tall the party list is now (at 100%): its header, its rows and the alliance's lists.
-function M.partyHeight(list, ally, pet)
-    if pet == nil and list == nil then pet = M.petSub(); end
+function M.partyHeight(list, ally, pets)
+    if pets == nil and list == nil then
+        list = game.party();
+        pets = 0;
+        for _ in pairs(M.partyPets(list)) do pets = pets + 1; end
+    end
     list = list or game.party();
     ally = ally or game.alliance();
     local h = (M.partyTitle(#list) ~= '' and M.PARTY_HEAD or 0) + ROW * math.max(1, #list);
-    if pet then h = h + M.PET_SUB; end
+    h = h + M.PET_SUB * (tonumber(pets) or 0);
     for _, g in ipairs(ally) do h = h + 6 + M.ALLY_HEAD + M.ALLY_ROW * #g.members; end
     return h;
 end
@@ -1061,11 +1065,12 @@ function M.partyShown(list, ally)
     return #list >= 2 or #ally > 0;
 end
 
--- ---------------------------------------------------------------- your pet
--- Your pet (avatar, wyvern, automaton, jug pet or charmed mob) as a smaller row tucked under yours in the party
--- list: its initial, name, HP and MP with their percentages, TP; to its right, while they recast, your pet
--- abilities' timers (SMN Blood Pacts, BST Ready, DRG Spirit Link, PUP Repair and Deploy). With a pet out, the
--- list shows even when you're alone. Click: target it. No statuses: the server sends none for it.
+-- ---------------------------------------------------------------- pets
+-- Each party member's pet (avatar, wyvern, automaton, jug pet or charmed mob) as a smaller row tucked under its
+-- owner's: its initial, name and HP with its percentage. Yours also has MP and TP, and to its right, while they
+-- recast, your pet abilities' timers (SMN Blood Pacts, BST Ready, DRG Spirit Link, PUP Repair and Deploy): the
+-- game sends no one else's. With your pet out, the list shows even when you're alone. Click: target it. No
+-- statuses: the server sends none for pets. The alliance's smaller lists show no pets.
 
 M.PET_SUB = 36;   -- its row's height (1080p px)
 
@@ -1084,11 +1089,41 @@ function M.myPet()
     return out;
 end
 
----Your pet when the party list shows it (settings.ui.party_pet, on unless turned off), else nil.
-function M.petSub()
+---Whether the party list shows pets (settings.ui.party_pet, on unless turned off).
+function M.petsOn()
     local S = require('modules.ui.wm').S;
-    if type(S) == 'table' and rawget(S, 'party_pet') == false then return nil; end
+    return not (type(S) == 'table' and rawget(S, 'party_pet') == false);
+end
+
+---Your pet when the party list shows pets, else nil.
+function M.petSub()
+    if not M.petsOn() then return nil; end
     return M.myPet();
+end
+
+---A party member's pet: { index, name, hpp } (yours: M.myPet, with mpp and tp), or nil. Found from their
+---entity (its pet's index); only while they're in your zone. MP and TP are left out: the game sends them for
+---your own pet only.
+function M.memberPet(p)
+    if p.slot == 0 then return M.myPet(); end
+    if not p.here or (p.index or 0) == 0 then return nil; end
+    local ok, r = pcall(function ()
+        local ent = AshitaCore:GetMemoryManager():GetEntity();
+        local idx = tonumber(ent:GetPetTargetIndex(p.index)) or 0;
+        if idx == 0 then return nil; end
+        local name = ent:GetName(idx) or '';
+        if name == '' then return nil; end
+        return { index = idx, name = name, hpp = tonumber(ent:GetHPPercent(idx)) or 0 };
+    end);
+    return ok and r or nil;
+end
+
+---The pets under their owners in the party list: { [slot] = pet }. Empty when turned off.
+function M.partyPets(list)
+    local out = {};
+    if not M.petsOn() then return out; end
+    for _, p in ipairs(list or game.party()) do out[p.slot] = M.memberPet(p); end
+    return out;
 end
 
 -- The pet abilities timed on its row, by pet job: { ability, label }.
@@ -1131,14 +1166,15 @@ function M.petTime(left)
     return ('%ds'):format(left);
 end
 
--- Your pet's row, under yours (L: your row's layout): tucked in under your icon, joined to it by a line.
-local function drawPetSub(dl, win, p, y, cur, L, s)
+-- A pet's row, under its owner's (L: the owner's row's layout; slot: the owner's): tucked in under the owner's
+-- icon, joined to it by a line. MP, TP and the ability timers only where known (your own pet).
+local function drawPetSub(dl, win, p, y, cur, L, s, slot)
     local h = (M.PET_SUB - 2) * s;
     local icx = (L.icon[1] + L.icon[3]) / 2;
-    local x0 = icx - 6 * s;                       -- the row starts under your icon
+    local x0 = icx - 6 * s;                       -- the row starts under the owner's icon
     local w = L.main - (x0 - win.x);
     imgui.SetCursorScreenPos({ x0, y });
-    local x, _, hover = W.hit('##xihq_petsub', w, h);
+    local x, _, hover = W.hit('##xihq_petsub' .. (slot or 0), w, h);
     local targeted = p.index == cur and cur ~= 0;
     if targeted then
         if not theme.piece(dl, theme.P.rowSelect, x, y, x + w, y + h) then
@@ -1161,22 +1197,28 @@ local function drawPetSub(dl, win, p, y, cur, L, s)
     local first = p.name:sub(1, 1);
     local fw, fh = W.measure(first, 14, true);
     outlined(dl, tx0 + tz / 2 - fw / 2, ty0 + tz / 2 - fh / 2, first, { 1.00, 0.95, 0.80, 1 }, 14, true);
-    -- the name and TP on a line; HP and MP under, their percentages under their right ends
+    -- the name and TP on a line; HP and MP under, their percentages under their right ends (no TP or MP
+    -- where the game sends none: the HP bar takes the width)
     local nx, right = tx0 + tz + 6 * s, L.mp[2];
-    local k = M.tpLook(p.tp);
-    local tpText = 'TP ' .. p.tp;
-    local tpW = W.measure(tpText, 11, k.ready);
-    rimRight(dl, right, y + 2 * s, tpText, k.numCol, 11, k.ready);
-    outlined(dl, nx, y + 0 * s, M.fit(p.name, right - tpW - 6 * s - nx, 13, true), { 1, 1, 1, 1 }, 13, true);
-    local mpW, gap = 44 * s, 5 * s;
+    local tpW = 0;
+    if p.tp then
+        local k = M.tpLook(p.tp);
+        local tpText = 'TP ' .. p.tp;
+        tpW = W.measure(tpText, 11, k.ready) + 6 * s;
+        rimRight(dl, right, y + 2 * s, tpText, k.numCol, 11, k.ready);
+    end
+    outlined(dl, nx, y + 0 * s, M.fit(p.name, right - tpW - nx, 13, true), { 1, 1, 1, 1 }, 13, true);
+    local mpW, gap = p.mpp and 44 * s or 0, p.mpp and 5 * s or 0;
     local b0, b1 = y + 17 * s, y + 21 * s;
     partyBar(dl, nx, b0, right - mpW - gap, b1, p.hpp / 100, p.hpp <= 25 and M.PARTY_HP_LOW or M.PARTY_HP, s, 1);
-    partyBar(dl, right - mpW, b0, right, b1, p.mpp / 100, M.PARTY_MP, s, 1);
     rimRight(dl, right - mpW - gap, b1 + 1 * s, p.hpp .. '%', { 1, 1, 1, 1 }, 11, true);
-    rimRight(dl, right, b1 + 1 * s, p.mpp .. '%', { 1, 1, 1, 1 }, 11, true);
-    -- its abilities' timers, to the right (where a member's statuses go)
+    if p.mpp then
+        partyBar(dl, right - mpW, b0, right, b1, p.mpp / 100, M.PARTY_MP, s, 1);
+        rimRight(dl, right, b1 + 1 * s, p.mpp .. '%', { 1, 1, 1, 1 }, 11, true);
+    end
+    -- your abilities' timers, to the right (where a member's statuses go)
     local cx = L.statuses[1];
-    for _, t in ipairs(M.petTimers()) do
+    for _, t in ipairs(slot == 0 and M.petTimers() or {}) do
         local label = t.count and ('%s %d'):format(t.label, t.count) or t.label;
         local time = M.petTime(t.left);
         local lw, tw = W.measure(label, 11, 'label'), W.measure(time, 13, 'number');
@@ -1206,13 +1248,14 @@ local function drawParty(win)
     -- whom the enemy you have targeted is after (FFXIV's A; FFXI tells no more of its enmity)
     local foe = game.entity(cur);
     local after = foe and foe.isMob and foe.targets or 0;
-    local pet = M.petSub();
+    local pets = M.partyPets(list);
     for i, p in ipairs(list) do
         drawRow(dl, win, p, i, y, cur, leader ~= 0 and p.serverId == leader, after ~= 0 and p.index == after, s);
         local L = M.partyLayout(win.x, y, win.w, s);
         y = y + ROW * s;
-        if pet and p.slot == 0 then   -- your pet, under you
-            drawPetSub(dl, win, pet, y, cur, L, s);
+        local pet = pets[p.slot];
+        if pet then   -- their pet, under them
+            drawPetSub(dl, win, pet, y, cur, L, s, p.slot);
             y = y + M.PET_SUB * s;
         end
     end

@@ -1,5 +1,6 @@
--- Your pet under you in the party list (windows/hud.lua): the list shows alone with a pet; its name, HP / MP %
--- and TP; its abilities' timers (Blood Pacts, Ready); click: target it; turned off by settings.ui.party_pet.
+-- Pets under their owners in the party list (windows/hud.lua): the list shows alone with your pet; its name,
+-- HP / MP % and TP; its abilities' timers (Blood Pacts, Ready); party members' pets with only their HP; click:
+-- target it; turned off by settings.ui.party_pet.
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
     local ok, err = xpcall(fn, debug.traceback);
@@ -34,24 +35,29 @@ local byName = {
     ['Ready'] = { id = 3, timer = 102 },
 };
 local ready = 1;
+local timerReads = 0;
 package.loaded['modules.ui.pethotbar'] = {
     pet = function () return pet; end, petJob = function () return job; end,
     abilities = function () return { byName = byName }; end, readyCharges = function () return ready; end,
     READY_CHARGE = 30,
 };
 local timers = { [173] = 42, [174] = 0, [102] = 75 };   -- seconds left by recast id
+local members = 1;                                       -- how many in your party (you: slot 0, index 1)
+local petOf = {};                                        -- a member's entity index -> their pet's
+local petName = { [9] = 'Carbuncle' };
 local function member(k, i)
-    if k == 'GetMemberIsActive' then return i == 0 and 1 or 0; end
-    if k == 'GetMemberName' then return i == 0 and 'Natghast' or ''; end
-    if k == 'GetMemberTargetIndex' then return i == 0 and 1 or 0; end
+    if k == 'GetMemberIsActive' then return i < members and 1 or 0; end
+    if k == 'GetMemberName' then return i < members and ('Member' .. i) or ''; end
+    if k == 'GetMemberTargetIndex' then return i < members and (i + 1) or 0; end
     return 0;
 end
 AshitaCore = {
     GetMemoryManager = function ()
         return {
             GetEntity = function ()
-                return setmetatable({ GetHPPercent = function (_, i) return i == 9 and 64 or 100; end,
-                    GetName = function (_, i) return i == 9 and 'Carbuncle' or 'Natghast'; end },
+                return setmetatable({ GetHPPercent = function (_, i) return i == 9 and 64 or (i >= 20 and 30 + i or 100); end,
+                    GetName = function (_, i) return petName[i] or 'Natghast'; end,
+                    GetPetTargetIndex = function (_, i) return petOf[i] or 0; end },
                     { __index = function () return function () return 0; end; end });
             end,
             GetPlayer = function ()
@@ -137,6 +143,60 @@ local ok, err = pcall(function ()
         eq(texts['Carbuncle'] and texts['64%'] and texts['80%'] and texts['TP 1250'] and true, true, 'name, HP %, MP %, TP');
         eq(texts['Rage'] and texts['42s'] and true, true, 'the Rage timer');
         eq(targeted[9], true, 'clicked: targeted');
+    end);
+
+    test("party members' pets: under them, HP only, no timers; the height with six and six", function ()
+        pet = { index = 9, name = 'Carbuncle' };
+        members = 6;
+        for i = 1, 5 do petOf[i + 1] = 20 + i; petName[20 + i] = 'Pet' .. i; end
+        petOf[3] = nil;                                    -- the third member has none
+        local list = require('modules.ui.game').party();
+        local pets = hud.partyPets(list);
+        eq(pets[0] and pets[0].name, 'Carbuncle', 'yours');
+        eq(pets[1] and ('%s %d %d %s %s'):format(pets[1].name, pets[1].index, pets[1].hpp, tostring(pets[1].mpp), tostring(pets[1].tp)),
+            'Pet1 21 51 nil nil', "a member's: its HP, no MP or TP");
+        eq(pets[2], nil, 'none out');
+        local n = 0;
+        for _ in pairs(pets) do n = n + 1; end
+        eq(n, 5, 'five pets');
+        eq(hud.partyHeight(), hud.PARTY_HEAD + 6 * hud.PARTY_ROW + 5 * hud.PET_SUB, 'six rows, five pets');
+        petOf[3] = 22;
+        eq(hud.partyHeight(), hud.PARTY_HEAD + 6 * (hud.PARTY_ROW + hud.PET_SUB), 'six and six');
+        S.party_pet = false;
+        eq(next(hud.partyPets(list)), nil, 'turned off: none');
+        eq(hud.partyHeight(), hud.PARTY_HEAD + 6 * hud.PARTY_ROW, 'turned off: no pet rows');
+        S.party_pet = nil;
+        -- drawn: every pet's row, the members' without MP or TP; only yours with the timers; a click targets it
+        local texts, nText = {}, {};
+        local dl = setmetatable({ AddText = function (_, _, _, t) texts[t] = true; nText[t] = (nText[t] or 0) + 1; end },
+            { __index = function () return function () end; end });
+        local W = require('modules.ui.widgets');
+        local realHit = W.hit;
+        local hits = {};
+        W.hit = function (id) hits[#hits + 1] = id; return 0, 0, false; end
+        local realT, realTimers = hud.targeting, hud.petTimers;
+        local targeted = {};
+        hud.targeting = { set = function (i) targeted[i] = true; end };
+        timerReads = 0;
+        hud.petTimers = function () timerReads = timerReads + 1; return realTimers(); end
+        clicked = true;
+        local okDraw, e = pcall(def.draw, { x = 10, y = 10, w = def.w, h = hud.partyHeight(), s = 1, dl = dl });
+        clicked = false;
+        hud.targeting, W.hit, hud.petTimers = realT, realHit, realTimers;
+        if not okDraw then error(e, 0); end
+        for i = 1, 5 do eq(texts['Pet' .. i], true, 'Pet' .. i .. ' drawn'); end
+        eq(texts['51%'] and texts['55%'] and true, true, "members' pets' HP");
+        local once = nText['Carbuncle'];   -- one name, as many draws as its outline takes
+        eq(nText['TP 1250'], once, 'TP: yours only');
+        eq(nText['80%'], once, 'MP: yours only');
+        eq(timerReads, 1, 'the timers: yours only');
+        local subs = {};
+        for _, id in ipairs(hits) do if id:find('^##xihq_petsub') then subs[id] = true; end end
+        local nSub = 0;
+        for _ in pairs(subs) do nSub = nSub + 1; end
+        eq(nSub, 6, 'six pet rows, each its own');
+        eq(targeted[9] and targeted[21] and targeted[25] and true, true, 'clicked: each targeted');
+        members, petOf = 1, {};
     end);
 end);
 if not ok then results.fail[#results.fail + 1] = 'setup: ' .. tostring(err); end
