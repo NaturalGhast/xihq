@@ -64,6 +64,11 @@ M.itemName = function (id, form)
     local field = ({ singular = 'LogNameSingular', plural = 'LogNamePlural' })[form] or 'Name';
     return text(r[field]) or text(r.Name);
 end
+---An item's article kind (0 a, 1 an, 2 a pair of, 3 a suit of: lib/eventdata M.ARTICLES), or nil.
+M.itemArticle = function (id)
+    local r = AshitaCore:GetResourceManager():GetItemById(id);
+    return r and tonumber(r.Article) or nil;
+end
 local function str(tbls, id)
     for _, t in ipairs(tbls) do
         local ok, v = pcall(function () return AshitaCore:GetResourceManager():GetString(t, id); end);
@@ -94,6 +99,7 @@ function M.load()
     local ctx = M.context(entIndex);
     ctx.work = function (n) return data.workLocal(q.ev, n); end
     ctx.zoneName, ctx.itemName, ctx.keyItemName, ctx.titleName = M.zoneName, M.itemName, M.keyItemName, M.titleName;
+    ctx.itemArticle = M.itemArticle;
     if debug.on then ctx.trace = function (line) debug.log('choice:   %s', line); end end
     if debug.on and q.ev then
         -- both copies of the event's work (the running one is read), and the operands as written

@@ -443,6 +443,7 @@ ashita.events.register('text_in', 'xihq_text_in', function (e)
     local okF, errF = pcall(require('modules.ui.fame').text_in, e);
     if not okF then debug.log('fame: %s', tostring(errF)); end
     local hidden = e.blocked;   -- hidden by another add-on (XIHQ's chat then hides the game's log itself)
+    pcall(require('lib.caskethints').line, e.message);   -- a Treasure Casket's hints, for XIHQ's number box
     chatmod.text_in(e);
     local ok, err = pcall(talk.text_in, e, hidden);   -- NPC dialogue during events: to the talk box; balloons
     if not ok then debug.log('talk: %s', tostring(err)); end

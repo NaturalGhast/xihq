@@ -302,6 +302,8 @@ M.UNREAD_7F = { [0x81] = true, [0x94] = true, [0xA0] = true, [0xA1] = true, [0xA
 --          Distorter of Time, as the server's instance entrances send them
 --   84  a chocobo's name: the event's string n (not its work) "Retire <84 0>?": the trainer sends the name first
 --   86  a chocobo name word    "Choose a word.": file 55474, all 827 of the server's names in that order
+--   01 01 01  (no values) the article of the item named next: "Trade for <01> <24>?", a Treasure Casket's
+--          "Which item will you obtain?" (<01> <24 n>.): a, an, a pair of, a suit of (the item's own article)
 -- Not here, so the game's: 40 (Unity objectives: no Ethereal Junction script, Records of Eminence off),
 -- 85 and 87 (a chocobo's sex, a race: never in a choice), 17/18 (weather).
 -- A value names a slot of the event's work (the message's numbers, see value below); a table "by id" holds
@@ -324,6 +326,14 @@ M.NAMED = {
     [0x84] = { kind = 'chocobo', form = 'string' },
     [0x86] = { kind = 'chocoword' },
 };
+
+-- An item's article (its resource's Article): the words before its log name.
+M.ARTICLES = { [0] = 'a', [1] = 'an', [2] = 'a pair of', [3] = 'a suit of' };
+---The article for an item named name, its kind n from the item (nil: by the name's first letter).
+function M.article(n, name)
+    if n and M.ARTICLES[n] then return M.ARTICLES[n]; end
+    return (type(name) == 'string' and name:match('^[AEIOUaeiou]')) and 'an' or 'a';
+end
 
 -- ---------------------------------------------------------------- the game's name files (d_msg)
 
@@ -465,7 +475,7 @@ function M.decodeQuery(raw, ctx)
     -- names and numbers from slot 37 on ("Current region": 38 = 240 Port Windurst, 39 = 2, its Home
     -- Point #), so M.decodeBest tries 37 first; base 0 (the slot itself, else the parameter) otherwise.
     local base = ctx.base or 0;
-    ctx.zonesFound, ctx.zonesMissed = 0, 0;
+    ctx.zonesFound, ctx.zonesMissed, ctx.namesFound, ctx.numbersSet = 0, 0, 0, 0;
     local function value(n)
         if base + n >= 80 then return nil; end
         local w = ctx.work and ctx.work(base + n);
@@ -476,6 +486,7 @@ function M.decodeQuery(raw, ctx)
     local cur = {};          -- the text being built (a list of strings, UTF-8)
     local question, options = nil, {};
     local pick;              -- a selector's choice for the next [a/b] list
+    local articleAt;         -- where the next item's article goes (01 01 01), in cur
     local function flushSjis()
         if #buf > 0 then cur[#cur + 1] = M.ascii(M.toUtf8(table.concat(buf))); buf = {}; end
     end
@@ -513,12 +524,19 @@ function M.decodeQuery(raw, ctx)
         elseif b == 0x09 then lit(ctx.npc or ''); i = i + 1;
         elseif (b == 0x0A or b == 0x12) and nx then
             local v = value(nx);
+            if v and v ~= 0 then ctx.numbersSet = ctx.numbersSet + 1; end
             if ctx.trace then ctx.trace(('number slot %d = %s'):format(nx, tostring(v))); end
             lit(v and tostring(v) or '');
             i = i + 2;
         elseif b == 0x0C and nx then
             lit('\1' .. tostring(value(nx) or 0) .. '\1');
             i = i + 2;
+        elseif b == 0x01 and nx == 0x01 and raw:byte(i + 2) == 0x01 then
+            -- the article of the item named next ("a", "an", "a pair of"): filled in when that one is read
+            flushSjis();
+            cur[#cur + 1] = '';
+            articleAt = #cur;
+            i = i + 3;
         elseif b == 0x01 and nx then
             -- a named thing (M.NAMED): a zone, an item, a key item or a title, by id or from the event's work
             local tbl, vals = M.namedValues(raw, i);
@@ -556,7 +574,14 @@ function M.decodeQuery(raw, ctx)
                 if not (okN and type(name) == 'string' and name:find('%w')) then name = nil; end   -- unused ids are "."
                 if spec.kind == 'zone' then
                     if name then ctx.zonesFound = ctx.zonesFound + 1; else ctx.zonesMissed = ctx.zonesMissed + 1; end
+                elseif name then
+                    ctx.namesFound = ctx.namesFound + 1;
                 end
+                if spec.kind == 'item' and articleAt and name and cur[articleAt] == '' then
+                    local okA, n = pcall(function () return ctx.itemArticle and ctx.itemArticle(id); end);
+                    cur[articleAt] = M.article(okA and tonumber(n) or nil, name);
+                end
+                articleAt = nil;
                 if ctx.trace then
                     ctx.trace(('%s (%02X) %s = %s (%s)%s -> %s'):format(spec.kind, tbl, from, tostring(id),
                         id and ('%08X'):format(id) or '-', count and (' x' .. tostring(count)) or '', tostring(name)));
@@ -615,22 +640,25 @@ end
 
 M.MESSAGE_BASE = 37;   -- where a choice's names and numbers start in the event's work (see value above)
 
----decodeQuery with the numbers' start found: work slot 37 on, unless slot 0 on names more zones (the
----only check there is). ctx.trace, when set, follows the one chosen. Returns the text and the base.
+---decodeQuery with the numbers' start found: work slot 37 on, unless slot 0 on names more zones, or as
+---many zones and more other things (a Treasure Casket's items, slots 0 to 7), or names as many and has more
+---numbers set (a Treasure Casket's "(n chances remaining.)"). ctx.trace, when set, follows the one chosen.
+---Returns the text and the base.
 function M.decodeBest(raw, ctx, visibleMask)
     local trace = ctx.trace;
     ctx.trace = nil;
     local function score(b)
         ctx.base = b;
         local t = M.decodeQuery(raw, ctx);
-        return t, ctx.zonesFound, ctx.zonesMissed;
+        return t, ctx.zonesFound, ctx.namesFound, ctx.numbersSet;
     end
-    local t37, f37 = score(M.MESSAGE_BASE);
-    local _, f0 = score(0);
-    local base = (f0 > f37) and 0 or M.MESSAGE_BASE;
+    local t37, f37, n37, k37 = score(M.MESSAGE_BASE);
+    local _, f0, n0, k0 = score(0);
+    local base = (f0 > f37 or (f0 == f37 and (n0 > n37 or (n0 == n37 and k0 > k37)))) and 0 or M.MESSAGE_BASE;
     ctx.trace, ctx.base = trace, base;
     if trace then
-        trace(('numbers from work slot %d on (zone names found: %d from 37, %d from 0)'):format(base, f37, f0));
+        trace(('numbers from work slot %d on (zone names found: %d from 37, %d from 0; other names %d, %d)')
+            :format(base, f37, f0, n37, n0));
         return M.decodeQuery(raw, ctx), base;
     end
     if base == M.MESSAGE_BASE then return t37, base; end

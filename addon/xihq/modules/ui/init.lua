@@ -215,6 +215,8 @@ function M.nativeHidden(focus)
     if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
     -- the game's K.O. menu (and its help line, as the focus): XIHQ's box takes its place
     if require('modules.ui.windows.ko').up() then base.dead = true; end
+    -- the game's number box (a Treasure Casket's lock): XIHQ's box asks it (modules/ui/numbox)
+    if require('modules.ui.numbox').shown() then base[require('lib.numentry').MENU] = true; end
     -- the Mog House Moogle's menus: XIHQ's window shows them (modules/ui/moogle)
     local okMg, mog = pcall(function () return require('modules.ui.moogle').hidden(); end);
     if okMg and mog then for n in pairs(mog) do base[n] = true; end end
@@ -412,6 +414,10 @@ function M.draw(scale)
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);
     if not okT and not M.tickWarned then M.tickWarned = true; print('[XIHQ] talk: ' .. tostring(errT)); end
+    -- an event's number (a Treasure Casket's combination): XIHQ's box in place of the game's, while XIHQ is on
+    local nb = require('modules.ui.numbox');
+    local okNb, errNb = pcall(nb.tick, M.S ~= nil and M.S.enabled == true and gamestate.loggedIn());
+    if not okNb and not M.numWarned then M.numWarned = true; debug.log('numbox: %s', tostring(errNb)); end
     if M.S and M.S.enabled and gamestate.loggedIn() then
         theme.s = wm.base(scale) * (M.S.scale or 1);
         theme.xivFonts = M.S.xiv_fonts ~= false;
@@ -424,6 +430,7 @@ function M.draw(scale)
         if not okM and not M.markWarned then M.markWarned = true; debug.log('target markers: %s', tostring(errM)); end
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end
+        if ok then ok, err = pcall(nb.draw); end
         if not ok and not M.talkWarned then M.talkWarned = true; print('[XIHQ] talk: ' .. tostring(err)); end
         -- a Home Point's "Teleport where?": the map on the Home Point the choice is on
         local okH, errH = pcall(require('modules.ui.hpmap').draw);
