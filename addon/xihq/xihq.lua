@@ -649,7 +649,7 @@ local function help()
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
     say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone change fade and title.');
-    say('/xihq targetmark [on|off | arrow|ring|self on|off | size 0.5-2 | opacity 0.1-1] - target arrow and ring.');
+    say('/xihq targetmark [on|off | arrow|ring|self on|off | size 0.5-2 | opacity 0.1-1 | probe] - target arrow and ring.');
     say('/xihq statuscheck - why a status effect is missing.');
     say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');

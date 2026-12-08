@@ -101,6 +101,21 @@ M.sys = {
         end
         return true;
     end,
+    ---The height of the ground under (x, y), within M.GROUND_SPAN of height z (the zone mesh's topmost surface
+    ---there); nil when unknown.
+    floor = function (x, z, y)
+        local mesh = require('lib.ximesh').current();
+        if not mesh then return nil; end
+        local near = require('lib.ximesh').NEAR or 0.3;   -- (a hit this close to a segment's end doesn't count)
+        local top, bot = z - M.GROUND_SPAN, z + M.GROUND_SPAN;
+        if not mesh:blocked(x, top, y, x, bot + near, y) then return nil; end
+        local lo, hi = top, bot;
+        for _ = 1, 7 do
+            local mid = (lo + hi) / 2;
+            if mesh:blocked(x, lo, y, x, mid + near, y) then hi = mid; else lo = mid; end
+        end
+        return (lo + hi) / 2;
+    end,
     ---Whether XIHQ's UI is drawn now (classic mode, logged out, the HUD hidden, a zone change, ...).
     shown = function () return require('modules.ui.init').shown(); end,
     event = function () return require('lib.gamestate').event(); end,
@@ -135,7 +150,7 @@ end
 -- The top of the head by race (the game's units, from the feet): measured in game, a Hume's head at 2.9 and
 -- the game's name over it at about 3.25; the others in proportion to theirs.
 M.RACE_H = { [1] = 3.0, [2] = 2.9, [3] = 3.3, [4] = 3.15, [5] = 1.75, [6] = 1.75, [7] = 2.8, [8] = 3.35 };
-M.MOB_K = 1.35;   -- enemies: their model size's height (as targeting's click boxes) times this, as people are
+M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (a Mog House Moogle: about 2.6)
 
 ---Whether e is built as a person (one of the races), not a monster or a Moogle.
 function M.person(e)
@@ -146,16 +161,15 @@ end
 ---their model's size.
 function M.height(e)
     if M.person(e) then return M.RACE_H[e.race]; end
-    if (e.size or 0) > 0 then return math.max(1.4, math.min(8, e.size * 2.2)) * M.MOB_K; end
-    if bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 then return 2.4 * M.MOB_K; end
-    return 2.9;
+    if (e.size or 0) > 0 then return math.max(0.8, math.min(8, e.size * M.SIZE_H)); end
+    return 2.0;
 end
 
 M.CLEAR = 0.2;    -- the arrow's point this far over the head (in yalms, so the gap shrinks with distance)
 
 -- A person's outline from the feet up, for a Hume's height: { up to this share of the height, half the
 -- width there }: boots, legs, hips and hands, chest and arms, head. Measured on players in game.
-M.BODY = { { 0.10, 0.26 }, { 0.45, 0.32 }, { 0.62, 0.66 }, { 0.86, 0.58 }, { 1.0, 0.26 } };
+M.BODY = { { 0.10, 0.42 }, { 0.45, 0.42 }, { 0.62, 0.70 }, { 0.86, 0.60 }, { 1.0, 0.28 } };   -- (legs apart)
 
 ---e's outline: { { share of the height, half width (units) }, ... } from the feet up.
 function M.bands(e)
@@ -283,15 +297,54 @@ M.RING_N = 96;                       -- points round the circle (fine enough to 
 M.ARCS, M.GAP = 3, 0.16;             -- arcs, and the share of each third left as a gap
 M.SPIN = 0.35;                       -- radians a second
 
----Screen points round a circle on the ground: { { ix, iy, ox, oy } per step } for the inner (r) and outer
----(r2) edge, nil where one falls behind the camera. project: targeting.project.
-function M.circle(cam, project, x, y, z, r, r2, n, turn)
+-- ---------------------------------------------------------------- the ground
+
+M.GROUND_N = 16;       -- heights round a ring, laid on the ground between them (a slope, steps)
+M.GROUND_SPAN = 1.5;   -- yalms up and down from the feet the ground is looked for
+M.GROUND_EVERY = 1;    -- seconds a ring's ground is kept while its target stands still
+M.grounds = {};
+
+---The ground round (x, y) at radius r: a function from an angle to a height, from M.GROUND_N heights
+---(looked for again when the target moves, the ring changes size or M.GROUND_EVERY seconds pass). nil
+---when the ground isn't known (the ring stays flat at z).
+function M.ground(key, x, y, z, r, t)
+    local g = M.grounds[key];
+    if not g or math.abs(g.x - x) + math.abs(g.y - y) > 0.15 or math.abs(g.z - z) > 0.15 or g.r ~= r
+        or t - g.at >= M.GROUND_EVERY or t < g.at then
+        g = { x = x, y = y, z = z, r = r, at = t, h = {} };
+        local found = 0;
+        for i = 0, M.GROUND_N - 1 do
+            local a = i / M.GROUND_N * 2 * math.pi;
+            local ok, h = pcall(M.sys.floor, x + math.cos(a) * r, z, y + math.sin(a) * r);
+            h = ok and tonumber(h) or nil;
+            if h then found = found + 1; end
+            g.h[i] = h;
+        end
+        g.none = found == 0;
+        for i = 0, M.GROUND_N - 1 do g.h[i] = g.h[i] or z; end   -- a gap (a ledge's edge): the feet's height
+        M.grounds[key] = g;
+    end
+    if g.none then return nil; end
+    local n, h = M.GROUND_N, g.h;
+    return function (a)
+        local f = (a / (2 * math.pi)) % 1 * n;
+        local i = math.floor(f);
+        local w = f - i;
+        return h[i % n] * (1 - w) + h[(i + 1) % n] * w;
+    end;
+end
+
+---Screen points round a circle on the ground: { { ix, iy, ox, oy, depth } per step } for the inner (r) and
+---outer (r2) edge, nil where one falls behind the camera. project: targeting.project. zf: the ground's height
+---at an angle (M.ground; nil: flat at z).
+function M.circle(cam, project, x, y, z, r, r2, n, turn, zf)
     local pts = {};
     for k = 0, n do
         local a = turn + k / n * 2 * math.pi;
         local c, s = math.cos(a), math.sin(a);
-        local ix, iy, iw = project(cam, x + c * r, z, y + s * r);
-        local ox, oy = project(cam, x + c * r2, z, y + s * r2);
+        local gz = zf and zf(a) or z;
+        local ix, iy, iw = project(cam, x + c * r, gz, y + s * r);
+        local ox, oy = project(cam, x + c * r2, gz, y + s * r2);
         pts[k] = (ix and ox) and { ix, iy, ox, oy, iw } or false;
     end
     return pts;
@@ -329,12 +382,12 @@ M.reaching = reaching;
 
 ---The ring round (x, y, z): arcs of a band with a soft glow round them and a bright inner edge, left out
 ---where a body nearer the camera covers it (covers: from M.cover).
-function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers)
+function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf)
     local n = M.RING_N;
     local turn = t * M.SPIN;
     local band = math.max(0.12, r * 0.13);
-    local p = M.circle(cam, project, x, y, z, r, r + band, n, turn);
-    local glow = M.circle(cam, project, x, y, z, r - band * 0.6, r + band * 2.2, n, turn);
+    local p = M.circle(cam, project, x, y, z, r, r + band, n, turn, zf);
+    local glow = M.circle(cam, project, x, y, z, r - band * 0.6, r + band * 2.2, n, turn, zf);
     covers = reaching(glow, n, covers);
     local lit = mix(tint, WHITE, 0.55);
     local pa = a * (pulse and (0.82 + 0.18 * math.sin(t * 3.2)) or 1);
@@ -493,15 +546,15 @@ end
 
 ---The ring with XIV's art: its band (lines over a glow) round the target; an enemy's open behind it, with
 ---the arrowhead where it faces and chevrons at its sides. False when the art isn't there (draw M.ring).
-function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy)
+function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf)
     local band, glow = M.sys.vfx(M.VFX.band), M.sys.vfx(M.VFX.bandGlow);
     if not band then return false; end
     local n = M.RING_N;
     local face = M.facing(e);
     local open = enemy and face ~= nil;
     local bw = math.max(0.12, r * 0.14);
-    local lines = M.circle(cam, project, e.x, e.y, e.z, r - bw / 2, r + bw / 2, n, face or 0);
-    local soft = glow and M.circle(cam, project, e.x, e.y, e.z, r - bw * 1.4, r + bw * 1.4, n, face or 0);
+    local lines = M.circle(cam, project, e.x, e.y, e.z, r - bw / 2, r + bw / 2, n, face or 0, zf);
+    local soft = glow and M.circle(cam, project, e.x, e.y, e.z, r - bw * 1.4, r + bw * 1.4, n, face or 0, zf);
     covers = reaching(soft or lines, n, covers);
     local lit = mix(tint, WHITE, 0.45);
     local lo, hi = math.floor(n * (0.5 - M.REAR / 2)), math.ceil(n * (0.5 + M.REAR / 2));
@@ -525,15 +578,17 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy)
         local head, headGlow = M.sys.vfx(M.VFX.head), M.sys.vfx(M.VFX.headGlow);
         local hs = math.max(0.3, r * 0.3);
         local cx, cy = e.x + fx * (r + hs * 0.55), e.y + fy * (r + hs * 0.55);
-        if headGlow then decal(dl, headGlow, cam, project, cx, cy, e.z, -fy, fx, fx, fy, hs * 1.15, tint, 0.6 * a, covers); end
-        if head then decal(dl, head, cam, project, cx, cy, e.z, -fy, fx, fx, fy, hs, lit, a, covers); end
+        local hz = zf and zf(face) or e.z;
+        if headGlow then decal(dl, headGlow, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs * 1.15, tint, 0.6 * a, covers); end
+        if head then decal(dl, head, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs, lit, a, covers); end
         local chev, chevGlow = M.sys.vfx(M.VFX.chev), M.sys.vfx(M.VFX.chevGlow);
         for _, side in ipairs({ -1, 1 }) do
             local ox, oy = -fy * side, fx * side;   -- out from the flank
             local hc = math.max(0.2, r * 0.18);
             local qx, qy = e.x + ox * (r + hc * 0.9), e.y + oy * (r + hc * 0.9);
-            if chevGlow then decal(dl, chevGlow, cam, project, qx, qy, e.z, ox, oy, fx, fy, hc * 1.15, tint, 0.6 * a, covers); end
-            if chev then decal(dl, chev, cam, project, qx, qy, e.z, ox, oy, fx, fy, hc, lit, a, covers); end
+            local qz = zf and zf(math.atan2(oy, ox)) or e.z;
+            if chevGlow then decal(dl, chevGlow, cam, project, qx, qy, qz, ox, oy, fx, fy, hc * 1.15, tint, 0.6 * a, covers); end
+            if chev then decal(dl, chev, cam, project, qx, qy, qz, ox, oy, fx, fy, hc, lit, a, covers); end
         end
     end
     return true;
@@ -611,8 +666,9 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local r = M.radius(e) * (opts.ringScale or 1);
         local covers = { M.cover(cam, project, e) };
         for _, c in ipairs(others) do covers[#covers + 1] = c; end
-        if not M.xivRing(dl, cam, project, e, r, tint, a, covers, opts.kind == 'enemy') then
-            M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers);
+        local zf = M.ground(opts.idx or 'self', e.x, e.y, e.z, r, t);
+        if not M.xivRing(dl, cam, project, e, r, tint, a, covers, opts.kind == 'enemy', zf) then
+            M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, a, t, true, covers, zf);
         end
     end
     if opts.arrow then
@@ -712,6 +768,22 @@ end
 
 -- ---------------------------------------------------------------- /xihq targetmark
 
+---/xihq targetmark probe: what the markers make of the target (to fit heights and sizes to the game).
+function M.probe()
+    local ok, main = pcall(M.sys.targets);
+    if not ok or not main or main == 0 then return 'Target markers: nothing targeted.'; end
+    local e = M.sys.entity(main);
+    if not e then return ('Target markers: %d is not drawn.'):format(main); end
+    local g = M.grounds[main];
+    local lo, hi;
+    if g and not g.none then
+        for _, h in pairs(g.h) do lo, hi = math.min(lo or h, h), math.max(hi or h, h); end
+    end
+    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s at %.2f; height %.2f, ring %.2f; ground %s.')
+        :format(main, e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
+            e.z or 0, M.height(e), M.radius(e), lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)');
+end
+
 ---/xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1].
 ---u: settings.ui. Returns the line to say, and whether anything changed.
 function M.command(u, what, v)
@@ -725,9 +797,10 @@ function M.command(u, what, v)
     elseif what == 'self' and onOff(v) ~= nil then u.target_self_ring = onOff(v);
     elseif what == 'size' and tonumber(v) and tonumber(v) >= 0.5 and tonumber(v) <= 2 then u.target_mark_size = tonumber(v);
     elseif what == 'opacity' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 1 then u.target_mark_alpha = tonumber(v);
+    elseif what == 'probe' then return M.probe(), false;
     elseif what == '' then changed = false;
     else
-        return 'Usage: /xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1]', false;
+        return 'Usage: /xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1 | probe]', false;
     end
     local S = M.S;
     M.S = u;

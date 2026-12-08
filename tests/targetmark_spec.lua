@@ -47,7 +47,7 @@ local function reset(S)
         [10] = { x = 0, y = 20, z = 0, spawn = 0x01, size = 0, hitbox = 0, race = 2 },   -- someone behind 5
     };
     shownNow, eventNow, lockedOn, nearList, wallNow, art = true, false, false, {}, false, nil;
-    M.nearCache, M.walls = nil, {};
+    M.nearCache, M.walls, M.grounds = nil, {}, {};
     M.main, M.subIdx = 0, 0;
     M.sys = {
         now = function () return 1.5; end,
@@ -64,6 +64,7 @@ local function reset(S)
         nearby = function () return nearList; end,
         where = function (i) local e = world[i]; if e then return e.x, e.y, e.z; end end,
         walled = function () return wallNow; end,
+        floor = function () return nil; end,
         vfx = function (name) return art and art.vfx[name] and { ptr = name } or nil; end,
         cursor = function (n) if art and art.cursor[n] then return { ptr = 'cursor' .. n }, 0, 0, 1, 1, 72, 124; end end,
         locked = function () return lockedOn; end,
@@ -404,8 +405,36 @@ test('the arrow sits over the head and the name: heights by race', function ()
     eq(M.height({ spawn = 0x01, race = 2 }), 2.9, 'a Hume');
     ok(M.height({ spawn = 0x01, race = 5 }) < 2, 'a Tarutaru is short');
     ok(M.height({ spawn = 0x01, race = 8 }) > 3, 'a Galka is tall');
-    eq(M.height({ spawn = 0x02, race = 0 }), 2.9, 'an NPC with no race');
-    ok(M.height({ spawn = 0x10, size = 1 }) > 2.2, 'an enemy');
+    eq(M.height({ spawn = 0x02, race = 0 }), 2.0, 'an NPC with no race or size');
+    ok(M.height({ spawn = 0x10, size = 1 }) > 1.2, 'an enemy');
+    ok(math.abs(M.height({ spawn = 0x02, race = 0, size = 1.5 }) - 2.55) < 0.01, 'a Moogle of size 1.5: about 2.6');
+end);
+
+test('on a slope the ring lies on the ground: higher uphill, at the feet with no zone mesh', function ()
+    reset({ target_arrow = false });
+    M.main = 7;
+    M.draw();
+    local flat = M.dl.lowest;
+    -- the ground falls away toward the camera (y less than the target's): those points lower on screen
+    M.sys.floor = function (x, z, y) return z + (12 - y) * 0.5; end
+    M.grounds = {};
+    M.draw();
+    ok(M.dl.lowest > flat + 5, ('lower where the ground falls: %.1f vs %.1f'):format(M.dl.lowest, flat));
+    -- looked for once while the target stands still
+    local n = 0;
+    M.sys.floor = function (x, z, y) n = n + 1; return z; end
+    M.grounds = {};
+    M.draw(); M.draw();
+    eq(n, M.GROUND_N, 'once for both frames');
+end);
+
+test('/xihq targetmark probe says what the target is taken for', function ()
+    reset();
+    eq(M.command({}, 'probe'), 'Target markers: nothing targeted.');
+    M.main = 5;
+    M.draw();
+    local line, changed = M.command({}, 'probe');
+    ok(line:find('size 1.00') and line:find('height') and line:find('ring') and not changed, line);
 end);
 
 return results;
