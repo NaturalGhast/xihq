@@ -78,14 +78,22 @@ local function mogPicked()
     local t = targeting();
     local p = t.mogPick;
     if not p then return; end
+    if p.at then   -- its click, not sent yet
+        if os.clock() < p.at then return; end
+        p.at = nil;
+        t.gameClick(p.x, p.y);
+        return;
+    end
     local cur = t.current();
     local door = t.gameTargetOwn and t.gameTargetOwn();
     if cur ~= p.before or door or os.clock() > p.till then
         t.mogPick = nil;
         if door then debug.log("target: Mog House: the game's pick has the door (no index; its target window up)"); return; end
         local ent = mm():GetEntity();
-        debug.log("target: Mog House: the game's pick: target %d -> %d (%s, render %08X, spawn %X, server id %08X)",
-            p.before, cur, name(cur), ent:GetRenderFlags0(cur) or 0, ent:GetSpawnFlags(cur) or 0, ent:GetServerId(cur) or 0);
+        local okM, menu = pcall(t.gameMenu or function () return '?'; end);
+        debug.log("target: Mog House: the game's pick: target %d -> %d (%s, render %08X, spawn %X, server id %08X), menu %s",
+            p.before, cur, name(cur), ent:GetRenderFlags0(cur) or 0, ent:GetSpawnFlags(cur) or 0, ent:GetServerId(cur) or 0,
+            okM and tostring(menu) or '?');
     end
 end
 

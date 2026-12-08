@@ -276,6 +276,8 @@ end
 
 ---Whether you're in a Mog House (the zone-in said so: modules/ui/zoning). Its exit door is no entity: only the
 ---game's own pick finds it.
+M.MOG_DELAY = 0.06;   -- seconds after a left click its click for the game's pick is sent (in a Mog House)
+
 function M.inMogHouse()
     local ok, z = pcall(require, 'modules.ui.zoning');
     return ok and z.mog == true;
@@ -326,8 +328,9 @@ function M.onClick(px, py)
         end
         if cur == 0 or M.known(cur) then
             debug.log('target: Mog House: nobody XIHQ sees at %d,%d: the game picks (its door); target now %d', px, py, cur);
-            M.gameClick(px, py);
-            M.mogPick = { before = cur, till = os.clock() + 0.5 };
+            -- given a moment after the button is let go (the right-click's own, which gets there, is never
+            -- made while the left button is going up): interact.tick sends it (M.MOG_DELAY)
+            M.mogPick = { before = cur, x = px, y = py, at = os.clock() + M.MOG_DELAY, till = os.clock() + M.MOG_DELAY + 0.5 };
             return true;
         end
         debug.log('target: Mog House: the game\'s own target (%d) is had already: click kept (open it with a right-click)', cur);
