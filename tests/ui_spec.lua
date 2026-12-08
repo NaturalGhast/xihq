@@ -4848,6 +4848,15 @@ test("party list: FFXIV's rows (role-framed job icon, slot, Lv, name, HP / MP, s
     -- the header, by party size; the list's height with it
     eq(hud.partyTitle(1) .. '|' .. hud.partyTitle(3) .. '|' .. hud.partyTitle(6), '|PARTY|FULL PARTY', 'header');
     eq(hud.partyHeight({ {} }, {}), hud.PARTY_ROW, 'alone: one row, no header');
+    -- alone, no list: it shows once anyone joins (a Trust too), or with an alliance
+    eq(hud.partyShown({}, {}), false, 'no one: no list');
+    eq(hud.partyShown({ { name = 'Me' } }, {}), false, 'alone: no list');
+    eq(hud.partyShown({ { name = 'Me' }, { name = 'Shantotto', trust = true } }, {}), true, 'with a Trust');
+    eq(hud.partyShown({ { name = 'Me' }, { name = 'Pal' } }, {}), true, 'with someone');
+    eq(hud.partyShown({ { name = 'Me' } }, { { letter = 'B', members = { {} } } }), true, 'in an alliance');
+    local partyDef;
+    for _, d in ipairs(hud.defs()) do if d.id == 'party' then partyDef = d; end end
+    eq(type(partyDef.visible), 'function', 'the party element hides by it');
     eq(hud.partyHeight({ {}, {} }, { { letter = 'B', members = { {}, {}, {} } } }),
         hud.PARTY_HEAD + 2 * hud.PARTY_ROW + 6 + hud.ALLY_HEAD + 3 * hud.ALLY_ROW, 'two of you and an alliance party of three');
     eq(hud.fit('Marielle Ramuhrrrrrrr', 60, 16, true):sub(-3), '...', 'a long name cut');

@@ -936,6 +936,13 @@ function M.partyHeight(list, ally)
     return h;
 end
 
+---Whether the party list shows: not while you're alone (no one else in your party, no Trusts, no alliance).
+function M.partyShown(list, ally)
+    list = list or game.party();
+    ally = ally or game.alliance();
+    return #list >= 2 or #ally > 0;
+end
+
 local function drawParty(win)
     local s, dl = win.s, win.dl;
     local list = game.party();
@@ -1150,7 +1157,8 @@ function M.defs()
         { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.074, draw = drawTarget,
           visible = function () return game.entity(game.targetIndex()) ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.022, y = 0.096, draw = drawParty,
-          height = function () return M.partyHeight(); end },
+          height = function () return M.partyHeight(); end,
+          visible = function () return M.partyShown(); end },
         { id = 'castbar', label = 'Cast Bar', hud = true, w = 380, h = 64, x = 0.5, anchorX = 0.5, y = 0.66,
           stack = 'bottom', stackOrder = 101, stackGap = 10,   -- above the hotbars shown
           draw = drawMyCast, visible = function () return M.myCast() ~= nil; end },
