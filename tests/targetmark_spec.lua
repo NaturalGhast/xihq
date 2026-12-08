@@ -1,0 +1,212 @@
+-- Target markers: the arrow over the target, the ring round it, their colours, when they hide, the command.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+local function ok(v, what) if not v then error(what or 'expected true', 2); end end
+
+-- ---------------------------------------------------------------- stand-ins
+package.loaded['imgui'] = {};
+package.loaded['modules.ui.theme'] = { s = 1, u32 = function (c, a) return { c[1], c[2], c[3], a }; end };
+local M = require('modules.ui.targetmark');
+
+local function recorder()
+    local dl = { quads = 0, tris = 0, lines = 0, verts = 0, colours = {} };
+    function dl:AddQuadFilled(a, b, c, d, col) self.quads = self.quads + 1; self.verts = self.verts + 4; self.colours[#self.colours + 1] = col; end
+    function dl:AddTriangleFilled(a, b, c, col) self.tris = self.tris + 1; self.verts = self.verts + 3; self.colours[#self.colours + 1] = col; end
+    function dl:AddLine(a, b, col) self.lines = self.lines + 1; self.verts = self.verts + 4; end
+    return dl;
+end
+
+-- A camera looking down the world's y axis from the origin: screen x = world x, screen y = height (z) +
+-- 300, depth = world y. Behind the camera (y <= 0.1): nil.
+local cam = {};
+local function project(_, x, z, y)
+    if y <= 0.1 then return nil; end
+    return 500 + x * 600 / y, 300 + z * 600 / y, y;
+end
+
+local world, shownNow, eventNow, lockedOn;
+local function reset(S)
+    M.S = S or {};
+    world = {
+        [5]  = { x = 0, y = 10, z = 0, spawn = 0x10, size = 1, hitbox = 1.2 },    -- an enemy in front
+        [7]  = { x = 1, y = 12, z = 0, spawn = 0x01, size = 0, hitbox = 0 },      -- a player in front
+        [9]  = { x = 0, y = -10, z = 0, spawn = 0x10, size = 1, hitbox = 1 },     -- an enemy behind the camera
+        [1]  = { x = 0, y = 3, z = 0, spawn = 0x01, size = 0, hitbox = 0.5 },     -- you
+    };
+    shownNow, eventNow, lockedOn = true, false, false;
+    M.main, M.subIdx = 0, 0;
+    M.sys = {
+        now = function () return 1.5; end,
+        targeting = function () return { camera = function () return cam; end, project = project }; end,
+        targets = function () return M.main, M.subIdx; end,
+        me = function () return 1; end,
+        entity = function (i) return world[i]; end,
+        locked = function () return lockedOn; end,
+        shown = function () return shownNow; end,
+        event = function () return eventNow; end,
+        strength = function () return 1; end,
+        drawList = function () M.dl = recorder(); return M.dl; end,
+        screen = function () return 1000, 600; end,
+    };
+end
+
+-- ---------------------------------------------------------------- what is drawn
+
+test('colours: enemies red, everyone else blue, a sub target gold', function ()
+    eq(M.kind(0x10, false), 'enemy');
+    eq(M.kind(0x01, false), 'friend');
+    eq(M.kind(0x02, false), 'friend');
+    eq(M.kind(0x10, true), 'sub');
+    ok(M.COL.enemy[1] > M.COL.enemy[3], 'enemy is red');
+    ok(M.COL.friend[3] > M.COL.friend[1], 'friend is blue');
+end);
+
+test('ring radius: the hitbox, else the model size, within bounds', function ()
+    eq(M.radius({ spawn = 0x10, size = 2, hitbox = 3 }), 3.15);
+    eq(M.radius({ spawn = 0x10, size = 2, hitbox = 0 }), 1.8 + 0.15);
+    eq(M.radius({ spawn = 0x01, size = 0, hitbox = 0 }), 0.55 + 0.15);
+    eq(M.radius({ spawn = 0x10, size = 0, hitbox = 999 }), 0.55 + 0.15, 'a wild hitbox is ignored');
+    eq(M.radius({ spawn = 0x10, size = 50, hitbox = 0 }), 9.15, 'capped');
+end);
+
+test('the ring has three arcs with gaps', function ()
+    local on, runs, was = 0, 0, false;
+    for k = 0, M.RING_N - 1 do
+        local a = M.inArc(k, M.RING_N);
+        if a then on = on + 1; end
+        if a and not was then runs = runs + 1; end
+        was = a;
+    end
+    eq(runs, 3, 'arcs');
+    ok(on < M.RING_N and on > M.RING_N * 0.7, 'mostly arc, some gap: ' .. on);
+end);
+
+test('the crest: its point where asked, symmetric, above the point', function ()
+    local c = M.crest(100, 200, 10);
+    local minX, maxX, maxY = 1e9, -1e9, -1e9;
+    for _, q in ipairs(c.quads) do for _, p in ipairs(q) do
+        minX, maxX, maxY = math.min(minX, p[1]), math.max(maxX, p[1]), math.max(maxY, p[2]);
+    end end
+    for _, tr in ipairs(c.tris) do for _, p in ipairs(tr) do maxY = math.max(maxY, p[2]); end end
+    ok(math.abs((100 - minX) - (maxX - 100)) < 1e-6, 'symmetric');
+    ok(maxX - minX <= 20 + 1e-6 and maxX - minX > 18, 'width: ' .. (maxX - minX));
+    eq(maxY, 200, 'the point is lowest');
+    local g = M.crest(100, 200, 10, 1.3);
+    local gx = -1e9;
+    for _, q in ipairs(g.quads) do for _, p in ipairs(q) do gx = math.max(gx, p[1]); end end
+    ok(gx > maxX, 'the glow is bigger');
+end);
+
+-- ---------------------------------------------------------------- each frame
+
+test('a target gets its arrow and ring; nothing targeted, nothing drawn', function ()
+    reset();
+    M.draw();
+    eq(M.drawn, 0, 'no target');
+    M.main = 5;
+    M.draw();
+    eq(M.drawn, 1);
+    ok(M.dl.quads > 20 and M.dl.lines > 20, 'ring and crest drawn');
+    ok(M.dl.verts < 60000 / 20, 'few vertices: ' .. M.dl.verts);
+end);
+
+test('arrow only, ring only', function ()
+    reset({ target_ring = false });
+    M.main = 5;
+    M.draw();
+    eq(M.dl.lines, 0, 'no ring edge');
+    ok(M.dl.quads > 0, 'the arrow');
+    reset({ target_arrow = false });
+    M.main = 5;
+    M.draw();
+    ok(M.dl.lines > 0, 'the ring');
+    reset({ target_arrow = false, target_ring = false });
+    M.main = 5;
+    M.draw();
+    eq(M.drawn, 0, 'both off');
+end);
+
+test('hidden: XIHQ not shown (classic mode, logged out, the HUD hidden), events, a fade out', function ()
+    reset();
+    M.main = 5;
+    shownNow = false;
+    M.draw();
+    eq(M.drawn, 0, 'not shown');
+    reset();
+    M.main = 5;
+    eventNow = true;
+    M.draw();
+    eq(M.drawn, 0, 'an event');
+    reset();
+    M.main = 5;
+    M.sys.strength = function () return 0; end
+    M.draw();
+    eq(M.drawn, 0, 'faded out');
+end);
+
+test('a target behind the camera is not drawn', function ()
+    reset();
+    M.main = 9;
+    M.draw();
+    eq(M.drawn, 0);
+end);
+
+test('a sub target is marked in gold beside the main target', function ()
+    reset();
+    M.main, M.subIdx = 5, 7;
+    M.draw();
+    eq(M.drawn, 2);
+    local gold = false;
+    for _, c in ipairs(M.dl.colours) do
+        if math.abs(c[1] - 1) < 0.01 and c[2] > 0.85 and c[2] < 0.95 and c[3] > 0.55 and c[3] < 0.65 then gold = true; end
+    end
+    ok(gold, 'gold drawn');
+end);
+
+test('locked on: brackets round the arrow', function ()
+    reset({ target_ring = false });
+    M.main = 5;
+    M.draw();
+    local plain = M.dl.tris;
+    lockedOn = true;
+    M.draw();
+    eq(M.dl.tris, plain + 4, 'four brackets');
+end);
+
+test('own ring: only when on', function ()
+    reset();
+    M.draw();
+    eq(M.drawn, 0, 'off by default');
+    reset({ target_self_ring = true });
+    M.draw();
+    eq(M.drawn, 1, 'on');
+end);
+
+test('/xihq targetmark', function ()
+    reset();
+    local u = {};
+    local line, changed = M.command(u, 'off');
+    ok(changed and u.target_arrow == false and u.target_ring == false, 'off');
+    ok(line:find('arrow off') and line:find('ring off'), line);
+    M.command(u, 'on');
+    ok(u.target_arrow == true and u.target_ring == true, 'on');
+    M.command(u, 'ring', 'off');
+    ok(u.target_arrow == true and u.target_ring == false, 'ring off');
+    M.command(u, 'self', 'on');
+    eq(u.target_self_ring, true);
+    M.command(u, 'size', '1.5');
+    eq(u.target_mark_size, 1.5);
+    local bad, ch = M.command(u, 'size', '9');
+    ok(bad:find('Usage') and not ch, 'out of range');
+    local now, ch2 = M.command(u, nil);
+    ok(now:find('size 150%%') and not ch2, now);
+end);
+
+return results;

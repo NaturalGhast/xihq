@@ -129,6 +129,11 @@ local defaults = T{
         hotbar         = T{},   -- what is on the hotbars
         macros         = T{},   -- your macros: m1, m2, ... = { name, text, folder }
         macro_folders  = T{},   -- your macro folders, in order (General, always first, is not listed)
+        target_arrow   = true,  -- an arrow over the target's head
+        target_ring    = true,  -- a ring on the ground round the target
+        target_self_ring = false, -- a ring under yourself too
+        target_mark_size = 1.0, -- the markers' size (0.5-2)
+        target_mark_alpha = 0.9, -- their opacity (0.1-1)
     },
     -- other add-ons that clash with XIHQ (XIUI, Minimap, ...; modules/others)
     others = T{
@@ -592,6 +597,7 @@ local function help()
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
     say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone change fade and title.');
+    say('/xihq targetmark [on|off | arrow|ring|self on|off | size 0.5-2 | opacity 0.1-1] - target arrow and ring.');
     say('/xihq statuscheck - why a status effect is missing.');
     say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
@@ -708,6 +714,10 @@ ashita.events.register('command', 'xihq_command', function (e)
         end
         say(('Zone changes: fade %s, title %s (%s s after).'):format(rawget(u, 'zone_fade') == false and 'off' or 'on',
             rawget(u, 'zone_title') == false and 'off' or 'on', tostring(tonumber(rawget(u, 'zone_title_after')) or 1)));
+    elseif args[2]:any('targetmark', 'targetmarks', 'marker', 'markers') then
+        local line, changed = require('modules.ui.targetmark').command(xui.settings.ui, args[3], args[4]);
+        if changed then save(); end
+        say(line);
     elseif args[2]:any('statuscheck') then
         for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); end
     elseif args[2]:any('win', 'window') and args[3] then

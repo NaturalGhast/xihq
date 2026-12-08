@@ -463,6 +463,14 @@ local function windowsPage(ctx)
         slider(ctx, u, 'zone_title_after', 'Stays once in', nil, 0, 10, 0.5,
             function (v) return ('%.1f s'):format(v); end);
     end
+    heading(ctx, 'Target markers');
+    toggle(ctx, u, 'target_arrow', 'Target arrow', 'Over the target\'s head.', nil, nil, true);
+    toggle(ctx, u, 'target_ring', 'Target ring', 'On the ground round the target. Shows through walls.', nil, nil, true);
+    toggle(ctx, u, 'target_self_ring', 'Ring under yourself');
+    slider(ctx, u, 'target_mark_size', 'Marker size', nil, 0.5, 2, 0.1,
+        function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
+    slider(ctx, u, 'target_mark_alpha', 'Marker opacity', nil, 0.1, 1, 0.05,
+        function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
     heading(ctx, 'On screen');
     toggle(ctx, u, 'native_hud', "Show the game's own HUD",
         "Off: hidden where XIHQ has its own.");

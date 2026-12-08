@@ -375,6 +375,11 @@ function M.draw(scale)
         theme.xivFonts = M.S.xiv_fonts ~= false;
         theme.useLook(rawget(M.S, 'xiv_look') ~= false);
         require('modules.ui.themes').sync(M.S);   -- the chosen theme (only redone when it changed)
+        -- the target's arrow and ring (under the balloons and windows)
+        local marks = require('modules.ui.targetmark');
+        marks.S = M.S;
+        local okM, errM = pcall(marks.draw);
+        if not okM and not M.markWarned then M.markWarned = true; debug.log('target markers: %s', tostring(errM)); end
         local ok, err = pcall(talk.draw, scale);
         if ok then ok, err = pcall(talk.choice.draw, scale); end
         if not ok and not M.talkWarned then M.talkWarned = true; print('[XIHQ] talk: ' .. tostring(err)); end

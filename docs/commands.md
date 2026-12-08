@@ -18,6 +18,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq hudlayout [1-4]` | Opens HUD Layout. With a number, switches to that saved layout. `/xihq hud` works too. |
 | `/xihq win <name>` | Shows or hides one window: `character`, `inventory`, `actions`, `system`, `party`, `target`, `parameters`, `hotbar1` to `hotbar10`, `menubar`, and the others by their id. |
 | `/xihq zone [fade on\|off] [title on\|off\|show\|seconds]` | Zone changes: the fade out and in, and the zone name while loading. `title 2` keeps it 2 seconds once you're in; `title show` shows it for where you are now. |
+| `/xihq targetmark [on\|off \| arrow\|ring\|self on\|off \| size 0.5-2 \| opacity 0.1-1]` | The arrow over your target and the ring round it (also in Settings, Windows). `self on` adds a ring under you. |
 | `/xihq jump [height y \| time s \| land arc\|game \| emote on\|off \| lead s]` | How Space jumps. See [Camera and jump](camera-and-jump.md). |
 | `/xihq target self on\|off` | Whether a left or right click in the world can land on your own character. Off (the default): it goes to whoever is behind you. The party list, F1 and `<me>` always target you. Also in Configuration, Windows. |
 | `/xihq cursor size [n\|auto]` | Hover cursors (talk, attack, interact...): Auto draws them at the size of Windows' arrow, `150` at 150% of it. Alone: the size and the arrow it comes from. Also in Configuration, Windows: Size. |
