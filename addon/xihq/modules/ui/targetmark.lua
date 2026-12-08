@@ -217,7 +217,7 @@ M.AVATAR_H = { Carbuncle = 0.75, ['Cait Sith'] = 1.1, Fenrir = 1.7, Ifrit = 2.7,
     ['Thunder Spirit'] = 1.6, ['Water Spirit'] = 1.6, ['Light Spirit'] = 1.6, ['Dark Spirit'] = 1.6 };
 M.WYVERN_H, M.WYVERN_LIFT = 2.1, 0.7;   -- a Wyvern's top, and how high its body hovers (its box starts there)
 M.AUTOMATON_H = 1.3;
-M.MOOGLE_H = 0.9;   -- a Moogle's pom (it floats about knee-high to a Hume)
+M.MOOGLE_H = 1.4;   -- the top of a Moogle's pom (measured in a Mog House)
 local DRG, PUP = 14, 18;
 M.SIZE_H = 1.7;   -- monsters and NPCs of no race: their model size times this (when the game gives one)
 
