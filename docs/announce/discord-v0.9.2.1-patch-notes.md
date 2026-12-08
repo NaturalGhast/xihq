@@ -9,7 +9,13 @@ release is up at github.com/NaturalGhast/xihq/releases.
 # XI:HQ 0.9.2.1
 -# Beta update · XI: Forever Offline on Ashita v4
 
-A small update to 0.9.2: more of XIUI comes over, hotbars 2 and 3 get keys, and a missing cursor comes back.
+A small update to 0.9.2: XI:HQ draws its own mouse cursor, more of XIUI comes over, and hotbars 2 and 3 get keys.
+
+## Mouse cursor
+- **XI:HQ draws its own arrow**, whatever cursor files the game has. No more playing with no cursor at all. With the XIV look imported, it's XIV's arrow
+- It's sized with the HUD; **Mouse cursor** under **Configuration > Windows > Size** sets it
+- Text boxes and window edges keep Windows' cursor. Mouse look, events, game menus and classic mode keep the game's
+- Using a cursor mod? **Game's cursor**, next to it, brings the game's own back
 
 ## From XIUI
 - **Every XIUI macro comes over now**, on a bar or only in a palette, Global ones too, with its icon
@@ -20,12 +26,8 @@ A small update to 0.9.2: more of XIUI comes over, hotbars 2 and 3 get keys, and 
 - **Hotbar 2** starts on **Shift+1–0** and **hotbar 3** on **Ctrl+1–0**. Keys you've set yourself are kept
 - Ctrl+number no longer opens the game's Ctrl macro palette. Alt+number still does
 
-## Cursor
-- **XI:HQ draws its own arrow** over the game, so there is always a cursor, even on a client that showed none. With the XIV look imported, it's XIV's arrow. It's sized with the HUD
-- Using a cursor mod? **Game's cursor** in Configuration brings the game's own back
-
 ## Fixes
-- A cursor the game leaves blank is put back as the arrow. `/xihq cursor` resets it by hand
+- A Windows cursor the game leaves blank is put back as the arrow. `/xihq cursor` resets it by hand
 
 ## Get it
 - **From 0.9.1 on:** `/xihq update`
