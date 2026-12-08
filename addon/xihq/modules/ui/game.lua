@@ -871,7 +871,7 @@ function M.macroNow(id)
         local ml = require('modules.ui.macrolang');
         local ok, p = pcall(ml.preview, m.text or '', (m.name ~= '' and m.name) or ('Macro ' .. id), id);
         local okB, e = pcall(ml.blocking, m.text or '', id);
-        if okB and e then c.why = ('line %d: %s.'):format(e.n, e.msg); end
+        if okB and e then c.why, c.blocked = ('line %d: %s.'):format(e.n, e.msg), true; end
         if ok and p then
             c.why, c.rows = c.why or p.why, p.rows;
             for _, r in ipairs(p.rows) do

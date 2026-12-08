@@ -308,8 +308,9 @@ for SMN's summon list, with the summon as `$1`.
   line without a `/` (it goes out as chat), waits that add up past 60 seconds, and more than 30 commands.
 - **Preview** shows what a press would send right now, with your current pet, buffs and target, and where
   it would stop. It sends nothing.
-- On a hotbar, hovering a macro that uses these lines shows what it would send now. If it would stop (no
-  pet out, a pact not learned yet), it's greyed out.
+- On a hotbar, hovering a macro that uses these lines shows **A press sends:** and the commands it would
+  send right now. If it would stop (no pet out, a pact not learned yet) or has a red problem, it's greyed
+  out and the tooltip says why (**Won't run:**, or **Then stops:** after what it would send first).
 
 **Limits**:
 

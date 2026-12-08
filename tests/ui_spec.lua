@@ -4769,6 +4769,18 @@ test('macros: one that would never end is kept from running (greyed, said why)',
     eq(game.macroBlocked(id), 'Loop: line 2: Loop calls back into this one (it would never end).');
     game.nowCache = {};
     eq(game.macroNow(id).why, 'line 2: Loop calls back into this one (it would never end).', 'greyed, with why');
+    local tipOf = function ()
+        game.nowCache = {};
+        return W.tipText((require('modules.ui.windows.actiontip').lines(game.resolve({ kind = 'macro', id = id }))));
+    end
+    local tip = tipOf();
+    eq(tip:find("Won't run: line 2: Loop calls back", 1, true) ~= nil, true, 'the tooltip says why: ' .. tip);
+    eq(tip:find('A press sends', 1, true), nil, 'and nothing it would send');
+    m.text = '/echo L1' .. NL .. '/echo {Carbuncle: a | *: b}';
+    tip = tipOf();
+    eq(tip:find('A press sends:', 1, true) ~= nil, true, 'what a press sends: ' .. tip);
+    m.text = '/echo L1' .. NL .. '/call Loop';
+    game.nowCache = {};
     local ml0 = require('modules.ui.macrolang');
     local log, savedLog = {}, ml0.log;
     ml0.log = function (line) log[#log + 1] = line; end

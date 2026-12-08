@@ -193,14 +193,20 @@ function M.lines(a, hint)
                 plain = false; break;
             end
         end
-        if okN and now and not plain then
+        if okN and now and (now.blocked or (not plain and now.why)) then
             add('');
-            add({ 'Now', theme.C.title, 13 });
-            for i, r in ipairs(now.rows or {}) do
-                if i > 6 then add({ ('... and %d more'):format(#now.rows - 6), theme.C.dim, 13 }); break; end
-                add({ r.cmd .. (r.note and ('  (' .. r.note .. ')') or ''), theme.C.text, 13 });
+            add({ "Won't run: " .. now.why, theme.C.bad, 13 });
+        elseif okN and now and not plain then
+            local rows = now.rows or {};
+            add('');
+            if #rows > 0 then
+                add({ 'A press sends:', theme.C.title, 13 });
+                for i, r in ipairs(rows) do
+                    if i > 6 then add({ ('... and %d more'):format(#rows - 6), theme.C.dim, 13 }); break; end
+                    add({ r.cmd .. (r.note and ('  (' .. r.note .. ')') or ''), theme.C.text, 13 });
+                end
             end
-            if now.why then add({ now.why, theme.C.bad, 13 }); end
+            if now.why then add({ (#rows > 0 and 'Then stops: ' or "Won't run: ") .. now.why, theme.C.bad, 13 }); end
         end
     end
     -- where it comes from: the job and level you have it at (green once yours), and every job that learns it
