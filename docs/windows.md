@@ -15,7 +15,7 @@ its title bar and resized from the gold corner at its bottom right. **Esc** clos
 | None | **Armoury Chest**. A panel beside Character listing everything in your Inventory and wardrobes for the slot you clicked there, under a heading for each bag, what you wear first. Double-click to wear a piece, or drag it onto a slot in Character. Gear is worn from the bag it's in, and stays there when taken off. It opens with Character. |
 | P | **Actions & Traits**. Categories down the side, each with its lists: Magic by skill, Weapon Skills by weapon, Job Abilities and Pet Commands by job, then Traits, Mounts, General and [macros](hotbars.md#macros). **Show inactive** (under the categories, off to start) adds what your jobs and weapon can't use now, greyed: drag it onto a hotbar for later. Magic for your main job, support job or both, and a search across all. Click to use, drag onto a hotbar, right-click to set [your own icon](icons.md). |
 | M | **Map**. The zone's map, north up, kept on you. Your party and markers on it. Wheel to zoom, drag to move, the breadcrumb at the top for other areas. Right-click places a marker, removes the one under the mouse, or clears the map. |
-| J | **Journal**. **Key Items** (grouped and searchable, new ones marked NEW), **Quests** (current and complete, by area) and **Missions**. |
+| J | **Journal**. **Key Items** (grouped and searchable, new ones marked NEW), **Quests** (current and complete, by area) and **Missions**. Pick one for its details. See [The Journal](#the-journal). |
 | N | **Synthesis**. See below. |
 | - | **System menu**. See below. |
 
@@ -117,6 +117,23 @@ installed (a free font), else a serif.
 
 Turn the fade or the name off, or set how long the name stays once you're in, on the **Windows** page
 under **Zone changes**, or with `/xihq zone`. See [Commands](commands.md).
+
+## The Journal
+
+**J** opens it. Each page has a list on the left and the one you picked on the right.
+
+- **Quests**: pick an area, then **Current** or **Complete**, then a quest. You see its area, its status, and
+  the client and summary from the game's own quest log.
+- **Missions**: your current mission in each storyline: your nation, Rise of the Zilart, Chains of
+  Promathia, Treasures of Aht Urhgan, Wings of the Goddess, the three add-on scenarios, Seekers of Adoulin and
+  Rhapsodies of Vana'diel. You see its mission orders. For Promathia, Adoulin and Rhapsodies you also see
+  the chapter and the step you're on.
+- **Keys**: with the Journal in front, **Up** and **Down** move through the list and **Left** and **Right**
+  switch Current and Complete. The game doesn't get these presses.
+
+The text is read from your game's files, so it's the game's own. Where there is none, the Journal says
+*No description.* The server sends your quest and mission logs when you change zones. Until then a page
+says *Not received yet*.
 
 ## The Moogle
 

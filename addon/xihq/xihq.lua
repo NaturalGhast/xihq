@@ -464,6 +464,9 @@ local function keyData(e)
     -- the Moogle's Storage list: its Enter (and the arrows, under XIHQ's bag window) kept from the game
     local okMg, keptMg = pcall(require('modules.ui.moogle').keyData, e);
     if okMg and keptMg then return; end
+    -- the Journal in front: its arrows move through its lists
+    local okJn, keptJn = pcall(require('modules.ui.windows.journal').keyData, e);
+    if okJn and keptJn then return; end
     if e.key == DIK_ESC then
         if e.down then
             if escPressed() then e.blocked = true; end
@@ -490,6 +493,7 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
     keys.key_state(e);
     if e.data_raw and not typingInWindow() then   -- the Moogle's Storage list: Enter opens XIHQ's bag window
         pcall(require('modules.ui.moogle').keyState, ffi.cast('uint8_t*', e.data_raw));
+        pcall(require('modules.ui.windows.journal').keyState, ffi.cast('uint8_t*', e.data_raw));
     end
     if e.data_raw then
         local p = ffi.cast('uint8_t*', e.data_raw);

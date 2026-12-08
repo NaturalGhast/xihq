@@ -8,12 +8,19 @@
 * changes): a type word at 0x24 says which log, and 32 bytes at 0x04 hold it. Quest logs are bit fields (bit n
 * = quest n), one packet for current and one for completed per area. Missions: type 0xFFFF carries your
 * current ones (nation at 0x04, its mission at 0x08, Rise of the Zilart at 0x0C). The last of each is kept in
-* the settings, so the journal has them after a reload. Names come from the server's scripts
-* (lib/journalnames.lua, made by tools/gen_journal_names.py).
+* the settings, so the journal has them after a reload.
+*
+* Text: the game's own quest and mission logs (what its menus show), read from the client's files when the
+* journal first needs them: one d_msg table per quest area and per storyline (file ids below, found through
+* FTABLE). An entry is (id, name, text). Quest ids are the log's bit numbers. Missions: the nations, Zilart,
+* ToAU, WotG and the add-on scenarios key by mission id; CoP, SoA and RoV by a progress value, the same one
+* the server sends, with chapters (no "__") and steps ("__" per level) in file order. Names fall back to the
+* server's scripts (lib/journalnames.lua, made by tools/gen_journal_names.py) when the files can't be read.
 --]]
 
 local names = require('lib.journalnames');
 local debug = require('lib.debug');
+local okEv, evdata = pcall(require, 'lib.eventdata');
 
 local M = { S = nil, saved = nil };
 
@@ -102,17 +109,99 @@ function M.bits(body)
     return out;
 end
 
+-- ---------------------------------------------------------------- the game's log text
+
+-- The client's d_msg tables: quest log -> file id, mission log -> file id.
+M.QUEST_FILES = { [0] = 55706, 55707, 55708, 55709, 55710, 55711, 55712, 55722, 55713, 55739, 55740 };
+M.MISSION_FILES = { [0] = 55715, 55716, 55717, 55718, 55721, 55723, 55719, 55720, 55724, 55735, 55736, 55737,
+    55738, 55741, 55742 };
+M.PROGRESS = { [6] = true, [12] = true, [13] = true };   -- logs keyed by a progress value, not a mission id
+
+-- Seams (tests): an entry of a d_msg file by index (its fields, text already UTF-8), and that text as XIHQ
+-- draws it (lib/encoding.display: full-width and other signs the fonts lack in plain forms).
+local okTx, textEnc = pcall(require, 'lib.encoding');
+M.entry = function (fid, k) if okEv then return evdata.dmsgEntry(fid, k); end return nil; end
+M.plain = function (s)
+    if okTx and textEnc.display then return textEnc.display(s); end
+    if okEv and evdata.ascii then return evdata.ascii(s); end
+    return s;
+end
+
+local tables = {};   -- file id -> { list = { {id, name, text, depth} }, byId = { id -> entry } }, or false
+
+---A d_msg table's entries in file order, or nil when the file can't be read.
+function M.table(fid)
+    if not fid then return nil; end
+    local t = tables[fid];
+    if t ~= nil then return t or nil; end
+    t = { list = {}, byId = {} };
+    for k = 0, 4095 do
+        local ok, f = pcall(M.entry, fid, k);
+        if not ok or not f then break; end
+        if type(f[1]) == 'number' and type(f[2]) == 'string' then
+            local raw = M.plain(f[2]);
+            local lead = raw:match('^[_+]*');
+            local e = { id = f[1], name = raw:sub(#lead + 1), text = type(f[3]) == 'string' and M.plain(f[3]) or '',
+                        depth = select(2, lead:gsub('__', '')), k = #t.list + 1 };
+            t.list[#t.list + 1] = e;
+            t.byId[e.id] = t.byId[e.id] or e;
+        end
+    end
+    if #t.list == 0 then t = false; end
+    tables[fid] = t;
+    if debug.on then debug.log('journal: file %d %s', fid, t and (#t.list .. ' entries') or 'not read'); end
+    return t or nil;
+end
+function M.forget() tables = {}; end
+
+---The game's text cut into blocks: { { label = 'Summary' } | { text = '...' } }. A line starting with a space
+---goes on the one before (a hyphen at a line's end joins without one); "Word:" alone on a line is a label.
+function M.blocks(text)
+    local out, cur = {}, nil;
+    local function flush()
+        if not cur then return; end
+        local label = cur:match('^([%a][%w ]*):$');
+        out[#out + 1] = label and { label = label } or { text = cur };
+        cur = nil;
+    end
+    for line in ((text or '') .. '\n'):gmatch('([^\n]*)\n') do
+        line = line:gsub('%s+$', '');
+        local body = line:match('^%s+(.*)$');
+        if line == '' then
+            flush();
+        elseif body and cur and not cur:match('^[%a][%w ]*:$') then
+            cur = cur:match('%a%-$') and (cur .. body) or (cur .. ' ' .. body);
+        else
+            flush();
+            cur = body or line;
+        end
+    end
+    flush();
+    return out;
+end
+
 local function questName(log, id)
-    local t = names.QUESTS[log];
-    return (t and t[id]) or ('Quest ' .. id);
+    local t = M.table(M.QUEST_FILES[log]);
+    local e = t and t.byId[id];
+    if e and e.name ~= '' then return e.name; end
+    local n = names.QUESTS[log];
+    return (n and n[id]) or ('Quest ' .. id);
+end
+
+---A quest's text from the game's log: { name, blocks }, or nil (no file, or no entry for it).
+function M.questText(log, id)
+    local t = M.table(M.QUEST_FILES[log]);
+    local e = t and t.byId[id];
+    if not e then return nil; end
+    return { name = e.name, blocks = M.blocks(e.text) };
 end
 
 ---An area's quests: { current = { {id, name}... }, done = {...}, known = whether the server sent them }.
 function M.quests(area)
     local cur, done = M.log(area.cur), M.log(area.done);
     local out = { current = {}, done = {}, known = cur ~= nil or done ~= nil };
-    for _, id in ipairs(M.bits(cur)) do out.current[#out.current + 1] = { id = id, name = questName(area.log, id) }; end
-    for _, id in ipairs(M.bits(done)) do out.done[#out.done + 1] = { id = id, name = questName(area.log, id) }; end
+    for _, id in ipairs(M.bits(cur)) do out.current[#out.current + 1] = { id = id, log = area.log, name = questName(area.log, id) }; end
+    for _, id in ipairs(M.bits(done)) do out.done[#out.done + 1] = { id = id, log = area.log, name = questName(area.log, id), done = true }; end
     table.sort(out.current, function (a, b) return a.name < b.name; end);
     table.sort(out.done, function (a, b) return a.name < b.name; end);
     return out;
@@ -121,25 +210,86 @@ end
 local function u16(s, o) return s:byte(o + 1) + s:byte(o + 2) * 256; end
 local function u32(s, o) return u16(s, o) + u16(s, o + 2) * 65536; end
 
+---A mission from the game's log: { name, blocks, chapter, steps = { names under the mission } }, or nil.
+---Logs keyed by id need that id; progress logs take the last entry at or before the value (a chapter's
+---heading, which has no text, only when nothing else is there).
+function M.missionAt(log, value)
+    local t = M.table(M.MISSION_FILES[log]);
+    if not t or not value or value == 0xFFFF then return nil; end
+    local pick;
+    if M.PROGRESS[log] then
+        for _, e in ipairs(t.list) do
+            if e.id <= value and (not pick or e.id >= pick.id) then
+                if not pick or e.id > pick.id or e.depth > 0 or e.text:match('%S') then pick = e; end
+            end
+        end
+    else
+        pick = t.byId[value];
+    end
+    if not pick then return nil; end
+    -- what it's under: the nearest entry before it at each lower depth
+    local chain, want = { pick }, pick.depth;
+    for k = pick.k - 1, 1, -1 do
+        if want <= 0 then break; end
+        local e = t.list[k];
+        if e.depth < want then table.insert(chain, 1, e); want = e.depth; end
+    end
+    local out = { blocks = {}, steps = {} };
+    local first = 1;
+    if #chain > 1 and chain[1].depth == 0 then out.chapter = chain[1].name; first = 2; end
+    out.name = chain[first].name;
+    for k = first + 1, #chain do out.steps[#out.steps + 1] = chain[k].name; end
+    for k = #chain, first, -1 do   -- the most particular text there is
+        if chain[k].text:match('%S') then out.blocks = M.blocks(chain[k].text); break; end
+    end
+    return out;
+end
+
 local function missionName(log, id)
     if id == 0xFFFF then return nil; end
+    local m = M.missionAt(log, id);
+    if m then return m.name; end
     local t = names.MISSIONS[log];
     return (t and t[id]) or ('Mission ' .. id);
 end
 
----Your current missions: { known, list = { { story, name } } } (from the server's 0xFFFF log; offsets in the
----packet start at 0x04, so body offset = packet offset - 4).
+-- Current missions, as the server packs them (packet offsets; the body starts at 0x04). 0xFFFF: nation (u32
+-- 0x04) and its mission 0x08, Zilart 0x0C, CoP 0x10, the add-on scenarios 0x18 (ACP, AMK and ASA four bits
+-- each, low first), SoA 0x1C (110 + 2 x id), RoV 0x20 (108 + id). 0xFFFE: ToAU 0x04, WotG 0x08.
+M.CURRENT_EXP = 0xFFFE;
+M.STORIES = {
+    { log = 3,  name = 'Rise of the Zilart',           pkt = 0xFFFF, at = 0x0C },
+    { log = 6,  name = 'Chains of Promathia',          pkt = 0xFFFF, at = 0x10 },
+    { log = 4,  name = 'Treasures of Aht Urhgan',      pkt = 0xFFFE, at = 0x04 },
+    { log = 5,  name = 'Wings of the Goddess',         pkt = 0xFFFE, at = 0x08 },
+    { log = 9,  name = 'A Crystalline Prophecy',       pkt = 0xFFFF, at = 0x18, nib = 0 },
+    { log = 10, name = "A Moogle Kupo d'Etat",         pkt = 0xFFFF, at = 0x18, nib = 1 },
+    { log = 11, name = 'A Shantotto Ascension',        pkt = 0xFFFF, at = 0x18, nib = 2 },
+    { log = 12, name = 'Seekers of Adoulin',           pkt = 0xFFFF, at = 0x1C },
+    { log = 13, name = "Rhapsodies of Vana'diel",      pkt = 0xFFFF, at = 0x20 },
+};
+
+---Your current missions: { known, list = { { story, log, value, name, current } } }; current is nil when
+---that story hasn't begun. Stories whose packet hasn't come are left out.
 function M.missions()
     local body = M.log(M.CURRENT_MISSIONS);
     local out = { known = body ~= nil, list = {} };
     if not body or #body < 12 then return out; end
     local nation = u32(body, 0x04 - 4);
-    local nm = u16(body, 0x08 - 4);
-    local zm = u16(body, 0x0C - 4);
-    if M.NATIONS[nation] then
-        out.list[#out.list + 1] = { story = M.NATIONS[nation] .. ' Missions', name = missionName(nation, nm) or 'None' };
+    local function add(story, log, value)
+        local name = missionName(log, value);
+        out.list[#out.list + 1] = { story = story, log = log, value = value, name = name or 'None', current = name ~= nil };
     end
-    out.list[#out.list + 1] = { story = 'Rise of the Zilart', name = missionName(3, zm) or 'None' };
+    if M.NATIONS[nation] then add(M.NATIONS[nation] .. ' Missions', nation, u16(body, 0x08 - 4)); end
+    local exp = M.log(M.CURRENT_EXP);
+    for _, st in ipairs(M.STORIES) do
+        local b = st.pkt == M.CURRENT_EXP and exp or body;
+        if b and #b >= st.at - 4 + 2 then
+            local v = u16(b, st.at - 4);
+            if st.nib then v = bit.band(bit.rshift(v, 4 * st.nib), 0x0F); end
+            add(st.name, st.log, v);
+        end
+    end
     return out;
 end
 

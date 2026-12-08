@@ -356,6 +356,137 @@ test('journal: quest and mission logs from 0x056, key items, every page draws', 
     jw.V.page = 1;
 end);
 
+test('journal: quests and missions picked for the game\'s own log text, by mouse or arrow keys', function ()
+    local journal = require('modules.ui.journal');
+    local jw = require('modules.ui.windows.journal');
+    local W = require('modules.ui.widgets');
+    -- the game's text, cut as its log writes it
+    local b = journal.blocks("Client: Glenne (Pikeman's Way,\n Southern San d'Oria)\nSummary:\n Take ointment to the\n sentry. Yoran-\n Oran waits.");
+    eq(#b, 3, 'three blocks');
+    eq(b[1].text, "Client: Glenne (Pikeman's Way, Southern San d'Oria)", 'a line joined to the one before');
+    eq(b[2].label, 'Summary', 'a label');
+    eq(b[3].text, 'Take ointment to the sentry. Yoran-Oran waits.', 'its text, a hyphen joined without a space');
+    eq(#journal.blocks('Area: Leujaoam Sanctum\nObjective: Remove all threats'), 2, 'lines of their own stay so');
+    eq(#journal.blocks(''), 0, 'no text: no blocks');
+
+    -- the client's tables (d_msg entries: id, name, text), in file order
+    local files = {
+        [55706] = { { 0, "A Sentry's Peril", "Client: Glenne\nSummary:\n Take ointment to Aaveleon." },
+                    { 1, 'Waters of the Cheval', '' } },
+        [55719] = { { 101, 'Ancient Flames Beckon', '\n' },
+                    { 110, '__The Rites of Life', 'Mission Orders:\n Visit the clinic.' },
+                    { 137, 'The Isle of Forgotten Saints', 'A chapter.' },
+                    { 325, '__The Road Forks', 'Mission Orders:\n Choose a path.' },
+                    { 330, '____Emerald Waters', '' },
+                    { 331, '______Vicissitudes', 'Mission Orders:\n Find Louverance.' } },
+        [55738] = { { 110, 'The Sacred City of Adoulin', '' },
+                    { 110, '__Rumors from the West', 'Mission Orders:\n Head west.' },
+                    { 112, '__The Geomagnetron', 'Mission Orders:\n Take it.' } },
+        [55741] = { { 0, "Rhapsodies of Vana'diel", ' Even the slightest ripple...' },
+                    { 110, 'Chapter One: Creation and Rebirth', '' },
+                    { 110, '__Resonance', 'Mission Orders:\n Follow the vision.' } },
+        [55721] = { { 0, 'Land of Sacred Serpents', 'Mission Orders:\n Go east.' } },
+    };
+    local realEntry = journal.entry;
+    journal.entry = function (fid, k) return files[fid] and files[fid][k + 1]; end
+    journal.forget();
+    local t = journal.questText(0, 0);
+    eq(t.name, "A Sentry's Peril", 'quest name');
+    eq(t.blocks[2].label, 'Summary'); eq(t.blocks[3].text, 'Take ointment to Aaveleon.');
+    eq(journal.questText(1, 0), nil, 'Bastok\'s file not read: no text');
+    -- missions: by id, and by progress (the entry at or before it, with its chapter and steps)
+    local cop = journal.missionAt(6, 331);
+    eq(cop.chapter, 'The Isle of Forgotten Saints', 'chapter');
+    eq(cop.name, 'The Road Forks', 'the mission');
+    eq(table.concat(cop.steps, ' / '), 'Emerald Waters / Vicissitudes', 'its steps');
+    eq(cop.blocks[2].text, 'Find Louverance.', 'the step\'s own orders');
+    local fw = journal.missionAt(6, 101);
+    eq(fw.name, 'Ancient Flames Beckon'); eq(#fw.blocks, 0, 'no text');
+    eq(journal.missionAt(6, 120).name, 'The Rites of Life', 'between two: the one before');
+    eq(journal.missionAt(12, 110).name, 'Rumors from the West', 'the mission, not its chapter\'s heading');
+    eq(journal.missionAt(12, 110).chapter, 'The Sacred City of Adoulin');
+    eq(journal.missionAt(13, 108).name, "Rhapsodies of Vana'diel", 'RoV not begun: its opening');
+    eq(journal.missionAt(4, 0).name, 'Land of Sacred Serpents', 'ToAU by id');
+    eq(journal.missionAt(4, 0xFFFF), nil, 'none');
+
+    -- what the server sends: 0xFFFF (Bastok 3, Zilart none, CoP 331, SoA 112, RoV 110), 0xFFFE (ToAU 0)
+    local function pkt(kind, bytes)
+        local body = {};
+        for i = 1, 32 do body[i] = string.char(bytes[i] or 0); end
+        journal.packet_in({ id = 0x056, data = string.char(0x56, 0x14, 0, 0) .. table.concat(body) .. string.char(kind % 256, math.floor(kind / 256), 0, 0) });
+    end
+    pkt(0xFFFF, { [1] = 1, [5] = 3, [9] = 0xFF, [10] = 0xFF, [13] = 331 % 256, [14] = 1, [25] = 112, [29] = 110 });
+    pkt(0xFFFE, {});
+    local m = journal.missions();
+    local by = {};
+    for _, it in ipairs(m.list) do by[it.story] = it; end
+    eq(by['Bastok Missions'].current, true);
+    eq(by['Rise of the Zilart'].name, 'None'); eq(by['Rise of the Zilart'].current, false, 'Zilart not begun');
+    eq(by['Chains of Promathia'].name, 'The Road Forks', 'CoP from 0x10');
+    eq(by['Seekers of Adoulin'].name, 'The Geomagnetron', 'SoA from 0x1C');
+    eq(by["Rhapsodies of Vana'diel"].name, 'Resonance', 'RoV from 0x20');
+    eq(by['Treasures of Aht Urhgan'].name, 'Land of Sacred Serpents', 'ToAU from 0xFFFE');
+    -- quests: names from the game's file
+    pkt(0x0050, { [1] = 0x03 });   -- San d'Oria 0 and 1 under way
+    local q = journal.quests(journal.AREAS[1]);
+    eq(q.current[1].name, "A Sentry's Peril");
+
+    -- the window: what's picked shows on the right; a click picks; the arrows move, kept from the game
+    local drawn = {};
+    local realText, realClicked, realFocused = W.text, imgui.IsItemClicked, imgui.IsWindowFocused;
+    W.text = function (dl, x, y, text, ...) drawn[#drawn + 1] = tostring(text); return realText(dl, x, y, text, ...); end
+    local function shown(s) return table.concat(drawn, ' '):find(s, 1, true) ~= nil; end   -- (wrapped lines too)
+    local clickId;
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    imgui.IsWindowFocused = function () return true; end
+    ui.wm.open('journal');
+    jw.V.page, jw.V.area, jw.V.done, jw.V.quest = 2, 1, 1, nil;
+    frames(2); noErrors();
+    eq(jw.V.quest, '0:0:c', 'the first picked');
+    eq(shown('Take ointment to Aaveleon.'), true, 'its summary shown');
+    eq(shown('Current'), true, 'its status');
+    clickId = '##q0:1:c'; drawn = {};
+    frames(1); clickId = nil; frames(1); noErrors();
+    eq(jw.V.quest, '0:1:c', 'clicked: picked');
+    eq(shown('No description.'), true, 'no text: said so');
+    eq(jw.active(), true, 'the Journal in front takes the arrows');
+    local e = { key = 0xC8, down = true };
+    eq(jw.keyData(e), true, 'Up kept'); eq(e.blocked, true, 'from the game');
+    frames(1);
+    eq(jw.V.quest, '0:0:c', 'Up: the row above');
+    jw.keyData({ key = 0xC8, down = true }); frames(1);
+    eq(jw.V.quest, '0:0:c', 'stops at the top');
+    jw.keyData({ key = 0xCD, down = true }); frames(1);
+    eq(jw.V.done, 2, 'Right: Complete');
+    jw.keyData({ key = 0xCB, down = true }); frames(1);
+    eq(jw.V.done, 1, 'Left: Current');
+    eq(jw.keyData({ key = 0x11, down = true }), false, 'other keys left alone');
+    local st = {}; for k = 0, 255 do st[k] = 0x80; end
+    jw.keyState(st);
+    eq(st[0xC8] + st[0xD0] + st[0xCB] + st[0xCD], 0, 'arrows cleared from the key state'); eq(st[0x11], 0x80);
+    -- missions
+    jw.V.page, jw.V.mission = 3, nil; drawn = {};
+    frames(2); noErrors();
+    eq(jw.V.mission, 'Bastok Missions', 'the first storyline');
+    jw.keyData({ key = 0xD0, down = true }); jw.keyData({ key = 0xD0, down = true }); drawn = {};
+    frames(2); noErrors();
+    eq(jw.V.mission, 'Chains of Promathia', 'Down twice');
+    eq(shown('The Isle of Forgotten Saints'), true, 'its chapter');
+    eq(shown('Vicissitudes'), true, 'its step');
+    eq(shown('Find Louverance.'), true, 'its orders');
+    -- the window not in front: the arrows are the game's
+    imgui.IsWindowFocused = function () return false; end
+    local now = jw.clock;
+    jw.clock = function () return now() + 1; end
+    eq(jw.active(), false, 'not in front');
+    eq(jw.keyData({ key = 0xD0, down = true }), false, 'Down: the game\'s');
+    jw.clock = now;
+    W.text, imgui.IsItemClicked, imgui.IsWindowFocused = realText, realClicked, realFocused;
+    journal.entry = realEntry;
+    journal.forget();
+    jw.V.page = 1;
+end);
+
 test('currency: the server\'s 0x113/0x118 read and kept, the window draws', function ()
     local currency = require('modules.ui.currency');
     local cw = require('modules.ui.windows.currency');

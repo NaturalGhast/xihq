@@ -3,7 +3,9 @@
 * picked on the right, counters in the footer.
 *
 * Key items: search, grouped, new ones marked (they stop being new once looked at). Quests: areas down the
-* left with Current / Complete. Missions: your current mission in each storyline the server reports.
+* left, then Current / Complete, then the one picked: its client and summary from the game's own log.
+* Missions: your current mission in each storyline the server reports, picked for its orders, chapter and
+* step. Mouse or keys: Up/Down move through a list, Left/Right switch Current / Complete.
 --]]
 
 local imgui   = require('imgui');
@@ -14,7 +16,8 @@ local journal = require('modules.ui.journal');
 local M = {};
 
 M.PAGES = { 'Key Items', 'Quests', 'Missions' };
-local V = { page = 1, search = { '' }, ki = nil, area = 1, done = 1 };
+local V = { page = 1, search = { '' }, ki = nil, area = 1, done = 1, quest = nil, mission = nil,
+            move = 0, side = 0, follow = false };
 M.V = V;
 
 local LIST_W = 300;   -- the list column (1080p px)
@@ -71,6 +74,18 @@ local function para(dl, x, y, w, text, col, size)
     return y;
 end
 
+-- The picked row of a list (by key), kept in it: the first when it's gone, moved by the arrow keys.
+local function pickIn(list, cur, key)
+    local at;
+    for n, it in ipairs(list) do if key(it) == cur then at = n; end end
+    if V.move ~= 0 and #list > 0 then
+        at = math.max(1, math.min(#list, (at or 0) + V.move));
+        V.move, V.follow = 0, true;
+    end
+    if not at and list[1] then at = 1; end
+    return at and key(list[at]) or nil, at;
+end
+
 -- ---------------------------------------------------------------- key items
 
 local function keyItems(dl, x, y, w, h)
@@ -98,6 +113,12 @@ local function keyItems(dl, x, y, w, h)
         end
     end
     if not V.ki and all[1] then V.ki = (fresh[1] or all[1]).id; end
+    if V.move ~= 0 then   -- the arrows: through the rows as drawn
+        local order = {};
+        for _, k in ipairs(fresh) do order[#order + 1] = k; end
+        for _, g in ipairs(journal.GROUPS) do for _, k in ipairs(byGroup[g] or {}) do order[#order + 1] = k; end end
+        V.ki = pickIn(order, V.ki, function (k) return k.id; end);
+    end
 
     scroller('##kilist', x, top, lw, h - (top - y), function (ldl, lx, ly, lww)
         local cy = ly;
@@ -109,6 +130,7 @@ local function keyItems(dl, x, y, w, h)
                         k.new and 'NEW' or nil, theme.C.orange) then
                     V.ki = k.id;
                 end
+                if V.ki == k.id and V.follow then imgui.SetScrollHereY(0.5); V.follow = false; end
                 cy = cy + ROW * s;
             end
             cy = cy + 8 * s;
@@ -146,13 +168,59 @@ local function keyItems(dl, x, y, w, h)
     return shown, #all;
 end
 
+-- ---------------------------------------------------------------- what's picked
+
+-- The right-hand panel: { kicker, name, status, statusCol, chapter, steps, blocks, note }.
+local function detail(dl, x, y, w, h, it)
+    local s = theme.s;
+    panel(dl, x, y, x + w, y + h);
+    if not it then
+        W.empty(dl, x + w / 2, y + h / 2, 'Nothing here.');
+        return;
+    end
+    scroller('##jdetail', x + 18 * s, y + 14 * s, w - 26 * s, h - 22 * s, function (ldl, px, py, pw)
+        local cy = py;
+        if it.kicker then W.label(ldl, px, cy, it.kicker:upper(), 12); cy = cy + 22 * s; end
+        cy = para(ldl, px, cy, pw, it.name, theme.C.title, 20);
+        if it.status then
+            W.text(ldl, px, cy, it.status, it.statusCol or theme.C.dim, 13);
+            cy = cy + 20 * s;
+        end
+        cy = cy + 4 * s;
+        theme.rule(ldl, px, px + pw, cy);
+        cy = cy + 12 * s;
+        if it.chapter then
+            W.label(ldl, px, cy, 'Chapter', 12); cy = cy + 18 * s;
+            cy = para(ldl, px, cy, pw, it.chapter, theme.C.text, 14) + 6 * s;
+        end
+        if it.steps and #it.steps > 0 then
+            W.label(ldl, px, cy, 'Step', 12); cy = cy + 18 * s;
+            for _, st in ipairs(it.steps) do cy = para(ldl, px, cy, pw, st, theme.C.text, 14); end
+            cy = cy + 6 * s;
+        end
+        local any = false;
+        for _, b in ipairs(it.blocks or {}) do
+            if b.label then
+                W.label(ldl, px, cy, b.label, 12); cy = cy + 18 * s;
+            else
+                cy = para(ldl, px, cy, pw, b.text, theme.C.text, 14) + 6 * s;
+                any = true;
+            end
+        end
+        if not any then cy = para(ldl, px, cy, pw, it.note or 'No description.', theme.C.dim, 14); end
+        return cy - py;
+    end);
+end
+
 -- ---------------------------------------------------------------- quests
+
+local function questKey(it) return ('%d:%d:%s'):format(it.log, it.id, it.done and 'd' or 'c'); end
 
 local function quests(dl, x, y, w, h)
     local s = theme.s;
-    local lw = 230 * s;
+    local aw = 200 * s;
     -- areas
-    scroller('##qareas', x, y, lw, h, function (ldl, lx, ly, lww)
+    scroller('##qareas', x, y, aw, h, function (ldl, lx, ly, lww)
         local cy = W.headingAt(ldl, lx, ly, lww, 'Areas', 'shield');
         for n, a in ipairs(journal.AREAS) do
             local q = journal.quests(a);
@@ -163,16 +231,19 @@ local function quests(dl, x, y, w, h)
         return cy - ly;
     end);
 
-    local qx = x + lw + 16 * s;
-    local qw = x + w - qx;
+    local qx = x + aw + 16 * s;
+    local lw = math.min(LIST_W * s, (x + w - qx) * 0.45);
     local area = journal.AREAS[V.area];
     local q = journal.quests(area);
     imgui.SetCursorScreenPos({ qx, y });
-    V.done = W.segmented('##qdone', { ('Current (%d)'):format(#q.current), ('Complete (%d)'):format(#q.done) }, V.done, math.min(320 * s, qw));
+    if V.side ~= 0 then V.done = V.side < 0 and 1 or 2; V.side = 0; end
+    V.done = W.segmented('##qdone', { ('Current (%d)'):format(#q.current), ('Complete (%d)'):format(#q.done) }, V.done, lw);
     local top = y + 36 * s;
-    panel(dl, qx, top, qx + qw, y + h);
     local list = V.done == 1 and q.current or q.done;
-    scroller('##qlist', qx + 8 * s, top + 8 * s, qw - 16 * s, y + h - top - 16 * s, function (ldl, lx, ly, lww)
+    local pick;
+    V.quest, pick = pickIn(list, V.quest, questKey);
+    panel(dl, qx, top, qx + lw, y + h);
+    scroller('##qlist', qx + 6 * s, top + 8 * s, lw - 10 * s, y + h - top - 16 * s, function (ldl, lx, ly, lww)
         local cy = W.headingAt(ldl, lx, ly, lww, area.name, 'diamond');
         if not q.known then
             cy = para(ldl, lx + 6 * s, cy, lww - 12 * s, 'Not received yet: change zones once.', theme.C.dim, 14);
@@ -180,12 +251,25 @@ local function quests(dl, x, y, w, h)
             W.text(ldl, lx + 6 * s, cy, V.done == 1 and 'No quests under way here.' or 'None completed here yet.', theme.C.dim, 14);
             cy = cy + 24 * s;
         end
-        for _, it in ipairs(list) do
-            W.text(ldl, lx + 10 * s, cy + 4 * s, it.name, V.done == 1 and theme.C.text or theme.C.dim, 14);
+        for n, it in ipairs(list) do
+            if listRow(ldl, '##q' .. questKey(it), lx, cy, lww, it.name, n == pick, it.done and theme.C.dim or nil) then
+                V.quest = questKey(it);
+            end
+            if n == pick and V.follow then imgui.SetScrollHereY(0.5); V.follow = false; end
             cy = cy + ROW * s;
         end
         return cy - ly;
     end);
+
+    local dx = qx + lw + 12 * s;
+    local it = pick and list[pick];
+    local info;
+    if it then
+        local t = journal.questText(it.log, it.id);
+        info = { kicker = area.name, name = it.name, blocks = t and t.blocks,
+                 status = it.done and 'Complete' or 'Current', statusCol = it.done and theme.C.good or theme.C.orange };
+    end
+    detail(dl, dx, top, x + w - dx, y + h - top, info);
     return #q.current, #q.done;
 end
 
@@ -194,21 +278,83 @@ end
 local function missions(dl, x, y, w, h)
     local s = theme.s;
     local m = journal.missions();
-    panel(dl, x, y, x + w, y + h);
-    local px, pw = x + 18 * s, w - 36 * s;
-    local cy = W.headingAt(dl, px, y + 16 * s, pw, 'Current Missions', 'star');
-    if not m.known then
-        para(dl, px + 6 * s, cy, pw - 12 * s, 'Not received yet: change zones once.', theme.C.dim, 14);
-        return;
+    local lw = math.min(LIST_W * s, w * 0.42);
+    local pick;
+    V.mission, pick = pickIn(m.list, V.mission, function (it) return it.story; end);
+    panel(dl, x, y, x + lw, y + h);
+    scroller('##mlist', x + 6 * s, y + 8 * s, lw - 10 * s, h - 16 * s, function (ldl, lx, ly, lww)
+        local cy = W.headingAt(ldl, lx, ly, lww, 'Current Missions', 'star');
+        if not m.known then
+            return para(ldl, lx + 6 * s, cy, lww - 12 * s, 'Not received yet: change zones once.', theme.C.dim, 14) - ly;
+        end
+        for n, it in ipairs(m.list) do
+            local rh = 44 * s;
+            imgui.SetCursorScreenPos({ lx, cy });
+            local _, _, hover = W.hit('##m' .. it.story, lww, rh);
+            if n == pick then
+                if not theme.piece(ldl, theme.P.rowSelect, lx, cy, lx + lww, cy + rh) then
+                    ldl:AddRectFilled({ lx, cy }, { lx + lww, cy + rh }, theme.u32(theme.C.select), 4 * s);
+                end
+            elseif hover then
+                if not theme.piece(ldl, theme.P.rowHover, lx, cy, lx + lww, cy + rh) then
+                    ldl:AddRectFilled({ lx, cy }, { lx + lww, cy + rh }, theme.u32(theme.C.hover), 4 * s);
+                end
+            end
+            if imgui.IsItemClicked(0) then V.mission = it.story; end
+            if n == pick and V.follow then imgui.SetScrollHereY(0.5); V.follow = false; end
+            imgui.PushClipRect({ lx, cy }, { lx + lww - 4 * s, cy + rh }, true);
+            W.label(ldl, lx + 10 * s, cy + 4 * s, it.story:upper(), 11);
+            W.text(ldl, lx + 10 * s, cy + 20 * s, it.name, it.current and (n == pick and theme.C.title or theme.C.text) or theme.C.dim, 14);
+            imgui.PopClipRect();
+            cy = cy + rh + 2 * s;
+        end
+        return cy - ly;
+    end);
+
+    local dx = x + lw + 12 * s;
+    local it = pick and m.list[pick];
+    local info;
+    if it then
+        local t = it.current and journal.missionAt(it.log, it.value) or nil;
+        info = { kicker = it.story, name = it.name, chapter = t and t.chapter, steps = t and t.steps,
+                 blocks = t and t.blocks, status = it.current and 'Current' or 'Not begun',
+                 statusCol = it.current and theme.C.orange or theme.C.dim,
+                 note = it.current and 'No description.' or 'Not begun.' };
     end
-    for _, it in ipairs(m.list) do
-        W.label(dl, px + 6 * s, cy, it.story:upper(), 12);
-        cy = cy + 20 * s;
-        W.text(dl, px + 6 * s, cy, it.name, it.name == 'None' and theme.C.dim or theme.C.title, 17);
-        cy = cy + 34 * s;
+    detail(dl, dx, y, x + w - dx, h, info);
+end
+
+-- ---------------------------------------------------------------- keys
+
+-- With the Journal the window in front: Up/Down pick the row above or below, Left/Right Current or Complete
+-- (Quests). Kept from the game while so. Read from the game's key events (lib keys); acted on next frame.
+local DIK_UP, DIK_DOWN, DIK_LEFT, DIK_RIGHT = 0xC8, 0xD0, 0xCB, 0xCD;
+M.focusedAt = nil;   -- os.clock() of the last frame the window had the focus
+M.clock = os.clock;
+
+---Whether the Journal takes the arrow keys now.
+function M.active()
+    return M.focusedAt ~= nil and M.clock() - M.focusedAt < 0.25 and V.page ~= nil;
+end
+
+---key_data (DirectInput's buffered keys): the arrows, while the Journal has the focus. True if kept.
+function M.keyData(e)
+    if not M.active() then return false; end
+    local k = e.key;
+    if k ~= DIK_UP and k ~= DIK_DOWN and k ~= DIK_LEFT and k ~= DIK_RIGHT then return false; end
+    if e.down then
+        if k == DIK_UP then V.move = V.move - 1;
+        elseif k == DIK_DOWN then V.move = V.move + 1;
+        elseif V.page == 2 then V.side = k == DIK_LEFT and -1 or 1; end
     end
-    cy = cy + 8 * s;
-    para(dl, px + 6 * s, cy, pw - 12 * s, 'Chains of Promathia, Treasures of Aht Urhgan and the later stories are not read yet.', theme.C.dim, 13);
+    e.blocked = true;
+    return true;
+end
+
+---key_state (the 256 key bytes): the arrows cleared while the Journal has the focus.
+function M.keyState(p)
+    if not M.active() then return; end
+    p[DIK_UP], p[DIK_DOWN], p[DIK_LEFT], p[DIK_RIGHT] = 0, 0, 0, 0;
 end
 
 -- ---------------------------------------------------------------- window
@@ -216,9 +362,12 @@ end
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
+    if imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then M.focusedAt = M.clock(); end
     local x, y = win.x, win.y + 6 * s;
     imgui.SetCursorScreenPos({ x, y });
+    local was = V.page;
     V.page = W.tabs('##jpage', M.PAGES, V.page, win.w);
+    if V.page ~= was then V.move, V.side = 0, 0; end
     y = y + 42 * s;
     local footer = 30 * s;
     local h = win.y + win.h - footer - y;
@@ -234,13 +383,12 @@ local function draw(win)
         W.text(dl, x, fy + 2 * s, 'Key items', theme.C.dim, 13);
         W.counter(dl, x + win.w, fy, a == b and tostring(b) or ('%d / %d'):format(a, b), 15);
     elseif V.page == 2 and a then
-        W.text(dl, x, fy + 2 * s, 'Quest names are from the server\'s scripts.', theme.C.dim, 12);
         W.counter(dl, x + win.w, fy, ('%d current  %d complete'):format(a, b), 15);
     end
     W.reach(x, win.y + win.h - 4 * s);
     imgui.Dummy({ 1, 1 });
 end
 
-M.def = { id = 'journal', title = 'Journal', w = 860, h = 600, x = 0.22, y = 0.12, draw = draw };
+M.def = { id = 'journal', title = 'Journal', w = 980, h = 600, x = 0.22, y = 0.12, draw = draw };
 
 return M;
