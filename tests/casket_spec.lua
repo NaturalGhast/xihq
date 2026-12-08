@@ -312,6 +312,30 @@ test('a casket\'s item rows carry their items, for their tooltips; other rows no
     eq(next(q.items), nil, 'no items in "Give up / Enter / Examine"');
 end);
 
+-- Kazham, Ronta-Onta, event 273 (Trial by Fire's reward): message 10528, its items in work slots 5, 6, 1, 2
+local DESIRE = 'What do you desire?\7\11' .. slot(5) .. '\7' .. slot(6) .. '\7' .. slot(1) .. '\7' .. slot(2)
+    .. '\7Gil.\7Nothing (a pact with the avatar).\1271\0\7';
+
+test('an Avatar quest\'s reward choice: each item row carries its item, Gil and the pact none', function ()
+    package.loaded['lib.eventdata'] = nil;
+    local data = require('lib.eventdata');
+    local names = { [17665] = 'Ifrit\'s blade', [13241] = 'fire belt', [13560] = 'fire ring', [1203] = 'Egil\'s torch' };
+    local work = { [5] = 17665, [6] = 13241, [1] = 13560, [2] = 1203 };
+    local ctx = { params = { [0] = 0, 1, 0, 0, 0 }, work = function (n) return work[n] or 0; end,
+        itemName = function (id) return names[id]; end, itemArticle = function () return 0; end };
+    local q = data.decodeBest(DESIRE, ctx);
+    local list = data.visible(q, 0);
+    eq(#list, 6, 'four items, Gil, the pact');
+    eq(list[1][3], 17665, "Ifrit's Blade");
+    eq(list[2][3], 13241, 'Fire Belt');
+    eq(list[3][3], 13560, 'Fire Ring');
+    eq(list[4][3], 1203, "Egil's Torch");
+    eq(list[5][3], nil, 'Gil: none');
+    eq(list[6][3], nil, 'the pact: none');
+    list = data.visible(q, 0x4);   -- the Fire Ring already owned: hidden
+    eq(list[3][3], 1203, 'rows after a hidden one keep their own items');
+end);
+
 test('the choice box: an item row hovered shows that item\'s tooltip', function ()
     local saved = {};
     for _, k in ipairs({ 'imgui', 'modules.ui.theme', 'modules.ui.widgets', 'modules.ui.windows.choice', 'lib.gamestate', 'lib.debug' }) do
