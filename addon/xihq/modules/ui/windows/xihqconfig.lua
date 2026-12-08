@@ -635,6 +635,8 @@ local function windowsPage(ctx)
     choice(ctx, '##xc_cursize', 'Mouse cursor', 'Auto: sized with the HUD.',
         cname or ('%d%%'):format(csz), copts);
     toggle(ctx, u, 'game_cursor', "Game's cursor", "The game's own mouse cursor instead of XI:HQ's (for cursor mods).");
+    toggle(ctx, u, 'hover_cursor', 'Hover cursors', 'Talk, interact and attack cursors over NPCs and enemies.',
+        nil, nil, true);
     action(ctx, '##xc_hudall', 'HUD sizes', 'Clears sizes set in HUD Layout.',
         'Apply to every HUD element', function ()
             for _, st in pairs(get(u, 'windows') or {}) do if type(st) == 'table' then st.size = nil; end end

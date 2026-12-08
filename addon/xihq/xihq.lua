@@ -948,12 +948,19 @@ ashita.events.register('command', 'xihq_command', function (e)
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
     elseif args[2]:any('cursor') and args[3] and args[3]:any('size') then
-        -- /xihq cursor size [n|auto]: hover cursors at n% of Windows' arrow, or Auto (as the arrow)
+        -- /xihq cursor size [n|auto]: XIHQ's cursors at n% of their HUD size, or Auto (with the HUD)
         local u, cur = xui.settings.ui, require('modules.ui.cursor');
         local v = args[4] and args[4]:lower();
         if v == 'auto' then u.cursor_size = 0; save();
         elseif v and tonumber(v) and tonumber(v) >= 25 and tonumber(v) <= 500 then u.cursor_size = math.floor(tonumber(v)); save();
         elseif v then say('Use /xihq cursor size <25-500|auto>.'); return; end
+        for _, line in ipairs(cur.describe(u)) do say(line); end
+    elseif args[2]:any('cursor') and args[3] and args[3]:any('hover') then
+        -- /xihq cursor hover [on|off]: XIHQ's hover cursors (talk, interact, attack...) on or off
+        local u, cur = xui.settings.ui, require('modules.ui.cursor');
+        local changed, usage = cur.hoverSetting(u, args[4]);
+        if changed == nil then say(usage); return; end
+        if changed then save(); end
         for _, line in ipairs(cur.describe(u)) do say(line); end
     elseif args[2]:any('cursor') then
         require('modules.ui.cursor').normalize(say);

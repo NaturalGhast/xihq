@@ -250,5 +250,5 @@ server module. Areas it can't learn show as not known.
 | Zone changes | The fade, and the zone name while loading. |
 | On screen | Show or hide each HUD element. |
 | Status effects | Only the ones you put on your target or party. |
-| Size | Base size, default size. See [HUD Layout and scaling](hud-layout.md). **Mouse cursor**: the size of XI:HQ's arrow, Auto with the HUD. **Game's cursor**: the game's own cursor instead of XI:HQ's, for cursor mods. |
+| Size | Base size, default size. See [HUD Layout and scaling](hud-layout.md). **Mouse cursor**: the size of XI:HQ's arrow, Auto with the HUD. **Game's cursor**: the game's own cursor instead of XI:HQ's, for cursor mods. **Hover cursors**: talk, interact and attack cursors over NPCs and enemies (on by default). With Game's cursor on and Hover cursors off, the cursor is always the game's own. |
 | XIV look | See [The XIV look](xiv-look.md). |

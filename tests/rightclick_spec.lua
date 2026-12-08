@@ -666,6 +666,67 @@ test("hover cursor size: Windows' arrow as it shows, in the game's pixels; hotsp
     rawset(imgui, 'GetIO', realIO);
 end);
 
+-- The user: players can turn XIHQ's special cursors off and have the plain XI one.
+test("Game's cursor on, Hover cursors off: nothing of XIHQ's drawn, over an NPC or anywhere; /xihq cursor hover", function ()
+    local cursor = require('modules.ui.cursor');
+    local imgui = package.loaded['imgui'];
+    local io = { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false };
+    local drawn = {};
+    local dl = setmetatable({}, { __index = function (_, k) return function () drawn[#drawn + 1] = k; end; end });
+    rawset(imgui, 'GetIO', function () return io; end);
+    local mx = 450;
+    rawset(imgui, 'GetMousePos', function () mx = mx + 1; return mx, 333; end);   -- moved each frame: picked afresh
+    rawset(imgui, 'GetForegroundDrawList', function () return dl; end);
+    rawset(imgui, 'GetMouseCursor', function () return 0; end);
+    local count = 0;
+    local realSys = cursor.sys;
+    cursor.sys = {
+        showing = function () return count >= 0; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        now = function () return 0; end,
+        busy = function () return nil; end,
+        windowThread = function () return true; end,
+        cursorsFile = function () return 'Z:/nowhere/cursors.lua'; end,
+    };
+    cursor.onWindowThread = true;
+    local realPeople, realAt = targeting.people, targeting.at;
+    targeting.people = function () return {}; end
+    targeting.at = function () return 7; end   -- an NPC under the mouse
+    interact.enabled = true;
+    local u = { enabled = true, game_cursor = true };
+    cursor.frame(u);
+    eq(cursor.kind, 'talk', 'hover cursors on: the talk cursor'); eq(count, -1);
+    -- /xihq cursor hover off
+    eq(cursor.hoverSetting(u, 'off'), true); eq(u.hover_cursor, false);
+    drawn = {};
+    cursor.frame(u);
+    eq(count, 0, "the game's own"); eq(#drawn, 0, 'nothing drawn over the NPC'); eq(cursor.kind, nil);
+    targeting.at = function () return nil; end
+    cursor.frame(u);
+    eq(count, 0); eq(#drawn, 0, 'nor over the world');
+    io.WantCaptureMouse = true;
+    cursor.frame(u);
+    eq(count, 0); eq(#drawn, 0, 'nor over a XIHQ window');
+    io.WantCaptureMouse = false;
+    -- Hover cursors off alone: XIHQ's arrow, no talk cursor
+    u.game_cursor = nil; targeting.at = function () return 7; end
+    cursor.frame(u);
+    eq(cursor.kind, nil, 'no hover cursor'); eq(count, -1, "XIHQ's arrow"); eq(#drawn > 0, true);
+    -- the status line and the command
+    local line = cursor.describe(u)[1];
+    eq(line:find('Hover cursors: off', 1, true) ~= nil, true, line);
+    eq(cursor.hoverSetting(u, 'on'), true); eq(u.hover_cursor, true);
+    eq(cursor.describe(u)[1]:find('Hover cursors: on', 1, true) ~= nil, true);
+    eq(cursor.hoverSetting(u, nil), false, 'alone: nothing changed');
+    local bad, usage = cursor.hoverSetting(u, 'maybe');
+    eq(bad, nil); eq(usage, 'Use /xihq cursor hover <on|off>.');
+    cursor.unload();
+    eq(count, 0);
+    rawset(imgui, 'GetMouseCursor', nil);
+    cursor.sys = realSys;
+    targeting.people, targeting.at = realPeople, realAt;
+end);
+
 test('click to target self: off, a click on you lands on whoever is behind you; on, on you', function ()
     local realCam, realBoxes, realMe, realSelf = targeting.camera, targeting.boxes, targeting.myIndex, targeting.selfClick;
     targeting.at = realAt;

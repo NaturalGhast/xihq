@@ -541,10 +541,21 @@ end
 function M.describe(S)
     local v = type(S) == 'table' and tonumber(rawget(S, 'cursor_size')) or nil;
     return {
-        ('Cursor: %s, %s.'):format(M.own(S) and "XI:HQ's" or "the game's",
-            (v and v > 0) and ('%d%%'):format(v) or 'Auto (with the HUD)'),
+        ('Cursor: %s, %s. Hover cursors: %s.'):format(M.own(S) and "XI:HQ's" or "the game's",
+            (v and v > 0) and ('%d%%'):format(v) or 'Auto (with the HUD)',
+            (type(S) == 'table' and rawget(S, 'hover_cursor') == false) and 'off' or 'on'),
         ('Drawn %d px tall.'):format(math.floor(M.size(S) + 0.5)),
     };
+end
+
+---/xihq cursor hover [on|off]: XIHQ's hover cursors (talk, interact, attack...) on or off (ui.hover_cursor).
+---Returns whether it changed the setting, or nil and a usage line for anything else.
+function M.hoverSetting(u, v)
+    v = v and tostring(v):lower();
+    if v == nil then return false; end
+    if v == 'on' then u.hover_cursor = true; return true; end
+    if v == 'off' then u.hover_cursor = false; return true; end
+    return nil, 'Use /xihq cursor hover <on|off>.';
 end
 
 -- ---------------------------------------------------------------- drawn cursors
