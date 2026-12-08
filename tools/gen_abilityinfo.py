@@ -4,11 +4,12 @@ import re, sys
 sql = sys.argv[2] if len(sys.argv) > 2 else 'D:/XIForeverOffline/server/sql/abilities.sql'
 src = open(sql, encoding='utf-8', errors='replace').read()
 # abilityId, name, job, level, validTarget, recastTime
-rows = re.findall(r"INSERT INTO `abilities` VALUES \((\d+),'([^']*)',(\d+),(\d+),(\d+),(\d+),", src)
+# only the rows in use (a line that starts with INSERT; "-- INSERT ..." are put aside)
+rows = re.findall(r"(?m)^INSERT INTO `abilities` VALUES \((\d+),'([^']*)',(\d+),(\d+),(\d+),(\d+),", src)
 out = {}
 for i, name, job, lvl, _target, recast in rows:
     i, job, lvl, recast = int(i), int(job), int(lvl), int(recast)
-    if job == 0: continue
+    if not 1 <= job <= 22: continue
     out[i + 0x200] = (max(1, lvl), recast)
 lines = ["--[[",
          "* XIHQ - each job ability's level and recast: [the game's ability id] = { level, recast in seconds }.",

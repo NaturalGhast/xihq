@@ -168,7 +168,10 @@ function M.owner(slot, main, sub)
             local ok, t = pcall(require, 'lib.abilityjobs');
             M.abilityJobs = ok and t or {};
         end
-        if M.abilityJobs[id] == sub then return 'sub'; end
+        -- (its id as the game keeps it, below 0x200, or its resource index: the table is by index)
+        local okA, actcats = pcall(require, 'modules.ui.actcats');
+        local idx = okA and actcats.resIndex(id) or id;
+        if M.abilityJobs[idx] == sub then return 'sub'; end
     elseif kind == 'macro' and id then
         local g = game();
         if g.macroJob(g.macro(id)) == sub then return 'sub'; end

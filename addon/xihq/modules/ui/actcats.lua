@@ -126,15 +126,45 @@ for job, list in pairs(JA) do
     for name in list:gmatch('[^|]+') do JA_JOB[name] = JOB_ID[job]; end
 end
 
--- ability types: blood pacts (SMN), Ready (BST)
-local TYPE_JOB = { [6] = 'SMN', [9] = 'SMN', [10] = 'BST' };
-M.PET_TYPES = { [2] = true, [6] = true, [10] = true };
+-- The client's ability types that are one job's (checked against the server's abilities.sql, every one):
+-- 8 Phantom Roll and 9 Quick Draw (COR), 10 Blood Pact: Ward (SMN), 11-14, 16, 17 and 19 a dancer's sambas,
+-- waltzes, steps, flourishes and jigs (DNC), 15 stratagems (SCH), 18 Ready (BST), 21-23 runes, wards and
+-- effusions (RUN). 6 is Blood Pact: Rage (SMN), which the wyverns' breaths share: by id, then SMN.
+-- Types 1 and 2 (abilities, pet commands) are many jobs': by id (lib/abilityjobs), then by name.
+local TYPE_JOB = { [8] = 'COR', [9] = 'COR', [10] = 'SMN', [11] = 'DNC', [12] = 'DNC', [13] = 'DNC', [14] = 'DNC',
+    [15] = 'SCH', [16] = 'DNC', [17] = 'DNC', [18] = 'BST', [19] = 'DNC', [21] = 'RUN', [22] = 'RUN', [23] = 'RUN' };
+local RAGE = 6;
+-- pet commands: Sic, Fight and the like (2), blood pacts (6, 10), Ready (18)
+M.PET_TYPES = { [2] = true, [6] = true, [10] = true, [18] = true };
 
----The job an ability is for (a job id), or nil.
-function M.jobOf(name, typ)
+---An ability's resource index: its own id below 0x200 (as the game keeps it) is at id + 0x200.
+function M.resIndex(id)
+    id = tonumber(id);
+    if not id then return nil; end
+    return id < 0x200 and id + 0x200 or id;
+end
+
+-- lib/abilityjobs: [resource index] = job id, from the server's data (loaded when first needed)
+M.serverJobs = nil;
+local function serverJob(id)
+    if M.serverJobs == nil then
+        local ok, t = pcall(require, 'lib.abilityjobs');
+        M.serverJobs = ok and type(t) == 'table' and t or false;
+    end
+    local i = M.resIndex(id);
+    return M.serverJobs and i and M.serverJobs[i] or nil;
+end
+
+---The job an ability is for (a job id), or nil: its type when that is one job's, else the server's job for its
+---id, else its name; a type 6 one the server has no job for (a wyvern's breath) is no job's.
+function M.jobOf(name, typ, id)
     name = name or '';
-    if JA_JOB[name] then return JA_JOB[name]; end
     if TYPE_JOB[typ or -1] then return JOB_ID[TYPE_JOB[typ]]; end
+    local s = id and serverJob(id);
+    if s == 0 then return nil; end   -- the server's, no job's: a pet's own move
+    if s then return s; end
+    if typ == RAGE then return JOB_ID.SMN; end
+    if JA_JOB[name] then return JA_JOB[name]; end
     for _, p in ipairs(JA_PATTERNS) do
         if name:find(p[1]) then return JOB_ID[p[2]]; end
     end
@@ -184,7 +214,7 @@ function M.everything()
                 seen[name] = true;
                 out.traits[#out.traits + 1] = { kind = 'trait', id = a.Id, name = name, desc = text(a.Description) };
             elseif a.Type ~= 3 then
-                local job = M.jobOf(name, a.Type);
+                local job = M.jobOf(name, a.Type, a.Id);
                 if job then
                     seen[name] = true;
                     out.abilities[#out.abilities + 1] = { kind = M.PET_TYPES[a.Type or 0] and 'pet' or 'ja', id = a.Id,
@@ -351,7 +381,7 @@ function M.tree(K, me, inactive)
         for j = 1, #game.JOBS do by[j] = { have = {}, others = {} }; end
         for _, a in ipairs(K.abilities or {}) do
             if a.kind == kind then
-                local j = (abilityById[a.id] and abilityById[a.id].job) or M.jobOf(a.name, a.type);
+                local j = (abilityById[a.id] and abilityById[a.id].job) or M.jobOf(a.name, a.type, a.id);
                 if j and by[j] then table.insert(by[j].have, a); else rest[#rest + 1] = a; end
             end
         end

@@ -56,6 +56,8 @@ AshitaCore = {
 };
 
 local X = require('modules.ui.actexport');
+-- the server's jobs for these made-up ids (lib/abilityjobs has the real ones; tests/abilityjobs_spec reads it)
+require('modules.ui.actcats').serverJobs = { [0x210] = 1, [0x260] = 1 };
 
 local function byKey(list) local t = {}; for _, a in ipairs(list) do t[a.key] = a; end return t; end
 

@@ -601,7 +601,7 @@ end
 local SPELL_TYPES = { [1] = 'White Magic', [2] = 'Black Magic', [3] = 'Summoning Magic', [4] = 'Ninjutsu',
     [5] = 'Songs', [6] = 'Blue Magic', [7] = 'Geomancy' };
 M.SPELL_TYPES = SPELL_TYPES;
-local PET_TYPES = { [2] = true, [6] = true, [10] = true };
+local PET_TYPES = { [2] = true, [6] = true, [10] = true, [18] = true };   -- as modules/ui/actcats: Ready too
 
 ---Spells you can cast now (main or support job), by type.
 function M.spells()

@@ -28,7 +28,7 @@ end
 M.resource = function (a)
     local rm = AshitaCore:GetResourceManager();
     if a.kind == 'ma' then return rm:GetSpellById(a.id); end
-    if a.kind == 'ja' or a.kind == 'pet' then return rm:GetAbilityById(a.id + 0x200); end
+    if a.kind == 'ja' or a.kind == 'pet' then return rm:GetAbilityById(require('modules.ui.actcats').resIndex(a.id)); end
     if a.kind == 'ws' then return rm:GetAbilityById(a.id); end
     return nil;
 end
@@ -60,14 +60,16 @@ M.abilityInfo = function (a)
         local ok, t = pcall(require, 'lib.abilityinfo');
         M.info = ok and t or false;
     end
-    return M.info and M.info[(a.id or -1) + 0x200] or nil;
+    local i = require('modules.ui.actcats').resIndex(a.id);
+    return M.info and i and M.info[i] or nil;
 end
 
 -- A job ability's job: its own, else lib/abilityjobs.
 local function abilityJob(a)
     if a.job then return a.job; end
-    local ok, t = pcall(require, 'lib.abilityjobs');
-    return ok and t and t[(a.id or -1) + 0x200] or nil;
+    local okC, actcats = pcall(require, 'modules.ui.actcats');
+    if not okC then return nil; end
+    return actcats.jobOf(a.name, nil, a.id);
 end
 
 -- The longest a recast was seen at while it ran (an ability's own can be shorter than the data's, by merits).

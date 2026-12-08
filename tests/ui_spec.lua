@@ -7484,7 +7484,7 @@ do
     local ABILITIES = {
         [0x210] = { Id = 0x10, Name = { 'Provoke' }, Type = 1, Targets = 0x20 },
         [0x220] = { Id = 0x20, Name = { 'Benediction' }, Type = 1, Targets = 0x01 },
-        [0x230] = { Id = 0x30, Name = { 'Fire Shot' }, Type = 1, Targets = 0x20 },
+        [0x230] = { Id = 0x30, Name = { 'Fire Shot' }, Type = 9, Targets = 0x20 },   -- Quick Draw: Corsair's
         [0x240] = { Id = 0x40, Name = { 'Searing Light' }, Type = 6, Targets = 0x01 },
         [0x250] = { Id = 0x50, Name = { 'Resist Sleep' }, Type = 4 },
         [32] = { Id = 32, Name = { 'Fast Blade' }, Type = 3, Targets = 0x20 },
@@ -7495,9 +7495,13 @@ do
         local realS, realA = resource.GetSpellById, resource.GetAbilityById;
         resource.GetSpellById = function (_, id) return SPELLS[id]; end
         resource.GetAbilityById = function (_, id) return ABILITIES[id]; end
+        -- the server's jobs for these made-up ids (lib/abilityjobs has the real ones)
+        local realJobs = actcats.serverJobs;
+        actcats.serverJobs = { [0x210] = 1, [0x220] = 3 };
         actcats.forget();
         local ok, err = pcall(fn);
         resource.GetSpellById, resource.GetAbilityById = realS, realA;
+        actcats.serverJobs = realJobs;
         actcats.forget();
         if not ok then error(err, 0); end
     end
