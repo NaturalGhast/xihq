@@ -189,9 +189,11 @@ M.target = function ()
 end
 
 -- which spells a burst raises the damage of (lib/burstspells, from the server's spell scripts): true, or 'blue'
--- (only under Burst Affinity or Azure Lore). Healing, enhancing and enfeebling magic never light, whatever
--- the server does with them (Cure on undead, Dia's damage, an enfeeble's accuracy).
-M.NO_BURST_SKILL = { [33] = true, [34] = true, [35] = true };
+-- (only under Burst Affinity or Azure Lore). Healing magic lights only on an undead target (lib/undead), where
+-- the server's Cure deals damage, burst and all; enhancing and enfeebling magic never (Dia's damage, an
+-- enfeeble's accuracy).
+M.HEALING = 33;
+M.NO_BURST_SKILL = { [34] = true, [35] = true };
 M.NUKE_SKILL = { [32] = true, [36] = true, [37] = true, [39] = true, [43] = true };   -- without the list
 M.BLUE_BURST_BUFFS = { [163] = true, [165] = true };   -- Azure Lore, Burst Affinity
 function M.burstList()
@@ -202,6 +204,33 @@ function M.burstList()
     return M.burstSpells or nil;
 end
 
+---true when a monster (server id) is undead: from lib/undead (made by tools/gen_undead.py from the server's
+---ecosystems and spawns), on servers whose spawn tables XIHQ trusts (lib/serverprofile: moblevels).
+function M.isUndead(serverId)
+    if M.undead == nil then
+        local okP, fits = pcall(function () return require('lib.serverprofile').trust('moblevels'); end);
+        local ok, t = false, nil;
+        if not okP or fits == true then ok, t = pcall(require, 'lib.undead'); end
+        M.undead = ok and type(t) == 'table' and t or false;
+        M.undeadRuns = {};
+    end
+    serverId = tonumber(serverId);
+    if not M.undead or not serverId then return false; end
+    local b, idx = math.floor(serverId / 4096), serverId % 4096;
+    local runs = M.undeadRuns[b];
+    if not runs then
+        runs = {};
+        for first, last in tostring(M.undead[b] or ''):gmatch('(%d+)%-?(%d*)') do
+            runs[#runs + 1] = { tonumber(first), tonumber(last) or tonumber(first) };
+        end
+        M.undeadRuns[b] = runs;
+    end
+    for _, r in ipairs(runs) do
+        if idx >= r[1] and idx <= r[2] then return true; end
+    end
+    return false;
+end
+
 local function blueReady()
     local ok, list = pcall(function () return require('modules.ui.game').buffs(); end);
     for _, id in ipairs(ok and list or {}) do
@@ -210,13 +239,14 @@ local function blueReady()
     return false;
 end
 
----true when a spell ({ id, element, targets, skill } as game.resolve gives it) would burst a skillchain: an
----element, aimed at enemies, and a spell whose damage a burst raises.
-function M.bursts(a)
+---true when a spell ({ id, element, targets, skill } as game.resolve gives it) would burst a skillchain on a
+---target (server id): an element, aimed at enemies, and a spell whose damage a burst raises there.
+function M.bursts(a, target)
     local T_ENEMY = 0x20;
     if not (a.element and a.element >= 0 and a.element <= 7) then return false; end
     if a.targets ~= nil and math.floor(a.targets / T_ENEMY) % 2 ~= 1 then return false; end
     if a.skill and M.NO_BURST_SKILL[a.skill] then return false; end
+    if a.skill == M.HEALING and not M.isUndead(target) then return false; end
     local list = M.burstList();
     if list and a.id then
         local b = list[a.id];
@@ -225,7 +255,7 @@ function M.bursts(a)
     end
     return a.skill == nil or M.NUKE_SKILL[a.skill] == true;
 end
-local bursts = function (a) return M.bursts(a); end
+local bursts = function (a, target) return M.bursts(a, target); end
 
 ---What a skillchain property / element would do on the chain c: { kind = 'sc' | 'mb', name, open, left,
 ---window, since, step }: open, the window is open now; left, its seconds still to go (until it opens, when
@@ -268,7 +298,7 @@ function M.forAction(a, target)
     local c = M.on(target);
     if not c then return nil; end
     if a.kind == 'ws' then return M.withProps(c, M.wsProps(a.id)); end
-    if a.kind == 'ma' then return bursts(a) and M.withElement(c, a.element) or nil; end
+    if a.kind == 'ma' then return bursts(a, target) and M.withElement(c, a.element) or nil; end
     if a.kind == 'macro' and a.sc then
         local how, what = tostring(a.sc):match('^(%a+):?(.*)$');
         if how == 'p' then return M.withProps(c, { what }); end

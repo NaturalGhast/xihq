@@ -6129,10 +6129,12 @@ test('skillchains: a weapon skill opens a chain, the next closes it; the hotbar 
     sc.chains = {};
 end);
 
-test('skillchains: only damaging spells light "Burst": Cure never, Banish and Fire on Fusion, not Flash or Dia', function ()
+test('skillchains: only damaging spells light "Burst": Cure only on the undead, Banish and Fire on Fusion, not Flash or Dia', function ()
     local sc = require('modules.ui.skillchain');
     local rm = AshitaCore:GetResourceManager();
     local realSpell, realClock, realTarget, realBuffs = rm.GetSpellById, sc.clock, sc.target, game.buffs;
+    local realUndead, realRuns = sc.undead, sc.undeadRuns;
+    sc.undead, sc.undeadRuns = { [0] = '1990-1999 2005' }, {};   -- as lib/undead has them: 1990-1999 and 2005
     -- as the game's spell resources have them (Cure can be cast on enemies: undead)
     local SPELLS = {
         [1] = { 'Cure', 33, 6, 0x3F }, [2] = { 'Cure II', 33, 6, 0x3F }, [3] = { 'Cure III', 33, 6, 0x3F },
@@ -6148,7 +6150,13 @@ test('skillchains: only damaging spells light "Burst": Cure never, Banish and Fi
     sc.chains = { [2000] = { props = { 'Fusion' }, made = 'Fusion', at = 99, step = 2, dur = 9 } };
     local function burst(id) local h = sc.forAction(game.resolve({ kind = 'ma', id = id })); return h and h.kind or 'none'; end
     eq(game.resolve({ kind = 'ma', id = 1 }).skill, 33, 'the skill from the resources');
-    eq(burst(1) .. ' ' .. burst(2) .. ' ' .. burst(3), 'none none none', 'Cure, Cure II, Cure III never burst');
+    eq(burst(1) .. ' ' .. burst(2) .. ' ' .. burst(3), 'none none none', 'Cure, Cure II, Cure III: no burst on the living');
+    sc.target = function () return 2005; end
+    sc.chains[2005] = sc.chains[2000];
+    eq(sc.isUndead(2005) and not sc.isUndead(2000) and sc.isUndead(1995), true, 'undead by server id');
+    eq(burst(1) .. ' ' .. burst(2) .. ' ' .. burst(3), 'mb mb mb', 'on the undead they deal damage: Cure, Cure II, Cure III burst');
+    eq(burst(23), 'none', 'Dia still does not');
+    sc.target = function () return 2000; end
     eq(burst(28), 'mb', 'Banish (Light) bursts Fusion');
     eq(burst(144), 'mb', 'Fire bursts Fusion');
     eq(burst(112), 'none', 'Flash: no damage to burst');
@@ -6162,6 +6170,7 @@ test('skillchains: only damaging spells light "Burst": Cure never, Banish and Fi
     game.buffs = function () return { 165 }; end
     eq(burst(637), 'mb', 'blue magic under Burst Affinity');
     rm.GetSpellById, sc.clock, sc.target, game.buffs = realSpell, realClock, realTarget, realBuffs;
+    sc.undead, sc.undeadRuns = realUndead, realRuns;
     sc.chains = {};
 end);
 

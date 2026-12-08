@@ -8,7 +8,8 @@ server's own scripts (actions/spells/**/<spell>.lua):
   xi.spells.blue.useBreathSpell
 
 Enfeebles also check for a burst on the server, but only for accuracy: they are left out. The hotbars drop
-healing, enhancing and enfeebling magic by skill (modules/ui/skillchain.lua), so Cure and Dia never light.
+enhancing and enfeebling magic by skill, and light healing magic only on an undead target (lib/undead), where
+Cure deals damage (modules/ui/skillchain.lua): Dia never lights, Cure only on the undead.
 The ids come from enum/magic.lua (xi.magic.spell).
 
     python tools/gen_burstspells.py [out.lua] [path to the server's scripts folder]
