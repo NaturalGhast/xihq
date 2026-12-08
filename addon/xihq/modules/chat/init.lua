@@ -224,6 +224,14 @@ end
 -- Others who want each line as it comes (Search reads /sea's answer): name -> fn(mode, plain text).
 M.listeners = M.listeners or {};
 
+---An event line's words for telling its copies apart: no time stamp before them ("[09:12:45]", "[9:12 PM]"), no
+---spaces round them.
+function M.npcWords(s)
+    s = tostring(s or ''):gsub('^%s+', '');
+    s = s:gsub('^%[%d%d?:%d%d[:%d]*%s*[AaPp]?[Mm]?%]%s*', '');
+    return (s:gsub('%s+$', ''));
+end
+
 ---text_in: every line the game is about to put in its log. XIHQ's chat off (classic mode): the line is still
 ---kept in XIHQ's log, for when it's back, but the event is left as it came (the game's log gets it all).
 function M.text_in(e)
@@ -239,11 +247,12 @@ function M.text_in(e)
 
     local segs, plain = parse.parse(raw, enc.sjis_to_utf8);
     -- An event line the game doesn't wait on comes back at once as copies (mode 190), with other add-ons'
-    -- timestamps on them: the log has it already. Compared on the game's own words.
+    -- timestamps on them, and the game's own ("[09:12:45] " in its words): the log has it already. Compared on
+    -- the game's own words, without that stamp.
     local copy = false;
     if NPC_MODES[mode] then
         local okO, _, orig = pcall(parse.parse, e.message or raw, enc.sjis_to_utf8);
-        orig = okO and orig or plain;
+        orig = M.npcWords(okO and orig or plain);
         local t = os.clock();
         copy = M.lastNpc ~= nil and M.lastNpc.text == orig and t - M.lastNpc.at < 0.5;
         M.lastNpc = { text = orig, at = t };

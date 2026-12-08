@@ -176,6 +176,21 @@ test('an event line\'s copies (mode 190, stamped by another add-on) are logged o
     eq(#chat.C.store.lines, before + 2, 'a new line still comes');
 end);
 
+test('an event line\'s copies stamped by the game itself (its own [hh:mm:ss] in the words) are logged once',
+    function ()
+    local before = #chat.C.store.lines;
+    -- as the game sent them (a gate guard's line, then its two mode-190 copies with the game's own stamp)
+    local line = 'Aravoge, T.K. : Since we are allied with Windurst...';
+    textIn(151, line .. '\127\52\1');
+    local copy = '\30\1\30\81[09:12:45]\30\1 ' .. line;
+    textIn(190, copy);
+    textIn(190, copy);
+    eq(#chat.C.store.lines, before + 1, 'once');
+    eq(chat.C.store.lines[#chat.C.store.lines].plain, 'Aravoge, T.K.: Since we are allied with Windurst...');
+    eq(chat.npcWords('[9:12 PM] Hi. '), 'Hi.'); eq(chat.npcWords(' [09:12:45] Hi'), 'Hi');
+    eq(chat.npcWords('Hi [09:12]'), 'Hi [09:12]', 'only a stamp before the words');
+end);
+
 test('lines another add-on blocked are skipped', function ()
     local before = #chat.C.store.lines;
     textIn(9, 'Spam : buy gil', { blocked = true });
