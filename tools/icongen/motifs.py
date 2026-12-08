@@ -71,8 +71,9 @@ def drafted():
 BRIEF = """# Motif brief
 
 You write one motif per action family for painted game-action icons (128 px, read at 40 px). Read
-STYLE_GUIDE first: sections 5 (silhouette), 7 (subject vocabulary, weapons, motion patterns, pet commands),
-8 (tiers and families) and 9 (prompt rules) are binding.
+STYLE_GUIDE first: sections 4 (element shapes), 5 (silhouette), 7 (subject vocabulary per category, weapons,
+motion patterns, pet commands, ailment symbols), 8 (tiers, families and neighbour groups), 9 (prompt rules) and
+12 (decisions) are binding.
 
 For each family in your chunk write:
 - "motif": one line, 8-25 words, saying what the icon shows: one central subject, its pose or motion, and the
@@ -82,8 +83,9 @@ For each family in your chunk write:
   the style guide.
 - "subject": for pet commands the creature or avatar, described and never named ("a horned fire beast"); for
   mounts the animal; for Trust the companion's signature weapon or emblem. "" otherwise.
-- "motion": for weapon skills one motion pattern from section 7's list, so skills of one weapon differ.
-  "" otherwise.
+- "motion": for weapon skills one motion pattern, copied exactly from the icon_style block's
+  ws_motion_patterns list, so skills of one weapon differ (a pattern repeats within a weapon only when the two
+  differ in strike count or arc direction, which the motif then says). "" otherwise.
 
 Rules:
 - Never use the action's name or its words as a label, the game's name, "Final Fantasy", "XI", "XIV", or any
@@ -91,7 +93,11 @@ Rules:
 - Never use digits, roman numerals, quotation marks, hex codes or proper nouns.
 - One subject; no scenery, ground or horizon; no human faces.
 - Use the description when there is one; otherwise go by the name's plain meaning, the job and the kind.
-- Keep families of one job or weapon visibly related (same weapon, same hands, same creature).
+- Keep families of one job or weapon visibly related (same weapon, same hands, same creature), but within a
+  neighbour group (one job's abilities, one weapon's skills, one job's spells of one skill, one job's pet
+  commands, Trust, General) no two motifs may share both subject noun and motion or composition.
+- Use the subject vocabulary of the action's own category (section 7), so categories sharing a bar differ;
+  enfeebles and status removal use the ailment's symbol from section 7.
 
 Write DONE_DIR\\chunk-NN.json (the same number as your chunk) as JSON:
 {"<family id>": {"motif": "...", "subject": "...", "motion": "..."}, ...}
@@ -138,8 +144,10 @@ def cmd_merge(args):
         words = by_count.get(len(tiers)) or by_count.get(str(len(tiers)))
         word = words[tiers.index(int(r["tier"] or 1))] if words and len(tiers) > 1 else ""
         m = d["motif"].replace("{intensity}", word)
-        if word[:1] in ("a", "e", "i", "o", "u"):
-            m = re.sub(r"\b([Aa]) (" + word + r")\b", r"\1n \2", m)
+        if word:   # the article before the tier word follows the word: "a faint", "an overwhelming"
+            art = "an" if word[:1] in ("a", "e", "i", "o", "u") else "a"
+            m = re.sub(r"\b([Aa])n? (" + re.escape(word) + r")\b",
+                       lambda x: (art.capitalize() if x.group(1) == "A" else art) + " " + x.group(2), m)
         r["motif"] = " ".join(m.split()).rstrip(". ")
         r["subject"], r["motion"] = d.get("subject", ""), d.get("motion", "")
         if r["accent"] in ELEMENTS:

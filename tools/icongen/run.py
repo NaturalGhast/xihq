@@ -15,6 +15,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
 import logging
 import pathlib
 import sqlite3
@@ -93,6 +94,8 @@ class Comfy:
         cmd = [str(py), "-s", str(COMFY / "ComfyUI" / "main.py"), "--windows-standalone-build", "--port", str(self.port),
                "--disable-auto-launch", "--output-directory", str(HOME / "comfy-out"),
                "--temp-directory", str(HOME / "comfy-temp")]
+        # dynamic VRAM streams weights from disk while sampling and failed here once (hostbuf_file_reader_read)
+        cmd += os.environ.get("ICONGEN_COMFY_ARGS", "--disable-dynamic-vram").split()
         log.info("starting ComfyUI on %s", self.port)
         out = open(LOGS / "comfyui.log", "ab")
         self.proc = subprocess.Popen(cmd, cwd=str(COMFY), stdout=out, stderr=subprocess.STDOUT)
@@ -109,12 +112,12 @@ class Comfy:
             self.proc = None
         self.start()
 
-    def run(self, workflow) -> list:
+    def run(self, workflow, timeout=TIMEOUT) -> list:
         body = json.dumps({"prompt": workflow, "client_id": self.client}).encode()
         req = urllib.request.Request(self.base + "/prompt", body, {"Content-Type": "application/json"})
         pid = json.loads(urllib.request.urlopen(req, timeout=30).read())["prompt_id"]
         t0 = time.time()
-        while time.time() - t0 < TIMEOUT:
+        while time.time() - t0 < timeout:
             h = json.loads(urllib.request.urlopen(f"{self.base}/history/{pid}", timeout=30).read())
             if pid in h:
                 st = h[pid].get("status", {})
@@ -128,7 +131,7 @@ class Comfy:
                         images.append(urllib.request.urlopen(f"{self.base}/view?{q}", timeout=60).read())
                 return images
             time.sleep(0.5)
-        raise TimeoutError(f"no result in {TIMEOUT} s")
+        raise TimeoutError(f"no result in {timeout} s")
 
 
 def workflow(prompt, negative, seed_, prefix):
@@ -157,6 +160,9 @@ def work(rows, args, con):
                         keys[k] = v.get("note", "")
                     elif k in keys:
                         del keys[k]
+        for k, rnd in con.execute("SELECT key, round FROM action WHERE status='reroll'"):
+            if rnd < 1 and k not in keys:   # nothing passed the hard checks: one more round, automatically
+                keys[k] = ""
         out = []
         for r in rows:
             if r["key"] in keys:
@@ -164,6 +170,11 @@ def work(rows, args, con):
                 out.append((r, last + 1, keys[r["key"]]))
         return out
     sel = [r for r in rows if r["motif"]]
+    listed = HOME / "pilot.txt"   # an explicit pilot set (one key per line) wins over the automatic spread
+    if args.pilot and listed.exists():
+        want = [k.strip() for k in listed.read_text("utf-8").split() if k.strip()]
+        byk = {r["key"]: r for r in sel}
+        return [(byk[k], 0, "") for k in want if k in byk]
     if args.pilot:
         picked, per = [], dict(PILOT)
         seen_el = set()
@@ -217,6 +228,8 @@ def generate(args, rows):
         return
     comfy = Comfy(args.port)
     comfy.start()
+    log.info("warming up (the first run loads the models: 4-7 min)")
+    comfy.run(workflow("a plain dark square", "", 1, "icongen/warmup"), timeout=1200)
     stop = stop_time(args.stop_at)
     t0, n = time.time(), 0
     for r, rnd, note in todo:

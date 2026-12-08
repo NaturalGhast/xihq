@@ -25,6 +25,10 @@ SKILLS = {"HEALING": (33, "Healing Magic"), "ENHANCING": (34, "Enhancing Magic")
           "HANDBELL": (44, "Geomancy"), "NONE": (0, "Trust")}
 SKILL_BY_ID = {v[0]: v[1] for v in SKILLS.values()}
 SKILL_BY_ID[0] = "Trust"
+# ability type -> job, as XI:HQ's actcats (8798d71); Ready (18) moves are pet commands
+TYPE_JOB = {8: "COR", 9: "COR", 10: "SMN", 11: "DNC", 12: "DNC", 13: "DNC", 14: "DNC", 15: "SCH", 16: "DNC",
+            17: "DNC", 18: "BST", 19: "DNC", 21: "RUN", 22: "RUN", 23: "RUN"}
+READY_TYPE = 18
 ELEMENT_IDS = {"FIRE": 0, "ICE": 1, "WIND": 2, "EARTH": 3, "THUNDER": 4, "LIGHTNING": 4, "WATER": 5, "LIGHT": 6, "DARK": 7}
 # a skillchain property's element (the first of a two-element property): the weapon skill's accent
 PROP_ELEMENT = {"liquefaction": 0, "induration": 1, "detonation": 2, "scission": 3, "impaction": 4,
@@ -140,30 +144,44 @@ def from_export(doc, sp, ab, ws, tr):
             else:
                 cat = s.get("skill") or a.get("typeName") or "Magic"
             rows.append(row(a["key"], kind, id_, name, cat, el, None, jobs_text(jobs), a.get("level", 0),
-                            s.get("tag", "NULL") in ERA_TAGS, a.get("desc")))
+                            bool(s) and s.get("tag", "NULL") in ERA_TAGS, a.get("desc")))
         elif kind in ("ja", "pet"):
-            s = ab.get(id_, {})
-            rows.append(row(a["key"], kind, id_, name, a.get("job") or s.get("job") or "", el, None,
-                            a.get("job") or s.get("job") or "", s.get("level", 0), s.get("tag", "NULL") in ERA_TAGS,
+            s = ab.get(id_ - 0x200, {})   # the client's id is the resource index: 0x200 + the server's abilityId
+            t = a.get("type")
+            if t == READY_TYPE and kind == "ja":   # exports before 8798d71 filed Ready moves as job abilities
+                kind, key = "pet", f"pet:{id_}"
+                a = dict(a, key=key)
+            # as XI:HQ's actcats.jobOf (8798d71): the type's job, then the server's, then the client's guess by name
+            job = TYPE_JOB.get(t) or s.get("job") or a.get("job") or ""
+            rows.append(row(a["key"], kind, id_, name, job, el, None, job, s.get("level", 0),
+                            bool(s) and s.get("tag", "NULL") in ERA_TAGS,
                             a.get("desc")))
         elif kind == "ws":
             s = ws.get(id_, {})
             props = a.get("skillchain") or s.get("skillchain")
             rows.append(row(a["key"], kind, id_, name, a.get("weapon") or s.get("weapon") or "", el, ws_accent(props),
-                            jobs_text(s.get("jobs")), s.get("level", 0), True, a.get("desc")))
+                            jobs_text(s.get("jobs")), s.get("level", 0), bool(s), a.get("desc")))
         elif kind == "trait":
             s = tr.get(norm(name), {})
-            rows.append(row(a["key"], kind, id_, name, "Traits", None, None, jobs_text(s.get("jobs")), 0, True,
+            rows.append(row(a["key"], kind, id_, name, "Traits", None, None, jobs_text(s.get("jobs")), 0, bool(s),
                             a.get("desc")))
         elif kind == "cmd":
             rows.append(row(a["key"], kind, id_, name, a.get("group") or "General", None, None, "", 0, True,
                             a.get("desc")))
+    if not any(r["kind"] == "trait" for r in rows):   # exports before the scan reached 0x600 have none
+        rows += [r for r in trait_rows(tr)]
     return rows
+
+
+def trait_rows(tr):
+    """Traits from the server's data, keyed as the client lists them (0x600 + trait id): until an export has them."""
+    return [row(f"trait:{0x600 + s['id']}", "trait", 0x600 + s["id"], s["name"], "Traits", None, None, jobs_text(s["jobs"]), 0, True)
+            for _, s in sorted(tr.items(), key=lambda x: x[1]["id"])]
 
 
 def from_server(sp, ab, ws, tr):
     """Without the export: the server's names; ids as XI:HQ keys them (spells and weapon skills by id, abilities
-    by abilityId). Pet commands can't be told from job abilities here: all are 'ja' until the export."""
+    by resource index, 0x200 + abilityId). Pet commands can't be told from job abilities here: all are 'ja' until the export."""
     rows = []
     for sid, s in sorted(sp.items()):
         if s["jobs"] or s["skill"] == "Trust":
@@ -172,13 +190,12 @@ def from_server(sp, ab, ws, tr):
                             low, s["tag"] in ERA_TAGS))
     for aid, s in sorted(ab.items()):
         if s["job"]:
-            rows.append(row(f"ja:{aid}", "ja", aid, s["name"], s["job"], None, None, s["job"], s["level"],
+            rows.append(row(f"ja:{aid + 0x200}", "ja", aid + 0x200, s["name"], s["job"], None, None, s["job"], s["level"],
                             s["tag"] in ERA_TAGS))
     for wid, s in sorted(ws.items()):
         rows.append(row(f"ws:{wid}", "ws", wid, s["name"], s["weapon"], None, ws_accent(s["skillchain"]),
                         jobs_text(s["jobs"]), s["level"], True))
-    for _, s in sorted(tr.items(), key=lambda x: x[1]["id"]):
-        rows.append(row(f"trait:{s['id']}", "trait", s["id"], s["name"], "Traits", None, None, jobs_text(s["jobs"]), 0, True))
+    rows += trait_rows(tr)
     general = ["Attack", "Ranged Attack", "Rest", "Check", "Assist", "Follow", "Lock On", "Trade", "Sit", "Dismount"]
     for i, name in enumerate(general, 1):
         rows.append(row(f"cmd:{i}", "cmd", i, name, "General"))
@@ -211,9 +228,11 @@ def main(argv=None):
     out = pathlib.Path(args.out)
     if out.exists():   # keep motifs already written
         with out.open(encoding="utf-8", newline="") as f:
-            old = {r["key"]: r for r in csv.DictReader(f)}
+            old_rows = list(csv.DictReader(f))
+        old = {r["key"]: r for r in old_rows}
+        by_name = {(r["kind"], r["name"]): r for r in old_rows}   # a key that changed (traits) keeps its motif
         for r in rows:
-            o = old.get(r["key"])
+            o = old.get(r["key"]) or by_name.get((r["kind"], r["name"])) or                 (old.get(f"ja:{r['id']}") if r["kind"] == "pet" else None)   # Ready moves were ja: before 8798d71
             if o:
                 for k in ("motif", "subject", "motion", "cue"):
                     r[k] = o.get(k, "")

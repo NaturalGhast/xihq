@@ -46,7 +46,7 @@ def load():
             "elements": g.get("elements") or {}, "categories": g.get("categories") or {},
             "ws_element": g.get("ws_skillchain_element") or {},
             "forbidden_words": p.get("forbidden_words") or [], "forbid_patterns": p.get("forbid_patterns") or [],
-            "tiers": g.get("tiers") or {}, "negative": ""}   # CFG 1.0: the negative prompt does nothing
+            "tiers": g.get("tiers") or {}, "ws_arc": g.get("ws_arc") or {}, "negative": ""}   # CFG 1.0: the negative prompt does nothing
 
 
 def element(st, name):
@@ -84,7 +84,10 @@ def build(r, st, note=""):
     el = element(st, r["element"]) if r["element"] else {}
     line = st["category"].get(kind) or st["category"].get(r["kind"], "")
     subject = r.get("subject") or ""
-    line = line.format(bg_words=el.get("bg_words", "dark"), weapon=(r["category"] or "weapon").lower(),
+    arcs = st.get("ws_arc") or {}
+    ai = ELEMENTS.index(r["accent"]) if r["accent"] in ELEMENTS else "none"
+    ws_arc = arcs.get(ai) or arcs.get(str(ai)) or arcs.get("none") or "a bright streak"
+    line = line.format(bg_words=el.get("bg_words", "dark"), ws_arc=ws_arc, weapon=(r["category"] or "weapon").lower(),
                        motion_pattern=r.get("motion") or "single slash arc",
                        pet_subject=subject or PET_SUBJECT.get(r["jobs"].split(" ")[0] if r["jobs"] else "", "a creature"),
                        mount_subject=subject or "a riding beast", trust_object=subject or "a companion's emblem")

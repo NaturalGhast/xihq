@@ -14,6 +14,8 @@
 //!   addon: interface names to read (each is ui/uld/<name>.uld); a built-in list when none are given.
 //!   --status: a file to say how it is going in, for XIHQ's settings (they run this in the background).
 //!   xihq-xivimport --find: prints where FFXIV is.
+//!   xihq-xivimport --icons <ffxiv folder | auto> <folder> <from>-<to> ...: icons by id range, <id>.png each,
+//!          for the default-icon tools' similarity check (stays on this PC).
 //!
 //! It is a plain Windows program, so it also runs under Wine or Proton (Linux, Steam Deck) with the game.
 
@@ -440,6 +442,37 @@ fn main() {
         let mut t = BTreeMap::new();
         let n = export_icons(&mut res, &out, &ids, &mut t).len();
         println!("{n} icons written");
+        return;
+    }
+    // --icons <game | auto> <folder> <from>-<to> ...: XIV's icons in those id ranges, each <id>.png at its own
+    // size (high resolution when the client has it), as the reference set the default-icon tools check their
+    // pictures against (tools/icongen, docs/icon-gen/plan.md 5). Stays on this PC; never committed or shipped.
+    if args.len() >= 4 && args[0] == "--icons" {
+        let game = if args[1].eq_ignore_ascii_case("auto") { detect::find() } else { detect::given(&args[1]) };
+        let Some(game) = game else { eprintln!("{NOT_FOUND}"); std::process::exit(1); };
+        let out = detect::to_path(&args[2]);
+        fs::create_dir_all(&out).expect("can't make the output folder");
+        let _ = fs::write(out.join("NOT-PART-OF-XIHQ.txt"),
+            "XIV's own icons, read from this PC's FFXIV client by xihq-xivimport --icons, for the default-icon\n\
+             tools' similarity check. Never commit, share or ship them.\n");
+        let mut res = ResourceResolver::new();
+        res.add_source(SqPackResource::from_existing(&game.to_string_lossy()));
+        let mut n = 0;
+        for range in &args[3..] {
+            let (a, b) = range.split_once('-').unwrap_or((range, range));
+            let (from, to): (u32, u32) = (a.parse().unwrap_or(1), b.parse().unwrap_or(0));
+            for id in from..=to {
+                for hr in [true, false] {
+                    let Ok(tex) = res.parsed::<Texture>(&icon_path(id, hr)) else { continue };
+                    let Some(rgba) = tex.decode(0, 0) else { continue };
+                    if write_png(&out.join(format!("{id:06}.png")), rgba.width as u32, rgba.height as u32, &rgba.data).is_ok() {
+                        n += 1;
+                    }
+                    break;
+                }
+            }
+        }
+        println!("{n} icons written to {}", out.display());
         return;
     }
     if args.len() < 2 {

@@ -40,7 +40,8 @@ BS = chr(92)
 def sql_rows(path: pathlib.Path, table: str):
     """Each INSERT's values as a list of strings (quotes kept on strings)."""
     text = path.read_text("utf-8", "replace")
-    for m in re.finditer(r"INSERT INTO `%s` VALUES \((.*?)\);\s*$" % re.escape(table), text, re.M):
+    # at the start of a line: commented-out rows ("-- INSERT ...") are not the server's data
+    for m in re.finditer(r"^INSERT INTO `%s` VALUES \((.*?)\);\s*$" % re.escape(table), text, re.M):
         yield split_values(m.group(1))
 
 

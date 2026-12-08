@@ -42,6 +42,8 @@ local ABILITIES = {
     [0x240] = { Id = 0x40, Name = { 'Searing Light' }, Type = 6, Targets = 0x01, Element = 6 },
     [0x250] = { Id = 0x50, Name = { 'Resist Sleep' }, Type = 4, Description = { 'Resists sleep.' } },
     [0x260] = { Id = 0x60, Name = { 'Provoke' }, Type = 1 },   -- a second id under the same name
+    [0x611] = { Id = 0x411, Name = { 'Dual Wield' }, Type = 4, Description = { 'Two weapons.' } },   -- past 0x600
+    [0x612] = { Id = 0x412, Name = { 'Dual Wield' }, Type = 4 },   -- the next tier, same name
     [32] = { Id = 32, Name = { 'Fast Blade' }, Type = 3, Targets = 0x20 },
     [230] = { Id = 230, Name = { 'Requiescat' }, Type = 3, Targets = 0x20 },
 };
@@ -67,7 +69,7 @@ test('export: every kind, each with the key its icon is kept by, sorted by kind 
     local list = X.collect();
     local keys = {};
     for _, a in ipairs(list) do keys[#keys + 1] = a.key; end
-    eq(table.concat(keys, ','), 'ma:1,ma:144,ma:896,ja:16,pet:64,ws:32,ws:230,cmd:1,cmd:4072,cmd:4100,trait:80');
+    eq(table.concat(keys, ','), 'ma:1,ma:144,ma:896,ja:16,pet:64,ws:32,ws:230,cmd:1,cmd:4072,cmd:4100,trait:80,trait:1041');
 end);
 
 test('export: spells keep their jobs, lowest level, element, skill list; a spell no job learns is left out', function ()
@@ -86,6 +88,7 @@ test('export: abilities by job, pet commands apart, one per name; weapon skills 
     eq(a['ws:32'].weapon, 'Sword'); eq(a['ws:230'].weapon, 'Sword', 'Requiescat, by name');
     ok(type(a['ws:32'].skillchain) == 'table' and #a['ws:32'].skillchain > 0, 'Fast Blade has skillchain properties');
     eq(a['trait:80'].desc, 'Resists sleep.');
+    eq(a['trait:1041'].res, 0x611, 'traits past 0x600, with where they sit'); eq(a['trait:1042'], nil, 'one per name');
 end);
 
 test('export: general actions and mounts as commands', function ()
@@ -110,7 +113,7 @@ test('export: writes actions.json in the config folder and says how many', funct
     eq(X.path(), tmpdir .. '\\config\\addons\\xihq\\actions.json');
     local path = tmpdir .. '/xihq_actexport_test.json';
     local p, n = X.write(path);
-    eq(p, path); eq(n, 11);
+    eq(p, path); eq(n, 12);
     local f = assert(io.open(path, 'rb'));
     local s = f:read('*a');
     f:close();

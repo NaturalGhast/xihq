@@ -58,20 +58,21 @@ end
 
 local function abilities(out)
     local rm = res();
-    local seen, wsSeen = {}, {};
-    for idx = 0x200, 0x600 do
+    local seen, wsSeen, trSeen = {}, {}, {};
+    for idx = 0x200, 0x6FF do   -- job abilities and pet commands from 0x200, traits from 0x600
         local ok, a = pcall(rm.GetAbilityById, rm, idx);
         local name = ok and a and text(a.Name) or '';
-        if ok and a and name ~= '' and a.Type ~= 3 and not seen[name] then
-            seen[name] = true;
-            if a.Type == 4 then
-                out[#out + 1] = { kind = 'trait', id = a.Id, name = name, desc = text(a.Description) };
-            else
-                local job = actcats.jobOf(name, a.Type, a.Id);
-                out[#out + 1] = { kind = actcats.PET_TYPES[a.Type or 0] and 'pet' or 'ja', id = a.Id, name = name,
-                    desc = text(a.Description), element = a.Element, type = a.Type, job = job and game.JOBS[job] or nil,
-                    mp = a.ManaCost or 0, tp = a.TPCost or 0, targets = a.Targets or 0 };
+        if ok and a and name ~= '' and a.Type == 4 then
+            if not trSeen[name] then
+                trSeen[name] = true;
+                out[#out + 1] = { kind = 'trait', id = a.Id, res = idx, name = name, desc = text(a.Description) };
             end
+        elseif ok and a and name ~= '' and a.Type ~= 3 and not seen[name] then
+            seen[name] = true;
+            local job = actcats.jobOf(name, a.Type, a.Id);
+            out[#out + 1] = { kind = actcats.PET_TYPES[a.Type or 0] and 'pet' or 'ja', id = a.Id, name = name,
+                desc = text(a.Description), element = a.Element, type = a.Type, job = job and game.JOBS[job] or nil,
+                mp = a.ManaCost or 0, tp = a.TPCost or 0, targets = a.Targets or 0 };
         end
     end
     local okP, props = pcall(require, 'lib.wsprops');
