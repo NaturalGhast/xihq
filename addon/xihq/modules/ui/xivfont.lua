@@ -8,6 +8,7 @@
 --]]
 
 local gfx = require('modules.ui.gfx');
+local debug = require('lib.debug');
 
 local M = { ready = false, fonts = nil };
 
@@ -28,11 +29,12 @@ local EM, BASE = 0.75, 0.81;
 local root;
 local sizes = {};      -- family -> { font, ... } sorted by size
 local cache, cached = {}, 0;
+local failed = {};     -- glyph sheets that didn't load (logged once)
 
 ---Loads the imported font tables (once per call; call again after an import).
 function M.init(dir)
     root = dir;
-    M.ready, M.fonts, sizes, cache, cached = false, nil, {}, {}, 0;
+    M.ready, M.fonts, sizes, cache, cached, failed = false, nil, {}, {}, 0, {};
     local ok, t = pcall(dofile, dir .. 'fonts.lua');
     if not ok or type(t) ~= 'table' then return false; end
     M.use(t);
@@ -125,32 +127,43 @@ local function layout(text, px, faceName)
     return l;
 end
 
+local function sheet(t)
+    local path = (root or '') .. 'fonts\\font' .. (math.floor(t / 4) + 1) .. '_' .. (t % 4) .. '.png';
+    local tex = gfx.file(path);
+    if not tex and not failed[path] then
+        failed[path] = true;   -- (gfx.file tries a file once: out of video memory, it stays failed this load)
+        debug.log('xivfont: glyph sheet %s failed to load: its text is measured and drawn in the ImGui font', path);
+    end
+    return tex;
+end
+
+-- A layout whose glyph sheets are all loaded (else its text goes the ImGui way, measured and drawn alike).
+local function drawable(l)
+    if l.texOk == nil then
+        l.texOk = true;
+        for _, cp in ipairs(l.cps) do
+            if not sheet(l.font.g[cp][1]) then l.texOk = false; break; end
+        end
+    end
+    return l.texOk;
+end
+
 ---Text's width and line height in a face at a size (px: ImGui-like size in screen pixels); nil when the
----fonts aren't imported or a character isn't in them.
+---fonts aren't imported, a character isn't in them, or a glyph sheet it needs didn't load (M.draw would
+---refuse it: measured here, drawn there in another font, the pieces of a line would part).
 function M.measure(text, px, faceName)
     if not M.ready then return nil; end
     local l = layout(tostring(text), px, M.FACES[faceName] and faceName or 'body');
-    if not l then return nil; end
+    if not l or not drawable(l) then return nil; end
     return l.w, l.h;
-end
-
-local function sheet(t)
-    return gfx.file((root or '') .. 'fonts\\font' .. (math.floor(t / 4) + 1) .. '_' .. (t % 4) .. '.png');
 end
 
 ---Draws text with its top-left at x, y. Returns false when it can't (draw it another way).
 function M.draw(dl, x, y, text, col, px, faceName)
     if not M.ready then return false; end
     local l = layout(tostring(text), px, M.FACES[faceName] and faceName or 'body');
-    if not l then return false; end
+    if not l or not drawable(l) then return false; end
     local f, k = l.font, l.k;
-    if l.texOk == nil then
-        l.texOk = true;
-        for _, cp in ipairs(l.cps) do
-            if not sheet(f.g[cp][1]) then l.texOk = false; break; end
-        end
-    end
-    if not l.texOk then return false; end
     local tw, th = f.tw or 1024, f.th or 1024;
     local top = y + l.h * BASE - f.ascent * k;
     local pen, prev = x, nil;
