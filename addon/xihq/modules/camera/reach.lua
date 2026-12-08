@@ -13,6 +13,7 @@
 --]]
 
 local debug = require('lib.debug');
+local safemode = require('lib.safemode');
 
 local M = { sites = {}, slot = nil, installed = false, value = nil, why = nil };
 
@@ -32,6 +33,7 @@ local SITES = {
 function M.install(far)
     local mem = ashita.memory;
     if M.installed then M.set(far); return true; end
+    if not safemode.patchesAllowed() then M.why = 'patches off'; return false; end
     local found, why = {}, nil;
     for _, spec in ipairs(SITES) do
         local match = mem.find('FFXiMain.dll', 0, spec.sig, 0, 0);
@@ -58,6 +60,7 @@ function M.install(far)
     if why then
         M.why = why;
         debug.log('camera reach: left alone (%s); the game will pull the camera in past its own farthest zoom', why);
+        safemode.mismatch('Camera zoom past 6 yalms', why);
         return false;
     end
     if not M.slot then
@@ -72,6 +75,7 @@ function M.install(far)
             site.state = mem.read_uint32(site.at) == M.slot and 'patched' or 'the write did not take';
         end
         debug.log('camera reach: %s at 0x%X: %s', site.name, site.at, site.state);
+        safemode.patched(('camera reach: %s: %s'):format(site.name, site.state));
     end
     M.sites, M.installed, M.why = found, true, nil;
     return true;

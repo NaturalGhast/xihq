@@ -8855,4 +8855,30 @@ test('pet bars: the first pet bar draws its pet command buttons above its slots,
     pets.state.at = -1;
 end);
 
+test('talk: at the title screen and character select none of the game menus are hidden', function ()
+    local talk = require('modules.ui.windows.talk');
+    local saved = { talk.hider, talk.atTitle, talk.extraHide, talk.chatHidesLog, talk.inEvent };
+    local got = {};
+    local open = { { entry = 0x300, name = 'logwindo' }, { entry = 0x301, name = 'titlewin' } };
+    talk.hider = { slots = 4, menus = function () return open; end,
+        hide = function (m) got.menus = m; end, arrow = function (off) got.arrow = off; end,
+        mute = function () end, compass = function (off) got.compass = off; end };
+    talk.chatHidesLog = function () return true; end
+    talk.extraHide = function () return { titlewin = true, compass = true }; end
+    talk.inEvent = function () return false; end
+    talk.keptHidden = {};
+    talk.atTitle = function () return false; end
+    talk.tick();
+    eq(#got.menus, 2, 'in the world: the log and the top bar hidden');
+    eq(got.compass, true);
+    talk.keptHidden = { [0x302] = 'rem4li2' };
+    talk.atTitle = function () return true; end
+    talk.tick();
+    eq(#got.menus, 0, 'at the title: none');
+    eq(got.compass, false, 'nor the compass');
+    eq(next(talk.keptHidden), nil, 'nothing kept hidden');
+    talk.hider, talk.atTitle, talk.extraHide, talk.chatHidesLog, talk.inEvent = unpack(saved);
+    talk.keptHidden = {};
+end);
+
 return results;

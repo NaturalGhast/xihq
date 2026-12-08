@@ -22,6 +22,7 @@
 --]]
 
 local debug = require('lib.debug');
+local safemode = require('lib.safemode');
 local okFfi, ffi = pcall(require, 'ffi');
 if okFfi then
     -- one at a time: another add-on may have declared some already
@@ -61,6 +62,8 @@ local TOL_XY, TOL_H = 0.01, 0.05;
 
 -- Seams for tests.
 M.readFloat = function (a) return ashita.memory.read_float(a); end
+M.patchesAllowed = function () return safemode.patchesAllowed(); end
+M.mismatch = function (feature, why) safemode.mismatch(feature, why); end
 M.readU32 = function (a) return ashita.memory.read_uint32(a); end
 M.writeFloat = function (a, v) ashita.memory.write_float(a, v); end
 M.read32 = function (a) return ashita.memory.read_uint32(a); end
@@ -329,6 +332,9 @@ local walkBufs;
 function M.fallTarget()
     local base = M.moduleBase();
     if base == 0 then return nil, 'no FFXiMain'; end
+    if not M.readable(base + M.FALL.world, M.FALL.call - M.FALL.world + 5) then
+        return nil, ('FFXiMain+%06X is not readable in this game build'):format(M.FALL.call);
+    end
     local at = ffi.cast('const uint8_t*', base + M.FALL.call);
     local mov = ffi.cast('const uint8_t*', base + M.FALL.world);
     if at[0] ~= 0xE8 or mov[0] ~= 0x8B or mov[1] ~= 0x0D
@@ -344,6 +350,9 @@ function M.walkTest()
     local base = M.moduleBase();
     if base == 0 then return nil, 'no FFXiMain'; end
     local want = M.WALK.sig;
+    if not M.readable(base + M.WALK.rva, #want / 2) or not M.readable(base + M.WALK.world, 4) then
+        return nil, ('FFXiMain+%06X is not readable in this game build'):format(M.WALK.rva);
+    end
     local code = ffi.cast('const uint8_t*', base + M.WALK.rva);
     for i = 0, #want / 2 - 1 do
         if code[i] ~= tonumber(want:sub(2 * i + 1, 2 * i + 2), 16) then
@@ -373,11 +382,15 @@ local fallCache;   -- { base, fn }
 ---The fall's test, ready to ask: fn, world; nil and why when it can't be (another game build, no world).
 function M.fallTest()
     if not okFfi then return nil, 'no ffi'; end
+    if not M.patchesAllowed() then return nil, 'patches off'; end
     local base = M.moduleBase();
     if base == 0 then return nil, 'no FFXiMain'; end
     if not fallCache or fallCache.base ~= base then
         local T, why = M.fallTarget();
-        if not T then return nil, why; end
+        if not T then
+            pcall(M.mismatch, "Landing on the game's floor", 'this game build differs');
+            return nil, why;
+        end
         fallCache = { base = base, fn = ffi.cast('xihq_walk_t', T) };
     end
     local world = ffi.cast('void**', base + M.WALK.world)[0];
@@ -897,6 +910,7 @@ end
 ---already under way).
 function M.flattenStart()
     if MF or mfAsk then return false; end
+    if not M.patchesAllowed() then return false; end
     M.motionFind(nil, nil, true);
     if MF then MF.quiet = true; end   -- the jump's own: only the log hears of it
     return MF ~= nil;

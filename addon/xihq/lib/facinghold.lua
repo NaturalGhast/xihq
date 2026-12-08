@@ -17,6 +17,7 @@
 --]]
 
 local debug = require('lib.debug');
+local safemode = require('lib.safemode');
 local okFfi, ffi = pcall(require, 'ffi');
 if okFfi then
     pcall(ffi.cdef, [[
@@ -65,6 +66,9 @@ M.writeCode = function (at, bytes)
     return true;
 end
 M.addr = function (p) return tonumber(ffi.cast('uint32_t', p)); end
+M.patchesAllowed = function () return safemode.patchesAllowed(); end
+M.mismatch = function (feature, why) safemode.mismatch(feature, why); end
+M.FEATURE = 'Facing held while backing up';
 M.setActor = function (base, v) ffi.cast('uint32_t*', base + 4)[0] = v; end
 
 local function le(v) return string.char(bit.band(v, 0xFF), bit.band(bit.rshift(v, 8), 0xFF),
@@ -92,11 +96,16 @@ function M.setup()
     if M.ready ~= nil then return M.ready; end
     M.ready = false;
     if not okFfi then return false; end
+    if not M.patchesAllowed() then debug.log('facinghold: patches off'); return false; end
     local ok, err = pcall(function ()
         local sites = {};
         for i, s in ipairs(M.SITES) do
             local okF, f = pcall(M.find, s.sig);
-            if not okF or not f or f == 0 then debug.log('facinghold: %s NOT found', s.name); return; end
+            if not okF or not f or f == 0 then
+                debug.log('facinghold: %s NOT found', s.name);
+                pcall(M.mismatch, M.FEATURE, 'this game build differs (' .. s.name .. ')');
+                return;
+            end
             local at = f + s.at;
             local now = M.read(at, 10);
             if now ~= s.orig then
@@ -105,6 +114,7 @@ function M.setup()
                 local okM, mark = pcall(M.read, to - 8 - (i - 1) * M.CODE, 4);
                 if now:byte(1) ~= 0xE8 or now:sub(6) ~= '\x90\x90\x90\x90\x90' or not okM or mark ~= M.MARK then
                     debug.log('facinghold: %s not as expected', s.name);
+                    pcall(M.mismatch, M.FEATURE, 'this game build differs (' .. s.name .. ')');
                     return;
                 end
             end
@@ -130,6 +140,7 @@ function M.setup()
         local where = {};
         for i, at in ipairs(sites) do where[i] = ('%s %08X'):format(M.SITES[i].name, at); end
         debug.log('facinghold: hooked at %s', table.concat(where, ', '));
+        pcall(safemode.patched, 'facinghold: hooked');
     end);
     if not ok then debug.log('facinghold: %s', tostring(err)); end
     M.ready = M.hook ~= nil;

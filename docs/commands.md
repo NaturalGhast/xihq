@@ -39,6 +39,8 @@ These are the game's own commands. XI:HQ answers them for sets you've changed in
 | Command | Does |
 | --- | --- |
 | `/xihq debug` | Turns logging on or off: keys, camera, event dialogue, packets, fonts. Writes `Ashita\logs\xihq-debug.log`. Stays on across a reload until turned off. |
+| `/xihq safe on\|off` | Safe mode from the next load: XI:HQ loads but runs nothing. Holding **Shift** while it loads does the same for that load. Also turns on by itself after a load that froze or crashed the game. |
+| `/xihq patches on\|off` | From the next load, XI:HQ doesn't change the game's code. Turns off hiding the game's menus, the facing hold while backing up, camera collision and zoom past 6 yalms, and the jump's landing test. |
 | `/xihq hudcheck` | What each HUD element did last frame, to find why one is missing. |
 | `/xihq entities [yalms]` | Every entity slot near you (15 yalms unless given): name, render and spawn flags, to the debug log. To find what a click misses. |
 | `/xihq statuscheck` | The status effects XI:HQ sees on you and your party. |

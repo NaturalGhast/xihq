@@ -13,6 +13,7 @@
 --]]
 
 local debug = require('lib.debug');
+local safemode = require('lib.safemode');
 
 local M = { sites = {}, slot = nil, installed = false };
 
@@ -25,10 +26,12 @@ local HEAD = 0x0DD8;   -- 'D8 0D' (fmul dword ptr [address]) read as a little-en
 
 function M.install()
     if M.installed then return true; end
+    if not safemode.patchesAllowed() then return false; end
     local mem = ashita.memory;
     local match = mem.find('FFXiMain.dll', 0, SIG, 0, 0);
     if not match or match == 0 then
         debug.log('collision: push code not found on this client');
+        safemode.mismatch('Camera collision', 'this game build differs');
         return false;
     end
     if not M.slot then
@@ -42,6 +45,7 @@ function M.install()
         local site = { name = spec.name, at = at };
         if mem.read_uint16(at - 2) ~= HEAD then
             site.state = 'not the expected instruction (another tool?)';
+            safemode.mismatch('Camera collision', 'this game build differs, or another tool changed it');
         else
             local orig = mem.read_uint32(at);
             site.orig = orig;
@@ -55,6 +59,7 @@ function M.install()
             end
         end
         debug.log('collision: %s at 0x%X: %s', site.name, at, site.state);
+        safemode.patched(('collision: %s: %s'):format(site.name, site.state));
         M.sites[#M.sites + 1] = site;
     end
     M.installed = true;

@@ -24,6 +24,7 @@
 --]]
 
 local debug = require('lib.debug');
+local safemode = require('lib.safemode');
 local okFfi, ffi = pcall(require, 'ffi');
 if okFfi then
     pcall(ffi.cdef, [[
@@ -67,6 +68,8 @@ M.read32 = function (a) return ashita.memory.read_uint32(a); end
 M.read8 = function (a) return ashita.memory.read_uint8(a); end
 M.write8 = function (a, v) ashita.memory.write_uint8(a, v); end
 M.readString = function (a, n) return ashita.memory.read_string(a, n); end
+M.patchesAllowed = function () return safemode.patchesAllowed(); end
+M.mismatch = function (feature, why) safemode.mismatch(feature, why); end
 
 local function u8(a) return ffi.cast('uint8_t*', a); end
 local function addr(p) return tonumber(ffi.cast('uint32_t', p)); end
@@ -88,6 +91,13 @@ local function rel(from, to) return le(bit.tobit(to - from)); end
 local function read(at, n) return ffi.string(ffi.cast('const char*', at), n); end
 
 local MARK = 'XIFH';
+
+local missed;   -- the parts not as expected in this game build (M.setup says so once)
+local function miss(what, fmt, ...)
+    debug.log(fmt, ...);
+    missed = missed or {};
+    missed[#missed + 1] = what;
+end
 
 ---The few bytes the menu draw calls: menus in the list are skipped. Layout (base = stub):
 ---  +0 'XIFH', +4 the original 5 bytes, +12 the list (M.slots addresses), then the code.
@@ -116,7 +126,7 @@ end
 
 local function setupDraw()
     local ok, f = pcall(M.find, M.SIG_DRAW);
-    if not ok or not f or f == 0 then debug.log('nativehide: menu draw NOT found'); return; end
+    if not ok or not f or f == 0 then miss('menus', 'nativehide: menu draw NOT found'); return; end
     local hook = f + M.DRAW_HOOK;
     local je = f + M.DRAW_SKIP;
     local skipTo = je + 6 + ffi.cast('int32_t*', je + 2)[0];
@@ -132,11 +142,11 @@ local function setupDraw()
             local okR, mark = pcall(read, old - 12 - 4 * n, 4);
             if okR and mark == MARK then base, slots = old - 12 - 4 * n, n; break; end
         end
-        if not base then debug.log('nativehide: menu draw already changed by something else'); return; end
+        if not base then miss('menus', 'nativehide: menu draw already changed by something else'); return; end
         orig = read(base + 4, 5);
         ffi.fill(ffi.cast('void*', base + 12), 4 * slots, 0);   -- nothing hidden by that one any more
     else
-        debug.log('nativehide: menu draw not as expected (%02X)', first);
+        miss('menus', 'nativehide: menu draw not as expected (%02X)', first);
         return;
     end
     local mem = M.alloc(256);
@@ -155,28 +165,28 @@ end
 
 local function setupArrow()
     local ok, f = pcall(M.find, M.SIG_ARROW);
-    if not ok or not f or f == 0 then debug.log('nativehide: arrow NOT found'); return; end
+    if not ok or not f or f == 0 then miss('arrow', 'nativehide: arrow NOT found'); return; end
     M.arrowAt = f + M.ARROW_JE;
     M.arrowOrig = u8(M.arrowAt)[0];
     if M.arrowOrig == 0xEB then M.arrowOrig = 0x74; end   -- left off by an earlier load
-    if M.arrowOrig ~= 0x74 then debug.log('nativehide: arrow not as expected'); M.arrowAt = nil; end
+    if M.arrowOrig ~= 0x74 then miss('arrow', 'nativehide: arrow not as expected'); M.arrowAt = nil; end
 end
 
 local function setupCompass()
     local ok, f = pcall(M.find, M.SIG_COMPASS);
-    if not ok or not f or f == 0 then debug.log('nativehide: compass NOT found'); return; end
+    if not ok or not f or f == 0 then miss('compass', 'nativehide: compass NOT found'); return; end
     M.compassAt = f + M.COMPASS_JE;
     local b = u8(M.compassAt)[0];
-    if b ~= 0x74 and b ~= 0xEB then debug.log('nativehide: compass not as expected'); M.compassAt = nil; end
+    if b ~= 0x74 and b ~= 0xEB then miss('compass', 'nativehide: compass not as expected'); M.compassAt = nil; end
 end
 
 local function setupKeys()
     local ok, f = pcall(M.find, M.SIG_KEYS);
-    if not ok or not f or f == 0 then debug.log('nativehide: choice keys NOT found'); return; end
+    if not ok or not f or f == 0 then miss('choice sounds', 'nativehide: choice keys NOT found'); return; end
     local at = {};
     for _, off in ipairs(M.KEY_SOUNDS) do
         local b = u8(f + off)[0];
-        if b ~= 0xE8 and b ~= 0x3D then debug.log('nativehide: choice sounds not as expected'); return; end
+        if b ~= 0xE8 and b ~= 0x3D then miss('choice sounds', 'nativehide: choice sounds not as expected'); return; end
         at[#at + 1] = f + off;
     end
     M.soundAt = at;
@@ -187,9 +197,16 @@ function M.setup()
     if M.ready ~= nil then return M.ready; end
     M.ready = false;
     if not okFfi then return false; end
+    if not M.patchesAllowed() then debug.log('nativehide: patches off'); return false; end
+    missed = nil;
     local ok, err = pcall(function () setupDraw(); setupArrow(); setupCompass(); setupKeys(); end);
-    if not ok then debug.log('nativehide: %s', tostring(err)); end
+    if not ok then debug.log('nativehide: %s', tostring(err)); miss('error', 'nativehide: %s', tostring(err)); end
     M.ready = (M.draw ~= nil) or (M.arrowAt ~= nil) or (M.compassAt ~= nil);
+    if missed then
+        pcall(M.mismatch, "Hiding the game's menus", 'this game build differs (' .. table.concat(missed, ', ') .. ')');
+    else
+        pcall(safemode.patched, 'nativehide: all parts found');
+    end
     return M.ready;
 end
 

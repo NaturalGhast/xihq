@@ -294,6 +294,9 @@ function M.tick()
     -- the game's log: not drawn while XIHQ's chat has its place, but for event lines left to the game
     local log = M.chatHidesLog() and (on and not M.native or not M.inEvent());
     local okE, extra = pcall(M.extraHide);
+    -- the title screen and character select: the game's own menus, none of them hidden
+    local okT, title = pcall(M.atTitle);
+    if okT and title then on, log, okE, M.keptHidden = false, false, false, {}; end
     local okH, errH = pcall(M.hideNative, on and not M.native, log, okE and extra or nil);
     if not okH then debug.log('talk: hiding the game\'s pieces: %s', tostring(errH)); end
     if debug.on then M.probe(on); end
@@ -362,7 +365,8 @@ M.keptHidden = {};   -- event menus hidden while they were open: entry -> name, 
 M.LOG = 'logwindo';
 M.COMPASS = 'compass';   -- in extra: the game's compass, clock and grid line not drawn (lib/nativehide)
 M.chatHidesLog = function () return false; end   -- set by XIHQ from the chat settings
-M.extraHide = function () return nil; end        -- set by XIHQ: more of the game's menus not to draw ({ name = true })
+M.extraHide = function () return nil; end
+M.atTitle = function () return require('lib.session').atTitle(); end   -- title screen, character select        -- set by XIHQ: more of the game's menus not to draw ({ name = true })
 M.openNames = nil;   -- the game's menus open at the last look ({ name = true }; nil when it didn't look)
 -- The game's menus that ask something, at the bottom left where XIHQ's chat sits: a choice, Yes / No, the
 -- server's menu. M.gameAsking: one of them is drawn by the game now (XIHQ couldn't ask it), so the chat steps aside.

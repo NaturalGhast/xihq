@@ -13,6 +13,13 @@ addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
 require('common');
+-- Safe mode (lib/safemode): /xihq safe on, Shift held as it loads, or a last load that never finished (the game
+-- froze or crashed). Nothing else of XIHQ is loaded then; so too on an Ashita before 4.3.
+local safemode = require('lib.safemode');
+if safemode.start().active then
+    safemode.inert();
+    return;
+end
 local chat     = require('chat');
 local settings = require('settings');
 local imgui    = require('imgui');
@@ -249,6 +256,8 @@ local function uiScale()
 end
 
 ashita.events.register('load', 'xihq_load', function ()
+    safemode.step('load');
+    if not safemode.patches then say('No patches: XIHQ changes none of the game\'s code. /xihq patches on'); end
     if renamed == 'copied' then
         say('xifui is now XIHQ. Your settings came with it.');
     elseif renamed == 'failed' then
@@ -267,6 +276,7 @@ ashita.events.register('load', 'xihq_load', function ()
         xui.settings.chat.open_space, xui.settings.chat.open_enter, xui.settings.chat.jump_moved = false, true, true;
         save();
     end
+    safemode.step('chat');
     chatmod.init(xui.settings.chat, save);
     chatmod.loadFont();
     -- the game's log is drawn at all only while XIHQ's chat isn't taking its place
@@ -275,6 +285,7 @@ ashita.events.register('load', 'xihq_load', function ()
         return c.enabled ~= false and c.hide_native ~= false;
     end
     -- Movement and camera modes: on another server off until turned on, warned (modules/unsupported)
+    safemode.step('camera and keys');
     gate.init(xui.settings, save, say);
     camera.allowed = function () return gate.allowed('camera'); end
     keys.movementOk = function () return gate.allowed('movement'); end
@@ -311,6 +322,7 @@ ashita.events.register('load', 'xihq_load', function ()
     config.init(xui, save, chatmod);
 
     -- XIHQ's windows, its targeting, and the game controls they take over ('-' and Tab).
+    safemode.step('windows');
     local u = xui.settings.ui;
     ui.init(u, {
         keys = keys, targeting = targeting, save = save, openSettings = config.show,
@@ -388,6 +400,7 @@ ashita.events.register('load', 'xihq_load', function ()
         interact.enabled = targeting.enabled;
         keys.rebuild();
     end;
+    safemode.step('classic mode and other add-ons');
     keys.rebuild();
     xui.applyClassic();   -- kept across reloads: off stays off
     classicNotice();
@@ -395,9 +408,11 @@ ashita.events.register('load', 'xihq_load', function ()
     require('modules.others').init(xui.settings, save, say);
     require('modules.ui.windows.others').register(require('modules.ui.wm'));
     require('modules.ui.windows.unsupported').register(require('modules.ui.wm'));
+    safemode.step('loaded');
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
+    pcall(safemode.unload);
     pcall(require('modules.others').unload);   -- an unload still waiting runs; what XIHQ turned off stays off
     chatmod.unload();
     camera.unload();
@@ -605,6 +620,7 @@ local function xihqWindows()
 end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
+    pcall(safemode.frame, gamestate.loggedIn());   -- the load settles after a while in the world
     -- ImGui's Begin/End and Push/Pop kept whole across XIHQ's drawing (modules/ui/imguard)
     local guard = require('modules.ui.imguard');
     guard.install();
@@ -659,6 +675,8 @@ local function help()
     say('/xihq statuscheck - why a status effect is missing.');
     say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
+    say('/xihq safe on|off - XIHQ doesn\'t run from the next load (or hold Shift as it loads).');
+    say('/xihq patches on|off - changes to the game\'s code (from the next load).');
     say('/xihq export actions - every action, to config\\addons\\xihq\\actions.json.');
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
     say('/xihq inputstate - what the game thinks is held.');
@@ -703,6 +721,19 @@ ashita.events.register('command', 'xihq_command', function (e)
         s.hide_native = args[3]:any('off', '0', 'false');
         save();
         say('The game\'s chat log is ' .. (s.hide_native and 'hidden.' or 'shown.'));
+    elseif args[2]:any('safe') then
+        local v = (args[3] or ''):lower();
+        if v ~= 'on' and v ~= 'off' then say('Usage: /xihq safe on|off'); return; end
+        safemode.setSafe(v == 'on');
+        say(v == 'on' and 'Safe mode on from the next load: XIHQ won\'t run. /xihq safe off to undo.' or 'Safe mode off.');
+    elseif args[2]:any('patches') then
+        local v = (args[3] or ''):lower();
+        if v ~= 'on' and v ~= 'off' then
+            say('Patches ' .. (safemode.patches and 'on' or 'off') .. '. Usage: /xihq patches on|off');
+            return;
+        end
+        safemode.setPatches(v == 'on');
+        say('Patches ' .. v .. ' from the next load. /addon reload xihq');
     elseif args[2]:any('debug') then
         debug.set(not debug.on);
         say('Debugging ' .. (debug.on and 'on, until /xihq debug again: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));

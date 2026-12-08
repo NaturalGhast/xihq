@@ -70,6 +70,19 @@ chat log and controls, as without XI:HQ. Ctrl+Shift+X again, or `/xihq on`, brin
 - To turn off just one part instead: `/xihq ui off` (windows and HUD), `/xihq chat off`, or
   `/xihq camera off`.
 
+## The game froze or went black when XI:HQ loaded
+
+XI:HQ keeps track of how far each load gets. If a load freezes or crashes the game, the next load starts in
+**safe mode**: XI:HQ loads but runs nothing, and says where the last load stopped. You can also hold
+**Shift** while it loads, or type `/xihq safe on` for the next load.
+
+- `/xihq safe off`, then `/addon reload xihq`, to load it normally again.
+- `/xihq patches off` keeps XI:HQ running without changing the game's code. If that load works, the
+  cause is one of those changes.
+- Play in windowed or borderless mode until it's fixed. A hang in exclusive fullscreen can leave a black
+  screen.
+- Please report it, with `Ashita\logs\xihq.log` and the newest log from `Ashita\logs`.
+
 ## What if I'm using XIUI, Minimap or other UI add-ons?
 
 Some add-ons draw what XI:HQ draws or use the same keys: XIUI, HXUI, ConsolidatedUI, tparty, distance,
@@ -140,6 +153,6 @@ screens.
 On the [issue tracker](https://github.com/NaturalGhast/xihq/issues), with the **Bug report** template (or **Old XI UI showing** for any of
 XI's own interface on screen).
 
-With a log if you can: `/xihq debug` starts logging to `Ashita\logs\xihq-debug.log`; do what goes
+Each load's steps are always in `Ashita\logs\xihq.log`. For more, `/xihq debug` starts logging to `Ashita\logs\xihq-debug.log`; do what goes
 wrong, then `/xihq debug` again to stop. Read the log before you send it: it can hold names and lines
 of dialogue and chat.
