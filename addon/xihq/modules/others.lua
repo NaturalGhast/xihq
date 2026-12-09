@@ -24,7 +24,8 @@ local safemode = require('lib.safemode');
 local M = {};
 
 ---What clashes. kind: 'addon' (/addon load|unload) or 'plugin' (/load|/unload). name: as Ashita knows it,
----any case. why: what it draws or does that XIHQ has too. Keep this the one list.
+---any case. why: what it draws or does that XIHQ has too. when (optional): fn(settings), true while it clashes.
+---Keep this the one list.
 M.LIST = {
     { kind = 'addon',  name = 'xiui',           label = 'XIUI',           why = 'party list, player and target bars, cast bar, hotbars and their keys' },
     { kind = 'addon',  name = 'hxui',           label = 'HXUI',           why = 'party list, player and target bars' },
@@ -40,6 +41,9 @@ M.LIST = {
     -- hides every add-on's drawing once the server says you're in an event (~0.4 s in): XIHQ's dialogue box went
     -- mid-line, for the whole event (a tester's Kaede, 2026-12-09). XIHQ hides its own windows in events.
     { kind = 'addon',  name = 'cleancs',        label = 'cleancs',        why = "hides XIHQ's dialogue box in events" },
+    -- its own speech bubble drawn over XIHQ's talk box (retail, 2026-12-09); only while that box is on
+    { kind = 'addon',  name = 'balloon',        label = 'Balloon',        why = "a second dialogue box over XIHQ's",
+      when = function (s) local u = s and rawget(s, 'ui'); return u == nil or u.talk ~= false; end },
 };
 
 M.POLL = 2;     -- seconds between looks at what is loaded
@@ -169,7 +173,7 @@ function M.loaded()
     local lists = { addon = M.api.addons() or {}, plugin = M.api.plugins() or {} };
     local seen = {};
     for _, c in ipairs(M.LIST) do
-        for _, name in ipairs(lists[c.kind]) do
+        for _, name in ipairs((c.when == nil or c.when(S)) and lists[c.kind] or {}) do
             if type(name) == 'string' and name:lower() == c.name:lower() and not seen[key(c)] then
                 seen[key(c)] = true;
                 found[#found + 1] = { kind = c.kind, name = name, label = c.label, why = c.why };

@@ -411,7 +411,31 @@ function M.visible()
     if not M.inEvent() and not (p.waits and not p.sent) then
         if t - p.at > 1.5 then M.page = nil; return false; end
     end
+    -- One waited on that the game let go of some other way (Esc, its own key, the event ending): closed once the
+    -- event is over (M.OVER s), or once the game's talk window it came with is gone (M.GONE s), not only on an
+    -- advance XIHQ saw. (Retail, Norg, Kieran, 2026-12-09: the last line stayed up with its arrow.)
+    if p.waits and not p.sent then
+        local ev = M.inEvent();
+        if ev and M.talkMenuUp() then
+            p.menuSeen, p.goneAt = true, nil;
+        elseif not ev or p.menuSeen then
+            p.goneAt = p.goneAt or t;
+            if t - p.goneAt >= (ev and M.GONE or M.OVER) then M.page = nil; return false; end
+        end
+    end
     return true;
+end
+
+M.GONE = 1;     -- seconds the game's talk window may be gone, mid-event, before its page closes
+M.OVER = 0.5;   -- seconds after the event ends
+
+---Whether the game shows one of its talk windows now: an event's text box, a choice (XIHQ's or the game's), the
+---map with one, or a question of its own. Can't tell: yes.
+function M.talkMenuUp()
+    if M.choice.q then return true; end
+    local ok, m = pcall(M.menu);
+    if not ok or type(m) ~= 'string' then return true; end
+    return M.EVENT_BOXES[m] == true or m == M.choice.MENU or m == M.MAP or M.ASKING[m] == true;
 end
 
 -- ---------------------------------------------------------------- drawing

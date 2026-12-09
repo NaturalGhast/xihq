@@ -55,7 +55,7 @@ local function later(sec) now = now + sec; others.tick(); end
 -- ---------------------------------------------------------------- what clashes
 test('the list: XIUI, Minimap and the add-ons that draw what XIHQ draws; not the ones that do not', function ()
     local want = { ['addon:xiui'] = true, ['plugin:minimap'] = true, ['addon:tparty'] = true, ['addon:distance'] = true,
-        ['addon:cleancs'] = true, ['addon:xicamera'] = true };
+        ['addon:cleancs'] = true, ['addon:xicamera'] = true, ['addon:balloon'] = true };
     local not_ = { 'nameplate', 'hcicons', 'timestamp', 'checker', 'gambits', 'servermenu', 'xiris', 'fps', 'move',
         'chains', 'mobdb', 'drawdistance', 'allmaps', 'crystalboy', 'tetramaster', 'squadpass' };
     local inList = {};
@@ -76,6 +76,23 @@ test('what is loaded: found in any case, with the name Ashita has', function ()
     eq(found[1].name, 'XIUI');
     eq(others.command(found[1], false), '/addon unload XIUI');
     eq(others.command(found[3], true), '/load Minimap');
+end);
+
+test('Balloon: turned off at load with the rest while XIHQ\'s talk box is on; left alone with it off', function ()
+    fresh({ ask = true, always = true });
+    addons[#addons + 1] = 'balloon';
+    others.tick(true);
+    local line = said[#said] or '';
+    assert(line:find('Turning off XIUI, distance, Balloon.', 1, true), line);
+    assert(has(ran, '/addon unload balloon'), 'unloaded');
+
+    fresh({ ask = true, always = true });
+    addons[#addons + 1] = 'balloon';
+    S.ui.talk = false;
+    others.tick(true);
+    eq(has(ran, '/addon unload balloon'), nil, 'XIHQ\'s talk box off: Balloon is the player\'s');
+    eq(labels(others.loaded()):find('Balloon', 1, true), nil, 'not counted as clashing');
+    eq(has(addons, 'balloon') ~= nil, true, 'still loaded');
 end);
 
 -- ---------------------------------------------------------------- asking
