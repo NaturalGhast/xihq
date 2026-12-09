@@ -10,7 +10,11 @@
 *   - Which map of a zone you are on (floors, areas) the game works out from your 3D position (MAPNUM
 *     below, a call on its zone object); XIHQ asks it the same way the compass does.
 *   - The image is file 5312 + n (kind 0), 53295 + n (kind 1) or 54295 + n (kind 2); 5522 is "no map". An
-*     image chunk holds either 256 colours and a byte a pixel (bottom row first), or DXT3 blocks.
+*     image chunk holds either 256 colours and a byte a pixel (bottom row first), or DXT3 blocks. The
+*     256-colour kind (B1): the 40-byte bitmap header ends at +57, a u32 (10), the palette at +61 (B, G, R,
+*     A; alpha 0x80 = solid), then the pixels. Read 3 bytes late, the picture came out 3 pixels west.
+* Checked against the server's navmeshes (2026-12-09): walkable ground lands inside the drawn paths on
+* every zone, to a third of a pixel.
 * Remapster's sharper maps are used when the kit has them (Ashita\polplugins\DATs\remapster).
 --]]
 
@@ -108,13 +112,13 @@ end
 ---Where a point is on a row's map, in the game's 512-pixel map units.
 function M.toMap(row, x, y)
     local k = math.abs(row.scale) / 5;
-    return x * k + 0.5 - row.offX, -(y * k + 0.5) - row.offY;
+    return x * k - row.offX, -(y * k) - row.offY;
 end
 
 ---Back from the map to the world (Ashita's x, y).
 function M.toWorld(row, mx, my)
     local k = math.abs(row.scale) / 5;
-    return (mx - 0.5 + row.offX) / k, -(my + row.offY + 0.5) / k;
+    return (mx + row.offX) / k, -(my + row.offY) / k;
 end
 
 ---Map pixels per yalm.
@@ -224,18 +228,18 @@ function M.toDds(d)
         return dds, #dds, w;
     end
     if c.flag ~= 0xB1 and c.flag ~= 0x91 then return nil, ('image kind %02X'):format(c.flag); end
-    local palAt = c.at + (c.flag == 0xB1 and 64 or 57);
+    local palAt = c.at + (c.flag == 0xB1 and 61 or 57);
     local pixAt = palAt + 1024;
     if #d < pixAt - 1 + w * h then return nil, 'short image'; end
     local f = 1;
     while w / f > M.MAX_TEXTURE or h / f > M.MAX_TEXTURE do f = f * 2; end
     local ow, oh = w / f, h / f;
     local src = ffi.cast('const uint8_t*', d);
-    -- palette entries are A, B, G, R (alpha 0x80 = solid)
+    -- palette entries are B, G, R, A (alpha 0x80 = solid)
     local pr, pg, pb, pa = ffi.new('uint32_t[256]'), ffi.new('uint32_t[256]'), ffi.new('uint32_t[256]'), ffi.new('uint32_t[256]');
     for i = 0, 255 do
         local e = palAt - 1 + i * 4;
-        pa[i] = math.min(255, src[e] * 2); pb[i] = src[e + 1]; pg[i] = src[e + 2]; pr[i] = src[e + 3];
+        pb[i] = src[e]; pg[i] = src[e + 1]; pr[i] = src[e + 2]; pa[i] = math.min(255, src[e + 3] * 2);
     end
     local head = M.ddsHeader(ow, oh, nil);
     local size = #head + ow * oh * 4;

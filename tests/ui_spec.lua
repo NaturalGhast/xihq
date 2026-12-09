@@ -3342,11 +3342,20 @@ test('maps: reads the game table, places points and names grid squares as the ga
     eq(maps.fileId({ kind = 3, image = 1 }), 5522, 'no map');
     eq(r.group, 1, 'the Map menu group');
     local x, y = maps.toMap(r, 0, 0);
-    eq(x, 312.5, 'x');
-    eq(y, 247.5, 'y');
+    eq(x, 312, 'x');
+    eq(y, 248, 'y');
     x, y = maps.toMap(r, 100, 100);   -- 100 yalms east and north: 20 pixels right and up
-    eq(x, 332.5, 'east is right');
-    eq(y, 227.5, 'north is up');
+    eq(x, 332, 'east is right');
+    eq(y, 228, 'north is up');
+    x, y = maps.toWorld(r, 332, 228);
+    eq(x .. ',' .. y, '100,100', 'and back');
+    -- Fort Ghelsba (scale 2, offsets -240, -256): the ravine south of the camp, from the server's navmesh
+    -- (floor at x -15, y 55), is drawn between walls at 234 and 236 on row 234 of the picture
+    local gh = { scale = 2, offX = -240, offY = -256 };
+    x, y = maps.toMap(gh, -15, 55);
+    eq(x .. ',' .. y, '234,234', 'Fort Ghelsba: the ravine');
+    x, y = maps.toMap(gh, -172.091, 16.925);   -- the zone line to Ghelsba Outpost (server zone data)
+    eq(('%.2f,%.2f'):format(x, y), '171.16,249.23', 'Fort Ghelsba: the way out west');
     eq(maps.grid(312.5, 247.5), 'J-8', 'grid square');
     eq(maps.grid(16, 16), 'A-1', 'first square');
     maps.find, maps.read8, maps.read16, maps.read32, maps.rowsRead = unpack(saved);
@@ -3369,10 +3378,11 @@ test('maps: turns the game picture files into textures (colours, rows, DXT)', fu
         local v = 0x20 + (size / 16) * 128;
         return 'm_10' .. le(v, 4) .. string.rep('\0', 8) .. img;
     end
-    -- 4x2, palette: 1 = red-ish (A 0x80, B 0x10, G 0x20, R 0xF0), 2 = blue; bottom row first
-    local pal = string.rep('\0', 4) .. string.char(0x80, 0x10, 0x20, 0xF0, 0x80, 0xF0, 0x20, 0x10) .. string.rep('\0', 1012);
+    -- 4x2, as the game's 256-colour pictures are: a u32 (10) after the bitmap header, then the palette
+    -- (B, G, R, A): 1 = red-ish (B 0x10, G 0x20, R 0xF0, A 0x80), 2 = blue; then the pixels, bottom row first
+    local pal = string.rep('\0', 4) .. string.char(0x10, 0x20, 0xF0, 0x80, 0xF0, 0x20, 0x10, 0x80) .. string.rep('\0', 1012);
     local pixels = string.char(2, 2, 2, 2) .. string.char(1, 1, 1, 1);   -- bottom: blue, top: red
-    local d = dat(0xB1, 4, 2, string.rep('\0', 7) .. pal .. pixels);
+    local d = dat(0xB1, 4, 2, le(10, 4) .. pal .. pixels);
     local out, size, w = maps.toDds(d);
     eq(w, 4, 'width');
     eq(size, 128 + 4 * 2 * 4, 'header and 32-bit pixels');
@@ -3409,6 +3419,25 @@ test('maps: a real map file from the game decodes (when the game is here)', func
     -- the middle is parchment: more red than blue
     local at = 128 + (256 * 512 + 256) * 4;
     eq(p[at + 2] > p[at], true, 'parchment colours');
+end);
+
+test('maps: a 256-colour map from the game sits where the game puts points (when the game is here)', function ()
+    local maps = require('lib.maps');
+    local d = maps.readFile('D:/XIForeverOffline/Game/SquareEnix/FINAL FANTASY XI/ROM/17/53.DAT');   -- Fort Ghelsba
+    if not d then print('  (skipped: no game files)'); return; end
+    eq(maps.imageChunk(d).flag, 0xB1, '256 colours');
+    local ffi = require('ffi');
+    local out = maps.toDds(d);
+    local p = ffi.cast('const uint8_t*', out);
+    local function light(x, y)
+        local at = 128 + (y * 512 + x) * 4;
+        return (p[at] + p[at + 1] + p[at + 2]) / 3;
+    end
+    eq(p[128 + 3], 255, 'solid');
+    -- row 233: the ravine (234 .. 236 on the map, see above) has its walls drawn at 234-235 and 240, floor
+    -- at 233 and 236-239; read 3 bytes late, all of it sat 3 pixels west
+    eq(light(233, 233) - light(234, 233) > 30, true, 'the ravine\'s west wall');
+    eq(light(237, 233) - light(240, 233) > 15, true, 'its east wall');
 end);
 
 test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots', function ()
@@ -3628,12 +3657,12 @@ test('area map: regions, a zone\'s maps, you and your party on it, and markers',
     area.draw({ x = 0, y = 0, w = 700, h = 700, s = 1 });
     eq(dots, 2 + 5, 'alliance turned off');
     mini.settings().show.alliance = true;
-    -- markers from the right-click menu, at map point (312.5, 247.5): the world's 0, 0
+    -- markers from the right-click menu, at map point (312, 248): the world's 0, 0
     local row = maps.row(100, 0);
-    local items = area.menuItems(row, { 312.5, 247.5 });
+    local items = area.menuItems(row, { 312, 248 });
     eq(items[1][1], 'Place a marker here', 'first item');
     items[1][2]();
-    area.menuItems(row, { 332.5, 247.5 })[1][2]();
+    area.menuItems(row, { 332, 248 })[1][2]();
     local ms = mini.settings().markers;
     eq(#ms, 2, 'two markers');
     eq(ms[1].zone .. '/' .. ms[1].map, '100/0', 'on this map');
