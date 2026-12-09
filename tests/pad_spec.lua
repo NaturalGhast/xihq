@@ -1414,6 +1414,25 @@ test("the pad's look in windows: the hand at the focused element, sliding; the p
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
+test("the hand: XIV's own picture where imported, poking right as its timeline does (out at frame 2, back by 12, a loop of 20 at 30 a second); else drawn", function ()
+    local ov = require('modules.pad.overlay');
+    near(ov.poke(0), -4, 'frame 1: back', 1e-9);
+    near(ov.poke(1 / 30), 0, 'frame 2: out', 1e-9);
+    near(ov.poke(7 / 30), -2.4, 'going back', 1e-9);
+    near(ov.poke(15 / 30), -4, 'held', 1e-9);
+    near(ov.poke(20 / 30 + 1 / 30), 0, 'and again', 1e-9);
+    local box;
+    local th = { raw = function (ref) return ref == ov.HAND and {} or nil; end,
+        piece = function (_, ref, x0, y0, x1, y1) box = { x0, y0, x1, y1 }; return true; end,
+        u32 = function () return 0; end };
+    local dl = setmetatable({}, { __index = function () return function () end; end });
+    eq(ov.hand(dl, 100, 50, 25, th, 1 / 30), 'xiv', "XIV's");
+    near(box[3], 100, 'its fingertip at the element (the poke out)', 1e-9); near((box[2] + box[4]) / 2, 50, 'level with it', 1e-9);
+    ov.hand(dl, 100, 50, 25, th, 0); eq(box[3] < 100, true, 'drawn back a little');
+    th.raw = function () return nil; end
+    eq(ov.hand(dl, 100, 50, 25, th, 0), nil, 'not imported: drawn');
+end);
+
 test("the pad's Main Menu draws as XIV's controller one: the categories as pills across the band, the chosen raised; its entries one scrolling column, the lit one under the band", function ()
     local realImgui = package.loaded['imgui'];
     local pm = require('modules.ui.windows.padmenu');

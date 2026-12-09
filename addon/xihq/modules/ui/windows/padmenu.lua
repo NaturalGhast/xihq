@@ -25,7 +25,11 @@ M.INDENT = 33;                                 -- the list's text, in from its p
 
 -- XIV's gamepad main menu parts ({ ULD addon, list, part }: modules/ui/theme), once the importer has them; each
 -- drawn instead while nil or not imported.
-M.P = { band = nil, pill = nil, pillOn = nil, rowHi = nil, help = nil };
+-- (MainCross: the tab's blue ring, the chosen one's gold, the chosen row's soft orange glow, the gold "?". Its band
+-- part is a vertical strip XIV turns: drawn here.)
+M.P = { band = nil, pill = { 'MainCross', 2, 1 }, pillOn = { 'MainCross', 2, 2 }, rowHi = { 'MainCross', 2, 5 },
+    help = { 'MainCross', 2, 6 } };
+M.RING = { 48, 44, 22 };   -- the rings' size at 100%, and the round ends kept as they are (a pill's ends)
 
 local GOLD = { 1.00, 0.84, 0.48 };
 local BLUE_EDGE = { 0.40, 0.72, 1.00 };
@@ -145,8 +149,13 @@ end
 
 -- A pill with a glowing edge (blue; the chosen one gold).
 local function pill(dl, x0, y0, x1, y1, on, hover, s)
-    if part(dl, on and 'pillOn' or 'pill', x0, y0, x1, y1) then return; end
     local r = (y1 - y0) / 2;
+    local ref = M.P[on and 'pillOn' or 'pill'];
+    if ref and theme.raw and theme.raw(ref) then   -- XIV's ring, its ends kept round, its middle stretched
+        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.03, 0.07, 0.15 }, hover and 0.75 or 0.6), r);
+        local k = (y1 - y0) / M.RING[2];
+        if theme.nineOf(dl, ref, nil, x0, y0, x1, y1, { M.RING[3], 0, M.RING[3], 0 }, k) then return; end
+    end
     local edge = on and GOLD or BLUE_EDGE;
     dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.03, 0.07, 0.15 }, hover and 0.75 or 0.6), r);
     for k, a in ipairs({ 0.10, 0.18, 0.30 }) do   -- the glow, from wide and faint in

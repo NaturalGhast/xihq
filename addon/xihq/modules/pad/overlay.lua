@@ -74,7 +74,25 @@ function M.shoulder(dl, x, cy, h, which, fam, theme, W, right, alpha)
 end
 
 ---The hand, pointing right, its fingertip at tx, ty, h high: white with a dark edge.
-function M.hand(dl, tx, ty, h, theme)
+M.HAND = { 'Cursor', 1, 1 };   -- XIV's hand (the importer's: 64 x 64, pointing right)
+
+---XIV's hand's poke (its timeline, 30 frames a second, 20 a loop): x in its 64 px at time now: -4 at frame 1,
+---out to 0 at 2, back to -4 by 12, held to 20.
+function M.poke(now)
+    local f = ((tonumber(now) or 0) * 30) % 20 + 1;
+    if f < 2 then return -4 + 4 * (f - 1); end
+    if f < 12 then return -4 * (f - 2) / 10; end
+    return -4;
+end
+
+---The hand, pointing right, its fingertip at tx, ty, h high: XIV's own, poking, where imported (now: the time,
+---for the poke), else drawn, white with a dark edge.
+function M.hand(dl, tx, ty, h, theme, now)
+    if theme.raw and theme.raw(M.HAND) then
+        local size = h * 1.6;   -- (its picture has room round the hand)
+        local ox = M.poke(now) * size / 64;
+        if theme.piece(dl, M.HAND, tx - size + ox, ty - size / 2, tx + ox, ty + size / 2) then return 'xiv'; end
+    end
     local u = h / 26;
     local parts = {   -- x0, y0, x1, y1, rounding (u), from the fingertip
         { -15, -3.2, 0, 3.2, 3.2 },     -- the finger pointing
@@ -147,7 +165,7 @@ local function drawHud(dl, now, hf, nav)
     local h = math.max(18 * s, math.min(30 * s, r.h * 0.9));
     local dt = lastT and math.max(0, now - lastT) or 1;
     hand = M.slide(hand, { r.x + 4 * s, r.y + r.h / 2 }, dt);
-    M.hand(dl, hand[1], hand[2], h, theme);
+    M.hand(dl, hand[1], hand[2], h, theme, now);
     lastT = now;
     local list = nav and M.offers(nav) or {};
     local ig = package.loaded['imgui'];
@@ -188,7 +206,7 @@ function M.draw(dl, now)
         local to = { f.x + 4 * s, f.y + f.h / 2 };
         local dt = lastT and math.max(0, now - lastT) or 1;
         hand = M.slide(hand, to, dt);
-        M.hand(dl, hand[1], hand[2], h, theme);
+        M.hand(dl, hand[1], hand[2], h, theme, now);
     else
         hand = nil;
     end
