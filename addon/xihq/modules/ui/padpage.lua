@@ -77,7 +77,7 @@ function M.draw(ctx, h, S)
     for _, it in ipairs(M.LAYOUTS) do layouts[#layouts + 1] = { it[2], function () S.xb_layout = it[1]; h.save(); end }; end
     h.choice(ctx, '##pp_layout', 'Display type', nil, labelOf(M.LAYOUTS, get(S, 'xb_layout') or 'split'), layouts);
     h.toggle(ctx, S, 'xb_names', 'Hotbar help', 'The names of what is held, over it.', nil, nil, true);
-    h.toggle(ctx, S, 'xb_help', 'Button marks on slots', nil, nil, nil, true);
+    h.toggle(ctx, S, 'xb_help', 'Button marks on slots', nil);
     h.toggle(ctx, S, 'xb_guide', 'Trigger names over the bar', nil, nil, nil, true);
     h.toggle(ctx, S, 'xb_pet', 'Pet commands with a pet out', pn("L2 and R2 show the pet hotbar's first two rows."));
     for _, it in ipairs({ { 'xb_alpha_std', 'Opacity', 'Nothing held.' }, { 'xb_alpha_active', 'Opacity: held', nil },

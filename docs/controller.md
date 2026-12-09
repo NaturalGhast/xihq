@@ -148,7 +148,7 @@ use it.
 - **WXHB** (double tap, on to start): tap L2 or R2 twice and hold. Each side shows half of a set too (set 8's
   to start), in a box of its own above the bar. **Face buttons only** (to start) uses the four face buttons
   and keeps the D-pad on the trigger's own eight; **D-pad and face buttons** uses all eight.
-  - **Always show WXHB** (on to start) keeps the boxes up. They sit over the bar's two halves, part of it.
+  - **Always show WXHB** (on to start) keeps the boxes up. They sit just past the bar's two ends, raised, part of it.
     **WXHB apart** makes them HUD elements of their own, placed in HUD Layout.
   - **Back to L2 / R2 after a WXHB slot** drops back to the trigger's own eight once one is used.
   - **Double tap window** sets how quick the second tap must be.
@@ -179,7 +179,8 @@ Its other settings, under **Settings > Controller**:
   (either).
 - **Display type**: each side's D-pad and buttons together, or both D-pads at the left and both buttons'
   diamonds at the right.
-- **Button marks on slots** and **Trigger names over the bar** turn the bar's hints off.
+- **Button marks on slots** (off to start) puts each slot's button in its corner; **Trigger names over the bar**
+  turns its LT / RT names off.
 - **Opacity** for the bar with nothing held, for the side held, and for the other side.
 - **Pet commands with a pet out**: L2 and R2 show the [pet hotbar](hotbars.md)'s first two rows while a pet,
   avatar, wyvern or automaton is out.
@@ -191,7 +192,7 @@ their own. HUD Layout's title says which one it's editing.
 **Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. While a
 controller is in use, the cross hotbar takes the keyboard hotbars' place; they come back once the mouse or
 keyboard is used. **Keyboard hotbars with the pad** keeps both up. It starts where hotbar 1 is, the WXHB
-over its halves; move and size it in [HUD Layout](hud-layout.md).
+past its ends; move and size it in [HUD Layout](hud-layout.md).
 
 ## The settings with the pad
 

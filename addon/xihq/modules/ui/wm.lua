@@ -604,8 +604,7 @@ end
 
 -- def.inPlaceOf = { id, align = 'centre' | 'left' | 'right', above }: where that element is (placed or at its
 -- home): centred on it with the bottoms level (the cross hotbar in hotbar 1's place, the two shown by input), or
--- above it by `above` (unscaled), at its left or right end, or centred over that end's first `over` (unscaled):
--- the WXHB over the cross hotbar's halves.
+-- above it by `above` (unscaled), at its left or right end; or at(ox, oy, ow, oh, w, h, its scale) says where.
 local function inPlaceHome(def, s, sw, sh, placeOf)
     local o = M.defs[def.inPlaceOf.id];
     if not o then return nil; end
@@ -616,12 +615,12 @@ local function inPlaceHome(def, s, sw, sh, placeOf)
     local ow, oh = M.hudBox(o, os_);
     local w, h = M.hudBox(def, s);
     local how = def.inPlaceOf;
+    if how.at then   -- its own place by that element's top-left, size and scale (the WXHB beyond the bar's ends)
+        local x, y = how.at(ox, oy, ow, oh, w, h, os_);
+        return math.floor(x + 0.5), math.floor(y + 0.5);
+    end
     if how.above then
         local x = (how.align == 'right') and (ox + ow - w) or ox;
-        if how.over then   -- centred over the first (or last) `over` (unscaled) of it: the WXHB over a half
-            local span = how.over * os_;
-            x = (how.align == 'right') and (ox + ow - span + (span - w) / 2) or (ox + (span - w) / 2);
-        end
         return math.floor(x + 0.5), math.floor(oy - h - how.above * s + 0.5);
     end
     return math.floor(ox + (ow - w) / 2 + 0.5), math.floor(oy + oh - h + 0.5);

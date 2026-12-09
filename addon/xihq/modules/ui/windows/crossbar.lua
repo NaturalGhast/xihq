@@ -15,13 +15,17 @@ local W     = require('modules.ui.widgets');
 
 local M = {};
 
+-- XIV's shape: a diamond three slots across but squat, its top and bottom slots stacked close (the arms across
+-- a slot and a gap, up and down half that); the halves close to the middle line.
 local SIZE, GAP = 40, 4;      -- a slot, and the gap in a diamond
-local K = SIZE + GAP;         -- a diamond's arm (centre to a slot's centre)
-local DIAMOND = 2 * K + SIZE; -- a diamond's width and height
-local MID = 46;               -- between the groups: the set's number
-local PAIR = 10;              -- between a group's two diamonds
+local K = SIZE + GAP;         -- a diamond's arm across (centre to a slot's centre)
+local KY = 25;                -- its arm up and down (the top and bottom slots 10 apart)
+local DIAMOND = 2 * K + SIZE; -- a diamond's width
+local DH = 2 * KY + SIZE;     -- and height
+local MID = 28;               -- between the groups: the middle line
+local PAIR = 17;              -- between a group's two diamonds
 local LABEL_H = 18;           -- the group's name over it
-M.SIZE = SIZE;
+M.SIZE, M.K, M.KY, M.DIAMOND, M.DH, M.LABEL_H, M.MID, M.PAIR = SIZE, K, KY, DIAMOND, DH, LABEL_H, MID, PAIR;
 
 local function xbar() return require('modules.pad.xbar'); end
 local function pad() return require('modules.pad.init'); end
@@ -33,7 +37,7 @@ local FOOT = 24;   -- under the diamonds: SET n under the both-triggers block
 ---The whole bar's size (unscaled).
 function M.box()
     local group = 2 * DIAMOND + PAIR;
-    return 2 * group + MID, DIAMOND + LABEL_H + FOOT + M.wxTop();
+    return 2 * group + MID + 2 * M.wxSide(), DH + LABEL_H + FOOT + M.wxTop();
 end
 
 ---Whether it's up now: a pad in use, unless the Controller page says always or never.
@@ -166,12 +170,12 @@ local function diamond(win, ctx, side, face, x, y, dim)
     local s, dl = win.s, win.dl;
     local xb = xbar();
     local fam = M.family();
-    local help = xb.opt('xb_help', true) ~= false;
+    local help = xb.opt('xb_help', false) == true;   -- (XIV's bar has no marks on its slots)
     for i = face and 5 or 1, face and 8 or 4 do
         local button = xb.ORDER[i];
         local arm = ARM[button];
         local sx = x + (DIAMOND / 2 + arm[1] * K - SIZE / 2) * s;
-        local sy = y + (DIAMOND / 2 + arm[2] * K - SIZE / 2) * s;
+        local sy = y + (DH / 2 + arm[2] * KY - SIZE / 2) * s;
         local set, n = xb.ref(side, i);
         local key = xb.BASE[side] + i;
         ctx.label = '';
@@ -213,7 +217,7 @@ local function sideGroup(win, ctx, side, ox, oy, lit, dim, solo)
             local x = ox + (half * (gw + MID) + pos * (DIAMOND + PAIR)) * s;
             diamond(win, ctx, side, face, x, top, dim);
             if lit then
-                dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DIAMOND + 4) * s },
+                dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DH + 4) * s },
                     theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
             end
         end
@@ -226,17 +230,36 @@ function M.wxSeparate()
 end
 
 ---Whether the WXHB are HUD elements of their own (WXHB apart; XIV's "Position WXHB separately", off to start).
----Off: they're part of the cross hotbar's element, over its halves.
+---Off: they're part of the cross hotbar's element, beyond its ends.
 function M.wxApart()
     return M.wxSeparate() and xbar().opt('xb_wx_apart', false) == true;
 end
 
-M.WX_GAP = 8;   -- (unscaled) between a WXHB box's bottom and the bar's trigger names
+-- Where XIV has the WXHB: beyond the bar's ends (each one's middle WX_OUT past the bar's edge), raised so its
+-- bottom is WX_GAP over the top of the bar's slots.
+M.WX_OUT, M.WX_GAP = 10, 2;
+
+local function wxW() return xbar().wxBoth() and (2 * DIAMOND + PAIR) or DIAMOND; end
+M.wxWidth = wxW;
+
+local function embedded() return M.wxSeparate() and not M.wxApart(); end
 
 ---The room over the bar for the WXHB when they're part of it (unscaled; 0: none).
 function M.wxTop()
-    if not M.wxSeparate() or M.wxApart() then return 0; end
-    return LABEL_H + DIAMOND + M.WX_GAP;
+    if not embedded() then return 0; end
+    return DH + M.WX_GAP - LABEL_H;
+end
+
+---The room each side of the bar for them (unscaled; 0: none).
+function M.wxSide()
+    if not embedded() then return 0; end
+    return M.WX_OUT + wxW() / 2;
+end
+
+---A WXHB's top-left (unscaled), from the bar's top-left: 'LL' left of it, 'RR' right.
+function M.wxAt(side)
+    local x = (side == 'RR') and (2 * (2 * DIAMOND + PAIR) + MID) + M.WX_OUT - wxW() / 2 or -M.WX_OUT - wxW() / 2;
+    return x, LABEL_H - M.WX_GAP - DH;
 end
 
 -- A diamond's middle: a small D-pad, or the face buttons as dots in their colours (the expanded hold's block).
@@ -264,16 +287,16 @@ local function drawBlock(win, ctx, side)
     local bw = 2 * DIAMOND + PAIR;
     local x0 = win.x + (barW() - bw) / 2 * s;
     local top = win.y + LABEL_H * s;
-    dl:AddRectFilled({ x0 - 12 * s, top - 10 * s }, { x0 + (bw + 12) * s, top + (DIAMOND + 10) * s },
+    dl:AddRectFilled({ x0 - 12 * s, top - 10 * s }, { x0 + (bw + 12) * s, top + (DH + 10) * s },
         theme.u32({ 0.96, 0.86, 0.62 }, 0.22), 16 * s);
-    dl:AddRect({ x0 - 12 * s, top - 10 * s }, { x0 + (bw + 12) * s, top + (DIAMOND + 10) * s },
+    dl:AddRect({ x0 - 12 * s, top - 10 * s }, { x0 + (bw + 12) * s, top + (DH + 10) * s },
         theme.u32(theme.C.gold, 0.55), 16 * s, 0, 1.5 * s);
     local fam = M.family();
     withAlpha(M.opacity(true, false), function ()
         for _, face in ipairs({ false, true }) do
             local x = x0 + (face and (DIAMOND + PAIR) or 0) * s;
             diamond(win, ctx, side, face, x, top, false);
-            hubGlyph(dl, x + DIAMOND / 2 * s, top + DIAMOND / 2 * s, s, face, fam);
+            hubGlyph(dl, x + DIAMOND / 2 * s, top + DH / 2 * s, s, face, fam);
         end
     end);
     return x0 + bw / 2 * s;
@@ -318,16 +341,16 @@ function M.setLabel(n)
 end
 
 local function draw(win)
-    local top = M.wxTop();
-    if top > 0 then   -- the WXHB as part of the bar: each over its half, the bar under them
-        local gw = 2 * DIAMOND + PAIR;
-        for k, side in ipairs({ 'LL', 'RR' }) do
+    local top, side0 = M.wxTop(), M.wxSide();
+    if top > 0 then   -- the WXHB as part of the bar: beyond its ends, raised; the bar under and between them
+        local bx, by = win.x + side0 * win.s, win.y + top * win.s;
+        for _, side in ipairs({ 'LL', 'RR' }) do
             if M.wxVisible(side) then
-                local x = win.x + ((k - 1) * (gw + MID) + (gw - M.wxWidth()) / 2) * win.s;
-                pcall(M.drawWxAt, side, { x = x, y = win.y, s = win.s, dl = win.dl });
+                local ax, ay = M.wxAt(side);
+                pcall(M.drawWxAt, side, { x = bx + ax * win.s, y = by + ay * win.s, s = win.s, dl = win.dl });
             end
         end
-        win = setmetatable({ y = win.y + top * win.s }, { __index = win });
+        win = setmetatable({ x = bx, y = by }, { __index = win });
     end
     local s, dl = win.s, win.dl;
     local xb = xbar();
@@ -381,32 +404,24 @@ local function draw(win)
             end
         end
     end
-    -- the set between the groups; a click steps it (as R1)
+    -- the middle line between the halves; under it, XIV's one line: SET n and the button that changes it (a click
+    -- steps it, as R1)
     local cx = win.x + (gw + MID / 2) * s;
-    local cy = win.y + (LABEL_H + DIAMOND / 2) * s;
-    imgui.SetCursorScreenPos({ cx - 16 * s, cy - 18 * s });
-    local _, _, hover = W.hit('##xbset', 32 * s, 36 * s);
-    local fam = M.family();
-    if block then   -- SET n under the block, and the button that changes sets
-        local ov = require('modules.pad.overlay');
-        local by = win.y + (LABEL_H + DIAMOND + 14) * s;
-        local label = M.setLabel(set);
-        local tw = W.measure(label, 13, true);
-        local bw = ov.shoulder(nil, 0, 0, 16 * s, 'r1', fam, theme, W);
-        local x0 = cx - (tw + 6 * s + bw) / 2;
-        W.text(dl, x0, by - 8 * s, label, theme.C.gold, 13, true, true);
-        ov.shoulder(dl, x0 + tw + 6 * s, by, 16 * s, 'r1', fam, theme, W);
-    elseif pad().inUse() then   -- SET n, and the button that changes it under it
-        local label = M.setLabel(set);
-        local _, lh = W.measure(label, 14, true);
-        W.textCentre(dl, cx, cy - lh / 2 - 6 * s, label, hover and theme.C.title or theme.C.gold, 14, true, true);
-        local ov = require('modules.pad.overlay');
-        local bw = ov.shoulder(nil, 0, 0, 16 * s, 'r1', fam, theme, W);
-        ov.shoulder(dl, cx - bw / 2, cy + 16 * s, 16 * s, 'r1', fam, theme, W);
-    else
-        W.textCentre(dl, cx, cy - 12 * s, tostring(set), hover and theme.C.title or theme.C.text, 20, true, true);
-        W.textCentre(dl, cx, cy + 10 * s, (binds().NAMES[fam] or binds().NAMES.xbox).r1, theme.C.dim, 10, true, true);
+    local top = win.y + LABEL_H * s;
+    if not block then
+        dl:AddLine({ cx, top + 4 * s }, { cx, top + (DH - 4) * s }, theme.u32(theme.C.gold, 0.75), 1.5 * s);
     end
+    local fam = M.family();
+    local ov = require('modules.pad.overlay');
+    local by = win.y + (LABEL_H + DH + 14) * s;
+    local label = M.setLabel(set);
+    local tw = W.measure(label, 13, true);
+    local bw = ov.shoulder(nil, 0, 0, 16 * s, 'r1', fam, theme, W);
+    local x0 = cx - (tw + 6 * s + bw) / 2;
+    imgui.SetCursorScreenPos({ x0, by - 10 * s });
+    local _, _, hover = W.hit('##xbset', tw + 6 * s + bw, 20 * s);
+    W.text(dl, x0, by - 8 * s, label, hover and theme.C.title or theme.C.gold, 13, true, true);
+    ov.shoulder(dl, x0 + tw + 6 * s, by, 16 * s, 'r1', fam, theme, W);
     if M.assigning then pcall(M.drawAssign, win); end
     if pad().picking() or (M.assigning and M.assigning.r1) then
         M.drawPicker(imgui.GetForegroundDrawList(), cx, win.y - 8 * s, s, set, fam);
@@ -435,7 +450,7 @@ function M.slotAt(n)
     local arm = ARM[button];
     local half, pos = M.place(n > 8 and 'R' or 'L', i > 4);
     local x = half * (gw + MID) + pos * (DIAMOND + PAIR) + DIAMOND / 2 + arm[1] * K;
-    return x, LABEL_H + DIAMOND / 2 + arm[2] * K;
+    return x, LABEL_H + DH / 2 + arm[2] * KY;
 end
 
 function M.assign(what)
@@ -512,7 +527,7 @@ local function drawAssign(win)
     local sw = io and io.DisplaySize and io.DisplaySize.x or 1920;
     local bw, bh = 460 * s, 150 * s;
     local cx = sw / 2;
-    local y0 = math.max(10 * s, win.y - (LABEL_H + DIAMOND + M.WX_GAP + 40) * s - bh);
+    local y0 = math.max(10 * s, win.y - (DH + M.WX_GAP + 50) * s - bh);
     local x0 = cx - bw / 2;
     dl:AddRectFilled({ x0, y0 }, { x0 + bw, y0 + bh }, theme.u32({ 0.06, 0.14, 0.28 }, 0.82), 10 * s);
     dl:AddRect({ x0, y0 }, { x0 + bw, y0 + bh }, theme.u32({ 0.45, 0.66, 0.95 }, 0.7), 10 * s, 0, 1.5 * s);
@@ -583,9 +598,6 @@ function M.wxVisible(side)
     return xbar().side == side;
 end
 
-local function wxW() return xbar().wxBoth() and (2 * DIAMOND + PAIR) or DIAMOND; end
-M.wxWidth = wxW;
-
 local function drawWx(side)
     return function (win)
         local xb = xbar();
@@ -594,7 +606,7 @@ local function drawWx(side)
         ctx.size = SIZE;
         local lit = xb.side == side;
         local dim = not lit and xb.side ~= nil;
-        local top = win.y + LABEL_H * s;
+        local top = win.y;   -- (no name over it: XIV's has none)
         local faces = xb.wxBoth() and { false, true } or { true };
         local xs = {};
         withAlpha(M.opacity(lit, dim), function ()
@@ -603,7 +615,7 @@ local function drawWx(side)
                 diamond(win, ctx, side, face, x, top, dim);
                 xs[k] = x + DIAMOND / 2 * s;
                 if lit then
-                    win.dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DIAMOND + 4) * s },
+                    win.dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DH + 4) * s },
                         theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
                 end
             end
@@ -613,26 +625,26 @@ local function drawWx(side)
             local cy = top - (M.PILL_DY * 1.5 + 14) * s;
             for k, face in ipairs(faces) do M.namePills(dl, xs[k], cy, s, side, face); end
         end
-        if xb.opt('xb_guide', true) ~= false then
-            W.textCentre(win.dl, win.x + wxW() / 2 * s, win.y, M.sideName(side),
-                lit and theme.C.title or theme.C.dim, 12, true, true);
-        end
     end;
 end
 
 ---Draws side's WXHB with its top-left at win.x, win.y (the cross hotbar's own draw, when they're part of it).
 function M.drawWxAt(side, win) drawWx(side)(win); end
 
--- WXHB apart: their own HUD elements, at home where XIV has them (each over its half of the bar, just above the
--- trigger names); part of the bar (to start): docked, not in HUD Layout, never drawn on their own.
+-- WXHB apart: their own HUD elements, at home where XIV has them (M.wxAt: beyond the bar's ends, raised); part of
+-- the bar (to start): docked, not in HUD Layout, never drawn on their own.
 M.WX = { { id = 'crossbar_wxl', side = 'LL', label = 'WXHB (left)', x = 0.3, align = 'left' },
          { id = 'crossbar_wxr', side = 'RR', label = 'WXHB (right)', x = 0.7, align = 'right' } };
 M.wxDefs = {};
 for _, w in ipairs(M.WX) do
-    local gw, h = 2 * DIAMOND + PAIR, DIAMOND + LABEL_H;
+    local gw, h = 2 * DIAMOND + PAIR, DH;
     local def = {
         id = w.id, hud = true, label = w.label, w = gw, h = h, x = w.x, y = 0.5, anchorX = 0.5, anchorY = 0.5,
-        inPlaceOf = { id = 'crossbar', align = w.align, over = gw, above = M.WX_GAP },
+        inPlaceOf = { id = 'crossbar', at = function (ox, oy, _, _, ws, _, os_)
+            -- (the bar here has no WXHB room: its top-left is its own; wxAt is unscaled, the bar's size os_)
+            local ax, ay = M.wxAt(w.side);
+            return ox + ax * os_ + (wxW() * os_ - ws) / 2, oy + ay * os_;
+        end },
         width = function () return wxW(); end, height = function () return h; end,
         visible = function () return M.wxApart() and M.wxVisible(w.side); end,
         draw = drawWx(w.side),

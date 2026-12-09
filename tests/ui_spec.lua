@@ -10684,31 +10684,45 @@ test("the cross hotbar's home is hotbar 1's (bottoms level, centred), the WXHB o
     local cw, ch = wm.hudBox(wm.defs.crossbar, s1);
     eq(math.abs((cy + ch) - (hy + hh)) <= 1, true, 'bottoms level');
     eq(math.abs((cx + cw / 2) - (hx + hw / 2)) <= 1, true, 'centred on it');
-    -- the WXHB: part of the bar to start (its box taller by them, not in HUD Layout)
+    -- the bar as XIV draws it: squat diamonds (three slots across, the top and bottom slots stacked close), the
+    -- halves close to the middle line
+    eq(cb.DH < cb.DIAMOND, true, 'squat'); eq(2 * cb.KY >= cb.SIZE, true, "top and bottom don't overlap");
+    eq(2 * cb.KY - cb.SIZE <= 12, true, 'and sit close'); eq(cb.MID <= 30, true, 'the halves close to the middle');
+    local ux, uy = cb.slotAt(1); local dx, dy = cb.slotAt(3); local lx0 = cb.slotAt(4); local rx0 = cb.slotAt(2);
+    eq(ux, dx); eq(dy - uy, 2 * cb.KY); eq(rx0 - lx0, 2 * cb.K, 'left and right a slot and a gap out');
+    -- the WXHB: part of the bar to start (its box grows by them, not in HUD Layout)
     local xbar = require('modules.pad.xbar');
     local xS0 = xbar.S; xbar.S = {};
     eq(cb.wxApart(), false, 'part of the bar to start');
     eq(wm.defs.crossbar_wxl.docked, true, 'not an element of its own');
     eq(wm.defs.crossbar_wxl.visible(), false, 'never drawn on its own');
-    local tall = select(2, cb.box());
+    local tallW, tall = cb.box();
     eq(math.abs(ch - tall * s1) <= 1, true, 'the HUD box holds them');
+    -- where XIV has them, from the bar's top-left (unscaled): beyond its ends, raised to just over its slots
+    local barW = 2 * (2 * cb.DIAMOND + cb.PAIR) + cb.MID;
+    local wl, wtop = cb.wxAt('LL'); local wr = cb.wxAt('RR'); local ww = cb.wxWidth();
+    eq(wl + ww / 2, -cb.WX_OUT, "the left one's middle just past the bar's left end");
+    eq(wr + ww / 2, barW + cb.WX_OUT, "the right one's just past its right");
+    eq(wtop + cb.DH, cb.LABEL_H - cb.WX_GAP, "their bottoms just over the bar's slots");
+    eq(ww, cb.DIAMOND, 'one diamond (face buttons only, to start)');
+    eq(tallW, barW + 2 * (cb.WX_OUT + ww / 2), 'the box wide enough for them');
+    eq(cb.wxTop(), -wtop, 'and tall enough');
     xbar.S.xb_wx_apart = true;
-    eq(wm.defs.crossbar_wxl.docked, false, 'apart: its own'); eq(cb.wxTop(), 0);
-    eq(tall > select(2, cb.box()), true, "apart: the bar's box without them");
+    eq(wm.defs.crossbar_wxl.docked, false, 'apart: its own'); eq(cb.wxTop(), 0); eq(cb.wxSide(), 0);
+    eq(select(1, cb.box()), barW, "apart: the bar's box without them");
     cx, cy = wm.hudHome(wm.defs.crossbar, s1, 1920, 1080, none);
     cw, ch = wm.hudBox(wm.defs.crossbar, s1);
-    -- apart, at home where XIV has them: each centred over its half, just above the trigger names
+    -- apart, at home in the same places
     local lx, ly = wm.hudHome(wm.defs.crossbar_wxl, s1, 1920, 1080, none);
-    local lw = wm.hudBox(wm.defs.crossbar_wxl, s1);
+    local lw, lh = wm.hudBox(wm.defs.crossbar_wxl, s1);
     local rx = wm.hudHome(wm.defs.crossbar_wxr, s1, 1920, 1080, none);
-    local rw, rh = wm.hudBox(wm.defs.crossbar_wxr, s1);
-    local half = (cw - 46 * s1) / 2;
-    eq(math.abs((lx + lw / 2) - (cx + half / 2)) <= 1, true, 'the left one over the left half');
-    eq(math.abs((rx + rw / 2) - (cx + cw - half / 2)) <= 1, true, 'the right one over the right half');
-    eq(math.abs((ly + rh) - (cy - cb.WX_GAP * s1)) <= 1, true, 'just above the bar, a small gap');
+    local rw = wm.hudBox(wm.defs.crossbar_wxr, s1);
+    eq(math.abs((lx + lw / 2) - (cx - cb.WX_OUT * s1)) <= 1, true, 'apart: the left one beyond the left end');
+    eq(math.abs((rx + rw / 2) - (cx + cw + cb.WX_OUT * s1)) <= 1, true, 'the right one beyond the right');
+    eq(math.abs((ly + lh) - (cy + (cb.LABEL_H - cb.WX_GAP) * s1)) <= 1, true, "just over the bar's slots");
     local placed = function (id) if id == 'crossbar' then return { x = 300, y = 200 }; end return {}; end
     local px = wm.hudHome(wm.defs.crossbar_wxl, s1, 1920, 1080, placed);
-    eq(math.abs((px + lw / 2) - (300 + half / 2)) <= 1, true, 'the WXHB follows a moved bar');
+    eq(math.abs((px + lw / 2) - (300 - cb.WX_OUT * s1)) <= 1, true, 'the WXHB follows a moved bar');
     xbar.S = xS0;
 end);
 
