@@ -1511,8 +1511,11 @@ function M.command(u, what, v)
     elseif what == 'self' and onOff(v) ~= nil then u.target_self_ring = onOff(v);
     elseif what == 'size' and tonumber(v) and tonumber(v) >= 0.5 and tonumber(v) <= 2 then u.target_mark_size = tonumber(v);
     elseif what == 'opacity' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 1 then u.target_mark_alpha = tonumber(v);
-    elseif what == 'probe' then return M.probe(), false;
-    elseif what == 'bones' then return M.bones(), false;   -- (research: where the game keeps the bones)
+    elseif what == 'probe' or what == 'bones' then
+        -- (also into Ashita\logs\xihq.log, always written: the lines can be read back without the chat)
+        local line = what == 'probe' and M.probe() or M.bones();   -- (bones: research, where the game keeps them)
+        pcall(function () require('lib.safemode').log('%s', line); end);
+        return line, false;
     elseif what == 'pos' and (v == 'render' or v == 'model') then   -- (research: which place the markers follow)
         M.posFrom = v;
         return ('Target markers: place from %s.'):format(v == 'render' and 'where the model is drawn (+0x678)'
