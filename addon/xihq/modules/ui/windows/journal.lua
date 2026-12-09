@@ -5,13 +5,15 @@
 * Key items: search, grouped, new ones marked (they stop being new once looked at). Quests: areas down the
 * left, then Current / Complete, then the one picked: its client and summary from the game's own log.
 * Missions: your current mission in each storyline the server reports, picked for its orders, chapter and
-* step. Mouse or keys: Up/Down move through a list, Left/Right switch Current / Complete.
+* step. Mouse or keys: Up/Down move through a list, Left/Right switch Current / Complete. Each picked one has
+* a wiki button (wikibtn) at its top right.
 --]]
 
 local imgui   = require('imgui');
 local theme   = require('modules.ui.theme');
 local W       = require('modules.ui.widgets');
 local journal = require('modules.ui.journal');
+local wikibtn = require('modules.ui.wikibtn');
 
 local M = {};
 
@@ -157,9 +159,11 @@ local function keyItems(dl, x, y, w, h)
     if pick.new then journal.seen(pick.id); end
     local px, pw = dx + 18 * s, dw - 36 * s;
     local cy = y + 16 * s;
+    local bw = wikibtn.available() and wikibtn.SIZE * s or 0;
+    if bw > 0 then wikibtn.draw(dl, '##jwiki', px + pw - bw, cy, bw, pick.name, 'keyitem'); end
     W.label(dl, px, cy, pick.group:upper(), 12);
     cy = cy + 22 * s;
-    cy = para(dl, px, cy, pw, pick.name, theme.C.title, 20);
+    cy = para(dl, px, cy, pw - (bw > 0 and bw + 6 * s or 0), pick.name, theme.C.title, 20);
     cy = cy + 6 * s;
     theme.rule(dl, px, px + pw, cy);
     cy = cy + 12 * s;
@@ -170,7 +174,7 @@ end
 
 -- ---------------------------------------------------------------- what's picked
 
--- The right-hand panel: { kicker, name, status, statusCol, chapter, steps, blocks, note }.
+-- The right-hand panel: { kicker, name, status, statusCol, chapter, steps, blocks, note, kind (the wiki's) }.
 local function detail(dl, x, y, w, h, it)
     local s = theme.s;
     panel(dl, x, y, x + w, y + h);
@@ -180,8 +184,10 @@ local function detail(dl, x, y, w, h, it)
     end
     scroller('##jdetail', x + 18 * s, y + 14 * s, w - 26 * s, h - 22 * s, function (ldl, px, py, pw)
         local cy = py;
+        local bw = it.kind and wikibtn.available() and wikibtn.SIZE * s or 0;
+        if bw > 0 then wikibtn.draw(ldl, '##jwiki', px + pw - bw, cy, bw, it.name, it.kind); end
         if it.kicker then W.label(ldl, px, cy, it.kicker:upper(), 12); cy = cy + 22 * s; end
-        cy = para(ldl, px, cy, pw, it.name, theme.C.title, 20);
+        cy = para(ldl, px, cy, pw - (bw > 0 and bw + 6 * s or 0), it.name, theme.C.title, 20);
         if it.status then
             W.text(ldl, px, cy, it.status, it.statusCol or theme.C.dim, 13);
             cy = cy + 20 * s;
@@ -266,7 +272,7 @@ local function quests(dl, x, y, w, h)
     local info;
     if it then
         local t = journal.questText(it.log, it.id);
-        info = { kicker = area.name, name = it.name, blocks = t and t.blocks,
+        info = { kicker = area.name, name = it.name, blocks = t and t.blocks, kind = 'quest',
                  status = it.done and 'Complete' or 'Current', statusCol = it.done and theme.C.good or theme.C.orange };
     end
     detail(dl, dx, top, x + w - dx, y + h - top, info);
@@ -316,7 +322,7 @@ local function missions(dl, x, y, w, h)
     local info;
     if it then
         local t = it.current and journal.missionAt(it.log, it.value) or nil;
-        info = { kicker = it.story, name = it.name, chapter = t and t.chapter, steps = t and t.steps,
+        info = { kicker = it.story, name = it.name, chapter = t and t.chapter, steps = t and t.steps, kind = 'mission',
                  blocks = t and t.blocks, status = it.current and 'Current' or 'Not begun',
                  statusCol = it.current and theme.C.orange or theme.C.dim,
                  note = it.current and 'No description.' or 'Not begun.' };

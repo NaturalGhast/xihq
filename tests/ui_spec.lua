@@ -635,10 +635,11 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     eq(table.concat(kinds, ','), 'System,Hotbars,Duty');
 
     -- drawn; a click opens the entry in the Journal; the wiki button, when there's a helper
-    local realClicked, realWiki = imgui.IsItemClicked, duty.wiki;
+    local wikibtn = require('modules.ui.wikibtn');
+    local realClicked, realWiki = imgui.IsItemClicked, wikibtn.helper;
     local clickId;
     imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
-    duty.wiki = function () return nil; end
+    wikibtn.helper = function () return nil; end
     _G.lastIds = {};
     ui.wm.close('journal');
     frames(2); noErrors();
@@ -651,27 +652,52 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     clickId = '##dutym';
     frames(1); clickId = nil;
     eq(jw.V.page, 3); eq(jw.V.mission, 'Chains of Promathia', 'on that storyline');
-    local asked;
-    duty.wiki = function () return { slash = function (title) asked = title; end }; end
+    eq(_G.lastIds['##jwiki'], nil, 'no wiki helper: none in the Journal either');
+    local asked, kind;
+    wikibtn.helper = function () return { lookup = function (title, k) asked, kind = title, k; return true; end }; end
     frames(1);
     clickId = '##dutyq1wiki';
     frames(1); clickId = nil; noErrors();
-    eq(asked, "A Sentry's Peril", 'its wiki page asked for by name');
-    -- the arrows hug the heading: "< LABEL >", not off at the right edge
+    eq(asked, "A Sentry's Peril", 'its wiki page asked for by name'); eq(kind, 'quest');
+    clickId = '##dutymwiki';
+    frames(1); clickId = nil;
+    eq(kind, 'mission', "the mission's");
+    -- the Journal's: on the picked mission and quest
+    asked, kind = nil, nil;
+    clickId = '##jwiki';
+    frames(1); clickId = nil; noErrors();
+    eq(kind, 'mission', "the Journal's mission"); eq(asked ~= nil, true);
+    jw.V.page = 2; frames(1);
+    clickId = '##jwiki';
+    frames(1); clickId = nil; noErrors();
+    eq(kind, 'quest', "the Journal's quest"); eq(asked, 'Rosel the Armorer', 'the picked quest (0:2)');
+    -- no lookup yet: slash
+    wikibtn.helper = function () return { slash = function (title) asked, kind = title, 'slash'; end }; end
+    clickId = '##jwiki';
+    frames(1); clickId = nil; noErrors();
+    eq(kind, 'slash', 'slash when there is no lookup');
+    jw.V.page = 3; frames(1);
+    -- the arrows together at the left of the heading, at fixed places whatever the label
     local realPos, realBtn, at, pos = imgui.SetCursorScreenPos, imgui.InvisibleButton, nil, {};
     imgui.SetCursorScreenPos = function (p, ...) at = p; return realPos(p, ...); end
     imgui.InvisibleButton = function (id, ...) pos[id] = at; return realBtn(id, ...); end
-    frames(1);
-    imgui.SetCursorScreenPos, imgui.InvisibleButton = realPos, realBtn;
-    for _, kind in ipairs({ 'story', 'area' }) do
-        local p, n = pos['##dutyp' .. kind], pos['##dutyn' .. kind];
-        eq(p ~= nil and n ~= nil, true, 'both arrows: ' .. kind);
-        local text = kind == 'story' and duty.layout().mission.story or duty.layout().area.name;
-        local s1 = require('modules.ui.theme').s; local b = duty.ARROW * s1;
-        local tw = W.measure(text:upper(), 12, 'label');
-        eq(math.abs(n[1] - (p[1] + b + 2 * s1 + tw + 2 * s1)) < 0.5, true, 'next just after the label: ' .. kind);
-        eq(pos['##dutym'] and p[1] <= pos['##dutym'][1] + 1, true, 'previous at the left: ' .. kind);
+    local function arrowsAt()
+        pos = {}; frames(1);
+        return pos['##dutypstory'], pos['##dutynstory'], pos['##dutyparea'], pos['##dutynarea'];
     end
+    local p1, n1, pa1, na1 = arrowsAt();
+    local s1 = require('modules.ui.theme').s;
+    for _, pair in ipairs({ { p1, n1, 'story' }, { pa1, na1, 'area' } }) do
+        local p, n = pair[1], pair[2];
+        eq(p ~= nil and n ~= nil, true, 'both arrows: ' .. pair[3]);
+        eq(math.abs(n[1] - (p[1] + (duty.ARROW + 2) * s1)) < 0.5, true, 'side by side: ' .. pair[3]);
+        eq(duty.labelX(p[1], s1) >= n[1] + duty.ARROW * s1, true, 'the label after them: ' .. pair[3]);
+    end
+    duty.step('story', 1); duty.step('area', 1); duty.cache = nil;
+    local p2, n2, pa2, na2 = arrowsAt();
+    duty.step('story', -1); duty.step('area', -1); duty.cache = nil;
+    eq(p2[1] == p1[1] and n2[1] == n1[1] and pa2[1] == pa1[1] and na2[1] == na1[1], true, 'the same places for another label');
+    imgui.SetCursorScreenPos, imgui.InvisibleButton = realPos, realBtn;
     clickId = '##dutynstory';
     frames(1); clickId = nil;
     eq(rawget(S.duty, 'story') ~= 'Chains of Promathia', true, 'the arrow switched the storyline');
@@ -684,7 +710,7 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     frames(1); noErrors();
 
     imgui.IsItemClicked = realClicked;
-    duty.wiki = realWiki;
+    wikibtn.helper = realWiki;
     journal.entry = realEntry; journal.forget();
     S.duty = saved; ui.wm.close('journal'); jw.V.page = 1;
 end);

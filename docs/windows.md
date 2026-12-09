@@ -199,6 +199,7 @@ under **Zone changes**, or with `/xihq zone`. See [Commands](commands.md).
   the chapter and the step you're on.
 - **Keys**: with the Journal in front, **Up** and **Down** move through the list and **Left** and **Right**
   switch Current and Complete. The game doesn't get these presses.
+- **W**, at the top right of the key item, quest or mission you picked, looks it up on the wiki.
 
 The text is read from your game's files, so it's the game's own. Where there is none, the Journal says
 *No description.* The server sends your quest and mission logs when you change zones. Until then a page

@@ -4,8 +4,7 @@
 *
 * Arrows on each heading switch the storyline (missions the server reports as begun) and the area (those
 * with quests under way). The choice is kept in the settings (settings.ui.duty: story, area, quests).
-* A click on an entry opens it in the Journal; the button at its right looks it up on the wiki (lib/wiki's
-* /wiki: the page of that name, else a search; in its window or the browser, as set). No helper: no button.
+* A click on an entry opens it in the Journal; the button at its right looks it up on the wiki (wikibtn).
 * The text is the Journal's: the game's own log (modules/ui/journal).
 --]]
 
@@ -13,21 +12,17 @@ local imgui   = require('imgui');
 local theme   = require('modules.ui.theme');
 local W       = require('modules.ui.widgets');
 local journal = require('modules.ui.journal');
+local wikibtn = require('modules.ui.wikibtn');
 
 local M = {};
 
 M.W = 290;                    -- width at 1080p: the minimap's, so it sits square under the compass
 M.PAD, M.HEAD, M.TITLE, M.LINE, M.GAP = 8, 22, 22, 17, 6;
 M.ARROW = 18;                 -- a heading arrow's square
+M.HEAD_SIZE = 14;             -- a heading's text: about the arrows' height, under the names' 15
 M.MISSION_LINES, M.QUEST_LINES = 3, 2;   -- objective lines at most
-M.WIKI = 18;                  -- the wiki button
 
--- Seams (tests): the wiki helper (nil when there's none) and the clock the layout is kept by.
-M.wiki = function ()
-    local ok, w = pcall(require, 'lib.wiki');
-    if ok and type(w) == 'table' and type(w.slash) == 'function' then return w; end
-    return nil;
-end
+-- Seam (tests): the clock the layout is kept by.
 M.clock = os.clock;
 
 -- ---------------------------------------------------------------- what's shown
@@ -71,7 +66,7 @@ function M.step(kind, dir)
     M.cache = nil;
 end
 
--- One entry: { title, step, lines (objective, wrapped and cut), open (for the Journal), wiki (its title) }.
+-- One entry: { title, step, lines (objective, wrapped and cut), open (for the Journal), wiki (its title), kind }.
 local function wrapCut(text, width, size, most)
     if not text or text == '' or most < 1 then return {}; end
     local lines = W.wrap(text, width, size);
@@ -102,7 +97,8 @@ function M.layout()
         local m = journal.missionAt(it.log, it.value);
         local steps = m and m.steps or {};
         out.mission = { story = it.story, count = #stories, entry = {
-            title = it.name, step = det and steps[#steps] or nil, open = { mission = it.story }, wiki = it.name,
+            title = it.name, step = det and steps[#steps] or nil, open = { mission = it.story },
+            wiki = it.name, kind = 'mission',
             lines = cut(m and journal.objective(m.blocks), M.MISSION_LINES) } };
         local e = out.mission.entry;
         out.h = out.h + M.HEAD + M.TITLE + (e.step and M.LINE or 0) + #e.lines * M.LINE + M.GAP;
@@ -116,7 +112,7 @@ function M.layout()
         for k = 1, math.min(n, #a.quests) do
             local q = a.quests[k];
             local t = journal.questText(q.log, q.id);
-            local e = { title = q.name, open = { quest = q }, wiki = q.name,
+            local e = { title = q.name, open = { quest = q }, wiki = q.name, kind = 'quest',
                 lines = cut(t and journal.objective(t.blocks), M.QUEST_LINES) };
             out.area.entries[#out.area.entries + 1] = e;
             out.h = out.h + M.TITLE + #e.lines * M.LINE + M.GAP;
@@ -145,21 +141,23 @@ local function arrow(dl, id, x, y, b, dir)
     return imgui.IsItemClicked(0);
 end
 
--- A heading: the gold label, hugged by its arrows ("< BASTOK >") when there's more than one.
+-- A heading: its arrows together at the left ("< > BASTOK"), the gold label after them. Fixed places: the
+-- arrows never move with the label, and the label keeps its x with one choice (no arrows).
+function M.labelX(x, s) return x + 2 * (M.ARROW + 2) * s + 4 * s; end
 local function heading(dl, x, y, w, text, count, kind)
     local s = theme.s;
     local b, gap = M.ARROW * s, 2 * s;
-    local label = text:upper();
-    local lx, room = x, w;
+    local ay = y + 1 * s;
     if count > 1 then
-        if arrow(dl, '##dutyp' .. kind, x, y + 1 * s, b, -1) then M.step(kind, -1); end
-        lx, room = x + b + gap, w - 2 * (b + gap);
+        if arrow(dl, '##dutyp' .. kind, x, ay, b, -1) then M.step(kind, -1); end
+        if arrow(dl, '##dutyn' .. kind, x + b + gap, ay, b, 1) then M.step(kind, 1); end
     end
-    local tw = math.min(W.measure(label, 12, 'label'), room);
-    imgui.PushClipRect({ lx, y }, { lx + room, y + M.HEAD * s }, true);
-    W.label(dl, lx, y + 3 * s, label, 12);
+    local label = text:upper();
+    local lx = M.labelX(x, s);
+    local _, th = W.measure(label, M.HEAD_SIZE, 'label');
+    imgui.PushClipRect({ lx, y }, { x + w, y + M.HEAD * s }, true);
+    W.label(dl, lx, ay + (b - th) / 2, label, M.HEAD_SIZE);   -- centred on the arrows
     imgui.PopClipRect();
-    if count > 1 and arrow(dl, '##dutyn' .. kind, lx + tw + gap, y + 1 * s, b, 1) then M.step(kind, 1); end
     return y + M.HEAD * s;
 end
 
@@ -168,8 +166,8 @@ end
 local function entry(dl, id, x, y, w, e)
     local s = theme.s;
     local h = (M.TITLE + (e.step and M.LINE or 0) + #e.lines * M.LINE) * s;
-    local wiki = M.wiki();
-    local bw = wiki and M.WIKI * s or 0;
+    local wiki = wikibtn.available();
+    local bw = wiki and wikibtn.SIZE * s or 0;
     imgui.SetCursorScreenPos({ x, y });
     local _, _, hover = W.hit(id, w - (wiki and bw + 4 * s or 0), h);
     if imgui.IsItemClicked(0) then
@@ -183,15 +181,7 @@ local function entry(dl, id, x, y, w, e)
     imgui.PushClipRect({ x, y }, { x + w - bw - 4 * s, y + h }, true);
     W.text(dl, x + 16 * s, y + 2 * s, e.title, theme.C.accent, 15);
     imgui.PopClipRect();
-    if wiki then
-        local wx, wy = x + w - bw, y + 2 * s;
-        imgui.SetCursorScreenPos({ wx, wy });
-        local _, _, wh = W.hit(id .. 'wiki', bw, bw);
-        dl:AddRect({ wx, wy }, { wx + bw, wy + bw }, theme.u32(wh and theme.C.accent or theme.C.dim, wh and 1 or 0.7), 3 * s, 0, 1 * s);
-        W.textCentre(dl, wx + bw / 2, wy + 2 * s, 'W', wh and theme.C.accent or theme.C.text, 12, 'label');
-        if wh then W.tip({ 'Wiki' }); end
-        if imgui.IsItemClicked(0) then pcall(wiki.slash, e.wiki); end
-    end
+    if wiki then wikibtn.draw(dl, id .. 'wiki', x + w - bw, y + 2 * s, bw, e.wiki, e.kind); end
     local cy = y + M.TITLE * s;
     if e.step then
         W.text(dl, x + 16 * s, cy, e.step, theme.C.title, 13);
