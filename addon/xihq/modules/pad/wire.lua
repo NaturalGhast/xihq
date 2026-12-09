@@ -259,6 +259,7 @@ function M.init(opts)
         return require('modules.ui.windows.crossbar').use(set, n);
     end
     xbar.sys.say = o.say;
+    xbar.sys.petOut = function () return require('modules.ui.pethotbar').pet() ~= nil; end
     -- a window opened while the pad is in use (a shop by talking, a trade asked for): the pad goes to it
     local w = wm();
     local open0 = w.open;

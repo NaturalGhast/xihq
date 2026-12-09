@@ -142,38 +142,86 @@ function M.use(set, n)
     return hotbar().useSet(set, n);
 end
 
--- One group (the eight of a side) at x, y: its two diamonds, its name over it. lit: held now; dim: the other side's.
-local function group(win, ctx, set, side, x, y, lit, dim)
+-- Where a side's diamond goes: the half of the bar (0 left, 1 right) and its place in the half (0, 1). Display type
+-- 'split' (to start): each half a side's D-pad and buttons; 'paired': both D-pads at the left, both buttons right.
+function M.place(side, face)
+    local right = side:sub(1, 1) == 'R';
+    if xbar().opt('xb_layout', 'split') == 'paired' then return face and 1 or 0, right and 1 or 0; end
+    return right and 1 or 0, face and 1 or 0;
+end
+
+---A side's name as the pad has it ('L2', 'L2 > R2', 'ZL x2').
+function M.sideName(side)
+    local fam = M.family();
+    local name = xbar().SIDE_LABEL[side];
+    local names = binds().NAMES[fam] or binds().NAMES.xbox;
+    if fam ~= 'xbox' then name = name:gsub('L2', names.l2):gsub('R2', names.r2); end
+    return name;
+end
+
+-- A side's diamond (the D-pad's four, or the face buttons') with its top-left at x, y. dim: another side's held.
+local function diamond(win, ctx, side, face, x, y, dim)
     local s, dl = win.s, win.dl;
     local xb = xbar();
     local fam = M.family();
-    local name = xb.SIDE_LABEL[side];
-    local names = binds().NAMES[fam] or binds().NAMES.xbox;
-    if fam ~= 'xbox' then name = name:gsub('L2', names.l2):gsub('R2', names.r2); end
-    local gw = 2 * DIAMOND + PAIR;
-    W.textCentre(dl, x + gw / 2 * s, y, name, lit and theme.C.title or theme.C.dim, 12, true, true);
-    local top = y + LABEL_H * s;
-    local base = xb.BASE[side];
-    for i, button in ipairs(xb.ORDER) do
-        local face = i > 4;
-        local dcx = x + ((face and (DIAMOND + PAIR) or 0) + DIAMOND / 2) * s;
-        local dcy = top + DIAMOND / 2 * s;
+    local help = xb.opt('xb_help', true) ~= false;
+    for i = face and 5 or 1, face and 8 or 4 do
+        local button = xb.ORDER[i];
         local arm = ARM[button];
-        local sx = dcx + (arm[1] * K - SIZE / 2) * s;
-        local sy = dcy + (arm[2] * K - SIZE / 2) * s;
-        local n = base + i;
+        local sx = x + (DIAMOND / 2 + arm[1] * K - SIZE / 2) * s;
+        local sy = y + (DIAMOND / 2 + arm[2] * K - SIZE / 2) * s;
+        local set, n = xb.ref(side, i);
+        local key = xb.BASE[side] + i;
         ctx.label = '';
-        hotbar().drawSlot(xb.setName(set), n, sx, sy, ctx, ('##xb_%s_%d'):format(side, n));
-        M.mark(dl, sx + 7 * s, sy + 7 * s, button, fam, s);
+        hotbar().drawSlot(set, n, sx, sy, ctx, ('##xb_%s_%d'):format(side, key));
+        if help then M.mark(dl, sx + 7 * s, sy + 7 * s, button, fam, s); end
         local p = xb.pressed;
-        if p and p.n == n and p.side == side and os.clock() - p.at < 0.25 then
+        if p and p.n == key and p.side == side and os.clock() - p.at < 0.25 then
             dl:AddRect({ sx - 1 * s, sy - 1 * s }, { sx + (SIZE + 1) * s, sy + (SIZE + 1) * s }, theme.u32(theme.C.accent, 0.9), 6 * s, 0, 2.5 * s);
         end
         if dim then dl:AddRectFilled({ sx, sy }, { sx + SIZE * s, sy + SIZE * s }, theme.u32({ 0, 0, 0 }, 0.45), 6 * s); end
     end
-    if lit then
-        dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (gw + 4) * s, top + (DIAMOND + 4) * s }, theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
-    end
+end
+
+---How opaque a side is (0.1..1): the Controller page's transparency for the set held, the other, or none held.
+function M.opacity(lit, dim)
+    local k = (lit and 'xb_alpha_active') or (dim and 'xb_alpha_inactive') or 'xb_alpha_std';
+    local v = tonumber(xbar().opt(k, 100)) or 100;
+    return math.max(0.1, math.min(1, v / 100));
+end
+
+local function withAlpha(a, fn)
+    if a >= 0.999 or not ImGuiStyleVar_Alpha then return fn(); end
+    imgui.PushStyleVar(ImGuiStyleVar_Alpha, a);
+    local ok, err = pcall(fn);
+    imgui.PopStyleVar(1);
+    if not ok then error(err, 0); end
+end
+
+-- One side's eight (two diamonds) where M.place puts them in the bar at ox, oy (solo: side by side, a WXHB's own
+-- box). lit: held now; dim: another side's held.
+local function sideGroup(win, ctx, side, ox, oy, lit, dim, solo)
+    local s, dl = win.s, win.dl;
+    local gw = 2 * DIAMOND + PAIR;
+    local top = oy + LABEL_H * s;
+    withAlpha(M.opacity(lit, dim), function ()
+        for _, face in ipairs({ false, true }) do
+            local half, pos = M.place(side, face);
+            if solo then half, pos = 0, face and 1 or 0; end
+            local x = ox + (half * (gw + MID) + pos * (DIAMOND + PAIR)) * s;
+            diamond(win, ctx, side, face, x, top, dim);
+            if lit then
+                dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DIAMOND + 4) * s },
+                    theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
+            end
+        end
+    end);
+end
+
+---Whether the double taps' eights (L2 x2, R2 x2) are the WXHB, in boxes of their own.
+function M.wxSeparate()
+    local xb = xbar();
+    return xb.opt('xb_double', false) == true and xb.opt('xb_wx_sep', true) ~= false;
 end
 
 local function draw(win)
@@ -183,15 +231,32 @@ local function draw(win)
     local ctx = hotbar().slotFrame(s, dl);
     ctx.size = SIZE;
     local side = xb.side;
-    -- the group on the left shows L2's eight, or the expanded / double-tap eight held from L2; the same on the right
+    local sep = M.wxSeparate();
+    local wxHeld = sep and (side == 'LL' or side == 'RR');
+    -- the left half shows L2's eight, or the expanded / double-tap eight held from L2 (unless the WXHB has its
+    -- own box); the same on the right
     local leftSide, rightSide = 'L', 'R';
-    if side == 'LR' or side == 'LL' then leftSide = side; end
-    if side == 'RL' or side == 'RR' then rightSide = side; end
+    if side == 'LR' or (side == 'LL' and not sep) then leftSide = side; end
+    if side == 'RL' or (side == 'RR' and not sep) then rightSide = side; end
     local gw = 2 * DIAMOND + PAIR;
-    local leftLit = side == 'L' or side == 'LR' or side == 'LL';
-    local rightLit = side == 'R' or side == 'RL' or side == 'RR';
-    group(win, ctx, set, leftSide, win.x, win.y, leftLit, rightLit);
-    group(win, ctx, set, rightSide, win.x + (gw + MID) * s, win.y, rightLit, leftLit);
+    local leftLit = side == 'L' or leftSide ~= 'L';
+    local rightLit = side == 'R' or rightSide ~= 'R';
+    sideGroup(win, ctx, leftSide, win.x, win.y, leftLit, rightLit or wxHeld);
+    sideGroup(win, ctx, rightSide, win.x, win.y, rightLit, leftLit or wxHeld);
+    if xb.opt('xb_guide', true) ~= false then   -- the triggers' names over their diamonds
+        if xb.opt('xb_layout', 'split') == 'paired' then
+            for _, sd in ipairs({ { leftSide, leftLit }, { rightSide, rightLit } }) do
+                for _, face in ipairs({ false, true }) do
+                    local half, pos = M.place(sd[1], face);
+                    local x = win.x + (half * (gw + MID) + pos * (DIAMOND + PAIR) + DIAMOND / 2) * s;
+                    W.textCentre(dl, x, win.y, M.sideName(sd[1]), sd[2] and theme.C.title or theme.C.dim, 12, true, true);
+                end
+            end
+        else
+            W.textCentre(dl, win.x + gw / 2 * s, win.y, M.sideName(leftSide), leftLit and theme.C.title or theme.C.dim, 12, true, true);
+            W.textCentre(dl, win.x + (gw + MID + gw / 2) * s, win.y, M.sideName(rightSide), rightLit and theme.C.title or theme.C.dim, 12, true, true);
+        end
+    end
     -- the set between the groups; a click steps it (as R1)
     local cx = win.x + (gw + MID / 2) * s;
     local cy = win.y + (LABEL_H + DIAMOND / 2) * s;
@@ -228,12 +293,12 @@ M.assigning = nil;   -- { what, n = 1..16 (1-8 L2, 9-16 R2) }
 ---A slot's centre (unscaled, from the bar's top-left), n 1..16.
 function M.slotAt(n)
     local xb = xbar();
-    local half = n > 8 and 1 or 0;
     local i = (n - 1) % 8 + 1;
     local button = xb.ORDER[i];
     local gw = 2 * DIAMOND + PAIR;
     local arm = ARM[button];
-    local x = half * (gw + MID) + ((i > 4) and (DIAMOND + PAIR) or 0) + DIAMOND / 2 + arm[1] * K;
+    local half, pos = M.place(n > 8 and 'R' or 'L', i > 4);
+    local x = half * (gw + MID) + pos * (DIAMOND + PAIR) + DIAMOND / 2 + arm[1] * K;
     return x, LABEL_H + DIAMOND / 2 + arm[2] * K;
 end
 
@@ -350,8 +415,45 @@ M.def = {
     draw = draw,
 };
 
+-- ---------------------------------------------------------------- the WXHB: the double taps' eights, apart
+
+---Whether a WXHB box is up: separate, the bar up, and always (the option) or its eight held.
+function M.wxVisible(side)
+    if not M.wxSeparate() or not M.visible() then return false; end
+    if xbar().opt('xb_wx_always', false) == true then return true; end
+    return xbar().side == side;
+end
+
+local function drawWx(side)
+    return function (win)
+        local xb = xbar();
+        local ctx = hotbar().slotFrame(win.s, win.dl);
+        ctx.size = SIZE;
+        local lit = xb.side == side;
+        sideGroup(win, ctx, side, win.x, win.y, lit, not lit and xb.side ~= nil, true);
+        if xb.opt('xb_guide', true) ~= false then
+            W.textCentre(win.dl, win.x + (DIAMOND + PAIR / 2) * win.s, win.y, M.sideName(side),
+                lit and theme.C.title or theme.C.dim, 12, true, true);
+        end
+    end;
+end
+
+M.WX = { { id = 'crossbar_wxl', side = 'LL', label = 'WXHB (left)', x = 0.3 },
+         { id = 'crossbar_wxr', side = 'RR', label = 'WXHB (right)', x = 0.7 } };
+M.wxDefs = {};
+for _, w in ipairs(M.WX) do
+    local gw, h = 2 * DIAMOND + PAIR, DIAMOND + LABEL_H;
+    M.wxDefs[#M.wxDefs + 1] = {
+        id = w.id, hud = true, label = w.label, w = gw, h = h, x = w.x, y = 0.5, anchorX = 0.5, anchorY = 0.5,
+        width = function () return gw; end, height = function () return h; end,
+        visible = function () return M.wxVisible(w.side); end,
+        draw = drawWx(w.side),
+    };
+end
+
 function M.register(wm)
     if not wm.defs.crossbar then wm.register(M.def); end
+    for _, d in ipairs(M.wxDefs) do if not wm.defs[d.id] then wm.register(d); end end
 end
 
 return M;

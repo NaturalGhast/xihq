@@ -12,6 +12,8 @@ local M = {};
 local function get(t, k) return t and rawget(t, k); end
 
 M.SHOW = { { 'pad', 'While a controller is in use' }, { 'always', 'Always' }, { 'never', 'Never' } };
+M.MODES = { { 'hold', 'Hold' }, { 'toggle', 'Toggle' }, { 'mixed', 'Mixed' } };
+M.LAYOUTS = { { 'split', 'D-pad + buttons, each side' }, { 'paired', 'D-pads left, buttons right' } };
 M.NAMES = { { 'auto', 'Auto' }, { 'xbox', 'Xbox' }, { 'ps', 'PlayStation' }, { 'switch', 'Nintendo Switch' } };
 
 local function labelOf(list, key)
@@ -52,8 +54,32 @@ function M.draw(ctx, h, S)
     for _, it in ipairs(M.SHOW) do shows[#shows + 1] = { it[2], function () S.xb_show = it[1]; h.save(); end }; end
     h.choice(ctx, '##pp_show', 'Show', 'Drag actions onto it from their windows.', labelOf(M.SHOW, get(S, 'xb_show') or 'pad'), shows);
     h.toggle(ctx, S, 'xb_kb_bars', 'Keyboard hotbars with the pad', 'Off: the cross hotbar takes their place.');
+    local modes = {};
+    for _, it in ipairs(M.MODES) do modes[#modes + 1] = { it[2], function () S.xb_mode = it[1]; h.save(); end }; end
+    h.choice(ctx, '##pp_mode', 'Controls', 'Hold: up while held. Toggle: a tap. Mixed: either.',
+        labelOf(M.MODES, get(S, 'xb_mode') or 'hold'), modes);
+    local layouts = {};
+    for _, it in ipairs(M.LAYOUTS) do layouts[#layouts + 1] = { it[2], function () S.xb_layout = it[1]; h.save(); end }; end
+    h.choice(ctx, '##pp_layout', 'Display type', nil, labelOf(M.LAYOUTS, get(S, 'xb_layout') or 'split'), layouts);
+    h.toggle(ctx, S, 'xb_help', 'Button marks on slots', nil, nil, nil, true);
+    h.toggle(ctx, S, 'xb_guide', 'Trigger names over the bar', nil, nil, nil, true);
+    h.toggle(ctx, S, 'xb_pet', 'Pet commands with a pet out', "L2 and R2 show the pet hotbar's first two rows.");
+    for _, it in ipairs({ { 'xb_alpha_std', 'Opacity', 'Nothing held.' }, { 'xb_alpha_active', 'Opacity: held', nil },
+                          { 'xb_alpha_inactive', 'Opacity: not held', 'The other side while one is held.' } }) do
+        if get(S, it[1]) == nil then S[it[1]] = 100; end
+        h.slider(ctx, S, it[1], it[2], it[3], 10, 100, 5, function (v) return v .. '%'; end);
+    end
     h.toggle(ctx, S, 'xb_expanded', 'Expanded hold', 'Hold L2 then R2 (or R2 then L2) for eight more.', nil, nil, true);
-    h.toggle(ctx, S, 'xb_double', 'Double tap', 'Tap L2 (or R2) twice and hold for eight more.');
+
+    h.heading(ctx, 'WXHB');
+    h.toggle(ctx, S, 'xb_double', 'Double tap', 'Tap L2 (or R2) twice and hold for its WXHB eight.');
+    h.toggle(ctx, S, 'xb_wx_sep', 'WXHB apart', 'In boxes of their own, placed in HUD Layout.', nil, nil, true);
+    h.toggle(ctx, S, 'xb_wx_always', 'Always show WXHB', nil);
+    h.toggle(ctx, S, 'xb_wx_return', 'Back to L2 / R2 after a WXHB slot', nil);
+    if get(S, 'xb_wx_timer') == nil then S.xb_wx_timer = 30; end
+    h.slider(ctx, S, 'xb_wx_timer', 'Double tap window', nil, 10, 60, 1, function (v) return ('%.2f s'):format(v / 100); end);
+
+    h.heading(ctx, 'Cross hotbar sets');
     local sets = {};
     for n = 1, xbar.SETS do sets[#sets + 1] = { 'Set ' .. n, function () xbar.setSet(n); end }; end
     h.choice(ctx, '##pp_set', 'Set shown', 'Tap R1 for the next; hold it and press a button for one.', 'Set ' .. xbar.set(), sets);

@@ -236,7 +236,7 @@ local function face(d, x0, y0, x1, y1, a, icon, hover)
         return;
     end
     if icon then
-        d:AddImage(icon.ptr, { x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        d:AddImage(icon.ptr, { x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, { 0, 0 }, { 1, 1 }, theme.white());
     elseif a.kind == 'gs' and a.iconJob then   -- a gear set shown by its job
         require('modules.ui.windows.hud').jobIcon(d, x0 + inset, y0 + inset, (x1 - x0) - 2 * inset, a.iconJob, s);
     else

@@ -25,16 +25,19 @@ for i, n in ipairs(M.ORDER) do M.INDEX[n] = i; end
 M.BASE = { L = 0, R = 8, LR = 16, RL = 24, LL = 32, RR = 40 };
 M.SIDES = { 'L', 'R', 'LR', 'RL', 'LL', 'RR' };
 M.SIDE_LABEL = { L = 'L2', R = 'R2', LR = 'L2 > R2', RL = 'R2 > L2', LL = 'L2 x2', RR = 'R2 x2' };
-M.DOUBLE = 0.3;   -- seconds between a trigger let go and pressed again for a double tap
+M.DOUBLE = 0.3;   -- seconds between a trigger let go and pressed again for a double tap (xb_wx_timer: hundredths)
+M.TAP = 0.25;     -- a trigger held no longer than this is a tap (controls 'mixed': it stays up)
 
 M.sys = {
     now = os.clock,
     use = function () return false; end,   -- (set, n) uses a slot (modules/ui/windows/crossbar)
     say = function () end,
+    petOut = function () return false; end,   -- whether a pet is out (modules/ui/pethotbar)
 };
 
 local lastUp = {};   -- trigger -> when it was let go (double tap)
 local holdBase;      -- the trigger the side began with
+local downAt = {};   -- trigger -> when it went down (a tap: controls 'mixed')
 
 local function opt(k, def)
     local v = M.S and rawget(M.S, k);
@@ -42,6 +45,26 @@ local function opt(k, def)
     return v;
 end
 M.opt = opt;
+
+---The double tap's window, in seconds (the WXHB input timer).
+function M.doubleWindow()
+    local v = tonumber(opt('xb_wx_timer', 30)) or 30;
+    return math.max(0.1, math.min(0.6, v / 100));
+end
+
+---Whether L2 and R2 show the pet bar's rows now (the option on, a pet out).
+function M.petShown()
+    if opt('xb_pet', false) ~= true then return false; end
+    local ok, out = pcall(M.sys.petOut);
+    return ok and out == true;
+end
+
+---The hotbar set and slot of a side's i-th (1..8): the set shown's, or with a pet out (and the option) L2 / R2 the
+---pet bar's first and second rows.
+function M.ref(side, i)
+    if (side == 'L' or side == 'R') and M.petShown() then return side == 'L' and 'pet1' or 'pet2', i; end
+    return M.setName(), M.BASE[side] + i;
+end
 
 ---The set shown now (1..M.SETS).
 function M.set()
@@ -73,18 +96,31 @@ end
 function M.trigger(t, down, b)
     local now = M.sys.now();
     local mine, other = (t == 'l2') and 'L' or 'R', (t == 'l2') and 'R' or 'L';
+    local mode = opt('xb_mode', 'hold');
     if down then
+        downAt[t] = now;
+        if M.latched then   -- up by a tap (toggle / mixed): the same trigger puts it down, the other its own
+            local was = M.latched;
+            M.latched, M.side, holdBase = nil, nil, nil;
+            if was == mine then return; end
+        end
+        if mode == 'toggle' then M.side, M.latched = mine, mine; return; end
         if M.side == other and opt('xb_expanded', true) and b[(other == 'L') and 'l2' or 'r2'] then
             M.side = other .. mine;   -- the other held first: expanded
         elseif not M.side then
             local up = lastUp[t];
-            if opt('xb_double', false) and up and now - up <= M.DOUBLE then M.side = mine .. mine;
+            if opt('xb_double', false) and up and now - up <= M.doubleWindow() then M.side = mine .. mine;
             else M.side = mine; end
             holdBase = t;
         end
     else
         lastUp[t] = now;
+        if mode == 'toggle' or M.latched then return; end
         local otherHeld = b[(t == 'l2') and 'r2' or 'l2'];
+        if mode == 'mixed' and t == holdBase and M.side == mine and not otherHeld and now - (downAt[t] or now) <= M.TAP then
+            M.latched, holdBase = mine, nil;   -- a tap: it stays up until a trigger again
+            return;
+        end
         if t == holdBase then
             -- the first trigger let go: the other's own eight if it's still held
             M.side = otherHeld and other or nil;
@@ -101,8 +137,12 @@ function M.press(button)
     local n = M.slotFor(M.side, button);
     if not n then return false; end
     M.pressed = { side = M.side, n = n, at = M.sys.now() };
-    local ok, err = pcall(M.sys.use, M.setName(), n);
+    local set, at = M.ref(M.side, M.INDEX[button]);
+    local ok, err = pcall(M.sys.use, set, at);
     if not ok then debug.log('pad: cross hotbar slot %d: %s', n, tostring(err)); end
+    if (M.side == 'LL' or M.side == 'RR') and opt('xb_wx_return', false) == true then
+        M.side = M.side:sub(1, 1);   -- back to the trigger's own eight
+    end
     return true;
 end
 
@@ -117,7 +157,7 @@ function M.pickSet(button)
 end
 
 ---The bar let go of at once (the pad left the field).
-function M.reset() M.side, holdBase = nil, nil; end
+function M.reset() M.side, holdBase, M.latched = nil, nil, nil; end
 
 function M.init(settings, saveFn) M.S, M.saved = settings, saveFn; end
 

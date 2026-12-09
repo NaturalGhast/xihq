@@ -510,7 +510,7 @@ function W.actionGlyph(dl, x0, y0, x1, y1, a)
     local own = okIcons and a and icons.texture(a);
     if own then
         local k = (x1 - x0) * 0.04;
-        dl:AddImage(own.ptr, { x0 + k, y0 + k }, { x1 - k, y1 - k }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        dl:AddImage(own.ptr, { x0 + k, y0 + k }, { x1 - k, y1 - k }, { 0, 0 }, { 1, 1 }, theme.white());
         return;
     end
     local c = (a.kind == 'ma' and W.ELEMENT[a.element or -1]) or KIND[a.kind] or { 0.7, 0.7, 0.7 };

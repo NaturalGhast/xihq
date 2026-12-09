@@ -203,6 +203,13 @@ function M.u32(c, a)
     return imgui.GetColorU32({ c[1], c[2], c[3], (a or 1) * (c[4] or 1) });
 end
 
+---White, as an image's tint: through ImGui, so a faded part (style Alpha, the cross hotbar's transparency) fades
+---its pictures too.
+function M.white()
+    local ok, c = pcall(imgui.GetColorU32, { 1, 1, 1, 1 });
+    return ok and c or 0xFFFFFFFF;
+end
+
 ---Runs fn with a font at a size (in 1080p pixels; grows with the screen).
 function M.withFont(size, bold, fn)
     local f = bold and M.fontBold or M.font;
@@ -255,7 +262,7 @@ function M.piece(dl, ref, x0, y0, x1, y1, col, index, flip)
     local tex, u0, v0, u1, v1 = piece(ref, index);
     if not tex then return false; end
     if flip == 'v' then v0, v1 = v1, v0; elseif flip then u0, u1 = u1, u0; end
-    dl:AddImage(tex.ptr, { x0, y0 }, { x1, y1 }, { u0, v0 }, { u1, v1 }, col or 0xFFFFFFFF);
+    dl:AddImage(tex.ptr, { x0, y0 }, { x1, y1 }, { u0, v0 }, { u1, v1 }, col or M.white());
     return true;
 end
 
@@ -269,7 +276,7 @@ function M.nineOf(dl, ref, index, x0, y0, x1, y1, e, s, col, clip)
     local ys = { y0, y0 + e[2] * s, y1 - e[4] * s, y1 };
     local us = { u0, u0 + e[1] * du, u1 - e[3] * du, u1 };
     local vs = { v0, v0 + e[2] * dv, v1 - e[4] * dv, v1 };
-    col = col or 0xFFFFFFFF;
+    col = col or M.white();
     for r = 1, 3 do
         for c = 1, 3 do
             local a0, b0, a1, b1 = xs[c], ys[r], xs[c + 1], ys[r + 1];
@@ -303,7 +310,7 @@ function M.pieceAt(dl, ref, index, ax, ay, ox, oy, k, angle, col)
         return { ax + dx * c - dy * s, ay + dx * s + dy * c };
     end
     dl:AddImageQuad(tex.ptr, at(0, 0), at(w, 0), at(w, h), at(0, h), { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 },
-        col or 0xFFFFFFFF);
+        col or M.white());
     return true;
 end
 
@@ -317,7 +324,7 @@ function M.soft(dl, ref, x0, y0, x1, y1, edge, e, col, fromRow)
     local du, dv = (u1 - u0) * edge, (v1 - v0) * edge;
     local xs, us = { x0, x0 + e, x1 - e, x1 }, { u0, u0 + du, u1 - du, u1 };
     local ys, vs = { y0, y0 + e, y1 - e, y1 }, { v0, v0 + dv, v1 - dv, v1 };
-    col = col or 0xFFFFFFFF;
+    col = col or M.white();
     for r = fromRow or 1, 3 do
         for c = 1, 3 do
             if xs[c + 1] > xs[c] and ys[r + 1] > ys[r] then
@@ -336,7 +343,7 @@ function M.hpiece(dl, ref, x0, y0, x1, y1, col, index)
     local capPx = cap * (y1 - y0) / h;
     if capPx * 2 > x1 - x0 then capPx = (x1 - x0) / 2; end
     local du = (u1 - u0) * cap / w;
-    col = col or 0xFFFFFFFF;
+    col = col or M.white();
     dl:AddImage(tex.ptr, { x0, y0 }, { x0 + capPx, y1 }, { u0, v0 }, { u0 + du, v1 }, col);
     dl:AddImage(tex.ptr, { x0 + capPx, y0 }, { x1 - capPx, y1 }, { u0 + du, v0 }, { u1 - du, v1 }, col);
     dl:AddImage(tex.ptr, { x1 - capPx, y0 }, { x1, y1 }, { u1 - du, v0 }, { u1, v1 }, col);
@@ -349,7 +356,7 @@ end
 function M.tiled(dl, ref, x0, y0, x1, y1, s, rx, ry, col, index)
     local tex, u0, v0, u1, v1, w, h = piece(ref, index);
     if not tex then return false; end
-    col = col or 0xFFFFFFFF;
+    col = col or M.white();
     local tw = rx and math.max(4, w * s) or (x1 - x0);
     local th = ry and math.max(4, h * s) or (y1 - y0);
     if not (x1 - x0 > 0.01 and y1 - y0 > 0.01) then return true; end   -- nothing to cover (or not a number)
@@ -520,7 +527,7 @@ end
 function M.roundIcon(dl, tex, u0, v0, u1, v1, cx, cy, r, inset, col)
     local iu, iv = (u1 - u0) * (inset or 0), (v1 - v0) * (inset or 0);
     return (pcall(dl.AddImageRounded, dl, tex.ptr or tex, { cx - r, cy - r }, { cx + r, cy + r },
-        { u0 + iu, v0 + iv }, { u1 - iu, v1 - iv }, col or 0xFFFFFFFF, r));
+        { u0 + iu, v0 + iv }, { u1 - iu, v1 - iv }, col or M.white(), r));
 end
 
 -- ---------------------------------------------------------------- elements

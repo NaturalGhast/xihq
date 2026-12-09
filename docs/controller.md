@@ -111,7 +111,11 @@ Hold **L2** or **R2** to bring up eight slots, the D-pad's four and the face but
 use it.
 
 - **Expanded hold** (on to start): hold L2, then R2, for eight more (R2 then L2 gives another eight).
-- **Double tap** (off to start): tap L2 or R2 twice and hold for eight more.
+- **WXHB** (Double tap, off to start): tap L2 or R2 twice and hold for eight more. Each WXHB eight has its
+  own box, placed in [HUD Layout](hud-layout.md), shown while it's held or always.
+  - **WXHB apart** off puts it in the bar instead.
+  - **Back to L2 / R2 after a WXHB slot** drops back to the trigger's own eight once one is used.
+  - **Double tap window** sets how quick the second tap must be.
 - **Eight sets**, kept for each job and support job like the [hotbars](hotbars.md). The set shown is under
   the bar's middle. Tap **R1** for the next set. Hold **R1** to show **Change Set** over the bar, then press a
   button for a set: Y 1, B 2, A 3, X 4, D-pad up 5, right 6, down 7, left 8. Nothing else acts while R1 is
@@ -126,6 +130,17 @@ Putting things on it:
   eight to L2, the rest to R2's D-pad.
 - With a mouse, drag actions, items and gear sets onto its slots, as onto a hotbar.
 - [From XIUI](hotbars.md#bring-over-your-xiui-hotbars): XIUI's crossbar comes over with its hotbars.
+
+Its other settings, under **Settings > Controller**:
+
+- **Controls**: Hold (up while a trigger is held), Toggle (a tap brings it up, another puts it down) or Mixed
+  (either).
+- **Display type**: each side's D-pad and buttons together, or both D-pads at the left and both buttons'
+  diamonds at the right.
+- **Button marks on slots** and **Trigger names over the bar** turn the bar's hints off.
+- **Opacity** for the bar with nothing held, for the side held, and for the other side.
+- **Pet commands with a pet out**: L2 and R2 show the [pet hotbar](hotbars.md)'s first two rows while a pet,
+  avatar, wyvern or automaton is out.
 
 **Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. While a
 controller is in use, the cross hotbar takes the keyboard hotbars' place; they come back once the mouse or

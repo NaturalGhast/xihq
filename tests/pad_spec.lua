@@ -723,6 +723,69 @@ test('Set to cross hotbar with the pad: the bar lit on a slot, the D-pad moves i
     package.loaded['modules.ui.windows.hotbar'] = savedHb;
 end);
 
+test('cross hotbar controls: toggle (a tap up, again down), mixed (a tap stays, a hold lets go); the WXHB timer and return; pet rows; display types; WXHB boxes', function ()
+    local t = 0;
+    local wasNow = xbar.sys.now;
+    xbar.sys.now = function () return t; end
+    xbar.S = xbar.S or {}; xbar.reset();
+    xbar.S.xb_mode = 'toggle';
+    xbar.trigger('l2', true, { l2 = true }); t = 0.1; xbar.trigger('l2', false, {});
+    eq(xbar.side, 'L', 'toggle: up after a tap');
+    t = 1; xbar.trigger('r2', true, { r2 = true }); xbar.trigger('r2', false, {});
+    eq(xbar.side, 'R', 'the other trigger: its own');
+    t = 2; xbar.trigger('r2', true, { r2 = true }); xbar.trigger('r2', false, {});
+    eq(xbar.side, nil, 'the same again: down');
+    xbar.S.xb_mode = 'mixed';
+    t = 3; xbar.trigger('l2', true, { l2 = true }); t = 3.1; xbar.trigger('l2', false, {});
+    eq(xbar.side, 'L', 'mixed: a tap stays');
+    t = 4; xbar.trigger('l2', true, { l2 = true }); xbar.trigger('l2', false, {});
+    eq(xbar.side, nil, 'tapped again: down');
+    t = 5; xbar.trigger('l2', true, { l2 = true }); t = 5.6; xbar.trigger('l2', false, {});
+    eq(xbar.side, nil, 'held: let go, as hold');
+    xbar.S.xb_mode = nil;
+    -- the double tap's window and going back after a WXHB slot
+    xbar.S.xb_double, xbar.S.xb_wx_timer = true, 20;
+    t = 10; xbar.trigger('l2', true, { l2 = true }); xbar.trigger('l2', false, {});
+    t = 10.25; xbar.trigger('l2', true, { l2 = true });
+    eq(xbar.side, 'L', 'past 0.2 s: not a double tap'); xbar.trigger('l2', false, {});
+    t = 11; xbar.trigger('l2', true, { l2 = true }); xbar.trigger('l2', false, {});
+    t = 11.15; xbar.trigger('l2', true, { l2 = true });
+    eq(xbar.side, 'LL', 'within it: the WXHB eight');
+    xbar.S.xb_wx_return = true;
+    local wasUse = xbar.sys.use; local usedAt = {};
+    xbar.sys.use = function (set, n) usedAt[#usedAt + 1] = set .. ':' .. n; end
+    xbar.press('a'); eq(usedAt[1], 'x' .. xbar.set() .. ':39', 'L2 x2 + A'); eq(xbar.side, 'L', 'back to L2');
+    xbar.trigger('l2', false, {});
+    -- pet rows
+    xbar.S.xb_pet = true;
+    local wasPet = xbar.sys.petOut;
+    xbar.sys.petOut = function () return true; end
+    eq(select(1, xbar.ref('L', 3)), 'pet1'); eq(select(1, xbar.ref('R', 2)), 'pet2'); eq(select(2, xbar.ref('R', 2)), 2);
+    eq(select(1, xbar.ref('LR', 2)), 'x' .. xbar.set(), 'the expanded eights stay the set');
+    xbar.sys.petOut = function () return false; end
+    eq(select(2, xbar.ref('R', 2)), 10, 'no pet: the set');
+    xbar.sys.petOut, xbar.S.xb_pet, xbar.S.xb_wx_return, xbar.sys.use = wasPet, nil, nil, wasUse;
+    -- display types
+    local cb = require('modules.ui.windows.crossbar');
+    eq(select(1, cb.place('R', false)), 1); eq(select(2, cb.place('R', true)), 1);
+    xbar.S.xb_layout = 'paired';
+    eq(select(1, cb.place('R', false)), 0, 'paired: the D-pads left'); eq(select(2, cb.place('R', false)), 1);
+    eq(select(1, cb.place('L', true)), 1, 'the buttons right');
+    eq(cb.slotStep(2, 'right'), 12, "paired: right of L2's D-pad is R2's");
+    xbar.S.xb_layout = nil;
+    -- the WXHB boxes
+    eq(cb.wxSeparate(), true);
+    local padm = require('modules.pad.init'); local wasUse2 = padm.inUse;
+    padm.inUse = function () return true; end
+    xbar.side = 'LL'; eq(cb.wxVisible('LL'), true); eq(cb.wxVisible('RR'), false, 'only the one held');
+    xbar.S.xb_wx_always = true; eq(cb.wxVisible('RR'), true, 'always');
+    xbar.S.xb_double = false; eq(cb.wxVisible('LL'), false, 'no double tap: none');
+    eq(cb.opacity(true, false), 1); xbar.S.xb_alpha_inactive = 40; eq(cb.opacity(false, true), 0.4);
+    padm.inUse = wasUse2;
+    xbar.S.xb_wx_always, xbar.S.xb_double, xbar.S.xb_wx_timer, xbar.S.xb_alpha_inactive = nil, nil, nil, nil;
+    xbar.reset(); xbar.sys.now = wasNow;
+end);
+
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()
     local realImgui = package.loaded['imgui'];
     local focused = false;
