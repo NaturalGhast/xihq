@@ -77,6 +77,15 @@ M.HAND = { 'Cursor', 1, 1 };   -- XIV's hand (the importer's: 64 x 64, pointing 
 M.TIP = { 51, 29.25 };          -- its fingertip in its picture (of 64; measured on XIV's)
 M.FRAME = { 'CursorRect', 1, 1 };   -- XIV's focus frame: four gold corners pointing in (32 x 32, a nine; no animation)
 M.FRAME_E, M.FRAME_OUT = 12, 4;     -- (100%) its corners kept whole; how far out from the element
+M.FRAME_MIN, M.FRAME_SQUARE = 30, 1.3;   -- framed: icon-like (slots, icons, tiles): this big (100%), this near square
+
+---Whether an element w x h (s the UI scale) gets the frame: XIV frames slots, icons and tiles, not rows, tabs,
+---text buttons or small round buttons (those have the hand and their own highlight).
+function M.framed(w, h, s)
+    w, h, s = tonumber(w) or 0, tonumber(h) or 0, tonumber(s) or 1;
+    if w < M.FRAME_MIN * s or h < M.FRAME_MIN * s then return false; end
+    return math.max(w, h) / math.min(w, h) <= M.FRAME_SQUARE;
+end
 
 ---XIV's hand's poke (its timeline, 30 frames a second, 20 a loop): x in its 64 px at time now: -4 at frame 1,
 ---out to 0 at 2, back to -4 by 12, held to 20.
@@ -212,7 +221,7 @@ local function drawHud(dl, now, hf, nav)
     local h = math.max(18 * s, math.min(30 * s, r.h * 0.9));
     local dt = lastT and math.max(0, now - lastT) or 1;
     hand = M.slide(hand, { r.x + 4 * s, r.y + r.h / 2 }, dt);
-    M.frame(dl, r.x, r.y, r.x + r.w, r.y + r.h, s, theme);
+    if M.framed(r.w, r.h, s) then M.frame(dl, r.x, r.y, r.x + r.w, r.y + r.h, s, theme); end
     M.hand(dl, hand[1], hand[2], h, theme, now);
     lastT = now;
     local list = nav and M.offers(nav) or {};
@@ -254,7 +263,7 @@ function M.draw(dl, now)
         local to = { f.x + 4 * s, f.y + f.h / 2 };
         local dt = lastT and math.max(0, now - lastT) or 1;
         hand = M.slide(hand, to, dt);
-        M.frame(dl, f.x, f.y, f.x + f.w, f.y + f.h, s, theme);
+        if M.framed(f.w, f.h, s) then M.frame(dl, f.x, f.y, f.x + f.w, f.y + f.h, s, theme); end
         M.hand(dl, hand[1], hand[2], h, theme, now);
     else
         hand = nil;
