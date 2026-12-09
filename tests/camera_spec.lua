@@ -669,8 +669,6 @@ test("the player's own auto-run: the right button steers it where the camera loo
     eq(af.running, 1, 'still running');
     camera.holdFacing();
     near(player.yaw, camera.headingFor(camera.L.runYawNow), 'the character faces the way it is run');
-    keys({ 0x11 });                                           -- W: left to the game, as before
-    eq(af.running, 1, 'their auto-run kept');
     local dx, dy = af.dx, af.dy;
     buttons[2] = nil; mouse(0x205); camera.update(); keys({});
     eq(af.running, 1, 'let go: it runs on');
@@ -756,6 +754,60 @@ test("the Auto-run key while the right button runs with W: kept as the player's,
     k = keys({ 0x11 });
     eq(k[0x11], 0x80, 'a new W goes to the game (it stops it there)');
     af.running = 0; S.steer = nil;
+end);
+
+-- The user: W or S didn't stop auto-run (the game stops it on a key only now and then). Any fresh movement
+-- input stops the player's auto-run, and the key moves on.
+test("auto-run: a fresh W, S, A or D, or the pad's left stick, stops the player's auto-run; the key goes on to the game", function ()
+    fresh(2, 0.6);
+    for _, key in ipairs({ 0x11, 0x1F, 0x1E, 0x20 }) do
+        keys({});
+        af.running, af.dx, af.dy = 1, 0.5, 0.5;                -- running (the game's toggle, or XIHQ's start)
+        local k = keys({ key });
+        eq(af.running, 0, ('0x%02X: stopped'):format(key));
+        eq(k[key], 0x80, 'the key goes on to the game');
+    end
+    keys({});
+    -- a standing start, then W
+    eq(camera.autoRunKey(), 'start');
+    for _ = 1, 20 do clock = clock + 0.02; local k = keys({}); if k[0x47] == 0x80 then af.running = 1; end end
+    eq(af.running, 1, 'started');
+    keys({ 0x11 }); eq(af.running, 0, 'a standing start: W stops it');
+    keys({});
+    -- held through: not a fresh press
+    keys({ 0x1F }); af.running = 1;
+    keys({ 0x1F }); eq(af.running, 1, 'S held from before: not a fresh press');
+    keys({}); keys({ 0x1F }); eq(af.running, 0, 'pressed again: stops');
+    keys({});
+    -- steered by the right button: W stops it, and the right button runs with W as usual
+    S.steer = 'autorun';
+    af.running, af.dx, af.dy = 1, 1, 0;
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5; camera.update(); keys({});
+    cursor.x = cursor.x + 200; camera.update(); keys({});
+    eq(camera.L.steerOwn, true, 'steered');
+    camera.L.keyStart = clock - 1;
+    keys({ 0x11 });
+    eq(camera.L.steerOwn, nil, "W: the player's run stopped");
+    eq(camera.L.autoRun, true, "the right button's run with W instead");
+    -- kept as the player's (the Auto-run key with W held): W held on, then let go, then pressed again
+    eq(camera.autoRunKey(), 'kept');
+    keys({ 0x11 }); eq(af.running, 1, 'W held on: still running');
+    keys({}); eq(af.running, 1, 'let go: running on');
+    eq(camera.L.autoRun, false, "the player's");
+    keys({ 0x11 }); eq(camera.L.autoRun, true, "a fresh W: the player's run stopped, the right button runs with W");
+    keys({}); eq(af.running, 0, 'W let go: standing');
+    buttons[2] = nil; mouse(0x205); camera.update(); keys({});
+    S.steer = nil;
+    -- the pad's left stick, pushed out from its middle
+    local axes = { lx = 0, ly = 0 };
+    package.loaded['modules.pad.init'] = { on = true, state = function () return {}, axes; end };
+    af.running = 1; camera.update();
+    eq(af.running, 1, 'stick in the middle: running');
+    axes.ly = 0.9; camera.update(); eq(af.running, 0, 'pushed: stops');
+    af.running = 1; camera.update(); eq(af.running, 1, 'held out from before: not a fresh push');
+    axes.ly = 0; camera.update(); axes.lx = -0.8; camera.update(); eq(af.running, 0, 'sideways too');
+    package.loaded['modules.pad.init'] = nil;
+    af.running = 0; camera.update(); keys({});
 end);
 
 test('steer autorun from standing: the game\'s own key starts the run, then auto-run takes it on', function ()

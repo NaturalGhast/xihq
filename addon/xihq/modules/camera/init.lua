@@ -1861,6 +1861,7 @@ function M.update()
     end
     M.lockFrame(dt);
     traceSteer('present', dt);
+    pcall(M.padStopsAutoRun);
     local okS, errS = pcall(traceSpeed);
     if not okS and not L.speedErr then L.speedErr = true; debug.log('speed: %s', tostring(errS)); end
 
@@ -1994,6 +1995,7 @@ function M.key_state(e)
     end
 
     L.moveKeys = p[DIK_W] >= 0x80 or p[DIK_S] >= 0x80 or p[DIK_A] >= 0x80 or p[DIK_D] >= 0x80;
+    M.moveStopsAutoRun(p);
     -- the game's camera up / down held (its I / K: the arrow keys reach it so; XIHQ's own keys never do)
     L.camKeys = p[DIK_CAM_UP] >= 0x80 or p[DIK_CAM_DOWN] >= 0x80;
     L.camTurnKeys = p[DIK_CAM_LEFT] >= 0x80 or p[DIK_CAM_RIGHT] >= 0x80;
@@ -2129,6 +2131,51 @@ function M.autoRunKey()
     L.arStart = { t = M.sys.now(), polls = 0 };
     debug.log('auto-run: starting from standing');
     return 'start';
+end
+
+-- The game stops its auto-run on a movement key only now and then (a log: W tapped, S held 0.7 s, both ran on).
+-- A fresh press of a movement key, or the pad's left stick pushed, stops the player's auto-run here, and the key
+-- moves on as usual. (Not XIHQ's own runs for the right button or a left look: the keys run those. Not the keys a
+-- kept run holds back until they let go.)
+local MOVE_KEYS = { DIK_W, DIK_S, DIK_A, DIK_D };
+M.PAD_MOVE_STOP = 0.3;
+
+local function stopPlayersRun(why)
+    local af = autoFollow();
+    if L.autoRun or af:GetIsAutoRunning() == 0 then return false; end
+    af:SetIsAutoRunning(0);
+    af:SetFollowDeltaX(0); af:SetFollowDeltaY(0); af:SetFollowDeltaZ(0);
+    L.steerOwn, L.arStart = nil, nil;
+    if not L.steerRun then L.runYawNow, L.runYawSent = nil, nil; end
+    debug.log('auto-run: stopped by %s', why);
+    return true;
+end
+
+---Each key poll, as the keys first reach M.key_state: a fresh movement key stops the player's auto-run.
+function M.moveStopsAutoRun(p)
+    local was = L.moveDown or {};
+    local now = {};
+    local fresh;
+    for _, k in ipairs(MOVE_KEYS) do
+        if p[k] >= 0x80 then
+            now[k] = true;
+            if not was[k] then fresh = fresh or k; end
+        end
+    end
+    L.moveDown = now;
+    if fresh and not L.arSwallow then stopPlayersRun(('a movement key (0x%02X)'):format(fresh)); end
+end
+
+---Each frame: the pad's left stick pushed out (from inside its dead zone) stops the player's auto-run.
+function M.padStopsAutoRun()
+    local P = pad();
+    if not (P and P.on and P.state) then L.padMoving = nil; return; end
+    local okS, _, ax = pcall(P.state);
+    if not okS or type(ax) ~= 'table' then return; end
+    local x, y = ax.lx or 0, ax.ly or 0;
+    local out = (x * x + y * y) > M.PAD_MOVE_STOP * M.PAD_MOVE_STOP;
+    if out and not L.padMoving then stopPlayersRun("the pad's left stick"); end
+    L.padMoving = out or nil;
 end
 
 ---Each key poll (the end of M.key_state): the start from standing, and keys kept after the run was kept.
