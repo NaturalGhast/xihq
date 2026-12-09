@@ -64,12 +64,17 @@ M.sys = {
         return t:GetTargetIndex(0) or 0, 0;
     end,
     me = function () return require('modules.targeting.init').myIndex(); end,
-    ---{ x, y, z, spawn, size, hitbox } of someone drawn in the world (nil: not there).
-    entity = function (i)
+    ---{ x, y, z, spawn, size, hitbox, type } of someone drawn in the world (nil: not there). undrawn: also one
+    ---there but not drawn (a ??? with no model: then e.undrawn).
+    entity = function (i, undrawn)
         local ent = mm():GetEntity();
         if not ent or i == 0 then return nil; end
         local flags = ent:GetRenderFlags0(i) or 0;
-        if bit.band(flags, 0x200) == 0 or bit.band(flags, 0x4000) ~= 0 then return nil; end
+        if bit.band(flags, 0x4000) ~= 0 then return nil; end
+        local drawn = bit.band(flags, 0x200) ~= 0;
+        if not drawn and not (undrawn and flags ~= 0) then return nil; end
+        local okT, kind = pcall(function () return ent:GetType(i); end);
+        local okD, door = pcall(function () return ent:GetDoorId(i); end);
         local okH, hb = pcall(function () return ent:GetModelHitboxSize(i); end);
         local okR, race = pcall(function () return ent:GetRace(i); end);
         local okY, yaw = pcall(function () return ent:GetLocalPositionYaw(i); end);
@@ -88,7 +93,8 @@ M.sys = {
         end
         return { idx = i, x = x, y = y, z = z, posZ = ent:GetLocalPositionZ(i),
             spawn = spawn, size = tonumber(ent:GetModelSize(i)) or 0, name = okN and name or nil, ownerJob = job,
-            hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil };
+            hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil,
+            type = okT and tonumber(kind) or nil, door = okD and tonumber(door) or nil, undrawn = not drawn or nil };
     end,
     ---The model of entity i (its address; 0: none).
     actor = function (i) return mm():GetEntity():GetActorPointer(i) or 0; end,
@@ -351,6 +357,20 @@ function M.shape(e)
         M.shapes[e.idx] = c;
     end
     return c.sh;
+end
+
+-- Things, not someone: doors, gates, lifts (the game's entity type), and anything targeted the game doesn't draw (a
+-- ??? with no model). No ground ring; a smaller arrow pointing at the thing's own point, where the game's own
+-- cursor goes (a door's middle, a ??? on a wall), not over a head.
+M.OBJECT_TYPES = { [2] = true, [3] = true };
+M.OBJECT_ARROW = 0.16;   -- the arrow's width, yalms (people: about twice that)
+M.OBJECT_GAP = 0.08;     -- yalms between the arrow's point and the thing's
+M.OBJECT_PULL = 0.5;     -- yalms toward the camera the wall test looks from (the point is on its own face)
+M.OBJECT_LOCK = 0.3;     -- the lock ring's radius, yalms
+
+---Whether e is a thing (a door, a lift, a ??? not drawn), not someone standing on the ground.
+function M.object(e)
+    return e ~= nil and (e.undrawn == true or M.OBJECT_TYPES[e.type or -1] == true);
 end
 
 ---Whether e is built as a person (one of the races), not a monster or a Moogle.
@@ -1116,6 +1136,7 @@ end
 ---One target's markers. e: from sys.entity. opts.others: everyone else near (from M.others), whose bodies
 ---may cover the ring. Returns true when drawn.
 function M.mark(dl, cam, project, e, opts, t, sw, sh)
+    if M.object(e) then return M.markObject(dl, cam, project, e, opts, t, sw, sh); end
     local tint = M.COL[opts.kind] or M.COL.friend;
     local a = opts.alpha * (opts.idx and M.seen(opts.idx, e, cam, t) or 1);
     local h = M.height(e);
@@ -1198,6 +1219,55 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     return true;
 end
 
+---A thing's markers (M.object): the arrow pointing at its own point, smaller; locked on, a small ring round that
+---point. No ground ring (a door's point is mid-door, a ???'s on a wall). Returns true when drawn.
+function M.markObject(dl, cam, project, e, opts, t, sw, sh)
+    local tint = M.COL[opts.kind] or M.COL.friend;
+    local px, py, pw = project(cam, e.x, e.z, e.y);
+    if type(px) ~= 'number' or type(py) ~= 'number' or px ~= px or py ~= py then return false; end
+    local margin = 200;
+    if px < -margin or px > sw + margin or py < -margin or py > sh + margin then return false; end
+    local s = theme.s;
+    local _, uy = project(cam, e.x, e.z - 1, e.y);
+    local kx = M.across(cam, pw) or (type(uy) == 'number' and uy == uy and math.abs(py - uy)) or 50;
+    local others = {};
+    for _, o in ipairs(opts.others or {}) do
+        if o.idx ~= opts.idx then others[#others + 1] = M.cover(cam, project, o); end
+    end
+    local covers = #others > 0 and others or nil;
+    -- walls: looked for from just in front of the point, toward the camera
+    local tx, tz, ty = e.x, e.z, e.y;
+    if cam and cam.view then
+        local ex, ez, ey = M.eye(cam.view);
+        local dx, dz, dy = ex - e.x, ez - e.z, ey - e.y;
+        local d = math.sqrt(dx * dx + dz * dz + dy * dy);
+        if d == d and d > M.OBJECT_PULL then
+            local f = M.OBJECT_PULL / d;
+            tx, tz, ty = e.x + dx * f, e.z + dz * f, e.y + dy * f;
+        end
+    end
+    local key = tostring(opts.idx or 'self');
+    local a = opts.alpha * M.fade('arrow' .. key, t, M.sys.hidden, cam, tx, tz, ty);
+    local drawn = false;
+    if opts.arrow and a > 0.02 then
+        local w = math.max(5 * s, math.min(18 * s, M.OBJECT_ARROW * kx)) * M.size();
+        local bob = math.sin(t * 2.4) * 0.15 * w;
+        local ax, ay = px, py - M.OBJECT_GAP * kx + bob;
+        if not M.xivArrow(dl, ax, ay, w, tint, a, covers, pw, opts.kind == 'sub') then
+            M.arrow(dl, ax, ay, w, tint, a, covers, pw);
+        end
+        drawn = true;
+    end
+    if opts.locked and a > 0.02 then
+        local rad = math.max(8 * s, M.OBJECT_LOCK * kx);
+        if not M.xivLock(dl, px, py, rad, tint, a, t, covers, pw) then
+            M.brackets(dl, px, py, rad * 0.8, tint, a, t, covers, pw);
+        end
+        drawn = true;
+    end
+    return drawn;
+end
+
 M.drawn = 0;   -- markers drawn last frame (for tests and /xihq debug)
 M.fast, M.FAST_EVERY = {}, 0.1;   -- the targets and you: bones read this often (their outlines follow their poses)
 M.NEAR_EVERY = 0.5;   -- seconds between looks for who is near (where each is: every frame)
@@ -1211,7 +1281,7 @@ function M.others(t)
         local ok, idxs = pcall(M.sys.nearby);
         for _, i in ipairs(ok and idxs or {}) do
             local e = M.sys.entity(i);
-            if e then e.idx = i; c.list[#c.list + 1] = e; end
+            if e and not M.object(e) then e.idx = i; c.list[#c.list + 1] = e; end
         end
         M.nearCache = c;
     end
@@ -1257,7 +1327,7 @@ function M.draw()
     end
     local function one(idx, isSub)
         if idx == 0 then return; end
-        local e = M.sys.entity(idx);
+        local e = M.sys.entity(idx, true);
         if not e then return; end
         local okL, locked = pcall(M.sys.locked, idx);
         local opts = { kind = M.kind(e.spawn, isSub), alpha = isSub and a * 0.85 or a, arrow = M.arrowOn(),
@@ -1276,8 +1346,9 @@ end
 function M.probe()
     local ok, main = pcall(M.sys.targets);
     if not ok or not main or main == 0 then return 'Target markers: nothing targeted.'; end
-    local e = M.sys.entity(main);
+    local e = M.sys.entity(main, true);
     if not e then return ('Target markers: %d is not drawn.'):format(main); end
+    e.idx = main;
     local g = M.grounds[main];
     local lo, hi;
     if g and not g.none then
@@ -1307,8 +1378,9 @@ function M.probe()
     local body = s and (s.u0 and ('%.2f..%.2f along, %.2f..%.2f across'):format(s.u0, s.u1, s.w0, s.w1)
         or ('%.2f long, %.2f wide each way'):format(s.a, s.b)) or 'outline';
     body = body .. (sh and ' (bones)' or ' (no bones: tables)');
-    return ('Target markers: %d spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
-        :format(main, e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
+    return ('Target markers: %d type %s door %s%s%s spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
+        :format(main, tostring(e.type), tostring(e.door), e.undrawn and ' (not drawn)' or '',
+            M.object(e) and ' (a thing: arrow at its point, no ring)' or '', e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
             faces, from, M.height(e), M.radius(e), body,
             e.z or 0, e.posZ or e.z or 0, lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)',
             deep and ('%.2f'):format(deep) or 'none', mine and ('%.2f'):format(mine.z) or '?');
