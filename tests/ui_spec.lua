@@ -3615,6 +3615,23 @@ test('maps: a 256-colour map from the game sits where the game puts points (when
     eq(light(237, 233) - light(240, 233) > 15, true, 'its east wall');
 end);
 
+test('maps: Remapster\'s pictures keep their colours (no grain) (when the kit has them)', function ()
+    local maps = require('lib.maps');
+    local d = maps.readFile('D:/XIForeverOffline/Ashita/polplugins/DATs/remapster/ROM/18/71.DAT');   -- Port Windurst
+    if not d then print('  (skipped: no Remapster)'); return; end
+    eq(maps.imageChunk(d).w, 2048, 'Remapster\'s size');
+    local ffi = require('ffi');
+    local max = maps.MAX_TEXTURE;
+    maps.MAX_TEXTURE = 2048;   -- as it is, not halved
+    local out = maps.toDds(d);
+    maps.MAX_TEXTURE = max;
+    local p = ffi.cast('const uint8_t*', out);
+    -- a courtyard pixel, palette entry 241: grey-olive. Each colour read from the next entry (the old
+    -- misread) turned it near white, and the stippled pictures into blue and red speckle.
+    local at = 128 + (1120 * 2048 + 1540) * 4;
+    eq(p[at] .. ',' .. p[at + 1] .. ',' .. p[at + 2] .. ',' .. p[at + 3], '140,183,192,255', 'B G R A');
+end);
+
 test('minimap: without XIV\'s pieces, you are a solid gold arrowhead with XIV\'s soft camera cone', function ()
     local mini = require('modules.ui.windows.minimap');
     local theme = require('modules.ui.theme');
