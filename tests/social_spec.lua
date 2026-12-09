@@ -474,6 +474,9 @@ test("your status: 0x0DC as the game builds it (seeking, anonymous; set or clear
     social.setMine('anon', false);
     p = G.packets[#G.packets];
     eq(p.t[0x04 + 1], 0x04, 'the anonymous bit'); eq(p.t[0x10 + 1], 2, 'cleared');
+    social.setMine('away', true);
+    p = G.packets[#G.packets];
+    eq(p.t[0x04 + 1], 0x02, 'the away bit (as /away)'); eq(p.t[0x10 + 1], 1, 'set');
     eq(social.setMine('nonsense', true), false, 'nothing else');
     eq(social.me, nil, 'not guessed from the click');
     local b = bytes(0x18); b[1] = 0xB4; b[2] = (0x18 / 4) * 2; b[0x04 + 1] = 0x05;

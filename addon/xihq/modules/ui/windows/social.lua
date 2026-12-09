@@ -10,8 +10,8 @@
 *   Player Search  the last search's results (the server lists 40 at most), each column sorts, filters on top
 *                  (a part of the name, job, area, seeking a party); or players near you. Hover: their search
 *                  comment; click: target (when near); right-click: their menu. Search Conditions opens the
-*                  Search window; Comment sets your own search comment. Your status: Looking for party and
-*                  Anonymous, as the server says them. Opened, it searches (anyone, anywhere at first).
+*                  Search window; Comment sets your own search comment. Your status: Looking for party,
+*                  Anonymous and Away, as the server says them. Opened, it searches (anyone, anywhere at first).
 --]]
 
 local imgui  = require('imgui');
@@ -355,9 +355,10 @@ local function searchPage(dl, x, y, w, h)
     end
 end
 
----Your own search status, as the server last told it: Looking for party, Anonymous (each a toggle the game's
----own 0x0DC sets; drawn from the server's answer, not from the click).
-M.MINE = { { 'seeking', 'Looking for party', 'Shown as seeking a party' }, { 'anon', 'Anonymous', 'Job, level and nation hidden' } };
+---Your own search status, as the server last told it: Looking for party, Anonymous, Away (each a toggle the
+---game's own 0x0DC sets, as its menus and /anon, /away do; drawn from the server's answer, not from the click).
+M.MINE = { { 'seeking', 'Looking for party', 'Shown as seeking a party' }, { 'anon', 'Anonymous', 'Job, level and nation hidden' },
+    { 'away', 'Away', 'Shown as away' } };
 function M.myStatus(x, y)
     local s = theme.s;
     local me = social.me;

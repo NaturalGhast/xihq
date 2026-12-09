@@ -5037,6 +5037,8 @@ test('Social: your status on Player Search: the toggles show what the server sai
     social.me = { seeking = true, anon = false, away = false };
     frames(1); noErrors();
     eq(shown['##scmeseeking'], true, 'seeking, as the server said'); eq(shown['##scmeanon'], false, 'not anonymous');
+    eq(shown['##scmeaway'], false, 'not away');
+    social.me.away = true; frames(1); eq(shown['##scmeaway'], true, 'away');
     ui.wm.close('social');
     W.toggle, social.autoSearch = realToggle, realAuto;
     social.me = nil;
