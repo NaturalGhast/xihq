@@ -2765,6 +2765,52 @@ test('locked on, a left look let go stays where it was left until the character 
     entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
 end);
 
+-- camtrace logs the game's camera object once a second, and where it put the camera against where XIHQ wrote it.
+test('camtrace: the game camera object and where the game put the camera, from the character, once a second', function ()
+    local dbg = require('lib.debug');
+    local was, log, tgt = dbg.on, dbg.log, AshitaCore.GetMemoryManager;
+    local lines = {};
+    dbg.on = true;
+    dbg.log = function (fmt, ...) lines[#lines + 1] = fmt:format(...); end
+    AshitaCore.GetMemoryManager = function ()
+        local m = tgt();
+        m.GetTarget = function () return { GetLockedOnFlags = function () return 0; end,
+            GetTargetIndex = function () return 92; end }; end
+        return m;
+    end
+    local ok, err = pcall(function ()
+        fresh(0, 0.3);
+        buttons[2] = true; mouse(0x204); camera.update();
+        buttons[2] = nil; mouse(0x205);
+        camera.startTrace(5);
+        camera.O.dumpAt = nil;
+        for _ = 1, 3 do
+            clock = clock + 0.1;
+            camera.update(); camera.beginScene(true);
+            local c, f = getCam();
+            local yaw, pitch, d = orbit.angles(c, f);
+            setCam(orbit.position(f, yaw, pitch, d - 0.3), f);
+            camera.endScene(true);
+        end
+    end);
+    dbg.on, dbg.log, AshitaCore.GetMemoryManager = was, log, tgt;
+    camera.trace = nil;
+    camera.O.near, camera.O.pullView, camera.O.wallAt, camera.O.wallPull, camera.O.nudge = nil, nil, nil, nil, nil;
+    if not ok then error(err, 0); end
+    local said, dump, bad = 0, 0, nil;
+    for _, l in ipairs(lines) do
+        if l:find('^camtrace camera: wrote ahead') then said = said + 1; end
+        if l:find('^camtrace camera object 1: ') then dump = dump + 1; end
+        if l:find('^camtrace camera: [^w]') then bad = l; end
+    end
+    eq(bad, nil, 'no error');
+    eq(said, 1, 'once in the second');
+    eq(dump, 1, 'the object with it');
+    local l;
+    for _, x in ipairs(lines) do if x:find('^camtrace camera: wrote') then l = x; end end
+    eq(l:find('target 92, lock camera 0 target 0', 1, true) ~= nil, true, l);
+end);
+
 -- Every debug line runs (a bad format string there unloads the add-on in game).
 test('with /xihq debug on, a whole session of looking, free look, zoom and drift logs without error', function ()
     local dbg = require('lib.debug');

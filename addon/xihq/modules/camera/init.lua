@@ -1095,6 +1095,15 @@ local function apply(phase)
                 dx * ax + dy * ay, -dx * ay + dy * ax, raw.z - O.wroteFocal.z, ry, O.yaw);
         end
     end
+    -- camtrace, once a second: the game's camera object, and where it put the camera against where XIHQ wrote it,
+    -- seen from the character (M.traceCameraObject). In the open after a lock-on the game pulled the camera in every
+    -- frame until a game restart (2026-12-09); this is to find the state it was in.
+    if phase == 'end' and M.trace and M.sys.now() < M.trace and O.wrote
+        and (not O.dumpAt or M.sys.now() - O.dumpAt >= 1) then
+        O.dumpAt = M.sys.now();
+        local okD, errD = pcall(M.traceCameraObject, addr, cam, focal);
+        if not okD then debug.log('camtrace camera: %s', tostring(errD)); end
+    end
     -- How far the game's camera code moved it since present (its collision push), for /xihq debug.
     if debug.on and O.wrote then
         local dx, dy, dz = cam.x - O.wrote.x, cam.y - O.wrote.y, cam.z - O.wrote.z;
@@ -1261,6 +1270,41 @@ local function playerIndex()
     local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
     if not idx or idx == 0 then return nil; end
     return idx;
+end
+
+---camtrace: where XIHQ wrote the camera and where the game's code put it, from the character's head along its
+---facing (ahead, left, up), the target and both lock flags; then every word of the game's camera object, +0x000 to
+---+0x1FC (a float where it reads as one), to compare a camera the game keeps pulling with one it leaves alone.
+function M.traceCameraObject(addr, cam, focal)
+    local mm = AshitaCore:GetMemoryManager();
+    local idx = playerIndex();
+    local h = idx and mm:GetEntity():GetLocalPositionYaw(idx) or 0;
+    local fx, fy = math.cos(h), -math.sin(h);   -- ahead (see M.headingFor)
+    local function rel(p)
+        local dx, dy = p.x - focal.x, p.y - focal.y;
+        return dx * fx + dy * fy, -dx * fy + dy * fx, p.z - focal.z;
+    end
+    local wa, wl, wu = rel(O.wrote);
+    local ga, gl, gu = rel(cam);
+    local af = autoFollow();
+    debug.log('camtrace camera: wrote ahead %+.2f left %+.2f up %+.2f; the game put it ahead %+.2f left %+.2f up %+.2f; '
+        .. 'facing %.3f yaw %.3f; target %d, lock camera %d target %d, near %s nudge %+.3f',
+        wa, wl, wu, ga, gl, gu, h, O.yaw, mm:GetTarget():GetTargetIndex(0) or 0, af:GetIsCameraLockedOn() or 0,
+        bit.band(mm:GetTarget():GetLockedOnFlags() or 0, 1), O.near and ('%.2f'):format(O.near) or '-', O.nudge or 0);
+    local words, line = {}, 0;
+    for off = 0, 0x1FC, 4 do
+        local v = ashita.memory.read_uint32(addr + off);
+        local f = ashita.memory.read_float(addr + off);
+        if v ~= 0 or f ~= 0 then
+            local a = math.abs(f);
+            words[#words + 1] = (a >= 1e-4 and a < 1e5) and ('%03X=%.4f'):format(off, f) or ('%03X=%08X'):format(off, v);
+        end
+        if #words >= 16 or (off == 0x1FC and #words > 0) then
+            line = line + 1;
+            debug.log('camtrace camera object %d: %s', line, table.concat(words, ' '));
+            words = {};
+        end
+    end
 end
 
 local ACTOR_YAW_NEAR = { 0x048, 0x0E8, 0x620, 0x68C };
