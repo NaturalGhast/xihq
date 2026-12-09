@@ -550,7 +550,9 @@ function M.shim()
             -- no tooltip at the mouse); the mouse moved or clicked: its own again
             local hf = package.loaded['modules.pad.hudfocus'];
             if hf and hf.on then return M.hudHere(); end
-            if not M.padActive() then
+            -- (a hotbar slot clicked with the mouse kept ImGui's focus: with the pad "in use" it counted as
+            -- hovered for good, its tooltip never going)
+            if not M.padActive() or M.onHud() then
                 local cur = package.loaded['modules.ui.cursor'];
                 if cur and cur.padHidden then return false; end   -- (the mouse hidden by the pad: nothing under it)
                 return realHovered(...);
@@ -561,6 +563,13 @@ function M.shim()
     else
         realHovered = nil;
     end
+end
+
+---Whether a HUD element is being drawn (the hotbars, the party list...): the pad's nav never goes there (its HUD
+---focus does, modules/pad/hudfocus), so ImGui's focus on one is only where the mouse last clicked.
+function M.onHud()
+    local wm = package.loaded['modules.ui.wm'];
+    return wm ~= nil and wm.drawingHud == true;
 end
 
 ---The shim taken out (unload).

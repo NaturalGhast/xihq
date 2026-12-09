@@ -109,6 +109,7 @@ function W.over()
     local nav = package.loaded['modules.pad.nav'];
     if not (nav and nav.here == true) then return false; end
     if nav.padActive and nav.padActive() ~= true then return false; end
+    if nav.onHud and nav.onHud() then return false; end   -- a HUD element: only the mouse's (the pad's nav never goes there)
     return imgui.IsItemFocused() == true;
 end
 

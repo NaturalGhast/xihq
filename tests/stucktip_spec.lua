@@ -113,6 +113,31 @@ test('a slot ImGui keeps focused from a mouse click is not hovered unless the pa
     st.hovered, st.focused = false, false;
 end);
 
+test("the pad the input in use (Gamepad): a hotbar slot clicked with the mouse isn't hovered by the pad's focus", function ()
+    package.loaded['modules.pad.nav'] = nil;
+    local nav = require('modules.pad.nav');
+    local pad0, wm0 = package.loaded['modules.pad.init'], package.loaded['modules.ui.wm'];
+    package.loaded['modules.pad.init'] = { inputMode = function () return 'pad'; end };   -- the mouse never switches it
+    local wm = { drawingHud = true };
+    package.loaded['modules.ui.wm'] = wm;
+    nav.here = true;
+    nav.shim();
+    st.hovered, st.focused = false, true;   -- the slot ImGui's focus stayed on from the click
+    eq(imgui.IsItemHovered(), false, 'a HUD slot: the mouse only');
+    eq(W.over(), false, 'nor by the pad');
+    st.hovered = true;
+    eq(imgui.IsItemHovered(), true, 'the mouse over it: hovered');
+    st.hovered = false;
+    wm.drawingHud = false;
+    eq(imgui.IsItemHovered(), true, "a window's element: the pad's focus is its hover");
+    eq(W.over(), true);
+    nav.unshim();
+    nav.here = false;
+    package.loaded['modules.pad.init'], package.loaded['modules.ui.wm'] = pad0, wm0;
+    package.loaded['modules.pad.nav'] = nil;
+    st.hovered, st.focused = false, false;
+end);
+
 test("the test driver's `check tip`: none, any, or its first line's text", function ()
     local steps = require('modules.testdrive.steps');
     local c = steps.check('tip none');
