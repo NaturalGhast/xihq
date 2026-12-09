@@ -70,10 +70,10 @@ local function draw(win)
     -- picture controls
     imgui.SetCursorScreenPos({ x, y });
     rec.include = W.toggle('##menureport_include', 'Include screenshot', rec.include ~= false);
-    local bw = 110 * s;
-    imgui.SetCursorScreenPos({ px, y });
+    local bw, bx = 110 * s, x + 190 * s;   -- beside the toggle: the pad's Right goes from it to Retake
+    imgui.SetCursorScreenPos({ bx, y });
     if W.button('##menureport_retake', 'Retake', bw, 24 * s) then gap.retake(); end
-    imgui.SetCursorScreenPos({ px + bw + 8 * s, y });
+    imgui.SetCursorScreenPos({ bx + bw + 8 * s, y });
     if W.button('##menureport_show', 'Show file', bw, 24 * s, rec.shot == nil) then gap.showFile(rec.shot); end
     y = y + 32 * s;
     -- a recent screenshot instead
