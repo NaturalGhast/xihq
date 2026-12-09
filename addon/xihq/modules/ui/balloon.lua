@@ -676,11 +676,13 @@ function M.walledAt(mesh, ex, ey, ez, x, y, z, h, ax, ay, az)
     return mesh:blocked(ex, ey, ez, ax, ay, az, nil, own) == true;
 end
 
----Whether a wall stands between the camera and the speaker (the zone's collision mesh): their head can't be
----seen, or their balloon would land on something nearer. False when it can't tell. The one place that decides (a
----scene's own depth may answer here later). A seam for tests.
+---Whether a wall stands between the camera and the speaker: the game's own depth, when it has just said
+---(modules/ui/balloonscene); else the zone's collision mesh: their head can't be seen, or their balloon would land
+---on something nearer. False when it can't tell. The one place that decides. A seam for tests.
 M.walled = function (b)
     if not b.index then return false; end
+    local okD, deep = pcall(function () return require('modules.ui.balloonscene').hidden(b); end);
+    if okD and deep ~= nil then return deep; end
     local mesh = require('lib.ximesh').current();
     if not mesh then return false; end
     local targeting = require('modules.targeting.init');
@@ -693,6 +695,19 @@ M.walled = function (b)
     local ok, ax, ay, az = pcall(M.anchorAt, cam, targeting.project, x, y, z, h);
     if not ok then ax, ay, az = nil, nil, nil; end
     return M.walledAt(mesh, ex, ey, ez, x, y, z, h, ax, ay, az);
+end
+
+---This frame's balloon handed to the game's depth (modules/ui/balloonscene): its speaker's feet and where it is.
+M.wantDepth = function (b)
+    local targeting = require('modules.targeting.init');
+    local cam = targeting.camera();
+    local ent = mm():GetEntity();
+    if not cam or not ent then return; end
+    local x, y, z = ent:GetLocalPositionX(b.index), ent:GetLocalPositionZ(b.index), ent:GetLocalPositionY(b.index);
+    local h = headTop(ent, b);
+    local ok, ax, ay, az = pcall(M.anchorAt, cam, targeting.project, x, y, z, h);
+    if not ok then ax, ay, az = nil, nil, nil; end
+    require('modules.ui.balloonscene').want(b, x, y, z, h + M.HEAD_GAP, ax, ay, az);
 end
 
 ---How much of a balloon shows for walls (0 hidden, 1 not), looking again every M.WALLS_EVERY seconds.
@@ -775,11 +790,13 @@ function M.draw()
         else
             local okW, hx, hy = pcall(M.where, b);
             if okW and hx and hx > -100 and hx < sw + 100 and hy > 0 and hy < sh + 50 then
+                pcall(M.wantDepth, b);   -- (asked of the game's depth, hidden or not)
                 a = a * M.seen(b, t);   -- behind a wall: none
                 if a > 0.01 then M.drawBalloon(dl, b, hx, hy, a); end
             end
         end
     end
+    pcall(function () require('modules.ui.balloonscene').flush(); end);
     local bt = M.battle;
     if bt then
         M.next(bt, t);

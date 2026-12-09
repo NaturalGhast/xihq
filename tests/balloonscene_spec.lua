@@ -76,4 +76,27 @@ test('no more than the DLL takes', function ()
     eq(#S.given, 60, '12 balloons of 5');
 end);
 
+-- the balloon module's one place that decides: the depth first, when it has just said; else the mesh
+test("balloon.walled: the depth's answer when there is one; the mesh's when not", function ()
+    -- (ImGui isn't here: any call does nothing)
+    package.loaded['imgui'] = package.loaded['imgui'] or setmetatable({}, { __index = function () return function () return 0; end; end });
+    local okB, Bal = pcall(require, 'modules.ui.balloon');
+    ok(okB, 'balloon loads: ' .. tostring(Bal));
+    local real = package.loaded['modules.ui.balloonscene'];
+    local answer;
+    package.loaded['modules.ui.balloonscene'] = { hidden = function () return answer; end, want = function () end, flush = function () end };
+    local meshAsked = 0;
+    package.loaded['lib.ximesh'] = { current = function () meshAsked = meshAsked + 1; return nil; end };
+    answer = true;
+    eq(Bal.walled({ index = 5 }), true, 'hidden by the depth');
+    answer = false;
+    eq(Bal.walled({ index = 5 }), false, 'seen by the depth');
+    eq(meshAsked, 0, 'the mesh not asked');
+    answer = nil;
+    eq(Bal.walled({ index = 5 }), false, 'not known: the mesh (none here: false)');
+    eq(meshAsked, 1, 'the mesh asked');
+    package.loaded['modules.ui.balloonscene'] = real;
+    package.loaded['lib.ximesh'] = nil;
+end);
+
 return results;
