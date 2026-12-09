@@ -10287,6 +10287,14 @@ test('balloons: a speaker behind a wall has none (fading); seen again, it comes 
     drawn = 0;
     B.draw();
     eq(drawn, 1, 'drawn again');
+    -- someone already behind a wall when they speak: hidden from the first look, no flash up and out
+    walled = true;
+    local c = { name = 'Ghisdeau', text = 'Again', style = 'say', born = clock, life = 20, index = 0x401 };
+    for _, dt in ipairs({ 0, 0.05, 0.1, 0.15, 0.2, 0.3 }) do eq(B.seen(c, clock + dt), 0, ('hidden at %.2f s'):format(dt)); end
+    -- and one in sight: shown from the first look
+    walled = false;
+    local d = { name = 'Ghisdeau', text = 'Hi', style = 'say', born = clock, life = 20, index = 0x401 };
+    eq(B.seen(d, clock), 1, 'in sight from the first look');
     B.now, B.where, B.walled, B.drawBalloon, B.list, B.battle = realNow, realWhere, realWalled, realDraw, realList, realBattle;
 end);
 

@@ -665,10 +665,14 @@ end
 ---How much of a balloon shows for walls (0 hidden, 1 not), looking again every M.WALLS_EVERY seconds.
 function M.seen(b, t)
     if not b.wallAt or t - b.wallAt >= M.WALLS_EVERY then
+        local first = b.wallAt == nil;
         b.wallAt = t;
         local ok, w = pcall(M.walled, b);
         w = ok and w == true;
-        if w ~= (b.walled or false) then
+        if first then
+            -- the first look: as it is, no fade (one behind a wall doesn't flash up and out)
+            b.walled, b.wallSince = w, t - M.WALLS_FADE;
+        elseif w ~= (b.walled or false) then
             -- fading the other way part way: start from where it is
             local k = b.wallSince and math.min(1, (t - b.wallSince) / M.WALLS_FADE) or 1;
             b.walled, b.wallSince = w, t - (1 - k) * M.WALLS_FADE;
