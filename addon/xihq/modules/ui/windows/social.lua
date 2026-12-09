@@ -9,7 +9,8 @@
 *   Player Search  the last search's results (the server lists 40 at most), each column sorts, filters on top
 *                  (a part of the name, job, area, seeking a party); or players near you. Hover: their search
 *                  comment; click: target (when near); right-click: their menu. Search Conditions opens the
-*                  Search window; Comment sets your own search comment.
+*                  Search window; Comment sets your own search comment. Your status: Looking for party and
+*                  Anonymous, as the server says them. Opened, it searches (anyone, anywhere at first).
 --]]
 
 local imgui  = require('imgui');
@@ -66,6 +67,7 @@ function M.openAt(tab)
     if tab == 'search' then V.view = 1; end
     if tab == 'comment' then V.view, V.comment.open, V.comment.loaded = 1, true, false; end
     if V.tab == 3 then social.blackAsk(); end
+    if V.tab == 4 then social.autoSearch(); end   -- (none sent while one is under way or still fresh)
     if M.wm then M.wm.open('social'); end
 end
 
@@ -317,7 +319,7 @@ local function searchPage(dl, x, y, w, h)
         else
             ry = resultRows(ldl, lx, ry, lw, list, columns(lx, lw));
             local msg;
-            if not res then msg = 'Search Conditions to search.';
+            if not res then msg = 'Searching...';
             elseif res.busy then msg = 'Searching...';
             elseif res.err then msg = 'The search server did not answer (' .. tostring(res.err) .. ').';
             elseif #items == 0 then msg = 'Nobody found.';
@@ -341,13 +343,32 @@ local function searchPage(dl, x, y, w, h)
         V.comment.open = not V.comment.open;
         V.comment.loaded = false;
     end
+    M.myStatus(x + 312 * s, fy + 2 * s);
     if V.view == 1 and res and not res.busy and not res.err then
         local counter = ('%d/%d'):format(#items, res.total or #items);
-        W.counter(dl, x + w - W.measure(counter, 16) - 10 * s, fy + 4 * s, counter, 16);
+        W.counter(dl, x + w - 10 * s, fy + 4 * s, counter, 16);
         if (res.total or 0) > #items then
-            W.textRight(dl, x + w - W.measure(counter, 16) - 24 * s, fy + 7 * s,
+            W.textRight(dl, x + w - 10 * s - W.measure(counter, 16, 'counter') - 12 * s, fy + 7 * s,
                 ('Up to %d shown.'):format(social.SHOWN), theme.C.dim, 12);
         end
+    end
+end
+
+---Your own search status, as the server last told it: Looking for party, Anonymous (each a toggle the game's
+---own 0x0DC sets; drawn from the server's answer, not from the click).
+M.MINE = { { 'seeking', 'Looking for party', 'Shown as seeking a party' }, { 'anon', 'Anonymous', 'Job, level and nation hidden' } };
+function M.myStatus(x, y)
+    local s = theme.s;
+    local me = social.me;
+    for k, m in ipairs(M.MINE) do
+        imgui.SetCursorScreenPos({ x, y });
+        local was = me and me[m[1]] or false;
+        local now = W.toggle('##scme' .. m[1], m[2], was);
+        if imgui.IsItemHovered() then
+            W.tip({ { m[3], theme.C.text, 12 }, me == nil and { 'Not known yet: shown after a zone or a change.', theme.C.dim, 12 } or nil });
+        end
+        if now ~= was then social.setMine(m[1], now); end
+        x = x + 24 * s + W.measure(m[2], 13) + 18 * s;
     end
 end
 
@@ -422,7 +443,7 @@ local function blackPage(dl, x, y, w, h)
     local bl = social.black;
     if bl.msg and bl.msgAt and social.now() - bl.msgAt < 6 then W.text(dl, x, by + 4 * s, bl.msg, theme.C.text, 13); end
     local counter = tostring(#bl.list);
-    W.counter(dl, x + w - W.measure(counter, 16) - 10 * s, by + 2 * s, counter, 16);
+    W.counter(dl, x + w - 10 * s, by + 2 * s, counter, 16);
 end
 
 -- ---------------------------------------------------------------- Friend List
@@ -535,8 +556,8 @@ local function friendsPage(dl, x, y, w, h)
         local n = 0;
         for _, e in ipairs(all) do if friends.online(e) then n = n + 1; end end
         local counter = ('%d/%d'):format(n, #all);
-        W.counter(dl, x + w - W.measure(counter, 16) - 10 * s, by + 2 * s, counter, 16);
-        W.textRight(dl, x + w - W.measure(counter, 16) - 24 * s, by + 5 * s, 'Online', theme.C.dim, 12);
+        W.counter(dl, x + w - 10 * s, by + 2 * s, counter, 16);
+        W.textRight(dl, x + w - 10 * s - W.measure(counter, 16, 'counter') - 12 * s, by + 5 * s, 'Online', theme.C.dim, 12);
     end
 end
 
@@ -549,6 +570,7 @@ local function draw(win)
     local was = V.tab;
     V.tab = W.tabs('##soctabs', M.TABS, V.tab, win.w);
     if V.tab == 3 and was ~= 3 then social.blackAsk(); end
+    if V.tab == 4 and was ~= 4 then social.autoSearch(); end
     local x, y = win.x, win.y + 42 * s;
     local h = win.y + win.h - y - 4 * s;
     if V.tab == 1 then require('modules.ui.windows.members').partyPage(dl, x, y, win.w, h);
@@ -560,7 +582,10 @@ local function draw(win)
 end
 
 M.def = { id = 'social', title = 'Social', w = 860, h = 600, x = 0.26, y = 0.16, draw = draw,
-    onOpen = function () if V.tab == 3 then social.blackAsk(); end end };
+    onOpen = function ()
+        if V.tab == 3 then social.blackAsk(); end
+        if V.tab == 4 then social.autoSearch(); end
+    end };
 
 -- ---------------------------------------------------------------- the Search window (conditions)
 

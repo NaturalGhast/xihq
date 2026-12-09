@@ -4988,6 +4988,58 @@ test('Social: the Friend List tab draws the list from memory (status, job, area)
     sw.V.tab = 4;
 end);
 
+test('Social: the footer counts stay clear of their notes (Player Search "Up to 40 shown.", Friend List "Online")', function ()
+    local social = require('modules.ui.social');
+    local sw = require('modules.ui.windows.social');
+    local W = require('modules.ui.widgets');
+    local realCounter, realRight, realAuto = W.counter, W.textRight, social.autoSearch;
+    local box = {};
+    W.counter = function (dl, x, y, t, size, ...)
+        box.count = { x - W.measure(t, size or 15, 'counter'), x };
+        return realCounter(dl, x, y, t, size, ...);
+    end
+    W.textRight = function (dl, x, y, t, ...)
+        if t == 'Up to 40 shown.' or t == 'Online' then box.note = { x - W.measure(t, select(2, ...), select(3, ...)), x }; end
+        return realRight(dl, x, y, t, ...);
+    end
+    social.autoSearch = function () end;
+    local items = {};
+    for k = 1, 40 do items[k] = { name = 'P' .. k, zone = 230, flags = 0 }; end
+    social.res = { busy = false, total = 105, items = items, at = 0, cond = social.cond };
+    sw.V.tab, sw.V.view = 4, 1;
+    ui.wm.open('social'); frames(2); noErrors();
+    eq(box.count ~= nil and box.note ~= nil, true, 'both drawn');
+    eq(box.note[2] <= box.count[1], true, ('note ends %.1f, count starts %.1f'):format(box.note[2], box.count[1]));
+    local friends = require('modules.ui.friends');
+    local realList = friends.list;
+    friends.list = function () return { { name = 'Nyanell', presence = 2 } }; end
+    box = {}; sw.V.tab = 2; frames(2); noErrors();
+    eq(box.note[2] <= box.count[1], true, 'Friend List: "Online" clear of the count');
+    ui.wm.close('social');
+    friends.list, W.counter, W.textRight, social.autoSearch = realList, realCounter, realRight, realAuto;
+    social.res = nil; sw.V.tab = 4;
+end);
+
+test('Social: your status on Player Search: the toggles show what the server said, drawn known or not', function ()
+    local social = require('modules.ui.social');
+    local sw = require('modules.ui.windows.social');
+    local W = require('modules.ui.widgets');
+    local realToggle, realAuto = W.toggle, social.autoSearch;
+    local shown = {};
+    W.toggle = function (id, label, on) shown[id] = on; return realToggle(id, label, on); end
+    social.autoSearch = function () end;
+    sw.V.tab, sw.V.view = 4, 1;
+    social.me = nil;
+    ui.wm.open('social'); frames(2); noErrors();
+    eq(shown['##scmeseeking'], false, 'not known: off');
+    social.me = { seeking = true, anon = false, away = false };
+    frames(1); noErrors();
+    eq(shown['##scmeseeking'], true, 'seeking, as the server said'); eq(shown['##scmeanon'], false, 'not anonymous');
+    ui.wm.close('social');
+    W.toggle, social.autoSearch = realToggle, realAuto;
+    social.me = nil;
+end);
+
 test('Social: every dropdown names its items (job list: Any and the 22 jobs by name, no "nil")', function ()
     local social = require('modules.ui.social');
     local sw = require('modules.ui.windows.social');
@@ -4998,8 +5050,9 @@ test('Social: every dropdown names its items (job list: Any and the 22 jobs by n
         seen[id] = items;
         return real(id, text, width, items, ...);
     end
-    local realSend = social.send;
+    local realSend, realAuto = social.send, social.autoSearch;
     social.send = function () end;
+    social.autoSearch = function () end;
     social.res = { busy = false, total = 2, items = {
         { name = 'Pal', zone = 230, mjob = 3, mlvl = 30, race = 6, nation = 2, id = 7 },
         { name = 'Bo', zone = 231, mjob = 1, mlvl = 75, race = 1, nation = 0, id = 8 } } };
@@ -5010,7 +5063,7 @@ test('Social: every dropdown names its items (job list: Any and the 22 jobs by n
     social.cond.where = 'region';
     ui.wm.open('searchcond'); frames(2); noErrors(); ui.wm.close('searchcond');
     W.dropdown = real;
-    social.send = realSend;
+    social.send, social.autoSearch = realSend, realAuto;
     social.res = nil;
     social.cond = social.defaults();
     for _, id in ipairs({ '##sfjob', '##sfregion', '##sfrace', '##sfnation', '##scjob', '##sczone', '##sccomkind' }) do

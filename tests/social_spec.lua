@@ -442,6 +442,48 @@ test('commands: /sea and /search search and open Player Search; /blacklist edits
     eq(social.command('/sea all'), false, "XIHQ off: the game's");
 end);
 
+test('Player Search opened: anyone, anywhere searched; not again while under way or fresh; again on new conditions', function ()
+    reset();
+    social.res, social.cond = nil, social.defaults();
+    social.autoSearch();
+    eq(#G.sent, 1, 'searched at once'); eq(social.res.cond.where, 'world', 'anywhere'); eq(social.res.cond.job, 0, 'any job');
+    social.autoSearch();
+    eq(#G.sent, 1, 'not while under way');
+    G.sent[1].done({ items = {}, total = 0 });
+    G.now = G.now + 5; social.autoSearch();
+    eq(#G.sent, 1, 'fresh: kept');
+    social.cond.job = 3; social.autoSearch();
+    eq(#G.sent, 2, 'new conditions: at once');
+    G.sent[2].done(nil, 'timeout');
+    social.autoSearch();
+    eq(#G.sent, 3, 'no answer last time: again');
+    G.sent[3].done({ items = {}, total = 0 });
+    G.now = G.now + social.FRESH; social.autoSearch();
+    eq(#G.sent, 4, 'stale: again');
+    social.cond = social.defaults();
+    social.res = nil;
+end);
+
+test("your status: 0x0DC as the game builds it (seeking, anonymous; set or clear); the server's 0x0B4 read", function ()
+    reset();
+    social.me = nil;
+    eq(social.setMine('seeking', true), true, 'sent');
+    local p = G.packets[#G.packets];
+    eq(p.id, 0x0DC, '0x0DC'); eq(#p.t, 0x14, '0x14 bytes'); eq(p.t[2], (0x14 / 4) * 2, 'its size');
+    eq(p.t[0x04 + 1], 0x01, 'the seeking bit'); eq(p.t[0x10 + 1], 1, 'set');
+    social.setMine('anon', false);
+    p = G.packets[#G.packets];
+    eq(p.t[0x04 + 1], 0x04, 'the anonymous bit'); eq(p.t[0x10 + 1], 2, 'cleared');
+    eq(social.setMine('nonsense', true), false, 'nothing else');
+    eq(social.me, nil, 'not guessed from the click');
+    local b = bytes(0x18); b[1] = 0xB4; b[2] = (0x18 / 4) * 2; b[0x04 + 1] = 0x05;
+    social.packet_in({ id = 0x0B4, data = str(b) });
+    eq(social.me.seeking, true, 'seeking'); eq(social.me.anon, true, 'anonymous'); eq(social.me.away, false, 'not away');
+    b[0x04 + 1] = 0; social.packet_in({ id = 0x0B4, data = str(b) });
+    eq(social.me.seeking, false, 'cleared');
+    social.me = nil;
+end);
+
 -- ---------------------------------------------------------------- the game's own menus
 
 test("the game's search, blacklist and friend list menus: closed with Esc, Social opened; covered", function ()

@@ -268,6 +268,24 @@ function M.search(c)
     return res;
 end
 
+M.FRESH = 10;   -- seconds: Player Search opened again within this keeps the last results (same conditions)
+
+local function sameCond(a, b)
+    if not a or not b then return false; end
+    for k, v in pairs(a) do if b[k] ~= v then return false; end end
+    for k, v in pairs(b) do if a[k] ~= v then return false; end end
+    return true;
+end
+
+---Player Search opened: the form's search runs (anyone, anywhere at first), unless one is under way or the
+---last, for the same conditions, is still fresh.
+function M.autoSearch()
+    local r, t = M.res, M.now();
+    if r and r.busy then return r; end
+    if r and not r.err and r.at and t >= r.at and t - r.at < M.FRESH and sameCond(r.cond, M.cond) then return r; end
+    return M.search(M.cond);
+end
+
 -- ---------------------------------------------------------------- the list: filters and sorting
 
 local function zoneName(z)
@@ -455,11 +473,38 @@ function M.blackView(text, desc)
     return out;
 end
 
+-- ---------------------------------------------------------------- your own status
+
+-- Seeking a party, away, anonymous: the game sets them with 0x0DC (0x14 bytes; FFXiMain's own builder: +0x04
+-- bit 0 seeking a party, bit 1 away, bit 2 anonymous; +0x10 1 to set the bits given, 2 to clear them). The server
+-- answers, and tells them at every zone, with 0x0B4: the same bits at +0x04 (LandSandBoat's party tests read
+-- seeking there). M.me holds what it last said (nil: not yet).
+M.ME_BIT = { seeking = 0x01, away = 0x02, anon = 0x04 };
+M.me = nil;
+
+function M.configPacket(what, on)
+    local pkt = require('modules.ui.pkt');
+    local t = pkt.new(0x0DC, 0x14);
+    pkt.u8(t, 0x04, M.ME_BIT[what] or 0);
+    pkt.u8(t, 0x10, on and 1 or 2);
+    return t;
+end
+
+---Sets one of your flags ('seeking', 'away', 'anon'). True when sent; the server's 0x0B4 shows it.
+function M.setMine(what, on)
+    if not M.ME_BIT[what] then return false; end
+    return M.packet(0x0DC, M.configPacket(what, on), 'status') ~= false;
+end
+
 function M.packet_in(e)
     local s = e.data;
     if not s then return; end
     local pkt = require('modules.ui.pkt');
-    if e.id == 0x041 then
+    if e.id == 0x0B4 then
+        local f = pkt.r8(s, 0x04);
+        M.me = { seeking = bit.band(f, 0x01) ~= 0, away = bit.band(f, 0x02) ~= 0, anon = bit.band(f, 0x04) ~= 0 };
+        log('social: your status: flags 0x%02X', f);
+    elseif e.id == 0x041 then
         local b = M.black;
         if not b.building then b.list, b.building = {}, true; end
         local n = math.min(pkt.r8(s, 0xF5), 12);
