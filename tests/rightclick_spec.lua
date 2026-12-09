@@ -1127,6 +1127,11 @@ test("clicks and camera drags: one cursor, XIHQ's following the mouse, never the
     end
     -- the game shows its own cursor on a press and on a release (as it does on Petpal); a mouse message follows
     local function gameShows() count = math.max(count, 0); cursor.mouse(); end
+    -- a look ends: the camera brings the count up to 0, or to -1 when the cursor module takes its last step
+    local function lookEnds()
+        count = cursor.takeLookStep() and math.min(count, -1) or 0;
+        eq(count < 0, true, "the look's end: Windows' not shown in between");
+    end
     local ok, err = pcall(function ()
         run(120);
         eq(game, 0, "settled: XIHQ's arrow, Windows' hidden"); eq(mine, 120);
@@ -1148,7 +1153,7 @@ test("clicks and camera drags: one cursor, XIHQ's following the mouse, never the
             looking = true; count = count - 1;   -- its look hides the cursor
             run(4);
             eq(game, 0, 'the right click as a look: hidden');
-            down, looking = false, false; count = 0; gameShows();   -- let go: the camera shows Windows'
+            down, looking = false, false; lookEnds(); gameShows();   -- let go
             run(4);
             eq(game, 0, "let go: XIHQ's at once"); eq(mine, 4);
         end
@@ -1162,7 +1167,7 @@ test("clicks and camera drags: one cursor, XIHQ's following the mouse, never the
         pending, looking = false, true; count = count - 1;   -- a look: the camera hides it
         run(30);
         eq(game, 0, 'turning: hidden'); eq(mine, 0, 'nothing drawn');
-        down, looking = false, false; count = 0; gameShows();
+        down, looking = false, false; lookEnds(); gameShows();
         mx, my = 700, 400;
         run(1);
         eq(game, 0, "let go: XIHQ's at once"); eq(mine, 1); eq(drawnAt[1], 700, "at ImGui's mouse again");

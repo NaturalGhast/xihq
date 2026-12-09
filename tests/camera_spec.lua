@@ -2033,6 +2033,29 @@ test('no way of moving the cursor working is never for good: tried again next lo
 end);
 
 -- ---------------------------------------------------------------- left button
+-- A tester: "I see the cursor flash again when I release the drag".
+test("a look's end with XIHQ's cursor coming back: one hiding step left for it, Windows' never shown between", function ()
+    local real = package.loaded['modules.ui.cursor'];
+    local take = true;
+    package.loaded['modules.ui.cursor'] = { takeLookStep = function () return take; end };
+    local ok, err = pcall(function ()
+        fresh(0, 0.3);
+        shown = 0;
+        buttons[2] = true; mouse(0x204);
+        eq(shown < 0, true, 'hidden for the look');
+        buttons[2] = nil; mouse(0x205);
+        eq(camera.L.looking, nil);
+        eq(shown, -1, "one step left: the cursor module's");
+        take = false;
+        buttons[2] = true; mouse(0x204);
+        buttons[2] = nil; mouse(0x205);
+        eq(shown, 0, "XIHQ's not coming back: shown");
+    end);
+    package.loaded['modules.ui.cursor'] = real;
+    shown = 0;
+    if not ok then error(err, 0); end
+end);
+
 test('a left press is held back: a plain click is given to the game after, a drag never reaches it', function ()
     fresh(0, 0.3);
     clicks = {};

@@ -415,10 +415,12 @@ end
 
 ---Shows the cursor: Windows keeps a hide count, so this shows until the count says it is visible. That
 ---also mends a cursor left hidden by an earlier load that stopped mid-look (a crash or a reload).
-local function showCursor()
+---upTo: the count to bring it up to (0, shown; -1: one step left, the cursor module's).
+local function showCursor(upTo)
+    upTo = upTo or 0;
     local n, count = 0, M.sys.showCursor(true);
-    while count < 0 and n < 20 do count = M.sys.showCursor(true); n = n + 1; end
-    if count > 0 then count = M.sys.showCursor(false); end   -- it was showing already: leave the count as it was
+    while count < upTo and n < 20 do count = M.sys.showCursor(true); n = n + 1; end
+    if count > upTo then count = M.sys.showCursor(false); end   -- it was there already: leave the count as it was
     L.hidden = 0;
     return count;
 end
@@ -1531,7 +1533,12 @@ local function stop(why)
     L.looking = nil;
     -- back where the press began, before it shows (it never seems to have moved)
     if L.click then putBack(L.click[1], L.click[2]); end
-    showCursor();
+    -- XIHQ's own cursor back after it: the last hiding step is the cursor module's, Windows' never shows between
+    -- (shown here and hidden again at the next frame, it flashed on every release: a tester, 2026-12-09)
+    local okC, cur = pcall(require, 'modules.ui.cursor');
+    local okT, take = false, false;
+    if okC and type(cur) == 'table' and cur.takeLookStep then okT, take = pcall(cur.takeLookStep); end
+    showCursor((okT and take) and -1 or 0);
     -- a button let go where its release never came here: its release is no longer to keep from the game
     if not held(VK_LBUTTON) then L.hiddenDown.l = nil; end
     if not held(VK_RBUTTON) then L.hiddenDown.r = nil; end

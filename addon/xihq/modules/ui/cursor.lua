@@ -360,6 +360,18 @@ end
 ---Gives Windows' cursor back, if XIHQ hid it.
 function M.release() want(false); end
 
+---A look ending (the camera letting go, on the window's thread): true when XIHQ's cursor comes back after it. XIHQ
+---takes the look's last hiding step as its own then, and the camera leaves the cursor hidden by it: Windows' never
+---shows between (shown by the camera and hidden at the next frame, it flashed on every release: a tester, 2026-12-09).
+function M.takeLookStep()
+    local was = M.lookFromXihq;
+    M.lookFromXihq = nil;
+    if was == nil then was = M.owner == 'xihq' and M.want == true; end   -- (a look over before a frame saw it)
+    if not was or M.yielding() or M.padHidden or not inFront() then return false; end
+    M.want, M.hid = true, true;
+    return true;
+end
+
 ---True while XIHQ draws its own cursor (Windows' hidden by XIHQ, not by the game).
 function M.drawing() return M.want == true; end
 
@@ -968,6 +980,9 @@ frame = function (S)
         -- only once held M.STEADY: the camera hears of a press a frame or so after it is down, and then hides the
         -- cursor for a look (Windows' shown meanwhile was the game's finger, a flash)
         local now_ = busy == 'not in the world' or busy == 'looking';
+        -- a look begins: whether XIHQ's cursor showed before it (M.takeLookStep: it comes back at its end)
+        if busy == 'looking' and not afterLook then M.lookFromXihq = M.owner == 'xihq'; end
+        if busy ~= 'looking' then M.lookFromXihq = nil; end
         toWindows(busy, now_, io.WantCaptureMouse and not now_, busy == 'button held');
         M.afterLook = busy == 'looking' or nil;
         return;
