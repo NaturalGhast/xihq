@@ -1396,6 +1396,47 @@ test('a right-click menu opens at the mouse, even with the pad in the windows; o
     if not ok then error(err, 0); end
 end);
 
+test("a menu the mouse opens (one from another menu's row too) doesn't take the pad: no hand, no lit row, till the pad is pressed", function ()
+    local savedNav, savedItem, savedOver, savedClicked = package.loaded['modules.pad.nav'], W.navItem, W.over, imgui.IsItemClicked;
+    local ok, err = pcall(function ()
+        local mouseOn;
+        local nav = { here = true, padAt = 5, cur = '##it0_3', focusRect = { id = '##it0_3' },
+            mouseOver = function () return _G.lastButton == mouseOn; end };
+        package.loaded['modules.pad.nav'] = nav;
+        local navItems, overs = {}, 0;
+        W.navItem = function (id) navItems[#navItems + 1] = id; end
+        W.over = function () overs = overs + 1; return false; end
+        W.openMenu('Move Potion', { { 'Satchel', function () end }, { 'Sack', function () end }, { 'Case', function () end } });
+        eq(W.menu.mouse, true, "the mouse's");
+        eq(nav.cur, nil, 'the pad let go of its place'); eq(nav.focusRect, nil, 'no hand'); eq(nav.wantInit, nil);
+        mouseOn = '##mi3';
+        W.drawMenu();
+        eq(#navItems, 0, "its rows aren't the pad's"); eq(overs, 0, 'lit by the mouse alone');
+        W.drawMenu();
+        eq(W.menu.mouse, true, 'still, the pad untouched');
+        nav.padAt = 6;   -- the pad pressed
+        W.drawMenu();
+        eq(W.menu.mouse, nil); eq(nav.focusTo, '##mi1', 'its first row takes the pad');
+        eq(#navItems, 3, "the rows the pad's now");
+        -- the pad's own X: its menu takes it at once
+        nav.rightNow = true;
+        W.openMenu('Potion', { { 'Use', function () end } });
+        eq(W.menu.mouse, nil); eq(nav.wantInit, true);
+        nav.rightNow, nav.wantInit = nil, nil;
+        -- a dropdown's list: the pad's only when the pad opened it
+        imgui.IsItemClicked = function (b) return b == 0; end
+        W.drop = nil;
+        W.dropdown('##dd', 'Sort', 120, { { key = 'a', label = 'A' } }, 'a', function () end);
+        eq(nav.wantInit, nil, "a mouse click: the list is the mouse's");
+        W.drop = nil; nav.clickNow = true;
+        W.dropdown('##dd', 'Sort', 120, { { key = 'a', label = 'A' } }, 'a', function () end);
+        eq(nav.wantInit, true, 'the pad A: its list takes the pad');
+    end);
+    package.loaded['modules.pad.nav'], W.navItem, W.over, imgui.IsItemClicked = savedNav, savedItem, savedOver, savedClicked;
+    W.menu, W.drop = nil, nil;
+    if not ok then error(err, 0); end
+end);
+
 test('inventory: an item dragged onto a bag\'s tab moves there; Move to asks how many of a stack', function ()
     local mover = require('modules.ui.bagmove');
     local pkt = require('modules.ui.pkt');

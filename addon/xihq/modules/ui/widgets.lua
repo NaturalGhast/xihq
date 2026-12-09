@@ -1054,7 +1054,13 @@ function W.openMenu(title, items)
         if ok and tonumber(x1) and tonumber(y1) then mx, my = x1, y1; end
     end
     W.menu = { x = mx, y = my, title = title, items = items, fresh = true };
-    if byPad then nav.wantInit = true; end   -- its first line takes the pad
+    if byPad then
+        nav.wantInit = true;   -- its first line takes the pad
+    elseif nav and nav.here then
+        -- the mouse's: the pad lets go (no hand, no lit row) till it's pressed with the menu up (W.drawMenu)
+        W.menu.mouse, W.menu.padAt = true, nav.padAt;
+        nav.cur, nav.focusTo, nav.wantInit, nav.focusRect = nil, nil, nil, nil;
+    end
 end
 
 function W.closeMenu() W.menu = nil; end
@@ -1097,6 +1103,13 @@ function W.drawMenu()
     imgui.SetNextWindowFocus();
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoScrollbar,
         ImGuiWindowFlags_NoResize, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+    -- opened by the mouse with the pad in the windows: the mouse's (its rows aren't the pad's, lit by the mouse
+    -- alone) till the pad is pressed, then its first row takes the pad
+    local nav = package.loaded['modules.pad.nav'];
+    if m.mouse and (not (nav and nav.here) or nav.padAt ~= m.padAt) then
+        m.mouse = nil;
+        if nav and nav.here then nav.focusTo = '##mi1'; end
+    end
     if imgui.Begin('###xihq_menu', { true }, flags) then
         local dl = imgui.GetWindowDrawList();
         theme.panel(dl, x, y, x + w, y + h);
@@ -1109,8 +1122,13 @@ function W.drawMenu()
         for i, it in ipairs(m.items) do
             imgui.SetCursorScreenPos({ x + 4 * s, cy });
             imgui.InvisibleButton('##mi' .. i, { w - 8 * s, rowH });
-            W.navItem('##mi' .. i, x + 4 * s, cy, w - 8 * s, rowH);
-            local hover = W.over() and not it[3];
+            local hover;
+            if m.mouse then
+                hover = nav.mouseOver() and not it[3];
+            else
+                W.navItem('##mi' .. i, x + 4 * s, cy, w - 8 * s, rowH);
+                hover = W.over() and not it[3];
+            end
             if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
             if hover and not m.hover then   -- XIV's pointing hand over a row
                 pcall(function () require('modules.ui.cursor').point('link'); end);
@@ -1162,7 +1180,7 @@ function W.dropdown(id, text, width, items, current, pick, opts)
             if opts and opts.rows then d.rows = opts.rows; end
             W.drop, open = d, true;
             local nav = package.loaded['modules.pad.nav'];
-            if nav and nav.here then nav.wantInit = true; end   -- its list takes the pad
+            if nav and nav.here and nav.clickNow then nav.wantInit = true; end   -- opened by the pad: its list takes it
         end
     end
     if open then   -- kept up to date each frame (the field may move with its window)

@@ -36,7 +36,8 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
 
 - It comes on by itself at the first pad button. Chat says **Controller mode on**.
 - **Settings > Controller > Controller mode**, or `/xihq pad on` / `/xihq pad off`. Off: the pad is the
-  game's own.
+  game's own. `/xihq pad on` also switches to Gamepad mode (the cross hotbar), `off` to Mouse mode; chat says
+  which.
 
 ## Default buttons
 

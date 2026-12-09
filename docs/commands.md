@@ -25,7 +25,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq zone [fade on\|off] [title on\|off\|show\|seconds]` | Zone changes: the fade out and in, and the zone name while loading. `title 2` keeps it 2 seconds once you're in; `title show` shows it for where you are now. |
 | `/xihq stop` | Stop every macro running. ([Macro lines](hotbars.md#macro-lines).) |
 | `/xihq targetmark [on\|off \| arrow\|ring\|self on\|off \| size 0.5-2 \| opacity 0.1-1 \| probe]` | The arrow over your target and the ring round it (also in Settings, Party & Targeting > Targeting). `self on` adds a ring under you. `probe` shows the size, height and ground the markers use for your target. |
-| `/xihq pad [on\|off]` | Controller mode on or off. Alone: whether a pad is in use. See [Controller](controller.md). |
+| `/xihq pad [on\|off]` | Controller mode on (Gamepad mode) or off (Mouse mode). Alone: the mode, and whether a pad is in use. See [Controller](controller.md). |
 | `/xihq jump [emote on\|off]` | Whether Space jumps with the `/jump` emote. See [Camera and jump](camera-and-jump.md). |
 | `/xihq target self on\|off` | Whether a left or right click in the world can land on your own character. Off (the default): it goes to whoever is behind you. The party list, F1 and `<me>` always target you. Also in Configuration, Windows. |
 | `/xihq cursor` | Puts the mouse cursor back when it's missing or blank. |

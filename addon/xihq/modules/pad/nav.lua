@@ -572,6 +572,13 @@ function M.onHud()
     return wm ~= nil and wm.drawingHud == true;
 end
 
+---Whether the mouse itself is over the ImGui item just drawn (not the pad's focus standing in for it).
+function M.mouseOver()
+    local f = realHovered or imgui.IsItemHovered;
+    local ok, v = pcall(f);
+    return ok and v == true;
+end
+
 ---The shim taken out (unload).
 function M.unshim()
     if realClicked then imgui.IsItemClicked = realClicked; realClicked = nil; end

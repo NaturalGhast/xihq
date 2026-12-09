@@ -224,6 +224,30 @@ test('off until a pad is used; keyboard players see nothing; its buttons kept fr
     frame({});
 end);
 
+test("/xihq pad on is Gamepad mode (the cross hotbar), off is Mouse mode; saved; the chat line says which", function ()
+    local nav = pad.nav;
+    local had = { away = nav.away, go = nav.go, leave = nav.leave, S = pad.S, save = pad.save, on = pad.on };
+    local saves = 0;
+    nav.away, nav.go, nav.leave = function () end, function () return true; end, function () end;
+    local ok, err = pcall(function ()
+        pad.S, pad.save, pad.on = { input_mode = 'mouse' }, function () saves = saves + 1; end, false;
+        eq(pad.setEnabled(true), true);
+        eq(pad.S.enabled, true); eq(pad.S.input_mode, 'pad', 'on: Gamepad mode'); eq(pad.inUse(), true, 'the cross hotbar');
+        eq(saves > 0, true, 'saved');
+        eq(pad.describe(), 'Controller on: Gamepad mode, waiting for a pad.');
+        pad.on, pad.seenVia = true, 'XInput';
+        eq(pad.describe(), 'Controller on: Gamepad mode, in use (XInput).');
+        pad.setEnabled(false);
+        eq(pad.S.enabled, false); eq(pad.S.input_mode, 'mouse', 'off: Mouse mode'); eq(pad.on, false);
+        eq(pad.describe(), 'Controller off: Mouse mode.');
+        pad.S = nil;
+        eq(pad.setEnabled(true), false, 'no settings: nothing');
+    end);
+    nav.away, nav.go, nav.leave = had.away, had.go, had.leave;
+    pad.S, pad.save, pad.on = had.S, had.save, had.on;
+    eq(ok, true, tostring(err));
+end);
+
 test("an input mode change ends the pad's hold on the windows at once (to the mouse: its place, nav, what it holds; to the pad: the windows again); the old auto too", function ()
     local nav = pad.nav;
     local had = { away = nav.away, go = nav.go, leave = nav.leave, S = pad.S };

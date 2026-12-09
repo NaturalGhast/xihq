@@ -1316,13 +1316,12 @@ ashita.events.register('command', 'xihq_command', function (e)
             say((cur == 'pad' and 'Gamepad mode' or cur == 'mouse' and 'Mouse mode' or 'Mouse mode (not chosen)') .. '.');
             return;
         end
+        -- /xihq pad on|off: Gamepad mode (the cross hotbar) or Mouse mode, as the Settings switch
         if args[3] and args[3]:any('on', 'off') and type(S) == 'table' then
-            S.enabled = args[3]:any('on');
-            if not S.enabled then p.on = false; end
+            p.setEnabled(args[3]:any('on'));
             save();
         end
-        say(('Controller mode %s%s.'):format((type(S) ~= 'table' or rawget(S, 'enabled') ~= false) and 'on' or 'off',
-            p.on and (', in use (' .. tostring(p.seenVia) .. '), ' .. p.context) or ', waiting for a pad'));
+        say(p.describe());
     elseif args[2]:any('cursor') and args[3] and args[3]:any('size') then
         -- /xihq cursor size [n|auto]: XIHQ's cursors at n% of their HUD size, or Auto (with the HUD)
         local u, cur = xui.settings.ui, require('modules.ui.cursor');

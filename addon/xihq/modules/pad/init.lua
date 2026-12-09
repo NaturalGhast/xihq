@@ -672,6 +672,23 @@ function M.setInputMode(v)
     return true;
 end
 
+---Controller mode on or off (/xihq pad on|off): on is Gamepad mode (the cross hotbar), off Mouse mode; saved.
+function M.setEnabled(on)
+    if type(M.S) ~= 'table' then return false; end
+    M.S.enabled = on == true;
+    if not M.S.enabled then M.on = false; end
+    M.setInputMode(on and 'pad' or 'mouse');
+    if M.save then pcall(M.save); end
+    return true;
+end
+
+---/xihq pad's chat line: on or off, the input mode, a pad in use or not.
+function M.describe()
+    local mode = M.inputMode() == 'pad' and 'Gamepad mode' or 'Mouse mode';
+    if type(M.S) == 'table' and rawget(M.S, 'enabled') == false then return ('Controller off: %s.'):format(mode); end
+    return ('Controller on: %s, %s.'):format(mode, M.on and ('in use (' .. tostring(M.seenVia) .. ')') or 'waiting for a pad');
+end
+
 ---The quick switch: to Gamepad from the mouse's HUD, else to Mouse & keyboard. Returns the new mode.
 function M.flipInputMode()
     local to = M.inUse() and 'mouse' or 'pad';
