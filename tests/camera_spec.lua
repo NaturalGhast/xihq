@@ -636,6 +636,23 @@ test('steer autorun: the keys run with auto-run, exactly where the camera looks,
     k = keys({ 0x11, 0x20 });                                -- W and D: forward and to the right
     near(af.dx, math.cos(ahead - math.pi / 4), 'a diagonal'); near(af.dy, math.sin(ahead - math.pi / 4));
     eq(k[0x20], 0, 'D kept from the game too');
+    -- Retail: A and D ran it sideways still facing ahead. Faced the way it runs (the run sent a frame before),
+    -- turning to it at FACE_RATE: snapped to each way, it jerked.
+    local function step(held, n) for _ = 1, n or 1 do clock = clock + 0.05; keys(held); end end
+    local turn = camera.FACE_RATE * 0.05;
+    step({ 0x11, 0x20 });
+    near(player.yaw, camera.headingFor(camera.O.yaw - turn), 'W and D: turning toward the diagonal, not snapped');
+    step({ 0x11, 0x20 });
+    near(player.yaw, camera.headingFor(camera.O.yaw - math.pi / 4), 'then faced along it');
+    step({ 0x20 }, 3);
+    near(af.dx, math.cos(ahead - math.pi / 2), 'D alone: to the right'); near(af.dy, math.sin(ahead - math.pi / 2));
+    near(player.yaw, camera.headingFor(camera.O.yaw - math.pi / 2), 'and faced to the right');
+    step({ 0x1E }, 2);
+    eq(math.abs(camera.L.faceOff - math.pi / 2) > 0.5, true, 'A alone: still turning round');
+    step({ 0x1E }, 7);
+    near(player.yaw, camera.headingFor(camera.O.yaw + math.pi / 2), 'then faced to the left');
+    step({ 0x11 }, 6);
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'W again: ahead');
     keys({});
     eq(af.running, 0, 'keys let go: stops');
     keys({ 0x11 });

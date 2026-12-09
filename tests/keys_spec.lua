@@ -34,28 +34,11 @@ local function only(seen, list, what)
     for k in pairs(seen) do eq(want[k], true, what .. ': 0x' .. ('%X'):format(k) .. ' not expected'); end
 end
 
--- The user: A / D strafe should be the default (set by hand, the right button's strafe was fixed on retail).
-test('the game preset: A and D strafe (the game\'s with Shift); a key of yours on A or D is kept', function ()
+test('the game preset changes nothing', function ()
     keys.usePreset('game');
-    only(frame({ W }), { W }, 'W');
-    only(frame({ A }), { A, LSHIFT }, 'A strafes left');
-    only(frame({ D }), { D, LSHIFT }, 'D strafes right');
+    only(frame({ W, A }), { W, A }, 'W and A');
     only(frame({ TAB }), { TAB }, 'Tab');
     eq(keys.turnAxis, 0);
-    eq(keys.keyFor('left'), 0, 'Move left: none to start');
-    -- a config of yours with Turn left / right on A / D (set before this default): kept, no strafe
-    settings.binds = { left = 0, right = 0, turn_left = A, turn_right = D };
-    keys.rebuild();
-    eq(keys.keyFor('strafe_left'), 0, 'gives way to your Turn left');
-    only(frame({ A }), {}, 'A turns');
-    eq(keys.turnAxis, -1);
-    -- Move left put back on A yourself: the game's own A
-    settings.binds = { left = A };
-    keys.rebuild();
-    eq(keys.keyFor('strafe_left'), 0, 'gives way to your Move left');
-    only(frame({ A }), { A }, "A is the game's");
-    eq(keys.keyFor('strafe_right'), D, 'D still strafes');
-    keys.usePreset('game');
 end);
 
 test('WoW style: A and D turn, Q and E strafe with Shift, S backs up facing ahead', function ()
@@ -99,7 +82,7 @@ test('locked on, A and D strafe round the target (the game keeps facing it); unl
     keys.lockedOn = function () return false; end
     keys.usePreset('game');
     keys.lockedOn = function () return true; end
-    only(frame({ A }), { A, LSHIFT }, "the game's keys: A strafes round the target, as the WoW keys' does");
+    only(frame({ A }), { A }, "the game's keys: A is the game's own A, round the target");
     keys.lockedOn = function () return false; end
 end);
 

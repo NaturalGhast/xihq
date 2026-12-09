@@ -1371,8 +1371,28 @@ function M.steerPitch() return (S and S.steer == 'keys') and O.pitch or nil; end
 -- the camera, in a quick turn the model looked up to 44 degrees off the way it was going for a frame or two,
 -- and the game played its feet coming together before running on (a clip, 0.45 s, after a 180), though it
 -- never stopped moving. So while steering runs it, the model faces the way it is being run this frame.
+-- Retail: run sideways (A / D), the character snapped to each way. The keys' part of the facing (the run's angle off
+-- the camera it was sent from) turns at FACE_RATE (radians a second); the mouse's part stays exact. A new steer,
+-- after FACE_GAP without one, starts where it should face.
+M.FACE_RATE, M.FACE_GAP = 3 * math.pi, 0.25;
+
 ---The camera yaw the character faces while the right button steers.
-function M.steerFacing() return ((L.steerRun or L.steerOwn) and L.runYawNow) or O.yaw; end
+function M.steerFacing()
+    local run = (L.steerRun or L.steerOwn) and L.runYawNow;
+    local want = run and (L.runKeyNow or 0) or 0;
+    local base = run and wrapAngle(run - want) or O.yaw;
+    local t = M.sys.now();
+    local f, dt = L.faceOff, t - (L.faceT or -math.huge);
+    if f == nil or dt > M.FACE_GAP then
+        f = want;
+    else
+        local d = wrapAngle(want - f);
+        local step = M.FACE_RATE * dt;
+        f = (math.abs(d) <= step) and want or wrapAngle(f + (d > 0 and step or -step));
+    end
+    L.faceOff, L.faceT = f, t;
+    return wrapAngle(base + f);
+end
 
 ---How the right button and S back up: 'hook' (S to the game with Shift, its turning held off by lib/facinghold
 ---as when locked on: it walks back, facing the way the camera looks), 'autorun' (runs straight back; also when the
@@ -2224,6 +2244,7 @@ function M.key_state(e)
             if not L.steerOwn then debug.log("steer: the player's auto-run, where the camera looks"); end
             L.steerOwn = true;
             L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before
+            L.runKeyNow, L.runKeySent = 0, 0;
         elseif L.steerOwn then
             L.steerOwn = nil;
             if not L.steerRun then L.runYawNow, L.runYawSent = nil, nil; end
@@ -2233,7 +2254,13 @@ function M.key_state(e)
         elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;
-            L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before
+            -- faced the way it runs (a strafe turns it sideways, as XIV's): faced along the camera, A and D ran it
+            -- sideways facing ahead (retail, 2026-12-09). Backing up still faces ahead. The game moves along the one
+            -- sent before.
+            local key = fwd < 0 and 0 or math.atan2(-side, fwd);
+            local runYaw = wrapAngle(O.yaw + key);
+            L.runKeyNow, L.runKeySent = L.runYawSent and (L.runKeySent or 0) or key, key;
+            L.runYawNow, L.runYawSent = L.runYawSent or runYaw, runYaw;
             if tracing then
                 debug.log('steer keys: fwd %d side %d: auto-run toward %.3f (camera yaw %.3f)', fwd, side,
                     wrapAngle(O.yaw + math.pi + math.atan2(-side, fwd)), O.yaw);
