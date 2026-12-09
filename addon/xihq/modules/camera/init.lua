@@ -1007,6 +1007,13 @@ local NEAR_ACCEL = 20;    -- yalms a second, each second, it speeds up moving ba
 -- (1.7 yalms, where in the open it moved it not at all): learnt meanwhile as its nudge, so only more is a wall.
 local LOCK_SWING = 0.3;
 M.LOCK_SWING = LOCK_SWING;
+-- Locked on, the game's lock camera sets the camera where it wants it each frame, between XIHQ's writes at begin
+-- and end (only XIHQ's is drawn). Off to the side of the camera held, that is no wall, and no room either: its
+-- distance from the head says nothing about XIHQ's line (a camtrace, 2026-12-09: the pad's stick panning locked on,
+-- the game's camera 5 yalms to the side and a little nearer, read as a wall 43 frames running: the view pulled in
+-- from 6.4 to 3.1 yalms). Only a move under LOCK_ACROSS yalms off the line is read, locked on.
+local LOCK_ACROSS = 0.5;
+M.LOCK_ACROSS = LOCK_ACROSS;
 local NEAR_SPEED = 10;    -- and no faster than this
 local VIEW_TURN  = 0.01;  -- radians of turn, yalms of zoom or of the character moving that change the view
 M.VIEW_TURN = VIEW_TURN;
@@ -1126,8 +1133,11 @@ local function apply(phase)
             -- than the game's own nudge here (O.nudge: how far in it has been moving the camera, frames without one).
             -- (only inward nudges count: one up a slope moves it out; the first frame held learns it, unless a
             -- big pull says a wall)
+            local lockCam = lockNow and across > LOCK_ACROSS;   -- the game's lock camera off to the side
             local wall;
-            if lockSwing then
+            if lockCam then
+                wall = false;
+            elseif lockSwing then
                 wall = false;   -- the game's lock camera: its pull learnt as the nudge
                 O.nudge = O.nudge and math.min(0, O.nudge + (pull - O.nudge) * NUDGE_EASE) or math.min(pull, 0);
             elseif O.nudge == nil then
@@ -1142,7 +1152,7 @@ local function apply(phase)
             -- every frame, until the view changed).
             -- The game moving it out a little frame after frame from where it is held: no wall there either (it
             -- stayed in the head, the game easing it out 0.08 a frame, until the view changed). It eases out.
-            if not wall and O.near and pull > OUT_NUDGE then
+            if not wall and not lockCam and O.near and pull > OUT_NUDGE then
                 O.outFrames = (O.outFrames or 0) + 1;
                 if O.outFrames >= OUT_FRAMES and O.pullView then
                     debug.log('collision: the game keeps moving the camera out from %.2f: room there', O.near);
@@ -1151,7 +1161,7 @@ local function apply(phase)
             else
                 O.outFrames = 0;
             end
-            if not wall and O.near and pull > BIG_PULL then
+            if not wall and not lockCam and O.near and pull > BIG_PULL then
                 local room = math.min(O.dist, gameDist - WALL_NEAR);
                 if room > O.near then
                     debug.log('collision: the game moved the camera out to %.2f: room there, out from %.2f', gameDist, O.near);
@@ -1161,7 +1171,7 @@ local function apply(phase)
             if M.trace and M.sys.now() < M.trace then
                 debug.log('trace: wrote %.2f (held %.2f near %s) game at %.2f (%+.3f) in %+.3f across %.3f (nudge %+.3f)%s',
                     wd, O.dist, O.near and ('%.2f'):format(O.near) or '-', gameDist, pull, along, across, O.nudge or 0,
-                    wall and ' WALL' or '');
+                    wall and ' WALL' or (lockCam and ' (lock camera)' or ''));
             end
             if wall then
                 local gd = math.max(gameDist, NEAR_MIN);

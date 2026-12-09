@@ -2396,6 +2396,40 @@ test("walls: the game's lock camera on lock-on, and moving the camera every fram
     camera.O.nudge, camera.O.lockWas, camera.O.lockSwing = nil, nil, nil;
 end);
 
+-- A camtrace (2026-12-09): the pad's stick panning locked on, the game's lock camera 5 yalms to the side of the
+-- camera held and a little nearer the head, read as a wall frame after frame: the view pulled in from 6.4 to 3.1.
+test("walls: locked on, the game's lock camera off to the side is no wall, however near; straight in still is", function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    camera.update(); camera.beginScene(true); camera.endScene(true);
+    af.lockedOn = 1;
+    for _ = 1, 40 do                                                -- past the lock-on swing
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true); camera.endScene(true);
+    end
+    local held;
+    for i = 1, 60 do
+        clock = clock + 1 / 60;
+        camera.update(); camera.beginScene(true);
+        local c, f = getCam();
+        local yaw, pitch, d = orbit.angles(c, f);
+        setCam(orbit.position(f, yaw + 0.9, pitch, d - 0.17 - 0.01 * i), f);   -- its own place: aside, nearer
+        camera.endScene(true);
+        held = held or (camera.O.near and i);
+    end
+    eq(held, nil, 'never held in by it');
+    camera.update(); camera.beginScene(true);
+    local c, f = getCam();
+    local yaw, pitch, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw, pitch, d - 4), f);                -- a wall, straight in
+    camera.endScene(true);
+    eq(camera.O.near ~= nil, true, 'a wall locked on is still one');
+    af.lockedOn = 0;
+    camera.O.near, camera.O.pullView, camera.O.wallAt = nil, nil, nil;
+    camera.O.nudge, camera.O.lockWas, camera.O.lockSwing = nil, nil, nil;
+end);
+
 test('walls: zoomed out past a steady game nudge (0.14 in, 0.07 across), the camera comes out', function ()
     fresh(0, 0.3);
     buttons[2] = true; mouse(0x204); camera.update();
