@@ -717,11 +717,15 @@ M.def = { id = 'auction', title = 'Auction House', w = 1120, h = 660, x = 0.20, 
     -- (your sales asked once per opening: reset as it opens; the close button is clicked before the body draws)
     onOpen = function () V.asked = false; end,
     onClose = function () ahsearch.clear(); pcall(ahgame.close); end,
-    canOpen = function () return auction.here(); end,          -- only in a zone with an auction house (every server)
+    canOpen = function ()   -- only in a zone with an auction house (every server), with the items readable
+        if not auction.itemsReadable() then return false, auction.NO_ITEMS; end
+        return auction.here();
+    end,
     visible = function () return auction.available(); end };   -- (a client XIHQ can't read: the game's own menu)
 
 ---A menu entry for it: whether it is greyed, and why (its tooltip).
 function M.off()
+    if not auction.itemsReadable() then return true, auction.NO_ITEMS; end
     if not auction.available() then return true, nil; end
     local ok, why = auction.here();
     if ok then return false, nil; end

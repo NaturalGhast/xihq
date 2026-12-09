@@ -182,9 +182,40 @@ end
 
 ---Whether XIHQ's Auction House can serve here: XI Forever, or a client whose menu XIHQ can read.
 function M.available()
+    if not M.itemsReadable() then return false; end
     if M.route() == 'own' then return true; end
     local ok, ready = pcall(function () return M.game().ready(); end);
     return ok and ready == true;
+end
+
+-- The items' names, levels and icons come from Ashita's resources (GetItemById). An Ashita that can't parse the
+-- game's item files (retail's of 2026-12-03 under Ashita 4.3: GetItemById nil) leaves XIHQ's window nameless,
+-- so the game's own menu is used until it can (tried again on every zone).
+M.PROBE = { 16640, 12576 };   -- Bronze Axe (weapons), Bronze Harness (armour)
+M.UNREADABLE = "Auction House: Ashita can't read this game's item data yet. Using the game's own menu.";
+M.NO_ITEMS = "Ashita can't read item data yet: talk to an Auction Counter.";
+M.itemRes = function (id) return require('modules.ui.game').itemRes(id); end
+M.chat = function (msg) local chat = require('chat'); print(chat.header('XIHQ'):append(chat.message(msg))); end
+
+---Whether Ashita reads the game's items (M.PROBE named). Asked once per zone; the first no says so in chat,
+---once a session.
+function M.itemsReadable()
+    local okZ, zone = pcall(M.zone);
+    zone = okZ and zone or -1;
+    if M.readable ~= nil and M.readZone == zone then return M.readable; end
+    local yes = true;
+    for _, id in ipairs(M.PROBE) do
+        local ok, r = pcall(M.itemRes, id);
+        local name = ok and r and require('modules.ui.game').text(r.Name) or '';
+        if name == '' then yes = false; end
+    end
+    M.readable, M.readZone = yes, zone;
+    debug.log('auction: item data %s (zone %s)', yes and 'readable' or "NOT readable: the game's own menu", tostring(zone));
+    if not yes and not M.toldUnreadable then
+        M.toldUnreadable = true;
+        pcall(M.chat, M.UNREADABLE);
+    end
+    return yes;
 end
 
 ---An Auction Counter in the zone (an entity by that name).

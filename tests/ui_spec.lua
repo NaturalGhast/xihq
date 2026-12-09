@@ -5802,6 +5802,7 @@ test('search server: a category asked over a socket, answered in pages of 20; hi
 end);
 
 test('auction: fee, listing, bids, your sales and taking back, as 0x04E; answers kept from the game', function ()
+    require('modules.ui.auction').itemRes, require('modules.ui.auction').readable = function () return { Name = { 'Bronze Axe' } }; end, nil   -- item data readable
     local auction = require('modules.ui.auction');
     local clock = 10;
     local realNow = auction.now;
@@ -5874,6 +5875,7 @@ test('auction: fee, listing, bids, your sales and taking back, as 0x04E; answers
 end);
 
 test('Auction House window: every tab draws; categories, items, history; an auction counter opens it', function ()
+    require('modules.ui.auction').itemRes, require('modules.ui.auction').readable = function () return { Name = { 'Bronze Axe' } }; end, nil   -- item data readable
     local aw = require('modules.ui.windows.auction');
     local ahs = require('modules.ui.ahsearch');
     local auction = require('modules.ui.auction');

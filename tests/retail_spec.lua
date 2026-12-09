@@ -33,6 +33,8 @@ local function back()
     SP.reset();
 end
 
+-- Ashita reads the game's items (auction.itemsReadable): its own test below turns that off
+require('modules.ui.auction').itemRes = function () return { Name = { 'Bronze Axe' } }; end
 local sent = {};
 pkt.out = function (id, t) sent[#sent + 1] = { id = id, t = t }; return true; end
 
@@ -163,6 +165,55 @@ local function counterOpens(A)
     A.packet_in(e);
     return e;
 end
+
+test("Auction House: Ashita can't read the game's items: the game's own menu, said once; back by itself once it can", function ()
+    package.loaded['imgui'] = package.loaded['imgui'] or setmetatable({}, { __index = function () return function () return 0; end; end });
+    local A = require('modules.ui.auction');
+    local G = require('modules.ui.ahgame');
+    local win = require('modules.ui.windows.auction');
+    local save = { A.itemRes, A.chat, A.zone, A.enabled, A.onOpen, G.ready, A.counterIn, A.now };
+    local readable, zone, said, opened, asked = false, 245, {}, 0, {};
+    A.itemRes = function (id) asked[#asked + 1] = id; return readable and { Name = { 'Bronze Axe' } } or nil; end
+    A.chat = function (m) said[#said + 1] = m; end
+    A.zone = function () return zone; end
+    A.counterIn = function () return false; end
+    A.now = function () return 1000; end
+    A.enabled, A.onOpen = true, function () opened = opened + 1; end
+    G.ready = function () return true; end
+    A.readable, A.toldUnreadable, A.hereAt = nil, nil, nil;
+    for _, srv in ipairs({ { 'retail', nil, false }, { 'XI Forever', 'pol.exe --server 127.0.0.1', true } }) do
+        on(srv[2], srv[3]);
+        A.readable = nil;
+        readable = false;
+        eq(A.available(), false, srv[1] .. ': unreadable: off');
+        eq(asked[1], A.PROBE[1], srv[1] .. ': a weapon asked');
+        local e = counterOpens(A);
+        eq(e.blocked, false, srv[1] .. ': the game\'s menu opens'); eq(opened, 0, srv[1] .. ': XIHQ\'s window not');
+        eq(G.active, false, srv[1] .. ': not hidden, nothing browsed');
+        local off, why = win.off();
+        eq(off, true, srv[1] .. ': greyed'); eq(why, A.NO_ITEMS, srv[1] .. ': its tooltip');
+        local may, why2 = win.def.canOpen();
+        eq(may, false); eq(why2, A.NO_ITEMS, srv[1] .. ': a keybind: says why');
+    end
+    eq(#said, 1, 'said once a session'); eq(said[1], A.UNREADABLE);
+    local n = #asked;
+    A.available(); A.available();
+    eq(#asked, n, 'asked once per zone');
+    -- an Ashita that reads them: back on the next zone
+    readable, zone = true, 246;
+    eq(A.available(), true, 'readable: XIHQ\'s window again');
+    local e = counterOpens(A);
+    eq(e.blocked, true, 'Forever: XIHQ\'s window'); eq(opened, 1);
+    eq((win.off()), false, 'not greyed');
+    eq(#said, 1, 'nothing more said');
+    -- a name that comes back empty counts as unreadable
+    A.itemRes = function () return { Name = { '' } }; end
+    zone = 247;
+    eq(A.itemsReadable(), false, 'empty names');
+    A.itemRes, A.chat, A.zone, A.enabled, A.onOpen, G.ready, A.counterIn, A.now = save[1], save[2], save[3], save[4], save[5], save[6], save[7], save[8];
+    A.readable, A.toldUnreadable, A.hereAt = nil, nil, nil;
+    back();
+end);
 
 test('Auction House on the live game: XIHQ\'s window over the game\'s own menu when it can read it, else the game\'s', function ()
     local A = require('modules.ui.auction');
