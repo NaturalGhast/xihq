@@ -309,35 +309,105 @@ local function drawBlock(win, ctx, side)
 end
 
 M.PILL_DX, M.PILL_DY = 64, 24;   -- (unscaled) the hotbar help's names: how far out from a diamond's middle
+M.PILL_MAXW = 136;               -- (unscaled) a name's pill at most this wide: smaller, else cut short
+M.PILL_GAP = 4;                  -- (unscaled) between two pills, past their glows
+M.PILL_SIZES = { 12, 10.5 };
 
----Hotbar help: the names of a diamond's four as pills in its shape, centred on cx, cy (drawn over everything).
-function M.namePills(dl, cx, cy, s, side, face)
+---A name fitted in a pill at most maxW wide (measure(text, size): w, h): its text, size, w, h. Smaller first, then
+---cut short with "...".
+function M.fitName(name, maxW, s, measure)
+    local pad = 16 * s;
+    for _, sz in ipairs(M.PILL_SIZES) do
+        local tw, th = measure(name, sz);
+        if tw + pad <= maxW then return name, sz, tw, th; end
+    end
+    local sz = M.PILL_SIZES[#M.PILL_SIZES];
+    local cut = name;
+    while #cut > 1 do
+        cut = cut:sub(1, #cut - 1):gsub('[%s:,%-]+$', '');
+        local t = cut .. '...';
+        local tw, th = measure(t, sz);
+        if tw + pad <= maxW then return t, sz, tw, th; end
+    end
+    local tw, th = measure(name, sz);
+    return name, sz, tw, th;
+end
+
+---The names' pills of diamonds side by side (centres: { { cx, face } }), above bottom: each in its arm's place,
+---none over another (a row's pushed apart as little as it takes, around where they'd be). nameOf(i): slot i's
+---name. Returns { { name, size, tw, th, x0, y0, x1, y1 } }.
+function M.pillLayout(centres, bottom, s, nameOf, measure)
     local xb = xbar();
-    for i = face and 5 or 1, face and 8 or 4 do
+    measure = measure or function (t, sz) return W.measure(t, sz, true); end
+    local rows, all, hMax = { [-1] = {}, [0] = {}, [1] = {} }, {}, 0;
+    for _, c in ipairs(centres) do
+        for i = c[2] and 5 or 1, c[2] and 8 or 4 do
+            local name = nameOf(i);
+            if name and name ~= '' then
+                local d = ARM[xb.ORDER[i]];
+                local text, size, tw, th = M.fitName(name, M.PILL_MAXW * s, s, measure);
+                local it = { name = text, size = size, tw = tw, th = th, w = tw + 16 * s, h = th + 6 * s,
+                    want = c[1] + d[1] * M.PILL_DX * s, row = d[2] };
+                hMax = math.max(hMax, it.h);
+                table.insert(rows[d[2]], it);
+                all[#all + 1] = it;
+            end
+        end
+    end
+    local gap = (M.PILL_GAP + 4) * s;   -- (4: the two glows)
+    local dy = math.max(M.PILL_DY * s, hMax + gap);
+    local cy = bottom - dy - hMax / 2;
+    for r, list in pairs(rows) do
+        table.sort(list, function (a, b) return a.want < b.want; end);
+        -- runs of pills side by side, each run as near where its pills would be as it can (their mean)
+        local runs = {};
+        for _, it in ipairs(list) do
+            local run = { items = { it }, n = 1, total = it.w, sum = it.want - it.w / 2 };
+            run.x = run.sum;
+            while #runs > 0 and runs[#runs].x + runs[#runs].total + gap > run.x do
+                local p = table.remove(runs);
+                p.sum = p.sum + run.sum - (p.total + gap) * run.n;
+                p.n, p.total = p.n + run.n, p.total + gap + run.total;
+                for _, x in ipairs(run.items) do p.items[#p.items + 1] = x; end
+                p.x = p.sum / p.n;
+                run = p;
+            end
+            runs[#runs + 1] = run;
+        end
+        local yc = cy + r * dy;
+        for _, run in ipairs(runs) do
+            local x = run.x;
+            for _, it in ipairs(run.items) do
+                it.x0, it.x1, it.y0, it.y1 = x, x + it.w, yc - it.h / 2, yc + it.h / 2;
+                x = it.x1 + gap;
+            end
+        end
+    end
+    return all;
+end
+
+---Hotbar help: the held side's names as pills around its diamonds (centres), above bottom (drawn over everything).
+function M.namePills(dl, centres, bottom, s, side)
+    local xb = xbar();
+    local list = M.pillLayout(centres, bottom, s, function (i)
         local set, n = xb.ref(side, i);
         local slot = hotbar().get(set, n);
-        local name = slot and slot.name;
-        if name and name ~= '' then
-            local d = ARM[xb.ORDER[i]];
-            local px, py = cx + d[1] * M.PILL_DX * s, cy + d[2] * M.PILL_DY * s;
-            local tw, th = W.measure(name, 12, true);
-            local w, h = tw + 16 * s, th + 6 * s;
-            dl:AddRectFilled({ px - w / 2 - 2 * s, py - h / 2 - 2 * s }, { px + w / 2 + 2 * s, py + h / 2 + 2 * s },
-                theme.u32({ 0.30, 0.60, 1.00 }, 0.25), h / 2 + 2 * s);
-            dl:AddRectFilled({ px - w / 2, py - h / 2 }, { px + w / 2, py + h / 2 }, theme.u32({ 0.07, 0.20, 0.45 }, 0.92), h / 2);
-            dl:AddRect({ px - w / 2, py - h / 2 }, { px + w / 2, py + h / 2 }, theme.u32({ 0.45, 0.72, 1.00 }, 0.8), h / 2, 0, 1 * s);
-            W.textCentre(dl, px, py - th / 2, name, { 1, 1, 1, 1 }, 12, true);
-        end
+        return slot and slot.name;
+    end);
+    for _, p in ipairs(list) do
+        local h, px, py = p.y1 - p.y0, (p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2;
+        dl:AddRectFilled({ p.x0 - 2 * s, p.y0 - 2 * s }, { p.x1 + 2 * s, p.y1 + 2 * s },
+            theme.u32({ 0.30, 0.60, 1.00 }, 0.25), h / 2 + 2 * s);
+        dl:AddRectFilled({ p.x0, p.y0 }, { p.x1, p.y1 }, theme.u32({ 0.07, 0.20, 0.45 }, 0.92), h / 2);
+        dl:AddRect({ p.x0, p.y0 }, { p.x1, p.y1 }, theme.u32({ 0.45, 0.72, 1.00 }, 0.8), h / 2, 0, 1 * s);
+        W.textCentre(dl, px, py - p.th / 2, p.name, { 1, 1, 1, 1 }, p.size, true);
     end
 end
 
 ---Hotbar help on: the names of what's held over it (its two diamonds at x0 and x1, their middles; the bar's top).
 local function helpOver(side, x0, x1, top, s)
     if not side or xbar().opt('xb_names', true) == false then return; end
-    local dl = imgui.GetForegroundDrawList();
-    local cy = top - (M.PILL_DY * 1.5 + 14) * s;
-    M.namePills(dl, x0, cy, s, side, false);
-    M.namePills(dl, x1, cy, s, side, true);
+    M.namePills(imgui.GetForegroundDrawList(), { { x0, false }, { x1, true } }, top - 14 * s, s, side);
 end
 
 ---The set's label: "SET 5" (one line, digits from the number itself).
@@ -629,9 +699,9 @@ local function drawWx(side)
             end
         end);
         if lit and xb.opt('xb_names', true) ~= false then
-            local dl = imgui.GetForegroundDrawList();
-            local cy = top - (M.PILL_DY * 1.5 + 14) * s;
-            for k, face in ipairs(faces) do M.namePills(dl, xs[k], cy, s, side, face); end
+            local centres = {};
+            for k, face in ipairs(faces) do centres[k] = { xs[k], face }; end
+            M.namePills(imgui.GetForegroundDrawList(), centres, top - 14 * s, s, side);
         end
     end;
 end

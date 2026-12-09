@@ -1333,6 +1333,47 @@ test("the D-pad walks a settings page row by row: tick boxes (on or off), dropdo
     eq(nav.nearest(items, items[2], 'left').id, 'list', 'left: the list');
 end);
 
+test("the cross hotbar's name pills never overlap: long names (Natghast's SMN / WHM set 1) pushed apart in their rows, shrunk, else cut short; WXHB beside it too", function ()
+    local cb = require('modules.ui.windows.crossbar');
+    local function measure(t, sz) return #t * sz * 0.56, sz * 1.15; end   -- (a font's widths, about)
+    local function overlap(a, b) return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1; end
+    local sets = {
+        -- ORDER: up, right, down, left, y, b, a, x (the screenshots' L2 and R2 sides)
+        L2 = { 'Cure III', 'Cure II', 'Cure', 'Regen', 'Protect II', 'Shell II', 'Stoneskin', 'Blink' },
+        R2 = { 'Ifrit', 'Garuda', 'Titan', 'Shiva', 'Blood Pact: Rage', 'Blood Pact: Ward', 'Assault', 'Release' },
+        long = { 'Blood Pact: Ward', 'Blood Pact: Rage', 'Elemental Siphon', "Avatar's Favor", 'Healing Ruby II',
+            'Spirit Taker', 'Blood Pact: Rage', 'Mana Cede' },
+    };
+    for _, sc in ipairs({ 1, 1.5, 2 }) do
+        local gapX = (cb.DIAMOND + cb.PAIR) * sc;
+        for name, names in pairs(sets) do
+            local list = cb.pillLayout({ { 400, false }, { 400 + gapX, true } }, 300, sc, function (i) return names[i]; end, measure);
+            eq(#list, 8, name .. ': all eight');
+            for i = 1, #list do
+                local a = list[i];
+                eq(a.x1 - a.x0 <= cb.PILL_MAXW * sc + 1e-6, true, name .. ': no wider than its most: ' .. a.name);
+                eq(a.y1 <= 300, true, name .. ': above the bar');
+                for j = i + 1, #list do
+                    eq(overlap(a, list[j]), false, ('%s at %s: "%s" over "%s"'):format(name, sc, a.name, list[j].name));
+                end
+            end
+        end
+        -- with a WXHB's two diamonds beside: four in a row
+        local four = cb.pillLayout({ { 400, false }, { 400 + gapX, true }, { 400 + 2 * gapX, false }, { 400 + 3 * gapX, true } },
+            300, sc, function (i) return sets.long[i]; end, measure);
+        for i = 1, #four do for j = i + 1, #four do eq(overlap(four[i], four[j]), false, 'four diamonds'); end end
+    end
+    -- short names stay where they were (each at its arm)
+    local list = cb.pillLayout({ { 400, false } }, 300, 1, function (i) return ({ 'Cure', 'Blink', 'Regen', 'Haste' })[i]; end, measure);
+    for _, p in ipairs(list) do
+        local cx = (p.x0 + p.x1) / 2;
+        eq(cx == 400 or math.abs(math.abs(cx - 400) - cb.PILL_DX) < 1e-6, true, 'in its place: ' .. p.name);
+    end
+    local t, sz = cb.fitName('Blood Pact: Ward', 60, 1, measure);
+    eq(sz, cb.PILL_SIZES[#cb.PILL_SIZES], 'smaller first'); eq(t:sub(-3), '...', 'then cut short');
+    eq(cb.fitName('Cure', 136, 1, measure), 'Cure', 'a short one whole');
+end);
+
 test("the pad's own button names in the cross hotbar's labels: LT / RT on an Xbox pad, L2 / R2 on a PlayStation's", function ()
     local cb = require('modules.ui.windows.crossbar');
     local fam0 = cb.family;
