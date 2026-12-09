@@ -862,6 +862,42 @@ test('mogLike: a Moogle near and hardly anyone else', function ()
     P.entity = was;
 end);
 
+test('first jumps after a load: none until it has settled, nor while nobody is loaded about', function ()
+    reset(); clock = 80;
+    local wasZ = J.zoning;
+    local z = { zone = 234, mog = false, zoning = function () return false; end, arrivedAt = 79.5,
+        clock = function () return clock; end };
+    J.zoning = function () return z; end
+    local ok, why = J.press();
+    eq(ok, false, 'just arrived: no jump'); eq(why, 'just arrived');
+    clock = 79.5 + J.SETTLE_AFTER + 0.1;
+    eq(J.press(), true, 'settled: jumps');
+    clock = clock + 3 * J.RISE; J.frame(); J.frame();
+    -- XIHQ loaded mid-session (no zone-in): nobody about yet is not known, so no jump
+    z.zone, z.arrivedAt = nil, nil;
+    local wasM = J.mogLike;
+    J.mogLike = function () return nil; end
+    ok, why = J.press();
+    eq(ok, false, 'nobody about yet'); eq(why:find('not known') ~= nil, true, why);
+    -- a zone with no Mog House: no look round needed
+    z.hasMogHouse = function () return false; end
+    z.currentZone = function () return 128; end
+    eq(J.press(), true, 'no Mog House in this zone: jumps');
+    clock = clock + 3 * J.RISE; J.frame(); J.frame();
+    J.mogLike, J.zoning = wasM, wasZ;
+end);
+
+test('mogLike: nobody loaded about yet is not known', function ()
+    local was = P.entity;
+    P.entity = function () return {
+        GetRenderFlags0 = function (_, i) return i == 5 and 0x200 or 0; end,
+        GetName = function (_, i) return i == 5 and 'Me' or ''; end,
+        GetLocalPositionX = function () return 0; end, GetLocalPositionY = function () return 0; end,
+    }; end
+    eq(J.mogLike(), nil, 'only you');
+    P.entity = was;
+end);
+
 test('no jump while busy', function ()
     reset();
     J.busy = function () return true; end

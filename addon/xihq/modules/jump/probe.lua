@@ -990,7 +990,9 @@ local function mfFrame()
         local rend = rbase + tonumber(mbi.RegionSize);
         local pr = mbi.Protect;
         local ok = mbi.State == 0x1000 and bit.band(pr, 0x101) == 0 and bit.band(pr, 0x66) ~= 0
-            and bit.band(pr, 0x600) == 0 and mbi.Type ~= 0x1000000;   -- not uncached or write-combined, not a module
+            and bit.band(pr, 0x600) == 0 and mbi.Type == 0x20000;   -- not uncached or write-combined; private only
+            -- (the game's loaded data is in its heap; mapped views, modules and the renderer's shared memory
+            -- can go from under a read on another thread)
         if not ok then
             MF.addr = rend;
         else

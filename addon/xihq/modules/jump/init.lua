@@ -133,6 +133,12 @@ local T;   -- the motion trace: { r, untilT, name, v0, lifted }
 ---copy changed has gone (checked every FLAT_CHECK seconds).
 local function ensureFlat(force, why)
     if not M.on or not M.EMOTE or probe.flattening() or not world.check() then return; end
+    -- never while a zone loads or just after (its loading changes memory under a look through it): later
+    local okU, unsafe = pcall(M.unsafe);
+    if not okU or (unsafe and unsafe ~= 'in a Mog House' and unsafe ~= 'in a Mog House (by the look of it)') then
+        flat.zone = nil;   -- (looked at again once it's safe)
+        return;
+    end
     local now = M.now();
     if not force and now - flat.checked < M.FLAT_CHECK then return; end
     flat.checked = now;
@@ -222,6 +228,7 @@ function M.jumping() return J ~= nil; end
 -- then (probe.unsafe: every caller, the research commands too).
 
 M.MOG_NEAR, M.MOG_CROWD = 20, 3;   -- loaded in a Mog House: a Moogle this near, and at most this many others
+M.SETTLE_AFTER = 2.0   -- seconds after a zone's load ends before a jump (or the fall test, or a look through memory)
 
 ---The zone-in said Mog House or not (modules/ui/zoning); nil when none was seen since XIHQ loaded (seam).
 M.zoning = function ()
@@ -231,7 +238,7 @@ M.zoning = function ()
 end
 
 ---XIHQ loaded inside a Mog House saw no zone-in: one looks like it there (a Moogle near, hardly anyone else
----about: no town has so few). Seam.
+---about: no town has so few); nil while nobody is about yet (not known). Seam.
 M.mogLike = function ()
     local ent = probe.entity();
     local me = probe.playerIndex();
@@ -247,6 +254,7 @@ M.mogLike = function ()
             end
         end
     end
+    if not moogle and others == 0 then return nil; end   -- nobody loaded yet: can't tell
     return moogle and others <= M.MOG_CROWD;
 end
 
@@ -257,10 +265,17 @@ function M.unsafe()
         if z.mog == true then return 'in a Mog House'; end
         local okZ, zoning = pcall(function () return z.zoning and z.zoning(); end);
         if okZ and zoning then return 'between zones'; end
+        local at = z.arrivedAt;
+        local okC, now = pcall(function () return z.clock and z.clock() or os.clock(); end);
+        if at and okC and now - at < M.SETTLE_AFTER then return 'just arrived'; end
         if z.zone ~= nil then return nil; end   -- a zone-in seen: not a Mog House
+        -- no zone-in seen (XIHQ loaded mid-session): a zone with no Mog House needs no look round
+        local okH, none = pcall(function () return z.hasMogHouse and z.currentZone and not z.hasMogHouse(z.currentZone()); end);
+        if okH and none then return nil; end
     end
     local okM, mog = pcall(M.mogLike);
     if not okM then return 'not known (' .. tostring(mog) .. ')'; end
+    if mog == nil then return 'not known yet (nobody loaded about)'; end
     if mog then return 'in a Mog House (by the look of it)'; end
     return nil;
 end
