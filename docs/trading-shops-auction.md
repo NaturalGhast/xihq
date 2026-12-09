@@ -89,10 +89,11 @@ From **Social**, **Bazaar** on the [Main Menu](windows.md#the-main-menu):
 - Your 7 sale slots. **Take back** returns an unsold item.
 
 **On retail**
-- Talk to an **Auction Counter**. The game's own menu opens under XI:HQ's window, and XI:HQ browses
-  through it: one request per category or item you pick, the same ones the game's keys make.
+- Talk to an **Auction Counter**, or open the window anywhere in a zone with an Auction House. The game's
+  own menu opens under XI:HQ's window, and XI:HQ browses through it: one request per category or item you
+  pick, the same ones the game's keys make.
 - Prices on the **Sell** tab show for items in a category you've browsed.
-- Bids, listings and **Your sales** work only at a counter.
+- Bids, listings and **Your sales** work anywhere in a zone with an Auction House.
 - **Game's menu** (top right) shows the game's own menu instead.
 
 ## Turning them off

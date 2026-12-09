@@ -16,8 +16,9 @@
 *        hidden under XIHQ's window, which browses through it (modules/ui/ahgame); a client XIHQ can't read
 *        that way gets the game's own menu.
 *
-* On the live game these are sent only at an Auction Counter (M.mayTrade): whether its server takes them
-* away from one is untried (Ashita's ahgo opens the game's menu anywhere; M.REMOTE once a test says yes).
+* On the live game these are sent only in a zone with an auction house (M.mayTrade, M.AH_ZONES): its server
+* takes them anywhere there (tried with Ashita's ahgo, 2026-12-09); elsewhere it answers "Auction house is
+* temporarily closed for trading", so nothing is sent.
 *   0x05 your sales: the server answers 0x05, then 0x0C per sale slot (result 1, the slot at 0x14)
 *   0x0C take one back (by slot): result 0 done, 0xE5 not (Inventory full, or a rare one you have)
 *   0x0B answers result 1 listed, 0xC5 not;   0x0E answers 1 bought, 0xC5 not (too low, or not enough gil),
@@ -158,9 +159,21 @@ M.onOpen = nil;      -- opens the window
 M.retail = function () return require('lib.xifoworld').retail(); end
 M.game = function () return require('modules.ui.ahgame'); end
 M.forceGame = false; -- /xihq ahroute game: the live game's way on XI Forever too (for trying it)
-M.REMOTE = false;    -- the live game takes bids and listings away from a counter (untried: false)
-M.REACH = 6;         -- yalms: at a counter
+M.REMOTE = true;     -- the live game takes them anywhere in a zone with an auction house (ahgo test); false: at a counter
+M.REACH = 6;         -- yalms: at a counter (M.REMOTE false)
 M.AWAY = 'Only at an Auction Counter.';
+M.NO_AH = 'No Auction House in this zone.';
+-- The zones with an auction house (the server's own list: zone misc auction_house, as LandSandBoat has it).
+M.AH_ZONES = {
+    [26] = true,  [48] = true,  [50] = true,  [53] = true,                  -- Tavnazian Safehold, Al Zahbi, Whitegate, Nashmau
+    [230] = true, [232] = true,                                             -- Southern / Port San d'Oria
+    [234] = true, [235] = true, [236] = true,                               -- Bastok Mines / Markets / Port Bastok
+    [239] = true, [241] = true,                                             -- Windurst Walls / Woods
+    [243] = true, [244] = true, [245] = true, [246] = true,                 -- Ru'Lude, Upper / Lower / Port Jeuno
+    [247] = true, [250] = true, [252] = true,                               -- Rabao, Kazham, Norg
+    [256] = true, [257] = true,                                             -- Western / Eastern Adoulin
+};
+M.zone = function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end
 
 ---How the lists come: 'own' (XIHQ's own search server: XI Forever) or 'game' (through the game's menu: the
 ---live game). Unsure: 'game'.
@@ -177,12 +190,13 @@ function M.available()
     return ok and ready == true;
 end
 
----An Auction Counter within reach (its entity, by name).
+---An Auction Counter within reach (its entity, by name); reach nil: anywhere in the zone.
 M.counterNear = function (reach)
     local ent = AshitaCore:GetMemoryManager():GetEntity();
     for i = 1, 0x3FF do
         local n = ent:GetName(i);
         if n and n:find('Auction Counter', 1, true) then
+            if not reach then return true; end
             local d = ent:GetDistance(i) or 0;
             if d > 0 and math.sqrt(d) <= reach then return true; end
         end
@@ -190,17 +204,26 @@ M.counterNear = function (reach)
     return false;
 end
 
----Whether bids, listings and your sales may be asked now: on XI Forever always; on the live game at a
----counter (M.REMOTE: anywhere). Returns false and why when not.
+---Whether this zone has an auction house: the list, or an Auction Counter in it.
+function M.ahZone()
+    local ok, z = pcall(M.zone);
+    if ok and M.AH_ZONES[z] then return true; end
+    local okC, c = pcall(M.counterNear, nil);
+    return okC and c == true;
+end
+
+---Whether bids, listings and your sales may be asked now: on XI Forever always; on the live game anywhere in
+---a zone with an auction house (M.REMOTE false: at a counter). Returns false and why when not.
 function M.mayTrade()
-    if M.route() == 'own' or M.REMOTE then return true; end
+    if M.route() == 'own' then return true; end
     local t = M.now();
     if not (M.nearAt and t - M.nearAt < 0.5 and t >= M.nearAt) then
-        local ok, near = pcall(M.counterNear, M.REACH);
+        local ok, near;
+        if M.REMOTE then ok, near = pcall(M.ahZone); else ok, near = pcall(M.counterNear, M.REACH); end
         M.near, M.nearAt = ok and near == true, t;
     end
     if M.near then return true; end
-    return false, M.AWAY;
+    return false, M.REMOTE and M.NO_AH or M.AWAY;
 end
 
 function M.packet_in(e)

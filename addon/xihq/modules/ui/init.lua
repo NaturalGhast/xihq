@@ -195,6 +195,7 @@ function M.unload()
     pcall(require('modules.ui.ptrade').unload);
     pcall(require('modules.ui.bazaar').leave);
     pcall(function () require('modules.ui.ahgame').coverInfo(false); end);   -- the game's item info drawn again
+    pcall(function () require('modules.ui.ahgame').unstay(); end);           -- the menu's distance check back
 end
 
 -- The game's own HUD pieces (its menu names), each with the XIHQ window that takes its place (by): not drawn

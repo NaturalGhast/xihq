@@ -5,6 +5,10 @@
 * XIHQ's (a category, an item's Price history), and reads what the game fetched. Every request is the
 * game's own, one per pick, as its keys make them. Nothing is sent by XIHQ for these.
 *
+* Away from a counter, in a zone with an auction house (the server takes it anywhere there), a pick opens the
+* game's menu itself as Ashita's ahgo does (M.openHere): the counter's "open" answer handed to the game (never
+* sent), and the jump ahgo patches so the menu stays open away from a counter (STAY; put back once it closes).
+*
 * Worked out from FFXiMain.dll (memory dump, 2026-12-09; RVAs of that dump). The facts and byte patterns
 * are the ones Ashita's ahpro add-on (github.com/relliko/ahpro, from facelift) uses; each pattern found
 * once in this client's dump:
@@ -73,6 +77,11 @@ M.HANDLER, M.SHOWN, M.CURSOR, M.CLOSING, M.CLOSED = 0x0C, 0x10, 0x4C, 0x6E, 0x70
 -- 0xFF while XIHQ browses, and gets its layer back as it closes (a menu finishes closing only while drawn).
 M.LAYER, M.NO_LAYER = 0x60, 0xFF;
 M.covered = nil;   -- { entry, layer }: the item info put on no layer
+-- ahgo's: the auction menu's distance check (a jnz at +9, made a jmp 0xEB) and the counter's open answer.
+M.STAY = { 'DFE02500410000DDD8????8B46086A0150', 9 };
+M.JMP = 0xEB;
+M.OPEN_PACKET = { 0x4C, 0x1E, 0x00, 0x00, 0x02, 0xFF, 0x01, 0x00, 0x00, 0x00, 0x04 };   -- then zeros, 0x3C bytes
+M.remote = nil;    -- { at, ptr, backup, seen }: opened by XIHQ away from a counter
 
 -- The menus' depth (the menus above stay open under the ones they opened).
 M.DEPTH = { auc1 = 0, auc2 = 1, aucweapo = 2, aucarmor = 2, aucmagic = 2, aucmater = 2, aucfood = 2, aucitem = 2,
@@ -121,6 +130,8 @@ M.mem = {
     w8  = function (a, v) ashita.memory.write_uint8(a, v); end,
 };
 M.menus = function () return require('lib.nativehide').menus(); end   -- { { entry, name } }, bottom first
+M.inject = function (bytes) AshitaCore:GetPacketManager():AddIncomingPacket(0x4C, bytes); end   -- to the game only
+M.mayOpen = function () return require('modules.ui.auction').ahZone(); end   -- a zone with an auction house
 M.inClient = function (a)   -- an address in the game's own code
     local base = ashita.memory.get_base('FFXiMain.dll') or 0;
     local size = ashita.memory.get_size('FFXiMain.dll') or 0;
@@ -398,7 +409,11 @@ function M.ask(kind, arg, done)
     end
     g.done, g.at = done, M.now();
     if not M.PATH[g.cat] then return finish(g, nil, 'no such category'); end
-    if not M.active or M.left then return finish(g, nil, 'counter'); end
+    if M.left then return finish(g, nil, 'counter'); end
+    if not M.active and not M.remote then
+        local ok, why = M.openHere();
+        if not ok then return finish(g, nil, why); end
+    end
     local old = M.goal;
     M.goal = g;
     if old then finish(old, nil, 'canceled'); end
@@ -407,7 +422,39 @@ end
 ---The counter opened the game's menu: XIHQ's window takes it.
 function M.opened()
     M.active, M.left, M.closing, M.listed = true, false, nil, nil;
+    if M.remote then M.remote.seen = true; end
     log('ahgame: the game\'s auction menu is XIHQ\'s');
+end
+
+---Opens the game's menu away from a counter (ahgo's way), in a zone with an auction house. Returns true, or
+---false and why: 'zone' (none here), 'counter' (this client can't).
+function M.openHere()
+    if M.active or M.remote then return true; end
+    local okZ, here = pcall(M.mayOpen);
+    if not (okZ and here) then return false, 'zone'; end
+    local okA, a = pcall(M.addresses);
+    if not okA or not a then return false, 'counter'; end
+    local okF, at = pcall(M.find, M.STAY[1]);
+    if not okF or not at or at == 0 then debug.log('ahgame: STAY not found'); return false, 'counter'; end
+    local ptr = at + M.STAY[2];
+    local r = { at = M.now(), ptr = ptr, backup = M.mem.r8(ptr) };
+    local jcc = r.backup and r.backup >= 0x70 and r.backup <= 0x7F;   -- a short jcc (or ahgo's jmp already)
+    if r.backup ~= M.JMP and not jcc then debug.log('ahgame: STAY reads %s', tostring(r.backup)); return false, 'counter'; end
+    M.mem.w8(ptr, M.JMP);
+    M.remote = r;
+    local bytes = {};
+    for i = 1, 0x3C do bytes[i] = M.OPEN_PACKET[i] or 0; end
+    local ok, err = pcall(M.inject, bytes);
+    if not ok then M.unstay(); debug.log('ahgame: open: %s', tostring(err)); return false, 'counter'; end
+    log('ahgame: the game\'s auction menu opened here (away from a counter)');
+    return true;
+end
+
+---The distance check back as it was (the menu opened by M.openHere has closed, or XIHQ unloads).
+function M.unstay()
+    local r = M.remote;
+    M.remote = nil;
+    if r and r.backup ~= M.JMP then pcall(M.mem.w8, r.ptr, r.backup); end
 end
 
 ---XIHQ's window closed: the game's menus close too (an Esc at a time).
@@ -482,6 +529,11 @@ end
 function M.tick()
     if not M.active then
         if M.covered then pcall(M.coverInfo, false); end
+        local r = M.remote;
+        if r and (r.seen or M.now() - r.at > M.TIMEOUT or M.now() < r.at) then
+            if M.goal then finish(M.goal, nil, r.seen and 'closed' or 'no answer'); end
+            M.unstay();
+        end
         return;
     end
     local okA, a = pcall(M.addresses);

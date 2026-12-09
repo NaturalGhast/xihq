@@ -82,6 +82,7 @@ local function viaGame() return auction.route() == 'game'; end
 
 local GAME_ERR = {
     counter = 'Talk to an Auction Counter to browse.',
+    zone = 'No Auction House in this zone.',
     closed = 'The auction menu closed. Talk to the counter again.',
     ['no answer'] = 'No answer.',
     ['not listed'] = 'Not listed here.',

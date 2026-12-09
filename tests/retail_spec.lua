@@ -202,12 +202,18 @@ test('Auction House on the live game: XIHQ\'s window over the game\'s own menu w
     back();
 end);
 
-test('Auction House on the live game: bids, listings and your sales only at an Auction Counter', function ()
+test('Auction House on the live game: bids, listings and your sales in a zone with an auction house', function ()
     local A = require('modules.ui.auction');
-    local save = { A.counterNear, A.now };
-    local near, clock = false, 100;
-    A.counterNear = function (reach) eq(reach, A.REACH, 'reach'); return near; end
+    local save = { A.counterNear, A.now, A.zone, A.REMOTE };
+    local near, inZone, zone, clock = false, false, 100, 100;
+    A.counterNear = function (reach)
+        if reach == nil then return inZone; end
+        eq(reach, A.REACH, 'reach'); return near;
+    end
+    A.zone = function () return zone; end
     A.now = function () return clock; end
+    eq(A.REMOTE, true, 'the server takes them away from a counter (ahgo test, 2026-12-09)');
+    A.REMOTE = false;
     local function tryAll()
         local n0 = #sent;
         local r = {};
@@ -234,14 +240,21 @@ test('Auction House on the live game: bids, listings and your sales only at an A
     near, clock = false, clock + 1;
     A.REMOTE = true;
     r, n = tryAll();
-    eq(n, 5, 'M.REMOTE (a test says the server takes them): anywhere');
-    A.REMOTE = false;
+    for k = 1, 5 do eq(r[k][1], false, 'no auction house here: refused ' .. k); eq(r[k][2], A.NO_AH, 'why ' .. k); end
+    eq(n, 0, 'a zone without one: nothing sent (its server: "temporarily closed")');
+    zone, clock = 245, clock + 1;   -- Lower Jeuno, away from its counters
+    r, n = tryAll();
+    eq(n, 5, 'a zone on the list: anywhere in it');
+    zone, inZone, clock = 999, true, clock + 1;
+    r, n = tryAll();
+    eq(n, 5, 'a zone with an Auction Counter in it');
+    inZone = false;
     on('pol.exe --server 127.0.0.1', true);
     clock = clock + 1;
     r, n = tryAll();
     eq(n, 5, 'Forever: anywhere, as before');
-    A.counterNear, A.now = save[1], save[2];
-    A.sales, A.fee, A.salesAt, A.waiting = {}, nil, nil, {};
+    A.counterNear, A.now, A.zone, A.REMOTE = save[1], save[2], save[3], save[4];
+    A.sales, A.fee, A.salesAt, A.waiting, A.nearAt = {}, nil, nil, {}, nil;
     back();
 end);
 
@@ -368,8 +381,11 @@ test('the live game\'s lists: a category through the game\'s menu, read as the s
     local G, m = client();
     G.active, G.left, G.goal, G.closing, G.wait = false, false, nil, nil, 0;
     local got, err;
+    local saveMay = G.mayOpen;
+    G.mayOpen = function () return false; end
     G.ask('list', 3, function (r, e) got, err = r, e; end);
-    eq(err, 'counter', 'no game menu open: talk to a counter');
+    eq(err, 'zone', 'no game menu open, no auction house in the zone');
+    G.mayOpen = saveMay;
     m.show('auc1');
     G.opened();
     G.ask('list', 3, function (r, e) got, err = r, e; end);
@@ -457,6 +473,65 @@ test('the live game\'s lists: the game\'s item info beside the hidden list is on
     eq(m.bytes[info + 0x60], 3, 'unloaded: its own layer');
     eq(G.covered, nil);
     G.active, G.left = false, false;
+end);
+
+test("the live game's lists: away from a counter, the game's menu opened as ahgo does, its check put back", function ()
+    local G, m = client();
+    G.active, G.left, G.goal, G.closing, G.wait, G.remote = false, false, nil, nil, 0, nil;
+    m.open = {};
+    local save = { G.mayOpen, G.find, G.inject };
+    local here, injected = true, {};
+    local STAY = 0x8000;
+    m.w8(STAY + 9, 0x75);   -- jnz: the menu closes away from a counter
+    G.mayOpen = function () return here; end
+    G.find = function (sig) eq(sig, G.STAY[1], "ahgo's pattern"); return STAY; end
+    G.inject = function (b) injected[#injected + 1] = b; end
+    local got, err;
+    G.ask('list', 3, function (r, e) got, err = r, e; end);
+    eq(err, nil, 'waits for the menu');
+    eq(#injected, 1, "the counter's open answer, to the game only");
+    eq(#injected[1], 0x3C); eq(injected[1][1], 0x4C); eq(injected[1][5], 0x02, 'open'); eq(injected[1][11], 0x04);
+    eq(m.bytes[STAY + 9], 0xEB, 'stays open away from a counter');
+    G.ask('list', 3, function (r, e) got, err = r, e; end);
+    eq(#injected, 1, 'opened once'); eq(err, 'canceled', 'the first pick: the second takes its place'); err = nil;
+    m.run(2);
+    eq(err, nil, 'still waiting'); eq(m.bytes[STAY + 9], 0xEB);
+    m.show('auc1');   -- the answer reaches the game: its menu
+    G.opened();
+    m.run(20);
+    eq(err, nil); eq(#got.items, 2, 'browsed through it');
+    G.close();
+    m.run(15);
+    eq(G.active, false); eq(G.remote, nil);
+    eq(m.bytes[STAY + 9], 0x75, 'closed: the check back');
+    -- no answer: given up, the check back
+    G.ask('list', 3, function (r, e) got, err = r, e; end);
+    eq(#injected, 2);
+    m.run(G.TIMEOUT + 2);
+    eq(err, 'no answer'); eq(m.bytes[STAY + 9], 0x75); eq(G.remote, nil);
+    -- XIHQ unloads while it is open
+    G.ask('list', 3, function () end);
+    eq(m.bytes[STAY + 9], 0xEB);
+    G.unstay();
+    eq(m.bytes[STAY + 9], 0x75, 'unloaded: the check back');
+    G.goal = nil;
+    -- ahgo loaded too: its jmp stays
+    m.w8(STAY + 9, 0xEB);
+    G.ask('list', 3, function () end);
+    G.goal = nil;
+    G.unstay();
+    eq(m.bytes[STAY + 9], 0xEB, "ahgo's patch left as it was");
+    -- no auction house here, or a client without the pattern
+    m.w8(STAY + 9, 0x75);
+    here = false;
+    G.ask('list', 3, function (r, e) err = e; end);
+    eq(err, 'zone'); eq(#injected, 4, 'nothing handed to the game');
+    here = true;
+    G.find = function () return 0; end
+    G.ask('list', 3, function (r, e) err = e; end);
+    eq(err, 'counter', "can't here: talk to a counter"); eq(m.bytes[STAY + 9], 0x75);
+    G.mayOpen, G.find, G.inject = save[1], save[2], save[3];
+    G.remote = nil;
 end);
 
 test('Auction House window: your sales asked once per opening, not again by the close button', function ()
