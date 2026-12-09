@@ -357,6 +357,31 @@ test('bar 2 on Shift+1-0 and bar 3 on Ctrl+1-0 to start; your own keys win; the 
     eq(keys.keyFor('hb2_1'), dik.SHIFT + ONE, 'Start from: the defaults again');
 end);
 
+test("O is Social (Player Search first): XIHQ's, the game never sees it; a key of yours on O keeps it", function ()
+    keys.usePreset('game');
+    local O = 0x18;
+    eq(keys.keyFor('win_social'), O, 'Social on O');
+    local fired, was = {}, keys.onAction;
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    frame({});
+    only(frame({ O }), {}, 'O kept from the game');
+    eq(fired[1], 'win_social', 'O: Social');
+    frame({});
+    frame({ LCTRL });
+    frame({ LCTRL, O });
+    eq(fired[2], nil, 'Ctrl+O: not Social');
+    frame({});
+    -- saved binds: another control of yours on O keeps it, Social has none; your own Social key stays
+    keys.assign('win_journal', O);
+    eq(keys.keyFor('win_social'), 0, 'O yours for the Journal: Social on none');
+    keys.usePreset('game');
+    keys.assign('win_social', 0x43);
+    eq(keys.keyFor('win_social'), 0x43, 'your own key for Social stays');
+    keys.usePreset('game');
+    eq(keys.keyFor('win_social'), O, 'back to the defaults: O');
+    keys.onAction = was;
+end);
+
 test("X is Heal: XIHQ's, the game never sees it; Ctrl+Shift+X stays the on / off key", function ()
     keys.usePreset('game');
     local X = 0x2D;
