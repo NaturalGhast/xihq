@@ -1736,6 +1736,48 @@ local function frames(n, dt)
     for _ = 1, n do clock = clock + dt; camera.update(); camera.beginScene(true); camera.endScene(true); end
 end
 
+-- The user: the right stick didn't steer auto-run in controller mode. It does, as the right button does.
+test("controller mode, auto-running: the right stick steers the run where the camera looks; standing, it only turns the camera", function ()
+    withPad(function ()
+        fresh(0, 0.3);
+        camera.L.lastT = nil; frames(1, 0.1);
+        af.running, af.dx, af.dy = 1, 1, 0;                    -- the player's auto-run
+        padAx.rx = 1; frames(5, 0.1);
+        local ahead = camera.O.yaw + math.pi;
+        eq(math.abs(camera.O.yaw) > 0.5, true, "XIHQ's camera turned");
+        near(af.dx, math.cos(ahead), 'the run where it looks', 1e-6); near(af.dy, math.sin(ahead), nil, 1e-6);
+        near(player.yaw, camera.headingFor(camera.O.yaw), 'faced along it', 1e-6);
+        padAx.rx = 0; frames(3, 0.1);
+        near(af.dx, math.cos(ahead), 'let go: on that way', 1e-6);
+        eq(af.running, 1, 'running on');
+        -- standing: the stick turns only the camera
+        af.running, af.dx, af.dy = 0, 0, 0;
+        player.yaw = 0.5;
+        padAx.rx = 1; frames(3, 0.1); padAx.rx = 0;
+        near(player.yaw, 0.5, 'standing: the character left alone', 1e-9); eq(af.dx, 0, 'nothing run');
+        -- the game's camera (XIHQ's off): the stick goes to it; the run follows its look while the stick is out
+        camera.allowed = function () return false; end
+        camera.release('test');
+        af.running, af.dx, af.dy = 1, 1, 0;
+        local focal = { x = 0, y = 0, z = 0 };
+        padAx.rx = 1;
+        setCam(orbit.position(focal, 1.2, 0.3, 10), focal);   -- the game turns its camera by the stick
+        frames(1, 0.05);
+        near(af.dx, math.cos(1.2 + math.pi), "the run where the game's camera looks", 1e-3);
+        near(af.dy, math.sin(1.2 + math.pi), nil, 1e-3);
+        padAx.rx = 0;
+        setCam(orbit.position(focal, 1.4, 0.3, 10), focal);   -- coming round a moment after
+        frames(1, 0.05);
+        near(af.dx, math.cos(1.4 + math.pi), 'a moment after the stick: followed', 1e-3);
+        frames(8, 0.05);
+        setCam(orbit.position(focal, 2.5, 0.3, 10), focal);   -- the game's camera moved later, by something else
+        frames(1, 0.05);
+        near(af.dx, math.cos(1.4 + math.pi), 'later: left alone', 1e-3);
+        camera.allowed = function () return true; end
+        af.running, af.dx, af.dy = 0, 0, 0;
+    end);
+end);
+
 test("controller mode: the right stick turns XIHQ's camera at the pad's speeds; let go, it stays put", function ()
     withPad(function ()
         fresh(0, 0.3);

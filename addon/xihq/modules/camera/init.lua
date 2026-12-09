@@ -1843,6 +1843,47 @@ function M.padTurn(dt)
     return true;
 end
 
+-- The user: the right stick didn't steer auto-run in controller mode. While the player's auto-run is on (the pad's
+-- auto-run, the Auto-run key), the right stick turning the camera steers it as the right button does with the mouse:
+-- the run where the camera looks, the character faced along it. XIHQ's camera turned by the stick (padTurn), or the
+-- game's own turned by it (XIHQ's camera off): followed while the stick is out and a moment after, as the game's
+-- camera comes round. Standing, the stick only turns the camera.
+M.PAD_STEER_AFTER = 0.3;
+
+---Each frame, after padTurn (turned: it turned XIHQ's camera this frame): true when it steered the run.
+function M.padSteersRun(turned)
+    local P = pad();
+    local af = autoFollow();
+    if not (P and P.on == true and P.context == 'field') or (P.vcursor and P.vcursor.on) or L.looking
+        or L.autoRun or af:GetIsAutoRunning() == 0 or af:GetIsCameraLockedOn() ~= 0 then
+        L.padSteerUntil = nil;
+        return false;
+    end
+    local yaw;
+    if turned then
+        yaw = O.yaw;
+    elseif not M.padTakes() then
+        -- the stick went to the game's camera: its look, while the stick is out and a moment after
+        local okS, _, ax = pcall(P.state);
+        ax = (okS and type(ax) == 'table') and ax or {};
+        local x, y = M.stickCurve(ax.rx, ax.ry);
+        local t = M.sys.now();
+        if x ~= 0 or y ~= 0 then L.padSteerUntil = t + M.PAD_STEER_AFTER; end
+        if not L.padSteerUntil or t > L.padSteerUntil then L.padSteerUntil = nil; return false; end
+        local addr = cameraAddr();
+        if not addr then return false; end
+        local cam, focal = readCamera(addr);
+        yaw = orbit.angles(cam, focal);
+        if yaw ~= yaw then return false; end
+    else
+        return false;
+    end
+    local a = yaw + math.pi;
+    af:SetFollowDeltaX(math.cos(a)); af:SetFollowDeltaY(math.sin(a));
+    if S and S.turn_char then turnCharacter(yaw, 'pad'); end
+    return true;
+end
+
 ---d3d_present: turns the camera by how far the mouse moved since last frame, and holds it.
 function M.update()
     local okB, errB = pcall(buttons.frame);   -- releases the game never saw
@@ -1915,6 +1956,8 @@ function M.update()
     end
     -- the pad's right stick (not while the mouse turns it)
     L.padTurning = (not L.looking and M.padTurn(dt)) or nil;
+    local okP, errP = pcall(M.padSteersRun, L.padTurning);
+    if not okP and not L.padSteerErr then L.padSteerErr = true; debug.log('pad steer: %s', tostring(errP)); end
     -- the mouse turning the camera always wins over Turn left / Turn right (they strafe meanwhile)
     local rate = (on() and not M.steering()) and M.turnInput() or 0;
     if rate ~= 0 and dt > 0 then keyTurn(-rate * dt); end
