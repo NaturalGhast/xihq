@@ -36,8 +36,9 @@ function M.onScreen(range, mobsOnly)
     local ent = mm():GetEntity();
     local list = {};
     for _, e in ipairs(t.people(range or M.RANGE, mobsOnly)) do
-        -- (on your level: not the floor under a walkway; modules/targeting reachable)
-        if e.index ~= t.myIndex() and not e.unseen and (not t.reachable or t.reachable(e)) then
+        -- (on your level, not the floor under a walkway, and in sight: modules/targeting reachable, inSight)
+        if e.index ~= t.myIndex() and not e.unseen and (not t.reachable or t.reachable(e))
+            and (not t.inSight or t.inSight(e)) then
             local on = true;
             if cam then
                 local sx, sy = t.project(cam, e.x, e.z - (e.h or 1) * 0.5, e.y);

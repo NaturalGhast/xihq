@@ -1078,9 +1078,11 @@ ashita.events.register('command', 'xihq_command', function (e)
         -- makes of it (modules/targeting reachable)
         local i = targeting.levelInfo(tonumber(args[4] or ''));
         if not i then say('Target info: nothing targeted.'); return; end
-        local msg = ('Target %d %s: %.1f yalms away, %.1f %s (you %.1f, it %.1f). Band allows %.1f: %s.'):format(
+        local seen = ({ clear = 'in sight', blocked = 'behind a wall or floor', unknown = 'sight unknown' })[i.sight]
+            or 'sight unknown';
+        local msg = ('Target %d %s: %.1f yalms away, %.1f %s (you %.1f, it %.1f). Band allows %.1f; %s: %s.'):format(
             i.index, tostring(i.name or '?'), i.dist, math.abs(i.dz), i.dz > 0 and 'below' or 'above', i.myZ, i.z,
-            i.allowed, i.reachable and 'Tab can pick it' or 'Tab skips it');
+            i.allowed, seen, (i.reachable and i.sight ~= 'blocked') and 'Tab can pick it' or 'Tab skips it');
         say(msg);
         debug.log('target: info: %s', msg);
     elseif args[2]:any('target') and args[3] and args[3]:any('self') then

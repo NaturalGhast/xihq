@@ -562,8 +562,56 @@ function M.levelInfo(index)
     local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
     local dz = z - mz;
     local allowed = M.allowed(d);
+    local e = { x = x, y = y, z = z, h = 2 };
+    for _, p in ipairs(M.people(M.range or 50, false, M.TAB_UNSEEN)) do
+        if p.index == index then e = p; break; end
+    end
+    local _, sight = M.inSight(e);
     return { index = index, name = ent:GetName(index), dist = d, dz = dz, allowed = allowed,
-        reachable = math.abs(dz) <= allowed, myZ = mz, z = z };
+        reachable = math.abs(dz) <= allowed, myZ = mz, z = z, sight = sight };
+end
+
+-- Line of sight (Tab, Ctrl+Tab, the fallback, the pad's D-pad and Confirm): one is dropped when the server's
+-- collision mesh for the zone (lib/ximesh: its walls, floors and props) stands between your eyes and both its chest
+-- and its head. It fails open: no mesh (just zoned, none for the zone), an error or odd numbers count as in sight,
+-- so the check never leaves Tab with nothing it would have had. Doors are part of the walls: never dropped.
+M.mesh = function () return require('lib.ximesh').current(); end   -- (tests swap it)
+M.EYE = 1.5;          -- yalms over your feet your eyes are, when your bones can't be read
+M.SIGHT_AT = { 0.6, 0.9 };   -- where on someone the rays go (of their height): chest, head
+
+---Your eyes: x, height, y (the game's axes: height negative is up); nil when unknown.
+function M.eyes()
+    local ent = mm():GetEntity();
+    local me = M.myIndex();
+    if not ent or me == 0 then return nil; end
+    local x, y, z = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me), ent:GetLocalPositionZ(me);
+    if type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number' then return nil; end
+    local sh = M.shape(me, x, y, z);
+    local up = (sh and sh.top and sh.top > 0.5) and (sh.top - M.BONES_TOP - 0.1) or M.EYE;
+    return x, z - up, y;
+end
+
+---Whether one from M.people is in sight from your eyes (true when it can't tell). eyes: from M.eyes (read once
+---per list); mesh: the zone's (M.mesh). Also says 'blocked' / 'clear' / 'unknown' as its second value.
+function M.inSight(e, ex, ez, ey, mesh)
+    if e.door then return true, 'unknown'; end
+    if ex == nil then
+        local okE, a, b, c = pcall(M.eyes);
+        if not okE or a == nil then return true, 'unknown'; end
+        ex, ez, ey = a, b, c;
+    end
+    if mesh == nil then
+        local okM, m = pcall(M.mesh);
+        if not okM or not m then return true, 'unknown'; end
+        mesh = m;
+    end
+    local h = tonumber(e.h) or 2;
+    for _, k in ipairs(M.SIGHT_AT) do
+        local ok, blocked = pcall(mesh.blocked, mesh, ex, ez, ey, e.x, e.z - h * k, e.y);
+        if not ok then return true, 'unknown'; end
+        if not blocked then return true, 'clear'; end
+    end
+    return false, 'blocked';
 end
 
 ---Cycling order: nearest first (distance with height counted); the same distance, left to right on screen.
@@ -670,13 +718,23 @@ function M.tabList(which)
     local okG, groups = pcall(M.groups, people);
     if not okG then groups = {}; end
     local list = {};
+    -- line of sight: your eyes and the zone's mesh read once for the list
+    local okE, ex, ez, ey = pcall(M.eyes);
+    if not okE then ex = nil; end
+    local okM, mesh = pcall(M.mesh);
+    if not okM then mesh = nil; end
+    M.lastHidden = 0;
     for _, e in ipairs(people) do
         e.kind = M.kindOf(e, groups);
         if e.index ~= me and f[e.kind] and M.reachable(e) then
             local sx, sy = nil, nil;
             if cam then sx, sy = M.project(cam, e.x, e.z - e.h * 0.5, e.y); end
             local onScreen = not cam or (sx and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky);
-            if onScreen then e.sx = sx; list[#list + 1] = e; end
+            if onScreen then
+                local seen = true;
+                if ex and mesh then seen = M.inSight(e, ex, ez, ey, mesh); end
+                if seen then e.sx = sx; list[#list + 1] = e; else M.lastHidden = M.lastHidden + 1; end
+            end
         end
     end
     table.sort(list, M.closer);
@@ -704,8 +762,9 @@ function M.cycle(dir, which)
     which = which or 'a';
     local list, used = M.cycleList(which);
     local idx = M.nextIn(list, M.current(), dir or 1);
-    debug.log('target: Tab (%s%s) among %d -> %s', which == true and 'monsters' or ('filter ' .. which),
-        used ~= which and (', none: filter ' .. used) or '', #list, tostring(idx));
+    debug.log('target: Tab (%s%s) among %d%s -> %s', which == true and 'monsters' or ('filter ' .. which),
+        used ~= which and (', none: filter ' .. used) or '', #list,
+        (M.lastHidden or 0) > 0 and (', %d out of sight'):format(M.lastHidden) or '', tostring(idx));
     if idx and debug.on then
         for _, e in ipairs(list) do
             if e.index == idx then

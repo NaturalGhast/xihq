@@ -248,4 +248,97 @@ test("levelInfo (/xihq target info): distance, height apart and the band's verdi
     eq(targeting.levelInfo(), nil, 'nothing targeted');
 end);
 
+-- A stand-in for the zone's collision mesh (lib/ximesh), in the server's axes (x, height, y): the walkway you stand
+-- on (a slab just under your feet, x -5..5) and a wall at x = 10.5 (y -2..2).
+local function slabMesh()
+    local m = { calls = 0 };
+    function m:blocked(ax, ay, az, bx, by, bz)
+        self.calls = self.calls + 1;
+        local H = 0.2;
+        if (ay - H) * (by - H) < 0 then
+            local t = (H - ay) / (by - ay);
+            local x = ax + (bx - ax) * t;
+            if x >= -5 and x <= 5 then return true; end
+        end
+        local W = 10.5;
+        if (ax - W) * (bx - W) < 0 then
+            local t = (W - ax) / (bx - ax);
+            local y = az + (bz - az) * t;
+            if y >= -2 and y <= 2 then return true; end
+        end
+        return false;
+    end
+    return m;
+end
+
+test('line of sight: under the walkway and behind a wall dropped; the stairs, a door and open ground kept', function ()
+    reset();
+    local wasMesh = targeting.mesh;
+    local mesh = slabMesh();
+    targeting.mesh = function () return mesh; end
+    E[20] = { 'Under the Walkway', 0x02, DRAWN, 6, 6 };      -- passes the band (6 along, 6 below) but the floor is between
+    E[22] = { 'On the Stairs', 0x02, DRAWN, 3, -2 };         -- a step up: in sight
+    E[26] = { 'Behind the Wall', 0x02, DRAWN, 11.5 };        -- same level, the wall between
+    E[27] = { 'Round the Corner', 0x02, DRAWN, 11.5, 0, 3 }; -- past the wall's end: in sight
+    E[28] = { '_6t9', 0x22, DRAWN, 12 };                     -- a door in the wall: never dropped
+    E[11], E[13], E[6] = nil, nil, nil;                      -- (the others past the wall out of the way)
+    local got = ' ' .. order(targeting.tabList('b')) .. ' ';
+    eq(got:find(' 20 ') == nil, true, 'under the walkway: dropped');
+    eq(got:find(' 26 ') == nil, true, 'behind the wall: dropped');
+    eq(got:find(' 22 ') ~= nil, true, 'the stairs: kept');
+    eq(got:find(' 27 ') ~= nil, true, "round the wall's end: kept");
+    eq(got:find(' 28 ') ~= nil, true, 'a door: kept');
+    eq(got:find(' 7 ') ~= nil, true, 'open ground: kept');
+    eq(targeting.lastHidden, 2, 'two out of sight (the debug line says so)');
+    -- the head clear, the chest not (over a low wall): kept
+    local low = { blocked = function (_, ax, ay, az, bx, by) return by > -1.5; end };   -- (only rays to below -1.5 high clear)
+    eq((targeting.inSight({ x = 4, y = 0, z = 0, h = 2 }, 0, -1.5, 0, low)), true, 'its head seen over a low wall');
+    targeting.mesh = wasMesh;
+end);
+
+test('line of sight fails open: no mesh (just zoned), an error, or no eyes keeps everyone', function ()
+    reset();
+    local wasMesh, wasEyes = targeting.mesh, targeting.eyes;
+    E[26] = { 'Behind the Wall', 0x02, DRAWN, 11.5 };
+    targeting.mesh = function () return nil; end
+    eq(order(targeting.tabList('b')):find('26') ~= nil, true, 'no mesh: kept');
+    targeting.mesh = function () return { blocked = function () error('bad mesh'); end }; end
+    eq(order(targeting.tabList('b')):find('26') ~= nil, true, 'an error: kept');
+    targeting.mesh = function () error('no file'); end
+    eq(order(targeting.tabList('b')):find('26') ~= nil, true, 'the mesh not to be had: kept');
+    targeting.mesh = function () return slabMesh(); end
+    targeting.eyes = function () return nil; end
+    eq(order(targeting.tabList('b')):find('26') ~= nil, true, 'your eyes unknown: kept');
+    targeting.mesh, targeting.eyes = wasMesh, wasEyes;
+end);
+
+test('line of sight in the fallback, the pad (D-pad, Confirm) and /xihq target info', function ()
+    reset();
+    local wasMesh, wasF, wasSet = targeting.mesh, targeting.filter, targeting.set;
+    local mesh = slabMesh();
+    targeting.mesh = function () return mesh; end
+    targeting.filter = function (which) return targeting.filterFrom(nil, which); end
+    targeting.set = function (i) current = i; end
+    E[5], E[6] = nil, nil;   -- a town: Tab falls back to everything
+    E[20] = { 'Under the Walkway', 0x02, DRAWN, 6, 6 };
+    local list, used = targeting.cycleList('a');
+    eq(used, 'b'); eq((' ' .. order(list) .. ' '):find(' 20 '), nil, 'the fallback: dropped too');
+    -- the pad: its onScreen (D-pad, Confirm with nothing targeted) with targeting's own checks
+    local wire = require('modules.pad.wire');
+    wire.with({ targeting = targeting });
+    local seen = {};
+    for _, e in ipairs(wire.onScreen(30)) do seen[e.index] = true; end
+    eq(seen[20], nil, "the pad's D-pad: dropped"); eq(seen[7], true, 'and the rest kept');
+    -- /xihq target info says so
+    current = 20;
+    local i = targeting.levelInfo();
+    eq(i.sight, 'blocked', 'target info: behind a floor');
+    current = 7;
+    eq(targeting.levelInfo().sight, 'clear');
+    targeting.mesh = function () return nil; end
+    eq(targeting.levelInfo().sight, 'unknown', 'no mesh');
+    current = 0;
+    targeting.mesh, targeting.filter, targeting.set = wasMesh, wasF, wasSet;
+end);
+
 return results;
