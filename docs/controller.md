@@ -88,8 +88,9 @@ its list). Its tooltip shows beside it (no button hints here, as XIV's). **B** c
 channel list, a tab's menu) first, the hand staying put; then **B** or the mouse leaves; **Start** leaves to the
 Main Menu.
 
-While the pad is in use, tooltips show beside the element the pad is on, never at the mouse; moving or
-clicking the mouse gives it back its own.
+While the pad is in use, the mouse cursor is hidden (Windows', XIHQ's and ImGui's, as **B** with nothing left
+to close hides it) and tooltips show beside the element the pad is on, never at the mouse; moving or clicking
+the mouse shows it again. The pad's own cursor (**LB** + **R3**) stays shown.
 
 With XIHQ on, the game never gets the pad's buttons, so its own Select can't put its (hidden) log window in
 focus. If the log takes the focus anyway, outside an event, XIHQ gives the game Esc to take it back.

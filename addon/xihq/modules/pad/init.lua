@@ -411,6 +411,20 @@ local function lateCheck(now)
     end
 end
 
+---The pad in use: the mouse cursor hidden (Windows', XIHQ's, ImGui's: modules/ui/cursor padHidden, as B with nothing
+---left gives), until the mouse moves or clicks (modules/pad/nav mouseSeen). Not while the pad's own cursor is on.
+---XIHQ off (or classic) with it hidden by the pad: shown again. used: pad input this frame, XIHQ on.
+function M.hideMouse(used)
+    local cur = package.loaded['modules.ui.cursor'];
+    if not cur then return; end
+    if used and not (M.vcursor and M.vcursor.on) then
+        if not cur.padHidden then cur.padHidden = true; M.hidMouse = true; end
+    elseif M.context == 'off' and M.hidMouse then
+        M.hidMouse = nil;
+        if cur.padHidden then cur.padHidden = false; pcall(cur.release); end
+    end
+end
+
 M.LOG_MENU, M.LOG_EVERY = 'logwindo', 0.5;
 
 ---Backstop: the game's log window (hidden: XIHQ's chat is the log) has the focus while XIHQ is on, outside an event:
@@ -456,6 +470,7 @@ function M.tick()
     local pressed, released = edges(b);
     for n in pairs(pressed) do L.downAt[n] = now; end
     if anyInput(b, ax) then M.padAt = now; end   -- (the pad's hints show while it's what's in use)
+    M.hideMouse(M.context ~= 'off' and anyInput(b, ax));
     if M.capturing then
         capture(pressed, released, b);
         L.prev = b;

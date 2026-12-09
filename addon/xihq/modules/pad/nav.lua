@@ -549,7 +549,11 @@ function M.shim()
             -- no tooltip at the mouse); the mouse moved or clicked: its own again
             local hf = package.loaded['modules.pad.hudfocus'];
             if hf and hf.on then return M.hudHere(); end
-            if not M.padActive() then return realHovered(...); end
+            if not M.padActive() then
+                local cur = package.loaded['modules.ui.cursor'];
+                if cur and cur.padHidden then return false; end   -- (the mouse hidden by the pad: nothing under it)
+                return realHovered(...);
+            end
             local ok, focused = pcall(imgui.IsItemFocused);
             return (ok and focused == true) or M.isCur();
         end

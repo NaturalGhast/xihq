@@ -207,6 +207,39 @@ test('off until a pad is used; keyboard players see nothing; its buttons kept fr
     frame({});
 end);
 
+test("the pad in use hides the mouse cursor (as B with nothing left): any button or stick; a real mouse move or click shows it; XIHQ off shows it; not while the pad's own cursor is on", function ()
+    local cur0 = package.loaded['modules.ui.cursor'];
+    local released = 0;
+    local cur = { padHidden = false, release = function () released = released + 1; end };
+    package.loaded['modules.ui.cursor'] = cur;
+    local imgui0, nav0 = package.loaded['imgui'], package.loaded['modules.pad.nav'];
+    package.loaded['imgui'] = imgui0 or {};
+    local nav = require('modules.pad.nav');
+    pad.reset(); state.on = true;
+    frame({}); eq(cur.padHidden, false, 'no input: shown');
+    frame({ 'a' }); frame({});
+    eq(cur.padHidden, true, 'a button: hidden');
+    nav.mouseSeen(0x200, 500, 500); nav.mouseSeen(0x200, 502, 501);
+    eq(cur.padHidden, true, 'a jitter: still hidden');
+    nav.mouseSeen(0x200, 560, 540);
+    eq(cur.padHidden, false, 'a real move: shown');
+    frame({}, { lx = 0.9, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0 }); frame({});
+    eq(cur.padHidden, true, 'the left stick: hidden');
+    nav.mouseSeen(0x201, 560, 540);
+    eq(cur.padHidden, false, 'a click: shown');
+    frame({ 'b' }); frame({}); eq(cur.padHidden, true);
+    state.on = false; frame({});
+    eq(cur.padHidden, false, 'XIHQ off: shown'); eq(released, 1, "Windows' cursor given back");
+    state.on = true;
+    pad.vcursor.on = true; cur.padHidden = false;
+    frame({ 'a' }); frame({});
+    eq(cur.padHidden, false, "the pad's own cursor on: it shows");
+    pad.vcursor.on = false;
+    pad.reset();
+    package.loaded['modules.ui.cursor'] = cur0;
+    package.loaded['imgui'], package.loaded['modules.pad.nav'] = imgui0, nav0;
+end);
+
 test('field: buttons act, taps, chords; the game sees no button, the sticks pass', function ()
     fired = {};
     frame({ 'a' }); frame({});
@@ -502,7 +535,12 @@ test("the pad in use: B closes the top ImGui popup first (the chat's channel lis
     eq(imgui.IsItemHovered(), false, 'the pad in use: the mouse over an item is no hover');
     focused = true; eq(imgui.IsItemHovered(), true, 'the focused one is');
     nav.padActive = function () return false; end
+    local cur0 = package.loaded['modules.ui.cursor'];
+    package.loaded['modules.ui.cursor'] = { padHidden = false };
     focused = false; eq(imgui.IsItemHovered(), true, "the mouse's again");
+    package.loaded['modules.ui.cursor'].padHidden = true;
+    eq(imgui.IsItemHovered(), false, 'the mouse hidden by the pad: nothing under it');
+    package.loaded['modules.ui.cursor'] = cur0;
     nav.unshim();
     hf.toggle(false);
     package.loaded['imgui'], package.loaded['modules.pad.nav'] = imgui0, nav0;
