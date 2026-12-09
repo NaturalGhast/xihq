@@ -695,6 +695,38 @@ test('Tab filters: Tab and Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab; Shift as the 
     keys.usePreset('game');
 end);
 
+test('Tab pinned through the keys as they are: Tab, Shift+Tab, Ctrl+Tab, Ctrl+Shift+Tab, with Secondary keys set', function ()
+    keys.usePreset('game');
+    settings.binds, settings.binds2 = {}, nil;
+    local fired = {};
+    local was, own = keys.onAction, keys.ownActive;
+    keys.onAction = function (id, shift) fired[#fired + 1] = id .. (shift and '+shift' or ''); end
+    keys.ownActive = function (id) return id == 'cycle'; end   -- (Switch target on: settings ui.tab_target)
+    keys.physical = function () return nil; end
+    keys.setTabMod('ctrl');
+    keys.rebuild();
+    local function press(held) fired = {}; frame(held); frame({}); return table.concat(fired, ' '); end
+    local GRAVE, BSL, SEMI = 0x29, 0x2B, 0x27;
+    keys.assign('cycle', GRAVE, 2);     -- Switch target's Secondary key
+    keys.assign('win_map', BSL, 2);     -- another control's Secondary, a key of its own
+    eq(keys.keyFor('cycle', 2), GRAVE, 'the Secondary kept');
+    eq(press({ TAB }), 'cycle', 'Tab: Switch target');
+    eq(press({ GRAVE }), 'cycle', 'its Secondary key too');
+    eq(press({ LSHIFT, TAB }), 'cycle+shift', 'Shift+Tab: back');
+    eq(press({ LCTRL, TAB }), 'cycle_b', 'Ctrl+Tab: the second filter');
+    eq(press({ LCTRL, LSHIFT, TAB }), 'cycle_b_back', 'Ctrl+Shift+Tab: back through it');
+    only(frame({ TAB }), {}, "the game's own Tab never runs"); frame({});
+    eq(press({ BSL }), 'win_map', "the other control's Secondary");
+    -- a Secondary for the second filter: both its keys work
+    keys.assign('cycle_b', SEMI, 2);
+    eq(press({ SEMI }), 'cycle_b', "the second filter's Secondary");
+    eq(press({ LCTRL, TAB }), 'cycle_b', 'Ctrl+Tab still');
+    eq(press({ TAB }), 'cycle', 'Tab still');
+    settings.binds, settings.binds2 = {}, nil;
+    keys.onAction, keys.ownActive = was, own;
+    keys.usePreset('game');
+end);
+
 test("Ctrl+Tab never reaches ImGui's window switcher: kept and its queue cleared; Tab, Shift+Tab and typing left alone", function ()
     keys.usePreset('game');
     local cleared = 0;
