@@ -1,8 +1,8 @@
 --[[
 * XIHQ - moving items between bags from the Inventory window: its right-click "Move to", and items dragged onto a
 * bag's tab. The move is the game's own (0x029, as the Moogle's bag window sends it: modules/ui/moogle), only
-* where the game itself moves items:
-*   - in and out of the Inventory: no bag to another bag straight;
+* where the server moves items:
+*   - any bag to any other, straight (the server takes Sack to Case in one move, no stop in the Inventory);
 *   - Satchel, Sack, Case and the Wardrobes anywhere; Mog Safe, Safe 2, Storage and Locker in your Mog House
 *     (or while a moogle has that bag open);
 *   - the Wardrobes take gear only; nothing goes into, or comes out of, Temporary;
@@ -61,7 +61,6 @@ function M.can(it, to)
     if M.zoning() then return false, 'Not now.', 'not now'; end
     if M.trading() then return false, 'Not while trading.', 'trading'; end
     if it.bag == M.TEMP or to == M.TEMP then return false, 'Can\'t be moved.', 'no'; end
-    if it.bag ~= M.INV and to ~= M.INV then return false, 'Through the Inventory.', 'via Inventory'; end
     local worn = M.worn();
     if worn and worn[it.bag * 1000 + it.index] then return false, 'Take it off first.', 'worn'; end
     if (it.flags or 0) ~= 0 then return false, 'Can\'t be moved now.', 'locked'; end
@@ -76,8 +75,8 @@ function M.can(it, to)
     return true;
 end
 
----Every bag it might go to: { { bag, name, n, max, ok, why, short } } in the game's order; bags you don't have,
----Temporary, and (for an item outside the Inventory) the bags it would have to go through the Inventory for left out.
+---Every bag it might go to: { { bag, name, n, max, ok, why, short } } in the game's order; bags you don't have
+---and Temporary left out.
 function M.targets(it)
     local out = {};
     for _, bag in ipairs(M.ORDER) do
@@ -85,9 +84,7 @@ function M.targets(it)
             local n, max = M.game().bagSize(bag);
             if max > 0 then
                 local ok, why, short = M.can(it, bag);
-                if not (it.bag ~= M.INV and bag ~= M.INV) then
-                    out[#out + 1] = { bag = bag, name = M.game().bagName(bag), n = n, max = max, ok = ok, why = why, short = short };
-                end
+                out[#out + 1] = { bag = bag, name = M.game().bagName(bag), n = n, max = max, ok = ok, why = why, short = short };
             end
         end
     end

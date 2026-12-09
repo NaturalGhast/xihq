@@ -56,12 +56,19 @@ test('Satchel, Sack, Case anywhere; the Wardrobes gear only; the Mog House bags 
     eq(move.can(ore, 1), false, 'look only');
 end);
 
-test('never bag to bag, Temporary, worn, locked, full, trading or out of the world', function ()
+test('bag to bag straight; never Temporary, worn, locked, full, trading or out of the world', function ()
     reset();
     local sat = { bag = 5, index = 1, id = 640, count = 3, name = 'Copper Ore', flags = 0, res = {} };
     local ok, why = move.can(sat, 6);
-    eq(ok, false, 'Satchel to Sack'); eq(why, 'Through the Inventory.');
+    eq(ok, true, 'Satchel to Sack, straight');
+    eq(move.can(sat, 7), true, 'Satchel to Case');
     eq(move.can(sat, 0), true, 'Satchel to Inventory');
+    ok, why = move.can(sat, 8);
+    eq(ok, false, 'ore from the Satchel into a Wardrobe'); eq(why, 'Gear only.');
+    eq(move.can(sat, 1), false, 'Satchel to Mog Safe away from home');
+    eq(move.move(sat, 7, 2), true, 'sent');
+    eq(G.sent[#G.sent].to, 7, 'to the Case'); eq(G.sent[#G.sent].n, 2, 'two of three');
+    move.reset();
     eq(move.can(ore, 3), false, 'into Temporary');
     eq(move.can({ bag = 3, index = 1, count = 1, flags = 0 }, 0), false, 'out of Temporary');
     G.worn = { [5] = 0 };
@@ -98,7 +105,7 @@ test('a move: one packet with the count asked; none too many; none within the ga
     eq(#G.sent, 2, 'nothing sent');
 end);
 
-test('Move to lists your bags in order, greyed where it can\'t go; outside the Inventory only the Inventory', function ()
+test('Move to lists your bags in order, greyed where it can\'t go; from any bag, every other bag', function ()
     reset();
     local t = move.targets(ore);
     local names = {};
@@ -107,7 +114,10 @@ test('Move to lists your bags in order, greyed where it can\'t go; outside the I
         'no Locker or Safe 2 (none), no Temporary');
     local sat = { bag = 5, index = 1, id = 640, count = 3, name = 'Copper Ore', flags = 0, res = {} };
     t = move.targets(sat);
-    eq(#t, 1, 'one'); eq(t[1].name, 'Inventory'); eq(t[1].ok, true);
+    names = {};
+    for _, x in ipairs(t) do names[#names + 1] = x.name .. (x.ok and '' or ('(' .. x.short .. ')')); end
+    eq(table.concat(names, ','), 'Inventory,Mog Sack,Mog Case,Mog Wardrobe(gear only),Mog Wardrobe 2(gear only),Mog Safe(Mog House only),Storage(Mog House only)',
+        'from the Satchel: every other bag');
 end);
 
 test('a drag from the grid or a moogle\'s bag window names the item there now; worn gear off a slot doesn\'t', function ()
