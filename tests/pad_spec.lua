@@ -1649,6 +1649,41 @@ test("the D-pad walks a settings page row by row: tick boxes (on or off), dropdo
     eq(nav.nearest(items, items[2], 'left').id, 'list', 'left: the list');
 end);
 
+test("the cross hotbar's held set sits on XIV's soft backing (ActionCross; the WXHB's own copy), under its slots; assign mode's Hotbar Palette on ActionCrossEditor's glow; not imported: drawn", function ()
+    local cb = require('modules.ui.windows.crossbar');
+    local theme = require('modules.ui.theme');
+    local raw0, piece0, u320 = theme.raw, theme.piece, theme.u32;
+    local pieces, rects = {}, 0;
+    theme.raw = function (ref) return { ptr = 1 }, 0, 0, 1, 1, ref[1] == 'ActionCrossEditor' and 128 or 104, 104; end
+    theme.piece = function (dl, ref, x0, y0, x1, y1, col) pieces[#pieces + 1] = { ref = ref, x0 = x0, y0 = y0, x1 = x1, y1 = y1, col = col }; return true; end
+    theme.u32 = function () return 0; end
+    local dl = { AddRect = function () rects = rects + 1; end, AddRectFilled = function () rects = rects + 1; end };
+    eq(cb.litDiamond(dl, 100, 200, 1), 'xiv');
+    local p = pieces[1];
+    eq(p.ref[1], 'ActionCross'); eq(p.ref[2], 7);
+    eq(p.x0 < 96 and p.y0 < 196, true, 'its soft edge outside the diamond');
+    eq(p.x1 > 100 + cb.DIAMOND + 4 and p.y1 > 200 + cb.DH + 4, true);
+    eq(math.floor(p.col / 0x1000000), math.floor(cb.LIT_ALPHA * 255 + 0.5), 'faint');
+    cb.litDiamond(dl, 100, 200, 1, cb.LIT_WX.LL);
+    eq(pieces[2].ref[1], 'ActionDoubleCrossLeft', "the WXHB's own"); eq(pieces[2].ref[2], 6);
+    eq(cb.LIT_WX.RR[1], 'ActionDoubleCrossRight');
+    eq(cb.paletteBack(dl, 700, 100, 1160, 250, 1), 'xiv');
+    p = pieces[3];
+    eq(p.ref[1], 'ActionCrossEditor'); eq(p.ref[2], 2);
+    eq(p.x0 < 700 and p.x1 > 1160 and p.y0 < 100 and p.y1 > 250, true, 'past the box: its body under the text');
+    eq(rects, 0, 'nothing drawn over');
+    -- not imported
+    theme.raw = function () return nil; end
+    theme.piece = function () return false; end
+    eq(cb.litDiamond(dl, 100, 200, 1), 'drawn'); eq(rects, 1, 'the outline');
+    eq(cb.paletteBack(dl, 700, 100, 1160, 250, 1), 'drawn'); eq(rects, 3, 'the panel');
+    -- the backing goes under the slots: drawn before them
+    local src = io.open('addon/xihq/modules/ui/windows/crossbar.lua'):read('*a');
+    local a, b = src:find('if lit then M.litDiamond(dl, x, top, s, M.LIT_WX[side]); end', 1, true), src:find('diamond(win, ctx, side, face, x, top, dim);', 1, true);
+    eq(a ~= nil and b ~= nil and a < b, true, 'under its slots');
+    theme.raw, theme.piece, theme.u32 = raw0, piece0, u320;
+end);
+
 test("the cross hotbar's name pills never overlap: long names (Natghast's SMN / WHM set 1) pushed apart in their rows, shrunk, else cut short; WXHB beside it too", function ()
     local cb = require('modules.ui.windows.crossbar');
     local function measure(t, sz) return #t * sz * 0.56, sz * 1.15; end   -- (a font's widths, about)

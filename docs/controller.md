@@ -178,7 +178,8 @@ Putting things on it:
   The windows step aside and the **Hotbar Palette** asks for a button combination: hold L2 or R2 and press
   a D-pad or face button, and it goes there at once. Both triggers held: the expanded hold's half (the first
   held picks). Hold R1 and press a button to pick the set first. **B** leaves. After one, you're back in the
-  window. With the mouse, it's a menu of the slots.
+  window. With the mouse, it's a menu of the slots. With XIV's look imported, the prompt sits on XIV's own blue
+  glow (`ActionCrossEditor`), and a held set (the WXHB too) on its soft backing (`ActionCross`).
 - **Settings > Controller > Fill from a hotbar** copies a hotbar's twelve onto the set shown: the first
   eight to L2, the rest to R2's D-pad.
 - With a mouse, drag actions, items and gear sets onto its slots, as onto a hotbar.

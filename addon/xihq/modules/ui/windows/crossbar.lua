@@ -195,6 +195,34 @@ local function diamond(win, ctx, side, face, x, y, dim)
     end
 end
 
+-- XIV's backing behind a held set's diamond (ActionCross list 7's first: a soft cream square, 104 x 104, its body
+-- LIT_IN of its pixels in from each edge); the WXHB's own copy (ActionDoubleCross list 6) is the same picture.
+M.LIT = { 'ActionCross', 7, 1 };
+M.LIT_WX = { LL = { 'ActionDoubleCrossLeft', 6, 1 }, RR = { 'ActionDoubleCrossRight', 6, 1 } };
+M.LIT_IN, M.LIT_ALPHA = 10, 0.35;
+
+---A held set's diamond lit, its top-left at x, y: XIV's soft backing (its body over the diamond, 4 px round it), or
+---(not imported) an outline. ref: the part (the WXHB's own, else the bar's). Returns 'xiv' or 'drawn'.
+function M.litDiamond(dl, x, y, s, ref)
+    local x0, y0 = x - 4 * s, y - 4 * s;
+    local x1, y1 = x + (DIAMOND + 4) * s, y + (DH + 4) * s;
+    if theme.raw then
+        local _, _, _, _, _, pw = theme.raw(ref or M.LIT);
+        pw = tonumber(pw);
+        if pw then
+            local k = (x1 - x0) / (pw - 2 * M.LIT_IN);
+            local kv = (y1 - y0) / (pw - 2 * M.LIT_IN);
+            local a = math.floor(M.LIT_ALPHA * 255 + 0.5);
+            if theme.piece(dl, ref or M.LIT, x0 - M.LIT_IN * k, y0 - M.LIT_IN * kv, x1 + M.LIT_IN * k, y1 + M.LIT_IN * kv,
+                a * 0x1000000 + 0xFFFFFF) then
+                return 'xiv';
+            end
+        end
+    end
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
+    return 'drawn';
+end
+
 ---How opaque a side is (0.1..1): the Controller page's transparency for the set held, the other, or none held.
 function M.opacity(lit, dim)
     local k = (lit and 'xb_alpha_active') or (dim and 'xb_alpha_inactive') or 'xb_alpha_std';
@@ -221,11 +249,8 @@ local function sideGroup(win, ctx, side, ox, oy, lit, dim, solo)
             local half, pos = M.place(side, face);
             if solo then half, pos = 0, face and 1 or 0; end
             local x = ox + (half * (gw + MID) + pos * (DIAMOND + PAIR)) * s;
+            if lit then M.litDiamond(dl, x, top, s, M.LIT_WX[side]); end   -- (under its slots)
             diamond(win, ctx, side, face, x, top, dim);
-            if lit then
-                dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DH + 4) * s },
-                    theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
-            end
         end
     end);
 end
@@ -596,6 +621,20 @@ end
 ---While placing: the framed windows step aside (wm.framedHidden).
 function M.placing() return M.assigning ~= nil; end
 
+-- XIV's assign mode's backing (ActionCrossEditor list 2: a soft blue glow, 128 x 64, fading out to all its edges):
+-- stretched past the box by EDITOR_OUT (of its width, of its height) so its body is under the text.
+M.EDITOR = { 'ActionCrossEditor', 2, 1 };
+M.EDITOR_OUT = { 0.12, 0.2 };
+
+---The Hotbar Palette's backing over x0, y0 .. x1, y1: XIV's glow, or (not imported) a blue panel. 'xiv' or 'drawn'.
+function M.paletteBack(dl, x0, y0, x1, y1, s)
+    local ox, oy = (x1 - x0) * M.EDITOR_OUT[1], (y1 - y0) * M.EDITOR_OUT[2];
+    if theme.piece(dl, M.EDITOR, x0 - ox, y0 - oy, x1 + ox, y1 + oy) then return 'xiv'; end
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.06, 0.14, 0.28 }, 0.82), 10 * s);
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32({ 0.45, 0.66, 0.95 }, 0.7), 10 * s, 0, 1.5 * s);
+    return 'drawn';
+end
+
 ---The Hotbar Palette prompt, centred over the bar (its draw).
 local function drawAssign(win)
     local a = M.assigning;
@@ -607,8 +646,7 @@ local function drawAssign(win)
     local cx = sw / 2;
     local y0 = math.max(10 * s, win.y - (DH + M.WX_GAP + 50) * s - bh);
     local x0 = cx - bw / 2;
-    dl:AddRectFilled({ x0, y0 }, { x0 + bw, y0 + bh }, theme.u32({ 0.06, 0.14, 0.28 }, 0.82), 10 * s);
-    dl:AddRect({ x0, y0 }, { x0 + bw, y0 + bh }, theme.u32({ 0.45, 0.66, 0.95 }, 0.7), 10 * s, 0, 1.5 * s);
+    M.paletteBack(dl, x0, y0, x0 + bw, y0 + bh, s);
     W.textCentre(dl, cx, y0 + 10 * s, 'Hotbar Palette', theme.C.title, 16, true, true);
     W.textCentre(dl, cx, y0 + 36 * s, 'Press a button combination to assign it an action.', theme.C.text, 13, false, true);
     local what = a.what or {};
@@ -690,12 +728,9 @@ local function drawWx(side)
         withAlpha(M.opacity(lit, dim), function ()
             for k, face in ipairs(faces) do
                 local x = win.x + (k - 1) * (DIAMOND + PAIR) * s;
+                if lit then M.litDiamond(win.dl, x, top, s, M.LIT_WX[side]); end   -- (under its slots)
                 diamond(win, ctx, side, face, x, top, dim);
                 xs[k] = x + DIAMOND / 2 * s;
-                if lit then
-                    win.dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DH + 4) * s },
-                        theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
-                end
             end
         end);
         if lit and xb.opt('xb_names', true) ~= false then
