@@ -626,6 +626,8 @@ ashita.events.register('key', 'xihq_key', function (e)
     beat.mark('key');
     if bit.band(e.lparam or 0, 0x80000000) == 0 then pcall(function () require('modules.pad.nav').touched(); end); end
     if keys.pickWindowKey(e) then return; end   -- a key being picked in the settings: nobody's but the picker's
+    -- Alt alone let go: kept from the window (Windows' menu mode would take the mouse cursor)
+    if keys.altUp(e, (imgui.GetIO() or {}).WantTextInput == true) then e.blocked = true; return; end
     local lp = e.lparam or 0;
     local scan = bit.band(bit.rshift(lp, 16), 0xFF) + (bit.band(lp, 0x01000000) ~= 0 and 0x80 or 0);
     -- the Screenshot control's key (PrintScreen): Windows may send it as a key message alone (no press in the
@@ -646,6 +648,7 @@ ashita.events.register('key', 'xihq_key', function (e)
     if not e.blocked and not (imgui.GetIO() or {}).WantTextInput then keys.windowKey(e); end
     -- Ctrl+Tab: XIHQ's (Tab filters), never ImGui's window switcher
     if keys.keepTabFromImGui(scan, bit.band(lp, 0x80000000) == 0) then e.blocked = true; end
+    keys.altSaw(e);
 end);
 -- Esc: the game's own open pieces first (its menus, its chat line, confirm boxes, events), then XIHQ's window
 -- on top, then (nothing targeted) XIHQ's System menu; anything else (untargeting) is the game's

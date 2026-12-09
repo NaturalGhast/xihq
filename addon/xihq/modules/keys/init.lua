@@ -832,6 +832,35 @@ function M.keepTabFromImGui(key, down)
     return true;
 end
 
+-- Alt alone: its release reaching the window as WM_SYSKEYUP puts Windows in menu mode (SC_KEYMENU, as for a
+-- window's menu bar): the mouse cursor becomes Windows' arrow, and the game's isn't set again. With XIHQ on, the
+-- release of an Alt pressed alone (no other key reaching the window meanwhile: one XIHQ kept, its Alt+P, counts as
+-- alone, as Windows sees it) is kept from the window; DirectInput still sees it go up (key_data / key_state are
+-- separate). Alt-Tab, Alt+F4 and Alt+Enter act at their key's press: untouched. Not while typing in a text box.
+local VK_MENU = 0x12;
+local altAlone = false;
+
+---key, first: true to keep this message (an Alt release, Alt pressed alone). typing: a text box has the keys.
+function M.altUp(e, typing)
+    if (e.wparam or 0) ~= VK_MENU then return false; end
+    local lp = e.lparam or 0;
+    if bit.band(lp, 0x80000000) == 0 then
+        if bit.band(lp, 0x40000000) == 0 then altAlone = true; end   -- (a repeat keeps what it was)
+        return false;
+    end
+    local alone = altAlone;
+    altAlone = false;
+    if not alone or typing or not S or S.enabled ~= true then return false; end
+    if debug.on then debug.log("keys: Alt alone let go: kept from the window (Windows' menu mode takes the cursor)"); end
+    return true;
+end
+
+---key, last: another key's press that reached the window (not kept): the Alt held isn't alone.
+function M.altSaw(e)
+    if (e.wparam or 0) == VK_MENU or e.blocked then return; end
+    if bit.band(e.lparam or 0, 0x80000000) == 0 then altAlone = false; end
+end
+
 ---key (window messages): the same keys' WM_KEYDOWN/UP don't reach the game either, in case it reads a key
 ---there as well as from DirectInput. The scan code is the DirectInput key (extended keys + 0x80).
 function M.windowKey(e)

@@ -382,6 +382,42 @@ test("O is Social (Player Search first): XIHQ's, the game never sees it; a key o
     keys.onAction = was;
 end);
 
+test("Alt alone let go: kept from the window (Windows' menu mode); Alt with another key, typing, XIHQ off: not", function ()
+    local ALT_DOWN, ALT_REP, ALT_UP = 0x20380001, 0x60380001, 0xC0380001;
+    local function msg(vk, lp, blocked) return { wparam = vk, lparam = lp, blocked = blocked or false }; end
+    local function press(vk, lp, blocked)
+        local e = msg(vk, lp, blocked);
+        local kept = keys.altUp(e, false);
+        if not kept then keys.altSaw(e); end
+        return kept;
+    end
+    eq(press(0x12, ALT_DOWN), false, 'its press goes on');
+    eq(press(0x12, ALT_REP), false);
+    eq(press(0x12, ALT_UP), true, 'alone: its release kept');
+    -- Alt+P reaching the window (a key of the game's): not alone
+    press(0x12, ALT_DOWN);
+    press(0x50, 0x20190001);
+    eq(press(0x12, ALT_UP), false, 'Alt+P reached the window: Windows has no menu mode to start');
+    -- Alt+P kept by XIHQ (its chat shortcut): alone as Windows sees it
+    press(0x12, ALT_DOWN);
+    press(0x50, 0x20190001, true);
+    eq(press(0x12, ALT_UP), true, 'Alt+P kept: the release kept too');
+    -- a release of another key while Alt is held doesn't count
+    press(0x12, ALT_DOWN);
+    press(0x50, 0xE0190001);
+    eq(press(0x12, ALT_UP), true, "another key's release: still alone");
+    -- typing in a text box: left alone
+    press(0x12, ALT_DOWN);
+    eq(keys.altUp(msg(0x12, ALT_UP), true), false, 'typing: not kept');
+    -- a release with no press seen (Alt-Tab back in): not kept
+    eq(press(0x12, ALT_UP), false, 'no press seen');
+    -- XIHQ's keys off: the game's as before
+    settings.enabled = false;
+    press(0x12, ALT_DOWN);
+    eq(press(0x12, ALT_UP), false, 'XIHQ off');
+    settings.enabled = true;
+end);
+
 test("X is Heal: XIHQ's, the game never sees it; Ctrl+Shift+X stays the on / off key", function ()
     keys.usePreset('game');
     local X = 0x2D;
