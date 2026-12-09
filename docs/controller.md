@@ -55,8 +55,8 @@ game's camera.
 | **D-pad left / right** | Previous / next target on screen, from Tab's filter (**Settings > Party & Targeting**), nearest first (doors last) |
 | **L1 + D-pad left / right** | The same from the second filter (the one Ctrl+Tab uses) |
 | **D-pad up / down** | Previous / next party member |
-| **L1** (tap) | First person / third |
-| **L1 + right stick up / down** | Zoom in / out, faster the further it's pushed (left / right does nothing) |
+| **L1** (tap) | Auto-run (First person / third: on no button to start) |
+| **L1 + right stick up / down** | Zoom in / out, faster the further it's pushed (**Zoom speed** on the Controller page); left / right still turns the camera |
 | **L1 + R1** | Heal (rest / stand) |
 | **L1 + L3** | Auto-run |
 | **L1 + D-pad up** | Target yourself |

@@ -212,7 +212,7 @@ test('field: buttons act, taps, chords; the game sees no button, the sticks pass
     frame({ 'a' }); frame({});
     eq(fired[1], 'confirm@field');
     frame({ 'l1' }); frame({});
-    eq(fired[2], 'view@field', 'L1 tapped: first / third person');
+    eq(fired[2], 'autorun@field', 'L1 tapped: auto-run (first / third person: none to start)');
     frame({ 'l1' }); frame({ 'l1', 'x' }); frame({ 'l1' }); frame({});
     eq(fired[3], 'win_inventory@field', 'L1 + X'); eq(fired[4], nil, 'L1 used: no view switch on its release');
     frame({ 'l1' }); frame({ 'l1', 'r1' }); frame({});
@@ -225,7 +225,7 @@ test('field: buttons act, taps, chords; the game sees no button, the sticks pass
     eq(hide.a and hide.start and hide.l2, true, 'buttons taken'); eq(sticks, false, 'sticks the game\'s');
 end);
 
-test("LB held + the right stick: up zooms in, down out, in proportion, never LB's tap; left / right nothing; the stick kept from the game and the camera's turn. L3: attack; LB + L3: auto-run", function ()
+test("LB held + the right stick: up zooms in, down out, in proportion, never LB's tap; left / right still turns (a diagonal both); the stick's up / down kept from the game and the camera's turn. L3: attack; LB + L3, LB tapped: auto-run", function ()
     fired = {};
     local zoomed, holds = {}, {};
     pad.zoom = function (st) zoomed[#zoomed + 1] = st; end
@@ -234,7 +234,7 @@ test("LB held + the right stick: up zooms in, down out, in proportion, never LB'
     local half = { lx = 0, ly = 0, rx = 0, ry = -16000, lt = 0, rt = 0 };
     local side = { lx = 0, ly = 0, rx = 30000, ry = 0, lt = 0, rt = 0 };
     frame({ 'l1' }); eq(holds[1], true, 'LB held: the camera keeps off the stick');
-    local _, _, right = pad.hidden(); eq(right, true, 'and the game');
+    local _, _, right = pad.hidden(); eq(right, 'y', "and the game's: its up / down only (left / right still turns)");
     frame({ 'l1' }, up); frame({ 'l1' }, up);
     eq(#zoomed >= 1 and zoomed[#zoomed] > 0, true, 'up: in');
     local full = zoomed[#zoomed];
@@ -243,12 +243,20 @@ test("LB held + the right stick: up zooms in, down out, in proportion, never LB'
     frame({}); eq(#fired, 0, 'no tap after a zoom'); eq(holds[#holds], false, 'let go: the camera has it');
     local n = #zoomed;
     frame({ 'l1' }); frame({ 'l1' }, side); frame({});
-    eq(#zoomed, n, 'left / right: no zoom'); eq(#fired, 0, 'nor a tap');
+    eq(#zoomed, n, 'left / right: no zoom (the camera turns)'); eq(#fired, 0, 'nor a tap');
+    local diag = { lx = 0, ly = 0, rx = 30000, ry = 30000, lt = 0, rt = 0 };
+    frame({ 'l1' }); frame({ 'l1' }, diag); frame({});
+    eq(#zoomed, n + 1, 'a diagonal: zooms too'); eq(#fired, 0, 'and no tap');
+    n = #zoomed;
+    frame({ 'l1' }); now = now + 0.4; frame({ 'l1' }); frame({}); eq(#fired, 0, 'LB held long: no tap');
     frame({}, up); eq(#zoomed, n, 'the stick alone: the camera');
     frame({ 'l3' }); frame({}); eq(fired[1], 'attack@field', 'L3: attack / disengage');
     frame({ 'l1' }); frame({ 'l1', 'l3' }); frame({}); eq(fired[2], 'autorun@field', 'LB + L3: auto-run'); eq(fired[3], nil);
     frame({ 'l1' }); frame({ 'l1', 'right' }); frame({}); eq(fired[3], 'next_b@field', 'LB + right: filter 2'); eq(fired[4], nil, 'no tap');
     frame({ 'right' }); frame({}); eq(fired[4], 'next@field');
+    frame({ 'l1' }); frame({}); eq(fired[5], 'autorun@field', 'LB tapped: auto-run');
+    eq(pad.zoomRate(), 20, 'the zoom: 20 notches a second at full tilt, to start');
+    pad.S = pad.S or {}; local zr = pad.S.zoom_rate; pad.S.zoom_rate = 8; eq(pad.zoomRate(), 8, 'Zoom speed'); pad.S.zoom_rate = zr;
     pad.zoom, pad.camHold = nil, nil;
 end);
 

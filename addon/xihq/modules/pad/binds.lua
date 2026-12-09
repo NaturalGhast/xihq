@@ -29,9 +29,9 @@ M.ACTIONS = {
     { id = 'attack',     group = 'Targeting', label = 'Attack / disengage',         key = 'l3' },
 
     { id = 'jump',       group = 'Movement',  label = 'Jump',                       key = 'y' },
-    { id = 'autorun',    group = 'Movement',  label = 'Auto-run',                   key = 'l1+l3' },
+    { id = 'autorun',    group = 'Movement',  label = 'Auto-run',                   key = 'l1', key2 = 'l1+l3' },
     { id = 'heal',       group = 'Movement',  label = 'Heal (rest / stand)',        key = 'l1+r1' },
-    { id = 'view',       group = 'Movement',  label = 'First person / third',       key = 'l1' },
+    { id = 'view',       group = 'Movement',  label = 'First person / third',       key = '' },
 
     { id = 'menu',          group = 'Menus',  label = 'Main menu',                  key = 'start' },
     { id = 'hud_focus',     group = 'Menus',  label = 'HUD focus (the hand on the HUD)', key = 'select' },
@@ -80,14 +80,14 @@ end
 M.SLOTS = 2;   -- a control can be on two buttons (the Keybinds window's Gamepad tab)
 local TABLE = { 'binds', 'binds2' };
 
----The button a control is on now ('' for none); slot 2: its second (none to start).
+---The button a control is on now ('' for none); slot 2: its second (key2 to start, if any).
 function M.keyFor(id, slot)
     slot = slot or 1;
     local t = S and rawget(S, TABLE[slot]);
     local own = type(t) == 'table' and rawget(t, id);
     if own ~= nil then return own; end
-    if slot ~= 1 then return ''; end
     local a = M.byId[id];
+    if slot ~= 1 then return a and a.key2 or ''; end
     return a and a.key or '';
 end
 

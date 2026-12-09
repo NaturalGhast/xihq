@@ -60,6 +60,8 @@ function M.draw(ctx, h, S)
         if get(S, it[1]) == nil then S[it[1]] = it[3]; end
         h.slider(ctx, S, it[1], it[2], it[4], 30, 360, 5, function (v) return v .. ' deg/s'; end);
     end
+    if get(S, 'zoom_rate') == nil then S.zoom_rate = pad.ZOOM_RATE; end
+    h.slider(ctx, S, 'zoom_rate', 'Zoom speed', nm.l1 .. ' held, the right stick up / down.', 4, 40, 1, function (v) return tostring(v); end);
     local names = {};
     for _, it in ipairs(M.NAMES) do names[#names + 1] = { it[2], function () S.names = it[1]; h.save(); end }; end
     h.choice(ctx, '##pp_names', 'Button names', nil, labelOf(M.NAMES, get(S, 'names') or 'auto'), names);

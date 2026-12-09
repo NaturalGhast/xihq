@@ -36,6 +36,7 @@ M.input = input;
 M.vcursor = require('modules.pad.vcursor');
 
 M.TAP = 0.45;            -- seconds: a shoulder button let go within this, with nothing else pressed, is a tap
+M.TAP_L1 = 0.3;          -- LB's (auto-run): a quicker one; held longer, or the right stick moved, it's no tap
 M.XI_FRESH = 0.5;        -- seconds an XInput state counts as the pad's (the game polls every frame)
 M.DI_AFTER_XI = 2;       -- seconds after XInput input that DirectInput is ignored (one pad read both ways)
 M.STICK_KEYS = 0.55;
@@ -145,7 +146,10 @@ function M.hidden()
     for _, b in ipairs(input.BUTTONS) do all[b] = true; end
     if c == 'field' then
         local okC, cam = pcall(M.cameraTakes);
-        return all, false, M.vcursor.on == true or (okC and cam == true) or L.lbStick == true;
+        -- the right stick: the cursor's or XIHQ's camera's (all of it); LB held: its up / down (the zoom), its
+        -- left / right still the game's camera's turn ('y')
+        if M.vcursor.on == true or (okC and cam == true) then return all, false, true; end
+        return all, false, L.lbStick == true and 'y' or false;
     end
     if c == 'windows' then return all, false, true; end   -- XIHQ's windows: the left stick still walks (as XIV's)
     return all, true, true;   -- game (the pad is the keyboard there)
@@ -188,7 +192,7 @@ function M.xinput_state(e)
         input.maskXInput(og, hide, sticks);
         if M.invertX() then og.sThumbRX = input.flipXInput(og.sThumbRX); end
         if M.invertY() then og.sThumbRY = input.flipXInput(og.sThumbRY); end
-        if right then og.sThumbRX, og.sThumbRY = 0, 0; end
+        if right == 'y' then og.sThumbRY = 0; elseif right then og.sThumbRX, og.sThumbRY = 0, 0; end
     end);
 end
 
@@ -208,7 +212,7 @@ function M.dinput_button(e)
     else pressing = (value or 0) >= 0x80; end
     local take;
     if isAxis then
-        take = sticks or (right and (what == 'rx' or what == 'ry'));
+        take = sticks or (right == 'y' and what == 'ry') or (right == true and (what == 'rx' or what == 'ry'));
     elseif what == 'pov' then
         take = hide.up == true;
     else
@@ -327,7 +331,8 @@ local function fieldRelease(n, b, now)
     end
     if (n == 'l1' or n == 'r1') and not L.used[n] and not b.l2 and not b.r2 then
         local other = n == 'l1' and 'r1' or 'l1';
-        if not b[other] and now - (L.downAt[n] or now) <= M.TAP then return M.binds.find(n); end
+        local tap = n == 'l1' and M.TAP_L1 or M.TAP;
+        if not b[other] and now - (L.downAt[n] or now) <= tap then return M.binds.find(n); end
     end
     return nil;
 end
@@ -453,8 +458,8 @@ function M.tick()
         vc.toggle(false);
     end
     local fire = {};
-    -- LB held in the field: the right stick is LB's (up / down zooms, in proportion; left / right does nothing),
-    -- not the camera's turn; a tilt makes LB a modifier, not its tap
+    -- LB held in the field: the right stick's up / down zooms (in proportion); its left / right still turns the
+    -- camera (a diagonal does both); either makes LB a modifier, not its tap (auto-run)
     local hold = ctx == 'field' and b.l1 == true and not vc.on;
     if hold then
         local ry = ax.ry or 0;
@@ -462,10 +467,9 @@ function M.tick()
             L.used.l1 = true;
             local dt = math.max(0, math.min(0.1, now - (L.zoomAt or now)));
             local k = (math.abs(ry) - input.STICK_DEAD) / (1 - input.STICK_DEAD);
-            if M.zoom and dt > 0 then pcall(M.zoom, (ry > 0 and 1 or -1) * k * M.ZOOM_RATE * dt); end
-        elseif math.abs(ax.rx or 0) > input.STICK_DEAD then
-            L.used.l1 = true;
+            if M.zoom and dt > 0 then pcall(M.zoom, (ry > 0 and 1 or -1) * k * M.zoomRate() * dt); end
         end
+        if math.abs(ax.rx or 0) > input.STICK_DEAD then L.used.l1 = true; end
     end
     L.zoomAt = now;
     if hold ~= (L.lbStick == true) then
@@ -550,7 +554,12 @@ function M.flipInputMode()
     return to;
 end
 
-M.ZOOM_RATE = 5;   -- LB + the right stick at full tilt: wheel notches a second
+M.ZOOM_RATE = 20;   -- LB + the right stick at full tilt: wheel notches a second (about the whole range in one)
+---The zoom's speed (Controller > Zoom speed: notches a second at full tilt).
+function M.zoomRate()
+    local v = tonumber(M.S and rawget(M.S, 'zoom_rate'));
+    return v and math.max(2, math.min(60, v)) or M.ZOOM_RATE;
+end
 
 ---Whether the HUD is the pad's: Gamepad mode (and the pad on); Mouse & keyboard (or not chosen yet): never.
 function M.inUse()

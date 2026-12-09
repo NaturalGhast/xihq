@@ -1752,11 +1752,15 @@ test("controller mode: the right stick turns XIHQ's camera at the pad's speeds; 
         near(camera.O.yaw, yaw, 'no drift', 1e-9); near(camera.O.pitch, pitch, 'nor up or down', 1e-9);
         eq(camera.O.active, true, 'still held: not handed to the game follow camera');
         near((drawn()), yaw, 'still drawn there', 1e-3);
-        -- LB + the stick (the pad's zoom chord): the stick doesn't turn the camera meanwhile
+        -- LB + the stick (the pad's zoom chord): its up / down zooms, not the camera's; left / right still turns
         eq(camera.padHold, false, 'there, not held');
-        camera.padHold = true; padAx.rx, padAx.ry = 1, 1;
+        camera.padHold = true; padAx.rx, padAx.ry = 0, 1;
         frames(3, 0.1);
-        near(camera.O.yaw, yaw, 'held for the zoom: no turn', 1e-9); near(camera.O.pitch, pitch, 'nor up or down', 1e-9);
+        near(camera.O.yaw, yaw, 'held for the zoom: up / down no turn', 1e-9); near(camera.O.pitch, pitch, 'nor up or down', 1e-9);
+        padAx.rx, padAx.ry = 1, 1;
+        frames(1, 0.1);
+        eq(camera.O.yaw ~= yaw, true, 'a diagonal: still turns left / right'); near(camera.O.pitch, pitch, 'but not up or down', 1e-9);
+        yaw = camera.O.yaw;
         camera.padHold = false;
         padAx.rx, padAx.ry = 0, 1;                             -- up, a tenth of a second
         frames(1, 0.1);

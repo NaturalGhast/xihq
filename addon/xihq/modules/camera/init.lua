@@ -821,7 +821,8 @@ M.GAME_STICK_X, M.GAME_STICK_Y = -1, 1;
 
 local function pad() return package.loaded['modules.pad.init']; end
 
--- Set by the pad each frame its LB chord has the right stick (LB + up / down zooms, camera.zoom): no turn then.
+-- Set by the pad each frame LB is held (LB + up / down zooms, camera.zoom): the stick's up / down isn't the turn's
+-- then; its left / right still is.
 M.padHold = false;
 
 ---True when XIHQ's camera takes the right stick now: its camera on, controller mode in the field (not the
@@ -1827,10 +1828,10 @@ end
 
 ---The right stick turns XIHQ's camera this frame (dt seconds), as the mouse does: true when it did.
 function M.padTurn(dt)
-    if not dt or dt <= 0 or M.padHold == true or not M.padTakes() then return false; end
+    if not dt or dt <= 0 or not M.padTakes() then return false; end
     local _, ax = pad().state();
     ax = type(ax) == 'table' and ax or {};
-    local x, y = M.stickCurve(ax.rx, ax.ry);
+    local x, y = M.stickCurve(ax.rx, M.padHold == true and 0 or ax.ry);   -- (LB held: up / down zooms)
     if x == 0 and y == 0 then return false; end
     local addr = cameraAddr();
     L.pad, L.resume, L.resumeEase, L.easing = nil, nil, nil, nil;
