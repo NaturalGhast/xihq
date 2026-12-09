@@ -88,9 +88,12 @@ M.sys = {
         local me = party:GetMemberTargetIndex(0) or 0;
         local t = require('modules.targeting.init').current();
         local menu = require('lib.gamestate').menu();
-        return ('zone %d pos %.2f %.2f %.2f target %d%s menu "%s"'):format(party:GetMemberZone(0) or 0,
+        local ev = require('lib.gamestate').event();
+        local okS, shown = pcall(function () return require('modules.ui.init').shown(); end);
+        return ('zone %d pos %.2f %.2f %.2f target %d%s menu "%s" event %s windows %s'):format(party:GetMemberZone(0) or 0,
             ent:GetLocalPositionX(me) or 0, ent:GetLocalPositionY(me) or 0, ent:GetLocalPositionZ(me) or 0, t,
-            t ~= 0 and (' (' .. tostring(ent:GetName(t)) .. ')') or '', menu or '');
+            t ~= 0 and (' (' .. tostring(ent:GetName(t)) .. ')') or '', menu or '', ev and 'yes' or 'no',
+            okS and (shown and 'shown' or 'hidden') or '?');
     end,
     log = function (line)
         local dbg = require('lib.debug');
