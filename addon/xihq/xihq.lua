@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.3';
+addon.version = '0.9.3.1';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
