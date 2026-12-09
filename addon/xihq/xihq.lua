@@ -38,6 +38,7 @@ local beat     = require('lib.beat');   -- /xihq debug beat: each part's name as
 -- XIHQ with the game's own UI back (lib/failsafe). Every event but unload and command steps aside once it has.
 local failsafe = require('lib.failsafe');
 failsafe.install();
+failsafe.gate = true;   -- nothing of the game's hidden until XIHQ draws its own
 failsafe.markOf = function () return beat.frameMark; end
 do
     local reg = ashita.events.register;
@@ -605,6 +606,10 @@ local unloaded = false;
 local function unloadAll()
     if unloaded then return; end
     unloaded = true;
+    pcall(safemode.log, 'unload: start');
+    -- the game's own menus, chat log, arrow and compass first: nothing below can leave them hidden
+    pcall(require('modules.ui.windows.talk').unload);
+    pcall(function () require('lib.nativehide').restore(); end);
     -- shapes drawn in the game's scene (lib/scene): its hook calls nothing from here on
     if package.loaded['lib.scene'] then pcall(package.loaded['lib.scene'].stop); end
     pcall(keys.imguiBack);   -- ImGui's keyboard never left off
@@ -615,8 +620,8 @@ local function unloadAll()
     pcall(require('lib.update').unload);
     pcall(function () require('lib.serverprofile').save(); end);   -- what was learned on this server
     pcall(require('modules.others').unload);   -- an unload still waiting runs; what XIHQ turned off stays off
-    chatmod.unload();
-    camera.unload();
+    pcall(chatmod.unload);
+    pcall(camera.unload);
     pcall(jumpprobe.unload);
     pcall(jump.unload);
     pcall(require('modules.ui.windows.talk').unload);
@@ -624,7 +629,8 @@ local function unloadAll()
     pcall(require('modules.camera.native').restore, xui.settings.camera);   -- the game's edge panning as it was
     pcall(require('modules.names').restore);   -- names over heads as the game has them
     pcall(ui.unload);   -- a trade going on is canceled
-    settings.save();
+    pcall(settings.save);
+    pcall(safemode.log, 'unload: done');
 end
 ashita.events.register('unload', 'xihq_unload', unloadAll);
 
@@ -930,6 +936,7 @@ end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
     if failsafe.open() == 'tripped' then return; end
+    local okChat, drew = true, false;   -- XIHQ's chat and windows drew this frame (lib/failsafe)
     beat.tick();
     pcall(keys.imguiTick);   -- ImGui's keyboard back after a Ctrl+Tab kept from its window switcher
     beat.mark('present');
@@ -989,10 +996,11 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     if hideall.hidden then
         pcall(hideall.drawHint);   -- how to get it back, for a few seconds
     elseif not talk.gameAsking or chatmod.busy() then
-        pcall(chatmod.draw, scale);
+        okChat = pcall(chatmod.draw, scale);
     end
     beat.mark('present: windows');
     local okUi, errUi = pcall(ui.draw, scale);
+    drew = okUi and okChat;
     local capturing = require('modules.ui.menugap').capturingNow();   -- an unsupported menu's capture: no XIHQ in it
     if not hideall.hidden and not capturing then pcall(require('modules.pad.wire').drawHint); end   -- the pad's corner hint (LB + R3: its cursor)
     pcall(require('modules.ui.menugap').drawToast);   -- a game menu XIHQ doesn't cover yet
@@ -1045,7 +1053,12 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     end
     guard.frameEnd();
     beat.mark('present: done');
-    failsafe.close();
+    failsafe.close(drew);
+    -- the game's own hidden only while XIHQ draws its own (the menu stub's count kept up, or all shown)
+    local nh = package.loaded['lib.nativehide'];
+    if nh then
+        if failsafe.drawing() then pcall(nh.beat); else pcall(nh.lift); end
+    end
 end);
 
 local function help()

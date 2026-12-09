@@ -125,6 +125,53 @@ test('Ashita no longer calling the frame: the next scene finds it after STALL', 
     eq(F.check(), nil, 'once');
 end);
 
+test('nothing of the game\'s hidden until XIHQ has drawn GOOD frames; a failed draw shows it all again', function ()
+    fresh();
+    eq(F.drawing(), true, 'ungated (tests of other parts)');
+    F.gate = true;
+    eq(F.drawing(), false, 'not before XIHQ draws');
+    for _ = 1, F.GOOD - 1 do F.open(); F.close(true); end
+    eq(F.drawing(), false, 'not yet');
+    F.open(); F.close(true);
+    eq(F.drawing(), true, 'after GOOD frames');
+    F.open(); F.close(false);
+    eq(F.drawing(), false, 'a frame whose windows failed');
+    for _ = 1, F.GOOD do F.open(); F.close(true); end
+    eq(F.drawing(), true);
+    F.open();
+    crashIn(nil, function () dies(); end);
+    F.open();
+    eq(F.drawing(), false, 'after a crash');
+    F.close(true);
+end);
+
+test('nativehide: asks for nothing of the game\'s (no hook even) while XIHQ isn\'t drawing', function ()
+    fresh();
+    local hide = require('lib.nativehide');
+    local saved = { hide.drawing, hide.find, hide.ready, hide.draw };
+    local looked = 0;
+    hide.find = function () looked = looked + 1; return 0; end
+    hide.ready, hide.draw = nil, nil;
+    hide.drawing = function () return false; end
+    hide.hide({ 0x1234 });
+    hide.arrow(true);
+    hide.compass(true);
+    eq(looked, 0, 'nothing looked for or hooked');
+    -- hooked, and then XIHQ stops drawing: lift empties the list and the count
+    local ffi = require('ffi');
+    local list, alive = ffi.new('uint32_t[?]', hide.slots), ffi.new('int32_t[1]');
+    list[0], alive[0] = 0x1234, hide.ALIVE;
+    hide.draw = { list = list, alive = alive };
+    hide.lift();
+    eq(list[0], 0, 'list empty'); eq(alive[0], 0, 'count 0: the stub skips nothing');
+    hide.beat();
+    eq(alive[0], 0, 'not kept up while XIHQ isn\'t drawing');
+    hide.drawing = function () return true; end
+    hide.beat();
+    eq(alive[0], hide.ALIVE, 'kept up while it is');
+    hide.drawing, hide.find, hide.ready, hide.draw = unpack(saved);
+end);
+
 F.clear();
 F.onTrip, F.onPartOff = function () end, function () end;
 return results;

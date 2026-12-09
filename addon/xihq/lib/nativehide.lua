@@ -69,6 +69,8 @@ M.read8 = function (a) return ashita.memory.read_uint8(a); end
 M.write8 = function (a, v) ashita.memory.write_uint8(a, v); end
 M.readString = function (a, n) return ashita.memory.read_string(a, n); end
 M.patchesAllowed = function () return safemode.patchesAllowed(); end
+-- XIHQ drawing its own (lib/failsafe): until then, and whenever it stops, nothing of the game's is hidden
+M.drawing = function () local ok, f = pcall(require, 'lib.failsafe'); return not ok or f.drawing() ~= false; end
 M.mismatch = function (feature, why) safemode.mismatch(feature, why); end
 
 local function u8(a) return ffi.cast('uint8_t*', a); end
@@ -100,18 +102,26 @@ local function miss(what, fmt, ...)
 end
 
 ---The few bytes the menu draw calls: menus in the list are skipped. Layout (base = stub):
----  +0 'XIFH', +4 the original 5 bytes, +12 the list (M.slots addresses), then the code.
+---  +0 'XIFH', +4 the original 5 bytes, +12 the list (M.slots addresses), then the code; +ALIVE_AT a count.
+---The count: each call takes one; at 0 nothing is skipped. XIHQ sets it each frame it draws (M.beat), so a
+---XIHQ that stops (a crash, an unload that never ran) gives the game its menus back by itself.
+M.ALIVE_AT, M.ALIVE = 252, 600;
 function M.stub(base, orig, skipTo)
     local list = base + 12;
     local code = list + 4 * M.slots;
+    local alive = base + M.ALIVE_AT;
     local out = {};
     local n = 0;
     local function emit(s) out[#out + 1] = s; n = n + #s; end
+    emit('\x83\x3D' .. le(alive) .. '\x00');       -- cmp dword [alive], 0
+    emit('\x0F\x8E\0\0\0\0'); local jle = n;     -- jle pass (patched below)
+    emit('\xFF\x0D' .. le(alive));                -- dec dword [alive]
     local jes = {};
     for i = 0, M.slots - 1 do
         emit('\x3B\x2D' .. le(list + 4 * i));   -- cmp ebp, [list + 4i]
         emit('\x74\x00'); jes[#jes + 1] = n;    -- je hide (patched below)
     end
+    local pass = n;
     emit(orig);                                 -- mov eax, [global] (the bytes the call replaced)
     emit('\xC3');                               -- ret
     local hide = n;
@@ -120,6 +130,8 @@ function M.stub(base, orig, skipTo)
     local s = table.concat(out);
     local b = { s:byte(1, -1) };
     for _, at in ipairs(jes) do b[at] = hide - at; end
+    local d = pass - jle;
+    for i = 0, 3 do b[jle - 3 + i] = bit.band(bit.rshift(d, 8 * i), 0xFF); end
     s = string.char(unpack(b));
     return MARK .. orig .. '\0\0\0' .. string.rep('\0', 4 * M.slots) .. s, code;
 end
@@ -159,7 +171,8 @@ local function setupDraw()
         debug.log('nativehide: could not change the menu draw');
         return;
     end
-    M.draw = { hook = hook, orig = orig, mem = mem, list = ffi.cast('uint32_t*', base + 12) };
+    M.draw = { hook = hook, orig = orig, mem = mem, list = ffi.cast('uint32_t*', base + 12),
+        alive = ffi.cast('int32_t*', base + M.ALIVE_AT) };
     debug.log('nativehide: menu draw hooked at %08X (skip to %08X)', hook, skipTo);
 end
 
@@ -212,6 +225,7 @@ end
 
 ---The menus not to draw (their objects, as gamestate.menuObject gives them); up to M.slots, 0 = none.
 function M.hide(menus)
+    if not M.drawing() then menus = nil; end
     if (not menus or #menus == 0) and not M.ready then return; end   -- nothing to hide: no need to hook
     if not M.setup() or not M.draw then return; end
     for i = 0, M.slots - 1 do
@@ -222,6 +236,7 @@ end
 
 ---Draws the game's line arrow or not.
 function M.arrow(off)
+    if off and not M.drawing() then off = false; end
     if not off and not M.ready then return; end
     if not M.setup() or not M.arrowAt then return; end
     off = off and true or false;
@@ -234,6 +249,7 @@ end
 
 ---Draws the game's compass (and its clock and grid line) or not.
 function M.compass(off)
+    if off and not M.drawing() then off = false; end
     if not off and not M.ready then return; end
     if not M.setup() or not M.compassAt then return; end
     off = off and true or false;
@@ -272,7 +288,7 @@ end
 ---Keeps the given menus (entries) quiet: the choice menu's key sounds off, and their own sound switches.
 ---listed: every open menu's entry -> true; a menu let go is given its switches back only while it is open.
 function M.mute(entries, listed)
-    entries = entries or {};
+    entries = (M.drawing() and entries) or {};
     local want = {};
     for _, e in ipairs(entries) do want[e] = true; end
     M.muted = M.muted or {};
@@ -301,13 +317,48 @@ function M.mute(entries, listed)
 end
 
 ---Puts the game's code back as it was.
-function M.restore()
-    if M.arrowAt and M.arrowOff then M.writeCode(M.arrowAt, string.char(M.arrowOrig)); M.arrowOff = false; end
-    if M.compassAt and M.compassOff ~= false then M.writeCode(M.compassAt, '\x74'); M.compassOff = nil; end
-    if M.soundAt and M.soundOff ~= false then
-        for _, at in ipairs(M.soundAt) do M.writeCode(at, string.char(0xE8)); end
-        M.soundOff = nil;
+---Each frame XIHQ has drawn its own: the stub may skip menus for a while longer.
+function M.beat()
+    local d = M.draw;
+    if d and d.alive and M.drawing() then d.alive[0] = M.ALIVE; end
+end
+
+---All of the game's own shown again (the hooks stay, hiding nothing): XIHQ isn't drawing.
+function M.lift()
+    local d = M.draw;
+    if d then
+        for i = 0, M.slots - 1 do if d.list[i] ~= 0 then d.list[i] = 0; end end
+        if d.alive then d.alive[0] = 0; end
     end
+    if M.arrowOff then pcall(M.arrow, false); end
+    if M.compassOff then pcall(M.compass, false); end
+    if M.soundOff or (M.muted and next(M.muted)) then pcall(M.mute, {}); end
+end
+
+---Everything put back. Each part on its own (one that fails leaves the others done); the menus first.
+function M.restore()
+    local d = M.draw;
+    if d then
+        pcall(function ()
+            for i = 0, M.slots - 1 do d.list[i] = 0; end
+            if d.alive then d.alive[0] = 0; end
+        end);
+        local ok, back = pcall(M.writeCode, d.hook, d.orig);
+        if ok and back then pcall(M.free, d.mem); end   -- (a stub that can't be unhooked stays, hiding nothing)
+        M.draw = nil;
+    end
+    pcall(function ()
+        if M.arrowAt and M.arrowOff then M.writeCode(M.arrowAt, string.char(M.arrowOrig)); M.arrowOff = false; end
+    end);
+    pcall(function ()
+        if M.compassAt and M.compassOff ~= false then M.writeCode(M.compassAt, '\x74'); M.compassOff = nil; end
+    end);
+    pcall(function ()
+        if M.soundAt and M.soundOff ~= false then
+            for _, at in ipairs(M.soundAt) do M.writeCode(at, string.char(0xE8)); end
+            M.soundOff = nil;
+        end
+    end);
     if M.muted then
         local listed = {};
         pcall(function () for _, m in ipairs(M.menus()) do listed[m.entry] = true; end end);
@@ -315,12 +366,6 @@ function M.restore()
             if listed[e] then for i, off in ipairs(M.SOUND_FLAGS) do pcall(M.write8, e + off, saved[i]); end end
         end
         M.muted = nil;
-    end
-    local d = M.draw;
-    if d then
-        for i = 0, M.slots - 1 do d.list[i] = 0; end
-        if M.writeCode(d.hook, d.orig) then M.free(d.mem); end
-        M.draw = nil;
     end
     M.soundAt = nil;
     M.compassAt = nil;

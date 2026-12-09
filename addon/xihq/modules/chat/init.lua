@@ -18,6 +18,8 @@ local theme     = require('modules.ui.theme');
 local xivfont   = require('modules.ui.xivfont');
 
 local M = {};
+-- XIHQ drawing its own (lib/failsafe): only then are lines kept out of the game's log
+M.drawing = function () local ok, f = pcall(require, 'lib.failsafe'); return not ok or f.drawing() ~= false; end
 
 -- FFXIV's log has at most four tabs, General included (+ greys out there). Tabs saved before the limit are
 -- all kept, so nothing is lost; + stays grey until there are fewer than four.
@@ -268,7 +270,8 @@ function M.text_in(e)
         if not off then for _, fn in pairs(M.listeners) do pcall(fn, mode, plain); end end
     end
 
-    if not off and S.hide_native and not (S.native_npc and NPC_MODES[mode]) then
+    -- (only while XIHQ draws its own: lib/failsafe)
+    if not off and S.hide_native and not (S.native_npc and NPC_MODES[mode]) and M.drawing() then
         e.blocked = true;
     end
 end

@@ -2708,9 +2708,20 @@ test('nativehide: the stub skips the listed menus and runs the replaced bytes fo
     eq(code, list + 4 * hide.slots, 'code after the list');
     local c = bytes:sub(code - base + 1);
     local function u32(s, i) return s:byte(i) + s:byte(i + 1) * 256 + s:byte(i + 2) * 65536 + s:byte(i + 3) * 16777216; end
+    -- first the count XIHQ keeps up: at 0 nothing is skipped (a XIHQ that stopped gives the menus back)
+    local alive = base + hide.ALIVE_AT;
+    eq(c:sub(1, 2), string.char(0x83, 0x3D), 'cmp dword [alive], 0');
+    eq(u32(c, 3), alive, 'the count');
+    eq(c:byte(7), 0, '0');
+    eq(c:sub(8, 9), string.char(0x0F, 0x8E), 'jle');
+    local P = 19;
+    eq(c:sub(14, 15), string.char(0xFF, 0x0D), 'dec dword [alive]');
+    eq(u32(c, 16), alive, 'the count');
+    eq(14 + bit.tobit(u32(c, 10)), P + hide.slots * 8 + 1, 'jle: to the original instruction');
+    eq(#bytes <= hide.ALIVE_AT, true, 'the count after the stub');
     local hideAt;
     for i = 0, hide.slots - 1 do
-        local at = i * 8 + 1;
+        local at = P + i * 8 + 1;
         eq(c:sub(at, at + 1), string.char(0x3B, 0x2D), 'cmp ebp, [slot]');
         eq(u32(c, at + 2), list + 4 * i, 'slot address');
         eq(c:byte(at + 6), 0x74, 'je');
@@ -2718,7 +2729,7 @@ test('nativehide: the stub skips the listed menus and runs the replaced bytes fo
         hideAt = hideAt or target;
         eq(target, hideAt, 'all go to the same place');
     end
-    local after = hide.slots * 8 + 1;
+    local after = P + hide.slots * 8 + 1;
     eq(c:sub(after, after + 4), orig, 'then the original instruction');
     eq(c:byte(after + 5), 0xC3, 'and ret');
     eq(hideAt, after + 6, 'skipped ones go past the ret');
@@ -2736,7 +2747,7 @@ test('nativehide: every slot\'s short jump reaches, and the stub fits its 256 by
     eq(#bytes <= 256, true, 'fits the memory set aside');
     local c = bytes:sub(code - base + 1);
     for i = 0, hide.slots - 1 do
-        eq(c:byte(i * 8 + 8) <= 127, true, 'slot ' .. i .. ': je forward within a short jump');
+        eq(c:byte(19 + i * 8 + 8) <= 127, true, 'slot ' .. i .. ': je forward within a short jump');
     end
     eq(hide.slots >= 12, true, 'room for the event boxes, the log and the HUD pieces at once');
 end);

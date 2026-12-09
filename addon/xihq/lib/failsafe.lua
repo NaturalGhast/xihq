@@ -17,6 +17,9 @@
 local M = {
     STALL = 2,      -- seconds a frame may stay open before a scene says it died
     MAX_OFF = 3,    -- parts turned off in a load before all of XIHQ goes
+    GOOD = 3,       -- frames XIHQ must draw its own before anything of the game's is hidden
+    good = 0,       -- frames in a row drawn
+    gate = false,   -- hiding waits on drawing (set by xihq.lua; off in tests of other parts)
     off = {},       -- function -> why (turned off)
     offAt = {},     -- file:line -> why (a closure made anew each frame is off by where it is)
     offN = 0,
@@ -91,6 +94,7 @@ local function died(how)
     local why = ('%s (in %s; last mark %s)'):format(how, path, tostring(okM and mark or nil));
     local f = chain[#chain];
     depth = 0;
+    M.good = 0;
     openAt = nil;
     if f == nil or M.core[f] or M.offN >= M.MAX_OFF then
         M.tripped = true;
@@ -115,8 +119,17 @@ function M.open()
     return r, why;
 end
 
----d3d_present done.
-function M.close() openAt = nil; end
+---d3d_present done. drew: XIHQ's own windows and chat drew (false: they failed this frame).
+function M.close(drew)
+    openAt = nil;
+    if drew == false then M.good = 0; else M.good = M.good + 1; end
+end
+
+---Whether XIHQ is drawing its own: only then is anything of the game's hidden.
+function M.drawing()
+    if not M.gate then return true; end
+    return not M.tripped and M.good >= M.GOOD;
+end
 
 ---Another event (a scene starting): a frame left open more than STALL seconds died. As M.open.
 function M.check()
@@ -128,6 +141,7 @@ end
 ---Tests.
 function M.clear()
     M.off, M.offAt, M.offN, M.tripped, M.core, openAt, depth = {}, {}, 0, false, {}, nil, 0;
+    M.good, M.gate = 0, false;
 end
 
 return M;
