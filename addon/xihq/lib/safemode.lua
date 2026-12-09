@@ -6,8 +6,12 @@
 *   - config\addons\xihq\safe-mode exists (/xihq safe on; a player can make the file by hand too);
 *   - Shift is held as XIHQ loads (this load only);
 *   - the last load never settled: the game closed, froze or crashed before XIHQ had run SETTLE seconds in the
-*     world. A marker (config\addons\xihq\loading, holding the last step reached) is written as XIHQ loads and
-*     removed once it settles, or at unload. Found at the next load, it turns safe mode on (kept, as the file).
+*     world. A marker (config\addons\xihq\loading.<process id>, holding the last step reached and the character)
+*     is written as XIHQ loads and removed once it settles, or at unload. Found at the next load, it turns safe mode
+*     on (kept for that game, as safe-mode.<process id>, until /xihq safe off or the game after it).
+*     Each game (two at once: a dualbox) has its own: another game's marker is never taken for a crash while that
+*     game runs; one whose game is gone is taken by the next load of the same character (or any, when either
+*     character isn't known yet).
 * M.mark names something risky that can come at any time (XIHQ unloading another add-on) the same way.
 * Ashita older than 4.3 (ImGui before 1.92): XIHQ doesn't load at all (its fonts need 1.92's).
 *
@@ -70,6 +74,34 @@ M.mkdir = function (dir)
     pcall(function () if not ashita.fs.exists(dir) then ashita.fs.create_dir(dir); end end);
 end
 M.clock = function () return os.clock(); end
+-- this game's process id; whether a process id is a running process; the files in a folder; the character
+M.pid = function ()
+    local ffi = require('ffi');
+    pcall(ffi.cdef, 'uint32_t xihq_sm_GetCurrentProcessId(void) __asm__("GetCurrentProcessId");');
+    return tonumber(ffi.C.xihq_sm_GetCurrentProcessId());
+end
+M.alive = function (pid)
+    local ffi = require('ffi');
+    pcall(ffi.cdef, [[
+        void* xihq_sm_OpenProcess(uint32_t access, int inherit, uint32_t pid) __asm__("OpenProcess");
+        int xihq_sm_GetExitCodeProcess(void* h, uint32_t* code) __asm__("GetExitCodeProcess");
+        int xihq_sm_CloseHandle(void* h) __asm__("CloseHandle");
+    ]]);
+    local h = ffi.C.xihq_sm_OpenProcess(0x1000, 0, pid);   -- PROCESS_QUERY_LIMITED_INFORMATION
+    if h == nil then return false; end
+    local code = ffi.new('uint32_t[1]');
+    local ok = ffi.C.xihq_sm_GetExitCodeProcess(h, code) ~= 0;
+    ffi.C.xihq_sm_CloseHandle(h);
+    return ok and code[0] == 259;   -- STILL_ACTIVE
+end
+M.list = function (dir)
+    local ok, names = pcall(ashita.fs.get_directory, dir, '.*');
+    return ok and type(names) == 'table' and names or {};
+end
+M.charName = function ()
+    local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberName(0); end);
+    return ok and type(n) == 'string' and n or '';
+end
 M.date = function () return os.date('%Y-%m-%d %H:%M:%S'); end
 M.shiftHeld = function ()
     local ffi = require('ffi');
@@ -94,10 +126,64 @@ M.say = function (msg)
     end
 end
 
-local function marker() return M.dir() .. 'loading'; end
-local function flagFile() return M.dir() .. 'safe-mode'; end
+local myPid;
+local function pid()
+    if myPid == nil then local ok, p = pcall(M.pid); myPid = ok and tonumber(p) or 0; end
+    return myPid;
+end
+local function marker(p) return M.dir() .. 'loading.' .. tostring(p or pid()); end
+local function flagFile() return M.dir() .. 'safe-mode'; end                         -- /xihq safe on: every game
+local function crashFlag(p) return M.dir() .. 'safe-mode.' .. tostring(p or pid()); end   -- a crash: this game
 local function noPatchFile() return M.dir() .. 'no-patches'; end
-M.marker, M.flagFile, M.noPatchFile = marker, flagFile, noPatchFile;
+M.marker, M.flagFile, M.crashFlag, M.noPatchFile = marker, flagFile, crashFlag, noPatchFile;
+
+---The marker's text: the step, then the character when known.
+local function markerText(step)
+    local ok, who = pcall(M.charName);
+    who = ok and type(who) == 'string' and who or '';
+    return who ~= '' and (step .. '\n' .. who) or step;
+end
+
+---Other games' markers and crash flags: { pid = { marker = text|nil, flag = true|nil } } (this one's left out).
+local function others()
+    local out = {};
+    local okL, names = pcall(M.list, M.dir());
+    for _, n in ipairs(okL and names or {}) do
+        local kind, p = tostring(n):match('^(%a[%a%-]*)%.(%d+)$');
+        p = tonumber(p);
+        if p and p ~= pid() and (kind == 'loading' or kind == 'safe-mode') then
+            out[p] = out[p] or {};
+            if kind == 'loading' then out[p].marker = M.read(marker(p)) or ''; else out[p].flag = true; end
+        end
+    end
+    return out;
+end
+
+---This load's last unsettled load: its marker's step (this game's own, or a gone game's of this character), or nil.
+local function lastUnsettled()
+    local okM, own = pcall(M.read, marker());
+    if okM and own then pcall(M.remove, marker()); return own; end
+    local okC, me = pcall(M.charName);
+    me = okC and type(me) == 'string' and me or '';
+    local gone = {};
+    for p, o in pairs(others()) do
+        local okA, alive = pcall(M.alive, p);
+        if not (okA and alive) then
+            gone[p] = o;
+            if o.flag then pcall(M.remove, crashFlag(p)); end   -- a gone game's safe mode went with it
+        end
+    end
+    for p, o in pairs(gone) do
+        local who = o.marker and (o.marker:match('\n(.*)$') or '');
+        if who and (who == '' or me == '' or who == me) then
+            pcall(M.remove, marker(p));
+            return o.marker;
+        end
+    end
+    -- (a marker of an earlier XIHQ, one for every game: gone, as it can't be told whose it was)
+    if M.exists(M.dir() .. 'loading') then pcall(M.remove, M.dir() .. 'loading'); end
+    return nil;
+end
 
 -- ---------------------------------------------------------------- the load log
 
@@ -148,15 +234,14 @@ function M.start()
         M.old = old;
         return M;
     end
-    local okM, was = pcall(M.read, marker());
+    local okM, was = pcall(lastUnsettled);
     if okM and was then
-        M.last = (was:gsub('[\r\n]+$', ''));
+        M.last = (was:gsub('\n.*$', ''):gsub('[\r\n]+$', ''));
         if M.last == '' then M.last = 'start'; end
         M.active, M.why = true, 'crash';
-        pcall(M.write, flagFile(), 'XIHQ: safe mode. Delete this file, or type /xihq safe off, to load normally.\n');
-        pcall(M.remove, marker());
+        pcall(M.write, crashFlag(), 'XIHQ: safe mode for this game. Type /xihq safe off to load normally.\n');
         M.log('load: the last load never settled (it got to: %s); safe mode on', M.last);
-    elseif M.exists(flagFile()) then
+    elseif M.exists(flagFile()) or M.exists(crashFlag()) then
         M.active, M.why = true, 'file';
     else
         local okS, held = pcall(M.shiftHeld);
@@ -177,7 +262,7 @@ function M.step(name)
     if M.active or M.settled then return; end
     M.lastStep = name;
     M.log('load: %s', name);
-    pcall(M.write, marker(), name);
+    pcall(M.write, marker(), markerText(name));
 end
 
 local firstFrame, inWorldAt;
@@ -201,7 +286,7 @@ end
 function M.mark(what)
     if M.active then return; end
     M.log('risky: %s', what);
-    pcall(M.write, marker(), what);
+    pcall(M.write, marker(), markerText(what));
     M.marked = true;
 end
 
@@ -209,7 +294,7 @@ end
 function M.clear()
     if not M.marked then return; end
     M.marked = nil;
-    if M.settled then pcall(M.remove, marker()); else pcall(M.write, marker(), M.lastStep or 'start'); end
+    if M.settled then pcall(M.remove, marker()); else pcall(M.write, marker(), markerText(M.lastStep or 'start')); end
 end
 
 ---At unload: the marker goes (a load that ends on purpose did no harm).
@@ -221,7 +306,7 @@ function M.unload()
 end
 
 ---Back to the start (tests).
-function M.reset() firstFrame, inWorldAt, logStarted = nil, nil, false; end
+function M.reset() firstFrame, inWorldAt, logStarted, myPid = nil, nil, false, nil; end
 
 -- ---------------------------------------------------------------- the switches
 
@@ -231,6 +316,7 @@ function M.setSafe(on)
         M.write(flagFile(), 'XIHQ: safe mode. Delete this file, or type /xihq safe off, to load normally.\n');
     else
         M.remove(flagFile());
+        M.remove(crashFlag());
         M.remove(marker());
     end
     M.log('safe mode %s (by command)', on and 'on' or 'off');

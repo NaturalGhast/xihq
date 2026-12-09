@@ -15,10 +15,21 @@ package.loaded['lib.debug'] = { on = false, log = function () end };
 package.loaded['lib.safemode'] = nil;
 local sm = require('lib.safemode');
 
-local files, said, clock, shift, versions;
+local files, said, clock, shift, versions, me, alive, who;
 local DIR = 'C:\\A\\config\\addons\\xihq\\';
 local function fresh()
     files, said, clock, shift = {}, {}, 0, false;
+    me, alive, who = 7, { [7] = true }, '';
+    sm.pid = function () return me; end
+    sm.alive = function (p) return alive[p] == true; end
+    sm.charName = function () return who; end
+    sm.list = function (dir)
+        local out = {};
+        for p in pairs(files) do
+            if p:sub(1, #dir) == dir and not p:sub(#dir + 1):find('\\', 1, true) then out[#out + 1] = p:sub(#dir + 1); end
+        end
+        return out;
+    end
     versions = { interface = 4.3, imgui = 19223 };
     sm.root = function () return 'C:\\A\\'; end
     sm.exists = function (p) return files[p] ~= nil; end
@@ -38,22 +49,22 @@ end
 test('a plain load: runs, and keeps a marker with its step until it has settled in the world', function ()
     fresh();
     eq(sm.start().active, false);
-    eq(files[DIR .. 'loading'], 'start');
+    eq(files[DIR .. 'loading.7'], 'start');
     sm.step('windows');
-    eq(files[DIR .. 'loading'], 'windows');
+    eq(files[DIR .. 'loading.7'], 'windows');
     sm.frame(false);
-    eq(files[DIR .. 'loading'], 'first frame');
+    eq(files[DIR .. 'loading.7'], 'first frame');
     for _ = 1, 100 do clock = clock + 1; sm.frame(false); end
-    eq(files[DIR .. 'loading'], 'first frame', 'the title screen does not settle it');
+    eq(files[DIR .. 'loading.7'], 'first frame', 'the title screen does not settle it');
     sm.frame(true);
-    eq(files[DIR .. 'loading'], 'in the world');
+    eq(files[DIR .. 'loading.7'], 'in the world');
     clock = clock + sm.SETTLE - 1; sm.frame(true);
-    eq(files[DIR .. 'loading'] ~= nil, true, 'not yet');
+    eq(files[DIR .. 'loading.7'] ~= nil, true, 'not yet');
     clock = clock + 1; sm.frame(true);
-    eq(files[DIR .. 'loading'], nil, 'settled');
+    eq(files[DIR .. 'loading.7'], nil, 'settled');
     eq(sm.settled, true);
     sm.step('later');
-    eq(files[DIR .. 'loading'], nil, 'no marker after it settled');
+    eq(files[DIR .. 'loading.7'], nil, 'no marker after it settled');
     eq(#said, 0, 'nothing said');
     eq((files['C:\\A\\logs\\xihq.log'] or ''):find('load: settled', 1, true) ~= nil, true, 'in the load log');
 end);
@@ -62,7 +73,7 @@ test('unloaded before it settled: the marker goes', function ()
     fresh();
     sm.start();
     sm.unload();
-    eq(files[DIR .. 'loading'], nil);
+    eq(files[DIR .. 'loading.7'], nil);
     eq(sm.start().active, false, 'the next load runs');
 end);
 
@@ -76,16 +87,58 @@ test('a load that never settled (froze, crashed): the next is in safe mode, and 
     eq(s.active, true);
     eq(s.why, 'crash');
     eq(s.last, 'camera and keys');
-    eq(files[DIR .. 'loading'], nil, 'the marker is gone');
-    eq(files[DIR .. 'safe-mode'] ~= nil, true, 'kept as the safe-mode file');
+    eq(files[DIR .. 'loading.7'], nil, 'the marker is gone');
+    eq(files[DIR .. 'safe-mode.7'] ~= nil, true, "kept as this game's safe-mode file");
+    eq(files[DIR .. 'safe-mode'], nil, "not every game's");
     eq(sm.notice():find('camera and keys', 1, true) ~= nil, true, 'the notice names where it stopped');
     eq(sm.patchesAllowed(), false);
     sm.reset();
     eq(sm.start().why, 'file', 'still safe at the load after');
     sm.setSafe(false);
-    eq(files[DIR .. 'safe-mode'], nil);
+    eq(files[DIR .. 'safe-mode.7'], nil);
     sm.reset();
     eq(sm.start().active, false, '/xihq safe off: runs again');
+end);
+
+test("a dualbox: one game's load is never the other's crash; a game that is gone is", function ()
+    fresh();
+    alive[8] = true;
+    who = 'Natghast';
+    sm.start(); sm.step('windows');                 -- game 7 loading, not settled yet
+    me = 8; who = 'Petpal'; sm.reset();
+    local s = sm.start();                            -- game 8 loads meanwhile (or reloads)
+    eq(s.active, false, 'game 7 running: its marker is not a crash of game 8');
+    eq(files[DIR .. 'loading.7'], 'windows\nNatghast', "game 7's marker left as it is");
+    eq(files[DIR .. 'loading.8'] ~= nil, true, 'game 8 has its own');
+    sm.unload();
+    eq(files[DIR .. 'loading.7'] ~= nil, true, "game 8's unload leaves game 7's");
+    -- game 7 crashes (gone); game 8 (Petpal) reloads: not its crash
+    alive[7] = nil; sm.reset();
+    eq(sm.start().active, false, "another character's crash");
+    eq(files[DIR .. 'loading.7'] ~= nil, true, 'kept for that character');
+    sm.unload();
+    -- game 7 started again (now 9) with Natghast: its crash
+    me, who = 9, 'Natghast'; alive[9] = true; sm.reset();
+    s = sm.start();
+    eq(s.why, 'crash'); eq(s.last, 'windows');
+    eq(files[DIR .. 'loading.7'], nil, 'taken');
+    eq(files[DIR .. 'safe-mode.9'] ~= nil, true, 'safe for that game only');
+    me, who = 8, 'Petpal'; sm.reset();
+    eq(sm.start().active, false, 'game 8 still runs normally');
+    sm.unload();
+    -- game 9 gone too: its safe mode goes with it; at the title (no character yet) a gone game's marker is taken
+    alive[9] = nil; files[DIR .. 'loading.5'] = 'chat\nNatghast';
+    me, who = 10, ''; alive[10] = true; sm.reset();
+    s = sm.start();
+    eq(files[DIR .. 'safe-mode.9'], nil, "a gone game's safe mode removed");
+    eq(s.why, 'crash', 'character not known yet: taken'); eq(s.last, 'chat');
+end);
+
+test("an earlier XIHQ's marker (one for every game): removed, not taken for a crash", function ()
+    fresh();
+    files[DIR .. 'loading'] = 'in the world';
+    eq(sm.start().active, false);
+    eq(files[DIR .. 'loading'], nil);
 end);
 
 test('Shift held: safe for this load only', function ()
@@ -93,7 +146,8 @@ test('Shift held: safe for this load only', function ()
     shift = true;
     eq(sm.start().why, 'shift');
     eq(files[DIR .. 'safe-mode'], nil);
-    eq(files[DIR .. 'loading'], nil, 'no marker');
+    eq(files[DIR .. 'safe-mode.7'], nil);
+    eq(files[DIR .. 'loading.7'], nil, 'no marker');
     shift = false;
     sm.reset();
     eq(sm.start().active, false);
@@ -165,11 +219,11 @@ test('something risky after the load settled (an add-on unloaded): a hang there 
     fresh();
     sm.start();
     sm.frame(true); clock = clock + sm.SETTLE; sm.frame(true);
-    eq(files[DIR .. 'loading'], nil, 'settled');
+    eq(files[DIR .. 'loading.7'], nil, 'settled');
     sm.mark('/addon unload tparty');
-    eq(files[DIR .. 'loading'], '/addon unload tparty');
+    eq(files[DIR .. 'loading.7'], '/addon unload tparty');
     sm.clear();
-    eq(files[DIR .. 'loading'], nil, 'came through: gone');
+    eq(files[DIR .. 'loading.7'], nil, 'came through: gone');
     sm.mark('/addon unload distance');
     -- (the game hangs: no clear, no unload)
     sm.reset();
@@ -184,10 +238,10 @@ test('risky before the load settled: the step comes back after it', function ()
     sm.step('windows');
     sm.mark('/addon unload xiui');
     sm.clear();
-    eq(files[DIR .. 'loading'], 'windows');
+    eq(files[DIR .. 'loading.7'], 'windows');
     sm.mark('/addon unload xiui');
     sm.unload();
-    eq(files[DIR .. 'loading'], nil, 'unloaded on purpose: gone');
+    eq(files[DIR .. 'loading.7'], nil, 'unloaded on purpose: gone');
 end);
 
 -- ---------------------------------------------------------------- nativehide
