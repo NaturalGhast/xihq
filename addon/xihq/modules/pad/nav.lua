@@ -184,6 +184,31 @@ function M.nearest(items, from, dir)
     local d = DIRS[dir];
     if not d then return nil; end
     local fx, fy = from.x + from.w / 2, from.y + from.h / 2;
+    if d[2] ~= 0 then
+        -- up / down: the next row first (of those above or below it, side by side with it if any are), then the
+        -- nearest across: a narrow tick box between two wide buttons isn't stepped over
+        local list = {};
+        for _, it in ipairs(items) do
+            if it ~= from and it.id ~= from.id then
+                local cy = it.y + it.h / 2;
+                if (cy - fy) * d[2] > math.min((from.h + it.h) / 4, 4) then list[#list + 1] = it; end
+            end
+        end
+        local beside = {};
+        for _, it in ipairs(list) do
+            if it.x < from.x + from.w and it.x + it.w > from.x then beside[#beside + 1] = it; end
+        end
+        if #beside > 0 then list = beside; end
+        local best, bestA, bestX;
+        for _, it in ipairs(list) do
+            local along = math.abs(it.y + it.h / 2 - fy);
+            local across = math.abs(it.x + it.w / 2 - fx);
+            if not bestA or along < bestA - 4 or (math.abs(along - bestA) <= 4 and across < bestX) then
+                best, bestA, bestX = it, along, across;
+            end
+        end
+        return best;
+    end
     local best, bestS;
     for _, it in ipairs(items) do
         if it ~= from and it.id ~= from.id then

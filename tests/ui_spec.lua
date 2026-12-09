@@ -10574,4 +10574,22 @@ test("the cross hotbar's home is hotbar 1's (bottoms level, centred), the WXHB o
     eq(px, 300, 'the WXHB follows a moved bar');
 end);
 
+test("settings with the pad: B steps from a setting to its page, to its category, then lets the window close; Gamepad Buttons is under Controller", function ()
+    local cfg = require('modules.ui.windows.xihqconfig');
+    local nav = require('modules.pad.nav');
+    local reg = require('modules.ui.settingsreg');
+    local page;
+    for _, p in ipairs(reg.PAGES) do if p.id == 'input.pad' then page = p; end end
+    eq(page.cat, 'controller', 'with the other pad settings');
+    cfg.go('controller.main');
+    eq(cfg.padBack('##xc_xb_mode'), true); eq(nav.focusTo, '##xcp_controller.main', 'a setting: its page');
+    eq(cfg.padBack('##xcp_controller.main'), true); eq(nav.focusTo, '##xcc_controller', 'a page: its category');
+    eq(cfg.padBack('##xcc_controller'), false, 'a category: the window closes');
+    cfg.go('input.camera');
+    nav.focusTo = nil;
+    eq(cfg.padBack('##xc_something'), true); eq(nav.focusTo, '##xcp_input.camera');
+    nav.focusTo = nil;
+    eq(cfg.def.padBack ~= nil, true, "the window's B");
+end);
+
 return results;

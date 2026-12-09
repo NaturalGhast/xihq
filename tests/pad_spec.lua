@@ -92,6 +92,7 @@ xbar.init(xS, function () end);
 
 test('L2 and R2: their eights, expanded holds', function ()
     xbar.reset();
+    xbar.S = xbar.S or {}; xbar.S.xb_double = false;   -- (quick presses here: not double taps)
     xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L');
     eq(xbar.slotFor('L', 'up'), 1); eq(xbar.slotFor('L', 'x'), 8); eq(xbar.slotFor('R', 'a'), 15);
     xbar.trigger('r2', true, { l2 = true, r2 = true }); eq(xbar.side, 'LR', 'L2 then R2');
@@ -212,6 +213,7 @@ end);
 
 test('field: L2 held is the cross hotbar; L2 + R1 the next enemy', function ()
     fired, used = {}, {};
+    xbar.S = xbar.S or {}; xbar.S.xb_double = false;
     xbar.setSet(1);
     frame({ 'l2' }); eq(xbar.side, 'L');
     frame({ 'l2', 'a' }); eq(used[1], 'x1:7', 'L2 + A: slot 7');
@@ -932,25 +934,40 @@ test("input mode: mouse (and not chosen) keeps the HUD the mouse's, gamepad alwa
     pad.S, pad.on, pad.nav, pad.save = hadS, hadOn, hadNav, nil;
 end);
 
-test('Set to cross hotbar with the pad: the bar lit on a slot, the D-pad moves it over both halves, L2 / R2 + a button go straight there, A puts it, B cancels', function ()
+test("Set to cross hotbar with the pad (the Hotbar Palette): the windows step aside, no menu with it; L2 / R2 + a button puts it there at once; both held: the expanded half, the first held picks; R1 + a button the set first; B leaves; nothing reaches the windows", function ()
     local cb = require('modules.ui.windows.crossbar');
     local put = {};
     local savedHb = package.loaded['modules.ui.windows.hotbar'];
     package.loaded['modules.ui.windows.hotbar'] = { put = function (name, n, v) put[#put + 1] = { name, n, v.name }; end };
     xbar.S = xbar.S or {}; xbar.setSet(2);
-    cb.assign({ name = 'Cure', kind = 'ma', id = 1, from = 'x' });
-    eq(cb.visible(), true, 'the bar up');
-    eq(cb.slotStep(1, 'down'), 3, 'L2 up: down to L2 down'); eq(cb.slotStep(2, 'right'), 8, "D-pad right: on to the face buttons' left");
-    eq(cb.slotStep(6, 'right'), 12, 'R2 is to the right of L2');
-    eq(cb.slotStep(14, 'right'), 14, 'nothing past the edge');
-    eq(cb.assignInput({}, { right = true }), true); eq(cb.assigning.n, 2, 'up to right');
-    cb.assignInput({ r2 = true }, { a = true }); eq(cb.assigning.n, 15, 'R2 + A: that slot, not put');
-    eq(#put, 0);
-    cb.assignInput({}, { a = true });
-    eq(put[1][1], 'x2'); eq(put[1][2], 15); eq(put[1][3], 'Cure'); eq(cb.assigning, nil, 'done');
+    local W = require('modules.ui.widgets');
+    W.menu = { title = 'something' };
+    cb.placeMenu({ name = 'Cure', kind = 'ma', id = 1, from = 'x' }, true);
+    eq(cb.assigning ~= nil, true, 'the pad: the palette'); eq(W.menu, nil, 'no menu with it');
+    eq(cb.visible(), true, 'the bar up'); eq(cb.placing(), true, 'the windows step aside');
+    cb.placeMenu({ name = 'Other' }); eq(cb.assigning.what.name, 'Cure', 'one at a time');
+    eq(cb.assignInput({}, { up = true }), true, 'a D-pad press alone: taken, nothing put'); eq(#put, 0);
+    eq(cb.assignInput({}, { a = true }), true, 'A alone: nothing'); eq(#put, 0);
+    eq(cb.assignInput({ r2 = true }, { r2 = true }), true); eq(cb.assigning.side, 'R', 'R2 held: its half');
+    cb.assignInput({ r2 = true, up = true }, { up = true });
+    eq(put[1][1], 'x2'); eq(put[1][2], 9, 'R2 + up: slot 9 of set 2'); eq(put[1][3], 'Cure'); eq(cb.assigning, nil, 'back to the window');
+    -- both held: the expanded hold's half (set 8 Left to start, L2 first)
     cb.assign({ name = 'Fire' });
-    cb.assignInput({}, { b = true }); eq(cb.assigning, nil, 'B: cancelled'); eq(#put, 1);
+    cb.assignInput({ l2 = true }, { l2 = true }); cb.assignInput({ l2 = true, r2 = true }, { r2 = true });
+    eq(cb.assigning.side, 'LR');
+    cb.assignInput({ l2 = true, r2 = true, a = true }, { a = true });
+    eq(put[2][1], 'x8'); eq(put[2][2], 7, 'L2 > R2 + A: set 8 Left, its A');
+    -- R1: the set first
+    cb.assign({ name = 'Stone' });
+    cb.assignInput({ r1 = true }, { r1 = true }); eq(cb.assigning.r1, true, 'CHANGE SET up');
+    cb.assignInput({ r1 = true, x = true }, { x = true }); eq(xbar.set(), 4, 'R1 + X: set 4');
+    cb.assignInput({}, {}); eq(xbar.set(), 4, 'let go: no step');
+    cb.assignInput({ l2 = true }, { l2 = true }); cb.assignInput({ l2 = true, b = true }, { b = true });
+    eq(put[3][1], 'x4'); eq(put[3][2], 6, 'L2 + B: into set 4');
+    cb.assign({ name = 'Water' });
+    cb.assignInput({}, { b = true }); eq(cb.assigning, nil, 'B: out'); eq(#put, 3);
     eq(cb.assignInput({}, { a = true }), false, "not placing: not the bar's");
+    eq(cb.placing(), false);
     package.loaded['modules.ui.windows.hotbar'] = savedHb;
 end);
 
@@ -1002,7 +1019,6 @@ test('cross hotbar controls: toggle (a tap up, again down), mixed (a tap stays, 
     xbar.S.xb_layout = 'paired';
     eq(select(1, cb.place('R', false)), 0, 'paired: the D-pads left'); eq(select(2, cb.place('R', false)), 1);
     eq(select(1, cb.place('L', true)), 1, 'the buttons right');
-    eq(cb.slotStep(2, 'right'), 12, "paired: right of L2's D-pad is R2's");
     xbar.S.xb_layout = nil;
     -- the WXHB boxes
     eq(cb.wxSeparate(), true);
@@ -1083,6 +1099,50 @@ test("the HUD's places by input: the pad's kept apart from the mouse's, put back
     fakeWm.S.pad.hud_own = false; using = true; hm.frame(); eq(states.party.x, 10, 'off: one layout'); eq(hm.tag(), nil);
     package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'] = savedWm, savedHl;
     package.loaded['modules.ui.hudmode'] = nil;
+end);
+
+test("the D-pad walks a settings page row by row: a narrow tick box (on or off) between wide buttons isn't skipped", function ()
+    local nav = require('modules.pad.nav');
+    local cx = 500;
+    local items = {
+        { id = 'show', x = cx, y = 100, w = 300, h = 28 },    -- a dropdown
+        { id = 'kbbars', x = cx, y = 140, w = 50, h = 24 },   -- "Off": a tick box
+        { id = 'controls', x = cx, y = 180, w = 300, h = 28 },
+        { id = 'help', x = cx, y = 220, w = 46, h = 24 },     -- "On"
+        { id = 'marks', x = cx, y = 260, w = 50, h = 24 },    -- "Off"
+        { id = 'list', x = 20, y = 150, w = 180, h = 30 },    -- the list on the left
+    };
+    local at, order = items[1], {};
+    for _ = 1, 4 do at = nav.nearest(items, at, 'down'); order[#order + 1] = at.id; end
+    eq(table.concat(order, ' '), 'kbbars controls help marks', 'every row, none skipped');
+    at = items[5];
+    for _ = 1, 4 do at = nav.nearest(items, at, 'up'); end
+    eq(at.id, 'show', 'and back up');
+    eq(nav.nearest(items, items[5], 'down'), nil, 'nothing below the last');
+    eq(nav.nearest(items, items[2], 'left').id, 'list', 'left: the list');
+end);
+
+test("the pad's own button names in the cross hotbar's labels: LT / RT on an Xbox pad, L2 / R2 on a PlayStation's", function ()
+    local cb = require('modules.ui.windows.crossbar');
+    local fam0 = cb.family;
+    cb.family = function () return 'xbox'; end
+    eq(cb.sideName('LR'), 'LT > RT'); eq(cb.sideName('LL'), 'LT x2');
+    cb.family = function () return 'ps'; end
+    eq(cb.sideName('R'), 'R2');
+    cb.family = fam0;
+end);
+
+test("WXHB shown with Always show on and nothing set in its halves (the double tap on to start); the set label is SET and its digit, 1-8", function ()
+    local cb = require('modules.ui.windows.crossbar');
+    local padm = require('modules.pad.init');
+    local inUse0 = padm.inUse;
+    padm.inUse = function () return true; end
+    xbar.S = { xb_wx_always = true };   -- (as the user's: the double tap never touched)
+    eq(cb.wxSeparate(), true, 'the double tap on to start');
+    eq(cb.wxVisible('LL'), true); eq(cb.wxVisible('RR'), true, 'both, with empty halves');
+    xbar.S.xb_double = false; eq(cb.wxVisible('LL'), false, 'the double tap turned off: none');
+    for n = 1, 8 do eq(cb.setLabel(n), 'SET ' .. n); end
+    padm.inUse = inUse0; xbar.S = {};
 end);
 
 test("the expanded holds and the WXHB show half of a set (set 8's to start), or the older own eight; the WXHB's D-pad is the trigger's own unless both are picked", function ()

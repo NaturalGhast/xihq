@@ -90,7 +90,7 @@ local function after(a, hover)
     if hover and not W.drag then
         actionTip(a);
         if W.padClicked(1) and a.kind ~= 'trait' then
-            require('modules.ui.windows.crossbar').placeMenu(placeable(a));
+            require('modules.ui.windows.crossbar').placeMenu(placeable(a), true);
         elseif imgui.IsMouseClicked(1) or W.padClicked(1) or W.padClicked(2) then
             actionMenu(a);
         end
@@ -312,7 +312,7 @@ local function macroTile(m, x, y, w, h)
     if hover and not W.drag then
         require('modules.ui.windows.actiontip').tip(game.resolve({ kind = 'macro', id = m.id, name = m.name }),
             'Click: edit  ·  Drag: onto a hotbar or a folder  ·  Right-click: more');
-        if W.padClicked(1) then require('modules.ui.windows.crossbar').placeMenu(a);
+        if W.padClicked(1) then require('modules.ui.windows.crossbar').placeMenu(a, true);
         elseif imgui.IsMouseClicked(1) or W.padClicked(2) then macroMenu(m); end
     end
     W.padOffer(0, 'Edit'); W.padOffer(1, 'Set to Hotbar'); W.padOffer(2, 'More');

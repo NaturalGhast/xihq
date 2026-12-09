@@ -155,6 +155,7 @@ function W.navItem(id, x, y, w, h)
     local nav = package.loaded['modules.pad.nav'];
     if not (nav and nav.here) then return; end
     if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return; end
+    if W.focusFirst then W.focusFirst = nil; nav.focusTo = id; end   -- (W.focusFirst: the next item drawn takes the pad)
     local focused = imgui.IsItemFocused() == true;
     if focused then nav.wantInit = false; end
     if nav.focusTo ~= nil and nav.focusTo == id then

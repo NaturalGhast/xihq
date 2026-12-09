@@ -30,6 +30,10 @@ function M.draw(ctx, h, S)
     local xbar = require('modules.pad.xbar');
     local input = require('modules.pad.input');
     local hb = require('modules.ui.hotbars');
+    local nm = binds.NAMES[require('modules.ui.windows.crossbar').family()] or binds.NAMES.xbox;
+    local function pn(t)   -- the pad's own names: LT / RT / RB on an Xbox pad, L2 / R2 / R1 on a PlayStation's
+        return (t:gsub('L2', ''):gsub('R2', ''):gsub('R1', ''):gsub('', nm.l2):gsub('', nm.r2):gsub('', nm.r1));
+    end
 
     h.heading(ctx, 'Controller');
     local modes = {};
@@ -75,7 +79,7 @@ function M.draw(ctx, h, S)
     h.toggle(ctx, S, 'xb_names', 'Hotbar help', 'The names of what is held, over it.', nil, nil, true);
     h.toggle(ctx, S, 'xb_help', 'Button marks on slots', nil, nil, nil, true);
     h.toggle(ctx, S, 'xb_guide', 'Trigger names over the bar', nil, nil, nil, true);
-    h.toggle(ctx, S, 'xb_pet', 'Pet commands with a pet out', "L2 and R2 show the pet hotbar's first two rows.");
+    h.toggle(ctx, S, 'xb_pet', 'Pet commands with a pet out', pn("L2 and R2 show the pet hotbar's first two rows."));
     for _, it in ipairs({ { 'xb_alpha_std', 'Opacity', 'Nothing held.' }, { 'xb_alpha_active', 'Opacity: held', nil },
                           { 'xb_alpha_inactive', 'Opacity: not held', 'The other side while one is held.' } }) do
         if get(S, it[1]) == nil then S[it[1]] = 100; end
@@ -104,36 +108,39 @@ function M.draw(ctx, h, S)
     if toggleMode then h.note(ctx, 'Not with Toggle controls.'); end
     local wasOff = ctx.off;
     ctx.off = toggleMode or wasOff;
-    h.toggle(ctx, S, 'xb_expanded', 'L2 + R2 held', 'The first held picks which.', nil, nil, true);
+    h.toggle(ctx, S, 'xb_expanded', pn('L2 + R2 held'), 'The first held picks which.', nil, nil, true);
     if not toggleMode then
-        h.choice(ctx, '##pp_srcLR', 'L2 > R2', nil, sourceLabel('LR'), sources('LR'));
-        h.choice(ctx, '##pp_srcRL', 'R2 > L2', nil, sourceLabel('RL'), sources('RL'));
+        h.choice(ctx, '##pp_srcLR', pn('L2 > R2'), nil, sourceLabel('LR'), sources('LR'));
+        h.choice(ctx, '##pp_srcRL', pn('R2 > L2'), nil, sourceLabel('RL'), sources('RL'));
     end
     ctx.off = wasOff;
 
     h.heading(ctx, 'WXHB');
-    h.toggle(ctx, S, 'xb_double', 'L2 / R2 double tap', 'Tap twice and hold.');
+    h.toggle(ctx, S, 'xb_double', pn('L2 / R2 double tap'), 'Tap twice and hold.', nil, nil, true);
     local both = {
         { 'Face buttons only', function () S.xb_wx_buttons = 'face'; h.save(); end },
         { 'D-pad and face buttons', function () S.xb_wx_buttons = 'both'; h.save(); end } };
     h.choice(ctx, '##pp_wxb', 'Buttons', nil, xbar.wxBoth() and both[2][1] or both[1][1], both);
-    h.choice(ctx, '##pp_srcLL', 'L2 double tap', nil, sourceLabel('LL'), sources('LL'));
-    h.choice(ctx, '##pp_srcRR', 'R2 double tap', nil, sourceLabel('RR'), sources('RR'));
+    h.choice(ctx, '##pp_srcLL', pn('L2 double tap'), nil, sourceLabel('LL'), sources('LL'));
+    h.choice(ctx, '##pp_srcRR', pn('R2 double tap'), nil, sourceLabel('RR'), sources('RR'));
     h.toggle(ctx, S, 'xb_wx_sep', 'WXHB apart', 'In boxes of their own, placed in HUD Layout.', nil, nil, true);
+    local wasOff2 = ctx.off;
+    ctx.off = get(S, 'xb_double') == false or wasOff2;   -- (shown only with the double tap on)
     h.toggle(ctx, S, 'xb_wx_always', 'Always show WXHB', nil, nil, nil, true);
-    h.toggle(ctx, S, 'xb_wx_return', 'Back to L2 / R2 after a WXHB slot', nil);
+    ctx.off = wasOff2;
+    h.toggle(ctx, S, 'xb_wx_return', pn('Back to L2 / R2 after a WXHB slot'), nil);
     if get(S, 'xb_wx_timer') == nil then S.xb_wx_timer = 30; end
     h.slider(ctx, S, 'xb_wx_timer', 'Double tap window', nil, 10, 60, 1, function (v) return ('%.2f s'):format(v / 100); end);
 
     h.heading(ctx, 'Cross hotbar sets');
     local sets = {};
     for n = 1, xbar.SETS do sets[#sets + 1] = { 'Set ' .. n, function () xbar.setSet(n); end }; end
-    h.choice(ctx, '##pp_set', 'Set shown', 'Tap R1 for the next; hold it and press a button for one.', 'Set ' .. xbar.set(), sets);
+    h.choice(ctx, '##pp_set', 'Set shown', pn('Tap R1 for the next; hold it and press a button for one.'), 'Set ' .. xbar.set(), sets);
     local fills = {};
     for bar = 1, hb.BARS do
         fills[#fills + 1] = { 'Hotbar ' .. bar, function () M.fillFrom(bar, xbar.set()); end };
     end
-    h.choice(ctx, '##pp_fill', 'Fill from a hotbar', 'Its 12 slots onto L2 and R2 of this set.', 'Choose a hotbar', fills);
+    h.choice(ctx, '##pp_fill', 'Fill from a hotbar', pn('Its 12 slots onto L2 and R2 of this set.'), 'Choose a hotbar', fills);
     h.action(ctx, '##pp_clear', 'Clear', nil, 'Clear this set', function ()
         W.openMenu('Clear cross hotbar set ' .. xbar.set() .. '?', {
             { 'Clear it', function () hb.clearCross(xbar.set()); end }, { 'Cancel', function () end } });
@@ -143,7 +150,7 @@ function M.draw(ctx, h, S)
     h.toggle(ctx, S, 'hud_own', 'Own HUD layout with the pad', 'Places set in HUD Layout while the pad is in use stay with the pad.', nil, nil, true);
 
     h.heading(ctx, 'Buttons');
-    h.note(ctx, 'Keybinds > Gamepad.');
+    h.note(ctx, 'Controller > Gamepad Buttons.');
 end
 
 ---Keybinds > Gamepad: each control's two buttons. A (or a click) on one, then the pad's new button; X (or a
@@ -152,7 +159,9 @@ function M.drawButtons(ctx, h, S)
     local s = theme.s;
     local pad = require('modules.pad.init');
     local binds = require('modules.pad.binds');
-    h.note(ctx, 'Select a slot, then press the new button (with L1, R1, L2 or R2 held for a pair). Start cancels. Right-click or X clears.');
+    local nm = binds.NAMES[require('modules.ui.windows.crossbar').family()] or binds.NAMES.xbox;
+    h.note(ctx, ('Select a slot, then press the new button (with %s, %s, %s or %s held for a pair). %s cancels. Right-click or %s clears.')
+        :format(nm.l1, nm.r1, nm.l2, nm.r2, nm.start, nm.x));
     if pad.captureNote then h.note(ctx, pad.captureNote, theme.C.accent); end
     local fam = require('modules.ui.windows.crossbar').family();
     local bw = 150 * s;

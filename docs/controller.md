@@ -74,7 +74,7 @@ game's camera.
 | **L1 + Select** | Go to your open windows |
 | **L2 + Select** | Controller settings |
 
-Journal and Party have no button to start (they're in the Main Menu); give them one on **Keybinds > Gamepad**.
+Journal and Party have no button to start (they're in the Main Menu); give them one on **Controller > Gamepad Buttons**.
 L1's tap fires on letting go, and only when nothing else was pressed or pushed with it.
 
 ## HUD focus
@@ -144,7 +144,7 @@ use it.
 - **Expanded hold** (on to start; not with Toggle controls): hold L2, then R2 as well. The bar becomes one
   block of eight in its middle, fired by the D-pad and face buttons until either trigger is let go. R2 first,
   then L2, gives the other one. Each shows half of a set, **Cross Hotbar 8 - Left** and **- Right** to start.
-- **WXHB** (double tap, off to start): tap L2 or R2 twice and hold. Each side shows half of a set too (set 8's
+- **WXHB** (double tap, on to start): tap L2 or R2 twice and hold. Each side shows half of a set too (set 8's
   to start), in a box of its own above the bar. **Face buttons only** (to start) uses the four face buttons
   and keeps the D-pad on the trigger's own eight; **D-pad and face buttons** uses all eight.
   - **Always show WXHB** (on to start) keeps the boxes up; **WXHB apart** off puts it in the bar instead.
@@ -161,9 +161,11 @@ use it.
 
 Putting things on it:
 
-- In **Actions** or **Inventory**, press **X** on an action, macro or usable item, then **Set to cross
-  hotbar...**. The bar comes up with a slot lit: the D-pad moves it, or hold L2 or R2 and press a button to
-  go straight to that slot. **A** puts it there, **B** cancels. With the mouse, it's a menu of the slots.
+- In **Actions**, press **X** on an action or macro (in **Inventory**, its menu's **Set to cross hotbar...**).
+  The windows step aside and the **Hotbar Palette** asks for a button combination: hold L2 or R2 and press
+  a D-pad or face button, and it goes there at once. Both triggers held: the expanded hold's half (the first
+  held picks). Hold R1 and press a button to pick the set first. **B** leaves. After one, you're back in the
+  window. With the mouse, it's a menu of the slots.
 - **Settings > Controller > Fill from a hotbar** copies a hotbar's twelve onto the set shown: the first
   eight to L2, the rest to R2's D-pad.
 - With a mouse, drag actions, items and gear sets onto its slots, as onto a hotbar.
@@ -189,9 +191,15 @@ controller is in use, the cross hotbar takes the keyboard hotbars' place; they c
 keyboard is used. **Keyboard hotbars with the pad** keeps both up. It starts where hotbar 1 is, with the
 WXHB boxes above its two ends; move and size them in [HUD Layout](hud-layout.md).
 
+## The settings with the pad
+
+**A** on a category opens it, the hand on its first page; **A** on a page goes straight to its first setting.
+**B** steps back: from a setting to its page, then its category, then closes the window. The D-pad moves
+row by row.
+
 ## Changing buttons
 
-**Settings > Keybinds > Gamepad** lists every control with two buttons each. Select one of a control's two
+**Settings > Controller > Gamepad Buttons** lists every control with two buttons each. Select one of a control's two
 buttons with A or a click, then press the new button. Hold L1, R1, L2 or R2 as you press for a pair. **Start**
 cancels. **X** or a right-click clears it. A button another control had moves to the new one.
 **Reset the buttons** puts every control back.

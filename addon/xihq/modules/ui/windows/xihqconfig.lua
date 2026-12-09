@@ -730,7 +730,13 @@ local function drawNav(x, y, w, h, pages, cats, searching)
         local function row(id, text, x0, chosen, bold, mark)
             imgui.SetCursorScreenPos({ x0, cy });
             local rw = lx + w - x0 - 8 * s;
+            if V.padInto == id then   -- (the pad went in: this row takes it)
+                V.padInto = nil;
+                local nav = package.loaded['modules.pad.nav'];
+                if nav and nav.here then nav.focusTo = id; end
+            end
             local _, _, hover = W.hit(id, rw, NAV_ROW * s);
+            local viaPad = W.padClicked(0);
             local okF, focused = pcall(imgui.IsItemFocused);   -- a pad has no hover: its focus shows the same
             hover = hover or (okF and focused == true);
             if chosen then
@@ -746,7 +752,7 @@ local function drawNav(x, y, w, h, pages, cats, searching)
             if mark then dl:AddCircleFilled({ x0 + rw - 12 * s, cy + NAV_ROW * s / 2 }, 4 * s, theme.u32(theme.C.good)); end
             local clicked = imgui.IsItemClicked(0);
             cy = cy + NAV_ROW * s;
-            return clicked;
+            return clicked, viaPad and clicked;
         end
         for _, c in ipairs(cats) do
             local mine = {};
@@ -754,16 +760,22 @@ local function drawNav(x, y, w, h, pages, cats, searching)
             local single = #mine == 1;
             local marked = false;
             for _, p in ipairs(mine) do if p.mark and p.mark() then marked = true; end end
-            if row('##xcc_' .. c.id, c.name, lx, not searching and single and cur.id == mine[1].id, not single, marked) then
+            local hit, byPad = row('##xcc_' .. c.id, c.name, lx, not searching and single and cur.id == mine[1].id, not single, marked);
+            if hit then
                 V.find[1] = '';
-                if not single and open == c.id and cur.cat == c.id then V.cat = '';   -- folded
+                if byPad then   -- the pad goes in: to its first page, or (one page) that page's first setting
+                    M.go(mine[1].id);
+                    if single then V.padIntoPage = true; else V.padInto = '##xcp_' .. mine[1].id; end
+                elseif not single and open == c.id and cur.cat == c.id then V.cat = '';   -- folded
                 else M.go(mine[1].id); end
             end
             if not single and open == c.id then
                 for _, p in ipairs(mine) do
-                    if row('##xcp_' .. p.id, p.name, lx + 14 * s, not searching and cur.id == p.id, false, p.mark and p.mark()) then
+                    local hitP, byPadP = row('##xcp_' .. p.id, p.name, lx + 14 * s, not searching and cur.id == p.id, false, p.mark and p.mark());
+                    if hitP then
                         V.find[1] = '';
                         M.go(p.id);
+                        if byPadP then V.padIntoPage = true; end
                     end
                 end
             end
@@ -849,6 +861,7 @@ local function draw(win)
         end
     end
     imgui.SetCursorScreenPos({ px + 8 * s, y + titleH });
+    if V.padIntoPage then V.padIntoPage = nil; W.focusFirst = true; end   -- (the page's first setting takes the pad)
     if imgui.BeginChild('##xcpage', { pw - 16 * s, h - titleH - 8 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local cdl = imgui.GetWindowDrawList();
         local lx, ly = imgui.GetCursorScreenPos();
@@ -869,6 +882,29 @@ local function draw(win)
     if V.dirty and not imgui.IsMouseDown(0) then V.dirty = false; saveNow(); end
 end
 
-M.def = { id = 'xihqconfig', title = 'XIHQ Configuration', w = 900, h = 660, x = 0.24, y = 0.12, draw = draw };
+---B with the pad: from a setting to its page in the list, from a page to its category; from there the window
+---closes (false: B's own). focused: the pad's element's id.
+function M.padBack(focused)
+    if not focused then
+        local nav = package.loaded['modules.pad.nav'];
+        focused = nav and nav.focusRect and nav.focusRect.id;
+    end
+    if type(focused) ~= 'string' then return false; end
+    local cur = M.current();
+    if focused:match('^##xcc_') then return false; end
+    local nav = package.loaded['modules.pad.nav'];
+    local to;
+    if focused:match('^##xcp_') then to = '##xcc_' .. tostring(cur.cat);
+    else
+        local n = 0;
+        for _, p in ipairs(M.PAGES) do if p.cat == cur.cat then n = n + 1; end end
+        to = n > 1 and ('##xcp_' .. cur.id) or ('##xcc_' .. tostring(cur.cat));
+    end
+    if nav then nav.focusTo = to; end
+    return true;
+end
+
+M.def = { id = 'xihqconfig', title = 'XIHQ Configuration', w = 900, h = 660, x = 0.24, y = 0.12, draw = draw,
+          padBack = function () return M.padBack(); end };
 
 return M;

@@ -857,6 +857,11 @@ function M.draw(scale)
             show = def.hud and ed.draft[def.id] and ed.draft[def.id].open;   -- editing: the layout's elements only
         else
             show = st.open and (not def.visible or def.visible());
+            -- a moment the HUD needs the screen (the pad's Hotbar Palette): framed windows not drawn, kept open
+            if show and not def.hud and M.framedHidden then
+                local okF, hide = pcall(M.framedHidden);
+                if okF and hide then show = false; end
+            end
         end
         if def.hud then
             M.hudInfo[def.id] = { show = show and true or false, open = st.open, editing = ed and true or false,

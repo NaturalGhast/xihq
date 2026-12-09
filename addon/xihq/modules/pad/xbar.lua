@@ -142,7 +142,7 @@ function M.trigger(t, down, b)
             M.side = other .. mine;   -- the other held first: expanded
         elseif not M.side then
             local up = lastUp[t];
-            if opt('xb_double', false) and up and now - up <= M.doubleWindow() then M.side = mine .. mine;
+            if opt('xb_double', true) ~= false and up and now - up <= M.doubleWindow() then M.side = mine .. mine;
             else M.side = mine; end
             holdBase = t;
         end
