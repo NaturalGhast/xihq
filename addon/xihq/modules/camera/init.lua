@@ -642,6 +642,23 @@ local LOCK_EASE = 0.3;
 local LOCK_LEAN, LOCK_LEAN_MAX = 0.3, 4;
 local LOCK_FAR, LOCK_BACK, LOCK_BACK_MAX = 8, 0.3, 6;
 M.LOCK_LEAN, M.LOCK_LEAN_MAX, M.LOCK_FAR, M.LOCK_BACK = LOCK_LEAN, LOCK_LEAN_MAX, LOCK_FAR, LOCK_BACK;
+-- The pad's right stick while locked on (the user: "very jerky"): the lock's pull undid about 80% of each push every
+-- frame, the stick and the lock fighting, and on release it swung back at 3 rad/s. As XIV's: while the stick turns
+-- the camera the lock leaves it alone; let go, the view stays PAD_LOCK_HOLD seconds, then eases back to the target
+-- over PAD_LOCK_EASE, at most PAD_LOCK_SPEED radians a second.
+M.PAD_LOCK_HOLD, M.PAD_LOCK_EASE, M.PAD_LOCK_SPEED = 0.6, 0.5, 1.2;
+
+---The pad's right stick turning XIHQ's camera now (as M.padTurn takes it): past its dead zone, and XIHQ's.
+function M.padStickOut()
+    local p = package.loaded['modules.pad.init'];
+    if not p or type(p.state) ~= 'function' then return false; end
+    local _, ax = p.state();
+    if type(ax) ~= 'table' then return false; end
+    local x, y = M.stickCurve(ax.rx, M.padHold == true and 0 or ax.ry);
+    if x == 0 and y == 0 then return false; end
+    local ok, takes = pcall(M.padTakes);
+    return ok and takes == true;
+end
 
 ---Where the target the game is locked on stands: X, Y across the ground (nil when it can't be read).
 M.lockTarget = function ()
@@ -662,6 +679,7 @@ function M.lockFrame(dt)
         if ok and type(x) == 'number' and type(y) == 'number' then tx, ty = x, y; end
     end
     v.on = tx ~= nil;
+    if not tx then L.padLockAt = nil; end
     local bx, by, back = 0, 0, 0;
     if tx then
         local dx, dy = tx - F.px, ty - F.py;
@@ -670,8 +688,19 @@ function M.lockFrame(dt)
             local lean = math.min(d * LOCK_LEAN, LOCK_LEAN_MAX, O.dist * 0.5);
             bx, by = dx / d * lean, dy / d * lean;
             back = math.max(0, math.min(LOCK_BACK_MAX, (d - LOCK_FAR) * LOCK_BACK));
-            if not L.looking and not L.lockHeld then
-                local y = O.yaw + orbit.angleDiff(math.atan2(-dy, -dx), O.yaw) * a;   -- behind, toward it
+            local now = M.sys.now();
+            if M.padStickOut() then L.padLockAt = now; end   -- (the stick turning it: left alone, M.PAD_LOCK_*)
+            local padWait = L.padLockAt and now - L.padLockAt < M.PAD_LOCK_HOLD;
+            if not L.looking and not L.lockHeld and not padWait then
+                local diff = orbit.angleDiff(math.atan2(-dy, -dx), O.yaw);   -- behind, toward it
+                local step = diff * a;
+                if L.padLockAt then   -- back from the stick: gently, and not too fast
+                    local cap = M.PAD_LOCK_SPEED * (dt or 0);
+                    step = diff * ((dt and dt > 0) and (1 - math.exp(-dt / M.PAD_LOCK_EASE)) or 0);
+                    step = math.max(-cap, math.min(cap, step));
+                    if math.abs(diff) < 0.01 then L.padLockAt = nil; end
+                end
+                local y = O.yaw + step;
                 O.yaw = math.atan2(math.sin(y), math.cos(y));
             end
         end

@@ -1778,6 +1778,55 @@ test("controller mode, auto-running: the right stick steers the run where the ca
     end);
 end);
 
+-- The user, locked on in controller mode: panning "very jerky and not smooth at all". The lock's pull undid ~80% of
+-- each push every frame (the stick and the lock fighting) and swung back at 3 rad/s on release.
+test("controller mode, locked on: the right stick turns the camera as freely as unlocked (the lock leaves it alone); let go, it stays a moment, then eases back to the target gently", function ()
+    local gx, gy = entity.GetLocalPositionX, entity.GetLocalPositionY;
+    entity.GetLocalPositionX = function () return 0.6; end;
+    entity.GetLocalPositionY = function () return 0.2; end;
+    local ok, err = pcall(withPad, function ()
+        fresh(1.5, 0.3);
+        camera.L.lastT = nil; frames(1, 0.05);
+        buttons[2] = true; mouse(0x204); clock = clock + 0.5;    -- XIHQ's camera held (a look)
+        cursor.x = cursor.x + 30; camera.update();
+        buttons[2] = nil; mouse(0x205);
+        camera.lockTarget = function () return 20.6, 0.2; end   -- 20 yalms east
+        af.lockedOn = 1;
+        frames(60, 0.05);
+        near(camera.O.yaw, math.pi, 'framed by the lock', 0.02);
+        eq(camera.padTakes(), true, "XIHQ's camera takes the stick, locked on");
+        -- full right for 0.5 s: the whole turn, as unlocked (180 degrees a second), each frame the same step
+        padAx.rx = 1;
+        local y0 = camera.O.yaw;
+        local steps, last = {}, camera.O.yaw;
+        for _ = 1, 10 do
+            frames(1, 0.05);
+            steps[#steps + 1] = orbit.angleDiff(camera.O.yaw, last); last = camera.O.yaw;
+        end
+        for i = 2, #steps do near(steps[i], steps[1], 'an even pan, frame to frame', 1e-6); end
+        near(orbit.angleDiff(camera.O.yaw, y0), -math.rad(180) * 0.5, 'not pulled back while it turns', 1e-6);
+        -- let go: held where it was left, then back, never faster than PAD_LOCK_SPEED
+        padAx.rx = 0;
+        local left = camera.O.yaw;
+        frames(math.floor(camera.PAD_LOCK_HOLD / 0.05) - 1, 0.05);
+        near(camera.O.yaw, left, 'let go: stays a moment', 1e-9);
+        local fastest, prev = 0, camera.O.yaw;
+        for _ = 1, 80 do
+            frames(1, 0.05);
+            fastest = math.max(fastest, math.abs(orbit.angleDiff(camera.O.yaw, prev)) / 0.05); prev = camera.O.yaw;
+        end
+        eq(fastest <= camera.PAD_LOCK_SPEED + 1e-6, true, ('eased back gently (%.2f rad/s at most)'):format(fastest));
+        eq(fastest > 0.3, true, 'but it does come back');
+        near(camera.O.yaw, math.pi, 'back behind, toward the target', 0.02);
+        eq(camera.L.padLockAt, nil, 'and the lock frames it as before');
+    end);
+    af.lockedOn = 0;
+    camera.lockTarget = function () return nil; end
+    withPad(function () frames(40, 0.05); end);
+    entity.GetLocalPositionX, entity.GetLocalPositionY = gx, gy;
+    if not ok then error(err, 0); end
+end);
+
 test("controller mode: the right stick turns XIHQ's camera at the pad's speeds; let go, it stays put", function ()
     withPad(function ()
         fresh(0, 0.3);
