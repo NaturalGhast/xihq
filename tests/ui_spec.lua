@@ -3720,13 +3720,13 @@ test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots
     mini.S = { };
     mini.draw({ x = 0, y = 0, w = 236, h = 286, s = 1, dl = dl });
     eq(quads, 64, 'the map in a ring of triangles');
-    -- ring back, the drawn sun, the drawn cog (3), and dots: party in reach, enemy (2 circles each); the far party
-    -- member is a chevron at the edge, the far NPC not drawn
-    eq(dots, 1 + 4 + 2 * 2, 'dots (far party member a chevron at the edge, far NPC left out)');
+    -- ring back, the drawn sun, the drawn cog (3), the weather's socket, and dots: party in reach, enemy (2 circles
+    -- each); the far party member is a chevron at the edge, the far NPC not drawn
+    eq(dots, 1 + 5 + 2 * 2, 'dots (far party member a chevron at the edge, far NPC left out)');
     mini.S.minimap.show.party = false;
     dots = 0;
     mini.draw({ x = 0, y = 0, w = 236, h = 286, s = 1, dl = dl });
-    eq(dots, 1 + 4 + 1 * 2, 'party turned off');
+    eq(dots, 1 + 5 + 1 * 2, 'party turned off');
     local items = mini.menuItems();
     eq(items[1][1], '[  ] Party', 'the menu shows it off');
     items[1][2]();
@@ -4241,6 +4241,62 @@ test('minimap: the cog locks the compass, the sun goes round with the time, the 
     local next = { message = 0x201 };
     W.worldMouse(next, false);
     eq(next.blocked, nil, 'with no menu, clicks go on');
+end);
+
+test('minimap: the weather as a symbol: XI\'s element, two for a double weather, drawn ones for the rest', function ()
+    local mini = require('modules.ui.windows.minimap');
+    local wxm = require('modules.ui.weather');
+    local elements = require('modules.ui.elements');
+    local savedDraw = elements.draw;
+    local drawn;
+    elements.draw = function (_, x, y, size, e) drawn[#drawn + 1] = { x, y, size, e }; return true; end
+    local calls;
+    local dl = setmetatable({}, { __index = function (_, name)
+        return function () calls[name] = (calls[name] or 0) + 1; end
+    end });
+    local function glyph(id)
+        drawn, calls = {}, {};
+        local w = wxm.LIST[id];
+        mini.weatherGlyph(dl, 100, 100, 40, { id = id, name = w[1], element = w[2], icon = w[3] }, 1);
+    end
+    glyph(6);
+    eq(#drawn .. ' ' .. drawn[1][4], '1 Water', 'Rain: one Water icon');
+    eq(drawn[1][1] + drawn[1][3] / 2, 100, 'in the middle');
+    for _, id in ipairs({ 5, 7, 9, 11, 13, 15, 17, 19 }) do
+        glyph(id);
+        eq(#drawn, 2, wxm.LIST[id][1] .. ': two');
+        eq(drawn[1][4] == drawn[2][4] and drawn[1][4] == wxm.LIST[id][2], true, wxm.LIST[id][1] .. ': its element twice');
+    end
+    for _, id in ipairs({ 4, 6, 8, 10, 12, 14, 16, 18 }) do
+        glyph(id);
+        eq(#drawn, 1, wxm.LIST[id][1] .. ': one');
+    end
+    local seen = {};
+    for id = 0, 3 do
+        glyph(id);
+        eq(#drawn, 0, wxm.LIST[id][1] .. ': no element');
+        local k = {};
+        for n, c in pairs(calls) do k[#k + 1] = n .. c; end
+        table.sort(k);
+        k = table.concat(k, ' ');
+        eq(#k > 0 and not seen[k], true, wxm.LIST[id][1] .. ': drawn, and unlike the others');
+        seen[k] = true;
+    end
+    -- every weather has its own XIV icon; Sunshine is XIV's full sun
+    local icons = {};
+    for id = 0, 19 do
+        eq(icons[wxm.LIST[id][3]], nil, wxm.LIST[id][1] .. ': an icon of its own');
+        icons[wxm.LIST[id][3]] = true;
+    end
+    eq(wxm.LIST[1][3], 60201, 'Sunshine: Clear Skies');
+    -- the classic socket: the weather in it; nothing known, an empty socket
+    drawn, calls = {}, {};
+    mini.weatherSocket(dl, 100, 100, 40, { id = 13, name = 'Blizzards', element = 'Ice' }, 1);
+    eq(#drawn, 2, 'Blizzards in the socket');
+    drawn, calls = {}, {};
+    mini.weatherSocket(dl, 100, 100, 40, nil, 1);
+    eq(#drawn .. ' ' .. (calls.AddCircleFilled or 0), '0 1', 'not known yet: the socket alone');
+    elements.draw = savedDraw;
 end);
 
 test('minimap: party and alliance from the party list, wherever they are in the zone', function ()

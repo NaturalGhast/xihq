@@ -11,8 +11,8 @@ local M = { now = nil, at = 0 };
 
 -- the game's weathers (0 .. 19), each with its element and FFXIV's icon (ui/icon/060000, imported) for it
 M.LIST = {
-    [0] = { 'Clear',         nil,         60201 },
-    [1] = { 'Sunshine',      nil,         60202 },
+    [0] = { 'Clear',         nil,         60202 },   -- XIV's Fair Skies
+    [1] = { 'Sunshine',      nil,         60201 },   -- XIV's Clear Skies: the full sun
     [2] = { 'Clouds',        nil,         60203 },
     [3] = { 'Fog',           nil,         60204 },
     [4] = { 'Hot Spell',     'Fire',      60213 },

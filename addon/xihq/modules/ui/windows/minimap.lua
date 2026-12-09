@@ -428,6 +428,61 @@ end
 -- The drawn look's pieces (nothing imported), the same sizes and places.
 local N_RED = { 0.92, 0.34, 0.22, 1 };
 
+---The weather as a symbol (the classic look, and the XIV look where its import lacks the icon), in a circle d
+---across at x, y: XI's element icon, two of them for the double weathers; Clear, Sunshine, Clouds and Fog
+---(no element) drawn.
+function M.weatherGlyph(dl, x, y, d, wx, s)
+    if not wx then return; end
+    local elements = require('modules.ui.elements');
+    if wx.element then
+        if wx.id % 2 == 1 then
+            local sz, o = d * 0.5, d * 0.13;
+            elements.draw(dl, x - o - sz / 2, y - o - sz / 2, sz, wx.element);
+            elements.draw(dl, x + o - sz / 2, y + o - sz / 2, sz, wx.element);
+        else
+            local sz = d * 0.62;
+            elements.draw(dl, x - sz / 2, y - sz / 2, sz, wx.element);
+        end
+        return;
+    end
+    local edge = theme.u32({ 0, 0, 0 }, 0.55);
+    if wx.id == 0 or wx.id == 1 then
+        -- Clear: the sun; Sunshine: the sun with its rays
+        local sun = theme.u32({ 1.00, 0.82, 0.36 });
+        local sr = d * (wx.id == 1 and 0.16 or 0.2);
+        if wx.id == 1 then
+            for i = 0, 7 do
+                local an = i * math.pi / 4;
+                dl:AddLine({ x + math.cos(an) * d * 0.23, y + math.sin(an) * d * 0.23 },
+                    { x + math.cos(an) * d * 0.34, y + math.sin(an) * d * 0.34 }, sun, 2 * s);
+            end
+        end
+        dl:AddCircleFilled({ x, y }, sr, sun, 20);
+        dl:AddCircle({ x, y }, sr, edge, 20, 1 * s);
+    elseif wx.id == 2 then
+        -- Clouds: a grey cloud
+        local c = theme.u32({ 0.80, 0.82, 0.86 });
+        for _, p in ipairs({ { -0.12, 0.04, 0.12 }, { 0.0, -0.05, 0.16 }, { 0.13, 0.04, 0.12 } }) do
+            dl:AddCircleFilled({ x + p[1] * d, y + p[2] * d }, p[3] * d, c, 16);
+        end
+        dl:AddRectFilled({ x - 0.12 * d, y + 0.02 * d }, { x + 0.13 * d, y + 0.16 * d }, c);
+    else
+        -- Fog: three grey banks
+        local c = theme.u32({ 0.78, 0.80, 0.84 });
+        for i = -1, 1 do
+            local w = d * (0.26 - math.abs(i) * 0.05);
+            dl:AddLine({ x - w, y + i * d * 0.13 }, { x + w, y + i * d * 0.13 }, c, d * 0.07);
+        end
+    end
+end
+
+---The weather's socket in the classic look: a dark disc in a gold ring, the weather's symbol in it.
+function M.weatherSocket(dl, x, y, d, wx, s)
+    dl:AddCircleFilled({ x, y }, d / 2, theme.u32({ 0.10, 0.08, 0.06 }, 0.92), 24);
+    dl:AddCircle({ x, y }, d / 2, theme.u32(theme.C.gold), 24, 1.5 * s);
+    M.weatherGlyph(dl, x, y, d * 0.9, wx, s);
+end
+
 local function drawnButton(dl, key, x, y, d, lit)
     local s = theme.s or 1;
     local h = d / 2;
@@ -471,7 +526,7 @@ function M.draw(win)
     local sunX, sunY = cx + math.cos(sunAng) * M.SUN_D * half, cy + math.sin(sunAng) * M.SUN_D * half;
     local sunD = M.PIECE[M.PART.sun].vh * k;
     local onSun = not onButton and near(sunX, sunY, sunD);
-    local onWeather = xiv and not onButton and not onSun and near(lay.wx, lay.wy, lay.wd);
+    local onWeather = not onButton and not onSun and near(lay.wx, lay.wy, lay.wd);
     if hover then
         local wheel = imgui.GetIO().MouseWheel or 0;
         if wheel ~= 0 then
@@ -592,7 +647,9 @@ function M.draw(win)
         local wx = weather.current();
         if wx then
             local isz = lay.wd / 2 * 0.85;
-            theme.piece(dl, { ICONS, wx.icon }, lay.wx - isz, lay.wy - isz, lay.wx + isz, lay.wy + isz, nil, 1);
+            if not theme.piece(dl, { ICONS, wx.icon }, lay.wx - isz, lay.wy - isz, lay.wx + isz, lay.wy + isz, nil, 1) then
+                M.weatherGlyph(dl, lay.wx, lay.wy, isz * 2, wx, s);
+            end
         end
     else
         local band = half * 0.9 - r;
@@ -605,6 +662,7 @@ function M.draw(win)
             local tw, th = W.measure(l[1], M.LETTER_FONT, 'label');
             W.text(dl, px - tw / 2, py - th / 2, l[1], l[1] == 'N' and N_RED or theme.C.accent, M.LETTER_FONT, 'label');
         end
+        M.weatherSocket(dl, lay.wx, lay.wy, lay.wd * 0.8, weather.current(), s);
     end
     for _, b in ipairs(lay.buttons) do
         local lit = onButton == b or (b.b.key == 'lock' and m.lock);
