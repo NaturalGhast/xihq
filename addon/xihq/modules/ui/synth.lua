@@ -204,10 +204,12 @@ end
 
 M.retail = function () return require('lib.xifoworld').retail(); end
 
----Whether "N times" may repeat by itself: not on the live game, one synthesis per click there.
-function M.canRepeat()
+M.RETAIL_GAP = 17;   -- the live game: seconds from one start to the next at least (Windower's Craft: 17 minimum)
+
+---Whether repeats are paced to RETAIL_GAP: on the live game, and when unsure.
+function M.paced()
     local ok, r = pcall(M.retail);
-    return ok and r == false;
+    return not ok or r ~= false;
 end
 
 ---Makes a recipe (and repeats more after it). True, or false and why.
@@ -223,8 +225,8 @@ function M.start(r, repeats)
     local t, why = M.packet(b);
     if not t then return false, why; end
     if not pkt.send(0x096, t, ('synthesis of %s'):format(M.itemName(r[6][1]))) then return false, 'The request could not be sent.'; end
-    M.state, M.at, M.sawEnd, M.recipe = 'sent', M.now(), false, r;
-    M.repeats = M.canRepeat() and math.max(0, repeats or 0) or 0;
+    M.state, M.at, M.sawEnd, M.recipe, M.startedAt = 'sent', M.now(), false, r, M.now();
+    M.repeats = math.max(0, repeats or 0);
     return true;
 end
 
@@ -270,7 +272,10 @@ function M.packet_in(e)
     M.state = nil;
     -- stop repeating on anything but a plain success or failure
     if not (ok or code == 0x01) then M.repeats = 0; end
-    if M.repeats > 0 then M.nextAt = M.now() + 3; end
+    if M.repeats > 0 then
+        M.nextAt = M.now() + 3;
+        if M.paced() then M.nextAt = math.max(M.nextAt, (M.startedAt or 0) + M.RETAIL_GAP); end
+    end
 end
 
 function M.packet_out(e)

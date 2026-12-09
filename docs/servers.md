@@ -26,8 +26,9 @@ anywhere.
 | Any other address | LandSandBoat (the defaults most private servers run) |
 | No `--server` (the live game, through PlayOnline) | Retail-like |
 
-Another server on this PC counts as any other address. On the live game, XI:HQ sends nothing the game's own menus
-wouldn't: no searches of its own, no server queries, Auto-stack at most every 15 seconds, one synthesis per click.
+Another server on this PC counts as any other address. On the live game, XI:HQ keeps to what common retail add-ons
+do: no searches of its own, no server queries; Auto-stack at most every 2 seconds (as Windower's Treasury) and repeated
+synthesis 17 seconds apart at least (as Windower's Craft).
 
 To pick other rules, open Settings, then **General > Server**, or type `/xihq server <name>`. The choice is kept for
 that server. **Auto** goes back to the detected rules.

@@ -1,6 +1,6 @@
 -- The live game (no --server): XIHQ sends nothing there the game's own menus wouldn't, at that moment and rate.
 -- lib/xifoworld tells the live game, this PC's XI: Forever Offline world and another server on this PC apart;
--- server features (fame's 0x1F0), the search server, Auto-stack and repeated synthesis follow it.
+-- server features (fame's 0x1F0), the search server and repeated synthesis's pace follow it.
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
     local ok, err = xpcall(fn, debug.traceback);
@@ -190,14 +190,14 @@ end);
 
 -- ---------------------------------------------------------------- Auto-stack (0x03A)
 
-test('auto-stack on the live game: no merge right after a move, and no more than once in RETAIL_GAP', function ()
+test('auto-stack on the live game: as on Forever, merged at once after a move, COOLDOWN apart', function ()
     local S = require('modules.ui.itemsort');
     local clock, out = 100, {};
     local ore = { StackSize = 12 };
     local bags = {};
-    local save = { S.now, S.send, S.inWorld, S.items_of, S.engaged, S.zoning, S.gameBusy, S.trading, S.windowOpen, S.retail };
+    local save = { S.now, S.send, S.inWorld, S.items_of, S.engaged, S.zoning, S.gameBusy, S.trading, S.windowOpen };
     S.now = function () return clock; end
-    S.send = function (id, t) out[#out + 1] = { id = id, t = t }; return true; end
+    S.send = function (id, t) out[#out + 1] = { id = id, t = t, at = clock }; return true; end
     S.inWorld = function () return true; end
     S.items_of = function (b) return bags[b] or {}; end
     S.engaged, S.zoning, S.gameBusy, S.trading = function () return false; end, function () return false; end,
@@ -206,58 +206,56 @@ test('auto-stack on the live game: no merge right after a move, and no more than
     local function two() return { { bag = 0, index = 1, id = 640, count = 5, res = ore }, { bag = 0, index = 3, id = 640, count = 4, res = ore } }; end
     local function run(from, to) for t = from, to, 0.25 do clock = t; S.tick({ auto_stack = true }); end end
 
-    -- the live game: a move into a bag with a part stack waits the usual QUIET, not at once
-    S.retail = function () return true; end
+    on(nil);   -- the live game
     S.reset();
-    bags[0] = two();
-    S.moved({ bag = 5, index = 2, id = 640, count = 4, res = ore }, 0);
-    run(100, 102);
-    eq(#out, 0, 'not at once after a move');
-    run(102.25, 106);
-    eq(#out, 1, 'after the usual wait');
-    -- the server leaves them (refused) and new part stacks show: not within RETAIL_GAP of the last
-    bags[0] = { { bag = 0, index = 1, id = 640, count = 5, res = ore }, { bag = 0, index = 2, id = 4112, count = 3, res = ore },
-        { bag = 0, index = 3, id = 4112, count = 2, res = ore } };
-    local first = clock;
-    run(106.25, first + S.RETAIL_GAP - 0.25);
-    eq(#out, 1, 'nothing within RETAIL_GAP');
-    run(first + S.RETAIL_GAP, first + S.RETAIL_GAP + 6);
-    eq(#out, 2, 'then the next');
-
-    -- XI Forever: merged at once after a move, as before
-    S.retail = function () return false; end
-    S.reset();
-    out = {};
     bags[0] = { { bag = 0, index = 1, id = 640, count = 5, res = ore } };
     S.moved({ bag = 5, index = 2, id = 640, count = 4, res = ore }, 0);
     bags[0] = two();
     run(100, 101);
-    eq(#out, 1, 'Forever: at once');
-    S.now, S.send, S.inWorld, S.items_of, S.engaged, S.zoning, S.gameBusy, S.trading, S.windowOpen, S.retail = unpack(save);
+    eq(#out, 1, 'at once after a move');
+    -- refused, and new part stacks show: the next no sooner than COOLDOWN after the last
+    bags[0] = { { bag = 0, index = 1, id = 640, count = 5, res = ore }, { bag = 0, index = 2, id = 4112, count = 3, res = ore },
+        { bag = 0, index = 3, id = 4112, count = 2, res = ore } };
+    run(101.25, 120);
+    eq(#out, 2, 'then the next');
+    eq(out[2].at - out[1].at >= S.COOLDOWN, true, 'COOLDOWN apart');
+    S.now, S.send, S.inWorld, S.items_of, S.engaged, S.zoning, S.gameBusy, S.trading, S.windowOpen = unpack(save);
     S.reset();
+    back();
 end);
 
 -- ---------------------------------------------------------------- synthesis
 
-test('synthesis on the live game: one per click, no repeats', function ()
+test('synthesis repeats: RETAIL_GAP from start to start on the live game, 3 s after the result on Forever', function ()
     local Y = require('modules.ui.synth');
-    local save = { Y.bench, Y.packet, Y.retail, Y.itemName };
+    local save = { Y.bench, Y.packet, Y.retail, Y.itemName, Y.now, Y.myServerId };
+    local clock, sent = 0, 0;
     Y.bench = function () return {}; end
     Y.packet = function () return pkt.new(0x096, 0x24); end
     Y.itemName = function () return 'x'; end
+    Y.now = function () return clock; end
+    Y.myServerId = function () return 7; end
+    pkt.out = function (id) if id == 0x096 then sent = sent + 1; end end
     local r = { [6] = { 1 } };
-    Y.retail = function () return true; end
-    Y.state, Y.repeats = nil, 0;
-    eq(Y.canRepeat(), false);
-    eq(Y.start(r, 9), true); eq(Y.repeats, 0, 'none after this one');
-    Y.retail = function () return false; end
-    Y.state = nil;
-    eq(Y.canRepeat(), true);
-    eq(Y.start(r, 9), true); eq(Y.repeats, 9, 'Forever: as asked');
+
+    for _, live in ipairs({ true, false }) do
+        Y.retail = function () return live; end
+        Y.state, Y.repeats, Y.nextAt, sent, clock = nil, 0, nil, 0, 0;
+        eq(Y.start(r, 2), true); eq(Y.repeats, 2, 'as asked');
+        Y.state = nil; clock = 5;   -- result 5 s after the start
+        Y.result = nil;
+        Y.packet_in({ id = 0x06F, data = string.rep(string.char(0), 0x40) });
+        if live then
+            eq(Y.nextAt, Y.RETAIL_GAP, 'live: no sooner than RETAIL_GAP after the start');
+        else
+            eq(Y.nextAt, 8, 'Forever: 3 s after the result');
+        end
+    end
     Y.retail = function () error('broken'); end
-    eq(Y.canRepeat(), false, 'unsure: no repeats');
-    Y.bench, Y.packet, Y.retail, Y.itemName = unpack(save);
-    Y.state, Y.repeats, Y.nextAt = nil, 0, nil;
+    eq(Y.paced(), true, 'unsure: paced');
+    Y.bench, Y.packet, Y.retail, Y.itemName, Y.now, Y.myServerId = unpack(save);
+    Y.state, Y.repeats, Y.nextAt, Y.startedAt = nil, 0, nil, nil;
+    pkt.out = nil;
 end);
 
 pkt.out = nil;
