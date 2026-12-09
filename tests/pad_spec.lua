@@ -786,6 +786,19 @@ test('cross hotbar controls: toggle (a tap up, again down), mixed (a tap stays, 
     xbar.reset(); xbar.sys.now = wasNow;
 end);
 
+test('a control on two buttons: the second slot binds and finds, taking the button from whatever had it; cleared; reset', function ()
+    binds.reset();
+    eq(binds.keyFor('jump', 2), '', 'none to start');
+    binds.assign('jump', 'l1+down', 2);
+    eq(binds.find('l1+down'), 'jump', 'the second button works'); eq(binds.find('y'), 'jump', 'and the first');
+    local moved = binds.assign('menu', 'y', 2);
+    eq(moved, 'Jump', 'Y taken from Jump'); eq(binds.keyFor('jump', 1), ''); eq(binds.find('y'), 'menu');
+    binds.assign('menu', 'start', 2);
+    eq(binds.keyFor('menu', 1), '', 'its own first slot gives it up too'); eq(binds.find('start'), 'menu');
+    binds.assign('jump', '', 2); eq(binds.find('l1+down'), nil, 'cleared');
+    binds.reset(); eq(binds.keyFor('jump', 1), 'y'); eq(binds.keyFor('menu', 2), '');
+end);
+
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()
     local realImgui = package.loaded['imgui'];
     local focused = false;

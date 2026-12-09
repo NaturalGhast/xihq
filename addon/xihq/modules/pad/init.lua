@@ -324,8 +324,9 @@ end
 -- ---------------------------------------------------------------- picking a button (the Controller page)
 
 ---Listens for the next button (or pair) pressed for a control.
-function M.startCapture(id)
+function M.startCapture(id, slot)
     M.capturing, M.captureNote, L.capMods = id, nil, nil;
+    M.captureSlot = slot or 1;
 end
 
 local MODS = { l1 = true, r1 = true, l2 = true, r2 = true };
@@ -337,7 +338,7 @@ local function capture(pressed, released, b)
         local id = M.capturing;
         M.capturing, L.capMods = nil, nil;
         if key == nil then M.captureNote = 'Kept as it was.'; return; end
-        local moved = binds.assign(id, key);
+        local moved = binds.assign(id, key, M.captureSlot or 1);
         local fam = M.family and M.family() or 'xbox';
         M.captureNote = moved and ('%s is on %s now; %s has none.'):format(binds.byId[id].label, binds.label(binds.chord(key) or '', fam), moved)
             or nil;

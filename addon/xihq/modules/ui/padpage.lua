@@ -94,24 +94,42 @@ function M.draw(ctx, h, S)
     end);
 
     h.heading(ctx, 'Buttons');
-    h.note(ctx, 'Click a control, then press its new button (with L1, R1, L2 or R2 held for a pair). Start cancels; Select clears.');
+    h.note(ctx, 'Keybinds > Gamepad.');
+end
+
+---Keybinds > Gamepad: each control's two buttons. A (or a click) on one, then the pad's new button; X (or a
+---right-click) clears it.
+function M.drawButtons(ctx, h, S)
+    local s = theme.s;
+    local pad = require('modules.pad.init');
+    local binds = require('modules.pad.binds');
+    h.note(ctx, 'Select a slot, then press the new button (with L1, R1, L2 or R2 held for a pair). Start cancels. Right-click or X clears.');
     if pad.captureNote then h.note(ctx, pad.captureNote, theme.C.accent); end
     local fam = require('modules.ui.windows.crossbar').family();
+    local bw = 150 * s;
     for _, group in ipairs(binds.GROUPS) do
         h.heading(ctx, group);
         for _, a in ipairs(binds.ACTIONS) do
             if a.group == group then
                 local y = h.label(ctx, a.label);
-                imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
-                local text = pad.capturing == a.id and 'Press a button...' or binds.label(binds.keyFor(a.id), fam);
-                if text == '' then text = '-'; end
-                if W.button('##ppkey_' .. a.id, text, 180 * s, 28 * s) then pad.startCapture(a.id); end
+                for slot = 1, binds.SLOTS do
+                    imgui.SetCursorScreenPos({ ctx.cx + (slot - 1) * (bw + 8 * s), y + 3 * s });
+                    local busy = pad.capturing == a.id and (pad.captureSlot or 1) == slot;
+                    local text = busy and 'Press a button...' or binds.label(binds.keyFor(a.id, slot), fam);
+                    if text == '' then text = '-'; end
+                    if W.button(('##ppkey_%s_%d'):format(a.id, slot), text, bw, 28 * s) then pad.startCapture(a.id, slot); end
+                    W.padOffer(0, 'Change');
+                    if binds.keyFor(a.id, slot) ~= '' then
+                        W.padOffer(1, 'Clear');
+                        if imgui.IsItemClicked(1) then binds.assign(a.id, '', slot); end
+                    end
+                end
                 ctx.y = y + 34 * s;
             end
         end
     end
     h.action(ctx, '##pp_reset', 'Defaults', nil, 'Reset the buttons', function ()
-        W.openMenu('Every control back on its first button?', { { 'Reset', function () binds.reset(); end }, { 'Cancel', function () end } });
+        W.openMenu('Every control back on its buttons to start?', { { 'Reset', function () binds.reset(); end }, { 'Cancel', function () end } });
     end);
 end
 

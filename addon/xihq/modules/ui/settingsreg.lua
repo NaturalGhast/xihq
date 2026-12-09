@@ -65,6 +65,7 @@ M.PAGES = {
     { id = 'hotbars.job',     cat = 'hotbars',  name = 'Per Job' },
     { id = 'hotbars.pet',     cat = 'hotbars',  name = 'Pet Bars' },
     { id = 'input.keys',      cat = 'input',    name = 'Keybinds', old = { 'Keybind' } },
+    { id = 'input.pad',       cat = 'input',    name = 'Gamepad' },
     { id = 'input.mouse',     cat = 'input',    name = 'Mouse & Cursor' },
     { id = 'input.camera',    cat = 'input',    name = 'Camera', old = { 'Camera' } },
     { id = 'input.feel',      cat = 'input',    name = 'Camera Feel' },
@@ -328,6 +329,16 @@ add{ page = 'input.feel', group = 'Angles and zoom', kind = 'slider', key = 'cam
      cmd = '/xihq camfeel height <y>' };
 
 -- Controller ----------------------------------------------------------------------------------------------
+
+-- Keybinds > Gamepad: the pad's controls on two buttons each (modules/ui/padpage.drawButtons)
+add{ page = 'input.pad', kind = 'custom', label = 'Gamepad', reset = false,
+     search = 'gamepad controller pad buttons bind rebind xbox playstation',
+     show = function () return (pcall(require, 'modules.ui.padpage')); end,
+     draw = function (ctx, rows, env)
+         local S = rawget(env.S, 'pad');
+         if type(S) ~= 'table' then S = {}; env.S.pad = S; end
+         require('modules.ui.padpage').drawButtons(ctx, rows, S);
+     end };
 
 -- (modules/ui/padpage draws it: the pad's settings, settings.pad)
 add{ page = 'controller.main', kind = 'custom', label = 'Controller', reset = false,

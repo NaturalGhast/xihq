@@ -149,9 +149,12 @@ keyboard is used. **Keyboard hotbars with the pad** keeps both up. Move and size
 
 ## Changing buttons
 
-**Settings > Controller**, under **Buttons**: click a control, then press its new button. Hold L1, R1, L2
-or R2 as you press for a pair. **Start** cancels and **Select** leaves the control without a button. A
-button another control had moves to the new one. **Reset the buttons** puts every control back.
+**Settings > Keybinds > Gamepad** lists every control with two buttons each. Select one of a control's two
+buttons with A or a click, then press the new button. Hold L1, R1, L2 or R2 as you press for a pair. **Start**
+cancels. **X** or a right-click clears it. A button another control had moves to the new one.
+**Reset the buttons** puts every control back.
+
+Only XI:HQ's own pad controls are here. The game's own gamepad setup is left alone.
 
 ## DirectInput pads
 

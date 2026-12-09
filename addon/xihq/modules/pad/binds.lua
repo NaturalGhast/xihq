@@ -73,10 +73,16 @@ function M.chord(a, b)
     return a .. '+' .. b;
 end
 
----The button a control is on now ('' for none).
-function M.keyFor(id)
-    local own = S and type(S.binds) == 'table' and rawget(S.binds, id);
+M.SLOTS = 2;   -- a control can be on two buttons (the Keybinds window's Gamepad tab)
+local TABLE = { 'binds', 'binds2' };
+
+---The button a control is on now ('' for none); slot 2: its second (none to start).
+function M.keyFor(id, slot)
+    slot = slot or 1;
+    local t = S and rawget(S, TABLE[slot]);
+    local own = type(t) == 'table' and rawget(t, id);
     if own ~= nil then return own; end
+    if slot ~= 1 then return ''; end
     local a = M.byId[id];
     return a and a.key or '';
 end
@@ -85,9 +91,11 @@ local map;   -- chord -> id (rebuilt after a change)
 
 function M.rebuild()
     map = {};
-    for _, a in ipairs(M.ACTIONS) do
-        local k = M.chord(M.keyFor(a.id));
-        if k and k ~= '' and not map[k] then map[k] = a.id; end
+    for slot = 1, M.SLOTS do
+        for _, a in ipairs(M.ACTIONS) do
+            local k = M.chord(M.keyFor(a.id, slot));
+            if k and k ~= '' and not map[k] then map[k] = a.id; end
+        end
     end
     -- a trigger chord answers for both triggers (L2+R1 or R2+R1) unless the other has one of its own
     for k, id in pairs(map) do
@@ -105,20 +113,24 @@ function M.find(chord)
     return chord and map[chord] or nil;
 end
 
----Puts a control on a button ('' for none); a control already there loses it. Returns the label of the one moved.
-function M.assign(id, key)
-    S.binds = S.binds or {};
+---Puts a control on a button ('' for none) in its slot (1 to start, or 2); whatever else was on the button loses
+---it. Returns the label of the one moved.
+function M.assign(id, key, slot)
+    slot = slot or 1;
+    S.binds, S.binds2 = S.binds or {}, S.binds2 or {};
     key = M.chord(key) or '';
     local moved;
     if key ~= '' then
         for _, a in ipairs(M.ACTIONS) do
-            if a.id ~= id and M.chord(M.keyFor(a.id)) == key then
-                S.binds[a.id] = '';
-                moved = a.label;
+            for sl = 1, M.SLOTS do
+                if not (a.id == id and sl == slot) and M.chord(M.keyFor(a.id, sl)) == key then
+                    S[TABLE[sl]][a.id] = '';
+                    if a.id ~= id then moved = a.label; end
+                end
             end
         end
     end
-    S.binds[id] = key;
+    S[TABLE[slot]][id] = key;
     M.rebuild();
     if M.saved then M.saved(); end
     return moved;
@@ -126,7 +138,7 @@ end
 
 ---Every control back on its button to start.
 function M.reset()
-    S.binds = {};
+    S.binds, S.binds2 = {}, {};
     M.rebuild();
     if M.saved then M.saved(); end
 end
