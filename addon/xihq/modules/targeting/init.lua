@@ -537,7 +537,8 @@ M.TAB_UNSEEN = 15;   -- yalms: NPCs the game doesn't draw (a ??? with no model) 
 -- The game gives no line of sight to read; this and being on screen are the checks.
 M.BAND = 4;          -- yalms up or down allowed right beside you
 M.BAND_SLOPE = 0.5;  -- yalms more per yalm away (a stair or ramp)
-M.BAND_MAX = 8;      -- yalms: never more than this apart in height
+M.BAND_MAX = 7.5;    -- yalms: never more than this apart in height (Port Jeuno's floors are 8 apart: one floor down
+                     -- is out even before line of sight, and when the zone's mesh isn't there)
 
 ---Whether one from M.people is on your level for cycling targets: its height within the band.
 function M.reachable(e)

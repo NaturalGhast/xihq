@@ -341,4 +341,18 @@ test('line of sight in the fallback, the pad (D-pad, Confirm) and /xihq target i
     targeting.mesh, targeting.filter, targeting.set = wasMesh, wasF, wasSet;
 end);
 
+test("a floor down (Port Jeuno: 0 and 8, measured) is off your level at any distance, with no mesh too", function ()
+    reset();
+    local wasMesh = targeting.mesh;
+    targeting.mesh = function () return nil; end
+    E[30] = { 'Narsha', 0x02, DRAWN, 26.6, 8 };    -- as measured: 26.6 away, 8.0 below
+    E[31] = { 'Futri', 0x02, DRAWN, 15.9, 8 };     -- 15.9 away, 8.0 below
+    E[32] = { 'Falak', 0x02, DRAWN, 20, 0 };       -- on your floor, well off
+    E[33] = { 'Halfway Down', 0x02, DRAWN, 12, 4 }; -- half a floor down a ramp, 12 away
+    local got = ' ' .. order(targeting.tabList('b')) .. ' ';
+    eq(got:find(' 30 '), nil, '8 below at 26.6: skipped'); eq(got:find(' 31 '), nil, '8 below at 15.9: skipped');
+    eq(got:find(' 32 ') ~= nil, true, 'your floor, far off: kept'); eq(got:find(' 33 ') ~= nil, true, 'halfway down a ramp: kept');
+    targeting.mesh = wasMesh;
+end);
+
 return results;
