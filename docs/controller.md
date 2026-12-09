@@ -116,12 +116,19 @@ While one of the game's own menus, a conversation or a choice is up, the D-pad m
 Hold **L2** or **R2** to bring up eight slots, the D-pad's four and the face buttons' four. Press one to
 use it.
 
-- **Expanded hold** (on to start): hold L2, then R2, for eight more (R2 then L2 gives another eight).
-- **WXHB** (Double tap, off to start): tap L2 or R2 twice and hold for eight more. Each WXHB eight has its
-  own box, placed in [HUD Layout](hud-layout.md), shown while it's held or always.
-  - **WXHB apart** off puts it in the bar instead.
+- **Expanded hold** (on to start; not with Toggle controls): hold L2, then R2 as well. The bar becomes one
+  block of eight in its middle, fired by the D-pad and face buttons until either trigger is let go. R2 first,
+  then L2, gives the other one. Each shows half of a set, **Cross Hotbar 8 - Left** and **- Right** to start.
+- **WXHB** (double tap, off to start): tap L2 or R2 twice and hold. Each side shows half of a set too (set 8's
+  to start), in a box of its own above the bar. **Face buttons only** (to start) uses the four face buttons
+  and keeps the D-pad on the trigger's own eight; **D-pad and face buttons** uses all eight.
+  - **Always show WXHB** (on to start) keeps the boxes up; **WXHB apart** off puts it in the bar instead.
   - **Back to L2 / R2 after a WXHB slot** drops back to the trigger's own eight once one is used.
   - **Double tap window** sets how quick the second tap must be.
+  - Which set half each of the four shows: **Settings > Controller**, under Expanded hold and WXHB. **Its own
+    eight (older XIHQ)** shows what an earlier XI:HQ kept there.
+- **Hotbar help** (on to start): while a trigger is held, the names of its eight float over it in the shape of
+  their buttons.
 - **Eight sets**, kept for each job and support job like the [hotbars](hotbars.md). The set shown is under
   the bar's middle. Tap **R1** for the next set. Hold **R1** to show **Change Set** over the bar, then press a
   button for a set: Y 1, B 2, A 3, X 4, D-pad up 5, right 6, down 7, left 8. Nothing else acts while R1 is

@@ -224,6 +224,78 @@ function M.wxSeparate()
     return xb.opt('xb_double', false) == true and xb.opt('xb_wx_sep', true) ~= false;
 end
 
+-- A diamond's middle: a small D-pad, or the face buttons as dots in their colours (the expanded hold's block).
+local function hubGlyph(dl, cx, cy, s, face, fam)
+    local c = theme.u32({ 0.85, 0.82, 0.72 }, 0.9);
+    if not face then
+        local k, l = 3 * s, 9 * s;
+        dl:AddRectFilled({ cx - k, cy - l }, { cx + k, cy + l }, c, 1.5 * s);
+        dl:AddRectFilled({ cx - l, cy - k }, { cx + l, cy + k }, c, 1.5 * s);
+        return;
+    end
+    local cols = (require('modules.pad.overlay').FACE[fam] or require('modules.pad.overlay').FACE.xbox);
+    for btn, d in pairs({ y = { 0, -1 }, b = { 1, 0 }, a = { 0, 1 }, x = { -1, 0 } }) do
+        dl:AddCircleFilled({ cx + d[1] * 6 * s, cy + d[2] * 6 * s }, 3 * s, theme.u32(cols[btn] or { 1, 1, 1 }, 0.95), 10);
+    end
+end
+
+---The bar's whole width (unscaled).
+local function barW() return 2 * (2 * DIAMOND + PAIR) + MID; end
+
+-- Both triggers held (L2 then R2, or R2 then L2): one block of the half its source shows, in the bar's middle on a
+-- soft gold ground, a small D-pad and the face buttons in its diamonds' middles. Returns the block's middle x.
+local function drawBlock(win, ctx, side)
+    local s, dl = win.s, win.dl;
+    local bw = 2 * DIAMOND + PAIR;
+    local x0 = win.x + (barW() - bw) / 2 * s;
+    local top = win.y + LABEL_H * s;
+    dl:AddRectFilled({ x0 - 12 * s, top - 10 * s }, { x0 + (bw + 12) * s, top + (DIAMOND + 10) * s },
+        theme.u32({ 0.96, 0.86, 0.62 }, 0.22), 16 * s);
+    dl:AddRect({ x0 - 12 * s, top - 10 * s }, { x0 + (bw + 12) * s, top + (DIAMOND + 10) * s },
+        theme.u32(theme.C.gold, 0.55), 16 * s, 0, 1.5 * s);
+    local fam = M.family();
+    withAlpha(M.opacity(true, false), function ()
+        for _, face in ipairs({ false, true }) do
+            local x = x0 + (face and (DIAMOND + PAIR) or 0) * s;
+            diamond(win, ctx, side, face, x, top, false);
+            hubGlyph(dl, x + DIAMOND / 2 * s, top + DIAMOND / 2 * s, s, face, fam);
+        end
+    end);
+    return x0 + bw / 2 * s;
+end
+
+M.PILL_DX, M.PILL_DY = 64, 24;   -- (unscaled) the hotbar help's names: how far out from a diamond's middle
+
+---Hotbar help: the names of a diamond's four as pills in its shape, centred on cx, cy (drawn over everything).
+function M.namePills(dl, cx, cy, s, side, face)
+    local xb = xbar();
+    for i = face and 5 or 1, face and 8 or 4 do
+        local set, n = xb.ref(side, i);
+        local slot = hotbar().get(set, n);
+        local name = slot and slot.name;
+        if name and name ~= '' then
+            local d = ARM[xb.ORDER[i]];
+            local px, py = cx + d[1] * M.PILL_DX * s, cy + d[2] * M.PILL_DY * s;
+            local tw, th = W.measure(name, 12, true);
+            local w, h = tw + 16 * s, th + 6 * s;
+            dl:AddRectFilled({ px - w / 2 - 2 * s, py - h / 2 - 2 * s }, { px + w / 2 + 2 * s, py + h / 2 + 2 * s },
+                theme.u32({ 0.30, 0.60, 1.00 }, 0.25), h / 2 + 2 * s);
+            dl:AddRectFilled({ px - w / 2, py - h / 2 }, { px + w / 2, py + h / 2 }, theme.u32({ 0.07, 0.20, 0.45 }, 0.92), h / 2);
+            dl:AddRect({ px - w / 2, py - h / 2 }, { px + w / 2, py + h / 2 }, theme.u32({ 0.45, 0.72, 1.00 }, 0.8), h / 2, 0, 1 * s);
+            W.textCentre(dl, px, py - th / 2, name, { 1, 1, 1, 1 }, 12, true);
+        end
+    end
+end
+
+---Hotbar help on: the names of what's held over it (its two diamonds at x0 and x1, their middles; the bar's top).
+local function helpOver(side, x0, x1, top, s)
+    if not side or xbar().opt('xb_names', true) == false then return; end
+    local dl = imgui.GetForegroundDrawList();
+    local cy = top - (M.PILL_DY * 1.5 + 14) * s;
+    M.namePills(dl, x0, cy, s, side, false);
+    M.namePills(dl, x1, cy, s, side, true);
+end
+
 local function draw(win)
     local s, dl = win.s, win.dl;
     local xb = xbar();
@@ -233,28 +305,47 @@ local function draw(win)
     local side = xb.side;
     local sep = M.wxSeparate();
     local wxHeld = sep and (side == 'LL' or side == 'RR');
-    -- the left half shows L2's eight, or the expanded / double-tap eight held from L2 (unless the WXHB has its
-    -- own box); the same on the right
-    local leftSide, rightSide = 'L', 'R';
-    if side == 'LR' or (side == 'LL' and not sep) then leftSide = side; end
-    if side == 'RL' or (side == 'RR' and not sep) then rightSide = side; end
     local gw = 2 * DIAMOND + PAIR;
-    local leftLit = side == 'L' or leftSide ~= 'L';
-    local rightLit = side == 'R' or rightSide ~= 'R';
-    sideGroup(win, ctx, leftSide, win.x, win.y, leftLit, rightLit or wxHeld);
-    sideGroup(win, ctx, rightSide, win.x, win.y, rightLit, leftLit or wxHeld);
-    if xb.opt('xb_guide', true) ~= false then   -- the triggers' names over their diamonds
-        if xb.opt('xb_layout', 'split') == 'paired' then
-            for _, sd in ipairs({ { leftSide, leftLit }, { rightSide, rightLit } }) do
-                for _, face in ipairs({ false, true }) do
+    local block = side == 'LR' or side == 'RL';
+    local blockX;
+    if block then
+        blockX = drawBlock(win, ctx, side);
+        local half = (DIAMOND + PAIR) / 2 * s;
+        helpOver(side, blockX - half, blockX + half, win.y + LABEL_H * s, s);
+        local n = xb.source(side);
+        if n ~= 'own' then set = n; end   -- (SET n: the set the block shows)
+    else
+        -- the left half shows L2's eight, or (no WXHB box of its own) the double tap's; the same on the right
+        local leftSide, rightSide = 'L', 'R';
+        if side == 'LL' and not sep then leftSide = side; end
+        if side == 'RR' and not sep then rightSide = side; end
+        local leftLit = side == 'L' or leftSide ~= 'L';
+        local rightLit = side == 'R' or rightSide ~= 'R';
+        sideGroup(win, ctx, leftSide, win.x, win.y, leftLit, rightLit or wxHeld);
+        sideGroup(win, ctx, rightSide, win.x, win.y, rightLit, leftLit or wxHeld);
+        for _, sd in ipairs({ { leftSide, leftLit }, { rightSide, rightLit } }) do
+            if sd[2] then
+                local xs = {};
+                for k, face in ipairs({ false, true }) do
                     local half, pos = M.place(sd[1], face);
-                    local x = win.x + (half * (gw + MID) + pos * (DIAMOND + PAIR) + DIAMOND / 2) * s;
-                    W.textCentre(dl, x, win.y, M.sideName(sd[1]), sd[2] and theme.C.title or theme.C.dim, 12, true, true);
+                    xs[k] = win.x + (half * (gw + MID) + pos * (DIAMOND + PAIR) + DIAMOND / 2) * s;
                 end
+                helpOver(sd[1], xs[1], xs[2], win.y + LABEL_H * s, s);
             end
-        else
-            W.textCentre(dl, win.x + gw / 2 * s, win.y, M.sideName(leftSide), leftLit and theme.C.title or theme.C.dim, 12, true, true);
-            W.textCentre(dl, win.x + (gw + MID + gw / 2) * s, win.y, M.sideName(rightSide), rightLit and theme.C.title or theme.C.dim, 12, true, true);
+        end
+        if xb.opt('xb_guide', true) ~= false then   -- the triggers' names over their diamonds
+            if xb.opt('xb_layout', 'split') == 'paired' then
+                for _, sd in ipairs({ { leftSide, leftLit }, { rightSide, rightLit } }) do
+                    for _, face in ipairs({ false, true }) do
+                        local half, pos = M.place(sd[1], face);
+                        local x = win.x + (half * (gw + MID) + pos * (DIAMOND + PAIR) + DIAMOND / 2) * s;
+                        W.textCentre(dl, x, win.y, M.sideName(sd[1]), sd[2] and theme.C.title or theme.C.dim, 12, true, true);
+                    end
+                end
+            else
+                W.textCentre(dl, win.x + gw / 2 * s, win.y, M.sideName(leftSide), leftLit and theme.C.title or theme.C.dim, 12, true, true);
+                W.textCentre(dl, win.x + (gw + MID + gw / 2) * s, win.y, M.sideName(rightSide), rightLit and theme.C.title or theme.C.dim, 12, true, true);
+            end
         end
     end
     -- the set between the groups; a click steps it (as R1)
@@ -263,7 +354,16 @@ local function draw(win)
     imgui.SetCursorScreenPos({ cx - 16 * s, cy - 18 * s });
     local _, _, hover = W.hit('##xbset', 32 * s, 36 * s);
     local fam = M.family();
-    if pad().inUse() then   -- SET n, and the button that changes it
+    if block then   -- SET n under the block, and the button that changes sets
+        local ov = require('modules.pad.overlay');
+        local by = win.y + (LABEL_H + DIAMOND + 14) * s;
+        local label = ('SET %d'):format(set);
+        local tw = W.measure(label, 13, true);
+        local bw = ov.shoulder(nil, 0, 0, 16 * s, 'r1', fam, theme, W);
+        local x0 = cx - (tw + 6 * s + bw) / 2;
+        W.text(dl, x0, by - 8 * s, label, theme.C.gold, 13, true, true);
+        ov.shoulder(dl, x0 + tw + 6 * s, by, 16 * s, 'r1', fam, theme, W);
+    elseif pad().inUse() then   -- SET n, and the button that changes it
         W.textCentre(dl, cx, cy - 14 * s, 'SET', theme.C.dim, 11, true, true);
         W.textCentre(dl, cx, cy - 2 * s, tostring(set), hover and theme.C.title or theme.C.gold, 18, true, true);
         local ov = require('modules.pad.overlay');
@@ -420,19 +520,41 @@ M.def = {
 ---Whether a WXHB box is up: separate, the bar up, and always (the option) or its eight held.
 function M.wxVisible(side)
     if not M.wxSeparate() or not M.visible() then return false; end
-    if xbar().opt('xb_wx_always', false) == true then return true; end
+    if xbar().opt('xb_wx_always', true) ~= false then return true; end
     return xbar().side == side;
 end
+
+local function wxW() return xbar().wxBoth() and (2 * DIAMOND + PAIR) or DIAMOND; end
 
 local function drawWx(side)
     return function (win)
         local xb = xbar();
-        local ctx = hotbar().slotFrame(win.s, win.dl);
+        local s = win.s;
+        local ctx = hotbar().slotFrame(s, win.dl);
         ctx.size = SIZE;
         local lit = xb.side == side;
-        sideGroup(win, ctx, side, win.x, win.y, lit, not lit and xb.side ~= nil, true);
+        local dim = not lit and xb.side ~= nil;
+        local top = win.y + LABEL_H * s;
+        local faces = xb.wxBoth() and { false, true } or { true };
+        local xs = {};
+        withAlpha(M.opacity(lit, dim), function ()
+            for k, face in ipairs(faces) do
+                local x = win.x + (k - 1) * (DIAMOND + PAIR) * s;
+                diamond(win, ctx, side, face, x, top, dim);
+                xs[k] = x + DIAMOND / 2 * s;
+                if lit then
+                    win.dl:AddRect({ x - 4 * s, top - 4 * s }, { x + (DIAMOND + 4) * s, top + (DIAMOND + 4) * s },
+                        theme.u32(theme.C.accent, 0.5), 8 * s, 0, 1.5 * s);
+                end
+            end
+        end);
+        if lit and xb.opt('xb_names', true) ~= false then
+            local dl = imgui.GetForegroundDrawList();
+            local cy = top - (M.PILL_DY * 1.5 + 14) * s;
+            for k, face in ipairs(faces) do M.namePills(dl, xs[k], cy, s, side, face); end
+        end
         if xb.opt('xb_guide', true) ~= false then
-            W.textCentre(win.dl, win.x + (DIAMOND + PAIR / 2) * win.s, win.y, M.sideName(side),
+            W.textCentre(win.dl, win.x + wxW() / 2 * s, win.y, M.sideName(side),
                 lit and theme.C.title or theme.C.dim, 12, true, true);
         end
     end;
@@ -445,7 +567,7 @@ for _, w in ipairs(M.WX) do
     local gw, h = 2 * DIAMOND + PAIR, DIAMOND + LABEL_H;
     M.wxDefs[#M.wxDefs + 1] = {
         id = w.id, hud = true, label = w.label, w = gw, h = h, x = w.x, y = 0.5, anchorX = 0.5, anchorY = 0.5,
-        width = function () return gw; end, height = function () return h; end,
+        width = function () return wxW(); end, height = function () return h; end,
         visible = function () return M.wxVisible(w.side); end,
         draw = drawWx(w.side),
     };

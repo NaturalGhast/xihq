@@ -810,14 +810,14 @@ test('cross hotbar controls: toggle (a tap up, again down), mixed (a tap stays, 
     xbar.S.xb_wx_return = true;
     local wasUse = xbar.sys.use; local usedAt = {};
     xbar.sys.use = function (set, n) usedAt[#usedAt + 1] = set .. ':' .. n; end
-    xbar.press('a'); eq(usedAt[1], 'x' .. xbar.set() .. ':39', 'L2 x2 + A'); eq(xbar.side, 'L', 'back to L2');
+    xbar.press('a'); eq(usedAt[1], 'x8:7', 'L2 x2 + A: set 8 Left, its A'); eq(xbar.side, 'L', 'back to L2');
     xbar.trigger('l2', false, {});
     -- pet rows
     xbar.S.xb_pet = true;
     local wasPet = xbar.sys.petOut;
     xbar.sys.petOut = function () return true; end
     eq(select(1, xbar.ref('L', 3)), 'pet1'); eq(select(1, xbar.ref('R', 2)), 'pet2'); eq(select(2, xbar.ref('R', 2)), 2);
-    eq(select(1, xbar.ref('LR', 2)), 'x' .. xbar.set(), 'the expanded eights stay the set');
+    eq(select(1, xbar.ref('LR', 2)), 'x8', 'the expanded hold: its source, not the pet');
     xbar.sys.petOut = function () return false; end
     eq(select(2, xbar.ref('R', 2)), 10, 'no pet: the set');
     xbar.sys.petOut, xbar.S.xb_pet, xbar.S.xb_wx_return, xbar.sys.use = wasPet, nil, nil, wasUse;
@@ -833,8 +833,9 @@ test('cross hotbar controls: toggle (a tap up, again down), mixed (a tap stays, 
     eq(cb.wxSeparate(), true);
     local padm = require('modules.pad.init'); local wasUse2 = padm.inUse;
     padm.inUse = function () return true; end
+    xbar.S.xb_wx_always = false;
     xbar.side = 'LL'; eq(cb.wxVisible('LL'), true); eq(cb.wxVisible('RR'), false, 'only the one held');
-    xbar.S.xb_wx_always = true; eq(cb.wxVisible('RR'), true, 'always');
+    xbar.S.xb_wx_always = nil; eq(cb.wxVisible('RR'), true, 'always, to start');
     xbar.S.xb_double = false; eq(cb.wxVisible('LL'), false, 'no double tap: none');
     eq(cb.opacity(true, false), 1); xbar.S.xb_alpha_inactive = 40; eq(cb.opacity(false, true), 0.4);
     padm.inUse = wasUse2;
@@ -907,6 +908,20 @@ test("the HUD's places by input: the pad's kept apart from the mouse's, put back
     fakeWm.S.pad.hud_own = false; using = true; hm.frame(); eq(states.party.x, 10, 'off: one layout'); eq(hm.tag(), nil);
     package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'] = savedWm, savedHl;
     package.loaded['modules.ui.hudmode'] = nil;
+end);
+
+test("the expanded holds and the WXHB show half of a set (set 8's to start), or the older own eight; the WXHB's D-pad is the trigger's own unless both are picked", function ()
+    xbar.S = xbar.S or {}; xbar.setSet(2);
+    eq(select(1, xbar.ref('LR', 1)), 'x8'); eq(select(2, xbar.ref('LR', 1)), 1, 'L2 > R2: set 8 Left');
+    eq(select(2, xbar.ref('RL', 6)), 14, 'R2 > L2: set 8 Right');
+    eq(select(1, xbar.ref('LL', 2)), 'x2'); eq(select(2, xbar.ref('LL', 2)), 2, "WXHB, face only: its D-pad is L2's own");
+    eq(select(1, xbar.ref('LL', 6)), 'x8'); eq(select(2, xbar.ref('LL', 6)), 6, 'its face buttons: set 8 Left');
+    xbar.S.xb_wx_buttons = 'both';
+    eq(select(2, xbar.ref('RR', 2)), 10, 'both: the D-pad too, set 8 Right');
+    xbar.setSource('LR', 's3R'); eq(select(1, xbar.ref('LR', 1)), 'x3'); eq(select(2, xbar.ref('LR', 1)), 9, 'picked: set 3 Right');
+    xbar.setSource('RR', 'own'); eq(select(1, xbar.ref('RR', 1)), 'x2'); eq(select(2, xbar.ref('RR', 1)), 41, 'own: the older slots, kept');
+    xbar.setSource('LL', 's9Q'); eq(select(1, xbar.ref('LL', 5)), 'x8', 'nonsense: the start');
+    xbar.S.xb_src, xbar.S.xb_wx_buttons = nil, nil; xbar.setSet(1);
 end);
 
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()

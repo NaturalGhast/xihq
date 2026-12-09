@@ -67,6 +67,7 @@ function M.draw(ctx, h, S)
     local layouts = {};
     for _, it in ipairs(M.LAYOUTS) do layouts[#layouts + 1] = { it[2], function () S.xb_layout = it[1]; h.save(); end }; end
     h.choice(ctx, '##pp_layout', 'Display type', nil, labelOf(M.LAYOUTS, get(S, 'xb_layout') or 'split'), layouts);
+    h.toggle(ctx, S, 'xb_names', 'Hotbar help', 'The names of what is held, over it.', nil, nil, true);
     h.toggle(ctx, S, 'xb_help', 'Button marks on slots', nil, nil, nil, true);
     h.toggle(ctx, S, 'xb_guide', 'Trigger names over the bar', nil, nil, nil, true);
     h.toggle(ctx, S, 'xb_pet', 'Pet commands with a pet out', "L2 and R2 show the pet hotbar's first two rows.");
@@ -75,12 +76,46 @@ function M.draw(ctx, h, S)
         if get(S, it[1]) == nil then S[it[1]] = 100; end
         h.slider(ctx, S, it[1], it[2], it[3], 10, 100, 5, function (v) return v .. '%'; end);
     end
-    h.toggle(ctx, S, 'xb_expanded', 'Expanded hold', 'Hold L2 then R2 (or R2 then L2) for eight more.', nil, nil, true);
+
+    -- what the expanded holds and the WXHB show: half of a set ("Cross Hotbar 8 - Left")
+    local function sources(side)
+        local out = {};
+        for n = 1, xbar.SETS do
+            for _, half in ipairs({ { 'L', 'Left' }, { 'R', 'Right' } }) do
+                out[#out + 1] = { ('Cross Hotbar %d - %s'):format(n, half[2]), function () xbar.setSource(side, 's' .. n .. half[1]); end };
+            end
+        end
+        out[#out + 1] = { 'Its own eight (older XIHQ)', function () xbar.setSource(side, 'own'); end };
+        return out;
+    end
+    local function sourceLabel(side)
+        local n, half = xbar.source(side);
+        if n == 'own' then return 'Its own eight (older XIHQ)'; end
+        return ('Cross Hotbar %d - %s'):format(n, half == 'R' and 'Right' or 'Left');
+    end
+
+    h.heading(ctx, 'Expanded hold');
+    local toggleMode = (get(S, 'xb_mode') or 'hold') == 'toggle';
+    if toggleMode then h.note(ctx, 'Not with Toggle controls.'); end
+    local wasOff = ctx.off;
+    ctx.off = toggleMode or wasOff;
+    h.toggle(ctx, S, 'xb_expanded', 'L2 + R2 held', 'The first held picks which.', nil, nil, true);
+    if not toggleMode then
+        h.choice(ctx, '##pp_srcLR', 'L2 > R2', nil, sourceLabel('LR'), sources('LR'));
+        h.choice(ctx, '##pp_srcRL', 'R2 > L2', nil, sourceLabel('RL'), sources('RL'));
+    end
+    ctx.off = wasOff;
 
     h.heading(ctx, 'WXHB');
-    h.toggle(ctx, S, 'xb_double', 'Double tap', 'Tap L2 (or R2) twice and hold for its WXHB eight.');
+    h.toggle(ctx, S, 'xb_double', 'L2 / R2 double tap', 'Tap twice and hold.');
+    local both = {
+        { 'Face buttons only', function () S.xb_wx_buttons = 'face'; h.save(); end },
+        { 'D-pad and face buttons', function () S.xb_wx_buttons = 'both'; h.save(); end } };
+    h.choice(ctx, '##pp_wxb', 'Buttons', nil, xbar.wxBoth() and both[2][1] or both[1][1], both);
+    h.choice(ctx, '##pp_srcLL', 'L2 double tap', nil, sourceLabel('LL'), sources('LL'));
+    h.choice(ctx, '##pp_srcRR', 'R2 double tap', nil, sourceLabel('RR'), sources('RR'));
     h.toggle(ctx, S, 'xb_wx_sep', 'WXHB apart', 'In boxes of their own, placed in HUD Layout.', nil, nil, true);
-    h.toggle(ctx, S, 'xb_wx_always', 'Always show WXHB', nil);
+    h.toggle(ctx, S, 'xb_wx_always', 'Always show WXHB', nil, nil, nil, true);
     h.toggle(ctx, S, 'xb_wx_return', 'Back to L2 / R2 after a WXHB slot', nil);
     if get(S, 'xb_wx_timer') == nil then S.xb_wx_timer = 30; end
     h.slider(ctx, S, 'xb_wx_timer', 'Double tap window', nil, 10, 60, 1, function (v) return ('%.2f s'):format(v / 100); end);

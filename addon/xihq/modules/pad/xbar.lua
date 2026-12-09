@@ -59,11 +59,44 @@ function M.petShown()
     return ok and out == true;
 end
 
+-- What the expanded holds (L2 > R2, R2 > L2) and the WXHB (L2 x2, R2 x2) show: half of a set, as XIV's "Cross
+-- Hotbar 8 - Left" ('s8L'), set 8's halves to start; or 'own', the side's own eight in the set shown (XIHQ before
+-- this: slots 17-48, kept).
+M.SRC_DEFAULT = { LR = 's8L', RL = 's8R', LL = 's8L', RR = 's8R' };
+
+---A side's source: the set (1..8) and half ('L' / 'R'), or 'own'.
+function M.source(side)
+    local src = M.S and rawget(M.S, 'xb_src');
+    local v = type(src) == 'table' and rawget(src, side) or nil;
+    if v == 'own' then return 'own'; end
+    local n, h = tostring(v or M.SRC_DEFAULT[side] or ''):match('^s(%d)([LR])$');
+    n = tonumber(n);
+    if not n or n < 1 or n > M.SETS then n, h = M.SRC_DEFAULT[side]:match('^s(%d)([LR])$'); n = tonumber(n); end
+    return n, h;
+end
+
+function M.setSource(side, v)
+    if not M.S then return; end
+    M.S.xb_src = type(M.S.xb_src) == 'table' and M.S.xb_src or {};
+    M.S.xb_src[side] = v;
+    if M.saved then M.saved(); end
+end
+
+---Whether the WXHB uses the D-pad too ('both'), or only the face buttons (to start).
+function M.wxBoth() return opt('xb_wx_buttons', 'face') == 'both'; end
+
 ---The hotbar set and slot of a side's i-th (1..8): the set shown's, or with a pet out (and the option) L2 / R2 the
----pet bar's first and second rows.
+---pet bar's first and second rows. The expanded holds and the WXHB: their source's half. The WXHB on the face
+---buttons only: its D-pad is the trigger's own eight.
 function M.ref(side, i)
-    if (side == 'L' or side == 'R') and M.petShown() then return side == 'L' and 'pet1' or 'pet2', i; end
-    return M.setName(), M.BASE[side] + i;
+    if (side == 'L' or side == 'R') then
+        if M.petShown() then return side == 'L' and 'pet1' or 'pet2', i; end
+        return M.setName(), M.BASE[side] + i;
+    end
+    if (side == 'LL' or side == 'RR') and i <= 4 and not M.wxBoth() then return M.ref(side:sub(1, 1), i); end
+    local n, h = M.source(side);
+    if n == 'own' then return M.setName(), M.BASE[side] + i; end
+    return M.setName(n), (h == 'R' and 8 or 0) + i;
 end
 
 ---The set shown now (1..M.SETS).
