@@ -219,21 +219,73 @@ local function drawMap(dl, tex, cx, cy, r, mx, my, k, a)
 end
 
 local function arrow(dl, cx, cy, ang, size, col, s)
-    -- pointing along ang (screen radians, 0 = right)
-    local function at(d, off) return { cx + math.cos(ang + off) * d, cy + math.sin(ang + off) * d }; end
-    local tip, l, back, r = at(size, 0), at(size * 0.8, 2.5), at(size * 0.35, math.pi), at(size * 0.8, -2.5);
-    dl:AddTriangleFilled(tip, l, back, theme.u32(col));
+    -- XIV's arrowhead, drawn: solid, notched at the back, lit on one side, a dark edge and a soft shadow
+    -- under it so it reads on the parchment. Pointing along ang (screen radians, 0 = right); col: the fill.
+    local function at(d, off, dx, dy)
+        return { cx + math.cos(ang + off) * d + (dx or 0), cy + math.sin(ang + off) * d + (dy or 0) };
+    end
+    local sh = 1.2 * s;
+    dl:AddTriangleFilled(at(size, 0, sh, sh), at(size * 0.85, 2.45, sh, sh), at(size * 0.3, math.pi, sh, sh),
+        theme.u32({ 0, 0, 0 }, 0.35));
+    dl:AddTriangleFilled(at(size, 0, sh, sh), at(size * 0.3, math.pi, sh, sh), at(size * 0.85, -2.45, sh, sh),
+        theme.u32({ 0, 0, 0 }, 0.35));
+    local tip, l, back, r = at(size, 0), at(size * 0.85, 2.45), at(size * 0.3, math.pi), at(size * 0.85, -2.45);
+    local lit = { math.min(1, col[1] + 0.12), math.min(1, col[2] + 0.16), math.min(1, col[3] + 0.30), 1 };
+    dl:AddTriangleFilled(tip, l, back, theme.u32(lit));
     dl:AddTriangleFilled(tip, back, r, theme.u32(col));
-    dl:AddTriangle(tip, l, back, theme.u32({ 0, 0, 0 }, 0.6), 1 * s);
-    dl:AddTriangle(tip, back, r, theme.u32({ 0, 0, 0 }, 0.6), 1 * s);
+    local edge = theme.u32(M.ME_EDGE);
+    dl:AddLine(tip, l, edge, 1.5 * s);
+    dl:AddLine(l, back, edge, 1.5 * s);
+    dl:AddLine(back, r, edge, 1.5 * s);
+    dl:AddLine(r, tip, edge, 1.5 * s);
 end
 
 M.arrow = arrow;
 
----You, at x, y facing ang (screen radians, 0 = right): XIV's blue arrow when imported, else a drawn one.
+---You, at x, y facing ang (screen radians, 0 = right): XIV's blue arrow when imported, else a drawn gold one.
 function M.meMark(dl, x, y, ang, size, s)
     if theme.pieceAt(dl, { ICONS, ME_ICON }, 1, x, y, 16, 16, size / 16, ang + math.pi / 2) then return; end
-    arrow(dl, x, y, ang, size, M.ME, s);
+    arrow(dl, x, y, ang, size * 1.1, M.ME, s);
+end
+
+---How strong XIV's camera cone is at a fraction t of its length (0 at you, 1 at its end), and how much its
+---sides soften at off radians in from its edge: worked out from XIV's own cone (a quarter circle, brightest
+---by you, fading out over its last third).
+function M.coneAlpha(t, off)
+    local a;
+    if t < 0.06 then a = 0.30 + (0.58 - 0.30) * t / 0.06;
+    elseif t <= 0.7 then a = 0.60 - 0.30 * t;
+    else a = 0.39 * (1 - math.min(1, (t - 0.7) / 0.3)) ^ 1.4; end
+    local side = math.min(1, off / 0.38);
+    return a * (0.55 + 0.45 * side * side * (3 - 2 * side));
+end
+
+M.CONE_WIDTH = math.pi / 2;
+local CONE_RINGS, CONE_STEPS = 12, 12;
+
+---The camera's cone drawn (no XIV pieces): a soft white quarter circle from x, y the way look points
+---(screen radians), len long; alpha scales it (XIV's piece is drawn at 0.8 - 0.85).
+function M.cone(dl, x, y, look, len, alpha)
+    local half = M.CONE_WIDTH / 2;
+    local function at(d, th) return { x + math.cos(th) * d, y + math.sin(th) * d }; end
+    for i = 1, CONE_RINGS do
+        local d0, d1 = len * (i - 1) / CONE_RINGS, len * i / CONE_RINGS;
+        local t = (i - 0.5) / CONE_RINGS;
+        for j = 1, CONE_STEPS do
+            local th0 = look - half + M.CONE_WIDTH * (j - 1) / CONE_STEPS;
+            local th1 = look - half + M.CONE_WIDTH * j / CONE_STEPS;
+            local mid = (th0 + th1) / 2;
+            local a = M.coneAlpha(t, half - math.abs(mid - look)) * alpha;
+            if a > 0.004 then
+                local col = theme.u32({ 1, 1, 1 }, a);
+                if i == 1 then
+                    dl:AddTriangleFilled({ x, y }, at(d1, th0), at(d1, th1), col);
+                else
+                    dl:AddQuadFilled(at(d0, th0), at(d1, th0), at(d1, th1), at(d0, th1), col);
+                end
+            end
+        end
+    end
 end
 
 ---Where the sun (or the moon) is on the ring at a Vana'diel hour: an angle (screen, clockwise from east):
@@ -470,10 +522,7 @@ function M.draw(win)
         local coneK = r * 0.62 / 78;
         if not theme.pieceAt(dl, NAVI, M.PART.cone, cx, cy, CONE_APEX[1], CONE_APEX[2], coneK, look - CONE_DIR,
                 theme.u32({ 1, 1, 1 }, 0.85)) then
-            local wedge = 0.55;
-            local p0 = { cx + math.cos(look - wedge) * r * 0.75, cy + math.sin(look - wedge) * r * 0.75 };
-            local p1 = { cx + math.cos(look + wedge) * r * 0.75, cy + math.sin(look + wedge) * r * 0.75 };
-            dl:AddTriangleFilled({ cx, cy }, p0, p1, theme.u32({ 1, 1, 1 }, 0.10));
+            M.cone(dl, cx, cy, look, r * 0.62, 0.85);
         end
     end
 
@@ -622,7 +671,8 @@ function M.centredLine(dl, cx, y, parts, size, s)
     return y + lh + 1 * s;
 end
 
-M.ME = { 1.00, 0.90, 0.62, 1 };   -- your arrow: XIV's pale gold
+M.ME = { 0.96, 0.74, 0.20, 1 };   -- your arrow, drawn: XIV's gold
+M.ME_EDGE = { 0.22, 0.13, 0.04, 0.95 };   -- and its dark edge
 
 ---"X: 11.3 Y: 11.9" as pieces: { text, small } (small: the decimals).
 function M.coordParts(gx, gy)

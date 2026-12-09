@@ -860,9 +860,7 @@ function M.draw(win)
                 local look = -view;
                 if not theme.pieceAt(dl, NAVI, 17, px, py, CONE_APEX[1], CONE_APEX[2], 70 * s / 78, look - CONE_DIR,
                         theme.u32({ 1, 1, 1 }, 0.8)) then
-                    local wedge, len = 0.55, 60 * s;
-                    dl:AddTriangleFilled({ px, py }, { px + math.cos(look - wedge) * len, py + math.sin(look - wedge) * len },
-                        { px + math.cos(look + wedge) * len, py + math.sin(look + wedge) * len }, theme.u32({ 1, 1, 1 }, 0.12));
+                    mini.cone(dl, px, py, look, 70 * s, 0.8);
                 end
             end
             mini.meMark(dl, px, py, me.heading, 14 * s, s);

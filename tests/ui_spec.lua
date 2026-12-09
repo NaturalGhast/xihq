@@ -3610,6 +3610,63 @@ test('maps: a 256-colour map from the game sits where the game puts points (when
     eq(light(237, 233) - light(240, 233) > 15, true, 'its east wall');
 end);
 
+test('minimap: without XIV\'s pieces, you are a solid gold arrowhead with XIV\'s soft camera cone', function ()
+    local mini = require('modules.ui.windows.minimap');
+    local theme = require('modules.ui.theme');
+    local savedPiece, savedU32 = theme.pieceAt, theme.u32;
+    theme.pieceAt = function () return false; end
+    theme.u32 = function (c, a) return { c[1], c[2], c[3], a or c[4] or 1 }; end
+    local calls = {};
+    local dl = setmetatable({}, { __index = function (_, name)
+        return function (_, ...) calls[#calls + 1] = { name, ... }; end
+    end });
+    local function named(n)
+        local out = {};
+        for _, c in ipairs(calls) do if c[1] == n then out[#out + 1] = c; end end
+        return out;
+    end
+    -- the arrow: facing east from 100, 100
+    mini.meMark(dl, 100, 100, 0, 10, 1);
+    local tris, lines = named('AddTriangleFilled'), named('AddLine');
+    eq(#tris, 4, 'a shadow and two lit halves');
+    eq(tris[1][5][4] < 0.5 and tris[1][5][1] == 0, true, 'a soft dark shadow first');
+    eq(tris[4][5][1] .. ',' .. tris[4][5][2] .. ',' .. tris[4][5][4], mini.ME[1] .. ',' .. mini.ME[2] .. ',1', 'solid gold');
+    eq(tris[3][5][3] > tris[4][5][3], true, 'one half lit');
+    eq(#lines, 4, 'a dark edge all round');
+    eq(lines[1][4][1] < 0.3 and lines[1][4][4] > 0.9, true, 'dark and solid');
+    eq(('%.1f,%.1f'):format(tris[3][2][1], tris[3][2][2]), '111.0,100.0', 'the tip ahead');
+    eq(tris[3][4][1] < 100, true, 'notched at the back');
+    -- the cone: looking south (screen down) from 0, 0, 100 long
+    calls = {};
+    mini.cone(dl, 0, 0, math.pi / 2, 100, 1);
+    local near, far, side, mid, widest, reach = 0, 1, 1, 0, 0, 0;
+    for _, c in ipairs(calls) do
+        local a = c[#c][4];
+        for k = 2, #c - 1 do
+            local x, y = c[k][1], c[k][2];
+            local d = math.sqrt(x * x + y * y);
+            reach = math.max(reach, d);
+            if d > 1 then widest = math.max(widest, math.abs(math.atan2(x, y))); end
+        end
+        if c[1] == 'AddTriangleFilled' then near = math.max(near, a); end
+    end
+    for _, c in ipairs(named('AddQuadFilled')) do
+        local a = c[6][4];
+        local x, y = (c[3][1] + c[4][1]) / 2, (c[3][2] + c[4][2]) / 2;
+        if y > 90 then far = math.min(far, a); end
+        local off = math.abs(math.atan2(x, y));
+        if off > 0.7 and y < 60 and y > 40 then side = math.min(side, a); end
+        if off < 0.1 and y < 60 and y > 40 then mid = math.max(mid, a); end
+    end
+    eq(math.abs(reach - 100) < 1e-6, true, 'as long as asked');
+    eq(math.abs(widest - math.pi / 4) < 1e-6, true, 'a quarter circle, either side of the way you look');
+    eq(near > 0.4 and near < 0.7, true, 'see-through by you');
+    eq(far < 0.1, true, 'fading out at its end');
+    eq(side < mid * 0.8, true, 'softer at its sides');
+    eq(mini.coneAlpha(1, 1), 0, 'gone at its end');
+    theme.pieceAt, theme.u32 = savedPiece, savedU32;
+end);
+
 test('minimap: Vana\'diel time, turning with the camera, and drawn with its dots', function ()
     local mini = require('modules.ui.windows.minimap');
     local h, m, wd = mini.vana(1009810800);
