@@ -5,3 +5,6 @@ tools/xivimport/target/
 dist/
 # the importer program goes into release zips (tools/package.*), never into git
 addon/xihq/tools/*.exe
+# /xihq ringtest (debug only): built by tools/ringtest/build.bat, never committed
+addon/xihq/modules/testdrive/*.dll
+tools/ringtest/build/
