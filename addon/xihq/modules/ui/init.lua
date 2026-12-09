@@ -44,7 +44,8 @@ local function registerAll()
     wm.register(require('modules.ui.windows.trade').def);
     wm.register(require('modules.ui.windows.synth').def);
     wm.register(require('modules.ui.windows.members').def);
-    wm.register(require('modules.ui.windows.search').def);
+    wm.register(require('modules.ui.windows.social').def);
+    wm.register(require('modules.ui.windows.social').formDef);
     wm.register(require('modules.ui.windows.bazaar').def);
     wm.register(require('modules.ui.windows.ptrade').def);
     wm.register(require('modules.ui.windows.pinvite').def);
@@ -112,11 +113,11 @@ function M.init(settings, opts)
     -- the server's menus (gmtell) in XIHQ's choice box while XIHQ is on
     talk.choice.serverOn = function () return M.S ~= nil and M.S.enabled == true; end
     talk.choice.toUtf8 = function (s) local ok, u = pcall(talk.toUtf8, s); return ok and u or s; end
-    -- Synthesis, Party Members, Search, Bazaar, Trade
+    -- Synthesis, Party Members, Social, Bazaar, Trade
     require('modules.ui.windows.members').targeting = opts.targeting;
-    local search = require('modules.ui.windows.search');
-    search.targeting = opts.targeting;
-    search.listen();
+    local socialWin = require('modules.ui.windows.social');
+    socialWin.targeting, socialWin.wm = opts.targeting, wm;
+    require('modules.ui.social').open = socialWin.openAt;
     local ptrade = require('modules.ui.ptrade');
     ptrade.onOpen = function () wm.open('ptrade'); end
     require('modules.ui.auction').onOpen = function () wm.open('auction'); end
@@ -236,6 +237,8 @@ function M.nativeHidden(focus)
     if ko.up() then base.dead = true; base[ko.RAISE] = true; end   -- and its raise menu (resynus)
     -- the game's treasure pool and its Lot / Pass box: XIHQ's Treasure Pool takes their place (modules/ui/loot)
     for n in pairs(require('modules.ui.loot').NATIVE) do base[n] = true; end
+    -- the game's search and blacklist menus: XIHQ's Social takes their place (modules/ui/social)
+    for n in pairs(require('modules.ui.social').NATIVE) do base[n] = true; end
     -- the game's number box (a Treasure Casket's lock): XIHQ's box asks it (modules/ui/numbox)
     if require('modules.ui.numbox').shown() then base[require('lib.numentry').MENU] = true; end
     -- the Mog House Moogle's menus: XIHQ's window shows them (modules/ui/moogle)

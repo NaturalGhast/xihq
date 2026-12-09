@@ -35,7 +35,7 @@ button for its list, each entry with its key. A button with one entry opens it a
 | Logs | Reputation, Conquest, Synthesis |
 | Travel | Map |
 | Party | Party Members |
-| Social | Search, Trade (while a trade is open), Bazaar, Auction House |
+| Social | Player Search, Blacklist, Friend List, Trade (while a trade is open), Bazaar, Auction House |
 | System | The [System menu](#the-system-menu)'s entries |
 
 - **Inventory grid**: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
@@ -57,7 +57,16 @@ XI:HQ's older menu bar is hidden to start: show it in [XIHQ Configuration](setti
   for you shows at its top with **Accept** and **Decline**.
 - **Synthesis**: recipes by craft with your skill, materials from the Inventory (and what's in other
   bags), results and repeats. Recipes come from the Craftzilla add-on.
-- **Search**: players near you, and `/sea` from a form.
+- **Social**: tabs **Party Members**, **Friend List**, **Blacklist** and **Player Search**.
+  - **Player Search**: the last search's results (the server lists 40 at most). Click a column to sort by it,
+    again for the other way; filter by part of a name, job, area or **LFP** (seeking a party). **Near you** lists
+    players close by. Hover a player for their search comment, click to target them (when near), right-click for
+    their menu. **Search Conditions** opens the Search window: name, job, levels, location (the world, this
+    area or a region), race, nation, seeking a party. **Comment** sets your own search comment. `/sea` and
+    `/search` search here too.
+  - **Blacklist**: add a name or your target, remove, filter. `/blacklist add <name>` and `/blacklist delete
+    <name>` work too. A player's right-click menu has **Add to blacklist** (or **Remove**).
+  - **Friend List**: PlayOnline keeps it, and XI:HQ can't read it yet: **Open the game's Friend List**.
 - **Bazaar**, **Trade**, **Auction House**: see [Trading, shops and the auction house](trading-shops-auction.md).
 - **Gear Set**: see [Gear sets](gear-sets.md).
 

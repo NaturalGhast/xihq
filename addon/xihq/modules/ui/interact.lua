@@ -314,6 +314,12 @@ function M.menuFor(idx, kind, n)
         elseif lead then
             add('Invite to party', function () run('/pcmd add ' .. q); end);
         end
+        local social = require('modules.ui.social');   -- the server's blacklist (0x03D)
+        if social.blacklisted(n) then
+            add('Remove from blacklist', function () social.blackEdit(n, true); end);
+        else
+            add('Add to blacklist', function () social.blackEdit(n); end);
+        end
     end
     if (kind == 'player' or kind == 'trust') and here then
         add('Check', onTarget('/check <t>'));

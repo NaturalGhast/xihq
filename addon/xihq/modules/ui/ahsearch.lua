@@ -124,10 +124,25 @@ function M.ask(kind, arg, done)
         data = table.concat(chars), cipher = xc.cipher(akey), done = done, out = {} };
 end
 
----Drops what waits (closing the window).
+---Asks something else of the search server (modules/ui/social: player search, search comments): body is the
+---request's bytes from 0x00 (lib/xicrypt wraps them); read(p, out) takes each answer, done(out or nil, err) once
+---out.done or the server closes. timeout: seconds (M.TIMEOUT when nil).
+function M.raw(body, read, done, what, timeout)
+    local key4 = {};
+    for i = 1, 4 do key4[i] = math.random(0, 255); end
+    local bytes, akey = xc.request(body, key4);
+    local chars = {};
+    for i = 1, #bytes do chars[i] = string.char(bytes[i]); end
+    M.queue[#M.queue + 1] = { kind = 'raw', read = read, what = what or 'request', timeout = timeout,
+        data = table.concat(chars), cipher = xc.cipher(akey), done = done, out = {} };
+end
+
+---Drops the Auction House's requests that wait (closing its window); others' (M.raw) go on.
 function M.clear()
-    M.queue = {};
-    if M.cur then finish(M.cur, 'canceled'); end
+    local keep = {};
+    for _, r in ipairs(M.queue) do if r.kind == 'raw' then keep[#keep + 1] = r; end end
+    M.queue = keep;
+    if M.cur and M.cur.kind ~= 'raw' then finish(M.cur, 'canceled'); end
 end
 
 ---Every frame: one request at a time, without waiting on the network.
@@ -146,7 +161,7 @@ function M.tick()
         if not okC and err ~= 'timeout' and err ~= 'Operation already in progress' then return finish(r, err); end
         return;
     end
-    if M.now() - r.t > M.TIMEOUT then return finish(r, 'no answer'); end
+    if M.now() - r.t > (r.timeout or M.TIMEOUT) then return finish(r, 'no answer'); end
     if r.state == 'connect' then
         local _, w = r.sock.select(nil, { r.c }, 0);
         if w == nil or #w == 0 then return; end
@@ -172,10 +187,11 @@ function M.tick()
             r.buf = r.buf:sub(len + 1);
             local p, okH = xc.answer(b, nil, r.cipher);
             if not okH then debug.log('ahsearch: %s: the answer\'s check failed', r.what); end
-            if r.kind == 'list' then M.readList(p, r.out); else M.readHistory(p, r.out); end
+            if r.read then r.read(p, r.out);
+            elseif r.kind == 'list' then M.readList(p, r.out); else M.readHistory(p, r.out); end
             if r.out.done then return finish(r, nil); end
         end
-        if err == 'closed' then return finish(r, #(r.out.items or {}) > 0 and nil or 'closed'); end
+        if err == 'closed' then return finish(r, #(r.out.items or {}) == 0 and 'closed' or nil); end
         if err == 'timeout' or not chunk or #chunk == 0 then return; end
         if err then return finish(r, err); end
     end

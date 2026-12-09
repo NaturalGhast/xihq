@@ -130,6 +130,8 @@ local function fromModules(set)
     if cf then add(cf.MENU); end
     local keys = L['modules.keys.init'];
     if keys then addAll(keys.BACKSTOP); end
+    local social = L['modules.ui.social'];
+    if social then addAll(social.NATIVE); end
 end
 
 ---Whether XIHQ covers the game menu name.

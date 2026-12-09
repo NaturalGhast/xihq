@@ -36,6 +36,7 @@ local function atPage(id, set)
 end
 local function charPage(n) return atPage('character', function () require('modules.ui.windows.character').page = n; end); end
 local function membersTab(n) return atPage('members', function () require('modules.ui.windows.members').V.tab = n; end); end
+local function socialTab(tab) return function () require('modules.ui.windows.social').openAt(tab); end; end
 
 -- XIV's seven buttons, each a list of what it opens in XI (entry: label, key = its keybind's id, win = the window
 -- it toggles, act, off = fn -> true while it can't be used: greyed). One with a single entry opens it at once.
@@ -72,7 +73,9 @@ M.BUTTONS = {
         { label = 'Party Members', act = membersTab(1) },
     } },
     { id = 'social', label = 'Social', cat = 6, icon = 18, glyph = 'search', entries = {
-        { label = 'Search', win = 'search' },
+        { label = 'Player Search', act = socialTab('search') },
+        { label = 'Blacklist', act = socialTab('black') },
+        { label = 'Friend List', act = socialTab('friends') },
         { label = 'Trade', win = 'ptrade', off = function () return require('modules.ui.ptrade').state == nil; end },
         { label = 'Bazaar', win = 'bazaar' },
         { label = 'Auction House', win = 'auction' },

@@ -188,6 +188,8 @@ local function partyPage(dl, x, y, w, h)
     button('##pmtrusts', 'Dismiss trusts', x + 2 * (bw + 10 * s), why.trusts, '/refa all');
 end
 
+M.partyPage = partyPage;   -- (windows/social's Party Members tab)
+
 local function trustPage(dl, x, y, w, h)
     local s = theme.s;
     imgui.SetCursorScreenPos({ x, y });

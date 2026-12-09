@@ -2653,10 +2653,13 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     wm.open('buffs');
     wm.open('party');
     -- (no HUD pieces: the command menu, never drawn while XIHQ is on (modules/ui/cmdmenu), the server's
-    -- menu, asked in XIHQ's choice box, and the treasure pool's two, XIHQ's Treasure Pool in their place)
+    -- menu, asked in XIHQ's choice box, the treasure pool's two, XIHQ's Treasure Pool in their place, and the
+    -- search and blacklist menus, XIHQ's Social in their place)
+    local socialMenus = require('modules.ui.social').NATIVE;
     local function onlyCommandMenu(t)
         local n = 0;
-        for _ in pairs(t or {}) do n = n + 1; end
+        for k in pairs(t or {}) do if socialMenus[k] then n = n - 1; end n = n + 1; end
+        for k in pairs(socialMenus) do if not (t or {})[k] then return false; end end
         return n == 4 and t.playermo == true and t.gmtell == true and t.loot == true and t.lootope == true;
     end
     S.native_hud = true;
@@ -2752,7 +2755,7 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     S.native_hud = true;
     h = ui.nativeHidden();
     local n = 0;
-    for _ in pairs(h) do n = n + 1; end
+    for k in pairs(h) do if not require('modules.ui.social').NATIVE[k] then n = n + 1; end end
     S.native_hud = false;
     eq(n == 4 and h.playermo and h.gmtell and h.loot and h.lootope, true,
         "Show the game's own HUD: all drawn (not the command or server menu, nor the treasure pool)");
@@ -4875,32 +4878,49 @@ test('Party Members: invite by name, trusts called, both pages draw; in the main
         if b.bar ~= false then onBar = onBar + 1; end
         eq(type(hud.GLYPH[b.id]), 'function', 'a glyph for ' .. b.id);
     end
-    for _, id in ipairs({ 'members', 'synth', 'search', 'bazaar', 'ptrade' }) do
+    for _, id in ipairs({ 'members', 'synth', 'social', 'bazaar', 'ptrade' }) do
         eq(inMenu[id], true, id .. ' in the menu'); eq(ui.wm.defs[id] ~= nil, true, id .. ' registered');
     end
     eq(hud.barCount(), onBar, 'the bar counts its own');
     eq(hud.barCount() < #hud.MENU, true, 'the new ones stay off the bar');
 end);
 
-test("Search: /sea built from the form; the log's answer gathered; people near you listed", function ()
-    local sw = require('modules.ui.windows.search');
-    eq(sw.command('', 1, 0, 1, 99), '/sea');
-    eq(sw.command('Pal', 2, 0, 1, 99), '/sea all Pal');
-    eq(sw.command('A b!', 1, 3, 30, 20), '/sea Ab whm 20-30', 'job, and the levels in order');
-    local clock = 50;
-    local realNow = sw.now;
-    sw.now = function () return clock; end
-    sw.V.name[1], sw.V.area, sw.V.job = 'Pal', 1, 0;
-    eq(sw.search(), '/sea Pal'); eq(sent[#sent], '/sea Pal');
-    local okC, chat = pcall(require, 'modules.chat.init');   -- (chat needs more of the game than these stand-ins)
-    if okC then eq(chat.listeners and chat.listeners.search ~= nil, true, 'listening to the log'); end
-    sw.line(1, 'Search result: 1 person found.');
-    sw.line(1, 'Pal : hello');
-    eq(#sw.V.answer, 1, 'the answer, not the talk');
-    clock = clock + 5; sw.line(1, 'late');
-    eq(#sw.V.answer, 1, 'too late');
-    ui.wm.open('search'); frames(2); noErrors(); ui.wm.close('search');
-    sw.now = realNow;
+test('Social: every tab and the Search window drawn; search results, the blacklist, the comment box', function ()
+    local social = require('modules.ui.social');
+    local sw = require('modules.ui.windows.social');
+    eq(ui.wm.defs.social ~= nil and ui.wm.defs.searchcond ~= nil, true, 'registered');
+    local realSend = social.send;
+    social.send = function () end;
+    social.res = { busy = false, total = 120, items = {
+        { name = 'Pal', zone = 230, mjob = 3, mlvl = 30, sjob = 4, slvl = 15, race = 6, nation = 2, rank = 4, lang = 2,
+          flags = 0x8000 + 0x0010, id = 7, comment = 0x11 },
+        { name = 'Ayame', flags = 0x4000, anon = true, zone = 231, lang = 1 } } };
+    social.black.list, social.black.got = { { id = 1, name = 'Bob' } }, true;
+    for tab = 1, 4 do sw.V.tab = tab; ui.wm.open('social'); frames(2); noErrors(); end
+    sw.V.view = 2; frames(2); noErrors(); sw.V.view = 1;
+    sw.V.comment.open = true; frames(2); noErrors(); sw.V.comment.open = false;
+    sw.V.f.text[1] = 'zzz'; frames(1); noErrors(); sw.V.f.text[1] = '';
+    ui.wm.close('social');
+    for _, where in ipairs({ 'world', 'here', 'region' }) do
+        social.cond.where = where;
+        ui.wm.open('searchcond'); frames(2); noErrors(); ui.wm.close('searchcond');
+    end
+    social.cond = social.defaults();
+    sw.V.tab = 4; ui.wm.open('social');
+    social.res = { busy = true, items = {}, total = 0 }; frames(1); noErrors();
+    social.res = { busy = false, err = 'no answer', items = {}, total = 0 }; frames(1); noErrors();
+    social.res = nil; frames(1); noErrors();
+    ui.wm.close('social');
+    -- opened at a tab (the main menu's entries, /blacklist, the game's own menus closed)
+    local opened = sentPackets(function () sw.openAt('black'); end);
+    eq(sw.V.tab, 3, 'the Blacklist tab'); eq(ui.wm.isOpen('social'), true, 'open');
+    eq(#opened <= 1, true, 'at most one ask for the list');
+    sw.openAt('comment'); eq(sw.V.tab, 4, 'comment: Player Search'); eq(sw.V.comment.open, true, 'the comment box');
+    sw.V.comment.open = false;
+    ui.wm.close('social');
+    social.send = realSend;
+    social.res = nil;
+    social.black.list, social.black.got = {}, false;
 end);
 
 test('Bazaar: prices set in the game\'s three steps; browsing, buying, leaving; news from the server', function ()
@@ -5379,7 +5399,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     local hud = require('modules.ui.windows.hud');
     local more = {};
     for _, it in ipairs(hud.moreWindows()) do more[#more + 1] = it[1]; end
-    eq(table.concat(more, ', '), 'Party Members, Synthesis, Search, Bazaar, Trade, Auction House, Gear Set', 'More windows');
+    eq(table.concat(more, ', '), 'Party Members, Synthesis, Social, Bazaar, Trade, Auction House, Gear Set', 'More windows');
     eq(W.menu and W.menu.title, 'More windows', 'listed');
     W.menu = nil;
     local shown = {};
@@ -9112,7 +9132,7 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(labels(by('travel')), 'Map [M]');
     eq(labels(by('party')), 'Party Members', 'Party: no Party List (closing it brought the game\'s back)');
     eq(require('modules.keys.init').byId.win_party, nil, 'nor a key for it');
-    eq(labels(by('social')), 'Search, Trade, Bazaar, Auction House');
+    eq(labels(by('social')), 'Player Search, Blacklist, Friend List, Trade, Bazaar, Auction House');
     local sysLabels = {};
     for _, it in ipairs(require('modules.ui.windows.system').items()) do sysLabels[#sysLabels + 1] = it[1]; end
     eq(labels(by('system')), table.concat(sysLabels, ', '), 'System: what the System menu has');
@@ -9120,9 +9140,9 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     local ptradeMod = require('modules.ui.ptrade');
     local keepState = ptradeMod.state;
     ptradeMod.state = nil;
-    eq(mm.items(by('social'))[2][3], true, 'Trade greyed: not trading');
+    eq(mm.items(by('social'))[4][3], true, 'Trade greyed: not trading');
     ptradeMod.state = 'open';
-    eq(mm.items(by('social'))[2][3], nil, 'trading: Trade can be used');
+    eq(mm.items(by('social'))[4][3], nil, 'trading: Trade can be used');
     ptradeMod.state = keepState;
     -- an entry at a page: the window opens there
     local charWin = require('modules.ui.windows.character');

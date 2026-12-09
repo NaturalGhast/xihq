@@ -1578,6 +1578,7 @@ local GLYPH = {
         end
     end,
 };
+GLYPH.social = GLYPH.search;
 M.GLYPH = GLYPH;
 
 M.MENU = {
@@ -1593,7 +1594,7 @@ M.MENU = {
     -- off the bar (bar = false), in its More windows list: the menu bar keeps its size
     { id = 'members',   label = 'Party Members', act = function () M.wm.toggle('members'); end, bar = false },
     { id = 'synth',     label = 'Synthesis', act = function () M.wm.toggle('synth'); end, key = 'win_synth', bar = false },
-    { id = 'search',    label = 'Search', act = function () M.wm.toggle('search'); end, bar = false },
+    { id = 'social',    label = 'Social', act = function () M.wm.toggle('social'); end, bar = false },
     { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
     { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },
     { id = 'auction',   label = 'Auction House', act = function () M.wm.toggle('auction'); end, bar = false },

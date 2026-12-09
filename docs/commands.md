@@ -47,6 +47,14 @@ ask, unless you turn on automatic installs. Also in Configuration, Updates.
 | `/xihq update daily on\|off` | The daily check. Off: XI:HQ never goes online. |
 | `/xihq update beta on\|off` | Whether pre-releases count. On during the beta. |
 
+## Social
+
+| Command | Does |
+| --- | --- |
+| `/sea [all] [job] [level or 30-40] [race] [nation] [name]` | Searches in [Social](windows.md#the-menu-bar)'s Player Search. Without `all`: your area. `/search` too. |
+| `/blacklist [add\|delete <name>]` | The Blacklist tab; with a name, adds or removes it. |
+| `/seacom` | Your search comment, on Player Search. |
+
 ## Wiki
 
 | Command | Does |

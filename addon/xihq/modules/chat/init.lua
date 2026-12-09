@@ -221,7 +221,7 @@ local function addLine(line)
     return line;
 end
 
--- Others who want each line as it comes (Search reads /sea's answer): name -> fn(mode, plain text).
+-- Others who want each line as it comes: name -> fn(mode, plain text).
 M.listeners = M.listeners or {};
 
 ---An event line's words for telling its copies apart: no time stamp before them ("[09:12:45]", "[9:12 PM]"), no

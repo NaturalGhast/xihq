@@ -922,6 +922,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     end
     pcall(require('modules.ui.loot').tick);      -- the treasure pool read from the client; the game's own kept shut
     pcall(require('modules.ui.windows.loot').tick);
+    pcall(require('modules.ui.social').tick);    -- the game's own search and blacklist menus kept shut
     -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);
@@ -1044,6 +1045,11 @@ ashita.events.register('command', 'xihq_command', function (e)
     -- gear sets: /equipset N and /lockstyleset N (typed or a macro's) for a set changed in XIHQ's Gear Sets
     if xui.settings.ui.enabled then
         local ok, took = pcall(function () return require('modules.ui.gearsets').command(e.command); end);
+        if ok and took then e.blocked = true; return; end
+    end
+    -- /sea, /search, /blacklist, /seacom: XIHQ's Social instead of the game's menus (modules/ui/social)
+    do
+        local ok, took = pcall(function () return require('modules.ui.social').command(e.command); end);
         if ok and took then e.blocked = true; return; end
     end
     local args = e.command:args();
