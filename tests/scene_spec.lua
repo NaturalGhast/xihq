@@ -246,4 +246,34 @@ test('once a minute while in use: the cost and the gaps between scene draws', fu
     ok(logs[#logs]:find('110 locks, 4.00 ms avg 4.80 max', 1, true) and logs[#logs]:find('21.5 ms after a lock, 17.0 ms otherwise', 1, true), logs[#logs]);
 end);
 
+test("after /xihq update, 0.9.3's DLL still loaded (no depth exports; ffi throws on them): markers on, balloons on the mesh, one line", function ()
+    onWithDepth({ old = true });
+    -- as ffi.load's library: a missing symbol is an error, not nil
+    local real = lib;
+    S.lib = setmetatable({}, { __index = function (_, k)
+        if k == 'xs_occlude' or k == 'xs_occluded' or k == 'xs_occstats' then error('cannot resolve symbol ' .. k); end
+        return real[k];
+    end });
+    local n = #logs;
+    for _ = 1, 300 do
+        eq(S.occlude({ probe(7) }), false);
+        eq(S.occSeen(7), nil);
+        t = t + 0.25;
+    end
+    lib.calls = lib.calls + 30; S.check();
+    ok(S.usable(), 'markers still drawn in the scene');
+    eq(S.state, 'on');
+    eq(#logs, n + 1, 'one line');
+    ok(logs[#logs]:find('Balloon depth off: the DLL loaded is older (restart the game)', 1, true), logs[#logs]);
+    local B = require('modules.ui.balloonscene');
+    local saved = B.sys.scene;
+    B.sys.scene = function () return S; end
+    B.sys.actor = function () return 0; end
+    B.sys.camera = function () return nil; end
+    B.want({ index = 7 }, 0, 0, 0, 2);
+    eq(B.flush(), false);
+    eq(B.hidden({ index = 7 }), nil, 'balloons: the mesh decides');
+    B.sys.scene = saved;
+end);
+
 return results;
