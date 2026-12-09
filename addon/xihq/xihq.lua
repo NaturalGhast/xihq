@@ -931,6 +931,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.loot').tick);      -- the treasure pool read from the client; the game's own kept shut
     pcall(require('modules.ui.windows.loot').tick);
     pcall(require('modules.ui.social').tick);    -- the game's own search and blacklist menus kept shut
+    pcall(require('modules.ui.linkshell').tick); -- the game's own linkshell menus kept shut
     -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays
     local zoning, fade = require('modules.ui.zoning'), require('modules.ui.fade');
     pcall(zoning.tick);
@@ -1058,6 +1059,11 @@ ashita.events.register('command', 'xihq_command', function (e)
     -- /sea, /search, /blacklist, /seacom, /friendlist: XIHQ's Social instead of the game's menus (modules/ui/social)
     do
         local ok, took = pcall(function () return require('modules.ui.social').command(e.command); end);
+        if ok and took then e.blocked = true; return; end
+    end
+    -- /lsmes, /makelinkpearl, /breaklinkpearl, /sack, ...: XIHQ's Linkshells instead (modules/ui/linkshell)
+    do
+        local ok, took = pcall(function () return require('modules.ui.linkshell').command(e.command); end);
         if ok and took then e.blocked = true; return; end
     end
     local args = e.command:args();

@@ -76,6 +76,7 @@ M.BUTTONS = {
         { label = 'Player Search', act = socialTab('search') },
         { label = 'Blacklist', act = socialTab('black') },
         { label = 'Friend List', act = socialTab('friends') },
+        { label = 'Linkshells', key = 'win_linkshell', win = 'linkshell' },
         { label = 'Trade', win = 'ptrade', off = function () return require('modules.ui.ptrade').state == nil; end },
         { label = 'Bazaar', win = 'bazaar' },
         { label = 'Auction House', win = 'auction' },

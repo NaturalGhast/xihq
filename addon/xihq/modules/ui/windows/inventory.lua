@@ -130,6 +130,7 @@ local function itemMenu(it, worn)
             end };
         end
     end
+    pcall(function () require('modules.ui.windows.linkshell').itemRows(it, list); end);   -- a linkshell: equip, create
     if not worn then list[#list + 1] = { 'Move to...', function () moveMenu(it); end }; end
     if not worn and (it.count or 1) > 1 then   -- some of the stack into a new stack here
         local can = mover.canSplit(it);

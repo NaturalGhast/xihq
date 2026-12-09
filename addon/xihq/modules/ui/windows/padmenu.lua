@@ -59,6 +59,7 @@ M.DESC = {
     ['Player Search'] = 'Find other players.',
     ['Blacklist'] = 'Players whose words you never see.',
     ['Friend List'] = "Your friends (the game's own list).",
+    ['Linkshells'] = 'Your linkshells: members, message, pearls.',
     ['Trade'] = 'The trade under way.',
     ['Bazaar'] = "Your bazaar, or browse others'.",
     ['Auction House'] = 'Buy and sell at the Auction House.',

@@ -46,6 +46,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.members').def);
     wm.register(require('modules.ui.windows.social').def);
     wm.register(require('modules.ui.windows.social').formDef);
+    wm.register(require('modules.ui.windows.linkshell').def);
     wm.register(require('modules.ui.windows.bazaar').def);
     wm.register(require('modules.ui.windows.ptrade').def);
     wm.register(require('modules.ui.windows.pinvite').def);
@@ -118,6 +119,9 @@ function M.init(settings, opts)
     local socialWin = require('modules.ui.windows.social');
     socialWin.targeting, socialWin.wm = opts.targeting, wm;
     require('modules.ui.social').open = socialWin.openAt;
+    local lsWin = require('modules.ui.windows.linkshell');
+    lsWin.targeting, lsWin.wm = opts.targeting, wm;
+    require('modules.ui.linkshell').open = lsWin.openAt;
     local ptrade = require('modules.ui.ptrade');
     ptrade.onOpen = function () wm.open('ptrade'); end
     require('modules.ui.auction').onOpen = function () wm.open('auction'); end
@@ -239,6 +243,8 @@ function M.nativeHidden(focus)
     for n in pairs(require('modules.ui.loot').NATIVE) do base[n] = true; end
     -- the game's search and blacklist menus: XIHQ's Social takes their place (modules/ui/social)
     for n in pairs(require('modules.ui.social').NATIVE) do base[n] = true; end
+    -- the game's linkshell menus: XIHQ's Linkshells takes their place (modules/ui/linkshell)
+    for n in pairs(require('modules.ui.linkshell').NATIVE) do base[n] = true; end
     -- the game's number box (a Treasure Casket's lock): XIHQ's box asks it (modules/ui/numbox)
     if require('modules.ui.numbox').shown() then base[require('lib.numentry').MENU] = true; end
     -- the Mog House Moogle's menus: XIHQ's window shows them (modules/ui/moogle)
@@ -311,6 +317,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_synth' then wm.toggle('synth');
     elseif id == 'win_currency' then wm.toggle('currency');
     elseif id == 'win_social' then wm.toggle('social');
+    elseif id == 'win_linkshell' then wm.toggle('linkshell');
     elseif id == 'win_gearsets' then require('modules.ui.windows.gearsets').toggle();
     elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
     elseif id == 'menu' then wm.toggle('system');

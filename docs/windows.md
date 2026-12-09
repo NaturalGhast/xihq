@@ -35,7 +35,7 @@ button for its list, each entry with its key. A button with one entry opens it a
 | Logs | Reputation, Conquest, Synthesis |
 | Travel | Map |
 | Party | Party Members |
-| Social | Player Search, Blacklist, Friend List, Trade (while a trade is open), Bazaar, Auction House |
+| Social | Player Search, Blacklist, Friend List, Linkshells, Trade (while a trade is open), Bazaar, Auction House |
 | System | The [System menu](#the-system-menu)'s entries |
 
 - **Inventory grid**: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
@@ -67,6 +67,16 @@ XI:HQ's older menu bar is hidden to start: show it in [XIHQ Configuration](setti
   - **Blacklist**: add a name or your target, remove, filter. `/blacklist add <name>` and `/blacklist delete
     <name>` work too. A player's right-click menu has **Add to blacklist** (or **Remove**).
   - **Friend List**: PlayOnline keeps it, and XI:HQ can't read it yet: **Open the game's Friend List**.
+- **Linkshells**: a tab for Linkshell 1 and 2, and **Your Shells**.
+  - **Linkshell 1 / 2**: the shell's name, colour and your rank. The message, and **Edit** to post Linkshell 1's
+    if your rank may (the server takes Linkshell 1's only). The shell picks **Who may post**. The members
+    online (the server lists 64 at most): rank, job, area; sort, filter. Right-click a member: tell, invite, and as
+    your rank allows **Give a pearlsack** / **Make a linkpearl** and **Kick** (their pearl breaks). **Make Linkpearl**
+    (a pearlsack or the shell) and **Unequip** at the top. Nothing equipped: your shells, to equip there.
+  - **Your Shells**: every linkshell, pearlsack and linkpearl you carry. **Equip 1**, **Equip 2** (from the
+    inventory), **Unequip**. A **New Linkshell**: **Create**, with a name and a colour.
+  - A linkshell's right-click menu in the Inventory equips it too. `/lsmes`, `/makelinkpearl`, `/breaklinkpearl`
+    and `/sack` open this window and ask first.
 - **Bazaar**, **Trade**, **Auction House**: see [Trading, shops and the auction house](trading-shops-auction.md).
 - **Gear Set**: see [Gear sets](gear-sets.md).
 

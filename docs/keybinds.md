@@ -46,7 +46,7 @@ The game's own controls (move, camera, zoom, walk, lock on, main menu) start on 
 | Ctrl+Shift+X | All of XI:HQ off and on (classic mode) |
 | Right-click / Shift+right-click | Act on what's under the cursor, or open its menu (see [Right-click](#right-click)) |
 
-Armoury Chest, Gear Set, Currency, Trade, the hotbar page keys, slots 11 and 12, and hotbars 4 to 10
+Armoury Chest, Gear Set, Currency, Trade, Linkshells, the hotbar page keys, slots 11 and 12, and hotbars 4 to 10
 have no key to start. Keys you set yourself stay as you set them.
 
 ## Right-click

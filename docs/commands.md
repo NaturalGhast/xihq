@@ -54,6 +54,9 @@ ask, unless you turn on automatic installs. Also in Configuration, Updates.
 | `/sea [all] [job] [level or 30-40] [race] [nation] [name]` | Searches in [Social](windows.md#the-menu-bar)'s Player Search. Without `all`: your area. `/search` too. |
 | `/blacklist [add\|delete <name>]` | The Blacklist tab; with a name, adds or removes it. |
 | `/seacom` | Your search comment, on Player Search. |
+| `/lsmes [text]` / `/ls2mes` | The linkshell message in [Linkshells](windows.md#the-menu-bar); with text, ready to post. |
+| `/makelinkpearl` / `/makelinkpearl2` | Asks to make a linkpearl from Linkshell 1 or 2. |
+| `/breaklinkpearl <name>` / `/sack <name>` | Asks to kick a member, or to change their rank. |
 
 ## Wiki
 

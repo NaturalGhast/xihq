@@ -132,6 +132,8 @@ local function fromModules(set)
     if keys then addAll(keys.BACKSTOP); end
     local social = L['modules.ui.social'];
     if social then addAll(social.NATIVE); end
+    local lsm = L['modules.ui.linkshell'];
+    if lsm then addAll(lsm.NATIVE); end
 end
 
 ---Whether XIHQ covers the game menu name.

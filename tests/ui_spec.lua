@@ -2655,7 +2655,9 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
     -- (no HUD pieces: the command menu, never drawn while XIHQ is on (modules/ui/cmdmenu), the server's
     -- menu, asked in XIHQ's choice box, the treasure pool's two, XIHQ's Treasure Pool in their place, and the
     -- search and blacklist menus, XIHQ's Social in their place)
-    local socialMenus = require('modules.ui.social').NATIVE;
+    local socialMenus = {};   -- (and Linkshells')
+    for k in pairs(require('modules.ui.social').NATIVE) do socialMenus[k] = true; end
+    for k in pairs(require('modules.ui.linkshell').NATIVE) do socialMenus[k] = true; end
     local function onlyCommandMenu(t)
         local n = 0;
         for k in pairs(t or {}) do if socialMenus[k] then n = n - 1; end n = n + 1; end
@@ -2755,7 +2757,7 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     S.native_hud = true;
     h = ui.nativeHidden();
     local n = 0;
-    for k in pairs(h) do if not require('modules.ui.social').NATIVE[k] then n = n + 1; end end
+    for k in pairs(h) do if not require('modules.ui.social').NATIVE[k] and not require('modules.ui.linkshell').NATIVE[k] then n = n + 1; end end
     S.native_hud = false;
     eq(n == 4 and h.playermo and h.gmtell and h.loot and h.lootope, true,
         "Show the game's own HUD: all drawn (not the command or server menu, nor the treasure pool)");
@@ -5561,7 +5563,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     local hud = require('modules.ui.windows.hud');
     local more = {};
     for _, it in ipairs(hud.moreWindows()) do more[#more + 1] = it[1]; end
-    eq(table.concat(more, ', '), 'Party Members, Synthesis, Social, Bazaar, Trade, Auction House, Gear Set', 'More windows');
+    eq(table.concat(more, ', '), 'Party Members, Synthesis, Social, Linkshells, Bazaar, Trade, Auction House, Gear Set', 'More windows');
     eq(W.menu and W.menu.title, 'More windows', 'listed');
     W.menu = nil;
     local shown = {};
@@ -9294,7 +9296,7 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     eq(labels(by('travel')), 'Map [M]');
     eq(labels(by('party')), 'Party Members', 'Party: no Party List (closing it brought the game\'s back)');
     eq(require('modules.keys.init').byId.win_party, nil, 'nor a key for it');
-    eq(labels(by('social')), 'Player Search, Blacklist, Friend List, Trade, Bazaar, Auction House');
+    eq(labels(by('social')), 'Player Search, Blacklist, Friend List, Linkshells, Trade, Bazaar, Auction House');
     local sysLabels = {};
     for _, it in ipairs(require('modules.ui.windows.system').items()) do sysLabels[#sysLabels + 1] = it[1]; end
     eq(labels(by('system')), table.concat(sysLabels, ', '), 'System: what the System menu has');
@@ -9302,9 +9304,9 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     local ptradeMod = require('modules.ui.ptrade');
     local keepState = ptradeMod.state;
     ptradeMod.state = nil;
-    eq(mm.items(by('social'))[4][3], true, 'Trade greyed: not trading');
+    eq(mm.items(by('social'))[5][3], true, 'Trade greyed: not trading');
     ptradeMod.state = 'open';
-    eq(mm.items(by('social'))[4][3], nil, 'trading: Trade can be used');
+    eq(mm.items(by('social'))[5][3], nil, 'trading: Trade can be used');
     ptradeMod.state = keepState;
     -- an entry at a page: the window opens there
     local charWin = require('modules.ui.windows.character');
