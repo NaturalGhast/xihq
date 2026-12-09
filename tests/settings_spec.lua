@@ -33,13 +33,14 @@ end
 
 local D = defaults();
 
--- Every setting the window had before the registry (0.9.2.1 and what was added on top of it).
+-- Every setting the window had before the registry (0.9.2.1 and what was added on top of it). Not
+-- camera.block_game: gone in 0.9.2.2 (the game's drag-to-spin is always off with XIHQ on).
 local OLD = {
     'chat.enabled', 'chat.hide_native', 'chat.native_npc', 'chat.use_original', 'chat.timestamps', 'chat.ts_format',
     'chat.shadow', 'chat.xiv_font', 'chat.font_size', 'chat.auto_scale', 'chat.bg_alpha', 'chat.idle_alpha',
     'chat.fade_after', 'chat.open_space', 'chat.open_slash', 'chat.open_enter', 'chat.stay_open', 'chat.log_to_file',
     'camera.enabled', 'camera.rmb', 'camera.turn_char', 'camera.lmb', 'camera.lmb_free', 'camera.ease_back',
-    'camera.both_run', 'camera.wheel_zoom', 'camera.collide', 'camera.block_game', 'camera.battle_keep',
+    'camera.both_run', 'camera.wheel_zoom', 'camera.collide', 'camera.battle_keep',
     'camera.event_keep', 'camera.sensitivity', 'camera.invert_x', 'camera.invert_y', 'camera.pitch_min',
     'camera.pitch_max', 'camera.zoom_min', 'camera.zoom_max', 'camera.height', 'camera.drag_px',
     'keys.enabled', 'keys.turn_rate', 'keys.show_all',

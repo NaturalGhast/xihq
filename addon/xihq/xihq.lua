@@ -78,7 +78,8 @@ local defaults = T{
         ease_back    = true,    -- letting go of the left button eases the view back behind the character
         drag_px      = 6,       -- how far a left press moves before it becomes a drag
         both_run     = true,    -- both buttons run forward
-        block_game   = true,    -- keep the right button from the game's own drag-to-spin camera
+        block_game   = true,    -- (no longer read: the game's drag-to-spin is always off with XIHQ on, camera/native)
+        edge_pan_was = 0,       -- 1: the game's Screen Edge Panning was on; XIHQ keeps it off while on (camera/native)
         pitch_min    = -60,     -- lowest camera angle (degrees below level)
         pitch_max    = 75,
         wheel_zoom   = true,    -- the mouse wheel zooms the camera in and out
@@ -113,7 +114,9 @@ local defaults = T{
         base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: as XIV's UI scale (100% = 1080p)
         hud_layout     = 1,     -- the HUD layout in use (1-4)
         hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
-        tab_target     = true,  -- Tab cycles enemies, nearest first
+        tab_target     = true,  -- Tab cycles targets, nearest first (enemies only while fighting)
+        confirm_target = false, -- "Use Confirm keybind": Confirm (Enter) interacts with the target (modules/ui/interact)
+        confirm_asked  = false, -- the first load's question about it was answered (modules/ui/confirmask)
         click_target   = true,  -- a click on someone targets them at once
         click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
         hide_in_events = true,
@@ -203,6 +206,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         pcall(require('modules.others').settingsChanged, s);
         pcall(require('modules.ui.welcome').settingsChanged, s);
         pcall(require('modules.pad.wire').settingsChanged, s);
+        pcall(require('modules.ui.confirmask').reset);
     end
     settings.save();
 end);
@@ -266,6 +270,7 @@ function xui.setClassic(on)
     debug.log('classic: XIHQ %s', on and 'off' or 'on');
     lock.reset();
     applyParts();
+    if on then pcall(require('modules.camera.native').restore, xui.settings.camera); end   -- the game's edge panning as it was
     debug.log('classic: other add-ons');
     pcall(require('modules.others').classic, on);   -- the prompt about other UI add-ons goes; what XIHQ turned off stays off
     debug.log('classic: saving');
@@ -388,8 +393,13 @@ ashita.events.register('load', 'xihq_load', function ()
     for _, k in ipairs({ 'height', 'rise', 'land', 'lead' }) do rawset(xui.settings.jump, k, nil); end   -- fixed now
     jump.configure(xui.settings.jump);
     -- With something targeted, Enter is the game's (talk to it, act on it); otherwise it opens chat.
-    -- Enter opens chat even with a target (XIHQ on: Enter never acts on it); classic, the game's on a target
-    chatmod.enterForGame = function () return xui.settings.ui.enabled ~= true and targeting.current() ~= 0; end
+    -- Enter opens chat even with a target (XIHQ on: Enter never acts on it); classic, the game's on a target.
+    -- With "Use Confirm keybind" on and Confirm on Enter, a target's Enter is Confirm's (modules/ui/interact).
+    chatmod.enterForGame = function ()
+        if xui.settings.ui.enabled ~= true then return targeting.current() ~= 0; end
+        local tgt = targeting.current() ~= 0 or targeting.gameTargetOwn();
+        return tgt and require('modules.ui.confirmask').onEnter(xui.settings.ui, keys.keyFor('confirm'));
+    end
     -- Keys sent to the game as real presses (SendInput: the Esc that closes its command menu after a click on
     -- nothing, or its chat line) would reach XIHQ's own text boxes too: never while one has the keyboard.
     local btn = require('modules.camera.buttons');
@@ -445,6 +455,13 @@ ashita.events.register('load', 'xihq_load', function ()
     -- the first load: XIV looked for, its import and a theme offered (modules/ui/welcome)
     require('modules.ui.welcome').init(xui.settings, save);
     require('modules.ui.windows.welcome').register(require('modules.ui.wm'));
+    -- "Use Confirm keybind": asked once (modules/ui/confirmask)
+    local confirmask = require('modules.ui.confirmask');
+    confirmask.settings = function () return xui.settings.ui; end
+    confirmask.save = save;
+    confirmask.rebuild = function () keys.rebuild(); end
+    confirmask.keyName = function () return require('modules.keys.dik').name(keys.keyFor('confirm')); end
+    require('modules.ui.windows.confirmask').register(require('modules.ui.wm'));
     -- XIUI's hotbars, offered once per character that has them (modules/ui/xiuiimport)
     require('modules.ui.xiuiimport').init(say);
     require('modules.ui.windows.xiuiimport').register(require('modules.ui.wm'));
@@ -464,6 +481,7 @@ ashita.events.register('unload', 'xihq_unload', function ()
     pcall(jump.unload);
     pcall(require('modules.ui.windows.talk').unload);
     pcall(require('modules.pad.wire').unload);
+    pcall(require('modules.camera.native').restore, xui.settings.camera);   -- the game's edge panning as it was
     pcall(require('modules.names').restore);   -- names over heads as the game has them
     pcall(ui.unload);   -- a trade going on is canceled
     settings.save();
@@ -646,9 +664,21 @@ local function mouse(e)
         targeting.mouse(e, free);
     end
 end
+-- The game's own drag-to-spin camera never starts while XIHQ is on: a right press nothing of XIHQ's took is kept
+-- from the game in the field (modules/camera/native). Not over XIHQ's windows: blocked, ImGui wouldn't get it
+-- either (their right-click menus).
+local nativeCam = require('modules.camera.native');
+local function keepRight(e)
+    if rawget(xui.settings, 'classic') == true or not nativeCam.rightPress(e.message) then return; end
+    local io = imgui.GetIO();
+    if io ~= nil and io.WantCaptureMouse == true then return; end
+    local field = gamestate.loggedIn() and not gamestate.event() and gamestate.noMenu();
+    nativeCam.keepRight(e, true, field);
+end
 ashita.events.register('mouse', 'xihq_mouse', function (e)
     beat.mark('mouse', e.message);
     local ok, err = pcall(mouse, e);
+    pcall(keepRight, e);
     pcall(buttons.seen, e);   -- what reached the game
     if not ok then error(err, 0); end
 end);
@@ -771,10 +801,17 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- the first load: XIV's look to import and a theme (modules/ui/welcome), after those
     pcall(require('modules.ui.welcome').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('welcome'));
     pcall(require('modules.ui.windows.welcome').sync);
+    pcall(require('modules.ui.confirmask').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('confirm'));
+    pcall(require('modules.ui.windows.confirmask').sync);
     pcall(require('modules.ui.xiuiimport').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('xiui'));
     pcall(require('modules.ui.windows.xiuiimport').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running
+    -- the game's Screen Edge Panning kept off while XIHQ is on (modules/camera/native)
+    if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() then
+        local okE, turned = pcall(require('modules.camera.native').tick, xui.settings.camera);
+        if okE and turned then save(); end
+    end
     if testdrive then
         local okT, errT = pcall(testdrive.tick);
         if not okT then debug.log('testdrive: %s', tostring(errT)); end

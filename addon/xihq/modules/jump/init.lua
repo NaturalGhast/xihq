@@ -216,10 +216,62 @@ end
 
 function M.jumping() return J ~= nil; end
 
+-- ---------------------------------------------------------------- where a jump is safe
+-- A jump in a Mog House crashed the game (0.9.2.1): there the world the fall test is called on isn't the
+-- room the character stands in. So no jump there, nor between zones, and the fall test is never called
+-- then (probe.unsafe: every caller, the research commands too).
+
+M.MOG_NEAR, M.MOG_CROWD = 20, 3;   -- loaded in a Mog House: a Moogle this near, and at most this many others
+
+---The zone-in said Mog House or not (modules/ui/zoning); nil when none was seen since XIHQ loaded (seam).
+M.zoning = function ()
+    local ok, z = pcall(require, 'modules.ui.zoning');
+    if not ok or type(z) ~= 'table' then return nil; end
+    return z;
+end
+
+---XIHQ loaded inside a Mog House saw no zone-in: one looks like it there (a Moogle near, hardly anyone else
+---about: no town has so few). Seam.
+M.mogLike = function ()
+    local ent = probe.entity();
+    local me = probe.playerIndex();
+    if not ent or not me then return false; end
+    local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+    local moogle, others = false, 0;
+    for i = 0, 0x8FF do
+        if i ~= me and (ent:GetRenderFlags0(i) or 0) ~= 0 then
+            local n = ent:GetName(i);
+            if n and n:match('%S') then
+                local d = math.sqrt((ent:GetLocalPositionX(i) - mx) ^ 2 + (ent:GetLocalPositionY(i) - my) ^ 2);
+                if n == 'Moogle' and d <= M.MOG_NEAR then moogle = true; else others = others + 1; end
+            end
+        end
+    end
+    return moogle and others <= M.MOG_CROWD;
+end
+
+---Why a jump (and the game's fall test) is unsafe now, or nil.
+function M.unsafe()
+    local z = M.zoning();
+    if z then
+        if z.mog == true then return 'in a Mog House'; end
+        local okZ, zoning = pcall(function () return z.zoning and z.zoning(); end);
+        if okZ and zoning then return 'between zones'; end
+        if z.zone ~= nil then return nil; end   -- a zone-in seen: not a Mog House
+    end
+    local okM, mog = pcall(M.mogLike);
+    if not okM then return 'not known (' .. tostring(mog) .. ')'; end
+    if mog then return 'in a Mog House (by the look of it)'; end
+    return nil;
+end
+probe.unsafe = M.unsafe;
+
 ---Space: jumps, if standing on something and free to.
 function M.press()
     if not M.on then return false, 'XIHQ off'; end
     if J then return false, 'already in the air'; end
+    local unsafe = M.unsafe();
+    if unsafe then return false, unsafe; end
     local here, whyNot = world.check();
     if not here then
         if not toldOff then
@@ -286,6 +338,12 @@ function M.frame()
         if not ok then T = nil; end
     end
     if not J then return; end
+    local z = M.zoning();
+    if z and (z.mog == true or (z.zoning and z.zoning())) then
+        J = nil;   -- (gone from under it: nothing written, no fall test)
+        debug.log('jump: ended: left the zone');
+        return;
+    end
     local r = J.r;
     local ent = probe.entity();
     if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then return stop('character changed'); end

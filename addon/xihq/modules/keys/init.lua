@@ -21,7 +21,7 @@
 *
 * Some controls are XIHQ's alone (own): opening its windows, its hotbars. The game never sees their keys;
 * pressing one calls M.onAction. Two of the game's own controls (Switch target, Main menu) become XIHQ's
-* while its windows are on (M.ownActive says so): Tab cycles enemies and '-' opens XIHQ's menu.
+* while its windows are on (M.ownActive says so): Tab cycles targets and '-' opens XIHQ's menu.
 --]]
 
 local dik      = require('modules.keys.dik');
@@ -63,7 +63,8 @@ M.ACTIONS = {
     -- XIHQ's: lock on / off, and it stays on through a change of target (the game's own lock key, H, is pressed
     -- for it: modules/camera/lock)
     { id = 'lock',         group = 'Targeting', label = 'Lock on / off',        native = { 0x23 }, own = true },
-    { id = 'confirm',      group = 'Targeting', label = 'Select / act',         native = { 0x1C } },
+    -- Confirm: the game's Enter (menus); with "Use Confirm keybind" on, XIHQ's: it interacts with the target
+    { id = 'confirm',      group = 'Targeting', label = 'Confirm',              native = { 0x1C } },
     { id = 'cancel',       group = 'Targeting', label = 'Cancel',               native = { 0x01 } },
     -- F1 you, F2-F6 your party, in the party list's order (as FFXIV and the game's own F-keys)
     { id = 'target_p1',    group = 'Targeting', label = 'Target yourself',      own = true, key = 0x3B },
@@ -88,8 +89,8 @@ M.ACTIONS = {
     { id = 'xihq_toggle', group = 'Menus',    label = 'XIHQ on / off (classic UI)', own = true, always = true,
       key = dik.CTRL + dik.SHIFT + 0x2D },
 };
--- Switch target is XIHQ's (cycles enemies) while its targeting is on.
-for _, a in ipairs(M.ACTIONS) do if a.id == 'cycle' then a.own = 'dynamic'; end end
+-- Switch target is XIHQ's (cycles targets) while its targeting is on; Confirm, while "Use Confirm keybind" is.
+for _, a in ipairs(M.ACTIONS) do if a.id == 'cycle' or a.id == 'confirm' then a.own = 'dynamic'; end end
 -- Hotbar keys: the first ten slots of bar 1 on 1-0, of bar 2 on Shift+1-0, of bar 3 on Ctrl+1-0; the rest on
 -- none until you pick keys (10 bars of 12, as modules/ui/hotbars.lua). A key is the bar's slot: it uses what
 -- the set the bar shows has there. (Defaults: a key you put on another control yourself takes it from them.)
@@ -359,6 +360,8 @@ function M.key_state(e)
         fireOwn(combos, false);
         return;
     end
+    -- (an own bind on Enter, Confirm's, still fires when the game doesn't get the press)
+    local rawEnter = { [DIK_ENTER] = p[DIK_ENTER] >= 0x80, [DIK_NUMENTER] = p[DIK_NUMENTER] >= 0x80 };
     if p[DIK_ENTER] >= 0x80 or p[DIK_NUMENTER] >= 0x80 then
         if enterPressed() then p[DIK_ENTER], p[DIK_NUMENTER] = 0, 0; end
     else
@@ -380,7 +383,9 @@ function M.key_state(e)
     end
     local hits = {};
     for _, m in ipairs(map) do
-        if m.mods == 0 and pressed[m.key] then hits[#hits + 1] = m; end
+        if m.mods == 0 and (pressed[m.key] or (m.own and rawEnter[m.key] and not taken[m.key])) then
+            hits[#hits + 1] = m;
+        end
     end
     for _, m in ipairs(combos) do hits[#hits + 1] = m; end
     if gameShift then clearMods(p); end   -- one of the game's controls on Shift+key: its key alone

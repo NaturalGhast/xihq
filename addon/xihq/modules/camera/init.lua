@@ -74,6 +74,7 @@ M.on = on;
 
 local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEWHEEL =
     0x200, 0x201, 0x202, 0x204, 0x205, 0x20A;
+local WM_RBUTTONDBLCLK = 0x206;
 local VK_LBUTTON, VK_RBUTTON = 0x01, 0x02;
 local DIK_W = 0x11;
 
@@ -1417,6 +1418,7 @@ local RCLICK_TIME = 0.4;   -- seconds: a longer press is a look, even if it bare
 function M.mouse(e)
     if not on() then return; end
     local msg = e.message;
+    if msg == WM_RBUTTONDBLCLK then msg = WM_RBUTTONDOWN; end   -- (a double click's second press: a press)
 
     -- A click XIHQ held back and has now sent: let it through to the game.
     if L.replay > 0 and (msg == WM_LBUTTONDOWN or msg == WM_LBUTTONUP) then

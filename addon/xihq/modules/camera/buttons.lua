@@ -51,7 +51,9 @@ uint32_t xihq_btn_MapVirtualKeyA(uint32_t code, uint32_t mapType) __asm__("MapVi
 ]]);
 
 local WM_MOUSEMOVE = 0x200;
-local DOWN = { [0x201] = 'l', [0x204] = 'r' };
+-- (a double click's second press, WM_LBUTTONDBLCLK / WM_RBUTTONDBLCLK, is a press to the game too: uncounted,
+-- its release was kept as one with no press and the game stayed in its drag-to-spin)
+local DOWN = { [0x201] = 'l', [0x204] = 'r', [0x203] = 'l', [0x206] = 'r' };
 local UP   = { [0x202] = 'l', [0x205] = 'r' };
 local UP_MSG = { l = 0x202, r = 0x205 };
 local VK = { l = 0x01, r = 0x02 };

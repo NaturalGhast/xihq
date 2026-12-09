@@ -172,8 +172,6 @@ local function cameraTab(c)
     check('Both buttons run forward', 'both_run', c);
     check('The wheel zooms', 'wheel_zoom', c);
     check('Camera collision', 'collide', c);
-    check('Keep the right button from the game', 'block_game', c);
-    tip("Stops the game's camera fighting mouselook.");
     check('Keep xihq\'s camera in battle', 'battle_keep', c);
     tip("Off: the game's battle camera.");
     check('Keep xihq\'s camera in NPC dialogues', 'event_keep', c);
@@ -357,11 +355,13 @@ local function windowsTab(u)
     if imgui.Button('HUD Layout...') then require('modules.ui.hudlayout').open(); end
     check("'-' opens the System menu", 'own_menu', u, changed);
     tip("Off: the game's main menu.");
-    check('Tab cycles enemies (Shift+Tab: back)', 'tab_target', u, changed);
+    check('Tab cycles targets (Shift+Tab: back)', 'tab_target', u, changed);
     tip('Nearest first.');
     check('Click someone to target them', 'click_target', u, changed);
     check('Click to target self', 'click_self', u, changed);
     tip('Off: the click goes to whoever is behind you. The party list and F1 still do.');
+    check('Use Confirm keybind', 'confirm_target', u, function () u.confirm_asked = true; changed(); end);
+    tip('Confirm (Enter) interacts with your target: talk, open, examine, attack. Its key is in Keys.');
     check('NPC dialogue in its own box', 'talk', u);
     check('Hide during events and cutscenes', 'hide_in_events', u);
     check("Show the game's own HUD", 'native_hud', u);

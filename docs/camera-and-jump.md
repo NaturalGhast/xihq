@@ -27,6 +27,8 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
   use the game's camera, then ease back to where you were.
 - First person is the game's own camera. XI:HQ takes the camera back as soon as you leave it, at the
   zoom you had.
+- The game's own mouse camera (right-drag to spin, and its Screen Edge Panning) is off while XI:HQ is on.
+  Ctrl+Shift+X gives it back.
 
 ### Camera settings
 
@@ -34,7 +36,7 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 
 | Setting | Does |
 | --- | --- |
-| Mouselook | Off gives the game its own mouse camera back (also `/xihq camera off`). |
+| Mouselook | Off: the game's camera, turned with the arrow keys (also `/xihq camera off`). |
 | Hold the right button to turn the camera | |
 | Turn the character with it | Your character faces where the camera looks. |
 | Drag with the left button to turn it | A plain click still targets. |
@@ -43,7 +45,6 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 | Both buttons run forward | |
 | The wheel zooms | |
 | Camera collision | Walls and the ground stop the camera. |
-| Keep the right button from the game | Stops the game's drag-to-spin camera fighting mouselook. |
 | Keep XIHQ's camera in battle | Off: the game's lock-on camera while engaged. |
 | Keep XIHQ's camera in NPC dialogues | Off: the game's event camera for every conversation. |
 | Sensitivity | Degrees per pixel of mouse movement. |
@@ -69,6 +70,8 @@ Its height and timing are fixed. `/xihq jump emote on` / `off` turns the game's 
 The jump changes your character's height, which the game reports to the server. So it **only works on
 XI: Forever Offline worlds**: the world on your own PC, hosting or not, or a co-op visit the launcher set
 up. Anywhere else, Space says once that the jump is off.
+
+Space does nothing in a Mog House.
 
 In co-op, others see your height through the position the game sends. With the emote on, they need
 XI:HQ too for it to look right.

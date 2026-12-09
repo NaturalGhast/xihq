@@ -185,7 +185,7 @@ test('gathering points: right-click trades the tool; without one it talks', func
     trade.clear();
 end);
 
-test('mouselook off: a right click acts on release; a right drag is the game\'s', function ()
+test('mouselook off: a right click acts on release; a right drag is nobody\'s (no drag-to-spin)', function ()
     targeting.enabled = true;
     local clicks = {};
     local real = interact.onRightClick;
@@ -201,21 +201,29 @@ test('mouselook off: a right click acts on release; a right drag is the game\'s'
     targeting.mouse(e, true);
     eq(e.blocked, true, 'the release kept from the game');
     eq(#clicks, 1, 'a click'); eq(clicks[1][1], 100, 'where it was pressed');
-    -- a drag: the game gets the press once it moves, and its release
+    -- a drag: nothing reaches the game (its drag-to-spin is off with XIHQ on), press or release
     e = { message = 0x204, x = 100, y = 100 };
     targeting.mouse(e, true);
     targeting.mouse({ message = 0x200, x = 120, y = 100 }, true);
-    eq(#posted, 1, 'the press, given to the game'); eq(posted[1][1], 0x204);
-    e = { message = 0x205, x = 120, y = 100 };
+    targeting.mouse({ message = 0x200, x = 140, y = 100 }, true);
+    eq(#posted, 0, 'no press given to the game');
+    e = { message = 0x205, x = 140, y = 100 };
     targeting.mouse(e, true);
-    eq(e.blocked, nil, 'its release goes to the game');
+    eq(e.blocked, true, 'its release kept too');
     eq(#clicks, 1, 'not a click');
+    -- a double click's second press is a press: kept, and a click
+    e = { message = 0x206, x = 100, y = 100 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'the double click\'s press kept from the game');
+    e = { message = 0x205, x = 100, y = 100 };
+    targeting.mouse(e, true);
+    eq(e.blocked, true, 'its release kept'); eq(#clicks, 2, 'a click');
     -- held long without moving: not a click
     e = { message = 0x204, x = 100, y = 100 };
     targeting.mouse(e, true);
     clock = clock + 1;
     targeting.mouse({ message = 0x205, x = 100, y = 100 }, true);
-    eq(#clicks, 1, 'held: not a click');
+    eq(#clicks, 2, 'held: not a click');
     -- over a window: left alone
     e = { message = 0x204, x = 100, y = 100 };
     targeting.mouse(e, false);
@@ -944,6 +952,50 @@ test("Mog House: its door is no entity: the game's pick targets it (index 0, its
     eq(targeting.gameTargetOwn(), false, 'not in a Mog House');
     zoning.mog, targeting.targetWindowUp = realMog, realUp;
     targeting.near = realNear;
+end);
+
+-- ---------------------------------------------------------------- Confirm (Use Confirm keybind)
+
+test('Confirm acts on the target as a right-click: talks to an NPC, attacks an enemy; nothing targeted: nothing', function ()
+    interact.enabled = true;
+    local zoning = require('modules.ui.zoning');
+    local realMog = zoning.mog;
+    zoning.mog = false;
+    -- an NPC: its talk action
+    current, packets, sent = 7, {}, {};
+    eq(interact.confirm(), true, 'taken');
+    eq(packets[1] and packets[1].id, 0x1A, "the game's talk action on it");
+    -- a door: opened the same way
+    current, packets = 8, {};
+    eq(interact.confirm(), true, 'a door');
+    eq(packets[1] and packets[1].id, 0x1A, 'opened');
+    -- an enemy: attack
+    current, sent = 5, {};
+    interact.confirm();
+    wait(0.1);
+    eq(sent[#sent], '/attack <t>', 'attacks');
+    -- nothing targeted
+    current, packets, sent = 0, {}, {};
+    eq(interact.confirm(), false, 'nothing to act on');
+    eq(#packets + #sent, 0, 'nothing sent');
+    -- off with click targeting
+    interact.enabled = false;
+    current = 7;
+    eq(interact.confirm(), false, 'off');
+    interact.enabled = true;
+    current = 0;
+    zoning.mog = realMog;
+end);
+
+test("Confirm on a Mog House's door (the game's own target, no index): the game's Enter", function ()
+    local zoning = require('modules.ui.zoning');
+    local realMog, realUp = zoning.mog, targeting.targetWindowUp;
+    zoning.mog = true;
+    targeting.targetWindowUp = function () return true; end
+    current, taps = 0, {};
+    eq(interact.confirm(), true, 'taken');
+    eq(taps[1], 0x1C, 'Enter for the game');
+    zoning.mog, targeting.targetWindowUp = realMog, realUp;
 end);
 
 return results;

@@ -618,4 +618,45 @@ test('Synthesis on N: opens it, in the list of keys, rebindable; the game\'s aga
     eq(keys.keyFor('win_synth'), N, 'the layout again: N');
 end);
 
+test('Use Confirm keybind: Enter (taken from the game) fires Confirm once a press; off: nothing of XIHQ\'s', function ()
+    keys.usePreset('game');
+    local ENTER = 0x1C;
+    local fired = 0;
+    local was, own, wasTarget = keys.onAction, keys.ownActive, keys.enterTarget;
+    keys.onAction = function (id) if id == 'confirm' then fired = fired + 1; end end
+    keys.enterTarget = function () return true; end   -- no menu, no event: XIHQ's (cmdmenu.enterTaken)
+    keys.physical = function () return nil; end
+    -- on
+    keys.ownActive = function (id) return id == 'confirm'; end
+    keys.rebuild();
+    only(frame({ ENTER }), {}, 'the game sees no Enter');
+    only(frame({ ENTER }), {}, 'held');
+    eq(fired, 1, 'Confirm once');
+    frame({});
+    frame({ ENTER });
+    eq(fired, 2, 'the next press');
+    frame({});
+    -- rebound to F: F confirms, Enter doesn't
+    settings.binds.confirm = F;
+    keys.rebuild();
+    only(frame({ F }), {}, 'F: the game sees nothing');
+    eq(fired, 3, 'F confirms');
+    frame({});
+    frame({ ENTER });
+    eq(fired, 3, 'Enter no longer');
+    frame({});
+    settings.binds.confirm = nil;
+    -- off: Enter is the game's Select as before (taken: nobody's)
+    keys.ownActive = function () return false; end
+    keys.rebuild();
+    only(frame({ ENTER }), {}, 'taken: kept from the game');
+    frame({});
+    eq(fired, 3, 'no Confirm of XIHQ\'s');
+    keys.enterTarget = function () return false; end
+    only(frame({ ENTER }), { ENTER }, 'not taken: the game\'s');
+    frame({});
+    keys.onAction, keys.ownActive, keys.enterTarget = was, own, wasTarget;
+    keys.rebuild();
+end);
+
 return results;

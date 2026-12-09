@@ -145,8 +145,8 @@ function M.act(id, ctx)
     elseif id == 'sub' then M.sub();
     elseif id == 'next' then M.step(1);
     elseif id == 'prev' then M.step(-1);
-    elseif id == 'enemy_next' then t.cycle(1);
-    elseif id == 'enemy_prev' then t.cycle(-1);
+    elseif id == 'enemy_next' then t.cycle(1, true);
+    elseif id == 'enemy_prev' then t.cycle(-1, true);
     elseif id == 'party_next' or id == 'party_prev' then
         local idx = M.partyStep(id == 'party_next' and 1 or -1);
         if idx then t.set(idx); end

@@ -74,7 +74,7 @@ Controller mode, the pad's layout, the cross hotbar and each button.
 
 | Page | Settings |
 | --- | --- |
-| Targeting | Tab cycling enemies, only your status effects on the target, the target arrow and ring (`/xihq targetmark`). |
+| Targeting | Tab cycling targets, **Use Confirm keybind** (Enter acts on your target), only your status effects on the target, the target arrow and ring (`/xihq targetmark`). |
 | Party List | Pets, solo with a pet, how names are shown, only your status effects. See [Party list](party-list.md). |
 | Names | Your name over your head; others' names in cutscenes. |
 

@@ -347,6 +347,8 @@ end
 ---The walking test, if this is the game build it was found in: fn, world. nil and why if not.
 function M.walkTest()
     if not okFfi then return nil, 'no ffi'; end
+    local okU, unsafe = pcall(M.unsafe);
+    if not okU or unsafe then return nil, okU and unsafe or 'safety check failed'; end
     local base = M.moduleBase();
     if base == 0 then return nil, 'no FFXiMain'; end
     local want = M.WALK.sig;
@@ -380,9 +382,16 @@ end
 local fallCache;   -- { base, fn }
 
 ---The fall's test, ready to ask: fn, world; nil and why when it can't be (another game build, no world).
+---Why the fall test must not be called now (nil: it may), set by modules/jump: in a Mog House and between zones
+---the world it is called on isn't the one the character walks in, and the call crashed the game (0.9.2.1).
+M.unsafe = function () return nil; end
+
 function M.fallTest()
     if not okFfi then return nil, 'no ffi'; end
     if not M.patchesAllowed() then return nil, 'patches off'; end
+    local okU, unsafe = pcall(M.unsafe);
+    if not okU then return nil, 'safety check failed: ' .. tostring(unsafe); end
+    if unsafe then return nil, unsafe; end
     local base = M.moduleBase();
     if base == 0 then return nil, 'no FFXiMain'; end
     if not fallCache or fallCache.base ~= base then

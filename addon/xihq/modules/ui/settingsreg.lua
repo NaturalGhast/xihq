@@ -273,7 +273,7 @@ add{ page = 'input.camera', group = 'Mouselook', kind = 'custom', draw = 'modeCa
      search = 'camera mode server', reset = false, show = function () return not require('modules.unsupported').home(); end,
      cmd = '/xihq controls camera on|off' };
 add{ page = 'input.camera', group = 'Mouselook', kind = 'toggle', key = 'camera.enabled', label = 'Mouselook',
-     tip = "Off: the game's own camera.", default = true, cmd = '/xihq camera on|off' };
+     tip = "Off: the game's camera, turned with the arrow keys.", default = true, cmd = '/xihq camera on|off' };
 add{ page = 'input.camera', group = 'Mouselook', kind = 'toggle', key = 'camera.rmb', label = 'Hold the right button to turn the camera',
      default = true };
 add{ page = 'input.camera', group = 'Mouselook', kind = 'toggle', key = 'camera.turn_char', label = 'Turn the character with it',
@@ -291,8 +291,6 @@ add{ page = 'input.camera', group = 'Mouselook', kind = 'toggle', key = 'camera.
      default = true };
 add{ page = 'input.camera', group = 'Mouselook', kind = 'toggle', key = 'camera.wheel_zoom', label = 'The wheel zooms', default = true };
 add{ page = 'input.camera', group = 'The game', kind = 'toggle', key = 'camera.collide', label = 'Camera collision', default = true };
-add{ page = 'input.camera', group = 'The game', kind = 'toggle', key = 'camera.block_game', label = 'Keep the right button from the game',
-     tip = "Stops the game's camera fighting mouselook.", default = true };
 add{ page = 'input.camera', group = 'The game', kind = 'toggle', key = 'camera.battle_keep', label = "Keep XIHQ's camera in battle",
      tip = "Off: the game's battle camera.", default = true };
 add{ page = 'input.camera', group = 'The game', kind = 'toggle', key = 'camera.event_keep',
@@ -399,8 +397,11 @@ add{ page = 'chat.npc', group = 'Balloons', kind = 'toggle', key = 'ui.battle_ta
 
 -- Party & Targeting ----------------------------------------------------------------------------------------
 
-add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.tab_target', label = 'Tab cycles enemies (Shift+Tab: back)',
-     tip = 'Nearest first.', default = true, after = uiChanged };
+add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.tab_target', label = 'Tab cycles targets (Shift+Tab: back)',
+     tip = 'Nearest first. Enemies only while you fight.', default = true, after = uiChanged };
+add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.confirm_target', label = 'Use Confirm keybind',
+     tip = 'Confirm (Enter) interacts with your target: talk, open, examine, attack. Its key is in Keys.',
+     default = false, after = function (env) env.S.ui.confirm_asked = true; uiChanged(env); end };
 add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.status_mine_only', label = "Only your status effects on the target",
      default = false };
 add{ page = 'party.target', group = 'Target markers', kind = 'toggle', key = 'ui.target_arrow', label = 'Target arrow',
