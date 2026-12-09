@@ -9021,6 +9021,50 @@ do
         end);
     end);
 
+    test('Actions: picking an open category (click or pad A) closes it and shows it whole; again opens it; A on a list goes into it', function ()
+        withLists(function ()
+            local actions = require('modules.ui.windows.actions');
+            local V = actions.view;
+            local realClicked = imgui.IsItemClicked;
+            local realNav = package.loaded['modules.pad.nav'];
+            local clickId;
+            local ok, err = pcall(function ()
+                imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+                V.closed, V.cat, V.cache, V.search[1] = {}, 'ma:33', nil, '';
+                wm.open('actions');
+                frames(1);
+                eq(V.cat, 'ma:33', 'on Healing Magic, under Magic');
+                clickId = '##catmagic'; frames(1); clickId = nil;
+                eq(V.closed.magic, true, 'Magic closed though Healing Magic was shown');
+                eq(V.cat, 'magic', 'its list\'s row is gone: Magic shown whole');
+                _G.lastIds = {}; frames(1);
+                eq(_G.lastIds['##catma:33'], nil, 'Healing Magic\'s row hidden');
+                clickId = '##catmagic'; frames(1); clickId = nil;
+                eq(V.closed.magic, nil, 'picked again: open');
+                eq(V.cat, 'magic');
+                V.cat = 'ws';
+                clickId = '##catmagic'; frames(1); clickId = nil;
+                eq(V.closed.magic, true, 'open, from another category: closed, and shown');
+                eq(V.cat, 'magic');
+                -- the pad: A on a category with lists stays on its row; A on a list goes into it
+                local nav = { here = true, clickNow = true };
+                package.loaded['modules.pad.nav'] = nav;
+                clickId = '##catmagic'; frames(1); clickId = nil;
+                eq(V.closed.magic, nil, 'pad A: open'); eq(nav.focusTo, nil, 'the pad stays on Magic');
+                clickId = '##catmagic'; frames(1); clickId = nil;
+                eq(V.closed.magic, true, 'pad A again: closed'); eq(nav.focusTo, nil);
+                clickId = '##catmagic'; frames(1); clickId = nil;
+                clickId = '##catma:33'; frames(1); clickId = nil;
+                eq(V.cat, 'ma:33'); eq(nav.focusTo, '##ama1', 'pad A on Healing Magic: into its list, at Cure');
+            end);
+            imgui.IsItemClicked = realClicked;
+            package.loaded['modules.pad.nav'] = realNav;
+            wm.close('actions');
+            V.closed, V.cat, V.cache = {}, 'ja', nil;
+            if not ok then error(err, 0); end
+        end);
+    end);
+
     test('Actions: Show inactive is a setting, off by default; every category draws both ways, as tiles and as a list; inactive ones are not used', function ()
         withLists(function ()
             local actions = require('modules.ui.windows.actions');

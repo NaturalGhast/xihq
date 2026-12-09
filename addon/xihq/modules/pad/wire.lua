@@ -298,9 +298,6 @@ function M.init(opts)
         return gamestate.loggedIn() and gamestate.inWorld();   -- (events too: the pad is the keyboard there)
     end
     pad.sys.bypass = function () return o.keys.bypass(); end
-    pad.sys.menu = function () return gamestate.menu(); end
-    pad.sys.event = function () return gamestate.event(); end
-    pad.sys.tap = function (dik, polls) o.keys.tap(dik, polls); end
     pad.sys.act = M.act;
     pad.onStart = function (via)
         nav.shim();

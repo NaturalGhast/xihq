@@ -412,16 +412,24 @@ local function sideRow(c, rw, depth, query)
         local col = dimmed and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text);
         W.text(d, x + 24 * s, y + 4 * s, c.label, col, 14);
     end
-    W.padOffer(0, 'Open');
+    W.padOffer(0, c.kids and (V.closed[c.id] and 'Expand' or 'Collapse') or 'Open');
     local nav = package.loaded['modules.pad.nav'];
-    if imgui.IsItemClicked(0) and nav and nav.here and nav.clickNow then V.padInto = true; end   -- (into its list)
     if imgui.IsItemClicked(0) then
-        -- a category picked again (and shown already) opens or closes its lists
-        if c.kids and V.cat == c.id and query == '' then V.closed[c.id] = not V.closed[c.id] or nil;
-        else V.cat = c.id; if c.kids then V.closed[c.id] = nil; end end
-        V.search[1] = '';
-        V.jobFilter = 0;
+        -- a list: the pad goes into it; a category with lists under it stays on its row
+        if not c.kids and nav and nav.here and nav.clickNow then V.padInto = true; end
+        V.pick(c);
     end
+end
+
+---A category picked (a click, or A with the pad). One with lists under it opens or closes them and is shown
+---whole: when it closes on one of its lists, that list's row is gone, so the category takes the highlight.
+function V.pick(c)
+    if c.kids then
+        if V.closed[c.id] then V.closed[c.id] = nil; else V.closed[c.id] = true; end
+    end
+    V.cat = c.id;
+    V.search[1] = '';
+    V.jobFilter = 0;
 end
 
 -- Lays out a list (spells of a magic skill, ...), with only main or support job spells when picked.
