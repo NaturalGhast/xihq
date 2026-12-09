@@ -210,6 +210,66 @@ test('/wiki: words look up; alone, the main page; a browser that won\'t open is 
     eq(said[1], "Couldn't open the browser.");
 end);
 
+test('/wiki <t> and the other target tokens: the name looked up; a player or no target is said', function ()
+    -- the game's memory stood in for: 0x10 a goblin (claimed by the party), 0x11 its sub-target, 0x420 you, 0x421 a
+    -- party member, 0x430 an alliance member, 0x700 your pet
+    local NAMES = { [0x10] = 'Goblin Smithy', [0x11] = 'Moogle', [0x20] = 'Bat', [0x420] = 'Natghast', [0x421] = 'Petpal',
+                    [0x430] = 'Ally', [0x700] = 'FunguarFamiliar' };
+    local st = { target = { [0] = 0x10, [1] = 0 }, sub = 0 };
+    local party = { [0] = { idx = 0x420, id = 1001 }, [1] = { idx = 0x421, id = 1002 }, [7] = { idx = 0x430, id = 1003 } };
+    local ent = {
+        GetName = function (_, i) return NAMES[i] or ''; end,
+        GetClaimStatus = function (_, i) return (i == 0x10 and 1002) or (i == 0x20 and 9999) or 0; end,
+        GetHPPercent = function () return 50; end, GetDistance = function (_, i) return i; end,
+        GetPetTargetIndex = function (_, i) return i == 0x420 and 0x700 or 0; end,
+    };
+    local mm = {
+        GetTarget = function () return {
+            GetIsSubTargetActive = function () return st.sub; end,
+            GetTargetIndex = function (_, k) return st.target[k] or 0; end }; end,
+        GetParty = function () return {
+            GetMemberIsActive = function (_, n) return party[n] and 1 or 0; end,
+            GetMemberServerId = function (_, n) return party[n] and party[n].id or 0; end,
+            GetMemberTargetIndex = function (_, n) return party[n] and party[n].idx or 0; end }; end,
+        GetEntity = function () return ent; end,
+    };
+    local realMm = wiki.mm;
+    wiki.mm = function () return mm; end
+    eq(wiki.expand('<t>'), 'Goblin Smithy');
+    eq(wiki.expand('<T> drops'), 'Goblin Smithy drops', 'any case, inside other words');
+    eq(wiki.expand('<bt>'), 'Goblin Smithy', "the party's claim (not the bat someone else has)");
+    eq(wiki.expand('<pet>'), 'FunguarFamiliar');
+    local n, why = wiki.expand('<st>');
+    eq(n, nil); eq(why, 'Wiki: no target.', 'no sub-target up');
+    st.sub, st.target = 1, { [0] = 0x11, [1] = 0x10 };   -- sub-targeting: the main target in the second slot
+    eq(wiki.expand('<st>'), 'Moogle'); eq(wiki.expand('<stnpc>'), 'Moogle');
+    eq(wiki.expand('<t>'), 'Goblin Smithy', 'the main target while sub-targeting');
+    n, why = wiki.expand('<me>');
+    eq(why, 'Wiki: Natghast is a player.');
+    n, why = wiki.expand('<p1>');
+    eq(why, 'Wiki: Petpal is a player.');
+    n, why = wiki.expand('<a11>');
+    eq(why, 'Wiki: Ally is a player.', 'the alliance');
+    n, why = wiki.expand('<p3>');
+    eq(why, 'Wiki: no target.', 'nobody in that slot');
+    n, why = wiki.expand('<lastst>');
+    eq(why, 'Wiki: no target.', 'not in memory');
+    eq(wiki.expand('Goblin Smithy'), 'Goblin Smithy', 'a name the game already put in');
+    eq(wiki.expand('<b>old</b>'), '<b>old</b>', 'other angle brackets left as typed');
+    -- through /wiki
+    fresh({ site = 'bg' });
+    st.sub, st.target = 0, { [0] = 0x10 };
+    eq(wiki.slash('<t>'), true);
+    eq(spawned[1][4], wiki.apiExists(BG, 'Goblin Smithy'), "the mob's page asked for");
+    st.target = { [0] = 0 };
+    eq(wiki.slash('<t>'), false);
+    eq(said[1], 'Wiki: no target.');
+    st.target = { [0] = 0x421 };
+    eq(wiki.slash('<t>'), false);
+    eq(said[2], 'Wiki: Petpal is a player.');
+    wiki.mm = realMm;
+end);
+
 test('menu entry: Wiki, which looks the name up; an error is said, not thrown', function ()
     fresh();
     local e = wiki.menuItem('Kraken Club', 'item');

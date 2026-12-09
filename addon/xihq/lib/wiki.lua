@@ -255,7 +255,93 @@ function M.slash(terms)
         local site = M.site();
         return M.toBrowser(M.pageUrl(site, site.main));
     end
+    local why;
+    terms, why = M.expand(terms);
+    if not terms then M.say(why); return false; end
     return M.lookup(terms);
+end
+
+-- ---------------------------------------------------------------- the game's target tokens
+
+-- /wiki <t> looks up what you're targeting, as the game's own commands read <t>: the tokens arrive as typed (the
+-- game expands them only in what it sends), so they're read here from Ashita's memory. A name the game already put
+-- in their place is looked up as it is.
+M.mm = function () return AshitaCore:GetMemoryManager(); end
+
+local function isPlayer(i) return i >= 0x400 and i < 0x700; end
+
+-- The nearest living monster your party or alliance has claimed (the game's <bt>).
+local function battleTarget(mm)
+    local party, ent = mm:GetParty(), mm:GetEntity();
+    local ours = {};
+    for n = 0, 17 do
+        local id = (party:GetMemberIsActive(n) or 0) ~= 0 and party:GetMemberServerId(n) or 0;
+        if id and id ~= 0 then ours[id] = true; end
+    end
+    local best, bestD;
+    for i = 1, 0x3FF do
+        local claim = ent:GetClaimStatus(i) or 0;
+        if claim ~= 0 and (ours[claim] or ours[bit.band(claim, 0xFFFFFF)]) then
+            if (ent:GetHPPercent(i) or 0) > 0 then
+                local d = ent:GetDistance(i) or 0;
+                if not bestD or d < bestD then best, bestD = i, d; end
+            end
+        end
+    end
+    return best;
+end
+
+---A token's target index (lower case, without < >): a number, or nil when there's none now. false: a token
+---this doesn't read (left as typed).
+function M.tokenIndex(tok)
+    local ok, idx = pcall(function ()
+        local mm = M.mm();
+        local t, party = mm:GetTarget(), mm:GetParty();
+        local v = t:GetIsSubTargetActive();
+        local sub = v == true or (tonumber(v) or 0) ~= 0;   -- then the main target is in slot 1
+        if tok == 't' then return t:GetTargetIndex(sub and 1 or 0); end
+        if tok == 'st' or tok == 'stnpc' or tok == 'stpc' or tok == 'stal' or tok == 'stpt' then
+            return sub and t:GetTargetIndex(0) or nil;
+        end
+        if tok == 'me' then return party:GetMemberTargetIndex(0); end
+        if tok == 'bt' then return battleTarget(mm); end
+        if tok == 'pet' then
+            local me = party:GetMemberTargetIndex(0);
+            return me and mm:GetEntity():GetPetTargetIndex(me) or nil;
+        end
+        local p = tok:match('^p([0-5])$');
+        local a, n = tok:match('^a([12])([0-5])$');
+        local slot = p and tonumber(p) or (a and (tonumber(a) * 6 + tonumber(n))) or nil;
+        if slot then
+            if (party:GetMemberIsActive(slot) or 0) == 0 then return nil; end
+            return party:GetMemberTargetIndex(slot);
+        end
+        if tok == 'ft' or tok == 'lastst' or tok == 'scan' then return nil; end   -- not in Ashita's memory
+        return false;
+    end);
+    if not ok then return nil; end
+    if idx == false then return false; end
+    idx = tonumber(idx);
+    return (idx and idx > 0) and idx or nil;
+end
+
+---Terms with the target tokens put as names: terms, or nil and what to say ("Wiki: no target.", or a player's
+---name, which no wiki has a page for).
+function M.expand(terms)
+    local why;
+    local out = terms:gsub('<(%a+%d*)>', function (raw)
+        if why then return nil; end
+        local idx = M.tokenIndex(raw:lower());
+        if idx == false then return nil; end
+        if not idx then why = 'Wiki: no target.'; return nil; end
+        local ok, name = pcall(function () return M.mm():GetEntity():GetName(idx); end);
+        name = ok and name and tostring(name) or '';
+        if name == '' then why = 'Wiki: no target.'; return nil; end
+        if isPlayer(idx) then why = ('Wiki: %s is a player.'):format(name); return nil; end
+        return name;
+    end);
+    if why then return nil, why; end
+    return out;
 end
 
 ---A right-click menu's entry (widgets.openMenu) that looks name up.

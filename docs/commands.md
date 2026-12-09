@@ -64,6 +64,7 @@ ask, unless you turn on automatic installs. Also in Configuration, Updates.
 | --- | --- |
 | `/wiki <words>` | Opens the wiki's page of that name in your web browser. If the wiki has none, BG Wiki's page; if neither has one, the wiki's search. |
 | `/wiki` | The wiki's main page. |
+| `/wiki <t>` | Your target's page. Also `<bt>`, `<st>`, `<pet>`, `<p1>`-`<p5>` and the others the game knows. Players have none. |
 | Right-click, **Wiki** | On an item (Inventory, Armoury Chest), an action (Actions & Traits), or a monster or NPC (on the target bar): its page, or a search if there's no page of that name. |
 | Globe button | On the quest or mission picked in the [Journal](windows.md#the-journal), and on each [Duty List](windows.md#the-duty-list) entry: its page, or a search. |
 | `/xihq wiki site classic\|bg\|ffxiclopedia\|horizon\|custom` | Which wiki: the Classic FFXI wiki (the default), BG Wiki, FFXIclopedia, the HorizonXI wiki, or your own (set its addresses in Configuration, Wiki). |
