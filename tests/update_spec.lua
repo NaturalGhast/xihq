@@ -125,10 +125,12 @@ end);
 -- ---------------------------------------------------------------- files stood in for
 
 local files, said, reloads, spawned, procs, clock, now, busy, importing, failRename;
+local loadedDll, pid = nil, '100';   -- the DLL the game has loaded (its path), the game's process
 local ROOT = 'C:\\A\\';
 local ADDON, WORK = ROOT .. 'addons\\xihq\\', ROOT .. 'addons\\xihq-update\\';
 local function fresh()
     files, said, reloads, spawned, procs, clock, now, busy, importing, failRename = {}, {}, 0, {}, {}, 0, 1000000, false, false, nil;
+    loadedDll, pid = nil, '100';
     up.root = function () return ROOT; end
     up.fs = {
         exists = function (p)
@@ -159,6 +161,8 @@ local function fresh()
     up.reload = function () reloads = reloads + 1; end
     up.busy = function () return busy; end
     up.importing = function () return importing; end
+    up.dllLoaded = function (p) return loadedDll ~= nil and p == loadedDll; end
+    up.pid = function () return pid; end
     up.spawn = function (program, args)
         spawned[#spawned + 1] = { program = program, args = args };
         local h = { n = #spawned };
@@ -583,6 +587,119 @@ test('XIV import: started off the game thread; one Windows will not start is a f
     eq(st.message:find('antivirus', 1, true) ~= nil, true);
     eq(#imp.launched, 0, 'let go');
     package.loaded['modules.ui.xivimport'] = nil;
+end);
+
+-- ---------------------------------------------------------------- bin\*.dll (loaded into the game until it closes)
+
+local DLL = ADDON .. 'bin\\xihq_scene.dll';
+-- 0.9.0 -> 0.9.1 with the scene DLL: in the zip (new), and maybe in the add-on already (old)
+local function withDll(old, new)
+    local st = staged091();
+    st[WORK .. 'staging.txt'] = 'bin/xihq_scene.dll\nlib/a.lua\nlib/new.lua\ntools/xihq-xivimport.exe\nxihq.lua\n';
+    st[WORK .. 'staging\\bin\\xihq_scene.dll'] = new;
+    if old then
+        files[DLL] = old;
+        st[WORK .. 'current.txt'] = 'bin/xihq_scene.dll\nlib/a.lua\nlib/old.lua\ntools/xihq-xivimport.exe\nxihq.lua\n';
+    end
+    return st;
+end
+local function updateWith(st)
+    up.available, up.ready = nil, nil;   -- nothing found by an earlier test
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.slash({ '/xihq', 'update' });
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    finish(0, 'done', H, st);
+end
+-- the new version's load after the reload: its lines
+local function reloaded()
+    said = {};
+    up.init({ check = true, prerelease = true }, '0.9.1');
+    return said;
+end
+
+test('dll: only the add-on\'s own bin\\*.dll counts', function ()
+    eq(up.isDll('bin/xihq_scene.dll'), true);
+    eq(up.isDll('BIN/Xihq_Scene.DLL'), true);
+    eq(up.isDll('bin/sub/x.dll'), false);
+    eq(up.isDll('tools/x.dll'), false);
+    eq(up.isDll('bin/x.lua'), false);
+end);
+
+test('dll: 0.9.2.x -> 0.9.3, none there yet: a plain new file, no restart', function ()
+    fresh();
+    loadedDll = DLL;
+    updateWith(withDll(nil, 'dll-new'));
+    eq(reloads, 1);
+    eq(files[DLL], 'dll-new');
+    local lines = reloaded();
+    eq(lines[1], 'Updated 0.9.0 -> 0.9.1. /xihq update rollback to undo.');
+    eq(#lines, 1, 'no restart line: ' .. table.concat(lines, ' | '));
+end);
+
+test('dll: loaded and changed: moved into the backup like any file; restart to finish', function ()
+    fresh();
+    loadedDll = DLL;
+    updateWith(withDll('dll-old', 'dll-new'));
+    eq(files[DLL], 'dll-new');
+    eq(files[WORK .. up.state.backup_dir .. '\\bin\\xihq_scene.dll'], 'dll-old', 'kept for a rollback');
+    local lines = reloaded();
+    eq(lines[2], 'Restart the game to finish the update.');
+    eq(up.state.restart, '100', 'still due in this run');
+end);
+
+test('dll: changed but never loaded, or loaded and the same: no restart', function ()
+    fresh();
+    updateWith(withDll('dll-old', 'dll-new'));
+    eq(#reloaded(), 1);
+    fresh();
+    loadedDll = DLL;
+    updateWith(withDll('dll-same', 'dll-same'));
+    eq(#reloaded(), 1);
+end);
+
+test('dll: a restart still due carries to the next update in the same run, not to the next run', function ()
+    fresh();
+    up.state = {};
+    files[WORK .. 'state.txt'] = 'restart=100\n';
+    loadedDll = DLL;
+    updateWith(withDll('dll-new', 'dll-new'));   -- the file is new, the one running is still the old one
+    local lines = reloaded();
+    eq(lines[#lines], 'Restart the game to finish the update.');
+    fresh();
+    files[WORK .. 'state.txt'] = 'restart=99\n';   -- the game was restarted since
+    pid = '100';
+    up.init({ check = true }, '0.9.1');
+    eq(up.state.restart, nil);
+end);
+
+test('dll: one that won\'t move is left (the update goes on) and the player is told', function ()
+    fresh();
+    loadedDll = DLL;
+    failRename = ADDON .. 'bin';
+    updateWith(withDll('dll-old', 'dll-new'));
+    eq(reloads, 1, 'the update went in');
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.1';");
+    eq(files[DLL], 'dll-old', 'left where it was');
+    local lines = reloaded();
+    eq(lines[2], "Couldn't replace bin/xihq_scene.dll (in use). Install the zip by hand to finish.");
+end);
+
+test('dll: any other file that won\'t move still stops the update, nothing changed', function ()
+    fresh();
+    failRename = ADDON .. 'lib';
+    updateWith(withDll('dll-old', 'dll-new'));
+    eq(reloads, 0);
+    eq(files[DLL], 'dll-old');
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';");
+end);
+
+test('dll: rollback after an update with a changed DLL puts the old one back', function ()
+    fresh();
+    loadedDll = DLL;
+    updateWith(withDll('dll-old', 'dll-new'));
+    reloaded();
+    up.rollback();
+    eq(files[DLL], 'dll-old');
 end);
 
 return results;

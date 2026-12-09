@@ -165,11 +165,17 @@ end
 local function win(rel) return (rel:gsub('/', '\\')); end
 local function dirOf(p) return p:match('^(.*)\\[^\\]*$'); end
 
+---A DLL of the add-on's own (bin\*.dll, e.g. bin\xihq_scene.dll): loaded into the game until it closes. Windows
+---lets a loaded DLL be moved (it goes into the backup like any file) but not deleted or written over; one that
+---still won't move is left where it is, its new one in staging, and the update goes on (M.swap's skipped).
+function M.isDll(rel) return rel:lower():gsub('\\', '/'):match('^bin/[^/]+%.dll$') ~= nil; end
+
 ---Moves the add-on's files (current, relative) into out, then incoming's from src into the add-on folder.
----A file already where an incoming one goes is moved into out too. Any move that fails undoes every move made.
----Returns true and the files now in out, or false and the file that wouldn't move.
+---A file already where an incoming one goes is moved into out too. Any move that fails undoes every move made,
+---except a DLL's (M.isDll): that one is left as it is. Returns true, the files now in out and the DLLs left
+---(their new ones not put in), or false and the file that wouldn't move.
 function M.swap(addonDir, current, src, incoming, out)
-    local fs, moved, outList, inOut = M.fs, {}, {}, {};
+    local fs, moved, outList, inOut, skipped, skip = M.fs, {}, {}, {}, {}, {};
     local function mv(a, b)
         local d = dirOf(b);
         if d then fs.mkdirs(d); end
@@ -186,14 +192,21 @@ function M.swap(addonDir, current, src, incoming, out)
         outList[#outList + 1] = rel;
         return true;
     end
+    local function stuck(rel)
+        if not M.isDll(rel) then return false; end
+        if not skip[rel:lower()] then skip[rel:lower()] = true; skipped[#skipped + 1] = rel; end
+        return true;
+    end
     for _, rel in ipairs(current or {}) do
-        if fs.exists(addonDir .. win(rel)) and not toOut(rel) then undo(); return false, rel; end
+        if fs.exists(addonDir .. win(rel)) and not toOut(rel) and not stuck(rel) then undo(); return false, rel; end
     end
     for _, rel in ipairs(incoming or {}) do
-        if fs.exists(addonDir .. win(rel)) and not toOut(rel) then undo(); return false, rel; end
-        if not mv(src .. win(rel), addonDir .. win(rel)) then undo(); return false, rel; end
+        if not skip[rel:lower()] then
+            if fs.exists(addonDir .. win(rel)) and not toOut(rel) and not stuck(rel) then undo(); return false, rel; end
+            if not skip[rel:lower()] and not mv(src .. win(rel), addonDir .. win(rel)) then undo(); return false, rel; end
+        end
     end
-    return true, outList;
+    return true, outList, skipped;
 end
 
 -- ---------------------------------------------------------------- stand-ins (replaced by the tests)
@@ -233,6 +246,20 @@ M.clock = function () return os.clock(); end
 M.say   = function (m) local chat = require('chat'); print(chat.header('XIHQ'):append(chat.message(m))); end
 M.decode = function (text) return require('json').decode(text); end
 M.reload = function () AshitaCore:GetChatManager():QueueCommand(1, '/addon reload xihq'); end
+---Whether the DLL at path is loaded into the game (Windows keeps the path it was loaded from, moved or not).
+M.dllLoaded = function (path)
+    local ffi = require('ffi');
+    pcall(ffi.cdef, 'void* xihq_up_GetModuleHandleA(const char* name) __asm__("GetModuleHandleA");');
+    local ok, h = pcall(function () return ffi.C.xihq_up_GetModuleHandleA(path); end);
+    return ok and h ~= nil;
+end
+---The game's process: a restart still due is kept for it (state.restart).
+M.pid = function ()
+    local ffi = require('ffi');
+    pcall(ffi.cdef, 'uint32_t xihq_up_GetCurrentProcessId(void) __asm__("GetCurrentProcessId");');
+    local ok, id = pcall(function () return ffi.C.xihq_up_GetCurrentProcessId(); end);
+    return ok and tostring(id) or '';
+end
 M.importing = function ()
     local ok, r = pcall(function () return require('modules.ui.xivimport').running(); end);
     return ok and r == true;
@@ -474,7 +501,14 @@ local function install(srcDir, incoming, current, fromVer, toVer, verb, noReload
     local n = 0;
     while M.fs.exists(wf('backup-' .. tag)) or M.fs.exists(wf('trash-' .. tag)) do n = n + 1; tag = stamp() .. '-' .. n; end
     local outName = 'backup-' .. tag;
-    local ok, res = M.swap(M.addonDir(), current, srcDir, incoming, wf(outName .. '\\'));
+    -- a DLL the game has loaded keeps running until it closes: changed, or already due this run, a restart
+    local restart = M.state.restart ~= nil and M.state.restart ~= '' and M.state.restart == M.pid();
+    for _, rel in ipairs(incoming) do
+        local here = M.addonDir() .. win(rel);
+        if M.isDll(rel) and M.fs.exists(here) and M.dllLoaded(here)
+            and M.fs.read(here) ~= M.fs.read(srcDir .. win(rel)) then restart = true; end
+    end
+    local ok, res, stuckDlls = M.swap(M.addonDir(), current, srcDir, incoming, wf(outName .. '\\'));
     if not ok then
         M.say(("Update: couldn't move %s (in use?). Nothing changed."):format(tostring(res)));
         return false;
@@ -486,7 +520,9 @@ local function install(srcDir, incoming, current, fromVer, toVer, verb, noReload
     M.state.skip = verb == 'rollback' and fromVer or nil;
     M.fs.write(wf('backup.txt'), table.concat(res, '\n') .. '\n');
     M.fs.write(wf('installed.txt'), table.concat(incoming, '\n') .. '\n');
-    M.fs.write(wf('updated.txt'), ('%s\n%s\n%s\n'):format(verb, fromVer, toVer));
+    M.state.restart = restart and M.pid() or nil;
+    local after = (stuckDlls and #stuckDlls > 0) and ('stuck ' .. stuckDlls[1]) or (restart and 'restart' or '');
+    M.fs.write(wf('updated.txt'), ('%s\n%s\n%s\n%s\n'):format(verb, fromVer, toVer, after));
     pcall(M.saveState);
     M.ready, M.available = nil, nil;
     if noReload then
@@ -579,17 +615,25 @@ function M.init(s, version, say, save)
     if save then M.save = save; end
     M.job, M.ready, M.checkedThisLoad = nil, nil, false;
     pcall(M.loadState);
+    -- a restart due from another run of the game: done
+    if M.state.restart and M.state.restart ~= M.pid() then M.state.restart = nil; pcall(M.saveState); end
     -- what the last check found, still newer than this
     if M.state.latest and M.compare(M.state.latest, M.current) > 0 then M.available = { version = M.state.latest }; end
     -- just updated or rolled back: one line
     local note = M.fs.read(wf('updated.txt'));
     if note then
         M.fs.remove(wf('updated.txt'));
-        local verb, from, to = note:match('^(%a+)\n([^\n]*)\n([^\n]*)');
+        local verb, from, to, after = note:match('^(%a+)\n([^\n]*)\n([^\n]*)\n?([^\n]*)');
         if verb == 'update' then
             M.say(('Updated %s -> %s. /xihq update rollback to undo.'):format(from, to));
         elseif verb == 'rollback' then
             M.say(('Back on %s.'):format(to));
+        end
+        local dll = (after or ''):match('^stuck (.+)$');
+        if dll then
+            M.say(("Couldn't replace %s (in use). Install the zip by hand to finish."):format(dll));
+        elseif after == 'restart' and verb then
+            M.say(('Restart the game to finish the %s.'):format(verb));
         end
     end
 end
