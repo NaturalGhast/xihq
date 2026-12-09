@@ -178,6 +178,10 @@ function M.settingsChanged(settings)
     require('modules.ui.zoning').S = settings;
     require('modules.ui.windows.loot').S = settings;
     ptradeOn(settings);
+    -- the game controls XIHQ takes over with these settings (Confirm, Tab, '-': M.owns): the keys were built
+    -- before them on a settings switch (a login), from the ones before
+    local keys = package.loaded['modules.keys.init'];
+    if keys and keys.rebuild then pcall(keys.rebuild); end
 end
 
 ---Unloading: a trade going on is canceled.

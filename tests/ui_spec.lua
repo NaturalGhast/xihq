@@ -10802,4 +10802,32 @@ test('System menu: as tall as its entries; on a short screen the wheel scrolls t
     if not ok then error(err, 0); end
 end);
 
+test("a character's settings with Use Confirm keybind on: Enter is Confirm's at once (keys rebuilt after the window settings)", function ()
+    local ffi = require('ffi');
+    local fired = {};
+    local realOwn, realAct, realBy = keys.ownActive, keys.onAction, keys.bypass;
+    keys.ownActive = ui.owns;
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.bypass = function () return false; end
+    local S = ui.S;
+    local wasC = rawget(S, 'confirm_target');
+    local function poll(list)
+        local buf = ffi.new('uint8_t[256]');
+        for _, k in ipairs(list) do buf[k] = 0x80; end
+        keys.key_state({ data_raw = buf });
+    end
+    -- the keys built from the settings before (the login screen's: off)
+    S.confirm_target = false;
+    keys.rebuild();
+    -- the character's: on; the window settings switch after the keys did
+    S.confirm_target = true;
+    ui.settingsChanged(S);
+    poll({ 0x1C }); poll({});
+    eq(fired[1], 'confirm', "Enter fires Confirm (it acts on the target)");
+    S.confirm_target = wasC;
+    ui.settingsChanged(S);
+    keys.ownActive, keys.onAction, keys.bypass = realOwn, realAct, realBy;
+    keys.rebuild();
+end);
+
 return results;
