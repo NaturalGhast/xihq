@@ -85,6 +85,31 @@ M.kept = {};
 
 ---Entity i's bones now (kept M.EVERY seconds, or every if given): list of { x, h, y }, nil when they can't be
 ---read or aren't round where it stands.
+-- A stray: a bone far out past the rest (one read off a model, a prop's), left out: further from the feet across
+-- than M.STRAY_K times where most of the bones reach (and at least M.STRAY_MIN yalms), or as far up or down. One
+-- such bone made a Mithra NPC's ring 6 yalms wide.
+M.STRAY_K, M.STRAY_MIN = 3, 2.5;
+
+---bones without strays (see M.STRAY_K), round feet at (x, y, z).
+function M.unstray(bones, x, y, z)
+    local dist, ups = {}, {};
+    for k, b in ipairs(bones) do
+        dist[k] = math.sqrt((b.x - x) ^ 2 + (b.y - y) ^ 2);
+        ups[k] = math.abs(z - b.h);
+    end
+    local sd, su = {}, {};
+    for k = 1, #bones do sd[k], su[k] = dist[k], ups[k]; end
+    table.sort(sd); table.sort(su);
+    local at = math.max(1, math.ceil(#bones * M.REACH_SHARE));
+    local farOut = math.max(M.STRAY_MIN, M.STRAY_K * sd[at]);
+    local farUp = math.max(M.STRAY_MIN, M.STRAY_K * su[at]);
+    local out = {};
+    for k, b in ipairs(bones) do
+        if dist[k] <= farOut and ups[k] <= farUp then out[#out + 1] = b; end
+    end
+    return out;
+end
+
 function M.get(i, every)
     if not i or i == 0 then return nil; end
     local t = M.sys.now();
@@ -100,6 +125,10 @@ function M.get(i, every)
                 if math.abs(b.x - x) > M.FAR or math.abs(b.y - y) > M.FAR or math.abs(b.h - z) > M.FAR then
                     bones = nil; break;
                 end
+            end
+            if bones then
+                bones = M.unstray(bones, x, y, z);
+                if #bones < 4 then bones = nil; end
             end
         end
     end

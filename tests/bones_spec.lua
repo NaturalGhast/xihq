@@ -45,6 +45,20 @@ test('bones are kept a moment, then read again; none when not round the entity',
     ok(B.get(7) == nil, 'far bones');
 end);
 
+test("a stray bone far out past the rest is left out (a Mithra NPC's ring was 6 yalms)", function ()
+    local x, y, z = 10, 20, -5;
+    local list = {};
+    for k = 0, 39 do list[#list + 1] = { x = x + 0.3 * math.cos(k), h = z - 1.6 * k / 39, y = y + 0.3 * math.sin(k) }; end
+    list[#list + 1] = { x = x + 5.9, h = z - 0.8, y = y };     -- out to the side
+    list[#list + 1] = { x = x, h = z - 7, y = y };             -- far over the head
+    local kept = B.unstray(list, x, y, z);
+    ok(#kept == 40, 'strays out: ' .. #kept);
+    -- a Wyvern's wings, an Ifrit's arms: a body that is wide all over keeps its bones
+    local wide = {};
+    for k = 0, 39 do wide[#wide + 1] = { x = x + (k % 4) * 0.6, h = z - 2 * k / 39, y = y }; end
+    ok(#B.unstray(wide, x, y, z) == 40, 'all kept');
+end);
+
 test('extents: top, a hovering body\'s low, reach', function ()
     world(20, 10, 20, -5, 0.8, 2.1);   -- a Wyvern: its body from 0.8 up to 2.1
     B.sys.now = function () return 50; end

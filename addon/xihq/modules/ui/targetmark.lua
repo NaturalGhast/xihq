@@ -684,13 +684,16 @@ end
 
 M.RING_K = 0.6;   -- the ring's radius: this share of the hitbox (or a person's 0.55), plus 0.15
 M.RING_MIN = 0.4;   -- the smallest ring (from bones: just past them)
+M.PERSON_RING = 1.2;   -- the largest a person's ring is (a Galka's, arms out, about 0.9)
 
 ---The ring's radius (yalms): from the bones; without them the hitbox, else the model's size, else a person's.
 function M.radius(e)
     local sh = M.shape(e);
     -- from the bones: as wide as the body is to each side (Carbuncle's tail, a hare's ears don't grow it);
     -- facing unknown, as far as most of them reach
-    if sh then return math.max(M.RING_MIN, math.min(6, (sh.across or sh.reach) + M.SHAPE_PAD)); end
+    if sh then
+        return math.max(M.RING_MIN, math.min(M.person(e) and M.PERSON_RING or 6, (sh.across or sh.reach) + M.SHAPE_PAD));
+    end
     local r;
     if (e.hitbox or 0) > 0.1 and e.hitbox < 15 then r = e.hitbox;
     elseif bit.band(e.spawn or 0, SPAWN_MOB) ~= 0 and (e.size or 0) > 0 then r = e.size * 0.9;

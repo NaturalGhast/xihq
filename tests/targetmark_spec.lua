@@ -268,6 +268,19 @@ test('every arrow one size: 0.16 yalms, 5 to 18 pixels, times the size setting',
     ok(math.abs(M.arrowWidth(60) - 19.2) < 1e-9, 'the size setting multiplies it');
 end);
 
+test("a person's ring from bones is never more than M.PERSON_RING", function ()
+    reset();
+    local savedBones = M.sys.bones;
+    local list = {};
+    for k = 0, 19 do list[#list + 1] = { x = 3 * math.cos(k), h = -1.6 * k / 19, y = 12 + 3 * math.sin(k) }; end
+    M.sys.bones = function () return list; end
+    M.shapes, M.settled = {}, {};
+    local who = { idx = 15, spawn = 0x02, race = 7, size = -1, hitbox = 0, x = 0, y = 12, z = 0, yaw = 0, name = 'B' };
+    eq(M.radius(who), M.PERSON_RING, 'capped');
+    M.sys.bones = savedBones;
+    M.shapes, M.settled = {}, {};
+end);
+
 test('a ??? the game does not draw: targeted, it still gets an arrow at its point', function ()
     reset();
     world[12] = { x = 0.5, y = 8, z = -0.5, spawn = 0x02, size = 0, hitbox = 0, race = 0, type = 0, name = '???' };
