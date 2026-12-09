@@ -154,7 +154,13 @@ end
 -- button may be let go over another window, or still be held there).
 local function setFront(f)
     if f == B.front then return; end
-    debug.log('buttons: window %s', f and 'in front' or 'in the background');
+    -- with /xihq debug on: where the cursor was, what was held, the last mouse message, the other program
+    local detail = '';
+    if debug.on then
+        local okD, d = pcall(function () return require('modules.camera.focuslog').detail(f); end);
+        detail = okD and d or (' (' .. tostring(d) .. ')');
+    end
+    debug.log('buttons: window %s%s', f and 'in front' or 'in the background', detail);
     B.front = f;
     -- with /xihq debug on: what the game holds a second after it is back (a stuck state shows in the log)
     if f and debug.on then B.snapAt = B.sys.now() + 1; end
@@ -218,6 +224,7 @@ end
 ---activated it (by the time its press arrives the window is in front already). The cursor reached the window
 ---over it, so its moves say it was in the background even if the game draws no frames there.
 function B.activation(e)
+    if debug.on then pcall(function () require('modules.camera.focuslog').mouse(e.message); end); end
     if not B.on then return false; end
     local msg = e.message;
     local d = DOWN[msg];
@@ -420,6 +427,7 @@ local UP_FRAMES = 3;
 
 function B.frame()
     setFront(front());
+    if not B.front and debug.on then pcall(function () require('modules.camera.focuslog').watch(); end); end
     if B.front and B.on then sendOwed(); closeClickMenu(); end
     local a = B.actL;
     if a and B.on then
