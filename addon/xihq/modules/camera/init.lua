@@ -1014,6 +1014,15 @@ M.LOCK_SWING = LOCK_SWING;
 -- from 6.4 to 3.1 yalms). Only a move under LOCK_ACROSS yalms off the line is read, locked on.
 local LOCK_ACROSS = 0.5;
 M.LOCK_ACROSS = LOCK_ACROSS;
+-- The game pulling the camera in again, by about as much, from just where it put it last frame (the camera held
+-- there): no wall, which would have left it there, but the game's own steady pull, learnt as its nudge at once. And
+-- a big steady pull wobbles with the frame: a wall is then a pull NUDGE_SLACK of it further in, not WALL_PULL. (A
+-- camtrace, 2026-12-09, in the open after a lock-on: the game pulled the camera in 0.2 to 0.5 yalm every frame,
+-- wherever it was written; each frame read as a new wall, the nudge never learnt, and the view went from 5.25
+-- yalms into the head in a second, and again after every turn brought it back out.)
+local CHASE_LIKE = 0.5;    -- how alike two pulls are: within this share of the last
+local NUDGE_SLACK = 0.5;
+M.CHASE_LIKE, M.NUDGE_SLACK = CHASE_LIKE, NUDGE_SLACK;
 local NEAR_SPEED = 10;    -- and no faster than this
 local VIEW_TURN  = 0.01;  -- radians of turn, yalms of zoom or of the character moving that change the view
 M.VIEW_TURN = VIEW_TURN;
@@ -1143,10 +1152,16 @@ local function apply(phase)
             elseif O.nudge == nil then
                 wall = pull < -BIG_PULL;
                 if not wall then O.nudge = math.min(pull, 0); end
+            elseif O.wallPull and O.near and math.abs(wd - O.near) < 0.05 and pull < -WALL_PULL
+                and math.abs(pull - O.wallPull) <= CHASE_LIKE * -O.wallPull then
+                wall = false;   -- pulled in again from where the game put it: its steady pull
+                O.nudge = pull;
+                if debug.on then debug.log('collision: the game pulls the camera in %.2f again from where it put it: its own pull, no wall', -pull); end
             else
-                wall = pull - O.nudge < -WALL_PULL;
+                wall = pull - O.nudge < -math.max(WALL_PULL, NUDGE_SLACK * -O.nudge);
                 if not wall then O.nudge = math.min(0, O.nudge + (pull - O.nudge) * NUDGE_EASE); end
             end
+            O.wallPull = wall and pull or nil;
             -- The game moving it well out from where it was held in: there is room there. It comes out to just short
             -- of that and eases on from there, turned or not (it stayed at the head, the game pushing it out to 2.8
             -- every frame, until the view changed).

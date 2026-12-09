@@ -2396,6 +2396,42 @@ test("walls: the game's lock camera on lock-on, and moving the camera every fram
     camera.O.nudge, camera.O.lockWas, camera.O.lockSwing = nil, nil, nil;
 end);
 
+-- A camtrace (2026-12-09), the user "out in the open": after a lock-on the game pulled the camera in 0.2 to 0.5
+-- yalm every frame wherever it was written (more the farther out), and each frame read as a new wall: the view
+-- ratcheted from 5.25 yalms into the head in a second.
+test("walls: the game pulling the camera in every frame wherever it is, in the open, is no wall; a real one still is", function ()
+    fresh(0, 0.3);
+    buttons[2] = true; mouse(0x204); camera.update();
+    buttons[2] = nil; mouse(0x205);
+    for _ = 1, 30 do                                                -- the open: the game leaves it alone
+        clock = clock + 1 / 80;
+        camera.update(); camera.beginScene(true); camera.endScene(true);
+    end
+    eq(camera.O.near, nil, 'in the open: free');
+    camera.O.dist = 5.25;                                           -- as in the trace
+    local held = camera.O.dist;
+    local least = math.huge;
+    for i = 1, 240 do
+        clock = clock + 1 / 80;
+        camera.update(); camera.beginScene(true);
+        local c, f = getCam();
+        local yaw, pitch, d = orbit.angles(c, f);
+        local pull = (0.13 + 0.09 * d) * (1 + 0.35 * math.sin(i * 1.7));   -- its pull, unsteady
+        setCam(orbit.position(f, yaw, pitch, d - pull), f);
+        camera.endScene(true);
+        least = math.min(least, camera.O.near or held);
+    end
+    eq(least > held - 1, true, ('never drawn in by it (in to %.2f of %.2f)'):format(least, held));
+    camera.update(); camera.beginScene(true);
+    local c, f = getCam();
+    local yaw, pitch, d = orbit.angles(c, f);
+    setCam(orbit.position(f, yaw, pitch, d - 3), f);                -- a wall, straight in
+    camera.endScene(true);
+    eq(camera.O.near ~= nil and camera.O.near < held - 2, true, 'a wall is still one');
+    camera.O.near, camera.O.pullView, camera.O.wallAt, camera.O.wallPull = nil, nil, nil, nil;
+    camera.O.nudge = nil;
+end);
+
 -- A camtrace (2026-12-09): the pad's stick panning locked on, the game's lock camera 5 yalms to the side of the
 -- camera held and a little nearer the head, read as a wall frame after frame: the view pulled in from 6.4 to 3.1.
 test("walls: locked on, the game's lock camera off to the side is no wall, however near; straight in still is", function ()
