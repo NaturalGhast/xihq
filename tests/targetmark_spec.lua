@@ -549,10 +549,23 @@ test('a ground height far below the slope (the search missing) does not pull the
         if math.abs(a - math.pi) < 0.1 then return z - 0.6; end
         return z;
     end);
-    ok(math.abs(zf(math.pi)) < 0.05, 'a lone spike smoothed: ' .. zf(math.pi));
-    -- a real slope is kept
+    ok(math.abs(zf(math.pi) + M.RING_LIFT) < 0.05, 'a lone spike smoothed: ' .. zf(math.pi));
+    -- a real slope is kept (the ring a little over it)
     zf = at(slope);
-    ok(math.abs(zf(0) - 0.2) < 0.01, 'the slope kept');
+    ok(math.abs(zf(0) - (0.2 - M.RING_LIFT)) < 0.01, 'the slope kept');
+end);
+
+test("a step or ledge round the ring: the ring lies at the target's own height there, not tilted to it", function ()
+    M.sys.floor = function (x, z, y) if x > 1.5 then return z + 0.5; end return z + 0.1; end
+    M.grounds = {};
+    local zf = M.ground('step', 1, 12, 0, 1, 0);
+    ok(math.abs(zf(0) - (0 - M.RING_LIFT)) < 1e-6, 'past the margin: its own height: ' .. zf(0));
+    ok(math.abs(zf(math.pi) - (0.1 - M.RING_LIFT)) < 1e-6, 'within it: the ground: ' .. zf(math.pi));
+    -- no zone mesh: flat at its height, lifted
+    M.sys.floor = function () return nil; end
+    M.grounds = {};
+    zf = M.ground('none', 1, 12, 0, 1, 0);
+    ok(math.abs(zf(1) + M.RING_LIFT) < 1e-6, 'flat');
 end);
 
 test('a wall between the camera and part of the ring (a fence) hides that part; the arrow stays', function ()

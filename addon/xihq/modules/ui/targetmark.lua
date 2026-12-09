@@ -31,20 +31,37 @@ local SPAWN_MOB, SPAWN_PET = 0x10, 0x100;
 
 local function mm() return AshitaCore:GetMemoryManager(); end
 
--- Where the drawn model stands: the model's own copy of its place (x, height, y at +0x34; the copy the game
--- draws from, as found for the jump), taken only while it agrees with the entity's place.
-M.MODEL_POS = 0x34;
+-- Where the drawn model stands (x, height, y), taken only while it agrees with the entity's place (the entity's
+-- own is where the game predicts it, ahead of the model while it runs). Everyone: where the model is drawn
+-- (+0x678); doors, lifts and lamps: the model's own place (+0x34), which is theirs. (Both offsets as TargetRing
+-- has them: Broguypal's FFXIV-inspired target ring for Windower, BSD 3-Clause.) M.posFrom = 'model': +0x34 for
+-- everyone (/xihq targetmark pos, to compare).
+M.MODEL_POS, M.RENDER_POS = 0x34, 0x678;
+M.posFrom = 'render';
+local THING_TYPES = { [3] = true, [4] = true };   -- (as M.OBJECT_TYPES, below)
+local function readAt(actor, off)
+    local okR, mx, mz, my = pcall(function ()
+        local rf = ashita.memory.read_float;
+        return rf(actor + off), rf(actor + off + 4), rf(actor + off + 8);
+    end);
+    if okR and type(mx) == 'number' and type(mz) == 'number' and type(my) == 'number'
+        and mx == mx and mz == mz and my == my then
+        return mx, my, mz;
+    end
+    return nil;
+end
 local function place(ent, i)
     local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
     local ok, actor = pcall(function () return ent:GetActorPointer(i); end);
     if ok and actor and actor ~= 0 then
-        local okR, mx, mz, my = pcall(function ()
-            local rf = ashita.memory.read_float;
-            return rf(actor + M.MODEL_POS), rf(actor + M.MODEL_POS + 4), rf(actor + M.MODEL_POS + 8);
-        end);
-        if okR and mx and mx == mx and mz == mz and my == my and math.abs(mx - x) < 1.5 and math.abs(my - y) < 1.5
-            and math.abs(mz - z) < 4 then
-            return mx, my, mz;
+        local okT, kind = pcall(function () return ent:GetType(i); end);
+        local offs = (M.posFrom == 'model' or (okT and THING_TYPES[tonumber(kind) or -1])) and { M.MODEL_POS }
+            or { M.RENDER_POS, M.MODEL_POS };
+        for _, off in ipairs(offs) do
+            local mx, my, mz = readAt(actor, off);
+            if mx and math.abs(mx - x) < 1.5 and math.abs(my - y) < 1.5 and math.abs(mz - z) < 4 then
+                return mx, my, mz;
+            end
         end
     end
     return x, y, z;
@@ -109,6 +126,18 @@ M.sys = {
             end
         end
         return nil;
+    end,
+    ---For the probe: where entity i is by each reckoning, as text (the entity's; the model's +0x34; drawn +0x678).
+    places = function (i)
+        local ent = mm():GetEntity();
+        local function f(x, y, z) return x and ('%.2f %.2f %.2f'):format(x, z, y) or '?'; end
+        local out = { 'entity ' .. f(ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i)) };
+        local ok, actor = pcall(function () return ent:GetActorPointer(i); end);
+        if ok and actor and actor ~= 0 then
+            out[#out + 1] = '+34 ' .. f(readAt(actor, M.MODEL_POS));
+            out[#out + 1] = '+678 ' .. f(readAt(actor, M.RENDER_POS));
+        end
+        return table.concat(out, ', ');
     end,
     ---The model of entity i (its address; 0: none).
     actor = function (i) return mm():GetEntity():GetActorPointer(i) or 0; end,
@@ -378,7 +407,7 @@ end
 -- cursor goes (a door's middle, a ??? on a wall), not over a head. The types, as seen in game: 0 a player, 1 an
 -- NPC dressed as one, 2 a model (every monster, a Moogle, a chocobo), 3 a door ("Door:Chocobo Stables"); 4 is
 -- taken for a lift (not seen yet).
-M.OBJECT_TYPES = { [3] = true, [4] = true };
+M.OBJECT_TYPES = THING_TYPES;
 M.ARROW_W = 0.16;   -- every arrow's size (half its width), yalms: smaller far off, at least 5 and at most 18 pixels
 M.OBJECT_GAP = 0.08;     -- yalms between the arrow's point and the thing's
 M.OBJECT_PULL = 0.5;     -- yalms toward the camera the wall test looks from (the point is on its own face)
@@ -755,6 +784,11 @@ M.GROUND_N = 16;       -- heights round a ring, laid on the ground between them 
 M.GROUND_SPAN = 1.5;   -- yalms up and down from the feet the ground is looked for
 M.GROUND_SLOPE = 0.7;  -- the most the ground rises or falls a yalm out from the feet (heights past it: none)
 M.GROUND_EVERY = 1;    -- seconds a ring's ground is kept while its target stands still
+-- A height round the ring further than this from the target's own (where its model is drawn) is not taken: the
+-- ring lies at the target's height there (lifted M.RING_LIFT), not tilted up or down to it. (As TargetRing, which
+-- lays its ring at the drawn model's height: the zone mesh can be a step, a ledge or a wall's foot.)
+M.GROUND_TRUST = 0.25;
+M.RING_LIFT = 0.05;    -- yalms the ring lies over the ground
 M.grounds = {};
 
 ---The ground round (x, y) at radius r: a function from an angle to a height, from M.GROUND_N heights
@@ -773,6 +807,7 @@ function M.ground(key, x, y, z, r, t)
             local ok, h = pcall(M.sys.floor, x + math.cos(a) * r, z, y + math.sin(a) * r);
             h = ok and tonumber(h) or nil;
             if h and math.abs(h - z) > far then h = nil; end
+            if h and math.abs(h - z) > M.GROUND_TRUST then h = z; end
             raw[i] = h;
             if h then found = found + 1; end
         end
@@ -795,13 +830,14 @@ function M.ground(key, x, y, z, r, t)
         end
         M.grounds[key] = g;
     end
-    if g.none then return nil; end
+    local lift = M.RING_LIFT;
+    if g.none then return function () return z - lift; end; end
     local n, h = M.GROUND_N, g.h;
     return function (a)
         local f = (a / (2 * math.pi)) % 1 * n;
         local i = math.floor(f);
         local w = f - i;
-        return h[i % n] * (1 - w) + h[(i + 1) % n] * w;
+        return h[i % n] * (1 - w) + h[(i + 1) % n] * w - lift;
     end;
 end
 
@@ -1441,8 +1477,9 @@ function M.probe()
     local body = s and (s.u0 and ('%.2f..%.2f along, %.2f..%.2f across'):format(s.u0, s.u1, s.w0, s.w1)
         or ('%.2f long, %.2f wide each way'):format(s.a, s.b)) or 'outline';
     body = body .. (sh and ' (bones)' or ' (no bones: tables)');
-    return ('Target markers: game arrow %s%s; %d type %s door %s%s%s spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
-        :format(game, held and ' (used)' or ' (not used)', main, tostring(e.type), tostring(e.door), e.undrawn and ' (not drawn)' or '',
+    local okW, where = pcall(M.sys.places or function () return '?'; end, main);
+    return ('Target markers: place from %s (%s); game arrow %s%s; %d type %s door %s%s%s spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
+        :format(M.posFrom, okW and tostring(where) or '?', game, held and ' (used)' or ' (not used)', main, tostring(e.type), tostring(e.door), e.undrawn and ' (not drawn)' or '',
             M.object(e) and ' (a thing: arrow at its point, no ring)' or '', e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
             faces, from, M.height(e), M.radius(e), body,
             e.z or 0, e.posZ or e.z or 0, lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)',
@@ -1476,6 +1513,10 @@ function M.command(u, what, v)
     elseif what == 'opacity' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 1 then u.target_mark_alpha = tonumber(v);
     elseif what == 'probe' then return M.probe(), false;
     elseif what == 'bones' then return M.bones(), false;   -- (research: where the game keeps the bones)
+    elseif what == 'pos' and (v == 'render' or v == 'model') then   -- (research: which place the markers follow)
+        M.posFrom = v;
+        return ('Target markers: place from %s.'):format(v == 'render' and 'where the model is drawn (+0x678)'
+            or "the model's own (+0x34)"), false;
     elseif what == '' then changed = false;
     else
         return 'Usage: /xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1 | probe]', false;
