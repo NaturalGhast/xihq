@@ -389,125 +389,137 @@ void drawGuarded() {
     }
 }
 
-// ---------------------------------------------------------------- the readback test (step 0 for balloons)
-// Can the depth be asked, per point, what hides it? Each probe point is drawn as a 2x2 pixel, depth-tested,
-// into a render target of XIHQ's own (the game's depth kept bound), every kRbEvery scene draws; kRbLag draws
-// later those pixels are copied to system memory (CopyRects) and read. Times each step. A test only.
+// ---------------------------------------------------------------- what the depth hides (speech balloons)
+// Lua hands over probe points (round a balloon's anchor, each on its model's live place); at most every
+// kOccMinMs, while they keep coming, they are drawn as depth-tested 2x2 pixels into a lockable target of XIHQ's
+// own (the game's depth kept bound), and kOccLag scene draws later that target is locked and read: which were
+// seen. (CopyRects back from a target stalls 20-30 ms under XIris, a lockable target's lock about 4 ms: hence
+// that, and rarely.) The first failure turns it off for this load: Lua then decides by the zone's mesh as before.
 
 #pragma pack(push, 4)
-struct XsRb {
-    uint32_t cycles, drawn, copied, fails, failStep, lastHr;
-    float drawAvgMs, drawMaxMs, copyAvgMs, copyMaxMs, lockAvgMs, lockMaxMs;
-    uint32_t rtW, rtH, rtFormat, msType, n;
-    uint32_t onScreen[16], seen[16];
+struct XsProbe { uint32_t key, actor; float ax, ay, az; float ox, oy, oz; };   // anchor (as a batch's) + offset
+struct XsSeen { uint32_t key, state; };                                       // state: 0 off screen, 1 hidden, 2 seen
+struct XsOccStats {
+    uint32_t on, locks, fails, failStep, lastHr;
+    float lockAvgMs, lockMaxMs;
+    float gapLockMaxMs, gapMaxMs, gapAvgMs;   // the longest gap between scene draws after a lock; without one; avg
+    uint32_t gaps;
 };
 #pragma pack(pop)
-constexpr int kRbMax = 16;
-// The ways of reading back (xs_rbtest2's mode): 0 every 8 draws, copied 2 later (CopyRects); 1 every 16, copied 8
-// later; 2 drawn once, then that copied every 16 (the cost of a copy alone: nothing new to wait for); 3 a lockable
-// target, every 16, locked 8 later (no CopyRects).
-constexpr uint32_t kRbEveryOf[4] = { 8, 16, 16, 16 }, kRbLagOf[4] = { 2, 8, 8, 8 };
-uint32_t g_rbMode = 0;
-volatile LONG g_rbDrop = 0;   // a new mode: what was made for the last one let go first
-float g_rbP[kRbMax][3];
-volatile LONG g_rbN = 0;
-XsRb g_rb = {};
-IDirect3DTexture8* g_rbTex = nullptr;
-IDirect3DSurface8* g_rbRt = nullptr;
-IDirect3DSurface8* g_rbSys = nullptr;
-RECT g_rbRect[kRbMax];
-bool g_rbOn[kRbMax];
-int g_rbPendN = 0;
-uint32_t g_rbTick = 0;
-bool g_rbPending = false;
-double g_rbDraw = 0, g_rbCopy = 0, g_rbLock = 0;
-uint32_t g_rbCopyN = 0;
+static_assert(sizeof(XsProbe) == 32 && sizeof(XsSeen) == 8, "layout");
+constexpr int kOccMax = 64;
+constexpr uint32_t kOccLag = 8;        // scene draws between drawing the probes and locking them
+constexpr double kOccMinMs = 500;      // at most two locks a second
+constexpr uint32_t kOccStale = 30;     // probes not handed over again for this many scene draws: none
+constexpr double kOccIdleMs = 10000;   // none for this long: the target let go (a device reset then not blocked)
 
-void rbRelease() {
-    if (g_rbSys) { g_rbSys->Release(); g_rbSys = nullptr; }
-    if (g_rbRt) { g_rbRt->Release(); g_rbRt = nullptr; }
-    if (g_rbTex) { g_rbTex->Release(); g_rbTex = nullptr; }
-    g_rbPending = false;
+XsProbe g_op[kOccMax];
+int g_opN = 0;
+uint32_t g_opAge = kOccStale + 1;
+bool g_occOff = false;
+IDirect3DSurface8* g_occRt = nullptr;
+uint32_t g_occW = 0, g_occH = 0;
+RECT g_occRect[kOccMax];
+bool g_occIn[kOccMax];
+uint32_t g_occKey[kOccMax];
+int g_occPendN = 0;
+uint32_t g_occLagLeft = 0;
+bool g_occPending = false;
+XsSeen g_occRes[kOccMax];
+int g_occResN = 0;
+uint32_t g_occSerial = 0;
+LARGE_INTEGER g_occDrawAt = {}, g_occProbeAt = {}, g_lastCall = {};
+bool g_lockedLast = false;
+XsOccStats g_os = {};
+double g_lockSum = 0, g_gapSum = 0;
+
+double msBetween(const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
+    return (b.QuadPart - a.QuadPart) * 1000.0 / g_freq.QuadPart;
 }
 
-double msSince(const LARGE_INTEGER& t0) {
-    LARGE_INTEGER t1;
-    QueryPerformanceCounter(&t1);
-    return (t1.QuadPart - t0.QuadPart) * 1000.0 / g_freq.QuadPart;
+void occRelease() {
+    if (g_occRt) { g_occRt->Release(); g_occRt = nullptr; }
+    g_occPending = false;
 }
 
-int rbFail(int step, HRESULT hr) {
-    ++g_rb.fails; g_rb.failStep = (uint32_t)step; g_rb.lastHr = (uint32_t)hr;
-    return step;
+void occFail(int step, HRESULT hr) {
+    ++g_os.fails; g_os.failStep = (uint32_t)step; g_os.lastHr = (uint32_t)hr;
+    g_occOff = true;
+    occRelease();
 }
 
-// the probes drawn into XIHQ's own target with the game's depth: 0, or the step that failed
-int rbDraw() {
+// where a model is now: its live place when still near where Lua saw it (as anchorOf); false: Lua's
+bool liveAt(uint32_t actor, float& x, float& y, float& z) {
+    if (!actor) return false;
+    float lx, ly, lz;
+    __try {
+        const float* p = (const float*)(uintptr_t)(actor + 0x34);
+        lx = p[0]; ly = p[1]; lz = p[2];
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    if (!finite3(lx, ly, lz)) return false;
+    if (std::fabs(lx - x) > kAnchorNear || std::fabs(ly - y) > kAnchorNear || std::fabs(lz - z) > kAnchorNear) return false;
+    x = lx; y = ly; z = lz;
+    return true;
+}
+
+// the probes drawn into the lockable target with the game's depth
+void occDraw() {
     IDirect3DDevice8* d = g_dev;
-    LARGE_INTEGER t0;
-    QueryPerformanceCounter(&t0);
+    // every place read first, before any state is set
+    static float pt[kOccMax][3];
+    int n = g_opN;
+    for (int i = 0; i < n; ++i) {
+        float x = g_op[i].ax, y = g_op[i].ay, z = g_op[i].az;
+        liveAt(g_op[i].actor, x, y, z);
+        pt[i][0] = x + g_op[i].ox; pt[i][1] = y + g_op[i].oy; pt[i][2] = z + g_op[i].oz;
+        g_occKey[i] = g_op[i].key;
+    }
     D3DMATRIX view, proj;
     D3DVIEWPORT8 port;
     if (FAILED(d->GetTransform(D3DTS_VIEW, &view)) || FAILED(d->GetTransform(D3DTS_PROJECTION, &proj))
-        || FAILED(d->GetViewport(&port))) return rbFail(1, 0);
+        || FAILED(d->GetViewport(&port))) return;   // (not this time)
     IDirect3DSurface8 *oldRt = nullptr, *ds = nullptr;
     HRESULT hr = d->GetRenderTarget(&oldRt);
-    if (FAILED(hr) || !oldRt) return rbFail(1, hr);
+    if (FAILED(hr) || !oldRt) return;
     hr = d->GetDepthStencilSurface(&ds);
-    if (FAILED(hr) || !ds) { oldRt->Release(); return rbFail(1, hr); }
+    if (FAILED(hr) || !ds) { oldRt->Release(); return; }   // (no depth now: not this time)
     D3DSURFACE_DESC dd = {};
     ds->GetDesc(&dd);
-    g_rb.msType = (uint32_t)dd.MultiSampleType;
-    if (dd.MultiSampleType != D3DMULTISAMPLE_NONE) { oldRt->Release(); ds->Release(); return rbFail(8, 0); }
-    if ((g_rbTex || g_rbRt) && (g_rb.rtW != dd.Width || g_rb.rtH != dd.Height)) rbRelease();
-    if (g_rbMode == 3 && !g_rbRt) {
-        hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_rbRt);
-        if (FAILED(hr)) hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_rbRt);
-        if (FAILED(hr) || !g_rbRt) { g_rbRt = nullptr; oldRt->Release(); ds->Release(); return rbFail(2, hr); }
-        D3DSURFACE_DESC rd = {};
-        g_rbRt->GetDesc(&rd);
-        g_rb.rtW = dd.Width; g_rb.rtH = dd.Height; g_rb.rtFormat = (uint32_t)rd.Format;
+    if (dd.MultiSampleType != D3DMULTISAMPLE_NONE) { oldRt->Release(); ds->Release(); occFail(8, 0); return; }
+    if (g_occRt && (g_occW != dd.Width || g_occH != dd.Height)) occRelease();
+    if (!g_occRt) {
+        hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_occRt);
+        if (FAILED(hr)) hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_occRt);
+        if (FAILED(hr) || !g_occRt) { g_occRt = nullptr; oldRt->Release(); ds->Release(); occFail(2, hr); return; }
+        g_occW = dd.Width; g_occH = dd.Height;
     }
-    if (g_rbMode != 3 && !g_rbTex) {
-        hr = d->CreateTexture(dd.Width, dd.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_rbTex);
-        if (FAILED(hr)) hr = d->CreateTexture(dd.Width, dd.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8,
-            D3DPOOL_DEFAULT, &g_rbTex);
-        if (FAILED(hr) || !g_rbTex) { g_rbTex = nullptr; oldRt->Release(); ds->Release(); return rbFail(2, hr); }
-        g_rbTex->GetSurfaceLevel(0, &g_rbRt);
-        D3DSURFACE_DESC rd = {};
-        if (g_rbRt) g_rbRt->GetDesc(&rd);
-        g_rb.rtW = dd.Width; g_rb.rtH = dd.Height; g_rb.rtFormat = (uint32_t)rd.Format;
-        hr = d->CreateImageSurface(kRbMax * 2, 2, rd.Format, &g_rbSys);
-        if (FAILED(hr) || !g_rbSys) { g_rbSys = nullptr; rbRelease(); oldRt->Release(); ds->Release(); return rbFail(3, hr); }
-    }
-    if (g_rbMode == 2 && g_rb.drawn > 0) {   // (idle: the pixels drawn once, long done)
-        oldRt->Release(); ds->Release();
-        g_rbPending = true;
-        return 0;
-    }
-    // where each probe falls, and how deep
     xs::Mat vp = xs::mul(*(const xs::Mat*)&view, *(const xs::Mat*)&proj);
-    int n = (int)g_rbN;
-    if (n > kRbMax) n = kRbMax;
-    float pz[kRbMax], prhw[kRbMax];
-    D3DRECT clr[kRbMax];
+    float pz[kOccMax], prhw[kOccMax];
+    D3DRECT clr[kOccMax];
     int nc = 0;
     for (int i = 0; i < n; ++i) {
-        g_rbOn[i] = false;
-        xs::ClipV c = xs::toClip(vp, g_rbP[i][0], g_rbP[i][1], g_rbP[i][2], 0xFFFFFFFF, 0, 0);
+        g_occIn[i] = false;
+        xs::ClipV c = xs::toClip(vp, pt[i][0], pt[i][1], pt[i][2], 0xFFFFFFFF, 0, 0);
         xs::ScreenV sv;
         if (c.z < 0 || !xs::toScreen(c, (float)port.X, (float)port.Y, (float)port.Width, (float)port.Height, sv)) continue;
         LONG x = (LONG)sv.x, y = (LONG)sv.y;
-        if (x < (LONG)port.X || y < (LONG)port.Y || x + 2 > (LONG)(port.X + port.Width) || y + 2 > (LONG)(port.Y + port.Height)) continue;
-        g_rbOn[i] = true;
-        g_rbRect[i] = { x, y, x + 2, y + 2 };
+        if (x < (LONG)port.X || y < (LONG)port.Y || x + 2 > (LONG)(port.X + port.Width) || y + 2 > (LONG)(port.Y + port.Height)
+            || x + 2 > (LONG)g_occW || y + 2 > (LONG)g_occH) continue;
+        g_occIn[i] = true;
+        g_occRect[i] = { x, y, x + 2, y + 2 };
         pz[i] = sv.z; prhw[i] = sv.rhw;
         clr[nc++] = { x, y, x + 2, y + 2 };
     }
-    hr = d->SetRenderTarget(g_rbRt, ds);
-    if (FAILED(hr)) { oldRt->Release(); ds->Release(); return rbFail(4, hr); }
+    g_occPendN = n;
+    if (nc == 0) {   // none on the screen: nothing to wait for
+        oldRt->Release(); ds->Release();
+        g_occPending = true; g_occLagLeft = 1;
+        return;
+    }
+    hr = d->SetRenderTarget(g_occRt, ds);
+    if (FAILED(hr)) { oldRt->Release(); ds->Release(); occFail(4, hr); return; }
     d->SetViewport(&port);
-    if (nc) d->Clear(nc, clr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+    d->Clear(nc, clr, D3DCLEAR_TARGET, 0, 1.0f, 0);
     Saved sv;
     save(d, sv);
     common(d);
@@ -518,8 +530,8 @@ int rbDraw() {
     d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2);
     d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
     for (int i = 0; i < n; ++i) {
-        if (!g_rbOn[i]) continue;
-        const RECT& r = g_rbRect[i];
+        if (!g_occIn[i]) continue;
+        const RECT& r = g_occRect[i];
         float x0 = (float)r.left, y0 = (float)r.top, x1 = (float)r.right, y1 = (float)r.bottom;
         xs::ScreenV q[6] = {
             { x0, y0, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 }, { x1, y0, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 },
@@ -531,94 +543,87 @@ int rbDraw() {
     hr = d->SetRenderTarget(oldRt, ds);
     d->SetViewport(&port);
     oldRt->Release(); ds->Release();
-    if (FAILED(hr)) return rbFail(9, hr);   // (the game's own target not put back)
-    double ms = msSince(t0);
-    g_rbDraw += ms; if (ms > g_rb.drawMaxMs) g_rb.drawMaxMs = (float)ms;
-    ++g_rb.drawn;
-    g_rbPendN = n;
-    g_rbPending = true;
-    return 0;
+    if (FAILED(hr)) { occFail(9, hr); return; }
+    g_occPending = true;
+    g_occLagLeft = kOccLag;
 }
 
-// those pixels copied to system memory and read: 0, or the step that failed
-int rbRead() {
-    IDirect3DDevice8* d = g_dev;
-    g_rbPending = false;
-    RECT src[kRbMax];
-    POINT dst[kRbMax];
-    int idx[kRbMax], k = 0;
-    for (int i = 0; i < g_rbPendN; ++i) {
-        if (!g_rbOn[i]) continue;
-        src[k] = g_rbRect[i]; dst[k] = { k * 2, 0 }; idx[k] = i; ++k;
-        ++g_rb.onScreen[i];
-    }
-    ++g_rb.cycles;
-    if (k == 0) return 0;
-    LARGE_INTEGER t0;
-    if (g_rbMode == 3) {
-        // the lockable target itself: the box round every probe, locked once
-        RECT u = src[0];
-        for (int j = 1; j < k; ++j) {
-            if (src[j].left < u.left) u.left = src[j].left;
-            if (src[j].top < u.top) u.top = src[j].top;
-            if (src[j].right > u.right) u.right = src[j].right;
-            if (src[j].bottom > u.bottom) u.bottom = src[j].bottom;
+// the target locked and read (the box round every probe on the screen, once); true when it locked
+bool occRead() {
+    g_occPending = false;
+    int k = 0;
+    RECT u = {};
+    for (int i = 0; i < g_occPendN; ++i) {
+        if (!g_occIn[i]) continue;
+        const RECT& r = g_occRect[i];
+        if (k++ == 0) u = r;
+        else {
+            if (r.left < u.left) u.left = r.left;
+            if (r.top < u.top) u.top = r.top;
+            if (r.right > u.right) u.right = r.right;
+            if (r.bottom > u.bottom) u.bottom = r.bottom;
         }
+    }
+    uint8_t state[kOccMax] = {};
+    bool locked = false;
+    if (k > 0 && g_occRt) {
+        LARGE_INTEGER t0, t1;
         QueryPerformanceCounter(&t0);
         D3DLOCKED_RECT lr = {};
-        HRESULT hr = g_rbRt->LockRect(&lr, &u, D3DLOCK_READONLY);
-        double ms = msSince(t0);
-        g_rbLock += ms; if (ms > g_rb.lockMaxMs) g_rb.lockMaxMs = (float)ms;
-        if (FAILED(hr) || !lr.pBits) return rbFail(6, hr);
-        for (int j = 0; j < k; ++j) {
+        HRESULT hr = g_occRt->LockRect(&lr, &u, D3DLOCK_READONLY);
+        QueryPerformanceCounter(&t1);
+        double ms = msBetween(t0, t1);
+        if (FAILED(hr) || !lr.pBits) { occFail(6, hr); return false; }
+        locked = true;
+        ++g_os.locks; g_lockSum += ms;
+        if (ms > g_os.lockMaxMs) g_os.lockMaxMs = (float)ms;
+        for (int i = 0; i < g_occPendN; ++i) {
+            if (!g_occIn[i]) continue;
+            const RECT& r = g_occRect[i];
             bool lit = false;
             for (int yy = 0; yy < 2; ++yy) {
-                const uint32_t* row = (const uint32_t*)((const char*)lr.pBits + (src[j].top - u.top + yy) * lr.Pitch);
-                for (int xx = 0; xx < 2; ++xx) if (row[src[j].left - u.left + xx] & 0x00FFFFFF) lit = true;
+                const uint32_t* row = (const uint32_t*)((const char*)lr.pBits + (r.top - u.top + yy) * lr.Pitch);
+                for (int xx = 0; xx < 2; ++xx) if (row[r.left - u.left + xx] & 0x00FFFFFF) lit = true;
             }
-            if (lit) ++g_rb.seen[idx[j]];
+            state[i] = lit ? 2 : 1;
         }
-        g_rbRt->UnlockRect();
-        ++g_rb.copied;
-        return 0;
+        g_occRt->UnlockRect();
     }
-    QueryPerformanceCounter(&t0);
-    ++g_rbCopyN;
-    HRESULT hr = d->CopyRects(g_rbRt, src, k, g_rbSys, dst);
-    double ms = msSince(t0);
-    g_rbCopy += ms; if (ms > g_rb.copyMaxMs) g_rb.copyMaxMs = (float)ms;
-    if (FAILED(hr)) return rbFail(5, hr);
-    QueryPerformanceCounter(&t0);
-    D3DLOCKED_RECT lr = {};
-    hr = g_rbSys->LockRect(&lr, nullptr, D3DLOCK_READONLY);
-    ms = msSince(t0);
-    g_rbLock += ms; if (ms > g_rb.lockMaxMs) g_rb.lockMaxMs = (float)ms;
-    if (FAILED(hr) || !lr.pBits) return rbFail(6, hr);
-    for (int j = 0; j < k; ++j) {
-        bool lit = false;
-        for (int yy = 0; yy < 2; ++yy)
-            for (int xx = 0; xx < 2; ++xx) {
-                const uint32_t* row = (const uint32_t*)((const char*)lr.pBits + yy * lr.Pitch);
-                if (row[j * 2 + xx] & 0x00FFFFFF) lit = true;
-            }
-        if (lit) ++g_rb.seen[idx[j]];
-    }
-    g_rbSys->UnlockRect();
-    ++g_rb.copied;
-    return 0;
+    for (int i = 0; i < g_occPendN; ++i) g_occRes[i] = { g_occKey[i], state[i] };
+    g_occResN = g_occPendN;
+    ++g_occSerial;
+    return locked;
 }
 
-void rbStep() {
-    if (g_rbDrop) { g_rbDrop = 0; rbRelease(); }
-    if (g_rbN <= 0) { if (g_rbTex || g_rbSys || g_rbRt) rbRelease(); return; }
-    if (g_rb.failStep) return;   // (stopped at the first failure; the log says where)
-    ++g_rbTick;
-    __try {
-        uint32_t every = kRbEveryOf[g_rbMode], lag = kRbLagOf[g_rbMode];
-        if (g_rbPending && g_rbTick % every == lag) rbRead();
-        else if (!g_rbPending && g_rbTick % every == 0) rbDraw();
+void occStep() {
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    // the gaps between scene draws: after one with a lock, and without
+    if (g_lastCall.QuadPart && (g_opAge <= kOccStale || g_lockedLast)) {
+        double gap = msBetween(g_lastCall, now);
+        if (gap < 1000) {
+            if (g_lockedLast) { if (gap > g_os.gapLockMaxMs) g_os.gapLockMaxMs = (float)gap; }
+            else if (gap > g_os.gapMaxMs) g_os.gapMaxMs = (float)gap;
+            g_gapSum += gap; ++g_os.gaps;
+        }
     }
-    __except (EXCEPTION_EXECUTE_HANDLER) { rbFail(7, 0); }
+    g_lastCall = now;
+    g_lockedLast = false;
+    if (g_opAge <= kOccStale) ++g_opAge;
+    if (g_occOff) return;
+    __try {
+        if (g_occPending) {
+            if (g_occLagLeft > 0) --g_occLagLeft;
+            if (g_occLagLeft == 0) g_lockedLast = occRead();
+        } else if (g_opN > 0 && g_opAge <= kOccStale
+                   && (!g_occDrawAt.QuadPart || msBetween(g_occDrawAt, now) >= kOccMinMs)) {
+            g_occDrawAt = now;
+            occDraw();
+        } else if (g_occRt && g_occProbeAt.QuadPart && msBetween(g_occProbeAt, now) > kOccIdleMs) {
+            occRelease();
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { ++g_st.faults; occFail(7, 0); }
 }
 
 void __cdecl scene(void*) {
@@ -635,7 +640,7 @@ void __cdecl scene(void*) {
         g_costSum += ms; ++g_costN;
         if (ms > g_costMax) g_costMax = ms;
     }
-    if (g_dev && (g_rbN > 0 || g_rbTex || g_rbSys || g_rbRt || g_rbDrop)) rbStep();
+    if (g_dev && (g_opN > 0 || g_occRt)) occStep();
     InterlockedDecrement(&g_inflight);
 }
 
@@ -659,8 +664,8 @@ __declspec(dllexport) void __cdecl xs_stop() {
     if (g_data) g_data->cb = nullptr;
     for (int i = 0; i < 1000 && InterlockedCompareExchange(&g_inflight, 0, 0) != 0; ++i) Sleep(1);
     g_nb = 0;
-    g_rbN = 0;
-    __try { rbRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    g_opN = 0; g_occPending = false;
+    __try { occRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (g_hook == HOOK_ON) g_hook = HOOK_NONE;
 }
 
@@ -686,34 +691,36 @@ __declspec(dllexport) void __cdecl xs_stats(XsStats* out) {
     g_costSum = 0; g_costMax = 0; g_costN = 0;
 }
 
-// The readback test: probe points (x, height, north; Direct3D's order), n of them (at most 16); 0 stops it and
-// frees its target. A new set clears the counts when reset is 1.
-__declspec(dllexport) int __cdecl xs_rbtest(const float* pts, int n, int reset) {
-    if (n < 0) n = 0;
-    if (n > kRbMax) n = kRbMax;
-    if (reset) {
-        g_rb = {}; g_rbDraw = g_rbCopy = g_rbLock = 0; g_rbCopyN = 0; g_rbTick = 0; g_rbPending = false;
-    }
-    if (n && pts) memcpy(g_rbP, pts, sizeof(float) * 3 * n);
-    g_rbN = n;
-    g_rb.n = (uint32_t)n;
+// What the depth hides: this frame's probes (the same set again each frame while wanted; 0: none). Returns how
+// many were taken, or -1 when it is off for this load (a failure: xs_occstats says which step).
+__declspec(dllexport) int __cdecl xs_occlude(const XsProbe* p, int n) {
+    if (g_occOff) return -1;
+    if (n < 0 || !p) n = 0;
+    if (n > kOccMax) n = kOccMax;
+    if (!g_occPending && n) memcpy(g_op, p, sizeof(XsProbe) * n);   // (kept while one is being read)
+    if (!g_occPending) g_opN = n;
+    if (n) { g_opAge = 0; QueryPerformanceCounter(&g_occProbeAt); }
     return n;
 }
 
-// The same, with a way of reading back (mode 0-3, above). A new mode starts from fresh counts and lets go of what
-// the last one made.
-__declspec(dllexport) int __cdecl xs_rbtest2(const float* pts, int n, int reset, int mode) {
-    if (mode < 0 || mode > 3) mode = 0;
-    if ((uint32_t)mode != g_rbMode) { g_rbMode = (uint32_t)mode; g_rbDrop = 1; reset = 1; }
-    return xs_rbtest(pts, n, reset);
+// The last reading: up to max of { key, state } (0 off screen, 1 hidden, 2 seen); *serial goes up by one each
+// reading. Returns how many.
+__declspec(dllexport) int __cdecl xs_occluded(XsSeen* out, int max, uint32_t* serial) {
+    int n = g_occResN < max ? g_occResN : max;
+    if (n > 0 && out) memcpy(out, g_occRes, sizeof(XsSeen) * n);
+    if (serial) *serial = g_occSerial;
+    return n;
 }
 
-__declspec(dllexport) void __cdecl xs_rbstats(XsRb* out) {
-    XsRb r = g_rb;
-    r.drawAvgMs = r.drawn ? (float)(g_rbDraw / r.drawn) : 0.0f;
-    r.copyAvgMs = g_rbCopyN ? (float)(g_rbCopy / g_rbCopyN) : 0.0f;
-    r.lockAvgMs = r.copied ? (float)(g_rbLock / r.copied) : 0.0f;
+// How it goes: on, locks, their cost, the gaps between scene draws (the maxima since the last call).
+__declspec(dllexport) void __cdecl xs_occstats(XsOccStats* out) {
+    XsOccStats r = g_os;
+    r.on = g_occOff ? 0 : 1;
+    r.lockAvgMs = r.locks ? (float)(g_lockSum / r.locks) : 0.0f;
+    r.gapAvgMs = r.gaps ? (float)(g_gapSum / r.gaps) : 0.0f;
     *out = r;
+    g_os.locks = 0; g_lockSum = 0; g_os.lockMaxMs = 0;
+    g_os.gapLockMaxMs = g_os.gapMaxMs = 0; g_gapSum = 0; g_os.gaps = 0;
 }
 
 __declspec(dllexport) int __cdecl xs_status(char* buf, int len) {

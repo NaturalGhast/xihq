@@ -158,4 +158,92 @@ test('full: further batches and points are refused, not overrun', function ()
     ok(not S.vert(0, 0, 0), 'no batch to add to');
 end);
 
+-- ---------------------------------------------------------------- what the depth hides (balloons)
+
+local function onWithDepth(opts)
+    fresh();
+    S.reset();
+    opts = opts or {};
+    lib.serial, lib.res, lib.given = 0, {}, nil;
+    if not opts.old then
+        lib.xs_occlude = function (p, n)
+            if lib.occFail then return -1; end
+            lib.given = {};
+            for i = 0, n - 1 do lib.given[i + 1] = { key = p[i].key, actor = p[i].actor, ax = p[i].ax, oy = p[i].oy }; end
+            return n;
+        end
+        lib.xs_occluded = function (out, max, serial)
+            for i, r in ipairs(lib.res) do out[i - 1].key, out[i - 1].state = r[1], r[2]; end
+            serial[0] = lib.serial;
+            return #lib.res;
+        end
+        lib.xs_occstats = function (st)
+            st.on, st.locks, st.failStep, st.lastHr = lib.occFail and 0 or 1, lib.locks or 0, lib.occFail and 6 or 0, 0;
+            st.lockAvgMs, st.lockMaxMs, st.gapLockMaxMs, st.gapMaxMs, st.gapAvgMs = 4.0, 4.8, 21.5, 17.0, 16.7;
+        end
+    end
+    S.start();
+    lib.calls = 3; t = t + 1.1; S.check();
+    ok(S.usable(), 'on');
+end
+
+local function probe(key) return { key = key, actor = 0x5000 + key, ax = 1, ay = 2, az = 3, ox = 0, oy = -2.4, oz = 0 }; end
+
+test('the depth asked: points handed over; a new reading gives each key the share of its points seen', function ()
+    onWithDepth();
+    ok(S.occlude({ probe(7), probe(7), probe(9) }), 'asked');
+    eq(#lib.given, 3);
+    ok(lib.given[1].key == 7 and lib.given[1].actor == 0x5007 and lib.given[1].ax == 1, 'key, model, place');
+    eq(S.occSeen(7), nil, 'no reading yet');
+    lib.serial, lib.res = 1, { { 7, 2 }, { 7, 1 }, { 9, 1 }, { 11, 0 } };
+    S.occlude({ probe(7) });
+    eq(S.occSeen(7), 0.5, 'half of 7 seen');
+    eq(S.occSeen(9), 0, '9 hidden');
+    eq(S.occSeen(11), nil, 'off the screen: not known');
+    t = t + S.OCC_FRESH + 0.01;
+    eq(S.occSeen(7), nil, 'too old: not known');
+end);
+
+test('the same reading is not taken again (its time kept)', function ()
+    onWithDepth();
+    lib.serial, lib.res = 1, { { 7, 2 } };
+    S.occlude({ probe(7) });
+    t = t + 0.5;
+    S.occlude({ probe(7) });   -- (no new reading)
+    t = t + 0.3;
+    eq(S.occSeen(7), nil, 'its reading is 0.8 s old');
+end);
+
+test('an older DLL, a failure, no depth now, scene drawing off: not known (the mesh decides), said once', function ()
+    onWithDepth({ old = true });
+    eq(S.occlude({ probe(7) }), false);
+    ok(logs[#logs]:find('older (restart the game)', 1, true), logs[#logs]);
+    local n = #logs;
+    S.occlude({ probe(7) });
+    eq(#logs, n, 'said once');
+    onWithDepth();
+    lib.occFail = true;
+    eq(S.occlude({ probe(7) }), false);
+    ok(logs[#logs]:find('Balloon depth off: locking it', 1, true), logs[#logs]);
+    eq(S.occSeen(7), nil);
+    onWithDepth();
+    lib.calls, lib.depth = 6, false; t = t + 1.1; S.check();
+    eq(S.occlude({ probe(7) }), false, 'no depth now');
+    onWithDepth();
+    S.stop();
+    eq(S.occlude({ probe(7) }), false, 'off');
+end);
+
+test('once a minute while in use: the cost and the gaps between scene draws', function ()
+    onWithDepth();
+    lib.locks = 0;
+    S.occlude({ probe(7) });
+    t = t + 61; S.occlude({ probe(7) });
+    local n = #logs;
+    lib.locks = 110;
+    t = t + 61; S.occlude({ probe(7) });
+    eq(#logs, n + 1);
+    ok(logs[#logs]:find('110 locks, 4.00 ms avg 4.80 max', 1, true) and logs[#logs]:find('21.5 ms after a lock, 17.0 ms otherwise', 1, true), logs[#logs]);
+end);
+
 return results;

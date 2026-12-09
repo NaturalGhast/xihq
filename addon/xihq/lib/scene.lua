@@ -7,6 +7,11 @@
 * no scene draws arriving, a fault), M.usable() is false from then on in this load, why is logged once, and the
 * modules draw over the screen as before. (The approach follows TargetRing's, Broguypal, BSD 3-Clause: see
 * tools\scene\xihq_scene.cpp.)
+*
+* It also asks the game's depth what it hides (M.occlude, M.occSeen): points handed over each frame are tested
+* there at most twice a second (a lockable target locked: about 4 ms each time), and how much of each key's
+* points was seen is kept for M.OCC_FRESH seconds. Unknown (nil) whenever it can't say: modules then decide as
+* before. Once a minute while in use, the cost and the gaps between scene draws are logged.
 --]]
 
 local ffi = require('ffi');
@@ -21,6 +26,11 @@ local M = {
     BEHIND = 8,        -- drawn only where something is in front of it (a faint pass for what is hidden)
     depthOk = nil,     -- the game's depth buffer bound in its scene pass (read there every 30 draws; nil: not yet)
     onFail = nil,      -- function (reason): told once, when it fails
+    OCC_MAX = 64,      -- probe points a frame
+    OCC_FRESH = 0.75,  -- seconds a depth reading counts (one comes about every 0.5 s while points are handed over)
+    OCC_LOG_EVERY = 60,
+    occOff = nil,      -- why the depth can't be asked in this load (nil: it can)
+    occ = {},          -- key -> { seen = 0-1, at = when read }
 };
 
 local okDef = pcall(ffi.cdef, [[
@@ -33,6 +43,15 @@ local okDef = pcall(ffi.cdef, [[
     int xs_submit(const xihq_scene_batch* b, int nb, const xihq_scene_vert* v, int nv);
     void xs_stats(xihq_scene_stats* out);
     int xs_status(char* buf, int len);
+]]);
+pcall(ffi.cdef, [[
+    typedef struct { uint32_t key, actor; float ax, ay, az; float ox, oy, oz; } xihq_scene_probe;
+    typedef struct { uint32_t key, state; } xihq_scene_seen;
+    typedef struct { uint32_t on, locks, fails, failStep, lastHr; float lockAvgMs, lockMaxMs, gapLockMaxMs, gapMaxMs,
+        gapAvgMs; uint32_t gaps; } xihq_scene_occstats;
+    int xs_occlude(const xihq_scene_probe* p, int n);
+    int xs_occluded(xihq_scene_seen* out, int max, uint32_t* serial);
+    void xs_occstats(xihq_scene_occstats* out);
 ]]);
 
 M.sys = {
@@ -133,6 +152,92 @@ end
 
 function M.usable() return M.state == 'on' and M.depthOk == true; end
 
+-- ---------------------------------------------------------------- what the depth hides
+
+M.OCC_STEPS = { [2] = 'making its target', [4] = 'pointing drawing at it', [6] = 'locking it', [7] = 'a fault',
+    [8] = 'multisampled depth', [9] = "putting the game's target back" };
+local occSerial, occLogAt, occProbes, occOut, occSer = nil, nil, nil, nil, nil;
+
+local function occFn(name)
+    local ok, f = pcall(function () return M.lib[name]; end);
+    return ok and f or nil;
+end
+
+local function occStats()
+    local f = occFn('xs_occstats');
+    if not f then return nil; end
+    local st = ffi.new('xihq_scene_occstats');
+    if not pcall(f, st) then return nil; end
+    return st;
+end
+
+local function occStop(why)
+    if M.occOff then return; end
+    M.occOff = why;
+    M.occ = {};
+    M.sys.log('Balloon depth off: %s. Balloons are hidden by the zone mesh instead.', why);
+end
+
+---This frame's probe points: list of { key, actor, ax, ay, az (a model's place, Direct3D's order: x, height,
+---north), ox, oy, oz (the point, from there) }. False when the depth can't be asked.
+function M.occlude(list)
+    if M.occOff or not M.usable() or not M.lib then return false; end
+    local occ, seen = occFn('xs_occlude'), occFn('xs_occluded');
+    if not occ or not seen then occStop('the DLL loaded is older (restart the game)'); return false; end
+    local n = math.min(#list, M.OCC_MAX);
+    occProbes = occProbes or ffi.new('xihq_scene_probe[?]', M.OCC_MAX);
+    for i = 1, n do
+        local q, p = occProbes[i - 1], list[i];
+        q.key, q.actor = p.key, p.actor or 0;
+        q.ax, q.ay, q.az, q.ox, q.oy, q.oz = p.ax, p.ay, p.az, p.ox, p.oy, p.oz;
+    end
+    local ok, r = pcall(occ, occProbes, n);
+    if not ok then occStop('a call failed'); return false; end
+    if r < 0 then
+        local st = occStats();
+        occStop(st and ((M.OCC_STEPS[st.failStep] or ('step ' .. st.failStep)) .. (' (hr %08X)'):format(st.lastHr))
+            or 'it failed');
+        return false;
+    end
+    -- a new reading: how much of each key's points on the screen were seen
+    occOut = occOut or ffi.new('xihq_scene_seen[?]', M.OCC_MAX);
+    occSer = occSer or ffi.new('uint32_t[1]');
+    local okR, m = pcall(seen, occOut, M.OCC_MAX, occSer);
+    if okR and occSer[0] ~= occSerial then
+        occSerial = occSer[0];
+        local now, sum, cnt = M.sys.now(), {}, {};
+        for i = 0, m - 1 do
+            local k, st = occOut[i].key, occOut[i].state;
+            if st > 0 then
+                sum[k], cnt[k] = (sum[k] or 0) + (st == 2 and 1 or 0), (cnt[k] or 0) + 1;
+            end
+        end
+        for k, c in pairs(cnt) do M.occ[k] = { seen = sum[k] / c, at = now }; end
+    end
+    M.occLog();
+    return true;
+end
+
+---How much of key's points the depth saw (0-1), from a reading under M.OCC_FRESH seconds old; nil: not known.
+function M.occSeen(key)
+    if M.occOff then return nil; end
+    local r = M.occ[key];
+    if not r or M.sys.now() - r.at > M.OCC_FRESH then return nil; end
+    return r.seen;
+end
+
+---Once a minute while in use: its cost, and the gaps between the game's scene draws with and without a lock.
+function M.occLog()
+    local now = M.sys.now();
+    if not occLogAt then occLogAt = now; return; end
+    if now - occLogAt < M.OCC_LOG_EVERY then return; end
+    occLogAt = now;
+    local st = occStats();
+    if not st or st.locks == 0 then return; end
+    M.sys.log('Balloon depth: %d locks, %.2f ms avg %.2f max; the longest gap between scene draws %.1f ms after a lock, %.1f ms otherwise (avg %.1f).',
+        st.locks, st.lockAvgMs, st.lockMaxMs, st.gapLockMaxMs, st.gapMaxMs, st.gapAvgMs);
+end
+
 ---Stops drawing (unload; the overlay chosen). The hook stays, calling nothing.
 function M.stop()
     if M.lib then pcall(M.lib.xs_stop); end
@@ -143,6 +248,7 @@ end
 function M.reset()
     M.stop();
     M.state, M.reason = 'off', nil;
+    M.occOff, M.occ, occSerial = nil, {}, nil;
 end
 
 -- ---------------------------------------------------------------- a frame's triangles

@@ -1483,7 +1483,6 @@ function M.draw()
     local S = M.sceneReady();
     M.inScene = S ~= nil;
     if S then S.begin(); end
-    if M.rbtest then pcall(M.rbtest.tick, M, S, M.sys.now and M.sys.now() or os.clock()); end   -- (a test: /xihq targetmark rbtest)
     local ok, err = pcall(drawMarks, S);
     if S then S.commit(); end   -- (nothing handed over: nothing drawn there)
     if not ok then error(err, 0); end
@@ -1614,11 +1613,6 @@ function M.command(u, what, v)
     elseif what == 'self' and onOff(v) ~= nil then u.target_self_ring = onOff(v);
     elseif what == 'size' and tonumber(v) and tonumber(v) >= 0.5 and tonumber(v) <= 2 then u.target_mark_size = tonumber(v);
     elseif what == 'opacity' and tonumber(v) and tonumber(v) >= 0.1 and tonumber(v) <= 1 then u.target_mark_alpha = tonumber(v);
-    elseif what == 'rbtest' then
-        -- (a throwaway test, step 0 of balloons hidden by the scene: modules/testdrive/rbtest)
-        M.rbtest = require('modules.testdrive.rbtest');
-        M.rbtest.say = M.sys.say;
-        return M.rbtest.start(M.sceneReady(), M.sys.now and M.sys.now() or os.clock()), false;
     elseif what == 'probe' or what == 'bones' then
         -- (also into Ashita\logs\xihq.log, always written: the lines can be read back without the chat)
         local line = what == 'probe' and M.probe() or M.bones();   -- (bones: research, where the game keeps them)
