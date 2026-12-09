@@ -664,11 +664,16 @@ function M.tabList(which)
 end
 
 ---The list a filter cycles: its own, or with nothing in it the other filter's (Tab's and the pad's monsters: the
----second filter's, everything to start; the second filter's: Tab's). Returns the list and the filter used.
+---second filter's, everything to start; the second filter's: Tab's) unless that's turned off (M.fallback).
+---Returns the list and the filter used.
+M.fallback = function () return true; end   -- set by XIHQ: settings ui.tab_fallback
+
 function M.cycleList(which)
     which = which or 'a';
     local list = M.tabList(which);
     if #list > 0 then return list, which; end
+    local okF, on = pcall(M.fallback);
+    if okF and on == false then return list, which; end
     local other = (which == 'b') and 'a' or 'b';
     return M.tabList(other), other;
 end

@@ -119,6 +119,7 @@ local defaults = T{
         -- Tab's filters (modules/targeting KINDS): a for Tab (monsters), b for Tab with the modifier (everything)
         tab_a_mob = true,  tab_a_npc = false, tab_a_object = false, tab_a_player = false, tab_a_party = false, tab_a_pet = false,
         tab_b_mob = true,  tab_b_npc = true,  tab_b_object = true,  tab_b_player = true,  tab_b_party = true,  tab_b_pet = true,
+        tab_fallback   = true,  -- nothing in a filter's range: the other filter's list (modules/targeting cycleList)
         confirm_target = false, -- "Use Confirm keybind": Confirm (Enter) interacts with the target (modules/ui/interact)
         confirm_asked  = false, -- the first load's question about it was answered (modules/ui/confirmask)
         confirm_migrated = false, -- a Confirm key picked before 0.9.3 turned it on, once (confirmask.migrate)
@@ -443,6 +444,7 @@ ashita.events.register('load', 'xihq_load', function ()
     targeting.enabled = u.enabled and u.click_target;
     targeting.selfClick = function () return rawget(xui.settings.ui, 'click_self') == true; end
     targeting.filter = function (which) return targeting.filterFrom(xui.settings.ui, which); end
+    targeting.fallback = function () return rawget(xui.settings.ui, 'tab_fallback') ~= false; end
     camera.onClick = targeting.onClick;
     -- no command menu for it; but a game menu up that's drawn (one XIHQ left to the game) gets the click
     camera.keepClick = function ()

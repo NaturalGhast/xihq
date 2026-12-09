@@ -214,4 +214,23 @@ test("nothing in a filter's range: Tab goes through the other filter's list; bac
     targeting.filter, targeting.set = wasF, wasSet;
 end);
 
+test("the fallback off (Nothing in filter: use everything): an empty filter is nothing, as before", function ()
+    reset();
+    local wasF, wasSet, wasFb = targeting.filter, targeting.set, targeting.fallback;
+    targeting.filter = function (which) return targeting.filterFrom(nil, which); end
+    targeting.set = function (i) current = i; end
+    E[5], E[6] = nil, nil;   -- a town
+    current = 0;
+    targeting.fallback = function () return false; end
+    local list, used = targeting.cycleList('a');
+    eq(used, 'a'); eq(#list, 0, 'off: nothing');
+    eq(targeting.cycle(1, 'a'), nil, 'Tab does nothing');
+    eq(targeting.cycle(1, true), nil, "nor the pad's enemy buttons");
+    eq(current, 0, 'no target');
+    targeting.fallback = function () return true; end
+    eq(select(2, targeting.cycleList('a')), 'b', 'on: everything');
+    eq(targeting.cycle(1, true), 7, 'the pad too');
+    targeting.filter, targeting.set, targeting.fallback = wasF, wasSet, wasFb;
+end);
+
 return results;
