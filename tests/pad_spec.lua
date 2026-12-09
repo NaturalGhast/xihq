@@ -591,6 +591,37 @@ test("Select in the world: HUD focus. The hand on the HUD's elements (not window
     package.loaded['modules.ui.wm'] = wm0;
 end);
 
+test("HUD focus leaves the cross hotbar (and the WXHB) out: their slots are drawn as the hotbars' are, but their own triggers drive them; D-pad steps go the HUD's elements only", function ()
+    local hf = require('modules.pad.hudfocus');
+    local W = require('modules.ui.widgets');
+    local wm0 = package.loaded['modules.ui.wm'];
+    local wmod = { drawingHud = false };
+    package.loaded['modules.ui.wm'] = wmod;
+    hf.toggle(false);
+    local function hud(id, fn) wmod.drawingHud, wmod.drawingHudId = true, id; fn(); wmod.drawingHud, wmod.drawingHudId = false, nil; end
+    local function draw()
+        hud('duty', function () W.navItem('##duty_next', 20, 100, 30, 20); W.navItem('##duty_wiki', 60, 100, 20, 20); end);
+        hud('crossbar', function ()   -- the cross hotbar at the bottom, between the Duty List and the chat log
+            for i = 1, 8 do W.navItem('##slot' .. i, 700 + i * 50, 300, 44, 44); end
+        end);
+        hud('crossbar_wxl', function () W.navItem('##wx1', 400, 300, 44, 44); end);
+        hud('chat', function () W.navItem('##chat_tab', 20, 900, 80, 24); end);
+        hud('minimap', function () W.navItem('##mm_gear', 1800, 40, 24, 24); end);
+    end
+    eq(hf.toggle(), true);
+    draw(); hf.frame({}, {}, {});
+    for _, it in ipairs(hf.last) do
+        eq(it.id:match('^##slot') == nil and it.id ~= '##wx1', true, 'no cross hotbar slot: ' .. it.id);
+    end
+    eq(#hf.last, 4, "the HUD's four");
+    eq(hf.sel.id, '##duty_next', 'top-left first');
+    draw(); hf.frame({ down = true }, {}, { down = true });
+    eq(hf.sel.id, '##chat_tab', 'down: past the cross hotbar to the chat log');
+    eq(hf.skipped('crossbar'), true); eq(hf.skipped('crossbar_wxr'), true); eq(hf.skipped('hotbar1'), false);
+    hf.toggle(false);
+    package.loaded['modules.ui.wm'] = wm0;
+end);
+
 test("HUD focus in the pad's tick: Select turns it on, the D-pad and A are its (no target steps), Start leaves to the Main Menu", function ()
     local hf = require('modules.pad.hudfocus');
     pad.reset(); fired = {}; state.on = true; navState.here = false;

@@ -1,6 +1,7 @@
 --[[
 * XIHQ - HUD focus (Select in the world): the pad's hand on the HUD's own elements (the Duty List, minimap,
-* Treasure Pool, party list, Main Menu bar, target, hotbars...). The D-pad (or the left stick) goes to the nearest
+* Treasure Pool, party list, Main Menu bar, target, hotbars...). Not the cross hotbar (nor the WXHB): its own
+* triggers and buttons drive it (its slots are drawn as the hotbars' are, so they'd say where they are too). The D-pad (or the left stick) goes to the nearest
 * element its way, A clicks it, X right-clicks it (its menu), as the mouse would; the hint pill and the pad's
 * tooltips show as in windows. Select, B or Start leaves (Start opens the Main Menu).
 *
@@ -17,9 +18,21 @@ M.frameNo = 0;
 M.clickNow, M.rightNow = false, false;
 M.REPEAT_WAIT, M.REPEAT_EVERY = 0.40, 0.14;
 
+M.SKIP = { '^crossbar' };   -- HUD windows (their ids' patterns) left out
+
+---Whether a HUD window (its id) is left out.
+function M.skipped(id)
+    if type(id) ~= 'string' then return false; end
+    for _, p in ipairs(M.SKIP) do if id:match(p) then return true; end end
+    return false;
+end
+
 M.sys = {
     now = function () return os.clock(); end,
-    hud = function () local wm = package.loaded['modules.ui.wm']; return wm and wm.drawingHud == true; end,
+    hud = function ()
+        local wm = package.loaded['modules.ui.wm'];
+        return wm ~= nil and wm.drawingHud == true and not M.skipped(wm.drawingHudId);
+    end,
 };
 
 local heldDir;
