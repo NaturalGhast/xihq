@@ -5,8 +5,8 @@ Parts of it follow others' work, under their own terms, given here.
 
 ## TargetRing (Broguypal)
 
-`bin\xihq_scene.dll` (built from `tools/scene` in XI:HQ's source) draws the target ring inside the game's own
-scene the way TargetRing does: the game's scene draw patched to call it while the depth buffer is still
+`bin\xihq_scene.dll` (built from `tools/scene` in XI:HQ's source) draws the target's markers inside the game's
+own scene the way TargetRing does: the game's scene draw patched to call it while the depth buffer is still
 bound, the depth state it draws with, its pre-transformed vertices, and the target's place read from its
 model. <https://github.com/Broguypal/Addons/tree/main/TargetRing>
 
@@ -41,4 +41,38 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## XICamera (Hokuten85)
+
+`modules/camera/reach.lua` and `modules/camera/push.lua` use XICamera's signatures and offsets for the camera's
+distance limit and its wall push, and keep its rules for patching them.
+<https://github.com/Hokuten85/XICamera>
+
+```
+Copyright © 2020, Kelly Grant-Leanna
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met :
+
+* Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer in the
+  documentation and/or other materials provided with the distribution.
+* Neither the name of XICamera nor the
+  names of its contributors may be used to endorse or promote products
+  derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED.IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```

@@ -10,6 +10,7 @@
 * Found and documented by XICamera (Hokuten85, BSD licence), whose rules are kept: a site is patched only
 * while it holds what was found, left alone if another tool owns it (or already made it 1.0), and put back
 * on unload only while it still holds XIHQ's slot. The slot is never freed, in case another tool saved it.
+* XICamera's licence: THIRD-PARTY-NOTICES.md.
 --]]
 
 local debug = require('lib.debug');

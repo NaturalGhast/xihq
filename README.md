@@ -390,12 +390,12 @@ See also the [FAQ](docs/faq.md).
 ## Credits
 
 - **XICamera** (Hokuten85, BSD licence): the memory locations for the camera's distance limit and wall
-  push.
+  push. Its licence is in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
 - **atom0s**: the config add-on's signatures (Native XI Configuration), the stepdialog add-on's way of
   moving dialogue on, and the XiPackets and XiEvents documentation of the game's packets and events.
 - **XIUI**: signatures for the interface-hidden and drawn-player checks (credited there to Velyn).
-- **TargetRing** (Broguypal, BSD 3-Clause licence): how the target ring is drawn inside the game's scene, so
-  walls hide it. Its licence is in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
+- **TargetRing** (Broguypal, BSD 3-Clause licence): how the target's markers are drawn inside the game's scene,
+  so walls hide them. Its licence is in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
 - **Balloon**: the idea of showing the game's own words in the talk box.
 - **Craftzilla**: the recipes in the Synthesis window.
 - **Remapster**: sharper maps, used when installed.

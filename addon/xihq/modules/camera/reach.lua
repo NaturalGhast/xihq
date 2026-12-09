@@ -10,6 +10,7 @@
 * none do; a site is patched only while it holds what was found; one that another tool already points
 * somewhere is left alone (and counts as done if its value already reaches far enough); on unload a site
 * is put back only while it still holds XIHQ's slot. The slot is never freed, in case another tool saved it.
+* XICamera's licence: THIRD-PARTY-NOTICES.md.
 --]]
 
 local debug = require('lib.debug');
