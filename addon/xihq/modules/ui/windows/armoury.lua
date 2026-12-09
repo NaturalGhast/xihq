@@ -70,8 +70,10 @@ local function gearRow(it, x, y, w, h, worn)
     local dl = imgui.GetWindowDrawList();
     imgui.SetCursorScreenPos({ x, y });
     imgui.InvisibleButton('##row' .. it.bag .. '_' .. it.index, { math.max(1, w), h });
-    local hover = imgui.IsItemHovered();
-    local rclick, dbl = imgui.IsItemClicked(1), hover and imgui.IsMouseDoubleClicked(0);
+    local hover = W.over();
+    -- (a pad: confirm or X its menu, Y as a double-click)
+    local rclick = imgui.IsItemClicked(1) or W.padClicked(0);
+    local dbl = (hover and imgui.IsMouseDoubleClicked(0)) or W.padClicked(2);
     W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
         gear = { bag = it.bag, index = it.index, worn = it.worn } });
     dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(hover and { 0.42, 0.41, 0.39 } or { 0.30, 0.30, 0.29 }, 0.72), 3 * s);

@@ -113,7 +113,7 @@ local function draw(win)
         local x = bx + (i - 1) * (bw + gap);
         imgui.SetCursorScreenPos({ x, by });
         local hit = imgui.InvisibleButton('##cf_' .. b[1], { math.max(1, bw), math.max(1, bh) });
-        local hover, held = imgui.IsItemHovered(), imgui.IsItemActive();
+        local hover, held = W.over(), imgui.IsItemActive();
         -- where the game's cursor is (Enter picks it), or under the mouse: lighter
         M.button(dl, x, by, x + bw, by + bh, b[1], q.cursor == b[3] or hover, held);
         if hit then confirm.answer(b[2]); end

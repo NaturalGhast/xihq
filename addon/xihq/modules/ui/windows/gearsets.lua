@@ -263,7 +263,7 @@ local function row(dl, set, x, y, w, prev, nextN)
     local how, v = sets.iconOf(set);
     W.dragSource({ kind = 'gs', id = set.n, name = set.name, icon = M.dragIcon(set), iconJob = how == 'job' and v or nil });
     local click, rclick = imgui.IsItemClicked(0), imgui.IsItemClicked(1);
-    local dbl = hover and imgui.IsMouseDoubleClicked(0);
+    local dbl = (hover and imgui.IsMouseDoubleClicked(0)) or W.padClicked(2);   -- (a pad's Y)
     local sel = V.sel == set.n;
     if sel then   -- the chosen set lit, as FFXIV's list
         if not theme.piece(dl, theme.P.rowHover, x, y, x + w, y + h) then

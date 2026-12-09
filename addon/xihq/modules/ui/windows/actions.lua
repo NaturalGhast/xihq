@@ -58,6 +58,12 @@ local function actionMenu(a)
         items[#items + 1] = { 'Set icon...', function () iconpick.pick(a); end };
         if icons.path(a) then items[#items + 1] = { 'Reset icon', function () icons.reset(a); end }; end
     end
+    if a.kind ~= 'trait' then
+        items[#items + 1] = { 'Set to cross hotbar...', function ()
+            require('modules.ui.windows.crossbar').placeMenu({ kind = a.kind, id = a.id, name = a.name, element = a.element,
+                text = a.kind == 'cmd' and a.text or nil });
+        end };
+    end
     if a.kind ~= 'cmd' and a.name then items[#items + 1] = require('lib.wiki').menuItem(a.name, 'action'); end
     if #items > 0 then W.openMenu(a.name, items); end
 end
@@ -78,7 +84,7 @@ local function after(a, hover)
     end
     if hover and not W.drag then
         actionTip(a);
-        if imgui.IsMouseClicked(1) then actionMenu(a); end
+        if imgui.IsMouseClicked(1) or W.padClicked(1) then actionMenu(a); end
     end
     local used = imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and canUse(a);
     if used then game.use(a); end
@@ -250,6 +256,7 @@ local function macroMenu(m)
         { 'Edit', function () macroedit.edit(m.id); end },
         { 'Run', function () game.runMacroId(m.id); end },
         { 'Set icon...', function () iconpick.pick(a); end },
+        { 'Set to cross hotbar...', function () require('modules.ui.windows.crossbar').placeMenu(a); end },
     };
     if icons.path(a) then items[#items + 1] = { 'Reset icon', function () icons.reset(a); end }; end
     for _, it in ipairs(moves) do items[#items + 1] = it; end
@@ -285,7 +292,7 @@ local function macroTile(m, x, y, w, h)
     if hover and not W.drag then
         require('modules.ui.windows.actiontip').tip(game.resolve({ kind = 'macro', id = m.id, name = m.name }),
             'Click: edit  ·  Drag: onto a hotbar or a folder  ·  Right-click: more');
-        if imgui.IsMouseClicked(1) then macroMenu(m); end
+        if imgui.IsMouseClicked(1) or W.padClicked(1) then macroMenu(m); end
     end
     if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then macroedit.edit(m.id); end
 end
@@ -321,7 +328,7 @@ local function macros(w, h)
             imgui.SetCursorScreenPos({ cx, cy });
             local _, _, hover = W.hit('##mf' .. fi, rw, 26 * s);
             if hover then ldl:AddRectFilled({ cx, cy }, { cx + rw, cy + 26 * s }, theme.u32({ 1, 1, 1 }, 0.05), 3 * s); end
-            if hover and imgui.IsMouseClicked(1) then folderMenu(f, fi <= 2, fi == #folders); end
+            if hover and (imgui.IsMouseClicked(1) or W.padClicked(1)) then folderMenu(f, fi <= 2, fi == #folders); end
             local d = W.dropTarget({ cx, cy, cx + rw, cy + 26 * s });
             if d and d.kind == 'macro' then
                 local mm = game.macro(d.id);

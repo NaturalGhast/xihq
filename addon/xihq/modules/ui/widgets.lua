@@ -108,6 +108,30 @@ function W.over()
     return nav ~= nil and nav.here == true and imgui.IsItemFocused() == true;
 end
 
+---A slider's value moved by the pad: while the pad's nav is on the last item, D-pad (or stick) left / right step
+---it (held: again and again, then faster) instead of moving to the item beside it. Returns the value.
+function W.nudge(v, lo, hi, step)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here) or imgui.IsItemFocused() ~= true then return v; end
+    nav.holdLR = true;
+    local d = nav.nudge or 0;
+    if d == 0 then return v; end
+    step = step or 1;
+    local n = nav.nudgeFast and math.max(1, math.floor((hi - lo) / step / 40)) or 1;
+    local nv = math.max(lo, math.min(hi, (tonumber(v) or lo) + d * n * step));
+    nv = lo + math.floor((nv - lo) / step + 0.5) * step;
+    return math.max(lo, math.min(hi, nv));
+end
+
+---Whether the pad pressed the last item this frame (modules/pad/nav, in the windows): btn 0 confirm (a click),
+---1 X (a right-click), 2 Y (a double-click: use, equip).
+function W.padClicked(btn)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here) then return false; end
+    local now = (btn == 1 and nav.rightNow) or (btn == 2 and nav.yNow) or (btn == 0 and nav.clickNow);
+    return now == true and imgui.IsItemFocused() == true;
+end
+
 local function hit(id, w, h)
     local x, y = imgui.GetCursorScreenPos();
     imgui.InvisibleButton(id, { math.max(1, w), math.max(1, h) });
@@ -301,7 +325,7 @@ function W.slot(id, size, icon, opts)
     if opts.dim then dl:AddRectFilled({ x, y }, { x + size, y + size }, theme.u32({ 0, 0, 0 }, 0.55), 5 * S()); end
     if opts.worn then W.equippedMark(dl, x, y); end
     if opts.selected then dl:AddRect({ x, y }, { x + size, y + size }, theme.u32(theme.C.accent), 5 * S(), 0, 2.5 * S()); end
-    return hover, imgui.IsItemClicked(0), imgui.IsItemClicked(1), hover and imgui.IsMouseDoubleClicked(0),
+    return hover, imgui.IsItemClicked(0), imgui.IsItemClicked(1), (hover and imgui.IsMouseDoubleClicked(0)) or W.padClicked(2),
         { x, y, x + size, y + size };
 end
 
@@ -729,6 +753,16 @@ W.menu = nil;   -- { x, y, title, items = { { label, fn, disabled } } }
 ---Opens a menu at the cursor.
 function W.openMenu(title, items)
     local mx, my = imgui.GetMousePos();
+    -- a pad in the windows: by the item its nav is on (the mouse may be anywhere)
+    local nav = package.loaded['modules.pad.nav'];
+    if nav and nav.here then
+        local ok, x1, y1 = pcall(function ()
+            local a, b = imgui.GetItemRectMax();
+            if type(a) == 'table' then return a.x or a[1], a.y or a[2]; end
+            return a, b;
+        end);
+        if ok and tonumber(x1) and tonumber(y1) then mx, my = x1, y1; end
+    end
     W.menu = { x = mx, y = my, title = title, items = items, fresh = true };
 end
 

@@ -47,6 +47,7 @@ function M.slider(id, x, y, w, v, lo, hi)
         local f = math.max(0, math.min(1, ((tonumber(mx) or x) - x) / w));
         v = math.floor(lo + f * (hi - lo) + 0.5);
     end
+    v = W.nudge(v, lo, hi, 1);   -- a pad's left / right
     local f = (hi > lo) and (v - lo) / (hi - lo) or 0;
     local ty = y + h / 2;
     dl:AddRectFilled({ x, ty - 3 * s }, { x + w, ty + 3 * s }, theme.u32({ 0.04, 0.04, 0.04 }, 0.95), 3 * s);

@@ -1,9 +1,11 @@
 --[[
 * XIHQ - a gamepad in XIHQ's windows (controller mode's "windows", modules/pad): ImGui's own gamepad navigation.
 *
-*   D-pad / left stick   from button to button (ImGui's nav, fed the pad: io:AddKeyEvent)
+*   D-pad / left stick   from button to button (ImGui's nav, fed the pad: io:AddKeyEvent); on a slider, left /
+*                        right move it (W.nudge)
 *   confirm              presses the one you're on (a click there)
 *   X                    its right-click (a slot's menu, an item's)
+*   Y                    its double-click (use, equip)
 *   cancel               closes the menu up, else the window on top (Esc)
 *   L1 / R1              the window before / after (of those open); in the settings, the page before / after
 *   Start                the Main Menu, open or shut
@@ -23,6 +25,7 @@ M.sys = {
     wm = function () return require('modules.ui.wm'); end,
     W = function () return require('modules.ui.widgets'); end,
     io = function () return imgui.GetIO(); end,
+    now = os.clock,
     act = function () end,   -- (id) a pad control (modules/pad/wire): 'menu'
     -- L1 / R1 in a window with pages of its own: its page before / after (true when it took them)
     pages = function (id, dir)
@@ -123,7 +126,8 @@ function M.leave()
         if v == true or (type(v) == 'number' and v ~= 0) then feed(name, false, type(v) == 'number' and 0 or nil); end
     end
     fed = {};
-    M.clickNow, M.rightNow = false, false;
+    M.clickNow, M.rightNow, M.yNow = false, false, false;
+    M.holdLR, M.nudge, M.nudgeFast, nudgeAt = false, 0, false, nil;
     local io = M.sys.io();
     if io and saved then
         pcall(function ()
@@ -146,14 +150,38 @@ function M.cycle(dir)
 end
 
 ---Every frame the pad is in the windows: b, ax its state, pressed / released this frame.
+M.NUDGE_WAIT, M.NUDGE_EVERY, M.NUDGE_FAST = 0.35, 0.06, 1.2;   -- seconds: a held left / right on a slider
+local nudgeAt;   -- { dir, t0, nextAt } while left / right is held on a slider
+
+-- On a slider (W.nudge marked it last frame) left / right step its value: M.nudge -1 / 0 / 1 this frame.
+local function nudging(lr, b, ax)
+    M.nudge, M.nudgeFast = 0, false;
+    local lx = ax.lx or 0;
+    local dir = (b.right or lx > 0.5) and 1 or ((b.left or lx < -0.5) and -1 or 0);
+    if not lr or dir == 0 then nudgeAt = nil; return; end
+    local now = M.sys.now();
+    if not nudgeAt or nudgeAt.dir ~= dir then
+        nudgeAt = { dir = dir, t0 = now, nextAt = now + M.NUDGE_WAIT };
+        M.nudge = dir;
+    elseif now >= nudgeAt.nextAt then
+        nudgeAt.nextAt = now + M.NUDGE_EVERY;
+        M.nudge, M.nudgeFast = dir, now - nudgeAt.t0 > M.NUDGE_FAST;
+    end
+end
+
 function M.frame(b, ax, pressed, released)
-    for n, name in pairs(KEY) do feed(name, b[n]); end
+    local lr = M.holdLR;   -- the pad was on a slider last frame: left / right are its
+    M.holdLR = false;
+    nudging(lr, b, ax);
+    for n, name in pairs(KEY) do feed(name, b[n] and not (lr and (n == 'left' or n == 'right'))); end
     for _, s in ipairs(STICK) do
         local v = (ax[s[1]] or 0) * s[2];
+        if lr and s[1] == 'lx' then v = 0; end
         feed(s[3], v > M.STICK_DEAD, math.max(0, math.min(1, v)));
     end
     M.clickNow = pressed.a == true;
     M.rightNow = pressed.x == true;
+    M.yNow = pressed.y == true;
     if pressed.b then
         local wm = M.sys.wm();
         wm.escape();

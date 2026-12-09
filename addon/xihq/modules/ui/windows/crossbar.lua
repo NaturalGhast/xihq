@@ -161,6 +161,29 @@ local function draw(win)
 end
 
 ---The Controller page of XIHQ's settings.
+---The slots of the cross hotbar set shown, to put what onto (an action, a macro: as dragged): a menu of the 16 of
+---L2 and R2, each with what's on it now. For a pad (no dragging); the mouse can use it too.
+function M.placeMenu(what)
+    local W = require('modules.ui.widgets');
+    local xb, b = xbar(), binds();
+    local set = xb.set();
+    local fam = M.family();
+    local items = {};
+    for _, side in ipairs({ { 'l2', 0 }, { 'r2', 8 } }) do
+        for i, btn in ipairs(xb.ORDER) do
+            local n = side[2] + i;
+            local now = hotbar().get(xb.setName(set), n);
+            local label = b.label(side[1] .. '+' .. btn, fam) .. (now and now.name and ('  (' .. now.name .. ')') or '');
+            items[#items + 1] = { label, function ()
+                local copy = {};
+                for k, v in pairs(what) do if k ~= 'from' then copy[k] = v; end end
+                hotbar().put(xb.setName(set), n, copy);
+            end };
+        end
+    end
+    W.openMenu(('Cross hotbar set %d: %s'):format(set, what.name or '?'), items);
+end
+
 function M.openSettings()
     local cfg = require('modules.ui.windows.xihqconfig');
     cfg.show(require('modules.ui.wm'), 'Controller');

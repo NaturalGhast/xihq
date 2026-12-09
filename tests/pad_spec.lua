@@ -428,4 +428,62 @@ test('L1 / R1 in the settings: its pages; elsewhere the windows', function ()
     nav.sys.wm, nav.sys.pages = oldWm, oldPages;
 end);
 
+test('a slider under the pad: left / right step it, held faster; elsewhere they move the nav', function ()
+    local fed = {};
+    local io = { ConfigFlags = 0, BackendFlags = 0, AddKeyEvent = function (_, k, d) fed[k] = d; end,
+        AddKeyAnalogEvent = function () end };
+    local focused = true;
+    local realImgui = package.loaded['imgui'];
+    local stub = setmetatable({ GetIO = function () return io; end, IsItemFocused = function () return focused; end,
+        SetNavCursorVisible = function () end }, { __index = realImgui });
+    package.loaded['imgui'] = stub;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+    local nav = require('modules.pad.nav');
+    local W = require('modules.ui.widgets');
+    local t = 0;
+    nav.sys.now = function () return t; end
+    nav.sys.wm = function () return { stack = {}, defs = {}, isOpen = function () return false; end }; end
+    nav.here = true;
+    local right = _G.ImGuiKey_GamepadDpadRight;
+    nav.frame({ right = true }, {}, { right = true }, {});
+    eq(fed[right], true, 'not on a slider yet: the nav moves');
+    eq(W.nudge(5, 0, 10, 1), 5, 'no step this frame'); eq(nav.holdLR, true);
+    nav.frame({}, {}, {}, {});
+    eq(fed[right], false);
+    eq(W.nudge(5, 0, 10, 1), 5);
+    t = 1; nav.frame({ right = true }, {}, { right = true }, {});
+    eq(fed[right], false, 'on a slider: the nav keeps still');
+    local v = W.nudge(5, 0, 10, 1); eq(v, 6, 'one step');
+    t = 1.1; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(v, 0, 10, 1), v, 'held: waits');
+    t = 1.4; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(v, 0, 10, 1), 7, 'then again');
+    t = 3; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(100, 0, 255, 1), 106, 'held long: faster');
+    t = 3.1; nav.frame({}, { lx = -1 }, {}, {}); eq(W.nudge(0, 0, 255, 1), 0, 'the stick, at the end');
+    focused = false; nav.frame({}, {}, {}, {}); eq(W.nudge(4, 0, 10, 1), 4); eq(nav.holdLR, false, 'not on it');
+    nav.leave(); nav.away();
+    package.loaded['imgui'] = realImgui;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+end);
+
+test('set to cross hotbar: a menu of the 16 slots of the set shown, each putting it there', function ()
+    local cb = require('modules.ui.windows.crossbar');
+    local W = require('modules.ui.widgets');
+    local hb = { slots = {} };
+    hb.get = function (set, n) return hb.slots[set .. ':' .. n]; end
+    hb.put = function (set, n, what) hb.slots[set .. ':' .. n] = what; end
+    local savedHb = package.loaded['modules.ui.windows.hotbar'];
+    package.loaded['modules.ui.windows.hotbar'] = hb;
+    local savedOpen, opened = W.openMenu, nil;
+    W.openMenu = function (title, items) opened = { title = title, items = items }; end
+    xbar.setSet(2);
+    hb.slots['x2:1'] = { name = 'Fire' };
+    cb.placeMenu({ kind = 'ma', id = 1, name = 'Cure', from = { 1, 3 } });
+    eq(#opened.items, 16); eq(opened.title:find('set 2', 1, true) ~= nil, true);
+    eq(opened.items[1][1]:find('Fire', 1, true) ~= nil, true, 'what is on it now');
+    opened.items[15][2]();
+    eq(hb.slots['x2:15'].name, 'Cure', 'R2 + A'); eq(hb.slots['x2:15'].from, nil, 'not a move');
+    W.openMenu = savedOpen;
+    package.loaded['modules.ui.windows.hotbar'] = savedHb;
+    xbar.setSet(1);
+end);
+
 return results;

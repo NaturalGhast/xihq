@@ -296,7 +296,7 @@ local function draw(win)
                         items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
                             hint = items.hintFor(it, w), bag = it.bag, index = it.index, worn = w ~= nil });
                     end
-                    if rclick then itemMenu(it, w); end
+                    if rclick or W.padClicked(0) then itemMenu(it, w); end   -- (a pad: confirm too)
                     if dbl then
                         local act = game.action(it, w);
                         if act == 'equip' then equipItem(it); elseif act == 'use' then useItem(it);
