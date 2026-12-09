@@ -1271,7 +1271,7 @@ function M.steerPitch() return (S and S.steer == 'keys') and O.pitch or nil; end
 -- and the game played its feet coming together before running on (a clip, 0.45 s, after a 180), though it
 -- never stopped moving. So while steering runs it, the model faces the way it is being run this frame.
 ---The camera yaw the character faces while the right button steers.
-function M.steerFacing() return (L.steerRun and L.runYawNow) or O.yaw; end
+function M.steerFacing() return ((L.steerRun or L.steerOwn) and L.runYawNow) or O.yaw; end
 
 ---How the right button and S back up: 'hook' (S to the game with Shift, its turning held off by lib/facinghold
 ---as when locked on: it walks back, facing the way the camera looks), 'autorun' (runs straight back; also when the
@@ -1699,7 +1699,8 @@ local function traceSpeed()
     local level = math.sqrt((x - s.x) ^ 2 + (y - s.y) ^ 2) / dt;
     local up = (z - s.z) / dt;
     if level < 0.2 and math.abs(up) < 0.2 then return; end   -- standing
-    local who = (L.steerRun and 'right button, auto-run') or (L.free and L.autoRun and 'left look, auto-run')
+    local who = (L.steerRun and 'right button, auto-run') or (L.steerOwn and "right button, the player's auto-run")
+        or (L.free and L.autoRun and 'left look, auto-run')
         or (L.autoRun and 'auto-run') or (M.steering() and 'right button, the keys to the game')
         or (L.padTurning and 'pad, the camera by XIHQ') or 'the game (keys, pad)';
     local play = '-';
@@ -1748,7 +1749,7 @@ local function startByKey(fwd, side)
 end
 
 function M.holdRun()
-    if not (L.steerRun and S and S.steer ~= 'keys') then L.runPlay = nil; return; end
+    if not ((L.steerRun or (L.steerOwn and M.steering())) and S and S.steer ~= 'keys') then L.runPlay = nil; return; end
     local idx = playerIndex();
     if not idx then return; end
     local ent = AshitaCore:GetMemoryManager():GetEntity();
@@ -2053,6 +2054,22 @@ function M.key_state(e)
         if holding or (backing and M.backMode == 'game') then
             steer = false;
             p[DIK_LSHIFT] = 0x80;
+        end
+        -- The player's own auto-run (the game's toggle) with no movement key: the right button steers it as it steers
+        -- the keys' run, where the camera looks, the character facing the way it runs. It stays the player's: let go,
+        -- it runs on the way it was steered (left alone, it ran on its first way while the facing turned).
+        local ownRun = not steer and fwd == 0 and side == 0 and M.steering() and S.turn_char and S.steer ~= 'keys'
+            and not L.autoRun and autoFollow():GetIsAutoRunning() ~= 0 and autoFollow():GetIsCameraLockedOn() == 0;
+        if ownRun then
+            local af = autoFollow();
+            local a = O.yaw + math.pi;
+            af:SetFollowDeltaX(math.cos(a)); af:SetFollowDeltaY(math.sin(a));
+            if not L.steerOwn then debug.log("steer: the player's auto-run, where the camera looks"); end
+            L.steerOwn = true;
+            L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before
+        elseif L.steerOwn then
+            L.steerOwn = nil;
+            if not L.steerRun then L.runYawNow, L.runYawSent = nil, nil; end
         end
         if steer and startByKey(fwd, side) then
             if tracing then debug.log('steer keys: fwd %d side %d: the game starts the run', fwd, side); end

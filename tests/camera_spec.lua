@@ -655,6 +655,38 @@ test('steer autorun: the keys run with auto-run, exactly where the camera looks,
     S.steer = nil;
 end);
 
+-- The user: auto-running (the game's toggle), the right button turned the character but the run went on its first
+-- way, the character looking backwards. It steers the player's own auto-run now, and leaves it running.
+test("the player's own auto-run: the right button steers it where the camera looks; let go, it runs on that way", function ()
+    fresh(2, 0.6);
+    af.running, af.dx, af.dy = 1, 1, 0;                       -- the game's auto-run, its own way
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5;
+    camera.update();
+    for _ = 1, 3 do cursor.x = cursor.x + 200; camera.update(); keys({}); end
+    local ahead = camera.O.yaw + math.pi;
+    eq(math.abs(camera.O.yaw - 2) > 0.1, true, 'the camera turned');
+    near(af.dx, math.cos(ahead), 'the run where the camera looks'); near(af.dy, math.sin(ahead));
+    eq(af.running, 1, 'still running');
+    camera.holdFacing();
+    near(player.yaw, camera.headingFor(camera.L.runYawNow), 'the character faces the way it is run');
+    keys({ 0x11 });                                           -- W: left to the game, as before
+    eq(af.running, 1, 'their auto-run kept');
+    local dx, dy = af.dx, af.dy;
+    buttons[2] = nil; mouse(0x205); camera.update(); keys({});
+    eq(af.running, 1, 'let go: it runs on');
+    near(af.dx, dx, 'the way it was steered'); near(af.dy, dy);
+    cursor.x = cursor.x + 200; camera.update(); keys({});
+    near(af.dx, dx, 'no longer steered'); near(af.dy, dy);
+    eq(camera.L.steerOwn, nil);
+    -- without the player's auto-run: nothing started by the button alone
+    fresh(2, 0.6);
+    af.running, af.dx, af.dy = 0, 0, 0;
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5; camera.update();
+    cursor.x = cursor.x + 200; camera.update(); keys({});
+    eq(af.running, 0, 'standing: not run'); eq(af.dx, 0);
+    buttons[2] = nil; mouse(0x205);
+end);
+
 test('steer autorun from standing: the game\'s own key starts the run, then auto-run takes it on', function ()
     local A = 0x70000;
     local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
