@@ -14,6 +14,8 @@ package.loaded['modules.targeting.init'] = { camera = function ()
 end };
 package.loaded['lib.safemode'] = { log = function () end };
 local R = require('modules.testdrive.rbtest');
+-- the camera looks along -z (as the game's): a point is on the screen only in front of it
+R.project = function (cam, x, h, y) if y < 0 then return 100, 100, 1; end return nil; end
 local said = {};
 R.say = function (m) said[#said + 1] = m; end
 _G.AshitaCore = _G.AshitaCore or { GetInstallPath = function () return os.getenv('TEMP') .. string.char(92); end };
@@ -21,14 +23,15 @@ _G.AshitaCore = _G.AshitaCore or { GetInstallPath = function () return os.getenv
 local T = {
     sys = { me = function () return 1; end, entity = function () return { x = 10, y = 20, z = -5 }; end },
     height = function () return 2; end,
-    eye = function () return 0, -10, 0; end,
+    eye = function () return 0, -10, 0; end,   -- (x, height, y)
 };
 
 local function fakeLib(old, fail)
     local L = { calls = {} };
     if not old then
-        L.xs_rbtest = function (p, n, reset)
-            L.calls[#L.calls + 1] = { n = n, reset = reset, p = n > 0 and { p[0], p[1], p[2], p[3], p[4], p[5] } or nil };
+        L.xs_rbtest2 = function (p, n, reset, mode)
+            L.calls[#L.calls + 1] = { n = n, reset = reset, mode = mode,
+                p = n > 0 and { p[0], p[1], p[2], p[3], p[4], p[5], p[9], p[10], p[11] } or nil };
             return n;
         end
         L.xs_rbstats = function (st)
@@ -39,6 +42,8 @@ local function fakeLib(old, fail)
             for i = 0, 3 do st.onScreen[i] = 40; end
             st.seen[0], st.seen[1], st.seen[2], st.seen[3] = 40, 38, 0, 1;
         end
+    else
+        L.xs_rbtest = function () return 0; end   -- (the first test's DLL: no ways)
     end
     return L;
 end
@@ -48,32 +53,35 @@ test('an older DLL: says to restart; scene off: says so', function ()
     ok(R.start(nil, 0):find('scene drawing is off', 1, true));
 end);
 
-test('ten seconds of points (head up, in front, under the feet), then the counts said and logged', function ()
+test('the points: over the head, in front of the camera (the way it looks), under the feet and the ground ahead', function ()
+    local p = R.points(T);
+    ok(p[1] == 10 and p[2] == -5 - 2 - 0.4 and p[3] == 20, 'over the head (Direct3D order: x, height, north)');
+    ok(p[4] == 0 and p[5] == -10 and p[6] == -4, 'four in front: along -z, where it projects');
+    ok(p[7] == 10 and p[8] == -2 and p[9] == 20, '3 under the feet');
+    ok(p[10] == 10 and p[11] == -3 and p[12] == 14, '6 ahead along the ground, 2 under it');
+end);
+
+test('four ways in turn, five seconds each, fresh counts for each; then one line', function ()
     said = {};
     local L = fakeLib();
     local S = { lib = L };
-    ok(R.start(S, 100):find('10 seconds', 1, true));
-    R.tick(T, S, 100.1);
-    R.tick(T, S, 100.2);
-    eq(#L.calls, 2);
-    eq(L.calls[1].reset, 1, 'counts cleared first');
-    eq(L.calls[2].reset, 0, 'then kept');
-    eq(L.calls[1].n, 4);
-    local p = L.calls[1].p;
-    ok(p[1] == 10 and math.abs(p[2] + 7.4) < 1e-4 and p[3] == 20, 'over the head (Direct3D order: x, height, north)');
-    ok(p[4] == 0 and p[5] == -10 and p[6] == 4, 'four in front of the camera');
-    R.tick(T, S, 110.5);
+    ok(R.start(S, 100):find('20 seconds', 1, true));
+    local modes = {};
+    for k = 0, 42 do
+        R.tick(T, S, 100 + k * 0.5);
+        local c = L.calls[#L.calls];
+        if c and c.n > 0 and modes[#modes] ~= c.mode then modes[#modes + 1] = c.mode; eq(c.reset, 1, 'fresh for way ' .. c.mode); end
+    end
+    eq(table.concat(modes, ','), '0,1,2,3');
     eq(L.calls[#L.calls].n, 0, 'stopped: its target freed');
-    ok(said[#said]:find('4 of 4 points right', 1, true), said[#said]);
-    R.tick(T, S, 111);
-    eq(L.calls[#L.calls].n, 0, 'nothing after');
+    ok(said[#said]:find('0: 4/4 right', 1, true) and said[#said]:find('3: 4/4 right', 1, true), said[#said]);
 end);
 
 test('a failure: where it stopped', function ()
     said = {};
     local S = { lib = fakeLib(false, true) };
     R.start(S, 0);
-    R.tick(T, S, 11);
+    for k = 0, 42 do R.tick(T, S, k * 0.5); end
     ok(said[#said]:find('failed at CopyRects', 1, true), said[#said]);
 end);
 

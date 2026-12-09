@@ -403,7 +403,12 @@ struct XsRb {
 };
 #pragma pack(pop)
 constexpr int kRbMax = 16;
-constexpr uint32_t kRbEvery = 8, kRbLag = 2;
+// The ways of reading back (xs_rbtest2's mode): 0 every 8 draws, copied 2 later (CopyRects); 1 every 16, copied 8
+// later; 2 drawn once, then that copied every 16 (the cost of a copy alone: nothing new to wait for); 3 a lockable
+// target, every 16, locked 8 later (no CopyRects).
+constexpr uint32_t kRbEveryOf[4] = { 8, 16, 16, 16 }, kRbLagOf[4] = { 2, 8, 8, 8 };
+uint32_t g_rbMode = 0;
+volatile LONG g_rbDrop = 0;   // a new mode: what was made for the last one let go first
 float g_rbP[kRbMax][3];
 volatile LONG g_rbN = 0;
 XsRb g_rb = {};
@@ -454,8 +459,16 @@ int rbDraw() {
     ds->GetDesc(&dd);
     g_rb.msType = (uint32_t)dd.MultiSampleType;
     if (dd.MultiSampleType != D3DMULTISAMPLE_NONE) { oldRt->Release(); ds->Release(); return rbFail(8, 0); }
-    if (g_rbTex && (g_rb.rtW != dd.Width || g_rb.rtH != dd.Height)) rbRelease();
-    if (!g_rbTex) {
+    if ((g_rbTex || g_rbRt) && (g_rb.rtW != dd.Width || g_rb.rtH != dd.Height)) rbRelease();
+    if (g_rbMode == 3 && !g_rbRt) {
+        hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_rbRt);
+        if (FAILED(hr)) hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_rbRt);
+        if (FAILED(hr) || !g_rbRt) { g_rbRt = nullptr; oldRt->Release(); ds->Release(); return rbFail(2, hr); }
+        D3DSURFACE_DESC rd = {};
+        g_rbRt->GetDesc(&rd);
+        g_rb.rtW = dd.Width; g_rb.rtH = dd.Height; g_rb.rtFormat = (uint32_t)rd.Format;
+    }
+    if (g_rbMode != 3 && !g_rbTex) {
         hr = d->CreateTexture(dd.Width, dd.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_rbTex);
         if (FAILED(hr)) hr = d->CreateTexture(dd.Width, dd.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8,
             D3DPOOL_DEFAULT, &g_rbTex);
@@ -466,6 +479,11 @@ int rbDraw() {
         g_rb.rtW = dd.Width; g_rb.rtH = dd.Height; g_rb.rtFormat = (uint32_t)rd.Format;
         hr = d->CreateImageSurface(kRbMax * 2, 2, rd.Format, &g_rbSys);
         if (FAILED(hr) || !g_rbSys) { g_rbSys = nullptr; rbRelease(); oldRt->Release(); ds->Release(); return rbFail(3, hr); }
+    }
+    if (g_rbMode == 2 && g_rb.drawn > 0) {   // (idle: the pixels drawn once, long done)
+        oldRt->Release(); ds->Release();
+        g_rbPending = true;
+        return 0;
     }
     // where each probe falls, and how deep
     xs::Mat vp = xs::mul(*(const xs::Mat*)&view, *(const xs::Mat*)&proj);
@@ -537,6 +555,33 @@ int rbRead() {
     ++g_rb.cycles;
     if (k == 0) return 0;
     LARGE_INTEGER t0;
+    if (g_rbMode == 3) {
+        // the lockable target itself: the box round every probe, locked once
+        RECT u = src[0];
+        for (int j = 1; j < k; ++j) {
+            if (src[j].left < u.left) u.left = src[j].left;
+            if (src[j].top < u.top) u.top = src[j].top;
+            if (src[j].right > u.right) u.right = src[j].right;
+            if (src[j].bottom > u.bottom) u.bottom = src[j].bottom;
+        }
+        QueryPerformanceCounter(&t0);
+        D3DLOCKED_RECT lr = {};
+        HRESULT hr = g_rbRt->LockRect(&lr, &u, D3DLOCK_READONLY);
+        double ms = msSince(t0);
+        g_rbLock += ms; if (ms > g_rb.lockMaxMs) g_rb.lockMaxMs = (float)ms;
+        if (FAILED(hr) || !lr.pBits) return rbFail(6, hr);
+        for (int j = 0; j < k; ++j) {
+            bool lit = false;
+            for (int yy = 0; yy < 2; ++yy) {
+                const uint32_t* row = (const uint32_t*)((const char*)lr.pBits + (src[j].top - u.top + yy) * lr.Pitch);
+                for (int xx = 0; xx < 2; ++xx) if (row[src[j].left - u.left + xx] & 0x00FFFFFF) lit = true;
+            }
+            if (lit) ++g_rb.seen[idx[j]];
+        }
+        g_rbRt->UnlockRect();
+        ++g_rb.copied;
+        return 0;
+    }
     QueryPerformanceCounter(&t0);
     ++g_rbCopyN;
     HRESULT hr = d->CopyRects(g_rbRt, src, k, g_rbSys, dst);
@@ -564,12 +609,14 @@ int rbRead() {
 }
 
 void rbStep() {
-    if (g_rbN <= 0) { if (g_rbTex || g_rbSys) rbRelease(); return; }
+    if (g_rbDrop) { g_rbDrop = 0; rbRelease(); }
+    if (g_rbN <= 0) { if (g_rbTex || g_rbSys || g_rbRt) rbRelease(); return; }
     if (g_rb.failStep) return;   // (stopped at the first failure; the log says where)
     ++g_rbTick;
     __try {
-        if (g_rbPending && g_rbTick % kRbEvery == kRbLag) rbRead();
-        else if (!g_rbPending && g_rbTick % kRbEvery == 0) rbDraw();
+        uint32_t every = kRbEveryOf[g_rbMode], lag = kRbLagOf[g_rbMode];
+        if (g_rbPending && g_rbTick % every == lag) rbRead();
+        else if (!g_rbPending && g_rbTick % every == 0) rbDraw();
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { rbFail(7, 0); }
 }
@@ -588,7 +635,7 @@ void __cdecl scene(void*) {
         g_costSum += ms; ++g_costN;
         if (ms > g_costMax) g_costMax = ms;
     }
-    if (g_dev && (g_rbN > 0 || g_rbTex || g_rbSys)) rbStep();
+    if (g_dev && (g_rbN > 0 || g_rbTex || g_rbSys || g_rbRt || g_rbDrop)) rbStep();
     InterlockedDecrement(&g_inflight);
 }
 
@@ -651,6 +698,14 @@ __declspec(dllexport) int __cdecl xs_rbtest(const float* pts, int n, int reset) 
     g_rbN = n;
     g_rb.n = (uint32_t)n;
     return n;
+}
+
+// The same, with a way of reading back (mode 0-3, above). A new mode starts from fresh counts and lets go of what
+// the last one made.
+__declspec(dllexport) int __cdecl xs_rbtest2(const float* pts, int n, int reset, int mode) {
+    if (mode < 0 || mode > 3) mode = 0;
+    if ((uint32_t)mode != g_rbMode) { g_rbMode = (uint32_t)mode; g_rbDrop = 1; reset = 1; }
+    return xs_rbtest(pts, n, reset);
 }
 
 __declspec(dllexport) void __cdecl xs_rbstats(XsRb* out) {
