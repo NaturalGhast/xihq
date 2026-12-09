@@ -133,6 +133,8 @@ local defaults = T{
         esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
         help_pictures  = true,  -- the Help Guide's pictures, downloaded as they come into view (off: links)
         hide_equipped  = false, -- the inventory leaves out what you're wearing
+        bag_view       = 'grid', -- the bag windows: 'grid' or 'list' (a window's own: bag_views)
+        auto_stack     = false, -- part stacks merged when nothing else is going on (modules/ui/itemsort)
         ah_filter      = T{},   -- the Auction House's Browse filters (modules/ui/ahfilter)
         talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
         xiv_fonts      = true,  -- text in FFXIV's typefaces, when imported from your FFXIV client
@@ -165,8 +167,8 @@ local defaults = T{
     pad = T{   -- a gamepad (modules/pad): controller mode, its buttons, the cross hotbar
         enabled    = true,    -- controller mode starts once a pad's button is pressed (off: the pad is the game's)
         binds      = T{},     -- controls you moved: id -> button ('l1+x'; '' for none)
-        -- invert_y: the right stick's up / down turned over for the camera; on unless set false (no default
-        -- here, so a choice made stays)
+        -- invert_x / invert_y: the right stick's left / right, up / down turned over for the camera; on unless
+        -- set false (no default here, so a choice made stays)
     },
     -- updates from GitHub's releases (lib/update)
     updates = T{

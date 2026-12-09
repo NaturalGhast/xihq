@@ -29,8 +29,9 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
 ## Default buttons
 
 Buttons are named as on an Xbox pad, with PlayStation's in brackets. The left stick moves you and the right
-stick turns the camera. Pushing the right stick up looks down by default: turn **Invert camera up/down** off
-on the Controller page for the other way. It's the pad's own setting; the mouse keeps its own.
+stick turns the camera. The right stick is inverted by default: up looks down and left turns right. Turn
+**Invert camera up/down** or **Invert camera left/right** off on the Controller page for the other way. These
+are the pad's own settings; the mouse keeps its own.
 
 | Button | What it does |
 |---|---|

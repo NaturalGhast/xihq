@@ -587,26 +587,32 @@ test('the right stick up / down: turned over for the game by default, the pad se
     eq(input.flipXInput(1000), -1000); eq(input.flipXInput(-32768), 32767); eq(input.flipXInput(32767), -32767);
     eq(input.flipDInput(0, { lo = 0, hi = 65535 }), 65535); eq(input.flipDInput(40000, nil), 25535);
     eq(input.flipDInput(-500, { lo = -32768 }), 500); eq(input.flipDInput(200, { lo = 0, hi = 255 }), 55);
-    local was = { now = pad.sys.now, g = pad.sys.gameInvertY, S = pad.S, on = pad.on, ctx = pad.context };
-    local t, game = 0, false;
+    local was = { now = pad.sys.now, g = pad.sys.gameInvert, S = pad.S, on = pad.on, ctx = pad.context };
+    local t, game, gameX = 0, false, false;
     pad.sys.now = function () return t; end
-    pad.sys.gameInvertY = function () return game; end
-    pad.S, pad.on, pad.context, pad.gameInvAt = {}, true, 'field', nil;
+    pad.sys.gameInvert = function (axis) if axis == 'x' then return gameX; end return game; end
+    pad.S, pad.on, pad.context, pad.gameInvAt = {}, true, 'field', {};
+    eq(pad.invertX(), true, 'left / right: on by default too');
+    pad.S.invert_x = false; eq(pad.invertX(), false, 'left / right turned off'); eq(pad.invertY(), true, 'up / down its own');
+    pad.S.invert_x = nil; gameX = true; t = 0.7; eq(pad.invertX(), false, "the game's left / right reversed: left as it is");
+    gameX, pad.gameInvAt = false, {};
     eq(pad.invertY(), true, 'on by default');
     pad.S.invert_y = false; eq(pad.invertY(), false, 'turned off');
-    pad.S.invert_y = nil; game = true; t = 1;
+    pad.S.invert_y = nil; game = true; t = 1.5;
     eq(pad.invertY(), false, 'the game already turns it over: left as it is');
     pad.S.invert_y = false; eq(pad.invertY(), true, 'off, the game turning it over: turned back');
     pad.context = 'off'; eq(pad.invertY(), false, 'not while controller mode is off');
     -- the game's copy of an XInput read
-    pad.context, pad.S.invert_y, game, t, pad.gameInvAt = 'field', nil, false, 2, nil;
+    pad.context, pad.S.invert_y, game, t, pad.gameInvAt = 'field', nil, false, 2, {};
     local ffi = require('ffi');
     local raw, out = ffi.new('xihq_xinput_state'), ffi.new('xihq_xinput_state');
     raw.Gamepad.sThumbRY, out.Gamepad.sThumbRY = 20000, 20000;
+    raw.Gamepad.sThumbRX, out.Gamepad.sThumbRX = -9000, -9000;
     pad.xinput_state({ state = raw, state_modified = out });
     eq(tonumber(out.Gamepad.sThumbRY), -20000, 'the game reads it turned over');
-    eq(tonumber(raw.Gamepad.sThumbRY), 20000, 'XIHQ reads it as it is');
-    pad.sys.now, pad.sys.gameInvertY, pad.S, pad.on, pad.context, pad.gameInvAt = was.now, was.g, was.S, was.on, was.ctx, nil;
+    eq(tonumber(out.Gamepad.sThumbRX), 9000, 'left / right too');
+    eq(tonumber(raw.Gamepad.sThumbRY), 20000, 'XIHQ reads it as it is'); eq(tonumber(raw.Gamepad.sThumbRX), -9000);
+    pad.sys.now, pad.sys.gameInvert, pad.S, pad.on, pad.context, pad.gameInvAt = was.now, was.g, was.S, was.on, was.ctx, {};
 end);
 
 return results;

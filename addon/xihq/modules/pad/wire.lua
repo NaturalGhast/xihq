@@ -224,9 +224,9 @@ function M.init(opts)
         o.say((ok and why) or 'A controller was plugged in after the game started. Restart the game with it plugged in to use it.');
     end
     pad.sys.probe = M.probe;
-    pad.sys.gameInvertY = function ()
+    pad.sys.gameInvert = function (axis)
         local gc = require('modules.ui.gameconfig');
-        return gc.ready() and gc.get(require('modules.ui.linked').INVERT.y) == 1;
+        return gc.ready() and gc.get(require('modules.ui.linked').INVERT[axis]) == 1;
     end
     pad.family = function () return require('modules.ui.windows.crossbar').family(); end
     nav.sys.act = function (id) M.act(id, 'windows'); end
