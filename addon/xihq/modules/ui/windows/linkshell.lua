@@ -110,10 +110,13 @@ function M.openAt(what, ask)
     if ask then
         local slot = (what == 1 or what == 2) and what or 1;
         if ask.kind == 'message' then
-            V.edit = { slot = slot, buf = { ls.cleanMsg(ask.text or '') } };
-            if ask.text == nil or ask.text == '' then
-                local m = ls.msgs[slot];
-                V.edit.buf[1] = m and m.text or '';
+            -- the editor: Linkshell 1's, when your rank may post (the server takes no other)
+            if slot == 1 and ls.canPost(1) then
+                V.edit = { slot = 1, buf = { ls.cleanMsg(ask.text or '') } };
+                if ask.text == nil or ask.text == '' then
+                    local m = ls.msgs[1];
+                    V.edit.buf[1] = m and m.text or '';
+                end
             end
         elseif ask.kind == 'create' then
             for _, e in ipairs(ls.shells()) do
