@@ -1537,7 +1537,7 @@ local function stop(why)
     -- (shown here and hidden again at the next frame, it flashed on every release: a tester, 2026-12-09)
     local okC, cur = pcall(require, 'modules.ui.cursor');
     local okT, take = false, false;
-    if okC and type(cur) == 'table' and cur.takeLookStep then okT, take = pcall(cur.takeLookStep); end
+    if why ~= 'unload' and okC and type(cur) == 'table' and cur.takeLookStep then okT, take = pcall(cur.takeLookStep); end
     showCursor((okT and take) and -1 or 0);
     -- a button let go where its release never came here: its release is no longer to keep from the game
     if not held(VK_LBUTTON) then L.hiddenDown.l = nil; end
@@ -2549,7 +2549,8 @@ function M.faceTest()
 end
 
 function M.unload()
-    stop('unload');
+    stop('unload');   -- (shown whole: no step left for the cursor module, going too)
+    if (L.hidden or 0) > 0 then showCursor(0); end
     endFree();
     release('unload');
     hold.restore();

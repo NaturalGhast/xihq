@@ -2056,6 +2056,28 @@ test("a look's end with XIHQ's cursor coming back: one hiding step left for it, 
     if not ok then error(err, 0); end
 end);
 
+-- Retail: no mouse cursor after /addon unload xihq.
+test('unload mid-look: the cursor shown whole, no step left for the cursor module (going too)', function ()
+    local real = package.loaded['modules.ui.cursor'];
+    local asked = 0;
+    package.loaded['modules.ui.cursor'] = { takeLookStep = function () asked = asked + 1; return true; end };
+    local ok, err = pcall(function ()
+        fresh(0, 0.3);
+        shown = 0;
+        buttons[2] = true; mouse(0x204);
+        eq(shown < 0, true, 'hidden for the look');
+        camera.unload();
+        eq(camera.L.looking, nil, 'the look over');
+        eq(shown, 0, 'shown whole');
+        eq(asked, 0, 'the cursor module not asked for a step');
+        eq(camera.L.hidden, 0);
+    end);
+    buttons[2] = nil;
+    package.loaded['modules.ui.cursor'] = real;
+    shown = 0;
+    if not ok then error(err, 0); end
+end);
+
 test('a left press is held back: a plain click is given to the game after, a drag never reaches it', function ()
     fresh(0, 0.3);
     clicks = {};

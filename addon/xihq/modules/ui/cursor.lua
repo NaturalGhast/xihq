@@ -1037,13 +1037,23 @@ frame = function (S)
     toXihq(kind);
 end
 
----XIHQ going (unload) or off: Windows' cursor back.
+---XIHQ going (unload) or off: every cursor as the game has it. Windows' shown (the count at 0, a look's last step
+---or a step XIHQ hid dropped), with a shape, kept in no rectangle; ImGui's own off (left on, ImGui's backend takes
+---Windows' shape away at each mouse move; no cursor at all after /addon unload on retail, 2026-12-09).
 function M.unload()
-    M.padHidden = false;
+    M.padHidden, M.lookFromXihq, M.tookImgui, M.asked, M.queue, M.deferDraw = false, nil, false, nil, nil, false;
     setKind(nil, nil, 'unload');
+    local okI, io = pcall(imgui.GetIO);
+    if okI and io then io.MouseDrawCursor = false; end
+    for _, name in ipairs({ 'modules.ui.init', 'modules.ui.windows.choice' }) do   -- (ImGui's cursor, by its owners)
+        local m = package.loaded[name];
+        if type(m) == 'table' then m.drawsCursor = false; end
+    end
     M.release();
     M.apply();   -- now, whatever the thread: no mouse message comes after
-    pcall(M.normalize);   -- and whole, whatever left it hidden
+    pcall(M.normalize);   -- and whole, whatever left it hidden (the arrow if it has no shape)
+    local okT, same = pcall(M.sys.windowThread);
+    if not (okT and same) then debug.log("cursor: unload NOT on the window's thread: its show count may stay"); end
 end
 
 -- Loaded (XIHQ loading): Windows' cursor made whole, a count an earlier load or anything else left below 0 included.

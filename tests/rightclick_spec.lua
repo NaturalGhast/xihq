@@ -1194,6 +1194,99 @@ test("clicks and camera drags: one cursor, XIHQ's following the mouse, never the
     if not ok then error(err, 0); end
 end);
 
+-- Retail: after /addon unload xihq, no mouse cursor at all.
+test('unload hands every cursor back: with XIHQ\'s owning, mid-look, after a click', function ()
+    local cursor = require('modules.ui.cursor');
+    local ui = require('modules.ui.init');
+    local choice = require('modules.ui.windows.choice');
+    local imgui = package.loaded['imgui'];
+    local realSys, realIO, realPos, realDL, realMC = cursor.sys, rawget(imgui, 'GetIO'), rawget(imgui, 'GetMousePos'),
+        rawget(imgui, 'GetForegroundDrawList'), rawget(imgui, 'GetMouseCursor');
+    local realHeld, realDraw, realCam = ui.buttonHeld, cursor.drawCursor, package.loaded['modules.camera.init'];
+    local realUiDraws, realChoiceDraws = ui.drawsCursor, choice.drawsCursor;
+    local io = { DisplaySize = { x = 1920, y = 1080 }, MouseDrawCursor = false, WantCaptureMouse = false };
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return 700, 400; end);
+    rawset(imgui, 'GetMouseCursor', function () return 0; end);
+    rawset(imgui, 'GetForegroundDrawList', function ()
+        return setmetatable({}, { __index = function () return function () end; end }); end);
+    cursor.drawCursor = function (_, kind) return kind; end
+    local clock, count, looking, pending, down = 100, 0, false, false, false;
+    cursor.sys = setmetatable({
+        cursorsFile = function () return 'Z:/nowhere/cursors.lua'; end, now = function () return clock; end,
+        front = function () return true; end, windowThread = function () return true; end,
+        showing = function () return count >= 0; end, shapeless = function () return false; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        mousePos = function () return 700, 400; end,
+        busy = function () return looking and 'looking' or nil; end, setArrow = function () end },
+        { __index = realSys });
+    ui.buttonHeld = function () return down; end
+    package.loaded['modules.camera.init'] = { pressPending = function () return pending; end,
+        lookActive = function () return looking; end, L = {} };
+    local S = { enabled = true, hover_cursor = false };
+    local function run(n) for _ = 1, n do clock = clock + 1 / 60; cursor.frame(S); end end
+    local function start()
+        cursor.normalize();
+        cursor.onWindowThread, cursor.wasFront = true, true;
+        cursor.reload();
+        count, looking, pending, down = 0, false, false, false;
+        run(120);
+        eq(count < 0, true, "XIHQ's arrow: Windows' hidden");
+    end
+    local function handedBack(what)
+        eq(count, 0, what .. ": Windows' shown");
+        eq(cursor.want, false, what .. ': XIHQ wants none'); eq(cursor.hid, false, what .. ': no step of XIHQ\'s');
+        eq(cursor.lookFromXihq, nil, what .. ': no look step pending');
+        eq(cursor.takeLookStep(), false, what .. ': a look ending after takes no step');
+        eq(io.MouseDrawCursor, false, what .. ": ImGui's off");
+        eq(ui.drawsCursor, false, what); eq(choice.drawsCursor, false, what);
+    end
+    local ok, err = pcall(function ()
+        -- XIHQ's owning, ImGui's on as well (a XIHQ window or the choice box had it)
+        start();
+        io.MouseDrawCursor, ui.drawsCursor, choice.drawsCursor = true, true, true;
+        cursor.unload();
+        handedBack('owning');
+        -- mid-look: the camera's step and XIHQ's; the camera (going first) shows it whole, never leaving a step
+        io.MouseDrawCursor, ui.drawsCursor, choice.drawsCursor = false, false, false;
+        start();
+        down, looking = true, true; count = count - 1;
+        run(10);
+        eq(cursor.lookFromXihq, true, 'the look began over XIHQ\'s');
+        count = 0;   -- camera.unload: shown whole
+        cursor.unload();
+        handedBack('mid-look');
+        -- mid-look, its end taking XIHQ's step just before (a release the same moment)
+        start();
+        down, looking = true, true; count = count - 1;
+        run(10);
+        down, looking = false, false;
+        count = cursor.takeLookStep() and -1 or 0;
+        eq(count, -1, "the look's last step XIHQ's");
+        cursor.unload();
+        handedBack('a look just ended');
+        -- after a click (the game shows its own at the press and release; XIHQ hides it again)
+        start();
+        down, pending = true, true; count = math.max(count, 0); cursor.mouse();
+        run(4);
+        down, pending = false, false; count = math.max(count, 0); cursor.mouse();
+        run(4);
+        eq(count < 0, true, "after the click: XIHQ's");
+        cursor.unload();
+        handedBack('after a click');
+    end);
+    package.loaded['modules.camera.init'] = realCam;
+    cursor.drawCursor, ui.buttonHeld = realDraw, realHeld;
+    ui.drawsCursor, choice.drawsCursor = realUiDraws, realChoiceDraws;
+    cursor.sys = realSys;
+    cursor.reload();
+    cursor.normalize();
+    cursor.onWindowThread = nil;
+    rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
+    rawset(imgui, 'GetMouseCursor', realMC);
+    if not ok then error(err, 0); end
+end);
+
 -- A tester: "when I try to drag and drop items (e.g. from inventory), the item icon draws over the mouse cursor".
 test("XIHQ's cursor is drawn last, over a dragged item's icon and tooltips drawn after its frame", function ()
     local cursor = require('modules.ui.cursor');
