@@ -280,9 +280,25 @@ function M.frame(b, ax, pressed, released)
     M.clickNow = pressed.a == true;
     M.rightNow = pressed.x == true;
     M.yNow = pressed.y == true;
+    if pressed.x then   -- X again on the target's menu (opened by X in the world): closed
+        local W = M.sys.W();
+        if W.menu and W.menu.world then
+            W.menu, M.rightNow = nil, false;
+            if not M.wants() then M.away(); end
+        end
+    end
     if pressed.b then
         local wm = M.sys.wm();
-        wm.escape();
+        -- a window may take B first (Actions: from its list back to its categories), unless a menu is up
+        local wins = M.windows();
+        local d = wm.defs and wm.defs[wins[#wins] or ''];
+        local W = M.sys.W();
+        local took = false;
+        if d and d.padBack and not W.menu then
+            local ok, r = pcall(d.padBack);
+            took = ok and r == true;
+        end
+        if not took then wm.escape(); end
         if not M.wants() then M.away(); end
     end
     -- L1 / R1 let go with nothing else pressed meanwhile (LB + R3 is the pad's cursor): the window's tabs

@@ -30,14 +30,17 @@ pad b 0.2
 waitfor 2 window xihqconfig closed
 pad l1+y 0.25
 waitfor 2 window actions open
-log Actions opens on its categories (left): right goes into the actions list
+log Actions opens on its categories (left): right goes into the actions list; Y is an action's menu (X: set to the cross hotbar)
 pad right 0.15
-pad x 0.2
+pad y 0.2
 waitfor 2 popup open
 state
 shot
 pad b 0.2
 waitfor 2 popup closed
+check window actions open
+log B in the list: back to the categories, the window stays
+pad b 0.2
 check window actions open
 pad b 0.2
 waitfor 2 window actions closed

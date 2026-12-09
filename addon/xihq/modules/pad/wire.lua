@@ -114,7 +114,14 @@ end
 function M.sub()
     local cur = o.targeting.current();
     if cur ~= 0 and interact().menu(cur) then
-        nav.here = true;   -- the menu takes the pad
+        -- by the target's name (over its head), not the mouse; the pad takes it, X again closes it
+        local W = require('modules.ui.widgets');
+        if W.menu then
+            local ok, x, y = pcall(interact().screenPoint, cur);
+            if ok and x and y then W.menu.x, W.menu.y = x + 24, y - 12; end
+            W.menu.world = true;
+        end
+        nav.here, nav.wantInit = true, true;
         return;
     end
     M.open('areamap');

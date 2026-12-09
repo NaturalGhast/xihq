@@ -822,6 +822,32 @@ test('a control on two buttons: the second slot binds and finds, taking the butt
     binds.reset(); eq(binds.keyFor('jump', 1), 'y'); eq(binds.keyFor('menu', 2), '');
 end);
 
+test('B in a window that takes it (Actions: from its list) goes back instead of closing; with a menu up, the menu goes', function ()
+    package.loaded['modules.pad.nav'] = nil;
+    local nav = require('modules.pad.nav');
+    local escaped, back = 0, true;
+    local Wst = { menu = nil };
+    local wm = { stack = { 'actions' }, defs = { actions = { padBack = function () return back; end } },
+        isOpen = function () return true; end, escape = function () escaped = escaped + 1; return true; end };
+    nav.sys.wm = function () return wm; end
+    nav.sys.W = function () return Wst; end
+    nav.here = true;
+    nav.frame({ b = true }, {}, { b = true }, {});
+    eq(escaped, 0, 'taken: not closed'); eq(nav.here, true, 'the pad stays');
+    Wst.menu = { items = {} };
+    nav.frame({}, {}, {}, {}); nav.frame({ b = true }, {}, { b = true }, {});
+    eq(escaped, 1, 'a menu up: Esc for it');
+    Wst.menu, back = nil, false;
+    nav.frame({}, {}, {}, {}); nav.frame({ b = true }, {}, { b = true }, {});
+    eq(escaped, 2, 'not taken: closed');
+    -- X again on the target's menu from the world closes it
+    Wst.menu = { world = true, items = {} };
+    nav.frame({}, {}, {}, {}); nav.frame({ x = true }, {}, { x = true }, {});
+    eq(Wst.menu, nil, 'X: the world menu closed'); eq(nav.rightNow, false, 'and not a right-click');
+    nav.here = false;
+    package.loaded['modules.pad.nav'] = nil;
+end);
+
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()
     local realImgui = package.loaded['imgui'];
     local focused = false;

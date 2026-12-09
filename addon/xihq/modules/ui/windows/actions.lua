@@ -78,13 +78,22 @@ local function actionTip(a)
 end
 
 -- what follows an action's row or tile: dragging it, its tooltip, a click (use) and a right-click (menu)
+local function placeable(a)
+    return { kind = a.kind, id = a.id, name = a.name, element = a.element, text = a.kind == 'cmd' and a.text or nil };
+end
 local function after(a, hover)
-    if a.kind ~= 'trait' then
-        W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, text = a.kind == 'cmd' and a.text or nil });
-    end
+    if a.kind ~= 'trait' then W.dragSource(placeable(a)); end
+    -- the pad: A uses it, X puts it on the cross hotbar, Y its menu (the mouse: right-click)
+    if canUse(a) then W.padOffer(0, 'Use'); end
+    if a.kind ~= 'trait' then W.padOffer(1, 'Set to Hotbar'); end
+    W.padOffer(2, 'More');
     if hover and not W.drag then
         actionTip(a);
-        if imgui.IsMouseClicked(1) or W.padClicked(1) then actionMenu(a); end
+        if W.padClicked(1) and a.kind ~= 'trait' then
+            require('modules.ui.windows.crossbar').placeMenu(placeable(a));
+        elseif imgui.IsMouseClicked(1) or W.padClicked(1) or W.padClicked(2) then
+            actionMenu(a);
+        end
     end
     local used = imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and canUse(a);
     if used then game.use(a); end
@@ -92,9 +101,18 @@ local function after(a, hover)
 end
 
 local facts;
+-- A category picked with the pad: the first action (or macro) it shows takes the pad (V.padInto); B there goes back.
+local function padInto(id)
+    if not V.padInto then return; end
+    V.padInto = nil;
+    local nav = package.loaded['modules.pad.nav'];
+    if nav and nav.here then nav.focusTo = id; end
+end
+
 local function row(a, w, me, right)
     local s = theme.s;
     local h = 40 * s;
+    padInto('##a' .. a.kind .. tostring(a.id));
     local x, y, hover = W.hit('##a' .. a.kind .. tostring(a.id), w, h);
     if not W.shown() then return hover, after(a, hover); end
     local dl = imgui.GetWindowDrawList();
@@ -142,6 +160,7 @@ end
 local function tile(a, w, me)
     local s = theme.s;
     local h = 52 * s;
+    padInto('##a' .. a.kind .. tostring(a.id));
     local x, y, hover = W.hit('##a' .. a.kind .. tostring(a.id), w, h);
     if not W.shown() then return hover, after(a, hover); end
     local dl = imgui.GetWindowDrawList();
@@ -274,6 +293,7 @@ local function macroTile(m, x, y, w, h)
     local s = theme.s;
     local dl = imgui.GetWindowDrawList();
     imgui.SetCursorScreenPos({ x, y });
+    padInto('##mc' .. m.id);
     local _, _, hover = W.hit('##mc' .. m.id, w, h);
     local a = { kind = 'macro', id = m.id, name = m.name };
     W.dragSource(a);
@@ -292,8 +312,10 @@ local function macroTile(m, x, y, w, h)
     if hover and not W.drag then
         require('modules.ui.windows.actiontip').tip(game.resolve({ kind = 'macro', id = m.id, name = m.name }),
             'Click: edit  ·  Drag: onto a hotbar or a folder  ·  Right-click: more');
-        if imgui.IsMouseClicked(1) or W.padClicked(1) then macroMenu(m); end
+        if W.padClicked(1) then require('modules.ui.windows.crossbar').placeMenu(a);
+        elseif imgui.IsMouseClicked(1) or W.padClicked(2) then macroMenu(m); end
     end
+    W.padOffer(0, 'Edit'); W.padOffer(1, 'Set to Hotbar'); W.padOffer(2, 'More');
     if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped then macroedit.edit(m.id); end
 end
 
@@ -390,6 +412,9 @@ local function sideRow(c, rw, depth, query)
         local col = dimmed and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text);
         W.text(d, x + 24 * s, y + 4 * s, c.label, col, 14);
     end
+    W.padOffer(0, 'Open');
+    local nav = package.loaded['modules.pad.nav'];
+    if imgui.IsItemClicked(0) and nav and nav.here and nav.clickNow then V.padInto = true; end   -- (into its list)
     if imgui.IsItemClicked(0) then
         -- a category picked again (and shown already) opens or closes its lists
         if c.kids and V.cat == c.id and query == '' then V.closed[c.id] = not V.closed[c.id] or nil;
@@ -578,5 +603,16 @@ local function levelRight(dl, xr, y)
     W.textRight(dl, x, y + 6 * s, 'LEVEL ' .. me.level, theme.C.title, 14, 'number');
 end
 
+---B with the pad in the list (an action or macro): back to the categories, not closed.
+local function padBack()
+    local nav = package.loaded['modules.pad.nav'];
+    local f = nav and nav.focusRect;
+    if not (f and (f.frame == nav.frameNo or f.frame == nav.frameNo - 1)) then return false; end   -- (drawn last frame)
+    local id = tostring(f.id or '');
+    if id:sub(1, 3) ~= '##a' and id:sub(1, 4) ~= '##mc' then return false; end
+    nav.focusTo = '##cat' .. tostring(V.cat);
+    return true;
+end
+
 return { id = 'actions', title = 'Actions & Traits', w = 860, h = 640, x = 0.30, y = 0.12, resizable = true,
-    minW = 620, minH = 400, draw = draw, titleRight = levelRight, view = V };
+    minW = 620, minH = 400, draw = draw, titleRight = levelRight, view = V, padBack = padBack };

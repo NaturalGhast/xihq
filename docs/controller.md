@@ -37,7 +37,7 @@ are the pad's own settings; the mouse keeps its own.
 |---|---|
 | **A** (Cross) | Nothing targeted: target the nearest. An enemy: attack. Anyone else: talk or act. Yourself: your menu |
 | **B** (Circle) | Close the top window, else clear the target |
-| **X** (Square) | Your target's menu; with no target, the Map |
+| **X** (Square) | Your target's menu, beside its name (X again closes it); with no target, the Map |
 | **Y** (Triangle) | Jump |
 | **D-pad left / right** | Previous / next target on screen, nearest first (doors last) |
 | **D-pad up / down** | Previous / next party member |
@@ -79,8 +79,8 @@ click and **X** a right click, held for as long as the button is. The camera doe
 |---|---|
 | **D-pad / left stick** | Move from button to button |
 | **A** | Press it (a click). On an item: its menu |
-| **X** | Its menu (a right-click) |
-| **Y** | Use or equip (a double-click) |
+| **X** | Its menu (a right-click); on an action, set it to the cross hotbar |
+| **Y** | Use or equip (a double-click); on an action, its menu |
 | **B** | Close the menu, else the window |
 | **L1 / R1** | The tab before / after (Character, Inventory, Journal, Party, shops); with no tabs, the window before / after. In XIHQ Configuration: the page before / after |
 | **L2 + L1 / R1** | The window before / after, always |
@@ -97,6 +97,9 @@ While the pad is in use:
 
 All of these hide once the mouse or keyboard is used. Button badges follow the pad: Xbox letters in
 their colours, PlayStation shapes.
+
+In **Actions**, A on a category goes into its list and B goes back to the categories. On an action, A uses
+it, X puts it on the cross hotbar and Y opens its menu. Macros work the same, with A to edit.
 
 Text fields need a keyboard.
 
