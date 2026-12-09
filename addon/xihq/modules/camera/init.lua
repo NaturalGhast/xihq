@@ -1680,6 +1680,38 @@ local function traceSteer(phase, dt)
 end
 M.traceSteer = traceSteer;
 
+-- /xihq debug: how fast the character really moves (from its position), every half second while it moves, and
+-- who runs it then, so a run on the right button can be set beside one on the keys (stairs, slopes, turns).
+local SPEED_EVERY = 0.5;
+
+local function traceSpeed()
+    if not debug.on then L.speed = nil; return; end
+    local idx = playerIndex();
+    if not idx then L.speed = nil; return; end
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    local t = M.sys.now();
+    local x, y, z = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx), -ent:GetLocalPositionZ(idx);
+    local s = L.speed;
+    if not s or t - s.t > 2 then L.speed = { t = t, x = x, y = y, z = z }; return; end
+    local dt = t - s.t;
+    if dt < SPEED_EVERY then return; end
+    L.speed = { t = t, x = x, y = y, z = z };
+    local level = math.sqrt((x - s.x) ^ 2 + (y - s.y) ^ 2) / dt;
+    local up = (z - s.z) / dt;
+    if level < 0.2 and math.abs(up) < 0.2 then return; end   -- standing
+    local who = (L.steerRun and 'right button, auto-run') or (L.free and L.autoRun and 'left look, auto-run')
+        or (L.autoRun and 'auto-run') or (M.steering() and 'right button, the keys to the game')
+        or (L.padTurning and 'pad, the camera by XIHQ') or 'the game (keys, pad)';
+    local play = '-';
+    local actor = ent.GetActorPointer and ent:GetActorPointer(idx) or 0;
+    if actor ~= 0 and M.isModel(ashita.memory.read_float, actor, x, y) then
+        play = ('%.2f'):format(ashita.memory.read_float(actor + 0x7DC));
+    end
+    debug.log('speed: %.2f a second level, %+.2f up (%s); the game: speed %.2f, auto-run %d, run playback %s',
+        level, up, who, ent:GetMovementSpeed(idx), autoFollow():GetIsAutoRunning(), play);
+end
+M.traceSpeed = traceSpeed;
+
 -- Auto-run's run playback (model+0x7DC, beside the motion's name at +0x7D8) eases from its own last value, and
 -- the game swaps the run for a walk where it drops below about 0.52 (and back where it rises past it): in a quick
 -- turn it fell from 0.80 and the feet came together. While steering runs the character with auto-run, it is held
@@ -1828,6 +1860,8 @@ function M.update()
     end
     M.lockFrame(dt);
     traceSteer('present', dt);
+    local okS, errS = pcall(traceSpeed);
+    if not okS and not L.speedErr then L.speedErr = true; debug.log('speed: %s', tostring(errS)); end
 
     if L.looking then
         -- A button let go where we didn't see it (another window, a blocked message): stop.

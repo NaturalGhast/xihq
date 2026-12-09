@@ -2509,4 +2509,34 @@ test('with /xihq debug on, a whole session of looking, free look, zoom and drift
     if not ok then error(err, 0); end
 end);
 
+-- The user: running up and down stairs on the right button felt slower. The debug log had no positions to tell.
+test('/xihq debug: the speed the character really moves, every half second while it moves, and who runs it', function ()
+    local dbg = require('lib.debug');
+    local was = { on = dbg.on, log = dbg.log, gx = entity.GetLocalPositionX, gy = entity.GetLocalPositionY,
+        ms = entity.GetMovementSpeed, z = player.z };
+    local lines, px, py = {}, 10, 20;
+    dbg.on = false; camera.traceSpeed();                     -- (no sample left from before)
+    dbg.on = true;
+    dbg.log = function (fmt, ...) lines[#lines + 1] = fmt:format(...); end
+    entity.GetLocalPositionX = function () return px; end
+    entity.GetLocalPositionY = function () return py; end
+    entity.GetMovementSpeed = function () return 5; end
+    local ok, err = pcall(function ()
+        camera.traceSpeed();                                   -- the first sample
+        for _ = 1, 6 do clock = clock + 0.1; px = px + 0.3; py = py + 0.4; player.z = player.z - 0.1; camera.traceSpeed(); end
+        eq(#lines, 1, "one line in about half a second");
+        eq(lines[1]:find('^speed: 5%.00 a second level, %+1%.00 up %(the game %(keys, pad%)%); the game: speed 5%.00') ~= nil,
+            true, lines[1]);
+        lines = {};
+        for _ = 1, 5 do clock = clock + 0.1; camera.traceSpeed(); end
+        eq(#lines, 0, 'standing: nothing');
+        dbg.on = false; camera.traceSpeed(); dbg.on = true;
+        clock = clock + 0.5; px = px + 3; camera.traceSpeed();
+        eq(#lines, 0, 'debug turned off and on: a first sample again');
+    end);
+    dbg.on, dbg.log = was.on, was.log;
+    entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetMovementSpeed, player.z = was.gx, was.gy, was.ms, was.z;
+    if not ok then error(err, 0); end
+end);
+
 return results;
