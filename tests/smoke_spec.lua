@@ -499,6 +499,34 @@ test("closeInput: XIHQ's input line closed, its text dropped (the test driver's 
     chat.C.typing, chat.C.openWith, chat.C.opening = saved[1], saved[2], saved[3];
 end);
 
+test("/befriend's request line (the game's msgline) is left to the game; a line later is taken over again", function ()
+    local gs = require('lib.gamestate');
+    local realE, realOpen, realClock = gs.event, chatManager.IsInputOpen, os.clock;
+    local clock = 500;
+    os.clock = function () return clock; end
+    gs.event = function () return false; end
+    local open, escs = 0, 0;
+    chatManager.IsInputOpen = function () return open; end
+    local realClose = chat.closeGameLine;
+    chat.closeGameLine = function () escs = escs + 1; end
+    chat.C.openWith, chat.C.typing, chat.takeover, chat.takeTimes = nil, false, nil, {};
+    local social = require('modules.ui.social');
+    local realOn = social.on;
+    social.on = function () return true; end
+    eq(social.command('/befriend Natghast'), false, 'the game runs it');
+    social.on = realOn;
+    chat.takeGameLine();
+    clock = clock + 1; open = 17;
+    chat.takeGameLine(); clock = clock + 1; chat.takeGameLine();
+    eq(escs, 0, 'no Esc for it'); eq(chat.takeover, 'left', 'left to the game');
+    open = 0; chat.takeGameLine(); clock = clock + 10;
+    open = 17; chat.takeGameLine();
+    eq(escs, 1, 'a line opened later: taken over as before');
+    open = 0; chat.takeover, chat.C.openWith = nil, nil; chat.takeGameLine(); chat.C.openWith = nil;
+    chat.closeGameLine = realClose;
+    gs.event, chatManager.IsInputOpen, os.clock = realE, realOpen, realClock;
+end);
+
 test("the game's own chat line, opened anyway, is closed and XIHQ's opens with its text", function ()
     local gs = require('lib.gamestate');
     local realE, realOpen, realParsed = gs.event, chatManager.IsInputOpen, chatManager.GetInputTextParsed;

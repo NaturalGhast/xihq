@@ -186,6 +186,7 @@ end
 function M.add(name)
     name = tostring(name or '');
     if not name:match('^%a+$') then return false; end
+    pcall(function () require('modules.chat.init').leaveNextLine(); end);   -- its request line stays the game's
     M.run('/befriend ' .. name);
     return true;
 end

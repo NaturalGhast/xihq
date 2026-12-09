@@ -577,6 +577,10 @@ function M.command(text)
     local cmd, rest = tostring(text or ''):match('^%s*(/%S+)%s*(.-)%s*$');
     if not cmd then return false; end
     cmd = cmd:lower();
+    if cmd == '/befriend' then   -- the game's: its request line (msgline) stays the game's
+        pcall(function () require('modules.chat.init').leaveNextLine(); end);
+        return false;
+    end
     if M.TO_GAME_CMD[cmd] and M.searchOff() then return false; end   -- the live game: the game's own
     if cmd == '/sea' or cmd == '/search' then
         M.cond = M.parseSea(rest);

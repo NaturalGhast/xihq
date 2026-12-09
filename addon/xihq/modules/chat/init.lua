@@ -503,6 +503,10 @@ M.takeover = nil;   -- { text, at, tries } while the game's line is being closed
 -- taken over (one a game menu opens for its own typing stays that menu's).
 M.TAKE_FROM = { [''] = true, playermo = true, dead = true };
 M.before = '';
+-- /befriend opens the game's line (menu "msgline") for its request: a line opening soon after one is the game's.
+M.LEAVE_FOR = 6;
+M.leaveUntil = nil;
+function M.leaveNextLine(sec) M.leaveUntil = os.clock() + (sec or M.LEAVE_FOR); end
 
 ---The text in the game's chat line ('' when it can't be read).
 function M.gameLineText()
@@ -591,6 +595,11 @@ function M.takeGameLine()
         return;
     end
     local now = os.clock();
+    if t == nil and M.leaveUntil and now < M.leaveUntil then
+        M.takeover, M.leaveUntil = 'left', nil;
+        dbg("the game's own line opened for /befriend's request: left to it");
+        return;
+    end
     if t == nil and not M.TAKE_FROM[M.before or ''] then
         M.takeover = 'left';
         dbg('the game\'s own chat line opened over menu %q: left to it', tostring(M.before));
