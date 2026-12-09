@@ -163,7 +163,6 @@ test('auto-stack: part stacks of one item merged once the bag has stayed so; one
     A.bags[0][1].count, A.bags[0][3] = 9, nil;
     run(106.5, 130);
     eq(#T.sent, 1, 'once');
-    eq(sorter.stopped, false, 'still on');
     -- off: never
     resetA();
     A.S.auto_stack = false;
@@ -187,17 +186,102 @@ test('auto-stack: never while fighting, zoning, in a menu, a trade or a shop; co
     end
 end);
 
-test('auto-stack: the server leaving them as they were stops it for the session; turning it on again restarts', function ()
+test('auto-stack: stacks the server leaves as they were are not tried again; others still are; on again: tried again', function ()
     resetA();
     arrive();
     run(100, 130);
-    eq(#T.sent, 1, 'one try, no more');
-    eq(sorter.stopped, true, 'stopped');
-    eq(#A.said, 1, 'said once');
+    eq(#T.sent, 1, 'one try for those, no more');
+    eq(#A.said, 0, 'nothing said');
     local items = sorter.items(A.S);
-    eq(items[#items].note, 'Stopped', 'the dropdown says so');
+    eq(items[#items].note, 'On', 'still on');
+    -- other part stacks, in the Satchel: merged
+    A.bags[5] = { { bag = 5, index = 1, id = 4112, count = 2, res = ore }, { bag = 5, index = 4, id = 4112, count = 3, res = ore } };
+    run(130.5, 136);
+    eq(#T.sent, 2, 'the Satchel merged'); eq(T.sent[2].t[5], 5);
+    -- those changed: tried again
+    A.bags[5] = {};
+    A.bags[0][3].count = 3;
+    run(136.5, 142);
+    eq(#T.sent, 3, 'changed: tried again'); eq(T.sent[3].t[5], 0);
+    run(142.5, 160);
+    eq(#T.sent, 3, 'and left');
     sorter.setAuto(A.S, true);
-    eq(sorter.stopped, false, 'on again');
+    run(160.5, 166);
+    eq(#T.sent, 4, 'turned on again: tried again');
+end);
+
+-- an item moved from the Inventory into the Mog Case (7); it shows there `lag` seconds later
+local function moveIn(case, moved, lag)
+    A.bags[7] = case;
+    sorter.moved(moved, 7);
+    local t0 = T.clock;
+    return function (t)
+        if t >= t0 + (lag or 0.3) and not moved.landed then
+            moved.landed = true;
+            table.insert(A.bags[7], { bag = 7, index = 9, id = moved.id, count = moved.count, res = moved.res });
+        end
+    end
+end
+local function runWith(f, from, to)   -- ticks every quarter second
+    for t = from, to, 0.25 do T.clock = t; f(t); sorter.tick(A.S); end
+end
+
+test('auto-stack: a move into a bag holding a part stack of it is merged at once; none there or off: nothing', function ()
+    -- on, a part stack of it there: merged as soon as it shows, well before the usual wait
+    resetA();
+    local land = moveIn({ { bag = 7, index = 1, id = 640, count = 5, res = ore } }, { bag = 0, index = 3, id = 640, count = 4, res = ore });
+    runWith(land, 100, 101.5);
+    eq(#T.sent, 1, 'merged at once'); eq(T.sent[1].id, 0x3A); eq(T.sent[1].t[5], 7, 'the Mog Case');
+    A.bags[7] = { { bag = 7, index = 1, id = 640, count = 9, res = ore } };   -- the server merged them
+    runWith(function () end, 101.75, 130);
+    eq(#T.sent, 1, 'once');
+    -- on, none of it there: nothing
+    resetA();
+    land = moveIn({ { bag = 7, index = 1, id = 4112, count = 5, res = ore } }, { bag = 0, index = 3, id = 640, count = 4, res = ore });
+    runWith(land, 100, 130);
+    eq(#T.sent, 0, 'nothing to merge with');
+    -- a full stack moved in, or one that doesn't stack: nothing
+    resetA();
+    land = moveIn({ { bag = 7, index = 1, id = 640, count = 5, res = ore } }, { bag = 0, index = 3, id = 640, count = 12, res = ore });
+    runWith(land, 100, 130);
+    eq(#T.sent, 0, 'a full stack');
+    resetA();
+    local one = { StackSize = 1 };
+    land = moveIn({ { bag = 7, index = 1, id = 16465, count = 1, res = one } }, { bag = 0, index = 2, id = 16465, count = 1, res = one });
+    runWith(land, 100, 130);
+    eq(#T.sent, 0, "doesn't stack");
+    -- off: nothing
+    resetA();
+    A.S.auto_stack = false;
+    land = moveIn({ { bag = 7, index = 1, id = 640, count = 5, res = ore } }, { bag = 0, index = 3, id = 640, count = 4, res = ore });
+    runWith(land, 100, 130);
+    eq(#T.sent, 0, 'off');
+    -- made in the Moogle's storage window (open): merged all the same
+    resetA();
+    A.busy.mogstore = true;
+    land = moveIn({ { bag = 7, index = 1, id = 640, count = 5, res = ore } }, { bag = 0, index = 3, id = 640, count = 4, res = ore });
+    runWith(land, 100, 101.5);
+    eq(#T.sent, 1, 'with the storage window open');
+    -- trading: waits (the usual way after)
+    resetA();
+    A.busy.trade = true;
+    land = moveIn({ { bag = 7, index = 1, id = 640, count = 5, res = ore } }, { bag = 0, index = 3, id = 640, count = 4, res = ore });
+    runWith(land, 100, 110);
+    eq(#T.sent, 0, 'not while trading');
+end);
+
+test("auto-stack: a Split's two stacks are left apart until they change", function ()
+    resetA();
+    A.bags[0] = { { bag = 0, index = 1, id = 640, count = 9, res = ore } };
+    local it = A.bags[0][1];
+    sorter.moved(it, 0);   -- Split 4 off
+    T.clock = 100.3;
+    A.bags[0] = { { bag = 0, index = 1, id = 640, count = 5, res = ore }, { bag = 0, index = 2, id = 640, count = 4, res = ore } };
+    run(100.5, 130);
+    eq(#T.sent, 0, 'left apart');
+    A.bags[0][2].count = 6;   -- more came in
+    run(130.5, 136);
+    eq(#T.sent, 1, 'changed: merged as usual');
 end);
 
 test('auto-stack: a manual Sort holds it back for the cooldown; one bag at a time', function ()

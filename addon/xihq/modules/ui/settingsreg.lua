@@ -216,7 +216,7 @@ add{ page = 'hud.bags', group = 'Bag windows', kind = 'toggle', key = 'ui.hide_e
      default = false };
 add{ page = 'hud.bags', group = 'Stacks', kind = 'toggle', key = 'ui.auto_stack', label = 'Auto-stack',
      tip = 'Merges part stacks when nothing else is going on.', default = false,
-     after = function (env) if rawget(env.S.ui, 'auto_stack') == true then require('modules.ui.itemsort').stopped = false; end end };
+     after = function (env) if rawget(env.S.ui, 'auto_stack') == true then require('modules.ui.itemsort').refused = {}; end end };
 
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_shop', label = "Shops in XIHQ's window",
      default = true, after = ownWindows };

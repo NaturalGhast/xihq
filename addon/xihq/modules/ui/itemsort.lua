@@ -11,7 +11,10 @@
 * Auto-stack (setting auto_stack, off at first): when a bag that can be sorted holds two part stacks of one item,
 * and it has stayed as it is for QUIET seconds, the same packet goes out for it: never while fighting, zoning, in
 * an event, a game menu or a trade, shop, synthesis, bazaar, auction, Delivery Box or Moogle window. It shares
-* the Sort button's cooldown. If the server leaves those stacks as they were, Auto-stack stops for the session.
+* the Sort button's cooldown. Stacks the server leaves as they were aren't tried again until they change.
+* A move into a bag (0x029, modules/ui/moogle) never adds to a stack there: the server puts it in a free slot. So
+* with Auto-stack on, a bag something was just moved into is merged as soon as the item shows there, without the
+* wait (M.moved). A Split's two stacks are left apart until they change.
 --]]
 
 local M = {};
@@ -21,6 +24,8 @@ M.AUTO = 'auto_stack';
 M.QUIET = 4.0;      -- auto-stack: seconds a bag stays the same before its stacks are merged
 M.POLL = 1.0;       -- auto-stack: how often the bags are looked at
 M.ANSWER = 5.0;     -- auto-stack: seconds the server has to merge them before it counts as refused
+M.SOON = 5.0;       -- auto-stack: seconds a moved item has to show in its bag to be merged at once
+M.SOON_POLL = 0.25; -- auto-stack: how often the bags are looked at while a move is pending
 M.SETTING = 'item_sort';
 M.DESC = 'item_sort_desc';   -- the order turned round (the list view's column headers)
 M.DEFAULT = 'type';
@@ -156,7 +161,8 @@ end
 
 function M.reset()
     M.seen, M.firstAt, counter, M.last = {}, {}, 0, -1e9;
-    M.stopped, M.watch, M.tried, M.lastPoll = false, {}, nil, -1e9;
+    M.watch, M.tried, M.lastPoll = {}, nil, -1e9;
+    M.refused, M.kept, M.soon = {}, {}, {};
 end
 
 -- ---------------------------------------------------------------- the orders
@@ -254,17 +260,18 @@ function M.items(S)
     local out = { { head = 'Order (view)' } };
     for _, o in ipairs(M.ORDERS) do out[#out + 1] = { key = o.key, label = o.label }; end
     out[#out + 1] = { head = 'Stacks' };
-    out[#out + 1] = { key = 'autostack', label = 'Auto-stack',
-        note = M.stopped and 'Stopped' or (M.autoOn(S) and 'On' or 'Off'), dim = M.stopped };
+    out[#out + 1] = { key = 'autostack', label = 'Auto-stack', note = M.autoOn(S) and 'On' or 'Off' };
     return out;
 end
 
 -- ---------------------------------------------------------------- auto-stack
 
-M.stopped = false;   -- the server refused once: no more auto-stacking this session
 M.watch = {};        -- bag -> { sig, since }: what it held when last looked at, and since when
 M.tried = nil;       -- the last auto-stack sent: { bag, sig, at }
 M.lastPoll = -1e9;
+M.refused = {};      -- bag -> { [key] = true }: part stacks the server left as they were (key: M.partials' piece)
+M.kept = {};         -- bag -> { [id] = { before, after, at } }: a Split's stacks, left apart until they change
+M.soon = {};         -- bag -> { ids = { [id] = true }, at }: just moved into: merged once the item shows there
 M.BAGS = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 1, 9, 2, 4 };
 M.BUSY_WINDOWS = { 'trade', 'ptrade', 'shop', 'synth', 'bazaar', 'auction', 'delivery', 'moogle', 'mogstore' };
 
@@ -304,7 +311,7 @@ function M.autoOn(S) return S ~= nil and rawget(S, M.AUTO) == true; end
 function M.setAuto(S, on, saved)
     if not S then return; end
     S[M.AUTO] = on == true;
-    if on then M.stopped = false; end
+    if on then M.refused = {}; end
     if saved then saved(); end
 end
 
@@ -321,43 +328,137 @@ function M.busy()
     return nil;
 end
 
----The part stacks in a list that the server would merge: a key naming them ('' when none).
-function M.partials(list)
+-- A part stack the server's sort would take: it stacks, isn't full, isn't locked (bazaar, a trade).
+local function part(it)
+    local max = it.res and tonumber(it.res.StackSize) or 1;
+    return max > 1 and (it.count or 1) < max and (it.flags or 0) == 0;
+end
+
+-- One item's part stacks in a list: 'id:slotxcount,...'.
+local function idKey(list, id)
+    local t = {};
+    for _, it in ipairs(list) do
+        if it.id == id and part(it) then t[#t + 1] = (it.index or 0) .. 'x' .. (it.count or 1); end
+    end
+    table.sort(t);
+    return id .. ':' .. table.concat(t, ',');
+end
+
+---Whether the part stacks key names (one item's, in bag) are left as they are: the server refused them, or they
+---are a Split's (until they change).
+function M.skip(bag, id, key)
+    if bag == nil then return false; end
+    local r = M.refused[bag];
+    if r and r[key] then return true; end
+    local ks = M.kept[bag];
+    local k = ks and ks[id];
+    if not k then return false; end
+    if not k.after then
+        if key ~= k.before then k.after = key; end   -- the Split has landed
+        return true;
+    end
+    if key == k.after then return true; end
+    ks[id] = nil;   -- changed since: merged like any others
+    return false;
+end
+
+-- By item: the part stacks the server would merge (two or more of one item), less those left as they are.
+local function keysOf(list, bag)
     local by = {};
     for _, it in ipairs(list) do
-        local max = it.res and tonumber(it.res.StackSize) or 1;
-        if max > 1 and (it.count or 1) < max and (it.flags or 0) == 0 then
+        if part(it) then
             by[it.id] = by[it.id] or {};
             local t = by[it.id];
             t[#t + 1] = (it.index or 0) .. 'x' .. (it.count or 1);
         end
     end
-    local keys = {};
+    local out = {};
     for id, t in pairs(by) do
-        if #t > 1 then table.sort(t); keys[#keys + 1] = id .. ':' .. table.concat(t, ','); end
+        if #t > 1 then
+            table.sort(t);
+            local key = id .. ':' .. table.concat(t, ',');
+            if not M.skip(bag, id, key) then out[id] = key; end
+        end
     end
+    return out;
+end
+
+---The part stacks in a list that the server would merge: a key naming them ('' when none). bag: leaves out
+---those the server refused there and a Split's.
+function M.partials(list, bag)
+    local keys = {};
+    for _, k in pairs(keysOf(list, bag)) do keys[#keys + 1] = k; end
     table.sort(keys);
     return table.concat(keys, ';');
 end
 
+---An item was just moved (modules/ui/moogle.move): into another bag, that bag is merged as soon as it shows
+---there; into its own (a Split), its two stacks are left apart.
+function M.moved(it, to)
+    if not it or it.id == nil or to == nil then return; end
+    local t = M.now();
+    if to == it.bag then
+        M.kept[to] = M.kept[to] or {};
+        M.kept[to][it.id] = { before = idKey(M.items_of(to), it.id), at = t };
+        return;
+    end
+    local s = M.soon[to] or { ids = {} };
+    s.ids[it.id], s.at = true, t;
+    M.soon[to] = s;
+end
+
+-- Why a merge right after a move waits now (nil: it may go): the move was the player's, so only what the
+-- server would refuse.
+local function soonBusy()
+    if not M.inWorld() then return 'not in the world'; end
+    if M.zoning() then return 'zoning'; end
+    if M.trading() then return 'trading'; end
+    return nil;
+end
+
 ---Each frame: looks at the bags now and then, and merges a bag's part stacks once it has stayed the same.
 function M.tick(S)
-    if not M.autoOn(S) or M.stopped then return; end
+    if not M.autoOn(S) then return; end
     local t = M.now();
-    if t - M.lastPoll < M.POLL then return; end
+    if t - M.lastPoll < (next(M.soon) and M.SOON_POLL or M.POLL) then return; end
     M.lastPoll = t;
-    -- the last one sent: the server merged them (they changed), or it didn't (then no more this session)
+    for _, ks in pairs(M.kept) do   -- a Split that never landed
+        for id, k in pairs(ks) do
+            if not k.after and t - k.at > M.SOON then ks[id] = nil; end
+        end
+    end
+    -- the last one sent: the server merged them (they changed), or it didn't (then not those again)
     local tried = M.tried;
     if tried then
-        local now = M.partials(M.items_of(tried.bag));
+        local now = M.partials(M.items_of(tried.bag), tried.bag);
         if now ~= tried.sig then
             M.tried = nil;
         elseif t - tried.at >= M.ANSWER then
-            M.tried, M.stopped = nil, true;
-            M.say('Auto-stack stopped: the server didn\'t merge them.');
+            M.tried = nil;
+            local r = M.refused[tried.bag] or {};
+            for key in tried.sig:gmatch('[^;]+') do r[key] = true; end
+            M.refused[tried.bag] = r;
             return;
         else
             return;
+        end
+    end
+    -- a bag something was just moved into: merged as soon as it shows there
+    for bag, s in pairs(M.soon) do
+        local hit = false;
+        if M.canSort(bag) then
+            local by = keysOf(M.items_of(bag), bag);
+            for id in pairs(s.ids) do if by[id] then hit = true; end end
+        end
+        if hit and not soonBusy() and M.wait() == 0 then
+            local sig = M.partials(M.items_of(bag), bag);
+            if M.sort(bag) then
+                M.tried = { bag = bag, sig = sig, at = t };
+                M.soon[bag], M.watch[bag] = nil, nil;
+            end
+            return;
+        elseif t - s.at > M.SOON then
+            M.soon[bag] = nil;   -- nothing to merge it with (or not now): the usual wait
         end
     end
     if M.busy() then
@@ -366,7 +467,7 @@ function M.tick(S)
     end
     for _, bag in ipairs(M.BAGS) do
         if M.canSort(bag) then
-            local sig = M.partials(M.items_of(bag));
+            local sig = M.partials(M.items_of(bag), bag);
             local w = M.watch[bag];
             if not w or w.sig ~= sig then
                 M.watch[bag] = { sig = sig, since = t };
@@ -404,7 +505,7 @@ function M.control(id, x, y, h, bag, S, saved, win)
     local key = M.order(S, win);
     imgui.SetCursorScreenPos({ x, y + (h - 26 * s) / 2 });
     W.dropdown('##order' .. id, M.label(key), dw, M.items(S), key, function (k)
-        if k == 'autostack' then M.setAuto(S, not M.autoOn(S) or M.stopped, saved); else M.setOrder(S, k, saved, win); end
+        if k == 'autostack' then M.setAuto(S, not M.autoOn(S), saved); else M.setOrder(S, k, saved, win); end
     end);
     if W.drop and W.drop.id == '##order' .. id then W.drop.w = math.max(W.drop.w or 0, 170 * s); end   -- room for notes
     -- the button: grey while the server wouldn't take it

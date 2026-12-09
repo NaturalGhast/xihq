@@ -526,7 +526,9 @@ function M.move(it, to, n)
     pkt.u8(t, 9, to);
     pkt.u8(t, 10, it.index);
     pkt.u8(t, 11, 0x52);
-    return M.send(0x29, t, ('move %s x%d, bag %d -> %d'):format(it.name or '?', n or it.count or 1, it.bag, to));
+    local ok = M.send(0x29, t, ('move %s x%d, bag %d -> %d'):format(it.name or '?', n or it.count or 1, it.bag, to));
+    if ok then pcall(function () require('modules.ui.itemsort').moved(it, to); end); end   -- (Auto-stack)
+    return ok;
 end
 
 -- ---------------------------------------------------------------- keys
