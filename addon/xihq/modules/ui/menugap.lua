@@ -267,6 +267,7 @@ end
 function M.retake()
     if not M.report then return; end
     M.retakeAt = M.now() + M.RETAKE_DELAY;
+    pcall(M.log, 'menugap: retake in %d s', M.RETAKE_DELAY);
 end
 
 ---Seconds left before a Retake's capture (nil: none waiting).
@@ -300,12 +301,14 @@ end
 function M.pick(rec, name)
     rec.shot, rec.shotErr, rec.include = M.shotDir() .. name, nil, true;
     rec.version_shot = (rec.version_shot or 0) + 1;
+    pcall(M.log, 'menugap: picked %s', name);
 end
 
 ---The folder with the file selected (Windows' Explorer); under Wine the folder, opened by the desktop's own.
 function M.showFile(file)
     if not file then return false; end
     local dir = file:match('^(.*[\\/])') or M.shotDir();
+    pcall(M.log, 'menugap: show file %s', file:match('[^\\/]+$') or file);
     if M.wine() then
         return M.shell('winebrowser.exe', '"' .. dir .. '"', function (ok)
             if not ok then M.shell(dir, nil, nil); end
@@ -346,6 +349,8 @@ function M.send(rec)
         end
     end
     local url = M.issueUrl(rec);
+    pcall(M.log, 'menugap: report "%s" (screenshot %s): opening the issue page', rec.menu,
+        (rec.include and rec.shot) and (note == M.COPIED and 'copied' or 'not copied') or 'none');
     local okS = M.shell(url, nil, function (ok)
         if not ok then M.say("Couldn't open the browser."); end
     end);
@@ -360,7 +365,7 @@ end
 ---Not reported: dropped from the list (it was offered: not offered again).
 function M.dismiss(rec)
     rec = rec or M.report;
-    if rec then drop(rec); end
+    if rec then drop(rec); pcall(M.log, 'menugap: "%s" skipped', rec.menu); end
     M.close();
 end
 
