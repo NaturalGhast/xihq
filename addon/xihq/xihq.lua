@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.2.2';
+addon.version = '0.9.2.3';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
@@ -387,6 +387,8 @@ ashita.events.register('load', 'xihq_load', function ()
         local tgt = targeting.current() ~= 0 or targeting.gameTargetOwn();
         return tgt and require('modules.ui.confirmask').onEnter(xui.settings.ui, keys.keyFor('confirm'));
     end
+    -- a text box of XIHQ's has Enter (a search, a name): the Enter that closes it doesn't open chat
+    chatmod.enterBusy = function () local io = imgui.GetIO(); return io ~= nil and io.WantTextInput == true; end
     -- Keys sent to the game as real presses (SendInput: the Esc that closes its command menu after a click on
     -- nothing, or its chat line) would reach XIHQ's own text boxes too: never while one has the keyboard.
     local btn = require('modules.camera.buttons');

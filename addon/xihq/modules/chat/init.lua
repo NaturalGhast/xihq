@@ -329,6 +329,39 @@ end
 
 M.enterForGame = function () return false; end   -- set by XIHQ: true while Enter belongs to the game
 
+-- An Enter that closed something (an event's last line, a game menu, a text box of XIHQ's) never opens the
+-- line: not its press, nor a late copy of it (the window message, after the event ended), nor its repeat. A
+-- press that began while one was open counts until let go, and Enter waits M.ENTER_QUIET seconds after one
+-- closes.
+M.ENTER_QUIET = 0.25;
+M.enterBusy = function () return false; end   -- set by XIHQ: one of its own boxes has Enter
+local function busyForEnter()
+    local okE, ev = pcall(gamestate.event);
+    if okE and ev == true then return true; end
+    local okM, m = pcall(gamestate.menu);
+    if okM and type(m) == 'string' and m ~= '' and not OPEN_OVER[m] then return true; end
+    local okB, b = pcall(M.enterBusy);
+    return okB and b == true;
+end
+
+---Each key poll (and each Enter press or release): notes when something that takes Enter was last open.
+---enterDown: whether Enter is down (nil: not known).
+function M.watchEnter(enterDown)
+    if busyForEnter() then
+        C.enterBusyAt = now();
+        if enterDown then C.enterFromBusy = true; end
+    elseif enterDown == false then
+        C.enterFromBusy = nil;
+    end
+end
+
+---Whether Enter is held back from opening the line now (and why).
+function M.enterHeldBack()
+    if C.enterFromBusy then return true, 'its press began while something had Enter'; end
+    if C.enterBusyAt and now() - C.enterBusyAt < M.ENTER_QUIET then return true, 'something with Enter just closed'; end
+    return false;
+end
+
 function M.open(text)
     C.openWith = text or '';
 end
@@ -350,7 +383,11 @@ local VK_V, VK_C, DIK_V = 0x56, 0x43, 0x2F;
 local function opener(isSpace, isSlash, isEnter)
     if isSpace and S.open_space then return ''; end
     if isSlash and S.open_slash then return '/'; end
-    if isEnter and S.open_enter and not M.enterForGame() then return ''; end
+    if isEnter and S.open_enter and not M.enterForGame() then
+        local back, why = M.enterHeldBack();
+        if back then dbg('Enter: no chat (%s)', why); return nil; end
+        return '';
+    end
     return nil;
 end
 
@@ -585,6 +622,7 @@ function M.key_data(e)
     end
     -- A fresh press the game sees: any old mark on this key is stale (so its release isn't swallowed).
     if k and e.down then C.held[k] = nil; end
+    if k == DIK_RETURN or k == DIK_NUMPADENTER then M.watchEnter(e.down == true); end
     if not S.enabled or not e.down then return; end
     -- Ctrl+V while not typing: opens the input line with what is on the clipboard (the next frame).
     if k == DIK_V and ctrlOnly() then
@@ -599,6 +637,7 @@ function M.key_state(e)
     if not e.data_raw then return; end
     M.letGo();
     local p = ffi.cast('uint8_t*', e.data_raw);
+    M.watchEnter(p[DIK_RETURN] ~= 0 or p[DIK_NUMPADENTER] ~= 0);
     if not owned() then
         if M.closedJustNow() then
             for k in pairs(C.held) do if p[k] ~= 0 then p[k] = 0; end end

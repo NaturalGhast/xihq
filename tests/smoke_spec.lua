@@ -1678,4 +1678,76 @@ test('closed, the input line is kept out of ImGui\'s Tab focusing with 1.92\'s i
     chat.C.input[1], chat.C.suppress, chat.C.closeAt = '', false, nil;
 end);
 
+test('the Enter that closes the last dialogue line (or a menu) never opens chat; Confirm on or off', function ()
+    local ffi = require('ffi');
+    local gs = require('lib.gamestate');
+    local realE, realM, realFor = gs.event, gs.menu, chat.enterForGame;
+    local saved = chat.C.openWith;
+    settings.open_enter = true;
+    local ev, menu = false, '';
+    gs.event = function () return ev; end
+    gs.menu = function () return menu; end
+    local buf = ffi.new('uint8_t[256]');
+    local function poll(enter) buf[0x1C] = enter and 0x80 or 0; chat.key_state({ data_raw = buf }); end
+    local function later() chat.C.enterBusyAt = os.clock() - 1; end   -- a moment (past ENTER_QUIET) on
+    for _, confirm in ipairs({ false, true }) do
+        local what = confirm and 'Confirm on' or 'Confirm off';
+        chat.C.openWith = nil; chat.C.typing = false; chat.C.suppress = false; chat.C.stateHeld = false;
+        chat.C.enterFromBusy, chat.C.enterBusyAt = nil, nil;
+        -- in the dialogue: Enter is the event's (Confirm on: the NPC still targeted, Enter Confirm's)
+        chat.enterForGame = function () return confirm; end
+        ev, menu = true, 'rem4line';
+        poll(false);
+        local d = { key = 0x1C, down = true, blocked = false };
+        chat.key_data(d);
+        eq(chat.C.openWith, nil, what .. ': the event has Enter');
+        -- that press closed the last line: the event ends, the target is let go
+        ev, menu = false, '';
+        chat.enterForGame = function () return false; end
+        local w = { wparam = 0x0D, lparam = 0x001C0001, blocked = false };
+        chat.key(w);
+        eq(chat.C.openWith, nil, what .. ': its window message, late, opens nothing');
+        poll(true);
+        eq(chat.C.openWith, nil, what .. ': held, in the key state: nothing');
+        w = { wparam = 0x0D, lparam = 0x401C0001, blocked = false };
+        chat.key(w);
+        eq(chat.C.openWith, nil, what .. ': its repeat: nothing');
+        chat.key_data({ key = 0x1C, down = false, blocked = false });
+        poll(false);
+        chat.key(({ wparam = 0x0D, lparam = 0xC01C0001, blocked = false }));
+        eq(chat.C.openWith, nil, what .. ': its release: nothing');
+        -- a quick press right after: still nothing
+        chat.key_data({ key = 0x1C, down = true, blocked = false });
+        eq(chat.C.openWith, nil, what .. ': a press just after');
+        chat.key_data({ key = 0x1C, down = false, blocked = false });
+        poll(false);
+        -- a moment later, a fresh Enter opens chat as always
+        later();
+        local fresh = { key = 0x1C, down = true, blocked = false };
+        chat.key_data(fresh);
+        eq(chat.C.openWith, '', what .. ': a fresh Enter opens chat');
+        eq(fresh.blocked, true, what .. ': kept from the game');
+    end
+    -- a game menu closed by Enter: the same
+    chat.C.openWith = nil; chat.C.suppress = false; chat.C.stateHeld = false;
+    chat.C.enterFromBusy, chat.C.enterBusyAt = nil, nil;
+    menu = 'shop'; poll(false);
+    chat.key_data({ key = 0x1C, down = true, blocked = false });
+    menu = ''; poll(true);
+    eq(chat.C.openWith, nil, "the menu's Enter");
+    chat.key_data({ key = 0x1C, down = false, blocked = false }); poll(false);
+    later();
+    chat.key_data({ key = 0x1C, down = true, blocked = false });
+    eq(chat.C.openWith, '', 'then Enter opens chat');
+    -- nothing open before: Enter opens chat at once
+    chat.C.openWith = nil; chat.C.suppress = false; chat.C.stateHeld = false;
+    chat.key_data({ key = 0x1C, down = false, blocked = false }); poll(false); later();
+    chat.key_data({ key = 0x1C, down = true, blocked = false });
+    eq(chat.C.openWith, '', 'at once');
+    gs.event, gs.menu, chat.enterForGame = realE, realM, realFor;
+    settings.open_enter = false;
+    chat.C.openWith = saved; chat.C.suppress = false; chat.C.stateHeld = false;
+    chat.C.enterFromBusy, chat.C.enterBusyAt = nil, nil;
+end);
+
 return results;
