@@ -58,6 +58,7 @@ M.PAGES = {
     { id = 'hud.size',        cat = 'hud',      name = 'Size' },
     { id = 'hud.look',        cat = 'hud',      name = 'XIV Look' },
     { id = 'hud.screen',      cat = 'hud',      name = 'On Screen' },
+    { id = 'hud.bags',        cat = 'hud',      name = 'Bags' },
     { id = 'hud.shops',       cat = 'hud',      name = 'Shops & Trade' },
     { id = 'hud.zone',        cat = 'hud',      name = 'Zone Changes' },
     { id = 'hotbars.bars',    cat = 'hotbars',  name = 'Hotbars', old = { 'Hotbars' } },
@@ -181,6 +182,16 @@ add{ page = 'hud.screen', group = 'Tick timers', kind = 'toggle', key = 'ui.tick
      tip = 'On the MP bar.', default = true };
 add{ page = 'hud.screen', group = 'Tick timers', kind = 'toggle', key = 'ui.tick_regain', label = 'Regain',
      tip = 'On the TP bar.', default = true };
+
+add{ page = 'hud.bags', group = 'Bag windows', kind = 'choice', key = 'ui.bag_view', label = 'Items shown as',
+     tip = "Each window's title bar button changes its own.", default = 'grid',
+     options = { { 'grid', 'Grid' }, { 'list', 'List' } },
+     after = function (env) require('modules.ui.itemlist').clearOwn(env.S.ui); end };
+add{ page = 'hud.bags', group = 'Bag windows', kind = 'toggle', key = 'ui.hide_equipped', label = 'Hide equipped',
+     default = false };
+add{ page = 'hud.bags', group = 'Stacks', kind = 'toggle', key = 'ui.auto_stack', label = 'Auto-stack',
+     tip = 'Merges part stacks when nothing else is going on.', default = false,
+     after = function (env) if rawget(env.S.ui, 'auto_stack') == true then require('modules.ui.itemsort').stopped = false; end end };
 
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_shop', label = "Shops in XIHQ's window",
      default = true, after = ownWindows };

@@ -1350,6 +1350,60 @@ test('inventory: an item dragged onto a bag\'s tab moves there; Move to asks how
     if not ok then error(err, 0); end
 end);
 
+test('bag windows: a list view, chosen for all in the settings or for one by its title bar button; headers sort it', function ()
+    local itemlist = require('modules.ui.itemlist');
+    local sorter = require('modules.ui.itemsort');
+    local realClicked, realBtn = imgui.IsItemClicked, imgui.InvisibleButton;
+    local clickId, rclickId, seen = nil, nil, {};
+    local ok, err = pcall(function ()
+        imgui.IsItemClicked = function (b)
+            return (b == 0 and clickId ~= nil and _G.lastButton == clickId) or (b == 1 and rclickId ~= nil and _G.lastButton == rclickId);
+        end
+        imgui.InvisibleButton = function (id, ...)
+            if id:find('^##it0_') then seen[#seen + 1] = id; end
+            return realBtn(id, ...);
+        end
+        S.bag_view, S.bag_views, S.item_sort, S.item_sort_desc = 'list', nil, nil, nil;
+        eq(itemlist.mode(S, 'inventory'), 'list', 'the setting');
+        ui.wm.open('inventory');
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##lhname'], true, 'the Name header');
+        eq(_G.lastIds['##it0_1'], true, 'a row for the potion');
+        eq(_G.lastIds['##empty1'], nil, 'no empty slots in a list');
+        eq(_G.lastIds['##viewinventory'], true, 'the title bar button');
+        -- Name: by name; again: turned round
+        clickId = '##lhname'; frames(1); clickId = nil;
+        eq(S.item_sort, 'name', 'by name');
+        seen = {}; frames(1);
+        eq(table.concat(seen, ' '), '##it0_2 ##it0_1', 'Bronze Knife, then Potion');
+        clickId = '##lhname'; frames(1); clickId = nil;
+        eq(S.item_sort_desc, true, 'turned round');
+        seen = {}; frames(1);
+        eq(table.concat(seen, ' '), '##it0_1 ##it0_2', 'Potion first');
+        -- a row's right-click: the item's menu
+        W.menu = nil;
+        rclickId = '##it0_1'; frames(1); rclickId = nil;
+        eq(W.menu ~= nil and W.menu.title == 'Potion', true, 'the menu');
+        W.menu = nil;
+        -- the title bar button: this window back to the grid; the setting changed later puts it back
+        clickId = '##viewinventory'; frames(1); clickId = nil;
+        eq(itemlist.mode(S, 'inventory'), 'grid', 'its own');
+        eq(itemlist.mode(S, 'mogstore'), 'list', 'others keep the setting');
+        _G.lastIds = {}; frames(1);
+        eq(_G.lastIds['##lhname'], nil, 'the grid again: no headers');
+        eq(_G.lastIds['##it0_1'], true, 'its slot');
+        itemlist.clearOwn(S);
+        eq(itemlist.mode(S, 'inventory'), 'list', 'the setting again');
+        noErrors();
+    end);
+    imgui.IsItemClicked, imgui.InvisibleButton = realClicked, realBtn;
+    S.bag_view, S.bag_views, S.item_sort, S.item_sort_desc = nil, nil, nil, nil;
+    W.menu = nil;
+    ui.wm.close('inventory');
+    if not ok then error(err, 0); end
+end);
+
 test('inventory: items show in the order picked; Sort sends one 0x03A for the bag, then waits', function ()
     local sorter = require('modules.ui.itemsort');
     local pkt = require('modules.ui.pkt');

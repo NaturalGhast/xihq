@@ -22,6 +22,7 @@ M.QUIET = 4.0;      -- auto-stack: seconds a bag stays the same before its stack
 M.POLL = 1.0;       -- auto-stack: how often the bags are looked at
 M.ANSWER = 5.0;     -- auto-stack: seconds the server has to merge them before it counts as refused
 M.SETTING = 'item_sort';
+M.DESC = 'item_sort_desc';   -- the order turned round (the list view's column headers)
 M.DEFAULT = 'type';
 
 M.ORDERS = {
@@ -66,8 +67,8 @@ function M.label(key) return (VALID[key] or VALID[M.DEFAULT]).label; end
 ---Keeps a new order in the settings.
 function M.setOrder(S, key, saved)
     if not S or not VALID[key] then return; end
-    if rawget(S, M.SETTING) == key then return; end
-    S[M.SETTING] = key;
+    if rawget(S, M.SETTING) == key and rawget(S, M.DESC) ~= true then return; end
+    S[M.SETTING], S[M.DESC] = key, false;
     if saved then saved(); end
 end
 
@@ -181,7 +182,16 @@ local LESS = {
 };
 
 ---A copy of list in an order (stable: ties keep bag, then slot).
-function M.apply(list, key)
+function M.desc(S) return S ~= nil and rawget(S, M.DESC) == true; end
+
+---A column header clicked (the list view): its order, or the same one turned round.
+function M.byColumn(S, key, saved)
+    if not S or not VALID[key] then return; end
+    if M.order(S) == key then S[M.DESC] = not M.desc(S); else S[M.SETTING], S[M.DESC] = key, false; end
+    if saved then saved(); end
+end
+
+function M.apply(list, key, desc)
     M.stamp(list);   -- always, so Newest knows what came in before it was picked
     local less = LESS[key] or LESS[M.DEFAULT];
     local out = {};
@@ -192,6 +202,10 @@ function M.apply(list, key)
         if (a.bag or 0) ~= (b.bag or 0) then return (a.bag or 0) < (b.bag or 0); end
         return (a.index or 0) < (b.index or 0);
     end);
+    if desc then
+        local n = #out;
+        for i = 1, math.floor(n / 2) do out[i], out[n + 1 - i] = out[n + 1 - i], out[i]; end
+    end
     return out;
 end
 

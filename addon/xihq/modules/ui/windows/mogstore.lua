@@ -3,7 +3,7 @@
 * item windows: the bag on the left, your Inventory on the right. Double-click an item, right-click it, or drag it
 * to the other side (or from XIHQ's Inventory window onto the bag) to move the stack across. The moves are the
 * game's own item-move packets (modules/ui/moogle). Both sides show in the order picked in the footer (a view:
-* modules/ui/itemsort); its Sort button merges the bag's stacks.
+* modules/ui/itemsort); its Sort button merges the bag's stacks. The title bar's button shows both as lists.
 --]]
 
 local imgui  = require('imgui');
@@ -14,6 +14,7 @@ local game   = require('modules.ui.game');
 local items  = require('modules.ui.windows.itemtip');
 local moogle = require('modules.ui.moogle');
 local sorter = require('modules.ui.itemsort');
+local itemlist = require('modules.ui.itemlist');
 
 local M = { wm = nil };
 M.INV = 0;
@@ -87,10 +88,46 @@ local function side(dl, id, x, y, w, h, bag, to, worn, order)
     W.text(dl, x + 2 * s, y, name, theme.C.title, 15);
     W.counter(dl, x + w - 4 * s, y - 2 * s, ('%d/%d'):format(n, max), 15);
     local gy = y + 26 * s;
-    local list = sorter.apply(game.bagItems(bag), order);
+    local S = M.wm and M.wm.S;
+    local list = sorter.apply(game.bagItems(bag), order, sorter.desc(S));
+    local asList = itemlist.mode(S, 'mogstore') == 'list';
+    local top = 26 * s;
+    if asList then
+        local hy = itemlist.header(dl, x, gy, w - 12 * s, order, sorter.desc(S),
+            function (k) sorter.byColumn(S, k, M.wm and M.wm.saved); end) + 2 * s;
+        top, gy = top + (hy - gy), hy;
+    end
+    -- an item's slot or row: drag, tooltip, double-click and right-click
+    local function act(it, wslot, hover, rclick, dbl)
+        if bag == M.INV then   -- as XIHQ's Inventory window drags it (hotbar, gear, NPCs take it too)
+            W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+                gear = { bag = it.bag, index = it.index, worn = wslot } });
+        else
+            W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+                store = { bag = it.bag, index = it.index } });
+        end
+        if hover and not W.drag then
+            items.tip(it.res, { count = it.count, bag = it.bag, index = it.index, worn = wslot ~= nil,
+                hint = not moogle.lookOnly and (bag == M.INV and 'Double-click or drag: store' or 'Double-click or drag: retrieve') or nil });
+        end
+        if dbl then M.move(it, to, wslot); end
+        if rclick and not moogle.lookOnly then
+            W.openMenu(it.name, { { bag == M.INV and 'Store' or 'Retrieve', function () M.move(it, to, wslot); end } });
+        end
+    end
     imgui.SetCursorScreenPos({ x, gy });
-    imgui.BeginChild('##ms' .. id, { w, h - 26 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##ms' .. id, { w, h - top }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
+        if asList then
+            if #list == 0 then W.empty(dl, x + w / 2, gy + h * 0.3, 'Empty.'); return; end
+            itemlist.rows(list, w - 12 * s, function (it) return '##' .. id .. it.index; end,
+                function (it)
+                    local wslot = worn and worn[it.bag * 1000 + it.index];
+                    return { worn = wslot ~= nil, dim = wslot ~= nil };
+                end,
+                function (it, hover, _, rclick, dbl) act(it, worn and worn[it.bag * 1000 + it.index], hover, rclick, dbl); end);
+            return;
+        end
         local size, gap = 40 * s, 5 * s;
         local pitch = size + gap;
         local per = math.max(1, math.floor((w - 12 * s + gap) / pitch));
@@ -105,21 +142,7 @@ local function side(dl, id, x, y, w, h, bag, to, worn, order)
                 local wslot = worn and worn[it.bag * 1000 + it.index];
                 local hover, _, rclick, dbl = W.slot('##' .. id .. it.index, size, gfx.item(it.id),
                     { count = it.count, worn = wslot ~= nil, dim = wslot ~= nil });
-                if bag == M.INV then   -- as XIHQ's Inventory window drags it (hotbar, gear, NPCs take it too)
-                    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
-                        gear = { bag = it.bag, index = it.index, worn = wslot } });
-                else
-                    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
-                        store = { bag = it.bag, index = it.index } });
-                end
-                if hover and not W.drag then
-                    items.tip(it.res, { count = it.count, bag = it.bag, index = it.index, worn = wslot ~= nil,
-                        hint = not moogle.lookOnly and (bag == M.INV and 'Double-click or drag: store' or 'Double-click or drag: retrieve') or nil });
-                end
-                if dbl then M.move(it, to, wslot); end
-                if rclick and not moogle.lookOnly then
-                    W.openMenu(it.name, { { bag == M.INV and 'Store' or 'Retrieve', function () M.move(it, to, wslot); end } });
-                end
+                act(it, wslot, hover, rclick, dbl);
             elseif i <= max then
                 W.slot('##' .. id .. 'e' .. i, size, nil, { draw = function (d, a, b, c2, e, hov) theme.emptySlot(d, a, b, c2, e, hov); end });
             end
@@ -176,6 +199,9 @@ M.def = {
     visible = function () return moogle.bag ~= nil and moogle.at ~= nil; end,
     -- the X: back to the Storage list
     onClose = function () if not quiet then moogle.closeBag(); end end,
+    titleButtons = itemlist.titleButton('mogstore', function () return M.wm and M.wm.S; end,
+        function () return M.wm and M.wm.saved; end),
+    titleReserve = 30,
 };
 
 function M.init(wm)

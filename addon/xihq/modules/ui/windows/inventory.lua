@@ -3,7 +3,8 @@
 * equip, right-click for more, drag one onto a hotbar. A search box narrows every bag at once. Items show in
 * the order picked beside it (a view: modules/ui/itemsort); its Sort button is the server's, merging stacks.
 * Items go to another bag by "Move to" on the right-click menu (a stack: how many), or dragged onto the bag's tab
-* or button (the whole stack): modules/ui/bagmove.
+* or button (the whole stack): modules/ui/bagmove. The title bar's button shows it as a list instead (one row an
+* item, sorted by its column headers): modules/ui/itemlist.
 --]]
 
 local imgui = require('imgui');
@@ -15,6 +16,7 @@ local items = require('modules.ui.windows.itemtip');
 local wm    = require('modules.ui.wm');
 local sorter = require('modules.ui.itemsort');
 local mover  = require('modules.ui.bagmove');
+local itemlist = require('modules.ui.itemlist');
 
 local V = { tab = 1, sub = {}, search = { '' }, note = nil };   -- note: the last move's line, { text, t, bad }
 V.NOTE_FOR = 4;
@@ -315,11 +317,31 @@ local function draw(win)
         for _, it in ipairs(shown) do if not worn[it.bag * 1000 + it.index] then keep[#keep + 1] = it; end end
         shown = keep;
     end
-    shown = sorter.apply(shown, order);
+    shown = sorter.apply(shown, order, sorter.desc(wm.S));
 
-    -- the grid: the only part that scrolls, its bar beside it; only rows in sight are drawn
+    -- the grid (or list): the only part that scrolls, its bar beside it; only rows in sight are drawn
     local size, gap = 44 * s, 6 * s;
     local footer = 34 * s;
+    local asList = itemlist.mode(wm.S, 'inventory') == 'list';
+    if asList then   -- the list's headers, fixed over it
+        cy = itemlist.header(dl, x0, cy, win.w - 14 * s, order, sorter.desc(wm.S),
+            function (k) sorter.byColumn(wm.S, k, wm.saved); end) + 2 * s;
+    end
+    -- an item's slot or row: its tooltip, drag, right-click menu (or the pad's confirm) and double-click (or Y)
+    local function act(it, w, hover, rclick, dbl)
+        W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+            gear = { bag = it.bag, index = it.index, worn = w } });
+        if hover and not W.drag then
+            items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
+                hint = items.hintFor(it, w), bag = it.bag, index = it.index, worn = w ~= nil });
+        end
+        if rclick or W.padClicked(0) then itemMenu(it, w); end   -- (a pad: confirm too)
+        if dbl then
+            local a = game.action(it, w);
+            if a == 'equip' then equipItem(it); elseif a == 'use' then useItem(it);
+            elseif a == 'unequip' then game.unequip(w); end
+        end
+    end
     local gh = math.max(60 * s, y0 + win.h - footer - cy);
     imgui.SetCursorScreenPos({ x0, cy });
     imgui.BeginChild('##grid', { win.w, gh }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
@@ -329,8 +351,18 @@ local function draw(win)
     local pitch = size + gap;
     local per = math.max(1, math.floor((win.w - 14 * s + gap) / pitch));
     local slots = query ~= '' and #shown or math.max(#shown, bag.max);
+    if asList and #shown == 0 then slots = 0; end
     if slots == 0 then
         W.empty(gdl, gx + (win.w - 14 * s) / 2, gy + gh * 0.35, query ~= '' and 'Nothing found.' or 'Empty.');
+        return;
+    end
+    if asList then
+        itemlist.rows(shown, win.w - 14 * s, function (it) return '##it' .. it.bag .. '_' .. it.index; end,
+            function (it)
+                local w = worn[it.bag * 1000 + it.index];
+                return { worn = w ~= nil, dim = w ~= nil };
+            end,
+            function (it, hover, _, rclick, dbl) act(it, worn[it.bag * 1000 + it.index], hover, rclick, dbl); end);
         return;
     end
     local rows = math.ceil(slots / per);
@@ -348,18 +380,7 @@ local function draw(win)
                     local w = worn[it.bag * 1000 + it.index];
                     local hover, _, rclick, dbl = W.slot('##it' .. it.bag .. '_' .. it.index, size, gfx.item(it.id),
                         { count = it.count, worn = w ~= nil, dim = w ~= nil });
-                    W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
-                        gear = { bag = it.bag, index = it.index, worn = w } });
-                    if hover and not W.drag then
-                        items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
-                            hint = items.hintFor(it, w), bag = it.bag, index = it.index, worn = w ~= nil });
-                    end
-                    if rclick or W.padClicked(0) then itemMenu(it, w); end   -- (a pad: confirm too)
-                    if dbl then
-                        local act = game.action(it, w);
-                        if act == 'equip' then equipItem(it); elseif act == 'use' then useItem(it);
-                        elseif act == 'unequip' then game.unequip(w); end
-                    end
+                    act(it, w, hover, rclick, dbl);
                 else
                     W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c2, e, hov) theme.emptySlot(d, a, b, c2, e, hov); end });
                 end
@@ -397,4 +418,6 @@ local function draw(win)
 end
 
 return { id = 'inventory', title = 'Inventory', w = 540, h = 560, x = 0.62, y = 0.18, resizable = true,
-    minW = 380, minH = 320, draw = draw, view = V };
+    minW = 380, minH = 320, draw = draw, view = V,
+    titleButtons = itemlist.titleButton('inventory', function () return wm.S; end, function () return wm.saved; end),
+    titleReserve = 30 };
