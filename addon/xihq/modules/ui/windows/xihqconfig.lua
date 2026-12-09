@@ -47,7 +47,7 @@ local function panel(dl, x0, y0, x1, y1)
     dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32({ 1, 1, 1 }, 0.10), 5 * s, 0, 1 * s);
 end
 
----An FFXIV slider (as System Configuration's), in steps of step. Returns the value.
+---An FFXIV slider (as Native XI Configuration's), in steps of step. Returns the value.
 function M.slider(id, x, y, w, v, lo, hi, step)
     local s = theme.s;
     local dl = imgui.GetWindowDrawList();

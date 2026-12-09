@@ -79,7 +79,7 @@ M.BUTTONS = {
     } },
     { id = 'system', label = 'System', cat = 7, icon = 29, glyph = 'settings', key = 'menu', entries = {
         { label = 'XIHQ Configuration', act = settings() },
-        { label = 'System Configuration', win = 'sysconfig' },
+        { label = 'Native XI Configuration', win = 'sysconfig' },
         { label = 'HUD Layout', act = function () require('modules.ui.hudlayout').open(); end },
         { label = 'Keybinds', act = settings('Keybind') },
         { label = 'Help Guide', win = 'help' },

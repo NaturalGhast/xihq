@@ -22,7 +22,7 @@ function M.items()
     end
     return {
         { 'XIHQ Configuration', settings() },
-        { 'System Configuration', function () wm.open('sysconfig'); end },
+        { 'Native XI Configuration', function () wm.open('sysconfig'); end },
         { 'HUD Layout', function () require('modules.ui.hudlayout').open(); end },
         { 'Keybinds', settings('Keybind') },
         { 'Help Guide', function () require('modules.ui.windows.help').open(wm); end },

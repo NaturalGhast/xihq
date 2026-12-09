@@ -325,7 +325,7 @@ setting, and **Reset this page**.
 
 [More](docs/settings.md)
 
-The game's own settings are in **System Configuration** (Esc, then System Configuration).
+The game's own settings are in **Native XI Configuration** (Esc, then Native XI Configuration).
 
 <!-- screenshot: XIHQ Configuration, the category list with Keys & Mouse open -->
 
@@ -391,7 +391,7 @@ See also the [FAQ](docs/faq.md).
 
 - **XICamera** (Hokuten85, BSD licence): the memory locations for the camera's distance limit and wall
   push.
-- **atom0s**: the config add-on's signatures (System Configuration), the stepdialog add-on's way of
+- **atom0s**: the config add-on's signatures (Native XI Configuration), the stepdialog add-on's way of
   moving dialogue on, and the XiPackets and XiEvents documentation of the game's packets and events.
 - **XIUI**: signatures for the interface-hidden and drawn-player checks (credited there to Velyn).
 - **TargetRing** (Broguypal, BSD 3-Clause licence): how the target ring is drawn inside the game's scene, so

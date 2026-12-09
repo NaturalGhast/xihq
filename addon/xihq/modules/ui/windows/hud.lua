@@ -1585,7 +1585,7 @@ M.MENU = {
     { id = 'auction',   label = 'Auction House', act = function () M.wm.toggle('auction'); end, bar = false },
     { id = 'gearsets',  label = 'Gear Set', act = function () require('modules.ui.windows.gearsets').toggle(); end, bar = false, key = 'win_gearsets' },
     { id = 'menu',      label = 'More windows', act = function () M.moreWindows(); end },
-    { id = 'sysconfig', label = 'System Configuration', act = function () M.wm.toggle('sysconfig'); end },
+    { id = 'sysconfig', label = 'Native XI Configuration', act = function () M.wm.toggle('sysconfig'); end },
     { id = 'settings',  label = 'XIHQ Settings', act = function () if M.openSettings then M.openSettings(); end end },
 };
 

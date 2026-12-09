@@ -1,5 +1,5 @@
 --[[
-* XIHQ - System Configuration, in FFXIV's manner: the game's own settings (its Config menu's) on pages
+* XIHQ - Native XI Configuration, in FFXIV's manner: the game's own settings (its Config menu's) on pages
 * down the left, each with its control on the right. Changes go through the game's own setter
 * (modules/ui/gameconfig.lua), so the game acts on them at once and keeps them as if set in its menu.
 *
@@ -335,6 +335,6 @@ local function draw(win)
     linked.flush(imgui.IsMouseDown(0));
 end
 
-M.def = { id = 'sysconfig', title = 'System Configuration', w = 820, h = 600, x = 0.26, y = 0.14, draw = draw };
+M.def = { id = 'sysconfig', title = 'Native XI Configuration', w = 820, h = 600, x = 0.26, y = 0.14, draw = draw };
 
 return M;

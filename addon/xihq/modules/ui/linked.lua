@@ -1,5 +1,5 @@
 --[[
-* XIHQ - settings the game and XIHQ both have, kept as one: set either (System Configuration or XIHQ
+* XIHQ - settings the game and XIHQ both have, kept as one: set either (Native XI Configuration or XIHQ
 * Configuration) and the other follows.
 *
 *   chat colours        XIHQ's chat channel <-> the game's font colour (0x80RRGGBB, 0x80 a channel is full)
@@ -76,7 +76,7 @@ function M.gameInvert(id, v)
     return true;
 end
 
----After a game setting was set from System Configuration: the XIHQ side follows (and is saved).
+---After a game setting was set from Native XI Configuration: the XIHQ side follows (and is saved).
 function M.fromGameSetting(id, v)
     local done = M.gameColour(id, v) or M.gameInvert(id, v);
     if done then M.unsaved = true; end

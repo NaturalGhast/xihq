@@ -48,7 +48,7 @@ With the XIV look imported, the buttons, icons and digits are XIV's.
 
 XI:HQ's older menu bar is hidden to start: show it in [XIHQ Configuration](settings.md), **HUD & Windows > On Screen**,
 **Menu bar**. Its buttons: Character, Inventory, Armoury Chest, Actions & Traits, Journal, Currency, Map,
-**More windows**, System Configuration and XIHQ Settings. Hover over a button for its key.
+**More windows**, Native XI Configuration and XIHQ Settings. Hover over a button for its key.
 
 **More windows** lists the windows without a button of their own:
 
@@ -69,7 +69,7 @@ a button beside the gil in the Inventory.
 **Esc** (with nothing open or targeted) or **-** opens it:
 
 - **XIHQ Configuration**: XI:HQ's settings (also `/xihq`). See [XIHQ Configuration](settings.md).
-- **System Configuration**: the game's own settings (sound, display, camera, effects, font colours and
+- **Native XI Configuration**: the game's own settings (sound, display, camera, effects, font colours and
   more) in XIV's style. They're the game's own settings, so changes take effect as if made in its menu.
 - **HUD Layout**: see [HUD Layout and scaling](hud-layout.md).
 - **Keybinds**: see [Key binds](keybinds.md).
