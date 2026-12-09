@@ -27,6 +27,11 @@ function M.statusFile() return M.root() .. 'config\\addons\\xihq\\xiv-import.txt
 M.exists = function (path) return ashita.fs.exists(path); end
 M.now    = function () return os.time(); end
 M.tick   = function () return os.clock(); end
+-- a finished import's look is loaded again only out of a fight or a cutscene (the reload can hitch a frame)
+M.hold   = function ()
+    local ok, r = pcall(function () return require('lib.update').busy(); end);
+    return ok and r == true;
+end
 M.onDone = function ()
     require('modules.ui.theme').init();
     pcall(function () require('modules.ui.cursor').reload(); end);   -- XIV's cursors, read again
@@ -111,7 +116,7 @@ function M.status()
     if st.state == 'running' and now - st.at > M.STALE then
         return { state = 'failed', message = 'The import stopped. Try again.' };
     end
-    if st.state == 'done' and st.at > M.applied then
+    if st.state == 'done' and st.at > M.applied and not M.hold() then
         M.applied = st.at;
         pcall(M.onDone);
     end

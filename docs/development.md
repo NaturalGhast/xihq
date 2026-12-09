@@ -77,6 +77,9 @@ Each import ends by writing `xiv\import.lua`, `return { version = N }`: the impo
 older (or has no stamp, 0), XI:HQ imports again by itself in the world. **Bump both whenever the importer gains
 parts**; `tests/autoimport_spec.lua` checks they match. A failed try is kept in
 `config\addons\xihq\xiv-autoimport-failed` and not tried again until the stamp or the importer changes.
+The importer builds into `xiv.new` and swaps it in only when complete (`swap.rs`), so a failed or cut-short
+run leaves the old import as it was. The automatic run starts, and the look reloads, only outside fights and
+cutscenes.
 
 Gamepad mode's own interfaces are imported like the rest: `MainCross` (Start's main menu), the WXHB
 (`ActionDoubleCrossLeft`, `ActionDoubleCrossRight`), `ActionCrossEditor`, the hand (`Cursor`), the focus frame

@@ -15,10 +15,10 @@ local imp = require('modules.ui.xivimport');
 imp.root = function () return 'X:\\'; end
 local ai = require('modules.ui.autoimport');
 
-local files, said, started, status, stamp, imported, exeSize, running;
+local files, said, started, status, stamp, imported, exeSize, running, busy;
 local function fresh()
     files, said, started = {}, {}, {};
-    status, stamp, imported, exeSize, running = { state = 'running' }, 0, true, 1000, false;
+    status, stamp, imported, exeSize, running, busy = { state = 'running' }, 0, true, 1000, false, false;
     ai.root = function () return 'X:\\'; end
     ai.imported = function () return imported; end
     ai.readStamp = function () return stamp; end
@@ -28,6 +28,7 @@ local function fresh()
     ai.start = function (dir) started[#started + 1] = dir; return true; end
     ai.status = function () return status; end
     ai.running = function () return running; end
+    ai.busy = function () return busy; end
     ai.log = function () end
     ai.init({ ui = { xiv_dir = 'C:\\XIV' } }, function (m) said[#said + 1] = m; end);
 end
@@ -118,6 +119,100 @@ test('waits for an import already running', function ()
     running = false;
     ai.tick(true);
     eq(#started, 1, 'then runs');
+end);
+
+test('a fight or a cutscene: not started in one; the look loaded and said only once out of it', function ()
+    fresh();
+    busy = true;
+    ai.tick(true);
+    eq(#started, 0, 'not started while busy');
+    busy = false;
+    ai.tick(true);
+    eq(#started, 1, 'started once free');
+    status = { state = 'done', message = '' };
+    busy = true;
+    ai.tick(true);
+    eq(#said, 0, 'held in the fight'); eq(ai.state, 'running', 'still followed');
+    busy = false;
+    ai.tick(true);
+    eq(said[1], ai.UPDATED, 'said once out of it');
+end);
+
+-- Through the settings' import itself (modules/ui/xivimport), its launcher and status file stood in for.
+local function realImport()
+    fresh();
+    local T, tk, launches, applied = 1000, 0, 0, 0;
+    local st = { text = nil, held = false };
+    imp.job, imp.applied, imp.since, imp.launchError, imp.lastError, imp.launched = nil, nil, nil, nil, nil, {};
+    imp.exists = function () return true; end
+    imp.now = function () return T; end
+    imp.tick = function () tk = tk + 1; return tk; end
+    imp.readFile = function () return st.text; end
+    imp.launch = function () launches = launches + 1; return true; end
+    imp.onDone = function () applied = applied + 1; end
+    imp.hold = function () return st.held; end
+    ai.start = function (d) return imp.start(d); end
+    ai.status = function () return imp.status(); end
+    ai.running = function () return imp.running(); end
+    ai.busy = function () return imp.hold(); end
+    return st, function (dt) T = T + (dt or 0); return T; end, function () return launches, applied; end;
+end
+
+test('never two at once: a Re-import pressed while the automatic one runs is refused', function ()
+    local _, clock, counts = realImport();
+    ai.tick(true);
+    eq(ai.state, 'running', 'the automatic run');
+    eq(imp.press(''), false, 'the button refused');
+    eq(tostring(imp.lastError):find('already running', 1, true) ~= nil, true, 'says why');
+    clock(5);
+    eq((counts()), 1, 'one importer started');
+end);
+
+test("a run that never starts: given up after the timeout, one line, the old look kept", function ()
+    local _, clock, counts = realImport();
+    ai.tick(true);
+    clock(30); ai.tick(true);
+    eq(#said, 0, 'still waiting at 30 s (a first run may be scanned by an antivirus)');
+    clock(31); ai.tick(true);
+    eq(said[1], ai.OUTDATED, 'given up: said');
+    clock(60); ai.tick(true); ai.tick(true);
+    eq(#said, 1, 'once');
+    local _, applied = counts();
+    eq(applied, 0, 'the old look kept');
+end);
+
+test('the look is loaded again only after a finished import, and not in a fight', function ()
+    local st, clock, counts = realImport();
+    ai.tick(true);
+    st.text = 'failed\n' .. clock(3) .. "\nXIV wasn't found.";
+    ai.tick(true);
+    eq(said[1], ai.OUTDATED, 'failed: said');
+    local _, applied = counts();
+    eq(applied, 0, 'a failed run: nothing loaded');
+    st, clock, counts = realImport();
+    ai.tick(true);
+    st.text, st.held = 'done\n' .. clock(3) .. '\nok', true;
+    ai.tick(true); ai.tick(true);
+    _, applied = counts();
+    eq(applied, 0, 'done in a fight: held'); eq(#said, 0, 'nothing said yet');
+    st.held = false;
+    ai.tick(true);
+    _, applied = counts();
+    eq(applied, 1, 'loaded once out of it'); eq(said[1], ai.UPDATED, 'then said');
+end);
+
+test("started off the game's thread: only through xivimport's launcher (lib/update's spawn, lib/offthread)", function ()
+    local dir = package.path:match('^(.-)/addon/xihq/%?%.lua');
+    local function src(p)
+        local f = assert(io.open(dir .. '/addon/xihq/' .. p, 'rb'));
+        local t = f:read('*a'); f:close(); return t;
+    end
+    local a, x, u = src('modules/ui/autoimport.lua'), src('modules/ui/xivimport.lua'), src('lib/update.lua');
+    for _, bad in ipairs({ 'io.popen', 'os.execute', 'spawn(', '.launch(', 'CreateProcess' }) do
+        eq(a:find(bad, 1, true), nil, 'autoimport starts nothing itself: ' .. bad);
+    end
+    eq(x:find("require('lib.update').spawn(file", 1, true) ~= nil, true, "xivimport's launch is lib/update's spawn");
+    eq(u:match('M%.spawn = function.-\nend'):find("require('lib.offthread')", 1, true) ~= nil, true, 'spawn is off-thread');
 end);
 
 test("the stamp XIHQ wants is the importer's FORMAT", function ()

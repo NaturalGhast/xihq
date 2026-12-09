@@ -27,6 +27,7 @@
 mod cursors;
 mod detect;
 mod padglyph;
+mod swap;
 mod timeline;
 mod update;
 mod vfx;
@@ -537,8 +538,20 @@ fn main() {
 
 /// Reads the interfaces, icons and fonts from the client at game into the output folder (rest[0]); rest[1]:
 /// the theme; rest[2..]: the interfaces (the built-in list when none). Returns what was done, in a line.
+/// It is built beside the real folder and swapped in only when complete (swap.rs): a run cut short or failed
+/// leaves the import XIHQ has as it was.
 fn import(game: &Path, rest: &[String]) -> Result<String, String> {
-    let out = detect::to_path(&rest[0]);   // a Linux path (under Wine) is on Z:
+    let dest = detect::to_path(&rest[0]);   // a Linux path (under Wine) is on Z:
+    let work = swap::prepare(&dest)?;
+    match build(game, &work, rest) {
+        Ok(summary) => swap::commit(&work, &dest).map(|_| summary),
+        Err(e) => { swap::abandon(&work); Err(e) }
+    }
+}
+
+/// The import itself, written into out (the folder beside the real one).
+fn build(game: &Path, out: &Path, rest: &[String]) -> Result<String, String> {
+    let out = out.to_path_buf();
     let theme = rest.get(1).map(String::as_str).unwrap_or("all");
     let all = theme == "all";
     let theme = if all { "dark" } else { theme };

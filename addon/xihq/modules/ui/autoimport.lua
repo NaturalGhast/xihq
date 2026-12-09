@@ -9,6 +9,12 @@
 * If it can't (XIV not found, the importer missing or stopped), the old import stays, one line says to
 * re-import, and it isn't tried again on every load: only once the stamp wanted or the importer changes
 * (config\addons\xihq\xiv-autoimport-failed holds which it was).
+*
+* What the updater taught: the importer is started off the game's thread (xivimport.launch: lib/update's
+* spawn, lib/offthread), so an antivirus scanning a new exe can't freeze the game; nothing waits on it in a
+* frame (its status file is read, and a run that never starts, or goes quiet, counts as failed); it builds
+* beside the import and swaps it in only when complete (the importer's swap.rs); it neither starts nor
+* reloads the look in a fight or a cutscene, nor between zones; and never two at once.
 --]]
 
 local imp = require('modules.ui.xivimport');
@@ -52,6 +58,7 @@ end
 M.start     = function (dir) return imp.start(dir); end
 M.status    = function () return imp.status(); end
 M.running   = function () return imp.running(); end
+M.busy      = function () return imp.hold(); end   -- in a fight or a cutscene
 M.log       = function (fmt, ...) pcall(function (...) require('lib.debug').log(fmt, ...); end, ...); end
 
 function M.stampFile() return imp.output() .. '\\import.lua'; end
@@ -94,6 +101,7 @@ function M.tick(active)
     if M.state == 'running' then
         local st = M.status();
         if st.state == 'done' then
+            if M.busy() then return; end   -- (the look is loaded again once out of it; said then)
             M.writeFile(M.failedFile(), '');
             say(M.UPDATED);
             M.state = 'done';
@@ -102,7 +110,7 @@ function M.tick(active)
         end
         return;
     end
-    if not active then return; end
+    if not active or M.busy() then return; end
     local key = M.key();
     local failed = M.readFile(M.failedFile());
     local d = M.decide({
