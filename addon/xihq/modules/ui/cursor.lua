@@ -9,7 +9,9 @@
 * While XIHQ's shows, Windows' cursor is hidden (one ShowCursor step, given back the same way, as the camera's
 * look does). Not while a look turns the camera (it hides the cursor itself), in an event or a game menu, with
 * a button held, or with XIHQ off (classic mode): the game's then. Over a XIHQ window it is XIHQ's arrow while
-* ImGui asks for the arrow (a text box's or a resize cursor is Windows'). ui.hover_cursor = false: no hover ones.
+* ImGui asks for the arrow (a text box's or a resize cursor is Windows'). Over a XIHQ window a cursor always shows:
+* where the game hid Windows' (the live game does, in places), XIHQ draws one of the shape ImGui asks for (XIV's
+* when imported, else its arrow), in a game menu or a drag too. ui.hover_cursor = false: no hover ones.
 *
 * Size: fixed with the HUD (BASE_H at 100%, 1080p), times ui.cursor_size (0 or none: 100%; else a percent).
 * Drawn last, on the foreground draw list, its hotspot (the arrow's tip) on the mouse.
@@ -560,6 +562,28 @@ local function imguiArrow()
     return ok and c == 0;
 end
 
+---The cursor XIHQ draws for ImGui's other shapes, where the game hid Windows' (none showed): XIV's of that shape
+---when imported, else XIHQ's arrow; nil when ImGui asks for none.
+function M.imguiShape()
+    local ok, c = pcall(imgui.GetMouseCursor);
+    if not ok or type(c) ~= 'number' or c < 0 then return nil; end   -- (ImGuiMouseCursor_None: none)
+    local function enum(name, n) local v = rawget(_G, name); return type(v) == 'number' and v or n; end
+    local map = {
+        [enum('ImGuiMouseCursor_TextInput', 1)] = 'text', [enum('ImGuiMouseCursor_ResizeAll', 2)] = 'grabbing',
+        [enum('ImGuiMouseCursor_ResizeNS', 3)] = 'resize_ns', [enum('ImGuiMouseCursor_ResizeEW', 4)] = 'resize_we',
+        [enum('ImGuiMouseCursor_ResizeNESW', 5)] = 'resize_nesw', [enum('ImGuiMouseCursor_ResizeNWSE', 6)] = 'resize_nwse',
+        [enum('ImGuiMouseCursor_Hand', 7)] = 'link', [enum('ImGuiMouseCursor_NotAllowed', 10)] = 'no',
+    };
+    return map[c] or 'arrow';
+end
+
+---Windows' cursor on screen now: shown, with a shape.
+local function windowsShows()
+    if not M.sys.showing() then return false; end
+    local ok, none = pcall(function () return M.sys.shapeless and M.sys.shapeless(); end);
+    return not (ok and none == true);
+end
+
 ---For /xihq cursor size: what it is and where that comes from.
 function M.describe(S)
     local v = type(S) == 'table' and tonumber(rawget(S, 'cursor_size')) or nil;
@@ -735,7 +759,9 @@ local function asked(S)
     local x, y = imgui.GetMousePos();
     if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
     if not x or not y then return false; end
-    if not hideOs() then return true; end   -- the game hid it itself: hidden it stays
+    -- Windows' hidden meanwhile; already hidden by the game (the live game, plain D3D8), XIV's is drawn all the
+    -- same: left out then, nothing at all showed over a menu's rows (a tester, HUD Layout's menu, 2026-12-09)
+    hideOs();
     M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
     M.saidAsked(a.kind, "in place of Windows'");
     return true;
@@ -798,17 +824,37 @@ frame = function (S)
     if not hover and not own then setKind(nil, nil, 'off'); M.release(); return; end
     local io = imgui.GetIO();
     if not io or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.release(); return; end
-    local busy = M.sys.busy();
-    if busy then setKind(nil, nil, busy); M.release(); return; end
     local x, y = imgui.GetMousePos();
     if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
-    if not x or not y or x < 0 or y < 0 or x >= sw or y >= sh then setKind(nil, nil, 'off the window'); M.release(); return; end
+    local onScreen = x and y and x >= 0 and y >= 0 and x < sw and y < sh;
+    local busy = M.sys.busy();
+    if busy then
+        setKind(nil, nil, busy);
+        M.release();
+        -- the game's (a game menu, an event, a button held): over a XIHQ window, a drag on one included, one is drawn
+        -- where the game hid Windows' all the same
+        if onScreen and io.WantCaptureMouse and busy ~= 'not in the world' and busy ~= 'looking'
+            and not M.hid and not windowsShows() then
+            local shape = M.imguiShape();
+            if shape then M.drawCursor(imgui.GetForegroundDrawList(), shape, x, y, M.size(S)); end
+        end
+        return;
+    end
+    if not onScreen then setKind(nil, nil, 'off the window'); M.release(); return; end
     local kind;
     if io.WantCaptureMouse then
-        -- over a XIHQ window: XIHQ's arrow while ImGui asks for the arrow; its other shapes are Windows'
+        -- over a XIHQ window: XIHQ's arrow while ImGui asks for the arrow; its other shapes (and the arrow with
+        -- ui.game_cursor) are Windows'. Where the game hid Windows' cursor, XIHQ draws one all the same: over its
+        -- own windows a cursor always shows
         setKind(nil, nil, 'a window');
-        if not (own and imguiArrow()) then M.release(); return; end
+        if not (own and imguiArrow()) then
+            M.release();
+            if not M.hid and windowsShows() then return; end
+            local shape = M.imguiShape();
+            if shape then M.drawCursor(imgui.GetForegroundDrawList(), shape, x, y, M.size(S)); end
+            return;
+        end
         kind = 'arrow';
     else
         if hover then

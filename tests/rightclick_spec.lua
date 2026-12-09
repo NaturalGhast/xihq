@@ -880,6 +880,84 @@ test("pointing hand: a row asks for it; in an event (ImGui's cursor drawn) XIV's
     rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
 end);
 
+test("over XIHQ's windows a cursor always shows, where the game hid Windows' (the live game: HUD Layout's menu had none)", function ()
+    local cursor = require('modules.ui.cursor');
+    local ui = require('modules.ui.init');
+    local imgui = package.loaded['imgui'];
+    local realSys, realIO, realPos, realDL, realMC = cursor.sys, rawget(imgui, 'GetIO'), rawget(imgui, 'GetMousePos'),
+        rawget(imgui, 'GetForegroundDrawList'), rawget(imgui, 'GetMouseCursor');
+    local realHeld = ui.buttonHeld;
+    local io = { DisplaySize = { x = 1920, y = 1080 }, MouseDrawCursor = false, WantCaptureMouse = true };
+    local shape = 0;   -- ImGui's arrow
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return 400, 300; end);
+    rawset(imgui, 'GetMouseCursor', function () return shape; end);
+    local drawn = {};
+    local dl = setmetatable({ AddImage = function (_, tex) drawn[#drawn + 1] = tex; end },
+        { __index = function () return function () end; end });
+    rawset(imgui, 'GetForegroundDrawList', function () return dl; end);
+    local path = os.tmpname();
+    local f = _G.io.open(path, 'w');
+    f:write("return { arrow = { file = 'arrow.png', hot = { 0, 0 }, w = 64, h = 64 }, "
+        .. "link = { file = 'link.png', hot = { 20, 4 }, w = 64, h = 64 }, text = { file = 'text.png', hot = { 32, 32 }, w = 64, h = 64 } }");
+    f:close();
+    local gfx = require('modules.ui.gfx');
+    local realFile = gfx.file;
+    gfx.file = function (file) return { ptr = file:match('(%a+)%.png$') }; end
+    local showing, busy = false, nil;   -- the game hid Windows' cursor (its count below 0)
+    cursor.sys = setmetatable({ cursorsFile = function () return path; end, now = function () return 3000; end,
+        front = function () return true; end, showing = function () return showing; end,
+        shapeless = function () return false; end, windowThread = function () return true; end,
+        show = function () return -1; end, busy = function () return busy; end, setArrow = function () end },
+        { __index = realSys });
+    ui.buttonHeld = function () return false; end
+    cursor.onWindowThread = nil;
+    cursor.reload();
+    local S = { enabled = true };
+    local ok, err = pcall(function ()
+        -- a menu's row asks for the hand: drawn, though the game had already hidden Windows'
+        cursor.point('link');
+        cursor.frame(S);
+        eq(drawn[#drawn], 'link', "a menu row: XIV's hand drawn");
+        -- off the rows, on the menu: the arrow
+        cursor.frame(S);
+        eq(drawn[#drawn], 'arrow', 'the menu: the arrow');
+        -- a text box: ImGui's text cursor is Windows', hidden by the game: XIV's text cursor drawn
+        local n = #drawn;
+        shape = 1;   -- ImGuiMouseCursor_TextInput
+        cursor.frame(S);
+        eq(#drawn, n + 1, 'a text box: one drawn'); eq(drawn[#drawn], 'text', "XIV's text cursor");
+        -- with Windows' shown, it is Windows'
+        showing = true;
+        cursor.frame(S);
+        eq(#drawn, n + 1, "Windows' shown: none drawn");
+        -- a game menu up, or a button held (a drag), over a XIHQ window with Windows' hidden: drawn all the same
+        showing, shape = false, 0;
+        for _, why in ipairs({ 'game menu', 'event', 'button held' }) do
+            busy = why;
+            cursor.frame(S);
+            eq(#drawn, n + 2, why .. ': drawn'); eq(drawn[#drawn], 'arrow', why .. ': the arrow');
+            n = n + 1;
+        end
+        -- not over XIHQ's windows: the game's then
+        io.WantCaptureMouse = false;
+        cursor.frame(S);
+        eq(#drawn, n + 1, 'over the world in a game menu: none');
+        -- looking: none
+        io.WantCaptureMouse, busy = true, 'looking';
+        cursor.frame(S);
+        eq(#drawn, n + 1, 'looking: none');
+    end);
+    gfx.file = realFile;
+    os.remove(path);
+    cursor.reload();
+    cursor.sys, ui.buttonHeld, cursor.onWindowThread = realSys, realHeld, nil;
+    cursor.want, cursor.hid = false, false;
+    rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
+    rawset(imgui, 'GetMouseCursor', realMC);
+    if not ok then error(err, 0); end
+end);
+
 test("a drawn NPC with no name or one of blanks (scenery: San d'Oria's 1822 at a tree) is no target: not listed, no door near, no hand", function ()
     local realR, realName, realName22 = rawget(entity, 'GetRenderFlags0'), NAMES[20], NAMES[22];
     NAMES[20], NAMES[22] = '', '        ';
