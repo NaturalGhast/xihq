@@ -94,4 +94,26 @@ test('Confirm put on a key in Keybinds turns it on (the prompt goes); cleared or
     keys.bound = wasBound;
 end);
 
+test('settings from before: a Confirm key you picked (Enter) turns it on, once; the default Enter or a No does not', function ()
+    -- picked in Keybinds (the tester's: Confirm on Enter, chosen), the setting off
+    local s = { ui = { confirm_target = false, confirm_asked = true }, keys = { binds = { confirm = 0x1C, win_inventory = 0x217 } } };
+    eq(ask.migrate(s), true, 'turned on');
+    eq(s.ui.confirm_target, true, 'on');
+    eq(s.ui.confirm_migrated, true, 'once');
+    s.ui.confirm_target = false;   -- turned off again by you afterwards
+    eq(ask.migrate(s), false, 'never again');
+    eq(s.ui.confirm_target, false, 'stays off');
+    -- never picked: Confirm on its default Enter (no bind of yours)
+    s = { ui = { confirm_target = false, confirm_asked = true }, keys = { binds = { win_inventory = 0x217 } } };
+    eq(ask.migrate(s), false, 'the default Enter: left as it was');
+    eq(s.ui.confirm_target, false, 'off');
+    -- cleared (0): nothing
+    s = { ui = { confirm_target = false }, keys = { binds = { confirm = 0 } } };
+    eq(ask.migrate(s), false, 'Confirm cleared');
+    -- already on: nothing to do
+    s = { ui = { confirm_target = true }, keys = { binds = { confirm = 0x1C } } };
+    eq(ask.migrate(s), false, 'already on');
+    eq(ask.migrate(nil), false, 'no settings');
+end);
+
 return results;

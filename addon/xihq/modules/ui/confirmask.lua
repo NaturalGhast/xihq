@@ -66,6 +66,21 @@ function M.bound(id, key)
     return true;
 end
 
+---Settings from before picking Confirm's key turned it on: a Confirm key set by you (keys.binds.confirm, which
+---only picking it in Keybinds writes) with "Use Confirm keybind" off is taken as that choice. Once per settings
+---(ui.confirm_migrated). s: all the settings. True when it turned it on (save them).
+function M.migrate(s)
+    if type(s) ~= 'table' then return false; end
+    local u, k = rawget(s, 'ui'), rawget(s, 'keys');
+    if type(u) ~= 'table' or type(k) ~= 'table' or rawget(u, 'confirm_migrated') == true then return false; end
+    u.confirm_migrated = true;
+    local b = rawget(k, 'binds');
+    local key = type(b) == 'table' and tonumber(rawget(b, 'confirm')) or 0;
+    if key == 0 or rawget(u, 'confirm_target') == true then return false; end
+    u.confirm_target, u.confirm_asked = true, true;
+    return true;
+end
+
 ---What Keybinds says beside Confirm: whether it acts on your target.
 function M.note()
     local u = M.settings();

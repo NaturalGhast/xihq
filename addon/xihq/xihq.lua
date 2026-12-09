@@ -121,6 +121,7 @@ local defaults = T{
         tab_b_mob = true,  tab_b_npc = true,  tab_b_object = true,  tab_b_player = true,  tab_b_party = true,  tab_b_pet = true,
         confirm_target = false, -- "Use Confirm keybind": Confirm (Enter) interacts with the target (modules/ui/interact)
         confirm_asked  = false, -- the first load's question about it was answered (modules/ui/confirmask)
+        confirm_migrated = false, -- a Confirm key picked before 0.9.3 turned it on, once (confirmask.migrate)
         click_target   = true,  -- a click on someone targets them at once
         click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
         hide_in_events = true,
@@ -194,6 +195,7 @@ end
 
 local xui = { settings = settings.load(defaults) };
 pcall(rename.renameKeys, xui.settings);
+pcall(require('modules.ui.confirmask').migrate, xui.settings);   -- (saved with the rest at load)
 
 local function save() settings.save(); end
 local classicNotice;   -- says so when XIHQ comes up off (classic mode); set below, after say
@@ -201,6 +203,7 @@ local classicNotice;   -- says so when XIHQ comes up off (classic mode); set bel
 settings.register('settings', 'xihq_settings_update', function (s)
     if s ~= nil then
         pcall(rename.renameKeys, s);   -- names inside the settings from before 0.9.0 (lib/rename)
+        pcall(require('modules.ui.confirmask').migrate, s);   -- a Confirm key picked before 0.9.3: on
         xui.settings = s;
         pcall(gate.settingsChanged, s);   -- (its modes: before the camera and keys take theirs)
         chatmod.settingsChanged(s.chat);
