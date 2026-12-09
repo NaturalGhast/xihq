@@ -659,4 +659,40 @@ test('Use Confirm keybind: Enter (taken from the game) fires Confirm once a pres
     keys.rebuild();
 end);
 
+test('Tab filters: Tab and Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab; Shift as the modifier moves "back" to Ctrl+Tab', function ()
+    keys.usePreset('game');
+    local fired = {};
+    local was, own = keys.onAction, keys.ownActive;
+    keys.onAction = function (id, shift) fired[#fired + 1] = id .. (shift and '+shift' or ''); end
+    keys.ownActive = function (id) return id == 'cycle'; end
+    keys.physical = function () return nil; end
+    keys.rebuild();
+    local function press(held) fired = {}; frame(held); frame({}); return table.concat(fired, ' '); end
+    eq(keys.tabMod(), 'ctrl', 'Ctrl to start');
+    eq(press({ TAB }), 'cycle', 'Tab');
+    eq(press({ LSHIFT, TAB }), 'cycle+shift', 'Shift+Tab: back');
+    eq(press({ LCTRL, TAB }), 'cycle_b', 'Ctrl+Tab: the second filter');
+    eq(press({ LCTRL, LSHIFT, TAB }), 'cycle_b_back', 'Ctrl+Shift+Tab: back through it');
+    only(frame({ LCTRL, TAB }), { LCTRL }, 'the game sees no Tab with Ctrl'); frame({});
+    -- Shift as the modifier
+    keys.setTabMod('shift');
+    eq(keys.tabMod(), 'shift');
+    eq(press({ TAB }), 'cycle', 'Tab');
+    eq(press({ LSHIFT, TAB }), 'cycle_b', 'Shift+Tab: the second filter');
+    eq(press({ LCTRL, TAB }), 'cycle_back', 'Ctrl+Tab: back through the first');
+    eq(press({ LCTRL, LSHIFT, TAB }), 'cycle_b_back', 'Ctrl+Shift+Tab: back through the second');
+    -- Alt
+    keys.setTabMod('alt');
+    eq(keys.tabMod(), 'alt');
+    eq(keys.keyFor('cycle_back'), 0, 'back: Shift+Tab again');
+    eq(press({ LSHIFT, TAB }), 'cycle+shift', 'Shift+Tab: back');
+    -- a control you'd put on Ctrl+Tab gives it up
+    settings.binds.win_map = 0x200 + TAB;
+    keys.setTabMod('ctrl');
+    eq(keys.keyFor('win_map'), 0, 'the Map gave up Ctrl+Tab');
+    eq(keys.keyFor('cycle_b'), 0x200 + TAB, 'Ctrl+Tab');
+    keys.onAction, keys.ownActive = was, own;
+    keys.usePreset('game');
+end);
+
 return results;

@@ -22,7 +22,8 @@ gamepad's buttons are set on their own page: see [Controller](controller.md#chan
 | Arrow keys | Turn and tilt the camera |
 | , and . | Zoom in and out (the game's own) |
 | V | First person / third person (the game's own) |
-| Tab / Shift+Tab | Next / previous target on screen, nearest first: NPCs, doors, ???, chests, players, enemies. Enemies only while you fight |
+| Tab / Shift+Tab | Next / previous target on screen, nearest first. Monsters only to start (see [Tab filters](#tab-filters)) |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous of everything targetable: monsters, NPCs, doors, ???, chests, crystals, players, party, pets |
 | F1 | Target yourself |
 | F2 to F6 | Target party members, in the party list's order |
 | F8 | Target nearest (the game's own) |
@@ -56,6 +57,18 @@ or off under Configuration > Party & Targeting.
 - Confirm is on **Enter**. Rebind it under *Targeting* > **Confirm**.
 - With nothing targeted, Enter still opens chat. With the chat line open, Enter sends.
 - Game menus and events keep their own Enter.
+
+## Tab filters
+
+Tab and Ctrl+Tab each go through their own list of kinds: **Monsters**, **NPCs**, **Objects** (doors, ???,
+chests, crystals, gathering points), **Players**, **Party and alliance** (trusts too) and **Pets**. To start,
+Tab picks monsters only and Ctrl+Tab picks everything, ??? with nothing drawn included (up close). Change
+them under Configuration > Party & Targeting > Targeting.
+
+- **Second filter** picks the key held with Tab: Ctrl (to start), Shift or Alt. With Shift, Shift+Tab is
+  the second filter and Ctrl+Tab steps back through the first. Alt+Tab is usually Windows' own.
+- The keys are also under *Targeting*: **Switch target**, **Switch target back**, **Switch target (filter 2)**
+  and **Switch target back (filter 2)**.
 
 ## Common tasks
 

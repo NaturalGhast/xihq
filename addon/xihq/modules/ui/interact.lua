@@ -384,13 +384,10 @@ end
 
 -- ---------------------------------------------------------------- what a right-click would do
 
--- NPCs that are things to use rather than people to talk to (the hand cursor): by name.
-M.OBJECTS = { '^%?%?%?', 'Treasure', 'Coffer', 'Chest', 'Casket', 'Crate', 'Pyxis', 'Home Point', 'Survival Guide',
-    'Waypoint', 'Crystal', 'Door', 'Lever', 'Counter', 'Portal', 'Maw', 'Rift', 'Displacement', 'Apparatus',
-    'Cermet', 'Tombstone', 'Monument', 'Signpost', 'Tablet', 'Book', 'Barrel', 'Cauldron', 'Torch', 'Fountain',
-    'Elevator', 'Lift', 'Platform' };
-M.GATHER = { ['Mining Point'] = 'mining', ['Excavation Point'] = 'mining', ['Logging Point'] = 'logging',
-    ['Harvesting Point'] = 'harvesting' };
+-- NPCs that are things to use rather than people to talk to (the hand cursor): by name (targeting's lists, which
+-- Tab's "objects" use too).
+M.OBJECTS = targeting().OBJECTS;
+M.GATHER = targeting().GATHER;
 
 ---What a right-click on someone would do, for the cursor: 'talk', 'interact' (a door, ???, chest, crystal...),
 ---'attack', 'mining' / 'logging' / 'harvesting', or nil (yourself; players and trusts: their menu, the plain

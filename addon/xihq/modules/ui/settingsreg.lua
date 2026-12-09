@@ -397,13 +397,36 @@ add{ page = 'chat.npc', group = 'Balloons', kind = 'toggle', key = 'ui.battle_ta
 
 -- Party & Targeting ----------------------------------------------------------------------------------------
 
-add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.tab_target', label = 'Tab cycles targets (Shift+Tab: back)',
-     tip = 'Nearest first. Enemies only while you fight.', default = true, after = uiChanged };
+add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.tab_target', label = 'Tab cycles targets',
+     tip = 'Nearest first. Shift+Tab: back.', default = true, after = uiChanged };
+local function keysMod() return require('modules.keys.init'); end
+add{ page = 'party.target', group = 'Targeting', kind = 'choice', key = 'keys.tab_mod', label = "Second filter's key",
+     tip = 'Tab with it goes through the second filter. Its keys are in Keys.', default = 'ctrl', depends = 'ui.tab_target',
+     options = { { 'ctrl', 'Ctrl+Tab' }, { 'shift', 'Shift+Tab' }, { 'alt', 'Alt+Tab' } },
+     get = function () return keysMod().tabMod() or 'ctrl'; end,
+     set = function (_, v) keysMod().setTabMod(v); end };
+add{ page = 'party.target', group = 'Targeting', kind = 'note',
+     show = function () local m = keysMod().tabMod(); return m == 'shift' or m == 'alt'; end,
+     text = function ()
+         if keysMod().tabMod() == 'shift' then return 'Shift+Tab is the second filter; Ctrl+Tab steps back.'; end
+         return "Alt+Tab is usually Windows' own.";
+     end };
 add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.confirm_target', label = 'Use Confirm keybind',
      tip = 'Confirm (Enter) interacts with your target: talk, open, examine, attack. Its key is in Keys.',
      default = false, after = function (env) env.S.ui.confirm_asked = true; uiChanged(env); end };
 add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.status_mine_only', label = "Only your status effects on the target",
      default = false };
+-- Tab's two filters (modules/targeting KINDS): ui.tab_a_<kind> for Tab, ui.tab_b_<kind> for the second
+do
+    local tg = require('modules.targeting.kinds');
+    for _, which in ipairs({ 'a', 'b' }) do
+        for _, kind in ipairs(tg.KINDS) do
+            add{ page = 'party.target', group = which == 'a' and 'Tab goes through' or 'Second filter goes through',
+                 kind = 'toggle', key = ('ui.tab_%s_%s'):format(which, kind), label = tg.LABELS[kind],
+                 default = tg.DEFAULTS[which][kind], depends = 'ui.tab_target' };
+        end
+    end
+end
 add{ page = 'party.target', group = 'Target markers', kind = 'toggle', key = 'ui.target_arrow', label = 'Target arrow',
      tip = "Over the target's head.", default = true, cmd = '/xihq targetmark arrow on|off' };
 add{ page = 'party.target', group = 'Target markers', kind = 'toggle', key = 'ui.target_ring', label = 'Target ring',

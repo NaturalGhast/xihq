@@ -1,5 +1,5 @@
--- Tests for Tab: everything targetable in front of you, nearest first (enemies, NPCs, doors, ???, chests,
--- players, and a ??? the game doesn't draw when near), enemies only while you fight. The game is a stand-in.
+-- Tests for Tab: what's targetable in front of you, nearest first, of what a filter picks (Tab: monsters;
+-- Ctrl+Tab: everything, a ??? the game doesn't draw included when near). The game is a stand-in.
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
     local ok, err = xpcall(fn, debug.traceback);
@@ -36,6 +36,7 @@ local function reset()
     };
 end
 local current, myStatus = 0, 0;
+local member1, pets = 0, {};
 local entity = setmetatable({
     GetName = function (_, i) return E[i] and E[i][1]; end,
     GetSpawnFlags = function (_, i) return E[i] and E[i][2] or 0; end,
@@ -45,6 +46,7 @@ local entity = setmetatable({
     GetLocalPositionZ = function () return 0; end,
     GetHPPercent = function () return 100; end,
     GetStatus = function (_, i) return i == 1 and myStatus or 0; end,
+    GetPetTargetIndex = function (_, i) return pets[i] or 0; end,
 }, { __index = function () return function () return 0; end; end });
 local memory = {
     GetEntity = function () return entity; end,
@@ -52,7 +54,7 @@ local memory = {
         return { GetTargetIndex = function () return current; end, GetIsSubTargetActive = function () return 0; end,
             SetTarget = function (_, i) current = i; end };
     end,
-    GetParty = function () return { GetMemberTargetIndex = function (_, k) return k == 0 and 1 or 0; end }; end,
+    GetParty = function () return { GetMemberTargetIndex = function (_, k) return (k == 0 and 1) or (k == 1 and member1) or 0; end }; end,
 };
 _G.AshitaCore = { GetMemoryManager = function () return memory; end };
 
@@ -66,33 +68,81 @@ local function order(list)
     return table.concat(out, ' ');
 end
 
-test('Tab lists everything targetable, nearest first: NPCs, a ??? not drawn, a door, a chest, players, enemies', function ()
-    reset(); myStatus = 0;
-    eq(order(targeting.tabList(false)), '7 9 5 8 11 13 6', 'the order');
+test('Ctrl+Tab (filter b) lists everything targetable, nearest first: NPCs, a ??? not drawn, a door, a chest, players, enemies', function ()
+    reset();
+    eq(order(targeting.tabList('b')), '7 9 5 8 11 13 6', 'the order');
+end);
+
+test('Tab (filter a) picks monsters only, to start', function ()
+    reset();
+    eq(order(targeting.tabList('a')), '5 6', 'monsters');
+    eq(order(targeting.tabList(true)), '5 6', 'monsters only (the pad)');
 end);
 
 test('never you, scenery, one the game has hidden (out of its draw range), or past range', function ()
-    reset(); myStatus = 0;
+    reset();
     local found = {};
-    for _, e in ipairs(targeting.tabList(false)) do found[e.index] = true; end
+    for _, e in ipairs(targeting.tabList('b')) do found[e.index] = true; end
     eq(found[1], nil, 'you'); eq(found[14], nil, 'scenery'); eq(found[12], nil, 'hidden');
     eq(found[15], nil, 'too far'); eq(found[10], nil, 'a ??? not drawn, far off');
 end);
 
-test('Tab steps through them and back with Shift+Tab', function ()
-    reset(); myStatus = 0; current = 0;
-    eq(targeting.cycle(1), 7, 'the nearest first');
-    eq(targeting.cycle(1), 9, 'then the ???');
-    eq(targeting.cycle(1), 5, 'then the enemy');
-    eq(targeting.cycle(-1), 9, 'Shift+Tab: back');
+test('kinds: NPC, object (door, chest, a ??? not drawn), player, monster', function ()
+    reset();
+    local kinds = {};
+    for _, e in ipairs(targeting.tabList('b')) do kinds[e.index] = e.kind; end
+    eq(kinds[7], 'npc'); eq(kinds[9], 'object', 'a ??? not drawn'); eq(kinds[8], 'object', 'a door');
+    eq(kinds[11], 'object', 'a chest'); eq(kinds[13], 'player'); eq(kinds[5], 'mob');
 end);
 
-test('fighting: enemies only, as before', function ()
-    reset(); myStatus = 1; current = 5;
-    eq(order(targeting.tabList(true)), '5 6', 'enemies');
-    eq(targeting.cycle(1), 6, 'the next enemy');
-    eq(targeting.cycle(1), 5, 'round again');
-    myStatus = 0;
+test('party (trusts too) and pets are their own kinds', function ()
+    reset();
+    E[16] = { 'Kupipi', 0x02, DRAWN, 5 };          -- a trust in your party
+    E[17] = { 'Carbuncle', 0x02, DRAWN, 7 };       -- your pet
+    member1, pets[1] = 16, 17;
+    local kinds = {};
+    for _, e in ipairs(targeting.tabList('b')) do kinds[e.index] = e.kind; end
+    eq(kinds[16], 'party'); eq(kinds[17], 'pet');
+    local was = targeting.filter;
+    targeting.filter = function () return { party = true }; end
+    eq(order(targeting.tabList('a')), '16', 'party only');
+    targeting.filter = function () return { pet = true, mob = true }; end
+    eq(order(targeting.tabList('a')), '5 17 6', 'pets and monsters');
+    targeting.filter = was;
+    member1, pets[1] = 0, nil;
+end);
+
+test('a filter picks its kinds; a ??? not drawn only when objects or NPCs are picked', function ()
+    reset();
+    local was = targeting.filter;
+    targeting.filter = function () return { object = true }; end
+    eq(order(targeting.tabList('a')), '9 8 11', 'objects');
+    targeting.filter = function () return { npc = true }; end
+    eq(order(targeting.tabList('a')), '7', 'NPCs');
+    targeting.filter = function () return { player = true, mob = true }; end
+    eq(order(targeting.tabList('a')), '5 13 6', 'players and monsters: no ??? not drawn');
+    targeting.filter = function () return {}; end
+    eq(order(targeting.tabList('a')), '', 'nothing picked');
+    eq(targeting.cycle(1), nil, 'Tab: nothing');
+    targeting.filter = was;
+end);
+
+test('filters from settings: ui.tab_<a|b>_<kind>, the defaults where unset', function ()
+    local f = targeting.filterFrom({ tab_a_npc = true, tab_a_mob = false }, 'a');
+    eq(f.npc, true); eq(f.mob, false); eq(f.object, false);
+    local b = targeting.filterFrom({}, 'b');
+    for _, k in ipairs(targeting.KINDS) do eq(b[k], true, 'b: ' .. k); end
+end);
+
+test('Tab steps through them and back with Shift+Tab; Ctrl+Tab through everything', function ()
+    reset(); current = 0;
+    eq(targeting.cycle(1), 5, 'Tab: the nearest monster');
+    eq(targeting.cycle(1), 6, 'the next');
+    eq(targeting.cycle(-1), 5, 'Shift+Tab: back');
+    current = 0;
+    eq(targeting.cycle(1, 'b'), 7, 'Ctrl+Tab: the nearest of all');
+    eq(targeting.cycle(1, 'b'), 9, 'then the ???');
+    eq(targeting.cycle(-1, 'b'), 7, 'Ctrl+Shift+Tab: back');
 end);
 
 test("the pad's L2 + L1 / R1: enemies only, fighting or not", function ()

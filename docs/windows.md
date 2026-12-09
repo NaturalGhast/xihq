@@ -159,7 +159,9 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
 - **Right-click** acts: talk to an NPC, attack an enemy (again to stop), open a door, a player's menu
   (tell, trade, bazaar, check, follow, assist, invite). Gathering points get their tool traded when it's
   in your Inventory.
-- **Tab** cycles everything targetable on screen, nearest first: NPCs, doors, ???, chests, players, enemies (only enemies while you fight). **Shift+Tab** goes back.
+- **Tab** cycles targets on screen, nearest first: monsters to start. **Ctrl+Tab** cycles everything
+  targetable: NPCs, doors, ???, chests, players, party, pets, monsters. Add **Shift** to go back. What each
+  goes through, and the key held for the second, are settings: see [Tab filters](keybinds.md#tab-filters).
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
 - **Target markers**: an arrow over your target's head and a ring on the ground round it, blue for anyone
   friendly, red for an enemy, gold for a sub-target being picked. Locked on, a small ring turns round its

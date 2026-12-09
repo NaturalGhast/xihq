@@ -93,7 +93,8 @@ test('Tab while locked: the lock moves to the new target and stays on', function
     game.target, game.locked = 7, true;
     frames(10);
     targeting.people = function ()
-        return { { index = 7, dist = 3, x = 0, y = 0, z = 0, h = 1 }, { index = 9, dist = 6, x = 0, y = 0, z = 0, h = 1 } };
+        return { { index = 7, dist = 3, x = 0, y = 0, z = 0, h = 1, spawn = 0x10 },
+            { index = 9, dist = 6, x = 0, y = 0, z = 0, h = 1, spawn = 0x10 } };
     end
     eq(targeting.cycle(1), 9, 'Tab picks the next enemy');
     eq(game.target, 9); eq(game.locked, false, 'the game dropped its lock');
