@@ -107,7 +107,7 @@ local function draw(win)
     panel(dl, px, y, px + pw, y + h);
     local list = rows(groups);
     imgui.SetCursorScreenPos({ px + 8 * s, y + 8 * s });
-    if imgui.BeginChild('##curlist', { pw - 16 * s, h - 16 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##curlist', { pw - 16 * s, h - 16 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ly = imgui.GetCursorScreenPos();
         local lww = pw - 28 * s;

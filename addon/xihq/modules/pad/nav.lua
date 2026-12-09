@@ -36,15 +36,15 @@ M.sys = {
     end,
 };
 
+-- ImGui's keyboard nav, fed the pad: its gamepad nav needs the backend to see a pad of its own (HasGamepad, set
+-- each frame from XInput), which a DirectInput pad or the test driver's never is. Space activates.
 local KEY = {
-    a = 'ImGuiKey_GamepadFaceDown', up = 'ImGuiKey_GamepadDpadUp', down = 'ImGuiKey_GamepadDpadDown',
-    left = 'ImGuiKey_GamepadDpadLeft', right = 'ImGuiKey_GamepadDpadRight',
+    a = 'ImGuiKey_Space', up = 'ImGuiKey_UpArrow', down = 'ImGuiKey_DownArrow',
+    left = 'ImGuiKey_LeftArrow', right = 'ImGuiKey_RightArrow',
 };
-local STICK = {
-    { 'lx', -1, 'ImGuiKey_GamepadLStickLeft' }, { 'lx', 1, 'ImGuiKey_GamepadLStickRight' },
-    { 'ly', 1, 'ImGuiKey_GamepadLStickUp' }, { 'ly', -1, 'ImGuiKey_GamepadLStickDown' },
-};
-M.STICK_DEAD = 0.3;
+-- the left stick as the D-pad: { axis, sign, the D-pad's button }
+local STICK = { { 'lx', -1, 'left' }, { 'lx', 1, 'right' }, { 'ly', 1, 'up' }, { 'ly', -1, 'down' } };
+M.STICK_DEAD = 0.5;
 
 local fed = {};        -- ImGui key name -> down / value fed last
 local saved;           -- io's flags before
@@ -98,6 +98,7 @@ function M.go(id)
     local wm = M.sys.wm();
     if M.here and wm.focusNext == id then return true; end   -- (sent there already this frame: opening it did)
     M.here = true;
+    M.wantInit = true;   -- the window's first button takes the pad (W.navInit)
     wm.focusNext = id;
     if debug.on then debug.log('pad: to the window %s', id); end
     return true;
@@ -114,8 +115,7 @@ function M.enter()
     if not io then return; end
     pcall(function ()
         saved = saved or { cfg = io.ConfigFlags, back = io.BackendFlags };
-        io.ConfigFlags = bit.bor(io.ConfigFlags, ImGuiConfigFlags_NavEnableGamepad);
-        io.BackendFlags = bit.bor(io.BackendFlags, ImGuiBackendFlags_HasGamepad);
+        io.ConfigFlags = bit.bor(io.ConfigFlags, ImGuiConfigFlags_NavEnableKeyboard);
     end);
     pcall(function () imgui.SetNavCursorVisible(true); end);
 end
@@ -131,10 +131,8 @@ function M.leave()
     local io = M.sys.io();
     if io and saved then
         pcall(function ()
-            io.ConfigFlags = bit.band(io.ConfigFlags, bit.bnot(ImGuiConfigFlags_NavEnableGamepad))
-                + bit.band(saved.cfg, ImGuiConfigFlags_NavEnableGamepad);
-            io.BackendFlags = bit.band(io.BackendFlags, bit.bnot(ImGuiBackendFlags_HasGamepad))
-                + bit.band(saved.back, ImGuiBackendFlags_HasGamepad);
+            io.ConfigFlags = bit.band(io.ConfigFlags, bit.bnot(ImGuiConfigFlags_NavEnableKeyboard))
+                + bit.band(saved.cfg, ImGuiConfigFlags_NavEnableKeyboard);
         end);
     end
     saved = nil;
@@ -173,12 +171,11 @@ function M.frame(b, ax, pressed, released)
     local lr = M.holdLR;   -- the pad was on a slider last frame: left / right are its
     M.holdLR = false;
     nudging(lr, b, ax);
-    for n, name in pairs(KEY) do feed(name, b[n] and not (lr and (n == 'left' or n == 'right'))); end
-    for _, s in ipairs(STICK) do
-        local v = (ax[s[1]] or 0) * s[2];
-        if lr and s[1] == 'lx' then v = 0; end
-        feed(s[3], v > M.STICK_DEAD, math.max(0, math.min(1, v)));
-    end
+    local held = {};
+    for n in pairs(KEY) do held[n] = b[n]; end
+    for _, s in ipairs(STICK) do if (ax[s[1]] or 0) * s[2] > M.STICK_DEAD then held[s[3]] = true; end end
+    for n, name in pairs(KEY) do feed(name, held[n] and not (lr and (n == 'left' or n == 'right'))); end
+    M.frameNo = (M.frameNo or 0) + 1;
     M.clickNow = pressed.a == true;
     M.rightNow = pressed.x == true;
     M.yNow = pressed.y == true;

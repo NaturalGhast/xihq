@@ -85,7 +85,7 @@ local function nearList(dl, x, y, w, h)
     panel(dl, x, y, x + w, y + h);
     local list = M.nearby();
     imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
-    if imgui.BeginChild('##snear', { w - 12 * s, h - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##snear', { w - 12 * s, h - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 26 * s;
@@ -149,7 +149,7 @@ local function world(dl, x, y, w, h)
     -- the answer
     panel(dl, x, cy, x + w, y + h);
     imgui.SetCursorScreenPos({ x + 8 * s, cy + 8 * s });
-    if imgui.BeginChild('##ssans', { w - 16 * s, y + h - cy - 16 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##ssans', { w - 16 * s, y + h - cy - 16 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 36 * s;

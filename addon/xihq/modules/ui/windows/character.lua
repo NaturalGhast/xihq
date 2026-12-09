@@ -451,7 +451,7 @@ local function draw(win)
     local pages = require('modules.ui.windows.charpages');
     local fn = ({ pages.profile, pages.jobs, pages.skills, pages.merits, pages.reputation })[M.page - 1];
     imgui.SetCursorScreenPos({ x, y });
-    if imgui.BeginChild('##charpage' .. M.page, { win.w, bottom - y }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##charpage' .. M.page, { win.w, bottom - y }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local cx, cy = imgui.GetCursorScreenPos();
         local cdl = imgui.GetWindowDrawList();
         local ok, used = pcall(fn, cdl, cx, cy, win.w - 12 * s, bottom - y - 4 * s);

@@ -132,9 +132,21 @@ function W.padClicked(btn)
     return now == true and imgui.IsItemFocused() == true;
 end
 
+---After a button: the pad, just sent to a window (or a menu), takes its first one (modules/pad/nav).
+function W.navInit()
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here and nav.wantInit) then return; end
+    if imgui.IsItemFocused() == true then nav.wantInit = false; return; end
+    if nav.initAt ~= nav.frameNo and imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then
+        nav.initAt = nav.frameNo;
+        pcall(imgui.SetKeyboardFocusHere, -1);
+    end
+end
+
 local function hit(id, w, h)
     local x, y = imgui.GetCursorScreenPos();
     imgui.InvisibleButton(id, { math.max(1, w), math.max(1, h) });
+    W.navInit();
     return x, y, W.over(), imgui.IsItemActive();
 end
 W.hit = hit;
@@ -764,6 +776,7 @@ function W.openMenu(title, items)
         if ok and tonumber(x1) and tonumber(y1) then mx, my = x1, y1; end
     end
     W.menu = { x = mx, y = my, title = title, items = items, fresh = true };
+    if nav and nav.here then nav.wantInit = true; end   -- its first line takes the pad
 end
 
 function W.closeMenu() W.menu = nil; end
@@ -818,6 +831,7 @@ function W.drawMenu()
         for i, it in ipairs(m.items) do
             imgui.SetCursorScreenPos({ x + 4 * s, cy });
             imgui.InvisibleButton('##mi' .. i, { w - 8 * s, rowH });
+            W.navInit();
             local hover = W.over() and not it[3];
             if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
             if hover and not m.hover then   -- XIV's pointing hand over a row
@@ -868,6 +882,8 @@ function W.dropdown(id, text, width, items, current, pick, opts)
             if opts and opts.search then d.search, d.find, d.focus = true, { '' }, true; end
             if opts and opts.rows then d.rows = opts.rows; end
             W.drop, open = d, true;
+            local nav = package.loaded['modules.pad.nav'];
+            if nav and nav.here then nav.wantInit = true; end   -- its list takes the pad
         end
     end
     if open then   -- kept up to date each frame (the field may move with its window)
@@ -1028,6 +1044,7 @@ function W.drawDrop()
                     imgui.SetCursorScreenPos({ x + 4 * s, math.max(cy, clipY0) });
                     local vis = math.min(cy + ih, clipY1) - math.max(cy, clipY0);
                     imgui.InvisibleButton('##dd' .. i, { rx1 - x - 4 * s, math.max(1, vis) });
+                    W.navInit();
                     local hover = W.over() or (d.search and d.sel == i);
                     local on = it.key == d.current;
                     if on or hover then theme.listRow(dl, x + 4 * s, cy, rx1, cy + ih, on); end

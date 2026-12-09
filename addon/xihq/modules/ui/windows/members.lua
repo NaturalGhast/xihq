@@ -67,7 +67,7 @@ local function members(dl, x, y, w, h)
     local leader = interact().leaderId();
     local cur = game.targetIndex();
     imgui.SetCursorScreenPos({ x, y });
-    if imgui.BeginChild('##pmlist', { w, h }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##pmlist', { w, h }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 14 * s;
@@ -204,7 +204,7 @@ local function trustPage(dl, x, y, w, h)
         if q == '' or t.name:lower():find(q, 1, true) then list[#list + 1] = t; end
     end
     imgui.SetCursorScreenPos({ x + 6 * s, ly + 6 * s });
-    if imgui.BeginChild('##pmtlist', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##pmtlist', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local cols = 2;

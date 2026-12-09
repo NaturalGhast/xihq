@@ -163,7 +163,7 @@ local function inventory(dl, x, y, w, h)
     local worn = game.equippedSet();
     local sending = delivery.box == delivery.OUTGOING;
     imgui.SetCursorScreenPos({ x, gy });
-    imgui.BeginChild('##dinv', { w, h - 26 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##dinv', { w, h - 26 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         local size, gap = 40 * s, 5 * s;
         local pitch = size + gap;

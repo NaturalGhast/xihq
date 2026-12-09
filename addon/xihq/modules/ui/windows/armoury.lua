@@ -152,7 +152,7 @@ local function draw(win)
     local gy = y + 40 * s + #note * 17 * s + 8 * s;
     imgui.SetCursorScreenPos({ x, gy });
     local listH = win.h - (gy - win.y);
-    imgui.BeginChild('##gear', { w, math.max(60 * s, listH) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##gear', { w, math.max(60 * s, listH) }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         if #list == 0 then
             local ex, ey = imgui.GetCursorScreenPos();

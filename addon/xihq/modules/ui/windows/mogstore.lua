@@ -89,7 +89,7 @@ local function side(dl, id, x, y, w, h, bag, to, worn, order)
     local gy = y + 26 * s;
     local list = sorter.apply(game.bagItems(bag), order);
     imgui.SetCursorScreenPos({ x, gy });
-    imgui.BeginChild('##ms' .. id, { w, h - 26 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##ms' .. id, { w, h - 26 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         local size, gap = 40 * s, 5 * s;
         local pitch = size + gap;

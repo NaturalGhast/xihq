@@ -336,7 +336,7 @@ local function draw(win)
     local footH = 44 * s;
     imgui.SetCursorScreenPos({ x, y });
     local listH = math.max(60 * s, win.y + win.h - footH - y);
-    imgui.BeginChild('##gslist', { w, listH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##gslist', { w, listH }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         local ldl = imgui.GetWindowDrawList();
         local cx, cy = imgui.GetCursorScreenPos();

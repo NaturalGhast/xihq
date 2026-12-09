@@ -308,7 +308,7 @@ local function macros(w, h)
     local _, ly = imgui.GetCursorScreenPos();
     ly = ly + 4 * s;
     imgui.SetCursorScreenPos({ x0, ly });
-    imgui.BeginChild('##mpage', { w, math.max(60 * s, h - (ly - y0)) }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##mpage', { w, math.max(60 * s, h - (ly - y0)) }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         local list = game.macroList();
         local folders = game.macroFolders();
@@ -422,7 +422,7 @@ local function draw(win)
     local sideW = 190 * s;
     local optH = 34 * s;
     imgui.SetCursorScreenPos({ x0, y0 });
-    imgui.BeginChild('##cats', { sideW, bodyH - optH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##cats', { sideW, bodyH - optH }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         local rw = sideW - 12 * s;
         for _, c in ipairs(tree) do
@@ -476,7 +476,7 @@ local function draw(win)
     local top = y0 + hh + 36 * s;
     imgui.SetCursorScreenPos({ cx, top });
     local listH = bodyH - (top - y0);
-    imgui.BeginChild('##acts', { cw, listH }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##acts', { cw, listH }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     ok, err = pcall(function ()
         local w = cw - 14 * s;
         if query ~= '' then

@@ -242,7 +242,7 @@ end
 -- A scrolling area: fn(dl, x, y, w, h) draws from the top and returns the height it used.
 local function scroller(id, x, y, w, h, fn)
     imgui.SetCursorScreenPos({ x, y });
-    if imgui.BeginChild(id, { w, h }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild(id, { w, h }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local cx, cy = imgui.GetCursorScreenPos();
         local ok, used = pcall(fn, imgui.GetWindowDrawList(), cx, cy, w - 14 * theme.s, h);
         if not ok then imgui.TextColored(theme.C.bad, tostring(used)); used = 0; end
@@ -376,7 +376,7 @@ local function drawPage(page, x, y, w, h)
         V.target = nil;
     end
     imgui.SetCursorScreenPos({ x + 14 * s, y + 10 * s });
-    if imgui.BeginChild('##helppage', { w - 18 * s, h - 14 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##helppage', { w - 18 * s, h - 14 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         if V.scrollTo then imgui.SetScrollY(V.scrollTo); V.scrollTo = nil; end
         local dl = imgui.GetWindowDrawList();
         local ox, oy = imgui.GetCursorScreenPos();

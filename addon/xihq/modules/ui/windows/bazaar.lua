@@ -56,7 +56,7 @@ local function yours(dl, x, y, w, h)
     panel(dl, x, y, x + w, y + h - footer);
     local worn = game.equippedSet();
     imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
-    if imgui.BeginChild('##bzmine', { w - 12 * s, h - footer - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##bzmine', { w - 12 * s, h - footer - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 26 * s;
@@ -126,7 +126,7 @@ local function browse(dl, x, y, w, h)
     panel(dl, x, ly, x + w, y + h - footer);
     local list = bazaar.goodsList();
     imgui.SetCursorScreenPos({ x + 6 * s, ly + 6 * s });
-    if imgui.BeginChild('##bzgoods', { w - 12 * s, y + h - footer - ly - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##bzgoods', { w - 12 * s, y + h - footer - ly - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 26 * s;

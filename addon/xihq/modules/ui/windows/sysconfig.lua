@@ -317,7 +317,7 @@ local function draw(win)
     local pw = x + win.w - px;
     panel(dl, px, y, px + pw, y + h);
     imgui.SetCursorScreenPos({ px + 8 * s, y + 8 * s });
-    if imgui.BeginChild('##scpage', { pw - 16 * s, h - 16 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##scpage', { pw - 16 * s, h - 16 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local cdl = imgui.GetWindowDrawList();
         local lx, ly = imgui.GetCursorScreenPos();
         local w = pw - 30 * s;

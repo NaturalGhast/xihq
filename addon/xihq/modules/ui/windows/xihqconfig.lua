@@ -722,7 +722,7 @@ local NAV_ROW = 28;
 local function drawNav(x, y, w, h, pages, cats, searching)
     local s = theme.s;
     imgui.SetCursorScreenPos({ x, y });
-    if imgui.BeginChild('##xcnav', { w, h }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##xcnav', { w, h }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local dl = imgui.GetWindowDrawList();
         local lx, cy = imgui.GetCursorScreenPos();
         local cur = M.current();
@@ -849,7 +849,7 @@ local function draw(win)
         end
     end
     imgui.SetCursorScreenPos({ px + 8 * s, y + titleH });
-    if imgui.BeginChild('##xcpage', { pw - 16 * s, h - titleH - 8 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##xcpage', { pw - 16 * s, h - titleH - 8 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local cdl = imgui.GetWindowDrawList();
         local lx, ly = imgui.GetCursorScreenPos();
         local w = pw - 30 * s;

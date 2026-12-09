@@ -481,7 +481,7 @@ local function drawFramed(def, st, sw, sh)
         local bx, by = x + ins[1] * s, y + ins[2] * s;
         local bw, bh = ww - (ins[1] + ins[3]) * s, wh - (ins[2] + ins[4]) * s;
         imgui.SetCursorScreenPos({ bx, by });
-        if imgui.BeginChild('##body', { bw, bh }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+        if imgui.BeginChild('##body', { bw, bh }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
             local ok, err = guard.pcall(def.draw, { x = bx, y = by, w = bw, h = bh, s = s, own = own,
                 win = { x = x, y = y, w = ww, h = wh } });
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); end

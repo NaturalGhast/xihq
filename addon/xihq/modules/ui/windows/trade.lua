@@ -111,7 +111,7 @@ local function draw(win)
     panel(dl, ix, y, ix + iw, y + h);
     W.headingAt(dl, ix + 10 * s, y + 10 * s, iw - 20 * s, 'Inventory', 'diamond');
     imgui.SetCursorScreenPos({ ix + 10 * s, y + 46 * s });
-    if imgui.BeginChild('##tinv', { iw - 20 * s, h - 56 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##tinv', { iw - 20 * s, h - 56 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local worn = game.equippedSet();
         local isz, igap = 44 * s, 6 * s;
         local per = math.max(1, math.floor((iw - 34 * s + igap) / (isz + igap)));

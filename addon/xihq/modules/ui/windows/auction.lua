@@ -228,7 +228,7 @@ local function categories(dl, x, y, w, h)
     local s = theme.s;
     panel(dl, x, y, x + w, y + h);
     imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
-    if imgui.BeginChild('##ahcats', { w - 12 * s, h - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##ahcats', { w - 12 * s, h - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 26 * s;
@@ -384,7 +384,7 @@ local function itemList(dl, x, y, w, h)
     local l = V.cat and M.lists[V.cat];
     local list = (V.cat or all) and M.rows(V.cat) or {};
     imgui.SetCursorScreenPos({ x + 6 * s, ly + 6 * s });
-    if imgui.BeginChild('##ahitems', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##ahitems', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local ry0 = ry;
@@ -499,7 +499,7 @@ local function sell(dl, x, y, w, h)
     local worn = game.equippedSet();
     local bag = game.bagItems(0);
     imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
-    if imgui.BeginChild('##ahbag', { lw - 12 * s, h - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##ahbag', { lw - 12 * s, h - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local rw = lw - 26 * s;

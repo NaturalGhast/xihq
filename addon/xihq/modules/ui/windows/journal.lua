@@ -56,7 +56,7 @@ end
 -- A scrolling list area: fn(dl, x, y, w) draws rows from the top and returns the height it used.
 local function scroller(id, x, y, w, h, fn)
     imgui.SetCursorScreenPos({ x, y });
-    if imgui.BeginChild(id, { w, h }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild(id, { w, h }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local cx, cy = imgui.GetCursorScreenPos();
         local ok, used = pcall(fn, imgui.GetWindowDrawList(), cx, cy, w - 12 * theme.s);
         if not ok then imgui.TextColored(theme.C.bad, tostring(used)); used = 0; end

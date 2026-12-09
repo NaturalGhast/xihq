@@ -331,10 +331,9 @@ test('in the windows: ImGui gets the pad, IsItemClicked answers for the nav item
     local imgui = { GetIO = function () return io; end, IsItemClicked = function () return false; end,
         IsItemFocused = function () return focused; end, SetNavCursorVisible = function () end };
     package.loaded['imgui'] = imgui;
-    _G.ImGuiKey_GamepadFaceDown, _G.ImGuiKey_GamepadDpadDown = 637, 641;
-    _G.ImGuiConfigFlags_NavEnableGamepad, _G.ImGuiBackendFlags_HasGamepad = 2, 1;
-    for _, k in ipairs({ 'ImGuiKey_GamepadDpadUp', 'ImGuiKey_GamepadDpadLeft', 'ImGuiKey_GamepadDpadRight',
-        'ImGuiKey_GamepadLStickLeft', 'ImGuiKey_GamepadLStickRight', 'ImGuiKey_GamepadLStickUp', 'ImGuiKey_GamepadLStickDown' }) do
+    _G.ImGuiKey_Space, _G.ImGuiKey_DownArrow = 524, 516;
+    _G.ImGuiConfigFlags_NavEnableKeyboard = 1;
+    for _, k in ipairs({ 'ImGuiKey_UpArrow', 'ImGuiKey_LeftArrow', 'ImGuiKey_RightArrow' }) do
         _G[k] = 700 + #k;
     end
     package.loaded['modules.pad.nav'] = nil;
@@ -347,7 +346,7 @@ test('in the windows: ImGui gets the pad, IsItemClicked answers for the nav item
     nav.shim();
     eq(nav.go(), true); eq(wm.focusNext, 'inventory'); eq(nav.wants(), true);
     nav.enter();
-    eq(io.ConfigFlags, 2, 'gamepad nav on'); eq(io.BackendFlags, 1, 'has a gamepad');
+    eq(io.ConfigFlags, 1, 'keyboard nav on (the backend never sees a test pad: gamepad nav would stay off)');
     nav.frame({ down = true, a = true }, {}, { a = true, down = true }, {});
     eq(events[1] ~= nil, true, 'keys fed');
     eq(imgui.IsItemClicked(0), false, 'not on the nav item');
@@ -358,7 +357,7 @@ test('in the windows: ImGui gets the pad, IsItemClicked answers for the nav item
     eq(closed, 1, 'cancel: Esc for the windows');
     eq(imgui.IsItemClicked(0), false, 'the press is over');
     nav.leave();
-    eq(io.ConfigFlags, 0, 'nav flag back'); eq(io.BackendFlags, 0);
+    eq(io.ConfigFlags, 0, 'nav flag back');
     nav.away();
     eq(imgui.IsItemClicked(0), false, 'away: as before');
     nav.unshim();
@@ -444,7 +443,7 @@ test('a slider under the pad: left / right step it, held faster; elsewhere they 
     nav.sys.now = function () return t; end
     nav.sys.wm = function () return { stack = {}, defs = {}, isOpen = function () return false; end }; end
     nav.here = true;
-    local right = _G.ImGuiKey_GamepadDpadRight;
+    local right = _G.ImGuiKey_RightArrow;
     nav.frame({ right = true }, {}, { right = true }, {});
     eq(fed[right], true, 'not on a slider yet: the nav moves');
     eq(W.nudge(5, 0, 10, 1), 5, 'no step this frame'); eq(nav.holdLR, true);
@@ -499,6 +498,27 @@ test('popup and page checks: open, by title, changed', function ()
     eq(td.checkNow(steps.check('page changed')), false, 'the same page');
     seen.page = 'chat.window';
     eq(td.checkNow(steps.check('page changed')), true);
+end);
+
+test('a window the pad is sent to: its first button takes the pad, once it holds it no more asks', function ()
+    local realImgui = package.loaded['imgui'];
+    local focused, asked = false, {};
+    local stub = setmetatable({ IsItemFocused = function () return focused; end, IsWindowFocused = function () return true; end,
+        SetKeyboardFocusHere = function (o) asked[#asked + 1] = o; end }, { __index = realImgui });
+    package.loaded['imgui'] = stub;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+    local nav = require('modules.pad.nav');
+    local W = require('modules.ui.widgets');
+    nav.sys.wm = function () return { stack = { 'padmenu' }, defs = { padmenu = {} }, isOpen = function () return true; end }; end
+    nav.frameNo = 1;
+    eq(nav.go('padmenu'), true); eq(nav.wantInit, true);
+    W.navInit(); W.navInit();
+    eq(#asked, 1, 'the first button, once a frame'); eq(asked[1], -1);
+    nav.frameNo = 2; focused = true;
+    W.navInit(); eq(nav.wantInit, false, 'it has the pad'); eq(#asked, 1);
+    nav.here = false;
+    package.loaded['imgui'] = realImgui;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
 return results;

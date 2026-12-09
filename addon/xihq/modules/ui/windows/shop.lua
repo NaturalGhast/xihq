@@ -84,7 +84,7 @@ local function buyTab(dl, x, y, w, h)
     panel(dl, x, y, x + w, y + h - footer);
     local list = shop.list();
     imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
-    if imgui.BeginChild('##shbuy', { w - 12 * s, h - footer - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##shbuy', { w - 12 * s, h - footer - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 26 * s;
@@ -185,7 +185,7 @@ local function sellTab(dl, x, y, w, h)
     panel(dl, x, y, x + w, y + h - footer);
     imgui.SetCursorScreenPos({ x + 6 * s, y + 6 * s });
     local chosen;
-    if imgui.BeginChild('##shsell', { w - 12 * s, h - footer - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##shsell', { w - 12 * s, h - footer - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 26 * s;

@@ -168,7 +168,7 @@ local function draw(win)
     local gy = py + 26 * s;
     local gh = math.max(60 * s, win.h - (gy - y0) - footH);
     imgui.SetCursorScreenPos({ x0, gy });
-    imgui.BeginChild('##ipgrid', { w, gh }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##ipgrid', { w, gh }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local ok, err = pcall(function ()
         local cx, cy = imgui.GetCursorScreenPos();
         local tw, th, gap = 92 * s, 92 * s, 8 * s;

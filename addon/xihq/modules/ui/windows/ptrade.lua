@@ -121,7 +121,7 @@ local function trading(dl, win)
     local ih = win.y + win.h - footer - y;
     panel(dl, x, y, x + win.w, y + ih);
     imgui.SetCursorScreenPos({ x + 8 * s, y + 8 * s });
-    if imgui.BeginChild('##ptinv', { win.w - 16 * s, ih - 16 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##ptinv', { win.w - 16 * s, ih - 16 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local worn = game.equippedSet();
         local isz, igap = 42 * s, 6 * s;
         local per = math.max(1, math.floor((win.w - 40 * s + igap) / (isz + igap)));

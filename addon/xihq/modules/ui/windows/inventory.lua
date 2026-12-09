@@ -322,7 +322,7 @@ local function draw(win)
     local footer = 34 * s;
     local gh = math.max(60 * s, y0 + win.h - footer - cy);
     imgui.SetCursorScreenPos({ x0, cy });
-    imgui.BeginChild('##grid', { win.w, gh }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    imgui.BeginChild('##grid', { win.w, gh }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local okGrid, errGrid = pcall(function ()
     local gdl = imgui.GetWindowDrawList();
     local gx, gy = imgui.GetCursorScreenPos();

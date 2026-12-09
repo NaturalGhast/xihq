@@ -79,7 +79,7 @@ local function recipes(dl, x, y, w, h, have)
     panel(dl, x, ly, x + w, y + h);
     local list = synth.list(V.craft, V.search[1]);
     imgui.SetCursorScreenPos({ x + 6 * s, ly + 6 * s });
-    if imgui.BeginChild('##synlist', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    if imgui.BeginChild('##synlist', { w - 12 * s, y + h - ly - 12 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         if V.scroll then imgui.SetScrollY(0); V.scroll = false; end
         local ldl = imgui.GetWindowDrawList();
         local lx, ry = imgui.GetCursorScreenPos();
