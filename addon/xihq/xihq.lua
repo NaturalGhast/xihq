@@ -496,6 +496,8 @@ ashita.events.register('key', 'xihq_key', function (e)
     end
     chatmod.key(e);
     if not e.blocked and not (imgui.GetIO() or {}).WantTextInput then keys.windowKey(e); end
+    -- Ctrl+Tab: XIHQ's (Tab filters), never ImGui's window switcher
+    if keys.keepTabFromImGui(scan, bit.band(lp, 0x80000000) == 0) then e.blocked = true; end
 end);
 -- Esc: the game's own open pieces first (its menus, its chat line, confirm boxes, events), then XIHQ's window
 -- on top, then (nothing targeted) XIHQ's System menu; anything else (untargeting) is the game's
@@ -549,6 +551,7 @@ local function keyData(e)
         return;
     end
     keys.key_data(e);
+    if keys.keepTabFromImGui(e.key, e.down) then e.blocked = true; end   -- Ctrl+Tab: never ImGui's window switcher
 end
 ashita.events.register('key_data', 'xihq_key_data', function (e)
     beat.mark('key_data');

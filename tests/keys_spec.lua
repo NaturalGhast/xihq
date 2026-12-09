@@ -695,4 +695,37 @@ test('Tab filters: Tab and Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab; Shift as the 
     keys.usePreset('game');
 end);
 
+test("Ctrl+Tab never reaches ImGui's window switcher: kept and its queue cleared; Tab, Shift+Tab and typing left alone", function ()
+    keys.usePreset('game');
+    local cleared = 0;
+    local io = { WantTextInput = false, KeyCtrl = false };
+    function io:ClearEventsQueue() cleared = cleared + 1; end
+    local was = keys.imguiIO;
+    keys.imguiIO = function () return io; end
+    frame({ LCTRL });
+    eq(keys.keepTabFromImGui(TAB, true), true, 'Ctrl+Tab: kept');
+    eq(cleared, 1, "ImGui's queue cleared");
+    frame({ LCTRL, LSHIFT });
+    eq(keys.keepTabFromImGui(TAB, true), true, 'Ctrl+Shift+Tab: kept');
+    eq(keys.keepTabFromImGui(TAB, false), false, 'its release: nothing to do');
+    frame({});
+    eq(keys.keepTabFromImGui(TAB, true), false, "Tab alone: ImGui's and the game's as before");
+    io.KeyCtrl = true;
+    eq(keys.keepTabFromImGui(TAB, true), true, 'Ctrl as ImGui reads it (the key state not polled yet)');
+    io.KeyCtrl = false;
+    frame({ LSHIFT });
+    eq(keys.keepTabFromImGui(TAB, true), false, 'Shift+Tab: not the switcher');
+    frame({ LCTRL });
+    eq(keys.keepTabFromImGui(0x10, true), false, 'Ctrl+Q: not Tab');
+    io.WantTextInput = true;
+    eq(keys.keepTabFromImGui(TAB, true), false, 'typing in a text box: left to it');
+    io.WantTextInput = false;
+    settings.enabled = false;
+    eq(keys.keepTabFromImGui(TAB, true), false, "XIHQ's keys off: left alone");
+    settings.enabled = true;
+    eq(cleared, 3, 'cleared once a kept press');
+    frame({});
+    keys.imguiIO = was;
+end);
+
 return results;
