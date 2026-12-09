@@ -343,8 +343,9 @@ function W.padHint(dl, x, y, h, which)
 end
 
 ---A row of FFXIV tabs across a width; returns the chosen index. labels: strings. They share the width
----evenly when they fit, else each is as wide as its name, wrapping to another row.
-function W.tabs(id, labels, current, width)
+---evenly when they fit, else each is as wide as its name, wrapping to another row. dots: [i] = true, a glowing
+---dot on that tab (something waits there).
+function W.tabs(id, labels, current, width, dots)
     local s = S();
     local h = 30 * s;
     local gap = 2 * s;
@@ -385,6 +386,7 @@ function W.tabs(id, labels, current, width)
         local lw, lh = W.measure(label, 14);
         W.text(dl, x + pt + (tw - pt - sl - lw) / 2, y + (h - lh) / 2, label,
             on and theme.C.title or (hover and theme.C.title or theme.C.text), 14);
+        if dots and dots[i] then W.glowDot(dl, x + pt + (tw - pt - sl - lw) / 2 - 10 * s, y + h / 2, 3.5 * s); end
         if imgui.IsItemClicked(0) then current = i; end
     end
     if room > 0 then W.tabEnds(dl, bx, bx + full, by + h / 2, live); end

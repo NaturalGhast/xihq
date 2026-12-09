@@ -490,6 +490,28 @@ local function friendTip(e)
     return lines;
 end
 
+---The requests to you (XI Forever), above the list: a name, Accept, Decline. Returns the y below them.
+function M.requestRows(ldl, lx, ry, lw)
+    local s = theme.s;
+    local friends = require('modules.ui.friends');
+    local reqs = friends.requests();
+    if #reqs == 0 then return ry; end
+    W.text(ldl, lx + 6 * s, ry + 4 * s, 'REQUESTS', theme.C.head, 12, true);
+    ry = ry + 22 * s;
+    for n, r in ipairs(reqs) do
+        W.glowDot(ldl, lx + 9 * s, ry + ROW * s / 2, 3.5 * s);
+        W.text(ldl, lx + 20 * s, ry + 6 * s, r.name, theme.C.player, 14);
+        local bw = 90 * s;
+        imgui.SetCursorScreenPos({ lx + lw - 2 * bw - 8 * s, ry + 2 * s });
+        if W.button('##flacc' .. n, 'Accept', bw, ROW * s - 4 * s) then friends.accept(r); end
+        imgui.SetCursorScreenPos({ lx + lw - bw, ry + 2 * s });
+        if W.button('##fldec' .. n, 'Decline', bw, ROW * s - 4 * s) then friends.decline(r); end
+        ry = ry + ROW * s;
+    end
+    ldl:AddLine({ lx, ry + 3 * s }, { lx + lw, ry + 3 * s }, theme.u32(theme.C.rule), 1 * s);
+    return ry + 8 * s;
+end
+
 local function friendsPage(dl, x, y, w, h)
     local s = theme.s;
     local fv = V.friends;
@@ -518,6 +540,7 @@ local function friendsPage(dl, x, y, w, h)
         local lx, ry = imgui.GetCursorScreenPos();
         local lw = w - 14 * s;
         local rc = friendCols(lx, lw);
+        ry = M.requestRows(ldl, lx, ry, lw);
         for n, e in ipairs(list) do
             imgui.SetCursorScreenPos({ lx, ry });
             local _, _, hover = W.hit('##fl' .. n, lw, ROW * s);
@@ -575,7 +598,8 @@ local function draw(win)
     local list = tabs();
     if V.tab > #list then V.tab = M.TAB.friends; end
     local was = V.tab;
-    V.tab = W.tabs('##soctabs', list, V.tab, win.w);
+    V.tab = W.tabs('##soctabs', list, V.tab, win.w,
+        { [M.TAB.friends] = require('modules.ui.friends').waiting() });
     if V.tab == 3 and was ~= 3 then social.blackAsk(); end
     if V.tab == 4 and was ~= 4 then social.autoSearch(); end
     local x, y = win.x, win.y + 42 * s;
@@ -590,6 +614,7 @@ end
 
 M.def = { id = 'social', title = 'Social', w = 860, h = 600, x = 0.26, y = 0.16, draw = draw,
     onOpen = function ()
+        pcall(function () require('modules.ui.friends').pollRequests(true); end);   -- (XI Forever: requests to you)
         if V.tab > #tabs() then V.tab = M.TAB.friends; end
         if V.tab == 3 then social.blackAsk(); end
         if V.tab == 4 then social.autoSearch(); end

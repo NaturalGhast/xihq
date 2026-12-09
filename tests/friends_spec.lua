@@ -165,6 +165,8 @@ local function dbReset(kind, net)
     db.read = function (path) return FILES[path]; end
     db.write = function (path, text) FILES[path] = text; return true; end
     db.delete = function (path) FILES[path] = nil; end
+    db.exists = function (path) return FILES[path] ~= nil; end
+    db.shell = function () return 'C:\\W\\cmd.exe'; end
     db.spawn = function (program, args) SPAWNED[#SPAWNED + 1] = { program = program, args = args }; return {}; end
     db.poll = function () return EXIT; end
     db.kill = function () end
@@ -278,6 +280,80 @@ test("/befriend's line: XIHQ's box asks Send / Cancel; the answer is the line's 
     friends.tick();
     eq(friends.asking, nil, 'forgotten'); eq(confirm.q, nil, 'box gone'); eq(#taps, 2, 'no key');
     confirm.enabled = false;
+end);
+
+-- ---------------------------------------------------------------- requests to you (XI Forever's database)
+
+local function outOf(s) return s.args:match('> "([^"]+)"'); end
+
+test("a SELECT: run under cmd.exe, its rows to a file beside the login's, read and both deleted", function ()
+    dbReset('loopback');
+    local got = false;
+    eq(db.query("SELECT a, b FROM t WHERE c='x';", function (rows) got = rows; end), true, 'started');
+    local s = SPAWNED[1];
+    eq(s.program, 'C:\\W\\cmd.exe', 'the shell');
+    eq(s.args:find('/d /s /c ""D:\\XIF\\mariadb\\bin\\mysql.exe" "--defaults-extra-file=', 1, true), 1, 'mysql.exe under it');
+    eq(s.args:find('-N -B -D xiforever -e "SELECT a, b FROM t WHERE c=\'x\';" > "', 1, true) ~= nil, true, 'the query, its rows to a file');
+    eq(s.args:find('pw', 1, true), nil, 'the password never on the command line');
+    local out = outOf(s);
+    FILES[out] = '21000000\tNyanell\n1002\tPetpal\r\n';
+    EXIT = 0; db.tick();
+    eq(type(got), 'table'); eq(#got, 2); eq(got[1][1], '21000000'); eq(got[1][2], 'Nyanell'); eq(got[2][2], 'Petpal');
+    eq(FILES[out], nil, 'its rows deleted'); eq(#db.jobs, 0);
+    eq(db.query('SELECT 1 LIKE 1%;'), false, '% refused (cmd.exe)');
+    dbReset('loopback'); got = false;
+    db.query('SELECT 1;', function (rows) got = rows; end);
+    EXIT = 1; db.tick();
+    eq(got, nil, 'failed: no rows');
+end);
+
+test('friend requests to you (XI Forever): asked every minute, Accept adds both ways, Decline deletes theirs', function ()
+    reset(); dbReset('loopback');
+    local clock = 0;
+    friends.now = function () return clock; end
+    friends.me = function () return 'Natghast', 3; end
+    local said = {};
+    friends.say = function (m) said[#said + 1] = m; end
+    friends.req = { list = {}, at = nil, busy = false };
+    friends.tick();
+    eq(#SPAWNED, 1, 'asked');
+    eq(SPAWNED[1].args:find('WHERE f.blacklist=0 AND f.pending=1 AND f.friend_accid=(SELECT accid FROM chars WHERE charid=3);', 1, true) ~= nil,
+        true, 'pending rows naming you');
+    FILES[outOf(SPAWNED[1])] = '21000000\tNyanell\n';
+    EXIT = 0; friends.tick();
+    eq(friends.waiting(), true, 'a request waits'); eq(friends.requests()[1].name, 'Nyanell');
+    EXIT = nil; clock = 30; friends.tick();
+    eq(#SPAWNED, 1, 'not again within a minute');
+    -- Accept
+    eq(friends.accept(friends.requests()[1]), true);
+    eq(friends.waiting(), false, 'gone at once');
+    local sql = SPAWNED[2].args[5];
+    eq(sql:find('UPDATE accounts_friends SET pending=0 WHERE blacklist=0 AND ((accid=21000000 AND friend_accid=(SELECT accid FROM chars WHERE charid=3)) OR (accid=(SELECT accid FROM chars WHERE charid=3) AND friend_accid=21000000));', 1, true), 1, 'theirs (and yours) no longer pending');
+    eq(sql:find("21000000,0,'Nyanell',0 FROM chars c WHERE c.charid=3;", 1, true) ~= nil, true, 'yours added');
+    EXIT = 0; friends.tick();
+    eq(said[1], 'Nyanell added. Both of you restart the game for it to take full effect.');
+    -- Decline
+    friends.req.list = { { account = 1002, name = 'Petpal' } };
+    EXIT = nil;
+    eq(friends.decline(friends.requests()[1]), true);
+    eq(SPAWNED[#SPAWNED].args[5], 'DELETE FROM accounts_friends WHERE blacklist=0 AND pending=1 AND accid=1002 '
+        .. 'AND friend_accid=(SELECT accid FROM chars WHERE charid=3);', 'theirs deleted');
+    EXIT = 1; friends.tick();
+    eq(said[#said], "Couldn't decline Petpal's request.", 'refused: said');
+    eq(friends.accept({ account = 1002, name = "x'; DROP" }), false, 'a name not a name: nothing sent');
+    friends.req = { list = {}, at = nil, busy = false };
+end);
+
+test('friend requests elsewhere (retail, other servers, unsure): no database, no dot', function ()
+    for _, k in ipairs({ 'none', 'coop', 'other' }) do
+        reset(); dbReset(k);
+        friends.me = function () return 'Natghast', 3; end
+        friends.req = { list = {}, at = nil, busy = false };
+        friends.tick(); friends.pollRequests(true);
+        eq(#SPAWNED, 0, k .. ': nothing sent'); eq(friends.waiting(), false, k);
+        eq(friends.accept({ account = 1002, name = 'Petpal' }), false, k .. ': Accept refused');
+    end
+    friends.req = { list = {}, at = nil, busy = false };
 end);
 
 return results;

@@ -238,8 +238,91 @@ function M.lineOpened(text)
     end);
 end
 
+-- ---------------------------------------------------------------- requests to you (XI Forever)
+
+-- Someone's /befriend leaves a row on their list only (pending); the game doesn't tell you. XIHQ asks the
+-- world's database (lib/foreverdb, your own world on this PC only) every M.POLL s and when Social opens.
+M.POLL = 60;
+M.req = { list = {}, at = nil, busy = false };   -- list: { { account, name } }
+
+local function myChar()
+    local ok, _, id = pcall(M.me);
+    id = ok and tonumber(id) or 0;
+    return (id > 0 and id % 1 == 0) and id or nil;
+end
+local function meSql(id) return ('(SELECT accid FROM chars WHERE charid=%d)'):format(id); end
+
+---Asks the database for requests to you (force: now; else when M.POLL s have gone). True when asked.
+function M.pollRequests(force)
+    local t = M.now();
+    if M.req.busy or (not force and M.req.at and t - M.req.at < M.POLL) then return false; end
+    M.req.at = t;
+    local id = myChar();
+    if not id or not M.canRemove() then M.req.list = {}; return false; end
+    local sql = ('SELECT f.accid, (SELECT charname FROM chars WHERE accid=f.accid ORDER BY lastupdate DESC LIMIT 1) '
+        .. 'FROM accounts_friends f WHERE f.blacklist=0 AND f.pending=1 AND f.friend_accid=%s;'):format(meSql(id));
+    M.req.busy = true;
+    local ok = M.db().query(sql, function (rows)
+        M.req.busy = false;
+        if not rows then return; end
+        local list = {};
+        for _, r in ipairs(rows) do
+            local acc, name = tonumber(r[1]), r[2] or '';
+            if acc and acc > 0 and name:match('^%a+$') then list[#list + 1] = { account = acc, name = name }; end
+        end
+        M.req.list = list;
+    end);
+    if not ok then M.req.busy = false; end
+    return ok;
+end
+
+---The requests to you ({ { account, name } }); none off XI Forever.
+function M.requests() return M.req.list; end
+
+---Whether a request waits (Social's and the Friend List's dot).
+function M.waiting() return #M.req.list > 0; end
+
+local function answered(r, sql, done, fail)
+    local id = myChar();
+    local acc = tonumber(r and r.account);
+    if not id or not acc or acc <= 0 or acc % 1 ~= 0 or not tostring(r.name):match('^%a+$') or not M.canRemove() then
+        return false;
+    end
+    local list = {};
+    for _, e in ipairs(M.req.list) do if e.account ~= acc then list[#list + 1] = e; end end
+    M.req.list = list;
+    local ok = M.db().run(sql(id, acc), function (good)
+        M.cache.at, M.req.at = nil, nil;
+        M.say(good and done or fail);
+    end);
+    if not ok then M.req.at = nil; return false; end
+    return true;
+end
+
+---Accepts a request: both of you friends (theirs no longer pending, yours added).
+function M.accept(r)
+    return answered(r, function (id, acc)
+        return ('UPDATE accounts_friends SET pending=0 WHERE blacklist=0 AND ((accid=%d AND friend_accid=%s) OR '
+            .. '(accid=%s AND friend_accid=%d)); INSERT IGNORE INTO accounts_friends '
+            .. '(accid,blacklist,list_index,friend_accid,display_order,name,pending) SELECT c.accid,0,'
+            .. '(SELECT COALESCE(MAX(f.list_index)+1,0) FROM accounts_friends f WHERE f.accid=c.accid AND f.blacklist=0),'
+            .. "%d,0,'%s',0 FROM chars c WHERE c.charid=%d;"):format(acc, meSql(id), meSql(id), acc, acc, r.name, id);
+    end, ('%s added. Both of you restart the game for it to take full effect.'):format(tostring(r and r.name)),
+        ("Couldn't add %s."):format(tostring(r and r.name)));
+end
+
+---Declines a request: their pending row deleted.
+function M.decline(r)
+    return answered(r, function (id, acc)
+        return ('DELETE FROM accounts_friends WHERE blacklist=0 AND pending=1 AND accid=%d AND friend_accid=%s;')
+            :format(acc, meSql(id));
+    end, ('Request from %s declined.'):format(tostring(r and r.name)),
+        ("Couldn't decline %s's request."):format(tostring(r and r.name)));
+end
+
 function M.tick()
     if #M.db().jobs > 0 then M.db().tick(); end
+    if not M.req.busy and (M.req.at == nil or M.now() - M.req.at >= M.POLL) then pcall(M.pollRequests); end
     if M.asking then   -- the line closed some other way (Enter or Esc at the keyboard): the box goes too
         local ok, m = pcall(M.menu);
         if ok and m ~= M.LINE and M.now() - M.asking.at > 0.5 then

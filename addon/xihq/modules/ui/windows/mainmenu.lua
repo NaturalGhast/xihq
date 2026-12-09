@@ -85,7 +85,8 @@ M.BUTTONS = {
     { id = 'social', label = 'Social', cat = 6, icon = 18, glyph = 'search', entries = {
         { label = 'Player Search', act = searchEntry() },
         { label = 'Blacklist', act = socialTab('black') },
-        { label = 'Friend List', act = socialTab('friends') },
+        { label = 'Friend List', act = socialTab('friends'),   -- (modules/ui/friends: a request to you waits)
+          dot = function () return require('modules.ui.friends').waiting(); end },
         { label = 'Linkshells', key = 'win_linkshell', win = 'linkshell' },
         { label = 'Bazaar', win = 'bazaar' },
         { label = 'Auction House', win = 'auction', off = function () return require('modules.ui.windows.auction').off(); end },
@@ -193,6 +194,14 @@ function M.badge(dl, x, y, s)
     return true;
 end
 
+---The Social button's glowing green dot: while a friend request to you waits (XI Forever: modules/ui/friends).
+function M.requestBadge(dl, x, y, s)
+    local f = package.loaded['modules.ui.friends'];
+    if not (f and f.waiting and f.waiting()) then return false; end
+    W.glowDot(dl, x + 4 * s, y + 4 * s, 4 * s);
+    return true;
+end
+
 function M.menuWidth() return #M.BUTTONS * (M.ICON + M.ICON_GAP) - M.ICON_GAP; end
 
 ---The pointing hand while the mouse is on a button or a row of its list (XIV's, when imported).
@@ -221,6 +230,7 @@ local function drawMenu(win)
         local open = M.listOpen(b) or (one and one.win and wm().isOpen(one.win));
         M.drawButton(dl, b, x, y, size, hover, open, s);
         if b.id == 'system' then M.badge(dl, x, y, s); end
+        if b.id == 'social' then M.requestBadge(dl, x, y, s); end
         if hover then
             M.hovered = b.id;
             M.hand();
