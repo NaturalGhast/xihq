@@ -136,6 +136,8 @@ function M.line(text)
         return { op = 'shot', hide = r == 'hide', ui = r == 'ui' };
     elseif word == 'state' then
         return { op = 'state' };
+    elseif word == 'chatclose' then   -- XIHQ's chat input closed, as its Esc does (a held Esc never reaches it)
+        return { op = 'chatclose' };
     elseif word == 'pad' then
         local names, secs = rest:match('^(%S+)%s*(%S*)$');
         if not names then return nil, 'pad: buttons [seconds]'; end

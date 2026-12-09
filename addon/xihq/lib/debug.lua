@@ -24,6 +24,15 @@ function M.log(fmt, ...)
     file:flush();
 end
 
+---/xihq debug [on|off]: what it asks for (no word: the other of now), or nil for a word it doesn't know.
+function M.wanted(word, now)
+    if word == nil or word == '' then return not now; end
+    word = tostring(word):lower();
+    if word == 'on' or word == '1' or word == 'true' then return true; end
+    if word == 'off' or word == '0' or word == 'false' then return false; end
+    return nil;
+end
+
 ---/xihq debug: on or off, kept for the next load.
 function M.set(on)
     M.on = on and true or false;

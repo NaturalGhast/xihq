@@ -1144,8 +1144,13 @@ ashita.events.register('command', 'xihq_command', function (e)
         say(on and 'Heartbeat on: writing Ashita\\logs\\xihq-beat.log every frame. /xihq debug beat off to stop.'
             or 'Heartbeat off.');
     elseif args[2]:any('debug') then
-        debug.set(not debug.on);
-        say('Debugging ' .. (debug.on and 'on, until /xihq debug again: writing Ashita\\logs\\xihq-debug.log.' or 'off.'));
+        -- /xihq debug [on|off]: no word turns it the other way
+        local want = debug.wanted(args[3], debug.on);
+        if want == nil then say('Usage: /xihq debug [on|off]'); return; end
+        local was = debug.on;
+        debug.set(want);
+        say('Debugging ' .. (debug.on and 'on' or 'off') .. (was == debug.on and ' (already)' or '')
+            .. (debug.on and ': writing Ashita\\logs\\xihq-debug.log. /xihq debug off to stop.' or '.'));
         debug.log('debug on');
         if debug.on then camera.debugStarted(); end
     elseif args[2]:any('others', 'addons') then

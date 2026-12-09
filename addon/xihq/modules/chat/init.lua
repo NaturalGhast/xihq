@@ -507,6 +507,16 @@ function M.shown()
     return true;
 end
 
+---Closes XIHQ's input line, its text dropped, as Esc in it does (the test driver's chatclose: a key it holds
+---never reaches ImGui's line). True when one was open.
+function M.closeInput()
+    local was = C.typing or C.openWith ~= nil or C.opening ~= nil;
+    C.typing, C.openWith, C.opening, C.suppress, C.closeAt = false, nil, nil, false, nil;
+    C.inputGen = (C.inputGen or 0) + 1;
+    if was then C.closedAt = now(); dbg('input line closed (asked)'); end
+    return was;
+end
+
 ---The input line held while the chat isn't on screen (logged out, say): it could never be typed in or
 ---closed, so it's dropped and the keyboard goes back to the game.
 function M.letGo()

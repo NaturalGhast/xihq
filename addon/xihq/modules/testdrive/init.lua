@@ -94,6 +94,7 @@ M.sys = {
     end,
     setTarget = function (index) require('modules.targeting.init').set(index); end,
     target = function () return require('modules.targeting.init').current(); end,
+    chatClose = function () return require('modules.chat.init').closeInput(); end,
     state = function ()
         local mm = AshitaCore:GetMemoryManager();
         local party, ent = mm:GetParty(), mm:GetEntity();
@@ -224,6 +225,13 @@ OPS.char = {
 OPS.id = { start = function (c) return true, 'run id ' .. run.id; end };
 OPS.log = { start = function (c) return true, c.step.text; end };
 OPS.state = { start = function (c) return true, M.sys.state(); end };
+OPS.chatclose = {
+    start = function (c)
+        local ok, was = pcall(M.sys.chatClose);
+        if not ok then return false, tostring(was); end
+        return true, was and "XIHQ's chat input closed" or "XIHQ's chat input wasn't open";
+    end,
+};
 
 OPS.cmd = {
     start = function (c)

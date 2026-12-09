@@ -152,6 +152,32 @@ test('nothing runs while off', function ()
     eq(W.files['a.txt'] ~= nil, true, 'file left');
 end);
 
+test("chatclose: XIHQ's chat input closed, as its Esc does (a held Esc never reaches it)", function ()
+    eq(steps.line('chatclose').op, 'chatclose');
+    world({ ['c.txt'] = 'char Natghast\nchatclose\nchatclose\n' });
+    local open = true;
+    td.sys.chatClose = function () local was = open; open = false; return was; end
+    frames(30);
+    local r = result('c');
+    has(r, "XIHQ's chat input closed"); has(r, "XIHQ's chat input wasn't open"); has(r, 'end pass');
+    eq(open, false);
+end);
+
+test('/xihq debug on|off: the word says which; none turns it the other way', function ()
+    local was = package.loaded['lib.debug'];
+    package.loaded['lib.debug'] = nil;
+    local d = require('lib.debug');
+    package.loaded['lib.debug'] = was;
+    eq(d.wanted('on', true), true, 'on while on: stays on');
+    eq(d.wanted('ON', false), true, 'on');
+    eq(d.wanted('off', true), false, 'off');
+    eq(d.wanted('off', false), false, 'off while off: stays off');
+    eq(d.wanted(nil, true), false, 'none: the other way');
+    eq(d.wanted(nil, false), true);
+    eq(d.wanted('1', false), true); eq(d.wanted('0', true), false);
+    eq(d.wanted('maybe', true), nil, 'a word it does not know: usage');
+end);
+
 test('a run: commands, waits, a pass', function ()
     world({ ['a.txt'] = 'char Natghast\nid smoke\ncmd !pos 1 2 3\nwait 0.5\nlog done\nstate\n' });
     frames(5);

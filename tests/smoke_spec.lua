@@ -474,6 +474,16 @@ test("'/' over the game's command menu opens XIHQ's line (the game's own would c
     chat.C.openWith = saved;
 end);
 
+test("closeInput: XIHQ's input line closed, its text dropped (the test driver's chatclose)", function ()
+    local saved = { chat.C.typing, chat.C.openWith, chat.C.opening };
+    chat.C.typing, chat.C.openWith, chat.C.opening = true, nil, nil;
+    local gen = chat.C.inputGen or 0;
+    eq(chat.closeInput(), true, 'was open');
+    eq(chat.C.typing, false); eq(chat.C.openWith, nil); eq((chat.C.inputGen or 0) > gen, true, 'a new id: ImGui drops it');
+    eq(chat.closeInput(), false, 'none open');
+    chat.C.typing, chat.C.openWith, chat.C.opening = saved[1], saved[2], saved[3];
+end);
+
 test("the game's own chat line, opened anyway, is closed and XIHQ's opens with its text", function ()
     local gs = require('lib.gamestate');
     local realE, realOpen, realParsed = gs.event, chatManager.IsInputOpen, chatManager.GetInputTextParsed;
