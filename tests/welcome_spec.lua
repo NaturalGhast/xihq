@@ -22,9 +22,10 @@ local wel = require('modules.ui.welcome');
 local imp = require('modules.ui.xivimport');
 
 -- a fake install: files by path, a clock, the importer started
-local files, now, unix, launched, imported, importedWith;
+local files, now, unix, launched, imported, importedWith, said, status, held, startOk;
 local function reset()
     files, now, unix, launched, imported, importedWith = {}, 0, 1000, {}, false, nil;
+    said, status, held, startOk = {}, { state = 'running', message = 'Looking for XIV...' }, false, true;
     files[imp.program()] = 'exe';
     wel.exists = function (p) return files[p] ~= nil; end
     wel.readFile = function (p) return files[p]; end
@@ -33,7 +34,12 @@ local function reset()
     wel.time = function () return unix; end
     wel.launch = function (file, params) launched[#launched + 1] = params; return true; end
     wel.imported = function () return imported; end
-    wel.startImport = function (dir) importedWith = dir; return true; end
+    wel.startImport = function (dir) importedWith = dir; return startOk; end
+    wel.importError = function () return "Windows wouldn't start the importer (antivirus?)."; end
+    wel.importStatus = function () return status; end
+    wel.held = function () return held; end
+    wel.say = function (m) said[#said + 1] = m; end
+    wel.log = function () end
 end
 local saves = 0;
 local function settings() return { ui = { xiv_dir = 'X:\\XIV' } }; end
@@ -171,6 +177,98 @@ test('the load\'s prompts one at a time: clash first, then controls, then the we
     eq(p.current(), 'welcome');
     p.asking.unsupported = function () error('broken'); end
     eq(p.current(), 'welcome', 'a broken check doesn\'t hold the rest');
+end);
+
+-- straight to the import chosen: the welcome answered "Import XIV look"
+local function chooseImport()
+    reset();
+    wel.init(settings(), function () end);
+    wel.tick(true);
+    files[wel.detectFile()] = 'found\n1000\nC:\\XIV'; now = 1;
+    wel.tick(true);
+    wel.answer(true);
+end
+
+test('"Import XIV look": started at once, its progress kept up, then the look loaded and one line', function ()
+    chooseImport();
+    eq(importedWith, 'X:\\XIV', 'started at once');
+    eq(wel.up(), true, 'the prompt stays up with the progress');
+    eq(wel.importing.message, wel.STARTING);
+    wel.tick(false);   -- (followed whether or not prompts may show)
+    eq(wel.importing.message, 'Looking for XIV...', 'the progress');
+    status = { state = 'running', message = 'Copying the interface (31 of 62)...' };
+    wel.tick(false);
+    eq(wel.importing.frac, 0.5, 'how far');
+    status = { state = 'done', message = '72 interfaces read' };
+    wel.tick(false);
+    eq(wel.up(), false, 'done: the prompt goes');
+    eq(said[1], wel.IMPORTED, 'one line');
+    wel.tick(true);
+    eq(#said, 1, 'once');
+end);
+
+test('followed out of sight (Hide): the look loaded and said when done; a failure said then', function ()
+    chooseImport();
+    wel.hide();
+    eq(wel.up(), false, 'hidden: the other prompts may come');
+    eq(wel.importing ~= nil, true, 'still followed');
+    status = { state = 'done', message = '' };
+    wel.tick(false);
+    eq(said[1], wel.IMPORTED, 'said when done');
+    chooseImport();
+    wel.hide();
+    status = { state = 'failed', message = "XIV wasn't found." };
+    wel.tick(false);
+    eq(said[1], wel.NOT_IMPORTED .. "XIV wasn't found.", 'the failure said');
+    eq(wel.importing, nil, 'done with');
+end);
+
+test('a failure in sight: why, and Try again starts it again', function ()
+    chooseImport();
+    status = { state = 'failed', message = "XIV wasn't found." };
+    wel.tick(false);
+    eq(wel.importing.failed, "XIV wasn't found.", 'why');
+    eq(wel.up(), true, 'shown');
+    importedWith = nil;
+    status = { state = 'running', message = '' };
+    wel.beginImport();
+    eq(importedWith, 'X:\\XIV', 'tried again');
+    eq(wel.importing.failed, nil, 'running again');
+    wel.tick(false);
+    eq(wel.importing.message, wel.STARTING);
+end);
+
+test("the import couldn't start: why, at once (not left for the settings page)", function ()
+    reset();
+    startOk = false;
+    wel.init(settings(), function () end);
+    wel.tick(true);
+    files[wel.detectFile()] = 'found\n1000\nC:\\XIV'; now = 1;
+    wel.tick(true);
+    wel.answer(true);
+    eq(wel.up(), true, 'shown');
+    eq(tostring(wel.importing.failed):find('antivirus', 1, true) ~= nil, true, 'why');
+    wel.hide();
+    eq(wel.up(), false, 'closed'); eq(wel.importing, nil, 'done with');
+end);
+
+test('done in a fight: held (the look loads after it), then loaded and said', function ()
+    chooseImport();
+    status, held = { state = 'done', message = '' }, true;
+    wel.tick(false);
+    eq(wel.importing.message, wel.HELD, 'says it waits'); eq(#said, 0, 'not yet');
+    held = false;
+    wel.tick(false);
+    eq(said[1], wel.IMPORTED, 'then');
+end);
+
+test('the prompts: the welcome counts as up while its import shows, not once hidden', function ()
+    package.loaded['modules.ui.prompts'] = nil;
+    local p = require('modules.ui.prompts');
+    chooseImport();
+    eq(p.asking.welcome(), true, 'up while importing');
+    wel.hide();
+    eq(p.asking.welcome(), false, 'hidden: the rest may ask');
 end);
 
 for k, v in pairs(saved) do package.loaded[k] = v; end

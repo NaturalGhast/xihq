@@ -2,6 +2,8 @@
 * XIHQ - the welcome prompt (modules/ui/welcome), once per install: XIV's look to import (when XIV was found
 * on this PC) and the theme to start with, each a swatch in its colours; a click puts it on at once.
 * "Import XIV look" or "Not now" (or "Done" when XIV wasn't found). Closed by its X or Esc: as "Not now".
+* After "Import XIV look" it shows the import's progress (Hide: it goes on out of sight), or why it failed
+* (Try again, Close).
 --]]
 
 local imgui   = require('imgui');
@@ -18,6 +20,53 @@ M.IMPORT, M.NOT_NOW, M.DONE = 'Import XIV look', 'Not now', 'Done';
 M.FOUND = 'XIV found:';
 M.ASK = "Import its look? It's copied from your own install.";
 M.MISSING = "XIV wasn't found. You can import its look later: Settings, Windows.";
+M.IMPORTING, M.FAILED = "Importing XIV's look", "The import didn't finish:";
+M.HIDE, M.RETRY, M.CLOSE = 'Hide', 'Try again', 'Close';
+
+-- the import chosen here: its progress, or why it failed
+local function drawImport(win, q)
+    local s = win.s;
+    local dl = imgui.GetWindowDrawList();
+    local x, y, w = win.x + 14 * s, win.y + 8 * s, win.w - 28 * s;
+    local y0 = y;
+    local function para(text, col, size)
+        for _, line in ipairs(W.wrap(text, w, size)) do
+            W.text(dl, x, y, line, col, size);
+            y = y + (size + 5) * s;
+        end
+    end
+    if q.failed then
+        para(M.FAILED, theme.C.text, 14);
+        para(q.failed, theme.C.bad or theme.C.orange, 13);
+    else
+        para(M.IMPORTING, theme.C.text, 14);
+        para(q.message or '', theme.C.dim, 13);
+        y = y + 4 * s;
+        dl:AddRectFilled({ x, y }, { x + w, y + 6 * s }, theme.u32({ 1, 1, 1 }, 0.12), 3 * s);
+        local f = q.frac or (0.5 + 0.5 * math.sin(os.clock() * 3)) * 0.15;   -- unknown yet: a faint pulse
+        dl:AddRectFilled({ x, y }, { x + w * math.max(0.02, f), y + 6 * s }, theme.u32(theme.C.accent), 3 * s);
+        y = y + 6 * s;
+    end
+    y = y + 14 * s;
+    local bw = 120 * s;
+    local close = false;
+    if q.failed then
+        imgui.SetCursorScreenPos({ x + w - bw * 2 - 10 * s, y });
+        if W.button('##welcome_retry', M.RETRY, bw) then welcome.beginImport(); end
+        imgui.SetCursorScreenPos({ x + w - bw, y });
+        close = W.button('##welcome_close', M.CLOSE, bw);
+    else
+        imgui.SetCursorScreenPos({ x + w - bw, y });
+        close = W.button('##welcome_hide', M.HIDE, bw);
+    end
+    y = y + 28 * s;
+    M.def.h = math.floor((y - y0) / s + 8 + 62 + 0.5);
+    if close then
+        shownFor = nil;
+        welcome.hide();
+        if M.wm then M.wm.close('welcome'); end
+    end
+end
 
 local COLS = 4;
 
@@ -40,6 +89,7 @@ local function draw(win)
     local dl = imgui.GetWindowDrawList();
     local x, y, w = win.x + 14 * s, win.y + 8 * s, win.w - 28 * s;
     local y0 = y;
+    if welcome.importing and not welcome.asking then return drawImport(win, welcome.importing); end
     local q = welcome.asking or {};
     local function para(text, col, size)
         for _, line in ipairs(W.wrap(text, w, size)) do
@@ -95,7 +145,7 @@ local function draw(win)
     if import or later then
         shownFor = nil;
         welcome.answer(import);
-        if M.wm then M.wm.close('welcome'); end
+        if M.wm and not welcome.up() then M.wm.close('welcome'); end   -- (importing: its progress, here)
     end
 end
 
@@ -110,13 +160,13 @@ function M.sync()
     if not wm or not wm.defs.welcome then return; end
     -- not settled in the world (logging out, a zone, the game closing): hidden, its question kept (modules/ui/prompts)
     if require('modules.ui.prompts').hold(wm, 'welcome') then shownFor = nil; return; end
-    local asking = welcome.asking;
+    local asking = welcome.up() and (welcome.asking or welcome.importing) or nil;
     if asking and asking ~= shownFor then
         shownFor = asking;
         wm.open('welcome');
     elseif asking and not wm.isOpen('welcome') then
         shownFor = nil;
-        welcome.answer(false);
+        if welcome.asking then welcome.answer(false); else welcome.hide(); end   -- (importing: goes on unseen)
     elseif not asking then
         shownFor = nil;
         if wm.isOpen('welcome') then wm.close('welcome'); end

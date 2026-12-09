@@ -8,6 +8,10 @@
 *
 * Not asked when the XIV look is imported already (XIHQ has been set up). It waits its turn behind the
 * other first-load prompts (modules/ui/prompts).
+*
+* "Import XIV look" starts the import at once and the prompt stays up with its progress (Hide: it goes on
+* out of sight). It is followed each frame from here, so the look is loaded the moment it's done (out of a
+* fight), and one chat line says how it went. A failure shows why, with Try again.
 --]]
 
 local imp = require('modules.ui.xivimport');
@@ -18,7 +22,13 @@ local M = {
     state   = nil,   -- nil (not looked yet), 'detecting', 'asking', 'done'
     found   = nil,   -- XIV's game folder, when found
     asking  = nil,   -- set while the prompt is up: { found = folder or nil }
+    importing = nil, -- the import chosen here: { message, frac = 0..1 or nil, failed = why or nil, hidden }
 };
+
+M.IMPORTED = 'XIV look imported.';
+M.NOT_IMPORTED = 'XIV look not imported: ';
+M.STARTING = 'Starting...';
+M.HELD = 'Imported. It loads after the fight.';
 
 local S, save = nil, function () end;
 
@@ -38,6 +48,13 @@ M.writeFile = function (path, text)
 end
 M.imported  = function () return require('modules.ui.theme').imported == true; end
 M.startImport = function (dir) return imp.press(dir); end
+M.importError = function () return imp.lastError; end
+M.importStatus = function () return imp.status(); end
+M.held      = function () return imp.hold(); end   -- in a fight or a cutscene: the look loads after
+M.say       = function (msg)
+    pcall(function () print(require('chat').header('XIHQ'):append(require('chat').message(msg))); end);
+end
+M.log       = function (fmt, ...) pcall(function (...) require('lib.debug').log(fmt, ...); end, ...); end
 
 function M.marker() return M.root() .. 'config\\addons\\xihq\\welcome-done'; end
 function M.detectFile() return M.root() .. 'config\\addons\\xihq\\xiv-detect.txt'; end
@@ -51,7 +68,7 @@ end
 
 function M.init(s, saveFn)
     S, save = s, saveFn or save;
-    M.state, M.found, M.asking = nil, nil, nil;
+    M.state, M.found, M.asking, M.importing = nil, nil, nil, nil;
     M.startedAt, M.startedTime, M.lastPoll = nil, nil, nil;
     if M.exists(M.marker()) then M.state = 'done'; end
 end
@@ -64,8 +81,62 @@ local function ask()
     M.asking = { found = M.found };
 end
 
+---Whether the prompt is up: asking, or the import chosen here going (not hidden) or failed.
+function M.up()
+    return M.asking ~= nil or (M.importing ~= nil and not M.importing.hidden);
+end
+
+local function finish(line)
+    M.importing, M.state = nil, 'done';
+    if line then M.say(line); end
+end
+
+---Starts the import chosen here (again, from Try again). Shown at once: running, or why it couldn't start.
+function M.beginImport()
+    local u = S and rawget(S, 'ui');
+    local ok = M.startImport(u and rawget(u, 'xiv_dir') or '');
+    M.state = 'importing';
+    if ok then
+        M.importing = { message = M.STARTING };
+        M.log('welcome: the XIV import started');
+    else
+        local why = M.importError() or 'The import could not start.';
+        M.importing = { failed = why };
+        M.log('welcome: the XIV import could not start: %s', tostring(why));
+    end
+end
+
+-- the import chosen here, each frame (out of sight too): its progress, the look loaded when done
+local function follow()
+    local q = M.importing;
+    if not q or q.failed then return; end
+    local ok, st = pcall(M.importStatus);
+    if not ok or type(st) ~= 'table' then return; end
+    if st.state == 'done' then
+        if M.held() then q.message, q.frac = M.HELD, 1; return; end
+        M.log('welcome: the XIV import is done: %s', tostring(st.message));
+        finish(M.IMPORTED);
+    elseif st.state == 'failed' then
+        local why = st.message ~= '' and st.message or 'The import failed.';
+        M.log('welcome: the XIV import failed: %s', why);
+        if q.hidden then finish(M.NOT_IMPORTED .. why); else q.failed = why; end
+    else
+        q.message = st.message ~= '' and st.message or M.STARTING;
+        local i, n = tostring(q.message):match('(%d+) of (%d+)');
+        q.frac = i and tonumber(n) > 0 and math.min(1, tonumber(i) / tonumber(n)) or q.frac;
+    end
+end
+
+---The prompt closed while importing (Hide, its X, Esc): the import goes on out of sight; a failure shown: done.
+function M.hide()
+    local q = M.importing;
+    if not q then return; end
+    if q.failed then finish(nil); else q.hidden = true; end
+end
+
 ---Each frame. active: XIHQ's windows are up, in game, and no prompt ahead of this one is up.
 function M.tick(active)
+    if M.state == 'importing' then follow(); return; end
     if M.state == 'done' or M.state == 'asking' then return; end
     if not active then return; end
     if M.state == nil then
@@ -109,10 +180,7 @@ function M.answer(import, themeId)
     M.asking, M.state = nil, 'done';
     M.writeFile(M.marker(), (import and 'import' or 'not now') .. '\n');
     if themeId then M.chooseTheme(themeId); end
-    if import then
-        local u = S and rawget(S, 'ui');
-        M.startImport(u and rawget(u, 'xiv_dir') or '');
-    end
+    if import then M.beginImport(); end
 end
 
 ---The themes to choose from: XIHQ's built-ins ({ id, name }), in their order.
@@ -132,7 +200,7 @@ end
 ---/xihq welcome reset: forget the answer, so the welcome comes again (to test first load). Returns true.
 function M.reset()
     os.remove(M.marker());
-    M.state, M.found, M.asking, M.forced = nil, nil, nil, true;   -- asked even with the look imported
+    M.state, M.found, M.asking, M.importing, M.forced = nil, nil, nil, nil, true;   -- asked even with the look imported
     return true;
 end
 

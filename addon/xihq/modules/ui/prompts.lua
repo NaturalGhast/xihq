@@ -66,7 +66,7 @@ M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'p
 M.asking = {
     others      = function () return require('modules.others').asking ~= nil; end,
     unsupported = function () return require('modules.unsupported').asking ~= nil; end,
-    welcome     = function () return require('modules.ui.welcome').asking ~= nil; end,
+    welcome     = function () return require('modules.ui.welcome').up(); end,   -- (its import's progress too)
     confirm     = function () return require('modules.ui.confirmask').asking ~= nil; end,
     xiui        = function () return require('modules.ui.xiuiimport').asking ~= nil; end,
     pad         = function () return require('modules.pad.padask').asking ~= nil; end,
