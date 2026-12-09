@@ -11672,11 +11672,19 @@ test('pet bars: the first pet bar draws its pet command buttons above its slots,
     ui.wm.open('hotbar3');
     frames(2);
     noErrors();
+    eq(ui.wm.hudInfo.hotbar3.show, true, 'a pet out: the bar up');
+    local hi = ui.wm.hudInfo.hotbar3;
+    local cx, cy = hi.x + hi.w / 2, hi.y + hi.h / 2;
+    eq(ui.wm.hudAt(cx, cy):find('hotbar3', 1, true) ~= nil, true, '/xihq debug names it under a press there');
     pets.pet = function () return nil; end;   -- no pet: hidden
     pets.state.at = -1;
     eq(pets.hidden(3), true);
     frames(1);
     noErrors();
+    -- not up at all: drawn empty, its window took the clicks over its whole box (no camera there: retail SMN)
+    eq(ui.wm.defs.hotbar3.visible(), false, 'no pet: the bar not up');
+    eq(ui.wm.hudInfo.hotbar3.show, false, 'no window for it');
+    eq(ui.wm.hudAt(cx, cy):find('hotbar3', 1, true), nil, 'nor under a press');
     ui.wm.close('hotbar3');
     pets.petJob, pets.pet = realJob, realPet;
     u.pet_bars, u.pet_opts, u.pet_strip = was.bars, was.opts, was.strip;

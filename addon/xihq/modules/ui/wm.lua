@@ -313,6 +313,18 @@ function M.windowsSummary()
     return #out > 0 and table.concat(out, '; ') or 'no framed window open';
 end
 
+---The HUD elements drawn last frame whose box holds x, y (their windows take a click there), for /xihq debug.
+function M.hudAt(x, y)
+    local out = {};
+    for id, i in pairs(M.hudInfo) do
+        if i.show and i.x and i.w and x >= i.x and x < i.x + i.w and y >= i.y and y < i.y + i.h then
+            out[#out + 1] = ('%s [%d,%d-%d,%d]'):format(id, i.x, i.y, i.x + i.w, i.y + i.h);
+        end
+    end
+    table.sort(out);
+    return #out > 0 and table.concat(out, ', ') or 'none';
+end
+
 ---ImGui's side of a left click, once a frame while debugging: where ImGui has the mouse and what it hovers.
 local function probeClick()
     if not imgui.IsMouseClicked(0) then return; end
@@ -339,9 +351,10 @@ function M.probeMouse(e)
     end
     local io = imgui.GetIO();
     local mx, my = imgui.GetMousePos();
-    debug.log('click: Windows left press at %d,%d (blocked already %s); ImGui mouse %s,%s, wants mouse %s; windows: %s',
+    debug.log('click: Windows left press at %d,%d (blocked already %s); ImGui mouse %s,%s, wants mouse %s; windows: %s; '
+        .. 'HUD there: %s',
         x, y, tostring(e.blocked), tostring(mx and math.floor(mx)), tostring(my and math.floor(my)),
-        tostring(io and io.WantCaptureMouse), M.windowsSummary());
+        tostring(io and io.WantCaptureMouse), M.windowsSummary(), M.hudAt(x, y));
 end
 
 ---Once a frame while debugging: whether a window closed by its X is still closed the next frame.

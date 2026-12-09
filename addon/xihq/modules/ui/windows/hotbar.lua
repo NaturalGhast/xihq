@@ -515,10 +515,14 @@ function M.defs()
             width = function () return (M.box(bar)); end,
             height = function () local _, h = M.box(bar); return h; end,
             draw = function (win) drawBar(bar, win); end,
-            -- the pad in use: the cross hotbar in their place (modules/ui/windows/crossbar; the Controller page)
+            -- the pad in use: the cross hotbar in their place (modules/ui/windows/crossbar; the Controller page).
+            -- A pet bar with no pet out (Hide): not up at all. Drawn empty, its window took the clicks over its
+            -- whole box: no camera or targeting there (retail SMN, 2026-12-09). Its place in the pile stays.
             visible = function ()
                 local ok, xb = pcall(require, 'modules.ui.windows.crossbar');
-                return not (ok and xb.hidesHotbars());
+                if ok and xb.hidesHotbars() then return false; end
+                local pt = pets();
+                return not (pt and pt.hidden(bar));
             end,
         };
     end
