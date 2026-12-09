@@ -15,6 +15,11 @@ local pic = { rec = nil, n = nil, file = nil, tex = nil };   -- the preview's te
 
 M.PREVIEW_W, M.PREVIEW_H = 384, 216;   -- at 1080p (the picture scaled to 16:9)
 
+---What Report does, under the buttons and as its tooltip: the paste step only when a screenshot goes with it.
+function M.footer(rec)
+    return (rec and gap.hasShot(rec)) and gap.REPORT_SHOT or gap.REPORT_PLAIN;
+end
+
 -- Seams (tests).
 M.loadTexture = function (file)
     local f = io.open(file, 'rb');
@@ -78,6 +83,7 @@ local function draw(win)
     if W.button('##menureport_retake', 'Retake', bw, 24 * s) then gap.retake(); end
     imgui.SetCursorScreenPos({ bx + bw + 8 * s, y });
     if W.button('##menureport_show', 'Show file', bw, 24 * s, rec.shot == nil) then gap.showFile(rec.shot); end
+    if rec.shot and imgui.IsItemHovered() then W.tip({ { gap.SHOW_FILE_TIP, theme.C.text, 13 } }); end
     y = y + 32 * s;
     -- a recent screenshot instead
     local recent = gap.recent();
@@ -98,13 +104,14 @@ local function draw(win)
     local ab = (w - 20 * s) / 3;
     imgui.SetCursorScreenPos({ x, y });
     local send = W.button('##menureport_send', 'Report', ab);
+    if imgui.IsItemHovered() then W.tip({ { M.footer(rec), theme.C.text, 13 } }); end
     imgui.SetCursorScreenPos({ x + ab + 10 * s, y });
     local later = W.button('##menureport_later', 'Later', ab);
     imgui.SetCursorScreenPos({ x + 2 * (ab + 10 * s), y });
     local skip = W.button('##menureport_skip', 'Skip', ab);
     W.navScope = scope;
     y = y + 28 * s;
-    W.text(dl, x, y + 6 * s, 'Opens GitHub in your browser. You press Submit.', theme.C.dim, 12);
+    W.text(dl, x, y + 6 * s, M.footer(rec), theme.C.dim, 12);
     y = y + 22 * s;
     M.def.h = math.floor((y - y0) / s + 8 + 62 + 0.5);
     if send then shownFor = nil; gap.send(rec);

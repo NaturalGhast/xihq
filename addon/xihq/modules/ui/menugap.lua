@@ -47,7 +47,11 @@ M.RECENT = 6;        -- recent screenshots offered in its place
 M.SHOT_NAME = 'xihq-menu';   -- the capture's file name, before its time stamp (not the character's)
 
 M.HINT = "Not in XI:HQ yet. Ctrl+Shift+X for the game's menus.";
-M.COPIED = 'Screenshot copied. Paste it into the issue (Ctrl+V).';
+M.COPIED = 'Screenshot copied — Ctrl+V in the issue to attach.';
+M.PASTE_LINE = '(Paste screenshot here: Ctrl+V)';   -- the issue's text, where the picture goes (GitHub takes no image by URL)
+M.REPORT_SHOT = 'Opens a GitHub issue. Your screenshot is copied: press Ctrl+V in the issue to attach it.';
+M.REPORT_PLAIN = 'Opens a GitHub issue in your browser. You press Submit.';
+M.SHOW_FILE_TIP = 'Or drag this file into the issue.';
 M.TITLE = 'Unsupported Menu Reporter';
 M.QUESTION = "Help find menus XI:HQ doesn't cover yet?";
 M.WHAT = 'Offers a prefilled GitHub issue when one opens. You press Submit. General can change it.';
@@ -161,7 +165,7 @@ function M.body(rec)
         'Server profile: ' .. rec.profile,
         'Last input: ' .. rec.input,
     };
-    if M.hasShot(rec) then lines[#lines + 1] = ''; lines[#lines + 1] = 'Screenshot: pasted below.'; end
+    if M.hasShot(rec) then lines[#lines + 1] = ''; lines[#lines + 1] = M.PASTE_LINE; end
     return table.concat(lines, '\n');
 end
 
@@ -197,7 +201,7 @@ end
 
 -- ---------------------------------------------------------------- the queue, kept per character
 
-M.FIELDS = { 'menu', 'zone', 'zoneName', 'version', 'profile', 'input', 'shot', 'at' };
+M.FIELDS = { 'menu', 'zone', 'zoneName', 'version', 'profile', 'input', 'shot', 'at', 'seen' };
 
 ---Writes the records not yet reported or skipped to the character's settings (ui.menu_queue).
 function M.persist()
@@ -227,7 +231,7 @@ function M.load()
         if type(e) == 'table' and type(rawget(e, 'menu')) == 'string' then
             local rec = { include = true };
             for _, f in ipairs(M.FIELDS) do rec[f] = rawget(e, f); end
-            rec.zone, rec.at = tonumber(rec.zone) or 0, tonumber(rec.at);
+            rec.zone, rec.at, rec.seen = tonumber(rec.zone) or 0, tonumber(rec.at), rec.seen == true;
             rec.zoneName, rec.version = tostring(rec.zoneName or ''), tostring(rec.version or '?');
             rec.profile, rec.input = tostring(rec.profile or '?'), tostring(rec.input or 'none');
             if type(rec.shot) ~= 'string' or rec.shot == '' then rec.shot = nil; end
@@ -246,10 +250,23 @@ end
 ---Records waiting (the list window's; the System menu button's badge).
 function M.unreviewed() M.load(); return #M.pending; end
 
----Whether any wait (the glowing dot: on the System button, beside the Reporter's entry).
+---Whether any new one waits, not yet seen in the Reporter (the glowing dot: on the System button, beside the
+---Reporter's entry). Seen ones stay listed until reported, skipped or deleted.
 function M.waiting()
-    local ok, n = pcall(M.unreviewed);
-    return ok and (n or 0) > 0;
+    local ok = pcall(M.load);
+    if not ok then return false; end
+    for _, r in ipairs(M.pending) do if not r.seen then return true; end end
+    return false;
+end
+
+---Marks records seen (the Reporter showed them; a report opened for one), kept. Returns how many were new.
+function M.markSeen(list)
+    local n = 0;
+    for _, r in ipairs(list or M.pending) do
+        if not r.seen then r.seen = true; n = n + 1; end
+    end
+    if n > 0 then M.persist(); end
+    return n;
 end
 
 ---/xihq report, the settings' button: one waiting, its report; more, the Reporter's list.
@@ -421,6 +438,7 @@ function M.open(rec)
     if not rec then return false; end
     M.report = rec;
     if M.toast and M.toast.rec then M.toast = nil; end   -- (its Report: this)
+    M.markSeen({ rec });
     return true;
 end
 

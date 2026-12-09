@@ -124,7 +124,7 @@ test('reports on: a gap is recorded, captured without the chat, offered once (ke
     eq(rec.input, 'key Ctrl+I (game)', 'the last key and its bind');
     local body = gap.body(rec);
     eq(body, 'Menu: equip\nZone: 102 (La Theine Plateau)\nXI:HQ: 0.9.3.3\nServer profile: XI: Forever Offline\n'
-        .. 'Last input: key Ctrl+I (game)\n\nScreenshot: pasted below.', 'the issue\'s text');
+        .. 'Last input: key Ctrl+I (game)\n\n(Paste screenshot here: Ctrl+V)', 'the issue\'s text: where the picture goes');
     rec.include = false;
     eq(gap.body(rec):find('Screenshot', 1, true), nil, 'not included: not mentioned');
     rec.include = true;
@@ -159,7 +159,7 @@ test('Report: the picture on the clipboard first, then the page; the player subm
     eq(W.copies[1], 'C:\\s\\xihq-menu_2026.12.09_101500.png', 'the picture copied');
     eq(W.shells[1].file:find('^https://github.com/NaturalGhast/xihq/issues/new%?') ~= nil, true, 'the page');
     eq(gap.toast.text, gap.COPIED, 'the toast: paste it');
-    eq(gap.COPIED, 'Screenshot copied. Paste it into the issue (Ctrl+V).', 'its words');
+    eq(gap.COPIED, 'Screenshot copied — Ctrl+V in the issue to attach.', 'its words');
     eq(#gap.pending, 0, 'reported: off the list');
     eq(gap.report, nil, 'the window closed');
 end);
@@ -385,7 +385,7 @@ test('the queue: kept per character, read back after a reload; Report, Skip and 
     eq(gap.hasShot(first), true, 'its screenshot there');
     W.missing = { [first.shot] = true };
     eq(gap.hasShot(first), false, 'deleted: no screenshot');
-    eq(gap.body(first):find('pasted below', 1, true), nil, 'nor in the text');
+    eq(gap.body(first):find('Paste', 1, true), nil, 'nor in the text: nothing about pasting');
     eq(gap.send(first), true, 'still reported');
     eq(#W.copies, 0, 'nothing to copy');
     eq(#W.shells, 1, 'the page opened');
@@ -432,6 +432,41 @@ test('the dot\'s rule: on while any wait, off once none; the Reporter\'s name', 
     gap.dismiss(gap.pending[1]);
     eq(gap.waiting(), false, 'reviewed: off');
     eq(gap.TITLE, 'Unsupported Menu Reporter', 'the opt-in question and messages say its name');
+end);
+
+test('the dot: new or unreviewed only; the Reporter shown marks them seen (kept); a new menu brings it back', function ()
+    fresh({ report = true, asked = true });
+    hold('equip', 0.5);
+    eq(gap.waiting(), true, 'added: the dot');
+    eq(gap.markSeen(gap.pending), 1, 'the Reporter shows it: seen');
+    eq(gap.waiting(), false, 'the dot goes');
+    eq(gap.unreviewed(), 1, 'still listed until reported, skipped or deleted');
+    hold('', 0.2);
+    hold('bank', 0.5);
+    eq(gap.waiting(), true, 'a new menu: the dot again');
+    eq(W.u.menu_queue[1].seen, true, 'the seen one kept as seen');
+    eq(W.u.menu_queue[2].seen, nil, 'the new one not');
+    gap.pending, gap.loaded = {}, false;   -- a reload
+    eq(gap.unreviewed(), 2, 'both read back');
+    eq(gap.pending[1].seen, true, 'seen kept');
+    eq(gap.waiting(), true, 'the new one still brings the dot');
+    gap.open(gap.pending[2]);
+    eq(gap.waiting(), false, 'its report opened: seen too');
+    gap.close();
+end);
+
+test('Report says how the screenshot gets in: Ctrl+V, only when one goes with it', function ()
+    fresh({ report = true, asked = true });
+    hold('equip', 0.5);
+    local rec = gap.pending[1];
+    rec.shot = 'C:\\Game\\Ashita\\screenshots\\xihq-menu_2026.12.09_100000.png';
+    local mr = { hasShot = gap.hasShot };
+    eq(gap.body(rec):find(gap.PASTE_LINE, 1, true) ~= nil, true, 'the issue: where to paste');
+    eq(gap.REPORT_SHOT, 'Opens a GitHub issue. Your screenshot is copied: press Ctrl+V in the issue to attach it.', 'the button\'s words');
+    eq(gap.SHOW_FILE_TIP, 'Or drag this file into the issue.', 'Show file\'s');
+    rec.include = false;
+    eq(gap.body(rec):find('Ctrl+V', 1, true), nil, 'not included: nothing about pasting');
+    eq(gap.REPORT_PLAIN:find('Ctrl+V', 1, true), nil, 'nor under the buttons');
 end);
 
 return results;

@@ -53,9 +53,13 @@ local function when(at)
     return os.date('%Y-%m-%d %H:%M', at);
 end
 
+local fresh = {};   -- records new when this opening showed them: their row's dot (until it's shut)
+
 local function draw(win)
     readThisFrame = false;
     gap.load();
+    for _, r in ipairs(gap.pending) do if not r.seen then fresh[r] = true; end end
+    gap.markSeen(gap.pending);   -- shown: seen (the System dot goes)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     local x, y, w = win.x + 14 * s, win.y + 8 * s, win.w - 28 * s;
@@ -93,6 +97,7 @@ local function draw(win)
                 -- the menu, the zone, when
                 local cx = tx + tw + 12 * s;
                 W.text(ldl, cx, ry + 10 * s, rec.menu, theme.C.title, 16);
+                if fresh[rec] then W.glowDot(ldl, cx + W.measure(rec.menu, 16) + 10 * s, ry + 19 * s, 3.5 * s); end
                 local zone = rec.zoneName ~= '' and ('%s (%d)'):format(rec.zoneName, rec.zone) or ('Zone %d'):format(rec.zone);
                 W.text(ldl, cx, ry + 34 * s, zone, theme.C.text, 13);
                 W.text(ldl, cx, ry + 54 * s, when(rec.at), theme.C.dim, 12);
@@ -137,7 +142,7 @@ function M.sync()
         pcall(function () require('modules.pad.nav').go('menuqueue'); end);
     end
     local open = wm.isOpen('menuqueue');
-    if wasOpen and not open then forget(); end
+    if wasOpen and not open then forget(); fresh = {}; end
     wasOpen = open;
 end
 
