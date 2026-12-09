@@ -348,6 +348,16 @@ end
 M.group = group;
 M.GROUPS = { 'Other', 'Passes and Permits', 'Maps', 'Mounts', 'Claim Slips' };
 
+---A key item's name for a list: the client's files hold only the in-sentence form ("job gesture: summoner",
+---"Holla gate crystal"), so its first letter is made a capital, as a list or a title shows it. Proper nouns are
+---already capitals; nothing else is touched. The mounts' note is left off.
+function M.kiName(raw)
+    return (tostring(raw or ''):gsub('^\226\153\170', ''):gsub('^(%l)', string.upper));
+end
+
+---Read the key items again on the next look (tests).
+function M.forgetKeyItems() scan.at = -10; end
+
 ---Every key item you have: { id, name, desc, group, new }, sorted by name. Read again once a second.
 function M.keyItems()
     local now = os.clock();
@@ -368,7 +378,7 @@ function M.keyItems()
             end
             local name = kiString('keyitems.names', id) or ('Key item ' .. id);
             -- mounts' names start with a note the fonts don't have
-            list[#list + 1] = { id = id, name = (name:gsub('^\226\153\170', '')), group = group(name),
+            list[#list + 1] = { id = id, name = M.kiName(name), group = group(name),
                 new = rawget(j.ki_new, tostring(id)) ~= nil };
         end
     end

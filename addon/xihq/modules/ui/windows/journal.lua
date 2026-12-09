@@ -5,8 +5,9 @@
 * Key items: search, grouped, new ones marked (they stop being new once looked at). Quests: areas down the
 * left, then Current / Complete, then the one picked: its client and summary from the game's own log.
 * Missions: your current mission in each storyline the server reports, picked for its orders, chapter and
-* step. Mouse or keys: Up/Down move through a list, Left/Right switch Current / Complete. Each picked one has
-* the wiki button (wikibtn, the Duty List's) just after its name; the pad's nav stops on it, A opens the page.
+* step. Mouse or keys: Up/Down move through a list, Left/Right switch Current / Complete. A picked quest or
+* mission has the wiki button (wikibtn, the Duty List's) just after its name; the pad's nav stops on it, A opens
+* the page. Key items have none.
 --]]
 
 local imgui   = require('imgui');
@@ -179,7 +180,7 @@ local function keyItems(dl, x, y, w, h)
     local cy = y + 16 * s;
     W.label(dl, px, cy, pick.group:upper(), 12);
     cy = cy + 22 * s;
-    cy = title(dl, '##jwiki', px, cy, pw, pick.name, 'keyitem');
+    cy = para(dl, px, cy, pw, pick.name, theme.C.title, 20);
     cy = cy + 6 * s;
     theme.rule(dl, px, px + pw, cy);
     cy = cy + 12 * s;

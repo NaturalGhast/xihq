@@ -201,7 +201,7 @@ Zone Changes**, or with `/xihq zone`. See [Commands](commands.md).
   the chapter and the step you're on.
 - **Keys**: with the Journal in front, **Up** and **Down** move through the list and **Left** and **Right**
   switch Current and Complete. The game doesn't get these presses.
-- The globe just after the name of the key item, quest or mission you picked opens its wiki page in your browser.
+- The globe just after the name of the quest or mission you picked opens its wiki page in your browser.
   With a controller, move to it and press **A**.
 
 The text is read from your game's files, so it's the game's own. Where there is none, the Journal says

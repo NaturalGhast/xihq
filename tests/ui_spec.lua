@@ -742,6 +742,40 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     S.duty = saved; ui.wm.close('journal'); jw.V.page = 1;
 end);
 
+test('Journal key items: names as a list shows them (first letter a capital), no wiki button', function ()
+    local journal = require('modules.ui.journal');
+    local jw = require('modules.ui.windows.journal');
+    local wikibtn = require('modules.ui.wikibtn');
+    -- the client's files hold only the in-sentence form; proper nouns are already capitals
+    eq(journal.kiName('job gesture: summoner'), 'Job gesture: summoner');
+    eq(journal.kiName('map of the Windurst area'), 'Map of the Windurst area');
+    eq(journal.kiName('Holla gate crystal'), 'Holla gate crystal');
+    eq(journal.kiName('\226\153\170Fenrir whistle'), 'Fenrir whistle', "the mounts' note left off");
+    local NAMES = { [1752] = 'job gesture: summoner', [387] = 'map of the Windurst area', [3081] = '\226\153\170Fenrir whistle' };
+    local realHas, realStr = player.HasKeyItem, resource.GetString;
+    player.HasKeyItem = function (_, id) return NAMES[id] ~= nil; end
+    resource.GetString = function (self, t, id)
+        if t == 'keyitems.names' then return NAMES[id]; end
+        if realStr then return realStr(self, t, id); end
+    end
+    journal.forgetKeyItems();
+    local got = {};
+    for _, k in ipairs(journal.keyItems()) do got[k.id] = k; end
+    eq(got[1752].name, 'Job gesture: summoner'); eq(got[387].name, 'Map of the Windurst area');
+    eq(got[3081].name, 'Fenrir whistle'); eq(got[3081].group, 'Mounts'); eq(got[387].group, 'Maps');
+    -- the Key Items page: no wiki button, even with a wiki helper
+    local realWiki = wikibtn.helper;
+    wikibtn.helper = function () return { lookup = function () return true; end }; end
+    ui.wm.open('journal'); jw.V.page = 1; jw.V.ki = 1752;
+    _G.lastIds = {};
+    frames(2); noErrors();
+    eq(_G.lastIds['##jwiki'], nil, 'no wiki button on a key item');
+    wikibtn.helper = realWiki;
+    player.HasKeyItem, resource.GetString = realHas, realStr;
+    journal.forgetKeyItems(); journal.keyItems();
+    ui.wm.close('journal');
+end);
+
 test('currency: the server\'s 0x113/0x118 read and kept, the window draws', function ()
     local currency = require('modules.ui.currency');
     local cw = require('modules.ui.windows.currency');
