@@ -104,7 +104,7 @@ test('a slot ImGui keeps focused from a mouse click is not hovered unless the pa
     package.loaded['modules.pad.nav'] = nil;
     local real = require('modules.pad.nav');
     real.here = true;
-    real.padAt = 1;
+    real.padAt = -1;   -- (the pad last used before the mouse, whatever the clock reads)
     real.touched();
     st.hovered, st.focused = false, true;
     eq(W.over(), false, 'the mouse used since: the clicked slot is not hovered');
@@ -131,6 +131,39 @@ test("the pad the input in use (Gamepad): a hotbar slot clicked with the mouse i
     wm.drawingHud = false;
     eq(imgui.IsItemHovered(), true, "a window's element: the pad's focus is its hover");
     eq(W.over(), true);
+    nav.unshim();
+    nav.here = false;
+    package.loaded['modules.pad.init'], package.loaded['modules.ui.wm'] = pad0, wm0;
+    package.loaded['modules.pad.nav'] = nil;
+    st.hovered, st.focused = false, false;
+end);
+
+test('GitHub #5: a spell clicked on the hotbar, the mouse moved off: its tooltip goes (it followed the cursor)', function ()
+    -- 0.9.3.2: a pad seen and a window opened (the pad's nav sent there), closed with the mouse: nav "here" stayed.
+    -- The click focused the slot, and W.over took that focus as hover every frame, the card drawn at the mouse.
+    package.loaded['modules.pad.nav'] = nil;
+    local nav = require('modules.pad.nav');
+    local pad0, wm0 = package.loaded['modules.pad.init'], package.loaded['modules.ui.wm'];
+    local mode = nil;   -- Input: unset (Auto), a pad plugged in
+    package.loaded['modules.pad.init'] = { inputMode = function () return mode; end };
+    local wm = { drawingHud = true };   -- the hotbar draws as a HUD element
+    package.loaded['modules.ui.wm'] = wm;
+    W.tipBlocked = function () return nil; end
+    nav.here, nav.padAt = true, -1;   -- left there by a window the pad went to (the pad used before the mouse)
+    nav.touched();                   -- the mouse used since
+    nav.shim();
+    local function frame(hovered, focused)
+        st.frame = st.frame + 1;
+        st.hovered, st.focused = hovered, focused;
+        if W.over() then W.tip({ 'Enblizzard' }); end
+        return drawn();
+    end
+    eq(frame(true, false), true, 'hovered: its card');
+    eq(frame(true, true), true, 'clicked (ImGui focuses it): its card');
+    eq(frame(false, true), false, 'the mouse moved off, the cast over: none');
+    eq(frame(false, true), false, 'and still none');
+    mode = 'pad';   -- Gamepad mode: the mouse never switches the input, a HUD slot still only the mouse's
+    eq(frame(false, true), false, 'Gamepad mode: none');
     nav.unshim();
     nav.here = false;
     package.loaded['modules.pad.init'], package.loaded['modules.ui.wm'] = pad0, wm0;
