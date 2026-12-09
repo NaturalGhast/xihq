@@ -23,7 +23,7 @@ local function fresh(startCode)
         st.hook = lib.hook or (lib.code == 1 and 1 or lib.code);
         st.calls, st.faults, st.vpW, st.vpH = lib.calls, lib.faults, 2048, 2048;
         st.depthBound, st.depthFormat = lib.depth == false and 0 or 1, lib.depth == false and 0 or 75;
-        st.probed = lib.calls > 0 and 1 or 0;
+        st.probed = (lib.calls > 0 and not lib.oldDll) and 1 or 0;
     end
     lib.xs_submit = function (b, nb, v, nv)
         local got = { nb = nb, nv = nv, batches = {} };
@@ -53,6 +53,17 @@ test('started, it is usable once the first scene draw is seen', function ()
     S.check();
     ok(S.usable(), 'on');
     ok(logs[1]:find('Scene drawing on') and logs[1]:find('bound (format 75)', 1, true) and logs[1]:find('2048x2048'), logs[1]);
+end);
+
+test('an older DLL still loaded (the depth never read): failed, restart the game', function ()
+    fresh();
+    lib.oldDll = true;
+    S.start();
+    lib.calls = 3; t = t + 1.1; S.check();
+    eq(S.state, 'starting', 'not yet');
+    for i = 2, 3 do lib.calls = 3 * i; t = t + 1.1; S.check(); end
+    eq(S.state, 'failed');
+    ok(tostring(S.reason):find('restart the game', 1, true), tostring(S.reason));
 end);
 
 test('no depth buffer in the scene pass (a load screen): over the screen meanwhile, back when it is', function ()

@@ -117,6 +117,8 @@ function M.check()
     if st.calls > lastCalls then
         lastCalls, lastSeen = st.calls, now;
         if M.state == 'starting' and st.probed > 0 then M.state = 'on'; end
+        -- drawn in, but the depth never read: an older DLL still loaded in the game (a reload keeps it)
+        if M.state == 'starting' and now - started > M.NO_DRAWS then return fail('its DLL is out of date: restart the game'); end
         -- no depth buffer in the scene pass (a load screen, a zone change): drawn over the screen meanwhile
         local ok = st.probed > 0 and st.depthBound == 1;
         if M.state == 'on' and ok ~= M.depthOk then
