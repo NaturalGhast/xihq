@@ -10369,6 +10369,28 @@ test('balloons: a speaker under a walkway is hidden; at a counter, seated or on 
     eq(walk:blocked(cx, cy, cz, 0, -1.8, 0, -1.81), true, 'over the height given: counts');
 end);
 
+test('balloons: Port Jeuno, someone on the floor under the road, you on the road: hidden', function ()
+    local X = require('lib.ximesh');
+    local B = require('modules.ui.balloon');
+    local f = io.open('D:/XIForeverOffline/server/ximeshes/Port_Jeuno.ximesh', 'rb');
+    if not f then return; end   -- (no server here)
+    local m = X.load(f:read('*a'));
+    f:close();
+    assert(m, 'loaded');
+    -- the road at 0, the floor under it at 8 (heights negative up: server y)
+    local sx, sy, sz = -62, 8.0, 2;     -- the speaker, on the lower floor
+    local px, py, pz = -62, 0.0, 16;    -- you, on the road
+    eq(m:blocked(sx, sy - 1, sz, sx, sy + 1, sz), true, 'a floor under them');
+    eq(m:blocked(px, py - 1, pz, px, py + 1, pz), true, 'the road under you');
+    eq(m:blocked(sx, sy - 2, sz, sx, py - 20, sz), true, 'a ceiling over them');
+    local ex, ey, ez = px, py - 3.2, pz + 3;   -- the camera: behind you and over you
+    eq(B.walledAt(m, ex, ey, ez, sx, sy, sz, 1.7), true, 'a Hume there: hidden');
+    eq(B.walledAt(m, ex, ey, ez, sx, sy, sz, 1.0), true, 'a Tarutaru there: hidden');
+    -- what showed it before: the head (2.15 x 0.9 up) read as in sight, the hit by it taken for its surroundings
+    eq(m:blocked(ex, ey, ez, sx, sy - 2.15 * 0.9, sz), false, 'the old head point: a hit within 0.3 ignored');
+    eq(m:blocked(ex, ey, ez, sx, sy - 2.15 * 0.9, sz, sy - 2.15 * 0.9 - 0.01), true, 'counted over the head');
+end);
+
 test('balloons: the camera\'s place from its view matrix', function ()
     local B = require('modules.ui.balloon');
     -- a camera at (3, -2, 7) turned a quarter: its view matrix is [R 0; -eye * R 1]
