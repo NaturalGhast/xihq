@@ -57,7 +57,8 @@ test('the DLL missing or blocked: off, why told once', function ()
     fresh();
     S.sys.load = function () error('cannot load module'); end
     local good, why = S.start();
-    ok(not good and why:find('not loaded'), tostring(why));
+    ok(not good and why:find('missing or blocked'), tostring(why));
+    ok(logs[1]:find('not loaded', 1, true), 'the details in the log: ' .. tostring(logs[1]));
     eq(S.state, 'failed');
     eq(#told, 1);
     ok(not S.start(), 'stays off');

@@ -85,7 +85,10 @@ function M.start()
     if not M.lib then
         local path = M.path();
         local ok, lib = pcall(M.sys.load, path);
-        if not ok or lib == nil then return fail(('%s not loaded (%s)'):format(path, tostring(lib))); end
+        if not ok or lib == nil then
+            M.sys.log('Scene drawing: %s not loaded (%s).', path, tostring(lib));
+            return fail('its DLL is missing or blocked');
+        end
         M.lib = lib;   -- kept: LuaJIT frees it with the Lua state (its DllMain then unhooks)
     end
     local dev = M.sys.device();

@@ -50,7 +50,7 @@ local OLD = {
     'ui.own_auction', 'ui.own_trade', 'ui.loot_open', 'duty.quests', 'duty.details', 'ui.talk', 'ui.balloons',
     'ui.balloons_players', 'ui.battle_talk', 'ui.talk_styles', 'ui.hide_in_events', 'ui.own_name', 'ui.cutscene_names',
     'ui.zone_fade', 'ui.zone_title', 'ui.zone_title_after', 'ui.target_arrow', 'ui.target_ring', 'ui.target_self_ring',
-    'ui.target_mark_size', 'ui.target_mark_alpha', 'ui.native_hud', 'ui.status_mine_only', 'ui.party_status_mine_only',
+    'ui.target_mark_size', 'ui.target_mark_alpha', 'ui.target_draw', 'ui.target_people', 'ui.native_hud', 'ui.status_mine_only', 'ui.party_status_mine_only',
     'ui.tick_rest', 'ui.tick_regen', 'ui.tick_refresh', 'ui.tick_regain', 'ui.party_pet', 'ui.party_solo_pet',
     'ui.party_names', 'ui.base_step', 'ui.scale', 'ui.cursor_size', 'ui.game_cursor', 'ui.hover_cursor',
     'ui.xiv_look', 'ui.xiv_fonts',
@@ -180,7 +180,7 @@ test('search: by label, by tooltip, by command, any case; notes left out', funct
         return table.concat(out, ',');
     end
     eq(keys('timestamp'), 'chat.timestamps,chat.ts_format', 'label');
-    eq(keys('SHOWS THROUGH WALLS'), 'ui.target_ring', 'tooltip, any case');
+    eq(keys('WALLS HIDE IT'), 'ui.target_draw', 'tooltip, any case');
     eq(keys('/xihq cursor hover'), 'ui.hover_cursor', 'command');
     eq(keys('oop' .. string.rep(string.char(0), 20)), keys('oop'), 'a padded buffer');
     eq(keys(''), '', 'nothing typed: nothing');
