@@ -616,6 +616,20 @@ function M.retail()
     return not ok or type(id) ~= 'table' or id.kind == 'none';
 end
 
+---A profile's name as shown: on the live game the retail profile is retail itself, not "Retail-like".
+function M.label(P)
+    P = P or M.active();
+    if P.name == 'retail' and M.retail() then return 'retail'; end
+    return P.label;
+end
+
+---The server, as shown: "127.0.0.1, your own world on this PC"; the live game: "retail (no --server)".
+function M.where(id)
+    id = id or M.server();
+    if id.kind == 'none' then return 'retail (no --server)'; end
+    return (id.host and (id.host .. ', ') or '') .. id.label;
+end
+
 ---Whether a server feature is there (xifedit: XI Forever's character editor answers "!xifedit"). Never on the
 ---live game, whatever profile is picked.
 function M.feature(name)
@@ -723,12 +737,11 @@ function M.slash(args, say)
     end
     if v ~= '' then
         if not M.pick(v) then say('No profile "' .. v .. '". /xihq server list'); return; end
-        say(('Rules: %s%s.'):format(M.active().label, v == 'auto' and ' (auto)' or ''));
+        say(('Rules: %s%s.'):format(M.label(), v == 'auto' and ' (auto)' or ''));
         return;
     end
     local id, P = M.server(), M.active();
-    local host = id.host and (' ' .. id.host) or '';
-    say(('Server:%s, %s. Rules: %s%s.'):format(host, id.label, P.label, P.auto and ' (auto)' or ''));
+    say(('Server: %s. Rules: %s%s.'):format(M.where(id), M.label(P), P.auto and ' (auto)' or ''));
     say(M.rulesLine());
     if #P.uncertain > 0 then say('Not confirmed here: ' .. table.concat(P.uncertain, ', ') .. '.'); end
     local off = {};

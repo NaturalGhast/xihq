@@ -11,15 +11,15 @@ function M.draw(ctx, rows)
     local colours = require('modules.ui.theme').C;
     local id, P = sp.server(), sp.active();
     rows.heading(ctx, 'Server');
-    rows.note(ctx, ('%s%s.'):format(id.host and (id.host .. ', ') or '', id.label));
+    rows.note(ctx, sp.where(id) .. '.');
     local auto = sp.build(id.profile);
-    local opts = { { 'Auto (' .. (auto and auto.label or id.profile) .. ')', function () sp.pick('auto'); end } };
+    local opts = { { 'Auto (' .. (auto and sp.label(auto) or id.profile) .. ')', function () sp.pick('auto'); end } };
     for _, name in ipairs(sp.names()) do
         local b = sp.build(name);
-        if b then opts[#opts + 1] = { b.label, function () sp.pick(name); end }; end
+        if b then opts[#opts + 1] = { sp.label(b), function () sp.pick(name); end }; end
     end
     rows.choice(ctx, '##xc_server_rules', 'Rules', 'Timings and data XIHQ uses here.',
-        P.auto and ('Auto (' .. P.label .. ')') or P.label, opts);
+        P.auto and ('Auto (' .. sp.label(P) .. ')') or sp.label(P), opts);
     rows.note(ctx, sp.rulesLine());
     if #P.uncertain > 0 then rows.note(ctx, 'Not confirmed here: ' .. table.concat(P.uncertain, ', ') .. '.'); end
     rows.heading(ctx, 'Learned in play');
