@@ -1542,6 +1542,18 @@ test("Esc: the game's own pieces first (its menus, the command menu, its chat li
     eq(ui.wm.isOpen('system'), false);
     eq(ui.escPress(gamestate.openPiece('menuwind'), false), false, 'the game\'s main menu');
     eq(ui.wm.isOpen('system'), false, 'no System menu over a game menu');
+    -- an Esc just after a game piece closed (an NPC's last line, a choice, a menu): no System menu
+    local realClock, t = ui.clock, 100;
+    ui.clock = function () return t; end
+    ui.notePiece(true);   -- the poll that still saw it open
+    ui.notePiece(false);  -- closed by that Esc
+    t = 100.9;
+    eq(ui.escPress(nil, false), false, "a second Esc 0.9 s after: the game's");
+    eq(ui.wm.isOpen('system'), false, 'no System menu');
+    ui.wm.open('character');
+    eq(ui.escPress(nil, false), true, "XIHQ's windows still close");
+    eq(ui.wm.isOpen('character'), false, 'closed');
+    t = 100 + ui.ESC_QUIET + 0.05;
     eq(ui.escPress(nil, false), true, 'nothing at all: the System menu');
     eq(ui.wm.isOpen('system'), true);
     eq(ui.escPress(nil, false), true, 'and Esc closes it again');

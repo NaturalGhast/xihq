@@ -639,6 +639,9 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
     end
     if e.data_raw then
         local p = ffi.cast('uint8_t*', e.data_raw);
+        -- a game piece open now: an Esc just after it closes doesn't open the System menu (ui.ESC_QUIET)
+        local okP, piece = pcall(gamestate.openPiece, nil, chatmod.gameInputOpen());
+        pcall(ui.notePiece, (okP and piece ~= nil) or keys.bypass());
         if p[DIK_ESC] >= 0x80 then
             if escPressed() then p[DIK_ESC] = 0; end
         else

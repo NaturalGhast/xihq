@@ -349,6 +349,15 @@ end
 ---gamestate.openPiece says, a menu, its chat line or an event) the game gets Esc and closes it. Then XIHQ's
 ---window on top; then, with nothing targeted (targeted: Esc would untarget, the game's), the System menu.
 ---Returns true when XIHQ took this Esc, and why.
+---Not the System menu within M.ESC_QUIET seconds of a game piece closing (an NPC's last line, a choice, a menu):
+---a second Esc meant for what just closed (the debug log has them 0.9 to 1.1 s after) goes to the game.
+M.ESC_QUIET = 1.5;
+M.clock = os.clock;
+M.pieceAt = nil;   -- when a game piece (gamestate.openPiece, or the keys left to the game) was last seen open
+---Each key poll: whether a game piece is open now.
+function M.notePiece(open)
+    if open then M.pieceAt = M.clock(); end
+end
 function M.escPress(gamePiece, targeted)
     -- the Moogle's bag window: closed first, back to its Storage list (the game's, open under it)
     local okMg, mog = pcall(function () return require('modules.ui.moogle').escape(); end);
@@ -356,8 +365,11 @@ function M.escPress(gamePiece, targeted)
     -- the game's Layout / Gardening picker (no menu up): its Esc leaves it
     local okPk, pick = pcall(function () return require('modules.ui.moogle').escToGame(); end);
     if okPk and pick then return false, 'to the game: its Layout / Gardening picker'; end
-    if gamePiece then return false, 'to the game: ' .. gamePiece .. ' is open'; end
+    if gamePiece then M.notePiece(true); return false, 'to the game: ' .. gamePiece .. ' is open'; end
     if M.escape() then return true, 'closed a XIHQ window'; end
+    if M.pieceAt and M.clock() - M.pieceAt < M.ESC_QUIET then
+        return false, 'to the game: a game piece just closed (no System menu)';
+    end
     if not targeted and M.escMenu() then
         wm.open('system');
         return true, 'opened the System menu';
