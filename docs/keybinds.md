@@ -18,7 +18,7 @@ gamepad's buttons are set on their own page: see [Controller](controller.md#chan
 | W A S D | Move (the game's own) |
 | Space | Jump |
 | X | Heal: rest, again to stand (/heal) |
-| Num Lock | Auto-run |
+| Num Lock | Auto-run, standing or moving, the way the camera looks; again, W or S to stop |
 | Arrow keys | Turn and tilt the camera |
 | , and . | Zoom in and out (the game's own) |
 | V | First person / third person (the game's own) |

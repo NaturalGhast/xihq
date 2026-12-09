@@ -2104,6 +2104,59 @@ function M.key_state(e)
     if S.turn_char and M.steering() then
         turnCharacter(M.steerFacing(), 'input', M.steerPitch());
     end
+    M.autoRunStep(p);
+end
+
+-- ---------------------------------------------------------------- the Auto-run key
+-- The game's auto-run toggle (its Num 7) takes only while the character moves. XIHQ's Auto-run key and the pad's
+-- button start it from standing as well: the game's forward key for a moment (its run, the way its camera looks),
+-- its toggle pressed with it, the key let go once it runs: the game's own auto-run. XIHQ's camera held, the run
+-- is then set exactly where it looks and the character faced along it. Pressed again, W or S: the game stops it.
+local DIK_AUTORUN = 0x47;
+M.AR_KEY_FIRST, M.AR_TOGGLE_POLLS, M.AR_GIVE_UP = 0.12, 3, 1.0;
+
+---The Auto-run key pressed: 'start' (from standing, M.autoRunStep runs it), 'kept' (the right button's run with the
+---keys becomes the player's, running on when they let go) or 'game' (the caller hands the game its toggle: it is
+---running, or the keys move it).
+function M.autoRunKey()
+    if L.autoRun and L.steerRun then
+        L.autoRun, L.steerRun, L.keyStart = false, nil, nil;
+        L.arSwallow = true;   -- the keys still held: kept from the game (they would stop it) until let go
+        debug.log("auto-run: the right button's run kept as the player's");
+        return 'kept';
+    end
+    if autoFollow():GetIsAutoRunning() ~= 0 or L.moveKeys then L.arStart = nil; return 'game'; end
+    L.arStart = { t = M.sys.now(), polls = 0 };
+    debug.log('auto-run: starting from standing');
+    return 'start';
+end
+
+---Each key poll (the end of M.key_state): the start from standing, and keys kept after the run was kept.
+function M.autoRunStep(p)
+    if L.arSwallow then
+        if L.moveKeys then p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0; else L.arSwallow = nil; end
+    end
+    local st = L.arStart;
+    if not st then return; end
+    if L.moveKeys then L.arStart = nil; debug.log('auto-run: a movement key: left to it'); return; end
+    local af = autoFollow();
+    local t = M.sys.now() - st.t;
+    if st.polls > 0 and af:GetIsAutoRunning() ~= 0 then
+        L.arStart = nil;
+        if O.active and on() then
+            local a = O.yaw + math.pi;
+            af:SetFollowDeltaX(math.cos(a)); af:SetFollowDeltaY(math.sin(a));
+            if S.turn_char then turnCharacter(O.yaw, 'auto-run'); end
+        end
+        debug.log('auto-run: running from standing after %.2f s', t);
+        return;
+    end
+    if t > M.AR_GIVE_UP then L.arStart = nil; debug.log('auto-run: the game did not start it'); return; end
+    p[DIK_W] = 0x80;
+    if t >= M.AR_KEY_FIRST and st.polls < M.AR_TOGGLE_POLLS then
+        p[DIK_AUTORUN] = 0x80;
+        st.polls = st.polls + 1;
+    end
 end
 
 ---packet_in: zoning hands the camera back, and XIHQ takes it again behind the character once the zone is in, at

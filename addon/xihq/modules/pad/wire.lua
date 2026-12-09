@@ -198,7 +198,7 @@ function M.act(id, ctx)
         elseif cur ~= 0 and interact().kind(cur) == 'enemy' then interact().toggleAttack(cur); end
     elseif id == 'lock' or id == 'jump' or id == 'heal' then
         o.keys.onAction(id, false);
-    elseif id == 'autorun' then o.keys.tap(require('modules.keys.init').byId.autorun.native[1], 3);
+    elseif id == 'autorun' then o.keys.onAction('autorun', false);   -- (XIHQ's: from standing too, as its key)
     elseif id == 'view' then o.keys.tap(require('modules.keys.init').byId.view.native[1], 3);
     elseif id == 'menu' then
         local w = wm();

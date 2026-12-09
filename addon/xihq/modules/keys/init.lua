@@ -46,7 +46,7 @@ M.ACTIONS = {
     { id = 'turn_left',    group = 'Movement', label = 'Turn left',             turn = -1, steer = { A } },
     { id = 'turn_right',   group = 'Movement', label = 'Turn right',            turn = 1,  steer = { D } },
     { id = 'walk',         group = 'Movement', label = 'Walk / run',            native = { 0x13 } },
-    { id = 'autorun',      group = 'Movement', label = 'Auto-run',              native = { 0x47 }, key = 0x45 },   -- Num Lock (as in WoW)
+    { id = 'autorun',      group = 'Movement', label = 'Auto-run',              native = { 0x47 }, own = true, key = 0x45 },   -- Num Lock (as in WoW); XIHQ's: starts it from standing too (camera.autoRunKey)
     { id = 'jump',         group = 'Movement', label = 'Jump',                  own = true, key = 0x39 },   -- Space
     { id = 'heal',         group = 'Movement', label = 'Heal (rest / stand)',   own = true, key = 0x2D },   -- X: /heal
 

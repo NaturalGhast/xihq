@@ -383,6 +383,12 @@ ashita.events.register('load', 'xihq_load', function ()
             return;
         end
         if id == 'heal' then AshitaCore:GetChatManager():QueueCommand(1, '/heal'); return; end   -- again: stand
+        if id == 'autorun' then
+            -- from standing XIHQ starts it (the game's toggle takes only while moving); otherwise the game's toggle
+            local ok, how = pcall(camera.autoRunKey);
+            if not ok or how == 'game' then keys.tap(keys.byId.autorun.native[1], 3); end
+            return;
+        end
         if id == 'lock' then
             -- camera mode off: the game's own lock-on
             if camera.on() then lock.set(); else keys.tap(0x23, 3); end

@@ -687,6 +687,77 @@ test("the player's own auto-run: the right button steers it where the camera loo
     buttons[2] = nil; mouse(0x205);
 end);
 
+-- The user: auto-run should start without already moving. The game's toggle takes only while moving: XIHQ's key
+-- holds its forward key a moment, presses the toggle with it, and lets go once it runs.
+test("the Auto-run key from standing: the game's forward key, its toggle with it, then the run where the camera looks", function ()
+    fresh(2, 0.6);
+    af.running, af.dx, af.dy = 0, 0, 0;
+    buttons[2] = true; mouse(0x204); cursor.x = cursor.x + 30; camera.update();   -- XIHQ's camera held, by a look
+    buttons[2] = nil; mouse(0x205); camera.update(); keys({});
+    eq(camera.O.active, true);
+    eq(camera.autoRunKey(), 'start');
+    local sawW, toggles, firstToggle = 0, 0, nil;
+    local t0 = clock;
+    for _ = 1, 30 do
+        clock = clock + 0.02;
+        local k = keys({});
+        if k[0x11] == 0x80 then sawW = sawW + 1; end
+        if k[0x47] == 0x80 then
+            toggles = toggles + 1; firstToggle = firstToggle or (clock - t0);
+            eq(k[0x11], 0x80, 'the toggle with the key held');
+            af.running = 1;                                    -- the game starts its auto-run
+        end
+        if af.running == 1 and camera.L.arStart == nil then break; end
+    end
+    eq(firstToggle >= camera.AR_KEY_FIRST - 1e-9, true, 'the key first, then the toggle');
+    eq(toggles, 1, 'pressed once'); eq(sawW > 1, true, 'the key held a moment');
+    eq(camera.L.arStart, nil, 'done once it runs');
+    local ahead = camera.O.yaw + math.pi;
+    near(af.dx, math.cos(ahead), "XIHQ's camera: the run where it looks"); near(af.dy, math.sin(ahead));
+    near(player.yaw, camera.headingFor(camera.O.yaw), 'faced along it');
+    local k = keys({});
+    eq(k[0x11], 0, 'the key let go'); eq(af.running, 1, 'running on');
+    eq(camera.autoRunKey(), 'game', "running: the game's toggle stops it");
+    -- a movement key: the game's toggle, as before
+    af.running = 0; keys({ 0x11 });
+    eq(camera.autoRunKey(), 'game', 'moving by the keys: the game takes it');
+    keys({});
+    -- a key during the start: left to it
+    eq(camera.autoRunKey(), 'start');
+    clock = clock + 0.02; keys({ 0x1F });
+    eq(camera.L.arStart, nil, 'S: the start given up');
+    keys({});
+    -- the game never starting it: given up, nothing held
+    eq(camera.autoRunKey(), 'start');
+    for _ = 1, 60 do clock = clock + 0.02; keys({}); end
+    eq(camera.L.arStart, nil, 'given up'); k = keys({});
+    eq(k[0x11], 0); eq(k[0x47], 0);
+end);
+
+test("the Auto-run key while the right button runs with W: kept as the player's, running on when W lets go", function ()
+    S.steer = 'autorun';
+    fresh(2, 0.6);
+    af.running = 0;
+    buttons[2] = true; mouse(0x204); clock = clock + 0.5; camera.update();
+    camera.L.keyStart = clock - 1;                             -- (the run under way)
+    keys({ 0x11 });
+    eq(af.running, 1, "the right button's auto-run");
+    eq(camera.autoRunKey(), 'kept');
+    local k = keys({ 0x11 });
+    eq(k[0x11], 0, 'W kept from the game (it would stop the run)');
+    eq(af.running, 1);
+    keys({});
+    eq(af.running, 1, 'W let go: running on');
+    cursor.x = cursor.x + 200; camera.update(); keys({});
+    local ahead = camera.O.yaw + math.pi;
+    near(af.dx, math.cos(ahead), "steered by the right button as the player's"); near(af.dy, math.sin(ahead));
+    buttons[2] = nil; mouse(0x205); camera.update(); keys({});
+    eq(af.running, 1, 'the button let go: running on');
+    k = keys({ 0x11 });
+    eq(k[0x11], 0x80, 'a new W goes to the game (it stops it there)');
+    af.running = 0; S.steer = nil;
+end);
+
 test('steer autorun from standing: the game\'s own key starts the run, then auto-run takes it on', function ()
     local A = 0x70000;
     local gx, gy, ga = entity.GetLocalPositionX, entity.GetLocalPositionY, entity.GetActorPointer;
