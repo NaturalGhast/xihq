@@ -12,6 +12,6 @@ check xbside none
 pad r1 0.2
 waitfor 1 xbset 2
 shot
-pad r1+up 0.25
+pad r1+y 0.25
 waitfor 1 xbset 1
 check menu none
