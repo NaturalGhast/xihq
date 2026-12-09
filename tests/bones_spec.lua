@@ -105,4 +105,29 @@ test('a camera matrix with a NaN (or what LuaJIT turns one into) is no camera', 
     m._42 = nil; ok(not T.sane(m), 'nil');
 end);
 
+test("the first frame after a load: the device's matrices are read once, a cell written to nil after that breaks nothing", function ()
+    package.loaded['imgui'] = package.loaded['imgui'] or {};
+    local imgui = package.loaded['imgui'];
+    local T = require('modules.targeting.init');
+    local function ident() local m = {}; for r = 1, 4 do for c = 1, 4 do m['_' .. r .. c] = (r == c) and 1 or 0; end end return m; end
+    local view, proj = ident(), ident();
+    local dev = {
+        GetTransform = function (_, which) return 0, (which == 'D3DTS_VIEW') and view or proj; end,
+        GetViewport = function () return 0, { X = 0, Y = 0, Width = 800, Height = 600 }; end,
+    };
+    local savedSys, savedIO = T.camSys, imgui.GetIO;
+    T.camSys = { device = function () return dev; end, ts = function (n) return n; end };
+    imgui.GetIO = function () return { DisplaySize = { x = 800, y = 600 } }; end
+    local cam = T.camera();
+    ok(cam ~= nil, 'a camera');
+    proj._22, view._22 = nil, nil;   -- the game writing them again (LuaJIT reads a NaN there as nil)
+    local okP, x, y, w = pcall(T.project, cam, 0, 0, 5);
+    ok(okP, tostring(x));
+    ok(x == 400 and w == 1, ('%s %s %s'):format(tostring(x), tostring(y), tostring(w)));
+    ok(T.camera() == nil, 'read now: no camera this frame');
+    dev.GetTransform = function () return 0, nil; end
+    ok(T.camera() == nil, 'none');
+    T.camSys, imgui.GetIO = savedSys, savedIO;
+end);
+
 return results;

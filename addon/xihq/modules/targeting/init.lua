@@ -50,15 +50,30 @@ function M.sane(m)
     return true;
 end
 
+---A matrix's cells copied into a table of plain numbers, or nil when one isn't a real number. (Read once: the
+---device's matrix may be the game's live one, written again between two reads of it, as just after a load.)
+function M.copy(m)
+    if m == nil then return nil; end
+    local t = {};
+    for _, k in ipairs(CELLS) do
+        local okV, v = pcall(function () return m[k]; end);
+        if not okV or type(v) ~= 'number' or v ~= v or v > 1e15 or v < -1e15 then return nil; end
+        t[k] = v;
+    end
+    return t;
+end
+
+-- (tests: the device and the transform ids)
+M.camSys = { device = function () return getDevice(); end, ts = function (name) return ffi.C[name]; end };
+
 ---The camera's matrices and the screen size, read once per use (nil when not available).
 function M.camera()
-    local dev = getDevice();
+    local dev = M.camSys.device();
     if dev == nil then return nil; end
-    local view = pick(dev:GetTransform(ffi.C.D3DTS_VIEW));
-    local proj = pick(dev:GetTransform(ffi.C.D3DTS_PROJECTION));
+    local view = M.copy(pick(dev:GetTransform(M.camSys.ts('D3DTS_VIEW'))));
+    local proj = M.copy(pick(dev:GetTransform(M.camSys.ts('D3DTS_PROJECTION'))));
     local vp = pick(dev:GetViewport());
-    if view == nil or proj == nil or vp == nil then return nil; end
-    if not M.sane(view) or not M.sane(proj) then return nil; end   -- (a frame with a NaN in them: none this frame)
+    if view == nil or proj == nil or vp == nil then return nil; end   -- (a frame with a NaN in them: none this frame)
     local io = imgui.GetIO();
     local cw, ch = io.DisplaySize.x, io.DisplaySize.y;
     return { view = view, proj = proj, vx = vp.X, vy = vp.Y, vw = vp.Width, vh = vp.Height,
@@ -520,14 +535,13 @@ local swallowUp = false;
 
 pcall(ffi.cdef, 'int PostMessageA(void* hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam);');
 
-M.sys = {
-    post = function (msg, wparam, x, y)
-        local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
-        local lp = bit.bor(bit.lshift(bit.band(y, 0xFFFF), 16), bit.band(x, 0xFFFF));
-        ffi.C.PostMessageA(hwnd, msg, wparam, lp);
-    end,
-    now = os.clock,
-};
+M.sys = {};
+M.sys.post = function (msg, wparam, x, y)
+    local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
+    local lp = bit.bor(bit.lshift(bit.band(y, 0xFFFF), 16), bit.band(x, 0xFFFF));
+    ffi.C.PostMessageA(hwnd, msg, wparam, lp);
+end;
+M.sys.now = os.clock;
 
 local passing = {};   -- { msg, x, y, till }: posted by XIHQ, to go straight to the game
 

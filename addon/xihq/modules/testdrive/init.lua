@@ -67,6 +67,13 @@ M.sys = {
         f:close();
         return true;
     end,
+    append = function (path, text)
+        local f = io.open(path, 'ab');
+        if not f then return false; end
+        f:write(text);
+        f:close();
+        return true;
+    end,
     rename = function (a, b) os.remove(b); return os.rename(a, b); end,
     queue = function (line) AshitaCore:GetChatManager():QueueCommand(1, line); end,
     loggedIn = function () return require('lib.gamestate').loggedIn(); end,
@@ -166,7 +173,11 @@ local nextLook = 0;   -- when the folder is looked at next
 local function line(text)
     local id = run and run.id or '-';
     local l = ('testdrive %s %s'):format(id, text);
-    if run then run.lines[#run.lines + 1] = l; end
+    if run then
+        run.lines[#run.lines + 1] = l;
+        -- as it goes, so a run cut off (XIHQ reloaded) still shows how far it got
+        if run.stem then pcall(M.sys.append, M.sys.dir() .. run.stem .. '.result', l .. '\n'); end
+    end
     pcall(M.sys.log, l);
 end
 
@@ -473,6 +484,31 @@ function M.start(name)
     return true;
 end
 
+-- Logged out mid-run (a /logout, a relog): the next step waits for the login, up to HOLD seconds (a wait step
+-- goes on counting: it is how a file waits for one). Not at the start: a file begun logged out fails at once.
+M.HOLD = 300;
+local FREE = { wait = true, log = true, id = true };
+local function held(now)
+    local step = run.steps[run.i];
+    if not run.wasIn or FREE[step.op] then return false; end
+    if M.sys.loggedIn() then
+        if run.heldAt then line(('#%d going on: logged in again after %.0f s'):format(run.i, now - run.heldAt)); end
+        run.heldAt = nil;
+        return false;
+    end
+    if not run.heldAt then
+        run.heldAt = now;
+        line(('#%d %s: held, logged out (waits for the login, %d s at most)'):format(run.i, step.src, M.HOLD));
+    end
+    if now - run.heldAt >= M.HOLD then
+        run.cur = { step = step, t0 = run.heldAt, age = 0 };
+        run.heldAt = nil;
+        stepDone(false, ('not logged in again after %d s'):format(M.HOLD));
+        return true;
+    end
+    return true;
+end
+
 ---Every frame (d3d_present): the step going on, or the next file.
 function M.tick()
     if not M.on then return; end
@@ -487,6 +523,8 @@ function M.tick()
     end
     -- one step's change a frame at most, so keys and commands have a frame to land
     if not run.cur then
+        if held(now) then return; end
+        if M.sys.loggedIn() then run.wasIn = true; end
         local ok, why = beginStep();
         if ok ~= nil then stepDone(ok, why); end
         return;
@@ -512,7 +550,8 @@ local function sweep()
     for _, n in ipairs(M.sys.list(dir, '.running')) do
         local stem = n:gsub('%.running$', '');
         local old = M.sys.read(dir .. stem .. '.result') or '';
-        M.sys.write(dir .. stem .. '.result', old .. ('testdrive - end interrupted (XIHQ was unloaded mid-run)\n'));
+        M.sys.write(dir .. stem .. '.result', old .. ('testdrive - end interrupted: XIHQ was reloaded or unloaded mid-run '
+            .. '(its steps up to then are above)\n'));
         M.sys.rename(dir .. n, dir .. stem .. '.done');
     end
 end

@@ -103,6 +103,7 @@ local function world(files)
     sys.classic = function () return W.classic == true; end
     sys.read = function (p) return W.files[p:gsub('^td\\', '')]; end
     sys.write = function (p, t) W.files[p:gsub('^td\\', '')] = t; return true; end
+    sys.append = function (p, t) local k = p:gsub('^td\\', ''); W.files[k] = (W.files[k] or '') .. t; return true; end
     sys.rename = function (a, b)
         a, b = a:gsub('^td\\', ''), b:gsub('^td\\', '');
         if not W.files[a] then return false; end
@@ -213,6 +214,46 @@ test('not logged in: nothing sent', function ()
     frames(10);
     eq(#W.queued, 0, 'no command');
     has(result('b'), 'not logged in');
+end);
+
+test('logged out mid-run (a relog): the next step waits for the login, then goes on', function ()
+    world({ ['r.txt'] = 'char Natghast\ncmd /logout\nwait 1\ncmd /xihq\nstate\n' });
+    frames(4);
+    eq(W.queued[1], '/logout');
+    W.logged = false;
+    frames(120);   -- 2 s: the wait over, the command held
+    eq(#W.queued, 1, 'nothing sent while logged out');
+    has(result('r'), '#4 cmd /xihq: held, logged out');
+    eq(W.files['r.running'] ~= nil, true, 'still running');
+    W.logged = true;
+    frames(10);
+    eq(W.queued[2], '/xihq', 'sent once logged in again');
+    has(result('r'), '#4 going on: logged in again');
+    has(result('r'), 'end pass (5/5 steps');
+end);
+
+test('logged out mid-run and never back: the held step fails after HOLD', function ()
+    world({ ['h.txt'] = 'char Natghast\ncmd /logout\nwait 1\ncmd /xihq\n' });
+    frames(4);
+    W.logged = false;
+    frames(120);
+    frame(td.HOLD);
+    frame();
+    eq(#W.queued, 1);
+    has(result('h'), 'not logged in again after');
+    has(result('h'), 'end fail');
+end);
+
+test("a run cut off by a reload: its result keeps the steps it ran", function ()
+    world({ ['c.txt'] = 'char Natghast\nid cut\nwait 120\n' });
+    frames(5);
+    has(result('c'), '#2 id cut -> ok');   -- written as it went
+    td.reset();
+    td.on = false;
+    td.slash({ '/xihq', 'testdrive', 'on' }, function () end);
+    eq(W.files['c.done'] ~= nil, true, 'swept');
+    has(result('c'), '#2 id cut -> ok');
+    has(result('c'), 'reloaded or unloaded mid-run');
 end);
 
 test('a file with errors runs nothing', function ()
