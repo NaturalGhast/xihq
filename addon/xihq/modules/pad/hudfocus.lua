@@ -182,7 +182,13 @@ function M.frame(b, ax, pressed)
     if cur then M.sel = { id = cur.id, x = cur.x, y = cur.y, w = cur.w, h = cur.h, seen = M.frameNo, group = cur.group }; end
     M.clickNow, M.rightNow = pressed.a == true, pressed.x == true;
     if pressed.select then M.toggle(false); return 'select'; end   -- (nothing on the HUD to step to)
-    if pressed.b then M.toggle(false); return 'b'; end
+    if pressed.b then
+        -- an ImGui popup open (the chat's channel list, a tab's menu): B closes it, the hand stays where it was
+        local nav = package.loaded['modules.pad.nav'];
+        if nav and nav.closeTopPopup and nav.closeTopPopup() then return nil; end
+        M.toggle(false);
+        return 'b';
+    end
     if pressed.start then M.toggle(false); return 'start'; end
     -- a direction (held: again after a wait)
     local dir;

@@ -380,6 +380,9 @@ function M.frame(b, ax, pressed, released)
             if not M.wants() then M.away(); end
         end
     end
+    if pressed.b and M.closeTopPopup() then
+        pressed.b = nil;   -- (an ImGui popup open: B closes it first)
+    end
     if pressed.b then
         local wm = M.sys.wm();
         -- a window may take B first (Actions: from its list back to its categories), unless a menu is up
@@ -425,7 +428,38 @@ end
 
 -- ---------------------------------------------------------------- the click shim
 
-local realClicked, realHovered;
+local realClicked, realHovered, realTooltip;
+local realPopup = {};   -- ImGui's popup begins (name -> function), wrapped: B closes the top one
+
+-- ImGui popups drawn open (the chat's channel list, a tab's menu...): those of the last frame drawn, in the order
+-- begun (the last the top one).
+local popFrame, popList = -1, {};
+local function frameCount()
+    local ok, f = pcall(imgui.GetFrameCount);
+    return ok and tonumber(f) or 0;
+end
+local function notePopup(key)
+    local f = frameCount();
+    if f ~= popFrame then popFrame, popList = f, {}; end
+    popList[#popList + 1] = key;
+end
+
+---The top ImGui popup open (its key), or nil.
+function M.popupTop()
+    if popFrame >= frameCount() - 1 and #popList > 0 then return popList[#popList]; end
+    return nil;
+end
+
+M.closeKey = nil;   -- the popup B closes (next time it's begun)
+
+---B with an ImGui popup open: it's closed (the focus stays on what opened it). True when there was one.
+function M.closeTopPopup()
+    local top = M.popupTop();
+    if not top then return false; end
+    M.closeKey = top;
+    popList[#popList] = nil;
+    return true;
+end
 
 ---HUD focus: whether the ImGui item just drawn is its focused element (the last one reported, and its own box
 ---where that one's is: an item drawn without a report isn't taken for the one before it).
@@ -466,14 +500,56 @@ function M.shim()
         if focused then M.offer(btn); end   -- (the hint pill: what A / X do here)
         return focused and ((btn == 0 and M.clickNow) or (btn == 1 and M.rightNow)) == true;
     end
+    -- ImGui's popups: each one drawn open is noted (B closes the top one: closed when it's begun next)
+    for _, name in ipairs({ 'BeginPopup', 'BeginPopupContextItem', 'BeginPopupContextWindow' }) do
+        local real = imgui[name];
+        if type(real) == 'function' then
+            realPopup[name] = real;
+            imgui[name] = function (id, ...)
+                local open = real(id, ...);
+                if open then
+                    local key = name .. ':' .. tostring(id);
+                    if M.closeKey == key then
+                        M.closeKey = nil;
+                        pcall(imgui.CloseCurrentPopup);
+                    else
+                        notePopup(key);
+                    end
+                end
+                return open;
+            end
+        end
+    end
+    -- ImGui's own tooltips (SetTooltip) while the pad is the input in use: beside the focused element, as XIHQ's
+    -- (widgets.padTipAt), never at the mouse
+    realTooltip = imgui.SetTooltip;
+    if type(realTooltip) == 'function' then
+        imgui.SetTooltip = function (text, ...)
+            local W = M.sys.W();
+            if W and W.padTipAt then
+                local ok, place = pcall(function ()
+                    local a, b = imgui.CalcTextSize(tostring(text));
+                    if type(a) == 'table' then a, b = a.x or a[1], a.y or a[2]; end
+                    local io = imgui.GetIO();
+                    return W.padTipAt((tonumber(a) or 100) + 16, (tonumber(b) or 16) + 12, io.DisplaySize.x, io.DisplaySize.y);
+                end);
+                if ok and place == false then return; end   -- (the pad's focus just moved: none yet)
+                if ok and place then pcall(imgui.SetNextWindowPos, { place[1], place[2] }); end
+            end
+            return realTooltip(text, ...);
+        end
+    else
+        realTooltip = nil;
+    end
     -- the focused element counts as hovered while the pad is the input in use: its tooltip and lit look
     realHovered = imgui.IsItemHovered;
     if type(realHovered) == 'function' then
         imgui.IsItemHovered = function (...)
-            if realHovered(...) then return true; end
+            -- the pad in use: only its focused element is hovered (the mouse left where it was shows nothing:
+            -- no tooltip at the mouse); the mouse moved or clicked: its own again
             local hf = package.loaded['modules.pad.hudfocus'];
             if hf and hf.on then return M.hudHere(); end
-            if not M.padActive() then return false; end
+            if not M.padActive() then return realHovered(...); end
             local ok, focused = pcall(imgui.IsItemFocused);
             return (ok and focused == true) or M.isCur();
         end
@@ -486,6 +562,9 @@ end
 function M.unshim()
     if realClicked then imgui.IsItemClicked = realClicked; realClicked = nil; end
     if realHovered then imgui.IsItemHovered = realHovered; realHovered = nil; end
+    if realTooltip then imgui.SetTooltip = realTooltip; realTooltip = nil; end
+    for name, real in pairs(realPopup) do imgui[name] = real; end
+    realPopup = {};
 end
 
 return M;

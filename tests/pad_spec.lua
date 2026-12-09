@@ -441,6 +441,90 @@ test('in the windows: ImGui gets the pad, IsItemClicked answers for the nav item
     nav.unshim();
 end);
 
+test("the pad in use: B closes the top ImGui popup first (the chat's channel list, a tab's menu), the focus staying; ImGui's tooltips beside the focused element, never at the mouse; the mouse's hover counts for nothing meanwhile", function ()
+    local imgui0, nav0 = package.loaded['imgui'], package.loaded['modules.pad.nav'];
+    local frameNo, open, closed, nextPos, tipped = 1, { ['##xihq_chpick'] = true }, {}, nil, nil;
+    local mouseOver, focused = true, false;
+    local io = { ConfigFlags = 0, BackendFlags = 0, DisplaySize = { x = 1920, y = 1080 } };
+    local current;
+    local imgui = {
+        GetIO = function () return io; end, GetFrameCount = function () return frameNo; end,
+        IsItemClicked = function () return false; end, IsItemFocused = function () return focused; end,
+        IsItemHovered = function () return mouseOver; end, SetNavCursorVisible = function () end,
+        BeginPopup = function (id) current = id; return open[id] == true; end,
+        CloseCurrentPopup = function () closed[#closed + 1] = current; open[current] = nil; end,
+        CalcTextSize = function (t) return #t * 7, 14; end,
+        SetNextWindowPos = function (p) nextPos = p; end,
+        SetTooltip = function (t) tipped = { t, nextPos }; nextPos = nil; end,
+    };
+    package.loaded['imgui'] = imgui;
+    package.loaded['modules.pad.nav'] = nil;
+    local nav = require('modules.pad.nav');
+    local escaped = 0;
+    local wm = { stack = { 'chat' }, defs = {}, isOpen = function () return true; end,
+        escape = function () escaped = escaped + 1; return true; end };
+    nav.sys.wm = function () return wm; end
+    local Wst = { padTipAt = function (tw, th, sw, sh) return { 600, 300 }; end };
+    nav.sys.W = function () return Wst; end
+    nav.shim();
+    -- a popup drawn open this frame
+    eq(imgui.BeginPopup('##xihq_chpick'), true);
+    eq(nav.popupTop(), 'BeginPopup:##xihq_chpick');
+    frameNo = 2;
+    nav.frame({}, {}, { b = true }, {});
+    eq(escaped, 0, 'B: the popup first, not the window');
+    imgui.BeginPopup('##xihq_chpick');
+    eq(closed[1], '##xihq_chpick', 'closed as it was begun');
+    frameNo = 3;
+    eq(imgui.BeginPopup('##xihq_chpick'), false);
+    frameNo = 4;
+    eq(nav.popupTop(), nil, 'none open');
+    nav.frame({}, {}, { b = true }, {});
+    eq(escaped, 1, 'no popup: B as before');
+    -- HUD focus: B closes the popup, stays on
+    local hf = require('modules.pad.hudfocus');
+    hf.toggle(false); hf.toggle(true);
+    open['##tabctx1'] = true; frameNo = 5; imgui.BeginPopup('##tabctx1');
+    eq(hf.frame({}, {}, { b = true }), nil, "HUD focus: B closes the tab's menu");
+    eq(hf.on, true, 'and stays');
+    eq(hf.frame({}, {}, { b = true }), 'b', 'then B leaves');
+    -- tooltips
+    nav.padActive = function () return true; end
+    imgui.SetTooltip('Chat settings');
+    eq(tipped[2] and tipped[2][1], 600, "beside the focused element (widgets' place), not the mouse");
+    Wst.padTipAt = function () return nil; end
+    imgui.SetTooltip('Chat settings');
+    eq(tipped[2], nil, "the mouse's: where ImGui puts it");
+    Wst.padTipAt = function () return false; end
+    tipped = nil; imgui.SetTooltip('x');
+    eq(tipped, nil, 'the focus just moved: none yet');
+    -- hover
+    eq(imgui.IsItemHovered(), false, 'the pad in use: the mouse over an item is no hover');
+    focused = true; eq(imgui.IsItemHovered(), true, 'the focused one is');
+    nav.padActive = function () return false; end
+    focused = false; eq(imgui.IsItemHovered(), true, "the mouse's again");
+    nav.unshim();
+    hf.toggle(false);
+    package.loaded['imgui'], package.loaded['modules.pad.nav'] = imgui0, nav0;
+end);
+
+test("HUD focus draws no button hints (as XIV's): the hand and the element's tooltip only", function ()
+    local ov = require('modules.pad.overlay');
+    local hf = { on = true, rect = function () return { id = '##x', x = 100, y = 100, w = 40, h = 40 }; end };
+    local hf0 = package.loaded['modules.pad.hudfocus'];
+    package.loaded['modules.pad.hudfocus'] = hf;
+    local pill0, hand0, frame0, pills, hands = ov.pill, ov.hand, ov.frame, 0, 0;
+    ov.pill = function () pills = pills + 1; end
+    ov.hand = function () hands = hands + 1; end
+    ov.frame = function () end
+    local dl = setmetatable({}, { __index = function () return function () end; end });
+    local ok, err = pcall(ov.draw, dl, 1);
+    ov.pill, ov.hand, ov.frame = pill0, hand0, frame0;
+    package.loaded['modules.pad.hudfocus'] = hf0;
+    eq(ok, true, tostring(err));
+    eq(hands, 1, 'the hand'); eq(pills, 0, 'no hints');
+end);
+
 test('Start: the Main Menu lists the windows, then the System lines', function ()
     package.loaded['modules.ui.windows.padmenu'] = nil;
     local pm = require('modules.ui.windows.padmenu');

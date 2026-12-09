@@ -212,7 +212,7 @@ end
 
 local lastT;
 ---Every frame after the windows (xihq: d3d_present, through modules/pad/wire).
----HUD focus (Select in the world): the hand at the element, the pill under it (over it near the screen's foot).
+---HUD focus (Select in the world): the hand at the element (its tooltip beside it: widgets; no button hints, as XIV's).
 local function drawHud(dl, now, hf, nav)
     local theme, W = require('modules.ui.theme'), require('modules.ui.widgets');
     local s = theme.s or 1;
@@ -224,13 +224,6 @@ local function drawHud(dl, now, hf, nav)
     if M.framed(r.w, r.h, s) then M.frame(dl, r.x, r.y, r.x + r.w, r.y + r.h, s, theme); end
     M.hand(dl, hand[1], hand[2], h, theme, now);
     lastT = now;
-    local list = nav and M.offers(nav) or {};
-    local ig = package.loaded['imgui'];
-    local okI, io = pcall(function () return ig and ig.GetIO and ig.GetIO(); end);
-    local sh = okI and io and io.DisplaySize and io.DisplaySize.y or 1080;
-    local y = r.y + r.h + 16 * s;
-    if y + 16 * s > sh then y = r.y - 16 * s; end
-    M.pill(dl, r.x + r.w / 2, y, list, M.family(), theme, W);
 end
 
 function M.draw(dl, now)
