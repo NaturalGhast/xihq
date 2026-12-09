@@ -101,11 +101,15 @@ end
 
 -- ---------------------------------------------------------------- controls
 
----Whether the last item is under the mouse, or (a gamepad in the windows, modules/pad/nav) the pad's nav is on it.
+---Whether the last item is under the mouse, or (a gamepad in the windows, modules/pad/nav) the pad's nav is on it:
+---only while the pad is the input in use. (ImGui's focus stays on what the mouse last clicked: a hotbar slot clicked
+---after the pad had been in a window counted as hovered for good, its tooltip never going.)
 function W.over()
     if imgui.IsItemHovered() then return true; end
     local nav = package.loaded['modules.pad.nav'];
-    return nav ~= nil and nav.here == true and imgui.IsItemFocused() == true;
+    if not (nav and nav.here == true) then return false; end
+    if nav.padActive and nav.padActive() ~= true then return false; end
+    return imgui.IsItemFocused() == true;
 end
 
 ---A slider's value moved by the pad: while the pad's nav is on the last item, D-pad (or stick) left / right step
@@ -638,9 +642,32 @@ W.tipOpts = nil;
 
 ---Shows a tooltip by the cursor this frame. lines: { { text, col, size, bold }, ... } (a string is a line), and
 ---laid-out rows ({ rich = kind, ... }, W.TIP_ROWS). opts: { width = its least width (1080p px), foot = a line
----under the panel ({ { text, col }, ... }) }.
+---under the panel ({ { text, col }, ... }) }. Only this frame's is drawn (one set while the windows weren't drawn,
+---the UI hidden or an event on, is dropped), and none while the mouse isn't free (W.tipBlocked).
 function W.tip(lines, opts)
-    W.tipLines, W.tipOpts = lines, opts;
+    W.tipLines, W.tipOpts, W.tipFrame = lines, opts, W.frameCount();
+end
+
+---ImGui's frame (nil when it can't be read).
+function W.frameCount()
+    local ok, f = pcall(imgui.GetFrameCount);
+    return ok and tonumber(f) or nil;
+end
+
+---Why no tooltip is drawn now (nil: one may be): the mouse turning the camera (its cursor hidden), the game not
+---the window in front.
+W.tipBlocked = function ()
+    local cam = package.loaded['modules.camera.init'];
+    if cam and cam.lookActive then
+        local ok, on = pcall(cam.lookActive);
+        if ok and on then return 'looking'; end
+    end
+    local cur = package.loaded['modules.ui.cursor'];
+    if cur and cur.sys and cur.sys.front then
+        local ok, front = pcall(cur.sys.front);
+        if ok and front == false then return 'not in front'; end
+    end
+    return nil;
 end
 
 -- Laid-out tooltip rows: each measures itself ({ w, h } at the scale) and draws into the width it is given.
@@ -934,9 +961,12 @@ function W.padTipAt(tw, th, sw, sh)
 end
 
 function W.drawTip()
-    local lines, opts = W.tipLines, W.tipOpts or {};
-    W.tipLines, W.tipOpts = nil, nil;
+    local lines, opts, at = W.tipLines, W.tipOpts or {}, W.tipFrame;
+    W.tipLines, W.tipOpts, W.tipFrame = nil, nil, nil;
     if not lines then return; end
+    local now = W.frameCount();
+    if at and now and at ~= now then return; end   -- set in a frame that never drew it
+    if W.tipBlocked() then return; end
     local s = S();
     local rows, w, h = W.tipLayout(lines, opts);
     local pad = 12 * s;

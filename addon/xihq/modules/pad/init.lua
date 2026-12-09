@@ -484,7 +484,10 @@ function M.tick()
         log('pad: %s -> %s', was, M.context);
         L.keys = {};
         if M.xbar then M.xbar.reset(); end
-        if M.nav and was == 'windows' then M.nav.leave(); end
+        if M.nav and was == 'windows' then
+            M.nav.leave();
+            if M.nav.away and not M.nav.wants() then M.nav.away(); end   -- (no window left for it: not left "here")
+        end
         if M.nav and M.context == 'windows' then M.nav.enter(); end
     end
     local pressed, released = edges(b);
