@@ -423,6 +423,13 @@ function M.command(args)
         if not M.open() then M.say('No uncovered menus to report.'); end
         return;
     end
+    if sub == 'url' then   -- the oldest report's issue page, to the debug log (nothing opened)
+        local rec = M.report or M.pending[1];
+        if not rec then M.say('No uncovered menus to report.'); return; end
+        pcall(M.log, 'menugap: issue page for "%s": %s', rec.menu, M.issueUrl(rec));
+        M.say('Issue page written to the debug log.');
+        return;
+    end
     if sub == 'test' and args[4] then
         M.test[args[4]] = true;
         M.seen[args[4]] = nil;
