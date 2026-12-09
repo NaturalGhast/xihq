@@ -92,8 +92,10 @@ function M.go(id)
     local wins = M.windows();
     id = id or wins[#wins];
     if not id then return false; end
+    local wm = M.sys.wm();
+    if M.here and wm.focusNext == id then return true; end   -- (sent there already this frame: opening it did)
     M.here = true;
-    M.sys.wm().focusNext = id;
+    wm.focusNext = id;
     if debug.on then debug.log('pad: to the window %s', id); end
     return true;
 end
