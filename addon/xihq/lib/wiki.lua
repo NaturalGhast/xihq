@@ -80,6 +80,28 @@ function M.apiSearch(site, terms)
     return site.api .. '?action=query&list=search&srsearch=' .. M.enc(terms) .. '&srlimit=20&srprop=&format=json&formatversion=2';
 end
 
+---Whether a page exists (action=query; the wiki's redirects followed): M.found reads the answer.
+function M.apiExists(site, title)
+    return site.api .. '?action=query&titles=' .. M.enc(title) .. '&redirects=1&format=json&formatversion=2';
+end
+
+---The title a query answer found (after redirects), or nil when there's no such page.
+function M.found(data)
+    local q = type(data) == 'table' and data.query;
+    local p = type(q) == 'table' and type(q.pages) == 'table' and q.pages[1];
+    if type(p) ~= 'table' or p.missing or p.invalid or type(p.title) ~= 'string' then return nil; end
+    return p.title;
+end
+
+M.FALLBACK = 'bg';   -- the fullest wiki: where a page the chosen one lacks (all of it after ToAU, on Classic) is looked for
+
+---The wiki to try when site has no page of a name, or nil.
+function M.fallbackSite(site)
+    if not site or site.id == M.FALLBACK then return nil; end
+    for _, w in ipairs(M.SITES) do if w.id == M.FALLBACK then return w; end end
+    return nil;
+end
+
 function M.apiPage(site, title)
     return site.api .. '?action=parse&page=' .. M.enc(title) .. '&prop=text&redirects=1&format=json&formatversion=2'
         .. '&disableeditsection=1&disablelimitreport=1&disabletoc=1';
@@ -533,6 +555,7 @@ local function finish(req, code)
     M.remove(req.out);
     M.remove(req.out .. '.status');
     if code ~= 0 or not text then
+        if req.kind == 'exists' then return M.toBrowser(M.searchUrl(req.meta.from, req.meta.terms)); end
         local msg = status and status.message or '';
         if msg:find('^net') then return failed(req, "Couldn't reach the wiki."); end
         local http = msg:match('^http (%d+)');
@@ -540,7 +563,10 @@ local function finish(req, code)
         return failed(req, code == -1 and 'The wiki took too long.' or "Couldn't reach the wiki.");
     end
     local ok, data = pcall(M.decode, text);
-    if not ok or type(data) ~= 'table' then return failed(req, "The wiki's answer could not be read."); end
+    if not ok or type(data) ~= 'table' then
+        if req.kind == 'exists' then return M.toBrowser(M.searchUrl(req.meta.from, req.meta.terms)); end
+        return failed(req, "The wiki's answer could not be read.");
+    end
     remember(req.url, data);
     deliver(req, data);
 end
@@ -579,6 +605,16 @@ end
 
 deliver = function (req, data)
     local site = req.meta.site or M.site();
+    if req.kind == 'exists' then
+        -- the browser's lookup: the page where there is one, else the chosen wiki's search
+        local m = req.meta;
+        local t = M.found(data);
+        if t then return M.toBrowser(M.pageUrl(site, t)); end
+        if m.also then
+            return M.request('exists', M.apiExists(m.also, m.title), { title = m.title, site = m.also, from = m.from, terms = m.terms });
+        end
+        return M.toBrowser(M.searchUrl(m.from, m.terms));
+    end
     if req.kind == 'search' then
         local titles = M.results(data);
         local go = req.meta.go and M.goTo(req.meta.terms, titles);
@@ -589,19 +625,27 @@ deliver = function (req, data)
         if type(p) ~= 'table' or type(p.text) ~= 'string' then
             local code = type(data.error) == 'table' and data.error.code;
             if code == 'missingtitle' then
-                if req.meta.fallback then return M.search(req.meta.fallback, true, site); end
+                local f = req.meta.fallback;
+                if f and f.also then
+                    -- not on this wiki: the fullest one's page of that name, else this one's search
+                    return M.request('page', M.apiPage(f.also, req.meta.title), { title = req.meta.title, site = f.also,
+                        fallback = { terms = f.terms, site = f.site },
+                        note = ('Not on the %s: from %s.'):format(f.site.name, f.also.name) });
+                end
+                if f then return M.search(f.terms, true, f.site); end
                 return failed(req, ('No page named "%s".'):format(req.meta.title or ''));
             end
             return failed(req, "The wiki's answer had no page in it.");
         end
         local okB, blocks = pcall(M.toBlocks, p.text, site);
         if not okB then return failed(req, 'The page could not be read: ' .. tostring(blocks)); end
-        show({ kind = 'page', title = type(p.title) == 'string' and p.title or req.meta.title, blocks = blocks, site = site });
+        show({ kind = 'page', title = type(p.title) == 'string' and p.title or req.meta.title, blocks = blocks, site = site,
+            note = req.meta.note });
     end
 end
 
----Opens a page by title in the window. fallback: terms to search for (going to a match) when there's no
----such page.
+---Opens a page by title in the window. fallback, when there's no such page: { terms, site, also }: also's
+---page of that name (another wiki), else a search of site for terms (going to a match).
 function M.open(title, site, replacing, fallback)
     site = site or M.site();
     if not site.api then return M.toBrowser(M.pageUrl(site, title)); end
@@ -689,10 +733,16 @@ function M.lookup(name, kind)
     local title = M.title(name, kind);
     if title == '' then return false; end
     local site = M.site();
-    -- Special:Search with go opens the page of that name, else the results
-    if useBrowser(site) then return M.toBrowser(M.searchUrl(site, title)); end
+    local also = M.fallbackSite(site);
+    if useBrowser(site) then
+        -- no API: the wiki's search with go (the page of that name, else the results). Else asked first, so the
+        -- browser opens a page: this wiki's, else the fullest one's, else this one's search.
+        if not site.api then return M.toBrowser(M.searchUrl(site, title)); end
+        M.request('exists', M.apiExists(site, title), { title = title, site = site, also = also, from = site, terms = title });
+        return true;
+    end
     M.showWindow();
-    M.open(title, site, false, title);
+    M.open(title, site, false, { terms = title, site = site, also = also });
     return true;
 end
 

@@ -163,6 +163,10 @@ local function body(x, y, w, h)
         end
     elseif v.kind == 'page' then
         bottom = W.headingAt(dl, lx, ly, cw, v.title or '', 'diamond');
+        if v.note then
+            W.text(dl, lx, bottom, v.note, theme.C.dim, 13);
+            bottom = bottom + 22 * s;
+        end
         local top = bottom;
         if not V.layout or math.abs(V.layout.width - cw) > 1 then
             local lines, total = layout(v.blocks, cw);
@@ -206,7 +210,7 @@ local function draw(win)
 end
 
 M.def = { id = 'wiki', title = 'Wiki', w = 700, h = 760, x = 0.30, y = 0.10, minW = 460, minH = 300, draw = draw,
-    titleText = function () return wiki.site().name; end };
+    titleText = function () return ((wiki.view and wiki.view.site) or wiki.site()).name; end };
 
 ---Opens the window (registered the first time).
 function M.show()

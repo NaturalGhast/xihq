@@ -361,30 +361,73 @@ test('lookup: the page of that name in the window, no search first', function ()
     eq(wiki.lookup('  ', 'quest'), false, 'no name: nothing');
 end);
 
-test('lookup: no such page, a search that goes to the match; several, the list', function ()
+test('lookup: not on the chosen wiki: BG Wiki\'s page of that name, marked so', function ()
+    fresh();
+    wiki.lookup("A Moogle Kupo d'Etat", 'mission');
+    answer(0, "{ error = { code = 'missingtitle' } }");
+    eq(#spawned, 2);
+    eq(spawned[2][4], wiki.apiPage(BG, "A Moogle Kupo d'Etat"), 'the fullest wiki next, not a search');
+    answer(0, "{ parse = { title = \"A Moogle Kupo d'Etat\", text = '<p>AMK.</p>' } }");
+    eq(wiki.view.kind, 'page');
+    eq(wiki.view.site.id, 'bg', 'its links stay on BG Wiki');
+    eq(wiki.view.note, 'Not on the Classic FFXI wiki: from BG Wiki.');
+    eq(#wiki.history, 0);
+end);
+
+test('lookup: on neither, the chosen wiki\'s search, which goes to the match; several, the list', function ()
     fresh();
     wiki.lookup('Ancient Flames Beckon', 'mission');
     answer(0, "{ error = { code = 'missingtitle' } }");
-    eq(#spawned, 2, 'then the search');
-    eq(spawned[2][4], wiki.apiSearch(CLASSIC, 'Ancient Flames Beckon'));
+    answer(0, "{ error = { code = 'missingtitle' } }");
+    eq(#spawned, 3, 'then the search');
+    eq(spawned[3][4], wiki.apiSearch(CLASSIC, 'Ancient Flames Beckon'));
     answer(0, "{ query = { search = { { title = 'Promathia Mission 1-1' } } } }");
-    eq(spawned[3][4], wiki.apiPage(CLASSIC, 'Promathia Mission 1-1'), 'the only result');
+    eq(spawned[4][4], wiki.apiPage(CLASSIC, 'Promathia Mission 1-1'), 'the only result');
     answer(0, "{ parse = { title = 'Promathia Mission 1-1', text = '<p>CoP.</p>' } }");
     eq(wiki.view.title, 'Promathia Mission 1-1');
+    eq(wiki.view.note, nil);
     eq(#wiki.history, 0, 'nothing in between to go back to');
     fresh();
     wiki.lookup('Gustaberg', 'npc');
     answer(0, "{ error = { code = 'missingtitle' } }");
+    answer(0, "{ error = { code = 'missingtitle' } }");
     answer(0, SEARCH2);
     eq(wiki.view.kind, 'results');
+    eq(wiki.view.site.id, 'classic');
     eq(#said, 0);
+    fresh({ site = 'bg' });
+    wiki.lookup('Nope', 'item');
+    answer(0, "{ error = { code = 'missingtitle' } }");
+    eq(spawned[2][4], wiki.apiSearch(BG, 'Nope'), 'BG Wiki itself: straight to its search');
 end);
 
-test('lookup: in the browser, the wiki\'s own search, which opens the page of that name', function ()
+test('lookup: in the browser, asked first: the page (after redirects), else BG Wiki\'s, else the search', function ()
+    fresh({ site = 'classic', browser = true });
+    eq(wiki.lookup('The Emissary', 'mission'), true);
+    eq(windowShown, 0);
+    eq(spawned[1][4], wiki.apiExists(CLASSIC, 'The Emissary'));
+    eq(#opened, 0, 'not before the answer');
+    answer(0, "{ query = { pages = { { title = 'The Emissary', pageid = 1 } } } }");
+    eq(opened[1], 'https://classicffxi.fandom.com/wiki/The_Emissary');
+    fresh({ site = 'classic', browser = true });
+    wiki.lookup("A Moogle Kupo d'Etat", 'mission');
+    answer(0, "{ query = { pages = { { title = \"A Moogle Kupo d'Etat\", missing = true } } } }");
+    eq(spawned[2][4], wiki.apiExists(BG, "A Moogle Kupo d'Etat"));
+    answer(0, "{ query = { pages = { { title = \"A Moogle Kupo d'Etat\", pageid = 9 } } } }");
+    eq(opened[1], 'https://www.bg-wiki.com/ffxi/A_Moogle_Kupo_d%27Etat');
     fresh({ site = 'bg', browser = true });
-    eq(wiki.lookup('Curses, Foiled Again!', 'quest'), true);
+    wiki.lookup('Curses, Foiled Again!', 'quest');
+    answer(0, "{ query = { pages = { { title = 'Curses, Foiled Again!', missing = true } } } }");
+    eq(#spawned, 1, 'BG Wiki has no fallback');
     eq(opened[1], 'https://www.bg-wiki.com/ffxi/Special:Search?search=Curses%2C%20Foiled%20Again%21&go=Go');
-    eq(#spawned, 0); eq(windowShown, 0);
+    fresh({ site = 'classic', browser = true });
+    wiki.lookup('Thing', 'item');
+    answer(1, nil, 'failed\n1\nnet dns');
+    eq(opened[1], wiki.searchUrl(CLASSIC, 'Thing'), 'no answer: the search, no error');
+    eq(wiki.view, nil);
+    fresh({ site = 'custom', custom_url = 'https://w.example/wiki/{title}' });
+    wiki.lookup('Thing', 'item');
+    eq(#spawned, 0); eq(opened[1], 'https://w.example/wiki/Special:Search?search=Thing&go=Go', 'no API: the search');
 end);
 
 test('menu entry: Wiki, which looks the name up; an error is said, not thrown', function ()
