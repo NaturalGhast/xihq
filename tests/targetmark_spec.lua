@@ -208,19 +208,21 @@ end);
 test('a door (a thing, by its entity type): no ground ring; a small arrow pointing at its own point', function ()
     reset({ target_ring = true });
     -- a door 10 ahead, its point mid-door 1.2 up: on screen 500, 228 (60 pixels a yalm there)
-    world[11] = { x = 0, y = 10, z = -1.2, spawn = 0x02, size = 1, hitbox = 0.5, race = 0, type = 2, name = '_6t2' };
+    world[11] = { x = 0, y = 10, z = -1.2, spawn = 0x02, size = 1, hitbox = 0.5, race = 0, type = 3, name = '_6t2' };
     M.main = 11;
     M.draw();
     eq(M.drawn, 1, 'drawn');
     eq(M.dl.lines, 0, 'no ground ring');
     ok(M.dl.quads > 0, 'the arrow');
     ok(M.dl.lowest < 228 and M.dl.lowest > 215, 'its point just over the door\'s: ' .. M.dl.lowest);
-    -- the same place as an NPC: its arrow over a head, well up
-    world[11].type = 1;
-    M.draw();
-    ok(M.dl.lines > 0, 'an NPC keeps its ring');
+    -- the same place as an NPC, a monster or a Moogle (type 2: a model): its ring as ever
+    for _, ty in ipairs({ 0, 1, 2 }) do
+        world[11].type = ty;
+        M.draw();
+        ok(M.dl.lines > 0, 'type ' .. ty .. ' keeps its ring');
+    end
     -- locked on: a small ring round the point
-    world[11].type = 3;
+    world[11].type = 4;
     lockedOn = true;
     M.draw();
     eq(M.dl.lines, 0, 'a lift: no ground ring');
@@ -247,7 +249,7 @@ end);
 
 test('a door near never hides a ring behind it', function ()
     reset();
-    world[11] = { x = 0, y = 6, z = -1.2, spawn = 0x02, size = 1, hitbox = 0.5, race = 0, type = 2 };
+    world[11] = { x = 0, y = 6, z = -1.2, spawn = 0x02, size = 1, hitbox = 0.5, race = 0, type = 3 };
     nearList = { 11, 8 };
     local list = M.others(1.5);
     eq(#list, 1, 'only the person');
