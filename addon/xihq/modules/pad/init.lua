@@ -542,7 +542,7 @@ function M.setInputMode(v)
     if M.save then pcall(M.save); end
     if was ~= v then   -- (the hand isn't left where the mouse last clicked)
         local nav = package.loaded['modules.pad.nav'];
-        if nav then nav.focusRect = nil; end
+        if nav then nav.focusRect, nav.cur = nil, nil; end
     end
     return true;
 end

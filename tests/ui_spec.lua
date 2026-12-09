@@ -10867,4 +10867,88 @@ test("XIHQ Configuration shows and changes the settings in use: the character's 
     xc.ctx = wasCtx;
 end);
 
+test("the pad in XIHQ Configuration, ImGui's own focus never landing: A on each category goes in (its pages, or a lone page's settings), A on a page into its settings, the D-pad stays in that level; B back one level at a time. HUD & Windows > XIV Look", function ()
+    local nav = require('modules.pad.nav');
+    local W = require('modules.ui.widgets');
+    local reg = require('modules.ui.settingsreg');
+    local pos = { 0, 0 };
+    local realSet, realGet, realWF = imgui.SetCursorScreenPos, imgui.GetCursorScreenPos, imgui.IsWindowFocused;
+    local realBegin, realEnd = imgui.Begin, imgui.End;
+    local wins = {};   -- (the window being drawn: only XIHQ Configuration has the focus)
+    imgui.Begin = function (name, ...) wins[#wins + 1] = tostring(name); return realBegin(name, ...); end
+    imgui.End = function (...) table.remove(wins); return realEnd(...); end
+    imgui.SetCursorScreenPos = function (p, ...) pos = { p[1] or p.x, p[2] or p.y }; return realSet(p, ...); end
+    imgui.GetCursorScreenPos = function () return pos[1], pos[2]; end
+    imgui.IsWindowFocused = function () return (wins[#wins] or ''):find('xihqconfig', 1, true) ~= nil; end
+    local sysIo, sysNow = nav.sys.io, nav.sys.now;
+    nav.sys.io = function () return { ConfigFlags = 0, BackendFlags = 0, AddKeyEvent = function () end, AddKeyAnalogEvent = function () end }; end
+    local t = 1000;
+    nav.sys.now = function () return t; end
+    local xc = require('modules.ui.windows.xihqconfig');
+    local realCtx = xc.ctx;
+    xc.ctx = { settings = { ui = {}, chat = { colors = {} }, camera = {}, pad = {}, wiki = {} }, save = function () end };
+    nav.shim();
+    ui.wm.open('xihqconfig');
+    nav.go('xihqconfig');
+    frames(2);
+    local function press(k)
+        t = t + 1;
+        nav.frame({ [k] = true }, {}, { [k] = true }, {}); frames(1);
+        nav.frame({}, {}, {}, { [k] = true }); frames(1);
+    end
+    local function scope(id) for _, it in ipairs(nav.items) do if it.id == id then return it.scope; end end end
+    local function downTo(id)
+        for _ = 1, 40 do if nav.cur == id then return true; end press('down'); end
+        return nav.cur == id;
+    end
+    press('down');
+    local ok, err = pcall(function ()
+        local seen = 0;
+        for _, c in ipairs(reg.CATEGORIES or {}) do
+            local cid = '##xcc_' .. c.id;
+            if downTo(cid) then
+                seen = seen + 1;
+                press('a');
+                local into = nav.cur;
+                eq(into ~= cid and into ~= '##xc_mode_pad', true, c.id .. ': A goes in, not ' .. tostring(into));
+                if into:match('^##xcp_') then
+                    eq(scope(into), 'xc_sub', c.id .. ': its pages');
+                    press('a');
+                    eq(scope(nav.cur), 'xc_page', c.id .. ': A on a page: its settings, not ' .. tostring(nav.cur));
+                    press('down');
+                    eq(scope(nav.cur), 'xc_page', c.id .. ': the D-pad stays in the page');
+                    for _ = 1, 30 do press('down'); end
+                    eq(scope(nav.cur), 'xc_page', c.id .. ': down past the last setting: stays (not the top)');
+                    for _ = 1, 30 do press('up'); end
+                    eq(scope(nav.cur), 'xc_page', c.id .. ': up past the first: stays');
+                    press('b'); eq(nav.cur, into, c.id .. ': B: back to the page in the list');
+                else
+                    eq(scope(into), 'xc_page', c.id .. ': a lone page: its settings, not ' .. tostring(into));
+                end
+                press('b'); eq(nav.cur, cid, c.id .. ': B: back to the category');
+            end
+        end
+        eq(seen >= 5, true, 'walked the categories: ' .. seen);
+        -- the reported case
+        eq(downTo('##xcc_hud') or (function () press('up'); for _ = 1, 20 do if nav.cur == '##xcc_hud' then return true; end press('up'); end end)(), true, 'HUD & Windows');
+        press('a'); eq(scope(nav.cur), 'xc_sub', 'into its pages');
+        eq(downTo('##xcp_hud.look') or (function () for _ = 1, 10 do press('up'); if nav.cur == '##xcp_hud.look' then return true; end end end)(), true, 'down / up to XIV Look');
+        press('a');
+        eq(scope(nav.cur), 'xc_page', 'A on XIV Look: into its settings'); eq(tostring(nav.cur):find('xiv_look') ~= nil, true, "XIV's look: " .. tostring(nav.cur));
+        press('down'); eq(scope(nav.cur), 'xc_page', 'down: the next setting, not the top of the window');
+        press('b'); eq(nav.cur, '##xcp_hud.look', 'B: XIV Look in the list');
+        press('b'); eq(nav.cur, '##xcc_hud', 'B: HUD & Windows');
+    end);
+    nav.unshim();
+    nav.leave(); nav.away();
+    nav.sys.io, nav.sys.now = sysIo, sysNow;
+    imgui.SetCursorScreenPos, imgui.GetCursorScreenPos, imgui.IsWindowFocused = realSet, realGet, realWF;
+    imgui.Begin, imgui.End = realBegin, realEnd;
+    xc.ctx = realCtx;
+    ui.wm.close('xihqconfig');
+    frames(1);
+    if not ok then error(err, 0); end
+    noErrors();
+end);
+
 return results;

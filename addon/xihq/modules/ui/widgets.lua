@@ -145,7 +145,7 @@ function W.padClicked(btn)
     local nav = package.loaded['modules.pad.nav'];
     if not (nav and nav.here) then return false; end
     local now = (btn == 1 and nav.rightNow) or (btn == 2 and nav.yNow) or (btn == 0 and nav.clickNow);
-    local focused = imgui.IsItemFocused() == true;
+    local focused = imgui.IsItemFocused() == true or (nav.isCur and nav.isCur()) == true;
     if focused and nav.offer then nav.offer(btn); end
     return now == true and focused;
 end
@@ -172,12 +172,21 @@ function W.navItem(id, x, y, w, h)
     if not (nav and nav.here) then return; end
     if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return; end
     if W.focusFirst then W.focusFirst = nil; nav.focusTo = id; end   -- (W.focusFirst: the next item drawn takes the pad)
+    nav.lastItem = { id = id, x = x, y = y };
     local focused = imgui.IsItemFocused() == true;
     if focused then nav.wantInit = false; end
     if nav.focusTo ~= nil and nav.focusTo == id then
+        -- the pad's place now (modules/pad/nav: M.cur), whether ImGui's focus lands this frame or not
         nav.focusTo, nav.wantInit = nil, false;
+        nav.cur, nav.curPending, nav.curAt = id, nav.RETRY or 10, nav.frameNo;
         pcall(imgui.SetKeyboardFocusHere, -1);
         if not W.shown() then pcall(imgui.SetScrollHereY, 0.5); end   -- (out of sight in a list: scrolled to it)
+    elseif nav.cur == id and not focused and (nav.curPending or 0) > 0 then
+        -- ImGui's focus missed it (another child window, A still held): asked again, a few frames at most
+        nav.curPending = nav.curPending - 1;
+        local dbg = package.loaded['lib.debug'];
+        if dbg and dbg.on and nav.curPending == (nav.RETRY or 10) - 1 then dbg.log('pad: focus missed %s: again', id); end
+        pcall(imgui.SetKeyboardFocusHere, -1);
     elseif nav.wantInit and not focused and nav.initAt ~= nav.frameNo then
         nav.initAt = nav.frameNo;
         pcall(imgui.SetKeyboardFocusHere, -1);

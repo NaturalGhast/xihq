@@ -129,6 +129,7 @@ function M.leave()
     M.clickNow, M.rightNow, M.yNow = false, false, false;
     M.holdLR, M.nudge, M.nudgeFast, nudgeAt = false, 0, false, nil;
     M.items, M.last, M.focusTo, heldDir = {}, {}, nil, nil;
+    M.cur, M.curPending, M.lastItem = nil, 0, nil;
     M.tabStep, M.tabsAt, M.subStep, M.subAt = 0, nil, 0, nil;
     local io = M.sys.io();
     if io and saved then
@@ -248,7 +249,13 @@ local function moving(held, now)
     if #items == 0 then return; end
     local from;
     for _, it in ipairs(items) do if it.focused then from = it; break; end end
-    local to = from and M.target(items, from, dir) or items[1];
+    if not from and M.cur then   -- ImGui's focus not (yet) there: the element the pad was sent to
+        for _, it in ipairs(items) do if it.id == M.cur then from = it; break; end end
+    end
+    -- nothing that way in its level (down from a page's last setting): it stays (not to the window's first
+    -- element, its top: that was "and / or" falling through on nil); nowhere yet: the first
+    local to;
+    if from then to = M.target(items, from, dir); else to = items[1]; end
     if to then
         M.focusTo = to.id;
         if debug.on then debug.log('pad: %s to %s', dir, tostring(to.id)); end
@@ -292,10 +299,30 @@ function M.padActive()
     return (M.padAt or 0) >= (M.otherAt or -1);
 end
 
+-- The element the pad is on, by its id: the one it was sent to (focusTo, drawn) or ImGui's focus on one. ImGui's
+-- focus can miss a frame or more (SetKeyboardFocusHere into another child window as A is still held: a settings
+-- page from its list), and the pad's place is this, not "nothing focused" (that sent the D-pad to the window's
+-- first element, its top). curPending: frames left to ask ImGui again.
+M.cur, M.curPending = nil, 0;
+M.RETRY = 10;
+
+---Whether the ImGui item just drawn is M.cur (its id and its box: W.navItem's last), for the click shim.
+function M.isCur(id)
+    local l = M.lastItem;
+    if not (M.cur and l and l.id == M.cur) then return false; end
+    if id ~= nil and id ~= M.cur then return false; end
+    if (M.curAt or -1) >= (M.frameNo or 0) then return false; end   -- (sent there this frame: the A that sent it isn't its)
+    local ok, a, b = pcall(imgui.GetItemRectMin);
+    if ok and type(a) == 'table' then a, b = a.x or a[1], a.y or a[2]; end
+    if ok and tonumber(a) and tonumber(b) and (math.abs(a - l.x) > 2 or math.abs(b - l.y) > 2) then return false; end
+    return true;
+end
+
 ---Called by each XIHQ button as it's drawn (widgets: W.navItem).
 function M.item(id, x, y, w, h, focused, scope)
     M.items[#M.items + 1] = { id = id, x = x, y = y, w = w, h = h, focused = focused, scope = scope };
-    if focused then   -- (the hand: drawn this frame, by the windows' draw count, or it's gone)
+    if focused and M.cur ~= id then M.cur, M.curPending = id, 0; elseif focused then M.curPending = 0; end
+    if focused or id == M.cur then   -- (the hand: drawn this frame, by the windows' draw count, or it's gone)
         local wm = package.loaded['modules.ui.wm'];
         M.focusRect = { id = id, x = x, y = y, w = w, h = h, frame = M.frameNo, drawn = wm and wm.frames };
     end
@@ -428,7 +455,7 @@ function M.shim()
         btn = btn or 0;
         if btn ~= 0 and btn ~= 1 then return false; end
         local ok, focused = pcall(imgui.IsItemFocused);
-        focused = ok and focused == true;
+        focused = (ok and focused == true) or M.isCur();
         if focused then M.offer(btn); end   -- (the hint pill: what A / X do here)
         return focused and ((btn == 0 and M.clickNow) or (btn == 1 and M.rightNow)) == true;
     end
@@ -441,7 +468,7 @@ function M.shim()
             if hf and hf.on then return M.hudHere(); end
             if not M.padActive() then return false; end
             local ok, focused = pcall(imgui.IsItemFocused);
-            return ok and focused == true;
+            return (ok and focused == true) or M.isCur();
         end
     else
         realHovered = nil;

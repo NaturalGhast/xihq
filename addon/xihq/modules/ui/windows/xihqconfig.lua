@@ -872,6 +872,9 @@ local function draw(win)
     local searching = (reg.plain(V.find[1]):gsub('%s', '')) ~= '';
     local navY = fy + 34 * s;
     drawNav(x, navY, lw, y + h - navY, pages, cats, searching);
+    -- the page picked in the list this frame (A or a click) is the one drawn now: its first setting takes the pad
+    -- (the page before, drawn, gave the pad an element gone next frame: the D-pad then went to the window's top)
+    cur = M.current();
 
     local px = x + lw + 12 * s;
     local pw = x + win.w - px;
@@ -922,6 +925,7 @@ local function draw(win)
     end
     imgui.EndChild();
     W.navScope = nil;
+    W.focusFirst = nil;   -- (a page with nothing for the pad: the window's top never takes it next frame)
     -- sliders save once let go
     if V.dirty and not imgui.IsMouseDown(0) then V.dirty = false; saveNow(); end
 end
