@@ -149,10 +149,12 @@ M.byId = {};
 for _, a in ipairs(M.ACTIONS) do M.byId[a.id] = a; end
 M.GROUPS = { 'Movement', 'Camera', 'Targeting', 'Menus', 'Chat', 'Hotbars' };
 
--- Presets: the key each control starts on (0 = none). Anything not listed is on its native key.
+-- Presets: the key each control starts on (0 = none, true = its native key, given way to a control of yours on
+-- it). Anything not listed is on its native key.
 M.PRESETS = {
-    game = { label = "The game's keys", keys = {
-        backpedal = 0, strafe_left = 0, strafe_right = 0, turn_left = 0, turn_right = 0,
+    game = { label = "The game's keys, A / D strafe", keys = {
+        left = 0, right = 0, strafe_left = true, strafe_right = true,   -- A / D strafe (the game's with Shift)
+        backpedal = 0, turn_left = 0, turn_right = 0,
     } },
     wow = { label = 'A / D turn, Q / E strafe', keys = {
         back = 0, left = 0, right = 0,
@@ -167,6 +169,8 @@ M.movementOk = function () return true; end
 M.MOVEMENT = {};
 for id in pairs(M.PRESETS.wow.keys) do M.MOVEMENT[id] = true; end
 local function gated(id) return M.MOVEMENT[id] == true and M.movementOk() ~= true; end
+-- the game's own keys for those controls (none of XIHQ's strafe, back-up or turns)
+M.NATIVE_KEYS = { backpedal = 0, strafe_left = 0, strafe_right = 0, turn_left = 0, turn_right = 0 };
 M.movementHeld = gated;
 
 -- Move left / right (the game's A / D: the character turns to run that way) and Turn left / right (XIHQ turns it
@@ -211,31 +215,33 @@ function M.keyFor(id, slot)
         return tonumber(own) or 0;
     end
     if gated(id) then
-        local g = M.PRESETS.game.keys[id];
+        local g = M.NATIVE_KEYS[id];
         if g ~= nil then return g; end
         local a = M.byId[id];
         return a.native and a.native[1] or 0;
     end
     local own = S and S.binds and S.binds[id];
     if own ~= nil then return own; end
-    local preset = M.PRESETS[S and S.preset or 'game'] or M.PRESETS.game;
-    local p = preset.keys[id];
-    if p ~= nil then return p; end
-    local a = M.byId[id];
-    if a.key ~= nil then
-        -- a default gives way to a key you put another control on yourself (a default new since you did)
-        if a.key ~= 0 then
+    -- a default gives way to a key you put another control on yourself (a default new since you did)
+    local function default(k)
+        if k ~= 0 then
             for _, name in ipairs(TABLE) do
                 local b = S and rawget(S, name);
                 if type(b) == 'table' then
-                    for other, k in pairs(b) do
-                        if k == a.key and (other ~= id or name ~= 'binds') then return 0; end
+                    for other, bk in pairs(b) do
+                        if bk == k and (other ~= id or name ~= 'binds') then return 0; end
                     end
                 end
             end
         end
-        return a.key;
+        return k;
     end
+    local preset = M.PRESETS[S and S.preset or 'game'] or M.PRESETS.game;
+    local p = preset.keys[id];
+    local a = M.byId[id];
+    if p == true then return default(a.native and a.native[1] or 0); end
+    if p ~= nil then return p; end
+    if a.key ~= nil then return default(a.key); end
     return a.native and a.native[1] or 0;
 end
 
