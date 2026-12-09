@@ -1,0 +1,204 @@
+--[[
+* XIHQ - controller mode joined to the rest of XIHQ (modules/pad): what each of the pad's controls does, and the
+* windows it opens. Called once from xihq.lua's load.
+--]]
+
+local debug = require('lib.debug');
+local pad   = require('modules.pad.init');
+local binds = require('modules.pad.binds');
+local xbar  = require('modules.pad.xbar');
+local nav   = require('modules.pad.nav');
+
+local M = {};
+
+local o;   -- what XIHQ passed: { xui, keys, ui, targeting, lock, jump, camera, save, say }
+
+local DIK_ESC = 0x01;
+
+local function mm() return AshitaCore:GetMemoryManager(); end
+local function game() return require('modules.ui.game'); end
+local function interact() return require('modules.ui.interact'); end
+local function wm() return require('modules.ui.wm'); end
+
+M.RANGE = 30;   -- yalms: confirm with nothing targeted targets the nearest one on screen within this
+
+---Who confirm targets with nothing targeted: the nearest on screen (enemy, NPC, player), else nil.
+function M.nearest(range, mobsOnly)
+    local t = o.targeting;
+    local cam = t.camera();
+    local best, bestD;
+    for _, e in ipairs(t.people(range or M.RANGE, mobsOnly)) do
+        if e.index ~= t.myIndex() then
+            local on = true;
+            if cam then
+                local sx, sy = t.project(cam, e.x, e.z - (e.h or 1) * 0.5, e.y);
+                on = sx and sy and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky;
+            end
+            if on and (not bestD or e.dist < bestD) then best, bestD = e.index, e.dist; end
+        end
+    end
+    return best;
+end
+
+---The party member after (dir 1) or before (-1) your target, in the party list's order; nil with none here.
+function M.partyStep(dir)
+    local list = {};
+    for _, p in ipairs(game().party()) do if p.here and p.index ~= 0 then list[#list + 1] = p.index; end end
+    if #list == 0 then return nil; end
+    local cur = o.targeting.current();
+    local at;
+    for k, idx in ipairs(list) do if idx == cur then at = k; end end
+    if not at then return dir > 0 and list[1] or list[#list]; end
+    return list[((at - 1 + dir) % #list) + 1];
+end
+
+---Confirm: with nothing targeted, the nearest one on screen; on a target, acts on it (talk, attack, a menu).
+function M.confirm()
+    local t = o.targeting;
+    local cur = t.current();
+    if cur == 0 then
+        local idx = M.nearest();
+        if idx then t.set(idx); end
+        return;
+    end
+    local ia = interact();
+    local kind = ia.kind(cur);
+    if kind == 'enemy' then
+        if not ia.attacking(cur) then ia.toggleAttack(cur); end   -- (again doesn't stop: L1 + A does)
+        return;
+    end
+    if kind == 'self' then ia.menu(cur); return; end
+    if not ia.act(cur) then ia.menu(cur); end
+end
+
+---Cancel: closes a XIHQ window, else untargets (the game's Esc, as XIHQ handles the keyboard's).
+function M.cancel()
+    if wm().escape() then return; end
+    if o.targeting.current() ~= 0 then o.keys.tap(DIK_ESC, 2); end
+end
+
+---X: on a target, its menu; with none, the Map.
+function M.sub()
+    local cur = o.targeting.current();
+    if cur ~= 0 and interact().menu(cur) then
+        nav.here = true;   -- the menu takes the pad
+        return;
+    end
+    M.open('areamap');
+end
+
+---Opens one of XIHQ's windows, the pad going to it.
+function M.open(id)
+    local w = wm();
+    if not w.defs[id] then return; end
+    w.open(id);
+    nav.go(id);
+end
+
+local function toggleWin(id, keyId)
+    local w = wm();
+    if w.isOpen(id) then w.close(id); if not nav.wants() then nav.away(); end return; end
+    if keyId then o.ui.onAction(keyId, false, o.targeting); else w.open(id); end
+    if w.isOpen(id) then nav.go(id); end
+end
+
+M.WINDOWS = {
+    win_inventory = { 'inventory', 'win_inventory' }, win_actions = { 'actions', 'win_actions' },
+    win_character = { 'character', 'win_character' }, win_map = { 'areamap', 'win_map' },
+    win_journal = { 'journal', 'win_journal' }, win_party = { 'members' },
+};
+
+---A pad control (its id in modules/pad/binds), in the context it came in (pad.context).
+function M.act(id, ctx)
+    local t = o.targeting;
+    if id == 'confirm' then M.confirm();
+    elseif id == 'cancel' then M.cancel();
+    elseif id == 'sub' then M.sub();
+    elseif id == 'next' then t.cycle(1);
+    elseif id == 'prev' then t.cycle(-1);
+    elseif id == 'enemy_next' then t.cycle(1);
+    elseif id == 'enemy_prev' then t.cycle(-1);
+    elseif id == 'party_next' or id == 'party_prev' then
+        local idx = M.partyStep(id == 'party_next' and 1 or -1);
+        if idx then t.set(idx); end
+    elseif id == 'target_p1' then o.ui.targetMember(1, t);
+    elseif id == 'attack' then
+        local cur = t.current();
+        if interact().attacking(cur) or require('lib.gamestate').engaged() then game().run('/attack off');
+        elseif cur ~= 0 and interact().kind(cur) == 'enemy' then interact().toggleAttack(cur); end
+    elseif id == 'lock' or id == 'jump' or id == 'heal' then
+        o.keys.onAction(id, false);
+    elseif id == 'autorun' then o.keys.tap(require('modules.keys.init').byId.autorun.native[1], 3);
+    elseif id == 'view' then o.keys.tap(require('modules.keys.init').byId.view.native[1], 3);
+    elseif id == 'menu' then
+        local w = wm();
+        if w.isOpen('padmenu') then w.close('padmenu'); if not nav.wants() then nav.away(); end
+        else w.open('padmenu'); nav.go('padmenu'); end
+    elseif id == 'windows' then
+        if not nav.go() then o.say('No windows open.'); end
+    elseif M.WINDOWS[id] then toggleWin(M.WINDOWS[id][1], M.WINDOWS[id][2]);
+    elseif id == 'xb_next' then xbar.step(1);
+    elseif id == 'xb_prev' then xbar.step(-1);
+    elseif id == 'xb_edit' then
+        local ok = pcall(function () require('modules.ui.windows.crossbar').openSettings(); end);
+        if not ok then o.say('Cross hotbar settings: /xihq'); end
+    end
+end
+
+---opts: { xui, keys, ui, targeting, lock, jump, camera, save, say }
+function M.init(opts)
+    o = opts;
+    local xui = o.xui;
+    local S = rawget(xui.settings, 'pad');
+    if type(S) ~= 'table' then S = {}; xui.settings.pad = S; end
+    pad.S = S;
+    binds.init(S, o.save);
+    xbar.init(S, o.save);
+    pad.binds, pad.xbar, pad.nav = binds, xbar, nav;
+    local gamestate = require('lib.gamestate');
+    pad.sys.now = os.clock;
+    pad.sys.on = function ()
+        local s = xui.settings;
+        if rawget(s, 'classic') == true or not s.ui.enabled then return false; end
+        return gamestate.loggedIn() and gamestate.inWorld();   -- (events too: the pad is the keyboard there)
+    end
+    pad.sys.bypass = function () return o.keys.bypass(); end
+    pad.sys.act = M.act;
+    pad.onStart = function (via)
+        nav.shim();
+        o.say(('Controller mode on (%s). Start: Main Menu; hold L2 / R2: cross hotbar.'):format(via));
+    end
+    pad.family = function () return require('modules.ui.windows.crossbar').family(); end
+    nav.sys.act = function (id) M.act(id, 'windows'); end
+    xbar.sys.use = function (set, n)
+        return require('modules.ui.windows.crossbar').use(set, n);
+    end
+    xbar.sys.say = o.say;
+    -- a window opened while the pad is in use (a shop by talking, a trade asked for): the pad goes to it
+    local w = wm();
+    local open0 = w.open;
+    w.open = function (id, ...)
+        local was = w.isOpen(id);
+        open0(id, ...);
+        if pad.on and not was and w.defs[id] and not w.defs[id].hud
+            and (pad.context == 'field' or pad.context == 'windows') then nav.go(id); end
+    end
+    pcall(function () require('modules.ui.windows.crossbar').register(w); end);
+    pcall(function () require('modules.ui.windows.padmenu').register(w); end);
+end
+
+---Settings of another character.
+function M.settingsChanged(s)
+    local S = rawget(s, 'pad');
+    if type(S) ~= 'table' then S = {}; s.pad = S; end
+    pad.S = S;
+    binds.init(S, o and o.save);
+    xbar.init(S, o and o.save);
+end
+
+function M.unload()
+    pcall(nav.leave);
+    pcall(nav.unshim);
+end
+
+return M;

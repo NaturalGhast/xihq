@@ -155,16 +155,19 @@ local defaults = T{
         movement = false,   -- turned on there, warned
         camera   = false,
     },
+    pad = T{   -- a gamepad (modules/pad): controller mode, its buttons, the cross hotbar
+        enabled    = true,    -- controller mode starts once a pad's button is pressed (off: the pad is the game's)
+        binds      = T{},     -- controls you moved: id -> button ('l1+x'; '' for none)
+    },
     -- updates from GitHub's releases (lib/update)
     updates = T{
         check      = true,    -- once a day, a while after load
         auto       = false,   -- installed by itself
         prerelease = true,    -- betas count (on while XIHQ is in beta)
     },
-    -- /wiki (lib/wiki): which wiki, and the game's window or the system's browser
+    -- /wiki (lib/wiki): which wiki the browser opens
     wiki = T{
         site       = 'classic',   -- classic, bg, ffxiclopedia, horizon or custom
-        browser    = false,
         custom_url = '',          -- a page's address, {title} where the title goes
         custom_api = '',          -- its api.php (empty: the browser only)
     },
@@ -199,6 +202,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         classicNotice();   -- another character's settings: off there too, say so
         pcall(require('modules.others').settingsChanged, s);
         pcall(require('modules.ui.welcome').settingsChanged, s);
+        pcall(require('modules.pad.wire').settingsChanged, s);
     end
     settings.save();
 end);
@@ -422,6 +426,10 @@ ashita.events.register('load', 'xihq_load', function ()
         interact.enabled = targeting.enabled;
         keys.rebuild();
     end;
+    -- a gamepad: controller mode once one is used (modules/pad)
+    local okPad, errPad = pcall(require('modules.pad.wire').init, { xui = xui, keys = keys, ui = ui, targeting = targeting,
+        lock = lock, jump = jump, camera = camera, save = save, say = say });
+    if not okPad then debug.log('pad: %s', tostring(errPad)); end
     safemode.step('classic mode and other add-ons');
     keys.rebuild();
     xui.applyClassic();   -- kept across reloads: off stays off
@@ -437,9 +445,7 @@ ashita.events.register('load', 'xihq_load', function ()
     require('modules.ui.xiuiimport').init(say);
     require('modules.ui.windows.xiuiimport').register(require('modules.ui.wm'));
     pcall(require('lib.update').init, xui.settings.updates, addon.version, say, save);
-    pcall(require('lib.wiki').init, xui.settings.wiki, say, function ()
-        return rawget(xui.settings, 'classic') ~= true and xui.settings.ui.enabled ~= false;
-    end, save);
+    pcall(require('lib.wiki').init, xui.settings.wiki, say, nil, save);
     safemode.step('loaded');
 end);
 
@@ -453,6 +459,7 @@ ashita.events.register('unload', 'xihq_unload', function ()
     pcall(jumpprobe.unload);
     pcall(jump.unload);
     pcall(require('modules.ui.windows.talk').unload);
+    pcall(require('modules.pad.wire').unload);
     pcall(require('modules.names').restore);   -- names over heads as the game has them
     pcall(ui.unload);   -- a trade going on is canceled
     settings.save();
@@ -546,6 +553,7 @@ end);
 ashita.events.register('key_state', 'xihq_key_state', function (e)
     beat.mark('key_state');
     if testdrive and e.data_raw then pcall(testdrive.keyStateBefore, ffi.cast('uint8_t*', e.data_raw)); end   -- as the keyboard
+    if e.data_raw then pcall(require('modules.pad.init').keyState, ffi.cast('uint8_t*', e.data_raw)); end   -- a pad in a game menu
     pcall(require('lib.keypass').key_state, e);   -- keys held before a window was clicked stay held
     keys.pickState(e);   -- a key being picked in the settings: the game and XIHQ see no key (keys.key_state knows)
     chatmod.key_state(e);
@@ -641,13 +649,22 @@ ashita.events.register('mouse', 'xihq_mouse', function (e)
     if not ok then error(err, 0); end
 end);
 -- A gamepad's right stick turns the game's camera: it gives the camera back to the game (camera.padStick).
+-- The pad as a whole (modules/pad): controller mode reads it, and takes the buttons it uses from the game.
+local pad = require('modules.pad.init');
 ashita.events.register('xinput_state', 'xihq_xinput_state', function (e)
     local ok, err = pcall(camera.xinput_state, e);
+    local okP, errP = pcall(pad.xinput_state, e);
+    if not okP and not xui.padWarned then xui.padWarned = true; debug.log('pad: %s', tostring(errP)); end
     if not ok then error(err, 0); end
 end);
 ashita.events.register('dinput_button', 'xihq_dinput_button', function (e)
     local ok, err = pcall(camera.dinput_button, e);
+    local okP, take = pcall(pad.dinput_button, e);
+    if okP and take then e.blocked = true; end
     if not ok then error(err, 0); end
+end);
+ashita.events.register('dinput_state', 'xihq_dinput_state', function (e)
+    pcall(pad.dinput_state, e);
 end);
 ashita.events.register('packet_in', 'xihq_packet_in', function (e)
     beat.mark('packet_in', e.id);
@@ -711,6 +728,10 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(jumpprobe.event, 'present');
     pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
     pcall(require('modules.ui.cmdmenu').tick);   -- the game's command menu, opened anyway: closed
+    do   -- a gamepad (modules/pad): before the windows are drawn, so they get its moves this frame
+        local okP, errP = pcall(require('modules.pad.init').tick);
+        if not okP and not xui.padTickWarned then xui.padTickWarned = true; debug.log('pad: %s', tostring(errP)); end
+    end
     do   -- names over heads: yours, and everyone's in cutscenes (classic mode: the game's)
         local names = require('modules.names');
         names.S = xui.settings.ui;
@@ -749,7 +770,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.xiuiimport').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('xiui'));
     pcall(require('modules.ui.windows.xiuiimport').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
-    pcall(require('lib.wiki').tick);     -- a /wiki page being fetched
+    pcall(require('lib.wiki').tick);     -- a wiki page check running
     if testdrive then
         local okT, errT = pcall(testdrive.tick);
         if not okT then debug.log('testdrive: %s', tostring(errT)); end
@@ -782,7 +803,7 @@ local function help()
     say('/xihq safe on|off - XIHQ doesn\'t run from the next load (or hold Shift as it loads).');
     say('/xihq patches on|off - changes to the game\'s code (from the next load).');
     say('/xihq update [check | rollback | auto on|off | daily on|off | beta on|off] - install the newest release.');
-    say('/wiki [words] - look it up on the wiki. /xihq wiki [site <name> | browser on|off] - which wiki, and where.');
+    say('/wiki [words] - its wiki page, in your browser. /xihq wiki [site <name>] - which wiki.');
     say('/xihq export actions - every action, to config\\addons\\xihq\\actions.json.');
     say('/xihq import xiui - bring over the hotbars from XIUI.');
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
@@ -792,6 +813,7 @@ local function help()
     say('/xihq cursor - bring a lost mouse cursor back.');
     say('/xihq cursor size <n|auto> - hover cursors at n% of the arrow, or Auto (the arrow\'s size).');
     say('/xihq camtrace [seconds] - log the camera every frame.');
+    say('/xihq pad [on|off] - controller mode.');
     say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] [lock on|off] - camera follow, steering and the lock-on.');
     say('/xihq jump [emote on|off] - whether Space jumps with the /jump emote.');
     say('/xihq jumptest [tune ...|find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
@@ -804,7 +826,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         if ok and took then e.blocked = true; return; end
     end
     local args = e.command:args();
-    -- /wiki <words>: an FFXI wiki, in a window or the browser (lib/wiki)
+    -- /wiki <words>: an FFXI wiki's page, in the browser (lib/wiki)
     if #args > 0 and args[1]:lower() == '/wiki' then
         e.blocked = true;
         local ok, err = pcall(require('lib.wiki').slash, e.command:match('^%S+%s*(.-)%s*$'));
@@ -981,6 +1003,16 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
+    elseif args[2]:any('pad', 'controller') then
+        local p = require('modules.pad.init');
+        local S = rawget(xui.settings, 'pad');
+        if args[3] and args[3]:any('on', 'off') and type(S) == 'table' then
+            S.enabled = args[3]:any('on');
+            if not S.enabled then p.on = false; end
+            save();
+        end
+        say(('Controller mode %s%s.'):format((type(S) ~= 'table' or rawget(S, 'enabled') ~= false) and 'on' or 'off',
+            p.on and (', in use (' .. tostring(p.seenVia) .. '), ' .. p.context) or ', waiting for a pad'));
     elseif args[2]:any('cursor') and args[3] and args[3]:any('size') then
         -- /xihq cursor size [n|auto]: XIHQ's cursors at n% of their HUD size, or Auto (with the HUD)
         local u, cur = xui.settings.ui, require('modules.ui.cursor');

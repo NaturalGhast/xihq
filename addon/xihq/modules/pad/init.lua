@@ -1,0 +1,415 @@
+--[[
+* XIHQ - controller mode: a gamepad plays the game with XIHQ on, its buttons XIHQ's (modules/pad/binds).
+*
+* Off until a pad's button is pressed (or a stick pushed): a keyboard and mouse player sees no change. Then, each
+* frame, the pad is in one of four places (M.context):
+*
+*   field   you're in the world. The sticks are the game's (move, camera); every button is XIHQ's: confirm targets
+*           and acts (talk, attack, a player's menu), cancel untargets, the D-pad cycles targets and party, L2 / R2
+*           hold the cross hotbar (modules/pad/xbar), Start the Main Menu. The game never sees them, so none of its
+*           own menus open (the command menu on confirm, its macro palettes on L2 / R2, its main menu).
+*   windows one of XIHQ's windows has the pad (Start, Select, or one opening while you use the pad): the D-pad and left
+*           stick move between its buttons, confirm presses one, X is its right-click, cancel closes it
+*           (modules/pad/nav). The game sees nothing of the pad.
+*   game    one of the game's own menus or an event has the keys (keys.bypass: NPC talk, a choice, Yes / No, the K.O.
+*           box, the game's own main menu): the pad is the keyboard there, as XIHQ knows it: D-pad / left stick the
+*           arrow keys, confirm Enter, cancel Esc. XIHQ's own boxes over them follow those keys as they follow the
+*           keyboard's.
+*   off     XIHQ is off (classic mode), its windows are off, or you're not in the world: the pad is the game's own.
+*
+* What the game reads is written in the input events (xinput_state, dinput_button): buttons XIHQ takes are taken
+* out there. A DirectInput press the game saw always gets its release.
+--]]
+
+local input = require('modules.pad.input');
+local debug = require('lib.debug');
+local ffi   = require('ffi');
+
+pcall(ffi.cdef, [[
+typedef struct { uint16_t wButtons; uint8_t bLeftTrigger; uint8_t bRightTrigger;
+    int16_t sThumbLX; int16_t sThumbLY; int16_t sThumbRX; int16_t sThumbRY; } xihq_xinput_gamepad;
+typedef struct { uint32_t dwPacketNumber; xihq_xinput_gamepad Gamepad; } xihq_xinput_state;
+]]);
+
+local M = { S = nil, on = false, context = 'off' };
+M.input = input;
+
+M.TAP = 0.45;            -- seconds: a shoulder button let go within this, with nothing else pressed, is a tap
+M.XI_FRESH = 0.5;        -- seconds an XInput state counts as the pad's (the game polls every frame)
+M.DI_AFTER_XI = 2;       -- seconds after XInput input that DirectInput is ignored (one pad read both ways)
+M.STICK_KEYS = 0.55;     -- the left stick past this is an arrow key (game) or a D-pad press (windows)
+
+-- Seams: set by XIHQ (modules/pad/wire), stand-ins in tests.
+M.sys = {
+    now = os.clock,
+    on = function () return false; end,         -- XIHQ on and its windows on, logged in, in the world
+    bypass = function () return false; end,     -- a game menu, an event or its chat line has the keys
+    tap = function () end,                      -- (dik, polls) a key pressed for the game
+    act = function () end,                      -- (id, ctx) an action (modules/pad/wire)
+    navWanted = function () return false; end,  -- a window of XIHQ's wants the pad (opened while it's in use)
+};
+
+local L = {
+    xi = nil,     -- { b, ax, t }: the XInput pad as last polled
+    di = { b = {}, ax = {}, t = nil, ranges = {}, passed = {} },
+    fake = {},    -- name -> { v, till }: the test driver's
+    b = {}, ax = {}, prev = {},
+    downAt = {}, used = {},
+    keys = {},    -- dik -> true: keys held for the game this frame (context game)
+};
+M.L = L;
+
+local function log(...) if debug.on then debug.log(...); end end
+
+-- ---------------------------------------------------------------- reading the pad
+
+---The pad the game reads by XInput, polled (b, ax from input.fromXInput).
+function M.fromXInput(b, ax)
+    L.xi = { b = b, ax = ax, t = M.sys.now() };
+    M.xiPolls = (M.xiPolls or 0) + 1;
+end
+
+---A DirectInput field changed (its offset, its value).
+function M.fromDInput(ofs, value)
+    local profile = (M.S and rawget(M.S, 'profile')) or 'standard';
+    if profile == 'auto' or not input.PROFILES[profile] then profile = 'standard'; end
+    local now = M.sys.now();
+    local di = L.di;
+    if ofs == input.DI_POV then
+        for _, d in ipairs({ 'up', 'down', 'left', 'right' }) do di.b[d] = nil; end
+        for d in pairs(input.povDirs(value)) do di.b[d] = true; end
+        di.t = now;
+        return 'pov';
+    end
+    local btn = input.diButton(profile, ofs);
+    if btn then
+        di.b[btn] = (tonumber(value) or 0) >= 0x80 or nil;
+        di.t = now;
+        return btn;
+    end
+    local axis = input.DI_AXIS[ofs];
+    local to = axis and input.PROFILES[profile].axes[axis];
+    if to then
+        di.ranges[axis] = di.ranges[axis] or {};
+        local v = input.axisValue(di.ranges[axis], value);
+        if to == 'ly' or to == 'ry' then v = -v; end   -- DirectInput's Y grows downward
+        di.ax[to] = v;
+        di.t = now;
+        return to;
+    end
+    return nil;
+end
+
+---The test driver holds a button or axis (name: input.name; v: 1 for a button, -1..1 an axis) for secs.
+function M.fake(name, v, secs)
+    local n = input.name(name);
+    if not n then return false, ('no pad button or stick "%s"'):format(tostring(name)); end
+    L.fake[n] = { v = v or 1, till = M.sys.now() + (secs or 0.12) };
+    return true;
+end
+
+---Every button and axis the test driver holds let go.
+function M.unfake() L.fake = {}; end
+
+local function fakeSrc(now)
+    local b, ax = {}, {};
+    for n, f in pairs(L.fake) do
+        if now >= f.till then L.fake[n] = nil;
+        elseif input.IS_BUTTON[n] then b[n] = f.v ~= 0;
+        else ax[n] = f.v; end
+    end
+    return { b = b, ax = ax };
+end
+M.fakeSrc = function () return fakeSrc(M.sys.now()); end
+
+-- ---------------------------------------------------------------- what the game sees
+
+---Which buttons the game doesn't see now (a set), and whether the sticks are kept from it too.
+function M.hidden()
+    local c = M.context;
+    if M.capturing then c = 'windows'; end
+    if c == 'off' or not M.on then return {}, false; end
+    local all = {};
+    for _, b in ipairs(input.BUTTONS) do all[b] = true; end
+    if c == 'field' then return all, false; end
+    return all, true;   -- windows (XIHQ's), game (the pad is the keyboard there)
+end
+
+---xinput_state: the pad read; the game's copy (e.state_modified) without what XIHQ takes, the test driver's added.
+function M.xinput_state(e)
+    local raw = e.state;
+    if raw == nil then return; end
+    local okR, g = pcall(function () return ffi.cast('xihq_xinput_state*', raw).Gamepad; end);
+    if not okR or g == nil then return; end
+    local b, ax = input.fromXInput(g.wButtons, g.bLeftTrigger, g.bRightTrigger, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY);
+    M.fromXInput(b, ax);
+    local out = e.state_modified;
+    if out == nil then return; end
+    pcall(function ()
+        local og = ffi.cast('xihq_xinput_state*', out).Gamepad;
+        local f = fakeSrc(M.sys.now());
+        if next(f.b) or next(f.ax) then input.addXInput(og, f.b, f.ax); end
+        local hide, sticks = M.hidden();
+        input.maskXInput(og, hide, sticks);
+    end);
+end
+
+---dinput_button: one field of a DirectInput pad. True when the game isn't to see it.
+function M.dinput_button(e)
+    local ofs, value = tonumber(e.button), tonumber(e.state);
+    if not ofs then return false; end
+    if L.xi and M.sys.now() - L.xi.t < M.DI_AFTER_XI then return false; end   -- an XInput pad: read there
+    local what = M.fromDInput(ofs, value);
+    if not what then return false; end
+    local hide, sticks = M.hidden();
+    local isAxis = input.IS_AXIS[what];
+    local passed = L.di.passed;
+    local pressing;
+    if what == 'pov' then pressing = next(input.povDirs(value)) ~= nil;
+    elseif isAxis then pressing = nil;
+    else pressing = (value or 0) >= 0x80; end
+    local take;
+    if isAxis then
+        take = sticks;
+    elseif what == 'pov' then
+        take = hide.up == true;
+    else
+        take = hide[what] == true;
+    end
+    if pressing == false and passed[ofs] then take = false; end   -- a press the game saw gets its release
+    if pressing ~= nil then passed[ofs] = (not take and pressing) or nil; end
+    if take and isAxis then
+        -- (kept as its centre, not blocked: a stick held as it was taken would stay held for the game)
+        local r = L.di.ranges[input.DI_AXIS[ofs]];
+        if r and pcall(function () e.state = (r.lo or 0) < 0 and 0 or ((r.hi or 0) > 255 and 32767 or 127); end) then
+            return false;
+        end
+    end
+    return take == true;
+end
+
+---dinput_state: the pad's whole state as the game polls it; its hat (the D-pad) centred while XIHQ takes it.
+function M.dinput_state(e)
+    if not M.on then return; end
+    if L.xi and M.sys.now() - L.xi.t < M.DI_AFTER_XI then return; end
+    local hide = M.hidden();
+    if hide.up then pcall(function () e.pov = -1; end); end
+end
+
+-- ---------------------------------------------------------------- the frame
+
+M.CTX_LOG = nil;
+
+---Where the pad is now (see the top of this file).
+function M.whereNow()
+    if not M.on then return 'off'; end
+    local okOn, on = pcall(M.sys.on);
+    if not okOn or not on then return 'off'; end
+    local nav = M.nav;
+    if nav and nav.wants() then return 'windows'; end
+    local okB, by = pcall(M.sys.bypass);
+    if okB and by then return 'game'; end
+    return 'field';
+end
+
+-- the order presses are handled in a frame: the triggers first (a face button pressed with L2 is the cross hotbar's)
+-- (the modifiers first: a chord pressed in one frame reads as the chord)
+local ORDER = { 'l2', 'r2', 'l1', 'r1' };
+for _, n in ipairs(input.BUTTONS) do
+    if n ~= 'l2' and n ~= 'r2' and n ~= 'l1' and n ~= 'r1' then ORDER[#ORDER + 1] = n; end
+end
+
+local GAME_KEYS = { up = 0xC8, down = 0xD0, left = 0xCB, right = 0xCD, a = 0x1C, b = 0x01 };
+
+local function anyInput(b, ax)
+    if next(b) then return true; end
+    for _, k in ipairs({ 'lx', 'ly', 'rx', 'ry' }) do if math.abs(ax[k] or 0) > input.STICK_DEAD then return true; end end
+    return false;
+end
+
+---The buttons pressed this frame and let go (sets), from the pad's state now.
+local function edges(b)
+    local pressed, released = {}, {};
+    for _, n in ipairs(input.BUTTONS) do
+        if b[n] and not L.prev[n] then pressed[n] = true; end
+        if L.prev[n] and not b[n] then released[n] = true; end
+    end
+    return pressed, released;
+end
+
+M.binds = nil;   -- modules/pad/binds (set in init)
+M.xbar = nil;    -- modules/pad/xbar
+M.nav = nil;     -- modules/pad/nav
+
+---A press in the field: what it does, by the shoulder buttons held with it.
+local function fieldPress(n, b, pressed)
+    local binds, xbar = M.binds, M.xbar;
+    -- L1 and R1 pressed in one frame: the pair was read with L1
+    if n == 'r1' and pressed and pressed.l1 and not (b.l2 or b.r2) then return nil; end
+    -- the cross hotbar: L2 / R2 held
+    if (b.l2 or b.r2) and n ~= 'l2' and n ~= 'r2' then
+        local mod = b.l2 and 'l2' or 'r2';
+        local id = binds.find(mod .. '+' .. n) or binds.find((mod == 'l2' and 'r2' or 'l2') .. '+' .. n);
+        if id and (n == 'l1' or n == 'r1' or n == 'select' or n == 'start' or n == 'l3' or n == 'r3') then
+            return id;
+        end
+        if xbar and xbar.press(n) then return nil; end
+        return id;
+    end
+    if n == 'l2' or n == 'r2' then
+        if xbar then xbar.trigger(n, true, b); end
+        return nil;
+    end
+    for _, mod in ipairs({ 'l1', 'r1' }) do
+        if b[mod] and n ~= mod then
+            L.used[mod] = true;
+            if n == 'l1' or n == 'r1' then L.used[n] = true; end   -- L1 + R1: neither is a tap
+            local id = binds.find(binds.chord(mod, n));
+            if id then return id; end
+            if mod == 'r1' and xbar and xbar.pickSet(n) then return nil; end   -- R1 + a button: that cross hotbar set
+            return nil;
+        end
+    end
+    if n == 'l1' or n == 'r1' then
+        L.used[n] = nil;   -- a tap, or a modifier: known when it's let go
+        return nil;
+    end
+    return binds.find(n);
+end
+
+local function fieldRelease(n, b, now)
+    if n == 'l2' or n == 'r2' then
+        if M.xbar then M.xbar.trigger(n, false, b); end
+        return nil;
+    end
+    if (n == 'l1' or n == 'r1') and not L.used[n] and not b.l2 and not b.r2 then
+        local other = n == 'l1' and 'r1' or 'l1';
+        if not b[other] and now - (L.downAt[n] or now) <= M.TAP then return M.binds.find(n); end
+    end
+    return nil;
+end
+
+-- ---------------------------------------------------------------- picking a button (the Controller page)
+
+---Listens for the next button (or pair) pressed for a control.
+function M.startCapture(id)
+    M.capturing, M.captureNote, L.capMods = id, nil, nil;
+end
+
+local MODS = { l1 = true, r1 = true, l2 = true, r2 = true };
+
+-- A press while picking: a button with the shoulder held before it, or a shoulder let go alone.
+local function capture(pressed, released, b)
+    local binds = M.binds;
+    local function done(key)
+        local id = M.capturing;
+        M.capturing, L.capMods = nil, nil;
+        if key == nil then M.captureNote = 'Kept as it was.'; return; end
+        local moved = binds.assign(id, key);
+        local fam = M.family and M.family() or 'xbox';
+        M.captureNote = moved and ('%s is on %s now; %s has none.'):format(binds.byId[id].label, binds.label(binds.chord(key) or '', fam), moved)
+            or nil;
+    end
+    if pressed.start then done(nil); return; end
+    if pressed.select then done(''); return; end
+    for _, n in ipairs(input.BUTTONS) do
+        if pressed[n] then
+            if MODS[n] then
+                L.capMods = L.capMods or {};
+                L.capMods[n] = { alone = true };
+                for m in pairs(L.capMods) do if m ~= n then L.capMods[m].alone = false; end end
+            else
+                local mod;
+                for _, m in ipairs({ 'l2', 'r2', 'l1', 'r1' }) do if b[m] then mod = m; break; end end
+                done(mod and (mod .. '+' .. n) or n);
+                return;
+            end
+        end
+    end
+    for m in pairs(L.capMods or {}) do
+        if released[m] then
+            local other;
+            for o in pairs(L.capMods) do if o ~= m and b[o] then other = o; end end
+            if other then done(other .. '+' .. m); return; end   -- L1 held, R1 pressed and let go: L1+R1
+            if L.capMods[m].alone and m ~= 'l2' and m ~= 'r2' then done(m); return; end
+            L.capMods[m] = nil;
+        end
+    end
+end
+
+---Every frame (d3d_present, before the windows are drawn).
+function M.tick()
+    M.ticks = (M.ticks or 0) + 1;
+    local now = M.sys.now();
+    local xi = (L.xi and now - L.xi.t < M.XI_FRESH) and L.xi or nil;
+    local b, ax = input.merge(xi, L.di, fakeSrc(now));
+    L.b, L.ax = b, ax;
+    if not M.on and anyInput(b, ax) and (not M.S or rawget(M.S, 'enabled') ~= false) then
+        M.on = true;
+        M.seenVia = xi and 'XInput' or (next(L.fake) and 'test') or 'DirectInput';
+        log('pad: controller mode on (%s)', M.seenVia);
+        if M.onStart then pcall(M.onStart, M.seenVia); end
+    end
+    if M.S and rawget(M.S, 'enabled') == false then M.on = false; end
+    local was = M.context;
+    M.context = M.whereNow();
+    if M.context ~= was then
+        log('pad: %s -> %s', was, M.context);
+        L.keys = {};
+        if M.xbar then M.xbar.reset(); end
+        if M.nav and was == 'windows' then M.nav.leave(); end
+        if M.nav and M.context == 'windows' then M.nav.enter(); end
+    end
+    local pressed, released = edges(b);
+    for n in pairs(pressed) do L.downAt[n] = now; end
+    if M.capturing then
+        capture(pressed, released, b);
+        L.prev = b;
+        return {};
+    end
+    local ctx = M.context;
+    local fire = {};
+    if ctx == 'field' then
+        for _, n in ipairs(ORDER) do
+            if pressed[n] then local id = fieldPress(n, b, pressed); if id then fire[#fire + 1] = id; end end
+        end
+        for _, n in ipairs(input.BUTTONS) do
+            if released[n] then local id = fieldRelease(n, b, now); if id then fire[#fire + 1] = id; end end
+        end
+    elseif ctx == 'game' then
+        -- the keyboard's keys, held while the button (or the left stick) is
+        local keys = {};
+        local st = input.stickDirs(ax.lx or 0, ax.ly or 0, M.STICK_KEYS);
+        for n, k in pairs(GAME_KEYS) do if b[n] or st[n] then keys[k] = true; end end
+        L.keys = keys;
+    elseif ctx == 'windows' then
+        M.nav.frame(b, ax, pressed, released);
+    end
+    L.prev = b;
+    for _, id in ipairs(fire) do
+        log('pad: %s', id);
+        local ok, err = pcall(M.sys.act, id, ctx);
+        if not ok then debug.log('pad: %s failed: %s', id, tostring(err)); end
+    end
+    return fire;
+end
+
+---key_state, before XIHQ reads the keys: the pad's keys (context game), as the keyboard's.
+function M.keyState(p)
+    if M.context ~= 'game' then return; end
+    for k in pairs(L.keys) do p[k] = 0x80; end
+end
+
+---The pad's state now (b, ax).
+function M.state() return L.b, L.ax; end
+
+---Whether controller mode is on (a pad has been used).
+function M.active() return M.on == true; end
+
+function M.reset()
+    L.xi, L.di = nil, { b = {}, ax = {}, t = nil, ranges = {}, passed = {} };
+    L.fake, L.b, L.ax, L.prev, L.downAt, L.used, L.keys = {}, {}, {}, {}, {}, {}, {};
+    M.on, M.context = false, 'off';
+end
+
+return M;

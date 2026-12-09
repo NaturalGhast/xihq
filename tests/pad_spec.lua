@@ -1,0 +1,378 @@
+-- Tests for controller mode (modules/pad): the pad read, its contexts, binds, the cross hotbar, the test driver's steps.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+local function near(a, b, what)
+    if math.abs(a - b) > 0.02 then error(('%s: expected ~%s, got %s'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+_G.AshitaCore = { GetInstallPath = function () return '.\\'; end };
+local ffi = require('ffi');
+local input = require('modules.pad.input');
+local binds = require('modules.pad.binds');
+local xbar = require('modules.pad.xbar');
+local pad = require('modules.pad.init');
+
+-- ---------------------------------------------------------------- the pad read
+
+test('XInput buttons, triggers and sticks by position', function ()
+    local b, ax = input.fromXInput(0x1000 + 0x0001 + 0x0100, 200, 10, 32767, -32768, 0, 16000);
+    eq(b.a, true, 'A'); eq(b.up, true, 'up'); eq(b.l1, true, 'LB'); eq(b.b, nil, 'B');
+    eq(b.l2, true, 'LT past 30'); eq(b.r2, nil, 'RT under 30');
+    near(ax.lx, 1, 'lx'); near(ax.ly, -1, 'ly'); near(ax.ry, 0.49, 'ry');
+end);
+
+test('the game copy: buttons taken out, sticks kept or zeroed, test presses added', function ()
+    ffi.cdef('typedef struct { uint16_t wButtons; uint8_t bLeftTrigger; uint8_t bRightTrigger; int16_t sThumbLX; int16_t sThumbLY; int16_t sThumbRX; int16_t sThumbRY; } t_gp;');
+    local g = ffi.new('t_gp');
+    g.wButtons, g.bLeftTrigger, g.sThumbLX = 0x1000 + 0x0010, 255, 9000;
+    input.maskXInput(g, { a = true, l2 = true }, false);
+    eq(g.wButtons, 0x0010, 'A gone, Start kept'); eq(g.bLeftTrigger, 0, 'LT gone'); eq(g.sThumbLX, 9000, 'stick kept');
+    input.maskXInput(g, {}, true);
+    eq(g.sThumbLX, 0, 'stick zeroed');
+    input.addXInput(g, { y = true }, { lx = 0.5 });
+    eq(bit.band(g.wButtons, 0x8000), 0x8000, 'Y added'); eq(g.sThumbLX, 16383, 'lx added');
+end);
+
+test('DirectInput: buttons by profile, the hat, axis ranges learned', function ()
+    eq(input.diButton('standard', 48), 'x', 'PlayStation Square'); eq(input.diButton('standard', 49), 'a', 'Cross');
+    eq(input.diButton('switch', 48), 'a', 'Switch B (bottom)'); eq(input.diButton('standard', 57), 'start', 'Options');
+    eq(input.diButton('standard', 61), 'select', 'touchpad');
+    local d = input.povDirs(9000); eq(d.right, true, 'hat right');
+    d = input.povDirs(4500); eq(d.up and d.right, true, 'hat up-right');
+    eq(next(input.povDirs(-1)), nil, 'centred'); eq(next(input.povDirs(65535)), nil, 'centred (65535)');
+    local r = {};
+    near(input.axisValue(r, 32767), 0, 'mid of 0..65535'); near(input.axisValue(r, 65535), 1, 'top');
+    local r2 = {};
+    near(input.axisValue(r2, -128), -1, 'signed low'); near(input.axisValue(r2, 127), 1, 'signed high');
+end);
+
+test('names and aliases', function ()
+    eq(input.name('Cross'), 'a'); eq(input.name('RB'), 'r1'); eq(input.name('touchpad'), 'select'); eq(input.name('lx'), 'lx');
+    eq(input.name('nope'), nil);
+end);
+
+-- ---------------------------------------------------------------- binds
+
+local padS = { binds = {} };
+binds.init(padS, function () end);
+
+test('chords spelt one way, and found', function ()
+    eq(binds.chord('r1+l1'), 'l1+r1'); eq(binds.chord('L1', 'X'), 'l1+x'); eq(binds.chord('x', 'l1'), 'l1+x');
+    eq(binds.chord('a+b'), nil, 'no shoulder: not a bind'); eq(binds.chord('l2', 'r1'), 'l2+r1');
+    eq(binds.find('a'), 'confirm'); eq(binds.find('l1+r1'), 'heal'); eq(binds.find('r2+r1'), 'enemy_next', 'R2 answers as L2');
+    eq(binds.find('start'), 'menu');
+end);
+
+test('moving a control takes the button from another', function ()
+    local moved = binds.assign('jump', 'x');
+    eq(moved, "Target's menu / Map", 'sub lost X'); eq(binds.find('x'), 'jump'); eq(binds.keyFor('sub'), '');
+    binds.reset();
+    eq(binds.find('x'), 'sub'); eq(binds.find('y'), 'jump');
+end);
+
+test('labels by kind of pad', function ()
+    eq(binds.label('l1+x', 'xbox'), 'LB + X'); eq(binds.label('l1+x', 'ps'), 'L1 + Square'); eq(binds.label('up', 'ps'), 'D-pad Up');
+end);
+
+-- ---------------------------------------------------------------- the cross hotbar's hold
+
+local used = {};
+local clock = 0;
+xbar.sys.now = function () return clock; end
+xbar.sys.use = function (set, n) used[#used + 1] = set .. ':' .. n; return true; end
+local xS = {};
+xbar.init(xS, function () end);
+
+test('L2 and R2: their eights, expanded holds', function ()
+    xbar.reset();
+    xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L');
+    eq(xbar.slotFor('L', 'up'), 1); eq(xbar.slotFor('L', 'x'), 8); eq(xbar.slotFor('R', 'a'), 15);
+    xbar.trigger('r2', true, { l2 = true, r2 = true }); eq(xbar.side, 'LR', 'L2 then R2');
+    eq(xbar.slotFor('LR', 'up'), 17);
+    xbar.trigger('r2', false, { l2 = true }); eq(xbar.side, 'L', 'R2 let go: L2 again');
+    xbar.trigger('l2', false, {}); eq(xbar.side, nil);
+    xbar.trigger('r2', true, { r2 = true }); xbar.trigger('l2', true, { l2 = true, r2 = true }); eq(xbar.side, 'RL');
+    xbar.trigger('r2', false, { l2 = true }); eq(xbar.side, 'L', 'the first let go: the other\'s own');
+    xbar.trigger('l2', false, {}); eq(xbar.side, nil);
+end);
+
+test('expanded hold off; double tap on', function ()
+    xbar.reset();
+    xS.xb_expanded, xS.xb_double = false, true;
+    clock = 10;
+    xbar.trigger('l2', true, { l2 = true }); xbar.trigger('r2', true, { l2 = true, r2 = true });
+    eq(xbar.side, 'L', 'no expanded hold');
+    xbar.trigger('r2', false, { l2 = true }); xbar.trigger('l2', false, {});
+    clock = 10.2;
+    xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'LL', 'a double tap');
+    xbar.trigger('l2', false, {});
+    clock = 11;
+    xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L', 'too slow: L2');
+    xbar.trigger('l2', false, {});
+    xS.xb_expanded, xS.xb_double = nil, nil;
+end);
+
+test('a slot pressed uses that slot of the set shown; R1 picks a set', function ()
+    xbar.reset(); used = {};
+    xbar.setSet(3);
+    xbar.trigger('r2', true, { r2 = true });
+    eq(xbar.press('b'), true); eq(used[1], 'x3:14', 'R2 + B: slot 14 of set 3');
+    xbar.trigger('r2', false, {});
+    eq(xbar.press('b'), false, 'no trigger: not the bar\'s');
+    xbar.pickSet('down'); eq(xbar.set(), 3, 'down is the third'); xbar.pickSet('x'); eq(xbar.set(), 8);
+    xbar.step(1); eq(xbar.set(), 1, 'wraps');
+end);
+
+-- ---------------------------------------------------------------- controller mode
+
+local fired = {};
+local state = { on = true, bypass = false };
+local now = 100;
+pad.sys.now = function () return now; end
+pad.sys.on = function () return state.on; end
+pad.sys.bypass = function () return state.bypass; end
+pad.sys.act = function (id, ctx) fired[#fired + 1] = id .. '@' .. ctx; end
+pad.binds, pad.xbar = binds, xbar;
+local navState = { here = false, frames = 0 };
+pad.nav = { wants = function () return navState.here; end, enter = function () end, leave = function () end,
+    frame = function () navState.frames = navState.frames + 1; end };
+pad.S = {};
+
+-- A frame with these buttons held (from XInput).
+local function frame(held, axes)
+    local b = {};
+    for _, n in ipairs(held or {}) do b[n] = true; end
+    pad.fromXInput(b, axes or { lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0 });
+    now = now + 0.016;
+    return pad.tick();
+end
+
+test('off until a pad is used; keyboard players see nothing', function ()
+    pad.reset();
+    frame({});
+    eq(pad.on, false, 'no input: off'); eq(pad.context, 'off');
+    local hide = pad.hidden(); eq(next(hide), nil, 'nothing taken');
+    frame({ 'a' });
+    eq(pad.on, true, 'a press: on'); eq(pad.context, 'field');
+    frame({});
+end);
+
+test('field: buttons act, taps, chords; the game sees no button, the sticks pass', function ()
+    fired = {};
+    frame({ 'a' }); frame({});
+    eq(fired[1], 'confirm@field');
+    frame({ 'l1' }); frame({});
+    eq(fired[2], 'autorun@field', 'L1 tapped');
+    frame({ 'l1' }); frame({ 'l1', 'x' }); frame({ 'l1' }); frame({});
+    eq(fired[3], 'win_inventory@field', 'L1 + X'); eq(fired[4], nil, 'L1 used: no auto-run on its release');
+    frame({ 'l1' }); frame({ 'l1', 'r1' }); frame({});
+    eq(fired[4], 'heal@field', 'L1 + R1');
+    frame({ 'l1', 'x' }); frame({});
+    eq(fired[5], 'win_inventory@field', 'L1 + X in one frame'); eq(fired[6], nil);
+    frame({ 'l1', 'r1' }); frame({});
+    eq(fired[6], 'heal@field', 'L1 + R1 in one frame'); eq(fired[7], nil, 'once, and no tap on release');
+    local hide, sticks = pad.hidden();
+    eq(hide.a and hide.start and hide.l2, true, 'buttons taken'); eq(sticks, false, 'sticks the game\'s');
+end);
+
+test('field: L2 held is the cross hotbar; L2 + R1 the next enemy', function ()
+    fired, used = {}, {};
+    xbar.setSet(1);
+    frame({ 'l2' }); eq(xbar.side, 'L');
+    frame({ 'l2', 'a' }); eq(used[1], 'x1:7', 'L2 + A: slot 7');
+    frame({ 'l2' }); frame({ 'l2', 'r1' }); eq(fired[1], 'enemy_next@field');
+    frame({}); eq(xbar.side, nil, 'let go');
+    frame({ 'l2', 'up' }); eq(used[2], 'x1:1', 'pressed in the same frame');
+    frame({});
+end);
+
+test('game: the pad is the keyboard (arrows, Enter, Esc); every button and the sticks kept from the game', function ()
+    state.bypass = true;
+    frame({ 'down', 'a' });
+    eq(pad.context, 'game');
+    local p = ffi.new('uint8_t[256]');
+    pad.keyState(p);
+    eq(p[0xD0], 0x80, 'Down'); eq(p[0x1C], 0x80, 'Enter'); eq(p[0x01], 0, 'no Esc');
+    frame({}, { lx = 0, ly = -0.9, rx = 0, ry = 0, lt = 0, rt = 0 });
+    p = ffi.new('uint8_t[256]'); pad.keyState(p);
+    eq(p[0xD0], 0x80, 'the stick down: Down');
+    local _, sticks = pad.hidden(); eq(sticks, true);
+    frame({});
+    state.bypass = false;
+    frame({}); eq(pad.context, 'field');
+    p = ffi.new('uint8_t[256]'); pad.keyState(p); eq(p[0xD0], 0, 'field: no keys');
+end);
+
+test('windows: the nav has the pad; nothing fires in the field', function ()
+    fired = {}; navState.here = true; navState.frames = 0;
+    frame({ 'a' }); frame({});
+    eq(pad.context, 'windows'); eq(navState.frames >= 2, true, 'nav fed'); eq(fired[1], nil, 'no field action');
+    navState.here = false;
+    frame({});
+    eq(pad.context, 'field');
+end);
+
+test('XIHQ off: the pad is the game\'s', function ()
+    state.on = false;
+    frame({ 'a' });
+    eq(pad.context, 'off'); local h = pad.hidden(); eq(next(h), nil);
+    frame({}); state.on = true; frame({});
+end);
+
+test('DirectInput: a press the game saw gets its release', function ()
+    pad.reset(); pad.S = { profile = 'standard' };
+    state.on = true;
+    -- XIHQ off: Cross reaches the game
+    state.on = false;
+    eq(pad.dinput_button({ button = 49, state = 0x80 }), false, 'off: the game gets it');
+    now = now + 0.02; pad.tick();   -- (a press: controller mode on, but XIHQ is off)
+    state.on = true;
+    now = now + 0.02; pad.tick();
+    eq(pad.context, 'field');
+    eq(pad.dinput_button({ button = 49, state = 0 }), false, 'its release still reaches the game');
+    eq(pad.dinput_button({ button = 49, state = 0x80 }), true, 'a new press in the field: taken');
+    eq(pad.dinput_button({ button = 49, state = 0 }), true, 'and its release');
+end);
+
+test('a button picked for a control: plain, with a shoulder, a shoulder alone; Start cancels', function ()
+    pad.reset(); pad.S = {}; binds.reset();
+    frame({ 'a' }); frame({});
+    pad.startCapture('jump');
+    frame({ 'l1' }); frame({ 'l1', 'b' }); frame({});
+    eq(binds.keyFor('jump'), 'l1+b', 'L1 + B');
+    pad.startCapture('jump');
+    frame({ 'r1' }); frame({});
+    eq(binds.keyFor('jump'), 'r1', 'R1 alone');
+    pad.startCapture('jump');
+    frame({ 'start' }); frame({});
+    eq(binds.keyFor('jump'), 'r1', 'kept'); eq(pad.captureNote, 'Kept as it was.');
+    binds.reset();
+end);
+
+-- ---------------------------------------------------------------- cross hotbar slots in the hotbar sets
+
+test('cross hotbar sets are kept beside the bars, per job', function ()
+    local hb = require('modules.ui.hotbars');
+    local S = {};
+    hb.init(S, function () end);
+    hb.jobs = function () return 1, 3; end   -- WAR / WHM
+    package.loaded['modules.ui.game'] = package.loaded['modules.ui.game'] or { JOBS = { 'WAR', 'MNK', 'WHM' },
+        me = function () return { job = 1, sub = 3 }; end };
+    eq(hb.key('x2', 5), 'x2s5');
+    hb.put('x2', 5, { kind = 'ma', id = 1, name = 'Cure' });
+    eq(hb.get('x2', 5).name, 'Cure');
+    eq(rawget(S.hotbar_sets.WAR_WHM, 'x2s5').name, 'Cure', 'in the pair\'s set');
+    eq(hb.get(2, 5), nil, 'not bar 2');
+    hb.clearCross(2);
+    eq(hb.get('x2', 5), nil, 'cleared');
+end);
+
+-- ---------------------------------------------------------------- test driver steps
+
+local steps = require('modules.testdrive.steps');
+
+test('pad, stick, check and waitfor steps parse', function ()
+    local s = steps.line('pad l2+a 0.3');
+    eq(s.op, 'pad'); eq(s.buttons[1], 'l2'); eq(s.buttons[2], 'a'); eq(s.hold, 0.3);
+    eq(steps.line('pad cross').buttons[1], 'a', 'alias');
+    s = steps.line('stick ly -1 2'); eq(s.axis, 'ly'); eq(s.value, -1); eq(s.hold, 2);
+    s = steps.line('check window inventory open'); eq(s.check.what, 'window'); eq(s.check.args[2], 'open');
+    s = steps.line('waitfor 3 context windows'); eq(s.secs, 3); eq(s.check.args[1], 'windows');
+    s = steps.line('check target Moogle Gaz'); eq(s.check.args[1], 'Moogle Gaz');
+    local _, why = steps.line('pad zz'); eq(why ~= nil, true, 'unknown button');
+    _, why = steps.line('stick lx 3'); eq(why ~= nil, true, 'out of range');
+    _, why = steps.line('check flavour sweet'); eq(why ~= nil, true, 'unknown check');
+    _, why = steps.line('check window inventory ajar'); eq(why ~= nil, true, 'open|closed');
+end);
+
+test('a pad step holds the buttons through the pad, then lets go', function ()
+    local td = require('modules.testdrive.init');
+    local files, written = {}, {};
+    local t = 0;
+    td.sys.now = function () return t; end
+    td.sys.dir = function () return 'td\\'; end
+    td.sys.list = function (dir, ext) local out = {}; for n in pairs(files) do if n:sub(-#ext) == ext then out[#out + 1] = n; end end return out; end
+    td.sys.read = function (p) return files[p:gsub('^td\\', '')]; end
+    td.sys.write = function (p, text) written[p:gsub('^td\\', '')] = text; return true; end
+    td.sys.rename = function (a, b) a, b = a:gsub('^td\\', ''), b:gsub('^td\\', ''); files[b] = files[a]; files[a] = nil; return true; end
+    td.sys.loggedIn = function () return true; end
+    td.sys.player = function () return 'Natghast'; end
+    td.sys.log = function () end
+    local seen = {};
+    local fake = { ticks = 0, xiPolls = 0 };
+    fake.fake = function (n, v) seen[n] = (seen[n] or 0) + 1; end
+    fake.unfake = function () end
+    td.sys.pad = function () return fake; end
+    td.sys.look = function (what) if what == 'context' then return 'field'; end return '?'; end
+    files['p.txt'] = 'char Natghast\npad l2+a 0.1\ncheck context field\n';
+    td.on = true; td.reset();
+    for _ = 1, 40 do t = t + 0.02; fake.ticks = fake.ticks + 1; td.tick(); end
+    local res = written['p.result'] or '';
+    eq(res:find('end pass', 1, true) ~= nil, true, 'passes: ' .. res);
+    eq((seen.l2 or 0) > 2 and (seen.a or 0) > 2, true, 'both held');
+    td.on = false;
+end);
+
+-- ---------------------------------------------------------------- windows: ImGui's nav and the click shim
+
+test('in the windows: ImGui gets the pad, IsItemClicked answers for the nav item, flags put back', function ()
+    local events = {};
+    local io = { ConfigFlags = 0, BackendFlags = 0 };
+    function io:AddKeyEvent(k, down) events[#events + 1] = k .. (down and '+' or '-'); end
+    function io:AddKeyAnalogEvent(k, down, v) events[#events + 1] = k .. (down and '+' or '-'); end
+    local focused = false;
+    local imgui = { GetIO = function () return io; end, IsItemClicked = function () return false; end,
+        IsItemFocused = function () return focused; end, SetNavCursorVisible = function () end };
+    package.loaded['imgui'] = imgui;
+    _G.ImGuiKey_GamepadFaceDown, _G.ImGuiKey_GamepadDpadDown = 637, 641;
+    _G.ImGuiConfigFlags_NavEnableGamepad, _G.ImGuiBackendFlags_HasGamepad = 2, 1;
+    for _, k in ipairs({ 'ImGuiKey_GamepadDpadUp', 'ImGuiKey_GamepadDpadLeft', 'ImGuiKey_GamepadDpadRight',
+        'ImGuiKey_GamepadLStickLeft', 'ImGuiKey_GamepadLStickRight', 'ImGuiKey_GamepadLStickUp', 'ImGuiKey_GamepadLStickDown' }) do
+        _G[k] = 700 + #k;
+    end
+    package.loaded['modules.pad.nav'] = nil;
+    local nav = require('modules.pad.nav');
+    local closed = 0;
+    local wm = { stack = { 'inventory' }, defs = { inventory = {} }, isOpen = function () return true; end,
+        escape = function () closed = closed + 1; return true; end };
+    nav.sys.wm = function () return wm; end
+    nav.sys.W = function () return {}; end
+    nav.shim();
+    eq(nav.go(), true); eq(wm.focusNext, 'inventory'); eq(nav.wants(), true);
+    nav.enter();
+    eq(io.ConfigFlags, 2, 'gamepad nav on'); eq(io.BackendFlags, 1, 'has a gamepad');
+    nav.frame({ down = true, a = true }, {}, { a = true, down = true }, {});
+    eq(events[1] ~= nil, true, 'keys fed');
+    eq(imgui.IsItemClicked(0), false, 'not on the nav item');
+    focused = true;
+    eq(imgui.IsItemClicked(0), true, 'confirm: a click on the nav item');
+    eq(imgui.IsItemClicked(1), false, 'not a right-click');
+    nav.frame({}, {}, { b = true }, {});
+    eq(closed, 1, 'cancel: Esc for the windows');
+    eq(imgui.IsItemClicked(0), false, 'the press is over');
+    nav.leave();
+    eq(io.ConfigFlags, 0, 'nav flag back'); eq(io.BackendFlags, 0);
+    nav.away();
+    eq(imgui.IsItemClicked(0), false, 'away: as before');
+    nav.unshim();
+end);
+
+test('Start: the Main Menu lists the windows, then the System lines', function ()
+    package.loaded['modules.ui.windows.padmenu'] = nil;
+    local pm = require('modules.ui.windows.padmenu');
+    pm.wm = { open = function () end, close = function () end, defs = {} };
+    local names = {};
+    for i, it in ipairs(pm.items()) do names[it[1]] = i; end
+    eq(names['Inventory'] ~= nil, true); eq(names['Controller'] ~= nil, true);
+    eq(names['Exit Game'] ~= nil, true, 'the System menu lines');
+    eq(names['Inventory'] < names['Exit Game'], true);
+end);
+
+return results;

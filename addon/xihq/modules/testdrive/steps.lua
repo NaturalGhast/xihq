@@ -6,6 +6,7 @@
 --]]
 
 local dik = require('modules.keys.dik');
+local padin = require('modules.pad.input');
 
 local M = {};
 
@@ -21,7 +22,36 @@ M.USAGE = {
     'shot [hide]                  a screenshot (Ashita\'s screenshot plugin), path logged',
     'state                        logs zone, position, target, open game menu',
     'log <text>                   a line in the log',
+    'pad <buttons> [seconds]      pad buttons held, as a pad: a, b, x, y, up..right, l1 r1 l2 r2 l3 r3, start, select (l2+a)',
+    'stick <axis> <-1..1> [secs]  a stick or trigger held: lx ly rx ry lt rt',
+    'check <what> <value>         fails unless: context field|windows|game|off, window <id> open|closed,',
+    '                             target <name>|none, menu <name>|none, xbside L|R|LR|RL|LL|RR|none, xbset <n>,',
+    '                             engaged yes|no, padon yes|no, xbused <slot 1..48>|none (last 10 s);',
+    '                             any: not none',
+    'waitfor <seconds> <check>    until the check passes, or fail after seconds',
 };
+
+M.CHECKS = { context = true, window = true, target = true, menu = true, xbside = true, xbset = true, engaged = true,
+    padon = true, xbused = true };
+
+---'window inventory open' -> { what = 'window', args = { 'inventory', 'open' } }; nil and why.
+function M.check(text)
+    local what, rest = (text or ''):match('^(%S+)%s*(.*)$');
+    if not what then return nil, 'check: what and a value'; end
+    what = what:lower();
+    if not M.CHECKS[what] then return nil, ('check: unknown "%s"'):format(what); end
+    local args = {};
+    for a in rest:gmatch('%S+') do args[#args + 1] = a; end
+    if what == 'window' then
+        if #args ~= 2 or (args[2] ~= 'open' and args[2] ~= 'closed') then return nil, 'check: window <id> open|closed'; end
+    elseif what == 'target' or what == 'menu' then
+        if rest == '' then return nil, ('check: %s <name>|none'):format(what); end
+        args = { rest };
+    elseif #args ~= 1 then
+        return nil, ('check: %s <value>'):format(what);
+    end
+    return { what = what, args = args };
+end
 
 -- key names: XIHQ's own (dik.name), lower case without spaces, and a few more
 local KEY = {};
@@ -101,6 +131,47 @@ function M.line(text)
         return { op = 'shot', hide = rest:lower() == 'hide' };
     elseif word == 'state' then
         return { op = 'state' };
+    elseif word == 'pad' then
+        local names, secs = rest:match('^(%S+)%s*(%S*)$');
+        if not names then return nil, 'pad: buttons [seconds]'; end
+        local list = {};
+        for part in names:gmatch('[^+]+') do
+            local n = padin.name(part);
+            if not n or not padin.IS_BUTTON[n] then return nil, ('pad: unknown button "%s"'):format(part); end
+            list[#list + 1] = n;
+        end
+        local hold = DEFAULT_HOLD;
+        if secs ~= '' then
+            local err;
+            hold, err = seconds(secs, 'pad');
+            if not hold then return nil, err; end
+        end
+        return { op = 'pad', buttons = list, names = names, hold = hold };
+    elseif word == 'stick' then
+        local axis, v, secs = rest:match('^(%S+)%s+(%S+)%s*(%S*)$');
+        local n = axis and padin.name(axis);
+        if not n or not padin.IS_AXIS[n] then return nil, 'stick: lx|ly|rx|ry|lt|rt value [seconds]'; end
+        local value = tonumber(v);
+        if not value or value < -1 or value > 1 then return nil, 'stick: a value from -1 to 1'; end
+        local hold = 0.5;
+        if secs ~= '' then
+            local err;
+            hold, err = seconds(secs, 'stick');
+            if not hold then return nil, err; end
+        end
+        return { op = 'stick', axis = n, value = value, hold = hold };
+    elseif word == 'check' then
+        local c, err = M.check(rest);
+        if not c then return nil, err; end
+        return { op = 'check', check = c };
+    elseif word == 'waitfor' then
+        local secs, crest = rest:match('^(%S+)%s+(.+)$');
+        if not secs then return nil, 'waitfor: seconds check'; end
+        local sv, err = seconds(secs, 'waitfor');
+        if not sv then return nil, err; end
+        local c, cerr = M.check(crest);
+        if not c then return nil, 'waitfor: ' .. cerr; end
+        return { op = 'waitfor', secs = sv, check = c };
     end
     return nil, ('unknown step "%s"'):format(word);
 end

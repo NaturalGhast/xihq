@@ -96,6 +96,29 @@ M.sys = {
         dbg.on = was;
     end,
     say = function () end,   -- set by XIHQ: a line in the chat
+    pad = function () return require('modules.pad.init'); end,
+    ---what a check looks at now (a string to compare, case ignored), for steps.check's kinds
+    look = function (what, arg)
+        local pad = require('modules.pad.init');
+        if what == 'context' then return pad.context; end
+        if what == 'padon' then return pad.on and 'yes' or 'no'; end
+        if what == 'window' then return require('modules.ui.wm').isOpen(arg) and 'open' or 'closed'; end
+        if what == 'xbside' then return require('modules.pad.xbar').side or 'none'; end
+        if what == 'xbset' then return tostring(require('modules.pad.xbar').set()); end
+        if what == 'xbused' then
+            local p = require('modules.pad.xbar').pressed;
+            if not p or require('modules.pad.xbar').sys.now() - p.at > 10 then return 'none'; end
+            return tostring(p.n);
+        end
+        if what == 'engaged' then return require('lib.gamestate').engaged() and 'yes' or 'no'; end
+        if what == 'menu' then local m = require('lib.gamestate').menu(); return m ~= '' and m or 'none'; end
+        if what == 'target' then
+            local t = require('modules.targeting.init').current();
+            if t == 0 then return 'none'; end
+            return AshitaCore:GetMemoryManager():GetEntity():GetName(t) or '?';
+        end
+        return '?';
+    end,
 };
 
 local run;            -- the run going on: { id, stem, steps, i, lines, t0, fails, cur = { step, ... } }
@@ -234,6 +257,64 @@ OPS.shot = {
     end,
 };
 
+-- ---------------------------------------------------------------- the pad
+
+---Whether a check passes now, and what was seen.
+function M.checkNow(c)
+    local arg = c.args[1];
+    local want = (c.what == 'window') and c.args[2] or arg;
+    local okL, seen = pcall(M.sys.look, c.what, arg);
+    if not okL then return false, tostring(seen); end
+    seen = tostring(seen);
+    if tostring(want):lower() == 'any' and c.what ~= 'window' then return seen ~= 'none' and seen ~= '?', seen; end
+    return seen:lower() == tostring(want):lower(), seen;
+end
+
+OPS.check = {
+    start = function (c)
+        local ok, seen = M.checkNow(c.step.check);
+        return ok, ('%s is %s'):format(c.step.check.what, seen);
+    end,
+};
+
+OPS.waitfor = {
+    poll = function (c)
+        local ok, seen = M.checkNow(c.step.check);
+        if ok then return true, ('%s is %s'):format(c.step.check.what, seen); end
+        if c.age >= c.step.secs then return false, ('%s still %s after %g s'):format(c.step.check.what, seen, c.step.secs); end
+    end,
+};
+
+-- pad / stick: held through the pad's own input (modules/pad: as a pad the game reads would be), then let go; done
+-- once the pad has read them let go. Says how often the game itself read an XInput pad meanwhile.
+local function padStart(c)
+    local pad = M.sys.pad();
+    c.ticks0, c.polls0 = pad.ticks or 0, pad.xiPolls or 0;
+end
+local function padPoll(c)
+    local pad = M.sys.pad();
+    local hold = c.step.hold;
+    if not c.released then
+        if c.age < hold then
+            for _, n in ipairs(c.step.buttons or {}) do pad.fake(n, 1, 0.25); end
+            if c.step.axis then pad.fake(c.step.axis, c.step.value, 0.25); end
+            return nil;
+        end
+        pad.unfake();
+        c.released, c.ticksHeld = true, (pad.ticks or 0) - c.ticks0;
+        c.ticks1 = pad.ticks or 0;
+        return nil;
+    end
+    if (pad.ticks or 0) > c.ticks1 then
+        if c.ticksHeld < 2 then return false, ('the pad was read %d times while held'):format(c.ticksHeld); end
+        return true, ('%s held %.2f s over %d frames, the game polled XInput %d times'):format(c.step.names or c.step.axis,
+            hold, c.ticksHeld, (pad.xiPolls or 0) - c.polls0);
+    end
+    if c.age >= hold + M.KEY_WAIT then return false, 'the pad was not read after letting go'; end
+end
+OPS.pad = { start = padStart, poll = padPoll };
+OPS.stick = OPS.pad;
+
 -- ---------------------------------------------------------------- runs
 
 local function finish(result, why)
@@ -326,6 +407,7 @@ end
 ---Stops the run going on (its keys let go).
 function M.stop(why)
     if not run then return false; end
+    pcall(function () M.sys.pad().unfake(); end);
     if run.cur then line(('#%d %s -> stopped'):format(run.i, run.cur.step.src)); end
     finish('stopped', why);
     return true;

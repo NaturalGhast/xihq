@@ -1,0 +1,30 @@
+char Natghast
+log pad smoke: mode on, Start menu, L1 window chords
+pad select 0.2
+waitfor 3 padon yes
+waitfor 2 context field
+pad start 0.2
+waitfor 2 window padmenu open
+waitfor 2 context windows
+shot
+pad down 0.15
+pad down 0.15
+pad b 0.2
+waitfor 2 window padmenu closed
+waitfor 2 context field
+pad l1+x 0.25
+waitfor 2 window inventory open
+waitfor 2 context windows
+shot
+pad b 0.2
+waitfor 2 window inventory closed
+pad l1+b 0.25
+waitfor 2 window character open
+pad b 0.2
+waitfor 2 window character closed
+pad l1+y 0.25
+waitfor 2 window actions open
+pad b 0.2
+waitfor 2 window actions closed
+waitfor 2 context field
+state

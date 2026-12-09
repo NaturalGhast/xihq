@@ -1,0 +1,97 @@
+--[[
+* XIHQ - the Controller page of XIHQ's settings (windows/xihqconfig): controller mode, the pad's layout and names,
+* the cross hotbar's options, and the button each control is on (click one, then press the pad's new button).
+--]]
+
+local imgui = require('imgui');
+local theme = require('modules.ui.theme');
+local W     = require('modules.ui.widgets');
+
+local M = {};
+
+local function get(t, k) return t and rawget(t, k); end
+
+M.SHOW = { { 'pad', 'While a controller is in use' }, { 'always', 'Always' }, { 'never', 'Never' } };
+M.NAMES = { { 'auto', 'Auto' }, { 'xbox', 'Xbox' }, { 'ps', 'PlayStation' }, { 'switch', 'Nintendo Switch' } };
+
+local function labelOf(list, key)
+    for _, it in ipairs(list) do if it[1] == key then return it[2]; end end
+    return list[1][2];
+end
+
+---h: the page's helpers { heading, note, toggle, choice, action, label, save }; S: the pad's settings.
+function M.draw(ctx, h, S)
+    local s = theme.s;
+    local pad = require('modules.pad.init');
+    local binds = require('modules.pad.binds');
+    local xbar = require('modules.pad.xbar');
+    local input = require('modules.pad.input');
+    local hb = require('modules.ui.hotbars');
+
+    h.heading(ctx, 'Controller');
+    h.toggle(ctx, S, 'enabled', 'Controller mode', "Off: the pad is the game's own.", nil, nil, true);
+    h.note(ctx, pad.active() and ('In use (%s).'):format(pad.seenVia or '?') or 'Starts when a pad button is pressed.',
+        pad.active() and theme.C.title or nil);
+    local opts = {};
+    for _, name in ipairs(input.PROFILE_ORDER) do
+        opts[#opts + 1] = { input.PROFILES[name].label, function () S.profile = name; h.save(); end };
+    end
+    local prof = input.PROFILES[get(S, 'profile')] or input.PROFILES.standard;
+    h.choice(ctx, '##pp_profile', 'DirectInput pad', 'Its button layout. XInput pads need nothing.', prof.label, opts);
+    local names = {};
+    for _, it in ipairs(M.NAMES) do names[#names + 1] = { it[2], function () S.names = it[1]; h.save(); end }; end
+    h.choice(ctx, '##pp_names', 'Button names', nil, labelOf(M.NAMES, get(S, 'names') or 'auto'), names);
+
+    h.heading(ctx, 'Cross hotbar');
+    local shows = {};
+    for _, it in ipairs(M.SHOW) do shows[#shows + 1] = { it[2], function () S.xb_show = it[1]; h.save(); end }; end
+    h.choice(ctx, '##pp_show', 'Show', 'Drag actions onto it from their windows.', labelOf(M.SHOW, get(S, 'xb_show') or 'pad'), shows);
+    h.toggle(ctx, S, 'xb_expanded', 'Expanded hold', 'Hold L2 then R2 (or R2 then L2) for eight more.', nil, nil, true);
+    h.toggle(ctx, S, 'xb_double', 'Double tap', 'Tap L2 (or R2) twice and hold for eight more.');
+    local sets = {};
+    for n = 1, xbar.SETS do sets[#sets + 1] = { 'Set ' .. n, function () xbar.setSet(n); end }; end
+    h.choice(ctx, '##pp_set', 'Set shown', 'R1 steps through them.', 'Set ' .. xbar.set(), sets);
+    local fills = {};
+    for bar = 1, hb.BARS do
+        fills[#fills + 1] = { 'Hotbar ' .. bar, function () M.fillFrom(bar, xbar.set()); end };
+    end
+    h.choice(ctx, '##pp_fill', 'Fill from a hotbar', 'Its 12 slots onto L2 and R2 of this set.', 'Choose a hotbar', fills);
+    h.action(ctx, '##pp_clear', 'Clear', nil, 'Clear this set', function ()
+        W.openMenu('Clear cross hotbar set ' .. xbar.set() .. '?', {
+            { 'Clear it', function () hb.clearCross(xbar.set()); end }, { 'Cancel', function () end } });
+    end);
+
+    h.heading(ctx, 'Buttons');
+    h.note(ctx, 'Click a control, then press its new button (with L1, R1, L2 or R2 held for a pair). Start cancels; Select clears.');
+    if pad.captureNote then h.note(ctx, pad.captureNote, theme.C.accent); end
+    local fam = require('modules.ui.windows.crossbar').family();
+    for _, group in ipairs(binds.GROUPS) do
+        h.heading(ctx, group);
+        for _, a in ipairs(binds.ACTIONS) do
+            if a.group == group then
+                local y = h.label(ctx, a.label);
+                imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
+                local text = pad.capturing == a.id and 'Press a button...' or binds.label(binds.keyFor(a.id), fam);
+                if text == '' then text = '-'; end
+                if W.button('##ppkey_' .. a.id, text, 180 * s, 28 * s) then pad.startCapture(a.id); end
+                ctx.y = y + 34 * s;
+            end
+        end
+    end
+    h.action(ctx, '##pp_reset', 'Defaults', nil, 'Reset the buttons', function ()
+        W.openMenu('Every control back on its first button?', { { 'Reset', function () binds.reset(); end }, { 'Cancel', function () end } });
+    end);
+end
+
+---A keyboard hotbar's slots onto a cross hotbar set: its first eight on L2, the next four on R2's D-pad.
+function M.fillFrom(bar, set)
+    local hb = require('modules.ui.hotbars');
+    local name = 'x' .. set;
+    local from = hb.shown(bar);
+    for n = 1, 12 do
+        local slot = hb.get(from, n);
+        if slot then hb.put(name, n, slot); end
+    end
+end
+
+return M;

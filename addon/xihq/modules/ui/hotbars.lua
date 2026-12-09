@@ -25,6 +25,7 @@ M.BARS = 10;
 M.SLOTS = 12;
 M.LAYOUTS = { 12, 6, 4, 3, 2, 1 };   -- columns: 12x1 .. 1x12
 M.DEFAULT_ON = { true, true };       -- bars shown to start (the rest off)
+M.CROSS_SETS, M.CROSS_SLOTS = 8, 48; -- the cross hotbar's (modules/pad/xbar)
 
 local function get(t, k) if type(t) ~= 'table' then return nil; end return rawget(t, k); end   -- false stays false
 local function game() return require('modules.ui.game'); end
@@ -37,7 +38,13 @@ local function tbl(name)
     return t;
 end
 
-local function key(bar, n) return ('b%ds%d'):format(bar, n); end
+-- a cross hotbar set (modules/pad/xbar) is 'x1'..'x8': its slots kept beside the bars' ('x3s12')
+local function isCross(bar) return type(bar) == 'string' and bar:match('^x%d+$') ~= nil; end
+M.isCross = isCross;
+local function key(bar, n)
+    if isCross(bar) then return bar .. 's' .. n; end
+    return ('b%ds%d'):format(bar, n);
+end
 M.key = key;
 
 local function copy(slot)
@@ -48,7 +55,7 @@ end
 local function copyAll(from)
     local out = {};
     for k, v in pairs(from or {}) do
-        if type(k) == 'string' and k:match('^b%d+s%d+$') then out[k] = copy(v); end
+        if type(k) == 'string' and (k:match('^b%d+s%d+$') or k:match('^x%d+s%d+$')) then out[k] = copy(v); end
     end
     return out;
 end
@@ -271,7 +278,7 @@ function M.showing()
 end
 
 function M.get(bar, n)
-    if type(bar) == 'string' then local pt = pets(); return pt and pt.get(bar, n) or nil; end
+    if type(bar) == 'string' and not isCross(bar) then local pt = pets(); return pt and pt.get(bar, n) or nil; end
     local k = key(bar, n);
     local t, st = current();
     if not t then return get(get(M.S, 'hotbar'), k); end
@@ -279,7 +286,7 @@ function M.get(bar, n)
 end
 
 function M.put(bar, n, what)
-    if type(bar) == 'string' then local pt = pets(); if pt then pt.put(bar, n, what); end return; end
+    if type(bar) == 'string' and not isCross(bar) then local pt = pets(); if pt then pt.put(bar, n, what); end return; end
     local k = key(bar, n);
     local t, st, main, sub = current();
     if not t then
@@ -325,14 +332,25 @@ function M.clear()
     end
 end
 
----Copies the bars of another pair ('WAR_NIN') onto the ones you see now.
+---Copies the bars of another pair ('WAR_NIN') onto the ones you see now (the cross hotbar's sets too).
 function M.copyFrom(name)
     local from = get(sets(), name);
     if not from then return false; end
     for bar = 1, M.BARS do
         for n = 1, M.SLOTS do M.put(bar, n, get(from, key(bar, n))); end
     end
+    for x = 1, M.CROSS_SETS do
+        for n = 1, M.CROSS_SLOTS do
+            local k = key('x' .. x, n);
+            if get(from, k) or M.get('x' .. x, n) then M.put('x' .. x, n, get(from, k)); end
+        end
+    end
     return true;
+end
+
+---Empties every slot of a cross hotbar set you see now.
+function M.clearCross(x)
+    for n = 1, M.CROSS_SLOTS do if M.get('x' .. x, n) then M.put('x' .. x, n, nil); end end
 end
 
 ---The pairs that have sets ('WAR_NIN', ...), sorted.

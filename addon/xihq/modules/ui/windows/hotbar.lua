@@ -317,8 +317,6 @@ local function drawBar(bar, win)
     if pt and pt.hidden(bar) then return; end
     local s = win.s;
     local dl = win.dl;
-    local me = game.me();
-    local tDist, tHitbox = M.targetSpan();   -- for the out-of-range tint
     local w, h, left, _, _, top = M.box(bar);   -- left: where the slots start (the pad); top: the pet buttons
     if top > 0 then
         require('modules.ui.windows.petstrip').draw(bar, win, left, w - left * 2, M);
@@ -326,104 +324,122 @@ local function drawBar(bar, win)
     end
     side(bar, win, (h - top) * s);
     local set = M.shown(bar);
-    local locked = M.locked();
-    local hideEmpty = data.opt('hide_empty', false) and not W.drag;
-    local sc = data.opt('skillchains', true) and require('modules.ui.skillchain') or nil;
-    local tgt = sc and sc.target();
-    local chainOn = sc and tgt and sc.on(tgt);
+    local ctx = M.slotFrame(s, dl);
+    ctx.hideEmpty = data.opt('hide_empty', false) and not W.drag;
     for n = 1, data.SLOTS do
         local col, row = data.place(bar, n);
         local x = win.x + (left + col * (SIZE + GAP)) * s;
         local y = win.y + row * (SIZE + GAP) * s;
-        local slot = M.get(set, n);
-        if not (hideEmpty and not slot) then
-            imgui.SetCursorScreenPos({ x, y });
-            local a = slot and game.resolve(slot);
-            local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and M.gsIcon(a))) or nil;
-            local hover, _, rclick, _, box = W.slot(('##hb%d_%d'):format(bar, n), SIZE * s, icon, {
-                draw = function (d, x0, y0, x1, y1, hov) face(d, x0, y0, x1, y1, a, icon, hov); end,
-            });
-            local x0, y0, x1, y1 = box[1], box[2], box[3], box[4];
-            if a then
-                if not locked then
-                    W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, icon = icon, iconJob = a.iconJob,
-                        from = { set, n },
-                        onMiss = function () M.put(set, n, nil); end });
-                end
-                local recast = game.recast(a);
-                if pt and pt.hasCharge(a) then recast = 0; end   -- Ready: a charge left, the recast is the next one
-                local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
-                    or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp)
-                    or (a.kind == 'macro' and (a.range or 0) > 0 and game.macroOutOfRange(a.id) ~= nil)
-                    or M.outOfRange(a, tDist, tHitbox);
-                local none = false;   -- an item you have none of (gear: not in your bags): greyed out
-                if a.kind == 'item' then
-                    none = game.itemBlocked(a.id) ~= nil;
-                    if not a.gear then
-                        W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(game.itemCount(a.id)), theme.C.title, 12, true, true);
-                    end
-                elseif a.kind == 'gs' then   -- a gear set: its number on a dark tab; greyed once emptied
-                    none = a.gone == true;
-                    M.gsNumber(dl, x1, y1, a.id, s);
-                elseif (a.mp or 0) > 0 then
-                    W.text(dl, x0 + 3 * s, y1 - 16 * s, tostring(a.mp), M.MP_COLOUR, 12, true, true);
-                end
-                if pt then
-                    -- a pet action with no pet out, a move this pet lacks, no Ready charge: greyed
-                    if pt.unusable(a) then none = true; end
-                    local badge = pt.badge(a);   -- Ready charges, maneuvers up
-                    if badge then W.textRight(dl, x1 - 4 * s, y0 + 1 * s, badge, theme.C.title, 12, true, true); end
-                end
-                -- a macro that would stop now (no pet, a pact not learned yet...): greyed
-                if a.kind == 'macro' and game.macroNow(a.id).why then none = true; end
-                if none then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.08, 0.08, 0.08 }, 0.66), 4 * s);
-                elseif short then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.12, 0, 0 }, 0.55), 4 * s); end
-                if recast > 0 then recastOver(dl, x0, y0, x1, y1, a, recast, s); else M.recastDone(a, 0); end
-                local hl = chainOn and sc.forAction(a, tgt);
-                if hl then M.highlight(dl, x0, y0, x1, y1, hl, s); end
-                if M.flash and M.flash.set == set and M.flash.n == n then
-                    local t = os.clock() - M.flash.at;
-                    if t < 0.3 then
-                        local alpha = math.floor(255 * (1 - t / 0.3));
-                        if not theme.piece(dl, M.PIECE.pressed, x0, y0, x1, y1, alpha * 0x1000000 + 0xFFFFFF) then
-                            dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.accent, 0.4 * (1 - t / 0.3)), 5 * s);
-                        end
-                    else M.flash = nil; end
-                end
-                if hover and not W.drag then slotTip(a); end
-                if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and not M.editClick(a) then
-                    M.useSet(set, n);
-                end
-                if rclick then
-                    local items = M.slotItems(a, locked, function () M.useSet(set, n); end, function () M.put(set, n, nil); end);
-                    -- your own icon for it (not items: they have theirs)
-                    local icons = require('modules.ui.icons');
-                    if icons.canSet(a) then
-                        local own = { kind = a.kind, id = a.id, name = a.name };
-                        items[#items + 1] = { 'Set icon...', function () require('modules.ui.windows.iconpick').pick(own); end };
-                        if icons.path(own) then items[#items + 1] = { 'Reset icon', function () icons.reset(own); end }; end
-                    end
-                    W.openMenu(a.name, items);
-                end
+        ctx.label = keyLabel(bar, n);
+        M.drawSlot(set, n, x, y, ctx, ('##hb%d_%d'):format(bar, n));
+    end
+end
+
+---What every slot drawn this frame shares: { s, dl, me, tDist, tHitbox, locked, sc, tgt, chainOn, pt }.
+function M.slotFrame(s, dl)
+    local tDist, tHitbox = M.targetSpan();   -- for the out-of-range tint
+    local sc = data.opt('skillchains', true) and require('modules.ui.skillchain') or nil;
+    local tgt = sc and sc.target();
+    return { s = s, dl = dl, me = game.me(), tDist = tDist, tHitbox = tHitbox, locked = M.locked(), sc = sc,
+        tgt = tgt, chainOn = sc and tgt and sc.on(tgt), pt = pets(), size = SIZE };
+end
+
+---One slot of a set (a bar's, or the cross hotbar's 'x1'..'x8') at x, y: its face, recast, costs, tooltip, use by a
+---click, its menu, dragging off and dropping on. ctx: M.slotFrame's, with label (the key or button, top left),
+---size (unscaled) and hideEmpty. id: its ImGui id.
+function M.drawSlot(set, n, x, y, ctx, id)
+    local s, dl, me, locked, pt, sc, tgt, chainOn = ctx.s, ctx.dl, ctx.me, ctx.locked, ctx.pt, ctx.sc, ctx.tgt, ctx.chainOn;
+    local tDist, tHitbox = ctx.tDist, ctx.tHitbox;
+    local SIZE = ctx.size or SIZE;
+    local hideEmpty = ctx.hideEmpty;
+    local slot = M.get(set, n);
+    if not (hideEmpty and not slot) then
+        imgui.SetCursorScreenPos({ x, y });
+        local a = slot and game.resolve(slot);
+        local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and M.gsIcon(a))) or nil;
+        local hover, _, rclick, _, box = W.slot(id, SIZE * s, icon, {
+            draw = function (d, x0, y0, x1, y1, hov) face(d, x0, y0, x1, y1, a, icon, hov); end,
+        });
+        local x0, y0, x1, y1 = box[1], box[2], box[3], box[4];
+        if a then
+            if not locked then
+                W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, icon = icon, iconJob = a.iconJob,
+                    from = { set, n },
+                    onMiss = function () M.put(set, n, nil); end });
             end
-            -- while something is dragged: FFXIV's dashed mark where it can go
-            if W.drag and not (locked and W.drag.from) then theme.piece(dl, M.PIECE.drop, x0, y0, x1, y1, 0x99FFFFFF); end
-            local label = keyLabel(bar, n);
-            if label ~= '' then W.text(dl, x0 + 4 * s, y0 + 1 * s, label, theme.C.title, 12, true, true); end
-            -- something dropped here (from a window; from another slot only while unlocked)
-            local d = W.dropTarget(box);
-            if d and not M.accepts(d) then
-                game.say("That can't be used or worn.");
-                d = nil;
-            end
-            if d and not (locked and d.from) then
-                if d.from then
-                    local other = M.get(set, n);
-                    M.put(set, n, d);
-                    if d.from[1] ~= set or d.from[2] ~= n then M.put(d.from[1], d.from[2], other); end
-                else
-                    M.put(set, n, d);
+            local recast = game.recast(a);
+            if pt and pt.hasCharge(a) then recast = 0; end   -- Ready: a charge left, the recast is the next one
+            local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
+                or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp)
+                or (a.kind == 'macro' and (a.range or 0) > 0 and game.macroOutOfRange(a.id) ~= nil)
+                or M.outOfRange(a, tDist, tHitbox);
+            local none = false;   -- an item you have none of (gear: not in your bags): greyed out
+            if a.kind == 'item' then
+                none = game.itemBlocked(a.id) ~= nil;
+                if not a.gear then
+                    W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(game.itemCount(a.id)), theme.C.title, 12, true, true);
                 end
+            elseif a.kind == 'gs' then   -- a gear set: its number on a dark tab; greyed once emptied
+                none = a.gone == true;
+                M.gsNumber(dl, x1, y1, a.id, s);
+            elseif (a.mp or 0) > 0 then
+                W.text(dl, x0 + 3 * s, y1 - 16 * s, tostring(a.mp), M.MP_COLOUR, 12, true, true);
+            end
+            if pt then
+                -- a pet action with no pet out, a move this pet lacks, no Ready charge: greyed
+                if pt.unusable(a) then none = true; end
+                local badge = pt.badge(a);   -- Ready charges, maneuvers up
+                if badge then W.textRight(dl, x1 - 4 * s, y0 + 1 * s, badge, theme.C.title, 12, true, true); end
+            end
+            -- a macro that would stop now (no pet, a pact not learned yet...): greyed
+            if a.kind == 'macro' and game.macroNow(a.id).why then none = true; end
+            if none then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.08, 0.08, 0.08 }, 0.66), 4 * s);
+            elseif short then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.12, 0, 0 }, 0.55), 4 * s); end
+            if recast > 0 then recastOver(dl, x0, y0, x1, y1, a, recast, s); else M.recastDone(a, 0); end
+            local hl = chainOn and sc.forAction(a, tgt);
+            if hl then M.highlight(dl, x0, y0, x1, y1, hl, s); end
+            if M.flash and M.flash.set == set and M.flash.n == n then
+                local t = os.clock() - M.flash.at;
+                if t < 0.3 then
+                    local alpha = math.floor(255 * (1 - t / 0.3));
+                    if not theme.piece(dl, M.PIECE.pressed, x0, y0, x1, y1, alpha * 0x1000000 + 0xFFFFFF) then
+                        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32(theme.C.accent, 0.4 * (1 - t / 0.3)), 5 * s);
+                    end
+                else M.flash = nil; end
+            end
+            if hover and not W.drag then slotTip(a); end
+            if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and not M.editClick(a) then
+                M.useSet(set, n);
+            end
+            if rclick then
+                local items = M.slotItems(a, locked, function () M.useSet(set, n); end, function () M.put(set, n, nil); end);
+                -- your own icon for it (not items: they have theirs)
+                local icons = require('modules.ui.icons');
+                if icons.canSet(a) then
+                    local own = { kind = a.kind, id = a.id, name = a.name };
+                    items[#items + 1] = { 'Set icon...', function () require('modules.ui.windows.iconpick').pick(own); end };
+                    if icons.path(own) then items[#items + 1] = { 'Reset icon', function () icons.reset(own); end }; end
+                end
+                W.openMenu(a.name, items);
+            end
+        end
+        -- while something is dragged: FFXIV's dashed mark where it can go
+        if W.drag and not (locked and W.drag.from) then theme.piece(dl, M.PIECE.drop, x0, y0, x1, y1, 0x99FFFFFF); end
+        local label = ctx.label or '';
+        if label ~= '' then W.text(dl, x0 + 4 * s, y0 + 1 * s, label, theme.C.title, 12, true, true); end
+        -- something dropped here (from a window; from another slot only while unlocked)
+        local d = W.dropTarget(box);
+        if d and not M.accepts(d) then
+            game.say("That can't be used or worn.");
+            d = nil;
+        end
+        if d and not (locked and d.from) then
+            if d.from then
+                local other = M.get(set, n);
+                M.put(set, n, d);
+                if d.from[1] ~= set or d.from[2] ~= n then M.put(d.from[1], d.from[2], other); end
+            else
+                M.put(set, n, d);
             end
         end
     end
