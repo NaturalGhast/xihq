@@ -29,6 +29,10 @@ local function fresh(opts)
     gap.active = function () return W.off ~= true; end
     gap.settings = function () return W.u; end
     gap.save = function () W.saves = W.saves + 1; end
+    gap.time = function () return 1765300000; end
+    gap.exists = function (f) return not (W.missing and W.missing[f]); end
+    gap.remove = function (f) W.removed = W.removed or {}; W.removed[#W.removed + 1] = f; end
+    gap.loaded, gap.listWanted = true, false;
     gap.zone = function () return 102; end
     gap.zoneName = function () return 'La Theine Plateau'; end
     gap.version = function () return '0.9.3.3'; end
@@ -105,7 +109,7 @@ test('reports on: a gap is recorded, captured without the chat, offered once (ke
     local rec = gap.pending[1];
     eq(gap.toast.rec, rec, 'Report on the hint');
     eq(W.u.menu_offered.equip, true, 'offered: kept in the settings');
-    eq(W.saves, 1, 'saved');
+    eq(W.saves >= 1, true, 'saved');
     eq(gap.hiding(), true, 'the chat and the hint left out of the frames before the capture');
     eq(#W.shots, 0, 'not yet: frames without them first');
     for _ = 1, gap.HIDE_FRAMES do frame(); end
@@ -358,6 +362,75 @@ test('the pad\'s Report works for as long as the hint is up (its menu open)', fu
     hold('equip', 0.5);
     hold('equip', 20);
     eq(gap.padReport(), true, '20 s in, the menu open: the report window');
+end);
+
+test('the queue: kept per character, read back after a reload; Report, Skip and Delete take an entry off', function ()
+    fresh({ report = true, asked = true });
+    hold('equip', 0.5);
+    for _ = 1, gap.HIDE_FRAMES do frame(); end
+    W.shots[1].done('C:\\Game\\Ashita\\screenshots\\xihq-menu_2026.12.09_100000.png');
+    hold('', 0.2);
+    hold('bank', 0.5);
+    eq(#W.u.menu_queue, 2, 'both kept in the settings');
+    eq(W.u.menu_queue[1].menu, 'equip', 'oldest first');
+    eq(W.u.menu_queue[1].shot, 'C:\\Game\\Ashita\\screenshots\\xihq-menu_2026.12.09_100000.png', 'with its screenshot');
+    eq(W.u.menu_queue[1].at, 1765300000, 'and when');
+    eq(W.u.menu_queue[1].zoneName, 'La Theine Plateau', 'and the zone');
+    -- a reload: the session's list gone, the settings kept
+    gap.pending, gap.loaded = {}, false;
+    eq(gap.unreviewed(), 2, 'read back');
+    local first, second = gap.pending[1], gap.pending[2];
+    eq(first.menu, 'equip', 'in order');
+    eq(first.zone, 102, 'its zone');
+    eq(gap.hasShot(first), true, 'its screenshot there');
+    W.missing = { [first.shot] = true };
+    eq(gap.hasShot(first), false, 'deleted: no screenshot');
+    eq(gap.body(first):find('pasted below', 1, true), nil, 'nor in the text');
+    eq(gap.send(first), true, 'still reported');
+    eq(#W.copies, 0, 'nothing to copy');
+    eq(#W.shells, 1, 'the page opened');
+    eq(gap.unreviewed(), 1, 'reported: off the list');
+    eq(#W.u.menu_queue, 1, 'and off the settings');
+    gap.dismiss(second);
+    eq(gap.unreviewed(), 0, 'skipped: off');
+    eq(#W.u.menu_queue, 0, 'kept empty');
+end);
+
+test('Delete: the entry and XIHQ\'s capture go; a screenshot the player picked stays', function ()
+    fresh({ report = true, asked = true });
+    hold('equip', 0.5);
+    hold('', 0.2);
+    hold('bank', 0.5);
+    local a, b = gap.pending[1], gap.pending[2];
+    a.shot = 'C:\\Game\\Ashita\\screenshots\\xihq-menu_2026.12.09_100000.png';
+    b.shot = 'C:\\Game\\Ashita\\screenshots\\Natghast_2026.12.09_100000.png';
+    gap.delete(a);
+    gap.delete(b);
+    eq(gap.unreviewed(), 0, 'both gone');
+    eq(#W.removed, 1, 'one file removed');
+    eq(W.removed[1], a.shot, 'the capture');
+end);
+
+test('/xihq report: one waiting opens its report; more opens the list', function ()
+    fresh({ report = true, asked = true });
+    hold('equip', 0.5);
+    gap.command({ 'xihq', 'report' });
+    eq(gap.report ~= nil, true, 'one: the report');
+    eq(gap.listWanted, false, 'not the list');
+    gap.close();
+    hold('', 0.2);
+    hold('bank', 0.5);
+    gap.command({ 'xihq', 'report' });
+    eq(gap.listWanted, true, 'two: the list');
+end);
+
+test('the System button\'s badge: on while any wait, off once none', function ()
+    fresh({ report = true, asked = true });
+    eq(gap.unreviewed(), 0, 'none: off');
+    hold('equip', 0.5);
+    eq(gap.unreviewed(), 1, 'one: on');
+    gap.dismiss(gap.pending[1]);
+    eq(gap.unreviewed(), 0, 'reviewed: off');
 end);
 
 return results;

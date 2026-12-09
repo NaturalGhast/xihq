@@ -66,6 +66,7 @@ M.DESC = {
     ['Keybinds'] = 'Keys for actions and windows.',
     ['Gamepad / Mouse Mode'] = 'Switch the HUD between the two.',
     ['XIHQ Help Guide'] = 'How XI:HQ works.',
+    ['Uncovered Menus'] = "Game menus XI:HQ doesn't cover yet, to report.",
     ['Original Main Menu'] = "The game's own main menu.",
     ['Controller'] = 'Pad buttons, the cross hotbar and the camera.',
     ['Log Out'] = 'Back to character select.',

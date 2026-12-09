@@ -544,6 +544,7 @@ ashita.events.register('load', 'xihq_load', function ()
     end
     require('modules.ui.windows.menugapask').register(require('modules.ui.wm'));
     require('modules.ui.windows.menureport').register(require('modules.ui.wm'));
+    require('modules.ui.windows.menuqueue').register(require('modules.ui.wm'));   -- Uncovered Menus (System menu)
     -- "Tab targeting": Tab's filters, asked once a character (modules/ui/tabask)
     local tabask = require('modules.ui.tabask');
     tabask.settings = function () return xui.settings.ui; end
@@ -987,6 +988,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.menugapask').sync);
     pcall(require('modules.ui.menugap').tick);   -- a game menu XIHQ doesn't cover: the hint (and a report)
     pcall(require('modules.ui.windows.menureport').sync);
+    pcall(require('modules.ui.windows.menuqueue').sync);
     pcall(require('modules.ui.windows.mogexit').sync);
     pcall(targeting.tickDoor);   -- a Mog House's door: the game's Tab until it has it
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own

@@ -21,12 +21,15 @@
 * bind; nothing else: no character, no chat, no paths) beside the picture. Report puts the picture on the
 * clipboard (lib/clip) and opens GitHub's new-issue page for it in the browser, filled in; the player pastes the
 * picture and presses Submit. XIHQ sends nothing itself: no token, no upload. Each menu is offered once
-* (ui.menu_offered, kept).
+* (ui.menu_offered, kept). The records not yet reported or skipped are kept too (ui.menu_queue, per character),
+* each with its screenshot's path: the Uncovered Menus list (System menu) works through them.
 --]]
 
 local M = {
     seen = {},       -- menus hinted this session
-    pending = {},    -- records to report (this session), oldest first
+    pending = {},    -- records to report or skip, oldest first (kept: ui.menu_queue, per character)
+    loaded = false,  -- the kept ones read in (the character's settings)
+    listWanted = false,   -- /xihq report with more than one: the list window
     test = {},       -- /xihq menugap test <menu>: counted as a gap (this session)
     toast = nil,     -- { text, at, rec }
     shooting = nil,  -- { rec, frames, asked, at }: a capture under way
@@ -86,6 +89,9 @@ M.listDir = function (dir)
 end
 M.say = function (msg) print('[XIHQ] ' .. msg); end
 M.log = function (fmt, ...) require('lib.debug').log(fmt, ...); end
+M.time = function () return os.time(); end
+M.exists = function (f) local h = io.open(f, 'rb'); if h then h:close(); return true; end return false; end
+M.remove = function (f) return os.remove(f); end
 
 -- ---------------------------------------------------------------- covered
 
@@ -137,6 +143,7 @@ function M.record(name)
     return {
         menu = name, zone = zone, zoneName = get(M.zoneName, zone) or '', version = tostring(get(M.version) or '?'),
         profile = tostring(get(M.profile) or '?'), input = tostring(get(M.input) or 'none'), include = true,
+        at = tonumber(get(M.time)),
     };
 end
 
@@ -151,7 +158,7 @@ function M.body(rec)
         'Server profile: ' .. rec.profile,
         'Last input: ' .. rec.input,
     };
-    if rec.include and rec.shot then lines[#lines + 1] = ''; lines[#lines + 1] = 'Screenshot: pasted below.'; end
+    if M.hasShot(rec) then lines[#lines + 1] = ''; lines[#lines + 1] = 'Screenshot: pasted below.'; end
     return table.concat(lines, '\n');
 end
 
@@ -184,6 +191,57 @@ local function offered(name)
     local t = u and rawget(u, 'menu_offered');
     return type(t) == 'table' and rawget(t, name) == true;
 end
+
+-- ---------------------------------------------------------------- the queue, kept per character
+
+M.FIELDS = { 'menu', 'zone', 'zoneName', 'version', 'profile', 'input', 'shot', 'at' };
+
+---Writes the records not yet reported or skipped to the character's settings (ui.menu_queue).
+function M.persist()
+    local u = prefs();
+    if not u then return; end
+    local out = {};
+    for _, rec in ipairs(M.pending) do
+        local e = {};
+        for _, f in ipairs(M.FIELDS) do e[f] = rec[f]; end
+        out[#out + 1] = e;
+    end
+    u.menu_queue = out;
+    pcall(M.save);
+end
+
+---Reads the kept records in, once the character's settings are there (this session's after them).
+function M.load()
+    if M.loaded then return; end
+    local u = prefs();
+    if not u then return; end
+    M.loaded = true;
+    local t = rawget(u, 'menu_queue');
+    if type(t) ~= 'table' then return; end
+    local list = {};
+    for i = 1, #t do
+        local e = rawget(t, i);
+        if type(e) == 'table' and type(rawget(e, 'menu')) == 'string' then
+            local rec = { include = true };
+            for _, f in ipairs(M.FIELDS) do rec[f] = rawget(e, f); end
+            rec.zone, rec.at = tonumber(rec.zone) or 0, tonumber(rec.at);
+            rec.zoneName, rec.version = tostring(rec.zoneName or ''), tostring(rec.version or '?');
+            rec.profile, rec.input = tostring(rec.profile or '?'), tostring(rec.input or 'none');
+            if type(rec.shot) ~= 'string' or rec.shot == '' then rec.shot = nil; end
+            list[#list + 1] = rec;
+        end
+    end
+    for _, r in ipairs(M.pending) do list[#list + 1] = r; end
+    M.pending = list;
+end
+
+---Whether a record has a screenshot to show and paste (its file still there).
+function M.hasShot(rec)
+    return rec.include ~= false and rec.shot ~= nil and M.exists(rec.shot) == true;
+end
+
+---Records waiting (the list window's; the System menu button's badge).
+function M.unreviewed() M.load(); return #M.pending; end
 
 local function markOffered(name)
     local u = prefs();
@@ -218,6 +276,7 @@ function M.gap(name)
     if offer then
         markOffered(name);
         M.pending[#M.pending + 1] = rec;
+        M.persist();
         M.capture(rec);
     end
     M.toast = { text = M.HINT, at = M.now(), rec = offer and rec or nil, pulse = true, menu = name };
@@ -226,6 +285,7 @@ end
 ---Each frame (after the windows are drawn).
 function M.tick()
     local now = M.now();
+    if not M.loaded then M.load(); end
     M.shotTick(now);
     local okA, on = pcall(M.active);
     if not (okA and on == true) then M.cur, M.fired, M.chosen = nil, false, false; return; end
@@ -275,6 +335,7 @@ function M.shotTick(now)
         if M.shooting == s then M.shooting = nil; end
         if file then s.rec.shot, s.rec.shotErr, s.rec.include = file, nil, true; else s.rec.shotErr = err; end
         s.rec.version_shot = (s.rec.version_shot or 0) + 1;   -- (the window reloads its picture)
+        if file then M.persist(); end
     end, M.SHOT_NAME);
     if not ok or not started then M.shooting = nil; s.rec.shotErr = 'busy'; end
 end
@@ -316,6 +377,7 @@ end
 ---Picks a screenshot from Ashita\screenshots for the report (its file name).
 function M.pick(rec, name)
     rec.shot, rec.shotErr, rec.include = M.shotDir() .. name, nil, true;
+    M.persist();
     rec.version_shot = (rec.version_shot or 0) + 1;
     pcall(M.log, 'menugap: picked %s', name);
 end
@@ -348,6 +410,18 @@ function M.close() M.report = nil; M.retakeAt = nil; end
 
 local function drop(rec)
     for i, r in ipairs(M.pending) do if r == rec then table.remove(M.pending, i); break; end end
+    M.persist();
+end
+
+---Delete: the record gone, and its capture with it (XIHQ's own xihq-menu file; a picked screenshot is kept).
+function M.delete(rec)
+    if not rec then return; end
+    local f = rec.shot;
+    drop(rec);
+    if M.report == rec then M.close(); end
+    local base = f and f:match('[^\\/]+$') or '';
+    if base:sub(1, #M.SHOT_NAME + 1) == M.SHOT_NAME .. '_' then pcall(M.remove, f); end
+    pcall(M.log, 'menugap: "%s" deleted', rec.menu);
 end
 
 ---Report: the screenshot onto the clipboard, then GitHub's page, filled in, in the browser. The player submits.
@@ -355,7 +429,7 @@ function M.send(rec)
     rec = rec or M.report;
     if not rec then return false; end
     local note;
-    if rec.include and rec.shot then
+    if M.hasShot(rec) then
         local ok, why = M.copy(rec.shot);
         if ok then note = M.COPIED;
         else
@@ -366,7 +440,7 @@ function M.send(rec)
     end
     local url = M.issueUrl(rec);
     pcall(M.log, 'menugap: report "%s" (screenshot %s): opening the issue page', rec.menu,
-        (rec.include and rec.shot) and (note == M.COPIED and 'copied' or 'not copied') or 'none');
+        M.hasShot(rec) and (note == M.COPIED and 'copied' or 'not copied') or 'none');
     local okS = M.shell(url, nil, function (ok)
         if not ok then M.say("Couldn't open the browser."); end
     end);
@@ -526,7 +600,9 @@ end
 function M.command(args)
     local sub = (args[3] or ''):lower();
     if args[2]:lower() == 'report' then
-        if not M.open() then M.say('No uncovered menus to report.'); end
+        M.load();
+        if #M.pending > 1 then M.listWanted = true;
+        elseif not M.open() then M.say('No uncovered menus to report.'); end
         return;
     end
     if sub == 'shots' and (args[4] == 'on' or args[4] == 'off') then   -- captures this session
@@ -554,6 +630,9 @@ function M.command(args)
 end
 
 ---Another character's settings: asked there if never answered; the session's lists kept.
-function M.reset() M.asking = nil; M.report = nil; M.retakeAt = nil; end
+function M.reset()
+    M.asking, M.report, M.retakeAt, M.toast = nil, nil, nil, nil;
+    M.pending, M.loaded, M.listWanted = {}, false, false;   -- (another character: its own, read in)
+end
 
 return M;

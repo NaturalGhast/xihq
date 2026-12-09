@@ -62,8 +62,9 @@ local function draw(win)
     if tex then
         dl:AddImage(tex.ptr, { px, py }, { px + pw, py + ph }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
     else
+        local gone = rec.shot and pic.file == rec.shot and not pic.tex;   -- (its file deleted, or never saved)
         local why = not rec.include and 'Not included' or (rec.shotErr and ('No screenshot: ' .. rec.shotErr))
-            or (rec.shot and 'Loading...' or 'No screenshot');
+            or ((rec.shot and not gone) and 'Loading...' or 'No screenshot');
         W.textCentre(dl, px + pw / 2, py + ph / 2 - 8 * s, why, theme.C.dim, 13);
     end
     y = math.max(ty, py + ph) + 8 * s;

@@ -83,6 +83,7 @@ M.BUTTONS = {
         { label = 'HUD Layout', act = function () require('modules.ui.hudlayout').open(); end },
         { label = 'Keybinds', act = settings('Keybind') },
         { label = 'XIHQ Help Guide', win = 'help' },
+        { label = 'Uncovered Menus', win = 'menuqueue' },   -- (modules/ui/menugap: its "!" on this button)
         { label = 'Original Main Menu', act = function ()
             local sys = require('modules.ui.windows.system');
             if sys.gameMenu then sys.gameMenu(); end
@@ -172,6 +173,20 @@ function M.drawButton(dl, b, x, y, size, hover, open, s)
     return how;
 end
 
+---The System button's "!" (upper left, the uncovered-menu hint's gold): while any uncovered menu waits for review.
+function M.badge(dl, x, y, s)
+    local g = package.loaded['modules.ui.menugap'];
+    local ok, n = pcall(function () return g and g.unreviewed() or 0; end);
+    if not ok or (n or 0) == 0 then return false; end
+    local r = 7 * s;
+    local cx, cy = x + r - 1 * s, y + r - 1 * s;
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.12, 0.10, 0.06 }, 0.95), 16);
+    dl:AddCircle({ cx, cy }, r, theme.u32(theme.C.accent), 16, 1.5 * s);
+    local _, h = W.measure('!', 11, true);
+    W.textCentre(dl, cx, cy - h / 2, '!', theme.C.accent, 11, true);
+    return true;
+end
+
 function M.menuWidth() return #M.BUTTONS * (M.ICON + M.ICON_GAP) - M.ICON_GAP; end
 
 ---The pointing hand while the mouse is on a button or a row of its list (XIV's, when imported).
@@ -199,6 +214,7 @@ local function drawMenu(win)
         local one = #b.entries == 1 and b.entries[1];
         local open = M.listOpen(b) or (one and one.win and wm().isOpen(one.win));
         M.drawButton(dl, b, x, y, size, hover, open, s);
+        if b.id == 'system' then M.badge(dl, x, y, s); end
         if hover then
             M.hovered = b.id;
             M.hand();

@@ -26,6 +26,7 @@ function M.items()
         { 'HUD Layout', function () require('modules.ui.hudlayout').open(); end },
         { 'Keybinds', settings('Keybind') },
         { 'XIHQ Help Guide', function () require('modules.ui.windows.help').open(wm); end },
+        { 'Uncovered Menus', function () wm.toggle('menuqueue'); end },
         { 'Original Main Menu', function () if M.gameMenu then M.gameMenu(); end end },
         { 'Log Out', leave('logout') },
         { 'Exit Game', leave('shutdown') },
