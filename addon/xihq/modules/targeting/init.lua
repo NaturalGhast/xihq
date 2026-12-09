@@ -350,9 +350,30 @@ M.targetWindowUp = function ()
     return false;
 end
 function M.gameTargetOwn()
-    if not M.inMogHouse() or M.current() ~= 0 then return false; end
+    if not M.inMogHouse() or M.current() ~= 0 then M.ownSeen = nil; return false; end
     local ok, up = pcall(M.targetWindowUp);
-    return ok and up == true;
+    local own = ok and up == true;
+    if own and not M.ownSeen and debug.on then pcall(function () debug.log('target: the game\'s own: %s', M.gameOwnText()); end); end
+    M.ownSeen = own or nil;
+    return own;
+end
+
+---What the game says about its own target (the Mog House door): its target window's name, the arrow's place, the
+---entity pointer in its slot 0. For /xihq target info and the log (research: the door as a target).
+function M.gameOwnText()
+    local t = mm():GetTarget();
+    local parts = {};
+    local function add(k, f) local ok, v = pcall(f); parts[#parts + 1] = ('%s=%s'):format(k, ok and tostring(v) or '?'); end
+    add('window', function () return t:GetWindowName(); end);
+    add('last', function () return t:GetLastTargetName(); end);
+    add('lastIndex', function () return t:GetLastTargetIndex(); end);
+    add('entity0', function () return ('%X'):format(t:GetEntityPointer(0)); end);
+    add('windowEntity', function () return ('%X'):format(t:GetWindowEntityPointer()); end);
+    add('arrow', function () return ('%.2f,%.2f,%.2f'):format(t:GetArrowPositionX(0), t:GetArrowPositionZ(0), t:GetArrowPositionY(0)); end);
+    add('active', function () return t:GetIsActive(0); end);
+    add('myroom', function () return ('%X'):format(t:GetMyroomCallback()); end);
+    add('sub', function () return t:GetIsSubTargetActive(); end);
+    return table.concat(parts, ' ');
 end
 
 -- The Mog House's way out is no entity (its door is drawn as part of the room), so Tab and the pad's D-pad can't
