@@ -55,6 +55,13 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 # (the test driver, modules/testdrive, is debug only: never in a release)
 git -C "$repo" archive --format=tar --prefix=xihq/ HEAD:addon/xihq -- . ':(exclude)modules/testdrive' | tar -x -C "$stage"
+# the Help Guide's pages: the docs as committed, beside their list (addon/xihq/help/pages.txt)
+while IFS= read -r page || [ -n "$page" ]; do
+    page="$(printf '%s' "$page" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    case "$page" in ''|'#'*) continue ;; esac
+    case "$page" in README.md) from=README.md ;; *) from="docs/$page" ;; esac
+    git -C "$repo" show "HEAD:$from" > "$stage/xihq/help/$page" || { echo "The Help Guide's page $from isn't committed." >&2; exit 1; }
+done < "$stage/xihq/help/pages.txt"
 mkdir -p "$stage/xihq/tools"
 cp "$exe" "$stage/xihq/tools/xihq-xivimport.exe"
 
@@ -77,6 +84,12 @@ bad="$(cd "$stage" && find xihq -type f | while IFS= read -r f; do
 done)"
 [ -f "$stage/xihq/xihq.lua" ] || bad="${bad}
 xihq/xihq.lua is missing"
+while IFS= read -r page || [ -n "$page" ]; do
+    page="$(printf '%s' "$page" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    case "$page" in ''|'#'*) continue ;; esac
+    [ -f "$stage/xihq/help/$page" ] || bad="${bad}
+xihq/help/$page is missing (a Help Guide page)"
+done < "$stage/xihq/help/pages.txt"
 if [ -n "$bad" ]; then
     echo "The zip would hold files that aren't XIHQ's own; nothing was made:" >&2
     printf '%s\n' "$bad" >&2

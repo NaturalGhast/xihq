@@ -28,6 +28,16 @@ function Test-ReleaseZip([string]$zip) {
         $names = @($z.Entries | ForEach-Object { $_.FullName })
         if ($names -notcontains $program) { $bad.Add("$program is missing") }
         if ($names -notcontains 'xihq/xihq.lua') { $bad.Add('xihq/xihq.lua is missing') }
+        # the Help Guide's pages, each one its list names
+        $list = $z.Entries | Where-Object { $_.FullName -eq 'xihq/help/pages.txt' } | Select-Object -First 1
+        if ($list) {
+            $r = New-Object IO.StreamReader($list.Open())
+            try { $lines = $r.ReadToEnd() -split "`r?`n" } finally { $r.Dispose() }
+            foreach ($p in $lines) {
+                $p = $p.Trim()
+                if ($p -and -not $p.StartsWith('#') -and $names -notcontains "xihq/help/$p") { $bad.Add("xihq/help/$p is missing (a Help Guide page)") }
+            }
+        }
         foreach ($e in $z.Entries) {
             $n = $e.FullName
             if ($n.EndsWith('/')) { continue }
@@ -97,11 +107,25 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 & git @git archive --format=zip --prefix=xihq/ -o $zip HEAD:addon/xihq -- . ':(exclude)modules/testdrive'
 if ($LASTEXITCODE -ne 0) { throw 'git archive failed.' }
 
-# 3. the importer into xihq/tools
+# 3. the importer into xihq/tools, and the Help Guide's pages (the docs as committed) into xihq/help, beside
+# their list (addon/xihq/help/pages.txt)
+$pages = @(& git @git show HEAD:addon/xihq/help/pages.txt | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+if ($LASTEXITCODE -ne 0 -or $pages.Count -eq 0) { throw "The Help Guide's page list (addon/xihq/help/pages.txt) isn't committed." }
+$paths = @($pages | ForEach-Object { if ($_ -eq 'README.md') { 'README.md' } else { "docs/$_" } })
+$docsZip = Join-Path ([IO.Path]::GetTempPath()) "xihq-help-$PID.zip"
+& git @git archive --format=zip -o $docsZip HEAD -- @paths
+if ($LASTEXITCODE -ne 0) { throw "git archive of the Help Guide's pages failed." }
 $z = [IO.Compression.ZipFile]::Open($zip, 'Update')
+$d = [IO.Compression.ZipFile]::OpenRead($docsZip)
 try {
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $exe, 'xihq/tools/xihq-xivimport.exe', 'Optimal') | Out-Null
-} finally { $z.Dispose() }
+    foreach ($e in $d.Entries) {
+        if ($e.FullName.EndsWith('/')) { continue }
+        $to = $z.CreateEntry('xihq/help/' + [IO.Path]::GetFileName($e.FullName), 'Optimal')
+        $in = $e.Open(); $out = $to.Open()
+        try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
+    }
+} finally { $d.Dispose(); $z.Dispose(); Remove-Item $docsZip -Force -ErrorAction SilentlyContinue }
 
 # 4. nothing but XIHQ's own files: fail on anything else
 $bad = Test-ReleaseZip $zip

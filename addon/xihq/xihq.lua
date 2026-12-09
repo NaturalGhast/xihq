@@ -748,6 +748,7 @@ end);
 
 local function help()
     say('/xihq - settings.');
+    say('/xihq guide - the Help Guide: how everything works.');
     say('/xihq off|on|toggle - all of XIHQ off or on (Ctrl+Shift+X).');
     say('/xihq chat on|off - the chat window.');
     say('/xihq native on|off - the game\'s own chat log.');
@@ -799,6 +800,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         config.toggle();
     elseif args[2]:any('help') then
         help();
+    elseif args[2]:any('guide') then
+        require('modules.ui.windows.help').open(ui.wm);
     elseif #args == 2 and args[2]:any('off', 'classic') then
         xui.setClassic(true);
     elseif #args == 2 and args[2]:any('on') then

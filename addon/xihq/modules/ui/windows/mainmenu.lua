@@ -81,6 +81,7 @@ M.BUTTONS = {
         { label = 'System Configuration', win = 'sysconfig' },
         { label = 'HUD Layout', act = function () require('modules.ui.hudlayout').open(); end },
         { label = 'Keybinds', act = settings('Keybind') },
+        { label = 'Help Guide', win = 'help' },
         { label = 'Original Main Menu', act = function ()
             local sys = require('modules.ui.windows.system');
             if sys.gameMenu then sys.gameMenu(); end

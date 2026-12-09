@@ -73,6 +73,8 @@ a button beside the gil in the Inventory.
   more) in XIV's style. They're the game's own settings, so changes take effect as if made in its menu.
 - **HUD Layout**: see [HUD Layout and scaling](hud-layout.md).
 - **Keybinds**: see [Key binds](keybinds.md).
+- **Help Guide**: these guides in a window, with search (also `/xihq guide`). Links between pages open in
+  it; web links open in your browser.
 - **Original Main Menu**: the game's own main menu.
 - **Log Out** and **Exit Game** (both ask first).
 

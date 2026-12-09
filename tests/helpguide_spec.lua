@@ -1,0 +1,243 @@
+-- Tests for the Help Guide: the Markdown reader (modules/ui/helpdoc) on the real docs, its links and search,
+-- and the window's layout and navigation (modules/ui/windows/help) with stand-ins for ImGui.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+local function yes(v, what) if not v then error((what or 'expected true'), 2); end end
+
+-- the repository, from the add-on's place on package.path
+local addon = package.path:match('^([^;]-)/%?%.lua');
+local repo = addon .. '/../../';
+local function readFile(p)
+    local f = io.open(p, 'rb');
+    if not f then return nil; end
+    local s = f:read('*a');
+    f:close();
+    return s;
+end
+
+-- the guide reads its pages where the install scripts put them; here, from docs/ and the README
+local doc = require('modules.ui.helpdoc');
+doc.dir = function () return 'HELP/'; end
+doc.read = function (path)
+    local file = path:match('^HELP/(.+)$');
+    if not file then return nil; end
+    if file == 'pages.txt' then return readFile(addon .. '/help/pages.txt'); end
+    if file == 'README.md' then return readFile(repo .. 'README.md'); end
+    return readFile(repo .. 'docs/' .. file);
+end
+
+local function spans(t) return doc.inline(t); end
+
+-- ---------------------------------------------------------------- the page list
+
+test('pages.txt lists player docs that exist, the README first', function ()
+    local listed = {};
+    for line in readFile(addon .. '/help/pages.txt'):gmatch('[^\r\n]+') do
+        local f = line:match('^%s*([^#%s]%S*)%s*$');
+        if f then listed[#listed + 1] = f; end
+    end
+    yes(#listed >= 10, 'at least ten pages');
+    eq(listed[1], 'README.md', 'first page');
+    local notes = { ['development.md'] = true, ['macros-design.md'] = true, ['pet-hotbar.md'] = true,
+                    ['xiv-ui-notes.md'] = true, ['phase2-menus.md'] = true, ['README.md#docs'] = true };
+    for _, f in ipairs(listed) do
+        yes(not notes[f], f .. ' is a design or development note');
+        yes(doc.read('HELP/' .. f), f .. ' is listed but not in docs/');
+    end
+    eq(#doc.pages(), #listed, 'pages read');
+end);
+
+-- ---------------------------------------------------------------- inline
+
+test('inline: code, bold, italics, links, escapes', function ()
+    local s = spans('Press **Esc**, then `/xihq guide` or *Help* [here](hotbars.md#pages) \\* done');
+    eq(doc.plain(s), 'Press Esc, then /xihq guide or Help here * done', 'plain');
+    local bold, code, ital, link;
+    for _, sp in ipairs(s) do
+        if sp[1] == 'Esc' then bold = sp.b; end
+        if sp[1] == '/xihq guide' then code = sp.code; end
+        if sp[1] == 'Help' then ital = sp.i; end
+        if sp[1] == 'here' then link = sp.href; end
+    end
+    eq(bold, true, 'bold'); eq(code, true, 'code'); eq(ital, true, 'italics'); eq(link, 'hotbars.md#pages', 'link');
+end);
+
+test('inline: a link holding code, and a picture as a link', function ()
+    local s = spans('([`/xihq import xiui`](docs/hotbars.md#x)) ![A map](https://example.com/a.png)');
+    local found = {};
+    for _, sp in ipairs(s) do found[sp[1]] = sp; end
+    eq(found['/xihq import xiui'].code, true, 'code in the link');
+    eq(found['/xihq import xiui'].href, 'docs/hotbars.md#x', 'its link');
+    eq(found['Picture: A map'].href, 'https://example.com/a.png', 'picture');
+end);
+
+test('inline: a star in a sum is not italics', function ()
+    eq(doc.plain(spans('5 * 3 = 15')), '5 * 3 = 15', 'plain');
+end);
+
+-- ---------------------------------------------------------------- blocks
+
+test('blocks: headings and their anchors, duplicates numbered', function ()
+    local b = doc.parse('# Title\n\n## What if I\'m using XIUI?\n\ntext\n\n## Tips\n\n## Tips\n');
+    eq(b[1].kind, 'h', 'heading'); eq(b[1].anchor, 'title', 'anchor');
+    eq(b[2].anchor, 'what-if-im-using-xiui', 'punctuation');
+    eq(b[4].anchor, 'tips', 'first'); eq(b[5].anchor, 'tips-1', 'second');
+    eq(doc.slug('Can I use XI:HQ on another server?'), 'can-i-use-xihq-on-another-server', 'slug');
+end);
+
+test('blocks: lists, nested, numbered, continued and with code', function ()
+    local b = doc.parse('- one\n  more\n  - two\n1. first\n2. second\n- **Windows**:\n\n  ```powershell\n  tools\\install.ps1\n  ```\n\n  This copies.\n');
+    eq(b[1].kind, 'li'); eq(doc.plain(b[1].spans), 'one more', 'continued');
+    eq(b[2].depth, 1, 'nested');
+    eq(b[3].num, '1', 'numbered');
+    eq(b[5].kind, 'li'); eq(b[6].kind, 'code', 'code under the item');
+    eq(b[6].lines[1], 'tools\\install.ps1', 'its line, unindented');
+    eq(b[6].depth, 1, 'code depth');
+end);
+
+test('blocks: a table, | inside code kept', function ()
+    local b = doc.parse('| Command | Does |\n| --- | --- |\n| `/xihq cursor size [n\\|auto]` | Size. |\n| `/xihq` | Settings |\n');
+    eq(b[1].kind, 'table');
+    eq(#b[1].head, 2, 'columns');
+    eq(#b[1].rows, 2, 'rows');
+    eq(doc.plain(b[1].rows[1][1]), '/xihq cursor size [n|auto]', 'escaped bar');
+end);
+
+test('blocks: HTML pictures become links, comments go', function ()
+    local b = doc.parse('<!-- IMG: x\n<p>\n-->\n<p align="center">\n  <img src="https://x/y.png" alt="The map" width="100%"><br>\n  <sub>The caption.</sub>\n</p>\n');
+    eq(#b, 2, 'blocks');
+    eq(b[1].spans[1].href, 'https://x/y.png', 'picture link');
+    eq(doc.plain(b[2].spans), 'The caption.', 'caption'); eq(b[2].dim, true, 'dim');
+end);
+
+-- ---------------------------------------------------------------- the real docs
+
+local ROUTES = 0;
+test('every page parses, and every link inside the guide lands on a page and heading', function ()
+    local bad = {};
+    for _, p in ipairs(doc.pages()) do
+        local page = doc.load(p.file);
+        yes(page and #page.blocks > 5, p.file .. ' has blocks');
+        local function check(sps)
+            for _, sp in ipairs(sps or {}) do
+                if sp.href then
+                    local r = doc.resolve(sp.href, p.file);
+                    if r.page then
+                        ROUTES = ROUTES + 1;
+                        local to = doc.load(r.page);
+                        if not to then bad[#bad + 1] = p.file .. ': ' .. sp.href;
+                        elseif r.anchor and not to.anchors[r.anchor] then bad[#bad + 1] = p.file .. ': ' .. sp.href .. ' (no such heading)'; end
+                    else
+                        yes(r.url and r.url:match('^%a+:'), p.file .. ': ' .. sp.href .. ' goes nowhere');
+                    end
+                end
+            end
+        end
+        for _, b in ipairs(page.blocks) do
+            if b.spans then check(b.spans); end
+            if b.kind == 'table' then
+                for _, c in ipairs(b.head) do check(c); end
+                for _, r in ipairs(b.rows) do for _, c in ipairs(r) do check(c); end end
+            end
+        end
+    end
+    yes(#bad == 0, 'broken: ' .. table.concat(bad, '; '));
+    yes(ROUTES > 30, 'links between pages: ' .. ROUTES);
+end);
+
+test('links: pages in the guide stay in it, the rest go to GitHub', function ()
+    local r = doc.resolve('docs/hotbars.md#pet-bars', 'README.md');
+    eq(r.page, 'hotbars.md'); eq(r.anchor, 'pet-bars');
+    r = doc.resolve('../README.md', 'faq.md');
+    eq(r.page, 'README.md', 'the README from docs/');
+    r = doc.resolve('#tips', 'faq.md');
+    eq(r.page, 'faq.md'); eq(r.anchor, 'tips');
+    r = doc.resolve('development.md', 'faq.md');
+    eq(r.url, doc.REPO .. 'docs/development.md', 'a page not in the guide');
+    r = doc.resolve('https://github.com/NaturalGhast/xihq/issues', 'faq.md');
+    eq(r.url, 'https://github.com/NaturalGhast/xihq/issues', 'a web address');
+end);
+
+test('search: all words, across pages, with where it was found', function ()
+    local found = doc.search('treasure pool');
+    yes(#found > 0, 'found');
+    local f = found[1];
+    yes(f.file and f.block and f.snippet ~= '', 'a result');
+    yes(f.snippet:lower():find('treasure', 1, true), 'snippet holds the word');
+    eq(#doc.search('zzqqxx nothing'), 0, 'nothing');
+    eq(#doc.search('   '), 0, 'blank');
+end);
+
+-- ---------------------------------------------------------------- the window
+
+local function stub(name, t) package.loaded[name] = t; return t; end
+local colour = { 1, 1, 1, 1 };
+stub('imgui', {});
+stub('modules.ui.theme', {
+    s = 1, xivFonts = false, P = {},
+    C = setmetatable({}, { __index = function () return colour; end }),
+    u32 = function () return 0; end,
+});
+stub('modules.ui.xivfont', { ready = false });
+stub('modules.ui.widgets', {
+    measure = function (t, size) return #tostring(t) * (size or 14) * 0.5, size or 14; end,
+    wrap = function (t, w, size)
+        local out, line = {}, '';
+        for word in tostring(t):gmatch('%S+') do
+            local try = line == '' and word or (line .. ' ' .. word);
+            if line ~= '' and #try * (size or 14) * 0.5 > w then out[#out + 1] = line; line = word; else line = try; end
+        end
+        out[#out + 1] = line;
+        return out;
+    end,
+});
+local help = require('modules.ui.windows.help');
+
+test('layout: every page, narrow and wide, inside its width', function ()
+    for _, p in ipairs(doc.pages()) do
+        for _, width in ipairs({ 420, 900 }) do
+            local lay = help.layout(doc.load(p.file), width);
+            yes(#lay.ops > 10, p.file .. ' ops');
+            yes(lay.h > 100, p.file .. ' height');
+            local lastY = -1;
+            for _, op in ipairs(lay.ops) do
+                yes(op.x == op.x and op.y == op.y and op.h == op.h, p.file .. ': a number is NaN');
+                yes(op.x >= 0, p.file .. ': op left of the page');
+            end
+            for n, y in pairs(lay.blockY) do yes(y <= lay.h, p.file .. ': block ' .. n .. ' below the end'); end
+        end
+    end
+end);
+
+test('layout: a long paragraph wraps', function ()
+    local page = { file = 'x.md', blocks = doc.parse(('word '):rep(200)), anchors = {} };
+    local lay = help.layout(page, 300);
+    local ys = {};
+    for _, op in ipairs(lay.ops) do ys[op.y] = true; end
+    local n = 0; for _ in pairs(ys) do n = n + 1; end
+    yes(n > 10, 'lines: ' .. n);
+    for _, op in ipairs(lay.ops) do yes(op.x + op.w <= 300 + 40, 'fits'); end
+end);
+
+test('navigation: a link in the guide opens its page, Back returns, web links open the browser', function ()
+    local opened = nil;
+    help.openUrl = function (u) opened = u; return true; end
+    help.V.page, help.V.back = 'README.md', {};
+    help.follow('docs/hotbars.md#pet-bars');
+    eq(help.V.page, 'hotbars.md', 'page');
+    eq(help.V.target.anchor, 'pet-bars', 'anchor');
+    help.goBack();
+    eq(help.V.page, 'README.md', 'back');
+    help.follow('https://github.com/NaturalGhast/xihq/issues');
+    eq(opened, 'https://github.com/NaturalGhast/xihq/issues', 'browser');
+    eq(help.V.page, 'README.md', 'stayed');
+end);
+
+return results;

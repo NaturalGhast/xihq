@@ -22,6 +22,15 @@ $dst = Join-Path $AshitaDir 'addons\xihq'
 robocopy $src $dst /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copy failed (robocopy exit $LASTEXITCODE)" }
 
+# The Help Guide's pages: the docs, copied beside their list (addon\xihq\help\pages.txt)
+$repoRoot = Join-Path $PSScriptRoot '..'
+foreach ($page in Get-Content (Join-Path $src 'help\pages.txt')) {
+    $page = $page.Trim()
+    if (-not $page -or $page.StartsWith('#')) { continue }
+    $from = if ($page -eq 'README.md') { Join-Path $repoRoot 'README.md' } else { Join-Path $repoRoot "docs\$page" }
+    Copy-Item $from (Join-Path $dst "help\$page") -Force
+}
+
 # Before 0.9.0 XIHQ was called xifui. Its settings (each character's, the imported XIV look, your themes)
 # are copied, never moved, to the new name when only the old folder is there; XIHQ does the same itself
 # on load. The copy takes the new name only once it is whole. Then the old add-on folder goes, so the two

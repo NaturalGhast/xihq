@@ -59,6 +59,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.mogstore').def);
     wm.register(require('modules.ui.windows.delivery').def);
     wm.register(require('modules.ui.windows.loot').def);
+    wm.register(require('modules.ui.windows.help').def);
     wm.register(require('modules.ui.windows.duty').def);
 end
 

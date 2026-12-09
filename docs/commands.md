@@ -8,6 +8,7 @@ name before 0.9.0, still works through the beta.
 | Command | Does |
 | --- | --- |
 | `/xihq` | Opens the settings (XIHQ Configuration). |
+| `/xihq guide` | The Help Guide: these guides in a window, with search. Also in the System menu. |
 | `/xihq off` / `on` / `toggle` | All of XI:HQ off and back on: classic mode. Same as **Ctrl+Shift+X**. |
 | `/xihq ui on` / `off` | XI:HQ's own windows and HUD. Off: the game's own menus. On also brings back a HUD left hidden. |
 | `/xihq chat on` / `off` | The chat window. Off gives the game its chat log back. |

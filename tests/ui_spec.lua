@@ -4755,7 +4755,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     local system = require('modules.ui.windows.system');
     local labels = {};
     for _, it in ipairs(system.items()) do labels[#labels + 1] = it[1]; end
-    eq(table.concat(labels, ', '), "XIHQ Configuration, System Configuration, HUD Layout, Keybinds, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for XIHQ');
+    eq(table.concat(labels, ', '), "XIHQ Configuration, System Configuration, HUD Layout, Keybinds, Help Guide, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for XIHQ');
     eq(ui.wm.defs.mainmenu, nil, "XIHQ's old Main Menu is gone");
     -- what it had: the windows off the menu bar in its More windows list, the HUD's parts in XIHQ Configuration
     local hud = require('modules.ui.windows.hud');
@@ -4781,7 +4781,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     ui.wm.close('sysconfig');
     -- Log Out asks first, in FFXIV's box (the logout test has the rest)
     W.menu = nil;
-    system.items()[6][2]();
+    system.items()[7][2]();
     eq(require('modules.ui.logout').phase, 'confirm', 'asked');
     eq(ui.wm.isOpen('logout'), true, 'in its box');
     ui.wm.close('logout');
@@ -7741,8 +7741,8 @@ test('Log Out / Exit Game: FFXIV\'s box asks, then follows the game\'s 30 second
 
     -- from the System menu: asked first, the System menu goes
     ui.wm.open('system');
-    eq(system.items()[7][1], 'Exit Game');
-    eq(system.items()[7][2](), nil, 'the System menu closes');
+    eq(system.items()[8][1], 'Exit Game');
+    eq(system.items()[8][2](), nil, 'the System menu closes');
     eq(L.phase, 'confirm', 'asked first');
     eq(L.kind, 'shutdown');
     eq(L.ASK[L.kind], 'Log out and exit the game?', 'FFXIV\'s question');
@@ -7757,7 +7757,7 @@ test('Log Out / Exit Game: FFXIV\'s box asks, then follows the game\'s 30 second
     eq(canceled(), 0, 'nothing to cancel');
 
     -- OK: the game's own /logout, 30/30 until the server answers
-    system.items()[6][2]();
+    system.items()[7][2]();
     eq(L.kind, 'logout');
     eq(L.ok(), true);
     eq(sent[#sent], '/logout', 'the game\'s own command');
@@ -7810,7 +7810,7 @@ test('Log Out / Exit Game: FFXIV\'s box asks, then follows the game\'s 30 second
     eq(L.phase, nil, 'logged out');
     eq(canceled(), 2);
     -- OK and the server refusing (no message): the box goes after a moment
-    system.items()[6][2](); L.ok(); now = now + L.WAIT + 1; frames(1);
+    system.items()[7][2](); L.ok(); now = now + L.WAIT + 1; frames(1);
     eq(L.phase, nil, 'refused: gone');
     eq(canceled(), 2, 'nothing to cancel');
 
@@ -9498,7 +9498,7 @@ test('Log Out / Exit Game: OK sends the command; the count follows the server; n
     L.reset();
 
     -- Exit Game, OK: the game's own /shutdown; "Exiting..." until the server's first word, not a count
-    system.items()[7][2]();
+    system.items()[8][2]();
     eq(L.ok(), true);
     eq(sent[#sent], '/shutdown', 'Exit Game sends /shutdown');
     eq(L.counter(), nil, 'no count before the server starts one');
@@ -9510,7 +9510,7 @@ test('Log Out / Exit Game: OK sends the command; the count follows the server; n
     eq(#out, 0, 'nothing cancelled');
 
     -- Log Out, OK, the server's 30 seconds: the box stays through every tick until the zone-out
-    system.items()[6][2](); L.ok();
+    system.items()[7][2](); L.ok();
     eq(sent[#sent], '/logout', 'Log Out sends /logout');
     eq(L.waitingText(), 'Logging out...');
     msg(7, 30); status = L.HEALING; frames(1);

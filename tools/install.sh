@@ -36,6 +36,14 @@ else
     cp -R "$src/." "$dst/"
 fi
 
+# The Help Guide's pages: the docs, copied beside their list (addon/xihq/help/pages.txt)
+while IFS= read -r page || [ -n "$page" ]; do
+    page="$(printf '%s' "$page" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    case "$page" in ''|'#'*) continue ;; esac
+    case "$page" in README.md) from="$here/../README.md" ;; *) from="$here/../docs/$page" ;; esac
+    cp "$from" "$dst/help/$page"
+done < "$src/help/pages.txt"
+
 # Before 0.9.0 XIHQ was called xifui. Its settings (each character's, the imported XIV look, your themes)
 # are copied, never moved, to the new name when only the old folder is there; XIHQ does the same itself
 # on load. The copy takes the new name only once it is whole. Then the old add-on folder goes, so the two

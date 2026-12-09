@@ -1,0 +1,20 @@
+# The Help Guide's pages (System menu > Help Guide), in order: README.md from the repository's top, the
+# rest from docs/. tools/package.* and tools/install.* copy them into this folder; only this list is kept
+# in the source. Player docs only: no design or development notes.
+README.md
+faq.md
+windows.md
+keybinds.md
+camera-and-jump.md
+hotbars.md
+icons.md
+gear-sets.md
+chat.md
+npc-dialogue.md
+party-list.md
+trading-shops-auction.md
+hud-layout.md
+xiv-look.md
+servers.md
+linux.md
+commands.md

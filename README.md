@@ -276,6 +276,7 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 | --- | --- |
 | `/xihq` | Settings |
 | `/xihq help` | Lists every command |
+| `/xihq guide` | The Help Guide: these docs in game (also in the System menu) |
 | `/xihq off` / `on` | Classic mode: the game's own interface and controls, and back |
 | `/xihq hudlayout` | Move and size the HUD |
 | `/xihq ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
