@@ -24,33 +24,41 @@ M.PLAIN = {
 };
 -- the game's windows those two keys open (gamestate.menu names)
 M.WINDOW = { log = 'logwindo', menu = 'menuwind' };
--- Ctrl/Alt shortcut slots: each opens one of the game's menus, so with XIHQ on each is XIHQ's window for it or
--- 'blocked' (kept from the game, nothing opens). Any slot not named here is blocked, the free ones too (a key put
--- on one in the game's settings). Slot 8 (-): the game's main menu: XIHQ's System menu. Slot 12 (Z): Ctrl+Z is
--- XIHQ's Hide.
+-- Ctrl/Alt shortcut slots, by what each does in the game (Natghast, Ctrl and Alt alike, 2026-12-09). With XIHQ's
+-- windows on, a menu's is XIHQ's window for it; 'game' (not a menu: the chat line, a target) goes to the game;
+-- the rest, and any slot not named here (the free ones too, a key put on one in the game's settings), 'blocked':
+-- kept from the game, nothing opens. Slot 12 (Z): Ctrl+Z is XIHQ's Hide.
 M.SLOT = {
-    [1] = 'win_inventory',   -- I: Items
-    [2] = 'win_actions',     -- M: Magic
-    [3] = 'win_actions',     -- J: Abilities
-    [4] = 'win_actions',     -- W: Weapon Skills
-    [5] = 'win_actions',     -- B: Abilities ("ability")
-    [8] = 'menu',            -- -: the main menu
-    [17] = 'win_character',  -- E: Equipment
+    [1] = 'win_inventory',   -- I: Items ("inventor")
+    [2] = 'win_actions',     -- M: Magic ("magic")
+    [3] = 'win_actions',     -- J: Abilities ("ability")
+    [4] = 'win_actions',     -- W: Weapon Skills ("ability")
+    [5] = 'win_actions',     -- B: an ability list ("ability")
+    [6] = 'game',            -- Y: targets the nearest NPC (no menu)
+    [8] = 'menu',            -- -: the main menu ("menuwind"): XIHQ's System menu
+    [9] = 'blocked',         -- F: the log window ("logwindo"): XIHQ's chat stands in
+    [17] = 'win_character',  -- E: Equipment ("equip")
+    -- S P T L R U X Q: the chat line, in one of its modes ("inline"): the game's
+    [21] = 'game', [22] = 'game', [23] = 'game', [24] = 'game',
+    [25] = 'game', [26] = 'game', [27] = 'game', [28] = 'game',
+    -- A N ] [ Z . , V H C (0, 7, 10-14, 18-20): nothing seen open: kept
 };
----What a Ctrl/Alt slot's key does with XIHQ on (an XIHQ control id, or 'blocked').
+---What a Ctrl/Alt slot's key does with XIHQ on (an XIHQ control id, 'blocked', or 'game': the game's).
 function M.slotId(slot) return M.SLOT[slot] or 'blocked'; end
 -- the game's default Ctrl/Alt keys, slot 0 first (0: none): used when your file can't be read
 M.MOD_DEFAULT = { 0x1E, 0x17, 0x32, 0x24, 0x11, 0x30, 0x15, 0x31, 0x0C, 0x21, 0x1B, 0x1A, 0x2C, 0x34, 0x33, 0, 0,
     0x12, 0x2F, 0x23, 0x2E, 0x1F, 0x19, 0x14, 0x26, 0x13, 0x16, 0x2D, 0x10, 0, 0, 0 };
 -- the game's own menus a Ctrl/Alt key was seen opening (keys backstop): XIHQ's window for it (else blocked)
-M.NATIVE = { menuwind = 'menu', magic = 'win_actions', ability = 'win_actions' };
+M.NATIVE = { menuwind = 'menu', magic = 'win_actions', ability = 'win_actions', inventor = 'win_inventory',
+    equip = 'win_character' };
 
 ---{ [key] = XIHQ id } for a table of Ctrl/Alt keys by slot (from 0).
 function M.shortcutsOf(mod)
     local out = {};
     for slot = 0, M.COUNT - 1 do
         local k = mod[slot] or 0;
-        if k ~= 0 then out[k] = M.slotId(slot); end
+        local id = M.slotId(slot);
+        if k ~= 0 and id ~= 'game' then out[k] = id; end
     end
     return out;
 end

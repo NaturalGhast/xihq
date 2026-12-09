@@ -8,8 +8,8 @@
 *
 * Left alone (the game gets the keyboard as it is): while a game menu or an event is open, and while Ctrl
 * or Alt is held (macro palettes and the game's Ctrl/Alt shortcuts), unless that is one of your binds. Not its
-* menu shortcuts (all of them: Ctrl/Alt + I, M, J, E, -, ...) while XIHQ's windows are on: those open XIHQ's
-* window for that menu, or nothing (M.GAME_SHORTCUTS, modules/keys/gamekeys).
+* menu shortcuts (Ctrl/Alt + I, M, J, W, B, E, -, ...) while XIHQ's windows are on: those open XIHQ's window
+* for that menu, or nothing (M.GAME_SHORTCUTS, modules/keys/gamekeys); its chat-line ones stay the game's.
 *
 * A bind can hold modifiers: Ctrl+, Alt+ and Shift+ a key (dik.SHIFT/CTRL/ALT bits over the key, Alt+X =
 * 0x42D). Ctrl/Alt binds need exactly those modifiers; a plain bind also works with Shift held (strafe,
@@ -437,7 +437,8 @@ end
 
 -- a Ctrl/Alt press opened one of the game's menus: learned as its shortcut (true when it was)
 local function learnMod(w, menu)
-    if type(menu) ~= 'string' or menu == '' or menu:sub(1, 3) == 'mac' then return false; end   -- (holding Ctrl or Alt: its macro palette)
+    -- (holding Ctrl or Alt: its macro palette; the chat line is typing, not a menu)
+    if type(menu) ~= 'string' or menu == '' or menu:sub(1, 3) == 'mac' or menu == 'inline' then return false; end
     local id = require('modules.keys.gamekeys').NATIVE[menu] or 'blocked';
     M.learnedMods[w.key] = id;
     if not M.GAME_SHORTCUTS[w.key] then M.GAME_SHORTCUTS[w.key] = id; end

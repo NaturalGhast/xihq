@@ -1307,12 +1307,12 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
     local WANT = {
         [0] = { 0x1E, 'blocked' }, [1] = { 0x17, 'win_inventory' }, [2] = { 0x32, 'win_actions' },
         [3] = { 0x24, 'win_actions' }, [4] = { 0x11, 'win_actions' }, [5] = { 0x30, 'win_actions' },
-        [6] = { 0x15, 'blocked' }, [7] = { 0x31, 'blocked' }, [8] = { 0x0C, 'menu' }, [9] = { 0x21, 'blocked' },
+        [6] = { 0x15, 'game' }, [7] = { 0x31, 'blocked' }, [8] = { 0x0C, 'menu' }, [9] = { 0x21, 'blocked' },
         [10] = { 0x1B, 'blocked' }, [11] = { 0x1A, 'blocked' }, [12] = { 0x2C, 'blocked' }, [13] = { 0x34, 'blocked' },
         [14] = { 0x33, 'blocked' }, [17] = { 0x12, 'win_character' }, [18] = { 0x2F, 'blocked' },
-        [19] = { 0x23, 'blocked' }, [20] = { 0x2E, 'blocked' }, [21] = { 0x1F, 'blocked' }, [22] = { 0x19, 'blocked' },
-        [23] = { 0x14, 'blocked' }, [24] = { 0x26, 'blocked' }, [25] = { 0x13, 'blocked' }, [26] = { 0x16, 'blocked' },
-        [27] = { 0x2D, 'blocked' }, [28] = { 0x10, 'blocked' },
+        [19] = { 0x23, 'blocked' }, [20] = { 0x2E, 'blocked' }, [21] = { 0x1F, 'game' }, [22] = { 0x19, 'game' },
+        [23] = { 0x14, 'game' }, [24] = { 0x26, 'game' }, [25] = { 0x13, 'game' }, [26] = { 0x16, 'game' },
+        [27] = { 0x2D, 'game' }, [28] = { 0x10, 'game' },
     };
     local lay = gk.layout(assert(gk.parse(cnf(DEFAULT_PLAIN, DEFAULT_MOD))));
     local n = 0;
@@ -1321,7 +1321,7 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
         if w then
             n = n + 1;
             eq(DEFAULT_MOD[slot + 1], w[1], ('slot %d: its default key'):format(slot));
-            eq(lay.shortcuts[w[1]], w[2], ('slot %d (0x%X)'):format(slot, w[1]));
+            eq(lay.shortcuts[w[1]], w[2] ~= 'game' and w[2] or nil, ('slot %d (0x%X)'):format(slot, w[1]));
         else
             eq(DEFAULT_MOD[slot + 1], 0, ('slot %d: no default key'):format(slot));
             eq(gk.slotId(slot), 'blocked', ('slot %d: a key put on it is kept'):format(slot));
@@ -1351,8 +1351,13 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
         for _, mod in ipairs({ LCTRL, LALT }) do
             fired = {};
             frame({ mod });
-            only(frame({ mod, w[1] }), { mod }, ('slot %d with %s: kept'):format(slot, mod == LCTRL and 'Ctrl' or 'Alt'));
-            local want = w[2] ~= 'blocked' and w[2] or nil;
+            local name = ('slot %d with %s'):format(slot, mod == LCTRL and 'Ctrl' or 'Alt');
+            if w[2] == 'game' then
+                only(frame({ mod, w[1] }), { mod, w[1] }, name .. ': the game\'s (the chat line, a target)');
+            else
+                only(frame({ mod, w[1] }), { mod }, name .. ': kept');
+            end
+            local want = (w[2] ~= 'blocked' and w[2] ~= 'game') and w[2] or nil;
             if slot == 12 and mod == LCTRL then want = 'ui_hide'; end   -- (Ctrl+Z: XIHQ's Hide, a bind of its own)
             eq(fired[1], want, ('slot %d: opens'):format(slot));
             eq(#fired <= 1, true, ('slot %d: once'):format(slot));
@@ -1421,6 +1426,13 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
     menu = 'macro';
     frame({ LCTRL, H });
     eq(keys.learnedMods[H], nil, 'the macro palette: not a shortcut');
+    menu = '';
+    frame({});
+    frame({ LCTRL });
+    keys.key_data({ key = H, down = true, blocked = false });
+    menu = 'inline';
+    frame({ LCTRL, H });
+    eq(keys.learnedMods[H], nil, 'the chat line: not a menu');
     menu = '';
     frame({});
     keys.learnedMods = {};
