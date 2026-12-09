@@ -252,6 +252,7 @@ M.cond = M.defaults();   -- the Search window's form
 
 ---Runs a search for conditions c (the form's when nil). The result lands in M.res.
 function M.search(c)
+    if M.searchOff() then return M.searchGame(c); end
     c = M.copy(c or M.cond);
     local okZ, here = pcall(M.zone);
     local res = { cond = c, at = M.now(), busy = true, items = {}, total = 0 };
@@ -560,6 +561,26 @@ function M.parseSea(text)
     return c;
 end
 
+local RACE_WORD = { [0] = 'hume', 'elvaan', 'tarutaru', 'mithra', 'galka' };
+
+---Conditions as the game's /sea takes them (the live game: XIHQ searches through the game's own /sea). Returns
+---the line and what of the conditions /sea can't ask ({ 'name', 'region', ... }; those are left out).
+function M.seaLine(c)
+    c = c or M.defaults();
+    local words, missing = { '/sea' }, {};
+    if c.where ~= 'here' then words[2] = 'all'; end
+    if c.where == 'region' then missing[#missing + 1] = 'region'; end
+    if (c.job or 0) > 0 and game.JOBS[c.job] then words[#words + 1] = game.JOBS[c.job]:lower(); end
+    local lo, hi = c.lo or 1, c.hi or 99;
+    if lo > 1 or hi < 99 then words[#words + 1] = lo == hi and tostring(lo) or ('%d-%d'):format(lo, hi); end
+    if c.race and RACE_WORD[c.race] then words[#words + 1] = RACE_WORD[c.race]; end
+    if (c.name or '') ~= '' then missing[#missing + 1] = 'name'; end
+    if c.nation then missing[#missing + 1] = 'nation'; end
+    if c.seeking then missing[#missing + 1] = 'seeking'; end
+    if c.party then missing[#missing + 1] = 'party'; end
+    return table.concat(words, ' '), missing;
+end
+
 M.on = function () return require('modules.ui.cmdmenu').sys.on(); end
 M.retail = function () return require('lib.xifoworld').retail(); end
 
@@ -568,6 +589,73 @@ M.retail = function () return require('lib.xifoworld').retail(); end
 function M.searchOff()
     local ok, r = pcall(M.retail);
     return not ok or r ~= false;
+end
+
+M.seagame = function () return require('modules.ui.seagame'); end
+
+---The live game with the game's search store found (modules/ui/seagame): Player Search goes through its /sea.
+function M.viaGame()
+    if not M.searchOff() then return false; end
+    local ok, r = pcall(function () return M.seagame().ready(); end);
+    return ok and r == true;
+end
+
+---Whether Social shows Player Search: XI Forever's search server, or the live game's own /sea.
+function M.searchShown() return not M.searchOff() or M.viaGame(); end
+
+M.ownLine = nil;   -- the /sea XIHQ gave the game (its command comes back through M.command)
+
+---The live game: the search as the game's /sea (M.seaLine); what /sea can't ask is filtered from what it
+---lists (M.narrow). typed: the player's own /sea, already the game's (its answer only is XIHQ's).
+function M.searchGame(c, typed)
+    c = M.copy(c or M.cond);
+    local res = { cond = c, at = M.now(), busy = true, items = {}, total = 0, game = true };
+    M.res = res;
+    if not M.viaGame() then res.busy, res.err = false, 'not found on this client'; return res; end
+    local sg = M.seagame();
+    sg.onDone = function (out, err) M.gameDone(res, out, err); end
+    if typed then
+        sg.expect();
+    else
+        M.ownLine = (M.seaLine(c));
+        sg.send(M.ownLine);
+    end
+    return res;
+end
+
+---The game's answer (modules/ui/seagame read) into res.
+function M.gameDone(res, out, err)
+    res.busy = false;
+    if not out then
+        res.err = err or 'no answer';
+    else
+        local items, narrowed = M.narrow(out.items or {}, res.cond);
+        for _, e in ipairs(items) do e.anon = bit.band(e.flags or 0, M.FLAG.anon) ~= 0; end
+        res.items = items;
+        res.total = narrowed and #items or math.max(out.total or 0, #items);
+    end
+    log('social: search (the game\'s /sea): %d of %d%s', #res.items, res.total, res.err and (' (' .. res.err .. ')') or '');
+end
+
+---What the game's /sea can't ask (M.seaLine's missing), kept from its list: items, and whether any was.
+function M.narrow(items, c)
+    local _, missing = M.seaLine(c);
+    if #missing == 0 then return items, false; end
+    local want = {};
+    for _, k in ipairs(missing) do want[k] = true; end
+    local name = M.cleanName(c.name):lower();
+    local zones = require('lib.regions').ZONES;
+    local out = {};
+    for _, e in ipairs(items) do
+        local keep = true;
+        if want.name and not e.name:lower():find(name, 1, true) then keep = false; end
+        if want.nation and e.nation ~= c.nation then keep = false; end
+        if want.region and zones[e.zone or 0] ~= c.region then keep = false; end
+        if want.seeking and bit.band(e.flags or 0, M.FLAG.seeking) == 0 then keep = false; end
+        if want.party and bit.band(e.flags or 0, M.FLAG.party) == 0 then keep = false; end
+        if keep then out[#out + 1] = e; end
+    end
+    return out, true;
 end
 
 ---A command typed or from a macro: true when XIHQ took it (the game never sees it).
@@ -579,6 +667,15 @@ function M.command(text)
     cmd = cmd:lower();
     if cmd == '/befriend' then   -- the game's: its request line (msgline) stays the game's
         pcall(function () require('modules.chat.init').leaveNextLine(); end);
+        return false;
+    end
+    if (cmd == '/sea' or cmd == '/search') and M.viaGame() then   -- the live game: through the game's /sea
+        if M.ownLine and text:match('^%s*(.-)%s*$') == M.ownLine then M.ownLine = nil; return false; end
+        if rest == '' then pcall(M.open, 'search'); return true; end   -- (its conditions menu: XIHQ's form)
+        M.cond = M.parseSea(rest);
+        M.searchGame(M.cond, true);
+        pcall(M.open, 'search');
+        log('social: %s: the game\'s, its answer XIHQ\'s', cmd);
         return false;
     end
     if M.TO_GAME_CMD[cmd] and M.searchOff() then return false; end   -- the live game: the game's own
@@ -628,8 +725,18 @@ M.TO_GAME = {};
 for n in pairs(M.NATIVE) do if n ~= 'blklist' and n ~= 'blkmain' then M.TO_GAME[n] = true; end end
 M.TO_GAME_CMD = { ['/sea'] = true, ['/search'] = true, ['/seacom'] = true, ['/friendlist'] = true, ['/flist'] = true };
 
----Whether the game's menu m stays its own (the live game: searches, comments, the friend list).
-function M.leftToGame(m) return M.TO_GAME[m] == true and M.searchOff(); end
+-- The live game's search menus XIHQ's Player Search takes over when it goes through the game's /sea.
+M.VIA_GAME = {};
+for n in pairs(M.TO_GAME) do
+    if not n:match('^sccom') and n ~= 'friend' and n ~= 'flistmai' and n ~= 'flmes' then M.VIA_GAME[n] = true; end
+end
+
+---Whether the game's menu m stays its own (the live game: comments, the friend list; searches unless through
+---its /sea: M.viaGame).
+function M.leftToGame(m)
+    if M.TO_GAME[m] ~= true or not M.searchOff() then return false; end
+    return not (M.VIA_GAME[m] and M.viaGame());
+end
 
 M.TAB_OF = { blklist = 'black', blkmain = 'black', sccompar = 'comment', sccomite = 'comment',
     friend = 'friends', flistmai = 'friends', flmes = 'friends' };
@@ -683,6 +790,11 @@ function M.closeNative()
         return;
     end
     if M.gaveUp and now - M.gaveUp < M.AGAIN then return; end
+    -- the live game's results (XIHQ's /sea through the game's): its rows read first, once the game has them
+    if m == 'scresult' and not M.closing and M.searchOff() then
+        local okT, took = pcall(function () return M.seagame().take(); end);
+        if okT and took == false then return; end
+    end
     if not M.closing then
         M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0, under = under }, nil;
         if under then
@@ -703,6 +815,11 @@ function M.closeNative()
 end
 
 function M.tick()
+    local sg = package.loaded['modules.ui.seagame'];
+    if sg and sg.ask then
+        local okM, m = pcall(sys().menu);
+        pcall(sg.tick, okM and m or '');
+    end
     M.closeNative();
     pcall(function () require('modules.ui.friends').tick(); end);   -- a friend's removal (XI Forever)
 end

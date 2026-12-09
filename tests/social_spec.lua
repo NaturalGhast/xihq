@@ -575,4 +575,122 @@ test("the game's search, blacklist and friend list menus: closed with Esc, Socia
     end
 end);
 
+-- ---------------------------------------------------------------- the live game: Player Search through its /sea
+
+-- A fake of the game's memory: the search store as dumped from XI Forever's client on 2026-12-09 (/sea all,
+-- 1298 found): the "[1298]" row, then players 0x4C bytes apart.
+local function fakeGame(players, total, pending)
+    local M = { b = {}, pending = pending or 0 };
+    local function put(a, v, n) for k = 0, n - 1 do M.b[a + k] = math.floor(v / 256 ^ k) % 256; end end
+    local function puts(a, s) for k = 1, #s do M.b[a + k - 1] = s:byte(k); end end
+    local SIG, GLOBAL, PEND, STORE, ENT = 0x1000, 0x2000, 0x2100, 0x3000, 0x4000;
+    put(SIG + 0x0C, PEND, 4); put(SIG + 0x13, GLOBAL, 4); put(GLOBAL, STORE, 4);
+    put(STORE + 0x08, #players + 1, 2); put(STORE + 0x0C, total, 4); put(STORE + 0x20, ENT, 4);
+    put(ENT, 1, 1); puts(ENT + 5, ('[%d]'):format(total));
+    for i, p in ipairs(players) do
+        local e = ENT + i * 0x4C;
+        puts(e + 8, p[1]); put(e + 0x20, p[2], 1); put(e + 0x21, p[3], 1); put(e + 0x22, 1, 1);
+        put(e + 0x24, p[4], 1); put(e + 0x25, p[5], 1); put(e + 0x26, p[6], 1); put(e + 0x27, p[7], 1);
+        put(e + 0x2C, p[8], 2); put(e + 0x34, p[9] or 0, 4);
+    end
+    local function r(a, n) local v = 0; for k = n - 1, 0, -1 do v = v * 256 + (M.b[a + k] or 0); end return v; end
+    M.mem = {
+        find = function () return SIG; end,
+        r8 = function (a) return r(a, 1); end,
+        r16 = function (a) if a == PEND then return M.pending; end return r(a, 2); end,
+        r32 = function (a) return r(a, 4); end,
+        str = function (a, n) local c = {}; for k = 0, n - 1 do c[#c + 1] = string.char(M.b[a + k] or 0); end return table.concat(c); end,
+    };
+    return M;
+end
+
+local DUMP = {   -- (name, nation, race, mjob, sjob, mlvl, slvl, zone, flags) as the dump has them
+    { 'Alan', 2, 1, 1, 2, 5, 2, 238 }, { 'Alard', 2, 2, 3, 0, 16, 0, 193, 0x2000 },
+    { 'Aldor', 1, 6, 3, 0, 10, 0, 234 }, { 'Alel', 1, 2, 6, 0, 14, 0, 118, 0x2000 },
+};
+
+local function liveGame(fake)
+    local sg = require('modules.ui.seagame');
+    sg.mem, sg.found, sg.ask, sg.onDone = fake.mem, nil, nil, nil;
+    sg.now = function () return G.now; end
+    local lines = {};
+    sg.queue = function (l) lines[#lines + 1] = l; end
+    social.retail = function () return true; end
+    return sg, lines;
+end
+local function forever()
+    social.retail = function () return require('lib.xifoworld').retail(); end
+    local sg = require('modules.ui.seagame');
+    sg.found, sg.ask, sg.onDone = nil, nil, nil;
+    social.ownLine = nil;
+end
+
+test("the live game's search store read as the game lists it (the dump's fields)", function ()
+    reset();
+    local fake = fakeGame(DUMP, 1298);
+    local sg = liveGame(fake);
+    local out = sg.read();
+    eq(out.total, 1298); eq(#out.items, 4, 'the [1298] row left out');
+    local a = out.items[1];
+    eq(a.name, 'Alan'); eq(a.mjob, 1); eq(a.sjob, 2); eq(a.mlvl, 5); eq(a.slvl, 2); eq(a.zone, 238);
+    eq(a.race, 1); eq(a.nation, 2); eq(a.rank, 1);
+    eq(out.items[2].flags, 0x2000, 'in a party');
+    forever();
+end);
+
+test('the live game: a typed /sea is the game\'s, its results XIHQ\'s; its results menu read, then closed', function ()
+    reset();
+    local fake = fakeGame(DUMP, 1298, 1);
+    local sg = liveGame(fake);
+    local menu, escs = '', {};
+    social.sys = { on = function () return true; end, menu = function () return menu; end,
+        busy = function () return false; end, esc = function (m) escs[#escs + 1] = m; end };
+    eq(social.leftToGame('scresult'), false, 'its results menu: XIHQ\'s');
+    eq(social.leftToGame('sccompar'), true, 'comments stay the game\'s');
+    eq(social.searchShown(), true, 'Player Search shown');
+    eq(social.command('/sea all war'), false, 'the game gets the line');
+    eq(G.opened[1], 'search'); eq(social.res.busy, true); eq(social.res.cond.job, 1);
+    menu = 'scresult'; social.tick();
+    eq(#escs, 0, 'the game still waits for its rows: not closed yet');
+    fake.pending = 0; G.now = G.now + 0.1; social.tick();
+    eq(social.res.busy, false); eq(#social.res.items, 4); eq(social.res.total, 1298);
+    eq(escs[1], 'scresult', 'then closed');
+    eq(sg.ask, nil, 'answered');
+    eq(social.command('/sea'), true, 'bare /sea: XIHQ\'s form, not the game\'s menu');
+    social.sys = nil; forever();
+end);
+
+test('the live game: XIHQ\'s own search goes as the game\'s /sea; what it can\'t ask is filtered', function ()
+    reset();
+    local fake = fakeGame(DUMP, 1298, 0);
+    local sg, lines = liveGame(fake);
+    social.search({ name = 'al', where = 'world', job = 3, lo = 10, hi = 20, nation = 1 });
+    eq(lines[1], '/sea all whm 10-20', 'the line');
+    eq(social.command(lines[1]), false, 'it comes back: the game\'s'); eq(social.ownLine, nil);
+    eq(sg.ask ~= nil, true, 'waiting');
+    fake.pending = 1; social.tick(); fake.pending = 0;
+    social.tick(); G.now = G.now + 2; social.tick();   -- answered, no results menu: read a moment later
+    local names = {};
+    for _, e in ipairs(social.res.items) do names[#names + 1] = e.name; end
+    eq(table.concat(names, ' '), 'Aldor Alel', 'nation 1 only'); eq(social.res.total, 2, 'counted as shown');
+    -- never answered
+    social.search({ where = 'here', job = 0, lo = 1, hi = 99 });
+    eq(lines[2], '/sea', 'your area');
+    G.now = G.now + 11; social.tick();
+    eq(social.res.err, 'no answer');
+    forever();
+end);
+
+test('the live game without the known search store: the game\'s own, no Player Search', function ()
+    reset();
+    local fake = fakeGame(DUMP, 1);
+    fake.mem.find = function () return 0; end
+    liveGame(fake);
+    eq(social.viaGame(), false); eq(social.searchShown(), false);
+    eq(social.leftToGame('scresult'), true);
+    eq(social.command('/sea all'), false);
+    eq(#G.opened, 0, 'nothing of XIHQ\'s');
+    forever();
+end);
+
 return results;

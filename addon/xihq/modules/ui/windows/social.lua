@@ -26,7 +26,7 @@ M.TABS = { 'Party Members', 'Friend List', 'Blacklist', 'Player Search' };
 M.TAB = { party = 1, friends = 2, black = 3, search = 4, comment = 4 };
 M.TABS_RETAIL = { 'Party Members', 'Friend List', 'Blacklist' };   -- the live game: no Player Search (modules/ui/social)
 
-local function tabs() return social.searchOff() and M.TABS_RETAIL or M.TABS; end
+local function tabs() return social.searchShown() and M.TABS or M.TABS_RETAIL; end
 M.tabs = tabs;
 
 local V = {
@@ -327,6 +327,7 @@ local function searchPage(dl, x, y, w, h)
             local msg;
             if not res then msg = 'Searching...';
             elseif res.busy then msg = 'Searching...';
+            elseif res.err and res.game then msg = 'The game\'s search did not answer (' .. tostring(res.err) .. ').';
             elseif res.err then msg = 'The search server did not answer (' .. tostring(res.err) .. ').';
             elseif #items == 0 then msg = 'Nobody found.';
             elseif #list == 0 then msg = 'Nothing matches the filters.'; end
@@ -344,12 +345,14 @@ local function searchPage(dl, x, y, w, h)
     dl:AddLine({ x, fy - 6 * s }, { x + w, fy - 6 * s }, theme.u32(theme.C.rule), 1 * s);
     imgui.SetCursorScreenPos({ x, fy });
     if W.button('##sccond', 'Search Conditions', 180 * s, 28 * s) and M.wm then M.wm.toggle('searchcond'); end
-    imgui.SetCursorScreenPos({ x + 188 * s, fy });
-    if W.button('##sccom', 'Comment', 110 * s, 28 * s) then
-        V.comment.open = not V.comment.open;
-        V.comment.loaded = false;
+    if not social.searchOff() then   -- (the live game: its comments and status are its own, /seacom)
+        imgui.SetCursorScreenPos({ x + 188 * s, fy });
+        if W.button('##sccom', 'Comment', 110 * s, 28 * s) then
+            V.comment.open = not V.comment.open;
+            V.comment.loaded = false;
+        end
+        M.myStatus(x + 312 * s, fy + 2 * s);
     end
-    M.myStatus(x + 312 * s, fy + 2 * s);
     if V.view == 1 and res and not res.busy and not res.err then
         local counter = ('%d/%d'):format(#items, res.total or #items);
         W.counter(dl, x + w - 10 * s, fy + 4 * s, counter, 16);

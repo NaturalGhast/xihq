@@ -59,7 +59,7 @@ test('Player Search and linkshell members: no connection on the live game', func
     local res = S.autoSearch();
     pump(A);
     eq(opened, 0, 'Player Search');
-    eq(res.busy, false, 'answered'); eq(res.err, A.RETAIL);
+    eq(res.busy, false, 'answered'); eq(res.game, true, "the game's /sea instead (modules/ui/seagame)");
     local L = require('modules.ui.linkshell');
     L.lists = {};
     local l = L.ask(1234, true);
