@@ -378,7 +378,11 @@ function M.gameOwnText()
     add('rawWindow', function ()
         local w = t:GetRawStructureWindow();
         local a = tonumber(w) or (type(w) == 'cdata' and tonumber(ffi.cast('uintptr_t', w))) or nil;
-        if not a or a == 0 then return type(w) .. ':' .. tostring(w); end
+        if not a or a == 0 then
+            local f = function (k) local ok, v = pcall(function () return w[k]; end); return ok and tostring(v) or '?'; end
+            return ('ank %s,%s num %s sub %s,%s loaded %s'):format(f('m_AnkX'), f('m_AnkY'), f('m_AnkNum'), f('m_SubAnkX'),
+                f('m_SubAnkY'), f('IsWindowLoaded'));
+        end
         local r16 = function (o) return ashita.memory.read_int16(a + o); end
         return ('%X ank %d,%d num %d sub %d,%d loaded %d'):format(a, r16(0xBC), r16(0xBE), ashita.memory.read_uint8(a + 0xBA),
             r16(0xC0), r16(0xC2), ashita.memory.read_uint8(a + 0x6C));
