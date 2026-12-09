@@ -113,6 +113,14 @@ function M.textRow(text)
     return { text, theme.C.text, 14, wrap = true };
 end
 
+---A bonus as a column: an element's ("Fire+20", the game's icon in its description) as its icon and "+20".
+function M.bonusCol(b)
+    local word, val = b:match('^(%a+)([%+%-]%d+%%?)$');
+    local id = word and require('modules.ui.elements').id(word);
+    if id and word:lower() ~= 'holy' then return { val, element = id, word = word }; end
+    return { b };
+end
+
 ---XI's description, read: the main numbers (DEF, DMG, Delay), the bonuses ("Name+N" runs) and the other lines.
 function M.parse(desc)
     local out = { bonus = {}, text = {} };
@@ -267,7 +275,7 @@ function M.lines(r, o)
             add({ rich = 'section', 'Bonuses' });
             if #d.bonus > 0 then
                 local cols = { rich = 'cols' };
-                for _, b in ipairs(d.bonus) do cols[#cols + 1] = { b }; end
+                for _, b in ipairs(d.bonus) do cols[#cols + 1] = M.bonusCol(b); end
                 add(cols);
             end
             for _, t in ipairs(d.text) do add(M.textRow(t)); end

@@ -2799,6 +2799,39 @@ test("the game's pieces XIHQ has no window for: macro palettes, item info, conne
     for id, on in pairs(was) do if on then wm.open(id); else wm.close(id); end end
 end);
 
+test("item tooltips: an element's bonus (the game's icon in XI's text, read as Fire+20) drawn with XI's own icon", function ()
+    local it = require('modules.ui.windows.itemtip');
+    local c = it.bonusCol('Fire+20');
+    eq(c[1], '+20', 'the number'); eq(c.element, 0, 'Fire'); eq(c.word, 'Fire');
+    eq(it.bonusCol('Lightning-10%').element, 4, 'Lightning, a minus per cent');
+    eq(it.bonusCol('STR+5').element, nil, 'not an element'); eq(it.bonusCol('STR+5')[1], 'STR+5');
+    RES.items[12501] = { Id = 12501, Name = { 'Test Ring' }, Description = { 'Fire+20 Dark+5 HP+3' }, Type = 5,
+        Slots = 0x6000, Jobs = 0x7FFFFE, Level = 1, Races = 0x1FE, StackSize = 1, Flags = 0, ItemLevel = 0 };
+    local lines = it.lines(RES.items[12501], {});
+    local t = W.tipText(lines);
+    eq(t:find('Fire+20  Dark+5  HP+3', 1, true) ~= nil, true, 'as text, the words kept: ' .. t);
+    local cols;
+    for _, l in ipairs(lines) do if l.rich == 'cols' then cols = l; end end
+    eq(cols[1].element, 0); eq(cols[2].element, 7); eq(cols[3].element, nil);
+    -- drawn: the two icons (a dot each here: no game file in the tests), ImGui's checks held
+    local el = require('modules.ui.elements');
+    local drawnEl = {};
+    local realDraw = el.draw;
+    el.draw = function (dl, x, y, size, e, a) drawnEl[#drawnEl + 1] = e; return realDraw(dl, x, y, size, e, a); end
+    local texts = {};
+    local dl = { AddImage = function () end, AddCircleFilled = function () end,
+        AddText = function (_, _, _, _, t) texts[#texts + 1] = t; end };
+    local realText = W.text;
+    W.text = function (_, _, _, t) texts[#texts + 1] = t; end
+    local cw = W.TIP_ROWS.cols.size(cols);
+    W.TIP_ROWS.cols.draw(dl, cols, 0, 0, cw);
+    W.text, el.draw = realText, realDraw;
+    eq(table.concat(texts, ','), '+20,+5,HP+3', 'the numbers beside the icons');
+    eq(#drawnEl >= 2, true, 'two icons drawn'); eq(drawnEl[1], 0); eq(drawnEl[2], 7);
+    noErrors();
+    RES.items[12501] = nil;
+end);
+
 test("item tooltips laid out as XIV's: tags, head, numbers against what you wear, jobs, bonuses, selling", function ()
     local it = require('modules.ui.windows.itemtip');
     local theme = require('modules.ui.theme');

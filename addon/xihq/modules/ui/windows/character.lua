@@ -284,10 +284,9 @@ local function stats(dl, me, x, y, w, h)
     cy = W.headingAt(dl, cx, cy, cw, 'Elemental Resistance', 'orb');
     for i, name in ipairs(game.ELEMENTS) do
         local col, r = (i - 1) % 2, math.floor((i - 1) / 2);
-        local c = W.ELEMENT[i - 1];
         local rx, ry = cx + 6 * s + col * (half + gap), cy + r * row;
-        dl:AddCircleFilled({ rx + 6 * s, ry + 10 * s }, 5 * s, theme.u32(c), 12);
-        W.text(dl, rx + 17 * s, ry, name, theme.C.text, 14);
+        require('modules.ui.elements').draw(dl, rx - 1 * s, ry + 2 * s, 16 * s, i - 1);   -- the game's own icon
+        W.text(dl, rx + 21 * s, ry, name, theme.C.text, 14);
         W.textRight(dl, rx + half - 6 * s, ry, tostring(st.resist[i]), theme.C.text, 14);
     end
     cy = cy + 4 * row + 12 * s;

@@ -777,12 +777,17 @@ R.section = {
         theme.rule(dl, x, x + w, y + h + 2 * S());
     end,
 };
--- { rich = 'cols', { text, col }, ... }: short items two to a line (bonuses)
+-- { rich = 'cols', { text, col [, element = id, word = name] }, ... }: short items two to a line (bonuses); an
+-- element's ("Fire+20": element 0, word 'Fire', text '+20') drawn as the game's icon and its text
 local function colsLines(r) return math.ceil(#r / 2); end
+local function iconW(c, h) return c.element and (h + 2 * S()) or 0; end
 R.cols = {
     size = function (r)
         local w, h = 0, 0;
-        for _, c in ipairs(r) do local cw, ch = W.measure(c[1], 14); w, h = math.max(w, cw), math.max(h, ch); end
+        for _, c in ipairs(r) do
+            local cw, ch = W.measure(c[1], 14);
+            w, h = math.max(w, cw + iconW(c, ch)), math.max(h, ch);
+        end
         return (w + 12 * S()) * math.min(2, #r) + 8 * S(), (h + 2 * S()) * colsLines(r);
     end,
     draw = function (dl, r, x, y, w)
@@ -790,8 +795,11 @@ R.cols = {
         local s = S();
         for i, c in ipairs(r) do
             local row, col = math.floor((i - 1) / 2), (i - 1) % 2;
-            local cx = x + 8 * s + col * (w / 2);
-            W.text(dl, cx, y + row * (h + 2 * s), c[1], c[2] or theme.C.text, 14);
+            local cx, cy = x + 8 * s + col * (w / 2), y + row * (h + 2 * s);
+            if c.element and require('modules.ui.elements').draw(dl, cx, cy + h * 0.05, h * 0.9, c.element) then
+                cx = cx + iconW(c, h);
+            end
+            W.text(dl, cx, cy, c[1], c[2] or theme.C.text, 14);
         end
     end,
 };
@@ -887,7 +895,7 @@ function W.tipText(lines)
             out[#out + 1] = table.concat(cols, '  ');
         elseif l.rich == 'cols' then
             local cols = {};
-            for _, c in ipairs(l) do cols[#cols + 1] = c[1]; end
+            for _, c in ipairs(l) do cols[#cols + 1] = (c.word or '') .. c[1]; end
             out[#out + 1] = table.concat(cols, '  ');
         elseif l.rich == 'rule' then out[#out + 1] = '---';
         else out[#out + 1] = tostring(l[1] or ''); end
