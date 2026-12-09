@@ -263,7 +263,8 @@ OPS.shot = {
     start = function (c)
         c.before = {};
         for _, n in ipairs(M.sys.list(M.sys.shotDir(), '.png')) do c.before[n] = true; end
-        M.sys.queue('/screenshot png' .. (c.step.hide and ' hide' or ''));
+        -- ui: XIHQ's own (lib/shot), with its windows; Ashita's plugin draws before ImGui does
+        M.sys.queue(c.step.ui and '/xihq shot' or ('/screenshot png' .. (c.step.hide and ' hide' or '')));
     end,
     poll = function (c)
         for _, n in ipairs(M.sys.list(M.sys.shotDir(), '.png')) do

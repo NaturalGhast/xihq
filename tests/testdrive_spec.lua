@@ -44,6 +44,7 @@ test('lines become steps', function ()
     s = steps.line('waitchat 5 Moved to');
     eq(s.secs, 5); eq(s.text, 'Moved to');
     eq(steps.line('shot hide').hide, true);
+    eq(steps.line('shot ui').ui, true);
     eq(steps.line('target Moogle').text, 'Moogle');
     eq(steps.line('# a note'), nil, 'comment');
     eq(steps.line('   '), nil, 'blank');
@@ -100,7 +101,7 @@ local function world(files)
     end
     sys.queue = function (l)
         W.queued[#W.queued + 1] = l;
-        if l:find('^/screenshot') then W.shots['Natghast_shot.png'] = true; end
+        if l:find('^/screenshot') or l == '/xihq shot' then W.shots['Natghast_shot.png'] = true; end
     end
     sys.loggedIn = function () return W.logged; end
     sys.player = function () return W.player; end
@@ -260,6 +261,13 @@ test('shot: the new picture\'s path', function ()
     frames(10);
     eq(W.queued[1], '/screenshot png hide', 'the plugin\'s command');
     has(result('s'), '#2 shot hide -> ok: shots\\Natghast_shot.png');
+end);
+
+test('shot ui: XIHQ\'s own, with its windows', function ()
+    world({ ['s.txt'] = 'char Natghast\nshot ui\n' });
+    frames(10);
+    eq(W.queued[1], '/xihq shot', 'lib/shot');
+    has(result('s'), '#2 shot ui -> ok: shots\\Natghast_shot.png');
 end);
 
 test('files run one at a time, in name order', function ()

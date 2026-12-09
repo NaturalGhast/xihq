@@ -794,6 +794,7 @@ ashita.events.register('packet_in', 'xihq_packet_in', function (e)
 end);
 
 ashita.events.register('d3d_beginscene', 'xihq_beginscene', function (backBuffer)
+    pcall(require('lib.shot').beginScene, backBuffer);   -- /xihq shot: the frame last shown, before this one
     beat.mark('begin: camera');
     camera.beginScene(backBuffer);
     beat.mark('begin: jump');
@@ -905,6 +906,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running
     pcall(require('lib.offthread').tick);   -- browser links opened on a thread of their own: their answers
+    pcall(require('lib.shot').tick);        -- /xihq shot: a PNG saved
     -- the game's Screen Edge Panning kept off while XIHQ is on (modules/camera/native)
     if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() then
         local okE, turned = pcall(require('modules.camera.native').tick, xui.settings.camera);
@@ -938,6 +940,7 @@ local function help()
     say('/xihq targetmark [on|off | arrow|ring|self on|off | size 0.5-2 | opacity 0.1-1 | probe] - target arrow and ring.');
     say('/xihq statuscheck - why a status effect is missing.');
     say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
+    say('/xihq shot - a screenshot with XIHQ\'s windows, to Ashita\\screenshots.');
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
     say('/xihq safe on|off - XIHQ doesn\'t run from the next load (or hold Shift as it loads).');
     say('/xihq patches on|off - changes to the game\'s code (from the next load).');
@@ -1023,6 +1026,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         end
         safemode.setPatches(v == 'on');
         say('Patches ' .. v .. ' from the next load. /addon reload xihq');
+    elseif args[2]:any('shot', 'screenshot') then
+        require('lib.shot').slash(args, say);
     elseif args[2]:any('update') then
         require('lib.update').slash(args);
     elseif args[2]:any('wiki') then
