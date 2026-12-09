@@ -33,6 +33,7 @@ local PAD   = 14;
 ---       hud = true (no frame or title: a bar, list or gauge that stays up; not closed by Esc),
 ---       dock = fn(sw, sh) -> x, y, h or nil (kept against another window; dragging it moves that one: dockTo),
 ---       closeWith = id (closes when that window does),
+---       canOpen = fn() -> true, or false and why (not opened, by anything; the why in chat),
 ---       escape = fn() -> true when it took an Esc (a HUD element that folds: after the framed windows),
 ---       imguiId = fn() -> its ImGui name (a HUD element that comes above the others: a new name makes a new
 ---       window, which ImGui puts on top), raise = true (a HUD element a click brings to the front),
@@ -63,9 +64,24 @@ local function raise(id)
     M.stack[#M.stack + 1] = id;
 end
 
+M.say = function (msg) local chat = require('chat'); print(chat.header('XIHQ'):append(chat.message(msg))); end
+
+---Whether a window may open now (its def's canOpen: true, or false and why). Not: the why in chat.
+function M.mayOpen(id)
+    local def = M.defs[id];
+    if not def or not def.canOpen then return true; end
+    local ok, yes, why = pcall(def.canOpen);
+    if not ok or yes then return true; end
+    return false, why;
+end
+
 function M.open(id)
     if not M.defs[id] then return; end
     local was = state(id).open;
+    if not was then
+        local may, why = M.mayOpen(id);
+        if not may then if why then pcall(M.say, why); end return; end
+    end
     local cx = M.closedByX;
     if debug.on and cx and cx.id == id and not was and (M.frames or 0) - cx.at <= 2 then
         local okT, tb = pcall(function () return _G.debug.traceback('', 2); end);   -- (debug here is lib.debug)

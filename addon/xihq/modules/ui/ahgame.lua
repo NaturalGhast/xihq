@@ -131,7 +131,7 @@ M.mem = {
 };
 M.menus = function () return require('lib.nativehide').menus(); end   -- { { entry, name } }, bottom first
 M.inject = function (bytes) AshitaCore:GetPacketManager():AddIncomingPacket(0x4C, bytes); end   -- to the game only
-M.mayOpen = function () return require('modules.ui.auction').ahZone(); end   -- a zone with an auction house
+M.mayOpen = function () return require('modules.ui.auction').here(); end   -- a zone with an auction house
 M.inClient = function (a)   -- an address in the game's own code
     local base = ashita.memory.get_base('FFXiMain.dll') or 0;
     local size = ashita.memory.get_size('FFXiMain.dll') or 0;

@@ -1144,6 +1144,9 @@ function W.drawMenu()
                 hover = W.over() and not it[3];
             end
             if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
+            if it.tip and (imgui.IsItemHovered() or (not m.mouse and W.over())) then   -- a greyed row: why
+                W.tip({ { it.tip, theme.C.text, 14 } });
+            end
             if hover and not m.hover then   -- XIV's pointing hand over a row
                 pcall(function () require('modules.ui.cursor').point('link'); end);
             end

@@ -89,7 +89,7 @@ M.BUTTONS = {
         { label = 'Linkshells', key = 'win_linkshell', win = 'linkshell' },
         { label = 'Trade', win = 'ptrade', off = function () return require('modules.ui.ptrade').state == nil; end },
         { label = 'Bazaar', win = 'bazaar' },
-        { label = 'Auction House', win = 'auction', off = function () return not require('modules.ui.auction').available(); end },
+        { label = 'Auction House', win = 'auction', off = function () return require('modules.ui.windows.auction').off(); end },
     } },
     { id = 'system', label = 'System', cat = 7, icon = 29, glyph = 'settings', key = 'menu', entries = {
         { label = 'XIHQ Configuration', act = settings() },
@@ -130,9 +130,9 @@ end
 function M.items(b)
     local out = {};
     for _, e in ipairs(b.entries) do
-        local off = false;
-        if e.off then local ok, v = pcall(e.off); off = ok and v == true; end
-        out[#out + 1] = { M.entryLabel(e), e.act, off or nil, dot = e.dot };
+        local off, tip = false, nil;
+        if e.off then local ok, v, why = pcall(e.off); off = ok and v == true; tip = off and why or nil; end
+        out[#out + 1] = { M.entryLabel(e), e.act, off or nil, dot = e.dot, tip = tip };
     end
     return out;
 end

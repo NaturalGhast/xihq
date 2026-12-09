@@ -1600,7 +1600,7 @@ M.MENU = {
     { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
     { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },
     { id = 'auction',   label = 'Auction House', act = function () M.wm.toggle('auction'); end, bar = false,
-        off = function () return not require('modules.ui.auction').available(); end },
+        off = function () return require('modules.ui.windows.auction').off(); end },
     { id = 'gearsets',  label = 'Gear Set', act = function () require('modules.ui.windows.gearsets').toggle(); end, bar = false, key = 'win_gearsets' },
     { id = 'menu',      label = 'More windows', act = function () M.moreWindows(); end },
     { id = 'sysconfig', label = 'Native XI Configuration', act = function () M.wm.toggle('sysconfig'); end },
@@ -1634,9 +1634,9 @@ function M.moreWindows()
     local items = {};
     for _, b in ipairs(M.MENU) do
         if b.bar == false then
-            local off = false;
-            if b.off then local ok, v = pcall(b.off); off = ok and v == true; end
-            items[#items + 1] = { b.label, b.act, off or nil };
+            local off, tip = false, nil;
+            if b.off then local ok, v, why = pcall(b.off); off = ok and v == true; tip = off and why or nil; end
+            items[#items + 1] = { b.label, b.act, off or nil, tip = tip };
         end
     end
     require('modules.ui.widgets').openMenu('More windows', items);

@@ -202,19 +202,15 @@ test('Auction House on the live game: XIHQ\'s window over the game\'s own menu w
     back();
 end);
 
-test('Auction House on the live game: bids, listings and your sales in a zone with an auction house', function ()
+test("Auction House on every server: bids, listings and your sales anywhere in a zone with an auction house", function ()
     local A = require('modules.ui.auction');
-    local save = { A.counterNear, A.now, A.zone, A.REMOTE };
-    local near, inZone, zone, clock = false, false, 100, 100;
-    A.counterNear = function (reach)
-        if reach == nil then return inZone; end
-        eq(reach, A.REACH, 'reach'); return near;
-    end
+    local save = { A.counterIn, A.now, A.zone };
+    local inZone, zone, clock = false, 100, 100;
+    A.counterIn = function () return inZone; end
     A.zone = function () return zone; end
     A.now = function () return clock; end
-    eq(A.REMOTE, true, 'the server takes them away from a counter (ahgo test, 2026-12-09)');
-    A.REMOTE = false;
     local function tryAll()
+        clock = clock + 1;   -- (past the half second the answer is kept)
         local n0 = #sent;
         local r = {};
         r[1] = { A.bid(4096, 500, false) };
@@ -228,33 +224,84 @@ test('Auction House on the live game: bids, listings and your sales in a zone wi
         r[5] = { A.list() };
         return r, #sent - n0;
     end
-    on(nil);
-    local r, n = tryAll();
-    for k = 1, 5 do eq(r[k][1], false, 'away: refused ' .. k); eq(r[k][2], A.AWAY, 'why ' .. k); end
-    eq(n, 0, 'away from a counter: nothing sent');
-    near, clock = true, clock + 1;
-    r, n = tryAll();
-    for k = 1, 5 do eq(r[k][1], true, 'at a counter: sent ' .. k); end
-    eq(n, 5, 'five 0x04E');
-    for k = #sent - 4, #sent do eq(sent[k].id, 0x04E); end
-    near, clock = false, clock + 1;
-    A.REMOTE = true;
-    r, n = tryAll();
-    for k = 1, 5 do eq(r[k][1], false, 'no auction house here: refused ' .. k); eq(r[k][2], A.NO_AH, 'why ' .. k); end
-    eq(n, 0, 'a zone without one: nothing sent (its server: "temporarily closed")');
-    zone, clock = 245, clock + 1;   -- Lower Jeuno, away from its counters
-    r, n = tryAll();
-    eq(n, 5, 'a zone on the list: anywhere in it');
-    zone, inZone, clock = 999, true, clock + 1;
-    r, n = tryAll();
-    eq(n, 5, 'a zone with an Auction Counter in it');
-    inZone = false;
-    on('pol.exe --server 127.0.0.1', true);
-    clock = clock + 1;
-    r, n = tryAll();
-    eq(n, 5, 'Forever: anywhere, as before');
-    A.counterNear, A.now, A.zone, A.REMOTE = save[1], save[2], save[3], save[4];
-    A.sales, A.fee, A.salesAt, A.waiting, A.nearAt = {}, nil, nil, {}, nil;
+    for _, srv in ipairs({ { 'retail', nil, false }, { 'XI Forever', 'pol.exe --server 127.0.0.1', true },
+        { 'an LSB server', 'pol.exe --server 203.0.113.7', false } }) do
+        on(srv[2], srv[3]);
+        zone, inZone = 100, false;   -- Ronfaure (East): none
+        local r, n = tryAll();
+        for k = 1, 5 do
+            eq(r[k][1], false, srv[1] .. ': no auction house here: refused ' .. k);
+            eq(r[k][2], A.NO_AH, srv[1] .. ': why ' .. k);
+        end
+        eq(n, 0, srv[1] .. ': a zone without one: nothing sent (its server: "temporarily closed")');
+        zone = 245;   -- Lower Jeuno, away from its counters
+        r, n = tryAll();
+        for k = 1, 5 do eq(r[k][1], true, srv[1] .. ': sent ' .. k); end
+        eq(n, 5, srv[1] .. ': a zone on the list: anywhere in it');
+        for k = #sent - 4, #sent do eq(sent[k].id, 0x04E); end
+        zone, inZone = 999, true;
+        r, n = tryAll();
+        eq(n, 5, srv[1] .. ': a zone with an Auction Counter in it');
+    end
+    A.counterIn, A.now, A.zone = save[1], save[2], save[3];
+    A.sales, A.fee, A.salesAt, A.waiting, A.hereAt = {}, nil, nil, {}, nil;
+    back();
+end);
+
+test("Auction House on every server: its window opens only in a zone with one; its entries greyed, saying why", function ()
+    package.loaded['imgui'] = package.loaded['imgui'] or setmetatable({}, { __index = function () return function () return 0; end; end });
+    for _, n in ipairs({ 'ImGuiChildFlags_NavFlattened', 'ImGuiCol_ResizeGrip', 'ImGuiCol_ResizeGripActive', 'ImGuiCol_ResizeGripHovered', 'ImGuiCol_ScrollbarBg', 'ImGuiCol_ScrollbarGrab', 'ImGuiCol_ScrollbarGrabActive', 'ImGuiCol_ScrollbarGrabHovered', 'ImGuiCond_Always', 'ImGuiCond_Appearing', 'ImGuiFocusedFlags_RootAndChildWindows', 'ImGuiHoveredFlags_AllowWhenBlockedByActiveItem', 'ImGuiHoveredFlags_AnyWindow', 'ImGuiHoveredFlags_ChildWindows', 'ImGuiHoveredFlags_RootAndChildWindows', 'ImGuiPopupFlags_AnyPopupId', 'ImGuiPopupFlags_AnyPopupLevel', 'ImGuiStyleVar_ItemSpacing', 'ImGuiStyleVar_ScrollbarSize', 'ImGuiStyleVar_WindowBorderSize', 'ImGuiStyleVar_WindowPadding', 'ImGuiWindowFlags_NoBackground', 'ImGuiWindowFlags_NoBringToFrontOnFocus', 'ImGuiWindowFlags_NoCollapse', 'ImGuiWindowFlags_NoFocusOnAppearing', 'ImGuiWindowFlags_NoInputs', 'ImGuiWindowFlags_NoResize', 'ImGuiWindowFlags_NoSavedSettings', 'ImGuiWindowFlags_NoScrollWithMouse', 'ImGuiWindowFlags_NoScrollbar', 'ImGuiWindowFlags_NoTitleBar' }) do rawset(_G, n, rawget(_G, n) or 0); end   -- (wm's flags)
+    local A = require('modules.ui.auction');
+    local G = require('modules.ui.ahgame');
+    local wm = require('modules.ui.wm');
+    local win = require('modules.ui.windows.auction');
+    local save = { A.counterIn, A.now, A.zone, G.ready, wm.S, wm.say, wm.defs.auction, A.refresh };
+    local zone, clock, said = 100, 100, {};
+    A.counterIn = function () return false; end
+    A.zone = function () return zone; end
+    A.now = function () return clock; end
+    A.refresh = function () return true; end
+    G.ready = function () return true; end
+    wm.S = { windows = {} };
+    wm.say = function (m) said[#said + 1] = m; end
+    if not wm.defs.auction then wm.register(win.def); end
+    for _, srv in ipairs({ { 'retail', nil, false }, { 'XI Forever', 'pol.exe --server 127.0.0.1', true },
+        { 'an LSB server', 'pol.exe --server 203.0.113.7', false } }) do
+        on(srv[2], srv[3]);
+        zone, clock, said = 100, clock + 1, {};
+        wm.close('auction');
+        local off, why = win.off();
+        eq(off, true, srv[1] .. ': greyed'); eq(why, A.NO_AH, srv[1] .. ': its tooltip');
+        wm.open('auction');   -- a keybind, /xihq win auction, a menu
+        eq(wm.isOpen('auction'), false, srv[1] .. ': not opened');
+        eq(said[1], A.NO_AH, srv[1] .. ': the line in chat');
+        wm.toggle('auction');
+        eq(wm.isOpen('auction'), false, srv[1] .. ': toggled: not opened either'); eq(#said, 2);
+        zone, clock = 245, clock + 1;
+        off, why = win.off();
+        eq(off, false, srv[1] .. ': in Lower Jeuno: not greyed'); eq(why, nil);
+        wm.open('auction');
+        eq(wm.isOpen('auction'), true, srv[1] .. ': opens anywhere in the zone'); eq(#said, 2, 'nothing said');
+        wm.close('auction');
+    end
+    -- the Main Menu's list carries the why to its greyed row
+    local mm = require('modules.ui.windows.mainmenu');
+    zone, clock = 100, clock + 1;
+    local social;
+    for _, b in ipairs(mm.BUTTONS) do if b.id == 'social' then social = b; end end
+    eq(social ~= nil, true, 'Social');
+    local found;
+    for _, it in ipairs(mm.items(social)) do
+        if it[1]:find('Auction House', 1, true) then found = it; end
+    end
+    eq(found ~= nil, true, 'the Main Menu has it');
+    eq(found[3], true, 'greyed'); eq(found.tip, A.NO_AH, 'its tooltip');
+    A.counterIn, A.now, A.zone, G.ready, wm.S, wm.say, A.refresh = save[1], save[2], save[3], save[4], save[5], save[6], save[8];
+    A.hereAt = nil;
+    if not save[7] then
+        wm.defs.auction = nil;
+        for k = #wm.list, 1, -1 do if wm.list[k].id == 'auction' then table.remove(wm.list, k); end end
+    end
     back();
 end);
 
