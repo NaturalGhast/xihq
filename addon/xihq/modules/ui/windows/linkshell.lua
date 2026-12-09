@@ -94,6 +94,11 @@ end
 function M.refresh(slot, force)
     local e = ls.equipped()[slot];
     if not e then return; end
+    if ls.membersOff() then   -- the live game: the message only (the game's own menu lists the members)
+        local m = ls.msgs[slot];
+        if force or not m or (not m.got and not m.busy) then ls.askMsg(slot, force); end
+        return;
+    end
     local t = M.now();
     local last = V.refreshed[e.lsid];
     if force or not last or t - last >= M.REFRESH or t < last then
@@ -425,6 +430,10 @@ local function slotPage(dl, x, y, w, h, slot)
     local top = y + header(dl, x, y, w, slot, e);
     top = top + messageBox(dl, x, top, w, slot);
     top = top + askLine(dl, x, top, w, slot);
+    if ls.membersOff() then   -- the live game: no member list (the game's own menu has it)
+        noteLine(dl, x, top + 4 * s);
+        return;
+    end
     local l = ls.lists[e.lsid] or { items = {}, total = 0 };
     local f = V.f[slot];
     -- the filters

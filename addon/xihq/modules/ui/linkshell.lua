@@ -734,6 +734,17 @@ M.NATIVE = {
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
 M.sys = nil;            -- cmdmenu.sys when nil: on, menu, front, busy, esc
 M.closing, M.gaveUp = nil, nil;
+M.retail = function () return require('lib.xifoworld').retail(); end
+
+---The live game: XIHQ can't ask the search server for the members there (modules/ui/ahsearch), so the game's
+---linkshell menus stay its own and XIHQ's window shows no member list. Unsure: so.
+function M.membersOff()
+    local ok, r = pcall(M.retail);
+    return not ok or r ~= false;
+end
+
+---Whether the game's menu m stays its own (the live game: all the linkshell menus).
+function M.leftToGame(m) return M.NATIVE[m] == true and M.membersOff(); end
 
 ---Every frame: one of those with the focus is closed (an Esc the game reads, a few tries) and XIHQ's opens.
 function M.closeNative()
@@ -741,7 +752,7 @@ function M.closeNative()
     local now = M.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
-    if not s.on() or not M.NATIVE[m] then M.closing = nil; return; end
+    if not s.on() or not M.NATIVE[m] or M.leftToGame(m) then M.closing = nil; return; end
     if M.gaveUp and now - M.gaveUp < M.AGAIN then return; end
     if not M.closing then
         M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0 }, nil;

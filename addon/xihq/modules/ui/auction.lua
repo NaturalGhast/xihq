@@ -11,7 +11,8 @@
 *   0x14 a sale slot as the answers give it: 0x28 item u16, 0x2A 1 one / 0 a stack, 0x2C price u32
 *
 *   0x02 (from the server only) open the auction menu: what talking to an Auction Counter sends. XIHQ opens
-*        its own window instead while M.enabled (the game's menu never sees it).
+*        its own window instead while M.enabled (the game's menu never sees it). Never on the live game
+*        (M.available): there XIHQ can't reach the search server, so the game's own menu opens.
 *   0x05 your sales: the server answers 0x05, then 0x0C per sale slot (result 1, the slot at 0x14)
 *   0x0C take one back (by slot): result 0 done, 0xE5 not (Inventory full, or a rare one you have)
 *   0x0B answers result 1 listed, 0xC5 not;   0x0E answers 1 bought, 0xC5 not (too low, or not enough gil),
@@ -139,18 +140,27 @@ end
 M.OPEN = 0x02;
 M.enabled = false;   -- XIHQ's window instead of the game's menu (settings.own_auction)
 M.onOpen = nil;      -- opens the window
+M.retail = function () return require('lib.xifoworld').retail(); end
+
+---Whether XIHQ's Auction House can serve here: not on the live game (no search server of its own there,
+---modules/ui/ahsearch). Unsure: no.
+function M.available()
+    local ok, r = pcall(M.retail);
+    return ok and r == false;
+end
 
 function M.packet_in(e)
     if e.id ~= 0x04C then return; end
     local s = e.data or '';
     local what, slot, result = pkt.r8(s, 0x04), pkt.s8(s, 0x05), pkt.r8(s, 0x06);
     if what == M.OPEN then
-        debug.log('auction: the counter opens the menu (%s)', M.enabled and 'XIHQ window' or 'the game menu');
-        if not M.enabled then
+        local own = M.enabled and M.available();
+        debug.log('auction: the counter opens the menu (%s)', own and 'XIHQ window' or 'the game menu');
+        if not own then
             local g = package.loaded['modules.ui.menugap'];   -- the game's own menu, by the player's choice
             if g and g.choose then pcall(g.choose); end
         end
-        if M.enabled and M.onOpen then
+        if own and M.onOpen then
             e.blocked = true;
             M.onOpen();
         end

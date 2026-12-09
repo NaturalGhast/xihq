@@ -154,6 +154,40 @@ test('the search server: no connection of XIHQ\'s own on the live game; elsewher
     back();
 end);
 
+-- ---------------------------------------------------------------- the Auction House: the game's own menu
+
+local function counterOpens(A)
+    local t = pkt.new(0x04C, 0x3C);
+    t[0x04 + 1] = A.OPEN;
+    local e = { id = 0x04C, data = pkt.bytes(t), blocked = false };
+    A.packet_in(e);
+    return e;
+end
+
+test('Auction House on the live game: the counter opens the game\'s own menu, XIHQ\'s window not; Forever as before', function ()
+    local A = require('modules.ui.auction');
+    local opened = 0;
+    local save = { A.enabled, A.onOpen };
+    A.enabled, A.onOpen = true, function () opened = opened + 1; end
+    on(nil);
+    eq(A.available(), false, 'the live game');
+    local e = counterOpens(A);
+    eq(e.blocked, false, 'the game\'s menu opens'); eq(opened, 0, 'XIHQ\'s window not');
+    on('pol.exe --server 127.0.0.1', false);
+    eq(A.available(), true, 'another server on this PC: as before');
+    on('pol.exe --server 127.0.0.1', true);
+    e = counterOpens(A);
+    eq(e.blocked, true, 'Forever: XIHQ\'s window'); eq(opened, 1);
+    A.enabled = false;
+    e = counterOpens(A);
+    eq(e.blocked, false, 'Forever, own_auction off: the game\'s'); eq(opened, 1);
+    A.retail = function () error('broken'); end
+    eq(A.available(), false, 'unsure: the game\'s menu');
+    A.retail = function () return require('lib.xifoworld').retail(); end
+    A.enabled, A.onOpen = save[1], save[2];
+    back();
+end);
+
 -- ---------------------------------------------------------------- Auto-stack (0x03A)
 
 test('auto-stack on the live game: no merge right after a move, and no more than once in RETAIL_GAP', function ()

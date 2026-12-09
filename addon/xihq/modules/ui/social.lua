@@ -561,6 +561,14 @@ function M.parseSea(text)
 end
 
 M.on = function () return require('modules.ui.cmdmenu').sys.on(); end
+M.retail = function () return require('lib.xifoworld').retail(); end
+
+---The live game: XIHQ can't ask the search server there (modules/ui/ahsearch), so Player Search, comments and
+---the Friend List are the game's own menus (M.TO_GAME) and XIHQ's Search tab isn't shown. Unsure: so.
+function M.searchOff()
+    local ok, r = pcall(M.retail);
+    return not ok or r ~= false;
+end
 
 ---A command typed or from a macro: true when XIHQ took it (the game never sees it).
 function M.command(text)
@@ -569,6 +577,7 @@ function M.command(text)
     local cmd, rest = tostring(text or ''):match('^%s*(/%S+)%s*(.-)%s*$');
     if not cmd then return false; end
     cmd = cmd:lower();
+    if M.TO_GAME_CMD[cmd] and M.searchOff() then return false; end   -- the live game: the game's own
     if cmd == '/sea' or cmd == '/search' then
         M.cond = M.parseSea(rest);
         M.search(M.cond);
@@ -610,6 +619,14 @@ M.NATIVE = {
     blklist = true, blkmain = true,
     friend = true, flistmai = true, flmes = true,
 };
+-- Left to the game on the live game (M.searchOff): all but the blacklist's.
+M.TO_GAME = {};
+for n in pairs(M.NATIVE) do if n ~= 'blklist' and n ~= 'blkmain' then M.TO_GAME[n] = true; end end
+M.TO_GAME_CMD = { ['/sea'] = true, ['/search'] = true, ['/seacom'] = true, ['/friendlist'] = true, ['/flist'] = true };
+
+---Whether the game's menu m stays its own (the live game: searches, comments, the friend list).
+function M.leftToGame(m) return M.TO_GAME[m] == true and M.searchOff(); end
+
 M.TAB_OF = { blklist = 'black', blkmain = 'black', sccompar = 'comment', sccomite = 'comment',
     friend = 'friends', flistmai = 'friends', flmes = 'friends' };
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
@@ -622,7 +639,7 @@ function M.closeNative()
     local now = M.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
-    if not s.on() or not M.NATIVE[m] then M.closing = nil; return; end
+    if not s.on() or not M.NATIVE[m] or M.leftToGame(m) then M.closing = nil; return; end
     if M.gaveUp and now - M.gaveUp < M.AGAIN then return; end
     if not M.closing then
         M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0 }, nil;

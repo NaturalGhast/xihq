@@ -242,9 +242,11 @@ function M.nativeHidden(focus)
     -- the game's treasure pool and its Lot / Pass box: XIHQ's Treasure Pool takes their place (modules/ui/loot)
     for n in pairs(require('modules.ui.loot').NATIVE) do base[n] = true; end
     -- the game's search and blacklist menus: XIHQ's Social takes their place (modules/ui/social)
-    for n in pairs(require('modules.ui.social').NATIVE) do base[n] = true; end
+    local soc = require('modules.ui.social');   -- (the live game: some stay the game's own, soc.leftToGame)
+    for n in pairs(soc.NATIVE) do if not soc.leftToGame(n) then base[n] = true; end end
     -- the game's linkshell menus: XIHQ's Linkshells takes their place (modules/ui/linkshell)
-    for n in pairs(require('modules.ui.linkshell').NATIVE) do base[n] = true; end
+    local lsm = require('modules.ui.linkshell');
+    for n in pairs(lsm.NATIVE) do if not lsm.leftToGame(n) then base[n] = true; end end
     -- the game's number box (a Treasure Casket's lock): XIHQ's box asks it (modules/ui/numbox)
     if require('modules.ui.numbox').shown() then base[require('lib.numentry').MENU] = true; end
     -- the Mog House Moogle's menus: XIHQ's window shows them (modules/ui/moogle)

@@ -70,6 +70,48 @@ test('Player Search and linkshell members: no connection on the live game', func
     L.lists = {};
 end);
 
+test('the live game: the game\'s search, friend list and linkshell menus stay its own; /sea is the game\'s', function ()
+    local S = require('modules.ui.social');
+    local L = require('modules.ui.linkshell');
+    local onSave, openSave = S.on, S.open;
+    S.on, S.open = function () return true; end, function () end;
+    S.zone = function () return 0; end
+    -- XIHQ's closing of a game menu: counted Escs
+    local esc = 0;
+    local menu = '';
+    local sys = { on = function () return true; end, menu = function () return menu; end, front = function () return true; end,
+        busy = function () return false; end, esc = function () esc = esc + 1; end };
+    S.sys, L.sys = sys, sys;
+    S.now = function () return 1000; end
+    L.now = function () return 1000; end
+
+    on(nil);
+    eq(S.searchOff(), true);
+    for _, m in ipairs({ 'searchma', 'scresult', 'chscjob', 'sccomite', 'friend', 'flistmai' }) do
+        eq(S.leftToGame(m), true, m .. ' left to the game');
+    end
+    eq(S.leftToGame('blklist'), false, 'the blacklist stays XIHQ\'s');
+    eq(L.leftToGame('link1'), true, 'linkshell menus left to the game'); eq(L.membersOff(), true);
+    eq(S.command('/sea all'), false, '/sea: the game\'s'); eq(S.command('/seacom'), false);
+    eq(S.command('/friendlist'), false); eq(S.command('/flist'), false);
+    eq(S.command('/blacklist add Foo'), true, '/blacklist still XIHQ\'s');
+    menu = 'searchma'; S.closing, S.gaveUp = nil, nil; S.closeNative();
+    menu = 'link3'; L.closing, L.gaveUp = nil, nil; L.closeNative();
+    eq(esc, 0, 'nothing closed');
+    menu = 'blklist'; S.closeNative();
+    eq(esc, 1, 'the blacklist is still closed for XIHQ\'s');
+
+    on('pol.exe --server 127.0.0.1');
+    esc = 0;
+    eq(S.leftToGame('searchma'), false); eq(L.leftToGame('link1'), false); eq(L.membersOff(), false);
+    eq(S.command('/sea all'), true, 'Forever: XIHQ\'s search');
+    menu = 'searchma'; S.closing, S.gaveUp = nil, nil; S.closeNative();
+    eq(esc, 1, 'Forever: the game\'s search closed for XIHQ\'s');
+
+    S.on, S.open, S.sys, L.sys = onSave, openSave, nil, nil;
+    S.closing, S.gaveUp, L.closing, L.gaveUp, S.res = nil, nil, nil, nil, nil;
+end);
+
 W.commandLine, W.foreverInstall = line0, install0;
 W.reset();
 package.loaded['modules.ui.ahsearch'] = nil;

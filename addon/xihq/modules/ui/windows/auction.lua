@@ -634,6 +634,7 @@ local function draw(win)
 end
 
 M.def = { id = 'auction', title = 'Auction House', w = 1120, h = 660, x = 0.20, y = 0.12, minW = 860, minH = 480, draw = draw,
-    onClose = function () ahsearch.clear(); V.asked = false; end };
+    onClose = function () ahsearch.clear(); V.asked = false; end,
+    visible = function () return auction.available(); end };   -- (the live game: the game's own menu)
 
 return M;

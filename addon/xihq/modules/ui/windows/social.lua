@@ -24,6 +24,10 @@ local M = { targeting = nil, wm = nil };
 
 M.TABS = { 'Party Members', 'Friend List', 'Blacklist', 'Player Search' };
 M.TAB = { party = 1, friends = 2, black = 3, search = 4, comment = 4 };
+M.TABS_RETAIL = { 'Party Members', 'Friend List', 'Blacklist' };   -- the live game: no Player Search (modules/ui/social)
+
+local function tabs() return social.searchOff() and M.TABS_RETAIL or M.TABS; end
+M.tabs = tabs;
 
 local V = {
     tab = 4, view = 1,
@@ -65,6 +69,7 @@ M.now = function () return os.clock(); end
 ---Opens Social at a tab ('party', 'friends', 'black', 'search', 'comment': the comment box on Player Search).
 function M.openAt(tab)
     V.tab = M.TAB[tab] or V.tab;
+    if V.tab > #tabs() then V.tab = M.TAB.friends; end
     if tab == 'search' then V.view = 1; end
     if tab == 'comment' then V.view, V.comment.open, V.comment.loaded = 1, true, false; end
     if V.tab == 3 then social.blackAsk(); end
@@ -563,8 +568,10 @@ local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     imgui.SetCursorScreenPos({ win.x, win.y + 2 * s });
+    local list = tabs();
+    if V.tab > #list then V.tab = M.TAB.friends; end
     local was = V.tab;
-    V.tab = W.tabs('##soctabs', M.TABS, V.tab, win.w);
+    V.tab = W.tabs('##soctabs', list, V.tab, win.w);
     if V.tab == 3 and was ~= 3 then social.blackAsk(); end
     if V.tab == 4 and was ~= 4 then social.autoSearch(); end
     local x, y = win.x, win.y + 42 * s;
@@ -579,6 +586,7 @@ end
 
 M.def = { id = 'social', title = 'Social', w = 860, h = 600, x = 0.26, y = 0.16, draw = draw,
     onOpen = function ()
+        if V.tab > #tabs() then V.tab = M.TAB.friends; end
         if V.tab == 3 then social.blackAsk(); end
         if V.tab == 4 then social.autoSearch(); end
     end };

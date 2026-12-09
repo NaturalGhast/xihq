@@ -276,7 +276,8 @@ function M.menuFor(idx, kind, n)
         else
             add(M.hoverKind(idx) == 'interact' and 'Interact' or 'Talk', function () M.talk(idx); end);
         end
-        if M.wm and M.wm.defs and M.wm.defs.auction and n:find('Auction Counter', 1, true) then
+        if M.wm and M.wm.defs and M.wm.defs.auction and n:find('Auction Counter', 1, true)
+            and require('modules.ui.auction').available() then
             add('Auction House', function () M.wm.open('auction'); end);
         end
         add('Trade', function ()
@@ -388,6 +389,7 @@ function M.act(idx, x, y)
     if kind == 'npc' then
         -- an auction counter: XIHQ's Auction House instead of the game's menu
         if M.wm and M.wm.defs and M.wm.defs.auction and require('modules.ui.auction').enabled
+            and require('modules.ui.auction').available()
             and name(idx):find('Auction Counter', 1, true) then
             targeting().set(idx);
             M.wm.open('auction');

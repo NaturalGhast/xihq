@@ -37,6 +37,16 @@ end
 local function charPage(n) return atPage('character', function () require('modules.ui.windows.character').page = n; end); end
 local function membersTab(n) return atPage('members', function () require('modules.ui.windows.members').V.tab = n; end); end
 local function socialTab(tab) return function () require('modules.ui.windows.social').openAt(tab); end; end
+local function gameMenu()
+    local sys = require('modules.ui.windows.system');
+    if sys.gameMenu then sys.gameMenu(); end
+end
+-- Player Search: XIHQ's tab; on the live game the game's own main menu (its Search: modules/ui/social.searchOff)
+local function searchEntry()
+    return function ()
+        if require('modules.ui.social').searchOff() then gameMenu(); else socialTab('search')(); end
+    end;
+end
 
 -- XIV's seven buttons, each a list of what it opens in XI (entry: label, key = its keybind's id, win = the window
 -- it toggles, act, off = fn -> true while it can't be used: greyed). One with a single entry opens it at once.
@@ -73,13 +83,13 @@ M.BUTTONS = {
         { label = 'Party Members', act = membersTab(1) },
     } },
     { id = 'social', label = 'Social', cat = 6, icon = 18, glyph = 'search', entries = {
-        { label = 'Player Search', act = socialTab('search') },
+        { label = 'Player Search', act = searchEntry() },
         { label = 'Blacklist', act = socialTab('black') },
         { label = 'Friend List', act = socialTab('friends') },
         { label = 'Linkshells', key = 'win_linkshell', win = 'linkshell' },
         { label = 'Trade', win = 'ptrade', off = function () return require('modules.ui.ptrade').state == nil; end },
         { label = 'Bazaar', win = 'bazaar' },
-        { label = 'Auction House', win = 'auction' },
+        { label = 'Auction House', win = 'auction', off = function () return not require('modules.ui.auction').available(); end },
     } },
     { id = 'system', label = 'System', cat = 7, icon = 29, glyph = 'settings', key = 'menu', entries = {
         { label = 'XIHQ Configuration', act = settings() },
@@ -89,10 +99,7 @@ M.BUTTONS = {
         { label = 'XIHQ Help Guide', win = 'help' },
         { label = 'Unsupported Menu Reporter', win = 'menuqueue',   -- (modules/ui/menugap: its dot here and on this button)
           dot = function () return require('modules.ui.menugap').waiting(); end },
-        { label = 'Original Main Menu', act = function ()
-            local sys = require('modules.ui.windows.system');
-            if sys.gameMenu then sys.gameMenu(); end
-        end },
+        { label = 'Original Main Menu', act = gameMenu },
         { label = 'Log Out', act = leave('logout') },
         { label = 'Exit Game', act = leave('shutdown') },
     } },
