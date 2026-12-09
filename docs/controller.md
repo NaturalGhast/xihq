@@ -24,7 +24,8 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
   - **Mouse & keyboard**: the HUD stays the mouse's (keyboard hotbars, no cross hotbar swap, no hand or button
     hints until the pad is pressed in a window).
   - **Gamepad**: the cross hotbar, hand and hints stay up; the mouse still works but doesn't switch it.
-  - **Auto-detect**: switches by the input last used.
+  - **Auto-detect**: any pad press switches to the gamepad. A click on XI:HQ (a hotbar slot, a window) or a
+    hotbar key switches to mouse & keyboard. Moving or dragging the mouse, the camera, typing and walking don't.
   - The first time a pad is used, **Gamepad detected** asks: **Enable** (with **Switch automatically between
     gamepad and mouse** ticked: Auto-detect; unticked: Gamepad) or **Not now** (Mouse & keyboard). Until then
     the HUD stays the mouse's.

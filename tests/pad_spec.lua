@@ -882,13 +882,15 @@ test('R1 held alone in the field: CHANGE SET up after a moment, a button picks t
     now = now + 0.5; frame({});
     eq(pad.picking(), false, 'let go: gone'); eq(xbar.set(), 8, 'held: no step on letting go');
     -- the input in use
-    local nav = { otherAt = -1 };
+    local nav = { otherAt = -1, kbmAt = -1 };
     local had, hadS = pad.nav, pad.S;
     pad.S = { input_mode = 'auto' };
     pad.nav = setmetatable(nav, { __index = had });
     now = now + 1; frame({ 'a' }); frame({});
     eq(pad.inUse(), true, 'the pad last');
-    nav.otherAt = now + 0.01; now = now + 0.02;
+    nav.otherAt = now + 0.01; now = now + 0.6;
+    eq(pad.inUse(), true, 'the mouse moved (hints only): still the pad');
+    nav.kbmAt = now + 0.01; now = now + 0.02;
     eq(pad.inUse(), false, 'the mouse since: theirs');
     now = now + 0.1; frame({ 'a' }); frame({});
     eq(pad.inUse(), false, 'back within the hold: no flicker');
@@ -1099,6 +1101,42 @@ test("the HUD's places by input: the pad's kept apart from the mouse's, put back
     fakeWm.S.pad.hud_own = false; using = true; hm.frame(); eq(states.party.x, 10, 'off: one layout'); eq(hm.tag(), nil);
     package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'] = savedWm, savedHl;
     package.loaded['modules.ui.hudmode'] = nil;
+end);
+
+test("Auto-detect: moving or dragging the mouse, or clicking in the world (the camera), never switches to the mouse's HUD; a click on XIHQ (a hotbar slot, a window) or a hotbar key does, after the hold; the pad takes it back", function ()
+    local nav = require('modules.pad.nav');
+    local keys = require('modules.keys.init');
+    local t = 1e7;
+    local now0 = nav.sys.now; nav.sys.now = function () return t; end
+    local padNow = pad.sys.now; pad.sys.now = function () return t; end
+    local hadS, hadOn, hadNav = pad.S, pad.on, pad.nav;
+    pad.S, pad.on, pad.nav = { input_mode = 'auto' }, true, nav;
+    local over = false;
+    local over0 = nav.overXihq; nav.overXihq = function () return over; end   -- (ImGui's WantCaptureMouse)
+    local padAt0 = pad.padAt;
+    nav.kbmAt, nav.otherAt, pad.padAt = -1, -1, t;
+    eq(pad.inUse(), true, 'the pad');
+    t = t + 1; nav.mouseSeen(0x200, 100, 100); nav.mouseSeen(0x200, 400, 300);
+    t = t + 1; eq(pad.inUse(), true, 'a move: still the pad'); eq(nav.otherAt > 0, true, '(the hints go)');
+    nav.mouseSeen(0x204, 400, 300); nav.mouseSeen(0x200, 600, 300);   -- a right drag in the world: the camera
+    t = t + 1; eq(pad.inUse(), true, 'a drag in the world: still the pad');
+    over = true; nav.mouseSeen(0x200, 610, 900);
+    t = t + 1; eq(pad.inUse(), true, 'a move over a hotbar: still the pad');
+    nav.mouseSeen(0x201, 610, 900);   -- a click on a hotbar slot
+    t = t + 0.5; eq(pad.inUse(), false, 'a click on XIHQ: the mouse and keyboard');
+    t = t + 0.1; pad.padAt = t; t = t + 0.5; eq(pad.inUse(), true, 'the pad again');
+    over = false;
+    local fired = {};
+    local onA = keys.onAction; keys.onAction = function (id) fired[#fired + 1] = id; end
+    local hb = keys.byId.hb1_1;
+    t = t + 1; keys.fireOwnForTest({ { own = true, key = hb.key, mods = 0, action = hb } }, false);
+    t = t + 0.5; eq(pad.inUse(), false, 'a hotbar key: the keyboard'); eq(fired[1], 'hb1_1');
+    keys.fireOwnForTest({}, false);
+    keys.onAction = onA;
+    nav.sys.now, pad.sys.now = now0, padNow;
+    pad.S, pad.on, pad.nav = hadS, hadOn, hadNav;
+    nav.overXihq = over0;
+    nav.kbmAt, nav.otherAt, pad.padAt = -1, -1, padAt0;
 end);
 
 test("the D-pad walks a settings page row by row: tick boxes (on or off), dropdowns, sliders and key slots, none skipped", function ()

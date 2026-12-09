@@ -543,15 +543,16 @@ M.ZOOM_RATE = 5;   -- LB + the right stick at full tilt: wheel notches a second
 M.MODE_DWELL = 0.4;   -- seconds a switch of input (pad / mouse and keyboard) stands before another
 local mode = { now = 'pad', at = -100 };
 ---Whether the pad is the input in use. Gamepad mode: always; Mouse & keyboard (or not chosen yet): never;
----Auto-detect: pressed (or a stick pushed) since the mouse moved, clicked or a key went down. A switch holds for
----MODE_DWELL, so mixed inputs don't flicker the bars.
+---Auto-detect: pressed (or a stick pushed) since the mouse or keyboard was last used on purpose (nav.chose: a
+---click on XIHQ, a hotbar key; not a move, a drag or a click in the world). A switch holds for MODE_DWELL, so
+---mixed inputs don't flicker the bars.
 function M.inUse()
     local im = M.inputMode();
     if im == 'pad' then return not M.S or rawget(M.S, 'enabled') ~= false; end
     if im ~= 'auto' then return false; end
     if M.on ~= true then return false; end
     local nav = M.nav or package.loaded['modules.pad.nav'];
-    local other = nav and nav.otherAt or -1;
+    local other = nav and nav.kbmAt or -1;
     local want = (M.padAt or 0) >= other and 'pad' or 'other';
     local now = M.sys.now();
     if want ~= mode.now and now - mode.at >= M.MODE_DWELL then mode.now, mode.at = want, now; end
