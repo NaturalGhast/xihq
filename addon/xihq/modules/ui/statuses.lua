@@ -43,6 +43,14 @@ function M.gameTime()
     return nil;
 end
 
+---Whether a raw status timer says it never runs out (0x7FFFFFFF: the server's permanent effects).
+function M.isNever(raw)
+    raw = tonumber(raw);
+    if not raw then return false; end
+    if raw < 0 then raw = raw + 0x100000000; end
+    return raw == M.NEVER;
+end
+
 ---Seconds left on a status timer as the game keeps it (sixtieths of a second since VANA_BASE), by the game's
 ---clock (else the PC's): nil when it never runs out or can't be read.
 function M.timerLeft(raw, now)
@@ -319,8 +327,8 @@ function M.memoryTimers()
 end
 
 ---Your own statuses (the game's list, in its order), with the time left where 0x063 told it (else the game's
----own timers):
----{ { id, left, mine, from }, ... }. opts.mine: only those you put there.
+---own timers); noEnd where the server holds it with no end (permanent):
+---{ { id, left, mine, from, noEnd }, ... }. opts.mine: only those you put there.
 function M.mine(opts)
     local out = {};
     local me = M.myId();
@@ -337,11 +345,18 @@ function M.mine(opts)
         e.self = true;
         if timer and timer.ends then
             e.left = math.max(0, timer.ends - now);
-        elseif not timer then
+        elseif timer then
+            e.noEnd = M.isNever(timer.raw) or nil;
+        else
             -- no 0x063 for it since XIHQ loaded: the game's own timer
             mem = mem or M.memoryTimers();
             for k, rec in ipairs(mem) do
-                if not usedMem[k] and rec.id == id then usedMem[k] = true; e.left = rec.left; break; end
+                if not usedMem[k] and rec.id == id then
+                    usedMem[k] = true;
+                    e.left = rec.left;
+                    if not rec.left then e.noEnd = M.isNever(rec.raw) or nil; end
+                    break;
+                end
             end
         end
         if not (opts and opts.mine and not e.mine) then out[#out + 1] = e; end
@@ -387,7 +402,7 @@ function M.check()
             say(('  %d %s: 0x063 %s (%s), memory %s (%s), shown %s'):format(e.id, game.buffName(e.id),
                 pk and hex(pk.raw) or 'none', pk and (pk.ends and M.fmt(pk.ends - M.clock()) or 'no end') or '-',
                 mm and hex(mm.raw) or 'none', mm and (mm.left and M.fmt(mm.left) or 'no end') or '-',
-                e.left and M.fmt(e.left) or 'no time'));
+                e.left and M.fmt(e.left) or (e.noEnd and 'no end' or 'no time')));
             if i >= 32 then break; end
         end
         for _, m in ipairs(game.party()) do

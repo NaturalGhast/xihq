@@ -553,6 +553,7 @@ function M.statusTip(st)
     if desc ~= '' and desc ~= name then lines[#lines + 1] = { desc, theme.C.text, 13, wrap = true }; end
     if #lines == 0 then lines[1] = { ('Status %d'):format(st.id), theme.C.title, 15, true }; end
     if st.mine and not st.self then lines[#lines + 1] = { 'Yours', theme.C.dim, 12 }; end
+    if st.noEnd then lines[#lines + 1] = { 'No end', theme.C.dim, 12 }; end   -- the server holds it with no end
     return lines;
 end
 

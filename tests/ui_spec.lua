@@ -9500,12 +9500,22 @@ test("status timers: 0x063's by the game's clock, else the game's own; the same 
     player.GetBuffs = function () return { [0] = 253, [1] = 113, [2] = 255 }; end
     local mine = st.mine();
     eq(st.fmt(mine[1].left) .. '|' .. st.fmt(mine[2].left), '2h|', "Signet 2h from 0x063; Reraise blank (no end)");
+    eq(tostring(mine[1].noEnd) .. ' ' .. tostring(mine[2].noEnd), 'nil true', '0x063: never runs out, said so');
+    local tip = hud.statusTip(mine[2]);
+    eq(tip[#tip][1], 'No end', 'its tip says it has no end');
+    eq(hud.statusTip(mine[1])[#hud.statusTip(mine[1])][1] ~= 'No end', true, 'a timed one: not said');
     -- loaded after the packet: none seen, so the game's own timers
     st.self = {};
     player.GetStatusIcons = function () return { [0] = 253, [1] = 113, [2] = -1 }; end
     player.GetStatusTimers = function () return { [0] = at(3000), [1] = st.NEVER, [2] = 0 }; end
     mine = st.mine();
     eq(st.fmt(mine[1].left) .. '|' .. st.fmt(mine[2].left), '50m|', "from the game's memory");
+    eq(tostring(mine[1].noEnd) .. ' ' .. tostring(mine[2].noEnd), 'nil true', "the game's memory: never runs out, said so");
+    -- a timer that can't be read (0) is not called endless
+    player.GetStatusTimers = function () return { [0] = at(3000), [1] = 0, [2] = 0 }; end
+    eq(st.mine()[2].noEnd, nil, 'unknown: not "no end"');
+    player.GetStatusTimers = function () return { [0] = at(3000), [1] = st.NEVER, [2] = 0 }; end
+    mine = st.mine();
     -- your party row and the Buffs window read the same
     local row = hud.memberStatuses({ slot = 0, serverId = st.myId() });
     local win = hud.myStatuses('buffs');
