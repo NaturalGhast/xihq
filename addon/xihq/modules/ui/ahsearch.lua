@@ -3,6 +3,7 @@
 * game's own auction house menus get them: a category's items with how many are for sale (singles and
 * stacks), and an item's last sales. The game asks over its own connection; XIHQ opens one of its own,
 * one request each, as the game does, and wraps them the same way (lib/xicrypt).
+* Never on the live game (lib/xifoworld.retail): no connection of XIHQ's own to its search server.
 *
 *   0x15  a category:  0x16 the category        answers 0x95 (20 items each, the last marked 0x80 at 0x0A):
 *                                               0x0E how many in all; from 0x18, 10 bytes each: item u16,
@@ -28,6 +29,8 @@ local M = {
 -- Seams for tests.
 M.now = function () return os.clock(); end
 M.socket = function () return require('socket'); end
+M.retail = function () return require('lib.xifoworld').retail(); end
+M.RETAIL = 'off on retail';
 
 local function u16(b, o) return (b[o + 1] or 0) + (b[o + 2] or 0) * 256; end
 local function u32(b, o) return u16(b, o) + u16(b, o + 2) * 65536; end
@@ -151,6 +154,8 @@ function M.tick()
     if not r then
         r = table.remove(M.queue, 1);
         if not r then return; end
+        local okR, live = pcall(M.retail);
+        if not okR or live ~= false then return finish(r, M.RETAIL); end
         local ok, sock = pcall(M.socket);
         if not ok or not sock then return finish(r, 'no sockets'); end
         local c = sock.tcp();

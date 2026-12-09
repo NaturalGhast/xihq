@@ -19,6 +19,7 @@ def run(spec: pathlib.Path) -> int:
     lua.execute(f"package.path = [[{path}]] .. ';' .. package.path")
     # every spec plays on the player's own world (XI: Forever Offline's rules) unless it says otherwise
     lua.execute("require('lib.xifoworld').commandLine = function () return 'pol.exe --server 127.0.0.1' end")
+    lua.execute("require('lib.xifoworld').foreverInstall = function () return true end")
     results = lua.execute(spec.read_bytes())
     fails = list(results[b"fail"].values())
     print(f"{spec.name}: {results[b'pass']} passed, {len(fails)} failed")

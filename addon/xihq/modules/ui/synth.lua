@@ -202,6 +202,14 @@ function M.packet(b)
     return t;
 end
 
+M.retail = function () return require('lib.xifoworld').retail(); end
+
+---Whether "N times" may repeat by itself: not on the live game, one synthesis per click there.
+function M.canRepeat()
+    local ok, r = pcall(M.retail);
+    return ok and r == false;
+end
+
 ---Makes a recipe (and repeats more after it). True, or false and why.
 function M.start(r, repeats)
     if M.state then return false, 'A synthesis is under way.'; end
@@ -216,7 +224,7 @@ function M.start(r, repeats)
     if not t then return false, why; end
     if not pkt.send(0x096, t, ('synthesis of %s'):format(M.itemName(r[6][1]))) then return false, 'The request could not be sent.'; end
     M.state, M.at, M.sawEnd, M.recipe = 'sent', M.now(), false, r;
-    M.repeats = math.max(0, repeats or 0);
+    M.repeats = M.canRepeat() and math.max(0, repeats or 0) or 0;
     return true;
 end
 

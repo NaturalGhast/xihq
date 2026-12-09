@@ -10,7 +10,8 @@
 * Which one: Auto picks by the server the game was started for (lib/xifoworld reads --server; nothing else of
 * the command line is read, and nothing is sent anywhere):
 *   no --server (the live game, through PlayOnline)   retail
-*   this PC, or a co-op visit the launcher set up       forever
+*   this PC (Forever's Ashita), or a co-op visit        forever
+*   this PC, another server                             as any other host
 *   a host in M.KNOWN or a profile file's `hosts`       that profile
 *   any other host                                      lsb
 * Or the player picks one (/xihq server <name>, the settings' Server page): kept per server.
@@ -292,7 +293,8 @@ local function hash(s)
     return ('%06x'):format(h % 16777216);
 end
 
----Which server, and the profile Auto picks: { host, kind ('none' | 'loopback' | 'coop' | 'known' | 'other'),
+---Which server, and the profile Auto picks: { host, kind ('none' | 'loopback' | 'coop' | 'known' | 'other'; a
+---server on this PC that isn't Forever's, lib/xifoworld's 'local', is matched as any other host),
 ---key (the learned file's name), label, profile }.
 function M.identify(w)
     w = w or {};
@@ -318,7 +320,8 @@ function M.identify(w)
         local key = k.label:lower():gsub('[^%w]', '');
         return { host = host, kind = 'known', key = key, label = k.label, profile = k.profile };
     end
-    return { host = host, kind = 'other', key = 'other-' .. hash(host), label = 'another server', profile = 'lsb' };
+    return { host = host, kind = 'other', key = 'other-' .. hash(host),
+        label = kind == 'local' and 'another server on this PC' or 'another server', profile = 'lsb' };
 end
 
 local ident, store, active, dirty, savedAt;
@@ -572,8 +575,19 @@ function M.trust(name)
     return v;
 end
 
----Whether a server feature is there (xifedit: XI Forever's character editor answers "!xifedit").
-function M.feature(name) return M.active().features[name] == true; end
+---The live game (no --server): nothing goes out there that the game's own menus wouldn't send at that moment
+---and rate (no searches of its own, no server features, whatever profile was picked).
+function M.retail()
+    local ok, id = pcall(M.server);
+    return not ok or type(id) ~= 'table' or id.kind == 'none';
+end
+
+---Whether a server feature is there (xifedit: XI Forever's character editor answers "!xifedit"). Never on the
+---live game, whatever profile is picked.
+function M.feature(name)
+    if M.retail() then return false; end
+    return M.active().features[name] == true;
+end
 
 ---A cast's learned length (seconds; the longest kept), when learning is used and there are enough; nil else.
 ---listed: its listed time, the bounds' guide.

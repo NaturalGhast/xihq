@@ -168,9 +168,13 @@ local function detail(dl, x, y, w, h, have, away)
     local by = y + h - 50 * s;
     theme.rule(dl, x + 10 * s, x + w - 10 * s, by - 8 * s);
     local busy = synth.state ~= nil or (synth.repeats or 0) > 0;
-    imgui.SetCursorScreenPos({ px, by });
-    local d = W.stepper('##sntimes', ('%d time%s'):format(V.times, V.times == 1 and '' or 's'), 150 * s);
-    if d ~= 0 then V.times = math.max(1, math.min(99, V.times + d * (imgui.GetIO().KeyShift and 10 or 1))); end
+    if synth.canRepeat() then
+        imgui.SetCursorScreenPos({ px, by });
+        local d = W.stepper('##sntimes', ('%d time%s'):format(V.times, V.times == 1 and '' or 's'), 150 * s);
+        if d ~= 0 then V.times = math.max(1, math.min(99, V.times + d * (imgui.GetIO().KeyShift and 10 or 1))); end
+    else
+        V.times = 1;
+    end
     local bw = 150 * s;
     imgui.SetCursorScreenPos({ x + w - bw - 14 * s, by });
     if busy then

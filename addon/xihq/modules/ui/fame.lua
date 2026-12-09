@@ -240,11 +240,12 @@ function M.channel(text)
     return pkt.send(0x1F0, t, text);
 end
 
----True when the server may answer: XI Forever, and it hasn't been found silent.
+---True when the server may answer: XI Forever, and it hasn't been found silent. Unsure: no (0x1F0 is no packet
+---the live game's client sends).
 function M.canAsk()
     if M.serverHas == false then return false; end
     local okA, here = pcall(M.available);
-    return not (okA and here == false);
+    return okA and here == true;
 end
 
 ---Asks the server for your fame. Not again within 2 seconds, nor of a server found without the means.

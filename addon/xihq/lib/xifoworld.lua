@@ -4,8 +4,10 @@
 * other server (the live game, another private server) that is a position no one can reach without help.
 *
 * Yes when the game was started (xiloader's --server on the game's own command line) for:
-*   - this PC (127.x.x.x, localhost, ::1): the player's own world, hosting co-op or not (the host's own
-*     game keeps 127.0.0.1; only the world's zone address changes);
+*   - this PC (127.x.x.x, localhost, ::1), when this Ashita is XI: Forever Offline's (its launcher's files
+*     beside the Ashita folder: VERSION.txt naming it, launcher_core.py, XI Forever Offline.exe; or the co-op
+*     boot file): the player's own world, hosting co-op or not (the host's own game keeps 127.0.0.1; only the
+*     world's zone address changes). Another server on this PC is 'local': not Forever;
 *   - the address of a co-op visit the XI: Forever Offline launcher set up: it writes the player's boot
 *     file again as Ashita\config\boot\xiforever-coop.ini, with --server the host's address.
 * No otherwise, also when there is no --server at all (the live game starts through PlayOnline).
@@ -68,11 +70,34 @@ function M.coopHost()
     return M.serverIn(line);
 end
 
+---Whether a file is there (seam for tests).
+M.exists = function (path)
+    local f = io.open(path, 'rb');
+    if not f then return false; end
+    f:close();
+    return true;
+end
+
+---Whether this Ashita is XI: Forever Offline's: its launcher's files beside the Ashita folder, or the co-op
+---boot file the launcher writes.
+function M.foreverFiles()
+    local root = tostring(M.installPath()):gsub('[\\/]+$', '');
+    local up = root:match('^(.*)[\\/][^\\/]+$');
+    if up then
+        local v = M.readFile(up .. '\\VERSION.txt');
+        if type(v) == 'string' and v:find('XI: Forever Offline', 1, true) then return true; end
+        if M.exists(up .. '\\launcher_core.py') or M.exists(up .. '\\XI Forever Offline.exe') then return true; end
+    end
+    return M.exists(root .. '\\' .. M.COOP_BOOT);
+end
+M.foreverInstall = function () return M.foreverFiles(); end   -- (seam for tests)
+
 local cached;   -- { ok, why }: the command line doesn't change while the game runs
 local ident;    -- { host, kind }
 
----The server the game was started for: { host (nil: no --server), kind = 'none' | 'loopback' (this PC) |
----'coop' (the launcher's co-op visit) | 'remote' (any other) }. Worked out once a load (lib/serverprofile).
+---The server the game was started for: { host (nil: no --server), kind = 'none' | 'loopback' (this PC, XI:
+---Forever Offline's Ashita) | 'local' (this PC, another server) | 'coop' (the launcher's co-op visit) |
+---'remote' (any other) }. Worked out once a load (lib/serverprofile).
 function M.identity()
     if ident then return ident; end
     local okLine, line = pcall(M.commandLine);
@@ -81,7 +106,8 @@ function M.identity()
     if not host then
         kind = 'none';
     elseif M.isLoopback(host) then
-        kind = 'loopback';
+        local okF, forever = pcall(M.foreverInstall);
+        kind = (okF and forever == true) and 'loopback' or 'local';
     else
         local coop = M.coopHost();
         kind = (coop and coop == host) and 'coop' or 'remote';
@@ -102,12 +128,20 @@ function M.check()
         ok, why = true, 'your own world on this PC';
     elseif kind == 'coop' then
         ok, why = true, 'a co-op visit set up by the XI: Forever Offline launcher';
+    elseif kind == 'local' then
+        ok, why = false, 'another server on this PC, not XI: Forever Offline';
     else
         ok, why = false, 'this game plays on another server, not your own XI: Forever Offline world or a co-op ' ..
             'visit set up by its launcher';
     end
     cached = { ok, why };
     return ok, why;
+end
+
+---The live game (no --server): XIHQ sends nothing there the game's own menus wouldn't, at that moment and rate.
+function M.retail()
+    local ok, id = pcall(M.identity);
+    return not ok or type(id) ~= 'table' or id.kind == 'none';   -- unsure: taken as the live game
 end
 
 ---Forgets the answer (tests; a reload of the add-on starts fresh anyway).

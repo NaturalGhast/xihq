@@ -15,6 +15,7 @@
 * A move into a bag (0x029, modules/ui/moogle) never adds to a stack there: the server puts it in a free slot. So
 * with Auto-stack on, a bag something was just moved into is merged as soon as the item shows there, without the
 * wait (M.moved). A Split's two stacks are left apart until they change.
+* On the live game (lib/xifoworld.retail) it always waits QUIET, and goes no more than once in RETAIL_GAP seconds.
 --]]
 
 local M = {};
@@ -26,6 +27,7 @@ M.POLL = 1.0;       -- auto-stack: how often the bags are looked at
 M.ANSWER = 5.0;     -- auto-stack: seconds the server has to merge them before it counts as refused
 M.SOON = 5.0;       -- auto-stack: seconds a moved item has to show in its bag to be merged at once
 M.SOON_POLL = 0.25; -- auto-stack: how often the bags are looked at while a move is pending
+M.RETAIL_GAP = 15;  -- auto-stack on the live game: seconds between two of its sorts (the Sort button: COOLDOWN)
 M.SETTING = 'item_sort';
 M.DESC = 'item_sort_desc';   -- the order turned round (the list view's column headers)
 M.DEFAULT = 'type';
@@ -305,6 +307,12 @@ M.trading = function ()
     return ok and p.state ~= nil;
 end
 M.say = function (text) print('[XIHQ] ' .. text); end
+M.retail = function () return require('lib.xifoworld').retail(); end
+
+local function live()
+    local ok, r = pcall(M.retail);
+    return not ok or r ~= false;
+end
 
 function M.autoOn(S) return S ~= nil and rawget(S, M.AUTO) == true; end
 
@@ -422,6 +430,10 @@ function M.tick(S)
     local t = M.now();
     if t - M.lastPoll < (next(M.soon) and M.SOON_POLL or M.POLL) then return; end
     M.lastPoll = t;
+    if live() then
+        M.soon = {};   -- no merge right after a move: the usual wait
+        if t - M.last < M.RETAIL_GAP then return; end
+    end
     for _, ks in pairs(M.kept) do   -- a Split that never landed
         for id, k in pairs(ks) do
             if not k.after and t - k.at > M.SOON then ks[id] = nil; end
