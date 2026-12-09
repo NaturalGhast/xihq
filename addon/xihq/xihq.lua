@@ -410,6 +410,9 @@ ashita.events.register('load', 'xihq_load', function ()
         if id == 'xihq_toggle' then xui.setClassic(rawget(xui.settings, 'classic') ~= true); return; end
         if id == 'screenshot' then require('lib.shot').press(); return; end   -- (PrintScreen; classic mode too)
         if rawget(xui.settings, 'classic') == true then return; end   -- off: only the on/off key is XIHQ's
+        -- the game's Ctrl/Alt chat shortcuts (Ctrl+P: /party): XIHQ's chat input on the channel, the game's line
+        -- never shown
+        if id:sub(1, 5) == 'chat:' then chatmod.openChannel(id:sub(6)); return; end
         if id == 'ui_hide' then hideall.toggle(); return; end
         -- hidden: a key that opens a XIHQ window shows everything again first
         if hideall.hidden and (id:find('^win_') or id == 'menu' or id == 'input_mode') then hideall.show(); end

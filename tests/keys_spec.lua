@@ -1310,9 +1310,10 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
         [6] = { 0x15, 'game' }, [7] = { 0x31, 'blocked' }, [8] = { 0x0C, 'menu' }, [9] = { 0x21, 'blocked' },
         [10] = { 0x1B, 'blocked' }, [11] = { 0x1A, 'blocked' }, [12] = { 0x2C, 'blocked' }, [13] = { 0x34, 'blocked' },
         [14] = { 0x33, 'blocked' }, [17] = { 0x12, 'win_character' }, [18] = { 0x2F, 'blocked' },
-        [19] = { 0x23, 'blocked' }, [20] = { 0x2E, 'blocked' }, [21] = { 0x1F, 'game' }, [22] = { 0x19, 'game' },
-        [23] = { 0x14, 'game' }, [24] = { 0x26, 'game' }, [25] = { 0x13, 'game' }, [26] = { 0x16, 'game' },
-        [27] = { 0x2D, 'game' }, [28] = { 0x10, 'game' },
+        [19] = { 0x23, 'blocked' }, [20] = { 0x2E, 'blocked' }, [21] = { 0x1F, 'chat:/say ' },
+        [22] = { 0x19, 'chat:/party ' }, [23] = { 0x14, 'chat:/tell ' }, [24] = { 0x26, 'chat:/linkshell ' },
+        [25] = { 0x13, 'chat:reply' }, [26] = { 0x16, 'chat:/unity ' }, [27] = { 0x2D, 'chat:/linkshell2 ' },
+        [28] = { 0x10, 'chat:/assiste ' },
     };
     local lay = gk.layout(assert(gk.parse(cnf(DEFAULT_PLAIN, DEFAULT_MOD))));
     local n = 0;
@@ -1353,7 +1354,7 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
             frame({ mod });
             local name = ('slot %d with %s'):format(slot, mod == LCTRL and 'Ctrl' or 'Alt');
             if w[2] == 'game' then
-                only(frame({ mod, w[1] }), { mod, w[1] }, name .. ': the game\'s (the chat line, a target)');
+                only(frame({ mod, w[1] }), { mod, w[1] }, name .. ": the game's (a target)");
             else
                 only(frame({ mod, w[1] }), { mod }, name .. ': kept');
             end
@@ -1364,6 +1365,21 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
             frame({});
         end
     end
+    -- the chat channels' with XIHQ's chat off, or a menu of the game's having the keys: the game's own line
+    keys.chatOn = function () return false; end
+    for slot = 21, 28 do
+        fired = {};
+        frame({ LCTRL });
+        only(frame({ LCTRL, WANT[slot][1] }), { LCTRL, WANT[slot][1] }, ("slot %d, chat off: the game's"):format(slot));
+        eq(fired[1], nil, ("slot %d, chat off: nothing of XIHQ's"):format(slot));
+        frame({});
+    end
+    keys.chatOn = function () return true; end
+    keys.bypass = function () return true; end
+    frame({ LCTRL });
+    only(frame({ LCTRL, 0x19 }), { LCTRL, 0x19 }, "a menu has the keys: Ctrl+P the game's");
+    frame({});
+    keys.bypass = function () return false; end
     -- its buffered press and window message are kept too (Ctrl+-: the game's main menu)
     frame({ LCTRL });
     local e = { key = 0x0C, down = true, blocked = false };

@@ -366,6 +366,20 @@ function M.open(text)
     C.openWith = text or '';
 end
 
+---The game's Ctrl/Alt chat shortcuts, kept from it (modules/keys/gamekeys): XIHQ's input line opens on the
+---channel, its prefix as the game puts it in its own line ('/party '); 'reply': a tell to the last tell's sender.
+---True when it opened.
+function M.openChannel(prefix)
+    if not S or not S.enabled then return false; end
+    if prefix == 'reply' then
+        local last = C.state and C.state.lastTell;
+        prefix = (last and last ~= '') and ('/tell ' .. last .. ' ') or '/tell ';
+    end
+    dbg("chat shortcut: XIHQ's input line on %q", prefix);
+    M.open(prefix);
+    return true;
+end
+
 local VK_RETURN, VK_SPACE, VK_OEM_2, VK_DIVIDE = 0x0D, 0x20, 0xBF, 0x6F;
 -- The same keys as DirectInput codes (what the game reads).
 local DIK_RETURN, DIK_SPACE, DIK_SLASH, DIK_DIVIDE, DIK_NUMPADENTER = 0x1C, 0x39, 0x35, 0xB5, 0x9C;

@@ -474,6 +474,21 @@ test("'/' over the game's command menu opens XIHQ's line (the game's own would c
     chat.C.openWith = saved;
 end);
 
+test("the game's Ctrl/Alt chat shortcuts: XIHQ's input opens on the channel; reply: the last tell's sender", function ()
+    local saved = { chat.C.openWith, chat.C.state.lastTell };
+    chat.C.openWith = nil; chat.C.state.lastTell = nil;
+    eq(chat.openChannel('/party '), true); eq(chat.C.openWith, '/party ', 'party');
+    chat.C.openWith = nil;
+    chat.openChannel('reply'); eq(chat.C.openWith, '/tell ', 'no tell yet: /tell');
+    chat.C.openWith = nil; chat.C.state.lastTell = 'Petpal';
+    chat.openChannel('reply'); eq(chat.C.openWith, '/tell Petpal ', 'the last tell');
+    chat.C.openWith = nil;
+    settings.enabled = false;
+    eq(chat.openChannel('/say '), false, 'chat off: nothing'); eq(chat.C.openWith, nil);
+    settings.enabled = true;
+    chat.C.openWith, chat.C.state.lastTell = saved[1], saved[2];
+end);
+
 test("closeInput: XIHQ's input line closed, its text dropped (the test driver's chatclose)", function ()
     local saved = { chat.C.typing, chat.C.openWith, chat.C.opening };
     chat.C.typing, chat.C.openWith, chat.C.opening = true, nil, nil;

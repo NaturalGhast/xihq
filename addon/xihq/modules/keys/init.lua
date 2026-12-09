@@ -474,6 +474,8 @@ end
 function M.shortcutKept(k, held, free)
     if not k or not M.GAME_SHORTCUTS[k] or (held or 0) < dik.CTRL then return false; end
     if M.windowsOn() ~= true or M.typing() == true then return false; end
+    -- a chat channel's: XIHQ's chat input opens on it, with XIHQ's chat on and its keys free (else the game's line)
+    if M.GAME_SHORTCUTS[k]:sub(1, 5) == 'chat:' and (not free or M.chatOn() ~= true) then return false; end
     if free then
         for _, m in ipairs(map) do
             if m.mods == held and m.base == k then return false; end   -- a bind of yours: its own
@@ -483,12 +485,15 @@ function M.shortcutKept(k, held, free)
 end
 
 -- The shortcut keys held with Ctrl/Alt now (map-like entries, own, for fireOwn), cleared from the game's state.
+-- A chat channel's fires its id ('chat:/party ') to M.onAction.
+local CHAT_ACT = {};
 local function shortcuts(p, held, free)
     local hits = {};
     for k, id in pairs(M.GAME_SHORTCUTS) do
         if p[k] >= 0x80 and M.shortcutKept(k, held, free) then
             p[k] = 0;
             local a = M.byId[id];   -- (none: 'blocked')
+            if not a and id:sub(1, 5) == 'chat:' then CHAT_ACT[id] = CHAT_ACT[id] or { id = id }; a = CHAT_ACT[id]; end
             if a then hits[#hits + 1] = { key = held + k, base = k, mods = held, own = true, action = a }; end
         end
     end

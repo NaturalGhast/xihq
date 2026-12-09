@@ -25,7 +25,9 @@ M.PLAIN = {
 -- the game's windows those two keys open (gamestate.menu names)
 M.WINDOW = { log = 'logwindo', menu = 'menuwind' };
 -- Ctrl/Alt shortcut slots, by what each does in the game (Natghast, Ctrl and Alt alike, 2026-12-09). With XIHQ's
--- windows on, a menu's is XIHQ's window for it; 'game' (not a menu: the chat line, a target) goes to the game;
+-- windows on, a menu's is XIHQ's window for it; 'chat:<prefix>' (the game's chat line on a channel, its prefix as
+-- the game puts it there) opens XIHQ's chat input on it instead, with XIHQ's chat on ('chat:reply': /tell to the
+-- last tell's sender); 'game' (not a menu: a target) goes to the game;
 -- the rest, and any slot not named here (the free ones too, a key put on one in the game's settings), 'blocked':
 -- kept from the game, nothing opens. Slot 12 (Z): Ctrl+Z is XIHQ's Hide.
 M.SLOT = {
@@ -38,9 +40,9 @@ M.SLOT = {
     [8] = 'menu',            -- -: the main menu ("menuwind"): XIHQ's System menu
     [9] = 'blocked',         -- F: the log window ("logwindo"): XIHQ's chat stands in
     [17] = 'win_character',  -- E: Equipment ("equip")
-    -- S P T L R U X Q: the chat line, in one of its modes ("inline"): the game's
-    [21] = 'game', [22] = 'game', [23] = 'game', [24] = 'game',
-    [25] = 'game', [26] = 'game', [27] = 'game', [28] = 'game',
+    -- S P T L R U X Q: the game's chat line ("inline") on a channel, its text the prefix (in game 2026-12-09)
+    [21] = 'chat:/say ', [22] = 'chat:/party ', [23] = 'chat:/tell ', [24] = 'chat:/linkshell ',
+    [25] = 'chat:reply', [26] = 'chat:/unity ', [27] = 'chat:/linkshell2 ', [28] = 'chat:/assiste ',
     -- A N ] [ Z . , V H C (0, 7, 10-14, 18-20): nothing seen open: kept
 };
 ---What a Ctrl/Alt slot's key does with XIHQ on (an XIHQ control id, 'blocked', or 'game': the game's).
