@@ -1366,6 +1366,34 @@ test('inventory: the Wardrobes and the Mog House bags sit behind one tab each; o
     if not ok then error(err, 0); end
 end);
 
+test('bag lists: QTY shows a stack even when the item data says it does not stack', function ()
+    local itemlist = require('modules.ui.itemlist');
+    eq((itemlist.cell('qty', { count = 4, res = { StackSize = 1 } })), '4', 'four');
+    eq((itemlist.cell('qty', { count = 5, res = { StackSize = 12 } })), '5/12', 'a stack of twelve');
+    eq((itemlist.cell('qty', { count = 1, res = { StackSize = 1 } })), '', 'one, not a stack');
+end);
+
+test('a right-click menu opens at the mouse, even with the pad in the windows; one the pad opens, by its item', function ()
+    local savedNav, realRect = package.loaded['modules.pad.nav'], imgui.GetItemRectMax;
+    local ok, err = pcall(function ()
+        local nav = { here = true };
+        package.loaded['modules.pad.nav'] = nav;
+        imgui.GetItemRectMax = function () return 500, 400; end
+        mouse.x, mouse.y = 120, 90;
+        W.openMenu('Potion', { { 'Use', function () end } });
+        eq(W.menu.x == 120 and W.menu.y == 90, true, 'a mouse right-click: at the mouse');
+        eq(nav.wantInit, nil, 'the pad left where it is');
+        nav.rightNow = true;
+        W.openMenu('Potion', { { 'Use', function () end } });
+        eq(W.menu.x == 500 and W.menu.y == 400, true, 'the pad X: by its item');
+        eq(nav.wantInit, true, 'its first row takes the pad');
+    end);
+    package.loaded['modules.pad.nav'], imgui.GetItemRectMax = savedNav, realRect;
+    W.menu = nil;
+    mouse.x, mouse.y = 0, 0;
+    if not ok then error(err, 0); end
+end);
+
 test('inventory: an item dragged onto a bag\'s tab moves there; Move to asks how many of a stack', function ()
     local mover = require('modules.ui.bagmove');
     local pkt = require('modules.ui.pkt');

@@ -1015,12 +1015,14 @@ end
 
 W.menu = nil;   -- { x, y, title, items = { { label, fn, disabled } } }
 
----Opens a menu at the cursor.
+---Opens a menu at the cursor (opened by the pad: by the item its nav is on).
 function W.openMenu(title, items)
     local mx, my = imgui.GetMousePos();
-    -- a pad in the windows: by the item its nav is on (the mouse may be anywhere)
+    -- opened by the pad (its A, X or Y this frame): by the item its nav is on, the mouse may be anywhere; a mouse
+    -- click opens it at the mouse even while the pad is in the windows
     local nav = package.loaded['modules.pad.nav'];
-    if nav and nav.here then
+    local byPad = nav and nav.here and (nav.clickNow or nav.rightNow or nav.yNow) and true or false;
+    if byPad then
         local ok, x1, y1 = pcall(function ()
             local a, b = imgui.GetItemRectMax();
             if type(a) == 'table' then return a.x or a[1], a.y or a[2]; end
@@ -1029,7 +1031,7 @@ function W.openMenu(title, items)
         if ok and tonumber(x1) and tonumber(y1) then mx, my = x1, y1; end
     end
     W.menu = { x = mx, y = my, title = title, items = items, fresh = true };
-    if nav and nav.here then nav.wantInit = true; end   -- its first line takes the pad
+    if byPad then nav.wantInit = true; end   -- its first line takes the pad
 end
 
 function W.closeMenu() W.menu = nil; end

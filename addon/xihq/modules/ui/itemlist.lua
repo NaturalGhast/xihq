@@ -168,6 +168,7 @@ function M.cell(key, it)
     elseif key == 'qty' then
         local max = tonumber(r.StackSize) or 1;
         if max > 1 then return ('%d/%d'):format(it.count or 1, max), theme.C.text; end
+        if (it.count or 1) > 1 then return tostring(it.count), theme.C.text; end   -- a stack the item data says can't be
         return '', theme.C.text;
     end
     return it.name or '', theme.C.text;
