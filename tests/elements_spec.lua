@@ -43,6 +43,8 @@ local function fake()
     el.gameDir = function () return 'X:\\Game\\'; end
     el.readFile = function (p) eq(p, 'X:\\Game\\ROM\\0\\1.DAT', 'the game\'s own file'); return DAT; end
     el.texture = function (dds, size) made = made + 1; return { ptr = 100 + made, dds = dds }; end
+    el.dropIn = function () return false; end   -- no drop-in pictures
+    package.loaded['modules.ui.theme'].ready = nil;   -- the classic look
     return function () return made; end
 end
 
@@ -83,24 +85,65 @@ test('draw: the game\'s icon where there is one, else a dot in the element\'s co
     eq(el.draw(dl, 0, 0, 16, 'Fire'), true); eq(calls[1][1], 'dot', 'no file: a dot');
 end);
 
-test("XIV's element icons in the XIV look where its import has them; XI's for Light and Dark, and without one", function ()
+test("XIV look: Eureka's art at 20 px and over, XIV's glyphs under it; XI's for Light and Dark and what's missing", function ()
     fake();
-    local pieces = {};
-    local have = { [60651] = true, [60653] = true };   -- an import with Fire and Wind only
-    el.xivPiece = function (_, icon, x, y, size) pieces[#pieces + 1] = icon; return have[icon] == true; end
+    local theme = package.loaded['modules.ui.theme'];
+    theme.ready = true;
+    local asked = {};
+    local have = { ['Icons/60651'] = true, ['Icons/60653'] = true,                 -- glyphs: Fire, Wind
+        ['EurekaElementalEdit/2'] = true, ['EurekaElementalEdit/4'] = true };     -- Eureka: Fire, Ice
+    el.xivPiece = function (_, ref, index, x, y, size)
+        local k = ref[1] .. '/' .. (ref[1] == 'Icons' and ref[2] or index);
+        asked[#asked + 1] = k; return have[k] == true;
+    end
     local calls = {};
     local dl = { AddImage = function (_, ptr) calls[#calls + 1] = ptr; end, AddCircleFilled = function () calls[#calls + 1] = 'dot'; end };
-    eq(el.draw(dl, 0, 0, 16, 'Fire'), true); eq(pieces[1], 60651, "XIV's Fire"); eq(#calls, 0, "drawn as XIV's");
-    el.draw(dl, 0, 0, 16, 'Wind'); eq(#calls, 0, "XIV's Wind");
-    el.draw(dl, 0, 0, 16, 'Ice'); eq(pieces[#pieces], 60652, 'asked'); eq(calls[1], 'dot', "not imported: XI's (a dot here, not in the fake file)");
-    local before = #pieces;
-    el.draw(dl, 0, 0, 16, 'Dark'); eq(#pieces, before, 'XIV has no Dark: not asked');
-    eq(type(calls[2]), 'number', "XI's Dark icon");
-    -- the XIV look off: XI's
-    el.xivPiece = function () return false; end
-    el.draw(dl, 0, 0, 16, 'Fire'); eq(type(calls[3]), 'number', "XI's Fire");
+    -- 16 px (tooltips, the Character window at 100%): the glyphs
+    eq(el.draw(dl, 0, 0, 16, 'Fire'), true); eq(asked[1], 'Icons/60651', "16 px: XIV's glyph"); eq(#asked, 1, 'no Eureka art');
+    eq(#calls, 0, 'drawn as a piece');
+    -- 20 px and over (a larger UI scale): Eureka's art, part list 3 (Fire 2, Ice 4)
+    asked = {};
+    el.draw(dl, 0, 0, 20, 'Fire'); eq(asked[1], 'EurekaElementalEdit/2', "20 px: Eureka's Fire"); eq(#asked, 1);
+    asked = {};
+    el.draw(dl, 0, 0, 32, 'Ice'); eq(asked[1], 'EurekaElementalEdit/4', "Eureka's Ice");
+    asked = {};
+    el.draw(dl, 0, 0, 24, 'Wind'); eq(asked[1], 'EurekaElementalEdit/6', 'asked for Wind (part 6)');
+    eq(asked[2], 'Icons/60653', "not in the import: the glyph"); eq(#calls, 0);
+    asked = {};
+    el.draw(dl, 0, 0, 24, 'Water'); eq(asked[1], 'EurekaElementalEdit/5'); eq(asked[2], 'Icons/60656');
+    eq(calls[1], 'dot', "neither imported: XI's (a dot here, Water isn't in the fake file)");
+    -- Light and Dark: XIV has neither; XI's at every size
+    asked = {};
+    el.draw(dl, 0, 0, 16, 'Dark'); el.draw(dl, 0, 0, 40, 'Dark'); eq(#asked, 0, 'no XIV piece asked for Dark');
+    eq(type(calls[2]), 'number', "XI's Dark"); eq(type(calls[3]), 'number', "XI's Dark, large too");
+    -- the classic look: XI's at every size, nothing of XIV's asked
+    theme.ready = nil; asked = {};
+    el.draw(dl, 0, 0, 40, 'Fire'); eq(#asked, 0, 'classic: no XIV'); eq(type(calls[4]), 'number', "XI's Fire");
+    -- an error there: XI's still
+    theme.ready = true;
     el.xivPiece = function () error('no theme'); end
-    eq(el.draw(dl, 0, 0, 16, 'Fire'), true, "an error there: XI's still");
+    eq(el.draw(dl, 0, 0, 24, 'Fire'), true); eq(type(calls[5]), 'number', "an error: XI's");
+    theme.ready = nil;
+end);
+
+test("drop-in pictures (icons/element/*.png): XI's redrawn in their place; Light and Dark large in the XIV look", function ()
+    fake();
+    local theme = package.loaded['modules.ui.theme'];
+    local files = { fire = { ptr = 900 }, dark = { ptr = 907 }, ['xiv-dark'] = { ptr = 977 } };
+    local named = {};
+    el.dropIn = function (name) named[#named + 1] = name; return files[name] or false; end
+    el.xivPiece = function () return false; end   -- an import without the element art
+    local calls = {};
+    local dl = { AddImage = function (_, ptr) calls[#calls + 1] = ptr; end, AddCircleFilled = function () calls[#calls + 1] = 'dot'; end };
+    el.draw(dl, 0, 0, 16, 'Fire'); eq(calls[1], 900, "classic: the redrawn Fire over the game's");
+    el.draw(dl, 0, 0, 16, 'Ice'); eq(named[#named], 'ice', 'asked by name'); eq(calls[2], 'dot', "none: the game's (a dot here)");
+    theme.ready = true;
+    el.draw(dl, 0, 0, 24, 'Dark'); eq(calls[3], 977, 'XIV look, 20 px and over: xiv-dark.png');
+    el.draw(dl, 0, 0, 16, 'Dark'); eq(calls[4], 907, "under 20 px: XI's (the redrawn one)");
+    el.draw(dl, 0, 0, 24, 'Light'); eq(calls[5], 'dot', "no xiv-light.png: XI's (a dot here, Light isn't in the fake file)");
+    theme.ready = nil;
+    el.dropIn = function () error('no folder'); end
+    eq(el.draw(dl, 0, 0, 16, 'Fire'), true); eq(type(calls[6]), 'number', "an error: the game's");
 end);
 
 return results;

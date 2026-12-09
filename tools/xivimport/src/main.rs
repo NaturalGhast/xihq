@@ -64,6 +64,7 @@ const DEFAULT_ADDONS: &[&str] = &[
     "LetterList", "ScenarioTree", "HudLayout", "RetainerList",
     "MiniTalk", "Talk", "BattleTalk",   // NPC speech balloons and boxes
     "TargetCursor",                     // the arrow over the target (and the lock-on ring)
+    "EurekaElementalEdit",              // its painted element art: XIHQ's element icons drawn large (ui/elements)
     // gamepad mode's own (docs/development.md): the main menu, the WXHB, the hand and focus frame, the button
     // help pill, the cross hotbar's editor, and the controller settings' pad pictures
     "MainCross", "ActionDoubleCrossLeft", "ActionDoubleCrossRight", "ActionCrossEditor", "Cursor",

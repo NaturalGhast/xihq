@@ -7,10 +7,17 @@
 * "font    elfire" .. "font    eldark", DXT3 (flag 0xA1, laid out as lib/maps reads the zone maps). Their alpha
 * runs 0..8 (8 solid, as all the game's art): doubled here.
 *
-* In the XIV look, XIV's own element icons where its import has them (ui/icon 060651 .. 060656: Fire, Ice, Wind,
-* Earth, Lightning, Water, in the import's "Icons"; tools/xivimport): sharper, and XIV has no Light or Dark, so
-* those two (and any an older import lacks) stay XI's. Where the file can't be read, a dot in the element's
-* colour (widgets W.ELEMENT) is drawn in its place.
+* In the XIV look, XIV's own where its import has them (tools/xivimport), by the drawn size (UI scale counts):
+* - M.BIG (20) px and over: Eureka's painted element art (ui/uld/EurekaElementalEdit, part list 3), which goes
+*   grainy and dim smaller;
+* - under that: XIV's element glyphs (ui/icon 060651 .. 060656, in the import's "Icons").
+* XIV has neither for Light or Dark, so those two stay XI's; so does any one an older import lacks.
+*
+* Drop-in art (none ships yet): PNGs in addons\xihq\icons\element\, used where present:
+* - fire.png .. dark.png (M.FILES): XI's eight redrawn, in place of the game's 16 x 16 ones (the classic look,
+*   and wherever XI's are drawn in the XIV look);
+* - xiv-light.png, xiv-dark.png (M.XIV_FILES): Light and Dark at M.BIG px and over in the XIV look.
+* Where the game's file can't be read either, a dot in the element's colour (widgets W.ELEMENT).
 *
 * Use: elements.draw(dl, x, y, size, e [, alpha]) at x, y (top left), size across; e is the game's id (0 Fire ..
 * 7 Dark) or a name ('Fire', 'Lightning' or 'Thunder', 'Light', 'Dark', ...). elements.id(e) gives the id.
@@ -22,6 +29,10 @@ M.FILE = 'ROM\\0\\1.DAT';
 M.IMAGES = { [0] = 'elfire', 'elice', 'elwind', 'elearth', 'elthunde', 'elwater', 'elholy', 'eldark' };
 M.NAMES = { [0] = 'Fire', 'Ice', 'Wind', 'Earth', 'Lightning', 'Water', 'Light', 'Dark' };
 M.XIV = { [0] = 60651, 60652, 60653, 60654, 60655, 60656 };   -- XIV's ui/icon ids (no Light, no Dark)
+M.EUREKA = { [0] = 2, 4, 6, 3, 1, 5 };   -- their parts in EurekaElementalEdit's part list 3
+M.BIG = 20;                              -- px drawn: Eureka's art from here, the glyphs under it
+M.FILES = { [0] = 'fire', 'ice', 'wind', 'earth', 'lightning', 'water', 'light', 'dark' };
+M.XIV_FILES = { [6] = 'xiv-light', [7] = 'xiv-dark' };
 local WORDS = { fire = 0, ice = 1, wind = 2, earth = 3, lightning = 4, thunder = 4, water = 5, light = 6, holy = 6,
     dark = 7, darkness = 7 };
 
@@ -38,9 +49,14 @@ M.readFile = function (path)
     return d;
 end
 M.texture = function (dds, size) return require('modules.ui.gfx').fromMemory(dds, size); end
--- XIV's icon from the import's "Icons" (false when the XIV look is off or its import lacks it)
-M.xivPiece = function (dl, icon, x, y, size, col)
-    return require('modules.ui.theme').piece(dl, { 'Icons', icon }, x, y, x + size, y + size, col, 1) == true;
+-- A piece of XIV's import (false when the XIV look is off or its import lacks it)
+M.xivPiece = function (dl, ref, index, x, y, size, col)
+    return require('modules.ui.theme').piece(dl, ref, x, y, x + size, y + size, col, index) == true;
+end
+-- A drop-in picture (icons\element\<name>.png): a texture, or false when there's none (tried once a path)
+M.dropIn = function (name)
+    local dir = require('lib.update').addonDir() .. 'icons\\element\\';
+    return require('modules.ui.gfx').file(dir .. name .. '.png');
 end
 
 ---The game's id (0 .. 7) for an id or a name; nil when it's neither.
@@ -131,21 +147,40 @@ function M.icon(e)
     return t;
 end
 
----Draws an element's icon at x, y (top left), size across: the game's own, else a dot in its colour. False when
----e isn't an element.
+local function image(dl, t, x, y, size, col)
+    if not (t and t.ptr) then return false; end
+    dl:AddImage(t.ptr, { x, y }, { x + size, y + size }, { 0, 0 }, { 1, 1 }, col);
+    return true;
+end
+
+local function dropIn(name)
+    if not name then return false; end
+    local ok, t = pcall(M.dropIn, name);
+    return ok and t or false;
+end
+
+---Draws an element's icon at x, y (top left), size across (drawn pixels): in the XIV look XIV's (Eureka's art at
+---M.BIG px and over, the glyphs under it), else XI's (a drop-in redraw, else the game's own), else a dot in its
+---colour. False when e isn't an element.
 function M.draw(dl, x, y, size, e, alpha)
     local id = M.id(e);
     if not id then return false; end
     local theme = require('modules.ui.theme');
-    local xiv = M.XIV[id];
-    if xiv then
-        local okX, drawn = pcall(M.xivPiece, dl, xiv, x, y, size, theme.u32({ 1, 1, 1 }, alpha or 1));
-        if okX and drawn then return true; end
+    local col = theme.u32({ 1, 1, 1 }, alpha or 1);
+    local function piece(ref, index)
+        local okX, drawn = pcall(M.xivPiece, dl, ref, index, x, y, size, col);
+        return okX and drawn;
     end
+    if theme.ready then
+        if size >= M.BIG then
+            if M.EUREKA[id] and piece({ 'EurekaElementalEdit', 3 }, M.EUREKA[id]) then return true; end
+            if image(dl, dropIn(M.XIV_FILES[id]), x, y, size, col) then return true; end
+        end
+        if M.XIV[id] and piece({ 'Icons', M.XIV[id] }, 1) then return true; end
+    end
+    if image(dl, dropIn(M.FILES[id]), x, y, size, col) then return true; end
     local t = M.icon(id);
-    if t and t.ptr then
-        dl:AddImage(t.ptr, { x, y }, { x + size, y + size }, { 0, 0 }, { 1, 1 }, theme.u32({ 1, 1, 1 }, alpha or 1));
-    else
+    if not image(dl, t, x, y, size, col) then
         local c = require('modules.ui.widgets').ELEMENT[id] or { 0.7, 0.7, 0.7 };
         dl:AddCircleFilled({ x + size / 2, y + size / 2 }, size * 0.32, theme.u32(c, alpha or 1), 12);
     end
