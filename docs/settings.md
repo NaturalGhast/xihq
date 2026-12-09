@@ -33,6 +33,7 @@ Your settings carry over from older versions as they were. The `/xihq` commands 
 | Size | Base size and default size, sizes for every HUD element, Open HUD Layout. See [HUD Layout and scaling](hud-layout.md). |
 | XIV Look | XIV's look and typefaces, the theme, Import, the XIV folder, your own themes. See [The XIV look](xiv-look.md). |
 | On Screen | The game's own HUD, hiding in events, each HUD element shown or hidden, the tick timers. |
+| Bags | Items shown as a grid or a list, Hide equipped, Auto-stack. See [Windows](windows.md#windows-on-keys). |
 | Shops & Trade | Shops, the Auction House and trading in XI:HQ's windows; the Treasure Pool opening on a drop. See [Trading, shops and the auction house](trading-shops-auction.md). |
 | Zone Changes | The fade, and the zone name while loading and how long it stays (`/xihq zone`). |
 

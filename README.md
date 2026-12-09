@@ -6,7 +6,7 @@
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
 
-**Status: beta test (0.9.2.1).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+**Status: beta test (0.9.3).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues)
 (**Bug report** template), with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
@@ -70,8 +70,9 @@ reads them from your own XIV installation.
 - **The Mog House Moogle** in XI:HQ's windows: **Storage** and the **Mog Safe** with drag and drop,
   **Change Jobs** with each job's level, the **Delivery Box** (Receive and Send), and the **Remodel**,
   **Gardening** and **Layout** menus. [More](docs/windows.md#the-moogle)
-- **Inventory**: sort by type, name, level, stack or newest; **Sort** merges part stacks, and
-  **Auto-stack** does it for you. The **Auction House** filters gear by level, job and race and sorts by
+- **Inventory**: a grid or a list with sortable columns and the Auction House's filters; sort by type,
+  name, level, stack or newest; **Sort** merges part stacks, and **Auto-stack** does it for you. **Move to**
+  sends an item to another bag. The **Auction House** filters gear by level, job and race and sorts by
   any column. [More](docs/windows.md#windows-on-keys)
 
 <p align="center">
@@ -125,9 +126,10 @@ reads them from your own XIV installation.
   the game's own fall puts you. XI: Forever Offline worlds only. [More](docs/camera-and-jump.md#jump)
 - **Key binds** for everything, with Ctrl, Alt and Shift. [More](docs/keybinds.md)
 - **Click and Tab targeting**, right-click to talk, attack or open a player's menu, F1 to F6 for your
-  party. **Target markers**: an arrow over your target and a ring round it. Both, and what a click can
-  land on, are sized from each model's bones, tails and wings included. **Enter** opens chat or confirms
-  a menu, and never acts on your target. [More](docs/windows.md#targeting)
+  party. **Tab filters** pick what Tab and Ctrl+Tab go through. **Target markers**: an arrow over your
+  target and a ring round it, drawn in the game's scene so walls and people in front hide them. Both, and
+  what a click can land on, are sized from each model's bones, tails and wings included. **Enter** opens
+  chat or confirms a menu; with **Use Confirm keybind** on, it acts on your target. [More](docs/windows.md#targeting)
 - **Names over heads**: hide your own, always or in cutscenes, and everyone else's in cutscenes.
   [More](docs/settings.md#party--targeting)
 - **Zone changes**: the HUD fades out and back, and the zone's name shows while it loads.
@@ -175,7 +177,7 @@ reads them from your own XIV installation.
 
 ### From a release (Windows; Linux and Steam Deck untried)
 
-1. Download the latest release, `xihq-0.9.2.1.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.3.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
@@ -314,9 +316,10 @@ setting, and **Reset this page**.
 | Category | Pages |
 | --- | --- |
 | General | XIHQ (windows on or off, Esc and `-`), Server, Add-ons |
-| HUD & Windows | Size, XIV Look, On Screen, Shops & Trade, Zone Changes |
+| HUD & Windows | Size, XIV Look, On Screen, Bags, Shops & Trade, Zone Changes |
 | Hotbars | Hotbars, Per Job, Pet Bars |
 | Keys & Mouse | Keybinds, Mouse & Cursor, Camera, Camera Feel |
+| Controller | Controller (the cross hotbar, input mode, the stick), Gamepad Buttons |
 | Chat | Chat Window, Text, Colours, Tabs, NPC Dialogue |
 | Party & Targeting | Targeting (and target markers), Party List, Names |
 | Quests & Duty List | Duty List |
