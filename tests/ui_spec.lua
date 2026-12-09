@@ -5114,6 +5114,61 @@ test('Social: the Friend List tab draws the list from memory (status, job, area)
     sw.V.tab = 4;
 end);
 
+test('Friends: Add to / Remove from Friend List on a player menu; Remove only where XIHQ can (XI Forever)', function ()
+    local interact = require('modules.ui.interact');
+    local friends = require('modules.ui.friends');
+    local W = require('modules.ui.widgets');
+    local real = { friend = friends.friend, can = friends.canRemove, add = friends.add, remove = friends.remove };
+    local isFriend, can, did = nil, false, {};
+    friends.friend = function (n) return isFriend and { name = n, account = 1002 } or nil; end
+    friends.canRemove = function () return can; end
+    friends.add = function (n) did[#did + 1] = 'add ' .. n; end
+    friends.remove = function (e) did[#did + 1] = 'remove ' .. e.name; end
+    local function labels()
+        W.menu = nil;
+        eq(interact.menu(0, { slot = 1, name = 'Faraway', index = 0 }), true, 'a menu');
+        local l = {};
+        for _, it in ipairs(W.menu.items) do l[it[1]] = it; end
+        return l;
+    end
+    local l = labels();
+    eq(l['Remove from Friend List'], nil, 'not a friend: no Remove');
+    l['Add to Friend List'][2](); eq(did[1], 'add Faraway', 'Add');
+    isFriend = true; l = labels();
+    eq(l['Add to Friend List'] == nil and l['Remove from Friend List'] == nil, true, 'a friend, retail or unsure: neither');
+    can = true; l = labels();
+    l['Remove from Friend List'][2](); eq(did[2], 'remove Faraway', 'XI Forever: Remove');
+    W.menu = nil;
+    friends.friend, friends.canRemove, friends.add, friends.remove = real.friend, real.can, real.add, real.remove;
+end);
+
+test("Social: the Friend List's note where XIHQ can't remove a friend, none where it can; clear of the count", function ()
+    local sw = require('modules.ui.windows.social');
+    local friends = require('modules.ui.friends');
+    local W = require('modules.ui.widgets');
+    local realList, realCan, realText, realRight = friends.list, friends.canRemove, W.text, W.textRight;
+    local note, online;
+    W.text = function (dl, x, y, t, c, size, ...)
+        if t == friends.NOTE then note = { x, x + W.measure(t, size or 14) }; end
+        return realText(dl, x, y, t, c, size, ...);
+    end
+    W.textRight = function (dl, x, y, t, c, size, ...)
+        if t == 'Online' then online = x - W.measure(t, size or 14); end
+        return realRight(dl, x, y, t, c, size, ...);
+    end
+    friends.list = function () return { { name = 'Nyanell', online = true } }; end
+    friends.canRemove = function () return false; end
+    sw.V.tab = 2; ui.wm.open('social'); frames(2); noErrors();
+    eq(note ~= nil, true, 'the note');
+    eq(note[2] <= online, true, ('note ends %.1f, "Online" starts %.1f'):format(note[2], online));
+    friends.canRemove = function () return true; end
+    note = nil; frames(1); noErrors();
+    eq(note, nil, 'XI Forever: no note');
+    ui.wm.close('social');
+    friends.list, friends.canRemove, W.text, W.textRight = realList, realCan, realText, realRight;
+    sw.V.tab = 4;
+end);
+
 test('Social: the footer counts stay clear of their notes (Player Search "Up to 40 shown.", Friend List "Online")', function ()
     local social = require('modules.ui.social');
     local sw = require('modules.ui.windows.social');

@@ -667,6 +667,9 @@ function M.closeNative()
     end
 end
 
-function M.tick() M.closeNative(); end
+function M.tick()
+    M.closeNative();
+    pcall(function () require('modules.ui.friends').tick(); end);   -- a friend's removal (XI Forever)
+end
 
 return M;

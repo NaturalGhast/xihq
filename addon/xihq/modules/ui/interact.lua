@@ -315,6 +315,13 @@ function M.menuFor(idx, kind, n)
         elseif lead then
             add('Invite to party', function () run('/pcmd add ' .. q); end);
         end
+        local friends = require('modules.ui.friends');   -- add: the game's /befriend; remove: XI Forever only
+        local fe = friends.friend(n);
+        if not fe then
+            add('Add to Friend List', function () friends.add(n); end);
+        elseif friends.canRemove() then
+            add('Remove from Friend List', function () friends.remove(fe); end);
+        end
         local social = require('modules.ui.social');   -- the server's blacklist (0x03D)
         if social.blacklisted(n) then
             add('Remove from blacklist', function () social.blackEdit(n, true); end);

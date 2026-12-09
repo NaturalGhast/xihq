@@ -16,6 +16,11 @@
 *     list reads job and area there) stays empty, hence the search.
 * Presence updates land in the array by themselves, so reading it twice a second keeps the tab current; each
 * online friend is searched for once a minute at most, one search at a time.
+*
+* Add: the game's own /befriend (everywhere). Remove: FFXI has none (retail removes friends in PlayOnline's
+* Friend List). On XI Forever, your own world on this PC (lib/foreverdb), XIHQ deletes the friendship in the
+* world's database, both ways, and hides that friend at once. PlayOnline keeps its copy until the game restarts:
+* the friend stays hidden (per character) until the game's own list no longer has them.
 --]]
 
 local bit = require('bit');
@@ -92,17 +97,128 @@ end
 
 M.cache = { at = nil, list = nil };
 
----The list, read again at most twice a second; nil when XIHQ can't find it.
+---The list, read again at most twice a second; nil when XIHQ can't find it. Friends removed are left out.
 function M.list()
     local t = M.now();
     local c = M.cache;
     if c.at and t >= c.at and t - c.at < M.EVERY then return c.list; end
     c.at, c.list = t, M.readAll();
     if c.list then
+        c.list = M.unhidden(c.list);
         for _, e in ipairs(c.list) do M.merge(e); end
         pcall(M.lookups, c.list);
     end
     return c.list;
+end
+
+-- ---------------------------------------------------------------- add and remove
+
+M.NOTE = "Remove friends in PlayOnline's Friend List.";   -- where XIHQ can't remove one
+
+-- Seams (tests)
+M.db = function () return require('lib.foreverdb'); end
+M.me = function ()
+    local p = AshitaCore:GetMemoryManager():GetParty();
+    return p:GetMemberName(0) or '', p:GetMemberServerId(0) or 0;
+end
+M.run = function (cmd) AshitaCore:GetChatManager():QueueCommand(1, cmd); end
+M.say = function (msg) print('[XIHQ] ' .. msg); end
+M.hideFile = function (who)
+    return AshitaCore:GetInstallPath() .. 'config\\addons\\xihq\\friends-removed-' .. who:lower() .. '.txt';
+end
+
+M.removed = nil;   -- [name, lower case] = true: removed, still in PlayOnline's copy (this character's)
+M.removedFor = nil;
+
+local function removedSet()
+    local ok, who = pcall(M.me);
+    who = ok and who or '';
+    if M.removed and M.removedFor == who then return M.removed, who; end
+    M.removed, M.removedFor = {}, who;
+    if who ~= '' then
+        local db = M.db();
+        local text = db.read(M.hideFile(who)) or '';
+        for n in text:gmatch('[^\r\n]+') do M.removed[n:lower()] = true; end
+    end
+    return M.removed, who;
+end
+
+local function saveRemoved(set, who)
+    if who == '' then return; end
+    local names = {};
+    for n in pairs(set) do names[#names + 1] = n; end
+    table.sort(names);
+    local db = M.db();
+    if #names == 0 then db.delete(M.hideFile(who)); else db.write(M.hideFile(who), table.concat(names, '\n') .. '\n'); end
+end
+
+---The list without the friends removed; a removed friend the game's list no longer has is forgotten.
+function M.unhidden(list)
+    local set, who = removedSet();
+    if next(set) == nil then return list; end
+    local out, seen = {}, {};
+    for _, e in ipairs(list) do
+        local k = e.name:lower();
+        seen[k] = true;
+        if not set[k] then out[#out + 1] = e; end
+    end
+    local gone = false;
+    for k in pairs(set) do if not seen[k] then set[k] = nil; gone = true; end end
+    if gone then saveRemoved(set, who); end
+    return out;
+end
+
+---Their entry when they're on your Friend List (removed ones aren't).
+function M.friend(name)
+    local k = tostring(name or ''):lower();
+    if k == '' then return nil; end
+    for _, e in ipairs(M.list() or {}) do if e.name:lower() == k then return e; end end
+    return nil;
+end
+
+---Whether XIHQ can remove a friend here (XI Forever, your own world on this PC).
+function M.canRemove()
+    local ok, r = pcall(function () return M.db().available(); end);
+    return ok and r == true;
+end
+
+---Asks them to be your friend: the game's /befriend.
+function M.add(name)
+    name = tostring(name or '');
+    if not name:match('^%a+$') then return false; end
+    M.run('/befriend ' .. name);
+    return true;
+end
+
+---Removes a friend (XI Forever only): both ways in the world's database, hidden here at once.
+function M.remove(e)
+    if not e or not M.canRemove() then return false; end
+    local acc = tonumber(e.account);
+    local okM, _, myId = pcall(M.me);
+    myId = okM and tonumber(myId) or 0;
+    if not acc or acc <= 0 or acc % 1 ~= 0 or myId <= 0 or myId % 1 ~= 0 then return false; end
+    local me = ('(SELECT accid FROM chars WHERE charid=%d)'):format(myId);
+    local sql = ('DELETE FROM accounts_friends WHERE blacklist=0 AND ((accid=%s AND friend_accid=%d) OR '
+        .. '(accid=%d AND friend_accid=%s));'):format(me, acc, acc, me);
+    local set, who = removedSet();
+    local k = e.name:lower();
+    set[k] = true;
+    saveRemoved(set, who);
+    M.cache.at = nil;
+    local ok = M.db().run(sql, function (done)
+        if done then
+            M.say(('%s removed. Both of you restart the game for it to take full effect.'):format(e.name));
+        else
+            set[k] = nil; saveRemoved(set, who); M.cache.at = nil;
+            M.say(("Couldn't remove %s."):format(e.name));
+        end
+    end);
+    if not ok then set[k] = nil; saveRemoved(set, who); M.cache.at = nil; return false; end
+    return true;
+end
+
+function M.tick()
+    if #M.db().jobs > 0 then M.db().tick(); end
 end
 
 -- ---------------------------------------------------------------- what they're doing: the search server

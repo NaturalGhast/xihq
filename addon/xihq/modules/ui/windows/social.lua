@@ -5,7 +5,7 @@
 *   Party Members  the party (windows/members' page).
 *   Friend List    PlayOnline's list, read from memory (modules/ui/friends): online or not; job, area, race
 *                  from a search for each online friend; sorted, filtered by name or online; click: target (when
-*                  near); right-click: their menu.
+*                  near); right-click: their menu (Add to / Remove from Friend List: modules/ui/friends).
 *   Blacklist      the server's list, sorted and filtered by name; add by name or your target, remove.
 *   Player Search  the last search's results (the server lists 40 at most), each column sorts, filters on top
 *                  (a part of the name, job, area, seeking a party); or players near you. Hover: their search
@@ -560,6 +560,7 @@ local function friendsPage(dl, x, y, w, h)
         W.counter(dl, x + w - 10 * s, by + 2 * s, counter, 16);
         W.textRight(dl, x + w - 10 * s - W.measure(counter, 16, 'counter') - 12 * s, by + 5 * s, 'Online', theme.C.dim, 12);
     end
+    if not friends.canRemove() then W.text(dl, x + 10 * s, by + 5 * s, friends.NOTE, theme.C.dim, 12); end
 end
 
 -- ---------------------------------------------------------------- the window

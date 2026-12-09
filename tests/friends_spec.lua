@@ -149,4 +149,108 @@ test("the tab's view: online first, filters by name and online, sorts by name, j
     eq(v[2].name .. v[3].name, 'NyanellBob', "Port Jeuno before Southern San d'Oria");
 end);
 
+-- ---------------------------------------------------------------- remove: XI Forever's own database only
+
+local db = require('lib.foreverdb');
+local NET = "    SQL_HOST     = '127.0.0.1',\n    SQL_PORT     = 3306,\n    SQL_LOGIN    = 'xi',\n"
+    .. "    SQL_PASSWORD = 'pw',\n    SQL_DATABASE = 'xiforever',\n";
+local FILES, SPAWNED, EXIT;
+local function dbReset(kind, net)
+    FILES, SPAWNED, EXIT = {}, {}, nil;
+    FILES['D:\\XIF\\server\\settings\\network.lua'] = net or NET;
+    FILES['D:\\XIF\\mariadb\\bin\\mysql.exe'] = 'MZ';
+    db.jobs = {};
+    db.root = function () return 'D:\\XIF\\Ashita\\'; end
+    db.kind = function () return kind; end
+    db.read = function (path) return FILES[path]; end
+    db.write = function (path, text) FILES[path] = text; return true; end
+    db.delete = function (path) FILES[path] = nil; end
+    db.spawn = function (program, args) SPAWNED[#SPAWNED + 1] = { program = program, args = args }; return {}; end
+    db.poll = function () return EXIT; end
+    db.kill = function () end
+    db.close = function () end
+    db.now = function () return 0; end
+end
+
+test("the world's database: only your own world on this PC, its files beside Ashita, a login for this PC", function ()
+    dbReset('loopback');
+    eq(db.home(), 'D:\\XIF\\', "Forever's folder");
+    eq(db.available(), true, 'your own world');
+    for _, k in ipairs({ 'none', 'coop', 'local', 'remote', 'known', 'other' }) do
+        dbReset(k); eq(db.available(), false, k);
+    end
+    dbReset('loopback'); FILES['D:\\XIF\\mariadb\\bin\\mysql.exe'] = nil; eq(db.available(), false, 'no mysql.exe');
+    dbReset('loopback', NET:gsub('127.0.0.1', '10.0.0.5')); eq(db.available(), false, 'a login for another PC');
+    dbReset('loopback', ''); eq(db.available(), false, 'no login');
+    dbReset('loopback'); db.kind = function () error('no world'); end; eq(db.available(), false, 'unsure');
+end);
+
+test('a query: its login in a file for mysql.exe (not the command line), deleted when done', function ()
+    dbReset('loopback');
+    local got;
+    eq(db.run("DELETE FROM t WHERE a=1;", function (ok) got = ok; end), true, 'started');
+    local s = SPAWNED[1];
+    eq(s.program, 'D:\\XIF\\mariadb\\bin\\mysql.exe', 'the world\'s client');
+    local cnf = s.args[1]:match('^%-%-defaults%-extra%-file=(.+)$');
+    eq(cnf ~= nil and FILES[cnf] ~= nil, true, 'its login file');
+    eq(FILES[cnf]:find('password=pw', 1, true) ~= nil, true, 'the password there');
+    eq(table.concat(s.args, ' '):find('pw', 1, true), nil, 'never on the command line');
+    eq(s.args[3] .. '|' .. s.args[5], 'xiforever|DELETE FROM t WHERE a=1;', 'the database, the query');
+    db.tick(); eq(got, nil, 'still running');
+    EXIT = 0; db.tick();
+    eq(got, true, 'done'); eq(FILES[cnf], nil, 'its login file deleted'); eq(#db.jobs, 0);
+    eq(db.run('x "y"'), false, 'double quotes refused');
+    dbReset('coop'); eq(db.run('DELETE FROM t;'), false, 'a co-op visit: nothing sent'); eq(#SPAWNED, 0);
+end);
+
+test('Remove (XI Forever): the friendship deleted both ways, hidden at once, kept hidden until the game drops it', function ()
+    reset(); dbReset('loopback');
+    petpal(0, true); nyanell(1, true);
+    friends.removed, friends.removedFor = nil, nil;
+    friends.me = function () return 'Natghast', 3; end
+    friends.hideFile = function (who) return 'H:\\' .. who; end
+    local said = {};
+    friends.say = function (m) said[#said + 1] = m; end
+    eq(friends.canRemove(), true, 'offered');
+    local pal = friends.friend('petpal');
+    eq(pal and pal.account, 1002, 'her account');
+    eq(friends.remove(pal), true, 'sent');
+    eq(friends.friend('Petpal'), nil, 'hidden at once');
+    eq(#friends.list(), 1, 'one left');
+    eq(FILES['H:\\Natghast'], 'petpal\n', 'kept for this character');
+    local sql = SPAWNED[1].args[5];
+    eq(sql, 'DELETE FROM accounts_friends WHERE blacklist=0 AND ((accid=(SELECT accid FROM chars WHERE charid=3) '
+        .. 'AND friend_accid=1002) OR (accid=1002 AND friend_accid=(SELECT accid FROM chars WHERE charid=3)));', 'both ways');
+    EXIT = 0; friends.tick();
+    eq(said[1], 'Petpal removed. Both of you restart the game for it to take full effect.', 'said');
+    -- a reload: still hidden (the file)
+    friends.removed, friends.cache.at = nil, nil;
+    eq(friends.friend('Petpal'), nil, 'still hidden after a reload');
+    -- the game restarted, its list without her: forgotten
+    MEM = {}; reset(); nyanell(1, true);
+    eq(#friends.list(), 1); eq(FILES['H:\\Natghast'], nil, 'forgotten');
+    -- the database refused: shown again, said
+    petpal(0, true); friends.cache.at = nil;
+    eq(friends.remove(friends.friend('Petpal')), true);
+    EXIT = 1; friends.tick();
+    eq(said[#said], "Couldn't remove Petpal.", 'said'); friends.cache.at = nil;
+    eq(friends.friend('Petpal') ~= nil, true, 'shown again');
+end);
+
+test('Remove elsewhere (retail, other servers, unsure): not offered, nothing sent; Add is /befriend everywhere', function ()
+    for _, k in ipairs({ 'none', 'coop', 'other' }) do
+        reset(); dbReset(k); petpal(0, true);
+        friends.removed, friends.removedFor = nil, nil;
+        friends.me = function () return 'Natghast', 3; end
+        eq(friends.canRemove(), false, k);
+        eq(friends.remove(friends.friend('Petpal')), false, k .. ': refused');
+        eq(#SPAWNED, 0, k .. ': nothing sent'); eq(friends.friend('Petpal') ~= nil, true, k .. ': still listed');
+    end
+    local ran = {};
+    friends.run = function (c) ran[#ran + 1] = c; end
+    eq(friends.add('Petpal'), true); eq(ran[1], '/befriend Petpal');
+    eq(friends.add('Pet pal; /x'), false, 'a name only');
+    eq(friends.NOTE, "Remove friends in PlayOnline's Friend List.");
+end);
+
 return results;
