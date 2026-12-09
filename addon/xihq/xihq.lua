@@ -445,7 +445,10 @@ ashita.events.register('load', 'xihq_load', function ()
         return tgt and require('modules.ui.confirmask').onEnter(xui.settings.ui, keys.keyFor('confirm'));
     end
     -- a text box of XIHQ's has Enter (a search, a name): the Enter that closes it doesn't open chat
-    chatmod.enterBusy = function () local io = imgui.GetIO(); return io ~= nil and io.WantTextInput == true; end
+    chatmod.enterBusy = function ()
+        if require('modules.ui.mogexit').asking then return true; end   -- "Leave the Mog House?": Enter is Yes
+        local io = imgui.GetIO(); return io ~= nil and io.WantTextInput == true;
+    end
     -- Keys sent to the game as real presses (SendInput: the Esc that closes its command menu after a click on
     -- nothing, or its chat line) would reach XIHQ's own text boxes too: never while one has the keyboard.
     local btn = require('modules.camera.buttons');
@@ -536,6 +539,9 @@ ashita.events.register('load', 'xihq_load', function ()
         return dik.name(keys.keyFor('cycle')), dik.name(keys.keyFor('cycle_b'));
     end
     require('modules.ui.windows.tabask').register(require('modules.ui.wm'));
+    -- the Mog House's way out for Tab and the pad (its door is no entity): "Leave the Mog House?"
+    targeting.exitAsk = function () return require('modules.ui.mogexit').ask(); end
+    require('modules.ui.windows.mogexit').register(require('modules.ui.wm'));
     -- XIUI's hotbars, offered once per character that has them (modules/ui/xiuiimport)
     require('modules.ui.xiuiimport').init(say);
     require('modules.ui.windows.xiuiimport').register(require('modules.ui.wm'));
@@ -548,6 +554,7 @@ ashita.events.register('unload', 'xihq_unload', function ()
     -- shapes drawn in the game's scene (lib/scene): its hook calls nothing from here on
     if package.loaded['lib.scene'] then pcall(package.loaded['lib.scene'].stop); end
     pcall(keys.imguiBack);   -- ImGui's keyboard never left off
+    pcall(require('modules.ui.mogexit').reset);
     -- the load's prompts never show while going (their windows closed, the questions not answered)
     pcall(require('modules.ui.prompts').unload, require('modules.ui.wm'));
     pcall(safemode.unload);
@@ -644,6 +651,9 @@ local function keyData(e)
     -- the Moogle's Storage list: its Enter (and the arrows, under XIHQ's bag window) kept from the game
     local okMg, keptMg = pcall(require('modules.ui.moogle').keyData, e);
     if okMg and keptMg then return; end
+    -- "Leave the Mog House?": its Enter (Yes) kept from the game
+    local okMx, keptMx = pcall(require('modules.ui.mogexit').keyData, e);
+    if okMx and keptMx then return; end
     -- the Journal in front: its arrows move through its lists
     local okJn, keptJn = pcall(require('modules.ui.windows.journal').keyData, e);
     if okJn and keptJn then return; end
@@ -680,6 +690,7 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
     beat.mark('key_state: rest');
     if e.data_raw and not typingInWindow() then   -- the Moogle's Storage list: Enter opens XIHQ's bag window
         pcall(require('modules.ui.moogle').keyState, ffi.cast('uint8_t*', e.data_raw));
+        pcall(require('modules.ui.mogexit').keyState, ffi.cast('uint8_t*', e.data_raw));   -- Enter: Yes
         pcall(require('modules.ui.windows.journal').keyState, ffi.cast('uint8_t*', e.data_raw));
     end
     if e.data_raw then
@@ -932,6 +943,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.padask').sync);
     pcall(require('modules.ui.tabask').tick, prompts.ready('tab'));   -- "Tab targeting", once a character
     pcall(require('modules.ui.windows.tabask').sync);
+    pcall(require('modules.ui.windows.mogexit').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running
     pcall(require('lib.offthread').tick);   -- browser links opened on a thread of their own: their answers

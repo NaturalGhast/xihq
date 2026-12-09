@@ -355,4 +355,39 @@ test("a floor down (Port Jeuno: 0 and 8, measured) is off your level at any dist
     targeting.mesh = wasMesh;
 end);
 
+test('a Mog House: Tab and the D-pad go Moogle, Exit (asks), Moogle; -1 never reaches the game; none outside', function ()
+    reset();
+    for k in pairs(E) do if k ~= 1 then E[k] = nil; end end
+    E[114] = { 'Moogle', 0x02, DRAWN, 3 };
+    local zoning = require('modules.ui.zoning');
+    local wasMog, wasAsk, wasSet = zoning.mog, targeting.exitAsk, targeting.set;
+    local asked, given = 0, {};
+    targeting.exitAsk = function () asked = asked + 1; return true; end
+    zoning.mog = true;
+    current = 0; targeting.atExit = nil;
+    eq(targeting.cycle(1, 'a'), 114, 'Tab: the Moogle first');
+    eq(current, 114);
+    eq(targeting.cycle(1, 'a'), targeting.EXIT, 'Tab again: the Exit');
+    eq(asked, 1, 'the Exit asks'); eq(current, 114, 'the game keeps its target (never -1)');
+    eq(targeting.cycle(1, 'a'), 114, 'Tab again: the Moogle');
+    eq(asked, 1);
+    current = 0; targeting.atExit = nil;
+    eq(targeting.cycle(-1, 'a'), targeting.EXIT, 'Shift+Tab from nothing: the Exit (last)');
+    eq(asked, 2); eq(current, 0, 'nothing given to the game');
+    -- the pad's D-pad, through the same list
+    local wire = require('modules.pad.wire');
+    wire.with({ targeting = targeting });
+    current = 0; targeting.atExit = nil;
+    eq(wire.step(1, 'a'), 114, 'D-pad: the Moogle');
+    eq(wire.step(1, 'a'), targeting.EXIT, 'D-pad: the Exit');
+    eq(asked, 3); eq(current, 114);
+    eq(wire.step(1, 'a'), 114, 'D-pad: round to the Moogle');
+    -- out of a Mog House: no Exit
+    zoning.mog = false; targeting.atExit = nil; current = 0;
+    eq(targeting.cycle(1, 'a'), 114); eq(targeting.cycle(1, 'a'), 114, 'outside: no Exit');
+    eq(asked, 3);
+    zoning.mog, targeting.exitAsk = wasMog, wasAsk;
+    current = 0; targeting.atExit = nil;
+end);
+
 return results;

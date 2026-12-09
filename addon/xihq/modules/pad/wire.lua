@@ -80,14 +80,15 @@ function M.step(dir, which)
             if not okE then ent = nil; end
             local rest, doors = {}, {};
             for _, e in ipairs(got) do
-                local okD, door = pcall(M.isDoor, e, ent and ent:GetName(e.index));
+                local okD, door = false, false;   -- (the Mog House's Exit, index -1, has no name to read)
+                if not e.exit then okD, door = pcall(function () return M.isDoor(e, ent and ent:GetName(e.index)); end); end
                 if okD and door then doors[#doors + 1] = e; else rest[#rest + 1] = e; end
             end
             for _, d in ipairs(doors) do rest[#rest + 1] = d; end
             list = rest;
         end
     end
-    local idx = t.nextIn(list or M.onScreen(M.RANGE), t.current(), dir);
+    local idx = t.nextIn(list or M.onScreen(M.RANGE), (t.cycleCurrent or t.current)(), dir);
     if idx then t.set(idx); end
     return idx;
 end

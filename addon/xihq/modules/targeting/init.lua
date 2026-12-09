@@ -355,9 +355,30 @@ function M.gameTargetOwn()
     return ok and up == true;
 end
 
+-- The Mog House's way out is no entity (its door is drawn as part of the room), so Tab and the pad's D-pad can't
+-- target it. In a Mog House they go through an Exit after everyone else: landing on it asks "Leave the Mog House?"
+-- (modules/ui/mogexit). M.EXIT stands for it in the lists; it's never given to the game.
+M.EXIT = -1;
+M.EXIT_FOR = 30;   -- seconds Tab counts from the Exit (the next one: the first again)
+M.exitAsk = function () return false; end   -- set by XIHQ: modules/ui/mogexit ask
+
 function M.set(index)
+    if index == M.EXIT then
+        M.atExit = { at = os.clock(), cur = M.current() };
+        local ok, asked = pcall(M.exitAsk);
+        debug.log('target: the Mog House exit%s', (ok and asked) and ': asked' or (': not asked (%s)'):format(tostring(asked)));
+        return;
+    end
+    M.atExit = nil;
     local t = mm():GetTarget();
     if t and index then t:SetTarget(index, true); end
+end
+
+---Where Tab and the pad count from: the Exit just landed on (the game's target unchanged since), else the target.
+function M.cycleCurrent()
+    local a = M.atExit;
+    if a and os.clock() - a.at <= M.EXIT_FOR and M.current() == a.cur then return M.EXIT; end
+    return M.current();
 end
 
 -- ---------------------------------------------------------------- clicking
@@ -747,8 +768,7 @@ end
 ---Returns the list and the filter used.
 M.fallback = function () return true; end   -- set by XIHQ: settings ui.tab_fallback
 
-function M.cycleList(which)
-    which = which or 'a';
+local function cycleBase(which)
     local list = M.tabList(which);
     if #list > 0 then return list, which; end
     local okF, on = pcall(M.fallback);
@@ -757,12 +777,21 @@ function M.cycleList(which)
     return M.tabList(other), other;
 end
 
+function M.cycleList(which)
+    which = which or 'a';
+    local list, used = cycleBase(which);
+    if M.inMogHouse() then
+        list[#list + 1] = { index = M.EXIT, exit = true, name = 'Exit', dist = 0, dz = 0, dist3 = 0, h = 0 };
+    end
+    return list, used;
+end
+
 ---Tab: the next one on screen within range, nearest first, of what a filter picks (which: 'a' Tab's, 'b' Tab's
 ---with the modifier, true monsters only); nothing in it: the other filter's (M.cycleList).
 function M.cycle(dir, which)
     which = which or 'a';
     local list, used = M.cycleList(which);
-    local idx = M.nextIn(list, M.current(), dir or 1);
+    local idx = M.nextIn(list, M.cycleCurrent(), dir or 1);
     debug.log('target: Tab (%s%s) among %d%s -> %s', which == true and 'monsters' or ('filter ' .. which),
         used ~= which and (', none: filter ' .. used) or '', #list,
         (M.lastHidden or 0) > 0 and (', %d out of sight'):format(M.lastHidden) or '', tostring(idx));

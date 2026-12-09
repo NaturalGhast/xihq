@@ -77,6 +77,64 @@ M.currentZone = function ()
     return M.zone;
 end
 
+-- Loaded in the middle of a session (a reload, an update, XIHQ first loaded in a Mog House): no zone-in has
+-- been seen, so whether this is a Mog House is guessed once from what's around. A Mog House holds a Moogle a few
+-- yalms off and only a handful of entities; a city, dozens or hundreds. The next zone-in replaces the guess.
+M.GUESS_EVERY = 1;     -- seconds between tries while it can't tell yet
+M.MOG_MOOGLE = 15;     -- yalms: the Moogle this near
+M.MOG_SLOTS = 12;      -- named entities (you aside): a Mog House has no more than this
+
+---What's around: how many named entities there are (you aside) and whether a Moogle is drawn near you;
+---nil while the list is empty (still loading). A seam for tests.
+M.around = function ()
+    local mm = AshitaCore:GetMemoryManager();
+    local ent = mm:GetEntity();
+    local me = mm:GetParty():GetMemberTargetIndex(0);
+    if not ent or not me or me == 0 then return nil; end
+    local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+    local named, moogle = 0, false;
+    for i = 0, 0x8FF do
+        if i ~= me then
+            local n = ent:GetName(i);
+            if n and n ~= '' then
+                named = named + 1;
+                if n == 'Moogle' and bit.band(ent:GetRenderFlags0(i) or 0, 0x200) ~= 0 then
+                    local d = math.sqrt((ent:GetLocalPositionX(i) - mx) ^ 2 + (ent:GetLocalPositionY(i) - my) ^ 2);
+                    if d <= M.MOG_MOOGLE then moogle = true; end
+                end
+            end
+        end
+    end
+    if named == 0 then return nil; end
+    return named, moogle;
+end
+
+---Whether the zone has a Mog House (a "zm.." line: lib/zonelines).
+function M.hasMogHouse(zone)
+    local t = zonelines.TO[tonumber(zone) or -1];
+    if not t then return false; end
+    for line in pairs(t) do if line:match('^zm') then return true; end end
+    return false;
+end
+
+---The guess, once a session is on and you're drawn with no zone-in seen since loading.
+function M.guess(t)
+    t = t or M.clock();
+    if M.zone ~= nil or M.state ~= 'idle' then return; end
+    if M.guessAt and t - M.guessAt < M.GUESS_EVERY then return; end
+    M.guessAt = t;
+    local okS, on = pcall(M.sessionOn);
+    if not okS or not on or M.playerShown() ~= true then return; end
+    local zone = M.currentZone();
+    if not zone then return; end
+    local okA, named, moogle = pcall(M.around);
+    if not okA or named == nil then return; end
+    local mog = moogle == true and named <= M.MOG_SLOTS and M.hasMogHouse(zone);
+    M.zone, M.mog = zone, mog;
+    dlog('zone: loaded in zone %d with no zone-in: %s (%d named around, %s)', zone, mog and 'a Mog House' or 'not a Mog House',
+        named, moogle and 'a Moogle near' or 'no Moogle near');
+end
+
 ---Fading on (settings.ui.zone_fade).
 function M.fadeOn() return setting('zone_fade', true) ~= false; end
 
@@ -186,6 +244,7 @@ end
 function M.tick(t)
     t = t or M.clock();
     tickAway(t);
+    if M.zone == nil and M.state == 'idle' then pcall(M.guess, t); end
     if M.state == 'out' then
         local k = M.FADE_OUT > 0 and (t - M.outAt) / M.FADE_OUT + 1e-9 or 1;
         M.alpha = k >= 1 and 0 or math.max(0, (M.from or 1) * (1 - k));
@@ -249,7 +308,12 @@ end
 function M.packet_out(e)
     if e.id == 0x05E then
         local s = e.data;
-        if type(s) == 'string' and #s >= 8 then M.heads(s:sub(5, 8), nil, s:byte(0x17 + 1)); end
+        if type(s) == 'string' and #s >= 8 then
+            local hex = {};
+            for k = 1, math.min(#s, 0x20) do hex[k] = ('%02X'):format(s:byte(k)); end
+            dlog('zone line: 0x05E out (%d bytes): %s', #s, table.concat(hex, ' '));
+            M.heads(s:sub(5, 8), nil, s:byte(0x17 + 1));
+        end
     end
 end
 
@@ -277,6 +341,7 @@ end
 ---Back to the start (tests, unload).
 function M.reset()
     M.state, M.alpha, M.zone, M.mog, M.title, M.pending, M.arrivedAt = 'idle', 1, nil, false, nil, nil, nil;
+    M.guessAt = nil;
     M.heading, M.shown = nil, nil;
     M.away, M.awayT, M.wasOn, M.wasWhy = 0, nil, nil, nil;
 end
