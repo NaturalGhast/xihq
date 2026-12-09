@@ -45,6 +45,15 @@ ask, unless you turn on automatic installs. Also in Configuration, Updates.
 | `/xihq update daily on\|off` | The daily check. Off: XI:HQ never goes online. |
 | `/xihq update beta on\|off` | Whether pre-releases count. On during the beta. |
 
+## Wiki
+
+| Command | Does |
+| --- | --- |
+| `/wiki <words>` | Looks it up on the wiki. A page that matches opens straight away; otherwise you get a list. Links open in the same window. |
+| `/wiki` | The wiki's main page. |
+| `/xihq wiki site classic\|bg\|ffxiclopedia\|horizon\|custom` | Which wiki: the Classic FFXI wiki (the default), BG Wiki, FFXIclopedia, the HorizonXI wiki, or your own (set its addresses in Configuration, Wiki). |
+| `/xihq wiki browser on\|off` | Open pages in your web browser instead of a window in the game. The window also has an **Open in browser** button. |
+
 ## Gear sets
 
 These are the game's own commands. XI:HQ answers them for sets you've changed in its Gear Set window.

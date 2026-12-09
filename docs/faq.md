@@ -15,6 +15,7 @@
 - [Does it work on Linux and the Steam Deck?](#does-it-work-on-linux-and-the-steam-deck)
 - [What happens to my settings if I used xifui?](#what-happens-to-my-settings-if-i-used-xifui)
 - [How do I update XI:HQ?](#how-do-i-update-xihq)
+- [Can I look things up on a wiki in game?](#can-i-look-things-up-on-a-wiki-in-game)
 - [Where do I report the old XI interface showing?](#where-do-i-report-the-old-xi-interface-showing)
 - [Where do I report bugs?](#where-do-i-report-bugs)
 
@@ -192,6 +193,17 @@ installs it and reloads itself. Your settings in `Ashita\config\addons\xihq` are
 - Downloads and backups are kept in `Ashita\addons\xihq-update`. You can delete that folder, but the
   rollback goes with it.
 - Updating from 0.9.0: that version has no updater, so install the new zip by hand once.
+
+## Can I look things up on a wiki in game?
+
+Yes: `/wiki <words>`, for example `/wiki kraken club`. The page opens in a window as text. Tables and
+infoboxes are shown as rows, without pictures, and its links open in the same window. **Open in browser**
+shows the full page in your web browser.
+
+- The Classic FFXI wiki is the default. Pick BG Wiki, FFXIclopedia, the HorizonXI wiki or your own in
+  Configuration, Wiki, or with `/xihq wiki site <name>`.
+- To always use your browser: `/xihq wiki browser on`. That also works under Wine and Proton.
+- XI:HQ fetches only the pages you open, one at a time, and keeps them until it unloads.
 
 ## Where do I report the old XI interface showing?
 

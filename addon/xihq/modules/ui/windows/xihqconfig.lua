@@ -808,6 +808,10 @@ M.PAGES = {
           require('modules.ui.updatespage').draw(ctx, { heading = heading, note = note, toggle = toggle, action = action },
               rawget(M.ctx.settings, 'updates') or {});
       end },
+    { name = 'Wiki', draw = function (ctx)
+          require('modules.ui.wikipage').draw(ctx, { heading = heading, note = note, toggle = toggle, action = action,
+              choice = choice, label = label, save = saveNow }, rawget(M.ctx.settings, 'wiki') or {});
+      end },
 };
 
 ---Opens at a page (by name), or where it was.

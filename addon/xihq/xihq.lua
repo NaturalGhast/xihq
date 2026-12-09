@@ -160,6 +160,13 @@ local defaults = T{
         auto       = false,   -- installed by itself
         prerelease = true,    -- betas count (on while XIHQ is in beta)
     },
+    -- /wiki (lib/wiki): which wiki, and the game's window or the system's browser
+    wiki = T{
+        site       = 'classic',   -- classic, bg, ffxiclopedia, horizon or custom
+        browser    = false,
+        custom_url = '',          -- a page's address, {title} where the title goes
+        custom_api = '',          -- its api.php (empty: the browser only)
+    },
 };
 
 -- Before 0.9.0 XIHQ was xifui: its settings folder is copied over (never moved) before they're read.
@@ -429,6 +436,9 @@ ashita.events.register('load', 'xihq_load', function ()
     require('modules.ui.xiuiimport').init(say);
     require('modules.ui.windows.xiuiimport').register(require('modules.ui.wm'));
     pcall(require('lib.update').init, xui.settings.updates, addon.version, say, save);
+    pcall(require('lib.wiki').init, xui.settings.wiki, say, function ()
+        return rawget(xui.settings, 'classic') ~= true and xui.settings.ui.enabled ~= false;
+    end, save);
     safemode.step('loaded');
 end);
 
@@ -738,6 +748,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.xiuiimport').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('xiui'));
     pcall(require('modules.ui.windows.xiuiimport').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
+    pcall(require('lib.wiki').tick);     -- a /wiki page being fetched
     if testdrive then
         local okT, errT = pcall(testdrive.tick);
         if not okT then debug.log('testdrive: %s', tostring(errT)); end
@@ -770,6 +781,7 @@ local function help()
     say('/xihq safe on|off - XIHQ doesn\'t run from the next load (or hold Shift as it loads).');
     say('/xihq patches on|off - changes to the game\'s code (from the next load).');
     say('/xihq update [check | rollback | auto on|off | daily on|off | beta on|off] - install the newest release.');
+    say('/wiki [words] - look it up on the wiki. /xihq wiki [site <name> | browser on|off] - which wiki, and where.');
     say('/xihq export actions - every action, to config\\addons\\xihq\\actions.json.');
     say('/xihq import xiui - bring over the hotbars from XIUI.');
     say('/xihq talkprompt 31|32|33|37|34 - test the NPC line wait code.');
@@ -791,6 +803,13 @@ ashita.events.register('command', 'xihq_command', function (e)
         if ok and took then e.blocked = true; return; end
     end
     local args = e.command:args();
+    -- /wiki <words>: an FFXI wiki, in a window or the browser (lib/wiki)
+    if #args > 0 and args[1]:lower() == '/wiki' then
+        e.blocked = true;
+        local ok, err = pcall(require('lib.wiki').slash, e.command:match('^%S+%s*(.-)%s*$'));
+        if not ok then say('Wiki: ' .. tostring(err)); end
+        return;
+    end
     -- /xifui: the name before 0.9.0, kept through the beta for habits and macros
     if #args == 0 or not args[1]:any('/xihq', '/xifui', '/xui') then return; end
     e.blocked = true;
@@ -835,6 +854,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         say('Patches ' .. v .. ' from the next load. /addon reload xihq');
     elseif args[2]:any('update') then
         require('lib.update').slash(args);
+    elseif args[2]:any('wiki') then
+        require('lib.wiki').command(args);
     elseif args[2]:any('debug') and args[3] and args[3]:any('beat') then
         local on = beat.set(not (args[4] and args[4]:any('off')));
         say(on and 'Heartbeat on: writing Ashita\\logs\\xihq-beat.log every frame. /xihq debug beat off to stop.'

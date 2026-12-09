@@ -97,25 +97,52 @@ fn allowed(url: &str) -> bool {
     HOSTS.iter().any(|h| url.starts_with(h)) && !url.contains(['"', ' ', '\n', '\r'])
 }
 
+/// `--wiki <url> <out>`: one page of a wiki's MediaWiki API (XIHQ's /wiki reader, lib/wiki.lua), any https
+/// address (wikis are the player's choice), as asked: no crawling, nothing kept but <out>, which XIHQ reads
+/// and deletes. Done: "200".
+pub fn wiki(args: &[String]) -> i32 {
+    let r = match args {
+        [url, out] if url.starts_with("https://") && !url.contains(['"', ' ', '\n', '\r']) => {
+            crate::status("running", "fetching");
+            get(url, Path::new(out), MAX_PAGE, 30, WIKI_AGENT, &[("Accept", "application/json")]).map(|_| "200".to_string())
+        }
+        [url, _] => Err(format!("net not an https address: {url}")),
+        _ => Err("usage: --wiki <https url> <out file>".into()),
+    };
+    match r {
+        Ok(msg) => { crate::status("done", &msg); 0 }
+        Err(msg) => { crate::status("failed", &msg); eprintln!("{msg}"); 1 }
+    }
+}
+
+const MAX_PAGE: u64 = 4 * 1024 * 1024;
+/// Who is asking, as wikis ask bots to say (no player or PC details).
+const WIKI_AGENT: &str = "XIHQ-wiki/1.0 (Final Fantasy XI add-on; https://github.com/NaturalGhast/xihq)";
+
 /// GETs url into out (through out.part, so a broken download never looks finished).
 fn download(url: &str, out: &Path, max: u64, api: bool) -> Result<(), String> {
     if !allowed(url) { return Err(format!("net not a GitHub address: {url}")); }
+    let headers: &[(&str, &str)] = if api {
+        &[("Accept", "application/vnd.github+json"), ("X-GitHub-Api-Version", "2022-11-28")]
+    } else { &[] };
+    get(url, out, max, if api { 45 } else { 240 }, "xihq-updater", headers)
+}
+
+fn get(url: &str, out: &Path, max: u64, secs: u64, agent_name: &str, headers: &[(&str, &str)]) -> Result<(), String> {
     // ureq is built without a crypto provider (Cargo.toml): ring's, once. (Deprecated only for having no
     // post-quantum key exchange; GitHub takes X25519.)
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_global(Some(Duration::from_secs(if api { 45 } else { 240 })))
+        .timeout_global(Some(Duration::from_secs(secs)))
         .http_status_as_error(false)
         .max_redirects(5)
-        .user_agent("xihq-updater")
+        .user_agent(agent_name)
         .build()
         .into();
     let mut req = agent.get(url);
-    if api {
-        req = req.header("Accept", "application/vnd.github+json").header("X-GitHub-Api-Version", "2022-11-28");
-    }
+    for (k, v) in headers { req = req.header(*k, *v); }
     let mut resp = req.call().map_err(|e| format!("net {e}"))?;
     let code = resp.status().as_u16();
     if code != 200 {
@@ -231,6 +258,15 @@ mod tests {
         assert_eq!(entry_target("xihq/lib/../../evil.lua"), None);
         assert_eq!(entry_target("xihq//abs.lua"), None);
         assert_eq!(entry_target("xihq/C:/evil.lua"), None);
+    }
+
+    #[test]
+    fn wiki_needs_https_and_two_arguments() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(wiki(&s(&["http://wiki.example/api.php", "out.json"])), 1);
+        assert_eq!(wiki(&s(&["https://wiki.example/a b", "out.json"])), 1);
+        assert_eq!(wiki(&s(&["https://wiki.example/api.php"])), 1);
+        assert!(!Path::new("out.json").exists());
     }
 
     #[test]
