@@ -1180,14 +1180,26 @@ ashita.events.register('command', 'xihq_command', function (e)
             say('Usage: /xihq welcome reset');
         end
     elseif args[2]:any('target') and args[3] and args[3]:any('pick') then
-        -- /xihq target pick x y [move]: research: a left click for the game's pick at client x, y (move: a mouse
-        -- move there first), as a Mog House click on nobody sends it
+        -- /xihq target pick x y [move|wait S|inproc]: research: a left click for the game's pick at client x, y.
+        -- move: a mouse move there first; wait S: the click S seconds later (from interact.tick, as a left click's);
+        -- inproc: posted from the game's window procedure (as a right-click's), when a posted move gets there
         local x, y = tonumber(args[4] or ''), tonumber(args[5] or '');
-        if not (x and y) then say('Usage: /xihq target pick x y [move]'); return; end
-        if args[6] and args[6]:any('move') then targeting.post(0x200, 0, x, y); end
-        targeting.gameClick(x, y);
-        debug.log('target: pick: a click for the game at %d,%d%s (target now %d)', x, y, args[6] and ' after a move' or '',
-            targeting.current());
+        if not (x and y) then say('Usage: /xihq target pick x y [move|wait S|inproc]'); return; end
+        local how = args[6] or '';
+        local cur = targeting.current();
+        if how:any('inproc') then
+            targeting.post(0x200, 0, x, y, function () targeting.gameClick(x, y); end);
+            targeting.mogPick = { before = cur, till = os.clock() + 0.6 };
+        elseif how:any('wait') then
+            local w = tonumber(args[7] or '') or 0.06;
+            targeting.post(0x200, 0, x, y);
+            targeting.mogPick = { before = cur, x = x, y = y, at = os.clock() + w, till = os.clock() + w + 0.6 };
+        else
+            if how:any('move') then targeting.post(0x200, 0, x, y); end
+            targeting.gameClick(x, y);
+            targeting.mogPick = { before = cur, till = os.clock() + 0.6 };
+        end
+        debug.log('target: pick: a click for the game at %d,%d (%s %s), target now %d', x, y, how, args[7] or '', cur);
     elseif args[2]:any('target') and args[3] and args[3]:any('info') then
         -- /xihq target info [index]: how far your target is, how far above or below, and what Tab's level check
         -- makes of it (modules/targeting reachable)
