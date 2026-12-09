@@ -879,6 +879,15 @@ test('first jumps after a load: none until it has settled, nor while nobody is l
     J.mogLike = function () return nil; end
     ok, why = J.press();
     eq(ok, false, 'nobody about yet'); eq(why:find('not known') ~= nil, true, why);
+    clock = clock + J.UNKNOWN_FOR - 1;
+    eq(J.press(), false, 'still not known');
+    clock = clock + 1.5;
+    eq(J.press(), true, 'nobody about for long enough (an empty field): jumps');
+    clock = clock + 3 * J.RISE; J.frame(); J.frame();
+    J.mogLike = function () return false; end   -- (someone about: the wait starts again next time)
+    eq(J.press(), true); clock = clock + 3 * J.RISE; J.frame(); J.frame();
+    J.mogLike = function () return nil; end
+    eq(J.press(), false, 'nobody about again: a new wait');
     -- a zone with no Mog House: no look round needed
     z.hasMogHouse = function () return false; end
     z.currentZone = function () return 128; end

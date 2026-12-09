@@ -229,6 +229,9 @@ function M.jumping() return J ~= nil; end
 
 M.MOG_NEAR, M.MOG_CROWD = 20, 3;   -- loaded in a Mog House: a Moogle this near, and at most this many others
 M.SETTLE_AFTER = 2.0   -- seconds after a zone's load ends before a jump (or the fall test, or a look through memory)
+M.UNKNOWN_FOR = 10     -- seconds "nobody about" stays not known; then it's no Mog House (a Mog House's Moogle loads
+                       -- in sooner: an empty field or dungeon never would)
+local unknownSince;    -- when "nobody about" was first seen (nil: it wasn't, or something is about now)
 
 ---The zone-in said Mog House or not (modules/ui/zoning); nil when none was seen since XIHQ loaded (seam).
 M.zoning = function ()
@@ -275,7 +278,13 @@ function M.unsafe()
     end
     local okM, mog = pcall(M.mogLike);
     if not okM then return 'not known (' .. tostring(mog) .. ')'; end
-    if mog == nil then return 'not known yet (nobody loaded about)'; end
+    if mog == nil then
+        local now = M.now();
+        unknownSince = unknownSince or now;
+        if now - unknownSince < M.UNKNOWN_FOR then return 'not known yet (nobody loaded about)'; end
+        return nil;   -- nobody about for that long: no Mog House
+    end
+    unknownSince = nil;
     if mog then return 'in a Mog House (by the look of it)'; end
     return nil;
 end
