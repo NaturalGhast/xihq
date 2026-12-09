@@ -494,6 +494,9 @@ end
 ---Whether the chat is on screen: on, in the world (or between zones), the interface not hidden.
 function M.shown()
     if not S.enabled then return false; end
+    -- left out of an uncovered menu's screenshot (modules/ui/menugap): other players' names and words
+    local gap = package.loaded['modules.ui.menugap'];
+    if gap and gap.hiding() then return false; end
     local zoning = package.loaded['modules.ui.zoning'];
     local between = zoning and zoning.betweenZones and zoning.betweenZones();
     if not (gamestate.loggedIn() or between) or gamestate.interfaceHidden() then return false; end

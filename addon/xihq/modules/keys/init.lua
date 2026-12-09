@@ -655,6 +655,20 @@ local function comboEvent(ch, base, down, free)
 end
 
 ---key_data: a key whose meaning changed doesn't also reach the game as a buffered press.
+---A press noted for an uncovered-menu report (lib/lastinput): the key with its modifiers and its bind. Not while
+---a text box (XIHQ's chat) has the keyboard.
+function M.noteInput(k)
+    local io = M.imguiIO();
+    if io and io.WantTextInput then return; end
+    local held = M.heldMods or 0;
+    local bound;
+    for _, m in ipairs(map) do
+        if m.base == k and (m.mods or 0) == held and m.action then bound = m.action.id; break; end
+    end
+    if not bound then bound = M.MENU_KEYS[k] and ('game: ' .. M.MENU_KEYS[k]) or 'game'; end
+    require('lib.lastinput').note('key', dik.name(held + k), bound);
+end
+
 function M.key_data(e)
     if not S then return; end
     if M.pickKeyData(e) then return; end
@@ -662,6 +676,7 @@ function M.key_data(e)
     if e.key and not M.capturing and comboEvent('dik', e.key, e.down, free) then e.blocked = true; return; end
     if e.down and not M.capturing and M.shortcutKept(e.key, M.heldMods, free) then e.blocked = true; return; end
     if not free then return; end
+    if e.down and e.key and not dik.IS_MOD[e.key] and M.typing() ~= true then pcall(M.noteInput, e.key); end
     if (e.key == DIK_ENTER or e.key == DIK_NUMENTER) and not M.modHeld then
         if e.down then
             if enterPressed() then e.blocked = true; end

@@ -177,10 +177,11 @@ local function wide(job, s)
 end
 
 ---Asks for a screenshot: taken at the next BeginScene. how: 'front', 'back' or nil (XIris: back, else front).
----done(file) or done(nil, why) once it's saved or failed.
-function M.take(how, done)
+---done(file) or done(nil, why) once it's saved or failed. name: the file's name before its time stamp (else the
+---character's, as Ashita's own).
+function M.take(how, done, name)
     if M.wanted then return false, 'one is being taken'; end
-    M.wanted = { how = how, done = done or function () end, wait = 0 };
+    M.wanted = { how = how, done = done or function () end, wait = 0, name = name };
     -- XIHQ just hidden (Ctrl+Z): its "how to show" line is in the frame last shown; gone, a frame later
     local h = package.loaded['modules.ui.hideall'];
     if h and h.hint() > 0 then h.at = nil; M.wanted.wait = 1; end
@@ -204,7 +205,7 @@ function M.beginScene(backBuffer)
     if not bmp then return fail(why); end
     local dir = M.sys.dir();
     M.sys.mkdir(dir);
-    local file = M.fileName(dir, M.sys.name(), M.sys.stamp(), M.sys.taken);
+    local file = M.fileName(dir, want.name or M.sys.name(), M.sys.stamp(), M.sys.taken);
     local part = file .. '.part';
     local path, clsid = wide(job, part), ot.mem(job, 16);
     if not path or not clsid then M.sys.dispose(bmp); return fail('out of memory'); end

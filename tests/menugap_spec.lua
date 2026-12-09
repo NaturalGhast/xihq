@@ -1,0 +1,276 @@
+-- Tests for uncovered game menus (modules/ui/menugap): the hint, the opt-in report, its screenshot, the issue
+-- page, Show file, Retake, recent screenshots, and the last input it names.
+local results = { pass = 0, fail = {} };
+local function test(name, fn)
+    local ok, err = xpcall(fn, debug.traceback);
+    if ok then results.pass = results.pass + 1;
+    else results.fail[#results.fail + 1] = name .. ': ' .. tostring(err); end
+end
+local function eq(a, b, what)
+    if a ~= b then error(('%s: expected %q, got %q'):format(what or 'value', tostring(b), tostring(a)), 2); end
+end
+
+_G.AshitaCore = { GetInstallPath = function () return 'C:\\Game\\Ashita\\'; end };
+
+local gap = require('modules.ui.menugap');
+local li = require('lib.lastinput');
+
+-- the world: a clock, the menu with the focus, settings, and stand-ins for the system
+local W = {};
+local function fresh(opts)
+    opts = opts or {};
+    W = { t = 100, menu = '', u = { menu_report = opts.report == true, menu_report_asked = opts.asked == true,
+        menu_offered = opts.offered or {} }, saves = 0, shots = {}, shells = {}, copies = {}, said = {} };
+    gap.seen, gap.pending, gap.test, gap.toast, gap.shooting, gap.retakeAt, gap.asking, gap.report = {}, {}, {}, nil, nil, nil, nil, nil;
+    gap.cur, gap.curAt, gap.fired, gap.chosen = nil, 0, false, false;
+    gap.now = function () return W.t; end
+    gap.menu = function () return W.menu; end
+    gap.active = function () return W.off ~= true; end
+    gap.settings = function () return W.u; end
+    gap.save = function () W.saves = W.saves + 1; end
+    gap.zone = function () return 102; end
+    gap.zoneName = function () return 'La Theine Plateau'; end
+    gap.version = function () return '0.9.3.3'; end
+    gap.profile = function () return 'XI: Forever Offline'; end
+    gap.input = function () return li.text(); end
+    gap.take = function (how, done, name) W.shots[#W.shots + 1] = { name = name, done = done }; return true; end
+    gap.copy = function (file) W.copies[#W.copies + 1] = file; W.order = (W.order or '') .. 'copy '; return not W.copyFails, W.copyFails and 'no owner' or nil; end
+    gap.wine = function () return W.wine == true; end
+    gap.shell = function (file, params, done)
+        W.shells[#W.shells + 1] = { file = file, params = params, done = done };
+        W.order = (W.order or '') .. 'shell ';
+        return true;
+    end
+    gap.listDir = function () return W.dir or {}; end
+    gap.say = function (m) W.said[#W.said + 1] = m; end
+    gap.log = function () end
+    li.reset();
+end
+local function frame(dt) W.t = W.t + (dt or 0.05); gap.tick(); end
+local function hold(menu, secs) W.menu = menu; frame(); frame(secs or 0.4); end
+
+test('covered menus: XIHQ\'s own (event boxes, the HUD it replaces, the main menu); others are gaps', function ()
+    fresh();
+    for _, m in ipairs({ '', 'query', 'rem4li2', 'comyn', 'menuwind', 'partywin', 'loot', 'passinpu', 'dead', 'playermo' }) do
+        eq(gap.covered(m), true, m);
+    end
+    eq(gap.covered('equip'), false, 'equip');
+    gap.test.query = true;
+    eq(gap.covered('query'), false, '/xihq menugap test query: counted as a gap');
+end);
+
+test('a gap: the hint once a session, after the menu has had the focus a moment', function ()
+    fresh();
+    W.menu = 'equip';
+    frame();
+    eq(gap.toast, nil, 'not at once');
+    frame(0.4);
+    eq(gap.toast and gap.toast.text, gap.HINT, 'the hint');
+    eq(gap.HINT, "Not in XI:HQ yet. Ctrl+Shift+X for the game's menus.", 'its words');
+    eq(gap.toast.rec, nil, 'reports off: no Report on it');
+    eq(#gap.pending, 0, 'reports off: nothing recorded');
+    eq(W.saves, 0, 'nor saved');
+    eq(#W.shots, 0, 'nor captured');
+    gap.toast = nil;
+    hold('');
+    hold('equip');
+    eq(gap.toast, nil, 'the same menu again this session: no hint');
+    hold('query');
+    eq(gap.toast, nil, 'a covered menu: none');
+end);
+
+test('nothing while XIHQ\'s windows are off (classic mode, the game\'s own UI)', function ()
+    fresh();
+    W.off = true;
+    hold('equip');
+    eq(gap.toast, nil, 'no hint');
+end);
+
+test('menus opened from the game\'s own main menu: the player\'s choice, until back in the world', function ()
+    fresh();
+    hold('menuwind');
+    hold('equip');
+    eq(gap.toast, nil, 'menuwind -> equip: no hint');
+    hold('');
+    hold('equip');
+    eq(gap.toast and gap.toast.text, gap.HINT, 'opened on its own later: the hint');
+end);
+
+test('reports on: a gap is recorded, captured without the chat, offered once (kept)', function ()
+    fresh({ report = true, asked = true });
+    li.note('key', 'Ctrl+I', 'game');
+    hold('equip');
+    eq(#gap.pending, 1, 'recorded');
+    local rec = gap.pending[1];
+    eq(gap.toast.rec, rec, 'Report on the hint');
+    eq(W.u.menu_offered.equip, true, 'offered: kept in the settings');
+    eq(W.saves, 1, 'saved');
+    eq(gap.hiding(), true, 'the chat and the hint left out of the frames before the capture');
+    eq(#W.shots, 0, 'not yet: frames without them first');
+    for _ = 1, gap.HIDE_FRAMES do frame(); end
+    eq(#W.shots, 1, 'then the screenshot');
+    eq(W.shots[1].name, 'xihq-menu', 'its file not named for the character');
+    W.shots[1].done('C:\\Game\\Ashita\\screenshots\\xihq-menu_2026.12.09_101500.png');
+    eq(gap.hiding(), false, 'the chat back');
+    eq(rec.shot, 'C:\\Game\\Ashita\\screenshots\\xihq-menu_2026.12.09_101500.png', 'the picture kept with it');
+    -- what it says: nothing about who or what was said
+    eq(rec.menu, 'equip', 'menu');
+    eq(rec.zone, 102, 'zone');
+    eq(rec.input, 'key Ctrl+I (game)', 'the last key and its bind');
+    local body = gap.body(rec);
+    eq(body, 'Menu: equip\nZone: 102 (La Theine Plateau)\nXI:HQ: 0.9.3.3\nServer profile: XI: Forever Offline\n'
+        .. 'Last input: key Ctrl+I (game)\n\nScreenshot: pasted below.', 'the issue\'s text');
+    rec.include = false;
+    eq(gap.body(rec):find('Screenshot', 1, true), nil, 'not included: not mentioned');
+    rec.include = true;
+    -- a later session (the hint again) never offers it again
+    gap.seen = {};
+    gap.toast = nil;
+    hold('');
+    hold('equip');
+    eq(gap.toast and gap.toast.rec, nil, 'offered before: the hint without Report');
+    eq(#gap.pending, 1, 'not recorded again');
+end);
+
+test('the issue page: GitHub\'s new issue, title and body escaped', function ()
+    fresh();
+    local rec = { menu = 'equip', zone = 102, zoneName = 'La Theine', version = '0.9.3.3', profile = 'A&B', input = 'pad a (game)' };
+    local url = gap.issueUrl(rec);
+    eq(url:sub(1, #gap.URL + 7), 'https://github.com/NaturalGhast/xihq/issues/new?title=', 'the repository\'s new issue');
+    eq(url:find('title=Uncovered%20menu%3A%20equip&body=', 1, true) ~= nil, true, 'title escaped');
+    eq(url:find('Server%20profile%3A%20A%26B%0A', 1, true) ~= nil, true, '& and newlines escaped');
+    eq(url:find(' ', 1, true), nil, 'no spaces');
+    eq(gap.enc('a-b_c.d~e'), 'a-b_c.d~e', 'unreserved kept');
+end);
+
+test('Report: the picture on the clipboard first, then the page; the player submits', function ()
+    fresh({ report = true, asked = true });
+    hold('equip');
+    for _ = 1, gap.HIDE_FRAMES do frame(); end
+    W.shots[1].done('C:\\s\\xihq-menu_2026.12.09_101500.png');
+    eq(gap.open(), true, 'opened: the oldest waiting');
+    gap.send();
+    eq(W.order, 'copy shell ', 'copied, then the browser');
+    eq(W.copies[1], 'C:\\s\\xihq-menu_2026.12.09_101500.png', 'the picture copied');
+    eq(W.shells[1].file:find('^https://github.com/NaturalGhast/xihq/issues/new%?') ~= nil, true, 'the page');
+    eq(gap.toast.text, gap.COPIED, 'the toast: paste it');
+    eq(gap.COPIED, 'Screenshot copied. Paste it into the issue (Ctrl+V).', 'its words');
+    eq(#gap.pending, 0, 'reported: off the list');
+    eq(gap.report, nil, 'the window closed');
+end);
+
+test('Report: the clipboard fails (Wine can): the toast says which file to drag in', function ()
+    fresh({ report = true, asked = true });
+    W.copyFails = true;
+    hold('equip');
+    for _ = 1, gap.HIDE_FRAMES do frame(); end
+    W.shots[1].done('C:\\s\\xihq-menu_2026.12.09_101500.png');
+    gap.open();
+    gap.send();
+    eq(gap.toast.text:find('xihq-menu_2026.12.09_101500.png', 1, true) ~= nil, true, 'the file named');
+    eq(#W.shells, 1, 'the page opened all the same');
+end);
+
+test('Report without the picture: nothing copied', function ()
+    fresh({ report = true, asked = true });
+    hold('equip');
+    for _ = 1, gap.HIDE_FRAMES do frame(); end
+    W.shots[1].done('C:\\s\\a.png');
+    gap.open();
+    gap.report.include = false;
+    gap.send();
+    eq(#W.copies, 0, 'not copied');
+    eq(#W.shells, 1, 'the page');
+end);
+
+test('Show file: Explorer with the file selected; under Wine the folder through winebrowser, else the shell', function ()
+    fresh();
+    gap.showFile('C:\\s\\x.png');
+    eq(W.shells[1].file, 'explorer.exe', 'Explorer');
+    eq(W.shells[1].params, '/select,"C:\\s\\x.png"', 'the file selected');
+    fresh();
+    W.wine = true;
+    gap.showFile('C:\\s\\x.png');
+    eq(W.shells[1].file, 'winebrowser.exe', 'winebrowser');
+    eq(W.shells[1].params, '"C:\\s\\"', 'the folder');
+    W.shells[1].done(false);
+    eq(W.shells[2].file, 'C:\\s\\', 'winebrowser failed: the folder through the shell');
+end);
+
+test('Retake: the window steps aside, the screen captured after a few seconds', function ()
+    fresh({ report = true, asked = true });
+    hold('equip');
+    for _ = 1, gap.HIDE_FRAMES do frame(); end
+    W.shots[1].done('C:\\s\\one.png');
+    gap.open();
+    gap.retake();
+    eq(gap.hiding(), true, 'stepped aside');
+    eq(math.ceil(gap.retakeIn()), gap.RETAKE_DELAY, 'the countdown');
+    frame(gap.RETAKE_DELAY + 0.1);
+    for _ = 1, gap.HIDE_FRAMES do frame(); end
+    eq(#W.shots, 2, 'captured again');
+    W.shots[2].done('C:\\s\\two.png');
+    eq(gap.report.shot, 'C:\\s\\two.png', 'the new picture');
+    eq(gap.hiding(), false, 'back');
+end);
+
+test('a recent screenshot instead: the newest first, PNGs only', function ()
+    fresh();
+    W.dir = { 'Natghast_2026.12.09_091551.png', 'xihq-menu_2026.12.09_101500.png', 'notes.txt',
+        'Natghast_2026.12.08_235959.png', 'Natghast_2026.12.09_101500-2.png' };
+    local r = gap.recent(3);
+    eq(#r, 3, 'three');
+    eq(r[1], 'Natghast_2026.12.09_101500-2.png', 'newest');
+    eq(r[2], 'xihq-menu_2026.12.09_101500.png', 'then');
+    eq(r[3], 'Natghast_2026.12.09_091551.png', 'then');
+    local rec = { include = false };
+    gap.pick(rec, r[3]);
+    eq(rec.shot, 'C:\\Game\\Ashita\\screenshots\\Natghast_2026.12.09_091551.png', 'picked: its path');
+    eq(rec.include, true, 'and included');
+    eq(gap.stampOf(r[1]), '10:15:00', 'shown by its time');
+end);
+
+test('the question: asked once, the answer kept; off means nothing is offered', function ()
+    fresh();
+    gap.askTick(false);
+    eq(gap.asking, nil, 'not while not free');
+    gap.askTick(true);
+    eq(gap.asking ~= nil, true, 'asked');
+    gap.answer(false);
+    eq(W.u.menu_report, false, 'No: off');
+    eq(W.u.menu_report_asked, true, 'answered');
+    gap.askTick(true);
+    eq(gap.asking, nil, 'never again');
+    eq(gap.QUESTION, "Help find menus XI:HQ doesn't cover yet?", 'its words');
+    eq(require('modules.ui.prompts').ORDER[#require('modules.ui.prompts').ORDER], 'menugap', 'after the other prompts');
+end);
+
+test('the last input: the key or button and its bind, nothing typed', function ()
+    li.reset();
+    eq(li.text(), 'none', 'none yet');
+    li.note('pad', 'a', 'confirm');
+    eq(li.text(), 'pad a (confirm)', 'a pad button');
+    local keys = require('modules.keys.init');
+    keys.init({ enabled = true, preset = 'game', turn_rate = 180, binds = {} }, function () end);
+    keys.imguiIO = function () return { WantTextInput = false }; end
+    keys.noteInput(0x17);   -- I
+    eq(li.last.device, 'key', 'a key');
+    eq(li.last.name, 'I', 'its name');
+    li.reset();
+    keys.imguiIO = function () return { WantTextInput = true }; end
+    keys.noteInput(0x17);
+    eq(li.last, nil, 'typing in a text box: not noted');
+end);
+
+test('the clipboard\'s DIB: 32-bit, bottom row first', function ()
+    local clip = require('lib.clip');
+    local h = clip.header(1920, 1080);
+    eq(h.size, 40, 'BITMAPINFOHEADER');
+    eq(h.h, 1080, 'positive height: bottom-up');
+    eq(h.bits, 32, '32 bits');
+    eq(h.image, 1920 * 1080 * 4, 'its size');
+    eq(clip.sourceRow(0, 1080), 1079, 'first DIB row: the picture\'s last');
+    eq(clip.sourceRow(1079, 1080), 0, 'last: its first');
+end);
+
+return results;

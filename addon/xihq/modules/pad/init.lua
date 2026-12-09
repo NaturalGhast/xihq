@@ -594,6 +594,13 @@ function M.tick()
         M.nav.frame(b, ax, pressed, released);
     end
     L.prev = raw;
+    -- the press, for an uncovered-menu report (lib/lastinput): the button and what it did
+    for _, n in ipairs(input.BUTTONS) do
+        if pressed[n] then
+            pcall(function () require('lib.lastinput').note('pad', n, fire[1] or ctx); end);
+            break;
+        end
+    end
     for _, id in ipairs(fire) do
         log('pad: %s', id);
         local ok, err = pcall(M.sys.act, id, ctx);

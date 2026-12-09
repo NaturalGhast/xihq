@@ -1427,7 +1427,7 @@ test("input mode: mouse (and not chosen) keeps the HUD the mouse's, gamepad alwa
     pad.on = true;
     ask.tick(false); eq(ask.asking, nil, 'not settled');
     local prompts = require('modules.ui.prompts');
-    eq(prompts.ORDER[#prompts.ORDER - 1], 'pad', 'last of the load prompts but Tab targeting');
+    eq(prompts.ORDER[#prompts.ORDER - 2], 'pad', 'last of the load prompts but Tab targeting and menu reports');
     ask.tick(true); eq(ask.asking ~= nil, true, 'asks');
     eq(ask.QUESTION, 'Use gamepad mode?'); eq(ask.YES, 'Yes'); eq(ask.NO, 'No'); eq(ask.AUTO, nil, 'no Auto box');
     ask.answer(true); eq(pad.inputMode(), 'pad', 'Yes: gamepad');

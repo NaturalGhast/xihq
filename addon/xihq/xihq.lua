@@ -125,6 +125,9 @@ local defaults = T{
         confirm_target = false, -- "Use Confirm keybind": Confirm (Enter) interacts with the target (modules/ui/interact)
         confirm_asked  = false, -- the first load's question about it was answered (modules/ui/confirmask)
         confirm_migrated = false, -- a Confirm key picked before 0.9.3 turned it on, once (confirmask.migrate)
+        menu_report    = false, -- uncovered game menus offered as GitHub issues (modules/ui/menugap)
+        menu_report_asked = false, -- the first load's question about it was answered
+        menu_offered   = T{},   -- menus offered for a report: [name] = true (each offered once)
         click_target   = true,  -- a click on someone targets them at once
         click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
         hide_in_events = true,
@@ -225,6 +228,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         pcall(require('modules.pad.wire').settingsChanged, s);
         pcall(require('modules.ui.confirmask').reset);
         pcall(require('modules.ui.tabask').reset);
+        pcall(require('modules.ui.menugap').reset);
         pcall(require('modules.ui.prompts').reset);   -- (the defaults at logout too) settled again before any asks
     end
     settings.save();
@@ -517,6 +521,19 @@ ashita.events.register('load', 'xihq_load', function ()
     keys.bound = confirmask.bound;   -- Confirm put on a key in Keybinds: it acts on your target
     confirmask.keyName = function () return require('modules.keys.dik').name(keys.keyFor('confirm')); end
     require('modules.ui.windows.confirmask').register(require('modules.ui.wm'));
+    -- game menus XIHQ doesn't cover yet: a hint, and (asked once) a report the player opens on GitHub
+    local menugap = require('modules.ui.menugap');
+    menugap.settings = function () return xui.settings.ui; end
+    menugap.save = save;
+    menugap.say = say;
+    menugap.active = function ()
+        if rawget(xui.settings, 'classic') == true or xui.settings.ui.enabled ~= true then return false; end
+        if not gamestate.loggedIn() then return false; end
+        local z = package.loaded['modules.ui.zoning'];
+        return not (z and z.betweenZones and z.betweenZones());
+    end
+    require('modules.ui.windows.menugapask').register(require('modules.ui.wm'));
+    require('modules.ui.windows.menureport').register(require('modules.ui.wm'));
     -- "Tab targeting": Tab's filters, asked once a character (modules/ui/tabask)
     local tabask = require('modules.ui.tabask');
     tabask.settings = function () return xui.settings.ui; end
@@ -922,6 +939,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     beat.mark('present: windows');
     local okUi, errUi = pcall(ui.draw, scale);
     if not hideall.hidden then pcall(require('modules.pad.wire').drawHint); end   -- the pad's corner hint (LB + R3: its cursor)
+    pcall(require('modules.ui.menugap').drawToast);   -- a game menu XIHQ doesn't cover yet
     beat.mark('present: fade and the rest');
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
     if not hideall.hidden then fade.run(strength, config.draw, scale); end
@@ -948,6 +966,10 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.padask').sync);
     pcall(require('modules.ui.tabask').tick, prompts.ready('tab'));   -- "Tab targeting", once a character
     pcall(require('modules.ui.windows.tabask').sync);
+    pcall(require('modules.ui.menugap').askTick, prompts.ready('menugap'));   -- uncovered-menu reports, asked once
+    pcall(require('modules.ui.windows.menugapask').sync);
+    pcall(require('modules.ui.menugap').tick);   -- a game menu XIHQ doesn't cover: the hint (and a report)
+    pcall(require('modules.ui.windows.menureport').sync);
     pcall(require('modules.ui.windows.mogexit').sync);
     pcall(targeting.tickDoor);   -- a Mog House's door: the game's Tab until it has it
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
@@ -975,6 +997,7 @@ local function help()
     say('/xihq native on|off - the game\'s own chat log.');
     say('/xihq others [ask on|off | always on|off] - add-ons that clash with XIHQ.');
     say('/xihq menu - the open game menu\'s name.');
+    say('/xihq report - report a game menu XIHQ doesn\'t cover yet.');
     say('/xihq camera on|off - mouselook.');
     say('/xihq keys wow|game - A/D turn and Q/E strafe, or the game\'s keys.');
     say('/xihq controls [movement|camera on|off] - those modes on another server.');
@@ -1090,6 +1113,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         end
         safemode.setPatches(v == 'on');
         say('Patches ' .. v .. ' from the next load. /addon reload xihq');
+    elseif args[2]:any('report', 'menugap') then
+        require('modules.ui.menugap').command(args);
     elseif args[2]:any('shot', 'screenshot') then
         require('lib.shot').slash(args, say);
     elseif args[2]:any('update') then

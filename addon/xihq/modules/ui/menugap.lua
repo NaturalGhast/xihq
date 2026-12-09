@@ -1,0 +1,438 @@
+--[[
+* XIHQ - game menus XIHQ doesn't cover yet: found as they open, a hint for the player, and (opted in) a report
+* for the author, made by the player on GitHub.
+*
+* Covered: the menus XIHQ blocks at their source (the main menu's key, the shops it replaces), replaces with a
+* window of its own (event boxes, Yes / No, the K.O. menu, the treasure pool, the Mog House's menus) or keeps
+* hidden for a HUD piece of its own (M.covered). Any other menu with the focus for M.SETTLE seconds, while
+* XIHQ's windows are on, is a gap. Menus reached from the game's own main menu are the player's choice (its
+* key with "'-' opens the System menu" off, or System > Original Main Menu): none of them is a gap until the
+* focus is back in the world.
+*
+* A gap menu is never hidden: XIHQ has no window for it, and hiding it would leave its keys live with nothing
+* on the screen. (Every menu XIHQ hides as a backstop is a covered one.)
+*
+* The hint: "Not in XI:HQ yet. Ctrl+Shift+X for the game's menus." for a few seconds, once a menu a session.
+*
+* The report (General > "Help find uncovered menus", asked once): off, nothing is recorded or offered. On, a
+* gap not offered before is captured (a screenshot with the menu up, XIHQ's chat and the hint left out of it)
+* and offered: Report on the hint, /xihq report, or General > Report uncovered menus. The report window shows
+* what would be sent (the menu, the zone, XIHQ's version, the server profile, the last key or button and its
+* bind; nothing else: no character, no chat, no paths) beside the picture. Report puts the picture on the
+* clipboard (lib/clip) and opens GitHub's new-issue page for it in the browser, filled in; the player pastes the
+* picture and presses Submit. XIHQ sends nothing itself: no token, no upload. Each menu is offered once
+* (ui.menu_offered, kept).
+--]]
+
+local M = {
+    seen = {},       -- menus hinted this session
+    pending = {},    -- records to report (this session), oldest first
+    test = {},       -- /xihq menugap test <menu>: counted as a gap (this session)
+    toast = nil,     -- { text, at, rec }
+    shooting = nil,  -- { rec, frames, asked, at }: a capture under way
+    retakeAt = nil,  -- a Retake's capture, at this time
+    asking = nil,    -- the opt-in question up
+    report = nil,    -- the record the report window shows
+};
+
+M.SETTLE = 0.3;      -- seconds a menu has the focus before it counts
+M.TOAST_FOR = 6;     -- seconds the hint shows
+M.HIDE_FRAMES = 2;   -- frames drawn without XIHQ's chat and hint before a capture
+M.SHOT_GIVE_UP = 3;  -- seconds a capture may take
+M.RETAKE_DELAY = 3;  -- seconds before a Retake's capture (time to open the menu again, or not)
+M.RECENT = 6;        -- recent screenshots offered in its place
+M.SHOT_NAME = 'xihq-menu';   -- the capture's file name, before its time stamp (not the character's)
+
+M.HINT = "Not in XI:HQ yet. Ctrl+Shift+X for the game's menus.";
+M.COPIED = 'Screenshot copied. Paste it into the issue (Ctrl+V).';
+M.TITLE = 'Uncovered menus';
+M.QUESTION = "Help find menus XI:HQ doesn't cover yet?";
+M.WHAT = 'Offers a prefilled GitHub issue when one opens. You press Submit. General can change it.';
+M.URL = 'https://github.com/NaturalGhast/xihq/issues/new';
+
+-- Always covered (menu names as the game has them).
+M.STATIC = {
+    [''] = true, inline = true, chatctrl = true, playermo = true,   -- the world, the chat line, the command menu
+    menuwind = true, logwindo = true,                               -- kept from their keys (modules/keys)
+    query = true, rem4li2 = true, rem4line = true, comyn = true, gmtell = true, mapframe = true,   -- events
+    passinpu = true,                                                -- a casket's lock (modules/ui/numbox)
+    dead = true, resynus = true,                                    -- K.O. (windows/ko)
+    loot = true, lootope = true,                                    -- the treasure pool (modules/ui/loot)
+    iteminfo = true, netstat = true, buff = true, partywin = true, targetwi = true, gaugewin = true,
+    casttime = true, titlewin = true, helpwind = true,              -- HUD pieces (ui.NATIVE_HUD, MENU_HELP)
+    mcr1pall = true, mcr2pall = true, mcr1long = true, mcr2long = true,   -- macro palettes (the hotbars)
+    compass = true, compassd = true, compassf = true,               -- the compass (windows/minimap)
+};
+
+-- Seams (set by XIHQ; the tests replace them).
+M.now = function () return os.clock(); end
+M.menu = function () return require('lib.gamestate').menu(); end
+M.active = function () return false; end   -- XIHQ on with its windows, in the world, not between zones
+M.settings = function () return nil; end   -- the ui settings
+M.save = function () end
+M.zone = function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end
+M.zoneName = function (id) return AshitaCore:GetResourceManager():GetString('zones.names', id) or ''; end
+M.version = function () return addon and addon.version or '?'; end
+M.profile = function () local p = require('lib.serverprofile').active(); return p and (p.label or p.id) or '?'; end
+M.input = function () return require('lib.lastinput').text(); end
+M.take = function (how, done, name) return require('lib.shot').take(how, done, name); end
+M.copy = function (file) return require('lib.clip').copyPng(file); end
+M.wine = function () return require('lib.clip').wine(); end
+M.shell = function (file, params, done) return require('lib.offthread').shell(file, params, 1, done); end
+M.shotDir = function () return AshitaCore:GetInstallPath() .. 'screenshots\\'; end
+M.listDir = function (dir)
+    local ok, names = pcall(ashita.fs.get_directory, dir, '.*');
+    return ok and type(names) == 'table' and names or {};
+end
+M.say = function (msg) print('[XIHQ] ' .. msg); end
+M.log = function (fmt, ...) require('lib.debug').log(fmt, ...); end
+
+-- ---------------------------------------------------------------- covered
+
+---Menu names the modules loaded have (a module's list grows: it's read where it's kept).
+local function fromModules(set)
+    local L = package.loaded;
+    local function addAll(t) if type(t) == 'table' then for k in pairs(t) do set[k] = true; end end end
+    local function add(n) if type(n) == 'string' then set[n] = true; end end
+    local gs = L['lib.gamestate'];
+    if gs then addAll(gs.FREE_MENUS); addAll(gs.PALETTES); addAll(gs.TYPING); end
+    local talk = L['modules.ui.windows.talk'];
+    if talk then addAll(talk.EVENT_BOXES); addAll(talk.ASKING); add(talk.MAP); end
+    local ui = L['modules.ui.init'];
+    if ui then
+        addAll(ui.MENU_HELP);
+        for _, h in ipairs(type(ui.NATIVE_HUD) == 'table' and ui.NATIVE_HUD or {}) do addAll(h.names); end
+    end
+    local loot = L['modules.ui.loot'];
+    if loot then addAll(loot.NATIVE); end
+    local moogle = L['modules.ui.moogle'];
+    if moogle then addAll(moogle.MENUS); end
+    local ne = L['lib.numentry'];
+    if ne then add(ne.MENU); end
+    local ko = L['modules.ui.windows.ko'];
+    if ko then add(ko.MENU); add(ko.RAISE); end
+    local ch = L['modules.ui.windows.choice'];
+    if ch then add(ch.MENU); add(ch.SERVER); end
+    local cf = L['modules.ui.confirm'];
+    if cf then add(cf.MENU); end
+    local keys = L['modules.keys.init'];
+    if keys then addAll(keys.BACKSTOP); end
+end
+
+---Whether XIHQ covers the game menu name.
+function M.covered(name)
+    if M.test[name] then return false; end
+    if M.STATIC[name] then return true; end
+    local set = {};
+    pcall(fromModules, set);
+    return set[name] == true;
+end
+
+-- ---------------------------------------------------------------- the record
+
+---What a report says: the menu, the zone, XIHQ's version, the server profile, the last input. Nothing else.
+function M.record(name)
+    local function get(f, ...) local ok, v = pcall(f, ...); return ok and v or nil; end
+    local zone = tonumber(get(M.zone)) or 0;
+    return {
+        menu = name, zone = zone, zoneName = get(M.zoneName, zone) or '', version = tostring(get(M.version) or '?'),
+        profile = tostring(get(M.profile) or '?'), input = tostring(get(M.input) or 'none'), include = true,
+    };
+end
+
+function M.issueTitle(rec) return 'Uncovered menu: ' .. rec.menu; end
+
+---The issue's text (shown before it's opened).
+function M.body(rec)
+    local lines = {
+        'Menu: ' .. rec.menu,
+        ('Zone: %d%s'):format(rec.zone, rec.zoneName ~= '' and (' (' .. rec.zoneName .. ')') or ''),
+        'XI:HQ: ' .. rec.version,
+        'Server profile: ' .. rec.profile,
+        'Last input: ' .. rec.input,
+    };
+    if rec.include and rec.shot then lines[#lines + 1] = ''; lines[#lines + 1] = 'Screenshot: pasted below.'; end
+    return table.concat(lines, '\n');
+end
+
+---Percent-encodes a URL parameter (everything but A-Z a-z 0-9 - . _ ~).
+function M.enc(v)
+    return (tostring(v):gsub('[^%w%-%._~]', function (c) return ('%%%02X'):format(c:byte()); end));
+end
+
+---GitHub's new-issue page, filled in.
+function M.issueUrl(rec)
+    return ('%s?title=%s&body=%s'):format(M.URL, M.enc(M.issueTitle(rec)), M.enc(M.body(rec)));
+end
+
+-- ---------------------------------------------------------------- settings
+
+local function prefs()
+    local u = M.settings();
+    if type(u) ~= 'table' then return nil; end
+    return u;
+end
+
+---Whether reports are on.
+function M.reporting()
+    local u = prefs();
+    return u ~= nil and rawget(u, 'menu_report') == true;
+end
+
+local function offered(name)
+    local u = prefs();
+    local t = u and rawget(u, 'menu_offered');
+    return type(t) == 'table' and rawget(t, name) == true;
+end
+
+local function markOffered(name)
+    local u = prefs();
+    if not u then return; end
+    local t = rawget(u, 'menu_offered');
+    if type(t) ~= 'table' then u.menu_offered = {}; t = u.menu_offered; end
+    t[name] = true;
+    pcall(M.save);
+end
+
+-- ---------------------------------------------------------------- watching
+
+M.cur, M.curAt, M.fired, M.chosen = nil, 0, false, false;
+
+---A gap: the hint, and (reports on, not offered before) a record captured and offered.
+function M.gap(name)
+    if M.seen[name] then return; end
+    M.seen[name] = true;
+    local rec = M.record(name);
+    pcall(M.log, 'menugap: "%s" not covered (zone %d, last input %s)', name, rec.zone, rec.input);
+    local offer = M.reporting() and not offered(name);
+    if offer then
+        markOffered(name);
+        M.pending[#M.pending + 1] = rec;
+        M.capture(rec);
+    end
+    M.toast = { text = M.HINT, at = M.now(), rec = offer and rec or nil };
+end
+
+---Each frame (after the windows are drawn).
+function M.tick()
+    local now = M.now();
+    M.shotTick(now);
+    local okA, on = pcall(M.active);
+    if not (okA and on == true) then M.cur, M.fired, M.chosen = nil, false, false; return; end
+    local okM, m = pcall(M.menu);
+    if not okM or type(m) ~= 'string' then return; end
+    if m ~= M.cur then
+        M.cur, M.curAt, M.fired = m, now, false;
+        -- the game's main menu: what's opened from it is the player's choice, until the focus is back in the world
+        if m == 'menuwind' then M.chosen = true;
+        elseif m == '' or m == 'inline' or m == 'playermo' or m == 'chatctrl' then M.chosen = false; end
+    end
+    if M.fired or M.chosen or now - M.curAt < M.SETTLE then return; end
+    M.fired = true;
+    if not M.covered(m) then M.gap(m); end
+end
+
+-- ---------------------------------------------------------------- the screenshot
+
+---True while a capture leaves XIHQ's chat, the hint and the report window out of the frame (or a Retake waits).
+function M.hiding() return M.shooting ~= nil or M.retakeAt ~= nil; end
+
+---Captures the screen for rec (after M.HIDE_FRAMES frames without XIHQ's chat and hint).
+function M.capture(rec)
+    M.shooting = { rec = rec, frames = M.HIDE_FRAMES, at = M.now() };
+end
+
+---Each frame: a Retake's time come; a capture's frames gone by: the screenshot asked for.
+function M.shotTick(now)
+    if M.retakeAt and now >= M.retakeAt then
+        M.retakeAt = nil;
+        if M.report then M.capture(M.report); end
+    end
+    local s = M.shooting;
+    if not s then return; end
+    if now - s.at > M.SHOT_GIVE_UP then M.shooting = nil; s.rec.shotErr = 'timed out'; return; end
+    if s.asked then return; end
+    s.frames = s.frames - 1;   -- (this frame drawn without them too: taken from it)
+    if s.frames > 0 then return; end
+    s.asked = true;
+    local ok, started = pcall(M.take, nil, function (file, err)
+        if M.shooting == s then M.shooting = nil; end
+        if file then s.rec.shot, s.rec.shotErr, s.rec.include = file, nil, true; else s.rec.shotErr = err; end
+        s.rec.version_shot = (s.rec.version_shot or 0) + 1;   -- (the window reloads its picture)
+    end, M.SHOT_NAME);
+    if not ok or not started then M.shooting = nil; s.rec.shotErr = 'busy'; end
+end
+
+---Retake: the report window steps aside, and after M.RETAKE_DELAY seconds the screen is captured again.
+function M.retake()
+    if not M.report then return; end
+    M.retakeAt = M.now() + M.RETAKE_DELAY;
+end
+
+---Seconds left before a Retake's capture (nil: none waiting).
+function M.retakeIn()
+    if not M.retakeAt then return nil; end
+    return math.max(0, M.retakeAt - M.now());
+end
+
+---The newest screenshots in Ashita\screenshots (file names, newest first; at most n).
+function M.recent(n)
+    local out = {};
+    for _, f in pairs(M.listDir(M.shotDir())) do
+        if type(f) == 'string' and f:lower():sub(-4) == '.png' then
+            local stamp = f:match('(%d%d%d%d%.%d%d%.%d%d_%d%d%d%d%d%d)');
+            if stamp then out[#out + 1] = { file = f, stamp = stamp .. (f:match('%-(%d+)%.png$') or '') }; end
+        end
+    end
+    table.sort(out, function (a, b) return a.stamp > b.stamp; end);
+    local names = {};
+    for i = 1, math.min(n or M.RECENT, #out) do names[i] = out[i].file; end
+    return names;
+end
+
+---A screenshot's time from its name ("..._2026.12.09_091551.png": 09:15:51).
+function M.stampOf(name)
+    local h, m, sec = name:match('_(%d%d)(%d%d)(%d%d)[%-%d]*%.png$');
+    return h and ('%s:%s:%s'):format(h, m, sec) or name;
+end
+
+---Picks a screenshot from Ashita\screenshots for the report (its file name).
+function M.pick(rec, name)
+    rec.shot, rec.shotErr, rec.include = M.shotDir() .. name, nil, true;
+    rec.version_shot = (rec.version_shot or 0) + 1;
+end
+
+---The folder with the file selected (Windows' Explorer); under Wine the folder, opened by the desktop's own.
+function M.showFile(file)
+    if not file then return false; end
+    local dir = file:match('^(.*[\\/])') or M.shotDir();
+    if M.wine() then
+        return M.shell('winebrowser.exe', '"' .. dir .. '"', function (ok)
+            if not ok then M.shell(dir, nil, nil); end
+        end);
+    end
+    return M.shell('explorer.exe', '/select,"' .. file .. '"', nil);
+end
+
+-- ---------------------------------------------------------------- reporting
+
+---Opens the report window for rec (the oldest one waiting when not given). False when nothing waits.
+function M.open(rec)
+    rec = rec or M.pending[1];
+    if not rec then return false; end
+    M.report = rec;
+    return true;
+end
+
+function M.close() M.report = nil; M.retakeAt = nil; end
+
+local function drop(rec)
+    for i, r in ipairs(M.pending) do if r == rec then table.remove(M.pending, i); break; end end
+end
+
+---Report: the screenshot onto the clipboard, then GitHub's page, filled in, in the browser. The player submits.
+function M.send(rec)
+    rec = rec or M.report;
+    if not rec then return false; end
+    local note;
+    if rec.include and rec.shot then
+        local ok, why = M.copy(rec.shot);
+        if ok then note = M.COPIED;
+        else
+            note = ("Couldn't copy the screenshot (%s). Drag it in: %s"):format(tostring(why or '?'),
+                rec.shot:match('[^\\/]+$') or rec.shot);
+            pcall(M.log, 'menugap: copy failed: %s', tostring(why));
+        end
+    end
+    local url = M.issueUrl(rec);
+    local okS = M.shell(url, nil, function (ok)
+        if not ok then M.say("Couldn't open the browser."); end
+    end);
+    if not okS then M.say("Couldn't open the browser."); end
+    if note then M.toast = { text = note, at = M.now() }; end
+    rec.reported = true;
+    drop(rec);
+    if M.report == rec then M.close(); end
+    return true;
+end
+
+---Not reported: dropped from the list (it was offered: not offered again).
+function M.dismiss(rec)
+    rec = rec or M.report;
+    if rec then drop(rec); end
+    M.close();
+end
+
+-- ---------------------------------------------------------------- the opt-in question
+
+---Each frame: asked once, when free to (modules/ui/prompts 'menugap').
+function M.askTick(free)
+    if M.asking or not free then return; end
+    local u = prefs();
+    if not u or rawget(u, 'menu_report_asked') == true then return; end
+    M.asking = {};
+end
+
+---The answer (yes: reports on). Closed without one: no.
+function M.answer(yes)
+    local u = prefs();
+    M.asking = nil;
+    if not u then return; end
+    u.menu_report = yes == true;
+    u.menu_report_asked = true;
+    pcall(M.save);
+end
+
+-- ---------------------------------------------------------------- the hint
+
+local function vec(a, b) if type(a) == 'table' then return a.x or a[1], a.y or a[2]; end return a, b; end
+
+---Draws the hint (top centre, a small window: Report on it takes a click).
+function M.drawToast()
+    local t = M.toast;
+    local wait = M.retakeIn();
+    if wait and not M.shooting then t = { text = ('Capturing in %d...'):format(math.ceil(wait)), at = M.now() }; end
+    if not t or M.shooting then return; end
+    local age = M.now() - t.at;
+    if age > M.TOAST_FOR then M.toast = nil; return; end
+    local a = math.min(1, (M.TOAST_FOR - age) / 0.5);
+    local imgui = require('imgui');
+    local io = imgui.GetIO();
+    local dw, dh = vec(io and io.DisplaySize);
+    if not dw or dw <= 0 then return; end
+    imgui.SetNextWindowPos({ dw / 2, dh * 0.16 }, ImGuiCond_Always, { 0.5, 0 });
+    imgui.SetNextWindowBgAlpha(0.7 * a);
+    local flags = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoSavedSettings or 0,
+        ImGuiWindowFlags_NoFocusOnAppearing or 0, ImGuiWindowFlags_NoNav or 0, ImGuiWindowFlags_AlwaysAutoResize or 0,
+        ImGuiWindowFlags_NoMove or 0);
+    if imgui.Begin('###xihq_menugap_hint', { true }, flags) then
+        imgui.TextColored({ 1, 1, 1, a }, t.text);
+        if t.rec and not t.rec.reported then
+            imgui.SameLine();
+            if imgui.SmallButton('Report##xihq_menugap') then M.toast = nil; M.open(t.rec); end
+        end
+    end
+    imgui.End();
+end
+
+-- ---------------------------------------------------------------- /xihq menugap, /xihq report
+
+function M.command(args)
+    local sub = (args[3] or ''):lower();
+    if args[2]:lower() == 'report' then
+        if not M.open() then M.say('No uncovered menus to report.'); end
+        return;
+    end
+    if sub == 'test' and args[4] then
+        M.test[args[4]] = true;
+        M.seen[args[4]] = nil;
+        M.say(('Menu "%s" counted as uncovered this session.'):format(args[4]));
+        return;
+    end
+    M.say(('Uncovered menus: hint on; reports %s; %d to report.'):format(M.reporting() and 'on' or 'off', #M.pending));
+end
+
+---Another character's settings: asked there if never answered; the session's lists kept.
+function M.reset() M.asking = nil; M.report = nil; M.retakeAt = nil; end
+
+return M;
