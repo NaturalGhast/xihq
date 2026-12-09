@@ -361,8 +361,10 @@ end
 
 -- Things, not someone: doors, gates, lifts (the game's entity type), and anything targeted the game doesn't draw (a
 -- ??? with no model). No ground ring; a smaller arrow pointing at the thing's own point, where the game's own
--- cursor goes (a door's middle, a ??? on a wall), not over a head.
-M.OBJECT_TYPES = { [2] = true, [3] = true };
+-- cursor goes (a door's middle, a ??? on a wall), not over a head. The types, as seen in game: 0 a player, 1 an
+-- NPC dressed as one, 2 a model (every monster, a Moogle, a chocobo), 3 a door ("Door:Chocobo Stables"); 4 is
+-- taken for a lift (not seen yet).
+M.OBJECT_TYPES = { [3] = true, [4] = true };
 M.OBJECT_ARROW = 0.16;   -- the arrow's width, yalms (people: about twice that)
 M.OBJECT_GAP = 0.08;     -- yalms between the arrow's point and the thing's
 M.OBJECT_PULL = 0.5;     -- yalms toward the camera the wall test looks from (the point is on its own face)
