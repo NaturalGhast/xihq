@@ -1685,6 +1685,12 @@ function M.lookActive()
     return L.looking ~= nil;
 end
 
+---True while a left press over the world is held back from the game (a click or a look: not known until it moves or
+---is let go).
+function M.pressPending()
+    return on() and L.pending ~= nil and held(VK_LBUTTON);
+end
+
 ---True while a right press may still be a click (M.onRightClick): until it moves drag_px or is held RCLICK_TIME,
 ---it neither turns the camera nor the character (turning the character on the press swung it to the camera's
 ---way before an NPC was even talked to).

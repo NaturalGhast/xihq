@@ -2038,9 +2038,12 @@ test('a left press is held back: a plain click is given to the game after, a dra
     clicks = {};
     buttons[1] = true;
     eq(mouse(0x201, 500, 500).blocked, true, 'press held back (no target picked on press)');
+    eq(camera.pressPending(), true, 'a press held back: the cursor module keeps its own cursor');
     eq(mouse(0x200, 502, 501).blocked, false, 'small move: still a click');
     buttons[1] = nil;
+    eq(camera.pressPending(), false, 'let go (its release not here yet): none');
     eq(mouse(0x202, 502, 501).blocked, true, 'release held back too');
+    eq(camera.pressPending(), false, 'given to the game: none');
     eq(#clicks, 1, 'then the click is sent');
     eq(clicks[1][1], 500); eq(clicks[1][2], 500);
     eq(mouse(0x201, 500, 500).blocked, false, 'the sent press reaches the game');
@@ -2050,6 +2053,7 @@ test('a left press is held back: a plain click is given to the game after, a dra
     mouse(0x201, 500, 500);
     eq(mouse(0x200, 520, 500).blocked, true, 'drag');
     eq(camera.L.looking, 'lmb');
+    eq(camera.pressPending(), false, 'a look now: none pending');
     buttons[1] = nil;
     eq(mouse(0x202).blocked, true, 'its release stays hidden');
     eq(#clicks, 1, 'no click sent for a drag');

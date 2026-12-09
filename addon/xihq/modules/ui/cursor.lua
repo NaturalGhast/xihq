@@ -159,8 +159,7 @@ M.sys = {
         if not gs.noMenu(menu) or menu == 'playermo' then return 'game menu'; end   -- (its command menu counts)
         local okC, cam = pcall(require, 'modules.camera.init');
         if okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking)) then return 'looking'; end
-        if require('modules.ui.init').buttonHeld() then return 'button held'; end
-        return nil;
+        return nil;   -- (a button held: M.buttonBusy)
     end,
     -- True when this thread is the game window's: ShowCursor's count is the calling thread's, so it's only
     -- called where the window's messages are handled (else from M.mouse, on that thread).
@@ -230,11 +229,12 @@ M.CALM, M.STEADY = 1.0, 0.3;
 M.CONTEST_N, M.CONTEST_S, M.YIELD = 4, 1.0, 30;
 M.reshows, M.yieldUntil = {}, nil;
 
----Whether the cursor may be `to`'s now (and it is, then): see M.owner.
-function M.settle(to, immediate)
+---Whether the cursor may be `to`'s now (and it is, then): see M.owner. steady: only once asked for M.STEADY, calm
+---or not.
+function M.settle(to, immediate, steady)
     if to == M.owner then M.ownerWant = nil; return true; end
     local now = M.sys.now();
-    local calm = not M.ownerAt or now - M.ownerAt >= M.CALM;
+    local calm = not steady and (not M.ownerAt or now - M.ownerAt >= M.CALM);
     if not (immediate or calm) then
         if M.ownerWant ~= to then M.ownerWant, M.ownerSince = to, now; return false; end
         if now - M.ownerSince < M.STEADY then return false; end
@@ -814,6 +814,16 @@ local function asked(S)
     return true;
 end
 
+---'button held' while a mouse button is held, unless it is a left press the camera holds back over the world (a
+---click or a camera drag, not known until it moves or is let go): XIHQ's cursor stays then. Handed to Windows', the
+---game showed its own (a pointing finger) until the drag hid it (a tester, 2026-12-09).
+function M.buttonBusy()
+    if not require('modules.ui.init').buttonHeld() then return nil; end
+    local okC, cam = pcall(require, 'modules.camera.init');
+    if okC and cam.pressPending and cam.pressPending() then return nil; end
+    return 'button held';
+end
+
 ---Logs (/xihq debug) a control's cursor once each time it starts showing; nil: none now.
 function M.saidAsked(kind, how)
     if kind == M.askedShown then return; end
@@ -829,6 +839,7 @@ function M.frame(S)
     -- button (the game hides it on purpose in cutscenes and key-driven menus; classic mode leaves it alone)
     if M.want or not (M.on(S) or M.own(S)) then M.hidSince = nil; return; end
     local okB, busy = pcall(M.sys.busy);
+    if okB and not busy then okB, busy = pcall(M.buttonBusy); end
     if okB and busy then M.hidSince = nil; return; end
     pcall(M.fixHidden);
 end
@@ -900,18 +911,24 @@ frame = function (S)
         if kind == 'arrow' and vc and vc.hand and vc.hand(dl, x, y, M.size(S)) then return; end
         M.drawCursor(dl, kind, x, y, M.size(S));
     end
-    local function toWindows(why, immediate, overXihq)
-        if M.settle('windows', immediate) then asWindows(why, overXihq); else asXihq(M.lastKind or 'arrow'); end
+    local function toWindows(why, immediate, overXihq, steady)
+        if M.settle('windows', immediate, steady) then asWindows(why, overXihq); else asXihq(M.lastKind or 'arrow'); end
     end
+    -- back from a look: XIHQ's at once (the camera showed Windows' as it let go: the game's finger, 0.3 s)
+    local afterLook = M.afterLook;
+    M.afterLook = nil;
     local function toXihq(kind)
-        if M.settle('xihq', false) then asXihq(kind); else asWindows(nil, io.WantCaptureMouse); end
+        if M.settle('xihq', afterLook) then asXihq(kind); else asWindows(nil, io.WantCaptureMouse); end
     end
     if M.yielding() then toWindows("the game's own (it kept showing Windows')", true, io.WantCaptureMouse); return; end
-    local busy = M.sys.busy();
+    local busy = M.sys.busy() or M.buttonBusy();
     if busy then
-        -- the game's (a game menu, an event, a button held); at once out of the world or turning the camera
+        -- the game's (a game menu, an event, a button held); at once out of the world or turning the camera. A button
+        -- only once held M.STEADY: the camera hears of a press a frame or so after it is down, and then hides the
+        -- cursor for a look (Windows' shown meanwhile was the game's finger, a flash)
         local now_ = busy == 'not in the world' or busy == 'looking';
-        toWindows(busy, now_, io.WantCaptureMouse and not now_);
+        toWindows(busy, now_, io.WantCaptureMouse and not now_, busy == 'button held');
+        M.afterLook = busy == 'looking' or nil;
         return;
     end
     local kind;

@@ -1077,6 +1077,105 @@ test('one cursor, steadily: the game showing Windows\' again and again, a state 
     if not ok then error(err, 0); end
 end);
 
+-- Petpal: "when I hold LMB/RMB, my mouse cursor changes to a finger (I think the .dat default...) briefly before it
+-- disappears for the camera panning".
+test("a press to turn the camera never shows the game's cursor: XIHQ's until the look hides it, and at once after", function ()
+    local cursor = require('modules.ui.cursor');
+    local ui = require('modules.ui.init');
+    local imgui = package.loaded['imgui'];
+    local realSys, realIO, realPos, realDL, realMC = cursor.sys, rawget(imgui, 'GetIO'), rawget(imgui, 'GetMousePos'),
+        rawget(imgui, 'GetForegroundDrawList'), rawget(imgui, 'GetMouseCursor');
+    local realHeld, realDraw, realCam = ui.buttonHeld, cursor.drawCursor, package.loaded['modules.camera.init'];
+    local io = { DisplaySize = { x = 1920, y = 1080 }, MouseDrawCursor = false, WantCaptureMouse = false };
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return 700, 400; end);
+    rawset(imgui, 'GetMouseCursor', function () return 0; end);
+    rawset(imgui, 'GetForegroundDrawList', function ()
+        return setmetatable({}, { __index = function () return function () end; end }); end);
+    local drawn = 0;
+    cursor.drawCursor = function (_, kind) drawn = drawn + 1; return kind; end
+    local clock, count, looking, pending, down = 100, 0, false, false, false;
+    cursor.sys = setmetatable({
+        cursorsFile = function () return 'Z:/nowhere/cursors.lua'; end, now = function () return clock; end,
+        front = function () return true; end, windowThread = function () return true; end,
+        showing = function () return count >= 0; end, shapeless = function () return false; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        busy = function () return looking and 'looking' or nil; end, setArrow = function () end },
+        { __index = realSys });
+    ui.buttonHeld = function () return down; end
+    package.loaded['modules.camera.init'] = { pressPending = function () return pending; end,
+        lookActive = function () return looking; end, L = {} };
+    cursor.normalize();
+    cursor.onWindowThread, cursor.wasFront = true, true;
+    cursor.reload();
+    local S = { enabled = true, hover_cursor = false };
+    -- frames at 60 a second; any with Windows' (the game's) cursor showing are counted
+    local game, mine;
+    local function run(n)
+        game, mine = 0, 0;
+        for _ = 1, n do
+            clock = clock + 1 / 60;
+            drawn = 0;
+            cursor.frame(S);
+            if count >= 0 then game = game + 1; end
+            if drawn > 0 then mine = mine + 1; end
+        end
+    end
+    local ok, err = pcall(function ()
+        run(120);
+        eq(game, 0, "settled: XIHQ's arrow, Windows' hidden"); eq(mine, 120);
+        -- the left button down over the world: the camera holds it back, click or drag
+        down, pending = true, true;
+        run(30);
+        eq(game, 0, "left press, not yet a drag: no game cursor"); eq(mine, 30, "XIHQ's stays");
+        -- it moves: a look, the camera hides the cursor (one more step)
+        pending, looking = false, true;
+        count = count - 1;
+        run(30);
+        eq(game, 0, 'turning: hidden'); eq(mine, 0, 'nothing drawn');
+        -- let go: the camera shows it (count 0); XIHQ's back at once, not after a wait
+        down, looking = false, false;
+        count = 0;
+        run(1);
+        eq(game, 0, "let go: XIHQ's at once"); eq(mine, 1);
+        run(60);
+        eq(game, 0, "and after"); eq(mine, 60);
+        -- the right button: down a frame or two before the camera hears of it
+        down = true;
+        run(2);
+        eq(game, 0, 'right press, before the camera has it: no game cursor'); eq(mine, 2);
+        looking = true;
+        count = count - 1;
+        run(20);
+        eq(game, 0, 'right look: hidden');
+        down, looking = false, false;
+        count = 0;
+        run(30);
+        eq(game, 0, "let go a short look: XIHQ's at once"); eq(mine, 30);
+        -- a left click (no drag): XIHQ's throughout
+        down, pending = true, true;
+        run(8);
+        down, pending = false, false;
+        run(30);
+        eq(game, 0, 'a click: no game cursor');
+        -- a button held with no look (over the game's own UI, say): the game's after a moment, as before
+        down = true;
+        run(60);
+        eq(game > 30, true, "held, no look: the game's (" .. game .. ' frames)');
+        down = false;
+        run(90);
+    end);
+    package.loaded['modules.camera.init'] = realCam;
+    cursor.reload();
+    cursor.drawCursor, ui.buttonHeld = realDraw, realHeld;
+    cursor.sys = realSys;
+    cursor.normalize();
+    cursor.onWindowThread = nil;
+    rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
+    rawset(imgui, 'GetMouseCursor', realMC);
+    if not ok then error(err, 0); end
+end);
+
 test("a drawn NPC with no name or one of blanks (scenery: San d'Oria's 1822 at a tree) is no target: not listed, no door near, no hand", function ()
     local realR, realName, realName22 = rawget(entity, 'GetRenderFlags0'), NAMES[20], NAMES[22];
     NAMES[20], NAMES[22] = '', '        ';
