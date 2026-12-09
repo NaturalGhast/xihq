@@ -220,7 +220,7 @@ function M.gap(name)
         M.pending[#M.pending + 1] = rec;
         M.capture(rec);
     end
-    M.toast = { text = M.HINT, at = M.now(), rec = offer and rec or nil };
+    M.toast = { text = M.HINT, at = M.now(), rec = offer and rec or nil, pulse = true };
 end
 
 ---Each frame (after the windows are drawn).
@@ -404,7 +404,12 @@ end
 
 -- ---------------------------------------------------------------- the hint
 
----Draws the hint (top centre, a small window: Report on it takes a click).
+---Where the hint sits: centre, below the target bar (a fraction of the screen's height).
+M.HINT_Y = 0.21;
+M.PULSE_FOR = 1.6;   -- seconds: its frame glows twice as it first shows (an uncovered menu's hint only)
+
+---Draws the hint: an XI:HQ panel, centre-top under the target bar (fades in; an uncovered menu's glows twice), with
+---an icon, the text and Report. Never takes the focus.
 local function drawToast()
     local t = M.toast;
     local wait = M.retakeIn();
@@ -412,31 +417,57 @@ local function drawToast()
     if not t or M.shooting then return; end
     local age = M.now() - t.at;
     if age > M.TOAST_FOR then M.toast = nil; return; end
-    local a = math.min(1, (M.TOAST_FOR - age) / 0.5);
     local imgui = require('imgui');
+    local theme, W = require('modules.ui.theme'), require('modules.ui.widgets');
     local io = imgui.GetIO();
     local ds = io and io.DisplaySize;   -- (an ImVec2: .x, .y)
     local dw, dh = ds and tonumber(ds.x), ds and tonumber(ds.y);
     if not dw or dw <= 0 then return; end
-    imgui.SetNextWindowPos({ dw / 2, dh * 0.16 }, ImGuiCond_Always, { 0.5, 0 });
-    imgui.SetNextWindowBgAlpha(0.7 * a);
+    local s = theme.s or 1;
+    local label;
+    if t.rec and not t.rec.reported then
+        local key = M.padKey and M.padKey();   -- (controller mode: the button that opens it)
+        label = key and key ~= '' and ('Report (' .. key .. ')') or 'Report';
+    end
+    local pad, icon, gap = 16 * s, 24 * s, 12 * s;
+    local tw, th = W.measure(t.text, 16);
+    local bw, bh = label and (W.measure(label, 14) + 32 * s) or 0, 30 * s;
+    local w = pad + icon + gap + tw + (label and (gap * 1.5 + bw) or 0) + pad;
+    local h = math.max(icon, th, label and bh or 0) + pad * 1.25;
+    local x0, y0 = math.floor(dw / 2 - w / 2), math.floor(dh * M.HINT_Y);
+    local a = math.max(0.01, math.min(1, age / 0.25, (M.TOAST_FOR - age) / 0.5));   -- fades in, and out
+    imgui.SetNextWindowPos({ x0, y0 }, ImGuiCond_Always);
+    imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     local flags = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoSavedSettings or 0,
-        ImGuiWindowFlags_NoFocusOnAppearing or 0, ImGuiWindowFlags_NoNav or 0, ImGuiWindowFlags_AlwaysAutoResize or 0,
-        ImGuiWindowFlags_NoMove or 0);
-    local function body()
+        ImGuiWindowFlags_NoFocusOnAppearing or 0, ImGuiWindowFlags_NoNav or 0, ImGuiWindowFlags_NoMove or 0,
+        ImGuiWindowFlags_NoBackground or 0, ImGuiWindowFlags_NoScrollbar or 0);
+    imgui.PushStyleVar(ImGuiStyleVar_Alpha, a);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    local ok, err = pcall(function ()
         if imgui.Begin('###xihq_menugap_hint', { true }, flags) then
-            imgui.TextColored({ 1, 1, 1, a }, t.text);
-            if t.rec and not t.rec.reported then
-                imgui.SameLine();
-                local key = M.padKey and M.padKey();   -- (controller mode: the button that opens it)
-                local label = key and key ~= '' and ('Report (' .. key .. ')') or 'Report';
-                if imgui.SmallButton(label .. '##xihq_menugap') then M.toast = nil; M.open(t.rec); end
+            local dl = imgui.GetWindowDrawList();
+            theme.panel(dl, x0, y0, x0 + w, y0 + h);
+            if t.pulse and age < M.PULSE_FOR then   -- the attention cue: its frame glows, twice
+                local g = 0.5 - 0.5 * math.cos(age / (M.PULSE_FOR / 2) * 2 * math.pi);
+                dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x0 + w + 1 * s, y0 + h + 1 * s },
+                    theme.u32(theme.C.accent, 0.9 * g), 7 * s, 0, 2.5 * s);
+            end
+            -- the icon: a gold "!" in a ring
+            local cx, cy, r = x0 + pad + icon / 2, y0 + h / 2, icon / 2;
+            dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.12, 0.10, 0.06 }, 0.95), 24);
+            dl:AddCircle({ cx, cy }, r, theme.u32(theme.C.accent), 24, 1.5 * s);
+            local _, eh = W.measure('!', 16, true);
+            W.textCentre(dl, cx, cy - eh / 2, '!', theme.C.accent, 16, true);
+            W.text(dl, x0 + pad + icon + gap, y0 + (h - th) / 2, t.text, theme.C.text, 16);
+            if label then
+                imgui.SetCursorScreenPos({ x0 + w - pad - bw, y0 + (h - bh) / 2 });
+                if W.button('##xihq_menugap_report', label, bw, bh) then M.toast = nil; M.open(t.rec); end
             end
         end
         imgui.End();
-    end
-    local ok, theme = pcall(require, 'modules.ui.theme');   -- XI:HQ's face, at its size (else ImGui's own)
-    if ok and theme.withFont and theme.font then theme.withFont(17, false, body); else body(); end
+    end);
+    imgui.PopStyleVar(2);
+    if not ok then error(err, 0); end
 end
 
 ---The pad's "To the open windows" while the hint offers Report: the report window (true), else nil.
