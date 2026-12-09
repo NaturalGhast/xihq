@@ -848,6 +848,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.padask').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running
+    pcall(require('lib.offthread').tick);   -- browser links opened on a thread of their own: their answers
     -- the game's Screen Edge Panning kept off while XIHQ is on (modules/camera/native)
     if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() then
         local okE, turned = pcall(require('modules.camera.native').tick, xui.settings.camera);

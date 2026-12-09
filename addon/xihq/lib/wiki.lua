@@ -133,17 +133,17 @@ M.poll  = function (h) return require('lib.update').poll(h); end
 M.kill  = function (h) require('lib.update').kill(h); end
 M.close = function (h) require('lib.update').close(h); end
 ---Opens an address in the system's browser (Wine: its own browser bridge, winebrowser).
-M.browser = function (url)
-    local ffi = require('ffi');
-    pcall(ffi.cdef, 'void* xihq_wk_ShellExecuteA(void* hwnd, const char* op, const char* file, const char* params, const char* dir, int show) __asm__("ShellExecuteA");');
-    local okL, shell = pcall(ffi.load, 'shell32');
-    if not okL then return false; end
-    local r = shell.xihq_wk_ShellExecuteA(nil, 'open', url, nil, nil, 1);   -- SW_SHOWNORMAL
-    return (tonumber(ffi.cast('intptr_t', r)) or 0) > 32;
+---On a thread of its own (lib/offthread): a slow browser start never holds the game. failed() is called later
+---if the shell couldn't open it.
+M.browser = function (url, failed)
+    return require('lib.offthread').shell(url, nil, 1, function (ok)   -- SW_SHOWNORMAL
+        if not ok and failed then failed(); end
+    end) == true;
 end
 
 function M.toBrowser(url)
-    if not M.browser(url) then M.say("Couldn't open the browser."); return false; end
+    local function failed() M.say("Couldn't open the browser."); end
+    if not M.browser(url, failed) then failed(); return false; end
     return true;
 end
 

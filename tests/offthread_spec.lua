@@ -39,7 +39,54 @@ end
 
 test('the code is the x86 that was run in a 32-bit process', function ()
     local hex = ot.CODE:gsub('.', function (c) return ('%02X'):format(c:byte()); end);
-    eq(hex, '568B7424088B4E04E307FF748E044975F9FF16894630FF5634894638' .. '8B46305EC20400');
+    eq(hex, '568B742408' .. '8B463C85C074066A066A00FFD0' .. '8B4E04E307FF748E044975F9FF16894630'
+        .. 'FF5634894638' .. '837E40007403FF5640' .. '8B46305EC20400');
+end);
+
+test('go: COM only when asked (the shell wants it)', function ()
+    fresh();
+    ot.go(ot.new(), 'k', 'F', {});
+    local w = ffi.cast('uint32_t*', threads[1].param);
+    eq(w[15], 0); eq(w[16], 0);
+    ot.go(ot.new(), 'k', 'F', {}, true);
+    w = ffi.cast('uint32_t*', threads[2].param);
+    eq(w[15], 0x1000, 'CoInitializeEx'); eq(w[16], 0x1000, 'CoUninitialize');
+end);
+
+test('shell: ShellExecuteExA with COM, the answer on the game\'s thread later; none while it runs', function ()
+    fresh();
+    ot.pending = {};
+    local got;
+    eq(ot.shell('https://x.test/a', nil, 1, function (ok, err) got = { ok, err }; end), true);
+    local w = ffi.cast('uint32_t*', threads[1].param);
+    eq(w[1], 1, 'one argument: the struct');
+    eq(w[15] ~= 0, true, 'COM');
+    local s = ffi.cast('xihq_ot_SEI*', keep[1]);   -- the first memory the call asked for
+    eq(s.cbSize, ffi.sizeof('xihq_ot_SEI')); eq(s.cbSize, ffi.abi('32bit') and 60 or 112, "SHELLEXECUTEINFOA's size");
+    eq(s.fMask, 0x500, 'NOASYNC, no error boxes');
+    eq(s.nShow, 1);
+    eq(ffi.string(s.lpVerb), 'open'); eq(ffi.string(s.lpFile), 'https://x.test/a');
+    eq(s.lpParameters == nil, true);
+    ot.tick();
+    eq(got, nil, 'still opening');
+    w[12], w[14] = 0, 1155;
+    ended = true;
+    ot.tick();
+    eq(got[1], false); eq(got[2], 1155);
+    eq(#ot.pending, 0);
+    ended = false;
+    ot.shell('https://x.test/b', nil, 1, function (ok) got = ok; end);
+    w = ffi.cast('uint32_t*', threads[2].param);
+    w[12] = 1; ended = true;
+    ot.tick();
+    eq(got, true);
+end);
+
+test('shell: not a 32-bit process: false, nothing pending', function ()
+    fresh(false);
+    ot.pending = {};
+    eq(ot.shell('https://x.test/', nil, 1), false);
+    eq(#ot.pending, 0);
 end);
 
 test('go: the block holds the function, the count, the arguments in order, and GetLastError', function ()

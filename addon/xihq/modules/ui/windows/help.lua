@@ -30,18 +30,11 @@ local CODE_BG = { 0, 0, 0, 0.35 };
 
 -- ---------------------------------------------------------------- the browser
 
-local ffi = require('ffi');
-pcall(ffi.cdef, [[
-    void* ShellExecuteA(void* hwnd, const char* op, const char* file, const char* params, const char* dir, int show);
-]]);
-
----Opens a web address in the browser (under Wine, ShellExecute hands it to winebrowser: the system's own).
+---Opens a web address in the browser (under Wine, the shell hands it to winebrowser: the system's own), on a
+---thread of its own (lib/offthread): a slow browser start never holds the game.
 M.openUrl = function (url)
     if not tostring(url):match('^https?://') then return false; end
-    local okL, shell = pcall(ffi.load, 'shell32');
-    if not okL then return false; end
-    local ok, r = pcall(shell.ShellExecuteA, nil, 'open', url, nil, nil, 1);   -- 1: SW_SHOWNORMAL
-    return ok and (tonumber(ffi.cast('intptr_t', r)) or 0) > 32;
+    return require('lib.offthread').shell(url, nil, 1) == true;   -- 1: SW_SHOWNORMAL
 end
 
 -- ---------------------------------------------------------------- navigation
