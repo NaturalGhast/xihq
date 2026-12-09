@@ -62,7 +62,7 @@ end
 
 M.def = {
     id = 'others', title = 'Other Add-ons', w = 440, h = 300, x = 0.36, y = 0.22, resizable = false, draw = draw,
-    visible = function () return others.asking ~= nil; end,
+    visible = function () return others.asking ~= nil and require('modules.ui.prompts').mayShow('others'); end,
 };
 
 ---Each frame: opened when others asks, closed when it no longer does. Closed by the player (X, Esc) while
@@ -70,6 +70,8 @@ M.def = {
 function M.sync()
     local wm = M.wm;
     if not wm or not wm.defs.others then return; end
+    -- not settled in the world (logging out, a zone, the game closing): hidden, its question kept (modules/ui/prompts)
+    if require('modules.ui.prompts').hold(wm, 'others') then shownFor = nil; return; end
     local asking = others.asking;
     if asking and asking ~= shownFor then
         if shownFor and not wm.isOpen('others') then   -- the player closed it: kept

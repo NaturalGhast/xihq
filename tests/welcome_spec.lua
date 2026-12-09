@@ -150,6 +150,7 @@ end);
 test('the load\'s prompts one at a time: clash first, then controls, then the welcome', function ()
     package.loaded['modules.ui.prompts'] = nil;
     local p = require('modules.ui.prompts');
+    p.settled = true;
     local up = { others = false, unsupported = false, welcome = false };
     for id in pairs(up) do p.asking[id] = function () return up[id]; end end
     eq(p.current(), nil, 'none');

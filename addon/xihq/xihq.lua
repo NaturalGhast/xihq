@@ -211,6 +211,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         pcall(require('modules.ui.welcome').settingsChanged, s);
         pcall(require('modules.pad.wire').settingsChanged, s);
         pcall(require('modules.ui.confirmask').reset);
+        pcall(require('modules.ui.prompts').reset);   -- (the defaults at logout too) settled again before any asks
     end
     settings.save();
 end);
@@ -478,7 +479,8 @@ ashita.events.register('load', 'xihq_load', function ()
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
-    pcall(require('modules.ui.confirmask').unload);   -- the Confirm Key prompt never shows while going
+    -- the load's prompts never show while going (their windows closed, the questions not answered)
+    pcall(require('modules.ui.prompts').unload, require('modules.ui.wm'));
     pcall(safemode.unload);
     pcall(require('lib.update').unload);
     pcall(function () require('lib.serverprofile').save(); end);   -- what was learned on this server
@@ -749,6 +751,14 @@ end);
 local function xihqWindows()
     return rawget(xui.settings, 'classic') ~= true and xui.settings.ui.enabled ~= false;
 end
+-- The load's prompts (modules/ui/prompts) ask and show only once settled: in the world with a character's
+-- settings, XIHQ's windows on, not between zones, not logging out (XIHQ's box or the game's countdown).
+require('modules.ui.prompts').free = function ()
+    if not (xihqWindows() and gamestate.loggedIn() and gamestate.playerName() ~= '') then return false; end
+    if require('modules.ui.zoning').zoning() then return false; end
+    local okL, lo = pcall(require, 'modules.ui.logout');
+    return not (okL and lo.phase ~= nil);
+end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
     beat.tick();
@@ -807,16 +817,15 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.others').sync);
     -- another server: the first time, the prompt about movement and camera modes (modules/unsupported)
     local prompts = require('modules.ui.prompts');   -- (the load's prompts one at a time: clash, controls, welcome)
-    pcall(gate.tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('unsupported'));
+    pcall(prompts.tick);   -- settled in the world (none asks or shows before)
+    pcall(gate.tick, prompts.ready('unsupported'));
     pcall(require('modules.ui.windows.unsupported').sync);
     -- the first load: XIV's look to import and a theme (modules/ui/welcome), after those
-    pcall(require('modules.ui.welcome').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('welcome'));
+    pcall(require('modules.ui.welcome').tick, prompts.ready('welcome'));
     pcall(require('modules.ui.windows.welcome').sync);
-    -- (in the world with a character's settings, not between zones: never at logout, where the settings switch)
-    pcall(require('modules.ui.confirmask').tick, xihqWindows() and gamestate.loggedIn() and gamestate.playerName() ~= ''
-        and not require('modules.ui.zoning').zoning() and not prompts.ahead('confirm'));
+    pcall(require('modules.ui.confirmask').tick, prompts.ready('confirm'));
     pcall(require('modules.ui.windows.confirmask').sync);
-    pcall(require('modules.ui.xiuiimport').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('xiui'));
+    pcall(require('modules.ui.xiuiimport').tick, prompts.ready('xiui'));
     pcall(require('modules.ui.windows.xiuiimport').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running

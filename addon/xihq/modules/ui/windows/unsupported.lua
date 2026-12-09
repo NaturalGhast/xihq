@@ -61,6 +61,8 @@ M.def = {
 function M.sync()
     local wm = M.wm;
     if not wm or not wm.defs.unsupported then return; end
+    -- not settled in the world (logging out, a zone, the game closing): hidden, its question kept (modules/ui/prompts)
+    if require('modules.ui.prompts').hold(wm, 'unsupported') then shownFor = nil; return; end
     local asking = gate.asking;
     if asking and asking ~= shownFor then
         shownFor = asking;

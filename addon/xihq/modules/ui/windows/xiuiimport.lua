@@ -106,6 +106,8 @@ M.def = {
 function M.sync()
     local wm = M.wm;
     if not wm or not wm.defs.xiuiimport then return; end
+    -- not settled in the world (logging out, a zone, the game closing): hidden, its question kept (modules/ui/prompts)
+    if require('modules.ui.prompts').hold(wm, 'xiuiimport') then shownFor = nil; return; end
     local asking = xi.asking;
     if asking and asking ~= shownFor then
         shownFor = asking;

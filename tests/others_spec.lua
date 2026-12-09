@@ -365,6 +365,7 @@ function wm.open(id) wm.open_[id] = true; end
 function wm.close(id) wm.open_[id] = nil; end
 function wm.state(id) return { open = wm.open_[id] }; end
 win.register(wm);
+require('modules.ui.prompts').settled = true;   -- settled in the world (modules/ui/prompts)
 local function draw() win.def.draw({ x = 0, y = 0, w = 440, s = 1 }); end
 
 test('the prompt opens when asked, and its buttons answer', function ()
