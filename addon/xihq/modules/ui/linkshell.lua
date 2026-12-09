@@ -594,7 +594,10 @@ function M.packet_in(e)
         local slot = P.r8(s, 0x04);
         if slot ~= 1 and slot ~= 2 then return; end
         local idx, bag = P.r8(s, 0x05), P.r8(s, 0x06);
+        local was = M.at[slot];
         M.at[slot] = idx ~= 0 and { bag = bag, index = idx } or nil;
+        -- another shell, or none: the old shell's message goes
+        if idx == 0 or not was or was.bag ~= bag or was.index ~= idx then M.msgs[slot] = nil; end
         M.forget();
         log('linkshell: slot %d: %s', slot, idx ~= 0 and ('bag %d index %d'):format(bag, idx) or 'none');
     elseif e.id == 0x0CC then

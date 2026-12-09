@@ -318,6 +318,13 @@ test('message: loaded and posted (0x0CC), a result, none at all', function ()
     ls.askMsg(1);
     G.now = G.now + ls.MSG_WAIT + 0.1; ls.msgTick();
     eq(ls.msgs[1].got, true, 'settled'); eq(ls.msgs[1].text, '', 'no message'); eq(ls.msgs[1].busy, false, 'not waiting');
+    -- unequipped or kicked (0x0E0 with no item): the old message goes; the same item again keeps it
+    ls.packet_in({ id = 0x0E0, data = str({ 0xE0, 0x04, 0, 0, 2, 4, 0, 0 }) });
+    ls.packet_in({ id = 0x0CC, data = msgPacket(2, 2, 'Old', 'Petpal', 1) });
+    ls.packet_in({ id = 0x0E0, data = str({ 0xE0, 0x04, 0, 0, 2, 4, 0, 0 }) });
+    eq(ls.msgs[2].text, 'Old', 'same shell: kept');
+    ls.packet_in({ id = 0x0E0, data = str({ 0xE0, 0x04, 0, 0, 2, 0, 0, 0 }) });
+    eq(ls.msgs[2], nil, 'none worn: gone');
 end);
 
 -- ---------------------------------------------------------------- the game's commands
