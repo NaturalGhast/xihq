@@ -31,13 +31,13 @@ local SPAWN_MOB, SPAWN_PET = 0x10, 0x100;
 
 local function mm() return AshitaCore:GetMemoryManager(); end
 
--- Where the drawn model stands (x, height, y), taken only while it agrees with the entity's place (the entity's
--- own is where the game predicts it, ahead of the model while it runs). Everyone: where the model is drawn
--- (+0x678); doors, lifts and lamps: the model's own place (+0x34), which is theirs. (Both offsets as TargetRing
--- has them: Broguypal's FFXIV-inspired target ring for Windower, BSD 3-Clause.) M.posFrom = 'model': +0x34 for
--- everyone (/xihq targetmark pos, to compare).
+-- Where the drawn model stands (x, height, y), taken only while it agrees with the entity's place: the model's own
+-- place (+0x34). M.posFrom = 'render' (/xihq targetmark pos, to compare): where TargetRing (Broguypal's
+-- FFXIV-inspired target ring for Windower, BSD 3-Clause) has the model drawn (+0x678), doors and lifts still
+-- +0x34. Not the default: read in game, +0x678 stood 0.14 to 0.45 yalms off a standing target's feet (a Galka,
+-- a Tarutaru NPC) where +0x34 and the entity's own agreed, and on a door it held no place at all.
 M.MODEL_POS, M.RENDER_POS = 0x34, 0x678;
-M.posFrom = 'render';
+M.posFrom = 'model';
 local THING_TYPES = { [3] = true, [4] = true };   -- (as M.OBJECT_TYPES, below)
 local function readAt(actor, off)
     local okR, mx, mz, my = pcall(function ()
