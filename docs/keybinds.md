@@ -1,7 +1,8 @@
 # Key binds
 
 Every control XI:HQ knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
-the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar slots and jump. A
+the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar slots and jump. Each
+control has two keys, **Primary** and **Secondary**, and both work. A
 gamepad's buttons are set on their own page: see [Controller](controller.md#changing-buttons).
 
 <!-- screenshot: XIHQ Configuration, Keys & Mouse > Keybinds, a key button reading "Press a key..." and the note under the preset -->
@@ -73,12 +74,22 @@ them under Configuration > Party & Targeting > Targeting.
 ## Common tasks
 
 **Change a key**
-1. On the Keybind page, click the control's key button. It reads **Press a key...**.
+1. On the Keybind page, click the control's key button, under **Primary** or **Secondary**. It reads **Press a key...**.
 2. Press the new key. Hold **Ctrl**, **Alt** or **Shift** with it for a combination (Alt+X, Ctrl+1).
-3. **Esc** keeps the old key. **Backspace** or **Delete** clears it, so the control has no key.
+3. **Esc** keeps the old key. **Backspace** or **Delete** clears that slot. So does a right-click on it
+   (controller: **X**).
 
-If another control was on that key, it loses it, and a note under the preset says which. The key you
-press to pick a bind does nothing else, in the game or in XI:HQ, until you let it go.
+A key does one thing. If another control (or this control's other slot) was on it, it loses it, and a note
+under the preset says which. The key you press to pick a bind does nothing else, in the game or in XI:HQ,
+until you let it go.
+
+**Two keys for one control**
+- Put the second key under **Secondary**. Both work; holding both still counts once.
+- Secondary is empty to start. Keys you had before stay under Primary.
+- Example, the camera on the arrow keys and on I J K L: give *Camera up*, *left*, *down* and *right* the
+  Secondary keys I, J, K and L. I and J are the Inventory and the Journal to start, so they lose those
+  keys. Ctrl+I still opens the Inventory, or give it another key.
+- **Start from** clears both slots.
 
 **Start from a layout**
 - **Start from** puts every control back on one layout's keys and clears your changes:
@@ -110,7 +121,8 @@ press to pick a bind does nothing else, in the game or in XI:HQ, until you let i
 - In the game's own menus and in events, every key is the game's. The arrow keys move its cursor there.
 - **Ctrl+Shift+X** works even with XI:HQ's keys off, in menus and in events, so you can always get back.
 - Where a control has moved off the game's key, the Keybind page shows the game's key beside it
-  (`game: J`).
+  (`game: J`), or in its tooltip when the name is long.
+- A hotbar slot shows its Primary key, or its Secondary when Primary is empty.
 
 ## Limits
 

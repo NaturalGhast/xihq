@@ -139,7 +139,7 @@ function M.locked() return M.S and rawget(M.S, 'lock') == true; end
 
 local function keyLabel(bar, n)
     if not M.keys then return ''; end
-    local k = M.keys.keyFor(('hb%d_%d'):format(bar, n));
+    local k = (M.keys.keyShown or M.keys.keyFor)(('hb%d_%d'):format(bar, n));
     return dik.short(k);   -- FFXIV's: '1', 'c1' (Ctrl), 'a1' (Alt), 's1' (Shift)
 end
 

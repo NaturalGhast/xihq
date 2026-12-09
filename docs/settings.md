@@ -48,7 +48,7 @@ Your settings carry over from older versions as they were. The `/xihq` commands 
 
 | Page | Settings |
 | --- | --- |
-| Keybinds | Use these keys, the layout to start from (`/xihq keys wow\|game`), turn speed, jumping with the /jump emote (`/xihq jump emote`), every key. See [Keybinds](keybinds.md). |
+| Keybinds | Use these keys, the layout to start from (`/xihq keys wow\|game`), turn speed, jumping with the /jump emote (`/xihq jump emote`), every key (Primary and Secondary). See [Keybinds](keybinds.md). |
 | Mouse & Cursor | Click someone to target them, hover cursors (`/xihq cursor hover`), click to target self (`/xihq target self`), the cursor's size (`/xihq cursor size`), the game's cursor (for cursor mods). With the game's cursor on and hover cursors off, the cursor is always the game's own. |
 | Camera | Mouselook (`/xihq camera on\|off`) and its buttons, the camera in battle and in dialogues. See [Camera and jump](camera-and-jump.md). |
 | Camera Feel | Sensitivity, inverting, the lowest and highest angles, zoom, camera height. |

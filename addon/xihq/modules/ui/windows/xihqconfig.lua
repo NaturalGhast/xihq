@@ -352,27 +352,48 @@ function C.keyList(ctx)
     local s, dl = theme.s, ctx.dl;
     local k = M.ctx.settings.keys;
     local keys = require('modules.keys.init');
-    note(ctx, 'Click a key, then press the new one. Esc cancels; Backspace clears.');
+    note(ctx, 'Click a key, then press the new one. Esc cancels; Backspace or right-click clears.');
     if keys.captureNote then note(ctx, keys.captureNote, theme.C.accent); end
     local showAll = get(k, 'show_all') == true;
+    local gap = 8 * s;
+    local bw = math.floor(math.min(140 * s, (ctx.cw - gap) / 2));
+    local slots = keys.SLOTS or 1;
     for _, group in ipairs(keys.GROUPS) do
         heading(ctx, group);
+        W.textCentre(dl, ctx.cx + bw / 2, ctx.y, 'Primary', theme.C.dim, 12);
+        if slots > 1 then W.textCentre(dl, ctx.cx + bw + gap + bw / 2, ctx.y, 'Secondary', theme.C.dim, 12); end
+        ctx.y = ctx.y + 18 * s;
         for _, a in ipairs(keys.ACTIONS) do
             if a.group == group and keys.listed(a, showAll) then
-                local y = label(ctx, a.label);
                 local native = a.native and a.native[1];
                 local extra;
                 if a.own == 'dynamic' and keys.isOwn(a) then
                     extra = a.id == 'menu' and 'opens the System menu' or 'next enemy, Shift: back';
-                elseif native and keys.keyFor(a.id) ~= native then
+                elseif native and keys.keyFor(a.id) ~= native and keys.keyFor(a.id, 2) ~= native then
                     extra = ('game: %s%s'):format(a.shift and 'Shift+' or '', dik.name(native));
                 end
-                imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
                 local held = keys.movementHeld(a.id);   -- movement mode off on this server: the game's key
                 if held then extra = 'movement mode off'; end
-                local text = keys.capturing == a.id and 'Press a key...' or dik.name(keys.keyFor(a.id));
-                if W.button('##xckey_' .. a.id, text, 140 * s, 28 * s) and not held then keys.startCapture(a.id); end
-                if extra then W.text(dl, ctx.cx + 150 * s, y + 9 * s, extra, theme.C.dim, 12); end
+                -- the note beside the label when it fits; else in the label's tooltip
+                local fits = extra and ctx.x + 28 * s + W.measure(a.label, 14) + W.measure(extra, 12) <= ctx.cx - 10 * s;
+                local y = label(ctx, a.label, (extra and not fits) and extra or nil);
+                if fits then W.textRight(dl, ctx.cx - 10 * s, y + 9 * s, extra, theme.C.dim, 12); end
+                for slot = 1, slots do
+                    imgui.SetCursorScreenPos({ ctx.cx + (slot - 1) * (bw + gap), y + 3 * s });
+                    local busy = keys.capturing == a.id and (keys.captureSlot or 1) == slot;
+                    local key = keys.keyFor(a.id, slot);
+                    local text = busy and 'Press a key...' or (key ~= 0 and dik.name(key) or '-');
+                    if W.button(('##xckey_%s%s'):format(a.id, slot == 1 and '' or '_2'), text, bw, 28 * s, held) then
+                        keys.startCapture(a.id, slot);
+                    end
+                    if not held then
+                        W.padOffer(0, 'Change');
+                        if key ~= 0 and not busy then
+                            W.padOffer(1, 'Clear');
+                            if imgui.IsItemClicked(1) then keys.assign(a.id, 0, slot); end
+                        end
+                    end
+                end
                 ctx.y = y + ROW * s;
             end
         end

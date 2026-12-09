@@ -101,7 +101,8 @@ local RED, RED_LIGHT = { 0.50, 0.09, 0.07 }, { 0.70, 0.18, 0.12 };
 ---A keybind's name ('' when it has none). key: the bind's id.
 function M.keyName(key)
     local keys = hud().keys;
-    local k = key and keys and keys.keyFor and keys.keyFor(key) or 0;
+    local f = keys and (keys.keyShown or keys.keyFor);
+    local k = key and f and f(key) or 0;
     if not k or k == 0 then return ''; end
     return require('modules.keys.dik').name(k);
 end

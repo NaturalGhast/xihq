@@ -195,8 +195,10 @@ M.winKeys = function ()
     local out = {};
     for _, a in ipairs(keys.ACTIONS) do
         if a.id:sub(1, 4) == 'win_' and keys.isOwn(a) then
-            local k = keys.keyFor(a.id);
-            if k and k > 0 and k < 256 then out[k] = a.id; end
+            for slot = 1, keys.SLOTS or 1 do
+                local k = keys.keyFor(a.id, slot);
+                if k and k > 0 and k < 256 then out[k] = a.id; end
+            end
         end
     end
     return out;

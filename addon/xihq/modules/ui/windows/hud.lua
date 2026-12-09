@@ -1603,7 +1603,8 @@ local function drawMenuBar(win)
         if open then dl:AddRect({ x, y }, { x + size, y + size }, theme.u32(theme.C.accent, 0.8), 5 * s, 0, 1.5 * s); end
         GLYPH[b.id](dl, x + size / 2, y + size / 2, size / 2, theme.u32((hover or open) and theme.C.accent or theme.C.text), s);
         if hover then
-            local k = b.key and M.keys and M.keys.keyFor(b.key) or 0;
+            local f = M.keys and (M.keys.keyShown or M.keys.keyFor);
+            local k = b.key and f and f(b.key) or 0;
             W.tip({ { b.label, theme.C.title, 14, true }, k ~= 0 and { 'Key: ' .. require('modules.keys.dik').name(k), theme.C.dim, 12 } or '' });
         end
         if imgui.IsItemClicked(0) then b.act(); end

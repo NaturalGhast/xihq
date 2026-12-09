@@ -15,6 +15,9 @@
 * Shift-clicks), unless Shift+that key is a bind of its own. The game never sees a bind's key; for one of
 * its own controls on a Ctrl/Alt/Shift bind it sees the control's key alone.
 *
+* Each control has two keys, both live: Primary (S.binds, as ever) and Secondary (S.binds2, none to start). A key
+* is on one slot of one control at a time: putting it on another takes it from the first.
+*
 * "always" controls (XIHQ on / off) work while XIHQ's keys are off too, menus and events included.
 *
 * "Turn" is XIHQ's own control: it turns the character and the camera (as A/D do in WoW). While the
@@ -150,15 +153,33 @@ function M.listed(a, showAll)
     local preset = S and rawget(S, 'preset') or 'game';
     if M.movementOk() ~= true then preset = 'game'; end
     if pair == (M.PRESET_PAIR[preset] or 'move') then return true; end
-    local b = S and rawget(S, 'binds');
-    for id, p in pairs(M.PAIRS) do
-        if p == pair and b and (tonumber(rawget(b, id)) or 0) ~= 0 then return true; end
+    for _, t in ipairs({ S and rawget(S, 'binds'), S and rawget(S, 'binds2') }) do
+        for id, p in pairs(M.PAIRS) do
+            if p == pair and type(t) == 'table' and (tonumber(rawget(t, id)) or 0) ~= 0 then return true; end
+        end
     end
     return false;
 end
 
----The key a control is on now (0: none).
-function M.keyFor(id)
+M.SLOTS = 2;   -- Primary and Secondary
+local TABLE = { 'binds', 'binds2' };
+
+---Your keys for a slot (S.binds, S.binds2), made if missing.
+local function slotTable(slot)
+    local name = TABLE[slot] or 'binds';
+    local t = rawget(S, name);
+    if type(t) ~= 'table' then t = {}; S[name] = t; end
+    return t;
+end
+
+---The key a control is on now (0: none). slot 2: its Secondary key (none to start; none while movement is held).
+function M.keyFor(id, slot)
+    if (slot or 1) ~= 1 then
+        if gated(id) then return 0; end
+        local t = S and rawget(S, 'binds2');
+        local own = type(t) == 'table' and rawget(t, id) or nil;
+        return tonumber(own) or 0;
+    end
     if gated(id) then
         local g = M.PRESETS.game.keys[id];
         if g ~= nil then return g; end
@@ -173,13 +194,26 @@ function M.keyFor(id)
     local a = M.byId[id];
     if a.key ~= nil then
         -- a default gives way to a key you put another control on yourself (a default new since you did)
-        local b = S and rawget(S, 'binds');
-        if a.key ~= 0 and type(b) == 'table' then
-            for other, k in pairs(b) do if other ~= id and k == a.key then return 0; end end
+        if a.key ~= 0 then
+            for _, name in ipairs(TABLE) do
+                local b = S and rawget(S, name);
+                if type(b) == 'table' then
+                    for other, k in pairs(b) do
+                        if k == a.key and (other ~= id or name ~= 'binds') then return 0; end
+                    end
+                end
+            end
         end
         return a.key;
     end
     return a.native and a.native[1] or 0;
+end
+
+---The key to show for a control (its Primary, else its Secondary; 0: none).
+function M.keyShown(id)
+    local k = M.keyFor(id);
+    if k and k ~= 0 then return k; end
+    return M.keyFor(id, 2);
 end
 
 M.ownActive = function () return false; end   -- set by XIHQ: true while its windows/targeting take a control
@@ -197,9 +231,10 @@ M.changed = {};        -- keys whose meaning changed (their window/buffered even
 
 -- What the game sees for the binds hit (a list of map entries).
 local function outputs(hits, steering)
-    local out, turn = {}, 0;
+    local out, turn, seen = {}, 0, {};
     for _, m in ipairs(hits) do
-        do
+        if not seen[m.action] then   -- (a control's two keys held at once: still one control)
+            seen[m.action] = true;
             local a = m.action;
             if m.own then
                 -- XIHQ's: the game sees nothing
@@ -225,11 +260,15 @@ function M.rebuild()
     if not S then return; end
     for _, a in ipairs(M.ACTIONS) do
         for _, g in ipairs(a.native or a.steer or {}) do managed[g] = true; end
-        local k = M.keyFor(a.id);
-        if k and k ~= 0 then
-            local base, mods = dik.split(k);
-            if mods == 0 then managed[base] = true; end
-            map[#map + 1] = { key = k, base = base, mods = mods, action = a, own = M.isOwn(a) };
+        local first;
+        for slot = 1, M.SLOTS do
+            local k = M.keyFor(a.id, slot);
+            if k and k ~= 0 and k ~= first then
+                first = first or k;
+                local base, mods = dik.split(k);
+                if mods == 0 then managed[base] = true; end
+                map[#map + 1] = { key = k, base = base, mods = mods, action = a, own = M.isOwn(a) };
+            end
         end
     end
     -- A key whose output, pressed alone, is not itself has a new meaning.
@@ -658,9 +697,9 @@ end
 local before = {};
 local modOnly;   -- a modifier pressed with nothing else yet: let go alone, it is the key itself
 
----Starts listening for the next key press for a control.
-function M.startCapture(id)
-    M.capturing, M.captureNote = id, nil;
+---Starts listening for the next key press for a control (slot 2: its Secondary key).
+function M.startCapture(id, slot)
+    M.capturing, M.captureSlot, M.captureNote = id, slot or 1, nil;
     before, modOnly = {}, nil;
 end
 
@@ -682,7 +721,7 @@ function M.capture(p)
             if key == dik.ESC then
                 M.captureNote = 'Kept as it was.';
             else
-                M.assign(id, (key == dik.BACKSPACE or key == dik.DELETE) and 0 or (key + held));
+                M.assign(id, (key == dik.BACKSPACE or key == dik.DELETE) and 0 or (key + held), M.captureSlot);
             end
             break;
         end
@@ -691,20 +730,23 @@ function M.capture(p)
     for k = 0, 255 do p[k] = 0; end   -- the game sees nothing while a key is being picked
 end
 
----Puts a control on a key (0: none); another control on that key loses it.
-function M.assign(id, key)
-    S.binds = S.binds or {};
+---Puts a control on a key (0: none) in a slot (1: Primary, 2: Secondary); whatever else was on that key loses it
+---(another control's slot, or this one's other slot).
+function M.assign(id, key, slot)
+    slot = (slot == 2) and 2 or 1;
     local moved;
     if key ~= 0 then
         for _, a in ipairs(M.ACTIONS) do
-            if a.id ~= id and M.keyFor(a.id) == key then
-                S.binds[a.id] = 0;
-                moved = a.label;
+            for sl = 1, M.SLOTS do
+                if not (a.id == id and sl == slot) and M.keyFor(a.id, sl) == key then
+                    slotTable(sl)[a.id] = 0;
+                    if a.id ~= id then moved = a.label; end
+                end
             end
         end
     end
-    S.binds[id] = key;
-    M.captureNote = moved and ('%s is on %s now; %s has no key.'):format(M.byId[id].label, dik.name(key), moved) or nil;
+    slotTable(slot)[id] = key;
+    M.captureNote = moved and ('%s is on %s now; %s lost it.'):format(M.byId[id].label, dik.name(key), moved) or nil;
     M.rebuild();
     if M.saved then M.saved(); end
 end
@@ -738,6 +780,7 @@ function M.setTabMod(id)
     for _, k in pairs(want) do if k ~= 0 then taken[k] = true; end end
     for _, a in ipairs(M.ACTIONS) do
         if want[a.id] == nil and taken[M.keyFor(a.id)] then S.binds[a.id] = 0; end
+        if taken[M.keyFor(a.id, 2)] then slotTable(2)[a.id] = 0; end
     end
     for aid, k in pairs(want) do S.binds[aid] = k; end
     M.rebuild();
@@ -747,7 +790,7 @@ end
 ---Back to a preset's keys.
 function M.usePreset(name)
     S.preset = name;
-    S.binds = {};
+    S.binds, S.binds2 = {}, {};
     M.rebuild();
     if M.saved then M.saved(); end
 end
