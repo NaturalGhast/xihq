@@ -1179,6 +1179,15 @@ ashita.events.register('command', 'xihq_command', function (e)
         else
             say('Usage: /xihq welcome reset');
         end
+    elseif args[2]:any('target') and args[3] and args[3]:any('pick') then
+        -- /xihq target pick x y [move]: research: a left click for the game's pick at client x, y (move: a mouse
+        -- move there first), as a Mog House click on nobody sends it
+        local x, y = tonumber(args[4] or ''), tonumber(args[5] or '');
+        if not (x and y) then say('Usage: /xihq target pick x y [move]'); return; end
+        if args[6] and args[6]:any('move') then targeting.post(0x200, 0, x, y); end
+        targeting.gameClick(x, y);
+        debug.log('target: pick: a click for the game at %d,%d%s (target now %d)', x, y, args[6] and ' after a move' or '',
+            targeting.current());
     elseif args[2]:any('target') and args[3] and args[3]:any('info') then
         -- /xihq target info [index]: how far your target is, how far above or below, and what Tab's level check
         -- makes of it (modules/targeting reachable)
