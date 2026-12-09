@@ -20,17 +20,15 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
 - XI:HQ says in chat if a pad is plugged in that the game isn't reading, and the Controller page says if the
   game's option is off.
 
-- **Input mode** (**Settings > Controller**, at the top):
-  - **Mouse & keyboard**: the HUD stays the mouse's (keyboard hotbars, no cross hotbar swap, no hand or button
-    hints until the pad is pressed in a window).
-  - **Gamepad**: the cross hotbar, hand and hints stay up; the mouse still works but doesn't switch it.
-  - **Auto-detect**: any pad press switches to the gamepad. A click on XI:HQ (a hotbar slot, a window) or a
-    hotbar key switches to mouse & keyboard. Moving or dragging the mouse, the camera, typing and walking don't.
-  - The first time a pad is used, **Gamepad detected** asks: **Enable** (with **Switch automatically between
-    gamepad and mouse** ticked: Auto-detect; unticked: Gamepad) or **Not now** (Mouse & keyboard). Until then
-    the HUD stays the mouse's.
-  - `/xihq pad mode mouse|gamepad|auto`. **Gamepad / Mouse Mode** in the System menu, or its keybind or pad
-    bind (none to start), switches between the two.
+- **Input mode**: the switch atop **XIHQ Configuration**'s list (a gamepad and a mouse, the one on lit).
+  - **Mouse mode**: the HUD is the mouse's (keyboard hotbars, no cross hotbar swap, no hand or button hints
+    until the pad is pressed in a window).
+  - **Gamepad mode**: the cross hotbar, hand and hints stay up; the mouse still works but doesn't switch it.
+  - Either way the pad moves you and turns the camera.
+  - The first time a pad is used, **Gamepad detected** asks **Use gamepad mode?** (Yes / No). Until then the
+    HUD is the mouse's.
+  - **Toggle gamepad / mouse mode** on a key (Keybinds) or a pad button (Controller > Gamepad Buttons), none
+    to start, switches; so does `/xihq pad mode mouse|gamepad`.
 
 ## Turning it on and off
 

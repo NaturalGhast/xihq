@@ -513,21 +513,32 @@ function M.state() return L.b, L.ax; end
 ---Whether controller mode is on (a pad has been used).
 function M.active() return M.on == true; end
 
--- Input mode (Settings > Controller, /xihq pad mode): 'mouse' (the HUD stays the mouse and keyboard's), 'pad'
--- (always the pad's), 'auto' (by the input last used). nil until the "Gamepad detected" prompt is answered
--- (modules/pad/padask): the mouse's meanwhile.
-M.INPUT_MODES = { 'mouse', 'pad', 'auto' };
+-- Input mode (the switch atop XIHQ Configuration, a keybind, /xihq pad mode): 'mouse' (the HUD the mouse and
+-- keyboard's: the keyboard hotbars) or 'pad' (the pad's: the cross hotbar). nil until the "Gamepad detected"
+-- prompt is answered (modules/pad/padask): the mouse's meanwhile. Either way the pad moves and turns the camera.
+M.INPUT_MODES = { 'mouse', 'pad' };
 
 function M.inputMode()
     local v = M.S and rawget(M.S, 'input_mode');
-    if v == 'mouse' or v == 'pad' or v == 'auto' then return v; end
+    if v == 'mouse' or v == 'pad' then return v; end
+    if v == 'auto' then   -- (the Auto-detect there was: the pad's once one is here, the mouse's till then)
+        if M.on ~= true then return 'mouse'; end
+        M.S.input_mode = 'pad';
+        if M.save then pcall(M.save); end
+        return 'pad';
+    end
     return nil;
 end
 
 function M.setInputMode(v)
-    if not M.S or not (v == 'mouse' or v == 'pad' or v == 'auto') then return false; end
+    if not M.S or not (v == 'mouse' or v == 'pad') then return false; end
+    local was = rawget(M.S, 'input_mode');
     M.S.input_mode = v;
     if M.save then pcall(M.save); end
+    if was ~= v then   -- (the hand isn't left where the mouse last clicked)
+        local nav = package.loaded['modules.pad.nav'];
+        if nav then nav.focusRect = nil; end
+    end
     return true;
 end
 
@@ -540,23 +551,10 @@ end
 
 M.ZOOM_RATE = 5;   -- LB + the right stick at full tilt: wheel notches a second
 
-M.MODE_DWELL = 0.4;   -- seconds a switch of input (pad / mouse and keyboard) stands before another
-local mode = { now = 'pad', at = -100 };
----Whether the pad is the input in use. Gamepad mode: always; Mouse & keyboard (or not chosen yet): never;
----Auto-detect: pressed (or a stick pushed) since the mouse or keyboard was last used on purpose (nav.chose: a
----click on XIHQ, a hotbar key; not a move, a drag or a click in the world). A switch holds for MODE_DWELL, so
----mixed inputs don't flicker the bars.
+---Whether the HUD is the pad's: Gamepad mode (and the pad on); Mouse & keyboard (or not chosen yet): never.
 function M.inUse()
-    local im = M.inputMode();
-    if im == 'pad' then return not M.S or rawget(M.S, 'enabled') ~= false; end
-    if im ~= 'auto' then return false; end
-    if M.on ~= true then return false; end
-    local nav = M.nav or package.loaded['modules.pad.nav'];
-    local other = nav and nav.kbmAt or -1;
-    local want = (M.padAt or 0) >= other and 'pad' or 'other';
-    local now = M.sys.now();
-    if want ~= mode.now and now - mode.at >= M.MODE_DWELL then mode.now, mode.at = want, now; end
-    return mode.now == 'pad';
+    if M.inputMode() == 'pad' then return not M.S or rawget(M.S, 'enabled') ~= false; end
+    return false;
 end
 
 M.PICKER_AFTER = 0.12;   -- seconds R1 is held before CHANGE SET shows (a tap steps the set)

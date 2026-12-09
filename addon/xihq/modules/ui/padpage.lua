@@ -12,7 +12,7 @@ local M = {};
 local function get(t, k) return t and rawget(t, k); end
 
 M.SHOW = { { 'pad', 'While a controller is in use' }, { 'always', 'Always' }, { 'never', 'Never' } };
-M.INPUT = { { 'mouse', 'Mouse & keyboard' }, { 'pad', 'Gamepad' }, { 'auto', 'Auto-detect' } };
+M.INPUT = { { 'mouse', 'Mouse & keyboard' }, { 'pad', 'Gamepad' } };
 M.MODES = { { 'hold', 'Hold' }, { 'toggle', 'Toggle' }, { 'mixed', 'Mixed' } };
 M.LAYOUTS = { { 'split', 'D-pad + buttons, each side' }, { 'paired', 'D-pads left, buttons right' } };
 M.NAMES = { { 'auto', 'Auto' }, { 'xbox', 'Xbox' }, { 'ps', 'PlayStation' }, { 'switch', 'Nintendo Switch' } };
@@ -38,7 +38,7 @@ function M.draw(ctx, h, S)
     h.heading(ctx, 'Controller');
     local modes = {};
     for _, it in ipairs(M.INPUT) do modes[#modes + 1] = { it[2], function () pad.setInputMode(it[1]); end }; end
-    h.choice(ctx, '##pp_input', 'Input mode', 'Auto-detect: by the input last used.',
+    h.choice(ctx, '##pp_input', 'Input mode', nil,
         labelOf(M.INPUT, pad.inputMode() or 'mouse'), modes);
     h.toggle(ctx, S, 'enabled', 'Controller mode', "Off: the pad is the game's own.", nil, nil, true);
     h.note(ctx, pad.active() and ('In use (%s).'):format(pad.seenVia or '?') or 'Starts when a pad button is pressed.',

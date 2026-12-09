@@ -261,21 +261,6 @@ function M.touched()
     M.otherAt = M.sys.now();
 end
 
----The mouse or keyboard used on purpose (a click on XIHQ, a hotbar key): Auto-detect's switch to the mouse's HUD
----(modules/pad/init inUse). A move, a drag, a click in the world (the camera), typing or walking isn't.
-M.kbmAt = -1;
-function M.chose()
-    local t = M.sys.now();
-    M.kbmAt, M.otherAt = t, t;
-end
-
-local CLICKS = { [0x201] = true, [0x204] = true, [0x207] = true };   -- (a button down: left, right, middle)
----Whether the mouse is over XIHQ (a window or a HUD element: ImGui has it).
-function M.overXihq()
-    local ok, want = pcall(function () return require('imgui').GetIO().WantCaptureMouse; end);
-    return ok and want == true;
-end
-
 local MOUSE_BUTTONS = { [0x201] = true, [0x204] = true, [0x207] = true, [0x20A] = true, [0x20B] = true };
 local lastXY;
 ---A mouse event (message, x, y): a button, the wheel or a real move (not XIHQ's own small ones) is the mouse in use.
@@ -287,7 +272,6 @@ function M.mouseSeen(msg, x, y)
     local hf = package.loaded['modules.pad.hudfocus'];   -- (HUD focus: the mouse takes over)
     if MOUSE_BUTTONS[msg] then
         M.touched();
-        if CLICKS[msg] and M.overXihq() then M.chose(); end
         if cur then cur.padHidden = false; end
         if hf then hf.off(); end
         return;
@@ -312,7 +296,10 @@ end
 ---Called by each XIHQ button as it's drawn (widgets: W.navItem).
 function M.item(id, x, y, w, h, focused, scope)
     M.items[#M.items + 1] = { id = id, x = x, y = y, w = w, h = h, focused = focused, scope = scope };
-    if focused then M.focusRect = { id = id, x = x, y = y, w = w, h = h, frame = M.frameNo }; end   -- (the hand)
+    if focused then   -- (the hand: drawn this frame, by the windows' draw count, or it's gone)
+        local wm = package.loaded['modules.ui.wm'];
+        M.focusRect = { id = id, x = x, y = y, w = w, h = h, frame = M.frameNo, drawn = wm and wm.frames };
+    end
 end
 
 ---The focused element takes btn (0 A, 1 X, 2 Y) this frame, named label for the hint pill (modules/pad/overlay).

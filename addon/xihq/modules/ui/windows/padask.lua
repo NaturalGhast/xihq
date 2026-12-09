@@ -1,6 +1,5 @@
 --[[
-* XIHQ - the one-time "Gamepad detected" prompt (modules/pad/padask): Enable / Not now, and a box for
-* switching by the input in use. Closed by its X or Esc: Not now.
+* XIHQ - the one-time "Gamepad detected" prompt (modules/pad/padask): Yes / No. Closed by its X or Esc: No.
 --]]
 
 local imgui   = require('imgui');
@@ -18,12 +17,7 @@ local function draw(win)
     local x, y, w = win.x + 14 * s, win.y + 8 * s, win.w - 28 * s;
     local y0 = y;
     W.text(dl, x, y, ask.QUESTION, theme.C.text, 15);
-    y = y + 26 * s;
-    local a = ask.asking or {};
-    imgui.SetCursorScreenPos({ x, y });
-    local now = W.toggle('##padask_auto', ask.AUTO, a.auto ~= false);
-    if ask.asking then ask.asking.auto = now; end
-    y = y + 34 * s;
+    y = y + 30 * s;
     local bw = (w - 10 * s) / 2;
     imgui.SetCursorScreenPos({ x, y });
     local yes = W.button('##padask_yes', ask.YES, bw);

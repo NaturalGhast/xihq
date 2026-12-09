@@ -226,7 +226,7 @@ function M.with(opts) o = opts; end
 ---The quick switch between Gamepad and Mouse & keyboard (a keybind, the Main Menu), said in the chat log.
 function M.flipMode()
     local to = pad.flipInputMode();
-    if o and o.say then o.say(to == 'pad' and 'Input: gamepad.' or 'Input: mouse & keyboard.'); end
+    if o and o.say then o.say(to == 'pad' and 'Gamepad mode.' or 'Mouse mode.'); end
     return to;
 end
 

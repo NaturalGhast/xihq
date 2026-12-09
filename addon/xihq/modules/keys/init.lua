@@ -85,7 +85,7 @@ M.ACTIONS = {
     { id = 'target_p6',    group = 'Targeting', label = 'Target party member 6', own = true, key = 0x40 },
 
     { id = 'menu',         group = 'Menus',    label = 'System menu',           native = { 0x0C }, own = 'dynamic' },
-    { id = 'input_mode',   group = 'Menus',    label = 'Gamepad / mouse mode',  own = true, key = 0 },
+    { id = 'input_mode',   group = 'Menus',    label = 'Toggle gamepad / mouse mode', own = true, key = 0 },
     { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C
     { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x17 },   -- I (as in FFXIV)
     { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P
@@ -389,17 +389,11 @@ local function fireOwn(hits, shift, keep)
     for k in pairs(now) do ownDown[k] = true; end
     if fire then
         for _, f in ipairs(fire) do
-            if tostring(f[1]):match('^hb') then   -- a hotbar key: the keyboard on purpose (the pad's Auto-detect)
-                local nav = package.loaded['modules.pad.nav'];
-                if nav and nav.chose then pcall(nav.chose); end
-            end
             local ok, err = pcall(M.onAction, f[1], f[2]);
             if not ok then debug.log('keys: %s failed: %s', f[1], tostring(err)); end
         end
     end
 end
-
-M.fireOwnForTest = fireOwn;   -- (tests)
 
 local function clearMods(p)
     for k in pairs(dik.IS_MOD) do p[k] = 0; end

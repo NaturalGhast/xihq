@@ -185,7 +185,9 @@ function M.draw(dl, now)
     end
     -- the hand at the element
     local f = nav.focusRect;
-    if f and f.frame == frame then
+    local padm = package.loaded['modules.pad.init'];
+    local inWins = not padm or padm.context == 'windows';
+    if f and f.frame == frame and f.drawn == wm.frames and inWins then   -- (drawn this frame, the pad in the windows)
         local h = math.max(18 * s, math.min(30 * s, f.h * 0.9));
         local to = { f.x + 4 * s, f.y + f.h / 2 };
         local dt = lastT and math.max(0, now - lastT) or 1;

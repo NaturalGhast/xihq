@@ -857,13 +857,17 @@ local function draw(win)
     for _, p in ipairs(pages) do if p.id == cur.id then here = true; end end
     if not here and pages[1] then M.go(pages[1].id); cur = M.current(); end
 
-    -- search, over the list
-    imgui.SetCursorScreenPos({ x, y });
+    -- the input mode's switch (as XIV's, atop the list: a level of the categories'), then search
+    W.navScope = 'xc_cat';
+    local mh = require('modules.ui.modeswitch').draw(x, y, lw - 8 * s);
+    W.navScope = nil;
+    local fy = y + mh + 8 * s;
+    imgui.SetCursorScreenPos({ x, fy });
     imgui.PushItemWidth(lw - 8 * s);
     imgui.InputTextWithHint('##xc_find', 'Search settings', V.find, 48);
     imgui.PopItemWidth();
     local searching = (reg.plain(V.find[1]):gsub('%s', '')) ~= '';
-    local navY = y + 34 * s;
+    local navY = fy + 34 * s;
     drawNav(x, navY, lw, y + h - navY, pages, cats, searching);
 
     local px = x + lw + 12 * s;

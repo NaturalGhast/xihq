@@ -2,7 +2,8 @@
 * XIHQ - the HUD's lower right corner, as XIV's: three elements, each moved and sized in HUD Layout.
 *   Main Menu: XIV's seven round red-and-gold buttons (Character, Duty, Logs, Travel, Party, Social, System).
 *     A click opens its list above it, each entry with its key bind; one with a single entry opens it at once.
-*   Inventory Grid: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
+*   Inventory Grid: each bag you carry as blocks of dots, one dot a slot, as many lit as the bag holds, from
+*     the front (XIHQ's Sort orders the window's view; the server never moves items, so slots stay scattered).
 *     Hover: "Inventory 52/80"; click: the Inventory; right-click: which bags it shows.
 *   Gil: how much you have, in XIV's gold digits, by a gil coin. Click: Currency.
 * The icons and digits are XIV's when imported (ActionMenu's main menu icons, Money's digits); drawn otherwise.
@@ -88,7 +89,6 @@ M.BUTTONS = {
         end },
         { label = 'Log Out', act = leave('logout') },
         { label = 'Exit Game', act = leave('shutdown') },
-        { label = 'Gamepad / Mouse Mode', act = function () require('modules.pad.wire').flipMode(); end },
     } },
 };
 for _, b in ipairs(M.BUTTONS) do
@@ -234,22 +234,24 @@ function M.setBag(bag, on)
     if wm().saved then wm().saved(); end
 end
 
-local occupied = {};   -- bag -> { at, slots = { [i] = true }, n, max }
+local occupied = {};   -- bag -> { at, slots = { [i] = true }, filled, n, max }
 M.REFRESH = 0.25;
 M.now = function () return os.clock(); end
 
----Which slots of a bag hold something: { n, max, slots = { [i] = true } } (read at most every REFRESH).
+---Which slots of a bag hold something: { n, max, filled (how many of 1..max), slots = { [i] = true } } (read at
+---most every REFRESH).
 function M.bagSlots(bag)
     local now = M.now();
     local c = occupied[bag];
     if c and now >= c.at and now - c.at < M.REFRESH then return c; end
     local n, max = game.bagSize(bag);
-    c = { at = now, n = n, max = max, slots = {} };
+    c = { at = now, n = n, max = max, slots = {}, filled = n };
     local inv = AshitaCore:GetMemoryManager():GetInventory();
     if inv and inv.GetContainerItem then
+        c.filled = 0;
         for i = 1, max do
             local it = inv:GetContainerItem(bag, i);
-            if it and it.Id and it.Id ~= 0 and it.Id ~= 65535 then c.slots[i] = true; end
+            if it and it.Id and it.Id ~= 0 and it.Id ~= 65535 then c.slots[i] = true; c.filled = c.filled + 1; end
         end
     end
     occupied[bag] = c;
@@ -265,13 +267,16 @@ function M.gridBags()
         if M.showsBag(bag) then
             local c = M.bagSlots(bag);
             if c.max > 0 then
-                out[#out + 1] = { bag = bag, name = game.bagName(bag), n = c.n, max = c.max, slots = c.slots,
+                out[#out + 1] = { bag = bag, name = game.bagName(bag), n = c.n, max = c.max, slots = c.slots, filled = c.filled,
                     blocks = math.ceil(c.max / (M.COLS * M.ROWS)) };
             end
         end
     end
     return out;
 end
+
+---Whether a slot's dot is lit: the first as many as the bag holds, whichever slots they are in.
+function M.lit(b, slot) return slot <= (b.filled or b.n or 0); end
 
 local function blockW() return M.COLS * M.DOT; end
 
@@ -308,7 +313,7 @@ local function drawGrid(win)
                 if slot > b.max then break; end
                 local cx = bx + (j % M.COLS) * d + d / 2;
                 local cy = win.y + math.floor(j / M.COLS) * d + d / 2;
-                if b.slots[slot] then
+                if M.lit(b, slot) then
                     dl:AddCircleFilled({ cx, cy }, r, theme.u32(full and FULL or USED), 12);
                 else
                     dl:AddCircleFilled({ cx, cy }, r * 0.8, theme.u32(EMPTY, 0.45), 12);

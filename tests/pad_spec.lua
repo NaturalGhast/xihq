@@ -881,21 +881,15 @@ test('R1 held alone in the field: CHANGE SET up after a moment, a button picks t
     eq(xbar.set(), 8, 'R1 + left: set 8');
     now = now + 0.5; frame({});
     eq(pad.picking(), false, 'let go: gone'); eq(xbar.set(), 8, 'held: no step on letting go');
-    -- the input in use
-    local nav = { otherAt = -1, kbmAt = -1 };
+    -- the input in use: by the mode alone, whatever was used last
+    local nav = { otherAt = -1 };
     local had, hadS = pad.nav, pad.S;
-    pad.S = { input_mode = 'auto' };
+    pad.S = { input_mode = 'pad' };
     pad.nav = setmetatable(nav, { __index = had });
-    now = now + 1; frame({ 'a' }); frame({});
-    eq(pad.inUse(), true, 'the pad last');
-    nav.otherAt = now + 0.01; now = now + 0.6;
-    eq(pad.inUse(), true, 'the mouse moved (hints only): still the pad');
-    nav.kbmAt = now + 0.01; now = now + 0.02;
-    eq(pad.inUse(), false, 'the mouse since: theirs');
-    now = now + 0.1; frame({ 'a' }); frame({});
-    eq(pad.inUse(), false, 'back within the hold: no flicker');
-    now = now + 0.5;
-    eq(pad.inUse(), true, 'after it: the pad');
+    nav.otherAt = now + 1; now = now + 2;
+    eq(pad.inUse(), true, 'gamepad mode: the mouse used since, still the pad');
+    pad.S = { input_mode = 'mouse' }; frame({ 'a' }); frame({});
+    eq(pad.inUse(), false, 'mouse mode: the pad pressed, still the mouse');
     pad.nav, pad.S = had, hadS;
 end);
 
@@ -915,6 +909,10 @@ test("input mode: mouse (and not chosen) keeps the HUD the mouse's, gamepad alwa
     eq(realNav.padActive(), false, 'mouse used last');
     realNav.here, realNav.padAt, realNav.otherAt = wasHere, wasPad, wasOther;
     eq(pad.setInputMode('nonsense'), false);
+    local realNav2 = require('modules.pad.nav');
+    realNav2.focusRect = { id = 'x' }; pad.setInputMode('pad');
+    eq(realNav2.focusRect, nil, 'a switch: the hand not left where the mouse clicked');
+    pad.setInputMode('mouse');
     eq(pad.flipInputMode(), 'pad', 'flip from the mouse: gamepad'); eq(pad.flipInputMode(), 'mouse', 'and back');
 
     -- the prompt
@@ -927,11 +925,17 @@ test("input mode: mouse (and not chosen) keeps the HUD the mouse's, gamepad alwa
     ask.tick(false); eq(ask.asking, nil, 'not settled');
     local prompts = require('modules.ui.prompts');
     eq(prompts.ORDER[#prompts.ORDER], 'pad', 'last of the load prompts');
-    ask.tick(true); eq(ask.asking ~= nil, true, 'asks'); eq(ask.asking.auto, true, 'the box ticked');
-    ask.answer(true); eq(pad.inputMode(), 'auto', 'Enable, ticked: auto');
+    ask.tick(true); eq(ask.asking ~= nil, true, 'asks');
+    eq(ask.QUESTION, 'Use gamepad mode?'); eq(ask.YES, 'Yes'); eq(ask.NO, 'No'); eq(ask.AUTO, nil, 'no Auto box');
+    ask.answer(true); eq(pad.inputMode(), 'pad', 'Yes: gamepad');
     ask.tick(true); eq(ask.asking, nil, 'answered: once');
-    pad.S = {}; ask.tick(true); ask.asking.auto = false; ask.answer(true); eq(pad.inputMode(), 'pad', 'unticked: gamepad');
-    pad.S = {}; ask.tick(true); ask.answer(false); eq(pad.inputMode(), 'mouse', 'Not now: mouse');
+    pad.S = {}; ask.tick(true); ask.answer(false); eq(pad.inputMode(), 'mouse', 'No: mouse');
+    -- Auto-detect is gone: saved as auto, the pad's once one is here, the mouse's till then
+    pad.S = { input_mode = 'auto' }; pad.on = false;
+    eq(pad.inputMode(), 'mouse', 'auto, no pad yet: mouse'); eq(pad.S.input_mode, 'auto', '(kept till one is)');
+    pad.on = true; eq(pad.inputMode(), 'pad', 'a pad here: gamepad'); eq(pad.S.input_mode, 'pad', 'and saved');
+    eq(pad.setInputMode('auto'), false, 'no auto to set');
+    pad.S = { input_mode = 'mouse' };
     eq(#said, 1, 'and where to change it');
     pad.S, pad.on, pad.nav, pad.save = hadS, hadOn, hadNav, nil;
 end);
@@ -1101,42 +1105,6 @@ test("the HUD's places by input: the pad's kept apart from the mouse's, put back
     fakeWm.S.pad.hud_own = false; using = true; hm.frame(); eq(states.party.x, 10, 'off: one layout'); eq(hm.tag(), nil);
     package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'] = savedWm, savedHl;
     package.loaded['modules.ui.hudmode'] = nil;
-end);
-
-test("Auto-detect: moving or dragging the mouse, or clicking in the world (the camera), never switches to the mouse's HUD; a click on XIHQ (a hotbar slot, a window) or a hotbar key does, after the hold; the pad takes it back", function ()
-    local nav = require('modules.pad.nav');
-    local keys = require('modules.keys.init');
-    local t = 1e7;
-    local now0 = nav.sys.now; nav.sys.now = function () return t; end
-    local padNow = pad.sys.now; pad.sys.now = function () return t; end
-    local hadS, hadOn, hadNav = pad.S, pad.on, pad.nav;
-    pad.S, pad.on, pad.nav = { input_mode = 'auto' }, true, nav;
-    local over = false;
-    local over0 = nav.overXihq; nav.overXihq = function () return over; end   -- (ImGui's WantCaptureMouse)
-    local padAt0 = pad.padAt;
-    nav.kbmAt, nav.otherAt, pad.padAt = -1, -1, t;
-    eq(pad.inUse(), true, 'the pad');
-    t = t + 1; nav.mouseSeen(0x200, 100, 100); nav.mouseSeen(0x200, 400, 300);
-    t = t + 1; eq(pad.inUse(), true, 'a move: still the pad'); eq(nav.otherAt > 0, true, '(the hints go)');
-    nav.mouseSeen(0x204, 400, 300); nav.mouseSeen(0x200, 600, 300);   -- a right drag in the world: the camera
-    t = t + 1; eq(pad.inUse(), true, 'a drag in the world: still the pad');
-    over = true; nav.mouseSeen(0x200, 610, 900);
-    t = t + 1; eq(pad.inUse(), true, 'a move over a hotbar: still the pad');
-    nav.mouseSeen(0x201, 610, 900);   -- a click on a hotbar slot
-    t = t + 0.5; eq(pad.inUse(), false, 'a click on XIHQ: the mouse and keyboard');
-    t = t + 0.1; pad.padAt = t; t = t + 0.5; eq(pad.inUse(), true, 'the pad again');
-    over = false;
-    local fired = {};
-    local onA = keys.onAction; keys.onAction = function (id) fired[#fired + 1] = id; end
-    local hb = keys.byId.hb1_1;
-    t = t + 1; keys.fireOwnForTest({ { own = true, key = hb.key, mods = 0, action = hb } }, false);
-    t = t + 0.5; eq(pad.inUse(), false, 'a hotbar key: the keyboard'); eq(fired[1], 'hb1_1');
-    keys.fireOwnForTest({}, false);
-    keys.onAction = onA;
-    nav.sys.now, pad.sys.now = now0, padNow;
-    pad.S, pad.on, pad.nav = hadS, hadOn, hadNav;
-    nav.overXihq = over0;
-    nav.kbmAt, nav.otherAt, pad.padAt = -1, -1, padAt0;
 end);
 
 test("settings levels: inside a page the D-pad stays in it (up from the first row: nowhere, left / right never to the list); the categories and their pages each a level of their own; B steps back out", function ()

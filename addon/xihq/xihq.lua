@@ -1098,11 +1098,11 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('pad', 'controller') then
         local p = require('modules.pad.init');
         local S = rawget(xui.settings, 'pad');
-        if args[3] and args[3]:any('mode') then   -- /xihq pad mode mouse|gamepad|auto
-            local v = ({ mouse = 'mouse', keyboard = 'mouse', gamepad = 'pad', pad = 'pad', controller = 'pad', auto = 'auto' })[(args[4] or ''):lower()];
-            if v then p.setInputMode(v); elseif args[4] then say('Use /xihq pad mode mouse|gamepad|auto.'); return; end
+        if args[3] and args[3]:any('mode') then   -- /xihq pad mode mouse|gamepad
+            local v = ({ mouse = 'mouse', keyboard = 'mouse', gamepad = 'pad', pad = 'pad', controller = 'pad' })[(args[4] or ''):lower()];
+            if v then p.setInputMode(v); elseif args[4] then say('Use /xihq pad mode mouse|gamepad.'); return; end
             local cur = p.inputMode();
-            say('Input mode: ' .. (cur == 'pad' and 'gamepad' or cur == 'auto' and 'auto-detect' or cur == 'mouse' and 'mouse & keyboard' or 'not chosen (mouse & keyboard)') .. '.');
+            say((cur == 'pad' and 'Gamepad mode' or cur == 'mouse' and 'Mouse mode' or 'Mouse mode (not chosen)') .. '.');
             return;
         end
         if args[3] and args[3]:any('on', 'off') and type(S) == 'table' then
