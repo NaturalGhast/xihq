@@ -389,4 +389,11 @@ test('pages list: long titles cut short to fit, short ones kept', function ()
     end
 end);
 
+test('Esc closes the enlarged picture first, then the window', function ()
+    help.V.zoom = { url = 'https://x/y' };
+    eq(help.def.escape(), true, 'took it');
+    eq(help.V.zoom, nil, 'closed');
+    eq(help.def.escape(), false, 'then the window closes');
+end);
+
 return results;

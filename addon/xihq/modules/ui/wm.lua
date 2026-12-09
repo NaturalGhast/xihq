@@ -105,6 +105,13 @@ function M.escape()
     if M.editor and M.editor.on then return M.editor.escape(); end
     if W.drag then W.drag = nil; return true; end
     if M.popupOpen then return false; end   -- ImGui closes its own menus on Esc
+    -- an overlay a window put over the screen (the Help Guide's enlarged picture) closes before any window
+    for _, def in ipairs(M.list) do
+        if not def.hud and def.escape and M.isOpen(def.id) then
+            local ok, took = pcall(def.escape);
+            if ok and took then return true; end
+        end
+    end
     for k = #M.stack, 1, -1 do
         local id = M.stack[k];
         if M.isOpen(id) and not M.defs[id].hud and not M.defs[id].fixed then

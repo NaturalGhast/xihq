@@ -475,6 +475,8 @@ function M.open(wm, file)
     wm.open('help');
 end
 
-M.def = { id = 'help', title = 'Help Guide', w = 1020, h = 640, minW = 700, minH = 360, x = 0.18, y = 0.10, draw = draw };
+M.def = { id = 'help', title = 'Help Guide', w = 1020, h = 640, minW = 700, minH = 360, x = 0.18, y = 0.10, draw = draw,
+    -- Esc: the enlarged picture first, then the window
+    escape = function () if V.zoom then V.zoom = nil; return true; end return false; end };
 
 return M;
