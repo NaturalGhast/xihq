@@ -462,8 +462,8 @@ add{ page = 'party.target', group = 'Targeting', kind = 'note',
 add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.confirm_target', label = 'Use Confirm keybind',
      tip = 'Confirm (Enter) interacts with your target: talk, open, examine, attack. Its key is in Keys.',
      default = false, after = function (env) env.S.ui.confirm_asked = true; uiChanged(env); end };
-add{ page = 'party.target', group = 'Targeting', kind = 'choice', key = 'ui.rclick_mode', label = 'Right-click on things',
-     tip = 'Interact: attack, talk, open. Menu: its menu. Shift+right-click: the other.', default = 'interact',
+add{ page = 'party.target', group = 'Targeting', kind = 'choice', key = 'ui.rclick_mode', label = 'Right-click behavior',
+     tip = 'What right-clicking something in the world does. Interact: acts at once (attacks an enemy, talks to an NPC, opens a door). Menu: shows its options first (Attack, Check, Talk, Trade, wiki). Shift+right-click: the other.', default = 'interact',
      options = { { 'interact', 'Interact' }, { 'menu', 'Menu' } },
      after = function (env) env.S.ui.rclick_asked = true; end };
 add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.status_mine_only', label = "Only your status effects on the target",

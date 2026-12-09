@@ -51,8 +51,9 @@ have no key to start. Keys you set yourself stay as you set them.
 
 ## Right-click
 
-**Right-click on things** (asked once; Settings > Party & Targeting) picks what a right-click in the world
-does. **Shift+right-click** does the other.
+**Right-click behavior** (asked once; Settings > Party & Targeting) picks what a right-click on something in
+the world does. **Interact** acts at once: attack an enemy, talk to an NPC, open a door. **Menu** shows that
+thing's options first, to pick from. **Shift+right-click** does the other.
 
 | | Interact | Menu |
 | --- | --- | --- |

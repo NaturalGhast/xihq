@@ -8,9 +8,9 @@
 local M = {};
 
 M.TITLE = 'Right-click';
-M.QUESTION = 'Right-click on things:';
+M.QUESTION = 'Right-click behavior:';
 M.CHOICES = { { 'interact', 'Interact' }, { 'menu', 'Menu' } };
-M.WHAT = 'Shift+right-click does the other. Settings > Party & Targeting can change it.';
+M.WHAT = "Interact: right-clicking something acts at once (attack, talk, open). Menu: it shows that thing's options first (Attack, Check, Trade, wiki). Shift+right-click does the other. Settings > Party & Targeting can change it.";
 
 -- seams (set by XIHQ)
 M.settings = function () return nil; end   -- the ui settings in use
