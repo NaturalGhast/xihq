@@ -6681,9 +6681,18 @@ test('cursor: the game hides it over an open XIHQ window (a shop from its keeper
     local shownWas, heldWas = choice.cursorShown, ui.buttonHeld;
     choice.cursorShown = function () return false; end   -- the game hid it
     ui.buttonHeld = function () return false; end
+    local csys = require('modules.ui.cursor').sys;
+    local frontWas, front = csys.front, true;
+    csys.front = function () return front; end
     ui.wm.open('inventory');
     ui.windowCursor();
     eq(io.MouseDrawCursor, true, 'drawn by XIHQ');
+    front = false;                                   -- Alt-Tab: ImGui draws nothing there; Windows' arrow
+    ui.windowCursor();
+    eq(io.MouseDrawCursor, false, 'not in the background');
+    front = true;
+    ui.windowCursor();
+    eq(io.MouseDrawCursor, true, 'back in front');
     ui.buttonHeld = function () return true; end     -- mouselook: hidden on purpose
     ui.windowCursor();
     eq(io.MouseDrawCursor, false, 'not while looking');
@@ -6693,6 +6702,7 @@ test('cursor: the game hides it over an open XIHQ window (a shop from its keeper
     ui.windowCursor();
     eq(io.MouseDrawCursor, false, 'no window: Windows\' again');
     choice.cursorShown, ui.buttonHeld = shownWas, heldWas;
+    csys.front = frontWas;
     rawset(imgui, 'GetIO', realIO);
 end);
 

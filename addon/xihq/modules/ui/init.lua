@@ -404,7 +404,10 @@ function M.windowCursor()
     if not io then return; end
     local choice = talk.choice;
     if choice and choice.drawsCursor then return; end   -- the choice box has it
-    local want = M.shown() and wm.anyOpen() and not M.buttonHeld() and not (choice and choice.cursorShown());
+    -- not in the background: ImGui draws nothing there, and its cursor took Windows' shape away (none showed)
+    local okF, front = pcall(function () return require('modules.ui.cursor').sys.front(); end);
+    local want = M.shown() and wm.anyOpen() and not M.buttonHeld() and not (choice and choice.cursorShown())
+        and not (okF and front == false);
     want = want and true or false;
     if want == M.drawsCursor then return; end
     M.drawsCursor = want;
