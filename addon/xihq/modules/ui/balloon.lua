@@ -637,29 +637,62 @@ M.WALLS_EVERY = 0.25;   -- seconds between looks for a wall
 M.WALLS_FADE = 0.2;     -- seconds a balloon takes to go or come back
 
 M.HEAD_IN = 0.1;   -- yalms under the top of the head: the point looked at (in the head, not its crown's edge)
+M.ANCHOR_PX = 31;  -- pixels (100%) up the screen from the tail's tip to a one-line bubble's middle (16 + M.BALLOON_H / 2)
+-- A hit on the way to the balloon this near the speaker is their own awning, counter or roof edge: within M.OWN_R
+-- yalms of them, no higher than M.OWN_UP over their head. Past it (a walkway's floor at its rim) it hides them.
+M.OWN_R = 2.0;
+M.OWN_UP = 1.5;
 
----Whether the mesh stands between the eye (ex, ey, ez) and the head of someone whose feet are at (x, y, z), the top
----of their head h yalms up (heights negative up, as the game's). Their head must be seen: a hit by it counts when
----it is over the point looked at (a walkway's slab just over them), not when it is at their face or under (their
----counter, their chair).
-function M.walledAt(mesh, ex, ey, ez, x, y, z, h)
+---Where the balloon is in the world: the point at the speaker's depth that the middle of their bubble covers on
+---the screen (feet at x, y, z, the top of the head h up; heights negative up). x, y, z, or nil when it can't tell.
+function M.anchorAt(cam, project, x, y, z, h)
+    local tx, ty, tz = x, y - h - M.HEAD_GAP, z;   -- the tail's tip
+    local v = cam.view;
+    local ux, uy, uz = v._12, v._22, v._32;        -- the screen's up, in the world
+    local n = math.sqrt(ux * ux + uy * uy + uz * uz);
+    if not (n > 1e-6) then return nil; end
+    ux, uy, uz = ux / n, uy / n, uz / n;
+    local _, py = project(cam, tx, ty, tz);
+    local _, qy = project(cam, tx + ux, ty + uy, tz + uz);
+    if not py or not qy then return nil; end
+    local ppy = py - qy;   -- pixels up the screen for a yalm along it
+    if ppy < 0 then ux, uy, uz, ppy = -ux, -uy, -uz, -ppy; end
+    if ppy < 1e-3 then return nil; end
+    local l = math.min(20, M.ANCHOR_PX * (theme.s or 1) / ppy);
+    return tx + ux * l, ty + uy * l, tz + uz * l;
+end
+
+---Whether the mesh stands between the eye (ex, ey, ez) and someone whose feet are at (x, y, z), the top of their
+---head h yalms up (heights negative up, as the game's). Their head must be seen: a hit by it counts when it is
+---over the point looked at (a walkway's slab just over them), not when it is at their face or under (their counter,
+---their chair). Then their balloon, where it is drawn (ax, ay, az: M.anchorAt; nil, not looked at): seen past a
+---walkway's rim, it would land on the walkway's floor.
+function M.walledAt(mesh, ex, ey, ez, x, y, z, h, ax, ay, az)
     local hy = y - (h - M.HEAD_IN);
-    return mesh:blocked(ex, ey, ez, x, hy, z, hy - 0.01) == true;
+    if mesh:blocked(ex, ey, ez, x, hy, z, hy - 0.01) == true then return true; end
+    if ax == nil then return false; end
+    local r2, top = M.OWN_R * M.OWN_R, y - h - M.OWN_UP;
+    local function own(px, py, pz) return (px - x) ^ 2 + (pz - z) ^ 2 <= r2 and py >= top; end
+    return mesh:blocked(ex, ey, ez, ax, ay, az, nil, own) == true;
 end
 
 ---Whether a wall stands between the camera and the speaker (the zone's collision mesh): their head can't be
----seen. False when it can't tell. The one place that decides (a scene's own depth may answer here later).
----A seam for tests.
+---seen, or their balloon would land on something nearer. False when it can't tell. The one place that decides (a
+---scene's own depth may answer here later). A seam for tests.
 M.walled = function (b)
     if not b.index then return false; end
     local mesh = require('lib.ximesh').current();
     if not mesh then return false; end
-    local cam = require('modules.targeting.init').camera();
+    local targeting = require('modules.targeting.init');
+    local cam = targeting.camera();
     local ent = mm():GetEntity();
     if not cam or not ent then return false; end
     local ex, ey, ez = M.eye(cam.view);
     local x, y, z = ent:GetLocalPositionX(b.index), ent:GetLocalPositionZ(b.index), ent:GetLocalPositionY(b.index);
-    return M.walledAt(mesh, ex, ey, ez, x, y, z, headTop(ent, b));
+    local h = headTop(ent, b);
+    local ok, ax, ay, az = pcall(M.anchorAt, cam, targeting.project, x, y, z, h);
+    if not ok then ax, ay, az = nil, nil, nil; end
+    return M.walledAt(mesh, ex, ey, ez, x, y, z, h, ax, ay, az);
 end
 
 ---How much of a balloon shows for walls (0 hidden, 1 not), looking again every M.WALLS_EVERY seconds.

@@ -17,7 +17,7 @@
 * M.current() -> the mesh of the zone you are in (loaded over a few frames; nil until then, or when there is none).
 * mesh:blocked(ax, ay, az, bx, by, bz, over) -> true when a solid triangle crosses the segment a-b, short of b
 * (a hit within M.NEAR of b is b's own surroundings). over: a height (y); a hit near b above it counts all the
-* same (a slab just over a head hides it).
+* same (a slab just over a head hides it). skip(x, y, z): true for a hit (where it is) that doesn't count.
 --]]
 
 local okFfi, ffi = pcall(require, 'ffi');
@@ -169,7 +169,7 @@ function Mesh:cells(ax, az, bx, bz)
     return out;
 end
 
-function Mesh:blocked(ax, ay, az, bx, by, bz, over)
+function Mesh:blocked(ax, ay, az, bx, by, bz, over, skip)
     if not (finite(ax) and finite(ay) and finite(az) and finite(bx) and finite(by) and finite(bz)) then return false; end
     if over ~= nil and not finite(over) then over = nil; end
     local p, n = self.p, self.n;
@@ -207,7 +207,10 @@ function Mesh:blocked(ax, ay, az, bx, by, bz, over)
                                     local i0, i1, i2 = ix[tri * 3] * 3, ix[tri * 3 + 1] * 3, ix[tri * 3 + 2] * 3;
                                     local t = hits(ox, oy, oz, dx, dy, dz, tmax,
                                         v[i0], v[i0 + 1], v[i0 + 2], v[i1], v[i1 + 1], v[i1 + 2], v[i2], v[i2 + 1], v[i2 + 2]);
-                                    if t and (t < near or ay + dyw * t < over) then return true; end
+                                    if t and (t < near or ay + dyw * t < over)
+                                        and not (skip and skip(ax + dxw * t, ay + dyw * t, az + dzw * t)) then
+                                        return true;
+                                    end
                                 end
                             end
                         end

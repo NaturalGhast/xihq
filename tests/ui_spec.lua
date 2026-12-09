@@ -10377,6 +10377,151 @@ test('balloons: a speaker under a walkway is hidden; at a counter, seated or on 
     eq(walk:blocked(cx, cy, cz, 0, -1.8, 0, -1.81), true, 'over the height given: counts');
 end);
 
+-- a pinhole camera at eye looking at (tx, ty, tz), heights negative up: { view = ... } and its project (1920 x 1080)
+local function lookAt(ex, ey, ez, tx, ty, tz)
+    local fx, fy, fz = tx - ex, ty - ey, tz - ez;
+    local n = math.sqrt(fx * fx + fy * fy + fz * fz); fx, fy, fz = fx / n, fy / n, fz / n;
+    local rx, ry, rz = -fz, 0, fx;   -- (world up (0, -1, 0)) x f
+    n = math.sqrt(rx * rx + rz * rz); rx, rz = rx / n, rz / n;
+    local ux, uy, uz = fy * rz - fz * ry, fz * rx - fx * rz, fx * ry - fy * rx;   -- f x r
+    if uy > 0 then ux, uy, uz, rx, ry, rz = -ux, -uy, -uz, -rx, -ry, -rz; end
+    local v = { _11 = rx, _21 = ry, _31 = rz, _41 = -(rx * ex + ry * ey + rz * ez),
+        _12 = ux, _22 = uy, _32 = uz, _42 = -(ux * ex + uy * ey + uz * ez),
+        _13 = fx, _23 = fy, _33 = fz, _43 = -(fx * ex + fy * ey + fz * ez) };
+    local F = 771;
+    local function project(_, x, y, z)
+        local vx = x * v._11 + y * v._21 + z * v._31 + v._41;
+        local vy = x * v._12 + y * v._22 + z * v._32 + v._42;
+        local vz = x * v._13 + y * v._23 + z * v._33 + v._43;
+        if vz <= 0.1 then return nil; end
+        return 960 + F * vx / vz, 540 - F * vy / vz, vz;
+    end
+    return { view = v }, project;
+end
+
+test('balloons: where a balloon is in the world, as drawn on the screen', function ()
+    local function near(a, b, tol, what) eq(math.abs(a - b) <= tol, true, ('%s: %s, not %s'):format(what, a, b)); end
+    local B = require('modules.ui.balloon');
+    local theme = require('modules.ui.theme');
+    local realS = theme.s;
+    theme.s = 1;
+    -- a level camera 10 yalms off: up the screen is up; 31 pixels at 771 a yalm per yalm of depth
+    local cam, project = lookAt(-10, -1.95, 0, 0, -1.95, 0);
+    local ax, ay, az = B.anchorAt(cam, project, 0, 0, 0, 1.7);
+    near(ax, 0, 0.01, 'over the speaker'); near(az, 0, 0.01, 'over the speaker');
+    near(-ay, 1.7 + B.HEAD_GAP + 31 * 10 / 771, 0.02, 'the tail, then the bubble\'s middle');
+    -- twice as far: twice as high in the world
+    cam, project = lookAt(-20, -1.95, 0, 0, -1.95, 0);
+    ax, ay, az = B.anchorAt(cam, project, 0, 0, 0, 1.7);
+    near(-ay, 1.7 + B.HEAD_GAP + 31 * 20 / 771, 0.04, 'twice as far');
+    -- looking down from over them: up the screen leans away from the camera
+    cam, project = lookAt(-3, -10, 0, 0, -1.95, 0);
+    ax, ay, az = B.anchorAt(cam, project, 0, 0, 0, 1.7);
+    eq(ax > 0.1, true, 'away from the camera');
+    theme.s = 2;
+    local bx = B.anchorAt(cam, project, 0, 0, 0, 1.7);
+    eq(bx > ax, true, 'a bigger UI: a bigger bubble, its middle further up');
+    theme.s = realS;
+end);
+
+test('balloons: the balloon where it is drawn: a sign between hides it; their own awning, canopy or counter doesn\'t', function ()
+    local ffi = require('ffi');
+    local X = require('lib.ximesh');
+    local B = require('modules.ui.balloon');
+    local function mesh(tris)
+        local nv, nt = #tris * 3, #tris;
+        local block = 400;
+        local vo = block + 8;
+        local io = vo + nv * 12; io = io + (4 - io % 4) % 4;
+        local mo = io + nt * 6; mo = mo + (4 - mo % 4) % 4;
+        local place = mo + nt; place = place + (4 - place % 4) % 4;
+        local size = place + 52;
+        local buf = ffi.new('uint8_t[?]', size);
+        local function w16(at, v) ffi.cast('uint16_t*', buf + at)[0] = v; end
+        local function w32(at, v) ffi.cast('uint32_t*', buf + at)[0] = v; end
+        local function f32(at, v) ffi.cast('float*', buf + at)[0] = v; end
+        w16(0, 8); w16(2, 8); w32(16, 0);
+        local cell = 300;
+        for k = 0, 63 do w32(20 + k * 4, cell); end
+        w16(cell + 4, 1); w32(cell + 6, block); w32(cell + 10, place);
+        w16(block, nv); w16(block + 2, nt); w16(block + 4, 0);
+        for i, t in ipairs(tris) do
+            for c = 0, 2 do
+                local p = t[c + 1];
+                local k = (i - 1) * 3 + c;
+                f32(vo + k * 12, p[1]); f32(vo + k * 12 + 4, p[2]); f32(vo + k * 12 + 8, p[3]);
+                w16(io + k * 2, k);
+            end
+        end
+        for i, c in ipairs({ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }) do f32(place + 4 + (i - 1) * 4, c); end
+        return assert(X.parse(buf, size));
+    end
+    -- a panel across x = wx from height lo to hi (z -3..3); a level slab at height h over x0..x1 (z -3..3)
+    local function panel(wx, lo, hi)
+        return { { wx, -lo, -3 }, { wx, -lo, 3 }, { wx, -hi, 3 } }, { { wx, -lo, -3 }, { wx, -hi, 3 }, { wx, -hi, -3 } };
+    end
+    local function slab(x0, x1, h)
+        return { { x0, -h, -3 }, { x1, -h, -3 }, { x1, -h, 3 } }, { { x0, -h, -3 }, { x1, -h, 3 }, { x0, -h, 3 } };
+    end
+    local HUME = 1.7;
+    local ex, ey, ez = -6, -2.4, 0;      -- the camera, 2.4 up, 6 off
+    local ax, ay, az = 0, -2.6, 0;       -- the balloon, 2.6 up over them
+    -- a sign hanging from 2.2 up, 2.5 yalms in front of them: their head shows under it, their balloon is behind it
+    local sign = mesh({ panel(-2.5, 2.2, 4) });
+    eq(B.walledAt(sign, ex, ey, ez, 0, 0, 0, HUME), false, 'their head: seen under the sign');
+    eq(B.walledAt(sign, ex, ey, ez, 0, 0, 0, HUME, ax, ay, az), true, 'their balloon: behind it, hidden');
+    -- the same 1.2 in front: their own awning's edge
+    local awning = mesh({ panel(-1.2, 2.2, 2.6), slab(-1.2, 1, 2.6) });
+    eq(B.walledAt(awning, ex, ey, ez, 0, 0, 0, HUME, ax, ay, az), false, 'their own awning: shown');
+    -- under a canopy (0.9 over their head), the balloon over it, seen from low
+    local canopy = mesh({ slab(-1.5, 1.5, 2.6) });
+    eq(B.walledAt(canopy, -4, -1.6, 0, 0, 0, 0, HUME, 0, -3.0, 0), false, 'under a canopy: shown');
+    local realR = B.OWN_R;
+    B.OWN_R = 0;
+    eq(B.walledAt(canopy, -4, -1.6, 0, 0, 0, 0, HUME, 0, -3.0, 0), true, '(only for being their own)');
+    B.OWN_R = realR;
+    -- a canopy far over them (3 over their head) is no longer theirs
+    local high = mesh({ slab(-1.5, 1.5, 4.7) });
+    eq(B.walledAt(high, -4, -3.0, 0, 0, 0, 0, HUME, 0, -5.2, 0), true, 'a roof far over them, the balloon over it: hidden');
+    -- at a counter (1 high, in front of them)
+    local counter = mesh({ panel(-0.6, 0, 1.0) });
+    eq(B.walledAt(counter, ex, ey, ez, 0, 0, 0, HUME, ax, ay, az), false, 'at a counter: shown');
+    eq(B.walledAt(counter, -5, -1.2, 0, 0, 0, 0, HUME, 0, -2.4, 0), false, 'at a counter, seen from low: shown');
+end);
+
+test('balloons: Port Jeuno, someone at the walkway\'s rim seen from the walkway: hidden', function ()
+    local X = require('lib.ximesh');
+    local B = require('modules.ui.balloon');
+    local theme = require('modules.ui.theme');
+    local f = io.open('D:/XIForeverOffline/server/ximeshes/Port_Jeuno.ximesh', 'rb');
+    if not f then return; end   -- (no server here)
+    local m = X.load(f:read('*a'));
+    f:close();
+    assert(m, 'loaded');
+    local realS = theme.s;
+    theme.s = 1;
+    local HUME = 1.7;
+    -- at the rim: on the lower floor (7.4), 0.2 from the wall under the walkway's edge; you on the walkway
+    local sx, sy, sz = -26, 7.4, -10;
+    local px, py, pz = -26, 0.0, -14;
+    eq(m:blocked(px, py - 1, pz, px, py + 1, pz), true, 'the walkway under you');
+    for _, c in ipairs({ { 0, 3.2 }, { 3, 3.2 }, { 6, 3.2 }, { 6, 2.0 }, { 6, 5.0 } }) do
+        local ex, ey, ez = px, py - c[2], pz - c[1];
+        local cam, project = lookAt(ex, ey, ez, sx, sy - HUME, sz);
+        local ax, ay, az = B.anchorAt(cam, project, sx, sy, sz, HUME);
+        eq(B.walledAt(m, ex, ey, ez, sx, sy, sz, HUME, ax, ay, az), true,
+            ('camera %d behind you, %.1f up: hidden'):format(c[1], c[2]));
+    end
+    -- from the walkway, looking down past its edge: their head shows, their balloon lands on the walkway
+    sx, sy, sz = -10, 8.0, 8;
+    local ex, ey, ez = -24, -1.5, 14;
+    local cam, project = lookAt(ex, ey, ez, sx, sy - HUME, sz);
+    local ax, ay, az = B.anchorAt(cam, project, sx, sy, sz, HUME);
+    eq(B.walledAt(m, ex, ey, ez, sx, sy, sz, HUME), false, 'their head: in sight past the rim');
+    eq(B.walledAt(m, ex, ey, ez, sx, sy, sz, HUME, ax, ay, az), true, 'their balloon: behind the walkway, hidden');
+    theme.s = realS;
+end);
+
 test('balloons: Port Jeuno, someone on the floor under the road, you on the road: hidden', function ()
     local X = require('lib.ximesh');
     local B = require('modules.ui.balloon');
