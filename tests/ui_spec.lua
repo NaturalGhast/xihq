@@ -625,6 +625,21 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     clickId = '##dutyq1wiki';
     frames(1); clickId = nil; noErrors();
     eq(asked, "A Sentry's Peril", 'its wiki page asked for by name');
+    -- the arrows hug the heading: "< LABEL >", not off at the right edge
+    local realPos, realBtn, at, pos = imgui.SetCursorScreenPos, imgui.InvisibleButton, nil, {};
+    imgui.SetCursorScreenPos = function (p, ...) at = p; return realPos(p, ...); end
+    imgui.InvisibleButton = function (id, ...) pos[id] = at; return realBtn(id, ...); end
+    frames(1);
+    imgui.SetCursorScreenPos, imgui.InvisibleButton = realPos, realBtn;
+    for _, kind in ipairs({ 'story', 'area' }) do
+        local p, n = pos['##dutyp' .. kind], pos['##dutyn' .. kind];
+        eq(p ~= nil and n ~= nil, true, 'both arrows: ' .. kind);
+        local text = kind == 'story' and duty.layout().mission.story or duty.layout().area.name;
+        local s1 = require('modules.ui.theme').s; local b = duty.ARROW * s1;
+        local tw = W.measure(text:upper(), 12, 'label');
+        eq(math.abs(n[1] - (p[1] + b + 2 * s1 + tw + 2 * s1)) < 0.5, true, 'next just after the label: ' .. kind);
+        eq(pos['##dutym'] and p[1] <= pos['##dutym'][1] + 1, true, 'previous at the left: ' .. kind);
+    end
     clickId = '##dutynstory';
     frames(1); clickId = nil;
     eq(rawget(S.duty, 'story') ~= 'Chains of Promathia', true, 'the arrow switched the storyline');

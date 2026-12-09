@@ -18,6 +18,7 @@ local M = {};
 
 M.W = 290;                    -- width at 1080p: the minimap's, so it sits square under the compass
 M.PAD, M.HEAD, M.TITLE, M.LINE, M.GAP = 8, 22, 22, 17, 6;
+M.ARROW = 18;                 -- a heading arrow's square
 M.MISSION_LINES, M.QUEST_LINES = 3, 2;   -- objective lines at most
 M.WIKI = 18;                  -- the wiki button
 
@@ -144,19 +145,21 @@ local function arrow(dl, id, x, y, b, dir)
     return imgui.IsItemClicked(0);
 end
 
--- A heading: the gold label, its arrows at the right when there's more than one.
+-- A heading: the gold label, hugged by its arrows ("< BASTOK >") when there's more than one.
 local function heading(dl, x, y, w, text, count, kind)
     local s = theme.s;
-    local b = 18 * s;
-    local right = x + w;
+    local b, gap = M.ARROW * s, 2 * s;
+    local label = text:upper();
+    local lx, room = x, w;
     if count > 1 then
-        if arrow(dl, '##dutyn' .. kind, right - b, y + 1 * s, b, 1) then M.step(kind, 1); end
-        if arrow(dl, '##dutyp' .. kind, right - 2 * b - 2 * s, y + 1 * s, b, -1) then M.step(kind, -1); end
-        right = right - 2 * b - 6 * s;
+        if arrow(dl, '##dutyp' .. kind, x, y + 1 * s, b, -1) then M.step(kind, -1); end
+        lx, room = x + b + gap, w - 2 * (b + gap);
     end
-    imgui.PushClipRect({ x, y }, { right, y + M.HEAD * s }, true);
-    W.label(dl, x, y + 3 * s, text:upper(), 12);
+    local tw = math.min(W.measure(label, 12, 'label'), room);
+    imgui.PushClipRect({ lx, y }, { lx + room, y + M.HEAD * s }, true);
+    W.label(dl, lx, y + 3 * s, label, 12);
     imgui.PopClipRect();
+    if count > 1 and arrow(dl, '##dutyn' .. kind, lx + tw + gap, y + 1 * s, b, 1) then M.step(kind, 1); end
     return y + M.HEAD * s;
 end
 
