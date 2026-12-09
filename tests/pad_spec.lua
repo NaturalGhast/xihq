@@ -1139,6 +1139,36 @@ test("Auto-detect: moving or dragging the mouse, or clicking in the world (the c
     nav.kbmAt, nav.otherAt, pad.padAt = -1, -1, padAt0;
 end);
 
+test("settings levels: inside a page the D-pad stays in it (up from the first row: nowhere, left / right never to the list); the categories and their pages each a level of their own; B steps back out", function ()
+    local nav = require('modules.pad.nav');
+    local items = {
+        { id = '##xcc_general', x = 20, y = 60, w = 190, h = 30, scope = 'xc_cat' },
+        { id = '##xcc_chat', x = 20, y = 90, w = 190, h = 30, scope = 'xc_cat' },
+        { id = '##xcp_chat.window', x = 34, y = 120, w = 176, h = 30, scope = 'xc_sub' },
+        { id = '##xcp_chat.text', x = 34, y = 150, w = 176, h = 30, scope = 'xc_sub' },
+        { id = '##xcc_party', x = 20, y = 180, w = 190, h = 30, scope = 'xc_cat' },
+        { id = '##xc_resetpage', x = 700, y = 46, w = 150, h = 26, scope = 'xc_head' },
+        { id = '##xc_font', x = 500, y = 100, w = 240, h = 28, scope = 'xc_page' },
+        { id = '##xc_size', x = 500, y = 140, w = 330, h = 22, scope = 'xc_page' },
+        { id = '##xc_shadow', x = 500, y = 180, w = 46, h = 24, scope = 'xc_page' },
+    };
+    local first = items[7];
+    eq(nav.target(items, first, 'up'), nil, 'up from the first setting: stays');
+    eq(nav.target(items, items[9], 'left'), nil, "left from the page's leftmost: never to the list");
+    eq(nav.target(items, first, 'down').id, '##xc_size');
+    eq(nav.target(items, items[9], 'down'), nil, 'down from the last: stays');
+    eq(nav.target(items, items[2], 'down').id, '##xcc_party', "a category's down: the next category, not its pages");
+    eq(nav.target(items, items[2], 'right'), nil, 'right from the list: nowhere');
+    eq(nav.target(items, items[4], 'up').id, '##xcp_chat.window', 'its pages among themselves');
+    eq(nav.target(items, items[3], 'up'), nil, 'and not up into the categories');
+    eq(nav.nearest(items, first, 'up') ~= nil, true, '(without levels it would have left)');
+    local cfg = require('modules.ui.windows.xihqconfig');
+    cfg.go('chat.text');
+    eq(cfg.padBack('##xc_font'), true); eq(nav.focusTo, '##xcp_chat.text', 'B: back to its page in the list');
+    eq(cfg.padBack('##xcp_chat.text'), true); eq(nav.focusTo, '##xcc_chat', 'B: its category');
+    nav.focusTo = nil;
+end);
+
 test("the D-pad walks a settings page row by row: tick boxes (on or off), dropdowns, sliders and key slots, none skipped", function ()
     local nav = require('modules.pad.nav');
     local cx = 500;

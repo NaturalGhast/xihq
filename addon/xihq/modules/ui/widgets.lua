@@ -123,6 +123,22 @@ function W.nudge(v, lo, hi, step)
     return math.max(lo, math.min(hi, nv));
 end
 
+---A choice's left / right with the pad on it (the last item): options { { label, fn } }, current its label. Steps
+---to the one before or after (no wrap) and calls it. True when it did.
+function W.nudgeChoice(options, current)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here) or imgui.IsItemFocused() ~= true or type(options) ~= 'table' then return false; end
+    nav.holdLR = true;
+    local d = nav.nudge or 0;
+    if d == 0 or nav.nudgeFast then return false; end
+    local at;
+    for i, o in ipairs(options) do if o[1] == current then at = i; end end
+    local to = options[(at or 0) + d];
+    if not at or not to or type(to[2]) ~= 'function' then return false; end
+    to[2]();
+    return true;
+end
+
 ---Whether the pad pressed the last item this frame (modules/pad/nav, in the windows): btn 0 confirm (a click),
 ---1 X (a right-click), 2 Y (a double-click: use, equip).
 function W.padClicked(btn)
@@ -161,11 +177,12 @@ function W.navItem(id, x, y, w, h)
     if nav.focusTo ~= nil and nav.focusTo == id then
         nav.focusTo, nav.wantInit = nil, false;
         pcall(imgui.SetKeyboardFocusHere, -1);
+        if not W.shown() then pcall(imgui.SetScrollHereY, 0.5); end   -- (out of sight in a list: scrolled to it)
     elseif nav.wantInit and not focused and nav.initAt ~= nav.frameNo then
         nav.initAt = nav.frameNo;
         pcall(imgui.SetKeyboardFocusHere, -1);
     end
-    if nav.item then nav.item(id, x, y, w, h, focused); end
+    if nav.item then nav.item(id, x, y, w, h, focused, W.navScope); end
 end
 W.navInit = function () end;   -- (older callers)
 

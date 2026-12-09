@@ -226,6 +226,17 @@ function M.nearest(items, from, dir)
     return best;
 end
 
+---Where dir goes from 'from': the nearest that way on its own level (an item drawn with a scope, W.navScope: the
+---settings' categories, their pages, a page's settings). The D-pad stays in a level; only B leaves it.
+function M.target(items, from, dir)
+    if from.scope then
+        local mine = {};
+        for _, it in ipairs(items) do if it.scope == from.scope then mine[#mine + 1] = it; end end
+        items = mine;
+    end
+    return M.nearest(items, from, dir);
+end
+
 -- A direction pressed (or held: again after a wait): the button that way is to take the focus.
 local function moving(held, now)
     local dir;
@@ -238,7 +249,7 @@ local function moving(held, now)
     if #items == 0 then return; end
     local from;
     for _, it in ipairs(items) do if it.focused then from = it; break; end end
-    local to = from and M.nearest(items, from, dir) or items[1];
+    local to = from and M.target(items, from, dir) or items[1];
     if to then
         M.focusTo = to.id;
         if debug.on then debug.log('pad: %s to %s', dir, tostring(to.id)); end
@@ -299,8 +310,8 @@ function M.padActive()
 end
 
 ---Called by each XIHQ button as it's drawn (widgets: W.navItem).
-function M.item(id, x, y, w, h, focused)
-    M.items[#M.items + 1] = { id = id, x = x, y = y, w = w, h = h, focused = focused };
+function M.item(id, x, y, w, h, focused, scope)
+    M.items[#M.items + 1] = { id = id, x = x, y = y, w = w, h = h, focused = focused, scope = scope };
     if focused then M.focusRect = { id = id, x = x, y = y, w = w, h = h, frame = M.frameNo }; end   -- (the hand)
 end
 

@@ -144,6 +144,8 @@ local function choice(ctx, id, text, help, current, options)
     if W.button(id, current, bw, 28 * s, ctx.off) then
         W.openMenu(text, options);
         W.menu.x, W.menu.y = ctx.cx, y + 32 * s;
+    elseif not ctx.off then
+        W.nudgeChoice(options, current);   -- (the pad's left / right: the one before or after)
     end
     -- a dropdown's mark at the button's right
     local tx, ty = ctx.cx + bw - 18 * s, y + 3 * s + 14 * s;
@@ -781,6 +783,7 @@ local function drawNav(x, y, w, h, pages, cats, searching)
             local single = #mine == 1;
             local marked = false;
             for _, p in ipairs(mine) do if p.mark and p.mark() then marked = true; end end
+            W.navScope = 'xc_cat';   -- (levels: the D-pad stays in one; B leaves it)
             local hit, byPad = row('##xcc_' .. c.id, c.name, lx, not searching and single and cur.id == mine[1].id, not single, marked);
             if hit then
                 V.find[1] = '';
@@ -792,6 +795,7 @@ local function drawNav(x, y, w, h, pages, cats, searching)
             end
             if not single and open == c.id then
                 for _, p in ipairs(mine) do
+                    W.navScope = 'xc_sub';
                     local hitP, byPadP = row('##xcp_' .. p.id, p.name, lx + 14 * s, not searching and cur.id == p.id, false, p.mark and p.mark());
                     if hitP then
                         V.find[1] = '';
@@ -801,9 +805,11 @@ local function drawNav(x, y, w, h, pages, cats, searching)
                 end
             end
         end
+        W.navScope = nil;
         W.reach(lx, cy);
         imgui.Dummy({ 1, 1 });
     end
+    W.navScope = nil;
     imgui.EndChild();
 end
 
@@ -874,7 +880,10 @@ local function draw(win)
     if not searching and resettable(cur.id) then
         local bw = 150 * s;
         imgui.SetCursorScreenPos({ px + pw - bw - 10 * s, y + 6 * s });
-        if W.button('##xc_resetpage', 'Reset this page', bw, 26 * s) then
+        W.navScope = 'xc_head';   -- (a level of its own: the page's D-pad never goes up to it)
+        local reset = W.button('##xc_resetpage', 'Reset this page', bw, 26 * s);
+        W.navScope = nil;
+        if reset then
             local id, name = cur.id, cur.name;
             W.openMenu('Reset ' .. name .. ' to its defaults?', {
                 { 'Reset', function () reg.reset(id, env()); V.xivDir, V.themeName = nil, nil; saveNow(); end },
@@ -883,6 +892,7 @@ local function draw(win)
     end
     imgui.SetCursorScreenPos({ px + 8 * s, y + titleH });
     if V.padIntoPage then V.padIntoPage = nil; W.focusFirst = true; end   -- (the page's first setting takes the pad)
+    W.navScope = 'xc_page';
     if imgui.BeginChild('##xcpage', { pw - 16 * s, h - titleH - 8 * s }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
         local cdl = imgui.GetWindowDrawList();
         local lx, ly = imgui.GetCursorScreenPos();
@@ -899,6 +909,7 @@ local function draw(win)
         imgui.Dummy({ 1, 1 });
     end
     imgui.EndChild();
+    W.navScope = nil;
     -- sliders save once let go
     if V.dirty and not imgui.IsMouseDown(0) then V.dirty = false; saveNow(); end
 end
