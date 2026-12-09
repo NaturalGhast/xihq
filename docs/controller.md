@@ -86,9 +86,9 @@ mouse leaves; **Start** leaves to the Main Menu.
 
 ## Main Menu
 
-**Start** opens the Main Menu: a band across the top of the screen with seven categories (Character, Duty,
-Logs, Travel, Party, Social, System), the same as the HUD's Main Menu buttons. The chosen category's entries
-are listed under it, and the line above the band says what the highlighted one does.
+**Start** opens the Main Menu, laid out as XIV's controller menu: a band across the top of the screen with
+the icons of the seven categories (Character, Duty, Logs, Travel, Party, Social, System), the same as the HUD's
+Main Menu buttons. The chosen one is larger, its name under it, and its entries hang straight down beneath it, and the line above the band says what the highlighted one does.
 
 - **D-pad left / right**: the category. **D-pad up / down**: its entries.
 - **A** opens the entry. **B** or **Start** closes the menu.

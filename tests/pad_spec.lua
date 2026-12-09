@@ -1411,6 +1411,30 @@ test("the pad's look in windows: the hand at the focused element, sliding; the p
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
+test("the pad's Main Menu draws as XIV's controller one: the categories' icons across the band, the chosen larger, its entries hanging under it", function ()
+    local realImgui = package.loaded['imgui'];
+    local pm = require('modules.ui.windows.padmenu');
+    local calls, ids = 0, {};
+    local dl = setmetatable({}, { __index = function () return function () calls = calls + 1; end; end });
+    local fakes = { GetColorU32 = function () return 0; end, CalcTextSize = function (t) return #t * 7, 14; end,
+        PushFont = function () end, PopFont = function () end, GetFont = function () return {}; end,
+        GetFontSize = function () return 14; end, GetWindowDrawList = function () return dl; end,
+        SetCursorScreenPos = function () end, InvisibleButton = function (id) ids[id] = true; end,
+        IsItemHovered = function () return false; end, IsItemClicked = function () return false; end,
+        IsWindowFocused = function () return false; end };
+    local had = {};
+    for k, f in pairs(fakes) do had[k] = realImgui[k]; realImgui[k] = f; end
+    pm.wm = { open = function () end, close = function () end, defs = {}, isOpen = function () return false; end };
+    pm.cat, pm.row = 2, 1;
+    local ok, err = pcall(pm.def.draw, { s = 1, y = 100, win = { x = 0, w = 1920 } });
+    for k in pairs(fakes) do realImgui[k] = had[k]; end
+    eq(ok, true, tostring(err));
+    eq(calls > 20, true, 'drawn');
+    for i = 1, 7 do eq(ids['##padcat' .. i], true, 'category ' .. i); end
+    eq(ids['##padent1'], true, "the chosen one's entries");
+    eq(pm.height() > pm.TOP + pm.BAND, true);
+end);
+
 test("the pad's Main Menu: D-pad left / right the category, up / down its entries, wrapping; confirm opens", function ()
     local pm = require('modules.ui.windows.padmenu');
     local opened = {};
