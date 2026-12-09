@@ -82,12 +82,7 @@ M.sys = {
     ---The main target, and the sub target while one is picked (0: none). While picking, the game keeps the
     ---one being picked first and the main target second.
     targets = function ()
-        local t = mm():GetTarget();
-        if not t then return 0, 0; end
-        if (tonumber(t:GetIsSubTargetActive()) or 0) ~= 0 then
-            return t:GetTargetIndex(1) or 0, t:GetTargetIndex(0) or 0;
-        end
-        return t:GetTargetIndex(0) or 0, 0;
+        return require('lib.gametarget').targets(mm():GetTarget());
     end,
     me = function () return require('modules.targeting.init').myIndex(); end,
     ---{ x, y, z, spawn, size, hitbox, type } of someone drawn in the world (nil: not there). undrawn: also one

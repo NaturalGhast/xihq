@@ -137,8 +137,7 @@ function M.use(a)
     end
     local cur = 0;
     pcall(function ()
-        local t = mm():GetTarget();
-        cur = t:GetTargetIndex(t:GetIsSubTargetActive()) or 0;
+        cur = require('lib.gametarget').target(mm():GetTarget());
     end);
     local cmd = M.command(a, cur);
     if cmd then M.run(cmd); end
@@ -299,9 +298,7 @@ end
 -- ---------------------------------------------------------------- target
 
 function M.targetIndex()
-    local t = mm():GetTarget();
-    if not t then return 0; end
-    return t:GetTargetIndex(t:GetIsSubTargetActive()) or 0;
+    return require('lib.gametarget').target(mm():GetTarget());
 end
 
 function M.entity(idx)

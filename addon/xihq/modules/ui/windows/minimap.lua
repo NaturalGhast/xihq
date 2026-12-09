@@ -163,7 +163,7 @@ function M.here()
     return {
         x = ent:GetLocalPositionX(idx), y = ent:GetLocalPositionY(idx), z = ent:GetLocalPositionZ(idx),
         heading = ent:GetLocalPositionYaw(idx), zone = party:GetMemberZone(0) or 0,
-        target = t and (t:GetTargetIndex(t:GetIsSubTargetActive()) or 0) or 0,
+        target = t and require('lib.gametarget').target(t) or 0,
     };
 end
 

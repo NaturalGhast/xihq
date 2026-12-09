@@ -128,9 +128,7 @@ B.sys = {
     -- The game's open menu ('' for none) and its target (0 for none).
     menu = function () return require('lib.gamestate').menu(); end,
     target = function ()
-        local t = AshitaCore:GetMemoryManager():GetTarget();
-        if not t then return 0; end
-        return t:GetTargetIndex(t:GetIsSubTargetActive()) or 0;
+        return require('lib.gametarget').target(AshitaCore:GetMemoryManager():GetTarget());
     end,
     now = os.clock,
 };

@@ -101,10 +101,7 @@ end
 local function mm() return AshitaCore:GetMemoryManager(); end
 
 function M.current()
-    local t = mm():GetTarget();
-    if not t then return 0; end
-    local idx = t:GetTargetIndex(t:GetIsSubTargetActive());
-    return idx or 0;
+    return require('lib.gametarget').target(mm():GetTarget());
 end
 
 function M.myIndex()
