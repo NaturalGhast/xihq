@@ -96,6 +96,6 @@ These are the game's own commands. XI:HQ answers them for sets you've changed in
 
 ## For development
 
-`/xihq talkprompt`, `/xihq facetest`, `/xihq jumptest ...` and `/xihq dumpgame` are research tools.
+`/xihq lsprobe`, `/xihq talkprompt`, `/xihq facetest`, `/xihq jumptest ...` and `/xihq dumpgame` are research tools.
 They write to the debug log or to files, and some change the game's memory while they run. You won't
 need them to play.

@@ -645,7 +645,79 @@ function M.command(text)
         return open(1, name and { kind = 'kick', name = name } or nil);
     end
     if cmd == '/sack' then return open(1, name and { kind = 'rank', name = name } or nil); end
+    if cmd == '/xihq' and rest:lower():match('^lsprobe') then M.probe(rest:match('^%S+%s*(.-)$')); return true; end
     return false;
+end
+
+-- ---------------------------------------------------------------- /xihq lsprobe (research and the test driver)
+
+local function out(fmt, ...)
+    local line = 'lsprobe: ' .. fmt:format(...);
+    debug.log('%s', line);
+    pcall(M.say, line);
+end
+
+---What XIHQ knows, to the chat and the debug log; or, with words, one of the window's actions:
+---ask | equip <name> <slot> | unequip <slot> | create <name> <r> <g> <b> | pearl <slot> | post <text> |
+---rights <0-2> | kick <slot> <name> | rank <slot> <name> sack|pearl.
+function M.probe(args)
+    local w = {};
+    for a in tostring(args or ''):gmatch('%S+') do w[#w + 1] = a; end
+    local verb = (w[1] or ''):lower();
+    local function shellNamed(n)
+        n = tostring(n or ''):lower();
+        for _, e in ipairs(M.shells()) do
+            if e.name:lower() == n or (n == 'new' and e.id == M.ITEM.new) then return e; end
+        end
+        return nil;
+    end
+    local function said(ok, why) out('%s: %s%s', verb, ok and 'sent' or 'not sent', why and (' (' .. why .. ')') or ''); end
+    M.forget();
+    if verb == 'ask' then
+        for s = 1, 2 do
+            local e = M.equipped()[s];
+            if e then M.ask(e.lsid, true); M.askMsg(s, true); end
+        end
+        out('asked');
+    elseif verb == 'equip' then said(M.equip(shellNamed(w[2]), tonumber(w[3]) or 1));
+    elseif verb == 'unequip' then said(M.unequip(tonumber(w[2]) or 1));
+    elseif verb == 'create' then said(M.create(shellNamed('new'), w[2], tonumber(w[3]) or 15, tonumber(w[4]) or 15, tonumber(w[5]) or 15));
+    elseif verb == 'pearl' then said(M.makePearl(tonumber(w[2]) or 1));
+    elseif verb == 'post' then said(M.post(tostring(args):match('^%S+%s*(.-)$')));
+    elseif verb == 'rights' then said(M.setRights(tonumber(w[2]) or 1));
+    elseif verb == 'kick' or verb == 'rank' then
+        local slot, who = tonumber(w[2]) or 1, w[3];
+        local r;
+        local e = M.equipped()[slot];
+        for _, m in ipairs(e and M.lists[e.lsid] and M.lists[e.lsid].items or {}) do
+            if who and m.name:lower() == who:lower() then r = m.rank; end
+        end
+        if verb == 'kick' then said(M.kick(slot, who, r));
+        else said(M.setRank(slot, who, (w[4] or ''):lower() == 'sack')); end
+    else
+        for _, e in ipairs(M.shells()) do
+            out('item bag %d index %d id %d kind %d lsid %d colour %04X "%s"%s', e.bag, e.index, e.id, e.kind, e.lsid,
+                e.color, e.name, e.equipped and ' worn' or '');
+        end
+        local eq = M.equipped();
+        for s = 1, 2 do
+            local e = eq[s];
+            local m = M.msgs[s];
+            local l = e and M.lists[e.lsid];
+            out('slot %d: %s%s; message %s; members %s', s, e and ('"' .. e.name .. '" rank ' .. e.kind) or 'none',
+                e and e.guess and ' (guessed)' or '',
+                m and (m.got and ('"' .. tostring(m.text) .. '" by ' .. tostring(m.poster) .. ' rights ' .. tostring(m.rights)) or 'asked')
+                    or 'not asked',
+                l and (l.busy and 'asked' or (l.err and ('error ' .. l.err) or tostring(#l.items))) or 'not asked');
+            if l and not l.busy then
+                local names = {};
+                for _, x in ipairs(l.items) do names[#names + 1] = ('%s(%s)'):format(x.name, M.RANK[x.rank or 0] or '?'); end
+                out('slot %d members: %s', s, table.concat(names, ' '));
+            end
+        end
+        local n = M.note;
+        if n then out('note: %s', n.text); end
+    end
 end
 
 -- ---------------------------------------------------------------- the game's own menus

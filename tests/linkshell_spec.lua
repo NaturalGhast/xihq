@@ -337,6 +337,24 @@ test('commands: the game\'s linkshell commands open the window with their ask; n
     eq(ls.command('/lsmes'), false, 'XIHQ off: the game\'s');
 end);
 
+test('/xihq lsprobe: what XIHQ knows, and the actions by command (the test driver)', function ()
+    reset();
+    local said = {};
+    ls.say = function (m) said[#said + 1] = m; end
+    local shell = str(unhex('090000000000FFFF01')) .. str(ls.encodeName('MyShell'));
+    G.items = { item(0, 3, 513, 19, shell), item(0, 5, 512, 0) };
+    ls.at[1] = { bag = 0, index = 3 };
+    eq(ls.command('/xihq lsprobe'), true, 'taken');
+    eq(said[1]:find('lsprobe: item bag 0 index 3 id 513 kind 1 lsid 9', 1, true) ~= nil, true, 'the shell: ' .. tostring(said[1]));
+    eq(ls.command('/xihq lsprobe pearl 1'), true, 'pearl');
+    eq(G.packets[1].id, 0x0C3, 'made');
+    ls.command('/xihq lsprobe create Testers 15 0 0');
+    eq(G.packets[2].id, 0x0C4, 'created'); eq(G.packets[2].t[0x06 + 1], 5, 'the New Linkshell');
+    ls.command('/xihq lsprobe post Hello all');
+    eq(str({ unpack(G.packets[3].t, 0x11, 0x19) }), 'Hello all', 'posted');
+    eq(ls.command('/xihq help'), false, "other /xihq commands: XIHQ's own");
+end);
+
 -- ---------------------------------------------------------------- the game's own menus
 
 test("the game's linkshell menus: closed with Esc, Linkshells opened; covered", function ()
