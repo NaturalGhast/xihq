@@ -1866,14 +1866,24 @@ test('the chat window on small screens: a new character gets the default box; an
             eq(kept and kept.sw == 1280 and kept.sh == 720 and kept.x == want.x and kept.y == want.y, true,
                 'its place kept in its own settings');
 
-            -- a character from before (no place kept) at 1024x768, ImGui's place off the bottom: put on it
+            -- a character from before (no place kept) at 1024x768: ImGui's place all on the screen is its own
             settings.box = nil;
             io.DisplaySize = { x = 1024, y = 768 };
-            win = { x = 40, y = 900, w = 845, h = 432 };
+            win = { x = 40, y = 300, w = 845, h = 432 };
             chat.C.fresh, chat.C.placed, chat.C.screen = false, nil, nil;
+            chat.draw(1.0); chat.draw(1.0); chat.draw(1.0);
+            eq(win.x == 40 and win.y == 300 and win.w == 845 and win.h == 432, true, 'its own place kept');
+            eq(rawget(settings, 'box') and rawget(settings, 'box').x, 40, 'and kept in its settings from now on');
+            -- ImGui's place off the bottom (Petpal's: another client's, from a bigger screen): the default box
+            settings.box = nil;
+            win = { x = 100, y = 1700, w = 1267, h = 648 };
+            chat.C.fresh, chat.C.placed, chat.C.screen = false, nil, nil;
+            chat.draw(1.0);
+            eq(rawget(settings, 'box'), nil, 'another\'s place not kept');
             chat.draw(1.0); chat.draw(1.0);
-            eq(win.w, 845, 'its own size kept (it fits)');
-            eq(win.x, 40, 'left where it was across');
+            want = chat.defaultBox(chat.C.lastF, 1024, 768);
+            eq(win.x == want.x and win.y == want.y and win.w == want.w and win.h == want.h, true,
+                ('the default box for this screen (%d,%d %dx%d)'):format(win.x, win.y, win.w, win.h));
             onScreen('1024x768');
             -- bigger than the screen: no bigger than it
             win = { x = 0, y = 0, w = 1400, h = 900 };

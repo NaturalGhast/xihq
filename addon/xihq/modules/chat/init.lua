@@ -2024,10 +2024,17 @@ function M.placeFor(f, sw, sh)
             return M.moveBox(b, tonumber(b.sw), tonumber(b.sh), tonumber(b.f), sw, sh, f);
         end
         if C.fresh then return M.defaultBox(f, sw, sh); end
-        return nil;   -- from before XIHQ kept it: ImGui's place, put on the screen once drawn (below)
+        C.fromIni = true;   -- from before XIHQ kept it: ImGui's place, looked at once drawn (below)
+        return nil;
     end
     local b = C.lastBox;
     if not b then return nil; end
+    if C.fromIni then
+        C.fromIni = nil;
+        -- ImGui's place all on this screen: this character's own (kept). Any of it off: another client's, on a
+        -- bigger screen (the second client's window): the default box for this one.
+        if differs(M.fitBox(b, sw, sh), b) then return M.defaultBox(f, sw, sh); end
+    end
     local sb = C.setBox;   -- one already asked for (a size change, HUD Layout): moved from there
     if was and (was[1] ~= sw or was[2] ~= sh) then
         local src = sb and { x = sb.x, y = sb.y, w = sb.w or b.w, h = sb.h or b.h } or b;
@@ -2042,7 +2049,7 @@ end
 ---After drawing: the window's place kept in the settings once it has settled (let go, nothing pending).
 function M.keepPlace(f, sw, sh)
     local b = C.lastBox;
-    if not (S and b and C.placed) or C.setBox or C.resize or imgui.IsMouseDown(0) then return false; end
+    if not (S and b and C.placed) or C.fromIni or C.setBox or C.resize or imgui.IsMouseDown(0) then return false; end
     local kept = rawget(S, 'box');
     local now = { x = math.floor(b.x + 0.5), y = math.floor(b.y + 0.5), w = math.floor(b.w + 0.5),
         h = math.floor(b.h + 0.5) };
@@ -2400,7 +2407,7 @@ end
 
 function M.init(settings, saveFn)
     S, save = settings, saveFn;
-    C.fresh, C.placed = rawget(S, 'ts_ffxiv') == nil, nil;   -- a character with no settings yet: the default box
+    C.fresh, C.placed, C.fromIni = rawget(S, 'ts_ffxiv') == nil, nil, nil;   -- no settings yet: the default box
     migrate();
     C.store = Store.new(S.keep_lines);
     C.state.channel = S.channel or 'say';
@@ -2414,7 +2421,7 @@ end
 function M.settingsChanged(settings)
     local was = S;
     S = settings;
-    if S ~= was then C.fresh, C.placed = rawget(S, 'ts_ffxiv') == nil, nil; end   -- another character: its own place
+    if S ~= was then C.fresh, C.placed, C.fromIni = rawget(S, 'ts_ffxiv') == nil, nil, nil; end   -- its own place
     migrate();
     C.sel = nil;
     C.colorCache = {};
