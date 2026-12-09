@@ -75,7 +75,12 @@ local function fixture()
             ['Fenrir'] = { [1] = { actionType = 'pet', action = 'Moonlit Charge' } },
         } },
         hotbarBar4 = { jobSpecific = false, slotActions = { global = { [12] = { actionType = 'macro', macroText = '/sit', displayName = 'Sit' } } } },
-        hotbarCrossbar = { slotActions = { ['1:0'] = { L2 = { [1] = { actionType = 'ja', action = 'Provoke' } } } } },
+        hotbarCrossbar = { useSharedExpandedBar = true, slotActions = {
+            ['1:0'] = { L2 = { [1] = { actionType = 'ja', action = 'Provoke' } },
+                Shared = { [7] = { actionType = 'ws', action = 'Fast Blade' } } },
+            ['1:0:palette:Tank'] = { R2 = { [3] = { actionType = 'ja', action = 'Provoke' } } },
+            Carbuncle = { L2 = { [1] = { actionType = 'pet', action = 'Healing Ruby' } } },
+        } },
         macroDB = { [1] = { { id = 7, actionType = 'macro', action = 'Pull', displayName = 'Pull',
             macroText = '/ja "Provoke" <t>\n/wait 1\n/p Pulling <t>' } } },
     };
@@ -133,7 +138,13 @@ test('XIUI slots to XIHQ: by name, macros, unusual targets as macros, the rest l
     eq(data.pairs.WAR_NIN.slots.b4s12 ~= nil, true, 'WAR/NIN too');
     eq(data.pairs.WAR_NIN.slots.b1s1.id, 144, 'WAR/NIN its own: Fire');
     local skipped = table.concat(data.skipped, '\n');
-    for _, want in ipairs({ 'Crossbar: 1 slot.', 'Pet palette Fenrir.', 'WAR/- bar 1 slot 8: Nonesuch: not found.',
+    -- the crossbar: its own to set 1 (L2 + D-pad Up: 1; Shared's A to L2 > R2 and R2 > L2), a palette to set 2
+    eq(s.x1s1.kind .. ' ' .. s.x1s1.id, 'ja 16', 'crossbar L2 up');
+    eq(s.x1s23.id, 1, 'Shared, its 7th (A): L2 > R2'); eq(s.x1s31.id, 1, 'and R2 > L2');
+    eq(s.x2s11.id, 16, 'palette Tank: set 2, R2 + D-pad Down');
+    eq(w.cross, 3);
+    eq(data.pairs.WAR_NIN.slots.x1s1.id, 16, 'WAR/NIN has no crossbar of its own: the job crossbar, as XIUI');
+    for _, want in ipairs({ 'Crossbar pet palette Carbuncle (1 slots).', 'Pet palette Fenrir.', 'WAR/- bar 1 slot 8: Nonesuch: not found.',
         'WAR/- bar 1 slot 9: trust: not a kind XIHQ has.', 'WAR/- bar 1 slot 10: a macro XIUI no longer has.',
         'WAR/-: palette AoE (1 slots).' }) do
         eq(skipped:find(want, 1, true) ~= nil, true, 'listed: ' .. want .. '\n' .. skipped);

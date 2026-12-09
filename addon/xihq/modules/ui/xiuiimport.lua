@@ -21,7 +21,11 @@
 * macros in a folder 'XIUI'; an action aimed at an unusual target (<stpc>, <p1>, a name) as a one-line macro.
 * Every macro of XIUI's own lines in macroDB (on a bar or only in its palettes) comes over too, lines as they
 * are (add-on and server commands included).
-* Left out, and listed: the crossbar, pet palettes, other palettes, names the game doesn't know.
+* The crossbar (hotbarCrossbar.slotActions[key][mode][slot], key as a bar's; mode L2, R2, L2R2, R2L2, L2x2, R2x2 or
+* Shared, slot 1..8: the D-pad's up, right, down, left, then the face buttons' top, right, bottom, left) to XIHQ's
+* cross hotbar (modules/pad/xbar) of the same pair (a pair without one: its job's 'job:0' one, as XIUI): its own slots to set 1, then its palettes (Default first, then
+* by name) to sets 2..8; Shared to both L2 > R2 and R2 > L2.
+* Left out, and listed: pet palettes, other palettes, crossbar palettes past 8 sets, names the game doesn't know.
 *
 * A slot's own icon (customIconType / customIconId / customIconPath, on the slot or its macro; the macro's
 * first, as XIUI draws it) comes over as the action's or the macro's XIHQ icon (modules/ui/icons): a spell's
@@ -37,6 +41,10 @@ local M = {};
 
 M.FOLDER = 'XIUI';
 M.BARS, M.SLOTS = 10, 12;
+M.CROSS_SETS = 8;
+-- an XIUI crossbar mode's eight in XIHQ's 48 (modules/pad/xbar: L 0, R 8, LR 16, RL 24, LL 32, RR 40)
+M.CROSS_MODES = { L2 = { 0 }, R2 = { 8 }, L2R2 = { 16 }, R2L2 = { 24 }, L2x2 = { 32 }, R2x2 = { 40 }, Shared = { 16, 24 } };
+M.CROSS_ORDER = { 'L2', 'R2', 'L2R2', 'R2L2', 'Shared', 'L2x2', 'R2x2' };
 M.PLAIN_TARGETS = { [''] = true, t = true, me = true };   -- targets XIHQ picks itself
 
 -- Seams (tests replace them).
@@ -376,16 +384,29 @@ function M.read(us, names)
         for s = 1, M.SLOTS do if M.bindOf(us, slotOf(slots, s)) then n = n + 1; end end
         return n;
     end
-    -- the crossbar and pet palettes: not XIHQ's
+    -- the crossbar: by pair as the bars ([job:sub].cross = { base = modes, palettes = { [name] = modes } })
+    local crossGlobal;
     local cross = at(us, 'hotbarCrossbar', 'slotActions');
     if type(cross) == 'table' then
-        local n = 0;
-        for _, modes in pairs(cross) do
-            for _, slots in pairs(type(modes) == 'table' and modes or {}) do
-                if type(slots) == 'table' then for _, v in pairs(slots) do if type(v) == 'table' and not v.cleared then n = n + 1; end end end
+        for key, modes in pairs(cross) do
+            if type(modes) == 'table' then
+                key = tostring(key);
+                local job, sub, rest = key:match('^(%d+):(%d+)(.*)$');
+                job, sub = tonumber(job), tonumber(sub);
+                if key == 'global' then
+                    crossGlobal = modes;
+                elseif job and jobName(job) and (sub == 0 or jobName(sub)) then
+                    local p = byPair[job .. ':' .. sub] or { job = job, sub = sub, base = {}, palettes = {} };
+                    byPair[job .. ':' .. sub] = p;
+                    p.cross = p.cross or { palettes = {} };
+                    local pal = rest:match('^:palette:(.+)$');
+                    if pal then p.cross.palettes[pal] = modes; elseif rest == '' then p.cross.base = modes; end
+                elseif not job then
+                    local n = M.crossCount(us, modes);
+                    if n > 0 then skip(('Crossbar pet palette %s (%d slots).'):format(key, n)); end
+                end
             end
         end
-        if n > 0 then skip(('Crossbar: %d slot%s.'):format(n, n == 1 and '' or 's')); end
     end
     local petList = {};
     for k in pairs(pets) do petList[#petList + 1] = k; end
@@ -399,7 +420,7 @@ function M.read(us, names)
         if pa.job ~= pb.job then return pa.job < pb.job; end
         return pa.sub < pb.sub;
     end);
-    if #keys == 0 and next(global) then   -- global bars only: for the job you are now
+    if #keys == 0 and (next(global) or crossGlobal) then   -- global bars only: for the job you are now
         local ok, main, sub = pcall(function () return hotbars().jobs(); end);
         if ok and main then keys = { main .. ':' .. (sub or 0) }; byPair[keys[1]] = { job = main, sub = sub or 0, base = {}, palettes = {} }; end
     end
@@ -433,6 +454,43 @@ function M.read(us, names)
                 end
             end
         end
+        -- the crossbar: its own slots, then its palettes, as sets 1..8 (a pair without one: the global crossbar)
+        local crossSets = {};
+        local c = p.cross;
+        if not c and p.sub > 0 and byPair[p.job .. ':0'] then c = byPair[p.job .. ':0'].cross; end   -- as XIUI: the job's
+        if c and c.base and M.crossCount(us, c.base) > 0 then crossSets[#crossSets + 1] = { c.base, label }; end
+        local palNames = {};
+        for n in pairs(c and c.palettes or {}) do palNames[#palNames + 1] = n; end
+        table.sort(palNames, function (a, b) if a == 'Default' then return b ~= 'Default'; end if b == 'Default' then return false; end return a < b; end);
+        for _, n in ipairs(palNames) do
+            if M.crossCount(us, c.palettes[n]) > 0 then crossSets[#crossSets + 1] = { c.palettes[n], label .. ' palette ' .. n }; end
+        end
+        if #crossSets == 0 and crossGlobal then crossSets[1] = { crossGlobal, label }; end
+        for set, cs in ipairs(crossSets) do
+            if set > M.CROSS_SETS then
+                skip(('%s crossbar: %s (sets 1..%d are full).'):format(label, cs[2], M.CROSS_SETS));
+            else
+                for _, mode in ipairs(M.CROSS_ORDER) do
+                    local slots = cs[1][mode];
+                    for s8 = 1, 8 do
+                        local b, why = M.bindOf(us, slotOf(slots, s8), p.job);
+                        if b or why then out.found = out.found + 1; end
+                        local slot;
+                        if b then slot, why = M.convert(b, names); end
+                        if slot then
+                            slot.icon = M.iconSpec(b, slotOf(slots, s8));
+                            for _, base in ipairs(M.CROSS_MODES[mode]) do
+                                entry.slots[('x%ds%d'):format(set, base + s8)] = slot;
+                            end
+                            entry.count = entry.count + 1;
+                            entry.cross = (entry.cross or 0) + 1;
+                        elseif why then
+                            skip(('%s crossbar set %d %s slot %d: %s.'):format(label, set, mode, s8, why));
+                        end
+                    end
+                end
+            end
+        end
         if entry.count > 0 then
             out.pairs[pname] = entry;
             out.order[#out.order + 1] = pname;
@@ -440,6 +498,17 @@ function M.read(us, names)
     end
     out.macros = M.paletteMacros(us, names, skip);
     return out;
+end
+
+---How many slots a crossbar's modes ({ [mode] = { [slot] = ... } }) have filled.
+function M.crossCount(us, modes)
+    local n = 0;
+    for _, slots in pairs(type(modes) == 'table' and modes or {}) do
+        if type(slots) == 'table' then
+            for s8 = 1, 8 do if M.bindOf(us, slotOf(slots, s8)) then n = n + 1; end end
+        end
+    end
+    return n;
 end
 
 local function byKey(a, b)
@@ -491,7 +560,9 @@ end
 local function filled(t)
     if type(t) ~= 'table' then return 0; end
     local n = 0;
-    for k, v in pairs(t) do if type(k) == 'string' and k:match('^b%d+s%d+$') and type(v) == 'table' then n = n + 1; end end
+    for k, v in pairs(t) do
+        if type(k) == 'string' and (k:match('^b%d+s%d+$') or k:match('^x%d+s%d+$')) and type(v) == 'table' then n = n + 1; end
+    end
     return n;
 end
 
@@ -574,11 +645,15 @@ end
 
 -- The tables a target pair's slots go to: the pair's set, or (the support job option on) the main job's and the
 -- support job's, each slot to whoever owns it.
-local function tablesFor(S, all, target, replace)
+local function tablesFor(S, all, target, replace, crossToo)
     local function take(name)
         local t = rawget(all, name);
         if type(t) ~= 'table' then t = {}; all[name] = t; end
-        if replace then for k in pairs(t) do if type(k) == 'string' and k:match('^b%d+s%d+$') then t[k] = nil; end end end
+        if replace then
+            for k in pairs(t) do
+                if type(k) == 'string' and (k:match('^b%d+s%d+$') or (crossToo and k:match('^x%d+s%d+$'))) then t[k] = nil; end
+            end
+        end
         return t;
     end
     local opts = rawget(S, 'hotbar_opts');
@@ -621,7 +696,7 @@ function M.apply(data, plan, S)
             for _, target in ipairs(perJob and p.targets or { 'one' }) do
                 local where;
                 if perJob then
-                    where = tablesFor(S, all, target, p.mode == 'replace');
+                    where = tablesFor(S, all, target, p.mode == 'replace', (e.cross or 0) > 0);
                 else
                     if type(rawget(S, 'hotbar')) ~= 'table' then S.hotbar = {}; end
                     if p.mode == 'replace' then S.hotbar = {}; end
