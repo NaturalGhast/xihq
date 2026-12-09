@@ -56,6 +56,11 @@ function M.frame(now, xiAt, ax)
     local gameYaw = okV and view and math.atan2(math.sin(view + math.pi), math.cos(view + math.pi)) or nil;
     local okL, locked = pcall(cam.lockedOn);
     ax = ax or {};
+    local F = cam.follow or {};
+    local okT, tx, ty = pcall(cam.lockTarget);
+    debug.log('padcam pos player %s orbit %s target %s lean %+.3f %+.3f back %.2f',
+        F.lx and ('%.3f %.3f'):format(F.lx, F.ly) or '-', F.px and ('%.3f %.3f'):format(F.px, F.py) or '-',
+        okT and tx and ('%.3f %.3f'):format(tx, ty) or '-', lv and lv.bx or 0, lv and lv.by or 0, lv and lv.back or 0);
     debug.log('padcam t %.3f dt %.4f xi %.3f rx %+.2f ry %+.2f lock %s/%s active %s yaw %.4f: lock %+.4f pad %+.4f%s wrote %s game %s (game-wrote %+.4f)',
         now, r.dt or -1, xiAt and (now - xiAt) or -1, ax.rx or 0, ax.ry or 0,
         tostring(okL and locked), tostring(lv and lv.on), tostring(O.active), O.yaw or 0,
