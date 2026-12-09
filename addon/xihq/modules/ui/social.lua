@@ -20,7 +20,7 @@
 * 0xF4 flags, 0x02 on the last; 0xF5 how many). 0x03D adds (0x18: 0) or removes (1) a name (0x08); the server
 * answers 0x042 (the same entry, 0x18: 0 added, 1 removed, 2 refused). The game takes those answers too.
 *
-* /sea, /search, /blacklist, /seacom and /friendlist typed or from a macro are XIHQ's while XIHQ is on
+* /sea, /search, /blacklist, /seacom and /friendlist (/flist) typed or from a macro are XIHQ's while XIHQ is on
 * (M.command). The game's own search, blacklist and friend list menus are never drawn and,
 * should one get the focus, closed with an Esc (as the treasure pool's): XIHQ's Social opens instead.
 --]]
@@ -590,7 +590,7 @@ function M.command(text)
         pcall(M.open, 'comment');
         return true;
     end
-    if cmd == '/friendlist' then
+    if cmd == '/friendlist' or cmd == '/flist' then
         pcall(M.open, 'friends');
         return true;
     end

@@ -438,6 +438,7 @@ test('commands: /sea and /search search and open Player Search; /blacklist edits
     eq(social.command('/seacomup'), false, "/seacomup: the game's");
     eq(social.command('/tell Pal hi'), false, 'others: the game\'s');
     eq(social.command('/friendlist'), true, '/friendlist'); eq(G.opened[#G.opened], 'friends', 'the Friend List tab');
+    eq(social.command('/flist'), true, '/flist (its short form)'); eq(G.opened[#G.opened], 'friends', 'the same tab');
     social.on = function () return false; end
     eq(social.command('/sea all'), false, "XIHQ off: the game's");
 end);
