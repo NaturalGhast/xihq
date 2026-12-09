@@ -6474,6 +6474,22 @@ test('Character: the Reputation page draws, known or not; Refresh only where the
     ui.wm.close('character');
 end);
 
+test('Reputation: the help line while a place shown is not known', function ()
+    local pages = require('modules.ui.windows.charpages');
+    local fame, st = fameStubs();
+    fame.serverHas = false;
+    eq(pages.fameHelp(), pages.FAME_HELP, 'nothing known: help');
+    -- the nations and the other towns known; Abyssea and Ulbuka not shown, so not wanted
+    for id = 0, 5 do fame.known[id] = { level = 3, src = 'npc' }; end
+    fame.who = st.me;
+    eq(pages.fameHelp(), nil, 'all shown known: no help');
+    -- Konschtat known shows Abyssea, whose other eight aren't
+    fame.known[6] = { level = 2, points = 90, src = 'getfame' };
+    eq(pages.fameHelp(), pages.FAME_HELP, 'Abyssea shown, not all known');
+    eq(#pages.FAME_HELP <= 70, true, 'one short line');
+    st.restore();
+end);
+
 -- ---------------------------------------------------------------- gear sets
 
 -- One of the game's equip-set files (es0.dat): a header, then 20 sets of a name and 16 slots.

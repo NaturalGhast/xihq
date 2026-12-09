@@ -332,6 +332,8 @@ function M.fameRow(dl, a, x, y, w)
         end
     else
         W.text(dl, tx, ly, 'Not known', theme.C.dim, 13);
+        local who = fame.checker(a.id);
+        if who then W.textRight(dl, right, ly, 'Ask ' .. who, theme.C.accent, 13); end
     end
     local mx, my = imgui.GetMousePos();
     if mx >= x and mx <= right and my >= y and my < y + 52 * s then
@@ -351,18 +353,33 @@ function M.fameRow(dl, a, x, y, w)
     return y + 52 * s;
 end
 
+-- Abyssea and Ulbuka show only once something in them is known.
+local function groupShown(fame, g)
+    if g <= 2 then return true; end
+    for _, a in ipairs(fame.AREAS) do
+        if a.group == g and fame.get(a.id) ~= nil then return true; end
+    end
+    return false;
+end
+
+M.FAME_HELP = 'To fill in a place, talk to the fame checker named under it.';
+
+---The help line while a place shown is not known, else nil.
+function M.fameHelp()
+    local fame = require('modules.ui.fame');
+    for _, a in ipairs(fame.AREAS) do
+        if groupShown(fame, a.group) and fame.get(a.id) == nil then return M.FAME_HELP; end
+    end
+    return nil;
+end
+
 -- A group's rows. Abyssea and Ulbuka only once something in them is known.
 local function fameGroup(dl, g, x, y, w)
     local s = theme.s;
     local fame = require('modules.ui.fame');
-    local list, any = {}, false;
-    for _, a in ipairs(fame.AREAS) do
-        if a.group == g then
-            list[#list + 1] = a;
-            any = any or fame.get(a.id) ~= nil;
-        end
-    end
-    if not any and g >= 3 then return y; end
+    if not groupShown(fame, g) then return y; end
+    local list = {};
+    for _, a in ipairs(fame.AREAS) do if a.group == g then list[#list + 1] = a; end end
     y = W.headingAt(dl, x, y, w, fame.GROUPS[g], g <= 2 and 'shield' or 'star');
     for _, a in ipairs(list) do y = M.fameRow(dl, a, x + 4 * s, y, w - 8 * s); end
     return y + 6 * s;
@@ -375,8 +392,10 @@ function M.reputation(dl, x, y, w, h)
     fame.maybeAsk();
     fame.tick();
 
-    -- across the top: what fame is, where the numbers stand, and Refresh where the server can answer
-    W.text(dl, x, y + 5 * s, 'Fame in each place.', theme.C.dim, 13);
+    -- across the top: what to do while a place isn't known, where the numbers stand, and Refresh where the
+    -- server can answer
+    local help = M.fameHelp();
+    W.text(dl, x, y + 5 * s, help or 'Fame in each place.', help and theme.C.text or theme.C.dim, help and 14 or 13);
     local right = x + w;
     if fame.canAsk() then
         local bw = 110 * s;
@@ -388,7 +407,6 @@ function M.reputation(dl, x, y, w, h)
         right = x + w - bw - 12 * s;
     end
     local say, tone = fame.status();
-    if not say and not fame.canAsk() then say, tone = 'Fame checkers in town tell it.', 'dim'; end
     if say then W.textRight(dl, right, y + 5 * s, say, theme.C[tone] or theme.C.dim, 13); end
     local top = y + 40 * s;
 
