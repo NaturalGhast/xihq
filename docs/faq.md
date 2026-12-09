@@ -200,7 +200,7 @@ installs it and reloads itself. Your settings in `Ashita\config\addons\xihq` are
 Yes: `/wiki <words>`, for example `/wiki kraken club`. The page opens in your web browser.
 
 Right-click an item, an action, or a monster or NPC on the target bar and pick **Wiki** to open its page.
-The Journal and the Duty List have a **W** button for quests, missions and key items.
+The Journal and the Duty List have a globe button for quests, missions and key items.
 
 - The Classic FFXI wiki is the default. Pick BG Wiki, FFXIclopedia, the HorizonXI wiki or your own in
   Configuration, Wiki, or with `/xihq wiki site <name>`.

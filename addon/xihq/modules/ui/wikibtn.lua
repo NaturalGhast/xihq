@@ -1,5 +1,5 @@
 --[[
-* XIHQ - the wiki button (a small "W"): looks a name up on the wiki through lib/wiki (lookup: that page in
+* XIHQ - the wiki button (a small globe): looks a name up on the wiki through lib/wiki (lookup: that page in
 * the browser, else a search; slash where there's no lookup). No helper: no button.
 --]]
 
@@ -32,16 +32,26 @@ end
 ---Whether there's a button to draw.
 function M.available() return M.helper() ~= nil; end
 
----The button, its top-left at x, y (screen px), b its side. Nothing when there's no helper. Returns clicked.
+---A globe ("the web") centred on cx, cy, radius r: its rim, the equator and a meridian (an ellipse half its
+---width). Kept that plain so it reads at 18 px; primitives only, so it scales and takes any colour.
+function M.globe(dl, cx, cy, r, col, t)
+    dl:AddCircle({ cx, cy }, r, col, 20, t);
+    dl:AddLine({ cx - r, cy }, { cx + r, cy }, col, t);
+    for _, k in ipairs({ -1, 1 }) do
+        dl:AddBezierQuadratic({ cx, cy - r }, { cx + k * r, cy }, { cx, cy + r }, col, t, 12);
+    end
+end
+
+---The button, its top-left at x, y (screen px), b its side: a globe, brighter when hovered. Nothing when
+---there's no helper. Returns clicked.
 function M.draw(dl, id, x, y, b, name, kind)
     if not M.helper() then return false; end
     local s = theme.s;
     imgui.SetCursorScreenPos({ x, y });
     local _, _, hover = W.hit(id, b, b);
-    dl:AddRect({ x, y }, { x + b, y + b }, theme.u32(hover and theme.C.accent or theme.C.dim, hover and 1 or 0.7),
-        3 * s, 0, 1 * s);
-    W.textCentre(dl, x + b / 2, y + 2 * s, 'W', hover and theme.C.accent or theme.C.text, 12, 'label');
-    if hover then W.tip({ 'Wiki' }); end
+    local col = theme.u32(hover and theme.C.accent or theme.C.text, hover and 1 or 0.7);
+    M.globe(dl, x + b / 2, y + b / 2, b * 0.4, col, math.max(1, 1.3 * s));
+    if hover then W.tip({ name and ('Wiki: ' .. name) or 'Wiki' }); end
     if imgui.IsItemClicked(0) then M.open(name, kind); return true; end
     return false;
 end

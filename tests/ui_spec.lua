@@ -659,6 +659,13 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     clickId = '##dutyq1wiki';
     frames(1); clickId = nil; noErrors();
     eq(asked, "A Sentry's Peril", 'its wiki page asked for by name'); eq(kind, 'quest');
+    -- a globe, not a letter: its rim, the equator, a meridian
+    local rec = { circles = {}, lines = 0, curves = 0 };
+    local gdl = { AddCircle = function (_, c, r) rec.circles[#rec.circles + 1] = r; end,
+                  AddLine = function () rec.lines = rec.lines + 1; end,
+                  AddBezierQuadratic = function () rec.curves = rec.curves + 1; end };
+    wikibtn.globe(gdl, 10, 10, 8, 0xFFFFFFFF, 1);
+    eq(rec.circles[1], 8); eq(rec.lines, 1, 'the equator'); eq(rec.curves, 2, 'the meridian');
     clickId = '##dutymwiki';
     frames(1); clickId = nil;
     eq(kind, 'mission', "the mission's");
