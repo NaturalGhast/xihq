@@ -212,6 +212,7 @@ On the right side of the screen, under the minimap: your current mission and the
   quests under way are listed. Your picks are kept.
 - Click an entry to open it in the Journal. Its **W** button looks it up on the wiki.
 - **XIHQ Settings**, **Windows**, **Quests in the Duty List**: how many quests are shown, from 0 to 5.
+- **Duty List details** (on by default): off shows only the names, without what to do or the mission's step.
 - Move it, size it or hide it in [HUD Layout](hud-layout.md), under **Duty**.
 
 ## The Moogle

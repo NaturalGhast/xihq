@@ -89,18 +89,20 @@ end
 ---h (1080p px) }. Nil when there's nothing to show. Kept a moment (height and draw each ask for it).
 function M.layout()
     local now = M.clock();
-    if M.cache and M.cache.s == theme.s and now - M.cache.at < 0.25 then return M.cache.out; end
+    local det = rawget(journal.duty(), 'details') ~= false;   -- off: names only
+    if M.cache and M.cache.s == theme.s and M.cache.det == det and now - M.cache.at < 0.25 then return M.cache.out; end
     local s = theme.s or 1;
     local textW = (M.W - 2 * M.PAD - 14) * s;
     local out = { h = M.PAD };
+    local function cut(text, most) return det and wrapCut(text, textW, 13, most) or {}; end
     local stories, sAt = M.stories();
     if sAt then
         local it = stories[sAt];
         local m = journal.missionAt(it.log, it.value);
         local steps = m and m.steps or {};
         out.mission = { story = it.story, count = #stories, entry = {
-            title = it.name, step = steps[#steps], open = { mission = it.story }, wiki = it.name,
-            lines = wrapCut(m and journal.objective(m.blocks), textW, 13, M.MISSION_LINES) } };
+            title = it.name, step = det and steps[#steps] or nil, open = { mission = it.story }, wiki = it.name,
+            lines = cut(m and journal.objective(m.blocks), M.MISSION_LINES) } };
         local e = out.mission.entry;
         out.h = out.h + M.HEAD + M.TITLE + (e.step and M.LINE or 0) + #e.lines * M.LINE + M.GAP;
     end
@@ -114,14 +116,14 @@ function M.layout()
             local q = a.quests[k];
             local t = journal.questText(q.log, q.id);
             local e = { title = q.name, open = { quest = q }, wiki = q.name,
-                lines = wrapCut(t and journal.objective(t.blocks), textW, 13, M.QUEST_LINES) };
+                lines = cut(t and journal.objective(t.blocks), M.QUEST_LINES) };
             out.area.entries[#out.area.entries + 1] = e;
             out.h = out.h + M.TITLE + #e.lines * M.LINE + M.GAP;
         end
     end
     if not out.mission and not out.area then out = nil; end
     if out then out.h = out.h + M.PAD - M.GAP; end
-    M.cache = { s = theme.s, at = now, out = out };
+    M.cache = { s = theme.s, det = det, at = now, out = out };
     return out;
 end
 

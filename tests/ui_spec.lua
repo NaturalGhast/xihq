@@ -562,6 +562,15 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     eq(#e2.lines, duty.QUEST_LINES, 'two lines at most');
     eq(e2.lines[#e2.lines]:sub(-3), '...', 'cut');
     eq(duty.height() > duty.HEAD, true, 'its height from what it holds');
+    -- details off: names only, the panel shorter
+    local full = duty.height();
+    S.duty.details = false;
+    local l = duty.layout();
+    eq(l.mission.entry.step, nil, 'no step'); eq(#l.mission.entry.lines, 0, 'no mission text');
+    for _, q in ipairs(l.area.entries) do eq(#q.lines, 0, 'no quest text'); end
+    eq(duty.height() < full, true, 'shrinks to fit');
+    S.duty.details = nil;
+    eq(#duty.layout().mission.entry.lines > 0, true, 'on by default');
 
     -- a HUD element of the Duty kind; its home under the minimap (clear of its lines), right edges lined up,
     -- following it at any size and wherever it's moved

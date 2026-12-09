@@ -550,6 +550,7 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'own_trade', "Trading in XIHQ's window", nil, ownChanged, nil, true);
     toggle(ctx, u, 'loot_open', 'Open the Treasure Pool on a drop', 'Off: it stays folded.', nil, nil, true);
     slider(ctx, require('modules.ui.journal').duty(), 'quests', 'Quests in the Duty List', nil, 0, 5, 1);
+    toggle(ctx, require('modules.ui.journal').duty(), 'details', 'Duty List details', 'Off: names only.', nil, nil, true);
     toggle(ctx, u, 'talk', 'NPC dialogue in its own box');
     toggle(ctx, u, 'balloons', 'Speech balloons over heads',
         'NPCs, trusts and pets, outside events.', nil, nil, true);
