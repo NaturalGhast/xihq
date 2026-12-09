@@ -204,7 +204,8 @@ For the latest changes, or to work on XI:HQ. Clone `https://github.com/NaturalGh
 
   This copies the add-on to `Ashita\addons\xihq` and, with [Rust](https://rustup.rs) installed,
   builds the XIV importer. Without `-AshitaDir`, it looks for Ashita where the XI: Forever Offline
-  launcher keeps it.
+  launcher keeps it. The DLL that draws the target ring in the game's scene isn't in the source: build it
+  first with `tools\scene\build.bat` (Visual Studio Build Tools, C++), or the ring is drawn over the screen.
 - **Linux**:
 
   ```sh
@@ -393,6 +394,8 @@ See also the [FAQ](docs/faq.md).
 - **atom0s**: the config add-on's signatures (System Configuration), the stepdialog add-on's way of
   moving dialogue on, and the XiPackets and XiEvents documentation of the game's packets and events.
 - **XIUI**: signatures for the interface-hidden and drawn-player checks (credited there to Velyn).
+- **TargetRing** (Broguypal, BSD 3-Clause licence): how the target ring is drawn inside the game's scene, so
+  walls hide it. Its licence is in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
 - **Balloon**: the idea of showing the game's own words in the talk box.
 - **Craftzilla**: the recipes in the Synthesis window.
 - **Remapster**: sharper maps, used when installed.

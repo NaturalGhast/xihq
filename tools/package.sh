@@ -9,6 +9,8 @@
 #
 # The importer is a Windows program (it runs under Wine with the game): on Linux it is cross-built for
 # x86_64-pc-windows-gnu (rustup target add x86_64-pc-windows-gnu, and MinGW: mingw-w64 / mingw64-gcc).
+# The scene DLL (bin/xihq_scene.dll: the target ring drawn in the game's scene) is built with MSVC: in Git Bash
+# on Windows by tools/scene/build.bat; on Linux, build it on Windows and give its path in XIHQ_SCENE_DLL.
 # The zip never holds anything from XIV, nor screenshots: every file is checked against what XIHQ is made
 # of (Lua, scripts, text, and the one program), and the packaging fails on anything else. It only makes the
 # zip; publishing it is up to you.
@@ -50,6 +52,29 @@ for p in "$home_p" "$cargo_p" "$repo_p"; do
     fi
 done
 
+# 1b. the scene DLL (32-bit, MSVC); never in git: only the zip carries it
+if [ -n "$(git -C "$repo" ls-files -- addon/xihq/bin)" ]; then
+    echo "addon/xihq/bin is in git: the scene DLL is built, never committed." >&2; exit 1
+fi
+if [ -n "${XIHQ_SCENE_DLL:-}" ]; then
+    dll="$XIHQ_SCENE_DLL"
+else
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*)
+            cmd.exe //c "$(winpath "$repo/tools/scene/build.bat")" || { echo "The scene DLL did not build (tools/scene/build.bat)." >&2; exit 1; }
+            dll="$repo/tools/scene/build/xihq_scene.dll" ;;
+        *)
+            echo "The scene DLL is built with MSVC: build it on Windows (tools/scene/build.bat) and give its path in XIHQ_SCENE_DLL." >&2; exit 1 ;;
+    esac
+fi
+[ -f "$dll" ] || { echo "The scene DLL wasn't found ($dll)." >&2; exit 1; }
+# a 32-bit Windows DLL: 'MZ', and the PE header's machine 0x014C
+pe="$(od -An -tu4 -j 60 -N 4 "$dll" | tr -d ' ')"
+machine="$(od -An -tx1 -j $((pe + 4)) -N 2 "$dll" | tr -d ' ')"
+if [ "$(head -c 2 "$dll")" != "MZ" ] || [ "$machine" != "4c01" ]; then
+    echo "$dll is not a 32-bit Windows DLL." >&2; exit 1
+fi
+
 # 2. the add-on as committed, with the importer in xihq/tools
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
@@ -62,13 +87,14 @@ while IFS= read -r page || [ -n "$page" ]; do
     case "$page" in README.md) from=README.md ;; *) from="docs/$page" ;; esac
     git -C "$repo" show "HEAD:$from" > "$stage/xihq/help/$page" || { echo "The Help Guide's page $from isn't committed." >&2; exit 1; }
 done < "$stage/xihq/help/pages.txt"
-mkdir -p "$stage/xihq/tools"
+mkdir -p "$stage/xihq/tools" "$stage/xihq/bin"
 cp "$exe" "$stage/xihq/tools/xihq-xivimport.exe"
+cp "$dll" "$stage/xihq/bin/xihq_scene.dll"
 
 # 3. nothing but XIHQ's own files: fail on anything else (XIV's art, fonts or data, screenshots, ...)
 bad="$(cd "$stage" && find xihq -type f | while IFS= read -r f; do
     case "$f" in
-        xihq/tools/xihq-xivimport.exe) continue ;;
+        xihq/tools/xihq-xivimport.exe|xihq/bin/xihq_scene.dll) continue ;;
     esac
     case "$f" in
         *.lua|*.ps1|*.sh|*.md|*.txt) ;;
@@ -84,6 +110,8 @@ bad="$(cd "$stage" && find xihq -type f | while IFS= read -r f; do
 done)"
 [ -f "$stage/xihq/xihq.lua" ] || bad="${bad}
 xihq/xihq.lua is missing"
+[ -f "$stage/xihq/bin/xihq_scene.dll" ] || bad="${bad}
+xihq/bin/xihq_scene.dll is missing"
 while IFS= read -r page || [ -n "$page" ]; do
     page="$(printf '%s' "$page" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
     case "$page" in ''|'#'*) continue ;; esac

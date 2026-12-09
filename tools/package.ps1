@@ -1,14 +1,16 @@
 # Makes a release zip of XIHQ: the add-on as committed (git archive of addon/xihq, so nothing uncommitted
 # or local goes in), with the XIV importer program built from tools/xivimport and put in its tools folder,
-# so Import from XIV works out of the box. Unzip its xihq folder into Ashita\addons.
+# so Import from XIV works out of the box, and the scene DLL built from tools/scene into its bin folder (the
+# target ring drawn in the game's scene; never in git). Unzip its xihq folder into Ashita\addons.
 #
 #   tools\package.ps1                      (dist\xihq-<version>.zip; version: addon.version in xihq.lua)
 #   tools\package.ps1 -Version 2.1.0 -OutDir C:\somewhere
 #   tools\package.ps1 -Check some.zip     (only checks a zip, made here or not)
 #
 # The zip never holds anything from XIV, nor screenshots: every file is checked against what XIHQ is made
-# of (Lua, scripts, text, and the one program), and the packaging fails on anything else. Needs Rust
-# (https://rustup.rs) to build the importer. It only makes the zip; publishing it is up to you.
+# of (Lua, scripts, text, the one program and the one DLL), and the packaging fails on anything else. Needs
+# Rust (https://rustup.rs) to build the importer, and Visual Studio Build Tools (C++, 32-bit) with Ashita's
+# d3d8 headers to build the DLL (tools\scene\build.bat). It only makes the zip; publishing it is up to you.
 param(
     [string]$Version = '',
     [string]$OutDir = '',
@@ -21,12 +23,14 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 function Test-ReleaseZip([string]$zip) {
     $allowedExt = @('.lua', '.ps1', '.sh', '.md', '.txt')
     $program = 'xihq/tools/xihq-xivimport.exe'
+    $sceneDll = 'xihq/bin/xihq_scene.dll'   # the target ring drawn in the game's scene (tools/scene)
     $marker = 'Written by (xihq|xifui)-xivimport'   # the importer's output says so in its first line (xifui: its name before 0.9.0)
     $bad = New-Object System.Collections.Generic.List[string]
     $z = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
         $names = @($z.Entries | ForEach-Object { $_.FullName })
         if ($names -notcontains $program) { $bad.Add("$program is missing") }
+        if ($names -notcontains $sceneDll) { $bad.Add("$sceneDll is missing") }
         if ($names -notcontains 'xihq/xihq.lua') { $bad.Add('xihq/xihq.lua is missing') }
         # the Help Guide's pages, each one its list names
         $list = $z.Entries | Where-Object { $_.FullName -eq 'xihq/help/pages.txt' } | Select-Object -First 1
@@ -44,6 +48,18 @@ function Test-ReleaseZip([string]$zip) {
             $ext = [IO.Path]::GetExtension($n).ToLowerInvariant()
             if ($n -eq $program) {
                 if ($e.Length -gt 16MB) { $bad.Add("$n is $($e.Length) bytes: too big for the importer alone") }
+                continue
+            }
+            if ($n -eq $sceneDll) {
+                # a 32-bit Windows DLL (the game is 32-bit), and small: only the scene drawing
+                if ($e.Length -gt 2MB) { $bad.Add("$n is $($e.Length) bytes: too big for the scene DLL alone") }
+                $buf = New-Object byte[] 4096
+                $s = $e.Open()
+                try { $got = 0; while ($got -lt 4096) { $k = $s.Read($buf, $got, 4096 - $got); if ($k -le 0) { break }; $got += $k } } finally { $s.Dispose() }
+                $pe = if ($got -ge 0x40) { [BitConverter]::ToInt32($buf, 0x3C) } else { -1 }
+                $ok = $got -ge 0x40 -and $buf[0] -eq 0x4D -and $buf[1] -eq 0x5A -and $pe -gt 0 -and $pe + 6 -le $got `
+                    -and $buf[$pe] -eq 0x50 -and $buf[$pe + 1] -eq 0x45 -and [BitConverter]::ToUInt16($buf, $pe + 4) -eq 0x14C
+                if (-not $ok) { $bad.Add("$n is not a 32-bit Windows DLL") }
                 continue
             }
             if ($allowedExt -notcontains $ext) { $bad.Add("$n (not one of XIHQ's own kinds of file)"); continue }
@@ -99,6 +115,19 @@ foreach ($p in @($HOME, $cargoHome, $repo)) {
     if ($exeText.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "The importer holds a path from this PC ($p); nothing was made." }
 }
 
+# 1b. the scene DLL, built (32-bit, MSVC, static runtime); never in git: only this zip carries it
+$tracked = @(& git @git ls-files -- 'addon/xihq/bin')
+if ($tracked.Count -gt 0) { throw "addon/xihq/bin is in git ($($tracked -join ', ')): the scene DLL is built here, never committed." }
+Write-Host 'Building the scene DLL...'
+& cmd.exe /c (Join-Path $repo 'tools\scene\build.bat')
+if ($LASTEXITCODE -ne 0) { throw 'The scene DLL did not build (tools\scene\build.bat: Visual Studio Build Tools with C++, and Ashita''s d3d8 headers).' }
+$dll = Join-Path $repo 'tools\scene\build\xihq_scene.dll'
+if (-not (Test-Path $dll)) { throw "The scene DLL wasn't built ($dll)." }
+$dllText = [IO.File]::ReadAllText($dll, [Text.Encoding]::GetEncoding(28591))
+foreach ($p in @($HOME, $repo)) {
+    if ($dllText.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "The scene DLL holds a path from this PC ($p); nothing was made." }
+}
+
 # 2. the add-on as committed, under xihq/ in the zip
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $zip = Join-Path $OutDir "xihq-$Version.zip"
@@ -107,7 +136,7 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 & git @git archive --format=zip --prefix=xihq/ -o $zip HEAD:addon/xihq -- . ':(exclude)modules/testdrive'
 if ($LASTEXITCODE -ne 0) { throw 'git archive failed.' }
 
-# 3. the importer into xihq/tools, and the Help Guide's pages (the docs as committed) into xihq/help, beside
+# 3. the importer into xihq/tools, the scene DLL into xihq/bin, and the Help Guide's pages (the docs as committed) into xihq/help, beside
 # their list (addon/xihq/help/pages.txt)
 $pages = @(& git @git show HEAD:addon/xihq/help/pages.txt | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
 if ($LASTEXITCODE -ne 0 -or $pages.Count -eq 0) { throw "The Help Guide's page list (addon/xihq/help/pages.txt) isn't committed." }
@@ -119,6 +148,7 @@ $z = [IO.Compression.ZipFile]::Open($zip, 'Update')
 $d = [IO.Compression.ZipFile]::OpenRead($docsZip)
 try {
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $exe, 'xihq/tools/xihq-xivimport.exe', 'Optimal') | Out-Null
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $dll, 'xihq/bin/xihq_scene.dll', 'Optimal') | Out-Null
     foreach ($e in $d.Entries) {
         if ($e.FullName.EndsWith('/')) { continue }
         $to = $z.CreateEntry('xihq/help/' + [IO.Path]::GetFileName($e.FullName), 'Optimal')
@@ -136,5 +166,5 @@ if ($bad.Count -gt 0) {
 
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -Path "$zip.sha256" -Value "$hash  xihq-$Version.zip" -Encoding ascii
-Write-Host "Made $zip ($([math]::Round((Get-Item $zip).Length / 1KB)) KB; checked: no XIV files, no screenshots)."
+Write-Host "Made $zip ($([math]::Round((Get-Item $zip).Length / 1KB)) KB; checked: no XIV files, no screenshots, the scene DLL in it and not in git)."
 Write-Host "SHA-256: $hash"
