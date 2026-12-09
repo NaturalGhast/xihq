@@ -10592,4 +10592,44 @@ test("settings with the pad: B steps from a setting to its page, to its category
     eq(cfg.def.padBack ~= nil, true, "the window's B");
 end);
 
+test('System menu: as tall as its entries; on a short screen the wheel scrolls them', function ()
+    local system = require('modules.ui.windows.system');
+    local n = #system.items();
+    eq(system.height(), n * system.ROW + 2 * system.EDGE + 58, 'one row per entry');
+    eq(system.def.h, system.height(), 'the window is sized to fit every entry');
+    -- the old fixed height held 8 rows: a 9th (or more) now fits as well
+    eq(system.def.h >= n * system.ROW + 66, true, 'no entry cut off');
+
+    local realHov, realWheel = system.hovered, system.wheel;
+    local hov, turn = true, 0;
+    system.hovered = function () return hov; end
+    system.wheel = function () return turn; end
+    local ok, err = pcall(function ()
+        local fullH = n * system.ROW + 2 * system.EDGE;
+        -- every row fits: the wheel does nothing
+        system.top = 0; turn = -1;
+        system.def.draw({ x = 0, y = 0, w = 328, h = fullH, s = 1 });
+        eq(system.top, 0, 'nothing to scroll');
+        -- a short screen: down a notch, a row
+        system.def.draw({ x = 0, y = 0, w = 328, h = 4 * system.ROW, s = 1 });
+        eq(system.top, system.ROW, 'scrolled down a row');
+        -- not past the last row
+        turn = -50;
+        system.def.draw({ x = 0, y = 0, w = 328, h = 4 * system.ROW, s = 1 });
+        eq(system.top, fullH - 4 * system.ROW, 'stops at the end');
+        -- the mouse elsewhere: the wheel isn't the menu's
+        hov, turn = false, 50;
+        system.def.draw({ x = 0, y = 0, w = 328, h = 4 * system.ROW, s = 1 });
+        eq(system.top, fullH - 4 * system.ROW, 'not over it: left alone');
+        -- back up, not past the top
+        hov = true;
+        system.def.draw({ x = 0, y = 0, w = 328, h = 4 * system.ROW, s = 1 });
+        eq(system.top, 0, 'stops at the top');
+        -- opened again: from the top
+        system.top = 60; system.def.onOpen(); eq(system.top, 0, 'opens at the top');
+    end);
+    system.hovered, system.wheel, system.top = realHov, realWheel, 0;
+    if not ok then error(err, 0); end
+end);
+
 return results;
