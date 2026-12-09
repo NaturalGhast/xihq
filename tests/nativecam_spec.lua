@@ -18,8 +18,10 @@ N.sys.config = function ()
     return {
         get = function (id) return cfg[id]; end,
         set = function (id, v) cfg[id] = v; sets = sets + 1; return true; end,
+        setAddress = function () return 0x1234; end,
     };
 end
+N.sys.offThread = function () return false; end
 
 test('a right press nothing took is kept from the game in the field', function ()
     local e = { message = 0x204 };
@@ -69,6 +71,34 @@ test('edge panning: the game\'s settings out of reach', function ()
     eq(s.edge_pan_was, 0, 'forgotten even so');
     eq(N.tick(s, 300), false, 'no tick');
     N.sys.config = real;
+end);
+
+-- Retail: run from Ashita's thread at unload (the game's callbacks with it), the cursor was gone after.
+test("edge panning back at unload off the game's thread: made on the game's thread, with the cursor's give-back", function ()
+    local realOff, realOwe = N.sys.offThread, N.sys.owe;
+    local owed = {};
+    N.sys.offThread = function () return true; end
+    N.sys.owe = function (f, x, y, fallback) owed[#owed + 1] = { f, x, y, fallback }; end
+    local ok, err = pcall(function ()
+        local s = { edge_pan_was = 1 };
+        cfg[143], sets = 0, 0;
+        eq(N.restore(s), true);
+        eq(sets, 0, 'not set from this thread');
+        eq(#owed, 1, 'owed to the game\'s thread');
+        eq(owed[1][1], 0x1234, 'its SetConfig'); eq(owed[1][2], 143); eq(owed[1][3], 1, 'on');
+        eq(s.edge_pan_was, 0, 'forgotten');
+        owed[1][4]();   -- no hook could be set: made here after all
+        eq(cfg[143], 1, 'the fallback sets it');
+        -- the game's SetConfig not found: set here
+        local realCfg = N.sys.config;
+        N.sys.config = function () local c = realCfg(); c.setAddress = function () return nil; end; return c; end
+        cfg[143] = 0; s.edge_pan_was = 1;
+        N.restore(s);
+        eq(cfg[143], 1, 'set here'); eq(#owed, 1, 'nothing more owed');
+        N.sys.config = realCfg;
+    end);
+    N.sys.offThread, N.sys.owe = realOff, realOwe;
+    if not ok then error(err, 0); end
 end);
 
 return results;

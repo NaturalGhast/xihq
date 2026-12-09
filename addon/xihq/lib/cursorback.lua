@@ -11,6 +11,9 @@
 * add-on's Lua state (never freed: a few hundred bytes, once an unload).
 * (AttachThreadInput is no way round it: ShowCursor while attached is undone on detaching, measured 2026-12-09.)
 *
+* Game calls owed to its own thread go first in the same hook (M.owe): the game's SetConfig, whose callbacks act on
+* the game's state (edge panning back on at unload: run on Ashita's thread, the cursor was gone after).
+*
 * x86 (the game is 32-bit). Block: +0 done (a byte: 1 until armed, 1 again once run), +4 the hook's handle,
 * +16 the hook procedure, then the thread's.
 ]]--
@@ -62,15 +65,19 @@ local function asm(at)
     return A;
 end
 
----The block's bytes for base (its address), a (the functions' addresses: M.USER32, M.KERNEL32), the window's thread
----and the window: the hook procedure at base + 16, the thread's at base + the second value returned.
-function M.block(base, a, thread, hwnd)
+---The block's bytes for base (its address), a (the functions' addresses: M.USER32, M.KERNEL32), the window's thread,
+---the window, and calls (__cdecl f(x, y): { { f, x, y } }, made first): the hook procedure at base + 16, the thread's
+---at base + the second value returned.
+function M.block(base, a, thread, hwnd, calls)
     local done, hook = base, base + 4;
     -- the hook: LRESULT CALLBACK (int code, WPARAM, LPARAM)
     local H = asm(HOOK_AT);
     H.emit('\85\139\236\86');                                 -- push ebp; mov ebp, esp; push esi
     H.emit('\131\125\8\0'); H.jump8(0x7C, 'pass');            -- cmp dword [ebp+8], 0; jl pass (code < 0: not ours)
     H.emit('\128\61' .. u32(done) .. '\0'); H.jump8(0x75, 'pass');   -- cmp byte [done], 0; jne pass (once, armed)
+    for _, c in ipairs(calls or {}) do                        -- the game's calls owed: f(x, y), __cdecl
+        H.emit('\104' .. u32(c[3]) .. '\104' .. u32(c[2])); H.call(c[1]); H.emit('\131\196\8');   -- add esp, 8
+    end
     H.emit('\190' .. u32(20));                                -- mov esi, 20 (at most 20 steps, as cursor.lua)
     H.label('show');
     H.emit('\106\1'); H.call(a.ShowCursor);                   -- ShowCursor(TRUE)
@@ -142,8 +149,28 @@ M.sys = {
     end,
 };
 
----Windows' cursor given back on hwnd's thread, from another: true once its thread is going, or nil and why not.
+-- Calls owed to the game's thread: { f, x, y, fallback }, made there before the cursor's (M.restore). Not made there
+-- (no hook set), each fallback runs here instead.
+M.owed = {};
+
+---A __cdecl f(x, y) of the game's to make on its window's thread at the next M.restore; fallback() if it can't be.
+function M.owe(f, x, y, fallback)
+    M.owed[#M.owed + 1] = { f, x, y, fallback };
+end
+
+---Windows' cursor given back on hwnd's thread, from another, after the calls owed: true once its thread is going, or
+---nil and why not (the calls' fallbacks then made here).
 function M.restore(hwnd)
+    local owed = M.owed;
+    M.owed = {};
+    local ok, why = M.restoreWith(hwnd, owed);
+    if not ok then
+        for _, c in ipairs(owed) do if c[4] then pcall(c[4]); end end
+    end
+    return ok, why;
+end
+
+function M.restoreWith(hwnd, calls)
     local s = M.sys;
     if hwnd == nil then return nil, 'no window'; end
     local thread = s.thread(hwnd);
@@ -154,7 +181,7 @@ function M.restore(hwnd)
     local mem = s.alloc(M.SIZE);
     if mem == nil or not mem then return nil, 'no memory'; end
     local p = ffi.cast('uint8_t*', mem);
-    local bytes, at = M.block(tonumber(ffi.cast('uintptr_t', mem)), a, thread, tonumber(ffi.cast('uintptr_t', hwnd)));
+    local bytes, at = M.block(tonumber(ffi.cast('uintptr_t', mem)), a, thread, tonumber(ffi.cast('uintptr_t', hwnd)), calls);
     ffi.copy(p, bytes, #bytes);
     if not s.start(p + at) then return nil, 'no thread started'; end
     return true;

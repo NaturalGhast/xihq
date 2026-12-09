@@ -26,6 +26,10 @@ local WM_RBUTTONDOWN, WM_RBUTTONDBLCLK = 0x204, 0x206;
 M.sys = {
     config = function () return require('modules.ui.gameconfig'); end,
     now = os.clock,
+    -- not on the game window's thread (Ashita unloads on its command thread)
+    offThread = function () return require('modules.ui.cursor').sys.windowThread() ~= true; end,
+    -- a call made on the game window's thread with the cursor's give-back (lib/cursorback), fallback() if not
+    owe = function (f, x, y, fallback) require('lib.cursorback').owe(f, x, y, fallback); end,
 };
 
 ---Whether a mouse message is a right press (a double click's second too).
@@ -59,12 +63,22 @@ function M.tick(s, now)
 end
 
 ---XIHQ off (classic mode) or unloading: the game's edge panning back as it was. True when the settings changed.
+---Off the game's thread (unload), the setting is made there, with the cursor given back (lib/cursorback): its
+---callbacks act on the game's state, and run from Ashita's thread the cursor was gone after (retail, 2026-12-09).
 function M.restore(s)
     nextLook = 0;
     if rawget(s, 'edge_pan_was') ~= 1 then return false; end
     local ok, gc = pcall(M.sys.config);
-    if ok and gc and gc.set(M.EDGE_PAN, 1) then
-        debug.log("camera: the game's screen edge panning back on");
+    local function here()
+        if ok and gc and gc.set(M.EDGE_PAN, 1) then debug.log("camera: the game's screen edge panning back on"); end
+    end
+    local okT, off = pcall(M.sys.offThread);
+    local at = (okT and off and ok and gc and gc.setAddress) and gc.setAddress() or nil;
+    if at then
+        M.sys.owe(at, M.EDGE_PAN, 1, here);
+        debug.log("camera: the game's screen edge panning back on, on the game's thread");
+    else
+        here();
     end
     s.edge_pan_was = 0;
     return true;

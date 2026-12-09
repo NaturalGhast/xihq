@@ -58,6 +58,7 @@ local function load()
                 return { min = tonumber(e.min), max = tonumber(e.max), def = tonumber(e.def), kind = tonumber(e.kind) };
             end,
             offline = offline and function (v) offline(v); end or nil,
+            setAt = tonumber(sp),
         };
     end);
     if not ok then
@@ -65,6 +66,12 @@ local function load()
         debug.log('gameconfig: %s', M.why);
     end
     return M.backend;
+end
+
+---Where the game's SetConfig is (__cdecl (id, value)), for a call made on the game's own thread (lib/cursorback).
+function M.setAddress()
+    local b = load();
+    return b and b.setAt or nil;
 end
 
 ---Whether the game's settings can be reached.

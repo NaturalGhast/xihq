@@ -1343,7 +1343,27 @@ test('cursorback: one block of x86 code, armed after its hook is set; restore st
         eq(why, 'no thread started');
         r, why = cb.restore(nil);
         eq(why, 'no window');
+        -- a game call owed to its thread (the edge panning's SetConfig): made first in the hook, __cdecl
+        local f = 0x00AB1230;
+        local withCall = cb.block(base, a, thread, hwnd, { { f, 143, 1 } });
+        eq(withCall:find('\104' .. le(1) .. '\104' .. le(143) .. '\184' .. le(f) .. '\255\208\131\196\8', 1, true) ~= nil,
+            true, 'push 1, push 143, call it, add esp 8');
+        eq(withCall:find('\104' .. le(1), 1, true) < withCall:find('\184' .. le(a.ShowCursor), 1, true), true,
+            "before the cursor's");
+        -- not made there (no hook): its fallback here, once; made there: no fallback, nothing left owed
+        local fell = 0;
+        cb.owe(f, 143, 1, function () fell = fell + 1; end);
+        cb.restore(ffi.cast('void*', hwnd));   -- (start still fails)
+        eq(fell, 1, 'the fallback');
+        eq(#cb.owed, 0, 'nothing left owed');
+        cb.sys.start = function (p) started = p; return true; end
+        cb.owe(f, 143, 1, function () fell = fell + 1; end);
+        eq(cb.restore(ffi.cast('void*', hwnd)), true);
+        eq(fell, 1, 'made there: no fallback'); eq(#cb.owed, 0);
+        local off = tonumber(ffi.cast('uintptr_t', started)) - tonumber(ffi.cast('uintptr_t', mem));
+        eq(mem[off], 86, 'its thread started');
     end);
+    cb.owed = {};
     cb.sys = realSys;
     if not ok then error(err, 0); end
 end);
