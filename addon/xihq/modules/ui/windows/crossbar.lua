@@ -578,7 +578,8 @@ function M.assign(what)
         local ok, list = pcall(nav.windows);
         if ok and type(list) == 'table' then open = list; end
     end
-    M.assigning = { what = what, set = xbar().set(), windows = open, unseen = 0, mode = M.inputMode() };
+    M.assigning = { what = what, set = xbar().set(), windows = open, unseen = 0, mode = M.inputMode(),
+        navCur = type(nav) == 'table' and nav.cur or nil };
     local Wd = package.loaded['modules.ui.widgets'];
     if Wd and Wd.menu then Wd.closeMenu(); end   -- one at a time: never the mouse's menu with it
     if nav then nav.wantInit = false; end
@@ -597,9 +598,15 @@ end
 
 ---Leaves the Hotbar Palette (why: for the debug log). False: it wasn't up.
 function M.endAssign(why)
-    if not M.assigning then return false; end
+    local a = M.assigning;
+    if not a then return false; end
     M.assigning = nil;
     quietNav();
+    -- back to the window: the pad on what it came from (not when its window closed)
+    local nav = package.loaded['modules.pad.nav'];
+    if type(nav) == 'table' and a.navCur ~= nil and not tostring(why):find(' closed$') then
+        nav.focusTo = a.navCur;
+    end
     local dbg = package.loaded['lib.debug'];
     if dbg and dbg.on then dbg.log('pad: Hotbar Palette closed: %s', tostring(why)); end
     return true;

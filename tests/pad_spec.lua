@@ -1434,12 +1434,14 @@ test("the Hotbar Palette always ends: X that opened it never reopens it (B, plac
     local ok, err = pcall(function ()
         xbar.S = xbar.S or {}; xbar.setSet(1);
         -- X on an action: nav read X this frame, the row opened the palette
-        nav.rightNow = true;
+        nav.rightNow, nav.cur, nav.focusTo = true, '##act:Cure', nil;
         cb.placeMenu({ name = 'Cure', kind = 'ma', id = 1 }, true);
         eq(nav.rightNow, false, 'the X that opened it: let go at once');
         nav.rightNow = true;   -- (as before: the frames the palette takes never reach nav)
         cb.assignInput({}, { b = true });
         eq(cb.assigning, nil, 'B: out'); eq(nav.rightNow, false, 'and X not still pressed for the window');
+        eq(nav.focusTo, '##act:Cure', 'back on the action it came from');
+        nav.focusTo = nil;
         nav.rightNow = true; cb.assign({ name = 'Fire' });
         cb.assignInput({ l2 = true }, { l2 = true }); cb.assignInput({ l2 = true, up = true }, { up = true });
         eq(#put, 1); eq(cb.assigning, nil, 'placed: out'); eq(nav.rightNow, false, 'placed: X not still pressed');
@@ -1448,8 +1450,9 @@ test("the Hotbar Palette always ends: X that opened it never reopens it (B, plac
         eq(cb.endAssign('Esc'), true, 'Esc: out'); eq(cb.assigning, nil); eq(cb.endAssign('Esc'), false, "not up: not Esc's");
         -- the window it stepped aside from closed
         cb.assign({ name = 'Aero' }); eq(cb.assigning.windows[1], 'actions');
-        open.actions = nil;
+        nav.focusTo = nil; open.actions = nil;
         eq(cb.assignInput({}, { a = true }), false, 'its window closed: out, the press goes on'); eq(cb.assigning, nil);
+        eq(nav.focusTo, nil, 'its window closed: no focus sent');
         open.actions = true;
         -- the set changed (not by its R1): out; by its R1: stays
         cb.assign({ name = 'Water' });
