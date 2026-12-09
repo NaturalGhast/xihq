@@ -82,7 +82,10 @@ M.take = function (how, done, name) return require('lib.shot').take(how, done, n
 M.copy = function (file) return require('lib.clip').copyPng(file); end
 M.wine = function () return require('lib.clip').wine(); end
 M.shell = function (file, params, done) return require('lib.offthread').shell(file, params, 1, done); end
-M.shotDir = function () return AshitaCore:GetInstallPath() .. 'screenshots\\'; end
+M.shotDir = function ()   -- lib/shot's folder (a test run's override included)
+    local ok, d = pcall(function () return require('lib.shot').sys.dir(); end);
+    return ok and type(d) == 'string' and d or (AshitaCore:GetInstallPath() .. 'screenshots\\');
+end
 M.listDir = function (dir)
     local ok, names = pcall(ashita.fs.get_directory, dir, '.*');
     return ok and type(names) == 'table' and names or {};
