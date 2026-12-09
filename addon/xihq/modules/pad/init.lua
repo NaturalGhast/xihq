@@ -509,8 +509,21 @@ function M.tick()
         return {};
     end
     if M.assign and M.assign(b, pressed) then   -- (Set to cross hotbar: the bar has the pad)
+        L.palHeld = {};
+        for k, v in pairs(b) do if v then L.palHeld[k] = true; end end
         L.prev = b;
         return {};
+    end
+    -- what was held as the palette ended (L2 + up, placing): nobody else's till let go, its release either
+    local raw = b;
+    if L.palHeld and next(L.palHeld) then
+        local kept = {};
+        for k, v in pairs(b) do if not L.palHeld[k] then kept[k] = v; end end
+        for k in pairs(L.palHeld) do
+            if not b[k] then L.palHeld[k] = nil; end
+            pressed[k], released[k] = nil, nil;
+        end
+        b = kept;
     end
     local ctx = M.context;
     -- LB + R3: the pad's cursor on / off (any context but off); while it's on, A and X are its clicks
@@ -580,7 +593,7 @@ function M.tick()
     elseif ctx == 'windows' then
         M.nav.frame(b, ax, pressed, released);
     end
-    L.prev = b;
+    L.prev = raw;
     for _, id in ipairs(fire) do
         log('pad: %s', id);
         local ok, err = pcall(M.sys.act, id, ctx);
@@ -662,6 +675,7 @@ end
 function M.reset()
     L.xi, L.di = nil, { b = {}, ax = {}, t = nil, ranges = {}, passed = {} };
     L.fake, L.b, L.ax, L.prev, L.downAt, L.used, L.keys = {}, {}, {}, {}, {}, {}, {};
+    L.palHeld = nil;
     M.on, M.context = false, 'off';
 end
 

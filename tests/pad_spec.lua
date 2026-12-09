@@ -224,6 +224,34 @@ test('off until a pad is used; keyboard players see nothing; its buttons kept fr
     frame({});
 end);
 
+test("the Hotbar Palette's last press (L2 + up, placing) stays its own: not the window's D-pad nor the field's L2 till let go", function ()
+    pad.reset(); frame({ 'a' }); frame({});
+    local hadAssign, hadFrame = pad.assign, pad.nav.frame;
+    local placing, seen = true, {};
+    pad.assign = function (b, pressed)
+        if not placing then return false; end
+        if pressed.up and b.l2 then placing = false; end   -- (placed: the palette ends this frame)
+        return true;
+    end
+    pad.nav.frame = function (b, ax, pressed, released)
+        seen[#seen + 1] = { up = b.up, l2 = b.l2, pup = pressed.up, rup = released.up, rl2 = released.l2 };
+    end
+    navState.here = true;
+    local ok, err = pcall(function ()
+        frame({ 'l2' }); frame({ 'l2', 'up' });
+        eq(placing, false, 'placed'); eq(#seen, 0, 'the palette had those frames');
+        frame({ 'l2', 'up' }); frame({ 'l2', 'up' });
+        eq(seen[1].up, nil, "up still held: not the window's"); eq(seen[2].l2, nil, 'nor L2');
+        frame({ 'l2' }); eq(seen[3].rup, nil, 'up let go: no release either');
+        frame({}); eq(seen[4].rl2, nil, 'L2 let go: no release');
+        frame({ 'up' }); eq(seen[5].pup, true, "a new up: the window's");
+        frame({}); eq(seen[6].rup, true, 'and its release');
+    end);
+    pad.assign, pad.nav.frame, navState.here = hadAssign, hadFrame, false;
+    frame({});
+    if not ok then error(err, 0); end
+end);
+
 test("the pad in use hides the mouse cursor (as B with nothing left): any button or stick; a real mouse move or click shows it; XIHQ off shows it; not while the pad's own cursor is on", function ()
     local cur0 = package.loaded['modules.ui.cursor'];
     local released = 0;
