@@ -630,12 +630,23 @@ function M.leftToGame(m) return M.TO_GAME[m] == true and M.searchOff(); end
 M.TAB_OF = { blklist = 'black', blkmain = 'black', sccompar = 'comment', sccomite = 'comment',
     friend = 'friends', flistmai = 'friends', flmes = 'friends' };
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
-M.sys = nil;            -- cmdmenu.sys when nil: on, menu, front, busy, esc
+M.sys = nil;            -- when nil: cmdmenu.sys's on, menu, busy; esc: M.escTap
 M.closing, M.gaveUp = nil, nil;
+
+---An Esc put in the game's own key state (modules/keys tap), as the game reads a key: it lands with the game's
+---window in the background too (an Esc sent as a key press lands only in front: none was, and the menu stayed
+---open, hidden, taking the game's keys).
+M.escTap = function () require('modules.keys.init').tap(0x01, 3); end
+
+local function sys()
+    if M.sys then return M.sys; end
+    local c = require('modules.ui.cmdmenu').sys;
+    return { on = c.on, menu = c.menu, busy = c.busy, esc = M.escTap };
+end
 
 ---Every frame: one of those with the focus is closed (an Esc the game reads, a few tries) and XIHQ's opens.
 function M.closeNative()
-    local s = M.sys or require('modules.ui.cmdmenu').sys;
+    local s = sys();
     local now = M.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
@@ -650,7 +661,7 @@ function M.closeNative()
     if c.tries >= M.TRIES then
         log('social: the game\'s "%s" would not close', m);
         M.closing, M.gaveUp = nil, now;
-    elseif now - c.t >= M.RETRY and s.front() and not s.busy() then
+    elseif now - c.t >= M.RETRY and not s.busy() then
         c.t = now;
         if pcall(s.esc) then c.tries = c.tries + 1; end
     end

@@ -518,6 +518,19 @@ test("the game's search, blacklist and friend list menus: closed with Esc, Socia
     on = false; menu = 'scresult'; social.tick();
     eq(escs, n, 'XIHQ off: left be');
     social.sys = nil;
+    -- the game's window in the background (as in the runner's check: closing logged, no Esc sent, the menu left
+    -- open and hidden): the Esc goes in the game's key state all the same
+    local taps = {};
+    package.loaded['modules.keys.init'] = { tap = function (k, n) taps[#taps + 1] = k .. 'x' .. n; end };
+    local cm = require('modules.ui.cmdmenu');
+    local was = { cm.sys.on, cm.sys.menu, cm.sys.busy, cm.sys.front };
+    cm.sys.on, cm.sys.menu = function () return true; end, function () return 'searchma'; end;
+    cm.sys.busy, cm.sys.front = function () return false; end, function () return false; end;
+    social.closing, social.gaveUp = nil, nil;
+    social.tick();
+    eq(table.concat(taps, ','), '1x3', 'an Esc in the key state of the game, its window behind');
+    cm.sys.on, cm.sys.menu, cm.sys.busy, cm.sys.front = was[1], was[2], was[3], was[4];
+    package.loaded['modules.keys.init'] = nil; social.closing, social.gaveUp = nil, nil;
     local menugap = require('modules.ui.menugap');
     for _, m in ipairs({ 'scresult', 'blklist', 'blkmain', 'searchma', 'scsibori', 'sccomls', 'friend', 'flistmai', 'flmes' }) do
         eq(menugap.covered(m), true, m .. ' covered');
