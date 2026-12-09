@@ -218,4 +218,46 @@ test('/xihq shot: usage for a word it doesn\'t know', function ()
     eq(said[2], 'Screenshot: one is being taken.');
 end);
 
+-- the folder in test runs: the driver's marker plus a testdrive-shots file naming one
+local CFG = 'I\\config\\addons\\xihq\\';
+local function files(t)
+    local reads = 0;
+    return function (path) reads = reads + 1; return t[path]; end, function () return reads; end;
+end
+
+test('test folder: none without the marker (players\' saves stay in Ashita\\screenshots)', function ()
+    shot.reset();
+    local read = files({ [CFG .. 'testdrive-shots'] = 'J:\\shots\\game' });
+    eq(shot.testDir('I\\', read, 0), nil);
+end);
+
+test('test folder: the marker and a named folder (a trailing backslash added, spaces and \\r trimmed)', function ()
+    shot.reset();
+    local read = files({ [CFG .. 'testdrive-on'] = '', [CFG .. 'testdrive-shots'] = '  J:\\shots\\game\r' });
+    eq(shot.testDir('I\\', read, 0), 'J:\\shots\\game\\');
+    shot.reset();
+    read = files({ [CFG .. 'testdrive-on'] = 'XIHQ: ...', [CFG .. 'testdrive-shots'] = '/home/u/shots/' });
+    eq(shot.testDir('I\\', read, 0), '/home/u/shots/', 'a slash already there kept');
+end);
+
+test('test folder: none with the marker alone, or a shots file that names nothing', function ()
+    shot.reset();
+    eq(shot.testDir('I\\', files({ [CFG .. 'testdrive-on'] = '' }), 0), nil);
+    shot.reset();
+    eq(shot.testDir('I\\', files({ [CFG .. 'testdrive-on'] = '', [CFG .. 'testdrive-shots'] = '   ' }), 0), nil);
+end);
+
+test('test folder: the answer kept for TESTDIR_KEEP seconds, then the files read again', function ()
+    shot.reset();
+    local t = { [CFG .. 'testdrive-on'] = '', [CFG .. 'testdrive-shots'] = 'J:\\g' };
+    local read, reads = files(t);
+    eq(shot.testDir('I\\', read, 10), 'J:\\g\\');
+    local n = reads();
+    t[CFG .. 'testdrive-on'] = nil;   -- the marker removed (/xihq testdrive off)
+    eq(shot.testDir('I\\', read, 10 + shot.TESTDIR_KEEP - 0.1), 'J:\\g\\', 'kept');
+    eq(reads(), n, 'not read in that time');
+    eq(shot.testDir('I\\', read, 10 + shot.TESTDIR_KEEP), nil, 'read again: no marker');
+    shot.reset();
+end);
+
 return results;

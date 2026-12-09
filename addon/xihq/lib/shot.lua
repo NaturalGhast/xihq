@@ -13,6 +13,8 @@
 * The pixels are copied to process heap and saved as PNG by GDI+ (GdipSaveImageToFile) on a thread of its own
 * (lib/offthread), so the game doesn't wait on the encode. It writes <name>.part, renamed to <name>.png when
 * done, beside Ashita's own: Ashita\screenshots\<character>_<yyyy.mm.dd_hhmmss>.png. GDI+ is in Windows and Wine.
+* Test runs only: with the test driver's marker and a config\addons\xihq\testdrive-shots file naming a folder, the
+* shots (and menugap's captures, which use sys.dir) go to that folder instead (M.testDir).
 --]]
 
 local ffi = require('ffi');
@@ -87,6 +89,30 @@ local function copyOut(surface, job, x, y, w, h)
     return out;
 end
 
+-- ---------------------------------------------------------------- the folder in test runs
+
+M.TESTDIR_KEEP = 5;   -- seconds the two files' answer is kept (sys.dir is asked often: menugap's recent list)
+local testAsk = { at = nil, dir = false };
+
+---While the test driver's marker (config\addons\xihq\testdrive-on) is there: the folder named on the first line
+---of config\addons\xihq\testdrive-shots, so test runs' captures stay out of the player's Ashita\screenshots.
+---nil (Ashita\screenshots) when either file is missing or the second names nothing. readLine(path): the
+---file's first line ('' for an empty file) or nil when there's no file.
+function M.testDir(install, readLine, now)
+    if testAsk.at ~= nil and now - testAsk.at >= 0 and now - testAsk.at < M.TESTDIR_KEEP then
+        return testAsk.dir or nil;
+    end
+    local dir = false;
+    local cfg = install .. 'config\\addons\\xihq\\';
+    if readLine(cfg .. 'testdrive-on') ~= nil then
+        local d = readLine(cfg .. 'testdrive-shots');
+        d = d and d:match('^%s*(.-)%s*$') or '';
+        if d ~= '' then dir = d:match('[\\/]$') and d or (d .. '\\'); end
+    end
+    testAsk.at, testAsk.dir = now, dir;
+    return dir or nil;
+end
+
 M.sys = {
     ---Whether the game draws through XIris (its d3d8.dll is loaded).
     xiris = function ()
@@ -158,7 +184,17 @@ M.sys = {
     taken = function (f) return C.xihq_sh_GetFileAttributesA(f) ~= 0xFFFFFFFF; end,
     rename = function (from, to) return C.xihq_sh_MoveFileExA(from, to, 1) ~= 0; end,   -- REPLACE_EXISTING
     delete = function (f) C.xihq_sh_DeleteFileA(f); end,
-    dir = function () return AshitaCore:GetInstallPath() .. 'screenshots\\'; end,
+    dir = function ()
+        local install = AshitaCore:GetInstallPath();
+        return M.testDir(install, M.sys.readLine, M.clock()) or (install .. 'screenshots\\');
+    end,
+    readLine = function (path)
+        local f = io.open(path, 'rb');
+        if not f then return nil; end
+        local s = f:read('*l') or '';
+        f:close();
+        return s;
+    end,
     mkdir = function (d) pcall(ashita.fs.create_directory, d); end,
     name = function () return require('lib.gamestate').playerName(); end,
     stamp = function () return os.date('%Y.%m.%d_%H%M%S'); end,
@@ -295,6 +331,10 @@ function M.slash(args, say)
 end
 
 ---Forgets the key and the lines (the tests).
-function M.reset() keyAt, lastSaid, held, heldName = nil, nil, nil, nil; M.wanted, M.saving = nil, {}; end
+function M.reset()
+    keyAt, lastSaid, held, heldName = nil, nil, nil, nil;
+    M.wanted, M.saving = nil, {};
+    testAsk.at, testAsk.dir = nil, false;
+end
 
 return M;
