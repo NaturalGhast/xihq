@@ -172,6 +172,10 @@ M.sys = {
         local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
         return ffi.C.xihq_cur_GetCurrentThreadId() == ffi.C.xihq_cur_GetWindowThreadProcessId(hwnd, nil);
     end,
+    -- Windows' cursor shown, unclipped and with a shape on the window's thread, from another (lib/cursorback).
+    restoreOnWindowThread = function ()
+        return require('lib.cursorback').restore(ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd()));
+    end,
     -- Windows' arrow as it shows now: { w, h (visible px), size, system (the standard arrow), handle }, or nil.
     -- Its current cursor while one shows (the game's, or anything that set one), else the standard arrow.
     arrow = function ()
@@ -1052,8 +1056,14 @@ function M.unload()
     M.release();
     M.apply();   -- now, whatever the thread: no mouse message comes after
     pcall(M.normalize);   -- and whole, whatever left it hidden (the arrow if it has no shape)
+    -- Ashita unloads on its command thread: all the above reached that thread's count and shape, not the window's.
+    -- The same done there, at the window's next message, by a native hook that outlives XIHQ (lib/cursorback).
     local okT, same = pcall(M.sys.windowThread);
-    if not (okT and same) then debug.log("cursor: unload NOT on the window's thread: its show count may stay"); end
+    if not (okT and same) then
+        local okR, done, why = pcall(M.sys.restoreOnWindowThread);
+        debug.log("cursor: unload off the window's thread: %s", (okR and done) and "given back there by a one-shot hook"
+            or ('NOT given back there (%s)'):format(tostring(okR and why or done)));
+    end
 end
 
 -- Loaded (XIHQ loading): Windows' cursor made whole, a count an earlier load or anything else left below 0 included.

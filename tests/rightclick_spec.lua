@@ -1274,6 +1274,18 @@ test('unload hands every cursor back: with XIHQ\'s owning, mid-look, after a cli
         eq(count < 0, true, "after the click: XIHQ's");
         cursor.unload();
         handedBack('after a click');
+        -- Ashita's command thread (retail's log): given back on the window's thread by the hook, once; never otherwise
+        local asked = 0;
+        cursor.sys.restoreOnWindowThread = function () asked = asked + 1; return true; end
+        start();
+        cursor.unload();
+        eq(asked, 0, "unload on the window's thread: no hook");
+        cursor.sys.windowThread = function () return false; end
+        start();
+        cursor.unload();
+        eq(asked, 1, "off it: given back there");
+        cursor.sys.restoreOnWindowThread = function () error('no'); end
+        cursor.unload();   -- (a failure there is logged, never thrown)
     end);
     package.loaded['modules.camera.init'] = realCam;
     cursor.drawCursor, ui.buttonHeld = realDraw, realHeld;
@@ -1284,6 +1296,55 @@ test('unload hands every cursor back: with XIHQ\'s owning, mid-look, after a cli
     cursor.onWindowThread = nil;
     rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
     rawset(imgui, 'GetMouseCursor', realMC);
+    if not ok then error(err, 0); end
+end);
+
+-- The hook that gives Windows' cursor back on the window's thread (lib/cursorback): its x86 code and how it is set.
+-- (Run for real in a 32-bit process, 2026-12-09: a count of -3 back to 0, the hook off, its thread ended.)
+test('cursorback: one block of x86 code, armed after its hook is set; restore starts its thread with it', function ()
+    local cb = require('lib.cursorback');
+    local ffi = require('ffi');
+    local a = {};
+    for i, name in ipairs(cb.USER32) do a[name] = 0x75000000 + i * 0x100; end
+    for i, name in ipairs(cb.KERNEL32) do a[name] = 0x76000000 + i * 0x100; end
+    local base, thread, hwnd = 0x01230000, 0x1A2B, 0x000C0FFE;
+    local block, at = cb.block(base, a, thread, hwnd);
+    eq(block:byte(1), 1, 'not armed until its handle is there');
+    eq(block:sub(17, 20), '\85\139\236\86', 'the hook procedure at +16');
+    eq(at % 16, 0, "the thread's aligned"); eq(at > 16, true);
+    eq(block:sub(at + 1, at + 1), '\86', "the thread's at the place given");
+    eq(block:sub(-6), '\94\51\192\194\4\0', 'the thread returns 0 (ret 4)');
+    eq(#block <= cb.SIZE, true, 'fits');
+    local function le(n) return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256); end
+    eq(block:find('\104' .. le(thread), 1, true) ~= nil, true, "the window's thread hooked");
+    eq(block:find('\104' .. le(hwnd), 1, true) ~= nil, true, 'WM_NULL posted to the window');
+    for _, name in ipairs(cb.USER32) do eq(block:find('\184' .. le(a[name]), 1, true) ~= nil, true, name .. ' called'); end
+    eq(block:find('\184' .. le(a.Sleep), 1, true) ~= nil, true, 'Sleep called');
+    -- restore, the system stood in for
+    local realSys = cb.sys;
+    local mem = ffi.new('uint8_t[?]', cb.SIZE);
+    local started;
+    cb.sys = { is32 = function () return true; end, addresses = function () return a; end,
+        alloc = function () return mem; end, thread = function () return thread; end,
+        start = function (p) started = p; return true; end };
+    local ok, err = pcall(function ()
+        eq(cb.restore(ffi.cast('void*', hwnd)), true, 'started');
+        eq(started ~= nil and tonumber(ffi.cast('uintptr_t', started)) - tonumber(ffi.cast('uintptr_t', mem)) ~= nil, true);
+        local off = tonumber(ffi.cast('uintptr_t', started)) - tonumber(ffi.cast('uintptr_t', mem));
+        eq(mem[off], 86, "its thread's code where it starts");
+        eq(mem[0], 1, 'not armed by Lua: its thread arms it');
+        eq(mem[16], 85, 'the hook copied');
+        cb.sys.is32 = function () return false; end
+        local r, why = cb.restore(ffi.cast('void*', hwnd));
+        eq(r, nil); eq(why, 'not 32-bit');
+        cb.sys.is32 = function () return true; end
+        cb.sys.start = function () return false; end
+        r, why = cb.restore(ffi.cast('void*', hwnd));
+        eq(why, 'no thread started');
+        r, why = cb.restore(nil);
+        eq(why, 'no window');
+    end);
+    cb.sys = realSys;
     if not ok then error(err, 0); end
 end);
 
