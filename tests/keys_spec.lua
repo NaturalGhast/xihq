@@ -1301,6 +1301,134 @@ test('the game\'s shortcut moved off Z (its key settings): that key kept, Z free
     eq(lay.shortcuts[0x2C], nil, 'Z: not the game\'s');
 end);
 
+test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a game menu", function ()
+    local gk = require('modules.keys.gamekeys');
+    -- per slot, the game's default key and what it does with XIHQ on
+    local WANT = {
+        [0] = { 0x1E, 'blocked' }, [1] = { 0x17, 'win_inventory' }, [2] = { 0x32, 'win_actions' },
+        [3] = { 0x24, 'win_actions' }, [4] = { 0x11, 'win_actions' }, [5] = { 0x30, 'win_actions' },
+        [6] = { 0x15, 'blocked' }, [7] = { 0x31, 'blocked' }, [8] = { 0x0C, 'menu' }, [9] = { 0x21, 'blocked' },
+        [10] = { 0x1B, 'blocked' }, [11] = { 0x1A, 'blocked' }, [12] = { 0x2C, 'blocked' }, [13] = { 0x34, 'blocked' },
+        [14] = { 0x33, 'blocked' }, [17] = { 0x12, 'win_character' }, [18] = { 0x2F, 'blocked' },
+        [19] = { 0x23, 'blocked' }, [20] = { 0x2E, 'blocked' }, [21] = { 0x1F, 'blocked' }, [22] = { 0x19, 'blocked' },
+        [23] = { 0x14, 'blocked' }, [24] = { 0x26, 'blocked' }, [25] = { 0x13, 'blocked' }, [26] = { 0x16, 'blocked' },
+        [27] = { 0x2D, 'blocked' }, [28] = { 0x10, 'blocked' },
+    };
+    local lay = gk.layout(assert(gk.parse(cnf(DEFAULT_PLAIN, DEFAULT_MOD))));
+    local n = 0;
+    for slot = 0, 31 do
+        local w = WANT[slot];
+        if w then
+            n = n + 1;
+            eq(DEFAULT_MOD[slot + 1], w[1], ('slot %d: its default key'):format(slot));
+            eq(lay.shortcuts[w[1]], w[2], ('slot %d (0x%X)'):format(slot, w[1]));
+        else
+            eq(DEFAULT_MOD[slot + 1], 0, ('slot %d: no default key'):format(slot));
+            eq(gk.slotId(slot), 'blocked', ('slot %d: a key put on it is kept'):format(slot));
+        end
+    end
+    eq(n, 27, 'all 27 default shortcuts');
+    local def = gk.defaultShortcuts();
+    for k, id in pairs(lay.shortcuts) do eq(def[k], id, ('defaults: 0x%X'):format(k)); end
+    -- in play: Ctrl and Alt both; nothing but the modifier reaches the game
+    local LALT = 0x38;
+    local fired = {};
+    local was = { keys.onAction, keys.windowsOn, keys.typing, keys.ownActive, keys.chatOn, keys.gameMenu, keys.gameKeys,
+        keys.bypass, keys.imguiIO };
+    local menu = '';
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.windowsOn = function () return true; end
+    keys.typing = function () return false; end
+    keys.bypass = function () return false; end
+    keys.ownActive = function (id) return id == 'menu'; end
+    keys.chatOn = function () return true; end
+    keys.gameMenu = function () return menu; end
+    keys.gameKeys = function () return lay; end
+    keys.usePreset('game');
+    keys.rebuild();
+    frame({});
+    for slot, w in pairs(WANT) do
+        for _, mod in ipairs({ LCTRL, LALT }) do
+            fired = {};
+            frame({ mod });
+            only(frame({ mod, w[1] }), { mod }, ('slot %d with %s: kept'):format(slot, mod == LCTRL and 'Ctrl' or 'Alt'));
+            local want = w[2] ~= 'blocked' and w[2] or nil;
+            if slot == 12 and mod == LCTRL then want = 'ui_hide'; end   -- (Ctrl+Z: XIHQ's Hide, a bind of its own)
+            eq(fired[1], want, ('slot %d: opens'):format(slot));
+            eq(#fired <= 1, true, ('slot %d: once'):format(slot));
+            frame({});
+        end
+    end
+    -- its buffered press and window message are kept too (Ctrl+-: the game's main menu)
+    frame({ LCTRL });
+    local e = { key = 0x0C, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'Ctrl+-: its buffered press kept');
+    local m = { lparam = 0x0C * 0x10000 + 1, blocked = false };
+    keys.windowKey(m);
+    eq(m.blocked, true, 'Ctrl+-: its WM_KEYDOWN kept');
+    -- a text box of XIHQ's typed in: Ctrl+C is its copy (the window message goes by)
+    keys.imguiIO = function () return { WantTextInput = true }; end
+    m = { lparam = 0x2E * 0x10000 + 1, blocked = false };
+    keys.windowKey(m);
+    eq(m.blocked, false, 'Ctrl+C in a text box: its own');
+    keys.imguiIO = was[9];
+    frame({});
+    -- XIHQ's windows off: the game's shortcuts are its own
+    keys.windowsOn = function () return false; end
+    only(frame({ LCTRL, 0x32 }), { LCTRL, 0x32 }, 'windows off: Ctrl+M the game\'s');
+    frame({});
+    keys.windowsOn = function () return true; end
+    -- backstop: a Ctrl key the file doesn't name (G) opens the game's Magic: closed, XIHQ's Actions from then on
+    local G = 0x22;
+    frame({ LCTRL });
+    e = { key = G, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, false, 'Ctrl+G: not known yet');
+    frame({ LCTRL, G });
+    menu = 'magic';
+    only(frame({ LCTRL, G }), { LCTRL, ESC }, 'Magic opened on Ctrl+G: Esc closes it, G kept at once');
+    eq(keys.learnedMods[G], 'win_actions', 'learned');
+    menu = '';
+    frame({});
+    fired = {};
+    frame({ LALT });
+    only(frame({ LALT, G }), { LALT }, 'Alt+G kept from now on');
+    eq(fired[1], 'win_actions', 'Alt+G: XIHQ\'s Actions');
+    frame({});
+    keys.rebuild();
+    only(frame({ LCTRL, G }), { LCTRL }, 'still after a rebuild');
+    frame({});
+    -- an unknown menu: kept, nothing opens; never a digit (a macro), nor the macro palette
+    local K = 0x27;   -- (;)
+    frame({ LCTRL });
+    keys.key_data({ key = K, down = true, blocked = false });
+    menu = 'friendli';
+    frame({ LCTRL, K });
+    eq(keys.learnedMods[K], 'blocked', 'Ctrl+;: some other menu: kept');
+    menu = '';
+    frame({});
+    frame({ LCTRL });
+    keys.key_data({ key = 0x02, down = true, blocked = false });
+    menu = 'magic';
+    frame({ LCTRL, 0x02 });
+    eq(keys.learnedMods[0x02], nil, 'Ctrl+1: a macro, never learned');
+    menu = '';
+    frame({});
+    local H = 0x2B;   -- (the backslash)
+    frame({ LCTRL });
+    keys.key_data({ key = H, down = true, blocked = false });
+    menu = 'macro';
+    frame({ LCTRL, H });
+    eq(keys.learnedMods[H], nil, 'the macro palette: not a shortcut');
+    menu = '';
+    frame({});
+    keys.learnedMods = {};
+    keys.onAction, keys.windowsOn, keys.typing, keys.ownActive, keys.chatOn, keys.gameMenu, keys.gameKeys, keys.bypass,
+        keys.imguiIO = was[1], was[2], was[3], was[4], was[5], was[6], was[7], was[8], was[9];
+    keys.rebuild();
+end);
+
 test('Screenshot: PrintScreen, XIHQ\'s own', function ()
     local dik = require('modules.keys.dik');
     eq(keys.keyFor('screenshot'), 0xB7);

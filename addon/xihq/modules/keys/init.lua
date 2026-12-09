@@ -8,7 +8,8 @@
 *
 * Left alone (the game gets the keyboard as it is): while a game menu or an event is open, and while Ctrl
 * or Alt is held (macro palettes and the game's Ctrl/Alt shortcuts), unless that is one of your binds. Not its
-* menu shortcuts (Ctrl/Alt + I, E, J, W) while XIHQ's windows are on: those open XIHQ's (M.GAME_SHORTCUTS).
+* menu shortcuts (all of them: Ctrl/Alt + I, M, J, E, -, ...) while XIHQ's windows are on: those open XIHQ's
+* window for that menu, or nothing (M.GAME_SHORTCUTS, modules/keys/gamekeys).
 *
 * A bind can hold modifiers: Ctrl+, Alt+ and Shift+ a key (dik.SHIFT/CTRL/ALT bits over the key, Alt+X =
 * 0x42D). Ctrl/Alt binds need exactly those modifiers; a plain bind also works with Shift held (strafe,
@@ -339,8 +340,7 @@ local function always(m) return m.action.always == true; end
 -- open XIHQ's windows instead. A bind of yours on the same Ctrl/Alt+key comes first. The game's chat line
 -- being typed in keeps them. 'blocked': kept from the game, nothing of XIHQ's opens (its Z shortcut: Ctrl+Z
 -- is XIHQ's Hide).
-M.GAME_SHORTCUTS = { [0x17] = 'win_inventory', [0x12] = 'win_character', [0x24] = 'win_actions', [0x11] = 'win_actions',
-    [0x2C] = 'blocked' };
+M.GAME_SHORTCUTS = require('modules.keys.gamekeys').defaultShortcuts();   -- (the game's defaults: all its slots)
 M.windowsOn = function () return false; end   -- set by XIHQ: true while its windows stand in for the game's menus
 M.typing = function () return false; end      -- set by XIHQ: true while the game's chat line has the keys
 
@@ -365,6 +365,7 @@ for k, m in pairs(M.DEFAULT_MENU_KEYS) do M.MENU_KEYS[k] = m; end
 local SAME_KEY = { backpedal = 'back', strafe_left = 'left', strafe_right = 'right' };
 local STEER_KEY = { turn_left = 'left', turn_right = 'right' };
 M.learned = {};   -- keys found opening a game window this session (the backstop): kept from it as well
+M.learnedMods = {};   -- Ctrl/Alt keys found opening one of the game's menus (the backstop): XIHQ id or 'blocked'
 
 ---Takes the game's key assignment (gamekeys.layout, nil: the game's defaults) for the controls' native keys,
 ---the menu shortcuts and the window keys.
@@ -387,6 +388,7 @@ function M.useGameKeys(gk)
         for k, m in pairs(gk.windows or {}) do M.MENU_KEYS[k] = m; end
     end
     for k, m in pairs(M.learned) do if not M.MENU_KEYS[k] then M.MENU_KEYS[k] = m; end end
+    for k, id in pairs(M.learnedMods) do if not M.GAME_SHORTCUTS[k] then M.GAME_SHORTCUTS[k] = id; end end
 end
 
 -- one of the game's controls of yours (not XIHQ's own) whose native key is k: the game gets k for it
@@ -412,18 +414,37 @@ end
 -- Backstop: a plain key the game got, then within WATCH_FOR one of its windows (BACKSTOP) took the focus: the key
 -- is the game's for it (its own key assignment, read or not), kept from it from now on; the main menu is closed
 -- (Esc to the game; the log window: modules/pad dropLog). Never the number pad's digits (its movement and camera)
--- or its Enter.
+-- or its Enter. A Ctrl/Alt key the game got that opened any menu of its own (not its macro palette): one of its
+-- menu shortcuts, closed and kept from now on (M.GAME_SHORTCUTS: XIHQ's window for it, gamekeys.NATIVE).
 M.WATCH_FOR = 0.4;
 M.BACKSTOP = { menuwind = true, logwindo = true };
 local NO_LEARN = { [0x9C] = true };
 for _, k in ipairs({ 0x47, 0x48, 0x49, 0x4B, 0x4C, 0x4D, 0x4F, 0x50, 0x51, 0x52 }) do NO_LEARN[k] = true; end
-local watch;   -- { key, at, before }
+local watch;   -- { key, at, before, mod }
 
----A plain press that reached the game (key_data): watched for a game window opening on it.
+---A press that reached the game (key_data): watched for a game window opening on it. Plain, or with Ctrl/Alt
+---(not Shift alone).
 function M.watchPress(k)
-    if not k or NO_LEARN[k] or (M.heldMods or 0) ~= 0 or k == 0x01 or k == 0x1C then return; end
+    local held = M.heldMods or 0;
+    local mod = held >= dik.CTRL;
+    if not k or dik.IS_MOD[k] or k == 0x01 or k == 0x1C then return; end
+    if not mod and (NO_LEARN[k] or held ~= 0) then return; end
+    -- with Ctrl/Alt: the letter and sign keys only (its shortcuts); never digits (macros) or arrows (macro sets)
+    if mod and (k < 0x0C or k > 0x35) then return; end
     local okM, before = pcall(M.gameMenu);
-    watch = { key = k, at = M.now(), before = okM and before or '' };
+    watch = { key = k, at = M.now(), before = okM and before or '', mod = mod };
+end
+
+-- a Ctrl/Alt press opened one of the game's menus: learned as its shortcut (true when it was)
+local function learnMod(w, menu)
+    if type(menu) ~= 'string' or menu == '' or menu:sub(1, 3) == 'mac' then return false; end   -- (holding Ctrl or Alt: its macro palette)
+    local id = require('modules.keys.gamekeys').NATIVE[menu] or 'blocked';
+    M.learnedMods[w.key] = id;
+    if not M.GAME_SHORTCUTS[w.key] then M.GAME_SHORTCUTS[w.key] = id; end
+    M.tap(0x01, 2);
+    debug.log('keys: the game\'s "%s" opened on Ctrl/Alt+%s (one of its menu shortcuts): closed, %s from now on',
+        menu, dik.name(w.key), id == 'blocked' and 'kept from it' or ('XIHQ\'s ' .. id));
+    return true;
 end
 
 ---Each poll: a watched press opened one of the game's windows. True when it did (and the key is kept from now).
@@ -434,7 +455,9 @@ function M.watchMenus()
     local okM, menu = pcall(M.gameMenu);
     if not okM or menu == w.before then return false; end
     watch = nil;
-    if not M.BACKSTOP[menu] or M.windowsOn() ~= true or M.typing() == true then return false; end
+    if M.windowsOn() ~= true or M.typing() == true then return false; end
+    if w.mod then return learnMod(w, menu); end
+    if not M.BACKSTOP[menu] then return false; end
     if menu == 'logwindo' and M.chatOn() ~= true then return false; end
     if gameControlOn(w.key) then return false; end   -- (a control of yours on it: that's the game's to do)
     M.learned[w.key] = menu;
@@ -689,6 +712,8 @@ function M.key_data(e)
     if e.key and M.changed[e.key] then e.blocked = true; end
     if e.down and not e.blocked and not M.capturing and not M.modHeld then
         if M.menuKeyKept(e.key) then e.blocked = true; else M.watchPress(e.key); end
+    elseif e.down and not e.blocked and not M.capturing and M.typing() ~= true then
+        M.watchPress(e.key);   -- a Ctrl/Alt press the game gets: one of its menu shortcuts not known yet?
     end
 end
 
@@ -769,7 +794,9 @@ function M.windowKey(e)
     if bit.band(lp, 0x01000000) ~= 0 then scan = scan + 0x80; end
     local free = S.enabled and not M.bypass();
     if scan ~= 0 and comboEvent('vk', scan, bit.band(lp, 0x80000000) == 0, free) then e.blocked = true; return; end
-    if bit.band(lp, 0x80000000) == 0 and not M.capturing and M.shortcutKept(scan, M.heldMods, free) then
+    local okT, io = pcall(M.imguiIO);
+    local textBox = okT and io ~= nil and io.WantTextInput == true;   -- (Ctrl+C, V, X, A, Z are a text box's)
+    if bit.band(lp, 0x80000000) == 0 and not M.capturing and not textBox and M.shortcutKept(scan, M.heldMods, free) then
         e.blocked = true;
         return;
     end

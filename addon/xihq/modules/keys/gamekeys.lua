@@ -3,7 +3,7 @@
 * USER\<your id in hex>\cnf.dat, beside your macros. Two tables of 32 DirectInput keys (4 bytes each, 0 = none):
 *   at 0xF8, the plain keys:   move W S A D, camera I K J L, zoom . ,, view V, walk R, lock on H,
 *                              log window F, main menu -   (and Y N Z ] [ E Q, not used here)
-*   at 0x178, the Ctrl/Alt menu shortcuts: Items I, Abilities J, Weapon Skills W, Equipment E (and more)
+*   at 0x178, the Ctrl/Alt menu shortcuts: A I M J W B Y N - F ] [ Z . , (2 free) E V H C S P T L R U X Q (3 free)
 * The slots are known from the defaults (every key there is the game's default) and from what each key opens.
 * The game writes the file when you log out: a change made this session is read the next time you log in.
 *
@@ -24,9 +24,43 @@ M.PLAIN = {
 };
 -- the game's windows those two keys open (gamestate.menu names)
 M.WINDOW = { log = 'logwindo', menu = 'menuwind' };
--- Ctrl/Alt shortcut slots: the XIHQ window each game menu's shortcut opens instead ('blocked': none, just kept
--- from the game; slot 12, Z by default: Ctrl+Z is XIHQ's Hide)
-M.MOD = { win_inventory = { 1 }, win_actions = { 3, 4 }, win_character = { 17 }, blocked = { 12 } };
+-- Ctrl/Alt shortcut slots: each opens one of the game's menus, so with XIHQ on each is XIHQ's window for it or
+-- 'blocked' (kept from the game, nothing opens). Any slot not named here is blocked, the free ones too (a key put
+-- on one in the game's settings). Slot 8 (-): the game's main menu: XIHQ's System menu. Slot 12 (Z): Ctrl+Z is
+-- XIHQ's Hide.
+M.SLOT = {
+    [1] = 'win_inventory',   -- I: Items
+    [2] = 'win_actions',     -- M: Magic
+    [3] = 'win_actions',     -- J: Abilities
+    [4] = 'win_actions',     -- W: Weapon Skills
+    [5] = 'win_actions',     -- B: Abilities ("ability")
+    [8] = 'menu',            -- -: the main menu
+    [17] = 'win_character',  -- E: Equipment
+};
+---What a Ctrl/Alt slot's key does with XIHQ on (an XIHQ control id, or 'blocked').
+function M.slotId(slot) return M.SLOT[slot] or 'blocked'; end
+-- the game's default Ctrl/Alt keys, slot 0 first (0: none): used when your file can't be read
+M.MOD_DEFAULT = { 0x1E, 0x17, 0x32, 0x24, 0x11, 0x30, 0x15, 0x31, 0x0C, 0x21, 0x1B, 0x1A, 0x2C, 0x34, 0x33, 0, 0,
+    0x12, 0x2F, 0x23, 0x2E, 0x1F, 0x19, 0x14, 0x26, 0x13, 0x16, 0x2D, 0x10, 0, 0, 0 };
+-- the game's own menus a Ctrl/Alt key was seen opening (keys backstop): XIHQ's window for it (else blocked)
+M.NATIVE = { menuwind = 'menu', magic = 'win_actions', ability = 'win_actions' };
+
+---{ [key] = XIHQ id } for a table of Ctrl/Alt keys by slot (from 0).
+function M.shortcutsOf(mod)
+    local out = {};
+    for slot = 0, M.COUNT - 1 do
+        local k = mod[slot] or 0;
+        if k ~= 0 then out[k] = M.slotId(slot); end
+    end
+    return out;
+end
+
+---The game's defaults (no file read): { [key] = XIHQ id }.
+function M.defaultShortcuts()
+    local mod = {};
+    for i, k in ipairs(M.MOD_DEFAULT) do mod[i - 1] = k; end
+    return M.shortcutsOf(mod);
+end
 
 local function u32(s, at)
     local a, b, c, d = s:byte(at + 1, at + 4);
@@ -64,12 +98,7 @@ function M.layout(t)
     end
     -- the menu key is also XIHQ's System menu's native key (that control is the game's main menu)
     native.menu = t.plain[M.PLAIN.menu] or 0;
-    for id, slots in pairs(M.MOD) do
-        for _, slot in ipairs(slots) do
-            local k = t.mod[slot] or 0;
-            if k ~= 0 then shortcuts[k] = id; end
-        end
-    end
+    shortcuts = M.shortcutsOf(t.mod or {});
     return { native = native, windows = windows, shortcuts = shortcuts };
 end
 
