@@ -33,7 +33,7 @@ function M.stories()
     for _, it in ipairs(journal.missions().list) do if it.current then all[#all + 1] = it; end end
     local want, at = rawget(journal.duty(), 'story'), nil;
     for n, it in ipairs(all) do if it.story == want then at = n; end end
-    return all, at or (all[1] and 1 or nil);
+    return all, at or journal.homeStory(all);   -- nothing picked (or gone): your nation's, else the earliest
 end
 
 ---The quest areas with quests under way ({ area, quests }), and the one shown: list, index.
@@ -45,7 +45,12 @@ function M.areas()
     end
     local want, at = tonumber(rawget(journal.duty(), 'area')), nil;
     for n, it in ipairs(all) do if it.area.log == want then at = n; end end
-    return all, at or (all[1] and 1 or nil);
+    if not at and all[1] then   -- nothing picked (or gone): your nation's, else the first in release order
+        local home = journal.AREAS[journal.homeArea()];
+        at = 1;
+        for n, it in ipairs(all) do if it.area == home then at = n; end end
+    end
+    return all, at;
 end
 
 ---How many quests are shown (the setting, 0-5).

@@ -19,7 +19,7 @@ local wikibtn = require('modules.ui.wikibtn');
 local M = {};
 
 M.PAGES = { 'Key Items', 'Quests', 'Missions' };
-local V = { page = 1, search = { '' }, ki = nil, area = 1, done = 1, quest = nil, mission = nil,
+local V = { page = 1, search = { '' }, ki = nil, area = nil, done = 1, quest = nil, mission = nil,
             move = 0, side = 0, follow = false };
 M.V = V;
 
@@ -244,6 +244,7 @@ local function questKey(it) return ('%d:%d:%s'):format(it.log, it.id, it.done an
 local function quests(dl, x, y, w, h)
     local s = theme.s;
     local aw = 200 * s;
+    if not V.area then V.area = journal.homeArea(); end   -- first look: your nation's (journal.homeArea)
     -- areas
     scroller('##qareas', x, y, aw, h, function (ldl, lx, ly, lww)
         local cy = W.headingAt(ldl, lx, ly, lww, 'Areas', 'shield');
@@ -305,6 +306,10 @@ local function missions(dl, x, y, w, h)
     local m = journal.missions();
     local lw = math.min(LIST_W * s, w * 0.42);
     local pick;
+    if not V.mission then   -- first look: your nation's (journal.homeStory)
+        local home = journal.homeStory(m.list);
+        V.mission = home and m.list[home].story;
+    end
     V.mission, pick = pickIn(m.list, V.mission, function (it) return it.story; end);
     panel(dl, x, y, x + lw, y + h);
     scroller('##mlist', x + 6 * s, y + 8 * s, lw - 10 * s, h - 16 * s, function (ldl, lx, ly, lww)

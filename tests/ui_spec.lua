@@ -808,6 +808,75 @@ test('Journal key items: names as a list shows them (first letter a capital), no
     ui.wm.close('journal');
 end);
 
+test('Duty List and Journal: first look is your nation (storyline, quest area), a saved choice wins', function ()
+    local journal = require('modules.ui.journal');
+    local duty = require('modules.ui.windows.duty');
+    local jw = require('modules.ui.windows.journal');
+    local function pkt(kind, bytes)
+        local body = {};
+        for i = 1, 32 do body[i] = string.char(bytes[i] or 0); end
+        journal.packet_in({ id = 0x056, data = string.char(0x56, 0x14, 0, 0) .. table.concat(body) .. string.char(kind % 256, math.floor(kind / 256), 0, 0) });
+    end
+    local function quests(logs)   -- area log -> has a quest under way
+        for _, a in ipairs(journal.AREAS) do pkt(a.cur, logs[a.log] and { 1 } or {}); end
+    end
+    local savedDuty, realNation, realHas = rawget(S, 'duty'), journal.nation, player.GetNation;
+    S.duty = nil;
+
+    -- the nation: the game's own player data, else the current missions' packet
+    player.GetNation = function () return 2; end
+    eq(journal.nation(), 2, "the game's");
+    player.GetNation = function () return 9; end
+    pkt(0xFFFF, { 1 });
+    eq(journal.nation(), 1, "not known in memory: the missions' packet");
+
+    -- the storyline: your nation's, else the earliest (the list's first)
+    local list = { { story = "San d'Oria Missions", log = 0 }, { story = 'Rise of the Zilart', log = 3 },
+                   { story = 'Chains of Promathia', log = 6 } };
+    for nation, want in pairs({ [0] = 1, [1] = 1, [2] = 1 }) do
+        journal.nation = function () return nation; end
+        local l = { { story = ({ [0] = "San d'Oria", 'Bastok', 'Windurst' })[nation] .. ' Missions', log = nation },
+                    list[2], list[3] };
+        eq(journal.homeStory(l), want, 'nation ' .. nation .. ': its missions');
+    end
+    journal.nation = function () return 1; end
+    eq(journal.homeStory({ list[2], list[3] }), 1, 'no nation line: the earliest');
+    journal.nation = function () return nil; end
+    eq(journal.homeStory(list), 1, 'nation unknown: the first');
+
+    -- the quest area: your nation's when it has quests under way, else the first that has, in release order
+    quests({ [0] = true, [1] = true, [2] = true, [3] = true });
+    for nation = 0, 2 do
+        journal.nation = function () return nation; end
+        eq(journal.AREAS[journal.homeArea()].log, nation, 'nation ' .. nation .. ': its quests');
+        duty.cache = nil;
+        local all, at = duty.areas();
+        eq(all[at].area.log, nation, 'the Duty List: nation ' .. nation);
+    end
+    journal.nation = function () return 0; end
+    quests({ [2] = true, [3] = true });
+    eq(journal.AREAS[journal.homeArea()].log, 2, "none at home: the next with quests (Windurst before Jeuno)");
+    local all, at = duty.areas();
+    eq(all[at].area.log, 2);
+    S.duty.area = 3;   -- a choice made with the arrows wins
+    all, at = duty.areas();
+    eq(all[at].area.log, 3, 'a saved choice wins');
+    eq(rawget(S.duty, 'story'), nil, 'the default is not saved');
+
+    -- the Journal's Quests page, first look: the same
+    journal.nation = function () return 1; end
+    quests({ [1] = true, [3] = true });
+    jw.V.area = nil; jw.V.page = 2;
+    ui.wm.open('journal'); frames(1); noErrors();
+    eq(jw.V.area, 2, "the Journal: Bastok's quests");
+    ui.wm.close('journal'); jw.V.page = 1;
+
+    quests({});
+    rawget(S, 'journal').logs.FFFF = nil;
+    journal.nation, player.GetNation = realNation, realHas;
+    S.duty = savedDuty; duty.cache = nil;
+end);
+
 test('currency: the server\'s 0x113/0x118 read and kept, the window draws', function ()
     local currency = require('modules.ui.currency');
     local cw = require('modules.ui.windows.currency');

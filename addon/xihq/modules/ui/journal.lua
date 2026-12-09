@@ -320,6 +320,42 @@ function M.missions()
     return out;
 end
 
+-- ---------------------------------------------------------------- first choices
+
+---Your nation (0 San d'Oria, 1 Bastok, 2 Windurst): the game's own player data, else the current missions'
+---packet; nil when neither knows. A seam for the tests.
+M.nation = function ()
+    local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():GetNation(); end);
+    n = ok and tonumber(n) or nil;
+    if n and M.NATIONS[n] then return n; end
+    local body = M.log(M.CURRENT_MISSIONS);
+    if body and #body >= 4 then
+        n = u32(body, 0);
+        if M.NATIONS[n] then return n; end
+    end
+    return nil;
+end
+
+---With nothing picked yet: the storyline to show from list (missions().list entries, in release order: your
+---nation's first): yours, else the first. Its index, or nil for an empty list.
+function M.homeStory(list)
+    if not list or #list == 0 then return nil; end
+    local n = M.nation();
+    for i, it in ipairs(list) do if n and it.log == n and it.story:find(' Missions$') then return i; end end
+    return 1;
+end
+
+---With nothing picked yet: the quest area to show (an index into AREAS, release order): your nation's when it
+---has quests under way, else the first that has, else your nation's (or the first).
+function M.homeArea()
+    local n = M.nation();
+    local home;
+    for i, a in ipairs(M.AREAS) do if n and a.log == n then home = i; end end
+    if home and #M.quests(M.AREAS[home]).current > 0 then return home; end
+    for i, a in ipairs(M.AREAS) do if #M.quests(a).current > 0 then return i; end end
+    return home or 1;
+end
+
 -- ---------------------------------------------------------------- key items
 
 M.KI_MAX = 4096;
