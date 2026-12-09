@@ -1,0 +1,37 @@
+char Natghast
+log pad in windows: Main Menu by D-pad, settings pages by L1/R1, a menu by X (/xihq debug on first)
+pad select 0.2
+waitfor 3 padon yes
+pad start 0.2
+waitfor 2 window padmenu open
+waitfor 2 context windows
+pad down 0.15
+pad a 0.2
+waitfor 2 window inventory open
+check window padmenu closed
+shot
+pad b 0.2
+waitfor 2 window inventory closed
+waitfor 2 context field
+pad l2+select 0.25
+waitfor 2 window xihqconfig open
+waitfor 2 page controller.main
+pad r1 0.2
+waitfor 2 page changed
+pad l1 0.2
+waitfor 2 page controller.main
+pad b 0.2
+waitfor 2 window xihqconfig closed
+pad l1+y 0.25
+waitfor 2 window actions open
+pad down 0.15
+pad x 0.2
+waitfor 2 popup open
+state
+shot
+pad b 0.2
+waitfor 2 popup closed
+check window actions open
+pad b 0.2
+waitfor 2 window actions closed
+waitfor 2 context field

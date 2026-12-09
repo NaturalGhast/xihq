@@ -486,4 +486,19 @@ test('set to cross hotbar: a menu of the 16 slots of the set shown, each putting
     xbar.setSet(1);
 end);
 
+test('popup and page checks: open, by title, changed', function ()
+    local td = require('modules.testdrive.init');
+    local seen = { popup = 'closed', page = 'none' };
+    td.sys.look = function (what) return seen[what] or '?'; end
+    eq(td.checkNow(steps.check('popup closed')), true);
+    eq(td.checkNow(steps.check('popup open')), false);
+    seen.popup = 'open: Cure';
+    eq(td.checkNow(steps.check('popup open')), true); eq(td.checkNow(steps.check('popup cure')), true, 'by its title');
+    seen.page = 'controller.main';
+    eq(td.checkNow(steps.check('page controller.main')), true);
+    eq(td.checkNow(steps.check('page changed')), false, 'the same page');
+    seen.page = 'chat.window';
+    eq(td.checkNow(steps.check('page changed')), true);
+end);
+
 return results;

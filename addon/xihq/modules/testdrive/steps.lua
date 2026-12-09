@@ -27,12 +27,13 @@ M.USAGE = {
     'check <what> <value>         fails unless: context field|windows|game|off, window <id> open|closed,',
     '                             target <name>|none|changed (not the last target checked), menu <name>|none, xbside L|R|LR|RL|LL|RR|none, xbset <n>,',
     '                             engaged yes|no, padon yes|no, xbused <slot 1..48>|none (last 10 s);',
-    '                             any: not none',
+    '                             popup open|closed|<title text> (a right-click menu), page <id>|changed|none',
+    '                             (in XIHQ Configuration); any: not none',
     'waitfor <seconds> <check>    until the check passes, or fail after seconds',
 };
 
 M.CHECKS = { context = true, window = true, target = true, menu = true, xbside = true, xbset = true, engaged = true,
-    padon = true, xbused = true };
+    padon = true, xbused = true, popup = true, page = true };
 
 ---'window inventory open' -> { what = 'window', args = { 'inventory', 'open' } }; nil and why.
 function M.check(text)
@@ -44,7 +45,7 @@ function M.check(text)
     for a in rest:gmatch('%S+') do args[#args + 1] = a; end
     if what == 'window' then
         if #args ~= 2 or (args[2] ~= 'open' and args[2] ~= 'closed') then return nil, 'check: window <id> open|closed'; end
-    elseif what == 'target' or what == 'menu' then
+    elseif what == 'target' or what == 'menu' or what == 'popup' then
         if rest == '' then return nil, ('check: %s <name>|none'):format(what); end
         args = { rest };
     elseif #args ~= 1 then

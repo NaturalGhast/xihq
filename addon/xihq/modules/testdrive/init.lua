@@ -117,6 +117,16 @@ M.sys = {
         if what == 'engaged' then return require('lib.gamestate').engaged() and 'yes' or 'no'; end
         if what == 'menu' then local m = require('lib.gamestate').menu(); return m ~= '' and m or 'none'; end
         if what == 'targetidx' then return require('modules.targeting.init').current(); end
+        if what == 'popup' then
+            local m = require('modules.ui.widgets').menu;
+            return m and ('open: ' .. tostring(m.title or '')) or 'closed';
+        end
+        if what == 'page' then
+            local wm = require('modules.ui.wm');
+            if not wm.isOpen('xihqconfig') then return 'none'; end
+            local p = require('modules.ui.windows.xihqconfig').current();
+            return p and tostring(p.id) or 'none';
+        end
         if what == 'target' then
             local t = require('modules.targeting.init').current();
             if t == 0 then return 'none'; end
@@ -278,11 +288,18 @@ function M.checkNow(c)
         -- another one than at the last target check passed (by index: two may share a name)
         local okI, idx = pcall(M.sys.look, 'targetidx');
         ok = okI and idx ~= 0 and idx ~= M.lastTarget;
+    elseif c.what == 'page' and w == 'changed' then
+        ok = seen ~= 'none' and seen ~= M.lastPage;
+    elseif c.what == 'popup' and w == 'open' then
+        ok = seen ~= 'closed';
+    elseif c.what == 'popup' and w ~= 'closed' then
+        ok = seen:lower():find(w, 1, true) ~= nil;   -- its title has the text
     else ok = seen:lower() == w; end
     if ok and c.what == 'target' then
         local okI, idx = pcall(M.sys.look, 'targetidx');
         if okI then M.lastTarget = idx; end
     end
+    if ok and c.what == 'page' then M.lastPage = seen; end
     return ok, seen;
 end
 
