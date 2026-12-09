@@ -212,9 +212,15 @@ function M.paced()
     return not ok or r ~= false;
 end
 
----Makes a recipe (and repeats more after it). True, or false and why.
-function M.start(r, repeats)
-    if M.state then return false, 'A synthesis is under way.'; end
+---Whether a run is on: one on the bench, or more of the batch to come.
+function M.running()
+    return M.state ~= nil or (M.repeats or 0) > 0 or M.nextAt ~= nil;
+end
+
+---Makes a recipe (and repeats more after it). True, or false and why. A new batch waits for the last to end;
+---going on is the batch's own next one (M.tick).
+function M.start(r, repeats, goingOn)
+    if M.state or (not goingOn and M.running()) then return false, 'A synthesis is under way.'; end
     local b, short = M.bench(r);
     if not b then
         local parts = {};
@@ -231,7 +237,7 @@ function M.start(r, repeats)
 end
 
 ---Stops repeating (the one on the bench still finishes).
-function M.stop() M.repeats = 0; end
+function M.stop() M.repeats, M.nextAt = 0, nil; end
 
 -- ---------------------------------------------------------------- answers
 
@@ -301,7 +307,7 @@ function M.tick()
         M.nextAt = nil;
         if M.repeats > 0 and M.recipe then
             local left = M.repeats - 1;
-            local ok, why = M.start(M.recipe, left);
+            local ok, why = M.start(M.recipe, left, true);
             if not ok then M.repeats = 0; M.result = { ok = false, text = 'Stopped: ' .. why, at = t }; end
         end
     end
