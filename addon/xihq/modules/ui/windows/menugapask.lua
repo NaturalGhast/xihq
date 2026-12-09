@@ -1,6 +1,6 @@
 --[[
-* XIHQ - the one-time question about uncovered-menu reports (modules/ui/menugap): Yes / No. Closed by its X or
-* Esc: No. General > "Help find uncovered menus" changes it later.
+* XIHQ - the one-time question about unsupported-menu reports (modules/ui/menugap): Yes / No. Closed by its X or
+* Esc: No. General > "Help find unsupported menus" changes it later.
 --]]
 
 local imgui   = require('imgui');

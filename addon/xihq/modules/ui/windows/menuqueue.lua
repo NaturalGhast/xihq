@@ -67,13 +67,14 @@ local function draw(win)
     W.text(dl, x, y, #list == 0 and 'Nothing to review.' or
         ('%d to review. Report opens GitHub in your browser; you press Submit.'):format(#list), theme.C.dim, 13);
     y = y + 24 * s;
-    local rows = math.max(1, math.min(#list, M.ROWS_SHOWN));
-    local lh = rows * M.ROW * s;
+    local rows = math.min(#list, M.ROWS_SHOWN);
+    local lh = rows * M.ROW * s + (rows > 0 and 4 * s or 0);   -- none: no list (the window shrinks to its line)
     local act;   -- { what, rec }: after the list is drawn
     if #list > 0 then
         imgui.SetCursorScreenPos({ x, y });
         if imgui.BeginChild('##menuqueue_list', { w, lh }, ImGuiChildFlags_NavFlattened or 0,
-                ImGuiWindowFlags_NoBackground or 0) then
+                bit.bor(ImGuiWindowFlags_NoBackground or 0,
+                    #list > M.ROWS_SHOWN and 0 or (ImGuiWindowFlags_NoScrollbar or 0))) then   -- a scrollbar only past 5
             local ldl = imgui.GetWindowDrawList();
             local lx, ly = imgui.GetCursorScreenPos();
             local lw = w - 14 * s;
@@ -116,7 +117,7 @@ local function draw(win)
         end
         imgui.EndChild();
     end
-    y = y + lh + 8 * s;
+    y = y + lh + (rows > 0 and 8 or 0) * s;
     M.def.h = math.floor((y - win.y) / s + 8 + 54 + 0.5);
     if act then
         if act[1] == 'report' then gap.open(act[2]);

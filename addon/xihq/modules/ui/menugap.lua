@@ -14,9 +14,9 @@
 *
 * The hint: "Not in XI:HQ yet. Ctrl+Shift+X for the game's menus." for a few seconds, once a menu a session.
 *
-* The report (General > "Help find uncovered menus", asked once): off, nothing is recorded or offered. On, a
+* The report (General > "Help find unsupported menus", asked once): off, nothing is recorded or offered. On, a
 * gap not offered before is captured (a screenshot with the menu up, XIHQ's chat and the hint left out of it)
-* and offered: Report on the hint, /xihq report, or General > Report uncovered menus. The report window shows
+* and offered: Report on the hint, /xihq report, or General > Unsupported Menu Reporter. The report window shows
 * what would be sent (the menu, the zone, XIHQ's version, the server profile, the last key or button and its
 * bind; nothing else: no character, no chat, no paths) beside the picture. Report puts the picture on the
 * clipboard (lib/clip) and opens GitHub's new-issue page for it in the browser, filled in; the player pastes the
@@ -154,7 +154,7 @@ function M.record(name)
     };
 end
 
-function M.issueTitle(rec) return 'Uncovered menu: ' .. rec.menu; end
+function M.issueTitle(rec) return 'Unsupported menu: ' .. rec.menu; end
 
 ---The issue's text (shown before it's opened).
 function M.body(rec)

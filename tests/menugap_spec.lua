@@ -142,7 +142,7 @@ test('the issue page: GitHub\'s new issue, title and body escaped', function ()
     local rec = { menu = 'equip', zone = 102, zoneName = 'La Theine', version = '0.9.3.3', profile = 'A&B', input = 'pad a (game)' };
     local url = gap.issueUrl(rec);
     eq(url:sub(1, #gap.URL + 7), 'https://github.com/NaturalGhast/xihq/issues/new?title=', 'the repository\'s new issue');
-    eq(url:find('title=Uncovered%20menu%3A%20equip&body=', 1, true) ~= nil, true, 'title escaped');
+    eq(url:find('title=Unsupported%20menu%3A%20equip&body=', 1, true) ~= nil, true, 'title escaped');
     eq(url:find('Server%20profile%3A%20A%26B%0A', 1, true) ~= nil, true, '& and newlines escaped');
     eq(url:find(' ', 1, true), nil, 'no spaces');
     eq(gap.enc('a-b_c.d~e'), 'a-b_c.d~e', 'unreserved kept');
