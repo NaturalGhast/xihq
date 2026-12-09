@@ -10270,6 +10270,85 @@ test('balloons: a speaker behind a wall has none (fading); seen again, it comes 
     B.now, B.where, B.walled, B.drawBalloon, B.list, B.battle = realNow, realWhere, realWalled, realDraw, realList, realBattle;
 end);
 
+test('balloons: a speaker under a walkway is hidden; at a counter, seated or on stairs in view, shown', function ()
+    local ffi = require('ffi');
+    local X = require('lib.ximesh');
+    local B = require('modules.ui.balloon');
+    -- a mesh from world triangles (heights negative up), in every cell of an 8 x 8 grid (32 yalms round 0, 0)
+    local function mesh(tris)
+        local nv, nt = #tris * 3, #tris;
+        local block = 400;
+        local vo = block + 8;
+        local io = vo + nv * 12; io = io + (4 - io % 4) % 4;
+        local mo = io + nt * 6; mo = mo + (4 - mo % 4) % 4;
+        local place = mo + nt; place = place + (4 - place % 4) % 4;
+        local size = place + 52;
+        local buf = ffi.new('uint8_t[?]', size);
+        local function w16(at, v) ffi.cast('uint16_t*', buf + at)[0] = v; end
+        local function w32(at, v) ffi.cast('uint32_t*', buf + at)[0] = v; end
+        local function f32(at, v) ffi.cast('float*', buf + at)[0] = v; end
+        w16(0, 8); w16(2, 8); w32(16, 0);
+        local cell = 300;
+        for k = 0, 63 do w32(20 + k * 4, cell); end
+        w16(cell + 4, 1); w32(cell + 6, block); w32(cell + 10, place);
+        w16(block, nv); w16(block + 2, nt); w16(block + 4, 0);
+        for i, t in ipairs(tris) do
+            for c = 0, 2 do
+                local p = t[c + 1];
+                local k = (i - 1) * 3 + c;
+                f32(vo + k * 12, p[1]); f32(vo + k * 12 + 4, p[2]); f32(vo + k * 12 + 8, p[3]);
+                w16(io + k * 2, k);
+            end
+        end
+        for i, c in ipairs({ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }) do f32(place + 4 + (i - 1) * 4, c); end
+        return assert(X.parse(buf, size));
+    end
+    -- a level slab at height h (y = -h) over x0..x1, z0..z1; a wall across x = wx from height 0 to h, z0..z1
+    local function slab(x0, x1, z0, z1, h)
+        return { { x0, -h, z0 }, { x1, -h, z0 }, { x1, -h, z1 } }, { { x0, -h, z0 }, { x1, -h, z1 }, { x0, -h, z1 } };
+    end
+    local function wall(wx, z0, z1, h)
+        return { { wx, 0, z0 }, { wx, 0, z1 }, { wx, -h, z1 } }, { { wx, 0, z0 }, { wx, -h, z1 }, { wx, -h, z0 } };
+    end
+    local HUME = 1.7;
+    local cx, cy, cz = -5, -3.2, 0;   -- the camera: behind and over the one looking, 3.2 up
+
+    -- under a walkway (its slab 1.85 up, a hand over a Hume's head), the camera on it: hidden. The slab is a
+    -- hand from the head (within the old 0.3 yalm that never counted), and the old fixed 2.15 had the "head"
+    -- over the slab
+    local walk = mesh({ slab(-8, 8, -8, 8, 1.85) });
+    eq(B.walledAt(walk, cx, cy, cz, 0, 0, 0, HUME), true, 'under a walkway: hidden');
+    eq(B.walledAt(walk, cx, -1.5, cz, 0, 0, 0, HUME), false, 'under it with them: shown');
+    -- a floor between: someone on the level under you
+    local floor = mesh({ slab(-8, 8, -8, 8, 0) });
+    eq(B.walledAt(floor, cx, cy, cz, 0, 3.0, 0, HUME), true, 'beneath the floor: hidden');
+
+    -- at a counter (1 yalm high, a little in front of them): shown; seated behind it (head 1.1 up): shown
+    local counter = mesh({ wall(-0.6, -2, 2, 1.0) });
+    eq(B.walledAt(counter, cx, cy, cz, 0, 0, 0, HUME), false, 'at a counter: shown');
+    eq(B.walledAt(counter, cx, cy, cz, 0, 0, 0, 1.1), false, 'seated behind it: shown');
+    -- their own counter's edge at their face, looked at from low down: their surroundings, not a wall
+    local edge = mesh({ wall(-0.15, -2, 2, 1.65) });
+    eq(B.walledAt(edge, -5, -1.55, 0, 0, 0, 0, HUME), false, 'a counter at their face: shown');
+    eq(B.walledAt(counter, -5, -0.5, 0, 0, 0, 0, 1.1), true, 'seated, looked at from under the counter\'s top: hidden');
+
+    -- on stairs in view: steps rising away (0.3 a step, 0.6 deep), them three steps up
+    local steps = {};
+    for s = 0, 5 do
+        local a, b = slab(s * 0.6, s * 0.6 + 0.6, -2, 2, (s + 1) * 0.3);
+        steps[#steps + 1] = a; steps[#steps + 1] = b;
+        local c, d = wall(s * 0.6, -2, 2, (s + 1) * 0.3);
+        steps[#steps + 1] = c; steps[#steps + 1] = d;
+    end
+    local stairs = mesh(steps);
+    eq(B.walledAt(stairs, cx, cy, cz, 1.5, -0.9, 0, HUME), false, 'on stairs in view: shown');
+    eq(B.walledAt(stairs, 8, -0.2, 0, 1.5, -0.9, 0, HUME), true, 'seen from under the flight: hidden');
+
+    -- the mesh's own test: a hit near the end counts over the height given, not under it
+    eq(walk:blocked(cx, cy, cz, 0, -1.8, 0), false, 'no height given: a hit by the end is its surroundings');
+    eq(walk:blocked(cx, cy, cz, 0, -1.8, 0, -1.81), true, 'over the height given: counts');
+end);
+
 test('balloons: the camera\'s place from its view matrix', function ()
     local B = require('modules.ui.balloon');
     -- a camera at (3, -2, 7) turned a quarter: its view matrix is [R 0; -eye * R 1]

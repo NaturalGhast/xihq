@@ -593,11 +593,25 @@ local function words(dl, ls, x, y, lh, c, a, size, clip)
     if clipped then pcall(dl.PopClipRect, dl); end
 end
 
----How tall someone is (yalms): where their balloon's tail points.
-local function height(ent, b)
-    if b.kind ~= 'mob' then return 2.15; end
+M.HEAD_GAP = 0.25;   -- yalms between the top of a head and its balloon's tail
+
+---The top of someone's head (yalms from the feet): from their bones, else their race or size, as their target
+---arrow has it (modules/ui/targetmark); else a guess by kind.
+local function headTop(ent, b)
+    local ok, h = pcall(function ()
+        local tm = require('modules.ui.targetmark');
+        local e = tm.sys.entity(b.index);
+        return e and tm.height(e);
+    end);
+    if ok and type(h) == 'number' and h > 0.3 and h < 12 then return h; end
+    if b.kind ~= 'mob' then return 1.9; end
     local size = tonumber(ent:GetModelSize(b.index)) or 0;
-    return size > 0 and math.max(1.6, math.min(8, size * 2.3)) or 2.6;
+    return (size > 0 and math.max(1.6, math.min(8, size * 2.3)) or 2.6) - M.HEAD_GAP;
+end
+
+---How high the balloon's tail points (yalms from the feet): just over the head.
+local function height(ent, b)
+    return headTop(ent, b) + M.HEAD_GAP;
 end
 
 ---Where someone's head is on the screen: x, y (nil when off screen or behind the camera). A seam for tests.
@@ -622,8 +636,20 @@ end
 M.WALLS_EVERY = 0.25;   -- seconds between looks for a wall
 M.WALLS_FADE = 0.2;     -- seconds a balloon takes to go or come back
 
----Whether a wall stands between the camera and the speaker (the zone's collision mesh): neither their head nor
----their chest can be seen. False when it can't tell. A seam for tests.
+M.HEAD_IN = 0.1;   -- yalms under the top of the head: the point looked at (in the head, not its crown's edge)
+
+---Whether the mesh stands between the eye (ex, ey, ez) and the head of someone whose feet are at (x, y, z), the top
+---of their head h yalms up (heights negative up, as the game's). Their head must be seen: a hit by it counts when
+---it is over the point looked at (a walkway's slab just over them), not when it is at their face or under (their
+---counter, their chair).
+function M.walledAt(mesh, ex, ey, ez, x, y, z, h)
+    local hy = y - (h - M.HEAD_IN);
+    return mesh:blocked(ex, ey, ez, x, hy, z, hy - 0.01) == true;
+end
+
+---Whether a wall stands between the camera and the speaker (the zone's collision mesh): their head can't be
+---seen. False when it can't tell. The one place that decides (a scene's own depth may answer here later).
+---A seam for tests.
 M.walled = function (b)
     if not b.index then return false; end
     local mesh = require('lib.ximesh').current();
@@ -633,11 +659,7 @@ M.walled = function (b)
     if not cam or not ent then return false; end
     local ex, ey, ez = M.eye(cam.view);
     local x, y, z = ent:GetLocalPositionX(b.index), ent:GetLocalPositionZ(b.index), ent:GetLocalPositionY(b.index);
-    local h = height(ent, b);
-    for _, k in ipairs({ 0.9, 0.55 }) do
-        if not mesh:blocked(ex, ey, ez, x, y - h * k, z) then return false; end
-    end
-    return true;
+    return M.walledAt(mesh, ex, ey, ez, x, y, z, headTop(ent, b));
 end
 
 ---How much of a balloon shows for walls (0 hidden, 1 not), looking again every M.WALLS_EVERY seconds.

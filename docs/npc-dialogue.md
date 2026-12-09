@@ -44,8 +44,9 @@ and **OK**.
 - Enemies (and allies while you fight) speak in a **BattleTalk** window near the top of the screen.
 - Lines fade in and out, and stay up for 3 to 10 seconds depending on length.
 - Several lines said at once show one after another, each for its own time.
-- A balloon fades out while a wall hides its speaker, and comes back when they are in sight. XI:HQ reads
-  the walls from the server's zone files (`server/ximeshes`). Without them, balloons show through walls.
+- A balloon fades out while a wall, floor or walkway hides its speaker's head, and comes back when the head
+  is in sight. XI:HQ reads the walls from the server's zone files (`server/ximeshes`). Without them, balloons
+  show through walls.
 - Lines take a style: a spiked box for shouts, a soft one for thoughts (lines in parentheses, or
   starting with "..."), no name plate for narration.
 - Who speaks picks the box too, in the talk box, BattleTalk and balloons:

@@ -15,7 +15,9 @@
 * Axes are the server's: x, y (height, negative is up), z, which are Ashita's X, Z, Y.
 *
 * M.current() -> the mesh of the zone you are in (loaded over a few frames; nil until then, or when there is none).
-* mesh:blocked(ax, ay, az, bx, by, bz) -> true when a solid triangle crosses the segment a-b, short of b.
+* mesh:blocked(ax, ay, az, bx, by, bz, over) -> true when a solid triangle crosses the segment a-b, short of b
+* (a hit within M.NEAR of b is b's own surroundings). over: a height (y); a hit near b above it counts all the
+* same (a slab just over a head hides it).
 --]]
 
 local okFfi, ffi = pcall(require, 'ffi');
@@ -105,7 +107,7 @@ function Mesh:place(off)
     return q;
 end
 
----Whether the segment from o along d (t in (0, tmax)) hits triangle p0 p1 p2: either side.
+---Where along the segment from o along d (t in (0, tmax)) it hits triangle p0 p1 p2 (either side): t, or false.
 local function hits(ox, oy, oz, dx, dy, dz, tmax, ax, ay, az, bx, by, bz, cx, cy, cz)
     local e1x, e1y, e1z = bx - ax, by - ay, bz - az;
     local e2x, e2y, e2z = cx - ax, cy - ay, cz - az;
@@ -120,7 +122,7 @@ local function hits(ox, oy, oz, dx, dy, dz, tmax, ax, ay, az, bx, by, bz, cx, cy
     local v = f * (dx * qx + dy * qy + dz * qz);
     if v < 0 or u + v > 1 then return false; end
     local t = f * (e2x * qx + e2y * qy + e2z * qz);
-    return t > 1e-4 and t < tmax;
+    return t > 1e-4 and t < tmax and t;
 end
 
 ---Whether the segment (in object space: o, d, t up to tmax) meets the box lo-hi.
@@ -167,13 +169,15 @@ function Mesh:cells(ax, az, bx, bz)
     return out;
 end
 
-function Mesh:blocked(ax, ay, az, bx, by, bz)
+function Mesh:blocked(ax, ay, az, bx, by, bz, over)
     if not (finite(ax) and finite(ay) and finite(az) and finite(bx) and finite(by) and finite(bz)) then return false; end
+    if over ~= nil and not finite(over) then over = nil; end
     local p, n = self.p, self.n;
     local dxw, dyw, dzw = bx - ax, by - ay, bz - az;
     local len = math.sqrt(dxw * dxw + dyw * dyw + dzw * dzw);
     if len <= M.NEAR or len > M.MAX_LEN then return false; end
-    local tmax = 1 - M.NEAR / len;
+    local near = 1 - M.NEAR / len;   -- past it, a hit is b's own surroundings (unless over says otherwise)
+    local tmax = over and 1 or near;
     local done = {};
     for _, k in ipairs(self:cells(ax, az, bx, bz)) do
         local co = u32(p, 20 + k * 4);
@@ -201,10 +205,9 @@ function Mesh:blocked(ax, ay, az, bx, by, bz)
                             for tri = 0, b.tc - 1 do
                                 if not (b.barrier and band(meta[tri], 0x10) ~= 0) then
                                     local i0, i1, i2 = ix[tri * 3] * 3, ix[tri * 3 + 1] * 3, ix[tri * 3 + 2] * 3;
-                                    if hits(ox, oy, oz, dx, dy, dz, tmax,
-                                        v[i0], v[i0 + 1], v[i0 + 2], v[i1], v[i1 + 1], v[i1 + 2], v[i2], v[i2 + 1], v[i2 + 2]) then
-                                        return true;
-                                    end
+                                    local t = hits(ox, oy, oz, dx, dy, dz, tmax,
+                                        v[i0], v[i0 + 1], v[i0 + 2], v[i1], v[i1 + 1], v[i1 + 2], v[i2], v[i2 + 1], v[i2 + 2]);
+                                    if t and (t < near or ay + dyw * t < over) then return true; end
                                 end
                             end
                         end
