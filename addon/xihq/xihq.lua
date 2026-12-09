@@ -453,7 +453,6 @@ ashita.events.register('load', 'xihq_load', function ()
     end
     -- a text box of XIHQ's has Enter (a search, a name): the Enter that closes it doesn't open chat
     chatmod.enterBusy = function ()
-        if require('modules.ui.mogexit').asking then return true; end   -- "Heading outside, kupo?": Enter is Yes
         local io = imgui.GetIO(); return io ~= nil and io.WantTextInput == true;
     end
     -- Keys sent to the game as real presses (SendInput: the Esc that closes its command menu after a click on
@@ -572,10 +571,8 @@ ashita.events.register('load', 'xihq_load', function ()
     rclickask.settings = function () return xui.settings.ui; end
     rclickask.save = save;
     require('modules.ui.windows.rclickask').register(require('modules.ui.wm'));
-    -- a Mog House's door for Tab and the pad (no entity): the game's Tab targets it; else XIHQ asks
-    targeting.exitAsk = function () return require('modules.ui.mogexit').ask(); end   -- (the game's Tab missed it)
+    -- a Mog House's door for Tab and the pad (no entity): the game's Tab targets it
     targeting.gameTab = function () keys.tap(0x0F, 4); end   -- the game's Tab, for a Mog House's door
-    require('modules.ui.windows.mogexit').register(require('modules.ui.wm'));
     -- XIUI's hotbars, offered once per character that has them (modules/ui/xiuiimport)
     require('modules.ui.xiuiimport').init(say);
     require('modules.ui.windows.xiuiimport').register(require('modules.ui.wm'));
@@ -588,7 +585,6 @@ ashita.events.register('unload', 'xihq_unload', function ()
     -- shapes drawn in the game's scene (lib/scene): its hook calls nothing from here on
     if package.loaded['lib.scene'] then pcall(package.loaded['lib.scene'].stop); end
     pcall(keys.imguiBack);   -- ImGui's keyboard never left off
-    pcall(require('modules.ui.mogexit').reset);
     targeting.doorTab = nil;
     -- the load's prompts never show while going (their windows closed, the questions not answered)
     pcall(require('modules.ui.prompts').unload, require('modules.ui.wm'));
@@ -686,9 +682,6 @@ local function keyData(e)
     -- the Moogle's Storage list: its Enter (and the arrows, under XIHQ's bag window) kept from the game
     local okMg, keptMg = pcall(require('modules.ui.moogle').keyData, e);
     if okMg and keptMg then return; end
-    -- "Heading outside, kupo?": its Enter (Yes) kept from the game
-    local okMx, keptMx = pcall(require('modules.ui.mogexit').keyData, e);
-    if okMx and keptMx then return; end
     -- the Journal in front: its arrows move through its lists
     local okJn, keptJn = pcall(require('modules.ui.windows.journal').keyData, e);
     if okJn and keptJn then return; end
@@ -719,10 +712,6 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
     if e.data_raw and typingInWindow() then
         local p = ffi.cast('uint8_t*', e.data_raw);
         for k = 0, 255 do p[k] = 0; end   -- typing in a window's text box: the character stays put
-    end
-    -- "Heading outside, kupo?": Enter is its Yes, ahead of XIHQ's binds (Confirm on Enter would act on the target)
-    if e.data_raw and not typingInWindow() then
-        pcall(require('modules.ui.mogexit').keyState, ffi.cast('uint8_t*', e.data_raw));
     end
     beat.mark('key_state: keys and camera');
     keys.key_state(e);
@@ -989,7 +978,6 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.menugap').tick);   -- a game menu XIHQ doesn't cover: the hint (and a report)
     pcall(require('modules.ui.windows.menureport').sync);
     pcall(require('modules.ui.windows.menuqueue').sync);
-    pcall(require('modules.ui.windows.mogexit').sync);
     pcall(targeting.tickDoor);   -- a Mog House's door: the game's Tab until it has it
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running
