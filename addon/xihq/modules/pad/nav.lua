@@ -177,6 +177,7 @@ end
 M.items, M.last = {}, {};          -- this frame's buttons, and last frame's: { id, x, y, w, h, focused }
 M.REPEAT_WAIT, M.REPEAT_EVERY = 0.40, 0.12;   -- seconds: a direction held
 local DIRS = { up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 }, right = { 1, 0 } };
+local DIR_ORDER = { 'up', 'down', 'left', 'right' };   -- (two held: the first; pairs() order varies by run)
 local heldDir;   -- { dir, nextAt }
 
 ---The button nearest from 'from' going dir (up / down / left / right), of items; nil when none that way.
@@ -247,7 +248,7 @@ end
 -- A direction pressed (or held: again after a wait): the button that way is to take the focus.
 local function moving(held, now)
     local dir;
-    for n in pairs(DIRS) do if held[n] then dir = n; break; end end
+    for _, n in ipairs(DIR_ORDER) do if held[n] then dir = n; break; end end
     if not dir then heldDir = nil; return; end
     if heldDir and heldDir.dir == dir and now < heldDir.nextAt then return; end
     heldDir = { dir = dir, nextAt = now + ((heldDir and heldDir.dir == dir) and M.REPEAT_EVERY or M.REPEAT_WAIT) };

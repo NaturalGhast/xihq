@@ -70,6 +70,23 @@ test('chords spelt one way, and found', function ()
     eq(binds.find('start'), 'menu');
 end);
 
+test("every trigger chord answers for both triggers, however many (the twins added after the walk: a key added while pairs() walks a table can make it skip others, R2+R1 left unbound some runs)", function ()
+    local rest = { 'a', 'b', 'x', 'y', 'up', 'down', 'left', 'right', 'l1', 'r1', 'select', 'start', 'l3', 'r3' };
+    local n = 0;
+    for i, a in ipairs(binds.ACTIONS) do
+        if rest[i] then binds.assign(a.id, 'l2+' .. rest[i]); n = n + 1; end
+    end
+    eq(n > 8, true, 'many');
+    for i, a in ipairs(binds.ACTIONS) do
+        if rest[i] then
+            eq(binds.find('l2+' .. rest[i]), a.id, 'L2 + ' .. rest[i]);
+            eq(binds.find('r2+' .. rest[i]), a.id, 'R2 + ' .. rest[i] .. ': the same');
+        end
+    end
+    binds.reset();
+    eq(binds.find('r2+r1'), 'enemy_next');
+end);
+
 test('moving a control takes the button from another', function ()
     local moved = binds.assign('jump', 'x');
     eq(moved, "Target's menu / Map", 'sub lost X'); eq(binds.find('x'), 'jump'); eq(binds.keyFor('sub'), '');
@@ -922,6 +939,19 @@ test("a window opened from HUD focus (A on the minimap, a Duty List entry...): b
     navState.here = true; frame({}); eq(pad.hudReturn, nil);
     navState.here = false; frame({}); eq(hf.on, false, 'as before');
     pad.hudfocus = nil;
+end);
+
+test("two D-pad directions held (a diagonal): the same one every run (up, down, left, right first), not pairs() order", function ()
+    local src = io.open('addon/xihq/modules/pad/nav.lua'):read('*a') .. io.open('addon/xihq/modules/pad/hudfocus.lua'):read('*a');
+    eq(src:find('for n in pairs(DIRS)', 1, true), nil, 'no direction picked in pairs() order');
+    local hf = require('modules.pad.hudfocus');
+    hf.toggle(false); hf.toggle(true);
+    hf.items = { { id = 'm', x = 500, y = 500, w = 20, h = 20, group = 'g' }, { id = 'u', x = 500, y = 300, w = 20, h = 20, group = 'g' },
+        { id = 'r', x = 700, y = 500, w = 20, h = 20, group = 'g' } };
+    hf.sel = { id = 'm', x = 500, y = 500, w = 20, h = 20, group = 'g' };
+    hf.frame({ up = true, right = true }, {}, { up = true, right = true });
+    eq(hf.sel.id, 'u', 'up before right');
+    hf.toggle(false);
 end);
 
 test('a target check: changed only when another one is targeted', function ()

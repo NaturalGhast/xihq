@@ -156,7 +156,7 @@ function M.rect()
     return M.sel;
 end
 
-local DIRS = { up = true, down = true, left = true, right = true };
+local DIRS = { 'up', 'down', 'left', 'right' };   -- (in this order: two held, the first; pairs() order varies by run)
 
 ---Every frame it's on (the pad's tick, in the world): b, ax the pad's state; pressed this frame. Returns what
 ---leaves it: 'select' / 'b' / 'start', or nil.
@@ -192,7 +192,7 @@ function M.frame(b, ax, pressed)
     if pressed.start then M.toggle(false); return 'start'; end
     -- a direction (held: again after a wait)
     local dir;
-    for n in pairs(DIRS) do if b[n] then dir = n; end end   -- (the D-pad: the left stick still walks)
+    for _, n in ipairs(DIRS) do if b[n] then dir = n; break; end end   -- (the D-pad: the left stick still walks)
     local now = M.sys.now();
     if not dir then heldDir = nil; return nil; end
     if heldDir and heldDir.dir == dir and now < heldDir.nextAt then return nil; end

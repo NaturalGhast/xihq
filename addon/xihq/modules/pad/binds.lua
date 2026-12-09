@@ -101,14 +101,18 @@ function M.rebuild()
             if k and k ~= '' and not map[k] then map[k] = a.id; end
         end
     end
-    -- a trigger chord answers for both triggers (L2+R1 or R2+R1) unless the other has one of its own
+    -- a trigger chord answers for both triggers (L2+R1 or R2+R1) unless the other has one of its own. (Added after
+    -- the walk: a key added to a table while pairs() walks it can make the walk skip others, as its order goes,
+    -- which left R2+R1 unbound some runs.)
+    local twins = {};
     for k, id in pairs(map) do
         local t, rest = k:match('^([lr]2)%+(.+)$');
         if t then
             local other = (t == 'l2' and 'r2' or 'l2') .. '+' .. rest;
-            if map[other] == nil then map[other] = id; end
+            if map[other] == nil then twins[other] = id; end
         end
     end
+    for k, id in pairs(twins) do map[k] = id; end
 end
 
 ---The control on a chord or button, or nil.
