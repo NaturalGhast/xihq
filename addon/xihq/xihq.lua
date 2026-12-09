@@ -485,6 +485,7 @@ ashita.events.register('load', 'xihq_load', function ()
     confirmask.settings = function () return xui.settings.ui; end
     confirmask.save = save;
     confirmask.rebuild = function () keys.rebuild(); end
+    keys.bound = confirmask.bound;   -- Confirm put on a key in Keybinds: it acts on your target
     confirmask.keyName = function () return require('modules.keys.dik').name(keys.keyFor('confirm')); end
     require('modules.ui.windows.confirmask').register(require('modules.ui.wm'));
     -- XIUI's hotbars, offered once per character that has them (modules/ui/xiuiimport)

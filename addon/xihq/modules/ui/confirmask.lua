@@ -56,6 +56,23 @@ function M.answer(yes)
     pcall(M.save);
 end
 
+---Confirm put on a key in Keybinds (not cleared): that is the choice, so it acts on the target from now on (as a
+---Yes). True when that turned it on.
+function M.bound(id, key)
+    if id ~= 'confirm' or (tonumber(key) or 0) == 0 then return false; end
+    local u = M.settings();
+    if type(u) ~= 'table' or rawget(u, 'confirm_target') == true then return false; end
+    M.answer(true);
+    return true;
+end
+
+---What Keybinds says beside Confirm: whether it acts on your target.
+function M.note()
+    local u = M.settings();
+    if type(u) == 'table' and rawget(u, 'confirm_target') == true then return 'acts on your target'; end
+    return 'menus only (Party & Targeting)';
+end
+
 ---Another character's settings: asked again there if never answered (once settled).
 function M.reset() M.asking = nil; end
 

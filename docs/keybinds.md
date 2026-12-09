@@ -55,7 +55,8 @@ which bar became your pet bar (hotbar 3, on Ctrl+1 to 0, when it was off); any o
 does: talk to an NPC, open a door, examine a ???, attack an enemy (again: stop), a player's menu. Turn it on
 or off under Configuration > Party & Targeting.
 
-- Confirm is on **Enter**. Rebind it under *Targeting* > **Confirm**.
+- Confirm is on **Enter**. Rebind it under *Targeting* > **Confirm**; picking a key there turns Use Confirm
+  keybind on. The note beside Confirm says whether it acts on your target.
 - With nothing targeted, Enter still opens chat. With the chat line open, Enter sends.
 - Game menus and events keep their own Enter.
 

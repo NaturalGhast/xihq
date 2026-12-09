@@ -369,7 +369,10 @@ function C.keyList(ctx)
             if a.group == group and keys.listed(a, showAll) then
                 local native = a.native and a.native[1];
                 local extra;
-                if a.own == 'dynamic' and keys.isOwn(a) then
+                if a.id == 'confirm' then
+                    local okN, n = pcall(require('modules.ui.confirmask').note);
+                    extra = okN and n or nil;
+                elseif a.own == 'dynamic' and keys.isOwn(a) then
                     extra = a.id == 'menu' and 'opens the System menu' or 'next enemy, Shift: back';
                 elseif native and keys.keyFor(a.id) ~= native and keys.keyFor(a.id, 2) ~= native then
                     extra = ('game: %s%s'):format(a.shift and 'Shift+' or '', dik.name(native));

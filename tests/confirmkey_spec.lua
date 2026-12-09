@@ -65,4 +65,33 @@ test('in the load\'s prompts, after the welcome and before XIUI\'s', function ()
     eq(order, 'others unsupported welcome confirm xiui pad', 'order');
 end);
 
+test('Confirm put on a key in Keybinds turns it on (the prompt goes); cleared or another control: nothing', function ()
+    reset();
+    local keys = require('modules.keys.init');
+    local settings = { enabled = true, preset = 'game', turn_rate = 180, binds = {} };
+    keys.init(settings, function () end);
+    local wasBound = keys.bound;
+    keys.bound = ask.bound;
+    eq(ask.note(), 'menus only (Party & Targeting)', 'off: Keybinds says so');
+    ask.tick(true);
+    eq(ask.asking ~= nil, true, 'the prompt up');
+    keys.assign('confirm', 0);
+    eq(u.confirm_target, false, 'cleared: still off');
+    keys.assign('win_map', 0x32);
+    eq(u.confirm_target, false, 'another control: still off');
+    keys.assign('confirm', 0x1C);   -- Enter, picked in Keybinds
+    eq(u.confirm_target, true, 'Confirm on Enter: on');
+    eq(u.confirm_asked, true, 'never asked again');
+    eq(ask.asking, nil, 'the prompt gone');
+    eq(saves, 1, 'saved');
+    eq(ask.onEnter(u, keys.keyFor('confirm')), true, "a target's Enter is Confirm's, not chat's");
+    eq(ask.note(), 'acts on your target', 'on: Keybinds says so');
+    keys.assign('confirm', 0x21);   -- moved to F
+    eq(saves, 1, 'already on: nothing more');
+    eq(ask.onEnter(u, keys.keyFor('confirm')), false, 'Confirm on F: Enter on a target is chat\'s again');
+    u.confirm_target = false;   -- turned off in Party & Targeting stays off
+    eq(ask.note(), 'menus only (Party & Targeting)', 'off again');
+    keys.bound = wasBound;
+end);
+
 return results;

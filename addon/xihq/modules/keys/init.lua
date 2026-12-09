@@ -724,6 +724,8 @@ function M.capture(p)
     for k = 0, 255 do p[k] = 0; end   -- the game sees nothing while a key is being picked
 end
 
+M.bound = function () end   -- set by XIHQ: (id, key, slot) once you put a control on a key (Confirm: confirmask.bound)
+
 ---Puts a control on a key (0: none) in a slot (1: Primary, 2: Secondary); whatever else was on that key loses it
 ---(another control's slot, or this one's other slot).
 function M.assign(id, key, slot)
@@ -741,6 +743,7 @@ function M.assign(id, key, slot)
     end
     slotTable(slot)[id] = key;
     M.captureNote = moved and ('%s is on %s now; %s lost it.'):format(M.byId[id].label, dik.name(key), moved) or nil;
+    pcall(M.bound, id, key, slot);
     M.rebuild();
     if M.saved then M.saved(); end
 end
