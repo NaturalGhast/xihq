@@ -1078,8 +1078,9 @@ test('one cursor, steadily: the game showing Windows\' again and again, a state 
 end);
 
 -- Petpal: "when I hold LMB/RMB, my mouse cursor changes to a finger (I think the .dat default...) briefly before it
--- disappears for the camera panning".
-test("a press to turn the camera never shows the game's cursor: XIHQ's until the look hides it, and at once after", function ()
+-- disappears for the camera panning"; "its showing that finger even on individual clicks"; on a drag, "XIHQ's stays
+-- in one spot, XI .dat drags down a bit, and then eventually hides".
+test("clicks and camera drags: one cursor, XIHQ's following the mouse, never the game's, and no giving way to it", function ()
     local cursor = require('modules.ui.cursor');
     local ui = require('modules.ui.init');
     local imgui = package.loaded['imgui'];
@@ -1087,19 +1088,21 @@ test("a press to turn the camera never shows the game's cursor: XIHQ's until the
         rawget(imgui, 'GetForegroundDrawList'), rawget(imgui, 'GetMouseCursor');
     local realHeld, realDraw, realCam = ui.buttonHeld, cursor.drawCursor, package.loaded['modules.camera.init'];
     local io = { DisplaySize = { x = 1920, y = 1080 }, MouseDrawCursor = false, WantCaptureMouse = false };
+    local imx, imy, mx, my = 700, 400, 700, 400;   -- ImGui's mouse, and Windows' (they part while a press is held back)
     rawset(imgui, 'GetIO', function () return io; end);
-    rawset(imgui, 'GetMousePos', function () return 700, 400; end);
+    rawset(imgui, 'GetMousePos', function () return imx, imy; end);
     rawset(imgui, 'GetMouseCursor', function () return 0; end);
     rawset(imgui, 'GetForegroundDrawList', function ()
         return setmetatable({}, { __index = function () return function () end; end }); end);
-    local drawn = 0;
-    cursor.drawCursor = function (_, kind) drawn = drawn + 1; return kind; end
+    local drawn, drawnAt = 0, nil;
+    cursor.drawCursor = function (_, kind, x, y) drawn = drawn + 1; drawnAt = { x, y }; return kind; end
     local clock, count, looking, pending, down = 100, 0, false, false, false;
     cursor.sys = setmetatable({
         cursorsFile = function () return 'Z:/nowhere/cursors.lua'; end, now = function () return clock; end,
         front = function () return true; end, windowThread = function () return true; end,
         showing = function () return count >= 0; end, shapeless = function () return false; end,
         show = function (on) count = count + (on and 1 or -1); return count; end,
+        mousePos = function () return mx, my; end,
         busy = function () return looking and 'looking' or nil; end, setArrow = function () end },
         { __index = realSys });
     ui.buttonHeld = function () return down; end
@@ -1109,61 +1112,71 @@ test("a press to turn the camera never shows the game's cursor: XIHQ's until the
     cursor.onWindowThread, cursor.wasFront = true, true;
     cursor.reload();
     local S = { enabled = true, hover_cursor = false };
-    -- frames at 60 a second; any with Windows' (the game's) cursor showing are counted
+    -- frames at 60 a second; counted: frames left with Windows' (the game's) cursor showing, and XIHQ's drawn
     local game, mine;
-    local function run(n)
+    local function run(n, each)
         game, mine = 0, 0;
-        for _ = 1, n do
+        for i = 1, n do
             clock = clock + 1 / 60;
+            if each then each(i); end
             drawn = 0;
             cursor.frame(S);
             if count >= 0 then game = game + 1; end
             if drawn > 0 then mine = mine + 1; end
         end
     end
+    -- the game shows its own cursor on a press and on a release (as it does on Petpal); a mouse message follows
+    local function gameShows() count = math.max(count, 0); cursor.mouse(); end
     local ok, err = pcall(function ()
         run(120);
         eq(game, 0, "settled: XIHQ's arrow, Windows' hidden"); eq(mine, 120);
-        -- the left button down over the world: the camera holds it back, click or drag
-        down, pending = true, true;
-        run(30);
-        eq(game, 0, "left press, not yet a drag: no game cursor"); eq(mine, 30, "XIHQ's stays");
-        -- it moves: a look, the camera hides the cursor (one more step)
-        pending, looking = false, true;
-        count = count - 1;
+        -- clicks, left and right, as fast as one can: 6 in a second, the game showing its cursor at each
+        for _ = 1, 6 do
+            down, pending = true, true; gameShows();
+            eq(count < 0, true, "the game's shown cursor hidden again at its mouse message, not a frame later");
+            run(4);
+            eq(game, 0, 'a left press: no game cursor'); eq(mine, 4, "XIHQ's stays");
+            down, pending = false, false; gameShows();
+            run(6);
+            eq(game, 0, 'its release: no game cursor'); eq(mine, 6);
+        end
+        eq(cursor.yielding(), false, "clicks don't make XIHQ give way to the game's cursor");
+        for _ = 1, 6 do
+            down = true; gameShows();
+            run(2);   -- the camera has not had the press yet
+            eq(game, 0, 'a right press: no game cursor'); eq(mine, 2);
+            looking = true; count = count - 1;   -- its look hides the cursor
+            run(4);
+            eq(game, 0, 'the right click as a look: hidden');
+            down, looking = false, false; count = 0; gameShows();   -- let go: the camera shows Windows'
+            run(4);
+            eq(game, 0, "let go: XIHQ's at once"); eq(mine, 4);
+        end
+        eq(cursor.yielding(), false, "right clicks don't either");
+        -- a left drag: until it is a look, XIHQ's follows the mouse (ImGui's position stays at the press)
+        run(60);
+        down, pending = true, true; gameShows();
+        run(10, function (i) mx, my = 700 + i, 400 + 2 * i; end);
+        eq(game, 0, 'a drag under way: no game cursor'); eq(mine, 10, "XIHQ's");
+        eq(drawnAt[1], 710, "XIHQ's follows the mouse"); eq(drawnAt[2], 420);
+        pending, looking = false, true; count = count - 1;   -- a look: the camera hides it
         run(30);
         eq(game, 0, 'turning: hidden'); eq(mine, 0, 'nothing drawn');
-        -- let go: the camera shows it (count 0); XIHQ's back at once, not after a wait
-        down, looking = false, false;
-        count = 0;
+        down, looking = false, false; count = 0; gameShows();
+        mx, my = 700, 400;
         run(1);
-        eq(game, 0, "let go: XIHQ's at once"); eq(mine, 1);
+        eq(game, 0, "let go: XIHQ's at once"); eq(mine, 1); eq(drawnAt[1], 700, "at ImGui's mouse again");
+        -- a button held with no look (over the game's own UI, say): XIHQ's stays
+        down = true; gameShows();
         run(60);
-        eq(game, 0, "and after"); eq(mine, 60);
-        -- the right button: down a frame or two before the camera hears of it
-        down = true;
-        run(2);
-        eq(game, 0, 'right press, before the camera has it: no game cursor'); eq(mine, 2);
-        looking = true;
-        count = count - 1;
-        run(20);
-        eq(game, 0, 'right look: hidden');
-        down, looking = false, false;
-        count = 0;
-        run(30);
-        eq(game, 0, "let go a short look: XIHQ's at once"); eq(mine, 30);
-        -- a left click (no drag): XIHQ's throughout
-        down, pending = true, true;
-        run(8);
-        down, pending = false, false;
-        run(30);
-        eq(game, 0, 'a click: no game cursor');
-        -- a button held with no look (over the game's own UI, say): the game's after a moment, as before
-        down = true;
+        eq(game, 0, "held, no look: XIHQ's"); eq(mine, 60);
+        down = false; gameShows();
         run(60);
-        eq(game > 30, true, "held, no look: the game's (" .. game .. ' frames)');
-        down = false;
-        run(90);
+        eq(game, 0); eq(cursor.yielding(), false, 'no giving way after all that');
+        -- and the game showing its own again and again with no button (the 6839729 case): XIHQ still gives way
+        clock = clock + 1;
+        run(30, function (i) if i % 2 == 0 then count = math.max(count, 0); end end);
+        eq(cursor.yielding(), true, "the game's own, no clicks: XIHQ gives way");
     end);
     package.loaded['modules.camera.init'] = realCam;
     cursor.reload();

@@ -124,6 +124,11 @@ local function interact() return require('modules.ui.interact'); end
 local function targeting() return require('modules.targeting.init'); end
 
 -- In a table tests replace.
+pcall(ffi.cdef, [[
+int xihq_cur_GetCursorPos(xihq_cur_pt* p) __asm__("GetCursorPos");
+int xihq_cur_ScreenToClient(void* hwnd, xihq_cur_pt* p) __asm__("ScreenToClient");
+]]);
+
 M.sys = {
     -- True while Windows shows the cursor.
     showing = function ()
@@ -201,6 +206,20 @@ M.sys = {
         return { w = tonumber(r.r - r.l), h = tonumber(r.b - r.t), dpi = okD and dpi or 96,
             cursor = tonumber(ffi.C.xihq_cur_GetSystemMetrics(14)) };   -- SM_CYCURSOR
     end,
+    -- Windows' cursor in the game window, in ImGui's display pixels (nil: not known).
+    mousePos = function ()
+        local hwnd = ffi.cast('void*', AshitaCore:GetProperties():GetFinalFantasyHwnd());
+        local p = ffi.new('xihq_cur_pt');
+        if ffi.C.xihq_cur_GetCursorPos(p) == 0 or ffi.C.xihq_cur_ScreenToClient(hwnd, p) == 0 then return nil; end
+        local x, y = tonumber(p.x), tonumber(p.y);
+        local r = ffi.new('xihq_cur_rect');
+        local io = imgui.GetIO();
+        if io and ffi.C.xihq_cur_GetClientRect(hwnd, r) ~= 0 and r.r > r.l and r.b > r.t then
+            x = x * io.DisplaySize.x / tonumber(r.r - r.l);
+            y = y * io.DisplaySize.y / tonumber(r.b - r.t);
+        end
+        return x, y;
+    end,
     -- The import's cursors file (nil: none).
     cursorsFile = function ()
         return AshitaCore:GetInstallPath() .. 'config\\addons\\xihq\\xiv\\cursor\\cursors.lua';
@@ -228,6 +247,10 @@ M.CALM, M.STEADY = 1.0, 0.3;
 -- the world) rather than the two taking turns.
 M.CONTEST_N, M.CONTEST_S, M.YIELD = 4, 1.0, 30;
 M.reshows, M.yieldUntil = {}, nil;
+-- Not counted while a mouse button is held or a look turns the camera, nor M.CLICK_QUIET seconds after (M.buttonAt):
+-- the game shows its cursor on a press and a release, and the camera's look shows it as it ends; a few clicks or
+-- drags gave way to the game's finger for 30 s.
+M.CLICK_QUIET, M.buttonAt = 0.5, nil;
 
 ---Whether the cursor may be `to`'s now (and it is, then): see M.owner. steady: only once asked for M.STEADY, calm
 ---or not.
@@ -246,6 +269,8 @@ end
 -- Windows' shown again while XIHQ hid it: counted; often enough, XIHQ gives way (M.YIELD).
 local function reshown()
     local now = M.sys.now();
+    local okH, held = pcall(function () return require('modules.ui.init').buttonHeld(); end);
+    if (okH and held) or (M.buttonAt and now - M.buttonAt < M.CLICK_QUIET) then return; end
     local list = M.reshows;
     list[#list + 1] = now;
     while #list > 0 and now - list[1] > M.CONTEST_S do table.remove(list, 1); end
@@ -448,7 +473,9 @@ function M.mouse()
             pcall(arrowIfNone);
         end
     end
-    if M.onWindowThread == false then M.apply(); end
+    -- (with XIHQ's drawn, hidden again at each mouse message too: the game shows Windows' on a press and a release,
+    -- and a frame of it was the game's finger beside XIHQ's)
+    if M.onWindowThread == false or M.want then M.apply(); end
     -- over the window in the background (its mouse messages come only then): the arrow if it has no shape
     if not M.want and not inFront() then pcall(M.sys.setArrow or arrowIfNone); end
 end
@@ -814,10 +841,12 @@ local function asked(S)
     return true;
 end
 
----'button held' while a mouse button is held, unless it is a left press the camera holds back over the world (a
----click or a camera drag, not known until it moves or is let go): XIHQ's cursor stays then. Handed to Windows', the
----game showed its own (a pointing finger) until the drag hid it (a tester, 2026-12-09).
-function M.buttonBusy()
+---'button held' while a mouse button is held: the game's cursor (S: the ui settings). Never with XIHQ's own (the
+---default): a press, a click or a drag keeps it (only a look hides it, the camera's doing); nor for a left press the
+---camera holds back over the world (a click or a drag, not known until it moves or is let go). Handed to Windows',
+---the game showed its own (a pointing finger) on every click, and beside XIHQ's on a drag (a tester, 2026-12-09).
+function M.buttonBusy(S)
+    if M.own(S) then return nil; end
     if not require('modules.ui.init').buttonHeld() then return nil; end
     local okC, cam = pcall(require, 'modules.camera.init');
     if okC and cam.pressPending and cam.pressPending() then return nil; end
@@ -839,7 +868,7 @@ function M.frame(S)
     -- button (the game hides it on purpose in cutscenes and key-driven menus; classic mode leaves it alone)
     if M.want or not (M.on(S) or M.own(S)) then M.hidSince = nil; return; end
     local okB, busy = pcall(M.sys.busy);
-    if okB and not busy then okB, busy = pcall(M.buttonBusy); end
+    if okB and not busy then okB, busy = pcall(M.buttonBusy, S); end
     if okB and busy then M.hidSince = nil; return; end
     pcall(M.fixHidden);
 end
@@ -854,6 +883,11 @@ M.imguiCursorWanted = imguiCursorWanted;
 
 frame = function (S)
     M.frames = M.frames + 1;
+    do   -- a button held, or a look: see M.CLICK_QUIET
+        local okH, held = pcall(function () return require('modules.ui.init').buttonHeld(); end);
+        local okC, cam = pcall(require, 'modules.camera.init');
+        if (okH and held) or (okC and cam.lookActive and cam.lookActive()) then M.buttonAt = M.sys.now(); end
+    end
     if M.tookImgui then   -- ImGui's cursor, left out last frame for XIV's: back as its owner wants it
         M.tookImgui = false;
         local io = imgui.GetIO();
@@ -885,6 +919,13 @@ frame = function (S)
     if not io or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.settle('windows', true); M.release(); return; end
     local x, y = imgui.GetMousePos();
     if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
+    -- a left press the camera holds back: ImGui's mouse stays where it was pressed (XIHQ's stood still while the
+    -- mouse moved on): Windows' position then
+    local okC, cam = pcall(require, 'modules.camera.init');
+    if okC and cam.pressPending and cam.pressPending() and M.sys.mousePos then
+        local okP, px, py = pcall(M.sys.mousePos);
+        if okP and px and py then x, y = px, py; end
+    end
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     if not x or not y or x < 0 or y < 0 or x >= sw or y >= sh then
         setKind(nil, nil, 'off the window'); M.settle('windows', true); M.release(); return;
@@ -921,7 +962,7 @@ frame = function (S)
         if M.settle('xihq', afterLook) then asXihq(kind); else asWindows(nil, io.WantCaptureMouse); end
     end
     if M.yielding() then toWindows("the game's own (it kept showing Windows')", true, io.WantCaptureMouse); return; end
-    local busy = M.sys.busy() or M.buttonBusy();
+    local busy = M.sys.busy() or M.buttonBusy(S);
     if busy then
         -- the game's (a game menu, an event, a button held); at once out of the world or turning the camera. A button
         -- only once held M.STEADY: the camera hears of a press a frame or so after it is down, and then hides the
