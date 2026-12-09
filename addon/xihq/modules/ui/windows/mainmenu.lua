@@ -174,7 +174,7 @@ function M.drawButton(dl, b, x, y, size, hover, open, s)
     return how;
 end
 
----The System button's glowing yellow dot (upper left): while any unsupported menu waits for review.
+---The System button's glowing green dot (upper left): while any unsupported menu waits for review.
 function M.badge(dl, x, y, s)
     local g = package.loaded['modules.ui.menugap'];
     if not (g and g.waiting and g.waiting()) then return false; end

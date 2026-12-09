@@ -1015,10 +1015,10 @@ end
 
 W.menu = nil;   -- { x, y, title, items = { { label, fn, disabled, dot = fn } } }
 
-W.DOT_COL = { 1.00, 0.84, 0.22 };   -- the "waiting for you" dot: glowing yellow
+W.DOT_COL = { 0.36, 0.92, 0.46 };   -- the "waiting for you" dot: glowing green
 W.clock = function () return os.clock(); end
 
----A small glowing yellow dot (something waits: the Unsupported Menu Reporter's): a soft halo that breathes, a
+---A small glowing green dot (something waits: the Unsupported Menu Reporter's): a soft halo that breathes, a
 ---solid core, a bright centre. r: the core's radius.
 function W.glowDot(dl, cx, cy, r)
     local t = W.clock();
@@ -1027,7 +1027,7 @@ function W.glowDot(dl, cx, cy, r)
     dl:AddCircleFilled({ cx, cy }, r * (2.1 + 0.5 * p), theme.u32(c, 0.10 + 0.08 * p), 24);
     dl:AddCircleFilled({ cx, cy }, r * (1.5 + 0.25 * p), theme.u32(c, 0.22 + 0.10 * p), 24);
     dl:AddCircleFilled({ cx, cy }, r, theme.u32(c, 1), 20);
-    dl:AddCircleFilled({ cx - r * 0.25, cy - r * 0.25 }, r * 0.45, theme.u32({ 1, 0.98, 0.85 }, 0.9), 12);
+    dl:AddCircleFilled({ cx - r * 0.25, cy - r * 0.25 }, r * 0.45, theme.u32({ 0.86, 1, 0.88 }, 0.9), 12);
     return true;
 end
 
