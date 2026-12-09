@@ -293,9 +293,46 @@ test('/xihq wiki: the site switch', function ()
     eq(said[#said], 'Wiki: BG Wiki.');
     wiki.command({ '/xihq', 'wiki', 'site', 'nope' });
     eq(s.site, 'bg');
-    eq(said[#said], 'Wikis: classic, bg, ffxiclopedia, horizon, custom.');
+    eq(said[#said], 'Wikis: auto, classic, bg, ffxiclopedia, horizon, custom.');
     wiki.command({ '/xihq', 'wiki' });
     eq(said[#said]:find('^Wiki: BG Wiki%. Usage') ~= nil, true);
+end);
+
+test("auto: the server's wiki until one is chosen; the old default classic counts as auto", function ()
+    local W = require('lib.xifoworld');
+    local SP = require('lib.serverprofile');
+    local line = W.commandLine;
+    local function on(cmd)
+        W.commandLine = function () return cmd; end
+        W.reset(); SP.world = function () return W.identity(); end; SP.reset();
+    end
+    on(nil);
+    eq(SP.active().name, 'retail');
+    eq(wiki.site({ site = 'auto' }).id, 'bg', 'retail: BG Wiki');
+    eq(wiki.site({}).id, 'bg', 'never set');
+    eq(wiki.site({ site = 'classic' }).id, 'bg', 'a saved classic, the old default');
+    eq(wiki.site({ site = 'classic', chosen = true }).id, 'classic', 'chosen: it stays');
+    eq(wiki.site({ site = 'ffxiclopedia' }).id, 'ffxiclopedia', 'any other saved wiki stays');
+    eq(wiki.label({ site = 'auto' }), 'Auto: BG Wiki');
+    eq(wiki.label({ site = 'classic', chosen = true }), 'Classic FFXI wiki');
+    SP.pick('horizon');
+    eq(wiki.site({ site = 'auto' }).id, 'horizon', 'HorizonXI');
+    SP.pick('auto');
+    on('pol.exe --server 10.1.2.3');
+    eq(wiki.site({ site = 'auto' }).id, 'classic', 'a private server');
+    on('pol.exe --server 127.0.0.1');
+    eq(wiki.site({ site = 'auto' }).id, 'classic', 'XI: Forever Offline');
+    local s = { site = 'classic' };
+    fresh(s);
+    wiki.init(s, nil, nil, function () end);
+    wiki.command({ '/xihq', 'wiki', 'site', 'classic' });
+    eq(s.chosen, true);
+    eq(said[#said], 'Wiki: Classic FFXI wiki.');
+    wiki.command({ '/xihq', 'wiki', 'site', 'auto' });
+    eq(s.site, 'auto'); eq(s.chosen, nil);
+    eq(said[#said], 'Wiki: Auto: Classic FFXI wiki.');
+    W.commandLine = line;
+    on('pol.exe --server 127.0.0.1');
 end);
 
 -- ---------------------------------------------------------------- the settings page, drawn with stand-ins
@@ -327,14 +364,21 @@ test('settings page: the wiki chosen and the custom addresses; no reader switch'
     local ctx = { x = 0, y = 0, w = 500, cx = 260, cw = 240 };
     pg.draw(ctx, rows, s);
     eq(menu.current, 'Custom');
-    eq(#menu.opts, #wiki.SITES + 1);
+    eq(#menu.opts, #wiki.SITES + 2);
+    eq(menu.opts[1][1], 'Auto: Classic FFXI wiki', 'XI: Forever Offline: the Classic wiki');
     eq(toggles, 0, 'no in-game reader to switch to');
     frame.inputs['##xc_wiki_url'][1] = 'https://w.example/wiki/{title}';
     frame.edited = true; pg.draw(ctx, rows, s); frame.edited = false;
     eq(s.custom_url, 'https://w.example/wiki/{title}');
     eq(saves >= 1, true);
-    menu.opts[2][2]();
-    eq(s.site, 'bg');
+    menu.opts[3][2]();
+    eq(s.site, 'bg'); eq(s.chosen, true);
+    pg.draw(ctx, rows, s);
+    eq(menu.current, 'BG Wiki');
+    menu.opts[1][2]();
+    eq(s.site, 'auto'); eq(s.chosen, nil);
+    pg.draw(ctx, rows, s);
+    eq(menu.current, 'Auto: Classic FFXI wiki');
     eq(frame.pushed, 0);
 end);
 

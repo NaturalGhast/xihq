@@ -32,10 +32,27 @@ M.SITES = {
 
 M.FALLBACK = 'bg';   -- the fullest wiki: where a page the chosen one lacks is looked for
 
+---The wiki for this server when none was chosen (lib/serverprofile's rules): retail's, BG Wiki; HorizonXI's,
+---its own; the rest (XI: Forever Offline, other private servers), the Classic FFXI wiki.
+function M.autoId()
+    local ok, name = pcall(function () return require('lib.serverprofile').active().name; end);
+    if ok and name == 'retail' then return 'bg'; end
+    if ok and name == 'horizon' then return 'horizon'; end
+    return 'classic';
+end
+
+---Whether the wiki follows the server: never chosen ('auto' or none). A saved 'classic' without `chosen` was the
+---old default, so it follows too.
+function M.isAuto(s)
+    s = s or M.settings or {};
+    local id = s.site;
+    return id == nil or id == 'auto' or (id == 'classic' and not s.chosen);
+end
+
 ---The wiki in use (s: the wiki settings): a preset, or the custom one ({ name, page, api (may be nil), main }).
 function M.site(s)
     s = s or M.settings or {};
-    local id = s.site or 'classic';
+    local id = M.isAuto(s) and M.autoId() or s.site;
     if id == 'custom' then
         local page = tostring(s.custom_url or ''):gsub('^%s+', ''):gsub('%s+$', '');
         local api = tostring(s.custom_api or ''):gsub('^%s+', ''):gsub('%s+$', '');
@@ -352,25 +369,38 @@ function M.menuItem(name, kind)
     end };
 end
 
+---Picks a wiki (an id, 'custom' or 'auto'); a chosen one stays whatever the server.
+function M.choose(s, id)
+    s.site = id;
+    s.chosen = id ~= 'auto' or nil;
+end
+
+---The wiki in use as said: "BG Wiki", or "Auto: BG Wiki" when it follows the server.
+function M.label(s)
+    s = s or M.settings or {};
+    local name = (not M.isAuto(s) and s.site == 'custom') and 'Custom' or M.site(s).name;
+    return M.isAuto(s) and ('Auto: ' .. name) or name;
+end
+
 ---/xihq wiki [site <id>]
 function M.command(args)
     local a, b = (args[3] or ''):lower(), (args[4] or ''):lower();
     local s = M.settings;
     if a == 'site' and b ~= '' then
-        local ids = { custom = true };
+        local ids = { custom = true, auto = true };
         for _, w in ipairs(M.SITES) do ids[w.id] = true; end
         if not ids[b] then
-            local names = {};
+            local names = { 'auto' };
             for _, w in ipairs(M.SITES) do names[#names + 1] = w.id; end
             M.say('Wikis: ' .. table.concat(names, ', ') .. ', custom.');
             return;
         end
-        s.site = b;
+        M.choose(s, b);
         if M.save then M.save(); end
-        M.say('Wiki: ' .. M.site().name .. '.');
+        M.say('Wiki: ' .. M.label(s) .. '.');
     else
-        M.say(('Wiki: %s. Usage: /wiki [words], /xihq wiki site <%s>'):format(M.site().name,
-            'classic|bg|ffxiclopedia|horizon|custom'));
+        M.say(('Wiki: %s. Usage: /wiki [words], /xihq wiki site <%s>'):format(M.label(s),
+            'auto|classic|bg|ffxiclopedia|horizon|custom'));
     end
 end
 

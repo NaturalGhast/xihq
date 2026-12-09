@@ -29,14 +29,13 @@ end
 function M.draw(ctx, rows, s)
     local wiki = require('lib.wiki');
     rows.heading(ctx, 'Wiki');
-    local site = wiki.site(s);
-    local opts = {};
-    for _, w in ipairs(wiki.SITES) do
-        opts[#opts + 1] = { w.name, function () s.site = w.id; if rows.save then rows.save(); end end };
-    end
-    opts[#opts + 1] = { 'Custom', function () s.site = 'custom'; if rows.save then rows.save(); end end };
-    rows.choice(ctx, '##xc_wiki_site', 'Wiki', '/wiki <words> opens its page in your browser.', s.site == 'custom' and 'Custom' or site.name, opts);
-    if s.site == 'custom' then
+    local pick = function (id) return function () wiki.choose(s, id); if rows.save then rows.save(); end end; end
+    local opts = { { 'Auto: ' .. wiki.site({ site = 'auto' }).name, pick('auto') } };
+    for _, w in ipairs(wiki.SITES) do opts[#opts + 1] = { w.name, pick(w.id) }; end
+    opts[#opts + 1] = { 'Custom', pick('custom') };
+    rows.choice(ctx, '##xc_wiki_site', 'Wiki', "/wiki <words> opens its page in your browser. Auto: the server's.",
+        wiki.label(s), opts);
+    if s.site == 'custom' and not wiki.isAuto(s) then
         input(ctx, rows, '##xc_wiki_url', 'Page address', 'Where {title} goes in a page\'s address.', s, 'custom_url',
             'https://wiki.example.com/wiki/{title}');
         input(ctx, rows, '##xc_wiki_api', 'API address', 'Its api.php, to check a page exists. Empty: its search.', s, 'custom_api',

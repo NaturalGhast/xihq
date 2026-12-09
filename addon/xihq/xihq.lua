@@ -203,7 +203,7 @@ local defaults = T{
     },
     -- /wiki (lib/wiki): which wiki the browser opens
     wiki = T{
-        site       = 'classic',   -- classic, bg, ffxiclopedia, horizon or custom
+        site       = 'auto',      -- auto (the server's: lib/wiki), classic, bg, ffxiclopedia, horizon or custom
         custom_url = '',          -- a page's address, {title} where the title goes
         custom_api = '',          -- its api.php (empty: the browser only)
     },
