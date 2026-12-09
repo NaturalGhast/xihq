@@ -1220,4 +1220,27 @@ test('/xihq targetmark draw', function ()
     ok(usage:find('Usage', 1, true), usage);
 end);
 
+test("a Mog House's door (the game's own target, no entity): the arrow at the game's arrow, gone with it", function ()
+    reset();
+    local own;
+    M.sys.ownArrow = function () return own and own[1], own and own[2]; end
+    M.main = 0;
+    own = nil;
+    local dl = recorder(); M.sys.drawList = function () return dl; end
+    M.draw();
+    eq(M.drawn, 0, 'no target: none');
+    own = { 600, 400 };
+    M.draw();
+    eq(M.drawn, 1, 'the door: an arrow');
+    ok(dl.tris + dl.quads + dl.images > 0, 'drawn');
+    ok(dl.lowest <= 400 + 20, "its point at the game's arrow (bobbing a little)");
+    own = { -50, 400 };
+    M.draw();
+    eq(M.drawn, 0, 'off the screen: none');
+    own = { 600, 400 };
+    M.S.target_arrow = false;
+    M.draw();
+    eq(M.drawn, 0, 'arrows off: none');
+end);
+
 return results;

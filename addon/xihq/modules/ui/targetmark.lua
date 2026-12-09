@@ -15,6 +15,10 @@
 * is worked out; the arrow still shows faintly where hidden. Doors and other things keep their markers over the
 * screen. Whenever the scene can't be drawn in, all is drawn over the screen as before, and why is said once.
 *
+* A Mog House's door is no entity (the game's own target, index 0: modules/targeting gameTargetOwn). Its arrow goes
+* where the game's own arrow is (its target window's m_AnkX/Y, in the game's menu resolution), over the screen; no
+* ring (no ground to put one on).
+*
 * Settings (settings.ui): target_arrow, target_ring (on), target_self_ring (off), target_mark_size (1),
 * target_mark_alpha (0.9), target_draw ('auto': in the scene where it can; 'scene'; 'overlay': over the screen).
 --]]
@@ -243,6 +247,31 @@ M.sys = {
     strength = function () return require('modules.ui.zoning').strength(); end,
     drawList = function () return (imgui.GetBackgroundDrawList and imgui.GetBackgroundDrawList()) or imgui.GetForegroundDrawList(); end,
     screen = function () local io = imgui.GetIO(); return io.DisplaySize.x, io.DisplaySize.y; end,
+    ---The game's own target with no entity (a Mog House's door): where its arrow is on the screen, x, y; nil else.
+    ownArrow = function ()
+        local tg = require('modules.targeting.init');
+        if not tg.gameTargetOwn or not tg.gameTargetOwn() then return nil; end
+        local w = mm():GetTarget():GetRawStructureWindow();
+        local ax, ay = tonumber(w and w.m_AnkX), tonumber(w and w.m_AnkY);
+        local mw, mh = M.sys.menuSize();
+        if not (ax and ay and mw and mh) then return nil; end
+        local sw, sh = M.sys.screen();
+        return ax * sw / mw, ay * sh / mh;
+    end,
+    ---The game's menu resolution (its settings, 0037 x 0038: what its menus and target arrow are placed in).
+    menuSize = function ()
+        if M.menuWH == nil then
+            local ok, w, h = pcall(function ()
+                local c = AshitaCore:GetConfigurationManager();
+                return tonumber(c:GetString('boot', 'ffxi.registry', '0037')), tonumber(c:GetString('boot', 'ffxi.registry', '0038'));
+            end);
+            M.menuWH = (ok and w and h and w > 0 and h > 0) and { w, h } or false;
+            pcall(function () require('lib.debug').log("targetmark: the game's menu resolution %s", M.menuWH
+                and ('%dx%d'):format(w, h) or ('not read (' .. tostring(ok and 'not set' or w) .. '): no arrow on a Mog House door')); end);
+        end
+        if M.menuWH then return M.menuWH[1], M.menuWH[2]; end
+        return nil;
+    end,
 };
 
 -- ---------------------------------------------------------------- settings
@@ -1534,6 +1563,22 @@ drawMarks = function (scene)
     end
     one(main, false);
     if sub ~= 0 and sub ~= main then one(sub, true); end
+    if main == 0 and M.sys.ownArrow and M.arrowOn() then
+        local okO, ox, oy = pcall(M.sys.ownArrow);
+        if okO and M.markOwn(dl, ox, oy, a, t, sw, sh) then M.drawn = M.drawn + 1; end
+    end
+end
+
+---The arrow over the game's own target (a Mog House's door) with its point at x, y (the game's arrow), bobbing
+---as a thing's. False when it's off the screen or not known.
+function M.markOwn(dl, x, y, a, t, sw, sh)
+    if not finite(x) or not finite(y) then return false; end
+    if x < 0 or x > sw or y < 0 or y > sh then return false; end
+    local w = M.arrowWidth(math.huge);   -- (near, as a Mog House's door always is: the largest)
+    local bob = math.sin(t * 2.4) * 0.15 * w;
+    local tint = M.COL.friend;
+    if not M.xivArrow(dl, x, y + bob, w, tint, a, nil, nil, false) then M.arrow(dl, x, y + bob, w, tint, a, nil, nil); end
+    return true;
 end
 
 -- ---------------------------------------------------------------- /xihq targetmark
