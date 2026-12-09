@@ -112,6 +112,7 @@ M.sys = {
         end
         if what == 'engaged' then return require('lib.gamestate').engaged() and 'yes' or 'no'; end
         if what == 'menu' then local m = require('lib.gamestate').menu(); return m ~= '' and m or 'none'; end
+        if what == 'targetidx' then return require('modules.targeting.init').current(); end
         if what == 'target' then
             local t = require('modules.targeting.init').current();
             if t == 0 then return 'none'; end
@@ -266,8 +267,19 @@ function M.checkNow(c)
     local okL, seen = pcall(M.sys.look, c.what, arg);
     if not okL then return false, tostring(seen); end
     seen = tostring(seen);
-    if tostring(want):lower() == 'any' and c.what ~= 'window' then return seen ~= 'none' and seen ~= '?', seen; end
-    return seen:lower() == tostring(want):lower(), seen;
+    local w = tostring(want):lower();
+    local ok;
+    if w == 'any' and c.what ~= 'window' then ok = seen ~= 'none' and seen ~= '?';
+    elseif c.what == 'target' and w == 'changed' then
+        -- another one than at the last target check passed (by index: two may share a name)
+        local okI, idx = pcall(M.sys.look, 'targetidx');
+        ok = okI and idx ~= 0 and idx ~= M.lastTarget;
+    else ok = seen:lower() == w; end
+    if ok and c.what == 'target' then
+        local okI, idx = pcall(M.sys.look, 'targetidx');
+        if okI then M.lastTarget = idx; end
+    end
+    return ok, seen;
 end
 
 OPS.check = {

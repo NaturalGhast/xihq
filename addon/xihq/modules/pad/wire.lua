@@ -22,22 +22,51 @@ local function wm() return require('modules.ui.wm'); end
 
 M.RANGE = 30;   -- yalms: confirm with nothing targeted targets the nearest one on screen within this
 
----Who confirm targets with nothing targeted: the nearest on screen (enemy, NPC, player), else nil.
-function M.nearest(range, mobsOnly)
+---Whether one is a door, gate or lift (the zone's _xyz pieces, or named "Door:...").
+function M.isDoor(e, name)
+    if e and e.door then return true; end
+    return type(name) == 'string' and (name:sub(1, 1) == '_' or name:match('^Door[%s:]') ~= nil);
+end
+
+---Everyone on screen within range, nearest first (doors after the rest: confirm takes a door last).
+function M.onScreen(range, mobsOnly)
     local t = o.targeting;
     local cam = t.camera();
-    local best, bestD;
+    local ent = mm():GetEntity();
+    local list = {};
     for _, e in ipairs(t.people(range or M.RANGE, mobsOnly)) do
-        if e.index ~= t.myIndex() then
+        if e.index ~= t.myIndex() and not e.unseen then
             local on = true;
             if cam then
                 local sx, sy = t.project(cam, e.x, e.z - (e.h or 1) * 0.5, e.y);
                 on = sx and sy and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky;
             end
-            if on and (not bestD or e.dist < bestD) then best, bestD = e.index, e.dist; end
+            if on then
+                e.isDoor = M.isDoor(e, ent and ent:GetName(e.index));
+                list[#list + 1] = e;
+            end
         end
     end
-    return best;
+    table.sort(list, function (a, b)
+        if (a.isDoor or false) ~= (b.isDoor or false) then return not a.isDoor; end
+        return a.dist < b.dist;
+    end);
+    return list;
+end
+
+---Who confirm targets with nothing targeted: the nearest on screen (enemy, NPC, player; a door only with
+---none of those), else nil.
+function M.nearest(range, mobsOnly)
+    local list = M.onScreen(range, mobsOnly);
+    return list[1] and list[1].index or nil;
+end
+
+---D-pad left / right: the next one on screen (anyone, doors last) after your target (dir 1) or before it (-1).
+function M.step(dir)
+    local t = o.targeting;
+    local idx = t.nextIn(M.onScreen(M.RANGE), t.current(), dir);
+    if idx then t.set(idx); end
+    return idx;
 end
 
 ---The party member after (dir 1) or before (-1) your target, in the party list's order; nil with none here.
@@ -114,8 +143,8 @@ function M.act(id, ctx)
     if id == 'confirm' then M.confirm();
     elseif id == 'cancel' then M.cancel();
     elseif id == 'sub' then M.sub();
-    elseif id == 'next' then t.cycle(1);
-    elseif id == 'prev' then t.cycle(-1);
+    elseif id == 'next' then M.step(1);
+    elseif id == 'prev' then M.step(-1);
     elseif id == 'enemy_next' then t.cycle(1);
     elseif id == 'enemy_prev' then t.cycle(-1);
     elseif id == 'party_next' or id == 'party_prev' then
@@ -146,6 +175,9 @@ function M.act(id, ctx)
 end
 
 ---opts: { xui, keys, ui, targeting, lock, jump, camera, save, say }
+---What XIHQ passed, alone (tests).
+function M.with(opts) o = opts; end
+
 function M.init(opts)
     o = opts;
     local xui = o.xui;

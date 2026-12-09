@@ -25,7 +25,7 @@ M.USAGE = {
     'pad <buttons> [seconds]      pad buttons held, as a pad: a, b, x, y, up..right, l1 r1 l2 r2 l3 r3, start, select (l2+a)',
     'stick <axis> <-1..1> [secs]  a stick or trigger held: lx ly rx ry lt rt',
     'check <what> <value>         fails unless: context field|windows|game|off, window <id> open|closed,',
-    '                             target <name>|none, menu <name>|none, xbside L|R|LR|RL|LL|RR|none, xbset <n>,',
+    '                             target <name>|none|changed (not the last target checked), menu <name>|none, xbside L|R|LR|RL|LL|RR|none, xbset <n>,',
     '                             engaged yes|no, padon yes|no, xbused <slot 1..48>|none (last 10 s);',
     '                             any: not none',
     'waitfor <seconds> <check>    until the check passes, or fail after seconds',

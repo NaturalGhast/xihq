@@ -375,4 +375,39 @@ test('Start: the Main Menu lists the windows, then the System lines', function (
     eq(names['Inventory'] < names['Exit Game'], true);
 end);
 
+test('pad targeting: confirm takes a door last; left / right go through everyone on screen', function ()
+    local names = { [10] = 'Door:Departures Entrance', [11] = 'Gavin', [12] = '_6t2', [13] = 'Pal' };
+    local saved = _G.AshitaCore;
+    _G.AshitaCore = { GetMemoryManager = function () return { GetEntity = function () return {
+        GetName = function (_, i) return names[i]; end }; end }; end };
+    local cur = 0;
+    local tg = {
+        camera = function () return nil; end, myIndex = function () return 1; end,
+        current = function () return cur; end, set = function (i) cur = i; end,
+        people = function () return { { index = 10, dist = 2 }, { index = 11, dist = 5 }, { index = 12, dist = 1, door = true },
+            { index = 13, dist = 8 }, { index = 1, dist = 0 } }; end,
+    };
+    tg.nextIn = require('modules.targeting.init').nextIn;
+    local wire = require('modules.pad.wire');
+    wire.with({ targeting = tg });
+    eq(wire.nearest(), 11, 'Gavin over the nearer doors');
+    cur = 11;
+    eq(wire.step(1), 13); eq(wire.step(1), 12, 'then the doors, nearest first'); eq(wire.step(1), 10);
+    eq(wire.step(1), 11, 'round again'); eq(wire.step(-1), 10);
+    _G.AshitaCore = saved;
+end);
+
+test('a target check: changed only when another one is targeted', function ()
+    local td = require('modules.testdrive.init');
+    local idx = 0;
+    td.sys.look = function (what) if what == 'targetidx' then return idx; end
+        if what == 'target' then return idx == 0 and 'none' or ('n' .. idx); end end
+    local c = steps.check('target none'); eq(td.checkNow(c), true);
+    idx = 5; eq(td.checkNow(steps.check('target any')), true);
+    local ch = steps.check('target changed');
+    eq(td.checkNow(ch), false, 'still 5');
+    idx = 6; eq(td.checkNow(ch), true);
+    eq(td.checkNow(ch), false, 'the last check saw 6');
+end);
+
 return results;

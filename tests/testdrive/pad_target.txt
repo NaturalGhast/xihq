@@ -1,5 +1,5 @@
 char Natghast
-log pad targeting: stand Natghast in a town with people near
+log pad targeting: stand Natghast in a town with two or more people on screen (/xihq debug on first for pad: lines)
 pad select 0.2
 waitfor 3 padon yes
 pad b 0.2
@@ -9,10 +9,13 @@ pad a 0.2
 waitfor 2 target any
 state
 pad right 0.2
-waitfor 2 target any
+waitfor 2 target changed
 state
+pad right 0.2
+waitfor 2 target changed
 pad left 0.2
-waitfor 2 target any
+waitfor 2 target changed
+state
 pad b 0.2
 waitfor 2 target none
 check menu none
