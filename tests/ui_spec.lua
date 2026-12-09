@@ -10830,4 +10830,25 @@ test("a character's settings with Use Confirm keybind on: Enter is Confirm's at 
     keys.rebuild();
 end);
 
+test("XIHQ Configuration shows and changes the settings in use: the character's after login, not the login screen's", function ()
+    local config = require('modules.config');
+    local xc = require('modules.ui.windows.xihqconfig');
+    local wasCtx = xc.ctx;
+    local loginScreen = { ui = { confirm_target = false }, chat = { open_enter = true } };
+    local character = { ui = { confirm_target = false }, chat = { open_enter = true } };
+    local xui = { settings = loginScreen };   -- XIHQ loaded at the login screen (a game start)
+    xc.ctx = config.liveCtx(xui, function () end, nil);
+    eq(xc.ctx.settings, loginScreen, 'before login: the login screen\'s');
+    xui.settings = character;                 -- logged in: Ashita switched to the character's
+    eq(xc.ctx.settings, character, "after: the character's");
+    eq(xc.env().S, character, "the registry's settings too");
+    -- "Use Confirm keybind" and "Enter starts typing" as the window sets them
+    xc.env().S.ui.confirm_target = true;
+    xc.env().S.chat.open_enter = false;
+    eq(character.ui.confirm_target, true, "Use Confirm keybind on: the character's");
+    eq(character.chat.open_enter, false, "Enter starts typing off: the character's");
+    eq(loginScreen.ui.confirm_target, false, "the login screen's untouched");
+    xc.ctx = wasCtx;
+end);
+
 return results;

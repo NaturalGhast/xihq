@@ -13,9 +13,18 @@ local X, save, chatmod;
 
 local TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
 
+---The settings window's context: { settings, save, chat, config }, its settings always xui.settings as it is now.
+function M.liveCtx(xui, saveFn, chatModule)
+    return setmetatable({ save = saveFn, chat = chatModule, config = M }, {
+        __index = function (_, k) if k == 'settings' then return xui.settings; end end,
+    });
+end
+
 function M.init(xui, saveFn, chatModule)
     X, save, chatmod = xui, saveFn, chatModule;
-    require('modules.ui.windows.xihqconfig').ctx = { settings = X.settings, save = save, chat = chatmod, config = M };
+    -- the settings in use now, never the ones at load: Ashita switches tables (the login screen's defaults, then
+    -- the character's at login), and the window must show and change the character's
+    require('modules.ui.windows.xihqconfig').ctx = M.liveCtx(X, save, chatmod);
     -- the chat window's gear opens these settings at its page
     if chatmod then chatmod.openSettings = function () M.show('Chat'); end end
 end

@@ -212,6 +212,8 @@ settings.register('settings', 'xihq_settings_update', function (s)
         keys.settingsChanged(s.keys);
         ui.settingsChanged(s.ui);
         targeting.enabled = s.ui.enabled and s.ui.click_target;
+        pcall(function () require('modules.ui.interact').enabled = targeting.enabled; end);
+        pcall(jump.configure, s.jump);   -- (the character's /jump emote choice)
         chatmod.loadFont();
         xui.applyClassic();
         classicNotice();   -- another character's settings: off there too, say so
@@ -466,6 +468,7 @@ ashita.events.register('load', 'xihq_load', function ()
     interact.enabled = u.enabled and u.click_target;
     config.ui = ui;
     config.uiChanged = function ()
+        local u = xui.settings.ui;   -- (the settings in use now: another character's after a switch)
         targeting.enabled = u.enabled and u.click_target;
         interact.enabled = targeting.enabled;
         keys.rebuild();
