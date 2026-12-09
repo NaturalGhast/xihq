@@ -734,6 +734,7 @@ M.NATIVE = {
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
 M.sys = nil;            -- cmdmenu.sys when nil: on, menu, front, busy, esc
 M.closing, M.gaveUp = nil, nil;
+M.MAIN = 'menuwind';    -- the game's main menu
 M.retail = function () return require('lib.xifoworld').retail(); end
 
 ---The live game: XIHQ can't ask the search server for the members there (modules/ui/ahsearch), so the game's
@@ -752,7 +753,9 @@ function M.closeNative()
     local now = M.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
-    if not s.on() or not M.NATIVE[m] or M.leftToGame(m) then M.closing = nil; return; end
+    -- backing out of a linkshell menu can land on the game's main menu (opened with it): that goes too
+    local back = M.closing ~= nil and m == M.MAIN;
+    if not s.on() or not (back or (M.NATIVE[m] and not M.leftToGame(m))) then M.closing = nil; return; end
     if M.gaveUp and now - M.gaveUp < M.AGAIN then return; end
     if not M.closing then
         M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0 }, nil;

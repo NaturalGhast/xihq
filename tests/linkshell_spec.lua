@@ -380,7 +380,24 @@ test("the game's linkshell menus: closed with Esc, Linkshells opened; covered", 
     menu = 'link14'; ls.tick();
     eq(#G.opened, 2, 'another: again');
     menu = ''; ls.tick();
+    -- backed out onto the game's main menu: closed too; the main menu alone is left be
+    menu = 'link5'; G.now = G.now + 0.31; ls.tick();
     local n = escs;
+    menu = 'menuwind'; G.now = G.now + 0.31; ls.tick();
+    eq(escs, n + 1, 'the main menu it backed onto: an Esc');
+    menu = ''; ls.tick();
+    menu = 'menuwind'; G.now = G.now + 0.31; ls.tick();
+    eq(escs, n + 1, 'the main menu alone: not ours');
+    menu = ''; ls.tick();
+    -- the window not in front: no Esc (it would go to another window) until it is
+    local front = false;
+    ls.sys.front = function () return front; end
+    menu = 'link5'; G.now = G.now + 0.31; ls.tick(); G.now = G.now + 0.31; ls.tick();
+    eq(escs, n + 1, 'in the background: waits');
+    front = true; G.now = G.now + 0.31; ls.tick();
+    eq(escs, n + 2, 'in front: closed');
+    menu = ''; ls.tick();
+    n = escs;
     on = false; menu = 'link7'; ls.tick();
     eq(escs, n, 'XIHQ off: left be');
     ls.sys = nil;
