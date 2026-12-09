@@ -1310,10 +1310,10 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
         [6] = { 0x15, 'game' }, [7] = { 0x31, 'blocked' }, [8] = { 0x0C, 'menu' }, [9] = { 0x21, 'blocked' },
         [10] = { 0x1B, 'blocked' }, [11] = { 0x1A, 'blocked' }, [12] = { 0x2C, 'blocked' }, [13] = { 0x34, 'blocked' },
         [14] = { 0x33, 'blocked' }, [17] = { 0x12, 'win_character' }, [18] = { 0x2F, 'blocked' },
-        [19] = { 0x23, 'blocked' }, [20] = { 0x2E, 'blocked' }, [21] = { 0x1F, 'chat:/say ' },
-        [22] = { 0x19, 'chat:/party ' }, [23] = { 0x14, 'chat:/tell ' }, [24] = { 0x26, 'chat:/linkshell ' },
-        [25] = { 0x13, 'chat:reply' }, [26] = { 0x16, 'chat:/unity ' }, [27] = { 0x2D, 'chat:/linkshell2 ' },
-        [28] = { 0x10, 'chat:/assiste ' },
+        [19] = { 0x23, 'blocked' }, [20] = { 0x2E, 'blocked' }, [21] = { 0x1F, 'chat_say' },
+        [22] = { 0x19, 'chat_party' }, [23] = { 0x14, 'chat_tell' }, [24] = { 0x26, 'chat_ls' },
+        [25] = { 0x13, 'chat_reply' }, [26] = { 0x16, 'chat_unity' }, [27] = { 0x2D, 'chat_ls2' },
+        [28] = { 0x10, 'chat_assist' },
     };
     local lay = gk.layout(assert(gk.parse(cnf(DEFAULT_PLAIN, DEFAULT_MOD))));
     local n = 0;
@@ -1380,6 +1380,40 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
     only(frame({ LCTRL, 0x19 }), { LCTRL, 0x19 }, "a menu has the keys: Ctrl+P the game's");
     frame({});
     keys.bypass = function () return false; end
+    local dik = require('modules.keys.dik');
+    -- the Chat controls: on Ctrl+ the slot's key (from the file), each its channel; moved to a key of yours, the
+    -- game's key no longer opens it (Ctrl or Alt): kept, nothing
+    eq(keys.keyFor('chat_party'), dik.CTRL + 0x19, 'Party on Ctrl+P'); eq(keys.byId.chat_party.chat, '/party ');
+    eq(keys.byId.chat_reply.chat, 'reply'); eq(keys.keyFor('chat_open'), 0, 'Open chat: none to start');
+    eq(keys.byId.chat_say.group, 'Chat');
+    settings.binds.chat_party = 0x43;   -- F9
+    keys.rebuild();
+    for _, mod in ipairs({ LCTRL, LALT }) do
+        fired = {};
+        frame({ mod });
+        only(frame({ mod, 0x19 }), { mod }, 'Party moved: Ctrl/Alt+P kept');
+        eq(fired[1], nil, 'Party moved: Ctrl/Alt+P opens nothing');
+        frame({});
+    end
+    fired = {};
+    only(frame({ 0x43 }), {}, 'F9 kept from the game');
+    eq(fired[1], 'chat_party', 'F9: Party');
+    frame({});
+    settings.binds.chat_party = nil;
+    keys.rebuild();
+    -- the game's key for Say moved (its settings: Say on Ctrl+K): Say's default follows
+    local mod2 = copy(DEFAULT_MOD); mod2[22] = 0x25;
+    local lay2 = gk.layout(assert(gk.parse(cnf(DEFAULT_PLAIN, mod2))));
+    keys.gameKeys = function () return lay2; end
+    keys.rebuild();
+    eq(keys.keyFor('chat_say'), dik.CTRL + 0x25, 'Say on Ctrl+K');
+    fired = {};
+    frame({ LCTRL });
+    frame({ LCTRL, 0x25 });
+    eq(fired[1], 'chat_say', 'Ctrl+K: Say');
+    frame({});
+    keys.gameKeys = function () return lay; end
+    keys.rebuild();
     -- its buffered press and window message are kept too (Ctrl+-: the game's main menu)
     frame({ LCTRL });
     local e = { key = 0x0C, down = true, blocked = false };

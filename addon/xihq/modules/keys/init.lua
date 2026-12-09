@@ -97,6 +97,7 @@ M.ACTIONS = {
     { id = 'win_currency', group = 'Menus',    label = 'Currency',              own = true, key = 0 },
     { id = 'win_gearsets', group = 'Menus',    label = 'Gear Set',              own = true, key = 0 },
     { id = 'win_trade',    group = 'Menus',    label = 'Trade (to the targeted NPC)', own = true, key = 0 },
+    { id = 'win_social',   group = 'Menus',    label = 'Social',                own = true, key = 0 },
     -- everything of XIHQ off (the game's own UI, camera, keys and chat) and back: Ctrl+Shift+X
     { id = 'xihq_toggle', group = 'Menus',    label = 'XIHQ on / off (classic UI)', own = true, always = true,
       key = dik.CTRL + dik.SHIFT + 0x2D },
@@ -121,9 +122,31 @@ for bar = 1, 10 do
             key = (BAR_MODS[bar] and n <= 10) and (BAR_MODS[bar] + (n == 10 and 0x0B or n + 1)) or 0 };
     end
 end
+-- Chat: XIHQ's chat input opened on a channel (chat: its prefix, as the game puts it in its own line; 'reply': a
+-- tell to the last tell's sender). XIHQ's while its chat and windows are on (else not keys of XIHQ's at all: the
+-- game's). Each starts on the game's own Ctrl shortcut for it (slot: its Ctrl/Alt slot in your key settings,
+-- modules/keys/gamekeys); Alt+ that key works too until you move the control.
+local CHAT = {
+    { 'chat_open', 'Open chat', '' },
+    { 'chat_say', 'Say', '/say ', 21 }, { 'chat_party', 'Party', '/party ', 22 }, { 'chat_tell', 'Tell', '/tell ', 23 },
+    { 'chat_reply', 'Reply', 'reply', 25 }, { 'chat_ls', 'Linkshell', '/linkshell ', 24 },
+    { 'chat_ls2', 'Linkshell 2', '/linkshell2 ', 27 }, { 'chat_unity', 'Unity', '/unity ', 26 },
+    { 'chat_assist', 'Assist', '/assiste ', 28 },
+};
+local MOD_DEFAULT = require('modules.keys.gamekeys').MOD_DEFAULT;
+local function chatKey(slot, mod)
+    if not slot then return 0; end
+    local k = mod and mod[slot];
+    if k == nil then k = MOD_DEFAULT[slot + 1] or 0; end
+    return k ~= 0 and (dik.CTRL + k) or 0;
+end
+for _, c in ipairs(CHAT) do
+    M.ACTIONS[#M.ACTIONS + 1] = { id = c[1], group = 'Chat', label = c[2], own = 'dynamic', chat = c[3], slot = c[4],
+        key = chatKey(c[4]) };
+end
 M.byId = {};
 for _, a in ipairs(M.ACTIONS) do M.byId[a.id] = a; end
-M.GROUPS = { 'Movement', 'Camera', 'Targeting', 'Menus', 'Hotbars' };
+M.GROUPS = { 'Movement', 'Camera', 'Targeting', 'Menus', 'Chat', 'Hotbars' };
 
 -- Presets: the key each control starts on (0 = none). Anything not listed is on its native key.
 M.PRESETS = {
@@ -226,12 +249,23 @@ M.ownActive = function () return false; end   -- set by XIHQ: true while its win
 
 ---True when a control is XIHQ's own right now (its key goes to XIHQ, not the game).
 function M.isOwn(a)
+    if a.chat then return M.chatOn() == true and M.windowsOn() == true; end
     return a.own == true or (a.own == 'dynamic' and M.ownActive(a.id) == true);
+end
+
+---Whether a control is on its default keys (none of yours on either slot).
+function M.isDefault(id)
+    for _, name in ipairs(TABLE) do
+        local t = S and rawget(S, name);
+        if type(t) == 'table' and rawget(t, id) ~= nil then return false; end
+    end
+    return true;
 end
 
 -- ---------------------------------------------------------------- the rewrite
 
 local map = {};        -- { key = bind, base = its key, mods = its modifiers, action = a, own = XIHQ's }
+local chatOwn;         -- XIHQ's chat and windows on at the last rebuild (its Chat controls in the map)
 local managed = {};    -- keys whose byte XIHQ writes (plain binds' and the game's own)
 M.changed = {};        -- keys whose meaning changed (their window/buffered events are kept from the game)
 
@@ -274,9 +308,11 @@ function M.rebuild()
         debug.log('keys: the game\'s keys %s; its window keys: %s', gk and 'read from its settings'
             or ('are its defaults (%s)'):format(tostring(why or 'not read')), table.concat(s, ', '));
     end
+    chatOwn = M.chatOn() == true and M.windowsOn() == true;
     for _, a in ipairs(M.ACTIONS) do
         for _, g in ipairs(a.native or a.steer or {}) do managed[g] = true; end
         local first;
+        if a.chat and not chatOwn then goto next; end   -- (XIHQ's chat off: its keys the game's)
         for slot = 1, M.SLOTS do
             local k = M.keyFor(a.id, slot);
             if k and k ~= 0 and k ~= first then
@@ -286,6 +322,7 @@ function M.rebuild()
                 map[#map + 1] = { key = k, base = base, mods = mods, action = a, own = M.isOwn(a) };
             end
         end
+        ::next::
     end
     -- the number pad's - (the game's main menu in its own pad layout, which its key settings don't hold): the
     -- System menu's as well, as - is (XIHQ's menu, or the game's through its key), unless a control of yours is on it
@@ -371,6 +408,7 @@ M.learnedMods = {};   -- Ctrl/Alt keys found opening one of the game's menus (th
 ---the menu shortcuts and the window keys.
 function M.useGameKeys(gk)
     for _, a in ipairs(M.ACTIONS) do a.native, a.steer = DEFAULT.native[a.id], DEFAULT.steer[a.id]; end
+    for _, a in ipairs(M.ACTIONS) do if a.slot then a.key = chatKey(a.slot, gk and gk.mod); end end
     M.GAME_SHORTCUTS = {};
     for k, id in pairs(DEFAULT.shortcuts) do M.GAME_SHORTCUTS[k] = id; end
     M.MENU_KEYS = {};
@@ -474,8 +512,9 @@ end
 function M.shortcutKept(k, held, free)
     if not k or not M.GAME_SHORTCUTS[k] or (held or 0) < dik.CTRL then return false; end
     if M.windowsOn() ~= true or M.typing() == true then return false; end
-    -- a chat channel's: XIHQ's chat input opens on it, with XIHQ's chat on and its keys free (else the game's line)
-    if M.GAME_SHORTCUTS[k]:sub(1, 5) == 'chat:' and (not free or M.chatOn() ~= true) then return false; end
+    -- a chat channel's: XIHQ's Chat control's, with XIHQ's chat on and its keys free (else the game's line)
+    local ca = M.byId[M.GAME_SHORTCUTS[k]];
+    if ca and ca.chat and (not free or not M.isOwn(ca)) then return false; end
     if free then
         for _, m in ipairs(map) do
             if m.mods == held and m.base == k then return false; end   -- a bind of yours: its own
@@ -485,15 +524,15 @@ function M.shortcutKept(k, held, free)
 end
 
 -- The shortcut keys held with Ctrl/Alt now (map-like entries, own, for fireOwn), cleared from the game's state.
--- A chat channel's fires its id ('chat:/party ') to M.onAction.
-local CHAT_ACT = {};
+
 local function shortcuts(p, held, free)
     local hits = {};
     for k, id in pairs(M.GAME_SHORTCUTS) do
         if p[k] >= 0x80 and M.shortcutKept(k, held, free) then
             p[k] = 0;
             local a = M.byId[id];   -- (none: 'blocked')
-            if not a and id:sub(1, 5) == 'chat:' then CHAT_ACT[id] = CHAT_ACT[id] or { id = id }; a = CHAT_ACT[id]; end
+            -- a Chat control moved to a key of yours: the game's key no longer opens it (kept, nothing)
+            if a and a.chat and not M.isDefault(a.id) then a = nil; end
             if a then hits[#hits + 1] = { key = held + k, base = k, mods = held, own = true, action = a }; end
         end
     end
@@ -577,6 +616,7 @@ function M.key_state(e)
     if M.capturing then return; end
     local held = dik.held(p);
     M.heldMods = held;
+    if chatOwn ~= nil and chatOwn ~= (M.chatOn() == true and M.windowsOn() == true) then M.rebuild(); end
     M.modHeld = held >= dik.CTRL;   -- Ctrl or Alt
     local okW, errW = pcall(M.watchMenus);
     if not okW then debug.log('keys: watching the game\'s windows: %s', tostring(errW)); end

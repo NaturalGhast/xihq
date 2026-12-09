@@ -310,6 +310,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_journal' then wm.toggle('journal');
     elseif id == 'win_synth' then wm.toggle('synth');
     elseif id == 'win_currency' then wm.toggle('currency');
+    elseif id == 'win_social' then wm.toggle('social');
     elseif id == 'win_gearsets' then require('modules.ui.windows.gearsets').toggle();
     elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
     elseif id == 'menu' then wm.toggle('system');

@@ -372,6 +372,8 @@ function C.keyList(ctx)
                 if a.id == 'confirm' then
                     local okN, n = pcall(require('modules.ui.confirmask').note);
                     extra = okN and n or nil;
+                elseif a.chat then
+                    if not keys.isOwn(a) then extra = 'with XIHQ' .. "'" .. 's chat on'; end
                 elseif a.own == 'dynamic' and keys.isOwn(a) then
                     extra = a.id == 'menu' and 'opens the System menu' or 'next enemy, Shift: back';
                 elseif native and keys.keyFor(a.id) ~= native and keys.keyFor(a.id, 2) ~= native then
