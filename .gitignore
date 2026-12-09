@@ -5,6 +5,6 @@ tools/xivimport/target/
 dist/
 # the importer program goes into release zips (tools/package.*), never into git
 addon/xihq/tools/*.exe
-# /xihq ringtest (debug only): built by tools/ringtest/build.bat, never committed
-addon/xihq/modules/testdrive/*.dll
-tools/ringtest/build/
+# the scene DLL: built by tools/scene/build.bat (and tools/package.ps1 into the zip), never committed
+addon/xihq/bin/*.dll
+tools/scene/build/

@@ -224,7 +224,6 @@ local function say(msg)
     print(chat.header('XIHQ'):append(chat.message(msg)));
 end
 
-local ringtest;   -- /xihq ringtest, once used (modules/testdrive: debug only)
 -- the test driver (modules/testdrive): debug only, left out of release zips, so it may not be here
 local okTd, testdrive = pcall(require, 'modules.testdrive.init');
 if not okTd then testdrive = nil; else
@@ -497,7 +496,8 @@ ashita.events.register('load', 'xihq_load', function ()
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
-    if ringtest then pcall(ringtest.stop); end   -- /xihq ringtest's hook calls nothing from here on
+    -- shapes drawn in the game's scene (lib/scene): its hook calls nothing from here on
+    if package.loaded['lib.scene'] then pcall(package.loaded['lib.scene'].stop); end
     pcall(keys.imguiBack);   -- ImGui's keyboard never left off
     -- the load's prompts never show while going (their windows closed, the questions not answered)
     pcall(require('modules.ui.prompts').unload, require('modules.ui.wm'));
@@ -786,7 +786,6 @@ end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
     beat.tick();
-    if ringtest then pcall(ringtest.frame); end   -- /xihq ringtest (debug only)
     pcall(keys.imguiTick);   -- ImGui's keyboard back after a Ctrl+Tab kept from its window switcher
     beat.mark('present');
     pcall(safemode.frame, gamestate.loggedIn());   -- the load settles after a while in the world
@@ -1078,12 +1077,6 @@ ashita.events.register('command', 'xihq_command', function (e)
         end
         say(('Zone changes: fade %s, title %s (%s s after).'):format(rawget(u, 'zone_fade') == false and 'off' or 'on',
             rawget(u, 'zone_title') == false and 'off' or 'on', tostring(tonumber(rawget(u, 'zone_title_after')) or 1)));
-    elseif args[2]:any('ringtest') then
-        -- debug only (modules/testdrive, not in releases): a ring drawn inside the game's scene, with its depth
-        local okR, rt = pcall(require, 'modules.testdrive.ringtest');
-        if not okR then say('ringtest: not in this build.'); return; end
-        ringtest = rt;
-        say(rt.command(args[3], args[4]));
     elseif args[2]:any('targetmark', 'targetmarks', 'marker', 'markers') then
         local line, changed = require('modules.ui.targetmark').command(xui.settings.ui, args[3], args[4]);
         if changed then save(); end
