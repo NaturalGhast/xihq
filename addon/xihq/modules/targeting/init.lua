@@ -542,8 +542,28 @@ M.BAND_MAX = 8;      -- yalms: never more than this apart in height
 ---Whether one from M.people is on your level for cycling targets: its height within the band.
 function M.reachable(e)
     local dz = math.abs(tonumber(e.dz) or 0);
-    local allowed = math.min(M.BAND_MAX, M.BAND + M.BAND_SLOPE * (tonumber(e.dist) or 0));
-    return dz <= allowed;
+    return dz <= M.allowed(e.dist);
+end
+
+---The height apart the band allows at a distance (yalms, flat).
+function M.allowed(dist)
+    return math.min(M.BAND_MAX, M.BAND + M.BAND_SLOPE * (tonumber(dist) or 0));
+end
+
+---What the level check makes of one entity (default: your target): { index, name, dist, dz, allowed, reachable,
+---myZ, z }, or nil. dz > 0: below you (the game's height is negative up). For /xihq target info.
+function M.levelInfo(index)
+    index = index or M.current();
+    local ent = mm():GetEntity();
+    local me = M.myIndex();
+    if not ent or me == 0 or not index or index == 0 then return nil; end
+    local mx, my, mz = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me), ent:GetLocalPositionZ(me) or 0;
+    local x, y, z = ent:GetLocalPositionX(index), ent:GetLocalPositionY(index), ent:GetLocalPositionZ(index) or 0;
+    local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
+    local dz = z - mz;
+    local allowed = M.allowed(d);
+    return { index = index, name = ent:GetName(index), dist = d, dz = dz, allowed = allowed,
+        reachable = math.abs(dz) <= allowed, myZ = mz, z = z };
 end
 
 ---Cycling order: nearest first (distance with height counted); the same distance, left to right on screen.
@@ -686,6 +706,15 @@ function M.cycle(dir, which)
     local idx = M.nextIn(list, M.current(), dir or 1);
     debug.log('target: Tab (%s%s) among %d -> %s', which == true and 'monsters' or ('filter ' .. which),
         used ~= which and (', none: filter ' .. used) or '', #list, tostring(idx));
+    if idx and debug.on then
+        for _, e in ipairs(list) do
+            if e.index == idx then
+                debug.log('target: picked %d: %.1f yalms away, %.1f %s (band allows %.1f)', idx, e.dist or 0,
+                    math.abs(e.dz or 0), (e.dz or 0) > 0 and 'below' or 'above', M.allowed(e.dist));
+                break;
+            end
+        end
+    end
     if idx then M.set(idx); end
     return idx;
 end

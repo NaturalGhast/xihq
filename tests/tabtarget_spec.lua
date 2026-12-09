@@ -233,4 +233,19 @@ test("the fallback off (Nothing in filter: use everything): an empty filter is n
     targeting.filter, targeting.set, targeting.fallback = wasF, wasSet, wasFb;
 end);
 
+test("levelInfo (/xihq target info): distance, height apart and the band's verdict for your target", function ()
+    reset();
+    E[20] = { 'Under the Walkway', 0x02, DRAWN, 3, 7, 4 };   -- 3 along, 4 across (5 flat), 7 below
+    E[22] = { 'On the Stairs', 0x02, DRAWN, 3, -2 };
+    current = 20;
+    local i = targeting.levelInfo();
+    eq(i.index, 20); eq(i.name, 'Under the Walkway');
+    eq(i.dist, 5, 'flat distance'); eq(i.dz, 7, 'below: positive'); eq(i.allowed, targeting.allowed(5));
+    eq(i.reachable, false, 'Tab skips it');
+    i = targeting.levelInfo(22);
+    eq(i.dz, -2, 'above: negative'); eq(i.reachable, true, 'Tab can pick it');
+    current = 0;
+    eq(targeting.levelInfo(), nil, 'nothing targeted');
+end);
+
 return results;
