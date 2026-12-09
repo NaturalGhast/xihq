@@ -341,6 +341,8 @@ def main(argv=None):
                 r["ref"] = e.get("ref", "")
                 if e.get("motif"):
                     r["motif"] = e["motif"]
+                if "accent" in e:   # "" drops the element accent line (a capture already carries XI's own look)
+                    r["accent"] = e["accent"]
     steps = (args.only or "generate,score,pick,finish,sheet").split(",")
     if args.dry_run:
         generate(args, rows)
