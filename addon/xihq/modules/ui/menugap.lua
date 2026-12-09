@@ -404,14 +404,18 @@ local function drawToast()
     local flags = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoSavedSettings or 0,
         ImGuiWindowFlags_NoFocusOnAppearing or 0, ImGuiWindowFlags_NoNav or 0, ImGuiWindowFlags_AlwaysAutoResize or 0,
         ImGuiWindowFlags_NoMove or 0);
-    if imgui.Begin('###xihq_menugap_hint', { true }, flags) then
-        imgui.TextColored({ 1, 1, 1, a }, t.text);
-        if t.rec and not t.rec.reported then
-            imgui.SameLine();
-            if imgui.SmallButton('Report##xihq_menugap') then M.toast = nil; M.open(t.rec); end
+    local function body()
+        if imgui.Begin('###xihq_menugap_hint', { true }, flags) then
+            imgui.TextColored({ 1, 1, 1, a }, t.text);
+            if t.rec and not t.rec.reported then
+                imgui.SameLine();
+                if imgui.SmallButton('Report##xihq_menugap') then M.toast = nil; M.open(t.rec); end
+            end
         end
+        imgui.End();
     end
-    imgui.End();
+    local ok, theme = pcall(require, 'modules.ui.theme');   -- XI:HQ's face, at its size (else ImGui's own)
+    if ok and theme.withFont and theme.font then theme.withFont(17, false, body); else body(); end
 end
 
 function M.drawToast()
