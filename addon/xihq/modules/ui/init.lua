@@ -405,6 +405,7 @@ function M.escPress(gamePiece, targeted)
     if cb and cb.endAssign and cb.endAssign('Esc') then return true, 'left the Hotbar Palette'; end
     if M.escape() then return true, 'closed a XIHQ window'; end
     if M.pieceAt and M.clock() - M.pieceAt < M.ESC_QUIET then
+        M.pieceAt = nil;   -- one Esc kept quiet, not every press (back from alt-tab, 3 more were lost)
         return false, 'to the game: a game piece just closed (no System menu)';
     end
     if not targeted and M.escMenu() then

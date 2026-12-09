@@ -1971,6 +1971,10 @@ test("Esc: the game's own pieces first (its menus, the command menu, its chat li
     t = t + 0.5;
     eq(ui.escPress(nil, false), false, 'then 0.5 s on: still no System menu');
     eq(ui.wm.isOpen('system'), false);
+    t = t + 0.3;
+    eq(ui.escPress(nil, false), true, 'the next: only one Esc is kept quiet');
+    eq(ui.wm.isOpen('system'), true, 'the System menu');
+    ui.wm.close('system');
     ui.clock = realClock;
     gamestate.engaged = wasEngaged;
 end);
