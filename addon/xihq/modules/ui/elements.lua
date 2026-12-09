@@ -7,16 +7,16 @@
 * "font    elfire" .. "font    eldark", DXT3 (flag 0xA1, laid out as lib/maps reads the zone maps). Their alpha
 * runs 0..8 (8 solid, as all the game's art): doubled here.
 *
-* In the XIV look, XIV's own where its import has them (tools/xivimport), by the drawn size (UI scale counts):
-* - M.BIG (20) px and over: Eureka's painted element art (ui/uld/EurekaElementalEdit, part list 3), which goes
-*   grainy and dim smaller;
-* - under that: XIV's element glyphs (ui/icon 060651 .. 060656, in the import's "Icons").
-* XIV has neither for Light or Dark, so those two stay XI's; so does any one an older import lacks.
+* In the XIV look, XIV's own where its import has them (tools/xivimport): Eureka's painted element art, cut tight
+* and made small by the importer at M.HQ_SIZES px (its "ElementsHQ": tools/xivimport/src/elementhq.rs); the
+* smallest size at least as big as the icon is drawn (UI scale counts). An import from before that: XIV's element
+* glyphs (ui/icon 060651 .. 060656, in the import's "Icons"). XIV has neither for Light or Dark, so those two
+* stay XI's; so does any one an import lacks.
 *
 * Drop-in art (none ships yet): PNGs in addons\xihq\icons\element\, used where present:
 * - fire.png .. dark.png (M.FILES): XI's eight redrawn, in place of the game's 16 x 16 ones (the classic look,
 *   and wherever XI's are drawn in the XIV look);
-* - xiv-light.png, xiv-dark.png (M.XIV_FILES): Light and Dark at M.BIG px and over in the XIV look.
+* - xiv-light.png, xiv-dark.png (M.XIV_FILES): Light and Dark in the XIV look, in Eureka's style.
 * Where the game's file can't be read either, a dot in the element's colour (widgets W.ELEMENT).
 *
 * Use: elements.draw(dl, x, y, size, e [, alpha]) at x, y (top left), size across; e is the game's id (0 Fire ..
@@ -29,8 +29,8 @@ M.FILE = 'ROM\\0\\1.DAT';
 M.IMAGES = { [0] = 'elfire', 'elice', 'elwind', 'elearth', 'elthunde', 'elwater', 'elholy', 'eldark' };
 M.NAMES = { [0] = 'Fire', 'Ice', 'Wind', 'Earth', 'Lightning', 'Water', 'Light', 'Dark' };
 M.XIV = { [0] = 60651, 60652, 60653, 60654, 60655, 60656 };   -- XIV's ui/icon ids (no Light, no Dark)
-M.EUREKA = { [0] = 2, 4, 6, 3, 1, 5 };   -- their parts in EurekaElementalEdit's part list 3
-M.BIG = 20;                              -- px drawn: Eureka's art from here, the glyphs under it
+-- the sizes the importer makes Eureka's art at (elementhq.rs SIZES): part lists of "ElementsHQ", Fire .. Water
+M.HQ_SIZES = { 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64 };
 M.FILES = { [0] = 'fire', 'ice', 'wind', 'earth', 'lightning', 'water', 'light', 'dark' };
 M.XIV_FILES = { [6] = 'xiv-light', [7] = 'xiv-dark' };
 local WORDS = { fire = 0, ice = 1, wind = 2, earth = 3, lightning = 4, thunder = 4, water = 5, light = 6, holy = 6,
@@ -159,9 +159,17 @@ local function dropIn(name)
     return ok and t or false;
 end
 
----Draws an element's icon at x, y (top left), size across (drawn pixels): in the XIV look XIV's (Eureka's art at
----M.BIG px and over, the glyphs under it), else XI's (a drop-in redraw, else the game's own), else a dot in its
----colour. False when e isn't an element.
+---The size of Eureka's art to draw at size px: the smallest made at least that big (the largest past them).
+function M.hqSize(size)
+    for _, n in ipairs(M.HQ_SIZES) do
+        if n >= size then return n; end
+    end
+    return M.HQ_SIZES[#M.HQ_SIZES];
+end
+
+---Draws an element's icon at x, y (top left), size across (drawn pixels): in the XIV look XIV's (Eureka's art
+---made small, else the glyphs), else XI's (a drop-in redraw, else the game's own), else a dot in its colour.
+---False when e isn't an element.
 function M.draw(dl, x, y, size, e, alpha)
     local id = M.id(e);
     if not id then return false; end
@@ -172,10 +180,8 @@ function M.draw(dl, x, y, size, e, alpha)
         return okX and drawn;
     end
     if theme.ready then
-        if size >= M.BIG then
-            if M.EUREKA[id] and piece({ 'EurekaElementalEdit', 3 }, M.EUREKA[id]) then return true; end
-            if image(dl, dropIn(M.XIV_FILES[id]), x, y, size, col) then return true; end
-        end
+        if M.XIV[id] and piece({ 'ElementsHQ', M.hqSize(size) }, id + 1) then return true; end
+        if image(dl, dropIn(M.XIV_FILES[id]), x, y, size, col) then return true; end
         if M.XIV[id] and piece({ 'Icons', M.XIV[id] }, 1) then return true; end
     end
     if image(dl, dropIn(M.FILES[id]), x, y, size, col) then return true; end

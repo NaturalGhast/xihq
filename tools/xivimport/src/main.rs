@@ -26,6 +26,7 @@
 
 mod cursors;
 mod detect;
+mod elementhq;
 mod padglyph;
 mod swap;
 mod timeline;
@@ -629,6 +630,12 @@ fn build(game: &Path, out: &Path, rest: &[String]) -> Result<String, String> {
             let _ = writeln!(lua, "      [{id}] = {{ {{ {}, 0, 0, {pw}, {ph} }}, }},", n + 1);
         }
         lua.push_str("    },\n  },\n");
+    }
+    // the element icons, made small from Eureka's painted art (elementhq.rs)
+    status("running", "Making the element icons...");
+    if let Some((part, size)) = elementhq::export(&mut res, &out) {
+        lua.push_str(&part);
+        textures.insert("ElementsHQ".to_string(), size);
     }
     lua.push_str("} }\n");
     let mut tl = String::from("-- Written by xihq-xivimport. Not part of XIHQ; never shipped.\nreturn {\n");
