@@ -3,8 +3,9 @@
 * (the conditions) beside it. The data: modules/ui/social.
 *
 *   Party Members  the party (windows/members' page).
-*   Friend List    PlayOnline's list, read from memory (modules/ui/friends): status, job, area, race; sorted,
-*                  filtered by name or online; click: target (when near); right-click: their menu.
+*   Friend List    PlayOnline's list, read from memory (modules/ui/friends): online or not; job, area, race
+*                  from a search for each online friend; sorted, filtered by name or online; click: target (when
+*                  near); right-click: their menu.
 *   Blacklist      the server's list, sorted and filtered by name; add by name or your target, remove.
 *   Player Search  the last search's results (the server lists 40 at most), each column sorts, filters on top
 *                  (a part of the name, job, area, seeking a party); or players near you. Hover: their search
@@ -450,11 +451,8 @@ end
 
 ---A friend's status: { text, colour }.
 function M.friendStatus(e)
-    local p = e.presence or 0;
-    if p == 2 or p == 4 then return { 'Online', theme.C.good }; end
-    if p == 3 then return { 'Away', theme.C.gold }; end
-    if p == 1 then return { 'Offline', theme.C.dim }; end
-    return { '?', theme.C.dim };
+    if e.online then return { 'Online', theme.C.good }; end
+    return { 'Offline', theme.C.dim };
 end
 
 local function friendCols(x, w)
@@ -472,9 +470,6 @@ end
 local function friendTip(e)
     local st = M.friendStatus(e);
     local lines = { { e.name, theme.C.title, 15, true }, { st[1], st[2], 13 } };
-    if e.char and e.char ~= '' and e.char:lower() ~= e.name:lower() then
-        lines[#lines + 1] = { 'Playing ' .. e.char, theme.C.text, 13 };
-    end
     if e.anon then lines[#lines + 1] = { 'Anonymous', theme.C.dim, 12 };
     else
         local j = M.jobText(e);
@@ -532,7 +527,7 @@ local function friendsPage(dl, x, y, w, h)
                 end
                 if hover then W.tip(friendTip(e)); end
             end
-            local who = (e.char and e.char ~= '') and e.char or e.name;
+            local who = e.name;
             if imgui.IsItemClicked(0) and M.targeting then
                 local idx = M.indexOf(who);
                 if idx ~= 0 then M.targeting.set(idx); end

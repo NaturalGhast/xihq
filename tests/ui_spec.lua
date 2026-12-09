@@ -4968,8 +4968,8 @@ test('Social: the Friend List tab draws the list from memory (status, job, area)
     W.textCentre = function (dl, x, y, t, ...) drawn[#drawn + 1] = tostring(t); return realCentre(dl, x, y, t, ...); end
     local function has(t) for _, d in ipairs(drawn) do if d == t then return true; end end return false; end
     local list = {
-        { name = 'Petpal', presence = 1 },
-        { name = 'Nyanell', presence = 2, char = 'Nyanell', mjob = 6, mlvl = 30, sjob = 13, slvl = 15, zone = 246, race = 7 },
+        { name = 'Petpal', online = false },
+        { name = 'Nyanell', online = true, mjob = 6, mlvl = 30, sjob = 13, slvl = 15, zone = 246, race = 7 },
     };
     friends.list = function () return list; end
     sw.V.tab = 2; ui.wm.open('social'); frames(2); noErrors();
@@ -5012,7 +5012,7 @@ test('Social: the footer counts stay clear of their notes (Player Search "Up to 
     eq(box.note[2] <= box.count[1], true, ('note ends %.1f, count starts %.1f'):format(box.note[2], box.count[1]));
     local friends = require('modules.ui.friends');
     local realList = friends.list;
-    friends.list = function () return { { name = 'Nyanell', presence = 2 } }; end
+    friends.list = function () return { { name = 'Nyanell', online = true } }; end
     box = {}; sw.V.tab = 2; frames(2); noErrors();
     eq(box.note[2] <= box.count[1], true, 'Friend List: "Online" clear of the count');
     ui.wm.close('social');
