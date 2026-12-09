@@ -779,6 +779,7 @@ frame = function (S)
         -- B with nothing left to cancel (modules/pad/wire): no cursor, Windows' or XIHQ's or ImGui's, until the mouse
         -- moves or clicks (modules/pad/nav mouseSeen)
         setKind(nil, nil, 'hidden by the pad');
+        M.wasFront = true;   -- (in front: going to the background later shows Windows' cursor again)
         local io = imgui.GetIO();
         if io and io.MouseDrawCursor then io.MouseDrawCursor = false; M.tookImgui = true; end
         hideOs();

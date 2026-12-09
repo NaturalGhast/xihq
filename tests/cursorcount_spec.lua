@@ -183,6 +183,24 @@ test('a cursor shown with no shape, nothing of XIHQ\'s drawn: the arrow back aft
     eq(sets <= 2, true, 'tried once or twice, not every 0.3 s (' .. sets .. ')');
 end);
 
+-- The pad's B hides the cursor (padHidden). Alt-Tab, back, Alt-Tab again: shown each time it goes to the background.
+test("hidden by the pad's B: Windows' cursor shown each time the window goes to the background", function ()
+    reset();
+    package.loaded['modules.ui.interact'] = package.loaded['modules.ui.interact'] or { enabled = true };
+    cursor.wasFront, cursor.padHidden = true, true;
+    cursor.frame({ enabled = true });
+    eq(count, -1, 'hidden by the pad');
+    count = count - 2;
+    for round = 1, 2 do
+        front = false; cursor.frame({ enabled = true });
+        eq(count, 0, 'the background, time ' .. round .. ': shown whole');
+        front = true; cursor.frame({ enabled = true });
+        eq(count, -1, 'back in front, still hidden by the pad');
+        count = count - 2;                   -- leftovers (the game's own hiding)
+    end
+    cursor.padHidden, cursor.wasFront = false, nil;
+end);
+
 test('/xihq cursor: one short line', function ()
     reset();
     count = -2;
