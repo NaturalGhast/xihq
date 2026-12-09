@@ -828,7 +828,10 @@ frame = function (S)
     -- XIHQ's own cursor: drawn whatever the game did with Windows' (a stock client may hide it, or give it no
     -- shape). The game's (ui.game_cursor): where the game hid it itself, hidden it stays.
     if not hideOs() and not own then return; end
-    M.drawCursor(imgui.GetForegroundDrawList(), kind, x, y, M.size(S));
+    local dl = imgui.GetForegroundDrawList();
+    local vc = package.loaded['modules.pad.vcursor'];   -- (the pad's cursor on: XIV's hand for the arrow)
+    if kind == 'arrow' and vc and vc.hand and vc.hand(dl, x, y, M.size(S)) then return; end
+    M.drawCursor(dl, kind, x, y, M.size(S));
 end
 
 ---XIHQ going (unload) or off: Windows' cursor back.

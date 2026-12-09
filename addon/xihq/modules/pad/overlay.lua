@@ -73,7 +73,6 @@ function M.shoulder(dl, x, cy, h, which, fam, theme, W, right, alpha)
     return w;
 end
 
----The hand, pointing right, its fingertip at tx, ty, h high: white with a dark edge.
 M.HAND = { 'Cursor', 1, 1 };   -- XIV's hand (the importer's: 64 x 64, pointing right)
 
 ---XIV's hand's poke (its timeline, 30 frames a second, 20 a loop): x in its 64 px at time now: -4 at frame 1,
@@ -83,6 +82,23 @@ function M.poke(now)
     if f < 2 then return -4 + 4 * (f - 1); end
     if f < 12 then return -4 * (f - 2) / 10; end
     return -4;
+end
+
+---XIV's hand turned 45 degrees (its timeline's second loop), pointing down and right, its fingertip at x, y, poking
+---along the diagonal; size: its picture's side. 'xiv' when drawn, nil when not imported (draw something else).
+function M.handTurned(dl, x, y, size, theme, now)
+    local tex, u0, v0, u1, v1 = nil, nil, nil, nil, nil;
+    if theme.raw then tex, u0, v0, u1, v1 = theme.raw(M.HAND); end
+    if not tex then return nil; end
+    local k = size / 64;
+    local o = M.poke(now) * k;
+    local c = math.cos(math.pi / 4);
+    local function at(px, py)   -- a point of the picture, from the fingertip (its right edge's middle), turned
+        return { x + o + (px - py) * c * k, y + o + (px + py) * c * k };
+    end
+    dl:AddImageQuad(tex.ptr, at(-64, -32), at(0, -32), at(0, 32), at(-64, 32), { u0, v0 }, { u1, v0 }, { u1, v1 },
+        { u0, v1 }, theme.white and theme.white() or 0xFFFFFFFF);
+    return 'xiv';
 end
 
 ---The hand, pointing right, its fingertip at tx, ty, h high: XIV's own, poking, where imported (now: the time,

@@ -25,10 +25,10 @@ M.INDENT = 33;                                 -- the list's text, in from its p
 
 -- XIV's gamepad main menu parts ({ ULD addon, list, part }: modules/ui/theme), once the importer has them; each
 -- drawn instead while nil or not imported.
--- (MainCross: the tab's blue ring, the chosen one's gold, the chosen row's soft orange glow, the gold "?". Its band
--- part is a vertical strip XIV turns: drawn here.)
-M.P = { band = nil, pill = { 'MainCross', 2, 1 }, pillOn = { 'MainCross', 2, 2 }, rowHi = { 'MainCross', 2, 5 },
-    help = { 'MainCross', 2, 6 } };
+-- (MainCross: the band's soft blue, the tab's blue ring, the chosen one's gold, the chosen row's soft orange glow,
+-- the gold "?"; shade: the strip's dark, dark in its middle along its length, laid across.)
+M.P = { band = { 'MainCross', 2, 4 }, pill = { 'MainCross', 2, 1 }, pillOn = { 'MainCross', 2, 2 },
+    rowHi = { 'MainCross', 2, 5 }, help = { 'MainCross', 2, 6 }, shade = { 'MainCross', 1, 1 } };
 M.RING = { 48, 44, 22 };   -- the rings' size at 100%, and the round ends kept as they are (a pill's ends)
 
 local GOLD = { 1.00, 0.84, 0.48 };
@@ -209,10 +209,17 @@ local function draw(win)
     end
     -- the strip under the title: a "?" and a line on the lit entry
     local sy0, sy1 = y0 + M.DESC_Y * s, y0 + (M.DESC_Y + M.DESC_H) * s;
-    dl:AddRectFilledMultiColor({ x0, sy0 }, { mid, sy1 }, theme.u32({ 0, 0, 0 }, 0.15), theme.u32({ 0, 0, 0 }, 0.6),
-        theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0.15));
-    dl:AddRectFilledMultiColor({ mid, sy0 }, { x1, sy1 }, theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0.15),
-        theme.u32({ 0, 0, 0 }, 0.15), theme.u32({ 0, 0, 0 }, 0.6));
+    local stex, su0, sv0, su1, sv1;
+    if M.P.shade and theme.raw then stex, su0, sv0, su1, sv1 = theme.raw(M.P.shade); end
+    if stex then   -- XIV's shade laid across: its length along the strip
+        dl:AddImageQuad(stex.ptr, { x0, sy0 }, { x1, sy0 }, { x1, sy1 }, { x0, sy1 }, { su0, sv0 }, { su0, sv1 },
+            { su1, sv1 }, { su1, sv0 }, theme.white());
+    else
+        dl:AddRectFilledMultiColor({ x0, sy0 }, { mid, sy1 }, theme.u32({ 0, 0, 0 }, 0.15), theme.u32({ 0, 0, 0 }, 0.6),
+            theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0.15));
+        dl:AddRectFilledMultiColor({ mid, sy0 }, { x1, sy1 }, theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0.15),
+            theme.u32({ 0, 0, 0 }, 0.15), theme.u32({ 0, 0, 0 }, 0.6));
+    end
     local e = cat.entries[M.row];
     if e then
         local r, qx, qy = 13 * s, px + 70 * s, (sy0 + sy1) / 2;

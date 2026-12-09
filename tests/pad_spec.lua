@@ -1433,6 +1433,30 @@ test("the hand: XIV's own picture where imported, poking right as its timeline d
     eq(ov.hand(dl, 100, 50, 25, th, 0), nil, 'not imported: drawn');
 end);
 
+test("the pad's cursor: XIV's hand turned 45 degrees for the arrow, its fingertip on the point, poking along the diagonal; the arrow as ever when off or not imported", function ()
+    local ov = require('modules.pad.overlay');
+    local quad;
+    local dl = setmetatable({ AddImageQuad = function (_, _, a, b, c, d) quad = { a, b, c, d }; end },
+        { __index = function () return function () end; end });
+    local th = { raw = function (ref) if ref == ov.HAND then return { ptr = 1 }, 0, 0, 1, 1; end end,
+        white = function () return 0; end };
+    eq(ov.handTurned(dl, 200, 100, 64, th, 1 / 30), 'xiv');
+    local tip = { (quad[2][1] + quad[3][1]) / 2, (quad[2][2] + quad[3][2]) / 2 };
+    near(tip[1], 200, 'the fingertip on the point (poked out)', 1e-9); near(tip[2], 100, nil, 1e-9);
+    local back = { (quad[1][1] + quad[4][1]) / 2, (quad[1][2] + quad[4][2]) / 2 };
+    near(back[1] - tip[1], back[2] - tip[2], 'pointing along the diagonal', 1e-9);
+    eq(back[1] < tip[1], true, 'the hand up and left of the point, pointing down and right');
+    ov.handTurned(dl, 200, 100, 64, th, 0);
+    local tip0 = { (quad[2][1] + quad[3][1]) / 2, (quad[2][2] + quad[3][2]) / 2 };
+    near(tip0[1], 196, 'drawn back 4 px each way', 1e-9); near(tip0[2], 96, nil, 1e-9);
+    eq(ov.handTurned(dl, 200, 100, 64, { raw = function () end }, 0), nil, 'not imported');
+    local vc = require('modules.pad.vcursor');
+    local wasOn = vc.on;
+    vc.on = false;
+    eq(vc.hand(dl, 1, 1, 24), false, 'off: the arrow');
+    vc.on = wasOn;
+end);
+
 test("the pad's Main Menu draws as XIV's controller one: the categories as pills across the band, the chosen raised; its entries one scrolling column, the lit one under the band", function ()
     local realImgui = package.loaded['imgui'];
     local pm = require('modules.ui.windows.padmenu');

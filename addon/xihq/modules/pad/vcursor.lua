@@ -120,6 +120,16 @@ function M.frame(ax, pressed, released)
     end
 end
 
+---While on: the mouse cursor's arrow drawn as XIV's hand, turned, its fingertip on the point (modules/ui/cursor
+---asks; h: the arrow's height). False: the arrow as ever (off, or XIV's hand not imported).
+function M.hand(dl, x, y, h)
+    if not M.on then return false; end
+    local okO, ov = pcall(require, 'modules.pad.overlay');
+    local okT, theme = pcall(require, 'modules.ui.theme');
+    if not (okO and okT and ov.handTurned) then return false; end
+    return ov.handTurned(dl, x, y, h * 2, theme, M.sys.now()) == 'xiv';
+end
+
 ---The cursor's place as the pad keeps it (tests).
 function M.pos() return pos and pos[1], pos and pos[2]; end
 
