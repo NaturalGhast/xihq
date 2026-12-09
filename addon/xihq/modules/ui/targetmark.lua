@@ -379,7 +379,7 @@ end
 -- NPC dressed as one, 2 a model (every monster, a Moogle, a chocobo), 3 a door ("Door:Chocobo Stables"); 4 is
 -- taken for a lift (not seen yet).
 M.OBJECT_TYPES = { [3] = true, [4] = true };
-M.OBJECT_ARROW = 0.16;   -- the arrow's width, yalms (people: about twice that)
+M.ARROW_W = 0.16;   -- every arrow's size (half its width), yalms: smaller far off, at least 5 and at most 18 pixels
 M.OBJECT_GAP = 0.08;     -- yalms between the arrow's point and the thing's
 M.OBJECT_PULL = 0.5;     -- yalms toward the camera the wall test looks from (the point is on its own face)
 M.OBJECT_LOCK = 0.3;     -- the lock ring's radius, yalms
@@ -423,6 +423,12 @@ function M.anchor(e, idx, t)
         a.dx, a.dy, a.up = mx, my, mu;
     end
     return e.x + a.dx, e.y + a.dy, e.z - a.up;
+end
+
+---The arrow's half width in pixels at kx pixels a yalm (times the size setting).
+function M.arrowWidth(kx)
+    local s = theme.s;
+    return math.max(5 * s, math.min(18 * s, M.ARROW_W * kx)) * M.size();
 end
 
 ---Whether e is a thing (a door, a lift, a ??? not drawn), not someone standing on the ground.
@@ -1222,9 +1228,9 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         end
     end
     if opts.arrow then
-        local size = M.size();
-        -- sized and placed by the target's size on screen: just over the head, near or far
-        local w = math.max(7 * s, math.min(30 * s, 0.32 * k)) * size;
+        -- the same size for everyone and everything (smaller far off); placed where the game puts its own
+        local _, _, fw0 = project(cam, e.x, e.z, e.y);
+        local w = M.arrowWidth(M.across(cam, fw0) or k);
         local bob = math.sin(t * 2.4) * 0.15 * w;
         local gx, gy, gz = M.anchor(e, opts.idx, t);
         local ax, az, ay = e.x, e.z - h - M.CLEAR, e.y;
@@ -1302,7 +1308,7 @@ function M.markObject(dl, cam, project, e, opts, t, sw, sh)
     local a = opts.alpha * M.fade('arrow' .. key, t, M.sys.hidden, cam, tx, tz, ty);
     local drawn = false;
     if opts.arrow and a > 0.02 then
-        local w = math.max(5 * s, math.min(18 * s, M.OBJECT_ARROW * kx)) * M.size();
+        local w = M.arrowWidth(kx);
         local bob = math.sin(t * 2.4) * 0.15 * w;
         local ax, ay = px, py - M.OBJECT_GAP * kx + bob;
         if not M.xivArrow(dl, ax, ay, w, tint, a, covers, pw, opts.kind == 'sub') then

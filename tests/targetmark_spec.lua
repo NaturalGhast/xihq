@@ -259,6 +259,15 @@ test("the arrow's point is where the game puts its own arrow, held still; else t
     eq(M.drawn, 1, 'the fallback still draws');
 end);
 
+test('every arrow one size: 0.16 yalms, 5 to 18 pixels, times the size setting', function ()
+    reset();
+    ok(math.abs(M.arrowWidth(60) - 9.6) < 1e-9, 'at 60 pixels a yalm');
+    eq(M.arrowWidth(1000), 18, 'near: at most');
+    eq(M.arrowWidth(1), 5, 'far: at least');
+    reset({ target_mark_size = 2 });
+    ok(math.abs(M.arrowWidth(60) - 19.2) < 1e-9, 'the size setting multiplies it');
+end);
+
 test('a ??? the game does not draw: targeted, it still gets an arrow at its point', function ()
     reset();
     world[12] = { x = 0.5, y = 8, z = -0.5, spawn = 0x02, size = 0, hitbox = 0, race = 0, type = 0, name = '???' };
