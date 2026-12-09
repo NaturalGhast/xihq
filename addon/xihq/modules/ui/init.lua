@@ -494,8 +494,13 @@ function M.windowCursor()
     -- not while XIHQ draws its own arrow: Windows' is hidden then by XIHQ, not the game; taking it for the game's
     -- hiding, ImGui's cursor came and XIHQ's gave way to it, every other frame (a flashing cursor, 2026-12-08)
     local okD, drawing = pcall(function () return require('modules.ui.cursor').drawing(); end);
+    -- nor with XIHQ's own cursor (the default): it draws one over its windows where the game hid Windows' (cursor.lua).
+    -- ImGui's turned on there made XIHQ's give way to it, so XIHQ's never came back while Windows' stayed hidden (on
+    -- loading XIHQ, the game's cursor had no shape): ImGui's arrow, dropped and drawn again with each click, until a
+    -- click showed Windows' (a tester, 2026-12-09)
+    local okO, own = pcall(function () return require('modules.ui.cursor').own(M.S); end);
     local want = M.shown() and wm.anyOpen() and not M.buttonHeld() and not (choice and choice.cursorShown())
-        and not (okF and front == false) and not (okD and drawing == true);
+        and not (okF and front == false) and not (okD and drawing == true) and not (okO and own == true);
     want = want and true or false;
     if want == M.drawsCursor then return; end
     M.drawsCursor = want;

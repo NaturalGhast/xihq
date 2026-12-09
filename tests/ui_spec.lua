@@ -7797,6 +7797,12 @@ test('cursor: the game hides it over an open XIHQ window (a shop from its keeper
     local frontWas, front = csys.front, true;
     csys.front = function () return front; end
     ui.wm.open('inventory');
+    -- XIHQ's own cursor (the default): never ImGui's, XIHQ's cursor module draws one there (cursor.lua)
+    local gcWas = rawget(ui.S, 'game_cursor');
+    rawset(ui.S, 'game_cursor', nil);
+    ui.windowCursor();
+    eq(io.MouseDrawCursor == true, false, "XIHQ's own cursor: not ImGui's");
+    rawset(ui.S, 'game_cursor', true);   -- the game's cursor (a cursor mod): ImGui's where the game hid it
     ui.windowCursor();
     eq(io.MouseDrawCursor, true, 'drawn by XIHQ');
     front = false;                                   -- Alt-Tab: ImGui draws nothing there; Windows' arrow
@@ -7814,6 +7820,7 @@ test('cursor: the game hides it over an open XIHQ window (a shop from its keeper
     ui.windowCursor();
     eq(io.MouseDrawCursor, false, 'no window: Windows\' again');
     choice.cursorShown, ui.buttonHeld = shownWas, heldWas;
+    rawset(ui.S, 'game_cursor', gcWas);
     csys.front = frontWas;
     rawset(imgui, 'GetIO', realIO);
 end);
@@ -7834,12 +7841,12 @@ test("cursor: over an open XIHQ window, XIHQ's arrow and ImGui's don't take turn
     rawset(imgui, 'GetForegroundDrawList', function ()
         return setmetatable({}, { __index = function () return function () drawn = drawn + 1; end; end }); end);
     rawset(imgui, 'GetMouseCursor', function () return 0; end);
-    local count = 0;
+    local count, t = 0, 0;
     local sysWas = cursor.sys;
     cursor.sys = {
         showing = function () return count >= 0; end,
         show = function (on) count = count + (on and 1 or -1); return count; end,
-        now = function () return 0; end,
+        now = function () return t; end,
         front = function () return true; end,
         busy = function () return nil; end,
         windowThread = function () return true; end,
@@ -7851,34 +7858,40 @@ test("cursor: over an open XIHQ window, XIHQ's arrow and ImGui's don't take turn
     choice.cursorShown = function () return count >= 0; end   -- GetCursorInfo: shown with a shape
     ui.buttonHeld = function () return false; end
     ui.wm.open('character');
-    local flips, hides, lastD, lastC = 0, 0, nil, nil;
-    for i = 1, 30 do
-        ui.windowCursor();
-        cursor.frame({ enabled = true });
-        if i > 2 then
-            if io.MouseDrawCursor ~= lastD then flips = flips + 1; end
-            if count ~= lastC then hides = hides + 1; end
+    local ok, err = pcall(function ()
+        local flips, hides, lastD, lastC = 0, 0, nil, nil;
+        for i = 1, 30 do
+            ui.windowCursor();
+            cursor.frame({ enabled = true });
+            if i > 2 then
+                if io.MouseDrawCursor ~= lastD then flips = flips + 1; end
+                if count ~= lastC then hides = hides + 1; end
+            end
+            lastD, lastC = io.MouseDrawCursor, count;
         end
-        lastD, lastC = io.MouseDrawCursor, count;
-    end
-    eq(flips, 0, "ImGui's cursor asked for and dropped");
-    eq(hides, 0, "Windows' shown and hidden");
-    eq(io.MouseDrawCursor, false, "XIHQ's arrow, not ImGui's");
-    eq(count, -1, "Windows' hidden by XIHQ");
-    eq(drawn > 0, true, "XIHQ's arrow drawn");
-    -- the game hiding it in an event, a XIHQ window open: XIHQ's gives way, ImGui's draws it, steadily
-    cursor.sys.busy = function () return 'event'; end
-    cursor.frame({ enabled = true });
-    eq(count, 0, "XIHQ's step given back");
-    count = -1;                                          -- the game hides it
-    flips = 0; lastD = nil;
-    for i = 1, 10 do
-        ui.windowCursor();
+        eq(flips, 0, "ImGui's cursor asked for and dropped");
+        eq(hides, 0, "Windows' shown and hidden");
+        eq(io.MouseDrawCursor, false, "XIHQ's arrow, not ImGui's");
+        eq(count, -1, "Windows' hidden by XIHQ");
+        eq(drawn > 0, true, "XIHQ's arrow drawn");
+        -- the game hiding it in an event, a XIHQ window open: XIHQ's step given back; the game hid it: XIHQ draws the
+        -- shape ImGui asks for (never ImGui's own with XIHQ's cursor), steadily
+        cursor.sys.busy = function () return 'event'; end
         cursor.frame({ enabled = true });
-        if i > 2 and io.MouseDrawCursor ~= lastD then flips = flips + 1; end
-        lastD = io.MouseDrawCursor;
-    end
-    eq(io.MouseDrawCursor, true, "the game hid it: ImGui's"); eq(flips, 0, 'steady');
+        eq(count, 0, "XIHQ's step given back");
+        count = -1;                                          -- the game hides it
+        flips = 0; lastD = nil;
+        for i = 1, 40 do
+            t = t + 1 / 60;
+            drawn = 0;
+            ui.windowCursor();
+            cursor.frame({ enabled = true });
+            if i > 2 and io.MouseDrawCursor ~= lastD then flips = flips + 1; end
+            lastD = io.MouseDrawCursor;
+        end
+        eq(io.MouseDrawCursor, false, "the game hid it: not ImGui's"); eq(flips, 0, 'steady');
+        eq(drawn > 0, true, 'XIHQ draws one');
+    end);
     ui.wm.close('character');
     ui.windowCursor();
     cursor.unload();
@@ -7886,6 +7899,68 @@ test("cursor: over an open XIHQ window, XIHQ's arrow and ImGui's don't take turn
     choice.cursorShown, ui.buttonHeld = shownWas, heldWas;
     for k, v in pairs(saved) do rawset(imgui, k, v); end
     cursor.CALM = calmWas;
+    if not ok then error(err, 0); end
+end);
+
+-- A tester: "First time after typing /xihq it draws the windows cursor, so my first clicks have that weird image
+-- shifting. But after that its fine." XIHQ loaded with Windows' cursor hidden (no shape) and a XIHQ window open:
+-- ImGui's arrow came on, XIHQ's gave way to it, and each click dropped and drew it again until one showed Windows'.
+test("cursor: loaded with Windows' hidden and a XIHQ window open: XIHQ's at once, clicks change nothing", function ()
+    local imgui = require('imgui');
+    local cursor = require('modules.ui.cursor');
+    local saved = { GetIO = rawget(imgui, 'GetIO'), GetMousePos = rawget(imgui, 'GetMousePos'),
+        GetForegroundDrawList = rawget(imgui, 'GetForegroundDrawList'), GetMouseCursor = rawget(imgui, 'GetMouseCursor') };
+    local io = { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = false, MouseDrawCursor = false };
+    local drawn = 0;
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return 500, 400; end);
+    rawset(imgui, 'GetForegroundDrawList', function ()
+        return setmetatable({}, { __index = function () return function () drawn = drawn + 1; end; end }); end);
+    rawset(imgui, 'GetMouseCursor', function () return 0; end);
+    local count, t, held = -1, 0, false;   -- hidden as XIHQ loads (the game's doing)
+    local sysWas = cursor.sys;
+    cursor.sys = {
+        showing = function () return count >= 0; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        now = function () return t; end,
+        front = function () return true; end,
+        busy = function () return nil; end,
+        windowThread = function () return true; end,
+        cursorsFile = function () return 'Z:/nowhere/cursors.lua'; end,
+    };
+    cursor.onWindowThread, cursor.want, cursor.hid, cursor.wasFront = true, false, false, true;
+    cursor.owner, cursor.ownerAt, cursor.ownerWant = 'windows', nil, nil;
+    ui.drawsCursor = false;   -- as XIHQ loads
+    local choice = require('modules.ui.windows.talk').choice;
+    local shownWas, heldWas = choice.cursorShown, ui.buttonHeld;
+    choice.cursorShown = function () return count >= 0; end
+    ui.buttonHeld = function () return held; end
+    local gcWas = rawget(ui.S, 'game_cursor');
+    rawset(ui.S, 'game_cursor', nil);
+    ui.wm.open('character');
+    local ok, err = pcall(function ()
+        local imguiOn, missing = 0, 0;
+        for i = 1, 120 do
+            t = t + 1 / 60;
+            held = (i > 30 and i % 20 < 6);   -- clicks
+            drawn = 0;
+            ui.windowCursor();
+            cursor.frame({ enabled = true });
+            if io.MouseDrawCursor then imguiOn = imguiOn + 1; end
+            if drawn == 0 then missing = missing + 1; end
+        end
+        eq(imguiOn, 0, "ImGui's cursor never on");
+        eq(missing, 0, "XIHQ's drawn every frame, the first one too");
+        eq(count < 0, true, "Windows' stays hidden");
+    end);
+    ui.wm.close('character');
+    ui.windowCursor();
+    rawset(ui.S, 'game_cursor', gcWas);
+    cursor.unload();
+    cursor.sys = sysWas;
+    choice.cursorShown, ui.buttonHeld = shownWas, heldWas;
+    for k, v in pairs(saved) do rawset(imgui, k, v); end
+    if not ok then error(err, 0); end
 end);
 
 test('hotbars: pages, as FFXIV: a bar with paging steps through the sets, its keys use the set it shows', function ()
