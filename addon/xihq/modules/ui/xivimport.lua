@@ -9,18 +9,12 @@
 * client into Ashita\config\addons\xihq\xiv. Nothing from FFXIV is part of XIHQ.
 --]]
 
-local ffi = require('ffi');
-
 local M = {
     STALE = 15 * 60,   -- a run that has said nothing this long has stopped (the game closed, the PC slept)
     POLL  = 0.5,       -- seconds between reads of the status file
     job   = nil,       -- the run started from here: { started = time }
     applied = nil,     -- the time of the last finished import whose look is loaded
 };
-
-pcall(ffi.cdef, [[
-    void* ShellExecuteA(void* hwnd, const char* op, const char* file, const char* params, const char* dir, int show);
-]]);
 
 local function noSlash(p) return (tostring(p or ''):gsub('[\\/]+$', '')); end
 
@@ -38,15 +32,29 @@ M.onDone = function ()
     pcall(function () require('modules.ui.cursor').reload(); end);   -- XIV's cursors, read again
 end
 
----Starts a program hidden, without waiting for it. Returns true, or false and why.
+---Starts a program hidden, without waiting for it, nor for Windows to start it (lib/update's spawn: an
+---antivirus checking it could hold the game). Returns true, or false and why.
+M.launched = {};
 function M.launch(file, params)
-    local okL, shell = pcall(ffi.load, 'shell32');
-    if not okL then return false, 'shell32 not loaded'; end
-    local ok, r = pcall(shell.ShellExecuteA, nil, 'open', file, params, nil, 0);   -- 0: SW_HIDE
-    if not ok then return false, tostring(r); end
-    local code = tonumber(ffi.cast('intptr_t', r)) or 0;
-    if code <= 32 then return false, 'Windows would not start it (error ' .. code .. ')'; end
+    local h, why = require('lib.update').spawn(file, params or '');
+    if not h then return false, why; end
+    M.launched[#M.launched + 1] = h;
     return true;
+end
+
+-- programs started here that have ended are let go; one Windows wouldn't start is kept as M.launchError
+local function reap()
+    if #M.launched == 0 then return; end
+    local up = require('lib.update');
+    for i = #M.launched, 1, -1 do
+        local h = M.launched[i];
+        local code = up.poll(h);
+        if code ~= nil then
+            if code == up.NOT_STARTED then M.launchError = "Windows wouldn't start the importer (antivirus?)."; end
+            pcall(up.close, h);
+            table.remove(M.launched, i);
+        end
+    end
 end
 
 ---The status file's text as { state = 'running' | 'done' | 'failed', at = unix time, message = text }.
@@ -84,8 +92,10 @@ end
 ---How the import stands: { state, message } (state: 'none', 'running', 'done', 'failed'). Loads the new
 ---look once a run finishes (one started here, or the importer run by hand while the game is up).
 function M.status()
+    pcall(reap);
     local st, now = read(), M.now();
     local job = M.job;
+    if job and M.launchError then return { state = 'failed', message = M.launchError }; end
     if M.applied == nil then
         -- what was there when XIHQ loaded is already loaded
         M.applied = (st and st.state == 'done') and st.at or 0;
@@ -123,6 +133,7 @@ function M.start(gameDir)
     if not M.exists(program) then return false, 'missing'; end
     local dir = M.cleanDir(gameDir);
     local params = ('--status "%s" "%s" "%s"'):format(M.statusFile(), dir ~= '' and dir or 'auto', M.output());
+    M.launchError = nil;
     local ok, err = M.launch(program, params);
     if not ok then return false, err; end
     M.job, lastAt = { started = M.now() }, nil;

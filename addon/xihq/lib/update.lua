@@ -1,7 +1,8 @@
 --[[
 * XIHQ - updates from GitHub's releases of NaturalGhast/xihq.
 *
-* Nothing here touches the network itself, or waits. The importer program XIHQ ships
+* Nothing here touches the network itself, or waits, not even for Windows to start the program (lib/offthread:
+* an antivirus checking it can take minutes). The importer program XIHQ ships
 * (tools\xihq-xivimport.exe --update, tools/xivimport/src/update.rs) does the HTTPS, the checksum and the unzip,
 * hidden, as its own process; this only starts it and looks at it (and its status file) a few times a second.
 * So a slow or missing network never holds up a frame, on Windows or under Wine/Proton.
@@ -24,7 +25,7 @@ local M = {
     DAY      = 24 * 60 * 60,
     DELAY    = 20,      -- seconds after load before the daily check
     POLL     = 0.25,    -- seconds between looks at a running program
-    LIMIT    = { check = 60, fetch = 300 },   -- seconds a run may take before it's stopped
+    LIMIT    = { check = 60, fetch = 300, start = 30 },   -- seconds a run (or Windows starting it) may take
     REQUIRED = { 'xihq.lua', 'tools/xihq-xivimport.exe' },
     job      = nil,     -- the program running: { kind, proc, started, manual, rel, install }
     ready    = nil,     -- an update unpacked and checked, waiting to go in (auto: until you're not busy)
@@ -246,7 +247,10 @@ M.busy = function ()
     return ok and r == true;
 end
 
--- the program, started hidden; looked at without waiting
+-- the program, started hidden; looked at without waiting. CreateProcessA itself runs on a thread of its own
+-- (lib/offthread): an antivirus checking a program it hasn't seen holds that call, seconds or minutes, and on
+-- the game's thread that was a frozen game.
+M.NOT_STARTED = -2;   -- M.poll's answer when Windows wouldn't start the program
 local ffi;
 local function cdefs()
     if ffi then return ffi; end
@@ -255,41 +259,67 @@ local function cdefs()
         [[typedef struct { uint32_t cb; char* r1; char* desktop; char* title; uint32_t x, y, w, h, cx, cy, fill, flags;
             uint16_t show, r2; void* r3; void* hin; void* hout; void* herr; } xihq_up_SI;]],
         'typedef struct { void* process; void* thread; uint32_t pid; uint32_t tid; } xihq_up_PI;',
-        'int xihq_up_CreateProcessA(const char* app, char* cmd, void* pa, void* ta, int inherit, uint32_t flags, void* env, const char* dir, xihq_up_SI* si, xihq_up_PI* pi) __asm__("CreateProcessA");',
         'uint32_t xihq_up_WaitForSingleObject(void* h, uint32_t ms) __asm__("WaitForSingleObject");',
         'int xihq_up_GetExitCodeProcess(void* h, uint32_t* code) __asm__("GetExitCodeProcess");',
         'int xihq_up_TerminateProcess(void* h, uint32_t code) __asm__("TerminateProcess");',
         'int xihq_up_CloseHandle(void* h) __asm__("CloseHandle");',
-        'uint32_t xihq_up_GetLastError(void) __asm__("GetLastError");',
     }) do pcall(ffi.cdef, d); end
     return ffi;
 end
 
----Starts program with the arguments (each quoted), hidden. Returns a handle, or nil and why.
+---Starts program with the arguments (each quoted; a string: the rest of the command line as it is), hidden,
+---without waiting for Windows to start it. Returns a handle for M.poll, or nil and why.
 M.spawn = function (program, args)
-    local f = cdefs();
+    local f, ot = cdefs(), require('lib.offthread');
     local parts = { '"' .. program .. '"' };
-    for _, a in ipairs(args) do parts[#parts + 1] = '"' .. tostring(a) .. '"'; end
-    local line = table.concat(parts, ' ');
-    local si, pi = f.new('xihq_up_SI'), f.new('xihq_up_PI');
-    si.cb, si.flags, si.show = f.sizeof('xihq_up_SI'), 1, 0;   -- STARTF_USESHOWWINDOW, SW_HIDE
-    local buf = f.new('char[?]', #line + 1, line);
-    if f.C.xihq_up_CreateProcessA(program, buf, nil, nil, 0, 0x08000000, nil, nil, si, pi) == 0 then   -- CREATE_NO_WINDOW
-        return nil, 'Windows error ' .. tostring(f.C.xihq_up_GetLastError());
+    if type(args) == 'string' then parts[2] = args; else
+        for _, a in ipairs(args) do parts[#parts + 1] = '"' .. tostring(a) .. '"'; end
     end
-    f.C.xihq_up_CloseHandle(pi.thread);
-    return pi.process;
+    local job = ot.new();
+    local app, line = ot.str(job, program), ot.str(job, table.concat(parts, ' '));
+    local si, pi = ot.mem(job, f.sizeof('xihq_up_SI')), ot.mem(job, f.sizeof('xihq_up_PI'));
+    if not app or not line or not si or not pi then ot.free(job); return nil, 'out of memory'; end
+    si, pi = f.cast('xihq_up_SI*', si), f.cast('xihq_up_PI*', pi);
+    si.cb, si.flags, si.show = f.sizeof('xihq_up_SI'), 1, 0;   -- STARTF_USESHOWWINDOW, SW_HIDE
+    local ok, why = ot.go(job, 'kernel32.dll', 'CreateProcessA',
+        { app, line, 0, 0, 0, 0x08000000, 0, 0, si, pi });   -- CREATE_NO_WINDOW
+    if not ok then ot.free(job); return nil, why; end
+    return { job = job, pi = pi };
 end
----nil while it runs, else its exit code.
+---True while Windows is still starting it.
+M.starting = function (h) return type(h) == 'table' and h.job ~= nil; end
+---nil while it starts or runs, else its exit code (M.NOT_STARTED: it never started; h.err: Windows' error).
 M.poll = function (h)
-    local f = cdefs();
-    if f.C.xihq_up_WaitForSingleObject(h, 0) ~= 0 then return nil; end
+    local f, ot = cdefs(), require('lib.offthread');
+    if h.job then
+        local r, err = ot.result(h.job);
+        if r == nil then return nil; end
+        if r ~= 0 then
+            h.proc = h.pi.process;
+            f.C.xihq_up_CloseHandle(h.pi.thread);
+            if h.killed then f.C.xihq_up_TerminateProcess(h.proc, 1); end
+        else
+            h.err = err;
+        end
+        ot.free(h.job);
+        h.job, h.pi = nil, nil;
+    end
+    if not h.proc then return M.NOT_STARTED; end
+    if f.C.xihq_up_WaitForSingleObject(h.proc, 0) ~= 0 then return nil; end
     local code = f.new('uint32_t[1]');
-    f.C.xihq_up_GetExitCodeProcess(h, code);
+    f.C.xihq_up_GetExitCodeProcess(h.proc, code);
     return tonumber(code[0]);
 end
-M.kill  = function (h) local f = cdefs(); f.C.xihq_up_TerminateProcess(h, 1); end
-M.close = function (h) local f = cdefs(); f.C.xihq_up_CloseHandle(h); end
+---Stops it (still starting: once it has started).
+M.kill = function (h)
+    if h.job then h.killed = true; return; end
+    if h.proc then local f = cdefs(); f.C.xihq_up_TerminateProcess(h.proc, 1); end
+end
+---Lets go of it (still starting: left to finish by itself).
+M.close = function (h)
+    if h.job then require('lib.offthread').free(h.job); h.job, h.pi = nil, nil; return; end
+    if h.proc then local f = cdefs(); f.C.xihq_up_CloseHandle(h.proc); h.proc = nil; end
+end
 
 -- ---------------------------------------------------------------- places
 
@@ -339,14 +369,17 @@ function M.why(st, code)
     if kind == 'zip' then return 'the zip could not be read.'; end
     if kind == 'disk' then return 'could not write ' .. rest; end
     if st and st.state == 'failed' and msg ~= '' then return msg; end
+    if code == M.NOT_STARTED then return "the updater didn't start (antivirus?)."; end
     return ('the updater stopped (%s).'):format(code and ('exit ' .. tostring(code)) or 'no status');
 end
 
 -- ---------------------------------------------------------------- running the program
 
-local function fail(manual, msg)
+---hard: the update can't go on (says to get the zip instead).
+local function fail(manual, msg, hard)
     M.lastError = msg;
-    if manual then M.say('Update: ' .. msg); end
+    if not manual then return; end
+    M.say(hard and ('Update failed: %s Download the zip from GitHub instead.'):format(msg) or ('Update: ' .. msg));
 end
 
 local function start(kind, args, extra)
@@ -370,7 +403,7 @@ function M.check(manual, install)
     if not ok then
         M.state.next = M.now() + M.DAY;
         pcall(M.saveState);
-        fail(manual, err);
+        fail(manual, err, true);
     end
     return ok;
 end
@@ -381,7 +414,7 @@ function M.fetch(rel, manual)
     if M.importing() then fail(manual, 'an import is running. Try after it.'); return false; end
     local ok, err = start('fetch', { rel.zip, rel.sha, noSlash(M.work()), noSlash(M.addonDir()) },
         { manual = manual, rel = rel });
-    if not ok then fail(manual, err); return false; end
+    if not ok then fail(manual, err, true); return false; end
     if manual then M.say(('Downloading %s...'):format(rel.version)); end
     return true;
 end
@@ -393,13 +426,13 @@ local function checked(job, st, code)
         local reset = st and tonumber((st.message or ''):match('^rate%s+(%d+)'));
         M.state.next = now + ((reset and reset > now) and (reset - now + 60) or 60 * 60);
         pcall(M.saveState);
-        return fail(job.manual, 'check failed: ' .. why);
+        return fail(job.manual, why, true);
     end
     local okD, list = pcall(M.decode, M.fs.read(wf('releases.json')) or '');
     if not okD or type(list) ~= 'table' then
         M.state.next = now + 60 * 60;
         pcall(M.saveState);
-        return fail(job.manual, "check failed: GitHub's answer could not be read.");
+        return fail(job.manual, "GitHub's answer could not be read.", true);
     end
     local rel = M.pick(list, M.current, M.settings.prerelease ~= false);
     M.available = rel;
@@ -419,14 +452,14 @@ local function checked(job, st, code)
 end
 
 local function fetched(job, st, code)
-    if not st or st.state ~= 'done' then return fail(true, M.why(st, code)); end
+    if not st or st.state ~= 'done' then return fail(true, M.why(st, code), true); end
     local rel = job.rel;
     if not M.hashOk(M.fs.read(wf('download\\update.zip.sha256')), st.message) then
-        return fail(true, M.why({ state = 'failed', message = 'hash' }));
+        return fail(true, M.why({ state = 'failed', message = 'hash' }), true);
     end
     local staged = M.parseList(M.fs.read(wf('staging.txt')));
     local ok, why = M.checkStaged(staged, M.fs.read(wf('staging\\xihq.lua')), rel.version);
-    if not ok then return fail(true, why .. '. Nothing changed.'); end
+    if not ok then return fail(true, why .. '. Nothing changed.', true); end
     M.ready = { rel = rel, staged = staged, current = M.parseList(M.fs.read(wf('current.txt'))) or {}, manual = job.manual };
     if job.manual then M.apply(); end
 end
@@ -513,14 +546,18 @@ function M.tick()
         if t - job.lastPoll < M.POLL then return; end
         job.lastPoll = t;
         local code = M.poll(job.proc);
+        local late;
         if code == nil then
-            if t - job.started <= (M.LIMIT[job.kind] or 120) then return; end
+            -- Windows still starting it this long (an antivirus holding it) counts the same as a run too long
+            local starting = M.starting(job.proc);
+            if t - job.started <= (starting and M.LIMIT.start or M.LIMIT[job.kind] or 120) then return; end
+            late = starting and "the updater didn't start in time (antivirus?)." or 'net timed out';
             pcall(M.kill, job.proc);
             code = -1;
         end
         pcall(M.close, job.proc);
         M.job = nil;
-        local st = code ~= -1 and M.parseStatus(M.fs.read(wf('status.txt'))) or { state = 'failed', message = 'net timed out' };
+        local st = code ~= -1 and M.parseStatus(M.fs.read(wf('status.txt'))) or { state = 'failed', message = late };
         if job.kind == 'check' then checked(job, st, code) else fetched(job, st, code); end
         return;
     end

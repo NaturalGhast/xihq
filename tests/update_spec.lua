@@ -13,6 +13,7 @@ end
 
 package.loaded['lib.update'] = nil;
 local up = require('lib.update');
+local realSpawn, realPoll, realKill, realClose = up.spawn, up.poll, up.kill, up.close;
 
 -- ---------------------------------------------------------------- versions
 
@@ -451,6 +452,137 @@ test('slash: switches and the usage line', function ()
     eq(s.check, false);
     up.slash({ '/xihq', 'update', 'what' });
     eq(said_has('Usage: /xihq update'), true);
+end);
+
+-- ---------------------------------------------------------------- the program started off the game's thread
+
+-- lib/offthread stood in: memory is Lua's, the call never runs by itself
+local function fakeOt()
+    local ffi = require('ffi');
+    local ot = { keep = {}, calls = {}, freed = 0 };
+    function ot.new() return { mem = {} }; end
+    function ot.mem(job, n) local b = ffi.new('uint8_t[?]', n); ot.keep[#ot.keep + 1] = b; return ffi.cast('void*', b); end
+    function ot.str(job, s) local b = ffi.new('char[?]', #s + 1, s); ot.keep[#ot.keep + 1] = b; return ffi.cast('void*', b); end
+    function ot.go(job, dll, name, args)
+        ot.calls[#ot.calls + 1] = { dll = dll, name = name, args = args };
+        job.running = true;
+        return true;
+    end
+    function ot.result(job) if job.running then return nil; end return job.r, job.err; end
+    function ot.free() ot.freed = ot.freed + 1; end
+    return ot;
+end
+local function withOt(fn)
+    local was = package.loaded['lib.offthread'];
+    local ot = fakeOt();
+    package.loaded['lib.offthread'] = ot;
+    local ok, err = pcall(fn, ot);
+    package.loaded['lib.offthread'] = was;
+    if not ok then error(err, 0); end
+end
+
+test('spawn: CreateProcessA goes to a thread of its own; while Windows starts it, nothing waits', function ()
+    withOt(function (ot)
+        local ffi = require('ffi');
+        local h = realSpawn('C:/p.exe', { '--update', 'a b' });
+        eq(#ot.calls, 1);
+        local c = ot.calls[1];
+        eq(c.dll, 'kernel32.dll'); eq(c.name, 'CreateProcessA'); eq(#c.args, 10);
+        eq(ffi.string(c.args[1]), 'C:/p.exe');
+        eq(ffi.string(c.args[2]), '"C:/p.exe" "--update" "a b"');
+        eq(c.args[6], 0x08000000, 'CREATE_NO_WINDOW');
+        local si = ffi.cast('xihq_up_SI*', c.args[9]);
+        eq(si.cb, ffi.sizeof('xihq_up_SI')); eq(si.flags, 1); eq(si.show, 0, 'SW_HIDE');
+        eq(up.starting(h), true);
+        eq(realPoll(h), nil, 'still starting');
+        realKill(h);
+        eq(h.killed, true, 'stopped once it has started');
+        realClose(h);
+        eq(ot.freed, 1);
+        eq(up.starting(h), false);
+    end);
+end);
+
+test('spawn: a string is the rest of the command line as it is', function ()
+    withOt(function (ot)
+        local ffi = require('ffi');
+        realSpawn('C:/p.exe', '--status "C:/s.txt" --detect');
+        eq(ffi.string(ot.calls[1].args[2]), '"C:/p.exe" --status "C:/s.txt" --detect');
+    end);
+end);
+
+test('poll: a program Windows would not start answers NOT_STARTED, with its error', function ()
+    withOt(function (ot)
+        local h = realSpawn('C:/p.exe', {});
+        h.job.running, h.job.r, h.job.err = false, 0, 2;
+        eq(realPoll(h), up.NOT_STARTED);
+        eq(h.err, 2);
+        eq(ot.freed, 1);
+        eq(realPoll(h), up.NOT_STARTED, 'and stays so');
+        realClose(h);
+    end);
+end);
+
+test('install: Windows holding the updater (an antivirus) times out with a way out, not a frozen game', function ()
+    fresh();
+    up.spawn = function (program, args)
+        spawned[#spawned + 1] = { program = program, args = args };
+        local h = { n = #spawned, job = {} };   -- still being started
+        procs[h] = 'running';
+        return h;
+    end
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.slash({ '/xihq', 'update' });
+    eq(said[#said], 'Checking for updates...', 'said straight away');
+    clock = clock + up.LIMIT.start - 1; up.tick();
+    eq(up.job ~= nil, true, 'still waiting');
+    clock = clock + 2; up.tick();
+    eq(up.job, nil);
+    eq(said[#said], "Update failed: the updater didn't start in time (antivirus?). Download the zip from GitHub instead.");
+end);
+
+test('install: an updater Windows would not start is said, with a way out', function ()
+    fresh();
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.slash({ '/xihq', 'update' });
+    local h; for k in pairs(procs) do h = k; end
+    procs[h] = up.NOT_STARTED;
+    clock = clock + 1; up.tick();
+    eq(said[#said], "Update failed: the updater didn't start (antivirus?). Download the zip from GitHub instead.");
+end);
+
+test('install: a failed download says to get the zip', function ()
+    fresh();
+    up.init({ check = true, prerelease = true }, '0.9.0');
+    up.slash({ '/xihq', 'update' });
+    finish(0, 'done', '200', { [WORK .. 'releases.json'] = RELEASES });
+    finish(1, 'failed', 'net timed out');
+    eq(said[#said], 'Update failed: no connection to GitHub. Download the zip from GitHub instead.');
+    eq(reloads, 0);
+end);
+
+test('XIV import: started off the game thread; one Windows will not start is a failure', function ()
+    package.loaded['modules.ui.xivimport'] = nil;
+    local imp = require('modules.ui.xivimport');
+    fresh();
+    local t = 100;
+    imp.root = function () return ROOT; end
+    imp.now = function () return t; end
+    imp.tick = function () return t; end
+    imp.readFile = function () return nil; end
+    imp.exists = function () return true; end
+    imp.program = function () return 'C:/x/imp.exe'; end
+    eq(imp.start(''), true);
+    eq(spawned[1].program, 'C:/x/imp.exe');
+    eq(spawned[1].args:find('--status', 1, true) ~= nil, true);
+    eq(imp.status().state, 'running');
+    local h; for k in pairs(procs) do h = k; end
+    procs[h] = up.NOT_STARTED;
+    local st = imp.status();
+    eq(st.state, 'failed');
+    eq(st.message:find('antivirus', 1, true) ~= nil, true);
+    eq(#imp.launched, 0, 'let go');
+    package.loaded['modules.ui.xivimport'] = nil;
 end);
 
 return results;
