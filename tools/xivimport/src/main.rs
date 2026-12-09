@@ -45,7 +45,8 @@ use physis::tex::Texture;
 /// gains parts (a new interface, sheet or file XIHQ draws with), and set XIHQ's modules/ui/autoimport.lua
 /// FORMAT to the same: an older import (or one with no stamp, 0) is then re-imported by itself in game.
 /// 1: the gamepad art (button glyphs, MainCross, Cursor, CursorRect, the pad pictures, timelines).
-pub const FORMAT: u32 = 1;
+/// 2: the element icons (0.9.5).
+pub const FORMAT: u32 = 2;
 
 /// The stamp, xiv\import.lua (written last: an import cut short has none, or the old one).
 fn stamp_lua() -> String {

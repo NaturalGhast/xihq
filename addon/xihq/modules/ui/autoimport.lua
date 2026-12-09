@@ -23,7 +23,8 @@ local M = {
     -- What the import must hold: the importer's FORMAT (tools/xivimport/src/main.rs). Bump both together
     -- whenever the importer gains parts XIHQ draws with, so an older import is re-imported by itself.
     -- 1: the gamepad art (0.9.3).
-    FORMAT = 1,
+    -- 2: the element icons (0.9.5).
+    FORMAT = 2,
     state  = nil,   -- nil (not looked yet), 'running', 'done'
 };
 
