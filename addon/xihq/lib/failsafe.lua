@@ -1,0 +1,133 @@
+--[[
+* XIHQ - a part that crashes the game's frame (an access violation: a read at an address this game build or
+* setup doesn't have) is found and turned off, never crashed into again; the game's own UI comes back when
+* XIHQ can't go on drawing its own.
+*
+* pcall can't catch an access violation: Ashita catches it around the whole event, and that frame's XIHQ is gone
+* (its ImGui frame half done, the game's UI still hidden). So:
+*   - every pcall XIHQ makes is tracked as it runs (M.install: the global pcall, a few table writes a call);
+*     a crash leaves the chain of parts it was in;
+*   - d3d_present opens (M.open) and closes (M.close) each frame; one left open is noticed at the next frame,
+*     or at the next scene (M.check) if Ashita stops calling it;
+*   - then the innermost part it was in is turned off for this load (the wrapper doesn't call it again), logged
+*     with its file and line. A core part (the windows, the chat), none to name, or too many: M.onTrip, which
+*     turns all of XIHQ off as an unload does.
+--]]
+
+local M = {
+    STALL = 2,      -- seconds a frame may stay open before a scene says it died
+    MAX_OFF = 3,    -- parts turned off in a load before all of XIHQ goes
+    off = {},       -- function -> why (turned off)
+    offAt = {},     -- file:line -> why (a closure made anew each frame is off by where it is)
+    offN = 0,
+    tripped = false,
+    core = {},      -- function -> true: losing it leaves the screen without XIHQ (M.markCore)
+};
+
+-- ---------------------------------------------------------------- the pcall chain
+
+local stack, depth = {}, 0
+local raw = pcall;
+
+local function popped(d, ...)
+    depth = d - 1;
+    return ...;
+end
+
+---pcall, tracked: the chain of parts being run, left as it was if a crash ends them.
+function M.pcall(f, ...)
+    if M.offN > 0 and (M.off[f] or M.offAt[M.where(f)]) then return false, 'turned off after a crash'; end
+    local d = depth + 1;
+    depth = d;
+    stack[d] = f;
+    return popped(d, raw(f, ...));
+end
+
+---Every pcall XIHQ makes goes through M.pcall from here on (env: the table holding pcall, _G by default).
+function M.install(env)
+    env = env or _G;
+    if env.pcall ~= M.pcall then raw = env.pcall; env.pcall = M.pcall; end
+end
+
+---Where a function is: file:line.
+function M.where(f)
+    if type(f) ~= 'function' then return tostring(f); end
+    local ok, info = raw(debug.getinfo, f, 'S');
+    if not ok or not info then return '?'; end
+    local src = tostring(info.short_src or info.source or '?'):gsub('^@', '');
+    src = src:match('([^\\/]+[\\/][^\\/]+)$') or src;
+    return ('%s:%d'):format(src, tonumber(info.linedefined) or 0);
+end
+
+---The chain now: { f, ... } outermost first.
+function M.chain()
+    local out = {};
+    for i = 1, depth do out[i] = stack[i]; end
+    return out;
+end
+
+---A frame starting: the chain from here.
+function M.reset() depth = 0; end
+
+-- ---------------------------------------------------------------- the frame
+
+M.now = function () return os.clock(); end
+M.onTrip = function (why) end          -- all of XIHQ off (set by xihq.lua)
+M.onPartOff = function (where, why) end -- one part off (set by xihq.lua: the log line and a word in chat)
+M.markOf = function () return nil; end -- the frame's last heartbeat mark (lib/beat), for the log
+
+local openAt;
+
+---Marks a function whose loss leaves XIHQ unable to draw (the windows, the chat).
+function M.markCore(f) if f then M.core[f] = true; end end
+
+---The frame that died, dealt with: its innermost part off, or all of XIHQ.
+local function died(how)
+    local chain = M.chain();
+    local names = {};
+    for i, f in ipairs(chain) do names[i] = M.where(f); end
+    local path = #names > 0 and table.concat(names, ' > ') or 'XIHQ\'s own frame code';
+    local okM, mark = raw(M.markOf);
+    local why = ('%s (in %s; last mark %s)'):format(how, path, tostring(okM and mark or nil));
+    local f = chain[#chain];
+    depth = 0;
+    openAt = nil;
+    if f == nil or M.core[f] or M.offN >= M.MAX_OFF then
+        M.tripped = true;
+        pcall(M.onTrip, why);
+        return 'tripped', why;
+    end
+    M.off[f] = why;
+    M.offAt[M.where(f)] = why;
+    M.offN = M.offN + 1;
+    pcall(M.onPartOff, M.where(f), why);
+    return 'part', why;
+end
+
+---d3d_present starting. Returns 'tripped' or 'part' (and why) when the last frame died, else nil.
+function M.open()
+    if M.tripped then return 'tripped'; end
+    local r, why;
+    if openAt then r, why = died('a frame stopped'); end
+    if M.tripped then return r, why; end
+    depth = 0;
+    openAt = M.now();
+    return r, why;
+end
+
+---d3d_present done.
+function M.close() openAt = nil; end
+
+---Another event (a scene starting): a frame left open more than STALL seconds died. As M.open.
+function M.check()
+    if M.tripped then return 'tripped'; end
+    if openAt and M.now() - openAt > M.STALL then return died('a frame stopped (no frame since)'); end
+    return nil;
+end
+
+---Tests.
+function M.clear()
+    M.off, M.offAt, M.offN, M.tripped, M.core, openAt, depth = {}, {}, 0, false, {}, nil, 0;
+end
+
+return M;

@@ -34,6 +34,21 @@ local gamestate = require('lib.gamestate');
 local config   = require('modules.config');
 local debug    = require('lib.debug');
 local beat     = require('lib.beat');   -- /xihq debug beat: each part's name as it starts, for a hang
+-- a part that crashes the game's frame (an address this game build or setup doesn't have): that part off, or all of
+-- XIHQ with the game's own UI back (lib/failsafe). Every event but unload and command steps aside once it has.
+local failsafe = require('lib.failsafe');
+failsafe.install();
+failsafe.markOf = function () return beat.frameMark; end
+do
+    local reg = ashita.events.register;
+    ashita.events.register = function (ev, name, fn)
+        if ev == 'unload' or ev == 'command' or type(fn) ~= 'function' then return reg(ev, name, fn); end
+        return reg(ev, name, function (...)
+            if failsafe.tripped then return; end
+            return fn(...);
+        end);
+    end
+end
 local jumpprobe = require('modules.jump.probe');
 local jump     = require('modules.jump.init');
 local gate     = require('modules.unsupported');
@@ -586,7 +601,10 @@ ashita.events.register('load', 'xihq_load', function ()
     safemode.step('loaded');
 end);
 
-ashita.events.register('unload', 'xihq_unload', function ()
+local unloaded = false;
+local function unloadAll()
+    if unloaded then return; end
+    unloaded = true;
     -- shapes drawn in the game's scene (lib/scene): its hook calls nothing from here on
     if package.loaded['lib.scene'] then pcall(package.loaded['lib.scene'].stop); end
     pcall(keys.imguiBack);   -- ImGui's keyboard never left off
@@ -607,7 +625,20 @@ ashita.events.register('unload', 'xihq_unload', function ()
     pcall(require('modules.names').restore);   -- names over heads as the game has them
     pcall(ui.unload);   -- a trade going on is canceled
     settings.save();
-end);
+end
+ashita.events.register('unload', 'xihq_unload', unloadAll);
+
+failsafe.onTrip = function (why)
+    safemode.log("crash: %s; all of XIHQ off this load, the game's own UI back", why);
+    pcall(unloadAll);
+    say("XI:HQ stopped after a crash; the game's own UI is back. /addon reload xihq to try again.");
+end
+failsafe.onPartOff = function (where, why)
+    safemode.log('crash: %s; that part is off this load', why);
+    say(('A part of XI:HQ crashed (%s): off until the next load.'):format(where));
+end
+failsafe.markCore(ui.draw);        -- the windows and HUD
+failsafe.markCore(chatmod.draw);   -- the chat
 
 local talk = require('modules.ui.windows.talk');
 ashita.events.register('text_in', 'xihq_text_in', function (e)
@@ -862,6 +893,7 @@ ashita.events.register('packet_in', 'xihq_packet_in', function (e)
 end);
 
 ashita.events.register('d3d_beginscene', 'xihq_beginscene', function (backBuffer)
+    if failsafe.check() == 'tripped' then return; end
     pcall(require('lib.shot').beginScene, backBuffer);   -- /xihq shot: the frame last shown, before this one
     beat.mark('begin: camera');
     camera.beginScene(backBuffer);
@@ -897,6 +929,7 @@ require('modules.ui.prompts').free = function ()
 end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
+    if failsafe.open() == 'tripped' then return; end
     beat.tick();
     pcall(keys.imguiTick);   -- ImGui's keyboard back after a Ctrl+Tab kept from its window switcher
     beat.mark('present');
@@ -1012,6 +1045,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     end
     guard.frameEnd();
     beat.mark('present: done');
+    failsafe.close();
 end);
 
 local function help()
@@ -1058,6 +1092,13 @@ local function help()
 end
 
 ashita.events.register('command', 'xihq_command', function (e)
+    if failsafe.tripped then
+        if tostring(e.command or ''):lower():match('^/xihq') then
+            e.blocked = true;
+            say('XI:HQ is off after a crash this load. /addon reload xihq to try again.');
+        end
+        return;
+    end
     -- gear sets: /equipset N and /lockstyleset N (typed or a macro's) for a set changed in XIHQ's Gear Sets
     if xui.settings.ui.enabled then
         local ok, took = pcall(function () return require('modules.ui.gearsets').command(e.command); end);

@@ -35,6 +35,9 @@ end
 
 ---The part of XIHQ starting now (and what it's working on, optional).
 function M.mark(what, detail)
+    -- the frame's last part, kept even when off (lib/failsafe names it after a crash)
+    local p = what:sub(1, 7);
+    if p == 'present' or p == 'windows' then M.frameMark = what; end
     if not M.on or not file then return; end
     local line = detail and ('%d %.3f %s %s\n'):format(M.frame, os.clock(), what, tostring(detail))
         or ('%d %.3f %s\n'):format(M.frame, os.clock(), what);
