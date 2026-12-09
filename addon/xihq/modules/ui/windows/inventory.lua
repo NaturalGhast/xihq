@@ -2,6 +2,8 @@
 * XIHQ - Inventory: your bags as tabs, items as a grid of icons. Hover for details, double-click to use or
 * equip, right-click for more, drag one onto a hotbar. A search box narrows every bag at once. Items show in
 * the order picked beside it (a view: modules/ui/itemsort); its Sort button is the server's, merging stacks.
+* Items go to another bag by "Move to" on the right-click menu (a stack: how many), or dragged onto the bag's tab
+* or button (the whole stack): modules/ui/bagmove.
 --]]
 
 local imgui = require('imgui');
@@ -12,8 +14,10 @@ local game  = require('modules.ui.game');
 local items = require('modules.ui.windows.itemtip');
 local wm    = require('modules.ui.wm');
 local sorter = require('modules.ui.itemsort');
+local mover  = require('modules.ui.bagmove');
 
-local V = { tab = 1, sub = {}, search = { '' } };
+local V = { tab = 1, sub = {}, search = { '' }, note = nil };   -- note: the last move's line, { text, t, bad }
+V.NOTE_FOR = 4;
 
 -- The tabs: one a bag, or a group of bags behind one tab with a small row of buttons to pick from it.
 local GROUPS = {
@@ -47,6 +51,46 @@ local function equipItem(it, slot)
     game.equipItem(it, slot);
 end
 
+---Moves n of it (all when nil) to a bag, with a line in the footer saying so (or why not).
+local function moveTo(it, to, n)
+    local ok, why = mover.move(it, to, n);
+    n = n or it.count or 1;
+    V.note = ok and { text = ('%s%s to %s'):format(it.name, n > 1 and (' x' .. n) or '', game.bagName(to)), t = mover.now() }
+        or { text = why, t = mover.now(), bad = true };
+    return ok;
+end
+
+---"Move to": the bags it might go to, greyed with why where it can't; a stack asks how many.
+local function moveMenu(it)
+    local rows = {};
+    for _, t in ipairs(mover.targets(it)) do
+        local label = t.ok and ('%s  %d/%d'):format(t.name, t.n, t.max) or ('%s (%s)'):format(t.name, t.short);
+        rows[#rows + 1] = { label, function ()
+            if (it.count or 1) > 1 then require('modules.ui.windows.movecount').ask(it, t.bag); else moveTo(it, t.bag); end
+        end, not t.ok };
+    end
+    if #rows == 0 then rows[1] = { 'No other bags', function () end, true }; end
+    W.openMenu('Move ' .. it.name, rows);
+end
+
+---While an item is dragged over a bag's tab or button (x0..x1 by y0..y1): a ring, gold where it can go; let go
+---there, the whole stack goes to that bag.
+local function dropOn(dl, x0, y0, x1, y1, bag)
+    local d = W.drag or W.dropped;
+    if not d or d.kind ~= 'item' then return; end
+    local mx, my = imgui.GetMousePos();
+    if type(mx) == 'table' then mx, my = mx.x or mx[1], mx.y or mx[2]; end
+    if not (mx >= x0 and mx <= x1 and my >= y0 and my <= y1) then return; end
+    local it = mover.dragged(d);
+    if not it or it.bag == bag then return; end
+    local ok, why = mover.can(it, bag);
+    local s = theme.s;
+    dl:AddRect({ x0 - 1 * s, y0 - 1 * s }, { x1 + 1 * s, y1 + 1 * s }, theme.u32(ok and theme.C.accent or theme.C.bad, 0.8),
+        4 * s, 0, 1.5 * s);
+    if W.drag and not ok then W.tip({ { why, theme.C.bad, 12 } }); end
+    if W.dropped and W.dropTarget({ x0, y0, x1, y1 }) then moveTo(it, bag); end
+end
+
 local function itemMenu(it, worn)
     local list = {};
     local slot = game.slotFor(it.res);
@@ -78,6 +122,13 @@ local function itemMenu(it, worn)
             require('modules.ui.windows.trade').open(wm, it);
         end, npc == nil };
     end
+    if not worn then list[#list + 1] = { 'Move to...', function () moveMenu(it); end }; end
+    -- onto the cross hotbar without dragging (a pad): what can be used or worn
+    local drag = { kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) };
+    local okA, hb = pcall(require, 'modules.ui.windows.hotbar');
+    if okA and hb.accepts(drag) then
+        list[#list + 1] = { 'Set to cross hotbar...', function () require('modules.ui.windows.crossbar').placeMenu(drag); end };
+    end
     list[#list + 1] = require('lib.wiki').menuItem(it.name, 'item');
     list[#list + 1] = { 'Put on a hotbar (drag it)', function () end, true };
     W.openMenu(it.name, list);
@@ -87,7 +138,7 @@ end
 
 ---The tabs across width at x, y: in one row if they fit (closer together if need be), else in rows of as
 ---near the same count as can be; each row's spare width shared out. Returns the tab chosen and the bottom.
-local function tabs(dl, x, y, width, names, current)
+local function tabs(dl, x, y, width, names, current, dropBag)
     local s = theme.s;
     local h, gap = 24 * s, 2 * s;
     local function widths(pad)
@@ -131,6 +182,7 @@ local function tabs(dl, x, y, width, names, current)
             W.text(dl, l0 + math.max(0, (l1 - l0 - lw) / 2), ty + (h - lh) / 2, names[t.i],
                 (on or hover) and theme.C.title or theme.C.dim, 13);
             if imgui.IsItemClicked(0) then current = t.i; end
+            if dropBag then dropOn(dl, tx, ty, tx + tw, ty + h, dropBag(t.i)); end
             tx = tx + tw + gap;
         end
     end
@@ -153,6 +205,7 @@ local function subRow(dl, x, y, g, current)
             on and { 0.12, 0.08, 0.02, 1 } or (hover and theme.C.title or theme.C.text), 13);
         if hover then W.tip({ { b.name, theme.C.title, 13 }, { ('%d/%d'):format(b.n, b.max), theme.C.dim, 12 } }); end
         if imgui.IsItemClicked(0) then current = i; end
+        dropOn(dl, x, y, x + bw, y + h, b.id);
         x = x + bw + 4 * s;
     end
     return current;
@@ -196,7 +249,12 @@ local function draw(win)
     local names = {};
     for _, g in ipairs(list) do names[#names + 1] = g.name; end
     local cy;
-    V.tab, cy = tabs(dl, x0, y0, right - x0, names, V.tab);
+    -- a tab takes a dragged item into its bag (a group's: the one picked in it)
+    local function dropBag(i)
+        local g = list[i];
+        return g.bags[math.min(V.sub[g.name] or 1, #g.bags)].id;
+    end
+    V.tab, cy = tabs(dl, x0, y0, right - x0, names, V.tab, dropBag);
     local group = list[V.tab];
     local pick = math.min(V.sub[group.name] or 1, #group.bags);
     if #group.bags > 1 then
@@ -328,7 +386,10 @@ local function draw(win)
     W.text(dl, gx, ly + 1 * s, g, theme.C.accent, 15, 'number');
     local cx = gx + W.measure(g, 15, 'number') + 14 * s;
     if pill(dl, '##invcur', cx, ly, 80 * s, 22 * s, 'Currency') then wm.toggle('currency'); end
-    if query ~= '' then
+    local note = V.note;
+    if note and mover.now() - note.t < V.NOTE_FOR then
+        W.textRight(dl, right - 4 * s, ly + 2 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);
+    elseif query ~= '' then
         W.textRight(dl, right - 4 * s, ly + 2 * s, ('%d found in all bags'):format(#shown), theme.C.dim, 14);
     else
         W.counter(dl, right - 4 * s, ly, ('%d/%d'):format(bag.n, bag.max), 16);

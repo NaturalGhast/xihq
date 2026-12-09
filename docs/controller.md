@@ -80,8 +80,8 @@ use it.
 
 Putting things on it:
 
-- In the **Actions** window, press **X** on an action or macro, then **Set to cross hotbar...** and pick a
-  slot.
+- In **Actions** or **Inventory**, press **X** on an action, macro or usable item, then **Set to cross
+  hotbar...** and pick a slot.
 - **Settings > Controller > Fill from a hotbar** copies a hotbar's twelve onto the set shown: the first
   eight to L2, the rest to R2's D-pad.
 - With a mouse, drag actions, items and gear sets onto its slots, as onto a hotbar.
