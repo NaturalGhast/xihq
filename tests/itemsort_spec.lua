@@ -215,4 +215,23 @@ test('auto-stack: a manual Sort holds it back for the cooldown; one bag at a tim
     eq(T.sent[3].t[5], 5, 'the Satchel');
 end);
 
+test('a window keeps its own order once it has one; the others keep the one for all', function ()
+    reset();
+    local S = {};
+    sorter.setOrder(S, 'count', nil);
+    eq(sorter.order(S, 'inventory'), 'count', 'none of its own: the one for all');
+    sorter.setOrder(S, 'name', nil, 'inventory');
+    eq(sorter.order(S, 'inventory'), 'name', 'its own');
+    eq(sorter.order(S, 'mogstore'), 'count', 'another window');
+    eq(sorter.order(S), 'count', 'the one for all, untouched');
+    sorter.byColumn(S, 'name', nil, 'inventory');
+    eq(sorter.desc(S, 'inventory'), true, 'the same header again: turned round');
+    eq(sorter.desc(S, 'mogstore'), false, 'not the others');
+    sorter.byColumn(S, 'level', nil, 'mogstore');
+    eq(sorter.order(S, 'mogstore'), 'level', 'a header picks the window\'s own');
+    eq(sorter.down('level', false), true, 'level starts high');
+    eq(sorter.down('name', true), true, 'Z-A');
+    eq(names(sorter.apply(bag(), 'name', true)), 'Potion,Knife,Copper Ore,Bronze Knife,Aketon', 'turned round');
+end);
+
 return results;

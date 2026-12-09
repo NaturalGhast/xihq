@@ -15,6 +15,7 @@ local items  = require('modules.ui.windows.itemtip');
 local moogle = require('modules.ui.moogle');
 local sorter = require('modules.ui.itemsort');
 local itemlist = require('modules.ui.itemlist');
+local bagfilter = require('modules.ui.bagfilter');
 
 local M = { wm = nil };
 M.INV = 0;
@@ -89,12 +90,14 @@ local function side(dl, id, x, y, w, h, bag, to, worn, order)
     W.counter(dl, x + w - 4 * s, y - 2 * s, ('%d/%d'):format(n, max), 15);
     local gy = y + 26 * s;
     local S = M.wm and M.wm.S;
-    local list = sorter.apply(game.bagItems(bag), order, sorter.desc(S));
     local asList = itemlist.mode(S, 'mogstore') == 'list';
+    local items_ = game.bagItems(bag);
+    if asList then items_ = bagfilter.apply(items_, bagfilter.state(S, 'mogstore')); end
+    local list = sorter.apply(items_, order, sorter.desc(S, 'mogstore'));
     local top = 26 * s;
     if asList then
-        local hy = itemlist.header(dl, x, gy, w - 12 * s, order, sorter.desc(S),
-            function (k) sorter.byColumn(S, k, M.wm and M.wm.saved); end) + 2 * s;
+        local hy = itemlist.header(dl, x, gy, w - 12 * s, order, sorter.desc(S, 'mogstore'),
+            function (k) sorter.byColumn(S, k, M.wm and M.wm.saved, 'mogstore'); end) + 2 * s;
         top, gy = top + (hy - gy), hy;
     end
     -- an item's slot or row: drag, tooltip, double-click and right-click
@@ -172,18 +175,23 @@ local function draw(win)
     local dl = imgui.GetWindowDrawList();
     local foot = 34 * s;
     local S = M.wm and M.wm.S;
-    local order = sorter.order(S);
+    local order = sorter.order(S, 'mogstore');
     local gap = 18 * s;
     local half = (win.w - gap) / 2;
-    local h = win.h - foot;
+    -- as lists: the filters (the Auction House's, a search too) over both sides
+    local top = win.y;
+    if itemlist.mode(S, 'mogstore') == 'list' then
+        top = bagfilter.bar(dl, 'mogstore', win.x, win.y, win.w, S, M.wm and M.wm.saved, { search = true }) + 10 * s;
+    end
+    local h = win.h - foot - (top - win.y);
     local worn = game.equippedSet();
-    side(dl, 'b', win.x, win.y, half, h, bag, M.INV, nil, order);
-    side(dl, 'i', win.x + half + gap, win.y, half, h, M.INV, bag, worn, order);
-    dl:AddLine({ win.x + half + gap / 2, win.y }, { win.x + half + gap / 2, win.y + h }, theme.u32(theme.C.rule), 1 * s);
+    side(dl, 'b', win.x, top, half, h, bag, M.INV, nil, order);
+    side(dl, 'i', win.x + half + gap, top, half, h, M.INV, bag, worn, order);
+    dl:AddLine({ win.x + half + gap / 2, top }, { win.x + half + gap / 2, top + h }, theme.u32(theme.C.rule), 1 * s);
     local fy = win.y + win.h - foot + 6 * s;
     theme.rule(dl, win.x, win.x + win.w, fy - 4 * s);
     local dw, dgap, bw = sorter.width();
-    sorter.control('ms', win.x + win.w - dw - dgap - bw - 2 * s, fy - 1 * s, 26 * s, bag, S, M.wm and M.wm.saved);
+    sorter.control('ms', win.x + win.w - dw - dgap - bw - 2 * s, fy - 1 * s, 26 * s, bag, S, M.wm and M.wm.saved, 'mogstore');
     local note = moogle.note;
     if note and moogle.now() - note.t < M.NOTE_FOR then
         W.text(dl, win.x + 2 * s, fy + 2 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);

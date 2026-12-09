@@ -57,18 +57,44 @@ M.inWorld = function () return require('modules.ui.game').me() ~= nil; end
 M.last = -1e9;   -- when the last sort went out
 
 ---The chosen order's key, from the settings (a valid one; the default when unset).
-function M.order(S)
-    local v = S and rawget(S, M.SETTING);
+M.PER = 'bag_sorts';   -- { [window id] = { order =, desc = } }: each window's own, once it has one
+
+local function own(S, win)
+    local per = S and win and rawget(S, M.PER);
+    local t = type(per) == 'table' and rawget(per, win) or nil;
+    return type(t) == 'table' and t or nil;
+end
+
+local function ownFor(S, win)   -- made as needed
+    local per = rawget(S, M.PER);
+    if type(per) ~= 'table' then per = {}; S[M.PER] = per; end
+    local t = rawget(per, win);
+    if type(t) ~= 'table' then t = {}; per[win] = t; end
+    return t;
+end
+
+---The chosen order's key: a window's own (win: its id) if it has one, else the one for all (the default when unset).
+function M.order(S, win)
+    local t = own(S, win);
+    local v = t and rawget(t, 'order');
+    if VALID[v] then return v; end
+    v = S and rawget(S, M.SETTING);
     return VALID[v] and v or M.DEFAULT;
 end
 
 function M.label(key) return (VALID[key] or VALID[M.DEFAULT]).label; end
 
 ---Keeps a new order in the settings.
-function M.setOrder(S, key, saved)
+function M.setOrder(S, key, saved, win)
     if not S or not VALID[key] then return; end
-    if rawget(S, M.SETTING) == key and rawget(S, M.DESC) ~= true then return; end
-    S[M.SETTING], S[M.DESC] = key, false;
+    if win then
+        local t = ownFor(S, win);
+        if rawget(t, 'order') == key and rawget(t, 'desc') ~= true then return; end
+        t.order, t.desc = key, false;
+    else
+        if rawget(S, M.SETTING) == key and rawget(S, M.DESC) ~= true then return; end
+        S[M.SETTING], S[M.DESC] = key, false;
+    end
     if saved then saved(); end
 end
 
@@ -182,12 +208,26 @@ local LESS = {
 };
 
 ---A copy of list in an order (stable: ties keep bag, then slot).
-function M.desc(S) return S ~= nil and rawget(S, M.DESC) == true; end
+function M.desc(S, win)
+    local t = own(S, win);
+    if t and VALID[rawget(t, 'order')] then return rawget(t, 'desc') == true; end
+    return S ~= nil and rawget(S, M.DESC) == true;
+end
 
----A column header clicked (the list view): its order, or the same one turned round.
-function M.byColumn(S, key, saved)
+---Whether a list in this order and way runs high to low (Z-A): Level, Stack and Newest start high.
+function M.down(key, desc)
+    return (key == 'level' or key == 'count' or key == 'newest') ~= (desc == true);
+end
+
+---A column header clicked (the list view): its order, or the same one turned round. win: the window's own.
+function M.byColumn(S, key, saved, win)
     if not S or not VALID[key] then return; end
-    if M.order(S) == key then S[M.DESC] = not M.desc(S); else S[M.SETTING], S[M.DESC] = key, false; end
+    local order, desc = M.order(S, win), M.desc(S, win);
+    if win then
+        local t = ownFor(S, win);
+        if order == key then t.order, t.desc = key, not desc; else t.order, t.desc = key, false; end
+    elseif order == key then S[M.DESC] = not desc;
+    else S[M.SETTING], S[M.DESC] = key, false; end
     if saved then saved(); end
 end
 
@@ -355,16 +395,16 @@ end
 
 ---The order dropdown and the Sort button at x, y, h high (26 at 100%). id: unique per window. bag: the bag
 ---Sort merges. Returns the order's key and the width used.
-function M.control(id, x, y, h, bag, S, saved)
+function M.control(id, x, y, h, bag, S, saved, win)
     local imgui = require('imgui');
     local theme = require('modules.ui.theme');
     local W = require('modules.ui.widgets');
     local s = theme.s;
     local dw, gap, bw = M.width();
-    local key = M.order(S);
+    local key = M.order(S, win);
     imgui.SetCursorScreenPos({ x, y + (h - 26 * s) / 2 });
     W.dropdown('##order' .. id, M.label(key), dw, M.items(S), key, function (k)
-        if k == 'autostack' then M.setAuto(S, not M.autoOn(S) or M.stopped, saved); else M.setOrder(S, k, saved); end
+        if k == 'autostack' then M.setAuto(S, not M.autoOn(S) or M.stopped, saved); else M.setOrder(S, k, saved, win); end
     end);
     if W.drop and W.drop.id == '##order' .. id then W.drop.w = math.max(W.drop.w or 0, 170 * s); end   -- room for notes
     -- the button: grey while the server wouldn't take it

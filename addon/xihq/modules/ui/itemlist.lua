@@ -86,7 +86,8 @@ local function fit(text, size, w)
     return text:sub(1, n) .. '...';
 end
 
----The columns for a width: { { key, label, x, w, sort = order key, right = true } }, x from the row's left.
+---The columns for a width: { { key, label, x, w, sort = order key } }, x from the row's left. Narrow lists
+---leave out Jobs, then Type, then Rare / Ex.
 function M.columns(w)
     local s = theme.s;
     local cols = {};
@@ -96,42 +97,30 @@ function M.columns(w)
         table.insert(cols, 1, { key = key, label = label, x = right, w = cw, sort = sort });
         right = right - 8 * s;
     end
-    add('qty', 'Qty', 54 * s, 'count');
-    if w >= 340 * s then add('tags', '', 52 * s); end
-    if w >= 460 * s then add('jobs', 'Jobs', math.min(170 * s, w * 0.28)); end
-    add('lv', 'Lv', 46 * s, 'level');
-    table.insert(cols, 1, { key = 'name', label = 'Name', x = 40 * s, w = right - 40 * s, sort = 'name' });
+    add('qty', 'QTY', 54 * s, 'count');
+    if w >= 340 * s then add('tags', '', 46 * s); end
+    if w >= 560 * s then add('jobs', 'JOBS', math.min(160 * s, w * 0.24)); end
+    add('lv', 'LV', 44 * s, 'level');
+    if w >= 430 * s then add('type', 'TYPE', 100 * s, 'type'); end
+    table.insert(cols, 1, { key = 'name', label = 'ITEM', x = 40 * s, w = right - 40 * s, sort = 'name' });
     return cols;
 end
 
----The headers at x, y across w: the sortable ones clicked set the order (again: turned round).
+---The headers at x, y across w, as the Auction House's (widgets' sortHeaders): a sortable one clicked calls
+---pick(order key) (again: turned round), an arrow by the one in use. Returns the y under them.
 function M.header(dl, x, y, w, order, desc, pick)
     local s = theme.s;
     local h = M.HEAD * s;
+    local cols = {};
     for _, c in ipairs(M.columns(w)) do
         if c.label ~= '' then
-            local cx = x + c.x;
-            local on = c.sort ~= nil and c.sort == order;
-            local hover = false;
-            if c.sort then
-                imgui.SetCursorScreenPos({ cx, y });
-                local _x, _y;
-                _x, _y, hover = W.hit('##lh' .. c.key, c.w, h);
-                if imgui.IsItemClicked(0) and pick then pick(c.sort); end
-            end
-            local col = (on or hover) and theme.C.title or theme.C.dim;
-            local lw, lh = W.measure(c.label, 13);
-            local tx = c.key == 'name' and cx or cx + c.w - lw - (on and 12 * s or 0);
-            W.text(dl, tx, y + (h - lh) / 2, c.label, col, 13);
-            if on then   -- which way it runs: a small triangle (down: high to low, Z to A)
-                local ax, ay, r = tx + lw + 7 * s, y + h / 2, 3.5 * s;
-                local ac = theme.u32(theme.C.gold);
-                local down = (c.sort == 'level' or c.sort == 'count') ~= (desc == true);   -- those start high
-                if down then dl:AddTriangleFilled({ ax - r, ay - r * 0.6 }, { ax + r, ay - r * 0.6 }, { ax, ay + r * 0.8 }, ac);
-                else dl:AddTriangleFilled({ ax - r, ay + r * 0.6 }, { ax + r, ay + r * 0.6 }, { ax, ay - r * 0.8 }, ac); end
-            end
+            local right = c.key ~= 'name' and c.key ~= 'type' and c.key ~= 'jobs';
+            local x0 = c.key == 'name' and x + c.x - 6 * s or x + c.x;
+            cols[#cols + 1] = { key = c.sort or c.key, id = 'lh' .. c.key, label = c.label, x0 = x0,
+                x1 = x + c.x + c.w + (right and 8 * s or 0), right = right, sort = c.sort ~= nil };
         end
     end
+    W.sortHeaders(dl, y + 5 * s, cols, order, require('modules.ui.itemsort').down(order, desc), pick);
     theme.rule(dl, x, x + w, y + h - 1 * s);
     return y + h;
 end
@@ -140,7 +129,10 @@ end
 function M.cell(key, it)
     local r = it.res or {};
     local gear = (tonumber(r.Slots) or 0) ~= 0;
-    if key == 'lv' then
+    if key == 'type' then
+        local ok, kind = pcall(function () return require('modules.ui.windows.itemtip').category(it.res); end);
+        return ok and kind or '', theme.C.dim;
+    elseif key == 'lv' then
         if not gear then return ''; end
         local il = tonumber(r.ItemLevel) or 0;
         if il > 0 then return 'i' .. il, theme.C.gold; end
@@ -184,7 +176,8 @@ function M.row(id, w, it, opts)
         if text ~= '' then
             text = fit(text, 14, c.w);
             local tw, th = W.measure(text, 14);
-            local tx = c.key == 'name' and x + c.x or x + c.x + c.w - tw;
+            local left = c.key == 'name' or c.key == 'type' or c.key == 'jobs';
+            local tx = left and x + c.x or x + c.x + c.w - tw;
             if opts.dim then col = theme.C.dim; end
             W.text(dl, tx, y + (h - th) / 2, text, (c.key == 'name' and hover) and theme.C.title or col, 14);
         end

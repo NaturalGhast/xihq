@@ -977,6 +977,35 @@ function W.dropdown(id, text, width, items, current, pick, opts)
     return open;
 end
 
+---Column headers over a list (the Auction House's look): names in small capitals, a click on a sortable one
+---sorts by it (pick(key); again: the other way), an arrow by the one in use (down: Z-A, high first).
+---cols: { { key, label, x0, x1, right = true (label at the right), sort = false (not sortable) } }.
+function W.sortHeaders(dl, y, cols, current, down, pick)
+    local s = S();
+    for _, c in ipairs(cols) do
+        local key, label, x0, x1 = c.key, c.label, c.x0, c.x1;
+        local hover = false;
+        if c.sort ~= false then
+            imgui.SetCursorScreenPos({ x0, y - 2 * s });
+            local _x, _y;
+            _x, _y, hover = hit('##' .. (c.id or ('col' .. key)), math.max(1, x1 - x0), 18 * s);
+            if imgui.IsItemClicked(0) and pick then pick(key); end
+        end
+        local on = c.sort ~= false and current == key;
+        local col = (hover or on) and theme.C.title or theme.C.head;
+        local tw = W.measure(label, 12, true);
+        local tx = c.right and (x1 - 8 * s - tw) or (x0 + 6 * s);
+        W.text(dl, tx, y, label, col, 12, true);
+        if on then
+            local ax = c.right and (tx - 8 * s) or (tx + tw + 8 * s);
+            local ay, r = y + 7 * s, 4 * s;
+            local c32 = theme.u32(theme.C.accent);
+            if down then dl:AddTriangleFilled({ ax - r, ay - r * 0.6 }, { ax + r, ay - r * 0.6 }, { ax, ay + r * 0.8 }, c32);
+            else dl:AddTriangleFilled({ ax - r, ay + r * 0.6 }, { ax, ay - r * 0.8 }, { ax + r, ay + r * 0.6 }, c32); end
+        end
+    end
+end
+
 function W.closeDrop() W.drop = nil; end
 
 ---The open dropdown's list (end of the frame, over everything): below its field, or above when there's no

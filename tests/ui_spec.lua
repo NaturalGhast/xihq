@@ -1374,13 +1374,28 @@ test('bag windows: a list view, chosen for all in the settings or for one by its
         eq(_G.lastIds['##viewinventory'], true, 'the title bar button');
         -- Name: by name; again: turned round
         clickId = '##lhname'; frames(1); clickId = nil;
-        eq(S.item_sort, 'name', 'by name');
+        eq(sorter.order(S, 'inventory'), 'name', 'by name');
+        eq(sorter.order(S, 'mogstore'), 'type', 'kept for this window only');
         seen = {}; frames(1);
         eq(table.concat(seen, ' '), '##it0_2 ##it0_1', 'Bronze Knife, then Potion');
         clickId = '##lhname'; frames(1); clickId = nil;
-        eq(S.item_sort_desc, true, 'turned round');
+        eq(sorter.desc(S, 'inventory'), true, 'turned round');
         seen = {}; frames(1);
         eq(table.concat(seen, ' '), '##it0_1 ##it0_2', 'Potion first');
+        -- the Auction House's filters: weapons only, then a level range the knife is out of; Reset
+        local bagfilter = require('modules.ui.bagfilter');
+        local f = bagfilter.state(S, 'inventory');
+        eq(_G.lastIds['##bfkindinventory'], true, 'the kind filter');
+        eq(_G.lastIds['##bfresetinventory'], true, 'Reset');
+        f.kind = 'weapons';
+        seen = {}; frames(1);
+        eq(table.concat(seen, ' '), '##it0_2', 'the knife only');
+        f.lv_min = 50;
+        seen = {}; frames(1);
+        eq(#seen, 0, 'no weapon of 50 or more');
+        bagfilter.reset(f);
+        seen = {}; frames(1);
+        eq(#seen, 2, 'both again');
         -- a row's right-click: the item's menu
         W.menu = nil;
         rclickId = '##it0_1'; frames(1); rclickId = nil;
@@ -1398,7 +1413,8 @@ test('bag windows: a list view, chosen for all in the settings or for one by its
         noErrors();
     end);
     imgui.IsItemClicked, imgui.InvisibleButton = realClicked, realBtn;
-    S.bag_view, S.bag_views, S.item_sort, S.item_sort_desc = nil, nil, nil, nil;
+    S.bag_view, S.bag_views, S.item_sort, S.item_sort_desc, S.bag_sorts, S.bag_filters = nil, nil, nil, nil, nil, nil;
+    require('modules.ui.bagfilter').forget();
     W.menu = nil;
     ui.wm.close('inventory');
     if not ok then error(err, 0); end

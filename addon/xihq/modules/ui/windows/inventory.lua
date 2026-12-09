@@ -17,6 +17,7 @@ local wm    = require('modules.ui.wm');
 local sorter = require('modules.ui.itemsort');
 local mover  = require('modules.ui.bagmove');
 local itemlist = require('modules.ui.itemlist');
+local bagfilter = require('modules.ui.bagfilter');
 
 local V = { tab = 1, sub = {}, search = { '' }, note = nil };   -- note: the last move's line, { text, t, bad }
 V.NOTE_FOR = 4;
@@ -300,10 +301,10 @@ local function draw(win)
     if wm.S and hide ~= (wm.S.hide_equipped == true) then wm.S.hide_equipped = hide; if wm.saved then wm.saved(); end end
     local order;
     if inline then
-        order = sorter.control('inv', x0 + sw + 10 * s, rowY, rowH, bag.id, wm.S, wm.saved);
+        order = sorter.control('inv', x0 + sw + 10 * s, rowY, rowH, bag.id, wm.S, wm.saved, 'inventory');
         cy = rowY + rowH + 8 * s;
     else
-        order = sorter.control('inv', right - sortW, rowY + rowH + 6 * s, rowH, bag.id, wm.S, wm.saved);
+        order = sorter.control('inv', right - sortW, rowY + rowH + 6 * s, rowH, bag.id, wm.S, wm.saved, 'inventory');
         cy = rowY + 2 * rowH + 14 * s;
     end
 
@@ -325,15 +326,19 @@ local function draw(win)
         for _, it in ipairs(shown) do if not worn[it.bag * 1000 + it.index] then keep[#keep + 1] = it; end end
         shown = keep;
     end
-    shown = sorter.apply(shown, order, sorter.desc(wm.S));
+    local asList = itemlist.mode(wm.S, 'inventory') == 'list';
+    if asList then   -- the list's filters (the Auction House's), under the search
+        cy = bagfilter.bar(dl, 'inventory', x0, cy, win.w - 14 * s, wm.S, wm.saved) + 8 * s;
+        shown = bagfilter.apply(shown, bagfilter.state(wm.S, 'inventory'));
+    end
+    shown = sorter.apply(shown, order, sorter.desc(wm.S, 'inventory'));
 
     -- the grid (or list): the only part that scrolls, its bar beside it; only rows in sight are drawn
     local size, gap = 44 * s, 6 * s;
     local footer = 34 * s;
-    local asList = itemlist.mode(wm.S, 'inventory') == 'list';
     if asList then   -- the list's headers, fixed over it
-        cy = itemlist.header(dl, x0, cy, win.w - 14 * s, order, sorter.desc(wm.S),
-            function (k) sorter.byColumn(wm.S, k, wm.saved); end) + 2 * s;
+        cy = itemlist.header(dl, x0, cy, win.w - 14 * s, order, sorter.desc(wm.S, 'inventory'),
+            function (k) sorter.byColumn(wm.S, k, wm.saved, 'inventory'); end) + 2 * s;
     end
     -- an item's slot or row: its tooltip, drag, right-click menu (or the pad's confirm) and double-click (or Y)
     local function act(it, w, hover, rclick, dbl)

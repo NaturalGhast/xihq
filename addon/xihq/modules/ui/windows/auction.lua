@@ -346,29 +346,12 @@ end
 local function headers(dl, x, y, w, gear, f)
     local s = theme.s;
     local cols = {
-        { 'name', 'ITEM', x + 8 * s, x + w - (gear and 180 or 140) * s, false },
-        gear and { 'level', 'LV', x + w - 180 * s, x + w - 140 * s, true } or nil,
-        { 'single', 'SINGLE', x + w - 140 * s, x + w - 82 * s, true },
-        { 'stack', 'STACK', x + w - 82 * s, x + w - 20 * s, true },
+        { key = 'name', id = 'ahcolname', label = 'ITEM', x0 = x + 8 * s, x1 = x + w - (gear and 180 or 140) * s },
+        { key = 'single', id = 'ahcolsingle', label = 'SINGLE', x0 = x + w - 140 * s, x1 = x + w - 82 * s, right = true },
+        { key = 'stack', id = 'ahcolstack', label = 'STACK', x0 = x + w - 82 * s, x1 = x + w - 20 * s, right = true },
     };
-    for _, c in pairs(cols) do
-        local key, label, x0, x1, right = c[1], c[2], c[3], c[4], c[5];
-        imgui.SetCursorScreenPos({ x0, y - 2 * s });
-        local _, _, hover = W.hit('##ahcol' .. key, x1 - x0, 18 * s);
-        local on = f.order == key;
-        local col = (hover or on) and theme.C.title or theme.C.head;
-        local tw = W.measure(label, 12, true);
-        local tx = right and (x1 - 8 * s - tw) or (x0 + 6 * s);
-        W.text(dl, tx, y, label, col, 12, true);
-        if on then   -- the arrow: up for A-Z / low first, down the other way
-            local ax = right and (tx - 8 * s) or (tx + tw + 8 * s);
-            local ay, r = y + 7 * s, 4 * s;
-            local c32 = theme.u32(theme.C.accent);
-            if f.desc then dl:AddTriangleFilled({ ax - r, ay - r * 0.6 }, { ax + r, ay - r * 0.6 }, { ax, ay + r * 0.8 }, c32);
-            else dl:AddTriangleFilled({ ax - r, ay + r * 0.6 }, { ax, ay - r * 0.8 }, { ax + r, ay + r * 0.6 }, c32); end
-        end
-        if imgui.IsItemClicked(0) then ahfilter.setOrder(f, key); saveFilters(); end
-    end
+    if gear then table.insert(cols, 2, { key = 'level', id = 'ahcollevel', label = 'LV', x0 = x + w - 180 * s, x1 = x + w - 140 * s, right = true }); end
+    W.sortHeaders(dl, y, cols, f.order, f.desc, function (key) ahfilter.setOrder(f, key); saveFilters(); end);
 end
 
 local function itemList(dl, x, y, w, h)
