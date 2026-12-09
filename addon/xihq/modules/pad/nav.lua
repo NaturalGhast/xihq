@@ -128,6 +128,7 @@ function M.leave()
     fed = {};
     M.clickNow, M.rightNow, M.yNow = false, false, false;
     M.holdLR, M.nudge, M.nudgeFast, nudgeAt = false, 0, false, nil;
+    M.items, M.last, M.focusTo, heldDir = {}, {}, nil, nil;
     local io = M.sys.io();
     if io and saved then
         pcall(function ()
@@ -167,6 +168,61 @@ local function nudging(lr, b, ax)
     end
 end
 
+-- ---------------------------------------------------------------- moving the pad's place
+-- XIHQ's buttons (W.navItem) say where they are each frame in the window that has the focus; the D-pad goes to
+-- the nearest one its way, which takes the focus as it's drawn (SetKeyboardFocusHere). ImGui's own nav moves
+-- aren't used: its key events never moved it in the game (the focus itself, and IsItemFocused, do work).
+
+M.items, M.last = {}, {};          -- this frame's buttons, and last frame's: { id, x, y, w, h, focused }
+M.REPEAT_WAIT, M.REPEAT_EVERY = 0.40, 0.12;   -- seconds: a direction held
+local DIRS = { up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 }, right = { 1, 0 } };
+local heldDir;   -- { dir, nextAt }
+
+---The button nearest from 'from' going dir (up / down / left / right), of items; nil when none that way.
+function M.nearest(items, from, dir)
+    local d = DIRS[dir];
+    if not d then return nil; end
+    local fx, fy = from.x + from.w / 2, from.y + from.h / 2;
+    local best, bestS;
+    for _, it in ipairs(items) do
+        if it ~= from and it.id ~= from.id then
+            local cx, cy = it.x + it.w / 2, it.y + it.h / 2;
+            local along = (cx - fx) * d[1] + (cy - fy) * d[2];        -- how far its way
+            local across = math.abs((cx - fx) * d[2]) + math.abs((cy - fy) * d[1]);   -- how far off the line
+            -- (its way: past the edge facing it, not just its centre)
+            local edge = d[1] ~= 0 and (from.w + it.w) / 4 or (from.h + it.h) / 4;
+            if along > math.min(edge, 4) then
+                local score = along + across * 2;
+                if not bestS or score < bestS then best, bestS = it, score; end
+            end
+        end
+    end
+    return best;
+end
+
+-- A direction pressed (or held: again after a wait): the button that way is to take the focus.
+local function moving(held, now)
+    local dir;
+    for n in pairs(DIRS) do if held[n] then dir = n; break; end end
+    if not dir then heldDir = nil; return; end
+    if heldDir and heldDir.dir == dir and now < heldDir.nextAt then return; end
+    heldDir = { dir = dir, nextAt = now + ((heldDir and heldDir.dir == dir) and M.REPEAT_EVERY or M.REPEAT_WAIT) };
+    local items = M.last;
+    if #items == 0 then return; end
+    local from;
+    for _, it in ipairs(items) do if it.focused then from = it; break; end end
+    local to = from and M.nearest(items, from, dir) or items[1];
+    if to then
+        M.focusTo = to.id;
+        if debug.on then debug.log('pad: %s to %s', dir, tostring(to.id)); end
+    end
+end
+
+---Called by each XIHQ button as it's drawn (widgets: W.navItem).
+function M.item(id, x, y, w, h, focused)
+    M.items[#M.items + 1] = { id = id, x = x, y = y, w = w, h = h, focused = focused };
+end
+
 function M.frame(b, ax, pressed, released)
     local lr = M.holdLR;   -- the pad was on a slider last frame: left / right are its
     M.holdLR = false;
@@ -174,7 +230,10 @@ function M.frame(b, ax, pressed, released)
     local held = {};
     for n in pairs(KEY) do held[n] = b[n]; end
     for _, s in ipairs(STICK) do if (ax[s[1]] or 0) * s[2] > M.STICK_DEAD then held[s[3]] = true; end end
-    for n, name in pairs(KEY) do feed(name, held[n] and not (lr and (n == 'left' or n == 'right'))); end
+    if lr then held.left, held.right = nil, nil; end
+    held.a = nil;
+    M.last, M.items = M.items, {};
+    moving(held, M.sys.now());
     M.frameNo = (M.frameNo or 0) + 1;
     M.clickNow = pressed.a == true;
     M.rightNow = pressed.x == true;

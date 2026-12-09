@@ -324,6 +324,7 @@ local function draw(win)
         if r.n and not (i == shownRows and #rows > shownRows) then
             imgui.SetCursorScreenPos({ x0, ly + (i - 1) * rowH });
             imgui.InvisibleButton('##meprob' .. i, { w, rowH });
+            W.navLast('##meprob' .. i);
             if imgui.IsItemHovered() then pcall(imgui.SetMouseCursor, ImGuiMouseCursor_Hand); end
             if imgui.IsItemClicked(0) then M.goLine(r.n); end
         end

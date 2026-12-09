@@ -70,6 +70,7 @@ local function draw(win)
             local sx, sy = x + c * (sw + gap), y + r * (sh + 24 * s);
             imgui.SetCursorScreenPos({ sx, sy });
             imgui.InvisibleButton('##welcome_theme_' .. t.id, { sw, sh });
+            W.navLast('##welcome_theme_' .. t.id);
             local hover = imgui.IsItemHovered();
             if imgui.IsItemClicked(0) then welcome.chooseTheme(t.id); cur = t.id; end
             swatch(dl, themes.builtin(t.id), sx, sy, sx + sw, sy + sh, cur == t.id, hover, s);

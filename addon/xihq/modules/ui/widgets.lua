@@ -132,21 +132,47 @@ function W.padClicked(btn)
     return now == true and imgui.IsItemFocused() == true;
 end
 
----After a button: the pad, just sent to a window (or a menu), takes its first one (modules/pad/nav).
-function W.navInit()
+---After a button (id, its box): for the pad (modules/pad/nav), in the window with the focus. Says where it is (the
+---D-pad's moves), takes the pad when a move goes to it, and when the pad was just sent to its window (or menu) and
+---nothing there has it yet, the first one takes it.
+function W.navItem(id, x, y, w, h)
     local nav = package.loaded['modules.pad.nav'];
-    if not (nav and nav.here and nav.wantInit) then return; end
-    if imgui.IsItemFocused() == true then nav.wantInit = false; return; end
-    if nav.initAt ~= nav.frameNo and imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then
+    if not (nav and nav.here) then return; end
+    if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return; end
+    local focused = imgui.IsItemFocused() == true;
+    if focused then nav.wantInit = false; end
+    if nav.focusTo ~= nil and nav.focusTo == id then
+        nav.focusTo, nav.wantInit = nil, false;
+        pcall(imgui.SetKeyboardFocusHere, -1);
+    elseif nav.wantInit and not focused and nav.initAt ~= nav.frameNo then
         nav.initAt = nav.frameNo;
         pcall(imgui.SetKeyboardFocusHere, -1);
     end
+    if nav.item then nav.item(id, x, y, w, h, focused); end
+end
+W.navInit = function () end;   -- (older callers)
+
+local function xy(a, b)
+    if type(a) == 'table' then return a.x or a[1], a.y or a[2]; end
+    return a, b;
+end
+
+---W.navItem for the button just drawn by hand (imgui.InvisibleButton), its box read back.
+function W.navLast(id)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here) then return; end
+    local ok, x0, y0, x1, y1 = pcall(function ()
+        local a, b = xy(imgui.GetItemRectMin());
+        local c, d = xy(imgui.GetItemRectMax());
+        return a, b, c, d;
+    end);
+    if ok and tonumber(x0) and tonumber(x1) then W.navItem(id, x0, y0, x1 - x0, y1 - y0); end
 end
 
 local function hit(id, w, h)
     local x, y = imgui.GetCursorScreenPos();
     imgui.InvisibleButton(id, { math.max(1, w), math.max(1, h) });
-    W.navInit();
+    W.navItem(id, x, y, w, h);
     return x, y, W.over(), imgui.IsItemActive();
 end
 W.hit = hit;
@@ -831,7 +857,7 @@ function W.drawMenu()
         for i, it in ipairs(m.items) do
             imgui.SetCursorScreenPos({ x + 4 * s, cy });
             imgui.InvisibleButton('##mi' .. i, { w - 8 * s, rowH });
-            W.navInit();
+            W.navItem('##mi' .. i, x + 4 * s, cy, w - 8 * s, rowH);
             local hover = W.over() and not it[3];
             if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
             if hover and not m.hover then   -- XIV's pointing hand over a row
@@ -1044,7 +1070,7 @@ function W.drawDrop()
                     imgui.SetCursorScreenPos({ x + 4 * s, math.max(cy, clipY0) });
                     local vis = math.min(cy + ih, clipY1) - math.max(cy, clipY0);
                     imgui.InvisibleButton('##dd' .. i, { rx1 - x - 4 * s, math.max(1, vis) });
-                    W.navInit();
+                    W.navItem('##dd' .. i, x + 4 * s, math.max(cy, clipY0), rx1 - x - 4 * s, math.max(1, vis));
                     local hover = W.over() or (d.search and d.sel == i);
                     local on = it.key == d.current;
                     if on or hover then theme.listRow(dl, x + 4 * s, cy, rx1, cy + ih, on); end

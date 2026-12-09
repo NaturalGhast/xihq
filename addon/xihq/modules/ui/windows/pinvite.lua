@@ -46,8 +46,9 @@ local function draw(win)
         local x = bx + (i - 1) * (bw + gap);
         imgui.SetCursorScreenPos({ x, by });
         local hit = imgui.InvisibleButton('##pinv_' .. b[1], { math.max(1, bw), math.max(1, bh) });
+        W.navLast('##pinv_' .. b[1]);
         look.button(dl, x, by, x + bw, by + bh, b[1], imgui.IsItemHovered(), imgui.IsItemActive());
-        if hit then b[2](); end
+        if hit or W.padClicked(0) then b[2](); end
     end
 end
 

@@ -42,6 +42,7 @@ local function button(id, label, x, y, w, h, on)
     if on then return W.button(id, label, w, h); end
     local dl = imgui.GetWindowDrawList();
     imgui.InvisibleButton(id, { math.max(1, w), math.max(1, h) });
+    W.navLast(id);
     theme.button(dl, x, y, x + w, y + h, nil);
     local tw, th = W.measure(label, 14);
     W.text(dl, x + (w - tw) / 2, y + (h - th) / 2, label, theme.C.dim, 14);

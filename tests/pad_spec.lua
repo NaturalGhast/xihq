@@ -348,7 +348,6 @@ test('in the windows: ImGui gets the pad, IsItemClicked answers for the nav item
     nav.enter();
     eq(io.ConfigFlags, 1, 'keyboard nav on (the backend never sees a test pad: gamepad nav would stay off)');
     nav.frame({ down = true, a = true }, {}, { a = true, down = true }, {});
-    eq(events[1] ~= nil, true, 'keys fed');
     eq(imgui.IsItemClicked(0), false, 'not on the nav item');
     focused = true;
     eq(imgui.IsItemClicked(0), true, 'confirm: a click on the nav item');
@@ -443,15 +442,16 @@ test('a slider under the pad: left / right step it, held faster; elsewhere they 
     nav.sys.now = function () return t; end
     nav.sys.wm = function () return { stack = {}, defs = {}, isOpen = function () return false; end }; end
     nav.here = true;
-    local right = _G.ImGuiKey_RightArrow;
+    nav.items = { { id = 'a', x = 0, y = 0, w = 10, h = 10, focused = true }, { id = 'b', x = 20, y = 0, w = 10, h = 10 } };
     nav.frame({ right = true }, {}, { right = true }, {});
-    eq(fed[right], true, 'not on a slider yet: the nav moves');
+    eq(nav.focusTo, 'b', 'not on a slider yet: the pad moves');
+    nav.focusTo = nil;
     eq(W.nudge(5, 0, 10, 1), 5, 'no step this frame'); eq(nav.holdLR, true);
     nav.frame({}, {}, {}, {});
-    eq(fed[right], false);
     eq(W.nudge(5, 0, 10, 1), 5);
+    nav.items = { { id = 'a', x = 0, y = 0, w = 10, h = 10, focused = true }, { id = 'b', x = 20, y = 0, w = 10, h = 10 } };
     t = 1; nav.frame({ right = true }, {}, { right = true }, {});
-    eq(fed[right], false, 'on a slider: the nav keeps still');
+    eq(nav.focusTo, nil, 'on a slider: the pad keeps still');
     local v = W.nudge(5, 0, 10, 1); eq(v, 6, 'one step');
     t = 1.1; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(v, 0, 10, 1), v, 'held: waits');
     t = 1.4; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(v, 0, 10, 1), 7, 'then again');
@@ -512,13 +512,33 @@ test('a window the pad is sent to: its first button takes the pad, once it holds
     nav.sys.wm = function () return { stack = { 'padmenu' }, defs = { padmenu = {} }, isOpen = function () return true; end }; end
     nav.frameNo = 1;
     eq(nav.go('padmenu'), true); eq(nav.wantInit, true);
-    W.navInit(); W.navInit();
+    W.navItem('r1', 0, 0, 100, 30); W.navItem('r2', 0, 30, 100, 30);
     eq(#asked, 1, 'the first button, once a frame'); eq(asked[1], -1);
     nav.frameNo = 2; focused = true;
-    W.navInit(); eq(nav.wantInit, false, 'it has the pad'); eq(#asked, 1);
+    W.navItem('r1', 0, 0, 100, 30); eq(nav.wantInit, false, 'it has the pad'); eq(#asked, 1);
+    focused = false; W.navItem('r2', 0, 30, 100, 30);
+    -- next frame: down from r1 goes to r2, which takes the focus as it's drawn
+    nav.sys.now = function () return 5; end
+    nav.frame({ down = true }, {}, { down = true }, {});
+    eq(nav.focusTo, 'r2', 'down: the one below');
+    focused = true; W.navItem('r1', 0, 0, 100, 30); eq(#asked, 1, 'not r1');
+    focused = false; W.navItem('r2', 0, 30, 100, 30); eq(#asked, 2, 'r2 takes it'); eq(nav.focusTo, nil);
     nav.here = false;
     package.loaded['imgui'] = realImgui;
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+end);
+
+test('the D-pad: the nearest button its way, on the line first; nothing past the edge', function ()
+    local nav = require('modules.pad.nav');
+    local cur = { id = 'c', x = 100, y = 100, w = 40, h = 40 };
+    local items = { cur,
+        { id = 'below', x = 100, y = 150, w = 40, h = 40 }, { id = 'belowfar', x = 100, y = 300, w = 40, h = 40 },
+        { id = 'diag', x = 160, y = 145, w = 40, h = 40 }, { id = 'right', x = 150, y = 100, w = 40, h = 40 },
+        { id = 'above', x = 100, y = 40, w = 40, h = 40 } };
+    eq(nav.nearest(items, cur, 'down').id, 'below');
+    eq(nav.nearest(items, cur, 'right').id, 'right');
+    eq(nav.nearest(items, cur, 'up').id, 'above');
+    eq(nav.nearest(items, cur, 'left'), nil, 'none that way');
 end);
 
 return results;

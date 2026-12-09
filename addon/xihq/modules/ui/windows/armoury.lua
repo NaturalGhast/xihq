@@ -70,6 +70,7 @@ local function gearRow(it, x, y, w, h, worn)
     local dl = imgui.GetWindowDrawList();
     imgui.SetCursorScreenPos({ x, y });
     imgui.InvisibleButton('##row' .. it.bag .. '_' .. it.index, { math.max(1, w), h });
+    W.navLast('##row' .. it.bag .. '_' .. it.index);
     local hover = W.over();
     -- (a pad: confirm or X its menu, Y as a double-click)
     local rclick = imgui.IsItemClicked(1) or W.padClicked(0);
