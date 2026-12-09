@@ -54,7 +54,8 @@ local function later(sec) now = now + sec; others.tick(); end
 
 -- ---------------------------------------------------------------- what clashes
 test('the list: XIUI, Minimap and the add-ons that draw what XIHQ draws; not the ones that do not', function ()
-    local want = { ['addon:xiui'] = true, ['plugin:minimap'] = true, ['addon:tparty'] = true, ['addon:distance'] = true };
+    local want = { ['addon:xiui'] = true, ['plugin:minimap'] = true, ['addon:tparty'] = true, ['addon:distance'] = true,
+        ['addon:cleancs'] = true };
     local not_ = { 'nameplate', 'hcicons', 'timestamp', 'checker', 'gambits', 'servermenu', 'xiris', 'fps', 'move',
         'chains', 'mobdb', 'drawdistance', 'allmaps', 'crystalboy', 'tetramaster', 'squadpass' };
     local inList = {};

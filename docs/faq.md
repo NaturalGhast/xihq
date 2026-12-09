@@ -110,7 +110,8 @@ XI:HQ keeps track of how far each load gets. If a load freezes or crashes the ga
 ## What if I'm using XIUI, Minimap or other UI add-ons?
 
 Some add-ons draw what XI:HQ draws or use the same keys: XIUI, HXUI, ConsolidatedUI, tparty, distance,
-tHotBar, tCrossBar, the Minimap plugin and minimapmon. When XI:HQ loads beside one, it asks:
+tHotBar, tCrossBar, the Minimap plugin and minimapmon. cleancs hides XI:HQ's dialogue box in events (XI:HQ
+hides its own windows there). When XI:HQ loads beside one, it asks:
 
 - **Turn them off** or **Keep them**.
 - **Always turn them off when XIHQ loads**, for a startup script that loads them every time.

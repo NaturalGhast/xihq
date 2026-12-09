@@ -34,6 +34,9 @@ M.LIST = {
     { kind = 'addon',  name = 'tcrossbar',      label = 'tCrossBar',      why = 'hotbars and their keys' },
     { kind = 'plugin', name = 'minimap',        label = 'Minimap',        why = 'a second minimap' },
     { kind = 'addon',  name = 'minimapmon',     label = 'minimapmon',     why = 'shows and hides the Minimap plugin' },
+    -- hides every add-on's drawing once the server says you're in an event (~0.4 s in): XIHQ's dialogue box went
+    -- mid-line, for the whole event (a tester's Kaede, 2026-12-09). XIHQ hides its own windows in events.
+    { kind = 'addon',  name = 'cleancs',        label = 'cleancs',        why = "hides XIHQ's dialogue box in events" },
 };
 
 M.POLL = 2;     -- seconds between looks at what is loaded
