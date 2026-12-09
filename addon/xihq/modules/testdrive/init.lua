@@ -17,7 +17,9 @@
 
 local steps = require('modules.testdrive.steps');
 
-local M = { on = false, POLL = 0.5, KEY_WAIT = 3, TARGET_WAIT = 2, SHOT_WAIT = 5, TARGET_RANGE = 50 };
+local M = { on = false, POLL = 0.5, KEY_WAIT = 3, TARGET_WAIT = 2, SHOT_WAIT = 5, SHOT_UI_WAIT = 30,
+    TARGET_RANGE = 50 };
+-- (SHOT_UI_WAIT: lib/shot's PNG at 4K takes 15-25 s; it writes a .png.part first, not a .png till it's whole)
 
 local function install() return AshitaCore:GetInstallPath(); end
 
@@ -312,6 +314,7 @@ OPS.shot = {
         M.sys.queue(c.step.ui and '/xihq shot' or ('/screenshot png' .. (c.step.hide and ' hide' or '')));
     end,
     poll = function (c)
+        local wait = c.step.ui and M.SHOT_UI_WAIT or M.SHOT_WAIT;
         if not c.found then
             for _, n in ipairs(M.sys.list(c.from, '.png')) do
                 if not c.before[n] then c.found = n; break; end
@@ -321,12 +324,12 @@ OPS.shot = {
             if c.from:lower() == c.to:lower() then return true, c.from .. c.found; end
             M.sys.makeDir(c.to);
             if M.sys.move(c.from .. c.found, c.to .. c.found) then return true, c.to .. c.found; end
-            if c.age >= M.SHOT_WAIT then
+            if c.age >= wait then
                 return false, ('picture at %s, not moved to %s'):format(c.from .. c.found, c.to);
             end
             return nil;
         end
-        if c.age >= M.SHOT_WAIT then
+        if c.age >= wait then
             return false, c.step.ui and ('no new picture in ' .. c.from)
                 or ('no new picture in ' .. c.from .. ' (the plugin loaded? /load screenshot)');
         end

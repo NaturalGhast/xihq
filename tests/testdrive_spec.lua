@@ -401,6 +401,21 @@ test('shot ui in a test run: found in lib/shot\'s folder', function ()
     has(result('s'), '#2 shot ui -> ok: test\\Natghast_shot.png');
 end);
 
+test("shot ui: XIHQ's own PNG at 4K takes a while (a .part first): waited for up to SHOT_UI_WAIT", function ()
+    world({ ['s.txt'] = 'char Natghast\nshot ui\n' });
+    W.saveDir = 'test\\';
+    local q = td.sys.queue;
+    td.sys.queue = function (l) W.queued[#W.queued + 1] = l; end   -- nothing written yet
+    frames(4);
+    W.test['Natghast_shot.png.part'] = true;
+    frames(60, 0.33);   -- 20 s
+    eq(W.files['s.done'], nil, 'still waiting at 20 s (the .part is not the picture)');
+    W.test['Natghast_shot.png.part'], W.test['Natghast_shot.png'] = nil, true;
+    frames(3);
+    has(result('s'), '#2 shot ui -> ok');
+    td.sys.queue = q;
+end);
+
 test('files run one at a time, in name order', function ()
     world({ ['2.txt'] = 'char Natghast\ncmd /two\n', ['1.txt'] = 'char Natghast\ncmd /one\nwait 0.2\n' });
     frames(5);
