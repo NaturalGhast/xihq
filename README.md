@@ -2,6 +2,10 @@
 
 **A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
 
+<!-- web-only -->
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/naturalghast)
+<!-- /web-only -->
+
 <p align="center">
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
@@ -393,6 +397,13 @@ See also the [FAQ](docs/faq.md).
   are still the game's own.
 - Tab's line of sight and balloons behind walls need the server's collision meshes (`server\ximeshes`, in
   XI: Forever Offline's kit). Without them, Tab can pick someone behind a wall, and balloons show through walls.
+
+<!-- web-only -->
+## Support
+
+XI:HQ is free and always will be. If it's made your time in Vana'diel better and you'd like to support its
+development, you can buy me a coffee on [Ko-fi](https://ko-fi.com/naturalghast).
+<!-- /web-only -->
 
 ## Credits
 

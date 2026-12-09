@@ -117,6 +117,18 @@ test('blocks: HTML pictures become links, comments go', function ()
     eq(doc.plain(b[2].spans), 'The caption.', 'caption'); eq(b[2].dim, true, 'dim');
 end);
 
+test('blocks: a web-only part (Ko-fi) is left out, the README\'s too', function ()
+    local b = doc.parse('# T\n\n<!-- web-only -->\n## Support\n\nKo-fi.\n<!-- /web-only -->\n\nAfter.\n');
+    eq(#b, 2, 'blocks'); eq(doc.plain(b[2].spans), 'After.', 'after');
+    local readme = readFile(repo .. 'README.md');
+    yes(readme:find('ko-fi', 1, true), 'the README has Ko-fi');
+    for _, blk in ipairs(doc.parse(readme)) do
+        for _, sp in ipairs(blk.spans or {}) do
+            yes(not tostring(sp.href or ''):find('ko-fi', 1, true), 'no Ko-fi link in the guide');
+        end
+    end
+end);
+
 -- ---------------------------------------------------------------- the real docs
 
 local ROUTES = 0;

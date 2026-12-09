@@ -86,6 +86,8 @@ while IFS= read -r page || [ -n "$page" ]; do
     case "$page" in ''|'#'*) continue ;; esac
     case "$page" in README.md) from=README.md ;; *) from="docs/$page" ;; esac
     git -C "$repo" show "HEAD:$from" > "$stage/xihq/help/$page" || { echo "The Help Guide's page $from isn't committed." >&2; exit 1; }
+    # GitHub-only parts (the Ko-fi badge and Support section) stay out of the zip
+    sed -i '/<!-- web-only -->/,/<!-- \/web-only -->/d' "$stage/xihq/help/$page"
 done < "$stage/xihq/help/pages.txt"
 mkdir -p "$stage/xihq/tools" "$stage/xihq/bin"
 cp "$exe" "$stage/xihq/tools/xihq-xivimport.exe"
@@ -115,6 +117,8 @@ xihq/xihq.lua is missing"
 xihq/THIRD-PARTY-LICENSES.txt is missing (the importer's licences)"
 [ -f "$stage/xihq/bin/xihq_scene.dll" ] || bad="${bad}
 xihq/bin/xihq_scene.dll is missing"
+for f in $(grep -rlI 'ko-fi\.com' "$stage/xihq" 2>/dev/null); do bad="${bad}
+${f#$stage/} (a GitHub-only part: Ko-fi)"; done
 while IFS= read -r page || [ -n "$page" ]; do
     page="$(printf '%s' "$page" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
     case "$page" in ''|'#'*) continue ;; esac

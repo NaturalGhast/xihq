@@ -195,6 +195,7 @@ end
 ---  { kind = 'rule' }
 function M.parse(text)
     text = tostring(text or ''):gsub('\r\n?', '\n');
+    text = text:gsub('<!%-%- web%-only %-%->.-<!%-%- /web%-only %-%->', '');   -- for GitHub only (Ko-fi)
     text = text:gsub('<!%-%-.-%-%->', '');   -- comments (the README's picture placeholders among them)
     local lines = {};
     for l in (text .. '\n'):gmatch('(.-)\n') do lines[#lines + 1] = l; end

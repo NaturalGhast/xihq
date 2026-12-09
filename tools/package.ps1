@@ -34,6 +34,12 @@ function Test-ReleaseZip([string]$zip) {
         if ($names -notcontains 'xihq/xihq.lua') { $bad.Add('xihq/xihq.lua is missing') }
         # the importer's crates' licences (tools/gen_licenses.py; tests/run.py checks it against Cargo.lock)
         if ($names -notcontains 'xihq/THIRD-PARTY-LICENSES.txt') { $bad.Add('xihq/THIRD-PARTY-LICENSES.txt is missing (the importer''s licences)') }
+        # GitHub-only parts (the Ko-fi badge and Support section) never in the zip
+        foreach ($e in $z.Entries | Where-Object { $_.FullName -match '\.(md|txt|lua)$' }) {
+            $r = New-Object IO.StreamReader($e.Open())
+            try { $t = $r.ReadToEnd() } finally { $r.Dispose() }
+            if ($t.Contains('ko-fi.com')) { $bad.Add("$($e.FullName) (a GitHub-only part: Ko-fi)") }
+        }
         # the Help Guide's pages, each one its list names
         $list = $z.Entries | Where-Object { $_.FullName -eq 'xihq/help/pages.txt' } | Select-Object -First 1
         if ($list) {
@@ -154,8 +160,12 @@ try {
     foreach ($e in $d.Entries) {
         if ($e.FullName.EndsWith('/')) { continue }
         $to = $z.CreateEntry('xihq/help/' + [IO.Path]::GetFileName($e.FullName), 'Optimal')
-        $in = $e.Open(); $out = $to.Open()
-        try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
+        $r = New-Object IO.StreamReader($e.Open(), (New-Object Text.UTF8Encoding $false))
+        try { $text = $r.ReadToEnd() } finally { $r.Dispose() }
+        # GitHub-only parts (the Ko-fi badge and Support section) stay out of the zip
+        $text = [regex]::Replace($text, '(?s)<!-- web-only -->.*?<!-- /web-only -->\r?\n?', '')
+        $w = New-Object IO.StreamWriter($to.Open(), (New-Object Text.UTF8Encoding $false))
+        try { $w.Write($text) } finally { $w.Dispose() }
     }
 } finally { $d.Dispose(); $z.Dispose(); Remove-Item $docsZip -Force -ErrorAction SilentlyContinue }
 
