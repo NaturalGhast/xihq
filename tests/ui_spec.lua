@@ -11484,6 +11484,8 @@ test('the Unsupported Menu Reporter: a glowing dot on the System button and besi
     end
     eq(hudItem() ~= nil and sysItem() ~= nil and padItem() ~= nil, true, 'the entry in all three, renamed');
     eq(pm.DESC[NAME] ~= nil, true, 'described for the pad');
+    local c = W.DOT_COL;
+    eq(c[2] > 0.85 and c[1] < 0.5 and c[3] < 0.6, true, 'the dot glows green, not yellow');
     local drawn = {};
     local real = W.glowDot;
     W.glowDot = function (_, cx, cy, r) drawn[#drawn + 1] = { cx, cy, r }; return real(_, cx, cy, r); end
