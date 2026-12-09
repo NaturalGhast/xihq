@@ -15,6 +15,8 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
   **XInput** for an Xbox-style pad. Restart the game after changing it.
 - On Ashita, the boot config can set it instead: `[ffxi.registry]` `padmode000 = 1,0,0,0,0,1` (gamepad on, XInput
   on). `-1` there keeps the game's own setting.
+- Windows shows the pad but the game doesn't react: try another USB port, on the PC itself rather than a hub,
+  and restart the game.
 - XI:HQ says in chat if a pad is plugged in that the game isn't reading, and the Controller page says if the
   game's option is off.
 
