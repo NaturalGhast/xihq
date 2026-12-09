@@ -385,8 +385,6 @@ end
 
 -- ---------------------------------------------------------------- the hint
 
-local function vec(a, b) if type(a) == 'table' then return a.x or a[1], a.y or a[2]; end return a, b; end
-
 ---Draws the hint (top centre, a small window: Report on it takes a click).
 local function drawToast()
     local t = M.toast;
@@ -398,7 +396,8 @@ local function drawToast()
     local a = math.min(1, (M.TOAST_FOR - age) / 0.5);
     local imgui = require('imgui');
     local io = imgui.GetIO();
-    local dw, dh = vec(io and io.DisplaySize);
+    local ds = io and io.DisplaySize;   -- (an ImVec2: .x, .y)
+    local dw, dh = ds and tonumber(ds.x), ds and tonumber(ds.y);
     if not dw or dw <= 0 then return; end
     imgui.SetNextWindowPos({ dw / 2, dh * 0.16 }, ImGuiCond_Always, { 0.5, 0 });
     imgui.SetNextWindowBgAlpha(0.7 * a);
