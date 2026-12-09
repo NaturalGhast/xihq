@@ -110,8 +110,9 @@ local function gameCategory(cat, force)
     M.lists[cat] = { pending = true, items = l and l.items or {}, total = l and l.total or 0 };
     ahgame.ask('list', cat, function (r, err)
         if err == 'canceled' then M.lists[cat] = l; return; end
-        M.lists[cat] = { items = r and r.items or (l and l.items) or {}, total = r and r.total or (l and l.total) or 0,
-            at = auction.now(), err = err };
+        local items = r and r.items or (l and l.items) or {};
+        if r and #(r.items or {}) > 0 then err = nil; end   -- (its rows came: no error)
+        M.lists[cat] = { items = items, total = r and r.total or (l and l.total) or 0, at = auction.now(), err = err };
     end);
 end
 
@@ -442,7 +443,7 @@ local function itemList(dl, x, y, w, h)
         if all then
             if #list == 0 then msg = 'No matches.'; end
         elseif not V.cat then msg = 'Choose a category.';
-        elseif l and l.err then msg = M.errText(l.err);
+        elseif l and l.err and #list == 0 then msg = M.errText(l.err);   -- (rows in: no error over them)
         elseif l and l.pending and #list == 0 then msg = 'Asking...';
         elseif #list == 0 then msg = (l and #(l.items or {}) > 0) and 'No matches.' or 'Nothing here.'; end
         if msg then

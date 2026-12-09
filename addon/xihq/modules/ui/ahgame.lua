@@ -57,6 +57,7 @@ M.STEP = 0.2;       -- seconds after a key before the next
 M.TIMEOUT = 8;      -- a pick that gets nowhere in this long fails
 M.SETTLE = 40;      -- history readings before one that never reads the same twice is taken
 M.ESC_TRIES = 12;
+M.OPEN_WAIT = 3;    -- seconds the counter's open answer may take to become the game's menu
 
 M.SIG = {
     INPUT  = '5155568BF157837E100E75095F5E33C05D59C2040066837E5600',
@@ -423,6 +424,7 @@ end
 ---The counter opened the game's menu: XIHQ's window takes it.
 function M.opened()
     M.active, M.left, M.closing, M.listed = true, false, nil, nil;
+    M.opening = M.now();   -- (the answer is seen before the game makes its menu: not closed till it has)
     if M.remote then M.remote.seen = true; end
     log('ahgame: the game\'s auction menu is XIHQ\'s');
 end
@@ -570,7 +572,12 @@ function M.tick()
     local open = M.open();
     local any = next(open) ~= nil and (deepest(open) ~= nil or open.auclist);
     pcall(M.coverInfo, any and not M.left);   -- (closing too: each gets its layer back as it closes)
+    if any then M.opening = nil; end
+    if not any and M.opening and not M.closing and M.now() - M.opening < M.OPEN_WAIT and M.now() >= M.opening then
+        return;   -- not up yet
+    end
     if not any then   -- closed (by the game, the player, or XIHQ)
+        M.opening = nil;
         if M.goal then finish(M.goal, nil, 'closed'); end
         M.active, M.left, M.closing, M.listed = false, false, nil, nil;
         log('ahgame: the game\'s auction menu closed');

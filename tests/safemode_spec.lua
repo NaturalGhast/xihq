@@ -290,6 +290,13 @@ test('nativehide: a menu draw left hooked by an earlier load is looked for too (
     eq(both, true, 'not found as it was: looked for as left hooked');
 end);
 
+test('nativehide: one part not found (the compass) names only it; the menus not found name it all', function ()
+    local f, why = hide.missLine({ 'compass' });
+    eq(f, "Hiding the game's compass"); eq(why, 'this game build differs');
+    f, why = hide.missLine({ 'menus', 'compass' });
+    eq(f, "Hiding the game's menus"); eq(why, 'this game build differs (menus, compass)');
+end);
+
 -- ---------------------------------------------------------------- the jump's landing test
 
 test('jump: patches off, the landing test is not asked; an unreadable FFXiMain is not read', function ()

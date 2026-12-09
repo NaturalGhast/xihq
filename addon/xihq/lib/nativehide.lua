@@ -97,6 +97,17 @@ local function read(at, n) return ffi.string(ffi.cast('const char*', at), n); en
 local MARK = 'XIFH';
 
 local missed;   -- the parts not as expected in this game build (M.setup says so once)
+---The one line for the parts not found: what is off, and why. One part not found leaves the others on, so the
+---line names only those (all of it when the menus' part is missing).
+function M.missLine(missed)
+    for _, w in ipairs(missed) do
+        if w == 'menus' or w == 'error' then
+            return "Hiding the game's menus", 'this game build differs (' .. table.concat(missed, ', ') .. ')';
+        end
+    end
+    return "Hiding the game's " .. table.concat(missed, ', '), 'this game build differs';
+end
+
 local function miss(what, fmt, ...)
     debug.log(fmt, ...);
     missed = missed or {};
@@ -219,7 +230,7 @@ function M.setup()
     if not ok then debug.log('nativehide: %s', tostring(err)); miss('error', 'nativehide: %s', tostring(err)); end
     M.ready = (M.draw ~= nil) or (M.arrowAt ~= nil) or (M.compassAt ~= nil);
     if missed then
-        pcall(M.mismatch, "Hiding the game's menus", 'this game build differs (' .. table.concat(missed, ', ') .. ')');
+        pcall(M.mismatch, M.missLine(missed));
     else
         pcall(safemode.patched, 'nativehide: all parts found');
     end

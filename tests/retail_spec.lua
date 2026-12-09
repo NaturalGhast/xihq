@@ -649,6 +649,51 @@ test("the live game's lists: away from a counter, the game's menu opened as ahgo
     G.remote = nil;
 end);
 
+test("the live game's lists: the open answer seen before the game makes its menu is not taken as closed", function ()
+    local G, m = client();
+    G.active, G.left, G.goal, G.closing, G.wait, G.covered, G.opening = false, false, nil, nil, 0, nil, nil;
+    m.open = {};
+    G.opened();   -- the counter's answer: the game's menu not made yet
+    local got, err;
+    G.ask('list', 3, function (r, e) got, err = r, e; end);
+    m.run(1);
+    eq(G.active, true, "still XIHQ's"); eq(err, nil, 'waiting, not closed'); eq(G.hidden() ~= nil, true, 'kept hidden');
+    m.show('auc1');   -- the game made it
+    m.run(20);
+    eq(err, nil); eq(#got.items, 2, 'the list');
+    -- closed for real later: closed at once
+    m.open = {};
+    m.run(1);
+    eq(G.active, false, 'closed');
+    -- an answer that never becomes a menu: closed after the wait
+    G.opened();
+    G.ask('list', 3, function (r, e) got, err = r, e; end);
+    m.run(G.OPEN_WAIT + 1);
+    eq(err, 'closed'); eq(G.active, false);
+end);
+
+test("Auction House window: a category's rows in, no error over them", function ()
+    package.loaded['imgui'] = package.loaded['imgui'] or setmetatable({}, { __index = function () return function () return 0; end; end });
+    local win = require('modules.ui.windows.auction');
+    local A = require('modules.ui.auction');
+    local G = require('modules.ui.ahgame');
+    local save = { G.ask, A.route };
+    local cb;
+    G.ask = function (k, cat, done) cb = done; end
+    A.route = function () return 'game'; end
+    win.lists[3] = nil;
+    win.loadCategory(3, true);
+    cb({ items = { { id = 16535, single = 1, stack = 0 } }, total = 1 }, 'closed');
+    eq(win.lists[3].err, nil, 'items came: no error');
+    eq(#win.lists[3].items, 1);
+    win.loadCategory(3, true);
+    cb(nil, 'closed');
+    eq(win.lists[3].err, 'closed', 'nothing came: the error');
+    eq(#win.lists[3].items, 1, 'the rows kept');
+    G.ask, A.route = save[1], save[2];
+    win.lists[3] = nil;
+end);
+
 test("the live game's lists: the hidden auction menus on no layer too (no draw hook needed), each back as it closes", function ()
     local G, m = client();
     G.active, G.left, G.goal, G.closing, G.wait, G.covered = false, false, nil, nil, 0, nil;
