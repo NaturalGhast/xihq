@@ -126,8 +126,9 @@ What XI:HQ turns off stays off, in classic mode and after XI:HQ unloads, until y
 
 Yes: every job pair's bars, with their macros and icons. XI:HQ offers it once, the first time a character
 with XIUI hotbars loads. Later: **Settings > Hotbars > Hotbars > From XIUI**, or `/xihq import xiui`. Where you
-already have hotbars, it asks **Merge**, **Replace** or **Skip**. The crossbar and pet palettes don't come
-over. See [Bring over your XIUI hotbars](hotbars.md#bring-over-your-xiui-hotbars).
+already have hotbars, it asks **Merge**, **Replace** or **Skip**. XIUI's crossbar comes over to the
+[cross hotbar](controller.md#cross-hotbar); pet palettes don't. See
+[Bring over your XIUI hotbars](hotbars.md#bring-over-your-xiui-hotbars).
 
 ## Does XI:HQ lot or pass for me?
 
@@ -149,10 +150,10 @@ More: [Key binds](keybinds.md).
 
 ## Can I use a controller?
 
-Not officially yet. XI:HQ is made for keyboard and mouse, and playing with a gamepad hasn't been tested.
-The right stick always turns the camera: once you use it, the camera is the game's until you turn it with
-the mouse again. If you try one and something breaks, **Ctrl+Shift+X** gives you the game's own interface
-back. Please [report it](#where-do-i-report-bugs).
+Yes. Press any pad button and XI:HQ turns controller mode on: targeting, fighting, an XIV-style cross
+hotbar on L2 and R2, a Main Menu on Start, and the D-pad through every window. XInput and DirectInput pads
+both work. Text fields still need a keyboard. `/xihq pad off` gives the pad back to the game. See
+[Controller](controller.md).
 
 ## How do I jump?
 

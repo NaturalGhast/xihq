@@ -11,6 +11,7 @@ How to use XI:HQ's features. Start with the [main README](../README.md) for inst
   targeting and markers, zone changes
 - [Mouselook camera and jump](camera-and-jump.md)
 - [Key binds](keybinds.md): the default keys, binds with Ctrl, Alt and Shift
+- [Controller](controller.md): gamepad play, the cross hotbar, the Main Menu on Start
 - [Hotbars and macros](hotbars.md): pages, job locking, edit mode and the lock, items and gear sets, pet
   bars, macros, their lines and their editor, bringing XIUI hotbars over
 - [Your own action icons](icons.md): pictures for spells, abilities and macros, the icons folder, importing

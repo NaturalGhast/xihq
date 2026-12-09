@@ -48,6 +48,9 @@ reads them from your own XIV installation.
 - **Controls**: circle a Goblin under lock-on, or swing Ronfaure round you with the mouse. WASD
   movement, mouselook with right-button steering, lock-on, a jump on Space, and every key rebindable
   from two presets. [Camera and jump](docs/camera-and-jump.md), [Key binds](docs/keybinds.md)
+- **Controller**: play with a gamepad, no keyboard or mouse needed. An XIV-style **cross hotbar** on L2 and
+  R2 with eight sets per job, a Main Menu on Start, and the D-pad through every window. It turns on at
+  your first button press. [More](docs/controller.md)
 - **XIV-style windows** for Character, Inventory, Armoury Chest, Actions & Traits, Journal, Map,
   Currency, Gear Set, Synthesis, Party Members, Search, Bazaar, Trade, Shop and the Auction House,
   opened by key or from XIV's seven **Main Menu** buttons at the bottom right, plus a System menu on Esc.
@@ -80,8 +83,8 @@ reads them from your own XIV installation.
   skillchain and magic burst highlights. **Items**, **gear** and **gear sets** go on them too: items show
   their count, and gear equips (a Warp Ring equips, then is used). A spell or ability turns red while
   your target is out of its reach. [More](docs/hotbars.md)
-- **Coming from XIUI?** XI:HQ brings your XIUI hotbars over: every job pair's bars, with their macros and
-  icons. It offers once on first load; later, **Settings > Hotbars > From XIUI** or `/xihq import xiui`.
+- **Coming from XIUI?** XI:HQ brings your XIUI hotbars over: every job pair's bars and its crossbar, with
+  their macros and icons. It offers once on first load; later, **Settings > Hotbars > From XIUI** or `/xihq import xiui`.
   [More](docs/hotbars.md#bring-over-your-xiui-hotbars)
 
 <p align="center">
@@ -161,7 +164,8 @@ reads them from your own XIV installation.
   You can turn them on, but the server may not allow them and could act against your account. You use
   them at your own risk; XI:HQ and its author accept no liability.
   [More](docs/camera-and-jump.md#on-other-servers). Timings follow the server: [Servers](docs/servers.md).
-- **Keyboard and mouse.** Controllers aren't officially supported yet.
+- **Keyboard and mouse**, or a gamepad: XInput (Xbox and most PC pads) or DirectInput (PlayStation,
+  Switch Pro and others). [Controller](docs/controller.md)
 - Optional:
   - **XIV** installed on the same PC, for [the XIV look](docs/xiv-look.md).
   - **[Rust](https://rustup.rs)**, only when installing from source, to build the XIV importer.
@@ -331,6 +335,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Journal, the Duty List, the Treasure Pool, the Mog House Moogle, targeting and markers, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
+| [Controller](docs/controller.md) | Gamepad play, its buttons, the cross hotbar, the Main Menu, windows on the pad |
 | [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, items, gear and gear sets, pet bars, skillchain highlights, macros, their lines and their editor, XIUI hotbars brought over |
 | [Your own action icons](docs/icons.md) | Pictures for spells, abilities and macros, the icons folder, importing |
 | [Gear sets](docs/gear-sets.md) | Saving sets, glamour links, `/equipset` |
@@ -373,8 +378,8 @@ See also the [FAQ](docs/faq.md).
 - Built and tested on XI: Forever Offline with XIris, the D3D12 renderer. The standard DirectX 8 client
   and other servers are untested: see [Playing on another server](docs/servers.md).
 - Linux and the Steam Deck aren't tried yet: see [Linux](docs/linux.md).
-- Controllers: XI:HQ is made for keyboard and mouse. Playing with a gamepad isn't tested and isn't
-  officially supported yet.
+- Controllers: text fields need a keyboard, and dragging needs a mouse. See
+  [Controller](docs/controller.md#limits).
 - Some NPC choices XI:HQ can't read for certain still use the game's own menu: see
   [NPC dialogue](docs/npc-dialogue.md#limits).
 - In the Mog House, placing furniture, the item lists for furniture, seeds and feed, and the exit door's menu
