@@ -1,6 +1,7 @@
 --[[
-* XIHQ - how many of a stack to move to another bag (the Inventory's "Move to"): a bar to drag, - and +,
-* 1 / Half / All, then Move. The move itself: modules/ui/bagmove.
+* XIHQ - how many of a stack to move to another bag (the Inventory's "Move to"), or to split off into a new stack
+* ("Split"): a bar to drag, - and +, 1 / Half / All (a split: up to one fewer than the stack), then Move or Split.
+* The move itself: modules/ui/bagmove.
 --]]
 
 local imgui = require('imgui');
@@ -9,11 +10,18 @@ local gfx   = require('modules.ui.gfx');
 local W     = require('modules.ui.widgets');
 local move  = require('modules.ui.bagmove');
 
-local M = { wm = nil, it = nil, to = nil, n = 1, note = nil };
+local M = { wm = nil, it = nil, to = nil, n = 1, note = nil, split = false };
 
 ---Asks how many of it to move to bag `to`.
 function M.ask(it, to)
-    M.it, M.to, M.n, M.note = it, to, it.count or 1, nil;
+    M.it, M.to, M.n, M.note, M.split = it, to, it.count or 1, nil, false;
+    if M.wm then M.wm.open('movecount'); end
+end
+
+---Asks how many of it to split off into a new stack in its bag (half to start).
+function M.askSplit(it)
+    M.it, M.to, M.note, M.split = it, it.bag, nil, true;
+    M.n = math.max(1, math.floor((it.count or 2) / 2));
     if M.wm then M.wm.open('movecount'); end
 end
 
@@ -44,13 +52,15 @@ local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     local x, y, w = win.x, win.y, win.w;
-    local max = it.count or 1;
+    local max = (it.count or 1) - (M.split and 1 or 0);
+    if max < 1 then close(); return; end
     M.n = math.max(1, math.min(max, M.n or max));
     -- the item and where it goes
     local icon = gfx.item(it.id);
     theme.slot(dl, x, y, x + 32 * s, y + 32 * s, icon, false);
     W.text(dl, x + 40 * s, y, it.name or '', theme.C.title, 15);
-    W.text(dl, x + 40 * s, y + 18 * s, 'To ' .. require('modules.ui.game').bagName(M.to), theme.C.dim, 13);
+    W.text(dl, x + 40 * s, y + 18 * s, M.split and ('A new stack, of %d'):format(it.count or 1)
+        or ('To ' .. require('modules.ui.game').bagName(M.to)), theme.C.dim, 13);
     local cy = y + 44 * s;
     imgui.SetCursorScreenPos({ x, cy });
     local d = W.stepper('##mvstep', ('%d / %d'):format(M.n, max), w);
@@ -59,7 +69,7 @@ local function draw(win)
     bar(dl, x + 8 * s, cy, w - 16 * s, max);
     cy = cy + 28 * s;
     local bw = (w - 12 * s) / 3;
-    for k, q in ipairs({ { '1', 1 }, { 'Half', math.max(1, math.floor(max / 2)) }, { 'All', max } }) do
+    for k, q in ipairs({ { '1', 1 }, { 'Half', math.max(1, math.floor(max / 2)) }, { M.split and tostring(max) or 'All', max } }) do
         imgui.SetCursorScreenPos({ x + (k - 1) * (bw + 6 * s), cy });
         if W.button('##mvq' .. k, q[1], bw, 24 * s) then M.n = q[2]; end
     end
@@ -68,8 +78,9 @@ local function draw(win)
     local fy = win.y + win.h - 30 * s;
     local hw = (w - 8 * s) / 2;
     imgui.SetCursorScreenPos({ x, fy });
-    if W.button('##mvgo', 'Move', hw, 28 * s) then
-        local ok, why = move.move(it, M.to, M.n);
+    if W.button('##mvgo', M.split and 'Split' or 'Move', hw, 28 * s) then
+        local ok, why;
+        if M.split then ok, why = move.split(it, M.n); else ok, why = move.move(it, M.to, M.n); end
         if ok then close(); else M.note = why; end
     end
     imgui.SetCursorScreenPos({ x + hw + 8 * s, fy });
@@ -77,6 +88,7 @@ local function draw(win)
 end
 
 M.def = { id = 'movecount', title = 'Move', w = 300, h = 250, x = 0.45, y = 0.40, draw = draw,
+    titleText = function () return M.split and 'Split' or 'Move'; end,
     visible = function () return M.it ~= nil; end,
     onClose = function () M.it = nil; end };
 

@@ -2,7 +2,8 @@
 * XIHQ - Inventory: your bags as tabs, items as a grid of icons. Hover for details, double-click to use or
 * equip, right-click for more, drag one onto a hotbar. A search box narrows every bag at once. Items show in
 * the order picked beside it (a view: modules/ui/itemsort); its Sort button is the server's, merging stacks.
-* Items go to another bag by "Move to" on the right-click menu (a stack: how many), or dragged onto the bag's tab
+* Items go to another bag by "Move to" on the right-click menu (a stack: how many; "Split" makes a new stack of some of
+* it in the same bag), or dragged onto the bag's tab
 * or button (the whole stack): modules/ui/bagmove. The title bar's button shows it as a list instead (one row an
 * item, sorted by its column headers): modules/ui/itemlist.
 --]]
@@ -126,6 +127,10 @@ local function itemMenu(it, worn)
         end, npc == nil };
     end
     if not worn then list[#list + 1] = { 'Move to...', function () moveMenu(it); end }; end
+    if not worn and (it.count or 1) > 1 then   -- some of the stack into a new stack here
+        local can = mover.canSplit(it);
+        list[#list + 1] = { 'Split...', function () require('modules.ui.windows.movecount').askSplit(it); end, not can };
+    end
     -- onto the cross hotbar without dragging (a pad): what can be used or worn
     local drag = { kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) };
     local okA, hb = pcall(require, 'modules.ui.windows.hotbar');

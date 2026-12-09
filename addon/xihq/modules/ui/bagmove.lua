@@ -7,6 +7,8 @@
 *     (or while a moogle has that bag open);
 *   - the Wardrobes take gear only; nothing goes into, or comes out of, Temporary;
 *   - not what you wear or what is locked (bazaar, a trade), not into a full bag.
+* Split: some of a stack into a new stack in the same bag (the same packet, its own bag as the target: the server
+* splits whenever fewer than all are sent). It needs a free slot in that bag.
 * One move per action, and none within GAP of the last.
 --]]
 
@@ -113,6 +115,34 @@ function M.dragged(d)
         if it.index == from.index then return it; end
     end
     return nil;
+end
+
+---Whether it can be split now (some of the stack into a new stack in its own bag): true, or false and why.
+function M.canSplit(it)
+    if not it or (it.count or 1) < 2 then return false, 'Not a stack.'; end
+    if not M.inWorld() then return false, 'Not in the world.'; end
+    if M.zoning() then return false, 'Not now.'; end
+    if M.trading() then return false, 'Not while trading.'; end
+    if it.bag == M.TEMP then return false, "Can't be split."; end
+    if (it.flags or 0) ~= 0 then return false, "Can't be split now."; end
+    local ok, why = reach(it.bag);
+    if not ok then return false, why; end
+    local n, max = M.game().bagSize(it.bag);
+    if n >= max then return false, M.game().bagName(it.bag) .. ' is full.'; end
+    return true;
+end
+
+---Splits n off it (1 .. its count - 1) into a new stack in its bag: one packet. True when sent; else false and why.
+function M.split(it, n)
+    local ok, why = M.canSplit(it);
+    if not ok then return false, why; end
+    n = math.floor(tonumber(n) or 0);
+    if n < 1 or n >= (it.count or 1) then return false, 'Not that many.'; end
+    local t = M.now();
+    if t - M.last < M.GAP then return false, 'Wait a moment.'; end
+    M.last = t;
+    if not M.send(it, it.bag, n) then return false, 'Not sent.'; end
+    return true;
 end
 
 function M.reset() M.last = -1e9; end

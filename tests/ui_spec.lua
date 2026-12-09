@@ -1425,6 +1425,27 @@ test('inventory: an item dragged onto a bag\'s tab moves there; Move to asks how
         eq(#out, 2, 'moved');
         eq(out[2].t[5], 1, 'one of three');
         eq(mc.it, nil, 'closed');
+        -- Split...: how many into a new stack in the same bag (up to one fewer); Split sends that, to its own bag
+        mover.reset();
+        W.menu = nil;
+        rclickId = '##it0_1';
+        frames(1);
+        rclickId = nil;
+        local split = row('Split');
+        eq(split ~= nil and not split[3], true, 'Split on the menu');
+        W.menu = nil;
+        split[2]();
+        eq(mc.it ~= nil and mc.split == true and mc.to == 0, true, 'asks how many');
+        clickId = '##mvq3';   -- the most: two of three
+        frames(1);
+        eq(mc.n, 2, 'one fewer than the stack');
+        clickId = '##mvgo';
+        frames(1);
+        clickId = nil;
+        frames(1);
+        eq(#out, 3, 'split');
+        eq(table.concat(out[3].t, ','), '41,6,0,0,2,0,0,0,0,0,1,82', 'two, Inventory slot 1 to the Inventory');
+        eq(mc.it, nil, 'closed');
         noErrors();
     end);
     inventory.GetContainerCountMax, imgui.SetCursorScreenPos, imgui.InvisibleButton, imgui.IsItemClicked =

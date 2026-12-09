@@ -130,4 +130,26 @@ test('a drag from the grid or a moogle\'s bag window names the item there now; w
     eq(move.dragged({ kind = 'action' }), nil, 'not an item');
 end);
 
+test('Split: some of a stack into a new stack in its own bag; one packet; a free slot needed', function ()
+    reset();
+    eq(move.canSplit(ore), true, 'twelve ore');
+    eq(move.canSplit(knife), false, 'one knife: not a stack');
+    eq(move.split(ore, 5), true, 'sent');
+    eq(#G.sent, 1); eq(G.sent[1].to, 0, 'to its own bag'); eq(G.sent[1].n, 5, 'five');
+    G.clock = G.clock + move.GAP;
+    eq(move.split(ore, 12), false, 'all of it: not a split');
+    eq(move.split(ore, 0), false, 'none');
+    G.n[0] = 80;
+    local ok, why = move.canSplit(ore);
+    eq(ok, false, 'a full Inventory'); eq(why, 'Inventory is full.');
+    G.n[0] = 10;
+    ok, why = move.canSplit({ bag = 1, index = 1, count = 4, flags = 0, res = {} });
+    eq(ok, false, 'in the Mog Safe away from home'); eq(why, 'Only in your Mog House.');
+    eq(move.canSplit({ bag = 0, index = 7, count = 4, flags = 19, res = {} }), false, 'in the bazaar');
+    eq(move.canSplit({ bag = 3, index = 1, count = 4, flags = 0, res = {} }), false, 'in Temporary');
+    G.trading = true;
+    eq(move.canSplit(ore), false, 'trading');
+    eq(#G.sent, 1, 'nothing more sent');
+end);
+
 return results;
