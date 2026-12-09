@@ -490,24 +490,42 @@ end);
 
 -- ---------------------------------------------------------------- the game's own menus
 
-test("the game's main menu, left open under its search (one Esc steps back to it): closed too; later, its own", function ()
+test("the game's menus left open under its search (main menu, Region Info): each closed too; later, its own", function ()
     reset();
-    local menu, escs = 'searchma', 0;
+    local menu, escs = 'searchma', {};
     social.sys = { on = function () return true; end, menu = function () return menu; end,
-        busy = function () return false; end, esc = function () escs = escs + 1; end };
+        busy = function () return false; end, esc = function (m) escs[#escs + 1] = m; end };
     social.under = nil;
     social.tick();
-    eq(escs, 1, 'an Esc for its search'); eq(#G.opened, 1, 'Player Search');
+    eq(escs[1], 'searchma', 'an Esc for its search'); eq(#G.opened, 1, 'Player Search');
+    menu = ''; G.now = G.now + 0.2; social.tick();
+    menu = 'region'; G.now = G.now + 0.2; social.tick();
+    eq(escs[2], 'region', 'the menu under it: an Esc for it too'); eq(#G.opened, 1, 'no tab for it');
     menu = ''; G.now = G.now + 0.2; social.tick();
     menu = 'menuwind'; G.now = G.now + 0.2; social.tick();
-    eq(escs, 2, 'the main menu under it: an Esc too'); eq(#G.opened, 1, 'no tab for it');
-    menu = ''; G.now = G.now + 0.3; social.tick();
-    menu = 'menuwind'; G.now = G.now + 0.3; social.tick();
-    eq(escs, 2, 'opened again after that: left to the game');
+    eq(escs[3], 'menuwind', 'and the one under that');
+    menu = ''; G.now = G.now + 0.2; social.tick();
+    menu = 'inline'; G.now = G.now + 0.2; social.tick();
+    eq(#escs, 3, "the game's chat line: not this");
     menu = ''; G.now = G.now + 5; social.tick();
     menu = 'menuwind'; social.tick();
-    eq(escs, 2, 'the main menu opened on its own: left be');
+    eq(#escs, 3, 'the main menu opened on its own later: left be');
     social.sys, social.under = nil, nil; social.closing = nil;
+end);
+
+test("an Esc for a menu goes to that menu's own input (the game's MenuInput); a key when it can't", function ()
+    local ag = require('modules.ui.ahgame');
+    local real = { a = ag.addresses, m = ag.menus, i = ag.call.input, t = social.escTap };
+    local got, taps = {}, 0;
+    ag.addresses = function () return { INPUT = 0x1234 }; end
+    ag.menus = function () return { { entry = 0x10, name = 'logwindo' }, { entry = 0x20, name = 'menuwind' } }; end
+    ag.call.input = function (f, menu, key) got[#got + 1] = ('%X:%X:%d'):format(f, menu, key); end
+    social.escTap = function () taps = taps + 1; end
+    eq(social.menuEsc('menuwind'), 'menu'); eq(got[1], '1234:20:6', 'MenuInput(its entry, Esc)');
+    eq(social.menuEsc('searchma'), 'key', 'not listed: a key'); eq(taps, 1);
+    ag.addresses = function () return false; end
+    eq(social.menuEsc('menuwind'), 'key', 'not found on this client: a key');
+    ag.addresses, ag.menus, ag.call.input, social.escTap = real.a, real.m, real.i, real.t;
 end);
 
 test("the game's search, blacklist and friend list menus: closed with Esc, Social opened; covered", function ()

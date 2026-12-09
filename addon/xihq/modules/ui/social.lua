@@ -636,9 +636,11 @@ M.TAB_OF = { blklist = 'black', blkmain = 'black', sccompar = 'comment', sccomit
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
 M.sys = nil;            -- when nil: cmdmenu.sys's on, menu, busy; esc: M.escTap
 M.closing, M.gaveUp = nil, nil;
--- The game's main menu, left open under one of these it was opened from (one Esc steps back to it): closed too
--- if it comes up within UNDER_FOR s of that one closing (else it stays open, hidden, taking the game's keys).
-M.UNDER, M.UNDER_FOR = { menuwind = true }, 2;
+-- The game's menus left open under one of these (its main menu, Region Info...: one Esc steps back to the one
+-- under it): each closed too if it has the focus within UNDER_FOR s of the one over it closing (else it stays
+-- open, hidden, taking the game's keys). Not its chat lines or command menu (theirs to close).
+M.UNDER_FOR = 2;
+M.NOT_UNDER = { inline = true, msgline = true, playermo = true };
 M.under = nil;   -- until when
 
 ---An Esc put in the game's own key state (modules/keys tap), as the game reads a key: it lands with the game's
@@ -646,10 +648,26 @@ M.under = nil;   -- until when
 ---open, hidden, taking the game's keys).
 M.escTap = function () require('modules.keys.init').tap(0x01, 3); end
 
+---An Esc for the game's menu name: its own input function (MenuInput(menu, Esc), modules/ui/ahgame's, as the
+---game's key does), on that menu; a key in the game's key state (M.escTap) when that isn't found. (The key
+---alone didn't reach the game's main menu under its search: it stayed open, hidden.)
+M.menuEsc = function (name)
+    local ag = require('modules.ui.ahgame');
+    local okA, a = pcall(ag.addresses);
+    if okA and a and a.INPUT then
+        local entry;
+        local okL, list = pcall(ag.menus);
+        for _, e in ipairs(okL and list or {}) do if e.name == name then entry = e.entry; end end
+        if entry then ag.call.input(a.INPUT, entry, ag.ESC); return 'menu'; end
+    end
+    M.escTap();
+    return 'key';
+end
+
 local function sys()
     if M.sys then return M.sys; end
     local c = require('modules.ui.cmdmenu').sys;
-    return { on = c.on, menu = c.menu, busy = c.busy, esc = M.escTap };
+    return { on = c.on, menu = c.menu, busy = c.busy, esc = M.menuEsc };
 end
 
 ---Every frame: one of those with the focus is closed (an Esc the game reads, a few tries) and XIHQ's opens.
@@ -658,9 +676,9 @@ function M.closeNative()
     local now = M.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
-    local under = M.under ~= nil and now < M.under and M.UNDER[m] == true;
+    local under = M.under ~= nil and now < M.under and m ~= '' and not M.NOT_UNDER[m] and not M.NATIVE[m];
     if not s.on() or (not M.NATIVE[m] and not under) or M.leftToGame(m) then
-        if M.closing then M.under = (not M.closing.under) and now + M.UNDER_FOR or nil; end
+        if M.closing then M.under = now + M.UNDER_FOR; end   -- closed: the one under it next
         M.closing = nil;
         return;
     end
@@ -680,7 +698,7 @@ function M.closeNative()
         M.closing, M.gaveUp = nil, now;
     elseif now - c.t >= M.RETRY and not s.busy() then
         c.t = now;
-        if pcall(s.esc) then c.tries = c.tries + 1; end
+        if pcall(s.esc, m) then c.tries = c.tries + 1; end
     end
 end
 
