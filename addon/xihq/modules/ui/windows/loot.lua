@@ -185,8 +185,10 @@ end
 
 M.def = {
     id = 'loot', label = 'Treasure Pool', hud = true, w = M.W, h = M.HEAD,
-    -- under the minimap (its zone and clock lines too), right edges lined up: ten rows end above the Main Menu
-    x = 0.985, anchorX = 1, y = 0.37, anchorY = 0, below = { id = 'minimap', gap = 12 },
+    -- under the Duty List, or the minimap (its zone and clock lines too) when that isn't showing; right edges
+    -- lined up
+    x = 0.985, anchorX = 1, y = 0.37, anchorY = 0,
+    below = { { id = 'duty', gap = 12 }, { id = 'minimap', gap = 12 } },
     -- a click brings it in front of what covers it (another add-on's window)
     raise = true,
     height = M.height,

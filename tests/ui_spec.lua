@@ -598,6 +598,38 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
         end
     end
     mst.x, mst.y = mx, my;
+    -- the Treasure Pool's home: under the Duty List (its live height), or the minimap when that isn't showing
+    local function under(id, s1)
+        local lx, ly = wm.hudHome(wm.defs.loot, s1, 1920, 1080, wm.state);
+        local lw = wm.hudBox(wm.defs.loot, s1);
+        local ox, oy = wm.hudHome(wm.defs[id], s1, 1920, 1080, wm.state);
+        local ow, oh = wm.hudBox(wm.defs[id], s1);
+        return math.abs(ly - (oy + oh + 12 * s1)) <= 1 and math.abs(lx + lw - (ox + ow)) <= 1, ly;
+    end
+    for _, sz in ipairs({ 1, 1.5 }) do
+        local was = S.scale;
+        S.scale = sz;
+        local s1 = wm.baseS * sz;
+        duty.cache = nil;
+        local okFull, yFull = under('duty', s1);
+        S.duty.details = false; duty.cache = nil;
+        local okShort, yShort = under('duty', s1);
+        S.duty.details = nil; duty.cache = nil;
+        local dst = wm.state('duty');
+        dst.open = false;
+        local okClosed = under('minimap', s1);
+        dst.open = true;
+        local realVis = wm.defs.duty.visible;
+        wm.defs.duty.visible = function () return false; end
+        local okEmpty = under('minimap', s1);
+        wm.defs.duty.visible = realVis;
+        S.scale = was;
+        local at = ' at ' .. sz;
+        eq(okFull, true, 'the pool under the Duty List' .. at);
+        eq(okShort and yShort < yFull, true, 'details off: the pool comes up with it' .. at);
+        eq(okClosed, true, 'Duty List hidden: the pool under the minimap' .. at);
+        eq(okEmpty, true, 'Duty List with nothing to show: under the minimap' .. at);
+    end
     local kinds = {};
     for _, k in ipairs(hl.KINDS) do kinds[#kinds + 1] = k[2]; end
     eq(table.concat(kinds, ','), 'System,Hotbars,Duty');

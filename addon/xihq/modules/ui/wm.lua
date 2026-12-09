@@ -36,7 +36,8 @@ local PAD   = 14;
 ---       escape = fn() -> true when it took an Esc (a HUD element that folds: after the framed windows),
 ---       imguiId = fn() -> its ImGui name (a HUD element that comes above the others: a new name makes a new
 ---       window, which ImGui puts on top), raise = true (a HUD element a click brings to the front),
----       below = { id, gap } (its home: under that element, right edges lined up) }
+---       below = { id, gap } (its home: under that element, right edges lined up), or a list of them: under the
+---       first one showing (the last when none is) }
 function M.register(def)
     M.defs[def.id] = def;
     M.list[#M.list + 1] = def;
@@ -606,17 +607,25 @@ local function besideHome(def, s, sw, sh, placeOf)
     return math.floor(ox - (def.beside.gap or 0) * s - w + 0.5), math.floor(oy + 0.5);
 end
 
--- Under another element (def.below): right edges lined up, gap (1080p px) between.
+-- Under another element (def.below): right edges lined up, gap (1080p px) between. A list: the first one
+-- showing (open, and visible when it can hide itself); the last when none is.
 local function belowHome(def, s, sw, sh, placeOf)
-    local other = M.defs[def.below.id];
+    local list = def.below.id and { def.below } or def.below;
+    local b, other, p;
+    for i, it in ipairs(list) do
+        local o = M.defs[it.id];
+        if o then
+            b, other, p = it, o, placeOf(it.id);
+            if (not p or p.open ~= false) and (not o.visible or o.visible()) then break; end
+        end
+    end
     if not other then return nil; end
-    local p = placeOf(other.id);
     local os_ = (M.baseS or 1) * (M.ownSize(p) or (M.S and M.S.scale) or 1);
     local ox, oy;
     if p and p.x then ox, oy = p.x, p.y; else ox, oy = M.hudHome(other, os_, sw, sh, placeOf); end
     local ow, oh = M.hudBox(other, os_);
     local w = M.hudBox(def, s);
-    return math.floor(ox + ow - w + 0.5), math.floor(oy + oh + (def.below.gap or 0) * s + 0.5);
+    return math.floor(ox + ow - w + 0.5), math.floor(oy + oh + (b.gap or 0) * s + 0.5);
 end
 
 ---Where a HUD element goes when it isn't placed: x, y (its top-left). s: its size factor; placeOf(id): where

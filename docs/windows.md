@@ -143,7 +143,8 @@ When something drops, the **Treasure Pool** opens on its own and lists what's in
   shows *Out on next drop*.
 
 Click its title, or press Esc, to fold it to one line: the count and the time left on the soonest item.
-Click the title again to open it. It goes when the pool is empty. Move and size it in [HUD Layout](hud-layout.md) (*Treasure Pool*).
+Click the title again to open it. It goes when the pool is empty. It sits under the [Duty List](#the-duty-list), or under the
+minimap when the Duty List isn't showing. Move and size it in [HUD Layout](hud-layout.md) (*Treasure Pool*).
 
 The game prints finds, lots and results in chat as usual. Nothing is lotted or passed unless you click.
 Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn show as `—`.
