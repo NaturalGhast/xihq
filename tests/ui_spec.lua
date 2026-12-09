@@ -4958,6 +4958,50 @@ test('Social: every tab and the Search window drawn; search results, the blackli
     social.black.list, social.black.got = {}, false;
 end);
 
+test('Social: every dropdown names its items (job list: Any and the 22 jobs by name, no "nil")', function ()
+    local social = require('modules.ui.social');
+    local sw = require('modules.ui.windows.social');
+    local W = require('modules.ui.widgets');
+    local real = W.dropdown;
+    local seen = {};
+    W.dropdown = function (id, text, width, items, ...)
+        seen[id] = items;
+        return real(id, text, width, items, ...);
+    end
+    local realSend = social.send;
+    social.send = function () end;
+    social.res = { busy = false, total = 2, items = {
+        { name = 'Pal', zone = 230, mjob = 3, mlvl = 30, race = 6, nation = 2, id = 7 },
+        { name = 'Bo', zone = 231, mjob = 1, mlvl = 75, race = 1, nation = 0, id = 8 } } };
+    sw.V.tab, sw.V.view = 4, 1;
+    sw.V.comment.open = true;
+    ui.wm.open('social'); frames(2); noErrors(); ui.wm.close('social');
+    sw.V.comment.open = false;
+    social.cond.where = 'region';
+    ui.wm.open('searchcond'); frames(2); noErrors(); ui.wm.close('searchcond');
+    W.dropdown = real;
+    social.send = realSend;
+    social.res = nil;
+    social.cond = social.defaults();
+    for _, id in ipairs({ '##sfjob', '##sfregion', '##sfrace', '##sfnation', '##scjob', '##sczone', '##sccomkind' }) do
+        eq(seen[id] ~= nil, true, id .. ' drawn');
+        for i, it in ipairs(seen[id] or {}) do
+            eq(type(it.label) == 'string' and it.label ~= '' and not it.label:find('nil', 1, true), true,
+                ('%s item %d label %s'):format(id, i, tostring(it.label)));
+            eq(it.key ~= nil, true, ('%s item %d key'):format(id, i));
+        end
+    end
+    local jobs = seen['##sfjob'];
+    eq(#jobs, 23, 'Any and 22 jobs');
+    eq(jobs[1].label .. '/' .. jobs[1].key, 'Any/0', 'Any first');
+    eq(jobs[2].label .. '/' .. jobs[2].note, 'Warrior/WAR', 'Warrior');
+    eq(jobs[23].label .. '/' .. jobs[23].key, 'Rune Fencer/22', 'Rune Fencer last');
+    -- the results filter: Any job, then the jobs found (sorted by id)
+    local rj = seen['##scjob'];
+    eq(rj[1].label, 'Any job', 'results: any');
+    eq(rj[2].key .. rj[3].key, '13', 'results: WAR then WHM');
+end);
+
 test('Bazaar: prices set in the game\'s three steps; browsing, buying, leaving; news from the server', function ()
     local bazaar = require('modules.ui.bazaar');
     local realBag = bazaar.bag;

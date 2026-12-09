@@ -247,7 +247,7 @@ local function commentBox(dl, x, y, w)
     local items = {};
     for _, t in ipairs(social.COMMENT_TYPES) do items[#items + 1] = { t[1], t[2] }; end
     imgui.SetCursorScreenPos({ x + 90 * s, y + 8 * s });
-    W.dropdown('##sccomkind', social.commentType(c.kind) or 'None', 280 * s, items, c.kind, function (k) c.kind = k; end);
+    W.dropdown('##sccomkind', social.commentType(c.kind) or 'None', 280 * s, M.items(items), c.kind, function (k) c.kind = k; end);
     imgui.SetCursorScreenPos({ x + 10 * s, y + 42 * s });
     local entered = input('##sccomtext', 'Your search comment', c.text, social.COMMENT_MAX + 1, w - 20 * s - 3 * 86 * s);
     local bw = 80 * s;
@@ -281,9 +281,9 @@ local function searchPage(dl, x, y, w, h)
         for _, j in ipairs(jobs) do if j[1] == f.job then jt = j[2]; end end
         for _, z in ipairs(zones) do if z[1] == f.zone then zt = z[2]; end end
         imgui.SetCursorScreenPos({ fx + 158 * s, y });
-        W.dropdown('##scjob', jt, 110 * s, jobs, f.job, function (k) f.job = k; end);
+        W.dropdown('##scjob', jt, 110 * s, M.items(jobs), f.job, function (k) f.job = k; end);
         imgui.SetCursorScreenPos({ fx + 274 * s, y });
-        W.dropdown('##sczone', zt, 170 * s, zones, f.zone, function (k) f.zone = k; end);
+        W.dropdown('##sczone', zt, 170 * s, M.items(zones), f.zone, function (k) f.zone = k; end);
         imgui.SetCursorScreenPos({ fx + 452 * s, y + 1 * s });
         f.seeking = W.toggle('##scseek', 'LFP', f.seeking);
         if imgui.IsItemHovered() then W.tip({ { 'Seeking a party only', theme.C.dim, 12 } }); end
@@ -464,6 +464,20 @@ M.def = { id = 'social', title = 'Social', w = 860, h = 600, x = 0.26, y = 0.16,
 
 local WHERE = { 'world', 'here', 'region' };
 
+---{ { key, label } } pairs as the dropdown's items ({ key =, label = }).
+function M.items(list)
+    local out = {};
+    for i, p in ipairs(list) do out[i] = { key = p[1], label = tostring(p[2] or ''), note = p[3] }; end
+    return out;
+end
+
+---Every job, 'Any' first: names, the short form on the right.
+function M.jobItems()
+    local out = { { key = 0, label = 'Any' } };
+    for i, j in ipairs(game.JOBS) do out[#out + 1] = { key = i, label = game.JOB_NAMES[i] or j, note = j }; end
+    return out;
+end
+
 function M.regions()
     local out = {};
     for id, n in pairs(require('lib.regions').NAMES) do out[#out + 1] = { id, n }; end
@@ -495,10 +509,8 @@ local function formDraw(win)
     y = y + row;
     -- job
     W.label(dl, lx, y + 5 * s, 'JOB', 14);
-    local jobs = { { 0, 'Any' } };
-    for i, j in ipairs(game.JOBS) do jobs[#jobs + 1] = { i, j .. '  ' .. (game.JOB_NAMES[i] or '') }; end
     imgui.SetCursorScreenPos({ fx, y });
-    W.dropdown('##sfjob', c.job == 0 and 'Any' or (game.JOB_NAMES[c.job] or game.job(c.job)), 220 * s, jobs, c.job,
+    W.dropdown('##sfjob', c.job == 0 and 'Any' or (game.JOB_NAMES[c.job] or game.job(c.job)), 220 * s, M.jobItems(), c.job,
         function (k) c.job = k; end, { search = true, rows = 12 });
     y = y + row;
     -- level
@@ -525,7 +537,7 @@ local function formDraw(win)
         local regions = M.regions();
         local rn = c.region and require('lib.regions').NAMES[c.region] or 'Pick a region';
         imgui.SetCursorScreenPos({ fx, y });
-        W.dropdown('##sfregion', rn, 260 * s, regions, c.region, function (k) c.region = k; end, { search = true, rows = 12 });
+        W.dropdown('##sfregion', rn, 260 * s, M.items(regions), c.region, function (k) c.region = k; end, { search = true, rows = 12 });
         y = y + 34 * s;
     end
     y = y + 6 * s;
@@ -534,7 +546,7 @@ local function formDraw(win)
     local races = { { -1, 'Any' } };
     for i, r in ipairs(social.RACE_PICK) do races[#races + 1] = { i - 1, r }; end
     imgui.SetCursorScreenPos({ fx, y });
-    W.dropdown('##sfrace', c.race and social.RACE_PICK[c.race + 1] or 'Any', 160 * s, races, c.race or -1,
+    W.dropdown('##sfrace', c.race and social.RACE_PICK[c.race + 1] or 'Any', 160 * s, M.items(races), c.race or -1,
         function (k) c.race = k >= 0 and k or nil; end);
     y = y + row;
     -- nation
@@ -542,7 +554,7 @@ local function formDraw(win)
     local nations = { { -1, 'Any' } };
     for i = 0, 2 do nations[#nations + 1] = { i, social.NATIONS[i] }; end
     imgui.SetCursorScreenPos({ fx, y });
-    W.dropdown('##sfnation', c.nation and social.NATIONS[c.nation] or 'Any', 160 * s, nations, c.nation or -1,
+    W.dropdown('##sfnation', c.nation and social.NATIONS[c.nation] or 'Any', 160 * s, M.items(nations), c.nation or -1,
         function (k) c.nation = k >= 0 and k or nil; end);
     y = y + row;
     -- status
