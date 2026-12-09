@@ -1452,7 +1452,7 @@ test("the Hotbar Palette always ends: X that opened it never reopens it (B, plac
     local cb = require('modules.ui.windows.crossbar');
     local put = {};
     local savedHb, savedWm, savedNav = package.loaded['modules.ui.windows.hotbar'], package.loaded['modules.ui.wm'], package.loaded['modules.pad.nav'];
-    local hb = { put = function (name, n, v) put[#put + 1] = { name, n, v.name }; end };
+    local hb = { put = function (name, n, v) put[#put + 1] = { name, n, v.name }; end, get = function () return nil; end };
     package.loaded['modules.ui.windows.hotbar'] = hb;
     local open = { actions = true };
     package.loaded['modules.ui.wm'] = { isOpen = function (id) return open[id] == true; end };
@@ -1501,6 +1501,15 @@ test("the Hotbar Palette always ends: X that opened it never reopens it (B, plac
         cb.assign({ name = 'Banish' }); eq(cb.assigning.mode, 'mouse');
         padm.S.input_mode = 'pad';
         cb.assignInput({}, {}); eq(cb.assigning, nil, 'to the pad: out');
+        -- Mouse mode: right-click's Set to cross hotbar... is a menu of the slots, no palette (Esc closes menus)
+        padm.S.input_mode = 'mouse';
+        local Wd = require('modules.ui.widgets');
+        local hadOpen = Wd.openMenu;
+        local menu;
+        Wd.openMenu = function (title, items) menu = { title = title, items = items }; end
+        cb.placeMenu({ name = 'Holy', kind = 'ma', id = 2 });
+        Wd.openMenu = hadOpen;
+        eq(cb.assigning, nil, 'mouse: no palette'); eq(menu ~= nil and #menu.items, 16, 'the 16 slots');
         padm.S = hadS;
         -- not drawn (the bar hidden): out after ASSIGN_UNSEEN frames, never before
         cb.assign({ name = 'Thunder' });
