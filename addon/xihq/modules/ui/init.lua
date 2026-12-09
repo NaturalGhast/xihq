@@ -286,6 +286,10 @@ M.gameInFront = function () return require('modules.ui.cursor').sys.front(); end
 function M.itemInfo()
     if gamestate.event() then return nil; end   -- an event's item: by XIHQ's choice box (choice.picked)
     if gamestate.noMenu() then return nil; end
+    -- the live game's auction menu under XIHQ's Auction House: its list's item info stays hidden, the window has
+    -- tooltips of its own (else the hidden list's item would follow the mouse)
+    local okAg, ahBrowsing = pcall(function () return require('modules.ui.ahgame').browsing(); end);
+    if okAg and ahBrowsing then return nil; end
     local okF, front = pcall(M.gameInFront);
     if okF and front == false then return nil; end
     local hidden = M.nativeHidden();

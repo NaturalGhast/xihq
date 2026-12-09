@@ -3237,6 +3237,16 @@ test("item info: XIV's tooltip for the item a game menu is on, only while its it
     ui.gameInFront = function () return true; end
     eq(ui.itemInfo(), 4112, 'in front again: the tooltip');
     W.tipLines = nil;
+    -- the live game's auction menu under XIHQ's Auction House (modules/ui/ahgame): its list's item stays off the mouse
+    local ahg = require('modules.ui.ahgame');
+    gamestate.menu = function () return 'auclist'; end
+    ahg.active, ahg.left, ahg.closing = true, false, nil;
+    eq(ui.itemInfo(), nil, "the auction menu under XIHQ's window: nothing by the mouse");
+    eq(W.tipLines, nil, 'no tooltip asked for');
+    ahg.left = true;
+    eq(ui.itemInfo(), 4112, 'given back to the game: the tooltip, as for its other menus');
+    ahg.active, ahg.left = false, false;
+    W.tipLines = nil;
     ui.gameInFront = realFront;
     gamestate.event, gamestate.menu, inv.GetSelectedItemId, talk.openNames = realE, realM, realSel, realOpen;
 end);
