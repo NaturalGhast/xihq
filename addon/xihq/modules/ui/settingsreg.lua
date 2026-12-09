@@ -386,6 +386,9 @@ add{ page = 'chat.window', group = 'Chat window', kind = 'toggle', key = 'chat.n
      label = "Keep NPC dialogue in the game's log too", default = true, depends = 'chat.hide_native' };
 add{ page = 'chat.window', group = 'Chat window', kind = 'toggle', key = 'chat.use_original', label = 'Show lines as the game sent them',
      tip = 'Ignores changes other add-ons make to them.', default = true };
+local function chatBoxReset(env) if env.chat and env.chat.resetBox then env.chat.resetBox(); end end
+add{ page = 'chat.window', group = 'Chat window', kind = 'action', label = 'Size and place', button = 'Default',
+     search = 'size place position reset big small', reset = chatBoxReset, run = chatBoxReset };
 add{ page = 'chat.window', group = 'Typing', kind = 'toggle', key = 'chat.open_space', label = 'Space starts typing',
      tip = 'Off: Space jumps.', default = false };
 add{ page = 'chat.window', group = 'Typing', kind = 'toggle', key = 'chat.open_slash', label = '/ starts typing', default = true };

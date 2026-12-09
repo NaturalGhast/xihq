@@ -4498,9 +4498,21 @@ test('sizes: a size dragged moves the HUD live and settles once; the chat is siz
     hl.default('chat');
     local p = hl.draft.chat;
     eq(p.size, nil, 'default size');
-    eq(p.x, 0, 'at the left edge');
+    eq(p.x, 19, '1% in from the left edge');
     x0, y0, x1, y1 = hl.box(wm.defs.chat, 1920, 1080);
     eq(math.abs(y1 - 0.99 * 1080) <= 1, true, 'its bottom 1% up');
+    local s1 = wm.baseS * (S.scale or 1);
+    eq(math.abs((x1 - x0) - 480 * s1) <= 1 and math.abs((y1 - y0) - 240 * s1) <= 1, true,
+        'the default window size, not the one it was: ' .. (x1 - x0) .. 'x' .. (y1 - y0));
+    moved = nil;
+    hl.save();
+    eq(moved and moved.w == math.floor(480 * s1 + 0.5) and moved.h == math.floor(240 * s1 + 0.5), true,
+        'Save puts the window back at the default size');
+    eq(hl.draft.chat.boxDefault, nil, 'once');
+    eq(S.hud_layouts[hl.layout].chat.boxDefault, nil, 'not kept in the layout');
+    moved = nil;
+    hl.apply(S.hud_layouts[hl.layout]);
+    eq(moved and moved.w, nil, 'the layout used again: its place, the size left as it is');
     hl.close();
     end);
     package.loaded['modules.chat.init'] = realChat;

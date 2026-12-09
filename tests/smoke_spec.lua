@@ -1750,4 +1750,34 @@ test('the Enter that closes the last dialogue line (or a menu) never opens chat;
     chat.C.enterFromBusy, chat.C.enterBusyAt = nil, nil;
 end);
 
+test('the chat window\'s default box: about XIV\'s, growing with the size factor; Default puts it back', function ()
+    local b = chat.defaultBox(1, 1920, 1080);
+    eq(b.w, 480); eq(b.h, 240); eq(b.x, 19); eq(b.y, 1069 - 240, 'bottom 1% up');
+    b = chat.defaultBox(4 / 3, 2560, 1440);
+    eq(b.w, 640); eq(b.h, 320); eq(b.y + b.h, 1426);
+    b = chat.defaultBox(2, 3840, 2160);
+    eq(b.w, 960); eq(b.h, 480);
+    -- a new window starts there (ImGui's first use)
+    local firstPos, firstSize;
+    with({
+        SetNextWindowPos = function (pos, cond)
+            if cond == ImGuiCond_FirstUseEver and not firstPos then firstPos = { pos[1], pos[2] }; end
+        end,
+        SetNextWindowSize = function (sz, cond)
+            if cond == ImGuiCond_FirstUseEver and not firstSize then firstSize = { sz[1], sz[2] }; end
+        end,
+    }, function () chat.draw(1.0); end);
+    local f = chat.C.lastF;
+    local want = chat.defaultBox(f, 3840, 2160);
+    eq(firstSize and firstSize[1] == want.w and firstSize[2] == want.h, true, 'first-use size');
+    eq(firstPos and firstPos[1] == want.x and firstPos[2] == want.y, true, 'first-use place');
+    -- the settings' Default: the window goes back there, the log's height forgotten
+    settings.log_height = 900;
+    local r = chat.resetBox();
+    eq(chat.C.setBox, r); eq(r.w, want.w); eq(r.h, want.h);
+    eq(settings.log_height, nil);
+    chat.draw(1.0);
+    eq(chat.C.setBox, nil, 'applied');
+end);
+
 return results;

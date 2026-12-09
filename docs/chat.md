@@ -21,7 +21,8 @@ you pick. The window keeps the game's colours, fades when idle, and scrolls back
   newest line.
 - **Size and place**: drag the striped arrow in the log's upper-right corner to resize it. Its
   bottom-left corner stays put. Double-click the arrow to stretch the log to most of the screen's height,
-  and again to put it back. To move the whole window, drag any empty part of the tab bar (its ends, the
+  and again to put it back. **Default** under Size and place in the chat settings, or Default in HUD
+  Layout, puts it back at its starting size and place. To move the whole window, drag any empty part of the tab bar (its ends, the
   space past the tabs, the gaps by the buttons), or drag the first tab.
 - **Tabs in their own windows**: drag any other tab a few pixels off the tab bar, or right-click it and
   pick **Split into window**. While you drag, a ghost of the tab follows the mouse. Move the new window by

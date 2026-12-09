@@ -8,7 +8,7 @@ local wm = require('modules.ui.wm');
 
 local M = {};
 
-M.W, M.H = 560, 300;   -- its box at 100% on a 1080p screen, until the chat has been drawn
+M.W, M.H = 480, 240;   -- its default box at 100% on a 1080p screen (the chat's DEFAULT_W, DEFAULT_H)
 
 local function chat()
     local mod = package.loaded['modules.chat.init'];
@@ -16,7 +16,7 @@ local function chat()
 end
 
 M.def = {
-    id = 'chat', label = 'Chat', hud = true, w = M.W, h = M.H, x = 0, y = 0.99,   -- left edge, bottom 1% up
+    id = 'chat', label = 'Chat', hud = true, w = M.W, h = M.H, x = 0.01, y = 0.99,   -- 1% in, bottom 1% up
     -- drawn by the chat itself, never by wm; always shown (the chat's own settings turn it off)
     external = true, alwaysShown = true,
 };
@@ -35,10 +35,20 @@ function M.def.box(s1, s0, sw, sh)
     return w, h, x, y;
 end
 
----Moves the chat window there (its top-left), from HUD Layout's Save or a layout used.
-function M.def.moveTo(x, y)
+---Its default box at size factor s1 (HUD Layout's Default): w, h, and x, y at its home.
+function M.def.defaultBox(s1, sw, sh)
+    local x, y = wm.hudHome(M.def, s1, sw, sh);
+    local w, h = wm.hudBox(M.def, s1);
+    return w, h, x, y;
+end
+
+---Moves the chat window there (its top-left), from HUD Layout's Save or a layout used; at w x h when given
+---(Default: back to the default size).
+function M.def.moveTo(x, y, w, h)
     local c = chat();
-    if c and c.placeAt then c.placeAt({ x = x, y = y }); end
+    if c and c.placeAt then
+        c.placeAt({ x = x, y = y, w = w and math.floor(w + 0.5) or nil, h = h and math.floor(h + 0.5) or nil });
+    end
 end
 
 return M;

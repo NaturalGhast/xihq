@@ -1912,6 +1912,30 @@ end
 ---The window's box as last drawn ({ x, y, w, h }; nil before), for HUD Layout.
 function M.box() return C.lastBox; end
 
+-- The window's default size at size factor 1 (1080p, 100%), about XIV's own chat log: a quarter of the screen's
+-- width, eight or so lines over the input line and tabs. It grows with the size factor (1440p, 4K). Its home:
+-- the bottom-left, 1% in from the left edge and 1% up from the bottom.
+M.DEFAULT_W, M.DEFAULT_H, M.HOME_X, M.HOME_Y = 480, 240, 0.01, 0.99;
+
+---The default box at size factor f on a sw x sh screen: { x, y, w, h }.
+function M.defaultBox(f, sw, sh)
+    f = (type(f) == 'number' and f > 0) and f or 1;
+    local w, h = math.floor(M.DEFAULT_W * f + 0.5), math.floor(M.DEFAULT_H * f + 0.5);
+    w, h = math.min(w, math.floor(sw)), math.min(h, math.floor(sh));
+    local x = math.floor(sw * M.HOME_X + 0.5);
+    local y = math.max(0, math.floor(sh * M.HOME_Y + 0.5) - h);
+    return { x = x, y = y, w = w, h = h };
+end
+
+---Back to the default size and place (the settings' Default). The log shows again at that size later too.
+function M.resetBox()
+    local io = imgui.GetIO();
+    local f = C.lastF or M.sizeFactor(1);
+    C.setBox = M.defaultBox(f, io.DisplaySize.x, io.DisplaySize.y);
+    if S then S.log_height = nil; if save then pcall(save); end end
+    return C.setBox;
+end
+
 -- A split tab's one tab, under its log: drag it to move the window, drop it on the log's tabs to put it back,
 -- right-click it for its menu.
 local function splitTabBar(dl, n, tab, x0, y0, x1, k, px, ws)
@@ -2101,12 +2125,13 @@ function M.draw(scale)
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
     local foot = footH(k);
     local minH = S.log_hidden and foot or foot + 80 * k;
-    imgui.SetNextWindowPos({ math.floor(sw * 0.01), math.floor(sh * 0.62) }, ImGuiCond_FirstUseEver);
-    imgui.SetNextWindowSize({ math.floor(sw * 0.33), math.floor(sh * 0.30) }, ImGuiCond_FirstUseEver);
+    local home = M.defaultBox(f, sw, sh);
+    imgui.SetNextWindowPos({ home.x, home.y }, ImGuiCond_FirstUseEver);
+    imgui.SetNextWindowSize({ home.w, home.h }, ImGuiCond_FirstUseEver);
     -- hiding or showing the log: the window's bottom (the line and tabs) stays put
     if C.resize and C.lastBox then
         local b = C.lastBox;
-        local h = C.resize == 'hide' and foot or math.max(foot + 80 * k, tonumber(S.log_height) or (foot + 220 * k));
+        local h = C.resize == 'hide' and foot or math.max(foot + 80 * k, tonumber(S.log_height) or home.h);
         if C.resize == 'hide' then S.log_height = b.h; end
         imgui.SetNextWindowPos({ b.x, b.y + b.h - h }, ImGuiCond_Always);
         imgui.SetNextWindowSize({ b.w, h }, ImGuiCond_Always);
@@ -2232,7 +2257,10 @@ end
 
 ---Puts the window at box ({ x, y, w, h }) next frame: where it was under its old ImGui id (lib/rename).
 function M.placeAt(box)
-    if type(box) == 'table' and box.x and box.y then C.setBox = box; end
+    if type(box) == 'table' and box.x and box.y then
+        C.setBox = box;
+        if box.w and box.h and S then S.log_height = nil; end
+    end
 end
 
 function M.init(settings, saveFn)

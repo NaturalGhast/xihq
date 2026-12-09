@@ -141,7 +141,17 @@ function M.apply(layout)
             local st = wm.state(def.id);
             if def.external then   -- the chat: its size here, its place its own (moved there if set)
                 st.size, st.open = wm.ownSize(p), true;
-                if p.x and def.moveTo then def.moveTo(p.x, p.y); end
+                if p.x and def.moveTo then
+                    -- put back with Default: its window at the default size too (once; a layout used later
+                    -- keeps the size it is)
+                    local w, h;
+                    if p.boxDefault and def.defaultBox then
+                        local io = imgui.GetIO();
+                        w, h = def.defaultBox(wm.baseS * wm.sizeOf(def.id), io.DisplaySize.x, io.DisplaySize.y);
+                    end
+                    def.moveTo(p.x, p.y, w, h);
+                end
+                p.boxDefault = nil;
             else
                 st.x, st.y, st.size, st.open = p.x, p.y, wm.ownSize(p), p.open ~= false;
             end
@@ -213,8 +223,13 @@ local function sizeOf(p) return wm.ownSize(p) or S().scale or 1; end
 function M.box(def, sw, sh)
     local p = M.draft[def.id];
     local s = wm.baseS * sizeOf(p);
-    if def.box then   -- the chat: its own window, scaled from the size it is drawn at
-        local w, h, bx, by = def.box(s, wm.baseS * wm.sizeOf(def.id), sw, sh);
+    if def.box then   -- the chat: its own window, scaled from the size it is drawn at (or its default box)
+        local w, h, bx, by;
+        if p.boxDefault and def.defaultBox then
+            w, h, bx, by = def.defaultBox(s, sw, sh);
+        else
+            w, h, bx, by = def.box(s, wm.baseS * wm.sizeOf(def.id), sw, sh);
+        end
         local x, y = p.x or bx, p.y or by;
         return x, y, x + w, y + h;
     end
@@ -271,7 +286,8 @@ function M.default(id)
     if not p then return; end
     p.x, p.y, p.size = nil, nil, nil;
     local def = wm.defs[id];
-    if def and def.box then   -- the chat keeps its own place: given its home, moved there on Save
+    if def and def.box then   -- the chat keeps its own place: given its home and size, moved there on Save
+        p.boxDefault = def.defaultBox ~= nil;
         local io = imgui.GetIO();
         local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
         local x0, y0, x1, y1 = M.box(def, sw, sh);
