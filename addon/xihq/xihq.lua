@@ -461,6 +461,7 @@ ashita.events.register('load', 'xihq_load', function ()
     btn.sys.keyTap = chatmod.guardTap(btn.sys.keyTap);
     -- the game's chat line is closed with an Esc it reads as a key press
     chatmod.closeGameLine = function () btn.sys.keyTap(0x01); end
+    chatmod.front = function () return btn.front ~= false; end   -- (that Esc goes to the window in front)
     -- the game's command menu, opened anyway (as you engage, a click the game took): closed the same way, and
     -- never drawn (modules/ui/cmdmenu)
     local cmdmenu = require('modules.ui.cmdmenu');

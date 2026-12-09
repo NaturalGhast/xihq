@@ -472,6 +472,10 @@ end
 -- the command menu's Chat), it is closed (an Esc for it) and XIHQ's opens with what was in it. Not in an
 -- event (its lines are the event's), and only a few tries: a line that won't close stays the game's.
 M.closeGameLine = function () end   -- set by XIHQ: an Esc the game reads as a key press
+-- That Esc is a key press Windows gives the window in front: only with the game there, and never with Ctrl or Alt
+-- held (Ctrl+Esc is Windows' Start menu, Alt+Esc its window switch: the game's Ctrl/Alt chat shortcuts open the
+-- line with Ctrl or Alt still held). Until then the line waits, no try counted.
+M.front = function () return true; end   -- set by XIHQ: the game's window is in front
 M.TAKE_RETRY, M.TAKE_TRIES = 0.3, 3;
 -- At most TAKE_MAX hand-overs in TAKE_WINDOW seconds: past that the game's line is left to it (a line that keeps
 -- coming back must not have Esc thrown at it forever).
@@ -577,9 +581,14 @@ function M.takeGameLine()
         recent[#recent + 1] = now;
         t = { text = M.gameLineText(), at = now - M.TAKE_RETRY - 1, tries = 0, reopen = not M.overlap };
         M.takeover = t;
-        dbg('the game\'s own chat line opened (menu %q): closing it for XIHQ\'s', gamestate.menu());
+        dbg("the game's own chat line opened (menu %q, its text %q): closing it for XIHQ's", gamestate.menu(), t.text);
     end
     if now - t.at < M.TAKE_RETRY then return; end
+    if M.front() ~= true or down(0x11) or down(0x12) then
+        leftBecause(M.front() ~= true and 'waiting: the game not in front' or 'waiting: Ctrl or Alt held');
+        return;
+    end
+    M.leftWhy = nil;
     if t.tries >= M.TAKE_TRIES then
         M.takeover = 'left';
         dbg('the game\'s chat line would not close: left to the game');

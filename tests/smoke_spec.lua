@@ -506,6 +506,28 @@ test("the game's own chat line, opened anyway, is closed and XIHQ's opens with i
     eq(escs, chat.TAKE_TRIES, 'a few tries'); eq(chat.takeover, 'left', 'then left alone');
     open = 0; chat.takeGameLine();
     eq(chat.takeover, nil, 'forgotten once it closes'); eq(chat.C.openWith, nil, 'and nothing opened');
+    -- its Ctrl/Alt chat shortcuts open it with Ctrl or Alt held: no Esc until let go (Ctrl+Esc: the Start menu)
+    chat.C.openWith = nil; chat.takeover = nil; chat.takeTimes = {}; open, escs = 0, 0;
+    chat.takeGameLine();
+    open, text = 17, '';
+    local realDown, held = chat.keyDown, 0x11;
+    chat.keyDown = function (vk) return vk == held; end
+    for _ = 1, 5 do chat.takeGameLine(); clock = clock + 0.5; end
+    eq(escs, 0, 'Ctrl held: no Esc'); eq(type(chat.takeover), 'table', 'still waiting, not given up');
+    held = 0x12;
+    chat.takeGameLine(); clock = clock + 0.5;
+    eq(escs, 0, 'Alt held: no Esc');
+    held = nil;
+    chat.front = function () return false; end
+    for _ = 1, 5 do chat.takeGameLine(); clock = clock + 0.5; end
+    eq(escs, 0, 'the game not in front: no Esc (it would go to another window)');
+    chat.front = function () return true; end
+    chat.takeGameLine();
+    eq(escs, 1, 'let go, the game in front: its Esc');
+    open = 0; chat.takeGameLine();
+    eq(chat.C.openWith, '', "XIHQ's line opens");
+    chat.keyDown = realDown;
+    chat.C.openWith = nil; chat.takeover = nil; chat.takeTimes = {};
     -- in an event, or with the chat window off: left alone
     open, escs = 17, 0;
     gs.event = function () return true; end
