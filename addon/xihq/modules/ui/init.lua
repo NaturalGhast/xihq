@@ -57,6 +57,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.iconpick').def);
     wm.register(require('modules.ui.windows.moogle').def);
     wm.register(require('modules.ui.windows.mogstore').def);
+    wm.register(require('modules.ui.windows.movecount').def);
     wm.register(require('modules.ui.windows.delivery').def);
     wm.register(require('modules.ui.windows.loot').def);
     wm.register(require('modules.ui.windows.help').def);
@@ -139,6 +140,7 @@ function M.init(settings, opts)
     -- the Mog House Moogle's menus in XIHQ's windows, answered with the game's own cursor and Enter
     require('modules.ui.windows.moogle').init(wm);
     require('modules.ui.windows.mogstore').init(wm);
+    require('modules.ui.windows.movecount').init(wm);
     require('modules.ui.windows.delivery').init(wm);
     -- the treasure pool: XIHQ's window, opened by a drop (the game's own pool never shows)
     require('modules.ui.windows.loot').init(settings);

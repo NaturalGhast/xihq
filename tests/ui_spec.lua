@@ -1272,6 +1272,77 @@ test('inventory: the Wardrobes and the Mog House bags sit behind one tab each; o
     if not ok then error(err, 0); end
 end);
 
+test('inventory: an item dragged onto a bag\'s tab moves there; Move to asks how many of a stack', function ()
+    local mover = require('modules.ui.bagmove');
+    local pkt = require('modules.ui.pkt');
+    local mc = require('modules.ui.windows.movecount');
+    local realMax, realPos, realBtn, realClicked = inventory.GetContainerCountMax, imgui.SetCursorScreenPos,
+        imgui.InvisibleButton, imgui.IsItemClicked;
+    local out, at, pos, clickId, rclickId = {}, nil, {}, nil, nil;
+    local ok, err = pcall(function ()
+        inventory.GetContainerCountMax = function (_, bag) return (bag == 0 or bag == 5) and 80 or 0; end
+        imgui.SetCursorScreenPos = function (p, ...) at = p; return realPos(p, ...); end
+        imgui.InvisibleButton = function (id, ...) pos[id] = at; return realBtn(id, ...); end
+        imgui.IsItemClicked = function (b)
+            return (b == 0 and clickId ~= nil and _G.lastButton == clickId) or (b == 1 and rclickId ~= nil and _G.lastButton == rclickId);
+        end
+        pkt.out = function (id, t) out[#out + 1] = { id = id, t = t }; end
+        mover.reset();
+        ui.wm.open('inventory');
+        frames(1);
+        local tab = pos['##bagtab2'];
+        eq(tab ~= nil, true, 'the Satchel tab');
+        -- the potions dragged onto it and let go: all three go
+        mouse.x, mouse.y = tab[1] + 10, tab[2] + 6;
+        W.drag = { kind = 'item', id = 4112, name = 'Potion', gear = { bag = 0, index = 1 } };
+        frames(1);
+        eq(#out, 1, 'one move');
+        eq(table.concat(out[1].t, ','), '41,6,0,0,3,0,0,0,0,5,1,82', 'three, Inventory slot 1 to the Satchel');
+        mouse.x, mouse.y = 0, 0;
+        -- the worn knife: refused, nothing sent
+        mover.reset();
+        mouse.x, mouse.y = tab[1] + 10, tab[2] + 6;
+        W.drag = { kind = 'item', id = 16465, name = 'Bronze Knife', gear = { bag = 0, index = 2, worn = 0 } };
+        frames(1);
+        eq(#out, 1, 'worn: not moved');
+        mouse.x, mouse.y = 0, 0;
+        -- right-click, Move to..., the Satchel: how many; Move sends that many
+        mover.reset();
+        W.menu = nil;
+        rclickId = '##it0_1';
+        frames(1);
+        rclickId = nil;
+        local function row(prefix)
+            for _, it in ipairs(W.menu and W.menu.items or {}) do if it[1]:find(prefix, 1, true) then return it; end end
+        end
+        eq(row('Move to') ~= nil, true, 'Move to on the menu');
+        row('Move to')[2]();
+        local sat = row('Satchel');
+        eq(sat ~= nil and not sat[3], true, 'the Satchel, open');
+        W.menu = nil;
+        sat[2]();
+        eq(mc.it ~= nil and mc.to == 5, true, 'asks how many');
+        frames(1);
+        clickId = '##mvq1';   -- 1
+        frames(1);
+        clickId = '##mvgo';
+        frames(1);
+        clickId = nil;
+        frames(1);
+        eq(#out, 2, 'moved');
+        eq(out[2].t[5], 1, 'one of three');
+        eq(mc.it, nil, 'closed');
+        noErrors();
+    end);
+    inventory.GetContainerCountMax, imgui.SetCursorScreenPos, imgui.InvisibleButton, imgui.IsItemClicked =
+        realMax, realPos, realBtn, realClicked;
+    pkt.out, W.drag, W.menu, mc.it = nil, nil, nil, nil;
+    mouse.x, mouse.y = 0, 0;
+    pcall(ui.wm.close, 'movecount');
+    ui.wm.close('inventory');
+    if not ok then error(err, 0); end
+end);
+
 test('inventory: items show in the order picked; Sort sends one 0x03A for the bag, then waits', function ()
     local sorter = require('modules.ui.itemsort');
     local pkt = require('modules.ui.pkt');
