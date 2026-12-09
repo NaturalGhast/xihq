@@ -78,11 +78,17 @@ L1's tap fires on letting go, and only when nothing else was pressed or pushed w
 
 ## HUD focus
 
-**Select** in the world puts the hand on the HUD: the Duty List, the minimap, the Treasure Pool, the party
-list, the Main Menu bar, the target, the hotbars. The D-pad moves it to the nearest element
-that way. **A** clicks it, as the mouse would (a party member: target them), and **X** right-clicks it (its menu,
-where it has one). The pill under it says what they do, and tooltips show beside it. **Select**, **B** or the
-mouse leaves; **Start** leaves to the Main Menu.
+**Select** in the world puts the hand on the HUD, starting on the chat (its tab shown). **Select** again steps to
+the next HUD element: the chat, the minimap, the Duty List, then the rest (the Treasure Pool, the party list,
+the Main Menu bar, the target, the hotbars) top to bottom, and round again. The cross hotbar isn't one: its
+triggers drive it. In the chat, each tab, the channel, and the add tab, settings and hide buttons are stops.
+The D-pad moves the hand to the nearest stop that way. **A** clicks it, as the mouse would (a party member:
+target them; the channel: the next one), and **X** right-clicks it (its menu, where it has one; the channel:
+its list). The pill under it says what they do, and tooltips show beside it. **B** or the mouse leaves;
+**Start** leaves to the Main Menu.
+
+With XIHQ on, the game never gets the pad's buttons, so its own Select can't put its (hidden) log window in
+focus. If the log takes the focus anyway, outside an event, XIHQ gives the game Esc to take it back.
 
 ## Main Menu
 

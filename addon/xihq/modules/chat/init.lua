@@ -1487,9 +1487,9 @@ M.channelLabel = channelLabel;
 -- The channel picker (the round chat-mode button and the channel's name open it).
 -- Select's HUD focus on the channel (modules/pad/hudfocus): a stop; A steps to the next channel (its list is the
 -- mouse's), X opens the list.
-local function padStop(id)
+local function padStop(id, first)
     local hf = package.loaded['modules.pad.hudfocus'];
-    if hf and hf.stop then hf.stop(id); end
+    if hf and hf.stop then hf.stop(id, first); end
 end
 
 function M.nextChannel()
@@ -1797,7 +1797,7 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         local w = widths[j];
         imgui.SetCursorScreenPos({ x, y0 });
         imgui.InvisibleButton('##xihq_tab' .. n, { math.max(1, w), h });
-        padStop('##xihq_tab' .. n);
+        padStop('##xihq_tab' .. n, tab.active == true);   -- (Select starts on the tab shown)
         local hover = imgui.IsItemHovered();
         if imgui.IsItemClicked(0) and not tab.active then C.store:setActive(tab); end
         if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end

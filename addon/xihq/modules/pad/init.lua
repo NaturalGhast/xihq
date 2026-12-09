@@ -52,6 +52,8 @@ M.sys = {
     navWanted = function () return false; end,  -- a window of XIHQ's wants the pad (opened while it's in use)
     probe = function () return false; end,      -- an XInput pad is plugged in (read by XIHQ itself, not the game)
     gameInvert = function (axis) return false; end, -- the game's camera has left / right ('x'), up / down ('y') reversed
+    menu = function () return ''; end,          -- the game's menu with the focus
+    event = function () return false; end,      -- an event (NPC talk, cutscene) runs
 };
 
 local L = {
@@ -141,9 +143,15 @@ end
 function M.hidden()
     local c = M.context;
     if M.capturing then c = 'windows'; end
-    if c == 'off' or not M.on then return {}, false, false; end
     local all = {};
     for _, b in ipairs(input.BUTTONS) do all[b] = true; end
+    if c == 'off' or not M.on then
+        -- XIHQ on with the pad not turned off: no button of it reaches the game, not even the first press (before
+        -- controller mode is on): the game's own Select put its log window in focus, and the pad went to it
+        local okOn, on = pcall(M.sys.on);
+        if okOn and on and not (M.S and rawget(M.S, 'enabled') == false) then return all, false, false; end
+        return {}, false, false;
+    end
     if c == 'field' then
         local okC, cam = pcall(M.cameraTakes);
         -- the right stick: the cursor's or XIHQ's camera's (all of it); LB held: its up / down (the zoom), its
@@ -403,10 +411,29 @@ local function lateCheck(now)
     end
 end
 
+M.LOG_MENU, M.LOG_EVERY = 'logwindo', 0.5;
+
+---Backstop: the game's log window (hidden: XIHQ's chat is the log) has the focus while XIHQ is on, outside an event:
+---Esc to the game, which takes it back (and the pad isn't left with the game). True when it did.
+function M.dropLog(now)
+    local okOn, on = pcall(M.sys.on);
+    if not okOn or not on then return false; end
+    local okM, menu = pcall(M.sys.menu);
+    if not okM or menu ~= M.LOG_MENU then return false; end
+    local okE, ev = pcall(M.sys.event);
+    if okE and ev then return false; end   -- (an event's waiting line is the log's)
+    if M.logAt and now - M.logAt < M.LOG_EVERY and now >= M.logAt then return false; end
+    M.logAt = now;
+    log("pad: the game's log window had the focus: Esc to the game");
+    pcall(M.sys.tap, 0x01, 2);
+    return true;
+end
+
 function M.tick()
     M.ticks = (M.ticks or 0) + 1;
     local now = M.sys.now();
     lateCheck(now);
+    M.dropLog(now);
     local xi = (L.xi and now - L.xi.t < M.XI_FRESH) and L.xi or nil;
     local b, ax = input.merge(xi, L.di, fakeSrc(now));
     L.b, L.ax = b, ax;

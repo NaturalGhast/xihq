@@ -197,11 +197,11 @@ local function frame(held, axes)
     return pad.tick();
 end
 
-test('off until a pad is used; keyboard players see nothing', function ()
+test('off until a pad is used; keyboard players see nothing; its buttons kept from the game all the same (the first press too)', function ()
     pad.reset();
     frame({});
     eq(pad.on, false, 'no input: off'); eq(pad.context, 'off');
-    local hide = pad.hidden(); eq(next(hide), nil, 'nothing taken');
+    local hide, sticks = pad.hidden(); eq(hide.select, true, 'its buttons kept from the game'); eq(sticks, false, 'the sticks pass');
     frame({ 'a' });
     eq(pad.on, true, 'a press: on'); eq(pad.context, 'field');
     frame({});
@@ -586,7 +586,9 @@ test("Select in the world: HUD focus. The hand on the HUD's elements (not window
     eq(hf.clickNow, true); eq(hf.rect() ~= nil, true, 'the hand has a place');
     eq(nav.offerFrame(), 'h' .. hf.frameNo, 'offers kept by its frames');
     draw(); eq(hf.frame({}, {}, { b = true }), 'b'); eq(hf.on, false, 'B leaves');
-    hf.toggle(true); draw(); eq(hf.frame({}, {}, { select = true }), 'select'); eq(hf.on, false, 'Select leaves');
+    hf.toggle(true); draw(); hf.frame({}, {}, none); draw(); eq(hf.frame({}, {}, { select = true }), nil);
+    eq(hf.on, true, 'Select steps on (B leaves)');
+    hf.toggle(true); eq(hf.frame({}, {}, { select = true }), 'select'); eq(hf.on, false, 'nothing on the HUD: Select leaves');
     hf.toggle(true); nav.mouseSeen(0x201, 5, 5); eq(hf.on, false, 'a click: the mouse has it');
     package.loaded['modules.ui.wm'] = wm0;
 end);
@@ -614,7 +616,9 @@ test("HUD focus leaves the cross hotbar (and the WXHB) out: their slots are draw
         eq(it.id:match('^##slot') == nil and it.id ~= '##wx1', true, 'no cross hotbar slot: ' .. it.id);
     end
     eq(#hf.last, 4, "the HUD's four");
-    eq(hf.sel.id, '##duty_next', 'top-left first');
+    eq(hf.sel.id, '##chat_tab', 'the chat first');
+    draw(); hf.frame({}, {}, { select = true }); draw(); hf.frame({}, {}, { select = true });
+    eq(hf.sel.id, '##duty_next', 'Select, Select: the Duty List (past the minimap)');
     draw(); hf.frame({ down = true }, {}, { down = true });
     eq(hf.sel.id, '##chat_tab', 'down: past the cross hotbar to the chat log');
     eq(hf.skipped('crossbar'), true); eq(hf.skipped('crossbar_wxr'), true); eq(hf.skipped('hotbar1'), false);
@@ -653,7 +657,7 @@ test("HUD focus reaches the chat's parts (it draws itself, outside the window ma
         eq(ids[id], true, 'a stop: ' .. id);
     end
     eq(ids['##not_hud'], nil, "a window's: not one");
-    draw(); hf.frame({ down = true }, {}, { down = true }); eq(hf.sel.id, '##xihq_tab1', 'down from the Duty List: the chat tabs');
+    eq(hf.sel.id, '##xihq_tab1', 'it starts on the chat');
     draw(); hf.frame({}, {}, {});
     draw(); hf.frame({ right = true }, {}, { right = true }); eq(hf.sel.id, '##xihq_tab2', 'right: the next tab');
     draw(); hf.frame({}, {}, {});
@@ -671,6 +675,68 @@ test("HUD focus reaches the chat's parts (it draws itself, outside the window ma
     eq(hf.clicking(), false);
     imgui.GetItemRectMin, imgui.GetItemRectMax = rmin, rmax;
     package.loaded['modules.ui.wm'] = wm0;
+end);
+
+test("Select's HUD focus starts on the chat (its tab shown) and Select steps chat, minimap, Duty List, then the rest top-left first, round again; the D-pad as before", function ()
+    local hf = require('modules.pad.hudfocus');
+    local W = require('modules.ui.widgets');
+    local wm0 = package.loaded['modules.ui.wm'];
+    local wmod = { drawingHud = false };
+    package.loaded['modules.ui.wm'] = wmod;
+    local function hud(id, fn) wmod.drawingHud, wmod.drawingHudId = true, id; fn(); wmod.drawingHud, wmod.drawingHudId = false, nil; end
+    local function draw()
+        hud('party', function () W.navItem('##party1', 1500, 600, 200, 30); end);
+        hud('duty', function () W.navItem('##duty_prev', 1600, 300, 30, 20); W.navItem('##duty_next', 1640, 300, 30, 20); end);
+        hud('mainmenu', function () W.navItem('##mm_bar', 600, 1040, 300, 30); end);
+        hud('minimap', function () W.navItem('##mini_gear', 1800, 40, 24, 24); end);
+        hf.drawing = 'chat';   -- (it draws itself)
+        hf.item('##xihq_tab1', 20, 760, 70, 24); hf.item('##xihq_tab2', 95, 760, 70, 24, true); hf.item('##xihq_chatcfg', 430, 760, 24, 24);
+        hf.drawing = nil;
+    end
+    hf.toggle(false); eq(hf.toggle(), true);
+    draw(); hf.frame({}, {}, {});
+    eq(hf.sel.id, '##xihq_tab2', 'first: the chat, on its tab shown');
+    local seen = {};
+    for _ = 1, 5 do draw(); hf.frame({}, {}, { select = true }); seen[#seen + 1] = hf.sel.id; end
+    eq(table.concat(seen, ' '), '##mini_gear ##duty_prev ##party1 ##mm_bar ##xihq_tab2',
+        'Select: the minimap, the Duty List (its top-left), the party list, the Main Menu bar, the chat again');
+    draw(); hf.frame({ right = true }, {}, { right = true });
+    eq(hf.sel.id, '##xihq_chatcfg', "the D-pad: the chat's next stop that way");
+    eq(hf.on, true);
+    draw(); eq(hf.frame({}, {}, { b = true }), 'b'); eq(hf.on, false, 'B leaves');
+    package.loaded['modules.ui.wm'] = wm0;
+end);
+
+test("the game never gets the pad's buttons while XIHQ is on (not even the press that turns controller mode on: the game's Select put its log window in focus); its log taking the focus anyway: Esc to the game, not in an event", function ()
+    local pad = require('modules.pad.init');
+    local sys0 = {};
+    for k, v in pairs(pad.sys) do sys0[k] = v; end
+    local on0, ctx0, S0, logAt0 = pad.on, pad.context, pad.S, pad.logAt;
+    pad.on, pad.context, pad.S = false, 'off', {};
+    pad.sys.on = function () return true; end
+    local hide = pad.hidden();
+    eq(hide.select, true, 'Select kept from the game before controller mode is on'); eq(hide.a, true);
+    pad.S = { enabled = false };
+    eq(next((pad.hidden())), nil, 'the pad turned off in XIHQ: the game has it');
+    pad.S = {};
+    pad.sys.on = function () return false; end
+    eq(next((pad.hidden())), nil, 'XIHQ off (or classic): the game has it');
+    -- the backstop
+    local taps = {};
+    pad.sys.tap = function (dik, n) taps[#taps + 1] = dik; end
+    local menu, ev = 'logwindo', false;
+    pad.sys.menu = function () return menu; end
+    pad.sys.event = function () return ev; end
+    pad.logAt = nil;
+    eq(pad.dropLog(10), false, 'XIHQ off: left be');
+    pad.sys.on = function () return true; end
+    eq(pad.dropLog(10), true); eq(taps[1], 0x01, 'Esc to the game');
+    eq(pad.dropLog(10.1), false, 'not again at once');
+    eq(pad.dropLog(10.6), true, 'again, if it kept it');
+    ev = true; eq(pad.dropLog(20), false, "an event: its waiting line is the log's");
+    ev, menu = false, 'equip'; eq(pad.dropLog(30), false, 'another menu: not this');
+    for k, v in pairs(sys0) do pad.sys[k] = v; end
+    pad.on, pad.context, pad.S, pad.logAt = on0, ctx0, S0, logAt0;
 end);
 
 test("HUD focus in the pad's tick: Select turns it on, the D-pad and A are its (no target steps), Start leaves to the Main Menu", function ()
