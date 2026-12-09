@@ -277,6 +277,8 @@ Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 | C, I, N, P, M, J | Character, Inventory, Synthesis, Actions & Traits, Map, Journal |
 | Esc or - | System menu (Esc closes windows and drops your target first) |
 | Enter or / | Type in chat (Enter confirms an open menu instead) |
+| PrintScreen | Screenshot, with XI:HQ in it (saved in `Ashita\screenshots`) |
+| Ctrl+Z | Hide all of XI:HQ for a clean view, and show it again |
 | **Ctrl+Shift+X** | **All of XI:HQ off and on (classic mode)** |
 
 Every key can be changed: [Key binds](docs/keybinds.md).
