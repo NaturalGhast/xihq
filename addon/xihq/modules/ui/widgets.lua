@@ -967,6 +967,10 @@ function W.drawTip()
     local now = W.frameCount();
     if at and now and at ~= now then return; end   -- set in a frame that never drew it
     if W.tipBlocked() then return; end
+    -- the last one drawn (the test driver's `check tip`): when, and its first line
+    local first = lines[1];
+    if type(first) == 'table' then first = first[1] or first.name or first.text; end
+    W.lastTip = { at = os.clock(), text = tostring(first or '') };
     local s = S();
     local rows, w, h = W.tipLayout(lines, opts);
     local pad = 12 * s;

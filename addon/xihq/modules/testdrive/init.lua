@@ -123,6 +123,11 @@ M.sys = {
         if what == 'engaged' then return require('lib.gamestate').engaged() and 'yes' or 'no'; end
         if what == 'menu' then local m = require('lib.gamestate').menu(); return m ~= '' and m or 'none'; end
         if what == 'targetidx' then return require('modules.targeting.init').current(); end
+        if what == 'tip' then
+            local t = require('modules.ui.widgets').lastTip;
+            if not t or os.clock() - t.at > 0.3 then return 'none'; end
+            return t.text ~= '' and t.text or '?';
+        end
         if what == 'popup' then
             local m = require('modules.ui.widgets').menu;
             return m and ('open: ' .. tostring(m.title or '')) or 'closed';
@@ -301,6 +306,8 @@ function M.checkNow(c)
         ok = seen ~= 'closed';
     elseif c.what == 'popup' and w ~= 'closed' then
         ok = seen:lower():find(w, 1, true) ~= nil;   -- its title has the text
+    elseif c.what == 'tip' and w ~= 'none' then
+        ok = seen ~= 'none' and seen:lower():find(w, 1, true) ~= nil;   -- its first line has the text
     else ok = seen:lower() == w; end
     if ok and c.what == 'target' then
         local okI, idx = pcall(M.sys.look, 'targetidx');

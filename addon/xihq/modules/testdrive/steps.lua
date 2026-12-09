@@ -28,12 +28,13 @@ M.USAGE = {
     '                             target <name>|none|changed (not the last target checked), menu <name>|none, xbside L|R|LR|RL|LL|RR|none, xbset <n>,',
     '                             engaged yes|no, padon yes|no, cursor on|off, xbused <slot 1..48>|none (last 10 s);',
     '                             popup open|closed|<title text> (a right-click menu), page <id>|changed|none',
-    '                             (in XIHQ Configuration); any: not none; classic on|off (XIHQ off: classic mode)',
+    '                             (in XIHQ Configuration); any: not none; classic on|off (XIHQ off: classic mode);',
+    '                             tip none|any|<text> (a tooltip drawn in the last 0.3 s: its first line has the text)',
     'waitfor <seconds> <check>    until the check passes, or fail after seconds',
 };
 
 M.CHECKS = { context = true, window = true, target = true, menu = true, xbside = true, xbset = true, engaged = true,
-    padon = true, cursor = true, xbused = true, popup = true, page = true, classic = true };
+    padon = true, cursor = true, xbused = true, popup = true, page = true, classic = true, tip = true };
 
 ---'window inventory open' -> { what = 'window', args = { 'inventory', 'open' } }; nil and why.
 function M.check(text)

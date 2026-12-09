@@ -58,6 +58,7 @@ test('a tooltip asked for this frame is drawn; one from a frame that never drew 
     st.frame = 10;
     W.tip({ 'Macro' });
     eq(drawn(), true, 'this frame');
+    eq(W.lastTip and W.lastTip.text, 'Macro', 'the last drawn, for the test driver');
     eq(drawn(), false, 'once');
     W.tip({ 'Macro' });   -- asked for while the windows weren't drawn (UI hidden, an event): never drawn then
     st.frame = 11;
@@ -110,6 +111,22 @@ test('a slot ImGui keeps focused from a mouse click is not hovered unless the pa
     real.here = false;
     package.loaded['modules.pad.nav'] = nil;
     st.hovered, st.focused = false, false;
+end);
+
+test("the test driver's `check tip`: none, any, or its first line's text", function ()
+    local steps = require('modules.testdrive.steps');
+    local c = steps.check('tip none');
+    eq(c and c.what, 'tip', 'a check kind');
+    local td = require('modules.testdrive.init');
+    W.lastTip = nil;
+    eq(select(1, td.checkNow(steps.check('tip none'))), true, 'none drawn');
+    W.lastTip = { at = os.clock(), text = 'Macro' };
+    eq(select(1, td.checkNow(steps.check('tip none'))), false, 'one drawn now');
+    eq(select(1, td.checkNow(steps.check('tip macro'))), true, 'its text');
+    eq(select(1, td.checkNow(steps.check('tip any'))), true, 'any');
+    W.lastTip = { at = os.clock() - 1, text = 'Macro' };
+    eq(select(1, td.checkNow(steps.check('tip none'))), true, 'a second ago: gone');
+    W.lastTip = nil;
 end);
 
 test('the pad leaving the windows with none open: it is no longer there', function ()
