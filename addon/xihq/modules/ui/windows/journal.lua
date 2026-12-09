@@ -124,11 +124,15 @@ local function keyItems(dl, x, y, w, h)
     imgui.PopItemWidth();
     local top = y + 34 * s;
 
+    -- Recently Obtained: the ones new when the page was opened (and any got since), kept there until the
+    -- Journal is closed or the page left, so looking at one (which marks it seen) never moves the rows
+    V.kiFresh = V.kiFresh or {};
+    for _, k in ipairs(all) do if k.new then V.kiFresh[k.id] = true; end end
     local shown, byGroup, fresh = 0, {}, {};
     for _, k in ipairs(all) do
         if query == '' or k.name:lower():find(query, 1, true) then
             shown = shown + 1;
-            if k.new then fresh[#fresh + 1] = k; end
+            if V.kiFresh[k.id] then fresh[#fresh + 1] = k; end
             byGroup[k.group] = byGroup[k.group] or {};
             table.insert(byGroup[k.group], k);
         end
@@ -386,9 +390,13 @@ local function draw(win)
     if imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then M.focusedAt = M.clock(); end
     local x, y = win.x, win.y + 6 * s;
     imgui.SetCursorScreenPos({ x, y });
+    -- closed since the last frame, or another page: Recently Obtained is looked at afresh
+    local now = M.clock();
+    if not M.drawnAt or now - M.drawnAt > 0.5 then V.kiFresh = nil; end
+    M.drawnAt = now;
     local was = V.page;
     V.page = W.tabs('##jpage', M.PAGES, V.page, win.w);
-    if V.page ~= was then V.move, V.side = 0, 0; end
+    if V.page ~= was then V.move, V.side, V.kiFresh = 0, 0, nil; end
     y = y + 42 * s;
     local footer = 30 * s;
     local h = win.y + win.h - footer - y;

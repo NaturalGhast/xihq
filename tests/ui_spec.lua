@@ -770,6 +770,38 @@ test('Journal key items: names as a list shows them (first letter a capital), no
     _G.lastIds = {};
     frames(2); noErrors();
     eq(_G.lastIds['##jwiki'], nil, 'no wiki button on a key item');
+    -- looking at a new one marks it seen but moves nothing: Recently Obtained keeps it until the Journal closes
+    local j = rawget(journal.S, 'journal');
+    j.ki_new['387'], j.ki_new['1752'] = os.time(), os.time();
+    journal.forgetKeyItems();
+    local realPos, realBtn, realClicked, realClock = imgui.SetCursorScreenPos, imgui.InvisibleButton, imgui.IsItemClicked, jw.clock;
+    local t = 100;
+    jw.clock = function () return t; end
+    local at, rows, clickId = nil, {}, nil;
+    imgui.SetCursorScreenPos = function (p, ...) at = p; return realPos(p, ...); end
+    imgui.InvisibleButton = function (id, ...) if tostring(id):find('^##ki') then rows[id] = at and at[2]; end return realBtn(id, ...); end
+    imgui.IsItemClicked = function (b) return b == 0 and clickId ~= nil and _G.lastButton == clickId; end
+    jw.V.ki = 3081;   -- an old one picked: the new ones not looked at yet
+    frames(1); t = t + 0.02;
+    local before = {};
+    for id, y in pairs(rows) do before[id] = y; end
+    eq(before['##kiRecently Obtained387'] ~= nil and before['##kiRecently Obtained1752'] ~= nil, true, 'both new ones at the top');
+    clickId = '##kiRecently Obtained387';
+    frames(1); clickId = nil; t = t + 0.02;
+    eq(jw.V.ki, 387, 'picked');
+    eq(rawget(j.ki_new, '387'), nil, 'seen');
+    rows = {}; frames(2); t = t + 0.04;
+    local same = true;
+    for id, y in pairs(before) do if rows[id] ~= y then same = false; end end
+    for id in pairs(rows) do if before[id] == nil then same = false; end end
+    eq(same, true, 'no row moved');
+    -- closed and opened again: the one looked at has left Recently Obtained
+    ui.wm.close('journal'); t = t + 5; ui.wm.open('journal');
+    rows = {}; frames(1);
+    eq(rows['##kiRecently Obtained387'], nil, 'gone from Recently Obtained once reopened');
+    eq(rows['##kiRecently Obtained1752'] ~= nil, true, 'the one not looked at stays');
+    imgui.SetCursorScreenPos, imgui.InvisibleButton, imgui.IsItemClicked, jw.clock = realPos, realBtn, realClicked, realClock;
+    j.ki_new['1752'] = nil;
     wikibtn.helper = realWiki;
     player.HasKeyItem, resource.GetString = realHas, realStr;
     journal.forgetKeyItems(); journal.keyItems();
