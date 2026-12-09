@@ -1,5 +1,6 @@
 # FAQ
 
+- [Can I use XI:HQ on the live game (retail)?](#can-i-use-xihq-on-the-live-game-retail)
 - [Can I use XI:HQ on another server?](#can-i-use-xihq-on-another-server)
 - [Which rules does XI:HQ use on another server?](#which-rules-does-xihq-use-on-another-server)
 - [How do I get the XIV look?](#how-do-i-get-the-xiv-look)
@@ -19,9 +20,33 @@
 - [Where do I report the old XI interface showing?](#where-do-i-report-the-old-xi-interface-showing)
 - [Where do I report bugs?](#where-do-i-report-bugs)
 
+## Can I use XI:HQ on the live game (retail)?
+
+Yes. Started without `--server`, XI:HQ knows it's the live game. It runs as a plain Ashita add-on, with
+retail's rules, and keeps to what common retail add-ons do. What differs there:
+
+- **Movement mode and camera mode start off**, as on every server but XI: Forever Offline: the game may not
+  allow these controls, and using them could lead to action against your account. XI:HQ asks first, with a
+  warning; you turn them on at your own risk. [More](#can-i-use-xihq-on-another-server).
+- **No searches of its own.** XI:HQ makes no server queries there. The Auction House window browses through the
+  game's own auction menu, one request per pick, as the game's keys make them, anywhere in a zone with an
+  auction house.
+- **Paced as retail add-ons are:** Auto-stack at most every 2 seconds (as Windower's Treasury), repeated
+  synthesis 17 seconds apart at least (as Windower's Craft).
+- **Retail's data:** spell durations and monster levels (from XIUI and MobDB), and the spells and job
+  abilities that open skillchains (from chains).
+- **XI: Forever Offline only:** the jump, and the Reputation tab's fame.
+
+Any third-party tool on the live game is against Square Enix's terms of service. You use XI:HQ there at your
+own risk.
+
+**Want XIUI back?** XI:HQ asks before it turns XIUI off. `/addon load xiui` loads it again, and
+`/xihq others` asks again. To keep both, turn off XIUI's party list, target bar and hotbars, or XI:HQ's
+(`/xihq ui off`): [UI add-ons](#what-if-im-using-xiui-minimap-or-other-ui-add-ons).
+
 ## Can I use XI:HQ on another server?
 
-It's built for XI: Forever Offline. On another server it loads, but two things start off:
+It's built and played on XI: Forever Offline. On another server it loads, but two things start off:
 
 - **Movement mode**: A / D turn, Q / E strafe, S backs up.
 - **Camera mode**: mouselook, camera height, XI:HQ's lock-on.
@@ -43,7 +68,7 @@ a set of rules for each one, and picks them from the address the game was starte
 
 - your own world or a co-op visit: XI: Forever Offline's,
 - another private server: LandSandBoat's defaults,
-- the live game: retail-like.
+- the live game: retail's.
 
 To pick other rules (75 era, HorizonXI, ...), open Settings, then **Server**, or type `/xihq server`.
 

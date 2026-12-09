@@ -3,6 +3,19 @@
 XI:HQ is free software under the GNU General Public License, version 3 or later (LICENSE in its source).
 Parts of it follow others' work, under their own terms, given here.
 
+## Ashita's add-ons: ahgo, config, stepdialog (atom0s, Ashita Development Team)
+
+`modules/ui/ahgame.lua` opens the game's auction menu away from a counter as ahgo does: the same patch to the
+menu's distance check (its byte pattern), put back once the menu closes, and the counter's open answer handed
+to the game. `modules/ui/gameconfig.lua` uses the config add-on's signatures, and `lib/eventmsg.lua` moves
+dialogue on as stepdialog does, with its signatures. These add-ons are part of Ashita, under the GNU General
+Public License, version 3 or later, as XI:HQ is (LICENSE in its source). <https://www.ashitaxi.com/>
+
+## ahpro (Relli)
+
+`modules/ui/ahgame.lua` uses the byte patterns and menu layouts that ahpro (from facelift) uses to work through
+the game's own auction menus on the live game. <https://github.com/relliko/ahpro>
+
 ## TargetRing (Broguypal)
 
 `bin\xihq_scene.dll` (built from `tools/scene` in XI:HQ's source) draws the target's markers inside the game's
@@ -114,7 +127,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## XIUI (tirem)
 
 `lib/retail_spelldur.lua` is made by `tools/gen_retaildata.py` from XIUI's `handlers/database/debuff_retail.lua`:
-the retail profile's spell durations. <https://github.com/tirem/XIUI>
+the retail profile's spell durations. `lib/gamestate.lua` uses XIUI's signatures for the interface-hidden and
+drawn-player checks (credited there to Velyn). <https://github.com/tirem/XIUI>
 
 ```
 MIT License

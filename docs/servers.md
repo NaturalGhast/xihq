@@ -24,7 +24,7 @@ anywhere.
 | This PC, when XI:HQ runs from XI: Forever Offline's Ashita, or a co-op visit set up by its launcher | XI: Forever Offline |
 | A server XI:HQ knows (CatsEyeXI) | That server's |
 | Any other address | LandSandBoat (the defaults most private servers run) |
-| No `--server` (the live game, through PlayOnline) | Retail-like |
+| No `--server` (the live game, through PlayOnline) | Retail |
 
 Another server on this PC counts as any other address. On the live game, XI:HQ keeps to what common retail add-ons
 do: no searches of its own, no server queries; Auto-stack at most every 2 seconds (as Windower's Treasury) and repeated

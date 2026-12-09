@@ -1,6 +1,6 @@
 # XI:HQ
 
-**A XIV-style interface for XI on Ashita v4, built for XI: Forever Offline.**
+**A XIV-style interface for XI on Ashita v4, for XI: Forever Offline, the live game (retail) and other servers.**
 
 <!-- web-only -->
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/naturalghast)
@@ -40,10 +40,12 @@ The aim is that none of XI's own windows, menus or HUD pieces show while XI:HQ i
 please report it on the [issue tracker](https://github.com/NaturalGhast/xihq/issues) with the **Old XI UI showing** template: what you
 were doing, the zone, and a screenshot if you can.
 
-It's made for [XI: Forever Offline](#requirements), an offline XI world on your own PC.
+It's built and played on [XI: Forever Offline](#requirements), an offline XI world on your own PC. It also runs
+on the live game (retail) as a plain Ashita add-on, and on other servers.
 
 XI:HQ is an unofficial, non-commercial fan project. It contains no game files; the optional look import
-reads them from your own XIV installation.
+reads them from your own XIV installation. FINAL FANTASY is a registered trademark of Square Enix Holdings
+Co., Ltd. XI:HQ is not affiliated with or endorsed by Square Enix.
 
 ## Highlights
 
@@ -166,6 +168,12 @@ reads them from your own XIV installation.
   Proton (not tried yet: [Linux](docs/linux.md)).
 - **XI: Forever Offline.** XI:HQ is built and played on it. A few parts lean on it: the jump only works
   on its worlds, and the Character window's Reputation tab asks its server for your fame.
+- **The live game (retail):** XI:HQ runs as a plain Ashita add-on, with retail's rules and data, and keeps
+  to what common retail add-ons do: no searches or server queries of its own, and Auto-stack and repeated
+  synthesis paced as Windower's Treasury and Craft pace them. The Auction House window browses through the
+  game's own auction menu. Movement mode and camera mode start off, as on other servers. Third-party tools
+  are against Square Enix's terms of service: you use XI:HQ there at your own risk.
+  [More](docs/faq.md#can-i-use-xihq-on-the-live-game-retail).
 - **Other servers:** movement mode (A / D turn, Q / E strafe) and camera mode (mouselook) start off.
   You can turn them on, but the server may not allow them and could act against your account. You use
   them at your own risk; XI:HQ and its author accept no liability.
@@ -386,8 +394,9 @@ See also the [FAQ](docs/faq.md).
 
 ## Not yet
 
-- Built and tested on XI: Forever Offline with XIris, the D3D12 renderer. The standard DirectX 8 client
-  and other servers are untested: see [Playing on another server](docs/servers.md).
+- Built and tested on XI: Forever Offline with XIris, the D3D12 renderer. The live game with the standard
+  DirectX 8 client loads and runs it. Other private servers are untested: see
+  [Playing on another server](docs/servers.md).
 - Linux and the Steam Deck aren't tried yet: see [Linux](docs/linux.md).
 - Controllers: text fields need a keyboard, and dragging needs a mouse. See
   [Controller](docs/controller.md#limits).
@@ -407,33 +416,40 @@ development, you can buy me a coffee on [Ko-fi](https://ko-fi.com/naturalghast).
 
 ## Credits
 
-- **XICamera** (Hokuten85, BSD licence): the memory locations for the camera's distance limit and wall
-  push. Its licence is in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
-- **atom0s**: the config add-on's signatures (Native XI Configuration), the stepdialog add-on's way of
-  moving dialogue on, and the XiPackets and XiEvents documentation of the game's packets and events.
-- **XIUI**: signatures for the interface-hidden and drawn-player checks (credited there to Velyn).
+Where XI:HQ copies code, data or byte patterns, the licence is named and its text is in
+[THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md). "Inspired by" means an idea or behaviour, no code.
+
+- **Ashita** (atom0s and the Ashita Development Team, GPL-3.0-or-later, as XI:HQ): ahgo's way of opening the
+  auction house away from a counter (its distance-check patch and the counter's open answer); the config
+  add-on's signatures (Native XI Configuration); the stepdialog add-on's way of moving dialogue on; and
+  atom0s's XiPackets and XiEvents documentation of the game's packets and events.
+- **ahpro** (Relli, from facelift): the byte patterns and menu layouts the Auction House window uses on the
+  live game to work through the game's own auction menu.
+- **XICamera** (Hokuten85, BSD licence): the memory locations for the camera's distance limit and wall push.
 - **TargetRing** (Broguypal, BSD 3-Clause licence): how the target's markers are drawn inside the game's scene,
-  so walls hide them. Its licence is in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
-- **Balloon**: the idea of showing the game's own words in the talk box.
-- **Craftzilla**: the recipes in the Synthesis window.
-- **Remapster**: sharper maps, used when installed.
-- **LandSandBoat**: the server data behind the generated tables (weapon skill and pet move skillchain
-  properties, which spells a burst helps, which monsters are undead, monster levels and move times, spell
-  durations, ability levels and recasts, pet moves, quest names, Home Points, zone lines and regions,
+  so walls hide them.
+- **XIUI** (tirem, MIT licence): the retail profile's spell durations; the interface-hidden and drawn-player
+  signatures (credited there to Velyn); the status message ids. **Bring over your XIUI hotbars** reads XIUI's
+  own settings.
+- **MobDB** (ThornyFFXI, MIT licence, as XIUI ships it): the retail profile's monster levels.
+- **chains** (Ivaar's SkillChains, BSD 3-Clause licence): the spells and job abilities that open
+  skillchains, helix timing, aeonic weapon skills, and retail's automaton weapon skills.
+- **LandSandBoat** (GPL-3.0 licence): the server data behind the generated tables (weapon skill and pet move
+  skillchain properties, which spells a burst helps, which monsters are undead, monster levels and move times,
+  spell durations, ability levels and recasts, pet moves, quest names, Home Points, zone lines and regions,
   monster families in the talk box) and the skillchain rules; the fame checkers and fame levels on the
   Reputation page; the navmeshes and collision meshes XI:HQ reads from the server's folder (jump landings,
   Tab's line of sight, balloons and markers behind walls).
 - **physis** (redstrate, GPL-3.0 licence): reads XIV's game files for **Import from XIV**. The XIV look is
   copied from your own XIV install; none of XIV ships with XI:HQ. It and the importer's other Rust crates
   are listed in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
+- **Craftzilla**: the Synthesis window's recipes, read from your own Craftzilla add-on when it's installed.
+- **Remapster**: sharper maps, used when installed.
+- **Windower**'s packet notes. Inspired by its Itemizer, Treasury and Craft add-ons: the pace XI:HQ keeps on
+  the live game for Auto-stack and repeated synthesis.
+- Inspired by **Balloon**: showing the game's own words in the talk box.
 - **BG Wiki, FFXIclopedia, the Classic FFXI wiki and the HorizonXI wiki**: the pages `/wiki` and the wiki
   buttons open.
-- **Windower**'s packet notes.
-- **chains** (Ivaar's SkillChains, BSD 3-Clause licence): the spells and job abilities that open
-  skillchains, helix timing, aeonic weapon skills, and retail's automaton weapon skills.
-- **XIUI** (tirem, MIT licence): the retail profile's spell durations.
-- **MobDB** (ThornyFFXI, MIT licence, as XIUI ships it): the retail profile's monster levels.
-  Their licences are in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
 
 For working on XI:HQ itself (tests, the preview tool, generated data): [Development](docs/development.md).
 
