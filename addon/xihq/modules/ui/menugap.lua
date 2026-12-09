@@ -251,7 +251,10 @@ end
 function M.hiding() return M.shooting ~= nil or M.retakeAt ~= nil; end
 
 ---Captures the screen for rec (after M.HIDE_FRAMES frames without XIHQ's chat and hint).
+M.noShots = false;   -- /xihq menugap shots off: no captures this session (a full disk, a test)
+
 function M.capture(rec)
+    if M.noShots then rec.shotErr = 'screenshots off'; return; end
     M.shooting = { rec = rec, frames = M.HIDE_FRAMES, at = M.now() };
 end
 
@@ -489,6 +492,11 @@ function M.command(args)
     local sub = (args[3] or ''):lower();
     if args[2]:lower() == 'report' then
         if not M.open() then M.say('No uncovered menus to report.'); end
+        return;
+    end
+    if sub == 'shots' and (args[4] == 'on' or args[4] == 'off') then   -- captures this session
+        M.noShots = args[4] == 'off';
+        M.say(M.noShots and 'Uncovered menus: no screenshots this session.' or 'Uncovered menus: screenshots on.');
         return;
     end
     if sub == 'url' then   -- the oldest report's issue page, to the debug log (nothing opened)

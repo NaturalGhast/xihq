@@ -314,4 +314,15 @@ test('the pad: "To the open windows" opens the report while the hint offers it; 
     eq(gap.padReport(), nil, 'reports off: the windows as before');
 end);
 
+test('/xihq menugap shots off: the report without a capture; on again: captured', function ()
+    fresh({ report = true, asked = true });
+    gap.command({ 'xihq', 'menugap', 'shots', 'off' });
+    hold('equip', 0.5);
+    eq(#W.shots, 0, 'nothing taken');
+    eq(gap.pending[1].shotErr, 'screenshots off', 'said why');
+    eq(gap.toast.rec ~= nil, true, 'still offered');
+    gap.command({ 'xihq', 'menugap', 'shots', 'on' });
+    eq(gap.noShots, false, 'on again');
+end);
+
 return results;
