@@ -8,11 +8,19 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
 
 <!-- screenshot: the cross hotbar with L2 held, its eight lit and R2's dimmed, the set number between them -->
 
+## Before you start
+
+- Plug the pad in before starting the game. The game only looks for pads as it starts.
+- The game's own gamepad option must be on: **FINAL FANTASY XI Config > Gamepad**, tick **Enable Gamepad**, plus
+  **XInput** for an Xbox-style pad. Restart the game after changing it.
+- On Ashita, the boot config can set it instead: `[ffxi.registry]` `padmode000 = 1,0,0,0,0,1` (gamepad on, XInput
+  on). `-1` there keeps the game's own setting.
+- XI:HQ says in chat if a pad is plugged in that the game isn't reading, and the Controller page says if the
+  game's option is off.
+
 ## Turning it on and off
 
 - It comes on by itself at the first pad button. Chat says **Controller mode on**.
-- Plug the pad in before starting the game. The game only looks for pads as it starts; XI:HQ says so if
-  one is plugged in later.
 - **Settings > Controller > Controller mode**, or `/xihq pad on` / `/xihq pad off`. Off: the pad is the
   game's own.
 

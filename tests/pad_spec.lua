@@ -561,4 +561,24 @@ test('a pad plugged in after the game started: said once, only while no pad inpu
     pad.onLate, pad.lateSaid, pad.lateAt, pad.xiPolls = nil, nil, nil, 0;
 end);
 
+test("the game's gamepad option: the boot config first, else the registry by language", function ()
+    local g = require('modules.pad.gamesetting');
+    local was = { boot = g.sys.boot, lang = g.sys.lang, registry = g.sys.registry };
+    eq(g.parse('-1'), nil); eq(g.parse(nil), nil);
+    local m = g.parse('1,1,0,0,1,1'); eq(m.gamepad, true); eq(m.xinput, true);
+    local asked = {};
+    g.sys.lang = function () return 3; end
+    g.sys.registry = function (k) asked[#asked + 1] = k; if k == 'PlayOnlineUS' then return '0,0,0,0,0,1'; end end
+    g.sys.boot = function () return '-1'; end
+    g.reset(); eq(g.problem(), g.OFF, 'registry: gamepad off'); eq(asked[1], 'PlayOnlineEU', 'its language first');
+    g.sys.boot = function () return '1,0,0,0,0,0'; end
+    g.reset(); eq(g.problem(), g.NO_XINPUT, 'the boot config wins');
+    g.sys.boot = function () return '1,0,0,0,0,1'; end
+    g.reset(); eq(g.problem(), nil, 'fine');
+    g.sys.boot = function () error('no ashita'); end
+    g.sys.registry = function () return nil; end
+    g.reset(); eq(g.problem(), nil, 'unknown: says nothing');
+    g.sys.boot, g.sys.lang, g.sys.registry = was.boot, was.lang, was.registry; g.reset();
+end);
+
 return results;

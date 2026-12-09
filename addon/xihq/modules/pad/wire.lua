@@ -220,7 +220,8 @@ function M.init(opts)
         o.say(('Controller mode on (%s). Start: Main Menu; hold L2 / R2: cross hotbar.'):format(via));
     end
     pad.onLate = function ()
-        o.say('A controller was plugged in after the game started. Restart the game with it plugged in to use it.');
+        local ok, why = pcall(function () return require('modules.pad.gamesetting').problem(); end);
+        o.say((ok and why) or 'A controller was plugged in after the game started. Restart the game with it plugged in to use it.');
     end
     pad.sys.probe = M.probe;
     pad.family = function () return require('modules.ui.windows.crossbar').family(); end

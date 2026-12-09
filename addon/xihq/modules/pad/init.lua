@@ -340,8 +340,9 @@ local function capture(pressed, released, b)
 end
 
 ---Every frame (d3d_present, before the windows are drawn).
--- The game looks for pads only as it starts: one plugged in later it never reads, nor does XIHQ (it reads the pad
--- through the game's reads). Said once, while nothing of a pad has come in.
+-- The game looks for pads only as it starts, and only with its gamepad option on (modules/pad/gamesetting): a pad
+-- it never reads XIHQ doesn't get either (it reads the pad through the game's reads). Said once (onLate), while
+-- nothing of a pad has come in.
 local function lateCheck(now)
     if M.on or M.lateSaid or (M.xiPolls or 0) > 0 or L.di.t then return; end
     if M.lateAt and now < M.lateAt then return; end

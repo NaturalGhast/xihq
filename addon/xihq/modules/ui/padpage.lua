@@ -32,6 +32,9 @@ function M.draw(ctx, h, S)
     h.toggle(ctx, S, 'enabled', 'Controller mode', "Off: the pad is the game's own.", nil, nil, true);
     h.note(ctx, pad.active() and ('In use (%s).'):format(pad.seenVia or '?') or 'Starts when a pad button is pressed.',
         pad.active() and theme.C.title or nil);
+    local okG, why = pcall(function () return require('modules.pad.gamesetting').problem(); end);
+    if okG and why then h.note(ctx, why, theme.C.bad); end
+    if not pad.active() then h.note(ctx, 'Plug the pad in before starting the game.'); end
     local opts = {};
     for _, name in ipairs(input.PROFILE_ORDER) do
         opts[#opts + 1] = { input.PROFILES[name].label, function () S.profile = name; h.save(); end };
