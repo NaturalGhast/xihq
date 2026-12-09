@@ -466,6 +466,10 @@ function M.tick()
     M.dropLog(now);
     local xi = (L.xi and now - L.xi.t < M.XI_FRESH) and L.xi or nil;
     local b, ax = input.merge(xi, L.di, fakeSrc(now));
+    if debug.on then   -- (/xihq camtrace: the camera a frame, modules/pad/camtrace)
+        local okT, ct = pcall(require, 'modules.pad.camtrace');
+        if okT then pcall(ct.frame, now, L.xi and L.xi.t, ax); end
+    end
     L.b, L.ax = b, ax;
     if not M.on and anyInput(b, ax) and (not M.S or rawget(M.S, 'enabled') ~= false) then
         M.on = true;
