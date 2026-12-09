@@ -483,6 +483,7 @@ ashita.events.register('load', 'xihq_load', function ()
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
+    pcall(keys.imguiBack);   -- ImGui's keyboard never left off
     -- the load's prompts never show while going (their windows closed, the questions not answered)
     pcall(require('modules.ui.prompts').unload, require('modules.ui.wm'));
     pcall(safemode.unload);
@@ -770,6 +771,7 @@ end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
     beat.tick();
+    pcall(keys.imguiTick);   -- ImGui's keyboard back after a Ctrl+Tab kept from its window switcher
     beat.mark('present');
     pcall(safemode.frame, gamestate.loggedIn());   -- the load settles after a while in the world
     pcall(function () require('lib.serverprofile').tick(); end);   -- saves what's learned now and then

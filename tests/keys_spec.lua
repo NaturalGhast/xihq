@@ -733,7 +733,62 @@ test("Ctrl+Tab never reaches ImGui's window switcher: kept and its queue cleared
     eq(keys.keepTabFromImGui(TAB, true), true, 'unset: on');
     settings.block_imgui_tab = true;
     frame({});
+    keys.deaf = nil;
     keys.imguiIO = was;
+end);
+
+test("Ctrl+Tab: ImGui's keyboard off until Ctrl is up and two of its frames have gone by; then back, its keys cleared", function ()
+    keys.usePreset('game');
+    local io = { WantTextInput = false, KeyCtrl = false, ConfigFlags = 0x1 };   -- (NavEnableKeyboard on: kept)
+    local cleared = 0;
+    function io:ClearEventsQueue() end
+    function io:ClearInputKeys() cleared = cleared + 1; end
+    local wasIO, wasF, wasNow = keys.imguiIO, keys.imguiFrame, keys.now;
+    local fr, t = 100, 0;
+    keys.imguiIO = function () return io; end
+    keys.imguiFrame = function () return fr; end
+    keys.now = function () return t; end
+    keys.deaf = nil;
+    frame({ LCTRL });
+    eq(keys.keepTabFromImGui(TAB, true), true, 'kept');
+    eq(io.ConfigFlags, 0x1 + keys.NO_KEYBOARD, "ImGui's keyboard off (NewFrame drops the Tab Ashita queues after us)");
+    fr = 103; keys.imguiTick();
+    eq(io.ConfigFlags, 0x1 + keys.NO_KEYBOARD, 'Ctrl still held: still off');
+    eq(keys.keepTabFromImGui(TAB, true), true, 'Tab again (or its repeat) with Ctrl held');
+    frame({});
+    keys.imguiTick();
+    eq(io.ConfigFlags, 0x1 + keys.NO_KEYBOARD, 'Ctrl up, but the last press not through two frames yet');
+    fr = 105; keys.imguiTick();
+    eq(io.ConfigFlags, 0x1, 'back, the other flags as they were');
+    eq(cleared, 1, "its keys cleared (it missed Ctrl's release)");
+    eq(keys.deaf, nil);
+    keys.imguiTick();
+    eq(cleared, 1, 'once');
+    -- already NoKeyboard (someone else's): left on
+    io.ConfigFlags = keys.NO_KEYBOARD;
+    frame({ LCTRL });
+    keys.keepTabFromImGui(TAB, true);
+    frame({}); fr = 200; keys.imguiTick();
+    eq(io.ConfigFlags, keys.NO_KEYBOARD, "someone else's NoKeyboard left as it was");
+    -- the setting turned off while off: back at once
+    io.ConfigFlags = 0;
+    frame({ LCTRL });
+    keys.keepTabFromImGui(TAB, true);
+    settings.block_imgui_tab = false;
+    keys.imguiTick();
+    eq(io.ConfigFlags, 0, 'setting off: back');
+    settings.block_imgui_tab = true;
+    -- Ctrl held for ever (or no frames): back after DEAF_MAX
+    keys.keepTabFromImGui(TAB, true);
+    t = keys.DEAF_MAX + 1; keys.imguiTick();
+    eq(io.ConfigFlags, 0, 'back after a while regardless');
+    -- unloading
+    t = 0; keys.keepTabFromImGui(TAB, true);
+    keys.imguiBack();
+    eq(io.ConfigFlags, 0, 'unload: back');
+    frame({});
+    keys.deaf = nil;
+    keys.imguiIO, keys.imguiFrame, keys.now = wasIO, wasF, wasNow;
 end);
 
 return results;

@@ -451,10 +451,60 @@ end
 
 -- Ctrl+Tab and Ctrl+Shift+Tab (the second Tab filter, or "back" with Shift as its key) are also Dear ImGui's own
 -- window switcher, in the context all add-ons share: its list of windows would come up over the game. While
--- XIHQ's keys are on and no text box is typed in, the press is kept from it: blocked, and what ImGui had queued
--- this frame (it may have read the message first) cleared before it acts on it. The setting keys.block_imgui_tab
+-- XIHQ's keys are on and no text box is typed in, the press is kept from it. The setting keys.block_imgui_tab
 -- off leaves ImGui its Ctrl+Tab (for other add-ons' windows).
+-- Its keys can't be changed from Lua (ImGui 1.92 keeps them in its context), and Ashita queues the key for ImGui
+-- after the add-ons' key event, so clearing its queue there is too early. So ImGui's keyboard is turned off
+-- (io.ConfigFlags NoKeyboard: its NewFrame then drops key events) from the press until Ctrl is let go and two of
+-- its frames have gone by; then its keys are cleared (it missed Ctrl's release) and the flag put back as it was.
 M.imguiIO = function () return require('imgui').GetIO(); end   -- (tests swap this)
+M.imguiFrame = function () return require('imgui').GetFrameCount(); end
+M.now = function () return os.clock(); end
+M.NO_KEYBOARD = 64;   -- ImGuiConfigFlags_NoKeyboard (1 << 6)
+M.DEAF_FRAMES = 2;    -- ImGui frames after the last Ctrl+Tab before its keyboard is back
+M.DEAF_MAX = 20;      -- seconds: back regardless (Ctrl held a long time, or no frames)
+M.deaf = nil;         -- { frame, since, had } while ImGui's keyboard is off for a Ctrl+Tab
+
+local function frameNow()
+    local ok, f = pcall(M.imguiFrame);
+    return ok and tonumber(f) or nil;
+end
+
+---Turns ImGui's keyboard off (kept off from this frame on).
+local function deafen(io)
+    local cfg = tonumber(io.ConfigFlags) or 0;
+    if not M.deaf then
+        M.deaf = { had = bit.band(cfg, M.NO_KEYBOARD) ~= 0, since = M.now() };
+        if not M.deaf.had then io.ConfigFlags = bit.bor(cfg, M.NO_KEYBOARD); end
+    end
+    M.deaf.frame = frameNow();
+end
+
+---ImGui's keyboard back (its keys cleared; the flag as it was before).
+function M.imguiBack()
+    local d = M.deaf;
+    if not d then return; end
+    M.deaf = nil;
+    local ok, io = pcall(M.imguiIO);
+    if not ok or io == nil then return; end
+    pcall(function ()
+        if not d.had then io.ConfigFlags = bit.band(tonumber(io.ConfigFlags) or 0, bit.bnot(M.NO_KEYBOARD)); end
+        io:ClearInputKeys();
+    end);
+    if debug.on then debug.log('keys: ImGui\'s keyboard back after Ctrl+Tab'); end
+end
+
+---Each frame (after ImGui's NewFrame): its keyboard back once Ctrl is up and the press has passed it by.
+function M.imguiTick()
+    local d = M.deaf;
+    if not d then return; end
+    if not S or rawget(S, 'block_imgui_tab') == false or M.now() - (d.since or 0) > M.DEAF_MAX then M.imguiBack(); return; end
+    if bit.band(M.heldMods or 0, dik.CTRL) ~= 0 then return; end
+    local f = frameNow();
+    if f and d.frame and f < d.frame + M.DEAF_FRAMES then return; end
+    M.imguiBack();
+end
+
 ---A Tab press (DirectInput key or scan code) seen by a key event: true when kept from ImGui (block it).
 function M.keepTabFromImGui(key, down)
     if key ~= 0x0F or not down or not S or not S.enabled or M.capturing or M.bypass() then return false; end
@@ -462,7 +512,7 @@ function M.keepTabFromImGui(key, down)
     local ok, io = pcall(M.imguiIO);
     if not ok or io == nil or io.WantTextInput == true then return false; end
     if bit.band(M.heldMods or 0, dik.CTRL) == 0 and io.KeyCtrl ~= true then return false; end
-    local okC, err = pcall(function () io:ClearEventsQueue(); end);
+    local okC, err = pcall(function () io:ClearEventsQueue(); deafen(io); end);
     if debug.on then debug.log('keys: Ctrl+Tab kept from ImGui\'s window switcher%s', okC and '' or (': ' .. tostring(err))); end
     return true;
 end
