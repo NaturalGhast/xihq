@@ -25,7 +25,19 @@ local function install() return AshitaCore:GetInstallPath(); end
 M.sys = {
     now = function () return os.clock(); end,
     dir = function () return install() .. 'config\\addons\\xihq\\testdrive\\'; end,
-    shotDir = function () return install() .. 'screenshots\\'; end,
+    shotDir = function () return install() .. 'screenshots\\'; end,   -- where Ashita's plugin writes
+    ---where shots end up: lib/shot's folder (in test runs the one config\addons\xihq\testdrive-shots names)
+    saveDir = function ()
+        local ok, d = pcall(function () return require('lib.shot').sys.dir(); end);
+        return (ok and type(d) == 'string' and d ~= '') and d or M.sys.shotDir();
+    end,
+    ---a file to another folder, another drive too (MoveFileExA, MOVEFILE_COPY_ALLOWED); false while it can't
+    move = function (from, to)
+        local ffi = require('ffi');
+        pcall(ffi.cdef, 'int xihq_td_MoveFileExA(const char* from, const char* to, uint32_t flags) __asm__("MoveFileExA");');
+        local ok, r = pcall(function () return ffi.C.xihq_td_MoveFileExA(from, to, 2); end);
+        return ok and r ~= 0;
+    end,
     ---file names in a folder ending in ext (no path)
     list = function (dir, ext)
         local ok, names = pcall(ashita.fs.get_directory, dir, '.*');
@@ -267,19 +279,36 @@ OPS.target = {
     end,
 };
 
+-- ui: XIHQ's own (lib/shot), with its windows, written straight to its folder (in test runs the one
+-- testdrive-shots names). Otherwise Ashita's plugin (it draws before ImGui does), which always writes to
+-- Ashita\screenshots: its picture is moved to lib/shot's folder when that's another, retried while the plugin
+-- still has it open. The step's line says where the picture ended up.
 OPS.shot = {
     start = function (c)
+        c.from = c.step.ui and M.sys.saveDir() or M.sys.shotDir();
+        c.to = M.sys.saveDir();
         c.before = {};
-        for _, n in ipairs(M.sys.list(M.sys.shotDir(), '.png')) do c.before[n] = true; end
-        -- ui: XIHQ's own (lib/shot), with its windows; Ashita's plugin draws before ImGui does
+        for _, n in ipairs(M.sys.list(c.from, '.png')) do c.before[n] = true; end
         M.sys.queue(c.step.ui and '/xihq shot' or ('/screenshot png' .. (c.step.hide and ' hide' or '')));
     end,
     poll = function (c)
-        for _, n in ipairs(M.sys.list(M.sys.shotDir(), '.png')) do
-            if not c.before[n] then return true, M.sys.shotDir() .. n; end
+        if not c.found then
+            for _, n in ipairs(M.sys.list(c.from, '.png')) do
+                if not c.before[n] then c.found = n; break; end
+            end
+        end
+        if c.found then
+            if c.from:lower() == c.to:lower() then return true, c.from .. c.found; end
+            M.sys.makeDir(c.to);
+            if M.sys.move(c.from .. c.found, c.to .. c.found) then return true, c.to .. c.found; end
+            if c.age >= M.SHOT_WAIT then
+                return false, ('picture at %s, not moved to %s'):format(c.from .. c.found, c.to);
+            end
+            return nil;
         end
         if c.age >= M.SHOT_WAIT then
-            return false, 'no new picture in Ashita\\screenshots (the plugin loaded? /load screenshot)';
+            return false, c.step.ui and ('no new picture in ' .. c.from)
+                or ('no new picture in ' .. c.from .. ' (the plugin loaded? /load screenshot)');
         end
     end,
 };

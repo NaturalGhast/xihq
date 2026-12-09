@@ -76,14 +76,24 @@ end);
 local W;
 local function world(files)
     W = { files = files or {}, now = 0, queued = {}, log = {}, said = {}, player = 'Natghast', logged = true,
-        target = 0, entities = { Moogle = { 42, 3.5 } }, shots = {} };
+        target = 0, entities = { Moogle = { 42, 3.5 } }, shots = {}, test = {}, saveDir = 'shots\\', busy = 0 };
     local sys = td.sys;
     sys.now = function () return W.now; end
     sys.dir = function () return 'td\\'; end
-    sys.shotDir = function () return 'shots\\'; end
+    sys.shotDir = function () return 'shots\\'; end   -- Ashita's plugin's
+    sys.saveDir = function () return W.saveDir; end   -- lib/shot's ('test\\' in a test run)
+    local function folder(dir) return (dir == 'shots\\' and W.shots) or (dir == 'test\\' and W.test) or nil; end
+    sys.move = function (from, to)
+        if W.busy > 0 then W.busy = W.busy - 1; return false; end   -- the plugin still writing it
+        local a, b = folder(from:match('^.*\\')), folder(to:match('^.*\\'));
+        local na, nb = from:match('[^\\]+$'), to:match('[^\\]+$');
+        if not a or not a[na] or not b then return false; end
+        a[na], b[nb] = nil, true;
+        return true;
+    end
     sys.list = function (dir, ext)
         local out = {};
-        local src = dir == 'shots\\' and W.shots or W.files;
+        local src = folder(dir) or W.files;
         for n in pairs(src) do if n:sub(-#ext) == ext then out[#out + 1] = n:gsub('^.*\\', ''); end end
         return out;
     end
@@ -101,7 +111,8 @@ local function world(files)
     end
     sys.queue = function (l)
         W.queued[#W.queued + 1] = l;
-        if l:find('^/screenshot') or l == '/xihq shot' then W.shots['Natghast_shot.png'] = true; end
+        if l:find('^/screenshot') then W.shots['Natghast_shot.png'] = true; end   -- the plugin: Ashita\screenshots
+        if l == '/xihq shot' then folder(W.saveDir)['Natghast_shot.png'] = true; end   -- lib/shot: its own folder
     end
     sys.loggedIn = function () return W.logged; end
     sys.player = function () return W.player; end
@@ -268,6 +279,40 @@ test('shot ui: XIHQ\'s own, with its windows', function ()
     frames(10);
     eq(W.queued[1], '/xihq shot', 'lib/shot');
     has(result('s'), '#2 shot ui -> ok: shots\\Natghast_shot.png');
+end);
+
+test('shot in a test run: the plugin\'s picture moved to lib/shot\'s folder', function ()
+    world({ ['s.txt'] = 'char Natghast\nshot hide\n' });
+    W.saveDir = 'test\\';
+    frames(10);
+    eq(W.queued[1], '/screenshot png hide', 'the plugin\'s command');
+    eq(W.shots['Natghast_shot.png'], nil, 'not left on D:');
+    eq(W.test['Natghast_shot.png'], true, 'in the test folder');
+    has(result('s'), '#2 shot hide -> ok: test\\Natghast_shot.png');
+end);
+
+test('shot in a test run: moved once the plugin lets go of it', function ()
+    world({ ['s.txt'] = 'char Natghast\nshot\n' });
+    W.saveDir, W.busy = 'test\\', 3;
+    frames(20);
+    eq(W.test['Natghast_shot.png'], true, 'moved');
+    has(result('s'), '#2 shot -> ok: test\\Natghast_shot.png');
+end);
+
+test('shot in a test run: never let go, the step says where it is', function ()
+    world({ ['s.txt'] = 'char Natghast\nshot\n' });
+    W.saveDir, W.busy = 'test\\', 100000;
+    frames(400);
+    has(result('s'), '#2 shot -> FAIL: picture at shots\\Natghast_shot.png, not moved to test\\');
+end);
+
+test('shot ui in a test run: found in lib/shot\'s folder', function ()
+    world({ ['s.txt'] = 'char Natghast\nshot ui\n' });
+    W.saveDir = 'test\\';
+    W.test['old.png'] = true;
+    frames(10);
+    eq(W.queued[1], '/xihq shot', 'lib/shot');
+    has(result('s'), '#2 shot ui -> ok: test\\Natghast_shot.png');
 end);
 
 test('files run one at a time, in name order', function ()
