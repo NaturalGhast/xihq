@@ -40,4 +40,18 @@ test('nothing targeted; no target object', function ()
     eq(G.target(target(0, 0, 0)), 0);
 end);
 
+test("data no client gives (Ashita's offsets out of date): nothing targeted, said once a load", function ()
+    local said = {};
+    G.sys.say = function (m) said[#said + 1] = m; end
+    G.warned = false;
+    local m, s = G.targets(target(121, 0, 232));
+    eq(m, 0); eq(s, 0);
+    eq(G.target(target(3887118678, 0, 0)), 0, 'an index past 2303');
+    eq(G.target(target(5, 99999, 1)), 0, 'its second slot past 2303');
+    eq(#said, 1, 'said once');
+    eq(said[1], "Ashita's game data looks out of date: update Ashita.");
+    eq(G.target(target(121, 0, 0)), 121, 'good data again: read');
+    eq(G.target(target(2303, 0, 0)), 2303, 'the highest index');
+end);
+
 return results;
