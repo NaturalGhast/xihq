@@ -1194,6 +1194,64 @@ test("clicks and camera drags: one cursor, XIHQ's following the mouse, never the
     if not ok then error(err, 0); end
 end);
 
+-- A tester: "when I try to drag and drop items (e.g. from inventory), the item icon draws over the mouse cursor".
+test("XIHQ's cursor is drawn last, over a dragged item's icon and tooltips drawn after its frame", function ()
+    local cursor = require('modules.ui.cursor');
+    local ui = require('modules.ui.init');
+    local imgui = package.loaded['imgui'];
+    local realSys, realIO, realPos, realDL, realMC = cursor.sys, rawget(imgui, 'GetIO'), rawget(imgui, 'GetMousePos'),
+        rawget(imgui, 'GetForegroundDrawList'), rawget(imgui, 'GetMouseCursor');
+    local realHeld = ui.buttonHeld;
+    local io = { DisplaySize = { x = 1920, y = 1080 }, MouseDrawCursor = false, WantCaptureMouse = true };
+    local calls = {};
+    local dl = setmetatable({}, { __index = function (_, k)
+        return function (_, ...) calls[#calls + 1] = { k, ... }; end;
+    end });
+    rawset(imgui, 'GetIO', function () return io; end);
+    rawset(imgui, 'GetMousePos', function () return 700, 400; end);
+    rawset(imgui, 'GetMouseCursor', function () return 0; end);
+    rawset(imgui, 'GetForegroundDrawList', function () return dl; end);
+    local count = 0;
+    cursor.sys = setmetatable({
+        cursorsFile = function () return 'Z:/nowhere/cursors.lua'; end, now = function () return 500; end,
+        front = function () return true; end, windowThread = function () return true; end,
+        showing = function () return count >= 0; end, shapeless = function () return false; end,
+        show = function (on) count = count + (on and 1 or -1); return count; end,
+        busy = function () return nil; end, setArrow = function () end },
+        { __index = realSys });
+    ui.buttonHeld = function () return true; end   -- an item dragged with the left button
+    cursor.normalize();
+    cursor.onWindowThread, cursor.wasFront = true, true;
+    cursor.reload();
+    local ok, err = pcall(function ()
+        cursor.deferDraw = true;
+        cursor.frame({ enabled = true });
+        eq(#calls, 0, 'nothing on the list yet');
+        dl:AddImage('the dragged item');            -- the windows draw after (W.endFrame: the drag, then tooltips)
+        dl:AddRectFilled('a tooltip');
+        cursor.drawLast();
+        eq(calls[1][2], 'the dragged item'); eq(calls[2][2], 'a tooltip');
+        eq(#calls > 2, true, "XIHQ's arrow drawn, after them");
+        local n = #calls;
+        cursor.drawLast();
+        eq(#calls, n, 'once a frame');
+        -- unset (the specs, or before xihq.lua sets it): drawn at once, as before
+        cursor.deferDraw = false;
+        calls = {};
+        cursor.frame({ enabled = true });
+        eq(#calls > 0, true, 'drawn during the frame');
+    end);
+    cursor.deferDraw, cursor.queue = false, nil;
+    cursor.reload();
+    ui.buttonHeld = realHeld;
+    cursor.sys = realSys;
+    cursor.normalize();
+    cursor.onWindowThread = nil;
+    rawset(imgui, 'GetIO', realIO); rawset(imgui, 'GetMousePos', realPos); rawset(imgui, 'GetForegroundDrawList', realDL);
+    rawset(imgui, 'GetMouseCursor', realMC);
+    if not ok then error(err, 0); end
+end);
+
 test("a drawn NPC with no name or one of blanks (scenery: San d'Oria's 1822 at a tree) is no target: not listed, no door near, no hand", function ()
     local realR, realName, realName22 = rawget(entity, 'GetRenderFlags0'), NAMES[20], NAMES[22];
     NAMES[20], NAMES[22] = '', '        ';

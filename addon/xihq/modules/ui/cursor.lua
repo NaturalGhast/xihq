@@ -815,6 +815,29 @@ M.frames, M.asked = 0, nil;
 
 function M.point(kind) M.asked = { kind = kind or 'link', at = M.frames }; end
 
+-- XIHQ's cursor goes over everything else XIHQ draws in the frame (a dragged item's icon, tooltips, menus, all on the
+-- foreground list after M.frame ran: the dragged icon over the cursor, a tester, 2026-12-09). M.frame draws into this
+-- queue; M.drawLast, at the frame's end, puts it on the foreground list. M.deferDraw: set by xihq.lua, which calls
+-- M.drawLast (left out, it is drawn at once, as the specs that read the draw list after M.frame expect).
+M.queue, M.deferDraw = nil, false;
+local function layer()
+    local q = M.queue;
+    if not q then return imgui.GetForegroundDrawList(); end
+    return setmetatable({}, { __index = function (_, k)
+        return function (_, ...) q[#q + 1] = { k, select('#', ...), ... }; end;
+    end });
+end
+M.layer = layer;
+
+---The frame's end (xihq.lua, after every window, tooltip and dragged icon): XIHQ's cursor drawn, last.
+function M.drawLast()
+    local q = M.queue;
+    M.queue = nil;
+    if not q or #q == 0 then return; end
+    local dl = imgui.GetForegroundDrawList();
+    for _, c in ipairs(q) do dl[c[1]](dl, unpack(c, 3, c[2] + 2)); end
+end
+
 ---The cursor a control asked for, drawn: true when it was (Windows' hidden meanwhile).
 local function asked(S)
     local a = M.asked;
@@ -833,7 +856,7 @@ local function asked(S)
         if not x or not y then return false; end
         io.MouseDrawCursor = false;
         M.tookImgui = true;
-        M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
+        M.drawCursor(layer(), a.kind, x, y, M.size(S));
         M.saidAsked(a.kind, "in place of ImGui's");
         return true;
     end
@@ -848,7 +871,7 @@ local function asked(S)
     if M.yielding() then return false; end   -- the game's own showing: no hand over it
     hideOs();
     M.owner, M.ownerAt, M.ownerWant = 'xihq', M.owner == 'xihq' and M.ownerAt or M.sys.now(), nil;
-    M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
+    M.drawCursor(layer(), a.kind, x, y, M.size(S));
     M.saidAsked(a.kind, "in place of Windows'");
     return true;
 end
@@ -875,6 +898,7 @@ end
 ---Each frame (from the UI's draw). S: the ui settings.
 local frame;
 function M.frame(S)
+    M.queue = M.deferDraw and {} or nil;
     frame(S);
     -- the lost-cursor fix only where XIHQ hides it: XIHQ on, in the world, no event, game menu, look or held
     -- button (the game hides it on purpose in cutscenes and key-driven menus; classic mode leaves it alone)
@@ -944,7 +968,7 @@ frame = function (S)
     end
     local now = M.sys.now();
     if windowsShows() then M.shownAt = now; end
-    local function draw(kind) M.drawCursor(imgui.GetForegroundDrawList(), kind, x, y, M.size(S)); end
+    local function draw(kind) M.drawCursor(layer(), kind, x, y, M.size(S)); end
     -- Windows' (the game's). Over a XIHQ window (overXihq), where the game hid it a while, XIHQ draws one all the
     -- same, of the shape ImGui asks for (Windows' not hidden by XIHQ for it): over its own windows a cursor shows.
     local function asWindows(why, overXihq)
@@ -959,7 +983,7 @@ frame = function (S)
     local function asXihq(kind)
         M.lastKind = kind;
         if not hideOs() and not own then return; end
-        local dl = imgui.GetForegroundDrawList();
+        local dl = layer();
         local vc = package.loaded['modules.pad.vcursor'];   -- (the pad's cursor on: XIV's hand for the arrow)
         if kind == 'arrow' and vc and vc.hand and vc.hand(dl, x, y, M.size(S)) then return; end
         M.drawCursor(dl, kind, x, y, M.size(S));

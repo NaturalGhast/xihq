@@ -999,6 +999,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
         okChat = pcall(chatmod.draw, scale);
     end
     beat.mark('present: windows');
+    pcall(function () require('modules.ui.cursor').deferDraw = true; end);   -- XIHQ's cursor: drawn last, below
     local okUi, errUi = pcall(ui.draw, scale);
     drew = okUi and okChat;
     local capturing = require('modules.ui.menugap').capturingNow();   -- an unsupported menu's capture: no XIHQ in it
@@ -1051,6 +1052,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
         local okT, errT = pcall(testdrive.tick);
         if not okT then debug.log('testdrive: %s', tostring(errT)); end
     end
+    pcall(require('modules.ui.cursor').drawLast);   -- XIHQ's cursor, over everything drawn above
     guard.frameEnd();
     beat.mark('present: done');
     failsafe.close(drew);
