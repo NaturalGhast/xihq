@@ -448,6 +448,22 @@ function M.key_data(e)
     if e.key and M.changed[e.key] then e.blocked = true; end
 end
 
+-- Ctrl+Tab and Ctrl+Shift+Tab (the second Tab filter, or "back" with Shift as its key) are also Dear ImGui's own
+-- window switcher, in the context all add-ons share: its list of windows would come up over the game. While
+-- XIHQ's keys are on and no text box is typed in, the press is kept from it: blocked, and what ImGui had queued
+-- this frame (it may have read the message first) cleared before it acts on it.
+M.imguiIO = function () return require('imgui').GetIO(); end   -- (tests swap this)
+---A Tab press (DirectInput key or scan code) seen by a key event: true when kept from ImGui (block it).
+function M.keepTabFromImGui(key, down)
+    if key ~= 0x0F or not down or not S or not S.enabled or M.capturing or M.bypass() then return false; end
+    local ok, io = pcall(M.imguiIO);
+    if not ok or io == nil or io.WantTextInput == true then return false; end
+    if bit.band(M.heldMods or 0, dik.CTRL) == 0 and io.KeyCtrl ~= true then return false; end
+    local okC, err = pcall(function () io:ClearEventsQueue(); end);
+    if debug.on then debug.log('keys: Ctrl+Tab kept from ImGui\'s window switcher%s', okC and '' or (': ' .. tostring(err))); end
+    return true;
+end
+
 ---key (window messages): the same keys' WM_KEYDOWN/UP don't reach the game either, in case it reads a key
 ---there as well as from DirectInput. The scan code is the DirectInput key (extended keys + 0x80).
 function M.windowKey(e)
