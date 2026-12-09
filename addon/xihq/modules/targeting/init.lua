@@ -532,8 +532,8 @@ M.sys = {
 local passing = {};   -- { msg, x, y, till }: posted by XIHQ, to go straight to the game
 
 ---Posts a mouse message to the game window at client point x, y, which XIHQ's own mouse handling lets by.
-function M.post(msg, wparam, x, y, onPass)
-    passing[#passing + 1] = { msg = msg, x = x, y = y, till = M.sys.now() + 1, onPass = onPass };
+function M.post(msg, wparam, x, y)
+    passing[#passing + 1] = { msg = msg, x = x, y = y, till = M.sys.now() + 1 };
     M.sys.post(msg, wparam, x, y);
 end
 
@@ -556,7 +556,6 @@ function M.passing(e)
         elseif not hit and p.msg == e.message and p.x == e.x and p.y == e.y then
             table.remove(passing, k);
             hit = true;
-            if p.onPass then pcall(p.onPass); end   -- (research: something posted from the window procedure)
         end
     end
     return hit;
