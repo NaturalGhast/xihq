@@ -219,11 +219,12 @@ function M.packet_in(e)
         for i = 0, 31 do
             local id = u16(s, 0x08 + i * 2);
             if id ~= 0 and id ~= 0xFF then
-                local left = M.timerLeft(u32(s, 0x48 + i * 4), wall);
-                list[#list + 1] = { id = id, ends = left and (now + left) or nil };
+                local raw = u32(s, 0x48 + i * 4);
+                local left = M.timerLeft(raw, wall);
+                list[#list + 1] = { id = id, ends = left and (now + left) or nil, raw = raw };
             end
         end
-        M.self = list;
+        M.self, M.selfAt = list, now;
     elseif e.id == 0x00A then
         M.on, M.party = {}, {};
     end
@@ -299,7 +300,7 @@ function M.of(target, opts)
     return out;
 end
 
----Your statuses and their timers as the game keeps them: { { id, left }, ... } (left nil: no end), or {}.
+---Your statuses and their timers as the game keeps them: { { id, left, raw }, ... } (left nil: no end), or {}.
 function M.memoryTimers()
     local out = {};
     pcall(function ()
@@ -311,7 +312,7 @@ function M.memoryTimers()
         local now = M.gameTime() or os.time();
         for i = 1, 32 do
             local id = tonumber(ids[i]);
-            if id and id > 0 and id ~= 255 and id < 0x400 then out[#out + 1] = { id = id, left = M.timerLeft(raw[i], now) }; end
+            if id and id > 0 and id ~= 255 and id < 0x400 then out[#out + 1] = { id = id, left = M.timerLeft(raw[i], now), raw = raw[i] }; end
         end
     end);
     return out;
@@ -368,6 +369,27 @@ function M.check()
         for _, r in ipairs(mem) do if r.left then timed = timed + 1; end end
         say(('You: server id %s, %d timers from 0x063, %d of %d in game memory; game clock %s.'):format(
             tostring(M.myId()), #M.self, timed, #mem, M.gameTime() and 'found' or 'not found (the PC clock used)'));
+        -- each of your statuses: what 0x063 said, what the game's memory holds, what's shown
+        local gt = M.gameTime();
+        say(('Clocks: game %s, PC %d (game - PC %s); 0x063 last seen %s.'):format(tostring(gt), os.time(),
+            gt and tostring(gt - os.time()) or '?', M.selfAt and ('%.0f s ago'):format(M.clock() - M.selfAt) or 'never'));
+        local function hex(v)
+            v = tonumber(v);
+            if not v then return '-'; end
+            if v < 0 then v = v + 0x100000000; end
+            return ('%08X'):format(v);
+        end
+        local shown = M.mine();
+        for i, e in ipairs(shown) do
+            local pk, mm;
+            for _, r in ipairs(M.self) do if r.id == e.id and not pk then pk = r; end end
+            for _, r in ipairs(mem) do if r.id == e.id and not mm then mm = r; end end
+            say(('  %d %s: 0x063 %s (%s), memory %s (%s), shown %s'):format(e.id, game.buffName(e.id),
+                pk and hex(pk.raw) or 'none', pk and (pk.ends and M.fmt(pk.ends - M.clock()) or 'no end') or '-',
+                mm and hex(mm.raw) or 'none', mm and (mm.left and M.fmt(mm.left) or 'no end') or '-',
+                e.left and M.fmt(e.left) or 'no time'));
+            if i >= 32 then break; end
+        end
         for _, m in ipairs(game.party()) do
             local list = m.slot == 0 and M.mine() or M.of(m.serverId);
             local ids = {};

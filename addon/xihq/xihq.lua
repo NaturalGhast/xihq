@@ -1223,7 +1223,11 @@ ashita.events.register('command', 'xihq_command', function (e)
         dbg.on = was;
         say(('%d entities within %s yalms: written to the debug log.'):format(#lines, args[3] or '15'));
     elseif args[2]:any('statuscheck') then
-        for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); end
+        local dbg = require('lib.debug');
+        local was = dbg.on;
+        dbg.on = true;   -- written whether /xihq debug is on or not
+        for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); dbg.log('statuscheck: %s', line); end
+        dbg.on = was;
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
         if ui.wm.defs[id] then ui.wm.toggle(id); else say('No window "' .. id .. '".'); end
