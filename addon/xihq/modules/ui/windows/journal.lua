@@ -6,7 +6,7 @@
 * left, then Current / Complete, then the one picked: its client and summary from the game's own log.
 * Missions: your current mission in each storyline the server reports, picked for its orders, chapter and
 * step. Mouse or keys: Up/Down move through a list, Left/Right switch Current / Complete. Each picked one has
-* a wiki button (wikibtn) at its top right.
+* the wiki button (wikibtn, the Duty List's) just after its name; the pad's nav stops on it, A opens the page.
 --]]
 
 local imgui   = require('imgui');
@@ -88,6 +88,24 @@ local function pickIn(list, cur, key)
     return at and key(list[at]) or nil, at;
 end
 
+-- The picked one's name (20 px, wrapped), its wiki button just after the first line, centred on it (XIV's
+-- header buttons). No helper or no kind: the name alone. Returns the next y.
+---Where the wiki button goes after a name at x in width w: bx, by offset (from the line's top), the name's width.
+function M.titleButton(x, w, name)
+    local s = theme.s;
+    local b, gap = wikibtn.SIZE * s, 8 * s;
+    local room = w - b - gap;
+    local first = W.wrap(name, room, 20)[1] or name;
+    local tw, th = W.measure(first, 20);
+    return x + math.min(tw, room) + gap, ((th > 0 and th or 20 * s) - b) / 2, room;
+end
+local function title(dl, id, x, y, w, name, kind)
+    if not kind or not wikibtn.available() then return para(dl, x, y, w, name, theme.C.title, 20); end
+    local bx, oy, room = M.titleButton(x, w, name);
+    wikibtn.draw(dl, id, bx, y + oy, wikibtn.SIZE * theme.s, name, kind);
+    return para(dl, x, y, room, name, theme.C.title, 20);
+end
+
 -- ---------------------------------------------------------------- key items
 
 local function keyItems(dl, x, y, w, h)
@@ -159,11 +177,9 @@ local function keyItems(dl, x, y, w, h)
     if pick.new then journal.seen(pick.id); end
     local px, pw = dx + 18 * s, dw - 36 * s;
     local cy = y + 16 * s;
-    local bw = wikibtn.available() and wikibtn.SIZE * s or 0;
-    if bw > 0 then wikibtn.draw(dl, '##jwiki', px + pw - bw, cy, bw, pick.name, 'keyitem'); end
     W.label(dl, px, cy, pick.group:upper(), 12);
     cy = cy + 22 * s;
-    cy = para(dl, px, cy, pw - (bw > 0 and bw + 6 * s or 0), pick.name, theme.C.title, 20);
+    cy = title(dl, '##jwiki', px, cy, pw, pick.name, 'keyitem');
     cy = cy + 6 * s;
     theme.rule(dl, px, px + pw, cy);
     cy = cy + 12 * s;
@@ -184,10 +200,8 @@ local function detail(dl, x, y, w, h, it)
     end
     scroller('##jdetail', x + 18 * s, y + 14 * s, w - 26 * s, h - 22 * s, function (ldl, px, py, pw)
         local cy = py;
-        local bw = it.kind and wikibtn.available() and wikibtn.SIZE * s or 0;
-        if bw > 0 then wikibtn.draw(ldl, '##jwiki', px + pw - bw, cy, bw, it.name, it.kind); end
         if it.kicker then W.label(ldl, px, cy, it.kicker:upper(), 12); cy = cy + 22 * s; end
-        cy = para(ldl, px, cy, pw - (bw > 0 and bw + 6 * s or 0), it.name, theme.C.title, 20);
+        cy = title(ldl, '##jwiki', px, cy, pw, it.name, it.kind);
         if it.status then
             W.text(ldl, px, cy, it.status, it.statusCol or theme.C.dim, 13);
             cy = cy + 20 * s;

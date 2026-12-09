@@ -678,6 +678,26 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     clickId = '##jwiki';
     frames(1); clickId = nil; noErrors();
     eq(kind, 'quest', "the Journal's quest"); eq(asked, 'Rosel the Armorer', 'the picked quest (0:2)');
+    -- the button just after the name (XIV's header buttons), not off at the panel's edge: a longer name moves it
+    -- by the difference in width; a name too long for the line keeps it at the edge. The pad's nav stops on it
+    -- (a W.hit item) and its press opens the page
+    local W = require('modules.ui.widgets');
+    local th = require('modules.ui.theme');
+    local bShort = jw.titleButton(100, 600, 'Rosel the Armorer');
+    local bLong = jw.titleButton(100, 600, 'Waters of the Cheval');
+    eq(math.abs(bShort - (100 + W.measure('Rosel the Armorer', 20) + 8 * th.s)) < 0.5, true, 'just after the name');
+    eq(math.abs((bLong - bShort) - (W.measure('Waters of the Cheval', 20) - W.measure('Rosel the Armorer', 20))) < 0.5,
+        true, 'a longer name: further along');
+    eq(bShort + 18 * th.s < 100 + 600 - 50, true, 'not at the edge');
+    local narrow = jw.titleButton(100, 60, 'Waters of the Cheval');
+    eq(narrow <= 100 + 60 - 18 * th.s + 0.5, true, 'too long for the line: inside it, at the edge');
+    local navs = {};
+    local realNav = W.navItem;
+    W.navItem = function (id, ...) navs[id] = true; return realNav(id, ...); end
+    frames(1);
+    W.navItem = realNav;
+    eq(navs['##jwiki'], true, "a stop for the pad's nav");
+    jw.V.quest = '0:2:c'; frames(1);
     -- no lookup yet: slash
     wikibtn.helper = function () return { slash = function (title) asked, kind = title, 'slash'; end }; end
     clickId = '##jwiki';
