@@ -1420,6 +1420,74 @@ test("Set to cross hotbar with the pad (the Hotbar Palette): the windows step as
     package.loaded['modules.ui.windows.hotbar'] = savedHb;
 end);
 
+test("the Hotbar Palette always ends: X that opened it never reopens it (B, placed); Esc; the window it stepped aside from closed; the set changed but by its R1; off screen; an error", function ()
+    local cb = require('modules.ui.windows.crossbar');
+    local put = {};
+    local savedHb, savedWm, savedNav = package.loaded['modules.ui.windows.hotbar'], package.loaded['modules.ui.wm'], package.loaded['modules.pad.nav'];
+    local hb = { put = function (name, n, v) put[#put + 1] = { name, n, v.name }; end };
+    package.loaded['modules.ui.windows.hotbar'] = hb;
+    local open = { actions = true };
+    package.loaded['modules.ui.wm'] = { isOpen = function (id) return open[id] == true; end };
+    local nav = { windows = function () local o = {}; for id in pairs(open) do o[#o + 1] = id; end return o; end };
+    package.loaded['modules.pad.nav'] = nav;
+    cb.assigning = nil;
+    local ok, err = pcall(function ()
+        xbar.S = xbar.S or {}; xbar.setSet(1);
+        -- X on an action: nav read X this frame, the row opened the palette
+        nav.rightNow = true;
+        cb.placeMenu({ name = 'Cure', kind = 'ma', id = 1 }, true);
+        eq(nav.rightNow, false, 'the X that opened it: let go at once');
+        nav.rightNow = true;   -- (as before: the frames the palette takes never reach nav)
+        cb.assignInput({}, { b = true });
+        eq(cb.assigning, nil, 'B: out'); eq(nav.rightNow, false, 'and X not still pressed for the window');
+        nav.rightNow = true; cb.assign({ name = 'Fire' });
+        cb.assignInput({ l2 = true }, { l2 = true }); cb.assignInput({ l2 = true, up = true }, { up = true });
+        eq(#put, 1); eq(cb.assigning, nil, 'placed: out'); eq(nav.rightNow, false, 'placed: X not still pressed');
+        -- Esc
+        cb.assign({ name = 'Stone' });
+        eq(cb.endAssign('Esc'), true, 'Esc: out'); eq(cb.assigning, nil); eq(cb.endAssign('Esc'), false, "not up: not Esc's");
+        -- the window it stepped aside from closed
+        cb.assign({ name = 'Aero' }); eq(cb.assigning.windows[1], 'actions');
+        open.actions = nil;
+        eq(cb.assignInput({}, { a = true }), false, 'its window closed: out, the press goes on'); eq(cb.assigning, nil);
+        open.actions = true;
+        -- the set changed (not by its R1): out; by its R1: stays
+        cb.assign({ name = 'Water' });
+        cb.assignInput({ r1 = true }, { r1 = true }); cb.assignInput({ r1 = true, y = true }, { y = true });
+        cb.assignInput({}, {}); eq(cb.assigning ~= nil, true, 'R1 + Y: set 1, still placing');
+        cb.assignInput({ r1 = true }, { r1 = true }); cb.assignInput({}, {});
+        eq(xbar.set(), 2, 'R1 tapped: set 2'); eq(cb.assigning ~= nil, true, 'still placing');
+        xbar.setSet(5);
+        eq(cb.assignInput({}, {}), false); eq(cb.assigning, nil, 'set changed elsewhere: out');
+        -- the input mode switched (pad to mouse, mouse to pad): out
+        local padm = require('modules.pad.init');
+        local hadS = padm.S;
+        padm.S = { input_mode = 'pad' };
+        cb.assign({ name = 'Dia' }); eq(cb.assigning.mode, 'pad');
+        cb.assignInput({}, {}); eq(cb.assigning ~= nil, true, 'same mode: stays');
+        padm.S.input_mode = 'mouse';
+        eq(cb.assignInput({}, {}), false); eq(cb.assigning, nil, 'to the mouse: out');
+        cb.assign({ name = 'Banish' }); eq(cb.assigning.mode, 'mouse');
+        padm.S.input_mode = 'pad';
+        cb.assignInput({}, {}); eq(cb.assigning, nil, 'to the pad: out');
+        padm.S = hadS;
+        -- not drawn (the bar hidden): out after ASSIGN_UNSEEN frames, never before
+        cb.assign({ name = 'Thunder' });
+        for _ = 1, cb.ASSIGN_UNSEEN do cb.assignInput({}, {}); end
+        eq(cb.assigning ~= nil, true, 'undrawn a moment: stays');
+        cb.assignInput({}, {}); eq(cb.assigning, nil, 'undrawn longer: out');
+        -- an error placing: out, never stuck
+        hb.put = function () error('boom'); end
+        cb.assign({ name = 'Blizzard' });
+        cb.assignInput({ r2 = true }, { r2 = true });
+        eq(cb.assignInput({ r2 = true, a = true }, { a = true }), true, 'the press taken');
+        eq(cb.assigning, nil, 'an error: out');
+    end);
+    cb.assigning = nil;
+    package.loaded['modules.ui.windows.hotbar'], package.loaded['modules.ui.wm'], package.loaded['modules.pad.nav'] = savedHb, savedWm, savedNav;
+    if not ok then error(err, 0); end
+end);
+
 test('cross hotbar controls: toggle (a tap up, again down), mixed (a tap stays, a hold lets go); the WXHB timer and return; pet rows; display types; WXHB boxes', function ()
     local t = 0;
     local wasNow = xbar.sys.now;

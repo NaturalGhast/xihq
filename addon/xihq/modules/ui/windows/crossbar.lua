@@ -541,8 +541,11 @@ end
 -- Set to cross hotbar with the pad (XIV's Hotbar Palette): the windows step aside, the bar shows as it is, and a
 -- prompt asks for a button combination. L2 / R2 held (both: the expanded hold, the first held picks) and a D-pad or
 -- face button puts it there at once, with a flash; R1 held and a button picks the set first (a tap steps it); B
--- leaves. One placing, then back to the window.
-M.assigning = nil;   -- { what, first = 'l2' | 'r2' (held first), r1 = held }
+-- or Esc leaves. One placing, then back to the window. It ends by itself when the windows it stepped aside from
+-- close, the set changes other than by its R1, the input mode changes, or it isn't on screen (the bar hidden: a
+-- cutscene, a game menu).
+M.assigning = nil;   -- { what, first = 'l2' | 'r2' (held first), r1 = held, set, windows, unseen = frames }
+M.ASSIGN_UNSEEN = 30;   -- frames it may go undrawn before it ends
 
 ---A slot's centre (unscaled, from the bar's top-left), n 1..16.
 function M.slotAt(n)
@@ -556,12 +559,64 @@ function M.slotAt(n)
     return x, LABEL_H + DH / 2 + arm[2] * KY;
 end
 
+---The windows' one-frame pad presses let go. The frames the palette takes never reach them (modules/pad tick), so
+---the X that opened it would still read as pressed when it ends, and open it again at once.
+local function quietNav()
+    for _, name in ipairs({ 'modules.pad.nav', 'modules.pad.hudfocus' }) do
+        local n = package.loaded[name];
+        if type(n) == 'table' then
+            n.clickNow, n.rightNow = false, false;
+            if n.yNow ~= nil then n.yNow = false; end
+        end
+    end
+end
+
 function M.assign(what)
-    M.assigning = { what = what };
+    local open = {};
+    local nav = package.loaded['modules.pad.nav'];
+    if type(nav) == 'table' and type(nav.windows) == 'function' then
+        local ok, list = pcall(nav.windows);
+        if ok and type(list) == 'table' then open = list; end
+    end
+    M.assigning = { what = what, set = xbar().set(), windows = open, unseen = 0, mode = M.inputMode() };
     local Wd = package.loaded['modules.ui.widgets'];
     if Wd and Wd.menu then Wd.closeMenu(); end   -- one at a time: never the mouse's menu with it
-    local nav = package.loaded['modules.pad.nav'];
     if nav then nav.wantInit = false; end
+    quietNav();
+    local dbg = package.loaded['lib.debug'];
+    if dbg and dbg.on then dbg.log('pad: Hotbar Palette: %s', tostring(what and what.name)); end
+end
+
+---The input mode now ('pad', 'mouse' or nil), as modules/pad has it.
+function M.inputMode()
+    local p = package.loaded['modules.pad.init'];
+    if type(p) ~= 'table' or type(p.inputMode) ~= 'function' then return nil; end
+    local ok, v = pcall(p.inputMode);
+    return ok and v or nil;
+end
+
+---Leaves the Hotbar Palette (why: for the debug log). False: it wasn't up.
+function M.endAssign(why)
+    if not M.assigning then return false; end
+    M.assigning = nil;
+    quietNav();
+    local dbg = package.loaded['lib.debug'];
+    if dbg and dbg.on then dbg.log('pad: Hotbar Palette closed: %s', tostring(why)); end
+    return true;
+end
+
+---Why the palette ends by itself now, or nil.
+function M.assignGone(a)
+    if (a.unseen or 0) > M.ASSIGN_UNSEEN then return 'not on screen'; end
+    local wm = package.loaded['modules.ui.wm'];
+    if type(wm) == 'table' and type(wm.isOpen) == 'function' then
+        for _, id in ipairs(a.windows or {}) do
+            if not wm.isOpen(id) then return id .. ' closed'; end
+        end
+    end
+    if a.set and xbar().set() ~= a.set then return 'the set changed'; end
+    if M.inputMode() ~= a.mode then return 'the input mode changed'; end
+    return nil;
 end
 
 ---Which side the triggers held pick (nil: none).
@@ -585,11 +640,8 @@ function M.putAt(what, side, i)
     return set, n;
 end
 
----The pad's buttons while placing (modules/pad tick, before anything else has them: not the windows' nav, not the
----bar's slots). True: taken.
-function M.assignInput(b, pressed)
-    local a = M.assigning;
-    if not a then return false; end
+---assignInput's work (a: the palette's state).
+local function placeInput(a, b, pressed)
     local xb = xbar();
     if pressed.l2 and not b.r2 then a.first = 'l2'; elseif pressed.r2 and not b.l2 then a.first = 'r2'; end
     if not b.l2 and not b.r2 then a.first = nil; end
@@ -597,25 +649,39 @@ function M.assignInput(b, pressed)
     if b.r1 then   -- the set first: R1 + a button (CHANGE SET), a tap steps
         if pressed.r1 then a.r1, a.r1Used = true, false; end
         for button in pairs(xb.PICK) do
-            if pressed[button] then xb.pickSet(button); a.r1Used = true; end
+            if pressed[button] then xb.pickSet(button); a.r1Used = true; a.set = xb.set(); end
         end
         return true;
     end
     if a.r1 then
-        if not a.r1Used then xb.step(1); end
+        if not a.r1Used then xb.step(1); a.set = xb.set(); end
         a.r1 = nil;
     end
-    if pressed.b and not a.side then M.assigning = nil; return true; end
+    if pressed.b and not a.side then M.endAssign('B'); return true; end
     if a.side then
         for i, button in ipairs(xb.ORDER) do
             if pressed[button] then
                 M.putAt(a.what, a.side, i);
-                M.assigning = nil;   -- (back to the window)
+                M.endAssign('placed');   -- (back to the window)
                 return true;
             end
         end
     end
     return true;
+end
+
+---The pad's buttons while placing (modules/pad tick, before anything else has them: not the windows' nav, not the
+---bar's slots). True: taken. It never stays up on an error.
+function M.assignInput(b, pressed)
+    local a = M.assigning;
+    if not a then return false; end
+    quietNav();
+    a.unseen = (a.unseen or 0) + 1;
+    local gone = M.assignGone(a);
+    if gone then M.endAssign(gone); return false; end   -- (this frame's presses go on as usual)
+    local ok, r = pcall(placeInput, a, b, pressed);
+    if not ok then M.endAssign('error: ' .. tostring(r)); return true; end
+    return r;
 end
 
 ---While placing: the framed windows step aside (wm.framedHidden).
@@ -639,6 +705,7 @@ end
 local function drawAssign(win)
     local a = M.assigning;
     if not a then return; end
+    a.unseen = 0;   -- (on screen)
     local s, dl = win.s, imgui.GetForegroundDrawList();
     local io = imgui.GetIO();
     local sw = io and io.DisplaySize and io.DisplaySize.x or 1920;

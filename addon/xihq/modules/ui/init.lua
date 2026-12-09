@@ -372,6 +372,9 @@ function M.escPress(gamePiece, targeted)
     if gamePiece then M.notePiece(true); return false, 'to the game: ' .. gamePiece .. ' is open'; end
     -- hidden (modules/ui/hideall): Esc shows everything again, rather than closing a window nobody sees
     if require('modules.ui.hideall').show() then return true, 'showed XIHQ (it was hidden)'; end
+    -- the Hotbar Palette (a pad's Set to Hotbar): left, rather than closing a window it stepped aside from
+    local cb = package.loaded['modules.ui.windows.crossbar'];
+    if cb and cb.endAssign and cb.endAssign('Esc') then return true, 'left the Hotbar Palette'; end
     if M.escape() then return true, 'closed a XIHQ window'; end
     if M.pieceAt and M.clock() - M.pieceAt < M.ESC_QUIET then
         return false, 'to the game: a game piece just closed (no System menu)';
