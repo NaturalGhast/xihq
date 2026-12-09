@@ -220,6 +220,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         classicNotice();   -- another character's settings: off there too, say so
         pcall(require('modules.others').settingsChanged, s);
         pcall(require('modules.ui.welcome').settingsChanged, s);
+        pcall(require('modules.ui.autoimport').settingsChanged, s);
         pcall(require('modules.pad.wire').settingsChanged, s);
         pcall(require('modules.ui.confirmask').reset);
         pcall(require('modules.ui.tabask').reset);
@@ -490,6 +491,8 @@ ashita.events.register('load', 'xihq_load', function ()
     -- the first load: XIV looked for, its import and a theme offered (modules/ui/welcome)
     require('modules.ui.welcome').init(xui.settings, save);
     require('modules.ui.windows.welcome').register(require('modules.ui.wm'));
+    -- an XIV look from an older importer: imported again by itself (modules/ui/autoimport)
+    pcall(require('modules.ui.autoimport').init, xui.settings, say);
     -- "Use Confirm keybind": asked once (modules/ui/confirmask)
     local confirmask = require('modules.ui.confirmask');
     confirmask.settings = function () return xui.settings.ui; end
@@ -885,6 +888,8 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- the first load: XIV's look to import and a theme (modules/ui/welcome), after those
     pcall(require('modules.ui.welcome').tick, prompts.ready('welcome'));
     pcall(require('modules.ui.windows.welcome').sync);
+    -- an older XIV look imported again, settled in the world with no prompt up
+    pcall(require('modules.ui.autoimport').tick, prompts.settled == true and prompts.current() == nil);
     pcall(require('modules.ui.confirmask').tick, prompts.ready('confirm'));
     pcall(require('modules.ui.windows.confirmask').sync);
     pcall(require('modules.ui.xiuiimport').tick, prompts.ready('xiui'));

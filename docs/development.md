@@ -72,6 +72,12 @@ trimmed to what shows, with `xiv\tex\pad\glyphs.lua` giving each one's size. Nam
 `tools/xivimport/src/padglyph.rs`; the add-on's `modules/ui/padglyph.lua` draws with them, and the cross
 hotbar's slot marks from the `ActionCross` interface.
 
+Each import ends by writing `xiv\import.lua`, `return { version = N }`: the importer's `FORMAT`
+(`tools/xivimport/src/main.rs`). XI:HQ's `modules/ui/autoimport.lua` `FORMAT` must match it. When an import is
+older (or has no stamp, 0), XI:HQ imports again by itself in the world. **Bump both whenever the importer gains
+parts**; `tests/autoimport_spec.lua` checks they match. A failed try is kept in
+`config\addons\xihq\xiv-autoimport-failed` and not tried again until the stamp or the importer changes.
+
 Gamepad mode's own interfaces are imported like the rest: `MainCross` (Start's main menu), the WXHB
 (`ActionDoubleCrossLeft`, `ActionDoubleCrossRight`), `ActionCrossEditor`, the hand (`Cursor`), the focus frame
 (`CursorRect`), `CursorLocation`, the button pill (`OperationGuide`), and the controller settings' pad pictures

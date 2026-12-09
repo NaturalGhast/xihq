@@ -39,6 +39,17 @@ use std::path::{Path, PathBuf};
 use physis::resource::{ResourceResolver, SqPackResource};
 use physis::tex::Texture;
 
+/// What this importer's output holds, written to xiv\import.lua as `version`. Bump it whenever the import
+/// gains parts (a new interface, sheet or file XIHQ draws with), and set XIHQ's modules/ui/autoimport.lua
+/// FORMAT to the same: an older import (or one with no stamp, 0) is then re-imported by itself in game.
+/// 1: the gamepad art (button glyphs, MainCross, Cursor, CursorRect, the pad pictures, timelines).
+pub const FORMAT: u32 = 1;
+
+/// The stamp, xiv\import.lua (written last: an import cut short has none, or the old one).
+fn stamp_lua() -> String {
+    format!("-- Written by xihq-xivimport: what this import holds (XIHQ re-imports an older one).\nreturn {{ version = {FORMAT} }}\n")
+}
+
 /// Interfaces whose textures and parts XIHQ uses (windows, bars, lists, buttons, icons' frames).
 const DEFAULT_ADDONS: &[&str] = &[
     "Character", "CharacterStatus", "CharacterProfile", "CharacterClass", "Inventory", "InventoryGrid",
@@ -647,6 +658,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     fs::write(out.join("parts.lua"), lua).map_err(|e| format!("Can't write parts.lua: {e}"))?;
     fs::write(out.join("textures.lua"), tl).map_err(|e| format!("Can't write textures.lua: {e}"))?;
     fs::write(out.join("themes.lua"), themes_lua).map_err(|e| format!("Can't write themes.lua: {e}"))?;
+    fs::write(out.join("import.lua"), stamp_lua()).map_err(|e| format!("Can't write import.lua: {e}"))?;
     println!("{found} interfaces read, {} textures written to {}", textures.len(), out.display());
     if !missing.is_empty() { println!("not in this client: {}", missing.join(", ")); }
     println!("{cursor_count} mouse cursors written to {}", out.join("cursor").display());

@@ -60,6 +60,10 @@ Beside the button, each on its own:
 
 Once imported, XI:HQ's mouse cursor is XIV's arrow.
 
+When an update of XI:HQ draws more of XIV than your import holds, it imports again by itself once you're in
+the world, and says "XIV look updated." If it can't, your look stays as it was and it says so once: press
+**Re-import** in XIHQ Configuration.
+
 With XIV's look on, controller buttons are XIV's own pictures: the badges on tabs and prompts, and
 the cross hotbar's slot marks. Xbox and PlayStation pads get theirs. A Switch pad keeps XI:HQ's drawn badges.
 
