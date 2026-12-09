@@ -552,6 +552,12 @@ function M.tabFilters(ctx, u)
                 targeting.FILTER_DEFAULTS[which][kind]);
         end
     end
+    local k = M.ctx and M.ctx.settings and M.ctx.settings.keys;
+    if k then
+        toggle(ctx, k, 'block_imgui_tab', "Block ImGui's window switcher (Ctrl+Tab)",
+            "Off: ImGui's own Ctrl+Tab list of windows, for other add-ons. Ctrl+Tab targeting then opens it too.",
+            nil, nil, true);
+    end
 end
 
 local function windowsPage(ctx)

@@ -106,6 +106,7 @@ local defaults = T{
         turn_rate    = 180,     -- degrees a second for Turn left / Turn right
         binds        = T{},     -- keys you changed: control id -> DirectInput key (0: none)
         show_all     = false,   -- the list of keys shows both Move and Turn pairs (not only the layout's)
+        block_imgui_tab = true, -- Ctrl+Tab kept from ImGui's own window switcher (off: it opens with Ctrl+Tab targeting)
     },
     ui = T{
         enabled        = true,  -- XIHQ's own windows (Character, Inventory, Actions, hotbars, ...)
@@ -456,6 +457,7 @@ ashita.events.register('load', 'xihq_load', function ()
 end);
 
 ashita.events.register('unload', 'xihq_unload', function ()
+    pcall(require('modules.ui.confirmask').unload);   -- the Confirm Key prompt never shows while going
     pcall(safemode.unload);
     pcall(require('lib.update').unload);
     pcall(function () require('lib.serverprofile').save(); end);   -- what was learned on this server
@@ -774,7 +776,9 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- the first load: XIV's look to import and a theme (modules/ui/welcome), after those
     pcall(require('modules.ui.welcome').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('welcome'));
     pcall(require('modules.ui.windows.welcome').sync);
-    pcall(require('modules.ui.confirmask').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('confirm'));
+    -- (in the world with a character's settings, not between zones: never at logout, where the settings switch)
+    pcall(require('modules.ui.confirmask').tick, xihqWindows() and gamestate.loggedIn() and gamestate.playerName() ~= ''
+        and not require('modules.ui.zoning').zoning() and not prompts.ahead('confirm'));
     pcall(require('modules.ui.windows.confirmask').sync);
     pcall(require('modules.ui.xiuiimport').tick, xihqWindows() and gamestate.loggedIn() and not prompts.ahead('xiui'));
     pcall(require('modules.ui.windows.xiuiimport').sync);

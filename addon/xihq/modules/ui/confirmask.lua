@@ -23,6 +23,10 @@ M.rebuild = function () end                -- the keys' binds again (Confirm bec
 M.keyName = function () return 'Enter'; end
 
 M.asking = nil;   -- { } while the prompt is up
+M.SETTLE = 3;     -- seconds free (in the world, a character's settings) before it asks: never at logout or a zone
+M.now = function () return os.clock(); end
+M.freeSince = nil;
+M.off = false;    -- unloading: never asks again
 
 ---The question, with the Confirm key's name.
 function M.question()
@@ -36,11 +40,21 @@ function M.onEnter(u, key)
     return type(u) == 'table' and rawget(u, 'confirm_target') == true and ENTER[tonumber(key) or 0] == true;
 end
 
----Each frame: asks once, when free to (in the world, XIHQ's windows on, no prompt before it up).
+---Each frame: asks once, when free to (in the world with a character's settings, not zoning, XIHQ's windows on,
+---no prompt before it up) and has been for M.SETTLE seconds. No longer free (logging out, a zone, the settings
+---switched): an unanswered prompt goes away, to be asked another time.
 function M.tick(free)
-    if M.asking or not free then return; end
+    if M.off or not free then
+        if M.asking then M.asking = nil; end
+        M.freeSince = nil;
+        return;
+    end
+    if M.asking then return; end
     local u = M.settings();
-    if type(u) ~= 'table' or rawget(u, 'confirm_asked') == true then return; end
+    if type(u) ~= 'table' or rawget(u, 'confirm_asked') == true then M.freeSince = nil; return; end
+    local t = M.now();
+    if M.freeSince == nil then M.freeSince = t; return; end
+    if t - M.freeSince < M.SETTLE then return; end
     M.asking = {};
 end
 
@@ -55,7 +69,10 @@ function M.answer(yes)
     pcall(M.save);
 end
 
----Another character's settings: asked again there if never answered.
-function M.reset() M.asking = nil; end
+---Another character's settings: asked again there if never answered (once settled).
+function M.reset() M.asking, M.freeSince = nil, nil; end
+
+---Unloading: the prompt goes and never comes back this run.
+function M.unload() M.asking, M.freeSince, M.off = nil, nil, true; end
 
 return M;
