@@ -288,6 +288,9 @@ end
 ---Gives Windows' cursor back, if XIHQ hid it.
 function M.release() want(false); end
 
+---True while XIHQ draws its own cursor (Windows' hidden by XIHQ, not by the game).
+function M.drawing() return M.want == true; end
+
 ---Windows' cursor shown now, whatever hid it (/xihq unstick; unload). Also at the next mouse message, which
 ---is on the window's thread whatever thread this runs on.
 function M.restore()

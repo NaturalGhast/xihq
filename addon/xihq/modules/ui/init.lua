@@ -406,8 +406,11 @@ function M.windowCursor()
     if choice and choice.drawsCursor then return; end   -- the choice box has it
     -- not in the background: ImGui draws nothing there, and its cursor took Windows' shape away (none showed)
     local okF, front = pcall(function () return require('modules.ui.cursor').sys.front(); end);
+    -- not while XIHQ draws its own arrow: Windows' is hidden then by XIHQ, not the game; taking it for the game's
+    -- hiding, ImGui's cursor came and XIHQ's gave way to it, every other frame (a flashing cursor, 2026-12-08)
+    local okD, drawing = pcall(function () return require('modules.ui.cursor').drawing(); end);
     local want = M.shown() and wm.anyOpen() and not M.buttonHeld() and not (choice and choice.cursorShown())
-        and not (okF and front == false);
+        and not (okF and front == false) and not (okD and drawing == true);
     want = want and true or false;
     if want == M.drawsCursor then return; end
     M.drawsCursor = want;
