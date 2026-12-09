@@ -46,7 +46,16 @@ M.XI_MASK = {
     up = 0x0001, down = 0x0002, left = 0x0004, right = 0x0008, start = 0x0010, select = 0x0020,
     l3 = 0x0040, r3 = 0x0080, l1 = 0x0100, r1 = 0x0200, a = 0x1000, b = 0x2000, x = 0x4000, y = 0x8000,
 };
-M.TRIGGER_ON = 30 / 255;    -- XInput's own threshold for a trigger pressed
+M.TRIGGER_ON, M.TRIGGER_OFF = 0.5, 0.3;   -- a trigger pressed past half way, let go under 0.3 (a half-let-go
+                                          -- trigger isn't pressed again)
+local trigDown = {};
+---Whether trigger 'name' (l2 / r2) is pressed at v (0..1), with hysteresis.
+function M.triggerOn(name, v)
+    local on = (tonumber(v) or 0) >= (trigDown[name] and M.TRIGGER_OFF or M.TRIGGER_ON);
+    trigDown[name] = on or nil;
+    return on;
+end
+function M.resetTriggers() trigDown = {}; end
 M.STICK_DEAD = 0.25;        -- a stick this far out is pushed (XInput's dead zones are ~0.24 and ~0.27)
 
 ---An XInput pad's state as buttons and axes.
@@ -57,8 +66,8 @@ function M.fromXInput(buttons, lt, rt, lx, ly, rx, ry)
     end
     local function s(v) v = (tonumber(v) or 0) / 32767; return math.max(-1, math.min(1, v)); end
     local ax = { lx = s(lx), ly = s(ly), rx = s(rx), ry = s(ry), lt = (tonumber(lt) or 0) / 255, rt = (tonumber(rt) or 0) / 255 };
-    if ax.lt >= M.TRIGGER_ON then b.l2 = true; end
-    if ax.rt >= M.TRIGGER_ON then b.r2 = true; end
+    if M.triggerOn('l2', ax.lt) then b.l2 = true; end
+    if M.triggerOn('r2', ax.rt) then b.r2 = true; end
     return b, ax;
 end
 
@@ -190,8 +199,8 @@ function M.merge(...)
             end
         end
     end
-    if ax.lt >= M.TRIGGER_ON then b.l2 = true; end
-    if ax.rt >= M.TRIGGER_ON then b.r2 = true; end
+    if M.triggerOn('l2', ax.lt) then b.l2 = true; end
+    if M.triggerOn('r2', ax.rt) then b.r2 = true; end
     return b, ax;
 end
 

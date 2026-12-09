@@ -143,7 +143,7 @@ use it.
 - **Expanded hold** (on to start; not with Toggle controls): hold L2, then R2 as well. The bar becomes one
   block of eight in its middle, fired by the D-pad and face buttons until either trigger is let go. R2 first,
   then L2, gives the other one. Each shows half of a set, **Cross Hotbar 8 - Left** and **- Right** to start.
-- **WXHB** (double tap, on to start): tap L2 or R2 twice and hold. Each side shows half of a set too (set 8's
+- **WXHB** (double tap, on to start): tap L2 or R2 quickly, then press and hold it within the **Double tap window** (0.3 s to start). A hold, or a tap that used a slot, doesn't count. Each side shows half of a set too (set 8's
   to start), in a box of its own above the bar. **Face buttons only** (to start) uses the four face buttons
   and keeps the D-pad on the trigger's own eight; **D-pad and face buttons** uses all eight.
   - **Always show WXHB** (on to start) keeps the boxes up. They sit just past the bar's two ends, raised, part of it.

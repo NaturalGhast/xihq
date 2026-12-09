@@ -112,12 +112,53 @@ test('expanded hold off; double tap on', function ()
     eq(xbar.side, 'L', 'no expanded hold');
     xbar.trigger('r2', false, { l2 = true }); xbar.trigger('l2', false, {});
     clock = 10.2;
+    xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L', 'R2 pressed during that hold: no tap');
+    clock = 10.3; xbar.trigger('l2', false, {});
+    clock = 10.5;
     xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'LL', 'a double tap');
     xbar.trigger('l2', false, {});
     clock = 11;
     xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L', 'too slow: L2');
     xbar.trigger('l2', false, {});
     xS.xb_expanded, xS.xb_double = nil, nil;
+end);
+
+test("the double tap as XIV's: only a quick tap, nothing pressed meanwhile, starts it; a hold (or one that used the bar) never does; the second press within the window; the triggers' press with hysteresis", function ()
+    xbar.reset();
+    xS.xb_double = nil; xS.xb_wx_timer = nil;
+    eq(xbar.doubleWindow(), 0.3, 'the window: 0.3 s to start');
+    -- held (0.6 s), let go, pressed again soon: the normal bar
+    clock = 20; xbar.trigger('l2', true, { l2 = true });
+    clock = 20.6; xbar.trigger('l2', false, {});
+    clock = 20.7; xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L', 'a hold, then a press: L2');
+    clock = 20.8; xbar.trigger('l2', false, {});
+    -- held, let go, pressed again after 0.4 s: the normal bar
+    clock = 21; xbar.trigger('l2', true, { l2 = true }); clock = 21.5; xbar.trigger('l2', false, {});
+    clock = 21.9; xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L', 'after 0.4 s: L2');
+    clock = 22; xbar.trigger('l2', false, {});
+    -- tap-tap within the window: the WXHB
+    clock = 23; xbar.trigger('l2', true, { l2 = true }); clock = 23.1; xbar.trigger('l2', false, {});
+    clock = 23.3; xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'LL', 'tap, tap: the WXHB');
+    clock = 23.5; xbar.trigger('l2', false, {}); eq(xbar.side, nil);
+    clock = 23.6; xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L', 'the WXHB let go: no third');
+    clock = 23.7; xbar.trigger('l2', false, {});
+    -- a quick hold that fired a slot, then a quick press: the normal bar
+    local used = 0; local use0 = xbar.sys.use; xbar.sys.use = function () used = used + 1; end
+    clock = 25; xbar.trigger('l2', true, { l2 = true }); clock = 25.05; xbar.press('a'); eq(used, 1);
+    clock = 25.1; xbar.trigger('l2', false, {});
+    clock = 25.2; xbar.trigger('l2', true, { l2 = true }); eq(xbar.side, 'L', 'a slot fired: no tap');
+    clock = 25.3; xbar.trigger('l2', false, {});
+    xbar.sys.use = use0;
+    -- the press: past half way; let go: under 0.3 (half let go: still pressed, no new press)
+    local input = require('modules.pad.input');
+    input.resetTriggers();
+    eq(input.triggerOn('l2', 0.4), false, 'not half way: not pressed');
+    eq(input.triggerOn('l2', 0.6), true, 'past half: pressed');
+    eq(input.triggerOn('l2', 0.35), true, 'half let go: still pressed');
+    eq(input.triggerOn('l2', 0.2), false, 'let go');
+    eq(input.triggerOn('l2', 0.45), false, 'and needs half way again');
+    input.resetTriggers();
+    xbar.reset();
 end);
 
 test('a slot pressed uses that slot of the set shown; R1 picks a set', function ()

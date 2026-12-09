@@ -25,8 +25,9 @@ for i, n in ipairs(M.ORDER) do M.INDEX[n] = i; end
 M.BASE = { L = 0, R = 8, LR = 16, RL = 24, LL = 32, RR = 40 };
 M.SIDES = { 'L', 'R', 'LR', 'RL', 'LL', 'RR' };
 M.SIDE_LABEL = { L = 'L2', R = 'R2', LR = 'L2 > R2', RL = 'R2 > L2', LL = 'L2 x2', RR = 'R2 x2' };
-M.DOUBLE = 0.3;   -- seconds between a trigger let go and pressed again for a double tap (xb_wx_timer: hundredths)
-M.TAP = 0.25;     -- a trigger held no longer than this is a tap (controls 'mixed': it stays up)
+M.DOUBLE = 0.3;   -- seconds between a tap let go and pressed again for a double tap (xb_wx_timer: hundredths)
+M.TAP = 0.25;     -- a trigger held no longer than this, nothing pressed meanwhile, is a tap (a double tap's first
+                  -- half; controls 'mixed': it stays up)
 
 M.sys = {
     now = os.clock,
@@ -38,6 +39,8 @@ M.sys = {
 local lastUp = {};   -- trigger -> when it was let go (double tap)
 local holdBase;      -- the trigger the side began with
 local downAt = {};   -- trigger -> when it went down (a tap: controls 'mixed')
+local busy = {};     -- trigger -> something pressed while it was held (a slot, the other trigger): not a tap
+local heldT = {};    -- trigger -> held now
 
 local function opt(k, def)
     local v = M.S and rawget(M.S, k);
@@ -132,6 +135,9 @@ function M.trigger(t, down, b)
     local mode = opt('xb_mode', 'hold');
     if down then
         downAt[t] = now;
+        busy[t], heldT[t] = nil, true;
+        local o = (t == 'l2') and 'r2' or 'l2';
+        if b and b[o] then busy[o] = true; end   -- (the other held: an expanded hold, not its tap)
         if M.latched then   -- up by a tap (toggle / mixed): the same trigger puts it down, the other its own
             local was = M.latched;
             M.latched, M.side, holdBase = nil, nil, nil;
@@ -142,12 +148,17 @@ function M.trigger(t, down, b)
             M.side = other .. mine;   -- the other held first: expanded
         elseif not M.side then
             local up = lastUp[t];
+            lastUp[t] = nil;
             if opt('xb_double', true) ~= false and up and now - up <= M.doubleWindow() then M.side = mine .. mine;
             else M.side = mine; end
             holdBase = t;
         end
     else
-        lastUp[t] = now;
+        -- a double tap's first half: a quick tap, nothing pressed meanwhile (a hold, or one that used the bar,
+        -- never counts)
+        local quick = now - (downAt[t] or -100) <= M.TAP and not busy[t] and M.side ~= mine .. mine;
+        lastUp[t] = quick and now or nil;
+        busy[t], heldT[t] = nil, nil;
         if mode == 'toggle' or M.latched then return; end
         local otherHeld = b[(t == 'l2') and 'r2' or 'l2'];
         if mode == 'mixed' and t == holdBase and M.side == mine and not otherHeld and now - (downAt[t] or now) <= M.TAP then
@@ -169,6 +180,7 @@ end
 function M.press(button)
     local n = M.slotFor(M.side, button);
     if not n then return false; end
+    for k in pairs(heldT) do busy[k] = true; end   -- (a slot used while held: that hold is no tap)
     M.pressed = { side = M.side, n = n, at = M.sys.now() };
     local set, at = M.ref(M.side, M.INDEX[button]);
     local ok, err = pcall(M.sys.use, set, at);
@@ -190,7 +202,10 @@ function M.pickSet(button)
 end
 
 ---The bar let go of at once (the pad left the field).
-function M.reset() M.side, holdBase, M.latched = nil, nil, nil; end
+function M.reset()
+    M.side, holdBase, M.latched = nil, nil, nil;
+    lastUp, downAt, busy, heldT = {}, {}, {}, {};
+end
 
 function M.init(settings, saveFn) M.S, M.saved = settings, saveFn; end
 
