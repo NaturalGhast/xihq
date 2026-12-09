@@ -370,6 +370,8 @@ function M.escPress(gamePiece, targeted)
     local okPk, pick = pcall(function () return require('modules.ui.moogle').escToGame(); end);
     if okPk and pick then return false, 'to the game: its Layout / Gardening picker'; end
     if gamePiece then M.notePiece(true); return false, 'to the game: ' .. gamePiece .. ' is open'; end
+    -- hidden (modules/ui/hideall): Esc shows everything again, rather than closing a window nobody sees
+    if require('modules.ui.hideall').show() then return true, 'showed XIHQ (it was hidden)'; end
     if M.escape() then return true, 'closed a XIHQ window'; end
     if M.pieceAt and M.clock() - M.pieceAt < M.ESC_QUIET then
         return false, 'to the game: a game piece just closed (no System menu)';
@@ -391,6 +393,7 @@ function M.shown()
     if not M.S or not M.S.enabled then return false; end
     if not gamestate.inWorld() then return false; end
     if gamestate.interfaceHidden() then return false; end
+    if require('modules.ui.hideall').hidden then return false; end   -- hidden for a screenshot (Ctrl+Z)
     if M.S.hide_in_events ~= false and gamestate.event() then return false; end
     -- faded out for a zone change, or out of a game session (logged out, the connection lost)
     if require('modules.ui.zoning').hidden() then return false; end
@@ -402,6 +405,7 @@ end
 function M.titleShown()
     if not M.S or not M.S.enabled then return false; end
     if gamestate.interfaceHidden() then return false; end
+    if require('modules.ui.hideall').hidden then return false; end
     if require('lib.session').atTitle() then return false; end   -- logged out: the title screen is the game's
     if not require('modules.ui.zoning').zoning() and M.S.hide_in_events ~= false and gamestate.event() then
         return false;
@@ -478,7 +482,8 @@ function M.draw(scale)
     local nb = require('modules.ui.numbox');
     local okNb, errNb = pcall(nb.tick, M.S ~= nil and M.S.enabled == true and gamestate.loggedIn());
     if not okNb and not M.numWarned then M.numWarned = true; debug.log('numbox: %s', tostring(errNb)); end
-    if M.S and M.S.enabled and gamestate.loggedIn() then
+    -- hidden for a screenshot (modules/ui/hideall): the ticks above and the cursor's below run; nothing is drawn
+    if M.S and M.S.enabled and gamestate.loggedIn() and not require('modules.ui.hideall').hidden then
         theme.s = wm.base(scale) * (M.S.scale or 1);
         theme.xivFonts = M.S.xiv_fonts ~= false;
         theme.useLook(rawget(M.S, 'xiv_look') ~= false);

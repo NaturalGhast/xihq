@@ -2080,4 +2080,30 @@ test('LB + R3 in the field: the cursor, not lock-on; A is its click, the right s
     pad.on = false; pad.tick();
 end);
 
+test('XIHQ hidden for a screenshot (Ctrl+Z): a button only shows it again, its release fires nothing; sticks still move', function ()
+    local hide = require('modules.ui.hideall');
+    hide.say = function () end
+    pad.reset(); state.on = true; navState.here = false;
+    frame({}); frame({ 'a' }); frame({});
+    eq(pad.context, 'field');
+    fired = {};
+    frame({ 'a' }); frame({});
+    local normal = #fired;
+    assert(normal > 0, 'A acts in the field');
+    hide.set(true, true);
+    fired = {};
+    frame({}, { lx = 0.9, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0 });
+    eq(hide.hidden, true, 'a stick: still hidden');
+    frame({ 'a' });
+    eq(hide.hidden, false, 'a button: shown');
+    frame({});
+    eq(#fired, 0, 'that press did nothing else');
+    hide.set(true, true);
+    fired = {};
+    frame({ 'l1' }); frame({});
+    eq(hide.hidden, false, 'LB too');
+    eq(#fired, 0, 'its tap (on release) fired nothing');
+    pad.reset();
+end);
+
 return results;

@@ -491,6 +491,15 @@ function M.tick()
     for n in pairs(pressed) do L.downAt[n] = now; end
     if anyInput(b, ax) then M.padAt = now; end   -- (the pad's hints show while it's what's in use)
     M.hideMouse(M.context ~= 'off' and anyInput(b, ax));
+    -- XIHQ hidden for a screenshot (modules/ui/hideall): a button XIHQ would act on only shows it again (sticks
+    -- still move; in the game's own menus the pad is the game's)
+    local hidden = package.loaded['modules.ui.hideall'];
+    if hidden and hidden.hidden and next(pressed) and M.context ~= 'off' and M.context ~= 'game' then
+        hidden.show();
+        for n in pairs(pressed) do L.used[n] = true; end   -- (its release fires nothing either)
+        L.prev = b;
+        return {};
+    end
     if M.capturing then
         capture(pressed, released, b);
         L.prev = b;

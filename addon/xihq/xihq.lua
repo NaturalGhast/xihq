@@ -37,6 +37,7 @@ local beat     = require('lib.beat');   -- /xihq debug beat: each part's name as
 local jumpprobe = require('modules.jump.probe');
 local jump     = require('modules.jump.init');
 local gate     = require('modules.unsupported');
+local hideall  = require('modules.ui.hideall');   -- Ctrl+Z: all of XIHQ hidden for a screenshot
 
 local defaults = T{
     classic      = false,   -- all of XIHQ off (Ctrl+Shift+X, /xihq off): the game's own UI, camera, keys, chat
@@ -286,6 +287,7 @@ end
 function xui.setClassic(on)
     if not classic.switch(xui.settings, on) then return; end
     debug.log('classic: XIHQ %s', on and 'off' or 'on');
+    hideall.set(false, true);   -- (hidden for a screenshot: not after XIHQ's off and on)
     lock.reset();
     applyParts();
     if on then pcall(require('modules.camera.native').restore, xui.settings.camera); end   -- the game's edge panning as it was
@@ -394,9 +396,16 @@ ashita.events.register('load', 'xihq_load', function ()
         gameMenu = function () keys.tap(0x0C, 4); debug.log('ui: the game\'s main menu asked for'); end,
     });
     keys.ownActive = ui.owns;
+    hideall.say = say;
+    hideall.keyName = function () return require('modules.keys.dik').name(keys.keyFor('ui_hide')); end
+    require('lib.shot').say = say;
     keys.onAction = function (id, shift)
         if id == 'xihq_toggle' then xui.setClassic(rawget(xui.settings, 'classic') ~= true); return; end
+        if id == 'screenshot' then require('lib.shot').press(); return; end   -- (PrintScreen; classic mode too)
         if rawget(xui.settings, 'classic') == true then return; end   -- off: only the on/off key is XIHQ's
+        if id == 'ui_hide' then hideall.toggle(); return; end
+        -- hidden: a key that opens a XIHQ window shows everything again first
+        if hideall.hidden and (id:find('^win_') or id == 'menu' or id == 'input_mode') then hideall.show(); end
         if id == 'jump' then
             local ok, why = jump.press();
             if not ok then debug.log('jump: not now (%s)', tostring(why)); end
@@ -576,6 +585,15 @@ ashita.events.register('key', 'xihq_key', function (e)
     if keys.pickWindowKey(e) then return; end   -- a key being picked in the settings: nobody's but the picker's
     local lp = e.lparam or 0;
     local scan = bit.band(bit.rshift(lp, 16), 0xFF) + (bit.band(lp, 0x01000000) ~= 0 and 0x80 or 0);
+    -- the Screenshot control's key (PrintScreen): Windows may send it as a key message alone (no press in the
+    -- game's DirectInput state); XIHQ's either way, and kept from Ashita (whose boot script binds it to
+    -- /screenshot hide)
+    local sk = keys.keyFor('screenshot');
+    if scan ~= 0 and sk == scan and not chatmod.busy() and not keys.typing() then   -- (typing: a letter put on it is typed)
+        e.blocked = true;
+        pcall(require('lib.shot').press);   -- (once a press, however many ways it's seen)
+        return;
+    end
     if (scan == 0x1C or scan == 0x9C) and not (imgui.GetIO() or {}).WantTextInput
         and talk.enterKey('vk', bit.band(lp, 0x80000000) == 0) then
         e.blocked = true;   -- Enter while the talk box writes its page out: the box's
@@ -873,13 +891,24 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     -- the game asking something itself (a choice XIHQ couldn't read, its Yes / No): the chat, which sits where
     -- the game draws it, steps aside unless it's being typed in
     beat.mark('present: chat');
-    if not talk.gameAsking or chatmod.busy() then pcall(chatmod.draw, scale); end
+    -- hidden (Ctrl+Z, modules/ui/hideall): shown again when the chat opens, the settings, or a question of XIHQ's
+    pcall(function ()
+        local nb, ko = package.loaded['modules.ui.numbox'], package.loaded['modules.ui.windows.ko'];
+        hideall.tick((chatmod.busy() and 'the chat') or ((config.open or {})[1] == true and 'the settings')
+            or ((talk.choice.q ~= nil and not talk.choice.leftToGame) and 'a choice')
+            or ((nb and nb.q ~= nil) and 'a number') or ((ko and ko.up()) and 'K.O.') or nil);
+    end);
+    if hideall.hidden then
+        pcall(hideall.drawHint);   -- how to get it back, for a few seconds
+    elseif not talk.gameAsking or chatmod.busy() then
+        pcall(chatmod.draw, scale);
+    end
     beat.mark('present: windows');
     local okUi, errUi = pcall(ui.draw, scale);
-    pcall(require('modules.pad.wire').drawHint);   -- the pad's corner hint (LB + R3: its cursor)
+    if not hideall.hidden then pcall(require('modules.pad.wire').drawHint); end   -- the pad's corner hint (LB + R3: its cursor)
     beat.mark('present: fade and the rest');
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
-    fade.run(strength, config.draw, scale);
+    if not hideall.hidden then fade.run(strength, config.draw, scale); end
     -- a click on a window mustn't take held keys (W) from the game: only typing does
     pcall(require('lib.keypass').afterDraw);
     -- other add-ons that clash: a look every few seconds, and the prompt about them
@@ -933,6 +962,7 @@ local function help()
     say('/xihq controls [movement|camera on|off] - those modes on another server.');
     say('/xihq server [reset | auto | list | <profile>] - this server\'s rules and what XIHQ learned.');
     say('/xihq ui on|off - XIHQ\'s windows and HUD.');
+    say('/xihq hide [on|off] - hide all of XIHQ for a screenshot (Ctrl+Z).');
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
     say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone change fade and title.');
@@ -968,6 +998,12 @@ ashita.events.register('command', 'xihq_command', function (e)
         if ok and took then e.blocked = true; return; end
     end
     local args = e.command:args();
+    -- Ashita's /screenshot from the same PrintScreen press XIHQ took (the kit binds it): XIHQ's shot only
+    if #args > 0 and args[1]:lower() == '/screenshot' and require('lib.shot').fromKey() then
+        e.blocked = true;
+        debug.log('shot: Ashita\'s %s dropped (XIHQ took this PrintScreen)', e.command);
+        return;
+    end
     -- /wiki <words>: an FFXI wiki's page, in the browser (lib/wiki)
     if #args > 0 and args[1]:lower() == '/wiki' then
         e.blocked = true;
@@ -981,6 +1017,7 @@ ashita.events.register('command', 'xihq_command', function (e)
 
     local s = xui.settings.chat;
     if #args == 1 or args[2]:any('config', 'settings') then
+        hideall.show();
         config.toggle();
     elseif args[2]:any('help') then
         help();
@@ -994,7 +1031,16 @@ ashita.events.register('command', 'xihq_command', function (e)
         elseif v then say('Use /xihq guide pictures on|off.'); return; end
         say(u.help_pictures ~= false and 'XIHQ Help Guide pictures: on.' or 'XIHQ Help Guide pictures: off (links only).');
     elseif args[2]:any('guide') then
+        hideall.show();
         require('modules.ui.windows.help').open(ui.wm);
+    elseif args[2]:any('hide') then
+        -- /xihq hide [on|off]: all of XIHQ hidden for a screenshot, or back (Ctrl+Z)
+        local v = args[3] and args[3]:lower();
+        if v and v ~= 'on' and v ~= 'off' then say('Usage: /xihq hide [on|off]'); return; end
+        if rawget(xui.settings, 'classic') == true then say('XIHQ is off (classic mode).'); return; end
+        if v == nil then hideall.toggle(); elseif not hideall.set(v == 'on') then
+            say(hideall.hidden and 'XI:HQ UI already hidden.' or 'XI:HQ UI already shown.');
+        end
     elseif #args == 2 and args[2]:any('off', 'classic') then
         xui.setClassic(true);
     elseif #args == 2 and args[2]:any('on') then

@@ -1238,4 +1238,82 @@ test("issue 2: the game's main menu moved to R (walk to -) and its log window on
     keys.rebuild();
 end);
 
+
+test('Hide XIHQ (screenshots): Ctrl+Z, XIHQ\'s own; the game never sees it', function ()
+    keys.usePreset('game');
+    local dik = require('modules.keys.dik');
+    local Z = 0x2C;
+    eq(keys.keyFor('ui_hide'), dik.CTRL + Z, 'Ctrl+Z');
+    eq(dik.name(keys.keyFor('ui_hide')), 'Ctrl+Z', 'named');
+    eq(keys.byId.ui_hide.group, 'Menus', 'with the other XIHQ keys');
+    local fired, was = 0, keys.onAction;
+    keys.onAction = function (id) if id == 'ui_hide' then fired = fired + 1; end end
+    only(frame({ LCTRL, Z }), { LCTRL }, 'Z kept from the game (its own Ctrl+Z shortcut)');
+    eq(fired, 1, 'pressed');
+    frame({ LCTRL, Z });
+    eq(fired, 1, 'once a press');
+    frame({});
+    only(frame({ Z }), { Z }, 'Z alone is the game\'s');
+    eq(fired, 1, 'Z alone: not it');
+    frame({});
+    keys.onAction = was;
+end);
+
+test('the game\'s own Ctrl/Alt+Z shortcut (slot 12) never reaches it while XIHQ\'s windows are on, wherever Hide is', function ()
+    keys.usePreset('game');
+    local dik = require('modules.keys.dik');
+    local Z, K, LALT = 0x2C, 0x25, 0x38;
+    local fired, was, wasOn, wasTyping = {}, keys.onAction, keys.windowsOn, keys.typing;
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.windowsOn = function () return true; end
+    settings.binds.ui_hide = dik.CTRL + K;
+    keys.rebuild();
+    frame({});
+    only(frame({ LCTRL, Z }), { LCTRL }, 'Ctrl+Z kept (Hide is on Ctrl+K)');
+    frame({});
+    only(frame({ LALT, Z }), { LALT }, 'Alt+Z kept');
+    frame({});
+    eq(#fired, 0, 'nothing of XIHQ\'s fires for it');
+    frame({ LCTRL });
+    local e = { key = Z, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'its buffered press kept');
+    local m = { lparam = Z * 0x10000 + 1, blocked = false };
+    keys.windowKey(m);
+    eq(m.blocked, true, 'its key message kept');
+    frame({});
+    keys.typing = function () return true; end
+    only(frame({ LCTRL, Z }), { LCTRL, Z }, 'typing in the game\'s line: its own (undo)');
+    frame({});
+    keys.typing = wasTyping;
+    keys.windowsOn = function () return false; end
+    only(frame({ LCTRL, Z }), { LCTRL, Z }, 'XIHQ\'s windows off: the game\'s again');
+    frame({});
+    settings.binds.ui_hide = nil;
+    keys.rebuild();
+    keys.onAction, keys.windowsOn = was, wasOn;
+end);
+
+test('the game\'s shortcut moved off Z (its key settings): that key kept, Z free', function ()
+    local gk = require('modules.keys.gamekeys');
+    local lay = gk.layout({ plain = { [0] = 0x11 }, mod = { [12] = 0x22 } });   -- slot 12 on G
+    eq(lay.shortcuts[0x22], 'blocked', 'G: kept');
+    eq(lay.shortcuts[0x2C], nil, 'Z: not the game\'s');
+end);
+
+test('Screenshot: PrintScreen, XIHQ\'s own', function ()
+    local dik = require('modules.keys.dik');
+    eq(keys.keyFor('screenshot'), 0xB7);
+    eq(dik.name(keys.keyFor('screenshot')), 'Print Screen');
+    eq(keys.byId.screenshot.group, 'Menus');
+    local fired, was = 0, keys.onAction;
+    keys.onAction = function (id) if id == 'screenshot' then fired = fired + 1; end end
+    keys.usePreset('game');
+    frame({});
+    only(frame({ 0xB7 }), {}, 'kept from the game');
+    eq(fired, 1);
+    frame({});
+    keys.onAction = was;
+end);
+
 return results;

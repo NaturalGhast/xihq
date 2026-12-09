@@ -146,6 +146,66 @@ test('a failed grab or save says why, and leaves no file', function ()
     eq(#W.renamed, 0);
 end);
 
+test('PrintScreen: one shot a press however it is seen; Ashita\'s /screenshot just after is the same press', function ()
+    fresh();
+    shot.reset();
+    local now = 100;
+    shot.clock = function () return now; end
+    eq(shot.fromKey(), false, 'no press yet');
+    eq(shot.press(), true, 'the key message');
+    eq(shot.press(), false, 'DirectInput\'s state, the same press');
+    eq(shot.fromKey(), true, 'Ashita\'s bind now: dropped');
+    now = 101.6;
+    eq(shot.fromKey(), false, 'later: a /screenshot of its own');
+    shot.beginScene(true);
+    finish(0);
+    eq(shot.press(), true, 'pressed again');
+    shot.clock = os.clock;
+end);
+
+test('saved: the file\'s name only, one line each 2 s; those between said after, counted', function ()
+    fresh();
+    shot.reset();
+    local now, said = 100, {};
+    shot.clock = function () return now; end
+    local was = shot.say;
+    shot.say = function (m) said[#said + 1] = m; end
+    shot.saved('S\\Natghast_2026.12.09_002934.png');
+    eq(said[1], 'Screenshot saved: Natghast_2026.12.09_002934.png');
+    now = 100.5; shot.saved('S\\a.png');
+    now = 101; shot.saved('S\\b.png');
+    shot.tick();
+    eq(#said, 1, 'held');
+    now = 102.1; shot.tick();
+    eq(said[2], 'Screenshots saved: 2 more (last b.png)');
+    now = 105; shot.tick();
+    eq(#said, 2, 'said once');
+    shot.saved('S\\c.png');
+    eq(said[3], 'Screenshot saved: c.png');
+    shot.say, shot.clock = was, os.clock;
+end);
+
+test('hidden a moment ago (Ctrl+Z): its "how to show" line is gone from the shot (a frame later)', function ()
+    fresh();
+    shot.reset();
+    package.loaded['modules.ui.hideall'] = nil;
+    local hide = require('modules.ui.hideall');
+    hide.say = function () end
+    hide.set(true);
+    assert(hide.hint() > 0, 'the line is up');
+    shot.take(nil);
+    eq(hide.hint(), 0, 'taken down');
+    shot.beginScene(true);
+    eq(W.grabbed, nil, 'not the frame it was in');
+    shot.beginScene(true);
+    eq(W.grabbed, 'front', 'the next');
+    hide.set(false, true);
+    fresh();
+    shot.take(nil);
+    shot.beginScene(true);
+    eq(W.grabbed, 'front', 'not hidden: at once');
+end);
+
 test('/xihq shot: usage for a word it doesn\'t know', function ()
     fresh();
     local said = {};

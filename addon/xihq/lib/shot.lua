@@ -180,13 +180,17 @@ end
 ---done(file) or done(nil, why) once it's saved or failed.
 function M.take(how, done)
     if M.wanted then return false, 'one is being taken'; end
-    M.wanted = { how = how, done = done or function () end };
+    M.wanted = { how = how, done = done or function () end, wait = 0 };
+    -- XIHQ just hidden (Ctrl+Z): its "how to show" line is in the frame last shown; gone, a frame later
+    local h = package.loaded['modules.ui.hideall'];
+    if h and h.hint() > 0 then h.at = nil; M.wanted.wait = 1; end
     return true;
 end
 
 ---Each BeginScene: a wanted screenshot is grabbed and its save started.
 function M.beginScene(backBuffer)
     if not backBuffer or not M.wanted then return; end
+    if M.wanted.wait > 0 then M.wanted.wait = M.wanted.wait - 1; return; end
     local want = M.wanted;
     M.wanted = nil;
     local ot = require('lib.offthread');
@@ -212,6 +216,7 @@ end
 
 ---Each frame: saves that have finished are renamed to .png and reported.
 function M.tick()
+    M.sayHeld();
     local ot = require('lib.offthread');
     for i = #M.saving, 1, -1 do
         local s = M.saving[i];
@@ -230,14 +235,65 @@ function M.tick()
     end
 end
 
+-- ---------------------------------------------------------------- saying so, and the key
+
+M.EVERY = 2;   -- seconds between "saved" lines; more in that time are counted in the next
+M.say = function (msg) print('[XIHQ] ' .. msg); end
+M.clock = os.clock;
+local lastSaid, held, heldName;
+
+local function baseName(f) return (tostring(f):match('[^\\/]+$')) or tostring(f); end
+
+---A save's line, at most one each M.EVERY seconds (those in between: one line after, with the count).
+function M.saved(file)
+    local now = M.clock();
+    if lastSaid and now - lastSaid < M.EVERY then
+        held, heldName = (held or 0) + 1, baseName(file);
+        return;
+    end
+    lastSaid = now;
+    M.say('Screenshot saved: ' .. baseName(file));
+end
+---Each frame: the held saves' line, once their time is up.
+function M.sayHeld()
+    if not held or (lastSaid and M.clock() - lastSaid < M.EVERY) then return; end
+    lastSaid = M.clock();
+    M.say(('Screenshots saved: %d more (last %s)'):format(held, heldName));
+    held, heldName = nil, nil;
+end
+
+local function done(file, err)
+    if file then M.saved(file); else M.say('Screenshot failed: ' .. tostring(err)); end
+end
+
+M.KEY_AGAIN = 0.5;   -- a key's press seen twice (its key message and DirectInput's state): one screenshot
+M.GUARD = 1.5;       -- Ashita's own /screenshot (the kit binds PrintScreen to it) this soon after: dropped
+local keyAt;
+
+---The Screenshot control's key (Keys & Mouse; PrintScreen): one screenshot a press, whichever way it's seen.
+---Returns whether one was asked for.
+function M.press()
+    local now = M.clock();
+    if keyAt and now - keyAt < M.KEY_AGAIN then return false; end
+    keyAt = now;
+    return (M.take(nil, done));
+end
+
+---Whether a /screenshot command now is Ashita's own bind for the same press (kept from Ashita while XIHQ's on).
+function M.fromKey()
+    return keyAt ~= nil and M.clock() - keyAt < M.GUARD;
+end
+
 ---/xihq shot [front|back]
 function M.slash(args, say)
+    if say then M.say = say; end
     local how = args[3] and args[3]:lower() or nil;
-    if how ~= nil and how ~= 'front' and how ~= 'back' then say('Usage: /xihq shot'); return; end
-    local ok, why = M.take(how, function (file, err)
-        if file then say('Screenshot: ' .. file); else say('Screenshot failed: ' .. tostring(err)); end
-    end);
-    if not ok then say('Screenshot: ' .. why .. '.'); end
+    if how ~= nil and how ~= 'front' and how ~= 'back' then M.say('Usage: /xihq shot'); return; end
+    local ok, why = M.take(how, done);
+    if not ok then M.say('Screenshot: ' .. why .. '.'); end
 end
+
+---Forgets the key and the lines (the tests).
+function M.reset() keyAt, lastSaid, held, heldName = nil, nil, nil, nil; M.wanted, M.saving = nil, {}; end
 
 return M;

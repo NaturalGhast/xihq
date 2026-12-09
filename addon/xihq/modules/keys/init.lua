@@ -99,6 +99,11 @@ M.ACTIONS = {
     -- everything of XIHQ off (the game's own UI, camera, keys and chat) and back: Ctrl+Shift+X
     { id = 'xihq_toggle', group = 'Menus',    label = 'XIHQ on / off (classic UI)', own = true, always = true,
       key = dik.CTRL + dik.SHIFT + 0x2D },
+    -- all of XIHQ's drawing hidden and back, for screenshots (modules/ui/hideall): Ctrl+Z
+    { id = 'ui_hide',     group = 'Menus',    label = 'Hide XIHQ (screenshots)', own = true, key = dik.CTRL + 0x2C },
+    -- a screenshot with XIHQ's windows (lib/shot): PrintScreen, kept from Ashita's own /screenshot bind. Windows
+    -- may send PrintScreen as a key message alone: xihq.lua's key event takes that, in menus and classic mode too
+    { id = 'screenshot',  group = 'Menus',    label = 'Screenshot', own = true, key = 0xB7 },
 };
 -- Switch target is XIHQ's (cycles targets) while its targeting is on; Confirm, while "Use Confirm keybind" is.
 for _, a in ipairs(M.ACTIONS) do if a.id == 'cycle' or a.id == 'confirm' then a.own = 'dynamic'; end end
@@ -332,8 +337,10 @@ local function always(m) return m.action.always == true; end
 -- The game's own Ctrl/Alt shortcuts to its menus: Items (I), Equipment (E), Abilities (J), Weapon Skills (W).
 -- While XIHQ's windows are on they never reach the game (its menus mustn't open); with XIHQ's keys free they
 -- open XIHQ's windows instead. A bind of yours on the same Ctrl/Alt+key comes first. The game's chat line
--- being typed in keeps them.
-M.GAME_SHORTCUTS = { [0x17] = 'win_inventory', [0x12] = 'win_character', [0x24] = 'win_actions', [0x11] = 'win_actions' };
+-- being typed in keeps them. 'blocked': kept from the game, nothing of XIHQ's opens (its Z shortcut: Ctrl+Z
+-- is XIHQ's Hide).
+M.GAME_SHORTCUTS = { [0x17] = 'win_inventory', [0x12] = 'win_character', [0x24] = 'win_actions', [0x11] = 'win_actions',
+    [0x2C] = 'blocked' };
 M.windowsOn = function () return false; end   -- set by XIHQ: true while its windows stand in for the game's menus
 M.typing = function () return false; end      -- set by XIHQ: true while the game's chat line has the keys
 
@@ -457,7 +464,8 @@ local function shortcuts(p, held, free)
     for k, id in pairs(M.GAME_SHORTCUTS) do
         if p[k] >= 0x80 and M.shortcutKept(k, held, free) then
             p[k] = 0;
-            hits[#hits + 1] = { key = held + k, base = k, mods = held, own = true, action = M.byId[id] };
+            local a = M.byId[id];   -- (none: 'blocked')
+            if a then hits[#hits + 1] = { key = held + k, base = k, mods = held, own = true, action = a }; end
         end
     end
     return hits;

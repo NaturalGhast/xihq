@@ -24,8 +24,9 @@ M.PLAIN = {
 };
 -- the game's windows those two keys open (gamestate.menu names)
 M.WINDOW = { log = 'logwindo', menu = 'menuwind' };
--- Ctrl/Alt shortcut slots: the XIHQ window each game menu's shortcut opens instead
-M.MOD = { win_inventory = { 1 }, win_actions = { 3, 4 }, win_character = { 17 } };
+-- Ctrl/Alt shortcut slots: the XIHQ window each game menu's shortcut opens instead ('blocked': none, just kept
+-- from the game; slot 12, Z by default: Ctrl+Z is XIHQ's Hide)
+M.MOD = { win_inventory = { 1 }, win_actions = { 3, 4 }, win_character = { 17 }, blocked = { 12 } };
 
 local function u32(s, at)
     local a, b, c, d = s:byte(at + 1, at + 4);
