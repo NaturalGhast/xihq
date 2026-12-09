@@ -126,7 +126,8 @@ test('a slot pressed uses that slot of the set shown; R1 picks a set', function 
     eq(xbar.press('b'), true); eq(used[1], 'x3:14', 'R2 + B: slot 14 of set 3');
     xbar.trigger('r2', false, {});
     eq(xbar.press('b'), false, 'no trigger: not the bar\'s');
-    xbar.pickSet('down'); eq(xbar.set(), 3, 'down is the third'); xbar.pickSet('x'); eq(xbar.set(), 8);
+    xbar.pickSet('a'); eq(xbar.set(), 3, 'A is the third'); xbar.pickSet('y'); eq(xbar.set(), 1, 'Y the first');
+    xbar.pickSet('up'); eq(xbar.set(), 5, 'the D-pad: 5 up'); xbar.pickSet('left'); eq(xbar.set(), 8, '8 left');
     xbar.step(1); eq(xbar.set(), 1, 'wraps');
 end);
 
@@ -466,8 +467,11 @@ test('a slider under the pad: left / right step it, held faster; elsewhere they 
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
-test('set to cross hotbar: a menu of the 16 slots of the set shown, each putting it there', function ()
+test('set to cross hotbar with the mouse: a menu of the 16 slots of the set shown, each putting it there', function ()
     local cb = require('modules.ui.windows.crossbar');
+    local padm = require('modules.pad.init');
+    local wasUse = padm.inUse;
+    padm.inUse = function () return false; end
     local W = require('modules.ui.widgets');
     local hb = { slots = {} };
     hb.get = function (set, n) return hb.slots[set .. ':' .. n]; end
@@ -485,6 +489,7 @@ test('set to cross hotbar: a menu of the 16 slots of the set shown, each putting
     eq(hb.slots['x2:15'].name, 'Cure', 'R2 + A'); eq(hb.slots['x2:15'].from, nil, 'not a move');
     W.openMenu = savedOpen;
     package.loaded['modules.ui.windows.hotbar'] = savedHb;
+    padm.inUse = wasUse;
     xbar.setSet(1);
 end);
 
@@ -666,6 +671,58 @@ test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
+test('R1 held alone in the field: CHANGE SET up after a moment, a button picks the set, nothing else fires; the pad or the mouse, whichever was used last, with a hold against flicker', function ()
+    pad.reset(); fired = {}; state.on = true; navState.here = false;
+    xbar.S = xbar.S or {}; xbar.setSet(1);
+    frame({}); frame({ 'y' }); frame({});   -- (on, in the field)
+    eq(pad.context, 'field'); fired = {};
+    now = now + 1; frame({ 'r1' });
+    eq(pad.picking(), false, 'not at once: a tap steps');
+    now = now + 0.2; frame({ 'r1' });
+    eq(pad.picking(), true, 'held: CHANGE SET');
+    frame({ 'r1', 'b' });
+    eq(xbar.set(), 2, 'R1 + B: set 2'); eq(#fired, 0, 'nothing else fired');
+    frame({ 'r1' }); frame({ 'r1', 'left' });
+    eq(xbar.set(), 8, 'R1 + left: set 8');
+    now = now + 0.5; frame({});
+    eq(pad.picking(), false, 'let go: gone'); eq(xbar.set(), 8, 'held: no step on letting go');
+    -- the input in use
+    local nav = { otherAt = -1 };
+    local had = pad.nav;
+    pad.nav = setmetatable(nav, { __index = had });
+    now = now + 1; frame({ 'a' }); frame({});
+    eq(pad.inUse(), true, 'the pad last');
+    nav.otherAt = now + 0.01; now = now + 0.02;
+    eq(pad.inUse(), false, 'the mouse since: theirs');
+    now = now + 0.1; frame({ 'a' }); frame({});
+    eq(pad.inUse(), false, 'back within the hold: no flicker');
+    now = now + 0.5;
+    eq(pad.inUse(), true, 'after it: the pad');
+    pad.nav = had;
+end);
+
+test('Set to cross hotbar with the pad: the bar lit on a slot, the D-pad moves it over both halves, L2 / R2 + a button go straight there, A puts it, B cancels', function ()
+    local cb = require('modules.ui.windows.crossbar');
+    local put = {};
+    local savedHb = package.loaded['modules.ui.windows.hotbar'];
+    package.loaded['modules.ui.windows.hotbar'] = { put = function (name, n, v) put[#put + 1] = { name, n, v.name }; end };
+    xbar.S = xbar.S or {}; xbar.setSet(2);
+    cb.assign({ name = 'Cure', kind = 'ma', id = 1, from = 'x' });
+    eq(cb.visible(), true, 'the bar up');
+    eq(cb.slotStep(1, 'down'), 3, 'L2 up: down to L2 down'); eq(cb.slotStep(2, 'right'), 8, "D-pad right: on to the face buttons' left");
+    eq(cb.slotStep(6, 'right'), 12, 'R2 is to the right of L2');
+    eq(cb.slotStep(14, 'right'), 14, 'nothing past the edge');
+    eq(cb.assignInput({}, { right = true }), true); eq(cb.assigning.n, 2, 'up to right');
+    cb.assignInput({ r2 = true }, { a = true }); eq(cb.assigning.n, 15, 'R2 + A: that slot, not put');
+    eq(#put, 0);
+    cb.assignInput({}, { a = true });
+    eq(put[1][1], 'x2'); eq(put[1][2], 15); eq(put[1][3], 'Cure'); eq(cb.assigning, nil, 'done');
+    cb.assign({ name = 'Fire' });
+    cb.assignInput({}, { b = true }); eq(cb.assigning, nil, 'B: cancelled'); eq(#put, 1);
+    eq(cb.assignInput({}, { a = true }), false, "not placing: not the bar's");
+    package.loaded['modules.ui.windows.hotbar'] = savedHb;
+end);
+
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()
     local realImgui = package.loaded['imgui'];
     local focused = false;
@@ -816,7 +873,7 @@ test('LB + R3 in the field: the cursor, not lock-on; A is its click, the right s
     pad.on = true;
     pad.fake('l1', 1, 0.2); pad.tick();
     t = 50.05; pad.fake('l1', 1, 0.2); pad.fake('r3', 1, 0.2); pad.tick();
-    eq(vc.on, true, 'on'); eq(#fired, 0, 'not lock-on');
+    eq(vc.on, true, 'on'); eq(#fired, 0, 'not lock-on: ' .. tostring(fired[1]));
     t = 50.3; pad.tick(); t = 50.6; pad.tick();
     eq(#fired, 0, 'L1 let go: no auto-run tap');
     local hide, sticks, right = pad.hidden(); eq(right, true, 'the right stick: the cursor\'s');

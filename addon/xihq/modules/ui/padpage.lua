@@ -51,11 +51,12 @@ function M.draw(ctx, h, S)
     local shows = {};
     for _, it in ipairs(M.SHOW) do shows[#shows + 1] = { it[2], function () S.xb_show = it[1]; h.save(); end }; end
     h.choice(ctx, '##pp_show', 'Show', 'Drag actions onto it from their windows.', labelOf(M.SHOW, get(S, 'xb_show') or 'pad'), shows);
+    h.toggle(ctx, S, 'xb_kb_bars', 'Keyboard hotbars with the pad', 'Off: the cross hotbar takes their place.');
     h.toggle(ctx, S, 'xb_expanded', 'Expanded hold', 'Hold L2 then R2 (or R2 then L2) for eight more.', nil, nil, true);
     h.toggle(ctx, S, 'xb_double', 'Double tap', 'Tap L2 (or R2) twice and hold for eight more.');
     local sets = {};
     for n = 1, xbar.SETS do sets[#sets + 1] = { 'Set ' .. n, function () xbar.setSet(n); end }; end
-    h.choice(ctx, '##pp_set', 'Set shown', 'R1 steps through them.', 'Set ' .. xbar.set(), sets);
+    h.choice(ctx, '##pp_set', 'Set shown', 'Tap R1 for the next; hold it and press a button for one.', 'Set ' .. xbar.set(), sets);
     local fills = {};
     for bar = 1, hb.BARS do
         fills[#fills + 1] = { 'Hotbar ' .. bar, function () M.fillFrom(bar, xbar.set()); end };

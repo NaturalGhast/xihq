@@ -515,6 +515,11 @@ function M.defs()
             width = function () return (M.box(bar)); end,
             height = function () local _, h = M.box(bar); return h; end,
             draw = function (win) drawBar(bar, win); end,
+            -- the pad in use: the cross hotbar in their place (modules/ui/windows/crossbar; the Controller page)
+            visible = function ()
+                local ok, xb = pcall(require, 'modules.ui.windows.crossbar');
+                return not (ok and xb.hidesHotbars());
+            end,
         };
     end
     return out;

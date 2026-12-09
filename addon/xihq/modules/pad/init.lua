@@ -296,9 +296,9 @@ local function fieldPress(n, b, pressed)
         if b[mod] and n ~= mod then
             L.used[mod] = true;
             if n == 'l1' or n == 'r1' then L.used[n] = true; end   -- L1 + R1: neither is a tap
+            if mod == 'r1' and xbar and xbar.pickSet(n) then return nil; end   -- R1 + a button: that cross hotbar set
             local id = binds.find(binds.chord(mod, n));
             if id then return id; end
-            if mod == 'r1' and xbar and xbar.pickSet(n) then return nil; end   -- R1 + a button: that cross hotbar set
             return nil;
         end
     end
@@ -417,6 +417,10 @@ function M.tick()
         L.prev = b;
         return {};
     end
+    if M.assign and M.assign(b, pressed) then   -- (Set to cross hotbar: the bar has the pad)
+        L.prev = b;
+        return {};
+    end
     local ctx = M.context;
     -- LB + R3: the pad's cursor on / off (any context but off); while it's on, A and X are its clicks
     local vc = M.vcursor;
@@ -471,6 +475,29 @@ function M.state() return L.b, L.ax; end
 
 ---Whether controller mode is on (a pad has been used).
 function M.active() return M.on == true; end
+
+M.MODE_DWELL = 0.4;   -- seconds a switch of input (pad / mouse and keyboard) stands before another
+local mode = { now = 'pad', at = -100 };
+---Whether the pad is the input in use: pressed (or a stick pushed) since the mouse moved, clicked or a key went
+---down. A switch holds for MODE_DWELL, so mixed inputs don't flicker the bars.
+function M.inUse()
+    if M.on ~= true then return false; end
+    local nav = M.nav or package.loaded['modules.pad.nav'];
+    local other = nav and nav.otherAt or -1;
+    local want = (M.padAt or 0) >= other and 'pad' or 'other';
+    local now = M.sys.now();
+    if want ~= mode.now and now - mode.at >= M.MODE_DWELL then mode.now, mode.at = want, now; end
+    return mode.now == 'pad';
+end
+
+M.PICKER_AFTER = 0.12;   -- seconds R1 is held before CHANGE SET shows (a tap steps the set)
+---Whether CHANGE SET is up: R1 held alone in the field.
+function M.picking()
+    if M.on ~= true or M.context ~= 'field' then return false; end
+    local b = L.b or {};
+    if not b.r1 or b.l2 or b.r2 or b.l1 then return false; end
+    return M.sys.now() - ((L.downAt or {}).r1 or M.sys.now()) >= M.PICKER_AFTER;
+end
 
 function M.reset()
     L.xi, L.di = nil, { b = {}, ax = {}, t = nil, ranges = {}, passed = {} };

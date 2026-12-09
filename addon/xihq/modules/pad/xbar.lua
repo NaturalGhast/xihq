@@ -5,7 +5,8 @@
 *   expanded hold   L2 held, then R2: eight more (L2 > R2); R2 held, then L2: eight more (R2 > L2)
 *   double tap      L2 tapped and held: eight more (L2 x2); the same for R2 (R2 x2)
 *
-* Eight sets (R1 steps through them; R1 held with a slot's button picks that set). What's in each is kept per job
+* Eight sets (R1 tapped: the next; R1 held shows CHANGE SET over the bar, and a button picks a set: Y 1, B 2, A 3,
+* X 4, the D-pad's up 5, right 6, down 7, left 8). What's in each is kept per job
 * as the hotbars' are (modules/ui/hotbars: set 'x3' is cross hotbar set 3).
 *
 * A set's 48 slots: 1-8 L2, 9-16 R2, 17-24 L2 > R2, 25-32 R2 > L2, 33-40 L2 x2, 41-48 R2 x2. In each eight: the
@@ -105,9 +106,11 @@ function M.press(button)
     return true;
 end
 
----R1 held with a slot's button: that set (1..8 in the slots' order).
+M.PICK = { y = 1, b = 2, a = 3, x = 4, up = 5, right = 6, down = 7, left = 8 };
+
+---R1 held with a slot's button: that set (M.PICK).
 function M.pickSet(button)
-    local i = M.INDEX[button];
+    local i = M.PICK[button];
     if not i then return false; end
     M.setSet(i);
     return true;

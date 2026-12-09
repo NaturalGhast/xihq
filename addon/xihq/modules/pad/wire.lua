@@ -226,6 +226,10 @@ function M.init(opts)
     binds.init(S, o.save);
     xbar.init(S, o.save);
     pad.binds, pad.xbar, pad.nav = binds, xbar, nav;
+    pad.assign = function (b, pressed)
+        local ok, r = pcall(function () return require('modules.ui.windows.crossbar').assignInput(b, pressed); end);
+        return ok and r == true;
+    end;
     local gamestate = require('lib.gamestate');
     pad.sys.now = os.clock;
     pad.sys.on = function ()

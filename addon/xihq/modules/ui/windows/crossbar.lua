@@ -38,9 +38,56 @@ end
 function M.visible()
     local x = xbar();
     local show = x.opt('xb_show', 'pad');
+    if M.assigning then return true; end
     if show == 'never' then return false; end
     if show == 'always' then return true; end
-    return pad().active();
+    return pad().inUse();
+end
+
+---Whether the keyboard hotbars give way to it now (shown for the pad; unless the Controller page keeps them).
+function M.hidesHotbars()
+    local x = xbar();
+    if x.opt('xb_show', 'pad') ~= 'pad' or x.opt('xb_kb_bars', false) == true then return false; end
+    return M.visible();
+end
+
+---CHANGE SET over the bar while R1 is held: the D-pad's sets (5 up, 6 right, 7 down, 8 left) at the left, the
+---face buttons' (1 Y, 2 B, 3 A, 4 X) at the right, the set shown in gold. cx: the bar's middle, bottom: above it.
+function M.drawPicker(dl, cx, bottom, s, set, fam)
+    local ov = require('modules.pad.overlay');
+    local w, h = 300 * s, 118 * s;
+    local x0, y0 = cx - w / 2, bottom - h;
+    dl:AddRectFilled({ x0, y0 }, { x0 + w, y0 + h }, theme.u32({ 0.04, 0.05, 0.08 }, 0.9), 12 * s);
+    dl:AddRect({ x0, y0 }, { x0 + w, y0 + h }, theme.u32(theme.C.line, 1), 12 * s, 0, 1.2 * s);
+    local arm, box = 30 * s, 24 * s;
+    local function num(x, y, n)
+        local on = n == set;
+        dl:AddRectFilled({ x - box / 2, y - box / 2 }, { x + box / 2, y + box / 2 },
+            theme.u32(on and { 0.30, 0.22, 0.05 } or { 0.10, 0.10, 0.12 }, 0.95), 6 * s);
+        dl:AddRect({ x - box / 2, y - box / 2 }, { x + box / 2, y + box / 2 },
+            theme.u32(on and theme.C.gold or theme.C.line, 1), 6 * s, 0, (on and 2 or 1) * s);
+        local _, th = W.measure(tostring(n), 14, true);
+        W.textCentre(dl, x, y - th / 2, tostring(n), on and theme.C.gold or theme.C.text, 14, true);
+    end
+    local cy = y0 + 50 * s;
+    local pos = { up = { 0, -1 }, right = { 1, 0 }, down = { 0, 1 }, left = { -1, 0 },
+                  y = { 0, -1 }, b = { 1, 0 }, a = { 0, 1 }, x = { -1, 0 } };
+    local pick = xbar().PICK;
+    for _, side in ipairs({ { -w / 4, { 'up', 'right', 'down', 'left' } }, { w / 4, { 'y', 'b', 'a', 'x' } } }) do
+        local gx = cx + side[1];
+        if side[1] < 0 then   -- a D-pad
+            local k = 6 * s;
+            dl:AddRectFilled({ gx - k, cy - 15 * s }, { gx + k, cy + 15 * s }, theme.u32({ 0.6, 0.6, 0.65 }, 0.9), 2 * s);
+            dl:AddRectFilled({ gx - 15 * s, cy - k }, { gx + 15 * s, cy + k }, theme.u32({ 0.6, 0.6, 0.65 }, 0.9), 2 * s);
+        end
+        for _, btn in ipairs(side[2]) do
+            local p = pos[btn];
+            local bx, by = gx + p[1] * (arm + 6 * s), cy + p[2] * arm;
+            if side[1] > 0 then ov.face(dl, gx + p[1] * 11 * s, cy + p[2] * 11 * s, 6 * s, btn, fam, theme, W); end
+            num(bx + p[1] * 8 * s, by, pick[btn]);
+        end
+        W.textCentre(dl, gx, y0 + h - 22 * s, 'CHANGE SET', theme.C.dim, 11, true);
+    end
 end
 
 ---The kind of pad, for the buttons' names and marks: 'xbox', 'ps' or 'switch'.
@@ -150,9 +197,21 @@ local function draw(win)
     local cy = win.y + (LABEL_H + DIAMOND / 2) * s;
     imgui.SetCursorScreenPos({ cx - 16 * s, cy - 18 * s });
     local _, _, hover = W.hit('##xbset', 32 * s, 36 * s);
-    W.textCentre(dl, cx, cy - 12 * s, tostring(set), hover and theme.C.title or theme.C.text, 20, true, true);
     local fam = M.family();
-    W.textCentre(dl, cx, cy + 10 * s, (binds().NAMES[fam] or binds().NAMES.xbox).r1, theme.C.dim, 10, true, true);
+    if pad().inUse() then   -- SET n, and the button that changes it
+        W.textCentre(dl, cx, cy - 14 * s, 'SET', theme.C.dim, 11, true, true);
+        W.textCentre(dl, cx, cy - 2 * s, tostring(set), hover and theme.C.title or theme.C.gold, 18, true, true);
+        local ov = require('modules.pad.overlay');
+        local bw = ov.shoulder(nil, 0, 0, 16 * s, 'r1', fam, theme, W);
+        ov.shoulder(dl, cx - bw / 2, cy + 26 * s, 16 * s, 'r1', fam, theme, W);
+    else
+        W.textCentre(dl, cx, cy - 12 * s, tostring(set), hover and theme.C.title or theme.C.text, 20, true, true);
+        W.textCentre(dl, cx, cy + 10 * s, (binds().NAMES[fam] or binds().NAMES.xbox).r1, theme.C.dim, 10, true, true);
+    end
+    if M.assigning then pcall(M.drawAssign, win); end
+    if pad().picking() then
+        M.drawPicker(imgui.GetForegroundDrawList(), cx, win.y - 8 * s, s, set, fam);
+    end
     if hover and not W.drag then
         W.tip({ { ('Cross hotbar set %d'):format(set), theme.C.title, 14 }, { 'Click: next set. Right-click: previous.', theme.C.dim, 12 } });
     end
@@ -160,10 +219,102 @@ local function draw(win)
     if imgui.IsItemClicked(1) then xb.step(-1); end
 end
 
+-- ---------------------------------------------------------------- putting something on it with the pad
+
+-- Set to cross hotbar with the pad: the bar comes up with a slot lit. The D-pad moves it (the nearest slot that
+-- way, over both halves), L2 / R2 held with a slot's button go straight to that slot, A puts it there, B cancels.
+M.assigning = nil;   -- { what, n = 1..16 (1-8 L2, 9-16 R2) }
+
+---A slot's centre (unscaled, from the bar's top-left), n 1..16.
+function M.slotAt(n)
+    local xb = xbar();
+    local half = n > 8 and 1 or 0;
+    local i = (n - 1) % 8 + 1;
+    local button = xb.ORDER[i];
+    local gw = 2 * DIAMOND + PAIR;
+    local arm = ARM[button];
+    local x = half * (gw + MID) + ((i > 4) and (DIAMOND + PAIR) or 0) + DIAMOND / 2 + arm[1] * K;
+    return x, LABEL_H + DIAMOND / 2 + arm[2] * K;
+end
+
+---The slot the D-pad goes to from n: the nearest that way, the straight line first; n itself at the edge.
+function M.slotStep(n, dir)
+    local d = ({ up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 }, right = { 1, 0 } })[dir];
+    if not d then return n; end
+    local x0, y0 = M.slotAt(n);
+    local best, bestScore = n, math.huge;
+    for m = 1, 16 do
+        if m ~= n then
+            local x, y = M.slotAt(m);
+            local along = (x - x0) * d[1] + (y - y0) * d[2];
+            if along > 1 then
+                local across = math.abs((x - x0) * d[2] + (y - y0) * d[1]);
+                local score = along + across * 2;
+                if score < bestScore then best, bestScore = m, score; end
+            end
+        end
+    end
+    return best;
+end
+
+function M.assign(what)
+    M.assigning = { what = what, n = 1 };
+    local nav = package.loaded['modules.pad.nav'];
+    if nav then nav.wantInit = false; end
+end
+
+---The pad's buttons while placing (modules/pad tick, before anything else has them). True: taken.
+function M.assignInput(b, pressed)
+    local a = M.assigning;
+    if not a then return false; end
+    local xb = xbar();
+    if pressed.b then M.assigning = nil; return true; end
+    local trig = (b.l2 and 0) or (b.r2 and 8) or nil;
+    if trig then
+        for i, button in ipairs(xb.ORDER) do
+            if pressed[button] then a.n = trig + i; return true; end
+        end
+        return true;
+    end
+    if pressed.a then
+        local copy = {};
+        for k, v in pairs(a.what or {}) do if k ~= 'from' then copy[k] = v; end end
+        local set = xb.set();
+        hotbar().put(xb.setName(set), a.n, copy);
+        xb.pressed = { n = a.n, side = a.n > 8 and 'R' or 'L', at = os.clock() };   -- (its flash)
+        M.assigning = nil;
+        return true;
+    end
+    for _, dir in ipairs({ 'up', 'down', 'left', 'right' }) do
+        if pressed[dir] then a.n = M.slotStep(a.n, dir); end
+    end
+    return true;
+end
+
+---The lit slot and what's being placed, over the bar (its draw).
+local function drawAssign(win)
+    local a = M.assigning;
+    if not a then return; end
+    local s, dl = win.s, imgui.GetForegroundDrawList();
+    local x, y = M.slotAt(a.n);
+    local sx, sy = win.x + (x - SIZE / 2) * s, win.y + (y - SIZE / 2) * s;
+    local pulse = 0.65 + 0.35 * math.sin(os.clock() * 6);
+    dl:AddRect({ sx - 3 * s, sy - 3 * s }, { sx + (SIZE + 3) * s, sy + (SIZE + 3) * s }, theme.u32(theme.C.gold, pulse), 7 * s, 0, 3 * s);
+    local ov = require('modules.pad.overlay');
+    ov.hand(dl, sx - 2 * s, sy + SIZE / 2 * s, 26 * s, theme);
+    local w = select(1, M.box()) * s;
+    local text = 'Set to cross hotbar: ' .. tostring(a.what and a.what.name or '?');
+    local _, th = W.measure(text, 14, true);
+    W.textCentre(dl, win.x + w / 2, win.y - th - 34 * s, text, theme.C.title, 14, true, true);
+    ov.pill(dl, win.x + w / 2, win.y - 16 * s, { { 'b', 'Cancel' }, { 'a', 'Set' } }, M.family(), theme, W);
+end
+M.drawAssign = drawAssign;
+
 ---The Controller page of XIHQ's settings.
 ---The slots of the cross hotbar set shown, to put what onto (an action, a macro: as dragged): a menu of the 16 of
 ---L2 and R2, each with what's on it now. For a pad (no dragging); the mouse can use it too.
 function M.placeMenu(what)
+    if pad().inUse() then M.assign(what); return; end   -- the pad: on the bar itself
     local W = require('modules.ui.widgets');
     local xb, b = xbar(), binds();
     local set = xb.set();

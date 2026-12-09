@@ -63,6 +63,7 @@ function M.shoulder(dl, x, cy, h, which, fam, theme, W, right)
     local tw, th = W.measure(name, 12, true);
     local w = tw + 14 * s;
     if right then x = x - w; end
+    if not dl then return w; end   -- (measuring)
     dl:AddRectFilled({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.95), h / 2);
     dl:AddRect({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32(theme.C.line, 1), h / 2, 0, math.max(1, s));
     W.textCentre(dl, x + w / 2, cy - th / 2, name, theme.C.title, 12, true);

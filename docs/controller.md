@@ -49,7 +49,7 @@ are the pad's own settings; the mouse keeps its own.
 | **L1 + D-pad down / left / right** | Map / Journal / Party |
 | **L2 + R1 / L2 + L1** | Next / previous enemy |
 | **L2 or R2** (hold) | [Cross hotbar](#cross-hotbar) |
-| **R1** | Next cross hotbar set |
+| **R1** | Next cross hotbar set. Held: pick a set |
 | **L3** | First person / third |
 | **R3** | Lock on / off |
 | **LB + R3** | The pad's cursor on / off (see below) |
@@ -112,21 +112,25 @@ use it.
 
 - **Expanded hold** (on to start): hold L2, then R2, for eight more (R2 then L2 gives another eight).
 - **Double tap** (off to start): tap L2 or R2 twice and hold for eight more.
-- **Eight sets**, kept for each job and support job like the [hotbars](hotbars.md). **R1** goes to the next
-  set. Hold **R1** and press a button to pick one: D-pad up, right, down, left for sets 1 to 4, then Y, B,
-  A, X for sets 5 to 8.
+- **Eight sets**, kept for each job and support job like the [hotbars](hotbars.md). The set shown is under
+  the bar's middle. Tap **R1** for the next set. Hold **R1** to show **Change Set** over the bar, then press a
+  button for a set: Y 1, B 2, A 3, X 4, D-pad up 5, right 6, down 7, left 8. Nothing else acts while R1 is
+  held.
 
 Putting things on it:
 
 - In **Actions** or **Inventory**, press **X** on an action, macro or usable item, then **Set to cross
-  hotbar...** and pick a slot.
+  hotbar...**. The bar comes up with a slot lit: the D-pad moves it, or hold L2 or R2 and press a button to
+  go straight to that slot. **A** puts it there, **B** cancels. With the mouse, it's a menu of the slots.
 - **Settings > Controller > Fill from a hotbar** copies a hotbar's twelve onto the set shown: the first
   eight to L2, the rest to R2's D-pad.
 - With a mouse, drag actions, items and gear sets onto its slots, as onto a hotbar.
 - [From XIUI](hotbars.md#bring-over-your-xiui-hotbars): XIUI's crossbar comes over with its hotbars.
 
-**Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. Move
-and size it in [HUD Layout](hud-layout.md).
+**Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. While a
+controller is in use, the cross hotbar takes the keyboard hotbars' place; they come back once the mouse or
+keyboard is used. **Keyboard hotbars with the pad** keeps both up. Move and size it in
+[HUD Layout](hud-layout.md).
 
 ## Changing buttons
 
