@@ -53,23 +53,28 @@ game's camera.
 | **B** (Circle) | Close the top window, else clear the target |
 | **X** (Square) | Your target's menu, beside its name (X again closes it); with no target, the Map |
 | **Y** (Triangle) | Jump |
-| **D-pad left / right** | Previous / next target on screen, nearest first (doors last) |
+| **D-pad left / right** | Previous / next target on screen, from Tab's filter (**Settings > Party & Targeting**), nearest first (doors last) |
+| **L1 + D-pad left / right** | The same from the second filter (the one Ctrl+Tab uses) |
 | **D-pad up / down** | Previous / next party member |
-| **L1** (tap) | Auto-run |
+| **L1** (tap) | First person / third |
+| **L1 + right stick up / down** | Zoom in / out, faster the further it's pushed (left / right does nothing) |
 | **L1 + R1** | Heal (rest / stand) |
-| **L1 + A** | Attack / disengage |
+| **L1 + L3** | Auto-run |
 | **L1 + D-pad up** | Target yourself |
 | **L1 + X / Y / B** | Inventory / Actions / Character |
-| **L1 + D-pad down / left / right** | Map / Journal / Party |
+| **L1 + D-pad down** | Map |
 | **L2 + R1 / L2 + L1** | Next / previous enemy |
 | **L2 or R2** (hold) | [Cross hotbar](#cross-hotbar) |
 | **R1** | Next cross hotbar set. Held: pick a set |
-| **L3** | First person / third |
+| **L3** (press the left stick) | Attack the target / disengage |
 | **R3** | Lock on / off |
 | **LB + R3** | The pad's cursor on / off (see below) |
 | **Start** | [Main Menu](#main-menu) |
 | **Select** | Go to your open windows |
 | **L2 + Select** | Controller settings |
+
+Journal and Party have no button to start (they're in the Main Menu); give them one on **Keybinds > Gamepad**.
+L1's tap fires on letting go, and only when nothing else was pressed or pushed with it.
 
 ## Main Menu
 

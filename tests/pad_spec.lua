@@ -170,9 +170,9 @@ test('field: buttons act, taps, chords; the game sees no button, the sticks pass
     frame({ 'a' }); frame({});
     eq(fired[1], 'confirm@field');
     frame({ 'l1' }); frame({});
-    eq(fired[2], 'autorun@field', 'L1 tapped');
+    eq(fired[2], 'view@field', 'L1 tapped: first / third person');
     frame({ 'l1' }); frame({ 'l1', 'x' }); frame({ 'l1' }); frame({});
-    eq(fired[3], 'win_inventory@field', 'L1 + X'); eq(fired[4], nil, 'L1 used: no auto-run on its release');
+    eq(fired[3], 'win_inventory@field', 'L1 + X'); eq(fired[4], nil, 'L1 used: no view switch on its release');
     frame({ 'l1' }); frame({ 'l1', 'r1' }); frame({});
     eq(fired[4], 'heal@field', 'L1 + R1');
     frame({ 'l1', 'x' }); frame({});
@@ -181,6 +181,33 @@ test('field: buttons act, taps, chords; the game sees no button, the sticks pass
     eq(fired[6], 'heal@field', 'L1 + R1 in one frame'); eq(fired[7], nil, 'once, and no tap on release');
     local hide, sticks = pad.hidden();
     eq(hide.a and hide.start and hide.l2, true, 'buttons taken'); eq(sticks, false, 'sticks the game\'s');
+end);
+
+test("LB held + the right stick: up zooms in, down out, in proportion, never LB's tap; left / right nothing; the stick kept from the game and the camera's turn. L3: attack; LB + L3: auto-run", function ()
+    fired = {};
+    local zoomed, holds = {}, {};
+    pad.zoom = function (st) zoomed[#zoomed + 1] = st; end
+    pad.camHold = function (on) holds[#holds + 1] = on; end
+    local up = { lx = 0, ly = 0, rx = 0, ry = 32767, lt = 0, rt = 0 };
+    local half = { lx = 0, ly = 0, rx = 0, ry = -16000, lt = 0, rt = 0 };
+    local side = { lx = 0, ly = 0, rx = 30000, ry = 0, lt = 0, rt = 0 };
+    frame({ 'l1' }); eq(holds[1], true, 'LB held: the camera keeps off the stick');
+    local _, _, right = pad.hidden(); eq(right, true, 'and the game');
+    frame({ 'l1' }, up); frame({ 'l1' }, up);
+    eq(#zoomed >= 1 and zoomed[#zoomed] > 0, true, 'up: in');
+    local full = zoomed[#zoomed];
+    frame({ 'l1' }, half);
+    eq(zoomed[#zoomed] < 0 and math.abs(zoomed[#zoomed]) < full, true, 'half down: out, slower');
+    frame({}); eq(#fired, 0, 'no tap after a zoom'); eq(holds[#holds], false, 'let go: the camera has it');
+    local n = #zoomed;
+    frame({ 'l1' }); frame({ 'l1' }, side); frame({});
+    eq(#zoomed, n, 'left / right: no zoom'); eq(#fired, 0, 'nor a tap');
+    frame({}, up); eq(#zoomed, n, 'the stick alone: the camera');
+    frame({ 'l3' }); frame({}); eq(fired[1], 'attack@field', 'L3: attack / disengage');
+    frame({ 'l1' }); frame({ 'l1', 'l3' }); frame({}); eq(fired[2], 'autorun@field', 'LB + L3: auto-run'); eq(fired[3], nil);
+    frame({ 'l1' }); frame({ 'l1', 'right' }); frame({}); eq(fired[3], 'next_b@field', 'LB + right: filter 2'); eq(fired[4], nil, 'no tap');
+    frame({ 'right' }); frame({}); eq(fired[4], 'next@field');
+    pad.zoom, pad.camHold = nil, nil;
 end);
 
 test('field: L2 held is the cross hotbar; L2 + R1 the next enemy', function ()
@@ -416,6 +443,33 @@ test('pad targeting: left / right and confirm stay on your level (not the floor 
     eq(wire.nearest(), 22, 'confirm: the stair step, not the one below');
     cur = 22;
     eq(wire.step(1), 23); eq(wire.step(1), 22, 'round again: never 20');
+    _G.AshitaCore = saved;
+end);
+
+test("pad left / right: the keyboard's Tab filter (LB: the second), doors after the rest; no filters: everyone on screen", function ()
+    local saved = _G.AshitaCore;
+    local names = { [30] = 'Door', [31] = 'Goblin', [32] = 'Bat' };
+    _G.AshitaCore = { GetMemoryManager = function () return { GetEntity = function () return {
+        GetName = function (_, i) return names[i]; end }; end }; end };
+    local cur, asked = 0, {};
+    local tg = {
+        camera = function () return nil; end, myIndex = function () return 1; end,
+        current = function () return cur; end, set = function (i) cur = i; end,
+        people = function () return { { index = 40, dist = 1 } }; end,
+        nextIn = require('modules.targeting.init').nextIn,
+        tabList = function (which)
+            asked[#asked + 1] = which;
+            if which == 'a' then return { { index = 31, dist = 2 }, { index = 32, dist = 4 } }; end
+            return { { index = 30, dist = 1, door = true }, { index = 31, dist = 2 } };
+        end,
+    };
+    local wire = require('modules.pad.wire');
+    wire.with({ targeting = tg });
+    eq(wire.step(1, 'a'), 31); eq(asked[1], 'a', 'the first filter');
+    eq(wire.step(1, 'a'), 32);
+    cur = 0; eq(wire.step(1, 'b'), 31, 'second: the door after the rest'); eq(wire.step(1, 'b'), 30);
+    tg.tabList = nil; cur = 0;
+    eq(wire.step(1, 'a'), 40, 'no filters: everyone on screen');
     _G.AshitaCore = saved;
 end);
 

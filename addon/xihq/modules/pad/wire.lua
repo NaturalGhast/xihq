@@ -66,9 +66,26 @@ function M.nearest(range, mobsOnly)
 end
 
 ---D-pad left / right: the next one on screen (anyone, doors last) after your target (dir 1) or before it (-1).
-function M.step(dir)
+---Next / previous target (dir 1 / -1) on screen. which: 'a' the keyboard's Tab filter, 'b' its second (the
+---modifier's): the same lists, doors after the rest; nil (or no filters): everyone on screen.
+function M.step(dir, which)
     local t = o.targeting;
-    local idx = t.nextIn(M.onScreen(M.RANGE), t.current(), dir);
+    local list;
+    if which and t.tabList then
+        local ok, got = pcall(t.tabList, which);
+        if ok and type(got) == 'table' then
+            local okE, ent = pcall(function () return mm():GetEntity(); end);
+            if not okE then ent = nil; end
+            local rest, doors = {}, {};
+            for _, e in ipairs(got) do
+                local okD, door = pcall(M.isDoor, e, ent and ent:GetName(e.index));
+                if okD and door then doors[#doors + 1] = e; else rest[#rest + 1] = e; end
+            end
+            for _, d in ipairs(doors) do rest[#rest + 1] = d; end
+            list = rest;
+        end
+    end
+    local idx = t.nextIn(list or M.onScreen(M.RANGE), t.current(), dir);
     if idx then t.set(idx); end
     return idx;
 end
@@ -154,8 +171,10 @@ function M.act(id, ctx)
     if id == 'confirm' then M.confirm();
     elseif id == 'cancel' then M.cancel();
     elseif id == 'sub' then M.sub();
-    elseif id == 'next' then M.step(1);
-    elseif id == 'prev' then M.step(-1);
+    elseif id == 'next' then M.step(1, 'a');
+    elseif id == 'prev' then M.step(-1, 'a');
+    elseif id == 'next_b' then M.step(1, 'b');
+    elseif id == 'prev_b' then M.step(-1, 'b');
     elseif id == 'enemy_next' then t.cycle(1, true);
     elseif id == 'enemy_prev' then t.cycle(-1, true);
     elseif id == 'party_next' or id == 'party_prev' then
@@ -273,6 +292,24 @@ function M.init(opts)
         o.say((ok and why) or 'A controller was plugged in after the game started. Restart the game with it plugged in to use it.');
     end
     pad.sys.probe = M.probe;
+    -- LB + the right stick up / down: XIHQ's camera zooms (its wheel's limits); with it off, the game's zoom keys
+    local zoomOwed = 0;
+    pad.zoom = function (steps)
+        local cam = require('modules.camera.init');
+        local ok, done = pcall(cam.zoom, steps);
+        if ok and done then zoomOwed = 0; return; end
+        zoomOwed = zoomOwed + steps;
+        local k = require('modules.keys.init').byId;
+        while math.abs(zoomOwed) >= 1 do
+            local a = k[zoomOwed > 0 and 'zoom_in' or 'zoom_out'];
+            if a and a.native then o.keys.tap(a.native[1], 2); end
+            zoomOwed = zoomOwed - (zoomOwed > 0 and 1 or -1);
+        end
+    end
+    pad.camHold = function (on)
+        local cam = package.loaded['modules.camera.init'];
+        if cam then cam.padHold = on == true; end
+    end
     pad.vcursor.sys.say = o.say;
     pad.sys.gameInvert = function (axis)
         local gc = require('modules.ui.gameconfig');

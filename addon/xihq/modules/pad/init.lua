@@ -145,7 +145,7 @@ function M.hidden()
     for _, b in ipairs(input.BUTTONS) do all[b] = true; end
     if c == 'field' then
         local okC, cam = pcall(M.cameraTakes);
-        return all, false, M.vcursor.on == true or (okC and cam == true);
+        return all, false, M.vcursor.on == true or (okC and cam == true) or L.lbStick == true;
     end
     return all, true, true;   -- windows (XIHQ's), game (the pad is the keyboard there)
 end
@@ -450,6 +450,25 @@ function M.tick()
         vc.toggle(false);
     end
     local fire = {};
+    -- LB held in the field: the right stick is LB's (up / down zooms, in proportion; left / right does nothing),
+    -- not the camera's turn; a tilt makes LB a modifier, not its tap
+    local hold = ctx == 'field' and b.l1 == true and not vc.on;
+    if hold then
+        local ry = ax.ry or 0;
+        if math.abs(ry) > input.STICK_DEAD then
+            L.used.l1 = true;
+            local dt = math.max(0, math.min(0.1, now - (L.zoomAt or now)));
+            local k = (math.abs(ry) - input.STICK_DEAD) / (1 - input.STICK_DEAD);
+            if M.zoom and dt > 0 then pcall(M.zoom, (ry > 0 and 1 or -1) * k * M.ZOOM_RATE * dt); end
+        elseif math.abs(ax.rx or 0) > input.STICK_DEAD then
+            L.used.l1 = true;
+        end
+    end
+    L.zoomAt = now;
+    if hold ~= (L.lbStick == true) then
+        L.lbStick = hold;
+        if M.camHold then pcall(M.camHold, hold); end
+    end
     if ctx == 'field' then
         for _, n in ipairs(ORDER) do
             if pressed[n] then local id = fieldPress(n, b, pressed); if id then fire[#fire + 1] = id; end end
@@ -511,6 +530,8 @@ function M.flipInputMode()
     M.setInputMode(to);
     return to;
 end
+
+M.ZOOM_RATE = 5;   -- LB + the right stick at full tilt: wheel notches a second
 
 M.MODE_DWELL = 0.4;   -- seconds a switch of input (pad / mouse and keyboard) stands before another
 local mode = { now = 'pad', at = -100 };
