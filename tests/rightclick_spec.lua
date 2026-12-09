@@ -913,10 +913,14 @@ test("Mog House: its door is no entity: the game's pick targets it (index 0, its
     -- left click on nothing XIHQ sees: the game's pick (its door), the press itself kept
     current, posted, taps, packets = 0, {}, {}, {};
     eq(targeting.onClick(2900, 520), true, 'taken');
-    eq(#posted, 0, 'not while the button goes up');
+    eq(#posted, 1, 'a mouse move there first (the game picks where it last had the mouse)');
+    eq(posted[1][1], 0x200, 'a move'); eq(posted[1][3], 2900, 'where it was'); eq(posted[1][4], 520);
     eq(targeting.clickedNobody, false, 'not nobody');
-    wait(0.08);
-    eq(#posted, 2, "then a click for the game's pick"); eq(posted[1][3], 2900, 'where it was');
+    wait(0.05);
+    eq(#posted, 1, 'no click while the button goes up');
+    wait(0.07);
+    eq(#posted, 3, "then a click for the game's pick"); eq(posted[2][1], 0x201); eq(posted[3][1], 0x202);
+    eq(posted[2][3], 2900, 'where it was');
     menu = 'targetwi';   -- the game targeted the door: index 0, its target window up
     interact.tick();
     eq(targeting.mogPick, nil, 'what it picked: logged');
