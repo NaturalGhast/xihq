@@ -305,10 +305,10 @@ end
 
 M.FAME_BAR = { 0.95, 0.74, 0.30 };
 
--- Why an area isn't known: the editor's full answer leaves out what the world's era doesn't have.
-local function unknownWhy(fame)
-    if fame.gotFame then return "Not in this world's era."; end
-    return "The server did not say: update the XI Forever character editor's in-game files, or play a GM character.";
+-- What an unknown area's tooltip says: who tells it, if anyone does.
+local function unknownWhy(fame, area)
+    local who = fame.checker(area);
+    return who and ('Ask ' .. who .. '.') or 'Not known.';
 end
 
 ---One area as FFXIV's Reputation lists a tribe: name, a thin bar, the level in gold, the points.
@@ -327,7 +327,7 @@ function M.fameRow(dl, a, x, y, w)
         W.text(dl, tx, ly, 'Fame ' .. level, theme.C.gold, 13);
         if need then
             W.textRight(dl, right, ly, ('%d / %d'):format(f.points, need), theme.C.text, 13, 'number');
-        else
+        elseif level >= 9 then
             W.textRight(dl, right, ly, 'MAX', theme.C.good, 12, 'number');
         end
     else
@@ -336,21 +336,22 @@ function M.fameRow(dl, a, x, y, w)
     local mx, my = imgui.GetMousePos();
     if mx >= x and mx <= right and my >= y and my < y + 52 * s then
         local lines = { { a.name, theme.C.gold, 15, true } };
-        if f then
+        if f and f.points then
             lines[#lines + 1] = { ('Fame %d of 9  ·  %d points'):format(level, f.points), theme.C.text, 13 };
             if need then
                 lines[#lines + 1] = { ('%d more to fame %d'):format(need - f.points, level + 1), theme.C.dim, 13 };
             end
+        elseif f then
+            lines[#lines + 1] = { ('Fame %d of 9'):format(level), theme.C.text, 13 };
         else
-            lines[#lines + 1] = { unknownWhy(fame), theme.C.dim, 13 };
+            lines[#lines + 1] = { unknownWhy(fame, a.id), theme.C.dim, 13 };
         end
         W.tip(lines);
     end
     return y + 52 * s;
 end
 
--- A group's rows. Abyssea or Ulbuka with nothing known: left out when the world's era hasn't it, else one
--- dim line rather than a column of blanks.
+-- A group's rows. Abyssea and Ulbuka only once something in them is known.
 local function fameGroup(dl, g, x, y, w)
     local s = theme.s;
     local fame = require('modules.ui.fame');
@@ -361,15 +362,8 @@ local function fameGroup(dl, g, x, y, w)
             any = any or fame.get(a.id) ~= nil;
         end
     end
-    if not any and g >= 3 and fame.gotFame then return y; end
+    if not any and g >= 3 then return y; end
     y = W.headingAt(dl, x, y, w, fame.GROUPS[g], g <= 2 and 'shield' or 'star');
-    if not any and g >= 3 then
-        for _, line in ipairs(W.wrap('Not known. ' .. unknownWhy(fame), w - 12 * s, 13)) do
-            W.text(dl, x + 6 * s, y, line, theme.C.dim, 13);
-            y = y + 20 * s;
-        end
-        return y + 6 * s;
-    end
     for _, a in ipairs(list) do y = M.fameRow(dl, a, x + 4 * s, y, w - 8 * s); end
     return y + 6 * s;
 end
@@ -377,26 +371,30 @@ end
 function M.reputation(dl, x, y, w, h)
     local s = theme.s;
     local fame = require('modules.ui.fame');
-    local me = game.me() or {};
-    if fame.who ~= me.name then fame.reset(); fame.who = me.name; end
+    fame.ensure();
     fame.maybeAsk();
     fame.tick();
 
-    -- across the top: what fame is, where the numbers stand, and Refresh
+    -- across the top: what fame is, where the numbers stand, and Refresh where the server can answer
     W.text(dl, x, y + 5 * s, 'Fame in each place.', theme.C.dim, 13);
-    local bw = 110 * s;
-    imgui.SetCursorScreenPos({ x + w - bw, y });
-    if W.button('##fame_refresh', fame.waiting() and 'Asking...' or 'Refresh', bw, 28 * s) then
-        fame.askedAt = nil;
-        fame.ask();
+    local right = x + w;
+    if fame.canAsk() then
+        local bw = 110 * s;
+        imgui.SetCursorScreenPos({ x + w - bw, y });
+        if W.button('##fame_refresh', fame.waiting() and 'Asking...' or 'Refresh', bw, 28 * s) then
+            fame.askedAt = nil;
+            fame.ask();
+        end
+        right = x + w - bw - 12 * s;
     end
     local say, tone = fame.status();
-    if say then W.textRight(dl, x + w - bw - 12 * s, y + 5 * s, say, theme.C[tone] or theme.C.dim, 13); end
+    if not say and not fame.canAsk() then say, tone = 'Fame checkers in town tell it.', 'dim'; end
+    if say then W.textRight(dl, right, y + 5 * s, say, theme.C[tone] or theme.C.dim, 13); end
     local top = y + 40 * s;
 
     local gap = 22 * s;
     local cw = (w - gap) / 2;
-    -- left: the nations, the other towns and Adoulin; right: Abyssea's nine
+    -- left: the nations, the other towns and Ulbuka; right: Abyssea's nine (those two once known)
     local ly = fameGroup(dl, 1, x, top, cw);
     ly = fameGroup(dl, 2, x, ly + 4 * s, cw);
     ly = fameGroup(dl, 4, x, ly + 4 * s, cw);

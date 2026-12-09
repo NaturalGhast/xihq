@@ -6216,19 +6216,59 @@ test("levels: /check's level, else widescan's, else the server's spawn levels; ?
     eq(type(lv.spawn(17186817)), 'number', "the generated data: West Ronfaure's first crab");
 end);
 
-test('fame: asked over the add-on channel, read from the answers, hidden while asked', function ()
+-- fame's stand-ins: a clock, files in memory, a character, a zone and the NPCs in it
+local function fameStubs()
     local fame = require('modules.ui.fame');
-    local realClock, realType = fame.clock, fame.type;
-    local now = 50;
-    fame.clock = function () return now; end
-    local typed = {};
-    fame.type = function (cmd) typed[#typed + 1] = cmd; end
-    local function said(k)
-        local t = {};
-        for i = 9, #packets[k].data do if packets[k].data[i] == 0 then break; end t[#t + 1] = string.char(packets[k].data[i]); end
-        return table.concat(t);
+    local real = {};
+    for _, k in ipairs({ 'clock', 'readFile', 'writeFile', 'mkdir', 'me', 'zone', 'npcName', 'serverKey', 'root', 'available' }) do
+        real[k] = fame[k];
     end
+    local st = { now = 50, files = {}, me = 'Soren', zone = 236, npcs = {} };
+    fame.clock = function () return st.now; end
+    fame.readFile = function (path) return st.files[path]; end
+    fame.writeFile = function (path, text) st.files[path] = text; return true; end
+    fame.mkdir = function () end
+    fame.me = function () return st.me; end
+    fame.zone = function () return st.zone; end
+    fame.npcName = function (i) return st.npcs[i]; end
+    fame.serverKey = function () return 'forever'; end
+    fame.root = function () return 'C:\\fake\\'; end
+    fame.available = function () return true; end
+    fame.serverHas = nil;
     fame.reset();
+    st.restore = function ()
+        for k, v in pairs(real) do fame[k] = v; end
+        fame.serverHas = nil;
+        fame.reset();
+    end
+    return fame, st;
+end
+
+-- what a 0x1F0 packet says
+local function channelText(p)
+    local t = {};
+    for i = 9, #p.data do if p.data[i] == 0 then break; end t[#t + 1] = string.char(p.data[i]); end
+    return table.concat(t);
+end
+
+-- an event packet as the server sends it: 0x034 with numbers, else 0x032
+local function eventPacket(index, event, params)
+    local pkt = require('modules.ui.pkt');
+    local t;
+    if params then
+        t = pkt.new(0x034, 0x34);
+        for i = 0, 7 do pkt.u32(t, 0x08 + i * 4, params[i] or 0); end
+        pkt.u16(t, 0x28, index); pkt.u16(t, 0x2C, event);
+        return { id = 0x034, data = pkt.bytes(t) };
+    end
+    t = pkt.new(0x032, 0x14);
+    pkt.u16(t, 0x08, index); pkt.u16(t, 0x0C, event);
+    return { id = 0x032, data = pkt.bytes(t) };
+end
+
+test('fame: asked of the server where it answers, hidden while asked; never typed', function ()
+    local fame, st = fameStubs();
+    local sentBefore = #sent;
     -- levels and how far to the next
     local l, f, need = fame.progress(0);
     eq(l, 1); eq(f, 0); eq(need, 50);
@@ -6236,17 +6276,19 @@ test('fame: asked over the add-on channel, read from the answers, hidden while a
     eq(l, 4, 'level from points'); eq(f, 0.5, 'half way to 5'); eq(need, 325);
     l, f, need = fame.progress(700, 9);
     eq(l, 9); eq(f, 1); eq(need, nil, 'nothing past 9');
-    -- asking: the editor's fame query and the GM report, over the add-on channel; nothing typed
+    l, f, need = fame.progress(nil, 5);
+    eq(l, 5, 'the level alone'); eq(need, nil, 'no points, nothing to the next');
+    -- asking: the editor's fame query and the GM report, over the add-on channel
     local before = #packets;
     eq(fame.ask(), true, 'asked');
     eq(#packets, before + 2, 'two packets');
     eq(packets[before + 1].id, 0x1F0, 'the add-on channel');
     eq(packets[before + 1].data[5], 1, 'its version');
     eq(#packets[before + 1].data % 4, 0, 'padded to 4');
-    eq(said(before + 1), '!xifedit query fame', 'the editor question');
-    eq(said(before + 2), '!getfame', 'the GM report');
+    eq(channelText(packets[before + 1]), '!xifedit query fame', 'the editor question');
+    eq(channelText(packets[before + 2]), '!getfame', 'the GM report');
     eq(fame.ask(), false, 'not twice at once');
-    eq(fame.status(), 'Asking the server...');
+    eq(fame.status(), 'Asking...');
     -- the editor's answer: every area in the era, hidden
     local e = { mode_modified = 151, message_modified = 'xifedit:fame|0=613/9,1=275/4,2=130/3,3=340/5,4=60/2,5=20/1' };
     fame.text_in(e);
@@ -6264,12 +6306,11 @@ test('fame: asked over the add-on channel, read from the answers, hidden while a
     fame.text_in(e);
     eq(e.blocked, true, 'area line hidden');
     eq(fame.get(15).level, 7, 'Adoulin from the GM report');
-    now = 54;
+    st.now = 60;
     fame.tick();
-    eq(#typed, 0, 'answered: nothing typed');
+    eq(fame.serverHas, true, 'the server answers');
     eq(fame.status(), nil, 'nothing to say');
     -- once the wait is over, the same lines (asked for by someone else) are read but left in the log
-    now = 70;
     e = { mode_modified = 151, message_modified = 'Area 4 (SELBINA_RABAO): 90 (Level: 2)' };
     fame.text_in(e);
     eq(e.blocked, nil, 'not hidden when not asked');
@@ -6278,61 +6319,128 @@ test('fame: asked over the add-on channel, read from the answers, hidden while a
     fame.text_in(e);
     eq(e.blocked, nil, 'other lines alone');
     -- an editor from before "query fame": an empty answer, so its state is asked for (four areas)
-    fame.reset();
-    before = #packets;
+    st.now = 200;
     fame.ask();
     fame.text_in({ mode_modified = 151, message_modified = 'xifedit:end|query' });
-    eq(said(#packets), '!xifedit state', 'state asked');
+    eq(channelText(packets[#packets]), '!xifedit state', 'state asked');
     e = { mode_modified = 151, message_modified = 'xifedit:char|Soren|SMN|75|WHM|37|1000|75' };
     fame.text_in(e);
     eq(e.blocked, true, 'state lines hidden');
     fame.text_in({ mode_modified = 151, message_modified = 'xifedit:nation|1|10,3,1|4000|12|sandoria=613/9,bastok=50/2,windurst=130/3,norg=0/1' });
-    eq(fame.get(1).points, 50, 'Bastok'); eq(fame.get(5).level, 1, 'Norg'); eq(fame.get(3), nil, 'no Jeuno');
+    eq(fame.get(1).points, 50, 'Bastok'); eq(fame.get(5).level, 1, 'Norg');
     fame.text_in({ mode_modified = 151, message_modified = 'xifedit:end|state' });
     eq(fame.editorDone, true, 'state answered');
-    -- a server that never answers the channel: the question is typed after a while
-    now = 80;
-    fame.reset();
-    fame.ask();
-    now = 84;
-    fame.tick();
-    eq(typed[1], '/say !xifedit query fame', 'typed instead');
+    st.now = 210;
     e = { mode_modified = 151, message_modified = 'xifedit:refused|hosting|Your world is hosting co-op.' };
+    fame.ask();
     fame.text_in(e);
     eq(fame.status(), 'Your world is hosting co-op.', 'the refusal said');
-    now = 100;
-    fame.note = nil;
-    eq(fame.status(), 'The server did not answer.', 'no answer');
-    fame.clock, fame.type = realClock, realType;
-    fame.reset();
+    -- a server without the editor and a player who isn't a GM: no answer, then it isn't asked again
+    fame.serverHas = nil;
+    st.now = 400;
+    before = #packets;
+    eq(fame.ask(), true, 'asked once');
+    st.now = 403;
+    fame.tick();
+    eq(fame.serverHas, nil, 'still waiting');
+    st.now = 407;
+    fame.tick();
+    eq(fame.serverHas, false, 'silent: taken to have neither');
+    eq(fame.canAsk(), false, 'no more asking');
+    st.now = 600;
+    eq(fame.ask(), false, 'not asked again');
+    fame.maybeAsk();
+    eq(#packets, before + 2, 'nothing more sent');
+    eq(fame.status(), nil, 'no error left standing');
+    eq(#sent, sentBefore, 'nothing ever typed');
+    -- not XI Forever: nothing is sent at all
+    fame.serverHas = nil;
+    fame.available = function () return false; end
+    eq(fame.ask(), false, 'elsewhere not asked');
+    st.restore();
 end);
 
-test('Character: the Reputation page draws, known or not', function ()
+test('fame: the fame checkers say it, kept per character and server', function ()
+    local fame, st = fameStubs();
+    fame.serverHas = false;
+    eq(fame.checker(1), 'Flaco, Port Bastok', 'who tells Bastok');
+    eq(fame.checker(7), nil, 'no one tells Tahrongi');
+    -- Flaco: event 210 + level, no numbers (0x032)
+    st.zone, st.npcs[20] = 236, 'Flaco';
+    fame.packet_in(eventPacket(20, 215));
+    eq(fame.get(1).level, 5, 'Bastok level'); eq(fame.get(1).points, nil, 'no points'); eq(fame.get(1).src, 'npc');
+    -- someone else in Port Bastok with an event in that range: not Flaco
+    st.npcs[21] = 'Dalba';
+    fame.packet_in(eventPacket(21, 218));
+    eq(fame.get(1).level, 5, 'another NPC ignored');
+    -- Namonutice: event 31 with your points
+    st.zone, st.npcs[30] = 230, 'Namonutice';
+    fame.packet_in(eventPacket(30, 31, { [0] = 340 }));
+    eq(fame.get(0).points, 340, "San d'Oria points"); eq(fame.get(0).level, 5, 'its level');
+    fame.packet_in(eventPacket(30, 32, { [0] = 999 }));
+    eq(fame.get(0).points, 340, 'another of its events ignored');
+    -- Zabirego-Hajigo: 687 + level, 784 at 9; Waylea and Vaultimand count from their first event
+    st.zone, st.npcs[40] = 238, 'Zabirego-Hajigo';
+    fame.packet_in(eventPacket(40, 784));
+    eq(fame.get(2).level, 9, 'Windurst at 9');
+    st.zone, st.npcs[50] = 247, 'Waylea';
+    fame.packet_in(eventPacket(50, 57));
+    eq(fame.get(4).level, 1, 'Selbina / Rabao at 1');
+    st.zone, st.npcs[60] = 252, 'Vaultimand';
+    fame.packet_in(eventPacket(60, 103));
+    eq(fame.get(5).level, 4, 'Norg at 4');
+    -- Iyvah Halohm: event 562, the level in its second number
+    st.zone, st.npcs[70] = 257, 'Iyvah Halohm';
+    fame.packet_in(eventPacket(70, 562, { [0] = 0, [1] = 3 }));
+    eq(fame.get(15).level, 3, 'Adoulin');
+    -- a checker saying the same level keeps the points known before
+    st.zone = 236;
+    fame.packet_in(eventPacket(20, 215));
+    st.zone = 230;
+    fame.packet_in(eventPacket(30, 31, { [0] = 340 }));
+    eq(fame.get(0).points, 340, 'points kept');
+    -- kept: the same character finds it again, another finds its own
+    local file;
+    for path, text in pairs(st.files) do file = path; eq(text:find('points = 340', 1, true) ~= nil, true, 'saved'); end
+    eq(file:find('fame\\forever_Soren.lua', 1, true) ~= nil, true, 'per server and character: ' .. tostring(file));
+    st.me = 'Mei';
+    eq(fame.get(1), nil, "another character's own");
+    st.me = 'Soren';
+    eq(fame.get(1).level, 5, 'found again');
+    eq(fame.get(0).points, 340, 'with its points');
+    st.restore();
+end);
+
+test('Character: the Reputation page draws, known or not; Refresh only where the server answers', function ()
     local ch = require('modules.ui.windows.character');
-    local fame = require('modules.ui.fame');
+    local fame, st = fameStubs();
     local rep;
     for n, name in ipairs(ch.PAGES) do if name == 'Reputation' then rep = n; end end
     eq(rep ~= nil, true, 'a Reputation tab');
     ui.wm.open('character');
     ch.page = rep;
-    fame.reset();
     _G.lastIds = {};
     local before = #packets;
     frames(2);
     noErrors();
     eq(_G.lastIds['##fame_refresh'], true, 'Refresh drawn');
     eq(#packets >= before + 2, true, 'opening the page asks');
-    -- every group with something known, a row at 9 and one part way
+    -- every group with something known, a row at 9, one part way, one with the level alone
     fame.text_in({ message_modified = 'xifedit:nation|1|10,3,1|4000|12|sandoria=613/9,bastok=275/4,windurst=0/1,norg=0/1' });
     fame.text_in({ message_modified = 'Area 6 (ABYSSEA_KONSCHTAT): 90 (Level: 2)' });
-    frames(1);
-    noErrors();
-    fame.gotFame = true;   -- the editor's full answer: an era without Ulbuka leaves it out
     fame.text_in({ message_modified = 'Area 15 (ADOULIN): 0 (Level: 1)' });
+    st.zone, st.npcs[20] = 247, 'Waylea';
+    fame.packet_in(eventPacket(20, 60));
     frames(2);
     noErrors();
+    -- a server that never answered: no Refresh
+    fame.serverHas = false;
+    _G.lastIds = {};
+    frames(2);
+    noErrors();
+    eq(_G.lastIds['##fame_refresh'], nil, 'no Refresh');
     ch.page = 1;
-    fame.reset();
+    st.restore();
     ui.wm.close('character');
 end);
 
