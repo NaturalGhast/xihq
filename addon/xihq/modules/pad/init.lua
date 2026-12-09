@@ -37,7 +37,8 @@ M.input = input;
 M.TAP = 0.45;            -- seconds: a shoulder button let go within this, with nothing else pressed, is a tap
 M.XI_FRESH = 0.5;        -- seconds an XInput state counts as the pad's (the game polls every frame)
 M.DI_AFTER_XI = 2;       -- seconds after XInput input that DirectInput is ignored (one pad read both ways)
-M.STICK_KEYS = 0.55;     -- the left stick past this is an arrow key (game) or a D-pad press (windows)
+M.STICK_KEYS = 0.55;
+M.LATE_EVERY = 3;        -- seconds: how often to look for a pad the game never read (plugged in after it started)     -- the left stick past this is an arrow key (game) or a D-pad press (windows)
 
 -- Seams: set by XIHQ (modules/pad/wire), stand-ins in tests.
 M.sys = {
@@ -47,6 +48,7 @@ M.sys = {
     tap = function () end,                      -- (dik, polls) a key pressed for the game
     act = function () end,                      -- (id, ctx) an action (modules/pad/wire)
     navWanted = function () return false; end,  -- a window of XIHQ's wants the pad (opened while it's in use)
+    probe = function () return false; end,      -- an XInput pad is plugged in (read by XIHQ itself, not the game)
 };
 
 local L = {
@@ -338,9 +340,25 @@ local function capture(pressed, released, b)
 end
 
 ---Every frame (d3d_present, before the windows are drawn).
+-- The game looks for pads only as it starts: one plugged in later it never reads, nor does XIHQ (it reads the pad
+-- through the game's reads). Said once, while nothing of a pad has come in.
+local function lateCheck(now)
+    if M.on or M.lateSaid or (M.xiPolls or 0) > 0 or L.di.t then return; end
+    if M.lateAt and now < M.lateAt then return; end
+    M.lateAt = now + M.LATE_EVERY;
+    if not M.sys.on() then return; end
+    local ok, found = pcall(M.sys.probe);
+    if ok and found then
+        M.lateSaid = true;
+        log('pad: an XInput pad is plugged in but the game never read one');
+        if M.onLate then pcall(M.onLate); end
+    end
+end
+
 function M.tick()
     M.ticks = (M.ticks or 0) + 1;
     local now = M.sys.now();
+    lateCheck(now);
     local xi = (L.xi and now - L.xi.t < M.XI_FRESH) and L.xi or nil;
     local b, ax = input.merge(xi, L.di, fakeSrc(now));
     L.b, L.ax = b, ax;

@@ -178,6 +178,25 @@ end
 ---What XIHQ passed, alone (tests).
 function M.with(opts) o = opts; end
 
+-- An XInput pad plugged in, read by XIHQ itself (xinput1_4: not the one Ashita hooks, so the game's reads aren't
+-- touched). Only to tell the player one the game never read.
+local xi14;
+function M.probe()
+    local ffi = require('ffi');
+    if xi14 == nil then
+        pcall(ffi.cdef, 'uint32_t XInputGetState(uint32_t dwUserIndex, void *pState);');
+        local ok, lib = pcall(ffi.load, 'xinput1_4');
+        xi14 = ok and lib or false;
+    end
+    if not xi14 then return false; end
+    local buf = ffi.new('uint8_t[16]');
+    for i = 0, 3 do
+        local ok, r = pcall(xi14.XInputGetState, i, buf);
+        if ok and tonumber(r) == 0 then return true; end
+    end
+    return false;
+end
+
 function M.init(opts)
     o = opts;
     local xui = o.xui;
@@ -200,6 +219,10 @@ function M.init(opts)
         nav.shim();
         o.say(('Controller mode on (%s). Start: Main Menu; hold L2 / R2: cross hotbar.'):format(via));
     end
+    pad.onLate = function ()
+        o.say('A controller was plugged in after the game started. Restart the game with it plugged in to use it.');
+    end
+    pad.sys.probe = M.probe;
     pad.family = function () return require('modules.ui.windows.crossbar').family(); end
     nav.sys.act = function (id) M.act(id, 'windows'); end
     xbar.sys.use = function (set, n)

@@ -11,6 +11,8 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
 ## Turning it on and off
 
 - It comes on by itself at the first pad button. Chat says **Controller mode on**.
+- Plug the pad in before starting the game. The game only looks for pads as it starts; XI:HQ says so if
+  one is plugged in later.
 - **Settings > Controller > Controller mode**, or `/xihq pad on` / `/xihq pad off`. Off: the pad is the
   game's own.
 

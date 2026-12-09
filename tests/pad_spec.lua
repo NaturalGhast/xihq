@@ -541,4 +541,24 @@ test('the D-pad: the nearest button its way, on the line first; nothing past the
     eq(nav.nearest(items, cur, 'left'), nil, 'none that way');
 end);
 
+test('a pad plugged in after the game started: said once, only while no pad input came in', function ()
+    local pad = require('modules.pad.init');
+    local t, said, probes = 100, 0, 0;
+    local was = { now = pad.sys.now, on = pad.sys.on, probe = pad.sys.probe };
+    pad.sys.now = function () return t; end
+    pad.sys.on = function () return true; end
+    pad.sys.probe = function () probes = probes + 1; return probes >= 2; end
+    pad.onLate = function () said = said + 1; end
+    pad.on, pad.lateSaid, pad.lateAt, pad.xiPolls = false, nil, nil, 0;
+    pad.L.di.t = nil;
+    pad.tick(); eq(probes, 1); eq(said, 0, 'none plugged in');
+    t = 101; pad.tick(); eq(probes, 1, 'not every frame');
+    t = 103.5; pad.tick(); eq(probes, 2); eq(said, 1, 'one now');
+    t = 110; pad.tick(); eq(probes, 2, 'said: no more looking'); eq(said, 1);
+    pad.lateSaid, pad.lateAt, pad.xiPolls = nil, nil, 5;
+    t = 120; pad.tick(); eq(probes, 2, 'the game reads a pad: never asked');
+    pad.sys.now, pad.sys.on, pad.sys.probe = was.now, was.on, was.probe;
+    pad.onLate, pad.lateSaid, pad.lateAt, pad.xiPolls = nil, nil, nil, 0;
+end);
+
 return results;
