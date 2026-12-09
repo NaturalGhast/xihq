@@ -1827,4 +1827,105 @@ test('the chat window\'s default box: about XIV\'s, growing with the size factor
     eq(chat.C.setBox, nil, 'applied');
 end);
 
+test('the chat window on small screens: a new character gets the default box; any place is moved onto the screen',
+    function ()
+    local win = { x = 100, y = 1700, w = 1267, h = 648 };   -- imgui.ini's: another character's, at 4K
+    local io = { DisplaySize = { x = 1280, y = 720 } };
+    local down = false;
+    local keep = { fresh = chat.C.fresh, placed = chat.C.placed, box = rawget(settings, 'box'), screen = chat.C.screen };
+    local first = ImGuiCond_FirstUseEver;
+    ImGuiCond_FirstUseEver = 4;   -- (told apart from Always here: ImGui's first use is imgui.ini's, which has one)
+    local ok, err = pcall(function ()
+        with({
+            GetIO = function () return io; end,
+            SetNextWindowPos = function (p, cond)
+                if cond == ImGuiCond_Always then win.x, win.y = p[1], p[2]; end
+            end,
+            SetNextWindowSize = function (sz, cond)
+                if cond == ImGuiCond_Always then win.w, win.h = sz[1], sz[2]; end
+            end,
+            GetWindowPos = function () return win.x, win.y; end,
+            GetWindowSize = function () return win.w, win.h; end,
+            IsMouseDown = function () return down; end,
+        }, function ()
+            local function onScreen(what)
+                local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+                eq(win.x >= 0 and win.y >= 0 and win.x + win.w <= sw and win.y + win.h <= sh, true,
+                    ('%s: on the %dx%d screen (%d,%d %dx%d)'):format(what, sw, sh, win.x, win.y, win.w, win.h));
+            end
+            -- Petpal: a new character in the second client's 1280x720 window
+            settings.box = nil;
+            chat.C.fresh, chat.C.placed, chat.C.screen = true, nil, nil;
+            chat.draw(1.0); chat.draw(1.0);
+            local want = chat.defaultBox(chat.C.lastF, 1280, 720);
+            eq(win.x == want.x and win.y == want.y and win.w == want.w and win.h == want.h, true,
+                ('the default box for its own screen (%d,%d %dx%d)'):format(win.x, win.y, win.w, win.h));
+            onScreen('new character');
+            chat.draw(1.0);
+            local kept = rawget(settings, 'box');
+            eq(kept and kept.sw == 1280 and kept.sh == 720 and kept.x == want.x and kept.y == want.y, true,
+                'its place kept in its own settings');
+
+            -- a character from before (no place kept) at 1024x768, ImGui's place off the bottom: put on it
+            settings.box = nil;
+            io.DisplaySize = { x = 1024, y = 768 };
+            win = { x = 40, y = 900, w = 845, h = 432 };
+            chat.C.fresh, chat.C.placed, chat.C.screen = false, nil, nil;
+            chat.draw(1.0); chat.draw(1.0);
+            eq(win.w, 845, 'its own size kept (it fits)');
+            eq(win.x, 40, 'left where it was across');
+            onScreen('1024x768');
+            -- bigger than the screen: no bigger than it
+            win = { x = 0, y = 0, w = 1400, h = 900 };
+            chat.draw(1.0); chat.draw(1.0);
+            eq(win.w <= 1024 and win.h <= 768, true, 'no bigger than the screen');
+            onScreen('too big');
+
+            -- the screen changes (1920x1080 to 1280x720): kept by its anchor, still on the screen
+            io.DisplaySize = { x = 1920, y = 1080 };
+            win = { x = 19, y = 829, w = 480, h = 240 };      -- the default box at 1080p, bottom left
+            chat.C.placed, chat.C.screen = true, nil;
+            chat.draw(1.0); chat.draw(1.0);
+            io.DisplaySize = { x = 1280, y = 720 };
+            chat.draw(1.0); chat.draw(1.0);
+            eq(win.x, 19, 'its left edge stays');
+            eq(1080 - (829 + 240) == 720 - (win.y + win.h), true, 'its gap to the bottom stays');
+            onScreen('1080p to 720p');
+            -- at the bottom right, then a smaller screen: its gap to the right edge stays
+            io.DisplaySize = { x = 1920, y = 1080 };
+            chat.draw(1.0);
+            win = { x = 1400, y = 800, w = 480, h = 240 };
+            chat.draw(1.0); chat.draw(1.0);
+            io.DisplaySize = { x = 1024, y = 768 };
+            chat.draw(1.0); chat.draw(1.0);
+            eq(1024 - (win.x + win.w), 1920 - (1400 + 480), 'its gap to the right edge stays');
+            onScreen('bottom right to 1024x768');
+
+            -- dragged off the edge: left there while held, back on once let go
+            down = true;
+            win.x = 900;
+            chat.draw(1.0);
+            eq(win.x, 900, 'held: where the mouse has it');
+            down = false;
+            chat.draw(1.0); chat.draw(1.0);
+            onScreen('let go');
+
+            -- its kept place, from a bigger screen: moved to this one on load
+            settings.box = { x = 1900, y = 1100, w = 640, h = 320, sw = 2560, sh = 1440, f = chat.C.lastF };
+            io.DisplaySize = { x = 1280, y = 720 };
+            win = { x = 1900, y = 1100, w = 640, h = 320 };
+            chat.C.fresh, chat.C.placed, chat.C.screen = false, nil, nil;
+            chat.draw(1.0); chat.draw(1.0);
+            eq(1280 - (win.x + win.w), 2560 - (1900 + 640), 'kept by its anchor: its gap to the right edge');
+            eq(720 - (win.y + win.h), 1440 - (1100 + 320), 'and to the bottom');
+            onScreen('kept place from 1440p');
+        end);
+    end);
+    ImGuiCond_FirstUseEver = first;
+    chat.C.fresh, chat.C.placed, chat.C.screen = keep.fresh, keep.placed, keep.screen;
+    settings.box = keep.box;
+    chat.C.setBox, chat.C.lastBox = nil, nil;
+    if not ok then error(err, 0); end
+end);
+
 return results;

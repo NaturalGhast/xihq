@@ -716,6 +716,10 @@ local function drawHud(def, st, sw, sh)
     elseif not ed and M.sizeHeld() then   -- a size being dragged: where it will settle, nothing stored yet
         x, y = M.liveXY(def, st, sw, sh);
     end
+    -- drawn on the screen whatever was stored (another client's, a smaller screen before reanchor had a size
+    -- to go from); the place itself is left as it is
+    x = math.max(0, math.min(x, math.floor(sw - w)));
+    y = math.max(0, math.min(y, math.floor(sh - h)));
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;

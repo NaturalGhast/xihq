@@ -11896,4 +11896,47 @@ test('an unsupported menu\'s capture: none of XIHQ drawn for its frames (the gam
     if not was then wm.close('menuicons'); end
 end);
 
+test('every HUD element and window is drawn on the screen: a place stored off it, a smaller screen', function ()
+    local wm = ui.wm;
+    local realIO = imgui.GetIO;
+    local io = { DisplaySize = { x = 1280, y = 720 }, WantCaptureMouse = false, WantTextInput = false };
+    local theme = require('modules.ui.theme');
+    local party, items = wm.state('party'), wm.state('inventory');
+    local keep = { party.x, party.y, party.open, items.x, items.y, items.open, S.placed_sw, S.placed_sh };
+    local ok, err = pcall(function ()
+        rawset(imgui, 'GetIO', function () return io; end);
+        -- stored at 4K by another client (no screen to go from yet): drawn on this one, the place left as it is
+        party.x, party.y, party.open = 3200, 1900, true;
+        S.placed_sw, S.placed_sh = nil, nil;
+        frames(1);
+        noErrors();
+        local i = wm.hudInfo.party;
+        eq(i.x >= 0 and i.y >= 0 and i.x + i.w <= 1280 and i.y + i.h <= 720, true,
+            ('the party list on the 1280x720 screen (%d,%d)'):format(i.x, i.y));
+        -- a window placed off a 1024x768 screen: moved onto it
+        io.DisplaySize = { x = 1024, y = 768 };
+        items.x, items.y, items.open = 1500, 1000, true;
+        frames(2);
+        noErrors();
+        local d = wm.defs.inventory;
+        local w = (rawget(items, 'w') or d.w) * theme.s;
+        eq(items.x + math.min(w, 1024) <= 1024 and items.y >= 0 and items.y < 768, true,
+            ('the window on the 1024x768 screen (%d,%d)'):format(items.x, items.y));
+        -- the screen gets smaller: the HUD placed by its anchor, on the screen
+        io.DisplaySize = { x = 1920, y = 1080 };
+        party.x, party.y = 1700, 900;
+        frames(1);
+        io.DisplaySize = { x = 1280, y = 720 };
+        frames(1);
+        noErrors();
+        i = wm.hudInfo.party;
+        eq(i.x + i.w <= 1280 and i.y + i.h <= 720, true, 'after the change too');
+    end);
+    rawset(imgui, 'GetIO', realIO);
+    party.x, party.y, party.open, items.x, items.y, items.open, S.placed_sw, S.placed_sh =
+        keep[1], keep[2], keep[3], keep[4], keep[5], keep[6], keep[7], keep[8];
+    frames(1);
+    if not ok then error(err, 0); end
+end);
+
 return results;

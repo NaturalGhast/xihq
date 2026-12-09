@@ -1973,6 +1973,89 @@ function M.defaultBox(f, sw, sh)
     return { x = x, y = y, w = w, h = h };
 end
 
+---A box made to fit a sw x sh screen: no bigger than it, and all on it. A new table, whole pixels.
+function M.fitBox(b, sw, sh)
+    local w, h = math.min(math.floor(b.w + 0.5), math.floor(sw)), math.min(math.floor(b.h + 0.5), math.floor(sh));
+    local x = math.max(0, math.min(math.floor(b.x + 0.5), math.floor(sw) - w));
+    local y = math.max(0, math.min(math.floor(b.y + 0.5), math.floor(sh) - h));
+    return { x = x, y = y, w = w, h = h };
+end
+
+local function differs(a, b)
+    return math.abs(a.x - b.x) > 0.5 or math.abs(a.y - b.y) > 0.5 or math.abs(a.w - b.w) > 0.5 or math.abs(a.h - b.h) > 0.5;
+end
+
+-- One axis of a box kept where it is anchored when the screen changes, as XIHQ's windows are (modules/ui/wm):
+-- in the left third its left edge stays, in the right third its gap to the right edge, in the middle its centre.
+local function anchorAxis(p0, w0, n0, w1, n1)
+    local c = p0 + w0 / 2;
+    if c < n0 / 3 then return p0; end
+    if c > n0 * 2 / 3 then return n1 - (n0 - (p0 + w0)) - w1; end
+    return c * n1 / n0 - w1 / 2;
+end
+
+---Box b, from a w0 x h0 screen at size factor f0, for a sw x sh screen at f: resized with the size factor, kept by
+---its anchor, and fitted.
+function M.moveBox(b, w0, h0, f0, sw, sh, f)
+    local r = (f0 and f0 > 0 and f and f > 0) and f / f0 or 1;
+    local w, h = b.w * r, b.h * r;
+    local x, y = b.x, b.y;
+    if w0 and h0 and w0 > 0 and h0 > 0 then
+        x, y = anchorAxis(b.x, b.w, w0, w, sw), anchorAxis(b.y, b.h, h0, h, sh);
+    end
+    return M.fitBox({ x = x, y = y, w = w, h = h }, sw, sh);
+end
+
+-- The window's place is kept per character in its settings (S.box: x, y, w, h and the screen and size factor
+-- it was at), not left to ImGui's imgui.ini, which every character and both of the launcher's clients share:
+-- a character on a smaller screen got another's place, below the bottom of its own.
+
+---Where the window must go this frame (a box; nil: where it is): the first frame for a character (its own
+---place, moved to this screen; a new character's: the default box), a change of screen (kept by its anchor),
+---and once let go, back on the screen if any of it is off.
+function M.placeFor(f, sw, sh)
+    if not (sw and sh and sw > 0 and sh > 0) then return nil; end
+    local was = C.screen;
+    C.screen = { sw, sh };
+    if not C.placed then
+        C.placed = true;
+        local b = S and rawget(S, 'box');
+        if type(b) == 'table' and tonumber(b.x) and tonumber(b.y) and tonumber(b.w) and tonumber(b.h) then
+            return M.moveBox(b, tonumber(b.sw), tonumber(b.sh), tonumber(b.f), sw, sh, f);
+        end
+        if C.fresh then return M.defaultBox(f, sw, sh); end
+        return nil;   -- from before XIHQ kept it: ImGui's place, put on the screen once drawn (below)
+    end
+    local b = C.lastBox;
+    if not b then return nil; end
+    local sb = C.setBox;   -- one already asked for (a size change, HUD Layout): moved from there
+    if was and (was[1] ~= sw or was[2] ~= sh) then
+        local src = sb and { x = sb.x, y = sb.y, w = sb.w or b.w, h = sb.h or b.h } or b;
+        return M.moveBox(src, was[1], was[2], nil, sw, sh, nil);
+    end
+    if sb or imgui.IsMouseDown(0) then return nil; end
+    local nb = M.fitBox(b, sw, sh);
+    if differs(nb, b) then return nb; end
+    return nil;
+end
+
+---After drawing: the window's place kept in the settings once it has settled (let go, nothing pending).
+function M.keepPlace(f, sw, sh)
+    local b = C.lastBox;
+    if not (S and b and C.placed) or C.setBox or C.resize or imgui.IsMouseDown(0) then return false; end
+    local kept = rawget(S, 'box');
+    local now = { x = math.floor(b.x + 0.5), y = math.floor(b.y + 0.5), w = math.floor(b.w + 0.5),
+        h = math.floor(b.h + 0.5) };
+    if type(kept) == 'table' and tonumber(kept.x) and not differs(now, {
+        x = tonumber(kept.x), y = tonumber(kept.y), w = tonumber(kept.w) or 0, h = tonumber(kept.h) or 0 })
+        and kept.sw == sw and kept.sh == sh then
+        return false;
+    end
+    S.box = { x = now.x, y = now.y, w = now.w, h = now.h, sw = sw, sh = sh, f = f };
+    if save then pcall(save); end
+    return true;
+end
+
 ---Back to the default size and place (the settings' Default). The log shows again at that size later too.
 function M.resetBox()
     local io = imgui.GetIO();
@@ -2035,6 +2118,9 @@ local function drawSplit(n, tab, fontSize, k, sw, sh, flags)
         imgui.SetNextWindowPos({ math.max(0, math.min(b.x, sw - w)), math.max(0, math.min(b.y, sh - h)) }, ImGuiCond_Always);
         imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
         ws.placed = true;
+    elseif ws.lastBox and not ws.setBox and not imgui.IsMouseDown(0) then
+        local nb = M.fitBox(ws.lastBox, sw, sh);
+        if differs(nb, ws.lastBox) then ws.setBox = nb; end
     end
     if ws.setBox then
         local b = ws.setBox;
@@ -2172,6 +2258,8 @@ function M.draw(scale)
     local foot = footH(k);
     local minH = S.log_hidden and foot or foot + 80 * k;
     local home = M.defaultBox(f, sw, sh);
+    local fix = M.placeFor(f, sw, sh);
+    if fix then C.setBox = fix; end
     imgui.SetNextWindowPos({ home.x, home.y }, ImGuiCond_FirstUseEver);
     imgui.SetNextWindowSize({ home.w, home.h }, ImGuiCond_FirstUseEver);
     -- hiding or showing the log: the window's bottom (the line and tabs) stays put
@@ -2269,6 +2357,7 @@ function M.draw(scale)
     -- tabs in windows of their own
     local okS, errS = true, nil;
     if okWin then okS, errS = pcall(drawSplits, fontSize, k, sw, sh, flags, f); end
+    if okWin then pcall(M.keepPlace, f, sw, sh); end
     imgui.PopStyleColor(3);
     imgui.PopStyleVar(2);
     if pushed then imgui.PopFont(); end
@@ -2311,6 +2400,7 @@ end
 
 function M.init(settings, saveFn)
     S, save = settings, saveFn;
+    C.fresh, C.placed = rawget(S, 'ts_ffxiv') == nil, nil;   -- a character with no settings yet: the default box
     migrate();
     C.store = Store.new(S.keep_lines);
     C.state.channel = S.channel or 'say';
@@ -2322,7 +2412,9 @@ end
 
 ---Settings changed (character switch or reload).
 function M.settingsChanged(settings)
+    local was = S;
     S = settings;
+    if S ~= was then C.fresh, C.placed = rawget(S, 'ts_ffxiv') == nil, nil; end   -- another character: its own place
     migrate();
     C.sel = nil;
     C.colorCache = {};
