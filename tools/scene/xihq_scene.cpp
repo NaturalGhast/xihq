@@ -389,6 +389,191 @@ void drawGuarded() {
     }
 }
 
+// ---------------------------------------------------------------- the readback test (step 0 for balloons)
+// Can the depth be asked, per point, what hides it? Each probe point is drawn as a 2x2 pixel, depth-tested,
+// into a render target of XIHQ's own (the game's depth kept bound), every kRbEvery scene draws; kRbLag draws
+// later those pixels are copied to system memory (CopyRects) and read. Times each step. A test only.
+
+#pragma pack(push, 4)
+struct XsRb {
+    uint32_t cycles, drawn, copied, fails, failStep, lastHr;
+    float drawAvgMs, drawMaxMs, copyAvgMs, copyMaxMs, lockAvgMs, lockMaxMs;
+    uint32_t rtW, rtH, rtFormat, msType, n;
+    uint32_t onScreen[16], seen[16];
+};
+#pragma pack(pop)
+constexpr int kRbMax = 16;
+constexpr uint32_t kRbEvery = 8, kRbLag = 2;
+float g_rbP[kRbMax][3];
+volatile LONG g_rbN = 0;
+XsRb g_rb = {};
+IDirect3DTexture8* g_rbTex = nullptr;
+IDirect3DSurface8* g_rbRt = nullptr;
+IDirect3DSurface8* g_rbSys = nullptr;
+RECT g_rbRect[kRbMax];
+bool g_rbOn[kRbMax];
+int g_rbPendN = 0;
+uint32_t g_rbTick = 0;
+bool g_rbPending = false;
+double g_rbDraw = 0, g_rbCopy = 0, g_rbLock = 0;
+uint32_t g_rbCopyN = 0;
+
+void rbRelease() {
+    if (g_rbSys) { g_rbSys->Release(); g_rbSys = nullptr; }
+    if (g_rbRt) { g_rbRt->Release(); g_rbRt = nullptr; }
+    if (g_rbTex) { g_rbTex->Release(); g_rbTex = nullptr; }
+    g_rbPending = false;
+}
+
+double msSince(const LARGE_INTEGER& t0) {
+    LARGE_INTEGER t1;
+    QueryPerformanceCounter(&t1);
+    return (t1.QuadPart - t0.QuadPart) * 1000.0 / g_freq.QuadPart;
+}
+
+int rbFail(int step, HRESULT hr) {
+    ++g_rb.fails; g_rb.failStep = (uint32_t)step; g_rb.lastHr = (uint32_t)hr;
+    return step;
+}
+
+// the probes drawn into XIHQ's own target with the game's depth: 0, or the step that failed
+int rbDraw() {
+    IDirect3DDevice8* d = g_dev;
+    LARGE_INTEGER t0;
+    QueryPerformanceCounter(&t0);
+    D3DMATRIX view, proj;
+    D3DVIEWPORT8 port;
+    if (FAILED(d->GetTransform(D3DTS_VIEW, &view)) || FAILED(d->GetTransform(D3DTS_PROJECTION, &proj))
+        || FAILED(d->GetViewport(&port))) return rbFail(1, 0);
+    IDirect3DSurface8 *oldRt = nullptr, *ds = nullptr;
+    HRESULT hr = d->GetRenderTarget(&oldRt);
+    if (FAILED(hr) || !oldRt) return rbFail(1, hr);
+    hr = d->GetDepthStencilSurface(&ds);
+    if (FAILED(hr) || !ds) { oldRt->Release(); return rbFail(1, hr); }
+    D3DSURFACE_DESC dd = {};
+    ds->GetDesc(&dd);
+    g_rb.msType = (uint32_t)dd.MultiSampleType;
+    if (dd.MultiSampleType != D3DMULTISAMPLE_NONE) { oldRt->Release(); ds->Release(); return rbFail(8, 0); }
+    if (g_rbTex && (g_rb.rtW != dd.Width || g_rb.rtH != dd.Height)) rbRelease();
+    if (!g_rbTex) {
+        hr = d->CreateTexture(dd.Width, dd.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_rbTex);
+        if (FAILED(hr)) hr = d->CreateTexture(dd.Width, dd.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8,
+            D3DPOOL_DEFAULT, &g_rbTex);
+        if (FAILED(hr) || !g_rbTex) { g_rbTex = nullptr; oldRt->Release(); ds->Release(); return rbFail(2, hr); }
+        g_rbTex->GetSurfaceLevel(0, &g_rbRt);
+        D3DSURFACE_DESC rd = {};
+        if (g_rbRt) g_rbRt->GetDesc(&rd);
+        g_rb.rtW = dd.Width; g_rb.rtH = dd.Height; g_rb.rtFormat = (uint32_t)rd.Format;
+        hr = d->CreateImageSurface(kRbMax * 2, 2, rd.Format, &g_rbSys);
+        if (FAILED(hr) || !g_rbSys) { g_rbSys = nullptr; rbRelease(); oldRt->Release(); ds->Release(); return rbFail(3, hr); }
+    }
+    // where each probe falls, and how deep
+    xs::Mat vp = xs::mul(*(const xs::Mat*)&view, *(const xs::Mat*)&proj);
+    int n = (int)g_rbN;
+    if (n > kRbMax) n = kRbMax;
+    float pz[kRbMax], prhw[kRbMax];
+    D3DRECT clr[kRbMax];
+    int nc = 0;
+    for (int i = 0; i < n; ++i) {
+        g_rbOn[i] = false;
+        xs::ClipV c = xs::toClip(vp, g_rbP[i][0], g_rbP[i][1], g_rbP[i][2], 0xFFFFFFFF, 0, 0);
+        xs::ScreenV sv;
+        if (c.z < 0 || !xs::toScreen(c, (float)port.X, (float)port.Y, (float)port.Width, (float)port.Height, sv)) continue;
+        LONG x = (LONG)sv.x, y = (LONG)sv.y;
+        if (x < (LONG)port.X || y < (LONG)port.Y || x + 2 > (LONG)(port.X + port.Width) || y + 2 > (LONG)(port.Y + port.Height)) continue;
+        g_rbOn[i] = true;
+        g_rbRect[i] = { x, y, x + 2, y + 2 };
+        pz[i] = sv.z; prhw[i] = sv.rhw;
+        clr[nc++] = { x, y, x + 2, y + 2 };
+    }
+    hr = d->SetRenderTarget(g_rbRt, ds);
+    if (FAILED(hr)) { oldRt->Release(); ds->Release(); return rbFail(4, hr); }
+    d->SetViewport(&port);
+    if (nc) d->Clear(nc, clr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+    Saved sv;
+    save(d, sv);
+    common(d);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+    d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    d->SetTexture(0, nullptr);
+    d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2);
+    d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+    for (int i = 0; i < n; ++i) {
+        if (!g_rbOn[i]) continue;
+        const RECT& r = g_rbRect[i];
+        float x0 = (float)r.left, y0 = (float)r.top, x1 = (float)r.right, y1 = (float)r.bottom;
+        xs::ScreenV q[6] = {
+            { x0, y0, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 }, { x1, y0, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 },
+            { x1, y1, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 }, { x0, y0, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 },
+            { x1, y1, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 }, { x0, y1, pz[i], prhw[i], 0xFFFFFFFF, 0, 0 } };
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, q, sizeof(xs::ScreenV));
+    }
+    restore(d, sv);
+    hr = d->SetRenderTarget(oldRt, ds);
+    d->SetViewport(&port);
+    oldRt->Release(); ds->Release();
+    if (FAILED(hr)) return rbFail(9, hr);   // (the game's own target not put back)
+    double ms = msSince(t0);
+    g_rbDraw += ms; if (ms > g_rb.drawMaxMs) g_rb.drawMaxMs = (float)ms;
+    ++g_rb.drawn;
+    g_rbPendN = n;
+    g_rbPending = true;
+    return 0;
+}
+
+// those pixels copied to system memory and read: 0, or the step that failed
+int rbRead() {
+    IDirect3DDevice8* d = g_dev;
+    g_rbPending = false;
+    RECT src[kRbMax];
+    POINT dst[kRbMax];
+    int idx[kRbMax], k = 0;
+    for (int i = 0; i < g_rbPendN; ++i) {
+        if (!g_rbOn[i]) continue;
+        src[k] = g_rbRect[i]; dst[k] = { k * 2, 0 }; idx[k] = i; ++k;
+        ++g_rb.onScreen[i];
+    }
+    ++g_rb.cycles;
+    if (k == 0) return 0;
+    LARGE_INTEGER t0;
+    QueryPerformanceCounter(&t0);
+    ++g_rbCopyN;
+    HRESULT hr = d->CopyRects(g_rbRt, src, k, g_rbSys, dst);
+    double ms = msSince(t0);
+    g_rbCopy += ms; if (ms > g_rb.copyMaxMs) g_rb.copyMaxMs = (float)ms;
+    if (FAILED(hr)) return rbFail(5, hr);
+    QueryPerformanceCounter(&t0);
+    D3DLOCKED_RECT lr = {};
+    hr = g_rbSys->LockRect(&lr, nullptr, D3DLOCK_READONLY);
+    ms = msSince(t0);
+    g_rbLock += ms; if (ms > g_rb.lockMaxMs) g_rb.lockMaxMs = (float)ms;
+    if (FAILED(hr) || !lr.pBits) return rbFail(6, hr);
+    for (int j = 0; j < k; ++j) {
+        bool lit = false;
+        for (int yy = 0; yy < 2; ++yy)
+            for (int xx = 0; xx < 2; ++xx) {
+                const uint32_t* row = (const uint32_t*)((const char*)lr.pBits + yy * lr.Pitch);
+                if (row[j * 2 + xx] & 0x00FFFFFF) lit = true;
+            }
+        if (lit) ++g_rb.seen[idx[j]];
+    }
+    g_rbSys->UnlockRect();
+    ++g_rb.copied;
+    return 0;
+}
+
+void rbStep() {
+    if (g_rbN <= 0) { if (g_rbTex || g_rbSys) rbRelease(); return; }
+    if (g_rb.failStep) return;   // (stopped at the first failure; the log says where)
+    ++g_rbTick;
+    __try {
+        if (g_rbPending && g_rbTick % kRbEvery == kRbLag) rbRead();
+        else if (!g_rbPending && g_rbTick % kRbEvery == 0) rbDraw();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { rbFail(7, 0); }
+}
+
 void __cdecl scene(void*) {
     InterlockedIncrement(&g_inflight);
     ++g_st.calls;
@@ -403,6 +588,7 @@ void __cdecl scene(void*) {
         g_costSum += ms; ++g_costN;
         if (ms > g_costMax) g_costMax = ms;
     }
+    if (g_dev && (g_rbN > 0 || g_rbTex || g_rbSys)) rbStep();
     InterlockedDecrement(&g_inflight);
 }
 
@@ -426,6 +612,8 @@ __declspec(dllexport) void __cdecl xs_stop() {
     if (g_data) g_data->cb = nullptr;
     for (int i = 0; i < 1000 && InterlockedCompareExchange(&g_inflight, 0, 0) != 0; ++i) Sleep(1);
     g_nb = 0;
+    g_rbN = 0;
+    __try { rbRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (g_hook == HOOK_ON) g_hook = HOOK_NONE;
 }
 
@@ -449,6 +637,28 @@ __declspec(dllexport) void __cdecl xs_stats(XsStats* out) {
     g_st.costMaxMs = (float)g_costMax;
     *out = g_st;
     g_costSum = 0; g_costMax = 0; g_costN = 0;
+}
+
+// The readback test: probe points (x, height, north; Direct3D's order), n of them (at most 16); 0 stops it and
+// frees its target. A new set clears the counts when reset is 1.
+__declspec(dllexport) int __cdecl xs_rbtest(const float* pts, int n, int reset) {
+    if (n < 0) n = 0;
+    if (n > kRbMax) n = kRbMax;
+    if (reset) {
+        g_rb = {}; g_rbDraw = g_rbCopy = g_rbLock = 0; g_rbCopyN = 0; g_rbTick = 0; g_rbPending = false;
+    }
+    if (n && pts) memcpy(g_rbP, pts, sizeof(float) * 3 * n);
+    g_rbN = n;
+    g_rb.n = (uint32_t)n;
+    return n;
+}
+
+__declspec(dllexport) void __cdecl xs_rbstats(XsRb* out) {
+    XsRb r = g_rb;
+    r.drawAvgMs = r.drawn ? (float)(g_rbDraw / r.drawn) : 0.0f;
+    r.copyAvgMs = g_rbCopyN ? (float)(g_rbCopy / g_rbCopyN) : 0.0f;
+    r.lockAvgMs = r.copied ? (float)(g_rbLock / r.copied) : 0.0f;
+    *out = r;
 }
 
 __declspec(dllexport) int __cdecl xs_status(char* buf, int len) {
