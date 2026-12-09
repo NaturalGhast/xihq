@@ -1,5 +1,5 @@
 char Natghast
-log pad in windows: Main Menu by D-pad, settings pages by L1/R1, a menu by X (/xihq debug on first)
+log pad in windows: Main Menu by D-pad, settings pages by L1/R1, a menu by X (run it once XIHQ has settled after a load)
 pad select 0.2
 waitfor 3 padon yes
 pad start 0.2
@@ -24,7 +24,8 @@ pad b 0.2
 waitfor 2 window xihqconfig closed
 pad l1+y 0.25
 waitfor 2 window actions open
-pad down 0.15
+log Actions opens on its categories (left): right goes into the actions list
+pad right 0.15
 pad x 0.2
 waitfor 2 popup open
 state
