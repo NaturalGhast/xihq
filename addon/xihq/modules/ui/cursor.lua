@@ -218,6 +218,49 @@ M.REHIDE = 1.0;           -- seconds: hidden again this soon after being shown, 
 M.gameHides = false;      -- the game hides it (following, auto-run): left hidden until seen shown again
 M.padHidden = false;      -- the pad's B hid it (nothing left to cancel): until the mouse moves or clicks
 
+-- One cursor, steadily: whose it is (M.owner: 'xihq', its own drawn and Windows' hidden, or 'windows', Windows'
+-- or the game's) changes at once, unless it changed in the last M.CALM seconds: then only once asked for M.STEADY
+-- seconds in a row. Something that flips frame to frame (a game menu read on and off, Windows' cursor shown and
+-- hidden) never gives two cursors taking turns (a tester on the live game: "oscillating between two mice").
+M.owner, M.ownerAt, M.ownerWant, M.ownerSince = 'windows', nil, nil, nil;
+M.CALM, M.STEADY = 1.0, 0.3;
+-- Windows' cursor shown again by someone (the game) M.CONTEST_N times in M.CONTEST_S seconds while XIHQ hides it:
+-- the game keeps showing its own, so XIHQ gives way for M.YIELD seconds (no hiding, nothing of its own drawn over
+-- the world) rather than the two taking turns.
+M.CONTEST_N, M.CONTEST_S, M.YIELD = 4, 1.0, 30;
+M.reshows, M.yieldUntil = {}, nil;
+
+---Whether the cursor may be `to`'s now (and it is, then): see M.owner.
+function M.settle(to, immediate)
+    if to == M.owner then M.ownerWant = nil; return true; end
+    local now = M.sys.now();
+    local calm = not M.ownerAt or now - M.ownerAt >= M.CALM;
+    if not (immediate or calm) then
+        if M.ownerWant ~= to then M.ownerWant, M.ownerSince = to, now; return false; end
+        if now - M.ownerSince < M.STEADY then return false; end
+    end
+    M.owner, M.ownerAt, M.ownerWant = to, now, nil;
+    return true;
+end
+
+-- Windows' shown again while XIHQ hid it: counted; often enough, XIHQ gives way (M.YIELD).
+local function reshown()
+    local now = M.sys.now();
+    local list = M.reshows;
+    list[#list + 1] = now;
+    while #list > 0 and now - list[1] > M.CONTEST_S do table.remove(list, 1); end
+    if #list >= M.CONTEST_N then
+        M.reshows, M.yieldUntil = {}, now + M.YIELD;
+        debug.log("cursor: Windows' shown again %d times in %.1f s while XIHQ hid it: the game's own, for %d s",
+            M.CONTEST_N, M.CONTEST_S, M.YIELD);
+    end
+end
+
+---True while XIHQ gives way to the game's cursor (it kept showing Windows').
+function M.yielding()
+    return M.yieldUntil ~= nil and M.sys.now() < M.yieldUntil;
+end
+
 local function inFront()
     if not M.sys.front then return true; end
     local ok, f = pcall(M.sys.front);
@@ -262,6 +305,7 @@ function M.apply()
             -- Alt-Tab then left it hidden over the game until a click (a tester, 2026-12-08)
             local c = M.sys.show(false); M.sys.show(true);   -- the count, unchanged (never crosses 0 while hidden)
             if c + 1 < 0 then return; end
+            reshown();
         end
         M.hid = false;                                      -- (shown again by someone: the camera's look ending)
         if not M.sys.showing() then return; end
@@ -343,6 +387,7 @@ function M.normalize(say)
     local okB, before = pcall(M.state);
     debug.log('cursor: before %s', tostring(before));
     M.want, M.hid, M.fixNext, M.hidSince, M.gameHides, M.fixedAt = false, false, true, nil, false, nil;
+    M.owner, M.ownerAt, M.ownerWant, M.reshows, M.yieldUntil = 'windows', nil, nil, {}, nil;
     pcall(countToZero);
     pcall(ffi.C.xihq_cur_ClipCursor, nil);
     pcall(arrowIfNone);
@@ -761,7 +806,9 @@ local function asked(S)
     if not x or not y then return false; end
     -- Windows' hidden meanwhile; already hidden by the game (the live game, plain D3D8), XIV's is drawn all the
     -- same: left out then, nothing at all showed over a menu's rows (a tester, HUD Layout's menu, 2026-12-09)
+    if M.yielding() then return false; end   -- the game's own showing: no hand over it
     hideOs();
+    M.owner, M.ownerAt, M.ownerWant = 'xihq', M.owner == 'xihq' and M.ownerAt or M.sys.now(), nil;
     M.drawCursor(imgui.GetForegroundDrawList(), a.kind, x, y, M.size(S));
     M.saidAsked(a.kind, "in place of Windows'");
     return true;
@@ -815,50 +862,67 @@ frame = function (S)
     M.saidAsked(nil);
     if not inFront() then
         setKind(nil, nil, 'window in the background');
+        M.settle('windows', true);
         M.release();
         if M.wasFront ~= false then M.toBackground(); end
         return;
     end
     M.wasFront = true;
     local hover, own = M.on(S), M.own(S);
-    if not hover and not own then setKind(nil, nil, 'off'); M.release(); return; end
+    if not hover and not own then setKind(nil, nil, 'off'); M.settle('windows', true); M.release(); return; end
     local io = imgui.GetIO();
-    if not io or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.release(); return; end
+    if not io or io.MouseDrawCursor then setKind(nil, nil, 'a window'); M.settle('windows', true); M.release(); return; end
     local x, y = imgui.GetMousePos();
     if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
     local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
-    local onScreen = x and y and x >= 0 and y >= 0 and x < sw and y < sh;
+    if not x or not y or x < 0 or y < 0 or x >= sw or y >= sh then
+        setKind(nil, nil, 'off the window'); M.settle('windows', true); M.release(); return;
+    end
+    local now = M.sys.now();
+    if windowsShows() then M.shownAt = now; end
+    local function draw(kind) M.drawCursor(imgui.GetForegroundDrawList(), kind, x, y, M.size(S)); end
+    -- Windows' (the game's). Over a XIHQ window (overXihq), where the game hid it a while, XIHQ draws one all the
+    -- same, of the shape ImGui asks for (Windows' not hidden by XIHQ for it): over its own windows a cursor shows.
+    local function asWindows(why, overXihq)
+        if why then setKind(nil, nil, why); end
+        M.release();
+        if overXihq and not M.hid and not windowsShows() and now - (M.shownAt or -1e9) >= M.STEADY then
+            local shape = M.imguiShape();
+            if shape then draw(shape); end
+        end
+    end
+    -- XIHQ's: Windows' hidden, its own drawn (the game's, ui.game_cursor: where the game hid it, hidden it stays)
+    local function asXihq(kind)
+        M.lastKind = kind;
+        if not hideOs() and not own then return; end
+        local dl = imgui.GetForegroundDrawList();
+        local vc = package.loaded['modules.pad.vcursor'];   -- (the pad's cursor on: XIV's hand for the arrow)
+        if kind == 'arrow' and vc and vc.hand and vc.hand(dl, x, y, M.size(S)) then return; end
+        M.drawCursor(dl, kind, x, y, M.size(S));
+    end
+    local function toWindows(why, immediate, overXihq)
+        if M.settle('windows', immediate) then asWindows(why, overXihq); else asXihq(M.lastKind or 'arrow'); end
+    end
+    local function toXihq(kind)
+        if M.settle('xihq', false) then asXihq(kind); else asWindows(nil, io.WantCaptureMouse); end
+    end
+    if M.yielding() then toWindows("the game's own (it kept showing Windows')", true, io.WantCaptureMouse); return; end
     local busy = M.sys.busy();
     if busy then
-        setKind(nil, nil, busy);
-        M.release();
-        -- the game's (a game menu, an event, a button held): over a XIHQ window, a drag on one included, one is drawn
-        -- where the game hid Windows' all the same
-        if onScreen and io.WantCaptureMouse and busy ~= 'not in the world' and busy ~= 'looking'
-            and not M.hid and not windowsShows() then
-            local shape = M.imguiShape();
-            if shape then M.drawCursor(imgui.GetForegroundDrawList(), shape, x, y, M.size(S)); end
-        end
+        -- the game's (a game menu, an event, a button held); at once out of the world or turning the camera
+        local now_ = busy == 'not in the world' or busy == 'looking';
+        toWindows(busy, now_, io.WantCaptureMouse and not now_);
         return;
     end
-    if not onScreen then setKind(nil, nil, 'off the window'); M.release(); return; end
     local kind;
     if io.WantCaptureMouse then
         -- over a XIHQ window: XIHQ's arrow while ImGui asks for the arrow; its other shapes (and the arrow with
-        -- ui.game_cursor) are Windows'. Where the game hid Windows' cursor, XIHQ draws one all the same: over its
-        -- own windows a cursor always shows
+        -- ui.game_cursor) are Windows', or drawn by XIHQ where the game hid that (asWindows)
         setKind(nil, nil, 'a window');
-        if not (own and imguiArrow()) then
-            M.release();
-            if not M.hid and windowsShows() then return; end
-            local shape = M.imguiShape();
-            if shape then M.drawCursor(imgui.GetForegroundDrawList(), shape, x, y, M.size(S)); end
-            return;
-        end
+        if not (own and imguiArrow()) then toWindows('a window', false, true); return; end
         kind = 'arrow';
     else
         if hover then
-            local now = M.sys.now();
             if x ~= last.x or y ~= last.y or now - last.at >= M.PICK_EVERY then
                 last.x, last.y, last.at = x, y, now;
                 local ok, k, idx = pcall(M.under, x, y);
@@ -870,14 +934,10 @@ frame = function (S)
         end
         kind = M.kind or (own and 'arrow' or nil);
     end
-    if not kind then M.release(); return; end
+    if not kind then toWindows('nothing there', false, false); return; end
     -- XIHQ's own cursor: drawn whatever the game did with Windows' (a stock client may hide it, or give it no
-    -- shape). The game's (ui.game_cursor): where the game hid it itself, hidden it stays.
-    if not hideOs() and not own then return; end
-    local dl = imgui.GetForegroundDrawList();
-    local vc = package.loaded['modules.pad.vcursor'];   -- (the pad's cursor on: XIV's hand for the arrow)
-    if kind == 'arrow' and vc and vc.hand and vc.hand(dl, x, y, M.size(S)) then return; end
-    M.drawCursor(dl, kind, x, y, M.size(S));
+    -- shape)
+    toXihq(kind);
 end
 
 ---XIHQ going (unload) or off: Windows' cursor back.

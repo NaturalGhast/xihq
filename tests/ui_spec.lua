@@ -7731,6 +7731,7 @@ end);
 test("cursor: over an open XIHQ window, XIHQ's arrow and ImGui's don't take turns each frame", function ()
     local imgui = require('imgui');
     local cursor = require('modules.ui.cursor');
+    local calmWas = cursor.CALM; cursor.CALM = 0;   -- (owner changes at once: held changes have their own test)
     local saved = { GetIO = rawget(imgui, 'GetIO'), GetMousePos = rawget(imgui, 'GetMousePos'),
         GetForegroundDrawList = rawget(imgui, 'GetForegroundDrawList'), GetMouseCursor = rawget(imgui, 'GetMouseCursor') };
     local io = { DisplaySize = { x = 1920, y = 1080 }, WantCaptureMouse = true, MouseDrawCursor = false };
@@ -7791,6 +7792,7 @@ test("cursor: over an open XIHQ window, XIHQ's arrow and ImGui's don't take turn
     cursor.sys = sysWas;
     choice.cursorShown, ui.buttonHeld = shownWas, heldWas;
     for k, v in pairs(saved) do rawset(imgui, k, v); end
+    cursor.CALM = calmWas;
 end);
 
 test('hotbars: pages, as FFXIV: a bar with paging steps through the sets, its keys use the set it shows', function ()

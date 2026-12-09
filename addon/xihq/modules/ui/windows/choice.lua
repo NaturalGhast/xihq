@@ -342,9 +342,9 @@ end
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBackground or 0,
     ImGuiWindowFlags_NoSavedSettings or 0, ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoFocusOnAppearing or 0);
 
----Whether Windows is showing the mouse cursor (the game hides it once its menu cursor moves by key,
+---Whether Windows is showing the mouse cursor now (the game hides it once its menu cursor moves by key,
 ---which an answer's Up/Down taps do).
-M.cursorShown = function ()
+M.rawCursorShown = function ()
     local ok, shown = pcall(function ()
         local ci = ffi.new('XIHQ_CURSORINFO');
         ci.cbSize = ffi.sizeof(ci);
@@ -352,6 +352,23 @@ M.cursorShown = function ()
         return bit.band(ci.flags, 1) ~= 0 and ci.hCursor ~= nil;
     end);
     return not ok or shown;
+end
+
+-- Steadily: a change is taken at once, unless the last one was under CALM seconds ago; then only once it has held
+-- STEADY seconds. Read shown and hidden in turns (the game setting its cursor's shape, ImGui's taking it away
+-- while it draws its own), ImGui's cursor came and went with it: two cursors taking turns (the live game).
+M.SHOWN_CALM, M.SHOWN_STEADY = 1.0, 0.3;
+M.now = function () return os.clock(); end
+local shown = { v = nil, at = nil, want = nil, since = nil };
+M.cursorShown = function ()
+    local v, now = M.rawCursorShown() and true or false, M.now();
+    if shown.v == nil or v == shown.v then shown.v, shown.want = v, nil; return v; end
+    if shown.at and now - shown.at < M.SHOWN_CALM then
+        if shown.want ~= v then shown.want, shown.since = v, now; return shown.v; end
+        if now - shown.since < M.SHOWN_STEADY then return shown.v; end
+    end
+    shown.v, shown.at, shown.want = v, now, nil;
+    return v;
 end
 pcall(function ()
     ffi.cdef([[
