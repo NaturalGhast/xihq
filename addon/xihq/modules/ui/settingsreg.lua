@@ -437,7 +437,7 @@ add{ page = 'quests.duty', group = 'Duty List', kind = 'toggle', key = 'duty.det
 
 -- Wiki & Help -----------------------------------------------------------------------------------------------
 
-add{ page = 'help.wiki', kind = 'custom', label = 'Wiki', search = 'wiki browser site custom address',
+add{ page = 'help.wiki', kind = 'custom', label = 'Wiki', search = 'wiki site custom address',
      reset = false, show = function () return (pcall(require, 'modules.ui.wikipage')); end,
      draw = function (ctx, rows, env)
          local s = rawget(env.S, 'wiki');

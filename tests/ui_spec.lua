@@ -10304,6 +10304,14 @@ test('XIHQ Configuration: every page and a search draw; a greyed row takes no cl
         frames(1);
         imgui.IsItemClicked = realClicked;
         eq(xc.current().id, 'chat.window', 'Chat opens at Chat Window');
+        -- a pad's shoulders: the next and previous page, round the ends
+        xc.step(1);
+        eq(xc.current().id, 'chat.text', 'next page');
+        xc.go('general.xihq');
+        xc.step(-1);
+        local vis = reg.visible(xc.env());
+        eq(xc.current().id, vis[#vis].id, 'back round to the last');
+        eq(reg.find('Controller'), 'controller.main', "the pad's way in");
     end);
     imgui.IsItemClicked = realClicked;
     xc.V.find[1] = '';

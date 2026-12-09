@@ -88,7 +88,7 @@ How many quests the Duty List shows (0 to 5), and its details (off: names only).
 | Page | Settings |
 | --- | --- |
 | Wiki | Which wiki `/wiki` and the wiki buttons open in your browser (`/xihq wiki`). |
-| Help Guide | Opens the Help Guide (`/xihq guide`); the first load's welcome again. |
+| Help Guide | Opens the Help Guide (`/xihq guide`); its pictures, or links only (`/xihq guide pictures`); the first load's welcome again. |
 
 ## Updates
 

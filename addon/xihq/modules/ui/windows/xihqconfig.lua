@@ -687,6 +687,17 @@ function M.show(wm, page)
     wm.open(M.def.id);
 end
 
+---The next or previous page (dir 1 or -1) of those shown, across categories (a pad's shoulder buttons).
+function M.step(dir)
+    local pages = reg.visible(env());
+    if #pages == 0 then return; end
+    local cur, at = M.current(), 1;
+    for n, p in ipairs(pages) do if p.id == cur.id then at = n; end end
+    at = (at - 1 + (dir < 0 and -1 or 1)) % #pages + 1;
+    V.find[1] = '';
+    M.go(pages[at].id);
+end
+
 ---The page shown now (its registry entry).
 function M.current() return M.PAGES[V.page] or M.PAGES[1]; end
 
@@ -719,6 +730,8 @@ local function drawNav(x, y, w, h, pages, cats, searching)
             imgui.SetCursorScreenPos({ x0, cy });
             local rw = lx + w - x0 - 8 * s;
             local _, _, hover = W.hit(id, rw, NAV_ROW * s);
+            local okF, focused = pcall(imgui.IsItemFocused);   -- a pad has no hover: its focus shows the same
+            hover = hover or (okF and focused == true);
             if chosen then
                 if not theme.piece(dl, theme.P.rowSelect, x0, cy, x0 + rw, cy + NAV_ROW * s) then
                     dl:AddRectFilled({ x0, cy }, { x0 + rw, cy + NAV_ROW * s }, theme.u32(theme.C.select), 4 * s);
