@@ -72,6 +72,13 @@ trimmed to what shows, with `xiv\tex\pad\glyphs.lua` giving each one's size. Nam
 `tools/xivimport/src/padglyph.rs`; the add-on's `modules/ui/padglyph.lua` draws with them, and the cross
 hotbar's slot marks from the `ActionCross` interface.
 
+Gamepad mode's own interfaces are imported like the rest: `MainCross` (Start's main menu), the WXHB
+(`ActionDoubleCrossLeft`, `ActionDoubleCrossRight`), `ActionCrossEditor`, the hand (`Cursor`), the focus frame
+(`CursorRect`), `CursorLocation`, the button pill (`OperationGuide`), and the controller settings' pad pictures
+(`ConfigPadCustomize`, `ConfigPadCalibration`). For `Cursor`, `CursorRect`, `CursorLocation` and `MainCross`
+parts.lua also has their animations, `timelines` (`tools/xivimport/src/timeline.rs`: keyframes at 30 a second,
+and labels that loop them).
+
 ```
 xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
 xihq-xivimport.exe --find

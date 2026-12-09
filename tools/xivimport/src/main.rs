@@ -27,6 +27,7 @@
 mod cursors;
 mod detect;
 mod padglyph;
+mod timeline;
 mod update;
 mod vfx;
 
@@ -51,6 +52,10 @@ const DEFAULT_ADDONS: &[&str] = &[
     "LetterList", "ScenarioTree", "HudLayout", "RetainerList",
     "MiniTalk", "Talk", "BattleTalk",   // NPC speech balloons and boxes
     "TargetCursor",                     // the arrow over the target (and the lock-on ring)
+    // gamepad mode's own (docs/development.md): the main menu, the WXHB, the hand and focus frame, the button
+    // help pill, the cross hotbar's editor, and the controller settings' pad pictures
+    "MainCross", "ActionDoubleCrossLeft", "ActionDoubleCrossRight", "ActionCrossEditor", "Cursor",
+    "CursorRect", "CursorLocation", "OperationGuide", "ConfigPadCustomize", "ConfigPadCalibration",
 ];
 
 /// Icons XIHQ draws: you on the maps and the weather (ui/icon/060000), the gil coin (065000), and the main
@@ -578,7 +583,9 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
             }
             lua.push_str(" },\n");
         }
-        lua.push_str("    },\n  },\n");
+        lua.push_str("    },\n");
+        if timeline::ANIMATED.contains(&name.as_str()) { lua.push_str(&timeline::lua(&bytes)); }
+        lua.push_str("  },\n");
     }
     if found == 0 {
         return Err(format!("Nothing could be read from XIV in '{}' (is it fully installed and updated?).", game.display()));
