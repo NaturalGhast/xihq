@@ -85,22 +85,6 @@ its source). <https://github.com/redstrate/physis>, revision `bf38d280816ab07b43
 
 ## The importer's other Rust crates
 
-`tools\xihq-xivimport.exe` also contains these crates from <https://crates.io>, under the licences given. Each
-crate's licence and copyright notice are in its source; `tools/xivimport/Cargo.lock` pins the versions.
-
-- MIT or Apache-2.0: array-init, base64, bitflags, block-buffer, cfg-if, const-oid, cpufeatures, crc32fast,
-  crypto-common, digest, either, equivalent, fdeflate, flate2, getrandom, gif, half, hashbrown, http,
-  httparse, hybrid-array, indexmap, itoa, log, once_cell, percent-encoding, png, rustls-pki-types, sha2,
-  typed-path, typenum, ureq, ureq-proto, utf8-zero, weezl, windows-link, windows-sys, zeroize
-- MIT: binrw, bytes, simd-adler32, strum, zip
-- MIT, Apache-2.0 or ISC: rustls
-- Apache-2.0 and ISC: ring
-- ISC: rustls-webpki, untrusted
-- BSD 3-Clause: subtle
-- Zlib: zlib-rs
-- MIT, Zlib or Apache-2.0: bytemuck, miniz_oxide
-- BSD 2-Clause, MIT or Apache-2.0: zerocopy
-- 0BSD, MIT or Apache-2.0: adler2
-- Unlicense or MIT: memchr
-- CC0-1.0, MIT-0 or Apache-2.0: constant_time_eq
-- CDLA-Permissive-2.0: webpki-roots (Mozilla's root certificates)
+`tools\xihq-xivimport.exe` also contains Rust crates from <https://crates.io>, under MIT, Apache-2.0, ISC, BSD,
+Zlib, CDLA-Permissive-2.0 and other licences. Each crate, its licence texts and its copyright notices are in
+[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) beside this file, physis's included.

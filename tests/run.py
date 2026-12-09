@@ -72,6 +72,41 @@ def require_case() -> int:
     return bad
 
 
+def licenses() -> int:
+    """addon/xihq/THIRD-PARTY-LICENSES.txt names every crate in tools/xivimport/Cargo.lock at its locked version,
+    each one in the program with its licence section (tools/gen_licenses.py makes it)."""
+    repo = ADDON.parent.parent
+    lock = set()
+    for block in (repo / "tools" / "xivimport" / "Cargo.lock").read_text("utf-8").split("[[package]]")[1:]:
+        n = re.search(r'^name = "([^"]+)"', block, re.M)
+        v = re.search(r'^version = "([^"]+)"', block, re.M)
+        if n and v and n.group(1) != "xihq-xivimport":
+            lock.add((n.group(1), v.group(1)))
+    path = ADDON / "THIRD-PARTY-LICENSES.txt"
+    text = path.read_text("utf-8") if path.exists() else ""
+    head, _, rest = text.partition("\nOnly used to build it")
+    inside = {(n, v) for n, v in re.findall(r"^  (\S+) (\S+) \(.*\)$", head, re.M)}
+    build = {(n, v) for n, v in re.findall(r"^  (\S+) (\S+)$", rest.split("\n\n", 1)[0], re.M)}
+    bad = []
+    for n, v in sorted(lock - inside - build):
+        bad.append(f"{n} {v} is in Cargo.lock but not in the file")
+    for n, v in sorted((inside | build) - lock):
+        bad.append(f"{n} {v} is in the file but not in Cargo.lock")
+    parts = re.split(r"^-{100}$", rest, flags=re.M)   # [.., heading, text, heading, text, ..]
+    sections = {}
+    for heading, body in zip(parts[1::2], parts[2::2]):
+        m = re.match(r"\n(\S+) (\S+) \(", heading)
+        if m:
+            sections[(m.group(1), m.group(2))] = body
+    for n, v in sorted(inside):
+        if "\n== " not in sections.get((n, v), ""):
+            bad.append(f"{n} {v} has no licence section")
+    for b in bad:
+        print(f"  LICENCES {b}: run tools/gen_licenses.py")
+    print(f"third-party licences: {len(inside)} crates, {len(bad)} wrong")
+    return len(bad)
+
+
 if __name__ == "__main__":
-    failed = compile_all() + require_case() + sum(run(s) for s in SPECS)
+    failed = compile_all() + require_case() + licenses() + sum(run(s) for s in SPECS)
     sys.exit(1 if failed else 0)

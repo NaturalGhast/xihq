@@ -107,6 +107,12 @@ Each file in the zip is checked against what XI:HQ is made of, so nothing from X
 slip in. On Linux the importer is cross-built for `x86_64-pc-windows-gnu`. The scripts only make the
 zip; publishing it is up to you.
 
+The importer's Rust crates are listed, with their licence texts and copyright notices, in
+`addon/xihq/THIRD-PARTY-LICENSES.txt`, which ships in the zip. After any change to
+`tools/xivimport/Cargo.lock`, regenerate it with `.venv\Scripts\python.exe tools\gen_licenses.py` (it needs
+cargo). `tests/run.py` fails while the file and `Cargo.lock` disagree. A crate published without a licence file
+gets its repository's, kept in `tools/licenses/<crate>/`.
+
 ## Generated data
 
 The `lib/` tables below come from the server's own data and scripts. Rerun the generator when the server

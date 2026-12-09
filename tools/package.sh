@@ -110,6 +110,9 @@ bad="$(cd "$stage" && find xihq -type f | while IFS= read -r f; do
 done)"
 [ -f "$stage/xihq/xihq.lua" ] || bad="${bad}
 xihq/xihq.lua is missing"
+# the importer's crates' licences (tools/gen_licenses.py; tests/run.py checks it against Cargo.lock)
+[ -f "$stage/xihq/THIRD-PARTY-LICENSES.txt" ] || bad="${bad}
+xihq/THIRD-PARTY-LICENSES.txt is missing (the importer's licences)"
 [ -f "$stage/xihq/bin/xihq_scene.dll" ] || bad="${bad}
 xihq/bin/xihq_scene.dll is missing"
 while IFS= read -r page || [ -n "$page" ]; do

@@ -32,6 +32,8 @@ function Test-ReleaseZip([string]$zip) {
         if ($names -notcontains $program) { $bad.Add("$program is missing") }
         if ($names -notcontains $sceneDll) { $bad.Add("$sceneDll is missing") }
         if ($names -notcontains 'xihq/xihq.lua') { $bad.Add('xihq/xihq.lua is missing') }
+        # the importer's crates' licences (tools/gen_licenses.py; tests/run.py checks it against Cargo.lock)
+        if ($names -notcontains 'xihq/THIRD-PARTY-LICENSES.txt') { $bad.Add('xihq/THIRD-PARTY-LICENSES.txt is missing (the importer''s licences)') }
         # the Help Guide's pages, each one its list names
         $list = $z.Entries | Where-Object { $_.FullName -eq 'xihq/help/pages.txt' } | Select-Object -First 1
         if ($list) {
