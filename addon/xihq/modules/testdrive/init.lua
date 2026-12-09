@@ -100,6 +100,7 @@ M.sys = {
         dbg.on = was;
     end,
     say = function () end,   -- set by XIHQ: a line in the chat
+    classic = function () return false; end,   -- set by XIHQ: whether XIHQ is off (classic mode, settings.classic)
     pad = function () return require('modules.pad.init'); end,
     ---what a check looks at now (a string to compare, case ignored), for steps.check's kinds
     look = function (what, arg)
@@ -114,6 +115,7 @@ M.sys = {
             if not p or require('modules.pad.xbar').sys.now() - p.at > 10 then return 'none'; end
             return tostring(p.n);
         end
+        if what == 'classic' then return M.sys.classic() and 'on' or 'off'; end
         if what == 'engaged' then return require('lib.gamestate').engaged() and 'yes' or 'no'; end
         if what == 'menu' then local m = require('lib.gamestate').menu(); return m ~= '' and m or 'none'; end
         if what == 'targetidx' then return require('modules.targeting.init').current(); end
@@ -303,9 +305,14 @@ function M.checkNow(c)
     return ok, seen;
 end
 
+-- XIHQ off: its pad, windows and binds don't run, so a step that needs them would fail for another reason
+M.CLASSIC = 'classic mode is on (XI:HQ off: Ctrl+Shift+X or /xihq on)';
+local function classicOn() local ok, on = pcall(M.sys.classic); return ok and on == true; end
+
 OPS.check = {
     start = function (c)
         local ok, seen = M.checkNow(c.step.check);
+        if not ok and c.step.check.what == 'classic' and seen == 'on' then return false, M.CLASSIC; end
         return ok, ('%s is %s'):format(c.step.check.what, seen);
     end,
 };
@@ -314,13 +321,17 @@ OPS.waitfor = {
     poll = function (c)
         local ok, seen = M.checkNow(c.step.check);
         if ok then return true, ('%s is %s'):format(c.step.check.what, seen); end
-        if c.age >= c.step.secs then return false, ('%s still %s after %g s'):format(c.step.check.what, seen, c.step.secs); end
+        if c.age >= c.step.secs then
+            if c.step.check.what == 'classic' and seen == 'on' then return false, M.CLASSIC; end
+            return false, ('%s still %s after %g s'):format(c.step.check.what, seen, c.step.secs);
+        end
     end,
 };
 
 -- pad / stick: held through the pad's own input (modules/pad: as a pad the game reads would be), then let go; done
 -- once the pad has read them let go. Says how often the game itself read an XInput pad meanwhile.
 local function padStart(c)
+    if classicOn() then return false, M.CLASSIC; end   -- (the pad is the game's own then)
     local pad = M.sys.pad();
     c.ticks0, c.polls0 = pad.ticks or 0, pad.xiPolls or 0;
 end

@@ -28,12 +28,12 @@ M.USAGE = {
     '                             target <name>|none|changed (not the last target checked), menu <name>|none, xbside L|R|LR|RL|LL|RR|none, xbset <n>,',
     '                             engaged yes|no, padon yes|no, xbused <slot 1..48>|none (last 10 s);',
     '                             popup open|closed|<title text> (a right-click menu), page <id>|changed|none',
-    '                             (in XIHQ Configuration); any: not none',
+    '                             (in XIHQ Configuration); any: not none; classic on|off (XIHQ off: classic mode)',
     'waitfor <seconds> <check>    until the check passes, or fail after seconds',
 };
 
 M.CHECKS = { context = true, window = true, target = true, menu = true, xbside = true, xbset = true, engaged = true,
-    padon = true, xbused = true, popup = true, page = true };
+    padon = true, xbused = true, popup = true, page = true, classic = true };
 
 ---'window inventory open' -> { what = 'window', args = { 'inventory', 'open' } }; nil and why.
 function M.check(text)
@@ -50,6 +50,8 @@ function M.check(text)
         args = { rest };
     elseif #args ~= 1 then
         return nil, ('check: %s <value>'):format(what);
+    elseif what == 'classic' and args[1]:lower() ~= 'on' and args[1]:lower() ~= 'off' then
+        return nil, 'check: classic on|off';
     end
     return { what = what, args = args };
 end

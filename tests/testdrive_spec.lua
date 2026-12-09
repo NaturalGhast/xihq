@@ -89,6 +89,7 @@ local function world(files)
     sys.makeDir = function () end
     sys.marker = function () return 'cfg/testdrive-on'; end   -- (beside the drop folder, not in it)
     sys.remove = function (p) W.files[p] = nil; end
+    sys.classic = function () return W.classic == true; end
     sys.read = function (p) return W.files[p:gsub('^td\\', '')]; end
     sys.write = function (p, t) W.files[p:gsub('^td\\', '')] = t; return true; end
     sys.rename = function (a, b)
@@ -343,6 +344,48 @@ test('slash: on keeps the marker, once and off remove it', function ()
     eq(W.files['cfg/testdrive-on'], nil, 'off: marker gone');
     eq(td.on, false, 'off');
     eq(td.boot(), false, 'off at the next load');
+end);
+
+-- ---------------------------------------------------------------- classic mode (XIHQ off)
+
+test('check classic: parsed, on or off only', function ()
+    local s = steps.line('check classic off');
+    eq(s.op, 'check'); eq(s.check.what, 'classic'); eq(s.check.args[1], 'off');
+    local _, why = steps.line('check classic maybe');
+    has(why, 'classic on|off');
+end);
+
+test('check classic off: passes with XIHQ on, says plainly when it is off', function ()
+    world({ ['c.txt'] = 'char Natghast\ncheck classic off\n' });
+    frames(10);
+    has(result('c'), '#2 check classic off -> ok: classic is off');
+    world({ ['c.txt'] = 'char Natghast\ncheck classic off\ncmd /never\n' });
+    W.classic = true;
+    frames(10);
+    has(result('c'), '#2 check classic off -> FAIL: classic mode is on (XI:HQ off: Ctrl+Shift+X or /xihq on)');
+    eq(#W.queued, 0, 'the run stopped there');
+end);
+
+test('waitfor classic off: the same words when it times out', function ()
+    world({ ['w.txt'] = 'char Natghast\nwaitfor 0.5 classic off\n' });
+    W.classic = true;
+    frames(60);
+    has(result('w'), 'FAIL: classic mode is on (XI:HQ off');
+end);
+
+test('pad steps fail at once in classic mode', function ()
+    world({ ['p.txt'] = 'char Natghast\npad start\n' });
+    W.classic = true;
+    td.sys.pad = function () error('the pad was used'); end
+    frames(5);
+    has(result('p'), '#2 pad start -> FAIL: classic mode is on (XI:HQ off: Ctrl+Shift+X or /xihq on)');
+end);
+
+test('key steps still run in classic mode (Ctrl+Shift+X turns XIHQ back on)', function ()
+    world({ ['k.txt'] = 'char Natghast\nkey ctrl+shift+x\n' });
+    W.classic = true;
+    frames(30);
+    has(result('k'), 'end pass');
 end);
 
 td.on = false;

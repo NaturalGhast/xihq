@@ -213,7 +213,11 @@ end
 
 -- the test driver (modules/testdrive): debug only, left out of release zips, so it may not be here
 local okTd, testdrive = pcall(require, 'modules.testdrive.init');
-if not okTd then testdrive = nil; else testdrive.sys.say = say; pcall(testdrive.boot); end   -- on at load: its marker
+if not okTd then testdrive = nil; else
+    testdrive.sys.say = say;
+    testdrive.sys.classic = function () return rawget(xui.settings, 'classic') == true; end
+    pcall(testdrive.boot);   -- on at load: its marker
+end
 
 -- Classic mode is kept per character across reloads, so XIHQ can load switched off with nothing of its own
 -- on screen. Said once for each character's settings it comes up off in.
