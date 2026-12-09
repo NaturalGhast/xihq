@@ -1411,7 +1411,7 @@ test("the pad's look in windows: the hand at the focused element, sliding; the p
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
-test("the pad's Main Menu draws as XIV's controller one: the categories' icons across the band, the chosen larger, its entries hanging under it", function ()
+test("the pad's Main Menu draws as XIV's controller one: the categories as pills across the band, the chosen raised; its entries one scrolling column, the lit one under the band", function ()
     local realImgui = package.loaded['imgui'];
     local pm = require('modules.ui.windows.padmenu');
     local calls, ids = 0, {};
@@ -1432,6 +1432,13 @@ test("the pad's Main Menu draws as XIV's controller one: the categories' icons a
     eq(calls > 20, true, 'drawn');
     for i = 1, 7 do eq(ids['##padcat' .. i], true, 'category ' .. i); end
     eq(ids['##padent1'], true, "the chosen one's entries");
+    -- the lit one deep in a list: those before it drawn up behind the band, the window's top the limit
+    ids = {}; for k, f in pairs(fakes) do realImgui[k] = f; end
+    pm.cat, pm.row = 1, 3;
+    ok, err = pcall(pm.def.draw, { s = 1, y = 100, win = { x = 0, w = 1920 } });
+    for k in pairs(fakes) do realImgui[k] = had[k]; end
+    eq(ok, true, tostring(err));
+    eq(ids['##padent1'] and ids['##padent3'] and ids['##padent4'], true, 'before it and after it');
     eq(pm.height() > pm.TOP + pm.BAND, true);
 end);
 

@@ -1,10 +1,12 @@
 --[[
-* XIHQ - the Main Menu a gamepad's Start opens (gamepad mode, modules/pad), as XIV's for a controller (a cross, as
-* the PS3's XMB): a band across the upper screen with the main menu's seven categories (Character, Duty, Logs, Travel,
-* Party, Social, System) as their round icons, the chosen one larger with its name under it, and its entries hanging
-* straight down beneath it; above the band "MAIN MENU" and a line on the entry the pad is on. D-pad left / right: the
-* category; up / down: the entry; confirm opens it (the pad goes to what opens); cancel or Start closes the menu.
-* The mouse works it too. XIV's own parts (M.P, from the importer) where imported, else drawn.
+* XIHQ - the Main Menu a gamepad's Start opens (gamepad mode, modules/pad), as XIV's for a controller: "MAIN MENU"
+* centred at the top, under it a dark strip with a "?" and a line on the entry lit, then a translucent blue band with
+* the seven categories (Character, Duty, Logs, Travel, Party, Social, System) as pills with a glowing blue edge, the
+* chosen one raised, edged in gold. The chosen one's entries are one column under its pill that scrolls: the lit entry
+* just under the band, gold on a glow that fades to the right, those before it going up behind the band, those after
+* it below. Nothing else: the world shows through. D-pad left / right: the category; up / down: the entry; confirm
+* opens it (the pad goes to what opens); cancel or Start closes the menu. The mouse works it too (a click opens).
+* XIV's own parts (M.P, from the importer) where imported, else drawn.
 --]]
 
 local imgui = require('imgui');
@@ -13,13 +15,20 @@ local W     = require('modules.ui.widgets');
 
 local M = { wm = nil, cat = 1, row = 1 };
 
-M.TOP, M.BAND, M.ROW = 64, 84, 34;   -- 1080p: the title above the band, the band, a list row
-M.ICON, M.ICON_ON, M.ICON_GAP = 44, 62, 30;   -- a category's icon, the chosen one's, between them
-M.LABEL, M.LIST_W = 28, 330;                  -- the chosen one's name under the band; the list's width
+-- At 1080p, from the window's top (XIV's, measured): the title, the strip, the band, the pills, a list row.
+M.TITLE_Y = 58;
+M.DESC_Y, M.DESC_H = 100, 52;
+M.TOP, M.BAND = 172, 106;                      -- the band's top, its height
+M.PILL_W, M.PILL_H, M.PILL_GAP, M.RAISE = 182, 41, 17, 26;
+M.ROW, M.LIT = 42, 32;                         -- a row; the lit row's middle, under the band
+M.INDENT = 33;                                 -- the list's text, in from its pill's left
 
 -- XIV's gamepad main menu parts ({ ULD addon, list, part }: modules/ui/theme), once the importer has them; each
 -- drawn instead while nil or not imported.
-M.P = { band = nil, catGlow = nil, rowHi = nil, bullet = nil };
+M.P = { band = nil, pill = nil, pillOn = nil, rowHi = nil, help = nil };
+
+local GOLD = { 1.00, 0.84, 0.48 };
+local BLUE_EDGE = { 0.40, 0.72, 1.00 };
 
 local function part(dl, key, x0, y0, x1, y1, col)
     local ref = M.P[key];
@@ -86,7 +95,7 @@ function M.height()
     local most = 1;
     local ok, cats = pcall(M.cats);
     if ok then for _, c in ipairs(cats) do most = math.max(most, #c.entries); end end
-    return M.TOP + M.BAND + M.LABEL + most * M.ROW + 16;
+    return M.TOP + M.BAND + M.LIT + most * M.ROW;
 end
 
 ---Moves the pad's place: dc categories, dr rows (both wrapping), in cats.
@@ -134,6 +143,20 @@ local function button(id, x, y, w, h)
     return imgui.IsItemHovered(), imgui.IsItemClicked(0);
 end
 
+-- A pill with a glowing edge (blue; the chosen one gold).
+local function pill(dl, x0, y0, x1, y1, on, hover, s)
+    if part(dl, on and 'pillOn' or 'pill', x0, y0, x1, y1) then return; end
+    local r = (y1 - y0) / 2;
+    local edge = on and GOLD or BLUE_EDGE;
+    dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.03, 0.07, 0.15 }, hover and 0.75 or 0.6), r);
+    for k, a in ipairs({ 0.10, 0.18, 0.30 }) do   -- the glow, from wide and faint in
+        local g = (4 - k) * 1.6 * s;
+        dl:AddRect({ x0 - g, y0 - g }, { x1 + g, y1 + g }, theme.u32(edge, a), r + g, 0, 2 * s);
+    end
+    dl:AddRect({ x0, y0 }, { x1, y1 }, theme.u32(edge, 1), r, 0, 2.2 * s);
+    dl:AddRect({ x0 + 2 * s, y0 + 2 * s }, { x1 - 2 * s, y1 - 2 * s }, theme.u32({ 1, 1, 1 }, on and 0.35 or 0.18), r - 2 * s, 0, 1 * s);
+end
+
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
@@ -141,83 +164,82 @@ local function draw(win)
     if #cats == 0 then return; end
     local n = package.loaded['modules.pad.nav'];
     local mine = n and n.here and imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-    local padUsed = mine and n.padActive and n.padActive();
     if mine and M.padInput(cats, n) then return; end
     M.move(cats, 0, 0);
     local cat = cats[M.cat];
     local x0, x1, y0 = win.win.x, win.win.x + win.win.w, win.y;
-    local mm = require('modules.ui.windows.mainmenu');
-    -- the band: deep blue, fading out to the sides
-    local by0, by1 = y0 + M.TOP * s, y0 + (M.TOP + M.BAND) * s;
     local mid = (x0 + x1) / 2;
-    if not part(dl, 'band', x0, by0, x1, by1) then
-        local blue = { 0.08, 0.20, 0.40 };
-        dl:AddRectFilledMultiColor({ x0, by0 }, { mid, by1 }, theme.u32(blue, 0), theme.u32(blue, 0.85),
-            theme.u32(blue, 0.85), theme.u32(blue, 0));
-        dl:AddRectFilledMultiColor({ mid, by0 }, { x1, by1 }, theme.u32(blue, 0.85), theme.u32(blue, 0),
-            theme.u32(blue, 0), theme.u32(blue, 0.85));
-        dl:AddLine({ x0 + (x1 - x0) * 0.15, by1 }, { x1 - (x1 - x0) * 0.15, by1 }, theme.u32(theme.C.gold, 0.35), 1 * s);
-    end
-    -- the categories' icons across it, centred, the chosen one larger
-    local isz, osz, gap = M.ICON * s, M.ICON_ON * s, M.ICON_GAP * s;
-    local total = (#cats - 1) * (isz + gap) + osz;
+    local by0, by1 = y0 + M.TOP * s, y0 + (M.TOP + M.BAND) * s;
+    local pw, ph, gap = M.PILL_W * s, M.PILL_H * s, M.PILL_GAP * s;
+    local total = #cats * pw + (#cats - 1) * gap;
     local px = mid - total / 2;
-    local onX, onSize;
-    for i, c in ipairs(cats) do
-        local on = i == M.cat;
-        local size = on and osz or isz;
-        local y = by0 + (M.BAND * s - size) / 2;
-        local hover, click = button('##padcat' .. i, px, y, size, size);
-        if on and not part(dl, 'catGlow', px - 10 * s, y - 10 * s, px + size + 10 * s, y + size + 10 * s) then
-            dl:AddCircleFilled({ px + size / 2, y + size / 2 }, size / 2 + 8 * s, theme.u32(theme.C.gold, 0.16), 40);
-        end
-        if not pcall(mm.drawButton, dl, c.b or {}, px, y, size, hover, on, s) then
-            dl:AddCircleFilled({ px + size / 2, y + size / 2 }, size / 2, theme.u32(theme.C.bgDark, 0.9), 32);
-        end
-        if not on then dl:AddCircleFilled({ px + size / 2, y + size / 2 }, size / 2, theme.u32({ 0, 0, 0 }, hover and 0.1 or 0.3), 32); end
-        if click then M.cat, M.row = i, 1; end
-        if on then onX, onSize = px, size; end
-        px = px + size + gap;
-    end
-    -- the chosen one's name under it, and its entries hanging down beneath
-    local ocx = onX + onSize / 2;
-    W.textCentre(dl, ocx, by1 + 4 * s, cat.label, theme.C.gold, 17, true);
-    local lw = M.LIST_W * s;
-    local lx = math.max(x0 + 12 * s, math.min(ocx - 40 * s, x1 - lw - 12 * s));
-    local ly = by1 + M.LABEL * s;
+    local py = by0 + (M.BAND * s - ph) / 2;
+    local onX = px + (M.cat - 1) * (pw + gap);
+    -- the chosen one's entries, one column under its pill, the lit one just under the band (drawn first: the
+    -- band and the strip go over those before it)
+    local rh = M.ROW * s;
+    local lx = onX + M.INDENT * s;
+    local litY = by1 + M.LIT * s - rh / 2;
+    local bottom = win.win.h and ((win.win.y or y0) + win.win.h) or math.huge;
     for r, e in ipairs(cat.entries) do
-        local y = ly + (r - 1) * M.ROW * s;
-        local rh = M.ROW * s;
-        local hover, click = button('##padent' .. r, lx, y, lw, rh);
-        if hover and not padUsed then M.row = r; end
-        local on = r == M.row;
-        if on and not part(dl, 'rowHi', lx, y, lx + lw, y + rh) then
-            dl:AddRectFilledMultiColor({ lx, y }, { lx + lw, y + rh }, theme.u32(theme.C.gold, 0.32),
-                theme.u32(theme.C.gold, 0), theme.u32(theme.C.gold, 0), theme.u32(theme.C.gold, 0.32));
-            dl:AddLine({ lx, y + rh - 1 * s }, { lx + lw * 0.8, y + rh - 1 * s }, theme.u32(theme.C.gold, 0.5), 1 * s);
+        local y = litY + (r - M.row) * rh;
+        if y >= y0 and y + rh <= bottom then
+            local on = r == M.row;
+            if on and not part(dl, 'rowHi', onX, y, onX + 300 * s, y + rh) then
+                local glow = { 0.95, 0.55, 0.12 };
+                local gx = lx - 26 * s;
+                dl:AddRectFilledMultiColor({ gx, y + 4 * s }, { gx + 300 * s, y + rh - 4 * s }, theme.u32(glow, 0.55),
+                    theme.u32(glow, 0), theme.u32(glow, 0), theme.u32(glow, 0.55));
+            end
+            local _, th = W.measure(e.label, 20);
+            local col = e.off and theme.C.dim or (on and GOLD or { 0.96, 0.94, 0.90, r < M.row and 0.85 or 1 });
+            W.text(dl, lx, y + (rh - th) / 2, e.label, col, 20, false, true);
+            local hover, click = button('##padent' .. r, lx - 26 * s, y, 300 * s, rh);
+            if click then M.row = r; M.open(e); return; end
         end
-        local bx, bcy, k = lx + 14 * s, y + rh / 2, 4 * s;   -- a small diamond before each
-        if not part(dl, 'bullet', bx - k, bcy - k, bx + k, bcy + k) then
-            local col = theme.u32(on and theme.C.accent or theme.C.gold, e.off and 0.35 or (on and 1 or 0.6));
-            dl:AddQuadFilled({ bx, bcy - k }, { bx + k, bcy }, { bx, bcy + k }, { bx - k, bcy }, col);
-        end
-        local size = on and 17 or 16;
-        local _, th = W.measure(e.label, size);
-        W.text(dl, lx + 28 * s, y + (rh - th) / 2, e.label,
-            e.off and theme.C.dim or (on and theme.C.accent or theme.C.text), size, on, true);
-        if click then M.open(e); return; end
     end
-    -- above the band: the title, and a line on the entry
-    local tx = mid - total / 2;
-    W.text(dl, tx, y0 + 4 * s, 'MAIN MENU', theme.C.title, 22, true, true);
+    -- the strip under the title: a "?" and a line on the lit entry
+    local sy0, sy1 = y0 + M.DESC_Y * s, y0 + (M.DESC_Y + M.DESC_H) * s;
+    dl:AddRectFilledMultiColor({ x0, sy0 }, { mid, sy1 }, theme.u32({ 0, 0, 0 }, 0.15), theme.u32({ 0, 0, 0 }, 0.6),
+        theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0.15));
+    dl:AddRectFilledMultiColor({ mid, sy0 }, { x1, sy1 }, theme.u32({ 0, 0, 0 }, 0.6), theme.u32({ 0, 0, 0 }, 0.15),
+        theme.u32({ 0, 0, 0 }, 0.15), theme.u32({ 0, 0, 0 }, 0.6));
     local e = cat.entries[M.row];
     if e then
-        local r, qy = 9 * s, y0 + 36 * s;
-        dl:AddCircleFilled({ tx + r, qy + r }, r, theme.u32(theme.C.bgDark, 0.9));
-        dl:AddCircle({ tx + r, qy + r }, r, theme.u32(theme.C.gold, 1), 0, 1.5 * s);
-        W.textCentre(dl, tx + r, qy + 1 * s, '?', theme.C.gold, 13, true);
-        W.text(dl, tx + 2 * r + 8 * s, qy, M.DESC[e.label] or e.label, theme.C.text, 15, false, true);
+        local r, qx, qy = 13 * s, px + 70 * s, (sy0 + sy1) / 2;
+        if not part(dl, 'help', qx - r, qy - r, qx + r, qy + r) then
+            dl:AddCircle({ qx, qy }, r, theme.u32({ 1, 1, 1 }, 0.9), 0, 2 * s);
+            local _, qh = W.measure('?', 18);
+            W.textCentre(dl, qx, qy - qh / 2, '?', { 1, 1, 1 }, 18, true);
+        end
+        local _, dh = W.measure(M.DESC[e.label] or e.label, 18);
+        W.text(dl, qx + r + 10 * s, qy - dh / 2, M.DESC[e.label] or e.label, { 1, 1, 1 }, 18, false, true);
     end
+    -- the band: translucent blue, lighter at its edges' lines
+    if not part(dl, 'band', x0, by0, x1, by1) then
+        local blue, deep = { 0.16, 0.36, 0.62 }, { 0.06, 0.16, 0.32 };
+        local bm = (by0 + by1) / 2;
+        dl:AddRectFilledMultiColor({ x0, by0 }, { x1, bm }, theme.u32(blue, 0.55), theme.u32(blue, 0.55),
+            theme.u32(deep, 0.55), theme.u32(deep, 0.55));
+        dl:AddRectFilledMultiColor({ x0, bm }, { x1, by1 }, theme.u32(deep, 0.55), theme.u32(deep, 0.55),
+            theme.u32(blue, 0.55), theme.u32(blue, 0.55));
+        dl:AddLine({ x0, by0 }, { x1, by0 }, theme.u32({ 0.55, 0.75, 1.0 }, 0.45), 1.5 * s);
+        dl:AddLine({ x0, by1 }, { x1, by1 }, theme.u32({ 0.55, 0.75, 1.0 }, 0.45), 1.5 * s);
+    end
+    -- the categories' pills across it, the chosen one raised, edged in gold
+    for i, c in ipairs(cats) do
+        local x = px + (i - 1) * (pw + gap);
+        local on = i == M.cat;
+        local y = on and py - M.RAISE * s or py;
+        local hover, click = button('##padcat' .. i, x, y, pw, ph);
+        pill(dl, x, y, x + pw, y + ph, on, hover, s);
+        local _, th = W.measure(c.label, 19);
+        W.textCentre(dl, x + pw / 2, y + (ph - th) / 2, c.label, { 1, 1, 1 }, 19, false, true);
+        if click then M.cat, M.row = i, 1; end
+    end
+    -- the title, centred over all
+    local tw, tht = W.measure('MAIN MENU', 26, 'number');
+    W.text(dl, mid - tw / 2, y0 + M.TITLE_Y * s - tht / 2, 'MAIN MENU', { 1, 1, 1 }, 26, 'number', true);
 end
 
 -- Across the screen near its top, as tall as its longest list.
