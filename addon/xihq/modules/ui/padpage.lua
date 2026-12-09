@@ -166,12 +166,19 @@ function M.drawButtons(ctx, h, S)
         :format(nm.l1, nm.r1, nm.l2, nm.r2, nm.start, nm.x));
     if pad.captureNote then h.note(ctx, pad.captureNote, theme.C.accent); end
     local fam = require('modules.ui.windows.crossbar').family();
+    local pic = require('modules.ui.padpicture');
+    pcall(pic.draw, ctx, binds, fam);   -- XIV's pad, each button's control beside it (when imported)
+    local hot = pad.capturing;   -- the row lit on the pad: the one being set, else the one under the mouse
+    local mx, my = 0, 0;
+    pcall(function () mx, my = imgui.GetMousePos(); end);
+    mx, my = tonumber(mx) or 0, tonumber(my) or 0;
     local bw = 150 * s;
     for _, group in ipairs(binds.GROUPS) do
         h.heading(ctx, group);
         for _, a in ipairs(binds.ACTIONS) do
             if a.group == group then
                 local y = h.label(ctx, a.label);
+                if not hot and mx >= ctx.x and mx <= ctx.x + ctx.w and my >= y and my < y + 34 * s then hot = a.id; end
                 for slot = 1, binds.SLOTS do
                     imgui.SetCursorScreenPos({ ctx.cx + (slot - 1) * (bw + 8 * s), y + 3 * s });
                     local busy = pad.capturing == a.id and (pad.captureSlot or 1) == slot;
@@ -188,6 +195,7 @@ function M.drawButtons(ctx, h, S)
             end
         end
     end
+    pic.hot = hot;
     h.action(ctx, '##pp_reset', 'Defaults', nil, 'Reset the buttons', function ()
         W.openMenu('Every control back on its buttons to start?', { { 'Reset', function () binds.reset(); end }, { 'Cancel', function () end } });
     end);
