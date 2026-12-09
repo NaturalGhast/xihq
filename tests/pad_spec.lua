@@ -418,9 +418,12 @@ test('L1 / R1 in the settings: its pages; elsewhere the windows', function ()
     nav.sys.pages = function (id, dir) if id == 'xihqconfig' then stepped[#stepped + 1] = dir; return true; end return false; end
     nav.here = true;
     nav.frame({ r1 = true }, {}, { r1 = true }, {});
+    eq(stepped[1], nil, 'on the release, not the press');
+    nav.frame({}, {}, {}, { r1 = true });
     eq(stepped[1], 1, 'next page'); eq(wm.focusNext, nil, 'no other window');
     wm.stack = { 'xihqconfig', 'inventory' };
     nav.frame({ l1 = true }, {}, { l1 = true }, {});
+    nav.frame({}, {}, {}, { l1 = true });
     eq(#stepped, 1); eq(wm.focusNext, 'xihqconfig', 'the window before');
     nav.leave(); nav.away();
     nav.sys.wm, nav.sys.pages = oldWm, oldPages;
@@ -632,17 +635,25 @@ test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB
     nav.here = true;
     -- a frame: no tabs drawn yet, R1 goes to the next window
     nav.frame({ r1 = true }, {}, { r1 = true }, {});
+    nav.frame({}, {}, {}, { r1 = true });
     eq(cycled[1], 1, 'no tabs: the next window');
     local cur, hints = W.padTabs(6, 1); eq(cur, 1); eq(hints, true, 'the pad pressed last: hints');
     eq(select(1, W.padTabs(3, 2)), 2, 'a second tab bar the same frame: left be');
     -- next frame: the window has tabs, R1 steps them
-    nav.frame({ r1 = true }, {}, { r1 = true }, {});
+    nav.frame({ r1 = true }, {}, { r1 = true }, {}); W.padTabs(6, 6);
+    nav.frame({}, {}, {}, { r1 = true });
     eq(#cycled, 1, 'tabs: not the windows'); eq(nav.tabStep, 1);
     eq(select(1, W.padTabs(6, 6)), 1, 'past the last: the first');
-    nav.frame({ l1 = true }, {}, { l1 = true }, {});
+    nav.frame({ l1 = true }, {}, { l1 = true }, {}); W.padTabs(6, 1);
+    nav.frame({}, {}, {}, { l1 = true });
     eq(select(1, W.padTabs(6, 1)), 6, 'before the first: the last');
-    nav.frame({ l2 = true, r1 = true }, {}, { r1 = true }, {});
+    nav.frame({ l2 = true, r1 = true }, {}, { r1 = true }, {}); W.padTabs(6, 3);
+    nav.frame({ l2 = true }, {}, {}, { r1 = true });
     eq(cycled[2], 1, 'L2 + R1: the next window'); eq(nav.tabStep, 0);
+    nav.frame({ l1 = true }, {}, { l1 = true }, {}); W.padTabs(6, 3);
+    nav.frame({ l1 = true, r3 = true }, {}, { r3 = true }, {}); W.padTabs(6, 3);
+    nav.frame({}, {}, {}, { l1 = true, r3 = true });
+    eq(nav.tabStep, 0, 'L1 with another button (LB + R3): no tab'); eq(#cycled, 2);
     eq(select(1, W.padTabs(6, 3)), 3, 'and the tab stays');
     -- the mouse: hints go, and come back with the pad
     t = 11; nav.mouseSeen(0x200, 100, 100); nav.mouseSeen(0x200, 101, 100);
@@ -653,6 +664,92 @@ test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB
     nav.here = false;
     package.loaded['imgui'] = realImgui;
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+end);
+
+test("the pad's Main Menu: D-pad left / right the category, up / down its entries, wrapping; confirm opens", function ()
+    local pm = require('modules.ui.windows.padmenu');
+    local opened = {};
+    local cats = {
+        { label = 'Character', entries = { { label = 'A1', act = function () opened[#opened + 1] = 'A1'; end },
+            { label = 'A2', act = function () opened[#opened + 1] = 'A2'; end } } },
+        { label = 'Duty', entries = { { label = 'B1', act = function () opened[#opened + 1] = 'B1'; end } } },
+        { label = 'System', entries = { { label = 'C1', act = function () end }, { label = 'C2', act = function () end },
+            { label = 'Off', off = true, act = function () opened[#opened + 1] = 'off'; end } } } };
+    local wm = { close = function () end };
+    pm.wm, pm.cat, pm.row = wm, 1, 1;
+    local n = {};
+    n.dirNow = 'down'; pm.padInput(cats, n); eq(pm.row, 2);
+    n.dirNow = 'down'; pm.padInput(cats, n); eq(pm.row, 1, 'wraps');
+    n.dirNow = 'up'; pm.padInput(cats, n); eq(pm.row, 2);
+    n.dirNow = 'right'; pm.padInput(cats, n); eq(pm.cat, 2); eq(pm.row, 1, 'a new category: its first');
+    n.dirNow = 'left'; pm.padInput(cats, n); n.dirNow = 'left'; pm.padInput(cats, n);
+    eq(pm.cat, 3, 'wraps to the last');
+    n.dirNow = 'up'; pm.padInput(cats, n); eq(pm.row, 3);
+    n.clickNow = true; eq(pm.padInput(cats, n), false, 'greyed: not opened'); eq(#opened, 0);
+    pm.cat, pm.row = 1, 2; n.clickNow = true;
+    eq(pm.padInput(cats, n), true); eq(opened[1], 'A2'); eq(n.clickNow, false);
+    -- the real categories: the HUD Main Menu's seven, Controller in System, every entry described
+    local real = pm.cats();
+    eq(#real, 7); eq(real[1].label, 'Character'); eq(real[7].label, 'System');
+    local found;
+    for _, e in ipairs(real[7].entries) do if e.label == 'Controller' then found = true; end end
+    eq(found, true, 'Controller in System');
+    for _, c in ipairs(real) do for _, e in ipairs(c.entries) do
+        eq(pm.DESC[e.label] ~= nil, true, 'described: ' .. e.label);
+    end end
+    pm.wm = nil;
+end);
+
+test('LB + R3: the pad\'s cursor; the right stick moves it in the window, A / X click, held as long', function ()
+    local pad = require('modules.pad.init');
+    local vc = pad.vcursor;
+    local was = { sys = vc.sys };
+    local t, at, clicks, said = 0, { 500, 400 }, {}, nil;
+    vc.sys = { now = function () return t; end, getPos = function () return at[1], at[2]; end,
+        setPos = function (x, y) at = { x, y }; end, area = function () return 0, 0, 1920, 1080; end,
+        button = function (w, d) clicks[#clicks + 1] = w .. (d and ' down' or ' up'); end,
+        say = function (m) said = m; end };
+    eq(vc.toggle(), true); eq(said ~= nil, true);
+    vc.frame({ rx = 1, ry = 0 }, {}, {});   -- (the first frame: no time yet)
+    t = 0.1; vc.frame({ rx = 1, ry = 0 }, {}, {});
+    eq(math.floor(at[1]), 650, 'full right: 1500 px a second'); eq(at[2], 400);
+    t = 0.2; vc.frame({ rx = 0, ry = 1 }, {}, {}); eq(math.floor(at[2] + 0.5), 250, 'up is up');
+    t = 0.3; vc.frame({ rx = 0.1, ry = 0.1 }, {}, {}); eq(math.floor(at[2] + 0.5), 250, 'inside the dead zone: still');
+    for i = 1, 10 do t = 0.3 + i * 0.1; vc.frame({ rx = -1, ry = 0 }, {}, {}); end
+    eq(at[1], 0, 'kept in the window (dt capped at 0.1 s a frame)');
+    vc.frame({}, { a = true }, {}); eq(clicks[1], 'left down');
+    vc.frame({}, {}, { a = true }); eq(clicks[2], 'left up');
+    vc.frame({}, { x = true }, {});
+    vc.toggle(); eq(clicks[3], 'right down'); eq(clicks[4], 'right up', 'turned off: let go');
+    eq(vc.on, false);
+    vc.sys = was.sys;
+end);
+
+test('LB + R3 in the field: the cursor, not lock-on; A is its click, the right stick kept from the game', function ()
+    local pad = require('modules.pad.init');
+    local vc = pad.vcursor;
+    local was = { sys = vc.sys, on = pad.sys.on, act = pad.sys.act, now = pad.sys.now };
+    local t, fired, clicks = 50, {}, {};
+    vc.sys = { now = function () return t; end, getPos = function () return 10, 10; end, setPos = function () end,
+        area = function () return 0, 0, 100, 100; end, button = function (w, d) clicks[#clicks + 1] = w; end,
+        say = function () end };
+    pad.sys.on = function () return true; end
+    pad.sys.now = function () return t; end
+    pad.sys.act = function (id) fired[#fired + 1] = id; end
+    pad.on = true;
+    pad.fake('l1', 1, 0.2); pad.tick();
+    t = 50.05; pad.fake('l1', 1, 0.2); pad.fake('r3', 1, 0.2); pad.tick();
+    eq(vc.on, true, 'on'); eq(#fired, 0, 'not lock-on');
+    t = 50.3; pad.tick(); t = 50.6; pad.tick();
+    eq(#fired, 0, 'L1 let go: no auto-run tap');
+    local hide, sticks, right = pad.hidden(); eq(right, true, 'the right stick: the cursor\'s');
+    t = 51; pad.fake('a', 1, 0.2); pad.tick(); eq(clicks[1], 'left'); eq(#fired, 0, 'A: a click, not a target');
+    t = 51.5; pad.tick();
+    t = 52; pad.fake('l1', 1, 0.2); pad.tick(); t = 52.05; pad.fake('l1', 1, 0.2); pad.fake('r3', 1, 0.2); pad.tick();
+    eq(vc.on, false, 'off again');
+    t = 53; pad.tick();
+    vc.sys, pad.sys.on, pad.sys.act, pad.sys.now = was.sys, was.on, was.act, was.now;
+    pad.on = false; pad.tick();
 end);
 
 return results;

@@ -197,6 +197,22 @@ function M.probe()
     return false;
 end
 
+---The pad's corner hint (LB + R3: its cursor), while the pad is in use: drawn over everything at the lower right.
+function M.drawHint()
+    local pad = require('modules.pad.init');
+    if not pad.on or pad.context == 'off' then return; end
+    local nav = require('modules.pad.nav');
+    if not pad.vcursor.on and (pad.padAt or 0) < (nav.otherAt or -1) then return; end
+    local imgui = require('imgui');
+    local io = imgui.GetIO();
+    if not (io and io.DisplaySize and io.DisplaySize.x > 0) then return; end
+    local theme, W = require('modules.ui.theme'), require('modules.ui.widgets');
+    local fam;
+    if pad.family then local ok, f = pcall(pad.family); if ok then fam = f; end end
+    local label = require('modules.pad.binds').label('l1+r3', fam);
+    pad.vcursor.drawHint(imgui.GetForegroundDrawList(), io.DisplaySize.x, io.DisplaySize.y, theme.s or 1, label, W, theme);
+end
+
 function M.init(opts)
     o = opts;
     local xui = o.xui;
@@ -224,6 +240,7 @@ function M.init(opts)
         o.say((ok and why) or 'A controller was plugged in after the game started. Restart the game with it plugged in to use it.');
     end
     pad.sys.probe = M.probe;
+    pad.vcursor.sys.say = o.say;
     pad.sys.gameInvert = function (axis)
         local gc = require('modules.ui.gameconfig');
         return gc.ready() and gc.get(require('modules.ui.linked').INVERT[axis]) == 1;

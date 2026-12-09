@@ -33,6 +33,7 @@ typedef struct { uint32_t dwPacketNumber; xihq_xinput_gamepad Gamepad; } xihq_xi
 
 local M = { S = nil, on = false, context = 'off' };
 M.input = input;
+M.vcursor = require('modules.pad.vcursor');
 
 M.TAP = 0.45;            -- seconds: a shoulder button let go within this, with nothing else pressed, is a tap
 M.XI_FRESH = 0.5;        -- seconds an XInput state counts as the pad's (the game polls every frame)
@@ -127,15 +128,16 @@ M.fakeSrc = function () return fakeSrc(M.sys.now()); end
 
 -- ---------------------------------------------------------------- what the game sees
 
----Which buttons the game doesn't see now (a set), and whether the sticks are kept from it too.
+---Which buttons the game doesn't see now (a set), whether the sticks are kept from it too, and the right stick
+---alone (the pad's cursor has it).
 function M.hidden()
     local c = M.context;
     if M.capturing then c = 'windows'; end
-    if c == 'off' or not M.on then return {}, false; end
+    if c == 'off' or not M.on then return {}, false, false; end
     local all = {};
     for _, b in ipairs(input.BUTTONS) do all[b] = true; end
-    if c == 'field' then return all, false; end
-    return all, true;   -- windows (XIHQ's), game (the pad is the keyboard there)
+    if c == 'field' then return all, false, M.vcursor.on == true; end
+    return all, true, true;   -- windows (XIHQ's), game (the pad is the keyboard there)
 end
 
 ---The right stick turned over on axis 'x' (left / right) or 'y' (up / down) for the game's camera, so it goes as
@@ -171,10 +173,11 @@ function M.xinput_state(e)
         local og = ffi.cast('xihq_xinput_state*', out).Gamepad;
         local f = fakeSrc(M.sys.now());
         if next(f.b) or next(f.ax) then input.addXInput(og, f.b, f.ax); end
-        local hide, sticks = M.hidden();
+        local hide, sticks, right = M.hidden();
         input.maskXInput(og, hide, sticks);
         if M.invertX() then og.sThumbRX = input.flipXInput(og.sThumbRX); end
         if M.invertY() then og.sThumbRY = input.flipXInput(og.sThumbRY); end
+        if right then og.sThumbRX, og.sThumbRY = 0, 0; end
     end);
 end
 
@@ -185,7 +188,7 @@ function M.dinput_button(e)
     if L.xi and M.sys.now() - L.xi.t < M.DI_AFTER_XI then return false; end   -- an XInput pad: read there
     local what = M.fromDInput(ofs, value);
     if not what then return false; end
-    local hide, sticks = M.hidden();
+    local hide, sticks, right = M.hidden();
     local isAxis = input.IS_AXIS[what];
     local passed = L.di.passed;
     local pressing;
@@ -194,7 +197,7 @@ function M.dinput_button(e)
     else pressing = (value or 0) >= 0x80; end
     local take;
     if isAxis then
-        take = sticks;
+        take = sticks or (right and (what == 'rx' or what == 'ry'));
     elseif what == 'pov' then
         take = hide.up == true;
     else
@@ -408,12 +411,29 @@ function M.tick()
     end
     local pressed, released = edges(b);
     for n in pairs(pressed) do L.downAt[n] = now; end
+    if anyInput(b, ax) then M.padAt = now; end   -- (the pad's hints show while it's what's in use)
     if M.capturing then
         capture(pressed, released, b);
         L.prev = b;
         return {};
     end
     local ctx = M.context;
+    -- LB + R3: the pad's cursor on / off (any context but off); while it's on, A and X are its clicks
+    local vc = M.vcursor;
+    if ctx ~= 'off' then
+        if pressed.r3 and b.l1 then
+            vc.toggle();
+            pressed.r3, L.used.l1, L.vcChord = nil, true, true;
+            if M.nav and M.nav.shoulder then M.nav.shoulder.l1 = false; end
+        end
+        if L.vcChord and released.r3 then released.r3, L.vcChord = nil, nil; end
+        if vc.on then
+            vc.frame(ax, pressed, released);
+            pressed.a, pressed.x, released.a, released.x = nil, nil, nil, nil;
+        end
+    elseif vc.on then
+        vc.toggle(false);
+    end
     local fire = {};
     if ctx == 'field' then
         for _, n in ipairs(ORDER) do

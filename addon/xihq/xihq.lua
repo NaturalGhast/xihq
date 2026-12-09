@@ -705,13 +705,15 @@ end);
 -- The pad as a whole (modules/pad): controller mode reads it, and takes the buttons it uses from the game.
 local pad = require('modules.pad.init');
 ashita.events.register('xinput_state', 'xihq_xinput_state', function (e)
-    local ok, err = pcall(camera.xinput_state, e);
+    local ok, err = true, nil;
+    if not pad.vcursor.on then ok, err = pcall(camera.xinput_state, e); end   -- (the pad's cursor has the stick)
     local okP, errP = pcall(pad.xinput_state, e);
     if not okP and not xui.padWarned then xui.padWarned = true; debug.log('pad: %s', tostring(errP)); end
     if not ok then error(err, 0); end
 end);
 ashita.events.register('dinput_button', 'xihq_dinput_button', function (e)
-    local ok, err = pcall(camera.dinput_button, e);
+    local ok, err = true, nil;
+    if not pad.vcursor.on then ok, err = pcall(camera.dinput_button, e); end
     local okP, take = pcall(pad.dinput_button, e);
     if okP and take then e.blocked = true; end
     if not ok then error(err, 0); end
@@ -813,6 +815,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     if not talk.gameAsking or chatmod.busy() then pcall(chatmod.draw, scale); end
     beat.mark('present: windows');
     local okUi, errUi = pcall(ui.draw, scale);
+    pcall(require('modules.pad.wire').drawHint);   -- the pad's corner hint (LB + R3: its cursor)
     beat.mark('present: fade and the rest');
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
     fade.run(strength, config.draw, scale);

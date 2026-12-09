@@ -1,0 +1,25 @@
+char Natghast
+check classic off
+log pad cursor: LB + R3 on, the right stick moves the mouse cursor (a real move: no clicks here), LB + R3 off; the Main Menu by D-pad
+pad select 0.2
+waitfor 3 padon yes
+waitfor 2 context field
+check cursor off
+pad l1+r3 0.25
+waitfor 2 cursor on
+stick rx 0.8 0.4
+stick ry -0.8 0.3
+shot
+pad l1+r3 0.25
+waitfor 2 cursor off
+pad start 0.2
+waitfor 2 window padmenu open
+pad right 0.15
+pad right 0.15
+pad down 0.15
+shot
+pad left 0.15
+pad left 0.15
+pad b 0.2
+waitfor 2 window padmenu closed
+waitfor 2 context field

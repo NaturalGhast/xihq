@@ -208,6 +208,7 @@ local function moving(held, now)
     if not dir then heldDir = nil; return; end
     if heldDir and heldDir.dir == dir and now < heldDir.nextAt then return; end
     heldDir = { dir = dir, nextAt = now + ((heldDir and heldDir.dir == dir) and M.REPEAT_EVERY or M.REPEAT_WAIT) };
+    M.dirNow = dir;   -- (a window that moves its own way reads it: the pad's Main Menu)
     local items = M.last;
     if #items == 0 then return; end
     local from;
@@ -228,6 +229,8 @@ local MOUSE_BUTTONS = { [0x201] = true, [0x204] = true, [0x207] = true, [0x20A] 
 local lastXY;
 ---A mouse event (message, x, y): a button, the wheel or a real move (not XIHQ's own small ones) is the mouse in use.
 function M.mouseSeen(msg, x, y)
+    local okP, pad = pcall(require, 'modules.pad.init');
+    if okP and pad.vcursor and pad.vcursor.on then return; end   -- the pad's own cursor: still the pad
     msg = tonumber(msg);
     if MOUSE_BUTTONS[msg] then M.touched(); return; end
     if msg ~= 0x200 or not tonumber(x) or not tonumber(y) then return; end
@@ -259,6 +262,7 @@ function M.frame(b, ax, pressed, released)
     M.tabStep = 0;
     held.a = nil;
     M.last, M.items = M.items, {};
+    M.dirNow = nil;
     moving(held, M.sys.now());
     M.frameNo = (M.frameNo or 0) + 1;
     M.clickNow = pressed.a == true;
@@ -269,14 +273,27 @@ function M.frame(b, ax, pressed, released)
         wm.escape();
         if not M.wants() then M.away(); end
     end
-    -- L1 / R1: the window's tabs (W.padTabs), else its pages (the settings), else the next window; with L2 held
-    -- always the next window
+    -- L1 / R1 let go with nothing else pressed meanwhile (LB + R3 is the pad's cursor): the window's tabs
+    -- (W.padTabs), else its pages (the settings), else the next window; with L2 held always the next window
+    M.shoulder = M.shoulder or {};
+    for n in pairs({ l1 = true, r1 = true }) do if pressed[n] then M.shoulder[n] = true; end end
+    for k in pairs(pressed) do
+        for _, sh in ipairs({ 'l1', 'r1' }) do
+            if k ~= sh and b[sh] then
+                M.shoulder[sh] = false;
+                if k == 'l1' or k == 'r1' then M.shoulder[k] = false; end
+            end
+        end
+    end
     for n, dir in pairs({ l1 = -1, r1 = 1 }) do
-        if pressed[n] then
-            local wins = M.windows();
-            if b.l2 then M.cycle(dir);
-            elseif tabsShown then M.tabStep = dir;
-            elseif not M.sys.pages(wins[#wins], dir) then M.cycle(dir); end
+        if released[n] then
+            if M.shoulder[n] then
+                local wins = M.windows();
+                if b.l2 then M.cycle(dir);
+                elseif tabsShown then M.tabStep = dir;
+                elseif not M.sys.pages(wins[#wins], dir) then M.cycle(dir); end
+            end
+            M.shoulder[n] = nil;
         end
     end
     if pressed.start then M.sys.act('menu'); end

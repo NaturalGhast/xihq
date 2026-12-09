@@ -107,6 +107,7 @@ M.sys = {
         local pad = require('modules.pad.init');
         if what == 'context' then return pad.context; end
         if what == 'padon' then return pad.on and 'yes' or 'no'; end
+        if what == 'cursor' then return (pad.vcursor and pad.vcursor.on) and 'on' or 'off'; end
         if what == 'window' then return require('modules.ui.wm').isOpen(arg) and 'open' or 'closed'; end
         if what == 'xbside' then return require('modules.pad.xbar').side or 'none'; end
         if what == 'xbset' then return tostring(require('modules.pad.xbar').set()); end

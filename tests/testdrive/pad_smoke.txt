@@ -9,7 +9,7 @@ waitfor 2 window padmenu open
 waitfor 2 context windows
 shot
 pad down 0.15
-pad down 0.15
+pad right 0.15
 pad b 0.2
 waitfor 2 window padmenu closed
 waitfor 2 context field

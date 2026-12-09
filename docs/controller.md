@@ -52,14 +52,26 @@ are the pad's own settings; the mouse keeps its own.
 | **R1** | Next cross hotbar set |
 | **L3** | First person / third |
 | **R3** | Lock on / off |
+| **LB + R3** | The pad's cursor on / off (see below) |
 | **Start** | [Main Menu](#main-menu) |
 | **Select** | Go to your open windows |
 | **L2 + Select** | Controller settings |
 
 ## Main Menu
 
-**Start** opens a list of XI:HQ's windows, with the System menu's lines under them (settings, HUD Layout,
-Log Out...). Move with the D-pad, open with **A**, close with **B** or **Start**.
+**Start** opens the Main Menu: a band across the top of the screen with seven categories (Character, Duty,
+Logs, Travel, Party, Social, System), the same as the HUD's Main Menu buttons. The chosen category's entries
+are listed under it, and the line above the band says what the highlighted one does.
+
+- **D-pad left / right**: the category. **D-pad up / down**: its entries.
+- **A** opens the entry. **B** or **Start** closes the menu.
+- System also has **Controller**, which opens these settings.
+
+## The pad's cursor
+
+**LB + R3** turns on a mouse cursor the right stick moves, for anything the D-pad can't reach. **A** is a left
+click and **X** a right click, held for as long as the button is. The camera doesn't turn while it's on.
+**LB + R3** again turns it off. A hint at the screen's lower right shows the buttons while the pad is in use.
 
 ## In windows
 

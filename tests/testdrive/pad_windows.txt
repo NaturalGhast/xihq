@@ -6,6 +6,11 @@ waitfor 3 padon yes
 pad start 0.2
 waitfor 2 window padmenu open
 waitfor 2 context windows
+log Main Menu: Character's entries, Inventory the sixth
+pad down 0.15
+pad down 0.15
+pad down 0.15
+pad down 0.15
 pad down 0.15
 pad a 0.2
 waitfor 2 window inventory open
