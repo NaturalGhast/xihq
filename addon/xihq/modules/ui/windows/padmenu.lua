@@ -40,6 +40,7 @@ M.DESC = {
     ['System Configuration'] = "The game's own settings.",
     ['HUD Layout'] = 'Move and size the HUD.',
     ['Keybinds'] = 'Keys for actions and windows.',
+    ['Gamepad / Mouse Mode'] = 'Switch the HUD between the two.',
     ['Help Guide'] = 'How XI:HQ works.',
     ['Original Main Menu'] = "The game's own main menu.",
     ['Controller'] = 'Pad buttons, the cross hotbar and the camera.',

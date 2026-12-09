@@ -301,6 +301,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_gearsets' then require('modules.ui.windows.gearsets').toggle();
     elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
     elseif id == 'menu' then wm.toggle('system');
+    elseif id == 'input_mode' then require('modules.pad.wire').flipMode();
     elseif id == 'cycle' then targeting.cycle(shift and -1 or 1, 'a');
     elseif id == 'cycle_back' then if M.S.tab_target ~= false then targeting.cycle(-1, 'a'); end
     elseif id == 'cycle_b' then if M.S.tab_target ~= false then targeting.cycle(shift and -1 or 1, 'b'); end

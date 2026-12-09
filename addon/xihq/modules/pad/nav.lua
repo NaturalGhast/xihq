@@ -241,6 +241,8 @@ end
 ---The pad is what's in use in the windows: it's here, and pressed since the mouse or keyboard last were.
 function M.padActive()
     if not M.here then return false; end
+    local pad = package.loaded['modules.pad.init'];
+    if pad and pad.inputMode and pad.inputMode() == 'pad' then return true; end   -- Gamepad: the mouse doesn't switch it
     return (M.padAt or 0) >= (M.otherAt or -1);
 end
 

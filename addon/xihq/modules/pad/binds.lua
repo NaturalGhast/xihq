@@ -43,6 +43,7 @@ M.ACTIONS = {
     { id = 'xb_next',    group = 'Cross hotbar', label = 'Next set',                key = 'r1' },
     { id = 'xb_prev',    group = 'Cross hotbar', label = 'Previous set',            key = '' },
     { id = 'xb_edit',    group = 'Cross hotbar', label = 'Cross hotbar settings',   key = 'l2+select' },
+    { id = 'input_mode', group = 'Menus',     label = 'Gamepad / mouse mode',       key = '' },
 };
 M.byId = {};
 for _, a in ipairs(M.ACTIONS) do M.byId[a.id] = a; end

@@ -29,6 +29,7 @@ function M.items()
         { 'Original Main Menu', function () if M.gameMenu then M.gameMenu(); end end },
         { 'Log Out', leave('logout') },
         { 'Exit Game', leave('shutdown') },
+        { 'Gamepad / Mouse Mode', function () require('modules.pad.wire').flipMode(); end },
     };
 end
 

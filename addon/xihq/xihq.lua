@@ -836,6 +836,8 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.confirmask').sync);
     pcall(require('modules.ui.xiuiimport').tick, prompts.ready('xiui'));
     pcall(require('modules.ui.windows.xiuiimport').sync);
+    pcall(require('modules.pad.padask').tick, prompts.ready('pad'));   -- "Gamepad detected", once
+    pcall(require('modules.ui.windows.padask').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running
     -- the game's Screen Edge Panning kept off while XIHQ is on (modules/camera/native)
@@ -1078,6 +1080,13 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('pad', 'controller') then
         local p = require('modules.pad.init');
         local S = rawget(xui.settings, 'pad');
+        if args[3] and args[3]:any('mode') then   -- /xihq pad mode mouse|gamepad|auto
+            local v = ({ mouse = 'mouse', keyboard = 'mouse', gamepad = 'pad', pad = 'pad', controller = 'pad', auto = 'auto' })[(args[4] or ''):lower()];
+            if v then p.setInputMode(v); elseif args[4] then say('Use /xihq pad mode mouse|gamepad|auto.'); return; end
+            local cur = p.inputMode();
+            say('Input mode: ' .. (cur == 'pad' and 'gamepad' or cur == 'auto' and 'auto-detect' or cur == 'mouse' and 'mouse & keyboard' or 'not chosen (mouse & keyboard)') .. '.');
+            return;
+        end
         if args[3] and args[3]:any('on', 'off') and type(S) == 'table' then
             S.enabled = args[3]:any('on');
             if not S.enabled then p.on = false; end

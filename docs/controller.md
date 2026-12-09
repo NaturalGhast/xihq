@@ -20,6 +20,17 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
 - XI:HQ says in chat if a pad is plugged in that the game isn't reading, and the Controller page says if the
   game's option is off.
 
+- **Input mode** (**Settings > Controller**, at the top):
+  - **Mouse & keyboard**: the HUD stays the mouse's (keyboard hotbars, no cross hotbar swap, no hand or button
+    hints until the pad is pressed in a window).
+  - **Gamepad**: the cross hotbar, hand and hints stay up; the mouse still works but doesn't switch it.
+  - **Auto-detect**: switches by the input last used.
+  - The first time a pad is used, **Gamepad detected** asks: **Enable** (with **Switch automatically between
+    gamepad and mouse** ticked: Auto-detect; unticked: Gamepad) or **Not now** (Mouse & keyboard). Until then
+    the HUD stays the mouse's.
+  - `/xihq pad mode mouse|gamepad|auto`. **Gamepad / Mouse Mode** in the System menu, or its keybind or pad
+    bind (none to start), switches between the two.
+
 ## Turning it on and off
 
 - It comes on by itself at the first pad button. Chat says **Controller mode on**.

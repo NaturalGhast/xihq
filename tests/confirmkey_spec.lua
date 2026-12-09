@@ -62,7 +62,7 @@ end);
 test('in the load\'s prompts, after the welcome and before XIUI\'s', function ()
     local prompts = require('modules.ui.prompts');
     local order = table.concat(prompts.ORDER, ' ');
-    eq(order, 'others unsupported welcome confirm xiui', 'order');
+    eq(order, 'others unsupported welcome confirm xiui pad', 'order');
 end);
 
 return results;

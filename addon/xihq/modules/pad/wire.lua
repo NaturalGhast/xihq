@@ -179,6 +179,7 @@ function M.act(id, ctx)
     elseif M.WINDOWS[id] then toggleWin(M.WINDOWS[id][1], M.WINDOWS[id][2]);
     elseif id == 'xb_next' then xbar.step(1);
     elseif id == 'xb_prev' then xbar.step(-1);
+    elseif id == 'input_mode' then M.flipMode();
     elseif id == 'xb_edit' then
         local ok = pcall(function () require('modules.ui.windows.crossbar').openSettings(); end);
         if not ok then o.say('Cross hotbar settings: /xihq'); end
@@ -188,6 +189,13 @@ end
 ---opts: { xui, keys, ui, targeting, lock, jump, camera, save, say }
 ---What XIHQ passed, alone (tests).
 function M.with(opts) o = opts; end
+
+---The quick switch between Gamepad and Mouse & keyboard (a keybind, the Main Menu), said in the chat log.
+function M.flipMode()
+    local to = pad.flipInputMode();
+    if o and o.say then o.say(to == 'pad' and 'Input: gamepad.' or 'Input: mouse & keyboard.'); end
+    return to;
+end
 
 -- An XInput pad plugged in, read by XIHQ itself (xinput1_4: not the one Ashita hooks, so the game's reads aren't
 -- touched). Only to tell the player one the game never read.
@@ -235,9 +243,13 @@ function M.init(opts)
     local S = rawget(xui.settings, 'pad');
     if type(S) ~= 'table' then S = {}; xui.settings.pad = S; end
     pad.S = S;
+    pad.save = o.save;
     binds.init(S, o.save);
     xbar.init(S, o.save);
     pad.binds, pad.xbar, pad.nav = binds, xbar, nav;
+    local ask = require('modules.pad.padask');
+    ask.say = o.say;
+    pcall(function () require('modules.ui.windows.padask').register(wm()); end);
     pad.assign = function (b, pressed)
         local ok, r = pcall(function () return require('modules.ui.windows.crossbar').assignInput(b, pressed); end);
         return ok and r == true;
@@ -253,6 +265,7 @@ function M.init(opts)
     pad.sys.act = M.act;
     pad.onStart = function (via)
         nav.shim();
+        if pad.inputMode() == nil then return; end   -- (the "Gamepad detected" prompt asks)
         o.say(('Controller mode on (%s). Start: Main Menu; hold L2 / R2: cross hotbar.'):format(via));
     end
     pad.onLate = function ()
@@ -278,7 +291,7 @@ function M.init(opts)
     w.open = function (id, ...)
         local was = w.isOpen(id);
         open0(id, ...);
-        if pad.on and not was and w.defs[id] and not w.defs[id].hud
+        if pad.on and not was and w.defs[id] and not w.defs[id].hud and pad.inputMode() ~= 'mouse'
             and (pad.context == 'field' or pad.context == 'windows') then nav.go(id); end
     end
     pcall(function () require('modules.ui.windows.crossbar').register(w); end);
@@ -290,6 +303,7 @@ function M.settingsChanged(s)
     local S = rawget(s, 'pad');
     if type(S) ~= 'table' then S = {}; s.pad = S; end
     pad.S = S;
+    pcall(function () require('modules.pad.padask').reset(); end);
     binds.init(S, o and o.save);
     xbar.init(S, o and o.save);
 end

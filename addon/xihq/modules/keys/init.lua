@@ -81,6 +81,7 @@ M.ACTIONS = {
     { id = 'target_p6',    group = 'Targeting', label = 'Target party member 6', own = true, key = 0x40 },
 
     { id = 'menu',         group = 'Menus',    label = 'System menu',           native = { 0x0C }, own = 'dynamic' },
+    { id = 'input_mode',   group = 'Menus',    label = 'Gamepad / mouse mode',  own = true, key = 0 },
     { id = 'win_character', group = 'Menus',   label = 'Character',             own = true, key = 0x2E },   -- C
     { id = 'win_inventory', group = 'Menus',   label = 'Inventory',             own = true, key = 0x17 },   -- I (as in FFXIV)
     { id = 'win_actions',  group = 'Menus',    label = 'Actions',               own = true, key = 0x19 },   -- P

@@ -88,6 +88,7 @@ M.BUTTONS = {
         end },
         { label = 'Log Out', act = leave('logout') },
         { label = 'Exit Game', act = leave('shutdown') },
+        { label = 'Gamepad / Mouse Mode', act = function () require('modules.pad.wire').flipMode(); end },
     } },
 };
 for _, b in ipairs(M.BUTTONS) do

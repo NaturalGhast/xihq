@@ -53,8 +53,8 @@ function M.hold(wm, win)
     return true;
 end
 
-M.ORDER = { 'others', 'unsupported', 'welcome', 'confirm', 'xiui' };
-M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport' };   -- their windows (wm ids)
+M.ORDER = { 'others', 'unsupported', 'welcome', 'confirm', 'xiui', 'pad' };
+M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'padask' };   -- their windows (wm ids)
 
 -- Whether each is asking now (seams: tests replace them).
 M.asking = {
@@ -63,6 +63,7 @@ M.asking = {
     welcome     = function () return require('modules.ui.welcome').asking ~= nil; end,
     confirm     = function () return require('modules.ui.confirmask').asking ~= nil; end,
     xiui        = function () return require('modules.ui.xiuiimport').asking ~= nil; end,
+    pad         = function () return require('modules.pad.padask').asking ~= nil; end,
 };
 
 ---The prompt whose turn it is: the first in ORDER that is asking, or nil.

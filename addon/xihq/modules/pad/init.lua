@@ -487,11 +487,40 @@ function M.state() return L.b, L.ax; end
 ---Whether controller mode is on (a pad has been used).
 function M.active() return M.on == true; end
 
+-- Input mode (Settings > Controller, /xihq pad mode): 'mouse' (the HUD stays the mouse and keyboard's), 'pad'
+-- (always the pad's), 'auto' (by the input last used). nil until the "Gamepad detected" prompt is answered
+-- (modules/pad/padask): the mouse's meanwhile.
+M.INPUT_MODES = { 'mouse', 'pad', 'auto' };
+
+function M.inputMode()
+    local v = M.S and rawget(M.S, 'input_mode');
+    if v == 'mouse' or v == 'pad' or v == 'auto' then return v; end
+    return nil;
+end
+
+function M.setInputMode(v)
+    if not M.S or not (v == 'mouse' or v == 'pad' or v == 'auto') then return false; end
+    M.S.input_mode = v;
+    if M.save then pcall(M.save); end
+    return true;
+end
+
+---The quick switch: to Gamepad from the mouse's HUD, else to Mouse & keyboard. Returns the new mode.
+function M.flipInputMode()
+    local to = M.inUse() and 'mouse' or 'pad';
+    M.setInputMode(to);
+    return to;
+end
+
 M.MODE_DWELL = 0.4;   -- seconds a switch of input (pad / mouse and keyboard) stands before another
 local mode = { now = 'pad', at = -100 };
----Whether the pad is the input in use: pressed (or a stick pushed) since the mouse moved, clicked or a key went
----down. A switch holds for MODE_DWELL, so mixed inputs don't flicker the bars.
+---Whether the pad is the input in use. Gamepad mode: always; Mouse & keyboard (or not chosen yet): never;
+---Auto-detect: pressed (or a stick pushed) since the mouse moved, clicked or a key went down. A switch holds for
+---MODE_DWELL, so mixed inputs don't flicker the bars.
 function M.inUse()
+    local im = M.inputMode();
+    if im == 'pad' then return not M.S or rawget(M.S, 'enabled') ~= false; end
+    if im ~= 'auto' then return false; end
     if M.on ~= true then return false; end
     local nav = M.nav or package.loaded['modules.pad.nav'];
     local other = nav and nav.otherAt or -1;

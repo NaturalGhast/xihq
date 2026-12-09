@@ -744,7 +744,8 @@ test('R1 held alone in the field: CHANGE SET up after a moment, a button picks t
     eq(pad.picking(), false, 'let go: gone'); eq(xbar.set(), 8, 'held: no step on letting go');
     -- the input in use
     local nav = { otherAt = -1 };
-    local had = pad.nav;
+    local had, hadS = pad.nav, pad.S;
+    pad.S = { input_mode = 'auto' };
     pad.nav = setmetatable(nav, { __index = had });
     now = now + 1; frame({ 'a' }); frame({});
     eq(pad.inUse(), true, 'the pad last');
@@ -754,7 +755,44 @@ test('R1 held alone in the field: CHANGE SET up after a moment, a button picks t
     eq(pad.inUse(), false, 'back within the hold: no flicker');
     now = now + 0.5;
     eq(pad.inUse(), true, 'after it: the pad');
-    pad.nav = had;
+    pad.nav, pad.S = had, hadS;
+end);
+
+test("input mode: mouse (and not chosen) keeps the HUD the mouse's, gamepad always the pad's, auto by the last input; the first pad asks once, through the prompts guard", function ()
+    local hadS, hadOn, hadNav = pad.S, pad.on, pad.nav;
+    local nav = { otherAt = 1e9, here = true };
+    pad.nav = nav;
+    pad.S = {}; pad.on = true;
+    local saves = 0; pad.save = function () saves = saves + 1; end
+    eq(pad.inputMode(), nil, 'not chosen'); eq(pad.inUse(), false, 'not chosen: the mouse');
+    pad.setInputMode('pad'); eq(pad.inUse(), true, 'gamepad, the mouse used since: still the pad'); eq(saves, 1);
+    local realNav = require('modules.pad.nav');
+    local wasHere, wasPad, wasOther = realNav.here, realNav.padAt, realNav.otherAt;
+    realNav.here, realNav.padAt, realNav.otherAt = true, 0, 1e9;
+    eq(realNav.padActive(), true, 'gamepad: the hand stays');
+    pad.setInputMode('mouse'); eq(pad.inUse(), false, 'mouse');
+    eq(realNav.padActive(), false, 'mouse used last');
+    realNav.here, realNav.padAt, realNav.otherAt = wasHere, wasPad, wasOther;
+    eq(pad.setInputMode('nonsense'), false);
+    eq(pad.flipInputMode(), 'pad', 'flip from the mouse: gamepad'); eq(pad.flipInputMode(), 'mouse', 'and back');
+
+    -- the prompt
+    local ask = require('modules.pad.padask');
+    local said = {};
+    ask.say = function (t) said[#said + 1] = t; end
+    ask.reset(); pad.S = {}; pad.on = false;
+    ask.tick(true); eq(ask.asking, nil, 'no pad used yet');
+    pad.on = true;
+    ask.tick(false); eq(ask.asking, nil, 'not settled');
+    local prompts = require('modules.ui.prompts');
+    eq(prompts.ORDER[#prompts.ORDER], 'pad', 'last of the load prompts');
+    ask.tick(true); eq(ask.asking ~= nil, true, 'asks'); eq(ask.asking.auto, true, 'the box ticked');
+    ask.answer(true); eq(pad.inputMode(), 'auto', 'Enable, ticked: auto');
+    ask.tick(true); eq(ask.asking, nil, 'answered: once');
+    pad.S = {}; ask.tick(true); ask.asking.auto = false; ask.answer(true); eq(pad.inputMode(), 'pad', 'unticked: gamepad');
+    pad.S = {}; ask.tick(true); ask.answer(false); eq(pad.inputMode(), 'mouse', 'Not now: mouse');
+    eq(#said, 1, 'and where to change it');
+    pad.S, pad.on, pad.nav, pad.save = hadS, hadOn, hadNav, nil;
 end);
 
 test('Set to cross hotbar with the pad: the bar lit on a slot, the D-pad moves it over both halves, L2 / R2 + a button go straight there, A puts it, B cancels', function ()
