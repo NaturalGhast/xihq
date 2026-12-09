@@ -732,7 +732,7 @@ M.NATIVE = {
     link8 = true, link9 = true, link10 = true, link11 = true, link12 = true, link13 = true, link14 = true,
 };
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
-M.sys = nil;            -- cmdmenu.sys when nil: on, menu, front, busy, esc
+M.sys = nil;            -- when nil: cmdmenu.sys's on, menu, busy; esc: social.menuEsc (the menu's own input)
 M.closing, M.gaveUp = nil, nil;
 M.MAIN = 'menuwind';    -- the game's main menu
 M.retail = function () return require('lib.xifoworld').retail(); end
@@ -747,9 +747,16 @@ end
 ---Whether the game's menu m stays its own (the live game: all the linkshell menus).
 function M.leftToGame(m) return M.NATIVE[m] == true and M.membersOff(); end
 
----Every frame: one of those with the focus is closed (an Esc the game reads, a few tries) and XIHQ's opens.
+local function sys()
+    if M.sys then return M.sys; end
+    local c = require('modules.ui.cmdmenu').sys;
+    return { on = c.on, menu = c.menu, busy = c.busy, esc = require('modules.ui.social').menuEsc };
+end
+
+---Every frame: one of those with the focus is closed (an Esc to that menu, each client its own, a few tries)
+---and XIHQ's opens.
 function M.closeNative()
-    local s = M.sys or require('modules.ui.cmdmenu').sys;
+    local s = sys();
     local now = M.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
@@ -766,9 +773,9 @@ function M.closeNative()
     if c.tries >= M.TRIES then
         log('linkshell: the game\'s "%s" would not close', m);
         M.closing, M.gaveUp = nil, now;
-    elseif now - c.t >= M.RETRY and s.front() and not s.busy() then
+    elseif now - c.t >= M.RETRY and not s.busy() then
         c.t = now;
-        if pcall(s.esc) then c.tries = c.tries + 1; end
+        if pcall(s.esc, m) then c.tries = c.tries + 1; end
     end
 end
 

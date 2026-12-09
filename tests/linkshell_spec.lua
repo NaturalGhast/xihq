@@ -367,10 +367,11 @@ end);
 test("the game's linkshell menus: closed with Esc, Linkshells opened; covered", function ()
     reset();
     local menu, escs, on = 'link1', 0, true;
-    ls.sys = { on = function () return on; end, menu = function () return menu; end, front = function () return true; end,
-        busy = function () return false; end, esc = function () escs = escs + 1; end };
+    local named = {};
+    ls.sys = { on = function () return on; end, menu = function () return menu; end,
+        busy = function () return false; end, esc = function (m) escs = escs + 1; named[#named + 1] = m; end };
     ls.tick();
-    eq(escs, 1, 'an Esc'); eq(#G.opened, 1, 'Linkshells instead');
+    eq(escs, 1, 'an Esc'); eq(named[1], 'link1', 'to that menu'); eq(#G.opened, 1, 'Linkshells instead');
     ls.tick();
     eq(escs, 1, 'not every frame');
     G.now = G.now + 0.31; ls.tick();
@@ -389,13 +390,9 @@ test("the game's linkshell menus: closed with Esc, Linkshells opened; covered", 
     menu = 'menuwind'; G.now = G.now + 0.31; ls.tick();
     eq(escs, n + 1, 'the main menu alone: not ours');
     menu = ''; ls.tick();
-    -- the window not in front: no Esc (it would go to another window) until it is
-    local front = false;
-    ls.sys.front = function () return front; end
-    menu = 'link5'; G.now = G.now + 0.31; ls.tick(); G.now = G.now + 0.31; ls.tick();
-    eq(escs, n + 1, 'in the background: waits');
-    front = true; G.now = G.now + 0.31; ls.tick();
-    eq(escs, n + 2, 'in front: closed');
+    -- (the Esc goes to the menu's own input, each client its own: in front or not, a dualbox's too)
+    menu = 'link5'; G.now = G.now + 0.31; ls.tick();
+    eq(escs, n + 2, 'closed'); eq(named[#named], 'link5');
     menu = ''; ls.tick();
     n = escs;
     on = false; menu = 'link7'; ls.tick();
