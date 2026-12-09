@@ -39,7 +39,7 @@ that server. **Auto** goes back to the detected rules.
 | `lsb` | LandSandBoat's defaults. Monster levels come from `/check` only, Cure never lights for a burst (no undead list), and fame isn't asked. |
 | `era` | Like `lsb`, with a level cap of 75. Skillchain tips say "likely". Ability levels, listed recasts and spell durations are hidden. |
 | `horizon` | Like `era`, with HorizonXI's skillchain window: 1 to 6 seconds after the last weapon skill. |
-| `retail` | Like `lsb`, without spell durations: gear and job points change most of them. |
+| `retail` | Like `lsb`, with retail's spell durations (helixes 90 seconds) and monster levels by name, both shown as likely, and retail's automaton weapon skills. |
 
 Some values aren't confirmed for every profile. `/xihq server` lists them under "Not confirmed here".
 

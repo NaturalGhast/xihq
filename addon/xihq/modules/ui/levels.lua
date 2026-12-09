@@ -3,13 +3,14 @@
 *
 *   a monster    what /check said (0x029: messages 170-178 carry its level; 249, "impossible to gauge", is ??),
 *                else what widescan listed (0x0F4), else the levels the server spawns it at (lib/moblevels, made
-*                by tools/gen_moblevels.py: "Lv 10-12"; on XI: Forever Offline only, lib/serverprofile). A
-*                notorious monster's level is hidden: ??.
+*                by tools/gen_moblevels.py: "Lv 10-12"; on XI: Forever Offline only, lib/serverprofile), or on
+*                retail the levels MobDB has for its name in this zone (lib/retail_moblevels). A notorious
+*                monster's level is hidden: ??.
 *   your party   their main job's level.
 *   anyone else  not known: nothing.
 --]]
 
-local M = { checked = {}, scanned = {}, blocks = {} };
+local M = { checked = {}, scanned = {}, blocks = {}, zones = {} };
 
 M.CHECK_LO, M.CHECK_HI, M.IMPOSSIBLE = 170, 178, 249;
 M.DEATH = { [6] = true, [20] = true, [97] = true, [113] = true, [406] = true, [605] = true, [646] = true };
@@ -28,13 +29,8 @@ function M.block(b)
     local runs = M.blocks[b];
     if runs then return runs; end
     runs = {};
-    if M.data == nil then
-        local okP, fits = pcall(function () return require('lib.serverprofile').trust('moblevels'); end);
-        local ok, t = false, nil;
-        if not okP or fits == true then ok, t = pcall(require, 'lib.moblevels'); end
-        M.data = ok and type(t) == 'table' and t or false;
-    end
-    local text = M.data and M.data[b];
+    local data = M.table();
+    local text = data and not data.byName and data[b];
     if type(text) == 'string' then
         for first, last, lo, hi, nm in text:gmatch('(%d+)%-?(%d*):(%d+)%-?(%d*)(n?)') do
             first, lo = tonumber(first), tonumber(lo);
@@ -43,6 +39,42 @@ function M.block(b)
     end
     M.blocks[b] = runs;
     return runs;
+end
+
+---This server's monster levels: by server id block, or { byName = { [zone] = text } }; false when none fit.
+function M.table()
+    if M.data == nil then
+        local okP, t = pcall(function () return require('lib.serverprofile').table('moblevels'); end);
+        if not okP then okP, t = pcall(require, 'lib.moblevels'); end
+        M.data = okP and type(t) == 'table' and t or false;
+        M.zones = {};
+    end
+    return M.data;
+end
+
+---Your zone (a seam for tests).
+M.zone = function ()
+    local ok, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+    return ok and z or 0;
+end
+
+---The levels a monster has by its name in this zone (tables by name): low, high, notorious; or nil.
+function M.named(name)
+    local data = M.table();
+    if not (data and data.byName and name) then return nil; end
+    local z = M.zone();
+    local names = M.zones[z];
+    if not names then
+        names = {};
+        for entry in tostring(data.byName[z] or ''):gmatch('[^|]+') do
+            local n, lo, hi, nm = entry:match('^(.-):(%d*)%-?(%d*)(n?)$');
+            if n then names[n] = { tonumber(lo), tonumber(hi) or tonumber(lo), nm == 'n' }; end
+        end
+        M.zones[z] = names;
+    end
+    local r = names[name];
+    if not r then return nil; end
+    return r[1], r[2], r[3];
 end
 
 ---The levels the server spawns a monster (server id) at: low, high, notorious; or nil.
@@ -89,6 +121,7 @@ function M.of(e)
         local c = M.checked[e.serverId];
         if c then return tostring(c); end
         local lo, hi, nm = M.spawn(e.serverId);
+        if not lo and not nm then lo, hi, nm = M.named(e.name); end
         if nm then return '??'; end
         local w = M.scanned[e.index];
         if w then return tostring(w); end

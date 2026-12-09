@@ -25,6 +25,14 @@
 *   - a magic burst: while a made skillchain's effect is on, by its elements (skillchainElementTable)
 * The effect wears off on the server's status tick, so its end can be a little later than counted here.
 *
+* Spells and job abilities open chains too (lib/scopeners, from chains' skills.lua):
+*   category 4   your spell landed under Chain Affinity or Azure Lore (BLU) or Immanence (SCH), as you began
+*                casting it: its properties, as a weapon skill's; a helix's next step waits 5 s
+*   category 6, 14  Wild Flourish or Konzen-ittai made the target chainbound (message 529): a chain of their
+*                properties, the next step after 2 s, 1 s shorter than a weapon skill's
+*   an aeonic weapon skill (its weapon in hand, Aftermath on) opens with Light or Darkness before its own
+*   properties. Others' spells open nothing here (their buffs aren't known); what they make still shows.
+*
 * Other servers' windows differ: the times and level 4 chains come from the server's profile
 * (lib/serverprofile; XI: Forever Offline's are the ones above), and each weapon skill that closes, or fails to
 * close, a predicted chain is recorded there against the window.
@@ -117,8 +125,11 @@ function M.wsProps(id)
 end
 
 local function petData()
-    if M.pets == nil then
-        local ok, t = pcall(require, 'lib.petsc');
+    if M.pets == nil then   -- the profile's patch laid over (retail: automaton weapon skills)
+        local sp = profile();
+        local ok, t = false, nil;
+        if sp then ok, t = pcall(sp.table, 'petsc'); end
+        if not ok or type(t) ~= 'table' then ok, t = pcall(require, 'lib.petsc'); end
         M.pets = ok and type(t) == 'table' and t or false;
     end
     local sp = profile();
@@ -137,6 +148,57 @@ end
 function M.petFinish(cat, id)
     local t = petData();
     return t and t[cat] and t[cat][tonumber(id) or -1] or nil;
+end
+
+---Spells and job abilities that open chains, and the aeonic weapon skills (lib/scopeners), or {}.
+function M.openers()
+    if M.open == nil then
+        local ok, t = pcall(require, 'lib.scopeners');
+        M.open = ok and type(t) == 'table' and t or {};
+    end
+    return M.open;
+end
+
+M.AFFINITY = { [163] = true, [164] = true, [470] = true };   -- Azure Lore, Chain Affinity, Immanence
+M.AFTERMATH = { [270] = true, [271] = true, [272] = true };
+
+local function hasBuff(set)
+    local ok, list = pcall(function () return require('modules.ui.game').buffs(); end);
+    for _, id in ipairs(ok and list or {}) do
+        if set[id] then return true; end
+    end
+    return false;
+end
+M.hasBuff = hasBuff;
+
+local function myId()
+    local ok, id = pcall(function () return require('modules.ui.casting').myId(); end);
+    return ok and id or 0;
+end
+
+---A spell's properties when it would open or close a chain (a BLU spell under Chain Affinity or Azure Lore, a
+---SCH spell under Immanence), or nil. armed: the buff is on (else: is on now).
+function M.spellProps(id, armed)
+    local o = M.openers();
+    local props = o.spells and o.spells[tonumber(id) or -1];
+    if not props then return nil; end
+    if armed == nil then armed = hasBuff(M.AFFINITY); end
+    return armed and props or nil;
+end
+
+---A weapon skill's properties with its aeonic one first when it's yours, its weapon in hand and Aftermath on.
+function M.aeonic(id, props)
+    local a = props and M.openers().aeonic and M.openers().aeonic[tonumber(id) or -1];
+    if not a or not hasBuff(M.AFTERMATH) then return props; end
+    local ok, hand = pcall(function ()
+        local game = require('modules.ui.game');
+        local m, r = game.equipped(0), game.equipped(2);
+        return (m and m.name == a[2]) or (r and r.name == a[2]);
+    end);
+    if not (ok and hand) then return props; end
+    local out = { a[1] };
+    for _, p in ipairs(props) do out[#out + 1] = p; end
+    return out;
 end
 
 -- a move that missed (or was parried) opens nothing: the server's skillchain step wants it to land
@@ -163,34 +225,62 @@ function M.packet_in(e)
     local s = e.data;
     if type(s) ~= 'string' or #s < 32 then return; end
     local cat = bits(s, 82, 4);
+    local actor = bits(s, 40, 32);
+    if cat == 8 then   -- a cast begins (or is cut): whether your spell will open a chain is known now
+        if actor == myId() then
+            M.armed = bits(s, 86, 16) ~= 28787 and hasBuff(M.AFFINITY) or nil;
+        end
+        return;
+    end
     local target = bits(s, 150, 32);
     if target == 0 then return; end
     local made = bits(s, 271, 1) == 1 and M.MESSAGES[bits(s, 299, 10)] or nil;
     local now = M.clock();
     local _, CLOSE, STEP = M.timing();
+    local delay = cat == 4 and M.openers().delay and M.openers().delay[bits(s, 86, 32)] or nil;
     if made then
         local was = M.on(target);
         local dur = (was and was.dur or CLOSE) - STEP;
+        local OPEN = M.timing();
         M.chains[target] = { props = { made }, made = made, at = now, step = (was and was.step or 1) + 1,
-            dur = math.max(STEP, dur) };
+            dur = math.max(STEP, dur) + (delay and delay - OPEN or 0), open = delay };
         if cat == 3 or ((cat == 11 or cat == 13) and M.petFinish(cat, bits(s, 86, 32))) then M.learn(target, true, now); end
         M.last[target] = { at = now, props = { made }, step = M.chains[target].step, dur = M.chains[target].dur };
         return;
     end
     local props, pet;
+    local message = bits(s, 230, 10);
     if cat == 3 then
         props = M.wsProps(bits(s, 86, 32));
+        if props and actor == myId() then props = M.aeonic(bits(s, 86, 32), props); end
     elseif cat == 11 or cat == 13 then
         props = M.petFinish(cat, bits(s, 86, 32));
         pet = props ~= nil or nil;
+    elseif cat == 4 then
+        local armed = M.armed;
+        if actor == myId() then M.armed = nil; end
+        if actor ~= myId() or not armed then return; end
+        props = M.spellProps(bits(s, 86, 32), true);
+    elseif (cat == 6 or cat == 14) and message == 529 then   -- chainbound
+        local o = M.openers();
+        props = o.ja and o.ja[bits(s, 86, 32)];
+        if props then
+            local OPEN = M.timing();
+            M.chains[target] = { props = props, at = now, step = 1, dur = CLOSE - 1, open = OPEN - 1, bound = true };
+            M.last[target] = nil;
+        end
+        return;
     else
         return;
     end
-    if M.MISSED[bits(s, 230, 10)] then return; end   -- missed: nothing on the target
+    if M.MISSED[message] then return; end   -- missed: nothing on the target
     if props then
+        local OPEN = M.timing();
+        local dur = CLOSE + (delay and delay - OPEN or 0);
         M.learn(target, false, now, props);
-        M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32), pet = pet, dur = CLOSE };
-        M.last[target] = { at = now, props = props, step = 1, dur = CLOSE };
+        M.chains[target] = { props = props, at = now, step = 1, ws = bits(s, 86, 32), pet = pet, dur = dur,
+            open = delay };
+        M.last[target] = { at = now, props = props, step = 1, dur = dur, open = delay };
     end
 end
 
@@ -203,7 +293,7 @@ function M.learn(target, made, now, props)
     local t = now - l.at;
     if t > 30 then M.last[target] = nil; return; end
     if not made then
-        local OPEN = M.timing();
+        local OPEN = l.open or M.timing();
         if t <= OPEN or t > (l.dur or M.CLOSE) or not M.combine(l.props, props) then return; end
     end
     local sp = profile();
@@ -308,6 +398,7 @@ function M.withProps(c, props)
     if not r then return nil; end
     local t = M.clock() - c.at;
     local OPEN, CLOSE = M.timing();
+    OPEN = c.open or OPEN;
     local dur = c.dur or CLOSE;
     local open = t > OPEN;
     return { kind = 'sc', name = r, open = open, left = open and (dur - t) or (OPEN - t), window = dur - OPEN,
@@ -339,9 +430,13 @@ function M.forAction(a, target)
     target = target or M.target();
     local c = M.on(target);
     if not c then return nil; end
-    if a.kind == 'ws' then return M.withProps(c, M.wsProps(a.id)); end
+    if a.kind == 'ws' then return M.withProps(c, M.aeonic(a.id, M.wsProps(a.id))); end
     if a.kind == 'pet' then return M.withProps(c, M.petProps(a.id)); end
-    if a.kind == 'ma' then return bursts(a, target) and M.withElement(c, a.element) or nil; end
+    if a.kind == 'ma' then
+        local sc = M.withProps(c, M.spellProps(a.id));
+        if sc then return sc; end
+        return bursts(a, target) and M.withElement(c, a.element) or nil;
+    end
     if a.kind == 'macro' and a.sc then
         local how, what = tostring(a.sc):match('^(%a+):?(.*)$');
         if how == 'p' then return M.withProps(c, { what }); end

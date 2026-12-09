@@ -429,6 +429,11 @@ development, you can buy me a coffee on [Ko-fi](https://ko-fi.com/naturalghast).
 - **BG Wiki, FFXIclopedia, the Classic FFXI wiki and the HorizonXI wiki**: the pages `/wiki` and the wiki
   buttons open.
 - **Windower**'s packet notes.
+- **chains** (Ivaar's SkillChains, BSD 3-Clause licence): the spells and job abilities that open
+  skillchains, helix timing, aeonic weapon skills, and retail's automaton weapon skills.
+- **XIUI** (tirem, MIT licence): the retail profile's spell durations.
+- **MobDB** (ThornyFFXI, MIT licence, as XIUI ships it): the retail profile's monster levels.
+  Their licences are in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
 
 For working on XI:HQ itself (tests, the preview tool, generated data): [Development](docs/development.md).
 

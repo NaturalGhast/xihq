@@ -96,13 +96,19 @@ M.PROFILES = {
         label = 'Retail-like',
         base = 'lsb',
         rules = {},
-        -- durations: gear and job points change most of them
-        data = { spelldur = false },
-        uncertain = { 'sc_open', 'sc_close', 'sc_step', 'mb_window', 'abilityinfo', 'cure_undead' },
-        source = 'LandSandBoat follows retail; bg-wiki: a 3-10 s window.',
+        -- spell durations (XIUI's, helixes 90 s) and monster levels by zone and name (MobDB's), as likely: gear
+        -- and job points change durations, updates change spawns; automaton weapon skills as chains has them
+        data = { spelldur = 'soft', moblevels = 'soft' },
+        tables = { spelldur = 'retail_spelldur', moblevels = 'retail_moblevels' },
+        patches = { petsc = 'retail_petsc' },
+        uncertain = { 'sc_open', 'sc_close', 'mb_window', 'abilityinfo', 'cure_undead' },
+        source = 'LandSandBoat follows retail; bg-wiki: a 3-10 s window, as chains and XIUI count it.',
     },
 };
 M.ORDER = { 'forever', 'lsb', 'era', 'horizon', 'retail' };
+
+-- Where a profile's `tables` come from, for /xihq server.
+M.TABLE_SOURCES = { retail_spelldur = "XIUI's", retail_moblevels = "MobDB's" };
 
 -- Login hosts of public servers, as their own guides give them. Only ones checked are here: add others to a
 -- profile file's `hosts` (docs/servers.md).
@@ -138,15 +144,18 @@ M.mkdir = function (dir)
     if ok then wfs.mkdir(dir); end
 end
 M.clock = function () return os.clock(); end
+-- [profile .. '/' .. name] = a table with the profile's patch laid over it (M.table)
+local patched = {};
 -- A new pick: the tables loaded under the old one are read again as they're next needed.
 M.onChange = function ()
     local L = package.loaded;
     local lv, st, tip = L['modules.ui.levels'], L['modules.ui.statuses'], L['modules.ui.windows.actiontip'];
     if type(lv) == 'table' then lv.data, lv.blocks = nil, {}; end
     if type(st) == 'table' then st.durations = nil; end
+    patched = {};
     if type(tip) == 'table' then tip.info = nil; end
     local sc = L['modules.ui.skillchain'];
-    if type(sc) == 'table' then sc.undead, sc.undeadRuns = nil, {}; end
+    if type(sc) == 'table' then sc.undead, sc.undeadRuns, sc.pets = nil, {}, nil; end
 end
 
 local function dir() return (tostring(M.installPath()):gsub('[\\/]+$', '')) .. '\\config\\addons\\xihq\\servers\\'; end
@@ -257,7 +266,7 @@ function M.build(name, depth)
     local baseName = (file and file.base) or (own and own.base) or (name ~= 'lsb' and not own and 'lsb') or nil;
     if baseName == name then baseName = nil; end
     local P = baseName and depth < 4 and M.build(baseName, depth + 1) or
-        { rules = {}, data = {}, features = {}, uncertain = {} };
+        { rules = {}, data = {}, features = {}, uncertain = {}, tables = {}, patches = {} };
     if not baseName then
         for k, v in pairs(M.RULES) do P.rules[k] = v; end
         for _, k in ipairs(M.DATA) do P.data[k] = true; end
@@ -269,6 +278,10 @@ function M.build(name, depth)
         for k, v in pairs(layer.data or {}) do P.data[k] = v; end
         for k, v in pairs(layer.features or {}) do P.features[k] = v; end
         for _, u in ipairs(layer.uncertain or {}) do unc[u] = true; end
+        if layer == own then   -- built-in profiles only: a file can't name what's loaded
+            for k, v in pairs(layer.tables or {}) do P.tables[k] = v; end
+            for k, v in pairs(layer.patches or {}) do P.patches[k] = v; end
+        end
         if layer.label then P.label = layer.label; end
         if layer.source then P.source = layer.source; end
     end
@@ -373,7 +386,7 @@ end
 ---Forgets what was worked out (tests; the settings' pick).
 function M.reset()
     ident, store, active, files, dirty, savedAt = nil, nil, nil, nil, false, nil;
-    fromFiles, ownData = {}, {};
+    fromFiles, ownData, patched = {}, {}, {};
 end
 
 ---Picks the profile for this server ('auto' or a name). False when there is none so named.
@@ -549,15 +562,36 @@ local function own(name)
     return ownData[k] or nil;
 end
 
----A generated table for this server: the profile's own copy when there is one ('own'), else XIHQ's
----(lib/<name>, 'xihq') when it fits here (M.trust); nil when neither.
+local function lay(base, patch)
+    local out = {};
+    for k, v in pairs(base) do out[k] = v; end
+    for k, v in pairs(patch) do
+        out[k] = (type(v) == 'table' and type(out[k]) == 'table') and lay(out[k], v) or v;
+    end
+    return out;
+end
+
+---A generated table for this server: the profile's own copy when there is one ('own'), else the one its
+---profile ships in its place (lib/<tables[name]>, that name) or XIHQ's (lib/<name>, 'xihq') when it fits
+---here (M.trust), with the profile's patch for it laid over; nil when none.
 function M.table(name)
     local mine = own(name);
     if mine then return mine, 'own'; end
     if M.trust(name) == false then return nil; end
-    local ok, lib = pcall(require, 'lib.' .. name);
-    if ok and type(lib) == 'table' then return lib, 'xihq'; end
-    return nil;
+    local P = M.active();
+    local libName = P.tables and P.tables[name] or name;
+    local ok, lib = pcall(require, 'lib.' .. libName);
+    if not ok or type(lib) ~= 'table' then return nil; end
+    local patch = P.patches and P.patches[name];
+    if patch then
+        local k = P.name .. '/' .. name;
+        if not patched[k] then
+            local okP, over = pcall(require, 'lib.' .. patch);
+            patched[k] = okP and type(over) == 'table' and lay(lib, over) or lib;
+        end
+        lib = patched[k];
+    end
+    return lib, libName == name and 'xihq' or libName;
 end
 
 ---Whether a generated table fits this server: true, 'soft' (shown as likely) or false; true also when the
@@ -700,7 +734,8 @@ function M.slash(args, say)
     local off = {};
     for _, k in ipairs(M.DATA) do
         local t = M.trust(k);
-        if t ~= true then off[#off + 1] = k .. (t == 'soft' and ' (likely)' or ' (off)'); end
+        local src = P.tables and M.TABLE_SOURCES[P.tables[k] or ''];
+        if t ~= true then off[#off + 1] = k .. (t == 'soft' and ' (likely' .. (src and ', ' .. src or '') .. ')' or ' (off)'); end
     end
     if #off > 0 then say('Tables: ' .. table.concat(off, ', ') .. '.'); end
     say(M.undeadLine());

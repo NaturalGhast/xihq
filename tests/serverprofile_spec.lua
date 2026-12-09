@@ -96,7 +96,13 @@ test('profiles: era, HorizonXI and retail-like differ where they should', functi
     local era, hz, rt, lsb = SP.build('era'), SP.build('horizon'), SP.build('retail'), SP.build('lsb');
     eq(era.rules.level_cap, 75); eq(era.data.abilityinfo, false); eq(era.data.wsprops, 'soft');
     eq(hz.rules.sc_open, 1); eq(hz.rules.sc_close, 6); eq(hz.rules.level_cap, 75, 'from era');
-    eq(rt.data.spelldur, false); eq(rt.rules.level_cap, 99);
+    eq(rt.data.spelldur, 'soft'); eq(rt.data.moblevels, 'soft'); eq(rt.rules.level_cap, 99);
+    eq(rt.tables.spelldur, 'retail_spelldur'); eq(rt.tables.moblevels, 'retail_moblevels');
+    eq(rt.patches.petsc, 'retail_petsc'); eq(lsb.tables.spelldur, nil, 'lsb: XIHQ\'s own');
+    local unc = ',' .. table.concat(rt.uncertain, ',') .. ',';
+    eq(unc:find(',sc_step,', 1, true), nil, 'retail: the step is confirmed');
+    eq(unc:find(',mb_window,', 1, true) ~= nil, true);
+    eq(rt.rules.mb_window, false, 'retail: bursts for the whole window');
     eq(lsb.data.moblevels, false, 'spawn levels: Forever only'); eq(lsb.features.xifedit, false);
     for _, n in ipairs(SP.ORDER) do eq(SP.build(n) ~= nil, true, n); end
     eq(SP.build('nope'), nil);
@@ -360,10 +366,19 @@ test('tables: monster levels, durations and ability info only where they fit; fa
     if okS then
         SP.pick('retail');
         St.durations = nil;
-        eq(St.spellDur(58), nil, 'retail: durations off');
+        eq(St.spellDur(58), 120, 'retail: XIUI\'s');
+        eq(St.spellDur(278), 90, 'retail: a helix 90 s');
         SP.pick('lsb');
         eq(St.spellDur(58) ~= nil, true, 'lsb: on');
+        eq(St.spellDur(278), 30, 'lsb: a helix 30 s');
         SP.pick('auto');
+        on('pol.exe --server 127.0.0.1');
+        St.durations = nil;
+        eq(St.spellDur(278), 30, 'Forever: its own');
+        on(nil);
+        St.durations = nil;
+        eq(SP.active().name, 'retail', 'no --server: retail');
+        eq(St.spellDur(278), 90, 'auto on the live game: retail\'s');
     end
     package.loaded['modules.ui.fame'] = nil;
     local okF, F = pcall(require, 'modules.ui.fame');
@@ -466,6 +481,186 @@ test('/xihq server: says the server, rules and learned; reset and pick', functio
     SP.slash({ '/xihq', 'server', 'reset' }, say);
     eq(said[1], 'Cleared what was learned on this server.');
     eq(#SP.store().rest, 0);
+end);
+
+-- An action packet: category, actor, its argument (a spell, ability or weapon skill), the target, the target's
+-- message, and a skillchain made (its message).
+local function actPacket(cat, actor, arg, target, message, scMessage)
+    local s = string.rep('\0', 64);
+    s = bitsSet(s, 40, 32, actor); s = bitsSet(s, 82, 4, cat); s = bitsSet(s, 86, 32, arg);
+    s = bitsSet(s, 150, 32, target or 0); s = bitsSet(s, 230, 10, message or 0);
+    if scMessage then s = bitsSet(s, 271, 1, 1); s = bitsSet(s, 299, 10, scMessage); end
+    return { id = 0x028, data = s };
+end
+
+-- Skillchain openers for each profile: the same everywhere (lib/scopeners).
+local function openerSetup()
+    package.loaded['modules.ui.skillchain'] = nil;
+    local SC = require('modules.ui.skillchain');
+    local game = require('modules.ui.game');
+    local casting = require('modules.ui.casting');
+    local saved = { buffs = game.buffs, equipped = game.equipped, myId = casting.myId };
+    local env = { buffs = {}, main = nil, now = 0 };
+    game.buffs = function () return env.buffs; end
+    game.equipped = function (slot) return slot == 0 and env.main and { name = env.main } or nil; end
+    casting.myId = function () return 1000; end
+    SC.clock = function () return env.now; end
+    SC.chains, SC.last, SC.armed = {}, {}, nil;
+    env.restore = function ()
+        game.buffs, game.equipped, casting.myId = saved.buffs, saved.equipped, saved.myId;
+    end
+    return SC, env;
+end
+
+for _, server in ipairs({ { 'pol.exe --server 127.0.0.1', 'forever' }, { 'pol.exe --server 10.8.8.8', 'lsb' },
+    { nil, 'retail' } }) do
+    test('skillchain openers on ' .. server[2] .. ': spells under Chain Affinity or Immanence, helixes, chainbound, aeonic', function ()
+        disk = {};
+        on(server[1]);
+        eq(SP.active().name, server[2]);
+        local SC, env = openerSetup();
+        local O = SC.openers();
+        eq(O.spells[278][1], 'Scission', 'Geohelix');
+        eq(O.delay[278], 5);
+        eq(O.ja[209] ~= nil, true, 'Wild Flourish');
+        -- a BLU spell under Chain Affinity: the cast begins with it on, lands after it wore off
+        local sickle = 519;   -- a BLU spell
+        eq(O.spells[sickle] ~= nil, true, 'in the table');
+        local props = O.spells[sickle];
+        env.buffs = { 164 };
+        SC.packet_in(actPacket(8, 1000, 24931, 77));
+        env.buffs = {};
+        SC.packet_in(actPacket(4, 1000, sickle, 77, 2));
+        local c = SC.on(77);
+        eq(c ~= nil, true, 'opened');
+        eq(c.props[1], props[1]);
+        -- without it: nothing
+        SC.chains = {};
+        SC.packet_in(actPacket(8, 1000, 24931, 78));
+        SC.packet_in(actPacket(4, 1000, sickle, 78, 2));
+        eq(SC.on(78), nil, 'no Chain Affinity: no chain');
+        -- someone else's: nothing (their buffs aren't known)
+        env.buffs = { 164 };
+        SC.packet_in(actPacket(8, 2000, 24931, 79));
+        SC.packet_in(actPacket(4, 2000, sickle, 79, 2));
+        eq(SC.on(79), nil, 'another player\'s spell');
+        -- a cast cut short arms nothing
+        SC.packet_in(actPacket(8, 1000, 28787, 79));
+        env.buffs = {};
+        SC.packet_in(actPacket(4, 1000, sickle, 79, 2));
+        eq(SC.on(79), nil, 'interrupted');
+        -- a helix under Immanence: the next step after 5 s
+        env.buffs = { 470 };
+        SC.packet_in(actPacket(8, 1000, 24931, 80));
+        SC.packet_in(actPacket(4, 1000, 278, 80, 2));
+        env.now = 4;
+        local h = SC.withProps(SC.on(80), { 'Detonation' });
+        eq(h and h.name, SC.combine({ 'Scission' }, { 'Detonation' }), 'Scission > Detonation');
+        eq(h.open, false, 'not open at 4 s');
+        near(h.left, 1, 'opens at 5 s');
+        env.now = 11.5;
+        eq(SC.on(80) ~= nil, true, 'still on at 11.5 s (10 + 2)');
+        -- on your hotbar: a spell under the buff shows the chain it would make
+        env.now, SC.chains = 0, {};
+        SC.ws = { [1] = { 'Scission' } };
+        SC.packet_in(wsPacket(1, 81));
+        env.now = 4;
+        local spark = nil;
+        for id, p in pairs(O.spells) do if SC.combine({ 'Scission' }, p) then spark = id; break; end end
+        env.buffs = { 164 };
+        local f = SC.forAction({ kind = 'ma', id = spark, element = 0, targets = 0x20 }, 81);
+        eq(f and f.kind, 'sc', 'a spell under Chain Affinity closes it');
+        env.buffs = {};
+        f = SC.forAction({ kind = 'ma', id = spark, element = 0, targets = 0x20 }, 81);
+        eq(f == nil or f.kind ~= 'sc', true, 'without: no skillchain');
+        -- chainbound: Wild Flourish, the next step after 2 s, 9 s in all
+        env.now, SC.chains = 0, {};
+        SC.packet_in(actPacket(14, 1000, 209, 82, 529));
+        c = SC.on(82);
+        eq(c and c.bound, true, 'chainbound');
+        env.now = 1.5;
+        h = SC.withProps(c, { 'Impaction' });
+        eq(h and h.name, 'Fusion', 'Liquefaction > Impaction');
+        eq(h.open, false, 'not yet at 1.5 s');
+        env.now = 2.5;
+        h = SC.withProps(SC.on(82), { 'Detonation' });
+        eq(h and h.open, true, 'open after 2 s');
+        env.now = 9.5;
+        eq(SC.on(82), nil, 'gone after 9 s');
+        -- aeonic: Aftermath and its weapon: Light first
+        SC.ws = nil;
+        env.buffs, env.main = { 271 }, 'Godhand';
+        local p = SC.aeonic(15, SC.wsProps(15));
+        eq(p[1], 'Light', 'Shijin Spiral with Godhand');
+        env.main = 'Spharai';
+        eq(SC.aeonic(15, SC.wsProps(15))[1] ~= 'Light', true, 'another weapon: its own');
+        env.buffs, env.main = {}, 'Godhand';
+        eq(SC.aeonic(15, SC.wsProps(15))[1] ~= 'Light', true, 'no Aftermath: its own');
+        env.restore();
+        disk = {};
+        SP.reset();
+    end);
+end
+
+test('retail: automaton weapon skills as chains has them, LandSandBoat\'s elsewhere', function ()
+    disk = {};
+    package.loaded['modules.ui.skillchain'] = nil;
+    local SC = require('modules.ui.skillchain');
+    on('pol.exe --server 10.8.8.8');
+    SC.pets = nil;
+    eq(#SC.petFinish(11, 1941), 1, 'lsb: String Clipper Scission');
+    eq(SC.petFinish(11, 1940)[1], 'Detonation', 'lsb: Chimera Ripper');
+    on(nil);
+    SP.onChange();
+    local sc = SC.petFinish(11, 1941);
+    eq(#sc, 2, 'retail: Scission, Impaction'); eq(sc[2], 'Impaction');
+    eq(SC.petFinish(11, 1940)[1], 'Induration', 'retail: Chimera Ripper');
+    eq(SC.petFinish(11, 1942) ~= nil, true, 'the rest as LandSandBoat has them');
+    local lib = require('lib.petsc');
+    eq(#lib[11][1941], 1, 'lib/petsc itself untouched');
+    on('pol.exe --server 127.0.0.1');
+    SP.onChange();
+    eq(#SC.petFinish(11, 1941), 1, 'Forever: its own');
+end);
+
+test('retail: monster levels by zone and name (MobDB\'s); by server id on Forever; none elsewhere', function ()
+    disk = {};
+    package.loaded['modules.ui.levels'] = nil;
+    local L = require('modules.ui.levels');
+    L.zone = function () return 100; end   -- West Ronfaure
+    on(nil);
+    SP.onChange();
+    eq(SP.trust('moblevels'), 'soft');
+    local lo, hi, nm = L.named('Forest Hare');
+    eq(lo ~= nil and hi >= lo, true, 'a range');
+    eq(L.of({ isMob = true, serverId = 999999, name = 'Forest Hare', index = 5 }), lo == hi and tostring(lo) or (lo .. '-' .. hi));
+    eq(L.of({ isMob = true, serverId = 999999, name = 'Jaggedy-Eared Jack', index = 6 }), '??', 'a notorious monster');
+    eq(L.of({ isMob = true, serverId = 999999, name = 'Nobody Here', index = 7 }), nil, 'not listed');
+    L.checked[999999] = 12;
+    eq(L.of({ isMob = true, serverId = 999999, name = 'Forest Hare', index = 5 }), '12', '/check wins');
+    L.checked = {};
+    L.scanned[5] = 4;
+    eq(L.of({ isMob = true, serverId = 999998, name = 'Forest Hare', index = 5 }), '4', 'widescan wins');
+    L.scanned = {};
+    on('pol.exe --server 10.8.8.8');
+    SP.onChange();
+    eq(L.named('Forest Hare'), nil, 'lsb: none');
+    on('pol.exe --server 127.0.0.1');
+    SP.onChange();
+    eq(L.named('Forest Hare'), nil, 'Forever: by server id');
+    eq(type(L.table()), 'table');
+    eq(L.table().byName, nil);
+end);
+
+test('/xihq server on retail: the tables and where they come from', function ()
+    disk = {};
+    on(nil);
+    local said = {};
+    SP.slash({ '/xihq', 'server' }, function (m) said[#said + 1] = m; end);
+    local all = table.concat(said, '\n');
+    eq(all:find("spelldur (likely, XIUI's)", 1, true) ~= nil, true, all);
+    eq(all:find("moblevels (likely, MobDB's)", 1, true) ~= nil, true, all);
+    eq(all:find('undead (off)', 1, true) ~= nil, true, all);
 end);
 
 return results;

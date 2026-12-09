@@ -19,6 +19,9 @@ With a gamepad, the [cross hotbar](controller.md#cross-hotbar) does the same on 
   element's colour. Hover to see which and how long is left.
   - Pet moves open and close chains too: Blood Pacts, Ready moves and automaton weapon skills, from your
     pet or a party member's. Wyvern breaths don't chain.
+  - Your spells open and close chains under Chain Affinity or Azure Lore (blue magic) and Immanence
+    (elemental magic); a helix's next step waits 5 seconds. Wild Flourish and Konzen-ittai start a
+    chain too. With Aftermath on, an aeonic weapon skill opens with Light or Darkness first.
   - Only spells a burst helps light up: damage spells, and enfeebles (more accuracy on a burst). Cure I–VI
     light only on an undead target, on servers with an [undead list](servers.md#your-servers-undead-list);
     Curaga and enhancing magic never do. Blue magic lights only under Burst Affinity or Azure Lore.
