@@ -217,6 +217,8 @@ add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.ow
      label = "Auction House in XIHQ's window", default = true, after = ownWindows };
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_trade', label = "Trading in XIHQ's window",
      default = true, after = ownWindows };
+mirror('show.loot', { page = 'hud.shops', group = 'Treasure Pool', key = 'loot.shown', label = 'Treasure Pool',
+    states = { 'Shown', 'Hidden' }, search = 'show hide treasure pool loot', cmd = '/xihq win loot' });
 add{ page = 'hud.shops', group = 'Treasure Pool', kind = 'toggle', key = 'ui.loot_open', label = 'Open the Treasure Pool on a drop',
      tip = 'Off: it stays folded.', default = true };
 
@@ -484,6 +486,8 @@ add{ page = 'party.target', group = 'Target markers', kind = 'choice', key = 'ui
      options = { { 'auto', 'Auto' }, { 'scene', 'In the scene' }, { 'overlay', 'Over the screen' } },
      cmd = '/xihq targetmark draw auto|scene|overlay' };
 
+mirror('show.party', { page = 'party.list', group = 'Party list', key = 'party.shown', label = 'Party list',
+    states = { 'Shown', 'Hidden' }, search = 'show hide party list', cmd = '/xihq win party' });
 add{ page = 'party.list', group = 'Party list', kind = 'toggle', key = 'ui.party_pet', label = 'Pets',
      tip = 'Under their owners. Yours with its ability timers.', default = true };
 add{ page = 'party.list', group = 'Party list', kind = 'toggle', key = 'ui.party_solo_pet', label = 'Solo with a pet',

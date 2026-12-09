@@ -34,7 +34,7 @@ Your settings carry over from older versions as they were. The `/xihq` commands 
 | XIV Look | XIV's look and typefaces, the theme, Import, the XIV folder, your own themes. See [The XIV look](xiv-look.md). |
 | On Screen | The game's own HUD, hiding in events, each HUD element shown or hidden (bars, buffs, party list, EXP bar, Duty List, Treasure Pool, minimap, main menu, gil, chat, hotbars), the tick timers. |
 | Bags | Items shown as a grid or a list, Hide equipped, Auto-stack. See [Windows](windows.md#windows-on-keys). |
-| Shops & Trade | Shops, the Auction House and trading in XI:HQ's windows; the Treasure Pool opening on a drop. See [Trading, shops and the auction house](trading-shops-auction.md). |
+| Shops & Trade | Shops, the Auction House and trading in XI:HQ's windows; the Treasure Pool shown or hidden, and opening on a drop. See [Trading, shops and the auction house](trading-shops-auction.md). |
 | Zone Changes | The fade, and the zone name while loading and how long it stays (`/xihq zone`). |
 
 ## Hotbars
@@ -76,7 +76,7 @@ Controller mode, the pad's layout, the cross hotbar and each button.
 | Page | Settings |
 | --- | --- |
 | Targeting | Tab cycling targets and its two filters (what Tab and Ctrl+Tab go through, the second's key: see [Tab filters](keybinds.md#tab-filters)), **Use Confirm keybind** (Enter acts on your target), only your status effects on the target, the target arrow and ring (`/xihq targetmark`). |
-| Party List | Pets, solo with a pet, how names are shown, only your status effects. See [Party list](party-list.md). |
+| Party List | Shown or hidden (the same as On Screen), pets, solo with a pet, how names are shown, only your status effects. See [Party list](party-list.md). |
 | Names | Your name over your head; others' names in cutscenes. |
 
 ## Quests & Duty List

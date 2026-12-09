@@ -219,6 +219,7 @@ On the right side of the screen, under the minimap: your current mission and the
 - Click an entry to open it in the Journal. Its globe button opens its wiki page in your browser.
 - **Quests & Duty List** in the settings, **Quests in the Duty List**: how many quests are shown, from 0 to 5.
 - **Duty List details** (on by default): off shows only the names, without what to do or the mission's step.
+- Hide it with **Duty List** at the top of the settings' **Quests & Duty List** page, or in **HUD & Windows > On Screen**.
 - Move it, size it or hide it in [HUD Layout](hud-layout.md), under **Duty**.
 
 ## The Moogle

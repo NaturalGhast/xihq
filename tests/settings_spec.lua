@@ -245,6 +245,19 @@ test('On Screen lists every HUD element; the Duty List and the chat also on thei
         eq(reg.value(reg.entry('chat.enabled'), env), false, 'its own row says so');
         -- Reset this page leaves them be
         eq(a.reset, false); eq(b.reset, false); eq(c.reset, false);
+        -- the off switch first on each element's own page: Duty List, Party List, the Treasure Pool's group
+        for page, key in pairs({ ['quests.duty'] = 'duty.shown', ['party.list'] = 'party.shown' }) do
+            eq(reg.on(page)[1].key, key, page .. ': its Shown first');
+        end
+        local p = reg.entry('party.shown');
+        reg.set(p, env, false);
+        eq(open.party, false, 'party list hidden from its page');
+        eq(reg.value(reg.entry('show.party'), env), false, 'On Screen in step');
+        reg.set(reg.entry('loot.shown'), env, true);
+        eq(reg.value(reg.entry('show.loot'), env), true, 'Treasure Pool in step');
+        local first;
+        for _, e in ipairs(reg.on('hud.shops')) do if e.group == 'Treasure Pool' then first = first or e.key; end end
+        eq(first, 'loot.shown', 'first in its group');
         -- search finds it
         local function keys(q)
             local out = {};

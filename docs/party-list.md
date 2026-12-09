@@ -47,7 +47,7 @@ Right-click a row:
 
 **Move, size, show or hide it**
 - Move and size it in [HUD Layout](hud-layout.md).
-- Show or hide it on the settings' **HUD & Windows > On Screen**, **Party list**. HUD Layout shows its
+- Show or hide it on the settings' **Party & Targeting > Party List** or **HUD & Windows > On Screen**. HUD Layout shows its
   box even while you're alone.
 
 **Only your own status effects**
