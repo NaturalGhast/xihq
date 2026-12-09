@@ -155,7 +155,9 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
 - **Right-click** acts: talk to an NPC, attack an enemy (again to stop), open a door, a player's menu
   (tell, trade, bazaar, check, follow, assist, invite). Gathering points get their tool traded when it's
   in your Inventory.
-- **Tab** cycles everything targetable on screen, nearest first: NPCs, doors, ???, chests, players, enemies (only enemies while you fight). **Shift+Tab** goes back.
+- **Tab** cycles targets on screen, nearest first: monsters to start. **Ctrl+Tab** cycles everything
+  targetable: NPCs, doors, ???, chests, players, party, pets, monsters. Add **Shift** to go back. What each
+  goes through, and the key held for the second, are settings: see [Tab filters](keybinds.md#tab-filters).
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
 - **Target markers**: an arrow over your target's head and a ring on the ground round it, blue for anyone
   friendly, red for an enemy, gold for a sub-target being picked. Locked on, a small ring turns round its
@@ -239,7 +241,8 @@ server module. Areas it can't learn show as not known.
 | XI:HQ's windows | Off: the game's own menus. Also `/xihq ui off`. |
 | Esc opens the System menu | When nothing is open or targeted. Off: Esc is the game's then. |
 | '-' opens the System menu | Off: '-' is the game's main menu again. |
-| Tab cycles targets (Shift+Tab: back) | Off: Tab is the game's own. |
+| Tab cycles targets | Off: Tab is the game's own. |
+| Second filter, Tab goes through, Ctrl+Tab goes through | What Tab and Ctrl+Tab cycle, and the key held for the second. See [Tab filters](keybinds.md#tab-filters). |
 | Click someone to target them | Off: clicks are the game's. |
 | Use Confirm keybind | Confirm (Enter) acts on your target: talk, open, examine, attack. See [Key binds](keybinds.md#confirm-key). |
 | Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |

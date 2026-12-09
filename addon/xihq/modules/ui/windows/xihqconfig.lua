@@ -528,6 +528,32 @@ end
 M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'castbar', 'Cast bar' }, { 'target', 'Target' },
     { 'targetcast', "Target's cast bar" }, { 'party', 'Party list' }, { 'menubar', 'Menu bar' }, { 'minimap', 'Minimap' } };
 
+---Tab's two filters (what Tab and modifier+Tab go through) and the modifier.
+function M.tabFilters(ctx, u)
+    local keys = require('modules.keys.init');
+    local targeting = require('modules.targeting.init');
+    local mod = keys.tabMod();
+    local modName = 'Ctrl';
+    for _, m in ipairs(keys.TAB_MODS) do if m.id == mod then modName = m.label; end end
+    local opts = {};
+    for _, m in ipairs(keys.TAB_MODS) do
+        opts[#opts + 1] = { m.label .. '+Tab', function () keys.setTabMod(m.id); end };
+    end
+    local tip = 'Its keys are in Keys.';
+    if mod == 'shift' then tip = 'Shift+Tab is the second filter; Ctrl+Tab steps back.';
+    elseif mod == 'alt' then tip = "Alt+Tab is usually Windows' own."; end
+    choice(ctx, '##xc_tabmod', 'Second filter', tip,
+        mod and (modName .. '+Tab') or dik.name(keys.keyFor('cycle_b')), opts);
+    for _, which in ipairs({ 'a', 'b' }) do
+        note(ctx, which == 'a' and 'Tab goes through:' or ((mod and modName or dik.name(keys.keyFor('cycle_b'))) ..
+            (mod and '+Tab' or '') .. ' goes through:'));
+        for _, kind in ipairs(targeting.KINDS) do
+            toggle(ctx, u, ('tab_%s_%s'):format(which, kind), targeting.KIND_LABELS[kind], nil, nil, true,
+                targeting.FILTER_DEFAULTS[which][kind]);
+        end
+    end
+end
+
 local function windowsPage(ctx)
     local s = theme.s;
     local X = M.ctx;
@@ -540,7 +566,8 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'esc_menu', 'Esc opens the System menu',
         'When nothing is open or targeted.');
     toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: the game's main menu.", uiChanged);
-    toggle(ctx, u, 'tab_target', 'Tab cycles targets (Shift+Tab: back)', 'Nearest first. Enemies only while you fight.', uiChanged);
+    toggle(ctx, u, 'tab_target', 'Tab cycles targets', 'Nearest first. Shift+Tab: back.', uiChanged);
+    M.tabFilters(ctx, u);
     toggle(ctx, u, 'click_target', 'Click someone to target them', nil, uiChanged);
     toggle(ctx, u, 'click_self', 'Click to target self', 'Off: the click goes to whoever is behind you. The party list and F1 still do.');
     toggle(ctx, u, 'confirm_target', 'Use Confirm keybind',

@@ -114,7 +114,10 @@ local defaults = T{
         base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: as XIV's UI scale (100% = 1080p)
         hud_layout     = 1,     -- the HUD layout in use (1-4)
         hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
-        tab_target     = true,  -- Tab cycles targets, nearest first (enemies only while fighting)
+        tab_target     = true,  -- Tab cycles targets, nearest first, by the filters below
+        -- Tab's filters (modules/targeting KINDS): a for Tab (monsters), b for Tab with the modifier (everything)
+        tab_a_mob = true,  tab_a_npc = false, tab_a_object = false, tab_a_player = false, tab_a_party = false, tab_a_pet = false,
+        tab_b_mob = true,  tab_b_npc = true,  tab_b_object = true,  tab_b_player = true,  tab_b_party = true,  tab_b_pet = true,
         confirm_target = false, -- "Use Confirm keybind": Confirm (Enter) interacts with the target (modules/ui/interact)
         confirm_asked  = false, -- the first load's question about it was answered (modules/ui/confirmask)
         click_target   = true,  -- a click on someone targets them at once
@@ -399,6 +402,7 @@ ashita.events.register('load', 'xihq_load', function ()
     cmdmenu.sys.esc = function () btn.sys.keyTap(0x01); end
     targeting.enabled = u.enabled and u.click_target;
     targeting.selfClick = function () return rawget(xui.settings.ui, 'click_self') == true; end
+    targeting.filter = function (which) return targeting.filterFrom(xui.settings.ui, which); end
     camera.onClick = targeting.onClick;
     -- no command menu for it; but a game menu up that's drawn (one XIHQ left to the game) gets the click
     camera.keepClick = function ()

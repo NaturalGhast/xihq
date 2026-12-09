@@ -258,6 +258,7 @@ Themes, finding XIV, running it by hand: [The XIV look](docs/xiv-look.md).
 | Arrow keys | Turn and tilt the camera |
 | Click / right-click | Target / act on (talk, attack, open, a player's menu) |
 | Tab, Shift+Tab | Next / previous enemy |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next / previous of anything targetable |
 | H | Lock on / off |
 | F1, F2 to F6 | Target yourself, your party |
 | 1 to 0 | Hotbar 1 |

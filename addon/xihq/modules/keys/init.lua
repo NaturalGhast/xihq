@@ -60,6 +60,12 @@ M.ACTIONS = {
 
     { id = 'nearest',      group = 'Targeting', label = 'Target nearest',       native = { 0x42 } },
     { id = 'cycle',        group = 'Targeting', label = 'Switch target',        native = { 0x0F } },
+    -- XIHQ's Tab filters (modules/targeting): Switch target uses the first, these the second; "back" steps the
+    -- other way (Shift+Tab does that for Switch target, unless Shift is the second filter's modifier)
+    { id = 'cycle_back',   group = 'Targeting', label = 'Switch target back',   own = true, key = 0 },
+    { id = 'cycle_b',      group = 'Targeting', label = 'Switch target (filter 2)', own = true, key = dik.CTRL + 0x0F },
+    { id = 'cycle_b_back', group = 'Targeting', label = 'Switch target back (filter 2)', own = true,
+      key = dik.CTRL + dik.SHIFT + 0x0F },
     -- XIHQ's: lock on / off, and it stays on through a change of target (the game's own lock key, H, is pressed
     -- for it: modules/camera/lock)
     { id = 'lock',         group = 'Targeting', label = 'Lock on / off',        native = { 0x23 }, own = true },
@@ -579,6 +585,41 @@ function M.assign(id, key)
     end
     S.binds[id] = key;
     M.captureNote = moved and ('%s is on %s now; %s has no key.'):format(M.byId[id].label, dik.name(key), moved) or nil;
+    M.rebuild();
+    if M.saved then M.saved(); end
+end
+
+-- Tab's modifier: the key held with Tab for the second filter (Switch target (filter 2)). Shift picked, Shift+Tab
+-- is that filter's and Switch target back goes on Ctrl+Tab.
+local TAB = 0x0F;
+M.TAB_MODS = { { id = 'ctrl', label = 'Ctrl', mod = dik.CTRL }, { id = 'shift', label = 'Shift', mod = dik.SHIFT },
+    { id = 'alt', label = 'Alt', mod = dik.ALT } };
+
+---The modifier the second Tab filter is on: 'ctrl', 'shift', 'alt', or nil (another key).
+function M.tabMod()
+    local base, mods = dik.split(M.keyFor('cycle_b'));
+    if base ~= TAB then return nil; end
+    for _, m in ipairs(M.TAB_MODS) do if m.mod == mods then return m.id; end end
+    return nil;
+end
+
+---Puts the second Tab filter on modifier+Tab, and the "back" controls where they don't clash with it.
+function M.setTabMod(id)
+    local mod;
+    for _, m in ipairs(M.TAB_MODS) do if m.id == id then mod = m.mod; end end
+    if not mod or not S then return; end
+    S.binds = S.binds or {};
+    local want = {
+        cycle_b = mod + TAB,
+        cycle_b_back = (id == 'shift') and (dik.CTRL + dik.SHIFT + TAB) or (mod + dik.SHIFT + TAB),
+        cycle_back = (id == 'shift') and (dik.CTRL + TAB) or 0,
+    };
+    local taken = {};
+    for _, k in pairs(want) do if k ~= 0 then taken[k] = true; end end
+    for _, a in ipairs(M.ACTIONS) do
+        if want[a.id] == nil and taken[M.keyFor(a.id)] then S.binds[a.id] = 0; end
+    end
+    for aid, k in pairs(want) do S.binds[aid] = k; end
     M.rebuild();
     if M.saved then M.saved(); end
 end

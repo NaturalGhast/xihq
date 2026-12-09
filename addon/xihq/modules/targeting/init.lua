@@ -1,7 +1,7 @@
 --[[
 * XIHQ - targeting as in a modern MMO: a click on someone targets them at once (XIHQ finds who is under
 * the cursor itself rather than waiting on the game), Tab / Shift+Tab cycle what's in front of you, nearest
-* first (enemies only while you fight), and Esc (the game's own Cancel) lets go.
+* first, of what your Tab filter picks (Ctrl+Tab: the second filter), and Esc (the game's own Cancel) lets go.
 *
 * A click on the one you already have targeted goes to the game, which acts on them (talks, attacks): the
 * same as the game's own second click.
@@ -530,22 +530,110 @@ end
 
 M.TAB_UNSEEN = 15;   -- yalms: NPCs the game doesn't draw (a ??? with no model) Tab reaches this far
 
----Whether you're fighting (engaged): Tab then cycles enemies only.
-M.fighting = function ()
-    local me = M.myIndex();
-    return me ~= 0 and (mm():GetEntity():GetStatus(me) or 0) == 1;
+-- ---------------------------------------------------------------- Tab's filters
+
+-- The kinds of target a Tab filter picks from (settings ui.tab_a_<kind> / ui.tab_b_<kind>).
+M.KINDS = { 'mob', 'npc', 'object', 'player', 'party', 'pet' };
+M.KIND_LABELS = { mob = 'Monsters', npc = 'NPCs', object = 'Objects (doors, ???, chests, crystals)',
+    player = 'Players', party = 'Party and alliance', pet = 'Pets' };
+-- Filter a (Tab): monsters. Filter b (Tab with the modifier, Ctrl): everything.
+M.FILTER_DEFAULTS = {
+    a = { mob = true, npc = false, object = false, player = false, party = false, pet = false },
+    b = { mob = true, npc = true, object = true, player = true, party = true, pet = true },
+};
+
+-- NPCs that are things to use rather than people to talk to (the hand cursor; Tab's objects): by name.
+M.OBJECTS = { '^%?%?%?', 'Treasure', 'Coffer', 'Chest', 'Casket', 'Crate', 'Pyxis', 'Home Point', 'Survival Guide',
+    'Waypoint', 'Crystal', 'Door', 'Lever', 'Counter', 'Portal', 'Maw', 'Rift', 'Displacement', 'Apparatus',
+    'Cermet', 'Tombstone', 'Monument', 'Signpost', 'Tablet', 'Book', 'Barrel', 'Cauldron', 'Torch', 'Fountain',
+    'Elevator', 'Lift', 'Platform' };
+M.GATHER = { ['Mining Point'] = 'mining', ['Excavation Point'] = 'mining', ['Logging Point'] = 'logging',
+    ['Harvesting Point'] = 'harvesting' };
+
+---Whether an NPC's name is a thing's (door, ???, chest, crystal, gathering point...).
+function M.objectName(n)
+    if type(n) ~= 'string' then return false; end
+    if M.GATHER[n] or M.doorLike(n) then return true; end
+    for _, pat in ipairs(M.OBJECTS) do
+        if n:find(pat) then return true; end
+    end
+    return false;
 end
 
----What Tab goes through, nearest first: everything targetable on screen within range (enemies, NPCs, doors,
----???, chests, players), and NPCs the game doesn't draw (a ??? with no model) within M.TAB_UNSEEN yalms, as
----the game's own target cursor finds them. Never yourself. Enemies only while you fight (mobsOnly).
-function M.tabList(mobsOnly)
+---A filter: { [kind] = true } from settings (ui.tab_<which>_<kind>), the defaults where unset.
+function M.filterFrom(u, which)
+    local def = M.FILTER_DEFAULTS[which] or M.FILTER_DEFAULTS.a;
+    local f = {};
+    for _, k in ipairs(M.KINDS) do
+        local v = u and rawget(u, ('tab_%s_%s'):format(which, k));
+        if v == nil then v = def[k]; end
+        f[k] = v == true;
+    end
+    return f;
+end
+
+M.filter = function (which) return M.filterFrom(nil, which); end   -- set by XIHQ: from its settings
+
+---Your party and alliance (trusts too) and pets, by index: { [index] = 'party' | 'pet' }. people: a list from
+---M.people whose players' pets count too.
+function M.groups(people)
+    local out = {};
+    local ent, party = mm():GetEntity(), mm():GetParty();
+    if party then
+        for k = 0, 17 do
+            local idx = party:GetMemberTargetIndex(k) or 0;
+            if idx ~= 0 then out[idx] = 'party'; end
+        end
+    end
+    local owners = {};
+    for idx in pairs(out) do owners[#owners + 1] = idx; end
+    for _, e in ipairs(people or {}) do
+        if bit.band(e.spawn or 0, SPAWN_PC) ~= 0 then owners[#owners + 1] = e.index; end
+    end
+    if ent and ent.GetPetTargetIndex then
+        for _, o in ipairs(owners) do
+            local p = ent:GetPetTargetIndex(o) or 0;
+            if p ~= 0 and out[p] == nil then out[p] = 'pet'; end
+        end
+    end
+    return out;
+end
+
+---The kind of one from M.people: 'party', 'pet', 'mob', 'player', 'object' or 'npc'. groups: from M.groups.
+function M.kindOf(e, groups)
+    local g = groups and groups[e.index];
+    if g then return g; end
+    local spawn = e.spawn or 0;
+    if bit.band(spawn, SPAWN_MOB) ~= 0 then return 'mob'; end
+    if bit.band(spawn, SPAWN_PC) ~= 0 then return 'player'; end
+    if e.unseen or e.door or bit.band(spawn, 0x20) ~= 0 then return 'object'; end
+    local okN, n = pcall(function () return mm():GetEntity():GetName(e.index); end);
+    if okN and M.objectName(n) then return 'object'; end
+    return 'npc';
+end
+
+---What Tab goes through, nearest first: what the filter picks (true: monsters only; else 'a', Tab's, or 'b',
+---Tab's with the modifier) on screen within range; an NPC the game doesn't draw (a ??? with no model) within
+---M.TAB_UNSEEN yalms counts as an object, as the game's own target cursor finds them. Never yourself.
+function M.tabList(which)
+    local f;
+    if which == true then f = { mob = true };
+    else
+        local ok, got = pcall(M.filter, which or 'a');
+        f = (ok and type(got) == 'table') and got or M.filterFrom(nil, which or 'a');
+    end
     local cam = M.camera();
     local okMe, me = pcall(M.myIndex);
     if not okMe then me = 0; end
+    local mobsOnly = true;
+    for k, on in pairs(f) do if on and k ~= 'mob' then mobsOnly = false; end end
+    local people = M.people(M.range, mobsOnly, (f.object or f.npc) and M.TAB_UNSEEN or nil);
+    local okG, groups = pcall(M.groups, people);
+    if not okG then groups = {}; end
     local list = {};
-    for _, e in ipairs(M.people(M.range, mobsOnly, (not mobsOnly) and M.TAB_UNSEEN or nil)) do
-        if e.index ~= me then
+    for _, e in ipairs(people) do
+        e.kind = M.kindOf(e, groups);
+        if e.index ~= me and f[e.kind] then
             local sx, sy = nil, nil;
             if cam then sx, sy = M.project(cam, e.x, e.z - e.h * 0.5, e.y); end
             local onScreen = not cam or (sx and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky);
@@ -559,13 +647,13 @@ function M.tabList(mobsOnly)
     return list;
 end
 
----Tab: the next one on screen within range, nearest first (enemies only while you fight).
-function M.cycle(dir)
-    local okF, fighting = pcall(M.fighting);
-    fighting = okF and fighting == true;
-    local list = M.tabList(fighting);
+---Tab: the next one on screen within range, nearest first, of what a filter picks (which: 'a' Tab's, 'b' Tab's
+---with the modifier, true monsters only).
+function M.cycle(dir, which)
+    which = which or 'a';
+    local list = M.tabList(which);
     local idx = M.nextIn(list, M.current(), dir or 1);
-    debug.log('target: Tab among %d %s -> %s', #list, fighting and 'enemies (fighting)' or 'targets', tostring(idx));
+    debug.log('target: Tab (%s) among %d -> %s', which == true and 'monsters' or ('filter ' .. which), #list, tostring(idx));
     if idx then M.set(idx); end
     return idx;
 end
