@@ -1,7 +1,7 @@
 -- Tests for Social's data (modules/ui/social): the search server's player search (its bit stream both ways, a
 -- request and answer captured from xi_search on 2026-12-09), the list's filters and sorts, search comments, the
--- blacklist's packets (0x03C / 0x03D out, 0x041 / 0x042 in, as LandSandBoat makes them), /sea and /blacklist,
--- and the game's own search and blacklist menus kept shut and counted as covered.
+-- blacklist's packets (0x03C / 0x03D out, 0x041 / 0x042 in, as LandSandBoat makes them), /sea, /blacklist and
+-- /friendlist, and the game's own search, blacklist and friend list menus kept shut and counted as covered.
 local results = { pass = 0, fail = {} };
 local function test(name, fn)
     local ok, err = xpcall(fn, debug.traceback);
@@ -437,14 +437,14 @@ test('commands: /sea and /search search and open Player Search; /blacklist edits
     eq(social.command('/seacom'), true, '/seacom'); eq(G.opened[#G.opened], 'comment', 'the comment box');
     eq(social.command('/seacomup'), false, "/seacomup: the game's");
     eq(social.command('/tell Pal hi'), false, 'others: the game\'s');
-    eq(social.command('/friendlist'), false, "the friend list: the game's (XIHQ can't read it)");
+    eq(social.command('/friendlist'), true, '/friendlist'); eq(G.opened[#G.opened], 'friends', 'the Friend List tab');
     social.on = function () return false; end
     eq(social.command('/sea all'), false, "XIHQ off: the game's");
 end);
 
 -- ---------------------------------------------------------------- the game's own menus
 
-test("the game's search and blacklist menus: closed with Esc, Social opened; covered", function ()
+test("the game's search, blacklist and friend list menus: closed with Esc, Social opened; covered", function ()
     reset();
     local menu, escs, on = 'scresult', 0, true;
     social.sys = { on = function () return on; end, menu = function () return menu; end, front = function () return true; end,
@@ -467,16 +467,15 @@ test("the game's search and blacklist menus: closed with Esc, Social opened; cov
     G.now = G.now + 1; social.tick();
     eq(escs, n, 'resting');
     menu = 'friend'; social.closing, social.gaveUp = nil, nil; n = escs; social.tick();
-    eq(escs, n, 'the friend list is left to the game');
+    eq(escs, n + 1, 'the friend list: closed too'); eq(G.opened[#G.opened], 'friends', 'the Friend List tab');
+    menu = ''; social.tick(); n = escs;
     on = false; menu = 'scresult'; social.tick();
     eq(escs, n, 'XIHQ off: left be');
     social.sys = nil;
     local menugap = require('modules.ui.menugap');
-    for _, m in ipairs({ 'scresult', 'blklist', 'blkmain', 'searchma', 'scsibori', 'sccomls' }) do
+    for _, m in ipairs({ 'scresult', 'blklist', 'blkmain', 'searchma', 'scsibori', 'sccomls', 'friend', 'flistmai', 'flmes' }) do
         eq(menugap.covered(m), true, m .. ' covered');
     end
-    eq(menugap.covered('friend'), false, 'the friend list is not');
-    eq(menugap.covered('flistmai'), false, 'nor its main page');
 end);
 
 return results;

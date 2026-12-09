@@ -1055,7 +1055,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         local ok, took = pcall(function () return require('modules.ui.gearsets').command(e.command); end);
         if ok and took then e.blocked = true; return; end
     end
-    -- /sea, /search, /blacklist, /seacom: XIHQ's Social instead of the game's menus (modules/ui/social)
+    -- /sea, /search, /blacklist, /seacom, /friendlist: XIHQ's Social instead of the game's menus (modules/ui/social)
     do
         local ok, took = pcall(function () return require('modules.ui.social').command(e.command); end);
         if ok and took then e.blocked = true; return; end

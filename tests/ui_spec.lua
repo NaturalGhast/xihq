@@ -4958,6 +4958,36 @@ test('Social: every tab and the Search window drawn; search results, the blackli
     social.black.list, social.black.got = {}, false;
 end);
 
+test('Social: the Friend List tab draws the list from memory (status, job, area), filters, empty cases', function ()
+    local sw = require('modules.ui.windows.social');
+    local friends = require('modules.ui.friends');
+    local W = require('modules.ui.widgets');
+    local realList, realText, realCentre = friends.list, W.text, W.textCentre;
+    local drawn = {};
+    W.text = function (dl, x, y, t, ...) drawn[#drawn + 1] = tostring(t); return realText(dl, x, y, t, ...); end
+    W.textCentre = function (dl, x, y, t, ...) drawn[#drawn + 1] = tostring(t); return realCentre(dl, x, y, t, ...); end
+    local function has(t) for _, d in ipairs(drawn) do if d == t then return true; end end return false; end
+    local list = {
+        { name = 'Petpal', presence = 1 },
+        { name = 'Nyanell', presence = 2, char = 'Nyanell', mjob = 6, mlvl = 30, sjob = 13, slvl = 15, zone = 246, race = 7 },
+    };
+    friends.list = function () return list; end
+    sw.V.tab = 2; ui.wm.open('social'); frames(2); noErrors();
+    eq(has('Petpal') and has('Nyanell'), true, 'both names');
+    eq(has('Online') and has('Offline'), true, 'their status');
+    eq(has('THF30/NIN15'), true, 'the online one\'s jobs');
+    sw.V.friends.online = true; drawn = {}; frames(1); noErrors();
+    eq(has('Petpal'), false, 'online only: Petpal hidden');
+    sw.V.friends.online = false;
+    list = {}; drawn = {}; frames(1); noErrors();
+    eq(has('Nobody on your friend list.'), true, 'none');
+    list = nil; drawn = {}; frames(1); noErrors();
+    eq(has("XI:HQ can't read the friend list."), true, 'not found');
+    ui.wm.close('social');
+    friends.list, W.text, W.textCentre = realList, realText, realCentre;
+    sw.V.tab = 4;
+end);
+
 test('Social: every dropdown names its items (job list: Any and the 22 jobs by name, no "nil")', function ()
     local social = require('modules.ui.social');
     local sw = require('modules.ui.windows.social');

@@ -20,9 +20,9 @@
 * 0xF4 flags, 0x02 on the last; 0xF5 how many). 0x03D adds (0x18: 0) or removes (1) a name (0x08); the server
 * answers 0x042 (the same entry, 0x18: 0 added, 1 removed, 2 refused). The game takes those answers too.
 *
-* /sea, /search, /blacklist and /seacom typed or from a macro are XIHQ's while XIHQ is on (M.command). The game's
-* own search and blacklist menus are never drawn and, should one get the focus, closed with an Esc (as the
-* treasure pool's): XIHQ's Social opens instead.
+* /sea, /search, /blacklist, /seacom and /friendlist typed or from a macro are XIHQ's while XIHQ is on
+* (M.command). The game's own search, blacklist and friend list menus are never drawn and,
+* should one get the focus, closed with an Esc (as the treasure pool's): XIHQ's Social opens instead.
 --]]
 
 local bit   = require('bit');
@@ -545,12 +545,17 @@ function M.command(text)
         pcall(M.open, 'comment');
         return true;
     end
+    if cmd == '/friendlist' then
+        pcall(M.open, 'friends');
+        return true;
+    end
     return false;
 end
 
 -- ---------------------------------------------------------------- the game's own menus
 
--- Its player search (the conditions, the list of results, comments) and blacklist menus (ROM/0/1.DAT's names).
+-- Its player search (the conditions, the list of results, comments), blacklist and friend list menus
+-- (ROM/0/1.DAT's names).
 -- Not its "arealist" and "comment": names other screens may share, and only reached from these (or /seacom).
 M.NATIVE = {
     searchma = true, searchna = true, searchjo = true, searchle = true, searchra = true,
@@ -558,8 +563,10 @@ M.NATIVE = {
     sccompar = true, sccomite = true, sccomls = true,
     chsclev = true, chscarea = true, chscrace = true, chscnati = true, chscjob = true,
     blklist = true, blkmain = true,
+    friend = true, flistmai = true, flmes = true,
 };
-M.TAB_OF = { blklist = 'black', blkmain = 'black', sccompar = 'comment', sccomite = 'comment' };
+M.TAB_OF = { blklist = 'black', blkmain = 'black', sccompar = 'comment', sccomite = 'comment',
+    friend = 'friends', flistmai = 'friends', flmes = 'friends' };
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
 M.sys = nil;            -- cmdmenu.sys when nil: on, menu, front, busy, esc
 M.closing, M.gaveUp = nil, nil;

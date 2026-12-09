@@ -3,7 +3,8 @@
 * (the conditions) beside it. The data: modules/ui/social.
 *
 *   Party Members  the party (windows/members' page).
-*   Friend List    PlayOnline keeps it (xi_profile): XIHQ can't read it yet. A button opens the game's own.
+*   Friend List    PlayOnline's list, read from memory (modules/ui/friends): status, job, area, race; sorted,
+*                  filtered by name or online; click: target (when near); right-click: their menu.
 *   Blacklist      the server's list, sorted and filtered by name; add by name or your target, remove.
 *   Player Search  the last search's results (the server lists 40 at most), each column sorts, filters on top
 *                  (a part of the name, job, area, seeking a party); or players near you. Hover: their search
@@ -26,6 +27,7 @@ local V = {
     tab = 4, view = 1,
     f = { text = { '' }, job = 0, zone = 0, seeking = false, order = 'name', desc = false },
     black = { add = { '' }, find = { '' }, desc = false },
+    friends = { find = { '' }, online = false, order = 'status', desc = false },
     comment = { open = false, text = { '' }, kind = 0, loaded = false },
     form = { name = { '' } },
 };
@@ -425,16 +427,116 @@ end
 
 -- ---------------------------------------------------------------- Friend List
 
+---A friend's status: { text, colour }.
+function M.friendStatus(e)
+    local p = e.presence or 0;
+    if p == 2 or p == 4 then return { 'Online', theme.C.good }; end
+    if p == 3 then return { 'Away', theme.C.gold }; end
+    if p == 1 then return { 'Offline', theme.C.dim }; end
+    return { '?', theme.C.dim };
+end
+
+local function friendCols(x, w)
+    local c = {
+        { key = 'name', label = 'NAME', w = 0.28 }, { key = 'status', label = 'STATUS', w = 0.14 },
+        { key = 'job', label = 'JOB', w = 0.17 }, { key = 'area', label = 'LOCATION', w = 0.27 },
+        { key = 'race', label = 'RACE', w = 0.14 },
+    };
+    local cx = x;
+    for _, col in ipairs(c) do col.x0 = cx; cx = cx + w * col.w; col.x1 = cx; end
+    c[#c].x1 = x + w - 4 * theme.s;
+    return c;
+end
+
+local function friendTip(e)
+    local st = M.friendStatus(e);
+    local lines = { { e.name, theme.C.title, 15, true }, { st[1], st[2], 13 } };
+    if e.char and e.char ~= '' and e.char:lower() ~= e.name:lower() then
+        lines[#lines + 1] = { 'Playing ' .. e.char, theme.C.text, 13 };
+    end
+    if e.anon then lines[#lines + 1] = { 'Anonymous', theme.C.dim, 12 };
+    else
+        local j = M.jobText(e);
+        if j ~= '' then lines[#lines + 1] = { j, theme.C.text, 13 }; end
+    end
+    local where = e.zone and social.zoneOf(e.zone) or '';
+    if where ~= '' then lines[#lines + 1] = { where, theme.C.dim, 13 }; end
+    lines[#lines + 1] = { 'Right-click: menu', theme.C.dim, 12 };
+    return lines;
+end
+
 local function friendsPage(dl, x, y, w, h)
     local s = theme.s;
-    panel(dl, x, y, x + w, y + h);
-    local cy = y + h / 2 - 50 * s;
-    W.textCentre(dl, x + w / 2, cy, 'PlayOnline keeps the friend list.', theme.C.text, 15);
-    W.textCentre(dl, x + w / 2, cy + 24 * s, 'XI:HQ cannot show it yet.', theme.C.dim, 13);
-    imgui.SetCursorScreenPos({ x + w / 2 - 120 * s, cy + 60 * s });
-    if W.button('##flgame', "Open the game's Friend List", 240 * s, 30 * s) then
-        pcall(function () require('modules.ui.menugap').choose(); end);
-        game.run('/friendlist');
+    local fv = V.friends;
+    local friends = require('modules.ui.friends');
+    local all = friends.list();
+    -- filters
+    imgui.SetCursorScreenPos({ x, y });
+    input('##flfind', 'Filter names', fv.find, 16, 220 * s, 0);
+    imgui.SetCursorScreenPos({ x + 232 * s, y + 1 * s });
+    fv.online = W.toggle('##flon', 'Online', fv.online);
+    if imgui.IsItemHovered() then W.tip({ { 'Online friends only', theme.C.dim, 12 } }); end
+    local list = friends.view(all, { text = text(fv.find), online = fv.online, order = fv.order, desc = fv.desc },
+        social.zoneOf);
+    -- headers
+    local top = y + 36 * s;
+    local cols = friendCols(x + 6 * s, w - 12 * s);
+    W.sortHeaders(dl, top + 4 * s, cols, fv.order, fv.desc, function (key)
+        if fv.order == key then fv.desc = not fv.desc; else fv.order, fv.desc = key, false; end
+    end);
+    local ly = top + 24 * s;
+    dl:AddLine({ x, ly - 2 * s }, { x + w, ly - 2 * s }, theme.u32(theme.C.rule), 1 * s);
+    local footer = 34 * s;
+    imgui.SetCursorScreenPos({ x, ly });
+    if imgui.BeginChild('##fllist', { w, y + h - footer - ly }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground) then
+        local ldl = imgui.GetWindowDrawList();
+        local lx, ry = imgui.GetCursorScreenPos();
+        local lw = w - 14 * s;
+        local rc = friendCols(lx, lw);
+        for n, e in ipairs(list) do
+            imgui.SetCursorScreenPos({ lx, ry });
+            local _, _, hover = W.hit('##fl' .. n, lw, ROW * s);
+            if W.shown() then
+                if hover then ldl:AddRectFilled({ lx, ry }, { lx + lw, ry + ROW * s }, theme.u32(theme.C.hover), 4 * s); end
+                local ty = ry + 6 * s;
+                local st = M.friendStatus(e);
+                local on = friends.online(e);
+                ldl:AddCircleFilled({ rc[1].x0 + 9 * s, ry + ROW * s / 2 }, 4 * s, theme.u32(st[2]), 10);
+                W.text(ldl, rc[1].x0 + 20 * s, ty, e.name, on and theme.C.player or theme.C.dim, 14);
+                W.text(ldl, rc[2].x0 + 6 * s, ty, st[1], st[2], 13);
+                if on then
+                    W.text(ldl, rc[3].x0 + 6 * s, ty, e.anon and 'Anon.' or M.jobText(e), theme.C.text, 13, 'number');
+                    W.text(ldl, rc[4].x0 + 6 * s, ty, e.zone and social.zoneOf(e.zone) or '', theme.C.text, 13);
+                    W.text(ldl, rc[5].x0 + 6 * s, ty, e.anon and '' or social.raceName(e.race), theme.C.dim, 13);
+                end
+                if hover then W.tip(friendTip(e)); end
+            end
+            local who = (e.char and e.char ~= '') and e.char or e.name;
+            if imgui.IsItemClicked(0) and M.targeting then
+                local idx = M.indexOf(who);
+                if idx ~= 0 then M.targeting.set(idx); end
+            end
+            if imgui.IsItemClicked(1) then menuFor(who); end
+            ry = ry + ROW * s;
+        end
+        if #list == 0 then
+            local msg = not all and "XI:HQ can't read the friend list."
+                or (#all == 0 and 'Nobody on your friend list.' or 'Nothing matches.');
+            W.textCentre(ldl, lx + lw / 2, ry + 30 * s, msg, theme.C.dim, 14);
+            ry = ry + 60 * s;
+        end
+        W.reach(lx, ry);
+        imgui.Dummy({ 1, 1 });
+    end
+    imgui.EndChild();
+    local by = y + h - footer + 8 * s;
+    dl:AddLine({ x, by - 6 * s }, { x + w, by - 6 * s }, theme.u32(theme.C.rule), 1 * s);
+    if all then
+        local n = 0;
+        for _, e in ipairs(all) do if friends.online(e) then n = n + 1; end end
+        local counter = ('%d/%d'):format(n, #all);
+        W.counter(dl, x + w - W.measure(counter, 16) - 10 * s, by + 2 * s, counter, 16);
+        W.textRight(dl, x + w - W.measure(counter, 16) - 24 * s, by + 5 * s, 'Online', theme.C.dim, 12);
     end
 end
 
