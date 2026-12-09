@@ -1598,7 +1598,6 @@ M.MENU = {
     { id = 'social',    label = 'Social', act = function () M.wm.toggle('social'); end, bar = false },
     { id = 'linkshell', label = 'Linkshells', act = function () M.wm.toggle('linkshell'); end, bar = false, key = 'win_linkshell' },
     { id = 'bazaar',    label = 'Bazaar', act = function () M.wm.toggle('bazaar'); end, bar = false },
-    { id = 'ptrade',    label = 'Trade', act = function () M.wm.toggle('ptrade'); end, bar = false },
     { id = 'auction',   label = 'Auction House', act = function () M.wm.toggle('auction'); end, bar = false,
         off = function () return require('modules.ui.windows.auction').off(); end },
     { id = 'gearsets',  label = 'Gear Set', act = function () require('modules.ui.windows.gearsets').toggle(); end, bar = false, key = 'win_gearsets' },

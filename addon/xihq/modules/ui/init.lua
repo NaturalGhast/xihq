@@ -500,6 +500,13 @@ function M.windowCursor()
     debug.log('ui: %s', want and 'the game hid the mouse over a XIHQ window: XIHQ draws it' or 'mouse back to Windows');
 end
 
+---A trade going on, or someone asking you: its window is up, whatever closed it (closing it cancels: windows/ptrade).
+function M.keepTrade()
+    local st = require('modules.ui.ptrade').state;
+    if (st == 'open' or st == 'asked') and not wm.isOpen('ptrade') then wm.open('ptrade'); return true; end
+    return false;
+end
+
 function M.draw(scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
     pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
@@ -511,6 +518,7 @@ function M.draw(scale)
     if not okAg and not M.ahgameWarned then M.ahgameWarned = true; debug.log('ahgame: %s', tostring(errAg)); end
     pcall(require('modules.ui.bazaar').tick);   -- someone's bazaar: they left, or you walked away
     pcall(require('modules.ui.shop').tick);     -- a sale the shop never took
+    if M.S and M.S.enabled then pcall(M.keepTrade); end
     -- logging out: XIHQ's box while its windows are on (not in classic mode); the count, or its end
     local logout = require('modules.ui.logout');
     logout.enabled = M.S ~= nil and M.S.enabled == true;

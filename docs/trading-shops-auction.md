@@ -39,7 +39,7 @@ For quests, trading crystals to a synthesis NPC, and so on.
 3. Type gil and press **Set**.
 4. Press **Confirm** when you're happy. Both of you must confirm. Any change to either offer undoes both
    confirms. **Undo confirm** takes yours back.
-5. **Cancel trade**, closing the window or **Esc** cancels.
+5. **Cancel trade**, closing the window or **Esc** cancels. Otherwise the window stays up until the trade ends.
 
 ## NPC shops
 

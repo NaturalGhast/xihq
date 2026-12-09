@@ -5135,9 +5135,10 @@ test('Party Members: invite by name, trusts called, both pages draw; in the main
         if b.bar ~= false then onBar = onBar + 1; end
         eq(type(hud.GLYPH[b.id]), 'function', 'a glyph for ' .. b.id);
     end
-    for _, id in ipairs({ 'members', 'synth', 'social', 'bazaar', 'ptrade' }) do
+    for _, id in ipairs({ 'members', 'synth', 'social', 'bazaar' }) do
         eq(inMenu[id], true, id .. ' in the menu'); eq(ui.wm.defs[id] ~= nil, true, id .. ' registered');
     end
+    eq(inMenu.ptrade, nil, 'no Trade: a trade shows its window by itself');
     eq(hud.barCount(), onBar, 'the bar counts its own');
     eq(hud.barCount() < #hud.MENU, true, 'the new ones stay off the bar');
 end);
@@ -5543,6 +5544,10 @@ test('player trade: asked, accepted, items and gil offered, confirmed, done; the
         ptrade.packet_in(inbound(0x022, 0x10, { [4] = { 1001, 4 }, [8] = { 0, 4 }, [0x0C] = { 2, 2 } }));
         eq(ptrade.state, 'open', 'trading');
         frames(2); noErrors();
+        -- gone some other way than its close button (which cancels): back by itself
+        ui.wm.state('ptrade').open = false;
+        frames(1);
+        eq(ui.wm.isOpen('ptrade'), true, 'a trade going on: its window back by itself');
         -- their potion arrives; yours goes in; gil too
         ptrade.packet_in(inbound(0x023, 0x14, { [4] = { 2, 4 }, [8] = { 7, 2 }, [0x0A] = { 4112, 2 }, [0x0D] = { 0, 1 } }));
         eq(ptrade.theirs[0].count, 2); eq(ptrade.counter, 7, 'the trade counter');
@@ -5581,6 +5586,16 @@ test('player trade: asked, accepted, items and gil offered, confirmed, done; the
     eq(out[1].id, 0x032); eq(le(out[1].t, 4, 4), 1001); eq(le(out[1].t, 8, 2), 2);
     eq(out[2].id, 0x033); eq(le(out[2].t, 4, 4), 1, 'canceled');
     eq(ptrade.state, nil);
+    frames(1);
+    eq(ui.wm.isOpen('ptrade'), false, 'canceled: it stays closed');
+    -- someone asking you: the window up, whatever closed it
+    ptrade.state = 'asked';
+    ui.wm.state('ptrade').open = false;
+    eq(ui.keepTrade(), true, 'asked: opened');
+    eq(ui.wm.isOpen('ptrade'), true);
+    ptrade.state = nil;
+    ui.wm.state('ptrade').open = false;
+    eq(ui.keepTrade(), false, 'no trade: left closed');
     -- off: the game's own trade
     ptrade.enabled = false;
     local e2 = inbound(0x021, 0x10, { [4] = { 1001, 4 } });
@@ -5840,7 +5855,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     local hud = require('modules.ui.windows.hud');
     local more = {};
     for _, it in ipairs(hud.moreWindows()) do more[#more + 1] = it[1]; end
-    eq(table.concat(more, ', '), 'Party Members, Synthesis, Social, Linkshells, Bazaar, Trade, Auction House, Gear Set', 'More windows');
+    eq(table.concat(more, ', '), 'Party Members, Synthesis, Social, Linkshells, Bazaar, Auction House, Gear Set', 'More windows');
     eq(W.menu and W.menu.title, 'More windows', 'listed');
     W.menu = nil;
     local shown = {};
@@ -9579,18 +9594,11 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout (
     eq(labels(by('travel')), 'Map [M]');
     eq(labels(by('party')), 'Party Members', 'Party: no Party List (closing it brought the game\'s back)');
     eq(require('modules.keys.init').byId.win_party, nil, 'nor a key for it');
-    eq(labels(by('social')), 'Player Search, Blacklist, Friend List, Linkshells, Trade, Bazaar, Auction House');
+    eq(labels(by('social')), 'Player Search, Blacklist, Friend List, Linkshells, Bazaar, Auction House',
+        'Social: no Trade (a trade shows its window by itself)');
     local sysLabels = {};
     for _, it in ipairs(require('modules.ui.windows.system').items()) do sysLabels[#sysLabels + 1] = it[1]; end
     eq(labels(by('system')), table.concat(sysLabels, ', '), 'System: what the System menu has');
-    -- greyed while it can't be used: Trade with no trade going
-    local ptradeMod = require('modules.ui.ptrade');
-    local keepState = ptradeMod.state;
-    ptradeMod.state = nil;
-    eq(mm.items(by('social'))[5][3], true, 'Trade greyed: not trading');
-    ptradeMod.state = 'open';
-    eq(mm.items(by('social'))[5][3], nil, 'trading: Trade can be used');
-    ptradeMod.state = keepState;
     -- an entry at a page: the window opens there
     local charWin = require('modules.ui.windows.character');
     local keepPage = charWin.page;

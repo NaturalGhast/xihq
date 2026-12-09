@@ -35,7 +35,7 @@ button for its list, each entry with its key. A button with one entry opens it a
 | Logs | Reputation, Conquest, Synthesis |
 | Travel | Map |
 | Party | Party Members |
-| Social | Player Search, Blacklist, Friend List, Linkshells, Trade (while a trade is open), Bazaar, Auction House |
+| Social | Player Search, Blacklist, Friend List, Linkshells, Bazaar, Auction House |
 | System | The [System menu](#the-system-menu)'s entries |
 
 - **Inventory grid**: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
@@ -78,7 +78,7 @@ XI:HQ's older menu bar is hidden to start: show it in [XIHQ Configuration](setti
     inventory), **Unequip**. A **New Linkshell**: **Create**, with a name and a colour.
   - A linkshell's right-click menu in the Inventory equips it too. `/lsmes`, `/makelinkpearl`, `/breaklinkpearl`
     and `/sack` open this window and ask first.
-- **Bazaar**, **Trade**, **Auction House**: see [Trading, shops and the auction house](trading-shops-auction.md).
+- **Bazaar**, **Auction House**: see [Trading, shops and the auction house](trading-shops-auction.md).
 - **Gear Set**: see [Gear sets](gear-sets.md).
 
 **Currency** lists the server's Currencies 1 and 2 by category, with search and *Show empty*. It's also
