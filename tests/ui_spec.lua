@@ -10912,7 +10912,7 @@ test("the pad in XIHQ Configuration, ImGui's own focus never landing: A on each 
                 local into = nav.cur;
                 eq(into ~= cid and into ~= '##xc_mode_pad', true, c.id .. ': A goes in, not ' .. tostring(into));
                 if into:match('^##xcp_') then
-                    eq(scope(into), 'xc_sub', c.id .. ': its pages');
+                    eq(scope(into), 'xc_cat', c.id .. ': its pages (in the list)');
                     press('a');
                     eq(scope(nav.cur), 'xc_page', c.id .. ': A on a page: its settings, not ' .. tostring(nav.cur));
                     press('down');
@@ -10931,7 +10931,24 @@ test("the pad in XIHQ Configuration, ImGui's own focus never landing: A on each 
         eq(seen >= 5, true, 'walked the categories: ' .. seen);
         -- the reported case
         eq(downTo('##xcc_hud') or (function () press('up'); for _ = 1, 20 do if nav.cur == '##xcc_hud' then return true; end press('up'); end end)(), true, 'HUD & Windows');
-        press('a'); eq(scope(nav.cur), 'xc_sub', 'into its pages');
+        press('a'); eq(scope(nav.cur), 'xc_cat', 'into its pages');
+        -- open, up / down walk the list in order: the category, each of its pages, the next category, and back
+        local list = {};
+        for _, it in ipairs(nav.items) do if it.scope == 'xc_cat' and it.id ~= '##xc_mode_pad' and it.id ~= '##xc_mode_mouse' then list[#list + 1] = it.id; end end
+        local hudAt;
+        for i, id in ipairs(list) do if id == '##xcc_hud' then hudAt = i; end end
+        eq(hudAt ~= nil and list[hudAt + 1] ~= nil and list[hudAt + 1]:match('^##xcp_hud%.') ~= nil, true, 'its pages listed under it');
+        press('up'); eq(nav.cur, '##xcc_hud', 'up from its first page: the category');
+        local walked = {};
+        for i = hudAt + 1, #list do
+            press('down'); walked[#walked + 1] = nav.cur;
+            eq(nav.cur, list[i], 'down: ' .. list[i] .. ', in order');
+            if not list[i]:match('^##xcp_hud%.') then break; end
+        end
+        eq(#walked >= 3, true, 'through its pages to the next category');
+        for i = #walked - 1, 1, -1 do press('up'); eq(nav.cur, walked[i], 'up: back the same way'); end
+        press('up'); eq(nav.cur, '##xcc_hud');
+        press('down');
         eq(downTo('##xcp_hud.look') or (function () for _ = 1, 10 do press('up'); if nav.cur == '##xcp_hud.look' then return true; end end end)(), true, 'down / up to XIV Look');
         press('a');
         eq(scope(nav.cur), 'xc_page', 'A on XIV Look: into its settings'); eq(tostring(nav.cur):find('xiv_look') ~= nil, true, "XIV's look: " .. tostring(nav.cur));

@@ -230,8 +230,15 @@ end
 ---settings' categories, their pages, a page's settings). The D-pad stays in a level; only B leaves it.
 function M.target(items, from, dir)
     if from.scope then
+        -- its level only; and left / right in a level only along its row (an open category's pages, indented under
+        -- it, are up / down's: not right's)
+        local side = dir == 'left' or dir == 'right';
         local mine = {};
-        for _, it in ipairs(items) do if it.scope == from.scope then mine[#mine + 1] = it; end end
+        for _, it in ipairs(items) do
+            if it.scope == from.scope and (not side or (it.y < from.y + from.h and it.y + it.h > from.y)) then
+                mine[#mine + 1] = it;
+            end
+        end
         items = mine;
     end
     return M.nearest(items, from, dir);

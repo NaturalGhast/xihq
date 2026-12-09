@@ -786,7 +786,7 @@ local function drawNav(x, y, w, h, pages, cats, searching)
             local single = #mine == 1;
             local marked = false;
             for _, p in ipairs(mine) do if p.mark and p.mark() then marked = true; end end
-            W.navScope = 'xc_cat';   -- (levels: the D-pad stays in one; B leaves it)
+            W.navScope = 'xc_cat';   -- (levels: the list, the page; the D-pad stays in one; B leaves it)
             local hit, byPad = row('##xcc_' .. c.id, c.name, lx, not searching and single and cur.id == mine[1].id, not single, marked);
             if hit then
                 V.find[1] = '';
@@ -798,7 +798,7 @@ local function drawNav(x, y, w, h, pages, cats, searching)
             end
             if not single and open == c.id then
                 for _, p in ipairs(mine) do
-                    W.navScope = 'xc_sub';
+                    W.navScope = 'xc_cat';   -- (one list with its category: up / down walk through them in order)
                     local hitP, byPadP = row('##xcp_' .. p.id, p.name, lx + 14 * s, not searching and cur.id == p.id, false, p.mark and p.mark());
                     if hitP then
                         V.find[1] = '';

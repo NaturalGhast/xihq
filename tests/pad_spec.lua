@@ -1240,13 +1240,13 @@ test("the left stick is never the windows': with a window focused it doesn't mov
     pad.context, pad.on = ctx0, on0;
 end);
 
-test("settings levels: inside a page the D-pad stays in it (up from the first row: nowhere, left / right never to the list); the categories and their pages each a level of their own; B steps back out", function ()
+test("settings levels: inside a page the D-pad stays in it (up from the first row: nowhere, left / right never to the list); the list a level (a category open: up / down through its pages in order); B steps back out", function ()
     local nav = require('modules.pad.nav');
     local items = {
         { id = '##xcc_general', x = 20, y = 60, w = 190, h = 30, scope = 'xc_cat' },
         { id = '##xcc_chat', x = 20, y = 90, w = 190, h = 30, scope = 'xc_cat' },
-        { id = '##xcp_chat.window', x = 34, y = 120, w = 176, h = 30, scope = 'xc_sub' },
-        { id = '##xcp_chat.text', x = 34, y = 150, w = 176, h = 30, scope = 'xc_sub' },
+        { id = '##xcp_chat.window', x = 34, y = 120, w = 176, h = 30, scope = 'xc_cat' },
+        { id = '##xcp_chat.text', x = 34, y = 150, w = 176, h = 30, scope = 'xc_cat' },
         { id = '##xcc_party', x = 20, y = 180, w = 190, h = 30, scope = 'xc_cat' },
         { id = '##xc_resetpage', x = 700, y = 46, w = 150, h = 26, scope = 'xc_head' },
         { id = '##xc_font', x = 500, y = 100, w = 240, h = 28, scope = 'xc_page' },
@@ -1258,10 +1258,13 @@ test("settings levels: inside a page the D-pad stays in it (up from the first ro
     eq(nav.target(items, items[9], 'left'), nil, "left from the page's leftmost: never to the list");
     eq(nav.target(items, first, 'down').id, '##xc_size');
     eq(nav.target(items, items[9], 'down'), nil, 'down from the last: stays');
-    eq(nav.target(items, items[2], 'down').id, '##xcc_party', "a category's down: the next category, not its pages");
+    eq(nav.target(items, items[2], 'down').id, '##xcp_chat.window', "an open category's down: its first page");
+    eq(nav.target(items, items[3], 'down').id, '##xcp_chat.text');
+    eq(nav.target(items, items[4], 'down').id, '##xcc_party', 'its last page: the next category');
+    eq(nav.target(items, items[5], 'up').id, '##xcp_chat.text', 'and back up the same way');
     eq(nav.target(items, items[2], 'right'), nil, 'right from the list: nowhere');
     eq(nav.target(items, items[4], 'up').id, '##xcp_chat.window', 'its pages among themselves');
-    eq(nav.target(items, items[3], 'up'), nil, 'and not up into the categories');
+    eq(nav.target(items, items[3], 'up').id, '##xcc_chat', 'its first page: up to its category');
     eq(nav.nearest(items, first, 'up') ~= nil, true, '(without levels it would have left)');
     local cfg = require('modules.ui.windows.xihqconfig');
     cfg.go('chat.text');
