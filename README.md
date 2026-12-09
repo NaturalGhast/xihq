@@ -10,7 +10,7 @@
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
 
-**Status: beta test (0.9.4.1).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+**Status: beta test (0.9.5).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues)
 (**Bug report** template), with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
@@ -190,7 +190,7 @@ Co., Ltd. XI:HQ is not affiliated with or endorsed by Square Enix.
 
 ### From a release (Windows; Linux and Steam Deck untried)
 
-1. Download the latest release, `xihq-0.9.4.1.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.5.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
