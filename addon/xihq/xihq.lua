@@ -1193,6 +1193,16 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('target') and args[3] and args[3]:any('info') then
         -- /xihq target info [index]: how far your target is, how far above or below, and what Tab's level check
         -- makes of it (modules/targeting reachable)
+        local okH, here = pcall(function ()
+            local idx = targeting.current();
+            if idx == 0 then return 'none'; end
+            local cam = targeting.camera();
+            local ent = AshitaCore:GetMemoryManager():GetEntity();
+            local sx, sy = targeting.project(cam, ent:GetLocalPositionX(idx), ent:GetLocalPositionZ(idx) - 2, ent:GetLocalPositionY(idx));
+            return ('%.0f,%.0f'):format(sx or -1, sy or -1);
+        end);
+        debug.log('target: info: the game: %s; XIHQ projects 2 up from the target at %s', tostring(select(2, pcall(targeting.gameOwnText))),
+            okH and tostring(here) or '?');
         local i = targeting.levelInfo(tonumber(args[4] or ''));
         if not i then
             local okO, own = pcall(targeting.gameOwnText);

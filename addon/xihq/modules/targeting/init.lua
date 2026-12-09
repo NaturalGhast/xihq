@@ -373,6 +373,20 @@ function M.gameOwnText()
     add('active', function () return t:GetIsActive(0); end);
     add('myroom', function () return ('%X'):format(t:GetMyroomCallback()); end);
     add('sub', function () return t:GetIsSubTargetActive(); end);
+    add('arrowUp', function () return t:GetIsArrowActive(0); end);
+    -- the game's target window (targetwindow_t): its arrow's place on screen, m_AnkX/Y at +0xBC (Ashita's SDK)
+    add('rawWindow', function ()
+        local w = t:GetRawStructureWindow();
+        local a = tonumber(w) or (type(w) == 'cdata' and tonumber(ffi.cast('uintptr_t', w))) or nil;
+        if not a or a == 0 then return type(w) .. ':' .. tostring(w); end
+        local r16 = function (o) return ashita.memory.read_int16(a + o); end
+        return ('%X ank %d,%d num %d sub %d,%d loaded %d'):format(a, r16(0xBC), r16(0xBE), ashita.memory.read_uint8(a + 0xBA),
+            r16(0xC0), r16(0xC2), ashita.memory.read_uint8(a + 0x6C));
+    end);
+    add('screen', function ()
+        local io = imgui.GetIO();
+        return ('%dx%d'):format(io.DisplaySize.x, io.DisplaySize.y);
+    end);
     return table.concat(parts, ' ');
 end
 
