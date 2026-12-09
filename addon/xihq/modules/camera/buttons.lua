@@ -237,23 +237,10 @@ function B.activation(e)
         -- game, press and release, it left the game in its held-button state (98beacd); with only its release
         -- given, the same (a log, 2026-12-07: its cursor changed 10 ms after that release, and stayed so until
         -- the game was next given a whole click).
-        if d == 'l' then
-            local busy = B.gameBusy();
-            if busy then
-                -- in an event or a game menu it would act there (an Enter, a Yes / No, its chat line): kept whole,
-                -- and given at the corner once that's over (B.frame)
-                B.actL = { x = 1, y = 1, gave = false, held = busy };
-                B.eaten[d] = true;
-                e.blocked = true;
-                debug.log('buttons: the press that brought the window to the front (l) at %d,%d kept from the game (%s up): a whole click once it is over',
-                    e.x or 0, e.y or 0, busy);
-                return true;
-            end
-            B.actL = { x = e.x or 0, y = e.y or 0, gave = false };
-            debug.log('buttons: the press that brought the window to the front (l) at %d,%d: the game must get it whole',
-                B.actL.x, B.actL.y);
-            return false;
-        end
+        -- Every button's, the left's too (2026-12-09, the user's call, to be checked by hand): kept from the game and
+        -- from XIHQ, press and release, and no whole click given for it later (at the corner, on nothing, it opened
+        -- the game's command menu: Esc after Esc to get to the System menu). If the game's cursor sticks in its
+        -- held-button state again (98beacd), this is the commit to revert.
         B.eaten[d] = true;
         e.blocked = true;
         debug.log('buttons: the press that brought the window to the front (%s) kept from the game', d);

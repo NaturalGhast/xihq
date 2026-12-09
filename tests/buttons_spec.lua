@@ -163,21 +163,6 @@ test('a move over the window in the background counts as it going there', functi
     eq(B.front, false, 'in the background');
 end);
 
-test('a left click that brings the window back is a click like any other (kept or half given, the game stuck)', function ()
-    reset();
-    inFront = false;
-    B.frame();                  -- in the background
-    send(WM_MOUSEMOVE);
-    inFront = true;             -- the click activates it before its press arrives
-    held[1] = true;
-    eq(send(WM_LBUTTONDOWN).blocked, false, 'press not eaten (XIHQ click handling has it)');
-    eq(next(B.eaten), nil, 'nothing eaten');
-    eq(send(WM_MOUSEMOVE).blocked, false, 'moves not eaten');
-    held[1] = nil;
-    eq(send(WM_LBUTTONUP).blocked, false, 'release not eaten');
-    eq(next(B.down), nil, 'nothing owed to the game');
-end);
-
 -- the window back by a left click: in the background, then that click's press
 local function tick(n) for _ = 1, n do B.frame(); end end
 local function comeBackWith(x, y, block)
@@ -185,20 +170,6 @@ local function comeBackWith(x, y, block)
     inFront = true; held[1] = true;
     return send(WM_LBUTTONDOWN, x, y, block);
 end
-
-test('the click that brought the window back, kept whole from the game: it is given one, at the corner', function ()
-    reset();
-    comeBackWith(300, 400, true);               -- XIHQ kept it (a click on nobody, its window under it)
-    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
-    tick(4);
-    eq(#posted, 0, 'not yet: a click XIHQ posts for it may be on its way');
-    B.frame();
-    eq(#posted, 2, 'a whole click posted');
-    eq(posted[1].msg, WM_LBUTTONDOWN, 'press'); eq(posted[2].msg, WM_LBUTTONUP, 'release');
-    eq(posted[1].x, 1, 'at the corner, never on the target (the game would take it as confirm)'); eq(posted[1].y, 1, 'at the corner');
-    tick(10);
-    eq(#posted, 2, 'once');
-end);
 
 test('the click that brought the window back, given to the game later (XIHQ held it back): nothing more', function ()
     reset();
@@ -209,14 +180,6 @@ test('the click that brought the window back, given to the game later (XIHQ held
     eq(#posted, 0, 'nothing posted');
 end);
 
-test('the click that brought the window back, let go over another window: it is given one too', function ()
-    reset();
-    comeBackWith(10, 20, true);
-    held[1] = nil;                              -- no release here
-    tick(6);
-    eq(#posted, 2, 'a whole click posted');
-end);
-
 test('/xihq unstick: owed releases, and a whole click at the corner', function ()
     reset();
     held[2] = true; send(WM_RBUTTONDOWN, 5, 5);
@@ -224,21 +187,6 @@ test('/xihq unstick: owed releases, and a whole click at the corner', function (
     eq(#posted, 3, 'the release and a click');
     eq(posted[1].msg, WM_RBUTTONUP, 'owed release first');
     eq(posted[2].msg, WM_LBUTTONDOWN, 'press'); eq(posted[3].msg, WM_LBUTTONUP, 'release');
-end);
-
-test('the click that brought the window back, with something targeted: held until nothing is (a confirm on it)', function ()
-    reset();
-    target = 42;                                -- an NPC targeted: a click on nothing would talk to it
-    comeBackWith(300, 400, true);
-    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
-    tick(30);
-    eq(#posted, 0, 'never while targeted');
-    target = 0;                                 -- Esc
-    B.frame();
-    eq(#posted, 2, 'a whole click once nothing is targeted');
-    eq(posted[1].x, 1, 'at the corner');
-    tick(10);
-    eq(#posted, 2, 'once');
 end);
 
 test('the click that brought the window back, targeted, then a whole click reaches the game: nothing more', function ()
@@ -467,19 +415,6 @@ test('a click kept from the game opens nothing of the game', function ()
     eq(#taps, 0, 'not closed');
 end);
 
-test('the left click that brings the window back: the game takes it for a click, its menu is closed', function ()
-    reset();
-    inFront = false;
-    B.frame();
-    send(WM_MOUSEMOVE);
-    inFront = true;
-    held[1] = true;
-    send(WM_LBUTTONDOWN);
-    menu = 'playermo';
-    frames(2);
-    eq(#taps, 1, 'Esc sent');
-end);
-
 test('an Esc refused while XIHQ is typing waits: sent once typing is done', function ()
     reset();
     B.frame();
@@ -508,70 +443,8 @@ test('an Esc refused for good is given up after a while', function ()
     eq(B.closing, nil, 'given up');
 end);
 
-test('the click that brought the window back, kept during an event: given only once the event is over', function ()
-    reset();
-    local event = true;
-    B.sys.holdClick = function () return event; end
-    comeBackWith(300, 400, true);               -- the talk box took it (a page still being written out)
-    held[1] = nil; send(WM_LBUTTONUP, 300, 400, true);
-    tick(20);
-    eq(#posted, 0, 'not in the event: the game would take it as its Enter and go on');
-    event = false;
-    B.frame();
-    eq(#posted, 2, 'a whole click once the event is over');
-    tick(10);
-    eq(#posted, 2, 'once');
-    B.sys.holdClick = function () return false; end
-end);
-
 -- In game: a casket's "Obtain this item?" up, the click that brought the window back went to the game at the
 -- window's foot (1846,1741) and its chat line opened. In an event or a game menu it never reaches the game.
-test('the click that brought the window back, in an event: kept whole, given at the corner once it is over', function ()
-    reset();
-    local event = true;
-    B.sys.holdClick = function () return event; end
-    local e = comeBackWith(1846, 1741);         -- nothing of XIHQ's keeps it
-    eq(e.blocked, true, 'kept from the game: it would be the Yes / No (or open its chat line)');
-    held[1] = nil;
-    local up = send(WM_LBUTTONUP, 1846, 1741);
-    eq(up.blocked, true, 'its release too');
-    tick(20);
-    eq(#posted, 0, 'nothing while the event is on');
-    event = false;
-    B.frame();
-    eq(#posted, 2, 'a whole click once the event is over');
-    eq(posted[1].x, 1, 'at the corner'); eq(posted[1].y, 1);
-    tick(10);
-    eq(#posted, 2, 'once');
-    B.sys.holdClick = function () return false; end
-end);
-
-test('the click that brought the window back, with a game menu up (a Yes / No, its chat line): kept the same', function ()
-    for _, m in ipairs({ 'query', 'comyn', 'inline' }) do
-        reset();
-        menu = m;
-        local e = comeBackWith(1846, 1741);
-        eq(e.blocked, true, m .. ': kept');
-        held[1] = nil; send(WM_LBUTTONUP, 1846, 1741);
-        tick(20);
-        eq(#posted, 0, m .. ': nothing while it is up');
-        menu = '';
-        B.frame();
-        eq(#posted, 2, m .. ': a whole click at the corner once it is gone');
-        eq(posted[1].x, 1, m .. ': at the corner');
-    end
-end);
-
-test('the click that brought the window back, the command menu up: as before (XIHQ closes that menu)', function ()
-    reset();
-    menu = 'playermo';
-    local e = comeBackWith(300, 400);
-    eq(e.blocked, false, 'to the game, whole');
-    held[1] = nil; send(WM_LBUTTONUP, 300, 400);
-    tick(10);
-    eq(#posted, 0, 'it had it: nothing more');
-end);
-
 test('a double click\'s second press counts as a press: its release reaches the game', function ()
     reset();
     -- a right click kept from the game (XIHQ's), then the double click's press, which got to the game
@@ -584,6 +457,55 @@ test('a double click\'s second press counts as a press: its release reaches the 
     send(0x203, 10, 10);
     up = send(WM_LBUTTONUP, 10, 10);
     eq(up.blocked, false, 'the left release too');
+end);
+
+-- 2026-12-09, the user's call (to be checked by hand; revert this if the game's cursor sticks again, 98beacd):
+-- the left click that brings the window back is swallowed, press and release, as the other buttons', and no whole
+-- click is given for it later (at the corner, on nothing, it opened the game's command menu).
+test('the left click that brings the window back: kept from the game and from XIHQ, press and release', function ()
+    reset();
+    local e = comeBackWith(300, 400);
+    eq(e.blocked, true, 'its press kept');
+    eq(B.eaten.l, true, 'eaten');
+    eq(send(WM_MOUSEMOVE, 310, 400).blocked, true, 'its moves while held: no drag');
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP, 310, 400).blocked, true, 'its release kept');
+    eq(next(B.eaten), nil, 'done');
+    eq(next(B.down), nil, 'nothing owed to the game');
+    tick(30);
+    eq(#posted, 0, 'no whole click given for it later');
+    eq(#taps, 0, 'no command menu to close');
+    -- the next click is the game's (or XIHQ's) as ever
+    held[1] = true;
+    eq(send(WM_LBUTTONDOWN, 500, 500).blocked, false, 'the next press: not eaten');
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP, 500, 500).blocked, false, 'its release');
+end);
+
+test('the left click that brings the window back: swallowed the same targeted, in an event, a game menu up, let go elsewhere', function ()
+    local cases = {
+        { 'targeted', function () target = 42; end },
+        { 'an event', function () B.sys.holdClick = function () return true; end; end },
+        { 'a Yes / No', function () menu = 'comyn'; end },
+        { 'the command menu', function () menu = 'playermo'; end },
+    };
+    for _, c in ipairs(cases) do
+        reset();
+        c[2]();
+        eq(comeBackWith(300, 400).blocked, true, c[1] .. ': kept');
+        held[1] = nil;
+        eq(send(WM_LBUTTONUP, 300, 400).blocked, true, c[1] .. ': its release kept');
+        target, menu = 0, '';
+        B.sys.holdClick = function () return false; end
+        tick(30);
+        eq(#posted, 0, c[1] .. ': nothing given later');
+    end
+    reset();
+    comeBackWith(10, 20);
+    held[1] = nil;                              -- let go over another window: no release here
+    tick(30);
+    eq(#posted, 0, 'let go elsewhere: nothing given');
+    eq(next(B.eaten), nil, 'no longer eaten');
 end);
 
 return results;
