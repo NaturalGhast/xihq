@@ -67,7 +67,9 @@ local function draw(win)
         W.textCentre(dl, px + pw / 2, py + ph / 2 - 8 * s, why, theme.C.dim, 13);
     end
     y = math.max(ty, py + ph) + 8 * s;
-    -- picture controls
+    -- picture controls (one nav level: the pad's left / right stay on a row)
+    local scope = W.navScope;
+    W.navScope = 'menureport';
     imgui.SetCursorScreenPos({ x, y });
     rec.include = W.toggle('##menureport_include', 'Include screenshot', rec.include ~= false);
     local bw, bx = 110 * s, x + 190 * s;   -- beside the toggle: the pad's Right goes from it to Retake
@@ -99,6 +101,7 @@ local function draw(win)
     local later = W.button('##menureport_later', 'Later', ab);
     imgui.SetCursorScreenPos({ x + 2 * (ab + 10 * s), y });
     local skip = W.button('##menureport_skip', 'Skip', ab);
+    W.navScope = scope;
     y = y + 28 * s;
     W.text(dl, x, y + 6 * s, 'Opens GitHub in your browser. You press Submit.', theme.C.dim, 12);
     y = y + 22 * s;
