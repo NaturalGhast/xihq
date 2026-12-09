@@ -532,6 +532,12 @@ ashita.events.register('load', 'xihq_load', function ()
         local z = package.loaded['modules.ui.zoning'];
         return not (z and z.betweenZones and z.betweenZones());
     end
+    menugap.padKey = function ()   -- the pad's "To the open windows" (it opens the report): nil off controller mode
+        local pad = package.loaded['modules.pad.init'];
+        if not (pad and pad.active and pad.active()) then return nil; end
+        local binds, ov = require('modules.pad.binds'), require('modules.pad.overlay');
+        return binds.label(binds.chord(binds.keyFor('windows', 1)) or '', ov.family());
+    end
     require('modules.ui.windows.menugapask').register(require('modules.ui.wm'));
     require('modules.ui.windows.menureport').register(require('modules.ui.wm'));
     -- "Tab targeting": Tab's filters, asked once a character (modules/ui/tabask)

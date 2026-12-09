@@ -146,6 +146,10 @@ function M.packet_in(e)
     local what, slot, result = pkt.r8(s, 0x04), pkt.s8(s, 0x05), pkt.r8(s, 0x06);
     if what == M.OPEN then
         debug.log('auction: the counter opens the menu (%s)', M.enabled and 'XIHQ window' or 'the game menu');
+        if not M.enabled then
+            local g = package.loaded['modules.ui.menugap'];   -- the game's own menu, by the player's choice
+            if g and g.choose then pcall(g.choose); end
+        end
         if M.enabled and M.onOpen then
             e.blocked = true;
             M.onOpen();

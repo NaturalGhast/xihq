@@ -22,7 +22,8 @@ local function fresh(opts)
     W = { t = 100, menu = '', u = { menu_report = opts.report == true, menu_report_asked = opts.asked == true,
         menu_offered = opts.offered or {} }, saves = 0, shots = {}, shells = {}, copies = {}, said = {} };
     gap.seen, gap.pending, gap.test, gap.toast, gap.shooting, gap.retakeAt, gap.asking, gap.report = {}, {}, {}, nil, nil, nil, nil, nil;
-    gap.cur, gap.curAt, gap.fired, gap.chosen = nil, 0, false, false;
+    gap.cur, gap.curAt, gap.fired, gap.chosen, gap.chosenAt = nil, 0, false, false, nil;
+    gap.padKey = function () return W.padKey; end
     gap.now = function () return W.t; end
     gap.menu = function () return W.menu; end
     gap.active = function () return W.off ~= true; end
@@ -271,6 +272,46 @@ test('the clipboard\'s DIB: 32-bit, bottom row first', function ()
     eq(h.image, 1920 * 1080 * 4, 'its size');
     eq(clip.sourceRow(0, 1080), 1079, 'first DIB row: the picture\'s last');
     eq(clip.sourceRow(1079, 1080), 0, 'last: its first');
+end);
+
+test('a game menu the player chose (XIHQ\'s shop / auction / trade window off): not a gap, nor what opens from it', function ()
+    fresh();
+    gap.choose();            -- (the shop's packet, its window off) in the world
+    frame(0.5);
+    hold('shopbuy', 0.5);
+    eq(gap.toast, nil, 'the game\'s shop: chosen');
+    hold('shopnum', 0.5);
+    eq(gap.toast, nil, 'and what opens from it');
+    hold('', 0.2);
+    hold('equip', 0.5);
+    eq(gap.toast and gap.toast.text, gap.HINT, 'back in the world: the next uncovered menu is a gap again');
+    fresh();
+    gap.choose();
+    frame(gap.CHOSEN_FOR + 1);   -- chosen, but no menu came
+    hold('equip', 0.5);
+    eq(gap.toast and gap.toast.text, gap.HINT, 'a while later: a gap');
+    fresh();
+    hold('trade', 0.1);          -- the trade menu already up when its packet comes
+    gap.choose();
+    frame(0.5);
+    eq(gap.toast, nil, 'the menu up: chosen');
+end);
+
+test('the pad: "To the open windows" opens the report while the hint offers it; the hint names its button', function ()
+    fresh({ report = true, asked = true });
+    eq(gap.padReport(), nil, 'no hint: nothing');
+    hold('equip', 0.5);
+    eq(gap.toast.rec ~= nil, true, 'offered');
+    eq(gap.padReport(), true, 'the report window');
+    eq(gap.report and gap.report.menu, 'equip', 'for that menu');
+    eq(gap.toast, nil, 'the hint gone');
+    fresh({ report = true, asked = true });
+    hold('equip', 0.5);
+    frame(gap.TOAST_FOR + 1);
+    eq(gap.padReport(), nil, 'the hint gone by: the windows as before');
+    fresh({ report = false, asked = true });
+    hold('equip', 0.5);
+    eq(gap.padReport(), nil, 'reports off: the windows as before');
 end);
 
 return results;

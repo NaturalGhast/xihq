@@ -136,7 +136,11 @@ end
 function M.packet_in(e)
     local id = e.id;
     if id ~= 0x021 and id ~= 0x022 and id ~= 0x023 and id ~= 0x025 then return; end
-    if not M.enabled then return; end
+    if not M.enabled then
+        local g = package.loaded['modules.ui.menugap'];   -- the game's own menu, by the player's choice
+        if g and g.choose then pcall(g.choose); end
+        return;
+    end
     local s = e.data or '';
     e.blocked = true;   -- XIHQ's window, not the game's
     if id == 0x021 then
@@ -189,7 +193,13 @@ end
 
 ---Seen going out: the game's own /trade asks someone (0x032): note who.
 function M.packet_out(e)
-    if e.id ~= 0x032 or not M.enabled or M.state == 'open' then return; end
+    if e.id ~= 0x032 then return; end
+    if not M.enabled then
+        local g = package.loaded['modules.ui.menugap'];   -- the game's own menu, by the player's choice
+        if g and g.choose then pcall(g.choose); end
+        return;
+    end
+    if M.state == 'open' then return; end
     local s = e.data or '';
     local w = M.entityByServer(pkt.r32(s, 0x04), pkt.r16(s, 0x08));
     M.state, M.with = 'asking', { name = w.name, index = w.index, serverId = pkt.r32(s, 0x04) };

@@ -213,7 +213,8 @@ function M.act(id, ctx)
         local hf = require('modules.pad.hudfocus');
         if hf.toggle() and pad.vcursor and pad.vcursor.on then pad.vcursor.toggle(false); end
     elseif id == 'windows' then
-        if not nav.go() then o.say('No windows open.'); end
+        local g = package.loaded['modules.ui.menugap'];   -- the uncovered-menu hint's Report, while it's up
+        if not (g and g.padReport and g.padReport()) and not nav.go() then o.say('No windows open.'); end
     elseif M.WINDOWS[id] then toggleWin(M.WINDOWS[id][1], M.WINDOWS[id][2]);
     elseif id == 'xb_next' then xbar.step(1);
     elseif id == 'xb_prev' then xbar.step(-1);

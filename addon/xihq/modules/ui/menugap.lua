@@ -198,6 +198,16 @@ end
 
 M.cur, M.curAt, M.fired, M.chosen = nil, 0, false, false;
 
+-- The focus back in the world (or its chat line): a chosen chain ends.
+M.FREE = { [''] = true, inline = true, playermo = true, chatctrl = true };
+M.CHOSEN_FOR = 3;   -- seconds: a game menu the player chose (choose) opens within this
+
+---The game's own menu is about to open by the player's choice (a setting has XIHQ's window off: the auction
+---counter, a shop, a trade): it and what opens from it aren't gaps.
+function M.choose()
+    if M.cur and not M.FREE[M.cur] then M.chosen = true; else M.chosenAt = M.now(); end
+end
+
 ---A gap: the hint, and (reports on, not offered before) a record captured and offered.
 function M.gap(name)
     if M.seen[name] then return; end
@@ -223,9 +233,12 @@ function M.tick()
     if not okM or type(m) ~= 'string' then return; end
     if m ~= M.cur then
         M.cur, M.curAt, M.fired = m, now, false;
-        -- the game's main menu: what's opened from it is the player's choice, until the focus is back in the world
-        if m == 'menuwind' then M.chosen = true;
-        elseif m == '' or m == 'inline' or m == 'playermo' or m == 'chatctrl' then M.chosen = false; end
+        -- the game's main menu, or a game menu the player chose (choose): what's opened from it is the player's
+        -- choice, until the focus is back in the world
+        if M.FREE[m] then M.chosen = false;
+        elseif m == 'menuwind' or (M.chosenAt and now - M.chosenAt <= M.CHOSEN_FOR) then
+            M.chosen, M.chosenAt = true, nil;   -- (taken: the chain lasts until the world)
+        end
     end
     if M.fired or M.chosen or now - M.curAt < M.SETTLE then return; end
     M.fired = true;
@@ -415,13 +428,23 @@ local function drawToast()
             imgui.TextColored({ 1, 1, 1, a }, t.text);
             if t.rec and not t.rec.reported then
                 imgui.SameLine();
-                if imgui.SmallButton('Report##xihq_menugap') then M.toast = nil; M.open(t.rec); end
+                local key = M.padKey and M.padKey();   -- (controller mode: the button that opens it)
+                local label = key and key ~= '' and ('Report (' .. key .. ')') or 'Report';
+                if imgui.SmallButton(label .. '##xihq_menugap') then M.toast = nil; M.open(t.rec); end
             end
         end
         imgui.End();
     end
     local ok, theme = pcall(require, 'modules.ui.theme');   -- XI:HQ's face, at its size (else ImGui's own)
     if ok and theme.withFont and theme.font then theme.withFont(17, false, body); else body(); end
+end
+
+---The pad's "To the open windows" while the hint offers Report: the report window (true), else nil.
+function M.padReport()
+    local t = M.toast;
+    if not (t and t.rec and not t.rec.reported) or M.now() - t.at > M.TOAST_FOR then return nil; end
+    M.toast = nil;
+    return M.open(t.rec);
 end
 
 function M.drawToast()

@@ -168,7 +168,12 @@ function M.packet_in(e)
     if id ~= 0x03C and id ~= 0x03D and id ~= 0x03E and id ~= 0x03F then return; end
     local s = e.data or '';
     if id == 0x03E then
-        if not M.enabled then M.open = false; return; end
+        if not M.enabled then
+            local g = package.loaded['modules.ui.menugap'];   -- the game's own menu, by the player's choice
+            if g and g.choose then pcall(g.choose); end
+            M.open = false;
+            return;
+        end
         e.blocked = true;   -- the game's Buy / Sell menu stays shut: XIHQ's window instead
         M.open, M.count, M.appraisal = true, pkt.r16(s, 0x04), nil;
         M.vendor = M.vendorName();
