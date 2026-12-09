@@ -474,7 +474,7 @@ test('the live game\'s lists: keys kept from the hidden menus while XIHQ browses
     G.active, G.left, G.closing = true, false, nil;
     local p = {}; for k = 0, 255 do p[k] = 0x80; end
     G.keyState(p);
-    eq(p[0x1C], 0, 'Enter'); eq(p[0xC8], 0, 'Up'); eq(p[0x01], 0, 'Esc: not to the game');
+    eq(p[0x1C], 0, 'Enter'); eq(p[0xC8], 0, 'Up'); eq(p[0x01], 0x80, "Esc: XIHQ's Esc decides (once per press, kept from the game while held)");
     eq(p[0x11], 0x80, 'W: untouched');
     local e = { key = 0x1C, blocked = false };
     eq(G.keyData(e), true); eq(e.blocked, true);

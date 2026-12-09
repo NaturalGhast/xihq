@@ -439,10 +439,12 @@ end
 local KEEP = { [0x1C] = true, [0x9C] = true, [0xC8] = true, [0xD0] = true, [0xCB] = true, [0xCD] = true, [0x01] = true };
 M.KEEP = KEEP;
 
----The game's key state (DirectInput): those keys cleared while XIHQ has the menus.
+---The game's key state (DirectInput): those keys cleared while XIHQ has the menus. Esc is left to XIHQ's Esc
+---(ui.escPress), which decides once per press and keeps it from the game for the whole hold: cleared here, an
+---Esc still held as the window closes would be decided again, for the game.
 function M.keyState(p)
     if not M.browsing() then return; end
-    for k in pairs(KEEP) do p[k] = 0; end
+    for k in pairs(KEEP) do if k ~= 0x01 then p[k] = 0; end end
 end
 
 ---A key event (key_data): Enter and the arrows blocked while XIHQ has the menus (Esc goes on to XIHQ).
