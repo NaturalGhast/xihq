@@ -1,5 +1,6 @@
 char Natghast
-log pad in windows: Main Menu by D-pad, settings pages by L1/R1, a menu by X (XIHQ on, not classic mode)
+check classic off
+log pad in windows: Main Menu by D-pad, settings pages by L1/R1, a menu by X
 pad select 0.2
 waitfor 3 padon yes
 pad start 0.2

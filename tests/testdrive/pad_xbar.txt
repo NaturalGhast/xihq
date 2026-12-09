@@ -1,5 +1,6 @@
 char Natghast
-log pad cross hotbar: L2/R2 slots, R1 set step (XIHQ on, not classic mode)
+check classic off
+log pad cross hotbar: L2/R2 slots, R1 set step
 pad select 0.2
 waitfor 3 padon yes
 check xbside none

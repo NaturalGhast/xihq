@@ -1,5 +1,6 @@
 char Natghast
-log pad targeting: stand Natghast in a town with two or more people on screen (/xihq debug on first for pad: lines) (XIHQ on, not classic mode)
+check classic off
+log pad targeting: stand Natghast in a town with two or more people on screen (/xihq debug on first for pad: lines)
 pad select 0.2
 waitfor 3 padon yes
 pad b 0.2
