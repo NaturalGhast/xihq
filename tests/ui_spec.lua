@@ -1558,6 +1558,12 @@ test("Esc: the game's own pieces first (its menus, the command menu, its chat li
     eq(ui.wm.isOpen('system'), true);
     eq(ui.escPress(nil, false), true, 'and Esc closes it again');
     eq(ui.wm.isOpen('system'), false);
+    -- the press that closes the game piece notes it itself (escPress with it open)
+    eq(ui.escPress(gamestate.openPiece('comyn'), false), false, 'a confirm box: the game\'s');
+    t = t + 0.5;
+    eq(ui.escPress(nil, false), false, 'then 0.5 s on: still no System menu');
+    eq(ui.wm.isOpen('system'), false);
+    ui.clock = realClock;
     gamestate.engaged = wasEngaged;
 end);
 
