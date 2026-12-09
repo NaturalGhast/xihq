@@ -881,6 +881,34 @@ test('B in a window that takes it (Actions: from its list) goes back instead of 
     package.loaded['modules.pad.nav'] = nil;
 end);
 
+test("the HUD's places by input: the pad's kept apart from the mouse's, put back as the input changes; none while HUD Layout is open", function ()
+    local states = { party = { x = 10, y = 10, open = true }, chat = { x = 1, y = 1 } };
+    local saves = 0;
+    local fakeWm = { S = { pad = {} }, state = function (id) return states[id]; end, ownSize = function (st) return st.size or 1; end,
+        saved = function () saves = saves + 1; end };
+    local fakeHl = { on = false, elements = function () return { { id = 'party' }, { id = 'chat', external = true } }; end };
+    local savedWm, savedHl = package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'];
+    package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'] = fakeWm, fakeHl;
+    package.loaded['modules.ui.hudmode'] = nil;
+    local hm = require('modules.ui.hudmode');
+    local padOn, using = true, false;
+    hm.sys.padOn = function () return padOn; end
+    hm.sys.inUse = function () return using; end
+    hm.frame(); eq(hm.mode, 'mouse');
+    using = true; hm.frame(); eq(hm.mode, 'pad'); eq(states.party.x, 10, 'nothing kept for the pad yet: as it was');
+    states.party.x = 500;   -- moved in HUD Layout with the pad
+    using = false; hm.frame();
+    eq(states.party.x, 10, 'the mouse: its own place back'); eq(saves, 2, 'each kept once');
+    using = true; hm.frame(); eq(states.party.x, 500, 'the pad: its place');
+    eq(states.chat.x, 1, 'the chat stays its own');
+    fakeHl.on = true; using = false; hm.frame(); eq(states.party.x, 500, 'HUD Layout open: nothing moves');
+    fakeHl.on = false; hm.frame(); eq(states.party.x, 10);
+    eq(hm.tag(), 'Mouse & keyboard');
+    fakeWm.S.pad.hud_own = false; using = true; hm.frame(); eq(states.party.x, 10, 'off: one layout'); eq(hm.tag(), nil);
+    package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'] = savedWm, savedHl;
+    package.loaded['modules.ui.hudmode'] = nil;
+end);
+
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()
     local realImgui = package.loaded['imgui'];
     local focused = false;

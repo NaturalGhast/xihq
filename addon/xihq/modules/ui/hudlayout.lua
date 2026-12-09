@@ -423,6 +423,9 @@ function M.dialogBody(x, y, w, h, s, sw, sh)
     local dl = imgui.GetWindowDrawList();
     theme.window(dl, x, y, x + w, y + h, true);
     W.text(dl, x + 14 * s, y + 4 * s, 'HUD Layout', theme.C.title, 20, 'title');
+    local hm = package.loaded['modules.ui.hudmode'];   -- which input's places (the pad's are its own)
+    local tag = hm and hm.tag and hm.tag();
+    if tag then W.text(dl, x + 26 * s + W.measure('HUD Layout', 20, 'title'), y + 10 * s, tag, theme.C.accent, 13); end
     if M.dirty then W.textRight(dl, x + w - 46 * s, y + 10 * s, 'not saved', theme.C.orange, 13); end
     theme.titleRule(dl, x + 8 * s, x + w - 8 * s, y + 35 * s);
     -- close, and the title bar drags the dialog

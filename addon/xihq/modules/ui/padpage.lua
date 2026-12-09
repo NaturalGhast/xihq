@@ -99,6 +99,9 @@ function M.draw(ctx, h, S)
             { 'Clear it', function () hb.clearCross(xbar.set()); end }, { 'Cancel', function () end } });
     end);
 
+    h.heading(ctx, 'HUD');
+    h.toggle(ctx, S, 'hud_own', 'Own HUD layout with the pad', 'Places set in HUD Layout while the pad is in use stay with the pad.', nil, nil, true);
+
     h.heading(ctx, 'Buttons');
     h.note(ctx, 'Keybinds > Gamepad.');
 end

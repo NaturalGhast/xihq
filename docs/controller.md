@@ -148,6 +148,10 @@ Its other settings, under **Settings > Controller**:
 - **Pet commands with a pet out**: L2 and R2 show the [pet hotbar](hotbars.md)'s first two rows while a pet,
   avatar, wyvern or automaton is out.
 
+**Own HUD layout with the pad** (Settings > Controller, on to start): what you place in
+[HUD Layout](hud-layout.md) while the pad is in use stays with the pad, and the mouse and keyboard keep
+their own. HUD Layout's title says which one it's editing.
+
 **Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. While a
 controller is in use, the cross hotbar takes the keyboard hotbars' place; they come back once the mouse or
 keyboard is used. **Keyboard hotbars with the pad** keeps both up. Move and size it in
