@@ -5,7 +5,8 @@
 * reloading XIHQ load nothing again (each load and unload cycle cost XIUI's own ~35 MB leak). The player loads
 * one by hand (/addon load name) to have it back; XIHQ then leaves it be.
 *
-* What is loaded comes from Ashita's own managers (the addons plugin's AddonManager, the plugin manager);
+* What is loaded comes from Ashita's own managers (the addons plugin's AddonManager, the plugin manager), asked
+* by name only;
 * unloading is the Ashita command a player would type. Nothing Windows-only.
 *
 * A tester's game went black the moment they confirmed "Turn them off" (0.9.0, loaded in game), and two of our
@@ -47,7 +48,21 @@ M.QUIET = 10;   -- seconds an unload or load XIHQ asked for is given to happen b
 ---How XIHQ sees and changes Ashita (replaced in the tests).
 M.api = {};
 
----The names of the loaded add-ons (Ashita's AddonManager: a global in the addons plugin's Lua).
+-- Only ever asked by name (IsLoaded), never walked by index: Get(index) one past the end handed back a pointer
+-- to nothing, and its GetName() crashed the game's frame (an access violation no pcall catches; retail,
+-- 2026-12-09, 7 plugins loaded).
+local function byName(mgr, kind)
+    local names, n = {}, 0;
+    for _, c in ipairs(M.LIST) do
+        if c.kind == kind then
+            local ok, yes = pcall(function () return mgr:IsLoaded(c.name) or (c.label ~= c.name and mgr:IsLoaded(c.label)); end);
+            if ok and yes == true then n = n + 1; names[n] = c.name; end
+        end
+    end
+    return names;
+end
+
+---The names of the loaded add-ons XIHQ looks for (Ashita's AddonManager: a global in the addons plugin's Lua).
 function M.api.addons()
     local _, am = pcall(function () return AddonManager; end);   -- (a global, however the add-on's globals are kept)
     if am == nil and AshitaCore then
@@ -55,47 +70,15 @@ function M.api.addons()
         if ok then am = got; end
     end
     if am == nil then return nil; end
-    local names, n = {}, 0;
-    local okC, count = pcall(function () return am:Count(); end);
-    if okC and type(count) == 'number' then
-        for k = 0, count do   -- 0- or 1-based: either way every index is looked at
-            local ok, name = pcall(function () return am:Get(k); end);
-            if ok and type(name) == 'string' and name ~= '' then n = n + 1; names[n] = name; end
-        end
-    end
-    if n == 0 then   -- no list: ask by name
-        for _, c in ipairs(M.LIST) do
-            if c.kind == 'addon' then
-                local ok, yes = pcall(function () return am:IsLoaded(c.name); end);
-                if ok and yes then n = n + 1; names[n] = c.name; end
-            end
-        end
-    end
-    return names;
+    return byName(am, 'addon');
 end
 
----The names of the loaded plugins.
+---The names of the loaded plugins XIHQ looks for.
 function M.api.plugins()
     if not AshitaCore then return nil; end
     local ok, pm = pcall(function () return AshitaCore:GetPluginManager(); end);
     if not ok or pm == nil then return nil; end
-    local names, n = {}, 0;
-    local okC, count = pcall(function () return pm:Count(); end);
-    if okC and type(count) == 'number' then
-        for k = 0, count do
-            local okG, p = pcall(function () return pm:Get(k); end);
-            local okN, name = false, nil;
-            if okG and p ~= nil then okN, name = pcall(function () return p:GetName(); end); end
-            if okN and type(name) == 'string' and name ~= '' then n = n + 1; names[n] = name; end
-        end
-    end
-    for _, c in ipairs(M.LIST) do
-        if c.kind == 'plugin' then
-            local okL, yes = pcall(function () return pm:IsLoaded(c.name); end);
-            if okL and yes then n = n + 1; names[n] = c.name; end
-        end
-    end
-    return names;
+    return byName(pm, 'plugin');
 end
 
 ---Runs an Ashita command, as typed (mode 1, as XIHQ's other commands). Mode -1 hands the command to Ashita's

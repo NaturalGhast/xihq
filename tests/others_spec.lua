@@ -315,29 +315,19 @@ test('/xihq others: the list, the prompt even after "Don\'t ask again", ask and 
 end);
 
 -- ---------------------------------------------------------------- Ashita's managers
-test('the managers: add-ons from AddonManager, plugins from the plugin manager, 0- or 1-based', function ()
+test('the managers: asked by name only, never walked by index (one past the end crashed retail)', function ()
     local real = require('modules.others');
     package.loaded['modules.others'] = nil;
     local o = require('modules.others');
     package.loaded['modules.others'] = real;
-    local names = { 'fps', 'XIUI' };
-    _G.AddonManager = {
-        Count = function () return #names; end,
-        Get = function (_, k) return names[k]; end,   -- 1-based here
-        IsLoaded = function () return false; end,
-    };
-    local plug = { [0] = 'addons', [1] = 'Minimap' };
+    local byIndex = function () error('walked by index'); end
+    _G.AddonManager = { Count = byIndex, Get = byIndex, IsLoaded = function (_, n) return n == 'xiui'; end };
     _G.AshitaCore = { GetPluginManager = function ()
-        return {
-            Count = function () return 2; end,
-            Get = function (_, k) local n = plug[k]; return n and { GetName = function () return n; end } or nil; end,
-            IsLoaded = function () return false; end,
-        };
+        return { Count = byIndex, Get = byIndex, IsLoaded = function (_, n) return n == 'minimap'; end };
     end };
     o.init({ classic = false, ui = { enabled = true } }, function () end, function () end);
     eq(labels(o.loaded()), 'XIUI,Minimap');
-    -- no list: asked by name
-    _G.AddonManager = { Count = function () return 0; end, IsLoaded = function (_, n) return n == 'tparty'; end };
+    _G.AddonManager = { IsLoaded = function (_, n) return n == 'tparty'; end };
     eq(labels(o.loaded()), 'tparty,Minimap');
     -- no AddonManager at all: plugins only, no error
     _G.AddonManager = nil;
