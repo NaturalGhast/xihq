@@ -74,6 +74,9 @@ function M.shoulder(dl, x, cy, h, which, fam, theme, W, right, alpha)
 end
 
 M.HAND = { 'Cursor', 1, 1 };   -- XIV's hand (the importer's: 64 x 64, pointing right)
+M.TIP = { 51, 29.25 };          -- its fingertip in its picture (of 64; measured on XIV's)
+M.FRAME = { 'CursorRect', 1, 1 };   -- XIV's focus frame: four gold corners pointing in (32 x 32, a nine; no animation)
+M.FRAME_E, M.FRAME_OUT = 12, 4;     -- (100%) its corners kept whole; how far out from the element
 
 ---XIV's hand's poke (its timeline, 30 frames a second, 20 a loop): x in its 64 px at time now: -4 at frame 1,
 ---out to 0 at 2, back to -4 by 12, held to 20.
@@ -93,10 +96,12 @@ function M.handTurned(dl, x, y, size, theme, now)
     local k = size / 64;
     local o = M.poke(now) * k;
     local c = math.cos(math.pi / 4);
-    local function at(px, py)   -- a point of the picture, from the fingertip (its right edge's middle), turned
+    local tx, ty = M.TIP[1], M.TIP[2];
+    local function at(px, py)   -- a point of the picture (its own pixels), turned round the fingertip
+        px, py = px - tx, py - ty;
         return { x + o + (px - py) * c * k, y + o + (px + py) * c * k };
     end
-    dl:AddImageQuad(tex.ptr, at(-64, -32), at(0, -32), at(0, 32), at(-64, 32), { u0, v0 }, { u1, v0 }, { u1, v1 },
+    dl:AddImageQuad(tex.ptr, at(0, 0), at(64, 0), at(64, 64), at(0, 64), { u0, v0 }, { u1, v0 }, { u1, v1 },
         { u0, v1 }, theme.white and theme.white() or 0xFFFFFFFF);
     return 'xiv';
 end
@@ -106,8 +111,9 @@ end
 function M.hand(dl, tx, ty, h, theme, now)
     if theme.raw and theme.raw(M.HAND) then
         local size = h * 1.6;   -- (its picture has room round the hand)
-        local ox = M.poke(now) * size / 64;
-        if theme.piece(dl, M.HAND, tx - size + ox, ty - size / 2, tx + ox, ty + size / 2) then return 'xiv'; end
+        local k = size / 64;
+        local x0, y0 = tx - M.TIP[1] * k + M.poke(now) * k, ty - M.TIP[2] * k;
+        if theme.piece(dl, M.HAND, x0, y0, x0 + size, y0 + size) then return 'xiv'; end
     end
     local u = h / 26;
     local parts = {   -- x0, y0, x1, y1, rounding (u), from the fingertip
@@ -125,6 +131,31 @@ function M.hand(dl, tx, ty, h, theme, now)
     for _, p in ipairs(parts) do
         dl:AddRectFilled({ tx + p[1] * u, ty + p[2] * u }, { tx + p[3] * u, ty + p[4] * u }, fill, p[5] * u);
     end
+end
+
+---The focus frame round an element's box (x0, y0, x1, y1), s the UI scale: XIV's gold corners where imported,
+---else drawn ones. 'xiv' / 'drawn'.
+function M.frame(dl, x0, y0, x1, y1, s, theme)
+    local out, e = M.FRAME_OUT * s, M.FRAME_E * s;
+    x0, y0, x1, y1 = x0 - out, y0 - out, x1 + out, y1 + out;
+    -- never smaller than its corners
+    local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2;
+    if x1 - x0 < 2 * e then x0, x1 = cx - e, cx + e; end
+    if y1 - y0 < 2 * e then y0, y1 = cy - e, cy + e; end
+    if theme.nineOf and theme.nineOf(dl, M.FRAME, nil, x0, y0, x1, y1, { M.FRAME_E, M.FRAME_E, M.FRAME_E, M.FRAME_E }, s) then
+        return 'xiv';
+    end
+    local gold, dark = theme.u32(theme.C.gold, 1), theme.u32({ 0.05, 0.04, 0.03 }, 0.8);
+    local L, t = 8 * s, 2 * s;
+    for _, c in ipairs({ { x0, y0, 1, 1 }, { x1, y0, -1, 1 }, { x1, y1, -1, -1 }, { x0, y1, 1, -1 } }) do
+        local x, y, dx, dy = c[1], c[2], c[3], c[4];
+        for pass = 1, 2 do
+            local col, w = pass == 1 and dark or gold, pass == 1 and t + 2 * s or t;
+            dl:AddLine({ x, y }, { x + dx * L, y }, col, w);
+            dl:AddLine({ x, y }, { x, y + dy * L }, col, w);
+        end
+    end
+    return 'drawn';
 end
 
 ---What the face buttons do on the element the pad is on this frame: { { btn, label } } in the pill's order.
@@ -181,6 +212,7 @@ local function drawHud(dl, now, hf, nav)
     local h = math.max(18 * s, math.min(30 * s, r.h * 0.9));
     local dt = lastT and math.max(0, now - lastT) or 1;
     hand = M.slide(hand, { r.x + 4 * s, r.y + r.h / 2 }, dt);
+    M.frame(dl, r.x, r.y, r.x + r.w, r.y + r.h, s, theme);
     M.hand(dl, hand[1], hand[2], h, theme, now);
     lastT = now;
     local list = nav and M.offers(nav) or {};
@@ -222,6 +254,7 @@ function M.draw(dl, now)
         local to = { f.x + 4 * s, f.y + f.h / 2 };
         local dt = lastT and math.max(0, now - lastT) or 1;
         hand = M.slide(hand, to, dt);
+        M.frame(dl, f.x, f.y, f.x + f.w, f.y + f.h, s, theme);
         M.hand(dl, hand[1], hand[2], h, theme, now);
     else
         hand = nil;

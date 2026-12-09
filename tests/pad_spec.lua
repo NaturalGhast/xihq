@@ -1550,8 +1550,10 @@ test("the hand: XIV's own picture where imported, poking right as its timeline d
         u32 = function () return 0; end };
     local dl = setmetatable({}, { __index = function () return function () end; end });
     eq(ov.hand(dl, 100, 50, 25, th, 1 / 30), 'xiv', "XIV's");
-    near(box[3], 100, 'its fingertip at the element (the poke out)', 1e-9); near((box[2] + box[4]) / 2, 50, 'level with it', 1e-9);
-    ov.hand(dl, 100, 50, 25, th, 0); eq(box[3] < 100, true, 'drawn back a little');
+    local k = (box[3] - box[1]) / 64;
+    near(box[1] + ov.TIP[1] * k, 100, 'its fingertip (where it is in the picture) at the element (the poke out)', 1e-9);
+    near(box[2] + ov.TIP[2] * k, 50, 'level with it', 1e-9);
+    ov.hand(dl, 100, 50, 25, th, 0); eq(box[1] + ov.TIP[1] * k < 100, true, 'drawn back a little');
     th.raw = function () return nil; end
     eq(ov.hand(dl, 100, 50, 25, th, 0), nil, 'not imported: drawn');
 end);
@@ -1563,21 +1565,46 @@ test("the pad's cursor: XIV's hand turned 45 degrees for the arrow, its fingerti
         { __index = function () return function () end; end });
     local th = { raw = function (ref) if ref == ov.HAND then return { ptr = 1 }, 0, 0, 1, 1; end end,
         white = function () return 0; end };
+    -- a point of the picture (its 64 px) where the quad puts it
+    local function place(px, py)
+        local a, b, d = quad[1], quad[2], quad[4];
+        return a[1] + (b[1] - a[1]) * px / 64 + (d[1] - a[1]) * py / 64, a[2] + (b[2] - a[2]) * px / 64 + (d[2] - a[2]) * py / 64;
+    end
     eq(ov.handTurned(dl, 200, 100, 64, th, 1 / 30), 'xiv');
-    local tip = { (quad[2][1] + quad[3][1]) / 2, (quad[2][2] + quad[3][2]) / 2 };
-    near(tip[1], 200, 'the fingertip on the point (poked out)', 1e-9); near(tip[2], 100, nil, 1e-9);
-    local back = { (quad[1][1] + quad[4][1]) / 2, (quad[1][2] + quad[4][2]) / 2 };
-    near(back[1] - tip[1], back[2] - tip[2], 'pointing along the diagonal', 1e-9);
-    eq(back[1] < tip[1], true, 'the hand up and left of the point, pointing down and right');
+    local tx, ty = place(ov.TIP[1], ov.TIP[2]);
+    near(tx, 200, 'the fingertip on the point (poked out)', 1e-9); near(ty, 100, nil, 1e-9);
+    local bx, by = place(0, ov.TIP[2]);
+    near(bx - tx, by - ty, 'pointing along the diagonal', 1e-9);
+    eq(bx < tx, true, 'the hand up and left of the point, pointing down and right');
     ov.handTurned(dl, 200, 100, 64, th, 0);
-    local tip0 = { (quad[2][1] + quad[3][1]) / 2, (quad[2][2] + quad[3][2]) / 2 };
-    near(tip0[1], 196, 'drawn back 4 px each way', 1e-9); near(tip0[2], 96, nil, 1e-9);
+    tx, ty = place(ov.TIP[1], ov.TIP[2]);
+    near(tx, 196, 'drawn back 4 px each way', 1e-9); near(ty, 96, nil, 1e-9);
     eq(ov.handTurned(dl, 200, 100, 64, { raw = function () end }, 0), nil, 'not imported');
     local vc = require('modules.pad.vcursor');
     local wasOn = vc.on;
     vc.on = false;
     eq(vc.hand(dl, 1, 1, 24), false, 'off: the arrow');
     vc.on = wasOn;
+end);
+
+test("the focus frame: XIV's gold corners (CursorRect, a nine, its corners whole) a little out from the element, never smaller than its corners; else drawn gold corners", function ()
+    local ov = require('modules.pad.overlay');
+    local got;
+    local th = { nineOf = function (_, ref, _, x0, y0, x1, y1, e, s) got = { ref = ref, x0 = x0, y0 = y0, x1 = x1, y1 = y1, e = e, s = s }; return true; end,
+        u32 = function () return 0; end, C = { gold = { 1, 0.8, 0.3 } } };
+    local dl = setmetatable({}, { __index = function () return function () end; end });
+    eq(ov.frame(dl, 100, 50, 300, 80, 1.5, th), 'xiv');
+    eq(got.ref, ov.FRAME); eq(got.s, 1.5, 'at the UI scale');
+    near(got.x0, 100 - ov.FRAME_OUT * 1.5, 'out from it', 1e-9); near(got.y1, 80 + ov.FRAME_OUT * 1.5, nil, 1e-9);
+    eq(got.e[1], ov.FRAME_E);
+    ov.frame(dl, 100, 50, 104, 54, 1, th);
+    near(got.x1 - got.x0, 2 * ov.FRAME_E, 'a small one: its corners side by side', 1e-9);
+    near((got.x0 + got.x1) / 2, 102, 'round its middle', 1e-9);
+    local lines = 0;
+    local dl2 = setmetatable({ AddLine = function () lines = lines + 1; end }, { __index = function () return function () end; end });
+    th.nineOf = function () return false; end
+    eq(ov.frame(dl2, 100, 50, 300, 80, 1, th), 'drawn', 'not imported');
+    eq(lines, 16, 'four corners, two strokes each, edged');
 end);
 
 test("the pad's Main Menu draws as XIV's controller one: the categories as pills across the band, the chosen raised; its entries one scrolling column, the lit one under the band", function ()
