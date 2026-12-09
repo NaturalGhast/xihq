@@ -11352,4 +11352,43 @@ test("the pad in XIHQ Configuration, ImGui's own focus never landing: A on each 
     noErrors();
 end);
 
+
+test("a monster's Treasure Casket (an event on a chest in the field): XIHQ's windows stay up; other events hide them", function ()
+    local gs = require('lib.gamestate');
+    local ed = require('lib.eventdata');
+    local wasE, wasN, wasActor = gs.event, ui.entityName, ed.actor;
+    local names = { [0x3A1] = 'Treasure Casket', [0x2F0] = 'Excenmille', [0x3A2] = 'Treasure Chest' };
+    ui.entityName = function (i) return names[i]; end
+    gs.event = function () return false; end
+    local up = ui.shown();
+    eq(up, true, 'the windows up outside events (the test\'s world)');
+    -- the event starts: 0x034 from the server, ActIndex at 0x28 (here the casket's index 0x3A1)
+    local function start(id, at, idx)
+        local d = { ('\0'):rep(0x70) };
+        d = d[1]:sub(1, at) .. string.char(idx % 256, math.floor(idx / 256)) .. d[1]:sub(at + 3);
+        ed.packet_in({ id = id, data = d });
+    end
+    start(0x034, 0x28, 0x3A1);
+    eq(ed.actor, 0x3A1, 'the event\'s entity noted (0x034)');
+    gs.event = function () return true; end
+    eq(ui.fieldEvent(), true, 'a Treasure Casket\'s event');
+    eq(ui.shown(), true, 'opening a casket: the windows stay up');
+    start(0x032, 0x08, 0x3A2);
+    eq(ed.actor, 0x3A2, '0x032: ActIndex at 0x08');
+    eq(ui.shown(), true, 'a Treasure Chest: up');
+    -- talking to someone: the event hides them, as before
+    start(0x033, 0x08, 0x2F0);
+    eq(ed.actor, 0x2F0, '0x033: ActIndex at 0x08');
+    eq(ui.fieldEvent(), false, 'an NPC\'s event');
+    eq(ui.shown(), false, 'an NPC\'s event: hidden');
+    -- "Hide during events" off: up in every event
+    ui.S.hide_in_events = false;
+    eq(ui.shown(), true, 'setting off: up');
+    ui.S.hide_in_events = nil;
+    -- no entity known (no packet yet): an event as ever
+    ed.actor = nil;
+    eq(ui.shown(), false, 'no entity: hidden');
+    gs.event, ui.entityName, ed.actor = wasE, wasN, wasActor;
+end);
+
 return results;

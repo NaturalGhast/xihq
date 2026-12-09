@@ -63,7 +63,17 @@ local function u32le(data, at)   -- at: 0-based
     return b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000;
 end
 
+-- The entity whose event runs (its index): 0x032, 0x033 (ActIndex at 0x08) and 0x034 (at 0x28) start one.
+M.actor = nil;
+local function noteActor(e)
+    local at = (e.id == 0x032 or e.id == 0x033) and 0x08 or (e.id == 0x034 and 0x28) or nil;
+    if not at or not e.data or #e.data < at + 2 then return; end
+    local lo, hi = e.data:byte(at + 1, at + 2);
+    M.actor = lo + hi * 0x100;
+end
+
 function M.packet_in(e)
+    noteActor(e);
     -- an event with strings (0x033: UniqueNo, ActIndex, EventNum, EventPara, Mode, String[4][16] at 0x10,
     -- Data[8] at 0x50), and their update (0x05D: num[8] at 0x04, then the strings at 0x24)
     if e.id == 0x033 and e.data and #e.data >= 0x70 then

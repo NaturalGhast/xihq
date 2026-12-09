@@ -391,13 +391,28 @@ function M.escMenu()
     return M.S ~= nil and M.S.enabled and M.S.esc_menu ~= false and M.shown();
 end
 
+-- Events on things in the field you open where you stand (a monster's Treasure Casket, a chest, a coffer): no
+-- cutscene, often with monsters about, so XIHQ's windows stay up (its boxes ask their lock and items).
+M.FIELD_OBJECTS = { ['Treasure Casket'] = true, ['Treasure Chest'] = true, ['Treasure Coffer'] = true };
+M.eventActor = function () return require('lib.eventdata').actor; end
+M.entityName = function (idx)
+    return AshitaCore:GetMemoryManager():GetEntity():GetName(idx);
+end
+---True while the event running is one of those.
+function M.fieldEvent()
+    local okA, idx = pcall(M.eventActor);
+    if not okA or type(idx) ~= 'number' or idx == 0 then return false; end
+    local okN, name = pcall(M.entityName, idx);
+    return okN and M.FIELD_OBJECTS[name] == true;
+end
+
 ---Whether XIHQ's windows are drawn now.
 function M.shown()
     if not M.S or not M.S.enabled then return false; end
     if not gamestate.inWorld() then return false; end
     if gamestate.interfaceHidden() then return false; end
     if require('modules.ui.hideall').hidden then return false; end   -- hidden for a screenshot (Ctrl+Z)
-    if M.S.hide_in_events ~= false and gamestate.event() then return false; end
+    if M.S.hide_in_events ~= false and gamestate.event() and not M.fieldEvent() then return false; end
     -- faded out for a zone change, or out of a game session (logged out, the connection lost)
     if require('modules.ui.zoning').hidden() then return false; end
     return true;
