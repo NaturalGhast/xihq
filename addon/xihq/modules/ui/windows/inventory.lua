@@ -135,14 +135,17 @@ local function itemMenu(it, worn)
         local can = mover.canSplit(it);
         list[#list + 1] = { 'Split...', function () require('modules.ui.windows.movecount').askSplit(it); end, not can };
     end
-    -- onto the cross hotbar without dragging (a pad): what can be used or worn
-    local drag = { kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) };
-    local okA, hb = pcall(require, 'modules.ui.windows.hotbar');
-    if okA and hb.accepts(drag) then
-        list[#list + 1] = { 'Set to cross hotbar...', function () require('modules.ui.windows.crossbar').placeMenu(drag); end };
+    -- gamepad mode: onto the cross hotbar, as Actions does it (the Hotbar Palette); what can be used or worn.
+    -- With the mouse it is dragged onto a hotbar, so no row.
+    local okP, padm = pcall(require, 'modules.pad.init');
+    if okP and padm.inputMode and padm.inputMode() == 'pad' then
+        local drag = { kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id) };
+        local okA, hb = pcall(require, 'modules.ui.windows.hotbar');
+        if okA and hb.accepts(drag) then
+            list[#list + 1] = { 'Set to cross hotbar...', function () require('modules.ui.windows.crossbar').placeMenu(drag); end };
+        end
     end
     list[#list + 1] = require('lib.wiki').menuItem(it.name, 'item');
-    list[#list + 1] = { 'Put on a hotbar (drag it)', function () end, true };
     W.openMenu(it.name, list);
 end
 

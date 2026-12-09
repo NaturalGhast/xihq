@@ -991,6 +991,35 @@ test('inventory: Trade shows only with an NPC or another player targeted, names 
     if not ok then error(err, 0); end
 end);
 
+test('inventory: an item goes on a hotbar by dragging; in gamepad mode its menu has Set to cross hotbar (the palette)', function ()
+    local savedPad, realClicked = package.loaded['modules.pad.init'], imgui.IsItemClicked;
+    local mode, rclickId = 'mouse', nil;
+    local ok, err = pcall(function ()
+        local real = require('modules.pad.init');
+        package.loaded['modules.pad.init'] = setmetatable({ inputMode = function () return mode; end }, { __index = real });
+        imgui.IsItemClicked = function (b) return b == 1 and rclickId ~= nil and _G.lastButton == rclickId; end
+        ui.wm.open('inventory');
+        local function rows()
+            W.menu = nil;
+            rclickId = '##it0_1'; frames(1); rclickId = nil;
+            local labels = {};
+            for _, r in ipairs(W.menu and W.menu.items or {}) do labels[#labels + 1] = r[1]; end
+            return table.concat(labels, '|');
+        end
+        local r = rows();
+        eq(r:find('hotbar', 1, true), nil, 'mouse mode: no hotbar row (dragged instead)');
+        mode = 'pad';
+        r = rows();
+        eq(r:find('Set to cross hotbar...', 1, true) ~= nil, true, 'gamepad mode: Set to cross hotbar');
+        eq(r:find('drag it', 1, true), nil, 'no greyed drag row');
+        noErrors();
+    end);
+    package.loaded['modules.pad.init'], imgui.IsItemClicked = savedPad, realClicked;
+    W.menu = nil;
+    ui.wm.close('inventory');
+    if not ok then error(err, 0); end
+end);
+
 test('interact: right-click talks to NPCs, attacks enemies, opens menus for players; items dropped on NPCs trade', function ()
     local interact = require('modules.ui.interact');
     interact.shiftHeld = function () return false; end   -- (the real one reads the keyboard)
