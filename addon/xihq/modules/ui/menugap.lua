@@ -220,7 +220,7 @@ function M.gap(name)
         M.pending[#M.pending + 1] = rec;
         M.capture(rec);
     end
-    M.toast = { text = M.HINT, at = M.now(), rec = offer and rec or nil, pulse = true };
+    M.toast = { text = M.HINT, at = M.now(), rec = offer and rec or nil, pulse = true, menu = name };
 end
 
 ---Each frame (after the windows are drawn).
@@ -235,7 +235,7 @@ function M.tick()
         M.cur, M.curAt, M.fired = m, now, false;
         -- the game's main menu, or a game menu the player chose (choose): what's opened from it is the player's
         -- choice, until the focus is back in the world
-        if M.FREE[m] then M.chosen = false;
+        if M.FREE[m] then M.chosen, M.freeAt = false, now;
         elseif m == 'menuwind' or (M.chosenAt and now - M.chosenAt <= M.CHOSEN_FOR) then
             M.chosen, M.chosenAt = true, nil;   -- (taken: the chain lasts until the world)
         end
@@ -407,8 +407,28 @@ end
 
 -- ---------------------------------------------------------------- the hint
 
----Where the hint sits: centre, below the target bar (a fraction of the screen's height).
-M.HINT_Y = 0.21;
+---Where the hint sits: its middle at this fraction of the screen's height (centre, just above the middle: where
+---XIV's centre-screen notices sit), kept below the target bar (HINT_TOP) and above the chat (HINT_BOTTOM).
+M.HINT_Y, M.HINT_TOP, M.HINT_BOTTOM = 0.42, 0.16, 0.68;
+M.LINGER = 8;   -- seconds the hint stays once its menu is shut (a hover holds it)
+
+---The hint's opacity now, or nil once it's gone. An uncovered menu's hint stays while that menu (or one opened
+---from it) has the focus, then M.LINGER seconds; the pointer on it holds it. Other notes (screenshot copied, a
+---Retake's count): M.TOAST_FOR seconds. Fades in (0.25 s) and out (0.5 s).
+function M.toastAlpha(t, now)
+    local fadeIn = math.min(1, (now - t.at) / 0.25);
+    if not t.menu then
+        local age = now - t.at;
+        if age > M.TOAST_FOR then return nil; end
+        return math.max(0.01, math.min(fadeIn, (M.TOAST_FOR - age) / 0.5));
+    end
+    if t.hover then t.heldAt = now; end
+    if (M.cur ~= nil and not M.FREE[M.cur]) or t.hover then return math.max(0.01, fadeIn); end
+    -- since the focus was back in the world, or the pointer left it (the later)
+    local left = now - math.max(M.freeAt or t.at, t.heldAt or t.at);
+    if left > M.LINGER then return nil; end
+    return math.max(0.01, math.min(fadeIn, (M.LINGER - left) / 0.5));
+end
 M.PULSE_FOR = 1.6;   -- seconds: its frame glows twice as it first shows (an uncovered menu's hint only)
 
 ---Draws the hint: an XI:HQ panel, centre-top under the target bar (fades in; an uncovered menu's glows twice), with
@@ -419,7 +439,8 @@ local function drawToast()
     if wait and not M.shooting then t = { text = ('Capturing in %d...'):format(math.ceil(wait)), at = M.now() }; end
     if not t or M.shooting then return; end
     local age = M.now() - t.at;
-    if age > M.TOAST_FOR then M.toast = nil; return; end
+    local a = M.toastAlpha(t, M.now());
+    if not a then if M.toast == t then M.toast = nil; end return; end
     local imgui = require('imgui');
     local theme, W = require('modules.ui.theme'), require('modules.ui.widgets');
     local io = imgui.GetIO();
@@ -435,10 +456,13 @@ local function drawToast()
     local pad, icon, gap = 16 * s, 24 * s, 12 * s;
     local tw, th = W.measure(t.text, 16);
     local bw, bh = label and (W.measure(label, 14) + 32 * s) or 0, 30 * s;
-    local w = pad + icon + gap + tw + (label and (gap * 1.5 + bw) or 0) + pad;
+    local cs = t.menu and 18 * s or 0;   -- the close cross (the uncovered menu's hint)
+    local w = pad + icon + gap + tw + (label and (gap * 1.5 + bw) or 0) + (cs > 0 and (gap + cs) or 0) + pad;
     local h = math.max(icon, th, label and bh or 0) + pad * 1.25;
-    local x0, y0 = math.floor(dw / 2 - w / 2), math.floor(dh * M.HINT_Y);
-    local a = math.max(0.01, math.min(1, age / 0.25, (M.TOAST_FOR - age) / 0.5));   -- fades in, and out
+    local y0 = dh * M.HINT_Y - h / 2;
+    y0 = math.max(dh * M.HINT_TOP, math.min(y0, dh * M.HINT_BOTTOM - h));
+    local x0 = math.floor(dw / 2 - w / 2);
+    y0 = math.floor(y0);
     imgui.SetNextWindowPos({ x0, y0 }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     local flags = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoSavedSettings or 0,
@@ -462,10 +486,21 @@ local function drawToast()
             local _, eh = W.measure('!', 16, true);
             W.textCentre(dl, cx, cy - eh / 2, '!', theme.C.accent, 16, true);
             W.text(dl, x0 + pad + icon + gap, y0 + (h - th) / 2, t.text, theme.C.text, 16);
+            local right = x0 + w - pad;
+            if cs > 0 then   -- the cross: the hint gone (the report, if offered, still waits: /xihq report)
+                local cx, cy = right - cs, y0 + (h - cs) / 2;
+                imgui.SetCursorScreenPos({ cx, cy });
+                imgui.InvisibleButton('##xihq_menugap_close', { cs, cs });
+                local over = imgui.IsItemHovered();
+                theme.closeButton(dl, cx, cy, cx + cs, cy + cs, over);
+                if imgui.IsItemClicked(0) then M.toast = nil; end
+                right = cx - gap;
+            end
             if label then
-                imgui.SetCursorScreenPos({ x0 + w - pad - bw, y0 + (h - bh) / 2 });
+                imgui.SetCursorScreenPos({ right - bw, y0 + (h - bh) / 2 });
                 if W.button('##xihq_menugap_report', label, bw, bh) then M.toast = nil; M.open(t.rec); end
             end
+            t.hover = imgui.IsWindowHovered();   -- (the pointer on it holds it)
         end
         imgui.End();
     end);
@@ -476,7 +511,7 @@ end
 ---The pad's "To the open windows" while the hint offers Report: the report window (true), else nil.
 function M.padReport()
     local t = M.toast;
-    if not (t and t.rec and not t.rec.reported) or M.now() - t.at > M.TOAST_FOR then return nil; end
+    if not (t and t.rec and not t.rec.reported) or not M.toastAlpha(t, M.now()) then return nil; end
     M.toast = nil;
     return M.open(t.rec);
 end

@@ -307,7 +307,8 @@ test('the pad: "To the open windows" opens the report while the hint offers it; 
     eq(gap.toast, nil, 'the hint gone');
     fresh({ report = true, asked = true });
     hold('equip', 0.5);
-    frame(gap.TOAST_FOR + 1);
+    hold('', 0.1);
+    frame(gap.LINGER + 1);
     eq(gap.padReport(), nil, 'the hint gone by: the windows as before');
     fresh({ report = false, asked = true });
     hold('equip', 0.5);
@@ -323,6 +324,40 @@ test('/xihq menugap shots off: the report without a capture; on again: captured'
     eq(gap.toast.rec ~= nil, true, 'still offered');
     gap.command({ 'xihq', 'menugap', 'shots', 'on' });
     eq(gap.noShots, false, 'on again');
+end);
+
+test('the hint stays while its menu is open, then 8 s; the pointer on it holds it; other notes: 6 s', function ()
+    fresh();
+    hold('equip', 0.5);
+    local t = gap.toast;
+    eq(t and t.menu, 'equip', 'the hint knows its menu');
+    hold('equip', 30);
+    eq(gap.toastAlpha(t, W.t) ~= nil, true, '30 s with the menu open: still there');
+    hold('equipsub', 5);
+    eq(gap.toastAlpha(t, W.t) ~= nil, true, 'a menu opened from it: still there');
+    hold('', 0.1);
+    eq(gap.toastAlpha(t, W.t) ~= nil, true, 'the menu shut: still there');
+    W.t = W.t + 7.4;
+    eq(gap.toastAlpha(t, W.t) ~= nil, true, '7.5 s after: still there (fading)');
+    t.hover = true;
+    W.t = W.t + 20;
+    eq(gap.toastAlpha(t, W.t), 1, 'the pointer on it: held, full');
+    t.hover = false;
+    eq(gap.toastAlpha(t, W.t) ~= nil, true, 'the pointer off');
+    W.t = W.t + 7;
+    eq(gap.toastAlpha(t, W.t) ~= nil, true, 'then 8 s again');
+    W.t = W.t + 1.5;
+    eq(gap.toastAlpha(t, W.t), nil, 'then gone');
+    local note = { text = gap.COPIED, at = W.t };
+    eq(gap.toastAlpha(note, W.t + 5) ~= nil, true, 'a note: shown');
+    eq(gap.toastAlpha(note, W.t + 6.5), nil, 'a note: 6 s');
+end);
+
+test('the pad\'s Report works for as long as the hint is up (its menu open)', function ()
+    fresh({ report = true, asked = true });
+    hold('equip', 0.5);
+    hold('equip', 20);
+    eq(gap.padReport(), true, '20 s in, the menu open: the report window');
 end);
 
 return results;
