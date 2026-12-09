@@ -43,6 +43,43 @@ test('XIHQ\'s step is given back even while another app\'s cursor reads as shown
     eq(cursor.sys.showing(), true, 'back in the game: shown');
 end);
 
+-- A tester: after Alt-Tab, no cursor over the game until a click in it.
+test("the mouse over another monitor's app while XIHQ draws its own: hidden one step only, not one per frame", function ()
+    reset();
+    cursor.want = true; cursor.apply();
+    eq(count, -1, 'hidden by XIHQ');
+    otherApp = true;                         -- GetCursorInfo reads the other app's shown cursor
+    for _ = 1, 30 do cursor.apply(); end
+    eq(count, -1, 'still one step');
+    otherApp = false;
+    count = 0;                               -- the camera's look ending shows it: hidden again, once
+    cursor.apply();
+    eq(count, -1, 'hidden again once');
+end);
+
+test("the window to the background: Windows' cursor shown whole at once, and the arrow over the game after", function ()
+    reset();
+    local interact = package.loaded['modules.ui.interact'] or { enabled = true };
+    package.loaded['modules.ui.interact'] = interact;
+    count = -3;                              -- XIHQ's step and leftovers
+    cursor.want, cursor.hid, cursor.wasFront = true, true, true;
+    front = false;
+    local arrows = 0;
+    cursor.sys.setArrow = function () arrows = arrows + 1; end
+    cursor.frame({ enabled = true });
+    eq(count, 0, 'shown at once');
+    eq(cursor.want, false); eq(arrows, 0, 'no shape set from the background frame (another app under the mouse)');
+    -- the mouse over the game, unfocused: its mouse messages set the arrow if it has none
+    cursor.mouse();
+    eq(arrows >= 1, true, 'the arrow over the unfocused game');
+    -- later background frames leave the count alone (the game's own business there)
+    count = -1;
+    cursor.frame({ enabled = true });
+    eq(count, -1, 'once, on going to the background');
+    front = true;
+    cursor.wasFront = nil;
+end);
+
 test('a cursor left hidden with nothing of XIHQ\'s drawn comes back after a moment', function ()
     reset();
     count = -1;                              -- a step left over from somewhere

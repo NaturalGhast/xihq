@@ -247,12 +247,19 @@ function M.apply()
         if not M.want then
             M.hid = false;
             countToZero();
-            if M.sys.setArrow then pcall(M.sys.setArrow); end   -- shown with no shape: the arrow
+            -- shown with no shape: the arrow (in front only: in the background GetCursorInfo reads another app's)
+            if M.sys.setArrow and inFront() then pcall(M.sys.setArrow); end
             return;
         end
     end
     if M.want then
-        if M.hid and not M.sys.showing() then return; end   -- still hidden by XIHQ
+        if M.hid then
+            -- still hidden by XIHQ? By count, never by GetCursorInfo: with the mouse over another app (another
+            -- monitor) that reads as shown, and XIHQ hid it a step more every frame; the one step given back on
+            -- Alt-Tab then left it hidden over the game until a click (a tester, 2026-12-08)
+            local c = M.sys.show(false); M.sys.show(true);   -- the count, unchanged (never crosses 0 while hidden)
+            if c + 1 < 0 then return; end
+        end
         M.hid = false;                                      -- (shown again by someone: the camera's look ending)
         if not M.sys.showing() then return; end
         M.sys.show(false);
@@ -286,6 +293,16 @@ function M.release() want(false); end
 function M.restore()
     M.want, M.fix, M.fixNext = false, true, true;
     M.hidSince = nil;
+    if sameThread() then M.apply(); end
+end
+
+---The window gone to the background (Alt-Tab, a click on another monitor): Windows' cursor shown whole, whatever
+---hid it, so the mouse over the game unfocused shows the arrow (XIHQ draws nothing then); again at the window's
+---next mouse message (over it: its own cursor), where the arrow is set if it has no shape. Back in front, XIHQ's.
+function M.toBackground()
+    M.wasFront = false;
+    M.want, M.fix, M.fixNext, M.hidSince = false, true, true, nil;
+    debug.log("cursor: window in the background: Windows' cursor shown");
     if sameThread() then M.apply(); end
 end
 
@@ -381,6 +398,8 @@ function M.mouse()
         end
     end
     if M.onWindowThread == false then M.apply(); end
+    -- over the window in the background (its mouse messages come only then): the arrow if it has no shape
+    if not M.want and not inFront() then pcall(M.sys.setArrow or arrowIfNone); end
 end
 
 -- ---------------------------------------------------------------- who is under it
@@ -743,7 +762,13 @@ frame = function (S)
     end
     if asked(S) then setKind(nil, nil, 'a XIHQ control'); return; end
     M.saidAsked(nil);
-    if not inFront() then setKind(nil, nil, 'window in the background'); M.release(); return; end
+    if not inFront() then
+        setKind(nil, nil, 'window in the background');
+        M.release();
+        if M.wasFront ~= false then M.toBackground(); end
+        return;
+    end
+    M.wasFront = true;
     local hover, own = M.on(S), M.own(S);
     if not hover and not own then setKind(nil, nil, 'off'); M.release(); return; end
     local io = imgui.GetIO();
