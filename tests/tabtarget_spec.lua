@@ -355,39 +355,55 @@ test("a floor down (Port Jeuno: 0 and 8, measured) is off your level at any dist
     targeting.mesh = wasMesh;
 end);
 
-test('a Mog House: Tab and the D-pad go Moogle, Exit (asks), Moogle; -1 never reaches the game; none outside', function ()
+test("a Mog House: Tab and the D-pad go Moogle, the door (the game's Tab), Moogle; XIHQ asks only when it misses", function ()
     reset();
     for k in pairs(E) do if k ~= 1 then E[k] = nil; end end
     E[114] = { 'Moogle', 0x02, DRAWN, 3 };
     local zoning = require('modules.ui.zoning');
-    local wasMog, wasAsk, wasSet = zoning.mog, targeting.exitAsk, targeting.set;
-    local asked, given = 0, {};
+    local was = { mog = zoning.mog, ask = targeting.exitAsk, tab = targeting.gameTab, up = targeting.targetWindowUp,
+        clock = targeting.clock };
+    local asked, tabs, now, up = 0, 0, 100, false;
+    local gameTakes = true;   -- the game's Tab reaches the door
     targeting.exitAsk = function () asked = asked + 1; return true; end
+    targeting.gameTab = function () tabs = tabs + 1; if gameTakes then current = 0; up = true; end end
+    targeting.targetWindowUp = function () return up; end
+    targeting.clock = function () return now; end
     zoning.mog = true;
-    current = 0; targeting.atExit = nil;
+    local function fresh() current = 0; up = false; targeting.atExit = nil; targeting.doorTab = nil; end
+    fresh();
     eq(targeting.cycle(1, 'a'), 114, 'Tab: the Moogle first');
     eq(current, 114);
-    eq(targeting.cycle(1, 'a'), targeting.EXIT, 'Tab again: the Exit');
-    eq(asked, 1, 'the Exit asks'); eq(current, 114, 'the game keeps its target (never -1)');
-    eq(targeting.cycle(1, 'a'), 114, 'Tab again: the Moogle');
-    eq(asked, 1);
-    current = 0; targeting.atExit = nil;
-    eq(targeting.cycle(-1, 'a'), targeting.EXIT, 'Shift+Tab from nothing: the Exit (last)');
-    eq(asked, 2); eq(current, 0, 'nothing given to the game');
+    eq(targeting.cycle(1, 'a'), targeting.DOOR, "Tab again: the door");
+    eq(tabs, 1, "the game's Tab, once"); eq(current, 0, 'the game has its door (never -1)');
+    eq(targeting.gameTargetOwn(), true); eq(targeting.gameOwnName() ~= nil, true, 'a name for the target bar');
+    targeting.tickDoor();
+    eq(targeting.doorTab, nil, 'done'); eq(asked, 0, 'nothing asked');
+    -- from the door, Tab: the Moogle (the game's target window goes with SetTarget)
+    eq(targeting.cycleCurrent(), targeting.DOOR, 'Tab counts from the door');
+    eq(targeting.cycle(1, 'a'), 114, 'Tab again: the Moogle'); up = false;
+    -- the game's Tab misses (the door behind you): pressed a few times, then XIHQ asks
+    gameTakes = false;
+    eq(targeting.cycle(1, 'a'), targeting.DOOR);
+    for _ = 1, 10 do now = now + 0.3; targeting.tickDoor(); end
+    eq(tabs, 1 + 1 + targeting.DOOR_TAPS - 1 + 0, "the game's Tab, DOOR_TAPS times"); 
+    eq(asked, 1, 'then XIHQ asks'); eq(targeting.doorTab, nil);
+    eq(targeting.cycleCurrent(), targeting.DOOR, 'counting from the door asked about');
+    eq(targeting.cycle(1, 'a'), 114, 'then the Moogle');
     -- the pad's D-pad, through the same list
+    gameTakes = true; fresh();
     local wire = require('modules.pad.wire');
     wire.with({ targeting = targeting });
-    current = 0; targeting.atExit = nil;
     eq(wire.step(1, 'a'), 114, 'D-pad: the Moogle');
-    eq(wire.step(1, 'a'), targeting.EXIT, 'D-pad: the Exit');
-    eq(asked, 3); eq(current, 114);
-    eq(wire.step(1, 'a'), 114, 'D-pad: round to the Moogle');
-    -- out of a Mog House: no Exit
-    zoning.mog = false; targeting.atExit = nil; current = 0;
-    eq(targeting.cycle(1, 'a'), 114); eq(targeting.cycle(1, 'a'), 114, 'outside: no Exit');
-    eq(asked, 3);
-    zoning.mog, targeting.exitAsk = wasMog, wasAsk;
-    current = 0; targeting.atExit = nil;
+    eq(wire.step(1, 'a'), targeting.DOOR, 'D-pad: the door');
+    eq(current, 0); eq(up, true);
+    up = false; current = 114;
+    eq(wire.step(1, 'a'), targeting.DOOR, 'D-pad from the Moogle again: the door');
+    -- out of a Mog House: no door
+    zoning.mog = false; fresh();
+    eq(targeting.cycle(1, 'a'), 114); eq(targeting.cycle(1, 'a'), 114, 'outside: no door');
+    zoning.mog, targeting.exitAsk, targeting.gameTab, targeting.targetWindowUp, targeting.clock =
+        was.mog, was.ask, was.tab, was.up, was.clock;
+    fresh();
 end);
 
 return results;

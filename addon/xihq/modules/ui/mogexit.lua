@@ -1,7 +1,7 @@
 --[[
-* XIHQ - leaving the Mog House without the mouse. Its door is no entity (drawn as part of the room), so only the
-* game's own mouse pick can target it. Tab and the pad's D-pad go through an Exit after everyone else
-* (modules/targeting M.EXIT); landing on it asks "Leave the Mog House?". Yes sends the server what the game sends
+* XIHQ - leaving the Mog House when the game's own Tab can't reach its door (no entity: only the game's pick and
+* its Tab target it; modules/targeting M.DOOR). Tab or the D-pad landing on the door with the game's Tab missing it
+* asks "Heading outside, kupo?", as the game does. Yes sends the server what the game sends
 * at its own door: 0x05E with the line "zmrq" and exit 0 (out into the zone you came in from; the game's door menu
 * has the other ways out). The server zones you out as it does for the door.
 * Sent only in a Mog House, only after Yes, once per Yes, never while zoning. Every send is logged.
@@ -16,7 +16,7 @@ local M = {
 };
 
 M.TITLE = 'Mog House';
-M.ASK = 'Leave the Mog House?';
+M.ASK = 'Moogle: Heading outside, kupo?';   -- the game's own question (its door, right-clicked)
 M.YES, M.NO = 'Yes', 'No';
 M.LINE = 'zmrq';      -- the Mog House's way out (the game's, for any Mog House)
 M.AGAIN = 15;         -- seconds: a second exit only after this (the first zones you out well before)

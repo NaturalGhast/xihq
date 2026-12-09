@@ -376,29 +376,72 @@ function M.gameOwnText()
     return table.concat(parts, ' ');
 end
 
--- The Mog House's way out is no entity (its door is drawn as part of the room), so Tab and the pad's D-pad can't
--- target it. In a Mog House they go through an Exit after everyone else: landing on it asks "Leave the Mog House?"
--- (modules/ui/mogexit). M.EXIT stands for it in the lists; it's never given to the game.
-M.EXIT = -1;
-M.EXIT_FOR = 30;   -- seconds Tab counts from the Exit (the next one: the first again)
-M.exitAsk = function () return false; end   -- set by XIHQ: modules/ui/mogexit ask
+-- The Mog House's door is no entity (drawn as part of the room): XIHQ can't target it, but the game's own Tab can
+-- ("Door: Back to Town": its target index 0 with its target window up, M.gameTargetOwn). In a Mog House, Tab and the
+-- pad's D-pad go through the Door after everyone else; landing on it presses the game's Tab, a press at a time, until
+-- the game has its door (from the Moogle, one). As the game's own Tab, it reaches the door only in front of you;
+-- when it doesn't, XIHQ asks itself (modules/ui/mogexit). In game 2026-12-09: XIHQ's Tab to the Moogle, then the
+-- game's Tab: "Door: Back to Town".
+M.DOOR = -1;          -- the door in the lists (never given to the game)
+M.EXIT = M.DOOR;
+M.DOOR_TAPS = 3;      -- the game's Tab, at most this many presses
+M.DOOR_EVERY = 0.25;  -- seconds between them (a press takes the game a few frames)
+M.gameTab = function () return false; end   -- set by XIHQ: a Tab press for the game (keys.tap)
+M.exitAsk = function () return false; end   -- set by XIHQ: modules/ui/mogexit ask (the game's Tab missed the door)
+M.EXIT_FOR = 30;   -- seconds Tab counts from that question's door (the next one: the first again)
+M.clock = function () return os.clock(); end
 
 function M.set(index)
-    if index == M.EXIT then
-        M.atExit = { at = os.clock(), cur = M.current() };
-        local ok, asked = pcall(M.exitAsk);
-        debug.log('target: the Mog House exit%s', (ok and asked) and ': asked' or (': not asked (%s)'):format(tostring(asked)));
+    if index == M.DOOR then
+        if M.gameTargetOwn() then return; end   -- the game has it already
+        M.doorTab = { taps = 0, next = M.clock(), cur = M.current() };
+        debug.log("target: the Mog House door: the game's Tab");
+        M.tickDoor();
         return;
     end
-    M.atExit = nil;
+    M.doorTab, M.atExit = nil, nil;
     local t = mm():GetTarget();
     if t and index then t:SetTarget(index, true); end
 end
 
----Where Tab and the pad count from: the Exit just landed on (the game's target unchanged since), else the target.
+---Each frame: the game's Tab, pressed for the door until the game has it (or gives up: the door isn't in front of
+---you, as for the game's own Tab).
+function M.tickDoor()
+    local d = M.doorTab;
+    if not d then return; end
+    if M.gameTargetOwn() then
+        M.doorTab = nil;
+        local okN, n = pcall(M.gameOwnName);
+        debug.log('target: the Mog House door: the game has it (%s, %d presses)', okN and tostring(n) or '?', d.taps);
+        return;
+    end
+    local now = M.clock();
+    if now < d.next then return; end
+    if d.taps >= M.DOOR_TAPS then
+        M.doorTab = nil;
+        M.atExit = { at = now, cur = M.current() };
+        local ok, asked = pcall(M.exitAsk);
+        debug.log("target: the Mog House door: the game's Tab didn't reach it (not in front of you?): XIHQ asks%s",
+            (ok and asked) and '' or (' (not asked: %s)'):format(tostring(asked)));
+        return;
+    end
+    d.taps, d.next = d.taps + 1, now + M.DOOR_EVERY;
+    pcall(M.gameTab);
+end
+
+---The name the game gives its own target (the door: "Door: Back to Town"), or nil when it has none of its own.
+function M.gameOwnName()
+    if not M.gameTargetOwn() then return nil; end
+    local ok, n = pcall(function () return mm():GetTarget():GetWindowName(); end);
+    if ok and type(n) == 'string' and n ~= '' then return n; end
+    return 'Door';
+end
+
+---Where Tab and the pad count from: the door when the game has it, else the target.
 function M.cycleCurrent()
+    if M.gameTargetOwn() then return M.DOOR; end
     local a = M.atExit;
-    if a and os.clock() - a.at <= M.EXIT_FOR and M.current() == a.cur then return M.EXIT; end
+    if a and M.clock() - a.at <= M.EXIT_FOR and M.current() == a.cur then return M.DOOR; end
     return M.current();
 end
 
@@ -802,7 +845,7 @@ function M.cycleList(which)
     which = which or 'a';
     local list, used = cycleBase(which);
     if M.inMogHouse() then
-        list[#list + 1] = { index = M.EXIT, exit = true, name = 'Exit', dist = 0, dz = 0, dist3 = 0, h = 0 };
+        list[#list + 1] = { index = M.DOOR, exit = true, name = 'Door', dist = 0, dz = 0, dist3 = 0, h = 0 };
     end
     return list, used;
 end

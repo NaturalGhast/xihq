@@ -718,10 +718,23 @@ end
 
 -- FFXIV's target bar: the name, a long thin HP bar, the cast above its right end (the spell's name under the
 -- gauge), the statuses under the name with their time left, and the HP %, distance and whom it is after.
+-- A Mog House's door, the game's own target (no entity): its name ("Door: Back to Town") as a target's.
+local function ownName()
+    local okT, t = pcall(require, 'modules.targeting.init');
+    if not okT then return nil; end
+    local ok, n = pcall(t.gameOwnName);
+    return ok and n or nil;
+end
+M.ownName = ownName;
+
 local function drawTarget(win)
     local s, dl = win.s, win.dl;
     local e = game.entity(game.targetIndex());
-    if not e then return; end
+    if not e then
+        local own = ownName();
+        if own then outlined(dl, win.x + 2 * s, win.y + 6 * s, own, theme.C.title, 18, true); end
+        return;
+    end
     local enemy = e.isMob == true;
     local by, bh = win.y + 29 * s, 8 * s;
     imgui.SetCursorScreenPos({ win.x, win.y });
@@ -1653,7 +1666,7 @@ function M.defs()
           height = function () return M.statusWinHeight(#M.myStatuses('debuffs')); end,
           visible = function () return #M.myStatuses('debuffs') > 0; end },
         { id = 'target', label = 'Target', hud = true, w = 560, h = 78, x = 0.5, anchorX = 0.5, y = 0.074, draw = drawTarget,
-          visible = function () return game.entity(game.targetIndex()) ~= nil; end },
+          visible = function () return game.entity(game.targetIndex()) ~= nil or ownName() ~= nil; end },
         { id = 'party', label = 'Party List', hud = true, w = 500, h = ROW, x = 0.022, y = 0.096, draw = drawParty,
           height = function () return M.partyHeight(); end,
           visible = function () return M.partyShown() or M.soloPetShown(); end },   -- alone with a pet: you and it

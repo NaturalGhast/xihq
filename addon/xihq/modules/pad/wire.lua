@@ -80,7 +80,7 @@ function M.step(dir, which)
             if not okE then ent = nil; end
             local rest, doors = {}, {};
             for _, e in ipairs(got) do
-                local okD, door = false, false;   -- (the Mog House's Exit, index -1, has no name to read)
+                local okD, door = false, false;   -- (the Mog House's door, index -1, has no name to read)
                 if not e.exit then okD, door = pcall(function () return M.isDoor(e, ent and ent:GetName(e.index)); end); end
                 if okD and door then doors[#doors + 1] = e; else rest[#rest + 1] = e; end
             end
@@ -110,6 +110,7 @@ function M.confirm()
     local t = o.targeting;
     local cur = t.current();
     if cur == 0 then
+        if t.gameTargetOwn and t.gameTargetOwn() then interact().confirm(); return; end   -- a Mog House's door
         local idx = M.nearest();
         if idx then t.set(idx); end
         return;
@@ -135,7 +136,8 @@ function M.cancel()
     if M.hudFocusOff and M.hudFocusOff() then return 'focus'; end
     if pad.vcursor and pad.vcursor.on then pad.vcursor.toggle(false); return 'cursor'; end
     if wm().escape() then return 'window'; end
-    if o.targeting.current() ~= 0 then o.keys.tap(DIK_ESC, 2); return 'target'; end
+    local t = o.targeting;
+    if t.current() ~= 0 or (t.gameTargetOwn and t.gameTargetOwn()) then o.keys.tap(DIK_ESC, 2); return 'target'; end
     local okC, cur = pcall(require, 'modules.ui.cursor');
     if okC then cur.padHidden = true; end
     return 'hidden';
