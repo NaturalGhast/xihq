@@ -1,6 +1,6 @@
 # XI:HQ
 
-**A XIV-style interface for XI on Ashita v4, for XI: Forever Offline, the live game (retail) and other servers.**
+**A XIV-style interface for XI: an Ashita v4 add-on that runs on the live game (retail) and private servers.**
 
 <!-- web-only -->
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/naturalghast)
@@ -25,7 +25,7 @@ yourself. One shortcut, **Ctrl+Shift+X**, puts the game's own interface back at 
   around. The arrow keys turn and tilt the camera.
 - **Lock-on** (H) that stays on when you change target, with A / D strafing round it.
 - **Jump** with **Space**, and your feet leave Vana'diel's ground at last: up onto rocks and crates,
-  down off ledges.
+  down off ledges. XI: Forever Offline only.
 - **Every key rebindable**, with Ctrl, Alt and Shift, from two presets.
 - **Click targeting**: click to target, right-click to talk, attack or open.
 
@@ -40,8 +40,9 @@ The aim is that none of XI's own windows, menus or HUD pieces show while XI:HQ i
 please report it on the [issue tracker](https://github.com/NaturalGhast/xihq/issues) with the **Old XI UI showing** template: what you
 were doing, the zone, and a screenshot if you can.
 
-It's built and played on [XI: Forever Offline](#requirements), an offline XI world on your own PC. It also runs
-on the live game (retail) as a plain Ashita add-on, and on other servers.
+It runs as a plain Ashita add-on on the live game (retail) and other private servers. It was built and tested
+first on [XI: Forever Offline](#requirements), an offline XI world on your own PC; a few extras (the jump, the
+Reputation tab's fame) work there only.
 
 XI:HQ is an unofficial, non-commercial fan project. It contains no game files; the optional look import
 reads them from your own XIV installation. FINAL FANTASY is a registered trademark of Square Enix Holdings
@@ -52,8 +53,8 @@ Co., Ltd. XI:HQ is not affiliated with or endorsed by Square Enix.
 - **The whole interface, replaced**: the aim is that every window, menu and gauge between you and
   Vana'diel is XI:HQ's. Spot one of XI's own? [Help test](#help-test)
 - **Controls**: circle a Goblin under lock-on, or swing Ronfaure round you with the mouse. WASD
-  movement, mouselook with right-button steering, lock-on, a jump on Space, and every key rebindable
-  from two presets. [Camera and jump](docs/camera-and-jump.md), [Key binds](docs/keybinds.md)
+  movement, mouselook with right-button steering, lock-on, a jump on Space (XI: Forever Offline), and
+  every key rebindable from two presets. [Camera and jump](docs/camera-and-jump.md), [Key binds](docs/keybinds.md)
 - **Controller**: play with a gamepad, no keyboard or mouse needed. An XIV-style **cross hotbar** on L2 and
   R2 with eight sets per job, a Main Menu on Start, and the D-pad through every window. It turns on at
   your first button press. [More](docs/controller.md)
@@ -166,14 +167,14 @@ Co., Ltd. XI:HQ is not affiliated with or endorsed by Square Enix.
 
 - **XI with [Ashita v4](https://www.ashitaxi.com/)** 4.3 or newer, on Windows, or on Linux under Wine or
   Proton (not tried yet: [Linux](docs/linux.md)).
-- **XI: Forever Offline.** XI:HQ is built and played on it. A few parts lean on it: the jump only works
-  on its worlds, and the Character window's Reputation tab asks its server for your fame.
 - **The live game (retail):** XI:HQ runs as a plain Ashita add-on, with retail's rules and data, and keeps
   to what common retail add-ons do: no searches or server queries of its own, and Auto-stack and repeated
   synthesis paced as Windower's Treasury and Craft pace them. The Auction House window browses through the
   game's own auction menu. Movement mode and camera mode start off, as on other servers. Third-party tools
   are against Square Enix's terms of service: you use XI:HQ there at your own risk.
   [More](docs/faq.md#can-i-use-xihq-on-the-live-game-retail).
+- **XI: Forever Offline:** where XI:HQ was built and tested first. Its extras: the jump only works on its
+  worlds, and the Character window's Reputation tab asks its server for your fame.
 - **Other servers:** movement mode (A / D turn, Q / E strafe) and camera mode (mouselook) start off.
   You can turn them on, but the server may not allow them and could act against your account. You use
   them at your own risk; XI:HQ and its author accept no liability.

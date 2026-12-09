@@ -46,7 +46,7 @@ own risk.
 
 ## Can I use XI:HQ on another server?
 
-It's built and played on XI: Forever Offline. On another server it loads, but two things start off:
+It was built and tested on XI: Forever Offline first. On another server it loads, but two things start off:
 
 - **Movement mode**: A / D turn, Q / E strafe, S backs up.
 - **Camera mode**: mouselook, camera height, XI:HQ's lock-on.

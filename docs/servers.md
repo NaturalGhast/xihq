@@ -1,6 +1,7 @@
 # Playing on another server
 
-XI:HQ was built for XI: Forever Offline, and it counts some things the way that server does them:
+XI:HQ was built and tested on XI: Forever Offline first. By default it counts some things the way that server
+does them:
 
 - **Skillchains**: when the window opens and closes, and which pairs make Light II and Darkness II.
 - **Resting and regen**: how often a heal or a Regen, Refresh or Regain tick comes.
