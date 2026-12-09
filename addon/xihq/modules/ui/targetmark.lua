@@ -96,6 +96,20 @@ M.sys = {
             hitbox = okH and tonumber(hb) or 0, race = okR and tonumber(race) or 0, yaw = okY and tonumber(yaw) or nil,
             type = okT and tonumber(kind) or nil, door = okD and tonumber(door) or nil, undrawn = not drawn or nil };
     end,
+    ---Where the game puts its own target arrow over entity i (one of its two targets): x, y, z (height), and
+    ---whether its arrow is up; nil when i isn't one of them.
+    arrowAt = function (i)
+        local t = mm():GetTarget();
+        if not t or i == 0 then return nil; end
+        for k = 0, 1 do
+            if (t:GetTargetIndex(k) or 0) == i then
+                local x, z, y = t:GetArrowPositionX(k), t:GetArrowPositionZ(k), t:GetArrowPositionY(k);
+                local okA, up = pcall(function () return t:GetIsArrowActive(k); end);
+                return tonumber(x), tonumber(y), tonumber(z), okA and (tonumber(up) or 0) ~= 0;
+            end
+        end
+        return nil;
+    end,
     ---The model of entity i (its address; 0: none).
     actor = function (i) return mm():GetEntity():GetActorPointer(i) or 0; end,
     ---Where entity i's bones are now: list of { x, h, y } (nil: not read).
@@ -369,6 +383,47 @@ M.OBJECT_ARROW = 0.16;   -- the arrow's width, yalms (people: about twice that)
 M.OBJECT_GAP = 0.08;     -- yalms between the arrow's point and the thing's
 M.OBJECT_PULL = 0.5;     -- yalms toward the camera the wall test looks from (the point is on its own face)
 M.OBJECT_LOCK = 0.3;     -- the lock ring's radius, yalms
+
+-- The arrow's point: where the game puts its own target arrow (read each frame), when that reads as a place at e
+-- (near it, over its feet or, a thing, about its point); else over the head (people) or at the thing's own point.
+-- Held as the arrow's height is (the middle of the last M.TOP_WINDOW seconds, moved only past M.TOP_STILL).
+M.ANCHOR_NEAR = 2.5;   -- yalms: further from e than this (across, or under its feet) is not its place
+M.ANCHOR_GAP = 0.05;   -- yalms between the arrow's point and the game's
+M.anchors = {};
+
+local function finite(v) return type(v) == 'number' and v == v and v > -1e6 and v < 1e6; end
+
+---The game's arrow point for e, held still: x, y, z (height), or nil (not read or not at e).
+function M.anchor(e, idx, t)
+    if not idx or not M.sys.arrowAt then return nil; end
+    local ok, x, y, z = pcall(M.sys.arrowAt, idx);
+    if not ok or not finite(x) or not finite(y) or not finite(z) then return nil; end
+    local dx, dy, up = x - e.x, y - e.y, e.z - z;
+    if math.sqrt(dx * dx + dy * dy) > M.ANCHOR_NEAR then return nil; end
+    if M.object(e) then
+        if math.abs(up) > M.ANCHOR_NEAR then return nil; end
+    elseif up < 0.1 or up > 12 then
+        return nil;
+    end
+    local owner = tostring(e.name) .. ':' .. tostring(e.spawn);
+    local a = M.anchors[idx];
+    if not a or a.owner ~= owner or t < (a.last or t) then a = { owner = owner, list = {} }; M.anchors[idx] = a; end
+    a.last = t;
+    a.list[#a.list + 1] = { at = t, dx = dx, dy = dy, up = up };
+    while #a.list > 1 and t - a.list[1].at > M.TOP_WINDOW do table.remove(a.list, 1); end
+    local function mid(k)
+        local v = {};
+        for _, s in ipairs(a.list) do v[#v + 1] = s[k]; end
+        table.sort(v);
+        return v[math.floor((#v + 1) / 2)];
+    end
+    local mx, my, mu = mid('dx'), mid('dy'), mid('up');
+    if not a.up or math.abs(mu - a.up) >= M.TOP_STILL or math.abs(mx - a.dx) >= M.TOP_STILL
+        or math.abs(my - a.dy) >= M.TOP_STILL then
+        a.dx, a.dy, a.up = mx, my, mu;
+    end
+    return e.x + a.dx, e.y + a.dy, e.z - a.up;
+end
 
 ---Whether e is a thing (a door, a lift, a ??? not drawn), not someone standing on the ground.
 function M.object(e)
@@ -894,41 +949,29 @@ end
 
 -- ---------------------------------------------------------------- the arrow
 
--- The crest, in units of half its width, y down, its point at (0, 0): a crescent, horns up, over a spike.
-M.CREST = { cx = 0, cy = -2.6, rx = 1.0, ry = 0.85, horn = math.rad(115), thick = 0.5, steps = 16 };
-M.SPIKE = { { -0.27, -2.0 }, { 0.27, -2.0 }, { 0.13, -0.85 }, { 0, 0 }, { -0.13, -0.85 } };
-M.MID_Y = -1.6;   -- the crest's middle, which the glow is grown round
+-- The arrow, in units of half its width, y down, its point at (0, 0): a slim dart pointing down, its top cut in
+-- by a shallow notch. Drawn as a soft glow, a rim in the target's colour, a lighter body and a bright streak.
+M.DART = { top = -3.0, notch = -2.45, rows = 4 };
+M.MID_Y = -1.5;   -- the dart's middle, which it is grown round
 
----The crest as convex pieces in screen space: { quads = { {p1, p2, p3, p4}, ... }, tris = { {p1, p2, p3} } }.
----(px, py): its point; w: half its width in pixels; grow: scale about its middle.
+---The dart as convex pieces in screen space: { quads = { {p1, p2, p3, p4}, ... }, tris = {} }, in rows from its top to
+---its point (so a body in front can hide part of it). (px, py): its point; w: half its width in pixels; grow:
+---scale about its middle.
 function M.crest(px, py, w, grow)
     grow = grow or 1;
-    local my = M.MID_Y;
+    local my, D = M.MID_Y, M.DART;
     local function at(u, v) return { px + u * w * grow, py + (my + (v - my) * grow) * w }; end
-    local C, out = M.CREST, { quads = {}, tris = {} };
-    local prevO, prevI;
-    for k = 0, C.steps do
-        local phi = -C.horn + 2 * C.horn * k / C.steps;
-        local f = math.abs(phi) / C.horn;
-        local th = C.thick * (1 - f ^ 2.2) + 0.04;
-        local sx, sy = math.sin(phi), math.cos(phi);
-        local o = at(C.cx + sx * C.rx, C.cy + sy * C.ry);
-        local i = at(C.cx + sx * (C.rx - th), C.cy + sy * (C.ry - th));
-        if prevO then out.quads[#out.quads + 1] = { prevI, prevO, o, i }; end
-        prevO, prevI = o, i;
+    local out = { quads = {}, tris = {} };
+    local function row(f)
+        return at(-1 + f, D.top * (1 - f)), at(0, D.notch * (1 - f)), at(1 - f, D.top * (1 - f));
     end
-    local S = M.SPIKE;
-    local p = {};
-    for k, v in ipairs(S) do p[k] = at(v[1], v[2]); end
-    -- in short pieces, so a body in front can hide part of it
-    local function lerp(a, b, f) return { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f }; end
-    for i = 0, 2 do
-        local f0, f1 = i / 3, (i + 1) / 3;
-        out.quads[#out.quads + 1] = { lerp(p[1], p[5], f0), lerp(p[2], p[3], f0), lerp(p[2], p[3], f1), lerp(p[1], p[5], f1) };
+    local l0, c0, r0 = row(0);
+    for k = 1, D.rows do
+        local l1, c1, r1 = row(k / D.rows);
+        out.quads[#out.quads + 1] = { l0, c0, c1, l1 };
+        out.quads[#out.quads + 1] = { c0, r0, r1, c1 };
+        l0, c0, r0 = l1, c1, r1;
     end
-    local m5, m3 = lerp(p[5], p[4], 0.5), lerp(p[3], p[4], 0.5);
-    out.quads[#out.quads + 1] = { p[5], p[3], m3, m5 };
-    out.tris[#out.tris + 1] = { m5, m3, p[4] };
     return out;
 end
 
@@ -954,23 +997,21 @@ end
 ---The arrow, its point at (px, py), w: half its width; left out where a body nearer the camera than d (the
 ---arrow's depth) covers it (covers: from M.cover).
 function M.arrow(dl, px, py, w, tint, a, covers, d)
-    fill(dl, M.crest(px, py, w, 1.32), tint, 0.12 * a, covers, d);
-    fill(dl, M.crest(px, py, w, 1.14), tint, 0.22 * a, covers, d);
-    fill(dl, M.crest(px, py, w, 1), mix(tint, WHITE, 0.35), 0.92 * a, covers, d);
-    -- a white core down the spike, in three pieces
-    local c = { px, py + M.MID_Y * w };
-    local top, bot = py - 1.95 * w, py - 0.3 * w;
-    local function at(f) return py - 1.95 * w + (bot - top) * f; end
-    local function half(f) return 0.08 * w * (1 - f); end
-    local core = { quads = {}, tris = {} };
-    for i = 0, 1 do
-        local f0, f1 = i / 3, (i + 1) / 3;
-        core.quads[#core.quads + 1] = { { px - half(f0), at(f0) }, { px + half(f0), at(f0) },
-            { px + half(f1), at(f1) }, { px - half(f1), at(f1) } };
+    fill(dl, M.crest(px, py, w, 1.45), tint, 0.10 * a, covers, d);                 -- glow
+    fill(dl, M.crest(px, py, w, 1.2), tint, 0.22 * a, covers, d);
+    fill(dl, M.crest(px, py, w, 1), mix(tint, WHITE, 0.15), 0.95 * a, covers, d);  -- rim
+    fill(dl, M.crest(px, py - 0.12 * w, w, 0.72), mix(tint, WHITE, 0.55), 0.9 * a, covers, d);   -- body
+    -- a bright streak down its middle
+    local streak = { quads = {}, tris = {} };
+    local y0, y1 = py + (M.DART.notch + 0.25) * w, py - 0.55 * w;
+    for k = 0, 2 do
+        local f0, f1 = k / 3, (k + 1) / 3;
+        local h0, h1 = 0.1 * w * (1 - f0), 0.1 * w * (1 - f1);
+        local a0, a1 = y0 + (y1 - y0) * f0, y0 + (y1 - y0) * f1;
+        streak.quads[#streak.quads + 1] = { { px - h0, a0 }, { px + h0, a0 }, { px + h1, a1 }, { px - h1, a1 } };
     end
-    core.tris[1] = { { px - half(2 / 3), at(2 / 3) }, { px + half(2 / 3), at(2 / 3) }, { px, bot } };
-    fill(dl, core, WHITE, 0.75 * a, covers, d);
-    return c;
+    fill(dl, streak, WHITE, 0.7 * a, covers, d);
+    return { px, py + M.MID_Y * w };
 end
 
 ---Locked on: four brackets turning round the arrow, pointing in.
@@ -1185,12 +1226,14 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         -- sized and placed by the target's size on screen: just over the head, near or far
         local w = math.max(7 * s, math.min(30 * s, 0.32 * k)) * size;
         local bob = math.sin(t * 2.4) * 0.15 * w;
-        local tx, ty, tw = project(cam, e.x, e.z - h - M.CLEAR, e.y);
+        local gx, gy, gz = M.anchor(e, opts.idx, t);
+        local ax, az, ay = e.x, e.z - h - M.CLEAR, e.y;
+        if gx then ax, az, ay = gx, gz - M.ANCHOR_GAP, gy; end
+        local tx, ty, tw = project(cam, ax, az, ay);
         if not tx then tx, ty = hx, hy; end
-        ty = math.min(ty, hy - 3 * s - 0.5 * w);   -- (the glow reaches half a width under the point)
+        if not gx then ty = math.min(ty, hy - 3 * s - 0.5 * w); end   -- (the glow reaches half a width under the point)
         local px, py = tx, ty + bob;
         -- behind a wall (the arrow's own place hidden from the camera) it fades out
-        local ax, az, ay = e.x, e.z - h - M.CLEAR, e.y;
         local aa = a * M.fade('arrow' .. tostring(opts.idx or 'self'), t, M.sys.hidden, cam, ax, az, ay);
         if aa > 0.02 and py > -margin and py < sh + margin and px > -margin and px < sw + margin then
             local covers = #others > 0 and others or nil;
@@ -1225,6 +1268,13 @@ end
 ---point. No ground ring (a door's point is mid-door, a ???'s on a wall). Returns true when drawn.
 function M.markObject(dl, cam, project, e, opts, t, sw, sh)
     local tint = M.COL[opts.kind] or M.COL.friend;
+    local gx, gy, gz = M.anchor(e, opts.idx, t);
+    if gx then
+        local p = {};
+        for k, v in pairs(e) do p[k] = v; end
+        p.x, p.y, p.z = gx, gy, gz;
+        e = p;
+    end
     local px, py, pw = project(cam, e.x, e.z, e.y);
     if type(px) ~= 'number' or type(py) ~= 'number' or px ~= px or py ~= py then return false; end
     local margin = 200;
@@ -1375,13 +1425,18 @@ function M.probe()
             faces = ('%.0f deg'):format(d);
         end
     end
+    local okG, gx, gy, gz, up = pcall(M.sys.arrowAt or function () end, main);
+    local game = (okG and finite(gx) and finite(gy) and finite(gz))
+        and ('%.2f across, %.2f up%s'):format(math.sqrt((gx - e.x) ^ 2 + (gy - e.y) ^ 2), e.z - gz, up and '' or ' (its arrow off)')
+        or 'unread';
+    local held = M.anchor(e, main, M.sys.now());
     local s = M.solid(e);
     local sh = M.shape(e);
     local body = s and (s.u0 and ('%.2f..%.2f along, %.2f..%.2f across'):format(s.u0, s.u1, s.w0, s.w1)
         or ('%.2f long, %.2f wide each way'):format(s.a, s.b)) or 'outline';
     body = body .. (sh and ' (bones)' or ' (no bones: tables)');
-    return ('Target markers: %d type %s door %s%s%s spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
-        :format(main, tostring(e.type), tostring(e.door), e.undrawn and ' (not drawn)' or '',
+    return ('Target markers: game arrow %s%s; %d type %s door %s%s%s spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
+        :format(game, held and ' (used)' or ' (not used)', main, tostring(e.type), tostring(e.door), e.undrawn and ' (not drawn)' or '',
             M.object(e) and ' (a thing: arrow at its point, no ring)' or '', e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
             faces, from, M.height(e), M.radius(e), body,
             e.z or 0, e.posZ or e.z or 0, lo and ('%.2f..%.2f'):format(lo, hi) or 'flat (no zone mesh)',

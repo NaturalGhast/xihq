@@ -190,7 +190,7 @@ test('a sub target is marked in gold beside the main target', function ()
     eq(M.drawn, 2);
     local gold = false;
     for _, c in ipairs(M.dl.colours) do
-        if math.abs(c[1] - 1) < 0.01 and c[2] > 0.85 and c[2] < 0.95 and c[3] > 0.55 and c[3] < 0.65 then gold = true; end
+        if math.abs(c[1] - 1) < 0.01 and c[2] > 0.8 and c[2] < 0.95 and c[3] > 0.3 and c[3] < 0.7 then gold = true; end
     end
     ok(gold, 'gold drawn');
 end);
@@ -214,7 +214,8 @@ test('a door (a thing, by its entity type): no ground ring; a small arrow pointi
     eq(M.drawn, 1, 'drawn');
     eq(M.dl.lines, 0, 'no ground ring');
     ok(M.dl.quads > 0, 'the arrow');
-    ok(M.dl.lowest < 228 and M.dl.lowest > 215, 'its point just over the door\'s: ' .. M.dl.lowest);
+    -- (its glow reaches a little under its point)
+    ok(M.dl.lowest < 236 and M.dl.lowest > 215, 'its point just over the door\'s: ' .. M.dl.lowest);
     -- the same place as an NPC, a monster or a Moogle (type 2: a model): its ring as ever
     for _, ty in ipairs({ 0, 1, 2 }) do
         world[11].type = ty;
@@ -227,6 +228,35 @@ test('a door (a thing, by its entity type): no ground ring; a small arrow pointi
     M.draw();
     eq(M.dl.lines, 0, 'a lift: no ground ring');
     ok(M.dl.tris >= 4, 'locked: brackets round the point');
+end);
+
+test("the arrow's point is where the game puts its own arrow, held still; else the fallback", function ()
+    reset({ target_ring = false });
+    local now, gz, gx = 10, -2.3, 0;
+    M.sys.now = function () return now; end
+    M.sys.arrowAt = function (i) if i == 5 then return gx, 10, gz, true; end end
+    M.anchors = {};
+    M.main = 5;
+    M.draw();
+    -- the game's point 2.3 up at 10 deep: 300 - 2.3 * 60 = 162; ours just over it (the glow a little under)
+    local x, y, z = M.anchor(world[5], 5, now);
+    ok(math.abs(z - -2.3) < 1e-6 and x == 0 and y == 10, "the game's point");
+    ok(M.dl.lowest < 170 and M.dl.lowest > 150, 'drawn there: ' .. M.dl.lowest);
+    -- it sways a little: held
+    for k = 1, 20 do now = now + 0.1; gz = -2.3 + 0.05 * (k % 2); M.draw(); end
+    local _, _, z2 = M.anchor(world[5], 5, now);
+    eq(z2, z, 'held still');
+    -- it rises a while (arms up): followed, a moment later
+    for _ = 1, 30 do now = now + 0.1; gz = -2.9; M.draw(); end
+    local _, _, z3 = M.anchor(world[5], 5, now);
+    ok(math.abs(z3 - -2.9) < 1e-6, 'followed: ' .. z3);
+    -- nowhere near it (unread, stale, another's): not used
+    gx = 40;
+    ok(M.anchor(world[5], 5, now) == nil, 'too far: not used');
+    M.sys.arrowAt = function () return 0 / 0, 0, 0; end
+    ok(M.anchor(world[5], 5, now) == nil, 'not a number: not used');
+    M.draw();
+    eq(M.drawn, 1, 'the fallback still draws');
 end);
 
 test('a ??? the game does not draw: targeted, it still gets an arrow at its point', function ()
