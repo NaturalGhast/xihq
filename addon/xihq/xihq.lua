@@ -943,11 +943,12 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     end
     beat.mark('present: windows');
     local okUi, errUi = pcall(ui.draw, scale);
-    if not hideall.hidden then pcall(require('modules.pad.wire').drawHint); end   -- the pad's corner hint (LB + R3: its cursor)
+    local capturing = require('modules.ui.menugap').capturingNow();   -- an unsupported menu's capture: no XIHQ in it
+    if not hideall.hidden and not capturing then pcall(require('modules.pad.wire').drawHint); end   -- the pad's corner hint (LB + R3: its cursor)
     pcall(require('modules.ui.menugap').drawToast);   -- a game menu XIHQ doesn't cover yet
     beat.mark('present: fade and the rest');
     if not okUi and not xui.uiWarned then xui.uiWarned = true; say('Windows: ' .. tostring(errUi)); end
-    if not hideall.hidden then fade.run(strength, config.draw, scale); end
+    if not hideall.hidden and not capturing then fade.run(strength, config.draw, scale); end
     -- a click on a window mustn't take held keys (W) from the game: only typing does
     pcall(require('lib.keypass').afterDraw);
     -- other add-ons that clash: a look every few seconds, and the prompt about them

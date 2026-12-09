@@ -345,6 +345,16 @@ end
 ---True while a capture leaves XIHQ's chat, the hint and the report window out of the frame (or a Retake waits).
 function M.hiding() return M.shooting ~= nil or M.retakeAt ~= nil; end
 
+---Whether the screen is being captured: none of XIHQ is drawn (windows, settings, HUD, markers), so the picture
+---is the game's menu, not a XIHQ window over it.
+function M.capturing() return M.shooting ~= nil; end
+
+---Whether a capture hides XIHQ this frame (for modules/ui/init and xihq.lua).
+function M.capturingNow()
+    local g = package.loaded['modules.ui.menugap'];
+    return g ~= nil and g.capturing ~= nil and g.capturing() == true;
+end
+
 ---Captures the screen for rec (after M.HIDE_FRAMES frames without XIHQ's chat and hint).
 M.noShots = false;   -- /xihq menugap shots off: no captures this session (a full disk, a test)
 

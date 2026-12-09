@@ -11510,4 +11510,25 @@ test('the Unsupported Menu Reporter: a glowing dot on the System button and besi
     gap.pending, gap.loaded = wasP, wasL;
 end);
 
+test('an unsupported menu\'s capture: none of XIHQ drawn for its frames (the game\'s menu in the picture), the windows kept open', function ()
+    local gap = require('modules.ui.menugap');
+    local wm = ui.wm;
+    local was = wm.isOpen('menuicons');
+    wm.open('menuicons');
+    _G.lastIds = {};
+    frames(1); noErrors();
+    eq(_G.lastIds['##mmsystem'], true, 'drawn');
+    gap.shooting = { rec = { menu = 'blklist' }, frames = 2, asked = false, at = 0 };
+    eq(gap.capturing(), true, 'a capture under way');
+    _G.lastIds = {};
+    frames(1); noErrors();
+    eq(_G.lastIds['##mmsystem'], nil, 'capturing: not drawn');
+    eq(wm.isOpen('menuicons'), true, 'still open');
+    gap.shooting = nil;
+    _G.lastIds = {};
+    frames(1); noErrors();
+    eq(_G.lastIds['##mmsystem'], true, 'taken: drawn again');
+    if not was then wm.close('menuicons'); end
+end);
+
 return results;

@@ -501,7 +501,9 @@ function M.draw(scale)
     local okNb, errNb = pcall(nb.tick, M.S ~= nil and M.S.enabled == true and gamestate.loggedIn());
     if not okNb and not M.numWarned then M.numWarned = true; debug.log('numbox: %s', tostring(errNb)); end
     -- hidden for a screenshot (modules/ui/hideall): the ticks above and the cursor's below run; nothing is drawn
-    if M.S and M.S.enabled and gamestate.loggedIn() and not require('modules.ui.hideall').hidden then
+    -- (a capture of a game menu XIHQ doesn't cover: none of XIHQ in the picture, modules/ui/menugap)
+    local capturing = require('modules.ui.menugap').capturingNow();
+    if M.S and M.S.enabled and gamestate.loggedIn() and not require('modules.ui.hideall').hidden and not capturing then
         theme.s = wm.base(scale) * (M.S.scale or 1);
         theme.xivFonts = M.S.xiv_fonts ~= false;
         theme.useLook(rawget(M.S, 'xiv_look') ~= false);
@@ -530,6 +532,7 @@ function M.draw(scale)
         W.menu, W.drag, W.drop = nil, nil, nil;
         return;
     end
+    if capturing then return; end   -- (the windows kept open, only not drawn for the capture's frames)
     -- the item a game menu is on, in place of its item info (drawn with the windows; theirs come after and win)
     local okI, errI = pcall(M.itemInfo);
     if not okI and not M.itemWarned then M.itemWarned = true; debug.log('item info: %s', tostring(errI)); end
