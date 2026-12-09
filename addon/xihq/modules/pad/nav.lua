@@ -5,7 +5,7 @@
 *   confirm              presses the one you're on (a click there)
 *   X                    its right-click (a slot's menu, an item's)
 *   cancel               closes the menu up, else the window on top (Esc)
-*   L1 / R1              the window before / after (of those open)
+*   L1 / R1              the window before / after (of those open); in the settings, the page before / after
 *   Start                the Main Menu, open or shut
 *   Select               back to the field (the windows stay open)
 *
@@ -24,6 +24,13 @@ M.sys = {
     W = function () return require('modules.ui.widgets'); end,
     io = function () return imgui.GetIO(); end,
     act = function () end,   -- (id) a pad control (modules/pad/wire): 'menu'
+    -- L1 / R1 in a window with pages of its own: its page before / after (true when it took them)
+    pages = function (id, dir)
+        if id ~= 'xihqconfig' then return false; end
+        local ok, cfg = pcall(require, 'modules.ui.windows.xihqconfig');
+        if not ok or type(cfg.step) ~= 'function' then return false; end
+        return (pcall(cfg.step, dir));
+    end,
 };
 
 local KEY = {
@@ -150,8 +157,12 @@ function M.frame(b, ax, pressed, released)
         wm.escape();
         if not M.wants() then M.away(); end
     end
-    if pressed.l1 then M.cycle(-1); end
-    if pressed.r1 then M.cycle(1); end
+    for n, dir in pairs({ l1 = -1, r1 = 1 }) do
+        if pressed[n] then
+            local wins = M.windows();
+            if not M.sys.pages(wins[#wins], dir) then M.cycle(dir); end
+        end
+    end
     if pressed.start then M.sys.act('menu'); end
     if pressed.select then M.away(); end
 end

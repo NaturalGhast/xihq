@@ -410,4 +410,22 @@ test('a target check: changed only when another one is targeted', function ()
     eq(td.checkNow(ch), false, 'the last check saw 6');
 end);
 
+test('L1 / R1 in the settings: its pages; elsewhere the windows', function ()
+    local nav = require('modules.pad.nav');
+    local stepped, raised = {}, nil;
+    local wm = { stack = { 'inventory', 'xihqconfig' }, defs = { inventory = {}, xihqconfig = {} },
+        isOpen = function () return true; end, escape = function () return false; end };
+    local oldWm, oldPages = nav.sys.wm, nav.sys.pages;
+    nav.sys.wm = function () return wm; end
+    nav.sys.pages = function (id, dir) if id == 'xihqconfig' then stepped[#stepped + 1] = dir; return true; end return false; end
+    nav.here = true;
+    nav.frame({ r1 = true }, {}, { r1 = true }, {});
+    eq(stepped[1], 1, 'next page'); eq(wm.focusNext, nil, 'no other window');
+    wm.stack = { 'xihqconfig', 'inventory' };
+    nav.frame({ l1 = true }, {}, { l1 = true }, {});
+    eq(#stepped, 1); eq(wm.focusNext, 'xihqconfig', 'the window before');
+    nav.leave(); nav.away();
+    nav.sys.wm, nav.sys.pages = oldWm, oldPages;
+end);
+
 return results;

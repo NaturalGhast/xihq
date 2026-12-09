@@ -101,10 +101,17 @@ end
 
 -- ---------------------------------------------------------------- controls
 
+---Whether the last item is under the mouse, or (a gamepad in the windows, modules/pad/nav) the pad's nav is on it.
+function W.over()
+    if imgui.IsItemHovered() then return true; end
+    local nav = package.loaded['modules.pad.nav'];
+    return nav ~= nil and nav.here == true and imgui.IsItemFocused() == true;
+end
+
 local function hit(id, w, h)
     local x, y = imgui.GetCursorScreenPos();
     imgui.InvisibleButton(id, { math.max(1, w), math.max(1, h) });
-    return x, y, imgui.IsItemHovered(), imgui.IsItemActive();
+    return x, y, W.over(), imgui.IsItemActive();
 end
 W.hit = hit;
 
@@ -777,7 +784,7 @@ function W.drawMenu()
         for i, it in ipairs(m.items) do
             imgui.SetCursorScreenPos({ x + 4 * s, cy });
             imgui.InvisibleButton('##mi' .. i, { w - 8 * s, rowH });
-            local hover = imgui.IsItemHovered() and not it[3];
+            local hover = W.over() and not it[3];
             if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
             if hover and not m.hover then   -- XIV's pointing hand over a row
                 pcall(function () require('modules.ui.cursor').point('link'); end);
@@ -987,7 +994,7 @@ function W.drawDrop()
                     imgui.SetCursorScreenPos({ x + 4 * s, math.max(cy, clipY0) });
                     local vis = math.min(cy + ih, clipY1) - math.max(cy, clipY0);
                     imgui.InvisibleButton('##dd' .. i, { rx1 - x - 4 * s, math.max(1, vis) });
-                    local hover = imgui.IsItemHovered() or (d.search and d.sel == i);
+                    local hover = W.over() or (d.search and d.sel == i);
                     local on = it.key == d.current;
                     if on or hover then theme.listRow(dl, x + 4 * s, cy, rx1, cy + ih, on); end
                     W.text(dl, x + 22 * s, cy + 5 * s, it.label, it.dim and theme.C.dim or ((on or hover) and theme.C.title or theme.C.text), 14);
