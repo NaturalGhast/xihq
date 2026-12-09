@@ -10,14 +10,13 @@
 * TargetCursor interface for the arrow; its ground ring's effect textures, in xiv\tex\vfx); otherwise shapes
 * are drawn. No ImGui pushes, about a thousand vertices.
 *
-* Where it can, the ring and the lock ring are drawn inside the game's own scene instead (lib/scene,
-* modules/ui/targetscene): walls and terrain hide them there as they hide the game's own; people in front still
-* fade them by their outlines (switchable: the game's characters may not be in its depth). Whenever that can't be
-* done, they are drawn over the screen as before, and why is said once.
+* Where it can, the ring, the lock ring and the arrow are drawn inside the game's own scene instead (lib/scene,
+* modules/ui/targetscene): the game's depth hides them there (walls, terrain, people) and none of the hiding above
+* is worked out; the arrow still shows faintly where hidden. Doors and other things keep their markers over the
+* screen. Whenever the scene can't be drawn in, all is drawn over the screen as before, and why is said once.
 *
 * Settings (settings.ui): target_arrow, target_ring (on), target_self_ring (off), target_mark_size (1),
-* target_mark_alpha (0.9), target_draw ('auto': in the scene where it can; 'scene'; 'overlay': over the screen),
-* target_people (on: people in front hide the ring drawn in the scene).
+* target_mark_alpha (0.9), target_draw ('auto': in the scene where it can; 'scene'; 'overlay': over the screen).
 --]]
 
 local imgui = require('imgui');
@@ -266,8 +265,6 @@ function M.drawMode()
     if v == 'scene' or v == 'overlay' then return v; end
     return 'auto';
 end
----Whether people in front hide the ring drawn in the scene (their outlines, as over the screen).
-function M.peopleOn() return opt('target_people', true) ~= false; end
 
 -- ---------------------------------------------------------------- in the scene
 
@@ -302,6 +299,7 @@ function M.drawText()
     if not okS or not S then return 'over the screen'; end
     if S.usable() then return ('in the scene (%s)'):format(mode); end
     if S.state == 'failed' then return ('over the screen (%s: %s)'):format(mode, tostring(S.reason)); end
+    if S.state == 'on' then return ('over the screen (%s: no depth buffer now)'):format(mode); end
     return ('over the screen (%s, starting)'):format(mode);
 end
 
@@ -1291,7 +1289,10 @@ end
 function M.mark(dl, cam, project, e, opts, t, sw, sh)
     if M.object(e) then return M.markObject(dl, cam, project, e, opts, t, sw, sh); end
     local tint = M.COL[opts.kind] or M.COL.friend;
-    local a = opts.alpha * (opts.idx and M.seen(opts.idx, e, cam, t) or 1);
+    -- in the game's scene its depth hides them: none of the hiding below is worked out there
+    local scene = opts.scene;
+    local TS = scene and require('modules.ui.targetscene');
+    local a = opts.alpha * ((not scene and opts.idx) and M.seen(opts.idx, e, cam, t) or 1);
     local h = M.height(e);
     local fx, fy = project(cam, e.x, e.z, e.y);
     local hx, hy = project(cam, e.x, e.z - h, e.y);
@@ -1303,50 +1304,37 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     local k = math.max(1, (fy - hy) / h);   -- pixels a unit, there
     -- anyone else's body standing nearer the camera hides both; the target's own, the ring behind it
     local others = {};
-    for _, o in ipairs(opts.others or {}) do
+    for _, o in ipairs((not scene) and opts.others or {}) do
         if o.idx ~= opts.idx then others[#others + 1] = M.cover(cam, project, o); end
     end
     if opts.ring then
         local r = M.radius(e) * (opts.ringScale or 1);
-        -- the target's own body: a person's outline; a creature's box is looked through in the world below
-        local covers = {};
-        covers[1] = M.cover(cam, project, e);
-        for _, c in ipairs(others) do covers[#covers + 1] = c; end
         local zf = M.ground(opts.idx or 'self', e.x, e.y, e.z, r, t);
-        local scene = opts.scene;
-        local people = not scene or M.peopleOn();
-        -- a wall (a fence) between the camera and part of the ring hides that part (in the scene: its depth does)
-        local seen = not scene and M.sight(opts.idx or 'self', cam, e.x, e.y, e.z, r, zf, t) or nil;
-        -- a creature's own body (a tail low along the ground) between the camera and part of the ring hides it
-        local body = people and M.SOLID.on and not M.shape(e) and M.solid(e);   -- (with bones: its silhouette, above)
-        if body and cam.view then
-            local ex, ez, ey = M.eye(cam.view);
-            local walls = seen;
-            seen = function (ang)
-                local gz = zf and zf(ang) or e.z;
-                return M.through(body, ex, ez, ey, e.x + math.cos(ang) * r, gz - 0.02, e.y + math.sin(ang) * r)
-                    * (walls and walls(ang) or 1);
-            end;
-        end
         if scene then
-            -- in the game's scene: walls and terrain hide it there (no dimming behind them); people as set
-            local TS = require('modules.ui.targetscene');
-            local cv;
-            if people then
-                cv = {};
-                for i = 1, #others + 1 do
-                    local c = i == 1 and covers[1] or others[i - 1];
-                    if c then cv[#cv + 1] = c; end
-                end
-                if #cv == 0 then cv = nil; end
-            end
             local _, _, fw0 = project(cam, e.x, e.z, e.y);
             local ra = opts.alpha * M.ringIn(e);
             local actor = actorOf(opts.idx);
-            if not TS.xivRing(scene, M, cam, project, e, actor, r, tint, ra, cv, opts.kind == 'enemy', zf, seen) then
-                TS.ring(scene, M, cam, project, e, actor, r, tint, ra, t, cv, zf, seen, M.across(cam, fw0) or k);
+            if not TS.xivRing(scene, M, e, actor, r, tint, ra, opts.kind == 'enemy', zf) then
+                TS.ring(scene, M, e, actor, r, tint, ra, t, zf, M.across(cam, fw0) or k);
             end
         else
+            -- the target's own body: a person's outline; a creature's box is looked through in the world below
+            local covers = {};
+            covers[1] = M.cover(cam, project, e);
+            for _, c in ipairs(others) do covers[#covers + 1] = c; end
+            -- a wall (a fence) between the camera and part of the ring hides that part
+            local seen = M.sight(opts.idx or 'self', cam, e.x, e.y, e.z, r, zf, t);
+            -- a creature's own body (a tail low along the ground) between the camera and part of the ring hides it
+            local body = M.SOLID.on and not M.shape(e) and M.solid(e);   -- (with bones: its silhouette, above)
+            if body and cam.view then
+                local ex, ez, ey = M.eye(cam.view);
+                local walls = seen;
+                seen = function (ang)
+                    local gz = zf and zf(ang) or e.z;
+                    return M.through(body, ex, ez, ey, e.x + math.cos(ang) * r, gz - 0.02, e.y + math.sin(ang) * r)
+                        * (walls and walls(ang) or 1);
+                end;
+            end
             local ra = a * M.ringIn(e);   -- (fading in while its size is first taken)
             if not M.xivRing(dl, cam, project, e, r, tint, ra, covers, opts.kind == 'enemy', zf, seen) then
                 M.ring(dl, cam, project, e.x, e.y, e.z, r, tint, ra, t, true, covers, zf, seen);
@@ -1362,11 +1350,19 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
         local ax, az, ay = e.x, e.z - h - M.CLEAR, e.y;
         if gx then ax, az, ay = gx, gz - M.ANCHOR_GAP, gy; end
         local tx, ty, tw = project(cam, ax, az, ay);
+        local tx0, ty0 = tx, ty;
         if not tx then tx, ty = hx, hy; end
         if not gx then ty = math.min(ty, hy - 3 * s - 0.5 * w); end   -- (the glow reaches half a width under the point)
         local px, py = tx, ty + bob;
+        if scene then
+            -- stood up in the world at its point, facing the camera; faint where something is in front of it
+            if tx0 and py > -margin and py < sh + margin and px > -margin and px < sw + margin then
+                TS.arrow(scene, M, cam, project, e, actorOf(opts.idx), { ax, az, ay }, M.across(cam, tw) or k, w, tint,
+                    opts.alpha, opts.kind == 'sub', 0, py - ty0);
+            end
+        end
         -- behind a wall (the arrow's own place hidden from the camera) it fades out
-        local aa = a * M.fade('arrow' .. tostring(opts.idx or 'self'), t, M.sys.hidden, cam, ax, az, ay);
+        local aa = (not scene) and a * M.fade('arrow' .. tostring(opts.idx or 'self'), t, M.sys.hidden, cam, ax, az, ay) or 0;
         if aa > 0.02 and py > -margin and py < sh + margin and px > -margin and px < sw + margin then
             local covers = #others > 0 and others or nil;
             if not M.xivArrow(dl, px, py, w, tint, aa, covers, tw, opts.kind == 'sub') then
@@ -1374,10 +1370,9 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
             end
         end
     end
-    if opts.locked and opts.scene then
-        -- locked on, in the game's scene: walls hide it there; people in front as set
-        require('modules.ui.targetscene').lock(opts.scene, M, cam, project, e, actorOf(opts.idx), tint, opts.alpha, t,
-            M.peopleOn() and #others > 0 and others or nil);
+    if opts.locked and scene then
+        -- locked on, in the game's scene: its depth hides it
+        TS.lock(scene, M, cam, project, e, actorOf(opts.idx), tint, opts.alpha, t);
     elseif opts.locked then
         -- locked on: a small ring turning round the target's chest, in its colour, hidden by bodies in front
         local hb = M.bodyHeight(e);   -- (taken once: the lock ring neither moves nor resizes with idle sway)
@@ -1521,7 +1516,7 @@ drawMarks = function (scene)
     if M.selfOn() and me ~= 0 then
         local e = M.sys.entity(me);
         if e and M.mark(dl, cam, tg.project, e, { kind = 'friend', alpha = a * 0.6, ring = true, idx = me,
-            others = near(), scene = scene }, t, sw, sh) then
+            others = (not scene) and near() or nil, scene = scene }, t, sw, sh) then
             M.drawn = M.drawn + 1;
         end
     end
@@ -1533,7 +1528,8 @@ drawMarks = function (scene)
         local opts = { kind = M.kind(e.spawn, isSub), alpha = isSub and a * 0.85 or a, arrow = M.arrowOn(),
             ring = M.ringOn() and not (idx == me and M.selfOn()), locked = not isSub and okL and locked == true,
             idx = idx, scene = scene };
-        if opts.ring or opts.arrow then opts.others = near(); end
+        -- (in the game's scene its depth hides them: nobody near is looked for, but for a thing's, over the screen)
+        if (opts.ring or opts.arrow) and not (scene and not M.object(e)) then opts.others = near(); end
         if M.mark(dl, cam, tg.project, e, opts, t, sw, sh) then M.drawn = M.drawn + 1; end
     end
     one(main, false);
@@ -1584,7 +1580,7 @@ function M.probe()
         or ('%.2f long, %.2f wide each way'):format(s.a, s.b)) or 'outline';
     body = body .. (sh and ' (bones)' or ' (no bones: tables)');
     local okW, where = pcall(M.sys.places or function () return '?'; end, main);
-    return ('Target markers: ring drawn %s; place from %s (%s); game arrow %s%s; %d type %s door %s%s%s spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
+    return ('Target markers: drawn %s; place from %s (%s); game arrow %s%s; %d type %s door %s%s%s spawn %02X race %d size %.2f hitbox %.2f yaw %s faces %s from the camera; camera %s; height %.2f, ring %.2f, body %s; drawn at %.2f (position %.2f); ground %s; under %s; you at %s.')
         :format(M.drawText(), M.posFrom, okW and tostring(where) or '?', game, held and ' (used)' or ' (not used)', main, tostring(e.type), tostring(e.door), e.undrawn and ' (not drawn)' or '',
             M.object(e) and ' (a thing: arrow at its point, no ring)' or '', e.spawn or 0, e.race or 0, e.size or 0, e.hitbox or 0, e.yaw and ('%.2f'):format(e.yaw) or '?',
             faces, from, M.height(e), M.radius(e), body,
@@ -1629,21 +1625,19 @@ function M.command(u, what, v)
             if v == 'overlay' then S.stop();
             elseif v == 'scene' and S.state == 'failed' then S.reset(); M.failTold = nil; end   -- (tried again)
         end
-    elseif what == 'people' and onOff(v) ~= nil then u.target_people = onOff(v);
     elseif what == 'pos' and (v == 'render' or v == 'model') then   -- (research: which place the markers follow)
         M.posFrom = v;
         return ('Target markers: place from %s.'):format(v == 'render' and 'where the model is drawn (+0x678)'
             or "the model's own (+0x34)"), false;
     elseif what == '' then changed = false;
     else
-        return 'Usage: /xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1 | draw auto|scene|overlay | people on|off | probe]', false;
+        return 'Usage: /xihq targetmark [on|off | arrow on|off | ring on|off | self on|off | size 0.5-2 | opacity 0.1-1 | draw auto|scene|overlay | probe]', false;
     end
     local S = M.S;
     M.S = u;
-    local line = ('Target markers: arrow %s, ring %s, own ring %s, size %d%%, opacity %d%%; ring drawn %s, people in front hide it %s.'):format(
+    local line = ('Target markers: arrow %s, ring %s, own ring %s, size %d%%, opacity %d%%; drawn %s.'):format(
         M.arrowOn() and 'on' or 'off', M.ringOn() and 'on' or 'off', M.selfOn() and 'on' or 'off',
-        math.floor(M.size() * 100 + 0.5), math.floor(M.alpha() * 100 + 0.5), M.drawText(),
-        M.peopleOn() and 'on' or 'off');
+        math.floor(M.size() * 100 + 0.5), math.floor(M.alpha() * 100 + 0.5), M.drawText());
     M.S = S or u;
     return line, changed;
 end

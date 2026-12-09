@@ -68,6 +68,7 @@ struct XsBatch {
 #pragma pack(pop)
 static_assert(sizeof(XsVert) == 24 && sizeof(XsBatch) == 32, "layout");
 constexpr uint32_t XS_DEPTH = 1, XS_ADD = 2, XS_ANCHOR = 4;
+constexpr uint32_t XS_BEHIND = 8;   // drawn only where something is in front of it (depth GREATER): a faint pass
 constexpr float kAnchorNear = 4.0f;   // a live place further than this from Lua's: some other model now; Lua's
 constexpr int kMaxV = 16384, kMaxB = 64;
 constexpr int kStale = 6;             // scene draws without a new hand-over: drawn no more (Lua stopped)
@@ -87,6 +88,7 @@ struct XsStats {
     uint32_t calls, drawn, faults, skipped, tris, lastHr;
     float costAvgMs, costMaxMs;
     uint32_t zenable, depthBound, depthFormat, vpW, vpH;
+    uint32_t probed;             // how many times the depth state was read (0: not yet)
 };
 #pragma pack(pop)
 XsStats g_st = {};
@@ -304,17 +306,6 @@ void drawAll() {
         || FAILED(d->GetViewport(&port))) { ++g_st.skipped; return; }
     xs::Mat vp = xs::mul(*(const xs::Mat*)&view, *(const xs::Mat*)&proj);
 
-    if (g_first) {
-        g_first = false;
-        DWORD z = 0;
-        d->GetRenderState(D3DRS_ZENABLE, &z);
-        IDirect3DSurface8* ds = nullptr;
-        D3DSURFACE_DESC dd = {};
-        if (SUCCEEDED(d->GetDepthStencilSurface(&ds)) && ds) { ds->GetDesc(&dd); ds->Release(); g_st.depthBound = 1; }
-        g_st.zenable = z; g_st.depthFormat = (uint32_t)dd.Format;
-        g_st.vpW = port.Width; g_st.vpH = port.Height;
-    }
-
     // every anchor read first, before any state is set (a model gone: its read is caught in anchorOf)
     static float anc[kMaxB][3];
     for (int bi = 0; bi < g_nb; ++bi) {
@@ -353,7 +344,8 @@ void drawAll() {
         d->SetTextureStageState(0, D3DTSS_COLOROP, op);
         d->SetTextureStageState(0, D3DTSS_ALPHAOP, op);
         d->SetRenderState(D3DRS_DESTBLEND, (b.flags & XS_ADD) ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA);
-        d->SetRenderState(D3DRS_ZENABLE, (b.flags & XS_DEPTH) ? D3DZB_TRUE : D3DZB_FALSE);
+        d->SetRenderState(D3DRS_ZENABLE, (b.flags & (XS_DEPTH | XS_BEHIND)) ? D3DZB_TRUE : D3DZB_FALSE);
+        d->SetRenderState(D3DRS_ZFUNC, (b.flags & XS_BEHIND) ? D3DCMP_GREATER : D3DCMP_LESSEQUAL);
         HRESULT hr = d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, n / 3, g_out, sizeof(xs::ScreenV));
         g_st.lastHr = (uint32_t)hr;
         if (SUCCEEDED(hr)) tris += n / 3;
@@ -361,6 +353,29 @@ void drawAll() {
     restore(d, sv);
     g_st.tris = tris;
     if (tris) ++g_st.drawn;
+}
+
+// The depth state in the scene pass now: whether a depth surface is bound, ZENABLE, the viewport. Read every
+// kProbeEvery scene draws, drawing or not (a load screen, a zone change: it can come and go).
+constexpr uint32_t kProbeEvery = 30;
+void probeDepth() {
+    IDirect3DDevice8* d = g_dev;
+    DWORD z = 0;
+    d->GetRenderState(D3DRS_ZENABLE, &z);
+    IDirect3DSurface8* ds = nullptr;
+    D3DSURFACE_DESC dd = {};
+    uint32_t bound = 0;
+    if (SUCCEEDED(d->GetDepthStencilSurface(&ds)) && ds) { ds->GetDesc(&dd); ds->Release(); bound = 1; }
+    D3DVIEWPORT8 port = {};
+    d->GetViewport(&port);
+    g_st.zenable = z; g_st.depthBound = bound; g_st.depthFormat = (uint32_t)dd.Format;
+    g_st.vpW = port.Width; g_st.vpH = port.Height;
+    ++g_st.probed;
+}
+
+void probeGuarded() {
+    __try { probeDepth(); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { ++g_st.faults; }
 }
 
 void drawGuarded() {
@@ -377,6 +392,7 @@ void drawGuarded() {
 void __cdecl scene(void*) {
     InterlockedIncrement(&g_inflight);
     ++g_st.calls;
+    if (g_dev && (g_first || g_st.calls % kProbeEvery == 0)) { g_first = false; probeGuarded(); }
     LONG age = InterlockedIncrement(&g_age);
     if (age <= kStale && g_nb > 0 && g_dev) {
         LARGE_INTEGER t0, t1;

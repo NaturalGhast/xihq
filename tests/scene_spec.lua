@@ -21,7 +21,9 @@ local function fresh(startCode)
     lib.xs_status = function (buf, n) ffi.copy(buf, 'draw_scene at 1234 hooked'); return 25; end
     lib.xs_stats = function (st)
         st.hook = lib.hook or (lib.code == 1 and 1 or lib.code);
-        st.calls, st.faults, st.depthBound, st.vpW, st.vpH = lib.calls, lib.faults, 1, 2048, 2048;
+        st.calls, st.faults, st.vpW, st.vpH = lib.calls, lib.faults, 2048, 2048;
+        st.depthBound, st.depthFormat = lib.depth == false and 0 or 1, lib.depth == false and 0 or 75;
+        st.probed = lib.calls > 0 and 1 or 0;
     end
     lib.xs_submit = function (b, nb, v, nv)
         local got = { nb = nb, nv = nv, batches = {} };
@@ -50,7 +52,23 @@ test('started, it is usable once the first scene draw is seen', function ()
     lib.calls = 3; t = t + 1.1;
     S.check();
     ok(S.usable(), 'on');
-    ok(logs[1]:find('Scene drawing on') and logs[1]:find('2048x2048'), logs[1]);
+    ok(logs[1]:find('Scene drawing on') and logs[1]:find('bound (format 75)', 1, true) and logs[1]:find('2048x2048'), logs[1]);
+end);
+
+test('no depth buffer in the scene pass (a load screen): over the screen meanwhile, back when it is', function ()
+    fresh();
+    S.start();
+    lib.calls, lib.depth = 3, false;
+    t = t + 1.1; S.check();
+    ok(not S.usable(), 'no depth: not usable');
+    eq(S.state, 'on', 'not a failure');
+    lib.calls, lib.depth = 6, true;
+    t = t + 1.1; S.check();
+    ok(S.usable(), 'depth back');
+    ok(logs[#logs]:find('Scene drawing on', 1, true), logs[#logs]);
+    lib.calls, lib.depth = 9, false;
+    t = t + 1.1; S.check();
+    ok(not S.usable() and logs[#logs]:find('paused', 1, true), logs[#logs]);
 end);
 
 test('the DLL missing or blocked: off, why told once', function ()

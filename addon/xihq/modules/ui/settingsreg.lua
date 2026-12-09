@@ -462,13 +462,10 @@ add{ page = 'party.target', group = 'Target markers', kind = 'slider', key = 'ui
      default = 1.0, min = 0.5, max = 2, step = 0.1, fmt = pct, cmd = '/xihq targetmark size 0.5-2' };
 add{ page = 'party.target', group = 'Target markers', kind = 'slider', key = 'ui.target_mark_alpha', label = 'Marker opacity',
      default = 0.9, min = 0.1, max = 1, step = 0.05, fmt = pct, cmd = '/xihq targetmark opacity 0.1-1' };
-add{ page = 'party.target', group = 'Target markers', kind = 'choice', key = 'ui.target_draw', label = 'Ring drawn',
-     tip = 'In the scene: walls hide it. Over the screen: always on top.', default = 'auto',
+add{ page = 'party.target', group = 'Target markers', kind = 'choice', key = 'ui.target_draw', label = 'Markers drawn',
+     tip = 'In the scene: walls hide them. Over the screen: always on top.', default = 'auto',
      options = { { 'auto', 'Auto' }, { 'scene', 'In the scene' }, { 'overlay', 'Over the screen' } },
      cmd = '/xihq targetmark draw auto|scene|overlay' };
-add{ page = 'party.target', group = 'Target markers', kind = 'toggle', key = 'ui.target_people', label = 'People hide the ring',
-     tip = 'Someone in front hides the ring behind them (drawn in the scene).', default = true,
-     cmd = '/xihq targetmark people on|off' };
 
 add{ page = 'party.list', group = 'Party list', kind = 'toggle', key = 'ui.party_pet', label = 'Pets',
      tip = 'Under their owners. Yours with its ability timers.', default = true };

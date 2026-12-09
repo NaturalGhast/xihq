@@ -937,7 +937,8 @@ end);
 -- ---------------------------------------------------------------- drawn in the game's scene (lib/scene)
 
 local function fakeScene()
-    local S = { state = 'off', starts = 0, stops = 0, resets = 0, DEPTH = 1, ADD = 2, ANCHOR = 4, batches = {} };
+    local S = { state = 'off', starts = 0, stops = 0, resets = 0, DEPTH = 1, ADD = 2, ANCHOR = 4, BEHIND = 8,
+        batches = {} };
     function S.start()
         S.starts = S.starts + 1;
         if S.failWith then
@@ -949,7 +950,7 @@ local function fakeScene()
         return true;
     end
     function S.check() end
-    function S.usable() return S.state == 'on'; end
+    function S.usable() return S.state == 'on' and not S.noDepth; end
     function S.stop() S.stops = S.stops + 1; if S.state ~= 'failed' then S.state = 'off'; end end
     function S.reset() S.resets = S.resets + 1; S.state, S.reason = 'off', nil; end
     function S.argb(r, g, b, a) return { r, g, b, a }; end
@@ -981,14 +982,23 @@ local function sceneVerts(sc)
     return n, hidden;
 end
 
-test("drawn in the scene: the ring as triangles round the target's model, the arrow over the screen", function ()
-    reset();
+local function ringBatches(sc)
+    local out = {};
+    for _, b in ipairs(sc.committed or {}) do
+        local sum = 0;
+        for _, v in ipairs(b.v) do sum = sum + v[2]; end
+        if #b.v > 0 and sum / #b.v > -0.2 then out[#out + 1] = b; end
+    end
+    return out;
+end
+
+test("drawn in the scene: the ring as triangles round the target's model", function ()
+    reset({ target_arrow = false });
     local sc = inScene();
     M.main = 5;
     M.draw();
     ok(M.inScene, 'in the scene');
-    eq(M.dl.lines, 0, 'no ring over the screen');
-    ok(M.dl.quads + M.dl.tris > 0, 'the arrow over the screen');
+    eq(M.dl.lines + M.dl.quads + M.dl.tris + M.dl.images, 0, 'nothing over the screen');
     ok(#sc.committed >= 1, 'batches handed over');
     local r = M.radius(M.sys.entity(5));
     for _, b in ipairs(sc.committed) do
@@ -1006,27 +1016,28 @@ test("drawn in the scene: the ring as triangles round the target's model, the ar
     ok(n > 300, 'the glow, the arcs and the edge: ' .. n);
 end);
 
-test('in the scene, someone in front still fades the ring by their outline; people off, not', function ()
-    reset({ target_arrow = false });
+test('in the scene none of our own hiding is worked out (its depth hides them): no outlines, walls or dimming', function ()
+    reset({ target_lock = true });
     local sc = inScene();
     nearList = { 8 };
     M.nearCache = nil;
+    wallNow, lockedOn = true, true;
+    local calls = {};
+    local saved = {};
+    for _, f in ipairs({ 'cover', 'sight', 'solid', 'seen', 'fade', 'inView', 'shows', 'others' }) do
+        saved[f] = M[f];
+        M[f] = function (...) calls[f] = (calls[f] or 0) + 1; return saved[f](...); end;
+    end
     M.main = 5;
     M.draw();
-    local _, hidden = sceneVerts(sc);
-    ok(hidden > 0, 'hidden behind them: ' .. hidden);
-    reset({ target_arrow = false, target_people = false });
-    sc = inScene();
-    nearList = { 8 };
-    M.nearCache = nil;
-    M.main = 5;
-    M.draw();
-    local n2, hidden2 = sceneVerts(sc);
-    ok(n2 > 0, 'drawn');
-    eq(hidden2, 0, 'people off: none hidden');
+    for f, fn in pairs(saved) do M[f] = fn; end
+    eq(next(calls), nil, 'none called: ' .. table.concat((function () local o = {} for k, n in pairs(calls) do o[#o + 1] = k .. ' ' .. n end return o end)(), ', '));
+    local n, hidden = sceneVerts(sc);
+    ok(n > 0, 'drawn');
+    eq(hidden, 0, 'nothing faded by someone in front');
 end);
 
-test('in the scene, walls do not dim the ring (its depth hides it); the arrow still fades behind one', function ()
+test('in the scene, walls do not dim the ring (its depth hides it)', function ()
     reset({ target_arrow = false });
     local sc = inScene();
     wallNow = true;
@@ -1038,6 +1049,83 @@ test('in the scene, walls do not dim the ring (its depth hides it); the arrow st
     ok(alphas[#alphas] > 0.5, 'not dimmed: ' .. alphas[#alphas]);
 end);
 
+---The arrow's batches (above the head) in a scene: { depth-tested }, { behind }.
+local function arrowBatches(sc)
+    local lit, behind = {}, {};
+    for _, b in ipairs(sc.committed or {}) do
+        local top = 0;
+        for _, v in ipairs(b.v) do top = math.min(top, v[2]); end
+        if #b.v > 0 and top < -M.height(M.sys.entity(5)) then
+            if b.flags == sc.BEHIND + sc.ANCHOR then behind[#behind + 1] = b; else lit[#lit + 1] = b; end
+        end
+    end
+    return lit, behind;
+end
+
+test('the arrow in the scene: stood up over the head facing the camera, following the model; faint where hidden', function ()
+    reset({ target_ring = false });
+    local sc = inScene();
+    M.main = 5;
+    M.draw();
+    eq(M.dl.quads + M.dl.tris + M.dl.images, 0, 'nothing over the screen');
+    local lit, behind = arrowBatches(sc);
+    ok(#lit >= 1 and #behind >= 1, ('drawn twice: %d, %d'):format(#lit, #behind));
+    local nl, nb, maxA, maxB = 0, 0, 0, 0;
+    for _, b in ipairs(lit) do
+        eq(b.flags, sc.DEPTH + sc.ANCHOR, 'walls hide it');
+        eq(b.actor, 0x5005, "the target's model");
+        for _, v in ipairs(b.v) do nl = nl + 1; maxA = math.max(maxA, v[4][4]); end
+    end
+    for _, b in ipairs(behind) do
+        eq(b.actor, 0x5005, "the target's model");
+        for _, v in ipairs(b.v) do nb = nb + 1; maxB = math.max(maxB, v[4][4]); end
+    end
+    eq(nl, nb, 'the same triangles');
+    ok(maxB < maxA * 0.5 and maxB > 0.05, ('faint behind: %.2f of %.2f'):format(maxB, maxA));
+    -- facing the camera (it looks along +y here): flat in y, wide in x, tall in height
+    local x0, x1, y0, y1 = 99, -99, 99, -99;
+    for _, b in ipairs(lit) do for _, v in ipairs(b.v) do
+        x0, x1, y0, y1 = math.min(x0, v[1]), math.max(x1, v[1]), math.min(y0, v[3]), math.max(y1, v[3]);
+    end end
+    ok(x1 - x0 > 0.1, 'across: ' .. (x1 - x0));
+    ok(y1 - y0 < (x1 - x0) * 0.2, 'facing the camera: ' .. (y1 - y0));
+    -- a wall in front: still drawn the same (its depth hides it there)
+    wallNow = true;
+    sc = inScene();
+    M.draw();
+    lit = arrowBatches(sc);
+    ok(#lit >= 1, 'not faded out by our wall test');
+end);
+
+test("XIV look: the arrow in the scene with XIV's art (TargetCursor)", function ()
+    reset({ target_ring = false });
+    imported();
+    local sc = inScene();
+    M.main = 5;
+    M.draw();
+    local used = {};
+    for _, b in ipairs(sc.committed) do if b.tex then used[b.tex] = (used[b.tex] or 0) + 1; end end
+    eq(used.cursor3, 2, 'its glow, twice (lit and faint)');
+    eq(used.cursor4, 2, 'its lines, twice');
+    eq(M.dl.images + M.dl.quads + M.dl.tris, 0, 'nothing over the screen');
+end);
+
+test('no depth buffer in the scene now (a load screen): all over the screen, the hook kept', function ()
+    reset();
+    local sc = inScene();
+    sc.state, sc.noDepth = 'on', true;
+    M.main = 5;
+    M.draw();
+    ok(not M.inScene, 'not in the scene');
+    ok(sc.committed == nil, 'nothing handed over');
+    ok(M.dl.lines > 0 and M.dl.quads + M.dl.tris > 0, 'ring and arrow over the screen');
+    eq(sc.stops, 0, 'not stopped');
+    local said = {};
+    M.sys.say = function (m) said[#said + 1] = m; end
+    M.draw();
+    eq(#said, 0, 'nothing said');
+end);
+
 test('overlay chosen: nothing in the scene, the ring over the screen', function ()
     reset({ target_draw = 'overlay' });
     local sc = inScene();
@@ -1047,6 +1135,7 @@ test('overlay chosen: nothing in the scene, the ring over the screen', function 
     ok(not M.inScene and sc.stops > 0, 'stopped');
     ok(sc.committed == nil, 'nothing handed over');
     ok(M.dl.lines > 0, 'the ring over the screen');
+    ok(M.dl.quads + M.dl.tris > 0, 'the arrow over the screen');
 end);
 
 test("the scene can't be drawn in: the ring over the screen, and why said once", function ()
@@ -1069,7 +1158,7 @@ test("the scene can't be drawn in: the ring over the screen, and why said once",
     eq(sc.resets, 1, 'tried again');
 end);
 
-test('locked on in the scene: the lock ring is in the scene too, round the chest', function ()
+test('locked on in the scene: the lock ring is in the scene too, round the chest (points drawn by hand)', function ()
     reset({ target_arrow = false });
     local sc = inScene();
     lockedOn = true;
@@ -1083,7 +1172,22 @@ test('locked on in the scene: the lock ring is in the scene too, round the chest
     end
     ok(chest and #chest.v == 12, 'four points turning round it, up at the chest');
     eq(chest.actor, 0x5005, 'following the model');
-    eq(M.dl.tris, 0, 'none over the screen');
+    eq(chest.flags, sc.DEPTH + sc.ANCHOR, 'walls hide it, no faint pass');
+    eq(M.dl.tris + M.dl.quads + M.dl.images, 0, 'none over the screen');
+end);
+
+test("locked on in the scene, XIV look: TargetCursor's lock ring there, nothing over the screen", function ()
+    reset({ target_arrow = false });
+    imported();
+    local sc = inScene();
+    lockedOn = true;
+    M.main = 5;
+    M.draw();
+    local used = {};
+    for _, b in ipairs(sc.committed) do if b.tex then used[b.tex] = (used[b.tex] or 0) + 1; end end
+    eq(used.cursor2, 1, 'its glow');
+    eq(used.cursor1, 1, 'its lines');
+    eq(M.dl.tris + M.dl.quads + M.dl.images, 0, 'none over the screen');
 end);
 
 test("XIV look in the scene: the band, its glow, an enemy's arrowhead and chevrons as the game's textures", function ()
@@ -1101,16 +1205,15 @@ test("XIV look in the scene: the band, its glow, an enemy's arrowhead and chevro
     eq(M.dl.images, 0, 'nothing over the screen');
 end);
 
-test('/xihq targetmark draw and people', function ()
+test('/xihq targetmark draw', function ()
     reset();
     local sc = inScene();
     local u = {};
     local line = M.command(u, 'draw', 'overlay');
     eq(u.target_draw, 'overlay');
     ok(line:find('over the screen (overlay)', 1, true), line);
-    line = M.command(u, 'people', 'off');
-    eq(u.target_people, false);
-    ok(line:find('people in front hide it off', 1, true), line);
+    local usage = M.command(u, 'people', 'off');
+    ok(usage:find('Usage', 1, true) and u.target_people == nil, 'no people setting any more');
     M.command(u, 'draw', 'auto');
     eq(u.target_draw, 'auto');
     local usage = M.command(u, 'draw', 'sideways');

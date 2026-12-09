@@ -18,6 +18,8 @@ local M = {
     NO_DRAWS = 2,      -- seconds started with no scene draw: failed
     MAX_V = 16384, MAX_B = 64,
     DEPTH = 1, ADD = 2, ANCHOR = 4,   -- batch flags: walls hide it; added light; round a model's live place
+    BEHIND = 8,        -- drawn only where something is in front of it (a faint pass for what is hidden)
+    depthOk = nil,     -- the game's depth buffer bound in its scene pass (read there every 30 draws; nil: not yet)
     onFail = nil,      -- function (reason): told once, when it fails
 };
 
@@ -25,7 +27,7 @@ local okDef = pcall(ffi.cdef, [[
     typedef struct { float x, y, z; uint32_t c; float u, v; } xihq_scene_vert;
     typedef struct { uint32_t tex, actor, first, count, flags; float ax, ay, az; } xihq_scene_batch;
     typedef struct { int32_t hook; uint32_t calls, drawn, faults, skipped, tris, lastHr; float costAvgMs, costMaxMs;
-        uint32_t zenable, depthBound, depthFormat, vpW, vpH; } xihq_scene_stats;
+        uint32_t zenable, depthBound, depthFormat, vpW, vpH, probed; } xihq_scene_stats;
     int xs_start(void* device);
     void xs_stop(void);
     int xs_submit(const xihq_scene_batch* b, int nb, const xihq_scene_vert* v, int nv);
@@ -97,7 +99,7 @@ function M.start()
     if not ok then return fail('start failed: ' .. tostring(r)); end
     if r ~= 1 then return fail(text() ~= '' and text() or ('start ' .. tostring(r))); end
     local now = M.sys.now();
-    M.state, M.reason = 'starting', nil;
+    M.state, M.reason, M.depthOk = 'starting', nil, nil;
     started, lastCheck, lastCalls, lastSeen = now, now, 0, now;
     return true;
 end
@@ -114,17 +116,20 @@ function M.check()
     if st.faults > 0 then return fail('a fault while drawing'); end
     if st.calls > lastCalls then
         lastCalls, lastSeen = st.calls, now;
-        if M.state == 'starting' then
-            M.state = 'on';
-            M.sys.log('Scene drawing on: %s; depth %s (format %d, ZENABLE %d), %dx%d.', text(),
-                st.depthBound == 1 and 'bound' or 'not bound', st.depthFormat, st.zenable, st.vpW, st.vpH);
+        if M.state == 'starting' and st.probed > 0 then M.state = 'on'; end
+        -- no depth buffer in the scene pass (a load screen, a zone change): drawn over the screen meanwhile
+        local ok = st.probed > 0 and st.depthBound == 1;
+        if M.state == 'on' and ok ~= M.depthOk then
+            M.depthOk = ok;
+            M.sys.log('Scene drawing %s: %s; depth %s (format %d), %dx%d.', ok and 'on' or 'paused', text(),
+                ok and 'bound' or 'not bound', st.depthFormat, st.vpW, st.vpH);
         end
     elseif now - lastSeen > M.NO_DRAWS then
         return fail('no scene draws');
     end
 end
 
-function M.usable() return M.state == 'on'; end
+function M.usable() return M.state == 'on' and M.depthOk == true; end
 
 ---Stops drawing (unload; the overlay chosen). The hook stays, calling nothing.
 function M.stop()
