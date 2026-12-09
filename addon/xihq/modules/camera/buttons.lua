@@ -243,6 +243,8 @@ function B.activation(e)
         -- held-button state again (98beacd), this is the commit to revert.
         B.eaten[d] = true;
         e.blocked = true;
+        -- a left one still held once XIHQ has the window back is a drag or a look: handed on then (B.frame)
+        if d == 'l' then B.actHold = { at = B.sys.now(), x = e.x or 0, y = e.y or 0 }; end
         debug.log('buttons: the press that brought the window to the front (%s) kept from the game', d);
         return true;
     end
@@ -250,12 +252,14 @@ function B.activation(e)
     local u = UP[msg];
     if u and B.eaten[u] then
         B.eaten[u] = nil;
+        if u == 'l' then B.actHold = nil; end   -- (a quick click: swallowed whole)
         e.blocked = true;
         debug.log('buttons: the release of that press kept from the game');
         return true;
     end
     -- Its moves while held: the game mustn't take them for a drag.
     if msg == WM_MOUSEMOVE and next(B.eaten) ~= nil then
+        if B.actHold then B.actHold.x, B.actHold.y = e.x or B.actHold.x, e.y or B.actHold.y; end
         e.blocked = true;
         return true;
     end
@@ -410,8 +414,30 @@ local UP_FRAMES = 3;
 ---Every frame: the game gets the release of each press it saw whose button has been up a few frames (let go
 ---somewhere it didn't see), and of every one as the window goes to the background.
 
+B.HOLD_ON = 0.15;   -- seconds the activating left press is held before it counts as a drag (handed on)
+B.actHold = nil;    -- { at, x, y }: that press, swallowed, still held
+---A held activating press handed to XIHQ's mouse handling as a press at x, y (set by xihq.lua: its mouse chain).
+---True when XIHQ took it (its look or targeting): then its release is XIHQ's too, and the game gets a whole
+---click or nothing, as for any press XIHQ takes. False: kept swallowed, release and all.
+B.handOn = function () return false; end
+
+---Each frame: the activating left press still held HOLD_ON after it, with the window back, is handed on.
+local function holdTick()
+    local h = B.actHold;
+    if not h then return; end
+    if not B.on or not B.eaten.l or not B.sys.held(VK.l) then B.actHold = nil; return; end
+    if not B.front or B.sys.now() - h.at < B.HOLD_ON then return; end
+    B.actHold = nil;
+    local ok, taken = pcall(B.handOn, h.x, h.y);
+    taken = ok and taken == true;
+    B.eaten.l = (not taken) or nil;   -- (the press went through B.activation again, which cleared it)
+    debug.log('buttons: the press that brought the window back, still held: %s', taken and 'handed on (a drag)'
+        or 'kept swallowed (nothing of XIHQ\'s took it)');
+end
+
 function B.frame()
     setFront(front());
+    holdTick();
     if not B.front and debug.on then pcall(function () require('modules.camera.focuslog').watch(); end); end
     if B.front and B.on then sendOwed(); closeClickMenu(); end
     local a = B.actL;

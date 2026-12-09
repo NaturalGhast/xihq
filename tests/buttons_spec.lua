@@ -508,4 +508,55 @@ test('the left click that brings the window back: swallowed the same targeted, i
     eq(next(B.eaten), nil, 'no longer eaten');
 end);
 
+-- The activating left press still held once XIHQ has the window back: a drag, handed on (the user, 2026-12-09).
+test('the left press that brings the window back, held: handed on as a press once the window is back', function ()
+    reset();
+    local handed;
+    B.handOn = function (x, y) handed = { x, y }; return true; end
+    comeBackWith(300, 400);
+    send(WM_MOUSEMOVE, 320, 410);               -- moved while gated: kept, its place noted
+    clock = clock + 0.05; B.frame();
+    eq(handed, nil, 'not yet');
+    clock = clock + B.HOLD_ON; B.frame();
+    eq(handed ~= nil, true, 'handed on');
+    eq(handed[1], 320, 'where the cursor is'); eq(handed[2], 410);
+    eq(B.eaten.l, nil, 'no longer eaten');
+    eq(send(WM_MOUSEMOVE, 360, 420).blocked, false, 'its moves now XIHQ\'s (the look)');
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP, 360, 420, true).blocked, true, 'its release XIHQ\'s too (paired with the press it took)');
+    eq(next(B.down), nil, 'nothing owed to the game');
+    tick(30);
+    eq(#posted, 0, 'no corner click');
+    B.handOn = function () return false; end
+end);
+
+test('a quick click on the window back stays swallowed; a held press nothing of XIHQ\'s takes stays swallowed whole', function ()
+    reset();
+    local calls = 0;
+    B.handOn = function () calls = calls + 1; return true; end
+    comeBackWith(300, 400);
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP, 300, 400).blocked, true, 'quick: release kept');
+    clock = clock + 1; B.frame();
+    eq(calls, 0, 'never handed on');
+    -- held, but XIHQ doesn't take it (no look, no targeting): the game gets neither press nor release
+    reset();
+    B.handOn = function () return false; end
+    comeBackWith(300, 400);
+    clock = clock + 1; B.frame();
+    eq(B.eaten.l, true, 'still eaten');
+    held[1] = nil;
+    eq(send(WM_LBUTTONUP, 300, 400).blocked, true, 'its release kept: the game never had its press');
+    eq(next(B.down), nil, 'nothing owed');
+    -- the window still in the background: not handed on
+    reset();
+    calls = 0;
+    B.handOn = function () calls = calls + 1; return true; end
+    comeBackWith(300, 400);
+    inFront = false;
+    clock = clock + 1; B.frame();
+    eq(calls, 0, 'not while in the background');
+    B.handOn = function () return false; end
+end);
+
 return results;

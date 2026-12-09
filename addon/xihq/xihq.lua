@@ -846,6 +846,13 @@ local function mouse(e)
         targeting.mouse(e, free);
     end
 end
+-- The click that brought the window back, still held (a drag): handed through the chain above as a press
+buttons.handOn = function (x, y)
+    local e = { message = 0x201, x = x, y = y, blocked = false };
+    mouse(e);
+    if e.blocked then pcall(buttons.seen, e); end
+    return e.blocked == true;
+end
 -- The game's own drag-to-spin camera never starts while XIHQ is on: a right press nothing of XIHQ's took is kept
 -- from the game in the field (modules/camera/native). Not over XIHQ's windows: blocked, ImGui wouldn't get it
 -- either (their right-click menus).
