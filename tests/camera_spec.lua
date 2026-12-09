@@ -1563,6 +1563,101 @@ test('a DirectInput pad: its right stick pushed gives the camera back; drift and
     camera.L.di = nil;
 end);
 
+-- The user, with a pad: "the camera is drifting away from the player ala XI's camera in controller mode. If XIHQ
+-- camera is enabled, it should feel just as snappy and connected as the KB/Mouse camera."
+local padAx = {};
+local fakePad = { on = true, context = 'field', vcursor = { on = false }, S = {},
+    state = function () return {}, padAx; end };
+local function withPad(fn)
+    local was = package.loaded['modules.pad.init'];
+    package.loaded['modules.pad.init'] = fakePad;
+    local ok, err = pcall(fn);
+    package.loaded['modules.pad.init'] = was;
+    padAx = {};
+    fakePad.on, fakePad.context, fakePad.vcursor.on, fakePad.S = true, 'field', false, {};
+    if not ok then error(err, 0); end
+end
+local function frames(n, dt)
+    for _ = 1, n do clock = clock + dt; camera.update(); camera.beginScene(true); camera.endScene(true); end
+end
+
+test("controller mode: the right stick turns XIHQ's camera at the pad's speeds; let go, it stays put", function ()
+    withPad(function ()
+        fresh(0, 0.3);
+        camera.L.lastT = nil; frames(1, 0.1);
+        eq(camera.padTakes(), true, 'XIHQ takes the stick');
+        padAx.rx = 1;                                          -- all the way right for half a second
+        frames(5, 0.1);
+        eq(camera.O.active, true, 'held');
+        near(camera.O.yaw, math.rad(180) * 0.5, 'inverted by default: right turns left, 180 degrees a second', 1e-6);
+        near((drawn()), camera.O.yaw, 'drawn so', 1e-3);
+        local yaw, pitch = camera.O.yaw, camera.O.pitch;
+        padAx.rx = 0.15;                                       -- let go (a stick at rest, inside the dead zone)
+        frames(20, 0.1);
+        near(camera.O.yaw, yaw, 'no drift', 1e-9); near(camera.O.pitch, pitch, 'nor up or down', 1e-9);
+        eq(camera.O.active, true, 'still held: not handed to the game follow camera');
+        near((drawn()), yaw, 'still drawn there', 1e-3);
+        padAx.rx, padAx.ry = 0, 1;                             -- up, a tenth of a second
+        frames(1, 0.1);
+        near(camera.O.pitch, pitch + math.rad(110) * 0.1, 'inverted by default: up looks down, 110 degrees a second', 1e-6);
+        padAx.ry = 0;
+    end);
+end);
+
+test('controller mode: dead zone and curve; the pad page\'s speeds and inverts', function ()
+    withPad(function ()
+        eq(select(1, camera.stickCurve(0.19, 0)), 0, 'dead zone');
+        local x = camera.stickCurve(0.6, 0);
+        eq(x > 0 and x < 0.6 * 0.9, true, 'gentler near the middle');
+        near((camera.stickCurve(1, 0)), 1, 'full at the edge', 1e-9);
+        local dx, dy = camera.stickCurve(0.8, 0.6);
+        near(dx / dy, 0.8 / 0.6, 'the same direction', 1e-9);
+        fresh(0, 0.3);
+        camera.L.lastT = nil; frames(1, 0.1);
+        fakePad.S = { cam_speed_x = 90, invert_x = false };
+        padAx.rx = 1;
+        frames(2, 0.1);
+        near(camera.O.yaw, -math.rad(90) * 0.2, 'invert off: right looks right (the mouse), at its speed', 1e-6);
+        padAx.rx = 0;
+        local p0 = camera.O.pitch;
+        fakePad.S = { invert_y = false };
+        padAx.ry = 1; frames(1, 0.1); padAx.ry = 0;
+        near(camera.O.pitch, p0 - math.rad(110) * 0.1, 'up / down invert off: up looks up', 1e-6);
+        padAx.ry = -1; for _ = 1, 40 do frames(1, 0.1); end
+        near(camera.O.pitch, math.rad(S.pitch_max), 'kept to the angle limits', 1e-6);
+    end);
+end);
+
+test("controller mode: XIHQ's camera takes the stick only in the field, its camera on; otherwise the game's", function ()
+    withPad(function ()
+        fresh(0, 0.3);
+        eq(camera.padTakes(), true, 'the field');
+        fakePad.context = 'windows'; eq(camera.padTakes(), false, "XIHQ's windows: the pad's");
+        fakePad.context = 'game'; eq(camera.padTakes(), false, 'a game menu');
+        fakePad.context = 'field'; fakePad.vcursor.on = true; eq(camera.padTakes(), false, "the pad's cursor");
+        fakePad.vcursor.on = false; fakePad.on = false; eq(camera.padTakes(), false, 'no controller mode');
+        fakePad.on = true;
+        af.firstPerson = 1; eq(camera.padTakes(), false, 'first person: the game\'s'); af.firstPerson = 0;
+        camera.allowed = function () return false; end
+        eq(camera.padTakes(), false, "XIHQ's camera off: handed to the game as before");
+        camera.allowed = function () return true; end
+        -- taken: the stick never gives the camera back to the game (it did, and the game's follow drifted)
+        mouse(0x20A, nil, nil, 120);
+        eq(camera.O.active, true, 'held');
+        camera.xinput_state(xstate(-30000));
+        eq(camera.O.active, true, 'still held: the stick is XIHQ\'s');
+        -- a zoom by the pad (LB + the stick)
+        local d = camera.O.dist;
+        eq(camera.zoom(1), true); near(camera.O.dist, d * 0.88, 'a notch in', 1e-9);
+        camera.zoom(-1000); near(camera.O.dist, S.zoom_max, 'kept to the zoom limits', 1e-9);
+    end);
+    -- no pad module: as before
+    fresh(0, 0.3);
+    mouse(0x20A, nil, nil, 120);
+    camera.xinput_state(xstate(-30000));
+    eq(camera.O.active, false, 'without controller mode: the game has it');
+end);
+
 -- In game: a left drag whose look began 263 px from the press (a pointer that jumps) was put back where the look
 -- began, not where the button went down.
 test('a left drag is put back where the button went down, not where the look began', function ()

@@ -646,6 +646,39 @@ test('the right stick up / down: turned over for the game by default, the pad se
     pad.sys.now, pad.sys.gameInvert, pad.S, pad.on, pad.context, pad.gameInvAt = was.now, was.g, was.S, was.on, was.ctx, {};
 end);
 
+-- XIHQ's camera turns by the right stick in the field (camera.padTakes): the game's copy reaches it centred, or the
+-- game's own camera turned as well. With XIHQ's camera off: handed to the game, turned over, as before.
+test("the right stick: centred for the game while XIHQ's camera takes it, handed over otherwise", function ()
+    local pad = require('modules.pad.init');
+    local ffi = require('ffi');
+    local was = { now = pad.sys.now, g = pad.sys.gameInvert, S = pad.S, on = pad.on, ctx = pad.context,
+        cam = package.loaded['modules.camera.init'] };
+    local takes = true;
+    package.loaded['modules.camera.init'] = { padTakes = function () return takes; end };
+    pad.sys.now = function () return 5; end
+    pad.sys.gameInvert = function () return false; end
+    pad.S, pad.on, pad.context, pad.gameInvAt = {}, true, 'field', {};
+    local _, sticks, right = pad.hidden();
+    eq(sticks, false, "the left stick still the game's"); eq(right, true, "the right stick XIHQ's camera's");
+    local raw, out = ffi.new('xihq_xinput_state'), ffi.new('xihq_xinput_state');
+    raw.Gamepad.sThumbRX, out.Gamepad.sThumbRX = 25000, 25000;
+    raw.Gamepad.sThumbRY, out.Gamepad.sThumbRY = -12000, -12000;
+    raw.Gamepad.sThumbLX, out.Gamepad.sThumbLX = 30000, 30000;
+    pad.xinput_state({ state = raw, state_modified = out });
+    eq(tonumber(out.Gamepad.sThumbRX), 0, 'centred for the game'); eq(tonumber(out.Gamepad.sThumbRY), 0);
+    eq(tonumber(out.Gamepad.sThumbLX), 30000, 'the left stick moves the character');
+    eq(tonumber(raw.Gamepad.sThumbRX), 25000, 'XIHQ reads it as it is');
+    takes = false;
+    _, _, right = pad.hidden(); eq(right, false, "XIHQ's camera off: the game's");
+    out.Gamepad.sThumbRX = 25000;
+    pad.xinput_state({ state = raw, state_modified = out });
+    eq(tonumber(out.Gamepad.sThumbRX), -25000, 'handed over, turned over as before');
+    package.loaded['modules.camera.init'] = nil;
+    _, _, right = pad.hidden(); eq(right, false, "no camera module: the game's");
+    package.loaded['modules.camera.init'] = was.cam;
+    pad.sys.now, pad.sys.gameInvert, pad.S, pad.on, pad.context, pad.gameInvAt = was.now, was.g, was.S, was.on, was.ctx, {};
+end);
+
 test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB / RB hints while the pad is in use', function ()
     local realImgui = package.loaded['imgui'];
     local stub = setmetatable({ IsWindowFocused = function () return true; end }, { __index = realImgui });

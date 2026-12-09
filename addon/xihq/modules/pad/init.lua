@@ -128,15 +128,25 @@ M.fakeSrc = function () return fakeSrc(M.sys.now()); end
 
 -- ---------------------------------------------------------------- what the game sees
 
+---Whether XIHQ's camera takes the right stick (camera.padTakes): the game's copy is then centred, so the game's own
+---camera doesn't turn by it as well.
+M.cameraTakes = function ()
+    local cam = package.loaded['modules.camera.init'];
+    return cam ~= nil and cam.padTakes ~= nil and cam.padTakes() == true;
+end
+
 ---Which buttons the game doesn't see now (a set), whether the sticks are kept from it too, and the right stick
----alone (the pad's cursor has it).
+---alone (the pad's cursor, or XIHQ's camera, has it).
 function M.hidden()
     local c = M.context;
     if M.capturing then c = 'windows'; end
     if c == 'off' or not M.on then return {}, false, false; end
     local all = {};
     for _, b in ipairs(input.BUTTONS) do all[b] = true; end
-    if c == 'field' then return all, false, M.vcursor.on == true; end
+    if c == 'field' then
+        local okC, cam = pcall(M.cameraTakes);
+        return all, false, M.vcursor.on == true or (okC and cam == true);
+    end
     return all, true, true;   -- windows (XIHQ's), game (the pad is the keyboard there)
 end
 

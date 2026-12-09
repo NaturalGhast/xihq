@@ -804,9 +804,70 @@ typedef struct { uint16_t wButtons; uint8_t bLeftTrigger; uint8_t bRightTrigger;
 typedef struct { uint32_t dwPacketNumber; xihq_xinput_gamepad Gamepad; } xihq_xinput_state;
 ]]);
 
+-- In controller mode (modules/pad) the right stick turns XIHQ's own camera instead, as the mouse does: the game's
+-- lazy follow camera drifted behind and lagged ("it should feel just as snappy and connected as the KB/Mouse
+-- camera", the user, 2026-12-08). The pad keeps the stick from the game meanwhile (pad.hidden: centred).
+M.PAD_STICK_DEAD = 0.2;     -- of the stick's reach (radial): less is no turn (a worn stick rests off centre)
+M.PAD_CURVE = 1.7;          -- the response past the dead zone: fine near the middle, full speed at the edge
+M.PAD_SPEED_X = 180;        -- degrees a second, the stick all the way left / right (settings.pad.cam_speed_x)
+M.PAD_SPEED_Y = 110;        -- up / down (settings.pad.cam_speed_y)
+-- With the pad's invert settings on (their defaults) the stick is inverted, as the game's camera had it (docs/controller):
+-- up looks down, left turns right. Off: as the mouse turns it.
+M.PAD_DIR_X, M.PAD_DIR_Y = -1, 1;
+
+local function pad() return package.loaded['modules.pad.init']; end
+
+---True when XIHQ's camera takes the right stick now: its camera on, controller mode in the field (not the
+---pad's cursor, its windows or a game menu), and nothing the game needs its own camera for.
+function M.padTakes()
+    if not on() then return false; end
+    local p = pad();
+    if not p or p.on ~= true or p.context ~= 'field' then return false; end
+    if p.vcursor and p.vcursor.on then return false; end
+    if L.looking then return false; end   -- the mouse has it
+    local okN, why = pcall(gameNeedsCamera);
+    if not okN or why then return false; end
+    return cameraAddr() ~= nil;
+end
+
+---The stick (x, y: -1..1) past its dead zone and through the response curve, the same direction.
+function M.stickCurve(x, y)
+    x, y = tonumber(x) or 0, tonumber(y) or 0;
+    local m = math.sqrt(x * x + y * y);
+    if m <= M.PAD_STICK_DEAD then return 0, 0; end
+    local k = ((math.min(m, 1) - M.PAD_STICK_DEAD) / (1 - M.PAD_STICK_DEAD)) ^ M.PAD_CURVE / m;
+    return x * k, y * k;
+end
+
+---The pad's camera speeds (degrees a second) and inverts (1 or -1): settings.pad, as the Controller page sets them.
+function M.padFeel()
+    local p = pad();
+    local PS = p and type(p.S) == 'table' and p.S or {};
+    local sx = tonumber(rawget(PS, 'cam_speed_x')) or M.PAD_SPEED_X;
+    local sy = tonumber(rawget(PS, 'cam_speed_y')) or M.PAD_SPEED_Y;
+    local ix = rawget(PS, 'invert_x') == false and -1 or 1;   -- (on unless turned off, as for the game's camera)
+    local iy = rawget(PS, 'invert_y') == false and -1 or 1;
+    return sx, sy, ix * M.PAD_DIR_X, iy * M.PAD_DIR_Y;
+end
+
+---Zooms XIHQ's camera (steps: + in, - out; one is a wheel notch), e.g. the pad's LB + right stick per frame.
+function M.zoom(steps)
+    steps = tonumber(steps) or 0;
+    if steps == 0 or not on() then return false; end
+    local okN, why = pcall(gameNeedsCamera);
+    if not okN or why then return false; end
+    local addr = cameraAddr();
+    if not addr then return false; end
+    L.pad = nil;
+    if not O.active then takeOver(addr); end
+    O.dist = math.max(S.zoom_min, math.min(S.zoom_max, O.dist * (1 - 0.12 * steps)));
+    return true;
+end
+
 ---The right stick is in use (how: which pad, for the log): the camera is the game's.
 function M.padStick(how)
     if L.looking then return; end   -- the mouse has it
+    if M.padTakes() then return; end   -- XIHQ's camera turns by it (M.padTurn)
     L.resume, L.resumeEase = nil, nil;
     if not L.pad then
         L.pad = true;
@@ -1723,6 +1784,23 @@ local function movedSinceLook(at)
     return at ~= nil and x ~= nil and (x - at.x) ^ 2 + (y - at.y) ^ 2 > MOVED_AFTER_LOOK * MOVED_AFTER_LOOK;
 end
 
+---The right stick turns XIHQ's camera this frame (dt seconds), as the mouse does: true when it did.
+function M.padTurn(dt)
+    if not dt or dt <= 0 or not M.padTakes() then return false; end
+    local _, ax = pad().state();
+    ax = type(ax) == 'table' and ax or {};
+    local x, y = M.stickCurve(ax.rx, ax.ry);
+    if x == 0 and y == 0 then return false; end
+    local addr = cameraAddr();
+    L.pad, L.resume, L.resumeEase, L.easing = nil, nil, nil, nil;
+    if L.free then endFree(); end
+    if not O.active then takeOver(addr); end
+    local sx, sy, ix, iy = M.padFeel();
+    O.yaw = wrapAngle(O.yaw - x * math.rad(sx) * dt * ix);
+    O.pitch = clampPitch(O.pitch + y * math.rad(sy) * dt * iy);
+    return true;
+end
+
 ---d3d_present: turns the camera by how far the mouse moved since last frame, and holds it.
 function M.update()
     local okB, errB = pcall(buttons.frame);   -- releases the game never saw
@@ -1790,6 +1868,8 @@ function M.update()
             O.yaw = wrapAngle(O.yaw + diff * (1 - math.exp(-dt / EASE_TIME)));
         end
     end
+    -- the pad's right stick (not while the mouse turns it)
+    L.padTurning = (not L.looking and M.padTurn(dt)) or nil;
     -- the mouse turning the camera always wins over Turn left / Turn right (they strafe meanwhile)
     local rate = (on() and not M.steering()) and M.turnInput() or 0;
     if rate ~= 0 and dt > 0 then keyTurn(-rate * dt); end
@@ -1855,7 +1935,7 @@ function M.update()
     -- for a moment: for GRACE seconds that is neither a turn to keep nor a reason to give the camera back.
     -- So may its camera lock (Shift): it outlasts the key by a frame or so.
     local okLock, locked = pcall(function () return autoFollow():GetIsCameraLocked() ~= 0; end);
-    if L.looking or M.strafing() or (okLock and locked) then L.graceUntil = t + GRACE; end
+    if L.looking or L.padTurning or M.strafing() or (okLock and locked) then L.graceUntil = t + GRACE; end
     -- (and in a dialogue XIHQ keeps, the event camera's swing is not a turn to keep either)
     O.adopt = not L.looking and not L.easing and not L.resumeEase and not (L.graceUntil and t < L.graceUntil)
         and not gamestate.event() and not M.lockView.on;   -- (locked on, the game's camera swings to the target)
