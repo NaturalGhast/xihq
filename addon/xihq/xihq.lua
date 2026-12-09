@@ -685,12 +685,15 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
         local p = ffi.cast('uint8_t*', e.data_raw);
         for k = 0, 255 do p[k] = 0; end   -- typing in a window's text box: the character stays put
     end
+    -- "Leave the Mog House?": Enter is its Yes, ahead of XIHQ's binds (Confirm on Enter would act on the target)
+    if e.data_raw and not typingInWindow() then
+        pcall(require('modules.ui.mogexit').keyState, ffi.cast('uint8_t*', e.data_raw));
+    end
     beat.mark('key_state: keys and camera');
     keys.key_state(e);
     beat.mark('key_state: rest');
     if e.data_raw and not typingInWindow() then   -- the Moogle's Storage list: Enter opens XIHQ's bag window
         pcall(require('modules.ui.moogle').keyState, ffi.cast('uint8_t*', e.data_raw));
-        pcall(require('modules.ui.mogexit').keyState, ffi.cast('uint8_t*', e.data_raw));   -- Enter: Yes
         pcall(require('modules.ui.windows.journal').keyState, ffi.cast('uint8_t*', e.data_raw));
     end
     if e.data_raw then

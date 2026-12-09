@@ -25,33 +25,12 @@ M.AGAIN = 15;         -- seconds: a second exit only after this (the first zones
 M.clock = function () return os.clock(); end
 M.inMogHouse = function () return require('modules.targeting.init').inMogHouse(); end
 M.zoning = function () return require('modules.ui.zoning').zoning(); end
----Your position (the game's x, height, y) and target index; nil when unknown.
-M.me = function ()
-    local mm = AshitaCore:GetMemoryManager();
-    local i = mm:GetParty():GetMemberTargetIndex(0);
-    if not i or i == 0 then return nil; end
-    local ent = mm:GetEntity();
-    return ent:GetLocalPositionX(i), ent:GetLocalPositionZ(i), ent:GetLocalPositionY(i), i;
-end
 
-local okFfi, ffi = pcall(require, 'ffi');
-local function f32(t, o, v)
-    if not okFfi then return; end
-    local u = ffi.new('union { float f; uint8_t b[4]; }');
-    u.f = tonumber(v) or 0;
-    for k = 0, 3 do t[o + k + 1] = u.b[k]; end
-end
-
----The packet: header, the line's four characters at 0x04, your position at 0x08, your index at 0x14, the way out
----at 0x16 / 0x17 (0, 0: out into the zone).
+---The packet, as the game makes it (seen in game 2026-12-09: 5E 0C .. .. then the line, the rest zeros): the
+---line's four characters at 0x04; the way out at 0x16 / 0x17 (0, 0: out into the zone).
 function M.packet()
     local t = pkt.new(0x05E, 0x18);
     for k = 1, 4 do t[4 + k] = M.LINE:byte(k); end
-    local ok, x, z, y, i = pcall(M.me);
-    if ok and x then
-        f32(t, 0x08, x); f32(t, 0x0C, z); f32(t, 0x10, y);
-        pkt.u16(t, 0x14, i);
-    end
     return t;
 end
 

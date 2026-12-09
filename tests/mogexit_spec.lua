@@ -24,17 +24,16 @@ local function reset()
     ex.clock = function () return now; end
     ex.inMogHouse = function () return inMog; end
     ex.zoning = function () return zoningNow; end
-    ex.me = function () return 1.5, -2, 3, 0x123; end
     pkt.out = function (id, t) sent[#sent + 1] = { id = id, t = t }; return true; end
 end
 
-test('the packet: 0x05E, 24 bytes, "zmrq", your index, the way out 0 / 0', function ()
+test('the packet as the game makes it: 0x05E, 24 bytes, "zmrq", the rest zeros (the way out 0 / 0)', function ()
     reset();
     local t = ex.packet();
     eq(#t, 0x18, 'size');
     eq(t[1], 0x5E, 'id'); eq(t[2], (0x18 / 4) * 2, 'size in the header');
     eq(string.char(t[5], t[6], t[7], t[8]), 'zmrq', 'the line');
-    eq(t[0x14 + 1] + t[0x15 + 1] * 256, 0x123, 'your index');
+    for k = 9, 0x18 do eq(t[k], 0, ("byte 0x%02X"):format(k - 1)); end
     eq(t[0x16 + 1], 0, 'town'); eq(t[0x17 + 1], 0, 'exit 0: out into the zone');
 end);
 
