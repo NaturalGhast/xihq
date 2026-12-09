@@ -473,6 +473,39 @@ test("pad left / right: the keyboard's Tab filter (LB: the second), doors after 
     _G.AshitaCore = saved;
 end);
 
+test("B in the world: the menu, the pad's cursor, the top window, the target, then the mouse cursor hidden until the mouse moves or clicks", function ()
+    local wire = require('modules.pad.wire');
+    local W = require('modules.ui.widgets');
+    local wm0, cur0 = package.loaded['modules.ui.wm'], package.loaded['modules.ui.cursor'];
+    local wmod, cur = { escape = function () return false; end }, { padHidden = false };
+    package.loaded['modules.ui.wm'], package.loaded['modules.ui.cursor'] = wmod, cur;
+    local nav = require('modules.pad.nav');
+    local target, taps, windows = 5, {}, 1;
+    wire.with({ targeting = { current = function () return target; end },
+        keys = { tap = function (k) taps[#taps + 1] = k; target = 0; end } });
+    local esc0, menu0, vc0 = wmod.escape, W.menu, pad.vcursor;
+    wmod.escape = function ()
+        if W.menu then W.menu = nil; return true; end
+        if windows > 0 then windows = windows - 1; return true; end
+        return false;
+    end
+    local vcOn = true;
+    pad.vcursor = { on = true, toggle = function (v) vcOn = v == true; pad.vcursor.on = vcOn; end };
+    W.menu = { world = true };
+    eq(wire.cancel(), 'menu');
+    eq(wire.cancel(), 'cursor', "the pad's cursor off"); eq(vcOn, false);
+    eq(wire.cancel(), 'window');
+    eq(wire.cancel(), 'target'); eq(#taps, 1, 'Esc for the target');
+    cur.padHidden = false;
+    eq(wire.cancel(), 'hidden'); eq(cur.padHidden, true, 'nothing left: the cursor hidden');
+    nav.mouseSeen(0x200, 100, 100); nav.mouseSeen(0x200, 102, 101);
+    eq(cur.padHidden, true, 'a nudge: still hidden');
+    nav.mouseSeen(0x200, 140, 120); eq(cur.padHidden, false, 'a real move: back');
+    cur.padHidden = true; nav.mouseSeen(0x201, 140, 120); eq(cur.padHidden, false, 'a click: back');
+    W.menu, pad.vcursor = menu0, vc0;
+    package.loaded['modules.ui.wm'], package.loaded['modules.ui.cursor'] = wm0, cur0;
+end);
+
 test('a target check: changed only when another one is targeted', function ()
     local td = require('modules.testdrive.init');
     local idx = 0;

@@ -214,6 +214,7 @@ M.fix = false;            -- Windows' cursor to be shown again (count up to 0) a
 M.HIDDEN_FIX = 0.3;       -- seconds hidden with nothing of XIHQ's drawn before it is shown again
 M.REHIDE = 1.0;           -- seconds: hidden again this soon after being shown, it is the game hiding it on purpose
 M.gameHides = false;      -- the game hides it (following, auto-run): left hidden until seen shown again
+M.padHidden = false;      -- the pad's B hid it (nothing left to cancel): until the mouse moves or clicks
 
 local function inFront()
     if not M.sys.front then return true; end
@@ -294,7 +295,7 @@ function M.drawing() return M.want == true; end
 ---Windows' cursor shown now, whatever hid it (/xihq unstick; unload). Also at the next mouse message, which
 ---is on the window's thread whatever thread this runs on.
 function M.restore()
-    M.want, M.fix, M.fixNext = false, true, true;
+    M.want, M.fix, M.fixNext, M.padHidden = false, true, true, false;
     M.hidSince = nil;
     if sameThread() then M.apply(); end
 end
@@ -774,6 +775,15 @@ frame = function (S)
         local io = imgui.GetIO();
         if io then io.MouseDrawCursor = M.imguiCursorWanted(); end
     end
+    if M.padHidden and inFront() then
+        -- B with nothing left to cancel (modules/pad/wire): no cursor, Windows' or XIHQ's or ImGui's, until the mouse
+        -- moves or clicks (modules/pad/nav mouseSeen)
+        setKind(nil, nil, 'hidden by the pad');
+        local io = imgui.GetIO();
+        if io and io.MouseDrawCursor then io.MouseDrawCursor = false; M.tookImgui = true; end
+        hideOs();
+        return;
+    end
     if asked(S) then setKind(nil, nil, 'a XIHQ control'); return; end
     M.saidAsked(nil);
     if not inFront() then
@@ -822,6 +832,7 @@ end
 
 ---XIHQ going (unload) or off: Windows' cursor back.
 function M.unload()
+    M.padHidden = false;
     setKind(nil, nil, 'unload');
     M.release();
     M.apply();   -- now, whatever the thread: no mouse message comes after

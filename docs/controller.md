@@ -50,7 +50,7 @@ game's camera.
 | Button | What it does |
 |---|---|
 | **A** (Cross) | Nothing targeted: target the nearest. An enemy: attack. Anyone else: talk or act. Yourself: your menu |
-| **B** (Circle) | Close the top window, else clear the target |
+| **B** (Circle) | Back out of the top thing: a menu, the pad's cursor, the top window, the target. With nothing left, hide the mouse cursor (it's back when the mouse moves or clicks) |
 | **X** (Square) | Your target's menu, beside its name (X again closes it); with no target, the Map |
 | **Y** (Triangle) | Jump |
 | **D-pad left / right** | Previous / next target on screen, from Tab's filter (**Settings > Party & Targeting**), nearest first (doors last) |

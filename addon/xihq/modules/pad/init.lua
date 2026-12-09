@@ -438,6 +438,8 @@ function M.tick()
     if ctx ~= 'off' then
         if pressed.r3 and b.l1 then
             vc.toggle();
+            local cur = package.loaded['modules.ui.cursor'];
+            if cur and vc.on then cur.padHidden = false; end   -- (the pad's cursor shows)
             pressed.r3, L.used.l1, L.vcChord = nil, true, true;
             if M.nav and M.nav.shoulder then M.nav.shoulder.l1 = false; end
         end

@@ -122,9 +122,20 @@ function M.confirm()
 end
 
 ---Cancel: closes a XIHQ window, else untargets (the game's Esc, as XIHQ handles the keyboard's).
+---B in the world, each press the top thing: a menu (the target's, a dropdown), HUD focus (Select), the pad's
+---cursor, the top window, the target; with nothing left, the mouse cursor hidden until the mouse moves or clicks
+---(modules/ui/cursor: padHidden, its one owner).
+M.hudFocusOff = nil;   -- (set by HUD focus: true when it was on and is now off)
 function M.cancel()
-    if wm().escape() then return; end
-    if o.targeting.current() ~= 0 then o.keys.tap(DIK_ESC, 2); end
+    local W = require('modules.ui.widgets');
+    if (W.menu or W.drop) and wm().escape() then return 'menu'; end
+    if M.hudFocusOff and M.hudFocusOff() then return 'focus'; end
+    if pad.vcursor and pad.vcursor.on then pad.vcursor.toggle(false); return 'cursor'; end
+    if wm().escape() then return 'window'; end
+    if o.targeting.current() ~= 0 then o.keys.tap(DIK_ESC, 2); return 'target'; end
+    local okC, cur = pcall(require, 'modules.ui.cursor');
+    if okC then cur.padHidden = true; end
+    return 'hidden';
 end
 
 ---X: on a target, its menu; with none, the Map.

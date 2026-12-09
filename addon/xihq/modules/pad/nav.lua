@@ -232,9 +232,13 @@ function M.mouseSeen(msg, x, y)
     local okP, pad = pcall(require, 'modules.pad.init');
     if okP and pad.vcursor and pad.vcursor.on then return; end   -- the pad's own cursor: still the pad
     msg = tonumber(msg);
-    if MOUSE_BUTTONS[msg] then M.touched(); return; end
+    local cur = package.loaded['modules.ui.cursor'];   -- (hidden by B: back at a click or a real move)
+    if MOUSE_BUTTONS[msg] then M.touched(); if cur then cur.padHidden = false; end return; end
     if msg ~= 0x200 or not tonumber(x) or not tonumber(y) then return; end
-    if lastXY and (math.abs(x - lastXY[1]) + math.abs(y - lastXY[2])) > 6 then M.touched(); end
+    if lastXY and (math.abs(x - lastXY[1]) + math.abs(y - lastXY[2])) > 6 then
+        M.touched();
+        if cur then cur.padHidden = false; end
+    end
     lastXY = { x, y };
 end
 
