@@ -15,7 +15,6 @@ M.items, M.last = {}, {};   -- this frame's elements and last frame's: { id, x, 
 M.sel = nil;                -- the focused element (its place as last drawn)
 M.frameNo = 0;
 M.clickNow, M.rightNow = false, false;
-M.STICK_DEAD = 0.5;
 M.REPEAT_WAIT, M.REPEAT_EVERY = 0.40, 0.14;
 
 M.sys = {
@@ -80,7 +79,6 @@ function M.rect()
 end
 
 local DIRS = { up = true, down = true, left = true, right = true };
-local STICK = { { 'lx', -1, 'left' }, { 'lx', 1, 'right' }, { 'ly', 1, 'up' }, { 'ly', -1, 'down' } };
 
 ---Every frame it's on (the pad's tick, in the world): b, ax the pad's state; pressed this frame. Returns what
 ---leaves it: 'select' / 'b' / 'start', or nil.
@@ -102,10 +100,7 @@ function M.frame(b, ax, pressed)
     if pressed.start then M.toggle(false); return 'start'; end
     -- a direction (held: again after a wait)
     local dir;
-    for n in pairs(DIRS) do if b[n] then dir = n; end end
-    if not dir then
-        for _, st in ipairs(STICK) do if (ax[st[1]] or 0) * st[2] > M.STICK_DEAD then dir = st[3]; end end
-    end
+    for n in pairs(DIRS) do if b[n] then dir = n; end end   -- (the D-pad: the left stick still walks)
     local now = M.sys.now();
     if not dir then heldDir = nil; return nil; end
     if heldDir and heldDir.dir == dir and now < heldDir.nextAt then return nil; end

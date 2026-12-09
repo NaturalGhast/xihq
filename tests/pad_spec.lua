@@ -622,7 +622,7 @@ test('a slider under the pad: left / right step it, held faster; elsewhere they 
     t = 1.1; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(v, 0, 10, 1), v, 'held: waits');
     t = 1.4; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(v, 0, 10, 1), 7, 'then again');
     t = 3; nav.frame({ right = true }, {}, {}, {}); eq(W.nudge(100, 0, 255, 1), 106, 'held long: faster');
-    t = 3.1; nav.frame({}, { lx = -1 }, {}, {}); eq(W.nudge(0, 0, 255, 1), 0, 'the stick, at the end');
+    t = 3.1; nav.frame({}, { lx = -1 }, {}, {}); eq(W.nudge(9, 0, 255, 1), 9, 'the left stick: never the slider (it walks)');
     focused = false; nav.frame({}, {}, {}, {}); eq(W.nudge(4, 0, 10, 1), 4); eq(nav.holdLR, false, 'not on it');
     nav.leave(); nav.away();
     package.loaded['imgui'] = realImgui;
@@ -1105,6 +1105,32 @@ test("the HUD's places by input: the pad's kept apart from the mouse's, put back
     fakeWm.S.pad.hud_own = false; using = true; hm.frame(); eq(states.party.x, 10, 'off: one layout'); eq(hm.tag(), nil);
     package.loaded['modules.ui.wm'], package.loaded['modules.ui.hudlayout'] = savedWm, savedHl;
     package.loaded['modules.ui.hudmode'] = nil;
+end);
+
+test("the left stick is never the windows': with a window focused it doesn't move the hand (nor a slider, nor HUD focus) and still reaches the game; the D-pad does move it", function ()
+    local nav = require('modules.pad.nav');
+    nav.last = { { id = 'a', x = 0, y = 0, w = 100, h = 30, focused = true }, { id = 'b', x = 0, y = 40, w = 100, h = 30 } };
+    nav.items = nav.last;
+    nav.focusTo = nil;
+    nav.frame({}, { lx = 0, ly = -1 }, {}, {});   -- the left stick down, full
+    eq(nav.focusTo, nil, 'the stick: the hand stays');
+    nav.items = { { id = 'a', x = 0, y = 0, w = 100, h = 30, focused = true }, { id = 'b', x = 0, y = 40, w = 100, h = 30 } };
+    nav.frame({}, { lx = 1 }, {}, {}); eq(nav.nudge, 0, 'nor steps a slider');
+    nav.items = { { id = 'a', x = 0, y = 0, w = 100, h = 30, focused = true }, { id = 'b', x = 0, y = 40, w = 100, h = 30 } };
+    nav.frame({ down = true }, {}, { down = true }, {}); eq(nav.focusTo, 'b', 'the D-pad does');
+    nav.focusTo = nil;
+    local hf = require('modules.pad.hudfocus');
+    if hf.frame then
+        local was = hf.sel;
+        pcall(hf.frame, {}, { ly = -1 }, {});
+        eq(hf.sel, was, 'HUD focus: the stick leaves it be');
+    end
+    -- and the game keeps it: in the windows the left stick isn't taken (the right still is)
+    local ctx0, on0 = pad.context, pad.on;
+    pad.context, pad.on = 'windows', true;
+    local hide, sticks, right = pad.hidden();
+    eq(sticks, false, "the left stick: the game's (it walks)"); eq(right, true, 'the right: kept'); eq(hide.a, true, "buttons: the windows'");
+    pad.context, pad.on = ctx0, on0;
 end);
 
 test("settings levels: inside a page the D-pad stays in it (up from the first row: nowhere, left / right never to the list); the categories and their pages each a level of their own; B steps back out", function ()

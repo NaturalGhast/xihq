@@ -147,7 +147,8 @@ function M.hidden()
         local okC, cam = pcall(M.cameraTakes);
         return all, false, M.vcursor.on == true or (okC and cam == true) or L.lbStick == true;
     end
-    return all, true, true;   -- windows (XIHQ's), game (the pad is the keyboard there)
+    if c == 'windows' then return all, false, true; end   -- XIHQ's windows: the left stick still walks (as XIV's)
+    return all, true, true;   -- game (the pad is the keyboard there)
 end
 
 ---The right stick turned over on axis 'x' (left / right) or 'y' (up / down) for the game's camera, so it goes as

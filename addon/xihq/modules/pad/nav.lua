@@ -42,9 +42,7 @@ local KEY = {
     a = 'ImGuiKey_Space', up = 'ImGuiKey_UpArrow', down = 'ImGuiKey_DownArrow',
     left = 'ImGuiKey_LeftArrow', right = 'ImGuiKey_RightArrow',
 };
--- the left stick as the D-pad: { axis, sign, the D-pad's button }
-local STICK = { { 'lx', -1, 'left' }, { 'lx', 1, 'right' }, { 'ly', 1, 'up' }, { 'ly', -1, 'down' } };
-M.STICK_DEAD = 0.5;
+-- (the left stick is never the windows': it walks, as XIV's, with a window open; the D-pad moves the hand)
 
 local fed = {};        -- ImGui key name -> down / value fed last
 local saved;           -- io's flags before
@@ -156,8 +154,7 @@ local nudgeAt;   -- { dir, t0, nextAt } while left / right is held on a slider
 -- On a slider (W.nudge marked it last frame) left / right step its value: M.nudge -1 / 0 / 1 this frame.
 local function nudging(lr, b, ax)
     M.nudge, M.nudgeFast = 0, false;
-    local lx = ax.lx or 0;
-    local dir = (b.right or lx > 0.5) and 1 or ((b.left or lx < -0.5) and -1 or 0);
+    local dir = b.right and 1 or (b.left and -1 or 0);   -- (the D-pad's: never the left stick)
     if not lr or dir == 0 then nudgeAt = nil; return; end
     local now = M.sys.now();
     if not nudgeAt or nudgeAt.dir ~= dir then
@@ -327,7 +324,6 @@ function M.frame(b, ax, pressed, released)
     nudging(lr, b, ax);
     local held = {};
     for n in pairs(KEY) do held[n] = b[n]; end
-    for _, s in ipairs(STICK) do if (ax[s[1]] or 0) * s[2] > M.STICK_DEAD then held[s[3]] = true; end end
     if lr then held.left, held.right = nil, nil; end
     if next(pressed) or next(held) then M.padAt = M.sys.now(); end
     local tabsShown = M.tabsAt ~= nil and M.tabsAt == M.frameNo;   -- the window with the focus drew tabs last frame

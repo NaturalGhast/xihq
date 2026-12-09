@@ -79,7 +79,7 @@ L1's tap fires on letting go, and only when nothing else was pressed or pushed w
 ## HUD focus
 
 **Select** in the world puts the hand on the HUD: the Duty List, the minimap, the Treasure Pool, the party
-list, the Main Menu bar, the target, the hotbars. The D-pad or the left stick moves it to the nearest element
+list, the Main Menu bar, the target, the hotbars. The D-pad moves it to the nearest element
 that way. **A** clicks it, as the mouse would (a party member: target them), and **X** right-clicks it (its menu,
 where it has one). The pill under it says what they do, and tooltips show beside it. **Select**, **B** or the
 mouse leaves; **Start** leaves to the Main Menu.
@@ -104,7 +104,7 @@ click and **X** a right click, held for as long as the button is. The camera doe
 
 | Button | What it does |
 |---|---|
-| **D-pad / left stick** | Move from button to button |
+| **D-pad** | Move from button to button (the left stick still moves you) |
 | **A** | Press it (a click). On an item: its menu |
 | **X** | Its menu (a right-click); on an action, set it to the cross hotbar |
 | **Y** | Use or equip (a double-click); on an action, its menu |
