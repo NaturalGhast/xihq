@@ -1902,16 +1902,17 @@ test("the expanded holds and the WXHB show half of a set (set 8's to start), or 
     xbar.S.xb_src, xbar.S.xb_wx_buttons = nil, nil; xbar.setSet(1);
 end);
 
-test("the button hints sit on XIV's OperationGuide (its rounded quarter four times mirrored, the flat part stretched, its soft edge outside); not imported: the drawn pill", function ()
+test("the button hints sit on XIV's OperationGuide (one whole pill: its ends, its flat middle stretched, its soft edge outside); not imported: the drawn pill", function ()
     local ov = require('modules.pad.overlay');
     local imgs, rects = {}, 0;
     local dl = { AddImage = function (_, tex, p0, p1, uv0, uv1) imgs[#imgs + 1] = { p0, p1, uv0, uv1 }; end,
         AddRectFilled = function () rects = rects + 1; end, AddRect = function () end };
     local tex = { ptr = 7 };
-    local theme = { raw = function (ref) if ref[1] == 'OperationGuide' then return tex, 0, 0, 60 / 128, 28 / 64, 60, 28; end end,
+    local U1, V1 = 120 / 128, 56 / 64;   -- (the part: the whole pill, hi-res, in a 128 x 64 texture)
+    local theme = { raw = function (ref) if ref[1] == 'OperationGuide' then return tex, 0, 0, U1, V1, 60, 28; end end,
         white = function () return 0xFFFFFFFF; end };
     eq(ov.guide(dl, 100, 200, 300, 228, theme), 'xiv');
-    eq(#imgs, 6, 'left curve, flat, right curve; top and bottom');
+    eq(#imgs, 3, 'left end, flat middle, right end: once, not mirrored quarters');
     local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge;
     for _, it in ipairs(imgs) do
         x0, y0 = math.min(x0, it[1][1], it[2][1]), math.min(y0, it[1][2], it[2][2]);
@@ -1919,16 +1920,20 @@ test("the button hints sit on XIV's OperationGuide (its rounded quarter four tim
     end
     eq(x0 < 100 and x1 > 300 and y0 < 200 and y1 > 228, true, 'the soft edge outside the box');
     eq(math.abs((x0 + x1) / 2 - 200) < 0.01 and math.abs((y0 + y1) / 2 - 214) < 0.01, true, 'centred on it');
-    eq(imgs[3][3][1] > imgs[3][4][1], true, 'the right end: the left mirrored');
-    eq(imgs[4][3][2] > imgs[4][4][2], true, 'the foot: the top upside down');
+    eq(imgs[1][3][1], 0, 'the left end from its left'); eq(imgs[3][4][1], U1, 'the right end from its right');
+    eq(imgs[1][4][1], imgs[2][3][1], 'the middle goes on from the left end'); eq(imgs[2][4][1], imgs[3][3][1], 'to the right one');
     for _, it in ipairs(imgs) do
-        eq(math.max(it[3][1], it[4][1]) < 60 / 128, true, "never its last column (the texture's next isn't its)");
-        eq(math.max(it[3][2], it[4][2]) < 28 / 64, true, 'nor its last row');
+        eq(it[3][2], 0, 'its whole height'); eq(it[4][2], V1);
+        eq(it[1][2] < 200 and it[2][2] > 228, true, 'top to foot over the box');
+        eq(math.max(it[3][1], it[4][1]) <= U1, true, 'never past the part');
     end
-    -- short: the two curves meet, no flat part
+    -- the body (inside the soft edge) is the box's height: the soft edge 5 of its 28 above and below
+    local k = 28 / (28 - 10);
+    eq(math.abs(imgs[1][1][2] - (200 - 5 * k)) < 0.01, true, 'the soft edge above');
+    -- short: the two ends meet, no flat part
     imgs = {};
     ov.guide(dl, 100, 200, 110, 228, theme);
-    eq(#imgs, 4, 'no flat part');
+    eq(#imgs, 2, 'no flat part');
     -- not imported
     theme.raw = function () return nil; end
     eq(ov.guide(dl, 100, 200, 300, 228, theme), nil);
@@ -1938,10 +1943,63 @@ test("the button hints sit on XIV's OperationGuide (its rounded quarter four tim
     local face0 = ov.face; ov.face = function () end
     ov.pill(dl, 200, 300, { { 'a', 'Select' } }, 'xbox', theme, W);
     eq(rects, 1, 'not imported: drawn'); eq(#imgs, 0);
-    theme.raw = function (ref) if ref[1] == 'OperationGuide' then return tex, 0, 0, 60 / 128, 28 / 64, 60, 28; end end
+    theme.raw = function (ref) if ref[1] == 'OperationGuide' then return tex, 0, 0, U1, V1, 60, 28; end end
     ov.pill(dl, 200, 300, { { 'a', 'Select' } }, 'xbox', theme, W);
-    eq(rects, 1, "imported: XIV's"); eq(#imgs, 6);
+    eq(rects, 1, "imported: XIV's"); eq(#imgs, 3);
     ov.face = face0;
+end);
+
+test("an open menu or list: the pad's hints and hand never draw over it; the pad in it: its hints under it", function ()
+    local ov = require('modules.pad.overlay');
+    local navStub = { here = true, padActive = function () return true; end, frameNo = 5,
+        windows = function () return { 'inventory' }; end, offers = { a = { frame = 5, label = 'Select' } } };
+    local wmStub = { frames = 9, framedAt = { inventory = { 100, 100, 500, 600 } }, closeAt = { inventory = { 470, 104, 24 } } };
+    local Wst = { measure = function (t) return #(t or '') * 7, 14; end, text = function () end };
+    local saved = { nav = package.loaded['modules.pad.nav'], wm = package.loaded['modules.ui.wm'], W = package.loaded['modules.ui.widgets'],
+        pad = package.loaded['modules.pad.init'], pill = ov.pill, hand = ov.hand, frame = ov.frame, face = ov.face, fam = ov.family };
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.wm'] = navStub, wmStub;
+    package.loaded['modules.ui.widgets'], package.loaded['modules.pad.init'] = Wst, { context = 'windows' };
+    local pills, hands, faces;
+    ov.pill = function (_, cx, cy) pills[#pills + 1] = { cx, cy }; end
+    ov.hand = function () hands = hands + 1; end
+    ov.frame = function () end
+    ov.face = function () faces = faces + 1; end
+    ov.family = function () return 'xbox'; end
+    local dl = setmetatable({}, { __index = function () return function () end; end });
+    local function draw() pills, hands, faces = {}, 0, 0; ov.draw(dl, 1); end
+    local ok, err = pcall(function ()
+        -- no popup: the pill on the window's bottom edge, B on its close button, the hand on the item
+        navStub.focusRect = { x = 120, y = 400, w = 100, h = 32, frame = 5, drawn = 9 };
+        draw();
+        eq(#pills, 1); eq(pills[1][2], 600, "on the window's edge"); eq(faces, 1, 'B'); eq(hands, 1);
+        -- a menu (opened by the mouse) over the pill's place and the item: neither drawn over it
+        Wst.menu = { drawnAt = { 200, 380, 160, 260 } };
+        draw();
+        eq(#pills, 0, 'the pill kept off the menu'); eq(hands, 0, 'no hand on the item under it');
+        -- one clear of them: both drawn
+        Wst.menu.drawnAt = { 700, 100, 160, 200 };
+        draw();
+        eq(#pills, 1); eq(hands, 1);
+        -- over the close button: no B there
+        Wst.menu.drawnAt = { 440, 90, 160, 100 };
+        draw();
+        eq(faces, 0, 'B kept off it');
+        -- the pad in the menu (its row): the hand on the row, the hints just under the menu
+        Wst.menu.drawnAt = { 200, 380, 160, 260 };
+        navStub.focusRect = { x = 204, y = 420, w = 152, h = 28, frame = 5, drawn = 9 };
+        draw();
+        eq(hands, 1, "the row's hand"); eq(#pills, 1);
+        eq(pills[1][1], 280, 'centred under the menu'); eq(pills[1][2] > 640, true, 'below its foot, not over it');
+        -- a dropdown's list counts too
+        Wst.menu = nil; Wst.drop = { drawnAt = { 200, 380, 160, 260 } };
+        navStub.focusRect = { x = 120, y = 400, w = 100, h = 32, frame = 5, drawn = 9 };
+        draw();
+        eq(#pills, 0); eq(hands, 0);
+    end);
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.wm'] = saved.nav, saved.wm;
+    package.loaded['modules.ui.widgets'], package.loaded['modules.pad.init'] = saved.W, saved.pad;
+    ov.pill, ov.hand, ov.frame, ov.face, ov.family = saved.pill, saved.hand, saved.frame, saved.face, saved.fam;
+    eq(ok, true, tostring(err));
 end);
 
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; tooltips beside the window", function ()

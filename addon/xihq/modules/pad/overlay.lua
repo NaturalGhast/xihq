@@ -180,12 +180,12 @@ function M.offers(nav)
 end
 
 ---The pill: badges and their names, centred on cx at cy (the window's bottom edge). Returns its width.
--- XIV's button guide's backing (OperationGuide): a quarter of a dark rounded pill, its top-left (60 x 28), drawn
--- four times mirrored, its flat part stretched. Its soft edge, GUIDE_IN (left, top, its own pixels), falls outside
--- the box; GUIDE_CAP: the width of its curve.
+-- XIV's button guide's backing (OperationGuide, 60 x 28 at 100%): a whole dark rounded pill, its soft edge round
+-- it. Drawn as its left end, its flat middle stretched, its right end. GUIDE_IN (left and right, top and bottom,
+-- at 100%): the soft edge, outside the box; GUIDE_CAP: each end's width (its curve and soft edge).
 M.GUIDE = { 'OperationGuide', 1, 1 };
-M.GUIDE_IN = { 10, 8 };
-M.GUIDE_CAP = 30;
+M.GUIDE_IN = { 4, 5 };
+M.GUIDE_CAP = 12;
 
 ---XIV's backing for a button guide over x0, y0 .. x1, y1 (its dark body there, the soft edge round it). 'xiv'
 ---when drawn, nil when not imported (draw something else).
@@ -194,33 +194,33 @@ function M.guide(dl, x0, y0, x1, y1, theme)
     local tex, u0, v0, u1, v1, pw, ph = theme.raw(M.GUIDE);
     if not tex then return nil; end
     pw, ph = tonumber(pw) or 60, tonumber(ph) or 28;
-    local du, dv = (u1 - u0) / pw, (v1 - v0) / ph;
-    local vEnd = v1 - dv;   -- (a row short of its foot: the texture's next row isn't its)
-    local k = ((y1 - y0) / 2) / (ph - 1 - M.GUIDE_IN[2]);
+    local du = (u1 - u0) / pw;
+    local k = (y1 - y0) / (ph - 2 * M.GUIDE_IN[2]);   -- its body (inside the soft edge) as tall as the box
     local X0, Y0 = x0 - M.GUIDE_IN[1] * k, y0 - M.GUIDE_IN[2] * k;
     local X1, Y1 = x1 + M.GUIDE_IN[1] * k, y1 + M.GUIDE_IN[2] * k;
-    local cy = (Y0 + Y1) / 2;
     local cw = math.min(M.GUIDE_CAP * k, (X1 - X0) / 2);
-    local uc = u0 + (cw / k) * du;           -- the curve's end
-    local um = u0 + (pw - 2) * du;           -- the flat part (short of its right edge, as its foot)
+    local uL, uR = u0 + (cw / k) * du, u1 - (cw / k) * du;   -- where its ends stop
     local col = theme.white and theme.white() or 0xFFFFFFFF;
-    for half = 1, 2 do
-        local ya, yb, va, vb = Y0, cy, v0, vEnd;
-        if half == 2 then ya, yb, va, vb = cy, Y1, vEnd, v0; end
-        dl:AddImage(tex.ptr, { X0, ya }, { X0 + cw, yb }, { u0, va }, { uc, vb }, col);
-        if X1 - cw > X0 + cw then dl:AddImage(tex.ptr, { X0 + cw, ya }, { X1 - cw, yb }, { uc, va }, { um, vb }, col); end
-        dl:AddImage(tex.ptr, { X1 - cw, ya }, { X1, yb }, { uc, va }, { u0, vb }, col);
-    end
+    dl:AddImage(tex.ptr, { X0, Y0 }, { X0 + cw, Y1 }, { u0, v0 }, { uL, v1 }, col);
+    if X1 - cw > X0 + cw then dl:AddImage(tex.ptr, { X0 + cw, Y0 }, { X1 - cw, Y1 }, { uL, v0 }, { uR, v1 }, col); end
+    dl:AddImage(tex.ptr, { X1 - cw, Y0 }, { X1, Y1 }, { uR, v0 }, { u1, v1 }, col);
     return 'xiv';
+end
+
+---The pill's size: w, h.
+function M.pillSize(list, theme, W)
+    local s = theme.s or 1;
+    local r, gap, padX = 10 * s, 14 * s, 10 * s;
+    local w = padX * 2 - gap;
+    for _, it in ipairs(list) do w = w + r * 2 + 6 * s + W.measure(it[2], 13) + gap; end
+    return w, r * 2 + 8 * s;
 end
 
 function M.pill(dl, cx, cy, list, fam, theme, W)
     if #list == 0 then return 0; end
     local s = theme.s or 1;
     local r, gap, padX = 10 * s, 14 * s, 10 * s;
-    local w = padX * 2 - gap;
-    for _, it in ipairs(list) do w = w + r * 2 + 6 * s + W.measure(it[2], 13) + gap; end
-    local h = r * 2 + 8 * s;
+    local w, h = M.pillSize(list, theme, W);
     local x0 = cx - w / 2;
     if not M.guide(dl, x0, cy - h / 2, x0 + w, cy + h / 2, theme) then   -- (not imported: drawn)
         dl:AddRectFilled({ x0, cy - h / 2 }, { x0 + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.92), h / 2);
@@ -244,6 +244,28 @@ function M.slide(from, to, dt)
     local d = math.abs(to[1] - from[1]) + math.abs(to[2] - from[2]);
     if d > 600 then return { to[1], to[2] }; end   -- (far: another window; no slide across the screen)
     return { from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k };
+end
+
+---The popups open over the windows this frame (a menu, a dropdown's list): { { x0, y0, x1, y1 } }. The overlay
+---is drawn over everything, so what it draws keeps off them (but for the pad's place in one).
+function M.popups()
+    local W = package.loaded['modules.ui.widgets'];
+    local out = {};
+    if type(W) ~= 'table' then return out; end
+    for _, k in ipairs({ 'menu', 'drop' }) do
+        local p = rawget(W, k);
+        local r = type(p) == 'table' and p.drawnAt;
+        if type(r) == 'table' and tonumber(r[3]) then out[#out + 1] = { r[1], r[2], r[1] + r[3], r[2] + r[4] }; end
+    end
+    return out;
+end
+
+---The popup a box (x0, y0, x1, y1) overlaps, or nil.
+function M.covers(pops, x0, y0, x1, y1)
+    for _, b in ipairs(pops) do
+        if x0 < b[3] and x1 > b[1] and y0 < b[4] and y1 > b[2] then return b; end
+    end
+    return nil;
 end
 
 local lastT;
@@ -276,18 +298,32 @@ function M.draw(dl, now)
     local top = wins[#wins];
     if top == 'padmenu' then hand, lastT = nil, nil; return; end   -- (its own look)
     local rect = top and wm.framedAt and wm.framedAt[top];
-    if rect then
+    local f = nav.focusRect;
+    local pops = M.popups();
+    local fNow = f and f.frame == frame and f.drawn == wm.frames;
+    -- the pad in a popup (its row): its hints under it, not on the window's edge
+    local inPop = fNow and M.covers(pops, f.x + f.w / 2, f.y + f.h / 2, f.x + f.w / 2 + 1, f.y + f.h / 2 + 1);
+    if inPop then
+        local list = M.offers(nav);
+        local _, ph = M.pillSize(list, theme, W);
+        M.pill(dl, (inPop[1] + inPop[3]) / 2, inPop[4] + ph / 2 + 4 * s, list, fam, theme, W);
+    elseif rect then
         -- B on the close button
         local c = wm.closeAt and wm.closeAt[top];
-        if c then M.face(dl, c[1] + 2 * s, c[2] + c[3] - 2 * s, 9 * s, 'b', fam, theme, W); end
+        local r = 9 * s;
+        local bx, by = c and c[1] + 2 * s, c and c[2] + c[3] - 2 * s;
+        if c and not M.covers(pops, bx - r, by - r, bx + r, by + r) then M.face(dl, bx, by, r, 'b', fam, theme, W); end
         -- the pill on the bottom edge
-        M.pill(dl, (rect[1] + rect[3]) / 2, rect[4], M.offers(nav), fam, theme, W);
+        local list = M.offers(nav);
+        local pw, ph = M.pillSize(list, theme, W);
+        local cx, cy = (rect[1] + rect[3]) / 2, rect[4];
+        if not M.covers(pops, cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2) then M.pill(dl, cx, cy, list, fam, theme, W); end
     end
-    -- the hand at the element
-    local f = nav.focusRect;
+    -- the hand at the element (not one under a popup)
     local padm = package.loaded['modules.pad.init'];
     local inWins = not padm or padm.context == 'windows';
-    if f and f.frame == frame and f.drawn == wm.frames and inWins then   -- (drawn this frame, the pad in the windows)
+    local hidden = fNow and not inPop and M.covers(pops, f.x - 30 * s, f.y, f.x + f.w, f.y + f.h);
+    if fNow and inWins and not hidden then   -- (drawn this frame, the pad in the windows)
         local h = math.max(18 * s, math.min(30 * s, f.h * 0.9));
         local to = { f.x + 4 * s, f.y + f.h / 2 };
         local dt = lastT and math.max(0, now - lastT) or 1;
