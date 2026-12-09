@@ -649,6 +649,29 @@ test("the live game's lists: away from a counter, the game's menu opened as ahgo
     G.remote = nil;
 end);
 
+test("the live game's lists: the hidden auction menus on no layer too (no draw hook needed), each back as it closes", function ()
+    local G, m = client();
+    G.active, G.left, G.goal, G.closing, G.wait, G.covered = false, false, nil, nil, 0, nil;
+    m.open = {};
+    local a1 = m.show('auc1');
+    local a2 = m.show('auc2');
+    local other = m.show('inventor');
+    m.w8(a1 + 0x60, 2); m.w8(a2 + 0x60, 3); m.w8(other + 0x60, 4);
+    G.opened();
+    m.run(1);
+    eq(m.bytes[a1 + 0x60], 0xFF, 'auc1 not drawn'); eq(m.bytes[a2 + 0x60], 0xFF, 'auc2 not drawn');
+    eq(m.bytes[other + 0x60], 4, 'another menu: untouched');
+    G.close();   -- XIHQ's window closed: still not drawn until each closes (the tick: want = not given back)
+    G.coverInfo(not G.left);
+    eq(m.bytes[a1 + 0x60], 0xFF, 'closing: still hidden');
+    m.w8(a2 + 0x6E, 1);   -- auc2 closing: drawn, so its close can finish
+    G.coverInfo(true);
+    eq(m.bytes[a2 + 0x60], 3, 'closing: its own layer'); eq(m.bytes[a1 + 0x60], 0xFF);
+    G.coverInfo(false);   -- XIHQ unloaded
+    eq(m.bytes[a1 + 0x60], 2, 'unloaded: its own layer'); eq(G.covered, nil);
+    G.active, G.left, G.closing = false, false, nil;
+end);
+
 test("the live game's own menu from anywhere (item data unreadable): shown as it is, its check put back as it closes", function ()
     local G, m = client();
     G.active, G.left, G.goal, G.closing, G.wait, G.remote = false, false, nil, nil, 0, nil;

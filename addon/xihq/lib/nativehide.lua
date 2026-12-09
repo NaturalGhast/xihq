@@ -43,6 +43,8 @@ M.OLD_SLOTS = { 8 };       -- slot counts of earlier versions, for a stub one of
 M.SIG_DRAW = '83EC24535556578BE9E8????????668B455633FF663BC77E??48668945' ..
     '56A1????????8A484884C974??39680874??F64534400F84';
 M.DRAW_HOOK, M.DRAW_SKIP = 0x1E, 0x33;
+-- The same, left hooked by an earlier load (+0x1E "call stub" instead): found again and taken over (setupDraw).
+M.SIG_DRAW_HOOKED = M.SIG_DRAW:sub(1, 2 * M.DRAW_HOOK) .. 'E8' .. M.SIG_DRAW:sub(2 * M.DRAW_HOOK + 3);
 -- The end of the line draw: "test al, al / je" over the arrow; +0xA is the je.
 M.SIG_ARROW = '5F8A4424345E5D5B84C0743B8B44242C85C07415';
 M.ARROW_JE = 0xA;
@@ -138,6 +140,7 @@ end
 
 local function setupDraw()
     local ok, f = pcall(M.find, M.SIG_DRAW);
+    if not ok or not f or f == 0 then ok, f = pcall(M.find, M.SIG_DRAW_HOOKED); end   -- (left hooked)
     if not ok or not f or f == 0 then miss('menus', 'nativehide: menu draw NOT found'); return; end
     local hook = f + M.DRAW_HOOK;
     local je = f + M.DRAW_SKIP;

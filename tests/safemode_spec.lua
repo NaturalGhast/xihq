@@ -272,6 +272,24 @@ test('nativehide: another game build, one line for all its parts, nothing writte
     eq(hide.draw, nil);
 end);
 
+test('nativehide: a menu draw left hooked by an earlier load is looked for too (its call where the mov was)', function ()
+    fresh();
+    local asked = {};
+    hide.find = function (sig) asked[#asked + 1] = sig; return 0; end
+    hide.patchesAllowed = function () return true; end
+    hide.mismatch = function () end
+    hide.ready = nil;
+    hide.setup();
+    local h, d = hide.SIG_DRAW_HOOKED, hide.SIG_DRAW;
+    eq(#h, #d);
+    eq(h:sub(2 * hide.DRAW_HOOK + 1, 2 * hide.DRAW_HOOK + 2), 'E8', 'a call at +0x1E');
+    eq(d:sub(2 * hide.DRAW_HOOK + 1, 2 * hide.DRAW_HOOK + 2), 'A1', 'the mov it replaced');
+    eq(h:sub(1, 2 * hide.DRAW_HOOK) .. h:sub(2 * hide.DRAW_HOOK + 3), d:sub(1, 2 * hide.DRAW_HOOK) .. d:sub(2 * hide.DRAW_HOOK + 3), 'the rest the same');
+    local both = false;
+    for k = 1, #asked - 1 do if asked[k] == d and asked[k + 1] == h then both = true; end end
+    eq(both, true, 'not found as it was: looked for as left hooked');
+end);
+
 -- ---------------------------------------------------------------- the jump's landing test
 
 test('jump: patches off, the landing test is not asked; an unreadable FFXiMain is not read', function ()

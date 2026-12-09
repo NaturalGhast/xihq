@@ -72,11 +72,12 @@ M.ENTER, M.ESC = 5, 6;
 M.LOADED = 4;
 M.ROW, M.ROW_AT = 0x54, 0x48;
 M.HANDLER, M.SHOWN, M.CURSOR, M.CLOSING, M.CLOSED = 0x0C, 0x10, 0x4C, 0x6E, 0x70;
--- A menu's draw layer (+0x60): the game draws layers 0-8 only, so 0xFF isn't drawn (ahpro's way). The item info
--- beside the auction list isn't kept from being drawn by nativehide's draw hook (seen on 148a351); it goes on
--- 0xFF while XIHQ browses, and gets its layer back as it closes (a menu finishes closing only while drawn).
+-- A menu's draw layer (+0x60): the game draws layers 0-8 only, so 0xFF isn't drawn (ahpro's way). The auction
+-- menus and the item info beside them go on 0xFF while XIHQ has them, besides nativehide's draw hook (the item
+-- info is drawn despite it, seen on 148a351; the hook may be missing, seen on retail 2026-12-09). Each gets its
+-- layer back as it closes (a menu finishes closing only while drawn).
 M.LAYER, M.NO_LAYER = 0x60, 0xFF;
-M.covered = nil;   -- { entry, layer }: the item info put on no layer
+M.covered = nil;   -- { [entry] = layer }: the auction menus and the item info put on no layer
 -- ahgo's: the auction menu's distance check (a jnz at +9, made a jmp 0xEB) and the counter's open answer.
 M.STAY = { 'DFE02500410000DDD8????8B46086A0150', 9 };
 M.JMP = 0xEB;
@@ -516,28 +517,35 @@ function M.keyData(e)
     return false;
 end
 
----The game's item info: not drawn while want (XIHQ browses), its own layer back otherwise or once it closes.
+---The auction menus and the item info: not drawn while want (XIHQ has them), their own layers back otherwise or as
+---each closes.
 function M.coverInfo(want)
     local r8 = M.mem.r8;
-    local entry, closing;
+    local up = {};   -- entry -> closing
     local ok, list = pcall(M.menus);
     for _, m in ipairs(ok and list or {}) do
-        if m.name == 'iteminfo' then
-            entry = m.entry;
-            closing = r8(m.entry + M.CLOSING) ~= 0 or r8(m.entry + M.CLOSED) ~= 0;
+        if m.name == 'iteminfo' or M.NAMES[m.name] then
+            up[m.entry] = r8(m.entry + M.CLOSING) ~= 0 or r8(m.entry + M.CLOSED) ~= 0;
         end
     end
-    local c = M.covered;
-    if c and (c.entry ~= entry or closing or not want) then
-        if c.entry == entry then M.mem.w8(entry + M.LAYER, c.layer); end   -- (gone: an opening sets it anew)
-        M.covered = nil;
-        c = nil;
+    local cov = M.covered or {};
+    for entry, layer in pairs(cov) do
+        local closing = up[entry];
+        if closing == nil or closing or not want then
+            if closing ~= nil then M.mem.w8(entry + M.LAYER, layer); end   -- (gone: an opening sets it anew)
+            cov[entry] = nil;
+        end
     end
-    if not want or not entry or closing then return; end
-    local now = r8(entry + M.LAYER);
-    if now == M.NO_LAYER then return; end
-    if c then c.layer = now; else M.covered = { entry = entry, layer = now }; end   -- (the game set it again)
-    M.mem.w8(entry + M.LAYER, M.NO_LAYER);
+    if want then
+        for entry, closing in pairs(up) do
+            local now = r8(entry + M.LAYER);
+            if not closing and now ~= M.NO_LAYER then   -- (set again by the game: kept anew)
+                cov[entry] = now;
+                M.mem.w8(entry + M.LAYER, M.NO_LAYER);
+            end
+        end
+    end
+    M.covered = next(cov) ~= nil and cov or nil;
 end
 
 ---Every frame.
@@ -561,7 +569,7 @@ function M.tick()
     if not okA or not a then M.active = false; pcall(M.coverInfo, false); return; end
     local open = M.open();
     local any = next(open) ~= nil and (deepest(open) ~= nil or open.auclist);
-    pcall(M.coverInfo, any and M.browsing());
+    pcall(M.coverInfo, any and not M.left);   -- (closing too: each gets its layer back as it closes)
     if not any then   -- closed (by the game, the player, or XIHQ)
         if M.goal then finish(M.goal, nil, 'closed'); end
         M.active, M.left, M.closing, M.listed = false, false, nil, nil;
