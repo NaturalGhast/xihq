@@ -712,7 +712,9 @@ local function draw(win)
 end
 
 M.def = { id = 'auction', title = 'Auction House', w = 1120, h = 660, x = 0.20, y = 0.12, minW = 860, minH = 480, draw = draw,
-    onClose = function () ahsearch.clear(); pcall(ahgame.close); V.asked = false; end,
+    -- (your sales asked once per opening: reset as it opens; the close button is clicked before the body draws)
+    onOpen = function () V.asked = false; end,
+    onClose = function () ahsearch.clear(); pcall(ahgame.close); end,
     visible = function () return auction.available(); end };   -- (a client XIHQ can't read: the game's own menu)
 
 return M;

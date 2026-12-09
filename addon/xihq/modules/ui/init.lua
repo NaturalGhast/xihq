@@ -194,6 +194,7 @@ function M.unload()
     pcall(require('modules.ui.cursor').unload);   -- Windows' cursor back
     pcall(require('modules.ui.ptrade').unload);
     pcall(require('modules.ui.bazaar').leave);
+    pcall(function () require('modules.ui.ahgame').coverInfo(false); end);   -- the game's item info drawn again
 end
 
 -- The game's own HUD pieces (its menu names), each with the XIHQ window that takes its place (by): not drawn
@@ -389,6 +390,9 @@ function M.escPress(gamePiece, targeted)
     -- the game's Layout / Gardening picker (no menu up): its Esc leaves it
     local okPk, pick = pcall(function () return require('modules.ui.moogle').escToGame(); end);
     if okPk and pick then return false, 'to the game: its Layout / Gardening picker'; end
+    -- the live game's auction menu under XIHQ's Auction House: Esc is XIHQ's (its window closes, and the menu with it)
+    local okAg, ahEsc = pcall(M.ahEscape, gamePiece);
+    if okAg and ahEsc then return true, ahEsc; end
     if gamePiece then M.notePiece(true); return false, 'to the game: ' .. gamePiece .. ' is open'; end
     -- hidden (modules/ui/hideall): Esc shows everything again, rather than closing a window nobody sees
     if require('modules.ui.hideall').show() then return true, 'showed XIHQ (it was hidden)'; end
@@ -404,6 +408,19 @@ function M.escPress(gamePiece, targeted)
         return true, 'opened the System menu';
     end
     return false, 'to the game';
+end
+
+---Esc on the game's auction menu while XIHQ's Auction House browses through it (modules/ui/ahgame): XIHQ's
+---window on top closes (the Auction House closes the game's menu); with none, the game's menu closes. Returns
+---what was done, or nil when the Esc isn't this one.
+function M.ahEscape(gamePiece)
+    local ahg = require('modules.ui.ahgame');
+    if not ahg.browsing() then return nil; end
+    local name = type(gamePiece) == 'string' and gamePiece:match('^menu "(.-)"$');
+    if not name or not (ahg.NAMES[name] or name == 'iteminfo') then return nil; end
+    if M.escape() then return 'closed a XIHQ window (the auction menu under it)'; end
+    ahg.close();
+    return 'closed the auction menu under XIHQ';
 end
 
 ---Whether Esc with nothing to close or untarget opens the System menu.

@@ -3247,6 +3247,23 @@ test("item info: XIV's tooltip for the item a game menu is on, only while its it
     eq(ui.itemInfo(), 4112, 'given back to the game: the tooltip, as for its other menus');
     ahg.active, ahg.left = false, false;
     W.tipLines = nil;
+    -- Esc on the hidden auction menu: XIHQ's (its window on top closes, else the game's menu), never the game's
+    local realEscape, realClose = ui.escape, ahg.close;
+    local closed = 0;
+    ahg.close = function () closed = closed + 1; end
+    ahg.active, ahg.left, ahg.closing = true, false, nil;
+    ui.escape = function () return false; end
+    eq(ui.ahEscape('menu "auchisto"'), 'closed the auction menu under XIHQ'); eq(closed, 1);
+    local mine, why = ui.escPress('menu "auclist"', false);
+    eq(mine, true, "escPress: XIHQ's: " .. tostring(why)); eq(closed, 2);
+    ui.escape = function () return true; end
+    eq(ui.ahEscape('menu "iteminfo"'), 'closed a XIHQ window (the auction menu under it)'); eq(closed, 2);
+    eq(ui.ahEscape('menu "inventor"'), nil, "another game menu: the game's");
+    eq(ui.ahEscape('its chat line'), nil);
+    ahg.left = true;
+    eq(ui.ahEscape('menu "auchisto"'), nil, "given back to the game: its Esc");
+    ahg.active, ahg.left = false, false;
+    ui.escape, ahg.close = realEscape, realClose;
     ui.gameInFront = realFront;
     gamestate.event, gamestate.menu, inv.GetSelectedItemId, talk.openNames = realE, realM, realSel, realOpen;
 end);

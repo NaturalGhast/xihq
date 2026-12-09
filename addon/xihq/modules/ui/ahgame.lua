@@ -68,6 +68,11 @@ M.ENTER, M.ESC = 5, 6;
 M.LOADED = 4;
 M.ROW, M.ROW_AT = 0x54, 0x48;
 M.HANDLER, M.SHOWN, M.CURSOR, M.CLOSING, M.CLOSED = 0x0C, 0x10, 0x4C, 0x6E, 0x70;
+-- A menu's draw layer (+0x60): the game draws layers 0-8 only, so 0xFF isn't drawn (ahpro's way). The item info
+-- beside the auction list isn't kept from being drawn by nativehide's draw hook (seen on 148a351); it goes on
+-- 0xFF while XIHQ browses, and gets its layer back as it closes (a menu finishes closing only while drawn).
+M.LAYER, M.NO_LAYER = 0x60, 0xFF;
+M.covered = nil;   -- { entry, layer }: the item info put on no layer
 
 -- The menus' depth (the menus above stay open under the ones they opened).
 M.DEPTH = { auc1 = 0, auc2 = 1, aucweapo = 2, aucarmor = 2, aucmagic = 2, aucmater = 2, aucfood = 2, aucitem = 2,
@@ -113,6 +118,7 @@ M.mem = {
     r16 = function (a) return ashita.memory.read_uint16(a); end,
     r32 = function (a) return ashita.memory.read_uint32(a); end,
     str = function (a, n) return ashita.memory.read_string(a, n); end,
+    w8  = function (a, v) ashita.memory.write_uint8(a, v); end,
 };
 M.menus = function () return require('lib.nativehide').menus(); end   -- { { entry, name } }, bottom first
 M.inClient = function (a)   -- an address in the game's own code
@@ -446,13 +452,41 @@ function M.keyData(e)
     return false;
 end
 
+---The game's item info: not drawn while want (XIHQ browses), its own layer back otherwise or once it closes.
+function M.coverInfo(want)
+    local r8 = M.mem.r8;
+    local entry, closing;
+    local ok, list = pcall(M.menus);
+    for _, m in ipairs(ok and list or {}) do
+        if m.name == 'iteminfo' then
+            entry = m.entry;
+            closing = r8(m.entry + M.CLOSING) ~= 0 or r8(m.entry + M.CLOSED) ~= 0;
+        end
+    end
+    local c = M.covered;
+    if c and (c.entry ~= entry or closing or not want) then
+        if c.entry == entry then M.mem.w8(entry + M.LAYER, c.layer); end   -- (gone: an opening sets it anew)
+        M.covered = nil;
+        c = nil;
+    end
+    if not want or not entry or closing then return; end
+    local now = r8(entry + M.LAYER);
+    if now == M.NO_LAYER then return; end
+    if c then c.layer = now; else M.covered = { entry = entry, layer = now }; end   -- (the game set it again)
+    M.mem.w8(entry + M.LAYER, M.NO_LAYER);
+end
+
 ---Every frame.
 function M.tick()
-    if not M.active then return; end
+    if not M.active then
+        if M.covered then pcall(M.coverInfo, false); end
+        return;
+    end
     local okA, a = pcall(M.addresses);
-    if not okA or not a then M.active = false; return; end
+    if not okA or not a then M.active = false; pcall(M.coverInfo, false); return; end
     local open = M.open();
     local any = next(open) ~= nil and (deepest(open) ~= nil or open.auclist);
+    pcall(M.coverInfo, any and M.browsing());
     if not any then   -- closed (by the game, the player, or XIHQ)
         if M.goal then finish(M.goal, nil, 'closed'); end
         M.active, M.left, M.closing, M.listed = false, false, nil, nil;

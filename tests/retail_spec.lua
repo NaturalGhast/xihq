@@ -298,7 +298,7 @@ local function client()
     end
     local OPENS = { auc1 = { [1] = 'auc2' }, auc2 = { [1] = 'aucweapo' } };
     G.found = A;
-    G.mem = { r8 = r8, r16 = r16, r32 = r32, str = function (a, n)
+    G.mem = { r8 = r8, r16 = r16, r32 = r32, w8 = w8, str = function (a, n)
         local t = {};
         for i = 0, n - 1 do t[#t + 1] = string.char(r8(a + i)); end
         return table.concat(t);
@@ -426,6 +426,47 @@ test('the live game\'s lists: an item\'s price history through History, oldest f
     G.keyState(p);
     eq(p[0x1C], 0x80, 'Enter: the game\'s');
     G.active, G.left = false, false;
+end);
+
+test('the live game\'s lists: the game\'s item info beside the hidden list is on no layer, its own back as it closes', function ()
+    local G, m = client();
+    G.active, G.left, G.goal, G.closing, G.wait, G.covered = false, false, nil, nil, 0, nil;
+    m.open = {};
+    m.show('auc1');
+    local info = m.show('iteminfo');
+    m.w8(info + 0x60, 3);
+    G.opened();
+    m.run(1);
+    eq(m.bytes[info + 0x60], 0xFF, 'browsing: not drawn');
+    m.w8(info + 0x60, 3);   -- the game opens it again for the next item: its layer set anew
+    m.run(1);
+    eq(m.bytes[info + 0x60], 0xFF, 'again');
+    m.w8(info + 0x6E, 1);   -- closing: drawn, so the close can finish
+    m.run(1);
+    eq(m.bytes[info + 0x60], 3, 'closing: its own layer');
+    m.w8(info + 0x6E, 0);
+    m.run(1);
+    eq(m.bytes[info + 0x60], 0xFF);
+    G.letGo();
+    m.run(1);
+    eq(m.bytes[info + 0x60], 3, 'given back to the game: its own layer');
+    G.left = false;
+    m.run(1);
+    eq(m.bytes[info + 0x60], 0xFF);
+    G.coverInfo(false);   -- XIHQ unloaded
+    eq(m.bytes[info + 0x60], 3, 'unloaded: its own layer');
+    eq(G.covered, nil);
+    G.active, G.left = false, false;
+end);
+
+test('Auction House window: your sales asked once per opening, not again by the close button', function ()
+    package.loaded['imgui'] = package.loaded['imgui'] or setmetatable({}, { __index = function () return function () return 0; end; end });
+    local win = require('modules.ui.windows.auction');
+    win.V.asked = true;
+    pcall(win.def.onClose);
+    eq(win.V.asked, true, 'closing: not reset (the body still draws in the frame its X is clicked)');
+    win.def.onOpen();
+    eq(win.V.asked, false, 'opening: asked again');
 end);
 
 test('the live game\'s lists: keys kept from the hidden menus while XIHQ browses; Esc is XIHQ\'s', function ()
