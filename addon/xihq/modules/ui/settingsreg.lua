@@ -446,6 +446,9 @@ add{ page = 'help.wiki', kind = 'custom', label = 'Wiki', search = 'wiki browser
      end, cmd = '/xihq wiki' };
 add{ page = 'help.guide', group = 'Help Guide', kind = 'action', label = 'How everything works', button = 'Open the Help Guide',
      run = function () require('modules.ui.windows.help').open(wm()); end, cmd = '/xihq guide' };
+add{ page = 'help.guide', group = 'Help Guide', kind = 'toggle', key = 'ui.help_pictures', label = 'Pictures in the Help Guide',
+     tip = 'Downloaded as you scroll to them. Off: links only.', default = true,
+     after = function () require('modules.ui.helppics').reset(); end, cmd = '/xihq guide pictures on|off' };
 add{ page = 'help.guide', group = 'Help Guide', kind = 'action', label = 'Welcome', tip = 'The first load\'s welcome again.',
      button = 'Show it again', run = function () require('modules.ui.welcome').reset(); end, cmd = '/xihq welcome reset' };
 
