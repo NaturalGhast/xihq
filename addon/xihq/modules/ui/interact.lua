@@ -476,6 +476,9 @@ end
 -- seams (set by XIHQ): the setting ('interact' or 'menu'), and whether Shift is held (the other one)
 M.mode = function () return 'interact'; end
 M.shiftHeld = function ()
+    -- the game's keyboard state as XIHQ's keys last read it (a test drive's held keys too), or Windows'
+    local k = package.loaded['modules.keys.init'];
+    if k and bit.band(tonumber(k.heldMods) or 0, 0x100) ~= 0 then return true; end   -- dik.SHIFT
     local ffi = require('ffi');
     pcall(ffi.cdef, 'int16_t GetAsyncKeyState(int vKey);');
     local ok, v = pcall(function () return ffi.C.GetAsyncKeyState(0x10); end);

@@ -1110,4 +1110,11 @@ test('the Right-click question: once a character; Interact or Menu; closed: left
     ask.settings = function () return nil; end
 end);
 
+test("Shift for a right-click: the game's keyboard state as XIHQ's keys read it (a test drive's held Shift too)", function ()
+    local realKeys = package.loaded['modules.keys.init'];
+    package.loaded['modules.keys.init'] = { heldMods = 0x100 };
+    eq(interact.shiftHeld(), true, 'Shift in the keys');
+    package.loaded['modules.keys.init'] = realKeys;
+end);
+
 return results;
