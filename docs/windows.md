@@ -39,7 +39,8 @@ button for its list, each entry with its key. A button with one entry opens it a
 | System | The [System menu](#the-system-menu)'s entries |
 
 - **Inventory grid**: each bag you carry as blocks of dots, one dot a slot, lit when something is in it.
-  Hover for how full it is, click for the Inventory, right-click to pick which bags it shows.
+  Hover for how full it is, click for the Inventory, right-click to pick which bags it shows. It sits
+  over the Main Menu and moves with it.
 - **Gil**: click for Currency.
 
 With the XIV look imported, the buttons, icons and digits are XIV's.

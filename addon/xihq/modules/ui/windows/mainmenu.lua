@@ -234,6 +234,7 @@ end
 -- ---------------------------------------------------------------- the inventory grid
 
 M.DOT, M.COLS, M.ROWS = 8, 5, 8;   -- a dot's pitch at 1080p; a block of 40 slots
+M.GRID_GAP = 22;   -- the grid's bottom over the Main Menu's top, at 1080p (the default layout's 0.876 / 0.924)
 M.BLOCK_GAP, M.BAG_GAP = 5, 10;
 M.CARRIED = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16 };   -- Inventory, Satchel, Sack, Case, Wardrobes 1-8
 local USED, EMPTY, FULL = { 0.36, 0.74, 0.88 }, { 0.80, 0.80, 0.78 }, { 1.00, 0.55, 0.22 };
@@ -456,8 +457,10 @@ end
 -- then the main menu, then gil, down the bottom right corner.
 function M.defs()
     return {
+        -- over the Main Menu, right edges lined up, at its size: it moves with it (not placed on its own)
         { id = 'invgrid', label = 'Inventory Grid', hud = true, w = blockW(), h = M.ROWS * M.DOT,
-          width = M.gridWidth, x = 0.975, anchorX = 1, y = 0.876, anchorY = 1, draw = drawGrid },
+          width = M.gridWidth, x = 0.975, anchorX = 1, y = 0.876, anchorY = 1, draw = drawGrid,
+          inPlaceOf = { id = 'menuicons', align = 'right', above = M.GRID_GAP }, follows = true, docked = 'menuicons' },
         { id = 'menuicons', label = 'Main Menu', hud = true, w = M.menuWidth(), h = M.ICON,
           x = 0.975, anchorX = 1, y = 0.924, anchorY = 1, draw = drawMenu },
         { id = 'gil', label = 'Gil', hud = true, w = M.gilWidth(), h = M.GIL_H,

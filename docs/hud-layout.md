@@ -1,8 +1,8 @@
 # HUD Layout and scaling
 
 Move and size everything that stays on screen, as in XIV's HUD Layout: the HP/MP/TP bars and tick
-timers, the target bar, cast bars, party list, hotbars, Main Menu, inventory grid, gil, minimap, chat
-window and Duty List. Keep up to four layouts and switch between
+timers, the target bar, cast bars, party list, hotbars, Main Menu (the inventory grid moves and sizes with it), gil, minimap,
+chat window and Duty List. Keep up to four layouts and switch between
 them. Three layers of size keep everything sharp on any screen, from 1080p to 4K.
 
 <!-- screenshot: HUD Layout open: the dimmed grid, every element outlined with its name, one selected in orange, the dialog with layouts 1-4 and the element dropdown -->

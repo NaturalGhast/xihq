@@ -708,9 +708,14 @@ local function drawHud(def, st, sw, sh)
     local ed = M.editor and M.editor.on and M.editor;
     local base = M.baseS;
     local place = ed and ed.draft[def.id] or st;
-    local s = base * (M.ownSize(place) or (M.S.scale or 1));
+    -- def.follows: always at its home by another element (inPlaceOf), at that one's size; a place stored for it
+    -- (another client's, a bigger screen's) is never used
+    local sizeOf = place;
+    if def.follows then sizeOf = ed and ed.draft[def.inPlaceOf.id] or state(def.inPlaceOf.id); end
+    local s = base * (M.ownSize(sizeOf) or (M.S.scale or 1));
     local w, h = M.hudBox(def, s);
     local x, y = place.x, place.y;
+    if def.follows then x, y = nil, nil; end
     if not x then   -- not placed: at its home, which follows the screen and sizes (nothing stored)
         x, y = M.hudHome(def, s, sw, sh, ed and function (id) return ed.draft[id]; end or state);
     elseif not ed and M.sizeHeld() then   -- a size being dragged: where it will settle, nothing stored yet
@@ -768,7 +773,7 @@ local function num(t, k) local v = t and rawget(t, k); return type(v) == 'number
 ---to base and scale on sw x sh. nil when it isn't placed.
 local function anchored(def, st, b0, s0, w0, h0, base, scale, sw, sh)
     local x, y = num(st, 'x'), num(st, 'y');
-    if not (x and y) or def.dock then return nil; end
+    if not (x and y) or def.dock or def.follows then return nil; end
     local bw0, bh0, bw1, bh1;
     if def.hud then
         local own = M.ownSize(st);

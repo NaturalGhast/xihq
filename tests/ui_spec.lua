@@ -4554,7 +4554,8 @@ test('HUD Layout: the element is picked from a dropdown, in step with the screen
     eq(table.concat(heads, ','), 'System,Hotbars,Duty', 'grouped by kind');
     for _, def in ipairs(hl.elements()) do eq(at[def.id] ~= nil, true, 'listed: ' .. def.id); end
     eq(at.targetcast, nil, 'not the cast bar docked on the target');
-    eq(at.exp < at.parameters and at.debuffs < at.party and at.minimap < at.menuicons and at.invgrid < at.gil, true,
+    eq(at.invgrid, nil, 'not the inventory grid: it goes with the Main Menu');
+    eq(at.exp < at.parameters and at.debuffs < at.party and at.minimap < at.menuicons and at.menuicons < at.gil, true,
         'by place: the bottom centre, the top, the corners');
     eq(at.parameters < at.target and at.target < at.party, true, 'the bars first');
     eq(at.party < at.hotbar1 and at.hotbar1 < at.hotbar2, true, 'the hotbars after, by number');
@@ -9401,7 +9402,7 @@ test('HUD: status names in tips; your buffs and debuffs in their own windows; th
     if not ok then error(err, 0); end
 end);
 
-test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; hidden in classic mode', function ()
+test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout (the grid with the menu); hidden in classic mode', function ()
     local wm = ui.wm;
     local mm = require('modules.ui.windows.mainmenu');
     local hl = require('modules.ui.hudlayout');
@@ -9420,7 +9421,8 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
     -- three HUD elements, in HUD Layout's list by their names
     local names = {};
     for _, def in ipairs(hl.elements()) do names[def.id] = hl.name(def); end
-    eq(names.invgrid, 'Inventory Grid'); eq(names.menuicons, 'Main Menu'); eq(names.gil, 'Gil');
+    eq(names.invgrid, nil, 'the grid: not placed on its own'); eq(names.menuicons, 'Main Menu'); eq(names.gil, 'Gil');
+    eq(wm.defs.invgrid.label, 'Inventory Grid');
     eq(wm.defs.menubar.startClosed, true, 'the old menu bar starts hidden');
 
     -- their homes: XIV's default layout, right edges together, the grid over the menu over gil
@@ -9428,8 +9430,10 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
         local st = wm.state(id);
         st.x, st.y, st.size = nil, nil, nil;
     end
+    local keepBase = wm.baseS;
     local function box(id, sw, sh)
-        local s = wm.base(sh / 1080) * (S.scale or 1);
+        wm.baseS = wm.base(sh / 1080);   -- (the grid sizes by the menu's, at this screen's base)
+        local s = wm.baseS * (S.scale or 1);
         local x, y = wm.hudHome(wm.defs[id], s, sw, sh);
         local w, h = wm.hudBox(wm.defs[id], s);
         return x, y, w, h;
@@ -9446,6 +9450,7 @@ test('lower right: inventory grid, main menu and gil, as XIV\'s; in HUD Layout; 
             true, sw .. ': bottoms as XIV\'s');
         eq(gy + gh <= my and my + mh <= cy and cy + ch <= sh, true, sw .. ': grid, then menu, then gil, not overlapping');
     end
+    wm.baseS = keepBase;
 
     -- drawn while open; nothing when XIHQ is off (classic mode)
     for _, id in ipairs({ 'invgrid', 'menuicons', 'gil' }) do wm.open(id); end
@@ -12114,6 +12119,53 @@ test('every HUD element and window is drawn on the screen: a place stored off it
     rawset(imgui, 'GetIO', realIO);
     party.x, party.y, party.open, items.x, items.y, items.open, S.placed_sw, S.placed_sh =
         keep[1], keep[2], keep[3], keep[4], keep[5], keep[6], keep[7], keep[8];
+    frames(1);
+    if not ok then error(err, 0); end
+end);
+
+test('the inventory grid goes with the Main Menu: a place stored for it is never used, at 1280x720 and 1024x768', function ()
+    local wm = ui.wm;
+    local realIO = imgui.GetIO;
+    local io = { DisplaySize = { x = 1280, y = 720 }, WantCaptureMouse = false, WantTextInput = false };
+    local g, m = wm.state('invgrid'), wm.state('menuicons');
+    local keep = { g.x, g.y, g.size, g.open, m.x, m.y, m.size, m.open, S.placed_sw, S.placed_sh, S.placed_base, S.placed_scale };
+    local ok, err = pcall(function ()
+        rawset(imgui, 'GetIO', function () return io; end);
+        g.open, m.open = true, true;
+        m.x, m.y, m.size = nil, nil, nil;
+        local function check(what)
+            frames(1);
+            noErrors();
+            local gi, mi = wm.hudInfo.invgrid, wm.hudInfo.menuicons;
+            local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+            eq(gi.x >= 0 and gi.y >= 0 and gi.x + gi.w <= sw and gi.y + gi.h <= sh, true,
+                ('%s: the grid on the %dx%d screen (%d,%d)'):format(what, sw, sh, gi.x, gi.y));
+            eq(math.abs((gi.x + gi.w) - (mi.x + mi.w)) <= 1, true, what .. ': right edges lined up');
+            eq(gi.y + gi.h <= mi.y and mi.y - (gi.y + gi.h) <= 30 * gi.s, true,
+                ('%s: just over the menu (grid bottom %d, menu top %d)'):format(what, gi.y + gi.h, mi.y));
+            eq(gi.s, mi.s, what .. ': at the menu\'s size');
+        end
+        -- Petpal's: a place stored at a bigger screen (mid-screen here), its own size too
+        g.x, g.y, g.size = 688, 310, 1.4;
+        S.placed_sw, S.placed_sh = 2560, 1440;
+        check('1280x720, a stored place');
+        eq(rawget(g, 'x'), 688, 'nothing written for it');
+        io.DisplaySize = { x = 1024, y = 768 };
+        check('1024x768');
+        -- the menu moved (HUD Layout) and sized: the grid with it
+        m.x, m.y, m.size = 200, 400, 1.25;
+        check('the menu placed');
+        -- the screen gets smaller: the menu kept on it by reanchor, the grid still over it
+        io.DisplaySize = { x = 1920, y = 1080 };
+        m.x, m.y = 1500, 950;
+        frames(1);
+        io.DisplaySize = { x = 1280, y = 720 };
+        check('after a resolution change');
+        eq(wm.defs.invgrid.follows and wm.defs.invgrid.inPlaceOf.id, 'menuicons', 'follows the menu');
+    end);
+    rawset(imgui, 'GetIO', realIO);
+    g.x, g.y, g.size, g.open, m.x, m.y, m.size, m.open, S.placed_sw, S.placed_sh, S.placed_base, S.placed_scale =
+        keep[1], keep[2], keep[3], keep[4], keep[5], keep[6], keep[7], keep[8], keep[9], keep[10], keep[11], keep[12];
     frames(1);
     if not ok then error(err, 0); end
 end);
