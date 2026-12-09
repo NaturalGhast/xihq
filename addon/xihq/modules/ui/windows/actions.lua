@@ -437,6 +437,7 @@ end
 local function draw(win)
     local s = win.s;
     local tree, me = known();
+    V.tree = tree;   -- (L1 / R1: step)
     local dl = imgui.GetWindowDrawList();
     local x0, y0 = imgui.GetCursorScreenPos();
     local query = (V.search[1] or ''):lower();
@@ -486,7 +487,12 @@ local function draw(win)
     dl:AddRectFilledMultiColor({ cx, y0 }, { cx + cw, y0 + hh }, theme.u32({ 0.20, 0.20, 0.20 }, 0.95),
         theme.u32({ 0.20, 0.20, 0.20 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95), theme.u32({ 0.12, 0.12, 0.12 }, 0.95));
     dl:AddLine({ cx, y0 + hh }, { cx + cw, y0 + hh }, theme.u32({ 0, 0, 0 }, 0.6), 1 * s);
-    W.label(dl, cx + 12 * s, y0 + 8 * s, query ~= '' and 'Search' or cat.label, 20, theme.C.title);
+    local hx = cx + 12 * s;
+    local badges = query == '' and W.padBadges();   -- (gamepad mode: LB / RB step the categories, either side)
+    local live = badges and imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    if badges then hx = hx + W.padBadge(dl, hx, y0 + hh / 2, 'l1', live) + 8 * s; end
+    W.label(dl, hx, y0 + 8 * s, query ~= '' and 'Search' or cat.label, 20, theme.C.title);
+    if badges then W.padBadge(dl, hx + W.measure(cat.label, 20, 'label') + 8 * s, y0 + hh / 2, 'r1', live); end
     local sw = math.min(220 * s, cw * 0.4);
     imgui.SetCursorScreenPos({ cx + cw - sw - 8 * s, y0 + (hh - 24 * s) / 2 });
     imgui.PushItemWidth(sw);
@@ -603,6 +609,21 @@ local function levelRight(dl, xr, y)
     W.textRight(dl, x, y + 6 * s, 'LEVEL ' .. me.level, theme.C.title, 14, 'number');
 end
 
+---L1 / R1 with the pad (dir -1 / 1): the category before / after (a list under one: from its category), wrapping.
+local function step(dir)
+    local tree = V.tree;
+    if type(tree) ~= 'table' or #tree == 0 then return false; end
+    local id = tostring(V.cat or '');
+    local top = id:match('^([^:]+):') or id;
+    local at = 1;
+    for n, c in ipairs(tree) do if tostring(c.id) == top then at = n; end end
+    at = (at - 1 + (dir < 0 and -1 or 1)) % #tree + 1;
+    local c = tree[at];
+    V.cat, V.search[1], V.jobFilter = c.id, '', 0;
+    if c.kids then V.closed[c.id] = nil; end
+    return true;
+end
+
 ---B with the pad in the list (an action or macro): back to the categories, not closed.
 local function padBack()
     local nav = package.loaded['modules.pad.nav'];
@@ -615,4 +636,4 @@ local function padBack()
 end
 
 return { id = 'actions', title = 'Actions & Traits', w = 860, h = 640, x = 0.30, y = 0.12, resizable = true,
-    minW = 620, minH = 400, draw = draw, titleRight = levelRight, view = V, padBack = padBack };
+    minW = 620, minH = 400, draw = draw, titleRight = levelRight, view = V, padBack = padBack, step = step };

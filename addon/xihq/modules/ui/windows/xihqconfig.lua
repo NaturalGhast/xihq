@@ -883,7 +883,12 @@ local function draw(win)
         local cat = reg.category(cur.cat);
         title = (cat and cat.name ~= cur.name) and (cat.name .. ' > ' .. cur.name) or cur.name;
     end
-    W.text(dl, px + 14 * s, y + 9 * s, title, theme.C.title, 17);
+    local tx = px + 14 * s;
+    local badges = not searching and W.padBadges();   -- (gamepad mode: LB / RB step the pages, either side of the name)
+    local live = badges and imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    if badges then tx = tx + W.padBadge(dl, tx, y + 19 * s, 'l1', live) + 8 * s; end
+    W.text(dl, tx, y + 9 * s, title, theme.C.title, 17);
+    if badges then W.padBadge(dl, tx + W.measure(title, 17) + 8 * s, y + 19 * s, 'r1', live); end
     if not searching and resettable(cur.id) then
         local bw = 150 * s;
         imgui.SetCursorScreenPos({ px + pw - bw - 10 * s, y + 6 * s });

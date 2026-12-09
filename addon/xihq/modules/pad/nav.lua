@@ -27,12 +27,14 @@ M.sys = {
     io = function () return imgui.GetIO(); end,
     now = os.clock,
     act = function () end,   -- (id) a pad control (modules/pad/wire): 'menu'
-    -- L1 / R1 in a window with pages of its own: its page before / after (true when it took them)
+    -- L1 / R1 in a window with pages of its own (the settings' pages, the Actions' categories): its page before /
+    -- after (true when it took them)
     pages = function (id, dir)
-        if id ~= 'xihqconfig' then return false; end
-        local ok, cfg = pcall(require, 'modules.ui.windows.xihqconfig');
-        if not ok or type(cfg.step) ~= 'function' then return false; end
-        return (pcall(cfg.step, dir));
+        if id ~= 'xihqconfig' and id ~= 'actions' then return false; end
+        local ok, w = pcall(require, 'modules.ui.windows.' .. id);
+        if not ok or type(w) ~= 'table' or type(w.step) ~= 'function' then return false; end
+        local okS, took = pcall(w.step, dir);
+        return okS and took ~= false;
     end,
 };
 

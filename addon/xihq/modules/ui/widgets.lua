@@ -242,20 +242,49 @@ function W.gear(id, size)
 end
 
 ---A tab bar drawn in the window with the focus, while the pad is in the windows (modules/pad/nav): L1 / R1 step
----it (wrapping). Returns the tab now and whether to show the LB / RB hints (the pad is what's in use). The first
----tab bar drawn in the window a frame is the one stepped.
-function W.padTabs(n, current, x0, x1)
+---it (wrapping). Returns the tab now and whether L1 / R1 step this one (its LB / RB badges lit). The first tab
+---bar drawn in the window a frame is the one stepped.
+function W.padTabs(n, current)
     local nav = package.loaded['modules.pad.nav'];
     if not (nav and nav.here) then return current, false; end
     if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return current, false; end
     if nav.tabsAt == nav.frameNo then return current, false; end
     nav.tabsAt = nav.frameNo;
-    if x0 and x1 then nav.tabBar = { frame = nav.frameNo, x0 = x0, x1 = x1 }; end   -- (modules/pad/overlay: LB / RB)
     if (nav.tabStep or 0) ~= 0 and n > 1 then
         current = ((current or 1) - 1 + nav.tabStep) % n + 1;
         nav.tabStep = 0;
     end
-    return current, nav.padActive() == true;
+    return current, true;
+end
+
+---Whether tab rows show LB / RB at their ends: gamepad mode.
+function W.padBadges()
+    local p = package.loaded['modules.pad.init'];
+    if not (p and type(p.inUse) == 'function') then return false; end
+    local ok, on = pcall(p.inUse);
+    return ok and on == true;
+end
+
+---LB or RB (which: 'l1' / 'r1') as the pad names it, left edge at x, centred on cy; dim where the shoulders don't
+---step that row (live false). Returns its width; draws nothing given no draw list (measuring).
+function W.padBadge(dl, x, cy, which, live)
+    local ok, ov = pcall(require, 'modules.pad.overlay');
+    if not ok then return 0; end
+    local okF, fam = pcall(ov.family);
+    local okW, w = pcall(ov.shoulder, dl, x, cy, 20 * S(), which, okF and fam or 'xbox', theme, W, false, live ~= false and 1 or 0.45);
+    return okW and w or 0;
+end
+
+---The room LB / RB take at a tab row's ends (a badge and a gap); 0 outside gamepad mode.
+function W.badgeRoom()
+    if not W.padBadges() then return 0; end
+    return math.max(W.padBadge(nil, 0, 0, 'l1'), W.padBadge(nil, 0, 0, 'r1')) + 6 * S();
+end
+
+---LB at x0, RB ending at x1, centred on cy (a tab row's ends; live: the shoulders step it).
+function W.tabEnds(dl, x0, x1, cy, live)
+    W.padBadge(dl, x0, cy, 'l1', live);
+    W.padBadge(dl, x1 - W.padBadge(nil, 0, 0, 'r1'), cy, 'r1', live);
 end
 
 ---The pad's shoulder button ('l1' / 'r1') as a small key cap at x, y (h high), named as the pad names it (LB / RB,
@@ -288,7 +317,13 @@ function W.tabs(id, labels, current, width)
     local dl = imgui.GetWindowDrawList();
     local bx = imgui.GetCursorScreenPos();
     if type(bx) == 'table' then bx = bx.x or bx[1]; end
-    current = W.padTabs(#labels, current, bx, bx + width);   -- (LB / RB on the window's frame: modules/pad/overlay)
+    local by = select(2, imgui.GetCursorScreenPos());
+    if type(by) ~= 'number' then local p = imgui.GetCursorScreenPos(); by = type(p) == 'table' and (p.y or p[2]) or 0; end
+    local live;
+    current, live = W.padTabs(#labels, current);   -- L1 / R1 with the pad
+    local room = W.badgeRoom();   -- (gamepad mode: LB / RB at the row's ends)
+    local full = width;
+    width = width - 2 * room;
     local _, sl = theme.tabShape(0, 0, 0, h);
     local need, widths = 0, {};
     for i, label in ipairs(labels) do
@@ -300,8 +335,14 @@ function W.tabs(id, labels, current, width)
     for i, label in ipairs(labels) do
         local on = i == current;
         local tw = even and (width - gap * (#labels - 1)) / #labels or widths[i];
+        local row = i == 1;
         if i > 1 then
-            if used + gap + tw <= width + 1 then imgui.SameLine(0, gap); used = used + gap; else used = 0; end
+            if used + gap + tw <= width + 1 then imgui.SameLine(0, gap); used = used + gap; else used = 0; row = true; end
+        end
+        if row and room > 0 then   -- (a row's start: past LB)
+            local cx, cy = imgui.GetCursorScreenPos();
+            if type(cx) == 'table' then cy = cx.y or cx[2]; end
+            imgui.SetCursorScreenPos({ bx + room, cy });
         end
         used = used + tw;
         local x, y, hover = hit(id .. i, tw, h);
@@ -312,6 +353,7 @@ function W.tabs(id, labels, current, width)
             on and theme.C.title or (hover and theme.C.title or theme.C.text), 14);
         if imgui.IsItemClicked(0) then current = i; end
     end
+    if room > 0 then W.tabEnds(dl, bx, bx + full, by + h / 2, live); end
     return current;
 end
 

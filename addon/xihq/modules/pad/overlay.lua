@@ -56,7 +56,7 @@ end
 
 ---A shoulder button's badge (LB / RB, L1 / R1), a dark pill h high centred on cy, its left edge at x (right edge
 ---at x when right is set). Returns its width.
-function M.shoulder(dl, x, cy, h, which, fam, theme, W, right)
+function M.shoulder(dl, x, cy, h, which, fam, theme, W, right, alpha)
     local names = require('modules.pad.binds').NAMES;
     local name = ((names[fam] or names.xbox)[which]) or which:upper();
     local s = theme.s or 1;
@@ -64,9 +64,10 @@ function M.shoulder(dl, x, cy, h, which, fam, theme, W, right)
     local w = tw + 14 * s;
     if right then x = x - w; end
     if not dl then return w; end   -- (measuring)
-    dl:AddRectFilled({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.95), h / 2);
-    dl:AddRect({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32(theme.C.line, 1), h / 2, 0, math.max(1, s));
-    W.textCentre(dl, x + w / 2, cy - th / 2, name, theme.C.title, 12, true);
+    local a = alpha or 1;
+    dl:AddRectFilled({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.95 * a), h / 2);
+    dl:AddRect({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32(theme.C.line, a), h / 2, 0, math.max(1, s));
+    W.textCentre(dl, x + w / 2, cy - th / 2, name, a < 1 and theme.C.dim or theme.C.title, 12, true);
     return w;
 end
 
@@ -169,13 +170,6 @@ function M.draw(dl, now)
     local top = wins[#wins];
     if top == 'padmenu' then hand, lastT = nil, nil; return; end   -- (its own look)
     local rect = top and wm.framedAt and wm.framedAt[top];
-    -- LB / RB on the top edge over the tab bar's ends
-    local tb = nav.tabBar;
-    if tb and tb.frame == frame and tb.win then
-        local cy = tb.win[2] + 1 * s;
-        M.shoulder(dl, tb.x0, cy, 20 * s, 'l1', fam, theme, W);
-        M.shoulder(dl, tb.x1, cy, 20 * s, 'r1', fam, theme, W, true);
-    end
     if rect then
         -- B on the close button
         local c = wm.closeAt and wm.closeAt[top];

@@ -678,6 +678,41 @@ test('a slider under the pad: left / right step it, held faster; elsewhere they 
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
+test("tab rows: LB / RB at both ends in gamepad mode only (lit on the row L1 / R1 step); L1 / R1 step the Actions categories", function ()
+    require('modules.ui.theme'); require('modules.pad.overlay');   -- (loaded with the real imgui, not this test's)
+    local realImgui = package.loaded['imgui'];
+    local focused = true;
+    package.loaded['imgui'] = setmetatable({ IsWindowFocused = function () return focused; end }, { __index = realImgui });
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+    local nav = require('modules.pad.nav');
+    local W = require('modules.ui.widgets');
+    local padm = require('modules.pad.init');
+    local wasUse = padm.inUse;
+    padm.inUse = function () return false; end
+    eq(W.padBadges(), false, 'mouse mode: none'); eq(W.badgeRoom(), 0, 'nor room for them');
+    padm.inUse = function () return true; end
+    eq(W.padBadges(), true, 'gamepad mode');
+    eq(W.badgeRoom() > 0, true, 'room at each end');
+    nav.here, nav.frameNo, nav.tabsAt, nav.tabStep = true, 7, nil, 1;
+    local cur, live = W.padTabs(3, 3); eq(cur, 1, 'R1: the next, wrapping'); eq(live, true, 'its badges lit');
+    cur, live = W.padTabs(2, 1); eq(cur, 1, 'a second row: not stepped'); eq(live, false, 'its badges dim');
+    nav.frameNo = 8; focused = false;
+    cur, live = W.padTabs(2, 1); eq(live, false, 'a window without the focus: dim');
+    -- the windows with pages of their own
+    local got;
+    local real = package.loaded['modules.ui.windows.actions'];
+    package.loaded['modules.ui.windows.actions'] = { step = function (d) got = d; return true; end };
+    eq(nav.sys.pages('actions', -1), true, 'Actions: its categories'); eq(got, -1);
+    package.loaded['modules.ui.windows.actions'] = { step = function () return false; end };
+    eq(nav.sys.pages('actions', 1), false, 'none to step: the next window');
+    eq(nav.sys.pages('inventory', 1), false, 'a window without pages');
+    package.loaded['modules.ui.windows.actions'] = real;
+    padm.inUse = wasUse;
+    nav.leave(); nav.away();
+    package.loaded['imgui'] = realImgui;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+end);
+
 test('set to cross hotbar with the mouse: a menu of the 16 slots of the set shown, each putting it there', function ()
     local cb = require('modules.ui.windows.crossbar');
     local padm = require('modules.pad.init');
@@ -886,7 +921,7 @@ test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB
     nav.frame({ r1 = true }, {}, { r1 = true }, {});
     nav.frame({}, {}, {}, { r1 = true });
     eq(cycled[1], 1, 'no tabs: the next window');
-    local cur, hints = W.padTabs(6, 1); eq(cur, 1); eq(hints, true, 'the pad pressed last: hints');
+    local cur, hints = W.padTabs(6, 1); eq(cur, 1); eq(hints, true, 'the row L1 / R1 step: lit');
     eq(select(1, W.padTabs(3, 2)), 2, 'a second tab bar the same frame: left be');
     -- next frame: the window has tabs, R1 steps them
     nav.frame({ r1 = true }, {}, { r1 = true }, {}); W.padTabs(6, 6);
@@ -904,12 +939,9 @@ test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB
     nav.frame({}, {}, {}, { l1 = true, r3 = true });
     eq(nav.tabStep, 0, 'L1 with another button (LB + R3): no tab'); eq(#cycled, 2);
     eq(select(1, W.padTabs(6, 3)), 3, 'and the tab stays');
-    -- the mouse: hints go, and come back with the pad
-    t = 11; nav.mouseSeen(0x200, 100, 100); nav.mouseSeen(0x200, 101, 100);
-    nav.frame({}, {}, {}, {}); eq(select(2, W.padTabs(6, 3)), true, 'a nudge of a pixel is not the mouse');
+    -- its LB / RB lit: the row the shoulders step (shown by the input mode: W.padBadges), a click or not
     t = 12; nav.mouseSeen(0x201, 101, 100);
-    nav.frame({}, {}, {}, {}); eq(select(2, W.padTabs(6, 3)), false, 'a click: no hints');
-    t = 13; nav.frame({ down = true }, {}, { down = true }, {}); eq(select(2, W.padTabs(6, 3)), true, 'the pad again');
+    nav.frame({}, {}, {}, {}); eq(select(2, W.padTabs(6, 3)), true, 'still the row L1 / R1 step');
     nav.here = false;
     package.loaded['imgui'] = realImgui;
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
@@ -1289,7 +1321,7 @@ test("the expanded holds and the WXHB show half of a set (set 8's to start), or 
     xbar.S.xb_src, xbar.S.xb_wx_buttons = nil, nil; xbar.setSet(1);
 end);
 
-test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()
+test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; tooltips beside the window", function ()
     local realImgui = package.loaded['imgui'];
     local focused = false;
     local stub = setmetatable({ IsWindowFocused = function () return true; end, IsItemFocused = function () return focused; end,
@@ -1323,8 +1355,7 @@ test("the pad's look in windows: the hand at the focused element, sliding; the p
     eq(stub.IsItemHovered(), true, 'the focused element is hovered while the pad is the input');
     nav.frame({}, {}, {}, {});
     eq(#ov.offers(nav), 0, 'next frame: nothing until drawn again');
-    -- the tab bar's ends kept for LB / RB
-    W.padTabs(4, 1, 140, 460);
+    W.padTabs(4, 1);   -- (LB / RB: the tab row's own, W.tabEnds)
     -- drawn: the hand, LB / RB, B on the close button, the pill (a draw list that takes anything)
     nav.item('a', 120, 200, 80, 30, true); stub.IsItemClicked(0);
     wm.closeAt = { inventory = { 460, 108, 24 } };
@@ -1341,7 +1372,6 @@ test("the pad's look in windows: the hand at the focused element, sliding; the p
     end
     eq(calls > 30, true, 'drawn');
     for k in pairs(fakes) do realImgui[k] = had[k]; end
-    eq(nav.tabBar.x0, 140); eq(nav.tabBar.x1, 460); eq(nav.tabBar.frame, nav.frameNo);
     -- the slide: part way in a frame, there at once from far off
     local h = ov.slide({ 0, 0 }, { 100, 0 }, 1 / 60);
     eq(h[1] > 0 and h[1] < 100, true, 'part way'); eq(ov.slide(nil, { 5, 6 }, 0.016)[1], 5, 'first: at it');

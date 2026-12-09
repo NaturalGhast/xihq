@@ -144,7 +144,10 @@ end
 local function tabs(dl, x, y, width, names, current, dropBag)
     local s = theme.s;
     local h, gap = 24 * s, 2 * s;
-    current = W.padTabs(#names, current, x, x + width);   -- L1 / R1 with the pad (LB / RB on the frame over the ends)
+    local live;
+    current, live = W.padTabs(#names, current);   -- L1 / R1 with the pad
+    local room = W.badgeRoom();   -- (gamepad mode: LB / RB at the first row's ends)
+    if room > 0 then W.tabEnds(dl, x, x + width, y + h / 2, live); x, width = x + room, width - 2 * room; end
     local function widths(pad)
         local out, sum = {}, -gap;
         for i, name in ipairs(names) do
