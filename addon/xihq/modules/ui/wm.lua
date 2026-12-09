@@ -318,7 +318,8 @@ function M.hudAt(x, y)
     local out = {};
     for id, i in pairs(M.hudInfo) do
         if i.show and i.x and i.w and x >= i.x and x < i.x + i.w and y >= i.y and y < i.y + i.h then
-            out[#out + 1] = ('%s [%d,%d-%d,%d]'):format(id, i.x, i.y, i.x + i.w, i.y + i.h);
+            out[#out + 1] = ('%s [%d,%d-%d,%d]%s'):format(id, i.x, i.y, i.x + i.w, i.y + i.h,
+                i.passes and ' (lets it through)' or '');
         end
     end
     table.sort(out);
@@ -756,10 +757,15 @@ local function drawHud(def, st, sw, sh)
     y = math.max(0, math.min(y, math.floor(sh - h)));
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
+    local info = M.hudInfo[def.id] or {};
     local flags = ed and bit.bor(HUD_FLAGS, ImGuiWindowFlags_NoInputs) or HUD_FLAGS;
     if def.raise and not ed then flags = bit.band(flags, bit.bnot(ImGuiWindowFlags_NoBringToFrontOnFocus)); end
     if not ed and M.overFramed() then flags = bit.bor(flags, ImGuiWindowFlags_NoInputs); end   -- the window's click
-    local info = M.hudInfo[def.id] or {};
+    -- over a part of it that draws nothing (a hotbar's hidden empty slots): the click is the game's
+    local okP, passes = true, false;
+    if not ed and def.passes then okP, passes = pcall(def.passes); end
+    if okP and passes then flags = bit.bor(flags, ImGuiWindowFlags_NoInputs); end
+    info.passes = okP and passes or nil;
     info.x, info.y, info.w, info.h, info.s = x, y, w, h, s;
     local began = imgui.Begin('###xihq_hud_' .. (def.imguiId and def.imguiId() or def.id), { true }, flags);
     info.began = began;

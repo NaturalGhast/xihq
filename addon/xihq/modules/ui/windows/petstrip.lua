@@ -52,6 +52,7 @@ function M.draw(bar, win, slotsX, slotsW, hotbar)
         local y = win.y + row * (M.SIZE + M.GAP) * s;
         local slot = pets.get(set, k);
         if slot or dragging then
+            if hotbar.hit then hotbar.hit(bar, x, y, x + M.SIZE * s, y + M.SIZE * s); end   -- (takes clicks)
             imgui.SetCursorScreenPos({ x, y });
             local a = slot and game.resolve(slot);
             local hover, _, rclick, _, box = W.slot(('##petcmd%d'):format(k), M.SIZE * s, nil, {

@@ -4075,7 +4075,10 @@ test('windows: the HUD takes no clicks over an open window, so its close button 
             hud = {};
             frames(1);
             local n, b = 0, 0;
-            for _, f in pairs(hud) do n = n + 1; if bit.band(f or 0, 0x200) ~= 0 then b = b + 1; end end
+            for name, f in pairs(hud) do   -- (a hotbar's part that draws nothing lets clicks through: not counted)
+                local i = wm.hudInfo[(name:gsub('^###xihq_hud_', ''))];
+                if not (i and i.passes) then n = n + 1; if bit.band(f or 0, 0x200) ~= 0 then b = b + 1; end end
+            end
             return n, b;
         end
         mouse.x, mouse.y = r[3] - 20, r[2] + 15;   -- on its close button
@@ -11651,6 +11654,48 @@ test("hotbar slots: a job ability's resource is at its id + 0x200 (its targets, 
     local w = game.resolve({ kind = 'ws', id = 1, name = 'Fast Blade' });
     eq(w.desc, 'Two hits.', 'a weapon skill by its own id');
     eq(game.resolve({ kind = 'pet', id = 0x10, name = 'Provoke' }).timer, 5, 'pet commands the same');
+end);
+
+-- Retail: a hotbar drawing nothing over the world took the clicks there (no camera, no targeting).
+test('hotbars: only what a bar draws takes clicks; the rest of its box is the game\'s (outside HUD Layout)', function ()
+    local wasOpts, wasOpen = S.hotbar_opts, ui.wm.isOpen and ui.wm.isOpen('hotbar2');
+    local set = hotbar.shown(2);
+    local was1 = hotbar.get(set, 1);
+    local ok, err = pcall(function ()
+        S.hotbar_opts = { hide_empty = true };
+        for n = 1, 12 do hotbar.put(set, n, nil); end
+        hotbar.put(set, 1, { kind = 'ma', id = 1, name = 'Cure' });
+        ui.wm.open('hotbar2');
+        mouse.x, mouse.y, mouse.down = 0, 0, false;
+        frames(2);
+        noErrors();
+        local hi = ui.wm.hudInfo.hotbar2;
+        eq(hi.show, true, 'the bar up');
+        local r = hotbar.hits[2][1];
+        eq(r ~= nil, true, 'its one slot noted');
+        local function at(x, y) mouse.x, mouse.y = x, y; frames(2); return ui.wm.hudInfo.hotbar2.passes == true; end
+        local farX, midY = hi.x + hi.w - 10, (r[2] + r[4]) / 2;
+        eq(at((r[1] + r[3]) / 2, midY), false, 'over the slot: the bar\'s');
+        eq(at(farX, midY), true, 'over hidden empty slots: the game\'s');
+        eq(ui.wm.hudAt(farX, midY):find('lets it through', 1, true) ~= nil, true, '/xihq debug says so');
+        mouse.down = true;
+        eq(at((r[1] + r[3]) / 2, midY), true, 'a press that began off it stays the game\'s, onto the slot');
+        mouse.down = false;
+        eq(at((r[1] + r[3]) / 2, midY), false, 'let go: the slot\'s again');
+        mouse.down = true;
+        eq(at(farX, midY), false, 'a press that began on the slot stays the bar\'s');
+        mouse.down = false;
+        hotbar.put(set, 1, nil);
+        eq(at((r[1] + r[3]) / 2, midY), true, 'a bar showing nothing: all the game\'s (from the frame after)');
+        S.hotbar_opts = { hide_empty = false };
+        eq(at(farX, midY), false, 'empty slots shown: they take clicks (drops)');
+    end);
+    mouse.x, mouse.y, mouse.down = 0, 0, false;
+    hotbar.put(set, 1, was1);
+    S.hotbar_opts = wasOpts;
+    if not wasOpen then ui.wm.close('hotbar2'); end
+    frames(1);
+    if not ok then error(err, 0); end
 end);
 
 test('pet bars: the first pet bar draws its pet command buttons above its slots, taller by them', function ()

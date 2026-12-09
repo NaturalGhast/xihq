@@ -270,6 +270,7 @@ local function side(bar, win, h)
         local lx = win.x + (w - pad + 3) * s;
         local ly = win.y + h / 2 - lh / 2;
         imgui.SetCursorScreenPos({ lx - 2 * s, ly - 3 * s });
+        M.hit(bar, lx - 2 * s, ly - 3 * s, lx + lw + 2 * s, ly + lh + 3 * s);
         local _, _, hover = W.hit('##hblock', lw + 4 * s, lh + 6 * s);
         local on = M.locked();
         local col = hover and 0xFFFFFFFF or 0xB4FFFFFF;
@@ -289,6 +290,7 @@ local function side(bar, win, h)
         end
     end
     if left == 0 then return; end
+    M.hit(bar, win.x + (pad - left) * s, win.y, win.x + pad * s, win.y + h);   -- the page and its arrows
     local pages = data.cycles(bar);
     local cx = win.x + (pad - left / 2 - 1) * s;
     local cy = win.y + h / 2;
@@ -313,6 +315,7 @@ local function side(bar, win, h)
 end
 
 local function drawBar(bar, win)
+    M.hits[bar] = { s = win.s };
     local pt = pets();
     if pt and pt.hidden(bar) then return; end
     local s = win.s;
@@ -326,6 +329,7 @@ local function drawBar(bar, win)
     local set = M.shown(bar);
     local ctx = M.slotFrame(s, dl);
     ctx.hideEmpty = data.opt('hide_empty', false) and not W.drag;
+    ctx.hits = M.hits[bar];
     for n = 1, data.SLOTS do
         local col, row = data.place(bar, n);
         local x = win.x + (left + col * (SIZE + GAP)) * s;
@@ -354,6 +358,7 @@ function M.drawSlot(set, n, x, y, ctx, id)
     local hideEmpty = ctx.hideEmpty;
     local slot = M.get(set, n);
     if not (hideEmpty and not slot) then
+        if ctx.hits then ctx.hits[#ctx.hits + 1] = { x, y, x + SIZE * s, y + SIZE * s }; end
         imgui.SetCursorScreenPos({ x, y });
         local a = slot and game.resolve(slot);
         local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and M.gsIcon(a))) or nil;
@@ -503,6 +508,43 @@ function M.highlight(dl, x0, y0, x1, y1, hl, s)
     end
 end
 
+-- Where each bar drew something that takes clicks last frame (its slots, the pet buttons, the page and its arrows,
+-- the lock): { x0, y0, x1, y1 } in screen pixels. The rest of its box is the game's (M.passes).
+M.hits, M.passed = {}, {};
+
+---Notes a part of a bar that takes clicks (windows/petstrip.lua: the pet buttons).
+function M.hit(bar, x0, y0, x1, y1)
+    local t = M.hits[bar];
+    if t then t[#t + 1] = { x0, y0, x1, y1 }; end
+end
+
+---True when the mouse is over none of what the bar drew (half a gap around each): its window lets the click through
+---(wm: NoInputs), so the camera and targeting get it. Empty slots hidden, a bar showing nothing: no dead area over
+---the world (a pet bar with no pet took every click between the bars on retail, 2026-12-09). Kept while a button is
+---held, as it was at the press: a drag that began on a slot stays the bar's; one that began off it, the game's.
+function M.passes(bar)
+    if W.drag then return false; end
+    local t = M.hits[bar];
+    if not t then return false; end   -- (not drawn yet)
+    local held = false;
+    for b = 0, 2 do
+        local ok, d = pcall(imgui.IsMouseDown, b);
+        if ok and d then held = true; break; end
+    end
+    if held and M.passed[bar] ~= nil then return M.passed[bar]; end
+    local x, y = imgui.GetMousePos();
+    if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
+    local pass = true;
+    if x and y then
+        local m = GAP / 2 * (t.s or 1);
+        for _, r in ipairs(t) do
+            if x >= r[1] - m and x < r[3] + m and y >= r[2] - m and y < r[4] + m then pass = false; break; end
+        end
+    end
+    M.passed[bar] = pass;
+    return pass;
+end
+
 ---The bars as windows (HUD: always up, placed in HUD Layout).
 function M.defs()
     local out = {};
@@ -515,6 +557,7 @@ function M.defs()
             width = function () return (M.box(bar)); end,
             height = function () local _, h = M.box(bar); return h; end,
             draw = function (win) drawBar(bar, win); end,
+            passes = function () return M.passes(bar); end,
             -- the pad in use: the cross hotbar in their place (modules/ui/windows/crossbar; the Controller page).
             -- A pet bar with no pet out (Hide): not up at all. Drawn empty, its window took the clicks over its
             -- whole box: no camera or targeting there (retail SMN, 2026-12-09). Its place in the pile stays.
