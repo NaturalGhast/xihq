@@ -985,6 +985,17 @@ function M.assign(id, key, slot)
     if M.saved then M.saved(); end
 end
 
+---A control back on its default keys (both slots).
+function M.unbind(id)
+    for _, name in ipairs(TABLE) do
+        local t = S and rawget(S, name);
+        if type(t) == 'table' then t[id] = nil; end
+    end
+    M.captureNote = nil;
+    M.rebuild();
+    if M.saved then M.saved(); end
+end
+
 -- Tab's modifier: the key held with Tab for the second filter (Switch target (filter 2)). Shift picked, Shift+Tab
 -- is that filter's and Switch target back goes on Ctrl+Tab.
 local TAB = 0x0F;

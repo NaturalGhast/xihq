@@ -1173,6 +1173,16 @@ ashita.events.register('command', 'xihq_command', function (e)
         if args[3]:lower() == 'wow' and not gate.allowed('movement') then
             gate.slash({ 'xihq', 'controls', 'movement', 'on' }, xihqWindows());
         end
+    elseif args[2]:any('bind') then
+        -- /xihq bind <control> <key|none|default> [2]: a control's key without the Keybinds page (the key as its
+        -- DIK code, 0x43 = F9; Ctrl/Shift/Alt added as on the page)
+        local a, v = args[3] and keys.byId[args[3]], (args[4] or ''):lower();
+        local k = (v == 'none') and 0 or tonumber(v);
+        if not a or (v ~= 'default' and not k) then
+            say('Usage: /xihq bind <control> <key code|none|default> [2]'); return;
+        end
+        if v == 'default' then keys.unbind(a.id); else keys.assign(a.id, k, tonumber(args[5]) or 1); end
+        say(('%s: %s.'):format(a.label, require('modules.keys.dik').name(keys.keyFor(a.id))));
     elseif args[2]:any('server') then
         require('lib.serverprofile').slash(args, say);
     elseif args[2]:any('controls') then

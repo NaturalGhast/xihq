@@ -1399,8 +1399,9 @@ test("every Ctrl/Alt menu shortcut slot is XIHQ's window or kept: none opens a g
     only(frame({ 0x43 }), {}, 'F9 kept from the game');
     eq(fired[1], 'chat_party', 'F9: Party');
     frame({});
-    settings.binds.chat_party = nil;
-    keys.rebuild();
+    keys.unbind('chat_party');
+    eq(settings.binds.chat_party, nil, 'unbind: back to its default');
+    eq(keys.keyFor('chat_party'), dik.CTRL + 0x19, 'unbind: Ctrl+P again');
     -- the game's key for Say moved (its settings: Say on Ctrl+K): Say's default follows
     local mod2 = copy(DEFAULT_MOD); mod2[22] = 0x25;
     local lay2 = gk.layout(assert(gk.parse(cnf(DEFAULT_PLAIN, mod2))));
