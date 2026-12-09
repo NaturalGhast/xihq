@@ -213,7 +213,7 @@ end
 
 -- the test driver (modules/testdrive): debug only, left out of release zips, so it may not be here
 local okTd, testdrive = pcall(require, 'modules.testdrive.init');
-if not okTd then testdrive = nil; else testdrive.sys.say = say; end
+if not okTd then testdrive = nil; else testdrive.sys.say = say; pcall(testdrive.boot); end   -- on at load: its marker
 
 -- Classic mode is kept per character across reloads, so XIHQ can load switched off with nothing of its own
 -- on screen. Said once for each character's settings it comes up off in.
@@ -1113,7 +1113,7 @@ ashita.events.register('command', 'xihq_command', function (e)
             say('Export failed: ' .. tostring(ok and n or path));
         end
     elseif args[2]:any('testdrive') then
-        -- /xihq testdrive on|off|stop|status|steps: step files run in game (debug builds only)
+        -- /xihq testdrive on|once|off|stop|status|steps: step files run in game (debug builds only)
         if testdrive then testdrive.slash(args, say); else say('No test driver in this build.'); end
     elseif args[2]:any('menu') then
         say(('Open menu: "%s"'):fmt(require('lib.gamestate').menu()));

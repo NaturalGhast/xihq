@@ -3,7 +3,8 @@
 *
 * Runs step files from Ashita\config\addons\xihq\testdrive\*.txt so a test can play in-game steps without
 * anyone's mouse or keyboard: commands, keys held, waits, chat waits, targets, screenshots (modules/testdrive/
-* steps for the steps). Off at every load; /xihq testdrive on for this run of the game.
+* steps for the steps). Off unless turned on: /xihq testdrive on (now and at every load: the marker file
+* config\addons\xihq\testdrive-on, as lib/debug's) or once (until unload).
 *
 * A file <name>.txt is picked up (oldest name first), renamed <name>.running while it runs, then <name>.done,
 * with <name>.result beside it: one line a step and the end ("testdrive <id> end pass|fail ..."). The same lines
@@ -37,6 +38,9 @@ M.sys = {
         return out;
     end,
     makeDir = function (dir) pcall(function () if not ashita.fs.exists(dir) then ashita.fs.create_dir(dir); end end); end,
+    ---the file whose being there turns the driver on at every load (/xihq testdrive on makes it, off removes it)
+    marker = function () return install() .. 'config\\addons\\xihq\\testdrive-on'; end,
+    remove = function (path) os.remove(path); end,
     read = function (path)
         local f = io.open(path, 'rb');
         if not f then return nil; end
@@ -436,25 +440,50 @@ local function sweep()
     end
 end
 
----/xihq testdrive on|off|stop|status
+local function turnOn()
+    M.on = true;
+    M.sys.makeDir(M.sys.dir());
+    sweep();
+    nextLook = 0;
+end
+
+local function setMarker(keep)
+    local path = M.sys.marker();
+    if keep then
+        M.sys.write(path, 'XIHQ: the test driver comes on at every load. /xihq testdrive off, or delete this file.\n');
+    else
+        M.sys.remove(path);
+    end
+end
+
+---At XIHQ's load: on when the marker is there (config\addons\xihq\testdrive-on), said in the log and the chat.
+function M.boot()
+    if M.on or not M.sys.read(M.sys.marker()) then return false; end
+    turnOn();
+    line('on at load (marker config\\addons\\xihq\\testdrive-on): step files in ' .. M.sys.dir());
+    pcall(M.sys.say, 'Test drive on (testdrive-on marker).');
+    return true;
+end
+
+---/xihq testdrive on|once|off|stop|status|steps
 function M.slash(args, say)
     local what = (args[3] or 'status'):lower();
-    if what == 'on' then
-        M.on = true;
-        M.sys.makeDir(M.sys.dir());
-        sweep();
-        nextLook = 0;
-        say('Test drive on (until unload): step files in ' .. M.sys.dir());
+    if what == 'on' or what == 'once' then
+        turnOn();
+        setMarker(what == 'on');
+        say(what == 'on' and ('Test drive on, now and at every load: step files in ' .. M.sys.dir())
+            or ('Test drive on until unload: step files in ' .. M.sys.dir()));
     elseif what == 'off' then
         M.stop('turned off');
         M.on = false;
-        say('Test drive off.');
+        setMarker(false);
+        say('Test drive off, also at the next load.');
     elseif what == 'stop' then
         say(M.stop('stopped by hand') and 'Test drive: run stopped.' or 'Test drive: nothing running.');
     elseif what == 'steps' then
         for _, u in ipairs(steps.USAGE) do say(u); end
     else
-        say(('Test drive %s%s.'):format(M.on and 'on' or 'off',
+        say(('Test drive %s%s%s.'):format(M.on and 'on' or 'off', M.sys.read(M.sys.marker()) and ' (at every load)' or '',
             run and (', running %s step %d/%d'):format(run.id, run.i, #run.steps) or ''));
     end
 end

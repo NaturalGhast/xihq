@@ -87,6 +87,8 @@ local function world(files)
         return out;
     end
     sys.makeDir = function () end
+    sys.marker = function () return 'cfg/testdrive-on'; end   -- (beside the drop folder, not in it)
+    sys.remove = function (p) W.files[p] = nil; end
     sys.read = function (p) return W.files[p:gsub('^td\\', '')]; end
     sys.write = function (p, t) W.files[p:gsub('^td\\', '')] = t; return true; end
     sys.rename = function (a, b)
@@ -288,6 +290,59 @@ test('slash: on sweeps runs left by an unload', function ()
     has(result('old'), 'interrupted');
     td.slash({ '/xihq', 'testdrive', 'off' }, function (m) said[#said + 1] = m; end);
     eq(td.on, false, 'off');
+end);
+
+-- ---------------------------------------------------------------- on at every load: the marker
+
+local function said(fn) local out = {}; fn(function (m) out[#out + 1] = m; end); return out; end
+
+test('no marker: off at load', function ()
+    world({});
+    td.on = false;
+    eq(td.boot(), false, 'not on');
+    eq(td.on, false, 'off');
+    eq(#W.log, 0, 'nothing logged');
+end);
+
+test('marker: on at load, said once; an empty folder does nothing', function ()
+    world({ ['cfg/testdrive-on'] = 'x' });
+    td.on = false;
+    eq(td.boot(), true, 'on');
+    eq(td.on, true, 'on');
+    eq(#W.log, 1, 'one line');
+    has(W.log[1], 'on at load (marker');
+    has(W.said[1], 'Test drive on');
+    eq(td.boot(), false, 'not twice');
+    frames(120);
+    eq(#W.queued, 0, 'nothing sent');
+    eq(td.current(), nil, 'nothing running');
+    eq(#W.log, 1, 'nothing more logged');
+end);
+
+test('marker: only .txt files run', function ()
+    world({ ['cfg/testdrive-on'] = 'x', ['a.md'] = 'char Natghast\ncmd /md\n', ['b.txt.bak'] = 'char Natghast\ncmd /bak\n',
+        ['c.tmp'] = 'char Natghast\ncmd /tmp\n' });
+    td.on = false;
+    td.boot();
+    frames(120);
+    eq(#W.queued, 0, 'nothing sent');
+    eq(W.files['a.md'] ~= nil and W.files['b.txt.bak'] ~= nil and W.files['c.tmp'] ~= nil, true, 'left alone');
+end);
+
+test('slash: on keeps the marker, once and off remove it', function ()
+    world({});
+    td.on = false;
+    has(said(function (say) td.slash({ '/xihq', 'testdrive', 'on' }, say); end)[1], 'every load');
+    eq(W.files['cfg/testdrive-on'] ~= nil, true, 'marker made');
+    has(said(function (say) td.slash({ '/xihq', 'testdrive' }, say); end)[1], 'on (at every load)');
+    has(said(function (say) td.slash({ '/xihq', 'testdrive', 'once' }, say); end)[1], 'until unload');
+    eq(W.files['cfg/testdrive-on'], nil, 'once: no marker');
+    eq(td.on, true, 'on');
+    td.slash({ '/xihq', 'testdrive', 'on' }, function () end);
+    td.slash({ '/xihq', 'testdrive', 'off' }, function () end);
+    eq(W.files['cfg/testdrive-on'], nil, 'off: marker gone');
+    eq(td.on, false, 'off');
+    eq(td.boot(), false, 'off at the next load');
 end);
 
 td.on = false;
