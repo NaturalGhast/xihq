@@ -300,7 +300,7 @@ function M.press()
     if not here then
         if not toldOff then
             toldOff = true;
-            M.say('Jump only works on XI: Forever Offline worlds.');
+            M.say('Jump disabled. Unsupported on this server.');
         end
         return false, 'not an XI: Forever Offline world';
     end
