@@ -106,7 +106,8 @@ Turn one off to get the game's own menu back for it.
 ## Limits
 
 - If Ashita can't read the game's item data (names, levels, icons), XI:HQ's Auction House stays off and the
-  game's own menu opens at the counter. It comes back by itself once Ashita can.
+  game's own menu opens instead: at the counter, or from XI:HQ's Auction House entry anywhere in a zone with
+  one. XI:HQ's comes back by itself once Ashita can.
 - On XI Forever, the auction house's lists come from the game's search server, which XI:HQ asks
   directly. If that server isn't reachable, Browse stays empty.
 - **All browsed** searches only the categories already opened. Loading all of them takes about 60

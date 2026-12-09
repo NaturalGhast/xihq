@@ -171,7 +171,9 @@ test("Auction House: Ashita can't read the game's items: the game's own menu, sa
     local A = require('modules.ui.auction');
     local G = require('modules.ui.ahgame');
     local win = require('modules.ui.windows.auction');
-    local save = { A.itemRes, A.chat, A.zone, A.enabled, A.onOpen, G.ready, A.counterIn, A.now };
+    local save = { A.itemRes, A.chat, A.zone, A.enabled, A.onOpen, G.ready, A.counterIn, A.now, G.openGame };
+    local gameOpens, gameOk = 0, true;
+    G.openGame = function () gameOpens = gameOpens + 1; return gameOk, (not gameOk) and 'counter' or nil; end
     local readable, zone, said, opened, asked = false, 245, {}, 0, {};
     A.itemRes = function (id) asked[#asked + 1] = id; return readable and { Name = { 'Bronze Axe' } } or nil; end
     A.chat = function (m) said[#said + 1] = m; end
@@ -191,9 +193,23 @@ test("Auction House: Ashita can't read the game's items: the game's own menu, sa
         eq(e.blocked, false, srv[1] .. ': the game\'s menu opens'); eq(opened, 0, srv[1] .. ': XIHQ\'s window not');
         eq(G.active, false, srv[1] .. ': not hidden, nothing browsed');
         local off, why = win.off();
-        eq(off, true, srv[1] .. ': greyed'); eq(why, A.NO_ITEMS, srv[1] .. ': its tooltip');
+        eq(off, false, srv[1] .. ': not greyed'); eq(why, A.GAME_TIP, srv[1] .. ": its tooltip: the game's");
+        local n0 = gameOpens;
         local may, why2 = win.def.canOpen();
-        eq(may, false); eq(why2, A.NO_ITEMS, srv[1] .. ': a keybind: says why');
+        eq(may, false, srv[1] .. ": XIHQ's window not"); eq(why2, nil, srv[1] .. ': nothing said');
+        eq(gameOpens, n0 + 1, srv[1] .. ": the game's own menu, from anywhere (as ahgo)");
+        gameOk = false;
+        may, why2 = win.def.canOpen();
+        eq(why2, A.NO_ITEMS, srv[1] .. ": a client that can't: talk to a counter");
+        gameOk = true;
+        zone = 100;   -- no auction house here: greyed, not opened
+        A.hereAt = nil;
+        off, why = win.off();
+        eq(off, true); eq(why, A.NO_AH);
+        n0 = gameOpens;
+        may, why2 = win.def.canOpen();
+        eq(why2, A.NO_AH); eq(gameOpens, n0, srv[1] .. ': elsewhere: nothing opened');
+        zone, A.hereAt = 245, nil;
     end
     eq(#said, 1, 'said once a session'); eq(said[1], A.UNREADABLE);
     local n = #asked;
@@ -211,6 +227,7 @@ test("Auction House: Ashita can't read the game's items: the game's own menu, sa
     zone = 247;
     eq(A.itemsReadable(), false, 'empty names');
     A.itemRes, A.chat, A.zone, A.enabled, A.onOpen, G.ready, A.counterIn, A.now = save[1], save[2], save[3], save[4], save[5], save[6], save[7], save[8];
+    G.openGame = save[9];
     A.readable, A.toldUnreadable, A.hereAt = nil, nil, nil;
     back();
 end);
@@ -630,6 +647,39 @@ test("the live game's lists: away from a counter, the game's menu opened as ahgo
     eq(err, 'counter', "can't here: talk to a counter"); eq(m.bytes[STAY + 9], 0x75);
     G.mayOpen, G.find, G.inject = save[1], save[2], save[3];
     G.remote = nil;
+end);
+
+test("the live game's own menu from anywhere (item data unreadable): shown as it is, its check put back as it closes", function ()
+    local G, m = client();
+    G.active, G.left, G.goal, G.closing, G.wait, G.remote = false, false, nil, nil, 0, nil;
+    m.open = {};
+    local save = { G.mayOpen, G.find, G.inject };
+    local here, injected = true, 0;
+    local STAY = 0x8000;
+    m.w8(STAY + 9, 0x75);
+    G.mayOpen = function () return here; end
+    G.find = function () return STAY; end
+    G.inject = function () injected = injected + 1; end
+    eq(G.openGame(), true);
+    eq(injected, 1, "the counter's open answer, to the game only"); eq(m.bytes[STAY + 9], 0xEB, 'stays open away from a counter');
+    eq(G.openGame(), true); eq(injected, 1, 'once');
+    m.run(2);
+    eq(m.bytes[STAY + 9], 0xEB, 'waiting for it');
+    m.show('auc1');   -- the game's menu, shown: not XIHQ's
+    m.run(20);
+    eq(G.active, false, 'not taken'); eq(G.hidden(), nil, 'nothing hidden'); eq(m.bytes[STAY + 9], 0xEB, 'open: kept');
+    eq(G.openGame(), true); eq(injected, 1, 'up already: nothing more');
+    m.close('auc1');
+    m.run(1);
+    eq(m.bytes[STAY + 9], 0x75, 'closed: the check back'); eq(G.remote, nil);
+    -- never shown: given up
+    G.openGame();
+    m.run(G.TIMEOUT + 2);
+    eq(m.bytes[STAY + 9], 0x75); eq(G.remote, nil);
+    here = false;
+    local ok, why = G.openGame();
+    eq(ok, false); eq(why, 'zone'); eq(injected, 2, 'no auction house here: nothing');
+    G.mayOpen, G.find, G.inject = save[1], save[2], save[3];
 end);
 
 test('Auction House window: your sales asked once per opening, not again by the close button', function ()

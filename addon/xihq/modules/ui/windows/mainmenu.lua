@@ -131,7 +131,7 @@ function M.items(b)
     local out = {};
     for _, e in ipairs(b.entries) do
         local off, tip = false, nil;
-        if e.off then local ok, v, why = pcall(e.off); off = ok and v == true; tip = off and why or nil; end
+        if e.off then local ok, v, why = pcall(e.off); off = ok and v == true; tip = ok and why or nil; end
         out[#out + 1] = { M.entryLabel(e), e.act, off or nil, dot = e.dot, tip = tip };
     end
     return out;

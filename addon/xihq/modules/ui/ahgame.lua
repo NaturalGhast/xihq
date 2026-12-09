@@ -434,10 +434,16 @@ function M.openHere()
     if not (okZ and here) then return false, 'zone'; end
     local okA, a = pcall(M.addresses);
     if not okA or not a then return false, 'counter'; end
+    return M.stayOpen(false);
+end
+
+---ahgo's way: the menu's distance check made a jmp (M.STAY), then the counter's open answer handed to the game.
+---plain: the game's own menu, shown as it is (not XIHQ's: XIHQ's item data unreadable). True, or false, 'counter'.
+function M.stayOpen(plain)
     local okF, at = pcall(M.find, M.STAY[1]);
     if not okF or not at or at == 0 then debug.log('ahgame: STAY not found'); return false, 'counter'; end
     local ptr = at + M.STAY[2];
-    local r = { at = M.now(), ptr = ptr, backup = M.mem.r8(ptr) };
+    local r = { at = M.now(), ptr = ptr, backup = M.mem.r8(ptr), plain = plain or nil };
     local jcc = r.backup and r.backup >= 0x70 and r.backup <= 0x7F;   -- a short jcc (or ahgo's jmp already)
     if r.backup ~= M.JMP and not jcc then debug.log('ahgame: STAY reads %s', tostring(r.backup)); return false, 'counter'; end
     M.mem.w8(ptr, M.JMP);
@@ -446,8 +452,17 @@ function M.openHere()
     for i = 1, 0x3C do bytes[i] = M.OPEN_PACKET[i] or 0; end
     local ok, err = pcall(M.inject, bytes);
     if not ok then M.unstay(); debug.log('ahgame: open: %s', tostring(err)); return false, 'counter'; end
-    log('ahgame: the game\'s auction menu opened here (away from a counter)');
+    log('ahgame: the game\'s auction menu opened here (away from a counter)%s', plain and ', shown as it is' or '');
     return true;
+end
+
+---The game's own auction menu, shown as it is, from anywhere in a zone with an auction house (as ahgo's /ah).
+---Returns true, or false and why: 'zone', 'counter'.
+function M.openGame()
+    if M.active or M.remote or next(M.open()) ~= nil then return true; end   -- (up, or opening)
+    local okZ, here = pcall(M.mayOpen);
+    if not (okZ and here) then return false, 'zone'; end
+    return M.stayOpen(true);
 end
 
 ---The distance check back as it was (the menu opened by M.openHere has closed, or XIHQ unloads).
@@ -530,6 +545,12 @@ function M.tick()
     if not M.active then
         if M.covered then pcall(M.coverInfo, false); end
         local r = M.remote;
+        if r and r.plain then   -- the game's own menu: its check back once the menu has come and gone
+            local up = next(M.open()) ~= nil;
+            if up then r.shown = true; end
+            if (r.shown and not up) or (not r.shown and (M.now() - r.at > M.TIMEOUT or M.now() < r.at)) then M.unstay(); end
+            return;
+        end
         if r and (r.seen or M.now() - r.at > M.TIMEOUT or M.now() < r.at) then
             if M.goal then finish(M.goal, nil, r.seen and 'closed' or 'no answer'); end
             M.unstay();

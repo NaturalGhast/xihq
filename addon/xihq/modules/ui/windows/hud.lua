@@ -1634,7 +1634,7 @@ function M.moreWindows()
     for _, b in ipairs(M.MENU) do
         if b.bar == false then
             local off, tip = false, nil;
-            if b.off then local ok, v, why = pcall(b.off); off = ok and v == true; tip = off and why or nil; end
+            if b.off then local ok, v, why = pcall(b.off); off = ok and v == true; tip = ok and why or nil; end
             items[#items + 1] = { b.label, b.act, off or nil, tip = tip };
         end
     end

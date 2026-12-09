@@ -194,6 +194,7 @@ end
 M.PROBE = { 16640, 12576 };   -- Bronze Axe (weapons), Bronze Harness (armour)
 M.UNREADABLE = "Auction House: Ashita can't read this game's item data yet. Using the game's own menu.";
 M.NO_ITEMS = "Ashita can't read item data yet: talk to an Auction Counter.";
+M.GAME_TIP = "Game's Auction House (item data unreadable)";
 M.itemRes = function (id) return require('modules.ui.game').itemRes(id); end
 M.chat = function (msg) local chat = require('chat'); print(chat.header('XIHQ'):append(chat.message(msg))); end
 
