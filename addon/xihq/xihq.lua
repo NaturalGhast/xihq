@@ -516,6 +516,7 @@ end);
 
 ashita.events.register('key', 'xihq_key', function (e)
     beat.mark('key');
+    if bit.band(e.lparam or 0, 0x80000000) == 0 then pcall(function () require('modules.pad.nav').touched(); end); end
     if keys.pickWindowKey(e) then return; end   -- a key being picked in the settings: nobody's but the picker's
     local lp = e.lparam or 0;
     local scan = bit.band(bit.rshift(lp, 16), 0xFF) + (bit.band(lp, 0x01000000) ~= 0 and 0x80 or 0);
@@ -694,6 +695,7 @@ local function keepRight(e)
 end
 ashita.events.register('mouse', 'xihq_mouse', function (e)
     beat.mark('mouse', e.message);
+    pcall(function () require('modules.pad.nav').mouseSeen(e.message, e.x, e.y); end);   -- the pad's hints go
     local ok, err = pcall(mouse, e);
     pcall(keepRight, e);
     pcall(buttons.seen, e);   -- what reached the game

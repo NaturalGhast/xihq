@@ -206,6 +206,43 @@ function W.gear(id, size)
     return imgui.IsItemClicked(0);
 end
 
+---A tab bar drawn in the window with the focus, while the pad is in the windows (modules/pad/nav): L1 / R1 step
+---it (wrapping). Returns the tab now and whether to show the LB / RB hints (the pad is what's in use). The first
+---tab bar drawn in the window a frame is the one stepped.
+function W.padTabs(n, current)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here) then return current, false; end
+    if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return current, false; end
+    if nav.tabsAt == nav.frameNo then return current, false; end
+    nav.tabsAt = nav.frameNo;
+    if (nav.tabStep or 0) ~= 0 and n > 1 then
+        current = ((current or 1) - 1 + nav.tabStep) % n + 1;
+        nav.tabStep = 0;
+    end
+    return current, nav.padActive() == true;
+end
+
+---The pad's shoulder button ('l1' / 'r1') as a small key cap at x, y (h high), named as the pad names it (LB / RB,
+---L1 / R1). Returns its width; draws nothing given no draw list (measuring).
+function W.padHint(dl, x, y, h, which)
+    local s = S();
+    local fam;
+    local okP, pad = pcall(require, 'modules.pad.init');
+    if okP and pad.family then local ok, f = pcall(pad.family); if ok then fam = f; end end
+    local okB, binds = pcall(require, 'modules.pad.binds');
+    local name = okB and binds.label(which, fam) or which:upper();
+    local tw, th = W.measure(name, 12);
+    local w = tw + 12 * s;
+    if dl then
+        local ch = math.min(h, 20 * s);
+        local cy = y + (h - ch) / 2;
+        dl:AddRectFilled({ x, cy }, { x + w, cy + ch }, theme.u32(theme.C.bgDark, 1), ch / 2);
+        dl:AddRect({ x, cy }, { x + w, cy + ch }, theme.u32(theme.C.line, 1), ch / 2);
+        W.text(dl, x + (w - tw) / 2, cy + (ch - th) / 2, name, theme.C.title, 12);
+    end
+    return w;
+end
+
 ---A row of FFXIV tabs across a width; returns the chosen index. labels: strings. They share the width
 ---evenly when they fit, else each is as wide as its name, wrapping to another row.
 function W.tabs(id, labels, current, width)
@@ -213,6 +250,16 @@ function W.tabs(id, labels, current, width)
     local h = 30 * s;
     local gap = 2 * s;
     local dl = imgui.GetWindowDrawList();
+    local hints;
+    current, hints = W.padTabs(#labels, current);
+    local rw = 0;   -- RB's room at the right
+    if hints then
+        local lx, ly = imgui.GetCursorScreenPos();
+        local lw = W.padHint(dl, lx, ly, h, 'l1');
+        rw = W.padHint(nil, 0, 0, h, 'r1') + 6 * s;
+        imgui.Dummy({ lw, h }); imgui.SameLine(0, 6 * s);
+        width = width - lw - 6 * s - rw;
+    end
     local _, sl = theme.tabShape(0, 0, 0, h);
     local need, widths = 0, {};
     for i, label in ipairs(labels) do
@@ -235,6 +282,12 @@ function W.tabs(id, labels, current, width)
         W.text(dl, x + pt + (tw - pt - sl - lw) / 2, y + (h - lh) / 2, label,
             on and theme.C.title or (hover and theme.C.title or theme.C.text), 14);
         if imgui.IsItemClicked(0) then current = i; end
+    end
+    if hints then
+        imgui.SameLine(0, 6 * s);
+        local rx, ry = imgui.GetCursorScreenPos();
+        local w = W.padHint(dl, rx, ry, h, 'r1');
+        imgui.Dummy({ w, h });
     end
     return current;
 end

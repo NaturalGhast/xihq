@@ -70,9 +70,13 @@ Log Out...). Move with the D-pad, open with **A**, close with **B** or **Start**
 | **X** | Its menu (a right-click) |
 | **Y** | Use or equip (a double-click) |
 | **B** | Close the menu, else the window |
-| **L1 / R1** | The window before / after. In XIHQ Configuration: the page before / after |
+| **L1 / R1** | The tab before / after (Character, Inventory, Journal, Party, shops); with no tabs, the window before / after. In XIHQ Configuration: the page before / after |
+| **L2 + L1 / R1** | The window before / after, always |
 | **D-pad left / right on a slider** | Change it (hold to keep going) |
 | **Select** | Back to the field (the windows stay open) |
+
+While the pad is in use, a tab bar shows LB and RB (L1 and R1 on other pads) at its ends. They hide once
+the mouse or keyboard is used.
 
 Text fields need a keyboard.
 

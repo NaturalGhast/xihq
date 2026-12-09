@@ -615,4 +615,44 @@ test('the right stick up / down: turned over for the game by default, the pad se
     pad.sys.now, pad.sys.gameInvert, pad.S, pad.on, pad.context, pad.gameInvAt = was.now, was.g, was.S, was.on, was.ctx, {};
 end);
 
+test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB / RB hints while the pad is in use', function ()
+    local realImgui = package.loaded['imgui'];
+    local stub = setmetatable({ IsWindowFocused = function () return true; end }, { __index = realImgui });
+    package.loaded['imgui'] = stub;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+    local nav = require('modules.pad.nav');
+    local W = require('modules.ui.widgets');
+    local t = 10;
+    nav.sys.now = function () return t; end
+    local cycled = {};
+    nav.cycle = function (dir) cycled[#cycled + 1] = dir; end
+    nav.sys.pages = function () return false; end
+    nav.sys.wm = function () return { stack = { 'character' }, defs = { character = {} }, isOpen = function () return true; end,
+        escape = function () end }; end
+    nav.here = true;
+    -- a frame: no tabs drawn yet, R1 goes to the next window
+    nav.frame({ r1 = true }, {}, { r1 = true }, {});
+    eq(cycled[1], 1, 'no tabs: the next window');
+    local cur, hints = W.padTabs(6, 1); eq(cur, 1); eq(hints, true, 'the pad pressed last: hints');
+    eq(select(1, W.padTabs(3, 2)), 2, 'a second tab bar the same frame: left be');
+    -- next frame: the window has tabs, R1 steps them
+    nav.frame({ r1 = true }, {}, { r1 = true }, {});
+    eq(#cycled, 1, 'tabs: not the windows'); eq(nav.tabStep, 1);
+    eq(select(1, W.padTabs(6, 6)), 1, 'past the last: the first');
+    nav.frame({ l1 = true }, {}, { l1 = true }, {});
+    eq(select(1, W.padTabs(6, 1)), 6, 'before the first: the last');
+    nav.frame({ l2 = true, r1 = true }, {}, { r1 = true }, {});
+    eq(cycled[2], 1, 'L2 + R1: the next window'); eq(nav.tabStep, 0);
+    eq(select(1, W.padTabs(6, 3)), 3, 'and the tab stays');
+    -- the mouse: hints go, and come back with the pad
+    t = 11; nav.mouseSeen(0x200, 100, 100); nav.mouseSeen(0x200, 101, 100);
+    nav.frame({}, {}, {}, {}); eq(select(2, W.padTabs(6, 3)), true, 'a nudge of a pixel is not the mouse');
+    t = 12; nav.mouseSeen(0x201, 101, 100);
+    nav.frame({}, {}, {}, {}); eq(select(2, W.padTabs(6, 3)), false, 'a click: no hints');
+    t = 13; nav.frame({ down = true }, {}, { down = true }, {}); eq(select(2, W.padTabs(6, 3)), true, 'the pad again');
+    nav.here = false;
+    package.loaded['imgui'] = realImgui;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+end);
+
 return results;

@@ -143,6 +143,14 @@ end
 local function tabs(dl, x, y, width, names, current, dropBag)
     local s = theme.s;
     local h, gap = 24 * s, 2 * s;
+    local hints;
+    current, hints = W.padTabs(#names, current);   -- L1 / R1 with the pad, LB / RB shown at the ends
+    if hints then
+        local lw = W.padHint(dl, x, y, h, 'l1');
+        local rw = W.padHint(nil, 0, 0, h, 'r1');
+        W.padHint(dl, x + width - rw, y, h, 'r1');
+        x, width = x + lw + 6 * s, width - lw - rw - 12 * s;
+    end
     local function widths(pad)
         local out, sum = {}, -gap;
         for i, name in ipairs(names) do

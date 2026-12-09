@@ -129,6 +129,7 @@ function M.leave()
     M.clickNow, M.rightNow, M.yNow = false, false, false;
     M.holdLR, M.nudge, M.nudgeFast, nudgeAt = false, 0, false, nil;
     M.items, M.last, M.focusTo, heldDir = {}, {}, nil, nil;
+    M.tabStep, M.tabsAt = 0, nil;
     local io = M.sys.io();
     if io and saved then
         pcall(function ()
@@ -218,6 +219,28 @@ local function moving(held, now)
     end
 end
 
+---The mouse or the keyboard was used (xihq: its mouse and key events): the pad's hints go until the pad is again.
+function M.touched()
+    M.otherAt = M.sys.now();
+end
+
+local MOUSE_BUTTONS = { [0x201] = true, [0x204] = true, [0x207] = true, [0x20A] = true, [0x20B] = true };
+local lastXY;
+---A mouse event (message, x, y): a button, the wheel or a real move (not XIHQ's own small ones) is the mouse in use.
+function M.mouseSeen(msg, x, y)
+    msg = tonumber(msg);
+    if MOUSE_BUTTONS[msg] then M.touched(); return; end
+    if msg ~= 0x200 or not tonumber(x) or not tonumber(y) then return; end
+    if lastXY and (math.abs(x - lastXY[1]) + math.abs(y - lastXY[2])) > 6 then M.touched(); end
+    lastXY = { x, y };
+end
+
+---The pad is what's in use in the windows: it's here, and pressed since the mouse or keyboard last were.
+function M.padActive()
+    if not M.here then return false; end
+    return (M.padAt or 0) >= (M.otherAt or -1);
+end
+
 ---Called by each XIHQ button as it's drawn (widgets: W.navItem).
 function M.item(id, x, y, w, h, focused)
     M.items[#M.items + 1] = { id = id, x = x, y = y, w = w, h = h, focused = focused };
@@ -231,6 +254,9 @@ function M.frame(b, ax, pressed, released)
     for n in pairs(KEY) do held[n] = b[n]; end
     for _, s in ipairs(STICK) do if (ax[s[1]] or 0) * s[2] > M.STICK_DEAD then held[s[3]] = true; end end
     if lr then held.left, held.right = nil, nil; end
+    if next(pressed) or next(held) then M.padAt = M.sys.now(); end
+    local tabsShown = M.tabsAt ~= nil and M.tabsAt == M.frameNo;   -- the window with the focus drew tabs last frame
+    M.tabStep = 0;
     held.a = nil;
     M.last, M.items = M.items, {};
     moving(held, M.sys.now());
@@ -243,10 +269,14 @@ function M.frame(b, ax, pressed, released)
         wm.escape();
         if not M.wants() then M.away(); end
     end
+    -- L1 / R1: the window's tabs (W.padTabs), else its pages (the settings), else the next window; with L2 held
+    -- always the next window
     for n, dir in pairs({ l1 = -1, r1 = 1 }) do
         if pressed[n] then
             local wins = M.windows();
-            if not M.sys.pages(wins[#wins], dir) then M.cycle(dir); end
+            if b.l2 then M.cycle(dir);
+            elseif tabsShown then M.tabStep = dir;
+            elseif not M.sys.pages(wins[#wins], dir) then M.cycle(dir); end
         end
     end
     if pressed.start then M.sys.act('menu'); end
