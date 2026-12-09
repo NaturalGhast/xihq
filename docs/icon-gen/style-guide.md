@@ -303,6 +303,31 @@ a failure is a REROLL. The grids are built for comparison, not by category alone
 - each strip in the drawn look and the XIV look (`preview.py`), with hover, recast and burst states shown (U16),
   drawn as the D2/D5/D8 code changes will draw them (tier mark, outlined corner text, one dim, outline hover).
 
+### Anatomy: never approve a hallucinated limb or feature (hard rule)
+
+An icon with an AI-invented or missing body part is never picked, approved or shipped, whatever else it scores.
+This is not a quality preference or a judgement call; there are no exceptions.
+
+- **What counts.** Count every head, face, eye, horn, arm, hand, finger group, leg, foot, tail, wing, braid, weapon
+  and other feature, and compare against the action's XI reference (the model render or viewer capture). The
+  picture fails if any of these is true:
+  - one of them is extra, missing, merged, doubled or growing from the wrong place;
+  - it has a third arm (as in the e2e test's Titan), two swords where XI shows one, or a dagger that became a sword;
+  - a figure, face or body part appears where the reference has none: a body inside a spell burst, a head shaped
+    out of an aura.
+- **Doubt is a fail.** "Bad" is the verdict for anything doubtful, half-hidden or ambiguous. There is no
+  "probably fine". Partly cropped limbs count only if the reference crops them the same way.
+- **Who checks.** Every pick gets its own check against the reference, before any other review. Use the
+  numbered sheets from `anatomy.py sheet`, looked at full size, never only the 40 px strips. Record the result
+  with `anatomy.py set KEY IDX ok|bad NOTE`. The art director and the user may only approve a candidate that has an
+  anatomy "ok".
+- **What the code enforces.**
+  - `score.py` never picks a candidate marked bad.
+  - A bad verdict on the current pick clears it, so the next candidate is picked.
+  - A review verdict naming a bad candidate is ignored.
+  - `publish.py` publishes nothing while any pick lacks an "ok".
+  - If every candidate of an action fails, the action is re-rolled.
+
 ---
 
 ## 7. Subject vocabulary

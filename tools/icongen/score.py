@@ -3,7 +3,8 @@ icon_style.thresholds, section 6).
 
 Each candidate is finished to 128 px first (finish.py: what would ship) and measured there.
 
-Hard checks (never picked): readable at 40 px (contrast, coverage, clutter, dominance), contrast under XI:HQ's dims, the text
+Hard checks (never picked): an anatomy verdict of "bad" (anatomy.py: an extra, missing or deformed limb or
+feature, never shipped whatever else it scores), readable at 40 px (contrast, coverage, clutter, dominance), contrast under XI:HQ's dims, the text
 detector, and the XIV check (pHash distance <= 10, or SigLIP cosine >= 0.95 to any icon in xivref).
 Ranked, not gated (the guide sets those gates from the pilot): element cue rank on the greyscale 40 px image and
 calm corners; a pick failing one is marked "check".
@@ -461,6 +462,8 @@ def pick_all(con, repick=False):
         import bisect
         return bisect.bisect_left(allc, v) / len(allc)
 
+    import anatomy
+    anat = anatomy.load()
     where = "" if repick else "WHERE picked IS NULL"
     acts = con.execute(f"SELECT key, round FROM action {where}").fetchall()
     n_pick = n_re = 0
@@ -469,6 +472,8 @@ def pick_all(con, repick=False):
         for idx, sc in con.execute("SELECT idx, scores FROM cand WHERE key=? AND round=?", (key, rnd)):
             s = json.loads(sc or "{}")
             dims = [v for k2, v in s.items() if k2.startswith("dim_")]
+            if anatomy.bad(anat, key, rnd, idx):
+                continue
             if not s or not _read_ok(s, rules) or (dims and min(dims) < rules["dim_min"]) or s.get("xiv_reject")                     or s.get("text") or s.get("dominance", 1.0) < rules["dominance_min"]:
                 continue
             sty = 0.0
@@ -484,7 +489,7 @@ def pick_all(con, repick=False):
             cands.sort(reverse=True)
             best = cands[0]
             close = len(cands) > 1 and cands[1][0] == best[0] and best[1] - cands[1][1] < 0.02
-            status = "picked" + ("/check" if close or best[0] < 2 else "")
+            status = "picked" + ("/check" if close or best[0] < 2 else "") +                 ("" if anatomy.verdict(anat, key, rnd, best[2]) == "ok" else "/anatomy")
             con.execute("UPDATE action SET picked=?, status=? WHERE key=?", (best[2], status, key))
             n_pick += 1
         else:
@@ -498,6 +503,8 @@ def pick_all(con, repick=False):
 def apply_reviews(con):
     """The reviewed choices beat the scorer: the art director's verdicts, then the user's clicks (decisions.json).
     A verdict applies to the round it was given on (its "round", or 0)."""
+    import anatomy
+    anat = anatomy.load()
     n = 0
     for f in (HOME / "review" / "ad-verdicts.json", HOME / "review" / "decisions.json"):
         if not f.exists():
@@ -507,6 +514,9 @@ def apply_reviews(con):
             if not row or row[0] != int(v.get("round", 0)):
                 continue
             verdict = str(v.get("verdict", v.get("action", ""))).upper()
+            if v.get("pick") is not None and anatomy.bad(anat, key, row[0], int(v["pick"])):
+                print(f"{key}: review picked #{v['pick']}, which failed the anatomy check: not taken")
+                continue
             if v.get("pick") is not None and verdict in ("ACCEPT", "FIX", "PICK", ""):
                 con.execute("UPDATE action SET picked=?, status='picked/reviewed' WHERE key=?", (int(v["pick"]), key))
                 n += 1

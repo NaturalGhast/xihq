@@ -1,6 +1,7 @@
 """Puts the accepted icons into the add-on: addon\\xihq\\icons\\<kind>\\<id>.jpg, index.lua and manifest.json
 (docs/icon-gen/plan.md 1, How shipped defaults fit). Run only after the review, the qa-lead check (plan 7d)
-and with no BLOCKING accessibility finding open.
+and with no BLOCKING accessibility finding open. Refuses to publish while any pick lacks an anatomy "ok"
+(anatomy.py: no hallucinated or missing limbs or features, ever).
 
     python tools\\icongen\\publish.py [--dry-run]
 
@@ -32,6 +33,13 @@ def main(argv=None):
     with ACTIONS_CSV.open(encoding="utf-8", newline="") as f:
         rows = {r["key"]: r for r in csv.DictReader(f)}
     con = sqlite3.connect(HOME / "state.sqlite")
+    import anatomy
+    unchecked = anatomy.pending(con, anatomy.load())
+    if unchecked:
+        print(f"{len(unchecked)} picks have no anatomy 'ok' (e.g. {', '.join(k for k, _, _ in unchecked[:8])}):"
+              " run anatomy.py sheet, check them, then publish. Nothing published.")
+        if not args.dry_run:
+            return 1
     picks = con.execute("""SELECT a.key, c.seed, c.prompt, c.style, c.scores FROM action a JOIN cand c ON c.key = a.key
                            AND c.round = a.round AND c.idx = a.picked WHERE a.picked IS NOT NULL""").fetchall()
     by_hash, index, manifest, missing = {}, {}, {}, []
