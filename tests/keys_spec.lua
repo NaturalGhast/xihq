@@ -724,6 +724,14 @@ test("Ctrl+Tab never reaches ImGui's window switcher: kept and its queue cleared
     eq(keys.keepTabFromImGui(TAB, true), false, "XIHQ's keys off: left alone");
     settings.enabled = true;
     eq(cleared, 3, 'cleared once a kept press');
+    -- the setting off: ImGui keeps its Ctrl+Tab, as before
+    frame({ LCTRL });
+    settings.block_imgui_tab = false;
+    eq(keys.keepTabFromImGui(TAB, true), false, "block off: ImGui's switcher as before");
+    eq(cleared, 3, 'nothing cleared');
+    settings.block_imgui_tab = nil;
+    eq(keys.keepTabFromImGui(TAB, true), true, 'unset: on');
+    settings.block_imgui_tab = true;
     frame({});
     keys.imguiIO = was;
 end);

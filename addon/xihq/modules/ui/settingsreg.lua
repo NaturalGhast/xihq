@@ -502,6 +502,10 @@ add{ page = 'advanced.main', group = 'Advanced', kind = 'toggle', key = 'patches
          return ok and sm.patches == true;
      end,
      set = function (_, v) patchesNext = v; require('lib.safemode').setPatches(v); end };
+add{ page = 'advanced.main', group = 'Advanced', kind = 'toggle', key = 'keys.block_imgui_tab',
+     label = "Block ImGui's window switcher (Ctrl+Tab)",
+     tip = "Off: ImGui's own Ctrl+Tab list of windows, for other add-ons. Ctrl+Tab targeting then opens it too.",
+     default = true };
 add{ page = 'advanced.main', group = 'Advanced', kind = 'toggle', key = 'debug', label = 'Debug log',
      tip = 'Ashita\\logs\\xihq-debug.log', reset = false, cmd = '/xihq debug',
      get = function () return require('lib.debug').on == true; end,
