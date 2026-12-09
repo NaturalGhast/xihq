@@ -543,7 +543,7 @@ ashita.events.register('load', 'xihq_load', function ()
     end
     require('modules.ui.windows.menugapask').register(require('modules.ui.wm'));
     require('modules.ui.windows.menureport').register(require('modules.ui.wm'));
-    require('modules.ui.windows.menuqueue').register(require('modules.ui.wm'));   -- Uncovered Menus (System menu)
+    require('modules.ui.windows.menuqueue').register(require('modules.ui.wm'));   -- the Unsupported Menu Reporter (System menu)
     -- "Tab targeting": Tab's filters, asked once a character (modules/ui/tabask)
     local tabask = require('modules.ui.tabask');
     tabask.settings = function () return xui.settings.ui; end

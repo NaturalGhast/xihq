@@ -5194,7 +5194,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     local system = require('modules.ui.windows.system');
     local labels = {};
     for _, it in ipairs(system.items()) do labels[#labels + 1] = it[1]; end
-    eq(table.concat(labels, ', '), "XIHQ Configuration, Native XI Configuration, HUD Layout, Keybinds, XIHQ Help Guide, Uncovered Menus, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for XIHQ');
+    eq(table.concat(labels, ', '), "XIHQ Configuration, Native XI Configuration, HUD Layout, Keybinds, XIHQ Help Guide, Unsupported Menu Reporter, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for XIHQ');
     eq(ui.wm.defs.mainmenu, nil, "XIHQ's old Main Menu is gone");
     -- what it had: the windows off the menu bar in its More windows list, the HUD's parts in XIHQ Configuration
     local hud = require('modules.ui.windows.hud');
@@ -11464,6 +11464,48 @@ test("a monster's Treasure Casket (an event on a chest in the field): XIHQ's win
     ed.actor = nil;
     eq(ui.shown(), false, 'no entity: hidden');
     gs.event, ui.entityName, ed.actor = wasE, wasN, wasActor;
+end);
+
+test('the Unsupported Menu Reporter: a glowing dot on the System button and beside its entry in every System list while any wait', function ()
+    local gap = require('modules.ui.menugap');
+    local mm = require('modules.ui.windows.mainmenu');
+    local sys = require('modules.ui.windows.system');
+    local pm = require('modules.ui.windows.padmenu');
+    local NAME = 'Unsupported Menu Reporter';
+    local wasP, wasL = gap.pending, gap.loaded;
+    gap.pending, gap.loaded = {}, true;
+    local b; for _, x in ipairs(mm.BUTTONS) do if x.id == 'system' then b = x; end end
+    local function hudItem() for _, it in ipairs(mm.items(b)) do if it[1]:sub(1, #NAME) == NAME then return it; end end end
+    local function sysItem() for _, it in ipairs(sys.items()) do if it[1] == NAME then return it; end end end
+    local function padItem()
+        for _, c in ipairs(pm.cats()) do
+            if c.id == 'system' then for _, e in ipairs(c.entries) do if e.label == NAME then return e; end end end
+        end
+    end
+    eq(hudItem() ~= nil and sysItem() ~= nil and padItem() ~= nil, true, 'the entry in all three, renamed');
+    eq(pm.DESC[NAME] ~= nil, true, 'described for the pad');
+    local drawn = {};
+    local real = W.glowDot;
+    W.glowDot = function (_, cx, cy, r) drawn[#drawn + 1] = { cx, cy, r }; return real(_, cx, cy, r); end
+    local dl = imgui.GetWindowDrawList();
+    eq(W.dotOn(hudItem()) or W.dotOn(sysItem()) or W.dotOn(padItem()), false, 'none waiting: no dot beside it');
+    eq(mm.badge(dl, 100, 200, 1), false, 'nor on the button');
+    gap.pending = { { menu = 'equip', zone = 102, zoneName = '', version = '?', profile = '?', input = 'none', include = true } };
+    eq(W.dotOn(hudItem()) and W.dotOn(sysItem()) and W.dotOn(padItem()), true, 'one waiting: the dot beside it in each list');
+    eq(mm.badge(dl, 100, 200, 1), true, 'and on the button');
+    eq(drawn[1][1] < 100 + 8 and drawn[1][2] < 200 + 8, true, 'in its upper left');
+    -- drawn: the HUD list open, the Esc System menu, the pad's Main Menu at the entry
+    drawn = {};
+    mm.press(b, 100, 900, 6);
+    frames(1); noErrors();
+    W.closeMenu();
+    ui.wm.open('system'); frames(1); noErrors(); ui.wm.close('system');
+    eq(#drawn >= 2, true, 'drawn beside the entry (the HUD list, the System menu)');
+    gap.pending = {};
+    eq(mm.badge(dl, 100, 200, 1), false, 'reviewed: gone from the button');
+    eq(W.dotOn(sysItem()), false, 'and from beside the entry');
+    W.glowDot = real;
+    gap.pending, gap.loaded = wasP, wasL;
 end);
 
 return results;

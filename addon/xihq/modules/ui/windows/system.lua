@@ -26,7 +26,8 @@ function M.items()
         { 'HUD Layout', function () require('modules.ui.hudlayout').open(); end },
         { 'Keybinds', settings('Keybind') },
         { 'XIHQ Help Guide', function () require('modules.ui.windows.help').open(wm); end },
-        { 'Uncovered Menus', function () wm.toggle('menuqueue'); end },
+        { 'Unsupported Menu Reporter', function () wm.toggle('menuqueue'); end,
+          dot = function () return require('modules.ui.menugap').waiting(); end },
         { 'Original Main Menu', function () if M.gameMenu then M.gameMenu(); end end },
         { 'Log Out', leave('logout') },
         { 'Exit Game', leave('shutdown') },
@@ -76,6 +77,7 @@ local function draw(win)
                 dl:AddRectFilled({ x, y }, { x + w, y + rowH }, theme.u32(theme.C.select), 4 * s);
             end
             W.text(dl, x + 14 * s, y + 5 * s, it[1], hover and theme.C.title or theme.C.text, 16);
+            if W.dotOn(it) then W.glowDot(dl, x + 14 * s + W.measure(it[1], 16) + 12 * s, y + rowH / 2, 4 * s); end
             if imgui.IsItemClicked(0) then
                 local keep = it[2]();
                 if not keep then M.wm.close('system'); end

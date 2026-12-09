@@ -22,7 +22,7 @@
 * clipboard (lib/clip) and opens GitHub's new-issue page for it in the browser, filled in; the player pastes the
 * picture and presses Submit. XIHQ sends nothing itself: no token, no upload. Each menu is offered once
 * (ui.menu_offered, kept). The records not yet reported or skipped are kept too (ui.menu_queue, per character),
-* each with its screenshot's path: the Uncovered Menus list (System menu) works through them.
+* each with its screenshot's path: the Unsupported Menu Reporter (System menu) works through them.
 --]]
 
 local M = {
@@ -48,7 +48,7 @@ M.SHOT_NAME = 'xihq-menu';   -- the capture's file name, before its time stamp (
 
 M.HINT = "Not in XI:HQ yet. Ctrl+Shift+X for the game's menus.";
 M.COPIED = 'Screenshot copied. Paste it into the issue (Ctrl+V).';
-M.TITLE = 'Uncovered menus';
+M.TITLE = 'Unsupported Menu Reporter';
 M.QUESTION = "Help find menus XI:HQ doesn't cover yet?";
 M.WHAT = 'Offers a prefilled GitHub issue when one opens. You press Submit. General can change it.';
 M.URL = 'https://github.com/NaturalGhast/xihq/issues/new';
@@ -245,6 +245,21 @@ end
 
 ---Records waiting (the list window's; the System menu button's badge).
 function M.unreviewed() M.load(); return #M.pending; end
+
+---Whether any wait (the glowing dot: on the System button, beside the Reporter's entry).
+function M.waiting()
+    local ok, n = pcall(M.unreviewed);
+    return ok and (n or 0) > 0;
+end
+
+---/xihq report, the settings' button: one waiting, its report; more, the Reporter's list.
+function M.openReporter()
+    M.load();
+    if #M.pending > 1 then M.listWanted = true; return 'list'; end
+    if M.open() then return 'report'; end
+    M.say('No unsupported menus to report.');
+    return nil;
+end
 
 local function markOffered(name)
     local u = prefs();
@@ -603,19 +618,17 @@ end
 function M.command(args)
     local sub = (args[3] or ''):lower();
     if args[2]:lower() == 'report' then
-        M.load();
-        if #M.pending > 1 then M.listWanted = true;
-        elseif not M.open() then M.say('No uncovered menus to report.'); end
+        M.openReporter();
         return;
     end
     if sub == 'shots' and (args[4] == 'on' or args[4] == 'off') then   -- captures this session
         M.noShots = args[4] == 'off';
-        M.say(M.noShots and 'Uncovered menus: no screenshots this session.' or 'Uncovered menus: screenshots on.');
+        M.say(M.noShots and (M.TITLE .. ': no screenshots this session.') or (M.TITLE .. ': screenshots on.'));
         return;
     end
     if sub == 'url' then   -- the oldest report's issue page, to the debug log (nothing opened)
         local rec = M.report or M.pending[1];
-        if not rec then M.say('No uncovered menus to report.'); return; end
+        if not rec then M.say('No unsupported menus to report.'); return; end
         pcall(M.log, 'menugap: issue page for "%s": %s', rec.menu, M.issueUrl(rec));
         M.say('Issue page written to the debug log.');
         return;
@@ -626,10 +639,10 @@ function M.command(args)
         local u = prefs();   -- offered again (a test)
         local t = u and rawget(u, 'menu_offered');
         if type(t) == 'table' and rawget(t, args[4]) then t[args[4]] = nil; pcall(M.save); end
-        M.say(('Menu "%s" counted as uncovered this session.'):format(args[4]));
+        M.say(('Menu "%s" counted as unsupported this session.'):format(args[4]));
         return;
     end
-    M.say(('Uncovered menus: hint on; reports %s; %d to report.'):format(M.reporting() and 'on' or 'off', #M.pending));
+    M.say(('%s: hint on; reports %s; %d to report.'):format(M.TITLE, M.reporting() and 'on' or 'off', #M.pending));
 end
 
 ---Another character's settings: asked there if never answered; the session's lists kept.

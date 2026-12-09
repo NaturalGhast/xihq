@@ -79,8 +79,8 @@ These are the game's own commands. XI:HQ answers them for sets you've changed in
 | `/xihq export actions` | Writes every spell, ability, weapon skill, trait, general action and your mounts to `Ashita\config\addons\xihq\actions.json`, each with the key its icon is kept by. For the icon tools. |
 | `/xihq inputstate` | What the game believes is held (mouse buttons, keys, cursor), for a stuck input. |
 | `/xihq menu` | Prints the name of the game menu that's open. |
-| `/xihq report` | Opens the report for a game menu XI:HQ doesn't cover yet (with **Help find uncovered menus** on); with more than one waiting, the **Uncovered Menus** list (also in the System menu). |
-| `/xihq menugap shots off` / `on` | No screenshots of uncovered menus this session (a full disk); the reports still come. |
+| `/xihq report` | Opens the report for a game menu XI:HQ doesn't cover yet (with **Help find unsupported menus** on); with more than one waiting, the **Unsupported Menu Reporter** (also in the System menu). |
+| `/xihq menugap shots off` / `on` | No screenshots of unsupported menus this session (a full disk); the reports still come. |
 | `/xihq camtrace [seconds]` | Logs what the game does to the camera every frame. |
 
 ## For development

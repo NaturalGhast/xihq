@@ -126,13 +126,13 @@ add{ page = 'general.xihq', group = 'Menus', kind = 'toggle', key = 'ui.esc_menu
      tip = 'When nothing is open or targeted.', default = true };
 add{ page = 'general.xihq', group = 'Menus', kind = 'toggle', key = 'ui.own_menu', label = "'-' opens the System menu",
      tip = "Off: the game's main menu.", default = true, after = uiChanged };
-add{ page = 'general.xihq', group = 'Menus', kind = 'toggle', key = 'ui.menu_report', label = 'Help find uncovered menus',
+add{ page = 'general.xihq', group = 'Menus', kind = 'toggle', key = 'ui.menu_report', label = 'Help find unsupported menus',
      tip = 'Offers a prefilled GitHub issue when a game menu XIHQ lacks opens. You press Submit.', default = false,
      cmd = '/xihq report' };
-add{ page = 'general.xihq', group = 'Menus', kind = 'action', label = 'Uncovered menus to report', button = 'Report...',
-     search = 'uncovered menu report github issue',
-     show = function () return #require('modules.ui.menugap').pending > 0; end,
-     run = function () require('modules.ui.menugap').open(); end };
+add{ page = 'general.xihq', group = 'Menus', kind = 'action', label = 'Unsupported Menu Reporter', button = 'Open...',
+     search = 'unsupported uncovered menu report github issue',
+     show = function () return require('modules.ui.menugap').waiting(); end,
+     run = function () require('modules.ui.menugap').openReporter(); end };
 
 add{ page = 'general.server', kind = 'custom', label = 'Server rules', search = 'server profile rules learned forget',
      draw = function (ctx, rows) require('modules.ui.serverpage').draw(ctx, rows); end, reset = false,

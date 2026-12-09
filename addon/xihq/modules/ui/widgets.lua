@@ -1013,7 +1013,30 @@ end
 
 -- ---------------------------------------------------------------- right-click menu
 
-W.menu = nil;   -- { x, y, title, items = { { label, fn, disabled } } }
+W.menu = nil;   -- { x, y, title, items = { { label, fn, disabled, dot = fn } } }
+
+W.DOT_COL = { 1.00, 0.84, 0.22 };   -- the "waiting for you" dot: glowing yellow
+W.clock = function () return os.clock(); end
+
+---A small glowing yellow dot (something waits: the Unsupported Menu Reporter's): a soft halo that breathes, a
+---solid core, a bright centre. r: the core's radius.
+function W.glowDot(dl, cx, cy, r)
+    local t = W.clock();
+    local p = 0.5 + 0.5 * math.sin(t * 3.2);   -- (about two seconds a breath)
+    local c = W.DOT_COL;
+    dl:AddCircleFilled({ cx, cy }, r * (2.1 + 0.5 * p), theme.u32(c, 0.10 + 0.08 * p), 24);
+    dl:AddCircleFilled({ cx, cy }, r * (1.5 + 0.25 * p), theme.u32(c, 0.22 + 0.10 * p), 24);
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32(c, 1), 20);
+    dl:AddCircleFilled({ cx - r * 0.25, cy - r * 0.25 }, r * 0.45, theme.u32({ 1, 0.98, 0.85 }, 0.9), 12);
+    return true;
+end
+
+---Whether a menu item's dot shows (its dot function says so).
+function W.dotOn(it)
+    if type(it) ~= 'table' or type(it.dot) ~= 'function' then return false; end
+    local ok, v = pcall(it.dot);
+    return ok and v == true;
+end
 
 ---Opens a menu at the cursor (opened by the pad: by the item its nav is on).
 function W.openMenu(title, items)
@@ -1061,7 +1084,7 @@ function W.drawMenu()
     local s = S();
     local rowH, pad = 28 * s, 8 * s;
     local w = 160 * s;
-    for _, it in ipairs(m.items) do w = math.max(w, W.measure(it[1], 14) + 40 * s); end
+    for _, it in ipairs(m.items) do w = math.max(w, W.measure(it[1], 14) + (it.dot and 58 or 40) * s); end
     if m.title then w = math.max(w, W.measure(m.title, 13, true) + 30 * s); end
     local titleH = m.title and 26 * s or 0;
     local h = pad * 2 + titleH + rowH * #m.items;
@@ -1096,6 +1119,7 @@ function W.drawMenu()
                 dl:AddRectFilled({ x + 4 * s, cy }, { x + w - 4 * s, cy + rowH }, theme.u32(theme.C.select), 4 * s);
             end
             W.text(dl, x + 18 * s, cy + 5 * s, it[1], it[3] and theme.C.dim or (hover and theme.C.title or theme.C.text), 14);
+            if W.dotOn(it) then W.glowDot(dl, x + 18 * s + W.measure(it[1], 14) + 11 * s, cy + rowH / 2, 3.5 * s); end
             if imgui.IsItemClicked(0) and not it[3] then
                 W.menu = nil;
                 local ok, err = pcall(it[2]);

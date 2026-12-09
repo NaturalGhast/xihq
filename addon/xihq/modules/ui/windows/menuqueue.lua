@@ -1,5 +1,5 @@
 --[[
-* XIHQ - Uncovered Menus: the game menus XIHQ doesn't cover yet that the player hasn't reported or skipped, kept
+* XIHQ - the Unsupported Menu Reporter: the game menus XIHQ doesn't support yet that the player hasn't reported or skipped, kept
 * per character (modules/ui/menugap). Each row: a thumbnail (its screenshot, while the file's there), the menu,
 * the zone and when; Report (the Report Menu for it), Skip, Delete (the entry and XIHQ's capture). From the System
 * menu; /xihq report with more than one. Every button takes the pad (modules/pad/nav).
@@ -121,7 +121,7 @@ local function draw(win)
 end
 
 M.def = {
-    id = 'menuqueue', title = 'Uncovered Menus', w = 640, h = 200, x = 0.32, y = 0.22, resizable = false, draw = draw,
+    id = 'menuqueue', title = 'Unsupported Menu Reporter', w = 640, h = 200, x = 0.32, y = 0.22, resizable = false, draw = draw,
     visible = function () return not gap.hiding(); end,
 };
 

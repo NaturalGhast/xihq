@@ -424,13 +424,14 @@ test('/xihq report: one waiting opens its report; more opens the list', function
     eq(gap.listWanted, true, 'two: the list');
 end);
 
-test('the System button\'s badge: on while any wait, off once none', function ()
+test('the dot\'s rule: on while any wait, off once none; the Reporter\'s name', function ()
     fresh({ report = true, asked = true });
-    eq(gap.unreviewed(), 0, 'none: off');
+    eq(gap.waiting(), false, 'none: off');
     hold('equip', 0.5);
-    eq(gap.unreviewed(), 1, 'one: on');
+    eq(gap.waiting(), true, 'one: on');
     gap.dismiss(gap.pending[1]);
-    eq(gap.unreviewed(), 0, 'reviewed: off');
+    eq(gap.waiting(), false, 'reviewed: off');
+    eq(gap.TITLE, 'Unsupported Menu Reporter', 'the opt-in question and messages say its name');
 end);
 
 return results;

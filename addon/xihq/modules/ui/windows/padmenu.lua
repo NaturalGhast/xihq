@@ -66,7 +66,7 @@ M.DESC = {
     ['Keybinds'] = 'Keys for actions and windows.',
     ['Gamepad / Mouse Mode'] = 'Switch the HUD between the two.',
     ['XIHQ Help Guide'] = 'How XI:HQ works.',
-    ['Uncovered Menus'] = "Game menus XI:HQ doesn't cover yet, to report.",
+    ['Unsupported Menu Reporter'] = "Game menus XI:HQ doesn't support yet, to report.",
     ['Original Main Menu'] = "The game's own main menu.",
     ['Controller'] = 'Pad buttons, the cross hotbar and the camera.',
     ['Log Out'] = 'Back to character select.',
@@ -83,7 +83,7 @@ function M.cats()
         for _, e in ipairs(b.entries) do
             local off = false;
             if e.off then local ok, v = pcall(e.off); off = ok and v == true; end
-            c.entries[#c.entries + 1] = { label = e.label, act = e.act, off = off, win = e.win };
+            c.entries[#c.entries + 1] = { label = e.label, act = e.act, off = off, win = e.win, dot = e.dot };
         end
         if b.id == 'system' then
             table.insert(c.entries, math.min(5, #c.entries + 1), { label = 'Controller', act = function ()
@@ -204,6 +204,7 @@ local function draw(win)
             local _, th = W.measure(e.label, 20);
             local col = e.off and theme.C.dim or (on and GOLD or { 0.96, 0.94, 0.90, r < M.row and 0.85 or 1 });
             W.text(dl, lx, y + (rh - th) / 2, e.label, col, 20, false, true);
+            if W.dotOn(e) then W.glowDot(dl, lx + W.measure(e.label, 20) + 14 * s, y + rh / 2, 5 * s); end
             local hover, click = button('##padent' .. r, lx - 26 * s, y, 300 * s, rh);
             if click then M.row = r; M.open(e); return; end
         end
