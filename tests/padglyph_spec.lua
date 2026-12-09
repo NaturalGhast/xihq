@@ -29,7 +29,7 @@ package.loaded['modules.ui.gfx'] = { file = function (path) return files[path] ~
     forget = function () end };
 
 local th = {
-    imported = true, look = true, pieces = {},
+    imported = true, look = true, pieces = {}, C = { dim = { 0.5 }, title = { 1 } },
     u32 = function (_, a) return a or 1; end,
 };
 function th.piece(dl, ref, x0, y0, x1, y1) th.pieces[#th.pieces + 1] = { ref[1], ref[2], ref[3], x1 - x0 }; return true; end
@@ -41,7 +41,18 @@ package.loaded['modules.pad.overlay'] = {
     face = function () drawn[#drawn + 1] = 'face'; end,
     shoulder = function (dl) drawn[#drawn + 1] = 'shoulder'; return 99; end,
 };
-package.loaded['modules.ui.windows.crossbar'] = { mark = function () drawn[#drawn + 1] = 'mark'; end };
+local fam = 'xbox';
+package.loaded['modules.ui.windows.crossbar'] = {
+    mark = function () drawn[#drawn + 1] = 'mark'; end,
+    sideLabel = function (dl, cx, y, side) drawn[#drawn + 1] = 'side ' .. side; end,
+    family = function () return fam; end,
+};
+package.loaded['modules.pad.xbar'] = { SIDE_LABEL = { L = 'L2', R = 'R2', LR = 'L2 > R2', LL = 'L2 x2' } };
+local texts = {};
+package.loaded['modules.ui.widgets'] = {
+    measure = function (t) return #t * 6; end,
+    text = function (dl, x, y, t) texts[#texts + 1] = { t, x }; end,
+};
 
 local pg = require('modules.ui.padglyph');
 local ov = package.loaded['modules.pad.overlay'];
@@ -58,6 +69,7 @@ local function fresh()
                ps = { a = { 34, 34, 64, 64 } } };
     files, drawn, th.pieces = {}, {}, {};
     th.imported, th.look = true, true;
+    fam, texts = 'xbox', {};
     pg.init('X:\\xiv\\');
 end
 
@@ -137,6 +149,44 @@ test('wrapped once, however often init runs', function ()
     local f = ov.face;
     pg.init('X:\\xiv\\');
     eq(ov.face, f, 'same wrapper');
+end);
+
+test("the cross hotbar's LT / RT over its groups: XIV's glyphs (the promo capture's text LT / RT)", function ()
+    fresh();
+    glyphs.xbox.r2 = { 34, 34, 64, 64 };
+    local d = dl();
+    cb.sideLabel(d, 100, 10, 'L', th.C.title, 1);
+    eq(#drawn, 0, 'no text label');
+    eq(#d.images, 1, 'one picture');
+    eq(d.images[1][1], 'X:\\xiv\\tex\\pad\\xbox\\l2.png', 'LT');
+    local d2 = dl();
+    cb.sideLabel(d2, 100, 10, 'LR', th.C.dim, 1);
+    eq(#d2.images, 2, 'LT and RT');
+    eq(texts[1][1], '>', 'the > between as text');
+    local d3 = dl();
+    cb.sideLabel(d3, 100, 10, 'LL', th.C.title, 1);
+    eq(texts[2][1], 'x2', 'a double tap: LT then x2');
+end);
+
+test('side labels: a Switch pad or no picture keeps the text', function ()
+    fresh();
+    fam = 'switch';
+    cb.sideLabel(dl(), 0, 0, 'L', th.C.title, 1);
+    eq(drawn[1], 'side L', 'switch: text');
+    fam = 'xbox';
+    cb.sideLabel(dl(), 0, 0, 'R', th.C.title, 1);   -- (no r2 in this glyphs.lua)
+    eq(drawn[2], 'side R', 'no RT picture: text');
+end);
+
+test("crossbar draws its side names only through sideLabel (padglyph can't miss one)", function ()
+    local f = assert(io.open(package.path:match('^(.-)/%?%.lua') .. '/modules/ui/windows/crossbar.lua', 'rb'));
+    local src = f:read('*a'); f:close();
+    local n = 0;
+    for line in src:gmatch('[^\n]+') do
+        if line:find('sideName%(') and line:find('textCentre') then n = n + 1; end
+    end
+    eq(n, 1, 'one text draw of a side name: inside sideLabel');
+    eq(src:find('function M.sideLabel', 1, true) ~= nil, true, 'sideLabel there');
 end);
 
 dofile = realDofile;

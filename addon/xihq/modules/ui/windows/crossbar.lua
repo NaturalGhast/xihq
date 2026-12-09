@@ -165,6 +165,12 @@ function M.sideName(side)
     return name;
 end
 
+---A side's name over its diamonds, centred on cx, its top at y (col: lit or dim). modules/ui/padglyph draws
+---XIV's trigger glyphs here instead when imported.
+function M.sideLabel(dl, cx, y, side, col, s)
+    W.textCentre(dl, cx, y, M.sideName(side), col, 12, true, true);
+end
+
 -- A side's diamond (the D-pad's four, or the face buttons') with its top-left at x, y. dim: another side's held.
 local function diamond(win, ctx, side, face, x, y, dim)
     local s, dl = win.s, win.dl;
@@ -395,12 +401,12 @@ local function draw(win)
                     for _, face in ipairs({ false, true }) do
                         local half, pos = M.place(sd[1], face);
                         local x = win.x + (half * (gw + MID) + pos * (DIAMOND + PAIR) + DIAMOND / 2) * s;
-                        W.textCentre(dl, x, win.y, M.sideName(sd[1]), sd[2] and theme.C.title or theme.C.dim, 12, true, true);
+                        M.sideLabel(dl, x, win.y, sd[1], sd[2] and theme.C.title or theme.C.dim, s);
                     end
                 end
             else
-                W.textCentre(dl, win.x + gw / 2 * s, win.y, M.sideName(leftSide), leftLit and theme.C.title or theme.C.dim, 12, true, true);
-                W.textCentre(dl, win.x + (gw + MID + gw / 2) * s, win.y, M.sideName(rightSide), rightLit and theme.C.title or theme.C.dim, 12, true, true);
+                M.sideLabel(dl, win.x + gw / 2 * s, win.y, leftSide, leftLit and theme.C.title or theme.C.dim, s);
+                M.sideLabel(dl, win.x + (gw + MID + gw / 2) * s, win.y, rightSide, rightLit and theme.C.title or theme.C.dim, s);
             end
         end
     end

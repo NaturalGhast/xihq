@@ -5,8 +5,9 @@
 *   slot marks      the cross hotbar's own (ActionCross part list 7): its face buttons and D-pad arrows
 * A Switch pad (XIV has no set for it), the drawn look, or nothing imported: the drawn badges, as before.
 *
-* It draws in place of three drawers, wrapped by M.install (from theme.init) with their arguments and returns
-* kept: modules/pad/overlay's face and shoulder, and windows/crossbar's mark. Each falls through to the drawn
+* It draws in place of four drawers, wrapped by M.install (from theme.init) with their arguments and returns
+* kept: modules/pad/overlay's face and shoulder, and windows/crossbar's mark and sideLabel (the LT / RT over the
+* cross hotbar's groups). Each falls through to the drawn
 * badge when there's no picture, so those files keep their own drawing and need nothing from here.
 --]]
 
@@ -104,7 +105,44 @@ function M.mark(dl, cx, cy, button, family, s)
     return theme().piece(dl, { 'ActionCross', 7, n }, cx - k, cy - k, cx + k, cy + k) == true;
 end
 
----Wraps the three drawers (once each; a reloaded module is wrapped again).
+-- a cross hotbar side's label ('L2', 'L2 > R2', 'R2 x2': xbar.SIDE_LABEL): L2 / R2 as glyphs, the rest as text
+local TRIGGER = { L2 = 'l2', R2 = 'r2' };
+
+---crossbar.sideLabel's picture: the side's name over its diamonds, centred on cx, top at y; dim when col is the
+---theme's dim colour. True when drawn.
+function M.sideLabel(dl, cx, y, side, col, s, fam)
+    local ok, xb = pcall(require, 'modules.pad.xbar');
+    local label = ok and xb.SIDE_LABEL and xb.SIDE_LABEL[side];
+    if type(label) ~= 'string' then return false; end
+    local W = require('modules.ui.widgets');
+    local th = theme();
+    local h, gap = 17 * s, 3 * s;
+    local unit, cy = h / M.REF, y + 8 * s;
+    local items, w = {}, -gap;
+    for tok in label:gmatch('%S+') do
+        local g = TRIGGER[tok];
+        local gw;
+        if g then
+            gw = M.draw(nil, fam, g, 0, 0, unit);
+            if not gw then return false; end   -- (a Switch pad, or not imported: the drawn name)
+        else
+            gw = W.measure(tok, 12, true);
+        end
+        items[#items + 1] = { g, tok, gw };
+        w = w + gw + gap;
+    end
+    if #items == 0 then return false; end
+    local alpha = (col == th.C.dim) and 0.5 or 1;
+    local x = cx - w / 2;
+    for _, it in ipairs(items) do
+        if it[1] then M.draw(dl, fam, it[1], x, cy, unit, alpha);
+        else W.text(dl, x, y, it[2], col, 12, true, true); end
+        x = x + it[3] + gap;
+    end
+    return true;
+end
+
+---Wraps the drawers (once each; a reloaded module is wrapped again).
 function M.install()
     local okO, ov = pcall(require, 'modules.pad.overlay');
     if okO and type(ov) == 'table' and not ov.__padglyph then
@@ -128,6 +166,15 @@ function M.install()
             local ok, done = pcall(M.mark, dl, cx, cy, button, family, s);
             if ok and done then return; end
             return mark(dl, cx, cy, button, family, s, ...);
+        end
+        local sideLabel = cb.sideLabel;
+        if sideLabel then
+            cb.sideLabel = function (dl, cx, y, side, col, s, ...)
+                local okF, fam = pcall(cb.family);
+                local ok, done = pcall(M.sideLabel, dl, cx, y, side, col, s, okF and fam or 'xbox');
+                if ok and done then return; end
+                return sideLabel(dl, cx, y, side, col, s, ...);
+            end
         end
         cb.__padglyph = true;
     end
