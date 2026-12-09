@@ -1,5 +1,5 @@
 --[[
-* XIHQ - the settings' Wiki page: which wiki /wiki reads, and whether it opens in the game or the browser.
+* XIHQ - the settings' Wiki page: which wiki /wiki and the wiki buttons open (in the system's browser).
 --]]
 
 local imgui = require('imgui');
@@ -32,18 +32,17 @@ function M.draw(ctx, rows, s)
     local site = wiki.site(s);
     local opts = {};
     for _, w in ipairs(wiki.SITES) do
-        opts[#opts + 1] = { w.name, function () s.site = w.id; wiki.history, wiki.view = {}, nil; if rows.save then rows.save(); end end };
+        opts[#opts + 1] = { w.name, function () s.site = w.id; if rows.save then rows.save(); end end };
     end
-    opts[#opts + 1] = { 'Custom', function () s.site = 'custom'; wiki.history, wiki.view = {}, nil; if rows.save then rows.save(); end end };
-    rows.choice(ctx, '##xc_wiki_site', 'Wiki', '/wiki <words> searches it.', s.site == 'custom' and 'Custom' or site.name, opts);
-    rows.toggle(ctx, s, 'browser', 'Open in browser', 'Off: in a window in the game.');
+    opts[#opts + 1] = { 'Custom', function () s.site = 'custom'; if rows.save then rows.save(); end end };
+    rows.choice(ctx, '##xc_wiki_site', 'Wiki', '/wiki <words> opens its page in your browser.', s.site == 'custom' and 'Custom' or site.name, opts);
     if s.site == 'custom' then
         input(ctx, rows, '##xc_wiki_url', 'Page address', 'Where {title} goes in a page\'s address.', s, 'custom_url',
             'https://wiki.example.com/wiki/{title}');
-        input(ctx, rows, '##xc_wiki_api', 'API address', 'Its api.php. Empty: pages open in the browser.', s, 'custom_api',
+        input(ctx, rows, '##xc_wiki_api', 'API address', 'Its api.php, to check a page exists. Empty: its search.', s, 'custom_api',
             'https://wiki.example.com/api.php');
     end
-    rows.note(ctx, 'Pages are fetched only when you ask, and kept until XIHQ unloads.');
+    rows.note(ctx, "Not on the chosen wiki: BG Wiki's page, else the wiki's search.");
 end
 
 return M;

@@ -196,17 +196,16 @@ installs it and reloads itself. Your settings in `Ashita\config\addons\xihq` are
 
 ## Can I look things up on a wiki in game?
 
-Yes: `/wiki <words>`, for example `/wiki kraken club`. The page opens in a window as text. Tables and
-infoboxes are shown as rows, without pictures, and its links open in the same window. **Open in browser**
-shows the full page in your web browser.
+Yes: `/wiki <words>`, for example `/wiki kraken club`. The page opens in your web browser.
 
 Right-click an item, an action, or a monster or NPC on the target bar and pick **Wiki** to open its page.
 The Journal and the Duty List have a **W** button for quests, missions and key items.
 
 - The Classic FFXI wiki is the default. Pick BG Wiki, FFXIclopedia, the HorizonXI wiki or your own in
   Configuration, Wiki, or with `/xihq wiki site <name>`.
-- To always use your browser: `/xihq wiki browser on`. That also works under Wine and Proton.
-- XI:HQ fetches only the pages you open, one at a time, and keeps them until it unloads.
+- The Classic FFXI wiki stops at Treasures of Aht Urhgan. For a page it doesn't have, XI:HQ opens BG Wiki's
+  page of that name. If neither has one, you get the wiki's search.
+- Under Wine and Proton, pages open in the browser your Linux desktop uses.
 
 ## Where do I report the old XI interface showing?
 
