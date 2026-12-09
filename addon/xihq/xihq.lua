@@ -130,6 +130,8 @@ local defaults = T{
         menu_offered   = T{},   -- menus offered for a report: [name] = true (each offered once)
         click_target   = true,  -- a click on someone targets them at once
         click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
+        rclick_mode    = 'interact', -- a right-click on something: 'interact' (acts) or 'menu' (XIHQ's menu); Shift: the other
+        rclick_asked   = false, -- the first load's question about it was answered (modules/ui/rclickask): once a character
         hide_in_events = true,
         own_name       = 'always',  -- your name over your head: 'always', 'cutscenes' (hidden in them) or 'never'
         cutscene_names = true,  -- NPCs', players' and pets' names over their heads in cutscenes (false: hidden)
@@ -228,6 +230,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         pcall(require('modules.pad.wire').settingsChanged, s);
         pcall(require('modules.ui.confirmask').reset);
         pcall(require('modules.ui.tabask').reset);
+        pcall(require('modules.ui.rclickask').reset);
         pcall(require('modules.ui.menugap').reset);
         pcall(require('modules.ui.prompts').reset);   -- (the defaults at logout too) settled again before any asks
     end
@@ -484,6 +487,7 @@ ashita.events.register('load', 'xihq_load', function ()
     -- right-click someone: talk, attack, or a menu; Enter on an enemy attacks (modules/ui/interact)
     local interact = require('modules.ui.interact');
     camera.onRightClick = interact.onRightClick;
+    interact.mode = function () return require('modules.ui.rclickask').mode(xui.settings.ui); end   -- Interact / Menu
     -- Enter: with XIHQ on never the target's (talk, attack, a door, the command menu): chat's, or a menu's
     keys.enterTarget = function ()
         return cmdmenu.enterTaken(xui.settings.ui.enabled == true, gamestate.menu, gamestate.event);
@@ -532,12 +536,6 @@ ashita.events.register('load', 'xihq_load', function ()
         local z = package.loaded['modules.ui.zoning'];
         return not (z and z.betweenZones and z.betweenZones());
     end
-    menugap.padKey = function ()   -- the pad's "To the open windows" (it opens the report): nil off controller mode
-        local pad = package.loaded['modules.pad.init'];
-        if not (pad and pad.active and pad.active()) then return nil; end
-        local binds, ov = require('modules.pad.binds'), require('modules.pad.overlay');
-        return binds.label(binds.chord(binds.keyFor('windows', 1)) or '', ov.family());
-    end
     require('modules.ui.windows.menugapask').register(require('modules.ui.wm'));
     require('modules.ui.windows.menureport').register(require('modules.ui.wm'));
     -- "Tab targeting": Tab's filters, asked once a character (modules/ui/tabask)
@@ -562,6 +560,11 @@ ashita.events.register('load', 'xihq_load', function ()
         return dik.name(keys.keyFor('cycle')), dik.name(keys.keyFor('cycle_b'));
     end
     require('modules.ui.windows.tabask').register(require('modules.ui.wm'));
+    -- "Right-click": Interact or Menu, asked once a character (modules/ui/rclickask)
+    local rclickask = require('modules.ui.rclickask');
+    rclickask.settings = function () return xui.settings.ui; end
+    rclickask.save = save;
+    require('modules.ui.windows.rclickask').register(require('modules.ui.wm'));
     -- a Mog House's door for Tab and the pad (no entity): the game's Tab targets it; else XIHQ asks
     targeting.exitAsk = function () return require('modules.ui.mogexit').ask(); end   -- (the game's Tab missed it)
     targeting.gameTab = function () keys.tap(0x0F, 4); end   -- the game's Tab, for a Mog House's door
@@ -972,6 +975,8 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.padask').sync);
     pcall(require('modules.ui.tabask').tick, prompts.ready('tab'));   -- "Tab targeting", once a character
     pcall(require('modules.ui.windows.tabask').sync);
+    pcall(require('modules.ui.rclickask').tick, prompts.ready('rclick'));   -- "Right-click", once a character
+    pcall(require('modules.ui.windows.rclickask').sync);
     pcall(require('modules.ui.menugap').askTick, prompts.ready('menugap'));   -- uncovered-menu reports, asked once
     pcall(require('modules.ui.windows.menugapask').sync);
     pcall(require('modules.ui.menugap').tick);   -- a game menu XIHQ doesn't cover: the hint (and a report)

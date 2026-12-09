@@ -992,10 +992,11 @@ test('interact: right-click talks to NPCs, attacks enemies, opens menus for play
     eq(sent[#sent], '/pcmd add "Stranger"', 'invite by name');
     entity.GetName, entity.GetSpawnFlags = realN2, realF2;
     W.menu = nil;
-    -- yourself in the world: nothing
+    -- yourself in the world (with click-to-target-self on): your own menu
     targeting.at = function () return 1; end
-    eq(interact.onRightClick(10, 10), false, 'yourself: nothing');
-    eq(W.menu, nil, 'no menu for yourself');
+    eq(interact.onRightClick(10, 10), true, 'yourself: your menu');
+    eq(W.menu ~= nil, true, 'your menu');
+    W.menu = nil;
     -- yourself on the party list: Leave party
     eq(interact.menu(1, game.party()[1]), true, 'party list: your menu');
     labels = labelsOf();

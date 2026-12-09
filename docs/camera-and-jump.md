@@ -10,7 +10,7 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 
 - **Right button**: hold it and move the mouse to turn the camera. Your character turns with it, even
   standing still. A plain right click doesn't move the view: it acts on what's under the cursor (talk,
-  attack, open a door, a player's menu).
+  attack, open a door, a player's menu), or opens its menu (see [Right-click](keybinds.md#right-click)).
 - **Left button**: drag to look around while your character keeps going its own way. Let go while moving
   (or start moving later) and the camera eases back behind you. A plain left click still targets.
 - **Both buttons** run forward. Holding the right button, S walks back, still facing where the camera looks.

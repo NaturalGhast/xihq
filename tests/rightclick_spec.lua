@@ -998,4 +998,116 @@ test("Confirm on a Mog House's door (the game's own target, no index): the game'
     zoning.mog, targeting.targetWindowUp = realMog, realUp;
 end);
 
+test("right-click mode: Interact acts, Menu opens the menu; Shift does the other; the game's picks and a Mog House's door too", function ()
+    local W = require('modules.ui.widgets');
+    local realMode, realShift = interact.mode, interact.shiftHeld;
+    local shift = false;
+    interact.shiftHeld = function () return shift; end
+    local function labels()
+        local l = {};
+        for _, it in ipairs((W.menu and W.menu.items) or {}) do l[#l + 1] = it[1]; end
+        return table.concat(l, ',');
+    end
+    targeting.enabled, interact.enabled = true, true;
+    -- Menu: an NPC's menu starts with Talk; nothing is sent
+    interact.mode = function () return 'menu'; end
+    eq(interact.rightMode(), 'menu');
+    targeting.at = function () return 7; end
+    current, packets, sent, W.menu = 0, {}, {}, nil;
+    eq(interact.onRightClick(100, 100), true, 'taken');
+    eq(labels():sub(1, 10), 'Talk,Trade', "Perley's menu"); eq(#packets, 0, 'no talk yet'); eq(current, 7, 'targeted');
+    W.menu.items[1][2]();
+    eq(#packets, 1, 'Talk from the menu: the talk action');
+    -- a door's: Interact
+    targeting.at = function () return 8; end
+    W.menu = nil; interact.onRightClick(100, 100);
+    eq(W.menu.items[1][1], 'Interact', "a door's");
+    -- an enemy's: Attack, not sent
+    targeting.at = function () return 5; end
+    W.menu = nil; interact.onRightClick(100, 100);
+    eq(W.menu.items[1][1], 'Attack'); eq(#sent, 0, 'no /attack');
+    -- Shift: the other (Interact): attacks
+    shift = true;
+    eq(interact.rightMode(), 'interact', 'Shift: the other');
+    W.menu = nil; interact.onRightClick(100, 100);
+    wait(0.1);
+    eq(sent[#sent], '/attack <t>', 'Shift+right-click attacks'); eq(W.menu, nil, 'no menu');
+    -- Interact, Shift: the menu
+    interact.mode = function () return 'interact'; end
+    eq(interact.rightMode(), 'menu');
+    targeting.at = function () return 7; end
+    W.menu, packets = nil, {};
+    interact.onRightClick(100, 100);
+    eq(W.menu ~= nil, true, 'the menu'); eq(#packets, 0, 'no talk');
+    shift = false;
+    -- Menu: something only the game's pick finds: its menu once targeted
+    interact.mode = function () return 'menu'; end
+    targeting.at = function () return nil; end
+    targeting.near = function () return 7; end
+    current, posted, W.menu = 0, {}, nil;
+    eq(interact.onRightClick(300, 300), true, 'a click for the game');
+    eq(#posted, 2, "the game's pick");
+    current = 7;
+    interact.tick();
+    eq(W.menu ~= nil and W.menu.items[1][1], 'Talk', 'its menu');
+    targeting.near = realNear;
+    -- Menu: a Mog House's door, the game's target: Open
+    local zoning = require('modules.ui.zoning');
+    local realMog, realUp = zoning.mog, targeting.targetWindowUp;
+    zoning.mog = true;
+    targeting.targetWindowUp = function () return true; end
+    current, posted, W.menu = 0, {}, nil;
+    eq(interact.onRightClick(300, 300), true, 'taken');
+    eq(W.menu and W.menu.title, 'Door'); eq(labels(), 'Open'); eq(#posted, 0, 'no click yet');
+    W.menu.items[1][2]();
+    wait(0.1);
+    eq(#posted, 2, "Open: the game's click on it");
+    zoning.mog, targeting.targetWindowUp = realMog, realUp;
+    targeting.at, interact.mode, interact.shiftHeld, W.menu = realAt, realMode, realShift, nil;
+end);
+
+test("your pet: its menu (Check, your job's call-back and send-away); the lens over it", function ()
+    local W = require('modules.ui.widgets');
+    local realP, realJob, realName = rawget(entity, 'GetPetTargetIndex'), interact.mainJob, NAMES[20];
+    rawset(entity, 'GetPetTargetIndex', function (_, i) return i == 1 and 20 or 0; end);
+    NAMES[20] = 'Carbuncle';
+    interact.mainJob = function () return 'SMN'; end
+    eq(interact.kind(20), 'pet');
+    eq(interact.hoverKind(20), 'examine', 'the lens');
+    local list = interact.menuFor(20, 'pet');
+    local l = {};
+    for _, it in ipairs(list) do l[#l + 1] = it[1]; end
+    eq(table.concat(l, ','), 'Check,Retreat,Release');
+    sent = {};
+    list[3][2]();
+    eq(sent[#sent], '/pet "Release" <me>', 'a pet command');
+    interact.mainJob = function () return 'DRG'; end
+    eq(interact.petCommand('Dismiss'), '/ja "Dismiss" <me>', "DRG's is an ability");
+    -- a right-click on it, Interact: its menu too (nothing to do at once)
+    targeting.at = function () return 20; end
+    W.menu = nil;
+    eq(interact.onRightClick(100, 100), true); eq(W.menu ~= nil, true, 'its menu');
+    targeting.at, W.menu = realAt, nil;
+    rawset(entity, 'GetPetTargetIndex', realP); interact.mainJob, NAMES[20] = realJob, realName;
+end);
+
+test('the Right-click question: once a character; Interact or Menu; closed: left as it is', function ()
+    local ask = require('modules.ui.rclickask');
+    local u = {};
+    ask.settings = function () return u; end
+    ask.reset();
+    ask.tick(false); eq(ask.asking, nil, 'not while not free');
+    ask.tick(true); eq(ask.asking ~= nil, true, 'asks');
+    ask.answer('menu');
+    eq(u.rclick_mode, 'menu'); eq(u.rclick_asked, true); eq(ask.mode(u), 'menu');
+    ask.tick(true); eq(ask.asking, nil, 'once');
+    u = {};
+    ask.tick(true); ask.answer(nil);
+    eq(u.rclick_mode, nil, 'closed: unchanged'); eq(ask.mode(u), 'interact', 'Interact unless chosen');
+    local prompts = require('modules.ui.prompts');
+    local order = table.concat(prompts.ORDER, ' ');
+    eq(order:find('tab rclick menugap', 1, true) ~= nil, true, 'after Tab targeting, before menu reports');
+    ask.settings = function () return nil; end
+end);
+
 return results;

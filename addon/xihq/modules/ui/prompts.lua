@@ -7,6 +7,7 @@
 *   xiui         XIUI's hotbars to import, once per character (modules/ui/xiuiimport)
 *   pad          "Gamepad detected", the first pad input with no input mode chosen (modules/pad/padask)
 *   tab          "Tab targeting": Tab's filters, once per character (modules/ui/tabask)
+*   rclick       "Right-click": Interact or Menu, once per character (modules/ui/rclickask)
 *   menugap      uncovered-menu reports, once (modules/ui/menugap)
 * A later one waits (its window hidden, its question kept) while one before it is up.
 *
@@ -56,9 +57,10 @@ function M.hold(wm, win)
     return true;
 end
 
-M.ORDER = { 'others', 'unsupported', 'welcome', 'confirm', 'xiui', 'pad', 'tab', 'menugap' };
+M.ORDER = { 'others', 'unsupported', 'welcome', 'confirm', 'xiui', 'pad', 'tab', 'rclick', 'menugap' };
 -- their windows (wm ids)
-M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'padask', 'tabask', 'menugapask' };
+M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'padask', 'tabask', 'rclickask',
+    'menugapask' };
 
 -- Whether each is asking now (seams: tests replace them).
 M.asking = {
@@ -69,6 +71,7 @@ M.asking = {
     xiui        = function () return require('modules.ui.xiuiimport').asking ~= nil; end,
     pad         = function () return require('modules.pad.padask').asking ~= nil; end,
     tab         = function () return require('modules.ui.tabask').asking ~= nil; end,
+    rclick      = function () return require('modules.ui.rclickask').asking ~= nil; end,
     menugap     = function () return require('modules.ui.menugap').asking ~= nil; end,
 };
 

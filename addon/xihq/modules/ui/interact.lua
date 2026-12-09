@@ -1,6 +1,9 @@
 --[[
 * XIHQ - acting on people in the world with the mouse, as in modern games.
 *
+* A right-click either acts at once (Interact, ui.rclick_mode 'interact') or opens XIHQ's menu for what's there
+* (Menu, 'menu'); Shift+right-click does the other (M.rightMode). Asked once (modules/ui/rclickask). Interact:
+*
 *   right-click an NPC        target it and talk (the game's Enter on it); an Auction Counter opens XIHQ's
 *                             Auction House; a Mining / Logging / Harvesting / Excavation Point is traded the
 *                             tool for it (as the game wants) when it's in the Inventory
@@ -11,13 +14,17 @@
 *   right-click a player      a menu: Send tell, Trade, View bazaar, Check, Follow, Assist, and Invite to party, or
 *                             for a party member (when you lead) Promote to leader / Kick from party
 *   right-click a trust       a menu: Check, Follow, Assist, Dismiss
-*   right-click yourself      nothing in the world; on the party list: Leave party, Dismiss all trusts...
+*   right-click a pet         a menu: Check; your own: its job's Retreat / Heel / Retrieve and Release / Leave /
+*                             Deactivate / Dismiss
+*   right-click yourself      your own menu (with click-to-target-self on); on the party list: the same
 *   right-click the party list or the target bar: the menu for that one (M.menu), enemies and NPCs too
+*
+* Menu: the menu for anyone (M.openMenuAt). An NPC's starts with what Interact would do (Talk, Interact, Mine...),
+* an enemy's with Attack; one only the game's pick finds gets its menu once targeted; a Mog House's door, Open.
+*
 *   drop an item on an NPC    the Trade window, with the item offered
-*   Enter on an enemy target  start / stop attacking (the game's command menu doesn't open)
-*   Enter on a player / trust  their menu (as a right-click), mid-screen; on yourself, your own menu
-*   Enter on an NPC / door     the game's (talks, opens); an Auction Counter or a gathering point as a right-click
-*   Confirm (Enter)            with "Use Confirm keybind" on: acts on the target as a right-click does (M.confirm)
+*   Confirm (Enter)            with "Use Confirm keybind" on: acts on the target as an Interact right-click does
+*                              (M.confirm); else Enter never acts on the target
 *   a left click               targets, and only that: on your target (a double click too) it is kept from the
 *                              game, which would take it as confirm (talk, open, attack, its command menu)
 *
@@ -43,11 +50,25 @@ local function name(idx) return (idx and idx ~= 0) and mm():GetEntity():GetName(
 
 -- ---------------------------------------------------------------- who
 
----What kind of someone is: 'self', 'player', 'trust', 'enemy' or 'npc'.
+---Whose pet idx is: the party member's entry (yours: slot 0), or nil.
+function M.petOf(idx)
+    if not idx or idx == 0 then return nil; end
+    local ent = mm():GetEntity();
+    for _, p in ipairs(game.party()) do
+        if (p.index or 0) ~= 0 then
+            local ok, pet = pcall(function () return ent:GetPetTargetIndex(p.index); end);
+            if ok and (tonumber(pet) or 0) == idx then return p; end
+        end
+    end
+    return nil;
+end
+
+---What kind of someone is: 'self', 'player', 'trust', 'pet' (a party member's), 'enemy' or 'npc'.
 function M.kind(idx)
     local ent = mm():GetEntity();
     local spawn = ent:GetSpawnFlags(idx) or 0;
     if idx == targeting().myIndex() then return 'self'; end
+    if M.petOf(idx) then return 'pet'; end
     if bit.band(spawn, SPAWN_MOB) ~= 0 then return 'enemy'; end
     local name = ent:GetName(idx);
     for _, p in ipairs(game.party()) do
@@ -245,7 +266,16 @@ function M.menuFor(idx, kind, n)
         return list, n;
     end
     if kind == 'npc' then
-        add('Talk', function () M.talk(idx); end);
+        local tool = M.toolFor(idx);
+        local verb = tool and M.GATHER_VERB[M.GATHER[n] or ''];
+        if verb then
+            add(verb, function ()
+                targeting().set(idx);
+                after(0.08, function () if targeting().current() == idx then M.give(idx, tool); end end);
+            end);
+        else
+            add(M.hoverKind(idx) == 'interact' and 'Interact' or 'Talk', function () M.talk(idx); end);
+        end
         if M.wm and M.wm.defs and M.wm.defs.auction and n:find('Auction Counter', 1, true) then
             add('Auction House', function () M.wm.open('auction'); end);
         end
@@ -293,7 +323,40 @@ function M.menuFor(idx, kind, n)
     if kind == 'trust' then
         add('Dismiss', function () run('/refa ' .. q); end);
     end
+    if kind == 'pet' then
+        if here then add('Check', onTarget('/check <t>')); end
+        local owner = M.petOf(idx);
+        if owner and owner.slot == 0 then
+            for _, verb in ipairs(M.petCommands()) do
+                add(verb, function () run(M.petCommand(verb)); end);
+            end
+        end
+    end
     return list, n;
+end
+
+-- Your pet's menu: its job's call-back and send-away (modules/ui/pethotbar's names).
+M.PET_MENU = { SMN = { 'Retreat', 'Release' }, BST = { 'Heel', 'Leave' }, PUP = { 'Retrieve', 'Deactivate' },
+    DRG = { 'Dismiss' } };
+M.GATHER_VERB = { mining = 'Mine', logging = 'Log', harvesting = 'Harvest' };
+
+-- seam: your main job's short name ('SMN')
+M.mainJob = function ()
+    local ok, id = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():GetMainJob(); end);
+    return ok and game.job(id) or '';
+end
+
+---Your pet's commands for its menu (your main job's).
+function M.petCommands()
+    local ok, j = pcall(M.mainJob);
+    return (ok and M.PET_MENU[j]) or {};
+end
+
+---The command for one: /pet for pet commands, else /ja.
+function M.petCommand(verb)
+    local okP, ph = pcall(require, 'modules.ui.pethotbar');
+    local pet = okP and ph.PET_VERBS and ph.PET_VERBS[verb];
+    return ('%s %s <me>'):format(pet and '/pet' or '/ja', game.q(verb));
 end
 
 ---Opens someone's menu at the cursor (the party list, the target bar). Anyone, yourself included.
@@ -315,7 +378,7 @@ function M.act(idx, x, y)
     if not idx or idx == 0 then return false; end
     local kind = M.kind(idx);
     debug.log('interact: right-click on %d (%s, %s)', idx, name(idx), kind);
-    if kind == 'self' then return false; end
+    if kind == 'self' then return M.selfMenu(idx, x, y); end
     if kind == 'npc' then
         -- an auction counter: XIHQ's Auction House instead of the game's menu
         if M.wm and M.wm.defs and M.wm.defs.auction and require('modules.ui.auction').enabled
@@ -396,7 +459,7 @@ function M.hoverKind(idx)
     if not idx or idx == 0 then return nil; end
     local kind = M.kind(idx);
     if kind == 'enemy' then return 'attack'; end
-    if kind == 'player' or kind == 'trust' then return 'examine'; end   -- XIV's lens (a right-click: their menu)
+    if kind == 'player' or kind == 'trust' or kind == 'pet' then return 'examine'; end   -- XIV's lens (their menu)
     if kind ~= 'npc' then return nil; end
     local n = name(idx);
     if not targeting().named(n) then return nil; end   -- none (blanks): no target of XIHQ's
@@ -410,9 +473,55 @@ end
 
 -- ---------------------------------------------------------------- input
 
+-- seams (set by XIHQ): the setting ('interact' or 'menu'), and whether Shift is held (the other one)
+M.mode = function () return 'interact'; end
+M.shiftHeld = function ()
+    local ffi = require('ffi');
+    pcall(ffi.cdef, 'int16_t GetAsyncKeyState(int vKey);');
+    local ok, v = pcall(function () return ffi.C.GetAsyncKeyState(0x10); end);
+    return ok and bit.band(v, 0x8000) ~= 0;
+end
+
+---What this right-click does: 'interact' or 'menu' (the setting; Shift held: the other).
+function M.rightMode()
+    local okM, m = pcall(M.mode);
+    m = (okM and m == 'menu') and 'menu' or 'interact';
+    local okS, shift = pcall(M.shiftHeld);
+    if okS and shift == true then m = (m == 'menu') and 'interact' or 'menu'; end
+    return m;
+end
+
+---The menu for someone at x, y (Menu's right-click): targets them first. True when one opened.
+function M.openMenuAt(idx, x, y)
+    if not idx or idx == 0 then return false; end
+    local kind = M.kind(idx);
+    debug.log('interact: menu for %d (%s, %s)', idx, name(idx), kind);
+    if kind == 'self' then return M.selfMenu(idx, x, y); end
+    local list, n = M.menuFor(idx, kind);
+    if #list == 0 then return false; end
+    targeting().set(idx);
+    W.openMenu(n, list);
+    if x and y and W.menu then W.menu.x, W.menu.y = x, y; end
+    return true;
+end
+
+---A Mog House's door, the game's target (no index): its menu, Open (the game's click on it, a moment after
+---the menu's own click is let go).
+function M.doorMenu(x, y)
+    W.openMenu('Door', { { 'Open', function ()
+        after(0.06, function ()
+            if targeting().gameTargetOwn and targeting().gameTargetOwn() then targeting().gameClick(x, y); end
+        end);
+    end } });
+    if x and y and W.menu then W.menu.x, W.menu.y = x, y; end
+    return true;
+end
+
 ---A right-click on the world at a client point (from the camera, or targeting.mouse). True when taken.
 function M.onRightClick(x, y)
-    debug.log('interact: right click at %s,%s (%s)', tostring(x), tostring(y), M.enabled and 'on' or 'off: click targeting is off');
+    local mode = M.rightMode();
+    debug.log('interact: right click at %s,%s (%s)', tostring(x), tostring(y),
+        M.enabled and mode or 'off: click targeting is off');
     if not M.enabled then return false; end
     local ok, idx = pcall(function () return targeting().at(x, y); end);
     if not ok then debug.log('interact: %s', tostring(idx)); return false; end
@@ -421,10 +530,12 @@ function M.onRightClick(x, y)
         local okD, door = pcall(function () return targeting().doorNear and targeting().doorNear(x, y); end);
         if okD and door then
             debug.log('interact: a door near %d,%d: %d', x, y, door);
-            return M.act(door, x, y);
+            idx = door;
+        else
+            return M.viaGame(x, y, mode);
         end
-        return M.viaGame(x, y);
     end
+    if mode == 'menu' then return M.openMenuAt(idx, x, y); end
     return M.act(idx, x, y);
 end
 
@@ -439,11 +550,15 @@ local watch;     -- { before, till, x, y }
 ---acts on that as on anyone (a door or NPC: Enter, which opens it / talks; an enemy: attack; a player: the
 ---menu). On your target already, the game's click acts on it itself (a door opens). Only sent where something
 ---is near (targeting.near): a click on nothing would open the game's command menu.
-function M.viaGame(x, y)
+function M.viaGame(x, y, mode)
     if not (x and y) or not targeting().gameClick then return false; end
     -- In a Mog House its exit door is no entity: the game's pick is the only way to it.
     local mog = targeting().inMogHouse and targeting().inMogHouse();
     if mog and targeting().gameTargetOwn and targeting().gameTargetOwn() then
+        if mode == 'menu' then
+            debug.log("interact: Mog House: the door is the game's target: its menu");
+            return M.doorMenu(x, y);
+        end
         -- the door is the game's target already: a click on it is its confirm (its "Heading outside?")
         debug.log('interact: Mog House: the door is the game\'s target: its confirm click at %d,%d', x, y);
         targeting().gameClick(x, y);
@@ -457,7 +572,7 @@ function M.viaGame(x, y)
     end
     local before = targeting().current();
     targeting().gameClick(x, y);
-    watch = { before = before, till = os.clock() + M.WATCH, x = x, y = y, mog = mog };
+    watch = { before = before, till = os.clock() + M.WATCH, x = x, y = y, mog = mog, menu = mode == 'menu' };
     debug.log('interact: nobody XIHQ sees at %d,%d: a click for the game (target now %d)', x, y, before);
     return true;
 end
@@ -471,6 +586,11 @@ function M.watching()
         -- that opens it, as the game takes a click on its target
         local w = watch;
         watch = nil;
+        if w.menu then
+            debug.log("interact: Mog House: the game's pick has the door: its menu");
+            M.doorMenu(w.x, w.y);
+            return;
+        end
         debug.log("interact: Mog House: the game's pick has the door: its confirm click at %d,%d", w.x, w.y);
         targeting().gameClick(w.x, w.y);
         return;
@@ -487,6 +607,7 @@ function M.watching()
             if M.keys then M.keys.tap(DIK_RETURN, 2); end
             return;
         end
+        if w.menu then M.openMenuAt(cur, w.x, w.y); return; end
         M.act(cur, w.x, w.y);
     elseif os.clock() > watch.till then
         debug.log("interact: the game's click targeted nobody new (empty, or it acted on target %d itself)", cur);

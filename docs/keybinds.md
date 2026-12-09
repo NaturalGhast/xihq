@@ -44,9 +44,27 @@ The game's own controls (move, camera, zoom, walk, lock on, main menu) start on 
 | Shift+1 to Shift+0 | Hotbar 2, slots 1 to 10 |
 | Ctrl+1 to Ctrl+0 | Hotbar 3, slots 1 to 10 |
 | Ctrl+Shift+X | All of XI:HQ off and on (classic mode) |
+| Right-click / Shift+right-click | Act on what's under the cursor, or open its menu (see [Right-click](#right-click)) |
 
 Armoury Chest, Gear Set, Currency, Trade, the hotbar page keys, slots 11 and 12, and hotbars 4 to 10
 have no key to start. Keys you set yourself stay as you set them.
+
+## Right-click
+
+**Right-click on things** (asked once; Settings > Party & Targeting) picks what a right-click in the world
+does. **Shift+right-click** does the other.
+
+| | Interact | Menu |
+| --- | --- | --- |
+| Enemy | Attack (again: stop) | Attack, Check, wiki |
+| NPC | Talk. Auction Counter: the Auction House. Mining, Logging, Harvesting Point: the tool | Talk (or Mine...), Trade, wiki |
+| Door, gate, ???, chest, casket | Open / examine | Interact, Trade, wiki |
+| Mog House door | Open | Open |
+| Player, trust | Their menu (Tell, Trade, Check...) | The same |
+| Your pet | Its menu: Check, Retreat / Release (SMN), Heel / Leave (BST), Retrieve / Deactivate (PUP), Dismiss (DRG) | The same |
+| Yourself | Your menu (with **Click to target self** on) | The same |
+
+Players, trusts and pets have nothing to do at once, so both open their menu. The controller doesn't change.
 
 A pet bar uses its own bar's slot keys (*Hotbar 3, slot 1* and so on, in the *Hotbars* group). The chat says
 which bar became your pet bar (hotbar 3, on Ctrl+1 to 0, when it was off); any other bar needs keys there. See [Pet bars](hotbars.md#pet-bars).

@@ -76,7 +76,7 @@ Controller mode, the pad's layout, the cross hotbar and each button.
 
 | Page | Settings |
 | --- | --- |
-| Targeting | Tab cycling targets and its two filters (what Tab and Ctrl+Tab go through, the second's key: see [Tab filters](keybinds.md#tab-filters)), **Use Confirm keybind** (Enter acts on your target), only your status effects on the target, the target arrow and ring (`/xihq targetmark`). |
+| Targeting | Tab cycling targets and its two filters (what Tab and Ctrl+Tab go through, the second's key: see [Tab filters](keybinds.md#tab-filters)), **Use Confirm keybind** (Enter acts on your target), **Right-click on things** (Interact or Menu; Shift+right-click: the other), only your status effects on the target, the target arrow and ring (`/xihq targetmark`). |
 | Party List | Shown or hidden (the same as On Screen), pets, solo with a pet, how names are shown, only your status effects. See [Party list](party-list.md). |
 | Names | Your name over your head; others' names in cutscenes. |
 
