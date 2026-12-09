@@ -1118,12 +1118,40 @@ test("issue 2: the game's main menu moved to R (walk to -) and its log window on
     keys.rebuild();
     only(frame({ U }), {}, 'still after a rebuild');
     frame({});
-    -- the number pad's own layout isn't learned
+    -- the number pad: its - is the System menu's as - is; its digits move and turn the camera, its Enter is Enter
+    keys.rebuild();
+    fired = {};
+    only(frame({ NUMMINUS }), {}, 'num - kept from the game');
+    eq(fired[1], 'menu', 'num -: XIHQ\'s System menu');
+    frame({});
     e = { key = NUMMINUS, down = true, blocked = false };
     keys.key_data(e);
-    frame({ NUMMINUS });
+    eq(e.blocked, true, 'num -: its buffered press kept');
+    keys.ownActive = function () return false; end
+    keys.rebuild();
+    only(frame({ NUMMINUS }), { MINUS }, 'the System menu not XIHQ\'s: num - is the game\'s main menu, by its key');
+    frame({});
+    keys.ownActive = function (id) return id == 'menu'; end
+    keys.rebuild();
+    for _, k in ipairs({ 0x48, 0x4B, 0x4D, 0x50, 0x9C }) do
+        only(frame({ k }), { k }, ('num key 0x%X: the game\'s'):format(k));
+        frame({});
+    end
+    -- the backstop: a digit (moving) is never put on the menu; another pad key is
+    e = { key = 0x48, down = true, blocked = false };
+    keys.key_data(e);
+    frame({ 0x48 });
     menu = 'menuwind';
-    only(frame({ NUMMINUS }), { NUMMINUS }, 'num -: the game\'s pad layout, left as it is');
+    only(frame({ 0x48 }), { 0x48 }, 'num 8 still moves');
+    eq(keys.MENU_KEYS[0x48], nil, 'num 8 not learned');
+    menu = '';
+    frame({});
+    e = { key = 0x4E, down = true, blocked = false };
+    keys.key_data(e);
+    frame({ 0x4E });
+    menu = 'menuwind';
+    only(frame({ 0x4E }), { ESC }, 'num + opened the main menu: closed, kept');
+    eq(keys.MENU_KEYS[0x4E], 'menuwind', 'num + learned');
     menu = '';
     frame({});
     -- a menu that opens long after a press is not put on that key

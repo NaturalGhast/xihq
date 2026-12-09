@@ -281,6 +281,14 @@ function M.rebuild()
             end
         end
     end
+    -- the number pad's - (the game's main menu in its own pad layout, which its key settings don't hold): the
+    -- System menu's as well, as - is (XIHQ's menu, or the game's through its key), unless a control of yours is on it
+    local menuA, onNum = M.byId.menu, false;
+    for _, m in ipairs(map) do if m.key == M.NUM_MENU then onNum = true; end end
+    if menuA and not onNum then
+        managed[M.NUM_MENU] = true;
+        map[#map + 1] = { key = M.NUM_MENU, base = M.NUM_MENU, mods = 0, action = menuA, own = M.isOwn(menuA) };
+    end
     -- A key whose output, pressed alone, is not itself has a new meaning.
     for k in pairs(managed) do
         local hits = {};
@@ -330,6 +338,7 @@ for k, id in pairs(M.GAME_SHORTCUTS) do DEFAULT.shortcuts[k] = id; end
 -- the game's plain keys that open one of its windows (main menu, log window): kept from it while XIHQ's
 -- windows are on (and, for the log, its chat), unless one of the game's controls of yours presses that key
 M.DEFAULT_MENU_KEYS = { [0x0C] = 'menuwind', [0x21] = 'logwindo' };
+M.NUM_MENU = 0x4A;   -- the number pad's -: the game's main menu in its pad layout (fixed: not in its key settings)
 M.MENU_KEYS = {};
 for k, m in pairs(M.DEFAULT_MENU_KEYS) do M.MENU_KEYS[k] = m; end
 -- controls that use another's key (with Shift, or steering): { id = the control whose key it is }
@@ -382,16 +391,17 @@ end
 
 -- Backstop: a plain key the game got, then within WATCH_FOR one of its windows (BACKSTOP) took the focus: the key
 -- is the game's for it (its own key assignment, read or not), kept from it from now on; the main menu is closed
--- (Esc to the game; the log window: modules/pad dropLog). Not the number pad's keys (the game's own pad layout).
+-- (Esc to the game; the log window: modules/pad dropLog). Never the number pad's digits (its movement and camera)
+-- or its Enter.
 M.WATCH_FOR = 0.4;
 M.BACKSTOP = { menuwind = true, logwindo = true };
-local NUMPAD = { [0x37] = true, [0x4A] = true, [0x4E] = true, [0x53] = true, [0x9C] = true, [0xB5] = true };
-for k = 0x47, 0x52 do NUMPAD[k] = true; end
+local NO_LEARN = { [0x9C] = true };
+for _, k in ipairs({ 0x47, 0x48, 0x49, 0x4B, 0x4C, 0x4D, 0x4F, 0x50, 0x51, 0x52 }) do NO_LEARN[k] = true; end
 local watch;   -- { key, at, before }
 
 ---A plain press that reached the game (key_data): watched for a game window opening on it.
 function M.watchPress(k)
-    if not k or NUMPAD[k] or (M.heldMods or 0) ~= 0 or k == 0x01 or k == 0x1C then return; end
+    if not k or NO_LEARN[k] or (M.heldMods or 0) ~= 0 or k == 0x01 or k == 0x1C then return; end
     local okM, before = pcall(M.gameMenu);
     watch = { key = k, at = M.now(), before = okM and before or '' };
 end

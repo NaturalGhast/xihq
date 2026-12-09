@@ -33,7 +33,7 @@ The game's own controls (move, camera, zoom, walk, lock on, main menu) start on 
 | H | Lock on / off. Stays on when you change target (Tab, a click, an assist). With mouselook off, the game's own lock-on |
 | Enter | Chat, or confirm on an open menu (Yes / No, a XI:HQ window). With **Use Confirm keybind** on, it acts on your target (see below) |
 | Esc | Close the game's own open menu or chat line, then the top window, then drop your target (disengaging and dropping the lock first), then open the System menu (not in the 1.5 s after a game menu or dialogue closes) |
-| - | System menu (or the key you gave the game's main menu in its own Keyboard settings) |
+| - and Num - | System menu (- or the key you gave the game's main menu in its own Keyboard settings) |
 | C | Character |
 | I | Inventory |
 | N | Synthesis |
