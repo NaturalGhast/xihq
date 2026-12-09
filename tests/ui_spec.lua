@@ -924,6 +924,7 @@ end);
 
 test('interact: right-click talks to NPCs, attacks enemies, opens menus for players; items dropped on NPCs trade', function ()
     local interact = require('modules.ui.interact');
+    interact.shiftHeld = function () return false; end   -- (the real one reads the keyboard)
     local targeting = require('modules.targeting.init');
     local realAt, realN, realF, realS, realT = targeting.at, entity.GetName, entity.GetSpawnFlags, rawget(entity, 'GetServerId'), target.GetTargetIndex;
     local current = 5;
@@ -1032,6 +1033,7 @@ end);
 
 test("a left click on your target is only kept (no menu, no confirm)", function ()
     local interact = require('modules.ui.interact');
+    interact.shiftHeld = function () return false; end   -- (the real one reads the keyboard)
     local targeting = require('modules.targeting.init');
     local realT, realSet, realMenu, realAt = target.GetTargetIndex, targeting.set, interact.gameMenu, targeting.at;
     local current = 2;
@@ -5174,6 +5176,7 @@ test('Auction House window: every tab draws; categories, items, history; an auct
     for _, b in ipairs(hud.MENU) do if b.id == 'auction' then found = true; end end
     eq(found, true, 'in the main menu');
     local interact = require('modules.ui.interact');
+    interact.shiftHeld = function () return false; end   -- (the real one reads the keyboard)
     local targeting = require('modules.targeting.init');
     local realN, realF, realSet = entity.GetName, entity.GetSpawnFlags, targeting.set;
     entity.GetName = function (_, i) return i == 9 and 'Auction Counter' or realN(_, i); end

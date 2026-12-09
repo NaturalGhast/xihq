@@ -61,6 +61,8 @@ _G.ashita = { memory = { find = function () return 0; end }, fs = { exists = fun
 
 local targeting = require('modules.targeting.init');
 local interact  = require('modules.ui.interact');
+local realShiftHeld = interact.shiftHeld;   -- (it reads the real keyboard: Shift up unless a test holds it)
+interact.shiftHeld = function () return false; end
 local realNear  = targeting.near;
 local realAt    = targeting.at;
 local posted = {};
@@ -1113,7 +1115,7 @@ end);
 test("Shift for a right-click: the game's keyboard state as XIHQ's keys read it (a test drive's held Shift too)", function ()
     local realKeys = package.loaded['modules.keys.init'];
     package.loaded['modules.keys.init'] = { heldMods = 0x100 };
-    eq(interact.shiftHeld(), true, 'Shift in the keys');
+    eq(realShiftHeld(), true, 'Shift in the keys');
     package.loaded['modules.keys.init'] = realKeys;
 end);
 
