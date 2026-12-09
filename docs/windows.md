@@ -199,7 +199,7 @@ Zone Changes**, or with `/xihq zone`. See [Commands](commands.md).
   the chapter and the step you're on.
 - **Keys**: with the Journal in front, **Up** and **Down** move through the list and **Left** and **Right**
   switch Current and Complete. The game doesn't get these presses.
-- **W**, at the top right of the key item, quest or mission you picked, looks it up on the wiki.
+- **W**, at the top right of the key item, quest or mission you picked, opens its wiki page in your browser.
 
 The text is read from your game's files, so it's the game's own. Where there is none, the Journal says
 *No description.* The server sends your quest and mission logs when you change zones. Until then a page
@@ -213,7 +213,7 @@ On the right side of the screen, under the minimap: your current mission and the
 - For Promathia, Adoulin and Rhapsodies, the mission's step is also shown.
 - The arrows on each heading switch the storyline and the area. Only storylines you've begun and areas with
   quests under way are listed. Your picks are kept.
-- Click an entry to open it in the Journal. Its **W** button looks it up on the wiki.
+- Click an entry to open it in the Journal. Its **W** button opens its wiki page in your browser.
 - **Quests & Duty List** in the settings, **Quests in the Duty List**: how many quests are shown, from 0 to 5.
 - **Duty List details** (on by default): off shows only the names, without what to do or the mission's step.
 - Move it, size it or hide it in [HUD Layout](hud-layout.md), under **Duty**.

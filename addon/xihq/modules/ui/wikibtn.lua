@@ -1,7 +1,6 @@
 --[[
-* XIHQ - the wiki button (a small "W"): looks a name up on the wiki through lib/wiki (lookup: that page, the
-* wiki's redirects followed, else a search; slash where there's no lookup yet). In its window or the
-* browser, as set. No helper: no button.
+* XIHQ - the wiki button (a small "W"): looks a name up on the wiki through lib/wiki (lookup: that page in
+* the browser, else a search; slash where there's no lookup). No helper: no button.
 --]]
 
 local imgui = require('imgui');
