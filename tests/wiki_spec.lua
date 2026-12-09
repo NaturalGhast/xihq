@@ -336,6 +336,70 @@ test('browser: the setting, a wiki with no API, and XIHQ\'s windows off all open
     eq(said[1], "Couldn't open the browser.");
 end);
 
+-- ---------------------------------------------------------------- wiki buttons (lookup)
+
+test('titles: names as the game shows them, tidied; a mission\'s rank dropped', function ()
+    eq(wiki.title("  A Sentry\226\128\153s   Peril ", 'quest'), "A Sentry's Peril");
+    eq(wiki.title('Curses, Foiled Again!', 'quest'), 'Curses, Foiled Again!');
+    eq(wiki.title('Escort for Hire (Bastok)', 'quest'), 'Escort for Hire (Bastok)');
+    eq(wiki.title('Rank 2-3: The Emissary', 'mission'), 'The Emissary');
+    eq(wiki.title('2-3: The Emissary', 'mission'), 'The Emissary');
+    eq(wiki.title('__The Rites of Life', 'mission'), 'The Rites of Life', 'a Journal sub-entry');
+    eq(wiki.title('Rank 2-3: x', 'quest'), 'Rank 2-3: x', 'only missions');
+    eq(wiki.title(nil), '');
+end);
+
+test('lookup: the page of that name in the window, no search first', function ()
+    fresh();
+    eq(wiki.lookup('The Emissary', 'mission'), true);
+    eq(windowShown, 1);
+    eq(#spawned, 1);
+    eq(spawned[1][4], wiki.apiPage(CLASSIC, 'The Emissary'));
+    answer(0, "{ parse = { title = 'The Emissary', text = '<p>Bastok 2-3.</p>' } }");
+    eq(wiki.view.kind, 'page');
+    eq(wiki.view.title, 'The Emissary');
+    eq(wiki.lookup('  ', 'quest'), false, 'no name: nothing');
+end);
+
+test('lookup: no such page, a search that goes to the match; several, the list', function ()
+    fresh();
+    wiki.lookup('Ancient Flames Beckon', 'mission');
+    answer(0, "{ error = { code = 'missingtitle' } }");
+    eq(#spawned, 2, 'then the search');
+    eq(spawned[2][4], wiki.apiSearch(CLASSIC, 'Ancient Flames Beckon'));
+    answer(0, "{ query = { search = { { title = 'Promathia Mission 1-1' } } } }");
+    eq(spawned[3][4], wiki.apiPage(CLASSIC, 'Promathia Mission 1-1'), 'the only result');
+    answer(0, "{ parse = { title = 'Promathia Mission 1-1', text = '<p>CoP.</p>' } }");
+    eq(wiki.view.title, 'Promathia Mission 1-1');
+    eq(#wiki.history, 0, 'nothing in between to go back to');
+    fresh();
+    wiki.lookup('Gustaberg', 'npc');
+    answer(0, "{ error = { code = 'missingtitle' } }");
+    answer(0, SEARCH2);
+    eq(wiki.view.kind, 'results');
+    eq(#said, 0);
+end);
+
+test('lookup: in the browser, the wiki\'s own search, which opens the page of that name', function ()
+    fresh({ site = 'bg', browser = true });
+    eq(wiki.lookup('Curses, Foiled Again!', 'quest'), true);
+    eq(opened[1], 'https://www.bg-wiki.com/ffxi/Special:Search?search=Curses%2C%20Foiled%20Again%21&go=Go');
+    eq(#spawned, 0); eq(windowShown, 0);
+end);
+
+test('menu entry: Wiki, which looks the name up; an error is said, not thrown', function ()
+    fresh();
+    local e = wiki.menuItem('Kraken Club', 'item');
+    eq(e[1], 'Wiki');
+    e[2]();
+    eq(spawned[1][4], wiki.apiPage(CLASSIC, 'Kraken Club'));
+    local old = wiki.lookup;
+    wiki.lookup = function () error('boom'); end
+    wiki.menuItem('x', 'item')[2]();
+    eq(said[1]:find('^Wiki: ') ~= nil, true);
+    wiki.lookup = old;
+end);
+
 test('/xihq wiki: site and browser switches', function ()
     fresh({ site = 'classic' });
     wiki.command({ '/xihq', 'wiki', 'site', 'bg' });

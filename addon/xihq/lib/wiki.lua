@@ -588,7 +588,10 @@ deliver = function (req, data)
         local p = data.parse;
         if type(p) ~= 'table' or type(p.text) ~= 'string' then
             local code = type(data.error) == 'table' and data.error.code;
-            if code == 'missingtitle' then return failed(req, ('No page named "%s".'):format(req.meta.title or '')); end
+            if code == 'missingtitle' then
+                if req.meta.fallback then return M.search(req.meta.fallback, true, site); end
+                return failed(req, ('No page named "%s".'):format(req.meta.title or ''));
+            end
             return failed(req, "The wiki's answer had no page in it.");
         end
         local okB, blocks = pcall(M.toBlocks, p.text, site);
@@ -597,12 +600,13 @@ deliver = function (req, data)
     end
 end
 
----Opens a page by title in the window.
-function M.open(title, site, replacing)
+---Opens a page by title in the window. fallback: terms to search for (going to a match) when there's no
+---such page.
+function M.open(title, site, replacing, fallback)
     site = site or M.site();
     if not site.api then return M.toBrowser(M.pageUrl(site, title)); end
     if replacing then M.view = { kind = 'loading', title = title }; else show({ kind = 'loading', title = title }); end
-    M.request('page', M.apiPage(site, title), { title = title, site = site });
+    M.request('page', M.apiPage(site, title), { title = title, site = site, fallback = fallback });
 end
 
 ---Searches; go: straight to a page that matches the terms.
@@ -643,20 +647,61 @@ function M.init(s, say, readerOk, save)
     if readerOk then M.readerOk = readerOk; end
 end
 
+---True when the browser is to show site (set so, no API, or the window can't be drawn).
+local function useBrowser(site)
+    if (M.settings and M.settings.browser == true) or not site.api or not M.readerOk() then
+        if not site.api and not (M.settings and M.settings.browser) then
+            M.say(site.name .. ' has no API address set: opening it in the browser.');
+        end
+        return true;
+    end
+    return false;
+end
+
 ---/wiki [terms]: the search (or the wiki's main page) in the window, or in the browser.
 function M.slash(terms)
     terms = tostring(terms or ''):gsub('^%s+', ''):gsub('%s+$', '');
     local site = M.site();
-    local useBrowser = (M.settings and M.settings.browser == true) or not site.api or not M.readerOk();
-    if useBrowser then
-        if not site.api and not (M.settings and M.settings.browser) then
-            M.say(site.name .. ' has no API address set: opening it in the browser.');
-        end
+    if useBrowser(site) then
         return M.toBrowser(terms == '' and M.pageUrl(site, site.main) or M.searchUrl(site, terms));
     end
     M.showWindow();
     if terms == '' then M.open(site.main, site); else M.search(terms, true, site); end
     return true;
+end
+
+---A name as the game shows it, as a wiki title: typographic quotes plain, spaces single, no "Rank 2-3:" or
+---"2-3" before a mission, no "__" levels (the Journal's sub-entries). kind: 'quest', 'mission', 'keyitem',
+---'item', 'action', 'mob' or 'npc'.
+function M.title(name, kind)
+    local t = tostring(name or '');
+    t = t:gsub('\226\128\152', "'"):gsub('\226\128\153', "'"):gsub('\226\128\156', '"'):gsub('\226\128\157', '"');
+    t = t:gsub('^_+', ''):gsub('[%c]', ' '):gsub('%s+', ' '):gsub('^ ', ''):gsub(' $', '');
+    if kind == 'mission' then
+        t = t:gsub('^[Rr]ank %d+%-%d+%s*[:.%-]?%s*', ''):gsub('^%d+%-%d+%s*[:.%-]%s*', '');
+    end
+    return t;
+end
+
+---A wiki button's lookup: the page of that name (the wiki's redirects followed), else a search that goes
+---straight to a match; in the window or the browser, as set. Returns true when something opened.
+function M.lookup(name, kind)
+    local title = M.title(name, kind);
+    if title == '' then return false; end
+    local site = M.site();
+    -- Special:Search with go opens the page of that name, else the results
+    if useBrowser(site) then return M.toBrowser(M.searchUrl(site, title)); end
+    M.showWindow();
+    M.open(title, site, false, title);
+    return true;
+end
+
+---A right-click menu's entry (widgets.openMenu) that looks name up.
+function M.menuItem(name, kind)
+    return { 'Wiki', function ()
+        local ok, err = pcall(M.lookup, name, kind);
+        if not ok then M.say('Wiki: ' .. tostring(err)); end
+    end };
 end
 
 ---/xihq wiki [site <id> | browser on|off]

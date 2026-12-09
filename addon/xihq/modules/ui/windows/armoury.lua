@@ -60,6 +60,7 @@ local function gearMenu(it)
             list[#list + 1] = { 'Equip (' .. game.SLOTS[PAIR[M.slot]].label .. ')', function () equip(it, PAIR[M.slot]); end, act ~= 'equip' };
         end
     end
+    list[#list + 1] = require('lib.wiki').menuItem(it.name, 'item');
     W.openMenu(it.name, list);
 end
 

@@ -78,6 +78,7 @@ local function itemMenu(it, worn)
             require('modules.ui.windows.trade').open(wm, it);
         end, npc == nil };
     end
+    list[#list + 1] = require('lib.wiki').menuItem(it.name, 'item');
     list[#list + 1] = { 'Put on a hotbar (drag it)', function () end, true };
     W.openMenu(it.name, list);
 end

@@ -58,6 +58,7 @@ local function actionMenu(a)
         items[#items + 1] = { 'Set icon...', function () iconpick.pick(a); end };
         if icons.path(a) then items[#items + 1] = { 'Reset icon', function () icons.reset(a); end }; end
     end
+    if a.kind ~= 'cmd' and a.name then items[#items + 1] = require('lib.wiki').menuItem(a.name, 'action'); end
     if #items > 0 then W.openMenu(a.name, items); end
 end
 V.actionMenu = actionMenu;
@@ -66,7 +67,7 @@ V.actionMenu = actionMenu;
 
 local actiontip = require('modules.ui.windows.actiontip');
 local function actionTip(a)
-    if a.kind == 'trait' then actiontip.tip(a, 'Trait'); return; end
+    if a.kind == 'trait' then actiontip.tip(a, 'Trait  ·  Right-click: wiki'); return; end
     actiontip.tip(a, a.inactive and 'Not usable now  ·  Drag: onto a hotbar' or 'Click: use  ·  Drag: onto a hotbar  ·  Right-click: more');
 end
 
@@ -539,7 +540,7 @@ local function draw(win)
     local hints = V.cat == 'macros'
         and { 'Click: edit   ·   Drag: onto a hotbar or folder   ·   Right-click: more',
             'Click: edit   ·   Drag: onto a hotbar', 'Click: edit' }
-        or { 'Click: use   ·   Drag: onto a hotbar   ·   Right-click: icon',
+        or { 'Click: use   ·   Drag: onto a hotbar   ·   Right-click: more',
             'Click: use   ·   Drag: onto a hotbar', 'Click: use' };
     for _, hint in ipairs(hints) do
         if W.measure(hint, 14) <= room then W.text(dl, hx, fy + 11 * s, hint, theme.C.dim, 14); break; end

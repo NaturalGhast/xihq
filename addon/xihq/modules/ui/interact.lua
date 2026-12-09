@@ -240,6 +240,7 @@ function M.menuFor(idx, kind, n)
     if kind == 'enemy' then
         add(M.attacking(idx) and 'Stop attacking' or 'Attack', function () M.toggleAttack(idx); end);
         add('Check', onTarget('/check <t>'));
+        list[#list + 1] = require('lib.wiki').menuItem(n, 'mob');
         return list, n;
     end
     if kind == 'npc' then
@@ -251,6 +252,7 @@ function M.menuFor(idx, kind, n)
             targeting().set(idx);
             if M.wm then require('modules.ui.windows.trade').open(M.wm); end
         end);
+        list[#list + 1] = require('lib.wiki').menuItem(n, 'npc');
         return list, n;
     end
     if kind == 'player' then

@@ -51,6 +51,7 @@ ask, unless you turn on automatic installs. Also in Configuration, Updates.
 | --- | --- |
 | `/wiki <words>` | Looks it up on the wiki. A page that matches opens straight away; otherwise you get a list. Links open in the same window. |
 | `/wiki` | The wiki's main page. |
+| Right-click, **Wiki** | On an item (Inventory, Armoury Chest), an action (Actions & Traits), or a monster or NPC (on the target bar): its page, or a search if there's no page of that name. |
 | `/xihq wiki site classic\|bg\|ffxiclopedia\|horizon\|custom` | Which wiki: the Classic FFXI wiki (the default), BG Wiki, FFXIclopedia, the HorizonXI wiki, or your own (set its addresses in Configuration, Wiki). |
 | `/xihq wiki browser on\|off` | Open pages in your web browser instead of a window in the game. The window also has an **Open in browser** button. |
 

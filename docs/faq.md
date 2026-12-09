@@ -200,6 +200,8 @@ Yes: `/wiki <words>`, for example `/wiki kraken club`. The page opens in a windo
 infoboxes are shown as rows, without pictures, and its links open in the same window. **Open in browser**
 shows the full page in your web browser.
 
+Right-click an item, an action, or a monster or NPC on the target bar and pick **Wiki** to open its page.
+
 - The Classic FFXI wiki is the default. Pick BG Wiki, FFXIclopedia, the HorizonXI wiki or your own in
   Configuration, Wiki, or with `/xihq wiki site <name>`.
 - To always use your browser: `/xihq wiki browser on`. That also works under Wine and Proton.
