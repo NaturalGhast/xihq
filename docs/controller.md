@@ -147,7 +147,8 @@ use it.
 - **WXHB** (double tap, on to start): tap L2 or R2 twice and hold. Each side shows half of a set too (set 8's
   to start), in a box of its own above the bar. **Face buttons only** (to start) uses the four face buttons
   and keeps the D-pad on the trigger's own eight; **D-pad and face buttons** uses all eight.
-  - **Always show WXHB** (on to start) keeps the boxes up; **WXHB apart** off puts it in the bar instead.
+  - **Always show WXHB** (on to start) keeps the boxes up. They sit over the bar's two halves, part of it.
+    **WXHB apart** makes them HUD elements of their own, placed in HUD Layout.
   - **Back to L2 / R2 after a WXHB slot** drops back to the trigger's own eight once one is used.
   - **Double tap window** sets how quick the second tap must be.
   - Which set half each of the four shows: **Settings > Controller**, under Expanded hold and WXHB. **Its own
@@ -188,8 +189,8 @@ their own. HUD Layout's title says which one it's editing.
 
 **Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. While a
 controller is in use, the cross hotbar takes the keyboard hotbars' place; they come back once the mouse or
-keyboard is used. **Keyboard hotbars with the pad** keeps both up. It starts where hotbar 1 is, with the
-WXHB boxes above its two ends; move and size them in [HUD Layout](hud-layout.md).
+keyboard is used. **Keyboard hotbars with the pad** keeps both up. It starts where hotbar 1 is, the WXHB
+over its halves; move and size it in [HUD Layout](hud-layout.md).
 
 ## The settings with the pad
 

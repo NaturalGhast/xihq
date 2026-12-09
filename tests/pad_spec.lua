@@ -1101,7 +1101,7 @@ test("the HUD's places by input: the pad's kept apart from the mouse's, put back
     package.loaded['modules.ui.hudmode'] = nil;
 end);
 
-test("the D-pad walks a settings page row by row: a narrow tick box (on or off) between wide buttons isn't skipped", function ()
+test("the D-pad walks a settings page row by row: tick boxes (on or off), dropdowns, sliders and key slots, none skipped", function ()
     local nav = require('modules.pad.nav');
     local cx = 500;
     local items = {
@@ -1111,14 +1111,22 @@ test("the D-pad walks a settings page row by row: a narrow tick box (on or off) 
         { id = 'help', x = cx, y = 220, w = 46, h = 24 },     -- "On"
         { id = 'marks', x = cx, y = 260, w = 50, h = 24 },    -- "Off"
         { id = 'list', x = 20, y = 150, w = 180, h = 30 },    -- the list on the left
+        -- the WXHB part: three dropdowns between two tick boxes, then a slider and a key slot
+        { id = 'double', x = cx, y = 300, w = 46, h = 24 },
+        { id = 'buttons', x = cx, y = 340, w = 240, h = 28 },
+        { id = 'ldouble', x = cx, y = 380, w = 240, h = 28 },
+        { id = 'rdouble', x = cx, y = 420, w = 240, h = 28 },
+        { id = 'apart', x = cx, y = 460, w = 50, h = 24 },
+        { id = 'timer', x = cx, y = 500, w = 330, h = 20 },   -- a slider
+        { id = 'key', x = cx, y = 540, w = 140, h = 28 },     -- a key slot
     };
     local at, order = items[1], {};
-    for _ = 1, 4 do at = nav.nearest(items, at, 'down'); order[#order + 1] = at.id; end
-    eq(table.concat(order, ' '), 'kbbars controls help marks', 'every row, none skipped');
-    at = items[5];
-    for _ = 1, 4 do at = nav.nearest(items, at, 'up'); end
+    for _ = 1, 11 do at = nav.nearest(items, at, 'down'); order[#order + 1] = at.id; end
+    eq(table.concat(order, ' '), 'kbbars controls help marks double buttons ldouble rdouble apart timer key',
+        'every row, none skipped');
+    for _ = 1, 11 do at = nav.nearest(items, at, 'up'); end
     eq(at.id, 'show', 'and back up');
-    eq(nav.nearest(items, items[5], 'down'), nil, 'nothing below the last');
+    eq(nav.nearest(items, items[#items], 'down'), nil, 'nothing below the last');
     eq(nav.nearest(items, items[2], 'left').id, 'list', 'left: the list');
 end);
 

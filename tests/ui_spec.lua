@@ -10564,14 +10564,32 @@ test("the cross hotbar's home is hotbar 1's (bottoms level, centred), the WXHB o
     local cw, ch = wm.hudBox(wm.defs.crossbar, s1);
     eq(math.abs((cy + ch) - (hy + hh)) <= 1, true, 'bottoms level');
     eq(math.abs((cx + cw / 2) - (hx + hw / 2)) <= 1, true, 'centred on it');
+    -- the WXHB: part of the bar to start (its box taller by them, not in HUD Layout)
+    local xbar = require('modules.pad.xbar');
+    local xS0 = xbar.S; xbar.S = {};
+    eq(cb.wxApart(), false, 'part of the bar to start');
+    eq(wm.defs.crossbar_wxl.docked, true, 'not an element of its own');
+    eq(wm.defs.crossbar_wxl.visible(), false, 'never drawn on its own');
+    local tall = select(2, cb.box());
+    eq(math.abs(ch - tall * s1) <= 1, true, 'the HUD box holds them');
+    xbar.S.xb_wx_apart = true;
+    eq(wm.defs.crossbar_wxl.docked, false, 'apart: its own'); eq(cb.wxTop(), 0);
+    eq(tall > select(2, cb.box()), true, "apart: the bar's box without them");
+    cx, cy = wm.hudHome(wm.defs.crossbar, s1, 1920, 1080, none);
+    cw, ch = wm.hudBox(wm.defs.crossbar, s1);
+    -- apart, at home where XIV has them: each centred over its half, just above the trigger names
     local lx, ly = wm.hudHome(wm.defs.crossbar_wxl, s1, 1920, 1080, none);
+    local lw = wm.hudBox(wm.defs.crossbar_wxl, s1);
     local rx = wm.hudHome(wm.defs.crossbar_wxr, s1, 1920, 1080, none);
     local rw, rh = wm.hudBox(wm.defs.crossbar_wxr, s1);
-    eq(math.abs(lx - cx) <= 1, true, 'the left one at its left end'); eq(math.abs(rx + rw - (cx + cw)) <= 1, true, 'the right one at its right');
-    eq(ly + rh <= cy - 90 * s1, true, 'above it, clear of the names');
+    local half = (cw - 46 * s1) / 2;
+    eq(math.abs((lx + lw / 2) - (cx + half / 2)) <= 1, true, 'the left one over the left half');
+    eq(math.abs((rx + rw / 2) - (cx + cw - half / 2)) <= 1, true, 'the right one over the right half');
+    eq(math.abs((ly + rh) - (cy - cb.WX_GAP * s1)) <= 1, true, 'just above the bar, a small gap');
     local placed = function (id) if id == 'crossbar' then return { x = 300, y = 200 }; end return {}; end
-    local px, py = wm.hudHome(wm.defs.crossbar_wxl, s1, 1920, 1080, placed);
-    eq(px, 300, 'the WXHB follows a moved bar');
+    local px = wm.hudHome(wm.defs.crossbar_wxl, s1, 1920, 1080, placed);
+    eq(math.abs((px + lw / 2) - (300 + half / 2)) <= 1, true, 'the WXHB follows a moved bar');
+    xbar.S = xS0;
 end);
 
 test("settings with the pad: B steps from a setting to its page, to its category, then lets the window close; Gamepad Buttons is under Controller", function ()

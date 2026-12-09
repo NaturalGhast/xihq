@@ -33,7 +33,7 @@ local FOOT = 24;   -- under the diamonds: SET n under the both-triggers block
 ---The whole bar's size (unscaled).
 function M.box()
     local group = 2 * DIAMOND + PAIR;
-    return 2 * group + MID, DIAMOND + LABEL_H + FOOT;
+    return 2 * group + MID, DIAMOND + LABEL_H + FOOT + M.wxTop();
 end
 
 ---Whether it's up now: a pad in use, unless the Controller page says always or never.
@@ -220,10 +220,23 @@ local function sideGroup(win, ctx, side, ox, oy, lit, dim, solo)
     end);
 end
 
----Whether the double taps' eights (L2 x2, R2 x2) are the WXHB, in boxes of their own.
+---Whether the double taps' eights (L2 x2, R2 x2) are the WXHB, in boxes over the bar.
 function M.wxSeparate()
-    local xb = xbar();
-    return xb.opt('xb_double', true) ~= false and xb.opt('xb_wx_sep', true) ~= false;
+    return xbar().opt('xb_double', true) ~= false;
+end
+
+---Whether the WXHB are HUD elements of their own (WXHB apart; XIV's "Position WXHB separately", off to start).
+---Off: they're part of the cross hotbar's element, over its halves.
+function M.wxApart()
+    return M.wxSeparate() and xbar().opt('xb_wx_apart', false) == true;
+end
+
+M.WX_GAP = 8;   -- (unscaled) between a WXHB box's bottom and the bar's trigger names
+
+---The room over the bar for the WXHB when they're part of it (unscaled; 0: none).
+function M.wxTop()
+    if not M.wxSeparate() or M.wxApart() then return 0; end
+    return LABEL_H + DIAMOND + M.WX_GAP;
 end
 
 -- A diamond's middle: a small D-pad, or the face buttons as dots in their colours (the expanded hold's block).
@@ -305,6 +318,17 @@ function M.setLabel(n)
 end
 
 local function draw(win)
+    local top = M.wxTop();
+    if top > 0 then   -- the WXHB as part of the bar: each over its half, the bar under them
+        local gw = 2 * DIAMOND + PAIR;
+        for k, side in ipairs({ 'LL', 'RR' }) do
+            if M.wxVisible(side) then
+                local x = win.x + ((k - 1) * (gw + MID) + (gw - M.wxWidth()) / 2) * win.s;
+                pcall(M.drawWxAt, side, { x = x, y = win.y, s = win.s, dl = win.dl });
+            end
+        end
+        win = setmetatable({ y = win.y + top * win.s }, { __index = win });
+    end
     local s, dl = win.s, win.dl;
     local xb = xbar();
     local set = xb.set();
@@ -488,7 +512,7 @@ local function drawAssign(win)
     local sw = io and io.DisplaySize and io.DisplaySize.x or 1920;
     local bw, bh = 460 * s, 150 * s;
     local cx = sw / 2;
-    local y0 = math.max(10 * s, win.y - (M.WX_ABOVE + 40) * s - bh);
+    local y0 = math.max(10 * s, win.y - (LABEL_H + DIAMOND + M.WX_GAP + 40) * s - bh);
     local x0 = cx - bw / 2;
     dl:AddRectFilled({ x0, y0 }, { x0 + bw, y0 + bh }, theme.u32({ 0.06, 0.14, 0.28 }, 0.82), 10 * s);
     dl:AddRect({ x0, y0 }, { x0 + bw, y0 + bh }, theme.u32({ 0.45, 0.66, 0.95 }, 0.7), 10 * s, 0, 1.5 * s);
@@ -560,6 +584,7 @@ function M.wxVisible(side)
 end
 
 local function wxW() return xbar().wxBoth() and (2 * DIAMOND + PAIR) or DIAMOND; end
+M.wxWidth = wxW;
 
 local function drawWx(side)
     return function (win)
@@ -595,19 +620,27 @@ local function drawWx(side)
     end;
 end
 
+---Draws side's WXHB with its top-left at win.x, win.y (the cross hotbar's own draw, when they're part of it).
+function M.drawWxAt(side, win) drawWx(side)(win); end
+
+-- WXHB apart: their own HUD elements, at home where XIV has them (each over its half of the bar, just above the
+-- trigger names); part of the bar (to start): docked, not in HUD Layout, never drawn on their own.
 M.WX = { { id = 'crossbar_wxl', side = 'LL', label = 'WXHB (left)', x = 0.3, align = 'left' },
          { id = 'crossbar_wxr', side = 'RR', label = 'WXHB (right)', x = 0.7, align = 'right' } };
-M.WX_ABOVE = 96;   -- (unscaled) the WXHB's home over the bar's ends: clear of the hotbar help's names
 M.wxDefs = {};
 for _, w in ipairs(M.WX) do
     local gw, h = 2 * DIAMOND + PAIR, DIAMOND + LABEL_H;
-    M.wxDefs[#M.wxDefs + 1] = {
+    local def = {
         id = w.id, hud = true, label = w.label, w = gw, h = h, x = w.x, y = 0.5, anchorX = 0.5, anchorY = 0.5,
-        inPlaceOf = { id = 'crossbar', align = w.align, above = M.WX_ABOVE },
+        inPlaceOf = { id = 'crossbar', align = w.align, over = gw, above = M.WX_GAP },
         width = function () return wxW(); end, height = function () return h; end,
-        visible = function () return M.wxVisible(w.side); end,
+        visible = function () return M.wxApart() and M.wxVisible(w.side); end,
         draw = drawWx(w.side),
     };
+    -- (docked: read each time, so HUD Layout lists them only while apart)
+    M.wxDefs[#M.wxDefs + 1] = setmetatable(def, { __index = function (_, k)
+        if k == 'docked' then return not M.wxApart(); end
+    end });
 end
 
 function M.register(wm)

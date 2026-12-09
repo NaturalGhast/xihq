@@ -123,7 +123,7 @@ function M.draw(ctx, h, S)
     h.choice(ctx, '##pp_wxb', 'Buttons', nil, xbar.wxBoth() and both[2][1] or both[1][1], both);
     h.choice(ctx, '##pp_srcLL', pn('L2 double tap'), nil, sourceLabel('LL'), sources('LL'));
     h.choice(ctx, '##pp_srcRR', pn('R2 double tap'), nil, sourceLabel('RR'), sources('RR'));
-    h.toggle(ctx, S, 'xb_wx_sep', 'WXHB apart', 'In boxes of their own, placed in HUD Layout.', nil, nil, true);
+    h.toggle(ctx, S, 'xb_wx_apart', 'WXHB apart', 'Their own HUD elements, placed in HUD Layout.');
     local wasOff2 = ctx.off;
     ctx.off = get(S, 'xb_double') == false or wasOff2;   -- (shown only with the double tap on)
     h.toggle(ctx, S, 'xb_wx_always', 'Always show WXHB', nil, nil, nil, true);
