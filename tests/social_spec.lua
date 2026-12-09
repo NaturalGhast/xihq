@@ -490,6 +490,26 @@ end);
 
 -- ---------------------------------------------------------------- the game's own menus
 
+test("the game's main menu, left open under its search (one Esc steps back to it): closed too; later, its own", function ()
+    reset();
+    local menu, escs = 'searchma', 0;
+    social.sys = { on = function () return true; end, menu = function () return menu; end,
+        busy = function () return false; end, esc = function () escs = escs + 1; end };
+    social.under = nil;
+    social.tick();
+    eq(escs, 1, 'an Esc for its search'); eq(#G.opened, 1, 'Player Search');
+    menu = ''; G.now = G.now + 0.2; social.tick();
+    menu = 'menuwind'; G.now = G.now + 0.2; social.tick();
+    eq(escs, 2, 'the main menu under it: an Esc too'); eq(#G.opened, 1, 'no tab for it');
+    menu = ''; G.now = G.now + 0.3; social.tick();
+    menu = 'menuwind'; G.now = G.now + 0.3; social.tick();
+    eq(escs, 2, 'opened again after that: left to the game');
+    menu = ''; G.now = G.now + 5; social.tick();
+    menu = 'menuwind'; social.tick();
+    eq(escs, 2, 'the main menu opened on its own: left be');
+    social.sys, social.under = nil, nil; social.closing = nil;
+end);
+
 test("the game's search, blacklist and friend list menus: closed with Esc, Social opened; covered", function ()
     reset();
     local menu, escs, on = 'scresult', 0, true;

@@ -636,6 +636,10 @@ M.TAB_OF = { blklist = 'black', blkmain = 'black', sccompar = 'comment', sccomit
 M.RETRY, M.TRIES, M.AGAIN = 0.3, 8, 10;
 M.sys = nil;            -- when nil: cmdmenu.sys's on, menu, busy; esc: M.escTap
 M.closing, M.gaveUp = nil, nil;
+-- The game's main menu, left open under one of these it was opened from (one Esc steps back to it): closed too
+-- if it comes up within UNDER_FOR s of that one closing (else it stays open, hidden, taking the game's keys).
+M.UNDER, M.UNDER_FOR = { menuwind = true }, 2;
+M.under = nil;   -- until when
 
 ---An Esc put in the game's own key state (modules/keys tap), as the game reads a key: it lands with the game's
 ---window in the background too (an Esc sent as a key press lands only in front: none was, and the menu stayed
@@ -654,12 +658,21 @@ function M.closeNative()
     local now = M.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
-    if not s.on() or not M.NATIVE[m] or M.leftToGame(m) then M.closing = nil; return; end
+    local under = M.under ~= nil and now < M.under and M.UNDER[m] == true;
+    if not s.on() or (not M.NATIVE[m] and not under) or M.leftToGame(m) then
+        if M.closing then M.under = (not M.closing.under) and now + M.UNDER_FOR or nil; end
+        M.closing = nil;
+        return;
+    end
     if M.gaveUp and now - M.gaveUp < M.AGAIN then return; end
     if not M.closing then
-        M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0 }, nil;
-        log('social: the game\'s "%s" opened: closing it', m);
-        pcall(M.open, M.TAB_OF[m] or 'search');
+        M.closing, M.gaveUp = { t = now - M.RETRY - 1, tries = 0, under = under }, nil;
+        if under then
+            log("social: the game's \"%s\" left open under it: closing it too", m);
+        else
+            log("social: the game's \"%s\" opened: closing it", m);
+            pcall(M.open, M.TAB_OF[m] or 'search');
+        end
     end
     local c = M.closing;
     if c.tries >= M.TRIES then
