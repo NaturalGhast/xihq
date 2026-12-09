@@ -393,8 +393,8 @@ See also the [FAQ](docs/faq.md).
   [Controller](docs/controller.md#limits).
 - Some NPC choices XI:HQ can't read for certain still use the game's own menu: see
   [NPC dialogue](docs/npc-dialogue.md#limits).
-- In the Mog House, placing furniture, the item lists for furniture, seeds and feed, and the exit door's menu
-  are still the game's own.
+- In the Mog House, placing furniture and the item lists for furniture, seeds and feed are still the game's
+  own.
 - Tab's line of sight and balloons behind walls need the server's collision meshes (`server\ximeshes`, in
   XI: Forever Offline's kit). Without them, Tab can pick someone behind a wall, and balloons show through walls.
 

@@ -468,4 +468,67 @@ test('a greyed row chosen: nothing for the game, and why for the help line', fun
     eq(mg.choose(2), true, 'Delivery Box still works'); eq(mg.refused, nil, 'cleared');
 end);
 
+-- The exit door: its helper (level, areas, the Mog Garden and floors flags) behind "mogdoor".
+local function door(e, o)
+    o = o or {};
+    local ds, dg, h = alloc(0x20), alloc(4), alloc(0x40);
+    w32(ds + 2, dg); w32(dg, h);
+    w32(h + 0x08, e); w8(h + 0x18, o.level or 0); w8(h + 0x19, o.garden and 1 or 0); w8(h + 0x1A, o.floors and 1 or 0);
+    local zones = o.zones or { 238, 0x118 };
+    local list = alloc(2 * #zones + 2);
+    for i, z in ipairs(zones) do w16(list + (i - 1) * 2, z); end
+    w32(h + 0x1C, list); w8(h + 0x16, #zones);
+    local ps, pg, pl = alloc(0x20), alloc(4), 0x200000;
+    w32(ps + 9, pg); w32(pg, pl);
+    w32(pl + 0x3C400, o.zone or 238); w8(pl + 0x40CF1, o.entered == false and 0 or 1); w32(pl + 0x40CEC, o.owner or 0);
+    mg.find = function (sig)
+        if sig == mg.DOOR.sig then return ds; end
+        if sig == mg.OPENED.sig then return ps; end
+        return 0;
+    end
+    mg.zoneName = function (z) return ({ [238] = 'Windurst Waters', [0x118] = 'Mog Garden', [240] = 'Port Windurst' })[z]; end
+    mg.resetFound();
+    return h;
+end
+
+test('the exit door: its four, then the areas by name; the Mog Garden and floors greyed when the game says', function ()
+    reset();
+    local e = window(4, 1);
+    local h = door(e);
+    open('mogdoor', e);
+    frames(1);
+    eq(mg.at.title, 'Exit', 'title'); eq(mg.at.line, 'Which area do you want to exit to?', 'line');
+    eq(mg.at.rows[1].label, 'Stay in your room', 'row 1'); eq(mg.at.rows[2].label, 'Area you entered from', 'row 2');
+    eq(mg.at.rows[3].off, true, 'no other floor'); eq(mg.at.rows[4].label, 'Select an area', 'row 4');
+    eq(mg.choose(4), true, 'chosen'); eq(G.taps[1], 0x1C, 'Enter for the game');
+    -- the game goes to its areas (same window, now two rows)
+    reset();
+    e = window(2, 1);
+    door(e, { level = 1 });
+    open('mogdoor', e);
+    frames(1);
+    eq(mg.at.rows[1].label, 'Windurst Waters', 'area'); eq(mg.at.rows[2].label, 'Mog Garden', 'garden');
+    eq(mg.at.rows[2].off, true, 'garden greyed'); eq(mg.at.line, 'Select an area to exit to.', 'line');
+    reset();
+    e = window(2, 1);
+    door(e, { level = 1, garden = true });
+    open('mogdoor', e);
+    frames(1);
+    eq(mg.at.rows[2].off, false, 'garden open');
+    -- someone else's house: Leave Mog House
+    reset();
+    e = window(4, 1);
+    door(e, { owner = 1234, floors = true });
+    open('mogdoor', e);
+    frames(1);
+    eq(mg.at.rows[2].label, 'Leave Mog House', 'not yours'); eq(mg.at.rows[3].off, false, 'floors');
+    -- a count that doesn't match, or another window: the game's
+    reset();
+    e = window(3, 1);
+    door(e);
+    open('mogdoor', e);
+    frames(1);
+    eq(mg.at, nil, 'left to the game');
+end);
+
 return results;

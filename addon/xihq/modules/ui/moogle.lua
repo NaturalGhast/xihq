@@ -41,6 +41,11 @@
 *   The house controller (global found by HOUSE): u16 +0x1C its mode, 1 Layout, 3 Gardening, else 0.
 *   Row 6 of "myroom" opens the house (packet 0x0CB) when byte +0x40CF0 of the player's object (OPENED) is
 *   clear, else closes it; open, Layout and Remodel are greyed.
+*   - "mogdoor" (the exit door; helper vtable 0x3395A8, its global found by DOOR): +0x18 its level, 0 the four
+*     choices (Stay, the area you came from / Leave, Change floors (+0x1A set when there's another floor),
+*     Select an area), 1 the areas: +0x1C -> u16 zone ids (0 ends; +0x16 how many), the Mog Garden (0x118)
+*     only when +0x19 is set. Its text is drawn by the helper (string table 9 = ROM/165/72.DAT; the areas
+*     by their zone names). Enter on a row is the game's; Esc on the areas goes back to the four.
 *   Their rows are pictures in the game (no text to read): the labels are XIHQ's. The help texts are the
 *   game's (ROM/165/75.DAT; each row's id is in its menu, ROM/0/1.DAT).
 * XIHQ reads all that, writes the cursor as the game's own move does, and presses Enter. Its bag windows
@@ -143,6 +148,15 @@ M.PICKERS = {
     [3] = { 'Gardening', 'Select a flowerpot.' },
 };
 M.POST = { { 'Receive', 'Receive items.' }, { 'Send', 'Send items.' } };
+-- The exit door's four (the game's own texts): { label, help }; row 2 by where you came in.
+M.DOOR_ROWS = {
+    { 'Stay in your room', 'Stay in your room.' },
+    { 'Area you entered from', 'Area you entered from.' },
+    { 'Change floors', 'Change floors.' },
+    { 'Select an area', 'Select an area to exit to.' },
+};
+M.DOOR_LEAVE = { 'Leave Mog House', 'Leave Mog House.' };
+M.MOG_GARDEN = 0x118;
 
 -- name -> what it is
 M.MENUS = {
@@ -156,6 +170,7 @@ M.MENUS = {
     mogext   = { kind = 'fixed', title = 'Mog House', line = 'I\'ll look after your items, kupo!', rows = M.MOGEXT },
     bankmenu = { kind = 'fixed', title = 'Take From', rows = M.SAFES },
     roomlist = { kind = 'remodel', title = 'Remodel' },
+    mogdoor  = { kind = 'door', title = 'Exit', line = 'Which area do you want to exit to?' },
 };
 for name, rows in pairs(M.PLANTS) do M.MENUS[name] = { kind = 'fixed', title = 'Flowerpot', rows = rows }; end
 for name, rows in pairs(M.LAYOUT) do M.MENUS[name] = { kind = 'fixed', title = 'Layout', rows = rows }; end
@@ -165,6 +180,10 @@ for name, rows in pairs(M.LAYOUT) do M.MENUS[name] = { kind = 'fixed', title = '
 M.REMODEL = { sig = '6A64E8????????83C4043BC3740E8BC8E8????????A3????????EB06891D????????391D????????75276A18E8',
     global = 0x16, window = 0x08, scroll = 0x1E, can = 0x51, count = 0x58, entries = 0x5C,
     size = 0x54, text = 0x28, colour = 0x08, value = 0x48, GREY = 0x80404040 };
+-- The exit door's helper ("mov ecx, [global] / push 0 / push 1 / push 'menu mogdoor' / mov [ecx+0x14], al /
+-- mov [ecx+0x1B], bl"); +2 the global.
+M.DOOR = { sig = '8B0D????????6A006A0168????????88411488591B', global = 0x02, window = 0x08, level = 0x18,
+    list = 0x1C, count = 0x16, garden = 0x19, floors = 0x1A, back = 0x46 };
 -- The house controller ("mov eax, [global] / test / jz / cmp word [eax+0x1C], 1 / jnz"); +1 the global.
 M.HOUSE = { sig = 'A1????????85C0741B6683781C017514', global = 0x01, mode = 0x1C };
 -- Whether the house is open to visitors (0xF9820: "mov eax, [esp+4] / ... / mov eax, [player] / ...
@@ -222,6 +241,10 @@ M.onShow, M.onHide = nil, nil;            -- the Moogle's window (windows/moogle
 M.onBag, M.onBagClose = nil, nil;         -- the bag window (windows/mogstore)
 M.onPost, M.onPostClose = nil, nil;       -- the Delivery Box (windows/delivery)
 M.delivery = function () return require('modules.ui.delivery'); end
+M.zoneName = function (id)
+    local ok, s = pcall(function () return AshitaCore:GetResourceManager():GetString('zones.names', id); end);
+    return (ok and type(s) == 'string' and s ~= '') and s or nil;
+end
 
 local function log(...) if debug.on then debug.log(...); end end
 
@@ -282,6 +305,21 @@ function M.houseOpen()
     return M.mem.r8(p + M.OPENED.flag) ~= 0;
 end
 
+-- The door's row 2 (0x1CD670): "Area you entered from" unless that test fails ("Leave Mog House"): in towns
+-- 230-241 but 233 and 237, the player's byte +0x40CF1 must be set; and dword +0x40CEC must be 0.
+M.PLAYER = { zone = 0x3C400, entered = 0x40CF1, owner = 0x40CEC };
+---Whether the door's row 2 is "Area you entered from" (nil when it can't be read).
+function M.cameFrom()
+    local g = global(M.OPENED);
+    if not g or g == 0 then return nil; end
+    local p = M.mem.r32(g);
+    if not p or p == 0 then return nil; end
+    local zone = M.mem.r32(p + M.PLAYER.zone);
+    local ok = true;
+    if zone >= 230 and zone <= 241 and zone ~= 233 and zone ~= 237 then ok = M.mem.r8(p + M.PLAYER.entered) ~= 0; end
+    return ok and M.mem.r32(p + M.PLAYER.owner) == 0;
+end
+
 ---The game's picker up now (Layout or Gardening, no menu): its { title, help, mode }, or nil.
 function M.picker()
     if next(M.open) then return nil; end
@@ -290,6 +328,43 @@ function M.picker()
     local okH, mode = pcall(M.houseMode);
     local p = okH and mode and M.PICKERS[mode];
     return p and { title = p[1], help = p[2], mode = mode } or nil;
+end
+
+---The exit door's helper; nil when there's none.
+function M.doorHelper()
+    local g = global(M.DOOR);
+    if not g or g == 0 then return nil; end
+    local h = M.mem.r32(g);
+    return (h and h ~= 0) and h or nil;
+end
+
+---The exit door's rows as the game has them: { level, rows = { { id, label, help, off, zone } } }, or nil and why.
+function M.doorRows(entry, count)
+    local h = M.doorHelper();
+    if not h then return nil, 'no door helper'; end
+    local D, mem = M.DOOR, M.mem;
+    if mem.r32(h + D.window) ~= entry then return nil, 'another window'; end
+    local level = mem.r8(h + D.level);
+    local out = {};
+    if level == 0 then
+        if count ~= #M.DOOR_ROWS then return nil, ('%d rows, not %d'):format(count, #M.DOOR_ROWS); end
+        for id, r in ipairs(M.DOOR_ROWS) do out[id] = { id = id, label = r[1], help = r[2] }; end
+        out[3].off = mem.r8(h + D.floors) == 0;
+        return { level = 0, rows = out };
+    end
+    local list = mem.r32(h + D.list);
+    if not list or list == 0 then return nil, 'no areas'; end
+    local n = mem.r8(h + D.count);
+    if n ~= count then return nil, ('%d rows, %d areas'):format(count, n); end
+    for i = 1, n do
+        local zone = mem.r16(list + (i - 1) * 2);
+        if zone == 0 then return nil, 'an area missing'; end
+        local name = M.zoneName(zone);
+        if not name then return nil, 'zone ' .. zone .. ' has no name'; end
+        out[i] = { id = i, label = name, zone = zone,
+            off = zone == M.MOG_GARDEN and mem.r8(h + D.garden) == 0 };
+    end
+    return { level = 1, rows = out };
 end
 
 ---Remodel's helper (the game's object behind "roomlist"), found once; nil when not.
@@ -373,6 +448,17 @@ function M.read(name, entry)
     elseif def.kind == 'fixed' then
         if count ~= #def.rows then return nil, ('%d rows, not %d'):format(count, #def.rows); end
         for id, r in ipairs(def.rows) do row(id, r[1], r[2]); end
+    elseif def.kind == 'door' then
+        local d, why = M.doorRows(entry, count);
+        if not d then return nil, why; end
+        local okB, back = pcall(M.cameFrom);
+        for _, r in ipairs(d.rows) do
+            local lab, help = r.label, r.help;
+            if d.level == 0 and r.id == 2 and okB and back == false then lab, help = M.DOOR_LEAVE[1], M.DOOR_LEAVE[2]; end
+            row(r.id, lab, help, { zone = r.zone });
+            if r.off and v.rows[#v.rows] then v.rows[#v.rows].off = true; end
+        end
+        if d.level == 1 then v.line = 'Select an area to exit to.'; end
     elseif def.kind == 'remodel' then
         local list, why = M.remodelRows(entry);
         if not list then return nil, why; end

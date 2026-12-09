@@ -246,7 +246,9 @@ and Enter. Esc goes back a level; the X closes the menu.
   a short line in the window; Esc there leaves Layout.
 - **Open Mog House** opens your house to party and alliance members, and then reads **Close Mog House**.
 - Away from your own Mog House, the Moogle's menu (Storage, Delivery Box, Change Jobs) opens the same way.
-- Still the game's: the item lists that Layout, Plant Seeds and Feed open, and the exit door's menu.
+- **The exit door**: Stay, the area you came from, Change floors, or pick an area (the Mog Garden greyed until
+  you can go there).
+- Still the game's: the item lists that Layout, Plant Seeds and Feed open.
 
 ## Reputation
 
