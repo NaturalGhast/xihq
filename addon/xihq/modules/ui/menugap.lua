@@ -321,6 +321,7 @@ function M.open(rec)
     rec = rec or M.pending[1];
     if not rec then return false; end
     M.report = rec;
+    if M.toast and M.toast.rec then M.toast = nil; end   -- (its Report: this)
     return true;
 end
 
