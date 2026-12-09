@@ -622,6 +622,57 @@ test("HUD focus leaves the cross hotbar (and the WXHB) out: their slots are draw
     package.loaded['modules.ui.wm'] = wm0;
 end);
 
+test("HUD focus reaches the chat's parts (it draws itself, outside the window manager): each tab, the channel, the gear and close buttons a stop; A clicks the one focused", function ()
+    local hf = require('modules.pad.hudfocus');
+    local W = require('modules.ui.widgets');
+    local wm0 = package.loaded['modules.ui.wm'];
+    package.loaded['modules.ui.wm'] = { drawingHud = false };
+    local imgui = require('imgui');
+    local rmin, rmax = imgui.GetItemRectMin, imgui.GetItemRectMax;
+    local box;
+    imgui.GetItemRectMin = function () return { x = box[1], y = box[2] }; end
+    imgui.GetItemRectMax = function () return { x = box[1] + box[3], y = box[2] + box[4] }; end
+    local function button(id, x, y, w, h) box = { x, y, w, h }; hf.stop(id); end
+    local function draw()
+        package.loaded['modules.ui.wm'].drawingHud = true;
+        W.navItem('##duty_next', 20, 100, 30, 20);
+        package.loaded['modules.ui.wm'].drawingHud = false;
+        hf.drawing = 'chat';
+        button('##xihq_tab1', 20, 760, 70, 24); button('##xihq_tab2', 95, 760, 70, 24);
+        button('##xihq_addtab', 400, 760, 24, 24); button('##xihq_chatcfg', 430, 760, 24, 24);
+        button('##xihq_hidelog', 460, 760, 24, 24);
+        button('##xihq_ch', 20, 1000, 24, 24); button('##xihq_chlabel', 50, 990, 60, 20);
+        hf.drawing = nil;
+        button('##not_hud', 600, 400, 40, 40);   -- (a window's, not the HUD's)
+    end
+    hf.toggle(false); hf.toggle(true);
+    draw(); hf.frame({}, {}, {});
+    local ids = {};
+    for _, it in ipairs(hf.last) do ids[it.id] = true; end
+    for _, id in ipairs({ '##xihq_tab1', '##xihq_tab2', '##xihq_chatcfg', '##xihq_hidelog', '##xihq_chlabel', '##xihq_ch' }) do
+        eq(ids[id], true, 'a stop: ' .. id);
+    end
+    eq(ids['##not_hud'], nil, "a window's: not one");
+    draw(); hf.frame({ down = true }, {}, { down = true }); eq(hf.sel.id, '##xihq_tab1', 'down from the Duty List: the chat tabs');
+    draw(); hf.frame({}, {}, {});
+    draw(); hf.frame({ right = true }, {}, { right = true }); eq(hf.sel.id, '##xihq_tab2', 'right: the next tab');
+    draw(); hf.frame({}, {}, {});
+    draw(); hf.frame({ down = true }, {}, { down = true });
+    eq(hf.sel.id == '##xihq_chlabel' or hf.sel.id == '##xihq_ch', true, 'down: the channel');
+    -- A: the focused one's click (the shim), no other's
+    draw(); hf.frame({}, {}, { a = true });
+    eq(hf.clicking(), true);
+    local at = hf.sel;
+    eq(hf.isFocused(at.id, at.x, at.y), true, 'the focused stop answers');
+    eq(hf.isFocused('##xihq_tab1', 20, 760), false, 'another does not');
+    W.lastNav = nil; box = { at.x, at.y, at.w, at.h }; hf.drawing = 'chat'; hf.stop(at.id); hf.drawing = nil;
+    eq(W.lastNav and W.lastNav.id, at.id, "a stop is the click shim's item just drawn");
+    hf.toggle(false);
+    eq(hf.clicking(), false);
+    imgui.GetItemRectMin, imgui.GetItemRectMax = rmin, rmax;
+    package.loaded['modules.ui.wm'] = wm0;
+end);
+
 test("HUD focus in the pad's tick: Select turns it on, the D-pad and A are its (no target steps), Start leaves to the Main Menu", function ()
     local hf = require('modules.pad.hudfocus');
     pad.reset(); fired = {}; state.on = true; navState.here = false;

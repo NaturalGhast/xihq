@@ -19,6 +19,7 @@ M.clickNow, M.rightNow = false, false;
 M.REPEAT_WAIT, M.REPEAT_EVERY = 0.40, 0.14;
 
 M.SKIP = { '^crossbar' };   -- HUD windows (their ids' patterns) left out
+M.drawing = nil;            -- a HUD element drawing itself, outside the window manager (the chat): its id meanwhile
 
 ---Whether a HUD window (its id) is left out.
 function M.skipped(id)
@@ -30,10 +31,35 @@ end
 M.sys = {
     now = function () return os.clock(); end,
     hud = function ()
+        if M.drawing ~= nil then return not M.skipped(M.drawing); end
         local wm = package.loaded['modules.ui.wm'];
         return wm ~= nil and wm.drawingHud == true and not M.skipped(wm.drawingHudId);
     end,
 };
+
+local function xy(a, b)
+    if type(a) == 'table' then return a.x or a[1], a.y or a[2]; end
+    return a, b;
+end
+
+---The ImGui item just drawn (by hand, an InvisibleButton) a stop, while it's on: its box read back; A / X then
+---click it as the mouse would (the click shim answers for it).
+function M.stop(id)
+    if not M.on or not M.sys.hud() then return; end
+    local okI, imgui = pcall(require, 'imgui');
+    if not okI then return; end
+    local ok, a, b = pcall(imgui.GetItemRectMin);
+    local ok2, c, d = pcall(imgui.GetItemRectMax);
+    if not (ok and ok2) then return; end
+    a, b = xy(a, b); c, d = xy(c, d);
+    if not (tonumber(a) and tonumber(b) and tonumber(c) and tonumber(d)) then return; end
+    M.item(id, a, b, c - a, d - b);
+    local W = package.loaded['modules.ui.widgets'];
+    if W then W.lastNav = { id = id, x = a, y = b }; end
+end
+
+---Whether this frame's A is HUD focus's (a click it answered, not the mouse's).
+function M.clicking() return M.on and M.clickNow == true; end
 
 local heldDir;
 

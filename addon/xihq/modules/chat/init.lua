@@ -1485,6 +1485,36 @@ end
 M.channelLabel = channelLabel;
 
 -- The channel picker (the round chat-mode button and the channel's name open it).
+-- Select's HUD focus on the channel (modules/pad/hudfocus): a stop; A steps to the next channel (its list is the
+-- mouse's), X opens the list.
+local function padStop(id)
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if hf and hf.stop then hf.stop(id); end
+end
+
+function M.nextChannel()
+    local list = {};
+    for _, ch in ipairs(channels.speakable) do
+        if ch ~= 'tell' or #C.names > 0 then list[#list + 1] = ch; end
+    end
+    if #list == 0 then return; end
+    local at = 0;
+    for i, ch in ipairs(list) do if ch == C.state.channel then at = i; end end
+    local ch = list[at % #list + 1];
+    if ch == 'tell' then
+        C.state.channel, C.state.target = 'tell', C.names[1];
+    else
+        C.state.channel = ch;
+        S.channel = ch;
+        save();
+    end
+end
+
+local function pickChannel()
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if hf and hf.clicking and hf.clicking() then M.nextChannel(); else imgui.OpenPopup('##xihq_chpick'); end
+end
+
 local function channelPicker()
     local np = look.pushMenu();
     if imgui.BeginPopup('##xihq_chpick') then
@@ -1679,7 +1709,8 @@ end
 local function drawInput(dl, x0, x1, labelY, inY, k, px)
     local inH = ROW.input * k;
     local bs = math.floor(ROW.tabs * k * 0.92 + 0.5);   -- as big as the buttons after the tabs
-    if look.round(dl, '##xihq_ch', 'bubble', x0, inY + (inH - bs) / 2, bs) then imgui.OpenPopup('##xihq_chpick'); end
+    local chClick, _, chRight = look.round(dl, '##xihq_ch', 'bubble', x0, inY + (inH - bs) / 2, bs);
+    if chClick then pickChannel(); elseif chRight then imgui.OpenPopup('##xihq_chpick'); end
     if imgui.IsItemHovered() then imgui.SetTooltip('Channel'); end
 
     local fx0 = x0 + bs + 3 * k;
@@ -1692,7 +1723,8 @@ local function drawInput(dl, x0, x1, labelY, inY, k, px)
     local lx, ly = fx0 + 26 * k, labelY + ROW.label * k - lpx * 1.05;
     imgui.SetCursorScreenPos({ lx, labelY });
     imgui.InvisibleButton('##xihq_chlabel', { math.max(1, lw), ROW.label * k });
-    if imgui.IsItemClicked(0) then imgui.OpenPopup('##xihq_chpick'); end
+    padStop('##xihq_chlabel');
+    if imgui.IsItemClicked(0) then pickChannel(); elseif imgui.IsItemClicked(1) then imgui.OpenPopup('##xihq_chpick'); end
     look.text(dl, lx, ly, label, LABEL_COLOR, lpx, 'body', true);
     channelPicker();
 
@@ -1765,6 +1797,7 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         local w = widths[j];
         imgui.SetCursorScreenPos({ x, y0 });
         imgui.InvisibleButton('##xihq_tab' .. n, { math.max(1, w), h });
+        padStop('##xihq_tab' .. n);
         local hover = imgui.IsItemHovered();
         if imgui.IsItemClicked(0) and not tab.active then C.store:setActive(tab); end
         if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end
@@ -1889,6 +1922,7 @@ local function splitTabBar(dl, n, tab, x0, y0, x1, k, px, ws)
     local x, cy = x0 + lead, y0 + h / 2;
     imgui.SetCursorScreenPos({ x, y0 });
     imgui.InvisibleButton('##xihq_stab', { math.max(1, w), h });
+    padStop('##xihq_stab');
     local hover = imgui.IsItemHovered();
     if imgui.IsItemClicked(1) then imgui.OpenPopup('##tabctx' .. n); end
     if imgui.IsItemActive() and ws.lastBox then dragMove(ws, k); end
@@ -1937,6 +1971,8 @@ local function drawSplit(n, tab, fontSize, k, sw, sh, flags)
     end
     imgui.SetNextWindowSizeConstraints({ ws.limits.minW, ws.limits.minH }, { sw, sh });
     local ok, err = true, nil;
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if hf then hf.drawing = 'chat'; end   -- (its stops are the HUD's: the pad's Select)
     if imgui.Begin(('XIHQ chat %d###xihq_split%d'):format(uid(tab), uid(tab)), { true }, flags) then
         ok, err = pcall(function ()
             ws.hovered = imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
@@ -1965,6 +2001,7 @@ local function drawSplit(n, tab, fontSize, k, sw, sh, flags)
         end);
     end
     imgui.End();
+    if hf then hf.drawing = nil; end
     -- moved or resized and let go: saved
     local b = ws.lastBox;
     if ok and b and tab.win and not imgui.IsMouseDown(0) then
@@ -2103,6 +2140,8 @@ function M.draw(scale)
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoBackground);
     local okWin, errWin = true, nil;
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if hf then hf.drawing = 'chat'; end   -- (its stops are the HUD's: the pad's Select)
     if imgui.Begin('XIHQ chat###xihq_chat', { true }, flags) then
         okWin, errWin = pcall(function ()
             C.hovered = imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
@@ -2152,6 +2191,7 @@ function M.draw(scale)
         end);
     end
     imgui.End();
+    if hf then hf.drawing = nil; end
     -- tabs in windows of their own
     local okS, errS = true, nil;
     if okWin then okS, errS = pcall(drawSplits, fontSize, k, sw, sh, flags, f); end
