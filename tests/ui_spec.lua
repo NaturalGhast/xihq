@@ -922,6 +922,75 @@ test('trade: an offer of items and gil goes to the targeted NPC as 0x036', funct
     rawset(entity, 'GetServerId', realS);
 end);
 
+test('inventory: Trade shows only with an NPC or another player targeted, names them; a player is asked, the item goes in', function ()
+    local trade = require('modules.ui.trade');
+    local ptrade = require('modules.ui.ptrade');
+    local realT, realN, realF, realS = target.GetTargetIndex, entity.GetName, entity.GetSpawnFlags, rawget(entity, 'GetServerId');
+    local realKind, realClicked, realOn = trade.kindOf, imgui.IsItemClicked, ptrade.enabled;
+    local current, kinds, rclickId = 0, { [7] = 'npc', [8] = 'player', [9] = 'self', [5] = 'enemy', [10] = 'npc' }, nil;
+    local names = { [7] = 'Telepoint', [8] = 'Petpal', [9] = 'Natghast', [10] = '_6t2' };
+    local ok, err = pcall(function ()
+        target.GetTargetIndex = function () return current; end
+        entity.GetName = function (_, i) return names[i] or realN(_, i); end
+        entity.GetSpawnFlags = function (_, i) return (i == 8 or i == 9) and 0x01 or ((i == 7 or i == 10) and 0x02 or realF(_, i)); end
+        rawset(entity, 'GetServerId', function (_, i) return i == 8 and 0x01022222 or (i == 7 and 0x01011234 or 0); end);
+        trade.kindOf = function (i) return kinds[i]; end
+        imgui.IsItemClicked = function (b) return b == 1 and rclickId ~= nil and _G.lastButton == rclickId; end
+        ptrade.enabled = true;
+        ui.wm.open('inventory');
+        local function menuRows()
+            W.menu = nil;
+            rclickId = '##it0_1'; frames(1); rclickId = nil;
+            local labels = {};
+            for _, r in ipairs(W.menu and W.menu.items or {}) do labels[#labels + 1] = r[1]; end
+            return table.concat(labels, '|'), W.menu;
+        end
+        local function has(rows, text) return rows:find(text, 1, true) ~= nil; end
+        current = 0;
+        eq(has(menuRows(), 'Trade'), false, 'nothing targeted: no Trade');
+        current = 5;
+        eq(has(menuRows(), 'Trade'), false, 'a monster: no Trade');
+        current = 9;
+        eq(has(menuRows(), 'Trade'), false, 'yourself: no Trade');
+        current = 10;
+        eq(has(menuRows(), 'Trade'), false, 'a door: no Trade');
+        current = 7;
+        local rows, menu = menuRows();
+        eq(has(rows, 'Trade with Telepoint'), true, 'an NPC: Trade with it');
+        current = 8;
+        rows, menu = menuRows();
+        eq(has(rows, 'Trade with Petpal'), true, 'a player: Trade with them');
+        -- Trade with Petpal: the game's trade request (0x032), then the Potion goes in once they accept
+        local row;
+        for _, r in ipairs(menu.items) do if r[1] == 'Trade with Petpal' then row = r; end end
+        local before = #packets;
+        row[2]();
+        eq(#packets, before + 1, 'one request'); eq(packets[#packets].id, 0x32, 'a trade request');
+        eq(ptrade.state, 'asking');
+        local function u32(v) return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256); end
+        ptrade.packet_in({ id = 0x022, data = u32(0) .. u32(0x01022222) .. u32(0) .. string.char(8, 0, 0, 0) });
+        eq(ptrade.state, 'open', 'they accepted');
+        eq(#packets, before + 2, 'the item put in'); eq(packets[#packets].id, 0x34, 'into the trade');
+        ptrade.cancel();
+        -- Ex: no Trade to a player; an NPC still takes it
+        eq(trade.toPlayer({ res = { Flags = 0x4000 } }), false, 'Ex: not to a player');
+        eq(trade.toPlayer({ res = { Flags = 0x8000 } }), true, 'Rare: a player may');
+        local okEx, whyEx = trade.tradeTo(ui.wm, { bag = 0, index = 1, id = 4112, count = 1, res = { Flags = 0x4000 } },
+            { kind = 'player', e = { name = 'Petpal', serverId = 0x01022222, index = 8 } });
+        eq(okEx, false, 'refused'); eq(whyEx, "Can't be traded to a player.");
+        noErrors();
+    end);
+    target.GetTargetIndex, entity.GetName, entity.GetSpawnFlags = realT, realN, realF;
+    rawset(entity, 'GetServerId', realS);
+    trade.kindOf, imgui.IsItemClicked, ptrade.enabled = realKind, realClicked, realOn;
+    pcall(ptrade.cancel);
+    ptrade.state, ptrade.with, ptrade.pending = nil, nil, nil;
+    W.menu = nil;
+    pcall(ui.wm.close, 'ptrade'); pcall(ui.wm.close, 'trade');
+    ui.wm.close('inventory');
+    if not ok then error(err, 0); end
+end);
+
 test('interact: right-click talks to NPCs, attacks enemies, opens menus for players; items dropped on NPCs trade', function ()
     local interact = require('modules.ui.interact');
     interact.shiftHeld = function () return false; end   -- (the real one reads the keyboard)

@@ -94,6 +94,21 @@ function M.decline()
     return true;
 end
 
+---An item's "Trade with <player>": asks them (or, trading with them already, puts it straight in); it goes in
+---the first free place once they accept. True when asked or put.
+function M.give(e, it)
+    if M.state == 'open' and M.with and e and M.with.serverId == e.serverId then
+        local place = M.freePlace();
+        if not place then return false, 'No room in the trade.'; end
+        return M.put(place, it, it.count or 1);
+    end
+    if M.state then return false, 'You are trading already.'; end
+    local ok, why = M.request(e);
+    -- (the game's own trade window, by the player's choice: they put it in there)
+    if ok and M.enabled then M.pending = { id = it.id, index = it.index, count = it.count or 1 }; end
+    return ok, why;
+end
+
 ---Puts count of an Inventory item ({ id, index }) in a place (0-7). Count 0 takes the place's out.
 function M.put(place, it, count)
     if M.state ~= 'open' then return false, 'Not trading.'; end
@@ -124,6 +139,7 @@ end
 
 function M.cancel()
     if M.state ~= 'open' and M.state ~= 'asking' then return false; end
+    M.pending = nil;
     act(1, 'trade: cancel');
     say('Trade canceled.', false);
     M.state, M.with = nil, nil;
@@ -162,7 +178,11 @@ function M.packet_in(e)
             reset();
             say(('Trading with %s.'):format(M.with.name));
             M.onOpen();
+            local p = M.pending;   -- the item whose Trade asked them
+            M.pending = nil;
+            if p then M.put(M.freePlace() or 0, p, p.count); end
         elseif kind == 1 then
+            M.pending = nil;
             if M.state then say(('%s canceled the trade.'):format(who == M.myServerId() and 'You' or name), false); end
             M.state, M.with = nil, nil;
             reset();
@@ -175,6 +195,7 @@ function M.packet_in(e)
             M.state, M.with = nil, nil;
             reset();
         else
+            M.pending = nil;
             say(('The trade could not go on (%s).'):format(M.KINDS[kind] or tostring(kind)), false);
             M.state, M.with = nil, nil;
             reset();

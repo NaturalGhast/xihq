@@ -120,11 +120,15 @@ local function itemMenu(it, worn)
     if game.usable(it.res) then
         list[#list + 1] = { 'Use', function () useItem(it); end, act ~= 'use' and not (worn and game.charged(it.res)) };
     end
-    if it.bag == 0 and not worn then
-        local npc = require('modules.ui.trade').target();
-        list[#list + 1] = { npc and ('Trade to ' .. npc.name) or 'Trade (target an NPC)', function ()
-            require('modules.ui.windows.trade').open(wm, it);
-        end, npc == nil };
+    if it.bag == 0 and not worn then   -- Trade only with an NPC or a player targeted (Ex: not to a player)
+        local trade = require('modules.ui.trade');
+        local p = trade.partner();
+        if p and (p.kind == 'npc' or trade.toPlayer(it)) then
+            list[#list + 1] = { 'Trade with ' .. p.e.name, function ()
+                local ok, why = trade.tradeTo(wm, it, p);
+                if not ok and why then V.note = { text = why, t = mover.now(), bad = true }; end
+            end };
+        end
     end
     if not worn then list[#list + 1] = { 'Move to...', function () moveMenu(it); end }; end
     if not worn and (it.count or 1) > 1 then   -- some of the stack into a new stack here

@@ -10,6 +10,7 @@
 * 0x40 bytes in all (16 four-byte units). Up to 8 items and gil, from the Inventory only, as in the game.
 --]]
 
+local bit   = require('bit');
 local debug = require('lib.debug');
 local game  = require('modules.ui.game');
 
@@ -100,6 +101,49 @@ function M.target()
     local e = game.entity(game.targetIndex());
     if not e or e.isPC or e.isMob then return nil; end
     return e;
+end
+
+M.EX = 0x4000;   -- an item's Ex flag: no player may take it (an NPC may)
+
+-- Seams (tests set these).
+M.kindOf = function (idx)   -- interact's word for an entity: self, pet, enemy, player, trust, npc
+    local ok, k = pcall(function () return require('modules.ui.interact').kind(idx); end);
+    return ok and k or nil;
+end
+M.doorLike = function (name)
+    local ok, d = pcall(function () return require('modules.targeting.init').doorLike(name); end);
+    return ok and d == true;
+end
+
+---Who an item's Trade would go to now: { kind = 'npc' | 'player', e = the entity }, or nil (nothing targeted,
+---yourself, an enemy, a pet, a trust, a door).
+function M.partner()
+    local idx = game.targetIndex();
+    local e = game.entity(idx);
+    if not e then return nil; end
+    local kind = M.kindOf(idx);
+    if kind == 'player' then return { kind = 'player', e = e }; end
+    if kind == 'npc' and not M.doorLike(e.name) then return { kind = 'npc', e = e }; end
+    return nil;
+end
+
+---Whether a player may take it (not Ex).
+function M.toPlayer(it)
+    local f = tonumber(it and it.res and it.res.Flags) or 0;
+    return bit.band(f, M.EX) == 0;
+end
+
+---Trade it to whoever is targeted: an NPC opens XIHQ's NPC trade with it in the offer; a player is asked to
+---trade (the game's request), and it goes in once they accept. False and why when it can't.
+function M.tradeTo(wm, it, p)
+    p = p or M.partner();
+    if not p then return false, 'Target an NPC or a player.'; end
+    if p.kind == 'npc' then
+        require('modules.ui.windows.trade').open(wm, it);
+        return true;
+    end
+    if not M.toPlayer(it) then return false, "Can't be traded to a player."; end
+    return require('modules.ui.ptrade').give(p.e, it);
 end
 
 return M;

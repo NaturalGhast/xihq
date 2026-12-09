@@ -14,7 +14,7 @@ For quests, trading crystals to a synthesis NPC, and so on.
 
 **Open it**
 - Drag an item out of the Inventory and drop it on the NPC.
-- Or target the NPC, right-click an Inventory item, then **Trade to** *NPC*.
+- Or target the NPC, right-click an Inventory item, then **Trade with** *NPC*. The row only shows while an NPC or a player is targeted.
 - Or right-click the NPC's name on the target bar, then **Trade**.
 
 **Use it**
@@ -30,6 +30,7 @@ For quests, trading crystals to a synthesis NPC, and so on.
 
 **Open it**
 - Right-click the player, then **Trade**.
+- Or target the player, right-click an Inventory item, then **Trade with** *player*: they're asked, and the item goes in once they accept. Ex items can't go to a player, so the row doesn't show for them.
 - When someone asks to trade with you, XI:HQ's window asks first: **Accept** or **Decline**.
 
 **Use it**
