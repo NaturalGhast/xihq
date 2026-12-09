@@ -111,4 +111,26 @@ test('widgets draw and measure the game\'s text decoded', function ()
     if not ok then error(err, 0); end
 end);
 
+test("item descriptions: the game's wrapped lines joined, each line's first letter a capital (real strings)", function ()
+    local u = xichars.unwrap;
+    local function j(t) return table.concat(u(t), ' | '); end
+    -- Evoker's Doublet: "avatar's element +20" was a line of its own, in lower case
+    eq(j('DEF:35 MP+15 MND+3 \nResistance to current\navatar\'s element +20 \nAvatar: Enmity-2'),
+        "DEF:35 MP+15 MND+3 | Resistance to current avatar's element +20 | Avatar: Enmity-2", "Evoker's Doublet");
+    -- a line ending on "of" goes on, even where the next starts with a capital
+    eq(j('Initiate and below: Likelihood of\nsynthesis material loss -1%\nDispense: Crystals'),
+        'Initiate and below: Likelihood of synthesis material loss -1% | Dispense: Crystals', 'Chocobo Shirt');
+    eq(j('A San d\'Orian bed fashioned of\nwhite oak.'), "A San d'Orian bed fashioned of white oak.", 'furniture');
+    eq(j('A festive tree decorated in the\nSan d\'Orian fashion.'), "A festive tree decorated in the San d'Orian fashion.");
+    eq(j('Zanshin: Chance to occasionally\nattack twice +7%'), 'Zanshin: Chance to occasionally attack twice +7%');
+    -- a stat line under another stays its own line
+    eq(j('Dagger skill +242\nParrying skill +242\r\n"Phantom Roll" effect: Damage\ntaken -2%'),
+        'Dagger skill +242 | Parrying skill +242 | "Phantom Roll" effect: Damage taken -2%', 'Comm. Knife');
+    eq(j('\n  \nHP+5\n\n'), 'HP+5', 'blank lines go'); eq(#u(nil), 0, 'nothing');
+    -- the same capital as the Journal's key items (journal.kiName)
+    eq(xichars.capFirst('job gesture: summoner'), 'Job gesture: summoner');
+    eq(xichars.capFirst('Holla gate crystal'), 'Holla gate crystal', 'proper nouns already are');
+    eq(xichars.capFirst("avatar's element"), "Avatar's element", "only the first letter");
+end);
+
 return results;

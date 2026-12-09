@@ -124,7 +124,7 @@ end
 ---XI's description, read: the main numbers (DEF, DMG, Delay), the bonuses ("Name+N" runs) and the other lines.
 function M.parse(desc)
     local out = { bonus = {}, text = {} };
-    for line in ((desc or '') .. '\n'):gmatch('(.-)\r?\n') do
+    for _, line in ipairs(require('lib.xichars').unwrap(desc)) do   -- the game's wrapped lines joined
         local rest = line;
         rest = rest:gsub('DMG:%s*(%d+)', function (v) out.dmg = tonumber(v); return ''; end, 1);
         rest = rest:gsub('Delay:%s*(%d+)', function (v) out.delay = tonumber(v); return ''; end, 1);
@@ -291,9 +291,7 @@ function M.lines(r, o)
         local text = game.text(r.Description);
         if text ~= '' then
             add({ rich = 'rule' });
-            for line in (text .. '\n'):gmatch('(.-)\r?\n') do
-                if line:match('%S') then add(M.textRow(line)); end
-            end
+            for _, line in ipairs(require('lib.xichars').unwrap(text)) do add(M.textRow(line)); end
         end
         if (r.Level or 0) > 0 then
             local jobOk, lvlOk = M.canUse(r, job, level);

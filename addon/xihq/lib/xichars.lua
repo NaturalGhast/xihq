@@ -143,6 +143,38 @@ function M.mend(s, decode)
     return table.concat(out);
 end
 
+---A name or line as a list or a title shows it: its first letter a capital. The client's files hold the
+---in-sentence form ("job gesture: summoner"); proper nouns are already capitals; nothing else is touched.
+function M.capFirst(s)
+    return (tostring(s or ''):gsub('^(%l)', string.upper));
+end
+
+-- Words a line of the game's text never ends on: the line goes on below.
+local GOES_ON = {};
+for w in ('of the to a an with in from for and by that is be been or as at on into its their your this these ' ..
+    'when while than which who whose can may will'):gmatch('%S+') do GOES_ON[w] = true; end
+
+---An item's description as its lines: the game wraps its text at the window's width ("Resistance to current" /
+---"avatar's element +20"), so a line that goes on (the next starts in lower case, or this one ends on a comma or
+---a word like "of" or "the") is joined to the next. Each line's first letter a capital (capFirst). Blank lines go.
+function M.unwrap(text)
+    local out = {};
+    for line in (tostring(text or '') .. '\n'):gmatch('(.-)\r?\n') do
+        local s = line:gsub('^%s+', ''):gsub('%s+$', '');
+        if s ~= '' then
+            local prev = out[#out];
+            local last = prev and (prev:match('(%S+)$') or ''):lower();
+            if prev and (s:match('^%l') or prev:match(',$') or GOES_ON[last]) then
+                out[#out] = prev .. ' ' .. s;
+            else
+                out[#out + 1] = s;
+            end
+        end
+    end
+    for i, l in ipairs(out) do out[i] = M.capFirst(l); end
+    return out;
+end
+
 ---Characters XIHQ's typefaces lack (Segoe UI and FFXIV's alike) as their plain forms: full-width letters,
 ---digits and signs as ASCII ("（" "～"), the full-width space as a space, "・" as "·".
 function M.fold(s)

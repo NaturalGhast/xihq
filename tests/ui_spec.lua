@@ -2846,6 +2846,12 @@ test("item tooltips laid out as XIV's: tags, head, numbers against what you wear
     d = it.parse('DMG:28 Delay:240\nAccuracy-5');
     eq(d.dmg, 28, 'DMG'); eq(d.delay, 240, 'Delay'); eq(d.bonus[1], 'Accuracy-5', 'a minus');
     eq(it.statPairs('Enhances "Dual Wield" effect'), nil, 'words are not bonuses');
+    -- the game's wrapped lines joined first: a bonus cut in two is one bonus, with its capital
+    d = it.parse('DEF:35 MP+15 MND+3 \nResistance to current\navatar\'s element +20 \nAvatar: Enmity-2');
+    eq(d.def, 35); eq(d.bonus[3], "Resistance to current avatar's element+20", "Evoker's Doublet");
+    eq(d.text[1], 'Avatar: Enmity-2', 'a pet line stays a line');
+    d = it.parse('HP+30 Attack+6\nCitizens of Bastok: MP recovered\nwhile healing +7');
+    eq(#d.bonus, 2, 'no "while healing+7" bonus'); eq(d.text[1], 'Citizens of Bastok: MP recovered while healing +7');
     -- a head piece, Rare and Ex, that can't be sold or put up
     RES.items[12500] = { Id = 12500, Name = { 'Test Cap' }, Description = { 'DEF:6 HP+5\nVIT+1' }, Type = 5,
         Slots = 0x10, Jobs = bit.bor(bit.lshift(1, 3), bit.lshift(1, 5)), Level = 7, Races = 0x1FE, StackSize = 1,

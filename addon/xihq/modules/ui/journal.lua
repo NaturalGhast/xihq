@@ -352,7 +352,7 @@ M.GROUPS = { 'Other', 'Passes and Permits', 'Maps', 'Mounts', 'Claim Slips' };
 ---"Holla gate crystal"), so its first letter is made a capital, as a list or a title shows it. Proper nouns are
 ---already capitals; nothing else is touched. The mounts' note is left off.
 function M.kiName(raw)
-    return (tostring(raw or ''):gsub('^\226\153\170', ''):gsub('^(%l)', string.upper));
+    return require('lib.xichars').capFirst((tostring(raw or ''):gsub('^\226\153\170', '')));
 end
 
 ---Read the key items again on the next look (tests).
