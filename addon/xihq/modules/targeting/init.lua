@@ -532,15 +532,9 @@ M.TAB_UNSEEN = 15;   -- yalms: NPCs the game doesn't draw (a ??? with no model) 
 
 -- ---------------------------------------------------------------- Tab's filters
 
--- The kinds of target a Tab filter picks from (settings ui.tab_a_<kind> / ui.tab_b_<kind>).
-M.KINDS = { 'mob', 'npc', 'object', 'player', 'party', 'pet' };
-M.KIND_LABELS = { mob = 'Monsters', npc = 'NPCs', object = 'Objects (doors, ???, chests, crystals)',
-    player = 'Players', party = 'Party and alliance', pet = 'Pets' };
--- Filter a (Tab): monsters. Filter b (Tab with the modifier, Ctrl): everything.
-M.FILTER_DEFAULTS = {
-    a = { mob = true, npc = false, object = false, player = false, party = false, pet = false },
-    b = { mob = true, npc = true, object = true, player = true, party = true, pet = true },
-};
+-- The kinds of target a Tab filter picks from (settings ui.tab_a_<kind> / ui.tab_b_<kind>), and the defaults.
+local kinds = require('modules.targeting.kinds');
+M.KINDS, M.KIND_LABELS, M.FILTER_DEFAULTS = kinds.KINDS, kinds.LABELS, kinds.DEFAULTS;
 
 -- NPCs that are things to use rather than people to talk to (the hand cursor; Tab's objects): by name.
 M.OBJECTS = { '^%?%?%?', 'Treasure', 'Coffer', 'Chest', 'Casket', 'Crate', 'Pyxis', 'Home Point', 'Survival Guide',
