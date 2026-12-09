@@ -1697,6 +1697,48 @@ test("the expanded holds and the WXHB show half of a set (set 8's to start), or 
     xbar.S.xb_src, xbar.S.xb_wx_buttons = nil, nil; xbar.setSet(1);
 end);
 
+test("the button hints sit on XIV's OperationGuide (its rounded quarter four times mirrored, the flat part stretched, its soft edge outside); not imported: the drawn pill", function ()
+    local ov = require('modules.pad.overlay');
+    local imgs, rects = {}, 0;
+    local dl = { AddImage = function (_, tex, p0, p1, uv0, uv1) imgs[#imgs + 1] = { p0, p1, uv0, uv1 }; end,
+        AddRectFilled = function () rects = rects + 1; end, AddRect = function () end };
+    local tex = { ptr = 7 };
+    local theme = { raw = function (ref) if ref[1] == 'OperationGuide' then return tex, 0, 0, 60 / 128, 28 / 64, 60, 28; end end,
+        white = function () return 0xFFFFFFFF; end };
+    eq(ov.guide(dl, 100, 200, 300, 228, theme), 'xiv');
+    eq(#imgs, 6, 'left curve, flat, right curve; top and bottom');
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge;
+    for _, it in ipairs(imgs) do
+        x0, y0 = math.min(x0, it[1][1], it[2][1]), math.min(y0, it[1][2], it[2][2]);
+        x1, y1 = math.max(x1, it[1][1], it[2][1]), math.max(y1, it[1][2], it[2][2]);
+    end
+    eq(x0 < 100 and x1 > 300 and y0 < 200 and y1 > 228, true, 'the soft edge outside the box');
+    eq(math.abs((x0 + x1) / 2 - 200) < 0.01 and math.abs((y0 + y1) / 2 - 214) < 0.01, true, 'centred on it');
+    eq(imgs[3][3][1] > imgs[3][4][1], true, 'the right end: the left mirrored');
+    eq(imgs[4][3][2] > imgs[4][4][2], true, 'the foot: the top upside down');
+    for _, it in ipairs(imgs) do
+        eq(math.max(it[3][1], it[4][1]) < 60 / 128, true, "never its last column (the texture's next isn't its)");
+        eq(math.max(it[3][2], it[4][2]) < 28 / 64, true, 'nor its last row');
+    end
+    -- short: the two curves meet, no flat part
+    imgs = {};
+    ov.guide(dl, 100, 200, 110, 228, theme);
+    eq(#imgs, 4, 'no flat part');
+    -- not imported
+    theme.raw = function () return nil; end
+    eq(ov.guide(dl, 100, 200, 300, 228, theme), nil);
+    imgs = {};
+    local W = { measure = function (t) return #t * 7, 14; end, text = function () end };
+    theme.s, theme.C, theme.u32 = 1, { line = { 1, 1, 1 }, text = { 1, 1, 1 } }, function () return 0; end
+    local face0 = ov.face; ov.face = function () end
+    ov.pill(dl, 200, 300, { { 'a', 'Select' } }, 'xbox', theme, W);
+    eq(rects, 1, 'not imported: drawn'); eq(#imgs, 0);
+    theme.raw = function (ref) if ref[1] == 'OperationGuide' then return tex, 0, 0, 60 / 128, 28 / 64, 60, 28; end end
+    ov.pill(dl, 200, 300, { { 'a', 'Select' } }, 'xbox', theme, W);
+    eq(rects, 1, "imported: XIV's"); eq(#imgs, 6);
+    ov.face = face0;
+end);
+
 test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; tooltips beside the window", function ()
     local realImgui = package.loaded['imgui'];
     local focused = false;

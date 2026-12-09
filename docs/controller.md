@@ -132,7 +132,7 @@ While the pad is in use:
 - A hand points at the element the pad is on.
 - In gamepad mode, LB and RB (L1 and R1 on other pads) sit at both ends of each tab row, and either side of the page name in XIHQ Configuration and Actions & Traits. A second row has LT+LB and LT+RB (either trigger works). Badges are dim where they don't switch that row (a window without the focus).
 - A B badge sits on the close button.
-- A pill on the window's bottom edge names what A, X and Y do on that element.
+- A pill on the window's bottom edge names what A, X and Y do on that element (on XIV's own dark backing, `OperationGuide`, when imported).
 - The element's tooltip shows beside the window after a moment, not over it.
 
 All of these hide once the mouse or keyboard is used. Button badges follow the pad: Xbox letters in

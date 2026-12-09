@@ -180,6 +180,40 @@ function M.offers(nav)
 end
 
 ---The pill: badges and their names, centred on cx at cy (the window's bottom edge). Returns its width.
+-- XIV's button guide's backing (OperationGuide): a quarter of a dark rounded pill, its top-left (60 x 28), drawn
+-- four times mirrored, its flat part stretched. Its soft edge, GUIDE_IN (left, top, its own pixels), falls outside
+-- the box; GUIDE_CAP: the width of its curve.
+M.GUIDE = { 'OperationGuide', 1, 1 };
+M.GUIDE_IN = { 10, 8 };
+M.GUIDE_CAP = 30;
+
+---XIV's backing for a button guide over x0, y0 .. x1, y1 (its dark body there, the soft edge round it). 'xiv'
+---when drawn, nil when not imported (draw something else).
+function M.guide(dl, x0, y0, x1, y1, theme)
+    if not theme.raw then return nil; end
+    local tex, u0, v0, u1, v1, pw, ph = theme.raw(M.GUIDE);
+    if not tex then return nil; end
+    pw, ph = tonumber(pw) or 60, tonumber(ph) or 28;
+    local du, dv = (u1 - u0) / pw, (v1 - v0) / ph;
+    local vEnd = v1 - dv;   -- (a row short of its foot: the texture's next row isn't its)
+    local k = ((y1 - y0) / 2) / (ph - 1 - M.GUIDE_IN[2]);
+    local X0, Y0 = x0 - M.GUIDE_IN[1] * k, y0 - M.GUIDE_IN[2] * k;
+    local X1, Y1 = x1 + M.GUIDE_IN[1] * k, y1 + M.GUIDE_IN[2] * k;
+    local cy = (Y0 + Y1) / 2;
+    local cw = math.min(M.GUIDE_CAP * k, (X1 - X0) / 2);
+    local uc = u0 + (cw / k) * du;           -- the curve's end
+    local um = u0 + (pw - 2) * du;           -- the flat part (short of its right edge, as its foot)
+    local col = theme.white and theme.white() or 0xFFFFFFFF;
+    for half = 1, 2 do
+        local ya, yb, va, vb = Y0, cy, v0, vEnd;
+        if half == 2 then ya, yb, va, vb = cy, Y1, vEnd, v0; end
+        dl:AddImage(tex.ptr, { X0, ya }, { X0 + cw, yb }, { u0, va }, { uc, vb }, col);
+        if X1 - cw > X0 + cw then dl:AddImage(tex.ptr, { X0 + cw, ya }, { X1 - cw, yb }, { uc, va }, { um, vb }, col); end
+        dl:AddImage(tex.ptr, { X1 - cw, ya }, { X1, yb }, { uc, va }, { u0, vb }, col);
+    end
+    return 'xiv';
+end
+
 function M.pill(dl, cx, cy, list, fam, theme, W)
     if #list == 0 then return 0; end
     local s = theme.s or 1;
@@ -188,8 +222,10 @@ function M.pill(dl, cx, cy, list, fam, theme, W)
     for _, it in ipairs(list) do w = w + r * 2 + 6 * s + W.measure(it[2], 13) + gap; end
     local h = r * 2 + 8 * s;
     local x0 = cx - w / 2;
-    dl:AddRectFilled({ x0, cy - h / 2 }, { x0 + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.92), h / 2);
-    dl:AddRect({ x0, cy - h / 2 }, { x0 + w, cy + h / 2 }, theme.u32(theme.C.line, 0.9), h / 2, 0, math.max(1, s));
+    if not M.guide(dl, x0, cy - h / 2, x0 + w, cy + h / 2, theme) then   -- (not imported: drawn)
+        dl:AddRectFilled({ x0, cy - h / 2 }, { x0 + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.92), h / 2);
+        dl:AddRect({ x0, cy - h / 2 }, { x0 + w, cy + h / 2 }, theme.u32(theme.C.line, 0.9), h / 2, 0, math.max(1, s));
+    end
     local x = x0 + padX;
     for _, it in ipairs(list) do
         M.face(dl, x + r, cy, r, it[1], fam, theme, W);
