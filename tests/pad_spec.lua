@@ -224,6 +224,38 @@ test('off until a pad is used; keyboard players see nothing; its buttons kept fr
     frame({});
 end);
 
+test("an input mode change ends the pad's hold on the windows at once (to the mouse: its place, nav, what it holds; to the pad: the windows again); the old auto too", function ()
+    local nav = pad.nav;
+    local had = { away = nav.away, go = nav.go, leave = nav.leave, S = pad.S };
+    local left, went = 0, 0;
+    nav.away = function () navState.here = false; end
+    nav.go = function () navState.here = true; went = went + 1; return true; end
+    nav.leave = function () left = left + 1; end
+    local ok, err = pcall(function ()
+        pad.reset(); pad.S = { input_mode = 'pad' };
+        frame({ 'a' }); frame({});
+        navState.here = true; frame({}); eq(pad.context, 'windows', 'the pad in the windows');
+        nav.cur, nav.rightNow = '##aja1', true;
+        frame({ 'x' });
+        local n = #fired;
+        eq(pad.setInputMode('mouse'), true);
+        eq(navState.here, false, 'to the mouse: the pad out of the windows'); eq(pad.context, 'field', 'at once');
+        eq(left > 0, true, "ImGui's nav let go"); eq(nav.cur, nil, 'its place gone'); eq(nav.rightNow, false);
+        frame({ 'x' }); frame({});
+        eq(#fired, n, 'X held through the switch: nothing when let go');
+        eq(pad.setInputMode('mouse'), true); eq(went, 0, 'the same mode again: nothing');
+        eq(pad.setInputMode('pad'), true); eq(navState.here, true, 'to the pad: the windows again');
+        frame({}); eq(pad.context, 'windows');
+        -- the old Auto-detect, a pad here: the pad's, the same way
+        pad.S = { input_mode = 'auto' }; navState.here = false; went = 0;
+        eq(pad.inputMode(), 'pad'); eq(went, 1, 'auto to the pad: the windows');
+    end);
+    nav.away, nav.go, nav.leave, pad.S = had.away, had.go, had.leave, had.S;
+    nav.cur, nav.rightNow, navState.here = nil, nil, false;
+    frame({});
+    if not ok then error(err, 0); end
+end);
+
 test("the Hotbar Palette's last press (L2 + up, placing) stays its own: not the window's D-pad nor the field's L2 till let go", function ()
     pad.reset(); frame({ 'a' }); frame({});
     local hadAssign, hadFrame = pad.assign, pad.nav.frame;

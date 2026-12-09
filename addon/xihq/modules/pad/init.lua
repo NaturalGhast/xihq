@@ -626,9 +626,34 @@ function M.inputMode()
         if M.on ~= true then return 'mouse'; end
         M.S.input_mode = 'pad';
         if M.save then pcall(M.save); end
+        M.modeChanged('pad');
         return 'pad';
     end
     return nil;
+end
+
+---The input mode changed (to 'pad' or 'mouse'), however it was: the pad's hold on the windows ends at once (its
+---place, ImGui's nav, HUD focus, the bar's side; what it holds kept till let go), so the mouse has them. To the pad
+---with windows open: the pad goes to them.
+function M.modeChanged(to)
+    local real = package.loaded['modules.pad.nav'];
+    if type(real) == 'table' and real ~= M.nav then real.focusRect, real.cur, real.focusTo = nil, nil, nil; end
+    local nav = M.nav or real;
+    if type(nav) == 'table' then
+        nav.focusRect, nav.cur, nav.focusTo = nil, nil, nil;   -- (the hand isn't left where the mouse last clicked)
+        nav.clickNow, nav.rightNow, nav.yNow = false, false, false;
+        if M.context == 'windows' and nav.leave then pcall(nav.leave); end
+        if nav.away then nav.away(); end
+        if M.context == 'windows' then M.context = 'field'; end
+    end
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if type(hf) == 'table' and hf.off then pcall(hf.off); end
+    if M.xbar and M.xbar.reset then pcall(M.xbar.reset); end
+    L.keys = {};
+    L.palHeld = {};
+    for k, v in pairs(L.b or {}) do if v then L.palHeld[k] = true; end end
+    if to == 'pad' and M.on == true and type(nav) == 'table' and nav.go then pcall(nav.go); end
+    if debug.on then debug.log('pad: input mode %s: the pad left the windows', tostring(to)); end
 end
 
 function M.setInputMode(v)
@@ -636,10 +661,7 @@ function M.setInputMode(v)
     local was = rawget(M.S, 'input_mode');
     M.S.input_mode = v;
     if M.save then pcall(M.save); end
-    if was ~= v then   -- (the hand isn't left where the mouse last clicked)
-        local nav = package.loaded['modules.pad.nav'];
-        if nav then nav.focusRect, nav.cur = nil, nil; end
-    end
+    if was ~= v then M.modeChanged(v); end
     return true;
 end
 

@@ -25,6 +25,8 @@ XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pr
     until the pad is pressed in a window).
   - **Gamepad mode**: the cross hotbar, hand and hints stay up; the mouse still works but doesn't switch it.
   - Either way the pad moves you and turns the camera.
+  - Switching hands the windows over at once: to the mouse, the pad leaves them (buttons held then do nothing
+    till let go); to the pad, it goes to the window on top.
   - The first time a pad is used, **Gamepad detected** asks **Use gamepad mode?** (Yes / No). Until then the
     HUD is the mouse's.
   - **Toggle gamepad / mouse mode** on a key (Keybinds) or a pad button (Controller > Gamepad Buttons), none
