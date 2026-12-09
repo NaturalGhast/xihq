@@ -72,7 +72,7 @@ end);
 
 test('current or not imported: nothing', function ()
     fresh();
-    stamp = 1;
+    stamp = ai.FORMAT;   -- (current: what XIHQ wants now)
     ai.tick(true);
     eq(#started, 0, 'current'); eq(ai.state, 'done', 'looked once');
     fresh();
