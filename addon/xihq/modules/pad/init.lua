@@ -49,6 +49,7 @@ M.sys = {
     act = function () end,                      -- (id, ctx) an action (modules/pad/wire)
     navWanted = function () return false; end,  -- a window of XIHQ's wants the pad (opened while it's in use)
     probe = function () return false; end,      -- an XInput pad is plugged in (read by XIHQ itself, not the game)
+    gameInvertY = function () return false; end, -- the game's camera has up / down reversed
 };
 
 local L = {
@@ -137,7 +138,22 @@ function M.hidden()
     return all, true;   -- windows (XIHQ's), game (the pad is the keyboard there)
 end
 
----xinput_state: the pad read; the game's copy (e.state_modified) without what XIHQ takes, the test driver's added.
+---The right stick's up / down turned over for the game's camera, so it goes as the pad's own setting says (on
+---unless turned off; the mouse has its own). The game's camera setting (reversed up/down, which the mouse's
+---invert is kept as) turns the stick too: flipped only when the two differ. Only while controller mode is on.
+function M.invertY()
+    if not M.on or M.context == 'off' then return false; end
+    local want = not (M.S and rawget(M.S, 'invert_y') == false);
+    local now = M.sys.now();
+    if not M.gameInvAt or now - M.gameInvAt > 0.5 or now < M.gameInvAt then   -- (read twice a second at most)
+        local ok, game = pcall(M.sys.gameInvertY);
+        M.gameInv, M.gameInvAt = ok and game == true, now;
+    end
+    return want ~= M.gameInv;
+end
+
+---xinput_state: the pad read; the game's copy (e.state_modified) without what XIHQ takes, the test driver's added,
+---the right stick's up / down turned over (M.invertY).
 function M.xinput_state(e)
     local raw = e.state;
     if raw == nil then return; end
@@ -153,6 +169,7 @@ function M.xinput_state(e)
         if next(f.b) or next(f.ax) then input.addXInput(og, f.b, f.ax); end
         local hide, sticks = M.hidden();
         input.maskXInput(og, hide, sticks);
+        if M.invertY() then og.sThumbRY = input.flipXInput(og.sThumbRY); end
     end);
 end
 
@@ -180,6 +197,11 @@ function M.dinput_button(e)
     end
     if pressing == false and passed[ofs] then take = false; end   -- a press the game saw gets its release
     if pressing ~= nil then passed[ofs] = (not take and pressing) or nil; end
+    if what == 'ry' and not take and M.invertY() then
+        local r = L.di.ranges[input.DI_AXIS[ofs]];
+        local flipped = input.flipDInput(value, r);
+        if flipped and pcall(function () e.state = flipped; end) then return false; end
+    end
     if take and isAxis then
         -- (kept as its centre, not blocked: a stick held as it was taken would stay held for the game)
         local r = L.di.ranges[input.DI_AXIS[ofs]];

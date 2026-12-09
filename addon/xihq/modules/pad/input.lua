@@ -75,6 +75,22 @@ function M.maskXInput(g, hide, sticks)
     if sticks then g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY = 0, 0, 0, 0; end
 end
 
+---An XInput stick axis turned over (-32768..32767: the far end stays in range).
+function M.flipXInput(v)
+    v = tonumber(v) or 0;
+    return math.max(-32768, math.min(32767, -v));
+end
+
+---A DirectInput axis value turned over within its range (r: the learned { lo, hi }): signed (-32768..32767),
+---0..65535 or 0..255, as the axis reads. nil when there's no value.
+function M.flipDInput(v, r)
+    v = tonumber(v);
+    if not v then return nil; end
+    if (r and r.lo or 0) < 0 or v < 0 then return math.max(-32768, math.min(32767, -v)); end
+    if v > 255 or (r and (r.hi or 0) > 255) then return math.max(0, math.min(65535, 65535 - v)); end
+    return 255 - v;
+end
+
 ---Adds the test driver's presses to what the game reads (a pad it doesn't have, pressed for it).
 function M.addXInput(g, b, ax)
     local add = 0;

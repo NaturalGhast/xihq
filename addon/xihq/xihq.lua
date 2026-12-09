@@ -165,6 +165,8 @@ local defaults = T{
     pad = T{   -- a gamepad (modules/pad): controller mode, its buttons, the cross hotbar
         enabled    = true,    -- controller mode starts once a pad's button is pressed (off: the pad is the game's)
         binds      = T{},     -- controls you moved: id -> button ('l1+x'; '' for none)
+        -- invert_y: the right stick's up / down turned over for the camera; on unless set false (no default
+        -- here, so a choice made stays)
     },
     -- updates from GitHub's releases (lib/update)
     updates = T{

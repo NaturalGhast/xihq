@@ -41,6 +41,7 @@ function M.draw(ctx, h, S)
     end
     local prof = input.PROFILES[get(S, 'profile')] or input.PROFILES.standard;
     h.choice(ctx, '##pp_profile', 'DirectInput pad', 'Its button layout. XInput pads need nothing.', prof.label, opts);
+    h.toggle(ctx, S, 'invert_y', 'Invert camera up/down', 'The right stick. The mouse has its own setting.', nil, nil, true);
     local names = {};
     for _, it in ipairs(M.NAMES) do names[#names + 1] = { it[2], function () S.names = it[1]; h.save(); end }; end
     h.choice(ctx, '##pp_names', 'Button names', nil, labelOf(M.NAMES, get(S, 'names') or 'auto'), names);

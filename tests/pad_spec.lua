@@ -581,4 +581,32 @@ test("the game's gamepad option: the boot config first, else the registry by lan
     g.sys.boot, g.sys.lang, g.sys.registry = was.boot, was.lang, was.registry; g.reset();
 end);
 
+test('the right stick up / down: turned over for the game by default, the pad setting decides over the game setting', function ()
+    local pad = require('modules.pad.init');
+    local input = require('modules.pad.input');
+    eq(input.flipXInput(1000), -1000); eq(input.flipXInput(-32768), 32767); eq(input.flipXInput(32767), -32767);
+    eq(input.flipDInput(0, { lo = 0, hi = 65535 }), 65535); eq(input.flipDInput(40000, nil), 25535);
+    eq(input.flipDInput(-500, { lo = -32768 }), 500); eq(input.flipDInput(200, { lo = 0, hi = 255 }), 55);
+    local was = { now = pad.sys.now, g = pad.sys.gameInvertY, S = pad.S, on = pad.on, ctx = pad.context };
+    local t, game = 0, false;
+    pad.sys.now = function () return t; end
+    pad.sys.gameInvertY = function () return game; end
+    pad.S, pad.on, pad.context, pad.gameInvAt = {}, true, 'field', nil;
+    eq(pad.invertY(), true, 'on by default');
+    pad.S.invert_y = false; eq(pad.invertY(), false, 'turned off');
+    pad.S.invert_y = nil; game = true; t = 1;
+    eq(pad.invertY(), false, 'the game already turns it over: left as it is');
+    pad.S.invert_y = false; eq(pad.invertY(), true, 'off, the game turning it over: turned back');
+    pad.context = 'off'; eq(pad.invertY(), false, 'not while controller mode is off');
+    -- the game's copy of an XInput read
+    pad.context, pad.S.invert_y, game, t, pad.gameInvAt = 'field', nil, false, 2, nil;
+    local ffi = require('ffi');
+    local raw, out = ffi.new('xihq_xinput_state'), ffi.new('xihq_xinput_state');
+    raw.Gamepad.sThumbRY, out.Gamepad.sThumbRY = 20000, 20000;
+    pad.xinput_state({ state = raw, state_modified = out });
+    eq(tonumber(out.Gamepad.sThumbRY), -20000, 'the game reads it turned over');
+    eq(tonumber(raw.Gamepad.sThumbRY), 20000, 'XIHQ reads it as it is');
+    pad.sys.now, pad.sys.gameInvertY, pad.S, pad.on, pad.context, pad.gameInvAt = was.now, was.g, was.S, was.on, was.ctx, nil;
+end);
+
 return results;
