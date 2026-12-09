@@ -345,6 +345,10 @@ ashita.events.register('load', 'xihq_load', function ()
         if not camera.on() then lock.reset(); end
     end
     if camera.init(xui.settings.camera) then save(); end
+    -- the game's own key assignment (its Keyboard settings, your character's): its controls', menu's and log's keys
+    keys.gameKeys = require('modules.keys.gamekeys').load;
+    keys.gameMenu = function () return gamestate.menu(); end
+    keys.chatOn = function () return xui.settings.chat.enabled == true; end
     keys.init(xui.settings.keys, save);
     -- Keyboard turning goes through the camera; the right button makes Turn strafe instead. With mouselook
     -- off there is no camera to turn, so Turn runs sideways the game's way.

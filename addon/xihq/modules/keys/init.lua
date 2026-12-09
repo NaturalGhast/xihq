@@ -258,6 +258,16 @@ end
 function M.rebuild()
     map, managed, M.changed = {}, {}, {};
     if not S then return; end
+    local okG, gk, why = pcall(M.gameKeys);
+    if not okG then gk, why = nil, gk; end
+    M.useGameKeys(gk);
+    if debug.on then
+        local s = {};
+        for k, m in pairs(M.MENU_KEYS) do s[#s + 1] = ('%s %s'):format(m, dik.name(k)); end
+        table.sort(s);
+        debug.log('keys: the game\'s keys %s; its window keys: %s', gk and 'read from its settings'
+            or ('are its defaults (%s)'):format(tostring(why or 'not read')), table.concat(s, ', '));
+    end
     for _, a in ipairs(M.ACTIONS) do
         for _, g in ipairs(a.native or a.steer or {}) do managed[g] = true; end
         local first;
@@ -306,6 +316,104 @@ local function always(m) return m.action.always == true; end
 M.GAME_SHORTCUTS = { [0x17] = 'win_inventory', [0x12] = 'win_character', [0x24] = 'win_actions', [0x11] = 'win_actions' };
 M.windowsOn = function () return false; end   -- set by XIHQ: true while its windows stand in for the game's menus
 M.typing = function () return false; end      -- set by XIHQ: true while the game's chat line has the keys
+
+-- The game's own key assignment (its Config > Keyboard settings: modules/keys/gamekeys): its controls' keys are
+-- read from your character's settings, not taken as the defaults above, so a key you moved in the game's settings
+-- (the main menu from - to R) is the one XIHQ presses for that control, and the one it keeps from the game.
+M.gameKeys = function () return nil; end   -- set by XIHQ: gamekeys.load (nil and why: the defaults)
+M.chatOn = function () return false; end   -- set by XIHQ: true while XIHQ's chat stands in for the game's log
+M.gameMenu = function () return ''; end    -- set by XIHQ: the game's menu with the focus (gamestate.menu)
+M.now = os.clock;
+local DEFAULT = { native = {}, steer = {}, shortcuts = {} };
+for _, a in ipairs(M.ACTIONS) do DEFAULT.native[a.id], DEFAULT.steer[a.id] = a.native, a.steer; end
+for k, id in pairs(M.GAME_SHORTCUTS) do DEFAULT.shortcuts[k] = id; end
+-- the game's plain keys that open one of its windows (main menu, log window): kept from it while XIHQ's
+-- windows are on (and, for the log, its chat), unless one of the game's controls of yours presses that key
+M.DEFAULT_MENU_KEYS = { [0x0C] = 'menuwind', [0x21] = 'logwindo' };
+M.MENU_KEYS = {};
+for k, m in pairs(M.DEFAULT_MENU_KEYS) do M.MENU_KEYS[k] = m; end
+-- controls that use another's key (with Shift, or steering): { id = the control whose key it is }
+local SAME_KEY = { backpedal = 'back', strafe_left = 'left', strafe_right = 'right' };
+local STEER_KEY = { turn_left = 'left', turn_right = 'right' };
+M.learned = {};   -- keys found opening a game window this session (the backstop): kept from it as well
+
+---Takes the game's key assignment (gamekeys.layout, nil: the game's defaults) for the controls' native keys,
+---the menu shortcuts and the window keys.
+function M.useGameKeys(gk)
+    for _, a in ipairs(M.ACTIONS) do a.native, a.steer = DEFAULT.native[a.id], DEFAULT.steer[a.id]; end
+    M.GAME_SHORTCUTS = {};
+    for k, id in pairs(DEFAULT.shortcuts) do M.GAME_SHORTCUTS[k] = id; end
+    M.MENU_KEYS = {};
+    for k, m in pairs(M.DEFAULT_MENU_KEYS) do M.MENU_KEYS[k] = m; end
+    if gk then
+        local function key(id) local k = gk.native[id]; return (k and k ~= 0) and { k } or {}; end
+        for _, a in ipairs(M.ACTIONS) do
+            if gk.native[a.id] ~= nil and a.native then a.native = key(a.id); end
+            if SAME_KEY[a.id] and gk.native[SAME_KEY[a.id]] ~= nil then a.native = key(SAME_KEY[a.id]); end
+            if STEER_KEY[a.id] and gk.native[STEER_KEY[a.id]] ~= nil then a.steer = key(STEER_KEY[a.id]); end
+        end
+        M.GAME_SHORTCUTS = {};
+        for k, id in pairs(gk.shortcuts or {}) do M.GAME_SHORTCUTS[k] = id; end
+        M.MENU_KEYS = {};
+        for k, m in pairs(gk.windows or {}) do M.MENU_KEYS[k] = m; end
+    end
+    for k, m in pairs(M.learned) do if not M.MENU_KEYS[k] then M.MENU_KEYS[k] = m; end end
+end
+
+-- one of the game's controls of yours (not XIHQ's own) whose native key is k: the game gets k for it
+local function gameControlOn(k)
+    for _, a in ipairs(M.ACTIONS) do
+        if not M.isOwn(a) then
+            for _, g in ipairs(a.native or {}) do if g == k then return true; end end
+        end
+    end
+    return false;
+end
+
+---True while a plain press of key k is the game's key for one of its windows that XIHQ keeps from it (main menu,
+---log window), with XIHQ's windows on and the game's chat line not being typed in.
+function M.menuKeyKept(k)
+    local m = k and M.MENU_KEYS[k];
+    if not m or (M.heldMods or 0) >= dik.CTRL then return false; end
+    if M.windowsOn() ~= true or M.typing() == true then return false; end
+    if m == 'logwindo' and M.chatOn() ~= true then return false; end   -- (the game's log is your chat)
+    return not gameControlOn(k);
+end
+
+-- Backstop: a plain key the game got, then within WATCH_FOR one of its windows (BACKSTOP) took the focus: the key
+-- is the game's for it (its own key assignment, read or not), kept from it from now on; the main menu is closed
+-- (Esc to the game; the log window: modules/pad dropLog). Not the number pad's keys (the game's own pad layout).
+M.WATCH_FOR = 0.4;
+M.BACKSTOP = { menuwind = true, logwindo = true };
+local NUMPAD = { [0x37] = true, [0x4A] = true, [0x4E] = true, [0x53] = true, [0x9C] = true, [0xB5] = true };
+for k = 0x47, 0x52 do NUMPAD[k] = true; end
+local watch;   -- { key, at, before }
+
+---A plain press that reached the game (key_data): watched for a game window opening on it.
+function M.watchPress(k)
+    if not k or NUMPAD[k] or (M.heldMods or 0) ~= 0 or k == 0x01 or k == 0x1C then return; end
+    local okM, before = pcall(M.gameMenu);
+    watch = { key = k, at = M.now(), before = okM and before or '' };
+end
+
+---Each poll: a watched press opened one of the game's windows. True when it did (and the key is kept from now).
+function M.watchMenus()
+    local w = watch;
+    if not w then return false; end
+    if M.now() - w.at > M.WATCH_FOR then watch = nil; return false; end
+    local okM, menu = pcall(M.gameMenu);
+    if not okM or menu == w.before then return false; end
+    watch = nil;
+    if not M.BACKSTOP[menu] or M.windowsOn() ~= true or M.typing() == true then return false; end
+    if menu == 'logwindo' and M.chatOn() ~= true then return false; end
+    if gameControlOn(w.key) then return false; end   -- (a control of yours on it: that's the game's to do)
+    M.learned[w.key] = menu;
+    if not M.MENU_KEYS[w.key] then M.MENU_KEYS[w.key] = menu; end
+    if menu == 'menuwind' then M.tap(0x01, 2); end
+    debug.log('keys: the game\'s "%s" opened on %s (its own key for it): %skept from it from now on',
+        menu, dik.name(w.key), menu == 'menuwind' and 'closed, ' or '');
+    return true;
+end
 
 ---True while a Ctrl/Alt press of key k (with mods held) is one of the game's menu shortcuts XIHQ keeps from it.
 ---free: XIHQ's keys are on (a bind of yours on it is then handled as a bind, not here).
@@ -410,6 +518,8 @@ function M.key_state(e)
     local held = dik.held(p);
     M.heldMods = held;
     M.modHeld = held >= dik.CTRL;   -- Ctrl or Alt
+    local okW, errW = pcall(M.watchMenus);
+    if not okW then debug.log('keys: watching the game\'s windows: %s', tostring(errW)); end
     if not S.enabled or M.bypass() then
         -- XIHQ's keys are off, or a menu or an event has them: only the "always" binds (XIHQ on / off)
         local hits = comboHits(p, held, always);
@@ -478,6 +588,10 @@ function M.key_state(e)
     local okL, locked = pcall(M.lockedOn);
     local out, turn = outputs(hits, M.steering() or (okL and locked == true));
     for g in pairs(out) do p[g] = 0x80; end
+    -- the game's own keys to its main menu and log window: never the game's while XIHQ's windows are on
+    for k in pairs(M.MENU_KEYS) do
+        if p[k] >= 0x80 and not out[k] and M.menuKeyKept(k) then p[k] = 0; end
+    end
     M.turnAxis = turn;
     M.strafing = out[dik.LSHIFT] == true;
     applyTaps(p);
@@ -527,6 +641,9 @@ function M.key_data(e)
         return;
     end
     if e.key and M.changed[e.key] then e.blocked = true; end
+    if e.down and not e.blocked and not M.capturing and not M.modHeld then
+        if M.menuKeyKept(e.key) then e.blocked = true; else M.watchPress(e.key); end
+    end
 end
 
 -- Ctrl+Tab and Ctrl+Shift+Tab (the second Tab filter, or "back" with Shift as its key) are also Dear ImGui's own
@@ -612,6 +729,7 @@ function M.windowKey(e)
     end
     if not free or M.modHeld then return; end
     if scan ~= 0 and M.changed[scan] then e.blocked = true; end
+    if scan ~= 0 and bit.band(lp, 0x80000000) == 0 and M.menuKeyKept(scan) then e.blocked = true; end
     if scan == DIK_ENTER or scan == DIK_NUMENTER then
         local up = bit.band(lp, 0x80000000) ~= 0;
         if not up and enterPressed() then e.blocked = true; end

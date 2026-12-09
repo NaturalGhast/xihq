@@ -14,6 +14,8 @@ gamepad's buttons are set on their own page: see [Controller](controller.md#chan
 
 ## Default keys
 
+The game's own controls (move, camera, zoom, walk, lock on, main menu) start on the keys you gave them in XI's own Keyboard settings, read when you log in. While XI:HQ's windows are on, XI's keys for its main menu and its log window (F by default) never open those; XI:HQ's System menu takes the main menu's key. A change in XI's Keyboard settings counts from your next login.
+
 | Key | Does |
 | --- | --- |
 | W A S D | Move (the game's own) |
@@ -31,7 +33,7 @@ gamepad's buttons are set on their own page: see [Controller](controller.md#chan
 | H | Lock on / off. Stays on when you change target (Tab, a click, an assist). With mouselook off, the game's own lock-on |
 | Enter | Chat, or confirm on an open menu (Yes / No, a XI:HQ window). With **Use Confirm keybind** on, it acts on your target (see below) |
 | Esc | Close the game's own open menu or chat line, then the top window, then drop your target (disengaging and dropping the lock first), then open the System menu (not in the 1.5 s after a game menu or dialogue closes) |
-| - | System menu |
+| - | System menu (or the key you gave the game's main menu in its own Keyboard settings) |
 | C | Character |
 | I | Inventory |
 | N | Synthesis |

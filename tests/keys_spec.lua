@@ -987,4 +987,161 @@ test("the macro palettes don't take XIHQ's keys (its Ctrl binds work while Ctrl'
     keys.onAction, keys.bypass, keys.windowsOn = was, wasBy, wasOn;
 end);
 
+
+-- The game's own key assignment (USER\<id>\cnf.dat): two tables of 32 keys, plain at 0xF8, Ctrl/Alt at 0x178.
+local DEFAULT_PLAIN = { 0x11, 0x1F, 0x1E, 0x20, 0x17, 0x25, 0x24, 0x26, 0, 0, 0, 0, 0x34, 0x33, 0, 0, 0, 0,
+    0x15, 0x31, 0x2F, 0x13, 0x23, 0x21, 0x0C, 0x2C, 0x1B, 0x1A, 0x12, 0x10, 0, 0 };
+local DEFAULT_MOD = { 0x1E, 0x17, 0x32, 0x24, 0x11, 0x30, 0x15, 0x31, 0x0C, 0x21, 0x1B, 0x1A, 0x2C, 0x34, 0x33, 0, 0,
+    0x12, 0x2F, 0x23, 0x2E, 0x1F, 0x19, 0x14, 0x26, 0x13, 0x16, 0x2D, 0x10, 0, 0, 0 };
+local function cnf(plain, mod)
+    local out = { ('\0'):rep(0xF8) };
+    local function dw(k) return string.char(k % 256, math.floor(k / 256) % 256, 0, 0); end
+    for _, k in ipairs(plain) do out[#out + 1] = dw(k); end
+    for _, k in ipairs(mod) do out[#out + 1] = dw(k); end
+    out[#out + 1] = ('\0'):rep(744 - 0x1F8);
+    return table.concat(out);
+end
+local function copy(t) local c = {}; for i, v in ipairs(t) do c[i] = v; end return c; end
+
+test("the game's key assignment file: its defaults are XIHQ's native keys; bad files are refused", function ()
+    local gk = require('modules.keys.gamekeys');
+    local t = assert(gk.parse(cnf(DEFAULT_PLAIN, DEFAULT_MOD)));
+    local lay = gk.layout(t);
+    for id, k in pairs(lay.native) do
+        local a = keys.byId[id];
+        eq(a ~= nil, true, id .. ' is a control');
+        eq(a.native[1], k, id .. ': the game\'s default is XIHQ\'s native key');
+    end
+    eq(lay.windows[0x0C], 'menuwind', '- : the main menu');
+    eq(lay.windows[0x21], 'logwindo', 'F: the log window');
+    eq(lay.shortcuts[0x17], 'win_inventory', 'Ctrl+I: Items');
+    eq(lay.shortcuts[0x12], 'win_character', 'Ctrl+E: Equipment');
+    eq(lay.shortcuts[0x24], 'win_actions', 'Ctrl+J: Abilities');
+    eq(lay.shortcuts[0x11], 'win_actions', 'Ctrl+W: Weapon Skills');
+    eq(gk.parse(nil), nil, 'no file');
+    eq(gk.parse(('\0'):rep(100)), nil, 'too short');
+    eq(gk.parse(cnf({ 0 }, {})), nil, 'no forward key: not a table');
+    local bad = copy(DEFAULT_PLAIN); bad[3] = 0x1234;
+    eq(gk.parse(cnf(bad, DEFAULT_MOD)), nil, 'a slot that is not a key');
+end);
+
+test("issue 2: the game's main menu moved to R (walk to -) and its log window on F never open with XIHQ's windows on", function ()
+    local gk = require('modules.keys.gamekeys');
+    local R, MINUS, U, NUMMINUS, O, I = 0x13, 0x0C, 0x16, 0x4A, 0x18, 0x17;
+    local plain = copy(DEFAULT_PLAIN);
+    plain[22], plain[25] = MINUS, R;   -- walk (slot 21) on -, main menu (slot 24) on R
+    local mod = copy(DEFAULT_MOD);
+    mod[2] = O;                        -- Items on Ctrl+O
+    local lay = gk.layout(assert(gk.parse(cnf(plain, mod))));
+    local fired = {};
+    local was = { keys.onAction, keys.windowsOn, keys.typing, keys.ownActive, keys.chatOn, keys.gameMenu, keys.gameKeys,
+        keys.bypass };
+    local menu = '';
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.windowsOn = function () return true; end
+    keys.typing = function () return false; end
+    keys.bypass = function () return false; end
+    keys.ownActive = function (id) return id == 'menu'; end   -- XIHQ's windows on: '-'s control is XIHQ's menu
+    keys.chatOn = function () return true; end
+    keys.gameMenu = function () return menu; end
+    keys.gameKeys = function () return lay; end
+    keys.usePreset('game');
+    keys.rebuild();
+    frame({});
+    -- R: the game's main menu now; XIHQ's System menu, its default on the game's key, opens; the game sees nothing
+    eq(keys.keyFor('menu'), R, 'System menu on the game\'s main menu key');
+    only(frame({ R }), {}, 'R kept from the game');
+    eq(fired[1], 'menu', 'R: XIHQ\'s System menu');
+    frame({});
+    local e = { key = R, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'R: its buffered press kept');
+    local m = { lparam = R * 0x10000 + 1, blocked = false };
+    keys.windowKey(m);
+    eq(m.blocked, true, 'R: its WM_KEYDOWN kept');
+    -- -: walk now, the game's
+    eq(keys.keyFor('walk'), MINUS, 'walk on the game\'s walk key');
+    only(frame({ MINUS }), { MINUS }, '- walks');
+    frame({});
+    -- F: the log window, kept while XIHQ's chat is the log
+    only(frame({ F }), {}, 'F kept from the game');
+    e = { key = F, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'F: its buffered press kept');
+    m = { lparam = F * 0x10000 + 1, blocked = false };
+    keys.windowKey(m);
+    eq(m.blocked, true, 'F: its WM_KEYDOWN kept');
+    keys.chatOn = function () return false; end
+    only(frame({ F }), { F }, 'the game\'s chat in use: F is its log');
+    frame({});
+    keys.chatOn = function () return true; end
+    keys.typing = function () return true; end
+    only(frame({ F }), { F }, 'typing in the game\'s line: F typed');
+    frame({});
+    keys.typing = function () return false; end
+    keys.windowsOn = function () return false; end
+    keys.ownActive = function () return false; end
+    keys.rebuild();   -- (whose a control is: at a rebuild)
+    only(frame({ R }), { R }, 'XIHQ\'s windows off: R the game\'s main menu');
+    only(frame({ F }), { F }, 'and F its log');
+    frame({});
+    keys.windowsOn = function () return true; end
+    keys.ownActive = function (id) return id == 'menu'; end
+    keys.rebuild();
+    -- the Ctrl shortcuts, from the second table: Items on Ctrl+O
+    fired = {};
+    only(frame({ LCTRL, O }), { LCTRL }, 'Ctrl+O (the game\'s Items) kept');
+    eq(fired[1], 'win_inventory', 'Ctrl+O: XIHQ\'s Inventory');
+    frame({});
+    only(frame({ LCTRL, I }), { LCTRL, I }, 'Ctrl+I is nothing of the game\'s menus now: its own');
+    frame({});
+    -- the file not read (not logged in, no file): the game's defaults
+    keys.gameKeys = function () return nil, 'no file'; end
+    keys.rebuild();
+    eq(keys.keyFor('menu'), MINUS, 'defaults: - for the menu');
+    only(frame({ F }), {}, 'defaults: F kept');
+    frame({});
+    -- backstop: a key the game opened its main menu on (U here, the file not saying so) is kept from then on
+    fired = {};
+    e = { key = U, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, false, 'U: not known yet');
+    frame({ U });
+    menu = 'menuwind';
+    only(frame({ U }), { ESC }, 'the main menu opened on U: Esc closes it, U kept at once');
+    menu = '';
+    frame({});
+    only(frame({ U }), {}, 'U kept from now on');
+    e = { key = U, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'U: its press kept');
+    keys.rebuild();
+    only(frame({ U }), {}, 'still after a rebuild');
+    frame({});
+    -- the number pad's own layout isn't learned
+    e = { key = NUMMINUS, down = true, blocked = false };
+    keys.key_data(e);
+    frame({ NUMMINUS });
+    menu = 'menuwind';
+    only(frame({ NUMMINUS }), { NUMMINUS }, 'num -: the game\'s pad layout, left as it is');
+    menu = '';
+    frame({});
+    -- a menu that opens long after a press is not put on that key
+    e = { key = 0x30, down = true, blocked = false };
+    keys.key_data(e);
+    local clock = keys.now;
+    local t0 = clock();
+    keys.now = function () return t0 + 5; end
+    menu = 'menuwind';
+    frame({});
+    eq(keys.MENU_KEYS[0x30], nil, 'B: not the menu\'s');
+    menu = '';
+    keys.now = clock;
+    frame({});
+    keys.learned = {};
+    keys.onAction, keys.windowsOn, keys.typing, keys.ownActive, keys.chatOn, keys.gameMenu, keys.gameKeys, keys.bypass =
+        was[1], was[2], was[3], was[4], was[5], was[6], was[7], was[8];
+    keys.rebuild();
+end);
+
 return results;
