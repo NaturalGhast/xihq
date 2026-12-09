@@ -1657,6 +1657,20 @@ test("controller mode: the stick turns XIHQ's camera as it turned the game's bef
             eq(ix, oldX, 'left / right: ' .. what); eq(iy, oldY, 'up / down: ' .. what);
         end
     end
+    -- divorced from the game's reversed settings (the user): never read for XIHQ's camera; the pad's setting alone
+    for _, setting in ipairs({ 'nil', false }) do
+        realPad.S = { invert_x = setting ~= 'nil' and setting or nil, invert_y = setting ~= 'nil' and setting or nil };
+        package.loaded['modules.pad.init'] = realPad;
+        gameRev = false; realPad.gameInvAt = {};
+        local _, _, ax, ay = camera.padFeel();
+        gameRev = true; realPad.gameInvAt = {};
+        local _, _, bx, by = camera.padFeel();
+        realPad.sys.gameInvert = function () error("the game's setting read"); end
+        local _, _, cx, cy = camera.padFeel();
+        realPad.sys.gameInvert = function () return gameRev; end
+        eq(ax, bx, 'left / right: the game reversed or not'); eq(ay, by, 'up / down: the game reversed or not');
+        eq(cx, ax, 'never read'); eq(cy, ay);
+    end
     -- pinned: the defaults turn as the mouse does (docs/controller: up looks down, left turns right)
     realPad.S = {};
     local _, _, ix, iy = camera.padFeel();
