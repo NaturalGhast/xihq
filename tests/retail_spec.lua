@@ -164,27 +164,312 @@ local function counterOpens(A)
     return e;
 end
 
-test('Auction House on the live game: the counter opens the game\'s own menu, XIHQ\'s window not; Forever as before', function ()
+test('Auction House on the live game: XIHQ\'s window over the game\'s own menu when it can read it, else the game\'s', function ()
     local A = require('modules.ui.auction');
+    local G = require('modules.ui.ahgame');
     local opened = 0;
-    local save = { A.enabled, A.onOpen };
+    local save = { A.enabled, A.onOpen, G.ready };
     A.enabled, A.onOpen = true, function () opened = opened + 1; end
     on(nil);
-    eq(A.available(), false, 'the live game');
+    eq(A.route(), 'game', 'the live game: through the game\'s menu');
+    G.ready = function () return false; end
+    eq(A.available(), false, 'a client XIHQ can\'t read');
     local e = counterOpens(A);
-    eq(e.blocked, false, 'the game\'s menu opens'); eq(opened, 0, 'XIHQ\'s window not');
-    on('pol.exe --server 127.0.0.1', false);
-    eq(A.available(), true, 'another server on this PC: as before');
-    on('pol.exe --server 127.0.0.1', true);
+    eq(e.blocked, false, 'the game\'s menu opens'); eq(opened, 0, 'XIHQ\'s window not'); eq(G.active, false);
+    G.ready = function () return true; end
+    eq(A.available(), true, 'a client XIHQ can read');
     e = counterOpens(A);
-    eq(e.blocked, true, 'Forever: XIHQ\'s window'); eq(opened, 1);
+    eq(e.blocked, false, 'the game\'s menu still opens (under XIHQ\'s window)'); eq(opened, 1, 'XIHQ\'s window');
+    eq(G.active, true, 'XIHQ browses through it'); eq(G.browsing(), true);
+    eq(G.hidden().auc1, true, 'its menus hidden'); eq(G.hidden().auclist, true);
+    G.active = false;
     A.enabled = false;
     e = counterOpens(A);
-    eq(e.blocked, false, 'Forever, own_auction off: the game\'s'); eq(opened, 1);
+    eq(e.blocked, false, 'own_auction off: the game\'s'); eq(opened, 1); eq(G.active, false);
+    A.enabled = true;
+    on('pol.exe --server 127.0.0.1', false);
+    eq(A.route(), 'own'); eq(A.available(), true, 'another server on this PC: as before');
+    on('pol.exe --server 127.0.0.1', true);
+    e = counterOpens(A);
+    eq(e.blocked, true, 'Forever: XIHQ\'s window, the game\'s menu never sees it'); eq(opened, 2); eq(G.active, false);
+    A.forceGame = true;
+    eq(A.route(), 'game', '/xihq ahroute game: the live game\'s way on Forever');
+    A.forceGame = false;
     A.retail = function () error('broken'); end
-    eq(A.available(), false, 'unsure: the game\'s menu');
+    eq(A.route(), 'game', 'unsure: the live game\'s way');
     A.retail = function () return require('lib.xifoworld').retail(); end
-    A.enabled, A.onOpen = save[1], save[2];
+    A.enabled, A.onOpen, G.ready = save[1], save[2], save[3];
+    back();
+end);
+
+test('Auction House on the live game: bids, listings and your sales only at an Auction Counter', function ()
+    local A = require('modules.ui.auction');
+    local save = { A.counterNear, A.now };
+    local near, clock = false, 100;
+    A.counterNear = function (reach) eq(reach, A.REACH, 'reach'); return near; end
+    A.now = function () return clock; end
+    local function tryAll()
+        local n0 = #sent;
+        local r = {};
+        r[1] = { A.bid(4096, 500, false) };
+        r[2] = { A.askFee({ id = 4096, index = 3 }, 600, false) };
+        A.salesAt, A.sales = nil, { [0] = { id = 4096, stack = false, price = 600 } };
+        r[3] = { A.refresh() };
+        A.sales = { [0] = { id = 4096, stack = false, price = 600 } };
+        r[4] = { A.take(0) };
+        A.fee = { id = 4096, index = 3, stack = false, price = 600, fee = 10 };
+        A.sales = {};
+        r[5] = { A.list() };
+        return r, #sent - n0;
+    end
+    on(nil);
+    local r, n = tryAll();
+    for k = 1, 5 do eq(r[k][1], false, 'away: refused ' .. k); eq(r[k][2], A.AWAY, 'why ' .. k); end
+    eq(n, 0, 'away from a counter: nothing sent');
+    near, clock = true, clock + 1;
+    r, n = tryAll();
+    for k = 1, 5 do eq(r[k][1], true, 'at a counter: sent ' .. k); end
+    eq(n, 5, 'five 0x04E');
+    for k = #sent - 4, #sent do eq(sent[k].id, 0x04E); end
+    near, clock = false, clock + 1;
+    A.REMOTE = true;
+    r, n = tryAll();
+    eq(n, 5, 'M.REMOTE (a test says the server takes them): anywhere');
+    A.REMOTE = false;
+    on('pol.exe --server 127.0.0.1', true);
+    clock = clock + 1;
+    r, n = tryAll();
+    eq(n, 5, 'Forever: anywhere, as before');
+    A.counterNear, A.now = save[1], save[2];
+    A.sales, A.fee, A.salesAt, A.waiting = {}, nil, nil, {};
+    back();
+end);
+
+-- A pretend client: memory, menus and the game's answers to its keys (modules/ui/ahgame).
+local function client()
+    local G = require('modules.ui.ahgame');
+    local m = { bytes = {}, open = {}, calls = {}, clock = 0 };
+    local b = m.bytes;
+    local function w8(a, v) b[a] = v % 256; end
+    local function w16(a, v) w8(a, v); w8(a + 1, math.floor(v / 256)); end
+    local function w32(a, v) w16(a, v % 65536); w16(a + 2, math.floor(v / 65536)); end
+    local function wstr(a, s) for i = 1, #s do w8(a + i - 1, s:byte(i)); end w8(a + #s, 0); end
+    m.w8, m.w16, m.w32 = w8, w16, w32;
+    local function r8(a) return b[a] or 0; end
+    local function r16(a) return r8(a) + r8(a + 1) * 256; end
+    local function r32(a) return r16(a) + r16(a + 2) * 65536; end
+    local A = { INPUT = 1, CURSOR = 2, INDEX = 3, LIST_VT = 0x1000, LIST_SLOT = 0x2000, HIST_VT = 0x1100,
+        HIST_SLOT = 0x2004, STATE = 0x2008 };
+    w32(A.LIST_VT + 0x5C, 4);   -- the list's OnSelect
+    w16(A.STATE, 4);
+    local nextMenu = 0x10000;
+    function m.show(name)
+        local e = nextMenu; nextMenu = nextMenu + 0x100;
+        w16(e + 0x4C, 1);
+        m.open[#m.open + 1] = { entry = e, name = name };
+        return e;
+    end
+    function m.entry(name) for _, x in ipairs(m.open) do if x.name == name then return x.entry; end end end
+    function m.close(name)
+        for k, x in ipairs(m.open) do if x.name == name then table.remove(m.open, k); return; end end
+    end
+    -- category 3 (Swords): one item sold singly (16535: 2 for sale), one also in stacks (17318: 1 / 4)
+    function m.list(menu)
+        local H = 0x3000;
+        w32(A.LIST_SLOT, H); w32(H, A.LIST_VT); w32(H + 8, menu); w8(H + 0x898, 0);
+        local rows = { { 3, 16535, 2, 0 }, { 3, 17318, 1, 0 }, { 4, 17318, 0, 4 } };
+        w16(H + 0x20, #rows); w32(H + 0x38, 0x4000);
+        for i, r in ipairs(rows) do
+            local e = 0x5000 + (i - 1) * 0x10;
+            w32(0x4000 + (i - 1) * 0x54 + 0x48, e);
+            w32(e, r[1]); w16(e + 4, r[2]); w32(e + 8, r[3]); w32(e + 0xC, r[4]);
+        end
+    end
+    function m.history(menu, id, stack)
+        local H = 0x3100;
+        w32(A.HIST_SLOT, H); w32(H, A.HIST_VT); w32(H + 8, menu); w32(H + 0x58, stack and 7 or 6); w16(H + 0x898, id);
+        local sales = { { 900, 1765000000, 'Seller', 'Buyer' }, { 800, 1764000000, 'Abc', 'Def' } };
+        w16(H + 0x20, #sales); w32(H + 0x38, 0x6000);
+        for i, x in ipairs(sales) do
+            local e = 0x7000 + (i - 1) * 0x2C;
+            w32(0x6000 + (i - 1) * 0x54 + 0x48, e);
+            w32(e + 4, x[1]); w32(e + 8, x[2]); wstr(e + 0x0C, x[3]); wstr(e + 0x1C, x[4]);
+        end
+    end
+    local OPENS = { auc1 = { [1] = 'auc2' }, auc2 = { [1] = 'aucweapo' } };
+    G.found = A;
+    G.mem = { r8 = r8, r16 = r16, r32 = r32, str = function (a, n)
+        local t = {};
+        for i = 0, n - 1 do t[#t + 1] = string.char(r8(a + i)); end
+        return table.concat(t);
+    end };
+    G.menus = function () return m.open; end
+    G.inClient = function (x) return x == 4; end
+    G.now = function () return m.clock; end
+    G.call = {
+        input = function (f, menu, key)
+            eq(f, A.INPUT, 'MenuInput');
+            local name;
+            for _, x in ipairs(m.open) do if x.entry == menu then name = x.name; end end
+            m.calls[#m.calls + 1] = (key == 5 and 'enter ' or 'esc ') .. tostring(name) .. ' ' .. r16(menu + 0x4C);
+            if key == 6 then m.close(name); return 0; end
+            local c = r16(menu + 0x4C);
+            if OPENS[name] and OPENS[name][c] then m.show(OPENS[name][c]);
+            elseif name == 'aucweapo' then
+                if not m.entry('auclist') then m.show('auclist'); end
+                m.list(m.entry('auclist'));
+            elseif name == 'auc3' and c == 1 then
+                m.close('auc3'); m.close('auclist');
+                local hm = m.show('auchisto');
+                m.history(hm, m.chosen.id, m.chosen.stack);
+            end
+            return 0;
+        end,
+        cursor = function (f, menu, n) eq(f, A.CURSOR, 'SetCursor'); w16(menu + 0x4C, n); end,
+        index = function (f, h, i) eq(f, A.INDEX, 'SetIndex'); m.calls[#m.calls + 1] = 'index ' .. i; end,
+        select = function (f, h, i)
+            eq(f, 4, 'the list\'s OnSelect');
+            local e = r32(0x4000 + i * 0x54 + 0x48);
+            m.chosen = { id = r16(e + 4), stack = r32(e) == 4 };
+            m.calls[#m.calls + 1] = 'select ' .. i;
+            m.show('auc3');
+            return 1;
+        end,
+    };
+    function m.run(n) for _ = 1, n or 30 do m.clock = m.clock + 1; G.tick(); end end
+    return G, m;
+end
+
+test('the live game\'s lists: each category\'s way through the game\'s menus', function ()
+    local G = require('modules.ui.ahgame');
+    local function way(cat)
+        local t = {};
+        for _, s in ipairs(G.PATH[cat]) do t[#t + 1] = s[1] .. ' ' .. s[2]; end
+        return table.concat(t, ', ');
+    end
+    eq(way(3), 'auc1 1, auc2 1, aucweapo 3', 'Swords');
+    eq(way(15), 'auc1 1, auc2 1, aucweapo 15, aucammo 1', 'Ammunition');
+    eq(way(33), 'auc1 1, auc2 4', 'Medicines');
+    eq(way(52), 'auc1 1, auc2 7, aucfood 1, aucmeals 1', 'Meat & Eggs');
+    eq(way(51), 'auc1 1, auc2 7, aucfood 3', 'Fish');
+    eq(way(22), 'auc1 1, auc2 2, aucarmor 3', 'Neck');
+    -- every category XIHQ's window lists has a way
+    package.loaded['imgui'] = package.loaded['imgui'] or setmetatable({}, { __index = function () return function () return 0; end; end });
+    local okW, win = pcall(require, 'modules.ui.windows.auction');
+    eq(okW, true, 'the window: ' .. tostring(win));
+    do
+        for _, grp in ipairs(win.GROUPS) do
+            for _, c in ipairs(grp[2]) do eq(G.PATH[c[1]] ~= nil, true, 'a way to ' .. c[2]); end
+        end
+    end
+end);
+
+test('the live game\'s lists: a category through the game\'s menu, read as the search server\'s', function ()
+    local G, m = client();
+    G.active, G.left, G.goal, G.closing, G.wait = false, false, nil, nil, 0;
+    local got, err;
+    G.ask('list', 3, function (r, e) got, err = r, e; end);
+    eq(err, 'counter', 'no game menu open: talk to a counter');
+    m.show('auc1');
+    G.opened();
+    G.ask('list', 3, function (r, e) got, err = r, e; end);
+    m.run(20);
+    eq(err, nil, 'no error');
+    eq(table.concat(m.calls, ', '), 'enter auc1 1, enter auc2 1, enter aucweapo 3', 'the game\'s own keys, one per menu');
+    eq(#got.items, 2, 'two items');
+    eq(got.items[1].id, 16535); eq(got.items[1].single, 2); eq(got.items[1].stacks, false, 'no stacks');
+    eq(got.items[2].id, 17318); eq(got.items[2].single, 1); eq(got.items[2].stack, 4); eq(got.items[2].stacks, true);
+    eq(G.goal, nil, 'done');
+    -- another category of the same menu: Enter on the menu under the list, nothing closed
+    m.calls = {};
+    G.ask('list', 4, function (r, e) got, err = r, e; end);
+    m.run(10);
+    eq(table.concat(m.calls, ', '), 'enter aucweapo 4', 'one Enter');
+    -- the window closed: the game's menus close (an Esc at a time)
+    m.calls = {};
+    G.close();
+    m.run(10);
+    eq(#m.open, 0, 'all closed'); eq(G.active, false);
+    eq(m.calls[1], 'esc auclist 1', 'the list first');
+end);
+
+test('the live game\'s lists: an item\'s price history through History, oldest first', function ()
+    local G, m = client();
+    G.active, G.left, G.goal, G.closing, G.wait = false, false, nil, nil, 0;
+    m.open = {};
+    m.show('auc1');
+    G.opened();
+    local got, err, listed;
+    G.ask('history', { cat = 3, id = 17318, stack = true, onList = function (l) listed = l; end },
+        function (r, e) got, err = r, e; end);
+    m.run(30);
+    eq(err, nil, 'no error');
+    eq(listed ~= nil, true, 'the list came on the way');
+    eq(table.concat(m.calls, ', '),
+        'enter auc1 1, enter auc2 1, enter aucweapo 3, index 2, select 2, enter auc3 1', 'list, the stack row, History');
+    eq(got.id, 17318); eq(got.stack, true); eq(got.stock, 4, 'stacks for sale');
+    eq(#got.sales, 2);
+    eq(got.sales[1].price, 800, 'oldest first'); eq(got.sales[1].seller, 'Abc'); eq(got.sales[2].buyer, 'Buyer');
+    -- an item not sold that way
+    G.ask('history', { cat = 3, id = 16535, stack = true }, function (r, e) got, err = r, e; end);
+    m.run(30);
+    eq(err, 'not listed', 'no stack row');
+    -- a new pick takes the place of one not answered
+    local first;
+    G.ask('list', 4, function (r, e) first = e; end);
+    G.ask('list', 3, function () end);
+    eq(first, 'canceled');
+    -- given back to the game: nothing hidden, keys the game's
+    G.letGo();
+    eq(G.hidden(), nil); eq(G.browsing(), false);
+    local p = {}; for k = 0, 255 do p[k] = 0x80; end
+    G.keyState(p);
+    eq(p[0x1C], 0x80, 'Enter: the game\'s');
+    G.active, G.left = false, false;
+end);
+
+test('the live game\'s lists: keys kept from the hidden menus while XIHQ browses; Esc is XIHQ\'s', function ()
+    local G = require('modules.ui.ahgame');
+    G.active, G.left, G.closing = true, false, nil;
+    local p = {}; for k = 0, 255 do p[k] = 0x80; end
+    G.keyState(p);
+    eq(p[0x1C], 0, 'Enter'); eq(p[0xC8], 0, 'Up'); eq(p[0x01], 0, 'Esc: not to the game');
+    eq(p[0x11], 0x80, 'W: untouched');
+    local e = { key = 0x1C, blocked = false };
+    eq(G.keyData(e), true); eq(e.blocked, true);
+    e = { key = 0x01, blocked = false };
+    eq(G.keyData(e), false, 'Esc goes on to XIHQ (closes its window)'); eq(e.blocked, false);
+    G.active = false;
+end);
+
+test('the live game\'s window: a category asked once per pick, never again by itself', function ()
+    package.loaded['imgui'] = package.loaded['imgui'] or setmetatable({}, { __index = function () return function () return 0; end; end });
+    local okW, win = pcall(require, 'modules.ui.windows.auction');
+    if not okW then error('window: ' .. tostring(win)); end
+    local A = require('modules.ui.auction');
+    local G = require('modules.ui.ahgame');
+    local asks, cb = 0, nil;
+    local save = { G.ask, A.now };
+    local clock = 0;
+    A.now = function () return clock; end
+    G.ask = function (kind, arg, done) asks = asks + 1; cb = done; end
+    on(nil);
+    win.lists = {};
+    win.loadCategory(3);
+    eq(asks, 1);
+    cb({ items = { { id = 1 } }, total = 1 }, nil);
+    clock = 1000;
+    win.loadCategory(3);
+    eq(asks, 1, 'not again after a while (the live game)');
+    win.loadCategory(3, true);
+    eq(asks, 2, 'picked again: once more');
+    cb(nil, 'canceled');
+    eq(#win.lists[3].items, 1, 'canceled: as it was');
+    win.loadCategory(3, true);
+    cb(nil, 'counter');
+    eq(#win.lists[3].items, 1, 'an error keeps what was seen'); eq(win.errText('counter'), 'Talk to an Auction Counter to browse.');
+    G.ask, A.now = save[1], save[2];
+    win.lists, win.hist = {}, {};
     back();
 end);
 

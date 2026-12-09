@@ -687,6 +687,9 @@ local function keyData(e)
     -- the Moogle's Storage list: its Enter (and the arrows, under XIHQ's bag window) kept from the game
     local okMg, keptMg = pcall(require('modules.ui.moogle').keyData, e);
     if okMg and keptMg then return; end
+    -- the live game's auction menu under XIHQ's Auction House: its keys kept from it
+    local okAg, keptAg = pcall(require('modules.ui.ahgame').keyData, e);
+    if okAg and keptAg then return; end
     -- the Journal in front: its arrows move through its lists
     local okJn, keptJn = pcall(require('modules.ui.windows.journal').keyData, e);
     if okJn and keptJn then return; end
@@ -723,6 +726,7 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
     beat.mark('key_state: rest');
     if e.data_raw and not typingInWindow() then   -- the Moogle's Storage list: Enter opens XIHQ's bag window
         pcall(require('modules.ui.moogle').keyState, ffi.cast('uint8_t*', e.data_raw));
+        pcall(require('modules.ui.ahgame').keyState, ffi.cast('uint8_t*', e.data_raw));
         pcall(require('modules.ui.windows.journal').keyState, ffi.cast('uint8_t*', e.data_raw));
     end
     if e.data_raw then
@@ -1412,6 +1416,10 @@ ashita.events.register('command', 'xihq_command', function (e)
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
         local _, msg = pcall(jumpprobe.command, args);
         say('Jump test: ' .. tostring(msg));
+    elseif args[2]:any('ahroute') then
+        local A = require('modules.ui.auction');
+        if args[3] then A.forceGame = args[3]:lower() == 'game'; end
+        say(('Auction House lists: %s.'):format(A.route() == 'game' and "through the game's menu" or "XI:HQ's own"));
     elseif args[2]:any('dumpgame') then
         local ok, path, size, base = pcall(require('lib.dump').run);
         if ok and path then

@@ -134,6 +134,8 @@ local function fromModules(set)
     if social then addAll(social.NATIVE); end
     local lsm = L['modules.ui.linkshell'];
     if lsm then addAll(lsm.NATIVE); end
+    local ahg = L['modules.ui.ahgame'];
+    if ahg and ahg.active then addAll(ahg.NAMES); end   -- (the live game: XIHQ's window, or the player's choice)
 end
 
 ---Whether XIHQ covers the game menu name.

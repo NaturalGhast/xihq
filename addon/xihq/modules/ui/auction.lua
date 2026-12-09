@@ -11,8 +11,13 @@
 *   0x14 a sale slot as the answers give it: 0x28 item u16, 0x2A 1 one / 0 a stack, 0x2C price u32
 *
 *   0x02 (from the server only) open the auction menu: what talking to an Auction Counter sends. XIHQ opens
-*        its own window instead while M.enabled (the game's menu never sees it). Never on the live game
-*        (M.available): there XIHQ can't reach the search server, so the game's own menu opens.
+*        its own window instead while M.enabled. On XI Forever the game's menu never sees it (XIHQ asks its
+*        own search server, modules/ui/ahsearch). On the live game (M.route 'game') the game's menu opens,
+*        hidden under XIHQ's window, which browses through it (modules/ui/ahgame); a client XIHQ can't read
+*        that way gets the game's own menu.
+*
+* On the live game these are sent only at an Auction Counter (M.mayTrade): whether its server takes them
+* away from one is untried (Ashita's ahgo opens the game's menu anywhere; M.REMOTE once a test says yes).
 *   0x05 your sales: the server answers 0x05, then 0x0C per sale slot (result 1, the slot at 0x14)
 *   0x0C take one back (by slot): result 0 done, 0xE5 not (Inventory full, or a rare one you have)
 *   0x0B answers result 1 listed, 0xC5 not;   0x0E answers 1 bought, 0xC5 not (too low, or not enough gil),
@@ -69,6 +74,8 @@ end
 function M.askFee(it, price, stack)
     price = math.floor(price or 0);
     if price < 1 then return false, 'Type a price.'; end
+    local may, why = M.mayTrade();
+    if not may then return false, why; end
     local t = request(M.ASK);
     pkt.u32(t, 0x08, price);
     pkt.u16(t, 0x0C, it.index);
@@ -83,6 +90,8 @@ end
 function M.list()
     local f = M.fee;
     if not f or not f.fee then return false, 'Ask the fee first.'; end
+    local may, why = M.mayTrade();
+    if not may then return false, why; end
     local used = 0;
     for _ in pairs(M.sales) do used = used + 1; end
     if used >= M.SLOTS then return false, 'All 7 sale slots are in use.'; end
@@ -98,6 +107,8 @@ end
 function M.bid(id, price, stack)
     price = math.floor(price or 0);
     if price < 1 then return false, 'Type your bid.'; end
+    local may, why = M.mayTrade();
+    if not may then return false, why; end
     local t = request(M.BID, 0);
     pkt.u32(t, 0x08, price);
     pkt.u16(t, 0x0C, id);
@@ -109,6 +120,8 @@ end
 
 ---Asks for your sales (the server answers at most every 5 seconds).
 function M.refresh()
+    local may, why = M.mayTrade();
+    if not may then return false, why; end
     if M.salesAt and M.now() - M.salesAt < 5 and M.now() >= M.salesAt then return false; end
     M.salesAt = M.now();
     M.sales = {};
@@ -119,6 +132,8 @@ end
 ---Takes a sale back (its slot).
 function M.take(slot)
     if not M.sales[slot] then return false, 'Nothing in that slot.'; end
+    local may, why = M.mayTrade();
+    if not may then return false, why; end
     send(M.TAKE, request(M.TAKE, slot), 'auction: take back slot ' .. slot);
     M.taking = slot;
     return true;
@@ -141,12 +156,51 @@ M.OPEN = 0x02;
 M.enabled = false;   -- XIHQ's window instead of the game's menu (settings.own_auction)
 M.onOpen = nil;      -- opens the window
 M.retail = function () return require('lib.xifoworld').retail(); end
+M.game = function () return require('modules.ui.ahgame'); end
+M.forceGame = false; -- /xihq ahroute game: the live game's way on XI Forever too (for trying it)
+M.REMOTE = false;    -- the live game takes bids and listings away from a counter (untried: false)
+M.REACH = 6;         -- yalms: at a counter
+M.AWAY = 'Only at an Auction Counter.';
 
----Whether XIHQ's Auction House can serve here: not on the live game (no search server of its own there,
----modules/ui/ahsearch). Unsure: no.
-function M.available()
+---How the lists come: 'own' (XIHQ's own search server: XI Forever) or 'game' (through the game's menu: the
+---live game). Unsure: 'game'.
+function M.route()
+    if M.forceGame then return 'game'; end
     local ok, r = pcall(M.retail);
-    return ok and r == false;
+    return (ok and r == false) and 'own' or 'game';
+end
+
+---Whether XIHQ's Auction House can serve here: XI Forever, or a client whose menu XIHQ can read.
+function M.available()
+    if M.route() == 'own' then return true; end
+    local ok, ready = pcall(function () return M.game().ready(); end);
+    return ok and ready == true;
+end
+
+---An Auction Counter within reach (its entity, by name).
+M.counterNear = function (reach)
+    local ent = AshitaCore:GetMemoryManager():GetEntity();
+    for i = 1, 0x3FF do
+        local n = ent:GetName(i);
+        if n and n:find('Auction Counter', 1, true) then
+            local d = ent:GetDistance(i) or 0;
+            if d > 0 and math.sqrt(d) <= reach then return true; end
+        end
+    end
+    return false;
+end
+
+---Whether bids, listings and your sales may be asked now: on XI Forever always; on the live game at a
+---counter (M.REMOTE: anywhere). Returns false and why when not.
+function M.mayTrade()
+    if M.route() == 'own' or M.REMOTE then return true; end
+    local t = M.now();
+    if not (M.nearAt and t - M.nearAt < 0.5 and t >= M.nearAt) then
+        local ok, near = pcall(M.counterNear, M.REACH);
+        M.near, M.nearAt = ok and near == true, t;
+    end
+    if M.near then return true; end
+    return false, M.AWAY;
 end
 
 function M.packet_in(e)
@@ -155,12 +209,16 @@ function M.packet_in(e)
     local what, slot, result = pkt.r8(s, 0x04), pkt.s8(s, 0x05), pkt.r8(s, 0x06);
     if what == M.OPEN then
         local own = M.enabled and M.available();
-        debug.log('auction: the counter opens the menu (%s)', own and 'XIHQ window' or 'the game menu');
+        local route = M.route();
+        debug.log('auction: the counter opens the menu (%s)', own and ('XIHQ window, ' .. route) or 'the game menu');
         if not own then
             local g = package.loaded['modules.ui.menugap'];   -- the game's own menu, by the player's choice
             if g and g.choose then pcall(g.choose); end
         end
-        if own and M.onOpen then
+        if own and route == 'game' then   -- the game's menu opens, under XIHQ's window
+            pcall(function () M.game().opened(); end);
+            if M.onOpen then M.onOpen(); end
+        elseif own and M.onOpen then
             e.blocked = true;
             M.onOpen();
         end

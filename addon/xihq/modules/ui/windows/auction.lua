@@ -10,6 +10,9 @@
 *
 * The lists come from the search server (modules/ui/ahsearch.lua), the rest from the map server
 * (modules/ui/auction.lua). The server answers only in a town with an auction house.
+* On the live game (auction.route 'game') the lists come through the game's own menu, hidden under this
+* window (modules/ui/ahgame): one request per pick, as its keys make them; nothing asked again by itself.
+* An item's prices need its category (the game's way to them): the Sell tab has them for items browsed.
 --]]
 
 local imgui    = require('imgui');
@@ -21,6 +24,7 @@ local items    = require('modules.ui.windows.itemtip');
 local auction  = require('modules.ui.auction');
 local ahsearch = require('modules.ui.ahsearch');
 local ahfilter = require('modules.ui.ahfilter');
+local ahgame   = require('modules.ui.ahgame');
 
 local M = {};
 
@@ -74,8 +78,45 @@ function M.name(id)
     return names[id];
 end
 
+local function viaGame() return auction.route() == 'game'; end
+
+local GAME_ERR = {
+    counter = 'Talk to an Auction Counter to browse.',
+    closed = 'The auction menu closed. Talk to the counter again.',
+    ['no answer'] = 'No answer.',
+    ['not listed'] = 'Not listed here.',
+    browse = 'Browse its category for its prices.',
+    error = 'Couldn\'t read the game\'s auction menu.',
+};
+---What a list's or history's error says.
+function M.errText(err)
+    if viaGame() then return GAME_ERR[err] or ('No answer (' .. tostring(err) .. ').'); end
+    return 'The search server did not answer (' .. tostring(err) .. ').';
+end
+
+---A browsed item's category (the live game's way to its prices), or nil.
+function M.catOf(id)
+    for cat, l in pairs(M.lists) do
+        for _, it in ipairs(l.items or {}) do if it.id == id then return cat; end end
+    end
+    return nil;
+end
+
+---The live game: a category through the game's menu, once per pick (force: picked again).
+local function gameCategory(cat, force)
+    local l = M.lists[cat];
+    if l and not force and (l.pending or l.at) then return; end
+    M.lists[cat] = { pending = true, items = l and l.items or {}, total = l and l.total or 0 };
+    ahgame.ask('list', cat, function (r, err)
+        if err == 'canceled' then M.lists[cat] = l; return; end
+        M.lists[cat] = { items = r and r.items or (l and l.items) or {}, total = r and r.total or (l and l.total) or 0,
+            at = auction.now(), err = err };
+    end);
+end
+
 ---Asks the search server for a category (again after a minute).
 function M.loadCategory(cat, force)
+    if viaGame() then return gameCategory(cat, force); end
     local l = M.lists[cat];
     if l and not force and (l.pending or (l.at and auction.now() - l.at < 60)) then return; end
     M.lists[cat] = { pending = true, items = l and l.items or {} };
@@ -84,9 +125,33 @@ function M.loadCategory(cat, force)
     end);
 end
 
----Asks for an item's sales (singles or stacks).
-function M.loadHistory(id, stack, force)
+---The live game: an item's sales through the game's menu (its category's list, the item, History), once.
+local function gameHistory(key, id, stack, force, cat)
+    local h = M.hist[key];
+    if h and not force then return h; end
+    cat = cat or M.catOf(id);
+    if not cat then return { sales = {}, err = 'browse' }; end
+    M.hist[key] = { pending = true, sales = h and h.sales or {} };
+    ahgame.ask('history', { cat = cat, id = id, stack = stack, onList = function (l)
+        M.lists[cat] = { items = l.items, total = l.total, at = auction.now() };
+    end }, function (r, err)
+        if err == 'canceled' then M.hist[key] = h; return; end
+        M.hist[key] = { sales = r and r.sales or (h and h.sales) or {}, stock = r and r.stock or 0, at = auction.now(), err = err };
+    end);
+    return M.hist[key];
+end
+
+---Drops an item's failed histories (the live game: picking it again asks again).
+function M.retry(id)
+    for _, k in ipairs({ id .. 's', id .. '1' }) do
+        if M.hist[k] and M.hist[k].err then M.hist[k] = nil; end
+    end
+end
+
+---Asks for an item's sales (singles or stacks). cat: its category (the live game's way to them).
+function M.loadHistory(id, stack, force, cat)
     local key = id .. (stack and 's' or '1');
+    if viaGame() then return gameHistory(key, id, stack, force, cat); end
     local h = M.hist[key];
     if h and not force and (h.pending or (h.at and auction.now() - h.at < 30)) then return h; end
     M.hist[key] = { pending = true, sales = h and h.sales or {} };
@@ -148,15 +213,15 @@ end
 -- ---------------------------------------------------------------- pieces
 
 ---An item's last sales, newest first, in a box.
-local function sales(dl, x, y, w, h, id, stack)
+local function sales(dl, x, y, w, h, id, stack, cat)
     local s = theme.s;
-    local hs = M.loadHistory(id, stack);
+    local hs = M.loadHistory(id, stack, false, cat);
     W.label(dl, x, y, stack and 'LAST SALES (STACKS)' or 'LAST SALES', 12);
     y = y + 20 * s;
     panel(dl, x, y, x + w, y + h - 20 * s);
     local cy = y + 8 * s;
     if hs.err then
-        for _, line in ipairs(W.wrap('The search server did not answer (' .. tostring(hs.err) .. ').', w - 20 * s, 13)) do
+        for _, line in ipairs(W.wrap(M.errText(hs.err), w - 20 * s, 13)) do
             W.text(dl, x + 10 * s, cy, line, theme.C.orange, 13); cy = cy + 19 * s;
         end
         return;
@@ -240,7 +305,7 @@ local function categories(dl, x, y, w, h)
             rowBack(ldl, lx, ry, lw, 26 * s, chosen, hover);
             W.text(ldl, lx + 8 * s, ry + 4 * s, (single and '' or (V.open[g] and '- ' or '+ ')) .. grp[1], chosen and theme.C.title or theme.C.text, 15);
             if imgui.IsItemClicked(0) then
-                if single then V.cat, V.pick, V.pickCat = grp[2][1][1], nil, nil; M.loadCategory(V.cat); else V.open[g] = not V.open[g]; end
+                if single then V.cat, V.pick, V.pickCat = grp[2][1][1], nil, nil; M.loadCategory(V.cat, viaGame()); else V.open[g] = not V.open[g]; end
             end
             ry = ry + 28 * s;
             if V.open[g] and not single then
@@ -249,7 +314,7 @@ local function categories(dl, x, y, w, h)
                     local _, _, hv = W.hit('##ahc' .. c[1], lw, 24 * s);
                     rowBack(ldl, lx, ry, lw, 24 * s, V.cat == c[1], hv);
                     W.text(ldl, lx + 26 * s, ry + 4 * s, c[2], V.cat == c[1] and theme.C.title or theme.C.dim, 14);
-                    if imgui.IsItemClicked(0) then V.cat, V.pick, V.pickCat = c[1], nil, nil; M.loadCategory(V.cat); end
+                    if imgui.IsItemClicked(0) then V.cat, V.pick, V.pickCat = c[1], nil, nil; M.loadCategory(V.cat, viaGame()); end
                     ry = ry + 25 * s;
                 end
             end
@@ -376,7 +441,7 @@ local function itemList(dl, x, y, w, h)
         if all then
             if #list == 0 then msg = 'No matches.'; end
         elseif not V.cat then msg = 'Choose a category.';
-        elseif l and l.err then msg = 'The search server did not answer (' .. tostring(l.err) .. ').';
+        elseif l and l.err then msg = M.errText(l.err);
         elseif l and l.pending and #list == 0 then msg = 'Asking...';
         elseif #list == 0 then msg = (l and #(l.items or {}) > 0) and 'No matches.' or 'Nothing here.'; end
         if msg then
@@ -403,7 +468,11 @@ local function itemList(dl, x, y, w, h)
                 W.textRight(ldl, lx + lw - 8 * s, ry + 7 * s, e.stack > 0 and tostring(e.stack) or '-', e.stack > 0 and theme.C.accent or theme.C.dim, 13, 'number');
             end
             if hover then items.tip(game.itemRes(e.id)); end
-            if imgui.IsItemClicked(0) then V.pick, V.pickCat, V.bid[1] = e.id, e.cat, ''; V.stack = e.single == 0 and e.stack > 0; end
+            if imgui.IsItemClicked(0) then
+                V.pick, V.pickCat, V.bid[1] = e.id, e.cat, '';
+                V.stack = e.single == 0 and e.stack > 0;
+                if viaGame() then M.retry(e.id); end
+            end
             ry = ry + ROW * s;
         end
         W.reach(lx, math.max(ry, ry0 + #list * ROW * s));
@@ -438,7 +507,7 @@ local function bidPane(dl, x, y, w, h)
         V.stack = false;
     end
     local footer = (w < 420 * s and 124 or 104) * s;   -- narrow: the note takes two lines
-    sales(dl, x, cy, w, y + h - footer - cy, id, V.stack);
+    sales(dl, x, cy, w, y + h - footer - cy, id, V.stack, V.pickCat or V.cat);
     -- bid
     local by = y + h - footer + 12 * s;
     W.label(dl, x, by + 5 * s, 'YOUR BID', 12);
@@ -593,7 +662,8 @@ local function yours(dl, x, y, w, h)
         theme.C.dim, 13);
     imgui.SetCursorScreenPos({ x + w - 120 * s, cy - 4 * s });
     if W.button('##ahrefresh', 'Refresh', 120 * s, 28 * s) then
-        if not auction.refresh() then auction.say('The auction house answers again in a few seconds.', false); end
+        local ok, why = auction.refresh();
+        if not ok then auction.say(why or 'The auction house answers again in a few seconds.', false); end
     end
     cy = cy + 34 * s;
     panel(dl, x, cy, x + w, cy + 7 * 52 * s + 12 * s);
@@ -622,7 +692,15 @@ local function draw(win)
     if not V.asked then V.asked = true; auction.refresh(); end   -- your sales, once per opening
     imgui.SetCursorScreenPos({ win.x, win.y + 2 * s });
     local was = V.tab;
-    V.tab = W.tabs('##ahtabs', { 'Browse', 'Sell', 'Your sales' }, V.tab, win.w);
+    local giveW = ahgame.browsing() and 130 * s or 0;   -- the live game: its own menu, on a click
+    V.tab = W.tabs('##ahtabs', { 'Browse', 'Sell', 'Your sales' }, V.tab, win.w - giveW);
+    if giveW > 0 then
+        imgui.SetCursorScreenPos({ win.x + win.w - giveW + 10 * s, win.y + 4 * s });
+        if W.button('##ahgive', 'Game\'s menu', giveW - 10 * s, 28 * s) then
+            ahgame.letGo();
+            require('modules.ui.wm').close('auction');
+        end
+    end
     if V.tab ~= was and V.tab ~= 1 then auction.refresh(); end
     local x, y = win.x, win.y + 42 * s;
     local h = win.y + win.h - y - 4 * s;
@@ -634,7 +712,7 @@ local function draw(win)
 end
 
 M.def = { id = 'auction', title = 'Auction House', w = 1120, h = 660, x = 0.20, y = 0.12, minW = 860, minH = 480, draw = draw,
-    onClose = function () ahsearch.clear(); V.asked = false; end,
-    visible = function () return auction.available(); end };   -- (the live game: the game's own menu)
+    onClose = function () ahsearch.clear(); pcall(ahgame.close); V.asked = false; end,
+    visible = function () return auction.available(); end };   -- (a client XIHQ can't read: the game's own menu)
 
 return M;

@@ -88,6 +88,13 @@ From **Social**, **Bazaar** on the [Main Menu](windows.md#the-main-menu):
 **Your sales**
 - Your 7 sale slots. **Take back** returns an unsold item.
 
+**On retail**
+- Talk to an **Auction Counter**. The game's own menu opens under XI:HQ's window, and XI:HQ browses
+  through it: one request per category or item you pick, the same ones the game's keys make.
+- Prices on the **Sell** tab show for items in a category you've browsed.
+- Bids, listings and **Your sales** work only at a counter.
+- **Game's menu** (top right) shows the game's own menu instead.
+
 ## Turning them off
 
 In **HUD & Windows > Shops & Trade** of `/xihq`:
@@ -99,8 +106,8 @@ Turn one off to get the game's own menu back for it.
 
 ## Limits
 
-- The auction house's lists come from the game's search server, which XI:HQ asks directly. If that
-  server isn't reachable, Browse stays empty.
+- On XI Forever, the auction house's lists come from the game's search server, which XI:HQ asks
+  directly. If that server isn't reachable, Browse stays empty.
 - **All browsed** searches only the categories already opened. Loading all of them takes about 60
   requests to the search server, so XI:HQ doesn't.
 - Trades and bids go through the same requests the game's own menus send. If the game's own `/trade`

@@ -252,6 +252,9 @@ function M.nativeHidden(focus)
     -- the Mog House Moogle's menus: XIHQ's window shows them (modules/ui/moogle)
     local okMg, mog = pcall(function () return require('modules.ui.moogle').hidden(); end);
     if okMg and mog then for n in pairs(mog) do base[n] = true; end end
+    -- the live game's auction menu: under XIHQ's Auction House, which browses through it (modules/ui/ahgame)
+    local okAg, ahg = pcall(function () return require('modules.ui.ahgame').hidden(); end);
+    if okAg and ahg then for n in pairs(ahg) do base[n] = true; end end
     if rawget(S, 'native_hud') == true then return base; end
     local event = gamestate.event();
     local hide = base;
@@ -482,6 +485,8 @@ function M.draw(scale)
     pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting
     pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
     pcall(require('modules.ui.ahsearch').tick); -- the auction house's lists from the search server
+    local okAg, errAg = pcall(require('modules.ui.ahgame').tick);   -- or through the game's menu (the live game)
+    if not okAg and not M.ahgameWarned then M.ahgameWarned = true; debug.log('ahgame: %s', tostring(errAg)); end
     pcall(require('modules.ui.bazaar').tick);   -- someone's bazaar: they left, or you walked away
     pcall(require('modules.ui.shop').tick);     -- a sale the shop never took
     -- logging out: XIHQ's box while its windows are on (not in classic mode); the count, or its end

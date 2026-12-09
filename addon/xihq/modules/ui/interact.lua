@@ -278,7 +278,9 @@ function M.menuFor(idx, kind, n)
         end
         if M.wm and M.wm.defs and M.wm.defs.auction and n:find('Auction Counter', 1, true)
             and require('modules.ui.auction').available() then
-            add('Auction House', function () M.wm.open('auction'); end);
+            -- (the live game: XIHQ browses through the game's menu, so the counter is talked to)
+            local own = require('modules.ui.auction').route() == 'own';
+            add('Auction House', function () if own then M.wm.open('auction'); else M.talk(idx); end end);
         end
         add('Trade', function ()
             targeting().set(idx);
@@ -396,7 +398,7 @@ function M.act(idx, x, y)
     if kind == 'npc' then
         -- an auction counter: XIHQ's Auction House instead of the game's menu
         if M.wm and M.wm.defs and M.wm.defs.auction and require('modules.ui.auction').enabled
-            and require('modules.ui.auction').available()
+            and require('modules.ui.auction').available() and require('modules.ui.auction').route() == 'own'
             and name(idx):find('Auction Counter', 1, true) then
             targeting().set(idx);
             M.wm.open('auction');
