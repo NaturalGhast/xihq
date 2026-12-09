@@ -46,7 +46,7 @@ With the XIV look imported, the buttons, icons and digits are XIV's.
 
 ## The menu bar
 
-XI:HQ's older menu bar is hidden to start: show it on the settings' **Windows** page, **On screen**,
+XI:HQ's older menu bar is hidden to start: show it in [XIHQ Configuration](settings.md), **HUD & Windows > On Screen**,
 **Menu bar**. Its buttons: Character, Inventory, Armoury Chest, Actions & Traits, Journal, Currency, Map,
 **More windows**, System Configuration and XIHQ Settings. Hover over a button for its key.
 
@@ -68,7 +68,7 @@ a button beside the gil in the Inventory.
 
 **Esc** (with nothing open or targeted) or **-** opens it:
 
-- **XIHQ Configuration**: XI:HQ's settings (also `/xihq`).
+- **XIHQ Configuration**: XI:HQ's settings (also `/xihq`). See [XIHQ Configuration](settings.md).
 - **System Configuration**: the game's own settings (sound, display, camera, effects, font colours and
   more) in XIV's style. They're the game's own settings, so changes take effect as if made in its menu.
 - **HUD Layout**: see [HUD Layout and scaling](hud-layout.md).
@@ -84,7 +84,7 @@ a button beside the gil in the Inventory.
 - **HP / MP / TP**, with the **tick timers**: Regen, Refresh and Regain sweep along the HP, MP and TP
   bars toward the next tick and glow as it lands; resting has a ring to the left of the bars. They're
   timed from your HP, MP and TP coming up, as nothing tells the game when a tick is due. Turn each on or
-  off on the **Windows** page, **Tick timers**; move the ring in [HUD Layout](hud-layout.md) (*Tick Timers*).
+  off in **HUD & Windows > On Screen**, **Tick timers**; move the ring in [HUD Layout](hud-layout.md) (*Tick Timers*).
 - The **EXP line** under the bars: your job and level, your support job (`SMN Lv 75 /WHM37`), and EXP or
   limit points. Under SJ Restriction the support job stays, dimmed.
 - Your **cast bar**, which counts down your spell and learns how long your casts really take. An item
@@ -97,7 +97,7 @@ a button beside the gil in the Inventory.
 - The **minimap**: XIV's ring with the compass letters, the camera's cone, your party and markers, the
   weather and Vana'diel's time. The cog locks the compass (north up, or turning with the camera).
 
-Show or hide each on the settings' **Windows** page, **On screen**. Move and size them in
+Show or hide each in the settings' **HUD & Windows > On Screen**. Move and size them in
 [HUD Layout](hud-layout.md).
 
 While one of these is shown, the game's own piece it replaces isn't drawn: your status icons, the target
@@ -164,7 +164,7 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
 - **Target markers**: an arrow over your target's head and a ring on the ground round it, blue for anyone
   friendly, red for an enemy, gold for a sub-target being picked. Locked on, a small ring turns round its
   chest. With the XIV look imported and on, they're drawn in XIV's art. The **Target markers** settings
-  (Windows page) turn the arrow and ring on or off, add a ring under yourself, and set size and opacity.
+  (**Party & Targeting > Targeting**) turn the arrow and ring on or off, add a ring under yourself, and set size and opacity.
   The arrow sits over the top of the model and the ring fits round its body, both read from its bones,
   tails and wings included. Anyone in front of your target, you too, hides the markers they cover, by the
   outline of their pose. The lock ring fades out while most of its target is hidden. On a creature it
@@ -184,8 +184,8 @@ teleport, once the new zone is known. The name fades as the zone appears. A Mog 
 over "Mog House". The name is in XIV's Jupiter when imported, else in Cinzel Decorative when it's
 installed (a free font), else a serif.
 
-Turn the fade or the name off, or set how long the name stays once you're in, on the **Windows** page
-under **Zone changes**, or with `/xihq zone`. See [Commands](commands.md).
+Turn the fade or the name off, or set how long the name stays once you're in, in **HUD & Windows >
+Zone Changes**, or with `/xihq zone`. See [Commands](commands.md).
 
 ## The Journal
 
@@ -214,7 +214,7 @@ On the right side of the screen, under the minimap: your current mission and the
 - The arrows on each heading switch the storyline and the area. Only storylines you've begun and areas with
   quests under way are listed. Your picks are kept.
 - Click an entry to open it in the Journal. Its **W** button looks it up on the wiki.
-- **XIHQ Settings**, **Windows**, **Quests in the Duty List**: how many quests are shown, from 0 to 5.
+- **Quests & Duty List** in the settings, **Quests in the Duty List**: how many quests are shown, from 0 to 5.
 - **Duty List details** (on by default): off shows only the names, without what to do or the mission's step.
 - Move it, size it or hide it in [HUD Layout](hud-layout.md), under **Duty**.
 
@@ -250,23 +250,10 @@ The Character window's **Reputation** tab shows your fame in each area. XI never
 client, so XI:HQ asks the server for it. On XI: Forever Offline this needs the character editor's
 server module. Areas it can't learn show as not known.
 
-## Settings on the Windows page
+## Settings
 
-| Setting | Does |
-| --- | --- |
-| XI:HQ's windows | Off: the game's own menus. Also `/xihq ui off`. |
-| Esc opens the System menu | When nothing is open or targeted. Off: Esc is the game's then. |
-| '-' opens the System menu | Off: '-' is the game's main menu again. |
-| Tab cycles enemies (Shift+Tab: back) | Off: Tab is the game's own. |
-| Click someone to target them | Off: clicks are the game's. |
-| Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
-| Open the Treasure Pool on a drop | Off: it stays folded to one line until clicked. See [Treasure Pool](#treasure-pool). |
-| NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |
-| Hide during events and cutscenes | XI:HQ's windows and HUD step aside while an event runs. The game's own HUD stays hidden too. |
-| Your name | Over your head: shown, hidden in cutscenes, or hidden. |
-| Others' names in cutscenes | NPCs', players' and pets' names over their heads. Off: hidden in cutscenes. |
-| Zone changes | The fade, and the zone name while loading. |
-| On screen | Show or hide each HUD element. |
-| Status effects | Only the ones you put on your target or party. |
-| Size | Base size, default size. See [HUD Layout and scaling](hud-layout.md). **Mouse cursor**: the size of XI:HQ's arrow, Auto with the HUD. **Game's cursor**: the game's own cursor instead of XI:HQ's, for cursor mods. **Hover cursors**: talk, interact and attack cursors over NPCs and enemies (on by default). With Game's cursor on and Hover cursors off, the cursor is always the game's own. |
-| XIV look | See [The XIV look](xiv-look.md). |
+These windows' settings are in [XIHQ Configuration](settings.md): **General** (XI:HQ's windows, Esc and
+'-'), **HUD & Windows** (size, XIV look, what's on screen, shops, zone changes), **Keys & Mouse** (clicks and
+the cursor), **Chat** (NPC dialogue) and **Party & Targeting** (Tab, target markers, names). **Hide during
+events and cutscenes** (On Screen) steps XI:HQ's windows and HUD aside while an event runs; the game's own HUD
+stays hidden too.

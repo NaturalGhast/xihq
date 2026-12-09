@@ -126,7 +126,7 @@ reads them from your own XIV installation.
   land on, are sized from each model's bones, tails and wings included. **Enter** opens chat or confirms
   a menu, and never acts on your target. [More](docs/windows.md#targeting)
 - **Names over heads**: hide your own, always or in cutscenes, and everyone else's in cutscenes.
-  [More](docs/windows.md#settings-on-the-windows-page)
+  [More](docs/settings.md#party--targeting)
 - **Zone changes**: the HUD fades out and back, and the zone's name shows while it loads.
   [More](docs/windows.md#zone-changes)
 - **A tabbed chat window** with channels you pick, copy and paste, and XIV's scrollbar. The game's own
@@ -231,8 +231,8 @@ Switching from XIUI? XI:HQ offers to bring its hotbars over on the first load:
 XI:HQ draws its windows itself, in XIV's colours and layout. If you have XIV installed, it can
 import XIV's own interface textures and typefaces from **your copy**, for the full look:
 
-XI:HQ offers it the first time it loads, when it finds XIV. Or later: `/xihq`, the **Windows** page,
-**XIV look**, **Import from XIV**.
+XI:HQ offers it the first time it loads, when it finds XIV. Or later: `/xihq`, **HUD & Windows > XIV Look**,
+**Import from XIV**.
 
 It's an import because XIV's art and fonts aren't XI:HQ's to give away. **XI:HQ never ships any of
 them**, in its source or its releases. The importer copies them from your own XIV install into your
@@ -301,21 +301,26 @@ The key works even in the game's menus and events, so you can always get back.
 
 ### Settings
 
-`/xihq` opens **XIHQ Configuration**, with these pages:
+`/xihq` opens **XIHQ Configuration**: categories on the left, each with its pages, a search over every
+setting, and **Reset this page**.
 
-| Page | What's on it |
+| Category | Pages |
 | --- | --- |
-| Chat | The chat window, typing, text size, timestamps, background, saving to files |
-| Chat Colours | A colour for each channel (shared with the game's own font colours) |
-| Chat Tabs | Reset the tabs (edit them by right-clicking a tab) |
-| Camera | Mouselook, collision, battle and dialogue camera, sensitivity, angles, zoom |
-| Keybind | Every key, the layout to start from, turn speed |
-| Hotbars | Which hotbars show, their layout and paging, a set for each job, the lock |
-| Windows | Esc and `-`, targeting, shops / auction house / trading, NPC dialogue and balloons, zone changes, what's on screen, status effects, size, the XIV look |
+| General | XIHQ (windows on or off, Esc and `-`), Server, Add-ons |
+| HUD & Windows | Size, XIV Look, On Screen, Shops & Trade, Zone Changes |
+| Hotbars | Hotbars, Per Job, Pet Bars |
+| Keys & Mouse | Keybinds, Mouse & Cursor, Camera, Camera Feel |
+| Chat | Chat Window, Text, Colours, Tabs, NPC Dialogue |
+| Party & Targeting | Targeting (and target markers), Party List, Names |
+| Quests & Duty List | Duty List |
+| Wiki & Help | Wiki, Help Guide |
+| Updates, Advanced | Updates; the game-code patches and the debug log |
+
+[More](docs/settings.md)
 
 The game's own settings are in **System Configuration** (Esc, then System Configuration).
 
-<!-- screenshot: XIHQ Configuration on the Windows page -->
+<!-- screenshot: XIHQ Configuration, the category list with Keys & Mouse open -->
 
 ## Feature tour
 

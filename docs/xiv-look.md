@@ -4,7 +4,7 @@ Out of the box, XI:HQ draws its windows itself, in XIV's colours and layout. If 
 installed, XI:HQ can import XIV's own interface textures and typefaces from your copy, so its windows,
 bars, hotbars, maps and chat look like XIV's.
 
-<!-- screenshot: XIHQ Configuration, Windows page, the XIV look section and the Theme picker, taken with XIV's look switched off (drawn look only) -->
+<!-- screenshot: XIHQ Configuration, HUD & Windows > XIV Look and the Theme picker, taken with XIV's look switched off (drawn look only) -->
 
 ## Why it's an import
 
@@ -20,7 +20,7 @@ The first time XI:HQ loads, it looks for XIV on this PC (nothing is copied yet) 
 look** or **Not now**, and which theme to start with. The theme is set for the character you're playing.
 Either answer is kept, and it doesn't ask again. Later, or after **Not now**:
 
-1. `/xihq`, then the **Windows** page, down to **XIV look**.
+1. `/xihq`, then **HUD & Windows > XIV Look**.
 2. Press **Import from XIV**.
 3. The import runs in the background while you play. Its progress shows under the button.
 4. When it's done the look changes at once, with no reload. The section then says *Imported from your

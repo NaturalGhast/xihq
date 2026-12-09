@@ -3,11 +3,11 @@
 Every control XI:HQ knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
 the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar slots and jump.
 
-<!-- screenshot: XIHQ Configuration, Keybind page, a key button reading "Press a key..." and the note under the preset -->
+<!-- screenshot: XIHQ Configuration, Keys & Mouse > Keybinds, a key button reading "Press a key..." and the note under the preset -->
 
 ## How to open it
 
-- `/xihq`, then the **Keybind** page.
+- `/xihq`, then **Keys & Mouse > Keybinds**.
 - Or **Esc** (with nothing open or targeted) for the System menu, then **Keybinds**.
 
 ## Default keys
@@ -88,7 +88,7 @@ press to pick a bind does nothing else, in the game or in XI:HQ, until you let i
 
 ## Limits
 
-- Mouse buttons can't be bound here. The mouse is set up on the **Camera** page.
+- Mouse buttons can't be bound here. The mouse is set up in **Keys & Mouse > Mouse & Cursor** and **Camera**.
 - Controller buttons can't be bound. XI:HQ is made for keyboard and mouse; controllers aren't officially
   supported yet.
 - Turn left and Turn right are XI:HQ's own controls. While you steer with the right mouse button, they

@@ -3807,7 +3807,7 @@ test('XIHQ Configuration: the run-through pickers list every macro, search them,
     local ok, err = pcall(function ()
         pets.petJob = function () return 'SMN'; end
         xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
-        xc.show(ui.wm, 'Hotbars');
+        xc.show(ui.wm, 'Pet Bars');
         frames(2);
         _G.lastIds = {};
         click('##xc_petmove');
@@ -4893,7 +4893,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     ui.wm.close('logout');
     local xc = require('modules.ui.windows.xihqconfig');
     xc.show(ui.wm, 'Keybind');
-    eq(xc.PAGES[xc.V.page].name, 'Keybind', 'opened at a page');
+    eq(xc.PAGES[xc.V.page].name, 'Keybinds', 'opened at a page (by its old name)');
     eq(ui.wm.isOpen('xihqconfig'), true, 'XIHQ Configuration open');
     ui.wm.close('xihqconfig');
     -- a slider in steps
@@ -6793,12 +6793,12 @@ test('FFXIV look: XIHQ Configuration shows the switches, the Import button and t
     local realCtx, realExists, realRead = xc.ctx, imp.exists, imp.readFile;
     imp.exists, imp.readFile = function () return true; end, function () return nil; end;
     xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
-    xc.show(ui.wm, 'Windows');
+    xc.show(ui.wm, 'XIV Look');
     _G.lastIds = {};
     frames(2);
     noErrors();
-    eq(_G.lastIds['##xc_xiv_look_' .. tostring(S)], true, "FFXIV's look");
-    eq(_G.lastIds['##xc_xiv_fonts_' .. tostring(S)], true, "FFXIV's typefaces");
+    eq(_G.lastIds['##xc_ui_xiv_look'], true, "FFXIV's look");
+    eq(_G.lastIds['##xc_ui_xiv_fonts'], true, "FFXIV's typefaces");
     eq(_G.lastIds['##xc_xivimport'], true, 'the Import button');
     -- pressing it starts the importer
     local launched;
@@ -7077,7 +7077,7 @@ test('themes: yours made, coloured, renamed and removed; the picker lists them',
     local xc = require('modules.ui.windows.xihqconfig');
     local realCtx = xc.ctx;
     xc.ctx = { settings = { ui = S, chat = {}, camera = {} }, save = function () end };
-    xc.show(ui.wm, 'Windows');
+    xc.show(ui.wm, 'XIV Look');
     _G.lastIds = {};
     xc.V.colour = 'theme_bg';
     frames(2);
@@ -10246,6 +10246,71 @@ test('hotbars: a spell or ability is tinted while your target is beyond its reac
     hb.jobs, game.targetDistance = realJobs, realDist;
     rm.GetSpellRange, rm.GetAbilityRange = realSR, realAR;
     hotbar.reachCache = {};
+end);
+
+test('XIHQ Configuration: every page and a search draw; a greyed row takes no click; Reset this page asks', function ()
+    local xc = require('modules.ui.windows.xihqconfig');
+    local reg = require('modules.ui.settingsreg');
+    local realCtx, realClicked = xc.ctx, imgui.IsItemClicked;
+    local cs = { ui = S, chat = { colors = {} }, camera = { rmb = true, lmb = false }, keys = {}, updates = {},
+        others = {}, jump = {}, wiki = { site = 'classic' }, pad = {} };
+    xc.ctx = { settings = cs, save = function () end };
+    local ok, err = pcall(function ()
+        -- every hand-drawn part the registry names is the window's
+        for _, e in ipairs(reg.ENTRIES) do
+            if type(e.draw) == 'string' then eq(type(xc.CUSTOM[e.draw]), 'function', 'drawn: ' .. e.draw); end
+        end
+        local pages = reg.visible(xc.env());
+        for _, p in ipairs(pages) do
+            xc.rowError = nil;
+            xc.show(ui.wm, p.id);
+            eq(xc.current().id, p.id, 'shown: ' .. p.id);
+            frames(2);
+            noErrors();
+            eq(xc.rowError, nil, p.id);
+        end
+        -- searching: the rows found, drawn in place
+        xc.V.find[1] = 'ring';
+        _G.lastIds = {};
+        frames(2);
+        noErrors();
+        eq(_G.lastIds['##xc_ui_target_ring'], true, 'a row found, to change there');
+        eq(_G.lastIds['##xc_resetpage'], nil, 'no Reset while searching');
+        xc.V.find[1] = '';
+        -- a row that needs another: greyed, and a click doesn't change it
+        xc.show(ui.wm, 'Camera');
+        imgui.IsItemClicked = function (b) return b == 0 and _G.lastButton == '##xc_camera_lmb_free'; end
+        frames(1);
+        imgui.IsItemClicked = realClicked;
+        eq(rawget(cs.camera, 'lmb_free'), nil, 'left button off: Only look around left as it was');
+        cs.camera.lmb = true;
+        imgui.IsItemClicked = function (b) return b == 0 and _G.lastButton == '##xc_camera_lmb_free'; end
+        frames(1);
+        imgui.IsItemClicked = realClicked;
+        eq(rawget(cs.camera, 'lmb_free'), false, 'left button on: it changes');
+        -- Reset this page asks first
+        _G.lastIds = {};
+        frames(1);
+        eq(_G.lastIds['##xc_resetpage'], true, 'Reset this page');
+        imgui.IsItemClicked = function (b) return b == 0 and _G.lastButton == '##xc_resetpage'; end
+        frames(1);
+        imgui.IsItemClicked = realClicked;
+        eq(W.menu ~= nil and W.menu.title:find('Reset', 1, true) ~= nil, true, 'asked');
+        W.menu.items[1][2]();
+        W.menu = nil;
+        eq(cs.camera.lmb_free, true, 'back to its default');
+        -- the category list: a category opens at its first page
+        imgui.IsItemClicked = function (b) return b == 0 and _G.lastButton == '##xcc_chat'; end
+        frames(1);
+        imgui.IsItemClicked = realClicked;
+        eq(xc.current().id, 'chat.window', 'Chat opens at Chat Window');
+    end);
+    imgui.IsItemClicked = realClicked;
+    xc.V.find[1] = '';
+    ui.wm.close('xihqconfig');
+    xc.ctx = realCtx;
+    W.menu = nil;
+    if not ok then error(err, 0); end
 end);
 
 return results;

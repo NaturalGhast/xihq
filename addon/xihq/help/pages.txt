@@ -4,6 +4,7 @@
 README.md
 faq.md
 windows.md
+settings.md
 keybinds.md
 camera-and-jump.md
 hotbars.md

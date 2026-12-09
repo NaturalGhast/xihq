@@ -1,6 +1,9 @@
 --[[
-* XIHQ - XIHQ's own settings in FFXIV's manner (as System Configuration): pages down the left, each a
-* list of rows, a label and its control. Chat, its colours and tabs, the camera, keys, hotbars, windows.
+* XIHQ - XIHQ Configuration: categories down the left (the chosen one open to its pages), a search over every
+* setting, and the page: rows under small headings, a label and its control, "Reset this page" at its top.
+*
+* What is on each page is data: modules/ui/settingsreg.lua (add a setting there, not here). Here: the row
+* helpers, the window, and the parts too particular for a plain row (M.CUSTOM: keybinds, hotbars, themes...).
 *
 * Settings are Ashita T{} tables: read with rawget (a missing field would be one of T's methods).
 * modules/config.lua sets M.ctx = { settings, save, chat, config } and opens this; when XIHQ's windows
@@ -12,18 +15,29 @@ local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local dik   = require('modules.keys.dik');
 local linked = require('modules.ui.linked');
+local reg   = require('modules.ui.settingsreg');
 
-local M = { ctx = nil };
-local V = { page = 1, colour = nil, dirty = false };
+local M = { ctx = nil, reg = reg };
+local V = { page = 1, colour = nil, dirty = false, find = { '' }, cat = nil };
 M.V = V;
 
 local ROW = 34;
-M.TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
-M.STEPS = { { 0, 'Auto (by screen height)' }, { 100, '100%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
+M.TS_FORMATS = reg.TS_FORMATS;
+M.STEPS = reg.STEPS;
+M.CURSOR_SIZES = reg.CURSOR_SIZES;
+M.ON_SCREEN = reg.ON_SCREEN;
+M.PAGES = reg.PAGES;
 
 local function get(t, k) return t and rawget(t, k); end
 local function changed() V.dirty = true; end
 local function saveNow() if M.ctx and M.ctx.save then M.ctx.save(); end end
+
+---What the registry's functions are given.
+local function env()
+    local X = M.ctx or {};
+    return { S = X.settings, save = saveNow, chat = X.chat, config = X.config };
+end
+M.env = env;
 
 -- ---------------------------------------------------------------- controls
 
@@ -59,12 +73,12 @@ function M.slider(id, x, y, w, v, lo, hi, step)
     return v, down;
 end
 
--- A row's label (and its help, on hover over the row). Returns the row's y.
+-- A row's label (and its help, on hover over the row). Returns the row's y. ctx.off: greyed (what it needs is off).
 local function label(ctx, text, help, indent)
     local s = theme.s;
     local y = ctx.y;
-    local lx = ctx.x + (indent and 30 or 12) * s;
-    W.text(ctx.dl, lx, y + 8 * s, text, theme.C.text, 14);
+    local lx = ctx.x + ((indent or ctx.indent) and 30 or 12) * s;
+    W.text(ctx.dl, lx, y + 8 * s, text, ctx.off and theme.C.dim or theme.C.text, 14);
     if help then
         local mx, my = imgui.GetMousePos();
         if type(mx) == 'table' then mx, my = mx.x or mx[1], mx.y or mx[2]; end
@@ -89,7 +103,7 @@ local function note(ctx, text, col)
     ctx.y = ctx.y + 6 * s;
 end
 
----An on / off row. after: called once changed.
+---An on / off row. after: called once changed. (For parts drawn by hand; the registry's rows use M.row.)
 local function toggle(ctx, t, key, text, help, after, indent, defOn)
     local s = theme.s;
     local y = label(ctx, text, help, indent);
@@ -97,7 +111,7 @@ local function toggle(ctx, t, key, text, help, after, indent, defOn)
     if defOn then on = get(t, key) ~= false; else on = get(t, key) == true; end
     imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
     local now = W.toggle('##xc_' .. key .. '_' .. tostring(t), on and 'On' or 'Off', on);
-    if now ~= on then
+    if now ~= on and not ctx.off then
         t[key] = now;
         saveNow();
         if after then after(); end
@@ -110,15 +124,13 @@ local function slider(ctx, t, key, text, help, lo, hi, step, fmt, after)
     local s = theme.s;
     local y = label(ctx, text, help);
     local v = tonumber(get(t, key)) or lo;
-    local nv, held = M.slider('##xc_' .. key .. '_' .. tostring(t), ctx.cx, y + 5 * s, ctx.cw - 110 * s, v, lo, hi, step);
-    -- the default size, held: the HUD follows it live, this window keeps its size until let go
-    if held and key == 'scale' then require('modules.ui.wm').holdSize(); end
-    if nv ~= v then
+    local nv = M.slider('##xc_' .. key .. '_' .. tostring(t), ctx.cx, y + 5 * s, ctx.cw - 110 * s, v, lo, hi, step);
+    if nv ~= v and not ctx.off then
         t[key] = nv;
         changed();
         if after then after(); end
     end
-    W.textRight(ctx.dl, ctx.cx + ctx.cw, y + 8 * s, fmt and fmt(nv) or tostring(nv), theme.C.title, 14, 'number');
+    W.textRight(ctx.dl, ctx.cx + ctx.cw, y + 8 * s, fmt and fmt(nv) or tostring(nv), ctx.off and theme.C.dim or theme.C.title, 14, 'number');
     ctx.y = y + ROW * s;
 end
 
@@ -128,7 +140,7 @@ local function choice(ctx, id, text, help, current, options)
     local y = label(ctx, text, help);
     imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
     local bw = math.min(ctx.cw, 240 * s);
-    if W.button(id, current, bw, 28 * s) then
+    if W.button(id, current, bw, 28 * s, ctx.off) then
         W.openMenu(text, options);
         W.menu.x, W.menu.y = ctx.cx, y + 32 * s;
     end
@@ -149,12 +161,12 @@ local function searchChoice(ctx, id, text, help, current, items, curKey, pick)
 end
 M.searchChoice = searchChoice;
 
----A row with a button on the right (or under the label when wide).
+---A row with a button on the right.
 local function action(ctx, id, text, help, button, fn)
     local s = theme.s;
     local y = label(ctx, text, help);
     imgui.SetCursorScreenPos({ ctx.cx, y + 3 * s });
-    if W.button(id, button, math.min(ctx.cw, 200 * s), 28 * s) then fn(); end
+    if W.button(id, button, math.min(ctx.cw, 200 * s), 28 * s, ctx.off) then fn(); end
     ctx.y = y + ROW * s;
 end
 
@@ -172,63 +184,120 @@ local function modeRow(ctx, which, help)
 end
 M.modeRow = modeRow;
 
-local function pct(v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end
+-- The helpers a custom part (or another module's page) draws with.
+local ROWS = { heading = heading, note = note, toggle = toggle, slider = slider, action = action, choice = choice,
+    searchChoice = searchChoice, label = label, save = saveNow, changed = changed, modeRow = modeRow };
+M.ROWS = ROWS;
 
--- The mouse cursor's size: 0 is Auto (with the HUD), else a percent of that (ui.cursor_size; /xihq cursor size).
-M.CURSOR_SIZES = { { 0, 'Auto' }, { 125, '125%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
+-- ---------------------------------------------------------------- a registry entry's row
 
--- ---------------------------------------------------------------- pages
+local function idOf(e) return '##xc_' .. (e.key or e.label or '?'):gsub('[^%w_]', '_'); end
 
-local function chatPage(ctx)
-    local X = M.ctx;
-    local c, chat = X.settings.chat, X.chat;
-    local function relayout() if chat and chat.relayout then chat.relayout(); end end
-    heading(ctx, 'Chat window');
-    toggle(ctx, c, 'enabled', 'Chat window', "Off: the game's own chat log.");
-    toggle(ctx, c, 'hide_native', "Hide the game's chat log");
-    toggle(ctx, c, 'native_npc', "Keep NPC dialogue in the game's log too", nil, nil, true);
-    toggle(ctx, c, 'use_original', 'Show lines as the game sent them',
-        'Ignores changes other add-ons make to them.');
-    heading(ctx, 'Text');
-    toggle(ctx, c, 'timestamps', 'Timestamps', nil, relayout);
-    local fmts = {};
-    for _, f in ipairs(M.TS_FORMATS) do
-        fmts[#fmts + 1] = { os.date(f), function () c.ts_format = f; saveNow(); relayout(); end };
+local function optionsOf(e, ev)
+    local o = e.options;
+    if type(o) == 'function' then
+        local ok, list = pcall(o, ev);
+        o = ok and list or {};
     end
-    choice(ctx, '##xc_tsfmt', 'Timestamp format', nil, os.date(get(c, 'ts_format') or M.TS_FORMATS[1]), fmts);
-    toggle(ctx, c, 'shadow', 'Text shadow');
-    -- (on unless set off)
-    local xivOn = get(c, 'xiv_font') ~= false;
-    do
-        local s = theme.s;
-        local y = label(ctx, "XIV's typeface", 'Needs the XIV look imported (Windows page).');
-        imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
-        local now = W.toggle('##xc_xivfont', xivOn and 'On' or 'Off', xivOn);
-        if now ~= xivOn then c.xiv_font = now; saveNow(); relayout(); end
-        ctx.y = y + ROW * s;
-    end
-    slider(ctx, c, 'font_size', 'Text size', 'At 1080p.', 9, 32, 1, nil, relayout);
-    toggle(ctx, c, 'auto_scale', 'Grow with the screen resolution', nil, relayout);
-    heading(ctx, 'Background');
-    slider(ctx, c, 'bg_alpha', 'Background', nil, 0, 1, 0.01, pct);
-    slider(ctx, c, 'idle_alpha', 'Background when idle', nil, 0, 1, 0.01, pct);
-    slider(ctx, c, 'fade_after', 'Idle after', nil, 1, 120, 1, function (v) return v .. ' s'; end);
-    heading(ctx, 'Typing');
-    toggle(ctx, c, 'open_space', 'Space starts typing');
-    toggle(ctx, c, 'open_slash', '/ starts typing');
-    toggle(ctx, c, 'open_enter', 'Enter starts typing');
-    toggle(ctx, c, 'stay_open', 'Keep the input line open after sending');
-    toggle(ctx, c, 'log_to_file', 'Save chat to text files', 'Ashita\\chatlogs\\xihq\\<character>\\<date>.txt');
+    return o or {};
 end
 
-local function coloursPage(ctx)
+---Draws one entry of the registry.
+function M.row(ctx, e, ev)
+    local s = theme.s;
+    ev = ev or env();
+    if e.show then
+        local ok, shown = pcall(e.show, ev);
+        if ok and not shown then return; end
+    end
+    local wasOff, wasIndent = ctx.off, ctx.indent;
+    if e.depends ~= nil then
+        ctx.indent = true;
+        ctx.off = wasOff or not reg.enabled(e, ev);
+    end
+    local kind = e.kind;
+    if kind == 'toggle' then
+        local y = label(ctx, e.label, e.tip);
+        local on = reg.value(e, ev) == true;
+        local st = e.states or { 'On', 'Off' };
+        imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
+        local now = W.toggle(idOf(e), on and st[1] or st[2], on);
+        if now ~= on and not ctx.off then
+            if reg.set(e, ev, now) then saveNow(); end
+        end
+        ctx.y = y + ROW * s;
+    elseif kind == 'slider' then
+        local y = label(ctx, e.label, e.tip);
+        local v = reg.value(e, ev);
+        local nv, held = M.slider(idOf(e), ctx.cx, y + 5 * s, ctx.cw - 110 * s, v, e.min, e.max, e.step);
+        -- the default size, held: the HUD follows it live, this window keeps its size until let go
+        if held and e.held and not ctx.off then pcall(e.held, ev); end
+        if nv ~= v and not ctx.off then
+            if reg.set(e, ev, nv) then changed(); end
+        end
+        W.textRight(ctx.dl, ctx.cx + ctx.cw, y + 8 * s, e.fmt and e.fmt(nv) or tostring(nv),
+            ctx.off and theme.C.dim or theme.C.title, 14, 'number');
+        ctx.y = y + ROW * s;
+    elseif kind == 'choice' then
+        local cur = reg.value(e, ev);
+        local name;
+        local opts = {};
+        for _, o in ipairs(optionsOf(e, ev)) do
+            if o[1] == cur then name = o[2]; end
+            opts[#opts + 1] = { o[2], function () if reg.set(e, ev, o[1]) then saveNow(); end end };
+        end
+        if not name then name = e.fmt and e.fmt(cur) or tostring(cur); end
+        choice(ctx, idOf(e), e.label, e.tip, name, opts);
+    elseif kind == 'action' then
+        action(ctx, idOf(e), e.label, e.tip, e.button or e.label, function () pcall(e.run, ev); end);
+    elseif kind == 'note' then
+        local text = e.text;
+        if type(text) == 'function' then local ok, t = pcall(text, ev); text = ok and t or nil; end
+        if text then note(ctx, text); end
+    elseif kind == 'custom' then
+        local fn = e.draw;
+        if type(fn) == 'string' then fn = M.CUSTOM[fn]; end
+        if fn then fn(ctx, ROWS, ev); end
+    end
+    ctx.off, ctx.indent = wasOff, wasIndent;
+end
+
+---Draws a page: its entries under their headings.
+function M.drawPage(ctx, pageId, ev)
+    ev = ev or env();
+    local group;
+    for _, e in ipairs(reg.on(pageId)) do
+        local shown = true;
+        if e.show then local ok, sh = pcall(e.show, ev); shown = not ok or sh; end
+        if shown then
+            if e.group and e.group ~= group then heading(ctx, e.group); end
+            group = e.group or group;
+            local ok, err = pcall(M.row, ctx, e, ev);
+            if not ok then
+                M.rowError = (e.key or e.label or '?') .. ': ' .. tostring(err);   -- (the tests read it)
+                W.text(ctx.dl, ctx.x + 12 * theme.s, ctx.y, tostring(err), theme.C.bad, 13);
+                ctx.y = ctx.y + 24 * theme.s;
+                ctx.off, ctx.indent = nil, nil;
+            end
+        end
+    end
+end
+
+-- ---------------------------------------------------------------- the particular parts (M.CUSTOM)
+
+local C = {};
+M.CUSTOM = C;
+
+function C.modeMovement(ctx) modeRow(ctx, 'movement', "Off: A / D, Q / E and S are the game's. This server may not allow it."); end
+function C.modeCamera(ctx) modeRow(ctx, 'camera', "Off: the game's own camera. This server may not allow it."); end
+
+function C.chatColours(ctx)
     local s, dl = theme.s, ctx.dl;
     local X = M.ctx;
     local c, chat = X.settings.chat, X.chat;
     local channels = require('modules.chat.channels');
     local cols = get(c, 'colors');
     if not cols then c.colors = T and T{} or {}; cols = c.colors; end
-    heading(ctx, 'Chat colours');
     note(ctx, "Shared with the game's font colours.");
     for _, ch in ipairs(channels.order) do
         local info = channels.info[ch];
@@ -261,66 +330,11 @@ local function coloursPage(ctx)
             ctx.y = ctx.y + 6 * s;
         end
     end
-    ctx.y = ctx.y + 6 * s;
-    imgui.SetCursorScreenPos({ ctx.x + 12 * s, ctx.y });
-    if W.button('##xccolreset', 'Reset colours', 160 * s, 28 * s) then
-        c.colors = T and T{} or {};
-        saveNow();
-        if chat and chat.relayout then chat.relayout(); end
-        for _, ch in ipairs(channels.order) do pcall(linked.chatColour, ch, nil); end
-    end
-    ctx.y = ctx.y + 40 * s;
 end
 
-local function tabsPage(ctx)
-    local X = M.ctx;
-    heading(ctx, 'Chat tabs');
-    note(ctx, 'Right-click a tab in the chat window to edit it.');
-    action(ctx, '##xctabsreset', 'Tabs', nil, 'Reset to the defaults', function ()
-        X.settings.chat.tabs_json = '';
-        saveNow();
-        if X.chat and X.chat.settingsChanged then X.chat.settingsChanged(X.settings.chat); end
-    end);
-end
-
-local function cameraPage(ctx)
-    local c = M.ctx.settings.camera;
-    heading(ctx, 'Mouselook');
-    modeRow(ctx, 'camera', "Off: the game's own camera. This server may not allow it.");
-    toggle(ctx, c, 'enabled', 'Mouselook', "Off: the game's own camera.");
-    toggle(ctx, c, 'rmb', 'Hold the right button to turn the camera');
-    toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks.', nil, true);
-    toggle(ctx, c, 'lmb', 'Drag with the left button to turn it', 'A click still targets.');
-    toggle(ctx, c, 'lmb_free', 'Only look around (the character keeps its way)', nil, nil, true);
-    toggle(ctx, c, 'ease_back', 'Ease back behind the character when you move',
-        'Off: the camera stays where you left it.', nil, true);
-    toggle(ctx, c, 'both_run', 'Both buttons run forward');
-    toggle(ctx, c, 'wheel_zoom', 'The wheel zooms');
-    toggle(ctx, c, 'collide', 'Camera collision');
-    toggle(ctx, c, 'block_game', 'Keep the right button from the game', "Stops the game's camera fighting mouselook.");
-    toggle(ctx, c, 'battle_keep', "Keep XIHQ's camera in battle", "Off: the game's battle camera.");
-    toggle(ctx, c, 'event_keep', "Keep XIHQ's camera in NPC dialogues", "Cutscenes use the game's camera.");
-    heading(ctx, 'Feel');
-    slider(ctx, c, 'sensitivity', 'Sensitivity', nil, 0.02, 1.0, 0.01, function (v) return ('%.2f deg/px'):format(v); end);
-    toggle(ctx, c, 'invert_x', 'Invert left / right', "Shared with the game's camera setting.",
-        function () pcall(linked.invert, 'x', rawget(c, 'invert_x') == true); end);
-    toggle(ctx, c, 'invert_y', 'Invert up / down', "Shared with the game's camera setting.",
-        function () pcall(linked.invert, 'y', rawget(c, 'invert_y') == true); end);
-    slider(ctx, c, 'pitch_min', 'Lowest angle', nil, -85, 0, 1, function (v) return v .. ' deg'; end);
-    slider(ctx, c, 'pitch_max', 'Highest angle', nil, 10, 89, 1, function (v) return v .. ' deg'; end);
-    slider(ctx, c, 'zoom_min', 'Closest zoom', nil, 1, 10, 0.1, function (v) return ('%.1f'):format(v); end);
-    slider(ctx, c, 'zoom_max', 'Farthest zoom', nil, 10, 40, 1, function (v) return ('%.0f'):format(v); end);
-    slider(ctx, c, 'height', 'Camera height', nil, -1, 1.5, 0.05, function (v) return ('%+.2f'):format(v); end);
-    slider(ctx, c, 'drag_px', 'Left drag starts after', nil, 2, 30, 1, function (v) return v .. ' px'; end);
-end
-
-local function keysPage(ctx)
-    local s, dl = theme.s, ctx.dl;
-    local k = M.ctx.settings.keys;
+function C.keyPreset(ctx)
     local keys = require('modules.keys.init');
-    heading(ctx, 'Keys');
-    modeRow(ctx, 'movement', "Off: A / D, Q / E and S are the game's. This server may not allow it.");
-    toggle(ctx, k, 'enabled', 'Use these keys', "Off: the game's own keys.", keys.rebuild);
+    local k = M.ctx.settings.keys;
     local preset = keys.PRESETS[get(k, 'preset')] or keys.PRESETS.game;
     local opts = {};
     for _, name in ipairs(keys.PRESET_ORDER) do
@@ -330,12 +344,15 @@ local function keysPage(ctx)
             if name == 'wow' and not gate.allowed('movement') then gate.set('movement', true); end   -- warned
         end };
     end
-    choice(ctx, '##xc_preset', 'Start from', 'Clears your changes.',
-        preset.label, opts);
-    slider(ctx, k, 'turn_rate', 'Turn speed', nil, 60, 360, 1, function (v) return v .. ' deg/s'; end);
+    choice(ctx, '##xc_preset', 'Start from', 'Clears your changes.', preset.label, opts);
+end
+
+function C.keyList(ctx)
+    local s, dl = theme.s, ctx.dl;
+    local k = M.ctx.settings.keys;
+    local keys = require('modules.keys.init');
     note(ctx, 'Click a key, then press the new one. Esc cancels; Backspace clears.');
     if keys.captureNote then note(ctx, keys.captureNote, theme.C.accent); end
-    toggle(ctx, k, 'show_all', 'Show every control');
     local showAll = get(k, 'show_all') == true;
     for _, group in ipairs(keys.GROUPS) do
         heading(ctx, group);
@@ -374,19 +391,14 @@ local function radio(id, cx, cy, on)
     return imgui.IsItemClicked(0);
 end
 
-local function hotbarsPage(ctx)
-    local X = M.ctx;
-    local u = X.settings.ui;
+---The hotbars' table: Show, Paging, Pet, then the layouts.
+function C.hotbarTable(ctx)
     local hb = require('modules.ui.hotbars');
     local wm = require('modules.ui.wm');
+    local pets = require('modules.ui.pethotbar');
     local s = theme.s;
     local dl = ctx.dl;
-    if type(get(u, 'hotbar_opts')) ~= 'table' then u.hotbar_opts = {}; end
-    local o = get(u, 'hotbar_opts');
-
-    heading(ctx, 'Hotbars');
     note(ctx, 'Paging: arrows to flip through the hotbar sets.');
-    -- the table: Show, Paging, then the layouts
     local showX = ctx.x + 130 * s;
     local pageX = showX + 62 * s;
     local petX = pageX + 70 * s;   -- Pet: the bar follows your pet (modules/ui/pethotbar.lua)
@@ -396,7 +408,6 @@ local function hotbarsPage(ctx)
     W.textCentre(dl, showX + 8 * s, y + 4 * s, 'Show', theme.C.dim, 13);
     W.textCentre(dl, pageX + 8 * s, y + 4 * s, 'Paging', theme.C.dim, 13);
     W.textCentre(dl, petX + 8 * s, y + 4 * s, 'Pet', theme.C.dim, 13);
-    local pets = require('modules.ui.pethotbar');
     for k, c in ipairs(hb.LAYOUTS) do
         W.textCentre(dl, col0 + (k - 0.5) * colW, y + 4 * s, hb.layoutName(c), theme.C.dim, 13);
     end
@@ -436,34 +447,28 @@ local function hotbarsPage(ctx)
         y = y + ROW * s;
     end
     ctx.y = y + 10 * s;
+end
 
-    heading(ctx, 'Per job');
-    toggle(ctx, o, 'per_job', 'A set for each job and support job',
-        'Off: one set for every job.',
-        nil, nil, true);
-    if get(o, 'per_job') ~= false then
-        toggle(ctx, o, 'split', 'Support job actions follow the support job',
-            'Actions only your support job has stay with it.',
-            function () hb.convert(get(o, 'split') == true); saveNow(); end, true);
-        local now = hb.showing();
-        note(ctx, now and ('Showing: ' .. now) or 'Showing: one set (no job yet).', theme.C.title);
-        local others = {};
-        for _, name in ipairs(hb.pairs()) do
-            others[#others + 1] = { name:gsub('_none$', '/-'):gsub('_', '/'), function () hb.copyFrom(name); end };
-        end
-        if #others > 0 then
-            choice(ctx, '##xc_hbcopy', 'Copy from', nil, 'Choose a set', others);
-        end
+---The set showing now, and another's to copy (per job).
+function C.hotbarSets(ctx)
+    local hb = require('modules.ui.hotbars');
+    if ctx.off then return; end
+    local now = hb.showing();
+    note(ctx, now and ('Showing: ' .. now) or 'Showing: one set (no job yet).', theme.C.title);
+    local others = {};
+    for _, name in ipairs(hb.pairs()) do
+        others[#others + 1] = { name:gsub('_none$', '/-'):gsub('_', '/'), function () hb.copyFrom(name); end };
     end
-    action(ctx, '##xc_hbclear', 'Clear', nil, 'Clear these hotbars', function ()
-        W.openMenu('Clear these hotbars?', { { 'Clear them', function () hb.clear(); end }, { 'Cancel', function () end } });
-    end);
-    action(ctx, '##xc_hbxiui', 'From XIUI', 'Your XIUI hotbars, for every job.', 'Import', function ()
-        require('modules.ui.xiuiimport').open();
-    end);
+    if #others > 0 then
+        choice(ctx, '##xc_hbcopy', 'Copy from', nil, 'Choose a set', others);
+    end
+end
 
-    heading(ctx, 'Pet bars');
-    note(ctx, 'Bars marked Pet follow your pet: each pet keeps its own.');
+function C.petBars(ctx)
+    local hb = require('modules.ui.hotbars');
+    local wm = require('modules.ui.wm');
+    local pets = require('modules.ui.pethotbar');
+    note(ctx, 'Bars marked Pet (Hotbars page) follow your pet: each pet keeps its own.');
     local petNow = pets.showing();
     note(ctx, petNow and ('Showing: ' .. petNow) or 'Showing: nothing (no pet job).', theme.C.title);
     local NOPET = { summons = 'Summon list', dim = 'Last pet, dimmed', hide = 'Hide' };
@@ -493,15 +498,15 @@ local function hotbarsPage(ctx)
     if petJob == 'SMN' or petJob == 'BST' then
         local ml, game = require('modules.ui.macrolang'), require('modules.ui.game');
         local function macroChoice(id, text, help, what)
-            local cur = ml.through(petJob, what);
-            local m = cur and game.macro(cur);
+            local cur2 = ml.through(petJob, what);
+            local m = cur2 and game.macro(cur2);
             local items = { { key = 'none', label = 'None', pin = true } };
             for _, mm in ipairs(game.macroList()) do
                 local okB, bad = pcall(ml.blocking, mm.text, mm.id);
                 items[#items + 1] = { key = mm.id, label = mm.name, note = (okB and bad) and "won't run" or nil };
             end
-            searchChoice(ctx, id, text, help, m and ((m.name ~= '' and m.name) or ('Macro ' .. cur)) or 'None', items,
-                m and cur or 'none', function (k) ml.setThrough(petJob, what, k ~= 'none' and k or nil); end);
+            searchChoice(ctx, id, text, help, m and ((m.name ~= '' and m.name) or ('Macro ' .. cur2)) or 'None', items,
+                m and cur2 or 'none', function (k) ml.setThrough(petJob, what, k ~= 'none' and k or nil); end);
         end
         macroChoice('##xc_petmove', ('%s moves run through'):format(petJob == 'SMN' and 'Blood Pact' or 'Ready'),
             'A macro of yours, with the move as $1.', 'move');
@@ -517,155 +522,24 @@ local function hotbarsPage(ctx)
             W.openMenu('Reset this pet bar?', { { 'Reset it', function () pets.reset(); end }, { 'Cancel', function () end } });
         end);
     end
-
-    heading(ctx, 'Look');
-    toggle(ctx, o, 'hide_empty', 'Hide empty slots', 'Shown while dragging.');
-    toggle(ctx, o, 'numbers', 'Show hotbar numbers');
-    toggle(ctx, o, 'skillchains', 'Light up skillchains and magic bursts', nil, nil, nil, true);
-    toggle(ctx, u, 'lock', 'Lock hotbars');
 end
 
--- What can be shown or hidden on the Windows page (the hotbars have their own page).
-M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'castbar', 'Cast bar' }, { 'target', 'Target' },
-    { 'targetcast', "Target's cast bar" }, { 'party', 'Party list' }, { 'menubar', 'Menu bar' }, { 'minimap', 'Minimap' } };
-
-local function windowsPage(ctx)
-    local s = theme.s;
-    local X = M.ctx;
-    local u = X.settings.ui;
-    local cfg = X.config;
-    local function uiChanged() if cfg and cfg.uiChanged then cfg.uiChanged(); end end
-    heading(ctx, "XIHQ's windows");
-    toggle(ctx, u, 'enabled', "XIHQ's windows",
-        "Off: the game's own menus and HUD.", uiChanged);
-    toggle(ctx, u, 'esc_menu', 'Esc opens the System menu',
-        'When nothing is open or targeted.');
-    toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: the game's main menu.", uiChanged);
-    toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', 'Nearest first.', uiChanged);
-    toggle(ctx, u, 'click_target', 'Click someone to target them', nil, uiChanged);
-    toggle(ctx, u, 'click_self', 'Click to target self', 'Off: the click goes to whoever is behind you. The party list and F1 still do.');
-    local function ownChanged() pcall(function () require('modules.ui.init').ownWindows(u); end); end
-    toggle(ctx, u, 'own_shop', "Shops in XIHQ's window", nil, ownChanged, nil, true);
-    toggle(ctx, u, 'own_auction', "Auction House in XIHQ's window", nil, ownChanged, nil, true);
-    toggle(ctx, u, 'own_trade', "Trading in XIHQ's window", nil, ownChanged, nil, true);
-    toggle(ctx, u, 'loot_open', 'Open the Treasure Pool on a drop', 'Off: it stays folded.', nil, nil, true);
-    slider(ctx, require('modules.ui.journal').duty(), 'quests', 'Quests in the Duty List', nil, 0, 5, 1);
-    toggle(ctx, require('modules.ui.journal').duty(), 'details', 'Duty List details', 'Off: names only.', nil, nil, true);
-    toggle(ctx, u, 'talk', 'NPC dialogue in its own box');
-    toggle(ctx, u, 'balloons', 'Speech balloons over heads',
-        'NPCs, trusts and pets, outside events.', nil, nil, true);
-    toggle(ctx, u, 'balloons_players', "Players' say, shout and yell in balloons", 'Yours too.', nil, true, true);
-    toggle(ctx, u, 'battle_talk', 'Enemies speak in the BattleTalk window',
-        'Off: in balloons.', nil, nil, true);
-    toggle(ctx, u, 'talk_styles', 'Shouts and thoughts in their own styles',
-        'Off: every line plain.', nil, nil, true);
-    toggle(ctx, u, 'hide_in_events', 'Hide during events and cutscenes');
-    heading(ctx, 'Names over heads');
-    local OWN = { { 'always', 'Shown' }, { 'cutscenes', 'Hidden in cutscenes' }, { 'never', 'Hidden' } };
-    local ownNow, ownOpts = OWN[1][2], {};
-    for _, o in ipairs(OWN) do
-        if get(u, 'own_name') == o[1] then ownNow = o[2]; end
-        ownOpts[#ownOpts + 1] = { o[2], function () u.own_name = o[1]; saveNow(); end };
-    end
-    choice(ctx, '##xc_ownname', 'Your name', nil, ownNow, ownOpts);
-    toggle(ctx, u, 'cutscene_names', "Others' names in cutscenes", 'NPCs, players and pets.', nil, nil, true);
-    heading(ctx, 'Zone changes');
-    toggle(ctx, u, 'zone_fade', 'Fade out while changing zones', nil, nil, nil, true);
-    toggle(ctx, u, 'zone_title', 'Zone name while loading', nil, nil, nil, true);
-    if get(u, 'zone_title') ~= false then
-        slider(ctx, u, 'zone_title_after', 'Stays once in', nil, 0, 10, 0.5,
-            function (v) return ('%.1f s'):format(v); end);
-    end
-    heading(ctx, 'Target markers');
-    toggle(ctx, u, 'target_arrow', 'Target arrow', 'Over the target\'s head.', nil, nil, true);
-    toggle(ctx, u, 'target_ring', 'Target ring', 'On the ground round the target. Shows through walls.', nil, nil, true);
-    toggle(ctx, u, 'target_self_ring', 'Ring under yourself');
-    slider(ctx, u, 'target_mark_size', 'Marker size', nil, 0.5, 2, 0.1,
-        function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
-    slider(ctx, u, 'target_mark_alpha', 'Marker opacity', nil, 0.1, 1, 0.05,
-        function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
-    heading(ctx, 'On screen');
-    toggle(ctx, u, 'native_hud', "Show the game's own HUD",
-        "Off: hidden where XIHQ has its own.");
-    local wm = require('modules.ui.wm');
-    for _, it in ipairs(M.ON_SCREEN) do
-        local y = label(ctx, it[2]);
-        local on = wm.isOpen(it[1]);
-        imgui.SetCursorScreenPos({ ctx.cx, y + 5 * s });
-        local now = W.toggle('##xc_show_' .. it[1], on and 'Shown' or 'Hidden', on);
-        if now ~= on then
-            if now then wm.open(it[1]); else wm.close(it[1]); end
-            saveNow();
-        end
-        ctx.y = y + ROW * s;
-    end
-    heading(ctx, 'Status effects');
-    toggle(ctx, u, 'status_mine_only', 'Target: only yours');
-    toggle(ctx, u, 'party_status_mine_only', 'Party list: only yours');
-    heading(ctx, 'Tick timers');
-    toggle(ctx, u, 'tick_rest', 'Resting', 'A ring left of the bars.', nil, nil, true);
-    toggle(ctx, u, 'tick_regen', 'Regen', 'On the HP bar.', nil, nil, true);
-    toggle(ctx, u, 'tick_refresh', 'Refresh', 'On the MP bar.', nil, nil, true);
-    toggle(ctx, u, 'tick_regain', 'Regain', 'On the TP bar.', nil, nil, true);
-    heading(ctx, 'Party list');
-    toggle(ctx, u, 'party_pet', 'Pets', "Under their owners. Yours with its ability timers.", nil, nil, true);
-    toggle(ctx, u, 'party_solo_pet', 'Solo with a pet', 'Show the list when alone with your pet out.', nil, nil, true);
-    local pmode, pcur, popts = get(u, 'party_names') or 'full', nil, {};
-    for _, m in ipairs(require('modules.ui.windows.hud').NAME_MODES) do
-        if m[1] == pmode then pcur = m[2]; end
-        popts[#popts + 1] = { m[2], function () u.party_names = m[1]; saveNow(); end };
-    end
-    choice(ctx, '##xc_pnames', 'Names', nil, pcur or popts[1][1], popts);
-    heading(ctx, 'Size');
-    local cur = tonumber(get(u, 'base_step')) or 0;
-    local curName = M.STEPS[1][2];
-    local opts = {};
-    for _, st in ipairs(M.STEPS) do
-        if st[1] == cur then curName = st[2]; end
-        opts[#opts + 1] = { st[2], function () u.base_step = st[1]; saveNow(); end };
-    end
-    choice(ctx, '##xc_base', 'Base size', 'Auto: 100% at 1080p, 200% at 4K.',
-        curName, opts);
-    slider(ctx, u, 'scale', 'Default size', 'For anything not sized in HUD Layout.', 0.6, 1.6, 0.05,
-        function (v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end);
-    local csz = tonumber(get(u, 'cursor_size')) or 0;
-    local cname, copts = nil, {};
-    for _, c in ipairs(M.CURSOR_SIZES) do
-        if c[1] == csz then cname = c[2]; end
-        copts[#copts + 1] = { c[2], function () u.cursor_size = c[1]; saveNow(); end };
-    end
-    choice(ctx, '##xc_cursize', 'Mouse cursor', 'Auto: sized with the HUD.',
-        cname or ('%d%%'):format(csz), copts);
-    toggle(ctx, u, 'game_cursor', "Game's cursor", "The game's own mouse cursor instead of XI:HQ's (for cursor mods).");
-    toggle(ctx, u, 'hover_cursor', 'Hover cursors', 'Talk, interact and attack cursors over NPCs and enemies.',
-        nil, nil, true);
-    action(ctx, '##xc_hudall', 'HUD sizes', 'Clears sizes set in HUD Layout.',
-        'Apply to every HUD element', function ()
-            for _, st in pairs(get(u, 'windows') or {}) do if type(st) == 'table' then st.size = nil; end end
-            saveNow();
-        end);
-    action(ctx, '##xc_hudlayout', 'HUD Layout', nil,
-        'Open HUD Layout', function () require('modules.ui.hudlayout').open(); end);
-    M.lookSection(ctx, u);
-end
-
----The FFXIV look: switching it and its typefaces, and importing them from your own FFXIV client.
-function M.lookSection(ctx, u)
-    local s = theme.s;
-    local imp = require('modules.ui.xivimport');
-    heading(ctx, 'XIV look');
+function C.lookStatus(ctx)
     if theme.imported then
         note(ctx, 'Imported from your XIV client.', { 0.55, 0.85, 0.45 });
     else
         note(ctx, 'Not imported.', theme.C.orange);
     end
-    toggle(ctx, u, 'xiv_look', "XIV's look",
-        "Off: XIHQ's drawn look.",
-        function () theme.useLook(get(u, 'xiv_look') ~= false); end, nil, true);
-    toggle(ctx, u, 'xiv_fonts', "XIV's typefaces",
-        'Off: the system font.',
-        nil, nil, true);
-    M.themeRows(ctx, u);
+end
+
+function C.themePicker(ctx) M.themeRows(ctx, M.ctx.settings.ui); end
+function C.myThemes(ctx) M.myThemeRows(ctx, M.ctx.settings.ui); end
+
+---Importing XIV's look from your own XIV client, and where it is.
+function C.xivImport(ctx)
+    local s = theme.s;
+    local u = M.ctx.settings.ui;
+    local imp = require('modules.ui.xivimport');
     local text, enabled, line = imp.view(theme.imported);
     local y = label(ctx, theme.imported and 'Import again' or 'Import',
         'Copies them from your own XIV install.');
@@ -688,7 +562,6 @@ function M.lookSection(ctx, u)
         local cols = { dim = theme.C.dim, good = { 0.55, 0.85, 0.45 }, bad = theme.C.bad };
         note(ctx, line[1], cols[line[2]]);
     end
-    M.myThemeRows(ctx, u);
 end
 
 ---The theme picker: FFXIV's themes and yours.
@@ -714,7 +587,6 @@ end
 function M.myThemeRows(ctx, u)
     local s, dl = theme.s, ctx.dl;
     local themes = require('modules.ui.themes');
-    heading(ctx, 'Your themes');
     action(ctx, '##xc_themenew', 'New theme',
         'Starts from the chosen theme.',
         'Make one', function ()
@@ -793,79 +665,187 @@ function M.myThemeRows(ctx, u)
     note(ctx, ('Own pictures: PNGs named as in xiv\\tex, in Ashita\\config\\addons\\xihq\\themes\\%s\\. Then /addon reload xihq.'):format(mine.name));
 end
 
-M.PAGES = {
-    { name = 'Chat', draw = chatPage },
-    { name = 'Chat Colours', draw = coloursPage },
-    { name = 'Chat Tabs', draw = tabsPage },
-    { name = 'Camera', draw = cameraPage },
-    { name = 'Keybind', draw = keysPage },
-    { name = 'Hotbars', draw = hotbarsPage },
-    { name = 'Windows', draw = windowsPage },
-    { name = 'Server', draw = function (ctx)
-          require('modules.ui.serverpage').draw(ctx, { heading = heading, note = note, action = action, choice = choice });
-      end },
-    { name = 'Updates', mark = function () return require('modules.ui.updatespage').mark(); end,
-      draw = function (ctx)
-          require('modules.ui.updatespage').draw(ctx, { heading = heading, note = note, toggle = toggle, action = action },
-              rawget(M.ctx.settings, 'updates') or {});
-      end },
-    { name = 'Wiki', draw = function (ctx)
-          require('modules.ui.wikipage').draw(ctx, { heading = heading, note = note, toggle = toggle, action = action,
-              choice = choice, label = label, save = saveNow }, rawget(M.ctx.settings, 'wiki') or {});
-      end },
-};
+-- ---------------------------------------------------------------- choosing a page
 
----Opens at a page (by name), or where it was.
+local function pageIndex(id)
+    for n, p in ipairs(M.PAGES) do if p.id == id then return n; end end
+    return nil;
+end
+
+---Goes to a page by id (from search, or the list).
+function M.go(id)
+    local n = pageIndex(id);
+    if n then V.page, V.colour, V.cat = n, nil, M.PAGES[n].cat; end
+end
+
+---Opens at a page (its id, its name, 'Category/Page', or an old name such as 'Keybind'), or where it was.
 function M.show(wm, page)
     if page then
-        for n, p in ipairs(M.PAGES) do if p.name == page then V.page = n; V.colour = nil; end end
+        local id = reg.find(page);
+        if id then M.go(id); V.find[1] = ''; end
     end
     wm.open(M.def.id);
 end
 
--- ---------------------------------------------------------------- window
+---The page shown now (its registry entry).
+function M.current() return M.PAGES[V.page] or M.PAGES[1]; end
+
+---Whether a page has anything "Reset this page" would put back.
+local function resettable(pageId)
+    for _, e in ipairs(reg.on(pageId)) do
+        if e.reset ~= false and (type(e.reset) == 'function'
+            or (e.default ~= nil and (e.kind == 'toggle' or e.kind == 'slider' or e.kind == 'choice'))) then
+            return true;
+        end
+    end
+    return false;
+end
+M.resettable = resettable;
+
+-- ---------------------------------------------------------------- the window
+
+local NAV_ROW = 28;
+
+-- The list on the left: each category; the chosen one's pages under it.
+local function drawNav(x, y, w, h, pages, cats, searching)
+    local s = theme.s;
+    imgui.SetCursorScreenPos({ x, y });
+    if imgui.BeginChild('##xcnav', { w, h }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+        local dl = imgui.GetWindowDrawList();
+        local lx, cy = imgui.GetCursorScreenPos();
+        local cur = M.current();
+        local open = V.cat or cur.cat;
+        local function row(id, text, x0, chosen, bold, mark)
+            imgui.SetCursorScreenPos({ x0, cy });
+            local rw = lx + w - x0 - 8 * s;
+            local _, _, hover = W.hit(id, rw, NAV_ROW * s);
+            if chosen then
+                if not theme.piece(dl, theme.P.rowSelect, x0, cy, x0 + rw, cy + NAV_ROW * s) then
+                    dl:AddRectFilled({ x0, cy }, { x0 + rw, cy + NAV_ROW * s }, theme.u32(theme.C.select), 4 * s);
+                end
+            elseif hover then
+                if not theme.piece(dl, theme.P.rowHover, x0, cy, x0 + rw, cy + NAV_ROW * s) then
+                    dl:AddRectFilled({ x0, cy }, { x0 + rw, cy + NAV_ROW * s }, theme.u32(theme.C.hover), 4 * s);
+                end
+            end
+            W.text(dl, x0 + 10 * s, cy + 5 * s, text, chosen and theme.C.title or (bold and theme.C.head or theme.C.text), 15);
+            if mark then dl:AddCircleFilled({ x0 + rw - 12 * s, cy + NAV_ROW * s / 2 }, 4 * s, theme.u32(theme.C.good)); end
+            local clicked = imgui.IsItemClicked(0);
+            cy = cy + NAV_ROW * s;
+            return clicked;
+        end
+        for _, c in ipairs(cats) do
+            local mine = {};
+            for _, p in ipairs(pages) do if p.cat == c.id then mine[#mine + 1] = p; end end
+            local single = #mine == 1;
+            local marked = false;
+            for _, p in ipairs(mine) do if p.mark and p.mark() then marked = true; end end
+            if row('##xcc_' .. c.id, c.name, lx, not searching and single and cur.id == mine[1].id, not single, marked) then
+                V.find[1] = '';
+                if not single and open == c.id and cur.cat == c.id then V.cat = '';   -- folded
+                else M.go(mine[1].id); end
+            end
+            if not single and open == c.id then
+                for _, p in ipairs(mine) do
+                    if row('##xcp_' .. p.id, p.name, lx + 14 * s, not searching and cur.id == p.id, false, p.mark and p.mark()) then
+                        V.find[1] = '';
+                        M.go(p.id);
+                    end
+                end
+            end
+        end
+        W.reach(lx, cy);
+        imgui.Dummy({ 1, 1 });
+    end
+    imgui.EndChild();
+end
+
+-- The search's results: each match drawn as its row, under its page's name; a part too big to show, a Go button.
+local function drawFound(ctx, ev)
+    local s = theme.s;
+    local found = reg.search(V.find[1], ev);
+    if #found == 0 then
+        note(ctx, 'Nothing found.');
+        return;
+    end
+    local pageNow;
+    for _, e in ipairs(found) do
+        local p = reg.page(e.page);
+        if e.page ~= pageNow then
+            pageNow = e.page;
+            local c = reg.category(p.cat);
+            heading(ctx, (c and c.name ~= p.name) and (c.name .. ' > ' .. p.name) or p.name);
+        end
+        if e.kind == 'custom' then
+            action(ctx, '##xcgo_' .. (e.label or e.page):gsub('[^%w]', '_'), e.label or p.name, nil, 'Go to page',
+                function () V.find[1] = ''; M.go(e.page); end);
+        else
+            local ok, err = pcall(M.row, ctx, e, ev);
+            if not ok then
+                M.rowError = (e.key or e.label or '?') .. ': ' .. tostring(err);
+                W.text(ctx.dl, ctx.x, ctx.y, tostring(err), theme.C.bad, 13);
+                ctx.y = ctx.y + 24 * s;
+            end
+        end
+    end
+end
 
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     local x, y = win.x, win.y + 6 * s;
     local h = win.y + win.h - y - 4 * s;
-    local lw = 200 * s;
+    local lw = 210 * s;
+    local ev = env();
+    local pages, cats = reg.visible(ev);
+    -- the page shown must be one that's there
+    local cur = M.current();
+    local here = false;
+    for _, p in ipairs(pages) do if p.id == cur.id then here = true; end end
+    if not here and pages[1] then M.go(pages[1].id); cur = M.current(); end
 
-    local cy = W.headingAt(dl, x, y, lw, 'xihq', 'diamond');
-    for n, p in ipairs(M.PAGES) do
-        imgui.SetCursorScreenPos({ x, cy });
-        local _, _, hover = W.hit('##xcp' .. n, lw, 30 * s);
-        local chosen = V.page == n;
-        if chosen then
-            if not theme.piece(dl, theme.P.rowSelect, x, cy, x + lw, cy + 30 * s) then
-                dl:AddRectFilled({ x, cy }, { x + lw, cy + 30 * s }, theme.u32(theme.C.select), 4 * s);
-            end
-        elseif hover then
-            if not theme.piece(dl, theme.P.rowHover, x, cy, x + lw, cy + 30 * s) then
-                dl:AddRectFilled({ x, cy }, { x + lw, cy + 30 * s }, theme.u32(theme.C.hover), 4 * s);
-            end
-        end
-        W.text(dl, x + 12 * s, cy + 6 * s, p.name, chosen and theme.C.title or theme.C.text, 15);
-        if p.mark and p.mark() then dl:AddCircleFilled({ x + lw - 16 * s, cy + 15 * s }, 4 * s, theme.u32(theme.C.good)); end
-        if imgui.IsItemClicked(0) then V.page = n; V.colour = nil; end
-        cy = cy + 30 * s;
-    end
+    -- search, over the list
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.PushItemWidth(lw - 8 * s);
+    imgui.InputTextWithHint('##xc_find', 'Search settings', V.find, 48);
+    imgui.PopItemWidth();
+    local searching = (reg.plain(V.find[1]):gsub('%s', '')) ~= '';
+    local navY = y + 34 * s;
+    drawNav(x, navY, lw, y + h - navY, pages, cats, searching);
 
-    local px = x + lw + 16 * s;
+    local px = x + lw + 12 * s;
     local pw = x + win.w - px;
     panel(dl, px, y, px + pw, y + h);
-    imgui.SetCursorScreenPos({ px + 8 * s, y + 8 * s });
-    if imgui.BeginChild('##xcpage', { pw - 16 * s, h - 16 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
+    -- the page's name, and Reset this page
+    local titleH = 38 * s;
+    local title = 'Search';
+    if not searching then
+        local cat = reg.category(cur.cat);
+        title = (cat and cat.name ~= cur.name) and (cat.name .. ' > ' .. cur.name) or cur.name;
+    end
+    W.text(dl, px + 14 * s, y + 9 * s, title, theme.C.title, 17);
+    if not searching and resettable(cur.id) then
+        local bw = 150 * s;
+        imgui.SetCursorScreenPos({ px + pw - bw - 10 * s, y + 6 * s });
+        if W.button('##xc_resetpage', 'Reset this page', bw, 26 * s) then
+            local id, name = cur.id, cur.name;
+            W.openMenu('Reset ' .. name .. ' to its defaults?', {
+                { 'Reset', function () reg.reset(id, env()); V.xivDir, V.themeName = nil, nil; saveNow(); end },
+                { 'Cancel', function () end } });
+        end
+    end
+    imgui.SetCursorScreenPos({ px + 8 * s, y + titleH });
+    if imgui.BeginChild('##xcpage', { pw - 16 * s, h - titleH - 8 * s }, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground) then
         local cdl = imgui.GetWindowDrawList();
         local lx, ly = imgui.GetCursorScreenPos();
         local w = pw - 30 * s;
         local ctx = { dl = cdl, x = lx, y = ly, w = w, cx = lx + w * 0.52, cw = w * 0.48 - 8 * s };
         if not M.ctx or not M.ctx.settings then
             note(ctx, "XIHQ's settings aren't loaded.");
+        elseif searching then
+            drawFound(ctx, ev);
         else
-            local ok, err = pcall(M.PAGES[V.page].draw, ctx);
-            if not ok then W.text(cdl, lx, ctx.y, tostring(err), theme.C.bad, 13); ctx.y = ctx.y + 40 * s; end
+            M.drawPage(ctx, cur.id, ev);
         end
         W.reach(lx, ctx.y);
         imgui.Dummy({ 1, 1 });
@@ -875,6 +855,6 @@ local function draw(win)
     if V.dirty and not imgui.IsMouseDown(0) then V.dirty = false; saveNow(); end
 end
 
-M.def = { id = 'xihqconfig', title = 'XIHQ Configuration', w = 860, h = 640, x = 0.24, y = 0.12, draw = draw };
+M.def = { id = 'xihqconfig', title = 'XIHQ Configuration', w = 900, h = 660, x = 0.24, y = 0.12, draw = draw };
 
 return M;

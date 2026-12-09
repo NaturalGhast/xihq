@@ -30,7 +30,7 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 
 ### Camera settings
 
-`/xihq`, the **Camera** page. Each has a tooltip.
+`/xihq`, **Keys & Mouse > Camera** and **Camera Feel**. Each has a tooltip.
 
 | Setting | Does |
 | --- | --- |
@@ -78,8 +78,8 @@ XI:HQ too for it to look right.
 On a server other than an XI: Forever Offline world (the same check the jump makes), **movement mode**
 (A / D turn, Q / E strafe, S backs up) and **camera mode** (mouselook, camera height, the lock-on and
 its framing) start off: the game's own keys, camera and lock-on (H). The first time XI:HQ is on there,
-it asks whether to turn them on; later, use *Camera mode* (Settings > Camera), *Movement mode*
-(Settings > Keys) or `/xihq controls`. Turning one on shows this warning first:
+it asks whether to turn them on; later, use *Camera mode* (Settings > Keys & Mouse > Camera), *Movement mode*
+(Settings > Keys & Mouse > Keybinds) or `/xihq controls`. Turning one on shows this warning first:
 
 > This server may not allow these controls. Using them could lead to action against your account. You
 > use them at your own risk; XI:HQ and its author accept no liability.

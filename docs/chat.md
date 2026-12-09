@@ -67,7 +67,7 @@ You start with four tabs:
 **Change a tab**
 - Right-click it: type a **Name**, tick or untick channels, **Move left** / **Move right**,
   **Split into window**, or **Remove tab**.
-- Settings, **Chat Tabs** page: **Reset to the defaults** brings back the four tabs above.
+- Settings, **Chat > Tabs**: **Reset to the defaults** brings back the four tabs above.
 
 **Act on a line**
 - Hover over an item's name in a line (a `{link}`, or "You obtain a Potion.") to see its tooltip.

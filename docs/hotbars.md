@@ -26,7 +26,7 @@ them. They page through sets, keep a set for each job, and lock so nothing is dr
 
 ## Setting them up
 
-`/xihq`, then the **Hotbars** page. Each hotbar has a row:
+`/xihq`, then **Hotbars > Hotbars**. Each hotbar has a row:
 
 - **Show**: turns the hotbar on or off. Hotbars 1 and 2 are on to start.
 - **Paging**: see [Pages](#pages).
@@ -56,7 +56,7 @@ the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Defa
 **Use a slot**
 - Click it, or press its key. The first ten slots of hotbar 1 are on **1** to **0**, of hotbar 2 on
   **Shift+1** to **0**, of hotbar 3 on **Ctrl+1** to **0**. Every other slot has no key until you give it
-  one on the **Keybind** page (*Hotbars* group).
+  one in **Keys & Mouse > Keybinds** (*Hotbars* group).
 
 **Remove or move a slot**
 - Drag it off the bar to remove it, or onto another slot to move it.
@@ -108,7 +108,7 @@ anything else, your main job.
 ## Bring over your XIUI hotbars
 
 If you played with XIUI, XI:HQ can copy its hotbars over. The first time a character with XIUI hotbars
-loads in, XI:HQ offers it once. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`.
+loads in, XI:HQ offers it once. Later: **Settings > Hotbars > Hotbars > From XIUI**, or `/xihq import xiui`.
 
 - Every job and support job XIUI has bars for comes over to that job pair's set, bar for bar. A bar XIUI
   keeps for any support job fills your other sets for that job too.

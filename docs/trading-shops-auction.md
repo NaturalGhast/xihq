@@ -89,7 +89,7 @@ From **Social**, **Bazaar** on the [Main Menu](windows.md#the-main-menu):
 
 ## Turning them off
 
-On the **Windows** page of `/xihq`:
+In **HUD & Windows > Shops & Trade** of `/xihq`:
 - **Shops in XIHQ's window**
 - **Auction House in XIHQ's window**
 - **Trading in XIHQ's window** (trades with players)

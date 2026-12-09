@@ -26,7 +26,7 @@ anywhere.
 | Any other address | LandSandBoat (the defaults most private servers run) |
 | No `--server` (the live game, through PlayOnline) | Retail-like |
 
-To pick other rules, open Settings, then **Server**, or type `/xihq server <name>`. The choice is kept for
+To pick other rules, open Settings, then **General > Server**, or type `/xihq server <name>`. The choice is kept for
 that server. **Auto** goes back to the detected rules.
 
 | Profile | Changes |

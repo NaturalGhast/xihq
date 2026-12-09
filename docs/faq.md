@@ -27,7 +27,7 @@ It's built for XI: Forever Offline. On another server it loads, but two things s
 - **Camera mode**: mouselook, camera height, XI:HQ's lock-on.
 
 You get the game's own keys, camera and lock-on until you turn them on. XI:HQ asks the first time it's on
-there; later, use *Movement mode* (Settings, Keys), *Camera mode* (Settings, Camera) or
+there; later, use *Movement mode* (Settings, Keys & Mouse > Keybinds), *Camera mode* (Settings, Keys & Mouse > Camera) or
 `/xihq controls`. Turning one on shows a warning first: the server may not allow these controls, and
 using them could lead to action against your account. You use them at your own risk. The answer is kept
 per character.
@@ -57,7 +57,7 @@ More, and how to write rules for your server: [Playing on another server](server
 You need XIV installed on the same PC. The first time XI:HQ loads, it looks for XIV and offers
 **Import XIV look**, with a theme to start with. Press it, and you're done. Chose **Not now**? Then:
 
-1. `/xihq`, the **Windows** page, down to **XIV look**.
+1. `/xihq`, **HUD & Windows > XIV Look**.
 2. Press **Import from XIV**. It runs in the background; the look changes when it's done.
 
 The importer finds XIV by itself. If it can't, type the folder XIV is installed in under **XIV folder**
@@ -125,7 +125,7 @@ What XI:HQ turns off stays off, in classic mode and after XI:HQ unloads, until y
 ## Can I bring my XIUI hotbars over?
 
 Yes: every job pair's bars, with their macros and icons. XI:HQ offers it once, the first time a character
-with XIUI hotbars loads. Later: **Settings > Hotbars > From XIUI**, or `/xihq import xiui`. Where you
+with XIUI hotbars loads. Later: **Settings > Hotbars > Hotbars > From XIUI**, or `/xihq import xiui`. Where you
 already have hotbars, it asks **Merge**, **Replace** or **Skip**. The crossbar and pet palettes don't come
 over. See [Bring over your XIUI hotbars](hotbars.md#bring-over-your-xiui-hotbars).
 
@@ -136,7 +136,7 @@ send only when you click them. There's no automatic lotting.
 
 ## Can I change the keys?
 
-Yes, every one. `/xihq`, the **Keybind** page (or Esc, then **Keybinds**):
+Yes, every one. `/xihq`, **Keys & Mouse > Keybinds** (or Esc, then **Keybinds**):
 
 1. Click a control's key, then press the new one. Ctrl, Alt and Shift combinations work.
 2. **Esc** keeps the old key; **Backspace** or **Delete** clears it.

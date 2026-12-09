@@ -4,8 +4,7 @@ Your party, as XIV shows it: each member's job, name, HP, MP and TP gauges, and 
 Click someone to target them, right-click for party actions, or press F1 to F6.
 
 It's hidden while you're alone, and shows once anyone joins, a Trust too, or while your pet is out
-(**Solo with a pet**, on to start). **Pets** turns the pet rows off. Both are on the **Windows** page, under
-**Party list**. The game's own party window
+(**Solo with a pet**, on to start). **Pets** turns the pet rows off. Both are in **Party & Targeting > Party List**. The game's own party window
 never shows while XI:HQ is on.
 
 <!-- screenshot: party list with three members, one TP gauge gold and glowing, status icons to the right of each row -->
@@ -48,11 +47,11 @@ Right-click a row:
 
 **Move, size, show or hide it**
 - Move and size it in [HUD Layout](hud-layout.md).
-- Show or hide it on the settings' **Windows** page, **On screen**, **Party list**. HUD Layout shows its
+- Show or hide it on the settings' **HUD & Windows > On Screen**, **Party list**. HUD Layout shows its
   box even while you're alone.
 
 **Only your own status effects**
-- **Party list: only yours** (Windows page, *Status effects*): each row shows only the effects you gave
+- **Only your status effects** (**Party & Targeting > Party List**): each row shows only the effects you gave
   that member. Off: all of theirs.
 
 ## More party tools

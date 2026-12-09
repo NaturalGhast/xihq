@@ -19,7 +19,7 @@ still work.
 ## How to open it
 
 - **Character**, then **Gear Set**, on the [Main Menu](windows.md#the-main-menu).
-- Or a key: **Keybind** page, *Menus*, **Gear Set**. It has no key until you give it one.
+- Or a key: **Keys & Mouse > Keybinds**, *Menus*, **Gear Set**. It has no key until you give it one.
 
 ## Common tasks
 

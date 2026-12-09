@@ -60,7 +60,7 @@ and **OK**.
 
 ## Settings
 
-All on the **Windows** page of `/xihq`:
+All in **Chat > NPC Dialogue** of `/xihq`:
 
 | Setting | Does |
 | --- | --- |
@@ -71,7 +71,7 @@ All on the **Windows** page of `/xihq`:
 | Shouts and thoughts in their own styles | Off: every line plain. |
 | Hide during events and cutscenes | Hides XI:HQ's HUD and windows while an event runs. The game's own HUD stays hidden too. |
 
-On the **Camera** page, **Keep XIHQ's camera in NPC dialogues** (on to start) stops a plain
+In **Keys & Mouse > Camera**, **Keep XIHQ's camera in NPC dialogues** (on to start) stops a plain
 conversation from swinging the view. Cutscenes still use the game's camera, and the view eases back
 afterwards.
 

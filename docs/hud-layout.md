@@ -11,7 +11,7 @@ them. Three layers of size keep everything sharp on any screen, from 1080p to 4K
 
 - `/xihq hudlayout` (or `/xihq hud`).
 - **Esc** (with nothing open or targeted) for the System menu, then **HUD Layout**.
-- The settings' **Windows** page: **Open HUD Layout**.
+- The settings' **HUD & Windows > Size**: **Open HUD Layout**.
 
 ## What you see
 
@@ -65,7 +65,7 @@ Elements take no clicks while HUD Layout is open, and windows opened by keys are
 
 ## Scaling
 
-Sizes come in three layers, as in XIV. The first two are on the settings' **Windows** page, under
+Sizes come in three layers, as in XIV. The first two are in the settings' **HUD & Windows > Size**, under
 **Size**:
 
 1. **Base size**: **Auto (by screen height)** grows with your screen: 100% at 1080p, 200% at 4K. Or
@@ -91,7 +91,7 @@ right edge, and something in the middle stays centred.
 
 - Windows opened by keys (Character, Inventory, Map...) aren't part of HUD Layout. Drag them by their
   title bar, and resize them from the gold corner at the bottom right.
-- To show or hide HUD elements without opening HUD Layout: the settings' **Windows** page, **On screen**.
+- To show or hide HUD elements without opening HUD Layout: the settings' **HUD & Windows > On Screen**.
   Hotbars have their own page.
 - An element missing for no clear reason? `/xihq hudcheck` lists what each one did last frame.
 
@@ -103,4 +103,4 @@ right edge, and something in the middle stays centred.
   and size can still be set there, or by dragging its tab bar's empty parts and its corner arrow as
   usual.
 - The target's cast bar sits on the target bar and moves with it. Show or hide it on the settings'
-  **Windows** page, **On screen**.
+  **HUD & Windows > On Screen**.
