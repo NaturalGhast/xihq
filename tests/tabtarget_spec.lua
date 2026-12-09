@@ -182,4 +182,36 @@ test('the order: nearest first, height counted; the same distance, left to right
     eq(targeting.closer(b, a), true, 'left before right'); eq(targeting.closer(a, b), false);
 end);
 
+test("nothing in a filter's range: Tab goes through the other filter's list; back to its own once there is", function ()
+    reset();
+    local wasF, wasSet = targeting.filter, targeting.set;
+    targeting.filter = function (which) return targeting.filterFrom(nil, which); end   -- Tab: monsters; Ctrl+Tab: all
+    local set = {};
+    targeting.set = function (i) set[#set + 1] = i; current = i; end
+    -- a town: no monsters
+    E[5], E[6] = nil, nil;
+    current = 0;
+    local list, used = targeting.cycleList('a');
+    eq(used, 'b', 'Tab: none, so the second filter'); eq(order(list), '7 9 8 11 13', 'everything');
+    eq(targeting.cycle(1, 'a'), 7, 'Tab targets the nearest of everything');
+    eq(targeting.cycle(1, 'a'), 9, 'and on through it');
+    eq(targeting.cycle(-1, 'a'), 7, 'Shift+Tab back');
+    eq(targeting.cycle(1, true), 9, "the pad's enemy buttons too");
+    -- a monster comes in range: Tab's own again
+    reset();
+    list, used = targeting.cycleList('a');
+    eq(used, 'a', 'its own filter'); eq(order(list), '5 6', 'monsters only');
+    eq(targeting.cycle(1, 'a'), 5, 'the monster');
+    eq(select(2, targeting.cycleList(true)), true, 'the pad: monsters');
+    -- the second filter set to something not in range while Tab's has some: Tab's list
+    targeting.filter = function (which) if which == 'b' then return { party = true }; end return { mob = true }; end
+    list, used = targeting.cycleList('b');
+    eq(used, 'a', "Ctrl+Tab: none, so Tab's"); eq(order(list), '5 6');
+    -- both empty: nothing
+    targeting.filter = function () return { party = true }; end
+    current = 0;
+    eq(targeting.cycle(1, 'a'), nil, 'nobody at all');
+    targeting.filter, targeting.set = wasF, wasSet;
+end);
+
 return results;

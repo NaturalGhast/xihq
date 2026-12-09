@@ -420,7 +420,7 @@ add{ page = 'chat.npc', group = 'Balloons', kind = 'toggle', key = 'ui.battle_ta
 -- Party & Targeting ----------------------------------------------------------------------------------------
 
 add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.tab_target', label = 'Tab cycles targets',
-     tip = 'Nearest first. Shift+Tab: back.', default = true, after = uiChanged };
+     tip = "Nearest first. Shift+Tab: back. None in its filter: the second filter's.", default = true, after = uiChanged };
 local function keysMod() return require('modules.keys.init'); end
 add{ page = 'party.target', group = 'Targeting', kind = 'choice', key = 'keys.tab_mod', label = "Second filter's key",
      tip = 'Tab with it goes through the second filter. Its keys are in Keys.', default = 'ctrl', depends = 'ui.tab_target',

@@ -663,13 +663,24 @@ function M.tabList(which)
     return list;
 end
 
----Tab: the next one on screen within range, nearest first, of what a filter picks (which: 'a' Tab's, 'b' Tab's
----with the modifier, true monsters only).
-function M.cycle(dir, which)
+---The list a filter cycles: its own, or with nothing in it the other filter's (Tab's and the pad's monsters: the
+---second filter's, everything to start; the second filter's: Tab's). Returns the list and the filter used.
+function M.cycleList(which)
     which = which or 'a';
     local list = M.tabList(which);
+    if #list > 0 then return list, which; end
+    local other = (which == 'b') and 'a' or 'b';
+    return M.tabList(other), other;
+end
+
+---Tab: the next one on screen within range, nearest first, of what a filter picks (which: 'a' Tab's, 'b' Tab's
+---with the modifier, true monsters only); nothing in it: the other filter's (M.cycleList).
+function M.cycle(dir, which)
+    which = which or 'a';
+    local list, used = M.cycleList(which);
     local idx = M.nextIn(list, M.current(), dir or 1);
-    debug.log('target: Tab (%s) among %d -> %s', which == true and 'monsters' or ('filter ' .. which), #list, tostring(idx));
+    debug.log('target: Tab (%s%s) among %d -> %s', which == true and 'monsters' or ('filter ' .. which),
+        used ~= which and (', none: filter ' .. used) or '', #list, tostring(idx));
     if idx then M.set(idx); end
     return idx;
 end
