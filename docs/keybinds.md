@@ -1,7 +1,8 @@
 # Key binds
 
 Every control XI:HQ knows can go on any key, with or without **Ctrl**, **Alt** or **Shift**. That covers
-the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar slots and jump.
+the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar slots and jump. A
+gamepad's buttons are set on their own page: see [Controller](controller.md#changing-buttons).
 
 <!-- screenshot: XIHQ Configuration, Keys & Mouse > Keybinds, a key button reading "Press a key..." and the note under the preset -->
 

@@ -1,0 +1,109 @@
+# Controller
+
+Play with a gamepad: targeting, fighting, casting, items, menus and the camera, with no keyboard or
+mouse. XI:HQ turns controller mode on the first time you press a pad button. Until then, keyboard and
+mouse play is unchanged.
+
+XInput pads (Xbox and most PC pads) and DirectInput pads (PlayStation, Switch Pro and others) both work.
+
+<!-- screenshot: the cross hotbar with L2 held, its eight lit and R2's dimmed, the set number between them -->
+
+## Turning it on and off
+
+- It comes on by itself at the first pad button. Chat says **Controller mode on**.
+- **Settings > Controller > Controller mode**, or `/xihq pad on` / `/xihq pad off`. Off: the pad is the
+  game's own.
+
+## Default buttons
+
+Buttons are named as on an Xbox pad, with PlayStation's in brackets. The left stick moves you and the right
+stick turns the camera.
+
+| Button | What it does |
+|---|---|
+| **A** (Cross) | Nothing targeted: target the nearest. An enemy: attack. Anyone else: talk or act. Yourself: your menu |
+| **B** (Circle) | Close the top window, else clear the target |
+| **X** (Square) | Your target's menu; with no target, the Map |
+| **Y** (Triangle) | Jump |
+| **D-pad left / right** | Previous / next target on screen, nearest first (doors last) |
+| **D-pad up / down** | Previous / next party member |
+| **L1** (tap) | Auto-run |
+| **L1 + R1** | Heal (rest / stand) |
+| **L1 + A** | Attack / disengage |
+| **L1 + D-pad up** | Target yourself |
+| **L1 + X / Y / B** | Inventory / Actions / Character |
+| **L1 + D-pad down / left / right** | Map / Journal / Party |
+| **L2 + R1 / L2 + L1** | Next / previous enemy |
+| **L2 or R2** (hold) | [Cross hotbar](#cross-hotbar) |
+| **R1** | Next cross hotbar set |
+| **L3** | First person / third |
+| **R3** | Lock on / off |
+| **Start** | [Main Menu](#main-menu) |
+| **Select** | Go to your open windows |
+| **L2 + Select** | Controller settings |
+
+## Main Menu
+
+**Start** opens a list of XI:HQ's windows, with the System menu's lines under them (settings, HUD Layout,
+Log Out...). Move with the D-pad, open with **A**, close with **B** or **Start**.
+
+## In windows
+
+| Button | What it does |
+|---|---|
+| **D-pad / left stick** | Move from button to button |
+| **A** | Press it (a click). On an item: its menu |
+| **X** | Its menu (a right-click) |
+| **Y** | Use or equip (a double-click) |
+| **B** | Close the menu, else the window |
+| **L1 / R1** | The window before / after. In XIHQ Configuration: the page before / after |
+| **D-pad left / right on a slider** | Change it (hold to keep going) |
+| **Select** | Back to the field (the windows stay open) |
+
+Text fields need a keyboard.
+
+## Game menus and conversations
+
+While one of the game's own menus, a conversation or a choice is up, the D-pad moves, **A** confirms and
+**B** goes back.
+
+## Cross hotbar
+
+Hold **L2** or **R2** to bring up eight slots, the D-pad's four and the face buttons' four. Press one to
+use it.
+
+- **Expanded hold** (on to start): hold L2, then R2, for eight more (R2 then L2 gives another eight).
+- **Double tap** (off to start): tap L2 or R2 twice and hold for eight more.
+- **Eight sets**, kept for each job and support job like the [hotbars](hotbars.md). **R1** goes to the next
+  set. Hold **R1** and press a button to pick one: D-pad up, right, down, left for sets 1 to 4, then Y, B,
+  A, X for sets 5 to 8.
+
+Putting things on it:
+
+- In the **Actions** window, press **X** on an action or macro, then **Set to cross hotbar...** and pick a
+  slot.
+- **Settings > Controller > Fill from a hotbar** copies a hotbar's twelve onto the set shown: the first
+  eight to L2, the rest to R2's D-pad.
+- With a mouse, drag actions, items and gear sets onto its slots, as onto a hotbar.
+- [From XIUI](hotbars.md#bring-over-your-xiui-hotbars): XIUI's crossbar comes over with its hotbars.
+
+**Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. Move
+and size it in [HUD Layout](hud-layout.md).
+
+## Changing buttons
+
+**Settings > Controller**, under **Buttons**: click a control, then press its new button. Hold L1, R1, L2
+or R2 as you press for a pair. **Start** cancels and **Select** leaves the control without a button. A
+button another control had moves to the new one. **Reset the buttons** puts every control back.
+
+## DirectInput pads
+
+**Settings > Controller > DirectInput pad** picks the layout: PlayStation / most pads, Nintendo Switch, or
+Xbox (DirectInput). XInput pads need nothing. **Button names** picks Xbox, PlayStation or Switch names, or
+Auto.
+
+## Limits
+
+- Text fields need a keyboard.
+- Dragging needs a mouse: use **Set to cross hotbar** or **Fill from a hotbar** instead.
+- With XI:HQ off or in classic mode, the pad is the game's own.

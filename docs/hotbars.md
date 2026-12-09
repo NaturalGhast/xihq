@@ -2,6 +2,7 @@
 
 Ten hotbars of twelve slots each. Put spells, abilities, weapon skills, items and your own macros on
 them. They page through sets, keep a set for each job, and lock so nothing is dragged off by mistake.
+With a gamepad, the [cross hotbar](controller.md#cross-hotbar) does the same on L2 and R2.
 
 <!-- screenshot: hotbar 1 with the page chevrons at its left and the lock at its right, a recast sweep on one slot and a skillchain glow on another -->
 
@@ -122,8 +123,10 @@ loads in, XI:HQ offers it once. Later: **Settings > Hotbars > Hotbars > From XIU
   An action or macro with an icon of yours keeps it. Item slots show their own picture.
 - A job pair you already have hotbars for asks first: **Merge** (fill empty slots only), **Replace** (clear
   the set first) or **Skip**.
-- Not brought over, and listed when you import: the crossbar, pet palettes, XIUI palettes other than the
-  one it had up, anything the game doesn't know by name, and icons that can't come over.
+- XIUI's crossbar comes over to the [cross hotbar](controller.md#cross-hotbar) of the same job pair: its
+  own slots to set 1, its crossbar palettes to sets 2 to 8.
+- Not brought over, and listed when you import: pet palettes, XIUI palettes other than the one it had up,
+  anything the game doesn't know by name, and icons that can't come over.
 
 XI:HQ only reads XIUI's files and never changes them.
 
