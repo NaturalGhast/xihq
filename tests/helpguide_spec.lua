@@ -198,6 +198,120 @@ stub('modules.ui.widgets', {
         return out;
     end,
 });
+-- the pictures: a pretend disk and program
+local pics = require('modules.ui.helppics');
+local disk, spawned, running, made, released = {}, {}, {}, {}, {};
+local function resetPics()
+    disk, spawned, running, made, released = {}, {}, {}, {}, {};
+    pics.pics, pics.queue, pics.job, pics.version = {}, {}, nil, 0;
+end
+pics.root = function () return 'A/'; end
+local clock = 0;
+pics.now = function () clock = clock + 1; return clock; end
+pics.exists = function (p) return disk[p] ~= nil; end
+pics.readHead = function (p, n) local d = disk[p]; if not d then return nil; end return n == '*a' and d or d:sub(1, n); end
+pics.remove = function (p) disk[p] = nil; end
+pics.mkdir = function () end
+pics.spawn = function (args) spawned[#spawned + 1] = args; local h = { args = args }; running[h] = true; return h; end
+pics.poll = function (h) if running[h] == true then return nil; end return running[h]; end
+pics.close = function () end
+pics.kill = function () end
+pics.texture = function (data, tw, th) made[#made + 1] = { tw, th }; return { ptr = #made, tw = tw, th = th }; end
+pics.release = function (t) released[#released + 1] = t; end
+local picsOn = true;
+pics.enabled = function () return picsOn; end
+
+local function be32(n) return string.char(math.floor(n / 16777216) % 256, math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256); end
+local function png(w, h) return '\137PNG\r\n\26\n' .. be32(13) .. 'IHDR' .. be32(w) .. be32(h) .. ('\0'):rep(20); end
+local function jpeg(w, h)
+    return '\255\216' .. '\255\224\0\16' .. ('J'):rep(14) .. '\255\192\0\17\8' .. string.char(math.floor(h / 256), h % 256, math.floor(w / 256), w % 256) .. ('\0'):rep(20);
+end
+local function gif(w, h) return 'GIF89a' .. string.char(w % 256, math.floor(w / 256), h % 256, math.floor(h / 256)) .. ('\0'):rep(20); end
+
+test('pictures: sizes read from PNG, JPEG and GIF headers; texture sizes; file names', function ()
+    local k, w, h = pics.info(png(1920, 1080)); eq(k, 'png'); eq(w, 1920, 'png w'); eq(h, 1080, 'png h');
+    k, w, h = pics.info(jpeg(1600, 900)); eq(k, 'jpeg'); eq(w, 1600, 'jpeg w'); eq(h, 900, 'jpeg h');
+    k, w, h = pics.info(gif(640, 360)); eq(k, 'gif'); eq(w, 640, 'gif w'); eq(h, 360, 'gif h');
+    eq(pics.info('<html>not a picture at all</html>'), nil, 'html');
+    local tw, th = pics.texSize(1920, 1080); eq(tw, 1024, 'tex w'); eq(th, 512, 'tex h (nearest)');
+    tw, th = pics.texSize(300, 900); eq(tw, 512, 'small: its own power of two'); yes(th >= 1024 and th <= 2048, 'tall');
+    local a = pics.key('https://github.com/user-attachments/assets/1');
+    yes(a:match('^%x+%.img$'), 'hex name');
+    eq(a, pics.key('https://github.com/user-attachments/assets/1'), 'stable');
+    yes(a ~= pics.key('https://github.com/user-attachments/assets/2'), 'differs');
+    yes(pics.file('https://x/y'):find('^A/config\\addons\\xihq\\helppics\\'), 'cached under config, not the add-on');
+end);
+
+test('pictures: fetched when wanted, one at a time, into the cache, then a texture', function ()
+    resetPics();
+    local u1, u2 = 'https://github.com/user-attachments/assets/a', 'https://github.com/user-attachments/assets/b';
+    pics.want(u1); pics.want(u2); pics.want(u1);
+    eq(#pics.queue, 2, 'queued once each');
+    pics.tick();
+    eq(#spawned, 1, 'one download');
+    local args = table.concat(spawned[1], ' ');
+    yes(args:find('--get ' .. u1, 1, true), 'asks for the picture: ' .. args);
+    yes(args:find('--status', 1, true), 'with a status file');
+    eq(pics.get(u1).st, 'loading');
+    pics.tick();
+    eq(#spawned, 1, 'the second waits');
+    -- done: the program wrote the file
+    local h = pics.job.proc;
+    yes(table.concat(spawned[1], ' '):find(pics.file(u1), 1, true), 'into the cache');
+    disk[pics.file(u1)] = png(1920, 1080);
+    running[h] = 0;
+    local v = pics.version;
+    pics.tick();
+    eq(pics.get(u1).st, 'ready', 'ready');
+    eq(pics.get(u1).w, 1920, 'its width');
+    yes(disk[pics.file(u1)] ~= nil, 'kept in the cache');
+    eq(made[1][1], 1024, 'texture w'); eq(made[1][2], 512, 'texture h');
+    yes(pics.version > v, 'the page is laid out again');
+    pics.tick();
+    eq(#spawned, 2, 'then the next');
+    running[pics.job.proc] = 1;   -- offline
+    pics.tick();
+    eq(pics.get(u2).st, 'failed', 'failed: a link');
+    pics.want(u2); pics.tick();
+    eq(#spawned, 2, 'not asked again this session');
+end);
+
+test('pictures: from the cache without a download; GIFs and error pages stay links; off: none', function ()
+    resetPics();
+    local u = 'https://github.com/user-attachments/assets/c';
+    disk[pics.file(u)] = jpeg(1600, 900);
+    eq(pics.get(u).w, 1600, 'size known before it is drawn');
+    pics.want(u); pics.tick();
+    eq(#spawned, 0, 'no download');
+    eq(pics.get(u).st, 'ready');
+    local g = 'https://github.com/user-attachments/assets/g';
+    disk[pics.file(g)] = gif(640, 360);
+    eq(pics.get(g).st, 'failed', 'GIF: Direct3D 8 cannot read it');
+    local e = 'https://github.com/user-attachments/assets/e';
+    disk[pics.file(e)] = '<html>rate limited</html>';
+    pics.want(e); pics.tick();
+    eq(pics.get(e).st, 'failed', 'not a picture');
+    eq(disk[pics.file(e)], nil, 'thrown away, fetched anew next time');
+    picsOn = false;
+    eq(pics.get(u), nil, 'off');
+    pics.want('https://github.com/user-attachments/assets/z'); pics.tick();
+    eq(#spawned, 0, 'off: no download');
+    picsOn = true;
+end);
+
+test('pictures: at most MAX_TEX textures, the oldest let go', function ()
+    resetPics();
+    for i = 1, pics.MAX_TEX + 2 do
+        local u = 'https://x.example/' .. i;
+        disk[pics.file(u)] = png(800, 450);
+        pics.want(u); pics.tick();
+    end
+    local held = 0;
+    for _, e in pairs(pics.pics) do if e.tex then held = held + 1; end end
+    eq(held, pics.MAX_TEX, 'held');
+    eq(#released, 2, 'released');
+end);
+
 local help = require('modules.ui.windows.help');
 
 test('layout: every page, narrow and wide, inside its width', function ()
@@ -238,6 +352,41 @@ test('navigation: a link in the guide opens its page, Back returns, web links op
     help.follow('https://github.com/NaturalGhast/xihq/issues');
     eq(opened, 'https://github.com/NaturalGhast/xihq/issues', 'browser');
     eq(help.V.page, 'README.md', 'stayed');
+end);
+
+test('layout: a picture is drawn its shape when on, a link when off or failed', function ()
+    resetPics();
+    local u = 'https://github.com/user-attachments/assets/p';
+    local page = { file = 'x.md', blocks = doc.parse('<p>\n<img src="' .. u .. '" alt="A map">\n<sub>Cap.</sub>\n</p>\n'), anchors = {} };
+    eq(page.blocks[1].kind, 'img', 'a picture block');
+    local lay = help.layout(page, 800);
+    eq(lay.ops[1].t, 'img', 'a picture');
+    eq(math.floor(lay.ops[1].h), 450, '16:9 till known');
+    disk[pics.file(u)] = png(1000, 500);
+    pics.pics = {};
+    lay = help.layout(page, 800);
+    eq(math.floor(lay.ops[1].h), 400, 'its own shape');
+    pics.pics[u].st = 'failed';
+    lay = help.layout(page, 800);
+    eq(lay.ops[1].t, 'text', 'failed: a link');
+    eq(lay.ops[1].href, u, 'to the picture');
+    picsOn = false;
+    lay = help.layout(page, 800);
+    eq(lay.ops[1].href, u, 'off: a link');
+    picsOn = true;
+    local md = doc.parse('![The map](https://x/m.png)\n');
+    eq(md[1].kind, 'img', 'a Markdown picture on its own line');
+    eq(md[1].src, 'https://x/m.png');
+end);
+
+test('pages list: long titles cut short to fit, short ones kept', function ()
+    eq(help.listName('The XIV look: import, themes and typefaces', 222), 'The XIV look', 'at the colon');
+    eq(help.listName('Linux and the Steam Deck (Wine/Proton)', 222), 'Linux and the Steam Deck', 'at the bracket');
+    eq(help.listName('Key binds', 222), 'Key binds', 'fits');
+    eq(help.listName('Trading, shops and the auction house', 222), 'Trading, shops and the...', 'else at a word');
+    for _, p in ipairs(doc.pages()) do
+        yes(#help.listName(p.title, 222) * 7 <= 222, 'fits: ' .. p.title);
+    end
 end);
 
 return results;

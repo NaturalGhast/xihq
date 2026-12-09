@@ -204,8 +204,10 @@ function M.parse(text)
     local item = nil;   -- the list item being read: { depth, num, text, indent }
     local function endPara()
         if para then
+            local alt, src = para:match('^!%[([^%]]*)%]%(([^)%s]+)[^)]*%)$');
             local spans = M.inline(para);
-            if #spans > 0 then blocks[#blocks + 1] = { kind = 'p', spans = spans, dim = paraDim or nil }; end
+            if src then blocks[#blocks + 1] = { kind = 'img', src = src, alt = alt, spans = spans };
+            elseif #spans > 0 then blocks[#blocks + 1] = { kind = 'p', spans = spans, dim = paraDim or nil }; end
         end
         para, paraDim = nil, false;
     end
@@ -281,12 +283,14 @@ function M.parse(text)
             item.text = item.text .. ' ' .. line:match('^%s*(.-)%s*$');
             i = i + 1;
         elseif line:match('^%s*</?%a') and not line:match('^%s*<https?:') then
-            -- an HTML block (the README's pictures): a picture as a link, a <sub> caption as dim text
+            -- an HTML block (the README's pictures): a picture (with its link, shown when it can't be), a <sub>
+            -- caption as dim text
             endPara(); endItem();
             local src = line:match('<img[^>]-src="([^"]*)"');
             local alt = line:match('<img[^>]-alt="([^"]*)"');
             if src then
-                blocks[#blocks + 1] = { kind = 'p', spans = { { 'Picture' .. (alt and alt ~= '' and (': ' .. alt) or ''), i = true, href = src } } };
+                blocks[#blocks + 1] = { kind = 'img', src = src, alt = alt or '',
+                    spans = { { 'Picture' .. (alt and alt ~= '' and (': ' .. alt) or ''), i = true, href = src } } };
             end
             local sub = line:match('<sub>(.-)</sub>');
             if sub then blocks[#blocks + 1] = { kind = 'p', spans = M.inline(sub), dim = true }; end
@@ -308,6 +312,22 @@ end
 
 M.cache = {};
 M.list = nil;
+
+---A title short enough for the pages list: cut at its first ': ', ' (' or ' - ' when it is longer than fits
+---(fits(text): whether it does), else at a word, with '...'.
+function M.short(title, fits)
+    if fits(title) then return title; end
+    for _, sep in ipairs({ ': ', ' (', ' - ' }) do
+        local at = title:find(sep, 1, true);
+        if at and at > 1 and fits(title:sub(1, at - 1)) then return title:sub(1, at - 1); end
+    end
+    local t = title;
+    while t:find('%s') do
+        t = t:gsub('%s+%S*$', ''):gsub('[,:;%s]+$', '');
+        if fits(t .. '...') then return t .. '...'; end
+    end
+    return title;
+end
 
 ---The pages, in order: { { file, title } }. Empty when the help folder isn't there.
 function M.pages()

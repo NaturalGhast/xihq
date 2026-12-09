@@ -20,6 +20,7 @@
 //!          for the default-icon tools' similarity check (stays on this PC).
 //!   xihq-xivimport --update check|fetch ...: XIHQ's in-game updater's downloads (update.rs).
 //!   xihq-xivimport --wiki <url> <out>: a wiki page for XIHQ's /wiki reader (update.rs).
+//!   xihq-xivimport --get <url> <out>: a picture for XIHQ's Help Guide, from GitHub (update.rs).
 //!
 //! It is a plain Windows program, so it also runs under Wine or Proton (Linux, Steam Deck) with the game.
 
@@ -432,6 +433,8 @@ fn main() {
     if args.first().map(String::as_str) == Some("--update") { std::process::exit(update::run(&args[1..])); }
     // --wiki <url> <out>: one wiki API page for XIHQ's /wiki reader (update.rs)
     if args.first().map(String::as_str) == Some("--wiki") { std::process::exit(update::wiki(&args[1..])); }
+    // --get <url> <out>: one picture for XIHQ's Help Guide (update.rs)
+    if args.first().map(String::as_str) == Some("--get") { std::process::exit(update::picture(&args[1..])); }
     // --detect: whether XIV is here, said in the status file only ("found" and its game folder, or "missing");
     // nothing copied. XIHQ runs it hidden on its first load, to offer the import.
     if args.first().map(String::as_str) == Some("--detect") {

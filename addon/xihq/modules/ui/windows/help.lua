@@ -5,19 +5,24 @@
 *
 * A page is laid out once for its width (modules/ui/helpdoc parses it) and only what is in sight is drawn:
 * one window's draw list holds at most 65,536 vertices (widgets.lua, W.shown).
+*
+* Pictures (modules/ui/helppics) are fetched as they come into view, a box with their caption meanwhile; one
+* that can't be had stays a link. A click on one shows it larger, over the screen.
 --]]
 
 local imgui = require('imgui');
 local theme = require('modules.ui.theme');
 local W     = require('modules.ui.widgets');
 local doc   = require('modules.ui.helpdoc');
+local pics  = require('modules.ui.helppics');
 
 local M = {};
 
-local V = { page = nil, search = { '' }, back = {}, scroll = 0, scrollTo = nil, target = nil, lay = nil };
+local V = { page = nil, search = { '' }, back = {}, scroll = 0, scrollTo = nil, target = nil, lay = nil, zoom = nil };
 M.V = V;
 
 local SIDE_W = 240;   -- the pages column (1080p px)
+M.PIC_MAX_H = 560;    -- a picture's height on the page at most (1080p px)
 local ROW = 26;
 local LINK = { 0.56, 0.78, 1.00, 1 };
 local CODE = { 0.98, 0.80, 0.56, 1 };
@@ -130,7 +135,15 @@ function M.layout(page, width)
             else
                 y = y + 4 * s;
             end
-        elseif b.kind == 'p' then
+        elseif b.kind == 'img' and pics.get(b.src) and pics.get(b.src).st ~= 'failed' then
+            local e = pics.get(b.src);
+            local iw, ih = width, width * 9 / 16;   -- a screenshot's shape until the picture's own is known
+            if e.w and e.h and e.w > 0 then ih = width * e.h / e.w; end
+            local maxH = M.PIC_MAX_H * s;
+            if ih > maxH then iw, ih = iw * maxH / ih, maxH; end
+            ops[#ops + 1] = { t = 'img', x = math.floor((width - iw) / 2), y = y, w = iw, h = ih, url = b.src, alt = b.alt };
+            y = y + ih + 6 * s;
+        elseif b.kind == 'p' or b.kind == 'img' then
             y = flow(ops, b.spans, 0, width, y, 14, b.dim and theme.C.dim or theme.C.text) + 8 * s;
         elseif b.kind == 'li' then
             local ind = (b.depth * 20 + 20) * s;
@@ -239,6 +252,11 @@ local function scroller(id, x, y, w, h, fn)
     imgui.EndChild();
 end
 
+---A page's name in the list: its title, cut short (at ': ' or ' (') when it doesn't fit in width.
+function M.listName(title, width)
+    return doc.short(title, function (t) return W.measure(t, 14) <= width; end);
+end
+
 local function sidebar(x, y, w, h)
     local s = theme.s;
     local pages = doc.pages();
@@ -270,9 +288,12 @@ local function sidebar(x, y, w, h)
         end
         cy = W.headingAt(dl, lx, cy, lw, 'Pages', 'diamond');
         for n, p in ipairs(pages) do
-            if row(dl, '##hp' .. n, lx, cy, lw, ROW * s, V.page == p.file) then M.go(p.file); end
+            local clicked, hover = row(dl, '##hp' .. n, lx, cy, lw, ROW * s, V.page == p.file);
+            if clicked then M.go(p.file); end
+            local name = M.listName(p.title, lw - 18 * s);
+            if hover and name ~= p.title then W.tip({ { p.title, theme.C.text, 13 } }); end
             imgui.PushClipRect({ lx, cy }, { lx + lw - 4 * s, cy + ROW * s }, true);
-            W.text(dl, lx + 10 * s, cy + 4 * s, p.title, V.page == p.file and theme.C.title or theme.C.text, 14);
+            W.text(dl, lx + 10 * s, cy + 4 * s, name, V.page == p.file and theme.C.title or theme.C.text, 14);
             imgui.PopClipRect();
             cy = cy + ROW * s;
         end
@@ -280,10 +301,70 @@ local function sidebar(x, y, w, h)
     end);
 end
 
+---A picture on the page: the picture once it's here (a click shows it larger), a box with its caption till then.
+function M.drawPic(dl, op, px, py, hover)
+    local s = theme.s;
+    pics.want(op.url);
+    local e = pics.get(op.url);
+    if e and e.st == 'ready' and e.tex then
+        dl:AddImage(e.tex.ptr, { px, py }, { px + op.w, py + op.h }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        dl:AddRect({ px, py }, { px + op.w, py + op.h }, theme.u32({ 1, 1, 1 }, hover and 0.45 or 0.12), 0, 0, 1 * s);
+        if hover then
+            pcall(function () require('modules.ui.cursor').point('link'); end);
+            if imgui.IsMouseClicked(0) then V.zoom = { url = op.url, alt = op.alt }; end
+        end
+        return;
+    end
+    dl:AddRectFilled({ px, py }, { px + op.w, py + op.h }, theme.u32({ 0, 0, 0 }, 0.35), 4 * s);
+    dl:AddRect({ px, py }, { px + op.w, py + op.h }, theme.u32({ 1, 1, 1 }, 0.10), 4 * s, 0, 1 * s);
+    local cy = py + op.h / 2 - 22 * s;
+    local tw = W.measure('Loading picture...', 14);
+    W.text(dl, px + (op.w - tw) / 2, cy, 'Loading picture...', theme.C.dim, 14);
+    for i, part in ipairs(W.wrap(op.alt or '', op.w - 40 * s, 13)) do
+        if i > 3 then break; end
+        W.text(dl, px + (op.w - W.measure(part, 13)) / 2, cy + (8 + 19 * i) * s, part, theme.C.dim, 13);
+    end
+end
+
+---The picture clicked, larger, over the screen: as big as fits (never past its own size); a click closes it.
+function M.drawZoom()
+    local z = V.zoom;
+    local e = z and pics.get(z.url);
+    if not e or e.st ~= 'ready' or not e.tex then V.zoom = nil; return; end
+    local s = theme.s;
+    local io = imgui.GetIO();
+    local sw, sh = io.DisplaySize.x, io.DisplaySize.y;
+    local k = math.min(sw * 0.92 / e.w, (sh * 0.92 - 40 * s) / e.h, 1);
+    local w, h = e.w * k, e.h * k;
+    local x, y = (sw - w) / 2, (sh - h - 30 * s) / 2;
+    imgui.SetNextWindowPos({ 0, 0 }, ImGuiCond_Always);
+    imgui.SetNextWindowSize({ sw, sh }, ImGuiCond_Always);
+    if imgui.SetNextWindowFocus then imgui.SetNextWindowFocus(); end
+    local flags = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoBackground or 0,
+        ImGuiWindowFlags_NoMove or 0, ImGuiWindowFlags_NoSavedSettings or 0, ImGuiWindowFlags_NoNav or 0);
+    if imgui.Begin('###xihq_helppic', { true }, flags) then
+        local dl = imgui.GetWindowDrawList();
+        dl:AddRectFilled({ 0, 0 }, { sw, sh }, theme.u32({ 0, 0, 0 }, 0.78));
+        dl:AddImage(e.tex.ptr, { x, y }, { x + w, y + h }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        local cap = z.alt or '';
+        if cap ~= '' then
+            local lines = W.wrap(cap, math.max(w, 400 * s), 14);
+            for i, part in ipairs(lines) do
+                W.text(dl, (sw - W.measure(part, 14)) / 2, y + h + (8 + 20 * (i - 1)) * s, part, theme.C.text, 14);
+            end
+        end
+        imgui.SetCursorScreenPos({ 0, 0 });
+        imgui.InvisibleButton('##helppicclose', { sw, sh });
+        if imgui.IsItemClicked(0) or imgui.IsItemClicked(1) then V.zoom = nil; end
+    end
+    imgui.End();
+end
+
 local function drawPage(page, x, y, w, h)
     local s = theme.s;
     local width = math.floor(w - 30 * s);
-    local key = ('%s|%d|%.3f|%s'):format(page.file, width, s, tostring(theme.xivFonts ~= false and require('modules.ui.xivfont').ready));
+    local key = ('%s|%d|%.3f|%s|%d|%s'):format(page.file, width, s, tostring(theme.xivFonts ~= false and require('modules.ui.xivfont').ready),
+        pics.version, tostring(pics.enabled()));
     if not V.lay or V.lay.key ~= key then
         V.lay = M.layout(page, width);
         V.lay.key = key;
@@ -323,6 +404,8 @@ local function drawPage(page, x, y, w, h)
                         local uy = py + op.size * s + 4 * s;
                         dl:AddLine({ px, uy }, { px + op.w, uy }, theme.u32(col, hoverOp == op and 0.9 or 0.35), 1 * s);
                     end
+                elseif op.t == 'img' then
+                    M.drawPic(dl, op, px, py, over and mx >= px and mx <= px + op.w and my >= py and my <= py + op.h);
                 elseif op.t == 'box' then
                     if op.col then dl:AddRectFilled({ px, py }, { px + op.w, py + op.h }, theme.u32(op.col), 4 * s); end
                 elseif op.t == 'rule' then
@@ -360,6 +443,7 @@ local function draw(win)
         if W.button('##helponline0', 'Read online', 160 * s) then M.openUrl(doc.REPO .. 'docs/README.md'); end
         return;
     end
+    pics.tick();
     local known = false;
     for _, p in ipairs(pages) do if p.file == V.page then known = true; end end
     if not known then V.page, V.target, V.scrollTo, V.back = pages[1].file, nil, 0, {}; end
@@ -381,10 +465,12 @@ local function draw(win)
     if page then drawPage(page, px, top, pw, y + h - top); end
     W.reach(x, win.y + win.h - 4 * s);
     imgui.Dummy({ 1, 1 });
+    if V.zoom then M.drawZoom(); end
 end
 
 ---Opens the guide (at a page, by its file name).
 function M.open(wm, file)
+    V.zoom = nil;
     if file then M.go(file); end
     wm.open('help');
 end

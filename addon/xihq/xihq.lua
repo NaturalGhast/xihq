@@ -124,6 +124,7 @@ local defaults = T{
         zone_title     = true,  -- the zone's name (and its region) and a spinner over the loading screen
         zone_title_after = 1,   -- seconds the name stays once you're in
         esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
+        help_pictures  = true,  -- the Help Guide's pictures, downloaded as they come into view (off: links)
         hide_equipped  = false, -- the inventory leaves out what you're wearing
         ah_filter      = T{},   -- the Auction House's Browse filters (modules/ui/ahfilter)
         talk           = true,  -- NPC dialogue in an FFXIV-style box instead of the game's log
@@ -759,7 +760,7 @@ end);
 
 local function help()
     say('/xihq - settings.');
-    say('/xihq guide - the Help Guide: how everything works.');
+    say('/xihq guide [pictures on|off] - the Help Guide: how everything works.');
     say('/xihq off|on|toggle - all of XIHQ off or on (Ctrl+Shift+X).');
     say('/xihq chat on|off - the chat window.');
     say('/xihq native on|off - the game\'s own chat log.');
@@ -819,6 +820,15 @@ ashita.events.register('command', 'xihq_command', function (e)
         config.toggle();
     elseif args[2]:any('help') then
         help();
+    elseif args[2]:any('guide') and args[3] and args[3]:any('pictures') then
+        -- /xihq guide pictures [on|off]: the Help Guide's pictures, downloaded, or links only
+        local u, v = xui.settings.ui, args[4] and args[4]:lower();
+        if v == 'on' or v == 'off' then
+            u.help_pictures = v == 'on';
+            save();
+            require('modules.ui.helppics').reset();
+        elseif v then say('Use /xihq guide pictures on|off.'); return; end
+        say(u.help_pictures ~= false and 'Help Guide pictures: on.' or 'Help Guide pictures: off (links only).');
     elseif args[2]:any('guide') then
         require('modules.ui.windows.help').open(ui.wm);
     elseif #args == 2 and args[2]:any('off', 'classic') then

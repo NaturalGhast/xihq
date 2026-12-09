@@ -116,6 +116,76 @@ pub fn wiki(args: &[String]) -> i32 {
 }
 
 const MAX_PAGE: u64 = 4 * 1024 * 1024;
+
+/// `--get <url> <out>`: one of the pictures the docs link (the Help Guide's, modules/ui/helppics.lua), from
+/// GitHub's attachment addresses only (they redirect to GitHub's own file store). A GIF is kept as a PNG of
+/// its first frame: the game's Direct3D 8 reads PNG and JPEG, not GIF. XIHQ keeps <out> in its config
+/// folder. Done: "200".
+pub fn picture(args: &[String]) -> i32 {
+    let r = match args {
+        [url, out] if picture_allowed(url) => {
+            crate::status("running", "fetching");
+            get(url, Path::new(out), MAX_PICTURE, 120, "xihq-guide", &[])
+                .and_then(|_| gif_to_png(Path::new(out)))
+                .map(|_| "200".to_string())
+        }
+        [url, _] => Err(format!("net not a GitHub picture address: {url}")),
+        _ => Err("usage: --get <picture url> <out file>".into()),
+    };
+    match r {
+        Ok(msg) => { crate::status("done", &msg); 0 }
+        Err(msg) => { crate::status("failed", &msg); eprintln!("{msg}"); 1 }
+    }
+}
+
+const PICTURE_HOSTS: &[&str] = &[
+    "https://github.com/user-attachments/assets/",
+    "https://user-images.githubusercontent.com/",
+    "https://raw.githubusercontent.com/NaturalGhast/xihq/",
+];
+const MAX_PICTURE: u64 = 16 * 1024 * 1024;
+
+/// A GIF at path made a PNG of its first frame, in place (any other file left as it is).
+fn gif_to_png(path: &Path) -> Result<(), String> {
+    let data = fs::read(path).map_err(|e| format!("disk {e}"))?;
+    if !data.starts_with(b"GIF8") { return Ok(()); }
+    let mut opts = gif::DecodeOptions::new();
+    opts.set_color_output(gif::ColorOutput::RGBA);
+    let mut dec = opts.read_info(io::Cursor::new(&data)).map_err(|e| format!("picture {e}"))?;
+    let (w, h) = (dec.width() as usize, dec.height() as usize);
+    if w == 0 || h == 0 { return Err("picture empty".into()); }
+    let frame = dec.read_next_frame().map_err(|e| format!("picture {e}"))?.ok_or("picture no frame")?;
+    // the frame on the picture's own canvas (it may be smaller and placed within it)
+    let mut canvas = vec![0u8; w * h * 4];
+    let (fw, fh, fl, ft) = (frame.width as usize, frame.height as usize, frame.left as usize, frame.top as usize);
+    for y in 0..fh {
+        if ft + y >= h { break; }
+        for x in 0..fw {
+            if fl + x >= w { break; }
+            let s = (y * fw + x) * 4;
+            let d = ((ft + y) * w + fl + x) * 4;
+            canvas[d..d + 4].copy_from_slice(&frame.buffer[s..s + 4]);
+        }
+    }
+    let part = PathBuf::from(format!("{}.png.part", path.display()));
+    let r = (|| -> Result<(), String> {
+        let file = fs::File::create(&part).map_err(|e| format!("disk {e}"))?;
+        let mut enc = png::Encoder::new(io::BufWriter::new(file), w as u32, h as u32);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut wr = enc.write_header().map_err(|e| format!("disk {e}"))?;
+        wr.write_image_data(&canvas).map_err(|e| format!("disk {e}"))?;
+        wr.finish().map_err(|e| format!("disk {e}"))
+    })();
+    if let Err(e) = r { let _ = fs::remove_file(&part); return Err(e); }
+    let _ = fs::remove_file(path);
+    fs::rename(&part, path).map_err(|e| format!("disk {e}"))
+}
+
+fn picture_allowed(url: &str) -> bool {
+    PICTURE_HOSTS.iter().any(|h| url.starts_with(h)) && !url.contains(['"', ' ', '\n', '\r'])
+}
+
 /// Who is asking, as wikis ask bots to say (no player or PC details).
 const WIKI_AGENT: &str = "XIHQ-wiki/1.0 (Final Fantasy XI add-on; https://github.com/NaturalGhast/xihq)";
 
