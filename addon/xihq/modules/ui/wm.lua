@@ -602,6 +602,26 @@ local function stackHome(def, s, sw, sh, placeOf)
     end
 end
 
+-- def.inPlaceOf = { id, align = 'centre' | 'left' | 'right', above }: where that element is (placed or at its
+-- home): centred on it with the bottoms level (the cross hotbar in hotbar 1's place, the two shown by input), or
+-- above it by `above` (unscaled), at its left or right end (the WXHB over the cross hotbar's ends).
+local function inPlaceHome(def, s, sw, sh, placeOf)
+    local o = M.defs[def.inPlaceOf.id];
+    if not o then return nil; end
+    local p = placeOf(o.id);
+    local os_ = (M.baseS or 1) * (M.ownSize(p) or (M.S and M.S.scale) or 1);
+    local ox, oy;
+    if p and p.x then ox, oy = p.x, p.y; else ox, oy = M.hudHome(o, os_, sw, sh, placeOf); end
+    local ow, oh = M.hudBox(o, os_);
+    local w, h = M.hudBox(def, s);
+    local how = def.inPlaceOf;
+    if how.above then
+        local x = (how.align == 'right') and (ox + ow - w) or ox;
+        return math.floor(x + 0.5), math.floor(oy - h - how.above * s + 0.5);
+    end
+    return math.floor(ox + (ow - w) / 2 + 0.5), math.floor(oy + oh - h + 0.5);
+end
+
 -- def.beside = { id, gap }: at the left of that element, wherever it is (placed or at its home), tops level.
 local function besideHome(def, s, sw, sh, placeOf)
     local other;
@@ -641,7 +661,8 @@ end
 function M.hudHome(def, s, sw, sh, placeOf)
     local w, h = M.hudBox(def, s);
     local x, y;
-    if def.beside then x, y = besideHome(def, s, sw, sh, placeOf or state); end
+    if def.inPlaceOf then x, y = inPlaceHome(def, s, sw, sh, placeOf or state); end
+    if not x and def.beside then x, y = besideHome(def, s, sw, sh, placeOf or state); end
     if not x and def.below then x, y = belowHome(def, s, sw, sh, placeOf or state); end
     if not x and def.stack then x, y = stackHome(def, s, sw, sh, placeOf or state); end
     if not x then

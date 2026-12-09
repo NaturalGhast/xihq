@@ -161,8 +161,8 @@ their own. HUD Layout's title says which one it's editing.
 
 **Settings > Controller > Show** sets when it's up: while a controller is in use, always, or never. While a
 controller is in use, the cross hotbar takes the keyboard hotbars' place; they come back once the mouse or
-keyboard is used. **Keyboard hotbars with the pad** keeps both up. Move and size it in
-[HUD Layout](hud-layout.md).
+keyboard is used. **Keyboard hotbars with the pad** keeps both up. It starts where hotbar 1 is, with the
+WXHB boxes above its two ends; move and size them in [HUD Layout](hud-layout.md).
 
 ## Changing buttons
 

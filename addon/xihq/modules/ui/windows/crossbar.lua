@@ -28,10 +28,12 @@ local function pad() return require('modules.pad.init'); end
 local function hotbar() return require('modules.ui.windows.hotbar'); end
 local function binds() return require('modules.pad.binds'); end
 
+local FOOT = 24;   -- under the diamonds: SET n under the both-triggers block
+
 ---The whole bar's size (unscaled).
 function M.box()
     local group = 2 * DIAMOND + PAIR;
-    return 2 * group + MID, DIAMOND + LABEL_H;
+    return 2 * group + MID, DIAMOND + LABEL_H + FOOT;
 end
 
 ---Whether it's up now: a pad in use, unless the Controller page says always or never.
@@ -509,6 +511,7 @@ M.def = {
     id = 'crossbar', hud = true, label = 'Cross hotbar',
     w = select(1, M.box()), h = select(2, M.box()),
     x = 0.5, y = 0.64, anchorX = 0.5, anchorY = 0.5,
+    inPlaceOf = { id = 'hotbar1' },   -- at home where hotbar 1 is: the two are shown by input
     width = function () return (M.box()); end,
     height = function () return select(2, M.box()); end,
     visible = M.visible,
@@ -560,13 +563,15 @@ local function drawWx(side)
     end;
 end
 
-M.WX = { { id = 'crossbar_wxl', side = 'LL', label = 'WXHB (left)', x = 0.3 },
-         { id = 'crossbar_wxr', side = 'RR', label = 'WXHB (right)', x = 0.7 } };
+M.WX = { { id = 'crossbar_wxl', side = 'LL', label = 'WXHB (left)', x = 0.3, align = 'left' },
+         { id = 'crossbar_wxr', side = 'RR', label = 'WXHB (right)', x = 0.7, align = 'right' } };
+M.WX_ABOVE = 96;   -- (unscaled) the WXHB's home over the bar's ends: clear of the hotbar help's names
 M.wxDefs = {};
 for _, w in ipairs(M.WX) do
     local gw, h = 2 * DIAMOND + PAIR, DIAMOND + LABEL_H;
     M.wxDefs[#M.wxDefs + 1] = {
         id = w.id, hud = true, label = w.label, w = gw, h = h, x = w.x, y = 0.5, anchorX = 0.5, anchorY = 0.5,
+        inPlaceOf = { id = 'crossbar', align = w.align, above = M.WX_ABOVE },
         width = function () return wxW(); end, height = function () return h; end,
         visible = function () return M.wxVisible(w.side); end,
         draw = drawWx(w.side),

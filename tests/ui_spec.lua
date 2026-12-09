@@ -10547,4 +10547,27 @@ test('XIHQ Configuration: every page and a search draw; a greyed row takes no cl
     if not ok then error(err, 0); end
 end);
 
+test("the cross hotbar's home is hotbar 1's (bottoms level, centred), the WXHB over its ends; a place set in HUD Layout stands", function ()
+    local wm = require('modules.ui.wm');
+    local cb = require('modules.ui.windows.crossbar');
+    if not wm.defs.hotbar1 then for _, d in ipairs(require('modules.ui.windows.hotbar').defs()) do wm.register(d); end end
+    cb.register(wm);
+    local s1 = wm.baseS or 1;
+    local none = function () return {}; end
+    local hx, hy = wm.hudHome(wm.defs.hotbar1, s1, 1920, 1080, none);
+    local hw, hh = wm.hudBox(wm.defs.hotbar1, s1);
+    local cx, cy = wm.hudHome(wm.defs.crossbar, s1, 1920, 1080, none);
+    local cw, ch = wm.hudBox(wm.defs.crossbar, s1);
+    eq(math.abs((cy + ch) - (hy + hh)) <= 1, true, 'bottoms level');
+    eq(math.abs((cx + cw / 2) - (hx + hw / 2)) <= 1, true, 'centred on it');
+    local lx, ly = wm.hudHome(wm.defs.crossbar_wxl, s1, 1920, 1080, none);
+    local rx = wm.hudHome(wm.defs.crossbar_wxr, s1, 1920, 1080, none);
+    local rw, rh = wm.hudBox(wm.defs.crossbar_wxr, s1);
+    eq(math.abs(lx - cx) <= 1, true, 'the left one at its left end'); eq(math.abs(rx + rw - (cx + cw)) <= 1, true, 'the right one at its right');
+    eq(ly + rh <= cy - 90 * s1, true, 'above it, clear of the names');
+    local placed = function (id) if id == 'crossbar' then return { x = 300, y = 200 }; end return {}; end
+    local px, py = wm.hudHome(wm.defs.crossbar_wxl, s1, 1920, 1080, placed);
+    eq(px, 300, 'the WXHB follows a moved bar');
+end);
+
 return results;
