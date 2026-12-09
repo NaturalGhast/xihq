@@ -129,7 +129,7 @@ function M.leave()
     M.clickNow, M.rightNow, M.yNow = false, false, false;
     M.holdLR, M.nudge, M.nudgeFast, nudgeAt = false, 0, false, nil;
     M.items, M.last, M.focusTo, heldDir = {}, {}, nil, nil;
-    M.tabStep, M.tabsAt = 0, nil;
+    M.tabStep, M.tabsAt, M.subStep, M.subAt = 0, nil, 0, nil;
     local io = M.sys.io();
     if io and saved then
         pcall(function ()
@@ -329,7 +329,8 @@ function M.frame(b, ax, pressed, released)
     if lr then held.left, held.right = nil, nil; end
     if next(pressed) or next(held) then M.padAt = M.sys.now(); end
     local tabsShown = M.tabsAt ~= nil and M.tabsAt == M.frameNo;   -- the window with the focus drew tabs last frame
-    M.tabStep = 0;
+    local subShown = M.subAt ~= nil and M.subAt == M.frameNo;     -- and a second row (W.padSubTabs)
+    M.tabStep, M.subStep = 0, 0;
     held.a = nil;
     M.last, M.items = M.items, {};
     M.dirNow = nil;
@@ -360,7 +361,8 @@ function M.frame(b, ax, pressed, released)
         if not M.wants() then M.away(); end
     end
     -- L1 / R1 let go with nothing else pressed meanwhile (LB + R3 is the pad's cursor): the window's tabs
-    -- (W.padTabs), else its pages (the settings), else the next window; with L2 held always the next window
+    -- (W.padTabs), else its pages (the settings), else the next window; with L2 or R2 held its second row
+    -- (W.padSubTabs), else the next window
     M.shoulder = M.shoulder or {};
     for n in pairs({ l1 = true, r1 = true }) do if pressed[n] then M.shoulder[n] = true; end end
     for k in pairs(pressed) do
@@ -375,7 +377,8 @@ function M.frame(b, ax, pressed, released)
         if released[n] then
             if M.shoulder[n] then
                 local wins = M.windows();
-                if b.l2 then M.cycle(dir);
+                if b.l2 or b.r2 then
+                    if subShown then M.subStep = dir; else M.cycle(dir); end
                 elseif tabsShown then M.tabStep = dir;
                 elseif not M.sys.pages(wins[#wins], dir) then M.cycle(dir); end
             end

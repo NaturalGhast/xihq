@@ -257,6 +257,21 @@ function W.padTabs(n, current)
     return current, true;
 end
 
+---A second tab row (under a tab: Inventory's bags, the Journal's Current / Complete) in the window with the focus:
+---L2 or R2 held + L1 / R1 step it (wrapping). As W.padTabs: the tab now, and whether this row is stepped.
+function W.padSubTabs(n, current)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here) then return current, false; end
+    if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return current, false; end
+    if nav.subAt == nav.frameNo then return current, false; end
+    nav.subAt = nav.frameNo;
+    if (nav.subStep or 0) ~= 0 and n > 1 then
+        current = ((current or 1) - 1 + nav.subStep) % n + 1;
+        nav.subStep = 0;
+    end
+    return current, true;
+end
+
 ---Whether tab rows show LB / RB at their ends: gamepad mode.
 function W.padBadges()
     local p = package.loaded['modules.pad.init'];
@@ -265,7 +280,7 @@ function W.padBadges()
     return ok and on == true;
 end
 
----LB or RB (which: 'l1' / 'r1') as the pad names it, left edge at x, centred on cy; dim where the shoulders don't
+---LB or RB (which: 'l1' / 'r1', or a chord: 'l2+l1') as the pad names it, left edge at x, centred on cy; dim where the shoulders don't
 ---step that row (live false). Returns its width; draws nothing given no draw list (measuring).
 function W.padBadge(dl, x, cy, which, live)
     local ok, ov = pcall(require, 'modules.pad.overlay');
@@ -275,16 +290,21 @@ function W.padBadge(dl, x, cy, which, live)
     return okW and w or 0;
 end
 
----The room LB / RB take at a tab row's ends (a badge and a gap); 0 outside gamepad mode.
-function W.badgeRoom()
+local function ends(sub) if sub then return 'l2+l1', 'l2+r1'; end return 'l1', 'r1'; end
+
+---The room LB / RB take at a tab row's ends (a badge and a gap; sub: a second row's LT+LB / LT+RB); 0 outside
+---gamepad mode.
+function W.badgeRoom(sub)
     if not W.padBadges() then return 0; end
-    return math.max(W.padBadge(nil, 0, 0, 'l1'), W.padBadge(nil, 0, 0, 'r1')) + 6 * S();
+    local l, r = ends(sub);
+    return math.max(W.padBadge(nil, 0, 0, l), W.padBadge(nil, 0, 0, r)) + 6 * S();
 end
 
----LB at x0, RB ending at x1, centred on cy (a tab row's ends; live: the shoulders step it).
-function W.tabEnds(dl, x0, x1, cy, live)
-    W.padBadge(dl, x0, cy, 'l1', live);
-    W.padBadge(dl, x1 - W.padBadge(nil, 0, 0, 'r1'), cy, 'r1', live);
+---LB at x0, RB ending at x1, centred on cy (a tab row's ends; live: the shoulders step it; sub: a second row's).
+function W.tabEnds(dl, x0, x1, cy, live, sub)
+    local l, r = ends(sub);
+    W.padBadge(dl, x0, cy, l, live);
+    W.padBadge(dl, x1 - W.padBadge(nil, 0, 0, r), cy, r, live);
 end
 
 ---The pad's shoulder button ('l1' / 'r1') as a small key cap at x, y (h high), named as the pad names it (LB / RB,
@@ -368,13 +388,24 @@ function W.reach(x, y)
     imgui.SetCursorScreenPos({ x, y });
 end
 
----Joined buttons, one of which is chosen (ringed in gold); returns the chosen index.
-function W.segmented(id, labels, current, width)
+---Joined buttons, one of which is chosen (ringed in gold); returns the chosen index. sub: a second tab row (the
+---pad's L2 / R2 + L1 / R1 step it; LT+LB / LT+RB at its ends in gamepad mode).
+function W.segmented(id, labels, current, width, sub)
     local s = S();
     local h = 26 * s;
     local dl = imgui.GetWindowDrawList();
     local x0, y0 = imgui.GetCursorScreenPos();
+    local rx0 = x0;
     local n = #labels;
+    if sub then
+        local live;
+        current, live = W.padSubTabs(n, current);
+        local room = W.badgeRoom(true);
+        if room > 0 then
+            W.tabEnds(dl, x0, x0 + width, y0 + h / 2, live, true);
+            x0, width = x0 + room, width - 2 * room;
+        end
+    end
     local sw = width / n;
     dl:AddRectFilled({ x0, y0 }, { x0 + width, y0 + h }, theme.u32({ 0.05, 0.05, 0.05 }, 0.85), h / 2);
     dl:AddRect({ x0, y0 }, { x0 + width, y0 + h }, theme.u32({ 1, 1, 1 }, 0.14), h / 2, 0, 1 * s);
@@ -396,7 +427,7 @@ function W.segmented(id, labels, current, width)
         W.text(dl, bx + (sw - lw) / 2, y0 + (h - lh) / 2, label, on and theme.C.title or theme.C.dim, 13);
         if imgui.IsItemClicked(0) then current = i; end
     end
-    W.reach(x0, y0 + h + 4 * s);
+    W.reach(rx0, y0 + h + 4 * s);
     return current;
 end
 

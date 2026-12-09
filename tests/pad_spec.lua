@@ -942,6 +942,21 @@ test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB
     -- its LB / RB lit: the row the shoulders step (shown by the input mode: W.padBadges), a click or not
     t = 12; nav.mouseSeen(0x201, 101, 100);
     nav.frame({}, {}, {}, {}); eq(select(2, W.padTabs(6, 3)), true, 'still the row L1 / R1 step');
+    -- a second row (Inventory's bags, the Journal's Current / Complete): L2 or R2 held + L1 / R1
+    local n0 = #cycled;
+    nav.frame({}, {}, {}, {}); W.padTabs(6, 3); eq(select(2, W.padSubTabs(3, 1)), true, 'a second row: stepped');
+    eq(select(2, W.padSubTabs(2, 1)), false, 'a third: not');
+    nav.frame({ l2 = true, r1 = true }, {}, { r1 = true }, {}); W.padTabs(6, 3); W.padSubTabs(3, 1);
+    nav.frame({ l2 = true }, {}, {}, { r1 = true });
+    eq(nav.subStep, 1, 'L2 + R1: the second row'); eq(nav.tabStep, 0, 'not the first'); eq(#cycled, n0, 'nor the windows');
+    eq(select(1, W.padTabs(6, 3)), 3, 'the first row stays');
+    eq(select(1, W.padSubTabs(3, 3)), 1, 'past the last: the first');
+    nav.frame({ r2 = true, l1 = true }, {}, { l1 = true }, {}); W.padTabs(6, 3); W.padSubTabs(3, 1);
+    nav.frame({ r2 = true }, {}, {}, { l1 = true });
+    eq(select(1, W.padSubTabs(3, 1)), 3, 'R2 + L1: the one before, wrapping');
+    nav.frame({ l2 = true, r1 = true }, {}, { r1 = true }, {}); W.padTabs(6, 3);
+    nav.frame({ l2 = true }, {}, {}, { r1 = true });
+    eq(#cycled, n0 + 1, 'no second row: L2 + R1 the next window, as before'); eq(nav.subStep, 0);
     nav.here = false;
     package.loaded['imgui'] = realImgui;
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;

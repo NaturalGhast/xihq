@@ -110,14 +110,14 @@ click and **X** a right click, held for as long as the button is. The camera doe
 | **Y** | Use or equip (a double-click); on an action, its menu |
 | **B** | Close the menu, else the window |
 | **L1 / R1** | The tab before / after (Character, Inventory, Journal, Party, shops); with no tabs, the window before / after. In XIHQ Configuration: the page before / after; in Actions & Traits: the category before / after |
-| **L2 + L1 / R1** | The window before / after, always |
+| **L2 or R2 + L1 / R1** | The second tab row before / after (Inventory's bags, the Journal's Current / Complete); with none, the window before / after |
 | **D-pad left / right on a slider** | Change it (hold to keep going) |
 | **Select** | Back to the field (the windows stay open) |
 
 While the pad is in use:
 
 - A hand points at the element the pad is on.
-- In gamepad mode, LB and RB (L1 and R1 on other pads) sit at both ends of each tab row, and either side of the page name in XIHQ Configuration and Actions & Traits. They're dim where the shoulders don't switch that row (a window without the focus, a second row).
+- In gamepad mode, LB and RB (L1 and R1 on other pads) sit at both ends of each tab row, and either side of the page name in XIHQ Configuration and Actions & Traits. A second row has LT+LB and LT+RB (either trigger works). Badges are dim where they don't switch that row (a window without the focus).
 - A B badge sits on the close button.
 - A pill on the window's bottom edge names what A, X and Y do on that element.
 - The element's tooltip shows beside the window after a moment, not over it.

@@ -243,7 +243,7 @@ local function quests(dl, x, y, w, h)
     local q = journal.quests(area);
     imgui.SetCursorScreenPos({ qx, y });
     if V.side ~= 0 then V.done = V.side < 0 and 1 or 2; V.side = 0; end
-    V.done = W.segmented('##qdone', { ('Current (%d)'):format(#q.current), ('Complete (%d)'):format(#q.done) }, V.done, lw);
+    V.done = W.segmented('##qdone', { ('Current (%d)'):format(#q.current), ('Complete (%d)'):format(#q.done) }, V.done, lw, true);
     local top = y + 36 * s;
     local list = V.done == 1 and q.current or q.done;
     local pick;

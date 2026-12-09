@@ -200,6 +200,10 @@ end
 local function subRow(dl, x, y, g, current)
     local s = theme.s;
     local h = 22 * s;
+    local live;
+    current, live = W.padSubTabs(#g.bags, current);   -- L2 / R2 + L1 / R1 with the pad
+    local badges = W.padBadges();   -- (gamepad mode: LT+LB before the bags, LT+RB after)
+    if badges then x = x + W.padBadge(dl, x, y + h / 2, 'l2+l1', live) + 6 * s; end
     for i, b in ipairs(g.bags) do
         local label = g.short and g.short[b.id] or b.name;
         local bw = math.max(28 * s, W.measure(label, 13) + 18 * s);
@@ -215,6 +219,7 @@ local function subRow(dl, x, y, g, current)
         dropOn(dl, x, y, x + bw, y + h, b.id);
         x = x + bw + 4 * s;
     end
+    if badges then W.padBadge(dl, x + 2 * s, y + h / 2, 'l2+r1', live); end
     return current;
 end
 

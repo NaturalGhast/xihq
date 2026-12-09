@@ -58,7 +58,9 @@ end
 ---at x when right is set). Returns its width.
 function M.shoulder(dl, x, cy, h, which, fam, theme, W, right, alpha)
     local names = require('modules.pad.binds').NAMES;
-    local name = ((names[fam] or names.xbox)[which]) or which:upper();
+    local nm = names[fam] or names.xbox;
+    local a, b = which:match('^(%w+)%+(%w+)$');   -- (a chord: LT+LB)
+    local name = a and ((nm[a] or a:upper()) .. '+' .. (nm[b] or b:upper())) or nm[which] or which:upper();
     local s = theme.s or 1;
     local tw, th = W.measure(name, 12, true);
     local w = tw + 14 * s;
