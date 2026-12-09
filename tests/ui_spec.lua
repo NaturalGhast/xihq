@@ -5043,7 +5043,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
     local system = require('modules.ui.windows.system');
     local labels = {};
     for _, it in ipairs(system.items()) do labels[#labels + 1] = it[1]; end
-    eq(table.concat(labels, ', '), "XIHQ Configuration, Native XI Configuration, HUD Layout, Keybinds, Help Guide, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for XIHQ');
+    eq(table.concat(labels, ', '), "XIHQ Configuration, Native XI Configuration, HUD Layout, Keybinds, XIHQ Help Guide, Original Main Menu, Log Out, Exit Game", 'as FFXIV\'s, for XIHQ');
     eq(ui.wm.defs.mainmenu, nil, "XIHQ's old Main Menu is gone");
     -- what it had: the windows off the menu bar in its More windows list, the HUD's parts in XIHQ Configuration
     local hud = require('modules.ui.windows.hud');

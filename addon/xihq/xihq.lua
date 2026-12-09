@@ -911,7 +911,7 @@ end);
 
 local function help()
     say('/xihq - settings.');
-    say('/xihq guide [pictures on|off] - the Help Guide: how everything works.');
+    say('/xihq guide [pictures on|off] - the XIHQ Help Guide: how everything works.');
     say('/xihq off|on|toggle - all of XIHQ off or on (Ctrl+Shift+X).');
     say('/xihq chat on|off - the chat window.');
     say('/xihq native on|off - the game\'s own chat log.');
@@ -980,7 +980,7 @@ ashita.events.register('command', 'xihq_command', function (e)
             save();
             require('modules.ui.helppics').reset();
         elseif v then say('Use /xihq guide pictures on|off.'); return; end
-        say(u.help_pictures ~= false and 'Help Guide pictures: on.' or 'Help Guide pictures: off (links only).');
+        say(u.help_pictures ~= false and 'XIHQ Help Guide pictures: on.' or 'XIHQ Help Guide pictures: off (links only).');
     elseif args[2]:any('guide') then
         require('modules.ui.windows.help').open(ui.wm);
     elseif #args == 2 and args[2]:any('off', 'classic') then

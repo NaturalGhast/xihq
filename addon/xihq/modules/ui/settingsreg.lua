@@ -80,7 +80,7 @@ M.PAGES = {
     { id = 'party.names',     cat = 'party',    name = 'Names' },
     { id = 'quests.duty',     cat = 'quests',   name = 'Duty List' },
     { id = 'help.wiki',       cat = 'help',     name = 'Wiki', old = { 'Wiki' } },
-    { id = 'help.guide',      cat = 'help',     name = 'Help Guide' },
+    { id = 'help.guide',      cat = 'help',     name = 'XIHQ Help Guide' },
     { id = 'updates.main',    cat = 'updates',  name = 'Updates', old = { 'Updates' },
       mark = function () local ok, m = pcall(function () return require('modules.ui.updatespage').mark(); end); return ok and m; end },
     { id = 'advanced.main',   cat = 'advanced', name = 'Advanced' },
@@ -497,12 +497,12 @@ add{ page = 'help.wiki', kind = 'custom', label = 'Wiki', search = 'wiki site cu
          if type(s) ~= 'table' then return; end
          require('modules.ui.wikipage').draw(ctx, rows, s);
      end, cmd = '/xihq wiki' };
-add{ page = 'help.guide', group = 'Help Guide', kind = 'action', label = 'How everything works', button = 'Open the Help Guide',
+add{ page = 'help.guide', group = 'XIHQ Help Guide', kind = 'action', label = 'How everything works', button = 'Open the XIHQ Help Guide',
      run = function () require('modules.ui.windows.help').open(wm()); end, cmd = '/xihq guide' };
-add{ page = 'help.guide', group = 'Help Guide', kind = 'toggle', key = 'ui.help_pictures', label = 'Pictures in the Help Guide',
+add{ page = 'help.guide', group = 'XIHQ Help Guide', kind = 'toggle', key = 'ui.help_pictures', label = 'Pictures in the XIHQ Help Guide',
      tip = 'Downloaded as you scroll to them. Off: links only.', default = true,
      after = function () require('modules.ui.helppics').reset(); end, cmd = '/xihq guide pictures on|off' };
-add{ page = 'help.guide', group = 'Help Guide', kind = 'action', label = 'Welcome', tip = 'The first load\'s welcome again.',
+add{ page = 'help.guide', group = 'XIHQ Help Guide', kind = 'action', label = 'Welcome', tip = 'The first load\'s welcome again.',
      button = 'Show it again', run = function () require('modules.ui.welcome').reset(); end, cmd = '/xihq welcome reset' };
 
 -- Updates ---------------------------------------------------------------------------------------------------

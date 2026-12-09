@@ -287,7 +287,7 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 | --- | --- |
 | `/xihq` | Settings |
 | `/xihq help` | Lists every command |
-| `/xihq guide` | The Help Guide: these docs in game (also in the System menu) |
+| `/xihq guide` | The XIHQ Help Guide: these docs in game (also in the System menu) |
 | `/wiki <words>` | Opens that page on an XI wiki in your browser ([more](docs/commands.md#wiki)) |
 | `/xihq off` / `on` | Classic mode: the game's own interface and controls, and back |
 | `/xihq hudlayout` | Move and size the HUD |
@@ -323,7 +323,7 @@ setting, and **Reset this page**.
 | Chat | Chat Window, Text, Colours, Tabs, NPC Dialogue |
 | Party & Targeting | Targeting (and target markers), Party List, Names |
 | Quests & Duty List | Duty List |
-| Wiki & Help | Wiki, Help Guide |
+| Wiki & Help | Wiki, XIHQ Help Guide |
 | Updates, Advanced | Updates; the game-code patches and the debug log |
 
 [More](docs/settings.md)
