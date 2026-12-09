@@ -55,12 +55,20 @@ function M.doubleWindow()
     return math.max(0.1, math.min(0.6, v / 100));
 end
 
----Whether L2 and R2 show the pet bar's rows now (the option on, a pet out).
-function M.petShown()
-    if opt('xb_pet', false) ~= true then return false; end
+-- The pet set (the option on, a pet out): a set of its own, XIV's "Set +". Up when the pet comes out; R1 goes back
+-- to your set and to it again; a set picked (R1 held) leaves it. The pet gone: next time it's up again.
+M.petAway = nil;   -- true: your set shows while the pet is out
+
+---Whether a pet is out and the option is on (the pet set can be shown).
+function M.petOut()
+    if opt('xb_pet', false) ~= true then M.petAway = nil; return false; end
     local ok, out = pcall(M.sys.petOut);
-    return ok and out == true;
+    if not (ok and out == true) then M.petAway = nil; return false; end
+    return true;
 end
+
+---Whether L2 and R2 show the pet set's rows now (the pet bar's first and second).
+function M.petShown() return M.petOut() and not M.petAway; end
 
 -- What the expanded holds (L2 > R2, R2 > L2) and the WXHB (L2 x2, R2 x2) show: half of a set, as XIV's "Cross
 -- Hotbar 8 - Left" ('s8L'), set 8's halves to start; or 'own', the side's own eight in the set shown (XIHQ before
@@ -88,8 +96,8 @@ end
 ---Whether the WXHB uses the D-pad too ('both'), or only the face buttons (to start).
 function M.wxBoth() return opt('xb_wx_buttons', 'face') == 'both'; end
 
----The hotbar set and slot of a side's i-th (1..8): the set shown's, or with a pet out (and the option) L2 / R2 the
----pet bar's first and second rows. The expanded holds and the WXHB: their source's half. The WXHB on the face
+---The hotbar set and slot of a side's i-th (1..8): the set shown's, or with the pet set up L2 / R2 the pet bar's
+---first and second rows. The expanded holds and the WXHB: their source's half. The WXHB on the face
 ---buttons only: its D-pad is the trigger's own eight.
 function M.ref(side, i)
     if (side == 'L' or side == 'R') then
@@ -111,12 +119,17 @@ end
 
 function M.setSet(n)
     if not M.S then return; end
+    if M.petOut() then M.petAway = true; end   -- (a set picked: yours, not the pet's)
     M.S.xb_set = ((n - 1) % M.SETS) + 1;
     if M.saved then M.saved(); end
 end
 
----The set one on (dir 1) or back (-1).
-function M.step(dir) M.setSet(M.set() + (dir or 1)); return M.set(); end
+---The set one on (dir 1) or back (-1). With the pet set: between it and yours.
+function M.step(dir)
+    if M.petOut() then M.petAway = not M.petAway or nil; return M.set(); end
+    M.setSet(M.set() + (dir or 1));
+    return M.set();
+end
 
 ---The hotbars' name for a cross hotbar set ('x3').
 function M.setName(n) return 'x' .. tostring(n or M.set()); end

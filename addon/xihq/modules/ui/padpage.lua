@@ -81,7 +81,7 @@ function M.draw(ctx, h, S)
     h.toggle(ctx, S, 'xb_names', 'Hotbar help', 'The names of what is held, over it.', nil, nil, true);
     h.toggle(ctx, S, 'xb_help', 'Button marks on slots', nil);
     h.toggle(ctx, S, 'xb_guide', 'Trigger names over the bar', nil, nil, nil, true);
-    h.toggle(ctx, S, 'xb_pet', 'Pet commands with a pet out', pn("L2 and R2 show the pet hotbar's first two rows."));
+    h.toggle(ctx, S, 'xb_pet', 'Pet set', pn("A pet out: its set comes up (L2 and R2: the pet hotbar's first two rows). R1: your set and back."));
     for _, it in ipairs({ { 'xb_alpha_std', 'Opacity', 'Nothing held.' }, { 'xb_alpha_active', 'Opacity: held', nil },
                           { 'xb_alpha_inactive', 'Opacity: not held', 'The other side while one is held.' } }) do
         if get(S, it[1]) == nil then S[it[1]] = 100; end

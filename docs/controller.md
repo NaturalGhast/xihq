@@ -180,8 +180,9 @@ Its other settings, under **Settings > Controller**:
 - **Button marks on slots** (off to start) puts each slot's button in its corner; **Trigger names over the bar**
   turns its LT / RT names off.
 - **Opacity** for the bar with nothing held, for the side held, and for the other side.
-- **Pet commands with a pet out**: L2 and R2 show the [pet hotbar](hotbars.md)'s first two rows while a pet,
-  avatar, wyvern or automaton is out.
+- **Pet set** (off to start): when a pet, avatar, wyvern or automaton comes out, the bar shows its set, **PET**:
+  L2 and R2 hold the [pet hotbar](pet-hotbar.md)'s first two rows. R1 goes to your set and back; picking a set
+  (R1 held) leaves it. The expanded holds and double taps keep their own sets. Off: a pet never changes the bar.
 
 **Own HUD layout with the pad** (Settings > Controller, on to start): what you place in
 [HUD Layout](hud-layout.md) while the pad is in use stays with the pad, and the mouse and keyboard keep

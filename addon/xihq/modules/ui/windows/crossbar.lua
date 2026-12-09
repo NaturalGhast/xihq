@@ -414,7 +414,8 @@ local function draw(win)
     local fam = M.family();
     local ov = require('modules.pad.overlay');
     local by = win.y + (LABEL_H + DH + 14) * s;
-    local label = M.setLabel(set);
+    local pet = not block and xb.petShown();   -- the pet set up: PET (R1: your set)
+    local label = pet and 'PET' or M.setLabel(set);
     local tw = W.measure(label, 13, true);
     local bw = ov.shoulder(nil, 0, 0, 16 * s, 'r1', fam, theme, W);
     local x0 = cx - (tw + 6 * s + bw) / 2;
@@ -427,7 +428,8 @@ local function draw(win)
         M.drawPicker(imgui.GetForegroundDrawList(), cx, win.y - 8 * s, s, set, fam);
     end
     if hover and not W.drag then
-        W.tip({ { ('Cross hotbar set %d'):format(set), theme.C.title, 14 }, { 'Click: next set. Right-click: previous.', theme.C.dim, 12 } });
+        W.tip(pet and { { 'Pet set', theme.C.title, 14 }, { 'Click: your set.', theme.C.dim, 12 } }
+            or { { ('Cross hotbar set %d'):format(set), theme.C.title, 14 }, { xb.petOut() and 'Click: the pet set.' or 'Click: next set. Right-click: previous.', theme.C.dim, 12 } });
     end
     if imgui.IsItemClicked(0) then xb.step(1); end
     if imgui.IsItemClicked(1) then xb.step(-1); end

@@ -1065,8 +1065,19 @@ test('cross hotbar controls: toggle (a tap up, again down), mixed (a tap stays, 
     xbar.sys.petOut = function () return true; end
     eq(select(1, xbar.ref('L', 3)), 'pet1'); eq(select(1, xbar.ref('R', 2)), 'pet2'); eq(select(2, xbar.ref('R', 2)), 2);
     eq(select(1, xbar.ref('LR', 2)), 'x8', 'the expanded hold: its source, not the pet');
+    -- the pet set is a set of its own: R1 to yours and back; a set picked leaves it
+    local setWas = xbar.set();
+    xbar.step(1); eq(select(1, xbar.ref('L', 3)), xbar.setName(), 'R1: your set'); eq(xbar.set(), setWas, 'the same set');
+    xbar.step(1); eq(select(1, xbar.ref('L', 3)), 'pet1', 'R1 again: the pet set');
+    xbar.pickSet('b'); eq(xbar.set(), 2, 'a set picked'); eq(select(1, xbar.ref('L', 3)), 'x2', 'yours, not the pet');
     xbar.sys.petOut = function () return false; end
     eq(select(2, xbar.ref('R', 2)), 10, 'no pet: the set');
+    xbar.step(1); eq(xbar.set(), 3, 'no pet: R1 steps the sets');
+    xbar.sys.petOut = function () return true; end
+    eq(select(1, xbar.ref('R', 2)), 'pet2', 'out again: the pet set is up');
+    xbar.S.xb_pet = nil;
+    eq(select(1, xbar.ref('R', 2)), 'x3', 'the option off: never the pet');
+    xbar.setSet(setWas);
     xbar.sys.petOut, xbar.S.xb_pet, xbar.S.xb_wx_return, xbar.sys.use = wasPet, nil, nil, wasUse;
     -- display types
     local cb = require('modules.ui.windows.crossbar');
