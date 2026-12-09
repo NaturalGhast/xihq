@@ -811,9 +811,13 @@ M.PAD_STICK_DEAD = 0.2;     -- of the stick's reach (radial): less is no turn (a
 M.PAD_CURVE = 1.7;          -- the response past the dead zone: fine near the middle, full speed at the edge
 M.PAD_SPEED_X = 180;        -- degrees a second, the stick all the way left / right (settings.pad.cam_speed_x)
 M.PAD_SPEED_Y = 110;        -- up / down (settings.pad.cam_speed_y)
--- With the pad's invert settings on (their defaults) the stick is inverted, as the game's camera had it (docs/controller):
--- up looks down, left turns right. Off: as the mouse turns it.
-M.PAD_DIR_X, M.PAD_DIR_Y = -1, 1;
+-- The way the game's own camera turns by a push (in padTurn's signs: + turns as the mouse moving left / down does).
+-- Before 33f84ea the stick went to the game, its copy turned over when the pad's invert and the game's reversed
+-- setting differ, and the game reverses by its setting too: so with the pad's invert on the camera turned against
+-- the game's own way, whatever the game's setting; off, the game's own way. XIHQ's camera turns the same now (with
+-- 33f84ea it turned the other way on both, the user: "got rid of the inversion"). On (the default) is as the mouse
+-- turns it, docs/controller's "up looks down and left turns right".
+M.GAME_STICK_X, M.GAME_STICK_Y = -1, 1;
 
 local function pad() return package.loaded['modules.pad.init']; end
 
@@ -848,9 +852,10 @@ function M.padFeel()
     local PS = p and type(p.S) == 'table' and p.S or {};
     local sx = tonumber(rawget(PS, 'cam_speed_x')) or M.PAD_SPEED_X;
     local sy = tonumber(rawget(PS, 'cam_speed_y')) or M.PAD_SPEED_Y;
-    local ix = rawget(PS, 'invert_x') == false and -1 or 1;   -- (on unless turned off, as for the game's camera)
-    local iy = rawget(PS, 'invert_y') == false and -1 or 1;
-    return sx, sy, ix * M.PAD_DIR_X, iy * M.PAD_DIR_Y;
+    -- (on unless turned off; the pad's own settings: the mouse's invert and the game's reversed setting don't count)
+    local ix = rawget(PS, 'invert_x') == false and 1 or -1;
+    local iy = rawget(PS, 'invert_y') == false and 1 or -1;
+    return sx, sy, ix * M.GAME_STICK_X, iy * M.GAME_STICK_Y;
 end
 
 ---Zooms XIHQ's camera (steps: + in, - out; one is a wheel notch), e.g. the pad's LB + right stick per frame.

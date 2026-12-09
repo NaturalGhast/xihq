@@ -1589,7 +1589,7 @@ test("controller mode: the right stick turns XIHQ's camera at the pad's speeds; 
         padAx.rx = 1;                                          -- all the way right for half a second
         frames(5, 0.1);
         eq(camera.O.active, true, 'held');
-        near(camera.O.yaw, math.rad(180) * 0.5, 'inverted by default: right turns left, 180 degrees a second', 1e-6);
+        near(camera.O.yaw, -math.rad(180) * 0.5, 'by default as the mouse moving right, 180 degrees a second', 1e-6);
         near((drawn()), camera.O.yaw, 'drawn so', 1e-3);
         local yaw, pitch = camera.O.yaw, camera.O.pitch;
         padAx.rx = 0.15;                                       -- let go (a stick at rest, inside the dead zone)
@@ -1605,7 +1605,7 @@ test("controller mode: the right stick turns XIHQ's camera at the pad's speeds; 
         camera.padHold = false;
         padAx.rx, padAx.ry = 0, 1;                             -- up, a tenth of a second
         frames(1, 0.1);
-        near(camera.O.pitch, pitch + math.rad(110) * 0.1, 'inverted by default: up looks down, 110 degrees a second', 1e-6);
+        near(camera.O.pitch, pitch - math.rad(110) * 0.1, 'by default as the mouse moving up, 110 degrees a second', 1e-6);
         padAx.ry = 0;
     end);
 end);
@@ -1623,15 +1623,54 @@ test('controller mode: dead zone and curve; the pad page\'s speeds and inverts',
         fakePad.S = { cam_speed_x = 90, invert_x = false };
         padAx.rx = 1;
         frames(2, 0.1);
-        near(camera.O.yaw, -math.rad(90) * 0.2, 'invert off: right looks right (the mouse), at its speed', 1e-6);
+        near(camera.O.yaw, math.rad(90) * 0.2, "invert off: the game's own way, at its speed", 1e-6);
         padAx.rx = 0;
         local p0 = camera.O.pitch;
         fakePad.S = { invert_y = false };
         padAx.ry = 1; frames(1, 0.1); padAx.ry = 0;
-        near(camera.O.pitch, p0 - math.rad(110) * 0.1, 'up / down invert off: up looks up', 1e-6);
-        padAx.ry = -1; for _ = 1, 40 do frames(1, 0.1); end
+        near(camera.O.pitch, p0 + math.rad(110) * 0.1, "up / down invert off: the game's own way", 1e-6);
+        padAx.ry = 1; for _ = 1, 40 do frames(1, 0.1); end
         near(camera.O.pitch, math.rad(S.pitch_max), 'kept to the angle limits', 1e-6);
     end);
+end);
+
+-- The user, after 33f84ea: "got rid of the inversion". Before it the stick went to the game: its copy turned over when
+-- the pad's invert and the game's reversed setting differ (pad.invert), and the game reverses by its setting too.
+test("controller mode: the stick turns XIHQ's camera as it turned the game's before, whatever the game's setting", function ()
+    local realPad = require('modules.pad.init');
+    local was = { now = realPad.sys.now, g = realPad.sys.gameInvert, S = realPad.S, on = realPad.on, ctx = realPad.context };
+    local gameRev = false;
+    realPad.sys.now = function () return clock; end
+    realPad.sys.gameInvert = function () return gameRev; end
+    realPad.on, realPad.context = true, 'field';
+    for _, rev in ipairs({ false, true }) do
+        for _, setting in ipairs({ 'nil', false, true }) do
+            gameRev = rev;
+            realPad.S, realPad.gameInvAt = { invert_x = setting ~= 'nil' and setting or nil,
+                invert_y = setting ~= 'nil' and setting or nil }, {};
+            local what = ('game reversed %s, pad invert %s'):format(tostring(rev), tostring(setting));
+            package.loaded['modules.pad.init'] = realPad;
+            local _, _, ix, iy = camera.padFeel();
+            -- the old path: the game's own way, reversed by its setting, the copy turned over by pad.invert
+            local oldX = camera.GAME_STICK_X * (rev and -1 or 1) * (realPad.invertX() and -1 or 1);
+            local oldY = camera.GAME_STICK_Y * (rev and -1 or 1) * (realPad.invertY() and -1 or 1);
+            eq(ix, oldX, 'left / right: ' .. what); eq(iy, oldY, 'up / down: ' .. what);
+        end
+    end
+    -- pinned: the defaults turn as the mouse does (docs/controller: up looks down, left turns right)
+    realPad.S = {};
+    local _, _, ix, iy = camera.padFeel();
+    eq(ix, 1, 'default left / right: as the mouse'); eq(iy, -1, 'default up / down: as the mouse');
+    -- apart from the mouse: its invert and sensitivity don't touch the stick, the pad's don't touch the mouse
+    local mouseWas = { S.invert_x, S.invert_y, S.sensitivity };
+    S.invert_x, S.invert_y, S.sensitivity = true, true, 0.5;
+    local sx, sy, jx, jy = camera.padFeel();
+    eq(jx, ix, "the mouse's invert: not the stick's"); eq(jy, iy);
+    eq(sx, camera.PAD_SPEED_X, "the mouse's speed: not the stick's"); eq(sy, camera.PAD_SPEED_Y);
+    S.invert_x, S.invert_y, S.sensitivity = mouseWas[1], mouseWas[2], mouseWas[3];
+    package.loaded['modules.pad.init'] = nil;
+    realPad.sys.now, realPad.sys.gameInvert, realPad.S, realPad.on, realPad.context, realPad.gameInvAt =
+        was.now, was.g, was.S, was.on, was.ctx, {};
 end);
 
 test("controller mode: XIHQ's camera takes the stick only in the field, its camera on; otherwise the game's", function ()
