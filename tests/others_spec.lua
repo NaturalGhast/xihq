@@ -55,7 +55,7 @@ local function later(sec) now = now + sec; others.tick(); end
 -- ---------------------------------------------------------------- what clashes
 test('the list: XIUI, Minimap and the add-ons that draw what XIHQ draws; not the ones that do not', function ()
     local want = { ['addon:xiui'] = true, ['plugin:minimap'] = true, ['addon:tparty'] = true, ['addon:distance'] = true,
-        ['addon:cleancs'] = true };
+        ['addon:cleancs'] = true, ['addon:xicamera'] = true };
     local not_ = { 'nameplate', 'hcicons', 'timestamp', 'checker', 'gambits', 'servermenu', 'xiris', 'fps', 'move',
         'chains', 'mobdb', 'drawdistance', 'allmaps', 'crystalboy', 'tetramaster', 'squadpass' };
     local inList = {};
@@ -329,6 +329,10 @@ test('the managers: asked by name only, never walked by index (one past the end 
     eq(labels(o.loaded()), 'XIUI,Minimap');
     _G.AddonManager = { IsLoaded = function (_, n) return n == 'tparty'; end };
     eq(labels(o.loaded()), 'tparty,Minimap');
+    -- XICamera (retail's startup script): asked about as XIUI is
+    _G.AddonManager = { IsLoaded = function (_, n) return n == 'XICamera'; end };   -- (by its label too)
+    eq(labels(o.loaded()), 'XICamera,Minimap');
+    eq(o.command(o.loaded()[1], false), '/addon unload xicamera', 'unloaded the way Ashita does');
     -- no AddonManager at all: plugins only, no error
     _G.AddonManager = nil;
     eq(labels(o.loaded()), 'Minimap');

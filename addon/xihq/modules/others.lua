@@ -33,6 +33,8 @@ M.LIST = {
     { kind = 'addon',  name = 'distance',       label = 'distance',       why = 'distance to your target' },
     { kind = 'addon',  name = 'thotbar',        label = 'tHotBar',        why = 'hotbars and their keys' },
     { kind = 'addon',  name = 'tcrossbar',      label = 'tCrossBar',      why = 'hotbars and their keys' },
+    -- holds the camera's distance (XIHQ's zoom stopped at its 8 yalms on retail, 2026-12-09) and moves the camera too
+    { kind = 'addon',  name = 'xicamera',       label = 'XICamera',       why = 'camera distance and zoom' },
     { kind = 'plugin', name = 'minimap',        label = 'Minimap',        why = 'a second minimap' },
     { kind = 'addon',  name = 'minimapmon',     label = 'minimapmon',     why = 'shows and hides the Minimap plugin' },
     -- hides every add-on's drawing once the server says you're in an event (~0.4 s in): XIHQ's dialogue box went

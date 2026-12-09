@@ -111,7 +111,7 @@ XI:HQ keeps track of how far each load gets. If a load freezes or crashes the ga
 
 Some add-ons draw what XI:HQ draws or use the same keys: XIUI, HXUI, ConsolidatedUI, tparty, distance,
 tHotBar, tCrossBar, the Minimap plugin and minimapmon. cleancs hides XI:HQ's dialogue box in events (XI:HQ
-hides its own windows there). When XI:HQ loads beside one, it asks:
+hides its own windows there). XICamera sets the camera's distance, so XI:HQ's zoom stops at its limit. When XI:HQ loads beside one, it asks:
 
 - **Turn them off** or **Keep them**.
 - **Always turn them off when XIHQ loads**, for a startup script that loads them every time.
