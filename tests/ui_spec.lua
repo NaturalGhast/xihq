@@ -563,8 +563,32 @@ test('Duty List: the current mission and an area\'s quests on the HUD, switched,
     eq(e2.lines[#e2.lines]:sub(-3), '...', 'cut');
     eq(duty.height() > duty.HEAD, true, 'its height from what it holds');
 
-    -- a HUD element of the Duty kind
-    eq(hl.kind(require('modules.ui.wm').defs.duty), 'duty');
+    -- a HUD element of the Duty kind; its home under the minimap (clear of its lines), right edges lined up,
+    -- following it at any size and wherever it's moved
+    local wm = require('modules.ui.wm');
+    eq(hl.kind(wm.defs.duty), 'duty');
+    local mst = wm.state('minimap');
+    local mx, my = rawget(mst, 'x'), rawget(mst, 'y');
+    for _, place in ipairs({ false, true }) do
+        if place then mst.x, mst.y = 700, 60; else mst.x, mst.y = nil, nil; end
+        for _, sz in ipairs({ 1, 1.5 }) do
+            local was = S.scale;
+            S.scale = sz;   -- the HUD's size: both grow
+            local s1 = wm.baseS * sz;
+            local okH, dx, dy = pcall(wm.hudHome, wm.defs.duty, s1, 1920, 1080, function (id) return id == 'minimap' and mst or {}; end);
+            local nx, ny = mst.x, mst.y;
+            if not place then nx, ny = wm.hudHome(wm.defs.minimap, s1, 1920, 1080); end
+            local nw, nh = wm.hudBox(wm.defs.minimap, s1);
+            local w = wm.hudBox(wm.defs.duty, s1);
+            S.scale = was;
+            eq(okH, true, 'its home');
+            local at = (place and 'moved' or 'home') .. ' at ' .. sz;
+            eq(math.abs(dx + w - (nx + nw)) <= 1, true, 'right edges lined up: ' .. at);
+            eq(dy >= ny + nh + 18 * s1, true, 'below the minimap and its lines: ' .. at);
+            eq(math.abs((dx + w / 2) - (nx + nw / 2)) <= 1, true, 'centred under the compass: ' .. at);
+        end
+    end
+    mst.x, mst.y = mx, my;
     local kinds = {};
     for _, k in ipairs(hl.KINDS) do kinds[#kinds + 1] = k[2]; end
     eq(table.concat(kinds, ','), 'System,Hotbars,Duty');

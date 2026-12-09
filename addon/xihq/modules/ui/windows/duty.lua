@@ -16,7 +16,7 @@ local journal = require('modules.ui.journal');
 
 local M = {};
 
-M.W = 300;                    -- width at 1080p
+M.W = 290;                    -- width at 1080p: the minimap's, so it sits square under the compass
 M.PAD, M.HEAD, M.TITLE, M.LINE, M.GAP = 8, 22, 22, 17, 6;
 M.MISSION_LINES, M.QUEST_LINES = 3, 2;   -- objective lines at most
 M.WIKI = 18;                  -- the wiki button
@@ -223,7 +223,9 @@ end
 
 M.def = {
     id = 'duty', label = 'Duty List', hud = true, hudKind = 'duty', w = M.W, h = M.HEAD,
-    x = 0.975, anchorX = 1, y = 0.341,
+    -- home: under the whole minimap (its X / Y, zone and time lines run a few px past its box), right edges
+    -- lined up, following it as it's moved or sized; x, y only if there's no minimap
+    x = 0.975, anchorX = 1, y = 0.341, below = { id = 'minimap', gap = 20 },
     height = M.height,
     visible = M.visible,
     draw = draw,
