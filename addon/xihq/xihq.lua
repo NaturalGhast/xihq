@@ -363,6 +363,13 @@ ashita.events.register('load', 'xihq_load', function ()
         lastWhy = why;
         return why ~= nil;
     end
+    -- the game's Ctrl/Alt menu shortcuts (Items, Equipment ...): kept from it while XIHQ's windows are on
+    keys.windowsOn = function ()
+        return xui.settings.ui.enabled == true and rawget(xui.settings, 'classic') ~= true;
+    end
+    keys.typing = function ()
+        return gamestate.TYPING[gamestate.menu()] == true or chatmod.gameInputOpen() == true;
+    end
     config.init(xui, save, chatmod);
 
     -- XIHQ's windows, its targeting, and the game controls they take over ('-' and Tab).

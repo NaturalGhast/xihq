@@ -791,4 +791,105 @@ test("Ctrl+Tab: ImGui's keyboard off until Ctrl is up and two of its frames have
     keys.imguiIO, keys.imguiFrame, keys.now = wasIO, wasF, wasNow;
 end);
 
+test("the game's Ctrl/Alt menu shortcuts (Items, Equipment, Abilities, Weapon Skills) open XIHQ's windows, never its", function ()
+    keys.usePreset('game');
+    local dik = require('modules.keys.dik');
+    local I, J, LALT = 0x17, 0x24, 0x38;
+    local fired = {};
+    local was, wasOn, wasTyping = keys.onAction, keys.windowsOn, keys.typing;
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    frame({});
+    -- XIHQ's windows off (or classic): the game's own shortcuts, as they are
+    only(frame({ LCTRL, I }), { LCTRL, I }, 'windows off: Ctrl+I the game\'s');
+    frame({});
+    eq(#fired, 0, 'nothing of XIHQ\'s');
+    keys.windowsOn = function () return true; end
+    -- Ctrl+I: Inventory, once a press; the game sees Ctrl alone
+    only(frame({ LCTRL, I }), { LCTRL }, 'Ctrl+I kept from the game');
+    only(frame({ LCTRL, I }), { LCTRL }, 'held');
+    eq(#fired, 1, 'once a press');
+    eq(fired[1], 'win_inventory', 'Ctrl+I: Inventory');
+    frame({ LCTRL }); frame({ LCTRL, I });
+    eq(#fired, 2, 'pressed again');
+    frame({});
+    only(frame({ LALT, I }), { LALT }, 'Alt+I kept');
+    eq(fired[3], 'win_inventory', 'Alt+I: Inventory');
+    frame({});
+    only(frame({ LALT, E }), { LALT }, 'Alt+E kept');
+    eq(fired[4], 'win_character', 'Equipment: Character');
+    frame({});
+    only(frame({ LCTRL, J }), { LCTRL }, 'Ctrl+J kept');
+    eq(fired[5], 'win_actions', 'Abilities: Actions');
+    frame({});
+    only(frame({ LCTRL, W }), { LCTRL }, 'Ctrl+W kept');
+    eq(fired[6], 'win_actions', 'Weapon Skills: Actions');
+    frame({});
+    -- alongside one of XIHQ's own Ctrl binds (bar 3): both XIHQ's, neither the game's
+    fired = {};
+    only(frame({ LCTRL, 0x02, I }), { LCTRL }, 'Ctrl+1+I');
+    eq(#fired, 2, 'the slot and the Inventory');
+    frame({});
+    -- buffered presses and window messages of the key, with Ctrl held, are kept too
+    frame({ LCTRL });
+    local e = { key = I, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'key_data: Ctrl+I');
+    local m = { lparam = 0x17 * 0x10000 + 1, blocked = false };
+    keys.windowKey(m);
+    eq(m.blocked, true, 'WM_KEYDOWN: Ctrl+I');
+    frame({});
+    e = { key = I, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'plain I is XIHQ\'s Inventory key: kept as before');
+    e = { key = W, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, false, 'plain W: forward, the game\'s');
+    -- a game menu or an event has the keys: still kept from the game, nothing of XIHQ's opens
+    fired = {};
+    keys.bypass = function () return true; end
+    only(frame({ LCTRL, I }), { LCTRL }, 'a menu open: Ctrl+I kept');
+    eq(#fired, 0, 'nothing opens over a game menu');
+    frame({ LCTRL });
+    e = { key = E, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'a menu open: Ctrl+E buffered press kept');
+    only(frame({ I }), { I }, 'a menu open: plain I the game\'s (camera up)');
+    keys.bypass = function () return false; end
+    frame({});
+    -- the game's chat line typed in: its own
+    keys.typing = function () return true; end
+    only(frame({ LCTRL, I }), { LCTRL, I }, 'typing: the line\'s');
+    frame({});
+    keys.typing = wasTyping;
+    -- a bind of yours on Ctrl+I is yours
+    fired = {};
+    settings.binds.win_journal = dik.CTRL + I;
+    keys.rebuild();
+    only(frame({ LCTRL, I }), { LCTRL }, 'your Ctrl+I');
+    eq(fired[1], 'win_journal', 'your bind, not the Inventory');
+    eq(#fired, 1, 'once');
+    frame({});
+    settings.binds.win_journal = nil;
+    keys.rebuild();
+    -- XIHQ's keys off: still kept while its windows are on
+    fired = {};
+    settings.enabled = false;
+    only(frame({ LCTRL, I }), { LCTRL }, 'keys off, windows on: kept');
+    eq(#fired, 0, 'keys off: nothing opens');
+    settings.enabled = true;
+    frame({});
+    keys.onAction, keys.windowsOn = was, wasOn;
+end);
+
+test("the macro palettes don't take XIHQ's keys (its Ctrl binds work while Ctrl's palette has the focus)", function ()
+    _G.ashita = _G.ashita or {};
+    _G.ashita.memory = _G.ashita.memory or { find = function () return 0; end };
+    local gs = require('lib.gamestate');
+    for _, n in ipairs({ 'mcr1long', 'mcr2long', 'mcr1pall', 'mcr2pall' }) do
+        eq(gs.keysTaken(n, false), nil, n);
+    end
+    eq(gs.keysTaken('myroom', false), 'menu "myroom"', 'other menus still take them');
+    eq(gs.keysTaken('mcr1long', true), 'its chat line', 'the chat line still does');
+end);
+
 return results;

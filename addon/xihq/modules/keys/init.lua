@@ -7,7 +7,8 @@
 * yours is. Keys you haven't changed pass as they are.
 *
 * Left alone (the game gets the keyboard as it is): while a game menu or an event is open, and while Ctrl
-* or Alt is held (macro palettes and the game's Ctrl/Alt shortcuts), unless that is one of your binds.
+* or Alt is held (macro palettes and the game's Ctrl/Alt shortcuts), unless that is one of your binds. Not its
+* menu shortcuts (Ctrl/Alt + I, E, J, W) while XIHQ's windows are on: those open XIHQ's (M.GAME_SHORTCUTS).
 *
 * A bind can hold modifiers: Ctrl+, Alt+ and Shift+ a key (dik.SHIFT/CTRL/ALT bits over the key, Alt+X =
 * 0x42D). Ctrl/Alt binds need exactly those modifiers; a plain bind also works with Shift held (strafe,
@@ -259,6 +260,39 @@ local function comboHits(p, held, only)
 end
 local function always(m) return m.action.always == true; end
 
+-- The game's own Ctrl/Alt shortcuts to its menus: Items (I), Equipment (E), Abilities (J), Weapon Skills (W).
+-- While XIHQ's windows are on they never reach the game (its menus mustn't open); with XIHQ's keys free they
+-- open XIHQ's windows instead. A bind of yours on the same Ctrl/Alt+key comes first. The game's chat line
+-- being typed in keeps them.
+M.GAME_SHORTCUTS = { [0x17] = 'win_inventory', [0x12] = 'win_character', [0x24] = 'win_actions', [0x11] = 'win_actions' };
+M.windowsOn = function () return false; end   -- set by XIHQ: true while its windows stand in for the game's menus
+M.typing = function () return false; end      -- set by XIHQ: true while the game's chat line has the keys
+
+---True while a Ctrl/Alt press of key k (with mods held) is one of the game's menu shortcuts XIHQ keeps from it.
+---free: XIHQ's keys are on (a bind of yours on it is then handled as a bind, not here).
+function M.shortcutKept(k, held, free)
+    if not k or not M.GAME_SHORTCUTS[k] or (held or 0) < dik.CTRL then return false; end
+    if M.windowsOn() ~= true or M.typing() == true then return false; end
+    if free then
+        for _, m in ipairs(map) do
+            if m.mods == held and m.base == k then return false; end   -- a bind of yours: its own
+        end
+    end
+    return true;
+end
+
+-- The shortcut keys held with Ctrl/Alt now (map-like entries, own, for fireOwn), cleared from the game's state.
+local function shortcuts(p, held, free)
+    local hits = {};
+    for k, id in pairs(M.GAME_SHORTCUTS) do
+        if p[k] >= 0x80 and M.shortcutKept(k, held, free) then
+            p[k] = 0;
+            hits[#hits + 1] = { key = held + k, base = k, mods = held, own = true, action = M.byId[id] };
+        end
+    end
+    return hits;
+end
+
 local lastLog;
 local taps = {};       -- native key -> polls left to hold it (a press XIHQ makes for the game)
 local ownDown = {};    -- own keys held last poll (a press counts once)
@@ -347,14 +381,17 @@ function M.key_state(e)
         -- XIHQ's keys are off, or a menu or an event has them: only the "always" binds (XIHQ on / off)
         local hits = comboHits(p, held, always);
         for _, m in ipairs(hits) do p[m.base] = 0; end
+        shortcuts(p, held, false);   -- the game's menu shortcuts: kept from it, nothing of XIHQ's opens
         fireOwn(hits, false, function (k) return p[k % 256] >= 0x80; end);
         applyTaps(p);
         return;
     end
     local combos = comboHits(p, held);
     if M.modHeld and #combos == 0 then
-        -- the game's own Ctrl/Alt shortcuts and macro palettes
+        -- the game's own Ctrl/Alt shortcuts and macro palettes (its menu shortcuts: XIHQ's windows)
         for k in pairs(ownDown) do ownDown[k] = p[k % 256] >= 0x80 or nil; end
+        local sc = shortcuts(p, held, true);
+        if #sc > 0 then fireOwn(sc, false, function (k) return ownDown[k] ~= nil; end); end
         applyTaps(p);
         return;
     end
@@ -365,6 +402,9 @@ function M.key_state(e)
         for _, m in ipairs(combos) do
             p[m.base] = 0;
             if not m.own then game = true; end
+        end
+        if not game then
+            for _, m in ipairs(shortcuts(p, held, true)) do combos[#combos + 1] = m; end
         end
         if game then clearMods(p); end
         local out = outputs(combos, false);
@@ -442,6 +482,7 @@ function M.key_data(e)
     if M.pickKeyData(e) then return; end
     local free = S.enabled and not M.bypass();
     if e.key and not M.capturing and comboEvent('dik', e.key, e.down, free) then e.blocked = true; return; end
+    if e.down and not M.capturing and M.shortcutKept(e.key, M.heldMods, free) then e.blocked = true; return; end
     if not free then return; end
     if (e.key == DIK_ENTER or e.key == DIK_NUMENTER) and not M.modHeld then
         if e.down then
@@ -532,6 +573,10 @@ function M.windowKey(e)
     if bit.band(lp, 0x01000000) ~= 0 then scan = scan + 0x80; end
     local free = S.enabled and not M.bypass();
     if scan ~= 0 and comboEvent('vk', scan, bit.band(lp, 0x80000000) == 0, free) then e.blocked = true; return; end
+    if bit.band(lp, 0x80000000) == 0 and not M.capturing and M.shortcutKept(scan, M.heldMods, free) then
+        e.blocked = true;
+        return;
+    end
     if not free or M.modHeld then return; end
     if scan ~= 0 and M.changed[scan] then e.blocked = true; end
     if scan == DIK_ENTER or scan == DIK_NUMENTER then

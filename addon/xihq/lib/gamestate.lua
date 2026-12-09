@@ -37,6 +37,9 @@ end
 M.FREE_MENUS = { [''] = true, inline = true, playermo = true, chatctrl = true };
 -- The game's own chat line and its mode picker: the keyboard is the line's while either is up.
 M.TYPING = { inline = true, chatctrl = true };
+-- The macro palettes Ctrl / Alt bring up take the focus while the key is held, but they don't take the
+-- keyboard from XIHQ: its Ctrl/Alt binds (Ctrl+Tab, Ctrl+1-0, yours) still work over them.
+M.PALETTES = { mcr1pall = true, mcr2pall = true, mcr1long = true, mcr2long = true };
 
 ---True while XIHQ leaves the game's command menu be (its fight form: modules/ui/cmdmenu).
 function M.cmdmenuLeftBe()
@@ -77,7 +80,7 @@ end
 function M.keysTaken(name, inputOpen)
     if M.event() then return 'an event'; end
     name = name or M.menu();
-    if not M.noMenu(name) then return 'menu "' .. name .. '"'; end
+    if not M.noMenu(name) and not M.PALETTES[name] then return 'menu "' .. name .. '"'; end
     if M.TYPING[name] or inputOpen then return 'its chat line'; end
     return nil;
 end

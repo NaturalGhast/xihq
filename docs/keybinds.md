@@ -94,8 +94,10 @@ press to pick a bind does nothing else, in the game or in XI:HQ, until you let i
 ## How modifiers work
 
 - A **Ctrl** or **Alt** bind needs exactly those modifiers held. Ctrl+1 doesn't fire on Ctrl+Alt+1.
-- Ctrl and Alt keys that aren't bound stay the game's: its shortcuts and its Alt macro palette. Ctrl+1 to 0
+- Ctrl and Alt keys that aren't bound stay the game's: its chat shortcuts and its Alt macro palette. Ctrl+1 to 0
   are hotbar 3's to start; clear them on the Keybind page to give the game its Ctrl palette back.
+- The game's menu shortcuts open XI:HQ's windows instead: Ctrl/Alt+I the Inventory, Ctrl/Alt+E Character,
+  Ctrl/Alt+J and Ctrl/Alt+W Actions & Traits. A bind of yours on one of them comes first.
 - A plain bind still works with Shift held (for strafing and Shift-clicks), unless Shift plus that key
   is a bind of its own.
 - The game never sees a bind's key. If you put one of the game's controls on a combination, the game
