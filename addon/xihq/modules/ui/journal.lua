@@ -320,6 +320,33 @@ function M.missions()
     return out;
 end
 
+-- ---------------------------------------------------------------- finished storylines
+
+-- A storyline is finished by the game's own mission log (read from the client's files, kept here):
+-- - lines keyed by a value end on an entry of their own (no orders): Zilart 31 (The Last Verse), Promathia 850
+--   (The Last Verse), the add-on scenarios 11 / 14 / 14 ("(Fin.)"), Adoulin 999 ("fin"); Rhapsodies has none
+--   (still running), so it never ends;
+-- - the nations, Aht Urhgan and Goddess end when their last mission is complete: the completed-missions logs
+--   (0x00D0: San d'Oria, Bastok, Windurst, Zilart, 8 bytes each; 0x00D8: Aht Urhgan at 0, Goddess at 0x10),
+--   last missions 23 (each nation's 9-2), 30 (Zilart: Awakening), 47 (Eternal Mercenary), 53 (Lest We Forget).
+M.END_VALUE = { [3] = 31, [6] = 850, [9] = 11, [10] = 14, [11] = 14, [12] = 999 };
+M.LAST_MISSION = {
+    [0] = { kind = 0x00D0, at = 0x00, id = 23 }, [1] = { kind = 0x00D0, at = 0x08, id = 23 },
+    [2] = { kind = 0x00D0, at = 0x10, id = 23 }, [3] = { kind = 0x00D0, at = 0x18, id = 30 },
+    [4] = { kind = 0x00D8, at = 0x00, id = 47 }, [5] = { kind = 0x00D8, at = 0x10, id = 53 },
+};
+
+---Whether a storyline (a missions().list entry: log, value) is finished.
+function M.finished(it)
+    if not it then return false; end
+    if M.END_VALUE[it.log] and it.value == M.END_VALUE[it.log] then return true; end
+    local last = M.LAST_MISSION[it.log];
+    if not last then return false; end
+    local body = M.log(last.kind);
+    local byte = body and body:byte(last.at + math.floor(last.id / 8) + 1);
+    return byte ~= nil and bit.band(byte, bit.lshift(1, last.id % 8)) ~= 0;
+end
+
 -- ---------------------------------------------------------------- first choices
 
 ---Your nation (0 San d'Oria, 1 Bastok, 2 Windurst): the game's own player data, else the current missions'

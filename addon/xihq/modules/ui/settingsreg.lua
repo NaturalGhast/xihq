@@ -524,6 +524,9 @@ add{ page = 'quests.duty', group = 'Duty List', kind = 'slider', key = 'duty.que
      default = 5, min = 0, max = 5, step = 1, at = function () return require('modules.ui.journal').duty(); end };
 add{ page = 'quests.duty', group = 'Duty List', kind = 'toggle', key = 'duty.details', label = 'Duty List details',
      tip = 'Off: names only.', default = true, at = function () return require('modules.ui.journal').duty(); end };
+add{ page = 'quests.duty', group = 'Duty List', kind = 'toggle', key = 'duty.hide_finished',
+     label = 'Hide finished storylines', tip = 'Off: every one begun.', default = true,
+     at = function () return require('modules.ui.journal').duty(); end };
 
 -- Wiki & Help -----------------------------------------------------------------------------------------------
 

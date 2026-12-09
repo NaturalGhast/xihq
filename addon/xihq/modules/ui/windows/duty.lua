@@ -27,10 +27,14 @@ M.clock = os.clock;
 
 -- ---------------------------------------------------------------- what's shown
 
----The storylines begun (journal.missions(), current ones), and the one shown: list, index.
+---The storylines begun (journal.missions(), current ones; finished ones left out unless the setting says
+---otherwise), and the one shown: list, index.
 function M.stories()
     local all = {};
-    for _, it in ipairs(journal.missions().list) do if it.current then all[#all + 1] = it; end end
+    local hide = rawget(journal.duty(), 'hide_finished') ~= false;
+    for _, it in ipairs(journal.missions().list) do
+        if it.current and not (hide and journal.finished(it)) then all[#all + 1] = it; end
+    end
     local want, at = rawget(journal.duty(), 'story'), nil;
     for n, it in ipairs(all) do if it.story == want then at = n; end end
     return all, at or journal.homeStory(all);   -- nothing picked (or gone): your nation's, else the earliest

@@ -877,6 +877,61 @@ test('Duty List and Journal: first look is your nation (storyline, quest area), 
     S.duty = savedDuty; duty.cache = nil;
 end);
 
+test('Duty List: finished storylines leave it (by the game log), the next shows; a setting brings them back', function ()
+    local journal = require('modules.ui.journal');
+    local duty = require('modules.ui.windows.duty');
+    local function pkt(kind, bytes)
+        local body = {};
+        for i = 1, 32 do body[i] = string.char(bytes[i] or 0); end
+        journal.packet_in({ id = 0x056, data = string.char(0x56, 0x14, 0, 0) .. table.concat(body) .. string.char(kind % 256, math.floor(kind / 256), 0, 0) });
+    end
+    local savedDuty, realMissions, realNation = rawget(S, 'duty'), journal.missions, journal.nation;
+    S.duty = nil;
+    local logs = rawget(S, 'journal').logs;
+    local savedD0 = logs['00D0'];
+
+    -- the end of a line: its own last entry (value lines), or its last mission complete (the others)
+    eq(journal.finished({ log = 6, value = 850 }), true, 'Promathia: The Last Verse');
+    eq(journal.finished({ log = 6, value = 840 }), false, 'Promathia: Dawn');
+    eq(journal.finished({ log = 12, value = 999 }), true, 'Adoulin: fin');
+    eq(journal.finished({ log = 13, value = 334 }), false, 'Rhapsodies never ends');
+    pkt(0x00D0, { [8 + 3] = 0x80 });   -- Bastok's 23 (9-2) complete
+    eq(journal.finished({ log = 1, value = 0xFFFF }), true, "Bastok's 9-2 complete");
+    eq(journal.finished({ log = 0, value = 0xFFFF }), false, "San d'Oria's not");
+
+    local function line(story, log, value) return { story = story, log = log, value = value, name = story .. ' now', current = true }; end
+    local list = { line('Bastok Missions', 1, 0xFFFF), line('Rise of the Zilart', 3, 31),
+                   line('Chains of Promathia', 6, 840), line("Rhapsodies of Vana'diel", 13, 334) };
+    journal.missions = function () return { known = true, list = list }; end
+    journal.nation = function () return 1; end
+    local function shown()
+        local all, at = duty.stories();
+        local names = {};
+        for _, it in ipairs(all) do names[#names + 1] = it.story; end
+        return table.concat(names, ','), at and all[at].story;
+    end
+    local names, at = shown();
+    eq(names, "Chains of Promathia,Rhapsodies of Vana'diel", 'the finished ones left out');
+    eq(at, 'Chains of Promathia', 'the next in release order in their place');
+    S.duty.story = 'Rise of the Zilart';   -- saved, now finished
+    names, at = shown();
+    eq(at, 'Chains of Promathia', 'a saved finished one falls to the next');
+    S.duty.hide_finished = false;
+    names, at = shown();
+    eq(names, "Bastok Missions,Rise of the Zilart,Chains of Promathia,Rhapsodies of Vana'diel", 'the setting off: every one begun');
+    eq(at, 'Rise of the Zilart', 'and the saved one is back');
+    S.duty.hide_finished = nil; S.duty.story = nil;
+    -- every one finished: no mission part at all
+    list = { line('Bastok Missions', 1, 0xFFFF), line('Rise of the Zilart', 3, 31) };
+    duty.cache = nil;
+    local l = duty.layout();
+    eq(l == nil or l.mission == nil, true, 'no storyline heading');
+
+    logs['00D0'] = savedD0;
+    journal.missions, journal.nation = realMissions, realNation;
+    S.duty = savedDuty; duty.cache = nil;
+end);
+
 test('currency: the server\'s 0x113/0x118 read and kept, the window draws', function ()
     local currency = require('modules.ui.currency');
     local cw = require('modules.ui.windows.currency');
