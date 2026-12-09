@@ -218,8 +218,35 @@ function M.remove(e)
     return true;
 end
 
+-- /befriend's request: the game opens its line (LINE) with the name in it, sent with Enter, dropped with Esc.
+-- It stays open, hidden (modules/ui nativeHidden), while XIHQ's box asks Send / Cancel; the answer is that
+-- line's own Enter or Esc (in the game's key state, as the game reads a key).
+M.LINE = 'msgline';
+M.asking = nil;   -- { name, at } while XIHQ asks
+M.menu = function () return require('lib.gamestate').menu(); end
+M.tap = function (dik) require('modules.keys.init').tap(dik, 3); end
+M.confirm = function () return require('modules.ui.confirm'); end
+
+---The game's line for /befriend opened (its text: the name): XIHQ asks.
+function M.lineOpened(text)
+    local name = tostring(text or ''):match('^%s*(%a+)') or '';
+    M.asking = { name = name, at = M.now() };
+    local q = name ~= '' and ('Send a friend request to %s?'):format(name) or 'Send the friend request?';
+    M.confirm().ask(q, 'Send', 'Cancel', function (yes)
+        M.asking = nil;
+        M.tap(yes and 0x1C or 0x01);   -- Enter sends it, Esc drops it
+    end);
+end
+
 function M.tick()
     if #M.db().jobs > 0 then M.db().tick(); end
+    if M.asking then   -- the line closed some other way (Enter or Esc at the keyboard): the box goes too
+        local ok, m = pcall(M.menu);
+        if ok and m ~= M.LINE and M.now() - M.asking.at > 0.5 then
+            M.asking = nil;
+            pcall(function () M.confirm().dropOwn(); end);
+        end
+    end
 end
 
 -- ---------------------------------------------------------------- what they're doing: the search server

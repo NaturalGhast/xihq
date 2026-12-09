@@ -116,6 +116,21 @@ local function close()
     if was and M.onClose then pcall(M.onClose); end
 end
 
+-- XIHQ's own question in the same box (not the game's): { text, yes, no, done(yes) }; while up, the game's
+-- Yes / No boxes wait. Used for /befriend's request (modules/ui/friends).
+M.own = nil;
+
+---Asks XIHQ's own question: done(true) for yes ('Send', say), done(false) for no (or the X).
+function M.ask(text, yes, no, done)
+    M.own = { text = text, cursor = M.YES, cancel = true, key = 'own', own = true, yes = yes, no = no, done = done };
+end
+
+---Takes XIHQ's own question down unanswered.
+function M.dropOwn()
+    M.own = nil;
+    if M.q and M.q.own then close(); end
+end
+
 ---Back to nothing.
 function M.reset()
     close();
@@ -127,6 +142,14 @@ function M.shown() return M.enabled and M.q ~= nil; end
 
 ---Answers: yes (true) or no. The game's cursor is moved there, then Enter.
 function M.answer(yes)
+    if M.q and M.q.own then
+        local o = M.q;
+        M.own = nil;
+        close();
+        debug.log('confirm: answered %s to "%s"', yes and (o.yes or 'Yes') or (o.no or 'No'), o.text);
+        if o.done then pcall(o.done, yes == true); end
+        return true;
+    end
     if not M.q or M.answering then return false; end
     local now = M.now();
     M.answering = { want = yes and M.YES or M.NO, t0 = now, next = now, axis = 1, same = 0 };
@@ -165,9 +188,17 @@ end
 function M.tick()
     if not M.enabled then
         if M.q then close(); end
-        M.leftToGame = nil;
+        M.leftToGame, M.own = nil, nil;
         return;
     end
+    if M.own then
+        if not (M.q and M.q.own) then
+            M.q, M.answering = M.own, nil;
+            if M.onOpen then pcall(M.onOpen); end
+        end
+        return;
+    end
+    if M.q and M.q.own then close(); end
     local ok, q = pcall(M.read);
     if not ok then
         if not M.warned then M.warned = true; debug.log('confirm: %s', tostring(q)); end

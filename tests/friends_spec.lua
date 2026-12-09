@@ -253,4 +253,31 @@ test('Remove elsewhere (retail, other servers, unsure): not offered, nothing sen
     eq(friends.NOTE, "Remove friends in PlayOnline's Friend List.");
 end);
 
+test("/befriend's line: XIHQ's box asks Send / Cancel; the answer is the line's own Enter or Esc", function ()
+    local confirm = require('modules.ui.confirm');
+    local taps, menu, clock = {}, 'msgline', 10;
+    friends.tap = function (k) taps[#taps + 1] = k; end
+    friends.menu = function () return menu; end
+    friends.now = function () return clock; end
+    db.jobs = {};
+    confirm.enabled, confirm.q, confirm.own = true, nil, nil;
+    friends.lineOpened('Natghast');
+    eq(friends.asking and friends.asking.name, 'Natghast', 'asking');
+    confirm.tick();
+    eq(confirm.q and confirm.q.text, 'Send a friend request to Natghast?', 'the question in XIHQ\'s box');
+    eq(confirm.q.yes .. '/' .. confirm.q.no, 'Send/Cancel');
+    eq(confirm.shown(), true, 'shown');
+    confirm.answer(true);
+    eq(taps[1], 0x1C, 'Send: the line\'s Enter'); eq(friends.asking, nil); eq(confirm.q, nil, 'box gone');
+    friends.lineOpened('Natghast'); confirm.tick();
+    confirm.answer(false);
+    eq(taps[2], 0x01, 'Cancel: its Esc');
+    -- the line closed at the keyboard: the box goes, nothing pressed
+    friends.lineOpened('Natghast'); confirm.tick();
+    clock = clock + 1; menu = '';
+    friends.tick();
+    eq(friends.asking, nil, 'forgotten'); eq(confirm.q, nil, 'box gone'); eq(#taps, 2, 'no key');
+    confirm.enabled = false;
+end);
+
 return results;

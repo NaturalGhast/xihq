@@ -598,6 +598,8 @@ function M.takeGameLine()
     if t == nil and M.leaveUntil and now < M.leaveUntil then
         M.takeover, M.leaveUntil = 'left', nil;
         dbg("the game's own line opened for /befriend's request: left to it");
+        local text = M.gameLineText();
+        pcall(function () require('modules.ui.friends').lineOpened(text); end);   -- XIHQ's Send / Cancel
         return;
     end
     if t == nil and not M.TAKE_FROM[M.before or ''] then

@@ -2768,6 +2768,11 @@ test("the game's own HUD pieces are hidden while XIHQ's own take their places; a
         eq(h[n], nil, n .. ' stays the game\'s');
     end
     eq(h.playermo, true, 'the command menu: never drawn with XIHQ on (modules/ui/cmdmenu)');
+    eq(h.msgline, nil, "the game's line: its own");
+    local fr = require('modules.ui.friends');
+    fr.asking = { name = 'Petpal', at = 0 };
+    eq(ui.nativeHidden().msgline, true, "/befriend's line: hidden while XIHQ's box asks Send / Cancel");
+    fr.asking = nil;
     wm.close('party');
     h = ui.nativeHidden();
     eq(h.partywin, true, 'XIHQ\'s party list hidden: the game\'s still hidden (XIHQ is the UI)');

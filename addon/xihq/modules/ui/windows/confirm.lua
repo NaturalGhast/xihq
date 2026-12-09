@@ -109,7 +109,7 @@ local function draw(win)
     local bw, bh, gap = M.BW * s, M.BH * s, M.GAP * s;
     local bx = win.x + (win.w - 2 * bw - gap) / 2;
     local by = win.y + win.h - bh;
-    for i, b in ipairs({ { 'Yes', true, confirm.YES }, { 'No', false, confirm.NO } }) do
+    for i, b in ipairs({ { q.yes or 'Yes', true, confirm.YES }, { q.no or 'No', false, confirm.NO } }) do
         local x = bx + (i - 1) * (bw + gap);
         imgui.SetCursorScreenPos({ x, by });
         local hit = imgui.InvisibleButton('##cf_' .. b[1], { math.max(1, bw), math.max(1, bh) });

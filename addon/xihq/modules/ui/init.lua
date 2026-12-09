@@ -233,9 +233,12 @@ function M.nativeHidden(focus)
     if not S or not S.enabled then return nil; end
     -- the game's Yes / No box, while XIHQ's asks the same (modules/ui/confirm)
     local asking = require('modules.ui.confirm').shown() and { comyn = true } or nil;
+    -- the game's line /befriend opens for its request: XIHQ's box asks Send / Cancel (modules/ui/friends)
+    local okBf, bf = pcall(function () return require('modules.ui.friends').asking ~= nil; end);
     -- the game's command menu (and its battle form): never drawn while XIHQ is on (modules/ui/cmdmenu)
     local base = { [require('modules.ui.cmdmenu').MENU] = true };
     if asking then base.comyn = true; end
+    if okBf and bf then base[require('modules.ui.friends').LINE] = true; end
     -- the server's menu: XIHQ's choice box asks it (the game's shows only when XIHQ couldn't read it)
     if not talk.choice.leftToGame then base[talk.choice.SERVER] = true; end
     -- the game's K.O. menu (and its help line, as the focus): XIHQ's box takes its place
