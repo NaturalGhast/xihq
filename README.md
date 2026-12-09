@@ -60,7 +60,7 @@ reads them from your own XIV installation.
 
 - **Duty List** on the HUD, under the minimap: your current mission and the quests under way in one area,
   each with what to do next from the game's own log. Arrows switch the storyline and the area; click an
-  entry to open it in the Journal, or **W** to look it up on the wiki. [More](docs/windows.md#the-duty-list)
+  entry to open it in the Journal, or **W** for its wiki page in your browser. [More](docs/windows.md#the-duty-list)
 - **Loot**: a **Treasure Pool** opens when something drops, with each item's time left, the best lot and
   who holds it, Lot, Pass, **Lot All** and **Pass All**. A Treasure Casket gets a number box with every
   combination as a button, the ones its hints rule out in red. [More](docs/windows.md#treasure-pool)
@@ -280,6 +280,7 @@ Every key can be changed: [Key binds](docs/keybinds.md).
 | `/xihq` | Settings |
 | `/xihq help` | Lists every command |
 | `/xihq guide` | The Help Guide: these docs in game (also in the System menu) |
+| `/wiki <words>` | Opens that page on an XI wiki in your browser ([more](docs/commands.md#wiki)) |
 | `/xihq off` / `on` | Classic mode: the game's own interface and controls, and back |
 | `/xihq hudlayout` | Move and size the HUD |
 | `/xihq ui off`, `chat off`, `camera off` | Turn off one part: the windows, the chat window, mouselook |
