@@ -17,6 +17,8 @@
 * - fire.png .. dark.png (M.FILES): XI's eight redrawn, in place of the game's 16 x 16 ones (the classic look,
 *   and wherever XI's are drawn in the XIV look);
 * - xiv-light.png, xiv-dark.png (M.XIV_FILES): Light and Dark in the XIV look, in Eureka's style.
+* Each may come with copies made small at the M.HQ_SIZES steps, name@16.png and so on: the one at the smallest
+* step at least as big as the icon is drawn, else name.png (for over 64 px, and where there's no copy).
 * Where the game's file can't be read either, a dot in the element's colour (widgets W.ELEMENT).
 *
 * Use: elements.draw(dl, x, y, size, e [, alpha]) at x, y (top left), size across; e is the game's id (0 Fire ..
@@ -153,18 +155,24 @@ local function image(dl, t, x, y, size, col)
     return true;
 end
 
-local function dropIn(name)
-    if not name then return false; end
-    local ok, t = pcall(M.dropIn, name);
-    return ok and t or false;
-end
-
 ---The size of Eureka's art to draw at size px: the smallest made at least that big (the largest past them).
 function M.hqSize(size)
     for _, n in ipairs(M.HQ_SIZES) do
         if n >= size then return n; end
     end
     return M.HQ_SIZES[#M.HQ_SIZES];
+end
+
+-- A drop-in at size px: its copy made at that size step (name@<n>.png, n = hqSize), else the one picture
+-- (name.png), which the GPU shrinks with no mip levels (grainy far down).
+local function dropIn(name, size)
+    if not name then return false; end
+    local function get(n)
+        local ok, t = pcall(M.dropIn, n);
+        return ok and t or false;
+    end
+    local step = M.hqSize(size);
+    return (step >= size and get(name .. '@' .. step)) or get(name);
 end
 
 ---Draws an element's icon at x, y (top left), size across (drawn pixels): in the XIV look XIV's (Eureka's art
@@ -181,10 +189,10 @@ function M.draw(dl, x, y, size, e, alpha)
     end
     if theme.ready then
         if M.XIV[id] and piece({ 'ElementsHQ', M.hqSize(size) }, id + 1) then return true; end
-        if image(dl, dropIn(M.XIV_FILES[id]), x, y, size, col) then return true; end
+        if image(dl, dropIn(M.XIV_FILES[id], size), x, y, size, col) then return true; end
         if M.XIV[id] and piece({ 'Icons', M.XIV[id] }, 1) then return true; end
     end
-    if image(dl, dropIn(M.FILES[id]), x, y, size, col) then return true; end
+    if image(dl, dropIn(M.FILES[id], size), x, y, size, col) then return true; end
     local t = M.icon(id);
     if not image(dl, t, x, y, size, col) then
         local c = require('modules.ui.widgets').ELEMENT[id] or { 0.7, 0.7, 0.7 };

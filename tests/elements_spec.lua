@@ -144,4 +144,23 @@ test("drop-in pictures (icons/element/*.png): XI's redrawn in their place; Light
     eq(el.draw(dl, 0, 0, 16, 'Fire'), true); eq(type(calls[7]), 'number', "an error: the game's");
 end);
 
+test('drop-in copies made small: name@<step>.png at the smallest step at least the icon, else name.png', function ()
+    fake();
+    local files = { ['fire@16'] = { ptr = 916 }, ['fire@22'] = { ptr = 922 }, fire = { ptr = 900 }, ['xiv-dark@16'] = { ptr = 716 } };
+    local named = {};
+    el.dropIn = function (name) named[#named + 1] = name; return files[name] or false; end
+    el.xivPiece = function () return false; end
+    local calls = {};
+    local dl = { AddImage = function (_, ptr) calls[#calls + 1] = ptr; end, AddCircleFilled = function () calls[#calls + 1] = 'dot'; end };
+    el.draw(dl, 0, 0, 16, 'Fire'); eq(calls[1], 916, 'fire@16.png at 16 px');
+    el.draw(dl, 0, 0, 14.4, 'Fire'); eq(calls[2], 916, 'and at 14.4 (a tooltip line)');
+    el.draw(dl, 0, 0, 21, 'Fire'); eq(calls[3], 922, 'fire@22.png at 21 px');
+    el.draw(dl, 0, 0, 30, 'Fire'); eq(named[#named], 'fire', 'no fire@32: fire.png'); eq(calls[4], 900);
+    named = {};
+    el.draw(dl, 0, 0, 100, 'Fire'); eq(named[1], 'fire', 'over 64 px: fire.png, no copy asked'); eq(calls[5], 900);
+    package.loaded['modules.ui.theme'].ready = true;
+    el.draw(dl, 0, 0, 16, 'Dark'); eq(calls[6], 716, 'xiv-dark@16.png');
+    package.loaded['modules.ui.theme'].ready = nil;
+end);
+
 return results;
