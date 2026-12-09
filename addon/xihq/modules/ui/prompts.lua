@@ -5,6 +5,8 @@
 *   welcome      the first load's XIV import and theme (modules/ui/welcome)
 *   confirm      Enter (Confirm) to interact with your target, asked once (modules/ui/confirmask)
 *   xiui         XIUI's hotbars to import, once per character (modules/ui/xiuiimport)
+*   pad          "Gamepad detected", the first pad input with no input mode chosen (modules/pad/padask)
+*   tab          "Tab targeting": Tab's filters, once per character (modules/ui/tabask)
 * A later one waits (its window hidden, its question kept) while one before it is up.
 *
 * None of them asks or shows by itself until the player has been settled in the world for M.SETTLE seconds
@@ -53,8 +55,9 @@ function M.hold(wm, win)
     return true;
 end
 
-M.ORDER = { 'others', 'unsupported', 'welcome', 'confirm', 'xiui', 'pad' };
-M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'padask' };   -- their windows (wm ids)
+M.ORDER = { 'others', 'unsupported', 'welcome', 'confirm', 'xiui', 'pad', 'tab' };
+-- their windows (wm ids)
+M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'padask', 'tabask' };
 
 -- Whether each is asking now (seams: tests replace them).
 M.asking = {
@@ -64,6 +67,7 @@ M.asking = {
     confirm     = function () return require('modules.ui.confirmask').asking ~= nil; end,
     xiui        = function () return require('modules.ui.xiuiimport').asking ~= nil; end,
     pad         = function () return require('modules.pad.padask').asking ~= nil; end,
+    tab         = function () return require('modules.ui.tabask').asking ~= nil; end,
 };
 
 ---The prompt whose turn it is: the first in ORDER that is asking, or nil.

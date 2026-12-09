@@ -120,6 +120,7 @@ local defaults = T{
         tab_a_mob = true,  tab_a_npc = false, tab_a_object = false, tab_a_player = false, tab_a_party = false, tab_a_pet = false,
         tab_b_mob = true,  tab_b_npc = true,  tab_b_object = true,  tab_b_player = true,  tab_b_party = true,  tab_b_pet = true,
         tab_fallback   = true,  -- nothing in a filter's range: the other filter's list (modules/targeting cycleList)
+        tab_asked      = false, -- the "Tab targeting" question was answered (modules/ui/tabask): once a character
         confirm_target = false, -- "Use Confirm keybind": Confirm (Enter) interacts with the target (modules/ui/interact)
         confirm_asked  = false, -- the first load's question about it was answered (modules/ui/confirmask)
         confirm_migrated = false, -- a Confirm key picked before 0.9.3 turned it on, once (confirmask.migrate)
@@ -221,6 +222,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         pcall(require('modules.ui.welcome').settingsChanged, s);
         pcall(require('modules.pad.wire').settingsChanged, s);
         pcall(require('modules.ui.confirmask').reset);
+        pcall(require('modules.ui.tabask').reset);
         pcall(require('modules.ui.prompts').reset);   -- (the defaults at logout too) settled again before any asks
     end
     settings.save();
@@ -496,6 +498,28 @@ ashita.events.register('load', 'xihq_load', function ()
     keys.bound = confirmask.bound;   -- Confirm put on a key in Keybinds: it acts on your target
     confirmask.keyName = function () return require('modules.keys.dik').name(keys.keyFor('confirm')); end
     require('modules.ui.windows.confirmask').register(require('modules.ui.wm'));
+    -- "Tab targeting": Tab's filters, asked once a character (modules/ui/tabask)
+    local tabask = require('modules.ui.tabask');
+    tabask.settings = function () return xui.settings.ui; end
+    tabask.save = save;
+    tabask.openSettings = function () config.show('party.target'); end
+    tabask.keyNames = function ()
+        local okP, pad = pcall(require, 'modules.pad.init');
+        if okP and pad.inputMode and pad.inputMode() == 'pad' then
+            local binds = require('modules.pad.binds');
+            local fam = require('modules.pad.overlay').family();
+            local function two(prev, nxt)
+                local p, n = binds.label(binds.keyFor(prev), fam), binds.label(binds.keyFor(nxt), fam);
+                if p == '' then return n; end
+                if n == '' then return p; end
+                return p .. ' / ' .. n;
+            end
+            return two('prev', 'next'), two('prev_b', 'next_b');
+        end
+        local dik = require('modules.keys.dik');
+        return dik.name(keys.keyFor('cycle')), dik.name(keys.keyFor('cycle_b'));
+    end
+    require('modules.ui.windows.tabask').register(require('modules.ui.wm'));
     -- XIUI's hotbars, offered once per character that has them (modules/ui/xiuiimport)
     require('modules.ui.xiuiimport').init(say);
     require('modules.ui.windows.xiuiimport').register(require('modules.ui.wm'));
@@ -867,6 +891,8 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.xiuiimport').sync);
     pcall(require('modules.pad.padask').tick, prompts.ready('pad'));   -- "Gamepad detected", once
     pcall(require('modules.ui.windows.padask').sync);
+    pcall(require('modules.ui.tabask').tick, prompts.ready('tab'));   -- "Tab targeting", once a character
+    pcall(require('modules.ui.windows.tabask').sync);
     pcall(require('lib.update').tick);   -- the update check and install, run by a program of its own
     pcall(require('lib.wiki').tick);     -- a wiki page check running
     pcall(require('lib.offthread').tick);   -- browser links opened on a thread of their own: their answers
@@ -1024,6 +1050,16 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif args[2]:any('import') and args[3] and args[3]:any('xiui') then
         -- /xihq import xiui: XIUI's hotbars brought over (modules/ui/xiuiimport)
         require('modules.ui.xiuiimport').open();
+    elseif args[2]:any('tabask') then
+        -- /xihq tabask reset: the "Tab targeting" question again on this character (modules/ui/tabask)
+        if args[3] and args[3]:any('reset') then
+            xui.settings.ui.tab_asked = false;
+            require('modules.ui.tabask').reset();
+            save();
+            say('Tab targeting asks again in a moment.');
+        else
+            say('Usage: /xihq tabask reset');
+        end
     elseif args[2]:any('welcome') then
         -- /xihq welcome reset: the first load's welcome again (it was answered)
         if args[3] and args[3]:any('reset') then

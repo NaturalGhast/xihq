@@ -67,12 +67,13 @@ end
 
 ---D-pad left / right: the next one on screen (anyone, doors last) after your target (dir 1) or before it (-1).
 ---Next / previous target (dir 1 / -1) on screen. which: 'a' the keyboard's Tab filter, 'b' its second (the
----modifier's): the same lists, doors after the rest; nil (or no filters): everyone on screen.
+---modifier's): the same lists, doors after the rest (nothing in a filter: the other's, as Tab, unless that's off:
+---targeting cycleList); nil (or no filters): everyone on screen.
 function M.step(dir, which)
     local t = o.targeting;
     local list;
     if which and t.tabList then
-        local ok, got = pcall(t.tabList, which);
+        local ok, got = pcall(t.cycleList or t.tabList, which);
         if ok and type(got) == 'table' then
             local okE, ent = pcall(function () return mm():GetEntity(); end);
             if not okE then ent = nil; end
