@@ -155,7 +155,7 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
 - **Right-click** acts: talk to an NPC, attack an enemy (again to stop), open a door, a player's menu
   (tell, trade, bazaar, check, follow, assist, invite). Gathering points get their tool traded when it's
   in your Inventory.
-- **Tab** cycles enemies on screen, nearest first. **Shift+Tab** goes back.
+- **Tab** cycles everything targetable on screen, nearest first: NPCs, doors, ???, chests, players, enemies (only enemies while you fight). **Shift+Tab** goes back.
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
 - **Target markers**: an arrow over your target's head and a ring on the ground round it, blue for anyone
   friendly, red for an enemy, gold for a sub-target being picked. Locked on, a small ring turns round its
@@ -167,8 +167,8 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
   goes round the body, not the wings, and on one that hovers, from its belly up.
 - **What a click lands on** is sized from the same bones, so a Wyvern, a Moogle or a large monster is
   clicked where it's drawn.
-- **Enter** opens chat, or confirms on an open menu. It never acts on your target: right-click to talk,
-  attack or open a door.
+- **Enter** opens chat, or confirms on an open menu. With **Use Confirm keybind** on, Enter on a target acts
+  on it as a right-click does. See [Key binds](keybinds.md#confirm-key).
 - **Esc** closes a game menu first, then XI:HQ's window on top, then drops your target. Fighting or locked on, the same Esc disengages and drops the lock first.
 
 ## Zone changes
@@ -239,8 +239,9 @@ server module. Areas it can't learn show as not known.
 | XI:HQ's windows | Off: the game's own menus. Also `/xihq ui off`. |
 | Esc opens the System menu | When nothing is open or targeted. Off: Esc is the game's then. |
 | '-' opens the System menu | Off: '-' is the game's main menu again. |
-| Tab cycles enemies (Shift+Tab: back) | Off: Tab is the game's own. |
+| Tab cycles targets (Shift+Tab: back) | Off: Tab is the game's own. |
 | Click someone to target them | Off: clicks are the game's. |
+| Use Confirm keybind | Confirm (Enter) acts on your target: talk, open, examine, attack. See [Key binds](keybinds.md#confirm-key). |
 | Shops / Auction House / Trading in XIHQ's window | See [Trading, shops and the auction house](trading-shops-auction.md). |
 | Open the Treasure Pool on a drop | Off: it stays folded to one line until clicked. See [Treasure Pool](#treasure-pool). |
 | NPC dialogue, balloons, BattleTalk, styles | See [NPC dialogue and choices](npc-dialogue.md). |

@@ -307,6 +307,9 @@ end);
 -- ---------------------------------------------------------------- the jump
 local J = require('modules.jump.init');
 J.now = function () return clock; end
+-- a zone-in seen, not a Mog House, standing in the zone (the Mog House tests change it)
+local zoneState = { zone = 234, mog = false, inZoning = false };
+J.zoning = function () return { zone = zoneState.zone, mog = zoneState.mog, zoning = function () return zoneState.inZoning; end }; end
 J.EMOTE = false;   -- the plain arc in these tests; the emote has its own
 local groundAt = nil;   -- the map's ground (nil: no map), as a function of x
 J.ground = function (x) return groundAt and groundAt(x) or nil; end
@@ -455,6 +458,7 @@ test('the /jump emote is on by default', function ()
     package.loaded['modules.jump.init'] = nil;
     local ok, fresh = pcall(require, 'modules.jump.init');
     package.loaded['modules.jump.init'] = mine;
+    P.unsafe = J.unsafe;   -- (the fresh copy set its own)
     eq(ok, true, 'loads');
     eq(fresh.EMOTE, true, 'on');
 end);
@@ -794,6 +798,68 @@ test('XIHQ off with no fall test to ask: a jump in the air goes back to the heig
     near(entPos.h, H, 'back where it began');
     J.setOn(true);
     eq(J.jumping(), false, 'not jumping');
+end);
+
+test('no jump in a Mog House, and the fall test is never called there', function ()
+    reset(); clock = 50;
+    local asked = 0;
+    local was = J.landTest;
+    J.landTest = function () asked = asked + 1; return nil; end
+    zoneState.mog = true;
+    local ok, why = J.press();
+    eq(ok, false, 'no jump'); eq(why, 'in a Mog House', 'why'); eq(asked, 0, 'fall test not asked');
+    eq(J.jumping(), false, 'not jumping');
+    -- the probe refuses too, whoever asks
+    local fn, pwhy = P.fallTest();
+    eq(fn, nil, 'probe fall test refused'); eq(pwhy, 'in a Mog House', 'probe why');
+    eq(P.walkTest(), nil, 'probe walk test refused');
+    zoneState.mog = false;
+    J.landTest = was;
+end);
+
+test('no jump between zones; a jump under way ends as the zone goes', function ()
+    reset(); clock = 60;
+    zoneState.inZoning = true;
+    eq(J.press(), false, 'no jump while zoning');
+    zoneState.inZoning = false;
+    eq(J.press(), true, 'jumps in the zone');
+    zoneState.inZoning = true;
+    local h = entPos.h;
+    clock = 60 + J.RISE; J.frame();
+    eq(J.jumping(), false, 'ended'); near(entPos.h, h, 'nothing written');
+    zoneState.inZoning = false;
+end);
+
+test('loaded in a Mog House (no zone-in seen): one that looks like it stops the jump', function ()
+    reset(); clock = 70;
+    zoneState.zone = nil;
+    local was = J.mogLike;
+    J.mogLike = function () return true; end
+    local ok, why = J.press();
+    eq(ok, false, 'no jump'); eq(why:find('Mog House') ~= nil, true, 'why');
+    J.mogLike = function () error('no entity'); end
+    eq(J.press(), false, 'unknown: no jump');
+    J.mogLike = function () return false; end
+    eq(J.press(), true, 'a town: jumps');
+    clock = 70 + 3 * J.RISE; J.frame(); J.frame();
+    J.mogLike = was;
+    zoneState.zone = 234;
+end);
+
+test('mogLike: a Moogle near and hardly anyone else', function ()
+    local names = { [5] = 'Me', [10] = 'Moogle' };
+    local pos = { [5] = { 0, 0 }, [10] = { 3, 2 } };
+    local was = P.entity;
+    P.entity = function () return {
+        GetRenderFlags0 = function (_, i) return names[i] and 0x200 or 0; end,
+        GetName = function (_, i) return names[i]; end,
+        GetLocalPositionX = function (_, i) return (pos[i] or { 0, 0 })[1]; end,
+        GetLocalPositionY = function (_, i) return (pos[i] or { 0, 0 })[2]; end,
+    }; end
+    eq(J.mogLike(), true, 'the room');
+    for i = 20, 30 do names[i] = 'Guard ' .. i; pos[i] = { i, 0 }; end
+    eq(J.mogLike(), false, 'a town with a Moogle');
+    P.entity = was;
 end);
 
 test('no jump while busy', function ()

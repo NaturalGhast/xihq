@@ -287,7 +287,7 @@ local function cameraPage(ctx)
     local c = M.ctx.settings.camera;
     heading(ctx, 'Mouselook');
     modeRow(ctx, 'camera', "Off: the game's own camera. This server may not allow it.");
-    toggle(ctx, c, 'enabled', 'Mouselook', "Off: the game's own camera.");
+    toggle(ctx, c, 'enabled', 'Mouselook', "Off: the game's camera, turned with the arrow keys.");
     toggle(ctx, c, 'rmb', 'Hold the right button to turn the camera');
     toggle(ctx, c, 'turn_char', 'Turn the character with it', 'Your character faces where the camera looks.', nil, true);
     toggle(ctx, c, 'lmb', 'Drag with the left button to turn it', 'A click still targets.');
@@ -297,7 +297,6 @@ local function cameraPage(ctx)
     toggle(ctx, c, 'both_run', 'Both buttons run forward');
     toggle(ctx, c, 'wheel_zoom', 'The wheel zooms');
     toggle(ctx, c, 'collide', 'Camera collision');
-    toggle(ctx, c, 'block_game', 'Keep the right button from the game', "Stops the game's camera fighting mouselook.");
     toggle(ctx, c, 'battle_keep', "Keep XIHQ's camera in battle", "Off: the game's battle camera.");
     toggle(ctx, c, 'event_keep', "Keep XIHQ's camera in NPC dialogues", "Cutscenes use the game's camera.");
     heading(ctx, 'Feel');
@@ -541,9 +540,12 @@ local function windowsPage(ctx)
     toggle(ctx, u, 'esc_menu', 'Esc opens the System menu',
         'When nothing is open or targeted.');
     toggle(ctx, u, 'own_menu', "'-' opens the System menu", "Off: the game's main menu.", uiChanged);
-    toggle(ctx, u, 'tab_target', 'Tab cycles enemies (Shift+Tab: back)', 'Nearest first.', uiChanged);
+    toggle(ctx, u, 'tab_target', 'Tab cycles targets (Shift+Tab: back)', 'Nearest first. Enemies only while you fight.', uiChanged);
     toggle(ctx, u, 'click_target', 'Click someone to target them', nil, uiChanged);
     toggle(ctx, u, 'click_self', 'Click to target self', 'Off: the click goes to whoever is behind you. The party list and F1 still do.');
+    toggle(ctx, u, 'confirm_target', 'Use Confirm keybind',
+        'Confirm (Enter) interacts with your target: talk, open, examine, attack. Its key is in Keys.',
+        function () u.confirm_asked = true; uiChanged(); end);
     local function ownChanged() pcall(function () require('modules.ui.init').ownWindows(u); end); end
     toggle(ctx, u, 'own_shop', "Shops in XIHQ's window", nil, ownChanged, nil, true);
     toggle(ctx, u, 'own_auction', "Auction House in XIHQ's window", nil, ownChanged, nil, true);

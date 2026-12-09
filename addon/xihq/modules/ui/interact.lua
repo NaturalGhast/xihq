@@ -17,6 +17,7 @@
 *   Enter on an enemy target  start / stop attacking (the game's command menu doesn't open)
 *   Enter on a player / trust  their menu (as a right-click), mid-screen; on yourself, your own menu
 *   Enter on an NPC / door     the game's (talks, opens); an Auction Counter or a gathering point as a right-click
+*   Confirm (Enter)            with "Use Confirm keybind" on: acts on the target as a right-click does (M.confirm)
 *   a left click               targets, and only that: on your target (a double click too) it is kept from the
 *                              game, which would take it as confirm (talk, open, attack, its command menu)
 *
@@ -338,6 +339,45 @@ function M.act(idx, x, y)
     W.openMenu(n, list);
     if x and y and W.menu then W.menu.x, W.menu.y = x, y; end   -- where the click was (the cursor may be hidden)
     return true;
+end
+
+---Where a menu for someone opens without a click: over their head, else mid-screen.
+function M.screenPoint(idx)
+    local ok, x, y = pcall(function ()
+        local t = targeting();
+        local cam = t.camera();
+        if not cam then return nil; end
+        local ent = mm():GetEntity();
+        local ex, ey, ez = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx), ent:GetLocalPositionZ(idx);
+        local sx, sy = t.project(cam, ex, ez - 2, ey);
+        return sx, sy;
+    end);
+    if ok and x and y then return math.floor(x), math.floor(y); end
+    local okIo, io = pcall(function () return require('imgui').GetIO(); end);
+    local w, h = 1920, 1080;
+    if okIo and io and io.DisplaySize then w, h = io.DisplaySize.x, io.DisplaySize.y; end
+    return math.floor(w / 2), math.floor(h / 2);
+end
+
+---Confirm (Enter, with "Use Confirm keybind" on): acts on the target as a right-click does: talks to an NPC,
+---opens a door, examines a ???, attacks an enemy (again: stops), a player's menu. A Mog House's door (no index,
+---the game's own target) gets the game's own Enter. True when something was done.
+function M.confirm()
+    if not M.enabled then return false; end
+    local t = targeting();
+    local idx = t.current();
+    if idx == 0 then
+        if t.gameTargetOwn and t.gameTargetOwn() then
+            debug.log("interact: Confirm on the game's own target (a Mog House's door): its Enter");
+            if M.keys then M.keys.tap(DIK_RETURN, 2); end
+            return true;
+        end
+        return false;
+    end
+    local x, y = M.screenPoint(idx);
+    debug.log('interact: Confirm on %d (%s)', idx, name(idx));
+    if M.kind(idx) == 'self' then return M.selfMenu(idx, x, y); end
+    return M.act(idx, x, y);
 end
 
 -- ---------------------------------------------------------------- what a right-click would do

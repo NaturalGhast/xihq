@@ -1,7 +1,7 @@
 --[[
 * XIHQ - targeting as in a modern MMO: a click on someone targets them at once (XIHQ finds who is under
-* the cursor itself rather than waiting on the game), Tab / Shift+Tab cycle the enemies in front of you,
-* nearest first, and Esc (the game's own Cancel) lets go.
+* the cursor itself rather than waiting on the game), Tab / Shift+Tab cycle what's in front of you, nearest
+* first (enemies only while you fight), and Esc (the game's own Cancel) lets go.
 *
 * A click on the one you already have targeted goes to the game, which acts on them (talks, attacks): the
 * same as the game's own second click.
@@ -139,8 +139,9 @@ function M.named(name)
 end
 
 ---Everyone drawn and targetable within reach: { index, x, y, z, h, dist, spawn, unseen }. unseen: also
----NPCs that aren't drawn (not hidden) within M.UNSEEN yalms.
+---NPCs that aren't drawn (not hidden) within M.UNSEEN yalms (or within that many yalms, given a number).
 function M.people(maxDist, mobsOnly, unseen)
+    local unseenDist = type(unseen) == 'number' and unseen or M.UNSEEN;
     local ent = mm():GetEntity();
     local me = M.myIndex();
     if not ent or me == 0 then return {}; end
@@ -161,7 +162,7 @@ function M.people(maxDist, mobsOnly, unseen)
                     local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
                     local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
                     local alive = not isMob or ((ent:GetHPPercent(i) or 0) > 0 and (ent:GetStatus(i) or 0) ~= 2 and (ent:GetStatus(i) or 0) ~= 3);
-                    if d <= (drawn and maxDist or math.min(maxDist, M.UNSEEN)) and alive then
+                    if d <= (drawn and maxDist or math.min(maxDist, unseenDist)) and alive then
                         local door = npc and M.doorLike(name) or nil;
                         -- the box round the body: from the bones (one hovering, a tall one, all alike); else
                         -- by kind, from the ground
@@ -405,7 +406,7 @@ function M.onClick(px, py)
 end
 
 local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP = 0x200, 0x201, 0x202, 0x204, 0x205;
-local WM_LBUTTONDBLCLK = 0x203;
+local WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK = 0x203, 0x206;
 local swallowUp = false;
 
 -- ---------------------------------------------------------------- messages XIHQ gives the game
@@ -467,21 +468,20 @@ function M.mouse(e, free)
         return;
     end
     -- A right click acts on what's there (talk, open, attack, a menu: modules/ui/interact). Its press waits:
-    -- moved, it's the game's drag-to-spin and the game gets the press then; let go at once, it's a click.
-    if e.message == WM_RBUTTONDOWN then
+    -- let go at once, it's a click; moved, it's a drag, and nothing (the game's drag-to-spin is off with XIHQ
+    -- on: modules/camera/native). A double click's second press is a press.
+    if e.message == WM_RBUTTONDOWN or e.message == WM_RBUTTONDBLCLK then
         rpress = nil;
         if not M.enabled or not free then return; end
         rpress = { x = e.x, y = e.y, t = M.sys.now() };
         e.blocked = true;
         return;
     end
-    if e.message == WM_MOUSEMOVE and rpress then
+    if e.message == WM_MOUSEMOVE and rpress and not rpress.drag then
         local dx, dy = (e.x or rpress.x) - rpress.x, (e.y or rpress.y) - rpress.y;
         if dx * dx + dy * dy >= M.DRAG_PX * M.DRAG_PX then
-            local p = rpress;
-            rpress = nil;
-            M.post(WM_RBUTTONDOWN, 2, p.x, p.y);   -- MK_RBUTTON: a drag, the game's
-            debug.log('target: right drag: given to the game');
+            rpress = { drag = true };   -- (its release kept too)
+            debug.log('target: right drag: not a click');
         end
         return;
     end
@@ -489,6 +489,7 @@ function M.mouse(e, free)
         local p = rpress;
         rpress = nil;
         e.blocked = true;
+        if p.drag then return; end
         if M.sys.now() - p.t >= M.RCLICK_TIME then debug.log('target: right press held: not a click'); return; end
         local ok, err = pcall(function () return require('modules.ui.interact').onRightClick(p.x, p.y); end);
         if not ok then debug.log('target: right click: %s', tostring(err)); end
@@ -527,19 +528,44 @@ function M.nextIn(list, cur, dir)
     return list[k].index;
 end
 
----Tab: the next enemy on screen within range, nearest first.
-function M.cycle(dir)
+M.TAB_UNSEEN = 15;   -- yalms: NPCs the game doesn't draw (a ??? with no model) Tab reaches this far
+
+---Whether you're fighting (engaged): Tab then cycles enemies only.
+M.fighting = function ()
+    local me = M.myIndex();
+    return me ~= 0 and (mm():GetEntity():GetStatus(me) or 0) == 1;
+end
+
+---What Tab goes through, nearest first: everything targetable on screen within range (enemies, NPCs, doors,
+---???, chests, players), and NPCs the game doesn't draw (a ??? with no model) within M.TAB_UNSEEN yalms, as
+---the game's own target cursor finds them. Never yourself. Enemies only while you fight (mobsOnly).
+function M.tabList(mobsOnly)
     local cam = M.camera();
+    local okMe, me = pcall(M.myIndex);
+    if not okMe then me = 0; end
     local list = {};
-    for _, e in ipairs(M.people(M.range, true)) do
-        local sx, sy = nil, nil;
-        if cam then sx, sy = M.project(cam, e.x, e.z - e.h * 0.5, e.y); end
-        local onScreen = not cam or (sx and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky);
-        if onScreen then list[#list + 1] = e; end
+    for _, e in ipairs(M.people(M.range, mobsOnly, (not mobsOnly) and M.TAB_UNSEEN or nil)) do
+        if e.index ~= me then
+            local sx, sy = nil, nil;
+            if cam then sx, sy = M.project(cam, e.x, e.z - e.h * 0.5, e.y); end
+            local onScreen = not cam or (sx and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky);
+            if onScreen then list[#list + 1] = e; end
+        end
     end
-    table.sort(list, function (a, b) return a.dist < b.dist; end);
+    table.sort(list, function (a, b)
+        if a.dist ~= b.dist then return a.dist < b.dist; end
+        return a.index < b.index;
+    end);
+    return list;
+end
+
+---Tab: the next one on screen within range, nearest first (enemies only while you fight).
+function M.cycle(dir)
+    local okF, fighting = pcall(M.fighting);
+    fighting = okF and fighting == true;
+    local list = M.tabList(fighting);
     local idx = M.nextIn(list, M.current(), dir or 1);
-    debug.log('target: Tab among %d enemies -> %s', #list, tostring(idx));
+    debug.log('target: Tab among %d %s -> %s', #list, fighting and 'enemies (fighting)' or 'targets', tostring(idx));
     if idx then M.set(idx); end
     return idx;
 end

@@ -572,4 +572,18 @@ test('the click that brought the window back, the command menu up: as before (XI
     eq(#posted, 0, 'it had it: nothing more');
 end);
 
+test('a double click\'s second press counts as a press: its release reaches the game', function ()
+    reset();
+    -- a right click kept from the game (XIHQ's), then the double click's press, which got to the game
+    send(WM_RBUTTONDOWN, 10, 10, true); send(WM_RBUTTONUP, 10, 10, true);
+    send(0x206, 10, 10);
+    local up = send(WM_RBUTTONUP, 10, 10);
+    eq(up.blocked, false, 'its release goes to the game (it would have stayed in its drag-to-spin)');
+    -- the left one alike
+    send(WM_LBUTTONDOWN, 10, 10, true); send(WM_LBUTTONUP, 10, 10, true);
+    send(0x203, 10, 10);
+    up = send(WM_LBUTTONUP, 10, 10);
+    eq(up.blocked, false, 'the left release too');
+end);
+
 return results;

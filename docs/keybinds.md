@@ -21,12 +21,12 @@ the game's own movement, camera and targeting keys, plus XI:HQ's windows, hotbar
 | Arrow keys | Turn and tilt the camera |
 | , and . | Zoom in and out (the game's own) |
 | V | First person / third person (the game's own) |
-| Tab / Shift+Tab | Next / previous enemy on screen, nearest first |
+| Tab / Shift+Tab | Next / previous target on screen, nearest first: NPCs, doors, ???, chests, players, enemies. Enemies only while you fight |
 | F1 | Target yourself |
 | F2 to F6 | Target party members, in the party list's order |
 | F8 | Target nearest (the game's own) |
 | H | Lock on / off. Stays on when you change target (Tab, a click, an assist). With mouselook off, the game's own lock-on |
-| Enter | Chat, or confirm on an open menu (Yes / No, a XI:HQ window). Never acts on your target: click or right-click for that |
+| Enter | Chat, or confirm on an open menu (Yes / No, a XI:HQ window). With **Use Confirm keybind** on, it acts on your target (see below) |
 | Esc | Close the game's own open menu or chat line, then the top window, then drop your target (disengaging and dropping the lock first), then open the System menu |
 | - | System menu |
 | C | Character |
@@ -45,6 +45,16 @@ have no key to start. Keys you set yourself stay as you set them.
 
 A pet bar uses its own bar's slot keys (*Hotbar 3, slot 1* and so on, in the *Hotbars* group). The chat says
 which bar became your pet bar (hotbar 3, on Ctrl+1 to 0, when it was off); any other bar needs keys there. See [Pet bars](hotbars.md#pet-bars).
+
+## Confirm key
+
+**Use Confirm keybind** (off to start; XI:HQ asks once) makes **Confirm** act on your target, as XI's Enter
+does: talk to an NPC, open a door, examine a ???, attack an enemy (again: stop), a player's menu. Turn it on
+or off under Configuration > Windows.
+
+- Confirm is on **Enter**. Rebind it under *Targeting* > **Confirm**.
+- With nothing targeted, Enter still opens chat. With the chat line open, Enter sends.
+- Game menus and events keep their own Enter.
 
 ## Common tasks
 
