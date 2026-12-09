@@ -129,6 +129,7 @@ function M.sync()
     if rec and (rec ~= shownFor or M.away) then
         shownFor, M.away = rec, false;
         wm.open('menureport');
+        pcall(function () require('modules.pad.nav').go('menureport'); end);   -- the pad goes to it
     elseif rec and not wm.isOpen('menureport') then
         shownFor = nil;
         gap.close();

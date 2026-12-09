@@ -52,9 +52,15 @@ function M.sync()
     if not wm or not wm.defs.menugapask then return; end
     if prompts.hold(wm, 'menugapask') then shownFor = nil; return; end
     local asking = gap.asking;
+    if asking and not prompts.mayShow('menugap') then   -- another prompt first: hidden, kept
+        if wm.isOpen('menugapask') then wm.close('menugapask'); end
+        shownFor = nil;
+        return;
+    end
     if asking and asking ~= shownFor then
         shownFor = asking;
         wm.open('menugapask');
+        pcall(function () require('modules.pad.nav').go('menugapask'); end);   -- the pad goes to it
     elseif asking and not wm.isOpen('menugapask') then
         shownFor = nil;
         gap.answer(false);

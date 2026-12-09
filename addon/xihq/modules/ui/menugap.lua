@@ -388,7 +388,7 @@ end
 local function vec(a, b) if type(a) == 'table' then return a.x or a[1], a.y or a[2]; end return a, b; end
 
 ---Draws the hint (top centre, a small window: Report on it takes a click).
-function M.drawToast()
+local function drawToast()
     local t = M.toast;
     local wait = M.retakeIn();
     if wait and not M.shooting then t = { text = ('Capturing in %d...'):format(math.ceil(wait)), at = M.now() }; end
@@ -413,6 +413,11 @@ function M.drawToast()
         end
     end
     imgui.End();
+end
+
+function M.drawToast()
+    local ok, err = pcall(drawToast);
+    if not ok and err ~= M.toastErr then M.toastErr = err; pcall(M.log, 'menugap: the hint: %s', tostring(err)); end
 end
 
 -- ---------------------------------------------------------------- /xihq menugap, /xihq report
