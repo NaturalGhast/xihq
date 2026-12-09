@@ -441,6 +441,9 @@ function M.command(args)
     if sub == 'test' and args[4] then
         M.test[args[4]] = true;
         M.seen[args[4]] = nil;
+        local u = prefs();   -- offered again (a test)
+        local t = u and rawget(u, 'menu_offered');
+        if type(t) == 'table' and rawget(t, args[4]) then t[args[4]] = nil; pcall(M.save); end
         M.say(('Menu "%s" counted as uncovered this session.'):format(args[4]));
         return;
     end
