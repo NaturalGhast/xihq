@@ -1388,7 +1388,11 @@ test('a right-click menu opens at the mouse, even with the pad in the windows; o
         nav.rightNow = true;
         W.openMenu('Potion', { { 'Use', function () end } });
         eq(W.menu.x == 500 and W.menu.y == 400, true, 'the pad X: by its item');
-        eq(nav.wantInit, true, 'its first row takes the pad');
+        eq(nav.focusTo, '##mi1', 'its first row takes the pad');
+        -- greyed rows skipped: the first that can be picked
+        W.openMenu('Beastcoin', { { 'Trade (target an NPC)', function () end, true }, { 'Move to...', function () end } });
+        eq(nav.focusTo, '##mi2', 'not the greyed Trade: Move to');
+        eq(W.menuFirst({ { 'A', nil, true } }), '##mi1', 'all greyed: the first');
     end);
     package.loaded['modules.pad.nav'], imgui.GetItemRectMax = savedNav, realRect;
     W.menu = nil;
@@ -1418,10 +1422,13 @@ test("a menu the mouse opens (one from another menu's row too) doesn't take the 
         W.drawMenu();
         eq(W.menu.mouse, nil); eq(nav.focusTo, '##mi1', 'its first row takes the pad');
         eq(#navItems, 3, "the rows the pad's now");
+        W.openMenu('Beastcoin', { { 'Trade', function () end, true }, { 'Move to...', function () end } });
+        nav.padAt = 7; W.drawMenu();
+        eq(nav.focusTo, '##mi2', 'greyed rows skipped there too');
         -- the pad's own X: its menu takes it at once
         nav.rightNow = true;
         W.openMenu('Potion', { { 'Use', function () end } });
-        eq(W.menu.mouse, nil); eq(nav.wantInit, true);
+        eq(W.menu.mouse, nil); eq(nav.focusTo, '##mi1');
         nav.rightNow, nav.wantInit = nil, nil;
         -- a dropdown's list: the pad's only when the pad opened it
         imgui.IsItemClicked = function (b) return b == 0; end

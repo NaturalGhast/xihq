@@ -1038,6 +1038,12 @@ function W.dotOn(it)
     return ok and v == true;
 end
 
+---A menu's first row that can be picked (greyed ones skipped), as its id: where the pad lands in it.
+function W.menuFirst(items)
+    for i, it in ipairs(items or {}) do if not it[3] then return '##mi' .. i; end end
+    return '##mi1';
+end
+
 ---Opens a menu at the cursor (opened by the pad: by the item its nav is on).
 function W.openMenu(title, items)
     local mx, my = imgui.GetMousePos();
@@ -1055,7 +1061,7 @@ function W.openMenu(title, items)
     end
     W.menu = { x = mx, y = my, title = title, items = items, fresh = true };
     if byPad then
-        nav.wantInit = true;   -- its first line takes the pad
+        nav.focusTo, nav.wantInit = W.menuFirst(items), false;   -- its first row that can be picked takes the pad
     elseif nav and nav.here then
         -- the mouse's: the pad lets go (no hand, no lit row) till it's pressed with the menu up (W.drawMenu)
         W.menu.mouse, W.menu.padAt = true, nav.padAt;
@@ -1108,7 +1114,7 @@ function W.drawMenu()
     local nav = package.loaded['modules.pad.nav'];
     if m.mouse and (not (nav and nav.here) or nav.padAt ~= m.padAt) then
         m.mouse = nil;
-        if nav and nav.here then nav.focusTo = '##mi1'; end
+        if nav and nav.here then nav.focusTo = W.menuFirst(m.items); end
     end
     if imgui.Begin('###xihq_menu', { true }, flags) then
         local dl = imgui.GetWindowDrawList();
