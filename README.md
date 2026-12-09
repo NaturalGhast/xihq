@@ -389,6 +389,8 @@ See also the [FAQ](docs/faq.md).
   [NPC dialogue](docs/npc-dialogue.md#limits).
 - In the Mog House, placing furniture, the item lists for furniture, seeds and feed, and the exit door's menu
   are still the game's own.
+- Tab's line of sight and balloons behind walls need the server's collision meshes (`server\ximeshes`, in
+  XI: Forever Offline's kit). Without them, Tab can pick someone behind a wall, and balloons show through walls.
 
 ## Credits
 
@@ -405,7 +407,14 @@ See also the [FAQ](docs/faq.md).
 - **LandSandBoat**: the server data behind the generated tables (weapon skill and pet move skillchain
   properties, which spells a burst helps, which monsters are undead, monster levels and move times, spell
   durations, ability levels and recasts, pet moves, quest names, Home Points, zone lines and regions,
-  monster families in the talk box) and the skillchain rules.
+  monster families in the talk box) and the skillchain rules; the fame checkers and fame levels on the
+  Reputation page; the navmeshes and collision meshes XI:HQ reads from the server's folder (jump landings,
+  Tab's line of sight, balloons and markers behind walls).
+- **physis** (redstrate, GPL-3.0 licence): reads XIV's game files for **Import from XIV**. The XIV look is
+  copied from your own XIV install; none of XIV ships with XI:HQ. It and the importer's other Rust crates
+  are listed in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
+- **BG Wiki, FFXIclopedia, the Classic FFXI wiki and the HorizonXI wiki**: the pages `/wiki` and the wiki
+  buttons open.
 - **Windower**'s packet notes.
 
 For working on XI:HQ itself (tests, the preview tool, generated data): [Development](docs/development.md).

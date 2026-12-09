@@ -76,3 +76,31 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## physis (redstrate)
+
+`tools\xihq-xivimport.exe` (built from `tools/xivimport` in XI:HQ's source) reads XIV's game files with physis,
+from your own XIV install. physis is under the GNU General Public License, version 3, as XI:HQ is (LICENSE in
+its source). <https://github.com/redstrate/physis>, revision `bf38d280816ab07b43084428c610c7c1ed3f073c`.
+
+## The importer's other Rust crates
+
+`tools\xihq-xivimport.exe` also contains these crates from <https://crates.io>, under the licences given. Each
+crate's licence and copyright notice are in its source; `tools/xivimport/Cargo.lock` pins the versions.
+
+- MIT or Apache-2.0: array-init, base64, bitflags, block-buffer, cfg-if, const-oid, cpufeatures, crc32fast,
+  crypto-common, digest, either, equivalent, fdeflate, flate2, getrandom, gif, half, hashbrown, http,
+  httparse, hybrid-array, indexmap, itoa, log, once_cell, percent-encoding, png, rustls-pki-types, sha2,
+  typed-path, typenum, ureq, ureq-proto, utf8-zero, weezl, windows-link, windows-sys, zeroize
+- MIT: binrw, bytes, simd-adler32, strum, zip
+- MIT, Apache-2.0 or ISC: rustls
+- Apache-2.0 and ISC: ring
+- ISC: rustls-webpki, untrusted
+- BSD 3-Clause: subtle
+- Zlib: zlib-rs
+- MIT, Zlib or Apache-2.0: bytemuck, miniz_oxide
+- BSD 2-Clause, MIT or Apache-2.0: zerocopy
+- 0BSD, MIT or Apache-2.0: adler2
+- Unlicense or MIT: memchr
+- CC0-1.0, MIT-0 or Apache-2.0: constant_time_eq
+- CDLA-Permissive-2.0: webpki-roots (Mozilla's root certificates)
