@@ -847,8 +847,8 @@ local function mouse(e)
     end
 end
 -- The click that brought the window back, still held (a drag): handed through the chain above as a press
-buttons.handOn = function (x, y)
-    local e = { message = 0x201, x = x, y = y, blocked = false };
+buttons.handOn = function (x, y, b)
+    local e = { message = b == 'r' and 0x204 or 0x201, x = x, y = y, blocked = false };
     mouse(e);
     if e.blocked then pcall(buttons.seen, e); end
     return e.blocked == true;

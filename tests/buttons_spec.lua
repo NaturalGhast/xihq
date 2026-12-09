@@ -559,4 +559,44 @@ test('a quick click on the window back stays swallowed; a held press nothing of 
     B.handOn = function () return false; end
 end);
 
+test('the right press that brings the window back: held, handed on as a right press; quick, swallowed', function ()
+    reset();
+    local handed;
+    B.handOn = function (x, y, b) handed = { x, y, b }; return true; end
+    inFront = false; B.frame(); send(WM_MOUSEMOVE);
+    inFront = true; held[2] = true;
+    eq(send(WM_RBUTTONDOWN, 300, 400).blocked, true, 'its press kept');
+    send(WM_MOUSEMOVE, 310, 405);
+    clock = clock + 0.02; B.frame();
+    eq(handed, nil, 'not yet');
+    clock = clock + B.HOLD_ON; B.frame();
+    eq(handed ~= nil and handed[3], 'r', 'handed on as a right press');
+    eq(handed[1], 310, 'where the cursor is');
+    eq(B.eaten.r, nil, 'no longer eaten');
+    held[2] = nil;
+    eq(send(WM_RBUTTONUP, 320, 410, true).blocked, true, 'its release XIHQ\'s (the look)');
+    eq(next(B.down), nil, 'nothing owed to the game');
+    -- quick: swallowed with its release, never handed on
+    reset();
+    handed = nil;
+    inFront = false; B.frame(); send(WM_MOUSEMOVE);
+    inFront = true; held[2] = true;
+    send(WM_RBUTTONDOWN, 300, 400);
+    held[2] = nil;
+    eq(send(WM_RBUTTONUP, 300, 400).blocked, true, 'quick: release kept');
+    clock = clock + 1; B.frame();
+    eq(handed, nil, 'never handed on');
+    -- held, nothing of XIHQ's takes it: the game gets neither
+    reset();
+    B.handOn = function () return false; end
+    inFront = false; B.frame(); send(WM_MOUSEMOVE);
+    inFront = true; held[2] = true;
+    send(WM_RBUTTONDOWN, 300, 400);
+    clock = clock + 1; B.frame();
+    eq(B.eaten.r, true, 'still eaten');
+    held[2] = nil;
+    eq(send(WM_RBUTTONUP, 300, 400).blocked, true, 'its release kept too');
+    eq(B.HOLD_ON, 0.05, 'held 0.05 s counts as a drag');
+end);
+
 return results;
