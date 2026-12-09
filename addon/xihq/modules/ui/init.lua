@@ -263,8 +263,13 @@ end
 ---The item a game menu's cursor is on while its item info would show (that one is hidden), as XIV shows it:
 ---the item's tooltip by the mouse. Only with the game's item info open (its own item lists: the main menu's
 ---Items and Equipment, an NPC's trade), and not over a XIHQ window with a tooltip of its own (that one wins).
+---Never with no game menu in front (an item info left open behind) or the game's window in the background.
+M.gameInFront = function () return require('modules.ui.cursor').sys.front(); end
 function M.itemInfo()
     if gamestate.event() then return nil; end   -- an event's item: by XIHQ's choice box (choice.picked)
+    if gamestate.noMenu() then return nil; end
+    local okF, front = pcall(M.gameInFront);
+    if okF and front == false then return nil; end
     local hidden = M.nativeHidden();
     if not hidden or not hidden.iteminfo then return nil; end
     local open = talk.openNames;

@@ -890,6 +890,44 @@ test("the macro palettes don't take XIHQ's keys (its Ctrl binds work while Ctrl'
     end
     eq(gs.keysTaken('myroom', false), 'menu "myroom"', 'other menus still take them');
     eq(gs.keysTaken('mcr1long', true), 'its chat line', 'the chat line still does');
+    -- the tester's setup: I back on Camera up, Inventory on Ctrl+I; Ctrl held long enough for its palette
+    local dik = require('modules.keys.dik');
+    local I = 0x17;
+    keys.usePreset('game');
+    settings.binds.cam_up, settings.binds.win_inventory = I, dik.CTRL + I;
+    keys.rebuild();
+    local fired = {};
+    local was, wasBy, wasOn = keys.onAction, keys.bypass, keys.windowsOn;
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.windowsOn = function () return true; end
+    local focus = '';
+    keys.bypass = function () return gs.keysTaken(focus, false) ~= nil; end
+    frame({});
+    frame({ LCTRL });
+    focus = 'mcr1long';   -- the palette came up
+    only(frame({ LCTRL }), { LCTRL }, 'Ctrl held, its palette up');
+    local e = { key = I, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'the Ctrl+I press kept from the game');
+    only(frame({ LCTRL, I }), { LCTRL }, 'Ctrl+I: the game sees Ctrl alone');
+    eq(fired[1], 'win_inventory', "XIHQ's Inventory");
+    eq(#fired, 1, 'once');
+    focus = '';
+    frame({});
+    only(frame({ I }), { I }, 'plain I: Camera up (the game\'s own I)');
+    frame({});
+    -- unbound, the same: the game's own Ctrl+I shortcut opens XIHQ's Inventory over its palette
+    settings.binds.win_inventory = 0;
+    keys.rebuild();
+    fired = {};
+    frame({ LCTRL }); focus = 'mcr1long';
+    only(frame({ LCTRL, I }), { LCTRL }, 'unbound Ctrl+I kept');
+    eq(fired[1], 'win_inventory', 'unbound: XIHQ\'s Inventory');
+    focus = '';
+    frame({});
+    settings.binds.cam_up, settings.binds.win_inventory = nil, nil;
+    keys.rebuild();
+    keys.onAction, keys.bypass, keys.windowsOn = was, wasBy, wasOn;
 end);
 
 return results;

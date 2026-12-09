@@ -2729,6 +2729,8 @@ test("item info: XIV's tooltip for the item a game menu is on, only while its it
     local realE, realM, realSel, realOpen = gamestate.event, gamestate.menu, inv.GetSelectedItemId, talk.openNames;
     gamestate.event = function () return false; end
     gamestate.menu = function () return 'inventor'; end
+    local realFront = ui.gameInFront;
+    ui.gameInFront = function () return true; end
     local sel = 16465;
     inv.GetSelectedItemId = function () return sel; end
     W.tipLines = nil;
@@ -2756,6 +2758,16 @@ test("item info: XIV's tooltip for the item a game menu is on, only while its it
     eq(ui.itemInfo(), 4112, 'back on: the tooltip');
     eq(W.tipLines ~= nil, true, 'set for this frame');
     W.tipLines = nil;
+    -- an item info left open with no game menu in front, or the game in the background: nothing by the mouse
+    gamestate.menu = function () return ''; end
+    eq(ui.itemInfo(), nil, 'no game menu in front: nothing');
+    gamestate.menu = function () return 'inventor'; end
+    ui.gameInFront = function () return false; end
+    eq(ui.itemInfo(), nil, 'the game in the background: nothing');
+    ui.gameInFront = function () return true; end
+    eq(ui.itemInfo(), 4112, 'in front again: the tooltip');
+    W.tipLines = nil;
+    ui.gameInFront = realFront;
     gamestate.event, gamestate.menu, inv.GetSelectedItemId, talk.openNames = realE, realM, realSel, realOpen;
 end);
 
