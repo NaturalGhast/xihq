@@ -7,7 +7,7 @@ How to use XI:HQ's features. Start with the [main README](../README.md) for inst
 - [FAQ](faq.md): other servers, the XIV look, classic mode, a freeze on load, other UI add-ons, keys,
   jump, Linux, updating, reporting bugs
 - [Windows, menus and the HUD](windows.md): every window, the Main Menu, the System menu, the HUD,
-  the [Journal](windows.md#the-journal), the Mog House Moogle, the [Treasure Pool](windows.md#treasure-pool),
+  the [Journal](windows.md#the-journal), the [Duty List](windows.md#the-duty-list), the Mog House Moogle, the [Treasure Pool](windows.md#treasure-pool),
   targeting and markers, zone changes
 - [Mouselook camera and jump](camera-and-jump.md)
 - [Key binds](keybinds.md): the default keys, binds with Ctrl, Alt and Shift

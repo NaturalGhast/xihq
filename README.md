@@ -58,6 +58,9 @@ reads them from your own XIV installation.
   <sub>The Journal: pick a quest or mission for its details.</sub>
 </p>
 
+- **Duty List** on the HUD, under the minimap: your current mission and the quests under way in one area,
+  each with what to do next from the game's own log. Arrows switch the storyline and the area; click an
+  entry to open it in the Journal. [More](docs/windows.md#the-duty-list)
 - **Loot**: a **Treasure Pool** opens when something drops, with each item's time left, the best lot and
   who holds it, Lot, Pass, **Lot All** and **Pass All**. A Treasure Casket gets a number box with every
   combination as a button, the ones its hints rule out in red. [More](docs/windows.md#treasure-pool)
@@ -319,7 +322,7 @@ The game's own settings are in **System Configuration** (Esc, then System Config
 | Guide | Covers |
 | --- | --- |
 | [FAQ](docs/faq.md) | Other servers, the XIV look, classic mode, a freeze on load, other UI add-ons, keys, jump, Linux, updating, reporting bugs |
-| [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Journal, the Treasure Pool, the Mog House Moogle, targeting and markers, zone changes |
+| [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Journal, the Duty List, the Treasure Pool, the Mog House Moogle, targeting and markers, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
 | [Hotbars and macros](docs/hotbars.md) | Pages, job locking, edit mode and the lock, items, gear and gear sets, pet bars, skillchain highlights, macros, their lines and their editor, XIUI hotbars brought over |
