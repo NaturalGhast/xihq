@@ -15,7 +15,7 @@ local M = {};
 local aliases = {
     ['/s'] = 'say', ['/say'] = 'say',
     ['/p'] = 'party', ['/party'] = 'party',
-    ['/l'] = 'linkshell1', ['/linkshell'] = 'linkshell1',
+    ['/l'] = 'linkshell1', ['/linkshell'] = 'linkshell1', ['/l1'] = 'linkshell1', ['/linkshell1'] = 'linkshell1',
     ['/l2'] = 'linkshell2', ['/linkshell2'] = 'linkshell2',
     ['/t'] = 'tell', ['/tell'] = 'tell',
     ['/sh'] = 'shout', ['/shout'] = 'shout',

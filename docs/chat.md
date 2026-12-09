@@ -50,7 +50,7 @@ You start with four tabs:
   **Space** is Jump, but **Space starts typing** can be turned on in the chat settings.
 - The game gets no keys while you type.
 - The channel stays where you put it. `/s`, `/p`, `/l`, `/l2`, `/sh`, `/y`, `/u` and `/em` switch it
-  when sent alone, or send once when followed by text.
+  when sent alone, or send once when followed by text. `/l1` and `/linkshell1` are Linkshell 1 too.
 - `/t Name` switches to tells to Name. `/r` replies to your last tell.
 - **Up** / **Down** step through what you've sent.
 - **Auto-translate**: start a word and press **Tab**. The auto-translate phrases that start with it are
