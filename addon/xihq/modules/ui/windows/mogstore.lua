@@ -192,6 +192,9 @@ local function draw(win)
     theme.rule(dl, win.x, win.x + win.w, fy - 4 * s);
     local dw, dgap, bw = sorter.width();
     sorter.control('ms', win.x + win.w - dw - dgap - bw - 2 * s, fy - 1 * s, 26 * s, bag, S, M.wm and M.wm.saved, 'mogstore');
+    -- Grid / List, left of the order (the pad reaches it)
+    local vw = W.measure(itemlist.mode(S, 'mogstore') == 'grid' and 'List' or 'Grid', 13) + 30 * s;
+    itemlist.footerButton(dl, 'mogstore', win.x + win.w - dw - dgap - bw - 2 * s - vw - 10 * s, fy + 1 * s, S, M.wm and M.wm.saved);
     local note = moogle.note;
     if note and moogle.now() - note.t < M.NOTE_FOR then
         W.text(dl, win.x + 2 * s, fy + 2 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);

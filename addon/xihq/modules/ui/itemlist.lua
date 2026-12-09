@@ -76,6 +76,23 @@ function M.titleButton(id, getS, getSaved)
     end
 end
 
+---The footer's Grid / List pill at x, y (a button the pad's hand reaches too): flips this window's view.
+---Returns its width.
+function M.footerButton(dl, id, x, y, S, saved)
+    local s = theme.s;
+    local mode = M.mode(S, id);
+    local label = mode == 'grid' and 'List' or 'Grid';
+    local w, h = W.measure(label, 13) + 30 * s, 22 * s;
+    imgui.SetCursorScreenPos({ x, y });
+    local _, _, hover, down = W.hit('##viewf' .. id, w, h);
+    theme.pill(dl, x, y, x + w, y + h, down and 'down' or (hover and 'hover' or nil));
+    local lw, lh = W.measure(label, 13);
+    W.text(dl, x + (w - lw) / 2, y + (h - lh) / 2, label, hover and theme.C.title or theme.C.text, 13);
+    if hover then W.tip({ { mode == 'grid' and 'List view' or 'Grid view', theme.C.title, 13 } }); end
+    if imgui.IsItemClicked(0) then M.set(S, id, mode == 'grid' and 'list' or 'grid', saved); end
+    return w;
+end
+
 -- ---------------------------------------------------------------- the columns
 
 local function fit(text, size, w)

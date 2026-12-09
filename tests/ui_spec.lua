@@ -1408,6 +1408,10 @@ test('bag windows: a list view, chosen for all in the settings or for one by its
         _G.lastIds = {}; frames(1);
         eq(_G.lastIds['##lhname'], nil, 'the grid again: no headers');
         eq(_G.lastIds['##it0_1'], true, 'its slot');
+        -- the footer's pill does the same (the pad's hand reaches it)
+        eq(_G.lastIds['##viewfinventory'], true, 'the footer pill');
+        clickId = '##viewfinventory'; frames(1); clickId = nil;
+        eq(itemlist.mode(S, 'inventory'), 'list', 'from the footer');
         itemlist.clearOwn(S);
         eq(itemlist.mode(S, 'inventory'), 'list', 'the setting again');
         noErrors();

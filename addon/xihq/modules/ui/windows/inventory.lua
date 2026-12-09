@@ -413,6 +413,7 @@ local function draw(win)
     W.text(dl, gx, ly + 1 * s, g, theme.C.accent, 15, 'number');
     local cx = gx + W.measure(g, 15, 'number') + 14 * s;
     if pill(dl, '##invcur', cx, ly, 80 * s, 22 * s, 'Currency') then wm.toggle('currency'); end
+    itemlist.footerButton(dl, 'inventory', cx + 86 * s, ly, wm.S, wm.saved);   -- Grid / List (the pad reaches it)
     local note = V.note;
     if note and mover.now() - note.t < V.NOTE_FOR then
         W.textRight(dl, right - 4 * s, ly + 2 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);
