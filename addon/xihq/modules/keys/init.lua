@@ -289,6 +289,18 @@ function M.rebuild()
         managed[M.NUM_MENU] = true;
         map[#map + 1] = { key = M.NUM_MENU, base = M.NUM_MENU, mods = 0, action = menuA, own = M.isOwn(menuA) };
     end
+    -- the number pad's Enter is Enter, as in the game: what is on Enter (Confirm) is on it too, unless a control of
+    -- yours is on it (a press of either is kept from the game alike: enterPressed)
+    local onNumEnter, viaEnter = false, {};
+    for _, m in ipairs(map) do
+        if m.key == M.NUM_ENTER then onNumEnter = true; end
+        if m.key == M.ENTER then viaEnter[#viaEnter + 1] = m; end
+    end
+    if not onNumEnter then
+        for _, m in ipairs(viaEnter) do
+            map[#map + 1] = { key = M.NUM_ENTER, base = M.NUM_ENTER, mods = 0, action = m.action, own = m.own };
+        end
+    end
     -- A key whose output, pressed alone, is not itself has a new meaning.
     for k in pairs(managed) do
         local hits = {};
@@ -338,6 +350,7 @@ for k, id in pairs(M.GAME_SHORTCUTS) do DEFAULT.shortcuts[k] = id; end
 -- the game's plain keys that open one of its windows (main menu, log window): kept from it while XIHQ's
 -- windows are on (and, for the log, its chat), unless one of the game's controls of yours presses that key
 M.DEFAULT_MENU_KEYS = { [0x0C] = 'menuwind', [0x21] = 'logwindo' };
+M.ENTER, M.NUM_ENTER = 0x1C, 0x9C;
 M.NUM_MENU = 0x4A;   -- the number pad's -: the game's main menu in its pad layout (fixed: not in its key settings)
 M.MENU_KEYS = {};
 for k, m in pairs(M.DEFAULT_MENU_KEYS) do M.MENU_KEYS[k] = m; end

@@ -659,6 +659,72 @@ test('Use Confirm keybind: Enter (taken from the game) fires Confirm once a pres
     keys.rebuild();
 end);
 
+test('the number pad\'s Enter is Enter: Confirm on it (taken from the game), the game\'s Enter otherwise', function ()
+    keys.usePreset('game');
+    local ENTER, NUMENTER = 0x1C, 0x9C;
+    local fired = {};
+    local was, own, wasTarget = keys.onAction, keys.ownActive, keys.enterTarget;
+    keys.onAction = function (id) fired[#fired + 1] = id; end
+    keys.enterTarget = function () return true; end   -- XIHQ on, no menu: Enter is XIHQ's
+    keys.physical = function () return nil; end
+    keys.ownActive = function (id) return id == 'confirm'; end   -- Use Confirm keybind on, Confirm on Enter
+    keys.rebuild();
+    frame({});
+    only(frame({ NUMENTER }), {}, 'num Enter kept from the game');
+    only(frame({ NUMENTER }), {}, 'held');
+    eq(#fired, 1, 'Confirm once a press');
+    eq(fired[1], 'confirm', 'num Enter: Confirm (acts on the target)');
+    frame({});
+    only(frame({ ENTER }), {}, 'Enter');
+    eq(fired[2], 'confirm', 'Enter: Confirm, as before');
+    frame({});
+    local e = { key = NUMENTER, down = true, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'num Enter: its buffered press kept');
+    e = { key = NUMENTER, down = false, blocked = false };
+    keys.key_data(e);
+    eq(e.blocked, true, 'and its release');
+    local m = { lparam = 0x1C * 0x10000 + 0x01000000 + 1, blocked = false };   -- VK_RETURN, extended: num Enter
+    keys.windowKey(m);
+    eq(m.blocked, true, 'num Enter: its WM_KEYDOWN kept');
+    m = { lparam = 0xC0000000 + 0x1C * 0x10000 + 0x01000000 + 1, blocked = false };
+    keys.windowKey(m);
+    eq(m.blocked, true, 'and its WM_KEYUP');
+    frame({});
+    -- a game menu or event open: the game's Enter, num Enter included
+    local wasBy = keys.bypass;
+    keys.bypass = function () return true; end
+    fired = {};
+    only(frame({ NUMENTER }), { NUMENTER }, 'a game menu: num Enter the game\'s');
+    eq(#fired, 0, 'nothing of XIHQ\'s');
+    frame({});
+    keys.bypass = wasBy;
+    -- Confirm moved to F: neither Enter confirms
+    settings.binds.confirm = F;
+    keys.rebuild();
+    fired = {};
+    frame({ NUMENTER }); frame({});
+    eq(#fired, 0, 'Confirm on F: num Enter no longer');
+    settings.binds.confirm = nil;
+    -- a bind of yours on num Enter wins
+    settings.binds.hb1_12 = NUMENTER;
+    keys.rebuild();
+    fired = {};
+    frame({ NUMENTER });
+    eq(fired[1], 'hb1_12', 'your num Enter bind');
+    eq(#fired, 1, 'only it');
+    frame({});
+    settings.binds.hb1_12 = nil;
+    -- Use Confirm keybind off: num Enter the game's when not taken
+    keys.ownActive = function () return false; end
+    keys.enterTarget = function () return false; end
+    keys.rebuild();
+    only(frame({ NUMENTER }), { NUMENTER }, 'Confirm off: the game\'s');
+    frame({});
+    keys.onAction, keys.ownActive, keys.enterTarget = was, own, wasTarget;
+    keys.rebuild();
+end);
+
 test('Tab filters: Tab and Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab; Shift as the modifier moves "back" to Ctrl+Tab', function ()
     keys.usePreset('game');
     local fired = {};
