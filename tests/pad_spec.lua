@@ -396,6 +396,29 @@ test('pad targeting: confirm takes a door last; left / right go through everyone
     _G.AshitaCore = saved;
 end);
 
+test('pad targeting: left / right and confirm stay on your level (not the floor under a walkway)', function ()
+    local T = require('modules.targeting.init');
+    local saved = _G.AshitaCore;
+    _G.AshitaCore = { GetMemoryManager = function () return { GetEntity = function () return {
+        GetName = function () return 'Someone'; end }; end }; end };
+    local cur = 0;
+    local tg = {
+        camera = function () return nil; end, myIndex = function () return 1; end,
+        current = function () return cur; end, set = function (i) cur = i; end,
+        people = function () return {
+            { index = 20, dist = 1, dz = 7, dist3 = 7.1 },        -- right below
+            { index = 22, dist = 3, dz = -2, dist3 = 3.6 },       -- a stair step up
+            { index = 23, dist = 6, dz = 0, dist3 = 6 } }; end,
+        nextIn = T.nextIn, reachable = T.reachable, closer = T.closer,
+    };
+    local wire = require('modules.pad.wire');
+    wire.with({ targeting = tg });
+    eq(wire.nearest(), 22, 'confirm: the stair step, not the one below');
+    cur = 22;
+    eq(wire.step(1), 23); eq(wire.step(1), 22, 'round again: never 20');
+    _G.AshitaCore = saved;
+end);
+
 test('a target check: changed only when another one is targeted', function ()
     local td = require('modules.testdrive.init');
     local idx = 0;

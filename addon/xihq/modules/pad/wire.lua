@@ -28,18 +28,21 @@ function M.isDoor(e, name)
     return type(name) == 'string' and (name:sub(1, 1) == '_' or name:match('^Door[%s:]') ~= nil);
 end
 
----Everyone on screen within range, nearest first (doors after the rest: confirm takes a door last).
+---Everyone on screen within range and on your level, nearest first (doors after the rest: confirm takes a door
+---last).
 function M.onScreen(range, mobsOnly)
     local t = o.targeting;
     local cam = t.camera();
     local ent = mm():GetEntity();
     local list = {};
     for _, e in ipairs(t.people(range or M.RANGE, mobsOnly)) do
-        if e.index ~= t.myIndex() and not e.unseen then
+        -- (on your level: not the floor under a walkway; modules/targeting reachable)
+        if e.index ~= t.myIndex() and not e.unseen and (not t.reachable or t.reachable(e)) then
             local on = true;
             if cam then
                 local sx, sy = t.project(cam, e.x, e.z - (e.h or 1) * 0.5, e.y);
                 on = sx and sy and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky;
+                e.sx = sx;
             end
             if on then
                 e.isDoor = M.isDoor(e, ent and ent:GetName(e.index));
@@ -49,6 +52,7 @@ function M.onScreen(range, mobsOnly)
     end
     table.sort(list, function (a, b)
         if (a.isDoor or false) ~= (b.isDoor or false) then return not a.isDoor; end
+        if t.closer then return t.closer(a, b); end   -- the keyboard's Tab order: nearest first, then left to right
         return a.dist < b.dist;
     end);
     return list;

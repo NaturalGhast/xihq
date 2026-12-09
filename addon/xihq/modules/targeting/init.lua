@@ -145,7 +145,7 @@ function M.people(maxDist, mobsOnly, unseen)
     local ent = mm():GetEntity();
     local me = M.myIndex();
     if not ent or me == 0 then return {}; end
-    local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+    local mx, my, mz = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me), ent:GetLocalPositionZ(me) or 0;
     local list = {};
     for i = 0, LAST do
         local flags = ent:GetRenderFlags0(i);
@@ -167,10 +167,12 @@ function M.people(maxDist, mobsOnly, unseen)
                         -- the box round the body: from the bones (one hovering, a tall one, all alike); else
                         -- by kind, from the ground
                         local sh = drawn and M.shape(i, x, y, z) or nil;
+                        local dz = (z or 0) - mz;   -- (height: negative is up, so dz > 0 is below you)
                         list[#list + 1] = { index = i, x = x, y = y, z = z,
                             h = (sh and sh.top) or (door and M.DOOR_H) or height(ent, i, spawn),
                             low = sh and sh.low or nil, reach = sh and sh.reach or nil,
-                            dist = d, spawn = spawn, unseen = not drawn or nil, door = door };
+                            dist = d, dz = dz, dist3 = math.sqrt(d * d + dz * dz),
+                            spawn = spawn, unseen = not drawn or nil, door = door };
                     end
                 end
             end
@@ -530,6 +532,28 @@ end
 
 M.TAB_UNSEEN = 15;   -- yalms: NPCs the game doesn't draw (a ??? with no model) Tab reaches this far
 
+-- What Tab, Ctrl+Tab and the pad's D-pad go through stays on your level: height apart within a band that widens
+-- with distance (stairs and ramps rise as they go), so the floor under a walkway (Jeuno) isn't picked through it.
+-- The game gives no line of sight to read; this and being on screen are the checks.
+M.BAND = 4;          -- yalms up or down allowed right beside you
+M.BAND_SLOPE = 0.5;  -- yalms more per yalm away (a stair or ramp)
+M.BAND_MAX = 8;      -- yalms: never more than this apart in height
+
+---Whether one from M.people is on your level for cycling targets: its height within the band.
+function M.reachable(e)
+    local dz = math.abs(tonumber(e.dz) or 0);
+    local allowed = math.min(M.BAND_MAX, M.BAND + M.BAND_SLOPE * (tonumber(e.dist) or 0));
+    return dz <= allowed;
+end
+
+---Cycling order: nearest first (distance with height counted); the same distance, left to right on screen.
+function M.closer(a, b)
+    local da, db = a.dist3 or a.dist or 0, b.dist3 or b.dist or 0;
+    if math.abs(da - db) > 0.05 then return da < db; end
+    if a.sx and b.sx and a.sx ~= b.sx then return a.sx < b.sx; end
+    return a.index < b.index;
+end
+
 -- ---------------------------------------------------------------- Tab's filters
 
 -- The kinds of target a Tab filter picks from (settings ui.tab_a_<kind> / ui.tab_b_<kind>), and the defaults.
@@ -606,9 +630,10 @@ function M.kindOf(e, groups)
     return 'npc';
 end
 
----What Tab goes through, nearest first: what the filter picks (true: monsters only; else 'a', Tab's, or 'b',
----Tab's with the modifier) on screen within range; an NPC the game doesn't draw (a ??? with no model) within
----M.TAB_UNSEEN yalms counts as an object, as the game's own target cursor finds them. Never yourself.
+---What Tab goes through, nearest first (M.closer), on your level (M.reachable): what the filter picks
+---(true: monsters only; else 'a', Tab's, or 'b', Tab's with the modifier) on screen within range; an NPC the
+---game doesn't draw (a ??? with no model) within M.TAB_UNSEEN yalms counts as an object,
+---as the game's own target cursor finds them. Never yourself.
 function M.tabList(which)
     local f;
     if which == true then f = { mob = true };
@@ -627,17 +652,14 @@ function M.tabList(which)
     local list = {};
     for _, e in ipairs(people) do
         e.kind = M.kindOf(e, groups);
-        if e.index ~= me and f[e.kind] then
+        if e.index ~= me and f[e.kind] and M.reachable(e) then
             local sx, sy = nil, nil;
             if cam then sx, sy = M.project(cam, e.x, e.z - e.h * 0.5, e.y); end
             local onScreen = not cam or (sx and sx >= 0 and sy >= 0 and sx <= cam.vw * cam.kx and sy <= cam.vh * cam.ky);
-            if onScreen then list[#list + 1] = e; end
+            if onScreen then e.sx = sx; list[#list + 1] = e; end
         end
     end
-    table.sort(list, function (a, b)
-        if a.dist ~= b.dist then return a.dist < b.dist; end
-        return a.index < b.index;
-    end);
+    table.sort(list, M.closer);
     return list;
 end
 

@@ -17,7 +17,7 @@ package.loaded['imgui'] = setmetatable({
 }, { __index = function () return function () return false; end; end });
 
 local DRAWN, CULLED, UNDRAWN = 0x40400200, 0x40404000, 0x40400000;
--- index: name, spawn flags, render flags, x (yalms from you along a line), status
+-- index: name, spawn flags, render flags, x (yalms from you along a line), height (negative is up), y
 local E = {};
 local function reset()
     E = {
@@ -42,8 +42,8 @@ local entity = setmetatable({
     GetSpawnFlags = function (_, i) return E[i] and E[i][2] or 0; end,
     GetRenderFlags0 = function (_, i) return E[i] and E[i][3] or 0; end,
     GetLocalPositionX = function (_, i) return E[i] and E[i][4] or 0; end,
-    GetLocalPositionY = function () return 0; end,
-    GetLocalPositionZ = function () return 0; end,
+    GetLocalPositionY = function (_, i) return E[i] and E[i][6] or 0; end,
+    GetLocalPositionZ = function (_, i) return E[i] and E[i][5] or 0; end,
     GetHPPercent = function () return 100; end,
     GetStatus = function (_, i) return i == 1 and myStatus or 0; end,
     GetPetTargetIndex = function (_, i) return pets[i] or 0; end,
@@ -149,6 +149,37 @@ test("the pad's L2 + L1 / R1: enemies only, fighting or not", function ()
     reset(); myStatus = 0; current = 0;
     eq(targeting.cycle(1, true), 5, 'the nearest enemy');
     eq(targeting.cycle(1, true), 6, 'the next enemy');
+end);
+
+test('on your level: one right under a walkway is skipped (Jeuno), one on a stair step or a ramp is not', function ()
+    reset();
+    E[20] = { 'Under the Walkway', 0x02, DRAWN, 2, 7 };      -- 2 yalms along, 7 below: the floor under you
+    E[21] = { 'Below Too', 0x02, DRAWN, 4, 9, 1 };           -- 4 along, 9 below
+    E[22] = { 'On the Stairs', 0x02, DRAWN, 3, -2 };         -- a stair step up
+    E[23] = { 'Down the Ramp', 0x02, DRAWN, 13, 6 };         -- down a ramp, further off
+    E[24] = { 'Far Below', 0x02, DRAWN, 16, 11 };            -- the level below, across the hall: past BAND_MAX
+    local got = ' ' .. order(targeting.tabList('b')) .. ' ';
+    eq(got:find(' 20 ') == nil, true, 'right below: skipped');
+    eq(got:find(' 21 ') == nil, true, 'below, near: skipped');
+    eq(got:find(' 24 ') == nil, true, 'far below: skipped');
+    eq(got:find(' 22 ') ~= nil, true, 'a stair step: kept');
+    eq(got:find(' 23 ') ~= nil, true, 'down a ramp: kept');
+    -- Tab (monsters) and the pad's monsters too
+    E[25] = { 'Goblin Below', 0x10, 0x00402200, 1, 8 };
+    eq(order(targeting.tabList('a')), '5 6', 'a monster on the floor below: skipped');
+    eq(order(targeting.tabList(true)), '5 6', 'and for the pad');
+end);
+
+test('the order: nearest first, height counted; the same distance, left to right on screen', function ()
+    reset();
+    E = { [1] = { 'Me', 0x01, DRAWN, 0 },
+        [30] = { 'Level', 0x02, DRAWN, 5 },              -- 5 yalms
+        [31] = { 'Up a Step', 0x02, DRAWN, 4, -3.5 },    -- 4 along, 3.5 up: 5.3
+        [32] = { 'Beside', 0x02, DRAWN, 3 } };
+    eq(order(targeting.tabList('b')), '32 30 31', 'height counts in the distance');
+    local a = { index = 40, dist = 5, dist3 = 5, sx = 900 };
+    local b = { index = 41, dist = 5, dist3 = 5, sx = 300 };
+    eq(targeting.closer(b, a), true, 'left before right'); eq(targeting.closer(a, b), false);
 end);
 
 return results;
