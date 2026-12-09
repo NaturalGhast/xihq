@@ -514,17 +514,26 @@ function M.letGo()
     return true;
 end
 
+-- /xihq debug: why an open game line is left as it is (once per reason while it's open)
+local function leftBecause(why)
+    if M.leftWhy == why then return; end
+    M.leftWhy = why;
+    dbg("the game's chat line is open: not taken (%s)", why);
+end
+
 ---Each frame: the game's own chat line, open while XIHQ's chat is on, is handed over to XIHQ's.
 function M.takeGameLine()
     local open = M.gameInputOpen();
     local t = M.takeover;
     -- the chat not on screen: the game's line is the game's
     if not M.shown() then
+        if open then leftBecause('the chat not shown'); end
         M.takeover = nil;
         M.letGo();
         return;
     end
     if not open then
+        M.leftWhy = nil;
         local okM, m = pcall(gamestate.menu);
         M.before = okM and m or '';
         M.overlap = nil;
@@ -539,9 +548,13 @@ function M.takeGameLine()
         end
         return;
     end
-    if t == 'left' or not S.enabled or gamestate.event() then return; end
+    if t == 'left' or not S.enabled or gamestate.event() then
+        leftBecause(t == 'left' and 'given up on' or not S.enabled and 'chat off' or 'an event');
+        return;
+    end
     -- XIHQ's own line (or any of its text boxes) has the keyboard: an Esc now would drop it, so not now
     if M.busy() then
+        leftBecause(('XIHQ is typed in: typing %s, opening %s'):format(tostring(C.typing), tostring(C.openWith or C.opening)));
         -- (open while XIHQ's was: once that one is done the game's is only closed, not reopened as XIHQ's)
         if t == nil then M.overlap = true; end
         return;

@@ -906,7 +906,10 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     end
     beat.mark('present: game menus');
     pcall(jumpprobe.event, 'present');
-    pcall(chatmod.takeGameLine);   -- the game's own chat line, opened anyway: XIHQ's takes its place
+    do   -- the game's own chat line, opened anyway: XIHQ's takes its place
+        local okT, errT = pcall(chatmod.takeGameLine);
+        if not okT and errT ~= xui.takeLineErr then xui.takeLineErr = errT; debug.log("chat: taking the game's line: %s", tostring(errT)); end
+    end
     pcall(require('modules.ui.cmdmenu').tick);   -- the game's command menu, opened anyway: closed
     do   -- a gamepad (modules/pad): before the windows are drawn, so they get its moves this frame
         local okP, errP = pcall(require('modules.pad.init').tick);
