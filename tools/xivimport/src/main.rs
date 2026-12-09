@@ -26,6 +26,7 @@
 
 mod cursors;
 mod detect;
+mod padglyph;
 mod update;
 mod vfx;
 
@@ -631,6 +632,9 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     status("running", "Copying the target ring...");
     let vfx_count = vfx::export(&mut res, &out);
 
+    status("running", "Copying the controller buttons...");
+    let pad_count = padglyph::export(&mut res, &out);
+
     status("running", "Copying the typefaces...");
     export_fonts(&mut res, &out);
     fs::write(out.join("parts.lua"), lua).map_err(|e| format!("Can't write parts.lua: {e}"))?;
@@ -640,6 +644,7 @@ fn import(game: &Path, rest: &[String]) -> Result<String, String> {
     if !missing.is_empty() { println!("not in this client: {}", missing.join(", ")); }
     println!("{cursor_count} mouse cursors written to {}", out.join("cursor").display());
     println!("{vfx_count} target ring textures written to {}", out.join("tex").join("vfx").display());
+    println!("{pad_count} controller button pictures written to {}", out.join("tex").join("pad").display());
     let themes_said = if theme_count > 1 { format!(", {theme_count} themes") } else { String::new() };
     let cursors_said = if cursor_count > 0 { format!(", {cursor_count} cursors") } else { String::new() };
     Ok(format!("{found} interfaces read, {} textures written{themes_said}{cursors_said}", textures.len()))

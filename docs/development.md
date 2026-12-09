@@ -65,6 +65,13 @@ chevrons). They're written white with their light in alpha, alpha × max(r, g, b
 them. Not themed, not in `textures.lua`; `tools/xivimport/src/vfx.rs`. The arrow over the target is the
 interface `TargetCursor`, read like the others.
 
+The controller's button pictures come from XIV's font icons (`common/font/fonticon_xinput.tex` and
+`fonticon_ps5.tex`, mapped by `gfdata.gfd`): `xiv\tex\pad\<xbox|ps>\<name>.png`, the high-resolution glyph
+trimmed to what shows, with `xiv\tex\pad\glyphs.lua` giving each one's size. Names: `a b x y` (by place),
+`l1 r1 l2 r2 l3 r3`, `start select`, `up down left right dpad dpad_ud dpad_lr`, and `ls rs` (and `_ud`, `_lr`).
+`tools/xivimport/src/padglyph.rs`; the add-on's `modules/ui/padglyph.lua` draws with them, and the cross
+hotbar's slot marks from the `ActionCross` interface.
+
 ```
 xihq-xivimport.exe [--status <file>] <XIV folder | auto> <output folder> [theme]
 xihq-xivimport.exe --find

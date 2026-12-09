@@ -60,6 +60,9 @@ Beside the button, each on its own:
 
 Once imported, XI:HQ's mouse cursor is XIV's arrow.
 
+With XIV's look on, controller buttons are XIV's own pictures: the badges on tabs and prompts, and
+the cross hotbar's slot marks. Xbox and PlayStation pads get theirs. A Switch pad keeps XI:HQ's drawn badges.
+
 ## Themes
 
 XIV's interface themes are all here: **Dark**, **Light**, **Classic FF**, **Clear Blue**, **Clear

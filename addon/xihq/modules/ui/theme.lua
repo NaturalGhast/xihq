@@ -121,6 +121,7 @@ function M.init()
         return require('modules.ui.fonts').add(file, 32);   -- removed at unload
     end
     xivfont.init(root);
+    pcall(function () require('modules.ui.padglyph').init(root); end);   -- XIV's controller badges
     -- Segoe UI, or under Wine/Proton the Linux system's own sans (lib/sysfonts.lua).
     if not M.font then
         local regular, bold = require('lib.sysfonts').find(ashita.fs.exists);
