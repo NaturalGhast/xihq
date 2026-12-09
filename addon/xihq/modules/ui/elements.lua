@@ -7,7 +7,10 @@
 * "font    elfire" .. "font    eldark", DXT3 (flag 0xA1, laid out as lib/maps reads the zone maps). Their alpha
 * runs 0..8 (8 solid, as all the game's art): doubled here.
 *
-* Where the file can't be read, a dot in the element's colour (widgets W.ELEMENT) is drawn in its place.
+* In the XIV look, XIV's own element icons where its import has them (ui/icon 060651 .. 060656: Fire, Ice, Wind,
+* Earth, Lightning, Water, in the import's "Icons"; tools/xivimport): sharper, and XIV has no Light or Dark, so
+* those two (and any an older import lacks) stay XI's. Where the file can't be read, a dot in the element's
+* colour (widgets W.ELEMENT) is drawn in its place.
 *
 * Use: elements.draw(dl, x, y, size, e [, alpha]) at x, y (top left), size across; e is the game's id (0 Fire ..
 * 7 Dark) or a name ('Fire', 'Lightning' or 'Thunder', 'Light', 'Dark', ...). elements.id(e) gives the id.
@@ -18,6 +21,7 @@ local M = {};
 M.FILE = 'ROM\\0\\1.DAT';
 M.IMAGES = { [0] = 'elfire', 'elice', 'elwind', 'elearth', 'elthunde', 'elwater', 'elholy', 'eldark' };
 M.NAMES = { [0] = 'Fire', 'Ice', 'Wind', 'Earth', 'Lightning', 'Water', 'Light', 'Dark' };
+M.XIV = { [0] = 60651, 60652, 60653, 60654, 60655, 60656 };   -- XIV's ui/icon ids (no Light, no Dark)
 local WORDS = { fire = 0, ice = 1, wind = 2, earth = 3, lightning = 4, thunder = 4, water = 5, light = 6, holy = 6,
     dark = 7, darkness = 7 };
 
@@ -34,6 +38,10 @@ M.readFile = function (path)
     return d;
 end
 M.texture = function (dds, size) return require('modules.ui.gfx').fromMemory(dds, size); end
+-- XIV's icon from the import's "Icons" (false when the XIV look is off or its import lacks it)
+M.xivPiece = function (dl, icon, x, y, size, col)
+    return require('modules.ui.theme').piece(dl, { 'Icons', icon }, x, y, x + size, y + size, col, 1) == true;
+end
 
 ---The game's id (0 .. 7) for an id or a name; nil when it's neither.
 function M.id(e)
@@ -129,6 +137,11 @@ function M.draw(dl, x, y, size, e, alpha)
     local id = M.id(e);
     if not id then return false; end
     local theme = require('modules.ui.theme');
+    local xiv = M.XIV[id];
+    if xiv then
+        local okX, drawn = pcall(M.xivPiece, dl, xiv, x, y, size, theme.u32({ 1, 1, 1 }, alpha or 1));
+        if okX and drawn then return true; end
+    end
     local t = M.icon(id);
     if t and t.ptr then
         dl:AddImage(t.ptr, { x, y }, { x + size, y + size }, { 0, 0 }, { 1, 1 }, theme.u32({ 1, 1, 1 }, alpha or 1));

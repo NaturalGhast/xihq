@@ -83,4 +83,24 @@ test('draw: the game\'s icon where there is one, else a dot in the element\'s co
     eq(el.draw(dl, 0, 0, 16, 'Fire'), true); eq(calls[1][1], 'dot', 'no file: a dot');
 end);
 
+test("XIV's element icons in the XIV look where its import has them; XI's for Light and Dark, and without one", function ()
+    fake();
+    local pieces = {};
+    local have = { [60651] = true, [60653] = true };   -- an import with Fire and Wind only
+    el.xivPiece = function (_, icon, x, y, size) pieces[#pieces + 1] = icon; return have[icon] == true; end
+    local calls = {};
+    local dl = { AddImage = function (_, ptr) calls[#calls + 1] = ptr; end, AddCircleFilled = function () calls[#calls + 1] = 'dot'; end };
+    eq(el.draw(dl, 0, 0, 16, 'Fire'), true); eq(pieces[1], 60651, "XIV's Fire"); eq(#calls, 0, "drawn as XIV's");
+    el.draw(dl, 0, 0, 16, 'Wind'); eq(#calls, 0, "XIV's Wind");
+    el.draw(dl, 0, 0, 16, 'Ice'); eq(pieces[#pieces], 60652, 'asked'); eq(calls[1], 'dot', "not imported: XI's (a dot here, not in the fake file)");
+    local before = #pieces;
+    el.draw(dl, 0, 0, 16, 'Dark'); eq(#pieces, before, 'XIV has no Dark: not asked');
+    eq(type(calls[2]), 'number', "XI's Dark icon");
+    -- the XIV look off: XI's
+    el.xivPiece = function () return false; end
+    el.draw(dl, 0, 0, 16, 'Fire'); eq(type(calls[3]), 'number', "XI's Fire");
+    el.xivPiece = function () error('no theme'); end
+    eq(el.draw(dl, 0, 0, 16, 'Fire'), true, "an error there: XI's still");
+end);
+
 return results;
