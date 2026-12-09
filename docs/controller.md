@@ -87,8 +87,16 @@ click and **X** a right click, held for as long as the button is. The camera doe
 | **D-pad left / right on a slider** | Change it (hold to keep going) |
 | **Select** | Back to the field (the windows stay open) |
 
-While the pad is in use, a tab bar shows LB and RB (L1 and R1 on other pads) at its ends. They hide once
-the mouse or keyboard is used.
+While the pad is in use:
+
+- A hand points at the element the pad is on.
+- LB and RB (L1 and R1 on other pads) sit on the window's top edge over the ends of its tab bar.
+- A B badge sits on the close button.
+- A pill on the window's bottom edge names what A, X and Y do on that element.
+- The element's tooltip shows beside the window after a moment, not over it.
+
+All of these hide once the mouse or keyboard is used. Button badges follow the pad: Xbox letters in
+their colours, PlayStation shapes.
 
 Text fields need a keyboard.
 

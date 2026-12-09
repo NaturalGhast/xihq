@@ -1,0 +1,176 @@
+--[[
+* XIHQ - what the pad shows over XIHQ's windows while it's the input in use (modules/pad/nav: here, pressed since
+* the mouse or keyboard were): the hand at the element it's on (sliding from one to the next), LB / RB badges on the
+* window's top edge over the ends of its tab bar, a B badge on the window's close button, and a pill on its bottom
+* edge naming what the face buttons do on the element ("(A) Select  (X) Menu"). Button badges as the pad has them:
+* Xbox's A B X Y in their colours, PlayStation's shapes, Switch's letters.
+--]]
+
+local M = {};
+
+M.FACE = {   -- Xbox's colours, PlayStation's shapes' colours
+    xbox = { a = { 0.42, 0.75, 0.25 }, b = { 0.88, 0.27, 0.24 }, x = { 0.25, 0.52, 0.95 }, y = { 0.96, 0.78, 0.20 } },
+    ps   = { a = { 0.48, 0.62, 0.96 }, b = { 0.92, 0.33, 0.33 }, x = { 0.90, 0.52, 0.78 }, y = { 0.30, 0.80, 0.62 } },
+};
+M.LABELS = { a = 'Select', x = 'Menu', y = 'Use' };   -- what a face button does on an element, unless it says
+M.ORDER = { 'x', 'y', 'a' };
+
+local hand;   -- { x, y } where the hand is drawn (it slides to the element)
+
+local function pad() return require('modules.pad.init'); end
+
+---The pad's kind for its badges: 'xbox', 'ps' or 'switch'.
+function M.family()
+    local p = pad();
+    if p.family then
+        local ok, f = pcall(p.family);
+        if ok and (f == 'ps' or f == 'switch') then return f; end
+    end
+    return 'xbox';
+end
+
+---A face button's badge, a dark disc r across centred at cx, cy: its letter or shape in its colour.
+function M.face(dl, cx, cy, r, btn, fam, theme, W)
+    fam = fam or 'xbox';
+    local col = (M.FACE[fam] or M.FACE.xbox)[btn] or { 0.85, 0.85, 0.85 };
+    if fam == 'switch' then col = { 0.92, 0.92, 0.92 }; end
+    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ 0.05, 0.05, 0.06 }, 0.95), 24);
+    dl:AddCircle({ cx, cy }, r, theme.u32(col, 0.9), 24, math.max(1, r * 0.12));
+    local c = theme.u32(col, 1);
+    local k = r * 0.45;
+    if fam == 'ps' then
+        local t = math.max(1.2, r * 0.16);
+        if btn == 'a' then
+            dl:AddLine({ cx - k, cy - k }, { cx + k, cy + k }, c, t); dl:AddLine({ cx - k, cy + k }, { cx + k, cy - k }, c, t);
+        elseif btn == 'b' then dl:AddCircle({ cx, cy }, k * 1.05, c, 20, t);
+        elseif btn == 'x' then dl:AddRect({ cx - k * 0.9, cy - k * 0.9 }, { cx + k * 0.9, cy + k * 0.9 }, c, 0, 0, t);
+        else dl:AddTriangle({ cx, cy - k * 1.1 }, { cx + k * 1.05, cy + k * 0.75 }, { cx - k * 1.05, cy + k * 0.75 }, c, t); end
+        return;
+    end
+    local names = require('modules.pad.binds').NAMES;
+    local letter = ((names[fam] or names.xbox)[btn]) or btn:upper();
+    local size = math.max(9, math.floor(r * 1.25 / (theme.s or 1)));
+    local _, th = W.measure(letter, size, true);
+    W.textCentre(dl, cx, cy - th / 2, letter, col, size, true);
+end
+
+---A shoulder button's badge (LB / RB, L1 / R1), a dark pill h high centred on cy, its left edge at x (right edge
+---at x when right is set). Returns its width.
+function M.shoulder(dl, x, cy, h, which, fam, theme, W, right)
+    local names = require('modules.pad.binds').NAMES;
+    local name = ((names[fam] or names.xbox)[which]) or which:upper();
+    local s = theme.s or 1;
+    local tw, th = W.measure(name, 12, true);
+    local w = tw + 14 * s;
+    if right then x = x - w; end
+    dl:AddRectFilled({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.95), h / 2);
+    dl:AddRect({ x, cy - h / 2 }, { x + w, cy + h / 2 }, theme.u32(theme.C.line, 1), h / 2, 0, math.max(1, s));
+    W.textCentre(dl, x + w / 2, cy - th / 2, name, theme.C.title, 12, true);
+    return w;
+end
+
+---The hand, pointing right, its fingertip at tx, ty, h high: white with a dark edge.
+function M.hand(dl, tx, ty, h, theme)
+    local u = h / 26;
+    local parts = {   -- x0, y0, x1, y1, rounding (u), from the fingertip
+        { -15, -3.2, 0, 3.2, 3.2 },     -- the finger pointing
+        { -27, -6, -11, 11, 4.5 },      -- the palm
+        { -16, 2.5, -8, 6.5, 2 },       -- curled fingers
+        { -16, 6.5, -9, 10.5, 2 },
+        { -21, -10, -13, -3.5, 3 },     -- the thumb
+    };
+    local edge, fill = theme.u32({ 0.08, 0.06, 0.04 }, 0.95), theme.u32({ 1, 1, 1 }, 1);
+    for _, p in ipairs(parts) do
+        dl:AddRectFilled({ tx + (p[1] - 1.6) * u, ty + (p[2] - 1.6) * u }, { tx + (p[3] + 1.6) * u, ty + (p[4] + 1.6) * u },
+            edge, (p[5] + 1.6) * u);
+    end
+    for _, p in ipairs(parts) do
+        dl:AddRectFilled({ tx + p[1] * u, ty + p[2] * u }, { tx + p[3] * u, ty + p[4] * u }, fill, p[5] * u);
+    end
+end
+
+---What the face buttons do on the element the pad is on this frame: { { btn, label } } in the pill's order.
+function M.offers(nav)
+    local out = {};
+    local o = nav.offers or {};
+    for _, b in ipairs(M.ORDER) do
+        local it = o[b];
+        if it and it.frame == nav.frameNo then out[#out + 1] = { b, it.label or M.LABELS[b] }; end
+    end
+    return out;
+end
+
+---The pill: badges and their names, centred on cx at cy (the window's bottom edge). Returns its width.
+function M.pill(dl, cx, cy, list, fam, theme, W)
+    if #list == 0 then return 0; end
+    local s = theme.s or 1;
+    local r, gap, padX = 10 * s, 14 * s, 10 * s;
+    local w = padX * 2 - gap;
+    for _, it in ipairs(list) do w = w + r * 2 + 6 * s + W.measure(it[2], 13) + gap; end
+    local h = r * 2 + 8 * s;
+    local x0 = cx - w / 2;
+    dl:AddRectFilled({ x0, cy - h / 2 }, { x0 + w, cy + h / 2 }, theme.u32({ 0.05, 0.05, 0.06 }, 0.92), h / 2);
+    dl:AddRect({ x0, cy - h / 2 }, { x0 + w, cy + h / 2 }, theme.u32(theme.C.line, 0.9), h / 2, 0, math.max(1, s));
+    local x = x0 + padX;
+    for _, it in ipairs(list) do
+        M.face(dl, x + r, cy, r, it[1], fam, theme, W);
+        x = x + r * 2 + 6 * s;
+        local _, th = W.measure(it[2], 13);
+        W.text(dl, x, cy - th / 2, it[2], theme.C.text, 13);
+        x = x + W.measure(it[2], 13) + gap;
+    end
+    return w;
+end
+
+---Where the hand goes this frame, sliding from where it was (dt seconds).
+function M.slide(from, to, dt)
+    if not from then return { to[1], to[2] }; end
+    local k = math.min(1, dt * 18);
+    local d = math.abs(to[1] - from[1]) + math.abs(to[2] - from[2]);
+    if d > 600 then return { to[1], to[2] }; end   -- (far: another window; no slide across the screen)
+    return { from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k };
+end
+
+local lastT;
+---Every frame after the windows (xihq: d3d_present, through modules/pad/wire).
+function M.draw(dl, now)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here and nav.padActive and nav.padActive()) then hand, lastT = nil, nil; return; end
+    local theme, W = require('modules.ui.theme'), require('modules.ui.widgets');
+    local wm = require('modules.ui.wm');
+    local s = theme.s or 1;
+    local fam = M.family();
+    local frame = nav.frameNo;
+    local wins = nav.windows();
+    local top = wins[#wins];
+    if top == 'padmenu' then hand, lastT = nil, nil; return; end   -- (its own look)
+    local rect = top and wm.framedAt and wm.framedAt[top];
+    -- LB / RB on the top edge over the tab bar's ends
+    local tb = nav.tabBar;
+    if tb and tb.frame == frame and tb.win then
+        local cy = tb.win[2] + 1 * s;
+        M.shoulder(dl, tb.x0, cy, 20 * s, 'l1', fam, theme, W);
+        M.shoulder(dl, tb.x1, cy, 20 * s, 'r1', fam, theme, W, true);
+    end
+    if rect then
+        -- B on the close button
+        local c = wm.closeAt and wm.closeAt[top];
+        if c then M.face(dl, c[1] + 2 * s, c[2] + c[3] - 2 * s, 9 * s, 'b', fam, theme, W); end
+        -- the pill on the bottom edge
+        M.pill(dl, (rect[1] + rect[3]) / 2, rect[4], M.offers(nav), fam, theme, W);
+    end
+    -- the hand at the element
+    local f = nav.focusRect;
+    if f and f.frame == frame then
+        local h = math.max(18 * s, math.min(30 * s, f.h * 0.9));
+        local to = { f.x + 4 * s, f.y + f.h / 2 };
+        local dt = lastT and math.max(0, now - lastT) or 1;
+        hand = M.slide(hand, to, dt);
+        M.hand(dl, hand[1], hand[2], h, theme);
+    else
+        hand = nil;
+    end
+    lastT = now;
+end
+
+return M;

@@ -666,6 +666,83 @@ test('L1 / R1 step the tabs of a window (wrapping), L2 + L1 / R1 the windows; LB
     package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
 end);
 
+test("the pad's look in windows: the hand at the focused element, sliding; the pill names what A / X / Y do there; LB / RB over the tab bar's ends; tooltips beside the window", function ()
+    local realImgui = package.loaded['imgui'];
+    local focused = false;
+    local stub = setmetatable({ IsWindowFocused = function () return true; end, IsItemFocused = function () return focused; end,
+        IsItemClicked = function () return false; end, IsItemHovered = function () return false; end,
+        GetColorU32 = function () return 0; end },
+        { __index = realImgui });
+    package.loaded['imgui'] = stub;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+    local nav = require('modules.pad.nav');
+    local W = require('modules.ui.widgets');
+    local ov = require('modules.pad.overlay');
+    local t = 10;
+    nav.sys.now = function () return t; end
+    local wm = { stack = { 'inventory' }, defs = { inventory = {} }, isOpen = function () return true; end,
+        escape = function () end, framedAt = { inventory = { 100, 100, 500, 600 } } };
+    nav.sys.wm = function () return wm; end
+    package.loaded['modules.ui.wm'] = wm;
+    nav.here = true;
+    nav.shim();
+    nav.frame({ down = true }, {}, { down = true }, {});
+    -- an element drawn, the pad on it: the hand's place, A offered by its click check, X by the right-click one
+    nav.item('a', 120, 200, 80, 30, true);
+    eq(nav.focusRect.id, 'a'); eq(nav.focusRect.frame, nav.frameNo, 'this frame');
+    focused = true;
+    stub.IsItemClicked(0); stub.IsItemClicked(1);
+    W.padOffer(2, 'Equip');
+    local o = ov.offers(nav);
+    eq(#o, 3); eq(o[1][1], 'x'); eq(o[1][2], 'Menu'); eq(o[2][1], 'y'); eq(o[2][2], 'Equip'); eq(o[3][1], 'a');
+    W.padOffer(1, 'Set to Hotbar'); stub.IsItemClicked(1);
+    eq(ov.offers(nav)[1][2], 'Set to Hotbar', 'a name given stands over the plain check');
+    eq(stub.IsItemHovered(), true, 'the focused element is hovered while the pad is the input');
+    nav.frame({}, {}, {}, {});
+    eq(#ov.offers(nav), 0, 'next frame: nothing until drawn again');
+    -- the tab bar's ends kept for LB / RB
+    W.padTabs(4, 1, 140, 460);
+    -- drawn: the hand, LB / RB, B on the close button, the pill (a draw list that takes anything)
+    nav.item('a', 120, 200, 80, 30, true); stub.IsItemClicked(0);
+    wm.closeAt = { inventory = { 460, 108, 24 } };
+    local calls = 0;
+    local had = {};
+    local fakes = { GetColorU32 = function () return 0; end, CalcTextSize = function (t) return #t * 7, 14; end,
+        PushFont = function () end, PopFont = function () end, GetFont = function () return {}; end,
+        GetFontSize = function () return 14; end };
+    for k, f in pairs(fakes) do had[k] = realImgui[k]; realImgui[k] = had[k] or f; end   -- (theme holds its imgui)
+    local dl = setmetatable({}, { __index = function () return function () calls = calls + 1; end; end });
+    for _, fam in ipairs({ 'xbox', 'ps', 'switch' }) do
+        ov.family = function () return fam; end
+        ov.draw(dl, 1); ov.draw(dl, 1.016);
+    end
+    eq(calls > 30, true, 'drawn');
+    for k in pairs(fakes) do realImgui[k] = had[k]; end
+    eq(nav.tabBar.x0, 140); eq(nav.tabBar.x1, 460); eq(nav.tabBar.frame, nav.frameNo);
+    -- the slide: part way in a frame, there at once from far off
+    local h = ov.slide({ 0, 0 }, { 100, 0 }, 1 / 60);
+    eq(h[1] > 0 and h[1] < 100, true, 'part way'); eq(ov.slide(nil, { 5, 6 }, 0.016)[1], 5, 'first: at it');
+    eq(ov.slide({ 0, 0 }, { 900, 0 }, 0.016)[1], 900, 'far: no slide across the screen');
+    -- a tooltip: none at first, then beside the window (right if room, else left), level with the element
+    nav.item('a', 120, 200, 80, 30, true);
+    W.PAD_TIP_DELAY = 0.3;
+    eq(W.padTipAt(200, 100, 1920, 1080), false, 'not yet');
+    local c0 = os.clock(); while os.clock() - c0 < 0.32 do end
+    local at = W.padTipAt(200, 100, 1920, 1080);
+    eq(at[1] > 500, true, 'right of the window'); eq(at[2], 200, 'level with it');
+    wm.framedAt.inventory = { 300, 100, 700, 600 };
+    at = W.padTipAt(200, 100, 760, 1080);
+    eq(at[1] + 200 <= 300, true, 'no room right: left of it');
+    t = 20; nav.mouseSeen(0x201, 5, 5);
+    eq(W.padTipAt(200, 100, 1920, 1080), nil, 'the mouse: at the mouse');
+    eq(stub.IsItemHovered(), false, 'and only what the mouse is on is hovered');
+    nav.unshim();
+    nav.here = false;
+    package.loaded['imgui'] = realImgui;
+    package.loaded['modules.ui.wm'] = nil;
+    package.loaded['modules.pad.nav'], package.loaded['modules.ui.widgets'] = nil, nil;
+end);
+
 test("the pad's Main Menu: D-pad left / right the category, up / down its entries, wrapping; confirm opens", function ()
     local pm = require('modules.ui.windows.padmenu');
     local opened = {};

@@ -129,7 +129,18 @@ function W.padClicked(btn)
     local nav = package.loaded['modules.pad.nav'];
     if not (nav and nav.here) then return false; end
     local now = (btn == 1 and nav.rightNow) or (btn == 2 and nav.yNow) or (btn == 0 and nav.clickNow);
-    return now == true and imgui.IsItemFocused() == true;
+    local focused = imgui.IsItemFocused() == true;
+    if focused and nav.offer then nav.offer(btn); end
+    return now == true and focused;
+end
+
+---What a face button does on the focused element, for the pad's hint pill (modules/pad/overlay): btn 0 (A),
+---1 (X) or 2 (Y), after the item. 'Equip', 'Set to Hotbar'.
+function W.padOffer(btn, label)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.here and nav.offer) then return; end
+    local ok, focused = pcall(imgui.IsItemFocused);
+    if ok and focused == true then nav.offer(btn, label); end
 end
 
 ---After a button (id, its box): for the pad (modules/pad/nav), in the window with the focus. Says where it is (the
@@ -209,12 +220,13 @@ end
 ---A tab bar drawn in the window with the focus, while the pad is in the windows (modules/pad/nav): L1 / R1 step
 ---it (wrapping). Returns the tab now and whether to show the LB / RB hints (the pad is what's in use). The first
 ---tab bar drawn in the window a frame is the one stepped.
-function W.padTabs(n, current)
+function W.padTabs(n, current, x0, x1)
     local nav = package.loaded['modules.pad.nav'];
     if not (nav and nav.here) then return current, false; end
     if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return current, false; end
     if nav.tabsAt == nav.frameNo then return current, false; end
     nav.tabsAt = nav.frameNo;
+    if x0 and x1 then nav.tabBar = { frame = nav.frameNo, x0 = x0, x1 = x1 }; end   -- (modules/pad/overlay: LB / RB)
     if (nav.tabStep or 0) ~= 0 and n > 1 then
         current = ((current or 1) - 1 + nav.tabStep) % n + 1;
         nav.tabStep = 0;
@@ -250,16 +262,9 @@ function W.tabs(id, labels, current, width)
     local h = 30 * s;
     local gap = 2 * s;
     local dl = imgui.GetWindowDrawList();
-    local hints;
-    current, hints = W.padTabs(#labels, current);
-    local rw = 0;   -- RB's room at the right
-    if hints then
-        local lx, ly = imgui.GetCursorScreenPos();
-        local lw = W.padHint(dl, lx, ly, h, 'l1');
-        rw = W.padHint(nil, 0, 0, h, 'r1') + 6 * s;
-        imgui.Dummy({ lw, h }); imgui.SameLine(0, 6 * s);
-        width = width - lw - 6 * s - rw;
-    end
+    local bx = imgui.GetCursorScreenPos();
+    if type(bx) == 'table' then bx = bx.x or bx[1]; end
+    current = W.padTabs(#labels, current, bx, bx + width);   -- (LB / RB on the window's frame: modules/pad/overlay)
     local _, sl = theme.tabShape(0, 0, 0, h);
     local need, widths = 0, {};
     for i, label in ipairs(labels) do
@@ -282,12 +287,6 @@ function W.tabs(id, labels, current, width)
         W.text(dl, x + pt + (tw - pt - sl - lw) / 2, y + (h - lh) / 2, label,
             on and theme.C.title or (hover and theme.C.title or theme.C.text), 14);
         if imgui.IsItemClicked(0) then current = i; end
-    end
-    if hints then
-        imgui.SameLine(0, 6 * s);
-        local rx, ry = imgui.GetCursorScreenPos();
-        local w = W.padHint(dl, rx, ry, h, 'r1');
-        imgui.Dummy({ w, h });
     end
     return current;
 end
@@ -799,6 +798,31 @@ function W.tipLayout(lines, opts)
     return rows, w, h;
 end
 
+W.PAD_TIP_DELAY = 0.3;   -- seconds the pad stays on an element before its tooltip shows
+local padTip = { id = nil, at = 0 };
+---Where a tooltip goes while the pad is the input in use: beside the window the focus is in (the side with room),
+---level with the focused element, never over the window. nil: not the pad's (the mouse's place); false: not yet.
+function W.padTipAt(tw, th, sw, sh)
+    local nav = package.loaded['modules.pad.nav'];
+    if not (nav and nav.padActive and nav.padActive()) then return nil; end
+    local f = nav.focusRect;
+    if not (f and f.frame == nav.frameNo) then return nil; end
+    local now = os.clock();
+    if padTip.id ~= f.id then padTip.id, padTip.at = f.id, now; end
+    if now - padTip.at < W.PAD_TIP_DELAY then return false; end
+    local wm = package.loaded['modules.ui.wm'];
+    local wins = nav.windows and nav.windows() or {};
+    local r = wm and wm.framedAt and wm.framedAt[wins[#wins] or ''];
+    local s = S();
+    local x0, x1 = r and r[1] or f.x, r and r[3] or (f.x + f.w);
+    local x;
+    if x1 + 10 * s + tw <= sw then x = x1 + 10 * s;
+    elseif x0 - 10 * s - tw >= 0 then x = x0 - 10 * s - tw;
+    elseif sw - x1 >= x0 then x = sw - tw; else x = 0; end
+    local y = math.max(0, math.min(f.y, sh - th));
+    return { x, y };
+end
+
 function W.drawTip()
     local lines, opts = W.tipLines, W.tipOpts or {};
     W.tipLines, W.tipOpts = nil, nil;
@@ -812,6 +836,11 @@ function W.drawTip()
     local mx, my = imgui.GetMousePos();
     local x, y = mx + 18 * s, my + 18 * s;
     if opts.at then mx, x, y = opts.at[3] or opts.at[1], opts.at[1], opts.at[2]; end   -- pinned: { x, y, left of }
+    if not opts.at then
+        local okD, dock = pcall(W.padTipAt, w + pad * 2, h + pad * 2 + footH, io.DisplaySize.x, io.DisplaySize.y);
+        if okD and dock == false then return; end   -- (the pad's focus moving: none yet)
+        if okD and dock then mx, x, y = dock[1], dock[1], dock[2]; end
+    end
     if x + w + pad * 2 > io.DisplaySize.x then x = mx - w - pad * 2 - 8 * s; end
     if y + h + pad * 2 + footH > io.DisplaySize.y then y = io.DisplaySize.y - h - pad * 2 - footH; end
     x, y = math.max(0, x), math.max(0, y);

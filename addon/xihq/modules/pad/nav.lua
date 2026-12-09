@@ -247,6 +247,18 @@ end
 ---Called by each XIHQ button as it's drawn (widgets: W.navItem).
 function M.item(id, x, y, w, h, focused)
     M.items[#M.items + 1] = { id = id, x = x, y = y, w = w, h = h, focused = focused };
+    if focused then M.focusRect = { id = id, x = x, y = y, w = w, h = h, frame = M.frameNo }; end   -- (the hand)
+end
+
+---The focused element takes btn (0 A, 1 X, 2 Y) this frame, named label for the hint pill (modules/pad/overlay).
+local BTN = { [0] = 'a', [1] = 'x', [2] = 'y' };
+function M.offer(btn, label)
+    local b = BTN[btn or 0];
+    if not b then return; end
+    M.offers = M.offers or {};
+    local was = M.offers[b];
+    if was and was.frame == M.frameNo and was.label and not label then return; end   -- a named offer stands
+    M.offers[b] = { frame = M.frameNo, label = label };
 end
 
 function M.frame(b, ax, pressed, released)
@@ -302,7 +314,7 @@ end
 
 -- ---------------------------------------------------------------- the click shim
 
-local realClicked;
+local realClicked, realHovered;
 
 ---imgui.IsItemClicked answers for the item the pad's nav is on, as the pad presses it.
 function M.shim()
@@ -313,17 +325,30 @@ function M.shim()
         if realClicked(btn, ...) then return true; end
         if not M.here then return false; end
         btn = btn or 0;
-        if (btn == 0 and M.clickNow) or (btn == 1 and M.rightNow) then
+        if btn ~= 0 and btn ~= 1 then return false; end
+        local ok, focused = pcall(imgui.IsItemFocused);
+        focused = ok and focused == true;
+        if focused then M.offer(btn); end   -- (the hint pill: what A / X do here)
+        return focused and ((btn == 0 and M.clickNow) or (btn == 1 and M.rightNow)) == true;
+    end
+    -- the focused element counts as hovered while the pad is the input in use: its tooltip and lit look
+    realHovered = imgui.IsItemHovered;
+    if type(realHovered) == 'function' then
+        imgui.IsItemHovered = function (...)
+            if realHovered(...) then return true; end
+            if not M.padActive() then return false; end
             local ok, focused = pcall(imgui.IsItemFocused);
             return ok and focused == true;
         end
-        return false;
+    else
+        realHovered = nil;
     end
 end
 
 ---The shim taken out (unload).
 function M.unshim()
     if realClicked then imgui.IsItemClicked = realClicked; realClicked = nil; end
+    if realHovered then imgui.IsItemHovered = realHovered; realHovered = nil; end
 end
 
 return M;

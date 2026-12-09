@@ -421,6 +421,7 @@ local function drawFramed(def, st, sw, sh)
         if not def.fixed then
             imgui.SetCursorScreenPos({ cx, cy });
             imgui.InvisibleButton('##close', { cs, cs });
+            M.closeAt[def.id] = { cx, cy, cs };   -- (the pad's B badge: modules/pad/overlay)
             local closeHover = imgui.IsItemHovered();
             local closeClick = imgui.IsItemClicked(0);
             if closeClick then M.close(def.id); end
@@ -661,6 +662,7 @@ M.hudInfo = {};
 -- ImGui keeps a HUD element made after a window was last focused above it (they never come to the front), so
 -- one over a window's corner took the clicks meant for its close button.
 M.framedAt = {};
+M.closeAt = {};   -- id: { x, y, size } of its close button as drawn
 
 ---True when the mouse is on a framed window open now (as drawn last frame): the HUD takes no clicks there.
 function M.overFramed()

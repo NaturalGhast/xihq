@@ -199,6 +199,10 @@ end
 
 ---The pad's corner hint (LB + R3: its cursor), while the pad is in use: drawn over everything at the lower right.
 function M.drawHint()
+    pcall(function ()
+        local imgui = require('imgui');
+        require('modules.pad.overlay').draw(imgui.GetForegroundDrawList(), os.clock());
+    end);
     local pad = require('modules.pad.init');
     if not pad.on or pad.context == 'off' then return; end
     local nav = require('modules.pad.nav');
