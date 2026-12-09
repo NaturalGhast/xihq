@@ -425,6 +425,22 @@ function M.hideMouse(used)
     end
 end
 
+---The windows a HUD element opened all closed (ctx back to 'field'): HUD focus again, on that element (gone: its
+---start). Not when the mouse or keyboard was used meanwhile, the pad's cursor is on, or the pad went elsewhere
+---(an event, off).
+function M.hudBack(ctx, now)
+    local r = M.hudReturn;
+    if not r or ctx == 'windows' then return false; end
+    M.hudReturn = nil;
+    local hf = M.hudfocus;
+    local other = M.nav and tonumber(M.nav.otherAt) or -1;
+    if ctx ~= 'field' or not hf or (M.vcursor and M.vcursor.on) or other > r.at then return false; end
+    hf.toggle(true);
+    hf.sel = r.sel;   -- (found again by its id and place as the HUD is drawn; gone: the start)
+    log('pad: back to the HUD at %s', tostring(r.sel.id));
+    return true;
+end
+
 M.LOG_MENU, M.LOG_EVERY = 'logwindo', 0.5;
 
 ---Backstop: the game's log window (hidden: XIHQ's chat is the log) has the focus while XIHQ is on, outside an event:
@@ -519,7 +535,16 @@ function M.tick()
         if M.camHold then pcall(M.camHold, hold); end
     end
     local hf = M.hudfocus;
-    if hf and hf.on and (ctx ~= 'field' or vc.on) then hf.toggle(false); end
+    if hf and hf.on and (ctx ~= 'field' or vc.on) then
+        -- A on a HUD element opened a window (the map, the journal, a menu): backed out of with B (or closed), the
+        -- hand goes back where it was (M.hudReturn)
+        if ctx == 'windows' and not vc.on and hf.sel then
+            local s = hf.sel;
+            M.hudReturn = { sel = { id = s.id, x = s.x, y = s.y, w = s.w, h = s.h, group = s.group }, at = now };
+        end
+        hf.toggle(false);
+    end
+    M.hudBack(ctx, now);
     if ctx == 'field' and hf and hf.on then   -- HUD focus: the D-pad, A, X are its; Select, B, Start leave
         local left = hf.frame(b, ax, pressed);
         if left == 'start' then fire[#fire + 1] = 'menu'; end

@@ -86,7 +86,8 @@ The D-pad moves the hand to the nearest stop that way. **A** clicks it, as the m
 target them; the channel: the next one), and **X** right-clicks it (its menu, where it has one; the channel:
 its list). Its tooltip shows beside it (no button hints here, as XIV's). **B** closes a menu it opened (the
 channel list, a tab's menu) first, the hand staying put; then **B** or the mouse leaves; **Start** leaves to the
-Main Menu.
+Main Menu. A window opened from the HUD with **A** (the map, the journal, a menu), backed out of with **B** (one
+window a press) or closed, puts the hand back on the element it was opened from (gone: the chat again).
 
 While the pad is in use, the mouse cursor is hidden (Windows', XIHQ's and ImGui's, as **B** with nothing left
 to close hides it) and tooltips show beside the element the pad is on, never at the mouse; moving or clicking

@@ -877,6 +877,53 @@ test("HUD focus in the pad's tick: Select turns it on, the D-pad and A are its (
     pad.hudfocus = nil;
 end);
 
+test("a window opened from HUD focus (A on the minimap, a Duty List entry...): backed out of (B, or closed), HUD focus again on that element; opened some other way, or the mouse used meanwhile: as before", function ()
+    local hf = require('modules.pad.hudfocus');
+    pad.reset(); fired = {}; state.on = true; navState.here = false;
+    pad.hudfocus = hf; hf.toggle(false);
+    pad.nav.otherAt = nil;
+    frame({}); frame({ 'y' }); frame({});
+    local function onElement(id)
+        hf.toggle(true);
+        hf.sel = { id = id, x = 1800, y = 40, w = 24, h = 24, group = 'minimap' };
+    end
+    -- A on the minimap's button: a window opens (the pad goes to the windows)
+    onElement('##mini_map');
+    navState.here = true; frame({});
+    eq(pad.context, 'windows'); eq(hf.on, false, 'the window has the pad');
+    eq(pad.hudReturn and pad.hudReturn.sel.id, '##mini_map', 'where it came from, kept');
+    frame({}); frame({});
+    -- B, B: backed out (a window it opened, then the first): the last one closed
+    navState.here = false; frame({});
+    eq(pad.context, 'field'); eq(hf.on, true, 'HUD focus again');
+    eq(hf.sel and hf.sel.id, '##mini_map', 'on the same element');
+    eq(pad.hudReturn, nil);
+    -- the element gone: its start (hudfocus finds nothing by id, so it starts over)
+    hf.last, hf.items = {}, {};
+    hf.frame({}, {}, {});
+    eq(hf.sel.id, '##mini_map', 'kept while the HUD is not drawn yet');
+    hf.items = { { id = '##xihq_tab1', x = 20, y = 760, w = 70, h = 24, group = 'chat' },
+        { id = '##mini_map', x = 1800, y = 40, w = 24, h = 24, group = 'minimap' } };
+    hf.frame({}, {}, {});
+    eq(hf.sel.id, '##mini_map', 'found again as the HUD is drawn');
+    hf.items = { { id = '##xihq_tab1', x = 20, y = 760, w = 70, h = 24, group = 'chat' } };
+    hf.sel = { id = '##gone', x = 1, y = 1, w = 9, h = 9 };
+    hf.frame({}, {}, {});
+    eq(hf.sel.id, '##xihq_tab1', 'gone: the start');
+    -- the mouse used in the window: closed, the world as before
+    onElement('##mini_map');
+    navState.here = true; frame({});
+    pad.nav.otherAt = now + 1;
+    navState.here = false; frame({});
+    eq(hf.on, false, 'the mouse was used: not back to HUD focus');
+    pad.nav.otherAt = nil;
+    -- a window opened some other way (HUD focus off): nothing kept
+    hf.toggle(false);
+    navState.here = true; frame({}); eq(pad.hudReturn, nil);
+    navState.here = false; frame({}); eq(hf.on, false, 'as before');
+    pad.hudfocus = nil;
+end);
+
 test('a target check: changed only when another one is targeted', function ()
     local td = require('modules.testdrive.init');
     local idx = 0;
