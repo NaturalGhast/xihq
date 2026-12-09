@@ -2233,11 +2233,7 @@ function M.key_state(e)
         elseif steer and autoRun(O.yaw + math.pi + math.atan2(-side, fwd)) then
             p[DIK_W], p[DIK_S], p[DIK_A], p[DIK_D] = 0, 0, 0, 0;
             L.steerRun = true;
-            -- faced the way it runs (a strafe turns it sideways, as XIV's): faced along the camera, A and D ran it
-            -- sideways facing ahead (retail, 2026-12-09). Backing up still faces ahead. The game moves along the one
-            -- sent before.
-            local runYaw = fwd < 0 and O.yaw or wrapAngle(O.yaw + math.atan2(-side, fwd));
-            L.runYawNow, L.runYawSent = L.runYawSent or runYaw, runYaw;
+            L.runYawNow, L.runYawSent = L.runYawSent or O.yaw, O.yaw;   -- the game moves along the one sent before
             if tracing then
                 debug.log('steer keys: fwd %d side %d: auto-run toward %.3f (camera yaw %.3f)', fwd, side,
                     wrapAngle(O.yaw + math.pi + math.atan2(-side, fwd)), O.yaw);

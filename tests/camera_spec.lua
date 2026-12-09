@@ -636,16 +636,6 @@ test('steer autorun: the keys run with auto-run, exactly where the camera looks,
     k = keys({ 0x11, 0x20 });                                -- W and D: forward and to the right
     near(af.dx, math.cos(ahead - math.pi / 4), 'a diagonal'); near(af.dy, math.sin(ahead - math.pi / 4));
     eq(k[0x20], 0, 'D kept from the game too');
-    -- Retail: A and D ran it sideways still facing ahead. Faced the way it runs (the run sent a frame before).
-    keys({ 0x11, 0x20 });
-    near(player.yaw, camera.headingFor(camera.O.yaw - math.pi / 4), 'W and D: faced along the diagonal');
-    keys({ 0x20 }); keys({ 0x20 });
-    near(af.dx, math.cos(ahead - math.pi / 2), 'D alone: to the right'); near(af.dy, math.sin(ahead - math.pi / 2));
-    near(player.yaw, camera.headingFor(camera.O.yaw - math.pi / 2), 'and faced to the right');
-    keys({ 0x1E }); keys({ 0x1E });
-    near(player.yaw, camera.headingFor(camera.O.yaw + math.pi / 2), 'A alone: faced to the left');
-    keys({ 0x11 }); keys({ 0x11 });
-    near(player.yaw, camera.headingFor(camera.O.yaw), 'W again: ahead');
     keys({});
     eq(af.running, 0, 'keys let go: stops');
     keys({ 0x11 });
