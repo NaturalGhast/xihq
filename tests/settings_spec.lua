@@ -209,6 +209,57 @@ test('Reset this page: its settings back to their defaults, others left alone', 
     eq(reg.entry('patches').reset, false, 'patches');
 end);
 
+test('On Screen lists every HUD element; the Duty List and the chat also on their own pages, in step', function ()
+    local open = { duty = true, exp = true };
+    local saved = 0;
+    local realWm = package.loaded['modules.ui.wm'];
+    package.loaded['modules.ui.wm'] = {
+        isOpen = function (id) return open[id] == true; end,
+        open = function (id) open[id] = true; end,
+        close = function (id) open[id] = false; end,
+    };
+    local env = { S = settings(), save = function () saved = saved + 1; end };
+    local ok, err = pcall(function ()
+        local onPage = {};
+        for _, e in ipairs(reg.on('hud.screen')) do if e.key then onPage[e.key] = e.group; end end
+        for _, id in ipairs({ 'parameters', 'castbar', 'target', 'targetcast', 'buffs', 'debuffs', 'party', 'exp', 'duty',
+            'loot', 'minimap', 'menuicons', 'invgrid', 'gil', 'menubar', 'chat' }) do
+            eq(onPage['show.' .. id], 'Shown', id .. ' under Shown');
+        end
+        for bar = 1, 10 do eq(onPage['show.hotbar' .. bar], 'Hotbars', 'hotbar ' .. bar); end
+        -- the Duty List: On Screen and its own page are one setting
+        local a, b = reg.entry('show.duty'), reg.entry('duty.shown');
+        eq(b.page, 'quests.duty', 'on its own page too');
+        eq(reg.value(a, env), true); eq(reg.value(b, env), true);
+        reg.set(b, env, false);
+        eq(open.duty, false, 'hidden from its own page');
+        eq(reg.value(a, env), false, 'On Screen says so');
+        reg.set(a, env, true);
+        eq(reg.value(b, env), true, 'and back');
+        eq(saved > 0, true, 'saved');
+        -- the chat: its own setting (chat.enabled)
+        local c = reg.entry('show.chat');
+        eq(reg.value(c, env), true, 'on by default');
+        reg.set(c, env, false);
+        eq(env.S.chat.enabled, false, 'chat.enabled off');
+        eq(reg.value(reg.entry('chat.enabled'), env), false, 'its own row says so');
+        -- Reset this page leaves them be
+        eq(a.reset, false); eq(b.reset, false); eq(c.reset, false);
+        -- search finds it
+        local function keys(q)
+            local out = {};
+            for _, e in ipairs(reg.search(q, env)) do out[#out + 1] = e.key or e.label; end
+            return ',' .. table.concat(out, ',') .. ',';
+        end
+        eq(keys('duty list'):find(',show.duty,', 1, true) ~= nil, true, 'duty list: On Screen');
+        eq(keys('duty list'):find(',duty.shown,', 1, true) ~= nil, true, 'duty list: its own page');
+        eq(keys('hide duty'), ',show.duty,duty.shown,', 'hide duty');
+        eq(keys('Hide Chat'):find(',show.chat,', 1, true) ~= nil, true, 'hide chat');
+    end);
+    package.loaded['modules.ui.wm'] = realWm;
+    assert(ok, err);
+end);
+
 test('a category or page with nothing on it is not listed', function ()
     local real = reg.ENTRIES;
     local pages, cats = reg.visible({ S = settings() });

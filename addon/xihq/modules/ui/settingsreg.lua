@@ -103,9 +103,13 @@ M.TS_FORMATS = { '%H:%M', '%H:%M:%S', '%I:%M %p', '[%H:%M]', '[%H:%M:%S]' };
 M.STEPS = { { 0, 'Auto (by screen height)' }, { 100, '100%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
 -- The mouse cursor's size: 0 is Auto (with the HUD), else a percent of that (ui.cursor_size; /xihq cursor size).
 M.CURSOR_SIZES = { { 0, 'Auto' }, { 125, '125%' }, { 150, '150%' }, { 200, '200%' }, { 300, '300%' } };
--- HUD parts shown or hidden on the On Screen page (the hotbars have their own page).
+-- HUD parts shown or hidden on the On Screen page (wm windows; the hotbars there too, as M.HOTBARS). The chat is
+-- its own setting (chat.enabled), shown there as well. Rows of these on their own pages are the same setting.
 M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'castbar', 'Cast bar' }, { 'target', 'Target' },
-    { 'targetcast', "Target's cast bar" }, { 'party', 'Party list' }, { 'menubar', 'Menu bar' }, { 'minimap', 'Minimap' } };
+    { 'targetcast', "Target's cast bar" }, { 'buffs', 'Buffs' }, { 'debuffs', 'Debuffs' }, { 'party', 'Party list' },
+    { 'exp', 'EXP bar' }, { 'duty', 'Duty List' }, { 'loot', 'Treasure Pool' }, { 'minimap', 'Minimap' },
+    { 'menuicons', 'Main menu' }, { 'invgrid', 'Inventory grid' }, { 'gil', 'Gil' }, { 'menubar', 'Menu bar' } };
+M.HOTBARS = 10;
 
 -- ---------------------------------------------------------------- the settings
 
@@ -168,13 +172,26 @@ add{ page = 'hud.screen', group = 'HUD', kind = 'toggle', key = 'ui.native_hud',
      tip = 'Off: hidden where XIHQ has its own.', default = false };
 add{ page = 'hud.screen', group = 'HUD', kind = 'toggle', key = 'ui.hide_in_events', label = 'Hide during events and cutscenes',
      default = true };
-for _, it in ipairs(M.ON_SCREEN) do
-    local id = it[1];
-    add{ page = 'hud.screen', group = 'Shown', kind = 'toggle', key = 'show.' .. id, label = it[2], states = { 'Shown', 'Hidden' },
-         reset = false, cmd = '/xihq win ' .. id,
-         get = function () return wm().isOpen(id); end,
-         set = function (env, v) if v then wm().open(id); else wm().close(id); end env.save(); end };
+-- A HUD element shown or hidden: key show.<window id>, on the On Screen page unless given another (fields).
+local function shown(id, label, fields)
+    local e = { page = 'hud.screen', group = 'Shown', kind = 'toggle', key = 'show.' .. id, label = label,
+        states = { 'Shown', 'Hidden' }, reset = false, cmd = '/xihq win ' .. id, search = 'show hide ' .. label:lower(),
+        get = function () return wm().isOpen(id); end,
+        set = function (env, v) if v then wm().open(id); else wm().close(id); end env.save(); end };
+    for k, v in pairs(fields or {}) do e[k] = v; end
+    return add(e);
 end
+-- Another row for a setting (its key: of), on another page: the same value, so the two stay in step.
+local function mirror(of, e)
+    e.kind, e.reset = e.kind or 'toggle', false;
+    e.get = function (env) return M.value(M.entry(of), env); end;
+    e.set = function (env, v) M.set(M.entry(of), env, v); end;
+    return add(e);
+end
+for _, it in ipairs(M.ON_SCREEN) do shown(it[1], it[2]); end
+mirror('chat.enabled', { page = 'hud.screen', group = 'Shown', key = 'show.chat', label = 'Chat', states = { 'Shown', 'Hidden' },
+    tip = "Hidden: the game's own chat log.", search = 'show hide chat window log', cmd = '/xihq chat on|off' });
+for bar = 1, M.HOTBARS do shown('hotbar' .. bar, 'Hotbar ' .. bar, { group = 'Hotbars' }); end
 add{ page = 'hud.screen', group = 'Tick timers', kind = 'toggle', key = 'ui.tick_rest', label = 'Resting',
      tip = 'A ring left of the bars.', default = true };
 add{ page = 'hud.screen', group = 'Tick timers', kind = 'toggle', key = 'ui.tick_regen', label = 'Regen',
@@ -483,6 +500,8 @@ add{ page = 'party.names', group = 'Names over heads', kind = 'toggle', key = 'u
 
 -- Quests & Duty List ---------------------------------------------------------------------------------------
 
+mirror('show.duty', { page = 'quests.duty', group = 'Duty List', key = 'duty.shown', label = 'Duty List',
+    states = { 'Shown', 'Hidden' }, search = 'show hide duty list', cmd = '/xihq win duty' });
 add{ page = 'quests.duty', group = 'Duty List', kind = 'slider', key = 'duty.quests', label = 'Quests in the Duty List',
      default = 5, min = 0, max = 5, step = 1, at = function () return require('modules.ui.journal').duty(); end };
 add{ page = 'quests.duty', group = 'Duty List', kind = 'toggle', key = 'duty.details', label = 'Duty List details',
@@ -630,7 +649,8 @@ end
 function M.value(e, env)
     if e.get then
         local ok, v = pcall(e.get, env);
-        return ok and v or nil;
+        if ok then return v; end
+        return nil;
     end
     local t, f = M.slot(e, env);
     local v = t and rawget(t, f);

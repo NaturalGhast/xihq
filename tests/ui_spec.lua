@@ -5143,7 +5143,7 @@ test('System menu (Esc): the settings, keys, HUD Layout, menus, log out; XIHQ Co
         shown[#shown + 1] = it[1];
         eq(ui.wm.defs[it[1]] ~= nil and ui.wm.defs[it[1]].hud, true, it[1] .. ' is a HUD part');
     end
-    eq(table.concat(shown, ' '), 'parameters castbar target targetcast party menubar minimap', 'shown / hidden in XIHQ Configuration');
+    eq(table.concat(shown, ' '), 'parameters castbar target targetcast buffs debuffs party exp duty loot minimap menuicons invgrid gil menubar', 'shown / hidden in XIHQ Configuration');
     local asked;
     local realOpen = system.openSettings;
     system.openSettings = function (page) asked = page or 'first'; end
