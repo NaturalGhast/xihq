@@ -169,6 +169,7 @@ M.sys = {
 
 local run;            -- the run going on: { id, stem, steps, i, lines, t0, fails, cur = { step, ... } }
 local nextLook = 0;   -- when the folder is looked at next
+local sweep;          -- (below)
 
 local function line(text)
     local id = run and run.id or '-';
@@ -462,11 +463,30 @@ local function stepDone(ok, why)
     if run.i > #run.steps then finish('pass'); end
 end
 
----Starts a step file (its name in the drop folder, ending .txt).
+-- Two clients (two characters) can watch one drop folder: a file is taken only by the client logged in as the
+-- character its first line names; the other leaves it be (said once in the log).
+local leftFor = {};
+local function others(text)
+    local list = text and steps.parse(text);
+    local first = list and list[1];
+    if not first or first.op ~= 'char' or not M.sys.loggedIn() then return false; end
+    local who = M.sys.player() or '';
+    return who ~= '' and who:lower() ~= first.text:lower(), first.text, who;
+end
+
+---Starts a step file (its name in the drop folder, ending .txt). False: not taken (gone, or another client's).
 function M.start(name)
     local dir = M.sys.dir();
     local stem = name:gsub('%.txt$', '');
     local text = M.sys.read(dir .. name);
+    local theirs, char, who = others(text);
+    if theirs then
+        if not leftFor[name] then
+            leftFor[name] = true;
+            pcall(M.sys.log, ('testdrive - %s left for %s (logged in as %s)'):format(name, char, who));
+        end
+        return false;
+    end
     if not text or not M.sys.rename(dir .. name, dir .. stem .. '.running') then return false; end
     run = { stem = stem, lines = {}, i = 1, okSteps = {}, t0 = M.sys.now(), steps = {}, chat = {}, chatBase = 0, mark = 0,
         prevMark = 0,
@@ -516,9 +536,10 @@ function M.tick()
     if not run then
         if now < nextLook then return; end
         nextLook = now + M.POLL;
+        if M.needSweep and M.sys.loggedIn() then M.needSweep = false; sweep(); end
         local names = M.sys.list(M.sys.dir(), '.txt');
         table.sort(names);
-        if names[1] then M.start(names[1]); end
+        for _, n in ipairs(names) do if M.start(n) then break; end end
         return;
     end
     -- one step's change a frame at most, so keys and commands have a frame to land
@@ -544,22 +565,27 @@ function M.stop(why)
     return true;
 end
 
----Files left .running by a run that never ended (XIHQ reloaded): done, with a result saying so.
-local function sweep()
+---Files left .running by a run of this client's that never ended (XIHQ reloaded): done, with a result saying so.
+---Another client's (its char another character) is left running.
+function sweep()
     local dir = M.sys.dir();
     for _, n in ipairs(M.sys.list(dir, '.running')) do
         local stem = n:gsub('%.running$', '');
+        if others(M.sys.read(dir .. n)) then goto next; end
         local old = M.sys.read(dir .. stem .. '.result') or '';
         M.sys.write(dir .. stem .. '.result', old .. ('testdrive - end interrupted: XIHQ was reloaded or unloaded mid-run '
             .. '(its steps up to then are above)\n'));
         M.sys.rename(dir .. n, dir .. stem .. '.done');
+        ::next::
     end
 end
 
 local function turnOn()
     M.on = true;
     M.sys.makeDir(M.sys.dir());
-    sweep();
+    -- logged in: now; else at the first look once logged in (whose runs are whose needs the character)
+    M.needSweep = true;
+    if M.sys.loggedIn() then M.needSweep = false; sweep(); end
     nextLook = 0;
 end
 

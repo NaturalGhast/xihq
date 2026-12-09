@@ -198,14 +198,33 @@ test('a run: commands, waits, a pass', function ()
     has(W.said[#W.said], 'smoke: pass');
 end);
 
-test('the wrong character: nothing sent', function ()
-    world({ ['b.txt'] = 'char Natghast\ncmd !additem 4096\n' });
-    W.player = 'Someone';
+test("another character's file: left for its client (not taken, no result), the next one runs", function ()
+    world({ ['b.txt'] = 'char Petpal\ncmd !additem 4096\n', ['c.txt'] = 'char Natghast\ncmd /xihq\n' });
     frames(10);
-    eq(#W.queued, 0, 'no command');
-    local r = result('b');
-    has(r, '#1 char Natghast -> FAIL: logged in as "Someone"');
-    has(r, 'end fail (0/2 steps');
+    eq(W.files['b.txt'] ~= nil, true, "Petpal's left as it was");
+    eq(W.files['b.result'], nil, 'no result');
+    eq(W.queued[1], '/xihq', "Natghast's ran");
+    eq(#W.queued, 1);
+    local n = 0;
+    for _, l in ipairs(W.log) do if l:find('b.txt left for Petpal', 1, true) then n = n + 1; end end
+    eq(n, 1, 'said once in the log');
+    -- the other client (logged in as Petpal) takes it
+    W.player = 'Petpal';
+    frames(10, td.POLL);
+    eq(W.queued[2], '!additem 4096', "Petpal's client runs it");
+end);
+
+test("sweep: only this client's cut-off runs; another client's stays running; logged out: once logged in", function ()
+    world({ ['mine.running'] = 'char Natghast\nwait 9\n', ['theirs.running'] = 'char Petpal\nwait 9\n' });
+    td.on = false;
+    W.logged = false;
+    td.slash({ '/xihq', 'testdrive', 'on' }, function () end);
+    eq(W.files['mine.running'] ~= nil, true, 'not yet: whose is whose needs the character');
+    W.logged = true;
+    frames(2);
+    eq(W.files['mine.done'] ~= nil, true, 'mine swept');
+    eq(W.files['theirs.running'] ~= nil, true, "Petpal's still running");
+    eq(W.files['theirs.result'], nil);
 end);
 
 test('not logged in: nothing sent', function ()
