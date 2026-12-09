@@ -70,11 +70,20 @@ game's camera.
 | **R3** | Lock on / off |
 | **LB + R3** | The pad's cursor on / off (see below) |
 | **Start** | [Main Menu](#main-menu) |
-| **Select** | Go to your open windows |
+| **Select** | [HUD focus](#hud-focus): the hand on the HUD |
+| **L1 + Select** | Go to your open windows |
 | **L2 + Select** | Controller settings |
 
 Journal and Party have no button to start (they're in the Main Menu); give them one on **Keybinds > Gamepad**.
 L1's tap fires on letting go, and only when nothing else was pressed or pushed with it.
+
+## HUD focus
+
+**Select** in the world puts the hand on the HUD: the Duty List, the minimap, the Treasure Pool, the party
+list, the Main Menu bar, the target, the hotbars. The D-pad or the left stick moves it to the nearest element
+that way. **A** clicks it, as the mouse would (a party member: target them), and **X** right-clicks it (its menu,
+where it has one). The pill under it says what they do, and tooltips show beside it. **Select**, **B** or the
+mouse leaves; **Start** leaves to the Main Menu.
 
 ## Main Menu
 

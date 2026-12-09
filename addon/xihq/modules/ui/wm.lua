@@ -727,7 +727,9 @@ local function drawHud(def, st, sw, sh)
     if began then
         local dl = imgui.GetWindowDrawList();
         if not ed or not def.visible or def.visible() then
+            M.drawingHud = true;   -- (the pad's HUD focus takes its elements: modules/pad/hudfocus)
             local ok, err = guard.pcall(def.draw, { x = x, y = y, w = w, h = h, s = s, dl = dl });
+            M.drawingHud = false;
             if not ok then imgui.TextColored(theme.C.bad, tostring(err)); info.drawErr = tostring(err); end
             info.drew = ok;
         end

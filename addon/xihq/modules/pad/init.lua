@@ -471,7 +471,12 @@ function M.tick()
         L.lbStick = hold;
         if M.camHold then pcall(M.camHold, hold); end
     end
-    if ctx == 'field' then
+    local hf = M.hudfocus;
+    if hf and hf.on and (ctx ~= 'field' or vc.on) then hf.toggle(false); end
+    if ctx == 'field' and hf and hf.on then   -- HUD focus: the D-pad, A, X are its; Select, B, Start leave
+        local left = hf.frame(b, ax, pressed);
+        if left == 'start' then fire[#fire + 1] = 'menu'; end
+    elseif ctx == 'field' then
         for _, n in ipairs(ORDER) do
             if pressed[n] then local id = fieldPress(n, b, pressed); if id then fire[#fire + 1] = id; end end
         end

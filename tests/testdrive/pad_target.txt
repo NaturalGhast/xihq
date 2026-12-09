@@ -1,6 +1,8 @@
 char Natghast
 check classic off
 log pad targeting: stand Natghast in a town with two or more people on screen (/xihq debug on first for pad: lines)
+cmd /xihq pad mode auto
+pad select 0.2
 pad select 0.2
 waitfor 3 padon yes
 pad b 0.2

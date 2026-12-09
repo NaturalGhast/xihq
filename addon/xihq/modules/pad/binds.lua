@@ -34,7 +34,8 @@ M.ACTIONS = {
     { id = 'view',       group = 'Movement',  label = 'First person / third',       key = 'l1' },
 
     { id = 'menu',          group = 'Menus',  label = 'Main menu',                  key = 'start' },
-    { id = 'windows',       group = 'Menus',  label = 'To the open windows',        key = 'select' },
+    { id = 'hud_focus',     group = 'Menus',  label = 'HUD focus (the hand on the HUD)', key = 'select' },
+    { id = 'windows',       group = 'Menus',  label = 'To the open windows',        key = 'l1+select' },
     { id = 'win_inventory', group = 'Menus',  label = 'Inventory',                  key = 'l1+x' },
     { id = 'win_actions',   group = 'Menus',  label = 'Actions',                    key = 'l1+y' },
     { id = 'win_character', group = 'Menus',  label = 'Character',                  key = 'l1+b' },

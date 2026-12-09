@@ -233,11 +233,13 @@ function M.mouseSeen(msg, x, y)
     if okP and pad.vcursor and pad.vcursor.on then return; end   -- the pad's own cursor: still the pad
     msg = tonumber(msg);
     local cur = package.loaded['modules.ui.cursor'];   -- (hidden by B: back at a click or a real move)
-    if MOUSE_BUTTONS[msg] then M.touched(); if cur then cur.padHidden = false; end return; end
+    local hf = package.loaded['modules.pad.hudfocus'];   -- (HUD focus: the mouse takes over)
+    if MOUSE_BUTTONS[msg] then M.touched(); if cur then cur.padHidden = false; end if hf then hf.off(); end return; end
     if msg ~= 0x200 or not tonumber(x) or not tonumber(y) then return; end
     if lastXY and (math.abs(x - lastXY[1]) + math.abs(y - lastXY[2])) > 6 then
         M.touched();
         if cur then cur.padHidden = false; end
+        if hf then hf.off(); end
     end
     lastXY = { x, y };
 end
@@ -258,13 +260,21 @@ end
 
 ---The focused element takes btn (0 A, 1 X, 2 Y) this frame, named label for the hint pill (modules/pad/overlay).
 local BTN = { [0] = 'a', [1] = 'x', [2] = 'y' };
+---The frame offers are kept by: the windows' (frameNo), or HUD focus's while it's on.
+function M.offerFrame()
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if hf and hf.on then return 'h' .. tostring(hf.frameNo); end
+    return M.frameNo;
+end
+
 function M.offer(btn, label)
     local b = BTN[btn or 0];
     if not b then return; end
     M.offers = M.offers or {};
+    local f = M.offerFrame();
     local was = M.offers[b];
-    if was and was.frame == M.frameNo and was.label and not label then return; end   -- a named offer stands
-    M.offers[b] = { frame = M.frameNo, label = label };
+    if was and was.frame == f and was.label and not label then return; end   -- a named offer stands
+    M.offers[b] = { frame = f, label = label };
 end
 
 function M.frame(b, ax, pressed, released)
@@ -338,6 +348,22 @@ end
 
 local realClicked, realHovered;
 
+---HUD focus: whether the ImGui item just drawn is its focused element (the last one reported, and its own box
+---where that one's is: an item drawn without a report isn't taken for the one before it).
+function M.hudHere()
+    local hf = package.loaded['modules.pad.hudfocus'];
+    local W = M.sys.W();
+    local l = W and W.lastNav;
+    if not (hf and l) then return false; end
+    local x, y = l.x, l.y;
+    local ok, a, b = pcall(imgui.GetItemRectMin);
+    if ok and type(a) == 'table' then a, b = a.x or a[1], a.y or a[2]; end
+    if ok and tonumber(a) and tonumber(b) then
+        if math.abs(a - x) > 2 or math.abs(b - y) > 2 then return false; end
+    end
+    return hf.isFocused(l.id, x, y);
+end
+
 ---imgui.IsItemClicked answers for the item the pad's nav is on, as the pad presses it.
 function M.shim()
     if realClicked then return; end
@@ -345,6 +371,14 @@ function M.shim()
     if type(realClicked) ~= 'function' then realClicked = nil; return; end
     imgui.IsItemClicked = function (btn, ...)
         if realClicked(btn, ...) then return true; end
+        local hf = package.loaded['modules.pad.hudfocus'];
+        if hf and hf.on then   -- HUD focus: the element just drawn, if it's the focused one
+            btn = btn or 0;
+            if btn ~= 0 and btn ~= 1 then return false; end
+            if not M.hudHere() then return false; end
+            M.offer(btn);
+            return ((btn == 0 and hf.clickNow) or (btn == 1 and hf.rightNow)) == true;
+        end
         if not M.here then return false; end
         btn = btn or 0;
         if btn ~= 0 and btn ~= 1 then return false; end
@@ -358,6 +392,8 @@ function M.shim()
     if type(realHovered) == 'function' then
         imgui.IsItemHovered = function (...)
             if realHovered(...) then return true; end
+            local hf = package.loaded['modules.pad.hudfocus'];
+            if hf and hf.on then return M.hudHere(); end
             if not M.padActive() then return false; end
             local ok, focused = pcall(imgui.IsItemFocused);
             return ok and focused == true;

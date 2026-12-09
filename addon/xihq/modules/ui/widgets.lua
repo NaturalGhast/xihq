@@ -147,6 +147,11 @@ end
 ---D-pad's moves), takes the pad when a move goes to it, and when the pad was just sent to its window (or menu) and
 ---nothing there has it yet, the first one takes it.
 function W.navItem(id, x, y, w, h)
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if hf and hf.on then
+        hf.item(id, x, y, w, h);
+        W.lastNav = { id = id, x = x, y = y };   -- (the click shim's: the item just drawn)
+    end
     local nav = package.loaded['modules.pad.nav'];
     if not (nav and nav.here) then return; end
     if not imgui.IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) then return; end
@@ -171,7 +176,8 @@ end
 ---W.navItem for the button just drawn by hand (imgui.InvisibleButton), its box read back.
 function W.navLast(id)
     local nav = package.loaded['modules.pad.nav'];
-    if not (nav and nav.here) then return; end
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if not (nav and nav.here) and not (hf and hf.on) then return; end
     local ok, x0, y0, x1, y1 = pcall(function ()
         local a, b = xy(imgui.GetItemRectMin());
         local c, d = xy(imgui.GetItemRectMax());
@@ -804,14 +810,18 @@ local padTip = { id = nil, at = 0 };
 ---level with the focused element, never over the window. nil: not the pad's (the mouse's place); false: not yet.
 function W.padTipAt(tw, th, sw, sh)
     local nav = package.loaded['modules.pad.nav'];
-    if not (nav and nav.padActive and nav.padActive()) then return nil; end
-    local f = nav.focusRect;
-    if not (f and f.frame == nav.frameNo) then return nil; end
+    local hf = package.loaded['modules.pad.hudfocus'];
+    local f = hf and hf.rect and hf.rect();   -- HUD focus: beside the element
+    if not f then
+        if not (nav and nav.padActive and nav.padActive()) then return nil; end
+        f = nav.focusRect;
+        if not (f and f.frame == nav.frameNo) then return nil; end
+    end
     local now = os.clock();
     if padTip.id ~= f.id then padTip.id, padTip.at = f.id, now; end
     if now - padTip.at < W.PAD_TIP_DELAY then return false; end
     local wm = package.loaded['modules.ui.wm'];
-    local wins = nav.windows and nav.windows() or {};
+    local wins = (not (hf and hf.on)) and nav.windows and nav.windows() or {};
     local r = wm and wm.framedAt and wm.framedAt[wins[#wins] or ''];
     local s = S();
     local x0, x1 = r and r[1] or f.x, r and r[3] or (f.x + f.w);

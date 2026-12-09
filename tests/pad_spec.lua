@@ -506,6 +506,56 @@ test("B in the world: the menu, the pad's cursor, the top window, the target, th
     package.loaded['modules.ui.wm'], package.loaded['modules.ui.cursor'] = wm0, cur0;
 end);
 
+test("Select in the world: HUD focus. The hand on the HUD's elements (not windows'), top-left first; the D-pad to the nearest that way; A / X click the focused one only; Select, B, Start or the mouse leave", function ()
+    local hf = require('modules.pad.hudfocus');
+    local nav = require('modules.pad.nav');
+    local W = require('modules.ui.widgets');
+    local wm0 = package.loaded['modules.ui.wm'];
+    local wmod = { drawingHud = false };
+    package.loaded['modules.ui.wm'] = wmod;
+    hf.toggle(false);
+    local function draw()   -- a frame of the HUD: the Duty List top left, the party list right, a window's button
+        wmod.drawingHud = true;
+        W.navItem('##duty1', 20, 100, 200, 20); W.navItem('##duty2', 20, 124, 200, 20);
+        W.navItem('##party1', 1500, 600, 200, 30);
+        wmod.drawingHud = false;
+        W.navItem('##inv_slot', 600, 400, 40, 40);
+    end
+    local none = {};
+    eq(hf.toggle(), true);
+    draw(); hf.frame({}, {}, none);
+    eq(hf.sel and hf.sel.id, '##duty1', 'top-left first');
+    for _, it in ipairs(hf.last) do eq(it.id ~= '##inv_slot', true, "a window's: not the HUD's"); end
+    draw(); hf.frame({ down = true }, {}, { down = true }); eq(hf.sel.id, '##duty2', 'down');
+    draw(); hf.frame({}, {}, none);
+    draw(); hf.frame({ right = true }, {}, { right = true }); eq(hf.sel.id, '##party1', 'right: the party list');
+    -- A: the focused element's click, no other's
+    draw(); hf.frame({}, {}, { a = true });
+    eq(hf.isFocused('##party1', 1500, 600), true); eq(hf.isFocused('##duty1', 20, 100), false);
+    eq(hf.clickNow, true); eq(hf.rect() ~= nil, true, 'the hand has a place');
+    eq(nav.offerFrame(), 'h' .. hf.frameNo, 'offers kept by its frames');
+    draw(); eq(hf.frame({}, {}, { b = true }), 'b'); eq(hf.on, false, 'B leaves');
+    hf.toggle(true); draw(); eq(hf.frame({}, {}, { select = true }), 'select'); eq(hf.on, false, 'Select leaves');
+    hf.toggle(true); nav.mouseSeen(0x201, 5, 5); eq(hf.on, false, 'a click: the mouse has it');
+    package.loaded['modules.ui.wm'] = wm0;
+end);
+
+test("HUD focus in the pad's tick: Select turns it on, the D-pad and A are its (no target steps), Start leaves to the Main Menu", function ()
+    local hf = require('modules.pad.hudfocus');
+    pad.reset(); fired = {}; state.on = true; navState.here = false;
+    pad.hudfocus = hf; hf.toggle(false);
+    frame({}); frame({ 'y' }); frame({});
+    eq(pad.context, 'field'); fired = {};
+    frame({ 'select' }); frame({});
+    eq(fired[1], 'hud_focus@field', 'Select: HUD focus');
+    hf.toggle(true); fired = {};
+    frame({ 'right' }); frame({}); frame({ 'a' }); frame({});
+    eq(#fired, 0, 'its, not the field binds');
+    frame({ 'start' }); frame({});
+    eq(fired[1], 'menu@field', 'Start: the Main Menu'); eq(hf.on, false);
+    pad.hudfocus = nil;
+end);
+
 test('a target check: changed only when another one is targeted', function ()
     local td = require('modules.testdrive.init');
     local idx = 0;

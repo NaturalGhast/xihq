@@ -1,6 +1,8 @@
 char Natghast
 check classic off
 log pad smoke: mode on, Start menu, L1 window chords
+cmd /xihq pad mode auto
+pad select 0.2
 pad select 0.2
 waitfor 3 padon yes
 waitfor 2 context field

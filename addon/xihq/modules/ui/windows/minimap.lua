@@ -406,6 +406,7 @@ function M.draw(win)
     -- input: the ring's box is one button (wheel zooms, right-click opens the menu, its buttons)
     imgui.SetCursorScreenPos({ cx - half, cy - half });
     imgui.InvisibleButton('##xihq_minimap', { math.max(1, half * 2), math.max(1, half * 2) });
+    W.navLast('##xihq_minimap');   -- (the pad's HUD focus: one element; X its menu)
     local hover = imgui.IsItemHovered();
     local mxs, mys = imgui.GetMousePos();
     local function near(px, py, d) return hover and (mxs - px) ^ 2 + (mys - py) ^ 2 <= (d / 2) ^ 2; end

@@ -204,6 +204,9 @@ function M.act(id, ctx)
         local w = wm();
         if w.isOpen('padmenu') then w.close('padmenu'); if not nav.wants() then nav.away(); end
         else w.open('padmenu'); nav.go('padmenu'); end
+    elseif id == 'hud_focus' then
+        local hf = require('modules.pad.hudfocus');
+        if hf.toggle() and pad.vcursor and pad.vcursor.on then pad.vcursor.toggle(false); end
     elseif id == 'windows' then
         if not nav.go() then o.say('No windows open.'); end
     elseif M.WINDOWS[id] then toggleWin(M.WINDOWS[id][1], M.WINDOWS[id][2]);
@@ -277,6 +280,8 @@ function M.init(opts)
     binds.init(S, o.save);
     xbar.init(S, o.save);
     pad.binds, pad.xbar, pad.nav = binds, xbar, nav;
+    pad.hudfocus = require('modules.pad.hudfocus');
+    M.hudFocusOff = function () return pad.hudfocus.off(); end
     local ask = require('modules.pad.padask');
     ask.say = o.say;
     pcall(function () require('modules.ui.windows.padask').register(wm()); end);

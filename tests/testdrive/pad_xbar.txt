@@ -1,6 +1,8 @@
 char Natghast
 check classic off
 log pad cross hotbar: L2/R2 slots, R1 set step
+cmd /xihq pad mode auto
+pad select 0.2
 pad select 0.2
 waitfor 3 padon yes
 check xbside none

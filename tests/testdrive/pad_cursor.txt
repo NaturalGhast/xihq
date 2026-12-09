@@ -1,6 +1,8 @@
 char Natghast
 check classic off
 log pad cursor: LB + R3 on, the right stick moves the mouse cursor (a real move: no clicks here), LB + R3 off; the Main Menu by D-pad
+cmd /xihq pad mode auto
+pad select 0.2
 pad select 0.2
 waitfor 3 padon yes
 waitfor 2 context field

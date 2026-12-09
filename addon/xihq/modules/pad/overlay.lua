@@ -94,9 +94,10 @@ end
 function M.offers(nav)
     local out = {};
     local o = nav.offers or {};
+    local f = nav.offerFrame and nav.offerFrame() or nav.frameNo;
     for _, b in ipairs(M.ORDER) do
         local it = o[b];
-        if it and it.frame == nav.frameNo then out[#out + 1] = { b, it.label or M.LABELS[b] }; end
+        if it and it.frame == f then out[#out + 1] = { b, it.label or M.LABELS[b] }; end
     end
     return out;
 end
@@ -134,8 +135,30 @@ end
 
 local lastT;
 ---Every frame after the windows (xihq: d3d_present, through modules/pad/wire).
+---HUD focus (Select in the world): the hand at the element, the pill under it (over it near the screen's foot).
+local function drawHud(dl, now, hf, nav)
+    local theme, W = require('modules.ui.theme'), require('modules.ui.widgets');
+    local s = theme.s or 1;
+    local r = hf.rect();
+    if not r then hand = nil; lastT = now; return; end
+    local h = math.max(18 * s, math.min(30 * s, r.h * 0.9));
+    local dt = lastT and math.max(0, now - lastT) or 1;
+    hand = M.slide(hand, { r.x + 4 * s, r.y + r.h / 2 }, dt);
+    M.hand(dl, hand[1], hand[2], h, theme);
+    lastT = now;
+    local list = nav and M.offers(nav) or {};
+    local ig = package.loaded['imgui'];
+    local okI, io = pcall(function () return ig and ig.GetIO and ig.GetIO(); end);
+    local sh = okI and io and io.DisplaySize and io.DisplaySize.y or 1080;
+    local y = r.y + r.h + 16 * s;
+    if y + 16 * s > sh then y = r.y - 16 * s; end
+    M.pill(dl, r.x + r.w / 2, y, list, M.family(), theme, W);
+end
+
 function M.draw(dl, now)
     local nav = package.loaded['modules.pad.nav'];
+    local hf = package.loaded['modules.pad.hudfocus'];
+    if hf and hf.on then return drawHud(dl, now, hf, nav); end
     if not (nav and nav.here and nav.padActive and nav.padActive()) then hand, lastT = nil, nil; return; end
     local theme, W = require('modules.ui.theme'), require('modules.ui.widgets');
     local wm = require('modules.ui.wm');
