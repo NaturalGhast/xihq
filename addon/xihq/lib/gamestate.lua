@@ -20,7 +20,7 @@ function M.menuObject()
 end
 
 ---The open menu's name, without the "menu" prefix and padding ('' when none).
-function M.menu()
+function M.rawMenu()
     if pGameMenu == 0 then return ''; end
     local p = ashita.memory.read_uint32(pGameMenu);
     if p == 0 then return ''; end
@@ -30,6 +30,24 @@ function M.menu()
     if header == 0 then return ''; end
     local name = ashita.memory.read_string(header + 0x46, 16):gsub('%z', ''):gsub('%s+$', '');
     return name:match('^menu%s+(.+)') or name;
+end
+
+-- A menu XIHQ holds open hidden under its own window (modules/ui/ahgame.holds, once loaded): XIHQ's, not a game
+-- menu.
+M.heldByXihq = function (name)
+    local ag = package.loaded['modules.ui.ahgame'];
+    return type(ag) == 'table' and type(ag.holds) == 'function' and ag.holds(name) == true;
+end
+
+---The menu with the focus as XIHQ treats it: '' for one it holds hidden (its window takes the keys and mouse:
+---the cursor, the chat line's keys); the game's name otherwise. rawMenu: the game's, whatever holds it.
+function M.menu()
+    local name = M.rawMenu();
+    if name ~= '' then
+        local ok, held = pcall(M.heldByXihq, name);
+        if ok and held then return ''; end
+    end
+    return name;
 end
 
 -- Menu names the game reports while you can still move and look about: the chat line (inline), its mode

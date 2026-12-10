@@ -491,6 +491,10 @@ end
 ---Whether XIHQ is browsing through the game's menu now.
 function M.browsing() return M.active and not M.left and not M.closing; end
 
+---Whether a game menu (by name) is one XIHQ holds hidden now: its own, not a game menu for the cursor and the
+---chat line's keys (lib/gamestate.menu). Closing ones too, till they're gone.
+function M.holds(name) return M.active and not M.left and (M.NAMES[name] == true or name == 'iteminfo'); end
+
 ---The game's menus to keep from being drawn: { name = true }, or nil.
 function M.hidden()
     if not M.active or M.left then return nil; end

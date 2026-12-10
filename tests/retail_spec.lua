@@ -694,6 +694,39 @@ test("Auction House window: a category's rows in, no error over them", function 
     win.lists[3] = nil;
 end);
 
+test("the live game's lists: the hidden auction menus are XIHQ's, not a game menu (cursor, the chat line's keys)", function ()
+    local G = require('modules.ui.ahgame');
+    local gs = package.loaded['lib.gamestate'];
+    if type(gs) ~= 'table' or not gs.rawMenu then   -- (the real one: its patterns not found here)
+        package.loaded['lib.gamestate'] = nil;
+        local had = rawget(_G, 'ashita');
+        rawset(_G, 'ashita', had or { memory = {} });
+        local mem = ashita.memory;
+        local find0 = mem.find;
+        mem.find = function () return 0; end
+        local okL, mod = pcall(require, 'lib.gamestate');
+        mem.find = find0;
+        rawset(_G, 'ashita', had);
+        if not okL then error('gamestate: ' .. tostring(mod)); end
+        gs = mod;
+    end
+    local save = { gs.rawMenu, G.active, G.left };
+    local focus = 'auchisto';
+    gs.rawMenu = function () return focus; end
+    G.active, G.left = true, false;
+    eq(gs.menu(), '', 'held: no game menu'); eq(gs.noMenu(), true); eq(gs.openPiece(nil, false), nil, 'Esc: XIHQ\'s');
+    focus = 'iteminfo';
+    eq(gs.menu(), '', 'its item info too');
+    focus = 'inventor';
+    eq(gs.menu(), 'inventor', 'another game menu: the game\'s');
+    focus = 'auc1';
+    G.left = true;   -- given back (Game's menu)
+    eq(gs.menu(), 'auc1', 'given back: the game\'s');
+    G.left, G.active = false, false;
+    eq(gs.menu(), 'auc1', 'not XIHQ\'s: the game\'s');
+    gs.rawMenu, G.active, G.left = save[1], save[2], save[3];
+end);
+
 test("the live game's lists: the hidden auction menus on no layer too (no draw hook needed), each back as it closes", function ()
     local G, m = client();
     G.active, G.left, G.goal, G.closing, G.wait, G.covered = false, false, nil, nil, 0, nil;
