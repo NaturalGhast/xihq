@@ -270,6 +270,17 @@ local chatOwn;         -- XIHQ's chat and windows on at the last rebuild (its Ch
 local managed = {};    -- keys whose byte XIHQ writes (plain binds' and the game's own)
 M.changed = {};        -- keys whose meaning changed (their window/buffered events are kept from the game)
 
+---XIHQ's keys now (its keymap): { { key, id, label } } (key: dik with its modifier bits). For lib/ashitabinds.
+function M.bindList()
+    local out = {};
+    for _, m in ipairs(map) do
+        if m.key and m.key ~= 0 and m.action then
+            out[#out + 1] = { key = m.key, id = m.action.id, label = m.action.label or m.action.id };
+        end
+    end
+    return out;
+end
+
 -- What the game sees for the binds hit (a list of map entries).
 local function outputs(hits, steering)
     local out, turn, seen = {}, 0, {};

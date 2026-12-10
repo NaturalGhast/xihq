@@ -148,6 +148,7 @@ local defaults = T{
         click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
         rclick_mode    = 'interact', -- a right-click on something: 'interact' (acts) or 'menu' (XIHQ's menu); Shift: the other
         rclick_asked   = false, -- the first load's question about it was answered (modules/ui/rclickask): once a character
+        ashita_binds   = T{},   -- Ashita binds on XIHQ's keys answered (modules/ui/bindask): [key|bind] = 'always' | 'keep'
         hide_in_events = true,
         own_name       = 'always',  -- your name over your head: 'always', 'cutscenes' (hidden in them) or 'never'
         cutscene_names = true,  -- NPCs', players' and pets' names over their heads in cutscenes (false: hidden)
@@ -247,6 +248,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         pcall(require('modules.ui.confirmask').reset);
         pcall(require('modules.ui.tabask').reset);
         pcall(require('modules.ui.rclickask').reset);
+        pcall(require('modules.ui.bindask').reset);
         pcall(require('modules.ui.menugap').reset);
         pcall(require('modules.ui.prompts').reset);   -- (the defaults at logout too) settled again before any asks
     end
@@ -592,6 +594,16 @@ ashita.events.register('load', 'xihq_load', function ()
     rclickask.settings = function () return xui.settings.ui; end
     rclickask.save = save;
     require('modules.ui.windows.rclickask').register(require('modules.ui.wm'));
+    -- Ashita binds on XIHQ's keys: asked about at load (modules/ui/bindask)
+    local bindask = require('modules.ui.bindask');
+    bindask.settings = function () return xui.settings.ui; end
+    bindask.save = save;
+    bindask.own = function () return keys.bindList(); end
+    bindask.windowsOn = function ()
+        return xui.settings.ui.enabled == true and rawget(xui.settings, 'classic') ~= true;
+    end
+    bindask.chat = say;
+    require('modules.ui.windows.bindask').register(require('modules.ui.wm'));
     -- a Mog House's door for Tab and the pad (no entity): the game's Tab targets it
     targeting.gameTab = function () keys.tap(0x0F, 4); end   -- the game's Tab, for a Mog House's door
     -- XIUI's hotbars, offered once per character that has them (modules/ui/xiuiimport)
@@ -1030,6 +1042,8 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     pcall(require('modules.ui.windows.welcome').sync);
     -- an older XIV look imported again, settled in the world with no prompt up
     pcall(require('modules.ui.autoimport').tick, prompts.settled == true and prompts.current() == nil);
+    pcall(require('modules.ui.bindask').tick, prompts.ready('binds'));   -- Ashita binds on XIHQ's keys, at load
+    pcall(require('modules.ui.windows.bindask').sync);
     pcall(require('modules.ui.confirmask').tick, prompts.ready('confirm'));
     pcall(require('modules.ui.windows.confirmask').sync);
     pcall(require('modules.ui.xiuiimport').tick, prompts.ready('xiui'));

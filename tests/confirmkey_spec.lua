@@ -62,7 +62,7 @@ end);
 test('in the load\'s prompts, after the welcome and before XIUI\'s', function ()
     local prompts = require('modules.ui.prompts');
     local order = table.concat(prompts.ORDER, ' ');
-    eq(order, 'others unsupported welcome confirm xiui pad tab rclick menugap', 'order');
+    eq(order, 'others binds unsupported welcome confirm xiui pad tab rclick menugap', 'order');
 end);
 
 test('Confirm put on a key in Keybinds turns it on (the prompt goes); cleared or another control: nothing', function ()

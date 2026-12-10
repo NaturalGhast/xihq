@@ -1,6 +1,7 @@
 --[[
 * XIHQ - the prompts XIHQ can raise as it loads, one at a time, in this order:
 *   others       add-ons that clash (modules/others): first, as its answer can unload them
+*   binds        Ashita binds on XIHQ's keys (modules/ui/bindask)
 *   unsupported  movement and camera modes on another server (modules/unsupported)
 *   welcome      the first load's XIV import and theme (modules/ui/welcome)
 *   confirm      Enter (Confirm) to interact with your target, asked once (modules/ui/confirmask)
@@ -57,14 +58,15 @@ function M.hold(wm, win)
     return true;
 end
 
-M.ORDER = { 'others', 'unsupported', 'welcome', 'confirm', 'xiui', 'pad', 'tab', 'rclick', 'menugap' };
+M.ORDER = { 'others', 'binds', 'unsupported', 'welcome', 'confirm', 'xiui', 'pad', 'tab', 'rclick', 'menugap' };
 -- their windows (wm ids)
-M.WINDOWS = { 'others', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'padask', 'tabask', 'rclickask',
+M.WINDOWS = { 'others', 'bindask', 'unsupported', 'welcome', 'confirmask', 'xiuiimport', 'padask', 'tabask', 'rclickask',
     'menugapask' };
 
 -- Whether each is asking now (seams: tests replace them).
 M.asking = {
     others      = function () return require('modules.others').asking ~= nil; end,
+    binds       = function () return require('modules.ui.bindask').asking ~= nil; end,
     unsupported = function () return require('modules.unsupported').asking ~= nil; end,
     welcome     = function () return require('modules.ui.welcome').up(); end,   -- (its import's progress too)
     confirm     = function () return require('modules.ui.confirmask').asking ~= nil; end,
