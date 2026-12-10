@@ -533,9 +533,13 @@ local function bidPane(dl, x, y, w, h)
     local ny = lines(dl, x, by + 36 * s, held > 0
         and ('You have %s gil (%s held for the bid).'):format(fmt(game.gil()), fmt(held))
         or ('You have %s gil.'):format(fmt(game.gil())), theme.C.dim, 12, w);
-    -- this item's last bid only (no stale lines from other items or tries)
-    local r = auction.bidFor(id, V.stack);
-    if r then lines(dl, x, ny + 4 * s, r.text, r.ok and theme.C.dim or theme.C.orange, 13, w); end
+    -- this item's bid results, newest on top (older below, dimmer)
+    local ry = ny + 4 * s;
+    for k, r in ipairs(auction.bidsFor(id, V.stack, 3)) do
+        local c = r.ok and theme.C.dim or theme.C.orange;
+        if k > 1 then c = theme.C.dim; end
+        ry = lines(dl, x, ry, r.text, c, 13, w);
+    end
 end
 
 local function browse(dl, x, y, w, h)

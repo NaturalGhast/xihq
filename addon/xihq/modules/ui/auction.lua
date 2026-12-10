@@ -303,6 +303,8 @@ local function bidDone(b, ok, text)
     M.bidding = nil;
     M.lastBid = b;
     M.bidResult = { id = b.id, stack = b.stack == true, text = text, ok = ok, at = M.now() };
+    b.result = M.bidResult;
+    M.keepResult(M.bidResult);
     say(text, ok);
 end
 
@@ -318,6 +320,11 @@ function M.bidAnswer(e, s, result)
             e.blocked = true;
             l.ok = true;
             M.bidResult = { id = l.id, stack = l.stack == true, text = M.boughtText(l), ok = true, at = t };
+            for k = #M.bidResults, 1, -1 do   -- the same bid's "not accepted" goes: it bought
+                if M.bidResults[k] == l.result then table.remove(M.bidResults, k); end
+            end
+            l.result = M.bidResult;
+            M.keepResult(M.bidResult);
             say(M.bidResult.text, true);
         end
         return;
@@ -363,6 +370,25 @@ function M.bidBusy()
     if M.bidding then return true; end
     local t = M.now();
     return M.bidLock ~= nil and t < M.bidLock and t >= M.bidLock - M.BID_HOLD - 1;
+end
+
+-- Bid results, newest first (the newest always on top, never added below).
+M.bidResults = {};
+function M.keepResult(r)
+    table.insert(M.bidResults, 1, r);
+    while #M.bidResults > 12 do table.remove(M.bidResults); end
+end
+
+---This item's (id, stack) last bid results, newest first, at most n (3).
+function M.bidsFor(id, stack, n)
+    local out = {};
+    for _, r in ipairs(M.bidResults) do
+        if r.id == id and r.stack == (stack == true) then
+            out[#out + 1] = r;
+            if #out >= (n or 3) then break; end
+        end
+    end
+    return out;
 end
 
 ---The last bid's result for this item (id, stack), or nil.

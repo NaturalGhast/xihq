@@ -705,7 +705,7 @@ test("Auction House bids: one at a time, the result per item; retail's late purc
     A.gil = function () return gil; end
     A.stackOf = function () return 12; end
     A.itemName = function (id) return id == 4096 and 'Fire Crystal' or 'Fire Cluster'; end
-    A.bidding, A.bidLock, A.bidResult, A.lastBid = nil, nil, nil, nil;
+    A.bidding, A.bidLock, A.bidResult, A.lastBid, A.bidResults = nil, nil, nil, nil, {};
     local function answer(result)
         local b = { 0x4C, 0x1E, 0, 0, 0x0E, 0, result };
         for i = #b + 1, 0x3C do b[i] = 0; end
@@ -775,6 +775,13 @@ test("Auction House bids: one at a time, the result per item; retail's late purc
     eq(A.bid(4096, 100, true), true);
     A.packet_in(answer(0xE5));
     eq(A.bidBusy(), false); eq(A.bidFor(4096, true).text, A.BID_FULL);
+    -- the item's results newest first: the latest always on top
+    local list = A.bidsFor(4096, true, 3);
+    eq(#list, 3, 'three kept');
+    eq(list[1].text, A.BID_FULL, 'newest on top');
+    eq(list[2].text, A.BID_NONE);
+    eq(list[3].text, 'Bought 12 Fire Crystal for 5,000 gil.', 'oldest below');
+    eq(#A.bidsFor(4104, false, 3), 2, 'another item: its own');
     A.counterIn, A.now, A.zone, A.gil, A.stackOf, A.itemName = unpack(save);
     A.bidding, A.bidLock, A.bidResult, A.lastBid = nil, nil, nil, nil;
 end);
