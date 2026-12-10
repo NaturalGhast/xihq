@@ -524,13 +524,16 @@ local function bidPane(dl, x, y, w, h)
     imgui.PopStyleColor(1);
     imgui.PopItemWidth();
     imgui.SetCursorScreenPos({ x + w - bidW, by - 2 * s });
-    if W.button('##ahbidgo', 'Bid', bidW, 30 * s) or entered then
+    local busy = auction.bidBusy();   -- one bid at a time: locked till its answer (Enter too)
+    if W.button('##ahbidgo', busy and 'Bidding...' or 'Bid', bidW, 30 * s, busy) or (entered and not busy) then
         local ok, why = auction.bid(id, tonumber(V.bid[1]) or 0, V.stack);
-        if not ok then auction.say(why, false); end
+        if not ok and why then auction.say(why, false); end
     end
     local ny = lines(dl, x, by + 36 * s, ('You have %s gil.'):format(fmt(game.gil())),
         theme.C.dim, 12, w);
-    news(dl, x, ny + 4 * s, w);
+    -- this item's last bid only (no stale lines from other items or tries)
+    local r = auction.bidFor(id, V.stack);
+    if r then lines(dl, x, ny + 4 * s, r.text, r.ok and theme.C.dim or theme.C.orange, 13, w); end
 end
 
 local function browse(dl, x, y, w, h)

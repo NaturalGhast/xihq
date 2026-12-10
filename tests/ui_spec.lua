@@ -5844,9 +5844,11 @@ test('auction: fee, listing, bids, your sales and taking back, as 0x04E; answers
         eq(slot.blocked, true); eq(auction.sales[0].id, 4112); eq(auction.sales[0].stack, false); eq(auction.sales[0].price, 900);
         eq(auction.bid(16465, 1200, false), true);
         auction.packet_in(answer(0x0E, 0, 1, { [8] = { 1200, 4 }, [0x0C] = { 16465, 2 } }));
-        eq(auction.news[1].text:find('You bought') ~= nil, true, auction.news[1].text);
+        eq(auction.news[1].text, 'Bought ' .. auction.itemName(16465) .. ' for 1,200 gil.', auction.news[1].text);
         eq(auction.bid(16465, 5, true), true);
         auction.packet_in(answer(0x0E, 0, 0xC5));
+        clock = clock + auction.BID_SETTLE;   -- (a no waits a moment for a late "bought")
+        auction.bidTick();
         eq(auction.news[1].ok, false, 'a bid too low');
         clock = clock + 6;
         eq(auction.refresh(), true);

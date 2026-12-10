@@ -106,6 +106,7 @@ end
 
 ---Bids on an item: one (stack false) or a stack, at a price.
 function M.bid(id, price, stack)
+    if M.bidBusy() then return false, nil; end   -- one bid at a time: no second while one waits for its answer
     price = math.floor(price or 0);
     if price < 1 then return false, 'Type your bid.'; end
     local may, why = M.mayTrade();
@@ -114,7 +115,8 @@ function M.bid(id, price, stack)
     pkt.u32(t, 0x08, price);
     pkt.u16(t, 0x0C, id);
     pkt.u32(t, 0x10, stack and 0 or 1);
-    M.bidding = { id = id, price = price, stack = stack };
+    M.bidding = { id = id, price = price, stack = stack, at = M.now() };
+    M.bidResult = nil;
     send(M.BID, t, ('auction: bid %d on %d%s'):format(price, id, stack and ' (stack)' or ''));
     return true;
 end
@@ -252,10 +254,101 @@ end
 ---Whether bids, listings and your sales may be asked now (M.here). Returns false and why when not.
 function M.mayTrade() return M.here(); end
 
+-- ---------------------------------------------------------------- bids
+-- One bid at a time, its button locked from the send to its answer. Retail answers a bid that buys late (seen
+-- 2026-12-09: a 20,000 gil stack bought, its first answer read as "not accepted", the purchase's line in the
+-- game's chat a moment after): an answer that isn't "bought" waits BID_SETTLE for one that is; none at all in
+-- BID_WAIT says so and keeps the button locked BID_HOLD longer.
+M.BID_WAIT, M.BID_SETTLE, M.BID_HOLD, M.BID_LATE = 10, 5, 3, 30;
+M.BID_NONE = 'No answer from the auction house. Check your inventory before bidding again.';
+M.BID_NO = 'Your bid was not accepted: none listed at that price, or not enough gil.';
+M.BID_FULL = 'Your bid did not go through: your Inventory is full, or that is rare and you have one.';
+M.stackOf = function (id)
+    local r = require('modules.ui.game').itemRes(id);
+    return r and r.StackSize or 12;
+end
+
+local function gil(n)
+    local s = tostring(math.floor(n or 0));
+    local out = s:reverse():gsub('(%d%d%d)', '%1,'):reverse();
+    return (out:gsub('^,', ''));
+end
+M.gilText = gil;
+
+---What a bid bought, as said: "Bought 12 Fire Crystal for 20,000 gil."
+function M.boughtText(b)
+    local okN, name = pcall(M.itemName, b.id);
+    name = okN and name or ('Item ' .. tostring(b.id));
+    local okS, n = pcall(M.stackOf, b.id);
+    local what = b.stack and ('%d %s'):format(okS and n or 12, name) or name;
+    return ('Bought %s for %s gil.'):format(what, gil(b.price));
+end
+
+local function bidDone(b, ok, text)
+    b.done = true;
+    M.bidding = nil;
+    M.lastBid = b;
+    M.bidResult = { id = b.id, stack = b.stack == true, text = text, ok = ok, at = M.now() };
+    say(text, ok);
+end
+
+---A bid's answer (0x004C, 0x0E): ours while one waits (or late, for the one before); else the game's.
+function M.bidAnswer(e, s, result)
+    local b = M.bidding;
+    debug.log('auction: bid answer %d (0x%02X)%s: %s', result, result, b and '' or ' (none waiting)',
+        (s:sub(1, 0x18):gsub('.', function (c) return ('%02X '):format(c:byte()); end)));
+    local t = M.now();
+    if not b then
+        local l = M.lastBid;   -- the purchase after its first answer, once that was taken as a no
+        if l and result == 1 and l.ok ~= true and t - l.at < M.BID_LATE and t >= l.at then
+            e.blocked = true;
+            l.ok = true;
+            M.bidResult = { id = l.id, stack = l.stack == true, text = M.boughtText(l), ok = true, at = t };
+            say(M.bidResult.text, true);
+        end
+        return;
+    end
+    e.blocked = true;
+    M.waiting[M.BID] = nil;
+    if result == 1 then b.ok = true; bidDone(b, true, M.boughtText(b));
+    elseif result == 0xE5 then bidDone(b, false, M.BID_FULL);
+    else b.noAt = b.noAt or t; end   -- not yet a no: a "bought" may follow (retail)
+end
+
+---Each frame (and as asked): a bid's wait ends with its no, or with no answer at all.
+function M.bidTick()
+    local b = M.bidding;
+    if not b then return; end
+    local t = M.now();
+    if t < b.at then b.at = t; end
+    if b.noAt and t - b.noAt >= M.BID_SETTLE then return bidDone(b, false, M.BID_NO); end
+    if t - b.at >= M.BID_WAIT then
+        M.waiting[M.BID] = nil;
+        M.bidLock = t + M.BID_HOLD;
+        bidDone(b, false, M.BID_NONE);
+    end
+end
+
+---Whether a bid waits for its answer (or the button stays locked a moment after none came).
+function M.bidBusy()
+    M.bidTick();
+    if M.bidding then return true; end
+    local t = M.now();
+    return M.bidLock ~= nil and t < M.bidLock and t >= M.bidLock - M.BID_HOLD - 1;
+end
+
+---The last bid's result for this item (id, stack), or nil.
+function M.bidFor(id, stack)
+    local r = M.bidResult;
+    if r and r.id == id and r.stack == (stack == true) then return r; end
+    return nil;
+end
+
 function M.packet_in(e)
     if e.id ~= 0x04C then return; end
     local s = e.data or '';
     local what, slot, result = pkt.r8(s, 0x04), pkt.s8(s, 0x05), pkt.r8(s, 0x06);
+    if what == M.BID then return M.bidAnswer(e, s, result); end
     if what == M.OPEN then
         local own = M.enabled and M.available();
         local route = M.route();
@@ -299,16 +392,7 @@ function M.packet_in(e)
             say('It could not be put up (the fee, the 7 slots, or the item).', false);
         end
         M.fee = nil;
-    elseif what == M.BID then
-        local b = M.bidding or {};
-        if result == 1 then
-            say(('You bought %s%s for %d gil.'):format(b.stack and 'a stack of ' or '', M.itemName(b.id or pkt.r16(s, 0x0C)), b.price or pkt.r32(s, 0x08)));
-        elseif result == 0xE5 then
-            say('Your bid did not go through: your Inventory is full, or that is rare and you have one.', false);
-        else
-            say('Your bid was not accepted: none listed at that price, or not enough gil.', false);
-        end
-        M.bidding = nil;
+    elseif what == M.BID then   -- (M.bidAnswer takes them first)
     elseif what == M.SALES then
         if result == 246 then say('The auction house asks you to wait a moment.', false);
         else M.slotsUntil = M.now() + 3; end   -- a slot each follows

@@ -281,6 +281,7 @@ test("Auction House on every server: bids, listings and your sales anywhere in a
         clock = clock + 1;   -- (past the half second the answer is kept)
         local n0 = #sent;
         local r = {};
+        A.bidding, A.bidLock = nil, nil;   -- (no answers here: each try a bid of its own)
         r[1] = { A.bid(4096, 500, false) };
         r[2] = { A.askFee({ id = 4096, index = 3 }, 600, false) };
         A.salesAt, A.sales = nil, { [0] = { id = 4096, stack = false, price = 600 } };
