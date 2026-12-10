@@ -173,7 +173,7 @@ function M.isDll(rel) return rel:lower():gsub('\\', '/'):match('^bin/[^/]+%.dll$
 ---Moves the add-on's files (current, relative) into out, then incoming's from src into the add-on folder.
 ---A file already where an incoming one goes is moved into out too. Any move that fails undoes every move made,
 ---except a DLL's (M.isDll): that one is left as it is. Returns true, the files now in out and the DLLs left
----(their new ones not put in), or false and the file that wouldn't move.
+---(their new ones not put in; .missing[rel]: gone from staging), or false and the file that wouldn't move.
 function M.swap(addonDir, current, src, incoming, out)
     local fs, moved, outList, inOut, skipped, skip = M.fs, {}, {}, {}, {}, {};
     local function mv(a, b)
@@ -192,9 +192,10 @@ function M.swap(addonDir, current, src, incoming, out)
         outList[#outList + 1] = rel;
         return true;
     end
-    local function stuck(rel)
+    local function stuck(rel, missing)
         if not M.isDll(rel) then return false; end
         if not skip[rel:lower()] then skip[rel:lower()] = true; skipped[#skipped + 1] = rel; end
+        if missing then skipped.missing = skipped.missing or {}; skipped.missing[rel] = true; end
         return true;
     end
     for _, rel in ipairs(current or {}) do
@@ -203,7 +204,11 @@ function M.swap(addonDir, current, src, incoming, out)
     for _, rel in ipairs(incoming or {}) do
         if not skip[rel:lower()] then
             if fs.exists(addonDir .. win(rel)) and not toOut(rel) and not stuck(rel) then undo(); return false, rel; end
-            if not skip[rel:lower()] and not mv(src .. win(rel), addonDir .. win(rel)) then undo(); return false, rel; end
+            -- a DLL gone from staging (an antivirus took it): left out, said after the reload, the rest goes in
+            if not skip[rel:lower()] and not mv(src .. win(rel), addonDir .. win(rel))
+                and not stuck(rel, not fs.exists(src .. win(rel))) then
+                undo(); return false, rel;
+            end
         end
     end
     return true, outList, skipped;
@@ -521,7 +526,9 @@ local function install(srcDir, incoming, current, fromVer, toVer, verb, noReload
     M.fs.write(wf('backup.txt'), table.concat(res, '\n') .. '\n');
     M.fs.write(wf('installed.txt'), table.concat(incoming, '\n') .. '\n');
     M.state.restart = restart and M.pid() or nil;
-    local after = (stuckDlls and #stuckDlls > 0) and ('stuck ' .. stuckDlls[1]) or (restart and 'restart' or '');
+    local first = stuckDlls and stuckDlls[1];
+    local after = first and ((stuckDlls.missing and stuckDlls.missing[first] and 'missing ' or 'stuck ') .. first)
+        or (restart and 'restart' or '');
     M.fs.write(wf('updated.txt'), ('%s\n%s\n%s\n%s\n'):format(verb, fromVer, toVer, after));
     pcall(M.saveState);
     M.ready, M.available = nil, nil;
@@ -630,8 +637,11 @@ function M.init(s, version, say, save)
             M.say(('Back on %s.'):format(to));
         end
         local dll = (after or ''):match('^stuck (.+)$');
+        local gone = (after or ''):match('^missing (.+)$');
         if dll then
             M.say(("Couldn't replace %s (in use). Install the zip by hand to finish."):format(dll));
+        elseif gone then
+            M.say(('%s was missing from the download (antivirus?). Install the zip by hand to finish.'):format(gone));
         elseif after == 'restart' and verb then
             M.say(('Restart the game to finish the %s.'):format(verb));
         end

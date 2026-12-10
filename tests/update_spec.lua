@@ -693,6 +693,18 @@ test('dll: any other file that won\'t move still stops the update, nothing chang
     eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.0';");
 end);
 
+test('dll: the zip\'s DLL gone from staging (an antivirus took it): the rest goes in, the player is told', function ()
+    fresh();
+    local st = withDll(nil, 'dll-new');
+    st[WORK .. 'staging\\bin\\xihq_scene.dll'] = nil;
+    updateWith(st);
+    eq(reloads, 1, 'the update went in');
+    eq(files[ADDON .. 'xihq.lua'], "addon.version = '0.9.1';");
+    eq(files[DLL], nil);
+    local lines = reloaded();
+    eq(lines[2], 'bin/xihq_scene.dll was missing from the download (antivirus?). Install the zip by hand to finish.');
+end);
+
 test('dll: rollback after an update with a changed DLL puts the old one back', function ()
     fresh();
     loadedDll = DLL;
