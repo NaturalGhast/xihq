@@ -54,8 +54,17 @@ pcall(ffi.cdef, [[
     void xs_occstats(xihq_scene_occstats* out);
 ]]);
 
+pcall(ffi.cdef, [[
+    uint32_t GetLastError(void);
+    uint32_t GetFileAttributesA(const char* path);
+]]);
+
 M.sys = {
     load = function (path) return ffi.load(path); end,
+    ---Windows' last error (just after a failed load: why).
+    lastError = function () return tonumber(ffi.C.GetLastError()) or 0; end,
+    ---Whether a file is at path (nil: can't tell).
+    exists = function (path) return ffi.C.GetFileAttributesA(path) ~= 0xFFFFFFFF; end,
     device = function ()
         local okD, d3d8 = pcall(require, 'd3d8');
         if not okD or not d3d8 or type(d3d8.get_device) ~= 'function' then return nil; end
@@ -107,7 +116,11 @@ function M.start()
         local path = M.path();
         local ok, lib = pcall(M.sys.load, path);
         if not ok or lib == nil then
-            M.sys.log('Scene drawing: %s not loaded (%s).', path, tostring(lib));
+            local okE, code = pcall(M.sys.lastError);
+            local okX, there = pcall(M.sys.exists, path);
+            M.sys.log('Scene drawing: %s not loaded (%s; Windows error %s; the file %s).', path,
+                tostring(lib):gsub('%s+$', ''), okE and tostring(code) or '?',
+                not okX and 'unknown' or (there and 'is there' or 'is not there'));
             return fail('its DLL is missing or blocked');
         end
         M.lib = lib;   -- kept: LuaJIT frees it with the Lua state (its DllMain then unhooks)

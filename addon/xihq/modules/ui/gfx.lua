@@ -6,7 +6,20 @@
 local ffi = require('ffi');
 local okD3d, d3d8 = pcall(require, 'd3d8');
 
-local M = { files = {}, items = {} };
+local M = { files = {}, items = {}, told = false };
+
+M.sys = {
+    log = function (fmt, ...) pcall(function (...) require('lib.safemode').log(fmt, ...); end, ...); end,
+    ---Ashita's Direct3D device (nil: none)
+    device = function () return AshitaCore:GetDirect3DDevice(); end,
+};
+
+---The first picture that can't be made in a load: why, logged (icons and XIHQ's cursor are pictures).
+local function tell(why)
+    if M.told then return; end
+    M.told = true;
+    M.sys.log('Pictures: one could not be made (%s); item icons and the cursor need them.', why);
+end
 
 local device;
 local function getDevice()
@@ -24,15 +37,24 @@ M.FILTER_SMOOTH = 4;   -- D3DX_FILTER_TRIANGLE: the picture scaled to fill the t
 ---dim: the texture's width and height (the picture scaled to it; give a filter), else the picture's own.
 ---dimH: its height, when not dim.
 local function fromMemory(data, size, colorKey, filter, dim, dimH)
-    if not okD3d then return nil; end
-    local dev = getDevice() or AshitaCore:GetDirect3DDevice();
-    if dev == nil or data == nil or size == nil or size <= 0 then return nil; end
+    if not okD3d then tell("no d3d8 library"); return nil; end
+    if data == nil or size == nil or size <= 0 then return nil; end
+    local dev = getDevice();
+    if dev == nil then
+        local okA, a = pcall(M.sys.device);
+        dev = okA and a or nil;
+    end
+    if dev == nil then tell('no Direct3D device from Ashita'); return nil; end
     local raw = ffi.new('IDirect3DTexture8*[1]');
     local ok, result = pcall(ffi.C.D3DXCreateTextureFromFileInMemoryEx, ffi.cast('IDirect3DDevice8*', dev), data, size,
         dim or 0xFFFFFFFF, dimH or dim or 0xFFFFFFFF, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED,
         filter or D3DX_FILTER_NONE, filter or D3DX_FILTER_NONE, colorKey or 0, nil, nil, raw);
-    if not ok then return nil, tostring(result); end
-    if result ~= 0 or raw[0] == nil then return nil, 'D3DX ' .. bit.tohex(tonumber(result) or 0); end
+    if not ok then tell(tostring(result)); return nil, tostring(result); end
+    if result ~= 0 or raw[0] == nil then
+        local why = 'D3DX ' .. bit.tohex(tonumber(result) or 0);
+        tell(why);
+        return nil, why;
+    end
     local image = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', raw[0]));
     return { image = image, ptr = tonumber(ffi.cast('uint32_t', image)) };
 end

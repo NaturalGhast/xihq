@@ -276,4 +276,18 @@ test("after /xihq update, 0.9.3's DLL still loaded (no depth exports; ffi throws
     B.sys.scene = saved;
 end);
 
+test("the DLL not loaded: Windows' error and whether the file is there, logged", function ()
+    fresh();
+    S.reset();
+    S.sys.load = function () error("cannot load module 'x.dll': The specified module could not be found.\n"); end
+    local le, ex = S.sys.lastError, S.sys.exists;
+    S.sys.lastError = function () return 126; end
+    S.sys.exists = function () return true; end
+    eq(S.start(), false);
+    local line;
+    for _, l in ipairs(logs) do if l:find('not loaded', 1, true) then line = l; end end
+    ok(line and line:find('Windows error 126; the file is there).', 1, true) and not line:find('\n', 1, true), tostring(line));
+    S.sys.lastError, S.sys.exists = le, ex;
+end);
+
 return results;
