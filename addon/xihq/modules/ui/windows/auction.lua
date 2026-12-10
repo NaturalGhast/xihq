@@ -529,8 +529,10 @@ local function bidPane(dl, x, y, w, h)
         local ok, why = auction.bid(id, tonumber(V.bid[1]) or 0, V.stack);
         if not ok and why then auction.say(why, false); end
     end
-    local ny = lines(dl, x, by + 36 * s, ('You have %s gil.'):format(fmt(game.gil())),
-        theme.C.dim, 12, w);
+    local held = busy and auction.bidHeld() or 0;   -- the server holds a bid's gil till it decides
+    local ny = lines(dl, x, by + 36 * s, held > 0
+        and ('You have %s gil (%s held for the bid).'):format(fmt(game.gil()), fmt(held))
+        or ('You have %s gil.'):format(fmt(game.gil())), theme.C.dim, 12, w);
     -- this item's last bid only (no stale lines from other items or tries)
     local r = auction.bidFor(id, V.stack);
     if r then lines(dl, x, ny + 4 * s, r.text, r.ok and theme.C.dim or theme.C.orange, 13, w); end

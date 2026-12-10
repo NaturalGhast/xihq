@@ -115,7 +115,8 @@ function M.bid(id, price, stack)
     pkt.u32(t, 0x08, price);
     pkt.u16(t, 0x0C, id);
     pkt.u32(t, 0x10, stack and 0 or 1);
-    M.bidding = { id = id, price = price, stack = stack, at = M.now() };
+    local okG, g0 = pcall(M.gil);
+    M.bidding = { id = id, price = price, stack = stack, at = M.now(), gil0 = okG and g0 or nil };
     M.bidResult = nil;
     send(M.BID, t, ('auction: bid %d on %d%s'):format(price, id, stack and ' (stack)' or ''));
     return true;
@@ -263,6 +264,19 @@ M.BID_WAIT, M.BID_SETTLE, M.BID_HOLD, M.BID_LATE = 10, 5, 3, 30;
 M.BID_NONE = 'No answer from the auction house. Check your inventory before bidding again.';
 M.BID_NO = 'Your bid was not accepted: none listed at that price, or not enough gil.';
 M.BID_FULL = 'Your bid did not go through: your Inventory is full, or that is rare and you have one.';
+M.gil = function () return require('modules.ui.game').gil(); end
+-- The server holds a bid's gil till it decides (retail: it drops, then comes back on a no). Gil down by the
+-- bid at the end of the wait says it bought, whatever the answers said.
+local function gilKept(b)
+    if not b.gil0 then return false; end
+    local ok, g = pcall(M.gil);
+    return ok and type(g) == 'number' and g <= b.gil0 - b.price;
+end
+local function gilBack(b)
+    if not b.gil0 or not b.gilDown then return false; end
+    local ok, g = pcall(M.gil);
+    return ok and type(g) == 'number' and g >= b.gil0;
+end
 M.stackOf = function (id)
     local r = require('modules.ui.game').itemRes(id);
     return r and r.StackSize or 12;
@@ -321,12 +335,26 @@ function M.bidTick()
     if not b then return; end
     local t = M.now();
     if t < b.at then b.at = t; end
-    if b.noAt and t - b.noAt >= M.BID_SETTLE then return bidDone(b, false, M.BID_NO); end
+    if gilKept(b) then b.gilDown = true; end
+    if b.noAt and (t - b.noAt >= M.BID_SETTLE or gilBack(b)) then
+        if gilKept(b) then b.ok = true; return bidDone(b, true, M.boughtText(b)); end
+        return bidDone(b, false, M.BID_NO);
+    end
     if t - b.at >= M.BID_WAIT then
+        if gilKept(b) then b.ok = true; M.waiting[M.BID] = nil; return bidDone(b, true, M.boughtText(b)); end
         M.waiting[M.BID] = nil;
         M.bidLock = t + M.BID_HOLD;
         bidDone(b, false, M.BID_NONE);
     end
+end
+
+---Gil the server holds for the bid that waits (0 when none).
+function M.bidHeld()
+    local b = M.bidding;
+    if not b or not b.gil0 then return 0; end
+    local ok, g = pcall(M.gil);
+    if not ok or type(g) ~= 'number' or g >= b.gil0 then return 0; end
+    return b.gil0 - g;
 end
 
 ---Whether a bid waits for its answer (or the button stays locked a moment after none came).

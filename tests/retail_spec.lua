@@ -695,6 +695,90 @@ test("Auction House window: a category's rows in, no error over them", function 
     win.lists[3] = nil;
 end);
 
+test("Auction House bids: one at a time, the result per item; retail's late purchase and the held gil", function ()
+    local A = require('modules.ui.auction');
+    local save = { A.counterIn, A.now, A.zone, A.gil, A.stackOf, A.itemName };
+    local clock, gil = 1000, 50000;
+    A.counterIn = function () return true; end
+    A.zone = function () return 252; end   -- Norg: one there
+    A.now = function () return clock; end
+    A.gil = function () return gil; end
+    A.stackOf = function () return 12; end
+    A.itemName = function (id) return id == 4096 and 'Fire Crystal' or 'Fire Cluster'; end
+    A.bidding, A.bidLock, A.bidResult, A.lastBid = nil, nil, nil, nil;
+    local function answer(result)
+        local b = { 0x4C, 0x1E, 0, 0, 0x0E, 0, result };
+        for i = #b + 1, 0x3C do b[i] = 0; end
+        local s = string.char(unpack(b));
+        return { id = 0x04C, data = s };
+    end
+    -- 1. one at a time: no second packet while one waits (a spam click, Enter)
+    local n0 = #sent;
+    eq(A.bid(4096, 20000, true), true, 'sent');
+    eq(A.bidBusy(), true, 'locked');
+    local ok2, why2 = A.bid(4096, 20000, true);
+    eq(ok2, false, 'a second click'); eq(why2, nil, 'nothing said');
+    eq(#sent - n0, 1, 'one bid packet');
+    -- retail: the gil held at once; the first answer not a purchase; the purchase's answer a moment later
+    gil = 30000;
+    eq(A.bidHeld(), 20000, 'gil held for the bid');
+    local e1 = answer(0xC5); A.packet_in(e1);
+    eq(e1.blocked, true, 'ours');
+    eq(A.bidBusy(), true, 'a no waits for a late "bought"');
+    clock = clock + 0.3;
+    local e2 = answer(1); A.packet_in(e2);
+    eq(e2.blocked, true);
+    eq(A.bidBusy(), false, 'answered');
+    local r = A.bidFor(4096, true);
+    eq(r and r.text, 'Bought 12 Fire Crystal for 20,000 gil.'); eq(r and r.ok, true);
+    eq(A.bidFor(4104, false), nil, 'another item: no line');
+    eq(A.bidFor(4096, false), nil, 'the same item singly: no line');
+    -- 2. only a no, gil back: not accepted (the old line replaced)
+    clock = clock + 1;
+    eq(A.bid(4104, 13000, false), true);
+    gil = 17000;
+    A.bidTick();   -- (a frame: the held gil seen)
+    A.packet_in(answer(0xC5));
+    gil = 30000;   -- given back
+    A.bidTick();
+    eq(A.bidBusy(), false, 'gil back: the no settled');
+    eq(A.bidFor(4104, false).text, A.BID_NO);
+    eq(A.bidFor(4096, true), nil, 'the purchase line went with its item');
+    -- 3. a no, but the gil stays down: it bought
+    clock = clock + 1;
+    eq(A.bid(4096, 5000, true), true);
+    gil = 25000;
+    A.packet_in(answer(0xC5));
+    clock = clock + A.BID_SETTLE;
+    eq(A.bidBusy(), false);
+    eq(A.bidFor(4096, true).text, 'Bought 12 Fire Crystal for 5,000 gil.', 'gil kept: bought');
+    -- 4. a "bought" after the no had settled (late, the next bid not yet sent): caught
+    clock = clock + 1;
+    eq(A.bid(4104, 9000, false), true);
+    A.packet_in(answer(0xC5));
+    clock = clock + A.BID_SETTLE;
+    A.bidTick();
+    eq(A.bidFor(4104, false).ok, false);
+    clock = clock + 2;
+    local late = answer(1); A.packet_in(late);
+    eq(late.blocked, true, 'late: ours');
+    eq(A.bidFor(4104, false).text, 'Bought Fire Cluster for 9,000 gil.');
+    -- 5. no answer at all: said, and locked a moment longer
+    clock = clock + 40;
+    eq(A.bid(4096, 100, true), true);
+    clock = clock + A.BID_WAIT;
+    eq(A.bidBusy(), true, 'locked a moment longer');
+    eq(A.bidFor(4096, true).text, A.BID_NONE);
+    clock = clock + A.BID_HOLD;
+    eq(A.bidBusy(), false, 'then free');
+    -- 6. Inventory full: said at once
+    eq(A.bid(4096, 100, true), true);
+    A.packet_in(answer(0xE5));
+    eq(A.bidBusy(), false); eq(A.bidFor(4096, true).text, A.BID_FULL);
+    A.counterIn, A.now, A.zone, A.gil, A.stackOf, A.itemName = unpack(save);
+    A.bidding, A.bidLock, A.bidResult, A.lastBid = nil, nil, nil, nil;
+end);
+
 test("the live game's lists: the hidden auction menus are XIHQ's, not a game menu (cursor, the chat line's keys)", function ()
     local G = require('modules.ui.ahgame');
     local gs = package.loaded['lib.gamestate'];
