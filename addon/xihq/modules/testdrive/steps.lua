@@ -20,6 +20,8 @@ M.USAGE = {
     'waitchat <seconds> <text>    until a chat line has text (plain, case ignored) or fail after seconds',
     'target <name>                the nearest one by that name (case ignored)',
     'shot [hide|ui]               a screenshot, path logged (Ashita\'s plugin; ui: /xihq shot, with XIHQ)',
+    'journal <page> [list]        the Journal turned to keyitems, quests or missions; quests: current or complete',
+    'dropitem <n> <name>          drops n of the Inventory item by that name (the right-click Drop); waits for the bag to change',
     'state                        logs zone, position, target, open game menu',
     'log <text>                   a line in the log',
     'pad <buttons> [seconds]      pad buttons held, as a pad: a, b, x, y, up..right, l1 r1 l2 r2 l3 r3, start, select (l2+a)',
@@ -134,6 +136,18 @@ function M.line(text)
         local r = rest:lower();
         if r ~= '' and r ~= 'hide' and r ~= 'ui' then return nil, 'shot: nothing, "hide" or "ui"'; end
         return { op = 'shot', hide = r == 'hide', ui = r == 'ui' };
+    elseif word == 'journal' then
+        local page, list = rest:lower():match('^(%S+)%s*(.-)$');
+        local p = ({ keyitems = 1, quests = 2, missions = 3 })[page or ''];
+        local done = ({ current = 1, complete = 2 })[list or ''];
+        if not p or (list ~= '' and (p ~= 2 or not done)) then
+            return nil, 'journal: keyitems, missions, or quests [current|complete]';
+        end
+        return { op = 'journal', page = p, done = done };
+    elseif word == 'dropitem' then   -- the Inventory's "Drop..." as a step: n of an item, by its name
+        local n, name = rest:match('^(%d+)%s+(.+)$');
+        if not n or tonumber(n) < 1 then return nil, 'dropitem: count name'; end
+        return { op = 'dropitem', count = tonumber(n), text = name };
     elseif word == 'state' then
         return { op = 'state' };
     elseif word == 'chatclose' then   -- XIHQ's chat input closed, as its Esc does (a held Esc never reaches it)

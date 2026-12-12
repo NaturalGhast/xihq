@@ -71,6 +71,13 @@ function M.opt(k, def)
     return v;
 end
 
+---True when a bar leaves its empty slots undrawn now: "Hide empty slots" is on and nothing is being dragged.
+---While something is dragged they show as drop targets, and in the frame it is let go (drag already cleared,
+---dropped not yet taken: widgets.beginFrame) they still do, or the drop would land on nothing.
+function M.hideEmpty(drag, dropped)
+    return M.opt('hide_empty', false) == true and not drag and not dropped;
+end
+
 function M.setOpt(k, v)
     local was = M.opt(k);
     tbl('hotbar_opts')[k] = v;

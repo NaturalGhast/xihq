@@ -28,12 +28,7 @@ How to use XI:HQ's features. Start with the [main README](../README.md) for inst
 ## Reference
 
 - [Commands](commands.md): every `/xihq` command
-- [Development](development.md): tests, the preview tool, the importer, generated data
 
 ## Design notes
 
-- [XIV UI reference notes](xiv-ui-notes.md): what XIV's interface looks like, written down to
-  match it
-- [Phase 2: the game's menus as XI:HQ windows](phase2-menus.md): planning notes
 - [Pet hotbars: design](pet-hotbar.md)
-- [Macros: design](macros-design.md)

@@ -8,3 +8,5 @@ addon/xihq/tools/*.exe
 # the scene DLL: built by tools/scene/build.bat (and tools/package.ps1 into the zip), never committed
 addon/xihq/bin/*.dll
 tools/scene/build/
+# The default-icon tools: run only on the developer's PC, not shipped
+/tools/icongen/

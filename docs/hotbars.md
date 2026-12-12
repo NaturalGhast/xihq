@@ -218,7 +218,11 @@ them onto hotbars. Each one can have a tooltip, an MP or TP cost, a cooldown, an
    /p Pulling <t>!
    ```
 
-4. Press **Run** to try it. Changes are saved as you go. **Close** when done.
+4. Press **Run** to try it. **Close** when done.
+
+**Saving**: there is no Save button. Macros save by themselves as you type, about a second after
+you stop, and at once when you close the editor, open another macro, change zones, log out or reload
+XI:HQ. **Saved** next to **Close** means it's on disk (**Saving** means it will be in a moment).
 
 **Waits**: a line `/wait 2` holds the rest of the macro for 2 seconds. Or end a line with `<wait 2>`
 to wait after that line.

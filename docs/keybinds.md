@@ -14,14 +14,14 @@ gamepad's buttons are set on their own page: see [Controller](controller.md#chan
 
 ## Default keys
 
-The game's own controls (move, camera, zoom, walk, lock on, main menu) start on the keys you gave them in XI's own Keyboard settings, read when you log in. While XI:HQ's windows are on, XI's keys for its main menu and its log window (F by default) never open those; XI:HQ's System menu takes the main menu's key. A change in XI's Keyboard settings counts from your next login.
+The game's own controls (move, camera, zoom, walk, lock on, main menu) start on the keys you gave them in XI's own Keyboard settings, read when you log in. While XI:HQ's windows are on, XI's keys for its main menu and its log window (F by default) never open those; XI:HQ's System menu takes the main menu's key. A change in XI's Keyboard settings counts from your next login. XI's Keyboard Size (Full or Compact) doesn't matter: your XI:HQ keys work on each, from the moment you change it.
 
 | Key | Does |
 | --- | --- |
 | W A S D | Move (the game's own) |
 | Space | Jump |
 | X | Heal: rest, again to stand (/heal) |
-| Num Lock | Auto-run, standing or moving, the way the camera looks; again, or any movement key, to stop |
+| Num Lock | Auto-run, standing or moving, the way the camera looks; A and D (or the pad's left stick left / right) steer it; again, W or S to stop |
 | Arrow keys | Turn and tilt the camera |
 | , and . | Zoom in and out (the game's own) |
 | V | First person / third person (the game's own) |
@@ -30,6 +30,7 @@ The game's own controls (move, camera, zoom, walk, lock on, main menu) start on 
 | F1 | Target yourself |
 | F2 to F6 | Target party members, in the party list's order |
 | F8 | Target nearest (the game's own) |
+| Ctrl+C | Check your target (the game's /check). Not while typing in a text box or the chat line. Under *Targeting* > **Check target** |
 | H | Lock on / off. Stays on when you change target (Tab, a click, an assist). With mouselook off, the game's own lock-on |
 | Enter (and Num Enter) | Chat, or confirm on an open menu (Yes / No, a XI:HQ window). With **Use Confirm keybind** on, it acts on your target (see below) |
 | Esc | Close the game's own open menu or chat line, then the top window, then drop your target (disengaging and dropping the lock first), then open the System menu (not in the 1.5 s after a game menu or dialogue closes) |
@@ -101,8 +102,8 @@ them under Configuration > Party & Targeting > Targeting.
 3. **Esc** keeps the old key. **Backspace** or **Delete** clears that slot. So does a right-click on it
    (controller: **X**).
 
-A key does one thing. If another control (or this control's other slot) was on it, it loses it, and a note
-under the preset says which. The key you press to pick a bind does nothing else, in the game or in XI:HQ,
+A key does one thing. If another control was on it, it loses it, and a note under the preset says which. A
+key already in this control's other slot stays there, and the note says so. The key you press to pick a bind does nothing else, in the game or in XI:HQ,
 until you let it go.
 
 **Two keys for one control**

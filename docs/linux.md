@@ -78,7 +78,7 @@ escapes the window, try an X11 session, or the game fullscreen.
 - **Not yet tried on Linux.** XI:HQ has only been played on Windows so far. The mouse, keys and jump are
   the parts most likely to behave differently under Wine. Reports welcome.
 - From source, `tools/install.sh` doesn't build the importer. It needs a Windows build of
-  `tools/xivimport`, made with Rust on Windows or cross-compiled for `x86_64-pc-windows-gnu` (as
-  `tools/package.sh` does). Release zips don't have this problem.
+  `tools/xivimport`, made with Rust on Windows or cross-compiled for `x86_64-pc-windows-gnu`.
+  Release zips don't have this problem.
 - The text-file chat logs and the debug log are written inside the prefix, under `Ashita/chatlogs` and
   `Ashita/logs`.

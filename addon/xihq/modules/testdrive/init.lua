@@ -52,6 +52,8 @@ M.sys = {
         return out;
     end,
     makeDir = function (dir) pcall(function () if not ashita.fs.exists(dir) then ashita.fs.create_dir(dir); end end); end,
+    ---the Journal window's choices (its page, current or complete)
+    journal = function () return require('modules.ui.windows.journal').V; end,
     ---the file whose being there turns the driver on at every load (/xihq testdrive on makes it, off removes it)
     marker = function () return install() .. 'config\\addons\\xihq\\testdrive-on'; end,
     remove = function (path) os.remove(path); end,
@@ -239,6 +241,49 @@ OPS.char = {
 OPS.id = { start = function (c) return true, 'run id ' .. run.id; end };
 OPS.log = { start = function (c) return true, c.step.text; end };
 OPS.state = { start = function (c) return true, M.sys.state(); end };
+OPS.journal = {
+    start = function (c)
+        if M.sys.look('window', 'journal') ~= 'open' then return false, 'the Journal is closed'; end
+        local V = M.sys.journal();
+        V.page, V.done = c.step.page, c.step.done or V.done;
+        return true;
+    end,
+};
+---Inventory (bag 0): the first item by that name (case ignored) and how many of it there are in all.
+local function invFind(name)
+    local want, first, total = name:lower(), nil, 0;
+    for _, it in ipairs(require('modules.ui.game').bagItems(0)) do
+        if (it.name or ''):lower() == want then first = first or it; total = total + (it.count or 1); end
+    end
+    return first, total;
+end
+OPS.dropitem = {
+    start = function (c)
+        local ok, why = sameChar();
+        if not ok then return false, why; end
+        local it, total = invFind(c.step.text);
+        if not it then return false, ('no "%s" in the Inventory'):format(c.step.text); end
+        local dropper = require('modules.ui.dropitem');
+        dropper.reset();
+        local sent, w = dropper.start(it, c.step.count);
+        if not sent then return false, w; end
+        c.before = total;
+    end,
+    poll = function (c)
+        local dropper = require('modules.ui.dropitem');
+        if dropper.pending then   -- a part of a stack: split off first
+            local done, why = dropper.poll();
+            if done == false then return false, why; end
+            if done == nil then return nil; end
+            c.dropped = true;
+        end
+        local _, total = invFind(c.step.text);
+        if total ~= c.before then
+            return true, ('%s: %d before, %d after (asked for %d)'):format(c.step.text, c.before, total, c.step.count);
+        end
+        if c.age >= 6 then return false, ('%s: still %d after 6 s'):format(c.step.text, total); end
+    end,
+};
 OPS.chatclose = {
     start = function (c)
         local ok, was = pcall(M.sys.chatClose);

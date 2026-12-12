@@ -4,8 +4,8 @@
 * hotbars), its tooltip, its rules (the MP / TP it needs, a cooldown, waiting on its actions' recasts: a
 * hotbar or Actions won't run it before), what it does in a skillchain (so the hotbars light it up when it
 * would close one or burst one), and its commands, one a line (XIHQ's own lines: modules/ui/macrolang; ? lists
-* them, the problems show under the box by line, Preview what a press would send now). Changes are kept as you
-* type; Run sends it, Delete removes it. Drag the
+* them, the problems show under the box by line, Preview what a press would send now). Changes save by
+* themselves as you type (keep, below; the foot says Saved); Run sends it, Delete removes it. Drag the
 * macro's icon onto a hotbar; click it to choose a picture of your own (modules/ui/windows/iconpick).
 --]]
 
@@ -81,7 +81,7 @@ function M.lineStart(text, n)
     return pos;
 end
 function M.goLine(n)
-    M.gotoPos, M.gotoFrames, M.focus = M.lineStart(M.text[1] or '', n), 2, true;
+    M.gotoPos, M.gotoFrames, M.focus, M.gotoWait = M.lineStart(M.text[1] or '', n), 2, true, 0;
 end
 function M.textCallback(data)
     if M.gotoPos then
@@ -97,7 +97,7 @@ end
 function M.edit(id)
     local m = game.macro(id);
     if not m then return; end
-    if M.id ~= id then renamed(); end
+    if M.id ~= id then renamed(); M.flush(); end
     M.id = id;
     M.name[1], M.text[1] = m.name or '', m.text or '';
     M.nameWas = M.name[1];
@@ -107,15 +107,65 @@ function M.edit(id)
     wm.open('macroedit');
 end
 
--- What is typed goes into the macro at once (the hotbar's tooltip follows); the file is written when a box
--- is left.
-local function keep(write)
+-- Saving: what is typed goes into the macro at once (the hotbar's tooltip follows), and the file is written by
+-- itself: SAVE_AFTER seconds after the typing stops (SAVE_MAX at most while it goes on), and at once when a box
+-- is left, the window closes, another macro is opened, a zone change starts, a character switch or an unload.
+-- There is no Save step; the foot says Saved (or Saving...). M.dirty: when the first unwritten change came;
+-- M.lastEdit: the last one.
+M.SAVE_AFTER, M.SAVE_MAX = 1, 5;
+M.clock = os.clock;
+M.dirty, M.lastEdit = nil, nil;
+
+local function write()
+    M.dirty, M.lastEdit = nil, nil;
+    if game.saved then game.saved(); end
+end
+
+---Writes what is still unwritten now (closing, switching, zoning, unloading).
+function M.flush() if M.dirty then write(); end end
+
+---Each frame: writes once the typing has paused, or at once while zoning.
+function M.tick(zoningNow)
+    if not M.dirty then return; end
+    local t = M.clock();
+    if zoningNow or t - (M.lastEdit or t) >= M.SAVE_AFTER or t - M.dirty >= M.SAVE_MAX then write(); end
+end
+
+---A box's text: up to its first NUL (Ashita can give a buffer back at its full size, NUL-padded).
+function M.boxText(s)
+    if type(s) ~= 'string' then return ''; end
+    return (s:match('^[^%z]*'));
+end
+
+local function sig(m)
+    return table.concat({ tostring(m.name), tostring(m.text), tostring(m.tip), tostring(m.mp), tostring(m.tp),
+        tostring(m.cooldown), tostring(m.range) }, '\1');
+end
+
+-- The boxes into the macro. now: written at once; else, if anything changed, written once the typing pauses
+-- (a frame that says edited but changed nothing leaves nothing to write).
+local function keep(now)
     local m = M.id and game.macro(M.id);
     if not m then return; end
-    m.name, m.text = M.name[1] or '', M.text[1] or '';
-    m.tip = (M.tip[1] or '') ~= '' and M.tip[1] or nil;
+    local was = sig(m);
+    m.name, m.text = M.boxText(M.name[1]), M.boxText(M.text[1]);
+    local tip = M.boxText(M.tip[1]);
+    m.tip = tip ~= '' and tip or nil;
     m.mp, m.tp, m.cooldown, m.range = amount(M.mp), amount(M.tp), amount(M.cd), amount(M.rg);
-    if write and game.saved then game.saved(); end
+    if now then write(); return; end
+    if sig(m) == was then return; end
+    local t = M.clock();
+    M.dirty, M.lastEdit = M.dirty or t, t;
+end
+
+---Another character's settings came (a login or logout): what was typed was written with the last
+---character's, and the editor closes, so its boxes never go into this character's macro of the same number.
+function M.reset()
+    M.flush();
+    M.id, M.nameWas, M.preview, M.gotoPos, M.focus = nil, nil, false, nil, nil;
+    for _, b in ipairs({ M.name, M.text, M.tip, M.mp, M.tp, M.cd, M.rg }) do b[1] = ''; end
+    M.dirty, M.lastEdit = nil, nil;
+    if wm.isOpen('macroedit') then wm.close('macroedit'); end
 end
 
 local function folderMenu(m)
@@ -308,11 +358,23 @@ local function draw(win)
     local boxH = math.max(60 * s, win.h - (boxY - y0) - helpH - listH - footH);
     imgui.SetCursorScreenPos({ x0, boxY });
     if M.focus then imgui.SetKeyboardFocusHere(0); M.focus = nil; end
-    -- (with its callback, for the cursor; without, if this ImGui's binding takes none)
-    if not pcall(imgui.InputTextMultiline, '##metext', M.text, 4096, { w, boxH }, ImGuiInputTextFlags_CallbackAlways, M.textCallback) then
+    -- Plain, as the Name box: with a callback, Ashita's binding doesn't give the typing back to M.text (the lines
+    -- were never kept, and the box said edited every frame). The callback only for the frames a problem's line
+    -- is gone to (the cursor put there), with the text kept as it was.
+    if M.gotoPos then
+        local before = M.text[1];
+        if not pcall(imgui.InputTextMultiline, '##metext', M.text, 4096, { w, boxH }, ImGuiInputTextFlags_CallbackAlways, M.textCallback) then
+            imgui.InputTextMultiline('##metext', M.text, 4096, { w, boxH });
+        end
+        M.text[1] = before;
+        -- (the box never took the keyboard, so its callback never ran: given up, the box plain again)
+        M.gotoWait = (M.gotoWait or 0) + 1;
+        if M.gotoWait > 8 then M.gotoPos = nil; end
+    else
         imgui.InputTextMultiline('##metext', M.text, 4096, { w, boxH });
+        M.text[1] = M.boxText(M.text[1]);
     end
-    if imgui.IsItemEdited() then keep(false); end
+    if imgui.IsItemEdited() or M.text[1] ~= (m.text or '') then keep(false); end
     if imgui.IsItemDeactivatedAfterEdit() then keep(true); end
     imgui.PopStyleColor(1);
     local ly = boxY + boxH + 4 * s;
@@ -348,12 +410,21 @@ local function draw(win)
             { 'Keep it', function () end },
         });
     end
+    -- saved by itself: a quiet word beside Close (nothing to press)
+    local note = M.dirty and 'Saving' or 'Saved';
+    local nw = W.measure(note, 13);
+    local nx, ny = x0 + w - 110 * s - nw, fy + 5 * s;
+    W.text(dl, nx, ny, note, theme.C.dim, 13);
+    local mx, my = imgui.GetMousePos();
+    if not W.drag and type(mx) == 'number' and mx >= nx and mx <= nx + nw and my >= ny and my <= ny + 17 * s then
+        W.tip({ { 'Changes save by themselves as you type.', theme.C.dim, 13 } });
+    end
     imgui.SetCursorScreenPos({ x0 + w - 100 * s, fy });
     if W.button('##meclose', 'Close', 100 * s) then keep(true); wm.close('macroedit'); end
 end
 
 M.def = { id = 'macroedit', title = 'Macro', w = 520, h = 620, x = 0.56, y = 0.14, resizable = true,
-    minW = 480, minH = 500, draw = draw,
+    minW = 480, minH = 500, draw = draw, onClose = function () M.flush(); end,
     subtitle = function () local m = M.id and game.macro(M.id); return m and m.name ~= '' and m.name or nil; end };
 
 return M;

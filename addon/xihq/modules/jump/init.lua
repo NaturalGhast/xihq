@@ -88,6 +88,7 @@ end
 ---settings file are not read: the jump's shape is fixed (M.TUNED).
 function M.configure(s)
     if not s then return; end
+    M.enabled = rawget(s, 'enabled') ~= false;
     local emote = rawget(s, 'emote_anim');
     if type(emote) == 'boolean' and emote ~= M.EMOTE then
         M.EMOTE = emote;
@@ -293,6 +294,7 @@ probe.unsafe = M.unsafe;
 ---Space: jumps, if standing on something and free to.
 function M.press()
     if not M.on then return false, 'XIHQ off'; end
+    if M.enabled == false then return false, 'turned off'; end
     if J then return false, 'already in the air'; end
     local unsafe = M.unsafe();
     if unsafe then return false, unsafe; end

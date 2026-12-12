@@ -65,11 +65,14 @@ standing and running.
 Its height and timing are fixed. `/xihq jump emote on` / `off` turns the game's `/jump` emote on or off
 (on by default).
 
+**No jump**: turn off **Space jumps** (Settings > Keys & Mouse), or `/xihq jump off`. Space then opens
+the chat line. `/xihq jump on` brings the jump back.
+
 ### Where the jump works
 
 The jump changes your character's height, which the game reports to the server. So it **only works on
 XI: Forever Offline worlds**: the world on your own PC, hosting or not, or a co-op visit the launcher set
-up. Anywhere else, Space says once that the jump is off.
+up. Anywhere else there is no jump, and Space opens the chat line.
 
 Space does nothing in a Mog House.
 

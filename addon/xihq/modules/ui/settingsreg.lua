@@ -283,6 +283,13 @@ add{ page = 'input.keys', group = 'Keys', kind = 'custom', draw = 'keyPreset', l
      reset = function () require('modules.keys.init').usePreset('game'); end };
 add{ page = 'input.keys', group = 'Keys', kind = 'slider', key = 'keys.turn_rate', label = 'Turn speed',
      default = 180, min = 60, max = 360, step = 1, fmt = function (v) return v .. ' deg/s'; end };
+add{ page = 'input.keys', group = 'Keys', kind = 'toggle', key = 'jump.enabled', label = 'Space jumps',
+     tip = 'Off: Space opens the chat line.', default = true, cmd = '/xihq jump on|off',
+     after = function (env)
+         env.S.chat.open_space = rawget(env.S.jump, 'enabled') == false;
+         pcall(function () require('modules.jump.init').configure(env.S.jump); end);
+         require('modules.keys.init').rebuild();
+     end };
 add{ page = 'input.keys', group = 'Keys', kind = 'toggle', key = 'jump.emote_anim', label = 'Jump with the /jump emote',
      tip = 'Standing only.', default = true, cmd = '/xihq jump emote on|off',
      after = function (env)

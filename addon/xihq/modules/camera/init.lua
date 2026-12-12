@@ -1486,6 +1486,21 @@ local DIK_A, DIK_S, DIK_D = 0x1E, 0x1F, 0x20;
 local DIK_LSHIFT, DIK_RSHIFT = 0x2A, 0x36;
 local DIK_CAM_UP, DIK_CAM_DOWN = 0x17, 0x25;   -- the game's camera up / down (I, K)
 local DIK_CAM_LEFT, DIK_CAM_RIGHT = 0x24, 0x26;   -- and left / right (J, L)
+local CAM_DEFAULT = { up = { DIK_CAM_UP }, down = { DIK_CAM_DOWN }, left = { DIK_CAM_LEFT }, right = { DIK_CAM_RIGHT } };
+
+-- The game's camera keys as its own key settings have them (set by XIHQ: keys' native keys for Camera up / down /
+-- left / right): { up = { dik }, down, left, right }. Moved there (to the arrows), J / L / I / K turned nothing.
+M.cameraKeys = function () return CAM_DEFAULT; end
+
+-- Whether any of a control's keys is held (only key codes 1-255 read; not a list: its default; empty: the game has
+-- no key for it).
+local function camHeld(p, list, default)
+    if type(list) ~= 'table' then list = default; end
+    for _, k in ipairs(list) do
+        if type(k) == 'number' and k >= 1 and k <= 255 and k == math.floor(k) and p[k] >= 0x80 then return true; end
+    end
+    return false;
+end
 
 local function stopAutoRun(why)
     L.steerRun, L.runYawNow, L.runYawSent = nil, nil, nil;
@@ -2165,15 +2180,19 @@ end
 function M.key_state(e)
     if not e.data_raw or not S then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
+    M.watchRun(p, 'start');
     if L.looking and S.both_run and held(VK_LBUTTON) and held(VK_RBUTTON) then
         p[DIK_W] = 0x80;
     end
 
     L.moveKeys = p[DIK_W] >= 0x80 or p[DIK_S] >= 0x80 or p[DIK_A] >= 0x80 or p[DIK_D] >= 0x80;
     M.moveStopsAutoRun(p);
+    M.keysSteerRun(p);
     -- the game's camera up / down held (its I / K: the arrow keys reach it so; XIHQ's own keys never do)
-    L.camKeys = p[DIK_CAM_UP] >= 0x80 or p[DIK_CAM_DOWN] >= 0x80;
-    L.camTurnKeys = p[DIK_CAM_LEFT] >= 0x80 or p[DIK_CAM_RIGHT] >= 0x80;
+    local okC, ck = pcall(M.cameraKeys);
+    if not okC or type(ck) ~= 'table' then ck = CAM_DEFAULT; end
+    L.camKeys = camHeld(p, ck.up, CAM_DEFAULT.up) or camHeld(p, ck.down, CAM_DEFAULT.down);
+    L.camTurnKeys = camHeld(p, ck.left, CAM_DEFAULT.left) or camHeld(p, ck.right, CAM_DEFAULT.right);
     -- During free look a strafe (Shift with a movement key: XIHQ's Q/E, its back-up, the game's own) and any move
     -- while locked on stay the game's: run with auto-run they turned the character to run that way (it ran
     -- "forward" instead of sideways, and off its circle round the target).
@@ -2289,6 +2308,7 @@ function M.key_state(e)
         turnCharacter(M.steerFacing(), 'input', M.steerPitch());
     end
     M.autoRunStep(p);
+    M.watchRun(p, 'end');
 end
 
 -- ---------------------------------------------------------------- the Auto-run key
@@ -2316,10 +2336,11 @@ function M.autoRunKey()
 end
 
 -- The game stops its auto-run on a movement key only now and then (a log: W tapped, S held 0.7 s, both ran on).
--- A fresh press of a movement key, or the pad's left stick pushed, stops the player's auto-run here, and the key
+-- A fresh press of forward or back, or the pad's left stick pushed forward or back, stops the player's auto-run here, and the key
 -- moves on as usual. (Not XIHQ's own runs for the right button or a left look: the keys run those. Not the keys a
--- kept run holds back until they let go.)
-local MOVE_KEYS = { DIK_W, DIK_S, DIK_A, DIK_D };
+-- kept run holds back until they let go.) Not A or D, nor the stick left or right: Move left / right steer the
+-- game's auto-run, turning it while it runs on (they stopped it from 0.9.3 to 0.9.5.3).
+local MOVE_KEYS = { DIK_W, DIK_S };
 M.PAD_MOVE_STOP = 0.3;
 
 local function stopPlayersRun(why)
@@ -2348,14 +2369,87 @@ function M.moveStopsAutoRun(p)
     if fresh and not L.arSwallow then stopPlayersRun(('a movement key (0x%02X)'):format(fresh)); end
 end
 
----Each frame: the pad's left stick pushed out (from inside its dead zone) stops the player's auto-run.
+-- The user: A or D turned the run until the character ran camera-left or -right, then the other key (the way
+-- back, to the game) stopped it. While the player's own auto-run is on, Move left / right (the A / D the game gets,
+-- whatever keys are yours) turn the run here, at Turn's speed, the character faced along it, and are kept from the
+-- game, which so never sees a key against the run. Not with W or S, Shift (the game's strafe), the right button or
+-- a left look (they run it their own ways), nor locked on.
+M.runSteerRate = function () return math.rad(180); end   -- set by XIHQ: the Turn speed (radians a second)
+
+---Each key poll, after moveStopsAutoRun: A / D steer the player's auto-run (true when they did).
+function M.keysSteerRun(p)
+    local side = (p[DIK_D] >= 0x80 and 1 or 0) - (p[DIK_A] >= 0x80 and 1 or 0);
+    local t = M.sys.now();
+    local last = L.runSteerT;
+    L.runSteerT = nil;
+    if p[DIK_A] < 0x80 and p[DIK_D] < 0x80 then return false; end
+    if p[DIK_W] >= 0x80 or p[DIK_S] >= 0x80 or p[DIK_LSHIFT] >= 0x80 or p[DIK_RSHIFT] >= 0x80
+        or L.free or L.looking or M.steering() or L.autoRun or L.arStart or L.arSwallow then return false; end
+    local af = autoFollow();
+    if af:GetIsAutoRunning() == 0 or af:GetIsCameraLockedOn() ~= 0 then return false; end
+    p[DIK_A], p[DIK_D] = 0, 0;
+    L.runSteerT = t;
+    if side == 0 then return true; end   -- both held: kept from the game, the run straight on
+    local dx, dy = af:GetFollowDeltaX(), af:GetFollowDeltaY();
+    if dx * dx + dy * dy < 1e-6 then return true; end
+    local dt = last and math.min(math.max(t - last, 0), 0.1) or (1 / 60);
+    local okR, rate = pcall(M.runSteerRate);
+    rate = (okR and tonumber(rate)) or math.rad(180);
+    local a = math.atan2(dy, dx) - side * rate * dt;   -- right is clockwise
+    af:SetFollowDeltaX(math.cos(a)); af:SetFollowDeltaY(math.sin(a));
+    if S.turn_char then turnCharacter(a - math.pi, 'auto-run keys'); end
+    if not L.logged.runSteer then L.logged.runSteer = true; debug.log("auto-run: A / D steer the player's run"); end
+    return true;
+end
+
+-- /xihq debug: when the player's auto-run ends, what it was just before (the run's way, where the game's camera
+-- and XIHQ's look, the facing, the keys the game got), to learn what the game ends it on.
+local function runWatchNow(p)
+    local af = autoFollow();
+    local w = { running = af:GetIsAutoRunning(), dx = af:GetFollowDeltaX(), dy = af:GetFollowDeltaY(),
+        ours = L.autoRun == true, keys = {} };
+    for k = 0, 255 do if p[k] >= 0x80 then w.keys[#w.keys + 1] = ('%02X'):format(k); end end
+    local addr = cameraAddr();
+    if addr then
+        local cam, focal = readCamera(addr);
+        local gy = orbit.angles(cam, focal);
+        if gy == gy then w.look = wrapAngle(gy + math.pi); end   -- the way the game's camera looks, as a run's way
+    end
+    if O.active then w.ourLook = wrapAngle(O.yaw + math.pi); end
+    local idx = playerIndex();
+    if idx then w.heading = AshitaCore:GetMemoryManager():GetEntity():GetLocalPositionYaw(idx); end
+    return w;
+end
+
+---Each key poll, as the keys reach M.key_state (debug only): logs the end of an auto-run, then notes this poll.
+function M.watchRun(p, phase)
+    if not debug.on then L.runWatch = nil; return; end
+    local okN, w = pcall(runWatchNow, p);
+    if not okN then return; end
+    if phase == 'start' then
+        local was = L.runWatch;
+        if was and was.running ~= 0 and w.running == 0 then
+            local way = math.atan2(was.dy, was.dx);
+            local function f(v) return v and ('%.3f'):format(v) or '-'; end
+            local function off(v) return v and ('%+.3f'):format(wrapAngle(way - v)) or '-'; end
+            debug.log('auto-run: ended (%s): its way %s (%.3f,%.3f); the camera looks %s (off %s), XIHQ\'s %s (off %s); heading %s; keys to the game [%s]',
+                was.ours and "XIHQ's" or "the player's", f(way), was.dx, was.dy, f(was.look), off(was.look),
+                f(was.ourLook), off(was.ourLook), f(was.heading), table.concat(was.keys, ' '));
+        end
+        return;
+    end
+    L.runWatch = w;
+end
+
+---Each frame: the pad's left stick pushed forward or back (out of its dead zone, more up or down than sideways)
+---stops the player's auto-run. Pushed left or right it steers the run, as A and D do.
 function M.padStopsAutoRun()
     local P = pad();
     if not (P and P.on and P.state) then L.padMoving = nil; return; end
     local okS, _, ax = pcall(P.state);
     if not okS or type(ax) ~= 'table' then return; end
-    local x, y = ax.lx or 0, ax.ly or 0;
-    local out = (x * x + y * y) > M.PAD_MOVE_STOP * M.PAD_MOVE_STOP;
+    local x, y = math.abs(ax.lx or 0), math.abs(ax.ly or 0);
+    local out = y > M.PAD_MOVE_STOP and y >= x;
     if out and not L.padMoving then stopPlayersRun("the pad's left stick"); end
     L.padMoving = out or nil;
 end
@@ -2376,6 +2470,16 @@ function M.autoRunStep(p)
             local a = O.yaw + math.pi;
             af:SetFollowDeltaX(math.cos(a)); af:SetFollowDeltaY(math.sin(a));
             if S.turn_char then turnCharacter(O.yaw, 'auto-run'); end
+        elseif af:GetFollowDeltaX() ^ 2 + af:GetFollowDeltaY() ^ 2 < 1e-6 then
+            -- XIHQ's camera not held (off, or not taken yet): the game started it with no way to run (0, 0) and
+            -- ended it the next moment (the test driver's runs, 2026-12-11). The way its camera looks instead.
+            local addr = cameraAddr();
+            local yaw = addr and orbit.angles(readCamera(addr));
+            if yaw and yaw == yaw then
+                local a = yaw + math.pi;
+                af:SetFollowDeltaX(math.cos(a)); af:SetFollowDeltaY(math.sin(a));
+                debug.log('auto-run: no way to run: the way the camera looks (%.3f)', wrapAngle(a));
+            end
         end
         debug.log('auto-run: running from standing after %.2f s', t);
         return;

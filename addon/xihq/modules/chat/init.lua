@@ -330,6 +330,7 @@ local function dbgEvent(name, a, b, blocked)
         tostring(C.openWith));
 end
 
+M.spaceFree = function () return false; end   -- set by XIHQ: true while Space isn't the jump's
 M.enterForGame = function () return false; end   -- set by XIHQ: true while Enter belongs to the game
 
 -- An Enter that closed something (an event's last line, a game menu, a text box of XIHQ's) never opens the
@@ -398,7 +399,7 @@ local VK_V, VK_C, DIK_V = 0x56, 0x43, 0x2F;
 
 -- What a key opens the input line with ('' or '/'), or nil when it doesn't.
 local function opener(isSpace, isSlash, isEnter)
-    if isSpace and S.open_space then return ''; end
+    if isSpace and (S.open_space or M.spaceFree()) then return ''; end
     if isSlash and S.open_slash then return '/'; end
     if isEnter and S.open_enter and not M.enterForGame() then
         local back, why = M.enterHeldBack();
@@ -1612,7 +1613,7 @@ end
 local function hint()
     if C.typing then return ''; end
     if S.open_enter then return 'Enter to chat'; end
-    if S.open_space then return 'Space to chat'; end
+    if S.open_space or M.spaceFree() then return 'Space to chat'; end
     if S.open_slash then return '/ to type a command'; end
     return '';
 end

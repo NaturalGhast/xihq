@@ -250,7 +250,7 @@ local function quests(dl, x, y, w, h)
         local cy = W.headingAt(ldl, lx, ly, lww, 'Areas', 'shield');
         for n, a in ipairs(journal.AREAS) do
             local q = journal.quests(a);
-            local count = q.known and ('%d / %d'):format(#q.current, #q.done) or nil;
+            local count = q.known and tostring(V.done == 2 and #q.done or #q.current) or nil;   -- the tab's count
             if listRow(ldl, '##qa' .. n, lx, cy, lww, a.name, V.area == n, nil, count) then V.area = n; end
             cy = cy + ROW * s;
         end

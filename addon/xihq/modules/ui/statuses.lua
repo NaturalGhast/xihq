@@ -364,10 +364,26 @@ function M.mine(opts)
 end
 
 ---What XIHQ sees of everyone's statuses, for /xihq statuscheck (to find why one is missing): lines of text.
-function M.check()
+function M.check(ask)
     local lines = {};
     local function say(t) lines[#lines + 1] = t; end
     local game = require('modules.ui.game');
+    for _, id in ipairs(ask or {}) do
+        local okI, icon = pcall(function () return AshitaCore:GetResourceManager():GetStatusIconById(id); end);
+        local sum = '?';   -- a checksum of the picture: two statuses with the same one share a picture
+        if okI and icon then
+            local okS, s = pcall(function ()
+                local ffi = require('ffi');
+                local bytes = ffi.cast('const uint8_t*', icon.Bitmap);
+                local h = 5381;
+                for i = 0, (icon.ImageSize or 0) - 1 do h = (h * 33 + bytes[i]) % 4294967296; end
+                return ('%08X'):format(h);
+            end);
+            if okS then sum = s; end
+        end
+        say(('Status %d: name "%s", description "%s", icon %s, picture %s'):format(id, game.buffName(id), game.buffDesc(id),
+            (okI and icon) and ('%d bytes, id %s'):format(icon.ImageSize or 0, tostring(icon.Id)) or 'none', sum));
+    end
     local ok, err = pcall(function ()
         local p = AshitaCore:GetMemoryManager():GetPlayer();
         for _, fn in ipairs({ 'GetBuffs', 'GetStatusIcons' }) do

@@ -667,6 +667,9 @@ function M.setInputMode(v)
     if not M.S or not (v == 'mouse' or v == 'pad') then return false; end
     local was = rawget(M.S, 'input_mode');
     M.S.input_mode = v;
+    -- Gamepad mode chosen (the Settings switch, its key, the prompt) turns the controller on: left off
+    -- (/xihq pad off), the pad stayed ignored in Gamepad mode (no zoom, no auto-run from standing).
+    if v == 'pad' and rawget(M.S, 'enabled') == false then M.S.enabled = true; end
     if M.save then pcall(M.save); end
     if was ~= v then M.modeChanged(v); end
     return true;

@@ -17,7 +17,8 @@
 * its own controls on a Ctrl/Alt/Shift bind it sees the control's key alone.
 *
 * Each control has two keys, both live: Primary (S.binds, as ever) and Secondary (S.binds2, none to start). A key
-* is on one slot of one control at a time: putting it on another takes it from the first.
+* is on one slot of one control at a time: putting it on another control takes it from the first (on this control's
+* other slot it stays where it is).
 *
 * "always" controls (XIHQ on / off) work while XIHQ's keys are off too, menus and events included.
 *
@@ -84,6 +85,8 @@ M.ACTIONS = {
     { id = 'target_p4',    group = 'Targeting', label = 'Target party member 4', own = true, key = 0x3E },
     { id = 'target_p5',    group = 'Targeting', label = 'Target party member 5', own = true, key = 0x3F },
     { id = 'target_p6',    group = 'Targeting', label = 'Target party member 6', own = true, key = 0x40 },
+    -- Check (consider) the target: the game's own /check <t>. Ctrl+C
+    { id = 'check',        group = 'Targeting', label = 'Check target',         own = true, key = dik.CTRL + 0x2E },
 
     { id = 'menu',         group = 'Menus',    label = 'System menu',           native = { 0x0C }, own = 'dynamic' },
     { id = 'input_mode',   group = 'Menus',    label = 'Toggle gamepad / mouse mode', own = true, key = 0 },
@@ -194,6 +197,45 @@ end
 M.SLOTS = 2;   -- Primary and Secondary
 local TABLE = { 'binds', 'binds2' };
 
+---Whether v is a key a control can be on: 0 (none), or a key 1-255 with Shift / Ctrl / Alt bits over it.
+function M.validKey(v)
+    if type(v) ~= 'number' or v ~= v or v < 0 or v > 0x7FF or v ~= math.floor(v) then return false; end
+    return v == 0 or v % 256 ~= 0;
+end
+
+---Saved keys made safe (settings edited by hand, or written by an older or broken build): a number saved as text
+---read as the number; anything else not a key dropped (the control back on its default); a table that isn't one
+---replaced. Says in the log what it dropped.
+function M.clean(s)
+    if type(s) ~= 'table' then return; end
+    for _, name in ipairs(TABLE) do
+        local t = rawget(s, name);
+        if t ~= nil and type(t) ~= 'table' then
+            debug.log('keys: saved %s is not a list (%s): cleared', name, tostring(t));
+            t = {};
+            s[name] = t;
+        end
+        if t then
+            local fix = {};
+            for id, v in pairs(t) do
+                local n = tonumber(v);
+                if type(id) ~= 'string' then   -- (not a control's name; a name not known now is kept)
+                    fix[#fix + 1] = { id, nil, v };
+                elseif type(v) ~= 'number' and n and M.validKey(n) then
+                    fix[#fix + 1] = { id, n, v };
+                elseif not M.validKey(type(v) == 'number' and v or nil) then
+                    fix[#fix + 1] = { id, nil, v };
+                end
+            end
+            for _, f in ipairs(fix) do
+                t[f[1]] = f[2];
+                debug.log('keys: saved %s.%s = %s %s', name, tostring(f[1]), tostring(f[3]),
+                    f[2] and ('read as ' .. f[2]) or 'is not a key: dropped');
+            end
+        end
+    end
+end
+
 ---Your keys for a slot (S.binds, S.binds2), made if missing.
 local function slotTable(slot)
     local name = TABLE[slot] or 'binds';
@@ -266,6 +308,7 @@ end
 -- ---------------------------------------------------------------- the rewrite
 
 local map = {};        -- { key = bind, base = its key, mods = its modifiers, action = a, own = XIHQ's }
+local fullNow = false;   -- the game's Full keyboard at the last rebuild (M.fullKeyboard)
 local chatOwn;         -- XIHQ's chat and windows on at the last rebuild (its Chat controls in the map)
 local managed = {};    -- keys whose byte XIHQ writes (plain binds' and the game's own)
 M.changed = {};        -- keys whose meaning changed (their window/buffered events are kept from the game)
@@ -324,6 +367,7 @@ function M.rebuild()
     for _, a in ipairs(M.ACTIONS) do
         for _, g in ipairs(a.native or a.steer or {}) do managed[g] = true; end
         local first;
+        if a.id == 'jump' and M.jumpOn() == false then goto next; end   -- (jump off: Space is chat's or the game's)
         if a.chat and not chatOwn then goto next; end   -- (XIHQ's chat off: its keys the game's)
         for slot = 1, M.SLOTS do
             local k = M.keyFor(a.id, slot);
@@ -365,6 +409,12 @@ function M.rebuild()
         for g in pairs(out) do if g ~= k then same = false; end end
         if not same then M.changed[k] = true; end
     end
+    -- the Full keyboard: these are letters to the game (typed in its chat): their presses kept from it
+    local okF, full = pcall(M.fullKeyboard);
+    fullNow = okF and full == true;
+    if fullNow then
+        for k in pairs(M.fullKeys()) do if managed[k] then M.changed[k] = true; end end
+    end
 end
 
 M.turnAxis = 0;
@@ -373,10 +423,17 @@ M.lockedOn = function () return false; end   -- set by XIHQ: true while the game
 M.bypass = function () return false; end     -- set by XIHQ: true while a menu or an event has the keys
 
 -- Binds with modifiers (Ctrl/Alt/Shift) whose key is down with exactly those held. only: a filter.
+-- True while one of XIHQ's text boxes has the keyboard: Ctrl+C, V, X, A, Z are its editing keys, not binds.
+local function inTextBox()
+    if M.typing() == true then return true; end   -- (the game's chat line too)
+    local ok, io = pcall(M.imguiIO);
+    return ok and io ~= nil and io.WantTextInput == true;
+end
 local function comboHits(p, held, only)
     local hits = {};
     for _, m in ipairs(map) do
         if m.mods ~= 0 and m.mods == held and p[m.base] >= 0x80 and (not only or only(m)) then
+            if m.action.id == 'check' and inTextBox() then return {}; end
             hits[#hits + 1] = m;
         end
     end
@@ -397,6 +454,43 @@ M.typing = function () return false; end      -- set by XIHQ: true while the gam
 -- read from your character's settings, not taken as the defaults above, so a key you moved in the game's settings
 -- (the main menu from - to R) is the one XIHQ presses for that control, and the one it keeps from the game.
 M.gameKeys = function () return nil; end   -- set by XIHQ: gamekeys.load (nil and why: the defaults)
+-- The game's Full keyboard (its Keyboard Size setting): its controls are on the number pad and the arrows, and the
+-- letters that are its controls on the Compact sizes type in its chat. XIHQ works with the Compact keys throughout
+-- (the camera reads them after this module); M.toFull turns them into Full's last of all. Checked in game 2026-12-11,
+-- but for the lock's.
+M.fullKeyboard = function () return false; end   -- set by XIHQ: true on the Full keyboard
+M.FULL = {
+    forward = 0x48, back = 0x50, left = 0x4B, right = 0x4D,              -- Num 8 2 4 6
+    cam_up = 0xC8, cam_down = 0xD0, cam_left = 0xCB, cam_right = 0xCD,   -- the arrows
+    zoom_in = 0x49, zoom_out = 0x51, view = 0x4C,                        -- Num 9 3, Num 5
+    walk = 0xB5, lock = 0x37,                                            -- Num /, Num *
+};
+
+---{ [the game's Compact key] = its Full key } for its controls.
+function M.fullKeys()
+    local out = {};
+    for id, full in pairs(M.FULL) do
+        local a = M.byId[id];
+        local k = a.native and a.native[1];
+        if k then out[k] = full; end
+    end
+    return out;
+end
+
+---key_state, after everything that reads or writes the game's keys: on the Full keyboard, what XIHQ presses for the
+---game becomes the Full keys. Not while XIHQ's keys stand aside (off, a menu, an event, Ctrl or Alt held, typing).
+function M.toFull(e)
+    if not fullNow or not M.writing or not e.data_raw then return; end
+    local p = ffi.cast('uint8_t*', e.data_raw);
+    local press = {};
+    for k, full in pairs(M.fullKeys()) do
+        if p[k] >= 0x80 then press[full] = true; p[k] = 0; end
+    end
+    for k in pairs(press) do p[k] = 0x80; end
+end
+M.writing = false;   -- this poll's keys are XIHQ's remap (M.toFull)
+
+M.jumpOn = function () return true; end   -- set by XIHQ: false when the jump is turned off (its key then goes unbound)
 M.chatOn = function () return false; end   -- set by XIHQ: true while XIHQ's chat stands in for the game's log
 M.gameMenu = function () return ''; end    -- set by XIHQ: the game's menu with the focus (gamestate.menu)
 M.now = os.clock;
@@ -620,7 +714,7 @@ end
 
 ---key_state: rewrites the key state the game reads.
 function M.key_state(e)
-    M.turnAxis, M.strafing = 0, false;
+    M.turnAxis, M.strafing, M.writing = 0, false, false;
     if not e.data_raw or not S then return; end
     local p = ffi.cast('uint8_t*', e.data_raw);
     -- a key being picked (or the picked one still held): XIHQ handled this poll first (M.pickState), or does it here
@@ -629,6 +723,8 @@ function M.key_state(e)
     local held = dik.held(p);
     M.heldMods = held;
     if chatOwn ~= nil and chatOwn ~= (M.chatOn() == true and M.windowsOn() == true) then M.rebuild(); end
+    local okF, full = pcall(M.fullKeyboard);
+    if (okF and full == true) ~= fullNow then M.rebuild(); end   -- the game's Keyboard Size changed
     M.modHeld = held >= dik.CTRL;   -- Ctrl or Alt
     local okW, errW = pcall(M.watchMenus);
     if not okW then debug.log('keys: watching the game\'s windows: %s', tostring(errW)); end
@@ -662,6 +758,7 @@ function M.key_state(e)
             for _, m in ipairs(shortcuts(p, held, true)) do combos[#combos + 1] = m; end
         end
         if game then clearMods(p); end
+        M.writing = game;
         local out = outputs(combos, false);
         for g in pairs(out) do p[g] = 0x80; end
         applyTaps(p);
@@ -705,6 +802,7 @@ function M.key_state(e)
         if p[k] >= 0x80 and not out[k] and M.menuKeyKept(k) then p[k] = 0; end
     end
     M.turnAxis = turn;
+    M.writing = true;
     M.strafing = out[dik.LSHIFT] == true;
     applyTaps(p);
     fireOwn(hits, shift, stillDown);
@@ -724,7 +822,8 @@ local function comboEvent(ch, base, down, free)
         local held = M.heldMods or 0;
         if held == 0 then return false; end
         for _, m in ipairs(map) do
-            if m.mods ~= 0 and m.base == base and m.mods == held and (free or m.action.always) then
+            if m.mods ~= 0 and m.base == base and m.mods == held and (free or m.action.always)
+                and not (m.action.id == 'check' and inTextBox()) then
                 comboUps[ch][base] = true;
                 return true;
             end
@@ -1004,10 +1103,21 @@ end
 
 M.bound = function () end   -- set by XIHQ: (id, key, slot) once you put a control on a key (Confirm: confirmask.bound)
 
----Puts a control on a key (0: none) in a slot (1: Primary, 2: Secondary); whatever else was on that key loses it
----(another control's slot, or this one's other slot).
+---Puts a control on a key (0: none) in a slot (1: Primary, 2: Secondary); another control on that key loses it. A
+---key already on this control's other slot stays there (nothing changes; the note says so).
 function M.assign(id, key, slot)
     slot = (slot == 2) and 2 or 1;
+    if not M.validKey(key) or not M.byId[id] then
+        M.captureNote = 'Not a key: kept as it was.';
+        return;
+    end
+    -- already this control's on its other slot: left there (taking it emptied that slot, which read as lost)
+    local other = 3 - slot;
+    if key ~= 0 and M.keyFor(id, other) == key then
+        M.captureNote = ('%s is already on %s (%s).'):format(M.byId[id].label, dik.name(key),
+            other == 1 and 'Primary' or 'Secondary');
+        return;
+    end
     local moved;
     if key ~= 0 then
         for _, a in ipairs(M.ACTIONS) do
@@ -1026,11 +1136,11 @@ function M.assign(id, key, slot)
     if M.saved then M.saved(); end
 end
 
----A control back on its default keys (both slots).
-function M.unbind(id)
-    for _, name in ipairs(TABLE) do
+---A control back on its default keys: one slot (1 Primary, 2 Secondary: none), or both with no slot.
+function M.unbind(id, slot)
+    for i, name in ipairs(TABLE) do
         local t = S and rawget(S, name);
-        if type(t) == 'table' then t[id] = nil; end
+        if type(t) == 'table' and (slot == nil or slot == i) then t[id] = nil; end
     end
     M.captureNote = nil;
     M.rebuild();
@@ -1083,12 +1193,14 @@ end
 
 function M.init(settings, saveFn)
     S, M.saved = settings, saveFn;
+    M.clean(S);
     S.binds = S.binds or {};
     M.rebuild();
 end
 
 function M.settingsChanged(settings)
     S = settings;
+    M.clean(S);
     S.binds = S.binds or {};
     M.capturing = nil;
     M.rebuild();

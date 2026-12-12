@@ -136,6 +136,10 @@ local function itemMenu(it, worn)
         local can = mover.canSplit(it);
         list[#list + 1] = { 'Split...', function () require('modules.ui.windows.movecount').askSplit(it); end, not can };
     end
+    if not worn then   -- Drop: greyed where the game won't (modules/ui/dropitem)
+        local can = require('modules.ui.dropitem').can(it);
+        list[#list + 1] = { 'Drop...', function () require('modules.ui.windows.movecount').askDrop(it); end, not can };
+    end
     -- gamepad mode: onto the cross hotbar, as Actions does it (the Hotbar Palette); what can be used or worn.
     -- With the mouse it is dragged onto a hotbar, so no row.
     local okP, padm = pcall(require, 'modules.pad.init');

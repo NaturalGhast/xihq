@@ -1,5 +1,5 @@
 --[[
-* XIHQ - what a macro's lines mean, and running them (docs/hotbars.md#macros, docs/macros-design.md).
+* XIHQ - what a macro's lines mean, and running them (docs/hotbars.md#macros).
 *
 *   lines        any line is sent as typed ('!squad attack', a server's command, too), except XIHQ's own: /wait, /call, /slot, /if /elif /else /end,
 *                /first, /gear, /stop. A line may end with <wait N>.

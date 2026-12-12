@@ -180,6 +180,7 @@ function M.settingsChanged(settings)
     settings.macros = settings.macros or {};
     settings.macro_folders = settings.macro_folders or {};
     require('modules.ui.game').S = settings;
+    pcall(require('modules.ui.windows.macroedit').reset);   -- the macro being edited was the last character's
     require('modules.ui.zoning').S = settings;
     require('modules.ui.windows.loot').S = settings;
     ptradeOn(settings);
@@ -191,6 +192,7 @@ end
 
 ---Unloading: a trade going on is canceled.
 function M.unload()
+    pcall(require('modules.ui.windows.macroedit').flush);   -- a macro being typed: written
     pcall(require('modules.ui.cursor').unload);   -- Windows' cursor back
     pcall(require('modules.ui.ptrade').unload);
     pcall(require('modules.ui.bazaar').leave);
@@ -518,6 +520,10 @@ end
 
 function M.draw(scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
+    -- a macro being typed: written once the typing pauses, at once as a zone change starts
+    pcall(function ()
+        require('modules.ui.windows.macroedit').tick(require('modules.ui.zoning').zoning());
+    end);
     pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
     pcall(require('modules.ui.currency').tick); -- saves the currencies the server sent
     pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting

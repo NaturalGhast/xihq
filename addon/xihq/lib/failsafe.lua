@@ -24,6 +24,7 @@ local M = {
     offAt = {},     -- file:line -> why (a closure made anew each frame is off by where it is)
     offN = 0,
     tripped = false,
+    stopped = false,  -- unloading: handlers must stop at once
     core = {},      -- function -> true: losing it leaves the screen without XIHQ (M.markCore)
 };
 
@@ -37,12 +38,29 @@ local function popped(d, ...)
     return ...;
 end
 
+-- (M.mem set) as popped, and a call that grew Lua's heap by mem.JUMP or more is told to it (lib/memwatch)
+local function measured(d, f, mem, before, ...)
+    depth = d - 1;
+    if before then
+        local okN, now = raw(mem.count);
+        if okN and now and now - before >= mem.JUMP then raw(mem.grew, M.where(f), now - before); end
+    end
+    return ...;
+end
+
+M.mem = nil;   -- lib/memwatch (set by xihq.lua): each tracked call's growth of the heap
+
 ---pcall, tracked: the chain of parts being run, left as it was if a crash ends them.
 function M.pcall(f, ...)
     if M.offN > 0 and (M.off[f] or M.offAt[M.where(f)]) then return false, 'turned off after a crash'; end
     local d = depth + 1;
     depth = d;
     stack[d] = f;
+    local mem = M.mem;
+    if mem then
+        local okB, before = raw(mem.count);
+        return measured(d, f, mem, okB and before or nil, raw(f, ...));
+    end
     return popped(d, raw(f, ...));
 end
 
@@ -57,7 +75,8 @@ function M.where(f)
     if type(f) ~= 'function' then return tostring(f); end
     local ok, info = raw(debug.getinfo, f, 'S');
     if not ok or not info then return '?'; end
-    local src = tostring(info.short_src or info.source or '?'):gsub('^@', '');
+    -- (Ashita's paths double some separators: addons\xihq\\xihq.lua)
+    local src = tostring(info.short_src or info.source or '?'):gsub('^@', ''):gsub('([\\/])[\\/]+', '%1');
     src = src:match('([^\\/]+[\\/][^\\/]+)$') or src;
     return ('%s:%d'):format(src, tonumber(info.linedefined) or 0);
 end
@@ -138,10 +157,33 @@ function M.check()
     return nil;
 end
 
+---All of XIHQ off now, as after a crash (lib/memwatch: Lua's memory about to run out). Returns 'tripped'.
+function M.trip(why)
+    if M.tripped then return 'tripped'; end
+    M.tripped = true;
+    depth, openAt, M.good = 0, nil, 0;
+    pcall(M.onTrip, why);
+    return 'tripped';
+end
+
+---Unloading starts: handlers must stop at once.
+function M.stop()
+    M.stopped = true;
+end
+
+---Wrap an event handler: it stops running when XIHQ is tripped or unloading.
+function M.guard(ev, fn)
+    if ev == 'unload' or ev == 'command' or type(fn) ~= 'function' then return fn; end
+    return function (...)
+        if M.tripped or M.stopped then return; end
+        return fn(...);
+    end;
+end
+
 ---Tests.
 function M.clear()
     M.off, M.offAt, M.offN, M.tripped, M.core, openAt, depth = {}, {}, 0, false, {}, nil, 0;
-    M.good, M.gate = 0, false;
+    M.good, M.gate, M.stopped = 0, false, false;
 end
 
 return M;

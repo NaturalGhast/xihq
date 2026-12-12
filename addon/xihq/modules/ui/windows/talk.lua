@@ -355,12 +355,67 @@ function M.hideNative(on, log, extra)
     M.hider.arrow(on);
     -- the compass isn't a menu: it has its own switch (its menu names stand for it in extra)
     M.hider.compass(extra ~= nil and extra[M.COMPASS] == true);
+    -- the macro palettes: skipped by their names too, from the frame they open to the last of their closing
+    if M.hider.palettes then M.hider.palettes(M.palettesHidden(extra)); end
+    if debug.on then pcall(M.notePalettes, seen, hidden, extra); else M.paletteSaid = {}; end
     if debug.on then
         local list = table.concat(names, ', ');
         if list ~= M.lastMenus then
             M.lastMenus = list;
             debug.log('talk: game menus open: %s (%d not drawn)', list == '' and 'none' or list, #hide);
         end
+    end
+end
+
+-- The game's macro palettes (Ctrl / Alt held), for the debug log: each one that opens is said to be hidden, or
+-- drawn and why (a player's "Alt still shows the macro palette", 2026-12-11, came with a log that had none).
+M.paletteSaid = {};   -- palette name -> what was last said of it while it is open
+M.byNameSaid = nil;   -- the hider's by-name count when last said
+
+---Whether the macro palettes are to be kept from drawing (extra, nativeHidden's, names them all).
+function M.palettesHidden(extra)
+    if not extra then return false; end
+    for n in pairs(gamestate.PALETTES or {}) do if not extra[n] then return false; end end
+    return next(gamestate.PALETTES or {}) ~= nil;
+end
+---seen: the open menus ({ entry, name }); hidden: entry -> true for those sent to the hider; extra: nativeHidden's.
+function M.notePalettes(seen, hidden, extra)
+    local pal = gamestate.PALETTES or {};
+    local now = {};
+    for _, m in ipairs(seen) do
+        if pal[m.name] then
+            local why;
+            if hidden[m.entry] then
+                local okW, w = pcall(M.hider.whyDrawn or function () return nil; end, m.entry);
+                why = okW and w or nil;
+            elseif extra == nil then
+                why = 'XI:HQ off (classic mode), or the title screen';
+            elseif not extra[m.name] then
+                why = 'not asked to be hidden ("Show the game\'s own HUD" on?)';
+            else
+                why = ('more than %d menus to hide'):format(M.hider.slots or 0);
+            end
+            local said = why and ('DRAWN: ' .. why) or 'not drawn';
+            now[m.name] = said;
+            if M.paletteSaid[m.name] ~= said then
+                -- (and its name where the hider's stub reads it, which must be the same 8 letters)
+                local okR, raw = pcall(function ()
+                    local h = M.hider;
+                    return h.readString(h.read32(m.entry + 4) + h.NAME_AT, 8);
+                end);
+                debug.log('talk: macro palette %s open: %s%s', m.name, said,
+                    (okR and type(raw) == 'string' and raw ~= m.name) and (' (its name at +4E reads "%s")'):format(raw) or '');
+            end
+        end
+    end
+    M.paletteSaid = now;
+    -- frames of a palette the list didn't have (its first, its closing), skipped by its name (lib/nativehide)
+    local okN, n = pcall(M.hider.byName or function () return nil; end);
+    if okN and type(n) == 'number' then
+        if M.byNameSaid and n > M.byNameSaid then
+            debug.log('talk: macro palette kept from drawing by its name %d more time(s) (%d in all)', n - M.byNameSaid, n);
+        end
+        M.byNameSaid = n;
     end
 end
 

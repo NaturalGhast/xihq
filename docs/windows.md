@@ -214,7 +214,8 @@ Zone Changes**, or with `/xihq zone`. See [Commands](commands.md).
 **J** opens it. Each page has a list on the left and the one you picked on the right.
 
 - **Quests**: pick an area, then **Current** or **Complete**, then a quest. You see its area, its status, and
-  the client and summary from the game's own quest log.
+  the client and summary from the game's own quest log. The number beside each area counts the tab you're on.
+  Only quests in the game's own log are listed.
 - **Missions**: your current mission in each storyline: your nation, Rise of the Zilart, Chains of
   Promathia, Treasures of Aht Urhgan, Wings of the Goddess, the three add-on scenarios, Seekers of Adoulin and
   Rhapsodies of Vana'diel. You see its mission orders. For Promathia, Adoulin and Rhapsodies you also see

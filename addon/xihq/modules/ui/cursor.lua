@@ -1057,11 +1057,12 @@ function M.unload()
     M.apply();   -- now, whatever the thread: no mouse message comes after
     pcall(M.normalize);   -- and whole, whatever left it hidden (the arrow if it has no shape)
     -- Ashita unloads on its command thread: all the above reached that thread's count and shape, not the window's.
-    -- The same done there, at the window's next message, by a native hook that outlives XIHQ (lib/cursorback).
+    -- The same done there, at the window's next message, by a one-shot window procedure of native code that outlives
+    -- XIHQ (lib/cursorback).
     local okT, same = pcall(M.sys.windowThread);
     if not (okT and same) then
         local okR, done, why = pcall(M.sys.restoreOnWindowThread);
-        debug.log("cursor: unload off the window's thread: %s", (okR and done) and "given back there by a one-shot hook"
+        debug.log("cursor: unload off the window's thread: %s", (okR and done) and "given back there at its next message"
             or ('NOT given back there (%s)'):format(tostring(okR and why or done)));
     end
 end

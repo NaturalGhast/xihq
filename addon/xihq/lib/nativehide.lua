@@ -115,38 +115,78 @@ local function miss(what, fmt, ...)
 end
 
 ---The few bytes the menu draw calls: menus in the list are skipped. Layout (base = stub):
----  +0 'XIFH', +4 the original 5 bytes, +12 the list (M.slots addresses), then the code; +ALIVE_AT a count.
----The count: each call takes one; at 0 nothing is skipped. XIHQ sets it each frame it draws (M.beat), so a
+---  +0 'XIFH', +4 the original 5 bytes, +12 the list (M.slots addresses), then the code; +PALS_AT a switch,
+---  +BYNAME_AT a count, +ALIVE_AT a count.
+---The alive count: each call takes one; at 0 nothing is skipped. XIHQ sets it each frame it draws (M.beat), so a
 ---XIHQ that stops (a crash, an unload that never ran) gives the game its menus back by itself.
-M.ALIVE_AT, M.ALIVE = 252, 600;
+---The switch: while set, the macro palettes Ctrl / Alt bring up (their names: M.PALETTE_NAMES) are skipped too, by
+---their names, from their first frame. The list only has a menu from the frame after XIHQ saw it open (XIHQ reads
+---the open menus at Present, after the game drew them), and not while it closes: the palette flashed for a frame as
+---Alt was pressed (a player, 2026-12-11). Each such skip adds one to the by-name count (for the debug log).
+---Code from code: [alive check] [the list's compares, je hide] [jmp names] hide: [drop the return, jmp to the end]
+---names: [the switch, the name's two halves, je byname] pass: [the replaced bytes, ret] byname: [count, jmp hide].
+M.SIZE = 512;
+M.PALS_AT, M.BYNAME_AT, M.ALIVE_AT, M.ALIVE = 496, 500, 508, 600;
+M.NAME_AT = 0x4E;   -- a menu's name in its resource ([menu + 4]): "menu    mcr2long" from +0x46, so its own 8 from here
+M.PALETTE_NAMES = { 'mcr1long', 'mcr2long', 'mcr1pall', 'mcr2pall' };
 function M.stub(base, orig, skipTo)
     local list = base + 12;
     local code = list + 4 * M.slots;
-    local alive = base + M.ALIVE_AT;
-    local out = {};
-    local n = 0;
+    local alive, pals, byname = base + M.ALIVE_AT, base + M.PALS_AT, base + M.BYNAME_AT;
+    local out, n, at, fix = {}, 0, {}, {};
     local function emit(s) out[#out + 1] = s; n = n + #s; end
+    local function label(name) at[name] = n; end
+    local function j8(op, to) emit(op .. '\0'); fix[#fix + 1] = { n, to, 1 }; end      -- short jump to a label
+    local function j32(op, to) emit(op .. '\0\0\0\0'); fix[#fix + 1] = { n, to, 4 }; end
     emit('\x83\x3D' .. le(alive) .. '\x00');       -- cmp dword [alive], 0
-    emit('\x0F\x8E\0\0\0\0'); local jle = n;     -- jle pass (patched below)
+    j32('\x0F\x8E', 'pass');                      -- jle pass: nothing skipped
     emit('\xFF\x0D' .. le(alive));                -- dec dword [alive]
-    local jes = {};
+    label('slots');
     for i = 0, M.slots - 1 do
         emit('\x3B\x2D' .. le(list + 4 * i));   -- cmp ebp, [list + 4i]
-        emit('\x74\x00'); jes[#jes + 1] = n;    -- je hide (patched below)
+        j8('\x74', 'hide');                     -- je hide
     end
-    local pass = n;
-    emit(orig);                                 -- mov eax, [global] (the bytes the call replaced)
-    emit('\xC3');                               -- ret
-    local hide = n;
+    j8('\xEB', 'names');                        -- jmp names
+    label('hide');
     emit('\x83\xC4\x04');                       -- add esp, 4 (the call's return address)
     emit('\xE9' .. rel(code + n + 5, skipTo));  -- jmp to the end of the menu's drawing
-    local s = table.concat(out);
-    local b = { s:byte(1, -1) };
-    for _, at in ipairs(jes) do b[at] = hide - at; end
-    local d = pass - jle;
-    for i = 0, 3 do b[jle - 3 + i] = bit.band(bit.rshift(d, 8 * i), 0xFF); end
-    s = string.char(unpack(b));
-    return MARK .. orig .. '\0\0\0' .. string.rep('\0', 4 * M.slots) .. s, code;
+    label('names');
+    emit('\x83\x3D' .. le(pals) .. '\x00');       -- cmp dword [pals], 0
+    j8('\x74', 'pass');                           -- je pass: palettes not hidden now
+    emit('\x8B\x45\x04');                         -- mov eax, [ebp + 4] (the menu's resource; the replaced
+    emit('\x85\xC0');                             -- test eax, eax          bytes set eax again after)
+    j8('\x74', 'pass');                           -- je pass
+    local o = string.char(M.NAME_AT);
+    emit('\x81\x78' .. o .. 'mcr1');              -- cmp dword [eax + 4E], 'mcr1'
+    j8('\x74', 'kind');                           -- je kind
+    emit('\x81\x78' .. o .. 'mcr2');              -- cmp dword [eax + 4E], 'mcr2'
+    j8('\x75', 'pass');                           -- jne pass
+    label('kind');
+    local o2 = string.char(M.NAME_AT + 4);
+    emit('\x81\x78' .. o2 .. 'long');             -- cmp dword [eax + 52], 'long'
+    j8('\x74', 'byname');                         -- je byname
+    emit('\x81\x78' .. o2 .. 'pall');             -- cmp dword [eax + 52], 'pall'
+    j8('\x74', 'byname');                         -- je byname
+    label('pass');
+    emit(orig);                                   -- mov eax, [global] (the bytes the call replaced)
+    emit('\xC3');                                 -- ret
+    label('byname');
+    emit('\xFF\x05' .. le(byname));               -- inc dword [byname]
+    j8('\xEB', 'hide');                           -- jmp hide
+    local b = { table.concat(out):byte(1, -1) };
+    for _, f in ipairs(fix) do
+        local after, d = f[1], at[f[2]] - f[1];
+        if f[3] == 1 then
+            assert(d >= -128 and d <= 127, 'nativehide: short jump out of reach');
+            b[after] = bit.band(d, 0xFF);
+        else
+            for i = 0, 3 do b[after - 3 + i] = bit.band(bit.rshift(d, 8 * i), 0xFF); end
+        end
+    end
+    local s = string.char(unpack(b));
+    local head = MARK .. orig .. '\0\0\0' .. string.rep('\0', 4 * M.slots);
+    assert(#head + #s <= M.PALS_AT, 'nativehide: stub too long');
+    return head .. s, code, at;
 end
 
 local function setupDraw()
@@ -175,7 +215,7 @@ local function setupDraw()
         miss('menus', 'nativehide: menu draw not as expected (%02X)', first);
         return;
     end
-    local mem = M.alloc(256);
+    local mem = M.alloc(M.SIZE);
     if mem == nil then debug.log('nativehide: no memory for the stub'); return; end
     local base = addr(mem);
     local bytes, code = M.stub(base, orig, skipTo);
@@ -186,7 +226,8 @@ local function setupDraw()
         return;
     end
     M.draw = { hook = hook, orig = orig, mem = mem, list = ffi.cast('uint32_t*', base + 12),
-        alive = ffi.cast('int32_t*', base + M.ALIVE_AT) };
+        alive = ffi.cast('int32_t*', base + M.ALIVE_AT), pals = ffi.cast('int32_t*', base + M.PALS_AT),
+        byname = ffi.cast('int32_t*', base + M.BYNAME_AT) };
     debug.log('nativehide: menu draw hooked at %08X (skip to %08X)', hook, skipTo);
 end
 
@@ -330,6 +371,31 @@ function M.mute(entries, listed)
     debug.log('nativehide: choice sounds %s', off and 'off' or 'on');
 end
 
+---The macro palettes skipped by their names (M.stub) while on; off while XIHQ isn't drawing its own.
+function M.palettes(on)
+    local d = M.draw;
+    if not d or not d.pals then return; end
+    local v = (on and M.drawing()) and 1 or 0;
+    if d.pals[0] ~= v then d.pals[0] = v; end
+end
+
+---How many times a macro palette's drawing was skipped by its name (not by the list) since the hook was set.
+function M.byName()
+    local d = M.draw;
+    return d and d.byname and tonumber(d.byname[0]) or 0;
+end
+
+---Why a menu asked not to be drawn (its entry) is drawn now anyway; nil when it isn't drawn. For the debug log.
+function M.whyDrawn(entry)
+    if not M.drawing() then return 'XI:HQ not drawing its own (just loaded, or a frame failed)'; end
+    if not M.ready then return 'menu hiding not set up (safe mode, or not found in this game)'; end
+    local d = M.draw;
+    if not d then return 'the game\'s menu drawing not found'; end
+    if d.alive and d.alive[0] <= 0 then return 'hiding ran out (no frame of XI:HQ\'s since)'; end
+    for i = 0, M.slots - 1 do if d.list[i] == entry then return nil; end end
+    return 'not in the hide list';
+end
+
 ---Puts the game's code back as it was.
 ---Each frame XIHQ has drawn its own: the stub may skip menus for a while longer.
 function M.beat()
@@ -343,6 +409,7 @@ function M.lift()
     if d then
         for i = 0, M.slots - 1 do if d.list[i] ~= 0 then d.list[i] = 0; end end
         if d.alive then d.alive[0] = 0; end
+        if d.pals then d.pals[0] = 0; end
     end
     if M.arrowOff then pcall(M.arrow, false); end
     if M.compassOff then pcall(M.compass, false); end
@@ -356,6 +423,7 @@ function M.restore()
         pcall(function ()
             for i = 0, M.slots - 1 do d.list[i] = 0; end
             if d.alive then d.alive[0] = 0; end
+            if d.pals then d.pals[0] = 0; end
         end);
         local ok, back = pcall(M.writeCode, d.hook, d.orig);
         if ok and back then pcall(M.free, d.mem); end   -- (a stub that can't be unhooked stays, hiding nothing)

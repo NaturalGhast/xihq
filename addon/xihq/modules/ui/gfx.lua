@@ -30,6 +30,16 @@ local function getDevice()
     return device;
 end
 
+---The Direct3D device, from Ashita's d3d8 library or Ashita itself (nil: none yet).
+local function findDevice()
+    local dev = getDevice();
+    if dev == nil then
+        local okA, a = pcall(M.sys.device);
+        dev = okA and a or nil;
+    end
+    return dev;
+end
+
 local D3DX_FILTER_NONE = 1;
 M.FILTER_SMOOTH = 4;   -- D3DX_FILTER_TRIANGLE: the picture scaled to fill the texture, smoothly
 
@@ -39,11 +49,7 @@ M.FILTER_SMOOTH = 4;   -- D3DX_FILTER_TRIANGLE: the picture scaled to fill the t
 local function fromMemory(data, size, colorKey, filter, dim, dimH)
     if not okD3d then tell("no d3d8 library"); return nil; end
     if data == nil or size == nil or size <= 0 then return nil; end
-    local dev = getDevice();
-    if dev == nil then
-        local okA, a = pcall(M.sys.device);
-        dev = okA and a or nil;
-    end
+    local dev = findDevice();
     if dev == nil then tell('no Direct3D device from Ashita'); return nil; end
     local raw = ffi.new('IDirect3DTexture8*[1]');
     local ok, result = pcall(ffi.C.D3DXCreateTextureFromFileInMemoryEx, ffi.cast('IDirect3DDevice8*', dev), data, size,
@@ -68,6 +74,24 @@ M.retired = {};
 M.RETIRE_AFTER = 3;   -- seconds
 M.clock = os.clock;
 
+-- A picture asked for before there is a Direct3D device is asked for again, not kept as failed.
+M.DEVICE_RETRY = 1;   -- seconds between looks for one
+local noDeviceAt = nil;
+
+---Whether pictures can be tried now (looks for a device once a second while there is none).
+local function ready()
+    if not okD3d then return true; end   -- never any device: fromMemory says so, kept as failed
+    local now = M.clock();
+    if noDeviceAt and now - noDeviceAt < M.DEVICE_RETRY then return false; end
+    if findDevice() == nil then
+        noDeviceAt = now;
+        tell('no Direct3D device from Ashita');
+        return false;
+    end
+    noDeviceAt = nil;
+    return true;
+end
+
 local function prune()
     local r = M.retired;
     if #r == 0 or M.clock() - r[1].at < M.RETIRE_AFTER then return; end
@@ -90,12 +114,13 @@ function M.file(path)
     prune();
     local t = M.files[path];
     if t ~= nil then return t; end
+    if not ready() then return false; end
     t = false;
     local f = io.open(path, 'rb');
     if f then
         local data = f:read('*a');
         f:close();
-        if data and #data > 0 then t = fromMemory(data, #data) or false; end
+        if data and #data > 0 then t = M.fromMemory(data, #data) or false; end
     end
     if t then t.path = path; end
     M.files[path] = t;
@@ -128,12 +153,13 @@ function M.white(tex)
     local key = tex.path .. '|white';
     local t = M.files[key];
     if t ~= nil then return t; end
+    if not ready() then return false; end
     t = false;
     local f = io.open(tex.path, 'rb');
     if f then
         local data = f:read('*a');
         f:close();
-        local w = data and #data > 0 and fromMemory(data, #data) or nil;
+        local w = data and #data > 0 and M.fromMemory(data, #data) or nil;
         if w and M.whitenTexture(w.image) then t = w; end
     end
     M.files[key] = t;
@@ -159,11 +185,12 @@ function M.item(id)
     if not id or id == 0 or id == 65535 then return false; end
     local t = M.items[id];
     if t ~= nil then return t; end
+    if not ready() then return false; end
     t = false;
     local item = AshitaCore:GetResourceManager():GetItemById(id);
     if item and item.Bitmap and item.ImageSize and item.ImageSize > 0 then
         -- item icons are 32x32 bitmaps whose black is see-through
-        t = fromMemory(item.Bitmap, item.ImageSize, 0xFF000000, 3) or false;
+        t = M.fromMemory(item.Bitmap, item.ImageSize, 0xFF000000, 3) or false;
     end
     M.items[id] = t;
     return t;

@@ -206,14 +206,15 @@ function M.everything()
         end
     end
     local seen = {};
-    for idx = 0x200, 0x600 do
+    for idx = 0x200, 0x6FF do   -- job abilities and pet commands from 0x200, traits from 0x601 (id + 0x600)
         local ok, a = pcall(rm.GetAbilityById, rm, idx);
         local name = ok and a and text(a.Name) or '';
         if ok and a and name ~= '' and not seen[name] then
             if a.Type == 4 then
                 seen[name] = true;
-                out.traits[#out.traits + 1] = { kind = 'trait', id = a.Id, name = name, desc = text(a.Description) };
-            elseif a.Type ~= 3 then
+                out.traits[#out.traits + 1] = { kind = 'trait', id = a.Id, res = idx, tid = idx - 0x600, name = name,
+                    desc = text(a.Description) };
+            elseif a.Type ~= 3 and idx <= 0x600 then
                 local job = M.jobOf(name, a.Type, a.Id);
                 if job then
                     seen[name] = true;
@@ -243,15 +244,76 @@ function M.forget() all = nil; end
 
 -- ---------------------------------------------------------------- traits and mounts you have
 
-local function traitsKnown(list)
-    local p = AshitaCore:GetMemoryManager():GetPlayer();
-    local out = {};
-    if not p or not p.HasTrait then return out; end
-    for _, t in ipairs(list) do
-        local ok, has = pcall(p.HasTrait, p, t.id);
-        if ok and has == true then out[#out + 1] = t; end
+local ROMAN = { 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X' };
+
+---The job traits (lib/jobtraits: id -> job -> { rank, level }), read once; false if the file is missing.
+function M.jobTraits()
+    if M.jobTraitData == nil then
+        local ok, t = pcall(require, 'lib.jobtraits');
+        M.jobTraitData = ok and type(t) == 'table' and t or false;
     end
-    return out;
+    return M.jobTraitData;
+end
+
+-- a copy of a trait for a job, at the rank it has by level `lvl` (nil: the lowest rank, for the list of what you lack)
+local function traitFor(t, job, ranks, lvl)
+    local pick = nil;
+    for _, rl in ipairs(ranks) do
+        if lvl == nil then if not pick then pick = rl; end
+        elseif rl[2] <= lvl then pick = rl; end
+    end
+    if not pick then return nil; end
+    local c = {};
+    for k, v in pairs(t) do c[k] = v; end
+    c.job, c.level, c.rank = job, pick[2], pick[1];
+    if #ranks > 1 and pick[1] > 1 and not c.name:find('%s[IVX]+$') then c.name = c.name .. ' ' .. (ROMAN[pick[1]] or pick[1]); end
+    return c;
+end
+
+---What the game says you have: Player:HasTrait(0x600 + the trait's id), read from the list the server sent
+---(Merits and Blue Mage's set spells included, on any server). nil when this Ashita can't say.
+local function hasTrait(p, t)
+    if not p or not p.HasTrait then return nil; end
+    local ok, has = pcall(p.HasTrait, p, t.res or (0x600 + (t.tid or 0)));
+    if not ok then return nil; end
+    return has == true;
+end
+
+---The traits you have (the game's own list; the level table only gives a rank and level where it knows one),
+---and the rest with the job and level of the lowest one of your jobs gives (else any job's lowest): { have, others }.
+---Without the game's list (HasTrait missing), the main and support job's at their levels, by the table.
+local function traitsKnown(list, me)
+    local data = M.jobTraits() or {};
+    local have, others = {}, {};
+    local ok, p = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer(); end);
+    p = ok and p or nil;
+    local job, sub = me and me.job or 0, me and me.sub or 0;
+    for _, t in ipairs(list) do
+        local per = data[t.tid or -1];
+        local best = nil;
+        if per then
+            for _, js in ipairs({ { job, me and me.level }, { sub, me and me.subLevel } }) do
+                local j, lv = js[1], js[2];
+                if j and j > 0 and per[j] then
+                    local c = traitFor(t, j, per[j], lv or 0);
+                    if c and (not best or c.rank > best.rank) then best = c; end
+                end
+            end
+        end
+        local has = hasTrait(p, t);
+        if has == nil then has = best ~= nil; end
+        if has then
+            have[#have + 1] = best or t;   -- no rank or level when the table has none: the name alone
+        elseif per then
+            local low = nil;
+            for j, ranks in pairs(per) do
+                local c = traitFor(t, j, ranks, nil);
+                if c and (not low or c.level < low.level or (c.level == low.level and c.job < low.job)) then low = c; end
+            end
+            if low then others[#others + 1] = low; end
+        end
+    end
+    return have, others;
 end
 
 ---Your mounts (from the key items that let you call them), as commands; Chocobo with a chocobo license.
@@ -408,9 +470,13 @@ function M.tree(K, me, inactive)
     end
 
     -- Traits (to read: not used, not dragged)
-    local traits = traitsKnown(A.traits);
-    local tlist = merged(traits, A.traits, inactive);
-    sortByName(tlist);
+    local traits, lacking = traitsKnown(A.traits, me);
+    local tlist = merged(traits, lacking, inactive);
+    table.sort(tlist, function (a, b)
+        if (a.inactive or false) ~= (b.inactive or false) then return not a.inactive; end
+        if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) < (b.level or 0); end
+        return a.name < b.name;
+    end);
     local t = { id = 'traits', label = 'Traits', list = tlist, active = #traits > 0 };
     if show(t) then out[#out + 1] = t; end
 

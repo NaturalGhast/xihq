@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.5.3';
+addon.version = '0.9.5.4';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
@@ -35,20 +35,21 @@ local config   = require('modules.config');
 local debug    = require('lib.debug');
 local beat     = require('lib.beat');   -- /xihq debug beat: each part's name as it starts, for a hang
 -- a part that crashes the game's frame (an address this game build or setup doesn't have): that part off, or all of
--- XIHQ with the game's own UI back (lib/failsafe). Every event but unload and command steps aside once it has.
+-- XIHQ with the game's own UI back (lib/failsafe). Every event but unload and command steps aside once it has, and
+-- once the unload has begun (failsafe.stop): Ashita unloads on its own thread while the game's goes on drawing, and a
+-- frame after it hid the cursor the unload had given back (XI Forever and retail, 2026-12-11).
 local failsafe = require('lib.failsafe');
 failsafe.install();
 failsafe.gate = true;   -- nothing of the game's hidden until XIHQ draws its own
 failsafe.markOf = function () return beat.frameMark; end
+-- Lua's memory (lib/memwatch): a part that grows it a lot in one call is logged; near the end of it, XIHQ stops
+-- rather than LuaJIT running out halfway through a frame (that takes the game's Present down with it)
+local memwatch = require('lib.memwatch');
+memwatch.sys.log = function (fmt, ...) require('lib.safemode').log(fmt, ...); end
+failsafe.mem = memwatch;
 do
     local reg = ashita.events.register;
-    ashita.events.register = function (ev, name, fn)
-        if ev == 'unload' or ev == 'command' or type(fn) ~= 'function' then return reg(ev, name, fn); end
-        return reg(ev, name, function (...)
-            if failsafe.tripped then return; end
-            return fn(...);
-        end);
-    end
+    ashita.events.register = function (ev, name, fn) return reg(ev, name, failsafe.guard(ev, fn)); end
 end
 local jumpprobe = require('modules.jump.probe');
 local jump     = require('modules.jump.init');
@@ -114,6 +115,7 @@ local defaults = T{
         version      = 1,       -- settings layout (camera.init brings older ones up to date)
     },
     jump = T{   -- (the jump's height, timing and landing are designer-tuned in modules/jump, not settings)
+        enabled      = true,    -- Space jumps (off: no jump, and Space opens the chat line)
         emote_anim   = true,    -- jumps play the game's /jump emote too (standing only; its hop held in place)
         emote_set    = false,   -- emote_anim was chosen (/xihq jump emote on|off): an old default off is not
     },
@@ -375,6 +377,10 @@ ashita.events.register('load', 'xihq_load', function ()
     -- the game's own key assignment (its Keyboard settings, your character's): its controls', menu's and log's keys
     keys.gameKeys = require('modules.keys.gamekeys').load;
     keys.gameMenu = function () return gamestate.menu(); end
+    -- the game's Full keyboard: its Keyboard Size setting (66: 0 Full, 1 and 2 Compact), read as it is now
+    keys.fullKeyboard = function ()
+        return gamestate.loggedIn() and require('modules.ui.gameconfig').get(66) == 0;
+    end
     keys.chatOn = function () return xui.settings.chat.enabled == true; end
     keys.init(xui.settings.keys, save);
     -- Keyboard turning goes through the camera; the right button makes Turn strafe instead. With mouselook
@@ -382,6 +388,7 @@ ashita.events.register('load', 'xihq_load', function ()
     camera.turnInput = function ()
         return keys.turnAxis * math.rad(xui.settings.keys.turn_rate or 180);
     end
+    camera.runSteerRate = function () return math.rad(xui.settings.keys.turn_rate or 180); end   -- A / D in auto-run
     keys.steering = function () return camera.steering() or not camera.on(); end
     keys.lockedOn = function () return (lock.locked()); end   -- locked on (both flags), Turn strafes round the target
     keys.physical = require('lib.keypass').physical;   -- an own key held counts once (keys.fireOwn)
@@ -393,6 +400,11 @@ ashita.events.register('load', 'xihq_load', function ()
     lock.sys.disengage = function () AshitaCore:GetChatManager():QueueCommand(1, '/attackoff'); end
     lock.allowed = function () return camera.on(); end   -- camera mode (modules/unsupported) and mouselook
     camera.strafing = function () return keys.strafing == true; end
+    -- the game's camera keys as its own key settings have them (what both your keys for a camera control press)
+    camera.cameraKeys = function ()
+        local b = keys.byId;
+        return { up = b.cam_up.native, down = b.cam_down.native, left = b.cam_left.native, right = b.cam_right.native };
+    end
     -- Game menus and events read the same keys (A/D move a menu's cursor): leave the keyboard to them. So does
     -- the game's own chat line: typed into, a key mustn't open XIHQ's windows, use a hotbar or jump.
     local lastWhy;
@@ -406,6 +418,9 @@ ashita.events.register('load', 'xihq_load', function ()
     keys.windowsOn = function ()
         return xui.settings.ui.enabled == true and rawget(xui.settings, 'classic') ~= true;
     end
+    -- (no jump where it's unsupported, the live game for one: Space is then chat's)
+    keys.jumpOn = function () return rawget(xui.settings.jump, 'enabled') ~= false and require('lib.xifoworld').check() and true or false; end
+    chatmod.spaceFree = function () return not keys.jumpOn(); end
     keys.typing = function ()
         return gamestate.TYPING[gamestate.menu()] == true or chatmod.gameInputOpen() == true;
     end
@@ -440,6 +455,7 @@ ashita.events.register('load', 'xihq_load', function ()
             if not ok then debug.log('jump: not now (%s)', tostring(why)); end
             return;
         end
+        if id == 'check' then AshitaCore:GetChatManager():QueueCommand(1, '/check <t>'); return; end
         if id == 'heal' then AshitaCore:GetChatManager():QueueCommand(1, '/heal'); return; end   -- again: stand
         if id == 'autorun' then
             -- from standing XIHQ starts it (the game's toggle takes only while moving); otherwise the game's toggle
@@ -618,6 +634,7 @@ local unloaded = false;
 local function unloadAll()
     if unloaded then return; end
     unloaded = true;
+    failsafe.stop();   -- no frame, mouse or key of XIHQ's runs from here (see failsafe.guard)
     pcall(safemode.log, 'unload: start');
     -- the game's own menus, chat log, arrow and compass first: nothing below can leave them hidden
     pcall(require('modules.ui.windows.talk').unload);
@@ -805,6 +822,7 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
         end
     end
     camera.key_state(e);
+    if not typingInWindow() then pcall(keys.toFull, e); end   -- the game's Full keyboard: its own keys, last
     pcall(require('modules.camera.buttons').keyState, e);   -- what the game reads held (/xihq inputstate)
     if testdrive and e.data_raw then pcall(testdrive.keyStateAfter, ffi.cast('uint8_t*', e.data_raw)); end   -- the game's only
 end);
@@ -953,8 +971,12 @@ require('modules.ui.prompts').free = function ()
     return not (okL and lo.phase ~= nil);
 end
 
-ashita.events.register('d3d_present', 'xihq_present', function ()
-    if failsafe.open() == 'tripped' then return; end
+-- XIHQ's frame. Run whole inside one pcall (below): a Lua error in it outside the parts' own pcalls, LuaJIT's
+-- "not enough memory" above all, was raised past every pcall to Ashita, which called it an Unknown Exception
+-- (E24C4A04: LuaJIT's code, + 4 for out of memory) with ImGui's frame half drawn, and Ashita's Present then
+-- crashed on it and every add-on unloaded (a report, 2026-12-11: right-clicks changing jobs, in a hotbar's menu).
+-- (An access violation still goes past it: LuaJIT never catches those; lib/failsafe deals with them.)
+local function present()
     local okChat, drew = true, false;   -- XIHQ's chat and windows drew this frame (lib/failsafe)
     beat.tick();
     pcall(keys.imguiTick);   -- ImGui's keyboard back after a Ctrl+Tab kept from its window switcher
@@ -1082,6 +1104,32 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     if nh then
         if failsafe.drawing() then pcall(nh.beat); else pcall(nh.lift); end
     end
+end
+failsafe.markCore(present);   -- (a crash in it with no part to name: all of XIHQ off, the game's UI back)
+
+-- The frame's error (above): ImGui's stacks closed as a frame's end does, the frame counted as not drawn, the
+-- error logged once; out of memory, as lib/memwatch decides (a collection; again soon after: XIHQ stops).
+local presentErr;
+local function presentFailed(err)
+    pcall(function () require('modules.ui.imguard').frameEnd(); end);
+    pcall(failsafe.close, false);
+    local text = tostring(err);
+    if text ~= presentErr then presentErr = text; pcall(safemode.log, 'frame: %s', text); end
+    local okM, full = pcall(memwatch.failed, text);
+    if okM and full == 'full' then failsafe.trip('Lua out of memory: ' .. text); end
+end
+
+ashita.events.register('d3d_present', 'xihq_present', function ()
+    if failsafe.open() == 'tripped' then return; end
+    do   -- Lua's memory nearly gone even after a full collection: XIHQ stops before LuaJIT runs out mid-frame
+        local okM, full = pcall(memwatch.frame);
+        if okM and full == 'full' then
+            failsafe.trip(('Lua memory past %d MB'):format(memwatch.HARD / 1024));
+            return;
+        end
+    end
+    local ok, err = pcall(present);
+    if not ok then presentFailed(err); end
 end);
 
 local function help()
@@ -1123,7 +1171,7 @@ local function help()
     say('/xihq camtrace [seconds] - log the camera every frame.');
     say('/xihq pad [on|off] - controller mode.');
     say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] [lock on|off] - camera follow, steering and the lock-on.');
-    say('/xihq jump [emote on|off] - whether Space jumps with the /jump emote.');
+    say('/xihq jump [on|off] [emote on|off] - whether Space jumps, and with the /jump emote.');
     say('/xihq jumptest [tune ...|find|lift y|hold y s|drop|goto x y h|watch s|ground|bones|hop [off|live]|liftwatch s|motion|players|motionfind|flatten|unflatten|stop] - jump research (debug log).');
 end
 
@@ -1271,8 +1319,13 @@ ashita.events.register('command', 'xihq_command', function (e)
         if not a or (v ~= 'default' and not k) then
             say('Usage: /xihq bind <control> <key code|none|default> [2]'); return;
         end
-        if v == 'default' then keys.unbind(a.id); else keys.assign(a.id, k, tonumber(args[5]) or 1); end
-        say(('%s: %s.'):format(a.label, require('modules.keys.dik').name(keys.keyFor(a.id))));
+        local slot = tonumber(args[5]);
+        if slot ~= nil and slot ~= 1 and slot ~= 2 then say('Usage: /xihq bind <control> <key code|none|default> [2]'); return; end
+        keys.captureNote = nil;
+        if v == 'default' then keys.unbind(a.id, slot); else keys.assign(a.id, k, slot or 1); end
+        if keys.captureNote == 'Not a key: kept as it was.' then say(('%s: not a key code.'):format(args[4])); return; end
+        local dik = require('modules.keys.dik');
+        say(('%s: %s, Secondary %s.'):format(a.label, dik.name(keys.keyFor(a.id)), dik.name(keys.keyFor(a.id, 2))));
     elseif args[2]:any('server') then
         require('lib.serverprofile').slash(args, say);
     elseif args[2]:any('controls') then
@@ -1399,7 +1452,9 @@ ashita.events.register('command', 'xihq_command', function (e)
         local dbg = require('lib.debug');
         local was = dbg.on;
         dbg.on = true;   -- written whether /xihq debug is on or not
-        for _, line in ipairs(require('modules.ui.statuses').check()) do say(line); dbg.log('statuscheck: %s', line); end
+        local ids = {};
+        for i = 3, #args do ids[#ids + 1] = tonumber(args[i]); end   -- /xihq statuscheck 249 43: what the game has for them
+        for _, line in ipairs(require('modules.ui.statuses').check(ids)) do say(line); dbg.log('statuscheck: %s', line); end
         dbg.on = was;
     elseif args[2]:any('win', 'window') and args[3] then
         local id = args[3]:lower();
@@ -1437,6 +1492,8 @@ ashita.events.register('command', 'xihq_command', function (e)
         for _, line in ipairs(cur.describe(u)) do say(line); end
     elseif args[2]:any('cursor') then
         require('modules.ui.cursor').normalize(say);
+    elseif args[2]:any('mem') then
+        for _, line in ipairs(memwatch.report()) do say(line); end
     elseif args[2]:any('unstick') then
         local wait = require('modules.camera.buttons').unstick();
         say(wait == 'the target' and 'Mouse buttons released. The rest follows once nothing is targeted (Esc).'
@@ -1484,8 +1541,15 @@ ashita.events.register('command', 'xihq_command', function (e)
             j.emote_anim, j.emote_set = v == 'on', true;
             jump.configure(j);
             save();
+        elseif what:any('on', 'off') then   -- (the same as the 'Space jumps' setting)
+            j.enabled, xui.settings.chat.open_space = what == 'on', what == 'off';
+            jump.configure(j);
+            keys.rebuild();
+            save();
+            say(what == 'on' and 'Space jumps.' or 'Space opens the chat line.');
+            return;
         elseif what ~= '' then
-            say('Usage: /xihq jump [emote on|off]');
+            say('Usage: /xihq jump [on|off] [emote on|off]');
             return;
         end
         say(rawget(j, 'emote_anim') == true and 'Jump: with the /jump emote.' or 'Jump: without the emote.');

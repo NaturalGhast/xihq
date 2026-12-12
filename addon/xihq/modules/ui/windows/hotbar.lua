@@ -328,7 +328,7 @@ local function drawBar(bar, win)
     side(bar, win, (h - top) * s);
     local set = M.shown(bar);
     local ctx = M.slotFrame(s, dl);
-    ctx.hideEmpty = data.opt('hide_empty', false) and not W.drag;
+    ctx.hideEmpty = data.hideEmpty(W.drag, W.dropped);
     ctx.hits = M.hits[bar];
     for n = 1, data.SLOTS do
         local col, row = data.place(bar, n);

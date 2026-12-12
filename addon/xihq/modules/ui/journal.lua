@@ -212,8 +212,9 @@ local function questName(log, id)
     local e = t and t.byId[id];
     if e and e.name ~= '' then return e.name; end
     local n = names.QUESTS[log];
-    return (n and n[id]) or ('Quest ' .. id);
+    return n and n[id] or nil;
 end
+M.questName = questName;
 
 ---A quest's text from the game's log: { name, blocks }, or nil (no file, or no entry for it).
 function M.questText(log, id)
@@ -224,11 +225,17 @@ function M.questText(log, id)
 end
 
 ---An area's quests: { current = { {id, name}... }, done = {...}, known = whether the server sent them }.
+---Bits with no quest in the game's log (Adoulin 39-45 on retail: flags the server keeps) are left out, as the
+---game's own menu does.
 function M.quests(area)
     local cur, done = M.log(area.cur), M.log(area.done);
     local out = { current = {}, done = {}, known = cur ~= nil or done ~= nil };
-    for _, id in ipairs(M.bits(cur)) do out.current[#out.current + 1] = { id = id, log = area.log, name = questName(area.log, id) }; end
-    for _, id in ipairs(M.bits(done)) do out.done[#out.done + 1] = { id = id, log = area.log, name = questName(area.log, id), done = true }; end
+    local function add(list, id, isDone)
+        local name = questName(area.log, id);
+        if name then list[#list + 1] = { id = id, log = area.log, name = name, done = isDone or nil }; end
+    end
+    for _, id in ipairs(M.bits(cur)) do add(out.current, id); end
+    for _, id in ipairs(M.bits(done)) do add(out.done, id, true); end
     table.sort(out.current, function (a, b) return a.name < b.name; end);
     table.sort(out.done, function (a, b) return a.name < b.name; end);
     return out;
