@@ -38,12 +38,22 @@ local function popped(d, ...)
     return ...;
 end
 
+-- The heap's size (KB) for lib/memwatch, or nil. Every pcall XIHQ makes asks it twice: Lua's own count when
+-- memwatch's is the stock one (no pcall and two calls of memwatch's around it), else memwatch's.
+local gcount = collectgarbage;
+local function heap(mem)
+    local sys = mem.sys;
+    if sys and sys.count == mem.STOCK_COUNT and sys.count ~= nil then return gcount('count'); end
+    local okN, now = raw(mem.count);
+    return okN and now or nil;
+end
+
 -- (M.mem set) as popped, and a call that grew Lua's heap by mem.JUMP or more is told to it (lib/memwatch)
 local function measured(d, f, mem, before, ...)
     depth = d - 1;
     if before then
-        local okN, now = raw(mem.count);
-        if okN and now and now - before >= mem.JUMP then raw(mem.grew, M.where(f), now - before); end
+        local now = heap(mem);
+        if now and now - before >= mem.JUMP then raw(mem.grew, M.where(f), now - before); end
     end
     return ...;
 end
@@ -56,8 +66,8 @@ local function timed(d, f, perf, mem, t0, k0, ...)
     depth = d - 1;
     raw(perf.leave, f, t0, k0);
     if mem and k0 then
-        local okN, now = raw(mem.count);
-        if okN and now and now - k0 >= mem.JUMP then raw(mem.grew, M.where(f), now - k0); end
+        local now = heap(mem);
+        if now and now - k0 >= mem.JUMP then raw(mem.grew, M.where(f), now - k0); end
     end
     return ...;
 end
@@ -75,8 +85,7 @@ function M.pcall(f, ...)
     end
     local mem = M.mem;
     if mem then
-        local okB, before = raw(mem.count);
-        return measured(d, f, mem, okB and before or nil, raw(f, ...));
+        return measured(d, f, mem, heap(mem), raw(f, ...));
     end
     return popped(d, raw(f, ...));
 end

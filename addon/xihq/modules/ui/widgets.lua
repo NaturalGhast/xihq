@@ -64,11 +64,14 @@ function W.text(dl, x, y, text, col, size, bold, shadow)
     if xiv() then
         local px, f = (size or 15) * S(), face(bold);
         if xivfont.measure(text, px, f) then
+            local c = col or theme.C.text;
             if shadow ~= false then
                 local o = math.max(1, math.floor(S() + 0.5));
+                -- (drawn once with its shadow when it can be: the same picture, half the draws)
+                if xivfont.drawShadowed(dl, x, y, text, theme.u32(c), px, f, o, 0.75 / (c[4] or 1)) then return; end
                 xivfont.draw(dl, x + o, y + o, text, theme.u32(BLACK, 0.75), px, f);
             end
-            xivfont.draw(dl, x, y, text, theme.u32(col or theme.C.text), px, f);
+            xivfont.draw(dl, x, y, text, theme.u32(c), px, f);
             return;
         end
     end
@@ -236,9 +239,11 @@ function W.navLast(id)
     if ok and tonumber(x0) and tonumber(x1) then W.navItem(id, x0, y0, x1 - x0, y1 - y0); end
 end
 
+local HIT_SIZE = { 1, 1 };   -- (ImGui reads it as the button is made: one table for every widget's hit box)
 local function hit(id, w, h)
     local x, y = imgui.GetCursorScreenPos();
-    imgui.InvisibleButton(id, { math.max(1, w), math.max(1, h) });
+    HIT_SIZE[1], HIT_SIZE[2] = math.max(1, w), math.max(1, h);
+    imgui.InvisibleButton(id, HIT_SIZE);
     W.navItem(id, x, y, w, h);
     return x, y, W.over(), imgui.IsItemActive();
 end
@@ -530,9 +535,13 @@ function W.equippedMark(dl, x0, y0)
     W.textCentre(dl, cx, cy - 7 * s, 'E', theme.C.accent, 11, true);
 end
 
----A square slot. Returns hovered, left-clicked, right-clicked, double-clicked, and its box.
+---A square slot. Returns hovered, left-clicked, right-clicked, double-clicked, and its box (one table for every
+---slot: use it before drawing the next, don't keep it).
+local DIM_BLACK = { 0, 0, 0 };
+local SLOT_BOX, SLOT_A, SLOT_B = { 0, 0, 0, 0 }, { 0, 0 }, { 0, 0 };
+local NO_SLOT_OPTS = {};
 function W.slot(id, size, icon, opts)
-    opts = opts or {};
+    opts = opts or NO_SLOT_OPTS;
     local x, y, hover = hit(id, size, size);
     local dl = imgui.GetWindowDrawList();
     if opts.draw then
@@ -543,11 +552,13 @@ function W.slot(id, size, icon, opts)
     if opts.count and opts.count > 1 then
         W.textRight(dl, x + size - 3 * S(), y + size - 16 * S(), tostring(opts.count), theme.C.title, 13, 'number');
     end
-    if opts.dim then dl:AddRectFilled({ x, y }, { x + size, y + size }, theme.u32({ 0, 0, 0 }, 0.55), 5 * S()); end
+    SLOT_A[1], SLOT_A[2], SLOT_B[1], SLOT_B[2] = x, y, x + size, y + size;
+    if opts.dim then dl:AddRectFilled(SLOT_A, SLOT_B, theme.u32(DIM_BLACK, 0.55), 5 * S()); end
     if opts.worn then W.equippedMark(dl, x, y); end
-    if opts.selected then dl:AddRect({ x, y }, { x + size, y + size }, theme.u32(theme.C.accent), 5 * S(), 0, 2.5 * S()); end
+    if opts.selected then dl:AddRect(SLOT_A, SLOT_B, theme.u32(theme.C.accent), 5 * S(), 0, 2.5 * S()); end
+    SLOT_BOX[1], SLOT_BOX[2], SLOT_BOX[3], SLOT_BOX[4] = x, y, x + size, y + size;
     return hover, imgui.IsItemClicked(0), imgui.IsItemClicked(1), (hover and imgui.IsMouseDoubleClicked(0)) or W.padClicked(2),
-        { x, y, x + size, y + size };
+        SLOT_BOX;
 end
 
 -- Small gold marks drawn before a heading (FFXIV puts a little picture there).

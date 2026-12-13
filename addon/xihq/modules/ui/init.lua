@@ -518,7 +518,17 @@ function M.keepTrade()
     return false;
 end
 
+local drawFrame;
+---Each frame: XIHQ's windows. The party, alliance and statuses read once for it (game.beginFrame).
 function M.draw(scale)
+    local game = require('modules.ui.game');
+    game.beginFrame();
+    local ok, err = pcall(drawFrame, scale);
+    game.endFrame();
+    if not ok then error(err, 0); end
+end
+
+drawFrame = function (scale)
     pcall(require('modules.ui.game').tick);   -- macros' waiting lines, shown or not
     -- a macro being typed: written once the typing pauses, at once as a zone change starts
     pcall(function ()

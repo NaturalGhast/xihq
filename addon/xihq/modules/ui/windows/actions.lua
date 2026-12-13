@@ -28,20 +28,61 @@ V.showInactive = showInactive;
 
 local fmtTime = W.fmtTime;
 
--- What you know and the categories for it, made again when your jobs or levels change, Show inactive is
--- switched (or every few seconds).
+-- What you know: read from the game (each a sweep of up to 1,024 spells or abilities).
+local READ = {
+    function () return game.spells(); end, function () return game.abilities(); end,
+    function () return game.weaponSkills(); end, function () return actcats.mounts(); end,
+};
+local PARTS = { 'spells', 'abilities', 'ws', 'mounts' };
+V.REFRESH = 5;   -- seconds between looks for something newly learned (a spell, a weapon in hand, a mount)
+V.clock = os.clock;
+
+local function sameList(a, b)
+    if type(a) ~= 'table' or type(b) ~= 'table' or #a ~= #b then return false; end
+    for i = 1, #a do
+        local x, y = a[i], b[i];
+        if x.id ~= y.id or x.kind ~= y.kind or x.name ~= y.name then return false; end
+    end
+    return true;
+end
+local function sameKnown(a, b)
+    if not (a and b) then return false; end
+    for i = 1, #PARTS do if not sameList(a[PARTS[i]], b[PARTS[i]]) then return false; end end
+    return true;
+end
+
+-- What you know and the categories for it: made at once when your jobs or levels change or Show inactive is
+-- switched. Every V.REFRESH seconds what you know is read again, a part a frame (spells, abilities, weapon
+-- skills, mounts), and the categories made again only if it changed: reading it all and making them in one
+-- frame, every 5 seconds, was a frame of 20 ms on retail.
 local function known()
     local me = game.me();
     local inactive = showInactive();
     local key = (me and ('%d/%d/%d/%d'):format(me.job, me.level, me.sub, me.subLevel) or '') .. (inactive and '+' or '');
-    local now = os.clock();
-    if not V.cache or key ~= V.key or now - V.at > 5 then
-        local K = { spells = game.spells(), abilities = game.abilities(), ws = game.weaponSkills(), mounts = actcats.mounts() };
-        V.cache = actcats.tree(K, me, inactive);
+    local now = V.clock();
+    if not V.cache or key ~= V.key then
+        local K = {};
+        for i = 1, #PARTS do K[PARTS[i]] = READ[i](); end
+        V.cache, V.have, V.next = actcats.tree(K, me, inactive), K, nil;
         V.key, V.at = key, now;
+        return V.cache, me;
+    end
+    if not V.next and (now - V.at > V.REFRESH or now < V.at) then V.next = { K = {}, part = 1 }; end
+    local nx = V.next;
+    if nx then
+        local i = nx.part;
+        nx.K[PARTS[i]] = READ[i]();
+        nx.part = i + 1;
+        if nx.part > #PARTS then
+            if not sameKnown(V.have, nx.K) then
+                V.cache, V.have = actcats.tree(nx.K, me, inactive), nx.K;
+            end
+            V.next, V.at = nil, now;
+        end
     end
     return V.cache, me;
 end
+V.known = known;   -- (tests)
 
 -- ---------------------------------------------------------------- an action's menu
 
@@ -109,15 +150,43 @@ local function padInto(id)
     if nav and nav.here then nav.focusTo = id; end
 end
 
+-- (every action shown, every frame: its id and facts kept for it, the places for ImGui in shared tables)
+local idOf = setmetatable({}, { __mode = 'k' });
+local function actionId(a)
+    local id = idOf[a];
+    if not id or id.kind ~= a.kind or id.id ~= a.id then
+        id = { kind = a.kind, id = a.id, s = '##a' .. tostring(a.kind) .. tostring(a.id) };
+        idOf[a] = id;
+    end
+    return id.s;
+end
+local factsOf = setmetatable({}, { __mode = 'k' });
+local function factsKept(a, me)
+    local job = me and me.job or 0;
+    local f = factsOf[a];
+    if not f or f.job ~= job or f.level ~= a.level or f.mp ~= a.mp or f.tp ~= a.tp or f.kind ~= a.kind then
+        f = { job = job, level = a.level, mp = a.mp, tp = a.tp, kind = a.kind, text = facts(a, me) };
+        factsOf[a] = f;
+    end
+    return f.text;
+end
+local A, B = { 0, 0 }, { 0, 0 };
+local BLACK, TILE, TILE_HOVER, WHITE = { 0, 0, 0 }, { 0.30, 0.30, 0.29 }, { 0.42, 0.41, 0.39 }, { 1, 1, 1 };
+local function box(dl, x0, y0, x1, y1, col, r)
+    A[1], A[2], B[1], B[2] = x0, y0, x1, y1;
+    dl:AddRectFilled(A, B, col, r);
+end
+
 local function row(a, w, me, right)
     local s = theme.s;
     local h = 40 * s;
-    padInto('##a' .. a.kind .. tostring(a.id));
-    local x, y, hover = W.hit('##a' .. a.kind .. tostring(a.id), w, h);
+    local aid = actionId(a);
+    padInto(aid);
+    local x, y, hover = W.hit(aid, w, h);
     if not W.shown() then return hover, after(a, hover); end
     local dl = imgui.GetWindowDrawList();
     if hover and not theme.piece(dl, theme.P.rowHover, x, y, x + w, y + h) then
-        dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(theme.C.select), 4 * s);
+        box(dl, x, y, x + w, y + h, theme.u32(theme.C.select), 4 * s);
     end
     local isz = h - 6 * s;
     theme.slot(dl, x + 3 * s, y + 3 * s, x + 3 * s + isz, y + 3 * s + isz, nil, false);
@@ -125,14 +194,14 @@ local function row(a, w, me, right)
     local recast = canUse(a) and game.recast(a) or 0;
     local short = not canUse(a) or (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
     if not canUse(a) then
-        dl:AddRectFilled({ x + 3 * s, y + 3 * s }, { x + 3 * s + isz, y + 3 * s + isz }, theme.u32({ 0, 0, 0 }, 0.5), 5 * s);
+        box(dl, x + 3 * s, y + 3 * s, x + 3 * s + isz, y + 3 * s + isz, theme.u32(BLACK, 0.5), 5 * s);
     end
     if recast > 0 then
-        dl:AddRectFilled({ x + 3 * s, y + 3 * s }, { x + 3 * s + isz, y + 3 * s + isz }, theme.u32({ 0, 0, 0 }, 0.6), 5 * s);
+        box(dl, x + 3 * s, y + 3 * s, x + 3 * s + isz, y + 3 * s + isz, theme.u32(BLACK, 0.6), 5 * s);
         W.textCentre(dl, x + 3 * s + isz / 2, y + h / 2 - 8 * s, fmtTime(recast), theme.C.title, 13, true);
     end
     W.text(dl, x + isz + 14 * s, y + h / 2 - 9 * s, a.name, short and theme.C.dim or (hover and theme.C.title or theme.C.text), 15);
-    if not right then right = facts(a, me); end
+    if not right then right = factsKept(a, me); end
     W.textRight(dl, x + w - 10 * s, y + h / 2 - 8 * s, right or '', theme.C.dim, 13);
     return hover, after(a, hover);
 end
@@ -160,26 +229,28 @@ end
 local function tile(a, w, me)
     local s = theme.s;
     local h = 52 * s;
-    padInto('##a' .. a.kind .. tostring(a.id));
-    local x, y, hover = W.hit('##a' .. a.kind .. tostring(a.id), w, h);
+    local aid = actionId(a);
+    padInto(aid);
+    local x, y, hover = W.hit(aid, w, h);
     if not W.shown() then return hover, after(a, hover); end
     local dl = imgui.GetWindowDrawList();
-    dl:AddRectFilled({ x, y }, { x + w, y + h }, theme.u32(hover and { 0.42, 0.41, 0.39 } or { 0.30, 0.30, 0.29 }, 0.72), 3 * s);
-    dl:AddRect({ x, y }, { x + w, y + h }, theme.u32({ 1, 1, 1 }, hover and 0.20 or 0.07), 3 * s, 0, 1 * s);
+    box(dl, x, y, x + w, y + h, theme.u32(hover and TILE_HOVER or TILE, 0.72), 3 * s);
+    A[1], A[2], B[1], B[2] = x, y, x + w, y + h;
+    dl:AddRect(A, B, theme.u32(WHITE, hover and 0.20 or 0.07), 3 * s, 0, 1 * s);
     local isz = h - 10 * s;
     local ix, iy = x + 5 * s, y + 5 * s;
     theme.slot(dl, ix, iy, ix + isz, iy + isz, nil, false);
     W.actionGlyph(dl, ix, iy, ix + isz, iy + isz, a);
     local recast = canUse(a) and game.recast(a) or 0;
     local short = not canUse(a) or (a.kind == 'ma' and me and (a.mp or 0) > me.mp) or (a.kind == 'ws' and me and me.tp < 1000);
-    if not canUse(a) then dl:AddRectFilled({ ix, iy }, { ix + isz, iy + isz }, theme.u32({ 0, 0, 0 }, 0.5), 5 * s); end
+    if not canUse(a) then box(dl, ix, iy, ix + isz, iy + isz, theme.u32(BLACK, 0.5), 5 * s); end
     if recast > 0 then
-        dl:AddRectFilled({ ix, iy }, { ix + isz, iy + isz }, theme.u32({ 0, 0, 0 }, 0.6), 5 * s);
+        box(dl, ix, iy, ix + isz, iy + isz, theme.u32(BLACK, 0.6), 5 * s);
         W.textCentre(dl, ix + isz / 2, iy + isz / 2 - 8 * s, fmtTime(recast), theme.C.title, 13, 'number');
     end
     local tx = ix + isz + 10 * s;
     W.text(dl, tx, y + 7 * s, a.name, short and theme.C.dim or (hover and theme.C.title or theme.C.text), 15);
-    W.text(dl, tx, y + 27 * s, facts(a, me), theme.C.dim, 13);
+    W.text(dl, tx, y + 27 * s, factsKept(a, me), theme.C.dim, 13);
     return hover, after(a, hover);
 end
 
@@ -196,7 +267,7 @@ local function lay(list, w, me, rightOf)
     for i, a in ipairs(list) do
         if (i - 1) % per ~= 0 then imgui.SameLine(0, gap); end
         tile(a, tw, me);
-        if i % per == 0 or i == #list then imgui.Dummy({ 1, 2 * s }); end
+        if i % per == 0 or i == #list then A[1], A[2] = 1, 2 * s; imgui.Dummy(A); end
     end
 end
 

@@ -41,9 +41,15 @@ end
 -- a cross hotbar set (modules/pad/xbar) is 'x1'..'x8': its slots kept beside the bars' ('x3s12')
 local function isCross(bar) return type(bar) == 'string' and bar:match('^x%d+$') ~= nil; end
 M.isCross = isCross;
+local keys = {};   -- (made once: every slot drawn asks, every frame)
 local function key(bar, n)
-    if isCross(bar) then return bar .. 's' .. n; end
-    return ('b%ds%d'):format(bar, n);
+    local kb = keys[bar];
+    if not kb then kb = {}; keys[bar] = kb; end
+    local k = kb[n];
+    if k then return k; end
+    if isCross(bar) then k = bar .. 's' .. n; else k = ('b%ds%d'):format(bar, n); end
+    kb[n] = k;
+    return k;
 end
 M.key = key;
 
@@ -86,8 +92,11 @@ function M.setOpt(k, v)
 end
 
 ---A bar's columns (12, 6, 4, 3, 2 or 1).
+local barKeys = {};
 function M.cols(bar)
-    local c = tonumber(get(get(M.S, 'hotbar_layout'), 'b' .. bar));
+    local bk = barKeys[bar];
+    if not bk then bk = 'b' .. bar; barKeys[bar] = bk; end
+    local c = tonumber(get(get(M.S, 'hotbar_layout'), bk));
     for _, v in ipairs(M.LAYOUTS) do if v == c then return c; end end
     return 12;
 end
@@ -260,7 +269,7 @@ local function splitSets(main, sub)
 end
 
 ---The table a slot is read from now, and (split) the support job's. nil, nil: the bars before sets.
-local function current()
+local function currentNow()
     if M.opt('per_job', true) == false then return nil; end
     local main, sub = M.jobs();
     if not main then return nil; end
@@ -270,6 +279,19 @@ local function current()
     -- the main job's last pair (after making this one: a new pair starts from the one before)
     tbl('hotbar_last')['main_' .. jobName(main)] = name;
     return t, st, main, sub;
+end
+local function packCurrent()
+    local t, st, main, sub = currentNow();
+    return { t, st, main, sub, n = t and 4 or 0 };
+end
+---The sets the bars use now: t (the pair's or main job's), st (the support job's, split), main, sub; nil when
+---one set serves every job. Worked out once a frame while XIHQ draws (game.frameKept): every slot drawn asked.
+local function current()
+    local g = game();
+    if not (g and g.memo) then return currentNow(); end
+    local c = g.frameKept('hotbarsCurrent', packCurrent);
+    if c.n == 0 then return nil; end
+    return c[1], c[2], c[3], c[4];
 end
 
 ---Which set the bars show now ('WAR/NIN', 'WAR + NIN (support)', or nil: one set for every job).

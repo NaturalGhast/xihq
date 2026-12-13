@@ -183,18 +183,31 @@ local function dropOn(slot, d)
     game.equipItem(it, slot);
 end
 
+-- (16 gear slots a frame: one options table, one empty-slot face, their ids made once)
+local AT = { 0, 0 };
+local GEAR_OPTS = { selected = false, draw = nil };
+local emptySlot;
+local function emptyFace(dl, x0, y0, x1, y1, hov) emptyGear(dl, emptySlot, x0, y0, x1, y1, hov); end
+local gearIds = {};
+local function gearId(slot)
+    local id = gearIds[slot];
+    if not id then id = '##eq' .. slot; gearIds[slot] = id; end
+    return id;
+end
+
 local function gearColumn(col, x, y, size, gap)
     local a = armoury();
     local picking = wm.isOpen('armoury');
     for row, slot in ipairs(col) do
-        imgui.SetCursorScreenPos({ x, y + (row - 1) * (size + gap) });
+        AT[1], AT[2] = x, y + (row - 1) * (size + gap);
+        imgui.SetCursorScreenPos(AT);
         local eq = game.equipped(slot);
         local icon = eq and gfx.item(eq.id) or nil;
-        local hover, click, rclick, dbl, box = W.slot('##eq' .. slot, size, icon, {
-            selected = picking and a.slot == slot,
-            draw = not icon and function (dl, x0, y0, x1, y1, hov) emptyGear(dl, slot, x0, y0, x1, y1, hov); end or nil,
-        });
-        if eq then
+        GEAR_OPTS.selected = picking and a.slot == slot;
+        GEAR_OPTS.draw = not icon and emptyFace or nil;
+        emptySlot = slot;
+        local hover, click, rclick, dbl, box = W.slot(gearId(slot), size, icon, GEAR_OPTS);
+        if eq and not W.drag and imgui.IsItemActive() then   -- (its table made only once pressed)
             W.dragSource({ kind = 'item', id = eq.id, name = eq.name, icon = icon,
                 gear = { bag = eq.bag, index = eq.index, worn = slot, fromSlot = true } });
         end

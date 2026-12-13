@@ -457,13 +457,18 @@ M.DEBUFFS = set { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 
 function M.isDebuff(id) return M.DEBUFFS[id] == true; end
 
 ---Your statuses split in two, each in the game's order with its time left: buffs, debuffs.
-function M.split()
+local function readSplit()
     local good, bad = {}, {};
     for _, e in ipairs(M.mine()) do
         local into = M.isDebuff(e.id) and bad or good;
         into[#into + 1] = e;
     end
-    return good, bad;
+    return { good, bad };
+end
+---Your statuses, the good and the bad (kept for the frame while XIHQ draws: modules/ui/game frameKept).
+function M.split()
+    local two = require('modules.ui.game').frameKept('statusSplit', readSplit);
+    return two[1], two[2];
 end
 
 return M;

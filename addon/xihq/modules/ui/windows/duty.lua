@@ -92,15 +92,23 @@ end
 
 M.KEEP = 5;   -- seconds a layout is kept while nothing it's built from changes
 
--- What a layout is built from, as one string: the scale, the journal's logs (journal.rev, and whose they are),
--- the Duty List's choices and the typeface. Built again only when it changes, or after M.KEEP seconds: building
--- reads every quest log and wraps the text, too much for every frame (1.5 ms a frame at 4 times a second).
-local function inputs(d)
+-- What a layout is built from: the scale, the journal's logs (journal.rev, and whose they are), the Duty List's
+-- choices and the typeface. Built again only when one changes, or after M.KEEP seconds: building reads every
+-- quest log and wraps the text, too much for every frame (1.5 ms a frame at 4 times a second). Compared one by one
+-- with those it was built from (asked three times a frame: a string of them all was made each time).
+local N_INPUTS = 11;
+local NOW, BUILT = {}, {};
+local xivfont;
+local function readInputs(d, t)
     local j = journal.S and rawget(journal.S, 'journal');
-    return table.concat({ tostring(theme.s), journal.rev or 0, tostring(journal.S), tostring(j and rawget(j, 'logs')),
-        tostring(rawget(d, 'details')), tostring(rawget(d, 'hide_finished')), tostring(rawget(d, 'story')),
-        tostring(rawget(d, 'area')), tostring(rawget(d, 'quests')), tostring(theme.xivFonts),
-        tostring(require('modules.ui.xivfont').ready) }, '|');
+    xivfont = xivfont or require('modules.ui.xivfont');
+    t[1], t[2], t[3], t[4] = theme.s, journal.rev or 0, journal.S, j and rawget(j, 'logs');
+    t[5], t[6], t[7] = rawget(d, 'details'), rawget(d, 'hide_finished'), rawget(d, 'story');
+    t[8], t[9], t[10], t[11] = rawget(d, 'area'), rawget(d, 'quests'), theme.xivFonts, xivfont.ready;
+end
+local function sameInputs()
+    for i = 1, N_INPUTS do if NOW[i] ~= BUILT[i] then return false; end end
+    return true;
 end
 
 ---The layout, at the current scale: { mission = { story, count, entry }, area = { name, count, entries },
@@ -109,8 +117,8 @@ function M.layout()
     local now = M.clock();
     local d = journal.duty();
     local det = rawget(d, 'details') ~= false;   -- off: names only
-    local key = inputs(d);
-    if M.cache and M.cache.key == key and now - M.cache.at < M.KEEP then return M.cache.out; end
+    readInputs(d, NOW);
+    if M.cache and sameInputs() and now - M.cache.at < M.KEEP and now >= M.cache.at then return M.cache.out; end
     local s = theme.s or 1;
     local textW = (M.W - 2 * M.PAD - 14) * s;
     local out = { h = M.PAD };
@@ -120,7 +128,7 @@ function M.layout()
         local it = stories[sAt];
         local m = journal.missionAt(it.log, it.value);
         local steps = m and m.steps or {};
-        out.mission = { story = it.story, count = #stories, entry = {
+        out.mission = { story = it.story, label = tostring(it.story):upper(), count = #stories, entry = {
             title = it.name, step = det and steps[#steps] or nil, open = { mission = it.story },
             wiki = it.name, kind = 'mission',
             lines = cut(m and journal.objective(m.blocks), M.MISSION_LINES) } };
@@ -132,6 +140,9 @@ function M.layout()
     if aAt and n > 0 then
         local a = areas[aAt];
         out.area = { name = a.area.name, count = #areas, total = #a.quests, entries = {} };
+        local shown = math.min(n, #a.quests);
+        out.area.label = (#a.quests > shown and ('%s  %d / %d'):format(a.area.name, shown, #a.quests)
+            or tostring(a.area.name)):upper();
         out.h = out.h + (out.mission and M.GAP or 0) + M.HEAD;
         for k = 1, math.min(n, #a.quests) do
             local q = a.quests[k];
@@ -144,7 +155,8 @@ function M.layout()
     end
     if not out.mission and not out.area then out = nil; end
     if out then out.h = out.h + M.PAD - M.GAP; end
-    M.cache = { key = key, at = now, out = out };
+    for i = 1, N_INPUTS do BUILT[i] = NOW[i]; end
+    M.cache = { at = now, out = out };
     return out;
 end
 
@@ -154,13 +166,19 @@ function M.visible() return M.layout() ~= nil; end
 -- ---------------------------------------------------------------- drawing
 
 -- An arrow button (dir -1: left, 1: right) at x, y, size b. Returns clicked.
+local T1, T2, T3 = { 0, 0 }, { 0, 0 }, { 0, 0 };
 local function arrow(dl, id, x, y, b, dir)
-    imgui.SetCursorScreenPos({ x, y });
+    T1[1], T1[2] = x, y;
+    imgui.SetCursorScreenPos(T1);
     local _, _, hover = W.hit(id, b, b);
     local cx, cy, r = x + b / 2, y + b / 2, b * 0.28;
     local c = theme.u32(hover and theme.C.accent or theme.C.text, hover and 1 or 0.8);
-    if dir < 0 then dl:AddTriangleFilled({ cx + r * 0.6, cy - r }, { cx + r * 0.6, cy + r }, { cx - r * 0.8, cy }, c);
-    else dl:AddTriangleFilled({ cx - r * 0.6, cy - r }, { cx + r * 0.8, cy }, { cx - r * 0.6, cy + r }, c); end
+    if dir < 0 then
+        T1[1], T1[2], T2[1], T2[2], T3[1], T3[2] = cx + r * 0.6, cy - r, cx + r * 0.6, cy + r, cx - r * 0.8, cy;
+    else
+        T1[1], T1[2], T2[1], T2[2], T3[1], T3[2] = cx - r * 0.6, cy - r, cx + r * 0.8, cy, cx - r * 0.6, cy + r;
+    end
+    dl:AddTriangleFilled(T1, T2, T3, c);
     if hover then W.tip({ dir < 0 and 'Previous' or 'Next' }); end
     return imgui.IsItemClicked(0);
 end
@@ -168,18 +186,20 @@ end
 -- A heading: its arrows together at the left ("< > BASTOK"), the gold label after them. Fixed places: the
 -- arrows never move with the label, and the label keeps its x with one choice (no arrows).
 function M.labelX(x, s) return x + 2 * (M.ARROW + 2) * s + 4 * s; end
-local function heading(dl, x, y, w, text, count, kind)
+local PREV, NEXT = { story = '##dutypstory', area = '##dutyparea' }, { story = '##dutynstory', area = '##dutynarea' };
+local A, B = { 0, 0 }, { 0, 0 };   -- (places for ImGui: read as each call is made)
+local function heading(dl, x, y, w, label, count, kind)   -- label: upper case already
     local s = theme.s;
     local b, gap = M.ARROW * s, 2 * s;
     local ay = y + 1 * s;
     if count > 1 then
-        if arrow(dl, '##dutyp' .. kind, x, ay, b, -1) then M.step(kind, -1); end
-        if arrow(dl, '##dutyn' .. kind, x + b + gap, ay, b, 1) then M.step(kind, 1); end
+        if arrow(dl, PREV[kind], x, ay, b, -1) then M.step(kind, -1); end
+        if arrow(dl, NEXT[kind], x + b + gap, ay, b, 1) then M.step(kind, 1); end
     end
-    local label = text:upper();
     local lx = M.labelX(x, s);
     local _, th = W.measure(label, M.HEAD_SIZE, 'label');
-    imgui.PushClipRect({ lx, y }, { x + w, y + M.HEAD * s }, true);
+    A[1], A[2], B[1], B[2] = lx, y, x + w, y + M.HEAD * s;
+    imgui.PushClipRect(A, B, true);
     W.label(dl, lx, ay + (b - th) / 2, label, M.HEAD_SIZE);   -- centred on the arrows
     imgui.PopClipRect();
     return y + M.HEAD * s;
@@ -187,12 +207,14 @@ end
 
 -- An entry: its mark and title (the accent colour), the wiki button, its step and objective. The whole of it a
 -- click target that opens it in the Journal. Returns the next y.
+local wikiIds = {};
 local function entry(dl, id, x, y, w, e)
     local s = theme.s;
     local h = (M.TITLE + (e.step and M.LINE or 0) + #e.lines * M.LINE) * s;
     local wiki = wikibtn.available();
     local bw = wiki and wikibtn.SIZE * s or 0;
-    imgui.SetCursorScreenPos({ x, y });
+    A[1], A[2] = x, y;
+    imgui.SetCursorScreenPos(A);
     local _, _, hover = W.hit(id, w - (wiki and bw + 4 * s or 0), h);
     if imgui.IsItemClicked(0) then
         pcall(require('modules.ui.windows.journal').show, e.open);
@@ -202,41 +224,53 @@ local function entry(dl, id, x, y, w, e)
         W.tip({ 'Open in the Journal' });
     end
     (W.MARKS.diamond)(dl, x + 6 * s, y + 10 * s, 5 * s, theme.u32(theme.C.accent, 0.95));
-    imgui.PushClipRect({ x, y }, { x + w - bw - 4 * s, y + h }, true);
+    A[1], A[2], B[1], B[2] = x, y, x + w - bw - 4 * s, y + h;
+    imgui.PushClipRect(A, B, true);
     W.text(dl, x + 16 * s, y + 2 * s, e.title, theme.C.accent, 15);
     imgui.PopClipRect();
-    if wiki then wikibtn.draw(dl, id .. 'wiki', x + w - bw, y + 2 * s, bw, e.wiki, e.kind); end
+    if wiki then
+        local wid = wikiIds[id];
+        if not wid then wid = id .. 'wiki'; wikiIds[id] = wid; end
+        wikibtn.draw(dl, wid, x + w - bw, y + 2 * s, bw, e.wiki, e.kind);
+    end
     local cy = y + M.TITLE * s;
     if e.step then
         W.text(dl, x + 16 * s, cy, e.step, theme.C.title, 13);
         cy = cy + M.LINE * s;
     end
-    for _, line in ipairs(e.lines) do
+    local lines = e.lines;
+    for i = 1, #lines do
+        local line = lines[i];
         W.text(dl, x + 16 * s, cy, line, theme.C.text, 13);
         cy = cy + M.LINE * s;
     end
     return y + h + M.GAP * s;
 end
 
+local SHADE, QUEST_IDS = { 0, 0, 0 }, {};
 local function draw(win)
     local s = win.s;
     local dl = win.dl or imgui.GetWindowDrawList();
     local l = M.layout();
     if not l then return; end
     -- a faint shade so the text reads over anything
-    dl:AddRectFilled({ win.x, win.y }, { win.x + win.w, win.y + win.h }, theme.u32({ 0, 0, 0 }, 0.28), 6 * s);
+    A[1], A[2], B[1], B[2] = win.x, win.y, win.x + win.w, win.y + win.h;
+    dl:AddRectFilled(A, B, theme.u32(SHADE, 0.28), 6 * s);
     local x, w = win.x + M.PAD * s, win.w - 2 * M.PAD * s;
     local y = win.y + M.PAD * s;
     if l.mission then
-        y = heading(dl, x, y, w, l.mission.story, l.mission.count, 'story');
+        y = heading(dl, x, y, w, l.mission.label, l.mission.count, 'story');
         y = entry(dl, '##dutym', x, y, w, l.mission.entry);
     end
     if l.area then
         if l.mission then y = y + M.GAP * s; end
-        local name = l.area.total > #l.area.entries and ('%s  %d / %d'):format(l.area.name, #l.area.entries, l.area.total)
-            or l.area.name;
-        y = heading(dl, x, y, w, name, l.area.count, 'area');
-        for k, e in ipairs(l.area.entries) do y = entry(dl, '##dutyq' .. k, x, y, w, e); end
+        y = heading(dl, x, y, w, l.area.label, l.area.count, 'area');
+        local es = l.area.entries;
+        for k = 1, #es do
+            local qid = QUEST_IDS[k];
+            if not qid then qid = '##dutyq' .. k; QUEST_IDS[k] = qid; end
+            y = entry(dl, qid, x, y, w, es[k]);
+        end
     end
 end
 

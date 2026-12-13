@@ -20,12 +20,15 @@ function M.job(id) return M.JOBS[id or 0] or ''; end
 
 ---Text from a resource's name/description table (the client's language first).
 ---(Ashita gives these as userdata indexed like a table, from 1; the first entry is the client's language.)
+local TEXT_KEYS = { 1, 2, 0 };
+local function field(t, k) return t[k]; end
 function M.text(t)
     local kind = type(t);
     if kind == 'string' then return t; end
     if kind ~= 'table' and kind ~= 'userdata' then return ''; end
-    for _, k in ipairs({ 1, 2, 0 }) do
-        local ok, v = pcall(function () return t[k]; end);
+    -- (no table or closures: asked for every item, spell and name drawn, a hundred times a frame and more)
+    for i = 1, 3 do
+        local ok, v = pcall(field, t, TEXT_KEYS[i]);
         if ok and type(v) == 'string' and v ~= '' then return v; end
     end
     return '';
@@ -126,7 +129,7 @@ function M.use(a)
         end
     end
     if a.kind == 'item' and a.id then
-        local act, why = M.itemAction(a.id);
+        local act, why = M.itemAction(a.id, true);
         if not act then M.say(why); logUse('none: ' .. tostring(why), 0); return nil; end
         if act == 'equip' then
             local cmd = M.equipCommand(M.slotFor(M.itemRes(a.id)), a.name or '');
@@ -147,11 +150,18 @@ end
 
 -- ---------------------------------------------------------------- you
 
+local readMe;
+---You: { index, name, hp, hpMax, mp, mpMax, tp, hpp, mpp, job, level, sub, subLevel } or nil (kept for the frame
+---while XIHQ draws, as M.party: the HUD asked dozens of times a frame).
 function M.me()
+    local v = M.frameKept('me', readMe);
+    return v or nil;
+end
+readMe = function ()
     local p, party = mm():GetPlayer(), mm():GetParty();
-    if not p or not party then return nil; end
+    if not p or not party then return false; end
     local idx = party:GetMemberTargetIndex(0) or 0;
-    if idx == 0 then return nil; end
+    if idx == 0 then return false; end
     return {
         index = idx,
         name = party:GetMemberName(0) or '',
@@ -184,10 +194,12 @@ end
 
 ---The n values of a list the SDK hands back, whatever it is (a Lua table counted from 0 or from 1, or an
 ---array it can index): { v1, ..., vn } in order, or nil when it can't be read.
+local function indexOf(raw, i) return raw[i]; end
 function M.listValues(raw, n)
     if raw == nil or type(raw) == 'number' or type(raw) == 'string' or type(raw) == 'boolean' then return nil; end
+    -- (no closures: read for your statuses and the party's, several times a frame)
     local function at(i)
-        local ok, v = pcall(function () return raw[i]; end);
+        local ok, v = pcall(indexOf, raw, i);
         if ok and v ~= nil then return tonumber(v); end
         return nil;
     end
@@ -204,7 +216,11 @@ end
 
 ---Your status effects: { id, ... } (255, 0 and -1 are empty slots). From the game's list (GetBuffs), else its
 ---status icons.
+local readBuffs;
 function M.buffs()
+    return M.frameKept('buffs', readBuffs);
+end
+readBuffs = function ()
     local p = mm():GetPlayer();
     local out = {};
     if not p then return out; end
@@ -252,7 +268,32 @@ end
 
 ---Your party (slots 0-5), or another party of the alliance (from, to: slots 6-11 or 12-17).
 ---Each: { slot, name, index, hp, mp, tp, hpp, mpp, job, level, sub, subLevel, here, zone, serverId, trust }.
-function M.party(from, to)
+-- ---------------------------------------------------------------- one frame's reads
+-- The party, the alliance and your statuses are asked for many times a frame (the party list's height, whether
+-- it shows, its rows, the menus...), each a few dozen calls into the game and new tables. While XIHQ's windows
+-- draw (M.beginFrame .. M.endFrame, from ui.draw) the first answer is kept for the rest of the frame; outside
+-- it every call reads anew. What is kept is shared: callers read it, never change it.
+M.memo = nil;
+function M.beginFrame()
+    M.frameNo = (M.frameNo or 0) + 1;
+    local m = M.memo or M.spareMemo or {};
+    for k in pairs(m) do m[k] = nil; end
+    M.memo, M.spareMemo = m, nil;
+end
+function M.endFrame()
+    if M.memo then M.spareMemo = M.memo; end
+    M.memo = nil;
+end
+---(for statuses and others) a value kept for this frame under key, made by make(...) the first time.
+function M.frameKept(key, make, ...)
+    local m = M.memo;
+    if not m then return make(...); end
+    local v = m[key];
+    if v == nil then v = make(...); m[key] = v; end
+    return v;
+end
+
+local function readParty(from, to)
     local party = mm():GetParty();
     local out = {};
     if not party then return out; end
@@ -277,10 +318,22 @@ function M.party(from, to)
     end
     return out;
 end
+local partyKeys = {};
+function M.party(from, to)
+    from, to = from or 0, to or 5;
+    if not M.memo then return readParty(from, to); end
+    local key = partyKeys[from * 64 + to];
+    if not key then key = 'party' .. from .. ':' .. to; partyKeys[from * 64 + to] = key; end
+    return M.frameKept(key, readParty, from, to);
+end
 
 ---The other parties of your alliance: { { letter = 'B', members = { ... } }, { letter = 'C', ... } }, only
 ---those with someone in them.
+local readAlliance;
 function M.alliance()
+    return M.frameKept('alliance', readAlliance);
+end
+readAlliance = function ()
     local out = {};
     for k, letter in ipairs({ 'B', 'C' }) do
         local members = M.party(k * 6, k * 6 + 5);
@@ -353,10 +406,30 @@ function M.bagSize(bag)
     return inv:GetContainerCount(bag) or 0, max;
 end
 
+-- An item's resource and name never change in a session: read once for each id (the inventory read its whole bag,
+-- each frame, with both).
+local itemResKept, itemNameKept = {}, {};
 function M.itemRes(id)
     if not id or id == 0 or id == 65535 then return nil; end
-    return res():GetItemById(id);
+    local r = itemResKept[id];
+    if r == nil then
+        r = res():GetItemById(id) or false;
+        itemResKept[id] = r;
+    end
+    return r or nil;
 end
+---An item's name ('' unknown), as M.text(M.itemRes(id).Name), kept.
+function M.itemName(id)
+    local n = itemNameKept[id];
+    if n == nil then
+        local r = M.itemRes(id);
+        n = r and M.text(r.Name) or '';
+        if id ~= nil then itemNameKept[id] = n; end
+    end
+    return n;
+end
+---Forgets what was kept of items (tests change the resources).
+function M.forgetItems() itemResKept, itemNameKept = {}, {}; end
 
 ---Items in a bag: { bag, index, id, count, name, res }.
 function M.bagItems(bag)
@@ -368,8 +441,9 @@ function M.bagItems(bag)
         local it = inv:GetContainerItem(bag, i);
         if it and it.Id ~= 0 and it.Id ~= 65535 then
             local r = M.itemRes(it.Id);
+            local nm = r and M.itemName(it.Id) or '';
             out[#out + 1] = { bag = bag, index = i, id = it.Id, count = it.Count or 1, flags = it.Flags or 0,
-                price = it.Price or 0, name = r and M.text(r.Name) or ('Item ' .. it.Id), res = r };
+                price = it.Price or 0, name = r and nm or ('Item ' .. it.Id), res = r };
         end
     end
     return out;
@@ -381,16 +455,24 @@ function M.gil()
     return it and it.Count or 0;
 end
 
----What is in an equipment slot: { id, bag, index, name, res } or nil.
+local readEquipped;
+local equippedKeys = {};
+---What is in an equipment slot: { id, bag, index, name, res } or nil (kept for the frame while XIHQ draws).
 function M.equipped(slot)
+    if not M.memo or type(slot) ~= 'number' then return readEquipped(slot) or nil; end
+    local key = equippedKeys[slot];
+    if not key then key = 'equipped' .. slot; equippedKeys[slot] = key; end
+    return M.frameKept(key, readEquipped, slot) or nil;
+end
+readEquipped = function (slot)
     local inv = mm():GetInventory();
-    if not inv then return nil; end
+    if not inv then return false; end
     local eq = inv:GetEquippedItem(slot);
-    if not eq or not eq.Index or eq.Index == 0 then return nil; end
+    if not eq or not eq.Index or eq.Index == 0 then return false; end
     local bag = bit.rshift(bit.band(eq.Index, 0xFF00), 8);
     local index = bit.band(eq.Index, 0xFF);
     local it = inv:GetContainerItem(bag, index);
-    if not it or it.Id == 0 or it.Id == 65535 then return nil; end
+    if not it or it.Id == 0 or it.Id == 65535 then return false; end
     local r = M.itemRes(it.Id);
     return { id = it.Id, bag = bag, index = index, name = r and M.text(r.Name) or '', res = r };
 end
@@ -592,14 +674,14 @@ end
 
 ---What a hotbar slot with an item does: 'equip' (gear; gear with charges until it is worn), 'use' (/item), or
 ---nil and why not (none left; gear not in your inventory or wardrobes).
-function M.itemAction(id)
+function M.itemAction(id, fresh)
     local r = M.itemRes(id);
     if M.slotFor(r) then
         if M.charged(r) and M.wearing(id) then return 'use'; end
-        if M.itemCount(id) == 0 then return nil, 'Not in your inventory or wardrobes.'; end
+        if M.itemCount(id, fresh) == 0 then return nil, 'Not in your inventory or wardrobes.'; end
         return 'equip';
     end
-    if M.itemCount(id) == 0 then return nil, 'None left.'; end
+    if M.itemCount(id, fresh) == 0 then return nil, 'None left.'; end
     return 'use';
 end
 
@@ -1121,35 +1203,60 @@ end
 -- What slots on screen show, resolved: kept a moment (slot table -> { at, kind, id, name, text, out }). Every slot
 -- of every bar is drawn each frame, and resolving reads the game's resources (a spell's description, the levels
 -- its jobs learn it at; a macro's lines and rules): 1.4 ms a frame across three bars. Using one resolves anew.
-M.SHOWN_KEEP = 0.5;   -- seconds
+M.SHOWN_KEEP = 0.5;   -- seconds (each slot's a little more or less: M.resolveShown)
+M.SHOWN_PER_FRAME = 4;   -- slots whose time is up resolved again in one frame, at most (the rest: the next frames)
 M.clock = os.clock;
 local shownCache = setmetatable({}, { __mode = 'k' });
+local shownN, renewFrame, renewed = 0, nil, 0;
 
----game.resolve for drawing a slot: the same, kept M.SHOWN_KEEP seconds while the slot holds the same thing.
----(Don't change what it returns: it's shared until then.)
+---game.resolve for drawing a slot: the same, kept about M.SHOWN_KEEP seconds while the slot holds the same thing.
+---(Don't change what it returns: it's shared until then.) The slots drawn together were all resolved in one
+---frame and all came due again in one frame (a macro parsed, a spell's text read, for each: frames of 17-25 ms on
+---retail every half second). Each slot's time is its own now (0.75 to 1.25 of M.SHOWN_KEEP), and no more than
+---M.SHOWN_PER_FRAME whose time is up are done in a frame; a slot holding something else is resolved at once.
 function M.resolveShown(slot)
     if type(slot) ~= 'table' or not slot.kind then return nil; end
     local now = M.clock();
     local c = shownCache[slot];
-    if c and now - c.at < M.SHOWN_KEEP and c.kind == slot.kind and c.id == slot.id and c.name == slot.name
-        and c.text == slot.text then
+    if c and c.kind == slot.kind and c.id == slot.id and c.name == slot.name and c.text == slot.text then
+        if now - c.at < c.keep and now >= c.at then return c.out; end
+        local frame = M.frameNo or now;
+        if renewFrame ~= frame then renewFrame, renewed = frame, 0; end
+        if renewed >= M.SHOWN_PER_FRAME then return c.out; end
+        renewed = renewed + 1;
+        c.at, c.out = now, M.resolve(slot);
         return c.out;
     end
     local out = M.resolve(slot);
-    shownCache[slot] = { at = now, kind = slot.kind, id = slot.id, name = slot.name, text = slot.text, out = out };
+    shownN = shownN + 1;
+    shownCache[slot] = { at = now, keep = M.SHOWN_KEEP * (0.75 + 0.5 * ((shownN * 7) % 16) / 15),
+        kind = slot.kind, id = slot.id, name = slot.name, text = slot.text, out = out };
     return out;
 end
 
 ---Slots shown are resolved again at once (a macro, gear set or job changed).
 function M.forgetShown() shownCache = setmetatable({}, { __mode = 'k' }); end
 
----How many of an item you carry (in bags you can use items from; gear: the bags you wear from).
-function M.itemCount(id)
+M.COUNT_KEEP = 0.25;   -- seconds a count drawn is kept (each one read up to 720 slots; every hotbar item, a frame)
+local counts = {};
+local readCount;
+---How many of an item you carry (in bags you can use items from; gear: the bags you wear from). Kept
+---M.COUNT_KEEP seconds for drawing; fresh: read now (using it).
+function M.itemCount(id, fresh)
+    local now = M.clock();
+    local c = counts[id];
+    if not fresh and c and now - c.at < M.COUNT_KEEP and now >= c.at then return c.n; end
+    local n = readCount(id);
+    if id ~= nil then counts[id] = { at = now, n = n }; end
+    return n;
+end
+local COUNT_BAGS, GEAR_BAGS = { 0, 3 }, { 0, 8, 10, 11, 12, 13, 14, 15, 16 };
+readCount = function (id)
     local inv = mm():GetInventory();
     local n = 0;
     if not inv then return 0; end
-    local bags = { 0, 3 };
-    if M.slotFor(M.itemRes(id)) then bags = { 0, 8, 10, 11, 12, 13, 14, 15, 16 }; end
+    local bags = COUNT_BAGS;
+    if M.slotFor(M.itemRes(id)) then bags = GEAR_BAGS; end
     for _, bag in ipairs(bags) do
         local max = inv:GetContainerCountMax(bag) or 0;
         for i = 1, max do

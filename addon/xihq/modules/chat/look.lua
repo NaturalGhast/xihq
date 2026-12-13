@@ -73,6 +73,11 @@ function L.text(dl, x, y, t, col, px, face, shadow, alpha)
     if L.xiv and xivfont.measure(t, px, face or 'body') then
         if shadow then
             local o = math.max(1, math.floor(px / 15 + 0.5));
+            -- (drawn once with its shadow when it can be: the same picture, half the draws)
+            if type(col) == 'table' and xivfont.drawShadowed(dl, x, y, t, u32(col, alpha), px, face or 'body', o,
+                    0.85 / (col[4] or 1)) then
+                return;
+            end
             xivfont.draw(dl, x + o, y + o, t, u32(BLACK, 0.85 * alpha), px, face or 'body');
         end
         if xivfont.draw(dl, x, y, t, u32(col, alpha), px, face or 'body') then return; end
@@ -83,6 +88,16 @@ function L.text(dl, x, y, t, col, px, face, shadow, alpha)
     pDl = nil;
     if pushed then imgui.PopFont(); end
     if not ok then error(err, 0); end
+end
+
+---The band shadow (chat.shadow_style 'band'): one soft dark bar behind a row of text, x0..x1 its text.
+L.BAND_ALPHA = 0.45;
+local BAND, BA, BB = { 0, 0, 0 }, { 0, 0 }, { 0, 0 };
+function L.band(dl, x0, y0, x1, y1, lh, alpha)
+    if x1 <= x0 then return; end
+    local pad = math.floor(lh * 0.25 + 0.5);
+    BA[1], BA[2], BB[1], BB[2] = x0 - pad, y0 + 1, x1 + pad, y1 - 1;
+    dl:AddRectFilled(BA, BB, u32(BAND, L.BAND_ALPHA * (alpha or 1)), (y1 - y0) * 0.5);
 end
 
 -- ---------------------------------------------------------------- pieces

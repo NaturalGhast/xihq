@@ -44,7 +44,7 @@ local M = {
 };
 
 M.sys = {
-    count   = function () return collectgarbage('count'); end,
+    count   = function () return collectgarbage('count'); end,   -- (M.STOCK_COUNT: lib/failsafe asks Lua itself)
     collect = function () collectgarbage('collect'); end,
     now     = function () return os.clock(); end,
     log     = function (fmt, ...) end,   -- set by XIHQ: xihq.log (lib/safemode), always written
@@ -92,6 +92,8 @@ do
     local okJ, jit = pcall(require, 'jit');
     if okJ and jit and jit.off then pcall(jit.off, M.sys.space); pcall(jit.off, M.sys.largest); end
 end
+
+M.STOCK_COUNT = M.sys.count;   -- (lib/failsafe: while sys.count is this, it reads the heap itself)
 
 local function mb(kb) return (tonumber(kb) or 0) / 1024; end
 

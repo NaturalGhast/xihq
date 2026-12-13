@@ -31,8 +31,20 @@ M.TABLE_AT = 0x1C;
 M.SIG_MAPNUM = '8B7424148B4424108B7C240C8B0D????????565057E8????????568D4C240C57';
 M.MAPNUM_THIS, M.MAPNUM_CALL = 0x0E, 0x15;
 M.MAP_SIZE = 512;
-M.MAX_TEXTURE = 1024;   -- bigger pictures (Remapster's are 2048) are halved to this
-M.SMOOTH = true;         -- take the speckle out of halved pictures
+M.MAX_TEXTURE = 1024;   -- 'low' quality: bigger pictures (Remapster's are 2048) are made this size
+M.SMOOTH = true;         -- take the speckle out of halved 256-colour pictures
+-- Map quality (/xihq map quality, Settings > On Screen): the biggest each kind of picture is made at. Smaller
+-- steps follow (1024, 512, 256) when the game hasn't room. DXT3 (most of Remapster's) kept as it is: 4 MB at 2048.
+M.QUALITY = {
+    low    = { dxt = 1024, pal = 1024, smooth = false },
+    medium = { dxt = 4096, pal = 1024, smooth = true },
+    high   = { dxt = 4096, pal = 4096, smooth = true },
+};
+M.QUALITIES = { 'low', 'medium', 'high' };
+M.DEFAULT_QUALITY = 'medium';
+M.qualityOf = function () return M.DEFAULT_QUALITY; end   -- set by XIHQ: the saved setting
+M.STRIPE = 64;           -- source rows smoothed at a time (a 2048-wide picture: under 1 MB of buffers)
+M.UPGRADE_AFTER = 30;    -- seconds before a picture made smaller than asked is tried at its size again
 M.OVERRIDES = { 'polplugins\\DATs\\remapster\\' };
 
 -- Seams for tests.
@@ -49,11 +61,11 @@ M.readFile = function (path)
 end
 M.filePath = function (id) return AshitaCore:GetResourceManager():GetFilePath(id); end
 M.installPath = function () return AshitaCore:GetInstallPath(); end
-M.texture = function (data, size)
+M.texture = function (data, size, keep)   -- keep: in the DDS's own format (DXT3 stays compressed)
     local gfx = require('modules.ui.gfx');
-    gfx.label = 'a zone map';
+    gfx.label, gfx.keepFormat = 'a zone map', keep == true;
     local t, why = gfx.fromMemory(data, size);
-    gfx.label = nil;
+    gfx.label, gfx.keepFormat = nil, nil;
     return t, why;
 end
 M.fileSize = function (path)
@@ -203,9 +215,34 @@ function M.imageChunk(d)
     return nil;
 end
 
+-- The big buffers a picture is made in (the planes, the sums, the DDS: tens of MB for one of Remapster's) come
+-- from C's heap, not Lua's, and are freed as soon as the texture is made (M.release). Made with ffi.new they
+-- sat in Lua's heap until the collector came round to them: opening the area map doubled XIHQ's memory.
+-- (kernel32's heap: always there on Windows and under Wine, whichever C runtime Lua was built with)
+pcall(ffi.cdef, [[
+    void* __stdcall xihq_mp_GetProcessHeap(void) __asm__("GetProcessHeap");
+    void* __stdcall xihq_mp_HeapAlloc(void* heap, uint32_t flags, size_t n) __asm__("HeapAlloc");
+    int __stdcall xihq_mp_HeapFree(void* heap, uint32_t flags, void* p) __asm__("HeapFree");
+]]);
+local held = {};
+local function cAlloc(n) local hp = ffi.C.xihq_mp_GetProcessHeap(); return ffi.C.xihq_mp_HeapAlloc(hp, 8, n), hp; end   -- (8: zeroed)
+function M.buffer(ctype, n)
+    local okC, raw = pcall(cAlloc, n * ffi.sizeof(ctype));
+    if not okC or raw == nil then return ffi.new(ctype .. '[?]', n); end   -- (no such heap here: Lua's, as before)
+    held[#held + 1] = raw;
+    return ffi.cast(ctype .. '*', raw);
+end
+---Frees the buffers of the pictures made since the last call (their textures made, or given up on).
+function M.release()
+    if #held == 0 then return; end
+    local hp = ffi.C.xihq_mp_GetProcessHeap();
+    for i = #held, 1, -1 do ffi.C.xihq_mp_HeapFree(hp, 0, held[i]); held[i] = nil; end
+end
+M.buffers = function () return #held; end   -- (tests)
+
 ---A 3x3 median of a w x h byte plane (edges repeat), as a new plane.
-function M.median3(a, w, h)
-    local o = ffi.new('uint8_t[?]', w * h);
+function M.median3(a, w, h, o)
+    o = o or M.buffer('uint8_t', w * h);
     local min, max = math.min, math.max;
     for y = 0, h - 1 do
         local r0, r1, r2 = a + max(y - 1, 0) * w, a + y * w, a + min(y + 1, h - 1) * w;
@@ -227,8 +264,26 @@ function M.median3(a, w, h)
     return o;
 end
 
+---The quality in use: its name and its { dxt, pal, smooth }.
+function M.quality()
+    local q = M.qualityOf and M.qualityOf();
+    if not M.QUALITY[q] then q = M.DEFAULT_QUALITY; end
+    return q, M.QUALITY[q];
+end
+
+---The biggest across and whether to smooth, for d at the quality in use (q: its { dxt, pal, smooth }).
+function M.top(d, q)
+    local c = M.imageChunk(d);
+    if not c then return M.MAX_TEXTURE, false; end
+    if c.flag == 0xA1 then return q.dxt, false; end
+    return q.pal, q.smooth;
+end
+
 ---KB a DAT image takes to make into a texture (its buffers and the texture's copy in the game's memory), at most
 ---maxTex across, smoothed or not; nil when it isn't one toDds makes.
+---  DXT3 as it is: its DDS (w*h bytes) and the texture, still compressed: 8 MB at 2048.
+---  DXT3 or 256-colour made s across: the 32-bit DDS and texture, 8*s*s (8 MB at 1024, 2 at 512).
+---  256-colour smoothed: a stripe's planes besides (under 1 MB at 2048 wide).
 function M.cost(d, maxTex, smooth)
     local c = M.imageChunk(d);
     if not c or c.w <= 0 or c.h <= 0 or c.w > 4096 or c.h > 4096 then return nil; end
@@ -236,23 +291,41 @@ function M.cost(d, maxTex, smooth)
     local f = 1;
     while w / f > maxTex or h / f > maxTex do f = f * 2; end
     if c.flag == 0xA1 then
-        if maxTex >= M.MAX_TEXTURE then f = 1; end   -- DXT3 kept as it is unless asked smaller
-        if f == 1 then return 2 * w * h / 1024; end   -- DXT3 as it is: the DDS string, then the texture
-        return (w / f) * (h / f) * 24 / 1024;        -- decoded smaller: sums, the DDS, the texture
+        if f == 1 then return 2 * w * h / 1024; end
+        return 8 * (w / f) * (h / f) / 1024;
     end
-    local out = (w / f) * (h / f) * 4;
-    return ((f > 1 and smooth) and 7 * w * h or 0) / 1024 + 2 * out / 1024;   -- (planes, medians), DDS, texture
+    local scratch = (f > 1 and smooth) and 7 * w * (M.STRIPE + 2) / 1024 or 0;
+    return scratch + 8 * (w / f) * (h / f) / 1024;
+end
+
+---What a make at maxTex, smooth comes to: the size across, the kind, and how (the log's words).
+function M.describe(d, maxTex, smooth)
+    local c = M.imageChunk(d);
+    if not c then return '?'; end
+    local f = 1;
+    while c.w / f > maxTex or c.h / f > maxTex do f = f * 2; end
+    local kind = c.flag == 0xA1 and 'DXT3' or '256-colour';
+    local how = f == 1 and (c.flag == 0xA1 and 'as it is' or 'full size') or
+        ((f > 1 and smooth and c.flag ~= 0xA1) and 'smoothed' or 'unsmoothed');
+    return ('%dx%d %s of %dx%d, %s'):format(c.w / f, c.h / f, kind, c.w, c.h, how), c.w / f;
 end
 
 ---DXT3 blocks (w x h, top row first) made f times smaller as a 32-bit DDS (cdata, its size, its width): each
----block decoded, its texels summed into the pixel they fall in. Without the 16 MB a whole decode would take.
+---block decoded, its texels summed into the pixel they fall in, a band of rows at a time.
 function M.dxt3Small(src, w, h, f)
     local ow, oh = w / f, h / f;
-    local sum = ffi.new('uint32_t[?]', ow * oh * 4);   -- B, G, R, A sums
+    local rows = math.max(1, 4 / f);                  -- output rows one row of blocks reaches
+    local sum = M.buffer('uint32_t', ow * rows * 4);   -- B, G, R, A sums
     local pr, pg, pb = ffi.new('uint32_t[4]'), ffi.new('uint32_t[4]'), ffi.new('uint32_t[4]');
     local bw, bh = w / 4, h / 4;
     local band, rshift = bit.band, bit.rshift;
+    local head = M.ddsHeader(ow, oh, nil);
+    local size = #head + ow * oh * 4;
+    local out = M.buffer('uint8_t', size);
+    ffi.copy(out, head, #head);
+    local n = f * f;
     for by = 0, bh - 1 do
+        local base = math.floor(by * 4 / f);
         for bx = 0, bw - 1 do
             local b = src + (by * bw + bx) * 16;
             local c0, c1 = b[8] + b[9] * 256, b[10] + b[11] * 256;
@@ -265,23 +338,22 @@ function M.dxt3Small(src, w, h, f)
                 local x, y = bx * 4 + i % 4, by * 4 + rshift(i, 2);
                 local k = band(rshift(idx, 2 * i), 3);
                 local a = band(rshift(b[rshift(i, 1)], (i % 2) * 4), 15) * 17;
-                local o = ((y - y % f) / f * ow + (x - x % f) / f) * 4;
+                local o = (((y - y % f) / f - base) * ow + (x - x % f) / f) * 4;
                 sum[o], sum[o + 1], sum[o + 2], sum[o + 3] = sum[o] + pb[k], sum[o + 1] + pg[k], sum[o + 2] + pr[k],
                     sum[o + 3] + a;
             end
         end
+        if (by * 4 + 4) % f == 0 then   -- the band's rows are whole: out, and the sums cleared
+            local at = #head + base * ow * 4;
+            for i = 0, ow * rows * 4 - 1 do out[at + i] = sum[i] / n; end
+            ffi.fill(sum, ow * rows * 4 * 4);
+        end
     end
-    local head = M.ddsHeader(ow, oh, nil);
-    local size = #head + ow * oh * 4;
-    local out = ffi.new('uint8_t[?]', size);
-    ffi.copy(out, head, #head);
-    local n = f * f;
-    for i = 0, ow * oh * 4 - 1 do out[#head + i] = sum[i] / n; end
     return out, size, ow;
 end
 
----A DAT image as a DDS file (string or cdata, and its size), or nil and why. maxTex, smooth: M.MAX_TEXTURE,
----M.SMOOTH unless given (smaller, unsmoothed while the game is low on memory).
+---A DAT image as a DDS file (cdata, its size, its width), or nil and why. maxTex, smooth: M.MAX_TEXTURE,
+---M.SMOOTH unless given. DXT3 no wider than maxTex is kept as it is (the texture stays compressed).
 function M.toDds(d, maxTex, smooth)
     maxTex = maxTex or M.MAX_TEXTURE;
     if smooth == nil then smooth = M.SMOOTH; end
@@ -289,18 +361,22 @@ function M.toDds(d, maxTex, smooth)
     if not c then return nil, 'no image'; end
     local w, h = c.w, c.h;
     if w <= 0 or h <= 0 or w > 4096 or h > 4096 then return nil, 'odd size'; end
+    local src = ffi.cast('const uint8_t*', d);
     if c.flag == 0xA1 then
         local fourcc = d:sub(c.at + 57, c.at + 60):reverse();   -- stored backwards: '3TXD'
         local n = u32(d, c.at + 61);
         if #d < c.at + 68 + n - 1 then return nil, 'short DXT data'; end
-        local f = 1;   -- (as it is: 4 MB at 2048; smaller only when asked, the game short of memory)
-        while maxTex < M.MAX_TEXTURE and (w / f > maxTex or h / f > maxTex) do f = f * 2; end
+        local f = 1;
+        while w / f > maxTex or h / f > maxTex do f = f * 2; end
         if f > 1 and fourcc == 'DXT3' and w % 4 == 0 and h % 4 == 0 and n >= w * h then
-            return M.dxt3Small(ffi.cast('const uint8_t*', d) + c.at + 68, w, h, f);
+            return M.dxt3Small(src + c.at + 68, w, h, f);
         end
-        local data = d:sub(c.at + 69, c.at + 68 + n);
-        local dds = M.ddsHeader(w, h, fourcc) .. data;
-        return dds, #dds, w;
+        local head = M.ddsHeader(w, h, fourcc);
+        local size = #head + n;
+        local out = M.buffer('uint8_t', size);   -- (no copies of the 4 MB as strings; freed by M.release)
+        ffi.copy(out, head, #head);
+        ffi.copy(out + #head, src + c.at + 68, n);
+        return out, size, w, true;
     end
     if c.flag ~= 0xB1 and c.flag ~= 0x91 then return nil, ('image kind %02X'):format(c.flag); end
     local palAt = c.at + (c.flag == 0xB1 and 61 or 57);
@@ -309,7 +385,6 @@ function M.toDds(d, maxTex, smooth)
     local f = 1;
     while w / f > maxTex or h / f > maxTex do f = f * 2; end
     local ow, oh = w / f, h / f;
-    local src = ffi.cast('const uint8_t*', d);
     -- palette entries are B, G, R, A (alpha 0x80 = solid)
     local pr, pg, pb, pa = ffi.new('uint32_t[256]'), ffi.new('uint32_t[256]'), ffi.new('uint32_t[256]'), ffi.new('uint32_t[256]');
     for i = 0, 255 do
@@ -318,33 +393,47 @@ function M.toDds(d, maxTex, smooth)
     end
     local head = M.ddsHeader(ow, oh, nil);
     local size = #head + ow * oh * 4;
-    local out = ffi.new('uint8_t[?]', size);
+    local out = M.buffer('uint8_t', size);
     ffi.copy(out, head, #head);
     local px = src + pixAt - 1;
     local n = f * f;
     local o = #head;
+    local function row(y) return px + (h - 1 - y) * w; end   -- (bottom row first)
     if f > 1 and smooth then
         -- Remapster's big pictures are stippled in 256 colours: a 3x3 median per colour takes the speckle out
-        -- and keeps the lines, before halving
-        local planes = {};
-        for c, p in ipairs({ pb, pg, pr, pa }) do
-            local plane = ffi.new('uint8_t[?]', w * h);
-            for y = 0, h - 1 do
-                local row, dst = px + (h - 1 - y) * w, plane + y * w;   -- bottom row first
-                for x = 0, w - 1 do dst[x] = p[row[x]]; end
-            end
-            planes[c] = c < 4 and M.median3(plane, w, h) or plane;
-        end
-        local b, g, r, a = planes[1], planes[2], planes[3], planes[4];
-        for oy = 0, oh - 1 do
-            for ox = 0, ow - 1 do
-                local sb, sg, sr, sa = 0, 0, 0, 0;
-                for dy = 0, f - 1 do
-                    local at = (oy * f + dy) * w + ox * f;
-                    for dx = at, at + f - 1 do sb, sg, sr, sa = sb + b[dx], sg + g[dx], sr + r[dx], sa + a[dx]; end
+        -- and keeps the lines, before halving. A stripe of rows at a time (and a row each side), not the whole.
+        local k = math.max(1, math.floor(M.STRIPE / f));   -- output rows a stripe
+        local sh = k * f + 2;
+        local planes, meds = {}, {};
+        for ch = 1, 3 do planes[ch] = M.buffer('uint8_t', w * sh); meds[ch] = M.buffer('uint8_t', w * sh); end
+        local pal = { pb, pg, pr };
+        for oy0 = 0, oh - 1, k do
+            local rowsOut = math.min(k, oh - oy0);
+            local y0 = oy0 * f - 1;
+            local hh = rowsOut * f + 2;
+            for ly = 0, hh - 1 do
+                local r = row(math.min(math.max(y0 + ly, 0), h - 1));
+                for ch = 1, 3 do
+                    local p, dst = pal[ch], planes[ch] + ly * w;
+                    for x = 0, w - 1 do dst[x] = p[r[x]]; end
                 end
-                out[o], out[o + 1], out[o + 2], out[o + 3] = sb / n, sg / n, sr / n, sa / n;
-                o = o + 4;
+            end
+            for ch = 1, 3 do M.median3(planes[ch], w, hh, meds[ch]); end
+            local b, g, r = meds[1], meds[2], meds[3];
+            for oy = oy0, oy0 + rowsOut - 1 do
+                for ox = 0, ow - 1 do
+                    local sb, sg, sr, sa = 0, 0, 0, 0;
+                    for dy = 0, f - 1 do
+                        local y = oy * f + dy;
+                        local at = (y - y0) * w + ox * f;
+                        local srow = row(y) + ox * f;
+                        for dx = 0, f - 1 do
+                            sb, sg, sr, sa = sb + b[at + dx], sg + g[at + dx], sr + r[at + dx], sa + pa[srow[dx]];
+                        end
+                    end
+                    out[o], out[o + 1], out[o + 2], out[o + 3] = sb / n, sg / n, sr / n, sa / n;
+                    o = o + 4;
+                end
             end
         end
         return out, size, ow;
@@ -353,9 +442,9 @@ function M.toDds(d, maxTex, smooth)
         for ox = 0, ow - 1 do
             local r, g, b, a = 0, 0, 0, 0;
             for dy = 0, f - 1 do
-                local row = px + (h - 1 - (oy * f + dy)) * w + ox * f;   -- bottom row first
+                local rw = row(oy * f + dy) + ox * f;
                 for dx = 0, f - 1 do
-                    local i = row[dx];
+                    local i = rw[dx];
                     r, g, b, a = r + pr[i], g + pg[i], b + pb[i], a + pa[i];
                 end
             end
@@ -450,26 +539,27 @@ end
 mw.shedders.maps = function (why) return M.shed(why); end
 mw.holders.maps = function () return M.held(); end
 
--- Whether the game has room to make d into a texture: the size and smoothing to make it at, or nil and why.
--- Smoothing (28 MB of buffers for Remapster's 2048) only with room to spare; then each smaller step that costs less,
--- down to M.TINY across, until one fits.
-local function fits(d)
-    local steps = {};
-    if M.SMOOTH and mw.level() == 'ok' then steps[1] = { M.MAX_TEXTURE, true }; end
-    steps[#steps + 1] = { M.MAX_TEXTURE, false };
-    local size = M.SMALL;
-    while size >= M.TINY do
-        if size < M.MAX_TEXTURE then steps[#steps + 1] = { size, false }; end
+-- Whether the game has room to make d into a texture: the size across and smoothing to make it at, or nil and
+-- why. The quality's size first (M.top), then each smaller step that costs less (1024, 512, 256), until one fits.
+-- only: just the first (a picture made smaller tried at its size again).
+local function fits(d, only)
+    local _, q = M.quality();
+    local top, smooth = M.top(d, q);
+    local steps = { { top, smooth } };
+    if smooth and not only then steps[2] = { top, false }; end
+    local size = M.MAX_TEXTURE;
+    while not only and size >= M.TINY do
+        if size < top then steps[#steps + 1] = { size, smooth and size == M.MAX_TEXTURE }; end
         size = size / 2;
     end
     local first, last;
     for i, st in ipairs(steps) do
         local cost = M.cost(d, st[1], st[2]);
-        if not cost then return M.MAX_TEXTURE, false; end   -- (toDds says why it can't)
+        if not cost then return top, false; end   -- (toDds says why it can't)
         if not last or cost < last then
             last = cost;
             local ok, why = mw.room(cost, i == 1 and 'a zone map' or ('a zone map (%d)'):format(st[1]));
-            if ok then return st[1], st[2]; end
+            if ok then return st[1], st[2], i > 1; end
             first = first or why;
             if why == 'zoning' or why == 'full' then return nil, why; end
         end
@@ -483,8 +573,75 @@ local function wait(id, why)
     return false;
 end
 
+---Made into a DDS and a texture: the texture (with what it is), or nil and why; d is the file's bytes.
+local function make(d, maxTex, smooth)
+    local okD, dds, size, _, keep = pcall(M.toDds, d, maxTex, smooth);
+    if not okD or not dds then M.release(); return nil, tostring(size or dds), true; end
+    local t, why = M.texture(dds, size, keep);
+    if not t and not (type(why) == 'string' and why:sub(1, 7) == 'memory:') then
+        collectgarbage('collect');   -- the buffers of pictures made before, then once more
+        t, why = M.texture(dds, size, keep);
+    end
+    dds = nil;
+    M.release();   -- (D3DX has its own copy now, or none was made)
+    return t, why;
+end
+
+---A picture made smaller than its quality asks (the game short of room then), tried at its size again now and
+---then: the new one in its place once made.
+local function upgrade(id, t)
+    local now = M.clock();
+    if not t.below or now < (t.tryAt or 0) or mw.level() == 'low' then return t; end
+    t.tries = (t.tries or 0) + 1;
+    t.tryAt = now + math.min(300, M.UPGRADE_AFTER * 2 ^ (t.tries - 1));
+    local path = M.path(id);
+    local fsize = path and M.fileSize(path);
+    if not fsize or not mw.room(fsize / 1024, 'a zone map file') then return t; end
+    local d = M.readFile(path);
+    if not d then return t; end
+    local maxTex, smooth = fits(d, true);
+    if not maxTex then return t; end
+    local what = M.describe(d, maxTex, smooth);
+    local n, why = make(d, maxTex, smooth);
+    d = nil;
+    if not n then
+        debug.log('maps: picture %d at its size not made now (%s)', id, tostring(why));
+        return t;
+    end
+    M.retired = M.retired or {};
+    M.retired[#M.retired + 1] = { tex = t, at = now };
+    M.cache[id] = n;
+    debug.log('maps: picture %d made again: %s (%s)', id, what, (M.quality()));
+    return n;
+end
+
+---Lets every picture go (the quality changed: each made again at the new one when next drawn).
+function M.remake()
+    prune(0);
+    M.wait, M.failed = {}, {};
+end
+
+M.QUALITY_MB = { low = 'up to 8 MB a map', medium = 'DXT3 maps 2048 (8 MB), others 1024 smoothed (9 MB)',
+    high = 'every map 2048 (8 MB, or 32 MB for 256-colour ones)' };
+
+---/xihq map quality [low|medium|high]: (u: XIHQ's ui settings) the line to show and whether it changed.
+function M.command(u, what, v)
+    what = what and what:lower() or nil;
+    if what ~= 'quality' then return 'Usage: /xihq map quality [low|medium|high]', false; end
+    if v == nil then
+        local q = M.quality();
+        return ('Map quality: %s (%s).'):format(q, M.QUALITY_MB[q]), false;
+    end
+    v = v:lower();
+    if not M.QUALITY[v] then return 'Usage: /xihq map quality [low|medium|high]', false; end
+    u.map_quality = v;
+    M.remake();
+    return ('Map quality: %s (%s).'):format(v, M.QUALITY_MB[v]), true;
+end
+
 function M.picture(id)
     local t = M.cache[id];
+    if t then t = upgrade(id, t); end
     if t ~= nil then
         local f = t == false and M.failed[id];
         if not (f and f.n < M.TRIES and M.clock() - f.at >= M.RETRY_AFTER) then
@@ -500,33 +657,31 @@ function M.picture(id)
     if fsize and not mw.room(fsize / 1024, 'a zone map file') then return wait(id, 'its file'); end
     local d = path and M.readFile(path);
     if d then
-        local maxTex, smooth = fits(d);
+        local maxTex, smooth, below = fits(d);
         if not maxTex then return wait(id, smooth); end
-        local okD, dds, size = pcall(M.toDds, d, maxTex, smooth);
+        local what = M.describe(d, maxTex, smooth);
+        local why, bad;
+        t, why, bad = make(d, maxTex, smooth);
         d = nil;
-        if okD and dds then
-            local why;
-            t, why = M.texture(dds, size);
-            if not t and type(why) == 'string' and why:sub(1, 7) == 'memory:' then
-                return wait(id, why:match('^memory: (%a+)') or why);
-            end
-            if not t then
-                collectgarbage('collect');   -- the buffers of pictures made before, then once more
-                t, why = M.texture(dds, size);
-            end
-            if t then
-                M.failed[id], M.wait[id] = nil, nil;
-                t.small = maxTex < M.MAX_TEXTURE or nil;
-            else
-                local f = M.failed[id] or { n = 0 };
-                f.n, f.at = f.n + 1, M.clock();
-                M.failed[id] = f;
-                t = false;
-            end
-            debug.log('maps: picture %d from %s: %s', id, path,
-                t and 'made' or ('texture failed (%s), try %d of %d'):format(tostring(why), M.failed[id].n, M.TRIES));
+        if not t and not bad and type(why) == 'string' and why:sub(1, 7) == 'memory:' then
+            return wait(id, why:match('^memory: (%a+)') or why);
+        end
+        if bad then
+            debug.log('maps: picture %d from %s: %s', id, path, tostring(why));
+            t = false;
+        elseif t then
+            M.failed[id], M.wait[id] = nil, nil;
+            t.small = maxTex < M.MAX_TEXTURE or nil;
+            t.below = below or nil;
+            if below then t.tryAt = M.clock() + M.UPGRADE_AFTER; end
+            debug.log('maps: picture %d from %s: made %s (%s%s)', id, path, what, (M.quality()),
+                below and '; smaller: no room for its size now' or '');
         else
-            debug.log('maps: picture %d from %s: %s', id, path, tostring(size or dds));
+            local f = M.failed[id] or { n = 0 };
+            f.n, f.at = f.n + 1, M.clock();
+            M.failed[id] = f;
+            t = false;
+            debug.log('maps: picture %d from %s: texture failed (%s), try %d of %d', id, path, tostring(why), f.n, M.TRIES);
         end
     else
         debug.log('maps: picture %d not read (%s)', id, tostring(path));

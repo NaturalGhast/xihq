@@ -225,6 +225,7 @@ end
 
 -- ---------------------------------------------------------------- pieces
 
+local where = {};   -- texture name -> where its picture is (see piece)
 local function piece(ref, index)
     if not M.ready then return nil; end
     local a = parts[ref[1]];
@@ -235,16 +236,24 @@ local function piece(ref, index)
     local name = a.assets[p[1]];
     local size = name and sizes[name];
     if not size then return nil; end
-    -- the texture: yours, the chosen theme's, else the one in tex (its untouched textures are the same in all)
-    local path = root .. 'tex\\' .. name .. '.png';
-    local pw, ph = size[3], size[4];
-    local mine = userPic(name);
-    local themed = themeTex[M.themeId];
-    if mine then
-        path, pw, ph = mine[1], mine[2], mine[3];
-    elseif themed and themed[name] then
-        path, pw, ph = root .. 'tex\\' .. M.themeId .. '\\' .. name .. '.png', themed[name][3], themed[name][4];
+    -- the texture: yours, the chosen theme's, else the one in tex (its untouched textures are the same in all).
+    -- Worked out once per texture while the theme, your pictures and the imports stay (pieces are asked for
+    -- hundreds of times a frame).
+    local w = where[name];
+    if not (w and w.theme == M.themeId and w.users == userPics and w.themes == themeTex and w.root == root) then
+        local path = root .. 'tex\\' .. name .. '.png';
+        local pw, ph = size[3], size[4];
+        local mine = userPic(name);
+        local themed = themeTex[M.themeId];
+        if mine then
+            path, pw, ph = mine[1], mine[2], mine[3];
+        elseif themed and themed[name] then
+            path, pw, ph = root .. 'tex\\' .. M.themeId .. '\\' .. name .. '.png', themed[name][3], themed[name][4];
+        end
+        w = { theme = M.themeId, users = userPics, themes = themeTex, root = root, path = path, pw = pw, ph = ph };
+        where[name] = w;
     end
+    local path, pw, ph = w.path, w.pw, w.ph;
     local tex = gfx.file(path);
     if not tex then return nil; end
     -- part coordinates are at 100%; the texture is the high-resolution one (twice that)
@@ -357,15 +366,23 @@ end
 ---Draws a piece repeated over a box at its own size times s, across (rx) and/or down (ry); the last tile
 ---in a row or column is cut short. Pieces FFXIV repeats (a window's grain, its edges) blur into blotches
 ---when stretched instead.
+local TA, TB, TUA, TUB = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };   -- (a tile's corners: read when the call is made)
+local tiledWith;
 function M.tiled(dl, ref, x0, y0, x1, y1, s, rx, ry, col, index)
     local tex, u0, v0, u1, v1, w, h = piece(ref, index);
     if not tex then return false; end
+    return tiledWith(dl, tex, u0, v0, u1, v1, w, h, x0, y0, x1, y1, s, rx, ry, col);
+end
+---(M.tiled with the piece already looked up)
+tiledWith = function (dl, tex, u0, v0, u1, v1, w, h, x0, y0, x1, y1, s, rx, ry, col)
     col = col or M.white();
     local tw = rx and math.max(4, w * s) or (x1 - x0);
     local th = ry and math.max(4, h * s) or (y1 - y0);
     if not (x1 - x0 > 0.01 and y1 - y0 > 0.01) then return true; end   -- nothing to cover (or not a number)
     -- a box too big for tiles: none (the loops below could go on for ever)
     if not ((x1 - x0) / tw * ((y1 - y0) / th) <= 16384) then return false; end
+    local addImage, ptr = dl.AddImage, tex.ptr;   -- (looked up once: Ashita's draw list makes a function each time)
+    TUA[1], TUA[2] = u0, v0;
     local y = y0;
     while y < y1 - 0.01 do
         local yb = math.min(y + th, y1);
@@ -374,7 +391,8 @@ function M.tiled(dl, ref, x0, y0, x1, y1, s, rx, ry, col, index)
         while x < x1 - 0.01 do
             local xb = math.min(x + tw, x1);
             local ub = u0 + (u1 - u0) * (xb - x) / tw;
-            dl:AddImage(tex.ptr, { x, y }, { xb, yb }, { u0, v0 }, { ub, vb }, col);
+            TA[1], TA[2], TB[1], TB[2], TUB[1], TUB[2] = x, y, xb, yb, ub, vb;
+            addImage(dl, ptr, TA, TB, TUA, TUB, col);
             x = xb;
         end
         y = yb;
@@ -383,14 +401,24 @@ function M.tiled(dl, ref, x0, y0, x1, y1, s, rx, ry, col, index)
 end
 
 ---Which ways a piece repeats, by its texture's name: FFXIV's _H pieces repeat across, _V down, _HV both.
+local acrossOf, downOf = {}, {};   -- texture name -> repeats across / down (worked out once a name)
+local function repeatsOf(name)
+    local a = acrossOf[name];
+    if a == nil then
+        local hv = name:match('_(H?V?)$') or '';
+        a = hv:find('H') ~= nil;
+        acrossOf[name], downOf[name] = a, hv:find('V') ~= nil;
+    end
+    return a, downOf[name];
+end
 local function repeats(ref, index)
     local _, _, _, _, _, _, _, name = piece(ref, index);
     if not name then return false, false; end
-    local hv = name:match('_(H?V?)$') or '';
-    return hv:find('H') ~= nil, hv:find('V') ~= nil;
+    return repeatsOf(name);
 end
 M.repeats = repeats;
 
+local NX, NY, NA, NB, NUA, NUB = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 ---Draws a 3x3 frame (corners keep their size; edges and middle repeat or stretch). s: the size factor.
 function M.nine(dl, ref, x0, y0, x1, y1, s, col)
     if not M.ready then return false; end
@@ -400,19 +428,27 @@ function M.nine(dl, ref, x0, y0, x1, y1, s, col)
     local th, bh = list[1][5] * s, list[7][5] * s;
     local k = math.min(1, (x1 - x0) / (lw + rw), (y1 - y0) / (th + bh));
     lw, rw, th, bh = lw * k, rw * k, th * k, bh * k;
-    local xs = { x0, x0 + lw, x1 - rw, x1 };
-    local ys = { y0, y0 + th, y1 - bh, y1 };
+    local xs, ys = NX, NY;   -- (filled before any piece is drawn; nothing below calls nine again)
+    xs[1], xs[2], xs[3], xs[4] = x0, x0 + lw, x1 - rw, x1;
+    ys[1], ys[2], ys[3], ys[4] = y0, y0 + th, y1 - bh, y1;
+    col = col or M.white();
+    -- each piece looked up once (it says which ways it repeats too), the draw list's AddImage once
+    local addImage;
     for row = 0, 2 do
         for c = 0, 2 do
             local i = row * 3 + c + 1;
-            local rx, ry = repeats(ref, i);
-            local drawn;
-            if (rx and c == 1) or (ry and row == 1) then
-                drawn = M.tiled(dl, ref, xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2], s, rx and c == 1, ry and row == 1, col, i);
+            local tex, u0, v0, u1, v1, w, h, name = piece(ref, i);
+            if not tex then return false; end
+            local rx, ry = repeatsOf(name);
+            rx, ry = rx and c == 1, ry and row == 1;
+            if rx or ry then
+                tiledWith(dl, tex, u0, v0, u1, v1, w, h, xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2], s, rx, ry, col);
             else
-                drawn = M.piece(dl, ref, xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2], col, i);
+                addImage = addImage or dl.AddImage;
+                NA[1], NA[2], NB[1], NB[2] = xs[c + 1], ys[row + 1], xs[c + 2], ys[row + 2];
+                NUA[1], NUA[2], NUB[1], NUB[2] = u0, v0, u1, v1;
+                addImage(dl, tex.ptr, NA, NB, NUA, NUB, col);
             end
-            if not drawn then return false; end
         end
     end
     return true;
@@ -432,26 +468,38 @@ end
 ---  top: the colour at y0, fading to col at o.till (default y1); below: the colour under till (default col);
 ---  cut: { x0, y0, x1, y1 }, only the part inside it is filled, the shape kept along the rest (a part-full
 ---  gauge, a band across the top).
+-- (no closure or tables of its own a call: gauges, bars and panels fill many a frame. ImGui reads the
+-- points as each call is made, so the same few tables serve every call.)
+local RF_A, RF_B, RF_C, RF_D = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+local RF_MIX = { 0, 0, 0, 1 };
+local NO_OPTS = {};
+local rfDl, rfX0, rfY0, rfX1, rfY1, rfR, rfCx0, rfCy0, rfCx1, rfCy1;
+local function band(a, b, c)   -- the shape between rows a and b, in colour c
+    a, b = math.max(a, rfCy0), math.min(b, rfCy1);
+    if b <= a or (c[4] or 1) <= 0 then return; end
+    RF_A[1], RF_A[2], RF_B[1], RF_B[2] = rfCx0, a, rfCx1, b;
+    rfDl:PushClipRect(RF_A, RF_B, true);
+    RF_C[1], RF_C[2], RF_D[1], RF_D[2] = rfX0, rfY0, rfX1, rfY1;
+    rfDl:AddRectFilled(RF_C, RF_D, M.u32(c), rfR);
+    rfDl:PopClipRect();
+end
 function M.roundFill(dl, x0, y0, x1, y1, r, col, o)
     if x1 <= x0 or y1 <= y0 then return; end
-    o = o or {};
+    o = o or NO_OPTS;
     r = math.max(0, math.min(r or 0, (x1 - x0) / 2, (y1 - y0) / 2));
-    local cut = o.cut or { x0, y0, x1, y1 };
-    local cx0, cy0, cx1, cy1 = math.max(cut[1], x0), math.max(cut[2], y0), math.min(cut[3], x1), math.min(cut[4], y1);
+    local cut = o.cut;
+    local cx0, cy0, cx1, cy1 = x0, y0, x1, y1;
+    if cut then cx0, cy0, cx1, cy1 = math.max(cut[1], x0), math.max(cut[2], y0), math.min(cut[3], x1), math.min(cut[4], y1); end
     if cx1 <= cx0 or cy1 <= cy0 then return; end
-    local function band(a, b, c)   -- the shape between rows a and b, in colour c
-        a, b = math.max(a, cy0), math.min(b, cy1);
-        if b <= a or (c[4] or 1) <= 0 then return; end
-        dl:PushClipRect({ cx0, a }, { cx1, b }, true);
-        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(c), r);
-        dl:PopClipRect();
-    end
+    rfDl, rfX0, rfY0, rfX1, rfY1, rfR, rfCx0, rfCy0, rfCx1, rfCy1 = dl, x0, y0, x1, y1, r, cx0, cy0, cx1, cy1;
     if not o.top and not o.below then
         if cx0 == x0 and cy0 == y0 and cx1 == x1 and cy1 == y1 then
-            dl:AddRectFilled({ x0, y0 }, { x1, y1 }, M.u32(col), r);
+            RF_C[1], RF_C[2], RF_D[1], RF_D[2] = x0, y0, x1, y1;
+            dl:AddRectFilled(RF_C, RF_D, M.u32(col), r);
         else
             band(y0, y1, col);
         end
+        rfDl = nil;
         return;
     end
     local till = math.max(y0, math.min(o.till or y1, y1));
@@ -459,15 +507,22 @@ function M.roundFill(dl, x0, y0, x1, y1, r, col, o)
         -- the gradient as rows: about one a screen pixel at 100%, whole pixels, at most 24
         local n = math.max(1, math.min(24, math.ceil((till - y0) / math.max(1, M.s))));
         local prev = y0;
+        local top = o.top;
         for i = 1, n do
             local b = (i == n) and till or math.floor(y0 + (till - y0) * i / n + 0.5);
             if b > prev then
-                band(prev, b, mix(o.top, col, (((prev + b) / 2) - y0) / (till - y0)));
+                local t = (((prev + b) / 2) - y0) / (till - y0);
+                local ta = top[4] or 1;
+                RF_MIX[1], RF_MIX[2], RF_MIX[3] = top[1] + (col[1] - top[1]) * t, top[2] + (col[2] - top[2]) * t,
+                    top[3] + (col[3] - top[3]) * t;
+                RF_MIX[4] = ta + ((col[4] or 1) - ta) * t;
+                band(prev, b, RF_MIX);
                 prev = b;
             end
         end
     end
     if till < y1 then band(till, y1, o.below or col); end
+    rfDl = nil;
 end
 
 ---Fills a capsule (ends round: the radius half its height) from its left end to fx, in col; top: lighter

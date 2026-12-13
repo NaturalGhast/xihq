@@ -13,6 +13,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq off` / `on` / `toggle` | All of XI:HQ off and back on: classic mode. Same as **Ctrl+Shift+X**. |
 | `/xihq ui on` / `off` | XI:HQ's own windows and HUD. Off: the game's own menus. On also brings back a HUD left hidden. |
 | `/xihq chat on` / `off` | The chat window. Off gives the game its chat log back. |
+| `/xihq chat shadow glyph` / `band` / `none` | The chat text's shadow: under each letter (the default), one soft bar behind each line, or none. With no word, says which is on. |
 | `/xihq native on` / `off` | Show or hide the game's own chat log while XI:HQ's chat is on. |
 | `/xihq camera on` / `off` | Mouselook. |
 | `/xihq keys wow` / `game` | Movement keys: A/D turn and Q/E strafe, or the game's own. |

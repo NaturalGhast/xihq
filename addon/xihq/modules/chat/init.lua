@@ -1039,6 +1039,10 @@ local function lineRows(line, width, key, measure)
     if indent > 0 then
         for _, r in ipairs(line.rows[1]) do r.x = r.x + indent; end
     end
+    for _, row in ipairs(line.rows) do   -- where each row's text ends (the band shadow's width)
+        local last = row[#row];
+        row.w = last and (last.x + measure(last.t)) or 0;
+    end
     line.layKey = key;
     return line.rows;
 end
@@ -1264,6 +1268,10 @@ local function drawLog(tab, fontSize, k, ws)
         end
     end
     local selecting = mine() and C.sel.drag and clip.span(C.sel) ~= nil;
+    -- the text's shadow: under each glyph (S.shadow_style 'glyph', the default), or one soft band behind each
+    -- row ('band': half the pictures drawn), or none (S.shadow off)
+    local band = S.shadow and S.shadow_style == 'band';
+    local glyphShadow = S.shadow and not band;
 
     for n = lo, #tab.view do
         local line = tab.view[n];
@@ -1283,6 +1291,7 @@ local function drawLog(tab, fontSize, k, ws)
         if mine() then sa, sb = clip.lineRange(C.sel, line); end
         for r, row in ipairs(rows) do
             local y = top + (r - 1) * lh;
+            if band and row[1] then look.band(dl, x0 + row[1].x, y, x0 + (row.w or width), y + lh, lh); end
             if sa then
                 for _, run in ipairs(row) do
                     local s0, s1 = math.max(sa, run.o or 0), math.min(sb, (run.o or 0) + #run.t);
@@ -1294,7 +1303,7 @@ local function drawLog(tab, fontSize, k, ws)
                 end
             end
             for _, run in ipairs(row) do
-                look.text(dl, x0 + run.x, y + dy, run.t, run.src.color, fontSize, 'body', S.shadow);
+                look.text(dl, x0 + run.x, y + dy, run.t, run.src.color, fontSize, 'body', glyphShadow);
             end
         end
     end

@@ -179,6 +179,10 @@ add{ page = 'hud.screen', group = 'HUD', kind = 'toggle', key = 'ui.native_hud',
      tip = 'Off: hidden where XIHQ has its own.', default = false };
 add{ page = 'hud.screen', group = 'HUD', kind = 'toggle', key = 'ui.hide_in_events', label = 'Hide during events and cutscenes',
      default = true };
+add{ page = 'hud.screen', group = 'Maps', kind = 'choice', key = 'ui.map_quality', label = 'Map quality', default = 'medium',
+     tip = 'Higher: sharper maps, more of the game\'s memory. Made smaller when the game is short of it.',
+     options = { { 'low', 'Low' }, { 'medium', 'Medium' }, { 'high', 'High' } },
+     after = function () require('lib.maps').remake(); end, cmd = '/xihq map quality low|medium|high' };
 -- A HUD element shown or hidden: key show.<window id>, on the On Screen page unless given another (fields).
 local function shown(id, label, fields)
     local e = { page = 'hud.screen', group = 'Shown', kind = 'toggle', key = 'show.' .. id, label = label,
@@ -415,7 +419,11 @@ add{ page = 'chat.text', group = 'Text', kind = 'choice', key = 'chat.ts_format'
          for _, f in ipairs(M.TS_FORMATS) do o[#o + 1] = { f, os.date(f) }; end
          return o;
      end };
-add{ page = 'chat.text', group = 'Text', kind = 'toggle', key = 'chat.shadow', label = 'Text shadow', default = true };
+add{ page = 'chat.text', group = 'Text', kind = 'toggle', key = 'chat.shadow', label = 'Text shadow', default = true,
+     cmd = '/xihq chat shadow glyph|band|none' };
+add{ page = 'chat.text', group = 'Text', kind = 'choice', key = 'chat.shadow_style', label = 'Shadow style', default = 'glyph',
+     depends = 'chat.shadow', cmd = '/xihq chat shadow glyph|band|none',
+     options = { { 'glyph', 'Under each letter' }, { 'band', 'A soft bar behind each line' } } };
 add{ page = 'chat.text', group = 'Text', kind = 'toggle', key = 'chat.xiv_font', label = "XIV's typeface",
      tip = 'Needs the XIV look imported (HUD & Windows > XIV Look).', default = true, after = relayout };
 add{ page = 'chat.text', group = 'Text', kind = 'slider', key = 'chat.font_size', label = 'Text size', tip = 'At 1080p.',

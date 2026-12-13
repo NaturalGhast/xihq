@@ -109,7 +109,22 @@ function M.shown(bar) return data.shown(bar); end
 ---A bar's size (unscaled), as laid out now; where its slots start (pad); the page column's width (left of
 ---the slots) and the lock's (right of them). The box has pad on both sides, the larger of the two, so its
 ---centre is the slots' centre: centred (the default places, HUD Layout's Default), the slots line up.
+local boxKeys = {};
+local function packBox(bar)
+    local w, h, pad, left, right, top = M.boxNow(bar);
+    return { w, h, pad, left, right, top };
+end
+---A bar's box: width, height, pad, left, right, top (M.boxNow). Kept for the frame while XIHQ draws: each bar's
+---width, height, clicks and slots asked for it, each time through its options and its pet strip.
 function M.box(bar)
+    if not game.memo then return M.boxNow(bar); end
+    local k = boxKeys[bar];
+    if not k then k = 'hotbarBox' .. tostring(bar); boxKeys[bar] = k; end
+    local b = game.frameKept(k, packBox, bar);
+    return b[1], b[2], b[3], b[4], b[5], b[6];
+end
+
+function M.boxNow(bar)
     local c = data.cols(bar);
     local rows = data.SLOTS / c;
     local pt = pets();
@@ -351,6 +366,12 @@ end
 ---One slot of a set (a bar's, or the cross hotbar's 'x1'..'x8') at x, y: its face, recast, costs, tooltip, use by a
 ---click, its menu, dragging off and dropping on. ctx: M.slotFrame's, with label (the key or button, top left),
 ---size (unscaled) and hideEmpty. id: its ImGui id.
+-- (each slot drawn, each frame: one function and one table for W.slot's face, not one of each a slot)
+local AT = { 0, 0 };
+local faceA, faceIcon;
+local function slotFace(d, x0, y0, x1, y1, hov) face(d, x0, y0, x1, y1, faceA, faceIcon, hov); end
+local SLOT_OPTS = { draw = slotFace };
+
 function M.drawSlot(set, n, x, y, ctx, id)
     local s, dl, me, locked, pt, sc, tgt, chainOn = ctx.s, ctx.dl, ctx.me, ctx.locked, ctx.pt, ctx.sc, ctx.tgt, ctx.chainOn;
     local tDist, tHitbox = ctx.tDist, ctx.tHitbox;
@@ -359,15 +380,16 @@ function M.drawSlot(set, n, x, y, ctx, id)
     local slot = M.get(set, n);
     if not (hideEmpty and not slot) then
         if ctx.hits then ctx.hits[#ctx.hits + 1] = { x, y, x + SIZE * s, y + SIZE * s }; end
-        imgui.SetCursorScreenPos({ x, y });
+        AT[1], AT[2] = x, y;
+        imgui.SetCursorScreenPos(AT);
         local a = slot and game.resolveShown(slot);
         local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and M.gsIcon(a))) or nil;
-        local hover, _, rclick, _, box = W.slot(id, SIZE * s, icon, {
-            draw = function (d, x0, y0, x1, y1, hov) face(d, x0, y0, x1, y1, a, icon, hov); end,
-        });
+        faceA, faceIcon = a, icon;
+        local hover, _, rclick, _, box = W.slot(id, SIZE * s, icon, SLOT_OPTS);
+        faceA, faceIcon = nil, nil;
         local x0, y0, x1, y1 = box[1], box[2], box[3], box[4];
         if a then
-            if not locked then
+            if not locked and not W.drag and imgui.IsItemActive() then   -- (its table made only once pressed)
                 W.dragSource({ kind = a.kind, id = a.id, name = a.name, element = a.element, icon = icon, iconJob = a.iconJob,
                     from = { set, n },
                     onMiss = function () M.put(set, n, nil); end });

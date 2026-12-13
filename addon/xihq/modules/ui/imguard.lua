@@ -144,13 +144,16 @@ end
 
 -- ---------------------------------------------------------------- closing
 
+local reuseBegin;
+
 -- a window's draw list past this many vertices is told (65,536 is where its shapes smear)
 M.VTX_WARN = 60000;
 
+local function vertices(get) local dl = get(); return dl and dl._VtxCurrentIdx; end
 local function checkVertices(e)
     local get = M.real.GetWindowDrawList;
     if not get then return; end
-    local ok, n = pcall(function () local dl = get(); return dl and dl._VtxCurrentIdx; end);
+    local ok, n = pcall(vertices, get);
     if ok and type(n) == 'number' and n >= M.VTX_WARN then
         problem(('%s drew %d+ vertices (65,536 at most: then it smears); draw only what is in sight'):format(
             tostring(e.name), M.VTX_WARN));
@@ -159,6 +162,28 @@ end
 
 -- closes the entry at index i with the real call (each in pcall: a bad close never stops the rest). final: the
 -- End the caller asked for (M.closedReal says it was made, so it is never made twice).
+local ZERO2 = { 0, 0 };
+-- Begin entries are kept for the next Begin, as push entries are (pushEntry): every window, child, group and
+-- tooltip begun each frame made an entry, a counts table, a place table, a closure and a table of its arguments.
+local spareBegin, nSpareBegin = {}, 0;
+local function beginEntry()
+    if nSpareBegin > 0 then
+        local e = spareBegin[nSpareBegin];
+        spareBegin[nSpareBegin] = nil;
+        nSpareBegin = nSpareBegin - 1;
+        return e;
+    end
+    return { began = true, counts = {}, origin = { 0, 0 } };
+end
+reuseBegin = function (e)
+    if e.began and nSpareBegin < 64 then
+        e.name, e.hasOrigin = nil, false;
+        nSpareBegin = nSpareBegin + 1;
+        spareBegin[nSpareBegin] = e;
+    end
+end
+M.beginSpares = function () return nSpareBegin; end   -- (tests)
+
 local function closeAt(i, final)
     local e = removeAt(i);
     if not e then return; end
@@ -169,14 +194,15 @@ local function closeAt(i, final)
     else
         if e.kind == 'window' or e.kind == 'child' then
             checkVertices(e);
-            if e.origin then
+            if e.hasOrigin then
                 pcall(R.SetCursorScreenPos, e.origin);
-                pcall(R.Dummy, { 0, 0 });
+                pcall(R.Dummy, ZERO2);
             end
         end
         local f = R[CLOSE[e.kind]];
         if final then M.closedReal = true; end
         if f then pcall(f); end
+        reuseBegin(e);
     end
 end
 local function closeTop() closeAt(M.n); end
@@ -205,13 +231,38 @@ local function slipped(name, err)
     pcall(check, 'after a slip');
 end
 
+-- A push's entry: { kind, what } and nothing else, kept for reuse once popped (a few hundred pushes a frame:
+-- one table each, and a closure for its pcall, were about 200 KB of garbage a frame).
+local spare, nSpare = {}, 0;
+local function pushEntry(kind, what)
+    local e;
+    if nSpare > 0 then
+        e = spare[nSpare];
+        spare[nSpare] = nil;
+        nSpare = nSpare - 1;
+    else
+        e = { push = true };
+    end
+    e.kind, e.what = kind, what;
+    return e;
+end
+local function reuse(e)
+    if type(e) == 'table' and e.push and nSpare < 256 then
+        nSpare = nSpare + 1;
+        spare[nSpare] = e;
+    end
+end
+M.spares = function () return nSpare; end   -- (tests)
+
+local function keepPush(name, kind)
+    if M.gap or not whole() then check('before ' .. name); end
+    add(pushEntry(kind, name));
+end
+
 local function wrapPush(name, kind)
     imgui[name] = function (...)
         local r1, r2 = M.real[name](...);   -- ImGui's error (a bad argument) is the caller's: nothing kept then
-        local ok, err = pcall(function ()
-            check('before ' .. name);
-            add({ kind = kind, what = name });
-        end);
+        local ok, err = pcall(keepPush, name, kind);
         if not ok then slipped(name, err); end
         return r1, r2;
     end
@@ -219,14 +270,14 @@ end
 
 -- how a Pop goes: 'skip' (nothing pushed), 'some' (fewer than asked: pop those), 'all'
 local function popPlan(name, kind, n)
-    check('before ' .. name);
+    if M.gap or not whole() then check('before ' .. name); end
     local want = 1;
     if (kind == 'color' or kind == 'var') and type(n) == 'number' then want = n; end
     local done = 0;
     for _ = 1, want do
         local i = find(kind);
         if not i then break; end
-        removeAt(i);
+        reuse(removeAt(i));
         done = done + 1;
     end
     if done < want then
@@ -249,24 +300,28 @@ end
 
 -- mode: 'always' (the End is due whatever Begin returned), 'when' (only when it returned true), 'unless'
 -- (unless it returned false: BeginTooltip, which older ImGui returns nothing from)
+local function keepBegin(name, kind, label)
+    if M.gap or not whole() then check('before ' .. name); end
+    local e = beginEntry();
+    e.kind, e.what, e.name = kind, name, label;
+    local c = e.counts;
+    c.color, c.var, c.font = count('color'), count('var'), count('font');
+    e.hasOrigin = false;
+    if kind == 'window' or kind == 'child' then
+        local okP, x, y = pcall(M.real.GetCursorScreenPos);
+        if okP then
+            if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
+            if type(x) == 'number' and type(y) == 'number' then e.origin[1], e.origin[2], e.hasOrigin = x, y, true; end
+        end
+    end
+    add(e);
+end
+
 local function wrapBegin(name, kind, mode)
     imgui[name] = function (...)
         local r1, r2, r3 = M.real[name](...);
         if mode == 'always' or (mode == 'when' and r1) or (mode == 'unless' and r1 ~= false) then
-            local args = { ... };
-            local ok, err = pcall(function ()
-                check('before ' .. name);
-                local e = { kind = kind, what = name, name = args[1],
-                    counts = { color = count('color'), var = count('var'), font = count('font') } };
-                if kind == 'window' or kind == 'child' then
-                    local okP, x, y = pcall(M.real.GetCursorScreenPos);
-                    if okP then
-                        if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2]; end
-                        if type(x) == 'number' and type(y) == 'number' then e.origin = { x, y }; end
-                    end
-                end
-                add(e);
-            end);
+            local ok, err = pcall(keepBegin, name, kind, (...));
             if not ok then slipped(name, err); end
         end
         return r1, r2, r3;
@@ -274,7 +329,7 @@ local function wrapBegin(name, kind, mode)
 end
 
 local function endWith(name, kind)
-    check('before ' .. name);
+    if M.gap or not whole() then check('before ' .. name); end
     local i = find(kind);
     if not i then
         problem(('%s with nothing begun, in %s'):format(name, where()));
@@ -361,11 +416,12 @@ function M.frameEnd()
 end
 
 ---Runs fn(...) in pcall; on an error, closes what it left open. Returns pcall's results.
+local function afterCall(mark, ok, ...)
+    if not ok then M.restore(mark, 'after an error', true); end
+    return ok, ...;
+end
 function M.pcall(fn, ...)
-    local mark = M.n;
-    local res = { pcall(fn, ...) };
-    if not res[1] then M.restore(mark, 'after an error', true); end
-    return unpack(res, 1, table.maxn(res));
+    return afterCall(M.n, pcall(fn, ...));   -- (no table for the results: it ran for every HUD element a frame)
 end
 
 return M;

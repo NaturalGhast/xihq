@@ -221,42 +221,97 @@ end
 -- ---------------------------------------------------------------- lines (LuaJIT's sampling profiler)
 
 M.LINES = 60;   -- lines in the log
-local prof;     -- { counts = { 'file:line' = samples }, fn = { 'function' = samples }, n = samples }
+M.DEPTH = 12;   -- frames read a sample, to see past the wrappers
+-- Frames that only pass calls on (failsafe's pcall and its event guard; frames read as 'file:line' or
+-- 'failsafe.lua:pcall'): a sample is put on the first frame under them that isn't one. A sample with nothing
+-- under them came in as an event began: time spent outside XIHQ's Lua (the game, other add-ons) since the
+-- last sample, which the profiler's own timer counts too.
+M.WRAPPERS = { 'failsafe%.lua' };
+M.sys.profile = function () return require('jit.profile'); end
+local prof;     -- the running profiler's state (see profStart)
 
+local function wrapper(frame)
+    for _, pat in ipairs(M.WRAPPERS) do if frame:find(pat) then return true; end end
+    return false;
+end
+-- the first frames of a stack ('a;b;c', innermost first) that aren't wrappers: the line, and its caller
+local function ownFrames(stack)
+    local first, second;
+    for frame in stack:gmatch('[^;]+') do
+        if not wrapper(frame) then
+            if not first then first = frame; else second = frame; break; end
+        end
+    end
+    return first, second;
+end
+M.ownFrames = ownFrames;   -- (tests)
+
+-- The profiler's timer runs on a thread of its own and keeps counting while the game (and other add-ons) run
+-- between XIHQ's events; those samples all arrive at once at the first line XIHQ runs next (failsafe's event
+-- guard: 36.6% of a retail run went there). A sample is put on its line once; the rest that came with it are
+-- counted apart, as time outside XIHQ's Lua (or one long call into the game).
 local function profStart()
-    local okP, profile = pcall(require, 'jit.profile');
-    if not okP or not profile then return false; end
-    prof = { counts = {}, fn = {}, n = 0, profile = profile };
-    profile.start('li1', function (th, samples, vmstate)
-        local here = profile.dumpstack(th, 'pl', 1);
-        local fn = profile.dumpstack(th, 'pF', 1);
-        prof.counts[here] = (prof.counts[here] or 0) + samples;
-        prof.fn[fn] = (prof.fn[fn] or 0) + samples;
-        prof.n = prof.n + samples;
-    end);
+    local okP, profile = pcall(M.sys.profile);
+    if not okP or type(profile) ~= 'table' or not profile.start then return false; end
+    local p = { counts = {}, fn = {}, pairs = {}, n = 0, bunched = 0, outside = 0, profile = profile, on = true };
+    local function sample(th, samples)
+        local stack = profile.dumpstack(th, 'plZ;', M.DEPTH);
+        local line, caller = ownFrames(stack);
+        if not line then   -- nothing of XIHQ's under the event guard: the game's time, not XIHQ's
+            p.outside = p.outside + samples;
+            return;
+        end
+        local fstack = profile.dumpstack(th, 'FZ;', M.DEPTH);
+        local fn = ownFrames(fstack) or line;
+        p.counts[line] = (p.counts[line] or 0) + 1;
+        p.fn[fn] = (p.fn[fn] or 0) + 1;
+        if caller then
+            local k = line .. '  <  ' .. caller;
+            p.pairs[k] = (p.pairs[k] or 0) + 1;
+        end
+        p.n = p.n + 1;
+        if samples > 1 then p.bunched = p.bunched + samples - 1; end
+    end
+    -- The callback runs in the middle of whatever XIHQ was running: it must never raise there (a part would
+    -- fail, and failsafe turn it off), and once stopped it does nothing (it closes over its own state).
+    p.cb = function (th, samples)
+        if not p.on then return; end
+        local ok = pcall(sample, th, tonumber(samples) or 1);
+        if not ok then p.errors = (p.errors or 0) + 1; end
+    end
+    local okS = pcall(profile.start, 'li1', p.cb);
+    if not okS then return false; end
+    prof = p;
     return true;
 end
 
 -- the profiler stopped: its lines for the log
 local function profStop()
-    if not prof then return nil; end
-    pcall(prof.profile.stop);
     local p = prof;
+    if not p then return nil; end
     prof = nil;
+    p.on = false;
+    pcall(p.profile.stop);
     local out = {};
+    local all = p.n + p.bunched + p.outside;
     local function top(t, title)
         local list = {};
         for k, v in pairs(t) do list[#list + 1] = { k = k, v = v }; end
         table.sort(list, function (a, b) return a.v > b.v; end);
-        out[#out + 1] = ('  %s (%d samples, 1 ms apart):'):format(title, p.n);
+        out[#out + 1] = ('  %s (%d samples in XIHQ, 1 ms apart):'):format(title, p.n);
         for i = 1, math.min(M.LINES, #list) do
             out[#out + 1] = ('    %5.1f%%  %s'):format(list[i].v / math.max(1, p.n) * 100, list[i].k);
         end
     end
+    out[#out + 1] = ('  profiler: %d samples. Outside XIHQ\'s Lua (the game, other add-ons; seen as an event began): %d (%.0f%%). Bunched (outside too, or one long call into the game): %d (%.0f%%). In XIHQ: %d (%.0f%%), shared out below. (Parts aren\'t timed in this mode: the table above stays empty.)%s')
+        :format(all, p.outside, p.outside / math.max(1, all) * 100, p.bunched, p.bunched / math.max(1, all) * 100,
+            p.n, p.n / math.max(1, all) * 100, p.errors and (' (%d samples not read)'):format(p.errors) or '');
     top(p.fn, 'functions');
     top(p.counts, 'lines');
+    top(p.pairs, 'lines, with the line that called them');
     return out;
 end
+M.profiling = function () return prof ~= nil; end   -- (tests)
 
 ---/xihq perf [seconds] [lines]: the timer on for that long (lines: LuaJIT's profiler too, each line's share).
 ---Returns the seconds, or nil and why.
@@ -352,6 +407,16 @@ function M.finish()
     return r;
 end
 
+---Called from another event (a scene starting): a window past its end with no frame to end it (d3d_present no
+---longer running XIHQ's frame) is ended now: the collector back on, the profiler stopped.
+function M.overdue()
+    if not (M.on and W) then return nil; end
+    if M.sys.now() < W.untilAt + M.OVERDUE then return nil; end
+    M.finish();
+    return true;
+end
+M.OVERDUE = 2;   -- seconds
+
 ---Stopped early (/xihq perf stop, an unload): the collector back on, the report out.
 function M.stop()
     if not M.on then return nil; end
@@ -360,6 +425,7 @@ end
 
 ---Tests.
 function M.clear()
+    if prof then pcall(profStop); end
     M.on, M.timing = false, false;
     W = nil;
     parts, touched, nTouched, sp, stackT, stackK, named = {}, {}, 0, 0, {}, {}, {};

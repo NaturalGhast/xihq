@@ -265,6 +265,24 @@ end
 
 -- ---------------------------------------------------------------- the window
 
+-- (the grid draws up to 80 slots a frame: their ids made once, one options table for each kind)
+local AT = { 0, 0 };
+local ITEM_OPTS = { count = 0, worn = false, dim = false };
+local EMPTY_OPTS = { draw = function (d, a, b, c2, e, hov) theme.emptySlot(d, a, b, c2, e, hov); end };
+local slotIds, emptyIds = {}, {};
+local function slotId(bag, index)
+    local byBag = slotIds[bag];
+    if not byBag then byBag = {}; slotIds[bag] = byBag; end
+    local id = byBag[index];
+    if not id then id = '##it' .. bag .. '_' .. index; byBag[index] = id; end
+    return id;
+end
+local function emptyId(i)
+    local id = emptyIds[i];
+    if not id then id = '##empty' .. i; emptyIds[i] = id; end
+    return id;
+end
+
 local function draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
@@ -360,8 +378,10 @@ local function draw(win)
     end
     -- an item's slot or row: its tooltip, drag, right-click menu (or the pad's confirm) and double-click (or Y)
     local function act(it, w, hover, rclick, dbl)
-        W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
-            gear = { bag = it.bag, index = it.index, worn = w } });
+        if not W.drag and imgui.IsItemActive() then   -- (its table made only once pressed: every slot, each frame)
+            W.dragSource({ kind = 'item', id = it.id, name = it.name, icon = gfx.item(it.id),
+                gear = { bag = it.bag, index = it.index, worn = w } });
+        end
         if hover and not W.drag then
             items.tip(it.res, { note = w and ('Equipped: ' .. game.SLOTS[w].label) or it.bagName, count = it.count,
                 hint = items.hintFor(it, w), bag = it.bag, index = it.index, worn = w ~= nil });
@@ -405,15 +425,16 @@ local function draw(win)
             for c = 0, per - 1 do
                 local i = r * per + c + 1;
                 if i > slots then break; end
-                imgui.SetCursorScreenPos({ gx + c * pitch, ry });
+                AT[1], AT[2] = gx + c * pitch, ry;
+                imgui.SetCursorScreenPos(AT);
                 local it = shown[i];
                 if it then
                     local w = worn[it.bag * 1000 + it.index];
-                    local hover, _, rclick, dbl = W.slot('##it' .. it.bag .. '_' .. it.index, size, gfx.item(it.id),
-                        { count = it.count, worn = w ~= nil, dim = w ~= nil });
+                    ITEM_OPTS.count, ITEM_OPTS.worn, ITEM_OPTS.dim = it.count, w ~= nil, w ~= nil;
+                    local hover, _, rclick, dbl = W.slot(slotId(it.bag, it.index), size, gfx.item(it.id), ITEM_OPTS);
                     act(it, w, hover, rclick, dbl);
                 else
-                    W.slot('##empty' .. i, size, nil, { draw = function (d, a, b, c2, e, hov) theme.emptySlot(d, a, b, c2, e, hov); end });
+                    W.slot(emptyId(i), size, nil, EMPTY_OPTS);
                 end
             end
         end

@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.5.5';
+addon.version = '0.9.5.6';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
@@ -83,6 +83,7 @@ local defaults = T{
         font_size    = 15,      -- at 1080p; grows with the screen when auto_scale is on
         auto_scale   = true,
         shadow       = true,
+        shadow_style = 'glyph', -- 'glyph': under each letter; 'band': one soft bar behind each line (cheaper)
         bg_alpha     = 0.60,
         idle_alpha   = 0.15,
         fade_after   = 12,
@@ -147,6 +148,7 @@ local defaults = T{
         base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: as XIV's UI scale (100% = 1080p)
         hud_layout     = 1,     -- the HUD layout in use (1-4)
         hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
+        map_quality    = 'medium', -- zone maps' size (lib/maps M.QUALITY): low, medium, high
         tab_target     = true,  -- (before 0.9.5.4: off was the game's Tab; now game_target: targeting.migrate)
         game_target    = false, -- the game's own targeting on Tab and the D-pad's left / right
         tab_self       = false, -- Tab with nothing targeted starts on yourself (else the nearest)
@@ -244,6 +246,7 @@ pcall(require('modules.ui.confirmask').migrate, xui.settings);   -- (saved with 
 pcall(require('modules.targeting.init').migrate, xui.settings);   -- Tab cycles targets off: the game's targeting
 
 local function save() settings.save(); end
+require('lib.maps').qualityOf = function () return xui.settings.ui.map_quality; end
 local classicNotice;   -- says so when XIHQ comes up off (classic mode); set below, after say
 
 settings.register('settings', 'xihq_settings_update', function (s)
@@ -966,6 +969,7 @@ ashita.events.register('packet_in', 'xihq_packet_in', function (e)
 end);
 
 ashita.events.register('d3d_beginscene', 'xihq_beginscene', function (backBuffer)
+    if perf.on then pcall(perf.overdue); end   -- /xihq perf past its end with no frame to end it: ended here
     if failsafe.check() == 'tripped' then return; end
     pcall(require('lib.shot').beginScene, backBuffer);   -- /xihq shot: the frame last shown, before this one
     beat.mark('begin: camera');
@@ -1169,6 +1173,7 @@ local function help()
     say('/xihq guide [pictures on|off] - the XIHQ Help Guide: how everything works.');
     say('/xihq off|on|toggle - all of XIHQ off or on (Ctrl+Shift+X).');
     say('/xihq chat on|off - the chat window.');
+    say('/xihq chat shadow glyph|band|none - the chat text\'s shadow.');
     say('/xihq native on|off - the game\'s own chat log.');
     say('/xihq others [ask on|off | always on|off] - add-ons that clash with XIHQ.');
     say('/xihq menu - the open game menu\'s name.');
@@ -1182,6 +1187,7 @@ local function help()
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
     say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone change fade and title.');
+    say('/xihq map quality [low|medium|high] - how sharp zone maps are.');
     say('/xihq stop - stop the macros running.');
     say('/xihq targetmark [on|off | arrow|ring|self on|off | size 0.5-2 | opacity 0.1-1 | probe] - target arrow and ring.');
     say('/xihq statuscheck - why a status effect is missing.');
@@ -1285,6 +1291,14 @@ ashita.events.register('command', 'xihq_command', function (e)
     elseif #args == 2 and args[2]:any('stop') then
         local n = require('modules.ui.macrolang').stopAll();
         say(n > 0 and ('Stopped %d macro%s.'):format(n, n == 1 and '' or 's') or 'No macros running.');
+    elseif args[2]:any('chat') and args[3] and args[3]:any('shadow') then
+        -- /xihq chat shadow [glyph|band|none]: the chat text's shadow (no word: says which)
+        local v = (args[4] or ''):lower();
+        if v == 'glyph' or v == 'band' then s.shadow, s.shadow_style = true, v;
+        elseif v == 'none' or v == 'off' then s.shadow = false;
+        elseif v ~= '' then say('Usage: /xihq chat shadow glyph|band|none'); return; end
+        if v ~= '' then save(); end
+        say('Chat shadow: ' .. (not s.shadow and 'none' or (s.shadow_style == 'band' and 'band' or 'glyph')) .. '.');
     elseif args[2]:any('chat') and args[3] then
         s.enabled = args[3]:any('on', '1', 'true');
         save();
@@ -1314,6 +1328,13 @@ ashita.events.register('command', 'xihq_command', function (e)
         require('lib.update').slash(args);
     elseif args[2]:any('wiki') then
         require('lib.wiki').command(args);
+    elseif args[2]:any('debug') and args[3] and args[3]:any('bake') then
+        -- /xihq debug bake [on|off]: XIV text drawn once with its shadow (modules/ui/xivfont), to compare
+        local xf = require('modules.ui.xivfont');
+        if args[4] then xf.bake = args[4]:any('on', '1', 'true'); end
+        if not xf.bake then xf.dropPages(); end
+        say(('XIV text drawn once with its shadow: %s (%d page%s, %.0f MB).'):format(xf.bake and 'on' or 'off',
+            #xf.pages, #xf.pages == 1 and '' or 's', xf.heldKb() / 1024));
     elseif args[2]:any('debug') and args[3] and args[3]:any('beat') then
         local on = beat.set(not (args[4] and args[4]:any('off')));
         say(on and 'Heartbeat on: writing Ashita\\logs\\xihq-beat.log every frame. /xihq debug beat off to stop.'
@@ -1537,6 +1558,10 @@ ashita.events.register('command', 'xihq_command', function (e)
         for _, line in ipairs(cur.describe(u)) do say(line); end
     elseif args[2]:any('cursor') then
         require('modules.ui.cursor').normalize(say);
+    elseif args[2]:any('map', 'maps') then
+        local line, changed = require('lib.maps').command(xui.settings.ui, args[3], args[4]);
+        if changed then save(); end
+        say(line);
     elseif args[2]:any('mem') then
         for _, line in ipairs(memwatch.report()) do say(line); end
     elseif args[2]:any('perf') then

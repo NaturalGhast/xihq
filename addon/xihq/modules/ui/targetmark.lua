@@ -1308,6 +1308,32 @@ function M.inView(cam, project, e, hb, d, covers)
     return n > 0 and seen / n or 1;
 end
 
+-- Someone near is worked out as a cover (their outline, from their bones) only where they could reach the
+-- markers on the screen: a cheap test from where they stand, taking them as big as any body is taken to be (bones
+-- past M.SHAPE_FAR are no one's). In a crowd most stand nowhere near the target's part of the screen, and reading
+-- their bones a few times a second each cost frames (/xihq perf: bones.read up to 10 ms).
+local AREA = { l = 0, t = 0, r = 0, b = 0, far = nil };
+local function areaOf(l, t, r, b, far)
+    AREA.l, AREA.t, AREA.r, AREA.b, AREA.far = l, t, r, b, far;
+    return AREA;
+end
+---Whether o could cover any of area { l, t, r, b, far (depth: past it, nothing it covers is nearer) }. True when
+---unknown (then worked out in full).
+function M.mayCover(cam, project, o, area)
+    local ox, oy, ow = project(cam, o.x, o.z, o.y);
+    if type(ox) ~= 'number' or type(oy) ~= 'number' or ox ~= ox or oy ~= oy then return true; end
+    if type(area.far) == 'number' and type(ow) == 'number' and ow > area.far then return false; end
+    local big = M.SHAPE_FAR;
+    local _, hy = project(cam, o.x, o.z - big, o.y);
+    if type(hy) ~= 'number' or hy ~= hy then return true; end
+    -- pixels a yalm where they stand: across the screen, else up it
+    local k = M.across(cam, ow) or math.abs(oy - hy) / big;
+    if k ~= k then return true; end
+    local reach = big * k + 4;
+    local top, bottom = math.min(oy, hy) - reach, math.max(oy, hy) + reach;
+    return ox + reach >= area.l and ox - reach <= area.r and bottom >= area.t and top <= area.b;
+end
+
 ---One target's markers. e: from sys.entity. opts.others: everyone else near (from M.others), whose bodies
 ---may cover the ring. Returns true when drawn.
 function M.mark(dl, cam, project, e, opts, t, sw, sh)
@@ -1328,8 +1354,16 @@ function M.mark(dl, cam, project, e, opts, t, sw, sh)
     local k = math.max(1, (fy - hy) / h);   -- pixels a unit, there
     -- anyone else's body standing nearer the camera hides both; the target's own, the ring behind it
     local others = {};
-    for _, o in ipairs((not scene) and opts.others or {}) do
-        if o.idx ~= opts.idx then others[#others + 1] = M.cover(cam, project, o); end
+    if not scene and opts.others and #opts.others > 0 then
+        -- (the markers' part of the screen, generously: the ring round the feet, the arrow over the head)
+        local _, _, fw0 = project(cam, e.x, e.z, e.y);
+        local rw = M.radius(e) * (opts.ringScale or 1);
+        local rr = (rw * 1.5 + 1) * k + 40 * s;
+        local area = areaOf(math.min(fx, hx) - rr, math.min(fy, hy) - 3 * k - 160 * s, math.max(fx, hx) + rr, fy + rr,
+            type(fw0) == 'number' and (fw0 + rw + M.SHAPE_FAR) or nil);
+        for _, o in ipairs(opts.others) do
+            if o.idx ~= opts.idx and M.mayCover(cam, project, o, area) then others[#others + 1] = M.cover(cam, project, o); end
+        end
     end
     if opts.ring then
         local r = M.radius(e) * (opts.ringScale or 1);
@@ -1438,8 +1472,13 @@ function M.markObject(dl, cam, project, e, opts, t, sw, sh)
     local _, uy = project(cam, e.x, e.z - 1, e.y);
     local kx = M.across(cam, pw) or (type(uy) == 'number' and uy == uy and math.abs(py - uy)) or 50;
     local others = {};
-    for _, o in ipairs(opts.others or {}) do
-        if o.idx ~= opts.idx then others[#others + 1] = M.cover(cam, project, o); end
+    if opts.others and #opts.others > 0 then
+        local reach = 4 * kx + 160 * s;
+        local area = areaOf(px - reach, py - reach, px + reach, py + reach,
+            type(pw) == 'number' and (pw + M.SHAPE_FAR) or nil);
+        for _, o in ipairs(opts.others) do
+            if o.idx ~= opts.idx and M.mayCover(cam, project, o, area) then others[#others + 1] = M.cover(cam, project, o); end
+        end
     end
     local covers = #others > 0 and others or nil;
     -- walls: looked for from just in front of the point, toward the camera

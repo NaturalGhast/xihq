@@ -51,6 +51,8 @@ local function findDevice()
     return dev;
 end
 
+M.device = function () return findDevice(); end   -- (xivfont's text pages)
+
 local D3DX_FILTER_NONE = 1;
 M.FILTER_SMOOTH = 4;   -- D3DX_FILTER_TRIANGLE: the picture scaled to fill the texture, smoothly
 
@@ -61,6 +63,9 @@ local function p2(v) local n = 1; while n < v do n = n * 2; end return n; end
 
 ---The width and height of a PNG or DDS file's picture, and bytes a pixel (nil when it is neither: a bitmap).
 function M.dims(data, size)
+    if type(data) == 'cdata' and tonumber(size) and size >= 24 then   -- (lib/maps' buffers)
+        data = ffi.string(data, math.min(size, 128));
+    end
     if type(data) ~= 'string' or #data < 24 then return nil; end
     local function be(i) local a, b, c, d = data:byte(i, i + 3); return ((a * 256 + b) * 256 + c) * 256 + d; end
     local function le(i) local a, b, c, d = data:byte(i, i + 3); return ((d * 256 + c) * 256 + b) * 256 + a; end
@@ -73,14 +78,17 @@ function M.dims(data, size)
 end
 
 ---KB the texture of a picture takes in the game's memory (its managed copy); dim / dimH as fromMemory takes them.
-function M.estimate(data, size, dim, dimH)
+---keep: made in the file's own format (a compressed DDS stays compressed); else 32-bit, whatever the file.
+function M.estimate(data, size, dim, dimH, keep)
     local w, h, bpp = M.dims(data, size);
+    if not keep then bpp = 4; end
     if dim then w, h, bpp = dim, dimH or dim, 4; end
     if not w or not h then return math.max(4, (tonumber(size) or 0) * 4 / 1024); end   -- (a bitmap: about that)
     return p2(w) * p2(h) * (bpp or 4) / 1024;
 end
 
 M.label, M.again = nil, nil;   -- the next picture: what it is (memwatch's log); made before and let go
+M.keepFormat = nil;            -- the next picture: in its file's format (lib/maps: DXT3 stays 4 MB at 2048, not 16)
 
 local function fromMemory(data, size, colorKey, filter, dim, dimH)
     if not okD3d then tell("no d3d8 library"); return nil; end
@@ -89,13 +97,24 @@ local function fromMemory(data, size, colorKey, filter, dim, dimH)
     if dev == nil then tell('no Direct3D device from Ashita'); return nil; end
     -- the game's memory first: a texture it has no room for is a crash it can't take. (One made before and let
     -- go is asked for as a small one: whoever drew it counts on it.)
-    local kb = M.estimate(data, size, dim, dimH);
+    local keep = M.keepFormat == true and dim == nil;
+    local kb = M.estimate(data, size, dim, dimH, keep);
     local roomOk, why = mw.room(M.again and math.min(kb, mw.BIG - 1) or kb, M.label or 'a picture');
     if not roomOk then return nil, 'memory: ' .. tostring(why); end
     local raw = ffi.new('IDirect3DTexture8*[1]');
     local ok, result = pcall(ffi.C.D3DXCreateTextureFromFileInMemoryEx, ffi.cast('IDirect3DDevice8*', dev), data, size,
-        dim or 0xFFFFFFFF, dimH or dim or 0xFFFFFFFF, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED,
+        dim or 0xFFFFFFFF, dimH or dim or 0xFFFFFFFF, 1, 0, keep and 0 or ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED,
         filter or D3DX_FILTER_NONE, filter or D3DX_FILTER_NONE, colorKey or 0, nil, nil, raw);
+    if keep and ok and (result ~= 0 or raw[0] == nil) then
+        -- (a card without that format: 32-bit, as memory allows)
+        local kb4 = M.estimate(data, size, nil, nil, false);
+        roomOk, why = mw.room(kb4, M.label or 'a picture');
+        if not roomOk then return nil, 'memory: ' .. tostring(why); end
+        kb = kb4;
+        ok, result = pcall(ffi.C.D3DXCreateTextureFromFileInMemoryEx, ffi.cast('IDirect3DDevice8*', dev), data, size,
+            0xFFFFFFFF, 0xFFFFFFFF, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED,
+            filter or D3DX_FILTER_NONE, filter or D3DX_FILTER_NONE, colorKey or 0, nil, nil, raw);
+    end
     if not ok then tell(tostring(result)); return nil, tostring(result); end
     if result ~= 0 or raw[0] == nil then
         local why = 'D3DX ' .. bit.tohex(tonumber(result) or 0);
